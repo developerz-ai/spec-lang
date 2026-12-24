@@ -77,7 +77,9 @@ struct Typed {
   std::vector<rt::Int> of_67 = {};
 };
 
-using Suite = rt::test::Suite<Machine, World, Typed>;
+// The part of the suite that every program has, and all of this one's.
+using Checks = rt::test::Suite<Machine, World, Typed>;
+using Suite = Checks;
 using Gen = rt::test::Gen<Typed>;
 using Mentions = rt::test::Mentions<Typed>;
 using Seen = rt::test::Seen<Typed>;
@@ -1645,109 +1647,120 @@ void run(const rt::test::Config& config) {
     see_18(world.past, seen);
     see_18(world.future, seen);
   };
-  suite.rules[program::rule::sheet_book_settle] = {[]([[maybe_unused]] Gen g) {
+  suite.rules[program::rule::sheet_book_settle] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::sheet_book_settle, {rt::Dyn{draw_0(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of(
         [&] { slg_program::sheet::book::settle(ctx, e.args.at(0).as<rt::Set<slg_program::sheet::cell::Cell>>()); });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
     see_7(e.args.at(0).as<rt::Set<slg_program::sheet::cell::Cell>>(), seen);
   }};
-  suite.rules[program::rule::sheet_book_go] = {[]([[maybe_unused]] Gen g) {
+  suite.rules[program::rule::sheet_book_go] = {.draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::sheet_book_go, {rt::Dyn{draw_1(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::sheet::book::go(ctx, e.args.at(0).as<slg_program::sheet::book::Move>()); });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
     see_8(e.args.at(0).as<slg_program::sheet::book::Move>(), seen);
   }};
-  suite.rules[program::rule::sheet_book_put] = {[]([[maybe_unused]] Gen g) {
+  suite.rules[program::rule::sheet_book_put] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::sheet_book_put, {rt::Dyn{draw_2(g)}, rt::Dyn{draw_3(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] {
       slg_program::sheet::book::put(ctx, e.args.at(0).as<slg_program::sheet::cell::Cell>(),
                                     e.args.at(1).as<rt::Text>());
     });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
     see_9(e.args.at(0).as<slg_program::sheet::cell::Cell>(), seen);
     see_2(e.args.at(1).as<rt::Text>(), seen);
   }};
-  suite.rules[program::rule::sheet_book_open] = {[]([[maybe_unused]] Gen g) {
+  suite.rules[program::rule::sheet_book_open] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::sheet_book_open, {rt::Dyn{draw_4(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::sheet::book::open(ctx, e.args.at(0).as<rt::List<rt::List<rt::Text>>>()); });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
     see_10(e.args.at(0).as<rt::List<rt::List<rt::Text>>>(), seen);
   }};
-  suite.rules[program::rule::sheet_book_insert] = {[]([[maybe_unused]] Gen g) {
+  suite.rules[program::rule::sheet_book_insert] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::sheet_book_insert, {rt::Dyn{draw_5(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of(
         [&] { slg_program::sheet::book::insert(ctx, e.args.at(0).as<slg_program::sheet::cell::Line>()); });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
     see_11(e.args.at(0).as<slg_program::sheet::cell::Line>(), seen);
   }};
-  suite.rules[program::rule::sheet_book_delete] = {[]([[maybe_unused]] Gen g) {
+  suite.rules[program::rule::sheet_book_delete] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::sheet_book_delete, {rt::Dyn{draw_5(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of(
         [&] { slg_program::sheet::book::delete_(ctx, e.args.at(0).as<slg_program::sheet::cell::Line>()); });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
     see_11(e.args.at(0).as<slg_program::sheet::cell::Line>(), seen);
   }};
-  suite.rules[program::rule::sheet_book_undo] = {[]([[maybe_unused]] Gen g) {
+  suite.rules[program::rule::sheet_book_undo] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::sheet_book_undo, {}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::sheet::book::undo(ctx); });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {}};
-  suite.rules[program::rule::sheet_book_redo] = {[]([[maybe_unused]] Gen g) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {}};
+  suite.rules[program::rule::sheet_book_redo] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::sheet_book_redo, {}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::sheet::book::redo(ctx); });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {}};
-  suite.rules[program::rule::sheet_command_run] = {[]([[maybe_unused]] Gen g) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {}};
+  suite.rules[program::rule::sheet_command_run] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::sheet_command_run, {rt::Dyn{draw_3(g)}, rt::Dyn{draw_6(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] {
       slg_program::sheet::command::run(ctx, e.args.at(0).as<rt::Text>(), e.args.at(1).as<rt::List<rt::Text>>());
     });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
     see_2(e.args.at(0).as<rt::Text>(), seen);
     see_6(e.args.at(1).as<rt::List<rt::Text>>(), seen);
   }};
-  suite.rules[program::rule::sheet_tests_corner_play] = {[]([[maybe_unused]] Gen g) {
+  suite.rules[program::rule::sheet_tests_corner_play] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::sheet_tests_corner_play, {rt::Dyn{draw_7(g)}, rt::Dyn{draw_8(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] {
       slg_program::sheet::tests::corner::play(ctx, e.args.at(0).as<slg_program::sheet::tests::corner::Spot>(),
                                               e.args.at(1).as<slg_program::sheet::tests::corner::Typed>());
     });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
     see_12(e.args.at(0).as<slg_program::sheet::tests::corner::Spot>(), seen);
     see_13(e.args.at(1).as<slg_program::sheet::tests::corner::Typed>(), seen);
   }};
-  suite.rules[program::rule::sheet_tests_corner_insert] = {[]([[maybe_unused]] Gen g) {
+  suite.rules[program::rule::sheet_tests_corner_insert] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::sheet_tests_corner_insert, {rt::Dyn{draw_9(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] {
       slg_program::sheet::tests::corner::insert(ctx, e.args.at(0).as<slg_program::sheet::tests::corner::Near>());
     });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
     see_14(e.args.at(0).as<slg_program::sheet::tests::corner::Near>(), seen);
   }};
-  suite.rules[program::rule::sheet_tests_corner_delete] = {[]([[maybe_unused]] Gen g) {
+  suite.rules[program::rule::sheet_tests_corner_delete] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::sheet_tests_corner_delete, {rt::Dyn{draw_9(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] {
       slg_program::sheet::tests::corner::delete_(ctx, e.args.at(0).as<slg_program::sheet::tests::corner::Near>());
     });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
     see_14(e.args.at(0).as<slg_program::sheet::tests::corner::Near>(), seen);
   }};
   // each formula is found by what it reads now, and by nothing it read before. And the history is one of this sheet: going back through it, every step finds what it left, and so does going on through what was taken back
   // law sheet.laws.readers_and_history_fit_the_cells (sheet/laws.slg:50)
   suite.laws.push_back(
-      {"sheet.laws.readers_and_history_fit_the_cells",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+      {.name = "sheet.laws.readers_and_history_fit_the_cells",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
@@ -1757,59 +1770,61 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-       {program::rule::sheet_book_put, program::rule::sheet_book_open, program::rule::sheet_book_insert,
-        program::rule::sheet_book_delete, program::rule::sheet_book_undo, program::rule::sheet_book_redo,
-        program::rule::sheet_book_go, program::rule::sheet_command_run, program::rule::sheet_tests_corner_play,
-        program::rule::sheet_tests_corner_insert, program::rule::sheet_tests_corner_delete},
-       {program::rule::sheet_book_settle, program::rule::sheet_book_go, program::rule::sheet_book_put,
-        program::rule::sheet_book_open, program::rule::sheet_book_insert, program::rule::sheet_book_delete,
-        program::rule::sheet_book_undo, program::rule::sheet_book_redo, program::rule::sheet_command_run,
-        program::rule::sheet_tests_corner_play, program::rule::sheet_tests_corner_insert,
-        program::rule::sheet_tests_corner_delete},
-       true,
-       {0, 1},
-       false,
-       Mentions{{{-1000000000000000000_i,
-                  -999999999999999999_i,
-                  -2_i,
-                  -1_i,
-                  0_i,
-                  1_i,
-                  2_i,
-                  3_i,
-                  4_i,
-                  5_i,
-                  6_i,
-                  7_i,
-                  8_i,
-                  10_i,
-                  18_i,
-                  26_i,
-                  36_i,
-                  46_i,
-                  48_i,
-                  57_i,
-                  64_i,
-                  65_i,
-                  90_i,
-                  95_i,
-                  96_i,
-                  97_i,
-                  100_i,
-                  122_i,
-                  702_i,
-                  1000_i,
-                  10000_i,
-                  999999999999999999_i,
-                  1000000000000000000_i},
-                 {"\t"s,      "\n"s,      "\r"s,      "\r\n"s, " "s,       " > "s,    "\""s,    "\"\""s,    "#"s,
-                  "#CIRC! "s, "#DIV/0!"s, "#ERROR!"s, "#N/A"s, "#NAME\?"s, "#NUM!"s,  "#REF!"s, "#VALUE!"s, "$"s,
-                  "%"s,       "&"s,       "'"s,       "'3"s,   "("s,       ")"s,      "*"s,     "+"s,       ","s,
-                  "-"s,       "."s,       "/"s,       "0"s,    "9"s,       ":"s,      "<"s,     "<="s,      "<>"s,
-                  "="s,       "=IF("s,    ">"s,       ">="s,   "AVERAGE"s, "COUNT"s,  "FALSE"s, "IF"s,      "MAX"s,
-                  "MIN"s,     "ROUND"s,   "SUM"s,     "TRUE"s, "^"s,       "delete"s, "false"s, "insert"s,  "put"s,
-                  "redo"s,    "true"s,    "typed"s,   "undo"s, "yes"s}},
-                [](Seen& seen) {
+       .traced = {program::rule::sheet_book_put, program::rule::sheet_book_open, program::rule::sheet_book_insert,
+                  program::rule::sheet_book_delete, program::rule::sheet_book_undo, program::rule::sheet_book_redo,
+                  program::rule::sheet_book_go, program::rule::sheet_command_run,
+                  program::rule::sheet_tests_corner_play, program::rule::sheet_tests_corner_insert,
+                  program::rule::sheet_tests_corner_delete},
+       .start = {program::rule::sheet_book_settle, program::rule::sheet_book_go, program::rule::sheet_book_put,
+                 program::rule::sheet_book_open, program::rule::sheet_book_insert, program::rule::sheet_book_delete,
+                 program::rule::sheet_book_undo, program::rule::sheet_book_redo, program::rule::sheet_command_run,
+                 program::rule::sheet_tests_corner_play, program::rule::sheet_tests_corner_insert,
+                 program::rule::sheet_tests_corner_delete},
+       .whole_decides = true,
+       .starts_under = {0, 1},
+       .has_params = false,
+       .mentions =
+           Mentions{{{-1000000000000000000_i,
+                      -999999999999999999_i,
+                      -2_i,
+                      -1_i,
+                      0_i,
+                      1_i,
+                      2_i,
+                      3_i,
+                      4_i,
+                      5_i,
+                      6_i,
+                      7_i,
+                      8_i,
+                      10_i,
+                      18_i,
+                      26_i,
+                      36_i,
+                      46_i,
+                      48_i,
+                      57_i,
+                      64_i,
+                      65_i,
+                      90_i,
+                      95_i,
+                      96_i,
+                      97_i,
+                      100_i,
+                      122_i,
+                      702_i,
+                      1000_i,
+                      10000_i,
+                      999999999999999999_i,
+                      1000000000000000000_i},
+                     {"\t"s,      "\n"s,      "\r"s,      "\r\n"s, " "s,       " > "s,    "\""s,    "\"\""s,    "#"s,
+                      "#CIRC! "s, "#DIV/0!"s, "#ERROR!"s, "#N/A"s, "#NAME\?"s, "#NUM!"s,  "#REF!"s, "#VALUE!"s, "$"s,
+                      "%"s,       "&"s,       "'"s,       "'3"s,   "("s,       ")"s,      "*"s,     "+"s,       ","s,
+                      "-"s,       "."s,       "/"s,       "0"s,    "9"s,       ":"s,      "<"s,     "<="s,      "<>"s,
+                      "="s,       "=IF("s,    ">"s,       ">="s,   "AVERAGE"s, "COUNT"s,  "FALSE"s, "IF"s,      "MAX"s,
+                      "MIN"s,     "ROUND"s,   "SUM"s,     "TRUE"s, "^"s,       "delete"s, "false"s, "insert"s,  "put"s,
+                      "redo"s,    "true"s,    "typed"s,   "undo"s, "yes"s}},
+                    [](Seen& seen) {
     see_0(slg_program::sheet::cell::last_row, seen);
     see_1(slg_program::sheet::cell::last_col, seen);
     see_2(slg_program::sheet::cell::alphabet, seen);
@@ -1830,68 +1845,69 @@ void run(const rt::test::Config& config) {
   // working out only what changed gives what working out everything gives
   // law sheet.laws.worth_what_it_should_be (sheet/laws.slg:56)
   suite.laws.push_back(
-      {"sheet.laws.worth_what_it_should_be",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+      {.name = "sheet.laws.worth_what_it_should_be",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.states,
                      [&](const program::World& w) { return w.values == slg_program::sheet::plain::values(w.cells); });
     }};
   },
-       {program::rule::sheet_book_put, program::rule::sheet_book_open, program::rule::sheet_book_insert,
-        program::rule::sheet_book_delete, program::rule::sheet_book_undo, program::rule::sheet_book_redo,
-        program::rule::sheet_book_go, program::rule::sheet_command_run, program::rule::sheet_tests_corner_play,
-        program::rule::sheet_tests_corner_insert, program::rule::sheet_tests_corner_delete,
-        program::rule::sheet_book_settle},
-       {program::rule::sheet_book_settle, program::rule::sheet_book_go, program::rule::sheet_book_put,
-        program::rule::sheet_book_open, program::rule::sheet_book_insert, program::rule::sheet_book_delete,
-        program::rule::sheet_book_undo, program::rule::sheet_book_redo, program::rule::sheet_command_run,
-        program::rule::sheet_tests_corner_play, program::rule::sheet_tests_corner_insert,
-        program::rule::sheet_tests_corner_delete},
-       true,
-       {0, 1},
-       false,
-       Mentions{{{-1000000000000000000_i,
-                  -999999999999999999_i,
-                  -2_i,
-                  -1_i,
-                  0_i,
-                  1_i,
-                  2_i,
-                  3_i,
-                  4_i,
-                  5_i,
-                  6_i,
-                  7_i,
-                  8_i,
-                  10_i,
-                  18_i,
-                  26_i,
-                  36_i,
-                  46_i,
-                  48_i,
-                  57_i,
-                  64_i,
-                  65_i,
-                  90_i,
-                  95_i,
-                  96_i,
-                  97_i,
-                  100_i,
-                  122_i,
-                  702_i,
-                  1000_i,
-                  10000_i,
-                  999999999999999999_i,
-                  1000000000000000000_i},
-                 {"\t"s,      "\n"s,      "\r"s,      "\r\n"s, " "s,       " > "s,    "\""s,    "\"\""s,    "#"s,
-                  "#CIRC! "s, "#DIV/0!"s, "#ERROR!"s, "#N/A"s, "#NAME\?"s, "#NUM!"s,  "#REF!"s, "#VALUE!"s, "$"s,
-                  "%"s,       "&"s,       "'"s,       "'3"s,   "("s,       ")"s,      "*"s,     "+"s,       ","s,
-                  "-"s,       "."s,       "/"s,       "0"s,    "9"s,       ":"s,      "<"s,     "<="s,      "<>"s,
-                  "="s,       "=IF("s,    ">"s,       ">="s,   "AVERAGE"s, "COUNT"s,  "FALSE"s, "IF"s,      "MAX"s,
-                  "MIN"s,     "ROUND"s,   "SUM"s,     "TRUE"s, "^"s,       "delete"s, "false"s, "insert"s,  "put"s,
-                  "redo"s,    "true"s,    "typed"s,   "undo"s, "yes"s}},
-                [](Seen& seen) {
+       .traced = {program::rule::sheet_book_put, program::rule::sheet_book_open, program::rule::sheet_book_insert,
+                  program::rule::sheet_book_delete, program::rule::sheet_book_undo, program::rule::sheet_book_redo,
+                  program::rule::sheet_book_go, program::rule::sheet_command_run,
+                  program::rule::sheet_tests_corner_play, program::rule::sheet_tests_corner_insert,
+                  program::rule::sheet_tests_corner_delete, program::rule::sheet_book_settle},
+       .start = {program::rule::sheet_book_settle, program::rule::sheet_book_go, program::rule::sheet_book_put,
+                 program::rule::sheet_book_open, program::rule::sheet_book_insert, program::rule::sheet_book_delete,
+                 program::rule::sheet_book_undo, program::rule::sheet_book_redo, program::rule::sheet_command_run,
+                 program::rule::sheet_tests_corner_play, program::rule::sheet_tests_corner_insert,
+                 program::rule::sheet_tests_corner_delete},
+       .whole_decides = true,
+       .starts_under = {0, 1},
+       .has_params = false,
+       .mentions =
+           Mentions{{{-1000000000000000000_i,
+                      -999999999999999999_i,
+                      -2_i,
+                      -1_i,
+                      0_i,
+                      1_i,
+                      2_i,
+                      3_i,
+                      4_i,
+                      5_i,
+                      6_i,
+                      7_i,
+                      8_i,
+                      10_i,
+                      18_i,
+                      26_i,
+                      36_i,
+                      46_i,
+                      48_i,
+                      57_i,
+                      64_i,
+                      65_i,
+                      90_i,
+                      95_i,
+                      96_i,
+                      97_i,
+                      100_i,
+                      122_i,
+                      702_i,
+                      1000_i,
+                      10000_i,
+                      999999999999999999_i,
+                      1000000000000000000_i},
+                     {"\t"s,      "\n"s,      "\r"s,      "\r\n"s, " "s,       " > "s,    "\""s,    "\"\""s,    "#"s,
+                      "#CIRC! "s, "#DIV/0!"s, "#ERROR!"s, "#N/A"s, "#NAME\?"s, "#NUM!"s,  "#REF!"s, "#VALUE!"s, "$"s,
+                      "%"s,       "&"s,       "'"s,       "'3"s,   "("s,       ")"s,      "*"s,     "+"s,       ","s,
+                      "-"s,       "."s,       "/"s,       "0"s,    "9"s,       ":"s,      "<"s,     "<="s,      "<>"s,
+                      "="s,       "=IF("s,    ">"s,       ">="s,   "AVERAGE"s, "COUNT"s,  "FALSE"s, "IF"s,      "MAX"s,
+                      "MIN"s,     "ROUND"s,   "SUM"s,     "TRUE"s, "^"s,       "delete"s, "false"s, "insert"s,  "put"s,
+                      "redo"s,    "true"s,    "typed"s,   "undo"s, "yes"s}},
+                    [](Seen& seen) {
     see_0(slg_program::sheet::cell::last_row, seen);
     see_1(slg_program::sheet::cell::last_col, seen);
     see_2(slg_program::sheet::cell::alphabet, seen);
@@ -1912,8 +1928,8 @@ void run(const rt::test::Config& config) {
   // undo after any edits gives the sheet before them, redo the one after
   // law sheet.laws.the_history_is_what_was (sheet/laws.slg:83)
   suite.laws.push_back(
-      {"sheet.laws.the_history_is_what_was",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+      {.name = "sheet.laws.the_history_is_what_was",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::fold(t.steps, rt::checked(slg_program::sheet::laws::Told{.past = {}, .future = {}}),
@@ -1924,52 +1940,54 @@ void run(const rt::test::Config& config) {
       }).right;
     }};
   },
-       {program::rule::sheet_tests_corner_play, program::rule::sheet_tests_corner_insert,
-        program::rule::sheet_tests_corner_delete, program::rule::sheet_book_undo, program::rule::sheet_book_redo},
-       {program::rule::sheet_book_settle, program::rule::sheet_book_go, program::rule::sheet_book_put,
-        program::rule::sheet_book_open, program::rule::sheet_book_insert, program::rule::sheet_book_delete,
-        program::rule::sheet_book_undo, program::rule::sheet_book_redo, program::rule::sheet_tests_corner_play,
-        program::rule::sheet_tests_corner_insert, program::rule::sheet_tests_corner_delete},
-       false,
-       {0, 1},
-       false,
-       Mentions{{{-1000000000000000000_i,
-                  -999999999999999999_i,
-                  -2_i,
-                  -1_i,
-                  0_i,
-                  1_i,
-                  2_i,
-                  3_i,
-                  4_i,
-                  5_i,
-                  10_i,
-                  18_i,
-                  26_i,
-                  36_i,
-                  46_i,
-                  48_i,
-                  57_i,
-                  64_i,
-                  65_i,
-                  90_i,
-                  95_i,
-                  96_i,
-                  97_i,
-                  100_i,
-                  122_i,
-                  702_i,
-                  1000_i,
-                  10000_i,
-                  999999999999999999_i,
-                  1000000000000000000_i},
-                 {"\t"s,      "\n"s,      "\r"s,   " "s,       " > "s,   "\""s,    "\"\""s,    "#"s,   "#CIRC! "s,
-                  "#DIV/0!"s, "#ERROR!"s, "#N/A"s, "#NAME\?"s, "#NUM!"s, "#REF!"s, "#VALUE!"s, "$"s,   "%"s,
-                  "&"s,       "'"s,       "'3"s,   "("s,       ")"s,     "*"s,     "+"s,       ","s,   "-"s,
-                  "."s,       "/"s,       "0"s,    "9"s,       ":"s,     "<"s,     "<="s,      "<>"s,  "="s,
-                  "=IF("s,    ">"s,       ">="s,   "AVERAGE"s, "COUNT"s, "FALSE"s, "IF"s,      "MAX"s, "MIN"s,
-                  "ROUND"s,   "SUM"s,     "TRUE"s, "^"s,       "false"s, "true"s,  "yes"s}},
-                [](Seen& seen) {
+       .traced = {program::rule::sheet_tests_corner_play, program::rule::sheet_tests_corner_insert,
+                  program::rule::sheet_tests_corner_delete, program::rule::sheet_book_undo,
+                  program::rule::sheet_book_redo},
+       .start = {program::rule::sheet_book_settle, program::rule::sheet_book_go, program::rule::sheet_book_put,
+                 program::rule::sheet_book_open, program::rule::sheet_book_insert, program::rule::sheet_book_delete,
+                 program::rule::sheet_book_undo, program::rule::sheet_book_redo, program::rule::sheet_tests_corner_play,
+                 program::rule::sheet_tests_corner_insert, program::rule::sheet_tests_corner_delete},
+       .whole_decides = false,
+       .starts_under = {0, 1},
+       .has_params = false,
+       .mentions =
+           Mentions{{{-1000000000000000000_i,
+                      -999999999999999999_i,
+                      -2_i,
+                      -1_i,
+                      0_i,
+                      1_i,
+                      2_i,
+                      3_i,
+                      4_i,
+                      5_i,
+                      10_i,
+                      18_i,
+                      26_i,
+                      36_i,
+                      46_i,
+                      48_i,
+                      57_i,
+                      64_i,
+                      65_i,
+                      90_i,
+                      95_i,
+                      96_i,
+                      97_i,
+                      100_i,
+                      122_i,
+                      702_i,
+                      1000_i,
+                      10000_i,
+                      999999999999999999_i,
+                      1000000000000000000_i},
+                     {"\t"s,      "\n"s,      "\r"s,   " "s,       " > "s,   "\""s,    "\"\""s,    "#"s,   "#CIRC! "s,
+                      "#DIV/0!"s, "#ERROR!"s, "#N/A"s, "#NAME\?"s, "#NUM!"s, "#REF!"s, "#VALUE!"s, "$"s,   "%"s,
+                      "&"s,       "'"s,       "'3"s,   "("s,       ")"s,     "*"s,     "+"s,       ","s,   "-"s,
+                      "."s,       "/"s,       "0"s,    "9"s,       ":"s,     "<"s,     "<="s,      "<>"s,  "="s,
+                      "=IF("s,    ">"s,       ">="s,   "AVERAGE"s, "COUNT"s, "FALSE"s, "IF"s,      "MAX"s, "MIN"s,
+                      "ROUND"s,   "SUM"s,     "TRUE"s, "^"s,       "false"s, "true"s,  "yes"s}},
+                    [](Seen& seen) {
     see_0(slg_program::sheet::cell::last_row, seen);
     see_1(slg_program::sheet::cell::last_col, seen);
     see_2(slg_program::sheet::cell::alphabet, seen);
@@ -1986,8 +2004,8 @@ void run(const rt::test::Config& config) {
   // whatever line comes or goes, a formula reads the cells it read, where they are now; and an empty line that comes moves values and changes none
   // law sheet.laws.a_line_moves_what_is_there (sheet/laws.slg:122)
   suite.laws.push_back(
-      {"sheet.laws.a_line_moves_what_is_there",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+      {.name = "sheet.laws.a_line_moves_what_is_there",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
@@ -2017,52 +2035,54 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-       {program::rule::sheet_tests_corner_play, program::rule::sheet_tests_corner_insert,
-        program::rule::sheet_tests_corner_delete, program::rule::sheet_book_undo, program::rule::sheet_book_redo},
-       {program::rule::sheet_book_settle, program::rule::sheet_book_go, program::rule::sheet_book_put,
-        program::rule::sheet_book_open, program::rule::sheet_book_insert, program::rule::sheet_book_delete,
-        program::rule::sheet_book_undo, program::rule::sheet_book_redo, program::rule::sheet_tests_corner_play,
-        program::rule::sheet_tests_corner_insert, program::rule::sheet_tests_corner_delete},
-       true,
-       {0, 1},
-       false,
-       Mentions{{{-1000000000000000000_i,
-                  -999999999999999999_i,
-                  -2_i,
-                  -1_i,
-                  0_i,
-                  1_i,
-                  2_i,
-                  3_i,
-                  4_i,
-                  5_i,
-                  10_i,
-                  18_i,
-                  26_i,
-                  36_i,
-                  46_i,
-                  48_i,
-                  57_i,
-                  64_i,
-                  65_i,
-                  90_i,
-                  95_i,
-                  96_i,
-                  97_i,
-                  100_i,
-                  122_i,
-                  702_i,
-                  1000_i,
-                  10000_i,
-                  999999999999999999_i,
-                  1000000000000000000_i},
-                 {"\t"s,      "\n"s,      "\r"s,   " "s,       " > "s,   "\""s,    "\"\""s,    "#"s,   "#CIRC! "s,
-                  "#DIV/0!"s, "#ERROR!"s, "#N/A"s, "#NAME\?"s, "#NUM!"s, "#REF!"s, "#VALUE!"s, "$"s,   "%"s,
-                  "&"s,       "'"s,       "'3"s,   "("s,       ")"s,     "*"s,     "+"s,       ","s,   "-"s,
-                  "."s,       "/"s,       "0"s,    "9"s,       ":"s,     "<"s,     "<="s,      "<>"s,  "="s,
-                  "=IF("s,    ">"s,       ">="s,   "AVERAGE"s, "COUNT"s, "FALSE"s, "IF"s,      "MAX"s, "MIN"s,
-                  "ROUND"s,   "SUM"s,     "TRUE"s, "^"s,       "false"s, "true"s,  "yes"s}},
-                [](Seen& seen) {
+       .traced = {program::rule::sheet_tests_corner_play, program::rule::sheet_tests_corner_insert,
+                  program::rule::sheet_tests_corner_delete, program::rule::sheet_book_undo,
+                  program::rule::sheet_book_redo},
+       .start = {program::rule::sheet_book_settle, program::rule::sheet_book_go, program::rule::sheet_book_put,
+                 program::rule::sheet_book_open, program::rule::sheet_book_insert, program::rule::sheet_book_delete,
+                 program::rule::sheet_book_undo, program::rule::sheet_book_redo, program::rule::sheet_tests_corner_play,
+                 program::rule::sheet_tests_corner_insert, program::rule::sheet_tests_corner_delete},
+       .whole_decides = true,
+       .starts_under = {0, 1},
+       .has_params = false,
+       .mentions =
+           Mentions{{{-1000000000000000000_i,
+                      -999999999999999999_i,
+                      -2_i,
+                      -1_i,
+                      0_i,
+                      1_i,
+                      2_i,
+                      3_i,
+                      4_i,
+                      5_i,
+                      10_i,
+                      18_i,
+                      26_i,
+                      36_i,
+                      46_i,
+                      48_i,
+                      57_i,
+                      64_i,
+                      65_i,
+                      90_i,
+                      95_i,
+                      96_i,
+                      97_i,
+                      100_i,
+                      122_i,
+                      702_i,
+                      1000_i,
+                      10000_i,
+                      999999999999999999_i,
+                      1000000000000000000_i},
+                     {"\t"s,      "\n"s,      "\r"s,   " "s,       " > "s,   "\""s,    "\"\""s,    "#"s,   "#CIRC! "s,
+                      "#DIV/0!"s, "#ERROR!"s, "#N/A"s, "#NAME\?"s, "#NUM!"s, "#REF!"s, "#VALUE!"s, "$"s,   "%"s,
+                      "&"s,       "'"s,       "'3"s,   "("s,       ")"s,     "*"s,     "+"s,       ","s,   "-"s,
+                      "."s,       "/"s,       "0"s,    "9"s,       ":"s,     "<"s,     "<="s,      "<>"s,  "="s,
+                      "=IF("s,    ">"s,       ">="s,   "AVERAGE"s, "COUNT"s, "FALSE"s, "IF"s,      "MAX"s, "MIN"s,
+                      "ROUND"s,   "SUM"s,     "TRUE"s, "^"s,       "false"s, "true"s,  "yes"s}},
+                    [](Seen& seen) {
     see_0(slg_program::sheet::cell::last_row, seen);
     see_1(slg_program::sheet::cell::last_col, seen);
     see_2(slg_program::sheet::cell::alphabet, seen);

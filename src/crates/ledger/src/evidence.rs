@@ -12,6 +12,7 @@ use std::fmt;
 /// {"ledger":1,"kernel":2,"encode":1,"steps":4000,"runs":100,"seed":0}
 /// {"claim":"m.go#claims","kind":"claims","static":"proven","count":3,"hash":"9f...","trusts":["encode@1:sampled","kernel@2:assumed"]}
 /// {"claim":"m.width#Ends.lo","kind":"type","static":"sampled","runs":100,"hash":"9f...","trusts":[]}
+/// {"claim":"m.turns","kind":"law","static":"bounded","steps":4,"values":12,"hash":"9f...","trusts":[]}
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ledger {
@@ -34,7 +35,7 @@ pub struct With {
 /// How one claim is known.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
-    /// `type`, `need`, `arm`; `claims` for all of a declaration that are proven.
+    /// `type`, `need`, `arm`; `claims` for all of a declaration that are proven; `law`.
     pub kind: String,
     pub level: Level,
     /// Of the declaration and everything it reaches.
@@ -50,6 +51,12 @@ pub enum Level {
     Proven {
         count: u32,
     },
+    /// It held of every trace of up to `steps` calls from this many starts, each with each set of values of its other
+    /// parameters: all there are.
+    Bounded {
+        steps: u32,
+        values: u64,
+    },
     /// It held on this many runs that came to it.
     Sampled {
         runs: u32,
@@ -63,6 +70,7 @@ impl Level {
     pub fn as_str(self) -> &'static str {
         match self {
             Level::Proven { .. } => "proven",
+            Level::Bounded { .. } => "bounded",
             Level::Sampled { .. } => "sampled",
             Level::Stated => "stated",
         }
@@ -135,6 +143,7 @@ impl Row {
         let of = object(line)?;
         let level = match text(&of, "static")?.as_str() {
             "proven" => Level::Proven { count: number(&of, "count")? },
+            "bounded" => Level::Bounded { steps: number(&of, "steps")?, values: number(&of, "values")? },
             "sampled" => Level::Sampled { runs: number(&of, "runs")? },
             "stated" => Level::Stated,
             other => return Err(format!("`{other}` is no level")),
@@ -149,6 +158,7 @@ impl Row {
         let out = Object::new().set("claim", claim).set("kind", &self.kind).set("static", self.level.as_str());
         let out = match self.level {
             Level::Proven { count } => out.set("count", count),
+            Level::Bounded { steps, values } => out.set("steps", steps).set("values", i128::from(values)),
             Level::Sampled { runs } => out.set("runs", runs),
             Level::Stated => out,
         };

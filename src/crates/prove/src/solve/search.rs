@@ -1,9 +1,9 @@
 //! One branch of the tableau: what is known in it, and what is done with that, in a fixed order.
 
-use super::Why;
 use super::arith::{Answer, From, Row, Sums};
 use super::graph::{Graph, Name};
 use super::write::{Closed, End, facts, write};
+use super::{Case as Numbers, Stop, Why};
 use spec_lang_proof::{
     Bank, Branch, Budget, Cert, Closing, FactId, Fault, Op, Problem, Rule, Sort, SortId, Term, TermId,
 };
@@ -13,13 +13,16 @@ use std::collections::{BTreeMap, BTreeSet};
 const CHAIN: u32 = 3;
 /// How many cases may stand inside each other.
 const DEEP: u32 = 60;
+/// How many members may be taken out of a collection, one after the other, to see whether others are left.
+const TAKEN: u32 = 2;
 
-pub(super) fn search(problem: &Problem, steps: u32, looks: &mut u64) -> Result<Cert, Why> {
+pub(super) fn search(problem: &Problem, steps: u32, looks: &mut u64) -> Result<Cert, Stop> {
     // The kernel's branch stops by the looks too.
-    run(problem, steps, looks).unwrap_or_else(|f| Err(if f == Fault::Budget { Why::Looks } else { f.into() }))
+    let why = |f: Fault| if f == Fault::Budget { Why::Looks } else { f.into() };
+    run(problem, steps, looks).unwrap_or_else(|f| Err(why(f).into()))
 }
 
-fn run(problem: &Problem, steps: u32, looks: &mut u64) -> Result<Result<Cert, Why>, Fault> {
+fn run(problem: &Problem, steps: u32, looks: &mut u64) -> Result<Result<Cert, Stop>, Fault> {
     let branch = Branch::new(problem, Budget { cells: u64::MAX, visits: *looks })?;
     let known = branch.bank.size();
     let first = u32::try_from(branch.facts().len()).map_err(|_| Fault::TooMany)?;
@@ -33,15 +36,17 @@ fn run(problem: &Problem, steps: u32, looks: &mut u64) -> Result<Result<Cert, Wh
         read: BTreeSet::new(),
         foralls: Vec::new(),
         tried: BTreeSet::new(),
+        weighed: BTreeSet::new(),
     };
     let facts = branch.facts().to_vec();
-    let mut s = Search { branch, next: first, fresh, steps, looks, born: BTreeMap::new(), deep: 0 };
+    let mut s =
+        Search { branch, next: first, fresh, steps, looks, born: BTreeMap::new(), deep: 0, case: Numbers::new() };
     for (n, &f) in (0..first).zip(&facts) {
         s.learn(&mut state, f, n)?;
     }
     Ok(match s.close(state)? {
         Ok(proof) => Ok(write(proof, first, &s.branch.bank.terms_from(known), known)),
-        Err(why) => Err(why),
+        Err(why) => Err(Stop { why, case: s.case }),
     })
 }
 
@@ -56,6 +61,8 @@ struct Search<'a> {
     /// How many made-up members led to a made-up one, by its number.
     born: BTreeMap<u32, u32>,
     deep: u32,
+    /// The numbers of the branch that nothing was left to do in.
+    case: Numbers,
 }
 
 /// What is known in a branch.
@@ -72,6 +79,8 @@ struct State {
     foralls: Vec<TermId>,
     /// Each `Forall` with the terms it was asked about.
     tried: BTreeSet<(TermId, TermId)>,
+    /// Each sum with those it was compared with, and with the members that were taken out of it.
+    weighed: BTreeSet<(TermId, TermId)>,
 }
 
 type Steps = Vec<(Rule, Name)>;
@@ -218,7 +227,10 @@ impl Search<'_> {
             if st.names.len() > before {
                 continue;
             }
-            let Some(case) = self.cases(&mut st, &mut steps, &between)? else { return Ok(Err(Why::Stuck)) };
+            let Some(case) = self.cases(&mut st, &mut steps, &between)? else {
+                self.case = self.numbers(&st, &between)?;
+                return Ok(Err(Why::Stuck));
+            };
             if st.names.len() > before {
                 continue;
             }
@@ -646,6 +658,7 @@ impl Search<'_> {
     /// Terms at which the body says something about a term there is: those that stand where its variable does.
     fn candidates(&mut self, st: &State, body: TermId, sort: SortId) -> Step<Vec<TermId>> {
         let mut triggers = Vec::new();
+        let mut sums = Vec::new();
         let mut equal = Vec::new();
         let mut seen = BTreeSet::new();
         let mut work = vec![(body, 0)];
@@ -659,6 +672,8 @@ impl Search<'_> {
             match term.op {
                 Op::Has | Op::Get if own(&term.args[1]) => triggers.push((term.op.clone(), term.args.clone())),
                 Op::App(..) if term.args.iter().any(own) => triggers.push((term.op.clone(), term.args.clone())),
+                // What is counted, or added up, for each value of the variable.
+                Op::Agg => sums.push((term.args[1], depth + self.binds(term)?)),
                 Op::Eq => {
                     let [a, b] = term.args[..] else { continue };
                     for (x, y) in [(a, b), (b, a)] {
@@ -669,22 +684,27 @@ impl Search<'_> {
                 }
                 _ => {}
             }
-            let binds =
-                match (&term.op, term.args.first()) {
-                    (Op::Forall(_) | Op::Exists(_), _) => 1,
-                    (Op::Agg, Some(&over)) => {
-                        if matches!(self.bank().sort_at(self.bank().sort_of(over)?)?, Sort::Map(..)) { 2 } else { 1 }
-                    }
-                    _ => 0,
-                };
+            let binds = self.binds(term)?;
             for (i, &a) in term.args.iter().enumerate() {
                 work.push((a, if i + 1 == term.args.len() { depth + binds } else { depth }));
             }
         }
-        self.look(seen.len() + triggers.len() * st.graph.terms().len());
+        self.look(seen.len() + (triggers.len() + sums.len()) * st.graph.terms().len());
         let mut out = equal;
+        let mut summed = false;
         for &t in st.graph.terms() {
             let term = self.bank().term(t)?;
+            if term.op == Op::Agg {
+                for &(weight, depth) in &sums {
+                    let mut at = None;
+                    if self.is_at(st, weight, depth, term.args[1], &mut at)?
+                        && let Some(at) = at
+                    {
+                        out.push(at);
+                        summed = true;
+                    }
+                }
+            }
             for (op, args) in &triggers {
                 // A read of a collection says that the key is of interest, whether it asks for the key or the value.
                 let fits = match (&term.op, op) {
@@ -711,7 +731,7 @@ impl Search<'_> {
                 }
             }
         }
-        if triggers.is_empty() && out.is_empty() {
+        if triggers.is_empty() && !summed && out.is_empty() {
             // Nothing says where to look: the first few terms of the sort.
             for &t in st.graph.terms() {
                 if self.bank().sort_of(t)? == sort && out.len() < 8 {
@@ -722,6 +742,37 @@ impl Search<'_> {
         out.sort_unstable();
         out.dedup();
         Ok(out)
+    }
+
+    /// Whether `t` is `body` with some term for its variable, `at`. The variable is bound `depth` binders out.
+    fn is_at(&self, st: &State, body: TermId, depth: u32, t: TermId, at: &mut Option<TermId>) -> Step<bool> {
+        let (x, y) = (self.bank().term(body)?, self.bank().term(t)?);
+        if matches!(x.op, Op::Bound(n, _) if n == depth) {
+            let fits = self.is_closed(t)? && at.is_none_or(|at| st.graph.same(at, t));
+            if fits {
+                *at = at.or(Some(t));
+            }
+            return Ok(fits);
+        }
+        if body == t || st.graph.same(body, t) {
+            return Ok(true);
+        }
+        if x.op != y.op || x.args.len() != y.args.len() {
+            return Ok(false);
+        }
+        let binds = self.binds(x)?;
+        for others in turned(x, &y.args) {
+            let (mut found, mut all) = (*at, true);
+            for (i, (&a, &b)) in x.args.iter().zip(&others).enumerate() {
+                let depth = if i + 1 == x.args.len() { depth + binds } else { depth };
+                all = all && self.is_at(st, a, depth, b, &mut found)?;
+            }
+            if all {
+                *at = found;
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     // ---- cases
@@ -828,7 +879,167 @@ impl Search<'_> {
         if let Some((a, b)) = self.meeting(st, numbers)? {
             return Ok(Some(Case::Cut(self.branch.bank.eq(a, b)?)));
         }
+        if let Ok(numbers) = numbers
+            && self.weigh(st, steps, numbers)?
+        {
+            return Ok(Some(Case::Cut(Bank::TRUE)));
+        }
         Ok(None)
+    }
+
+    // ---- sums
+
+    /// One more fact about a sum, where the numbers found ask for a member that nobody has named: of two sums over one
+    /// collection the one that is more has a member that weighs more, one above 0 has a member above 0, and one that is
+    /// still above 0 without the members that are known has another.
+    fn weigh(&mut self, st: &mut State, steps: &mut Steps, numbers: &BTreeMap<u32, i128>) -> Step<bool> {
+        let mut sums: Vec<(TermId, TermId, TermId, i128)> = Vec::new();
+        for &t in st.graph.terms() {
+            let term = self.bank().term(t)?;
+            if let (Op::Agg, &[over, weight]) = (&term.op, &term.args[..])
+                && let Some(worth) = self.worth(st, numbers, t)?
+            {
+                sums.push((t, over, weight, worth));
+            }
+        }
+        self.look(sums.len() * sums.len());
+        for &(a, over, weight, more) in &sums {
+            for &(b, other, than, less) in &sums {
+                if more > less
+                    && over == other
+                    && weight != than
+                    && self.alike(weight, than)?
+                    && self.outweighs(st, steps, a, b)?
+                {
+                    return Ok(true);
+                }
+            }
+        }
+        for &(sum, over, weight, worth) in &sums {
+            let sort = self.bank().sort_of(over)?;
+            if worth == 0 || !matches!(self.bank().sort_at(sort)?, Sort::Map(..)) {
+                continue;
+            }
+            let empty = self.branch.bank.add(Op::Empty(sort), &[])?;
+            let nothing = self.branch.bank.add(Op::Agg, &[empty, weight])?;
+            let (left, right) = if worth > 0 { (sum, nothing) } else { (nothing, sum) };
+            if self.outweighs(st, steps, left, right)? {
+                return Ok(true);
+            }
+            if worth < 0 || self.taken(over)? >= TAKEN {
+                continue;
+            }
+            for member in self.members(st, over)? {
+                if st.weighed.insert((sum, member)) {
+                    let rest = self.branch.bank.add(Op::Remove, &[over, member])?;
+                    let of = self.branch.bank.add(Op::Agg, &[rest, weight])?;
+                    self.apply(st, steps, Rule::Read { of })?;
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    /// States that `left` is at most `right`, or that some member weighs more in it. Once for the two.
+    fn outweighs(&mut self, st: &mut State, steps: &mut Steps, left: TermId, right: TermId) -> Step<bool> {
+        let from = self.chain(left)?.max(self.chain(right)?);
+        if from >= CHAIN || !st.weighed.insert((left, right)) {
+            return Ok(false);
+        }
+        for of in [left, right] {
+            let over = self.term(of)?.args[0];
+            if matches!(self.bank().term(over)?.op, Op::Empty(_)) && st.read.insert(of) {
+                self.apply(st, steps, Rule::Read { of })?;
+            }
+        }
+        let fresh = self.fresh(from);
+        self.apply(st, steps, Rule::SumLe { left, right, fresh })?;
+        Ok(true)
+    }
+
+    /// Whether two weights are one but for the terms in them that no binder reaches, and for the field that is read.
+    fn alike(&self, a: TermId, b: TermId) -> Step<bool> {
+        let of_one_sort = self.bank().sort_of(a)? == self.bank().sort_of(b)?;
+        if a == b || of_one_sort && self.is_closed(a)? && self.is_closed(b)? {
+            return Ok(true);
+        }
+        let (x, y) = (self.bank().term(a)?, self.bank().term(b)?);
+        // What came to an account and what went from it are two fields of one entry.
+        let field = matches!((&x.op, &y.op), (Op::Sel(a, _), Op::Sel(b, _)) if a == b);
+        if x.op != y.op && !field || x.args.len() != y.args.len() {
+            return Ok(false);
+        }
+        for others in turned(x, &y.args) {
+            let mut all = true;
+            for (&a, &b) in x.args.iter().zip(&others) {
+                all = all && self.alike(a, b)?;
+            }
+            if all {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Whether no variable in the term is bound outside of it.
+    fn is_closed(&self, t: TermId) -> Step<bool> {
+        let mut seen = BTreeSet::new();
+        let mut work = vec![(t, 0)];
+        while let Some((t, depth)) = work.pop() {
+            if !seen.insert((t, depth)) {
+                continue;
+            }
+            let term = self.bank().term(t)?;
+            if matches!(term.op, Op::Bound(n, _) if n >= depth) {
+                return Ok(false);
+            }
+            let binds = self.binds(term)?;
+            for (i, &a) in term.args.iter().enumerate() {
+                work.push((a, if i + 1 == term.args.len() { depth + binds } else { depth }));
+            }
+        }
+        Ok(true)
+    }
+
+    /// How many variables a term binds in its last part.
+    fn binds(&self, term: &Term) -> Step<u32> {
+        Ok(match (&term.op, term.args.first()) {
+            (Op::Forall(_) | Op::Exists(_), _) => 1,
+            (Op::Agg, Some(&over)) => {
+                if matches!(self.bank().sort_at(self.bank().sort_of(over)?)?, Sort::Map(..)) {
+                    2
+                } else {
+                    1
+                }
+            }
+            _ => 0,
+        })
+    }
+
+    /// How many members were taken out of what is left here.
+    fn taken(&self, mut over: TermId) -> Step<u32> {
+        let mut n = 0;
+        while let Term { op: Op::Remove, args } = self.bank().term(over)? {
+            (over, n) = (args[0], n + 1);
+        }
+        Ok(n)
+    }
+
+    /// What is known to be in a collection, one name for each class.
+    fn members(&self, st: &State, over: TermId) -> Step<Vec<TermId>> {
+        let mut out: Vec<TermId> = Vec::new();
+        for &t in st.graph.terms() {
+            let term = self.bank().term(t)?;
+            if term.op == Op::Has
+                && st.graph.truth(t) == Some(true)
+                && st.graph.same(term.args[0], over)
+                && !out.iter().any(|&x| st.graph.same(x, term.args[1]))
+            {
+                out.push(term.args[1]);
+            }
+        }
+        Ok(out)
     }
 
     /// A comparison that the ends of its atoms decide, each taken alone.
@@ -886,6 +1097,21 @@ impl Search<'_> {
             (Some(x), Some(y)) => x == y,
             _ => true,
         })
+    }
+
+    /// What the integer variables are worth.
+    fn numbers(&self, st: &State, between: &Result<BTreeMap<u32, i128>, (TermId, i128)>) -> Step<Numbers> {
+        let mut out = Numbers::new();
+        let Ok(numbers) = between else { return Ok(out) };
+        for &t in st.graph.terms() {
+            if let Op::Var(n, sort) = self.bank().term(t)?.op
+                && sort == Bank::INT
+                && let Some(worth) = self.worth(st, numbers, t)?
+            {
+                out.insert(n, worth);
+            }
+        }
+        Ok(out)
     }
 
     /// What a term is worth under the numbers found for the classes.
@@ -1014,4 +1240,12 @@ struct Lines<'a> {
 enum Case {
     Or(Name),
     Cut(TermId),
+}
+
+/// The arguments of a term like `x`, in each order that says the same: of an equation both.
+fn turned(x: &Term, args: &[TermId]) -> Vec<Vec<TermId>> {
+    match args {
+        &[a, b] if x.op == Op::Eq => vec![vec![a, b], vec![b, a]],
+        _ => vec![args.to_vec()],
+    }
 }

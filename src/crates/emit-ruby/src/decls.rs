@@ -2,15 +2,16 @@
 //! each under a comment that names the declaration and its line.
 
 use crate::code;
-use crate::expr::{keywords_from, lambda_text};
+use crate::expr::{keywords_from, lambda_text, wrap};
 use crate::file::{ModuleFile, Printed};
 use crate::gen_::{CORE, Fx, Gen, R};
 use crate::names;
-use crate::stmt::assign;
+use crate::stmt::{assign, inlinable};
 use spec_lang_ir::{FnId, ModuleId, RuleId, RuleKind, TypeId};
 use spec_lang_lir::facts::{Callee, Commit};
 use spec_lang_lir::node::{Expr, ExprKind};
-use spec_lang_lir::{Body, DTy, Extern, Field, Guard, Info, Param, TypeDecl, TypeDef, set_of};
+use spec_lang_lir::{Body, Contract, DTy, Extern, Field, Guard, Info, Param, TypeDecl, TypeDef, set_of};
+use std::collections::BTreeSet;
 
 /// The file of module `m`, or nothing when it declares nothing that runs.
 pub(crate) fn module_file(g: &Gen<'_>, m: ModuleId) -> R<Option<Printed>> {
@@ -48,21 +49,44 @@ pub(crate) fn module_file(g: &Gen<'_>, m: ModuleId) -> R<Option<Printed>> {
         decls.push((s.info.span.lo, file.declared("state", &s.info, &body)));
     }
     for (i, f) in lir.fns.iter().enumerate().filter(|(_, f)| f.info.module == m && !f.is_generic()) {
-        let turn = facts.is_recursive(Callee::Fn(FnId(crate::id32(i))));
-        let does = Prologue { params: &f.params, guards: &f.guards, turn, atomic: false, task: false };
-        let mut text = callable(g, &f.info, &does, &f.body, f.asks())?;
+        let mut text = callable(
+            g,
+            &Callable {
+                info: &f.info,
+                params: &f.params,
+                guards: (&f.guards, &[]),
+                contract: Contracts { of: &f.info.qualified, pre: &f.pre, olds: &f.olds, post: &f.post },
+                body: &f.body,
+                result: f.asks(),
+                turn: facts.is_recursive(Callee::Fn(FnId(crate::id32(i)))),
+                atomic: false,
+                task: false,
+            },
+        )?;
         if let Some(size) = f.memo {
             text.push_str(&format!("\nSpec.memo(self, :{}, {size})", g.names.method(&f.info)));
         }
         decls.push((f.info.span.lo, file.declared("fn", &f.info, &text)));
     }
-    for (i, r) in lir.rules.iter().enumerate().filter(|(_, r)| r.info.module == m) {
+    for (i, r) in lir.rules.iter().enumerate().filter(|(_, r)| r.info.module == m && !r.is_generic()) {
         let id = RuleId(crate::id32(i));
         let task = r.kind == RuleKind::Task;
-        let atomic = !task && facts.commit(id) == Commit::Undo;
-        let turn = facts.is_recursive(Callee::Rule(id));
-        let does = Prologue { params: &r.params, guards: &r.guards, turn, atomic, task };
-        let text = callable(g, &r.info, &does, &r.body, r.asks())?;
+        // Whoever calls a rule that keeps its replies calls the one that acts.
+        let of = r.first_of.map_or(&r.info, |of| &lir.rule(of).info);
+        let text = callable(
+            g,
+            &Callable {
+                info: &r.info,
+                params: &r.params,
+                guards: r.around_pre(),
+                contract: Contracts { of: &of.qualified, pre: &r.pre, olds: &r.olds, post: &r.post },
+                body: &r.body,
+                result: r.asks(),
+                turn: facts.is_recursive(Callee::Rule(id)),
+                atomic: !task && facts.commit(id) == Commit::Undo,
+                task,
+            },
+        )?;
         decls.push((r.info.span.lo, file.declared("rule", &r.info, &text)));
     }
     for l in lir.laws.iter().filter(|l| l.info.module == m) {
@@ -116,16 +140,30 @@ fn signature(fx: &mut Fx<'_>, params: &[Param]) -> R<Vec<String>> {
     Ok(out)
 }
 
-/// What a call of a `fn` or a rule does before its body, and whether it is one step that is undone when it ends without
-/// a value (`Spec.rule`).
-struct Prologue<'a> {
+/// A `fn` or a rule, as its method does it.
+struct Callable<'a> {
+    info: &'a Info,
     params: &'a [Param],
-    guards: &'a [Guard],
+    /// Those that are asked before `@pre`, and those behind it.
+    guards: (&'a [Guard], &'a [Guard]),
+    contract: Contracts<'a>,
+    body: &'a Body,
+    /// What the result has to be checked against.
+    result: Option<&'a DTy>,
     /// It can call itself, so a call of it is one turn of the evaluation budget.
     turn: bool,
+    /// It is one step that is undone when it ends without a value (`Spec.rule`).
     atomic: bool,
     /// The body of a task: what its steps committed stays, whatever becomes of it.
     task: bool,
+}
+
+/// `@pre` and `@post` of what a caller calls `of`, and what `@post` reads from before the body.
+struct Contracts<'a> {
+    of: &'a str,
+    pre: &'a [Contract],
+    olds: &'a [(String, Expr)],
+    post: &'a [Contract],
 }
 
 /// `check` of every argument that its declared type may refuse, but of a trusted one.
@@ -158,27 +196,71 @@ pub(crate) fn guards<'g>(fx: &mut Fx<'_>, guards: impl IntoIterator<Item = &'g G
     Ok(lines)
 }
 
-/// A `fn` or a rule: every argument against its declared type, a rule's guards in order, the body, the result against
-/// its type.
-fn callable(g: &Gen<'_>, info: &Info, does: &Prologue<'_>, body: &Body, result: Option<&DTy>) -> R<String> {
-    let Prologue { params, guards, turn, atomic, task } = *does;
-    let mut fx = Fx::method(g, info.module);
-    let sig = signature(&mut fx, params)?;
-    (fx.in_task, fx.outside_rules) = (task, task);
+/// `Spec.pre("shop.pay", "n > 0" => -> { n > 0 })`: every condition by how it is written, asked in order.
+fn asked(fx: &mut Fx<'_>, head: &str, of: &str, conditions: &[Contract]) -> R<Vec<String>> {
+    if conditions.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut args = vec![code::string(of)];
+    let mut met = BTreeSet::new();
+    for c in conditions.iter().filter(|c| met.insert(&c.text)) {
+        let cond = fx.in_block(|fx| fx.value_lines(&c.cond))?;
+        args.push(format!("{} => {}", code::string(&c.text), lambda_text(&[], &cond)));
+    }
+    Ok(vec![code::call(head, &args).s])
+}
+
+/// A `fn` or a rule: every argument against its declared type, a rule's guards in order and `@pre` between them, the
+/// body, the result against its type and `@post`.
+fn callable(g: &Gen<'_>, c: &Callable<'_>) -> R<String> {
+    let mut fx = Fx::method(g, c.info.module);
+    let sig = signature(&mut fx, c.params)?;
+    (fx.in_task, fx.outside_rules) = (c.task, c.task);
     let mut lines = Vec::new();
-    if turn {
+    if c.turn {
         lines.push("Spec.turn".into());
     }
-    lines.extend(argument_checks(&mut fx, params)?);
-    lines.extend(self::guards(&mut fx, guards)?);
-    let check = fx.result_type(result)?;
-    lines.extend(body_lines(&mut fx, info, params, body, check)?);
-    let name = g.names.method(info);
-    if atomic {
+    lines.extend(argument_checks(&mut fx, c.params)?);
+    let Contracts { of, pre, olds, post } = c.contract;
+    lines.extend(guards(&mut fx, c.guards.0)?);
+    lines.extend(asked(&mut fx, "Spec.pre", of, pre)?);
+    lines.extend(guards(&mut fx, c.guards.1)?);
+    for (name, before) in olds {
+        let value = fx.scoped(|fx| fx.value_lines(before))?;
+        let value = if g.facts.expr(before).can_fail() {
+            code::block(&format!("Spec.old({})", code::string(of)), &[], &value)
+        } else {
+            wrap(value)
+        };
+        let name = fx.bind(name, false, true);
+        lines.push(assign(&name, &value.s));
+    }
+    let check = fx.result_type(c.result)?;
+    let mut body = body_lines(&mut fx, c.info, c.params, c.body, check)?;
+    if !post.is_empty() {
+        if leaves_early(c.body) {
+            body = vec![format!("lambda do\n{}\nend.call", code::indent_lines(&body))];
+        }
+        let result = fx.bind("result", false, true);
+        let gave = body.pop().unwrap_or_else(|| "nil".into());
+        lines.append(&mut body);
+        lines.push(assign(&result, &gave));
+        lines.extend(asked(&mut fx, "Spec.post", of, post)?);
+        body = vec![result];
+    }
+    lines.extend(body);
+    let name = g.names.method(c.info);
+    if c.atomic {
         let atomic = format!("Spec.rule do\n{}\nend", code::indent_lines(&lines));
         return Ok(def(name, &sig, &[atomic]));
     }
     Ok(def(name, &sig, &lines))
+}
+
+/// Whether a `return` leaves the body before its end.
+fn leaves_early(body: &Body) -> bool {
+    let (Body::Expr(e) | Body::Machine(e)) = body else { return false };
+    matches!(&e.kind, ExprKind::Block(b) if !inlinable(b))
 }
 
 /// The body, its value last and checked.

@@ -1,6 +1,6 @@
 //! What the runs of a check came to, over all the threads they were on.
 
-use spec_lang_engine::watch::{Came, Meter, Watch};
+use spec_lang_engine::watch::{Came, Meter, Took, Watch};
 use spec_lang_ir::DeclRef;
 use spec_lang_syntax::Span;
 use std::collections::BTreeSet;
@@ -34,6 +34,11 @@ impl Together {
         Together { all, meter, ..Together::default() }
     }
 
+    /// Watch what the check that is written there waits for.
+    pub(crate) fn asking(text: Span, meter: Meter) -> Self {
+        Together { text: Some(text), meter, ..Together::default() }
+    }
+
     /// Write down what is run, on one thread.
     pub(crate) fn logging(lines: usize) -> Self {
         Together { lines, ..Together::default() }
@@ -55,10 +60,30 @@ impl Together {
     }
 }
 
+impl Together {
+    /// Take what the threads that are done with their runs came to.
+    pub(crate) fn take(&self) -> Came {
+        std::mem::take(&mut *self.came.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// The evaluation steps of all of them.
+    pub(crate) fn took(&self) -> Took {
+        Took { steps: self.meter.spent(), longest: self.meter.most() }
+    }
+}
+
 impl Watched {
     pub(crate) fn together(&self) -> Together {
         let (text, meter, came) = (self.by.text(), self.by.meter.clone(), self.together.clone());
         Together { all: self.by.all, text, meter, came, ..Together::default() }
+    }
+
+    /// The others see from here on what this thread came to.
+    pub(crate) fn tell(&self) {
+        let came = self.by.take();
+        if came != Came::default() {
+            self.together.lock().unwrap_or_else(PoisonError::into_inner).add(came);
+        }
     }
 
     /// Take what this thread and those that are done came to.
@@ -71,6 +96,6 @@ impl Watched {
 
 impl Drop for Watched {
     fn drop(&mut self) {
-        self.together.lock().unwrap_or_else(PoisonError::into_inner).add(self.by.take());
+        self.tell();
     }
 }

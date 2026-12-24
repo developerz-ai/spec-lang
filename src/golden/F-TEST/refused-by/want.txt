@@ -26,6 +26,14 @@ lint    ok       0 warnings
            |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
            = expected fail Closed, found fail NotFound
            = `main.close` refused it: `@guard(docs[id].open else NotFound)` does not hold
+    FAIL    test     no_such_doc                example
+        failure[F-TEST]: close(1, id: 7) gave fail NotFound
+          --> <dir>/main.slg:30:3-30:25  in main.no_such_doc body.stmt[0]
+           |
+        30 |   close(1, id: 7) -> (); //~ F-TEST
+           |   ^^^^^^^^^^^^^^^^^^^^^^
+           = expected (), found fail NotFound
+           = `main.close` refused it: `@access(docs[id].owner == by)` does not hold: its condition fails with `Missing`, which refuses as `false` does
     pass    test     not_the_owner_starts       example
 mends
   main.not_the_owner
@@ -40,4 +48,4 @@ mends
      = not: the example asks for `fail NotFound`: replace `fail Closed` with `fail NotFound` (weakens; 1 check green)
      = no small change mends it: 2 were tried
 test    failure  seed 0
-4 checks: 1 passed, 3 failed, 0 blocked
+5 checks: 1 passed, 4 failed, 0 blocked

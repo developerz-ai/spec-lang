@@ -14,10 +14,18 @@ pub struct Args<'a> {
     flags: Vec<(&'a str, &'a str)>,
 }
 
+/// A command line that cannot be read.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Wrong<'a> {
+    pub why: String,
+    /// The flag that the command does not have.
+    pub unknown: Option<&'a str>,
+}
+
 impl<'a> Args<'a> {
-    /// `switches` are the flags that stand alone, `options` those a value follows. Any other flag is an error. A `-`
-    /// alone is a word, and a number below zero is.
-    pub fn read(args: &'a [String], switches: &[&str], options: &[&str]) -> Result<Args<'a>, String> {
+    /// `switches` are the flags that stand alone, `options` those a value follows, behind a space or a `=`. Any other
+    /// flag is an error. A `-` alone is a word, and a number below zero is.
+    pub fn read(args: &'a [String], switches: &[&str], options: &[&str]) -> Result<Args<'a>, Wrong<'a>> {
         let mut read = Args::default();
         let mut rest = args.iter().map(String::as_str);
         while let Some(arg) = rest.next() {
@@ -28,11 +36,15 @@ impl<'a> Args<'a> {
                 read.flags.push((arg, ""));
             } else if options.contains(&arg) {
                 let value = rest.next().filter(|v| !v.starts_with("--"));
-                read.flags.push((arg, value.ok_or_else(|| format!("{arg} needs a value"))?));
+                let missing = || Wrong { why: format!("{arg} needs a value"), unknown: None };
+                read.flags.push((arg, value.ok_or_else(missing)?));
+            } else if let Some((flag, value)) = arg.split_once('=').filter(|(flag, _)| options.contains(flag)) {
+                read.flags.push((flag, value));
             } else {
                 let takes: Vec<String> = switches.iter().chain(options).map(|f| f.to_string()).collect();
                 let near = nearest_word(arg, takes.iter()).map(|f| format!(": did you mean {f}?"));
-                return Err(format!("unknown flag {arg}{}", near.unwrap_or_default()));
+                let why = format!("unknown flag {arg}{}", near.unwrap_or_default());
+                return Err(Wrong { why, unknown: Some(arg) });
             }
         }
         Ok(read)
@@ -152,7 +164,17 @@ mod tests {
     #[test]
     fn a_flag_is_no_value() {
         let line = words("--out --json");
-        assert_eq!(Args::read(&line, &["--json"], &["--out"]).unwrap_err(), "--out needs a value");
+        assert_eq!(Args::read(&line, &["--json"], &["--out"]).unwrap_err().why, "--out needs a value");
+    }
+
+    #[test]
+    fn a_value_behind_an_equals_sign() {
+        let line = words("--out=a=b --json --out= x");
+        let args = Args::read(&line, &["--json"], &["--out"]).unwrap();
+        assert_eq!((args.values("--out"), args.words.as_slice()), (vec!["a=b", ""], &["x"][..]));
+        let line = words("--json=1");
+        let wrong = Args::read(&line, &["--json"], &["--out"]).unwrap_err();
+        assert_eq!(wrong.why, "unknown flag --json=1: did you mean --json?");
     }
 
     #[test]

@@ -17,11 +17,12 @@ SPEC_LANG=$PWD/target/release/spec-lang bin/corpus                 # the judge: 
 
 ```text
 Lir      modules · types · claims · consts · states · fns · rules · handlers · tests · laws · checks · apps · events ·
-         flows · kernel
+         flows · kernel · patterns (one per different text of a `re".."`, ascending by it: a `Regex` is its number, so that
+         two compare as their texts)
          (ids are the IR's: a TypeId, FnId, RuleId ... names the same declaration in both)
 TypeDecl Alias{of: DTy} | Record{fields} | Sum{variants: name, fields, height} | RuleSet{rules}, and recursive: Bool
          field = name, LTy, check DTy, default Expr?
-Claim    self: LTy -> Bool body (`T where p`, one per written claim; DTy::Where points at it)
+Claim    self: LTy -> Bool body (`T where p`, one per written claim; DTy::Where points at it); of a text the table of its patterns
 State    LTy, check DTy, init Expr? (absent: empty Map/Set/List/none), role: of the program, the kernel's, a ledger
 Func     params (name, LTy, check DTy, default Expr?, the ledger of an owned one), result LTy + check, body Expr | Extern{lang, library, symbol, effects}
 Rule     as Func, plus guards [(cond, Error)] in order, triggers (library notes as data), replay{key}, task{retry}
@@ -52,7 +53,7 @@ Two kinds of type. `LTy` is every expression's: claims erased (an alias is its b
 
 ### Instances
 
-A generic declaration is `TypeDef::Template` or `Body::Template` under its id, and holds nothing. Each list of type arguments it is used with gives a declaration of its own, behind those of the program, in the order they are first named; `Lir` holds no parameter anywhere else. `Info.name` is what a printer calls it, one name in its module: the generic's and a word for each argument, `PairIntText`, `swap_int_text`, with a number where the module has that name (`names.rs`). `Info.qualified` is unique too, `shop.Pair[Int, Text]`; `Info.args` are the arguments; `Lir::written` is the name in the source, `Pair`, which `show` writes. A printer has nothing to do for generics but print these, and pass over what is a `Template`. The typer refuses the recursion that would need instances without end.
+A generic declaration, a type, a `fn` or a rule, is `TypeDef::Template` or `Body::Template` under its id, and holds nothing. Each list of arguments it is used with gives a declaration of its own, behind those of the program, in the order they are first named; `Lir` holds no parameter anywhere else. `Info.name` is what a printer calls it, one name in its module: the generic's and a word for each argument, `PairIntText`, `swap_int_text`, with a number where the module has that name (`names.rs`). `Info.qualified` is unique too, `shop.Pair[Int, Text]`; `Info.args` are the arguments, types and the numbers of value parameters: `Bitmap[70]` is `Bitmap70`, and what reads `n` in it reads the literal 70; `Lir::written` is the name in the source, `Pair`, which `show` writes. A printer has nothing to do for generics but print these, and pass over what is a `Template`. The typer refuses the recursion that would need instances without end.
 
 An instance is one declaration for all claims its arguments could have, so `Tree[SeatNo]` with `type SeatNo = 1..=3` is E-UNSUPPORTED here: a value of it would be checked for being an `Int` only. The engine runs it.
 
@@ -74,20 +75,19 @@ An instance is one declaration for all claims its arguments could have, so `Tree
 
 A ledger is a part of a world for `==`, and nowhere else: it is not in the digest, no draw leans on what it holds, and a drawn world has it empty. How a trace uses it: [a choice](#traces). `@given` of two tests: [given worlds](#given-worlds).
 
-Refused, `E-UNSUPPORTED`: a `foreign` body with a `mut` parameter, for nothing says what the library leaves there. A program that has a ledger is refused by every printer, by the form `devices`.
+Refused, `E-UNSUPPORTED`: a `foreign` body with a `mut` parameter, for nothing says what the library leaves there. A printer that does not run ledgers refuses a program that has one, by the form `ledgers`.
 
 ### In the tree, not made by the lowering
 
-The types name forms the lowering refuses (`lower/refuse.rs`). Their doc comments in `src/{ty,prim,node,program,manifest}.rs` say what each means; walking, printing and `facts` take them all; the evaluator runs those of "The world", `Project`, `Bytes` and the types but `Regex` and `Data`, and answers any other with `E-UNSUPPORTED`. A printer lists the ones it does not print in its own `src/pending.rs`: `pending::refuse` answers a program that holds one, at its place, before anything is printed. A form leaves the list in the change that prints it.
+The types name forms the lowering refuses (`lower/refuse.rs`). Their doc comments in `src/{ty,prim,node,program,manifest}.rs` say what each means; walking, printing and `facts` take them all; the evaluator runs those of "The world", `Project`, `Bytes` and the types but `Data`, and answers any other with `E-UNSUPPORTED`. A printer lists the ones it does not print in its own `src/pending.rs`: `pending::refuse` answers a program that holds one, at its place, before anything is printed. A form leaves the list in the change that prints it.
 
 | Where | What |
 |---|---|
-| `LTy`, `DTy` | `Id Date Url Regex Data`. A `Len` is of `Text` alone: `Text[1..=200]`, its size in code points; the evaluator and the printers take it. `Id` and `Date` are whole numbers at run time, as `Time`, `Decimal` and `Word` are: the type is what `show`, `conform` and a draw go by |
+| `LTy`, `DTy` | `Id Date Url Data`. A `Len` is of `Text` or `Bytes`: `Text[1..=200]`, its size in code points, `Bytes[16]`, in bytes; the evaluator and the printers take it. `Id` and `Date` are whole numbers at run time, as `Time`, `Decimal` and `Word` are: the type is what `show`, `conform` and a draw go by |
 | `ExprKind` | `Project` · `Start`, which `expand` takes away as it does `Emit` · of a task `Step Look All Race` · `Engine` of a task, an outage, an `Id` or a token · `Liveness` · `ToData FromData` · `Iter`, one pass that a chain of `list.*` becomes |
-| `Place` | `PlaceStep::ArrayIndex` |
 | `Func`, `Rule` | `guards` with their kind and data, `pre`, `post` and the `olds` it reads, `budget`; `memo` of a `fn`; `task` of a rule; `Body::Machine`, `Body::Template` |
 | `Info`, `Field`, `Param`, `State` | `place`, `assume`, `notes`; the `role` and `level` of a state |
-| `Lir` | `flows` · `rows`, `queries` · `patterns` (one per different text of a `re".."`, ascending by it, so an index compares as its text), `kinds` · `vias`, the strategies that a `Via` names |
+| `Lir` | `flows` · `rows`, `queries` · `kinds` · `vias`, the strategies that a `Via` names |
 | `Test`, `Law` | `Given::{Place, Do, Join}`: a place inside a state, a call, a test behind another item · a law with deadlines, a crash, one that looks `ahead` |
 
 `plan.rs` is the other question: what a program asks of a *target* beyond plain meaning (a machine body, a kernel in real time, no allocation). A printer says what it `takes`; `build` refuses the rest, one refusal per need. `needs` finds them in what an app reaches, listeners and started tasks included; the checks of a program need nothing. A source lowers to the first two so far, an owned value among the first, and a refusal is `E-UNSUPPORTED`; `E-PLAN-REFUSED` stays reserved in `codes.md` for a claim, a place or a budget that a target cannot keep.
@@ -142,7 +142,7 @@ A unit is its powers above 0 joined by `*`, or `1`, then `/` before each one bel
 
 ## Primitives
 
-171, each with one meaning. "fails E" is a language failure; "stops CODE" halts the check.
+172, each with one meaning. "fails E" is a language failure; "stops CODE" halts the check.
 
 Where one that gives an `Int` stands at a `Word`, a result outside of the word stops `E-CLAIM`, as a `Cast` into it does; after an `int.wrap..` there is none. Where one that gives a `List[Int]` stands at a List of something else, each item is what the node says: `int.split` of an amount, `bytes.list` as `List[u8]`.
 
@@ -295,7 +295,7 @@ The next ones are for the numbers beyond `Int`.
 | `float.sum` | `(List[Float]) -> Float` | 0.0 when empty; else sum(first m) + sum(rest), m the largest power of two below the length |
 | `range.has_of` | `(Range[T], T) -> Bool` | `x in lo..=hi` over any ordered type but Int, by the value order |
 
-The last ones are for `Bytes`, dates, addresses, patterns over text, arrays, data and the times of a trace. Of these the lowering makes only `bytes.*`, `date.*`, `url.*`, `step.at` and `world.at`; the evaluator runs these and refuses the others with `E-UNSUPPORTED`. `pending.rs` refuses a program with a primitive for every printer that does not have it.
+The last ones are for `Bytes`, dates, addresses, patterns over text, arrays, data and the times of a trace. Of these the lowering makes only `text.matches`, `bytes.*`, `date.*`, `url.*`, `array.*`, `step.at` and `world.at`; the evaluator runs these and refuses the others with `E-UNSUPPORTED`. `pending.rs` refuses a program with a primitive for every printer that does not have it.
 
 | Primitive | Signature | Meaning |
 |---|---|---|
@@ -324,8 +324,9 @@ The last ones are for `Bytes`, dates, addresses, patterns over text, arrays, dat
 | `url.path` | `(Url) -> Text` | `/a/b`, up to the first `?` or `#`; empty where nothing follows the host |
 | `url.query` | `(Url) -> Option[Text]` | from behind the first `?` to the first `#`; none without a `?` before it |
 | `url.fragment` | `(Url) -> Option[Text]` | behind the first `#` |
-| `array.index` | `(List[T], Int) -> T` | the item at i of an array; outside stops E-CLAIM |
-| `array.fill` | `(T, n: Int) -> List[T]` | n times the value; `n` is a literal |
+| `array.index` | `(Array[T, n], Int) -> T` | the item at i from 0; outside stops E-CLAIM |
+| `array.fill` | `(T, n: Int) -> Array[T, n]` | n times the value; `n` is a literal |
+| `array.list` | `(Array[T, n]) -> List[T]` | its items in order; what a `list.*` reads of an array |
 | `data.field` | `(Data, Text) -> Data` | the field or named argument; absent fails Missing |
 | `step.at` | `(Step[R]) -> Time` | the time of the step |
 | `world.at` | `(World) -> Time` | when a world of a trace came to be |
@@ -595,13 +596,13 @@ One `below(sum of the weights)` chooses; where only a call is possible nothing i
 - **Time.** With something due, `below(2) = 0` does one thing: of the `n` due at the least time, number `pick(n)` in source order, with `now = max(now, its time)`. Nothing settles after it, so a call can come between two things that were due together. Else, and with nothing due, it is `clock.advance(d)`, `d` at least 1 ns of a drawn length: `below(4)` says a length of `Lir.durations` (`pick`ed with `below`), that and 1 ns, that less 1 ns, or `between(0, 2 * the longest)`. In a trace, and only there, one advance ends after 100 things that fell due in it, a timer, a deadline and a run that wakes each being one: the last has settled, and `now` stays at its time. A program with a second and a week in it would have laws without an end.
 - **Lost replies** need no name in the law. Each call to the outside draws `below(8)`: 0 to 4 it is answered, 5 its reply is lost, 6 its request, 7 it is cut off by a crash when `Law.crash`. An operation without `fails` is answered at 5 and 6.
 
-**Planned faults.** Beside its drawn traces a law is asked of some in which it is written down what goes wrong, where a task of `Law.caused` reaches an operation of kind `Task` that somebody outside answers. `Law.calls_out` names what of the law leads there. They follow the drawn ones and are counted apart. The engine (`crates/testing/src/faults.rs`) and the evaluator (`src/eval/faults.rs`) have them; a printer refuses such a law by the form `planned_faults`.
+**Planned faults.** Beside its drawn traces a law is asked of some in which it is written down what goes wrong, where a task of `Law.caused` reaches an operation of kind `Task` that somebody outside answers. `Law.calls_out` names what of the law leads there. They follow the drawn ones and are counted apart. The engine (`crates/testing/src/faults.rs`) and the evaluator (`src/eval/faults.rs`) have them; a printer that has not refuses such a law by the form `planned_faults`.
 
 1. There are four **scenes**, `s` from 0. A scene draws from `Rng(seed_for(seed, "<law>#fault", s))`, which is its world's seed too. Scene 0 starts at the initial world; the others at one that calls have led to, as above; all four at the `given` of a law that has one. Then `pick` one of the rules and tasks of the choice `call` that cause such a task, and draw its arguments; without any, the first thing that is due happens. After it the first thing that is `ready` runs, and with none the first that is due, until no run is left: 200 of them at most.
 2. The scene is followed once with every call answered. For each of its first eight calls to the outside, in this order: its reply is lost; its request is; the replies to it and to every later one are; with `Law.crash` it is cut off. The first three only where the operation has `fails`. Last, if there was any call: all is answered, and what started the run comes twice, the call of a task again, else the last delivery that may come once more, followed to its end as before.
 3. The law's other parameters are drawn as for a drawn trace, from `Rng(seed_for(seed, "<law>#asked", i))`, `i` being the number of the trace: the drawn ones are counted first. Then the first set takes the arguments of the scene's call, each for the first parameter that is left and that it is a value of.
 
-**The fair end.** A law that says `t.eventually(p)` or `t.within(d, p)`, `Law.ahead`, asks what comes after the last step of its trace, when nobody calls any more and nothing goes wrong. The engine (`crates/testing/src/tail.rs`) and the evaluator (`src/eval/live.rs`) have it; a printer refuses such a law by the form `liveness`.
+**The fair end.** A law that says `t.eventually(p)` or `t.within(d, p)`, `Law.ahead`, asks what comes after the last step of its trace, when nobody calls any more and nothing goes wrong. The engine (`crates/testing/src/tail.rs`) and the evaluator (`src/eval/live.rs`) have it; a printer that has not refuses such a law by the form `liveness`.
 
 1. A drawn trace of such a law has `below(steps + 1)` choices at most in place of `steps`, a number drawn once the start is there. The law is asked of the whole trace and of no prefix: what comes after a prefix was not watched. Of a planned trace it is asked too.
 2. Behind the last choice comes the **tail**, for which nothing is drawn: of several things the first happens, every call to the outside is answered, nothing comes twice and nothing crashes; only traced timers ring. In turn, 1000 times at most, or 10,000 where `Law.horizon` says how far the law looks:
@@ -685,7 +686,7 @@ A pass holds a path, `[]` at first, and in it a count of steps and one of looks,
 
 ### Not settled
 
-Refused with `E-UNSUPPORTED` until somebody decides: a flow over records in a `List` or a `Set`; `@within(.., over: stop)` on a task with a result, and `@within(.., per: ..)` on any task.
+Refused with `E-UNSUPPORTED` until somebody decides: a flow over records in a `List` or a `Set`; `@within(.., over: stop)` on a task with a result.
 
 Settled and not lowered yet, refused the same way: a call, from a task, of a task with `@retry` or `@idempotent` ([016](../../../docs/decisions/016-a-called-task-has-its-own-run.md)).
 
@@ -733,7 +734,7 @@ A trace that started from a drawn world, of a law that is itself in `starts_unde
 
 `start_rules`, `starts_under`, `whole_decides` and `binds_stored` (a stored world must meet the law) are decided once, in `spec_lang_ir::laws`: a printer hands them to its runtime and works nothing out.
 
-**Generation** (`crates/world/src/{rng,draw}.rs`, `src/eval/{generate,reach}.rs`). A draw leans on what is there: a program breaks near the values it is written with, near those its world holds, and where two values are equal. Every number below is part of the contract, and so is the order of the draws; `src/corpus/draws-of-a-seed/vectors.py`, with `draws-of-time/times.py`, `draws-of-numbers/amounts.py`, `draws-of-tokens/tokens.py`, `draws-of-labels/labels.py` and `draws-from-a-given/given.py`, is written from this section alone and gives the digests every side has to reach.
+**Generation** (`crates/world/src/{rng,draw}.rs`, `src/eval/{generate,reach}.rs`). A draw leans on what is there: a program breaks near the values it is written with, near those its world holds, and where two values are equal. Every number below is part of the contract, and so is the order of the draws; `src/corpus/draws-of-a-seed/vectors.py`, with `draws-of-time/times.py`, `draws-of-numbers/amounts.py`, `draws-of-tokens/tokens.py`, `draws-of-patterns/patterns.py`, `draws-of-labels/labels.py` and `draws-from-a-given/given.py`, is written from this section alone and gives the digests every side has to reach.
 
 The numbers of a seed are SplitMix64. `seed_for` is FNV-1a of the check's path, xor the base seed rotated left by 17, xor the run number times `0x9E3779B97F4A7C15`, then one step. `below(n)` is the next number modulo `n`, and draws nothing for 0; `between(lo, hi)` takes two numbers, the high half first, modulo the count, and draws nothing when `hi <= lo`; `chance(a, b)` is `below(b) < a`; `pick` is the item at `below(length)`, and nothing, drawing nothing, of an empty list.
 
@@ -766,7 +767,7 @@ What a draw knows:
 
 A record taken this way stays as it is by `chance(1, 2)`, or if it has no field; else the field at `below` their number is drawn anew.
 
-**Fresh values.** `Bool`: `chance(1, 2)`. An `Id`: `between(1, 9)`, few, so that two are often one. `Option`: `none` by `chance(1, 3)`. Tuples and records: part by part. A sum: `below(variants)`, then the fields. An alias or a `where`: a value of what it is of. `Text[lo..=hi]`: a `Text`, which may be one that is there, brought to a size: by `below(8)` 0 is `lo`, 1 is `hi`, else its own or the end closest to that, where a `hi` above 1000 is 1000, or `lo` if this is more. A longer one is cut; a shorter one goes on with one word, over and over. `List`, `Set`, `Map`: a size, then that many items, or keys each followed by its value; of equal keys the last wins. The most items are 40; inside one collection or one value of a recursive type 8, inside two 3, further in 2.
+**Fresh values.** `Bool`: `chance(1, 2)`. An `Id`: `between(1, 9)`, few, so that two are often one. `Option`: `none` by `chance(1, 3)`. Tuples and records: part by part. A sum: `below(variants)`, then the fields. An alias or a `where`: a value of what it is of, but for a text with a pattern, below. `Text[lo..=hi]`: a `Text`, which may be one that is there, brought to a size: by `below(8)` 0 is `lo`, 1 is `hi`, else its own or the end closest to that, where a `hi` above 1000 is 1000, or `lo` if this is more. A longer one is cut; a shorter one goes on with one word, over and over. `List`, `Set`, `Map`: a size, then that many items, or keys each followed by its value; of equal keys the last wins. The most items are 40; inside one collection or one value of a recursive type 8, inside two 3, further in 2.
 
 | `below(16)` | A size |
 |---|---|
@@ -875,6 +876,32 @@ What falls outside it is one drawn inside. Of `lo..<hi` the last one is the `Flo
 | 11 to 13 | what stands between: by `chance(1, 4)`, or when no text is mentioned, a `pick` of `SEPARATORS`, else a `pick` of the mentioned texts. Then 1 + `below(4)` pieces, each empty by `chance(1, 3)`, else a word. One piece gives what stands between alone, more give the pieces with it between them |
 | 14, 15 | a `pick` of the texts in reach that stand at `Text`, or without any of those drawn, changed by `below(4)`: 0 and 1 every ASCII letter in the other case, 2 a `pick` of space, `a`, `0` at its end, 3 without its last character. With neither, a word |
 
+**A `Regex`.** One of `Lir.patterns`, by `pick`; in a program that writes none, `E-GEN`. It does not repeat.
+
+**A text with a pattern.** A `where` around a `Text` or a `Text[lo..=hi]` whose claims, those of the aliases inside it too, ask a pattern has `Claim.texts`: a table, `least` and `most`. The table is of the texts for which all that these claims say with `self.matches(..)`, `and`, `or`, `not` and `implies` alone is true, and with a call `f(self)` of a function that takes a `Text`, has no contract and says no more than that; `least` is the size of the shortest of them that has `lo` characters or more, `most` that of the longest or `hi`, whichever is less, and none where neither ends. What else the claims say is asked of the text that was drawn. A claim whose table would need more than 10,000 states has no `texts`, and its values are drawn as those of any other. A table is as `Pattern.automaton`: the fewest states, 0 the first, and the fewest classes of characters, which no state tells apart, numbered as their first characters ascend. A character of no class ends every text.
+
+| `below(16)` | Such a text |
+|---|---|
+| 0 to 2 / 3 / 4 | a mentioned text / one in reach that stands at `Text` / one of those drawn at `Text`: by `pick` among those that the table takes and whose size is from `least` to `most`; without any a walk |
+| 5 to 15 | a walk |
+
+A walk takes its size first. The greatest there is, `top`, is `most`, or 1000 where there is none or it is more, or `least` if this is more.
+
+| `below(8)` | The size of a walk |
+|---|---|
+| 0 | `least` |
+| 1 | `top` where there is a `most`; else as 2 |
+| 2 to 7 | a size, as of a list, of at most `top`; where it is below `least`, that much above `least`, but no more than `top` |
+
+If no text has just that size, the next smaller one that a text has. Then `chance(1, 2)` says whether every character is a plain one. Then, from state 0, character by character: the class is a `pick` among those that lead to a state from which a text can end after exactly as many characters as are left then, by their number; and the character is one of that class, a plain one as by 3:
+
+| `below(4)` | A character of a class |
+|---|---|
+| 0 | an end of a range: a `pick` of its ranges, then by `chance(1, 2)` the first of it, else the last |
+| 1 | a `pick` of its ranges, then the character at `below` how many it has |
+| 2 | a `pick` of those of `MIX` in it; without any as 1 |
+| 3 | a `pick` of those of the 95 printable ASCII characters in it; without any as 1 |
+
 **Recursive types** (`TypeDecl.recursive`) end by a count, `left`, 5 at the start of every draw (one parameter, one state): inside a value of a recursive type it is one less than around it, never less than 0. Where it is 0, a recursive sum is drawn among its variants of least `height`, `below` their number in declared order; and an `Option`, `List`, `Set` or `Map` that can hold a recursive type (`Lir::holds_recursive`) is empty and draws nothing. Inside a value of a recursive type a type that can hold one does not repeat: its values are fresh, for each taken again would nest what the last one nests.
 
 **What is reproducible.** Everything above is a pure function of the seed, so a printer that implements the generator draws the engine's inputs exactly: the same property arguments, the same traces and lawful worlds; the evaluator does, which is why a law it finds false is false on the engine's same trace number. What is not: shrinking (the engine shrinks a failure; the evaluator reports the failing run unshrunk, so messages differ, statuses do not), and the evaluation budget's count.
@@ -926,7 +953,7 @@ Neither is proved, both are tried: `src/facts/{bounds/tests,last}.rs` run every 
 
 1. Types: a record per `Record`, a tagged union per `Sum` (`Option` and trace replies included), aliases as their base with a checked constructor; `conform` per `DTy`, claims as functions of `self`.
 2. A runtime: exact `Int` that stops on overflow, Text by code point with the 25-point `trim`, ordered `Set` and `Map` with the value order, structural equality, `show`.
-3. The 171 primitives above, each once.
+3. The 172 primitives above, each once.
 4. Every `ExprKind`, `StmtKind`, `Place` and `PatStep`, in the order "What each node means" gives. What it does not print yet stands in its `PENDING` list; `build.rs` makes a program with one node, for its tests.
 5. Rules: the prologue, guards in order, the snapshot of world and handler state, restore on failure.
 6. Each library's handler: the runtime's real operation for the app, the pretend for tests; `Extern` calls bound to `library#symbol` in `libs/<library>/real/<lang>`.
@@ -936,7 +963,7 @@ Neither is proved, both are tried: `src/facts/{bounds/tests,last}.rs` run every 
 
 ## Not lowered
 
-Each is an error at its span, never a silent answer: everything the engine refuses (`src/README.md`); building `Ok(..)` or `Err(..)` as a value, and `Some` or `none` used without their form (`E-UNSUPPORTED`; the engine refuses `Ok(1)` with `E-CLAIM`, see `src/corpus/README.md`); a type argument with a claim, since an instance is one declaration for all of them; an error whose declared data has a claim or takes a default; a library of nothing but words whose types or functions the program names, when a module of the program has the library's name; of a `machine` body arrays, value parameters, layouts, devices and atomic places. An ill-typed program never gets here: `lower` takes a `Checked`.
+Each is an error at its span, never a silent answer: everything the engine refuses (`src/README.md`); building `Ok(..)` or `Err(..)` as a value, and `Some` or `none` used without their form (`E-UNSUPPORTED`; the engine refuses `Ok(1)` with `E-CLAIM`, see `src/corpus/README.md`); a type argument with a claim, since an instance is one declaration for all of them; an error whose declared data has a claim or takes a default; a library of nothing but words whose types or functions the program names, when a module of the program has the library's name; of a `machine` body layouts, devices and atomic places. An ill-typed program never gets here: `lower` takes a `Checked`.
 
 ## Where the LIR differs from the engine
 

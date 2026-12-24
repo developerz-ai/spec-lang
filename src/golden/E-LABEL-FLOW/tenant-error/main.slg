@@ -1,0 +1,37 @@
+// A refusal is a reply: neither what is in it nor whether there is one may hang on a row of somebody else.
+type Taken(title: Text, by: Id[User]);
+
+@tenant(owner)
+type Task(owner: Id[User], title: Text, done: Bool = false);
+
+state tasks: Map[Int, Task];
+
+@guard(not tasks.values.any(it.title == title) else Taken(title, by: by)) //~ E-LABEL-FLOW
+@uses(tasks.write)
+rule add(by: Id[User], id: Int, title: Text) = {
+  tasks[id] = Task(by, title: title);
+}
+
+@fails(Taken)
+@uses(tasks.write)
+rule adds(by: Id[User], id: Int, title: Text) = {
+  let same = tasks.values.find(it.title == title);
+  match same {
+    Some(t) => { fail Taken(t.title, by: t.owner); } //~ E-LABEL-FLOW
+    none => { tasks[id] = Task(by, title: title); }  //~ E-LABEL-FLOW
+  }
+}
+
+@guard(tasks[id].owner == by else NotYours, not tasks[id].done else Done)
+@uses(tasks.write)
+rule done(by: Id[User], id: Int) = {
+  tasks[id].done = true;
+}
+
+@fails(NotYours)
+@uses(tasks.write)
+rule does(by: Id[User], id: Int) = {
+  let task = tasks[id]; //~ E-LABEL-FLOW
+  if task.owner != by { fail NotYours; }
+  tasks[id].done = true;
+}

@@ -6,6 +6,7 @@ use crate::ids::{LambdaId, next_id};
 use crate::lower::Lowerer;
 use crate::lower::cx::{Cx, R};
 use crate::lower::expr::live::is_live;
+use crate::lower::pattern::no_item_names;
 use crate::lower::text::Piece;
 use crate::name::Name;
 use spec_lang_syntax::Span;
@@ -31,6 +32,7 @@ impl Lowerer {
             params: vec!["it".into()],
             body: LambdaBody::Expr(body),
             module: cx.module,
+            head: e.span,
             span: e.span,
         });
         Ok(Expr::new(ExprKind::Lambda(id), e.span))
@@ -43,30 +45,38 @@ impl Lowerer {
         body: &ast::LambdaBody,
         span: Span,
     ) -> R<LambdaId> {
-        let names: Vec<(String, Span)> = match &params.kind {
-            AK::Name(n) => vec![(n.clone(), params.span)],
-            AK::Group { args, .. } if args.iter().all(|a| a.name.is_none() && a.value.as_name().is_some()) => {
-                args.iter().map(|a| (a.value.as_name().unwrap_or_default().to_string(), a.value.span)).collect()
+        let taken: Vec<&ast::Expr> = match &params.kind {
+            AK::Group { args, .. } => {
+                no_item_names(args)?;
+                args.iter().map(|a| &a.value).collect()
             }
-            _ => return Err(IrError::unsupported(params.span, "lambda parameters other than names")),
+            _ => vec![params],
         };
+        let mut names = Vec::new();
         let (body, old) = cx.in_lambda(|cx| {
-            for (n, s) in &names {
-                self.bind_local(cx, n, false, *s)?;
+            // A parameter that is a pattern has a name that nobody writes, and a `match` in front of the body.
+            let mut apart = Vec::new();
+            for x in taken {
+                if let Some(n) = x.as_name() {
+                    names.push(self.bind_local(cx, n, false, x.span)?);
+                } else {
+                    let name = Name::new(&format!("$item{}", cx.mark()));
+                    cx.push_implicit(&name, x.span);
+                    names.push(name);
+                    apart.push((name, x));
+                }
             }
-            match body {
-                ast::LambdaBody::Expr(e) => Ok(LambdaBody::Expr(self.lower_expr(cx, e)?)),
-                ast::LambdaBody::Block(b) => Ok(LambdaBody::Block(self.lower_block(cx, b)?)),
-            }
+            let apart = apart.into_iter().map(|(name, x)| Ok((name, x.span, self.lower_whole_pattern(cx, x)?)));
+            let apart = apart.collect::<R<Vec<_>>>()?;
+            let body = match body {
+                ast::LambdaBody::Expr(e) => LambdaBody::Expr(self.lower_expr(cx, e)?),
+                ast::LambdaBody::Block(b) => LambdaBody::Block(self.lower_block(cx, b)?),
+            };
+            Ok(behind(apart, body))
         });
         let body = body?;
         self.nothing_old(cx, &old)?;
-        Ok(self.push_lambda(Lambda {
-            params: names.into_iter().map(|(n, _)| Name::from(n)).collect(),
-            body,
-            module: cx.module,
-            span,
-        }))
+        Ok(self.push_lambda(Lambda { params: names, body, module: cx.module, head: params.span, span }))
     }
 
     /// Refuses a lambda that is kept and reads a `var` around it. The edit names the value of this moment.
@@ -127,4 +137,22 @@ impl Lowerer {
             AK::Cond(a, b, c) => self.mentions_it(a) || self.mentions_it(b) || self.mentions_it(c),
         }
     }
+}
+
+/// `body` where the names of the patterns are in scope, each held against the parameter of its name: `((a, b), n) => a`
+/// is `($item0, n) => match $item0 { (a, b) => a; }`.
+fn behind(apart: Vec<(Name, Span, Pattern)>, body: LambdaBody) -> LambdaBody {
+    apart.into_iter().rev().fold(body, |body, (name, at, pattern)| {
+        let value = match body {
+            LambdaBody::Expr(x) => x,
+            LambdaBody::Block(b) => {
+                let span = b.span;
+                Expr::new(ExprKind::Block(b), span)
+            }
+        };
+        let span = value.span;
+        let scrutinee = Box::new(Expr::new(ExprKind::Local(name), at));
+        let arms = vec![Arm { pattern, value, of: 0, span: at.to(span) }];
+        LambdaBody::Expr(Expr::new(ExprKind::Match { scrutinee, arms }, span))
+    })
 }

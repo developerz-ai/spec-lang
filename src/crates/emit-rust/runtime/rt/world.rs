@@ -59,11 +59,20 @@ pub struct Counters {
     pub words: Int,
 }
 
+/// One of the timers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Timer {
+    pub number: usize,
+    /// The number of its rule.
+    pub rule: usize,
+    /// A call of the rule that changes nothing changes nothing at a later time either, in the same states.
+    pub timeless: bool,
+}
+
 /// A kind of what falls due.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Falls {
-    /// Of the rule with this number.
-    Timer(usize),
+    Timer(Timer),
     Deadline,
     Wake,
 }
@@ -99,21 +108,49 @@ pub struct Happened<P: Program> {
     pub world: P::World,
 }
 
+/// How a call to the outside ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answer {
+    Replies,
+    LosesReply,
+    LosesRequest,
+    Twice,
+    Crashes,
+}
+
+/// Which calls to the outside go wrong, counted from the first one of a trace.
+#[derive(Clone, Copy, Debug)]
+pub struct Plan {
+    pub from: usize,
+    /// And every one after it.
+    pub on: bool,
+    pub how: Answer,
+}
+
+/// What becomes of the calls to the outside in a trace.
+#[derive(Clone, Debug)]
+pub enum Outside {
+    /// Now and then one is lost, or cut off by a crash.
+    Drawn { crash: bool },
+    /// It is written down. `made`: of each so far, whether it can be lost.
+    Planned { plan: Plan, made: Vec<bool> },
+}
+
 /// What a trace adds to a run.
 #[derive(Clone, Debug)]
 pub struct Traced<P: Waits> {
     pub steps: Vec<Happened<P>>,
     /// The timers that fire, by the numbers of their rules.
     pub fires: &'static [usize],
-    /// `Some`: a call to the outside may be lost; `Some(true)`: a crash may cut it off, too.
-    pub lossy: Option<bool>,
+    /// `None`: a call to the outside is answered as a test asked for.
+    pub outside: Option<Outside>,
     /// Deliveries that may come once more.
     pub again: Vec<P::Queued>,
 }
 
 impl<P: Waits> Default for Traced<P> {
     fn default() -> Self {
-        Traced { steps: Vec::new(), fires: &[], lossy: None, again: Vec::new() }
+        Traced { steps: Vec::new(), fires: &[], outside: None, again: Vec::new() }
     }
 }
 
@@ -130,11 +167,21 @@ pub struct Between<P: Waits> {
     pub seeded: bool,
     /// The world is the end of another test's, and so is its seed.
     pub goes_on: bool,
+    /// It is no check but an app: chance is the system's.
+    pub is_app: bool,
 }
 
 impl<P: Waits> Default for Between<P> {
     fn default() -> Self {
-        Between { faults: Faults::default(), order: None, traced: None, base: 0, seeded: false, goes_on: false }
+        Between {
+            faults: Faults::default(),
+            order: None,
+            traced: None,
+            base: 0,
+            seeded: false,
+            goes_on: false,
+            is_app: false,
+        }
     }
 }
 
@@ -282,7 +329,7 @@ pub fn drain<P: Waits>(m: &mut P) -> R<()> {
 pub fn what_is_due<P: Waits>(m: &mut P) -> R<Vec<(Time, P::Falling)>> {
     let mut due = m.due()?;
     if let Some(traced) = &m.between().traced {
-        due.retain(|(_, what)| !matches!(P::falls(what), Falls::Timer(rule) if !traced.fires.contains(&rule)));
+        due.retain(|(_, what)| !matches!(P::falls(what), Falls::Timer(t) if !traced.fires.contains(&t.rule)));
     }
     Ok(due)
 }
@@ -293,7 +340,16 @@ pub fn first_due<P: Waits>(m: &mut P, mut due: Vec<(Time, P::Falling)>) -> R<()>
     let Some((first, _)) = due.first() else { return Ok(()) };
     let tied = due.iter().take_while(|(at, _)| at == first).count();
     let n = if m.between().traced.is_some() { pick(m, tied) } else { 0 };
-    let (at, what) = due.swap_remove(n);
+    comes_due(m, due.swap_remove(n))
+}
+
+/// The same, of several at one time the first in the source: nothing is drawn.
+pub fn next_due<P: Waits>(m: &mut P) -> R<()> {
+    let mut due = what_is_due(m)?;
+    if due.is_empty() { Ok(()) } else { comes_due(m, due.swap_remove(0)) }
+}
+
+fn comes_due<P: Waits>(m: &mut P, (at, what): (Time, P::Falling)) -> R<()> {
     let now = m.now().max(at);
     m.set_now(now);
     m.fall(what)
@@ -355,15 +411,22 @@ pub fn seed<P: Waits>(m: &mut P, n: Int) {
 
 // ---- runs ----
 
-/// Gives the world of a run its seed, unless another handed its own on: run `i` of what `name` says.
-pub fn seed_world<P: Waits>(m: &mut P, name: &str, i: u32) {
+/// Gives the world of a run its seed, unless another handed its own on.
+fn seed_world<P: Waits>(m: &mut P, seed: u64) {
     if m.between().goes_on {
         return;
     }
-    let seed = Int::from(seed_for(m.between().base, &format!("{name}#world"), i.into()));
+    let seed = Int::from(seed);
     let counters = m.counters();
     let words = if m.between().seeded { counters.words } else { seed };
     m.set_counters(Counters { seed, words, ..counters });
+}
+
+/// A trace begins, in a world of this seed. Of what was said where it starts only the seed of chance goes on, not a fault.
+pub fn trace<P: Waits>(m: &mut P, seed: u64) {
+    let Between { base, seeded, .. } = *m.between();
+    *m.between() = Between { base, seeded, ..Between::default() };
+    seed_world(m, seed);
 }
 
 /// What is drawn from here on begins at `seed`, and identities are counted from `ids`.
@@ -374,7 +437,8 @@ pub fn chance_from<P: Waits>(m: &mut P, seed: u64, ids: u64) {
 
 /// A run of a test begins, whose name has its arguments: `shop.sells(3, _)`.
 pub fn test<P: Waits>(m: &mut P, name: &str) {
-    seed_world(m, name, 0);
+    let seed = seed_for(m.between().base, &format!("{name}#world"), 0);
+    seed_world(m, seed);
     let order = seed_for(m.between().base, &format!("{name}#order"), 0);
     m.between().order = Some(Rng::new(order));
 }

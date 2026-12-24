@@ -15,56 +15,51 @@ export function follows(log: readonly model.Change[], c: model.Change): boolean 
 
 /** fn match_act (together/laws.slg:28) */
 export function matchAct(log: readonly model.Change[], mine: readonly model.Change[], a: model.Act): boolean {
-  if (a.kind === "Edit") {
-    const erased = a.erased;
-    const after = a.after;
-    const before = a.before;
-    return [...[...erased, ...shared.listed(after)], ...shared.listed(before)].every((k: model.Key) =>
-      log.some((it: model.Change) => typedIt(it, k)),
-    );
+  switch (a.kind) {
+    case "Edit": {
+      const { erased, after, before } = a;
+      return [...erased, ...shared.listed(after), ...shared.listed(before)].every((k: model.Key) =>
+        log.some((it: model.Change) => typedIt(it, k)),
+      );
+    }
+    case "Undo": {
+      const no = a.no;
+      return mine.some((it: model.Change) => it.name.no === no && it.act.kind === "Edit");
+    }
+    case "Redo": {
+      const no = a.no;
+      return mine.some((it: model.Change) => it.name.no === no && it.act.kind === "Edit");
+    }
   }
-  if (a.kind === "Undo") {
-    const no = a.no;
-    return mine.some((it: model.Change) => it.name.no === no && it.act.kind === "Edit");
-  }
-  if (a.kind === "Redo") {
-    const no = a.no;
-    return mine.some((it: model.Change) => it.name.no === no && it.act.kind === "Edit");
-  }
-  return rt.noMatch();
 }
 
 /** fn typed_it (together/laws.slg:35) */
 export function typedIt(c: model.Change, key: model.Key): boolean {
   const subject = c.act;
-  if (subject.kind === "Edit") {
-    const typed = subject.typed;
-    return rt.equal(c.name, key.of_) && key.nth < rt.textSize(typed);
+  switch (subject.kind) {
+    case "Edit": {
+      const typed = subject.typed;
+      return rt.equal(c.name, key.of_) && key.nth < rt.textSize(typed);
+    }
+    case "Undo":
+    case "Redo":
+      return false;
   }
-  if (subject.kind === "Undo") {
-    return false;
-  }
-  if (subject.kind === "Redo") {
-    return false;
-  }
-  return rt.noMatch();
 }
 
 /** fn typed_by (together/laws.slg:66) */
 export function typedBy(c: model.Change): string {
   rt.check(model.Change, c, "argument `c`");
   const subject = c.act;
-  if (subject.kind === "Edit") {
-    const typed = subject.typed;
-    return typed;
+  switch (subject.kind) {
+    case "Edit": {
+      const typed = subject.typed;
+      return typed;
+    }
+    case "Undo":
+    case "Redo":
+      return "";
   }
-  if (subject.kind === "Undo") {
-    return "";
-  }
-  if (subject.kind === "Redo") {
-    return "";
-  }
-  return rt.noMatch();
 }
 
 /** fn is_from (together/laws.slg:72) */
@@ -73,42 +68,30 @@ export function isFrom(c: model.Cell, change: model.Change): boolean {
   rt.check(model.Change, change, "argument `change`");
   const nth = c.key.nth;
   const subject = change.act;
-  if (subject.kind === "Edit") {
-    const typed = subject.typed;
-    const after = subject.after;
-    const before = subject.before;
-    return (
-      c.char === rt.takeText(rt.dropText(typed, nth), 1n) &&
-      rt.equal(c.before, before) &&
-      rt.equal(c.after, nth === 0n ? after : rt.some(model.Key.make([change.name, rt.sub(nth, 1n)])))
-    );
+  switch (subject.kind) {
+    case "Edit": {
+      const { typed, after, before } = subject;
+      return (
+        c.char === rt.takeText(rt.dropText(typed, nth), 1n) &&
+        rt.equal(c.before, before) &&
+        rt.equal(c.after, nth === 0n ? after : rt.some(model.Key.make([change.name, rt.sub(nth, 1n)])))
+      );
+    }
+    case "Undo":
+    case "Redo":
+      return false;
   }
-  if (subject.kind === "Undo") {
-    return false;
-  }
-  if (subject.kind === "Redo") {
-    return false;
-  }
-  return rt.noMatch();
 }
 
 /** fn erasers (together/laws.slg:84) */
 export function erasers(log: readonly model.Change[]): rt.OrdMap<model.Key, rt.OrdSet<model.Name>> {
   rt.check(rt.list(model.Change), log, "argument `log`");
-  let by: rt.OrdMap<model.Key, rt.OrdSet<model.Name>> = rt.check(
-    rt.map(model.Key, rt.set(model.Name)),
-    rt.OrdMap.empty<model.Key, rt.OrdSet<model.Name>>(model.Key),
-  );
+  let by: rt.OrdMap<model.Key, rt.OrdSet<model.Name>> = rt.OrdMap.empty<model.Key, rt.OrdSet<model.Name>>(model.Key);
   for (const c of log) {
     for (const key of erasedIn(c)) {
       by = by.set(
         key,
-        rt
-          .orElse(
-            () => by.at(key),
-            () => rt.OrdSet.empty(model.Name),
-          )
-          .union(rt.OrdSet.of(model.Name, [c.name])),
+        rt.someOr(by.get(key), () => rt.OrdSet.empty(model.Name)).union(rt.OrdSet.of(model.Name, [c.name])),
       );
     }
   }
@@ -119,34 +102,36 @@ export function erasers(log: readonly model.Change[]): rt.OrdMap<model.Key, rt.O
 export function erasedIn(c: model.Change): readonly model.Key[] {
   rt.check(model.Change, c, "argument `c`");
   const subject = c.act;
-  if (subject.kind === "Edit") {
-    const erased = subject.erased;
-    return erased;
+  switch (subject.kind) {
+    case "Edit": {
+      const erased = subject.erased;
+      return erased;
+    }
+    case "Undo":
+    case "Redo":
+      return [];
   }
-  if (subject.kind === "Undo") {
-    return [];
-  }
-  if (subject.kind === "Redo") {
-    return [];
-  }
-  return rt.noMatch();
 }
 
 /** fn undone (together/laws.slg:98): the edits whose last word is that they are undone */
 export function undone(log: readonly model.Change[]): rt.OrdSet<model.Name> {
   rt.check(rt.list(model.Change), log, "argument `log`");
-  let gone: rt.OrdSet<model.Name> = rt.check(rt.set(model.Name), rt.OrdSet.empty(model.Name));
+  let gone: rt.OrdSet<model.Name> = rt.OrdSet.empty(model.Name);
   for (const c of log) {
     const subject = c.act;
-    if (subject.kind === "Edit") {
-    } else if (subject.kind === "Undo") {
-      const no = subject.no;
-      gone = gone.insert(model.Name.make([c.name.by, no]));
-    } else if (subject.kind === "Redo") {
-      const no = subject.no;
-      gone = gone.remove(model.Name.make([c.name.by, no]));
-    } else {
-      rt.noMatch();
+    switch (subject.kind) {
+      case "Edit":
+        break;
+      case "Undo": {
+        const no = subject.no;
+        gone = gone.insert(model.Name.make([c.name.by, no]));
+        break;
+      }
+      case "Redo": {
+        const no = subject.no;
+        gone = gone.remove(model.Name.make([c.name.by, no]));
+        break;
+      }
     }
   }
   return gone;
@@ -213,9 +198,7 @@ export function backward(line: readonly model.Cell[]): boolean {
         .range(0n, BigInt(line.length), false)
         .list()
         .filter((j: bigint) => rt.equal(rt.at(line, j).before, rt.some(b.key)));
-      return (
-        BigInt(fronts.length) === 0n || rt.last(fronts) === i - 1n || excused(line, rt.at(line, rt.last(fronts)), i)
-      );
+      return fronts.length === 0 || rt.last(fronts) === i - 1n || excused(line, rt.at(line, rt.last(fronts)), i);
     });
 }
 
@@ -241,10 +224,7 @@ export function startOf(line: readonly model.Cell[], key: rt.Option<model.Key>):
       () => -1n,
     );
   }
-  if (key.kind === "none") {
-    return -1n;
-  }
-  return rt.noMatch();
+  return -1n;
 }
 
 /** fn stems (together/laws.slg:223): typed behind `from`, or behind something that was, and so on */
@@ -308,10 +288,7 @@ export function aTextHoldsWhatItsChangesSay(t: rt.Trace<WorldValue>): boolean {
             log.some((it: model.Change) => rt.equal(it.name, c.key.of_) && isFrom(c, it)) &&
             rt.equal(
               c.erasedBy,
-              rt.orElse(
-                () => by.at(c.key),
-                () => rt.OrdSet.empty(model.Name),
-              ),
+              rt.someOr(by.get(c.key), () => rt.OrdSet.empty(model.Name)),
             ),
         )
       );
@@ -345,7 +322,7 @@ export function oneOrderForAll(t: rt.Trace<WorldValue>): boolean {
           .values()
           .every(
             (b: desk.Desk) =>
-              !(a.site < b.site) || rt.equal(common(a.text.line, b.text.line), common(b.text.line, a.text.line)),
+              a.site >= b.site || rt.equal(common(a.text.line, b.text.line), common(b.text.line, a.text.line)),
           ),
       ),
   );
@@ -371,9 +348,7 @@ export function whatComesIsKept(t: rt.Trace<WorldValue>): boolean {
 /** law nothing_waits_for_ever (together/laws.slg:145): who has been told everything has it all in: nothing waits for what will never come */
 export function nothingWaitsForEver(t: rt.Trace<WorldValue>): boolean {
   return t.states.every((w2: WorldValue) =>
-    w2.desks
-      .values()
-      .every((d: desk.Desk) => !(BigInt(desk.lacks(d, w2.sent).length) === 0n) || d.text.waiting.size === 0n),
+    w2.desks.values().every((d: desk.Desk) => !(desk.lacks(d, w2.sent).length === 0) || d.text.waiting.size === 0n),
   );
 }
 

@@ -41,6 +41,9 @@ pub struct LibPath {
 pub const LIBS_ENV: &str = "SPEC_LANG_LIBS";
 
 impl LibPath {
+    /// The files of a library that a program is made of.
+    pub const FILES: [&str; 3] = ["vocab.slg", "pretend.slg", "contract.slg"];
+
     /// The search path for a project at `project` (a directory or a file):
     /// first every `libs/` directory in the project's ancestors, nearest first
     /// (the project's own directory is not searched: its files are modules);

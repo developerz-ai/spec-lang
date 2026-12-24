@@ -1,0 +1,9 @@
+parse   ok       2 files
+check   error    1 error
+  error[E-LABEL-FLOW]: `open` tells `by` of rows of any `Task`, by the reply
+    --> <dir>/main.slg:9:42-9:73  in main.open
+    |
+  9 | query open(by: Id[User]) -> List[Task] = Task.values.filter(not it.done); //~ E-LABEL-FLOW
+    |                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = option: only the rows of `by`: insert `it.owner == by and ` at 9:61
+     = `Task` has the rows of every `Task` (<dir>/main.slg:9:42)

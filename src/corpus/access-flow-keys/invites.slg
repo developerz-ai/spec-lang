@@ -1,0 +1,47 @@
+// access-flow-keys pins: a deadline is a step of a trace, with the key of its place in it, also where a key is written
+// otherwise than it is kept: an `Id`, a `Date`, a tuple with a `Time` in it.
+
+type Stage = Open | Taken | Lapsed;
+type Invite(stage: Stage = Open);
+type Seat(stage: Stage = Open);
+type Slot(stage: Stage = Open);
+
+state invites: Map[Id[Invite], Invite];
+state seats: Map[Date, Seat];
+state slots: Map[(Time, Bool), Slot];
+
+@edge(Open -> Taken, via: accept)
+@edge(Open -> Lapsed, after: 7d)
+flow InviteLife(at: Invite.stage);
+
+@edge(Open -> Taken, via: sit)
+@edge(Open -> Lapsed, after: 1d)
+flow SeatLife(at: Seat.stage);
+
+@edge(Open -> Taken, via: book)
+@edge(Open -> Lapsed, after: 1h)
+flow SlotLife(at: Slot.stage);
+
+@guard(id in invites and invites[id].stage == Open else Gone)
+rule accept(id: Id[Invite]) = {
+  invites[id].stage = Taken;
+}
+
+@guard(on in seats and seats[on].stage == Open else Gone)
+rule sit(on: Date) = {
+  seats[on].stage = Taken;
+}
+
+@guard((at, true) in slots and slots[(at, true)].stage == Open else Gone)
+rule book(at: Time) = {
+  slots[(at, true)].stage = Taken;
+}
+
+law no_invite_is_lost(t: Trace[accept]) =
+  t.states.all(s => s.invites.size == t.states.first.invites.size);
+
+law no_seat_is_lost(t: Trace[sit]) =
+  t.states.all(s => s.seats.size == t.states.first.seats.size);
+
+law no_slot_is_lost(t: Trace[book]) =
+  t.states.all(s => s.slots.size == t.states.first.slots.size);

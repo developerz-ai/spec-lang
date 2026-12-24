@@ -48,7 +48,7 @@ export function theMachinePlays(w: World): null {
   game.setUp(w, fen.read("6k1/5ppp/8/8/8/8/8/K3R3 w - - 0 1"));
   opponent.answer(w);
   check.assert(
-    rt.equal(game.verdict(w), ending.Verdict.make("Mate", [board.Side.make("White")])) && BigInt(w.past.length) === 1n,
+    rt.equal(game.verdict(w), ending.Verdict.make("Mate", [board.Side.make("White")])) && w.past.length === 1,
   );
   check.fails(moves.Move, () => opponent.answer(w), "GameOver");
   return null;

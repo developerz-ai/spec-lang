@@ -1,0 +1,517 @@
+//! Laws that are true, each beside one that differs in a word and is false: the false one is never proven, whatever else
+//! is said of it.
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use spec_lang_prove::law::{Bound, Break, By, LawReport, Open, Standing, Where, laws, prove};
+use spec_lang_prove::run::Options;
+use spec_lang_types::Checked;
+use spec_lang_world::stack::with_stack;
+
+fn reports(text: &str) -> Vec<LawReport> {
+    let loaded = spec_lang_ir::load_sources(vec![("m".into(), "m.slg".into(), text.into())]);
+    let checked = Checked::typed(loaded.unwrap_or_else(|f| panic!("{text}\n{}", f.render()))).unwrap();
+    let lir = spec_lang_lir::lower(&checked).unwrap();
+    let done = with_stack(|| prove(&checked.prog, &lir, &laws(&checked.prog, &lir), &[], Options::default()));
+    for r in &done {
+        assert_eq!(r.wrong, Vec::<String>::new(), "{text}");
+        assert_eq!(r.refused, Vec::<String>::new(), "{text}");
+        assert!(!r.unsound, "{}: {text}", r.name);
+    }
+    done
+}
+
+fn of(text: &str, name: &str) -> LawReport {
+    let all = reports(text);
+    all.into_iter().find(|r| r.name == format!("m.{name}")).unwrap_or_else(|| panic!("no law {name}: {text}"))
+}
+
+fn proven(text: &str, name: &str) -> LawReport {
+    let r = of(text, name);
+    assert!(matches!(r.standing, Standing::Proven { .. }), "{:?}: {text}", r.standing);
+    r
+}
+
+fn refuted(text: &str, name: &str) -> Break {
+    match of(text, name).standing {
+        Standing::Refuted(b) => b,
+        other => panic!("{other:?}: {text}"),
+    }
+}
+
+/// Neither proven nor broken by a run.
+fn open(text: &str, name: &str) -> (String, Vec<Open>) {
+    match of(text, name).standing {
+        Standing::Unknown { why, open } => (why, open),
+        other => panic!("{other:?}: {text}"),
+    }
+}
+
+/// The seats of the card: `hold` may take a seat that `open` says is free.
+fn seats(open: &str) -> String {
+    format!(
+        "type Seat = Free | Held(by: Id[User], until: Time) | Sold(to: Id[User]);\n\
+         type SeatNo = 1..=200;\n\
+         state seats: Map[SeatNo, Seat];\n\
+         fn open(s: Seat, t: Time) -> Bool = match s {{ Free => true; Held(_, until) => t >= until; Sold(_) => {open}; }}\n\
+         @why(\"w\") @uses(seats[n].write, clock.read)\n\
+         @guard(open(seats[n], now()) else Taken)\n\
+         pub rule hold(by: Id[User], n: SeatNo) -> Time = {{\n\
+           let until = now() + 10min; seats[n] = Held(by, until); return until; }}\n\
+         law sold_is_final(t: Trace[hold], n: SeatNo) =\n\
+           t.steps.all(it.before[n].is(Sold(_)) implies it.after[n] == it.before[n]);"
+    )
+}
+
+#[test]
+fn sold_is_final() {
+    let r = proven(&seats("false"), "sold_is_final");
+    assert!(matches!(r.standing, Standing::Proven { by: By::Steps, .. }));
+    assert_eq!(r.rules, ["m.hold"]);
+    let b = refuted(&seats("true"), "sold_is_final");
+    assert!(b.calls[0].starts_with("hold("), "{b:?}");
+}
+
+/// A counter that a rule moves: the law has to hold where the program starts, and behind every step.
+fn counter(start: i32, guard: &str, law: &str) -> String {
+    format!(
+        "state n: Int = {start};\n\
+         @why(\"w\") @uses(n.write)\n@guard({guard} else Full)\npub rule up(by: 1..=2) = {{ n = n + by; }}\n\
+         law low(t: Trace[up]) = t.states.all(s => {law});"
+    )
+}
+
+#[test]
+fn an_invariant_holds_at_the_start_and_behind_every_step() {
+    let r = proven(&counter(0, "n < 9", "s.n <= 10"), "low");
+    assert!(matches!(r.standing, Standing::Proven { by: By::Induction, .. }));
+    // One less, and the last step breaks it.
+    let b = refuted(&counter(0, "n < 9", "s.n <= 9"), "low");
+    assert_eq!(b.calls, ["up(2)"]);
+    refuted(&counter(0, "n <= 9", "s.n <= 10"), "low");
+    // False before any step: no step has to be looked at.
+    let b = refuted(&counter(11, "n < 9", "s.n <= 10"), "low");
+    assert_eq!((b.calls.len(), b.reached), (0, true));
+}
+
+/// A rule that the law does not name leads to worlds, too. If it is one of what the law reads, the law is false there.
+#[test]
+fn a_rule_the_law_does_not_name() {
+    let of = |to: i32| {
+        format!("{}\n@why(\"w\") @uses(n.write)\npub rule set() = {{ n = {to}; }}", counter(0, "n < 9", "s.n <= 10"))
+    };
+    let r = proven(&of(10), "low");
+    assert_eq!(r.rules, ["m.up", "m.set"]);
+    refuted(&of(11), "low");
+}
+
+/// Two counters whose sum has an end. The law of steps is false from a world that no call leads to and no law rules out;
+/// with the law that rules it out it is shown, and leans on that one.
+#[test]
+fn a_law_that_was_missing() {
+    let of = |laws: &str| {
+        format!(
+            "type Count = Int where self >= 0;\nstate held: Count = 0;\nstate sold: Count = 0;\n\
+             @guard(held + sold < 200 else Full)\npub rule hold() = {{ held = held + 1; }}\n\
+             @guard(held > 0 else NotHeld)\npub rule buy() = {{ held = held - 1; sold = sold + 1; }}\n\
+             law never_oversold(t: Trace[hold | buy]) =\n\
+               t.steps.all(it.reply.is(Ok(_)) implies it.after.sold <= 200);\n{laws}"
+        )
+    };
+    let b = refuted(&of(""), "never_oversold");
+    assert_eq!((&b.calls[..], b.reached), (&["buy()".to_string()][..], false));
+    let fits =
+        |most: i32| of(&format!("law fits(t: Trace[hold | buy]) = t.states.all(s => s.held + s.sold <= {most});"));
+    let r = proven(&fits(200), "never_oversold");
+    assert!(matches!(&r.standing, Standing::Proven { leans, .. } if *leans == ["m.fits"]));
+    proven(&fits(200), "fits");
+    // One that says less rules out too little, and it is kept itself.
+    proven(&fits(201), "fits");
+    let b = refuted(&fits(201), "never_oversold");
+    assert_eq!(
+        (&b.world[..], b.reached),
+        (&[("m.held", "1"), ("m.sold", "200")].map(|(k, v)| (k.into(), v.into()))[..], false)
+    );
+}
+
+/// Two numbers that no draw finds together: the case that the search leaves open is tried as a run.
+#[test]
+fn a_case_that_nobody_draws() {
+    let of = |more: u32| {
+        format!(
+            "state stock: Int = 5;\n@why(\"w\") @uses(stock.write)\n@guard(lock * 3 == key * 7 + {more} else DoesNotFit)\n\
+             pub rule clear(key: 0..=999, lock: 0..=999) = {{ stock = 0; }}\n\
+             law there_is_stock(t: Trace[clear]) = t.states.all(s => s.stock > 0);"
+        )
+    };
+    let b = refuted(&of(1000), "there_is_stock");
+    assert!(b.reached && b.calls.len() == 1, "{b:?}");
+    // No lock is that large.
+    proven(&of(3000), "there_is_stock");
+}
+
+/// Lists of keys are one when the same keys are in both, whatever is stored there.
+#[test]
+fn the_keys_of_two_maps() {
+    let of = |second: &str| {
+        format!(
+            "state open: Map[Int, Bool];\nstate paid: Map[Int, Int];\n\
+             @why(\"w\") @uses(open.write, paid.write)\n@guard(not (k in open) else Known)\n\
+             pub rule add(k: Int, n: Int) = {{ open[k] = true; {second} }}\n\
+             law alike(t: Trace[add]) = t.states.all(s => s.open.keys == s.paid.keys);\n\
+             law there(t: Trace[add]) = t.states.all(s => s.open.keys.all(k => s.paid[k] >= 0 or s.paid[k] < 0));"
+        )
+    };
+    proven(&of("paid[k] = n;"), "alike");
+    // It has an answer wherever the first law holds, and only there.
+    let r = proven(&of("paid[k] = n;"), "there");
+    assert!(matches!(&r.standing, Standing::Proven { leans, .. } if *leans == ["m.alike"]));
+    refuted(&of("paid[n] = k;"), "alike");
+    refuted(&of("if n > 0 { paid[k] = n; }"), "there");
+}
+
+/// Two laws that lean on each other are shown together, and when one is false neither is.
+#[test]
+fn laws_that_lean_on_each_other() {
+    let of = |next: &str| {
+        format!(
+            "state a: Int = 0;\nstate b: Int = 0;\n\
+             @why(\"w\") @uses(a.write, b.write)\npub rule go() = {{ let was = a; a = b; b = {next}; }}\n\
+             law first(t: Trace[go]) = t.states.all(s => s.a >= 0);\n\
+             law second(t: Trace[go]) = t.states.all(s => s.b >= 0);"
+        )
+    };
+    for name in ["first", "second"] {
+        let r = proven(&of("was"), name);
+        assert!(matches!(&r.standing, Standing::Proven { leans, .. } if leans.len() == 1), "{:?}", r.standing);
+    }
+    refuted(&of("was - 1"), "first");
+    refuted(&of("was - 1"), "second");
+}
+
+/// The ledger: money moves between two accounts, each balance read when it is written.
+fn ledger(guard: &str, second: &str) -> String {
+    format!(
+        "type AccountId = 1..=4;\ntype Cents = Int where self >= 0;\ntype Account(balance: Cents = 0);\n\
+         state accounts: Map[AccountId, Account];\n\
+         @why(\"w\") @uses(accounts.write)\npub rule open(id: AccountId, amount: Cents) = {{\n\
+           if not (id in accounts) {{ accounts[id] = Account(amount); }} }}\n\
+         @why(\"w\") @uses(accounts.write)\n\
+         @guard(from in accounts and to in accounts else NoAccount)\n{guard}\n\
+         @guard(amount > 0 and accounts[from].balance >= amount else Insufficient)\n\
+         pub rule transfer(from: AccountId, to: AccountId, amount: Cents) = {{\n\
+           let was = accounts[to].balance;\n\
+           accounts[from].balance = accounts[from].balance - amount;\n\
+           accounts[to].balance = {second}; }}\n\
+         law conserved(t: Trace[transfer]) = t.steps.all(\n\
+           it.before.accounts.values.sum(y => y.balance) == it.after.accounts.values.sum(y => y.balance));\n\
+         law nobody_owes(t: Trace[open | transfer], a: AccountId) =\n\
+           t.states.all(s => a in s.accounts implies s.accounts[a].balance >= 0);"
+    )
+}
+
+#[test]
+fn a_transfer_makes_no_money() {
+    let apart = "@guard(from != to else SameAccount)";
+    proven(&ledger(apart, "accounts[to].balance + amount"), "conserved");
+    proven(&ledger(apart, "accounts[to].balance + amount"), "nobody_owes");
+    // To oneself, read again: the first write is seen, and nothing is made. Read before it, it is lost.
+    proven(&ledger("", "accounts[to].balance + amount"), "conserved");
+    proven(&ledger(apart, "was + amount"), "conserved");
+    refuted(&ledger("", "was + amount"), "conserved");
+    refuted(&ledger(apart, "accounts[to].balance + amount + 1"), "conserved");
+}
+
+/// What a refused call wrote is gone, also what a rule wrote that it called.
+#[test]
+fn a_refusal_changes_nothing() {
+    let of = |reply: &str| {
+        format!(
+            "state n: Int = 0;\nstate m: Map[Int, Int];\n\
+             @why(\"w\") @uses(n.write)\nrule inner(k: Int) = {{ n = n + 1; if k > 3 {{ fail Big; }} }}\n\
+             @why(\"w\") @uses(n.write, m.write)\npub rule outer(k: Int) = {{\n\
+               m[k] = 1; inner(k); if k < 0 {{ fail Small; }} }}\n\
+             law kept(t: Trace[outer]) = t.steps.all(s => s.reply.is({reply}) implies s.before == s.after);"
+        )
+    };
+    proven(&of("Err(_)"), "kept");
+    proven(&of("Err(Small)"), "kept");
+    refuted(&of("Ok(_)"), "kept");
+}
+
+/// What the call was, by its name and its arguments, and what it gave.
+#[test]
+fn a_law_of_one_call() {
+    let of = |traced: &str, law: &str| {
+        format!(
+            "state n: Int = 0;\n@why(\"w\") @uses(n.write)\npub rule add(by: Int) -> Int = {{ n = n + by; return n; }}\n\
+             @why(\"w\") @uses(n.write)\npub rule clear() = {{ n = 0; }}\n\
+             law it_is(t: Trace[{traced}]) = t.steps.all(s => {law});"
+        )
+    };
+    let both = "add | clear";
+    proven(&of(both, "s.event.is(add(by)) implies s.after.n == s.before.n + by"), "it_is");
+    proven(&of(both, "s.event.is(clear()) implies s.after.n == 0"), "it_is");
+    refuted(&of(both, "s.after.n == 0"), "it_is");
+    refuted(&of(both, "s.event.is(add(by)) implies s.after.n == by"), "it_is");
+    proven(&of("add", "s.reply.is(Ok(v)) and v == s.after.n"), "it_is");
+    refuted(&of("add", "s.reply.is(Ok(v)) and v == s.before.n"), "it_is");
+}
+
+/// A law that fails says no: what it looks up has to be there.
+#[test]
+fn a_law_without_an_answer() {
+    let of = |law: &str| {
+        format!(
+            "state m: Map[Int, Int] = Map(1 -> 1);\n\
+             @why(\"w\") @uses(m.write)\npub rule put(k: Int) = {{ m[k] = 1; }}\n\
+             @why(\"w\") @uses(m.write)\n@guard(k != 1 else Kept)\npub rule drop(k: Int) = {{ m.remove(k); }}\n\
+             law there(t: Trace[put | drop]) = t.states.all(s => {law});"
+        )
+    };
+    // Every call keeps 1 there, but a trace may start where it is not: this law says nothing there, and rules nothing out.
+    let b = refuted(&of("s.m[1] >= 0 or s.m[1] < 0"), "there");
+    assert!(b.fails && !b.reached, "{b:?}");
+    refuted(&of("s.m[2] >= 0 or s.m[2] < 0"), "there");
+    proven(&of("2 in s.m implies (s.m[2] >= 0 or s.m[2] < 0)"), "there");
+    // One that says no rules it out.
+    let one = "law one(t: Trace[put | drop]) = t.states.all(s => 1 in s.m);";
+    let (before, law) =
+        of("s.m[1] >= 0 or s.m[1] < 0").rsplit_once('\n').map(|(a, b)| (a.to_string(), b.to_string())).unwrap();
+    let r = proven(&format!("{before}\n{one}\n{law}"), "there");
+    assert!(matches!(&r.standing, Standing::Proven { leans, .. } if *leans == ["m.one"]));
+}
+
+/// Each fails where the other one does: together they rule nothing out, though each has an answer where the other holds.
+#[test]
+fn laws_that_fail_together() {
+    let of = |second: &str| {
+        format!(
+            "state m: Map[Int, Int] = Map(1 -> 1, 2 -> 1);\n\
+             @why(\"w\") @uses(m.write)\npub rule put(k: Int) = {{ m[k] = 1; }}\n\
+             law first(t: Trace[put]) = t.states.all(s => (if 2 in s.m then s.m[2] else s.m[1]) >= 0 and 2 in s.m);\n\
+             law second(t: Trace[put]) = t.states.all(s => {second});"
+        )
+    };
+    refuted(&of("(if 1 in s.m then s.m[1] else s.m[2]) >= 0 and 1 in s.m"), "first");
+    refuted(&of("(if 1 in s.m then s.m[1] else s.m[2]) >= 0 and 1 in s.m"), "second");
+}
+
+/// A law over values is one claim of all of them.
+#[test]
+fn a_law_over_values() {
+    let of = |law: &str| format!("fn twice(n: Int) -> Int = n * 2;\nlaw even(n: Int, m: 0..=9) = {law};");
+    let r = proven(&of("twice(n) mod 2 == 0"), "even");
+    assert!(matches!(r.standing, Standing::Proven { by: By::Values, .. }));
+    proven(&of("twice(m) <= 18"), "even");
+    let b = refuted(&of("twice(m) < 18"), "even");
+    assert!(b.with.contains(&("m".into(), "9".into())), "{b:?}");
+    refuted(&of("twice(n) >= n"), "even");
+}
+
+/// A rule that never comes to an end makes no step, and of no step everything holds: that is nothing shown.
+#[test]
+fn a_rule_that_never_ends() {
+    let text = "state n: Int = 0;\n@why(\"w\") @uses(n.write)\npub rule on() = { while n * 0 == 0 { n = 0; } n = 1; }\n\
+                law still(t: Trace[on]) = t.steps.all(it.after.n == 5);";
+    open(text, "still");
+}
+
+/// A loop writes whatever its type allows, as far as anybody looks: it is said which rule is open, and where.
+#[test]
+fn what_is_open_is_said() {
+    let text = "state n: Int = 0;\nstate xs: List[Int];\n\
+                @why(\"w\") @uses(n.write)\n@guard(n < 5 else Full)\n\
+                pub rule sweep() = { for x in xs { n = n.max(0); } }\n\
+                @why(\"w\") @uses(xs.write)\npub rule put(x: Int) = { xs.push(x); }\n\
+                law up(t: Trace[sweep | put]) = t.states.all(s => s.n >= 0);";
+    let (_, open) = open(text, "up");
+    assert_eq!(open.len(), 1, "{open:?}");
+    assert_eq!(open[0].at, Where::Step("m.sweep".into()));
+    assert_eq!(open[0].ways, ["it gives a value"]);
+}
+
+/// Not proven, every trace of up to so many steps run.
+fn bounded(text: &str, name: &str) -> Bound {
+    match of(text, name).standing {
+        Standing::Bounded { bound, .. } => bound,
+        other => panic!("{other:?}: {text}"),
+    }
+}
+
+/// A light that a loop moves on: nothing about it is proven, and all of it can be run.
+fn light(at: &str, law: &str) -> String {
+    format!(
+        "type Color = Red | Green | Amber;\nstate color: Color = Red;\nstate jams: List[Int];\n\
+         fn after(c: Color) -> Color = match c {{ Red => Green; Green => {at}; Amber => Red; }}\n\
+         @why(\"w\") @uses(color.write)\n\
+         pub rule next(by: 1..=2) = {{ for _ in 0..<by {{ color = after(color); }} }}\n\
+         law it_is({law};"
+    )
+}
+
+/// The count is of what was run: three colors, each a start, and as many values of the law's parameters as there are.
+#[test]
+fn every_trace_of_a_small_world() {
+    let b = bounded(&light("Amber", "t: Trace[next]) = t.steps.all(it.before != it.after)"), "it_is");
+    // The second step comes to no world that was not a start.
+    assert_eq!((b.values, b.closed, b.to_string().as_str()), (3, true, "bounded(1 step, 3 values)"));
+    let two = "t: Trace[next], n: 0..=3) = t.steps.all(it.before != it.after or n > 9)";
+    assert_eq!(bounded(&light("Amber", two), "it_is").values, 12);
+    // Of the trace as a whole: no two are one.
+    let whole = "t: Trace[next]) = t.steps.filter(it.after.color == Red).size <= 1 or t.steps.size >= 2";
+    let b = bounded(&light("Amber", whole), "it_is");
+    assert!(b.steps > 2 && b.values == 3, "{b}");
+}
+
+/// What is false after two calls is found, and shown from its start.
+#[test]
+fn a_trace_that_nobody_drew() {
+    let b = refuted(&light("Amber", "t: Trace[next]) = t.steps.filter(it.after.color == Red).size < 2"), "it_is");
+    assert_eq!(b.calls.len(), 3, "{b:?}");
+    refuted(&light("Green", "t: Trace[next]) = t.steps.all(it.before != it.after)"), "it_is");
+}
+
+/// What nobody can list is not covered, and then nothing is said of a bound: a number without an end, a list, a clock.
+#[test]
+fn a_space_that_is_not_covered() {
+    let of = |state: &str, arg: &str, uses: &str, more: &str| {
+        let text = format!(
+            "state n: {state} = 0;\nstate xs: List[Int];\n@why(\"w\") @uses(n.write{uses})\n\
+             pub rule twice(k: {arg}) = {{ for _ in 0..<2 {{ n = (n + k) mod 4; }} {more} }}\n\
+             law even(t: Trace[twice]) = t.steps.all(it.before.n mod 2 == it.after.n mod 2);"
+        );
+        level(&text, "even")
+    };
+    assert_eq!(of("0..=3", "0..=1", "", ""), "bounded");
+    assert_eq!(of("Int", "0..=1", "", ""), "unknown");
+    assert_eq!(of("0..=3", "Int", "", ""), "unknown");
+    // The list decides, and has no end.
+    assert_eq!(of("0..=3", "0..=1", "", "if xs.size > 9 { n = n.max(0); }"), "unknown");
+    assert_eq!(of("0..=3", "0..=1", ", clock.read", "let t = now(); if t < t { n = 0; }"), "unknown");
+}
+
+fn level(text: &str, name: &str) -> &'static str {
+    of(text, name).standing.as_str()
+}
+
+/// What a sum or a count says of the members: that there is one, or that there is another.
+#[test]
+fn a_sum_and_its_members() {
+    let of = |law: &str| format!("law it_is(m: Map[Int, Int], a: Int, b: Int) = {law};");
+    proven(&of("m.values.sum() > 0 implies m.values.any(it > 0)"), "it_is");
+    refuted(&of("m.values.sum() > 0 implies m.values.any(it > 1)"), "it_is");
+    proven(&of("m.values.all(it >= 0) implies m.values.sum() >= 0"), "it_is");
+    refuted(&of("m.values.any(it >= 0) implies m.values.sum() >= 0"), "it_is");
+    proven(&of("m.size >= 2 implies m.keys.any(it != a)"), "it_is");
+    refuted(&of("m.size >= 1 implies m.keys.any(it != a)"), "it_is");
+    // Two counts of one map: equal when what they ask is, at most the other when it asks for more.
+    let count = |of: &str| format!("m.keys.filter(it > {of}).size");
+    let (first, second) = (count("a"), count("b"));
+    proven(&of(&format!("a == b implies {first} == {second}")), "it_is");
+    proven(&of(&format!("a <= b implies {first} >= {second}")), "it_is");
+    refuted(&of(&format!("a <= b implies {first} <= {second}")), "it_is");
+}
+
+/// A write to one key changes a sum by the difference, also of what is counted by a parameter; a write to a key that is
+/// there is no new member.
+#[test]
+fn a_write_changes_a_sum_by_the_difference() {
+    let of = |guard: &str, most: u32| {
+        format!(
+            "type Seat(room: Int, taken: Bool);\nstate seats: Map[Int, Seat];\n\
+             @why(\"w\") @uses(seats.write)\n@guard(seats.values.filter(it.room == room).size {guard} else Full)\n\
+             pub rule add(no: Int, room: Int) = {{ seats[no] = Seat(room, taken: false); }}\n\
+             @why(\"w\") @uses(seats.write)\npub rule leave(no: Int) = {{ seats.remove(no); }}\n\
+             law few(t: Trace[add | leave], room: Int) =\n\
+               t.states.all(s => s.seats.values.filter(it.room == room).size <= {most});"
+        )
+    };
+    proven(&of("< 3", 3), "few");
+    assert_ne!(level(&of("<= 3", 3), "few"), "proven");
+    refuted(&of("< 3", 0), "few");
+}
+
+/// A state that `add` moves, by what `by` gives; `law` is asked of its calls.
+fn moved(by: &str, rest: &str) -> String {
+    format!(
+        "state n: Int = 0;\n\
+         {by}\n\
+         @why(\"w\") @uses(n.write)\n\
+         rule add(k: 0..=3) = {{ n = n + by(k); }}\n\
+         law never_less(t: Trace[add]) = t.steps.all(s => s.after.n >= s.before.n);\n{rest}"
+    )
+}
+
+/// A run that is stopped is no step, so nothing that is said of steps is said of it. Each law here follows of every call
+/// that ends, whatever the piece in question gives.
+#[test]
+fn a_call_that_makes_no_step() {
+    proven(&moved("fn by(k: Int) -> Int = if k < 3 then k else 7;", ""), "never_less");
+    for (by, says) in [
+        ("fn by(k: Int) -> Int = if k < 3 then k else ?later;", "can come to a `?hole` or a `foreign` body"),
+        (
+            "fn lib(k: Int) -> Int = foreign c \"lib#f\"; @post(result >= 0)\nfn by(k: Int) -> Int = if k < 3 then k else lib(k);",
+            "can come to a `?hole` or a `foreign` body",
+        ),
+        ("@pre(k < 3)\nfn by(k: Int) -> Int = k;", "`m.add#pre:by` is not proven"),
+        ("@post(result < 3)\nfn by(k: Int) -> Int = k;", "`m.by#post` is not proven"),
+        ("fn by(k: Int) -> Int = { while k == 3 { } return k; }", "nothing shows that `m.by` ends"),
+        ("fn by(k: Int) -> Int = if k == 3 and by(k) == 0 then k else 1;", "nothing shows that `m.by` ends"),
+    ] {
+        let r = of(&moved(by, ""), "never_less");
+        let Standing::Unknown { why, .. } = &r.standing else { panic!("{:?}: {by}", r.standing) };
+        assert!(why.contains(says), "{why}: {by}");
+    }
+}
+
+/// A law that is never answered rules out no start, so nothing leans on it.
+#[test]
+fn a_law_with_a_hole_in_it() {
+    let with = |body: &str| {
+        moved(
+            "fn by(k: Int) -> Int = k;",
+            &format!(
+                "fn fine(k: Int) -> Bool = {body};\n\
+             law fine_everywhere(t: Trace[add]) = t.states.all(s => fine(s.n));\n\
+             law not_below(t: Trace[add]) = t.states.all(s => s.n >= -5);"
+            ),
+        )
+    };
+    proven(&with("k >= 0"), "fine_everywhere");
+    proven(&with("k >= 0"), "not_below");
+    let (_, places) = open(&with("?fine"), "fine_everywhere");
+    assert!(places.iter().all(|o| o.why.contains("may be stopped")), "{places:?}");
+    assert!(!matches!(of(&with("?fine"), "not_below").standing, Standing::Unknown { .. }), "it needs no other law");
+}
+
+/// The same in a world that is small enough to look at all of it.
+#[test]
+fn a_small_world_with_a_call_that_makes_no_step() {
+    let small = |by: &str, law: &str| {
+        format!(
+            "state n: 0..=2 = 0;\n{by}\n@why(\"w\") @uses(n.write)\nrule turn(k: 0..=2) = {{ n = by(k); }}\n\
+             law of_all(t: Trace[turn]) = {law};"
+        )
+    };
+    let few = "t.steps.filter(s => s.after.n > 2).size == 0";
+    let whole = "fn by(k: 0..=2) -> 0..=2 = k;";
+    assert!(matches!(of(&small(whole, few), "of_all").standing, Standing::Bounded { .. }));
+    for by in ["fn by(k: 0..=2) -> 0..=2 = if k == 2 then ?later else k;", "@pre(k < 2)\nfn by(k: 0..=2) -> 0..=2 = k;"]
+    {
+        open(&small(by, few), "of_all");
+    }
+    // In a trace of calls no time passes; in the program it does.
+    open(&small(whole, "t.steps.filter(s => s.at > 0s).size == 0"), "of_all");
+}
+
+/// A step is made at the time of the clock.
+#[test]
+fn the_time_of_a_step() {
+    let late = |hour: &str| {
+        format!(
+            "state n: 0..=2 = 0;\n@why(\"w\") @uses(n.write)\nrule turn(k: 0..=2) = {{ n = k; }}\n\
+             @given(clock.at(9h))\nlaw of_all(t: Trace[turn]) = t.steps.all(s => s.at >= {hour});"
+        )
+    };
+    open(&late("9h"), "of_all");
+}

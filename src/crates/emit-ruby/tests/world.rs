@@ -3,6 +3,7 @@
 #![allow(clippy::panic, clippy::unwrap_used)]
 
 use spec_lang_emit_ruby::PRINTER;
+use spec_lang_ir::{LibPath, load_sources_with};
 use spec_lang_lir::{Lir, Printer, TestsMode, vectors};
 use spec_lang_wire::Json;
 use spec_lang_world::seed_for;
@@ -118,6 +119,27 @@ fn every_law_holds_in_many_traces() {
     };
     let broken: Vec<_> = side_by_side(&world().0, broken).into_iter().flatten().collect();
     assert!(broken.is_empty(), "{broken:?}");
+}
+
+/// A law whose trace has a task that calls out is asked of planned faults too: `planned.tsv` has the digest of its first
+/// trace and all the planned ones. Only a program made of its source says which laws these are.
+#[test]
+fn faults_are_planned_as_the_model_says() {
+    let vectors = Path::new(env!("CARGO_MANIFEST_DIR")).join("../lir/vectors");
+    let said = std::fs::read_to_string(vectors.join("planned.tsv")).unwrap();
+    let row =
+        |l: &str| l.split_once('\t').map(|(law, rest)| (law.to_string(), rest.rsplit('\t').next().unwrap().into()));
+    let wanted: BTreeMap<String, String> = said.lines().filter_map(row).collect();
+    let libs = LibPath { dirs: vec![vectors.join("libs")], ..LibPath::default() };
+    let mut ends = Vec::new();
+    for name in ["outside", "retry", "tasks"] {
+        let text = std::fs::read_to_string(vectors.join(format!("world/{name}.slg"))).unwrap();
+        let program = load_sources_with(vec![(name.into(), format!("{name}.slg"), text)], &libs).unwrap();
+        let program = spec_lang_check::check(program).unwrap_or_else(|f| panic!("{name}: {:?}", f.errors));
+        ends.extend(run(&format!("{name}-planned"), &spec_lang_lir::lower(&program).unwrap(), 0, 1));
+    }
+    let of_law = |(check, _): &(String, String)| check.is_empty() || wanted.contains_key(check);
+    assert_eq!(ends.into_iter().filter(of_law).collect::<BTreeMap<_, _>>(), wanted);
 }
 
 /// No source says `over: report` until a report does, so no program of `vectors/world` has it.

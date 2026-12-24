@@ -11,9 +11,11 @@ use crate::date::Date;
 use crate::ids::*;
 use crate::name::Name;
 use crate::num::{Dim, Num, Suffix, Word};
+use crate::patterns::Regex;
 use crate::ty::{Ty, TyArg};
 use spec_lang_syntax::Span;
 pub use spec_lang_syntax::ast::{CmpOp, UnOp};
+use std::sync::Arc;
 
 /// Not comparable: two spellings of one claim are two expressions.
 #[derive(Clone, Debug)]
@@ -263,8 +265,7 @@ pub enum ExprKind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Lit {
     Bytes(Vec<u8>),
-    /// The pattern as written, of the core dialect.
-    Regex(String),
+    Regex(Arc<Regex>),
     Url(String),
     Date(Date),
 }
@@ -431,7 +432,8 @@ pub struct ErrorRef {
     pub span: Span,
 }
 
-/// `fail Taken` or `fail Taken(n, until: t)`. With a type, its fields are the parameters.
+/// `fail Taken` or `fail Taken(n, until: t)`. With a type, its fields are the parameters. What a step or a row expects by
+/// the name alone has no arguments, whatever the type.
 #[derive(Clone, Debug)]
 pub struct Failure {
     pub error: ErrorRef,
@@ -509,6 +511,8 @@ pub enum StmtKind {
 pub struct StmtArm {
     pub pattern: Pattern,
     pub body: Block,
+    /// Which arm of the source it is: each side of `0 | 1 => ..` is one here.
+    pub of: usize,
     pub span: Span,
 }
 
@@ -565,6 +569,8 @@ pub struct Lambda {
     pub params: Vec<Name>,
     pub body: LambdaBody,
     pub module: ModuleId,
+    /// What stands before the `=>`; of an argument that mentions `it`, all of it.
+    pub head: Span,
     pub span: Span,
 }
 
@@ -578,6 +584,8 @@ pub enum LambdaBody {
 pub struct Arm {
     pub pattern: Pattern,
     pub value: Expr,
+    /// Which arm of the source it is: each side of `0 | 1 => ..` is one here.
+    pub of: usize,
     pub span: Span,
 }
 

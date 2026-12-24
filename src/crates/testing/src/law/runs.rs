@@ -3,7 +3,7 @@
 use super::Law;
 use crate::counterexample::{BrokenPair, BrokenTrace, Counterexample};
 use crate::scenario::Ctx;
-use crate::trace::{Choice, Pair, Start, TraceRun, Turn, replay};
+use crate::trace::{Choice, Pair, Start, TraceRun, Turn, as_far_as_it_goes, replay};
 use spec_lang_diag::Diag;
 use spec_lang_engine::machine::faults::Planned;
 use spec_lang_engine::{Trace, Value};
@@ -25,6 +25,19 @@ pub(super) struct Script {
     pub(super) turns: Vec<Turn>,
 }
 
+impl Script {
+    /// What the first run does, after its start.
+    fn of_the_first(&self) -> Vec<Choice> {
+        self.turns.iter().filter_map(|t| t.first.clone()).collect()
+    }
+
+    /// The run of a law that is about one, which may stop on its way.
+    pub(super) fn as_far_as_it_goes(&self, ctx: &Ctx<'_>, law: &Law<'_>) -> Result<TraceRun, Diag> {
+        let Script { start, seed, faults, prefix, .. } = self;
+        as_far_as_it_goes(ctx, &law.moves, start, *seed, *faults, prefix, &self.of_the_first())
+    }
+}
+
 /// The places where a law is asked about its runs, one after the other: each prefix of a trace, or two as far as they
 /// had come after each turn.
 pub(super) struct Places {
@@ -43,8 +56,7 @@ impl Runs {
             let pair = Pair::replay(ctx, &law.moves, start, *seed, prefix, turns)?;
             return Ok(Runs::Two(Box::new(pair)));
         }
-        let steps: Vec<Choice> = turns.iter().filter_map(|t| t.first.clone()).collect();
-        replay(ctx, &law.moves, start, *seed, *faults, prefix, &steps).map(Runs::One)
+        replay(ctx, &law.moves, start, *seed, *faults, prefix, &script.of_the_first()).map(Runs::One)
     }
 
     /// The run that was drawn by itself. It knows the start, and what led there.

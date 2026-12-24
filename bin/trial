@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# An author under trial, a model behind a command you name: bin/trial --model <command> [--arm spec-lang] [--task loans]
+# shellcheck source=scripts/lib/help.sh
+source "$(dirname "$0")/../scripts/lib/help.sh"
+exec bun "$(dirname "$0")/../scripts/trials/run.ts" "$@"

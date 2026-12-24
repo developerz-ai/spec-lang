@@ -119,7 +119,10 @@ impl Over<'_> {
     }
     /// Two items say different things, and nothing says which is meant.
     fn clash(&self, when: Expr) -> Stmt {
-        self.at.when(when, vec![self.at.s(StmtKind::Expr(self.at.fail("Twice")))])
+        self.at.when(when, vec![self.twice()])
+    }
+    fn twice(&self) -> Stmt {
+        self.at.s(StmtKind::Expr(self.at.fail("Twice")))
     }
     fn differ(&self, pairs: Vec<(Expr, Expr)>) -> Expr {
         let mut pairs = pairs.into_iter().map(|(a, b)| self.at.not(self.at.eq(a, b)));
@@ -148,8 +151,9 @@ fn over(m: &mut Making<'_>, at: At, before: &Before, replies: &[StateId]) -> (Ex
         let began: Vec<(Expr, Expr)> = with(&|s| o.began(s));
         let clash = o.differ(with(&|s| o.stands(s)));
         let given = own.iter().map(|s| (o.stands(*s), o.began(*s))).collect();
-        let given = if before.modules.contains(&module) { at.bool(true) } else { o.differ(given) };
-        let mut then = vec![o.clash(at.logic(Logic::And, given, clash))];
+        let known = before.modules.contains(&module);
+        let clash = if known { clash } else { at.logic(Logic::And, o.differ(given), clash) };
+        let mut then = vec![o.clash(clash)];
         then.extend(own.iter().zip(&ends).map(|(s, end)| o.write(*s, end.clone())));
         let since = o.lir.kernel.iter().flat_map(|k| &k.since).filter(|s| own.contains(&s.state)).map(|s| s.since);
         for s in since.collect::<Vec<_>>() {
@@ -188,9 +192,13 @@ fn over(m: &mut Making<'_>, at: At, before: &Before, replies: &[StateId]) -> (Ex
         let (end, stands, zero) = (o.end(now), o.stands(now), at.e(ExprKind::Int(0), LTy::Time));
         let moved = o.differ(vec![(end.clone(), zero.clone())]);
         let moved = at.logic(Logic::And, moved, o.differ(vec![(end.clone(), stands.clone())]));
-        let given = if before.clock { at.bool(true) } else { o.differ(vec![(stands, zero)]) };
-        let to = at.s(StmtKind::Expr(at.call_rule(set, vec![end], LTy::Unit)));
-        body.push(at.when(moved, vec![o.clash(given), to]));
+        let then = if before.clock {
+            vec![o.twice()]
+        } else {
+            let to = at.s(StmtKind::Expr(at.call_rule(set, vec![end], LTy::Unit)));
+            vec![o.clash(o.differ(vec![(stands, zero)])), to]
+        };
+        body.push(at.when(moved, then));
         body.extend(commits(&mut o, counters));
     }
     let Over { params, takes, .. } = o;

@@ -54,6 +54,8 @@ pub enum LTy {
     Named(TypeId),
     Option(Box<LTy>),
     List(Box<LTy>),
+    /// `Array[T, n]`: `n` items, never more and never fewer.
+    Array(Box<LTy>, u64),
     /// Ordered by the value order; iterates ascending.
     Set(Box<LTy>),
     /// Ordered by key; iterates in ascending key order.
@@ -118,6 +120,7 @@ impl LTy {
             | LTy::Named(_)
             | LTy::Option(_)
             | LTy::List(_)
+            | LTy::Array(..)
             | LTy::Set(_)
             | LTy::Map(..)
             | LTy::Tuple(_)
@@ -137,7 +140,13 @@ impl LTy {
     /// The types directly inside.
     pub fn inside(&self) -> Vec<&LTy> {
         match self {
-            LTy::Option(t) | LTy::List(t) | LTy::Set(t) | LTy::Qty(t, _) | LTy::Outcome(t) | LTy::Range(t) => vec![t],
+            LTy::Option(t)
+            | LTy::List(t)
+            | LTy::Array(t, _)
+            | LTy::Set(t)
+            | LTy::Qty(t, _)
+            | LTy::Outcome(t)
+            | LTy::Range(t) => vec![t],
             LTy::Map(k, v) => vec![k, v],
             LTy::Tuple(ts) => ts.iter().collect(),
             LTy::Func(ps, r) => ps.iter().chain([&**r]).collect(),
@@ -172,6 +181,23 @@ impl LTy {
     /// `Set` or a `Map` key: everything except a function.
     pub fn comparable(&self) -> bool {
         !matches!(self, LTy::Func(..)) && self.inside().into_iter().all(LTy::comparable)
+    }
+}
+
+/// What an instance of a generic declaration is of: a type, or the number that stands for a value parameter.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum GenericArg {
+    Ty(LTy),
+    /// `3` in `Bitmap[3]`.
+    Size(i128),
+}
+
+impl GenericArg {
+    pub fn ty(&self) -> Option<&LTy> {
+        match self {
+            GenericArg::Ty(t) => Some(t),
+            GenericArg::Size(_) => None,
+        }
     }
 }
 
@@ -214,6 +240,8 @@ pub enum DTy {
     Named(TypeId),
     Option(Box<DTy>),
     List(Box<DTy>),
+    /// `Array[T, n]`: its size is a part of the type, so of a value only the items are asked for more.
+    Array(Box<DTy>, u64),
     Set(Box<DTy>),
     Map(Box<DTy>, Box<DTy>),
     Tuple(Vec<DTy>),
@@ -237,7 +265,7 @@ pub enum DTy {
         hi: F64,
         inclusive: bool,
     },
-    /// `Text[1..=500]`, `Bytes[16]`: a size from `lo` to `hi`. An `Array[T, n]` is a `List` of exactly n.
+    /// `Text[1..=500]`, `Bytes[16]`: a size from `lo` to `hi`.
     Len {
         of: Box<DTy>,
         lo: u64,
@@ -259,6 +287,7 @@ impl DTy {
         match self {
             DTy::Option(t)
             | DTy::List(t)
+            | DTy::Array(t, _)
             | DTy::Set(t)
             | DTy::Where(t, _)
             | DTy::Qty(t, _)

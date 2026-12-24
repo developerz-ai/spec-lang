@@ -5,7 +5,7 @@
 //! the terms call false there. A difference is a defect of this toolchain (`E-PROVE-AUDIT`), and nothing of the
 //! declaration is proven then. The same runs try to break each claim, whoever says that it is proven.
 
-use crate::claim::End;
+use crate::claim::{End, Kind};
 use crate::draw::{self, Decl, Ended, Ran, Start};
 use crate::encode::{Encoder, Entry, Inputs, Outcome, Since};
 use crate::model::Model;
@@ -17,6 +17,7 @@ use spec_lang_lir::LTy;
 use spec_lang_lir::eval::value::Value;
 use spec_lang_lir::eval::{Call, Machine};
 use spec_lang_proof::TermId;
+use spec_lang_syntax::Span;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// How many times as many starts are drawn while no run has come to a claim that has a proof.
@@ -29,6 +30,8 @@ pub struct Audit {
     pub runs: u32,
     /// Runs that were stopped by nothing a claim is about, or did not start.
     pub undecided: u32,
+    /// Of the runs, those that the declaration's own `@pre` let in.
+    pub entered: u32,
     /// Facts that no run gave a truth to: they speak of a round of a loop, or of a value that is any.
     pub untried: u32,
     /// Differences between a run and the terms: none, or nothing here is proven.
@@ -88,6 +91,7 @@ struct Look {
     /// How it was stopped, when it was.
     stopped: Option<Diag>,
     ended: bool,
+    enters: bool,
     failed: Option<String>,
     wrong: Vec<String>,
 }
@@ -100,8 +104,9 @@ impl Look {
 }
 
 impl<'l> Auditor<'_, 'l> {
-    /// `runs` drawn runs. Then, for the claims `proved` that none of them came to, the calls that the tests of the
-    /// program make, `heard`, and more draws, until some run comes. The answer is by the place of a claim in the log.
+    /// `runs` drawn runs. Then, for the claims `proved` that none of them came to, and while none got past `@pre`, the
+    /// calls that the tests of the program make, `heard`, and more draws, until some run comes. The answer is by the place
+    /// of a claim in the log.
     pub fn run(
         &mut self,
         (mentions, heard): (&'l Mentions, &[Call<'l>]),
@@ -137,12 +142,15 @@ impl<'l> Auditor<'_, 'l> {
         for (start, steps) in own.clone().map(|start| (start, 0)).chain(more) {
             self.looks = self.looks.saturating_sub(steps);
             let Some(start) = start else { continue };
-            if left.is_empty() || self.looks == 0 {
+            let shut = audit.runs > 0 && audit.entered == 0;
+            if left.is_empty() && !shut || self.looks == 0 {
                 break;
             }
             let ran = self.run_from(&start);
             // One that is stopped may be stopped by such a claim, whatever its proof says.
-            if matches!(ran.ended, Ended::Stops(_)) || left.values().any(|place| ran.past.contains(place)) {
+            if self.enters(&ran) && (shut || matches!(ran.ended, Ended::Stops(_)))
+                || left.values().any(|place| ran.past.contains(place))
+            {
                 self.weigh(start, &mut audit, &mut seen, &mut tried);
                 left.retain(|at, _| seen[at].reached == 0);
             }
@@ -175,6 +183,7 @@ impl<'l> Auditor<'_, 'l> {
         tried.extend(look.facts.keys().copied());
         if look.ended || look.stopped.is_some() {
             audit.runs += 1;
+            audit.entered += u32::from(look.enters);
         } else {
             audit.undecided += 1;
         }
@@ -204,6 +213,17 @@ impl<'l> Auditor<'_, 'l> {
             }
             None => {}
         }
+    }
+
+    /// Whether the declaration's own `@pre` let the run in. One that stops there is in when it had begun the body, which
+    /// called the declaration again.
+    fn enters(&self, ran: &Ran<'l>) -> bool {
+        let Ended::Stops(d) = &ran.ended else { return true };
+        let lir = self.at.lir;
+        let at_own = d.code == Kind::Pre.code() && self.decl.pre(lir).iter().any(|c| d.span == Some(c.span));
+        let body = self.decl.body(lir).expr().map(|e| e.span);
+        let within = |b: Span| ran.past.iter().any(|&(file, lo, hi)| file == b.file.0 && b.lo <= lo && hi <= b.hi);
+        !at_own || body.is_some_and(within)
     }
 
     fn run_from(&mut self, start: &Start<'l>) -> Ran<'l> {
@@ -260,6 +280,7 @@ impl<'l> Auditor<'_, 'l> {
             facts: BTreeMap::new(),
             stopped: None,
             ended: matches!(ran.ended, Ended::Gives(_) | Ended::Fails(_)),
+            enters: self.enters(&ran),
             failed: None,
             wrong: Vec::new(),
         };
@@ -290,16 +311,20 @@ impl<'l> Auditor<'_, 'l> {
         }
         let log = std::mem::take(&mut self.enc.log);
         let mut model = Model::new(self.enc, self.at, vars, self.looks);
+        // Whether the run was stopped before here, by what somebody else answers for.
+        let mut over = false;
         for (n, entry) in log.iter().enumerate() {
             match entry {
-                Entry::Fact { term, since, .. } => {
+                Entry::Fact { term, since, end, .. } => {
                     let Some(truth) = model.truth(*term) else { continue };
                     look.facts.insert(n, truth);
+                    over |= !truth && matches!((end, &ran.ended), (Some(end), Ended::Stops(d)) if ends_so(end, d));
                     // What a run that was stopped did not come to may be false.
                     if !truth && (look.ended || *since != Since::Here) {
                         look.wrong.push(format!("fact {n} is false: {}", model.show(*term)));
                     }
                 }
+                Entry::Claim(_) if over => _ = look.claims.insert(n, (false, Bears::Not)),
                 Entry::Claim(c) => {
                     let (path, goal) = (model.truth(c.path), model.truth(c.goal));
                     let ends = match (&c.end, &ran.ended) {
@@ -365,8 +390,19 @@ pub fn ends_so(end: &End, d: &Diag) -> bool {
     matches!(end, End::Stop { code, span, says } if d.code == *code && d.span == Some(*span) && d.message.starts_with(says.as_str()))
 }
 
+/// Every fact is true of a run that ended.
+pub(crate) fn truth_of_facts(model: &mut Model<'_, '_>, log: &[Entry], wrong: &mut Vec<String>) {
+    for (n, entry) in log.iter().enumerate() {
+        if let Entry::Fact { term, .. } = entry
+            && model.truth(*term) == Some(false)
+        {
+            wrong.push(format!("fact {n} is false: {}", model.show(*term)));
+        }
+    }
+}
+
 /// Holds how a run ended against what the terms say. With `hides` what is wrong says no value: one may have a label.
-fn same(
+pub(crate) fn same(
     model: &mut Model<'_, '_>,
     o: &Outcome,
     ended: &Ended<'_>,

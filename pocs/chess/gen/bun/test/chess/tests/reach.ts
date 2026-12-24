@@ -13,7 +13,7 @@ export function anAttackedSquareIsOneAManTakesOn(
   by: board.Side,
   left: bigint,
 ): null {
-  const men = b.keys().filter((it: bigint) => rt.equal(b.at(it).side, by));
+  const men = b.keys().filter((it: bigint) => b.at(it).side.kind === by.kind);
   for (const s of rt
     .range(0n, 63n, true)
     .list()

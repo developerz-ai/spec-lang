@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "spec-lang": {
+      "command": "spec-lang",
+      "args": ["mcp", "${CLAUDE_PROJECT_DIR}"]
+    }
+  }
+}

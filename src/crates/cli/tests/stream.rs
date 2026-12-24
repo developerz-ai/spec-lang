@@ -1,5 +1,5 @@
-//! `test --json --stream`: each check when it ends, those first that are worth knowing first, then the reply that
-//! `--json` alone gives.
+//! `test --json --stream`: a red check when it is known, those near to what was changed before the others, then the green
+//! ones, then the reply that `--json` alone gives.
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
@@ -40,6 +40,7 @@ fn streamed(dir: &Path) -> (Vec<String>, String) {
     let say = |line: &&str| {
         let check = Json::parse(line).unwrap_or_else(|e| panic!("{line}: {e:?}"));
         let of = |key: &str| check.get(key).and_then(Json::as_str).unwrap().to_string();
+        assert_eq!(of("event"), "check", "{line}");
         assert_eq!(check.get("diagnostic").is_some(), of("status") != "pass", "{line}");
         format!("{} {}", of("check"), of("status"))
     };
@@ -47,14 +48,14 @@ fn streamed(dir: &Path) -> (Vec<String>, String) {
 }
 
 #[test]
-fn what_was_red_comes_first_then_what_is_new_then_the_rest() {
+fn what_is_red_comes_first_then_what_is_green_as_the_report_has_it() {
     let dir = place("order");
     write(&dir, "1", "3");
-    let all = ["main.a pass", "main.b fail", "main.c pass", "main.always pass"];
-    assert_eq!(streamed(&dir).0, all, "of a program nobody has seen, the law last");
+    let all = ["main.b fail", "main.always pass", "main.a pass", "main.c pass"];
+    assert_eq!(streamed(&dir).0, all, "of a program nobody has seen");
     write(&dir, "1", "1 + 2");
     let (lines, reply) = streamed(&dir);
-    assert_eq!(lines, ["main.b fail", "main.c pass", "main.always pass", "main.a pass"]);
+    assert_eq!(lines, all, "of one that was red before");
     // The report does not hang on what was known.
     let named = |reply: &str| {
         let reply = Json::parse(reply).unwrap();
@@ -62,6 +63,27 @@ fn what_was_red_comes_first_then_what_is_new_then_the_rest() {
         checks.iter().map(|c| c.get("check").unwrap().as_str().unwrap().to_string()).collect::<Vec<_>>()
     };
     assert_eq!(named(&reply), ["main.always", "main.a", "main.b", "main.c"]);
+}
+
+#[test]
+fn of_two_that_a_change_breaks_the_nearer_comes_first() {
+    let dir = place("near");
+    let write = |one: &str| {
+        let text = format!(
+            "fn one() -> Int = {one};\nfn over() -> Int = one();\n\
+             test far = {{ assert over() == 1; }}\ntest near = {{ assert one() == 1; }}\n"
+        );
+        std::fs::write(dir.join("program/main.slg"), text).unwrap();
+    };
+    let lines = || -> Vec<String> {
+        let out = test(&dir, &["--json", "--stream", "--jobs", "1"]);
+        let checks = out.lines().map(|line| Json::parse(line).unwrap());
+        checks.filter_map(|c| Some(c.get("check")?.as_str()?.to_string())).collect()
+    };
+    write("1");
+    assert_eq!(lines(), ["main.far", "main.near"], "as the report has them");
+    write("2");
+    assert_eq!(lines(), ["main.near", "main.far"], "one name leads to `one` from the first, two from the second");
 }
 
 #[test]

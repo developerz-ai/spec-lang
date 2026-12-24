@@ -29,7 +29,7 @@ export function matches(text: string, pattern: Pattern): boolean {
 }
 
 /** The class of a code point, -1 for one in no range. */
-function classOf(pattern: Pattern, point: number): number {
+export function classOf(pattern: Pattern, point: number): number {
   let [lo, hi] = [0, pattern.classes.length];
   while (lo < hi) {
     const mid = (lo + hi) >> 1;

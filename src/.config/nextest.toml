@@ -3,6 +3,18 @@
 [profile.default]
 slow-timeout = { period = "60s", terminate-after = 20 }
 
+# The longest first, each of them 20 to 100 seconds on a runner of CI: one that starts last is what a run waits for at its end.
+[[profile.default.overrides]]
+filter = """
+(package(spec-lang-emit-cpp) & (binary(world) | binary(values) | binary(compilers) | binary(agree)))
+| (package(/^spec-lang-emit-/) & test(/^every_/))
+| (package(spec-lang-lir) & (binary(agree) | binary(order) | binary(world) | test(/::no_run_/)))
+| (package(spec-lang-cache) & (binary(builds) | binary(sound)))
+| (package(spec-lang-verbs) & (binary(edges) | binary(diff_mutants) | test(/^edit::tests::random::/)))
+| (package(spec-lang-prove) & binary(corpus))
+"""
+priority = 50
+
 # The queue's runs (scripts/queue/queue.ts): others wait behind a test that hangs, and it is tried twice. On 2026-12-23, on a
 # machine with ten times the work it has cores for, every test but those named below ended within 360 s.
 [profile.landing]

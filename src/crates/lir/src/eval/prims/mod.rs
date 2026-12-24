@@ -12,6 +12,8 @@ mod set;
 mod text;
 mod url;
 
+pub(crate) use array::item;
+
 use super::machine::{Env, Halt, Halted, Machine, mismatch, runtime, too_long};
 use super::value::Value;
 use crate::node::Expr;
@@ -139,7 +141,8 @@ impl<'l> Machine<'l> {
             | Prim::TextSplit
             | Prim::TextReplace
             | Prim::TextTake
-            | Prim::TextDrop => self.text_prim(op, a, span),
+            | Prim::TextDrop
+            | Prim::TextMatches => self.text_prim(op, a, span),
             Prim::ListSize
             | Prim::ListFirst
             | Prim::ListLast
@@ -253,8 +256,8 @@ impl<'l> Machine<'l> {
             Prim::UrlScheme | Prim::UrlHost | Prim::UrlPort | Prim::UrlPath | Prim::UrlQuery | Prim::UrlFragment => {
                 self.url(op, a, span)
             }
-            Prim::ArrayIndex | Prim::ArrayFill => array::apply(op, a, span),
-            Prim::TextMatches | Prim::DataField => Err(unsupported(op, span)),
+            Prim::ArrayIndex | Prim::ArrayFill | Prim::ArrayList => array::apply(op, a, span),
+            Prim::DataField => Err(unsupported(op, span)),
         }
     }
 

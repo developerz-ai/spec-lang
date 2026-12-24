@@ -19,7 +19,7 @@ use spec_lang_engine::Value;
 use spec_lang_engine::display::{show, show_state};
 use spec_lang_ir::*;
 use spec_lang_testing::Config;
-use spec_lang_types::Checked;
+use spec_lang_types::{Checked, Type};
 
 /// What was found of one declaration.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,6 +30,8 @@ pub struct Edges {
     pub choices: Vec<Choice>,
     /// The table to paste: rows of its own `@cases` for a `fn`, a test for a rule.
     pub table: Vec<String>,
+    /// The rows of its own `@cases` in that, one by one: for a `fn` that has some they go behind those.
+    pub rows: Vec<String>,
     /// The use of a kind that stands for it, `counter seats`: its text is the kind's, so no table goes beside it.
     pub part_of: Option<String>,
     /// What it does hangs on numbers or identities that it draws. A test draws others, so no row can say what comes.
@@ -94,6 +96,10 @@ pub fn edges(loaded: &Loaded<Checked>, d: DeclRef, config: Config) -> Result<Edg
     if let Some(lent) = params.iter().find(|x| x.mode == Mode::Mut) {
         return Err(format!("`{name}` changes the place `{}` that it is lent: a row has none to lend", lent.name));
     }
+    let result = if let DeclRef::Fn(f) = d { p.func(f).result.as_ref() } else { None };
+    if result.is_some_and(Ty::holds_function) || program.typed.results.get(&d).is_some_and(Type::holds_function) {
+        return Err(format!("`{name}` gives a function: no row can say which"));
+    }
     let gives = matches!(d, DeclRef::Rule(r) if p.rule(r).result_own);
     if gives || params.iter().any(|x| x.mode == Mode::Own) {
         return Err(format!("`{name}` hands on what somebody owns: a row owns nothing"));
@@ -130,6 +136,7 @@ pub fn edges(loaded: &Loaded<Checked>, d: DeclRef, config: Config) -> Result<Edg
         at: p.location(p.info(d).span).to_string(),
         choices: shown.iter().map(choice).collect(),
         table: table.texts,
+        rows: table.rows,
         part_of,
         drawn,
         out_of_reach: table.out_of_reach,

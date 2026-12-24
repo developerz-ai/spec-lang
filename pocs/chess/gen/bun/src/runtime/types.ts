@@ -20,6 +20,21 @@ export abstract class Type<T = unknown> {
   conform(_v: T): string | undefined {
     return undefined;
   }
+  /** The type of its values without what it claims of them: of `1..=3` it is `Int`. */
+  bare(): Type {
+    return this as unknown as Type;
+  }
+}
+
+/** A type whose values a shell has as one word, as a literal writes them without its frame: `90s`, `2026-12-23`. */
+export interface Worded<T = unknown> extends Type<T> {
+  text(v: T): string;
+  /** The value that a word is; undefined where no literal could write it. */
+  read(word: string): T | undefined;
+}
+
+export function isWorded(t: Type): t is Worded {
+  return "read" in t;
 }
 
 function sign(n: number): number {
@@ -89,6 +104,9 @@ export class RangeType extends IntType {
     const inside = v >= this.lo && (this.inclusive ? v <= this.hi : v < this.hi);
     return inside ? undefined : `${v} is not in ${this.lo}${this.inclusive ? "..=" : "..<"}${this.hi}`;
   }
+  override bare(): Type {
+    return int as unknown as Type;
+  }
 }
 
 /** What a `where` says of `self`. */
@@ -129,6 +147,9 @@ export class WhereType<T> extends Type<T> {
   }
   override conform(v: T): string | undefined {
     return this.base.conform(v) ?? this.claim.broken(v, this.base);
+  }
+  override bare(): Type {
+    return this.base.bare();
   }
 }
 
@@ -182,9 +203,13 @@ function conformItems<T>(t: (i: number) => Type<T>, xs: Iterable<T>): string | u
 export class ListType<T> extends Type<readonly T[]> {
   readonly key: string;
   private readonly known = new Known();
-  constructor(readonly of: Type<T>) {
+  /** `size`: how many items an `Array[T, n]` has. */
+  constructor(
+    readonly of: Type<T>,
+    readonly size?: number,
+  ) {
     super();
-    this.key = `List[${of.key}]`;
+    this.key = size === undefined ? `List[${of.key}]` : `Array[${of.key}, ${size}]`;
   }
   compare(a: readonly T[], b: readonly T[]): number {
     return compareItems(() => this.of, a, b);
@@ -487,6 +512,9 @@ export class AliasType<T> extends Named<T> {
   override conform(v: T): string | undefined {
     return this.of.conform(v);
   }
+  override bare(): Type {
+    return this.of.bare();
+  }
 }
 
 /** A value whose type the program does not state where it is shown: a failure's data, a reply's value. */
@@ -586,6 +614,10 @@ export function once<T extends Type>(key: string, make: () => T): T {
 
 export function list<T>(of: Type<T>): ListType<T> {
   return once(`List[${of.key}]`, () => new ListType(of));
+}
+
+export function array<T>(of: Type<T>, size: number): ListType<T> {
+  return once(`Array[${of.key}, ${size}]`, () => new ListType(of, size));
 }
 
 export function set<T>(of: Type<T>): SetType<T> {

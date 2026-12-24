@@ -6,7 +6,8 @@
 //   `Set[T]` with a default: `--name <value>`, repeatable; repeats collapse
 //   a sum without data: its variant names in lower case
 // A value is parsed by its shape, then checked against its declared type: outside it is a usage error.
-#pragma once
+#ifndef LIB_CLI_ARGS_HPP
+#define LIB_CLI_ARGS_HPP
 
 #include <optional>
 #include <string>
@@ -40,7 +41,9 @@ struct Command {
 // Every rule of the app with a `cli` trigger, in the app's order.
 std::vector<Command> commands(const rt::meta::App& app);
 
-std::string help_text(const std::string& bin, const std::vector<Command>& commands);
+// `own` are the commands that no rule of the program is.
+std::string help_text(const std::string& bin, const std::vector<Command>& commands,
+                      const std::vector<std::string>& own = {});
 
 struct Help {
   bool to_stdout = false;
@@ -62,3 +65,5 @@ Parsed parse(const std::vector<Command>& commands, const std::vector<std::string
 std::optional<rt::Data> parse_value(const rt::meta::Type& type, std::string_view text);
 
 }  // namespace lib::cli
+
+#endif  // LIB_CLI_ARGS_HPP

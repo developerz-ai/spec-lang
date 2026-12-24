@@ -5,9 +5,9 @@ import laws from "../../../pocs/todo-app/src/todo/laws.slg" with { type: "text" 
 import model from "../../../pocs/todo-app/src/todo/model.slg" with { type: "text" };
 import render from "../../../pocs/todo-app/src/todo/render.slg" with { type: "text" };
 import scenarios from "../../../pocs/todo-app/src/todo/tests/scenarios.slg" with { type: "text" };
+import ledgerGuarded from "../../../src/corpus/ledger/ledger.slg" with { type: "text" };
 import leap from "../../examples/leap.slg" with { type: "text" };
 import ledger from "../../examples/ledger.slg" with { type: "text" };
-import ledgerGuarded from "../../examples/ledger-guarded.slg" with { type: "text" };
 import seats from "../../examples/seats.slg" with { type: "text" };
 import type { Source } from "../engine/protocol.ts";
 

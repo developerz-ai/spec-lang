@@ -1,0 +1,18 @@
+// `@append` and `@unique` of an entity: laws about every rule that writes its rows.
+use web;
+
+@append
+@unique(book, no)
+entity Line(book: 1..=3, no: Int where self >= 1, text: Text);
+
+@why("the next line of a book has the number after its last")
+@uses(Line[Id.fresh()].write, random.read)
+rule write(book: 1..=3, text: Text) -> Id[Line] =
+  Line.add(book, no: (Line.values.filter(it.book == book).map(it.no).max() else 0) + 1, text: text);
+
+test each_book_counts_for_itself = {
+  write(1, text: "a");
+  write(2, text: "b");
+  write(1, text: "c");
+  assert Line.values.sort((it.book, it.no)).map((it.book, it.no)) == [(1, 1), (1, 2), (2, 1)];
+}

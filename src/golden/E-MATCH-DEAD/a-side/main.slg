@@ -1,0 +1,6 @@
+// Each side takes something that none before it does.
+fn name(n: Int) -> Text = match n {
+  1 | 2 => "few";
+  3 | 2 => "more"; //~ E-MATCH-DEAD
+  _ => "many";
+}

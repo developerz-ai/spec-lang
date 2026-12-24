@@ -7,7 +7,9 @@ use crate::cx::{Cx, doc};
 use crate::dty::conform_fn;
 use crate::expr::int_lit;
 use crate::names::{bare, ident};
-use spec_lang_emit::model::{AppModel, Callable, CallableIndex, FieldShape, ParamShape, Shape, TypeIndex};
+use spec_lang_emit::model::{
+    AppModel, Callable, CallableIndex, FieldShape, ParamShape, Shape, StateShape, TypeIndex, Waits,
+};
 use spec_lang_emit::names::snake;
 use spec_lang_emit::{Runtime, Runtimes};
 use spec_lang_ir::{HandlerId, TypeId};
@@ -36,8 +38,17 @@ pub fn extern_call(fx: &mut Fx<'_, '_>, x: &Extern, result: &LTy, params: &[Stri
 }
 
 /// `src/libs/mod.rs`: the runtimes, and under the name of a role one requires the one that fills it.
-pub fn libs_file(libs: &Runtimes) -> String {
+pub fn libs_file(libs: &Runtimes, waits: bool) -> String {
     let mut out: Vec<String> = libs.all().map(|l| format!("pub mod {};", ident(&l.library))).collect();
+    for (l, dir) in libs.all().filter_map(|l| Some((l, l.get("waits")?))).filter(|_| waits) {
+        let library = ident(&l.library);
+        out.push(format!(
+            "\n/// What of `{}` only an app has in which something waits.\n#[path = \"{}/{dir}/mod.rs\"]\npub mod {};",
+            l.library,
+            bare(&library),
+            waiting(&library)
+        ));
+    }
     let mut roles: BTreeMap<&str, &Runtime> = BTreeMap::new();
     for role in libs.all().flat_map(|l| l.all("requires")) {
         roles.extend(libs.provider(role).filter(|p| p.library != role).map(|p| (role, p)));
@@ -53,6 +64,21 @@ pub fn libs_file(libs: &Runtimes) -> String {
         "//! The runtimes of the libraries the app uses, copied from `libs/<name>/real/rust/`.\n\n{}\n",
         out.join("\n")
     )
+}
+
+/// The module of what only an app has of a runtime in which something waits: `cli_waits`.
+fn waiting(library: &str) -> String {
+    format!("{}_waits", bare(library))
+}
+
+/// The call that runs the app: `program::libs::cli::main(&program::manifest::APP)`.
+pub fn run(runner: &Runtime, waits: bool) -> String {
+    let library = ident(&runner.library);
+    if waits {
+        let main = format!("program::libs::{}::main", waiting(&library));
+        return format!("{main}(&program::manifest::APP, &program::manifest::WAITS)");
+    }
+    format!("program::libs::{library}::main(&program::manifest::APP)")
 }
 
 // ---- the manifest as Rust ----
@@ -81,9 +107,11 @@ fn shape_text(app: &AppModel, shape: &Shape) -> String {
         Shape::Unit => "Shape::Unit".into(),
         Shape::Bool => "Shape::Bool".into(),
         Shape::Int => "Shape::Int".into(),
-        Shape::Text => "Shape::Text".into(),
-        // `AppModel::of` refuses them.
-        Shape::Time | Shape::Outcome => UNPRINTED.into(),
+        // One of the texts: `admits` knows which.
+        Shape::Text | Shape::Word => "Shape::Text".into(),
+        Shape::Time => "Shape::Time(|word| Time::read(word).map(|t| t.to_data()))".into(),
+        // No store has one: its journal ends with the turn.
+        Shape::Outcome => "Shape::Opaque".into(),
         Shape::Option(x) => format!("Shape::Option({})", of(x)),
         Shape::List(x) => format!("Shape::List({})", of(x)),
         Shape::Set(x) => format!("Shape::Set({})", of(x)),
@@ -164,6 +192,15 @@ fn as_data_items(cx: &mut Cx<'_>, app: &AppModel) -> BTreeMap<TypeId, String> {
                 );
                 out.insert(*ty, as_data(&path, &to, &from));
             }
+            // Nobody makes one: the queue of a program without events.
+            Shape::Sum { ty, variants } if variants.is_empty() => {
+                let path = cx.type_path(*ty, None);
+                let none = "fn from_data(_: &Data) -> Option<Self> { None }";
+                out.insert(
+                    *ty,
+                    format!("impl AsData for {path} {{ fn to_data(&self) -> Data {{ match *self {{}} }}\n\n{none} }}"),
+                );
+            }
             Shape::Sum { ty, variants } => {
                 let path = cx.type_path(*ty, None);
                 let (mut to, mut from) = (Vec::new(), Vec::new());
@@ -193,6 +230,7 @@ fn as_data_items(cx: &mut Cx<'_>, app: &AppModel) -> BTreeMap<TypeId, String> {
             | Shape::Int
             | Shape::Text
             | Shape::Time
+            | Shape::Word
             | Shape::Option(_)
             | Shape::List(_)
             | Shape::Set(_)
@@ -289,7 +327,7 @@ fn call_item(cx: &Cx<'_>, app: &AppModel, c: &Callable, name: &str) -> String {
 /// Whether a library can be given a value of the type: a base type, a collection, or a type of the model.
 fn has_data(t: &LTy, known: &BTreeMap<TypeId, String>) -> bool {
     match t {
-        LTy::Unit | LTy::Bool | LTy::Int | LTy::Text => true,
+        LTy::Unit | LTy::Bool | LTy::Int | LTy::Text | LTy::Time | LTy::Date | LTy::Url => true,
         LTy::Named(id) => known.contains_key(id),
         LTy::Option(x) | LTy::List(x) | LTy::Set(x) => has_data(x, known),
         LTy::Map(k, v) => has_data(k, known) && has_data(v, known),
@@ -313,6 +351,45 @@ fn reads(cx: &Cx<'_>, known: &BTreeMap<TypeId, String>) -> Vec<String> {
         }
     }
     out
+}
+
+/// `&[State { .. }]`
+fn states_text(app: &AppModel, states: &[StateShape]) -> String {
+    let one = |s: &StateShape| {
+        format!("State {{ key: {:?}, qualified: {:?}, ty: {} }}", s.key, s.qualified, ty_ref(app, s.ty))
+    };
+    slice(states.iter().map(one))
+}
+
+/// What waits, and what the store keeps of it: the table, and what it calls.
+fn waits_items(cx: &Cx<'_>, app: &AppModel, w: &Waits) -> [String; 3] {
+    let states: Vec<(&str, &str)> = w.states.iter().map(|s| (cx.names.state(s.id), s.key.as_str())).collect();
+    let to: Vec<String> = states.iter().map(|(f, key)| format!("({key:?}, m.kernel.{f}.to_data())")).collect();
+    let from: Vec<String> =
+        states.iter().map(|(f, key)| format!("{f}: AsData::from_data(d.field({key:?})?)?")).collect();
+    let key_of = |id| w.states.iter().find(|s| s.id == id).map_or("", |s| s.key.as_str());
+    let tasks = w.tasks.iter().map(|t| {
+        let task = &cx.lir.rule(t.task).info.qualified;
+        format!("rt::live::Task {{ qualified: {task:?}, body: {:?}, runs: {:?} }}", t.body, key_of(t.runs))
+    });
+    let live = if cx.lir.kernel.is_some() { "Some(rt::live::Live::of())" } else { "None" };
+    [
+        format!(
+            "/// What the store keeps for what waits: each state of the module `kernel` by its name.\nfn kernel_data(m: &Machine) -> Data {{ Data::Record(vec![{}]) }}",
+            to.join(", ")
+        ),
+        format!(
+            "/// `m` with those states from data, when every one is of its Rust type (claims are checked apart).\nfn data_kernel(m: &mut Machine, d: &Data) -> Option<()> {{ m.kernel = crate::machine::Kernel {{ {} }}; Some(()) }}",
+            from.join(", ")
+        ),
+        format!(
+            "/// What waits and what falls due, and what the store keeps of it.\npub static WAITS: rt::live::Waits<Machine> = rt::live::Waits {{ live: {live}, falls: {}, tasks: {}, states: {}, kernel_data, data_kernel, kept: {} }};",
+            w.falls,
+            slice(tasks),
+            states_text(app, &w.states),
+            slice(crate::pretend::kept(cx))
+        ),
+    ]
 }
 
 /// `src/manifest.rs`.
@@ -359,10 +436,6 @@ pub fn manifest_file(cx: &mut Cx<'_>, app: &AppModel) -> String {
         });
         format!("AppParam {{ name: {:?}, decls: {} }}", p.name, slice(decls))
     });
-    let states = app
-        .states
-        .iter()
-        .map(|s| format!("State {{ key: {:?}, qualified: {:?}, ty: {} }}", s.key, s.qualified, ty_ref(app, s.ty)));
     let as_data = as_data_items(cx, app);
     let written = |t: &Option<String>| t.as_ref().map_or("None".into(), |t| format!("Some({t:?})"));
     let table = format!(
@@ -378,12 +451,15 @@ pub fn manifest_file(cx: &mut Cx<'_>, app: &AppModel) -> String {
         slice(rules),
         slice(fns),
         slice(externs),
-        slice(states),
+        states_text(app, &app.states),
         slice(reads(cx, &as_data))
     );
     items.extend(as_data.into_values());
     items.extend(world_items(cx, app));
     items.push(table);
+    if let Some(w) = &app.waits {
+        items.extend(waits_items(cx, app, w));
+    }
     items.extend(ty_items(cx, app));
     items.join("\n\n")
 }

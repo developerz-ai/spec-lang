@@ -1,0 +1,4 @@
+// A parameter takes every value of its type, so its pattern leaves none out.
+fn values(xs: List[Option[Int]]) -> List[Int] = xs.map(Some(n) => n);    //~ E-MATCH-MISSING
+fn ones(ps: List[(Int, Int)]) -> List[Int] = ps.map(((1, b)) => b);      //~ E-MATCH-MISSING
+fn flags(ps: List[(Bool, Int)]) -> List[Int] = ps.map(((true, b)) => b); //~ E-MATCH-MISSING

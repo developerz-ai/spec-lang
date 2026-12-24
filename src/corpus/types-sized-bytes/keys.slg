@@ -1,0 +1,65 @@
+// types-sized-bytes pins: `Bytes[4]` is four bytes, `Bytes[1..=8]` one to eight, `Bytes[0..<3]` at most two. What is counted is
+// bytes, as `size` counts. The ends may be constants. It is asked of an argument, a field, a result, a key and a write.
+
+const LONGEST: Int = 4;
+
+type Key = Bytes[4];
+type Value = Bytes[1..=2*LONGEST];
+type Mark = Bytes[0..<3];
+
+type Slot(key: Key, value: Value, mark: Mark = b"");
+
+state slots: Map[Key, Slot];
+state root: Bytes[4] = b"\x00\x01\xfe\xff";
+
+@why("a slot is found by its key")
+@uses(slots[key].write)
+@guard(not (key in slots) else Taken)
+pub rule put(key: Key, value: Value) = {
+  slots[key] = Slot(key, value: value);
+}
+
+@why("the root is one key, whatever is given")
+@uses(root.write)
+pub rule move_root(to: Bytes) = {
+  root = to;
+}
+
+fn joined(a: Bytes, b: Bytes) -> Value = a + b;
+
+@cases(b"" -> 0, b"\x00\x00" -> 2, b"12345678" -> 8)
+pub fn counted(b: Bytes[0..=8]) -> Int = b.size;
+
+@cases(b"abcd" -> 1684234849)
+@fails(BadLayout)
+pub fn number(k: Key) -> Int = u32.of_bytes(k, little).int;
+
+test a_slot_is_put = {
+  put(b"k\x00\x00\x01", value: b"bread");
+  put(b"k\x00\x00\x01", value: b"milk") -> fail Taken;
+  assert slots[b"k\x00\x00\x01"].value == b"bread" and slots[b"k\x00\x00\x01"].mark == b"";
+}
+
+test both_ends_are_in = {
+  joined(b"a", b: b"") -> b"a";
+  joined(b"1234", b: b"5678") -> b"12345678";
+}
+
+test one_more_is_no_value = {
+  joined(b"12345678", b: b"9") -> b"123456789";
+}
+
+test nothing_is_no_value = {
+  joined(b"", b: b"") -> b"";
+}
+
+test a_root_is_moved = {
+  assert root[0] == 0u8 and root[3] == 255u8;
+  move_root(b"abcd");
+  assert root == b"abcd";
+}
+
+test a_write_is_asked = {
+  move_root(b"abc");
+  assert root == b"abc";
+}

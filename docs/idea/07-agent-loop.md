@@ -10,16 +10,17 @@
 |---|---|
 | `view` | read: slice, hole, why, impact, policy, projection. Never executes project code |
 | `edit` | change source; returns type errors, affected tests, counterexamples and questions in the same response |
-| `test` | run, replay, explore seeds, mutate |
+| `test` | run, replay, explore seeds, mutate; `--watch`: again at every save, what is red first |
 | `diff` | what two programs do differently: for each declaration that changed the smallest input on which they answer differently, or how many runs saw none ([08](08-approval-and-anti-cheating.md)) |
 | `story` | a check as given, when, then in plain words and as a sequence diagram, for whoever approves and does not read code; of a law that breaks, the run that breaks it |
 | `edges` | of each guard and branch the last call that holds and the first that does not, with the rows of a `@cases` table to paste |
 | `ask` | what the program does that no check says, as questions to whoever approves: the smallest input, what happens there today, and each answer as an edit ([08](08-approval-and-anti-cheating.md#approving)) |
 | `prove` | climb the evidence ladder under a deterministic step budget |
 | `build` | generate the software and migrations |
-| `land` | guarantee diff, authority check, attestation ([08](08-approval-and-anti-cheating.md)) |
+| `retrace` | the calls that an app wrote down, made again: which reply is not the program's, which law they break ([22](22-lifecycle.md#production-feeds-the-next-test)) |
+| `land` | whether a change may go in: the checks pass, and nothing is weaker without a word ([08](08-approval-and-anti-cheating.md#what-land-does)) |
 
-The same are the MCP tools; a vocabulary adds selectors, never a tool. On the command line output is text for a person and JSON with `--json`; over MCP it is always JSON. A large payload becomes a handle, never a truncation.
+The same, but for `prove` and `retrace`, are the MCP tools, with `explain` for the language itself; a vocabulary adds selectors, never a tool. On the command line output is text for a person and JSON with `--json` for a program. Over MCP it is text again, for a model: what is wrong first, each cause once, its fix as the next call. A large payload comes in pages behind a handle, never truncated.
 
 Editing files with ordinary tools stays legal; a daemon parses the change into the same operations.
 
@@ -47,7 +48,7 @@ Each alternative runs in an overlay. The reply gives every pass vector and **the
 | `lesson` | the card line and one minimal correct form |
 | `related` | collapsed consequences of the same root |
 
-A full one is in [06](06-logic-and-tests.md). When no edit preserves the promise, `otherwise` names the exit: `land --dispute sold_is_final`. Fixes marked `weakens` or `unknown` are never applied automatically. No fix is offered that was not run. Package text appears by handle. **A terse error can be worse than none**: in an ablation with obfuscated names, minimal type errors gave Claude Haiku 4.5 54.0%, no types 62.8%, full detail 69.7% ([table 5](https://arxiv.org/html/2606.01522v1)).
+A full one is in [06](06-logic-and-tests.md). When no edit preserves the promise, `otherwise` is to name the exit, `land --dispute sold_is_final`, which is not built. Fixes marked `weakens` or `unknown` are never applied automatically. No fix is offered that was not run. Package text appears by handle. **A terse error can be worse than none**: in an ablation with obfuscated names, minimal type errors gave Claude Haiku 4.5 54.0%, no types 62.8%, full detail 69.7% ([table 5](https://arxiv.org/html/2606.01522v1)).
 
 ### Codes
 
@@ -73,7 +74,7 @@ The families, which is what a model learns. Each fine code belongs to one: `E-LA
 | `E-PENDING` | a test ends before a task it started, and does not ask about it | the task, the step that started it, when its next try comes |
 | `E-WORLD` | a `@given` world breaks a law or flow | the law, and the nearest legal world |
 | `E-STALE` | something read has changed | rebased edit, if it rechecks |
-| `E-WEAKER` | `land`: weaker, newly assumed or unanswered, without its owner | who may sign ([08](08-approval-and-anti-cheating.md)) |
+| `E-WEAKER` | `land`, once a policy names owners: weaker, newly assumed or unanswered, without its owner. Today `land` ends with 3 and lists what is weaker | who may sign ([08](08-approval-and-anti-cheating.md)) |
 | `E-DATA` | stored values do not fit | repair hole and plan ([22](22-lifecycle.md)) |
 | `E-VOCAB-OVERLAP` | two vocabularies govern one thing | the bridge to declare ([09](09-vocabularies.md)) |
 | `E-NO-STRATEGY` | nothing implements a declared body or policy | which claim excluded each candidate ([10](10-compiler-and-ir.md)) |
@@ -97,6 +98,9 @@ The contract, for every error:
 
 **Unknown note.**
 
+<!-- slg E-NOTE-UNKNOWN
+state accounts: Map[Id[Account], Int];
+-->
 ```slg
 @require(amount > 0 else Empty)
 rule withdraw(id: Id[Account], amount: Int) = { accounts[id] = accounts[id] - amount; }
@@ -116,6 +120,11 @@ checked  A and B: types, 3 tests.  B makes 1 caller an error: batch.slg line 12
 
 **Guard boundary.** The tests are those of [06](06-logic-and-tests.md); the body has `<=`.
 
+<!-- slg
+type Invite = Pending(until: Time) | Accepted(by: Id[User]);
+state invites: Map[Token, Invite];
+state members: Set[Id[User]];
+-->
 ```slg
 @guard(invites[t].is(Pending(until)) and now() <= until else Gone)
 rule accept(by: Id[User], t: Token) = {
@@ -139,6 +148,7 @@ card     Guards run before the body, top to bottom. The first that fails gives t
 
 **Open choice.**
 
+<!-- slg E-OPEN -->
 ```slg
 @cases((6, 3) -> 2)
 fn share(total: Int, people: Int where self > 0) -> Int = total / people;

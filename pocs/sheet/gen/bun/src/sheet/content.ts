@@ -62,48 +62,47 @@ export function read(typed: string): rt.Option<Content> {
 /** fn text (sheet/content.slg:52): what the formula bar shows: typed again, it is the same content, so a text that reads as something else gets its apostrophe */
 export function text(c: Content): string {
   rt.check(Content, c, "argument `c`");
-  if (c.kind === "Figure") {
-    const n = c.is;
-    return number_.spelled(n);
+  switch (c.kind) {
+    case "Figure": {
+      const n = c.is;
+      return number_.spelled(n);
+    }
+    case "Words": {
+      const t = c.is;
+      return rt.equal(read(t), rt.some(c)) ? t : `'${t}`;
+    }
+    case "Answer": {
+      const on = c.is;
+      return value.flagText(on);
+    }
+    case "Formula": {
+      const e = c.is;
+      return `=${writer.text(e)}`;
+    }
+    case "Unread": {
+      const t = c.typed;
+      return t;
+    }
   }
-  if (c.kind === "Words") {
-    const t = c.is;
-    return rt.equal(read(t), rt.some(c)) ? t : `'${t}`;
-  }
-  if (c.kind === "Answer") {
-    const on = c.is;
-    return value.flagText(on);
-  }
-  if (c.kind === "Formula") {
-    const e = c.is;
-    return `=${writer.text(e)}`;
-  }
-  if (c.kind === "Unread") {
-    const t = c.typed;
-    return t;
-  }
-  return rt.noMatch();
 }
 
 /** fn alone (sheet/content.slg:69): what a content that reads nothing is worth by itself */
 export function alone(c: Content): value.Value {
-  if (c.kind === "Figure") {
-    const n = c.is;
-    return value.Value.make("Num", [number_.worth(n)]);
+  switch (c.kind) {
+    case "Figure": {
+      const n = c.is;
+      return value.Value.make("Num", [number_.worth(n)]);
+    }
+    case "Words": {
+      const t = c.is;
+      return value.Value.make("Str", [t]);
+    }
+    case "Answer": {
+      const on = c.is;
+      return value.Value.make("Flag", [on]);
+    }
+    case "Formula":
+    case "Unread":
+      return value.Value.make("Bad", [value.Trouble.make("Unreadable")]);
   }
-  if (c.kind === "Words") {
-    const t = c.is;
-    return value.Value.make("Str", [t]);
-  }
-  if (c.kind === "Answer") {
-    const on = c.is;
-    return value.Value.make("Flag", [on]);
-  }
-  if (c.kind === "Formula") {
-    return value.Value.make("Bad", [value.Trouble.make("Unreadable")]);
-  }
-  if (c.kind === "Unread") {
-    return value.Value.make("Bad", [value.Trouble.make("Unreadable")]);
-  }
-  return rt.noMatch();
 }

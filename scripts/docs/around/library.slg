@@ -1,0 +1,11 @@
+use example;
+@on(cli("hi"))
+@uses(out.write)
+rule hi() = { out.line("hi"); }
+rule begin() = {}
+@bin("hi")
+app Hi(start: begin, other: hi);
+test it_is_said = {
+  hi();
+  assert out.text == "hi\n";
+}

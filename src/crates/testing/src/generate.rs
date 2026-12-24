@@ -2,6 +2,7 @@
 //! keeping the values the claim accepts; a type whose claim rejects every
 //! try is an `E-GEN` error, never a silent skip.
 
+use crate::fits::Fits;
 use crate::numbers::{Nanos, Number, Numbers, Steps, Whole, is_number, of_units};
 use crate::reach::{Around, Known, Marks, Sight, There};
 use spec_lang_diag::Diag;
@@ -9,7 +10,7 @@ use spec_lang_engine::display::show_ty;
 use spec_lang_engine::{Dec, Halt, Interp, Value};
 use spec_lang_ir::num::{Dim, F64, Ratio, Rounding};
 use spec_lang_ir::*;
-use spec_lang_world::{Rng, draw};
+use spec_lang_world::{Rng, Walk, draw};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -54,7 +55,7 @@ const NESTED: u32 = 5;
 pub(crate) struct Draw<'a> {
     rng: &'a mut Rng,
     there: There<'a>,
-    shapes: &'a Shapes,
+    fits: &'a Fits<'a>,
     known: &'a Known,
     /// The labels of the program's places, and those of the one that is filled.
     sight: Sight<'a>,
@@ -78,15 +79,15 @@ impl<'a> Draw<'a> {
     pub(crate) fn new(
         rng: &'a mut Rng,
         around: Around<'a>,
-        shapes: &'a Shapes,
+        fits: &'a Fits<'a>,
         marks: Marks<'a>,
         known: &'a Known,
     ) -> Self {
         let sight = Sight { marks, under: LabelSet::NONE };
         Draw {
             rng,
-            there: There::new(around),
-            shapes,
+            there: There::new(around, known),
+            fits,
             known,
             sight,
             drawn: Default::default(),
@@ -300,6 +301,22 @@ impl<'a> Draw<'a> {
         }
     }
 
+    /// One of the texts that a pattern leaves: one the program mentions, one of the world, one drawn a moment ago, or a
+    /// walk.
+    fn fitting(&mut self, walk: &Walk) -> String {
+        let fits = |t: &&str| walk.takes(t);
+        let known: Vec<&str> = match self.rng.below(16) {
+            0..3 => self.known.mentions.texts.iter().map(String::as_str).filter(fits).collect(),
+            3 => self.there.texts(self.sight).iter().copied().filter(fits).collect(),
+            4 => self.drawn[self.sight.at()].texts.iter().map(|t| &**t).filter(fits).collect(),
+            _ => Vec::new(),
+        };
+        match self.rng.pick(&known) {
+            Some(t) => t.to_string(),
+            None => walk.text(self.rng, &self.known.mentions.ints),
+        }
+    }
+
     /// The items of one collection.
     fn items<T>(&mut self, mut one: impl FnMut(&mut Self) -> Result<T, GenError>) -> Result<Vec<T>, GenError> {
         let levels = usize::try_from(NESTED - self.left).unwrap_or(0);
@@ -313,7 +330,7 @@ impl<'a> Draw<'a> {
     /// What `draw` draws inside a value of `t`: one level further in where `t` is recursive.
     fn within<T>(&mut self, t: TypeId, draw: impl FnOnce(&mut Self) -> T) -> T {
         let around = self.left;
-        if self.shapes.is_recursive(t) {
+        if self.fits.shapes.is_recursive(t) {
             self.left = around.saturating_sub(1);
         }
         let drawn = draw(self);
@@ -332,20 +349,20 @@ impl<'a> Draw<'a> {
 
     /// Whether a collection of `ty` must be empty here, for the value to end.
     fn at_the_end(&self, ty: &Ty) -> bool {
-        self.left == 0 && self.shapes.holds_recursive(ty)
+        self.left == 0 && self.fits.shapes.holds_recursive(ty)
     }
 
     /// Whether a value of `ty` that is there already may stand here. Inside a value of a recursive type one that can hold
     /// another may not: each would nest what the last one nests, and no count would end it.
     fn may_take(&self, ty: &Ty) -> bool {
-        self.left == NESTED || !self.shapes.holds_recursive(ty)
+        self.left == NESTED || !self.fits.shapes.holds_recursive(ty)
     }
 
     /// The variants of the sum `t` that may be drawn here: all, or the ones with the smallest values.
     fn variants(&self, t: TypeId, n: usize) -> Vec<u32> {
-        let least = self.shapes.height(t);
-        let ends = self.left == 0 && self.shapes.is_recursive(t);
-        (0..u32::try_from(n).unwrap_or(0)).filter(|tag| !ends || self.shapes.variant(t, *tag) == least).collect()
+        let least = self.fits.shapes.height(t);
+        let ends = self.left == 0 && self.fits.shapes.is_recursive(t);
+        (0..u32::try_from(n).unwrap_or(0)).filter(|tag| !ends || self.fits.shapes.variant(t, *tag) == least).collect()
     }
 }
 
@@ -440,6 +457,11 @@ fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
     let prog = it.prog;
     let empty = |it: &Interp<'_>| it.empty_of(ty).unwrap_or(Value::Unit);
     let undrawn = || GenError::Undrawn(show_ty(prog, ty));
+    if let Ty::Where(..) | Ty::Len(..) = ty
+        && let Some(walk) = draw.fits.walk(ty)
+    {
+        return Ok(Value::text(&draw.fitting(&walk)));
+    }
     Ok(match ty {
         Ty::Unit => Value::Unit,
         Ty::Bool => Value::Bool(draw.rng.chance(1, 2)),
@@ -447,6 +469,10 @@ fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
         Ty::Text => Value::text(&draw.text()),
         // Few, so that two are often one.
         Ty::Id(_) => Value::Id(draw.rng.between(1, 9)),
+        Ty::Regex => {
+            let one = draw.rng.pick(&prog.patterns).cloned();
+            Value::Regex(one.ok_or_else(|| GenError::Exhausted(show_ty(prog, ty)))?)
+        }
         Ty::Url => Value::Url(draw::url(draw.rng, &draw.known.mentions.urls).as_str().into()),
         Ty::Token => Value::Token(draw.text().as_str().into()),
         Ty::Time => Value::Time(draw.time()),
@@ -513,7 +539,7 @@ fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
         },
         Ty::Trace(_) => return Err(GenError::Exhausted("Trace".into())),
         Ty::Func(..) | Ty::RangeOf(_) => return Err(GenError::Exhausted(show_ty(prog, ty))),
-        Ty::Bytes | Ty::Regex | Ty::Data | Ty::Param(_) => {
+        Ty::Bytes | Ty::Data | Ty::Param(_) => {
             return Err(GenError::Undrawn(show_ty(prog, ty)));
         }
     })

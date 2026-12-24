@@ -2,7 +2,8 @@
 // How a rule stays atomic without a copy of the world. Every write of a state inside a rule first keeps what
 // puts the old value back; a rule that fails runs those entries, newest first, and the outermost rule that ends
 // well forgets them. So a rule costs what it writes, and never more than one copy of each state it writes.
-#pragma once
+#ifndef RT_ATOMIC_HPP
+#define RT_ATOMIC_HPP
 
 #include <algorithm>
 #include <concepts>
@@ -270,3 +271,5 @@ class Atomic {
 };
 
 }  // namespace rt
+
+#endif  // RT_ATOMIC_HPP

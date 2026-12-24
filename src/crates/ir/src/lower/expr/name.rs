@@ -7,7 +7,6 @@ use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, Cx, R};
 use crate::lower::names::{Core, Named};
 use crate::lower::scope::Binding;
-use crate::name::Name;
 use crate::names::NameTarget;
 use crate::program::NONE_TAG;
 use spec_lang_syntax::Span;
@@ -21,7 +20,7 @@ impl Lowerer {
         match self.resolve(cx, n, span) {
             Ok(Named::Local) => {
                 cx.reads(n, span);
-                Ok(Expr::new(ExprKind::Local(Name::new(n)), span))
+                Ok(Expr::new(ExprKind::Local(cx.called(n, span)), span))
             }
             Ok(Named::Bind(b)) => self.lower_binding(cx, b, n, span),
             Ok(Named::Core(Core::True)) => Ok(Expr::new(ExprKind::Bool(true), span)),

@@ -47,10 +47,8 @@ export function hangsTogether(
       if (subject.kind === "Some") {
         const c = subject.value;
         now = now.set(at, c);
-      } else if (subject.kind === "none") {
-        now = now.remove(at);
       } else {
-        rt.noMatch();
+        now = now.remove(at);
       }
     }
   }
@@ -69,21 +67,21 @@ export function told(
   if (undone) {
     return Told.make([
       rt.take(soFar.past, rt.maxInt(BigInt(soFar.past.length) - 1n, 0n)),
-      [...soFar.future, ...[before]],
-      soFar.right && (BigInt(soFar.past.length) === 0n || rt.equal(rt.last(soFar.past), after)),
+      [...soFar.future, before],
+      soFar.right && (soFar.past.length === 0 || rt.equal(rt.last(soFar.past), after)),
     ]);
   }
   if (redone) {
     return Told.make([
-      [...soFar.past, ...[before]],
+      [...soFar.past, before],
       rt.take(soFar.future, rt.maxInt(BigInt(soFar.future.length) - 1n, 0n)),
-      soFar.right && (BigInt(soFar.future.length) === 0n || rt.equal(rt.last(soFar.future), after)),
+      soFar.right && (soFar.future.length === 0 || rt.equal(rt.last(soFar.future), after)),
     ]);
   }
   if (rt.equal(before, after)) {
     return soFar;
   }
-  return Told.make([[...soFar.past, ...[before]], undefined, soFar.right]);
+  return Told.make([[...soFar.past, before], undefined, soFar.right]);
 }
 
 /** fn moved (sheet/laws.slg:98): who reads what, with every cell where it is after the change; a cell that went reads nothing and is read by nobody */
@@ -91,10 +89,7 @@ export function moved(
   reads: rt.OrdMap<cell.Cell, rt.OrdSet<cell.Cell>>,
   how: shift.Shift,
 ): rt.OrdMap<cell.Cell, rt.OrdSet<cell.Cell>> {
-  let found: rt.OrdMap<cell.Cell, rt.OrdSet<cell.Cell>> = rt.check(
-    rt.map(cell.Cell, rt.set(cell.Cell)),
-    rt.OrdMap.empty<cell.Cell, rt.OrdSet<cell.Cell>>(cell.Cell),
-  );
+  let found: rt.OrdMap<cell.Cell, rt.OrdSet<cell.Cell>> = rt.OrdMap.empty<cell.Cell, rt.OrdSet<cell.Cell>>(cell.Cell);
   for (const at of reads.keys()) {
     for (const read of reads.at(at).list()) {
       const subject = [shift.cellAfter(at, how), shift.cellAfter(read, how)] as const;

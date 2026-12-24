@@ -2,7 +2,6 @@ parse   ok       1 file
 check   ok       names, types, notes, effects
 lint    ok       0 warnings
   main
-    pass    test     one                   example
     FAIL    test     a_stranger            example
         failure[F-TEST]: this step was refused: fail Forbidden
           --> <dir>/main.slg:25:3-25:19  in main.a_stranger body.stmt[0]
@@ -19,6 +18,7 @@ lint    ok       0 warnings
            |   ^^^^^^^^^^^^^^^^
            = write `-> fail Name;` if the refusal is expected
            = `Life` has no `@edge(Done -> Done, via: ..)` for `main.close`
+    pass    test     one                   example
 mends
   main.a_stranger
     --> <dir>/main.slg:25:3-25:19

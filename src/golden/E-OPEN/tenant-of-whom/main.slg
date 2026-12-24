@@ -1,0 +1,10 @@
+// Whose rows a caller may have is said by one field in their own row. With two, or none, somebody has to say it.
+type User(home: Id[Org], host: Id[Org]);
+
+@tenant(org) //~ E-OPEN
+type Note(org: Id[Org], text: Text);
+
+state users: Map[Id[User], User];
+state notes: Map[Int, Note];
+
+fn all(by: Id[User]) -> List[Note] = notes.values.filter(it.org == users[by].home);

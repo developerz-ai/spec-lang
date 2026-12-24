@@ -35,25 +35,20 @@ export function letters(t: string): readonly string[] {
 
 /** fn kind_letter (chess/fen.slg:20) */
 export function kindLetter(k: board.Kind): string {
-  if (k.kind === "Pawn") {
-    return "P";
+  switch (k.kind) {
+    case "Pawn":
+      return "P";
+    case "Knight":
+      return "N";
+    case "Bishop":
+      return "B";
+    case "Rook":
+      return "R";
+    case "Queen":
+      return "Q";
+    case "King":
+      return "K";
   }
-  if (k.kind === "Knight") {
-    return "N";
-  }
-  if (k.kind === "Bishop") {
-    return "B";
-  }
-  if (k.kind === "Rook") {
-    return "R";
-  }
-  if (k.kind === "Queen") {
-    return "Q";
-  }
-  if (k.kind === "King") {
-    return "K";
-  }
-  return rt.noMatch();
 }
 
 /** fn piece_letter (chess/fen.slg:30): white is written large */
@@ -63,19 +58,16 @@ export function pieceLetter(p: board.Piece): string {
 
 /** fn right_letter (chess/fen.slg:34) */
 export function rightLetter(r: chessPosition.Right): string {
-  if (r.kind === "WhiteShort") {
-    return "K";
+  switch (r.kind) {
+    case "WhiteShort":
+      return "K";
+    case "WhiteLong":
+      return "Q";
+    case "BlackShort":
+      return "k";
+    case "BlackLong":
+      return "q";
   }
-  if (r.kind === "WhiteLong") {
-    return "Q";
-  }
-  if (r.kind === "BlackShort") {
-    return "k";
-  }
-  if (r.kind === "BlackLong") {
-    return "q";
-  }
-  return rt.noMatch();
 }
 
 /** fn square_name (chess/fen.slg:41) */
@@ -95,11 +87,8 @@ export function rowText(b: rt.OrdMap<bigint, board.Piece>, rank: bigint): string
       if (subject.kind === "none") {
         return "1";
       }
-      if (subject.kind === "Some") {
-        const piece = subject.value;
-        return pieceLetter(piece);
-      }
-      return rt.noMatch();
+      const piece = subject.value;
+      return pieceLetter(piece);
     })
     .join("");
   return rt.fold([8n, 7n, 6n, 5n, 4n, 3n, 2n], ones, (t: string, n: bigint) =>
@@ -123,7 +112,7 @@ export function write(p: chessPosition.Position): string {
       .map((it: chessPosition.Right) => rightLetter(it))
       .join(""),
   );
-  const passed = p.passed.kind === "none" ? "-" : p.passed.kind === "Some" ? squareName(p.passed.value) : rt.noMatch();
+  const passed = p.passed.kind === "none" ? "-" : squareName(p.passed.value);
   return `${rows} ${turn} ${rights} ${passed} ${p.quiet} ${p.round}`;
 }
 
@@ -134,7 +123,7 @@ export function squaresOf(row: string): readonly rt.Option<board.Piece>[] {
       .range(1n, 8n, true)
       .list()
       .filter((n: bigint) => `${n}` === c);
-    if (BigInt(gap.length) === 1n) {
+    if (gap.length === 1) {
       return rt
         .range(1n, rt.first(gap), true)
         .list()
@@ -171,25 +160,23 @@ export function numberOf(t: string): bigint {
 /** fn read (chess/fen.slg:85): reads what it can and then asks `write`: a text it would not write itself is refused, so there is one text for a position */
 export function read(t: string): chessPosition.Position {
   const parts = rt.split(t, " ");
-  if (BigInt(parts.length) !== 6n) {
+  if (parts.length !== 6) {
     rt.fail("NotAPosition");
   }
   const squares = rt
     .split(rt.at(parts, 0n), "/")
     .toReversed()
     .flatMap((it: string) => squaresOf(it));
-  if (BigInt(squares.length) !== 64n) {
+  if (squares.length !== 64) {
     rt.fail("NotAPosition");
   }
   let b: rt.OrdMap<bigint, board.Piece> = rt.check(board.Board, rt.OrdMap.empty<bigint, board.Piece>(rt.int));
   for (const s of rt.range(0n, 63n, true).list()) {
     const subject = rt.at(squares, s);
     if (subject.kind === "none") {
-    } else if (subject.kind === "Some") {
+    } else {
       const piece = subject.value;
       b = b.set(rt.check(board.Square, s), piece);
-    } else {
-      rt.noMatch();
     }
   }
   let rights: rt.OrdSet<chessPosition.Right> = rt.OrdSet.empty(chessPosition.Right);

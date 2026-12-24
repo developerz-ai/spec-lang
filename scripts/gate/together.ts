@@ -1,7 +1,8 @@
 // What the gate runs as one: a leg, or the tests of several. One run of nextest fills every core up to its last test,
 // where one run after another waits for the longest test of each and builds in between.
 import { failures } from "./again.ts";
-import { type Leg, nextest, shardOf, type Tests } from "./legs.ts";
+import { shardOf } from "./inputs.ts";
+import { type Leg, nextest, type Tests } from "./legs.ts";
 
 export type Item = { name: string; legs: Leg[]; run: string[] };
 
@@ -10,7 +11,7 @@ const filter = ({ crates, runtime }: Tests): string => {
   return runtime === undefined ? all : `(${all} & ${runtime ? "" : "not "}binary(runtime))`;
 };
 
-/** The tests first: they take longest. A part of a leg is alone, for its machine has nothing else to do. */
+/** A part of a leg is alone, for its machine has nothing else to do. */
 export function together(due: Leg[]): Item[] {
   const of = due.flatMap((l) => (l.tests && shardOf(l) === undefined ? [{ leg: l, tests: l.tests }] : []));
   const alone = (legs: Leg[]): Item[] => legs.map((l) => ({ name: l.name, legs: [l], run: l.run }));
@@ -19,6 +20,19 @@ export function together(due: Leg[]): Item[] {
   const run = nextest(crates, ` -E '${of.map(({ tests }) => filter(tests)).join(" | ")}'`);
   const legs = of.map(({ leg }) => leg);
   return [{ name: "rust-tests", legs, run: [run] }, ...alone(due.filter((l) => !legs.includes(l)))];
+}
+
+/**
+ * The order in which the first error is known soonest: the shortest first, those that wait for a compiler after the others.
+ * Where more than one runs at a time the longest starts at once beside them, or it would be all that is left at the end.
+ */
+export function soonest(items: Item[], atOnce: number, last: (leg: Leg) => number | undefined): Item[] {
+  const cost = ({ legs }: Item) => legs.reduce((sum, l) => sum + (last(l) ?? l.seconds * 1000), 0);
+  const waits = ({ legs }: Item) => Number(legs.some((l) => l.tools.includes("compiler")));
+  const order = items.toSorted((a, b) => waits(a) - waits(b) || cost(a) - cost(b));
+  if (atOnce === 1 || order.length === 0) return order;
+  const longest = order.reduce((most, item) => (cost(item) > cost(most) ? item : most));
+  return [longest, ...order.filter((item) => item !== longest)];
 }
 
 /** `verbs::edges a_test`: whether that is one of the tests. */

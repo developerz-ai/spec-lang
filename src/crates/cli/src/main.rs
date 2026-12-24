@@ -1,9 +1,8 @@
 //! `spec-lang`: the command line. It reads arguments and writes answers; the
-//! verbs `test`, `view`, `edit`, `build`, `diff`, `story`, `edges` and `ask` are in `spec-lang-verbs`, and
-//! `parse`, `fmt` and `lir` are tools of the toolchain itself.
+//! verbs are in `spec-lang-verbs`, and `parse`, `fmt` and `lir` are tools of the toolchain itself.
 //!
 //! Exit codes: 0 all green, 1 a refused program or a failed check, 2 usage
-//! (for `parse` and `fmt`, also a path they cannot read).
+//! (for `parse` and `fmt`, also a path they cannot read), 3 `land` waits for somebody's word.
 
 mod args;
 mod ask;
@@ -19,6 +18,7 @@ mod edit_cmd;
 mod explain_cmd;
 mod fmt_cmd;
 mod init_cmd;
+mod land_cmd;
 mod lir_cmd;
 mod lsp_cmd;
 mod mcp_cmd;
@@ -27,11 +27,14 @@ mod prove_cmd;
 mod questions_cmd;
 mod render;
 mod repl_cmd;
+mod retrace_cmd;
 mod run_cmd;
+mod screen;
 mod sources;
 mod story_cmd;
 mod test_cmd;
 mod view_cmd;
+mod watch;
 
 use spec_lang_world::stack::with_stack;
 use std::process::ExitCode;

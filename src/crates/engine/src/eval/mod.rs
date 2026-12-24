@@ -5,6 +5,7 @@ mod call;
 mod contract;
 pub(crate) mod entries;
 mod env;
+mod glance;
 mod judge;
 mod number;
 mod ops;
@@ -39,6 +40,9 @@ type Given<'e> = Vec<(Option<&'e str>, Value)>;
 
 impl Interp<'_> {
     pub(crate) fn eval(&mut self, env: &mut Env, e: &Expr) -> Halted<Value> {
+        if let Some(v) = self.glance(env, e) {
+            return Ok(v.into_owned());
+        }
         self.tick(e.span)?;
         self.nest(Some(e.span), |it| it.eval_kind(env, e))
     }
@@ -54,7 +58,7 @@ impl Interp<'_> {
             ExprKind::Num(n) => self.number(e, n),
             ExprKind::Quant(x, unit) => self.quantity(env, x, unit, e.span),
             ExprKind::Text(t) => Ok(Value::text(t)),
-            ExprKind::Lit(l) => self.literal(l, e.span),
+            ExprKind::Lit(l) => Ok(number::literal(l)),
             ExprKind::Interp(parts) => {
                 let mut s = String::new();
                 for p in parts {
@@ -74,7 +78,7 @@ impl Interp<'_> {
             ExprKind::Const(c) => self.constant(*c),
             ExprKind::State(s) if matches!(self.machine.frame, Frame::Task(_)) => self.look(*s, e.span),
             ExprKind::State(s) => self.state(*s, e.span),
-            ExprKind::Variant { ty, tag } => Ok(Value::Variant(*ty, *tag, Rc::new(Vec::new()))),
+            ExprKind::Variant { ty, tag } => Ok(Value::Variant(*ty, *tag, self.nothing.clone())),
             ExprKind::Generic(i) => env
                 .size(*i)
                 .map(Value::Int)
@@ -94,7 +98,11 @@ impl Interp<'_> {
                 self.apply(&f, vals, e.span)
             }
             ExprKind::Method { recv, name, args } => {
-                let (r, vals) = self.receiver(env, recv, args)?;
+                let r = self.eval(env, recv).map(|v| self.stands_for(recv, v))?;
+                if let Some(answer) = self.each(env, &r, name, args, e) {
+                    return answer;
+                }
+                let vals = self.eval_given(env, args)?;
                 self.method(r, name, vals, e)
             }
             ExprKind::Prop { recv, name } => {
@@ -242,7 +250,10 @@ impl Interp<'_> {
     pub fn failure(&mut self, env: &mut Env, f: &spec_lang_ir::Failure) -> Halted<Rc<Failure>> {
         let data = self.eval_args(env, &f.args)?;
         let data = match f.error.ty.map(|t| &self.prog.ty(t).def) {
-            Some(spec_lang_ir::TypeDef::Record(fields)) => self.fields_of(fields, &[], data, f.error.span)?,
+            // A step or a row may expect it by its name alone.
+            Some(spec_lang_ir::TypeDef::Record(fields)) if !f.args.is_empty() => {
+                self.fields_of(fields, &[], data, f.error.span)?
+            }
             _ => data.into_iter().flatten().collect(),
         };
         Ok(Rc::new(Failure { name: f.error.name.clone(), ty: f.error.ty, data }))
@@ -251,11 +262,15 @@ impl Interp<'_> {
     /// What a method is called on, and its arguments.
     fn receiver<'e>(&mut self, env: &mut Env, recv: &Expr, args: &'e [Arg]) -> Halted<(Value, Given<'e>)> {
         let r = self.eval(env, recv).map(|v| self.stands_for(recv, v))?;
+        Ok((r, self.eval_given(env, args)?))
+    }
+
+    fn eval_given<'e>(&mut self, env: &mut Env, args: &'e [Arg]) -> Halted<Given<'e>> {
         let mut vals = Vec::with_capacity(args.len());
         for a in args {
             vals.push((a.name.as_deref(), self.eval(env, &a.value)?));
         }
-        Ok((r, vals))
+        Ok(vals)
     }
 
     pub(crate) fn eval_all(&mut self, env: &mut Env, xs: &[Expr]) -> Halted<Vec<Value>> {

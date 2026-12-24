@@ -242,7 +242,7 @@ pub fn size(rng: &mut Rng, mentioned: &[i128], deep: usize) -> u64 {
 }
 
 /// Few most of the time, sometimes near a number the program mentions; at most `most`.
-fn count(rng: &mut Rng, mentioned: &[i128], most: u64) -> u64 {
+pub(crate) fn count(rng: &mut Rng, mentioned: &[i128], most: u64) -> u64 {
     let n = match rng.below(16) {
         0..2 => 0,
         2..5 => 1,
@@ -266,7 +266,7 @@ const WORD: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789-ABZ";
 
 /// Unicode space, controls, astral characters, letters that change size or shape in another case, marks that join the
 /// letter before them, and what a shell or a string literal reads as its own.
-const MIX: &[char] = &[
+pub(crate) const MIX: &[char] = &[
     'a', 'Z', ' ', '\t', '\n', '\r', '\0', 'é', 'e', '\u{301}', 'ß', 'İ', 'Σ', 'ς', 'ǅ', '中', '😀', '👩', '\u{200D}',
     '\u{3000}', '\u{85}', '\u{A0}', '\u{200B}', '\u{2028}', '\u{FEFF}', '\u{7F}', '\u{1}', '"', '\'', '\\', '{', '}',
     '#', '-', '/', '%', '٣',
@@ -275,7 +275,7 @@ const MIX: &[char] = &[
 const SEPARATORS: &[&str] = &[" ", ",", "\n", "-", ".", "/", ":", ", "];
 
 /// The most characters of a text drawn for its length.
-const LONGEST: u64 = 1000;
+pub(crate) const LONGEST: u64 = 1000;
 
 /// A text: a word, printable ASCII, [`MIX`], nothing, one of a length the program mentions, one it mentions, alone or
 /// between words, or one near one.

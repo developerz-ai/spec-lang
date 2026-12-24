@@ -34,8 +34,8 @@ pub(super) fn mark(m: &mut Making<'_>) -> Result<Vec<LTy>, Vec<Diag>> {
     Ok(marks.sites)
 }
 
-/// What nobody has a meaning for: an end without its result, a budget per something, some calls of a task by a task, and
-/// a rule left behind that is not told all it asks for.
+/// What nobody has a meaning for: an end without its result, some calls of a task by a task, and a rule left behind that is
+/// not told all it asks for.
 fn refused(lir: &Lir, task: &Rule) -> Vec<Diag> {
     let mut found = Vec::new();
     let stops = task.budget.within.is_some_and(|w| w.over == Over::Stop);
@@ -46,12 +46,6 @@ fn refused(lir: &Lir, task: &Rule) -> Vec<Diag> {
     let left = task.task.iter().flat_map(|t| &t.retry).filter_map(|r| r.exhausted.as_ref());
     if let Some(x) = left.into_iter().find(|x| x.args.contains(&None)) {
         found.push(Diag::unsupported(x.span, "an `exhausted:` rule with a parameter that takes its default"));
-    }
-    if task.budget.within.is_some_and(|w| w.per.is_some()) {
-        found.push(Diag::unsupported(
-            task.info.span,
-            "`@within(.., per: ..)` of a task: an attempt has no items to count",
-        ));
     }
     for e in task.body.expr().into_iter().chain(task.guards.iter().map(|g| &g.cond)) {
         walk::exprs(e, &mut |x| {

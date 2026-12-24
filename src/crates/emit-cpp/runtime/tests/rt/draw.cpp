@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <iterator>
 #include <string_view>
 
 #include "rt/text.hpp"
@@ -16,8 +17,6 @@ constexpr std::array<int, 9> kEdges = {7, 8, 15, 16, 31, 32, 53, 63, 64};
 
 constexpr std::string_view kWord = "abcdefghijklmnopqrstuvwxyz0123456789-ABZ";
 
-// Unicode space, controls, astral characters, letters that change size or shape in another case, marks that join the
-// letter before them, and what a shell or a string literal reads as its own.
 constexpr std::array<char32_t, 37> kMix = {
     U'a',  U'Z',  U' ',   U'\t',   U'\n',   U'\r',  U'\0',  0xE9, U'e', 0x301,  0xDF,   0x130,  0x3A3,
     0x3C2, 0x1C5, 0x4E2D, 0x1F600, 0x1F469, 0x200D, 0x3000, 0x85, 0xA0, 0x200B, 0x2028, 0xFEFF, 0x7F,
@@ -25,9 +24,6 @@ constexpr std::array<char32_t, 37> kMix = {
 };
 
 constexpr std::array<std::string_view, 8> kSeparators = {" ", ",", "\n", "-", ".", "/", ":", ", "};
-
-// The most characters of a text drawn for its length.
-constexpr std::uint64_t kLongest = 1000;
 
 // `t` with every ASCII letter in the other case, with one character more, or with one less.
 Text like(Rng& rng, Text t) {
@@ -56,6 +52,10 @@ Int of_bits(Rng& rng, std::uint64_t most) {
 
 }  // namespace
 
+std::span<const char32_t> mix() {
+  return kMix;
+}
+
 std::uint64_t Draws::open() {
   // The most items, by how many collections and values of recursive types it is in; further in it is as the last.
   static constexpr std::array<std::uint64_t, 4> kMost = {40, 8, 3, 2};
@@ -65,7 +65,6 @@ std::uint64_t Draws::open() {
   return size(most);
 }
 
-// Few most of the time, sometimes near a number the program mentions; at most `most`.
 std::uint64_t Draws::size(std::uint64_t most) {
   const auto way = rng.below(16);
   if (way < 2) return 0;
@@ -186,6 +185,15 @@ Text Draws::text() {
     return texts.empty() ? word() : like(rng, texts[rng.below(texts.size())]);
   }
   return out;
+}
+
+std::optional<Text> Draws::known_text(const std::function<bool(const Text&)>& fits) {
+  const auto way = rng.below(16);
+  if (way >= 5) return std::nullopt;
+  std::vector<Text> known;
+  std::ranges::copy_if((way < 3 ? mentioned_ : way == 3 ? *there_ : *drawn_).texts, std::back_inserter(known), fits);
+  if (known.empty()) return std::nullopt;
+  return known[rng.below(known.size())];
 }
 
 Text Draws::sized(const Text& text, std::uint64_t lo, std::uint64_t hi) {

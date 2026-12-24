@@ -14,7 +14,7 @@ export function talk(w2: cluster.World2, a: bigint, b: bigint): cluster.World2 {
   rt.check(cluster.World2, w2, "argument `w`");
   let now: cluster.World2 = w2;
   let next: readonly bigint[] = between(now, a, b);
-  while (BigInt(next.length) > 0n) {
+  while (next.length > 0) {
     rt.turn();
     now = cluster.after(now, cluster.Move.make("Deliver", [rt.at(next, 0n), false]));
     next = between(now, a, b);

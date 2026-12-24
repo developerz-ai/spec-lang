@@ -1,0 +1,12 @@
+# How GitHub shows the files. Written by a tool: folded in a pull request, and in no count of languages.
+pocs/*/gen/** linguist-generated
+pocs/*/docs/views/** linguist-generated
+scripts/poc/template/gen/** linguist-generated
+src/crates/syntax/src/unicode_tables.rs linguist-generated
+*.lock linguist-generated
+
+src/crates/*/vectors/**/*.json linguist-generated
+src/crates/*/vectors/**/*.tsv linguist-generated
+
+# spec-lang, coloured as Rust: of the languages GitHub knows it has the most words in common. Not counted as Rust.
+*.slg linguist-language=Rust linguist-detectable=false

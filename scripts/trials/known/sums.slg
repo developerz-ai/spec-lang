@@ -1,0 +1,69 @@
+// What is read so far: a value, and the letters behind it.
+type Read(value: Int, rest: List[Text]);
+
+const digits: List[Text] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+
+fn letters(t: Text) -> List[Text] = (0..<t.size).map(i => t.drop(i).take(1));
+
+fn begins(rest: List[Text], with: List[Text]) -> Bool = rest.size > 0 and rest[0] in with;
+
+// A space ends a number, so the parts are found before the spaces go.
+fn parts(sum: Text) -> List[Text] = {
+  var out: List[Text] = [];
+  var number = "";
+  for c in letters(sum) {
+    if c in digits {
+      number = "{number}{c}";
+    } else {
+      if number != "" { out.push(number); }
+      number = "";
+      if c != " " { out.push(c); }
+    }
+  }
+  if number != "" { out.push(number); }
+  return out;
+}
+
+fn whole(part: Text) -> Int =
+  letters(part).fold(0, (n, c) => n * 10 + (digits.position(it == c) else fail NoSum));
+
+fn factor(rest: List[Text]) -> Read = {
+  if rest.size == 0 { fail NoSum; }
+  if rest[0] != "(" { return Read(whole(rest[0]), rest: rest.drop(1)); }
+  let inside = terms(rest.drop(1));
+  if not begins(inside.rest, with: [")"]) { fail NoSum; }
+  return inside.with(rest: inside.rest.drop(1));
+}
+
+fn product(rest: List[Text]) -> Read = {
+  var read = factor(rest);
+  while begins(read.rest, with: ["*"]) {
+    let next = factor(read.rest.drop(1));
+    read = Read(read.value * next.value, rest: next.rest);
+  }
+  return read;
+}
+
+fn terms(rest: List[Text]) -> Read = {
+  var read = product(rest);
+  while begins(read.rest, with: ["+", "-"]) {
+    let next = product(read.rest.drop(1));
+    let both = if read.rest[0] == "+" then read.value + next.value else read.value - next.value;
+    read = Read(both, rest: next.rest);
+  }
+  return read;
+}
+
+@cases(
+  ("2+3*4") -> 14,
+  ("10 - 3 - 2") -> 5,
+  ("(2+3)*4") -> 20,
+  ("1 2") -> fail NoSum,
+  ("-1") -> fail NoSum,
+)
+@fails(NoSum)
+pub fn value(sum: Text) -> Int = {
+  let read = terms(parts(sum));
+  if read.rest.size > 0 { fail NoSum; }
+  return read.value;
+}

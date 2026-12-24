@@ -16,7 +16,7 @@
 
 1. **Effects are a row, checked structurally.** A `fn` may read state and nothing else; with the empty row it is pure. A body that performs an effect missing from a `pub` declaration's `@uses` is an error, at once.
 2. **An effect is the static shadow of a capability.** `@uses(Invoice.read)` is legal only where the authority to read invoices is in scope. Authority is minted in one place, the `app`, so the set an app mints **is** its permission manifest, its access policy and its network policy.
-3. **Capabilities narrow, never widen.** Inside a rule exposed with `by`, store access is already restricted to what `@access` and `@tenant` allow for that caller. Who may call is `@access` alone ([27-authorization](27-authorization.md)); where there is a caller and no `@access`, the call is denied: the checker reports it and nothing is exposed.
+3. **Capabilities narrow, never widen.** For a caller, the `@access` of a state narrows which of its rows a rule writes and a `fn` with an `@access` reads. `@tenant` narrows nothing: it refuses the program that would tell somebody of another's row. Who may call is `@access` alone ([27-authorization](27-authorization.md)); where there is a caller and no `@access`, the call is denied: the checker reports it and nothing is exposed.
 4. **Handlers make every program simulable.** Clock, network, disk, store and model are effects; a test swaps their handlers.
 5. **Errors are part of the interface.** No exceptions and no panics. A partial operation (`m[k]`, `a.div(b, floor)`) carries a claim; if it is not discharged the author picks `@pre`, `@guard` or `else`. The compiler never inserts a hidden check.
 6. **Absence is a fact.** `clock.read`, `random`, `alloc` and `float.native` are effects. A row without them is deterministic, allocation-free or bit-exact by a structural check.
@@ -31,6 +31,11 @@ A budget is a grade on the computation, drawn from an ordered monoid: sequence a
 | `@within(d)` | static cost claim | depends entirely on the target; see below |
 | tokens, money | **linear**: the budget is a value that calls split and consume, because a call's maximum cost is known | exact at run time; overspend is a typed failure before the call, never after |
 
+<!-- slg
+rule poll_input() = {}
+rule cull() = {}
+rule submit() = {}
+-->
 ```slg
 use game;
 
@@ -44,9 +49,9 @@ rule frame(dt: Time) = {
   submit();
 }
 
-@within(4ms, per: 10_000)
+@within(4ms)
 @alloc(none)
-rule simulate(dt: Time) = ?simulate;
+rule simulate(dt: Time) = { ?simulate; }
 ```
 
 | Claim | Evidence | Reason |
@@ -60,7 +65,7 @@ On overrun the default only reports; `over: stop` or `over: refuse` acts. A gent
 
 ## Confidentiality labels
 
-`@pii`, `@secret` and `@tenant(x)` are lattice grades. Every operation joins the labels of its inputs, including the condition of any branch it sits under. Every exit (a reply, a log line, an outgoing request, a model prompt) has a maximum label. The check is structural, decidable and conservative.
+`@pii` and `@secret` are lattice grades, and `@tenant(x)` is one with a value in it: whose the row is. Every operation joins the labels of its inputs, including the condition of any branch it sits under. Every exit (a reply, a log line, an outgoing request, a model prompt) has a maximum label. The check is structural, decidable and conservative.
 
 **What holds a value says its label.** A state, a field, a parameter of an event, of a task or of a library, what a pretend keeps and the answers of its handler, the data of an error: a labelled value goes there when the label is written on the place, else it is `E-LABEL-FLOW` where it goes, with the steps it took and the edit that labels the place. So whoever shows a place knows from its declaration what not to show.
 
@@ -69,10 +74,22 @@ On overrun the default only reports; `over: stop` or `over: refuse` acts. A gent
 | `let`, a private `fn`, its result | inferred: two calls of one `fn` do not share their labels |
 | `"{x}"` | takes a `@pii` value, and the text is `@pii`; never a `@secret` one |
 | what runs under a condition | tells of it: a write under `if door.code == code` needs the label of `code` |
-| `@guard`, `@access`, `fail` | let one bit through: whoever is refused learns that the condition did not hold. A program that compares a secret writes it there |
+| `@guard`, `@access`, `fail` | let one bit of `@pii` and `@secret` through: whoever is refused learns that the condition did not hold. A program that compares a secret writes it there. Of a row of another tenant they let nothing through: it is refused as one that is not there |
 | `==`, `sort`, `distinct` | look at all that is in a value, so what they give has the labels of every field |
 | a value shown to somebody, in a report, a counterexample or a log | is the hole `?secret` or `?pii`. That is still source: a test pasted from it stops there and asks for the value |
 
+<!-- slg
+type User(org: Id[Org], admin: Bool = false);
+state users: Map[Id[User], User];
+
+fn member(by: Id[User]) -> Bool = by in users;
+fn admin(by: Id[User]) -> Bool = member(by) and users[by].admin;
+
+@access(admin(by))
+rule bill(by: Id[User], total: Money[USD]) = {
+  Invoice.add(users[by].org, total: total, memo: "");
+}
+-->
 ```slg
 use web;
 
@@ -80,27 +97,42 @@ use web;
 @access(member -> read, admin -> all)
 entity Invoice(org: Id[Org], total: Money[USD], @pii memo: Text[0..=500]);
 
-@uses(Invoice.read)
+@uses(Invoice.read, users.read)
 @access(member(by))
-pub query unpaid(by: Id[User]) -> List[Invoice] = Invoice.values.filter(it.total > 0USD).sort(it.id);
+pub rule unpaid(by: Id[User]) -> List[Invoice] =
+  Invoice.values.filter(it.org == users[by].org and it.total > 0USD).sort(it.id);
 
-fn seen(t: Trace[bill | unpaid], o: Id[Org]) -> List[Step] =
-  t.steps.filter(it.before.users[it.event.by].org == o);
+fn is_of(by: Id[User], known: Map[Id[User], User], o: Id[Org]) -> Bool = by in known and known[by].org == o;
 
 law isolated(a: Trace[bill | unpaid], b: Trace[bill | unpaid], o: Id[Org]) =
-  seen(a, o).map(it.event) == seen(b, o).map(it.event)
-    implies seen(a, o).map(it.reply) == seen(b, o).map(it.reply);
+  a.steps.filter(is_of(it.event.by, known: it.before.users, o: o)).map(it.event)
+      == b.steps.filter(is_of(it.event.by, known: it.before.users, o: o)).map(it.event)
+    implies a.steps.filter(is_of(it.event.by, known: it.before.users, o: o)).map(it.reply)
+      == b.steps.filter(is_of(it.event.by, known: it.before.users, o: o)).map(it.reply);
 ```
 
-`isolated` is a run-pair claim: two histories that look the same to one organisation give it the same replies, whatever the others did. It is what `@tenant(org)` means. The note is proven by the labels, in the steps below. The law is searched: `b` is `a` with a few calls left out, changed or added, and a leak is shown as the two runs and the reply that differs ([013](../decisions/013-a-law-over-two-traces-is-searched.md)). That refutes and never proves, so its evidence is `sampled`. A program without the note can write it, and beside the note it is a second opinion on the label check. A number made of everybody's rows, such as the next free one, breaks it, and rightly.
+`isolated` is a run-pair claim: two histories that look the same to one organisation give it the same replies, whatever the others did. It is what `@tenant(org)` means, and what the check of the note shows of every program it passes, in the steps below. The law is searched: `b` is `a` with a few calls left out, changed or added, and a leak is shown as the two runs and the reply that differs ([013](../decisions/013-a-law-over-two-traces-is-searched.md)). That refutes and never proves, so its evidence is `sampled`. A program without the note can write it, and beside the note it is a second opinion on the label check. A number made of everybody's rows, such as the next free one, breaks it, and rightly.
 
 | Step | Mechanism |
 |---|---|
-| a row of `Invoice` has label `tenant(row.org)` | from the note |
-| the whole table has the join of all tenants | lattice |
-| `unpaid` is exposed with `by`, so the store capability is narrowed to the caller's organisation | derived scoping; the author did not write the filter |
-| the result has that organisation's label, which the reply to `by` accepts | equality reasoning on ids |
-| a query that sums across organisations has the top label | no reply accepts it without an explicit, listed declassification |
+| a row of `Invoice` is of `row.org` | from the note |
+| the whole table is of anybody | lattice |
+| what the filter leaves is of `users[by].org` | the author wrote `it.org == users[by].org`, which is false for every other row |
+| the rows of `by` are those of `users[by].org`, so the reply takes it | the one field of type `Id[Org]` in the row of the caller; where there are several or none, `of: f` says it, else `E-OPEN` |
+| without that line `unpaid` is `E-LABEL-FLOW` | and `it.org == users[by].org and ` is the edit |
+| a query that sums across organisations is of anybody | no reply accepts it |
+
+**Nothing is filtered unseen** ([018](../decisions/018-a-tenant-is-checked-never-filtered.md)). A note that added the filter would make this query right and leave the same line in a rule, a job or a page wrong, with nothing to see in either. So the note only asks, everywhere:
+
+| Where a row goes | It is refused unless |
+|---|---|
+| the reply of what takes `by`, a page too, and whether it is refused: by a guard, by a contract or by a claim of a type | it is known to be of `by` |
+| the reply of what the outside may call and that takes no `by` | never: nobody knows who asks |
+| a field of another row with a `@tenant` | both are known to be of the same |
+| a parameter of an event or a task | the parameter is the row itself |
+| any other state, a handler, a `foreign` body, the error of a task, an `@idempotent` key and what is kept under it | never: the place does not say whose it is |
+
+What is known comes from `@access`, `@guard`, `if`, `and`, the predicate of a filter, and the `fn`s they call. The filter that the `@access` of a state puts before a `fn` is no reason: the same line in a rule reads every row.
 
 Row-level policy and log redaction for `@pii` are derived from the same labels. Expected evidence: `proven; trusts backend:ultimate (transfer: sampled), store:sql.row_policy (assumed)`.
 
@@ -129,7 +161,7 @@ Row-level policy and log redaction for `@pii` are derived from the same labels. 
 
 **Model output inherits the integrity of everything in its prompt.** If retrieved web text is in the context, the output is as untrusted as that text. Prompt injection then stops being a special case: a value influenced by outside text cannot choose a tool, a shell argument, a write or a payment unless it passes the guards that sink declares.
 
-```slg
+```text
 use ai;
 use sql;
 
@@ -160,7 +192,7 @@ law mostly_right = evals.sql_cases.pass_rate(answer) >= 90%;
 | it touches only this organisation's views and is bounded in cost | checked by the two `if` lines, which discharge `run`'s `@pre` | `proven` |
 | it answers the question | cannot be checked on one value | a distribution claim: `sampled; trusts eval:sql_cases, model:m@v` |
 
-Delete either `if` and the call to `run` does not compile. The store capability is narrowed to the caller's organisation as well, so the damage is bounded even if a guard is wrong. `@spend` is a note the `ai` vocabulary would supply; it is the linear budget above.
+Delete either `if` and the call to `run` does not compile. `@spend` is a note the `ai` vocabulary would supply; it is the linear budget above.
 
 ## Determinism and numbers, per backend
 
@@ -184,6 +216,7 @@ Determinism is a run-pair claim: equal inputs and equal handler replies give equ
 ## Limits
 
 - **Labels ignore side channels.** Timing, response size, cache behaviour and anything inside foreign code are outside the label check. The isolation claim covers explicit and implicit flows in spec-lang source only.
+- **No way out of `@tenant` yet.** A number made of everybody's rows, a webhook that finds a row by its id, a report over all tenants, a row that is handed to another owner with what is in it: each is refused, and nothing says "this one may".
 - **Guards must be pure and atomic with their use.** That holds inside one rule. A check in one rule and a use in another is a time-of-check gap unless a `law` connects them.
 - **A label covers the whole of what it is on.** A `Map` with a `@secret` type in it is `@secret` as one: its size too.
 - **A secret written as a literal is in the source.** The line of the program that a report quotes shows it.

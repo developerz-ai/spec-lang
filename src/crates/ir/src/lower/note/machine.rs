@@ -23,7 +23,7 @@ pub(super) const SPECS: &[NoteSpec] = &[
         name: "memo",
         takes: Takes::Args { first: None, named: &["size"] },
         on: &["fn"],
-        means_on: &[],
+        means_on: &["fn"],
         repeats: false,
     },
 ];

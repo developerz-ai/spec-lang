@@ -1,0 +1,9 @@
+// http in tests: another machine that is always there, unless `net.drop` loses the request or the answer.
+
+@why("all is well until a test says otherwise: 200, and nothing in it")
+handler Answers(came: mut List[Call] = [], said: mut List[Reply] = []) = {
+  http.send(request) -> came.push(request);
+  http.answer(request) -> said.last else Reply(200);
+  http.calls -> came;
+  http.reply(status, body) -> said.push(Reply(status, body: body));
+}

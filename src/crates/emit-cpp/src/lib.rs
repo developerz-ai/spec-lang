@@ -6,11 +6,14 @@
 
 mod app;
 mod checks;
+mod contracts;
 mod decls;
 mod drawn;
 mod emit;
 mod family;
+mod given;
 mod headers;
+mod laws;
 mod machine;
 mod names;
 mod patterns;
@@ -27,7 +30,7 @@ use project::file;
 use spec_lang_diag::Diag;
 use spec_lang_emit::project::Project;
 use spec_lang_lir::pending::refuse;
-use spec_lang_lir::program::StateRole;
+use spec_lang_lir::plan::Need;
 use spec_lang_lir::{Keeps, Lir, OutFile, Printer, TestsMode};
 
 /// The C++ printer.
@@ -112,6 +115,11 @@ impl Printer for Cpp<'_> {
         &["cpp"]
     }
 
+    /// An app in which something waits: its libraries' runtimes perform it (`libs/cli/real/cpp/waits/`).
+    fn takes(&self) -> &'static [Need] {
+        &[Need::Kernel]
+    }
+
     fn tests(&self, lir: &Lir, _mode: &TestsMode) -> Result<Vec<OutFile>, Vec<Diag>> {
         printable(lir)?;
         let g = Gen::new(lir);
@@ -148,11 +156,6 @@ impl Printer for Cpp<'_> {
 
     fn app(&self, lir: &Lir, app: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
         printable(lir)?;
-        if let Some(kept) = lir.states.iter().find(|s| s.role == StateRole::Kernel) {
-            let what =
-                "the C++ printer does not print an app in which something waits, falls due or is known by its key";
-            return Err(vec![Diag::unsupported(kept.info.span, what)]);
-        }
         app::app(lir, app, self.keeps)
     }
 

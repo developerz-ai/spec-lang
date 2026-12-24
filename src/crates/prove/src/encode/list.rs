@@ -8,7 +8,7 @@ use super::{Encoder, Entry, Flow, R, Since, Sv, lost};
 use crate::claim::{End, Kind};
 use crate::term::{Coll, Terms};
 use spec_lang_lir::{LTy, Prim};
-use spec_lang_proof::{Bank, Fault, Op, Sort, TermId};
+use spec_lang_proof::{Bank, Fault, Op, Sort, SortId, TermId};
 use spec_lang_syntax::Span;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -34,6 +34,8 @@ impl View {
 struct At<'l> {
     view: View,
     value: Sv<'l>,
+    /// It does not fail there.
+    fine: TermId,
 }
 
 impl<'l> Encoder<'l> {
@@ -62,7 +64,9 @@ impl<'l> Encoder<'l> {
                 }
                 self.members(*t)
             }
-            Sv::Fun(_) | Sv::SomeFun | Sv::Dead => lost(span, "the members of no collection"),
+            Sv::Fun(_) | Sv::SomeFun | Sv::World(_) | Sv::Step(_) | Sv::Event(_) | Sv::Reply(..) | Sv::Dead => {
+                lost(span, "the members of no collection")
+            }
         }
     }
 
@@ -188,24 +192,62 @@ impl<'l> Encoder<'l> {
             return lost(span, "a function that writes, called for each member");
         }
         self.for_all(log, &view)?;
-        if !inner.fails.is_empty() {
-            let any: Vec<TermId> = inner.fails.iter().map(|l| l.when).collect();
-            let fails = self.terms.or(&any)?;
-            let not = self.terms.not(fails)?;
-            let fine = self.every_member(&view, not)?;
+        let any: Vec<TermId> = inner.fails.iter().map(|l| l.when).collect();
+        let fails = self.terms.or(&any)?;
+        let fine_there = self.terms.not(fails)?;
+        // It is a member: `m[k]` of a key of `m` never fails.
+        let known = self.terms.conjuncts(when).into_iter().map(|t| (t, Terms::TRUE)).collect();
+        let fine_there = self.terms.replace(fine_there, &known)?;
+        if fine_there != Terms::TRUE {
+            let fine = self.every_member(&view, fine_there)?;
             let fine = if short {
                 // It fails only where a member makes `f` fail, and need not: it may have ended before.
-                let fine_or_ended = self.unknown(Bank::BOOL)?;
+                let fine_or_ended = self.chosen(Bank::BOOL)?;
                 let reason = self.terms.implies(fine, fine_or_ended)?;
                 self.fact(reason, Since::Always);
                 fine_or_ended
             } else {
                 fine
             };
-            let failure = self.unknown(self.sorts.failure)?;
+            let failure = self.chosen(self.sorts.failure)?;
             self.leave_unless(fl, fine, failure)?;
         }
-        Ok(At { view, value })
+        Ok(At { view, value, fine: fine_there })
+    }
+
+    /// Whether `f` gives true at the member, without a failure. Of code that never runs there is no such member.
+    fn true_at(&mut self, at: &At<'l>) -> R {
+        let holds = if matches!(at.value, Sv::Dead) { Terms::FALSE } else { self.term(&at.value)? };
+        Ok(self.terms.and(&[at.fine, holds])?)
+    }
+
+    /// What `f` gives at the member; any value where it never gives one.
+    fn value_at(&mut self, at: &At<'l>, sort: SortId) -> R {
+        if matches!(at.value, Sv::Dead) { self.some(sort) } else { self.term(&at.value) }
+    }
+
+    /// Whether two lists of the keys of maps, or of the members of sets, are one. Such a list has each once and in their
+    /// order, so it is enough that the same are in both. `None` for any other two.
+    pub(super) fn same_keys(&mut self, a: &Sv<'l>, b: &Sv<'l>) -> R<Option<TermId>> {
+        let (Sv::View(a), Sv::View(b)) = (a, b) else { return Ok(None) };
+        let of_keys = |v: &View| v.held.len() == 2 && v.item == v.member();
+        let sort = self.terms.bank.sort_of(a.member())?;
+        if !of_keys(a) || !of_keys(b) || sort != self.terms.bank.sort_of(b.member())? {
+            return Ok(None);
+        }
+        let x = self.terms.var(sort)?;
+        let (in_a, in_b) = (self.has_key(a, x)?, self.has_key(b, x)?);
+        let both = [self.terms.implies(in_a, in_b)?, self.terms.implies(in_b, in_a)?];
+        let same = self.terms.and(&both)?;
+        Ok(Some(self.terms.forall(x, same)?))
+    }
+
+    /// Whether `x` is one of the keys that are kept.
+    fn has_key(&mut self, of: &View, x: TermId) -> R {
+        let held = self.terms.get(of.base, x)?;
+        let keep = self.terms.replace(of.keep, &BTreeMap::from([(of.held[0], held), (of.held[1], x)]))?;
+        let there = self.terms.has(of.base, x)?;
+        Ok(self.terms.and(&[there, keep])?)
     }
 
     /// What was learned about one member since `log`, and holds of any, for every member. Not what speaks of a variable
@@ -308,20 +350,22 @@ impl<'l> Encoder<'l> {
             Prim::ListFilter => {
                 let view = self.view(list, span)?;
                 let at = self.at_each(fl, &view, &rest[0], false, span)?;
-                let keeps = self.term(&at.value)?;
+                let keeps = self.true_at(&at)?;
                 let keep = self.terms.and(&[at.view.keep, keeps])?;
                 Ok(Sv::View(Rc::new(View { keep, ..at.view })))
             }
             Prim::ListMap => {
                 let view = self.view(list, span)?;
                 let at = self.at_each(fl, &view, &rest[0], false, span)?;
-                let item = self.term(&at.value)?;
+                let sort = self.sorts.sort(&mut self.terms, ty)?;
+                let Sort::Seq(sort) = *self.terms.bank.sort_at(sort)? else { return Err(Fault::IllSorted.into()) };
+                let item = self.value_at(&at, sort)?;
                 Ok(Sv::View(Rc::new(View { item, ..at.view })))
             }
             Prim::ListAll | Prim::ListAny => {
                 let view = self.view(list, span)?;
                 let at = self.at_each(fl, &view, &rest[0], true, span)?;
-                let holds = self.term(&at.value)?;
+                let holds = self.true_at(&at)?;
                 if op == Prim::ListAll {
                     return t(self.every_member(&at.view, holds)?);
                 }
@@ -332,7 +376,7 @@ impl<'l> Encoder<'l> {
             Prim::ListFind | Prim::ListPosition => {
                 let view = self.view(list, span)?;
                 let at = self.at_each(fl, &view, &rest[0], true, span)?;
-                let holds = self.term(&at.value)?;
+                let holds = self.true_at(&at)?;
                 let not = self.terms.not(holds)?;
                 let none = self.every_member(&at.view, not)?;
                 let some = self.terms.not(none)?;
@@ -362,7 +406,7 @@ impl<'l> Encoder<'l> {
             Prim::ListSumBy => {
                 let view = self.view(list, span)?;
                 let at = self.at_each(fl, &view, &rest[0], false, span)?;
-                let weight = self.term(&at.value)?;
+                let weight = self.value_at(&at, Bank::INT)?;
                 let sum = self.total(&at.view, weight)?;
                 self.fits(fl, sum, span, "sum")?;
                 t(sum)

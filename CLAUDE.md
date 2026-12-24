@@ -2,7 +2,7 @@
 
 A programming language for AI authors. **The AI writes logic and tests, the interpreter runs them at once, the compiler generates the software.** Existing languages and frameworks are the compiler's intermediate representation.
 
-**Status `As of 2026-12-22`:** design, plus a toolchain in `src/`. `spec-lang test` checks and tests a program; `edit` changes it by the names of its parts and answers with what that broke; `build` prints it as Rust, TypeScript, Ruby and C++, judged on every program of `src/corpus` and every POC; `mcp` and `lsp` serve the same to a model and to an editor. Forms the engine does not run are refused; [what runs](docs/idea/README.md#what-runs) lists every one. Describe nothing beyond what `bin/check` shows running.
+**Status `As of 2026-12-22`:** design, plus a toolchain in `src/`. `spec-lang test` checks and tests a program; `edit` changes it by the names of its parts and answers with what that broke; `build` prints it as Rust, TypeScript, Ruby and C++, judged on every program of `src/corpus` and every POC; `prove` proves claims of values; `mcp` and `lsp` serve the same to a model and to an editor. Forms the engine does not run are refused; [what runs](docs/idea/README.md#what-runs) lists every one. Describe nothing beyond what `bin/check` shows running.
 
 ## Response rules
 Execute, no preamble. Read before speculating. Disagree when wrong. Terse. End summary: 2 sentences at most.
@@ -25,21 +25,24 @@ Execute, no preamble. Read before speculating. Disagree when wrong. Terse. End s
 |---|---|
 | `docs/idea/` | the design; index in `docs/idea/README.md` |
 | `docs/decisions/` | one record per one-way door |
-| `scripts/`, `bin/` | the gate, the corpus judge, the pull request loop, what the POCs share (`scripts/poc/`, `scripts/lib/poc.sh`); `.dz/` configures the developerz.ai review |
+| `scripts/`, `bin/` | the gate, the corpus judge, the pull request loop, what the POCs share (`scripts/poc/`, `scripts/lib/poc.sh`); `.dz/` configures the developerz.ai review, `.github/` CI and the issue forms |
+| `llms.txt`, `CONTRIBUTING.md` | what a stranger's agent reads, in order; from a clone to a merged change |
 | `docs/pocs/` | proofs of concept, one folder each, written for an agent with no other context |
 | `src/` | the toolchain, Rust: parser, engine, LIR, and a printer each for Rust, TypeScript, Ruby, C++; own `CLAUDE.md` |
 | `pocs/` | runnable proofs: spec-lang source, hand-projected backends, their gate; each has its own `CLAUDE.md` |
 | `libs/` | libraries a program `use`s: `vocab.slg`, `contract.slg`, `pretend.slg`, `real/<lang>/` runtimes ([009](docs/decisions/009-one-compiler-any-language.md)) |
-| `editors/` | colours, folding and snippets: a VS Code extension, a tree-sitter grammar for Neovim and Helix |
+| `editors/` | a VS Code extension with test explorer and diagrams, a tree-sitter grammar, and what Neovim, Helix and Zed need for it |
+| `plugins/spec-lang/` | the Claude Code plugin; its skill is the one source, `.claude/skills/slg` and `.agents/skills/slg` are links to it |
 | `play/` | the playground: the interpreter as WebAssembly in one page, laws breaking as you type; `play/bin/build` writes it |
+| `site/` | the public site: a program to break, the lessons, these docs, a page for every message; `site/bin/build` writes it from the repository alone |
 
-Markdown only, except `src/`, `pocs/`, `libs/`, `editors/`, `play/` and the repo tooling in `bin/` and `scripts/`: one gate, `bin/check`, runs all of it.
+Markdown only, except `src/`, `pocs/`, `libs/`, `editors/`, `plugins/`, `play/`, `site/` and the repo tooling in `bin/` and `scripts/`: one gate, `bin/check`, runs all of it.
 
 ## Commands
 ```bash
-bin/setup                 # are the tools there, and what the scripts need; builds nothing
+bin/setup                 # are the tools there, and what the scripts need; builds nothing. `--hooks`: a second of lint before each commit
 bin/check                 # the gate: every leg whose inputs changed since it was last green; CI runs the same legs
-bin/check docs            # one area (docs, scripts, queue, src, pocs, editors, play) or leg; `--list` names them, `--force` reruns green ones
+bin/check docs            # one area (docs, scripts, queue, src, pocs, editors, play, site) or leg; `--list` names them, `--force` reruns green ones
 bin/test engine atomic    # one crate's tests, filtered
 bin/watch                 # on every save the legs that read the file, the shortest first; or a command: bin/watch bin/test engine
 src/bin/corpus f02-sums   # engine, LIR and every printer agree on a program
@@ -47,14 +50,18 @@ bin/programs              # how far each example program of docs/ gets: what is 
 bin/slg-check <path>      # parse .slg files and slg fences
 bin/new-poc <name>        # a proof of concept in pocs/<name>/, green as written; the gate finds it by its folder
 bin/tidy                  # what the project holds on the disk, and frees what nothing reads any more; `--all` all that can be built again
-bin/try rust-lir docs     # the gate on GitHub for work that has not landed: published on try/<name>, scanned first
+bin/trial --model <cmd>   # a model writes programs from the card alone, checked by tests it never sees (scripts/trials/)
+bin/try rust-lir docs     # the gate on GitHub for work that has not landed: published on try/<name>, scanned first; `--release` rehearses one
 bin/take, bin/land        # a copy for one of many agents, and handing it in: Many agents, below
+bin/slot bin/test engine  # a build or a test in line with those of the other agents on this machine
 bin/pr wait               # CI and the developerz.ai review of this branch; then `failures`, `threads`, `reply`
 bin/help                  # every command
 ```
-Skill `slg` · commands `/decision`, `/poc`, `/fix-ci` · agent `doc-reviewer`. Run `bin/check` before every commit.
+Before you write spec-lang read `.claude/skills/slg/SKILL.md`; `.claude/commands/` has the steps of a new form, a wrong answer, a decision, a POC, a red CI and a round with many agents, `.claude/agents/` the checklists of three reviewers: of the toolchain, of prose, and one who has never seen the language. Claude Code has them as skill `slg`, `/form`, `/wrong-answer`, `/decision`, `/poc`, `/fix-ci`, `/hive` and the agents. Run `bin/check` before every commit.
 
-**The gate is a table**, `scripts/gate/legs.ts`: a leg's inputs, tools and commands. A new check is a row there, never a workflow; a POC is no row, its `poc.json` names its tools. A leg is trusted green by the hash of its `inputs`, so they must name everything its commands read: after a change of them, `bun scripts/gate/audit.ts <leg>` lists every file a leg opens and does not name. A leg has a `TMPDIR` of its own and is red when something is left in it.
+**Hooks** for Claude Code (`.claude/settings.json`, `scripts/claude/`): a saved file is put in its layout and parsed at once; a command that has hung agents or printed keys is refused, with what to do instead; a session begins with where the work stands.
+
+**The gate is a table**, `scripts/gate/legs.ts`: a leg's inputs, tools and commands. A new check is a row there, never a workflow; a POC is no row, its `poc.json` names its tools. A leg is trusted green by the hash of its own row and its `inputs`, so they must name everything its commands read: after a change of them, `bun scripts/gate/audit.ts <leg>` lists every file a leg opens and does not name. A leg has a `TMPDIR` of its own and is red when something is left in it.
 
 ## Many agents
 More than four agents writing into one checkout keep it red for each other. Each gets a copy and a name:
@@ -68,7 +75,8 @@ bin/land --withdraw             # in the copy: takes back what it handed in, als
 bin/land --reserve              # others land faster than you can merge: for 15 minutes nobody lands what would conflict with you
 ```
 
-- Land small and whole: a step with its tests and docs. Go on working in the copy while it waits; what you write then stays yours.
+- Every build and test goes through `bin/slot`, one command a call; whole legs go to GitHub with `bin/try`.
+- Land whole: a step with its tests and docs, and what was tested together in one landing. Go on working in the copy while it waits; what you write then stays yours.
 - A copy knows which commit it stands on (`.git/queue.json`), and so does a copy of it. Never bring files over from an older copy by hand: that takes back what others landed, and is refused.
 - What waits together is checked in one run, with the legs that have `landing` in `legs.ts`; layouts and printed code (`fix`) the queue mends itself. Whoever makes the run red is told, the others land. CI asks the rest.
 - Nobody commits to `queue` by hand (`git config queue.branch` names another), and nobody has it checked out. Whoever leads merges it and pushes: the queue never touches the checkout or a remote.

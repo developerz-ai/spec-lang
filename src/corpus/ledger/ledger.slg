@@ -1,0 +1,50 @@
+// A ledger: money moves from one account to another, and none is made on the way.
+
+type Person = Ana | Bob | Cleo;
+type Cents = Int where self >= 0;
+
+state balance: Map[Person, Cents];
+
+@why("an account starts with what its owner brings")
+@uses(balance[who].write)
+@guard(not (who in balance) else AlreadyOpen)
+pub rule open(who: Person, amount: Cents) = {
+  balance[who] = amount;
+}
+
+@why("money moves between two accounts, or not at all")
+@uses(balance[from].write, balance[to].write)
+@guard(from in balance and to in balance else NoAccount)
+@guard(from != to else SameAccount)
+@guard(balance[from] >= amount else Insufficient)
+pub rule transfer(from: Person, to: Person, amount: Cents) = {
+  let sender = balance[from];
+  let receiver = balance[to];
+  balance[from] = sender - amount;
+  balance[to] = receiver + amount;
+}
+
+@why("a transfer neither makes money nor loses it")
+law money_is_conserved(t: Trace[transfer]) =
+  t.steps.all(it.after.balance.values.sum() == it.before.balance.values.sum());
+
+test ana_pays_bob = {
+  open(Ana, amount: 100);
+  open(Bob, amount: 0);
+  transfer(Ana, to: Bob, amount: 30);
+  balance -> Map(Ana -> 70, Bob -> 30);
+}
+
+test nobody_overdraws = {
+  open(Ana, amount: 100);
+  open(Bob, amount: 0);
+  transfer(Ana, to: Bob, amount: 101) -> fail Insufficient;
+  transfer(Ana, to: Bob, amount: 100);
+  balance[Ana] -> 0;
+}
+
+test only_accounts_take_part = {
+  open(Ana, amount: 100);
+  open(Ana, amount: 5) -> fail AlreadyOpen;
+  transfer(Ana, to: Cleo, amount: 1) -> fail NoAccount;
+}

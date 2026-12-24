@@ -90,6 +90,10 @@ fn stmt(s: &Stmt<'_>) -> Doc {
         Stmt::While { test, body } => {
             seq([group(seq(["while (".into(), group(soft_block(expr(test, Place::Test))), ") ".into()])), block(body)])
         }
+        Stmt::Switch { of, cases } => {
+            let head = group(seq(["switch (".into(), group(soft_block(expr(of, Place::Test))), ") {".into()]));
+            seq([head, hard_block(join(cases.iter().map(case), line(Line::Hard))), "}".into()])
+        }
         Stmt::Function { export, name, sig, body } => {
             seq([exported(*export), "function ".into(), Doc::from(*name), group(signature(sig)), space(), block(body)])
         }
@@ -105,6 +109,18 @@ fn stmt(s: &Stmt<'_>) -> Doc {
             let head = heading("class ", name, "implements", implements.as_ref(), end);
             seq([exported(*export), head, braces(members, class_member)])
         }
+    }
+}
+
+fn case(c: &Case<'_>) -> Doc {
+    let label = match &c.value {
+        Some(value) => seq(["case ".into(), expr(value, Place::Other), ":".into()]),
+        None => "default:".into(),
+    };
+    match () {
+        () if c.braced => seq([label, space(), block(&c.body)]),
+        () if c.body.is_empty() => label,
+        () => seq([label, indent(seq([line(Line::Hard), items(&c.body, stmt)]))]),
     }
 }
 

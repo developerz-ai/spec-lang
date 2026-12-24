@@ -4,7 +4,8 @@
 //   two vectors; a color is a record of three or four Ints from 0 to 255 (alpha 255 when absent); a model is
 //   an Int, or a sum without data whose variants are the models in load order.
 // The conversion to raylib's own structs, and every call into the C library, is in binding.cpp.
-#pragma once
+#ifndef LIB_RAYLIB_FOREIGN_HPP
+#define LIB_RAYLIB_FOREIGN_HPP
 
 #include <cstddef>
 #include <string>
@@ -104,3 +105,5 @@ bool CheckCollisionBoxes(const B& a, const B& b) {
 }
 
 }  // namespace lib::raylib
+
+#endif  // LIB_RAYLIB_FOREIGN_HPP

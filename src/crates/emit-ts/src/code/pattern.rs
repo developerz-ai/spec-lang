@@ -1,13 +1,16 @@
 //! Patterns: the tests a value must pass, in order, and what each name in the pattern reads; the arms of a `match` as
 //! statements.
 
+use super::choice::is_never;
+use super::stmt::is_endless;
 use super::{Code, Sink, all_of, prec};
 use crate::names::string_literal;
 use spec_lang_emit::Text;
 use spec_lang_ir::TypeId;
-use spec_lang_lir::node::{Arm, Block, Expr, Pat, PatStep, PathStep, StmtArm};
+use spec_lang_lir::node::{Arm, Block, Expr, ExprKind, Pat, PatStep, PathStep, Stmt, StmtArm, StmtKind};
 use spec_lang_lir::program::TypeDef;
 use spec_lang_lir::{LTy, Lir, Prim, walk};
+use std::collections::BTreeSet;
 
 /// A pattern on some subject.
 pub(super) struct Matched {
@@ -30,7 +33,30 @@ enum Body<'e> {
     Block(&'e Block),
 }
 
-impl Body<'_> {
+impl<'e> Body<'e> {
+    /// Whether a `break` stands after it. None where the linter does not see how it ends: after a call that never comes
+    /// back, a loop without an end, or branches that all leave.
+    fn goes_on(self) -> Option<bool> {
+        match self {
+            Body::Value(_, Sink::Return) => Some(false),
+            Body::Value(e, _) => (!is_never(e)).then_some(true),
+            Body::Block(b) => match b.stmts.split_last() {
+                Some((Stmt { kind: StmtKind::Return(_), .. }, before)) if !walk::diverges(before) => Some(false),
+                Some((last, _)) if is_endless(last) => None,
+                _ => (!walk::diverges(&b.stmts)).then_some(true),
+            },
+        }
+    }
+
+    /// What it returns last.
+    fn returned(self) -> Option<&'e Expr> {
+        match self {
+            Body::Value(e, Sink::Return) => Some(e),
+            Body::Value(..) => None,
+            Body::Block(b) => returned(b),
+        }
+    }
+
     fn reads(self, name: &str) -> bool {
         match self {
             Body::Value(e, _) => walk::mentions(e, name),
@@ -60,6 +86,10 @@ impl Code<'_, '_, '_> {
                 }
                 PatStep::Equals { path, value } => {
                     let at = Text::new(self.path(subject, path), prec::CALL);
+                    if let ExprKind::Bool(is) = value.kind {
+                        out.tests.push(if is { at } else { Text::new(format!("!{}", at.s), prec::UNARY) });
+                        continue;
+                    }
                     let value_text = self.expr(value);
                     out.tests.push(self.equal(Prim::Eq, [at, value_text], [None, Some(value)], &value.ty));
                 }
@@ -85,6 +115,19 @@ impl Code<'_, '_, '_> {
             }
         }
         out
+    }
+
+    /// The names that `arm`, which takes every value, reads of what `scrutinee` is.
+    pub(super) fn take_apart(&mut self, scrutinee: &Expr, arm: &Arm) {
+        if !reads_subject(std::slice::from_ref(arm)) {
+            return self.unread_subject(scrutinee);
+        }
+        let subject = self.subject(scrutinee);
+        let matched = self.pattern(&subject, &scrutinee.ty, &arm.pat);
+        for b in matched.bindings.iter().filter(|b| walk::mentions(&arm.value, &b.name)) {
+            let name = self.bind(&b.name);
+            self.line(format!("const {name} = {};", b.value));
+        }
     }
 
     /// `at` is in `lo..=hi`, a pattern's constants.
@@ -151,20 +194,97 @@ impl Code<'_, '_, '_> {
         self.branches(subject, of, &arms);
     }
 
+    /// `switch (shape.kind) { case "Round": .. }`. One that does what the one before it does stands with that.
+    fn switch(&mut self, subject: &str, of: &LTy, arms: &[(&Pat, Body<'_>)], cases: &[Option<&str>]) {
+        self.line(format!("switch ({subject}.kind) {{"));
+        let mut last = String::new();
+        for ((pat, body), case) in arms.iter().zip(cases) {
+            if matches!(body, Body::Block(b) if case.is_none() && b.stmts.is_empty()) {
+                break;
+            }
+            let from = self.position();
+            self.locals.push();
+            let matched = self.pattern(subject, of, pat);
+            let before = self.known.clone();
+            self.assume_pattern(subject, pat, true);
+            self.run_arm(&matched, *body);
+            if body.goes_on() == Some(true) {
+                self.line("break;");
+            }
+            self.known = before;
+            self.assume_pattern(subject, pat, false);
+            self.locals.pop();
+            let text = self.take_since(from);
+            let label = case.map_or_else(|| "default:".to_string(), |c| format!("case {}:", string_literal(c)));
+            if text == last {
+                self.lines.pop();
+                self.line(label);
+                self.line(text);
+            } else if text.contains("const ") || text.contains("let ") {
+                self.line(format!("{label} {{\n{text}\n}}"));
+                last.clear();
+            } else {
+                last.clone_from(&text);
+                self.line(label);
+                self.line(text);
+            }
+        }
+        self.line("}");
+    }
+
+    /// The names that the arm reads, and what it does.
+    fn run_arm(&mut self, matched: &Matched, body: Body<'_>) {
+        self.bindings(&matched.bindings.iter().filter(|b| body.reads(&b.name)).collect::<Vec<_>>());
+        match body {
+            Body::Value(e, sink) => self.tail(e, sink),
+            Body::Block(b) => self.stmts(&b.stmts),
+        }
+    }
+
+    /// `const { next, held: known } = subject;` for several fields of one value, else a line for each name.
+    fn bindings(&mut self, read: &[&Binding]) {
+        let fields: Vec<(&str, &str)> = read.iter().filter_map(|b| field_of(&b.value)).collect();
+        let of_one = fields.iter().all(|(of, _)| fields.first().is_some_and(|(first, _)| of == first));
+        if read.len() < 2 || fields.len() < read.len() || !of_one {
+            for b in read {
+                let name = self.bind(&b.name);
+                self.line(format!("const {name} = {};", b.value));
+            }
+            return;
+        }
+        let names: Vec<String> = read
+            .iter()
+            .zip(&fields)
+            .map(|(b, (_, field))| match self.bind(&b.name) {
+                name if name == *field => name,
+                name => format!("{field}: {name}"),
+            })
+            .collect();
+        self.line(format!("const {{ {} }} = {};", names.join(", "), fields[0].0));
+    }
+
     fn branches(&mut self, subject: &str, of: &LTy, arms: &[(&Pat, Body<'_>)]) {
+        let lir = self.out.plan.lir;
+        if let Some(cases) = cases(lir, arms) {
+            return self.switch(subject, of, arms, &cases);
+        }
         let returns = matches!(arms, [(_, Body::Value(_, Sink::Return)), ..]);
         let chain = !returns;
         let mut open = false;
-        for (pat, body) in arms {
+        let rest = takes_the_rest(lir, arms.iter().map(|(pat, _)| *pat));
+        for (i, (pat, body)) in arms.iter().enumerate() {
             self.locals.push();
-            let matched = self.pattern(subject, of, pat);
+            let mut matched = self.pattern(subject, of, pat);
+            if rest == Some(i) {
+                matched.tests.clear();
+            }
             let always = matched.tests.is_empty();
             if always && open && matches!(body, Body::Block(b) if b.stmts.is_empty()) {
                 self.locals.pop();
                 self.line("}");
                 return;
             }
-            let test = all_of(matched.tests).s;
+            let test = all_of(std::mem::take(&mut matched.tests)).s;
             let before = self.known.clone();
             self.assume_pattern(subject, pat, true);
             match (always, open) {
@@ -174,14 +294,7 @@ impl Code<'_, '_, '_> {
                 (true, false) => {}
             }
             open |= !always;
-            for b in matched.bindings.iter().filter(|b| body.reads(&b.name)) {
-                let name = self.bind(&b.name);
-                self.line(format!("const {name} = {};", b.value));
-            }
-            match body {
-                Body::Value(e, sink) => self.tail(e, *sink),
-                Body::Block(b) => self.stmts(&b.stmts),
-            }
+            self.run_arm(&matched, *body);
             self.known = before;
             self.assume_pattern(subject, pat, false);
             if open && !chain {
@@ -206,6 +319,108 @@ impl Code<'_, '_, '_> {
         } else {
             self.line(format!("{none};"));
         }
+    }
+}
+
+/// `subject` and `next` of `subject.next`; nothing of what is read in another way.
+fn field_of(text: &str) -> Option<(&str, &str)> {
+    let is_name = |s: &str| s.chars().all(|c| c.is_alphanumeric() || "_$".contains(c));
+    text.rsplit_once('.').filter(|(of, field)| of.split('.').all(is_name) && is_name(field))
+}
+
+/// What a pattern asks of a value.
+enum Asks<'p> {
+    /// To be this one of so many: a variant of a sum, by its number, or a `Bool`.
+    One {
+        which: u32,
+        of: usize,
+        variant: Option<&'p str>,
+    },
+    Nothing,
+    /// Anything else, or more than one thing.
+    More,
+}
+
+fn asks<'p>(lir: &'p Lir, pat: &Pat) -> Asks<'p> {
+    let mut tests = pat.steps.iter().filter(|s| !matches!(s, PatStep::Bind { .. }));
+    match (tests.next(), tests.next()) {
+        (None, _) => Asks::Nothing,
+        (Some(PatStep::Tag { path, ty, tag }), None) if path.is_empty() => match &lir.ty(*ty).def {
+            TypeDef::Sum { variants } => {
+                let variant = Some(super::expr::variant_name(lir, *ty, *tag));
+                Asks::One { which: *tag, of: variants.len(), variant }
+            }
+            _ => Asks::More,
+        },
+        (Some(PatStep::Equals { path, value }), None) if path.is_empty() => match value.kind {
+            ExprKind::Bool(b) => Asks::One { which: u32::from(b), of: 2, variant: None },
+            _ => Asks::More,
+        },
+        _ => Asks::More,
+    }
+}
+
+/// The arm that needs no test: those before it take every value of each other variant, and it takes any of the last.
+pub(super) fn takes_the_rest<'p>(lir: &Lir, arms: impl Iterator<Item = &'p Pat>) -> Option<usize> {
+    let mut taken = BTreeSet::new();
+    for (i, pat) in arms.enumerate() {
+        if let Asks::One { which, of, .. } = asks(lir, pat) {
+            taken.insert(which);
+            if i > 0 && taken.len() == of {
+                return Some(i);
+            }
+        }
+    }
+    None
+}
+
+/// The least cases of a `switch`: two are an `if` and what is left.
+const CASES: usize = 3;
+
+/// What stands behind `case` for each arm, none for `default`, where a `switch` says what the arms do: each asks for a
+/// variant of its own, the last maybe for nothing, and the linter sees where each ends.
+fn cases<'p>(lir: &'p Lir, arms: &[(&Pat, Body<'_>)]) -> Option<Vec<Option<&'p str>>> {
+    let mut taken = BTreeSet::new();
+    let mut out = Vec::with_capacity(arms.len());
+    for (i, (pat, body)) in arms.iter().enumerate() {
+        let is_last = i + 1 == arms.len();
+        let case = match asks(lir, pat) {
+            Asks::One { which, of, variant: Some(variant) }
+                if taken.insert(which) && (!is_last || taken.len() == of) =>
+            {
+                Some(variant)
+            }
+            Asks::Nothing if is_last => None,
+            _ => return None,
+        };
+        body.goes_on()?;
+        if !is_last && body.returned().is_some_and(|e| ends_in_switch(lir, e)) {
+            return None;
+        }
+        out.push(case);
+    }
+    (taken.len() >= CASES).then_some(out)
+}
+
+/// Whether a `switch` comes last where the rest of a function gives `e`: the linter does not see that it takes every
+/// variant, and so that nothing comes after it.
+fn ends_in_switch(lir: &Lir, e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Match { arms, .. } => {
+            let bodies: Vec<_> = arms.iter().map(|a| (&a.pat, Body::Value(&a.value, Sink::Return))).collect();
+            cases(lir, &bodies).is_some() || arms.last().is_some_and(|a| ends_in_switch(lir, &a.value))
+        }
+        ExprKind::If { els, .. } => ends_in_switch(lir, els),
+        ExprKind::Block(b) => returned(b).is_some_and(|e| ends_in_switch(lir, e)),
+        _ => false,
+    }
+}
+
+/// What the last statement of a block returns.
+fn returned(b: &Block) -> Option<&Expr> {
+    match b.stmts.last().map(|s| &s.kind) {
+        Some(StmtKind::Return(e)) => e.as_ref(),
+        _ => None,
     }
 }
 

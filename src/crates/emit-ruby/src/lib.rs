@@ -25,6 +25,7 @@ mod types;
 use pending::PENDING;
 use spec_lang_diag::Diag;
 use spec_lang_lir::pending::refuse;
+use spec_lang_lir::plan::Need;
 use spec_lang_lir::{Lir, OutFile, Printer, TestsMode};
 
 /// The printer for `@target(ruby)`.
@@ -37,6 +38,11 @@ pub static PRINTER: Ruby = Ruby;
 impl Printer for Ruby {
     fn targets(&self) -> &'static [&'static str] {
         &["ruby"]
+    }
+
+    /// An app in which something waits: its libraries' runtimes perform it (`libs/cli/real/ruby/lib/libs/cli/waits/`).
+    fn takes(&self) -> &'static [Need] {
+        &[Need::Kernel]
     }
 
     fn tests(&self, lir: &Lir, _mode: &TestsMode) -> Result<Vec<OutFile>, Vec<Diag>> {

@@ -4,8 +4,8 @@
 import * as rt from "../../src/runtime/index.ts";
 import type { Runner, Traced } from "./checks.ts";
 import type { End } from "./ends.ts";
-import { randomEvent } from "./laws.ts";
-import type { Side } from "./pair.ts";
+import { callable, made, randomEvent, type Start, stepsOf } from "./laws.ts";
+import type { Next, Side } from "./pair.ts";
 import type { Rng } from "./rng.ts";
 import { TestEngine, type World } from "./world.ts";
 
@@ -14,6 +14,11 @@ const SETTLED = 100;
 
 /** How much falls due in one advance: a program with a second and a week in it would have traces without an end. */
 const FALLEN = 100;
+
+/** How many things may fall due after a trace, and how much may run after each of them, before nobody looks any longer. */
+const WATCHED = 1000;
+/** The same where the law says for how long it asks: that may be an hour of a timer that rings every second. */
+const WATCHED_FOR_A_TIME = 10_000;
 
 type Kind = "call" | "ready" | "advance" | "again" | "crash";
 
@@ -34,22 +39,35 @@ export class TraceEngine<W extends World<W>, V> extends TestEngine<W> implements
     readonly r: Runner<W, V>,
     w: W,
     kernel: rt.Kernel<W>,
-    private last: V,
+    private last: V = r.program.value(w),
   ) {
     super(w, kernel);
-    this.start = last;
-  }
-
-  /** What came before is no part of the trace. */
-  begins(): void {
-    this.steps = [];
-    this.again = [];
-    this.last = this.r.program.value(this.w);
     this.start = this.last;
   }
 
-  calls({ rule, args }: rt.Event): void {
-    this.callOrBegin(rule as unknown as rt.RuleInfo<W>, args);
+  /** What came before is no part of the trace. */
+  private begins(): void {
+    this.steps = [];
+    this.again = [];
+    this.last = rt.reached(this.r.program.value(this.w), this.now());
+    this.start = this.last;
+  }
+
+  /** From here on what happens is a step of a trace of `law`, and the outside may fail. */
+  watches(law: rt.LawInfo<W>): void {
+    this.fires = law.waits?.fires ?? [];
+    this.lossy = { crash: law.waits?.crash ?? false };
+    this.begins();
+  }
+
+  /** A drawn call from outside; false when nobody makes it. */
+  calls(event: rt.Event): boolean {
+    if (this.r.program.owners?.areOwned(event, this.last as object) === false) return false;
+    const call = () => {
+      this.callOrBegin(event.rule as unknown as rt.RuleInfo<W>, event.args);
+      return true;
+    };
+    return made(event, call) ?? false;
   }
 
   chance(seed: bigint, ids: bigint): void {
@@ -62,7 +80,7 @@ export class TraceEngine<W extends World<W>, V> extends TestEngine<W> implements
   }
 
   protected override happened(event: rt.Event, reply: rt.Attempt<unknown>): void {
-    const [before, after] = [this.last, this.r.program.value(this.w)];
+    const [before, after] = [this.last, rt.reached(this.r.program.value(this.w), this.now())];
     const rule = event.rule as unknown as rt.RuleInfo<W>;
     this.steps.push({ event, reply: rt.replied(rule, reply), before, after, at: this.now() });
     this.last = after;
@@ -96,7 +114,7 @@ export class TraceEngine<W extends World<W>, V> extends TestEngine<W> implements
 
   /** A trace has every story: one of those that are due at the same time. */
   protected override first(due: readonly rt.Due[]): void {
-    const tied = due.filter((d) => d.at === due[0]?.at);
+    const tied = atOnce(due);
     this.fall(tied[this.pick(tied.length)] as rt.Due);
   }
 
@@ -126,50 +144,114 @@ export class TraceEngine<W extends World<W>, V> extends TestEngine<W> implements
     }
   }
 
-  /** One choice; false when nothing can happen. */
-  next(rng: Rng, law: rt.LawInfo<W>): boolean {
-    const ready = this.kernel.ready(this.w);
+  /** What happens next; nothing when nothing can. */
+  drawn(rng: Rng, law: rt.LawInfo<W>): Next | undefined {
+    const ready = this.waiting();
     const { timed, crash } = law.waits ?? { timed: false, crash: false };
     const weighed: readonly (readonly [Kind, number, boolean])[] = [
-      ["call", 4, law.traced.length > 0],
-      ["ready", 4, ready.length > 0],
+      ["call", 4, callable(this.r, this.w, law.traced).length > 0],
+      ["ready", 4, ready > 0],
       ["advance", 2, timed],
       ["again", 1, this.again.length > 0],
       ["crash", 1, crash],
     ];
     switch (choice(rng, weighed)) {
       case undefined:
-        return false;
-      case "call": {
-        const { rule, args } = randomEvent(this.r, this.w, rng, law, law.traced);
-        this.callOrBegin(rule as unknown as rt.RuleInfo<W>, args);
-        break;
-      }
+        return undefined;
+      case "call":
+        return { kind: "call", event: randomEvent(this.r, this.w, rng, law, law.traced) as rt.Event };
       case "ready":
-        this.perform(ready[this.pick(ready.length)] as rt.Tagged);
-        break;
-      case "advance":
-        this.passTime(rng);
-        break;
+        return { kind: "ready", at: oneOf(rng, ready) };
       case "again":
-        this.deliver(this.again.splice(this.pick(this.again.length), 1)[0] as rt.Queued);
-        break;
+        return { kind: "again", at: oneOf(rng, this.again.length) };
+      case "crash":
+        return { kind: "crash" };
+      case "advance": {
+        const due = atOnce(this.due()).length;
+        if (due > 0 && rng.below(2) === 0) return { kind: "due", at: oneOf(rng, due) };
+        return { kind: "advance", by: length(rng, this.kernel.durations) };
+      }
+    }
+  }
+
+  does(next: Next, order: Rng): boolean {
+    this.order = order;
+    switch (next.kind) {
+      case "call":
+        return this.calls(next.event);
+      case "ready":
+        return one(this.kernel.ready(this.w)[next.at], (turn) => this.perform(turn));
+      case "again":
+        return one(this.again.splice(next.at, 1)[0], (item) => this.deliver(item));
+      case "due":
+        return one(atOnce(this.due())[next.at], (due) => this.fall(due));
+      case "advance":
+        this.advance(next.by);
+        return true;
       case "crash":
         this.happened(
           { rule: this.kernel.crash as unknown as rt.RuleInfo<never>, args: [] },
           { kind: "Ok", value: null },
         );
-        break;
+        return true;
     }
-    return true;
   }
 
-  /** Time passes: to one thing that is due, which nothing settles after, or by a length. */
-  private passTime(rng: Rng): void {
-    const due = this.due();
-    if (due.length > 0 && rng.below(2) === 0) this.first(due);
-    else this.advance(length(rng, this.kernel.durations));
+  /**
+   * What comes after the last step, when nobody calls any more and nothing goes wrong: nothing is drawn for it. No
+   * question goes beyond `horizon` from now, when there is one.
+   */
+  watch(horizon: bigint | undefined): rt.Tail<V> {
+    this.order = undefined;
+    this.lossy = undefined;
+    const until = horizon === undefined ? undefined : this.now() + horizon;
+    const steps = this.steps;
+    this.steps = [];
+    const states: V[] = [];
+    // The timers that rang since something changed, and changed nothing.
+    const idle = new Set<string>();
+    const isIdle = ({ what }: rt.Due) => {
+      const fall = this.kernel.falls[what.kind];
+      return fall?.kind === "timer" && fall.timeless && idle.has(what.kind);
+    };
+    /** The states that came to be now; whether one of them is another than the one before it. */
+    const changed = () => {
+      const now = this.steps.splice(0);
+      states.push(...now.map((s) => s.after));
+      return now.some((s) => !this.isSame(s.before, s.after));
+    };
+    let [rest, end] = [false, 0n];
+    for (let i = 0; i < (horizon === undefined ? WATCHED : WATCHED_FOR_A_TIME); i++) {
+      for (let k = 0; k < WATCHED && this.waiting() > 0; k++) this.perform(this.kernel.ready(this.w)[0] as rt.Tagged);
+      if (changed()) idle.clear();
+      if (this.waiting() > 0) break;
+      const due = this.due();
+      const next = due[0];
+      rest = next === undefined || due.every(isIdle);
+      if (rest || next === undefined) break;
+      end = next.at;
+      if (until !== undefined && end > until) break;
+      this.fall(next);
+      const isTimer = this.kernel.falls[next.what.kind]?.kind === "timer";
+      if (!changed() && isTimer && this.waiting() === 0) idle.add(next.what.kind);
+      else idle.clear();
+    }
+    this.steps = steps;
+    return { states, rest, end };
   }
+}
+
+/** Those that are due next, at one time. */
+const atOnce = (due: readonly rt.Due[]): readonly rt.Due[] => due.filter((d) => d.at === due[0]?.at);
+
+/** One of `0..n`; nothing is drawn of one. */
+const oneOf = (rng: Rng, n: number): number => (n > 1 ? rng.below(n) : 0);
+
+/** `act` with what is there; false when nothing is. */
+function one<T>(of: T | undefined, act: (of: T) => void): boolean {
+  if (of === undefined) return false;
+  act(of);
+  return true;
 }
 
 /** One of what is possible, by weight. Nothing is drawn where only a call is. */
@@ -191,35 +273,44 @@ function length(rng: Rng, named: readonly bigint[]): bigint {
   return drawn > 1n ? drawn : 1n;
 }
 
-/** Where a trace of a law starts: in `start`, or where random calls of its start rules lead. */
+/** Where a trace of a law starts. */
 export function begun<W extends World<W>, V>(
   kernel: rt.Kernel<W>,
   r: Runner<W, V>,
   rng: Rng,
   law: rt.LawInfo<W>,
   seed: bigint,
-  start: V | undefined,
+  start: Start<W, V>,
 ): TraceEngine<W, V> {
-  const w = r.fresh();
-  const engine = new TraceEngine(r, w, kernel, r.program.value(w));
+  return begin(new TraceEngine(r, start.from === "given" ? start.begin() : r.fresh(), kernel), rng, law, seed, start);
+}
+
+/** Leads `engine`, which stands in a new world, to where a trace starts. */
+export function begin<W extends World<W>, V, E extends TraceEngine<W, V>>(
+  engine: E,
+  rng: Rng,
+  law: rt.LawInfo<W>,
+  seed: bigint,
+  start: Start<W, V>,
+): E {
+  const { w, r, kernel } = engine;
   w.engine = engine;
   engine.order = rng;
-  engine.from(seed);
-  if (start !== undefined) {
-    r.enter(w, start);
+  engine.from(seed, start.from === "given" && start.seeded);
+  if (start.from === "drawn") {
+    r.enter(w, start.world);
     for (const { settle } of kernel.placed) settle(w, 0n);
-  } else {
+  } else if (start.from === "calls") {
     const calls = rng.below(r.config.prefix + 1);
-    for (let i = 0; i < calls && law.start.length > 0; i++) {
-      const { rule, args } = randomEvent(r, w, rng, law, law.start);
-      engine.callOrBegin(rule as unknown as rt.RuleInfo<W>, args);
+    for (let i = 0; i < calls; i++) {
+      const event = randomEvent(r, w, rng, law, law.start);
+      if (event === undefined) break;
+      engine.calls(event);
       engine.settleSome();
     }
     kernel.forget(w);
   }
-  engine.fires = law.waits?.fires ?? [];
-  engine.lossy = { crash: law.waits?.crash ?? false };
-  engine.begins();
+  engine.watches(law);
   return engine;
 }
 
@@ -230,15 +321,33 @@ export function traceOf<W extends World<W>, V>(
   rng: Rng,
   law: rt.LawInfo<W>,
   seed: bigint,
-  start: V | undefined,
+  start: Start<W, V>,
 ): Traced<V> {
   const engine = begun(kernel, r, rng, law, seed, start);
+  return ended(engine, law, () => {
+    for (let i = stepsOf(r, rng, law); i > 0; i--) {
+      const next = engine.drawn(rng, law);
+      if (next === undefined) break;
+      engine.does(next, rng);
+    }
+  });
+}
+
+/** The trace that `run` makes, and what comes after it where the law asks for that. */
+export function ended<W extends World<W>, V>(
+  engine: TraceEngine<W, V>,
+  law: rt.LawInfo<W>,
+  run: () => void,
+): Traced<V> {
   let stopped: End | undefined;
+  let tail: rt.Tail<V> | undefined;
   try {
-    for (let i = 0; i < r.config.steps && engine.next(rng, law); i++);
+    run();
+    tail = law.ahead && engine.watch(law.ahead.horizon);
   } catch (end) {
     stopped = { end };
   }
   const { steps } = engine;
-  return { trace: { steps, states: [engine.start, ...steps.map((s) => s.after)] }, stopped };
+  const trace = { steps, states: [engine.start, ...steps.map((s) => s.after)], ...(tail && { tail }) };
+  return { trace, stopped };
 }

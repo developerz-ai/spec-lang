@@ -1,0 +1,41 @@
+// A broken `@post` stops the call, and whoever called learns that it was broken.
+@tenant(owner)
+type Task(owner: Id[User], title: Text, done: Bool = false);
+
+state tasks: Map[Int, Task];
+
+@post(tasks.size < 100) //~ E-LABEL-FLOW
+fn status(by: Id[User]) -> Text = "all is well";
+
+@post(not (id in tasks)) //~ E-LABEL-FLOW
+rule look(by: Id[User], id: Int) = {}
+
+// What it was before the body is as much of a row as what it is now.
+@post(old(tasks[id].title) != title) //~ E-LABEL-FLOW
+rule guess(by: Id[User], id: Int, title: Text) = {}
+
+// Nobody is answered here: whoever calls it is.
+@post(tasks.values.all(it.done))
+fn finished() -> Bool = true;
+
+fn ask(by: Id[User]) -> Bool = {
+  let all = finished(); //~ E-LABEL-FLOW
+  return true;
+}
+
+@post(result.all(it.owner == by))
+fn mine(by: Id[User]) -> List[Task] = tasks.values.filter(it.owner == by);
+
+@access(tasks[id].owner == by)
+@post(tasks[id].done and tasks[id].title == old(tasks[id].title))
+@uses(tasks.write)
+rule finish(by: Id[User], id: Int) = {
+  tasks[id].done = true;
+}
+
+@access(tasks[id].owner == by)
+@post(mine(by).size == old(mine(by).size) - 1)
+@uses(tasks.write)
+rule remove(by: Id[User], id: Int) = {
+  tasks.remove(id);
+}

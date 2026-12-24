@@ -13,6 +13,7 @@ idea -> types + rules (holes allowed) -> tests -> interpreter -> counterexample 
 
 The idea: move money between accounts, never create any.
 
+<!-- slg F-LAW -->
 ```slg
 type Cents = Int where self >= 0;
 state accounts: Map[Id[Account], Cents];
@@ -47,6 +48,10 @@ The edit that added `transfer` returns, in the same response:
 
 The law found a bug nobody wrote a case for. Two fixes satisfy it, so the compiler **asks**. The author answers with one guard:
 
+<!-- slg
+type Cents = Int where self >= 0;
+state accounts: Map[Id[Account], Cents];
+-->
 ```slg
 @guard(from != to else SameAccount)
 @guard(amount <= accounts[from] else Insufficient)
@@ -91,6 +96,7 @@ A world that calls lead to is reached the way a caller of the program reaches it
 
 `reached` above names calls that lead from the initial world to the start. When search finds none, the counterexample says so and offers the missing law:
 
+<!-- slg F-LAW -->
 ```slg
 type Count = Int where self >= 0;
 state held: Count = 0;
@@ -235,6 +241,9 @@ accept: "an invite works once, for seven days"
 
 A flow deadline needs no job and no test plumbing:
 
+<!-- slg
+const t1: Token = Token("t1");
+-->
 ```slg
 type Status = Open | Accepted | Expired;
 type Offer(status: Status = Open);
@@ -290,19 +299,19 @@ rule give_up(order: Id[Order]) = { failed.insert(order); }
 @idempotent(order)
 @uses(http.call, captured.write, failed.write)
 task capture(order: Id[Order]) = {
-  let reply = http.call(provider, body: order) else fail Unreachable;
+  let reply = http.call(provider, headers: Map("key" -> "{order}")) else fail Unreachable;
   if reply.status != 200 { fail Unreachable; }
   record(order);
 }
 
 law settles(t: Trace[capture | crash], o: Id[Order]) =
-  t.steps.any(it.event == capture(o)) implies t.eventually(o in it.captured or o in it.failed);
+  t.steps.any(it.event.is(capture(o))) implies t.eventually(o in it.captured or o in it.failed);
 
 @given(http.reply(200), net.drop(1))
 test reply_lost_after_charging = {
   capture(Id(1)) -> fail Unreachable;  // a direct call is one attempt
   capture(Id(1));
-  assert http.calls.size == 2 and http.calls[0].key == http.calls[1].key;
+  assert http.calls.map(it.headers["key"]) == ["Id(1)", "Id(1)"];
   assert captured == Set(Id(1));
 }
 
@@ -330,6 +339,9 @@ In a trace, `capture` is a whole run, retries included. What is enumerated is on
 
 The seats of [24](24-examples.md) with one rule left to write, and what is said of it:
 
+<!-- slg
+type SeatNo = 1..=200;
+-->
 ```slg
 rule release(n: SeatNo) = { ?release; }
 ```
@@ -360,6 +372,14 @@ A logic test touches no database, file, network, browser, port or real clock. Th
 | start a browser or an engine | not needed until the parity stage ([22](22-lifecycle.md)) |
 | compile and link first | the interpreter reads source |
 
+<!-- slg
+type Invite = Pending(until: Time) | Accepted(by: Id[User]);
+state invites: Map[Token, Invite];
+const t1: Token = Token("t1");
+const bob: Id[User] = Id(2);
+@guard(invites[t].is(Pending(until)) and now() < until else Gone)
+rule accept(by: Id[User], t: Token) = { invites[t] = Accepted(by); }
+-->
 ```slg
 @given(clock.at(0s), invites[t1] -> Pending(7d))
 test a_week_passes = {
@@ -398,9 +418,26 @@ State, clock, random source, disk, network and queues live in memory. The interp
 | no reach | running logic an agent has just written cannot touch the machine |
 | faults are data | a full disk, a torn write or a lost reply is one line, at every step |
 
+<!-- slg
+use storage;
+type TxId = 1..=9;
+type Record = Put(tx: TxId, value: Text) | Commit(tx: TxId);
+log Wal(record: Record);
+state acked: Set[TxId];
+@guard(not (tx in acked) else Finished)
+rule put(tx: TxId, value: Text) = { Wal.push(Put(tx, value: value)); }
+@guard(not (tx in acked) else Finished)
+rule commit(tx: TxId) = {
+  Wal.push(Commit(tx));
+  Wal.sync();
+  acked.insert(tx);
+}
+fn recover(disk: List[Record]) -> List[Record] =
+  disk.filter(r => r.is(Commit(_)) or r.is(Put(tx, _)) and disk.contains(Commit(tx)));
+-->
 ```slg
-law survives_power_loss(t: Trace[put | commit | crash]) =
-  t.states.all(s => s.acked.all(tx => recover(s.wal.disk).contains(Commit(tx))));
+law survives_power_loss(t: Trace[put | commit | Wal.power_off]) =
+  t.states.all(s => s.acked.all(tx => recover(s.Wal.synced.map(it.record)).contains(Commit(tx))));
 ```
 
 A program that uses files still says so: `@uses(disk.write)`. While testing, a handler answers; after compiling, the real disk does. A fake disk that never fails would make everything look safe, so a handler states its faults, and what real hardware shows in CI goes back into it ([22](22-lifecycle.md)).

@@ -28,13 +28,13 @@ export function livesNeverRise(t: rt.Trace<WorldValue>): boolean {
 export function overIsFinal(t: rt.Trace<WorldValue>): boolean {
   return t.steps.every(
     (s: rt.Step<WorldValue>) =>
-      !(s.before.mode.kind !== "Playing") || (s.reply.kind === "Err" && rt.equal(s.after, s.before)),
+      s.before.mode.kind === "Playing" || (s.reply.kind === "Err" && rt.equal(s.after, s.before)),
   );
 }
 
 /** law one_tick_per_step (hop/laws.slg:23): time moves one tick per accepted step */
 export function oneTickPerStep(t: rt.Trace<WorldValue>): boolean {
   return t.steps.every(
-    (s: rt.Step<WorldValue>) => !(s.reply.kind === "Ok") || s.after.ticks === rt.add(s.before.ticks, 1n),
+    (s: rt.Step<WorldValue>) => s.reply.kind !== "Ok" || s.after.ticks === rt.add(s.before.ticks, 1n),
   );
 }

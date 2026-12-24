@@ -8,7 +8,7 @@ import type * as game from "./game.ts";
 
 /** fn men (chess/laws.slg:79) */
 export function men(b: rt.OrdMap<bigint, board.Piece>, side: board.Side): bigint {
-  return BigInt(b.values().filter((it: board.Piece) => rt.equal(it.side, side)).length);
+  return BigInt(b.values().filter((it: board.Piece) => it.side.kind === side.kind).length);
 }
 
 /** fn still (chess/laws.slg:81): what a quiet move leaves as it was: how many men there are, and where the pawns stand */
@@ -24,6 +24,6 @@ export function anEndedGameTakesNoMove(t: rt.Trace<WorldValue>): boolean {
   return t.steps.every(
     (s: rt.Step<WorldValue>) =>
       !(s.event.rule.id === "chess.tests.walk.step" && s.reply.kind === "Ok") ||
-      ending.judge([...s.before.past.map((it: game.Ply) => it.before), ...[s.before.current]]).kind === "Open",
+      ending.judge([...s.before.past.map((it: game.Ply) => it.before), s.before.current]).kind === "Open",
   );
 }

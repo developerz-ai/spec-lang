@@ -1,5 +1,8 @@
-import { describe, expect, it } from "bun:test";
-import { drawn, heard, parseKills } from "./kills.ts";
+import { afterAll, describe, expect, it } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { drawn, heard, parseKills, Shell } from "./kills.ts";
 
 describe("kills.txt", () => {
   it("has calls and questions, each as a shell and as a test says it", () => {
@@ -36,4 +39,42 @@ it("a seed decides what is drawn", () => {
   expect(of(1)).toEqual(of(1));
   expect(of(1)).not.toEqual(of(2));
   expect(new Set(of(3)).size).toBe(10);
+});
+
+describe("`serve` that is asked to stop", () => {
+  const dir = mkdtempSync(join(tmpdir(), "corpus-serve-"));
+  afterAll(() => rmSync(dir, { recursive: true }));
+  /** An app whose `serve` is what is written here. */
+  const shellOf = (name: string, serve: string) => {
+    const app = join(dir, name);
+    const flock = JSON.stringify(join(import.meta.dir, "../lib/flock.ts"));
+    writeFileSync(app, `#!/usr/bin/env bun\nimport { takeFile } from ${flock};\n${serve}\n`, { mode: 0o755 });
+    return new Shell([app], { bin: "app", store: "s.json" }, () => 0);
+  };
+  const LISTENS = 'process.on("SIGTERM", () => process.exit(0));';
+  // The judge asks for the lock too, so the app may have to ask twice, as a printed one does.
+  const STAYS = 'while (!takeFile("s.json.out.lock")) await Bun.sleep(1);\nsetInterval(() => {}, 1000);';
+
+  it("is asked once it has its place, however long it takes to start", async () => {
+    const shell = shellOf("slow", `await Bun.sleep(300);\n${LISTENS}\n${STAYS}`);
+    try {
+      await shell.serve();
+      expect(await shell.end("SIGTERM")).toBeNull();
+      await shell.serve();
+      expect(await shell.stands()).toBe(true);
+      expect(await shell.end("SIGTERM")).toBe(0);
+    } finally {
+      await shell.close();
+    }
+  });
+  it("has no place when it ended, or never took one", async () => {
+    const [ended, idle] = [shellOf("ended", "process.exit(3);"), shellOf("idle", "setInterval(() => {}, 1000);")];
+    try {
+      await Promise.all([ended.serve(), idle.serve()]);
+      expect(await ended.stands()).toBe(false);
+      expect(await idle.stands(200)).toBe(false);
+    } finally {
+      await Promise.all([ended.close(), idle.close()]);
+    }
+  });
 });

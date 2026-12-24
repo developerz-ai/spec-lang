@@ -27,10 +27,10 @@ use crate::project::file_of;
 use crate::{Overlay, Project};
 use part::{Kind, Parts, note_of};
 use refused::{error, syntax, texts};
-use spec_lang_diag::Diag;
+use spec_lang_diag::{Diag, Severity};
 use spec_lang_ledger::Lock;
 use spec_lang_syntax::ast::Tail;
-use spec_lang_syntax::{FileId, Span, ast, format};
+use spec_lang_syntax::{FileId, SourceMap, Span, ast, format};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use step::{Act, Spot, Step};
@@ -41,7 +41,7 @@ pub(crate) use named::give;
 pub use outcome::{Accepted, Came, Changed, Changes, Edited, Made, Others, Rerun, accept, edit};
 pub(crate) use refused::written;
 pub use refused::{Current, Refused};
-pub use request::{Change, Edit, OPS, Place, Request};
+pub use request::{Change, Edit, OPS, Place, Request, Rewrite};
 pub use taken::Taken;
 
 /// The texts a request gives a project.
@@ -62,6 +62,9 @@ pub fn propose(project: &Project, unwritten: &Overlay, request: &Request) -> Res
     let tree = Tree::of(&project.texts(unwritten));
     fresh::fresh(project, unwritten, &tree, request)?;
     let refused = |errors: Vec<Diag>| Refused::new(errors, texts(request));
+    if !request.rewrites.is_empty() {
+        return rewritten(project, unwritten, &tree, request);
+    }
     if let Some(why) = nothing_with(request) {
         return Err(why);
     }
@@ -87,6 +90,24 @@ pub fn propose(project: &Project, unwritten: &Overlay, request: &Request) -> Res
     }
     edits.retain(|path, text| path == lock || project.on_disk(path) != text.as_ref());
     Ok(Proposal { edits, targets: maker.targets, reworded: maker.reworded, follow: called.follow })
+}
+
+/// The files that `request` rewrites, laid out. Every declaration is one that it may change.
+fn rewritten(project: &Project, unwritten: &Overlay, tree: &Tree, request: &Request) -> Result<Proposal, Refused> {
+    let mut edits = unwritten.clone();
+    for (path, Rewrite { from, to }) in &request.rewrites {
+        if project.as_it_is(unwritten, path) != *from {
+            let why = format!("{} is not what it was when this was offered: ask again", path.display());
+            return Err(Refused::new(vec![Diag::new(Severity::Error, "E-STALE", why)], SourceMap::new()));
+        }
+        // A text that does not parse stays as it is.
+        let laid_out = to.as_ref().filter(|_| path != Path::new(Lock::FILE)).and_then(|to| format(FileId(0), to).ok());
+        edits.insert(path.clone(), laid_out.or_else(|| to.clone()));
+    }
+    edits.retain(|path, text| path == Path::new(Lock::FILE) || project.on_disk(path) != text.as_ref());
+    let names = |tree: &Tree| tree.decls().into_iter().map(|(_, name)| name).collect::<BTreeSet<_>>();
+    let targets: BTreeSet<String> = names(tree).into_iter().chain(names(&Tree::of(&project.texts(&edits)))).collect();
+    Ok(Proposal { edits, reworded: targets.clone(), targets, follow: BTreeSet::new() })
 }
 
 /// A text of nothing in the place of something is most likely meant to take it out.

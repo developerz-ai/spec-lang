@@ -1,0 +1,65 @@
+# A release that a person has published goes on to npm and to the Homebrew tap, each only once the owner has switched it on:
+#
+#   npm   the variable PUBLISH_NPM is `true`, and npm trusts this workflow for each package (npmjs.com, Trusted publishing)
+#   tap   the variable HOMEBREW_TAP names the repository, like `developerz-ai/homebrew-tap`, and the secret HOMEBREW_TAP_KEY is
+#         a deploy key that may write to it
+#
+# scripts/release/README.md says what to do for each. Switched off, the job says so and is green.
+name: publish
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+concurrency:
+  group: publish-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event.release.tag_name }}
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  npm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # npm asks GitHub which workflow this is; there is no password
+    steps:
+      - if: vars.PUBLISH_NPM != 'true'
+        run: echo "::notice title=not published to npm::The variable PUBLISH_NPM is not true. scripts/release/README.md, npm."
+      - if: vars.PUBLISH_NPM == 'true'
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.tgz'
+          for package in *.tgz; do
+            gh attestation verify "$package" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
+          done
+          # What it depends on first: whoever installs it in between would get no program.
+          for package in spec-lang-*-*-*.tgz "spec-lang-${TAG#v}.tgz"; do npm publish "./$package" --access public --provenance; done
+
+  tap:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: homebrew
+    permissions:
+      contents: read
+    steps:
+      - if: vars.HOMEBREW_TAP == ''
+        run: echo "::notice title=not in Homebrew::The variable HOMEBREW_TAP is not set. scripts/release/README.md, Homebrew."
+      - if: vars.HOMEBREW_TAP != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.HOMEBREW_TAP }}
+          ssh-key: ${{ secrets.HOMEBREW_TAP_KEY }}
+          persist-credentials: true # it pushes
+      - if: vars.HOMEBREW_TAP != ''
+        run: |
+          mkdir -p Formula
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern spec-lang.rb --dir Formula --clobber
+          git add Formula/spec-lang.rb
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "spec-lang ${TAG#v}"
+          git push

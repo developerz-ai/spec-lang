@@ -14,25 +14,20 @@ export const lost: bigint = -100000n;
 
 /** fn price (chess/search.slg:15): in hundredths of a pawn; the king has no price, it is never taken */
 export function price(k: board.Kind): bigint {
-  if (k.kind === "Pawn") {
-    return 100n;
+  switch (k.kind) {
+    case "Pawn":
+      return 100n;
+    case "Knight":
+      return 320n;
+    case "Bishop":
+      return 330n;
+    case "Rook":
+      return 500n;
+    case "Queen":
+      return 900n;
+    case "King":
+      return 0n;
   }
-  if (k.kind === "Knight") {
-    return 320n;
-  }
-  if (k.kind === "Bishop") {
-    return 330n;
-  }
-  if (k.kind === "Rook") {
-    return 500n;
-  }
-  if (k.kind === "Queen") {
-    return 900n;
-  }
-  if (k.kind === "King") {
-    return 0n;
-  }
-  return rt.noMatch();
 }
 
 /** fn middle (chess/search.slg:25): 0 on the edge, 3 on the four squares in the middle */
@@ -45,28 +40,23 @@ export function middle(s: bigint): bigint {
 
 /** fn place (chess/search.slg:33): pieces want the middle, pawns want the last rank, and the king wants neither while there is a queen to fear */
 export function place(k: board.Kind, s: bigint, side: board.Side): bigint {
-  if (k.kind === "Pawn") {
-    return rt.add(
-      rt.mul(6n, side.kind === "White" ? board.rankOf(s) : rt.sub(7n, board.rankOf(s))),
-      rt.mul(4n, middle(s)),
-    );
+  switch (k.kind) {
+    case "Pawn":
+      return rt.add(
+        rt.mul(6n, side.kind === "White" ? board.rankOf(s) : rt.sub(7n, board.rankOf(s))),
+        rt.mul(4n, middle(s)),
+      );
+    case "Knight":
+      return rt.mul(12n, middle(s));
+    case "Bishop":
+      return rt.mul(8n, middle(s));
+    case "Rook":
+      return rt.mul(2n, middle(s));
+    case "Queen":
+      return rt.mul(3n, middle(s));
+    case "King":
+      return rt.mul(-10n, middle(s));
   }
-  if (k.kind === "Knight") {
-    return rt.mul(12n, middle(s));
-  }
-  if (k.kind === "Bishop") {
-    return rt.mul(8n, middle(s));
-  }
-  if (k.kind === "Rook") {
-    return rt.mul(2n, middle(s));
-  }
-  if (k.kind === "Queen") {
-    return rt.mul(3n, middle(s));
-  }
-  if (k.kind === "King") {
-    return rt.mul(-10n, middle(s));
-  }
-  return rt.noMatch();
 }
 
 /** fn weigh (chess/search.slg:43): what the men on the board are worth to the side to move, less what the other side's are */
@@ -75,7 +65,7 @@ export function weigh(p: chessPosition.Position): bigint {
   return rt.sumBy(p.board.keys(), (s: bigint) => {
     const piece = p.board.at(s);
     const points = rt.add(price(piece.kind), place(piece.kind, s, piece.side));
-    return rt.equal(piece.side, p.turn) ? points : rt.neg(points);
+    return piece.side.kind === p.turn.kind ? points : rt.neg(points);
   });
 }
 
@@ -85,21 +75,16 @@ export function gain(p: chessPosition.Position, m: moves.Move): bigint {
   const subject = p.board.get(m.to);
   if (subject.kind === "none") {
     taken = 0n;
-  } else if (subject.kind === "Some") {
+  } else {
     const piece = subject.value;
     taken = rt.sub(rt.mul(10n, price(piece.kind)), price(p.board.at(m.from).kind));
-  } else {
-    rt.noMatch();
   }
   const subject2 = m.promotion;
   if (subject2.kind === "none") {
     return taken;
   }
-  if (subject2.kind === "Some") {
-    const kind = subject2.value;
-    return rt.add(taken, price(kind));
-  }
-  return rt.noMatch();
+  const kind = subject2.value;
+  return rt.add(taken, price(kind));
 }
 
 /** fn eager (chess/search.slg:61): the dearest prize for the cheapest man first: the sooner a good move is seen, the more can be left out */
@@ -129,7 +114,7 @@ export function value(p: chessPosition.Position, depth: bigint, low: bigint, hig
     return quietValue(p, low, high);
   }
   const choices = moves.legal(p);
-  if (BigInt(choices.length) === 0n) {
+  if (choices.length === 0) {
     return chessPosition.inCheck(p.board, p.turn) ? rt.sub(lost, depth) : 0n;
   }
   const order = eager(p, choices);
@@ -152,7 +137,7 @@ export function worth(p: chessPosition.Position, depth: bigint): bigint {
 /** fn best (chess/search.slg:99): the first of the best moves, in the order they are looked at; none when there is no move */
 export function best(p: chessPosition.Position, depth: bigint): rt.Option<moves.Move> {
   rt.check(chessPosition.Position, p, "argument `p`");
-  let chosen: rt.Option<moves.Move> = rt.check(rt.option(moves.Move), rt.none);
+  let chosen: rt.Option<moves.Move> = rt.none;
   let most: bigint = 2n * lost;
   for (const m of eager(p, moves.legal(p))) {
     const v = rt.neg(value(moves.after(p, m), depth - 1n, 2n * lost, rt.neg(most)));

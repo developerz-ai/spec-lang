@@ -6,6 +6,11 @@ fn mismatch(msg: &str) -> Halt {
     stop("E-TYPE-MISMATCH", msg)
 }
 
+/// The number that a shell writes in digits, and a `-` before them.
+pub fn read(text: &str) -> Option<Int> {
+    text.parse().ok().filter(|_| !text.starts_with('+'))
+}
+
 pub fn add(a: Int, b: Int) -> R<Int> {
     a.checked_add(b).ok_or_else(overflow)
 }

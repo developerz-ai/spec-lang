@@ -2,7 +2,7 @@
 
 use crate::code;
 use crate::file::HEADER;
-use spec_lang_lir::program::Pattern;
+use spec_lang_lir::{Automaton, Lir, Pattern};
 
 pub(crate) fn file(patterns: &[Pattern]) -> String {
     let added: Vec<String> = patterns.iter().map(one).collect();
@@ -13,12 +13,35 @@ pub(crate) fn file(patterns: &[Pattern]) -> String {
 }
 
 fn one(p: &Pattern) -> String {
+    let [classes, rows, ends] = table(&p.automaton);
+    code::call("Spec::Patterns.add", &[code::string(&p.text), classes, rows, ends]).s
+}
+
+/// The classes, the next states and the states a text may end in.
+fn table(of: &Automaton) -> [String; 3] {
     let numbers = |row: &[u16]| format!("[{}]", row.iter().map(u16::to_string).collect::<Vec<_>>().join(", "));
-    let classes: Vec<String> =
-        p.automaton.classes.iter().map(|(lo, hi, class)| format!("[{lo}, {hi}, {class}]")).collect();
-    let rows: Vec<String> = p.automaton.next.iter().map(|row| numbers(row)).collect();
-    let ends: Vec<String> =
-        p.automaton.accept.iter().enumerate().filter(|(_, ends)| **ends).map(|(state, _)| state.to_string()).collect();
-    let table = |items: &[String]| code::list("", "[", items, "]");
-    code::call("Spec::Patterns.add", &[code::string(&p.text), table(&classes), table(&rows), table(&ends)]).s
+    let classes = of.classes.iter().map(|(lo, hi, class)| format!("[{lo}, {hi}, {class}]")).collect();
+    let rows = of.next.iter().map(|row| numbers(row)).collect();
+    let ends = of.accept.iter().enumerate().filter(|(_, ends)| **ends).map(|(state, _)| state.to_string()).collect();
+    [classes, rows, ends].map(|items: Vec<String>| code::list("", "[", &items, "]"))
+}
+
+/// What each claim that asks a pattern leaves of all texts: for the draws of the checks.
+pub(crate) fn leaves(lir: &Lir) -> String {
+    let mut out = String::new();
+    for (i, claim) in lir.claims.iter().enumerate() {
+        let Some(texts) = &claim.texts else { continue };
+        let pattern = match lir.patterns.iter().position(|p| p.automaton == texts.table) {
+            Some(at) => format!("Spec::Patterns.at({at})"),
+            None => {
+                let [classes, rows, ends] = table(&texts.table);
+                code::call("Spec::Pattern.new", &["\"\"".into(), classes, rows, ends]).s
+            }
+        };
+        let mut args = vec![i.to_string(), pattern, format!("least: {}", texts.least)];
+        args.extend(texts.most.map(|most| format!("most: {most}")));
+        out.push_str(&code::call("Spec::Testing.leaves", &args).s);
+        out.push('\n');
+    }
+    out
 }

@@ -23,7 +23,7 @@ export const opening = rt.lazy((): chessPosition.Position => fen.read(fen.openin
 
 /** fn line (chess/game.slg:21): every position of the game, the one on the board last */
 export function line(w: World): readonly chessPosition.Position[] {
-  return [...w.past.map((it: Ply) => it.before), ...[w.current]];
+  return [...w.past.map((it: Ply) => it.before), w.current];
 }
 
 /** fn verdict (chess/game.slg:24) */
@@ -33,10 +33,7 @@ export function verdict(w: World): ending.Verdict {
     const claim = subject.value;
     return ending.Verdict.make("Draw", [claim]);
   }
-  if (subject.kind === "none") {
-    return ending.judge(line(w));
-  }
-  return rt.noMatch();
+  return ending.judge(line(w));
 }
 
 /** fn choices (chess/game.slg:29): what the side to move may play; nothing once the game is over */
@@ -68,7 +65,7 @@ export function play(w: World, move: moves.Move): null {
 /** rule take_back (chess/game.slg:48): the last move never happened; what it ended is open again, a claimed draw too */
 export function takeBack(w: World): null {
   return rt.atomic(w, () => {
-    if (!(BigInt(w.past.length) > 0n)) rt.fail("NothingToTakeBack");
+    if (w.past.length <= 0) rt.fail("NothingToTakeBack");
     w.current = rt.last(w.past).before;
     const item: bigint = BigInt(w.past.length) - 1n;
     w.past = rt.removeAt(w.past, item);

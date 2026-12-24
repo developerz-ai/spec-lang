@@ -19,6 +19,13 @@ module Spec
       unit, size = UNITS.find { |_, nanoseconds| (time % nanoseconds).zero? }
       "#{time / size}#{unit}"
     end
+
+    # The time of `90s`.
+    def self.read(text)
+      _, count, unit = */\A(-?\d+)([a-z]+)\z/.match(text)
+      time = Integer(count, 10) * UNITS[unit] if UNITS.key?(unit)
+      time if time && Ints.fits?(time)
+    end
   end
 
   module Dates
@@ -33,6 +40,14 @@ module Spec
     # `2026-12-23`.
     def self.text(days) = at(days).strftime("%Y-%m-%d")
 
+    # The day of `2026-12-23`, when the calendar has it.
+    def self.read(text)
+      return unless text.match?(/\A\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])\z/)
+
+      days = ::Time.utc(*text.split("-").map { |n| Integer(n, 10) }).to_i / DAY
+      days if ALL.cover?(days) && self.text(days) == text
+    end
+
     def self.year(days) = at(days).year
     def self.month(days) = at(days).month
     def self.day(days) = at(days).day
@@ -42,13 +57,13 @@ module Spec
   end
 
   class Type
-    TIME = Scalar.new(:time, "a Time", Integer) { |value| Times.text(value) }
+    TIME = Scalar.new(:time, "a Time", Integer, words: Times) { |value| Times.text(value) }
 
     # A day that the calendar has.
     class Day < Scalar
       def reject(value) = super || (Dates::ALL.cover?(value) ? nil : "the calendar has no such day")
     end
 
-    DATE = Day.new(:date, "a Date", Integer) { |value| "date\"#{Dates.text(value)}\"" }
+    DATE = Day.new(:date, "a Date", Integer, words: Dates) { |value| "date\"#{Dates.text(value)}\"" }
   end
 end

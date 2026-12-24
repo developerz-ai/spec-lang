@@ -1,8 +1,10 @@
 // `Regex`: patterns over text, compiled to tables when the program was. The answer is the same in every language the
 // program is printed in, and a text is read once.
-#pragma once
+#ifndef RT_PATTERN_HPP
+#define RT_PATTERN_HPP
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -28,6 +30,9 @@ struct Pattern {
   std::span<const bool> accept;
 };
 
+// The class of a code point; none where it is in no match.
+std::optional<std::uint16_t> class_of(const Pattern& pattern, char32_t c);
+
 // One of the program's patterns: equal and ordered as their texts are.
 class Regex {
  public:
@@ -51,3 +56,5 @@ class Regex {
 };
 
 }  // namespace rt
+
+#endif  // RT_PATTERN_HPP

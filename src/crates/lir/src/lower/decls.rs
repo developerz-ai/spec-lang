@@ -8,6 +8,7 @@ use crate::program::*;
 use crate::ty::{ClaimId, LTy};
 use spec_lang_ir as ir;
 use spec_lang_ir::{ConstId, EventId, FnId, RuleId, RuleKind, StateId, TypeId};
+use spec_lang_syntax::Span;
 
 /// Fields of a record or variant: types, checks and defaults (closed expressions).
 fn fields<'p>(low: &mut Lowerer<'p>, decl: &str, fs: &'p [ir::Field]) -> R<Vec<Field>> {
@@ -77,12 +78,18 @@ pub(super) fn lower_claim(low: &mut Lowerer<'_>, id: ClaimId) -> R<Claim> {
         (s.src, s.self_ty.clone(), s.of.args.iter().map(|a| spec_lang_types::arg(prog, a, &[])).collect())
     };
     low.targs = targs;
+    let whole = ir::Ty::Where(Box::new(src.self_ty.clone()), low.claims[id.index()].of.clone());
+    let texts = match prog.fitting(&whole) {
+        Some(ir::Patterned::Texts(texts)) => Some(texts),
+        // The check stage lets no type through that is empty.
+        Some(ir::Patterned::Nothing) | None => None,
+    };
     let text = prog.snippet(src.expr.span).to_string();
     let decl = format!("{}: claim `{text}`", prog.module(src.module).name);
     let mut t = Code::new(low, decl);
     t.bind("self", self_ty.clone());
     let body = t.expr(&src.expr)?;
-    Ok(Claim { module: src.module, self_ty, body, text })
+    Ok(Claim { module: src.module, self_ty, body, text, texts })
 }
 
 pub(super) fn lower_const(low: &mut Lowerer<'_>, id: ConstId) -> R<Const> {
@@ -256,15 +263,21 @@ pub(super) fn lower_fn(low: &mut Lowerer<'_>, id: FnId) -> R<Func> {
         olds: contracts.olds,
         uses: d.uses.clone(),
         budget: Budget::default(),
-        memo: None,
+        memo: d.memo.filter(|_| !template).map(|m| m.size),
     })
 }
 
 /// `core.crash()` as the call that a step of a trace is: it changes nothing, and nobody makes it.
 pub(super) fn crash(low: &mut Lowerer<'_>) -> Rule {
     let d = low.prog.rule(low.prog.core.ids.crash);
+    let info = low.info(&d.info);
+    nothing(info, d.info.span)
+}
+
+/// A rule that does nothing.
+fn nothing(info: Info, span: Span) -> Rule {
     Rule {
-        info: low.info(&d.info),
+        info,
         params: Vec::new(),
         result: LTy::Unit,
         result_check: None,
@@ -273,7 +286,7 @@ pub(super) fn crash(low: &mut Lowerer<'_>) -> Rule {
         guards: Vec::new(),
         replay: None,
         pre: Vec::new(),
-        body: Body::Expr(Expr::new(ExprKind::Unit, LTy::Unit, d.info.span)),
+        body: Body::Expr(Expr::new(ExprKind::Unit, LTy::Unit, span)),
         post: Vec::new(),
         olds: Vec::new(),
         uses: Vec::new(),
@@ -313,6 +326,9 @@ pub(super) fn lower_rule<'p>(low: &mut Lowerer<'p>, id: RuleId) -> R<Rule> {
     let d = prog.rule(id);
     refuse::rule(d)?;
     let info = low.info(&d.info);
+    if is_template(low, &d.generics) {
+        return Ok(Rule { kind: d.kind, body: Body::Template, ..nothing(info, d.info.span) });
+    }
     let gives = low.gives(id)?;
     let mut t = Code::new(low, info.qualified.clone());
     if let (Some(_), ir::Body::Foreign(f)) = (&gives, &d.body) {

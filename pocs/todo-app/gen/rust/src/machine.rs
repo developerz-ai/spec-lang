@@ -389,6 +389,9 @@ impl Show for Out {
 /// A step's reply: the rule's value or its refusal.
 pub type Reply = rt::trace::Reply<Out>;
 
+/// The world at a moment of a trace.
+pub type Moment = rt::trace::Moment<World>;
+
 /// One step of a trace: the call, its reply, the world before and after.
 pub type Step = rt::trace::Step<Event, Out, World>;
 

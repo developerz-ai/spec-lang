@@ -1,0 +1,20 @@
+parse   ok       1 file
+check   error    2 errors
+  error[E-EFFECT-KIND]: a fn cannot have the effect `clock.read`: take the value as a parameter
+    --> <dir>/main.slg:4:4-4:11  in main.is_late
+    |
+  4 | fn is_late(loan: Loan) -> Bool = loan.due < now(); //~ E-EFFECT-KIND
+    |    ^^^^^^^
+     = expected a fn: state and what a library's handler reads, found clock.read
+     = edit: insert `, at: Time` at 4:22
+     = edit: replace `now()` with `at`
+     = edit: insert `, at: now()` at 9:57
+  error[E-EFFECT-KIND]: a fn cannot have the effect `clock.read`: take the value as a parameter
+    --> <dir>/main.slg:6:4-6:10  in main.is_day
+    |
+  6 | fn is_day() -> Bool = 8h <= now() < 20h; //~ E-EFFECT-KIND
+    |    ^^^^^^
+     = expected a fn: state and what a library's handler reads, found clock.read
+     = edit: insert `at: Time` at 6:11
+     = edit: replace `now()` with `at`
+     = edit: insert `now()` at 8:15

@@ -144,7 +144,7 @@ export function slideX(at: geom.Vec3, v: bigint, solids: readonly model.Solid[])
   }
   const next = body(geom.Vec3.with(at, { x: rt.add(at.x, v) }));
   const hits = solids.filter((s: model.Solid) => geom.overlaps(next, s.box));
-  if (BigInt(hits.length) === 0n) {
+  if (hits.length === 0) {
     return Axis.make([rt.add(at.x, v), v]);
   }
   if (v > 0n) {
@@ -173,7 +173,7 @@ export function slideZ(at: geom.Vec3, v: bigint, solids: readonly model.Solid[])
   }
   const next = body(geom.Vec3.with(at, { z: rt.add(at.z, v) }));
   const hits = solids.filter((s: model.Solid) => geom.overlaps(next, s.box));
-  if (BigInt(hits.length) === 0n) {
+  if (hits.length === 0) {
     return Axis.make([rt.add(at.z, v), v]);
   }
   if (v > 0n) {
@@ -199,7 +199,7 @@ export function fall(at: geom.Vec3, v: bigint, solids: readonly model.Solid[], t
   rt.check(geom.Vec3, at, "argument `at`");
   const next = body(geom.Vec3.with(at, { y: rt.add(at.y, v) }));
   const hits = solids.filter((s: model.Solid) => geom.overlaps(next, s.box));
-  if (BigInt(hits.length) > 0n && v > 0n) {
+  if (hits.length > 0 && v > 0n) {
     return Fall.make([
       rt.min(
         hits.map((it: model.Solid) => it.box.lo.y),
@@ -210,7 +210,7 @@ export function fall(at: geom.Vec3, v: bigint, solids: readonly model.Solid[], t
       rt.none,
     ]);
   }
-  if (BigInt(hits.length) > 0n) {
+  if (hits.length > 0) {
     return Fall.make([
       rt.max(
         hits.map((it: model.Solid) => it.box.hi.y),
@@ -224,7 +224,7 @@ export function fall(at: geom.Vec3, v: bigint, solids: readonly model.Solid[], t
   const catching = tops.filter(
     (p: Placed) => v < 0n && geom.over(body(at), p.box) && at.y >= p.box.hi.y && rt.add(at.y, v) < p.box.hi.y,
   );
-  if (BigInt(catching.length) === 0n) {
+  if (catching.length === 0) {
     return Fall.make([rt.add(at.y, v), v, false, rt.none]);
   }
   const top = rt.max(

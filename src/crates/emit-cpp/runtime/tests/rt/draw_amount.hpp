@@ -1,6 +1,7 @@
 // The draws of decimals and money. They lean on the numbers a program mentions and on the amounts it holds, whatever
 // their digits and their currency.
-#pragma once
+#ifndef RT_DRAW_AMOUNT_HPP
+#define RT_DRAW_AMOUNT_HPP
 
 #include <array>
 
@@ -92,3 +93,5 @@ inline Exact draw_exact(Rng& rng, const Known<Exact>& known) {
 }
 
 }  // namespace rt::test
+
+#endif  // RT_DRAW_AMOUNT_HPP

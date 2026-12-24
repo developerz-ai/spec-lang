@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A vulnerability
+    url: https://github.com/developerz-ai/spec-lang/security/advisories/new
+    about: Privately, please. SECURITY.md says what counts.
+  - name: What runs today, form by form
+    url: https://github.com/developerz-ai/spec-lang/blob/main/docs/idea/README.md#what-runs
+    about: A form that is listed as refused is known to be missing.

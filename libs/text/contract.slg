@@ -1,5 +1,5 @@
-// Parts of a `Text` by position. A position counts code points from 0, as `size`, `take` and `drop` do; what lies past
-// the end of a text is not there, and asking for it gives what there is.
+// Parts of a `Text`, and what is written in one. A position counts code points from 0, as `size`, `take` and `drop` do;
+// what lies past the end of a text is not there, and asking for it gives what there is.
 
 type Count = Int where self >= 0;
 
@@ -9,3 +9,34 @@ pub fn slice(t: Text, at: Count, size: Count) -> Text = t.drop(at).take(size);
 @why("one edit of a text: `cut` code points go at `at`, and `add` stands in their place")
 pub fn splice(t: Text, at: Count, cut: Count = 0, add: Text = "") -> Text =
   "{t.take(at)}{add}{t.drop(at + cut)}";
+
+@why("one letter after the other, each a text of one code point: what a loop over a text goes over")
+pub fn chars(t: Text) -> List[Text] = (0..<t.size).map(at => t.drop(at).take(1));
+
+@why("whether a text ends so; `starts_with` is a member")
+pub fn ends_with(t: Text, end: Text) -> Bool =
+  t.size >= end.size and t.drop(t.size - end.size) == end;
+
+@why("the lines of a file; the line break at its end begins no line")
+pub fn lines(t: Text) -> List[Text] = {
+  let all = t.replace("\u{D}\n", "\n").split("\n");
+  return if all.last == "" then all.take(all.size - 1) else all;
+}
+
+const digits: List[Text] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+
+@why("a whole number as it is written, digits and at most a `-` before them; `none` is what is no number, and what is past the ends of an `Int`")
+pub fn int(t: Text) -> Option[Int] = {
+  let is_less = t.starts_with("-");
+  let written = if is_less then t.drop(1) else t;
+  if not written.matches(re"\d+") { return none; }
+  let zeros = chars(written).position(c => c != "0") else written.size;
+  let number = written.drop(zeros);
+  let end =
+    if is_less then "170141183460469231731687303715884105728"
+    else "170141183460469231731687303715884105727";
+  if number.size > end.size or number.size == end.size and number > end { return none; }
+  // Added up on its own side of zero, for the least `Int` has no opposite.
+  let read = chars(number).map(c => digits.position(d => d == c) else 0);
+  return Some(read.fold(0, (all, d) => all * 10 + (if is_less then 0 - d else d)));
+}

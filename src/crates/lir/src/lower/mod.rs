@@ -25,7 +25,7 @@ use crate::eval::{Env, Machine};
 use crate::expand::{Tick, expand};
 use crate::node::{Expr, ExprKind, Via};
 use crate::program::*;
-use crate::ty::{ClaimId, DTy, LTy};
+use crate::ty::{ClaimId, DTy, GenericArg, LTy};
 use crate::walk::exprs;
 use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
@@ -57,6 +57,7 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
         flat: flat_names(prog),
         owned: owned::types(prog),
         ticks: Vec::new(),
+        sizeless: None,
     };
     let own = prog.core.ids;
     let mut types = each(&mut errors, own.first_type.index(), |i| decls::lower_type(&mut low, ir::TypeId(i)));
@@ -64,8 +65,10 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
     let mut states = each(&mut errors, prog.states.len(), |i| decls::lower_state(&mut low, StateId(i)));
     states.append(&mut low.ledgers());
     let mut fns = each(&mut errors, own.first_fn.index(), |i| decls::lower_fn(&mut low, FnId(i)));
+    let may_crash = prog.laws.iter().any(|l| checks::traces_crash(prog, l));
+    low.instances.first_rule = own.first_rule.0 + u32::from(may_crash);
     let mut rules = each(&mut errors, own.first_rule.index(), |i| decls::lower_rule(&mut low, RuleId(i)));
-    if prog.laws.iter().any(|l| checks::traces_crash(prog, l)) {
+    if may_crash {
         // A step of a trace can be one. Behind the program's rules it has the number that it has in the source's tree.
         if own.crash == own.first_rule {
             rules.push(decls::crash(&mut low));
@@ -91,23 +94,35 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
     });
     // Claims and what is made on demand come last: lowering one can name another.
     let mut claims = Vec::new();
-    let (mut claim, mut ty, mut func) = (0, 0, 0);
+    let (mut claim, mut ty, mut func, mut rule) = (0, 0, 0, 0);
     loop {
-        if claim < low.claims.len() {
+        let at = if claim < low.claims.len() {
+            let of = low.claims[claim].src.expr.span;
             keep(&mut errors, &mut claims, decls::lower_claim(&mut low, ClaimId(id32(claim))));
             claim += 1;
+            of
         } else if let Some((of, args)) = low.instances.types.get(ty).cloned() {
             low.targs = args;
             errors.extend(refuse::word(prog, DeclRef::Type(of)));
             keep(&mut errors, &mut types, decls::lower_type(&mut low, of));
             ty += 1;
+            prog.ty(of).info.name_span
         } else if let Some((of, args)) = low.instances.fns.get(func).cloned() {
             low.targs = args;
             errors.extend(refuse::word(prog, DeclRef::Fn(of)));
             keep(&mut errors, &mut fns, decls::lower_fn(&mut low, of));
             func += 1;
+            prog.func(of).info.name_span
+        } else if let Some((of, args)) = low.instances.rules.get(rule).cloned() {
+            low.targs = args;
+            keep(&mut errors, &mut rules, decls::lower_rule(&mut low, of));
+            rule += 1;
+            prog.rule(of).info.name_span
         } else {
             break;
+        };
+        if let Some(what) = low.sizeless.take() {
+            errors.push(Diag::unsupported(at, what));
         }
         if low.instances.too_many() {
             errors.push(Diag::new(
@@ -158,7 +173,11 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
         queries,
         kernel: None,
         durations: Vec::new(),
-        patterns: Vec::new(),
+        patterns: prog
+            .patterns
+            .iter()
+            .map(|p| Pattern { text: p.text.clone(), automaton: p.automaton.clone() })
+            .collect(),
         kinds: Vec::new(),
         vias: vec![Vec::new()],
         option_type: prog.option_type,
@@ -310,6 +329,8 @@ pub(crate) struct Lowerer<'p> {
     pub(crate) instances: Instances,
     /// What the type parameters of the declaration being lowered stand for; none of a generic one, which is no body.
     pub(crate) targs: Vec<TypeArg>,
+    /// A size that an instance gave an array and none can have, as it is said.
+    pub(crate) sizeless: Option<String>,
     /// The types with a ledger.
     owned: Vec<ir::TypeId>,
     /// The triggers met so far that fall due by themselves.
@@ -337,12 +358,18 @@ impl<'p> Lowerer<'p> {
     pub(crate) fn info(&mut self, i: &ir::DeclInfo) -> Info {
         let prog = self.prog;
         let targs = self.targs.clone();
-        let args: Vec<LTy> = targs.iter().filter_map(|a| self.lty(a.ty()?)).collect();
+        let args: Vec<GenericArg> = targs.iter().filter_map(|a| self.generic_arg(a)).collect();
         let mut qualified = prog.qualified(i);
         if !args.is_empty() {
             let named = |d: DeclRef| prog.qualified(prog.info(d));
             let text = ir::TyText { p: prog, name: &named, claim: &str::to_string };
-            let written: Vec<String> = self.written_args().iter().filter_map(TyArg::ty).map(|t| text.ty(t)).collect();
+            let written = self.written_args();
+            let written = written.iter().filter_map(|a| match a {
+                TyArg::Ty(t) => Some(text.ty(t)),
+                TyArg::Size(n) => n.known().map(|n| n.to_string()),
+                TyArg::Dim(_) => None,
+            });
+            let written: Vec<String> = written.collect();
             qualified = format!("{qualified}[{}]", written.join(", "));
         }
         Info {
@@ -379,6 +406,7 @@ impl<'p> Lowerer<'p> {
             Ty::Time => DTy::Time,
             Ty::Date => DTy::Date,
             Ty::Url => DTy::Url,
+            Ty::Regex => DTy::Regex,
             Ty::Bytes => DTy::Bytes,
             Ty::Token => DTy::Token,
             Ty::Float => DTy::Float,
@@ -404,6 +432,10 @@ impl<'p> Lowerer<'p> {
             }
             Ty::Option(x) => DTy::Option(Box::new(self.dty(x))),
             Ty::List(x) => DTy::List(Box::new(self.dty(x))),
+            Ty::Array(x, _) => {
+                let size = if let LTy::Array(_, n) = self.erase(t) { n } else { 0 };
+                DTy::Array(Box::new(self.dty(x)), size)
+            }
             Ty::Set(x) => DTy::Set(Box::new(self.dty(x))),
             Ty::Map(k, v) => DTy::Map(Box::new(self.dty(k)), Box::new(self.dty(v))),
             Ty::Tuple(ts) => DTy::Tuple(ts.iter().map(|x| self.dty(x)).collect()),
@@ -426,7 +458,7 @@ impl<'p> Lowerer<'p> {
                 }
             }
             // `refuse::types` lets none of these through.
-            Ty::Regex | Ty::Data | Ty::RangeOf(_) | Ty::Replicated(..) | Ty::Atomic(_) | Ty::Array(..) => DTy::Unit,
+            Ty::Data | Ty::RangeOf(_) | Ty::Replicated(..) | Ty::Atomic(_) => DTy::Unit,
         }
     }
 

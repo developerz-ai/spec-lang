@@ -1,7 +1,7 @@
 //! Declarations every kind of file prints alike: a function with its parameters, its checks and its body, a parameter
 //! as data, and a call of a declaration with its arguments in an array.
 
-use crate::code::{Caller, Code, Sink, prec, thunk};
+use crate::code::{Caller, Code, Contracts, Sink, prec, thunk};
 use crate::names::{string_literal, template_part};
 use crate::out::Out;
 use spec_lang_lir::facts::Commit;
@@ -27,7 +27,9 @@ pub struct Function<'l> {
     pub fills: bool,
     /// Its first parameter is the world.
     pub world: bool,
-    pub guards: &'l [Guard],
+    /// Those asked before `@pre`, and those behind it.
+    pub guards: (&'l [Guard], &'l [Guard]),
+    pub contracts: Contracts<'l>,
     /// Where the results of its calls are kept: `@memo`.
     pub kept: Option<String>,
     pub caller: Caller,
@@ -70,20 +72,39 @@ impl<'l> Out<'_, 'l> {
         if f.fills {
             code.check_params(f.params, &names);
         }
-        f.guards.iter().for_each(|g| code.guard(g));
-        code.returns(f.result_check);
+        let (before_pre, after_pre) = f.guards;
+        before_pre.iter().for_each(|g| code.guard(g));
+        code.owes(&f.contracts);
+        // Every call owes its `@pre`, and is held to its types before that; a kept result spares the rest.
+        let owed = if f.contracts.pre.is_empty() { 0 } else { code.position() };
+        after_pre.iter().for_each(|g| code.guard(g));
+        code.before(&f.contracts);
+        let promises = !f.contracts.post.is_empty();
+        if !promises {
+            code.returns(f.result_check);
+        }
         match f.body {
+            Body::Expr(e) if promises => code.promised(&f.contracts, e, f.result, f.result_check),
             Body::Expr(e) => code.tail(e, Sink::Return),
             Body::Block(b) => code.tail_block(b),
             Body::Foreign => {
                 names.iter().for_each(|n| code.reads(n));
                 let foreign = code.out.foreign(f.info);
                 let call = format!("{}({foreign}, [{}]) as {result}", code.out.rt("foreign"), names.join(", "));
-                code.give(call, None);
+                if promises {
+                    code.promised_of(&f.contracts, call, f.result_check);
+                } else {
+                    code.give(call, None);
+                }
             }
         }
+        if f.contracts.again {
+            let body = code.take_since(owed);
+            let own = code.out.rt("ownCalls");
+            code.line(format!("return {own}({}, () => {{\n{body}\n}});", string_literal(f.contracts.of)));
+        }
         if let Some(kept) = &f.kept {
-            let body = code.take();
+            let body = code.take_since(owed);
             names.iter().for_each(|n| code.reads(n));
             code.line(format!("return {kept}([{}], () => {{\n{body}\n}});", names.join(", ")));
         }
@@ -131,7 +152,8 @@ impl<'l> Out<'_, 'l> {
     fn param_info(&mut self, params: &[Param], i: usize) -> String {
         let p = &params[i];
         let ty = self.declared_value(&p.check);
-        let closed = p.default.as_ref().filter(|d| self.plan.facts.expr(d).is_constant());
+        let is_closed = |d: &&Expr| self.plan.facts.expr(d).is_constant() && !self.plan.worlds.is_read_by(d);
+        let closed = p.default.as_ref().filter(is_closed);
         let default = if let Some(d) = closed {
             let value = Code::new(self, false).expr(d);
             format!(", default: {}", thunk(&value))
@@ -143,8 +165,9 @@ impl<'l> Out<'_, 'l> {
         };
         let name = string_literal(&p.name);
         let unseen = if let DTy::Unchecked(_) = p.check { ", unseen: true" } else { "" };
+        let owned = p.owned.map(|s| format!(", owned: {}", string_literal(self.plan.state(s)))).unwrap_or_default();
         format!(
-            "{{ name: {name}, type: {ty}, hasDefault: {}{default}{unseen}{} }}",
+            "{{ name: {name}, type: {ty}, hasDefault: {}{default}{owned}{unseen}{} }}",
             p.default.is_some(),
             labels(&p.labels)
         )
@@ -154,8 +177,12 @@ impl<'l> Out<'_, 'l> {
     pub fn applied(&mut self, callee: &str, world: bool, params: &[Param], fills: bool) -> String {
         let mut args: Vec<String> = world.then(|| "w".to_string()).into_iter().collect();
         for (i, p) in params.iter().enumerate() {
-            let absent = if fills && p.default.is_some() { " | undefined" } else { "" };
-            args.push(format!("a[{i}] as {}{absent}", self.type_text(&p.ty)));
+            let ty = self.type_text(&p.ty);
+            args.push(match &p.ty {
+                _ if !fills || p.default.is_none() => format!("a[{i}] as {ty}"),
+                LTy::Func(..) => format!("a[{i}] as ({ty}) | undefined"),
+                _ => format!("a[{i}] as {ty} | undefined"),
+            });
         }
         let (w, a) = (if world { "w" } else { "_w" }, if params.is_empty() { "_a" } else { "a" });
         format!("({w}, {a}) => {callee}({})", args.join(", "))
@@ -191,15 +218,6 @@ impl<'l> Code<'_, '_, 'l> {
         self.line(format!("if ({refused}) {fail};"));
         self.mark("guard", g.cond.span, from);
         self.assume(&g.cond, true);
-    }
-
-    /// Whether the condition says no: a failure while it is evaluated is one.
-    fn refused(&mut self, cond: &Expr) -> String {
-        if self.out.plan.facts.expr(cond).can_fail() {
-            let text = self.expr(cond);
-            return format!("!{}({})", self.out.rt("holds"), thunk(&text));
-        }
-        self.negation(cond).s
     }
 }
 

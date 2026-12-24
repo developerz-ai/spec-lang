@@ -1,0 +1,34 @@
+state votes: Map[Text, Int];
+state closed: Bool = false;
+
+@why("one vote each, and a mind may change")
+@guard(not closed else Closed)
+@guard(option in 1..=3 else NoSuchOption)
+@uses(votes[who].write, closed.read)
+pub rule vote(who: Text, option: Int) = {
+  votes[who] = option;
+}
+
+@why("who opened the poll ends it")
+@guard(who == "ana" else NotYours)
+@guard(not closed else Closed)
+@uses(closed.write)
+pub rule close(who: Text) = {
+  closed = true;
+}
+
+pub fn count(option: Int) -> Int = votes.values.filter(it == option).size;
+
+@why("of equals the smallest")
+@fails(NoVotes)
+pub fn winner() -> Int = {
+  if votes.size == 0 { fail NoVotes; }
+  return [1, 2, 3].max(count(it));
+}
+
+test the_smallest_of_equals = {
+  winner() -> fail NoVotes;
+  vote("ana", option: 3);
+  vote("bob", option: 2);
+  winner() -> 2;
+}

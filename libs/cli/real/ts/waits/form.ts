@@ -12,6 +12,7 @@ import {
   inOrder,
   layout,
   members,
+  named,
   OtherApp,
   quote,
   setStates,
@@ -89,8 +90,8 @@ export function formOf<W extends rt.Machine, V>(
       if (said === undefined) unfit("no lines");
       states.delete("lines");
       entries.delete("kernel");
-      setStates(own, entries, w);
-      setStates(kernel, states, w);
+      const read = [...named(own, entries), ...named(kernel, states)];
+      setStates(read, w);
       const live = living(waits, w);
       const known = (r: Living) => runs.some((k) => k.task === r.task && k.number === r.number);
       if (runs.length !== live.length || !live.every(known)) unfit("`code` does not have the runs that live");
@@ -115,14 +116,14 @@ function living<W>({ tasks }: rt.Waits<W>, w: W): readonly Living[] {
   });
 }
 
+const begun = new rt.TupleType([rt.text, rt.int]);
+
 /** `{"parcels.bring":["9f3c0a71d25be846",3]}`. */
 function codeOf(json: Json | undefined): readonly Living[] {
   if (json === undefined) return [];
   if (json.kind !== "object") unfit("`code` is not an object");
   return [...json.entries].map(([task, of]) => {
-    const [body, number] = of.kind === "array" && of.items.length === 2 ? of.items : [];
-    if (body?.kind !== "string" || number?.kind !== "number" || number.integer === undefined)
-      unfit("not a hash and a run");
-    return { task, body: body.value, number: number.integer };
+    const [body, number] = decode(begun, of) as readonly [string, bigint];
+    return { task, body, number };
   });
 }

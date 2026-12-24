@@ -5,14 +5,17 @@ pub mod atomic;
 pub mod json;
 pub mod lock;
 
+use crate::rt::Int;
 use crate::rt::app::{App, State};
-use crate::rt::data::{Data, Shape};
+use crate::rt::data::{Data, Shape, Ty};
 use crate::rt::law::lawful;
 use crate::rt::program::Program;
 use std::fmt;
 use std::fs;
 use std::io;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 #[derive(Debug)]
 pub enum StoreError {
@@ -24,6 +27,8 @@ pub enum StoreError {
     UnknownState(String),
     /// The store lacks a state the app stores.
     NoState(&'static str),
+    /// A run of a task lives that began with another body than this program has.
+    OtherVersion { run: Int, task: String },
     /// The store or its lock cannot be created or written.
     Unwritable,
     /// The world holds an `Int` beyond what the store carries, or a value nested deeper.
@@ -43,10 +48,21 @@ impl fmt::Display for StoreError {
             StoreError::Unreadable => f.write_str("unreadable"),
             StoreError::UnknownState(key) => write!(f, "unreadable: unknown state {}", named(key)),
             StoreError::NoState(key) => write!(f, "unreadable: no state {}", named(key)),
+            StoreError::OtherVersion { run, task } => {
+                write!(f, "run {run} of \"{task}\" was begun by another version of this program, which can finish it")
+            }
             StoreError::Unwritable => f.write_str("unwritable"),
             StoreError::Full => f.write_str("full"),
         }
     }
+}
+
+/// What tells a file from the one that replaces it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Mark {
+    inode: u64,
+    written: (i64, i64),
+    size: u64,
 }
 
 #[derive(Debug)]
@@ -67,7 +83,16 @@ impl Store {
     /// The lock beside the store, created if missing and never deleted.
     pub fn lock(&self, exclusive: bool) -> Result<lock::Lock, StoreError> {
         let mode = if exclusive { lock::Mode::Exclusive } else { lock::Mode::Shared };
-        lock::acquire(&atomic::sibling(&self.path, ".lock"), mode, lock::PATIENCE).map_err(|e| match e {
+        self.locked(".lock", mode, lock::PATIENCE)
+    }
+
+    /// The place of whoever sends the lines of what waits: `<path>.out.lock`.
+    pub fn sender(&self, patience: Duration) -> Result<lock::Lock, StoreError> {
+        self.locked(".out.lock", lock::Mode::Exclusive, patience)
+    }
+
+    fn locked(&self, suffix: &str, mode: lock::Mode, patience: Duration) -> Result<lock::Lock, StoreError> {
+        lock::acquire(&atomic::sibling(&self.path, suffix), mode, patience).map_err(|e| match e {
             lock::LockError::Contended => StoreError::Contended,
             lock::LockError::Unavailable(_) => StoreError::Unwritable,
         })
@@ -82,68 +107,96 @@ impl Store {
         }
     }
 
+    /// Which file it is, and when it was written: a replaced store is another one. `None` where there is none.
+    pub fn mark(&self) -> Option<Mark> {
+        let file = fs::metadata(&self.path).ok()?;
+        Some(Mark { inode: file.ino(), written: (file.mtime(), file.mtime_nsec()), size: file.size() })
+    }
+
     pub fn replace(&self, bytes: &[u8]) -> Result<(), StoreError> {
         atomic::replace(&self.path, bytes).map_err(|_| StoreError::Unwritable)
     }
 }
 
 /// The states in the order of the store: single values, then collections, each as declared.
-fn layout<P: Program>(app: &App<P>) -> Vec<&'static State> {
+pub fn layout(states: &'static [State]) -> Vec<&'static State> {
     let collection = |s: &&State| matches!(s.ty.shape, Shape::List(_) | Shape::Set(_) | Shape::Map(..));
-    let (collections, values): (Vec<_>, Vec<_>) = app.states.iter().partition(collection);
+    let (collections, values): (Vec<_>, Vec<_>) = states.iter().partition(collection);
     values.into_iter().chain(collections).collect()
+}
+
+/// The members of a document of version 1.
+pub fn entries(document: &json::Json) -> Result<&json::Members, StoreError> {
+    let members = document.members().ok_or(StoreError::Unreadable)?;
+    let version = json::member(members, "version").and_then(|v| json::decode(v, &VERSION));
+    if version == Some(Data::Int(1)) { Ok(members) } else { Err(StoreError::Unreadable) }
+}
+
+static VERSION: Ty = Ty { name: "version", shape: Shape::Int, range: None, admits: |_| true };
+
+/// Whether an object has these states and no others, beside what is there for the store itself: `own`.
+pub fn named(layout: &[&'static State], members: &json::Members, own: &[&str]) -> Result<(), StoreError> {
+    let unknown = |key: &&String| !own.contains(&key.as_str()) && layout.iter().all(|s| s.key != **key);
+    if let Some(key) = members.iter().map(|(key, _)| key).find(unknown) {
+        return Err(StoreError::UnknownState(key.clone()));
+    }
+    match layout.iter().find(|s| json::member(members, s.key).is_none()) {
+        Some(s) => Err(StoreError::NoState(s.key)),
+        None => Ok(()),
+    }
+}
+
+/// These states of an object that has them, each of its type.
+pub fn values(layout: &[&'static State], members: &json::Members) -> Result<Data, StoreError> {
+    let value = |s: &&'static State| {
+        let d = json::decode(json::member(members, s.key)?, s.ty)?;
+        (s.ty.admits)(&d).then_some((s.key, d))
+    };
+    layout.iter().map(value).collect::<Option<_>>().map(Data::Record).ok_or(StoreError::Unreadable)
+}
+
+/// `initial` with these states: a world of the program, whose laws hold of it.
+pub fn world_of<P: Program>(app: &App<P>, initial: P::World, states: &Data) -> Result<P::World, StoreError> {
+    (app.data_world)(initial, states).filter(lawful::<P>).ok_or(StoreError::Unreadable)
 }
 
 /// `initial` with the states of the store's bytes: exactly `version` (the integer 1) and those the app stores, each of
 /// its type.
 pub fn load<P: Program>(app: &App<P>, initial: P::World, bytes: &[u8]) -> Result<P::World, StoreError> {
-    let doc = json::Document::parse(bytes).ok_or(StoreError::Unreadable)?;
-    if doc.get("version", &VERSION) != Some(Data::Int(1)) {
-        return Err(StoreError::Unreadable);
-    }
-    let (layout, keys) = (layout(app), doc.keys());
-    if let Some(k) = keys.iter().find(|k| **k != "version" && layout.iter().all(|s| s.key != **k)) {
-        return Err(StoreError::UnknownState((*k).to_string()));
-    }
-    if let Some(s) = layout.iter().find(|s| !keys.contains(&s.key)) {
-        return Err(StoreError::NoState(s.key));
-    }
-    let mut states = Vec::new();
-    for s in layout {
-        let d = doc.get(s.key, s.ty).ok_or(StoreError::Unreadable)?;
-        if !(s.ty.admits)(&d) {
-            return Err(StoreError::Unreadable);
-        }
-        states.push((s.key, d));
-    }
-    let world = (app.data_world)(initial, &Data::Record(states)).ok_or(StoreError::Unreadable)?;
-    if !lawful::<P>(&world) {
-        return Err(StoreError::Unreadable);
-    }
-    Ok(world)
+    let document = json::parse(bytes).ok_or(StoreError::Unreadable)?;
+    let (layout, members) = (layout(app.states), entries(&document)?);
+    named(&layout, members, &["version"])?;
+    world_of(app, initial, &values(&layout, members)?)
 }
 
-static VERSION: crate::rt::data::Ty =
-    crate::rt::data::Ty { name: "version", shape: crate::rt::data::Shape::Int, range: None, admits: |_| true };
-
-/// The canonical bytes of a world: `version`, then the states the app stores; one line.
-pub fn dump<P: Program>(app: &App<P>, world: &P::World) -> Result<Vec<u8>, StoreError> {
-    let data = (app.world_data)(world);
-    let mut out = String::from("{\"version\":1");
-    for s in layout(app) {
+/// Writes these states of `data` as members of an object, each after a comma.
+pub fn members(out: &mut String, layout: &[&'static State], data: &Data) -> Result<(), StoreError> {
+    for s in layout {
         out.push(',');
-        json::text(&mut out, s.key);
+        json::text(out, s.key);
         out.push(':');
         let d = data.field(s.key).ok_or(StoreError::Unwritable)?;
-        json::encode(&mut out, d, s.ty).map_err(|json::Full| StoreError::Full)?;
+        json::encode(out, d, s.ty).map_err(|json::Full| StoreError::Full)?;
     }
-    out.push_str("}\n");
+    Ok(())
+}
+
+/// The bytes of a document with these members, each after a comma; one line.
+pub fn document(members: &str) -> Result<Vec<u8>, StoreError> {
+    let out = format!("{{\"version\":1{members}}}\n");
     if json::is_readable(&out) { Ok(out.into_bytes()) } else { Err(StoreError::Full) }
+}
+
+/// The canonical bytes of a world: the states that the app stores.
+pub fn dump<P: Program>(app: &App<P>, world: &P::World) -> Result<Vec<u8>, StoreError> {
+    let mut out = String::new();
+    members(&mut out, &layout(app.states), &(app.world_data)(world))?;
+    document(&out)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::json::{Document, encode};
+    use super::json::{decode, encode, member, parse};
     use super::{Store, StoreError, atomic, lock};
     use crate::rt::data::{Data, Shape, Ty};
     use std::fs;
@@ -151,6 +204,7 @@ mod tests {
     use std::time::Duration;
 
     static INT: Ty = Ty { name: "Int", shape: Shape::Int, range: None, admits: |_| true };
+    static TIME: Ty = Ty { name: "Time", shape: Shape::Time(|_| None), range: None, admits: |_| true };
     static TEXT: Ty = Ty { name: "Text", shape: Shape::Text, range: None, admits: |_| true };
     static ROW: Ty =
         Ty { name: "Row", shape: Shape::Record(&[("no", &INT), ("t", &TEXT)]), range: None, admits: |_| true };
@@ -175,7 +229,8 @@ mod tests {
     }
 
     fn read(text: &str, ty: &'static Ty) -> Option<Data> {
-        Document::parse(format!("{{\"x\":{text}}}").as_bytes())?.get("x", ty)
+        let document = parse(format!("{{\"x\":{text}}}").as_bytes())?;
+        decode(member(document.members()?, "x")?, ty)
     }
 
     #[test]
@@ -226,6 +281,19 @@ mod tests {
         }
         let mut out = String::new();
         assert!(encode(&mut out, &Data::Int((1 << 53) + 1), &INT).is_err());
+    }
+
+    #[test]
+    fn a_time_is_its_nanoseconds_in_a_string() {
+        let now = "1766448000000000001";
+        assert_eq!(read(&format!("\"{now}\""), &TIME), Some(Data::Time(1_766_448_000_000_000_001)));
+        assert_eq!(read("\"-5\"", &TIME), Some(Data::Time(-5)));
+        for bad in [now, "\"\"", "\"01\"", "\"-0\"", "\"+1\"", "\" 1\"", "\"1s\""] {
+            assert_eq!(read(bad, &TIME), None, "{bad}");
+        }
+        let mut out = String::new();
+        assert!(encode(&mut out, &Data::Time(1_766_448_000_000_000_001), &TIME).is_ok());
+        assert_eq!(out, format!("\"{now}\""));
     }
 
     #[test]

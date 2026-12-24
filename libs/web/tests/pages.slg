@@ -50,6 +50,16 @@ test in_pieces = {
   assert upto.pages(0) == [] and upto.pages(4) == [[1, 2], [3, 4]];
 }
 
+@access(by == ana else Forbidden)
+@page(2)
+pub query hers(by: Id[User]) -> List[Int] = Lamp.values.map(it.room).sort(it);
+
+test pieces_are_only_for_who_may_have_the_whole = {
+  for n in 1..=3 { Lamp.add(n); }
+  assert hers.pages(ana) == [[1, 2], [3]];
+  hers.pages(Id(2)) -> fail Forbidden;
+}
+
 law all_of_it_and_nothing_twice(all: List[Int], of: 1..=9) =
   web.pieces(all, of: of).flat_map(it) == all;
 

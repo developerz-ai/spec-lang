@@ -1,0 +1,32 @@
+parse   ok       1 file
+check   error    5 errors
+  error[E-TYPE-MISMATCH]: `matches` takes another type for `r`
+    --> <dir>/main.slg:3:43-3:51  in main.as_a_text body
+    |
+  3 | fn as_a_text(t: Text) -> Bool = t.matches("[a-z]+"); //~ E-TYPE-MISMATCH
+    |                                           ^^^^^^^^
+     = expected Regex, found Text
+     = edit: replace `"[a-z]+"` with `re"[a-z]+"`
+  error[E-TYPE-MISMATCH]: Regex has no `matches`
+    --> <dir>/main.slg:4:42-4:49  in main.the_other_way body
+    |
+  4 | fn the_other_way(t: Text) -> Bool = slug.matches(t); //~ E-TYPE-MISMATCH
+    |                                          ^^^^^^^
+  error[E-TYPE-MISMATCH]: Int has no `matches`
+    --> <dir>/main.slg:5:32-5:39  in main.no_text body
+    |
+  5 | fn no_text(n: Int) -> Bool = n.matches(slug); //~ E-TYPE-MISMATCH
+    |                                ^^^^^^^
+     = it has `abs`, `clamp`, `decimal`, `div`, `float`, `max`, `min`
+  error[E-TYPE-MISMATCH]: `+` does not apply to Regex
+    --> <dir>/main.slg:6:24-6:28  in main.joined body
+    |
+  6 | fn joined() -> Regex = slug + "x"; //~ E-TYPE-MISMATCH
+    |                        ^^^^
+     = expected a number, a Time, a Date, a List, a Set or Bytes, found Regex
+  error[E-TYPE-MISMATCH]: only values of one type compare
+    --> <dir>/main.slg:7:40-7:44  in main.like_a_text body
+    |
+  7 | fn like_a_text(t: Text) -> Bool = t == slug; //~ E-TYPE-MISMATCH
+    |                                        ^^^^
+     = expected Text, found Regex

@@ -41,7 +41,7 @@ impl Witness {
         out
     }
 
-    fn json(&self) -> Object {
+    pub(crate) fn json(&self) -> Object {
         let pairs = |all: &[(String, String)]| all.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect::<Object>();
         let differs = |(what, old, new): &(String, String, String)| {
             Object::new().set("what", what).set("old", old).set("new", new)
@@ -99,14 +99,14 @@ impl Retold {
 }
 
 impl Named {
-    fn json(&self) -> Object {
+    pub(crate) fn json(&self) -> Object {
         Object::new().set("decl", &self.decl).set("kind", &self.kind).set("at", &self.at)
     }
 }
 
 impl Compared {
     /// What was tried where no difference is shown.
-    fn tried(&self) -> String {
+    pub(crate) fn tried(&self) -> String {
         match (&self.why, self.runs, self.silent) {
             (Some(why), 0, _) => format!("not compared: {why}"),
             (Some(why), runs, silent) if silent >= runs => format!("not compared in {runs} runs: {why}"),
@@ -282,13 +282,13 @@ fn some(all: &Vec<String>) -> Option<Json> {
 }
 
 /// A piece of source inside a line or a cell of a table.
-fn code(text: &str) -> String {
+pub(crate) fn code(text: &str) -> String {
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ").replace('|', "\\|");
     if text.contains('`') { format!("`` {text} ``") } else { format!("`{text}`") }
 }
 
 /// Words of a program as text, whatever Markdown or HTML they would be.
-fn plain(text: &str) -> String {
+pub(crate) fn plain(text: &str) -> String {
     let quoted = text.split('`').enumerate().map(|(i, part)| {
         // Every other part stands between two ticks, and there nothing means anything.
         if i % 2 == 1 { part.to_string() } else { escaped(part) }

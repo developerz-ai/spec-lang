@@ -2,7 +2,7 @@
 
 import type { Diagnostic, Element, Replay, Why } from "../engine/protocol.ts";
 import { code, prose } from "./code.ts";
-import { drawFixes, message, sentence } from "./diagnostics.ts";
+import { drawFixes, drawMends, message, sentence } from "./diagnostics.ts";
 import { h, plural } from "./dom.ts";
 import { calls, diagnosticOf, search, type Verdict } from "./results.ts";
 import type { Actions, View } from "./stage.ts";
@@ -20,6 +20,7 @@ export function drawCase(view: View, shown: { verdict: Verdict; replay: Replay |
       headline,
       h("p", { class: "verdict" }, ...says(view, verdict, replay, diagnostic)),
     ),
+    view.tour ? null : drawMends(verdict.mends ?? [], act.fix),
     replay?.why ? drawWhy(replay.why, replay.with) : null,
     unit.kind === "case" ? drawTable(verdict) : null,
     replay && replay.steps.length > 0 ? drawReplay(replay, view.moment, act) : null,

@@ -1,0 +1,36 @@
+parse   ok       1 file
+check   error    5 errors
+  error[E-TYPE-MISMATCH]: this is not the type of the result
+    --> <dir>/main.slg:4:36-4:47  in main.of body
+    |
+  4 | fn of(book: Int) -> Option[Text] = loans[book]; //~ E-TYPE-MISMATCH
+    |                                    ^^^^^^^^^^^
+     = expected Option[Text], found Text
+     = edit: replace `loans[book]` with `loans.get(book)`
+  error[E-TYPE-MISMATCH]: this is not the type of the result
+    --> <dir>/main.slg:6:47-6:58  in main.front body
+    |
+  6 | fn front(queue: List[Text]) -> Option[Text] = queue.first; //~ E-TYPE-MISMATCH
+    |                                               ^^^^^^^^^^^
+     = expected Option[Text], found Text
+     = edit: replace `queue.first` with `queue.get(0)`
+  error[E-TYPE-MISMATCH]: this is not the type of the result
+    --> <dir>/main.slg:8:48-8:56  in main.second body
+    |
+  8 | fn second(queue: List[Text]) -> Option[Text] = queue[1]; //~ E-TYPE-MISMATCH
+    |                                                ^^^^^^^^
+     = expected Option[Text], found Text
+     = edit: replace `queue[1]` with `queue.get(1)`
+  error[E-TYPE-MISMATCH]: this is not the type of the result
+    --> <dir>/main.slg:10:46-10:77  in main.long body
+     |
+  10 | fn long(queue: List[Text]) -> Option[Text] = queue.filter(it.size > 9).first; //~ E-TYPE-MISMATCH
+     |                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = expected Option[Text], found Text
+     = edit: replace `queue.filter(it.size > 9).first` with `queue.find(it.size > 9)`
+  error[E-TYPE-MISMATCH]: List[Text] has no `to_set`
+    --> <dir>/main.slg:12:52-12:58  in main.letters body
+     |
+  12 | fn letters(queue: List[Text]) -> Set[Text] = queue.to_set(); //~ E-TYPE-MISMATCH
+     |                                                    ^^^^^^
+     = `distinct` leaves each value once and is a list; a `Set` begins as `Set()` and is filled with `insert`

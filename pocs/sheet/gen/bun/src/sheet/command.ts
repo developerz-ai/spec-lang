@@ -82,32 +82,40 @@ export function command(word: string): Command {
 export function run(w: World, input: string, words: readonly string[]): null {
   return rt.atomic(w, () => {
     book.open(w, csv.read(input));
-    const asTyped = BigInt(words.length) > 0n && rt.last(words) === typedWord;
+    const asTyped = words.length > 0 && rt.last(words) === typedWord;
     let answers: readonly string[] = [];
     for (const word of asTyped ? rt.take(words, BigInt(words.length) - 1n) : words) {
       const subject = command(word);
-      if (subject.kind === "Ask") {
-        const formula = subject.formula;
-        answers = [...answers, `${book.asked(w, formula)}\n`];
-      } else if (subject.kind === "Put") {
-        const at = subject.at;
-        const typed = subject.typed;
-        book.put(w, at, typed);
-      } else if (subject.kind === "Insert") {
-        const line = subject.line;
-        book.insert(w, line);
-      } else if (subject.kind === "Delete") {
-        const line = subject.line;
-        book.delete_(w, line);
-      } else if (subject.kind === "Undo") {
-        book.undo(w);
-      } else if (subject.kind === "Redo") {
-        book.redo(w);
-      } else {
-        rt.noMatch();
+      switch (subject.kind) {
+        case "Ask": {
+          const formula = subject.formula;
+          answers = [...answers, `${book.asked(w, formula)}\n`];
+          break;
+        }
+        case "Put": {
+          const { at, typed } = subject;
+          book.put(w, at, typed);
+          break;
+        }
+        case "Insert": {
+          const line = subject.line;
+          book.insert(w, line);
+          break;
+        }
+        case "Delete": {
+          const line = subject.line;
+          book.delete_(w, line);
+          break;
+        }
+        case "Undo":
+          book.undo(w);
+          break;
+        case "Redo":
+          book.redo(w);
+          break;
       }
     }
-    w.fx.out.write(BigInt(answers.length) > 0n ? answers.join("") : csv.write(book.table(w, asTyped)));
+    w.fx.out.write(answers.length > 0 ? answers.join("") : csv.write(book.table(w, asTyped)));
     return null;
   });
 }

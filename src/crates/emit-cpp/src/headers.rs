@@ -255,7 +255,7 @@ impl Needs<'_, '_> {
                     self.dty(of);
                 }
             }
-            DTy::Option(t) | DTy::Where(t, _) | DTy::Len { of: t, .. } => self.dty(t),
+            DTy::Option(t) | DTy::Array(t, _) | DTy::Where(t, _) | DTy::Len { of: t, .. } => self.dty(t),
             DTy::List(t) | DTy::Set(t) => {
                 let hard = std::mem::replace(&mut self.hard, false);
                 self.dty(t);
@@ -276,7 +276,7 @@ impl Needs<'_, '_> {
     fn lty(&mut self, t: &LTy) {
         match t {
             LTy::Named(id) => self.push(Item::Type(*id)),
-            LTy::Option(t) | LTy::List(t) | LTy::Set(t) => self.lty(t),
+            LTy::Option(t) | LTy::List(t) | LTy::Array(t, _) | LTy::Set(t) => self.lty(t),
             LTy::Map(k, v) => {
                 self.lty(k);
                 self.lty(v);

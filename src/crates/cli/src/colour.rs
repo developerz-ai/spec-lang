@@ -12,8 +12,17 @@ const DIM: &str = "2";
 
 /// `text` in colours when whoever reads `stream` sees them.
 pub fn on(stream: &impl IsTerminal, text: &str) -> String {
+    if is_seen(stream) { paint(text) } else { text.to_string() }
+}
+
+/// `text` in the colour of how something ended, when whoever reads `stream` sees it.
+pub fn verdict(stream: &impl IsTerminal, text: &str, ok: bool) -> String {
+    if is_seen(stream) { in_(if ok { GREEN } else { RED }, text) } else { text.to_string() }
+}
+
+fn is_seen(stream: &impl IsTerminal) -> bool {
     let set = |name: &str| std::env::var(name).unwrap_or_default();
-    if stream.is_terminal() && wanted(&set("NO_COLOR"), &set("TERM")) { paint(text) } else { text.to_string() }
+    stream.is_terminal() && wanted(&set("NO_COLOR"), &set("TERM"))
 }
 
 /// <https://no-color.org>: any value but an empty one asks for none.

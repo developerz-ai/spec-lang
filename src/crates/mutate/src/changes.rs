@@ -3,7 +3,9 @@
 use crate::walk::{self, Node};
 use crate::{Mutant, Op};
 use spec_lang_ir::visit::{exprs_of, walk_expr};
-use spec_lang_ir::{Callee, DeclRef, FnId, NameTarget, Program, RowOp, RowOps, TypeDef, Who};
+use spec_lang_ir::{
+    self as ir, Brand, Callee, DeclRef, FnId, Mode, NameTarget, Program, RowOp, RowOps, Ty, TypeDef, Who,
+};
 use spec_lang_syntax::ast::{Arg, BinOp, Body, CmpOp, Decl, Expr, ExprKind, Stmt, StmtKind, Tail, UnOp};
 use spec_lang_syntax::lexer::lex;
 use spec_lang_syntax::token::TokenKind;
@@ -37,7 +39,8 @@ pub fn changes(p: &Program, d: DeclRef) -> Vec<Mutant> {
     out.out
 }
 
-/// The changes of `d` that could mend it: one sign, number, name or order for another. A guard, a side of a condition
+/// The changes of `d` that could mend it: one sign, number, name or order for another, and a clause that keeps two
+/// arguments apart. A guard, a side of a condition
 /// or a statement is never taken away: that turns a check green by doing less. Who may call is not changed at all, in the
 /// clause that asks or in a `fn` it comes to: the one who answers for it says so.
 pub fn repairs(p: &Program, d: DeclRef) -> Vec<Mutant> {
@@ -70,7 +73,43 @@ pub fn repairs(p: &Program, d: DeclRef) -> Vec<Mutant> {
             out.push(m);
         }
     }
+    out.extend(not_the_same(p, d));
     out
+}
+
+/// `@guard(from != to else SameCard)`, first of what a rule asks, where two of its parameters are of one type and
+/// nothing asks that yet: who writes a rule about two things thinks of two.
+fn not_the_same(p: &Program, d: DeclRef) -> Option<Mutant> {
+    let DeclRef::Rule(r) = d else { return None };
+    let (rule, decl) = (p.rule(r), p.ast_of(d)?);
+    let values: Vec<_> = rule.params.iter().filter(|x| x.mode == Mode::Val).collect();
+    let pairs = values.iter().enumerate().flat_map(|(i, a)| values[i + 1..].iter().map(move |b| (*a, *b)));
+    let (a, b) = pairs.into_iter().find(|(a, b)| a.ty == b.ty && matches!(a.ty, Ty::Named(..) | Ty::Id(_)))?;
+    let mut is_asked = false;
+    for clause in &rule.guards {
+        walk_expr(p, &clause.cond, &mut |e| {
+            if let ir::ExprKind::Compare(first, rest) = &e.kind
+                && let (ir::ExprKind::Local(x), [(CmpOp::Ne | CmpOp::Eq, y)]) = (&first.kind, &rest[..])
+                && let ir::ExprKind::Local(y) = &y.kind
+            {
+                is_asked |= [*x, *y] == [a.name, b.name] || [*x, *y] == [b.name, a.name];
+            }
+        });
+    }
+    let of = match &a.ty {
+        Ty::Named(ty, _) => p.ty(*ty).info.name.as_str(),
+        Ty::Id(Brand::Type(ty)) => p.ty(*ty).info.name.as_str(),
+        Ty::Id(Brand::Name(name)) => name,
+        _ => "",
+    };
+    let clause = format!("@guard({} != {} else Same{of})", a.name, b.name);
+    let first = decl.notes.iter().find(|n| n.path.dotted() == "guard").map(|n| n.span);
+    let (at, text) = match (first, decl.notes.last()) {
+        (Some(guard), _) => (Span { hi: guard.lo, ..guard }, format!("{clause}\n")),
+        (None, Some(note)) => (Span { lo: note.span.hi, ..note.span }, format!("\n{clause}")),
+        (None, None) => (Span { hi: decl.span.lo, ..decl.span }, format!("{clause}\n")),
+    };
+    (!is_asked).then_some(Mutant { op: Op::GuardNew, decl: d, span: at, text })
 }
 
 /// The `fn`s that a clause of `@access`, one on a state too, or the `by:` of an `@edge` comes to.

@@ -19,7 +19,7 @@ export const Person: rt.RecordType<Person> = rt.record<Person>("together.story.P
 
 /** fn did (together/story.slg:20) */
 export function did(p: Person, d: desk.Did): Person {
-  return Person.make([d.desk, [...p.log, ...[d.change]]]);
+  return Person.make([d.desk, [...p.log, d.change]]);
 }
 
 /** fn told (together/story.slg:22): told all that somebody else has heard, and that is new here */
@@ -27,7 +27,7 @@ export function told(p: Person, news: readonly model.Change[]): Person {
   rt.check(Person, p, "argument `p`");
   let now: Person = p;
   for (const c of desk.lacks(p.desk, news)) {
-    now = Person.make([desk.hear(now.desk, c), [...now.log, ...[c]]]);
+    now = Person.make([desk.hear(now.desk, c), [...now.log, c]]);
   }
   return rt.check(Person, now);
 }
@@ -59,7 +59,7 @@ export function step(p: Person, verb: string, rest: readonly string[], people: r
 
 /** fn play (together/story.slg:47): what was read, each time somebody read */
 export function play(story2: string): readonly string[] {
-  let people: rt.OrdMap<bigint, Person> = rt.check(rt.map(model.Site, Person), rt.OrdMap.empty<bigint, Person>(rt.int));
+  let people: rt.OrdMap<bigint, Person> = rt.OrdMap.empty<bigint, Person>(rt.int);
   let read: readonly string[] = [];
   for (const line of rt.split(story2, "\n")) {
     if (line !== "") {
@@ -68,10 +68,7 @@ export function play(story2: string): readonly string[] {
       if (rt.at(words, 1n) === "reads") {
         read = [...read, wire.onOneLine(shared.text(people.at(who).desk.text))];
       } else {
-        const p = rt.orElse(
-          () => people.at(who),
-          () => Person.make([desk.Desk.make([who])]),
-        );
+        const p = rt.someOr(people.get(who), () => Person.make([desk.Desk.make([who])]));
         const value: Person = step(p, rt.at(words, 1n), rt.drop(words, 2n), people);
         people = people.set(rt.check(model.Site, who), value);
       }

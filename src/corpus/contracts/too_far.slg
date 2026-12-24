@@ -1,0 +1,13 @@
+// too_far pins: a rule that calls itself and breaks its own `@pre`. That is its mistake, though a drawn call which breaks
+// the same one would only not be made.
+
+state depth: 0..=40 = 0;
+
+@pre(n > 0)
+rule down(n: 0..=3) = {
+  depth = (depth + 1).min(40);
+  down(n - 1);
+}
+
+law it_goes_too_far(t: Trace[down]) =
+  t.states.all(s => s.depth >= 0);

@@ -1,0 +1,19 @@
+// The smallest program with a leak: `mine` asks whose a task is, `open` forgets to, and bob reads what ana wrote.
+use web;
+
+@tenant(owner)
+entity Task(owner: Id[User], title: Text, done: Bool = false);
+
+query mine(by: Id[User]) -> List[Task] = Task.values.filter(it.owner == by and not it.done);
+
+query open(by: Id[User]) -> List[Task] = Task.values.filter(not it.done); //~ E-LABEL-FLOW
+
+const ana: Id[User] = Id(1);
+
+const bob: Id[User] = Id(2);
+
+test bob_has_none = {
+  let milk = Task.add(ana, title: "milk");
+  assert mine(ana).map(it.id) == [milk] and mine(bob) == [];
+  assert open(bob) == [];
+}

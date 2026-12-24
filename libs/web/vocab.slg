@@ -25,7 +25,27 @@ kind entity(data: List[Field]) {
   @why("a row that is handed on says where it stands")
   law a_row_has_the_id_it_stands_under(t: Trace[this.add]) =
     t.states.all(w => w.this.keys.all(k => w.this[k].id == k));
+
+  @when(given(append))
+  @why("what was written stands as it was written")
+  law a_row_stays_as_it_is(t: Trace[this]) =
+    t.steps.all(s => s.before.this.keys.all(k => s.after.this.get(k) == Some(s.before.this[k])));
+
+  @each(u in unique)
+  @why("the use says in which fields no two rows are alike")
+  law unique(t: Trace[this]) =
+    t.states.all(w => w.this.keys.all(j =>
+      w.this.keys.all(k => j == k or not u.by.all(f => w.this[j].f == w.this[k].f))));
 }
+
+@why("a row is added and never changed or removed, whichever rule comes")
+@allows(entity)
+note append();
+
+@why("no two rows are alike in all of these fields, whichever rule wrote them")
+@allows(entity)
+@repeats
+note unique(by: List[Name]);
 
 @why("a question about what is kept; it changes nothing")
 @allows(module)

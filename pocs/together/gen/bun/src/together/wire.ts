@@ -37,37 +37,32 @@ export function endText(k: rt.Option<model.Key>): string {
     const key = k.value;
     return keyText(key);
   }
-  if (k.kind === "none") {
-    return "-";
-  }
-  return rt.noMatch();
+  return "-";
 }
 
 /** fn keys_text (together/wire.slg:37) */
 export function keysText(ks: readonly model.Key[]): string {
-  return BigInt(ks.length) === 0n ? "-" : ks.map((it: model.Key) => keyText(it)).join(",");
+  return ks.length === 0 ? "-" : ks.map((it: model.Key) => keyText(it)).join(",");
 }
 
 /** fn say (together/wire.slg:39): the change as everybody writes it */
 export function say(c: model.Change): string {
   rt.check(model.Change, c, "argument `c`");
   const subject = c.act;
-  if (subject.kind === "Edit") {
-    const erased = subject.erased;
-    const typed = subject.typed;
-    const after = subject.after;
-    const before = subject.before;
-    return `${nameText(c.name)} edit ${endText(after)} ${endText(before)} ${keysText(erased)} ${onOneLine(typed)}`;
+  switch (subject.kind) {
+    case "Edit": {
+      const { erased, typed, after, before } = subject;
+      return `${nameText(c.name)} edit ${endText(after)} ${endText(before)} ${keysText(erased)} ${onOneLine(typed)}`;
+    }
+    case "Undo": {
+      const no = subject.no;
+      return `${nameText(c.name)} undo ${no}`;
+    }
+    case "Redo": {
+      const no = subject.no;
+      return `${nameText(c.name)} redo ${no}`;
+    }
   }
-  if (subject.kind === "Undo") {
-    const no = subject.no;
-    return `${nameText(c.name)} undo ${no}`;
-  }
-  if (subject.kind === "Redo") {
-    const no = subject.no;
-    return `${nameText(c.name)} redo ${no}`;
-  }
-  return rt.noMatch();
 }
 
 /** fn number (together/wire.slg:62) */

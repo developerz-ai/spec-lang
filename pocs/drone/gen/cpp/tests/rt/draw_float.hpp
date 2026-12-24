@@ -1,7 +1,8 @@
 // The C++ printer's runtime, the same in every project `spec-lang build` prints. Do not edit.
 // The draws of floats. They lean on the numbers a program mentions and on the finite floats it holds, whatever their
 // unit.
-#pragma once
+#ifndef RT_DRAW_FLOAT_HPP
+#define RT_DRAW_FLOAT_HPP
 
 #include <array>
 #include <cmath>
@@ -98,3 +99,5 @@ inline Float draw_float(Rng& rng, const Known<Float>& known, Float lo, Float hi)
 }
 
 }  // namespace rt::test
+
+#endif  // RT_DRAW_FLOAT_HPP

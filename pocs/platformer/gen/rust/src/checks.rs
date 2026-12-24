@@ -1352,13 +1352,16 @@ pub static TESTS: &[TestDecl<Machine>] = &[
 pub static LAWS: &[LawDecl<Machine>] = &[
     LawDecl {
         name: "hop.laws.the_stage_is_a_level",
+        given: &[],
         traced: &[10],
         start: &[10, 12],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1048576,
@@ -1446,13 +1449,16 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "hop.laws.taken_only_grows",
+        given: &[],
         traced: &[12],
         start: &[10, 12],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: false,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1048576,
@@ -1540,13 +1546,16 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "hop.laws.lives_never_rise",
+        given: &[],
         traced: &[12],
         start: &[10, 12],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: false,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1048576,
@@ -1634,13 +1643,16 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "hop.laws.over_is_final",
+        given: &[],
         traced: &[12],
         start: &[10, 12],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: false,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1048576,
@@ -1728,13 +1740,16 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "hop.laws.one_tick_per_step",
+        given: &[],
         traced: &[12],
         start: &[10, 12],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: false,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1048576,
@@ -1822,13 +1837,16 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "hop.world.a_fall_ends_near",
+        given: &[],
         traced: &[10, 12, 11],
         start: &[10, 11, 12],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1048576,
@@ -1917,13 +1935,16 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "hop.world.a_jump_starts_near",
+        given: &[],
         traced: &[10, 12, 11],
         start: &[10, 11, 12],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1048576,
@@ -2013,13 +2034,16 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "hop.world.crawlers_keep_their_beat",
+        given: &[],
         traced: &[10, 12],
         start: &[10, 12],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1048576,
@@ -2107,13 +2131,16 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "hop.world.never_inside_a_solid",
+        given: &[],
         traced: &[10, 12, 11],
         start: &[10, 11, 12],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1048576,
@@ -2201,13 +2228,16 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "hop.world.speed_is_bounded",
+        given: &[],
         traced: &[10, 12, 11],
         start: &[10, 11, 12],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1048576,
@@ -2295,13 +2325,16 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "hop.world.lost_means_no_lives",
+        given: &[],
         traced: &[10, 12, 11],
         start: &[10, 11, 12],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1048576,
@@ -2389,13 +2422,16 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "hop.world.taken_are_real_gems",
+        given: &[],
         traced: &[10, 12],
         start: &[10, 12],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 5, 6, 7, 8, 9, 10, 11],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1048576,

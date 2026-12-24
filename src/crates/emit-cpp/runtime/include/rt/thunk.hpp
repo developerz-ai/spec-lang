@@ -1,6 +1,7 @@
 // What somebody else decides when to evaluate: a lambda of the caller's, known by what it gives. The code that takes one
 // is compiled once for a type, and not for each lambda. It lives as long as the call it is handed to.
-#pragma once
+#ifndef RT_THUNK_HPP
+#define RT_THUNK_HPP
 
 #include <concepts>
 #include <type_traits>
@@ -27,3 +28,5 @@ class Thunk {
 };
 
 }  // namespace rt
+
+#endif  // RT_THUNK_HPP

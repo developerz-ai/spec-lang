@@ -200,8 +200,15 @@ impl<'p> Body<'_, 'p> {
                 ExprKind::Text(t) => t.parse::<i128>().ok().map(|n| n.to_string()),
                 _ => None,
             },
+            // `"\\d+"` is the pattern `\d+`.
+            (Type::Regex, Type::Text) => match &e.kind {
+                ExprKind::Text(t) if !t.contains(['"', '\n']) => Some(format!("re\"{t}\"")),
+                _ => None,
+            },
             (Type::Text, Type::Int(_) | Type::Bool) => in_text(src).map(|x| format!("\"{x}\"")),
-            (Type::Option(inside), _) if self.could_be(inside, &found) => Some(format!("Some({src})")),
+            (Type::Option(inside), _) if self.could_be(inside, &found) => {
+                Some(self.asked_whether(e).unwrap_or_else(|| format!("Some({src})")))
+            }
             (Type::Float(u), Type::Int(v)) if u.is_none() && v.is_none() => Some(format!("{}.float", receiver(e, src))),
             (Type::Decimal(s, u), Type::Int(v)) if u.is_none() && v.is_none() => {
                 let round = if *s == Scale::Exact { "" } else { ".round(half_even)" };
@@ -228,6 +235,29 @@ impl<'p> Body<'_, 'p> {
             (Type::List(item), _) if self.could_be(item, &found) => Some(format!("[{src}]")),
             _ => None,
         }
+    }
+
+    /// What fails where nothing is there, as the member that gives `none` then: `xs.find(p)` for `xs.filter(p).first`.
+    fn asked_whether(&self, e: &Expr) -> Option<String> {
+        let text = |e: &Expr| receiver(e, self.p.snippet(e.span));
+        match &e.kind {
+            ExprKind::Index { recv, key } if self.gives_or_none(recv) => {
+                Some(format!("{}.get({})", text(recv), self.p.snippet(key.span)))
+            }
+            ExprKind::Prop { recv, name } if name == "first" => match &recv.kind {
+                ExprKind::Method { recv, name, args, .. } if name == "filter" && args.len() == 1 => {
+                    Some(format!("{}.find({})", text(recv), self.p.snippet(args[0].span)))
+                }
+                _ => Some(format!("{}.get(0)", text(recv))),
+            },
+            _ => None,
+        }
+    }
+
+    /// Whether `recv` has the member `get`.
+    fn gives_or_none(&self, recv: &Expr) -> bool {
+        let of = self.it.typed.ty(recv).map(|t| self.it.solver.known(t));
+        matches!(of, Some(Type::Map(..) | Type::List(_)))
     }
 
     /// Whether nothing known speaks against `a` and `b` being one type.

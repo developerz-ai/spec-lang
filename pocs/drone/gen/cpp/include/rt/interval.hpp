@@ -1,6 +1,7 @@
 // The C++ printer's runtime, the same in every project `spec-lang build` prints. Do not edit.
 // `lo..=hi` or `lo..<hi` over an ordered type that is no Int: `40ms..=60ms`.
-#pragma once
+#ifndef RT_INTERVAL_HPP
+#define RT_INTERVAL_HPP
 
 #include "rt/value.hpp"
 
@@ -24,3 +25,5 @@ Text show(const Interval<T>& value) {
 }
 
 }  // namespace rt
+
+#endif  // RT_INTERVAL_HPP

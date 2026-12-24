@@ -1,6 +1,7 @@
 // What a passing check saw, so two runners that agree on it agree on values and not only on verdicts: FNV-1a,
 // 64 bits, over lines of text (scripts/corpus/README.md of the toolchain defines them).
-#pragma once
+#ifndef RT_DIGEST_HPP
+#define RT_DIGEST_HPP
 
 #include <cstdint>
 #include <string>
@@ -49,3 +50,5 @@ class Recording {
 void record(const std::string& lines);
 
 }  // namespace rt::test
+
+#endif  // RT_DIGEST_HPP

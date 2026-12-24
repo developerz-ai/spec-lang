@@ -1,0 +1,13 @@
+// descending pins: a rule that calls itself and keeps its own `@pre` each time. In a trace only the drawn call that breaks
+// it is not made.
+
+state depth: 0..=40 = 0;
+
+@pre(n > 0)
+rule down(n: 0..=3) = {
+  depth = (depth + 1).min(40);
+  if n > 1 { down(n - 1); }
+}
+
+law it_stops_in_time(t: Trace[down]) =
+  t.steps.all(s => not s.event.is(down(0)) and s.after.depth >= s.before.depth);

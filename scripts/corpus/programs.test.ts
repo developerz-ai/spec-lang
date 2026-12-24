@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { parseExpected, parseRefused, part, programs } from "./programs.ts";
+import { type Program, parseExpected, parseRefused, part, programs } from "./programs.ts";
 
 describe("expected.tsv", () => {
   it("names a check, how it ends and why", () => {
@@ -42,5 +42,15 @@ describe("the programs", () => {
     expect(three.flat().sort()).toEqual(all.map((p) => p.name).sort());
     for (const names of three) expect(names.length).toBeGreaterThan(all.length / 6);
     expect(part(all, 1, 1)).toEqual(all);
+  });
+
+  it("stay in their part when another one comes: its earlier answers are kept there", () => {
+    const all = programs(["lir", "rust", "ts", "ruby", "cpp"]);
+    const partOf = (of: Program[]) => new Map([1, 2, 3, 4, 5, 6].flatMap((i) => part(of, i, 6).map((p) => [p.name, i])));
+    const before = partOf(all);
+    const [some] = all as [Program];
+    const news = ["a-new-one", "m-new-one", "z-new-one"].map((name) => partOf([...all, { ...some, name }]));
+    const moved = news.map((after) => [...before].filter(([name, i]) => after.get(name) !== i).length);
+    expect(Math.max(...moved)).toBeLessThan(all.length / 10);
   });
 });

@@ -3,6 +3,7 @@
 use super::parse::{Node, Set, normal};
 use super::{Automaton, MOST_STATES, PatternError};
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 
 /// One place in the pattern.
 enum State {
@@ -15,14 +16,6 @@ enum State {
     Free {
         to: Vec<usize>,
     },
-    /// Goes on where the text starts.
-    AtStart {
-        to: usize,
-    },
-    /// Goes on where it ends.
-    AtEnd {
-        to: usize,
-    },
     Done,
 }
 
@@ -33,29 +26,88 @@ struct Places {
     sets: Vec<Set>,
 }
 
-fn too_many() -> PatternError {
-    PatternError { at: 0, what: format!("a pattern that needs more than {MOST_STATES} states") }
+/// More than [`MOST_STATES`].
+struct TooMany;
+
+pub(super) fn build(pattern: &str, node: &Node) -> Result<Automaton, PatternError> {
+    whole(node).map_err(|TooMany| too_many(pattern, node))
 }
 
-pub(super) fn build(node: &Node) -> Result<Automaton, PatternError> {
+fn whole(node: &Node) -> Result<Automaton, TooMany> {
     let mut places = Places::default();
     let done = places.add(State::Done)?;
     let start = places.before(node, done)?;
-    let classes = Classes::of(&places.sets);
-    Ok(smallest(&classes, &places.table(start, &classes)?))
+    let (classes, of_set) = Classes::of(&places.sets);
+    Ok(smallest(&classes, &places.table(start, classes.count, &of_set)?))
 }
 
+/// Which repetition takes the states: the first without which, said once, the pattern compiles, and how often it may
+/// stand. Where none alone does it, the whole pattern.
+fn too_many(pattern: &str, node: &Node) -> PatternError {
+    let mut counted = Vec::new();
+    repetitions(node, &mut counted);
+    for (at, most) in counted {
+        let fits = |n: u32| whole(&at_most(node, &at, n)).is_ok();
+        if !fits(1) {
+            continue;
+        }
+        // `fits(lo)` and not `fits(hi)`.
+        let (mut lo, mut hi) = (1, most);
+        while lo + 1 < hi {
+            let half = lo.midpoint(hi);
+            if fits(half) { lo = half } else { hi = half }
+        }
+        let it = pattern.get(at.clone()).unwrap_or(pattern);
+        let what = format!("a pattern of more than {MOST_STATES} states: `{it}` takes them, and `{{{lo}}}` would fit");
+        let note = "where what stands before it can end at many places, each of them is counted from at once";
+        return PatternError::new(at, what).note(note);
+    }
+    PatternError::new(0..pattern.len(), format!("a pattern of more than {MOST_STATES} states"))
+}
+
+/// Where a part is said to stand a number of times, and the greatest number in it; what is around another first.
+fn repetitions(node: &Node, out: &mut Vec<(Range<usize>, u32)>) {
+    match node {
+        Node::One(_) => {}
+        Node::All(items) | Node::Any(items) => items.iter().for_each(|x| repetitions(x, out)),
+        Node::Repeat { of, min, max, at } => {
+            let most = max.unwrap_or(0).max(*min);
+            if most > 1 {
+                out.push((at.clone(), most));
+            }
+            repetitions(of, out);
+        }
+    }
+}
+
+/// The tree in which what stands at `at` is repeated `n` times where it was more.
+fn at_most(node: &Node, at: &Range<usize>, n: u32) -> Node {
+    let all = |items: &[Node]| items.iter().map(|x| at_most(x, at, n)).collect();
+    match node {
+        Node::One(set) => Node::One(set.clone()),
+        Node::All(items) => Node::All(all(items)),
+        Node::Any(ways) => Node::Any(all(ways)),
+        Node::Repeat { of, min, max, at: here } => {
+            let (min, max) = if here == at { ((*min).min(n), max.map(|max| max.min(n))) } else { (*min, *max) };
+            Node::Repeat { of: Box::new(at_most(of, at, n)), min, max, at: here.clone() }
+        }
+    }
+}
+
+/// Some of the places, one bit for each.
+type Bits = Vec<u64>;
+
 impl Places {
-    fn add(&mut self, s: State) -> Result<usize, PatternError> {
+    fn add(&mut self, s: State) -> Result<usize, TooMany> {
         if self.states.len() >= MOST_STATES {
-            return Err(too_many());
+            return Err(TooMany);
         }
         self.states.push(s);
         Ok(self.states.len() - 1)
     }
 
     /// The place from which `node` leads to `to`.
-    fn before(&mut self, node: &Node, to: usize) -> Result<usize, PatternError> {
+    fn before(&mut self, node: &Node, to: usize) -> Result<usize, TooMany> {
         match node {
             Node::One(set) => {
                 let set = match self.sets.iter().position(|s| s == set) {
@@ -67,14 +119,12 @@ impl Places {
                 };
                 self.add(State::One { set, to })
             }
-            Node::Start => self.add(State::AtStart { to }),
-            Node::End => self.add(State::AtEnd { to }),
             Node::All(items) => items.iter().rev().try_fold(to, |to, item| self.before(item, to)),
             Node::Any(ways) => {
                 let ways = ways.iter().map(|w| self.before(w, to)).collect::<Result<_, _>>()?;
                 self.add(State::Free { to: ways })
             }
-            Node::Repeat { of, min, max } => {
+            Node::Repeat { of, min, max, .. } => {
                 let mut from = match max {
                     // Around again, or on.
                     None => {
@@ -102,52 +152,51 @@ impl Places {
         }
     }
 
-    /// Every place that can be reached from these without a character, ascending; of those that wait only.
-    fn reach(&self, from: impl IntoIterator<Item = usize>, at_start: bool, at_end: bool) -> Vec<usize> {
-        let mut todo: Vec<usize> = from.into_iter().collect();
-        let mut seen = vec![false; self.states.len()];
+    /// Every place that can be reached from these without a character.
+    fn reach(&self, mut todo: Vec<usize>) -> Bits {
+        let mut seen = vec![0; self.states.len().div_ceil(64)];
         while let Some(i) = todo.pop() {
-            if std::mem::replace(&mut seen[i], true) {
+            let bit = 1 << (i % 64);
+            if seen[i / 64] & bit != 0 {
                 continue;
             }
-            match &self.states[i] {
-                State::Free { to } => todo.extend(to),
-                State::AtStart { to } if at_start => todo.push(*to),
-                State::AtEnd { to } if at_end => todo.push(*to),
-                State::AtStart { .. } | State::AtEnd { .. } | State::One { .. } | State::Done => {}
+            seen[i / 64] |= bit;
+            if let State::Free { to } = &self.states[i] {
+                todo.extend(to);
             }
         }
-        let waits = |i: &usize| seen[*i] && !matches!(self.states[*i], State::Free { .. } | State::AtStart { .. });
-        (0..self.states.len()).filter(waits).collect()
+        seen
     }
 
-    fn ends(&self, at: &[usize], at_start: bool) -> bool {
-        self.reach(at.iter().copied(), at_start, true).iter().any(|i| matches!(self.states[*i], State::Done))
-    }
-
-    /// The sets of places a text can lead to, as a table. The start is a set of its own: only there `^` holds.
-    fn table(&self, start: usize, classes: &Classes) -> Result<Table, PatternError> {
-        let first = self.reach([start], true, false);
-        let mut table = Table { next: Vec::new(), accept: vec![self.ends(&[start], true)] };
-        let mut known: BTreeMap<Vec<usize>, usize> = BTreeMap::new();
+    /// The sets of places a text can lead to, as a table.
+    fn table(&self, start: usize, classes: usize, of_set: &[BTreeSet<usize>]) -> Result<Table, TooMany> {
+        // Places that wait for nothing tell no two sets apart.
+        let mut waits = vec![0; self.states.len().div_ceil(64)];
+        for (i, _) in self.states.iter().enumerate().filter(|(_, s)| !matches!(s, State::Free { .. })) {
+            waits[i / 64] |= 1 << (i % 64);
+        }
+        let reach = |from: Vec<usize>| -> Bits { self.reach(from).iter().zip(&waits).map(|(a, b)| a & b).collect() };
+        // The first place is the one where a text is done.
+        let done = |at: &Bits| at.first().is_some_and(|word| word & 1 != 0);
+        let first = reach(vec![start]);
+        let mut table = Table { next: Vec::new(), accept: vec![done(&first)] };
+        let mut known: BTreeMap<Bits, usize> = BTreeMap::from([(first.clone(), 0)]);
         let mut todo = vec![first];
-        let mut done = 0;
-        while let Some(at) = todo.get(done).cloned() {
-            done += 1;
-            let mut row = Vec::with_capacity(classes.count);
-            for class in 0..classes.count {
-                let to = at.iter().filter_map(|i| match &self.states[*i] {
-                    State::One { set, to } if classes.of_set[*set].contains(&class) => Some(*to),
-                    _ => None,
-                });
-                let to = self.reach(to, false, false);
+        while let Some(at) = todo.get(table.next.len()) {
+            let mut to = vec![Vec::new(); classes];
+            for i in bits(at) {
+                if let State::One { set, to: next } = &self.states[i] {
+                    of_set[*set].iter().for_each(|class| to[*class].push(*next));
+                }
+            }
+            let mut row = Vec::with_capacity(classes);
+            for to in to {
+                let to = reach(to);
                 let next = match known.get(&to) {
                     Some(n) => *n,
+                    None if todo.len() >= MOST_STATES => return Err(TooMany),
                     None => {
-                        if todo.len() >= MOST_STATES {
-                            return Err(too_many());
-                        }
-                        table.accept.push(self.ends(&to, false));
+                        table.accept.push(done(&to));
                         todo.push(to.clone());
                         known.insert(to, todo.len() - 1);
                         todo.len() - 1
@@ -161,21 +210,32 @@ impl Places {
     }
 }
 
+fn bits(some: &[u64]) -> impl Iterator<Item = usize> {
+    some.iter().enumerate().flat_map(|(i, word)| {
+        let mut word = *word;
+        std::iter::from_fn(move || {
+            let bit = (word != 0).then(|| word.trailing_zeros() as usize)?;
+            word &= word - 1;
+            Some(i * 64 + bit)
+        })
+    })
+}
+
 /// The code points, joined where no set of the pattern tells them apart.
-struct Classes {
+pub(super) struct Classes {
     /// `(first, last, class)`, ascending.
-    ranges: Vec<(u32, u32, usize)>,
-    count: usize,
-    /// The classes each set is made of.
-    of_set: Vec<BTreeSet<usize>>,
+    pub(super) ranges: Vec<(u32, u32, usize)>,
+    pub(super) count: usize,
 }
 
 impl Classes {
-    fn of(sets: &[Set]) -> Classes {
+    /// Those of these sets, and which of them each set is made of.
+    fn of(sets: &[Set]) -> (Classes, Vec<BTreeSet<usize>>) {
         // Where some set starts or has ended, another class may start.
         let cuts: BTreeSet<u32> = sets.iter().flatten().flat_map(|(lo, hi)| [*lo, hi + 1]).collect();
         let cuts: Vec<u32> = cuts.into_iter().collect();
-        let mut classes = Classes { ranges: Vec::new(), count: 0, of_set: vec![BTreeSet::new(); sets.len()] };
+        let mut classes = Classes { ranges: Vec::new(), count: 0 };
+        let mut of_set = vec![BTreeSet::new(); sets.len()];
         let mut known: BTreeMap<Vec<usize>, usize> = BTreeMap::new();
         for cut in cuts.windows(2) {
             let (lo, hi) = (cut[0], cut[1] - 1);
@@ -189,20 +249,20 @@ impl Classes {
             }
             let class = *known.entry(within.clone()).or_insert(classes.count);
             classes.count = classes.count.max(class + 1);
-            within.into_iter().for_each(|set| _ = classes.of_set[set].insert(class));
+            within.into_iter().for_each(|set| _ = of_set[set].insert(class));
             classes.ranges.push((lo, hi, class));
         }
-        classes
+        (classes, of_set)
     }
 }
 
-struct Table {
-    next: Vec<Vec<usize>>,
-    accept: Vec<bool>,
+pub(super) struct Table {
+    pub(super) next: Vec<Vec<usize>>,
+    pub(super) accept: Vec<bool>,
 }
 
 /// The table with equal states joined, then equal classes, both numbered by where they are first met.
-fn smallest(classes: &Classes, table: &Table) -> Automaton {
+pub(super) fn smallest(classes: &Classes, table: &Table) -> Automaton {
     let group = groups(table);
     // From there no text is taken any more, so a class that always leads there is as good as none.
     let dead =

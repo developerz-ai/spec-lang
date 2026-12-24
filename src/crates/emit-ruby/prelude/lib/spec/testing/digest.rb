@@ -44,9 +44,9 @@ module Spec
       # Parameters and their arguments, states and their values.
       def values(params, values) = params.zip(values) { |param, value| line("#{param.name} = #{Spec.show(value, param.type)}") }
 
-      # Every state that the program sees.
+      # Every state that the program has written down.
       def world(program, world)
-        states = program.states.reject(&:hidden?)
+        states = program.states.reject { |state| state.hidden? || state.ledger? }
         values(states, states.map { |state| world.public_send(state.member) })
       end
 

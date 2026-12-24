@@ -1,0 +1,62 @@
+[
+  {
+    "name": "write",
+    "title": "Write a program",
+    "description": "From what somebody wants to a program with its tests and laws",
+    "arguments": [
+      {"name": "what", "description": "what the program is to do, in your own words", "required": true}
+    ],
+    "text": [
+      "Write a spec-lang program that does this:",
+      "",
+      "{what}",
+      "",
+      "1. If you have not seen spec-lang in this conversation, call the tool `explain` with `topic: \"language\"`. Do not go by other languages.",
+      "2. List what the text above does not settle and what a user would notice: who may do it, what happens at the limits, twice, too late. Ask me what matters most, three questions at the most; write the others down as `@why` of what you chose.",
+      "3. Begin with the types, the `state` and one rule, with one test of it that follows from the text and one law that must hold whatever is called. Run `test`. Go on only when it is green.",
+      "4. Add one rule at a time in the same way. A refusal is a `@guard` with a name, and a test asks for it.",
+      "5. A red check: read its counterexample and decide by the text above which side is wrong. Do not make a test or a law ask for less.",
+      "6. For each rule call `edges` and pin the rows that are meant. At the end call `ask` and show me its questions as they are.",
+      "",
+      "Then say in a few lines what the program does, which laws hold it, and what is open."
+    ]
+  },
+  {
+    "name": "hold",
+    "title": "Make a law hold",
+    "description": "Find why a law or a test is red and mend the program, not the law",
+    "arguments": [
+      {"name": "law", "description": "the law or test, by name", "required": true}
+    ],
+    "text": [
+      "The check `{law}` of this spec-lang program is to hold.",
+      "",
+      "1. Call `test` with `only: [\"{law}\"]` and read the counterexample: the world it starts from, each call, what changed. Say in one sentence what somebody did.",
+      "2. Call `view` on the rules it calls. Find the first call after which the world is already wrong; its rule has the mistake, or lacks a `@guard`.",
+      "3. If the world it starts from can never come about, a law about that is missing, not a guard: the reply says so.",
+      "4. Mend the rule with `edit`. Take a `fix` of the reply only when you can say why it is right.",
+      "5. Keep the counterexample as a test: the reply has it, to paste.",
+      "6. Run `test` without `only`.",
+      "",
+      "Leave `{law}` as it is. If it asks for something that is not wanted, stop and tell me, with the counterexample in plain words (`story`)."
+    ]
+  },
+  {
+    "name": "review",
+    "title": "Review a change",
+    "description": "What a change does differently, where it is weaker, and what no check says",
+    "arguments": [
+      {"name": "since", "description": "the commit to compare with, `HEAD` when absent", "required": false}
+    ],
+    "text": [
+      "Review what changed in this spec-lang program since `{since}`. Change nothing.",
+      "",
+      "1. Call `diff` with `old: \"{since}\"` and `story: true`. For each difference: is it meant? The smallest input is there.",
+      "2. Look for what asks for less than before: a law, a guard, a case or an `@access` that is gone or narrower, an `@assume` that is new. Name each, also when it seems right.",
+      "3. Call `test`. A check that never came to what it is about says so in its report: treat it as missing.",
+      "4. Call `ask` with `only` what changed: these are behaviours that nobody has decided.",
+      "",
+      "Report the wrong differences first, each with its input, then what is weaker, then the questions of `ask` as they are. Say it when you found nothing."
+    ]
+  }
+]

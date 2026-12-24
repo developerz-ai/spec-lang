@@ -32,7 +32,7 @@ law isolated(a: Trace[bill | open], b: Trace[bill | open], o: Org) =
 | other rules in `b` than in `a` | refused with `E-TYPE-MISMATCH`, which names the rule; so is a third trace |
 | the verdict | `sampled`, never `proven` and never `bounded`. What proves `@tenant(org)` is the check of the labels ([05](../idea/05-effects-and-trust.md)) |
 
-**Why.** A run by itself cannot show that somebody learned something: `3` is a fine answer until another history, alike to who asks, gives `2`. Labels will prove that no such pair exists, and they are conservative, need the notes, and end where a body is foreign. Until they are there nothing asked the question at all, and beside them a search says something they cannot: these two runs, and this reply.
+**Why.** A run by itself cannot show that somebody learned something: `3` is a fine answer until another history, alike to who asks, gives `2`. The labels show that no such pair exists ([018](018-a-tenant-is-checked-never-filtered.md)), and they are conservative, need the notes, and end where a body is foreign. Beside them a search says something they cannot: these two runs, and this reply.
 
 **Evidence.** Leaks planted in two small programs of bills, one numbered by each organisation and one for all, and once more with 1000 organisations and numbers instead of 4 and 9 or 20; seeds 1 to 6, 200 pairs, on 2026-12-23. The number is the pair that showed the leak.
 
@@ -51,6 +51,6 @@ The last row is what `sampled` means. At seed 0 every leak but that one was show
 
 **Cost accepted.** What the two begin with is the same, so a secret that only the start holds is not found; it has to come in by a call. Pairs that differ in more than a few choices are not drawn.
 
-**Revisit when** a leak that a real program had is not found within the default number of pairs, or when the label check is there and never disagrees with the search.
+**Revisit when** a leak that a real program had is not found within the default number of pairs, or when the label check and the search never disagree.
 
 **Not claimed.** That a law which holds of all pairs is true. How often a leak of a real program is found: these were planted by a script, in programs of two and four rules, and it hangs on how many calls lie between what differs and who asks. A `fn` cannot give back the steps of a trace, for no type is called `Step` yet, so the law says its filter four times.

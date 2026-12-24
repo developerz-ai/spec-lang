@@ -64,6 +64,13 @@ describe("the status table", () => {
     expect(falseRows(page(TASK), built)).toHaveLength(1);
   });
 
+  it("one form has one row: what stands behind a semicolon says only who runs it", () => {
+    const [ruby, ts] = ["| `@pre`, `old(..)`; Ruby alone | yes | f01-records |", "| `@pre`, `old(..)`; not Ruby | yes | f01-records |"];
+    expect(falseRows(page(TASK, ruby, ts), on)).toEqual([`${STATUS}:9: \`@pre\`, \`old(..)\`: line 8 has a row for it already`]);
+    const [use, other] = ["| `use a;`, a kind | yes | f01-records |", "| `use a;`, a note | yes | f02-sums |"];
+    expect(falseRows(page(TASK, use, other), on)).toEqual([]);
+  });
+
   it("a refused form without a row is missing", () => {
     expect(falseRows(page("| `type` | yes | f01-records |"), on)).toEqual([`${STATUS}: no row names src/golden/E-UNSUPPORTED/kind-task`]);
   });
@@ -74,7 +81,7 @@ describe("the status table", () => {
   });
 
   it("a third answer, or no table, is a problem", () => {
-    expect(about("| `task` | partly | f01-records |")).toHaveLength(1);
+    expect(about("| `type` | partly | f01-records |")).toHaveLength(1);
     expect(falseRows("# The idea\n", on)).toHaveLength(1);
   });
 

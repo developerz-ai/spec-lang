@@ -42,7 +42,7 @@ fn checks(params: &[Param]) -> Vec<&DTy> {
 /// What in the type the runner cannot draw.
 fn undrawn(lir: &Lir, t: &DTy, seen: &mut BTreeSet<TypeId>) -> Option<&'static str> {
     match t {
-        DTy::Regex => Some("Regex"),
+        DTy::Regex if lir.patterns.is_empty() => Some("Regex"),
         DTy::Bytes => Some("Bytes"),
         DTy::Data => Some("Data"),
         DTy::Func(..) => Some("function"),

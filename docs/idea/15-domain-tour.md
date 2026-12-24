@@ -1,12 +1,12 @@
 # Domain tour
 
-> **Design.** The programs named in [`green.txt`](../../scripts/programs/green.txt) run in the engine, and the gate keeps them so; each of the others uses a form [the status](README.md#what-runs) lists as refused, or a library that does not exist. `bin/programs` says how far each gets. One short program per domain, to show what one declaration shape covers and where it stops.
+> **Every program here runs in the engine**, tests and laws, and the gate keeps it so ([`green.txt`](../../scripts/programs/green.txt)). What the tables name around them is design: no app is built from any. One short program per domain, to show what one declaration shape covers and where it stops.
 
-Every program is rules over state, plus tasks where it must wait on the outside ([card](01-language-card.md)). A domain adds kinds, notes and effects through `use`; it never adds grammar. Each program below parses. Kinds, notes and library names that are not on the card (`database`, `plant`, `@sync`) are **proposals** for that vocabulary; their rules live in [09](09-vocabularies.md).
+Every program is rules over state, plus tasks where it must wait on the outside ([card](01-language-card.md)). A domain adds kinds, notes and effects through `use`; it never adds grammar. Kinds and notes that are not on the card come from [`libs/`](../../libs/README.md), and their rules live in [09](09-vocabularies.md).
 
 Three questions per domain: what is **derived** (never written), what stays **foreign** (reached by contract, evidence `assumed`), and what is **hard**. No backend for the targets named here exists.
 
-Eight longer programs are in [24](24-examples.md): [seats](24-examples.md#seats-pure-logic-scenarios-laws), [todo](24-examples.md#todo-a-web-feature), [movement](24-examples.md#game-movement), [k8s service](24-examples.md#kubernetes-service), [PID](24-examples.md#pid-controller), [page allocator](24-examples.md#kernel-page-allocator), [B-tree + WAL](24-examples.md#b-tree-page-and-wal), [webhooks](24-examples.md#webhooks-tasks-retries-signing). Games are covered in [13](13-games.md), kernels and databases in [14](14-systems.md).
+Longer programs are in [24](24-examples.md): [seats](24-examples.md#seats-pure-logic-scenarios-laws), [todo](24-examples.md#todo-a-web-feature), [movement](24-examples.md#game-movement), [k8s service](24-examples.md#kubernetes-service), [PID](24-examples.md#pid-controller), [page allocator](24-examples.md#kernel-page-allocator), [B-tree + WAL](24-examples.md#b-tree-page-and-wal), [webhooks](24-examples.md#webhooks-tasks-retries-signing), [rate limiter](24-examples.md#rate-limiter-a-window-that-slides), [shopping cart](24-examples.md#shopping-cart-stock-that-is-held), [feature flag](24-examples.md#feature-flag-a-rollout-that-never-takes-back), [audit log](24-examples.md#audit-log-a-change-shows), [leader lease](24-examples.md#leader-lease-one-at-a-time). Games are covered in [13](13-games.md), kernels and databases in [14](14-systems.md).
 
 ## Web: pay for an order
 
@@ -96,18 +96,17 @@ test nobody_answers = {
 
 ```slg
 use mobile;
-use crdt;
 
 type Point(at: Time, lat: -90_000_000..=90_000_000, lon: -180_000_000..=180_000_000);  // millionths of a degree
 
 @access(owner -> all)
-@sync(on: online, merge: merge)
+@sync(merge)
 entity Run(owner: Id[User], @pii points: Set[Point] = Set());
 
-fn merge(a: Run, b: Run) -> Run = a.with(points: crdt.union(a.points, b.points));
+fn merge(a: Run, b: Run) -> Run = a.with(points: a.points + b.points);
 
 @on(location.update(every: 5s))
-@permission(location, why: "draw your route")
+@permission("draw your route")
 @uses(Run[id].write)
 pub rule record(id: Id[Run], p: Point) = { Run[id].points.insert(p); }
 
@@ -440,6 +439,6 @@ test counts_and_sorts = {
 ## Limits
 
 - The language's designer wrote these. They show reach; whether models write it well is the trial in [02](02-syntax.md).
-- Of the programs that do not run, parsing is the only check that ran. Their types, units and laws were reviewed by eye.
+- The programs run on the engine alone. Their laws are `sampled`, which finds bugs and proves nothing.
 - The short ones flatter the language: most of a real mobile or desktop app is platform behaviour that stays foreign. [12](12-frameworks.md) and [19](19-density-and-experiments.md) say how the share is to be measured.
 - Each vocabulary needs its own card, and a model pays for reading it. Eleven domains mean eleven taxes.

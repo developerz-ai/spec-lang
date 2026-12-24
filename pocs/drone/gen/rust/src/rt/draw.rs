@@ -18,6 +18,14 @@ pub const SETS: usize = 8;
 /// How many values of recursive types are drawn one inside the other; the next has none in it.
 const LEVELS: u32 = 5;
 
+/// Unicode space, controls, astral characters, letters that change size or shape in another case, marks that join the
+/// letter before them, and what a shell or a string literal reads as its own.
+pub const MIX: &[char] = &[
+    'a', 'Z', ' ', '\t', '\n', '\r', '\0', 'é', 'e', '\u{301}', 'ß', 'İ', 'Σ', 'ς', 'ǅ', '中', '😀', '👩', '\u{200D}',
+    '\u{3000}', '\u{85}', '\u{A0}', '\u{200B}', '\u{2028}', '\u{FEFF}', '\u{7F}', '\u{1}', '"', '\'', '\\', '{', '}',
+    '#', '-', '/', '%', '٣',
+];
+
 /// Values by the type they stand at, in the order they were seen. One under a label is among them only for a place that
 /// is under it too.
 #[derive(Clone, Debug, Default)]
@@ -120,6 +128,8 @@ impl Near for Int {
 pub struct Draw<'a, P: Program> {
     pub rng: &'a mut Rng,
     pub mentions: &'a Mentions<P>,
+    /// The call that a trace with planned faults began with: its arguments stand for what is drawn for a law.
+    pub call: Option<&'a P::Event>,
     /// The values in reach, for each set of labels.
     there: Vec<Seen<P::Typed>>,
     /// What was drawn so far, for each set of labels.
@@ -134,7 +144,7 @@ pub struct Draw<'a, P: Program> {
 
 impl<'a, P: Program> Draw<'a, P> {
     pub fn new(rng: &'a mut Rng, mentions: &'a Mentions<P>, there: Vec<Seen<P::Typed>>) -> Self {
-        Draw { rng, mentions, there, drawn: Seen::none(P::SETS), under: 0, left: LEVELS, inside: 0 }
+        Draw { rng, mentions, call: None, there, drawn: Seen::none(P::SETS), under: 0, left: LEVELS, inside: 0 }
     }
 
     /// Goes to a place with these labels beside those around it; gives what [`Draw::come_from`] takes.
@@ -223,7 +233,7 @@ impl<'a, P: Program> Draw<'a, P> {
     }
 
     /// Few most of the time, sometimes near a number the program mentions; at most `most`.
-    fn size(&mut self, most: u64) -> u64 {
+    pub fn size(&mut self, most: u64) -> u64 {
         let n = match self.rng.below(16) {
             0..2 => 0,
             2..5 => 1,
@@ -324,16 +334,21 @@ impl<'a, P: Program> Draw<'a, P> {
         }
     }
 
+    /// A text that is known and that `fits`: one the check mentions, one in reach or one drawn a moment ago.
+    pub fn known_text(&mut self, fits: impl Fn(&str) -> bool) -> Option<String> {
+        let known: Vec<&str> = match self.rng.below(16) {
+            0..3 => self.mentions.texts.to_vec(),
+            3 => self.there[self.under].texts.iter().map(String::as_str).collect(),
+            4 => self.drawn[self.under].texts.iter().map(String::as_str).collect(),
+            _ => Vec::new(),
+        };
+        let known: Vec<&str> = known.into_iter().filter(|t| fits(t)).collect();
+        self.rng.pick(&known).map(|t| (*t).to_string())
+    }
+
     /// A word, printable ASCII, `MIX`, nothing, one of a length the program mentions, one it mentions, alone or between
     /// words, or one near a known one.
     pub fn text(&mut self) -> String {
-        /// Unicode space, controls, astral characters, letters that change size or shape in another case, marks that
-        /// join the letter before them, and what a shell or a string literal reads as its own.
-        const MIX: &[char] = &[
-            'a', 'Z', ' ', '\t', '\n', '\r', '\0', 'é', 'e', '\u{301}', 'ß', 'İ', 'Σ', 'ς', 'ǅ', '中', '😀', '👩',
-            '\u{200D}', '\u{3000}', '\u{85}', '\u{A0}', '\u{200B}', '\u{2028}', '\u{FEFF}', '\u{7F}', '\u{1}', '"',
-            '\'', '\\', '{', '}', '#', '-', '/', '%', '٣',
-        ];
         const SEPARATORS: &[&str] = &[" ", ",", "\n", "-", ".", "/", ":", ", "];
         match self.rng.below(16) {
             0..3 => self.word(),

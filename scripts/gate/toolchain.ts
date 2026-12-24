@@ -12,7 +12,7 @@ const KEEP = 5;
 export const binaryPath = (key: string): string => join(STORE, key, "spec-lang");
 
 /** The binary for the sources as they are now. SPEC_LANG=<path> names one built elsewhere, and wins. */
-export function toolchain(tree: Tree): string {
+export async function toolchain(tree: Tree): Promise<string> {
   const given = process.env.SPEC_LANG;
   if (given) {
     if (!existsSync(given)) throw new Error(`SPEC_LANG=${given}: no such file`);
@@ -25,12 +25,12 @@ export function toolchain(tree: Tree): string {
   console.error("building spec-lang from src/ ...");
   // The profile the tests are built with, so that a laptop builds the crates once for both. Its evaluators are optimised
   // (src/Cargo.toml): a release build answers about a fifth faster and takes twice the processor time to build.
-  const build = Bun.spawnSync(["cargo", "build", "--quiet", "-p", "spec-lang-cli"], {
+  const build = Bun.spawn(["cargo", "build", "--quiet", "-p", "spec-lang-cli"], {
     cwd: join(ROOT, "src"),
     stdout: "inherit",
     stderr: "inherit",
   });
-  if (build.exitCode !== 0) throw new Error("the toolchain does not build");
+  if ((await build.exited) !== 0) throw new Error("the toolchain does not build");
   if (new Tree().compiler() !== key) throw new Error("src/ changed while the toolchain was building: run again");
 
   const targetDir = process.env.CARGO_TARGET_DIR ?? join(ROOT, "src/target");
@@ -51,7 +51,7 @@ function prune(current: string): void {
 if (import.meta.main) {
   try {
     const tree = new Tree();
-    console.log(process.argv[2] === "--key" ? tree.compiler() : toolchain(tree));
+    console.log(process.argv[2] === "--key" ? tree.compiler() : await toolchain(tree));
   } catch (e) {
     console.error(`bin/toolchain: ${(e as Error).message}`);
     process.exit(1);

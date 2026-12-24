@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "types": ["bun"],
+    "skipLibCheck": true
+  },
+  "include": ["**/*.ts", "../play/src/slg.d.ts"],
+  "exclude": ["node_modules", "dist", "printed"]
+}

@@ -36,7 +36,12 @@ impl Digest {
     const PRIME: u64 = 0x0100_0000_01b3;
 
     pub fn add(&mut self, record: &Record) {
-        self.0 = record.0.bytes().fold(self.0, |h, b| (h ^ u64::from(b)).wrapping_mul(Self::PRIME));
+        self.part(&record.0);
+    }
+
+    /// Goes on with a part of a line. Whoever has the digest up to there need not have the text again.
+    pub fn part(&mut self, text: &str) {
+        self.0 = text.bytes().fold(self.0, |h, b| (h ^ u64::from(b)).wrapping_mul(Self::PRIME));
     }
 }
 
@@ -106,5 +111,10 @@ mod tests {
         });
         assert_eq!(digest, Digest::from(&both));
         assert_ne!(digest, Digest::from(&a));
+        let mut parts = Digest::default();
+        for part in ["a\nb", "", " = 1\n"] {
+            parts.part(part);
+        }
+        assert_eq!(parts, digest);
     }
 }

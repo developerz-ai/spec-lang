@@ -65,8 +65,12 @@ impl Lowerer {
                 Some(d) => Some(self.lower_default(&mut cx, d)?),
                 None => None,
             };
-            self.bind_local(&mut cx, &p.name.name, false, p.name.span)?;
             let name = Name::new(&p.name.name);
+            if self.bind_local(&mut cx, &name, false, p.name.span)? != name {
+                let what = format!("a parameter `{name}` stands in the template of the kind and in this use of it");
+                return Err(IrError::error("E-NAME-AMBIG", p.name.span, what)
+                    .with_note("a call could mean either: call this one something else"));
+            }
             out.push(Param { name, mode, ty, default, labels, span: p.span });
         }
         Ok(out)

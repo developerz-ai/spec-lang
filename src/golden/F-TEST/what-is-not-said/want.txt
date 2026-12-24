@@ -2,7 +2,6 @@ parse   ok       1 file
 check   ok       names, types, notes, effects
 lint    ok       0 warnings
   main
-    pass    test     start                                  example
     FAIL    test     field                                  example
         failure[F-TEST]: assert users[1].key == "k-2" is false
           --> <dir>/main.slg:29:23-29:44  in main.field body.stmt[0]
@@ -82,7 +81,6 @@ lint    ok       0 warnings
            |
         46 | @given(pins -> Map(1 -> "k-1")) //~ E-CLAIM
            |        ^^^^^^^^^^^^^^^^^^^^^^^
-    pass    case     size_of "k-1" -> 3                     example
     FAIL    case     size_of "k-22" -> 3                    example
         failure[F-CASE]: the case gave ?secret
           --> <dir>/main.slg:49:20-49:31  in main.size_of case[1]
@@ -90,7 +88,6 @@ lint    ok       0 warnings
         49 | @cases("k-1" -> 3, "k-22" -> 3) //~ F-CASE
            |                    ^^^^^^^^^^^
            = expected 3, found ?secret
-    pass    test     empty                                  example
     FAIL    property property (t: Text)                     sampled(100)
         failure[F-TEST]: assert halves(t) < 0 is false
           --> <dir>/main.slg:53:43-53:56  in main.property body.stmt[0]
@@ -118,6 +115,9 @@ lint    ok       0 warnings
                    // the trace starts here
                  }
            = trace 0 of 200, seed 17347919161289959799 (base seed 0)
+    pass    test     start                                  example
+    pass    case     size_of "k-1" -> 3                     example
+    pass    test     empty                                  example
 mends
   main.field
     --> <dir>/main.slg:29:23-29:44

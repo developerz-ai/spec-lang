@@ -1,6 +1,7 @@
 // Why evaluation did not give a value: a stop (never handled), a blocked check, a false test step.
 // A language failure (`fail E`, Missing, DivByZero, Uneven) is rt::Failure, in rt/value.hpp.
-#pragma once
+#ifndef RT_HALT_HPP
+#define RT_HALT_HPP
 
 #include <string>
 
@@ -23,4 +24,9 @@ struct CheckFailed {
   std::string message;
 };
 
+// What a law asks of the time after a trace is neither shown nor ruled out. Only the judge of the law handles it.
+struct Open {};
+
 }  // namespace rt
+
+#endif  // RT_HALT_HPP

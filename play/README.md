@@ -14,10 +14,10 @@ play/bin/check                 # the gate: build, types, lint, tests, every exam
 
 | Want | Do |
 |---|---|
-| start from a program | the names on top, or keys `1` to `5`; `#ledger`, `#ledger-guarded`, `#seats`, `#leap`, `#todo` in the address |
+| start from a program | the names on top, or keys `1` to `5`; `#ledger`, `#ledger-guarded`, `#seats`, `#leap`, `#todo` in the address, and `#lesson-1` to `#lesson-10` |
 | step through what broke a law | `←` `→`, or choose a call or a statement; the editor marks its line |
 | step through a test that holds | choose it under "Every check" |
-| take a suggested edit | the button at the end of the line, or on the right |
+| take an edit that mends it | the button at the end of the line, or on the right: small edits are tried until one makes the check green and breaks no other |
 | see whether the checks notice a mistake | "Break it for me" (`b`): one small wrong edit, and who caught it, or that nobody did; `u` puts it back |
 | send a program | "Copy a link" (`s`): the program is in the fragment of the link, which a browser never sends to a server |
 | leave the editor, and return | `Esc`, `e` |
@@ -31,7 +31,8 @@ keystroke -> page -> pool of workers, each with its own interpreter (src/crates/
              open: parse, check, lint                                      first answer
              tables, tests, properties                                     then
              every law on 8 traces                                         then
-             every law that held, on the 200 traces of `spec-lang test`    last
+             every law that held, on the 200 traces of `spec-lang test`    then
+             small edits that mend a broken check, each tried              last
 ```
 
 | Rule | Because |
@@ -44,24 +45,26 @@ keystroke -> page -> pool of workers, each with its own interpreter (src/crates/
 
 | Path | Holds |
 |---|---|
-| [`../src/crates/play`](../src/crates/play/src/lib.rs) | open, run, replay, explain, break; answers in JSON; `boundary.rs` is all that WebAssembly exports |
+| [`../src/crates/play`](../src/crates/play/src/lib.rs) | open, run, replay, explain, mend, break; answers in JSON; `boundary.rs` is all that WebAssembly exports |
 | `src/engine/` | the typed boundary (`protocol.ts`, `interpreter.ts`), the workers, the order of checks |
-| `src/page/` | editor, stage, style; plain TypeScript and CSS |
+| `src/page/` | the board (editor, stage) and the page around it; plain TypeScript and CSS. The [site](../site/README.md) puts the same board into its pages |
 | `examples/` | the programs, except todo and the ten lessons of [`docs/learn`](../docs/learn/README.md) |
 | `fonts/` | [Recursive](https://github.com/arrowtype/recursive) cut to four faces and Latin text, under the [SIL Open Font License](fonts/OFL.txt) |
 | `test/` | unit tests, and every example in WebAssembly against `spec-lang test --json`, check by check |
 
 ## Numbers
 
-As of 2026-12-21, one 8-core laptop shared with other builds (load average about 12), headless Chrome 159, page opened from its folder.
+As of 2026-12-23, a runner of GitHub with 4 cores and no other job on it, headless Chrome 158, page opened from its folder.
 
 | | Median | 90% within |
 |---|---|---|
-| ledger: from an edit to the answer of parse, check and lint | 7 ms | 10 ms |
-| ledger: from an edit to the broken law, drawn | 26 ms | 33 ms |
-| todo, five files: from an edit to the answer of parse, check and lint | 63 ms | 103 ms |
+| ledger: from an edit to the answer of parse, check and lint | 3 ms | 4 ms |
+| ledger: from an edit to the broken law, drawn | 10 ms | 12 ms |
+| todo, five files: from an edit to the answer of parse, check and lint | 19 ms | 27 ms |
 
-Method: 40 edits of one character at the end of the first file, 400 ms apart; the page's own `performance.measure` entries `play:first-answer` and `play:first-broken`, which start in the editor's `input` event. The key press before that event and the paint after the last one are not in it. The interpreter is 902 kB, 343 kB gzipped; the page that holds it, with the fonts, is 593 kB.
+Method: [`bun play/scripts/measure.ts`](scripts/measure.ts), one run. 40 edits of one character at the end of the first file, 400 ms apart, for todo 700 ms; the page's own `performance.measure` entries `play:first-answer` and `play:first-broken`, which start in the editor's `input` event. The key press before that event and the paint after the last one are not in it. A machine that is busy takes many times as long.
+
+The interpreter is about 4.2 MB, 1.6 MB gzipped; the page that holds it, with the fonts, is 2.3 MB.
 
 ## Limits
 
@@ -69,7 +72,8 @@ Method: 40 edits of one character at the end of the first file, 400 ms apart; th
 - A law that holds is `sampled`, on 200 traces of 40 steps with seed 0. It is not a proof, and there is no way here to ask for more traces or another seed.
 - Evaluations nest 150 deep, against 30,000 on the command line, because a browser gives a worker a small stack. A program that recurses deeper fails here with `E-RUNTIME` and can pass there.
 - A cut-down trace is short, not proven shortest: shrinking stops after 400 tries.
+- What mends a check is looked for among one sign, number, name or order for another, and a guard that two parameters are not the same: 60 edits at the most. That none is offered does not say that there is none.
 - "Break it for me" knows five kinds of edit: a guard gone, a write gone, `+` `-`, a comparison's neighbour, `and` `or`. A break nobody catches can also be one that changes nothing.
 - It needs a browser that has `DecompressionStream` and `Map.groupBy`: the big ones do since the spring of 2024.
 - A reload loses edits that were not put in a link. Files cannot be added, renamed or removed.
-- The tests cover the interpreter, the workers and what the page computes. Layout, keys and drawing were tried by hand in one browser, Chrome 159, without a screen; no other browser was tried.
+- The tests cover the interpreter, the workers and what the page computes. The [site](../site/README.md) presses its keys and buttons in Chrome; what it looks like was judged by eye, in Chrome too. No other browser was tried.

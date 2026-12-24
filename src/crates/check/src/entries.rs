@@ -180,7 +180,11 @@ pub(crate) fn lint_entries(p: &Program) -> Vec<Diag> {
             }
         }
         let states: BTreeSet<StateId> = writes.iter().map(|w| w.state).collect();
-        let narrower: Vec<_> = states.into_iter().filter_map(|s| narrower(p, d, s, of(&writes, s))).collect();
+        let narrower: Vec<_> = states
+            .into_iter()
+            .filter_map(|s| entries_of(p, d, s, of(&writes, s)))
+            .filter(|(label, _)| d.uses.contains(label))
+            .collect();
         let Some(at) = d.info.uses_span.filter(|_| !narrower.is_empty()) else { continue };
         let name =
             |u: &String| narrower.iter().find(|(label, _)| label == u).map_or(u.clone(), |(_, names)| names.join(", "));
@@ -202,9 +206,17 @@ fn listed<'a>(names: impl Iterator<Item = &'a str>) -> String {
     names.map(|n| format!("`{n}`")).collect::<Vec<_>>().join(" and ")
 }
 
-/// The label of all of `s` in the note of `d`, and the entries it could name in its place: when each write is seen to go
-/// to one that a note is asked to name.
-fn narrower<'w>(
+/// For each state of which `d` is seen to write only entries that a note is asked to name: the label of all of it, and
+/// those of the entries.
+pub(crate) fn entries_written(p: &Program, d: &RuleDecl) -> Vec<(String, Vec<String>)> {
+    let Some((r, _)) = rules(p).find(|(_, x)| std::ptr::eq(*x, d)) else { return Vec::new() };
+    let writes = writes(p, r);
+    let states: BTreeSet<StateId> = writes.iter().map(|w| w.state).collect();
+    states.into_iter().filter_map(|s| entries_of(p, d, s, of(&writes, s))).collect()
+}
+
+/// The same of the one state `s`.
+fn entries_of<'w>(
     p: &Program,
     d: &RuleDecl,
     s: StateId,
@@ -227,7 +239,7 @@ fn narrower<'w>(
             }
         }
     }
-    (d.uses.contains(&label) && !names.is_empty()).then_some((label, names))
+    (!names.is_empty()).then_some((label, names))
 }
 
 /// `t` as the note of `d` writes it. `None`: by no name that `d` has.

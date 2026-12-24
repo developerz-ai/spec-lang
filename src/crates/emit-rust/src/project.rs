@@ -39,22 +39,28 @@ const RUNTIME: &[(&str, &str)] = &[
 
 /// What only some programs use: a type of values each, what their arithmetic leans on, a mark. `mod.rs` names every one.
 const FAMILIES: &[(&str, &str)] = &[
+    ("ahead", include_str!("../runtime/rt/ahead.rs")),
     ("array", include_str!("../runtime/rt/array.rs")),
     ("bytes", include_str!("../runtime/rt/bytes.rs")),
     ("chance", include_str!("../runtime/rt/chance.rs")),
     ("choice", include_str!("../runtime/rt/choice.rs")),
+    ("contract", include_str!("../runtime/rt/contract.rs")),
     ("date", include_str!("../runtime/rt/date.rs")),
     ("decimal", include_str!("../runtime/rt/decimal.rs")),
     ("draw_amount", include_str!("../runtime/rt/draw_amount.rs")),
     ("draw_date", include_str!("../runtime/rt/draw_date.rs")),
     ("draw_float", include_str!("../runtime/rt/draw_float.rs")),
+    ("draw_text", include_str!("../runtime/rt/draw_text.rs")),
     ("draw_time", include_str!("../runtime/rt/draw_time.rs")),
     ("draw_url", include_str!("../runtime/rt/draw_url.rs")),
     ("exact", include_str!("../runtime/rt/exact.rs")),
+    ("faults", include_str!("../runtime/rt/faults.rs")),
     ("float", include_str!("../runtime/rt/float.rs")),
     ("id", include_str!("../runtime/rt/id.rs")),
     ("interval", include_str!("../runtime/rt/interval.rs")),
+    ("live", include_str!("../runtime/rt/live.rs")),
     ("memo", include_str!("../runtime/rt/memo.rs")),
+    ("owned", include_str!("../runtime/rt/owned.rs")),
     ("pair", include_str!("../runtime/rt/pair.rs")),
     ("pattern", include_str!("../runtime/rt/pattern.rs")),
     ("rate", include_str!("../runtime/rt/rate.rs")),
@@ -553,6 +559,8 @@ pub fn app(lir: &Lir, name: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
     let mut cx = Cx::new(lir, Mode::App);
     let libs = Runtimes::of(lir, &cx.facts, manifest, "rust")?;
     let model = AppModel::of(lir, &cx.facts, manifest)?;
+    libs.takes(lir, &cx.facts, manifest, &model)?;
+    let waits = model.waits.is_some();
     let exe = &libs.executable;
     if exe == "checks" {
         let why = format!("app {name}: an executable named `checks`, as the one that runs the program's checks is");
@@ -571,7 +579,8 @@ pub fn app(lir: &Lir, name: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
         let module = ident(&l.library);
         let into = format!("src/libs/{}", bare(&module));
         let build = l.get("build").map(|file| format!("{into}/{file}"));
-        for mut f in l.files(&into).map_err(|d| vec![d])? {
+        let files = if waits { l.files_waiting(&into) } else { l.files(&into) };
+        for mut f in files.map_err(|d| vec![d])? {
             if Some(&f.path) == build.as_ref() {
                 f.path = format!("link/{}.rs", bare(&module));
             }
@@ -579,8 +588,8 @@ pub fn app(lir: &Lir, name: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
         }
         builds.extend(build.map(|_| module));
     }
-    project.text("src/libs/mod.rs", crate::app::libs_file(&libs));
-    let run = format!("program::libs::{}::main(&program::manifest::APP)", ident(&libs.runner.library));
+    project.text("src/libs/mod.rs", crate::app::libs_file(&libs, waits));
+    let run = crate::app::run(&libs.runner, waits);
     let run = if recurses(&cx) { format!("program::rt::budget::with_stack(|| {run})") } else { run };
     project.text(
         "src/main.rs",

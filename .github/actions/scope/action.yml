@@ -1,0 +1,48 @@
+# What this run has to do: the legs whose inputs changed since they were last green, in jobs (scripts/gate/scope.ts).
+# The first job asks it for the others, and the toolchain job for itself, so that it waits for nobody.
+name: scope
+description: Which legs of bin/check this commit has to run
+inputs:
+  legs:
+    description: Only these legs or areas, with a space between them
+    default: ""
+  verdicts:
+    description: A ref whose green verdicts count here too
+    default: ""
+outputs:
+  compiler:
+    description: The cache key of the spec-lang binary
+    value: ${{ steps.scope.outputs.compiler }}
+  build:
+    description: Whether that has to be built
+    value: ${{ steps.scope.outputs.build }}
+  here:
+    description: The legs that the first job runs itself
+    value: ${{ steps.scope.outputs.here }}
+  now:
+    description: The jobs that need no binary
+    value: ${{ steps.scope.outputs.now }}
+  after:
+    description: The jobs that need it
+    value: ${{ steps.scope.outputs.after }}
+  trusted:
+    description: The legs that are green already for what they read
+    value: ${{ steps.scope.outputs.trusted }}
+
+runs:
+  using: composite
+  steps:
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      with:
+        bun-version-file: .bun-version
+    - id: scope
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+        LEGS: ${{ inputs.legs }}
+        VERDICTS: ${{ inputs.verdicts }}
+      run: |
+        read -ra legs <<< "$LEGS"
+        flags=("--verdicts=$VERDICTS" "${legs[@]}")
+        if [[ $SCRATCH == true ]]; then flags+=(--all); fi
+        bun scripts/gate/scope.ts "${flags[@]}" >> "$GITHUB_OUTPUT"

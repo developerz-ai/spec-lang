@@ -70,14 +70,17 @@ impl<'g, 'a> Fx<'g, 'a> {
                 let target = format!("{}.{}", self.handler(*handler, e.span), self.g.op_name(*handler, *op));
                 let refs: Vec<&Expr> = args.iter().collect();
                 let void = o.result == LTy::Unit;
+                let lead = self.g.op_ctx(*handler, *op).then(|| self.ctx(e.span));
                 let call = self.ordered(&refs, &e.ty, &self.g.facts.expr(e), |a| {
-                    let call = format!("{target}({})", a.iter().map(|x| x.at(2)).collect::<Vec<_>>().join(", "));
+                    let args: Vec<String> = lead.into_iter().chain(a.iter().map(|x| x.at(2))).collect();
+                    let call = format!("{target}({})", args.join(", "));
                     if void { Code::new(format!("{call}, rt::unit"), 1) } else { Code::atom(call) }
                 });
                 self.sent(*handler, *op, call, e)
             }
             ExprKind::EffectRead { handler, op, .. } => {
-                Code::atom(format!("{}.{}()", self.handler(*handler, e.span), self.g.op_name(*handler, *op)))
+                let lead = if self.g.op_ctx(*handler, *op) { self.ctx(e.span) } else { String::new() };
+                Code::atom(format!("{}.{}({lead})", self.handler(*handler, e.span), self.g.op_name(*handler, *op)))
             }
             ExprKind::Prim { op, args, .. } => {
                 if let (Prim::IntWrap, Some((name, sides))) = (op, prims::wrapping(args, &e.ty)) {
@@ -166,7 +169,10 @@ impl<'g, 'a> Fx<'g, 'a> {
                     ExprKind::Tuple(_) => self.together(&xs.iter().collect::<Vec<_>>()),
                     _ => xs.iter().map(|x| self.expr(x).at(2)).collect(),
                 };
-                Code::atom(format!("{}{{{}}}", self.g.ty(&e.ty), items.join(", ")))
+                let items = items.join(", ");
+                // The braces of the array in a `std::array` too: left out, some compilers warn.
+                let items = if let LTy::Array(..) = e.ty { format!("{{{items}}}") } else { items };
+                Code::atom(format!("{}{{{items}}}", self.g.ty(&e.ty)))
             }
             ExprKind::MapOf(pairs) => {
                 let items: Vec<String> =
@@ -189,10 +195,12 @@ impl<'g, 'a> Fx<'g, 'a> {
                 self.of_task(e)
             }
             ExprKind::Engine { op, args } => self.engine(*op, args, e),
+            ExprKind::Liveness { trace, here, within, pred } => {
+                self.liveness(trace, here.as_deref(), within.as_deref(), pred)
+            }
             // What `expand` has made calls of rules.
             ExprKind::Emit { .. }
             | ExprKind::Start { .. }
-            | ExprKind::Liveness { .. }
             | ExprKind::ToData(_)
             | ExprKind::FromData { .. }
             | ExprKind::Iter { .. } => {
@@ -211,6 +219,19 @@ impl<'g, 'a> Fx<'g, 'a> {
             ExprKind::MapOf(xs) if xs.is_empty() => "{}".into(),
             _ => self.expr(e).at(2),
         }
+    }
+
+    /// `t.eventually(p)`, `t.within(d, p)`: from a step the world after it, from a world that one, else the start.
+    fn liveness(&mut self, trace: &Expr, here: Option<&Expr>, within: Option<&Expr>, pred: &Expr) -> Code {
+        let trace = self.expr(trace).at(16);
+        let from = match here {
+            Some(x) if x.ty == LTy::World => self.expr(x).at(16),
+            Some(step) => format!("{}.after", self.expr(step).at(16)),
+            None => format!("{trace}.states.front()"),
+        };
+        let within = within.map_or("{}".to_string(), |d| self.expr(d).at(2));
+        let pred = self.arg(pred).at(2);
+        Code::atom(format!("rt::comes({trace}, {from}.moment, {within}, {pred})"))
     }
 
     /// A handler about to be asked for something: the machine keeps what a refused rule goes back to.

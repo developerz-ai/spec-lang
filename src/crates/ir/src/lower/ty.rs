@@ -11,6 +11,7 @@ use crate::ids::*;
 use crate::names::NameTarget;
 use crate::num::{Currency, Num, Ratio, Suffix, Word};
 use crate::ty::{Bound, Brand, Claim, ClaimUse, Generic, MOST_ITEMS, RangeTy, Scale, Size, Ty, TyArg, dim_text};
+use spec_lang_diag::name_elsewhere;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK};
 
@@ -45,10 +46,8 @@ impl Lowerer {
             AK::Index(base, args) if matches!(base.as_name(), Some("Decimal" | "Money")) => {
                 self.decimal_ty(e, base, args)
             }
-            AK::Index(base, args) if base.as_name() == Some("Text") => self.sized_ty(m, e, args),
-            AK::Index(base, _) if base.as_name() == Some("Bytes") => {
-                Err(IrError::unsupported(e.span, format!("the type `{}`", self.prog.snippet(e.span))))
-            }
+            AK::Index(base, args) if base.as_name() == Some("Text") => self.sized_ty(m, e, Ty::Text, args),
+            AK::Index(base, args) if base.as_name() == Some("Bytes") => self.sized_ty(m, e, Ty::Bytes, args),
             AK::Index(base, args) => {
                 let name = base.as_name().unwrap_or("");
                 if name == "Trace" {
@@ -162,6 +161,12 @@ impl Lowerer {
                 let d = IrError::unsupported(e.span, format!("the type `{}`", self.prog.snippet(e.span)));
                 Err(d.with_edit(e.span, format!("List[{of}]")).with_note("a list of them is `List[Int]`"))
             }
+            // `Text | none` of TypeScript and Python.
+            AK::Binary(AB::Bar, of, none) if none.as_name().is_some_and(is_nothing) => {
+                let d = IrError::error("E-NAME-KIND", none.span, "a value that may be missing has a type of its own");
+                let of = self.prog.snippet(of.span);
+                Err(d.with_edit(e.span, format!("Option[{of}]")).with_note("`Option[T]` is `Some(v)` or `none`"))
+            }
             _ => Err(IrError::unsupported(e.span, format!("the type `{}`", self.prog.snippet(e.span)))),
         }
     }
@@ -190,10 +195,13 @@ impl Lowerer {
         }
     }
 
-    /// `Text[1..=200]`, `Text[6]`: a text by its size, which counts code points as `size` does.
-    fn sized_ty(&self, m: ModuleId, e: &ast::Expr, args: &[ast::Arg]) -> R<Ty> {
+    /// `Text[1..=200]`, `Text[6]`, `Bytes[16]`: a text or bytes by their size, which counts code points or bytes as `size`
+    /// does.
+    fn sized_ty(&self, m: ModuleId, e: &ast::Expr, of: Ty, args: &[ast::Arg]) -> R<Ty> {
+        let is_text = of == Ty::Text;
         let [ast::Arg { name: None, value, .. }] = args else {
-            let what = "`Text[..]` takes the sizes it may have: `Text[1..=200]`";
+            let form = if is_text { "`Text[1..=200]`" } else { "`Bytes[16]`" };
+            let what = format!("`{}[..]` takes the sizes it may have: {form}", if is_text { "Text" } else { "Bytes" });
             return Err(IrError::error("E-TYPE-ARITY", e.span, what));
         };
         let (lo, hi) = match &value.kind {
@@ -205,13 +213,14 @@ impl Lowerer {
             }
         };
         if lo < 0 || hi < lo {
-            let what = format!("no text has a size of `{}`", self.prog.snippet(value.span));
+            let what = if is_text { "no text has" } else { "no bytes have" };
+            let what = format!("{what} a size of `{}`", self.prog.snippet(value.span));
             return Err(IrError::error("E-CLAIM", value.span, what));
         }
         if hi > i128::from(u32::MAX) {
-            return Err(IrError::unsupported(value.span, "a size beyond 32 bits"));
+            return Err(IrError::error("E-CLAIM", value.span, "a size is at most 4294967295, 32 bits"));
         }
-        Ok(Ty::Len(Box::new(Ty::Text), Size::Is(lo), Size::Is(hi)))
+        Ok(Ty::Len(Box::new(of), Size::Is(lo), Size::Is(hi)))
     }
 
     /// `Float[m/s]`. A value counts in base units, so the type names no other: a `Float[km]` would hold metres.
@@ -358,6 +367,7 @@ impl Lowerer {
                 Some("Token") => Ok(Ty::Token),
                 Some("Date") => Ok(Ty::Date),
                 Some("Url") => Ok(Ty::Url),
+                Some("Regex") => Ok(Ty::Regex),
                 Some("Decimal") => Ok(Ty::Decimal(Scale::Exact)),
                 Some(n) if let Some(word) = Word::named(n) => Ok(Ty::Word(word)),
                 Some(n) => {
@@ -422,4 +432,9 @@ fn bound_of(n: &Num) -> Option<(Ty, Ratio)> {
         Suffix::Word(_) => return None,
     };
     Some((base, n.ratio().ok()?))
+}
+
+/// What languages call the value that is not there.
+fn is_nothing(name: &str) -> bool {
+    name == "none" || name_elsewhere(name).is_some_and(|row| row.word == Some("none"))
 }

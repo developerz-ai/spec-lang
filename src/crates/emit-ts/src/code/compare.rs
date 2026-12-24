@@ -1,12 +1,13 @@
 //! Comparisons: a chain `a < b <= c`, membership, and equality.
 
 use super::known::{is_literal, is_read};
-use super::prim::{is_decided, is_native};
+use super::prim::{is_decided, is_native, sizes};
 use super::{Code, prec};
 use crate::names::string_literal;
 use spec_lang_emit::Text;
 use spec_lang_lir::node::{Expr, ExprKind};
-use spec_lang_lir::{LTy, Prim};
+use spec_lang_lir::program::TypeDef;
+use spec_lang_lir::{LTy, Lir, Prim};
 
 impl Code<'_, '_, '_> {
     pub(super) fn compare(&mut self, first: &Expr, links: &[(Prim, Expr)]) -> Text {
@@ -85,9 +86,9 @@ impl Code<'_, '_, '_> {
         })
     }
 
-    /// `not e`: the opposite of an equality is the other one.
+    /// `not e`: the opposite of a comparison is another one.
     pub fn negation(&mut self, e: &Expr) -> Text {
-        let equality = match &e.kind {
+        let comparison = match &e.kind {
             ExprKind::Prim { op, args, .. } => args.as_slice().split_first().map(|(a, rest)| (*op, a, rest.first())),
             ExprKind::Compare { first, links } => match links.as_slice() {
                 [(op, x)] => Some((*op, &**first, Some(x))),
@@ -95,12 +96,16 @@ impl Code<'_, '_, '_> {
             },
             _ => None,
         };
-        if let Some((op @ (Prim::Eq | Prim::Ne), a, Some(b))) = equality {
-            let opposite = if op == Prim::Eq { Prim::Ne } else { Prim::Eq };
+        if let Some((op, a, Some(b))) = comparison
+            && let Some(opposite) = opposite(op)
+        {
             let texts = [a, b].map(|x| self.operand(opposite, x));
             return self.prim(opposite, &texts, &[a, b], &LTy::Bool);
         }
         let text = self.expr(e);
+        if let (ExprKind::Is { .. }, Some(other)) = (&e.kind, is_no_more(&text)) {
+            return other;
+        }
         match text.s.strip_prefix('!') {
             Some(said) if text.prec == prec::UNARY => Text::new(said, prec::UNARY),
             _ => Text::new(format!("!{}", text.at(prec::UNARY)), prec::UNARY),
@@ -109,8 +114,15 @@ impl Code<'_, '_, '_> {
 
     /// An argument of a primitive; a variant without data that `==` compares is only its kind.
     pub(super) fn operand(&mut self, op: Prim, e: &Expr) -> Text {
-        match self.kind_of(e) {
-            Some(kind) if matches!(op, Prim::Eq | Prim::Ne) => Text::atom(format!("{{ kind: {kind} }}")),
+        match (op, &e.kind) {
+            (Prim::Eq | Prim::Ne, _) => match self.kind_of(e) {
+                Some(kind) => Text::atom(format!("{{ kind: {kind} }}")),
+                None => self.expr(e),
+            },
+            // Where nothing else says of what, TypeScript takes it for a list of `never`.
+            (_, ExprKind::List(xs)) if xs.is_empty() && !matches!(op, Prim::ListConcat | Prim::ListPush) => {
+                Text::new(format!("[] as {}", self.out.type_text(&e.ty)), prec::AS)
+            }
             _ => self.expr(e),
         }
     }
@@ -119,6 +131,12 @@ impl Code<'_, '_, '_> {
     pub(super) fn equal(&mut self, op: Prim, sides: [Text; 2], written: [Option<&Expr>; 2], ty: &LTy) -> Text {
         let [a, b] = sides;
         let sign = if op == Prim::Ne { "!==" } else { "===" };
+        if let Some([a, b]) = sizes([&a, &b], written)
+            && !self.is_excluded(&a.s, &b.s)
+            && !self.is_excluded(&b.s, &a.s)
+        {
+            return Text::new(format!("{} {sign} {}", a.at(prec::EQ), b.at(prec::EQ + 1)), prec::EQ);
+        }
         // TypeScript refuses a comparison whose answer it knows; the program may write one.
         // JavaScript's NaN is not itself; next to a literal, which is none, that is no matter.
         let floats = *ty.bare() == LTy::Float && written.iter().flatten().any(|e| is_literal(e));
@@ -143,6 +161,11 @@ impl Code<'_, '_, '_> {
             let subject = self.of_kind(subject, &kind, ty).at(prec::CALL);
             return Text::new(format!("{subject}.kind {sign} {kind}"), prec::EQ);
         }
+        // So is each of two, where no variant of the type has any. What a pattern looks at may be of no type yet.
+        let is_open = |(side, from): (&Text, Option<&Expr>)| from.is_some() && !self.is_narrowed(&side.s);
+        if is_plain(self.out.plan.lir, ty) && a.s != b.s && is_open((&a, written[0])) && is_open((&b, written[1])) {
+            return Text::new(format!("{}.kind {sign} {}.kind", a.at(prec::CALL), b.at(prec::CALL)), prec::EQ);
+        }
         let same = self.runtime("equal", &[a.s, b.s]);
         if op == Prim::Ne { Text::new(format!("!{}", same.s), prec::UNARY) } else { same }
     }
@@ -157,4 +180,33 @@ impl Code<'_, '_, '_> {
             _ => None,
         }
     }
+}
+
+/// The comparison that holds where `op` does not. No order of a `Float` has one: next to a NaN both are false.
+fn opposite(op: Prim) -> Option<Prim> {
+    Some(match op {
+        Prim::Eq => Prim::Ne,
+        Prim::Ne => Prim::Eq,
+        Prim::IntLt => Prim::IntGe,
+        Prim::IntLe => Prim::IntGt,
+        Prim::IntGt => Prim::IntLe,
+        Prim::IntGe => Prim::IntLt,
+        _ => return None,
+    })
+}
+
+/// `x.kind !== "Some"` for `x.kind === "Some"`: the one test of a pattern, against a literal.
+fn is_no_more(test: &Text) -> Option<Text> {
+    let (subject, literal) = test.s.rsplit_once(" === ").filter(|_| test.prec == prec::EQ)?;
+    let is_whole = match literal.strip_prefix('"') {
+        Some(rest) => rest.ends_with('"'),
+        None => !literal.contains('"'),
+    };
+    is_whole.then(|| Text::new(format!("{subject} !== {literal}"), prec::EQ))
+}
+
+/// A sum no variant of which has data.
+fn is_plain(lir: &Lir, ty: &LTy) -> bool {
+    let LTy::Named(id) = ty else { return false };
+    matches!(&lir.ty(*id).def, TypeDef::Sum { variants } if variants.iter().all(|v| v.fields.is_empty()))
 }

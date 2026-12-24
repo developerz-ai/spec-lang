@@ -1,6 +1,7 @@
 // The draws of lengths of time, in whole nanoseconds. They lean on the lengths of time a program mentions and holds, and
 // never on its whole numbers.
-#pragma once
+#ifndef RT_DRAW_TIME_HPP
+#define RT_DRAW_TIME_HPP
 
 #include <array>
 
@@ -36,3 +37,5 @@ inline Time draw_time(Rng& rng, const Known<Int>& known, Time lo, Time hi) {
 }
 
 }  // namespace rt::test
+
+#endif  // RT_DRAW_TIME_HPP

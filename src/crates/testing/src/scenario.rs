@@ -1,8 +1,9 @@
 //! Scenarios and `@cases`: build the `@given` world, run the steps.
 
+use crate::fits::Fits;
 use crate::given::{Stated, twice};
 use crate::pending::{Pending, Starts, pending};
-use crate::plan::Table;
+use crate::plan::{Table, at_row};
 use crate::reach::{Known, Marks};
 use crate::watched::{Together, Watched};
 use spec_lang_diag::{Diag, Severity};
@@ -12,7 +13,7 @@ use spec_lang_engine::watch::{Came, Took};
 use spec_lang_engine::{Env, Failure, Flow, Halt, Interp, Value, World};
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
-use spec_lang_types::Checked;
+use spec_lang_types::{Checked, TypeArg};
 use spec_lang_world::choice::Picks;
 use spec_lang_world::{Config, Record, Rng, seed_for};
 use std::cell::OnceCell;
@@ -110,7 +111,7 @@ pub(crate) struct Ctx<'p> {
     pub(crate) cfg: Config,
     /// An interpreter at the initial world, or why there is none, once something runs.
     base: OnceCell<Result<Interp<'p>, Diag>>,
-    pub(crate) shapes: Shapes,
+    pub(crate) fits: Fits<'p>,
     pub(crate) marks: Marks<'p>,
     known: Result<Rc<Known>, Diag>,
     /// Each with what it came to: the check of a test that was run for a child has to know.
@@ -138,7 +139,7 @@ impl<'p> Ctx<'p> {
     pub(crate) fn watching(program: &'p Checked, cfg: Config, together: &Together) -> Self {
         let prog = &program.prog;
         let watched = together.watch();
-        let (shapes, marks) = (Shapes::of(prog), Marks::new(program));
+        let (fits, marks) = (Fits::of(prog), Marks::new(program));
         let (end_worlds, running) = (HashMap::new(), Vec::new());
         let (known, draws, counted, durations) = (Ok(Rc::default()), prog.draws(), BTreeSet::new(), OnceCell::new());
         let base = OnceCell::new();
@@ -148,7 +149,7 @@ impl<'p> Ctx<'p> {
             prog,
             cfg,
             base,
-            shapes,
+            fits,
             marks,
             known,
             end_worlds,
@@ -239,6 +240,7 @@ impl<'p> Ctx<'p> {
         // What a counterexample came to that broke nothing is not this check's.
         self.watched.take();
         self.counted.clear();
+        self.known = Ok(Rc::default());
     }
 
     /// A check is counted for the tests it starts from, also where one before it has run them: what it takes does not
@@ -611,15 +613,16 @@ pub(crate) fn halt_diag(prog: &Program, h: Halt, span: Option<spec_lang_syntax::
     }
 }
 
-/// One `@cases` row: what the call, or the run of the test, gives must be what the row says. Gives what the row saw.
+/// Row `i` of the `@cases` of `of`: what the call, or the run of the test, gives must be what the row says. Gives what the
+/// row saw.
 pub(crate) fn run_case(
     ctx: &mut Ctx<'_>,
     of: Table,
-    case: &Case,
+    i: usize,
     decl: &str,
-    at: String,
 ) -> Result<(Option<Record>, Vec<Pending>), Diag> {
-    let prog = ctx.prog;
+    let (prog, at) = (ctx.prog, at_row(i));
+    let case = &of.rows(prog)[i];
     let stopped = |h| halt_diag(prog, h, Some(case.span)).in_decl(decl).with_at(at.clone());
     // On a test the arguments are read in its `@given` world, so there is none before that world is built.
     let args = |it: &mut Interp<'_>| -> Result<Vec<_>, Diag> {
@@ -631,7 +634,9 @@ pub(crate) fn run_case(
     let got = match of {
         Table::Fn(f) => {
             let args = args(&mut it)?;
-            match it.call_fn(f, &[], args) {
+            // Nobody writes them, so they have no claims.
+            let own: Vec<TyArg> = ctx.program.typed.row(f, i).iter().filter_map(TypeArg::written).collect();
+            match it.call_fn(f, &own, args) {
                 Ok(v) => Ok(v),
                 Err(Halt::Fail(f)) => Err(f),
                 Err(h) => return Err(stopped(h)),

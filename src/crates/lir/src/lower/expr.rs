@@ -2,12 +2,13 @@
 
 use super::cond::binds;
 use super::instance::is_claimed;
+use super::member::items;
 use super::number::count;
 use super::{Code, R, id32};
 use crate::node::*;
 use crate::prim::Prim;
 use crate::program::Refusal;
-use crate::ty::LTy;
+use crate::ty::{GenericArg, LTy};
 use spec_lang_ir as ir;
 use spec_lang_ir::num::Num;
 use spec_lang_ir::{BinOp, Callee, CmpOp, EngineOp, ExprKind as K, InterpPart, LambdaBody as IrBody, UnOp};
@@ -95,6 +96,10 @@ impl<'p> Code<'_, 'p> {
             K::Lit(ir::Lit::Bytes(bytes)) => ExprKind::Bytes(bytes.clone()),
             K::Lit(ir::Lit::Date(day)) => ExprKind::Int(day.days()),
             K::Lit(ir::Lit::Url(t)) => ExprKind::Text(t.clone()),
+            K::Lit(ir::Lit::Regex(pattern)) => {
+                let at = prog.patterns.binary_search_by(|p| p.text.cmp(&pattern.text));
+                ExprKind::Int(at.unwrap_or_else(|at| at) as i128)
+            }
             K::Interp(parts) => {
                 let mut out = Vec::new();
                 for p in parts {
@@ -157,6 +162,7 @@ impl<'p> Code<'_, 'p> {
                 let key = self.expr(key)?;
                 let (op, key) = match of.ty {
                     LTy::List(_) => (Prim::ListIndex, count(key)),
+                    LTy::Array(..) => (Prim::ArrayIndex, count(key)),
                     LTy::Bytes => (Prim::BytesIndex, count(key)),
                     _ => (Prim::MapIndex, key),
                 };
@@ -264,14 +270,19 @@ impl<'p> Code<'_, 'p> {
                 ExprKind::Liveness { trace, here, within, pred: self.boxed(pred)? }
             }
             K::Hole { name, .. } => ExprKind::Hole(name.clone()),
-            K::Quant(..)
-            | K::Lit(_)
-            | K::Generic(_)
-            | K::ArrayFill(_)
-            | K::Borrow { .. }
-            | K::Atomic { .. }
-            | K::Device { .. }
-            | K::DeviceWrites(_) => return Err(self.unsupported(span, e.kind.form())),
+            K::Generic(i) => match self.low.targs.get(*i as usize).cloned().and_then(|a| self.low.generic_arg(&a)) {
+                Some(GenericArg::Size(n)) => ExprKind::Int(n),
+                _ => return Err(self.unsupported(span, e.kind.form())),
+            },
+            K::ArrayFill(x) => {
+                let ty = self.ty(e)?;
+                let LTy::Array(_, n) = ty else { return Err(self.unsupported(span, e.kind.form())) };
+                let n = Expr::new(ExprKind::Int(i128::from(n)), LTy::Int, span);
+                return Ok(Expr::prim(Prim::ArrayFill, vec![self.expr(x)?, n], ty, span));
+            }
+            K::Quant(..) | K::Borrow { .. } | K::Atomic { .. } | K::Device { .. } | K::DeviceWrites(_) => {
+                return Err(self.unsupported(span, e.kind.form()));
+            }
         };
         Ok(Expr::new(kind, self.ty(e)?, span))
     }
@@ -407,8 +418,10 @@ impl<'p> Code<'_, 'p> {
                 ExprKind::CallFn { func: self.low.fn_instance(f, of), args: self.args(args)? }
             }
             Callee::Rule(rule) => {
-                let call = ExprKind::CallRule { rule, args: self.args(args)? };
-                let ty = self.low.result(ir::DeclRef::Rule(rule), prog.rule(rule).result.as_ref())?;
+                let own = self.low.closed(self.low.typed.inst(e));
+                let result = prog.rule(rule).result.as_ref();
+                let ty = self.low.with_args(own.clone(), |low| low.result(ir::DeclRef::Rule(rule), result))?;
+                let call = ExprKind::CallRule { rule: self.low.rule_instance(rule, own), args: self.args(args)? };
                 self.ask_call(rule, call, ty, span)?
             }
             Callee::Record(_) => ExprKind::Construct { ty: self.named(e)?, tag: None, args: self.args(args)? },
@@ -478,6 +491,7 @@ impl<'p> Code<'_, 'p> {
         let mut left = head.ty.clone();
         let mut links = Vec::new();
         for ((op, _), right) in rest.iter().zip(operands) {
+            let right = if *op == CmpOp::In && matches!(right.ty, LTy::Array(..)) { items(right) } else { right };
             let prim = match op {
                 CmpOp::Eq => Prim::Eq,
                 CmpOp::Ne => Prim::Ne,

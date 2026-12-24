@@ -8,10 +8,10 @@ export function through(start: cell.Cell, reads: rt.OrdMap<cell.Cell, rt.OrdSet<
   rt.check(cell.Cell, start, "argument `start`");
   rt.check(rt.map(cell.Cell, rt.set(cell.Cell)), reads, "argument `reads`");
   let ways: readonly (readonly cell.Cell[])[] = rt.check(rt.list(rt.list(cell.Cell)), [[start]]);
-  let met: rt.OrdSet<cell.Cell> = rt.check(rt.set(cell.Cell), rt.OrdSet.empty(cell.Cell));
-  while (BigInt(ways.length) > 0n) {
+  let met: rt.OrdSet<cell.Cell> = rt.OrdSet.empty(cell.Cell);
+  while (ways.length > 0) {
     rt.turn();
-    let longer: readonly (readonly cell.Cell[])[] = rt.check(rt.list(rt.list(cell.Cell)), []);
+    let longer: readonly (readonly cell.Cell[])[] = [];
     for (const way of ways) {
       for (const to of rt
         .someOrElse(
@@ -24,7 +24,7 @@ export function through(start: cell.Cell, reads: rt.OrdMap<cell.Cell, rt.OrdSet<
         }
         if (!met.has(to)) {
           met = met.insert(to);
-          longer = [...longer, [...way, ...[to]]];
+          longer = [...longer, [...way, to]];
         }
       }
     }

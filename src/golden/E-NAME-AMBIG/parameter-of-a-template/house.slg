@@ -1,0 +1,4 @@
+@allows(module)
+kind scaled(data: List[Field]) -> Int {
+  fn this(data, by: Int) -> Int = body * by;
+}

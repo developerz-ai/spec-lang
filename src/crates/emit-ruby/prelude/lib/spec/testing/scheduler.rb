@@ -7,11 +7,22 @@ require_relative "passes"
 
 module Spec
   module Testing
-    # What a trace adds to a machine: the steps it saw, each [event, reply, time, world after it]; the timers that fire;
-    # whether calls to the outside may be lost, and cut off by a crash (nil, :lost, :crash); the deliveries that may come
-    # once more.
-    Trail = Struct.new(:steps, :fires, :lossy, :again) do
-      def self.begin(fires: [], lossy: nil) = new([], fires, lossy, [])
+    # What a trace adds to a machine: what happened, each a Happened; the timers that fire; what becomes of the calls to the
+    # outside (a Chance or a Plan, nil: what the test asked for); the deliveries that may come once more.
+    Trail = Struct.new(:steps, :fires, :outside, :again) do
+      def self.begin(fires: [], outside: nil) = new([], fires, outside, [])
+    end
+
+    # The calls to the outside in a drawn trace: now and then one is lost, or cut off by a crash. A call that names no
+    # failure is never lost.
+    Chance = Data.define(:crash) do
+      def answer(machine, fails)
+        case machine.pick(8)
+        when 5 then :replies if fails
+        when 6 then :requests if fails
+        when 7 then :crash if crash
+        end
+      end
     end
 
     # A machine with a clock, a queue and runs of tasks. What they are is states and rules of the program; this says when
@@ -40,6 +51,14 @@ module Spec
         @faults = Hash.new(0)
         @goes_on = false
         @seeded = false
+      end
+
+      # Another that stands in the same world: what a test asked for and what a trace saw stay behind.
+      def initialize_copy(source)
+        super
+        @faults = Hash.new(0)
+        @goes_on = false
+        @order = @trail = nil
       end
 
       # ---- calls ----
@@ -182,6 +201,23 @@ module Spec
         falls.reject { |one| one.fall.kind == :timer && !@trail.fires.include?(@plan.timers.fetch(one.fall.of).rule) }
       end
 
+      # Does the first thing that is due, of several at one time the first in the source.
+      def next_due
+        first = due.first
+        fall(first) if first
+      end
+
+      # Whether a run goes on at a time that is still to come.
+      def asleep? = due.any? { |one| one.fall.kind == :wake }
+
+      # The tasks with a run that has not ended, whether it sleeps or not.
+      def under_way
+        live = @plan.runs.select do |run|
+          @world.public_send(run.runs).any? { |_, record| record.deconstruct.last.spec_tag.zero? }
+        end
+        live.map(&:task)
+      end
+
       # Does the first thing that is due. Of several at one time a test takes the first in the source, a trace any.
       def first_due(falls)
         return if falls.empty?
@@ -316,7 +352,7 @@ module Spec
       end
 
       def happened(rule, args, reply)
-        @trail&.steps&.push([Event.new(rule:, args:), reply, now, seen])
+        @trail&.steps&.push(Happened.new(event: Event.new(rule:, args:), reply:, at: now, world: seen))
       end
 
       # A delivery was made: in a trace it may come once more, and the one before it, to the same listener of the same
@@ -370,17 +406,12 @@ module Spec
 
       # What becomes of a call to the outside; one that names no failure is never lost.
       def answered(fails)
-        if @trail&.lossy
-          case pick(8)
-          when 5 then :replies if fails
-          when 6 then :requests if fails
-          when 7 then :crash if @trail.lossy == :crash
-          end
-        elsif fails
-          how = %i[requests replies twice].find { |kind| @faults[kind].positive? }
-          @faults[how] -= 1 if how
-          how
-        end
+        return @trail.outside.answer(self, fails) if @trail&.outside
+        return if fails.nil?
+
+        how = %i[requests replies twice].find { |kind| @faults[kind].positive? }
+        @faults[how] -= 1 if how
+        how
       end
     end
   end

@@ -5,10 +5,10 @@
 use crate::manifest::{KindUse, Manifest, Named, Note, NoteArg, NoteValue};
 use crate::node::*;
 use crate::program::*;
-use crate::ty::{DTy, LTy};
+use crate::ty::{DTy, GenericArg, LTy};
 use spec_lang_ir::{Backoff, Brand, Level, Listener, Mentions, Over, RowOp, RowOps, Who, dim_text};
 use spec_lang_wire::{Json, Object};
-use spec_lang_world::Automaton;
+use spec_lang_world::{Automaton, Fitting};
 
 fn arr<T, J: Into<Json>>(xs: &[T], f: impl Fn(&T) -> J) -> Json {
     xs.iter().map(f).collect()
@@ -66,6 +66,7 @@ pub fn lty(t: &LTy) -> Object {
         LTy::Named(id) => k("Named").set("type", id.0),
         LTy::Option(x) => k("Option").set("of", lty(x)),
         LTy::List(x) => k("List").set("of", lty(x)),
+        LTy::Array(x, n) => k("Array").set("of", lty(x)).set("size", *n),
         LTy::Set(x) => k("Set").set("of", lty(x)),
         LTy::Map(a, b) => k("Map").set("key", lty(a)).set("value", lty(b)),
         LTy::Tuple(ts) => k("Tuple").set("items", arr(ts, lty)),
@@ -107,6 +108,7 @@ pub fn dty(t: &DTy) -> Object {
         DTy::Named(id) => k("Named").set("type", id.0),
         DTy::Option(x) => k("Option").set("of", dty(x)),
         DTy::List(x) => k("List").set("of", dty(x)),
+        DTy::Array(x, n) => k("Array").set("of", dty(x)).set("size", *n),
         DTy::Set(x) => k("Set").set("of", dty(x)),
         DTy::Map(a, b) => k("Map").set("key", dty(a)).set("value", dty(b)),
         DTy::Tuple(ts) => k("Tuple").set("items", arr(ts, dty)),
@@ -387,6 +389,13 @@ fn some<T, J: Into<Json>>(xs: &[T], f: impl Fn(&T) -> J) -> Option<Json> {
     (!xs.is_empty()).then(|| arr(xs, f))
 }
 
+fn generic_arg(a: &GenericArg) -> Json {
+    match a {
+        GenericArg::Ty(t) => lty(t).into(),
+        GenericArg::Size(n) => Object::new().set("size", *n).into(),
+    }
+}
+
 fn info(i: &Info) -> Object {
     let o = Object::new()
         .set("module", i.module.0)
@@ -394,7 +403,7 @@ fn info(i: &Info) -> Object {
         .set("qualified", &i.qualified)
         .set("pub", i.is_pub)
         .set("why", i.why.as_ref())
-        .set_opt("args", some(&i.args, lty))
+        .set_opt("args", some(&i.args, generic_arg))
         .set_opt("place", i.place.as_ref())
         .set_opt("assume", i.assume.as_ref())
         .set_opt("notes", some(&i.notes, note))
@@ -575,6 +584,10 @@ fn automaton(a: &Automaton) -> Object {
         .set("accept", arr(&a.accept, |x| *x))
 }
 
+fn texts(t: &Fitting) -> Object {
+    Object::new().set("table", automaton(&t.table)).set("least", t.least).set("most", t.most)
+}
+
 fn kind_use(lir: &Lir, k: &KindUse) -> Object {
     Object::new()
         .set("library", &k.library)
@@ -711,6 +724,7 @@ pub fn program(lir: &Lir) -> Object {
                     .set("self", lty(&c.self_ty))
                     .set("body", expr(&c.body))
                     .set("text", &c.text)
+                    .set_opt("texts", c.texts.as_ref().map(texts))
             }),
         )
         .set(

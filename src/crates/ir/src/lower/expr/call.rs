@@ -44,6 +44,11 @@ impl Lowerer {
                 _ => Err(IrError::error("E-LIB-FORM", span, "only a type is raised, and this use declares none")),
             };
         }
+        if let AK::Group { args: inside, trailing_comma: false } = &callee.kind
+            && let [ast::Arg { name: None, value, .. }] = inside.as_slice()
+        {
+            return self.lower_call(cx, value, args, span);
+        }
         if let AK::Name(n) = &callee.kind {
             match self.resolve(cx, n, callee.span) {
                 Ok(Named::Local) if FREE_NAMES.contains(&n.as_str()) || self.core_decl(n).is_some() => {
@@ -54,11 +59,7 @@ impl Lowerer {
                     )
                     .with_note("rename the local, or move the call out of this body"));
                 }
-                Ok(Named::Local) => {
-                    let f = Box::new(self.lower_expr(cx, callee)?);
-                    let args = self.lower_positional(cx, args)?;
-                    return Ok(Expr::new(ExprKind::CallValue { callee: f, args }, span));
-                }
+                Ok(Named::Local) => return self.call_value(cx, callee, args, span),
                 Ok(Named::Core(Core::Token)) => return self.lower_made(cx, Callee::Token, args, span),
                 Ok(Named::Core(Core::Set)) => {
                     return Ok(Expr::new(ExprKind::SetOf(self.lower_positional(cx, args)?), span));
@@ -80,7 +81,8 @@ impl Lowerer {
             }
         }
         if let AK::Index(of, targs) = &callee.kind
-            && let Some(Ok(Binding::Decl(d))) = self.binding_of(cx, of)
+            && let Some(Ok(Binding::Decl(d @ (DeclRef::Fn(_) | DeclRef::Rule(_) | DeclRef::Type(_))))) =
+                self.binding_of(cx, of)
         {
             return self.lower_instance(cx, d, of, targs, args, span);
         }
@@ -129,9 +131,7 @@ impl Lowerer {
                 None => Err(self.unknown_call(cx, n, callee.span, args, span)),
             };
         }
-        let AK::Field(recv, name) = &callee.kind else {
-            return Err(IrError::unsupported(span, "calling the value of an expression"));
-        };
+        let AK::Field(recv, name) = &callee.kind else { return self.call_value(cx, callee, args, span) };
         if let Some(math @ ("Math" | "math")) = recv.as_name()
             && self.binding_of(cx, recv).is_none()
         {
@@ -214,12 +214,22 @@ impl Lowerer {
                         self.lower_arg(cx, &a.value)
                     };
                     cx.visits.truncate(around);
-                    let value = value?;
+                    let value = value.map_err(|d| if takes_fn { self.as_lambda(cx, &a.value, d) } else { d })?;
                     out.push(Arg { name: a.name.as_ref().map(|n| n.name.clone()), value, span: a.span });
                 }
                 Ok(Expr::new(ExprKind::Method { recv, name: Name::new(m), args: out }, span))
             }
         }
+    }
+
+    /// A call of a function that an expression gives: a local, a lambda where it stands, `adder(2)(n)`.
+    fn call_value(&mut self, cx: &mut Cx, callee: &ast::Expr, args: &[ast::Arg], span: Span) -> R<Expr> {
+        if matches!(callee.kind, AK::Lambda(..)) {
+            cx.runs_the_next_lambda();
+        }
+        let callee = Box::new(self.lower_expr(cx, callee)?);
+        let args = self.lower_positional(cx, args)?;
+        Ok(Expr::new(ExprKind::CallValue { callee, args }, span))
     }
 
     /// `u8(n)`, `u8.wrap(n)`.
@@ -256,8 +266,7 @@ impl Lowerer {
         self.prog.core.members.asked(name, at, named).find_map(|ty| self.core_choice(ty, &a.value))
     }
 
-    /// `first[Int](xs)`: a call that writes the type arguments. `f[k](x)` of anything but a function or a record type
-    /// calls what an index gives.
+    /// `first[Int](xs)`: a call that writes the type arguments.
     fn lower_instance(
         &mut self,
         cx: &mut Cx,
@@ -273,8 +282,7 @@ impl Lowerer {
             DeclRef::Type(t) if self.sigs.contains_key(&Callee::Record(t)) => {
                 (Callee::Record(t), self.prog.ty(t).generics.clone())
             }
-            DeclRef::Type(_) => return Err(IrError::error("E-NAME-KIND", of.span, "this cannot be called")),
-            _ => return Err(IrError::unsupported(span, "calling the value of an expression")),
+            _ => return Err(IrError::error("E-NAME-KIND", of.span, "this cannot be called")),
         };
         no_item_names(targs)?;
         let targs = self.type_args(cx.module, &generics, targs, of, of.span)?;
@@ -379,6 +387,22 @@ impl Lowerer {
             }
         }
         Ok(slots)
+    }
+}
+
+impl Lowerer {
+    /// `d` of `xs.any(late)`, with the function of that name as a lambda: `late(it)`, `(a, b) => add(a, b)`.
+    fn as_lambda(&self, cx: &Cx, e: &ast::Expr, d: IrError) -> IrError {
+        let AK::Name(name) = &e.kind else { return d };
+        let Ok(Named::Bind(Binding::Decl(f @ DeclRef::Fn(_)))) = self.resolve(cx, name, e.span) else { return d };
+        let takes = match self.prog.ast_of(f).map(|decl| decl.params.iter().flatten().count()) {
+            Some(1) => format!("{name}(it)"),
+            Some(2) => format!("(a, b) => {name}(a, b)"),
+            _ => return d,
+        };
+        IrError::error(d.code, d.span.unwrap_or(e.span), d.message)
+            .with_edit(e.span, takes)
+            .with_note("a function is handed over as what is done with each item: `it` is the item")
     }
 }
 

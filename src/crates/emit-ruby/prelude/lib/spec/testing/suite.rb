@@ -80,14 +80,16 @@ module Spec
     # One `test`: its parameters, its `@given` items, its steps.
     Test = Data.define(:name, :body, :params, :given)
 
-    # A `@given` item: a state set to a value, or the end world of another test.
+    # A `@given` item: a state set to a value; a write to a place inside one; the end world of another test. Behind
+    # another item `over` puts that end over the world that stands there, and refuses where the two say different things.
     SetState = Data.define(:state, :value)
-    After = Data.define(:test)
+    Put = Data.define(:state, :write)
+    After = Data.define(:test, :over)
 
     # A `@given` item that says which pretend answers for its handler, and what it is told.
     Answers = Data.define(:pretend, :args)
 
-    # A `@given` item that sets the clock or the seed.
+    # A `@given` item that is a call: of a rule, or of what sets the clock or the seed.
     Does = Data.define(:call)
 
     # What a `@cases` row expects: a value, or a refusal by name and, when there is any, by data.
@@ -126,7 +128,11 @@ module Spec
 
       def set(state, &value) = SetState.new(state:, value:)
 
-      def after(test) = After.new(test:)
+      def put(state, &write) = Put.new(state:, write:)
+
+      def after(test) = After.new(test:, over: nil)
+
+      def join(test, &over) = After.new(test:, over:)
 
       def with(pretend, &args) = Answers.new(pretend:, args: args || NO_DATA)
 
@@ -174,14 +180,8 @@ module Spec
         end
       end
 
-      def law(name, mentions)
-        traced = @program.schedule ? ScheduledRun : LawRun
-        add(name, :law) do
-          law = @program.laws.find { |it| it.name == name }
-          run = (law.trace ? traced : ClaimRun).new(self, law, mentions)
-          run.extend(Paired) if law.beside
-          run.outcome
-        end
+      def law(name, mentions, given: [])
+        add(name, :law) { law_run(@program.laws.find { |law| law.name == name }, mentions, given).outcome }
       end
 
       # What run number `run` of a property or of a law over values draws for its parameters.
@@ -190,9 +190,39 @@ module Spec
         Spec.on(machine) { of.params.map { |param| generator.draw(param.type, param.labels) } }
       end
 
+      # A machine in the world that these items of a `@given` make, those of the test `of` or of a law.
+      def begin_at(items, of = nil)
+        at = machine
+        install(at, items, [of])
+        items.each do |item|
+          case item
+          when Answers then next
+          when SetState then set_state(at, item)
+          when Put then put_inside(at, item)
+          when Does then Spec.on(at, &item.call)
+          else start_from(at, item, parent_world(of, item.test))
+          end
+        end
+        at
+      rescue Ended
+        raise
+      rescue StandardError, SystemStackError => e
+        raise Ended.new(Testing.code_of(e), e.message)
+      end
+
       def machine = (@program.schedule ? Scheduler : Machine).new(@program, turns: TURNS)
 
       private
+
+      def law_run(law, mentions, given)
+        return ClaimRun.new(self, law, mentions) unless law.trace
+
+        run = (@program.schedule ? ScheduledRun : LawRun).new(self, law, mentions, given)
+        run.extend(Paired) if law.beside
+        run.extend(Planned) if law.calls_out.any?
+        run.extend(Owned) if @program.states.any?(&:ledger?)
+        run
+      end
 
       def add(name, kind, &run) = @checks << Check.new(name:, kind:, run:)
 
@@ -214,7 +244,7 @@ module Spec
       # One run of a test, from its `@given` world, in which the block gives its arguments. Raises Ended when it reached
       # no end; a refusal is an end.
       def run_test(test, digest)
-        at = given(test)
+        at = begin_at(test.given, test.name)
         Spec.on(at) do
           values = guarded do
             args = yield
@@ -272,54 +302,52 @@ module Spec
         ended
       end
 
-      def given(test)
-        at = machine
-        install(at, test)
-        test.given.each do |item|
-          case item
-          when Answers then next
-          when SetState then set_state(at, item)
-          when Does then Spec.on(at, &item.call)
-          else go_on(at, parent_world(test, item.test))
-          end
-        end
-        at
-      rescue Ended
-        raise
-      rescue StandardError, SystemStackError => e
-        raise Ended.new(Testing.code_of(e), e.message)
-      end
+      # The pretends of a `@given`: those of the tests that it names, then its own in their place, each at its start.
+      def install(at, items, met)
+        items.grep(After) do |item|
+          next if met.include?(item.test)
 
-      # The pretends of a test: those of the tests it starts from, then its own in their place, each at its start.
-      def install(at, test, met = [])
-        met << test.name
-        test.given.grep(After) { |item| install(at, @tests.fetch(item.test), met) unless met.include?(item.test) }
-        test.given.grep(Answers) do |item|
+          met << item.test
+          install(at, @tests.fetch(item.test).given, met)
+        end
+        items.grep(Answers) do |item|
           Spec.on(at) { at.install(@program.pretends.fetch(item.pretend), item.args.call) }
         end
       end
 
+      def state_of(item) = @program.states.find { |state| state.name == item.state }
+
       def set_state(at, item)
-        state = @program.states.find { |s| s.name == item.state }
+        state = state_of(item)
         value = Spec.on(at) { item.value.call }
         state.type.check(value, "this `@given` value")
         at.world = at.world.with(state.member => value)
         at.placed(state) if @program.schedule
       end
 
-      def go_on(at, world)
-        @program.schedule ? at.go_on(world) : at.world = world
+      def put_inside(at, item)
+        Spec.on(at, &item.write)
+        at.placed(state_of(item)) if @program.schedule
       end
 
-      def parent_world(test, parent)
-        if @running.include?(parent) || parent == test.name
+      def start_from(at, item, ended)
+        if item.over then Spec.on(at) { item.over.call(ended) }
+        elsif @program.schedule then at.go_on(ended)
+        else at.world = ended
+        end
+      rescue Failure
+        raise Ended.new("E-WORLD", "`#{item.test}` and an item of the `@given` before it leave different worlds")
+      end
+
+      def parent_world(name, parent)
+        if @running.include?(parent) || parent == name
           raise Ended.new("E-TYPE-MISMATCH", "`@given` tests form a cycle")
         end
         unless @tests.fetch(parent).params.empty?
           raise Ended.new("E-TYPE-MISMATCH", "`@given` names a test with parameters; it has no one end world")
         end
 
-        @running.push(test.name)
+        @running.push(name)
         begin
           end_of(parent).first
         rescue Ended => e

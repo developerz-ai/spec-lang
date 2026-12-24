@@ -1,7 +1,8 @@
 // What happens between the commits of a program in which something waits: calls from outside every rule, what waits for
 // their end, the clock, and what a test makes go wrong. The states, and most of what changes them, are the program's
 // own, in its module `kernel`; here is what no function of it says: what is one commit, and what comes next.
-#pragma once
+#ifndef RT_WORLD_HPP
+#define RT_WORLD_HPP
 
 #include <cstddef>
 #include <cstdint>
@@ -71,6 +72,22 @@ class Watcher {
   virtual bool unmoved() const = 0;
 };
 
+// How a call to the outside ends.
+enum class CallEnd { replies, loses_reply, loses_request, twice, crashes };
+
+// Which calls to the outside go wrong in a trace of which that is written down, counted from its first.
+struct Plan {
+  std::size_t from = 0;
+  // And every one after it.
+  bool on = false;
+  CallEnd how = CallEnd::replies;
+};
+struct Planned {
+  Plan plan;
+  // Of each call so far, whether it can be lost.
+  std::vector<bool> made = {};
+};
+
 // What a trace adds to a run.
 struct Traced {
   // Nobody watches the calls that lead to where a trace starts.
@@ -82,6 +99,7 @@ struct Traced {
   bool crashes = false;
   // Deliveries that may come once more.
   std::vector<Dyn> again = {};
+  std::optional<Planned> planned = {};
 };
 
 // What a run of a check knows beside its world.
@@ -96,6 +114,8 @@ struct Between {
   bool seeded = false;
   // The world is the end of another test's, and so is its seed.
   bool goes_on = false;
+  // It is no check but an app: chance is the system's.
+  bool is_app = false;
 };
 
 // The machine of a program in which something waits.
@@ -164,6 +184,8 @@ class Waiting : public Atomic {
   // Does the first thing that is due. Of several at one time a test does the first in the source: it has one story. A
   // trace has all of them.
   void do_first(const std::vector<Due>& due);
+  // The same, but of several always the first in the source: nothing is drawn.
+  void do_next(const std::vector<Due>& due);
 
   // ---- what only a test says ----
 
@@ -229,9 +251,9 @@ class Waiting : public Atomic {
     }
   }
   void call_one(Thunk<void> call);
-  enum class Answer { replies, loses_reply, loses_request, twice, crashes };
+  void comes_due(const Due& what);
   void send_one(const char* fails, Thunk<void> call, Thunk<void> again);
-  Answer answer(bool can_fail);
+  CallEnd answer(bool can_fail);
   // One commit of an event, which is left in `made` once its arguments are there.
   Reply commit_event(Thunk<Event> event, std::optional<Event>& made);
 };
@@ -250,3 +272,5 @@ Dyn run(T (*rule)(M&, Ps...), M& ctx, const std::vector<Dyn>& args) {
 }
 
 }  // namespace rt
+
+#endif  // RT_WORLD_HPP

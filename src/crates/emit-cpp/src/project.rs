@@ -27,8 +27,10 @@ pub const RUNTIME: &[(&str, &str)] = &[
     ("include/rt/collections.hpp", include_str!("../runtime/include/rt/collections.hpp")),
     ("include/rt/budget.hpp", include_str!("../runtime/include/rt/budget.hpp")),
     ("include/rt/atomic.hpp", include_str!("../runtime/include/rt/atomic.hpp")),
+    ("include/rt/contract.hpp", include_str!("../runtime/include/rt/contract.hpp")),
     ("src/rt/atomic.cpp", include_str!("../runtime/src/rt/atomic.cpp")),
     ("src/rt/budget.cpp", include_str!("../runtime/src/rt/budget.cpp")),
+    ("src/rt/contract.cpp", include_str!("../runtime/src/rt/contract.cpp")),
     ("src/rt/value.cpp", include_str!("../runtime/src/rt/value.cpp")),
     ("src/rt/text.cpp", include_str!("../runtime/src/rt/text.cpp")),
 ];
@@ -38,6 +40,12 @@ pub const APP_RUNTIME: &[(&str, &str)] = &[
     ("include/rt/data.hpp", include_str!("../runtime/include/rt/data.hpp")),
     ("include/rt/meta.hpp", include_str!("../runtime/include/rt/meta.hpp")),
     ("src/rt/data.cpp", include_str!("../runtime/src/rt/data.cpp")),
+];
+
+/// What the library that runs an app in which something waits moves its world on with.
+pub const LIVE_RUNTIME: &[(&str, &str)] = &[
+    ("include/rt/live.hpp", include_str!("../runtime/include/rt/live.hpp")),
+    ("src/rt/live.cpp", include_str!("../runtime/src/rt/live.cpp")),
 ];
 
 /// The test runner's runtime.
@@ -259,6 +267,8 @@ foreach(checks IN LISTS programs)
   target_include_directories(checks-${name} PRIVATE ${program}/include)
   target_link_libraries(checks-${name} PRIVATE rt)
   target_precompile_headers(checks-${name} REUSE_FROM rt)
+  # One unit for the whole program: what its files share is read and instantiated once. The programs keep the cores busy.
+  set_target_properties(checks-${name} PROPERTIES UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE 0)
 endforeach()
 ";
 

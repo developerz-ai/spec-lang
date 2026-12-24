@@ -25,6 +25,18 @@ module Spec
       @taken = 0
     end
 
+    # Another that stands in the same world, with every turn still to take.
+    def initialize_copy(source)
+      super
+      @taken = 0
+    end
+
+    # The world as the program sees it.
+    def seen = @world
+
+    # The time. Without a schedule nothing moves it.
+    def now = 0
+
     # One turn of a `while`, or one call of a function that can call itself: only there can a program run for ever.
     def turn
       @taken += 1
@@ -43,6 +55,25 @@ module Spec
       @handlers = handlers
       marks&.each { |key, mark| @served.fetch(key).rewind(mark) }
       raise
+    end
+
+    # Makes a call of the rule that nobody wrote, a trace drew it. One that a `@pre` of the rule itself rules out is not
+    # made: nil.
+    def drawn(rule)
+      @owing = rule.name
+      yield
+    rescue Unowed
+      nil
+    ensure
+      @owing = nil
+    end
+
+    # Whether this is that call. It is asked once: a call that its body makes of the same rule is the body's.
+    def owes?(name)
+      return false unless @owing == name
+
+      @owing = nil
+      true
     end
 
     # A library's runtime does the real thing for a handler: `perform(op, args)`, `mark`, `rewind(mark)`.

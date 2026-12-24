@@ -1,0 +1,7 @@
+// Two names take two arguments. A pair is one: `((a, b)) => ..` takes it apart.
+type Line(sku: Text, qty: Int);
+
+fn dot(xs: List[Int], ys: List[Int]) -> Int = xs.zip(ys).map((x, y) => x * y).sum(); //~ E-TYPE-ARITY
+fn shown(m: Map[Text, Int]) -> List[Text] = m.entries.map((k, v) => "{k}={v}");      //~ E-TYPE-ARITY
+fn count(ls: List[Line]) -> Int = ls.map((_, qty) => qty).sum();                     //~ E-TYPE-ARITY
+fn triple(xs: List[Int]) -> List[Int] = xs.map((a, b) => a + b);                     //~ E-TYPE-ARITY

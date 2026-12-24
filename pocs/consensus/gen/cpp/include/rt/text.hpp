@@ -1,7 +1,8 @@
 // The C++ printer's runtime, the same in every project `spec-lang build` prints. Do not edit.
 // Text by code point: sizes, take and drop count code points; trim removes the 25 White_Space code points;
 // nothing is normalised.
-#pragma once
+#ifndef RT_TEXT_HPP
+#define RT_TEXT_HPP
 
 #include <string_view>
 
@@ -37,3 +38,5 @@ bool is_control(char32_t c);
 }  // namespace unicode
 
 }  // namespace rt
+
+#endif  // RT_TEXT_HPP

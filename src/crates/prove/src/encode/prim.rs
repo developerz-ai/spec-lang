@@ -40,7 +40,20 @@ impl<'l> Encoder<'l> {
                 format!("`{}` that gives a machine word: one that is too large stops the run", op.name()),
             );
         }
+        if let Some(of_trace) = self.of_trace(op, &args) {
+            return of_trace;
+        }
+        if let (Prim::Eq | Prim::Ne, [a, b]) = (op, &args[..])
+            && let Some(same) = self.same_keys(a, b)?
+        {
+            return Ok(Sv::T(if op == Prim::Eq { same } else { self.terms.not(same)? }));
+        }
         match op {
+            // Both are the sequence of the items.
+            Prim::ArrayList => match args.into_iter().next() {
+                Some(items) => Ok(items),
+                None => lost(span, "an operation on too few values"),
+            },
             Prim::Eq | Prim::Ne | Prim::Not => {
                 let args = self.terms_of(&args)?;
                 let r = match (op, &args[..]) {

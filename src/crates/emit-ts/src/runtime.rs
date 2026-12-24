@@ -11,11 +11,13 @@ const DIR: &str = "src/runtime";
 const INDEX: &str = include_str!("../runtime/src/runtime/index.ts");
 
 const FILES: &[(&str, &str)] = &[
+    ("ahead.ts", include_str!("../runtime/src/runtime/ahead.ts")),
     ("array.ts", include_str!("../runtime/src/runtime/array.ts")),
     ("attempt.ts", include_str!("../runtime/src/runtime/attempt.ts")),
     ("bounds.ts", include_str!("../runtime/src/runtime/bounds.ts")),
     ("bytes.ts", include_str!("../runtime/src/runtime/bytes.ts")),
     ("collections.ts", include_str!("../runtime/src/runtime/collections.ts")),
+    ("contract.ts", include_str!("../runtime/src/runtime/contract.ts")),
     ("decimal.ts", include_str!("../runtime/src/runtime/decimal.ts")),
     ("exact.ts", include_str!("../runtime/src/runtime/exact.ts")),
     ("failure.ts", include_str!("../runtime/src/runtime/failure.ts")),

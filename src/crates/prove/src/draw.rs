@@ -5,7 +5,7 @@ use spec_lang_ir::{FnId, LabelSet, Mentions, RuleId};
 use spec_lang_lir::eval::show::said;
 use spec_lang_lir::eval::value::{Failure, Value};
 use spec_lang_lir::eval::{Around, Draw, Halt, Machine, draw};
-use spec_lang_lir::{Info, Lir, Param, State, set_of};
+use spec_lang_lir::{Body, Contract, Info, Lir, Param, State, set_of};
 use spec_lang_world::{Rng, seed_for};
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -29,6 +29,20 @@ impl Decl {
         match self {
             Decl::Fn(f) => &lir.func(f).params,
             Decl::Rule(r) => &lir.rule(r).params,
+        }
+    }
+
+    pub fn body(self, lir: &Lir) -> &Body {
+        match self {
+            Decl::Fn(f) => &lir.func(f).body,
+            Decl::Rule(r) => &lir.rule(r).body,
+        }
+    }
+
+    pub fn pre(self, lir: &Lir) -> &[Contract] {
+        match self {
+            Decl::Fn(f) => &lir.func(f).pre,
+            Decl::Rule(r) => &lir.rule(r).pre,
         }
     }
 }
@@ -71,28 +85,45 @@ pub fn start<'l>(
     seed: u64,
     run: u32,
 ) -> (Option<Start<'l>>, u64) {
-    let lir = at.lir;
+    let mut rng = Rng::new(seed_for(seed, &decl.info(at.lir).qualified, u64::from(run)));
+    let (world, steps) = if run % 2 == 1 { world_of(at, mentions, &mut rng) } else { (at.world.clone(), 0) };
+    let (args, more) = args_of(at, decl, &world, mentions, &mut rng);
+    (args.map(|args| Start { world, args }), steps + more)
+}
+
+/// A world of the declared types, with the steps it took.
+pub fn world_of<'l>(at: &Machine<'l>, mentions: &'l Mentions, rng: &mut Rng) -> (Vec<Value<'l>>, u64) {
     let mut m = at.fork();
     let from = m.steps_left();
-    let mut rng = Rng::new(seed_for(seed, &decl.info(lir).qualified, u64::from(run)));
     let mut world = at.world.clone();
-    if run % 2 == 1 {
-        let mut new = Draw::new(&mut rng, Around::default(), mentions);
-        for (s, v) in lir.states.iter().zip(&mut world) {
-            // A type nobody draws a value of stays as it is.
-            if !new.keeps()
-                && let Ok(drawn) = draw(&mut m, &mut new, &s.info.labels, &s.check)
-            {
-                *v = drawn;
-            }
+    let mut new = Draw::new(rng, Around::default(), mentions);
+    for (s, v) in at.lir.states.iter().zip(&mut world) {
+        // A type nobody draws a value of stays as it is.
+        if !new.keeps()
+            && let Ok(drawn) = draw(&mut m, &mut new, &s.info.labels, &s.check)
+        {
+            *v = drawn;
         }
     }
-    let mut new = Draw::new(&mut rng, Around::world(&world), mentions);
+    (world, from - m.steps_left())
+}
+
+/// Arguments for a call in `world`; `None` where there are none to draw.
+pub fn args_of<'l>(
+    at: &Machine<'l>,
+    decl: Decl,
+    world: &[Value<'l>],
+    mentions: &'l Mentions,
+    rng: &mut Rng,
+) -> (Option<Vec<Value<'l>>>, u64) {
+    let mut m = at.fork();
+    let from = m.steps_left();
+    let mut new = Draw::new(rng, Around::world(world), mentions);
     // Nobody makes up a value that somebody owns, and in the worlds here nobody owns one.
     let mut arg =
         |p: &'l Param| if p.owned.is_some() { None } else { draw(&mut m, &mut new, &p.labels, &p.check).ok() };
-    let args = decl.params(lir).iter().map(&mut arg).collect::<Option<Vec<_>>>();
-    (args.map(|args| Start { world, args }), from - m.steps_left())
+    let args = decl.params(at.lir).iter().map(&mut arg).collect::<Option<Vec<_>>>();
+    (args, from - m.steps_left())
 }
 
 pub fn run<'l>(at: &Machine<'l>, decl: Decl, from: &Start<'l>) -> Ran<'l> {
@@ -128,10 +159,16 @@ fn says_something(d: &Diag) -> bool {
 }
 
 /// The smallest start on the way down from `from` for which `same` still says yes.
-pub fn shrink<'l>(
+pub fn shrink<'l>(at: &Machine<'l>, decl: Decl, from: Start<'l>, same: impl FnMut(&Start<'l>) -> bool) -> Start<'l> {
+    shrink_from(at, &decl.params(at.lir).iter().collect::<Vec<_>>(), from, true, same)
+}
+
+/// The same with a value for each of `params`; the world only when `any_world`.
+pub fn shrink_from<'l>(
     at: &Machine<'l>,
-    decl: Decl,
+    params: &[&Param],
     from: Start<'l>,
+    any_world: bool,
     mut same: impl FnMut(&Start<'l>) -> bool,
 ) -> Start<'l> {
     let lir = at.lir;
@@ -146,8 +183,8 @@ pub fn shrink<'l>(
         }
     }
     'again: while left > 0 {
-        let of_args = decl.params(lir).iter().map(|p| &p.check).enumerate().map(|(i, t)| (false, i, t));
-        let of_world = lir.states.iter().map(|s| &s.check).enumerate().map(|(i, t)| (true, i, t));
+        let of_args = params.iter().map(|p| &p.check).enumerate().map(|(i, t)| (false, i, t));
+        let of_world = lir.states.iter().filter(|_| any_world).map(|s| &s.check).enumerate().map(|(i, t)| (true, i, t));
         for (world, i, ty) in of_args.chain(of_world) {
             let now = if world { &best.world[i] } else { &best.args[i] };
             let mut tries = Vec::new();

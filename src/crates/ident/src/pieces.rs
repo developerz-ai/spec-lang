@@ -70,12 +70,18 @@ pub(crate) struct Reader<'l, 'p> {
     cx: &'l Context<'p>,
     /// Each local seen so far, by where it is bound, and its number.
     locals: BTreeMap<(u32, u32), usize>,
+    /// Each local is its name instead.
+    by_name: bool,
     pub(crate) out: Vec<Piece<'p>>,
 }
 
 impl<'l, 'p> Reader<'l, 'p> {
     pub(crate) fn new(lexed: &'l Lexed<'p>, cx: &'l Context<'p>) -> Self {
-        Reader { lexed, cx, locals: BTreeMap::new(), out: Vec::new() }
+        Reader { lexed, cx, locals: BTreeMap::new(), by_name: false, out: Vec::new() }
+    }
+
+    pub(crate) fn by_name(self, by_name: bool) -> Self {
+        Reader { by_name, ..self }
     }
 
     pub(crate) fn read(&mut self, range: std::ops::Range<usize>) {
@@ -180,6 +186,7 @@ impl<'l, 'p> Reader<'l, 'p> {
                 self.out.push(Piece::Library(p.declared_by(&p.ty(*t).info)));
             }
             Some(NameTarget::Variant(t, tag)) => self.out.push(self.variant(*t, *tag, text)),
+            Some(NameTarget::Local(_)) if self.by_name => self.push(text.into()),
             Some(NameTarget::Local(bound)) => {
                 // Callers and traces name a parameter: where it is declared, its name counts.
                 if place.in_head && place.before_colon && !place.in_square {

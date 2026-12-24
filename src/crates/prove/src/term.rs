@@ -123,6 +123,14 @@ impl Terms {
         self.bank.add(Op::Var(self.vars, sort), &[])
     }
 
+    /// What holds when `t` does, each part by itself.
+    pub fn conjuncts(&self, t: TermId) -> Vec<TermId> {
+        match self.bank.term(t) {
+            Ok(term) if term.op == Op::And => term.args.clone(),
+            _ => vec![t],
+        }
+    }
+
     /// A term as text, its outer parts, for whoever looks for a defect.
     pub fn show(&self, t: TermId) -> String {
         let mut out = String::new();

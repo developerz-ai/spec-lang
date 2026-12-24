@@ -1,0 +1,39 @@
+// Whoever is in several organisations may have the rows of each, and carries nothing from one to another.
+type Member(user: Id[User], org: Id[Org]);
+state members: Map[Int, Member];
+
+fn orgs_of(by: Id[User]) -> Set[Id[Org]] =
+  members.values.filter(it.user == by).fold(Set(), (all, m) => with_one(all, org: m.org));
+
+fn with_one(all: Set[Id[Org]], org: Id[Org]) -> Set[Id[Org]] = {
+  var out = all;
+  out.insert(org);
+  return out;
+}
+
+@tenant(org, of: orgs_of)
+type Invoice(org: Id[Org], memo: Text);
+
+state invoices: Map[Int, Invoice];
+
+fn mine(by: Id[User]) -> List[Invoice] = invoices.values.filter(it.org in orgs_of(by));
+
+fn every(by: Id[User]) -> List[Invoice] = invoices.values; //~ E-LABEL-FLOW
+
+@access(invoices[id].org in orgs_of(by))
+fn memo(by: Id[User], id: Int) -> Text = invoices[id].memo;
+
+fn memo_of(by: Id[User], id: Int) -> Text = invoices[id].memo; //~ E-LABEL-FLOW
+
+@access(invoices[from].org in orgs_of(by) and invoices[to].org in orgs_of(by))
+@uses(invoices.write)
+rule carry(by: Id[User], from: Int, to: Int) = {
+  invoices[to].memo = invoices[from].memo; //~ E-LABEL-FLOW
+}
+
+@access(invoices[from].org in orgs_of(by))
+@guard(invoices[to].org == invoices[from].org else Elsewhere)
+@uses(invoices.write)
+rule move(by: Id[User], from: Int, to: Int) = {
+  invoices[to].memo = invoices[from].memo;
+}

@@ -149,9 +149,16 @@ pub fn path(module: &str) -> String {
     module.split('.').map(ident).collect::<Vec<_>>().join("/")
 }
 
+/// The macro that guards a printed header: of `todo/board.hpp` it is `SLG_todo_board_HPP`. An underscore of a name is
+/// `_0`, for `a.b` and `a_b` are two modules, and so are `shop` and `Shop`; no part of a path begins with a digit.
+pub fn guard(header: &str) -> String {
+    format!("SLG_{}_HPP", header.trim_end_matches(".hpp").replace('_', "_0").replace('/', "_"))
+}
+
 /// `todo.board.add` as `todo_board_add`.
 fn flat(qualified: &str) -> String {
-    ident(&qualified.replace('.', "_"))
+    let words = qualified.split(|c: char| !c.is_alphanumeric() && c != '_').filter(|word| !word.is_empty());
+    ident(&words.collect::<Vec<_>>().join("_"))
 }
 
 /// The C++ name of every declaration and every part of one. A name C++ or the printer owns gets `_` after it, and a
@@ -219,11 +226,13 @@ const MACHINE: &[&str] = &[
 /// And in a program in which something waits: the members of `rt::Waiting` and `rt::Tasks`.
 const WAITING: &[&str] = &[
     "advance",
+    "answer",
     "asked",
     "at",
     "begin",
     "call",
     "called",
+    "comes_due",
     "commit",
     "committed",
     "conflict",
@@ -231,6 +240,7 @@ const WAITING: &[&str] = &[
     "deliver",
     "direct",
     "do_first",
+    "do_next",
     "drain",
     "drop",
     "due",
@@ -277,7 +287,12 @@ impl Names {
             fields: Vec::new(),
             variants: Vec::new(),
             accessors: Vec::new(),
-            states: state_names(lir, "", flat),
+            states: state_names(lir, "", |n| {
+                // The ledger of a type is called `live(shop.Slot)`.
+                let name = flat(n);
+                // What the runtime adds to a world.
+                if name == "moment" { name + "_" } else { name }
+            }),
             rule_numbers: numbered(lir.rules.iter().map(|r| &r.info)),
             tests: numbered(lir.tests.iter().map(|t| &t.info)),
             handlers: handlers(lir),

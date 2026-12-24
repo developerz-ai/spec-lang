@@ -59,8 +59,12 @@ impl Automaton {
     }
 
     fn step(&self, state: usize, c: u32) -> Option<usize> {
+        Some(usize::from(self.next[state][self.class(c)?]))
+    }
+
+    /// The class of a character; without one it is in no text of the pattern.
+    pub fn class(&self, c: u32) -> Option<usize> {
         let at = self.classes.partition_point(|(_, last, _)| *last < c);
-        let (_, _, class) = self.classes.get(at).filter(|(first, _, _)| *first <= c)?;
-        Some(usize::from(self.next[state][usize::from(*class)]))
+        self.classes.get(at).filter(|(first, _, _)| *first <= c).map(|(_, _, class)| usize::from(*class))
     }
 }

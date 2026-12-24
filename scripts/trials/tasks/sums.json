@@ -1,0 +1,38 @@
+{
+  "module": "sums",
+  "says": [
+    "`value` works out a sum that is written as a text: whole numbers with `+`, `-`, `*` and brackets. `*` is worked out before `+` and `-`, and those from left to right.",
+    "Spaces between the parts mean nothing. A number is digits only: there is no sign before a number or a bracket.",
+    "A text that is no such sum, the empty one too, is refused: `NoSum`."
+  ],
+  "calls": {
+    "value": { "takes": { "sum": "Text" }, "gives": "Int" }
+  },
+  "hidden": {
+    "one_number": [
+      { "call": "value", "with": ["7"], "gives": 7 },
+      { "call": "value", "with": [" 042 "], "gives": 42 }
+    ],
+    "what_comes_first": [
+      { "call": "value", "with": ["2+3*4"], "gives": 14 },
+      { "call": "value", "with": ["2*3+4"], "gives": 10 },
+      { "call": "value", "with": ["10-3-2"], "gives": 5 },
+      { "call": "value", "with": ["1 - 2 * 3"], "gives": -5 }
+    ],
+    "brackets": [
+      { "call": "value", "with": ["(2+3)*4"], "gives": 20 },
+      { "call": "value", "with": ["10-(3-2)"], "gives": 9 },
+      { "call": "value", "with": ["((1))*(2+(3*4))"], "gives": 14 }
+    ],
+    "no_sums": [
+      { "call": "value", "with": [""], "fails": "NoSum" },
+      { "call": "value", "with": ["1+"], "fails": "NoSum" },
+      { "call": "value", "with": ["-1"], "fails": "NoSum" },
+      { "call": "value", "with": ["(1"], "fails": "NoSum" },
+      { "call": "value", "with": ["1)"], "fails": "NoSum" },
+      { "call": "value", "with": ["1 2"], "fails": "NoSum" },
+      { "call": "value", "with": ["2x"], "fails": "NoSum" },
+      { "call": "value", "with": ["()"], "fails": "NoSum" }
+    ]
+  }
+}

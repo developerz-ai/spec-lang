@@ -7,7 +7,7 @@ use self::library::Shelf;
 use crate::test::{self, Suite};
 use crate::{Overlay, Project, prove};
 use spec_lang_cache::Store;
-use spec_lang_diag::{CODES, Diag, lesson, word, words};
+use spec_lang_diag::{CODES, Diag, idea_elsewhere, lesson, member_elsewhere, name_elsewhere, word, words};
 use spec_lang_ir::{LibPath, Texts, nearest};
 use spec_lang_ledger::Ledger;
 use spec_lang_syntax::SourceMap;
@@ -86,11 +86,18 @@ pub fn explain(topic: Option<&str>, dir: &Path) -> Result<Page, String> {
         return of_code(&row, case);
     }
     let shelf = Shelf::of(&libs);
-    let of_language = of_word(topic).map(|page| match shelf.find(topic).first() {
-        Some(word) => page.and(format!("how it is declared: `spec-lang explain {}`", word.full())),
-        None => page,
-    });
-    of_language.or_else(|| shelf.page(topic, &libs)).or_else(|| refused(topic)).ok_or_else(|| {
+    // `int` is a function of the library text, and whoever asks for it means a number.
+    let is_known_elsewhere = word(topic).is_none() && name_elsewhere(topic).is_some();
+    let of_theirs = || of_another_language(topic, &shelf, &libs);
+    // A library has a word `error`, `cron` or `log`; elsewhere it may be another thing.
+    let of_ours = || {
+        let page = of_topic(topic, &shelf, &libs)?;
+        let row = idea_elsewhere(topic).filter(|_| word(topic).is_none());
+        let also = row.map(|row| format!("what other languages call so may be `{}` here: {}", row.topic, row.says));
+        Some(also.into_iter().fold(page, Page::and))
+    };
+    let page = if is_known_elsewhere { of_theirs() } else { of_ours().or_else(of_theirs) };
+    page.ok_or_else(|| {
         let known = rows().map(|r| r.code.to_string()).chain(words().map(str::to_string)).chain(shelf.names());
         let known: Vec<String> = known.collect();
         // Codes are written in capitals, words in small letters.
@@ -100,6 +107,39 @@ pub fn explain(topic: Option<&str>, dir: &Path) -> Result<Page, String> {
             None => format!("nothing is called `{topic}`: `explain` alone says what there is"),
         }
     })
+}
+
+/// A word of the language or of a library.
+fn of_topic(topic: &str, shelf: &Shelf, libs: &LibPath) -> Option<Page> {
+    let of_language = of_word(topic).map(|page| {
+        let page = shelf.members_of(topic).into_iter().flat_map(|m| m.programs).fold(page, |mut page, members| {
+            page.programs.push(members);
+            page
+        });
+        match shelf.find(topic).first() {
+            Some(word) => page.and(format!("how it is declared: `spec-lang explain {}`", word.full())),
+            None => page,
+        }
+    });
+    of_language.or_else(|| shelf.page(topic, libs)).or_else(|| refused(topic))
+}
+
+/// What does here what `topic` does elsewhere: `class`, `state machine`, `toLowerCase`, `for loop`.
+fn of_another_language(topic: &str, shelf: &Shelf, libs: &LibPath) -> Option<Page> {
+    let named = |name: &str| {
+        let row = name_elsewhere(name).or_else(|| idea_elsewhere(name)).map(|row| (row.topic, row.says.to_string()));
+        row.or_else(|| member_elsewhere(name).map(|ours| (ours, format!("a value has `{ours}`"))))
+    };
+    let topic = topic.trim_start_matches('@').trim_end_matches("()");
+    let one = topic.split([' ', '-']).collect::<Vec<_>>().join("_");
+    if let Some((ours, says)) = [topic, &one, &one.to_lowercase()].into_iter().find_map(named) {
+        let mut page = of_topic(ours, shelf, libs)?;
+        page.says = format!("another word for what is here `{ours}`: {says}\n\n{ours}: {}", page.says);
+        page.topic = topic.to_string();
+        return Some(page.and(format!("`spec-lang explain {ours}`: all of it")));
+    }
+    let mut parts = topic.split([' ', '-', '_']).filter(|part| *part != topic);
+    parts.find_map(|part| of_topic(part, shelf, libs).or_else(|| of_another_language(part, shelf, libs)))
 }
 
 impl Page {

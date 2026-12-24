@@ -1,5 +1,6 @@
-A spec-lang program is rules, states, laws and tests; other languages are printed from it. You have not seen the language? `view` with `explain: "language"` is all of it in ten small programs; `explain: "Map"` or `"E-PARSE"` one word or one code. Work in small steps:
-1. `view` alone for what the program declares, with `as: "pseudo"` for all of it, with `decl` for one declaration: its source, its handle, what leans on it.
-2. `edit` by name, never by writing the files. One reply says whether the program still checks, what each check that the edit can affect found, and the new text. Read `diagnostics`: they carry the counterexample and, where it is known, the fix.
-3. Give `session` a name to make several edits before anything is written: `undo` takes the last ones back, `write: true` puts all of them on disk. Without it an edit that checks is written at once.
-A red check is news, not a failure: either the change or the check is wrong. `test` runs every check; what did not change comes from the cache.
+A spec-lang program is rules, states, laws and tests; `build` prints other languages from it. You have not seen the language: call `explain` with `topic: "language"` once, ten small programs, before you write.
+1. Write a first module: types, `state`, one rule, a test of it, a law. As a file `shop.slg`, then `test`; or with `edit`, which writes and tests in one call.
+2. Read the reply from the top. It says what is wrong, the smallest input that shows it, and where one is known the fix as a call: `edit {"fix":"o:.."}`.
+3. A red check means that the rule or the check is wrong. Decide which by what was asked for. Never make a check ask for less only to have it green.
+4. Then the next rule. `edges` gives the rows at the limits of a rule, `ask` what nobody has said yet, for the person you work for.
+A word you miss: `explain` with what you would call it, also in another language.

@@ -18,6 +18,7 @@ export interface Run {
   readonly args: unknown;
   /** When the attempt began. */
   readonly began: Option<bigint>;
+  readonly end: { readonly kind: "Live" | "Well" | "Failed" };
 }
 
 /** The runs of one task, by key, and what takes one from its start to its end. */

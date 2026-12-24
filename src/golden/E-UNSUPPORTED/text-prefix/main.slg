@@ -1,2 +1,1 @@
-const word: Text = re"^a+$"; //~ E-UNSUPPORTED
 fn shown(n: Int) -> Text = f"n is {n}"; //~ E-UNSUPPORTED

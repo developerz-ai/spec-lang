@@ -1,0 +1,2 @@
+// Nobody says which side it was, so none gives a name.
+fn has(x: Option[Int], y: Option[Int]) -> Bool = (x, y).is((Some(n), _) | (_, Some(n))); //~ E-NAME-KIND

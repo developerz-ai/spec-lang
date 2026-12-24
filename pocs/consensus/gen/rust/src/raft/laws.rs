@@ -126,7 +126,7 @@ pub fn agreed(w: &crate::raft::cluster::World) -> R<bool> {
 pub fn election_safety(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: &crate::machine::World| -> R<bool> { one_leader_a_term(&w.world) },
+        |w: &crate::machine::Moment| -> R<bool> { one_leader_a_term(&w.world) },
     )
 }
 
@@ -148,7 +148,7 @@ pub fn leader_append_only(_m: &mut Machine, t: crate::machine::Trace) -> R<bool>
 pub fn log_matching(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: &crate::machine::World| -> R<bool> { logs_match(&w.world) },
+        |w: &crate::machine::Moment| -> R<bool> { logs_match(&w.world) },
     )
 }
 
@@ -158,7 +158,7 @@ pub fn log_matching(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
 pub fn leader_completeness(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: &crate::machine::World| -> R<bool> { leaders_are_complete(&w.world) },
+        |w: &crate::machine::Moment| -> R<bool> { leaders_are_complete(&w.world) },
     )
 }
 
@@ -168,6 +168,6 @@ pub fn leader_completeness(_m: &mut Machine, t: crate::machine::Trace) -> R<bool
 pub fn state_machine_safety(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: &crate::machine::World| -> R<bool> { machines_agree(&w.world) },
+        |w: &crate::machine::Moment| -> R<bool> { machines_agree(&w.world) },
     )
 }

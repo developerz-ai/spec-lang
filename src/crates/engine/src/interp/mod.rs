@@ -14,6 +14,7 @@ use crate::error::{Halt, Halted};
 use crate::eval::Env;
 use crate::eval::entries::Names;
 use crate::machine::Machine;
+use crate::memo::Memos;
 use crate::value::{Failure, Snapshot, Value};
 use crate::watch::{Fuel, Watch};
 use crate::world::World;
@@ -23,6 +24,7 @@ use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::*;
 use spec_lang_types::{Labels, Typed};
 use spec_lang_world::{Record, stack};
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -56,6 +58,10 @@ pub struct Interp<'p> {
     pub(crate) depth_left: u32,
     /// Which types can nest without an end.
     pub(crate) shapes: Rc<Shapes>,
+    /// What a variant without fields holds: one for all of them.
+    pub(crate) nothing: Rc<Vec<Value>>,
+    /// Of each lambda, once somebody asks, whether its body can run where it is written ([`Interp::each`]).
+    pub(crate) runs_in_place: Rc<[OnceCell<bool>]>,
     /// Where the records stand that flows are about.
     pub(crate) stands: Rc<[Stand]>,
     /// What the caller is called, where some state asks who they are.
@@ -71,6 +77,8 @@ pub struct Interp<'p> {
     pub watch: Option<Rc<Watch>>,
     /// What the note of the rule that runs names, while it has to ask.
     pub(crate) names: Option<Names<'p>>,
+    /// The results that a `fn` with `@memo` keeps; a fork has none.
+    pub(crate) memos: Memos,
 }
 
 impl<'p> Interp<'p> {
@@ -87,6 +95,8 @@ impl<'p> Interp<'p> {
             fuel: Fuel::of(self.watch.as_deref()),
             depth_left: stack::depth_limit(),
             shapes: self.shapes.clone(),
+            nothing: self.nothing.clone(),
+            runs_in_place: self.runs_in_place.clone(),
             stands: self.stands.clone(),
             caller: self.caller,
             queries: self.queries.clone(),
@@ -94,6 +104,7 @@ impl<'p> Interp<'p> {
             stopped: 0,
             watch: self.watch.clone(),
             names: None,
+            memos: Memos::new(),
         }
     }
 
@@ -122,23 +133,28 @@ impl<'p> Interp<'p> {
     }
 
     pub(crate) fn tick(&mut self, span: spec_lang_syntax::Span) -> Halted<()> {
-        if self.fuel.left == 0 {
-            return Err(
-                Diag::error("E-RUNTIME", span, "the evaluation budget ran out (a loop that does not end?)").into()
-            );
-        }
-        self.fuel.left -= 1;
-        Ok(())
+        if self.fuel.spend(1) { Ok(()) } else { Err(out_of_steps(span)) }
+    }
+
+    /// Spend so many steps, each nested in the one before it, on what is only looked at. `false`, and nothing is spent,
+    /// where they would not come to their end, and while a constant is made, which counts how deep it goes.
+    pub(crate) fn looks(&self, steps: u32) -> bool {
+        self.looks_as_deep_as(steps) && self.fuel.spend(steps.into())
+    }
+
+    /// Whether there is so much depth left, and nobody counts how deep it goes.
+    pub(crate) fn looks_as_deep_as(&self, levels: u32) -> bool {
+        levels <= self.depth_left && !self.constants.is_making()
     }
 
     /// Evaluation steps left before `E-RUNTIME`.
     pub fn steps_left(&self) -> u64 {
-        self.fuel.left
+        self.fuel.left.get()
     }
 
     /// Those it has taken.
     pub fn steps_taken(&self) -> u64 {
-        self.fuel.full - self.fuel.left
+        self.fuel.full - self.fuel.left.get()
     }
 
     /// Run `f` one evaluation deeper; past what the thread's stack holds it
@@ -182,4 +198,9 @@ impl<'p> Interp<'p> {
     pub fn world_value(&self, index: u32) -> Value {
         Value::World(Rc::new(Snapshot { world: self.world.clone(), index }))
     }
+}
+
+#[cold]
+fn out_of_steps(span: spec_lang_syntax::Span) -> Halt {
+    Diag::error("E-RUNTIME", span, "the evaluation budget ran out (a loop that does not end?)").into()
 }

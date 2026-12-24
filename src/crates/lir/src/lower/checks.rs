@@ -150,7 +150,8 @@ pub(super) fn checks(low: &mut Lowerer<'_>) -> R<Vec<Check>> {
                 ir::DeclRef::Fn(f) => {
                     let decl = prog.qualified(&prog.func(f).info);
                     for (i, c) in prog.func(f).cases.iter().enumerate() {
-                        let what = case(low, &decl, CaseTarget::Fn(f), c)?;
+                        let called = low.fn_instance(f, low.typed.row(f, i).to_vec());
+                        let what = case(low, &decl, CaseTarget::Fn(called), c)?;
                         push(&mut out, format!("{decl} case[{i}]"), CheckKind::Case, &decl, what);
                     }
                 }

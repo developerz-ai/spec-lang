@@ -49,6 +49,20 @@ export function rows(text: string): Row[] {
     .filter((r) => r.runs || r.shownBy.length);
 }
 
+/** What a row is about: its first cell up to the first semicolon outside of code. What follows says who runs it. */
+const subject = (form: string): string => (/^(?:`[^`]*`|[^;`])*/.exec(form)?.[0] ?? form).trim();
+
+/** Rows about a form that an earlier row is about: two agents who each correct one row may leave both. */
+function twice(table: Row[]): string[] {
+  const first = new Map<string, number>();
+  return table.flatMap(({ form, line }) => {
+    const about = subject(form);
+    const before = first.get(about);
+    if (before === undefined) first.set(about, line);
+    return before === undefined ? [] : [`${STATUS}:${line}: ${about}: line ${before} has a row for it already`];
+  });
+}
+
 /** Why `name` does not show that the form runs, or that it is refused. */
 function mismatch(name: string, runs: boolean, on: Evidence): string | undefined {
   if (name.startsWith(COMMAND)) {
@@ -76,7 +90,7 @@ export function falseRows(text: string, on: Evidence): string[] {
   });
   const named = new Set(table.flatMap((r) => r.shownBy));
   const silent = [...on.cases].filter((c) => c.startsWith(REFUSALS) && !named.has(c));
-  return [...wrong, ...silent.map((c) => `${STATUS}: no row names src/golden/${c}`)];
+  return [...wrong, ...twice(table), ...silent.map((c) => `${STATUS}: no row names src/golden/${c}`)];
 }
 
 function directories(dir: string): string[] {

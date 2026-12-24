@@ -196,6 +196,23 @@ Moving a file is an edit to a name: every `use` follows, and identity, tests and
 
 ## The app
 
+<!-- slg
+// sales/orders.slg
+state open: Set[Id[Order]];
+@access(true)
+@uses(open.write)
+pub rule place(id: Id[Order]) = { open.insert(id); }
+@access(true)
+@uses(open.write)
+pub rule cancel(id: Id[Order]) = { open.remove(id); }
+@uses(open.write)
+pub rule ship(id: Id[Order]) = { open.remove(id); }
+// stock/items.slg
+state asked: Int = 0;
+@access(true)
+@uses(asked.write)
+pub rule search(name: Text) = { asked = asked + name.size; }
+-->
 ```slg
 use sales.orders;
 use stock.items;
@@ -204,7 +221,6 @@ use stock.items;
 app Shop(rules: [orders.place, orders.cancel, items.search]);
 
 @target(go)
-@place(worker)
 app Pipeline(rules: [orders.ship]);
 ```
 

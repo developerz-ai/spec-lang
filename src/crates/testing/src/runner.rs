@@ -2,17 +2,19 @@
 //! of them ([`run_all`]), or one declaration or check at a time ([`Runner`]).
 
 use crate::counterexample::{BrokenTrace, Ended, Judged};
+use crate::drawn::Many;
 use crate::found::{Found, Since};
 use crate::law::{self, run_law};
-use crate::plan::{Check, at_row, checks, checks_of};
+use crate::plan::{Check, checks, checks_of};
 use crate::premises::Asked;
 use crate::property::{self, run_property};
 use crate::report::{Begun, CheckResult, Evidence, Report, Status, Traces};
 use crate::scenario::{Ctx, Ran, run_case};
 use crate::trace::Start;
 use crate::watched::Together;
+use spec_lang_diag::Diag;
 use spec_lang_engine::Interp;
-use spec_lang_engine::watch::{Allowance, Meter, Took};
+use spec_lang_engine::watch::{Allowance, Came, Meter, Took};
 use spec_lang_ir::*;
 use spec_lang_types::Checked;
 use spec_lang_world::stack::with_stack;
@@ -126,8 +128,22 @@ impl<'p> Runner<'p> {
         let mut traces = Traces::default();
         let meter = self.ctx.watched.by.meter.clone();
         let (ended, took) = meter.during(|| self.end(check, &mut traces));
-        let judged = self.judged(check, ended, traces, &start);
-        Judged { check: CheckResult { took, ..judged.check }, ..judged }
+        let came = self.ctx.watched.take();
+        self.judged(check, ended, traces, came, took, &start)
+    }
+
+    /// How a check ends whose `runs` others have made.
+    pub(crate) fn end_of(&mut self, check: Check, runs: &dyn Many<'p>, by: &Together, clock: Stopwatch) -> Judged {
+        self.ctx.begin();
+        self.ctx.watched.by.reads(Some(self.prog.info(check.decl()).span));
+        let mut traces = Traces::default();
+        let ended = runs.end(&mut self.ctx, &mut traces);
+        self.judged(check, ended, traces, by.take(), by.took(), &clock)
+    }
+
+    /// The same of one that `d` keeps from being run.
+    pub(crate) fn stopped(&self, check: Check, d: Diag, by: &Together, clock: Stopwatch) -> Judged {
+        self.judged(check, Ended::stopped(d), Traces::default(), by.take(), by.took(), &clock)
     }
 
     /// What `found` shows of `check`: that it is still broken, or `None`, which says nothing of other cases. It is
@@ -141,7 +157,8 @@ impl<'p> Runner<'p> {
             (None, Check::Law(l)) => law::again(&mut self.ctx, l, found, since)?,
             (None, _) => return None,
         };
-        Some(self.judged(check, ended, traces, &start))
+        let came = self.ctx.watched.take();
+        Some(self.judged(check, ended, traces, came, Took::default(), &start))
     }
 
     /// All that the traces of `l` take from the laws that narrow their starts, without running them: the worlds that
@@ -152,7 +169,15 @@ impl<'p> Runner<'p> {
         law::begun(&mut self.ctx, l)
     }
 
-    fn judged(&self, check: Check, ended: Ended, mut traces: Traces, start: &Stopwatch) -> Judged {
+    fn judged(
+        &self,
+        check: Check,
+        ended: Ended,
+        mut traces: Traces,
+        came: Came,
+        took: Took,
+        start: &Stopwatch,
+    ) -> Judged {
         let Ended { status, mut diag, found, digest, pending } = ended;
         diag.iter_mut().for_each(|d| self.prog.blame(d));
         let begun = std::mem::take(&mut traces.begun);
@@ -162,7 +187,6 @@ impl<'p> Runner<'p> {
         };
         let digest = digest.filter(|_| self.ctx.cfg.digests);
         let micros = start.elapsed().as_micros();
-        let came = self.ctx.watched.take();
         let (unmet, vacuous) = if status == Status::Pass {
             let asked = Asked::of(self.prog, check, &came);
             let all_refused = matches!(&evidence, Evidence::Traces(t) if t.all_refused());
@@ -172,7 +196,7 @@ impl<'p> Runner<'p> {
             (Vec::new(), false)
         };
         let passed = CheckResult::passed(self.prog, check, evidence);
-        let check = CheckResult { status, diag, digest, unmet, vacuous, pending, micros, ..passed };
+        let check = CheckResult { status, diag, digest, unmet, vacuous, pending, took, micros, ..passed };
         Judged { check, found, came, begun }
     }
 
@@ -184,7 +208,7 @@ impl<'p> Runner<'p> {
         match check {
             Check::Row(table, i) => {
                 let decl = self.prog.qualified(self.prog.info(check.decl()));
-                match run_case(ctx, table, &table.rows(self.prog)[i], &decl, at_row(i)) {
+                match run_case(ctx, table, i, &decl) {
                     Ok((record, pending)) => Ended::pass(record.as_ref().map(Digest::from)).leaving(pending),
                     Err(d) => Ended::stopped(d),
                 }

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { Ran } from "./process.ts";
 
 /** One call of the executable, and what a user sees of it. */
-export type Call = { kind: "call"; args: string[]; out: string; err: string; code: number };
+export type Call = { kind: "call"; args: string[]; out: string; err: string; code: number; stops?: string };
 /** `seed` writes the store, `store` says what it holds; `null` is no file. */
 export type Step =
   | Call
@@ -52,7 +52,7 @@ export function parseRuns(text: string, targets: string[]): Runs {
     } else throw new Error("not `bin <name>`, `store <path>` or `app <target> <App> [<code>]`, each once");
   };
   const step = (steps: Step[], line: string): void => {
-    const [, sigil = "", rest = ""] = /^([$><=!?&@]j?)(?: (.*))?$/.exec(line) ?? [];
+    const [, sigil = "", rest = ""] = /^([$><=!?&@~]j?)(?: (.*))?$/.exec(line) ?? [];
     if (sigil === "$") {
       call = { kind: "call", args: argsOf(rest), out: "", err: "", code: 0 };
       steps.push(call);
@@ -67,6 +67,7 @@ export function parseRuns(text: string, targets: string[]): Runs {
     else if (sigil[0] === ">") call.out += `${textOf(sigil, rest)}\n`;
     else if (sigil[0] === "!") call.err += `${textOf(sigil, rest)}\n`;
     else if (sigil === "?" && /^\d+$/.test(rest)) call.code = Number(rest);
+    else if (sigil === "~" && /^[A-Z]-[A-Z-]+$/.test(rest)) call.stops = rest;
     else throw new Error("not a step");
   };
   for (const [i, line] of text.split("\n").entries()) {
@@ -117,6 +118,8 @@ async function play(c: Case, { bin, store }: Runs, shell: Shell): Promise<string
         const ran = await shell(s.args, dir, env);
         const call = JSON.stringify(s.args);
         if (ran.out !== s.out) return `${call} prints ${quoted(ran.out)}, not ${quoted(s.out)}`;
+        // What it says of a stop is each language's own, but for the code.
+        if (s.stops !== undefined && new RegExp(`^error: ${s.stops}: .+\n$`).test(ran.err)) ran.err = s.err;
         if (ran.err !== s.err) return `${call} says ${quoted(ran.err)} on standard error, not ${quoted(s.err)}`;
         if (ran.code !== s.code) return `${call} ends with ${ran.code}, not ${s.code}`;
       }

@@ -17,6 +17,7 @@
 //! there counts as written, with everything the module could mean by it beside
 //! it. So a missing record hashes too much, never too little.
 
+mod clauses;
 mod hash;
 mod iface;
 mod index;
@@ -25,6 +26,7 @@ mod moves;
 mod pieces;
 mod scope;
 
+pub use clauses::Clause;
 pub use hash::{Handle, HandleError, Hash, Prefix, Space};
 pub use index::{DeclEntry, Index};
 pub use moves::Moves;

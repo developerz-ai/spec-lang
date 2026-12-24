@@ -19,13 +19,17 @@ The unit is one action, entity or job inside an existing Ultimate app, never the
 
 Level and origin are separate facts: how a claim is known, and who meant it ([04](04-evidence.md), [08](08-approval-and-anti-cheating.md)). A mined law can be `sampled` a million times and still be nobody's intent.
 
+<!-- slg B-FOREIGN
+type Receipt(no: Text);
+const ana: Id[User] = Id(1);
+-->
 ```slg
 use http;
 
 fn may_charge(by: Id[User], order: Id[Order]) -> Bool = foreign ts "billing/policies/mayCharge";
 
 @access(may_charge(by, order) else NotFound)
-@uses(http.call, store.write)
+@uses(http.call)
 @fails(Declined, Unreachable)
 @assume("the provider treats one key as one charge")
 @idempotent(key)
@@ -65,7 +69,7 @@ A type with stored values has a history. The compiler compares the deployed sche
 
 The repair is ordinary logic with ordinary tests. The old shape is a generated read-only module, `before` (a proposal: the card has no form for it yet):
 
-```slg
+```text
 @why("nobody guesses an address; those orders are set aside for a person")
 @fails(Quarantine)
 fn repair_order(o: before.Order) -> Order = {
@@ -84,7 +88,7 @@ Obligations, checked like any other: every old value maps or is quarantined; the
 
 ## Release
 
-`build` is a function of source, lock file, compiler, vocabularies and targets. Same inputs, same bytes. `land` writes an attestation into one committed file beside the source, `spec-lang.landing.json`, whose earlier versions are in git: authenticated principal, model and session when supplied (marked self-reported otherwise), base and head, approval, obligations met, hashes of inputs and outputs. No prompts and no reasoning text are stored.
+`build` is a function of source, lock file, compiler, vocabularies and targets. Same inputs, same bytes. `land` is to write an attestation, which it does not yet ([08](08-approval-and-anti-cheating.md#what-land-does)), into one committed file beside the source, `spec-lang.landing.json`, whose earlier versions are in git: authenticated principal, model and session when supplied (marked self-reported otherwise), base and head, approval, obligations met, hashes of inputs and outputs. No prompts and no reasoning text are stored.
 
 Generated software is never edited; a tree that differs from its attestation fails the gate. An error from a target's own compiler is `BACKEND.BUG`: a defect in the backend, with a minimal source reproduction, never work for the author.
 
@@ -95,7 +99,7 @@ Cheap truth first. Each stage runs only if the one before is green, and only for
 | Stage | Runs | Red means |
 |---|---|---|
 | 1. Logic | types, tests, laws in the interpreter; nothing is built | the logic is wrong |
-| 2. Guarantees | the guarantee diff against the base commit's policy | something got weaker and nobody approved it |
+| 2. Guarantees | `spec-lang land <base>`: the guarantee diff against the base commit, one day by its policy | something got weaker and nobody said why |
 | 3. Generate | the compiler emits only changed targets; same source, same bytes | the plan refused, or a backend cannot keep a guarantee |
 | 4. Build | the target toolchains compile what changed | a compiler or backend bug, not author work |
 | 5. Parity | the **same tests** on the built software, plus what the model cannot see: real database, real device, load, screens | the backend diverged from the meaning |
@@ -133,8 +137,21 @@ claim marked monitored -> sampled check in production -> violation
   -> a person or the law's owner sets it -> runs on every backend, for ever
 ```
 
-A candidate arrives as source, blocked by a hole:
+The first half runs today: [`spec-lang retrace <log>`](../../src/README.md#retrace-the-calls-of-an-app-made-again) makes the calls that an app wrote down again in the interpreter, from the store they began with. A reply that is not the program's is a backend's mistake, and comes with a test that says what the program does; a law that the calls break comes with the fewest of them. No printed app writes such a log yet. A call with a `@pii` or `@secret` value is not in it, so what follows from one is not seen: the verb says at which line it stopped.
 
+The rest is design. A candidate arrives as source, blocked by a hole:
+
+<!-- slg F-BLOCKED
+type Receipt(no: Text);
+const ana: Id[User] = Id(1);
+@uses(http.call)
+@fails(Unreachable)
+@idempotent(key)
+task charge(by: Id[User], order: Id[Order], key: Text) -> Receipt = {
+  let reply = http.call(url"https://pay.example.com/", headers: Map("key" -> key), body: "{by} {order}");
+  return Receipt(reply.body);
+}
+-->
 ```slg
 use http;
 

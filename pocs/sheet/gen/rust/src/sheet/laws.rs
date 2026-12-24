@@ -313,7 +313,7 @@ pub fn readers_and_history_fit_the_cells(
 ) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: &crate::machine::World| -> R<bool> {
+        |w: &crate::machine::Moment| -> R<bool> {
             Ok(
                 w.readers == crate::sheet::plain::readers(&w.cells)?
                     && hangs_together(&w.cells, &w.past, true)?
@@ -329,7 +329,7 @@ pub fn readers_and_history_fit_the_cells(
 pub fn worth_what_it_should_be(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: &crate::machine::World| -> R<bool> {
+        |w: &crate::machine::Moment| -> R<bool> {
             Ok(w.values == crate::sheet::plain::values(&w.cells)?)
         },
     )

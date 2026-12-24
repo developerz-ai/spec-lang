@@ -1,5 +1,6 @@
 // `@memo(size: n)`: the results of a pure function that were computed last, by its arguments.
-#pragma once
+#ifndef RT_MEMO_HPP
+#define RT_MEMO_HPP
 
 #include <deque>
 #include <map>
@@ -38,3 +39,5 @@ class Memo {
 };
 
 }  // namespace rt
+
+#endif  // RT_MEMO_HPP

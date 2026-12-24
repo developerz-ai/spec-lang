@@ -27,6 +27,7 @@ fn returns_in(b: &Block) -> usize {
             StmtKind::Return(_) => 1,
             StmtKind::For { body, .. } | StmtKind::While { body, .. } => returns_in(body),
             StmtKind::If { then, els, .. } => returns_in(then) + els.as_ref().map_or(0, returns_in),
+            StmtKind::Match { arms, .. } => arms.iter().map(|a| returns_in(&a.body)).sum(),
             _ => 0,
         })
         .sum()
@@ -313,7 +314,7 @@ impl Fx<'_> {
     }
 
     /// `place = value`: the value, the keys, the value's check, the last key's, then the write.
-    fn assign(&mut self, at: Span, place: &Place, value: &Expr) -> R<Vec<String>> {
+    pub(crate) fn assign(&mut self, at: Span, place: &Place, value: &Expr) -> R<Vec<String>> {
         let mut lines = Vec::new();
         let facts = &self.g.facts;
         let gives = facts.expr(value);

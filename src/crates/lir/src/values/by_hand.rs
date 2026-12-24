@@ -219,9 +219,13 @@ pub fn declared() -> Result<(Lir, Vec<End<'static>>), &'static str> {
 
 /// Reads and writes in an array: outside is a broken claim, no failure.
 pub fn arrays() -> (Lir, Vec<End<'static>>) {
-    let regs = LTy::list(LTy::Word(Word::U16));
+    let array = |of: LTy, n| LTy::Array(Box::new(of), n);
+    let regs = array(LTy::Word(Word::U16), 3);
     let word = |n| int(n, LTy::Word(Word::U16));
-    let list = |xs: &[i128]| node(ExprKind::List(xs.iter().map(|n| word(*n)).collect()), regs.clone());
+    let list = |xs: &[i128]| {
+        let ty = array(LTy::Word(Word::U16), xs.len() as u64);
+        node(ExprKind::List(xs.iter().map(|n| word(*n)).collect()), ty)
+    };
     let filled = prim(Prim::ArrayFill, vec![word(1), int(3, LTy::Int)], regs.clone());
     let place = Place {
         root: PlaceRoot::Local("regs".into()),
@@ -235,7 +239,7 @@ pub fn arrays() -> (Lir, Vec<End<'static>>) {
     // `var rows = [[1], [2]]; rows[i].insert(0, 5); return rows;`: read, changed and stored whole.
     let ints = LTy::list(LTy::Int);
     let row = |xs: &[i128]| node(ExprKind::List(xs.iter().map(|n| int(*n, LTy::Int)).collect()), ints.clone());
-    let all = LTy::list(ints.clone());
+    let all = array(ints.clone(), 2);
     let rows = |of: Vec<Expr>| node(ExprKind::List(of), all.clone());
     let one = Place { root: PlaceRoot::Local("rows".into()), ty: ints.clone(), ..place.clone() };
     let args = vec![int(0, LTy::Int), int(5, LTy::Int)];

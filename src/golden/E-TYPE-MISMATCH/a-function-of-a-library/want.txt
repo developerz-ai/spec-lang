@@ -1,0 +1,10 @@
+parse   ok       1 file
+check   error    1 error
+  error[E-TYPE-MISMATCH]: Text has no `ends_with`
+    --> <dir>/main.slg:2:43-2:52  in main.is_question body
+    |
+  2 | fn is_question(line: Text) -> Bool = line.ends_with("?"); //~ E-TYPE-MISMATCH
+    |                                           ^^^^^^^^^
+     = edit: insert `use text;` at 2:1
+     = edit: replace `line.ends_with("?")` with `text.ends_with(line, "?")`
+     = the library text has it, as a function of the value

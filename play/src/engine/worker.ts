@@ -3,7 +3,12 @@
 import { Interpreter } from "./interpreter.ts";
 import type { Source } from "./protocol.ts";
 
-export type Ask = { do: "open" } | { do: "run"; unit: number; traces: number } | { do: "replay"; unit: number } | { do: "breaks" };
+export type Ask =
+  | { do: "open" }
+  | { do: "run"; unit: number; traces: number }
+  | { do: "replay"; unit: number }
+  | { do: "mends"; unit: number }
+  | { do: "breaks" };
 
 /** A question about a program. Two jobs with the same `program` number hold the same files. */
 export type Job = { id: number; program: number; files: Source[]; ask: Ask };
@@ -42,6 +47,8 @@ function answer(interpreter: Interpreter, ask: Ask, opened: unknown): unknown {
       return interpreter.run(ask.unit, ask.traces);
     case "replay":
       return interpreter.replay(ask.unit);
+    case "mends":
+      return interpreter.mends(ask.unit);
     case "breaks":
       return interpreter.breaks();
   }

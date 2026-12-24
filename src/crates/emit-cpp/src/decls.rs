@@ -1,9 +1,10 @@
 //! One header and one source per module: its types, constants, `fn`s and rules.
 
+use crate::contracts::Contracts;
 use crate::emit::{Caller, Code, Declared, Fx, Gen, Ret, file_of, machine_param, of_runtime};
 use crate::family::Family;
 use crate::headers::{Item, Spaces, fields};
-use crate::names::{comment, path, string_literal};
+use crate::names::{comment, guard, path, string_literal};
 use crate::reach::Reach;
 use crate::waits::is_made;
 use spec_lang_ir::{ConstId, FnId, ModuleId, RuleId, RuleKind, TypeId};
@@ -20,6 +21,17 @@ use std::fmt::Write;
 pub struct Unit {
     pub path: String,
     pub text: String,
+}
+
+impl Unit {
+    /// A header by the name that includes it, under the lines that say what it is. It has a guard and no `#pragma once`:
+    /// ccache may answer with the precompiled header of a text that differs in a comment alone, and GCC, which knows a
+    /// file that is read once by its bytes, then reads it twice.
+    pub fn header(name: &str, about: &str, text: &str) -> Unit {
+        let guard = guard(name);
+        let text = format!("{about}#ifndef {guard}\n#define {guard}\n\n{text}\n#endif  // {guard}\n");
+        Unit { path: format!("include/{name}"), text }
+    }
 }
 
 /// What a module declares, by id.
@@ -44,7 +56,9 @@ impl ModuleDecls {
                 .collect(),
             consts: (0..lir.consts.len()).filter(|i| lir.consts[*i].info.module == m).collect(),
             fns: (0..lir.fns.len()).filter(|i| lir.fns[*i].info.module == m && !lir.fns[*i].is_generic()).collect(),
-            rules: (0..lir.rules.len()).filter(|i| lir.rules[*i].info.module == m).collect(),
+            rules: (0..lir.rules.len())
+                .filter(|i| lir.rules[*i].info.module == m && !lir.rules[*i].is_generic())
+                .collect(),
         }
     }
 
@@ -362,14 +376,25 @@ pub fn guards(fx: &mut Fx<'_, '_>, all: &[Guard], kind: GuardKind, out: &mut Str
 }
 
 /// A condition that a failure while it is evaluated makes false.
-fn held(cond: &Code) -> Code {
+pub fn held(cond: &Code) -> Code {
     Code::atom(format!("rt::holds([&] {{ return {}; }})", cond.s))
 }
 
-/// The body after the prologue: its value, checked against the declared result when that has claims.
-pub fn body(fx: &mut Fx<'_, '_>, b: &Body, names: &[Declared], res: &LTy, check: Option<&DTy>, out: &mut String) {
+/// What a body has to give.
+#[derive(Clone, Copy, Debug)]
+pub struct Gives<'l> {
+    pub ty: &'l LTy,
+    /// What its value is checked against.
+    pub check: Option<&'l DTy>,
+    /// `@post`.
+    pub promised: Option<Contracts<'l>>,
+}
+
+/// The body after the prologue: its value, checked against the declared result when that has claims, then against what is
+/// promised of it.
+pub fn body(fx: &mut Fx<'_, '_>, b: &Body, names: &[Declared], gives: Gives<'_>, out: &mut String) {
     let g = fx.g;
-    let ret = if *res == LTy::Unit { Ret::Void } else { Ret::Value };
+    let ret = if *gives.ty == LTy::Unit { Ret::Void } else { Ret::Value };
     let mut inner = String::new();
     match b {
         Body::Expr(e) | Body::Machine(e) => fx.tail(e, &mut inner, ret),
@@ -380,17 +405,24 @@ pub fn body(fx: &mut Fx<'_, '_>, b: &Body, names: &[Declared], res: &LTy, check:
             let _ = writeln!(inner, "{}{call};", if ret == Ret::Value { "return " } else { "" });
         }
     }
-    match check.filter(|c| g.checks(c) && ret == Ret::Value) {
-        Some(c) => {
-            let name = fx.fresh("result");
-            let _ = writeln!(out, "const auto {name} = [&]() -> {} {{\n{inner}}}();", g.ty(res));
-            if let Some(cond) = fx.conform(c, &name) {
-                let _ = writeln!(out, "rt::claim({cond}, \"the result\");");
-            }
-            let _ = writeln!(out, "return {name};");
-        }
-        None => out.push_str(&inner),
+    let check = gives.check.filter(|c| g.checks(c) && ret == Ret::Value);
+    let promised = gives.promised.filter(|c| !c.post.is_empty());
+    if check.is_none() && promised.is_none() {
+        out.push_str(&inner);
+        return;
     }
+    if ret == Ret::Void {
+        let _ = writeln!(out, "[&] {{\n{inner}}}();");
+        promised.iter().for_each(|c| c.promises(fx, "rt::unit", out));
+        return;
+    }
+    let name = fx.fresh("result");
+    let _ = writeln!(out, "const auto {name} = [&]() -> {} {{\n{inner}}}();", g.ty(gives.ty));
+    if let Some(cond) = check.and_then(|c| fx.conform(c, &name)) {
+        let _ = writeln!(out, "rt::claim({cond}, \"the result\");");
+    }
+    promised.iter().for_each(|c| c.promises(fx, &name, out));
+    let _ = writeln!(out, "return {name};");
 }
 
 struct Printed {
@@ -415,8 +447,12 @@ fn print_fn(g: &Gen<'_>, i: usize) -> Printed {
     let mut out = String::from(call_guard(g, Callee::Fn(id)));
     prologue(&mut fx, &d.params, &names, &mut out);
     guards(&mut fx, &d.guards, GuardKind::Access, &mut out);
+    let contracts = Contracts::from(d);
+    contracts.owes(&mut fx, None, &mut out);
     let memo = d.memo.map(|size| memo(&mut fx, d, &names, size, &mut out));
-    body(&mut fx, &d.body, &names, &d.result, d.asks(), &mut out);
+    contracts.before(&mut fx, &mut out);
+    let gives = Gives { ty: &d.result, check: d.asks(), promised: Some(contracts) };
+    body(&mut fx, &d.body, &names, gives, &mut out);
     out.push_str(memo.unwrap_or(""));
     let head = origin(g, "fn", &d.info);
     Printed {
@@ -465,7 +501,8 @@ fn print_rule(g: &Gen<'_>, i: usize) -> Printed {
         let fx = g.facts.expr(e);
         !fx.writes.is_empty() || !fx.ops.is_empty()
     };
-    let early = asked(&d.guards).any(writes);
+    let contracts = Contracts::from(d);
+    let early = asked(&d.guards).chain(d.pre.iter().map(|c| &c.cond)).any(writes);
     let atomic = |fx: &mut Fx<'_, '_>, out: &mut String| {
         let _ = writeln!(out, "const auto rule = {}.atomic();", fx.ctx(d.info.span));
     };
@@ -475,11 +512,14 @@ fn print_rule(g: &Gen<'_>, i: usize) -> Printed {
     prologue(&mut fx, &d.params, &names, &mut out);
     guards(&mut fx, &d.guards, GuardKind::Access, &mut out);
     guards(&mut fx, &d.guards, GuardKind::Edge, &mut out);
+    contracts.owes(&mut fx, Some(d.first_of.unwrap_or(id)), &mut out);
     guards(&mut fx, &d.guards, GuardKind::Guard, &mut out);
     if undo && !early {
         atomic(&mut fx, &mut out);
     }
-    body(&mut fx, &d.body, &names, &d.result, d.asks(), &mut out);
+    contracts.before(&mut fx, &mut out);
+    let gives = Gives { ty: &d.result, check: d.asks(), promised: Some(contracts) };
+    body(&mut fx, &d.body, &names, gives, &mut out);
     let mut head = origin(g, if is_task { "task" } else { "rule" }, &d.info);
     for t in &d.triggers {
         head.push_str(&comment(&format!("@on({})", note(t))));
@@ -531,13 +571,13 @@ fn print(g: &Gen<'_>, item: Item, used: &BTreeSet<(u32, String)>, all: &mut Reac
         }
         Item::Fn(i) => {
             let d = &lir.fns[i];
-            source_reach(g, &d.params, &d.guards, &d.body, all);
+            source_reach(g, &d.params, &d.guards, d.into(), &d.body, all);
             all.families.extend(d.memo.map(|_| Family::Memo));
             ("fn", &d.info, print_fn(g, i))
         }
         Item::Rule(i) => {
             let d = &lir.rules[i];
-            source_reach(g, &d.params, &d.guards, &d.body, all);
+            source_reach(g, &d.params, &d.guards, d.into(), &d.body, all);
             ("rule", &d.info, print_rule(g, i))
         }
     };
@@ -547,10 +587,17 @@ fn print(g: &Gen<'_>, item: Item, used: &BTreeSet<(u32, String)>, all: &mut Reac
 }
 
 /// What the definition of a `fn` or a rule names: its claims, what it asks, its body, and the defaults that stand apart.
-fn source_reach(g: &Gen<'_>, params: &[Param], guards: &[Guard], body: &Body, all: &mut Reach) {
+fn source_reach(
+    g: &Gen<'_>,
+    params: &[Param],
+    guards: &[Guard],
+    contracts: Contracts<'_>,
+    body: &Body,
+    all: &mut Reach,
+) {
     params.iter().for_each(|p| claim_reach(g, &p.check, all));
     let apart = params.iter().filter_map(|p| p.default.as_ref()).filter(|d| g.is_apart(d));
-    asked(guards).chain(body.expr()).chain(apart).for_each(|e| all.expr(g.lir, e));
+    asked(guards).chain(contracts.exprs()).chain(body.expr()).chain(apart).for_each(|e| all.expr(g.lir, e));
 }
 
 /// The header and the source of one module.
@@ -594,7 +641,7 @@ pub fn module(g: &Gen<'_>, m: ModuleId, used: &BTreeSet<(u32, String)>) -> Vec<U
         let there = modules.filter(|o| !ModuleDecls::of(g, **o).is_empty());
         there.map(|o| format!("#include \"{}.hpp\"\n", path(&lir.modules[o.index()].name))).collect()
     };
-    let mut header = banner(&from) + "#pragma once\n\n";
+    let mut header = String::new();
     if home == m {
         header.push_str("#include \"rt/prelude.hpp\"\n");
         header.push_str(&g.family_includes(&head.reach, None));
@@ -622,7 +669,7 @@ pub fn module(g: &Gen<'_>, m: ModuleId, used: &BTreeSet<(u32, String)>) -> Vec<U
     let ns = g.module_ns(m);
     let _ = writeln!(source, "\nnamespace {ns} {{\n\n{c}}}  // namespace {ns}");
     vec![
-        Unit { path: format!("include/{here}.hpp"), text: header },
+        Unit::header(&format!("{here}.hpp"), &banner(&from), &header),
         Unit { path: format!("src/{here}.cpp"), text: source },
     ]
 }

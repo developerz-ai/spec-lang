@@ -2,6 +2,7 @@
 
 use spec_lang_wire::{Json, Object};
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 /// Several edits, all of them or none. Every name and place in them is of the program as it was read; every text is
 /// for the program as it will be.
@@ -10,6 +11,15 @@ pub struct Request {
     pub edits: Vec<Edit>,
     /// What else the author went by, by name, with the handle it had.
     pub reads: BTreeMap<String, String>,
+    /// Files as they are to be before the edits: what a diagnostic offered ([`crate::fix`]). No text says them.
+    pub rewrites: BTreeMap<PathBuf, Rewrite>,
+}
+
+/// A file, and what becomes of it; `None` is no file. It is refused when the file is another one by then.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Rewrite {
+    pub from: Option<String>,
+    pub to: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -78,7 +88,7 @@ impl Request {
             let all = reads.as_obj().and_then(|o| o.iter().map(handle).collect());
             all.ok_or("`reads` is an object of handles by name")
         })?;
-        Ok(Request { edits: edits.collect::<Result<_, _>>()?, reads })
+        Ok(Request { edits: edits.collect::<Result<_, _>>()?, reads, rewrites: BTreeMap::new() })
     }
 }
 

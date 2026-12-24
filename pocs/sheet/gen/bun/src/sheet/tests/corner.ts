@@ -61,40 +61,34 @@ export function name(s: Spot): string {
 /** fn typed (sheet/tests/corner.slg:28) */
 export function typed(what: Typed): string {
   rt.check(Typed, what, "argument `what`");
-  if (what.kind === "Nothing") {
-    return "";
+  switch (what.kind) {
+    case "Nothing":
+      return "";
+    case "Small": {
+      const n = what.n;
+      return `${n}`;
+    }
+    case "Said": {
+      const i = what.what;
+      return rt.at(["yes", "TRUE", "'3"], i);
+    }
+    case "One": {
+      const s = what.at;
+      return `=${name(s)}`;
+    }
+    case "Pair": {
+      const { op, a, b } = what;
+      return `=${name(a)}${sheetFormula.sign(op)}${name(b)}`;
+    }
+    case "Fold": {
+      const { f, from, to } = what;
+      return `=${sheetFormula.funcText(f)}(${name(from)}:${name(to)})`;
+    }
+    case "Choice": {
+      const { of_, yes, no } = what;
+      return `=IF(${name(of_)},${name(yes)},${name(no)})`;
+    }
   }
-  if (what.kind === "Small") {
-    const n = what.n;
-    return `${n}`;
-  }
-  if (what.kind === "Said") {
-    const i = what.what;
-    return rt.at(["yes", "TRUE", "'3"], i);
-  }
-  if (what.kind === "One") {
-    const s = what.at;
-    return `=${name(s)}`;
-  }
-  if (what.kind === "Pair") {
-    const op = what.op;
-    const a = what.a;
-    const b = what.b;
-    return `=${name(a)}${sheetFormula.sign(op)}${name(b)}`;
-  }
-  if (what.kind === "Fold") {
-    const f = what.f;
-    const from = what.from;
-    const to = what.to;
-    return `=${sheetFormula.funcText(f)}(${name(from)}:${name(to)})`;
-  }
-  if (what.kind === "Choice") {
-    const of_ = what.of_;
-    const yes = what.yes;
-    const no = what.no;
-    return `=IF(${name(of_)},${name(yes)},${name(no)})`;
-  }
-  return rt.noMatch();
 }
 
 /** fn line (sheet/tests/corner.slg:45) */
@@ -104,11 +98,8 @@ export function line(n: Near): cell.Line {
     const row = n.row;
     return cell.Line.make("Row", [row]);
   }
-  if (n.kind === "Across") {
-    const col = n.col;
-    return cell.Line.make("Col", [col]);
-  }
-  return rt.noMatch();
+  const col = n.col;
+  return cell.Line.make("Col", [col]);
 }
 
 /** rule play (sheet/tests/corner.slg:50): something is typed into a cell of the corner */

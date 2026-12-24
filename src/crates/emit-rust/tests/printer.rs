@@ -8,6 +8,7 @@ use spec_lang_emit_rust::PRINTER;
 use spec_lang_ir::LibPath;
 use spec_lang_lir::{Lir, OutFile, Printer, TestsMode};
 use spec_lang_wire::Scratch;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -513,6 +514,155 @@ pub fn of_size(xs: List[Int]) -> Bool = if 1 <= xs.size <= 3 then true else fals
 pub fn between_calls(xs: List[Int]) -> Int = if low(xs[0]) <= low(xs[0] + 1) <= low(3) then 1 else 2;
 "#;
 
+/// Contracts of a `fn`, of a rule that gives nothing, of one that a trace draws and of a place that is lent; a law from a
+/// given world.
+const OWED: &str = "state level: 0..=9 = 0;
+state seen: List[Text];
+
+@pre(xs.size > 0, xs.all(it != \"\"))
+@post(result in old(xs))
+pub fn longest(xs: List[Text]) -> Text = xs.max(it.size);
+
+@pre(by > 0)
+@guard(level + by <= 9 else Full)
+@post(level == old(level) + by, seen.last == name)
+rule fill(by: 0..=2, name: Text) = {
+  level = level + by;
+  if name == \"\" { fail NoName; }
+  seen.push(name);
+}
+
+@post(n == old(n) + 1, result == seen.size)
+rule counted(n: mut Int) -> Int = {
+  n = n + 1;
+  return seen.size;
+}
+
+test it_counts = {
+  var n = 1;
+  counted(mut n) -> 0;
+  fill(2, name: \"a\");
+  assert n == 2 and longest([\"a\", \"bc\"]) == \"bc\";
+}
+
+@given(it_counts)
+law never_less(t: Trace[fill], name: Text) =
+  t.states.all(w => w.level >= 2) and t.steps.all(s => not s.event.is(fill(0, name)));
+";
+
+/// Laws that look past the end of a trace, one of them over a task whose calls are made to go wrong.
+const AHEAD: &str = r#"@why("another machine: it may do what it is asked and not be heard")
+@uses(bank.write)
+handler bank {
+  @uses(bank.write)
+  @fails(Unreachable)
+  task charge(order: Int, note: Text);
+}
+
+@why("counts how often it was asked")
+handler PretendBank(asked: mut List[Int] = []) = {
+  bank.charge(order, note) -> asked.push(order);
+}
+
+type OrderNo = 0..=5;
+
+state captured: Set[OrderNo];
+state failed: Set[OrderNo];
+state since: Option[Time] = none;
+
+rule keep(order: OrderNo) = {
+  captured.insert(order);
+}
+
+rule give_up(order: OrderNo, note: Text) = {
+  failed.insert(order);
+}
+
+@retry(3, backoff: 2s, on: Unreachable, exhausted: give_up)
+task capture(order: OrderNo, note: Text) = {
+  bank.charge(order, note: note);
+  keep(order);
+}
+
+@guard(since == none else IsRunning)
+rule begin() = {
+  since = Some(now());
+}
+
+@on(every(1min))
+rule stop_old() = {
+  if since != none and now() - (since else 0s) >= 2min { since = none; }
+}
+
+law it_settles(t: Trace[capture | crash], o: OrderNo, no: OrderNo, note: Text, more: Option[Text]) =
+  t.steps.any(it.event.is(capture(o, note))) implies t.eventually(o in it.captured or o in it.failed or no == 9);
+
+law it_stops(t: Trace[begin | stop_old]) =
+  t.steps.all(s => s.event.is(begin()) and s.reply.is(Ok(_)) implies t.within(3min, it.since == none) and s.before.at <= s.at);
+"#;
+
+/// Owned values: a trace hands on those that somebody has.
+const HELD: &str = r#"type Slot(no: 0..<4);
+
+state free: Set[0..<4] = Set(0, 1, 2, 3);
+
+@guard(free != Set() else Full)
+rule claim() -> own Slot = machine {
+  let no = free.list.min() else fail Full;
+  free.remove(no);
+  return Slot(no: no);
+}
+
+rule release(other: own Slot, why: Text) = machine {
+  free.insert(other.no);
+}
+
+@pre(times > 0)
+rule swap(a: own Slot, b: own Slot, times: Int) -> own Slot = machine {
+  release(b, why: "swapped");
+  return a;
+}
+
+law held_or_free(t: Trace[claim | release | swap]) =
+  t.states.all(s => s.free.size + s.live(Slot).size == 4);
+
+law of_two_runs(a: Trace[claim | release], b: Trace[claim | release]) =
+  a.states.first == b.states.first and b.states.all(s => s.free.size + s.live(Slot).size == 4);
+"#;
+
+/// Writes a printed workspace over the one of an earlier run, whose build it goes on with. The workspace takes every folder
+/// in it as a member, so a program that is not printed any more has to go: it would be linted beside a runtime of today.
+fn write_workspace(dir: &Path, files: Vec<OutFile>) {
+    let printed: BTreeSet<_> = files.iter().filter_map(|f| f.path.split('/').next().map(str::to_string)).collect();
+    for old in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = old.file_name().to_string_lossy().into_owned();
+        if old.path().is_dir() && name != "target" && !printed.contains(&name) {
+            std::fs::remove_dir_all(old.path()).unwrap_or_else(|e| panic!("{name}: {e}"));
+        }
+    }
+    for f in files {
+        let path = dir.join(&f.path);
+        let made = std::fs::create_dir_all(path.parent().unwrap_or(dir));
+        made.and_then(|()| std::fs::write(&path, f.bytes)).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    }
+}
+
+#[test]
+fn a_program_that_is_not_printed_any_more_leaves_the_workspace() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("emit-rust-workspace");
+    let print = |names: &[&'static str]| {
+        let lir = source("demo", "fn one() -> Int = 1;\n");
+        let programs: Vec<_> = names.iter().map(|n| (*n, &lir)).collect();
+        write_workspace(&dir, PRINTER.batch(&programs).unwrap_or_else(|ds| panic!("{ds:?}")));
+    };
+    let built = dir.join("target/kept");
+    std::fs::create_dir_all(&built).unwrap_or_else(|e| panic!("{e}"));
+    print(&["first", "second"]);
+    assert!(dir.join("first").is_dir() && dir.join("second").is_dir());
+    print(&["second"]);
+    assert!(!dir.join("first").exists() && dir.join("second").is_dir() && built.is_dir());
+}
+
 #[test]
 fn what_is_printed_passes_the_linter() {
     let programs = [
@@ -524,16 +674,15 @@ fn what_is_printed_passes_the_linter() {
         ("sent", SENT),
         ("kept", KEPT),
         ("left_out", LEFT_OUT),
+        ("owed", OWED),
+        ("ahead", AHEAD),
+        ("held", HELD),
     ];
     let programs = programs.map(|(name, text)| (name, source("demo", text)));
     let programs = programs.each_ref().map(|(name, lir)| (*name, lir));
     let files = PRINTER.batch(&programs).unwrap_or_else(|ds| panic!("{ds:?}"));
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("emit-rust-linted");
-    for f in files {
-        let path = dir.join(&f.path);
-        let made = std::fs::create_dir_all(path.parent().unwrap_or(&dir));
-        made.and_then(|()| std::fs::write(&path, f.bytes)).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    }
+    write_workspace(&dir, files);
     let mut run = Command::new(env!("CARGO"));
     run.args(["clippy", "--quiet", "--offline", "--workspace", "--all-targets", "--", "-D", "warnings"]);
     let out = run.current_dir(&dir).env("CARGO_TARGET_DIR", dir.join("target")).output();
@@ -664,7 +813,9 @@ fn an_executable_is_a_file_of_its_own() {
 fn what_a_foreign_body_gives_is_checked() {
     let more = "pub type Digit = Int where 0 <= self < 10;\n\
                 pub fn digit(n: Int) -> Digit = foreign rust \"cli#digit\";\n\
-                pub fn plain(n: Int) -> Int = foreign rust \"cli#plain\";\n";
+                pub fn plain(n: Int) -> Int = foreign rust \"cli#plain\";\n\
+                @pre(n > 0)\n@post(result > old(n))\n\
+                pub fn more(n: Int) -> Int = foreign rust \"cli#more\";\n";
     let files = PRINTER.app(&todo_with("todo", more), "TodoRust").unwrap_or_else(|ds| panic!("{ds:?}"));
     let printed = text(&files, "src/todo/more.rs").unwrap_or_default();
     for (name, checked) in [("digit", true), ("plain", false)] {
@@ -672,6 +823,11 @@ fn what_a_foreign_body_gives_is_checked() {
         assert!(body.contains(&format!("crate::libs::cli::call({:?}", name)), "{body}");
         assert_eq!(body.contains("crate::conform::"), checked, "{body}");
     }
+    let more = function(printed, "more");
+    let order =
+        ["contract::pre(n > 0", "let tmp_old1: Int = n;", "let result: Int = ", "contract::post(result > tmp_old1"];
+    let places: Vec<Option<usize>> = order.iter().map(|part| more.find(part)).collect();
+    assert!(places.is_sorted() && places.iter().all(Option::is_some), "{places:?} in {more}");
 }
 
 const COUNTED: &str = r"

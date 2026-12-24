@@ -11,5 +11,5 @@ What every program has without a `use`. It travels inside the toolchain (`src/cr
 
 ## Limits
 
-- A program cannot name anything of `vocab.slg` yet: `now()` is `E-NAME-UNKNOWN`, `@on(every(6h))` is `E-UNSUPPORTED`.
+- What of this runs in a printed program, and in which language: [the status](../../docs/idea/README.md#what-runs), form by form.
 - Every use of a member is checked against its row in `members.slg`. A member that is listed and not built is `E-UNSUPPORTED` where it is used.

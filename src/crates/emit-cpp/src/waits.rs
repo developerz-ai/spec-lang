@@ -63,7 +63,7 @@ fn sum<'l>(lir: &'l Lir, t: &LTy) -> (TypeId, &'l [Variant]) {
 
 fn item_of(t: &LTy) -> &LTy {
     match t {
-        LTy::List(x) => x,
+        LTy::List(x) | LTy::Array(x, _) => x,
         _ => t,
     }
 }

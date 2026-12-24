@@ -92,25 +92,32 @@ void Waiting::happened(const Event& event, const Reply& reply) {
 // ---- the outside ----
 
 void Waiting::send_one(const char* fails, Thunk<void> call, Thunk<void> again) {
-  const Answer how = answer(fails != nullptr);
-  if (how == Answer::loses_request) fail(fails);
+  const CallEnd how = answer(fails != nullptr);
+  if (how == CallEnd::loses_request) fail(fails);
   call();
-  if (how == Answer::twice) again();
-  if (how == Answer::loses_reply) fail(fails);
-  if (how == Answer::crashes) throw PassEnd{PassEnd::How::paused};
+  if (how == CallEnd::twice) again();
+  if (how == CallEnd::loses_reply) fail(fails);
+  if (how == CallEnd::crashes) throw PassEnd{PassEnd::How::paused};
 }
 
-Waiting::Answer Waiting::answer(bool can_fail) {
+CallEnd Waiting::answer(bool can_fail) {
+  if (between.traced && between.traced->planned) {
+    auto& [plan, made] = *between.traced->planned;
+    const std::size_t n = made.size();
+    made.push_back(can_fail);
+    const bool is_hit = n == plan.from || (plan.on && n > plan.from);
+    return is_hit && (can_fail || plan.how == CallEnd::crashes) ? plan.how : CallEnd::replies;
+  }
   if (between.traced && between.traced->lossy) {
     switch (pick(8)) {
       case 5:
-        return can_fail ? Answer::loses_reply : Answer::replies;
+        return can_fail ? CallEnd::loses_reply : CallEnd::replies;
       case 6:
-        return can_fail ? Answer::loses_request : Answer::replies;
+        return can_fail ? CallEnd::loses_request : CallEnd::replies;
       case 7:
-        return between.traced->crashes ? Answer::crashes : Answer::replies;
+        return between.traced->crashes ? CallEnd::crashes : CallEnd::replies;
       default:
-        return Answer::replies;
+        return CallEnd::replies;
     }
   }
   Faults& faults = between.faults;
@@ -119,9 +126,9 @@ Waiting::Answer Waiting::answer(bool can_fail) {
     --left;
     return true;
   };
-  if (hits(faults.requests)) return Answer::loses_request;
-  if (hits(faults.replies)) return Answer::loses_reply;
-  return hits(faults.twice) ? Answer::twice : Answer::replies;
+  if (hits(faults.requests)) return CallEnd::loses_request;
+  if (hits(faults.replies)) return CallEnd::loses_reply;
+  return hits(faults.twice) ? CallEnd::twice : CallEnd::replies;
 }
 
 // ---- the queue ----
@@ -187,9 +194,16 @@ void Waiting::do_first(const std::vector<Due>& due) {
   if (due.empty()) return;
   const Time first = due.front().at;
   const auto later = std::ranges::find_if(due, [&](const Due& x) { return x.at != first; });
-  const std::size_t n = between.traced ? pick(static_cast<std::size_t>(later - due.begin())) : 0;
-  set_now(std::max(now(), first));
-  fall(due[n].what);
+  comes_due(due[between.traced ? pick(static_cast<std::size_t>(later - due.begin())) : 0]);
+}
+
+void Waiting::do_next(const std::vector<Due>& due) {
+  if (!due.empty()) comes_due(due.front());
+}
+
+void Waiting::comes_due(const Due& what) {
+  set_now(std::max(now(), what.at));
+  fall(what.what);
 }
 
 void Waiting::fire(Thunk<Event> event) {

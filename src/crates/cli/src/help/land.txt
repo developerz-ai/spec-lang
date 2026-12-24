@@ -1,0 +1,25 @@
+Decide whether a change may go in: its checks pass, and nothing is weaker without a word.
+
+usage: spec-lang land <base> [<project>] [options]
+
+<base> is the branch or the commit the change goes into, `main`; the change is all that came since the history left it,
+and what is not committed yet. Every check runs, and nothing that an earlier run kept is believed. What was guaranteed
+there and is not any more is listed in plain words, with the smallest input that passes now and did not: a law, a test,
+a `@cases` row, a `@guard`, an `@access`, a `@pre`, a `@post`, a claim of a type, an edge of a flow.
+
+Somebody who means it says why in the message of a commit of the change, in a line at its end:
+  Weakens: shop.refund: nobody asks for money back after twenty days
+
+  --markdown          as a comment for a pull request
+  --json              one JSON object on one line
+  --seed, --runs, --traces, --steps, --jobs: as `spec-lang test` takes them
+
+It reads git and writes nothing. It ends with
+  0                   the change may go in
+  1                   a check is red, or the program has errors
+  2                   the command line is wrong
+  3                   the checks pass, and something is weaker that no commit says a word of
+
+Examples
+  spec-lang land HEAD                   what the changes since the last commit weaken
+  spec-lang land HEAD~1 --markdown > comment.md

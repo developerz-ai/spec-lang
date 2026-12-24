@@ -1,0 +1,6 @@
+// `total(1, by: 2)`: of the template or of the use?
+use house;
+
+scaled total(n: Int) = n;
+scaled twice(by: Int) = by; //~ E-NAME-AMBIG
+fn six() -> Int = total(2, by: 3);

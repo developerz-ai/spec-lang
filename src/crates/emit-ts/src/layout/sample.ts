@@ -290,6 +290,39 @@ function branches(a: boolean, b: boolean): null {
   return null;
 }
 
+function switches(s: Shape, say: (t: string) => void): bigint {
+  switch (s.kind) {
+    case "Round": {
+      const r = s.r;
+      say(`${r}`);
+      break;
+    }
+    case "Square":
+      if (s.side > 1n) {
+        say("large");
+      }
+      break;
+    case "Flat": {
+      const { next, held: known } = s;
+      const {
+        aVeryLongNameOfAField,
+        anotherVeryLongNameOfAField: aNameThatIsLongToo,
+        theLastOfTheFieldsThatAreRead: last,
+      } = s;
+      break;
+    }
+    default:
+      say("none");
+  }
+  switch (someVeryLongNameOfAModule.someVeryLongNameOfAField.anotherVeryLongNameOfAField.andOneMoreField123.kind) {
+    case "Flat":
+    case "Gone":
+      return 0n;
+    case "Round":
+      return someVeryLongNameOfAFunction.thatMakesAList(withAnArgument, another.isLongEnoughToBreakThis(aValue1234));
+  }
+}
+
 function numbers(a: number, b: number): number {
   const half = 0.5 + 1.5e-7 - 1e21;
   const wait = 600_000_000_000n;

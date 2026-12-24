@@ -148,6 +148,17 @@ std::expected<std::optional<std::string>, StoreError> read_file(const std::strin
   return std::optional<std::string>(std::move(bytes));
 }
 
+std::optional<Mark> mark_of(const std::string& path) {
+  struct stat info{};
+  if (::stat(path.c_str(), &info) != 0) return std::nullopt;
+#ifdef __APPLE__
+  const struct timespec written = info.st_mtimespec;
+#else
+  const struct timespec written = info.st_mtim;
+#endif
+  return Mark{static_cast<std::uint64_t>(info.st_ino), written.tv_sec, written.tv_nsec, info.st_size};
+}
+
 std::expected<void, StoreError> replace_atomically(const std::string& path, std::string_view bytes) {
   // Declared first, so it ends last: after the temporary file is renamed or removed on every path.
   const SignalsHeld held;

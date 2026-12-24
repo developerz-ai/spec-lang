@@ -297,3 +297,50 @@ fn a_word_holds_what_fits_and_nothing_else() {
         assert_eq!(halt.map(|h| h.code()), Some("E-CLAIM"));
     }
 }
+
+/// A text from outside is a `Url` where the compiler takes it as a literal: on every row of the URL standard's test data,
+/// what is read and what comes out, and on each of these with one character more.
+#[test]
+fn an_address_is_read_as_the_compiler_reads_a_literal() {
+    let rows = spec_lang_wire::Json::parse(include_str!("../../ir/vectors/urltestdata.json")).unwrap();
+    let text = |row: &spec_lang_wire::Json, name: &str| row.get(name).and_then(|t| t.as_str()).map(str::to_string);
+    let rows = rows.as_arr().into_iter().flatten().filter(|r| r.as_obj().is_some());
+    let all: Vec<String> = rows.flat_map(|r| [text(r, "input"), text(r, "href")]).flatten().collect();
+    let (mut asked, mut taken, mut wrong) = (0, 0, Vec::new());
+    let mut ask = |text: &str| {
+        let is_literal = !text.contains(['"', '\\', '{', '}']) && spec_lang_ir::Address::as_written(text).is_ok();
+        asked += 1;
+        taken += i32::from(is_literal);
+        if rt::url::Url::read(text).is_some() != is_literal {
+            wrong.push(format!("{text:?}: a literal {is_literal}"));
+        }
+    };
+    for (i, text) in all.iter().enumerate() {
+        ask(text);
+        let places: Vec<usize> = text.char_indices().map(|(at, _)| at).chain([text.len()]).collect();
+        for (k, more) in "%'`^|@:/?#[].0xA".chars().enumerate() {
+            let at = places[(i * 7 + k * 3) % places.len()];
+            ask(&format!("{}{more}{}", &text[..at], &text[at..]));
+        }
+    }
+    assert!(wrong.is_empty(), "{} of {asked}:\n{}", wrong.len(), wrong.join("\n"));
+    assert!(taken > asked / 10, "{taken} of {asked}");
+}
+
+#[test]
+fn a_date_and_a_time_are_read_as_they_are_shown() {
+    use rt::date::{Date, FIRST, LAST};
+    use rt::time::Time;
+    for day in (FIRST..=LAST).step_by(97).chain([FIRST, LAST]) {
+        assert_eq!(Date::read(&Date(day).text()), Some(Date(day)));
+    }
+    for none in ["2026-02-29", "0000-12-31", "2026-1-01", "+026-01-01", "2026-01-01-", "2026-01-0a", ""] {
+        assert_eq!(Date::read(none), None, "{none}");
+    }
+    for time in [0, 1, -1, 999, 1_000, 60_000_000_000, -86_400_000_000_000, Int::MAX, Int::MIN + 1] {
+        assert_eq!(Time::read(&Time(time).show()), Some(Time(time)));
+    }
+    for none in ["90", "1.5h", "+1h", "1h30min", "h", "1H", "170141183460469231731687303715884105728ns"] {
+        assert_eq!(Time::read(none), None, "{none}");
+    }
+}

@@ -17,7 +17,8 @@ What `use <name>;` loads when no module of the project has that name ([decision 
 | [`fs`](fs/README.md) | the files of whoever runs the program: handler `fs`, pretends `Files` `Locked` |
 | [`storage`](storage/README.md) | the kind `log`: what is written, what is on the disk, and what a power cut leaves |
 | [`web`](web/README.md) | the kinds `entity`, rows of one shape, `query`, a question about them, and `page`, what is seen and can be pressed |
-| [`http`](http/README.md) | what is asked for from outside: trigger `http.post` |
+| [`http`](http/README.md) | what is asked for from outside, trigger `http.post`, and what a task asks of another machine: `http.call` |
+| [`mobile`](mobile/README.md) | a program on a phone: `@sync`, rows that several devices change; trigger `location.update`, `@permission` |
 | [`payments`](payments/README.md) | money from a card, once for a key, through a provider that may not answer |
 | [`text`](text/README.md) | parts of a `Text` by position: `text.slice`, `text.splice` |
 | [`kernel`](kernel/README.md) | code without an operating system below it: devices, `@on(irq(n))`, a bitmap, a ring between two contexts |
@@ -56,7 +57,7 @@ Nothing else is ever read: no install step, no code runs at load.
 
 - Steps 1 and 2 are a stopgap. A lock file with a commit and a hash per library ([35](../docs/idea/35-packages.md)) replaces them; until then, two checkouts can see different libraries under one name.
 - `cli`, `game` and `raylib` are written for two POCs, `text`, `desktop`, `embedded`, `fs` and `kernel` for one example of the docs each. A second program of each kind will find what they lack.
-- `cli` and `game` have a runtime for Rust, TypeScript, Ruby and C++, lifted from one POC's hand-written backends; `desktop`, `embedded`, `fs` and `kernel` have none.
+- `cli` and `game` have a runtime for Rust, TypeScript, Ruby and C++, lifted from one POC's hand-written backends; `desktop`, `embedded`, `fs`, `kernel` and `mobile` have none.
 - A note may say that it stands on any kind. Only a runtime reads what it says, and the four that exist read the notes of an `app` alone.
 - `@exposed` in an app shape is refused (`E-UNSUPPORTED`). So is a layout that is no device.
 - An app that names a use of a kind which is neither a rule nor a `fn` runs on the engine alone: the LIR and the printers refuse it.

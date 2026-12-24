@@ -3,10 +3,10 @@
 //! through `rt::Atomic`, which takes both back on a failure.
 
 use crate::decls::{ModuleDecls, Params, Unit, banner, origin, params, prologue};
-use crate::emit::{Declared, Fx, Gen, Ret};
+use crate::emit::{Declared, Fx, Gen, Ret, machine_param};
 use crate::family::Family;
 use crate::names::{HandlerNames, PretendNames, different, ident, path, string_literal};
-use crate::reach::Reach;
+use crate::reach::{Reach, asks_when};
 use crate::waits::members;
 use spec_lang_ir::{HandlerId, StateId};
 use spec_lang_lir::program::{HandlerOp, StateRole};
@@ -30,9 +30,17 @@ fn op_result(g: &Gen<'_>, t: &LTy) -> String {
     if *t == LTy::Unit { "void".into() } else { g.ty(t) }
 }
 
+/// The operations of a handler, each with its number and its name.
+fn operations<'l>(h: &'l Handler, names: &'l [String]) -> impl Iterator<Item = (u32, &'l HandlerOp, &'l String)> {
+    (0..).zip(&h.ops).zip(names).map(|((i, o), name)| (i, o, name))
+}
+
 /// An operation as a member function.
-fn signature(g: &Gen<'_>, o: &HandlerOp, name: &str) -> String {
-    format!("{} {name}({})", op_result(g, &o.result), declared_params(g, o.params.as_deref().unwrap_or(&[])))
+fn signature(g: &Gen<'_>, h: HandlerId, (i, o, name): (u32, &HandlerOp, &String)) -> String {
+    let lead = g.op_ctx(h, i).then(|| "Machine& ctx".to_string());
+    let params = Some(declared_params(g, o.params.as_deref().unwrap_or(&[]))).filter(|p| !p.is_empty());
+    let params: Vec<String> = lead.into_iter().chain(params).collect();
+    format!("{} {name}({})", op_result(g, &o.result), params.join(", "))
 }
 
 fn handler_decl(g: &Gen<'_>, id: HandlerId, h: &Handler, names: &HandlerNames, out: &mut String) {
@@ -46,8 +54,8 @@ fn handler_decl(g: &Gen<'_>, id: HandlerId, h: &Handler, names: &HandlerNames, o
         h.name,
         g.lir.unanswered(id)
     );
-    for (o, name) in h.ops.iter().zip(ops) {
-        let _ = writeln!(out, "virtual {};", signature(g, o, name));
+    for o in operations(h, ops) {
+        let _ = writeln!(out, "virtual {};", signature(g, id, o));
     }
     let _ = writeln!(
         out,
@@ -90,8 +98,8 @@ fn pretend_decl(
         let head = fx.resolve(&format!("{explicit}{class}({defaulted});\n"));
         out.push_str(&head.replace("[[maybe_unused]] ", ""));
     }
-    for ((o, name), _) in h.ops.iter().zip(ops).zip(&p.arms).filter(|(_, arm)| arm.is_some()) {
-        let _ = writeln!(out, "{} override;", signature(g, o, name));
+    for (o, _) in operations(h, ops).zip(&p.arms).filter(|(_, arm)| arm.is_some()) {
+        let _ = writeln!(out, "{} override;", signature(g, p.handler, o));
     }
     let _ = writeln!(out, "std::unique_ptr<{handler}> clone() const override;\n\nprivate:");
     for (c, name) in p.config.iter().zip(&names.told).filter(|(c, _)| is_read(p, c)) {
@@ -134,9 +142,10 @@ fn told(g: &Gen<'_>, p: &Pretend, names: &PretendNames, out: &mut String) {
 
 fn handler_impl(g: &Gen<'_>, id: HandlerId, h: &Handler, names: &HandlerNames, out: &mut String) {
     let HandlerNames { class, ops, pretends, .. } = names;
-    for (o, name) in h.ops.iter().zip(ops) {
+    for (i, o, name) in operations(h, ops) {
         let ps = o.params.as_deref().unwrap_or(&[]);
-        let unnamed: Vec<String> = ps.iter().map(|p| g.param_ty(&p.ty)).collect();
+        let lead = g.op_ctx(id, i).then(|| "Machine&".to_string());
+        let unnamed: Vec<String> = lead.into_iter().chain(ps.iter().map(|p| g.param_ty(&p.ty))).collect();
         let what = string_literal(&format!("`{}.{}`: nothing answers for `{}`", h.name, o.name, h.library));
         let _ = writeln!(
             out,
@@ -168,14 +177,15 @@ fn pretend_impl(
     if is_told(g, p) {
         told(g, p, names, out);
     }
-    for ((o, name), arm) in h.ops.iter().zip(ops).zip(&p.arms) {
+    for ((i, o, name), arm) in operations(h, ops).zip(&p.arms) {
         let Some(arm) = arm else { continue };
         let ps = o.params.as_deref().unwrap_or(&[]);
-        let mut fx = Fx::new(g, None, arm.body.span);
+        let has_ctx = g.op_ctx(p.handler, i);
+        let mut fx = Fx::new(g, has_ctx.then_some("ctx"), arm.body.span);
         // What the pretend was told and its state are the object's: an arm reads and changes its members.
         let members = p.config.iter().zip(&names.told).chain(p.state.iter().zip(&names.state));
         members.for_each(|(s, member)| fx.bind(&s.name, member));
-        let mut params = Vec::new();
+        let mut params: Vec<String> = has_ctx.then(machine_param).into_iter().collect();
         let mut body = String::new();
         let locals: Vec<Declared> = arm.params.iter().map(|(source, _)| fx.declare(source)).collect();
         for (param, Declared { mark, name, .. }) in ps.iter().zip(&locals) {
@@ -214,6 +224,7 @@ pub fn machine(g: &Gen<'_>) -> Vec<Unit> {
         reach.lty(lir, &LTy::Named(k.entry));
         reach.families.insert(if k.runs.is_empty() { Family::World } else { Family::Task });
     }
+    reach.families.extend(asks_when(lir).then_some(Family::Moment));
     for (id, h, _) in &hs {
         for o in &h.ops {
             reach.params(lir, o.params.as_deref().unwrap_or(&[]));
@@ -236,9 +247,8 @@ pub fn machine(g: &Gen<'_>) -> Vec<Unit> {
         s
     };
 
-    let mut h = banner("the program's states, rules and handlers");
-    let _ =
-        writeln!(h, "#pragma once\n\n#include \"rt/prelude.hpp\"\n{}\nnamespace program {{\n", includes(&reach, None));
+    let mut h = String::new();
+    let _ = writeln!(h, "#include \"rt/prelude.hpp\"\n{}\nnamespace program {{\n", includes(&reach, None));
     h.push_str("// Every rule's number, as an event of a trace names it.\nnamespace rule {\n");
     for (i, name) in g.names.rule_numbers.iter().enumerate() {
         let _ = writeln!(h, "inline constexpr int {name} = {i};");
@@ -248,7 +258,10 @@ pub fn machine(g: &Gen<'_>) -> Vec<Unit> {
         g.marked("state", &s.info, &field)
     };
     h.push_str("}  // namespace rule\n\n// Every state of the program at one moment.\nstruct World {\n");
-    h.extend(g.states(StateRole::Program).map(state));
+    h.extend(g.world_states().map(state));
+    if asks_when(lir) {
+        h.push_str("// When it was in its trace.\nrt::Moment moment = {};\n");
+    }
     h.push_str("friend std::strong_ordering operator<=>(const World&, const World&) = default;\nfriend bool operator==(const World&, const World&) = default;\nfriend rt::Text show(const World& value);\n};\n\n");
     let kernel: String = g.states(StateRole::Kernel).map(state).collect();
     if !kernel.is_empty() {
@@ -256,6 +269,9 @@ pub fn machine(g: &Gen<'_>) -> Vec<Unit> {
             h,
             "// What waits, what falls due and what is under way: a part of each commit that no program sees.\nstruct Kernel {{\n{kernel}}};\n"
         );
+    }
+    if hs.iter().any(|(id, h, _)| (0..).zip(&h.ops).any(|(i, _)| g.op_ctx(*id, i))) {
+        h.push_str("struct Machine;\n\n");
     }
     for (id, hd, names) in &hs {
         handler_decl(g, *id, hd, names, &mut h);
@@ -349,7 +365,7 @@ pub fn machine(g: &Gen<'_>) -> Vec<Unit> {
     }
     let _ = writeln!(c, "{ctor}{}}}\n\n}}  // namespace program", fx.resolve(&init));
     vec![
-        Unit { path: "include/program/machine.hpp".into(), text: h },
+        Unit::header("program/machine.hpp", &banner("the program's states, rules and handlers"), &h),
         Unit { path: "src/program/machine.cpp".into(), text: c },
     ]
 }
@@ -407,8 +423,7 @@ pub fn foreign(g: &Gen<'_>, real: bool) -> Vec<Unit> {
             libraries.push(&f.body.library);
         }
     }
-    let mut h = banner("the program's foreign declarations");
-    h.push_str("#pragma once\n\n#include \"rt/prelude.hpp\"\n");
+    let mut h = String::from("#include \"rt/prelude.hpp\"\n");
     h.push_str(&g.family_includes(&reach, None));
     for m in &reach.modules {
         if !ModuleDecls::of(g, *m).is_empty() {
@@ -455,7 +470,7 @@ pub fn foreign(g: &Gen<'_>, real: bool) -> Vec<Unit> {
         }
     }
     let mut out = vec![
-        Unit { path: "include/program/foreign.hpp".into(), text: h },
+        Unit::header("program/foreign.hpp", &banner("the program's foreign declarations"), &h),
         Unit { path: "src/program/foreign_blocked.cpp".into(), text: blocked },
     ];
     if real {

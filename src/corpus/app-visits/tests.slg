@@ -1,0 +1,17 @@
+// What the engine says of the program; the app is runs.txt.
+
+use cli;
+use visits;
+
+test a_visit_moves_by_days = {
+  visits.add(date"2026-12-23", at: url"https://a.example/x?y=1", lasts: 90min);
+  visits.move(1, days: -2);
+  visits.list();
+  out.text
+    -> "1: 2026-12-23 a.example 90min\nopen since 2026-01-01, closed on Set(), home is none\n1: 2026-12-21, day 1 of the week, https://a.example/x?y=1 for 90min\n";
+}
+
+test nobody_comes_on_a_closed_day = {
+  visits.close(on: Set(date"2026-12-24"));
+  visits.add(date"2026-12-24", at: url"https://a.example/") -> fail Closed;
+}

@@ -11,10 +11,13 @@ mod app;
 mod batch;
 mod checks;
 mod code;
+mod contract;
 mod cx;
 mod decls;
+mod drawn;
 mod dty;
 mod expr;
+mod faults;
 mod kernel;
 mod logic;
 mod machine;
@@ -33,6 +36,7 @@ mod value;
 use pending::PENDING;
 use spec_lang_diag::Diag;
 use spec_lang_lir::pending::refuse;
+use spec_lang_lir::plan::Need;
 use spec_lang_lir::{Lir, OutFile, Printer, TestsMode};
 
 /// The Rust printer: `@target(rust)`.
@@ -47,6 +51,11 @@ impl Printer for Rust {
         &["rust"]
     }
 
+    /// An app in which something waits: its libraries' runtimes perform it (`libs/cli/real/rust/waits/`).
+    fn takes(&self) -> &'static [Need] {
+        &[Need::Kernel]
+    }
+
     fn tests(&self, lir: &Lir, _mode: &TestsMode) -> Result<Vec<OutFile>, Vec<Diag>> {
         refuse(lir, PENDING)?;
         project::tests(lir)
@@ -58,10 +67,6 @@ impl Printer for Rust {
 
     fn app(&self, lir: &Lir, app: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
         refuse(lir, PENDING)?;
-        if let Some(k) = &lir.kernel {
-            let what = "Rust: an app in which something waits or falls due";
-            return Err(vec![Diag::unsupported(lir.state(k.now).info.span, what)]);
-        }
         project::app(lir, app)
     }
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Writes patterns.tsv: random patterns of the core dialect, texts, and whether Python's `re` says the pattern takes the
-whole text. `tests/patterns.rs` asks the automaton the same.
+"""Writes patterns.tsv: random patterns of the core dialect and random texts, each with whether `re.fullmatch` of Python
+says that the pattern takes it: `+` if so, else `-`. `tests/patterns.rs` asks the automaton the same.
 
     python3 patterns.py > patterns.tsv
 """
@@ -65,10 +65,6 @@ def one(r):
 def pattern(r, depth):
     kind = r.random()
     if depth == 0 or kind < 0.3:
-        if r.random() < 0.06:
-            return Pattern("^", r"\A", lambda r: "", True)
-        if r.random() < 0.06:
-            return Pattern("$", r"\Z", lambda r: "", True)
         return one(r)
     if kind < 0.6:
         items = [pattern(r, depth - 1) for _ in range(r.randint(0, 3))]
@@ -81,7 +77,7 @@ def pattern(r, depth):
             "|".join(w.text for w in ways), "|".join(w.python for w in ways), lambda r: r.choice(ways).make(r)
         )
     of = pattern(r, depth - 1)
-    if of.text in "^$":
+    if not of.text:
         return of
     lo, hi = r.choice([(0, 1), (0, None), (1, None), (2, 2), (1, 3), (0, 2), (2, None)])
     sign = {(0, 1): "?", (0, None): "*", (1, None): "+"}.get((lo, hi))
@@ -97,16 +93,16 @@ def shown(t):
 
 
 def main():
-    r = random.Random(20261222)
+    r = random.Random(20261223)
     seen = set()
-    while len(seen) < 300:
+    while len(seen) < 3000:
         p = pattern(r, 3)
         if p.text in seen or len(p.text) > 40:
             continue
         seen.add(p.text)
         compiled = re.compile(p.python, re.ASCII)
         texts = {""}
-        for _ in range(40):
+        for _ in range(30):
             t = p.make(r)
             how = r.random()
             if how < 0.25 and t:
@@ -119,8 +115,8 @@ def main():
                 t = "".join(r.choice(ALPHABET) for _ in range(r.randint(1, 4)))
             if len(t) <= 12:
                 texts.add(t)
-        for t in sorted(texts)[:16]:
-            print(f"{shown(p.text)}\t{shown(t)}\t{'yes' if compiled.fullmatch(t) else 'no'}")
+        some = r.sample(sorted(texts), min(len(texts), 10))
+        print(shown(p.text), *(("+" if compiled.fullmatch(t) else "-") + shown(t) for t in some), sep="\t")
 
 
 main()

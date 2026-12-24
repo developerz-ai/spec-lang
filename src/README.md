@@ -42,14 +42,36 @@ On a terminal reports have colours; with `NO_COLOR` set, with `TERM=dumb` and in
 | `--coverage` | every check is run, and what of the program none of them came to is said: [below](#what-no-check-came-to) |
 | `--find '<Bool over t>'` `[--in <module>]` | no checks: calls of the module's rules, from the initial world on, after which this is true of the trace `t`, as short as they get, or `none in 200 traces of up to 40 steps`. Where the question has no value, as `t.states[9]` of a shorter trace, it is not true. The exit code is 0 when there are some. `--in` can be left out where one module has rules |
 | `--replay c:<digits>` | no checks: the counterexample with that handle, on the program as it is. The exit code is 1 when it breaks its check still. A report gives the handle; the case is in the cache |
-| `--watch` | again at every change of the project's files, until it is stopped. The report has the checks that are not green and how many are; on a terminal it takes the place of the one before |
+| `--watch` | again at every save, until it is stopped: [below](#again-at-every-save) |
 | `--no-cache` | run every check and keep nothing. Whoever compares two toolchains or two seeds needs it: a counterexample of the one would be tried by the other |
 | `--deny warnings` | lint warnings fail the run |
 | `--json` | the answer as [one object](#the-reply) |
-| `--stream` | with `--json`: before the reply one object for each check, `{check, kind, status, vacuous?, diagnostic?}`, as soon as it has ended. First come those a kept case broke, then those of which nothing is known, a row and a test before a property and a law, then the kept passes; a diagnostic has no mends yet, the reply has them. As text the lines always come so, and what mends the red ones stands under `mends` after them |
+| `--stream` | with `--json`: before the reply one object for each check, `{event: "check", check, kind, status, vacuous?, diagnostic?}`, a red one the moment it is known, [the nearest to what was changed first](#which-check-runs-first), and the green ones at the end. A line with `verb` is a reply, any other has `event`. A diagnostic has no mends yet, the reply has them. As text the lines always come so, and what mends the red ones stands under `mends` after them |
 | `--digests` | with `--json`: a passing check also gives `digest`, a hash of the arguments, replies and worlds it saw, which `src/bin/corpus` compares ([definition](../scripts/corpus/README.md#the-digest)); nothing is kept |
 
 Exit 0 when every stage is green and nothing diverges, 1 when a check fails or a stage has errors, 2 on usage. A check blocked by a `foreign` body (`B-FOREIGN`) is counted and listed as `blocked` and does not make the run red; one blocked by a `?hole` or a failing `@given` parent does.
+
+### Again at every save
+
+`spec-lang test --watch` runs whenever a file of the program says something else than before: a source, `spec-lang.lock`, a file of a library that it could `use` from a disk. [What passed and reads nothing that changed](#what-is-not-run-again) does not run again; [what was red comes first](#which-check-runs-first).
+
+| Where it goes | What a run is |
+|---|---|
+| a terminal | the checks that are not green, each with what mends it, from the top of the screen on. The report of the run before stands until there is something else to say, so a mistake that is there still does not move; the title says which files changed, that a run goes on, and how it ended. What does not fit is counted, and nothing scrolls |
+| a file or a pipe | `run 2 (shop.slg)`, the same checks, and last a line with the counts, or with how many errors the program has. No line is written over and none has an escape in it |
+| `--json` | one reply a line, a run each |
+| `--json --stream` | `{"event":"run","number":2,"changed":["shop.slg"]}` where a run begins, a line for each check, the reply |
+
+| Rule | Means |
+|---|---|
+| The system says that something changed | inotify, FSEvents, `ReadDirectoryChangesW`, by the directories that hold sources, never one below `out`, `target` or `node_modules`. Where it does not, for want of a watch or of support, the files are read every 250 ms |
+| A save is over when nothing is written for 15 ms | or after 250 ms, whatever still comes. A file that is read half written gives the errors it has, and the next run is of the rest |
+| The files decide, not the events | what was read is compared with what was read before: a save that changes nothing is no run |
+| A save ends the run that goes on | when a file says something else, no other trace is begun and that run says no more: no reply, no counts. In a stream the next line begins the next run. What a check that had ended showed is kept |
+| A file may be replaced | by a rename, as many editors save; a folder too, or the project as a whole. A project that is not there is waited for |
+| It ends | when somebody ends it, or nobody reads its output any more |
+
+A disk of the network, or of Windows seen from WSL, may keep its changes to itself: then nothing runs until something else is saved.
 
 ### What is not run again
 
@@ -110,7 +132,7 @@ A test may end while a task it started waits for its next try. When it neither c
 
 ### What mends it
 
-For the first three red checks with causes of their own, `test` looks for a mend: it makes one small edit at a time (`mutate::repairs`: one sign, number, name or order for another) in the `fn`s and rules they came to, and runs them. First come the edits that could change all of them, and of these the ones in what the first check came to last. An `edit` that leaves a check red is looked at only in the declarations it changed, up to the first fix that holds; when the next one ends with the same error, everywhere. What costs less is asked first:
+For the first three red checks with causes of their own, `test` looks for a mend: it makes one small edit at a time (`mutate::repairs`: one sign, number, name or order for another, or a clause of `@guard` that keeps two arguments of one type apart) in the `fn`s and rules they came to, and runs them. First come the edits that could change all of them, and of these the ones in what the first check came to last. An `edit` that leaves a check red is looked at only in the declarations it changed, up to the first fix that holds; when the next one ends with the same error, everywhere. What costs less is asked first:
 
 1. An edit that could not change the run is left out: one in a branch or an arm that no run took, and `<=` for `<` where no two equal numbers were compared.
 2. When the check is a long one, the `@cases` rows and tests that pass and are short, those that come to the place of the edit: one that turns red ends it.
@@ -198,6 +220,52 @@ whole programs: 200 traces of up to 40 calls on both, seed 0
 A commit is read as `git` has it, the libraries as they are on disk now. The exit code is 0 whatever is found, and 1 when one of the programs has errors. `crates/verbs/src/diff/` is a function of two loaded programs, for whoever has them from elsewhere.
 
 `crates/verbs/tests/diff_mutants.rs` plants the mistakes of `--mutate` in the programs of the corpus and both POCs: each that a check notices must have a witness. A run takes about one in 97 of them, `DIFF_EVERY=1` all. All of them, on 2026-12-22 with 60 runs and 60 traces of 20 steps: 3,467 mistakes, 2,533 noticed by a check. Of 6 of those `diff` says that it does not compare the declaration, for its type parameters or a `foreign` body; all the others have a witness. The other 934 are refused by the type checker, noticed by no check, or took too many steps. Renamed and moved declarations must have none.
+
+### Whether a change may go in
+
+`land` is the gate of a pull request: every check passes, and nothing that the program guaranteed before is weaker without a word.
+
+```bash
+spec-lang land main                       # the change since the history left `main`, and what is not committed yet
+spec-lang land main --markdown > comment.md
+```
+
+```text
+weaker, and no commit says why
+  shop.refund  rule  ./shop.slg:9:1
+    `@guard(not late(today - orders[no].day) else Expired)` is `@guard(today - orders[no].day <= 60 else Expired)` now
+    passes now, and did not: refund(1, today: 31): fail Expired -> ok
+      after shop.place(1, day: 0)
+      orders[1]: Order(0, paid: true) -> nothing
+```
+
+| Of | Weaker is |
+|---|---|
+| a rule, a `fn`, a type, a state | an input that was refused and passes now, or passed and is refused, found as `diff` finds it, also for something the declaration leans on; a clause of `@access`, `@guard`, `@pre`, `@post`, `@within`, `@alloc`, `@idempotent`, `@pii`, `@secret` or `@tenant` that is gone or another; one of the first three, or an `@assume`, that is new; a parameter that has another type; a body that is `foreign` now |
+| a law | it is gone, or another, unless a run was found that only the new one refuses and none that only the old one does |
+| a test, a row of `@cases` | it is gone, or another, unless every step it had is there still |
+| a flow | an `@edge` that is new, another or gone |
+| a pretend | it is another: what tests say stands on it |
+| a `pub` rule or `fn`, one with `@cases`, a flow | it is gone |
+| anything new or changed | `E-VACUOUS`: it asks for nothing; `E-SPECIAL`: a branch that only an example needs |
+
+| Rule | Means |
+|---|---|
+| A check of before is asked again | a law, a test or a row that is gone or another is put into the program as it is, and run: either the program does what it asked for still, as far as was looked, or here is the run on which it does not |
+| Undecided is weaker | a guard that says something else is listed also when no input was found that shows it, with how many were tried |
+| A word lets it in | a line `Weakens: shop.refund: <why>` at the end of a message of a commit of the change, once for each declaration; one for a module is for all that is gone from it. The report prints the command. A word for something that is not weaker is said to be, since a name in it may be mistyped. Nobody checks who wrote a word: the report shows it to whoever approves |
+| Renamed is not weaker | a declaration and a parameter are known again, as `diff` knows them |
+| Nothing kept is believed | every check runs, without the cache: whoever made the change could have written that too |
+| It writes nothing | not in git, and no file. The base is where the history left the branch, `git merge-base`; a clone needs all of it (`fetch-depth: 0` of `actions/checkout`) |
+
+| Exit code | Is |
+|---|---|
+| 0 | it may go in |
+| 1 | a check is red, or a program has errors |
+| 2 | the command line is wrong |
+| 3 | the checks pass, and something is weaker that no commit says a word of: a person has to |
+
+It does not look at what a rule replies or keeps where neither refuses, which is for `diff` and the checks to show, at the first value of a state, the default of a field, the text of `@uses` and `@fails`, the list of an `app`, or a library that changed. A program at the base that does not check, for an error or for a stricter toolchain, cannot be compared: that is one thing more to say a word of, `Weakens: all: <why>`.
 
 ### A check in plain words
 
@@ -322,9 +390,13 @@ A [session](#editing) counts how many edits in a row ended with one error: the s
 
 `xs.length()`, `t.strip()`: when this is the one mistake of a program, `test` and `edit` put each member of the type in its place, with the arguments as they stand and, where there are none, with and without the parentheses. What does not check is out. Of the rest those are offered with which the `@cases` rows and tests that reach the declaration pass: one is an edit, several are options, none is said to be none. Without such a check the types alone speak, and the message says that nothing says which. With a second mistake the edit goes by spelling. The checks have a million evaluation steps for each member, and a run a hundred thousand.
 
+What a library has as a function is offered too, with the `use` that brings it: `t.ends_with("?")` becomes `text.ends_with(t, end: "?")`. The functions are those the libraries' `contract.slg` declare, and one is offered when the program checks with it (`crates/verbs/src/repair/call.rs`).
+
+`m[k]`, `xs[i]` and `xs.first` where an `Option` is wanted are answered with the member that gives one: `m.get(k)`, `xs.get(i)`, `xs.find(p)`.
+
 ### A word that is not of this language, or not here
 
-`def`, `String`, `null`, `!done`, `{}` for an empty map: what other languages call it is answered with what it is here, as an edit where one word stands for the other. A name that a used module or a library almost has is offered by its spelling. A word of a library that no `use` of the module names, `out.line` or `@bin`, comes with the line that brings it: each library is put in, and those with which the error is gone are offered (`crates/verbs/tests/offered.rs` makes every edit of every golden program and looks whether the error is gone).
+`def`, `String`, `null`, `!done`, `{}` for an empty map: what other languages call it is answered with what it is here, as an edit where one word stands for the other. One table has these words, [`elsewhere.rs`](crates/diag/src/elsewhere.rs), for the compiler and for `explain`. A name that a used module or a library almost has is offered by its spelling. A word of a library that no `use` of the module names, `out.line` or `@bin`, comes with the line that brings it: each library is put in, and those with which the error is gone are offered (`crates/verbs/tests/offered.rs` makes every edit of every golden program and looks whether the error is gone).
 
 ## What a call does: `run` and `repl`
 
@@ -333,6 +405,49 @@ A [session](#editing) counts how many edits in a row ended with one error: the s
 Each statement is shown with its answer, the entries of the states it changed, and what the pretend of a handler was told (`out.sent: "Ana has 1"`). A refusal is an answer, and what stands behind it runs. It begins at the initial world, or `@given` of nothing, every time, and nothing is kept: a look at the program, no way to put it to work ([decision 006](../docs/decisions/006-interpreter-first-in-rust.md)).
 
 `spec-lang repl` takes the same line after line, each behind those before it, and reads the program anew for each. `:undo` takes the last back, `:test` prints the lines as a test, `:again` tries all once more. A line with a mistake is not kept.
+
+## `retrace`: the calls of an app, made again
+
+`test` tries calls that nobody made yet. `spec-lang retrace <log>` makes those that somebody made: it reads what an app wrote down, makes each call in the interpreter, from the same store and at the same time, and says where the app replied something else than the program does, and which law the calls break.
+
+```text
+line 6: take("Ann", by: 3)
+  app    2
+  here   1
+  test   add to bank
+         test take_works = {
+           open("Ann");
+           put("Ann", by: 4);
+           take("Ann", by: 3) -> 1;
+         }
+```
+
+A log is a file of JSON lines, one for each call, in the order in which the store saw them. Values are written as [the store](../libs/cli/real/README.md#the-store) has them.
+
+| Key | Holds |
+|---|---|
+| `rule` | the whole name of the rule that was called: `"todo.board.add"` |
+| `args` | its arguments, an object by the names of the parameters. One that was left out, for it has a default, is not in it |
+| `ok`, or `fails` | what it replied, `null` for nothing; or the name of the error it failed with, `"NotFound"` |
+| `at` | the `now()` of the call, as the store writes a `Time`. Absent where the program reads no clock |
+| `from` | the hash of the store that the call read: FNV-1a, 64 bits, over its bytes, as 16 digits; `"cbf29ce484222325"`, that of no bytes, where there was no file. May be absent |
+| `hidden` | the names of the parameters whose arguments are not shown, for they are `@pii` or `@secret`, and `"reply"` where the reply is. May be absent |
+| `world` | on a line without a `rule`: the store before the next call, or `null` where a state in it is hidden. The first line is one, unless the store was empty |
+
+| Rule | Means |
+|---|---|
+| The program is right | the interpreter is what the source means, so a reply that differs is a mistake of a printer or a runtime, or the app was built from another source. The `test` says what the program does, with as few of the calls before it as lead there. It has been run; there is one for the first such call of each rule |
+| A law is asked of the calls as they were | of up to 100 that follow each other, each such piece half over the next. Shown are the fewest that break it, with the values they had, and the calls before them that lead there, where the log begins with an empty store and at most 100 calls do; `line` is the call after which it was false. A law that compares two runs, one with a `@given` and one without a trace is not asked, and counted |
+| What cannot be followed is said | at an argument that is hidden, a store that is not the one the program has, a call at which the program stops, the calls end, up to the next line with a `world`, or with a `from` that is the hash of the store the program has: what was not made has changed nothing. The reply says at which line, why, and how many calls were not made |
+| A line without an end is left out | the app was stopped while it wrote it, or writes it still |
+
+| Exit code | Is |
+|---|---|
+| 0 | every call was made again, every reply is the program's, no law is broken |
+| 1 | a reply differs, a law is broken, or the program has errors |
+| 3 | nothing is wrong in the calls that were made again, and some were not |
+
+No printed app writes a log yet: `<BIN>_LOG` is to say where, beside `<BIN>_STORE`. A program that draws (`Id.fresh()`, `random.int(..)`) gives other values here than it gave there, so its calls are followed up to the first store that shows one.
 
 ## `explain` and the lessons
 
@@ -344,11 +459,12 @@ Each statement is shown with its answer, the entries of the states it changed, a
 | `E-NAME-PRIVATE`, `E-NAME-PRIVATE/<case>` | what the code means, a program of [`golden/`](golden/README.md) that gets it, what the toolchain says of that program now, and a right one from [`lessons.md`](crates/diag/lessons.md) |
 | `law`, `@guard`, `..=` | a program that uses the word, from [`words.md`](crates/diag/words.md), the lines of the card about it, and the lessons that have it. A form this toolchain refuses is said to be missing |
 | `errors` | a library: what its first comment says, and its words, each with its `@why` |
+| `class`, `try`, `deadline`, `toLowerCase` | a word of another language: what it is here, and the page of that |
 | `error`, `@status`, `cli.out`, `slice` | a word of a library: its `@why`, its declaration without what is behind it, the smallest program that uses it, and the `use` that brings it. A word that two libraries have is answered for both |
 
 Of a library nothing is written down for this: its `vocab.slg` and `contract.slg` are read, and its suite in `tests/` for the program. So a library in the `libs/` of a project is explained like one of the toolchain.
 
-The answers are made by checking the programs when they are asked for, so none can be out of date: `crates/cli/tests/explain.rs` asks for each code, each word and each word of every library, `crates/cli/tests/learn.rs` runs each lesson against its marks. The tool `view` of `spec-lang mcp` takes the same topics as `explain`.
+The answers are made by checking the programs when they are asked for, so none can be out of date: `crates/cli/tests/explain.rs` asks for each code, each word and each word of every library, `crates/cli/tests/learn.rs` runs each lesson against its marks. The tool `explain` of `spec-lang mcp` takes the same topics.
 
 ## `doctor`
 
@@ -377,7 +493,7 @@ Every command reports every syntax error of a file: after one the parser goes on
 | Stage | Does | Fails on | Codes |
 |---|---|---|---|
 | parse | the grammar of `docs/idea/25-grammar.md`, exactly | text not in the grammar | `E-PARSE*`, `E-LOAD` |
-| check | modules by path, `use` (no cycles), every name resolved, another module's names `pub` (tests and states excepted), every note known and in its place, `@guard` clauses are `cond else Error`, a rule that a trigger or an app opens to the outside and that takes `by` says in `@access` who may call it, a clause of which only reads, every move of a `flow` that a rule writes out has an `@edge`, call and `@cases` arity, state written only by its own module's rules, `@given` setting only its own module's state, a core free name not called where a local has taken it, every expression, pattern and place of the type its place needs ([Types](#types)), a written `@uses` covers the effects inferred from the body (transitively), also of a private rule and when it lists nothing, and where it names entries of a state every write is seen to go to one of them, or is asked when it runs ([011](../docs/decisions/011-writes-name-their-entries.md)), and names only effects there are; a `pub` rule with an effect and a `pub fn` with a world effect write one, a `fn` never writes the world, a `foreign` declaration states only effects a loaded library declares, a library note or trigger has arguments of the types its library declares, an app with a library's shape names a declaration of the right kind for each parameter and the trigger the shape asks for, defaults and constants of their declared types, a `@pii` or `@secret` value goes only where its label is written, no alias, constant or type that needs itself, no `match` arm that never runs | any error; the pipeline stops | `E-NAME-*`, `E-DECL-CYCLE`, `E-MATCH-DEAD`, `E-NOTE-*`, `E-TYPE-*`, `E-LIB-FORM`, `E-STATE-FOREIGN`, `E-EFFECT-*`, `E-LABEL-FLOW`, `E-APP-TRIGGER`, `E-GUARD-FORM`, `E-ACCESS-*`, `E-FLOW-*`, `E-UNSUPPORTED` |
+| check | modules by path, `use` (no cycles), every name resolved, another module's names `pub` (tests and states excepted), every note known and in its place, `@guard` clauses are `cond else Error`, a rule that a trigger or an app opens to the outside and that takes `by` says in `@access` who may call it, a clause of which only reads, every move of a `flow` that a rule writes out has an `@edge`, call and `@cases` arity, state written only by its own module's rules, `@given` setting only its own module's state, a core free name not called where a local has taken it, every expression, pattern and place of the type its place needs ([Types](#types)), a written `@uses` covers the effects inferred from the body (transitively), also of a private rule and when it lists nothing, and where it names entries of a state every write is seen to go to one of them, or is asked when it runs ([011](../docs/decisions/011-writes-name-their-entries.md)), and names only effects there are; a `pub` rule with an effect and a `pub fn` with a world effect write one, a `fn` never writes the world, a `foreign` declaration states only effects a loaded library declares, a library note or trigger has arguments of the types its library declares, an app with a library's shape names a declaration of the right kind for each parameter and the trigger the shape asks for, defaults and constants of their declared types, a `@pii` or `@secret` value goes only where its label is written, what is made of a row with `@tenant` goes only to whoever the row is of, no alias, constant or type that needs itself, no `match` arm that never runs | any error; the pipeline stops | `E-NAME-*`, `E-DECL-CYCLE`, `E-MATCH-DEAD`, `E-NOTE-*`, `E-TYPE-*`, `E-LIB-FORM`, `E-STATE-FOREIGN`, `E-EFFECT-*`, `E-LABEL-FLOW`, `E-APP-TRIGGER`, `E-GUARD-FORM`, `E-ACCESS-*`, `E-FLOW-*`, `E-UNSUPPORTED` |
 | lint | `pub` rule without `@why`, unused `use` and private declarations, a `let`, a `var` or a parameter nothing reads, two arguments of one type without names, a test with no `assert` and no `->`, an `@uses` effect the body never has or could name by its entries, a law whose trace names rules that write none of the states it reads | only with `--deny warnings` | `W-LINT-*` |
 | test | every `@cases` row, scenario, property and law | any failure; a check blocked by a `foreign` body is listed, not failed | `F-*`, `B-FOREIGN`, `E-CLAIM`, `E-RUNTIME`, `E-OPEN`, `E-GEN` |
 
@@ -414,7 +530,7 @@ One read of a diagnostic says where, what and what to do:
 | `counterexample` | of a law: `start` and the calls that lead there, `trace`, the call it broke at, the state entries that call changed, `shrunk` from how many calls to how many, a `test` to paste, and the handle `replay`, or `kept` that is false where a value in it is not shown |
 | `fixes`, `refused`, `related`, `cost` | what was tried to mend it: [above](#what-mends-it) |
 | `whole`, `steps` | what an error says when it comes [again](#the-same-error-again) |
-| `notes` | the arguments that break a property, the run and its seed |
+| `notes` | the arguments that break a property, the run and its seed; of a program that stops in a trace of a law, the shortest calls found that stop it at the same place |
 
 Human output is rustc-style with the source line and carets; an edit says what it replaces, and where only when that is not the line shown. `spec-lang view` lists what the program declares, a line each, `spec-lang view <module>` what a module does. `spec-lang view <decl>` prints a declaration, what it names, what names it, and every case, test and law that reaches it; it runs none of them. `view --as pseudo|diagram` forwards to `crates/view`.
 
@@ -444,7 +560,7 @@ A drawn value is told by its own place, so it must not repeat what another place
 
 ### The reply
 
-With `--json`, `test`, `prove`, `view`, `edit`, `build`, `diff`, `story`, `edges` and `ask` answer with one JSON object on one line, whatever they find, and write nothing else to either output. It is a function of the program and the question, but for a build's `changed`, which counts the files that were not on disk as printed: it holds no time and does not depend on `--jobs`. A usage error (exit 2) has no reply, only its message on standard error.
+With `--json`, `test`, `prove`, `view`, `edit`, `build`, `diff`, `land`, `retrace`, `story`, `edges` and `ask` answer with one JSON object on one line, whatever they find, and write nothing else to either output. It is a function of the program and the question, but for a build's `changed`, which counts the files that were not on disk as printed: it holds no time and does not depend on `--jobs`. A usage error (exit 2) has no reply, only its message on standard error.
 
 ```json
 {"verb": "test", "ok": false, "program": "g:ee86b7b640c8",
@@ -478,10 +594,12 @@ With `--json`, `test`, `prove`, `view`, `edit`, `build`, `diff`, `story`, `edges
 | `edit` | `written`; `changed`: `decl`, `handle` and, when a part of it was changed, its whole `text`; `moved`: `from`, `to`; `removed`; `follow`: those that only call something by its new name; `taken`: when a sum has a new `variant`, each `arm` that takes it without naming it, with its `decl` and where it is; `checks`: how many were `affected`, `passed`, `failed`, `blocked`, the `red` ones each with its `diagnostic`, and what is known of the `others`. Refused: `current`, the texts that have to be read again, and `instead`, a request that does what this one meant. Stopped by an error: `stage` |
 | `build` | `outputs`, one per project written: `app` or `tests`, `dir`, `files`, `changed` |
 | `diff` | `old`, `new`: `name` and `program` of each; `changed` and `through`, the declarations that say something else and those that only answer differently: `decl`, `kind`, `at`, `through` (what they lean on that changed), `shape` (fields, variants and parameters that are new, gone or taken to be renamed, and what it promises otherwise), `witnesses`, how many `runs` there were, how many were `silent` and `why`; `leaning`, how many others lean on a change and showed nothing; `renamed`, `added`, `gone`; `whole`: the `traces` and `steps` of whole programs. A witness: what it `asks` (`was`, where the old program writes that otherwise), the answers `old` and `new`, the `start` as in a counterexample, the `trace` of a law, what `differs` in the world after it, and with `--story` its `story`: `lines`, what happens `now`, what `was`, and the `test` for `edit`; `untold` counts those without one. On a program with errors `side` says which |
+| `land` | `verdict`: `lands`, `weaker` or `red`; `base`: `name`, and `program`, `null` where there is none that checks; `weaker`, of each declaration `decl`, `kind`, `at`, whether it is `gone`, `what` is not as it was in words, the witnesses `passesNow` and `refusedNow` as in a `diff`, how hard anybody `looked` where there is none, and what was `said`: `commit`, `of`, `why`, or `null`; `stronger`: `how`; how many others `answers` counts that answer otherwise; `unheard`: words about nothing that is weaker; the `counts` of a `test`; `red`: the names of the checks that do not pass |
+| `retrace` | `verdict`: `agrees`, `wrong` or `partly`; how many `calls` the log has, and how many were `made` again; `differs`: `line`, `call`, what the `app` replied and what the `program` does, `test`, a request to `edit`, absent where none can say it; `laws`: how many were `asked` and `unasked`; `broken`: `law`, `line`, `call`, `null` where the store of the line breaks it, and the diagnostic of each beside; `gaps`: `line`, `why`, how many `calls` were not made for it; whether the last line was `cut`, and whether the laws `ranOut` of steps |
 | `story` | `stories`, of each check: `check`, `kind`, `title`, `whys` (`of`, `why`), `claims`, `lines` (`word`, `text`, `depth`, and `broke` on the one that went wrong), `status`, `ends` in words, `diagram` in Mermaid |
 | `edges` | `decl`, `kind`, `at`; `choices`: `kind` (`access`, `guard`, `if`, `while`, `arm`, `compare`), `asks` as it is written, `at`, `holds` and `fails` (`asks`, `gives`, `world`: absent when no call was found), `edge` when nothing is between the two; `table`, the texts to paste; `drawn`: there is none, since what it does hangs on numbers or ids that it draws, and a test draws others; `outOfReach`, the states of other modules that some calls need; `hidden`, how many calls have a value that is not shown and are not in the table; `runs`, `seed` |
 | `ask` | `questions`: `about` (what a wrong answer costs), `decl`, `lines` as in a story, `today`, `otherwise`, the change (`op`, `at`, `was`, `is`), `yes`, `no` and `mend` as requests to `edit`, `settles`; how many changes were `tried`, are `waiting`, were `unnoticed`, and of those `alike`, `unsaid`, `hidden`; how many were `undecided`, for the steps they took |
-| `view`, `build`, `diff`, `story`, `edges`, `ask`, asked for what the program does not have; `ask` of a program with a red check | `why` |
+| `view`, `build`, `diff`, `land`, `story`, `edges`, `ask`, asked for what the program does not have; `ask` of a program with a red check | `why` |
 
 `lir --eval --json` and `build --batch` print one object per check and per program instead: they are sides of [the judge](../scripts/corpus/README.md#what-a-side-reports).
 
@@ -518,20 +636,38 @@ echo '{"edits": [{"op": "replace", "target": "board.done", "with": "@why(\"once 
 
 ### Tools for an agent
 
-`spec-lang mcp [<project>]` serves `view`, `edit`, `test`, `build`, `diff`, `story`, `edges` and `ask` as tools of the [Model Context Protocol](https://modelcontextprotocol.io/specification/2026-07-28) over standard input and output, until the input ends. A client is told `{"command": "spec-lang", "args": ["mcp", "<project>"]}`.
+`spec-lang mcp [<project>]` serves the verbs as tools of the [Model Context Protocol](https://modelcontextprotocol.io/specification/2026-07-28) over standard input and output, until the input ends. `spec-lang init` writes what makes the common agents start it; another client is told `{"command": "spec-lang", "args": ["mcp", "<project>"]}`.
+
+| Tool | When |
+|---|---|
+| `explain` | before the first line, `topic: "language"`; then for a word or a code that is not known |
+| `view` | instead of reading files |
+| `edit` | to change declarations by name, or to take the `fix` of a reply |
+| `test` | after a file was written |
+| `edges`, `ask` | when a rule works: the rows at its limits, and what nobody has decided |
+| `diff`, `story` | to review a change, and to show a check to somebody who does not read code |
+| `land` | before saying that it is done: whether the change may go into `base`, and what it guarantees less |
+| `build` | to print the software |
+
+| Beside the tools | Are |
+|---|---|
+| Resources | `spec-lang://card`, `spec-lang://explain/language`, `spec-lang://program`; and as templates `spec-lang://explain/{topic}` and `spec-lang://program/{name}` |
+| Prompts | `write` a program that does `what`; make `law` `hold`; `review` what changed `since` a commit |
 
 | It | Does |
 |---|---|
 | Protocol | `2026-07-28`, in which each request says its version, and `2025-11-25`, which begins with `initialize`. A request that is taken back has no answer; one that is worked on is finished first |
-| A result | the reply above, as `structuredContent` and as text. `isError` is a call that could not be carried out: wrong arguments, a refused edit, a name the program does not have. A red check is a result |
-| Shorter than the reply | a `test` lists only the checks that did not pass, as `red`, unless `all` is asked for; a diagnostic has no empty members; a text over 16 KiB is `{"handle": "o:..", "bytes": n}`, which `view` gives in pieces; diagnostics over 24 KiB are counted in `diagnosticsLeftOut` |
-| `test` with `only` or `since` | the names and the commit of the [command](#run-it): a list, and a text |
-| `edit` with `session` | the edits of all calls under one name build on each other and wait: `undo: n` takes back the last calls, `write: true` puts everything on disk once it checks. One that brings an error stays too, so the next call can mend a part of it. `view`, `test` and `build` with the same `session` see its edits |
+| A result | text for a model, once: no `structuredContent`, which many clients would show beside it. A program that wants the parts asks a command with [`--json`](#the-reply). `isError` is a call that could not be carried out: wrong arguments, a refused edit, a name the program does not have. A red check is a result |
+| Its order | what came of it in a line; the errors, each cause once with every place that has it; the warnings; the rest. A check that passed is counted and not named |
+| A fix | is a call: `edit {"fix":"o:.."}`. The handle stands for the texts before and after, so it is refused when somebody wrote the file since, and it means nothing in another process. What leaves something to write, a `@why`, is said and has none |
+| A long text | ends after 8 KiB with the call that gives the next page: `view {"more":"o:..@8192"}` |
+| `edit` with `session` | the edits of all calls under one name build on each other and wait: `undo: n` takes back the last calls, `write: true` puts everything on disk once it checks. One that brings an error stays too, so the next call can mend a part of it. Every tool with the same `session` sees its edits |
 | What a session remembers | what it has shown of each declaration, which is the `base` of an edit that names none; which lessons it gave; how many edits in a row ended with the same error, which it says from the second on |
-| Somebody else writes a file the session changed | its edits are made again on the file as it is (`rebased`) when each declaration they change still says what it said; else every call is `E-STALE` with the text as it is, until `undo` takes the edit back |
+| Somebody else writes a file the session changed | its edits are made again on the file as it is when each declaration they change still says what it said; else every call is `E-STALE` with the text as it is, until `undo` takes the edit back |
 | Its end | sessions live in the process. What was not written ends with it |
+| What did not change | is not checked again: a call reads and checks the forms and types of the program, and takes the outcome of every check that reads nothing new from the [cache](#what-is-not-run-again). One session over the platformer, 986 lines: an unchanged `test` answered after 0.1 to 0.2 s and an `edit` of a session after 0.3 s, with a debug build on a loaded laptop (2026-12-23, one run) |
 
-`spec-lang init [<dir>]` makes a directory a project: `spec-lang.lock`, a small program `cards.slg` unless there is a source file, `AGENTS.md` for a model, with the names of the program that is there, and `out/` in `.gitignore`. What is there stays, and is said to; a directory with a lock file is refused. `--app cli --target ts|rust|ruby|cpp` adds an app whose commands a shell starts, called after the directory. `build` says how the printed app is built and started.
+`spec-lang init [<dir>]` makes a directory a project: `spec-lang.lock`, a small program `cards.slg` unless there is a source file, `AGENTS.md` for a model, with the loop and the names of the program that is there, the files from which Claude Code, Copilot, Cursor, Codex and Gemini CLI start `spec-lang mcp`, and `out/` in `.gitignore`. What is there stays, and is said to, so given again it adds what a project lacks. `--app cli --target ts|rust|ruby|cpp` adds an app whose commands a shell starts, called after the directory. `build` says how the printed app is built and started. `--ci github` adds a workflow at the root of the repository that installs the release of this binary with [the setup action](../scripts/release/README.md#in-somebody-elses-workflow) and runs `fmt --check` and `test`.
 
 What `init` prints as the next step is true: without the guard it names, the law of `cards.slg` turns red and the test stays green (`crates/cli/tests/init.rs`).
 
@@ -556,7 +692,7 @@ What `init` prints as the next step is true: without the guard it names, the law
 | `check` | effects inferred against `@uses`; defaults; lint |
 | `ident` | whether a declaration changed, whatever it is called now: hashes of its body, interface and text, what they reach, and the handles (`b:41f0`) that stand for them. A reply's `program` is one |
 | `ledger` | what a project commits beside its source: `spec-lang.lock`, the first name of each declaration that has another today, which `edit` writes, and `spec-lang.ledger`, how each claim is known, which `prove` writes |
-| `world` | what a run draws on: seeds, sample counts, threads, the evaluation stack; the automaton of a `Regex`. Shared by `testing` and the LIR evaluator, so both draw the same numbers |
+| `world` | what a run draws on: seeds, sample counts, threads, the evaluation stack; the table of a `Regex` and the draws of its texts. Shared by `testing` and the LIR evaluator, so both draw the same numbers |
 | `engine` | values, worlds, evaluation, atomic rules, claims, the core library |
 | `testing` | generation, shrinking, scenarios, properties, traces, laws, missing-law offers, the report |
 | `cache` | which checks need no run: the hash of all a check could read, the kept results, and running the rest |
@@ -567,7 +703,7 @@ What `init` prints as the next step is true: without the guard it names, the law
 | `view` | projections over `ir`: diagrams, graphs, pseudocode, a static explorer: [`README`](crates/view/README.md) |
 | `proof` | the proof kernel: replays a certificate and says whether it holds |
 | `prove` | what a body claims of its values as terms of the kernel, the search for certificates, and the audit that holds the terms against runs of the LIR evaluator |
-| `verbs` | a project on disk with edits laid over it, and `test`, `prove`, `view`, `edit`, `build`, `diff`, `story`, `edges`, `ask` on it: each gives an answer, and the answer one reply. `Project::commit` writes the edits |
+| `verbs` | a project on disk with edits laid over it, and `test`, `prove`, `view`, `edit`, `build`, `diff`, `land`, `retrace`, `story`, `edges`, `ask` on it: each gives an answer, and the answer one reply. `Project::commit` writes the edits |
 | `mcp` | the verbs as tools of the Model Context Protocol; what a reply leaves out for a model |
 | `lsp` | the language server of the editors: the open documents over the files, what is asked about a place in one. What it gives: [`editors/README.md`](../editors/README.md#the-language-server) |
 | `cli` | the binary: arguments, text for a person, and `parse`, `fmt`, `lir` |
@@ -585,7 +721,7 @@ What `init` prints as the next step is true: without the guard it names, the law
 
 ### Types
 
-`spec_lang_check::check(program)` types the program before anything else reads it, and gives `Checked { prog, typed, labels }`: what the engine, the tests, the LIR and the editor take. `spec_lang_types::infer(&prog)` is the typing alone, `labels(&prog, &typed)` the flow of `@pii` and `@secret` through a program that types ([05](../docs/idea/05-effects-and-trust.md#confidentiality-labels)).
+`spec_lang_check::check(program)` types the program before anything else reads it, and gives `Checked { prog, typed, labels }`: what the engine, the tests, the LIR and the editor take. `spec_lang_types::infer(&prog)` is the typing alone, `labels(&prog, &typed)` the flow of `@pii` and `@secret` through a program that types, and `tenants(&prog, &typed)` that of rows with `@tenant` ([05](../docs/idea/05-effects-and-trust.md#confidentiality-labels)). Neither changes what runs.
 
 | `Typed` | Says |
 |---|---|
@@ -604,11 +740,11 @@ What `init` prints as the next step is true: without the guard it names, the law
 
 ## What the engine runs
 
-`type` (alias, range, record with defaults, sum, `T where claim`, rule set), `const`, `state`, `fn`, type parameters of a `type` and a `fn`, `rule`, `test`, `law`, `app`; `use` of a module, of a declaration (a sum type brings its variants), of a library; `@why @guard @fails @pre @post` with `result` and `old(..)`, `@uses @on(<a library's trigger>) @cases @given @target`, a library's or a module's notes on any kind, `@uses` on a `fn`; `note`, `handler` and pretends declared by a program, `@given(Late(by: 3))`; calls and reads of a library handler's operations, run by its pretend; `foreign` bodies on `fn` and `rule` (accepted, kept for printers, never run: a check that reaches one is blocked with `B-FOREIGN` and evidence `assumed`); apps with a library's shape (`game`: `app A(start: .., tick: .., input: .., frame: .., dump: .., report: ..)`); `let var = for while if match return assert`, `x else v`, `x else fail E`, `fail E`, `try_call(f(x))` and `Err(E)` in a pattern, lambdas with `it`, text interpolation and escapes, `== != < <= > >= in and or not implies`, `+ - * mod ^ band bor bxor shl shr`, ranges, tuples, `List Set Map Option`, `.is(pattern)`, `.with(...)`, and the library names `size bytes first last keys values entries list get filter map flat_map fold sum min max all any find position contains distinct sort reversed take drop zip group_by join trim lower starts_with split replace abs clamp push insert remove`. A trace gives `t.steps` (`event`, `reply`, `before`, `after`) and `t.states`; `s.event.no` reads an argument by name.
+`type` (alias, range, record with defaults, sum, `T where claim`, rule set), `const`, `state`, `fn`, type parameters of a `type` and a `fn`, `rule`, `test`, `law`, `app`; `use` of a module, of a declaration (a sum type brings its variants), of a library; `@why @guard @fails @pre @post` with `result` and `old(..)`, `@uses @on(<a library's trigger>) @cases @given @memo @target`, a library's or a module's notes on any kind, `@uses` on a `fn`; `note`, `handler` and pretends declared by a program, `@given(Late(by: 3))`; calls and reads of a library handler's operations, run by its pretend; `foreign` bodies on `fn` and `rule` (accepted, kept for printers, never run: a check that reaches one is blocked with `B-FOREIGN` and evidence `assumed`); apps with a library's shape (`game`: `app A(start: .., tick: .., input: .., frame: .., dump: .., report: ..)`); `let var = for while if match return assert`, `x else v`, `x else fail E`, `fail E`, `try_call(f(x))` and `Err(E)` in a pattern, lambdas with `it` and with patterns as parameters, a call of what an expression gives, text interpolation and escapes, `== != < <= > >= in and or not implies`, `+ - * mod ^ band bor bxor shl shr`, ranges, tuples, `List Set Map Option`, `.is(pattern)`, `.with(...)`, and the library names `size bytes first last keys values entries list get filter map flat_map fold sum min max all any find position contains distinct sort reversed take drop zip group_by join trim lower starts_with split replace abs clamp push insert remove`. A trace gives `t.steps` (`event`, `reply`, `before`, `after`) and `t.states`; `s.event.no` reads an argument by name.
 
 `@pii` and `@secret` stand on a type, a state, a field or a parameter: [what is not shown](#what-is-not-shown).
 
-Anything else is refused at `file:line`, never answered silently: `E-UNSUPPORTED` for a form, `E-NAME-UNKNOWN` for a core name (`now`, `clock`, `random`), `E-OPEN` for `/` on `Int`. No target prints a `Time` yet: `spec-lang build` refuses it. Every `E-UNSUPPORTED` has a program in [`golden/`](golden/README.md) and a row in [the status](../docs/idea/README.md#what-runs).
+Anything else is refused at `file:line`, never answered silently: `E-UNSUPPORTED` for a form, `E-NAME-UNKNOWN` for a core name (`now`, `clock`, `random`), `E-OPEN` for `/` on `Int`. A form that a printer does not have is refused by `spec-lang build` the same way: the README of each `crates/emit-*` says which. Every `E-UNSUPPORTED` has a program in [`golden/`](golden/README.md) and a row in [the status](../docs/idea/README.md#what-runs).
 
 `Int` is `i128`, and `Time` as many nanoseconds; leaving it stops evaluation with `E-RUNTIME` rather than wrapping. `Text.size` counts code points; `trim` removes exactly Unicode `White_Space` (Rust's `char::is_whitespace`, 25 code points, checked by a unit test). `Map` and `Set` iterate in ascending order; values order as `docs/idea/28-standard-library.md` fixes. A rule called from outside is atomic: on a failure the world and every library pretend's state (the lines `out.line` sent) are restored.
 
@@ -633,7 +769,7 @@ Anything else is refused at `file:line`, never answered silently: `E-UNSUPPORTED
 
 No check reports `proven`: that is what `spec-lang prove` says of claims (below). Seeds derive from `--seed` and the check's name (FNV-1a, SplitMix64), so adding a check never changes another's inputs, and every run is reproducible. A law counterexample is shrunk by dropping calls, then a smaller start world, then smaller arguments, and printed as a `test` with the start-building calls above `// the trace starts here`, or with the start world as `@given`. The message says which start found it (`from a reached world` or `from a random lawful world`). From a lawful world, no rule may reach the start, so the diagnostic offers both answers (`E-OPEN` style): a state law that excludes the world, with the edit that adds it, or a wrong rule. A law is offered only when it is false on the start world and held on every world of 40 reached traces; the catalogue has one shape so far, "a map's records sit under their own key field" (`crates/testing/src/missing.rs`).
 
-**One world per worker thread** (decision 006). The traces of a law and the runs of a property are spread over `--jobs` threads, each with its own interpreter and world. Each run is a pure function of the base seed, the check's name and the run's number; results are merged by number, never by thread, so the report is byte-identical for any `--jobs` (`crates/cli/tests/jobs.rs` compares 1 and 16 workers on the todo program and on a failing law). Runs numbered above a known failure are skipped; the failing run is then replayed on the calling thread and shrunk there. Checks themselves still run one after another.
+**One world per worker thread** (decision 006). The traces of a law and the runs of a property are spread over `--jobs` threads, each with its own interpreter and world. Each run is a pure function of the base seed, the check's name and the run's number; results are merged by number, never by thread, so the report is byte-identical for any `--jobs` (`crates/cli/tests/jobs.rs` compares 1 and 16 workers on the todo program and on a failing law). Runs numbered above a known failure are skipped; the failing run is then replayed on the calling thread and shrunk there.
 
 **Measured** (method: `hyperfine -N -r 10` of `target/release/spec-lang test ../pocs/todo-app/src`, release build, 16 hardware threads; caveat: one machine, one program, no other load controlled): 35 checks (18 `@cases` rows, 9 scenarios, 1 property, 7 laws), all green.
 
@@ -643,6 +779,32 @@ No check reports `proven`: that is what `spec-lang prove` says of claims (below)
 | `--jobs` = 16 (default here) | 180.2 ms ± 15.8 ms | 1.835 s |
 
 The extra user time is the cost of a fresh interpreter per run and of threads; it was not profiled. A world is a vector of shared roots, so copying one per step costs a few pointer copies; that was left as is.
+
+### Which check runs first
+
+Whoever has just saved a file wants to know the first thing that is wrong with it. All open checks share the `--jobs` threads (`crates/testing/src/pool.rs`), and no thread waits for a check to end:
+
+1. what a kept case broke is tried on that case, for it tells at once whether an edit has helped;
+2. rows and tests, which run once;
+3. the first eight runs of each property and each law: most of what is wrong shows there;
+4. their other runs.
+
+In each part the check nearest to the change comes first: the one from which the fewest names lead to a declaration that is not as it was when the project was last green (`crates/cache/src/near.rs`). A check that is red is told the moment it is known, a row or a test in its turn; the green ones are told when all have ended, in the order of the report. The report and the time it stands for hang on none of this: each run is a function of its number.
+
+`run_heard` of the crate `cache` asks its caller between two runs whether anybody still wants the answers. Where nobody does it begins no other run, and says that it was stopped (`Tested::stopped`).
+
+**What evaluation does not do twice.** Nobody can tell any of it: each takes the evaluation steps and the depth of the long way, so a run comes to the end of its budget at the same place, and the digests are the same.
+
+| Where | Instead of |
+|---|---|
+| a local, a state, a field, an argument of an event and what is reached through them is read where it stands (`engine/src/eval/glance.rs`) | a copy of each value on the way |
+| the function written in `xs.all(..)`, `map`, `filter` and the like runs among the locals that are there (`engine/src/stdlib/each.rs`) | a value made of it that holds a copy of every local, and a call of that for each item |
+| the arguments of a call are evaluated into the locals of its body (`engine/src/eval/call.rs`) | a list by parameter, and a second one by name |
+| a value of a plain type, a range of whole numbers or a record is checked by a look (`engine/src/conform.rs`) | the walk that a claim needs |
+| what a member of an expression names stands in a table by the expression's number (`types/src/by_expr.rs`) | a search in a tree |
+| a draw goes only into those parts of a world whose type can hold what it looks for (`testing/src/reach.rs`) | a walk through all of it |
+
+Measured on 2026-12-23, processor seconds of `spec-lang test pocs/<name>/src --no-cache --jobs 2`, development build, before and after: sheet 26.6 and 22.7, platformer 16.6 and 12.8, chess 5.1 and 3.7. One run each on a busy machine, the two builds in turn; `src/bin/same` shows that the replies are the same.
 
 ## `spec-lang prove`
 
@@ -656,6 +818,8 @@ Every function and rule of the program with a body is looked at alone: its argum
 |---|---|---|
 | `type` | an argument, a result, a field, a write or a typed `let` is of the declared type: ranges, lengths, `where` | an error, `E-CLAIM` |
 | `need` | an operation gets what it needs: `lo <= hi` of `clamp`, an exponent from 0 up | an error, `E-CLAIM` |
+| `pre` | a call meets the `@pre` of what it calls | an error, `E-CLAIM-PRE` |
+| `post` | the body keeps `@post`; an `old(..)` in it has a value | an error, `E-CLAIM-POST` |
 | `arm` | some arm of a `match` takes the value | an error, `E-CLAIM` |
 | `key` | `m[k]`, `xs[i]`, `xs.first` is there; not asked where an `else` handles it | told: a refusal is an answer |
 | `divisor` | a divisor is not 0; the same | told |
@@ -671,13 +835,31 @@ Every function and rule of the program with a body is looked at alone: its argum
 | code | it is `pub`, and nothing opens it | no user can make the call; the next code that calls it can, because its types allow it |
 | its module | it is private | not refuted: the run is shown and the claim is `unknown`, as is one that a run breaks from another world. Whether the program ever makes that call is not asked |
 
-**What a body becomes.** Calls are unfolded, up to 400 for a declaration; one that recurses is a name for what the function gives, and a default that leaves itself out in a call of its own function has any value. Of a loop one round is looked at, any one: what the loop writes has any value of its type before it and after it. So a claim that holds because of what the rounds have in common is `unknown`. A form with no terms (`Float`, bytes, a decimal nobody has rounded, arithmetic that gives a machine word, `fold`, tasks, events, `@pre`) leaves any value behind, and is listed as not looked into, because claims inside it are not.
+**A contract is shown once and used everywhere.** In the body `@pre` is known, and `@post` is owed at every way out that gives a value. A caller owes `@pre`, and knows `@post` of what it gets, also of a call that is only a name, as one that recurses: so `@post(result == n)` of `if n == 0 then 0 else f(n - 1) + 1` is shown with the promise of the call within. That says nothing of whether `f` ends: a claim is of the runs that do. What a contract says of a call of the same function is not looked into any further, and is listed. A `@pre` that no run met makes nothing of the declaration `proven`.
+
+**A law is shown by its steps.** What a law asks has to be of each state or of each step, `t.states.all(p)` and `t.steps.all(q)`, or of values alone:
+
+| Law | Is `proven` when |
+|---|---|
+| over values | it holds of all values of its parameters' types |
+| `t.states.all(p)` | by induction: `p` holds of the world the program starts with, and every step of every rule that a trace makes, or that a caller may have called before it, leads from a world where `p` holds to one where it does. And `p` has an answer in every world: a trace of `test` may start in any that no law is false of, and a law that fails rules nothing out |
+| `t.steps.all(q)` | `q` holds of every step of every traced rule, from every world that no law rules out |
+
+**No law is shown while a call may vanish.** A step is a call that ended, with a value or with a refusal. One that is stopped makes none, so nothing that is shown of steps is shown of it, and `test` is red or blocked there. So a law is `proven` only where every call of its rules ends in a step (`src/law/ends.rs`): none of them comes to a `?hole` or a `foreign` body, every promise of whatever they call is proven too, and nothing in it recurses or has a `while`, of which nobody shows that it ends. Otherwise the law is `unknown`, with what is missing. A number that leaves the 128 bits of the interpreter stops a run too, and is not asked about: an `Int` has no bound, and `fits` says it of the rule. A law that comes to a hole itself has no answer, and none leans on it.
+
+Laws over states may lean on each other. All that say where the traces of a law start are asked together; one that is not kept is dropped, and what leaned on it is asked again. The report names those that a proof leans on.
+
+A law with a run that breaks it is `refuted`, an error, `F-LAW`. It is made as small as it gets. Either calls lead to the world it starts from, or the report says that nobody has seen any that do: then the laws allow a world the program may never be in, and the law that rules it out is what is missing. `test` starts traces there, too. A law that is neither says which rule is open, how its step ended where it is (`it is refused with Taken`), and from which other laws it would follow that are not kept themselves.
+
+**`bounded(n steps, k values)` is not a proof.** A law without one is run over everything there is, where that is little: every trace of up to `n` calls from `k` starts, each start with each value of the law's other parameters. Both numbers are counted while it runs. It takes types with few values, for every state that the law or a rule it traces reads or writes, for every parameter of those rules and of the law: ranges, `Bool`, sums and records of these, and sets, maps and sized lists of them. A number without an end, an `Id`, a text, the clock, chance or a call to the outside, and nothing is said of a bound. A trace grows while the looks last, to 16 calls at most; a length that was covered in part does not count. A law that asks of each state or each step alone needs no world twice, and where no call leads to a new one the report says that longer traces add nothing. A trace that breaks the law refutes it, with all its calls. Where a call is stopped, and of a law that asks for the time of a step, nothing is said of a bound: in a trace of calls no time passes, in the program it does.
+
+**What a body becomes.** Calls are unfolded, up to 400 for a declaration; one that recurses is a name for what the function gives, and a default that leaves itself out in a call of its own function has any value. Of a loop one round is looked at, any one: what the loop writes has any value of its type before it and after it. So a claim that holds because of what the rounds have in common is `unknown`; a `@post` of the loop's function still tells its callers. A form with no terms (`Float`, bytes, a decimal nobody has rounded, arithmetic that gives a machine word, `fold`, tasks, events) leaves any value behind, and is listed as not looked into, because claims inside it are not. So is a `?hole`: what is proven around it is proven of the runs that do not come there.
 
 **It ends after counted looks.** A look is a term that the search or the audit looks at, or a step of a run of the evaluator. A declaration has 5,000 looks for each step of `--budget`, 20 million when that is left out: once for the search, of which one claim gets an eighth at most, and once for the audit. No clock is read, so every machine ends at the same claim. A claim the search had no looks left for is listed as not looked into, with the budget that gives twice as many, unless a run breaks it. An audit without looks makes no more runs, and `runs` says how many it made. What is known of a state is not looked at for a declaration that has nothing to do with it.
 
-**The ledger.** Without an error and without a declaration named, the evidence of every promised claim goes into `spec-lang.ledger`: one line for what is proven of a declaration, one for each claim that is not, `sampled` with the runs that came to it, or `stated`. `--check` compares and writes nothing.
+**The ledger.** Without an error and without a declaration named, the evidence of every promised claim and of every law goes into `spec-lang.ledger`: one line for what is proven of a declaration, one for each claim that is not, `sampled` with the runs that came to it, or `stated`, and one for each law, `bounded` with its two numbers among them. `--check` compares and writes nothing.
 
-`crates/prove/tests/corpus.tsv` has the counts of every program of the corpus that lowers, and of the todo app. Its test fails when a program listed there has others, and for every program on a difference between the terms and a run, on a proven claim that a run breaks, and on a certificate the kernel refuses. `tests/planted.rs` has false claims beside true ones that differ in a word; `tests/terms.rs` holds what the encoder works out by itself against the kernel's reference model.
+`crates/prove/tests/corpus.tsv` has the counts of every program of the corpus that lowers, and of the todo app. Its test fails when a program listed there has others, and for every program on a difference between the terms and a run, on a proven claim that a run breaks, and on a certificate the kernel refuses. `tests/planted.rs` has false claims beside true ones that differ in a word; `tests/terms.rs` holds what the encoder works out by itself against the kernel's reference model. `tests/version.rs` holds a digest of all that the encoder makes of `tests/encoding.slg`, a program with each form once, beside the number in `encode@n`: with other terms the number has to be another. `tests/laws.rs` does the same for laws. `tests/laws.tsv` has how each law of the corpus is known, and no row makes up for a law that is shown and that `test` does not pass: its test runs both. `tests/fuzz.rs` writes random programs with contracts and runs whatever is proven of one on 1,000 more drawn inputs of each declaration; `tests/fuzz_laws.rs` writes programs with laws over small worlds, and holds what is said of each law against `test` and against every trace there is.
 
 **Slow, and not in that table:** chess, consensus, platformer and sheet. The steps of a question are counted, but what one step costs grows with the declaration, so a program with large bodies takes minutes.
 
@@ -803,15 +985,20 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 63. **Who reads an atomic place as it is.** Chosen: a law and a test, beside which nobody else runs; elsewhere a read names its order in a `machine` body, a copy of a record that holds one is refused, and `=` is no `store` (`crates/types/src/infer/atomic.rs`). To the interpreter one core runs, one step after the other, so each order gives the same: what a chip may reorder no law here sees.
 64. **What a device does in a test.** Chosen: its registers begin at 0; what a rule writes stands in the register until the device, a statement of the test, puts something else there; reading clears nothing. In a trace each register that can be read is changed before a call, every other time, to any value of its type. What was written is part of how a world came to be and not of what it is, as time is (`crates/engine/src/world.rs`).
 65. **What may stand behind an access.** Chosen: nothing that can fail, wherever the rule or one it calls may have accessed a device before (`crates/check/src/devices.rs`); what an `else` handles does not count, and what stops a check, such as a broken claim, is no failure.
+66. **`-> fail Full;` of an error with data.** The card shows a test that names the error and no data. Chosen: a bare name asks for that error whatever it carries; with parentheses every field is compared, as `Full(3)`.
+67. **Which `http` of two.** A library may have a task and a test handler of one name. Chosen: in `@given(..)` the handler is asked first, everywhere else the module.
+68. **Whose a row is, and who may have it.** Chosen: `@tenant` stands on a record alone. Whoever has a parameter `by` is answered, a `fn` and a private rule too, by the reply and by whether the call ends, for whatever reason: a contract that is broken after the body and a value that is none of its type count as a guard does; what has none and no `@access`, and no trigger or app opens, hands its rows to whoever calls it. A row by a key that is not known to be the caller's is refused where it is read, for that it is there is told. A state in which rows stand in anything but a `Map` to them may give rows of anybody. Two records with a field of one type and one `of:` have the same tenants. That a row stands under the `id` it has is taken as known where every write of the program keeps it (`crates/types/src/tenants/`; [018](../docs/decisions/018-a-tenant-is-checked-never-filtered.md)).
+69. **What the numbers of `bounded(n steps, k values)` count.** [04](../docs/idea/04-evidence.md) has `bounded(k)` for any scope. Chosen, for a law over traces: `n` calls in the longest trace, `k` starts times the values of its other parameters, both counted while they run (`crates/prove/src/law/bounded.rs`). A law over values has 0 steps.
+70. **What a law without a proof makes of a world nobody has seen.** Chosen: what `test` does. A step that breaks the law from a world that no law rules out refutes it, though no call may lead there; the report says so, and the law that is missing is the way out (`crates/prove/src/law/trial.rs`).
 
 ## Limits
 
-- Of the numbers, only `Int` is typed. That the arms of a `match` leave no value out is checked against the type that is written: a claim `where` narrows nothing, so a value it rules out needs an arm too, and so does each number of a range that was bound to a name on the way.
+- That the arms of a `match` leave no value out is checked against the type that is written: a claim `where` narrows nothing, so a value it rules out needs an arm too, and so does each number of a range that was bound to a name on the way.
 - A type is spelled out wherever it is stored, so a text that nests pairs of pairs of pairs takes twice the time for each level. Written types and lists do not.
 - Sampling, not proof: 200 traces of 40 steps found every mutant above that a law can see, and nothing says they would find a deeper one. The two surviving mutants show what the suite does not cover.
 - A drawn start world has no owned values, so a law that counts them admits only worlds that owe nobody any.
 - Lawful worlds come from rejection sampling: a law that few random worlds meet leaves most odd traces starting reached (the count is in the evidence, and the laws that rejected them all when it is 0). The missing-law offer knows one shape of law.
-- Parallelism is inside a check (its traces or runs), not across checks; a program with many small checks gains little.
+- Checks that a kept case broke are tried one after another before the others share the threads. Tests that start from the end of another test are run by one thread.
 - Property reports do not count runs that returned early (`unknown_numbers_are_refused` returns for `no <= 4`).
 - Name resolution of `NAME` characters follows Python's tables only as of Unicode 17.0.0.
 - The effect inference covers state reads and writes, the `@uses` a library declares on a handler's operation (`out.line` has `out.write`), and the effects a `foreign` declaration states (`screen.write`, `keys.read`), taken on trust; other effects are not modelled.
@@ -826,7 +1013,7 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 - A mutant tells what the drawn runs notice, not what is right: an unnoticed one can be the same program in other words.
 - `--find` answers from sampled traces: none among them is not none at all. It searches from the initial world on, with one module's rules.
 - `--coverage` sees no choice in an `and` or `or`, in a loop over nothing or in a lambda nobody calls, and does not list what stands behind one. It lists an edge only where both sides of the comparison are `Int`. An edge that no value can come nearer to is listed all the same.
-- A mend is one edit of a known kind in one place. What needs two, or a new clause, is not found. With all its samples a check can still break a mend that held with a tenth of them.
+- A mend is one edit of a known kind in one place. What needs two, or a new clause, is not found, but for `@guard(a != b else ..)` of two parameters of one type. With all its samples a check can still break a mend that held with a tenth of them.
 - The note that says where a wrong value is made tries only the constants that the check spells out and a few common ones, so a value that is neither is not found.
-- `--watch` looks at the files of the project, not at those of its libraries.
+- A run under `--watch` with `--seeds`, `--coverage`, `--mutate` or `--on` goes to its end, whatever is saved meanwhile.
 - Numbers about speed come from one machine and one program.

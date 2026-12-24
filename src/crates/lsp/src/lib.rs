@@ -1,25 +1,38 @@
 //! `spec-lang lsp`: a server of the Language Server Protocol 3.17 on standard input and output.
 //!
 //! * `server`: the methods, and what the server says it can do;
-//! * `workspace`: the open documents, the project each belongs to, and what is known of it: the program as it was
-//!   when it last loaded, the errors of now, the checks that are still to run;
+//! * `workspace`: the open documents and the project each belongs to;
+//! * `state`: what is known of a project: the program as it was when it last loaded, the errors of now, how its checks do;
+//! * `view`: where a place of that program is in the text of now;
 //! * `place`: a byte of a text and the line and UTF-16 unit an editor calls it by;
 //! * `checks`: the checks of a program that was opened or saved, run beside the server;
-//! * `diagnose`, `navigate`, `complete`, `outline`: the answers.
+//! * `nodes`: the tree of a text, as one kind of node;
+//! * `panel`: what only an editor with a place for checks is told;
+//! * `diagnose`, `act`, `navigate`, `calls`, `complete`, `signature`, `colour`, `hint`, `lens`, `outline`, `shape`: the answers.
 //!
 //! A document is what the editor has, not what is on disk. While it does not load, questions are answered from the
 //! program before, for the places that are still the same.
 
+mod act;
+mod calls;
 mod checks;
+mod colour;
 mod complete;
 mod diagnose;
 mod frame;
+mod hint;
 mod lens;
 mod navigate;
+mod nodes;
 mod outline;
+mod panel;
 mod place;
 mod server;
+mod shape;
+mod signature;
+mod state;
 mod uri;
+mod view;
 mod workspace;
 
 use server::Server;

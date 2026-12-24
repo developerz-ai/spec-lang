@@ -4,6 +4,14 @@
 
 **Decision.** The write effect of a state may name the entries it means, by the key they have:
 
+<!-- slg
+type UserId = 1..=9;
+type OrgId = 1..=9;
+type Seat(org: OrgId, user: UserId);
+type Role = Owner | Member;
+state seats: Map[Seat, Role];
+fn owns(by: UserId, org: OrgId) -> Bool = (seats[Seat(org, user: by)] else Member) == Owner;
+-->
 ```slg
 @why("an owner shares the keys before leaving")
 @uses(seats[Seat(org, user: user)].write)
@@ -38,6 +46,12 @@ What a write is, is decided on the source alone:
 
 **A call asks before it runs**, of every entry that the called rule's note names, so no half of a rule happens before the claim is broken. The caller looks at the note and not at the body: an entry that the called rule may write counts, whether or not it then does.
 
+<!-- slg
+type TaskNo = 1..=9;
+type Status = Open | Done;
+type Task(no: TaskNo, status: Status);
+state tasks: Map[TaskNo, Task];
+-->
 ```slg
 @why("one task is done")
 @uses(tasks[no].write)

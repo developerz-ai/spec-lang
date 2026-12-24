@@ -1,0 +1,58 @@
+{
+  "module": "garage",
+  "says": [
+    "A garage has two places. A car comes in by its plate and pays when it leaves.",
+    "A garage without a free place lets nobody in: `Full`. A car that is in cannot come in again: `Inside`. If both are true, it is `Inside`.",
+    "`leave` gives what the car pays, in cents: 250 for each hour that has begun, and nothing for a stay of up to 15 minutes. A stay of exactly one hour is one hour. No stay costs more than 2000 for each 24 hours that have begun.",
+    "A car that is not in cannot leave: `NotInside`.",
+    "`free` is how many places are free."
+  ],
+  "calls": {
+    "enter": { "takes": { "plate": "Text" } },
+    "leave": { "takes": { "plate": "Text" }, "gives": "Int" },
+    "free": { "takes": {}, "gives": "Int" }
+  },
+  "hidden": {
+    "two_places": [
+      { "call": "free", "with": [], "gives": 2 },
+      { "call": "enter", "with": ["A"] },
+      { "call": "enter", "with": ["A"], "fails": "Inside" },
+      { "call": "enter", "with": ["B"] },
+      { "call": "enter", "with": ["C"], "fails": "Full" },
+      { "call": "enter", "with": ["B"], "fails": "Inside" },
+      { "call": "leave", "with": ["A"], "gives": 0 },
+      { "call": "free", "with": [], "gives": 1 },
+      { "call": "enter", "with": ["C"] }
+    ],
+    "a_short_stay_is_free": [
+      { "call": "enter", "with": ["A"] },
+      { "call": "enter", "with": ["B"] },
+      { "after": "15min" },
+      { "call": "leave", "with": ["A"], "gives": 0 },
+      { "after": "1ms" },
+      { "call": "leave", "with": ["B"], "gives": 250 }
+    ],
+    "an_hour_that_has_begun": [
+      { "call": "enter", "with": ["A"] },
+      { "call": "enter", "with": ["B"] },
+      { "after": "1h" },
+      { "call": "leave", "with": ["A"], "gives": 250 },
+      { "after": "1ms" },
+      { "call": "leave", "with": ["B"], "gives": 500 }
+    ],
+    "a_day_has_a_limit": [
+      { "call": "enter", "with": ["A"] },
+      { "call": "enter", "with": ["B"] },
+      { "after": "24h" },
+      { "call": "leave", "with": ["A"], "gives": 2000 },
+      { "after": "1ms" },
+      { "call": "leave", "with": ["B"], "gives": 4000 }
+    ],
+    "who_is_not_in": [
+      { "call": "leave", "with": ["A"], "fails": "NotInside" },
+      { "call": "enter", "with": ["A"] },
+      { "call": "leave", "with": ["A"], "gives": 0 },
+      { "call": "leave", "with": ["A"], "fails": "NotInside" }
+    ]
+  }
+}

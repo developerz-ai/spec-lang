@@ -1,0 +1,23 @@
+// How long a record stays is read with the program: a length that is written, or a constant that is one.
+type Status = Open | Done | Late;
+type Task(status: Status);
+
+const WEEKS: Int = 7;
+fn soon() -> Time = 1d;
+
+rule close(t: Int) = {
+  tasks[t].status = Done;
+}
+
+state tasks: Map[Int, Task];
+
+@edge(Open -> Done, via: close)
+@edge(Open -> Late, after: WEEKS) //~ E-FLOW-EDGE
+flow Life(at: Task.status);
+
+type Step = Asked | Told;
+type Question(step: Step);
+state questions: Map[Int, Question];
+
+@edge(Asked -> Told, after: soon()) //~ E-FLOW-EDGE
+flow Answered(at: Question.step);

@@ -3,7 +3,7 @@
 
 use crate::manifest::{KindUse, Manifest, Note};
 use crate::node::{Block, Expected, Expr, Place, Via};
-use crate::ty::{ClaimId, DTy, LTy};
+use crate::ty::{ClaimId, DTy, GenericArg, LTy};
 use spec_lang_ir::LabelSet;
 use spec_lang_ir::{
     Backoff, ConstId, EngineOp, EventId, Exhausted, FlowId, FnId, HandlerId, LawId, Level, LibFrom, Listener, Mentions,
@@ -11,7 +11,7 @@ use spec_lang_ir::{
 };
 use spec_lang_syntax::{SourceMap, Span};
 use spec_lang_types::Labels;
-use spec_lang_world::Automaton;
+use spec_lang_world::{Automaton, Fitting};
 use std::collections::BTreeSet;
 
 /// A whole program, lowered.
@@ -225,7 +225,7 @@ pub struct Info {
     pub why: Option<String>,
     pub span: Span,
     /// The arguments of an instance of a generic declaration: `Tree[Int]`.
-    pub args: Vec<LTy>,
+    pub args: Vec<GenericArg>,
     /// `@place(x)`.
     pub place: Option<String>,
     /// Why, where `@assume` admits it.
@@ -242,7 +242,6 @@ pub struct Info {
 pub enum LabelKind {
     Pii,
     Secret,
-    Tenant,
     Readers,
 }
 
@@ -269,7 +268,6 @@ impl LabelKind {
         match self {
             LabelKind::Pii => "pii",
             LabelKind::Secret => "secret",
-            LabelKind::Tenant => "tenant",
             LabelKind::Readers => "readers",
         }
     }
@@ -294,6 +292,13 @@ impl TypeDecl {
 }
 
 impl Func {
+    /// As [`TypeDecl::is_generic`].
+    pub fn is_generic(&self) -> bool {
+        matches!(self.body, Body::Template)
+    }
+}
+
+impl Rule {
     /// As [`TypeDecl::is_generic`].
     pub fn is_generic(&self) -> bool {
         matches!(self.body, Body::Template)
@@ -351,6 +356,9 @@ pub struct Claim {
     pub body: Expr,
     /// The claim as written, for messages.
     pub text: String,
+    /// The texts that the type with this claim leaves, as far as patterns and a size say it: what a draw of the type
+    /// walks. `None`: no pattern says anything of it.
+    pub texts: Option<Fitting>,
 }
 
 #[derive(Debug)]
@@ -469,10 +477,11 @@ pub struct Budget {
     pub no_alloc: bool,
 }
 
-/// `@within(20us, per: frame, over: stop)`, in nanoseconds.
+/// `@within(20us)` `@within(0.5ms, per: 10_000)` `@within(30s, over: stop)`, in nanoseconds.
 #[derive(Clone, Copy, Debug)]
 pub struct Within {
     pub limit: i128,
+    /// So many calls take no longer than that together; without it each one. A task has none.
     pub per: Option<i128>,
     pub over: Over,
 }

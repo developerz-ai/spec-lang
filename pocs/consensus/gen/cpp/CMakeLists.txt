@@ -32,6 +32,7 @@ add_library(program STATIC
   src/raft/wire.cpp
   src/rt/atomic.cpp
   src/rt/budget.cpp
+  src/rt/contract.cpp
   src/rt/data.cpp
   src/rt/text.cpp
   src/rt/value.cpp

@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Runs a build or a test when a place on this machine is free, so that many agents do not all build at once: bin/slot <command>...
+# First come, first served over all copies. A machine has a place for every four cores, and each command gets two jobs.
+# `cargo check`, `cargo clippy` and `cargo fmt` have as many places of their own, for ten minutes at most, so that a quick
+# answer does not wait behind a long build; `--long` before one of them puts it with the others. One build or test a call:
+# a script of many steps keeps everybody waiting. What needs no edit in between, a whole leg, ends sooner with bin/try.
+# Usage: bin/slot [--long] <command>...     the exit code is the command's; 124 when ten minutes were not enough
+set -u
+# shellcheck source=scripts/lib/help.sh
+source "$(dirname "$0")/../scripts/lib/help.sh"
+
+line=long
+case "${1:-} ${2:-}" in
+  "--long "*) shift ;;
+  "cargo check" | "cargo clippy" | "cargo fmt") line=quick ;;
+esac
+[ $# -gt 0 ] || { echo "usage: bin/slot [--long] <command>..." >&2; exit 2; }
+
+export CARGO_BUILD_JOBS=2 NEXTEST_TEST_THREADS=2
+[ -n "${SLOT_HELD:-}" ] && exec "$@"
+export SLOT_HELD=1
+
+# Not in a copy: all of them share the machine.
+here="${SLOT_DIR:-${XDG_RUNTIME_DIR:-/tmp}/spec-lang-slots-$(id -u)}"
+mkdir -p "$here" || exit 1
+places=${SLOT_PLACES:-$(($(getconf _NPROCESSORS_ONLN) / 4))}
+[ "$places" -gt 0 ] || places=1
+
+# A number for each caller. It is written under the lock, so nobody sees a ticket without its process.
+exec {turn}> "$here/turn"
+flock "$turn"
+number=0
+[ -s "$here/last" ] && read -r number < "$here/last"
+number=$((number + 1))
+printf '%s\n' "$number" > "$here/last"
+printf -v ticket '%s/%s.%09d' "$here" "$line" "$number"
+printf '%s\n' $$ > "$ticket"
+exec {turn}>&-
+trap '[ -n "$ticket" ] && rm -f -- "$ticket"' EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
+
+# Whether this is the lowest number whose process lives; those before it that are dead are thrown away.
+first() {
+  local other pid
+  for other in "$here/$line".*; do
+    [ "$other" = "$ticket" ] && return 0
+    pid=
+    read -r pid 2> /dev/null < "$other" || continue
+    kill -0 "$pid" 2> /dev/null && return 1
+    rm -f -- "$other"
+  done
+}
+
+began=$SECONDS
+while :; do
+  if first; then
+    for ((n = 1; n <= places; n++)); do
+      exec {place}> "$here/place-$line-$n"
+      if flock -n "$place"; then
+        rm -f -- "$ticket"
+        ticket=
+        [ $((SECONDS - began)) -gt 5 ] && echo "slot: waited $((SECONDS - began))s" >&2
+        # Closed for the command: a daemon that it leaves behind must not keep the place.
+        if [ "$line" = long ]; then
+          "$@" {place}>&-
+          exit $?
+        fi
+        timeout -k 10 600 "$@" {place}>&-
+        code=$?
+        [ "$code" -eq 124 ] && echo "slot: ended after ten minutes; what needs longer: bin/slot --long <command>" >&2
+        exit "$code"
+      fi
+      exec {place}>&-
+    done
+  fi
+  sleep 0.5
+done

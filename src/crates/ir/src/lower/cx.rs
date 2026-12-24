@@ -27,6 +27,9 @@ pub(crate) enum BodyKind {
 #[derive(Debug)]
 pub(super) struct Local {
     pub(super) name: String,
+    /// What it is called behind this stage: its name, or one that nobody writes where the other file has a local of that
+    /// name in scope.
+    pub(super) is: Name,
     pub(super) mutable: bool,
     /// The type written on it (`var x: T`).
     pub(super) ty: Option<Ty>,
@@ -146,7 +149,13 @@ impl Cx {
 
     /// `it` of an argument, or `self` of a claim.
     pub(super) fn push_implicit(&mut self, name: &str, stands_in: Span) {
-        self.locals.push(Local { name: name.to_string(), mutable: false, ty: None, bound: stands_in });
+        self.locals.push(Local {
+            name: name.to_string(),
+            is: Name::new(name),
+            mutable: false,
+            ty: None,
+            bound: stands_in,
+        });
     }
 
     /// The local that `name`, the word at `word`, means: one of the same file, since a kind's template and a use of it
@@ -157,6 +166,11 @@ impl Cx {
 
     fn nth(&self, name: &str, word: Span) -> Option<usize> {
         self.locals.iter().rposition(|l| l.name == name && l.bound.file == word.file)
+    }
+
+    /// What the local that `name`, the word at `word`, means is called behind this stage.
+    pub(super) fn called(&self, name: &str, word: Span) -> Name {
+        self.local(name, word).map_or_else(|| Name::new(name), |l| l.is)
     }
 
     pub(crate) fn is_local(&self, name: &str, word: Span) -> bool {
@@ -180,6 +194,6 @@ impl Cx {
     /// The place a changeable local names; `None` for a `let`, a parameter or a loop variable.
     pub(crate) fn place_root(&self, name: &str, word: Span) -> Option<PlaceRoot> {
         let l = self.local(name, word).filter(|l| l.mutable)?;
-        Some(PlaceRoot::Local { name: Name::new(&l.name), ty: l.ty.clone() })
+        Some(PlaceRoot::Local { name: l.is, ty: l.ty.clone() })
     }
 }

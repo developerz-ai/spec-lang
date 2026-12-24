@@ -29,6 +29,8 @@ pub enum Shelf {
     Replays,
     /// What else was worked out, by all it was worked out from ([`crate::Store::kept`]).
     Kept,
+    /// The declarations of a project when it was last green, by its directory.
+    Green,
 }
 
 impl Shelf {
@@ -38,6 +40,7 @@ impl Shelf {
             Shelf::Open => "open",
             Shelf::Replays => "replays",
             Shelf::Kept => "kept",
+            Shelf::Green => "green",
         }
     }
 }

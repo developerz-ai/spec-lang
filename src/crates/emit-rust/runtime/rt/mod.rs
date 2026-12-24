@@ -23,22 +23,28 @@ pub mod trace;
 pub mod undo;
 
 // A program has those of these that it uses.
+pub mod ahead;
 pub mod array;
 pub mod bytes;
 pub mod chance;
 pub mod choice;
+pub mod contract;
 pub mod date;
 pub mod decimal;
 pub mod draw_amount;
 pub mod draw_date;
 pub mod draw_float;
+pub mod draw_text;
 pub mod draw_time;
 pub mod draw_url;
 pub mod exact;
+pub mod faults;
 pub mod float;
 pub mod id;
 pub mod interval;
+pub mod live;
 pub mod memo;
+pub mod owned;
 pub mod pair;
 pub mod pattern;
 pub mod rate;

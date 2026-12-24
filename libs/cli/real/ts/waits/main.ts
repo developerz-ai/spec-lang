@@ -3,7 +3,7 @@
 
 import type * as rt from "../../../runtime/index.ts";
 import { commands, helpText, parse } from "../args.ts";
-import { binOf, EXIT, failure, type Output, storeFailure, storePath, variable, writeAll } from "../shell.ts";
+import { binOf, EXIT, failure, type Output, stopped, storeFailure, storePath, variable, writeAll } from "../shell.ts";
 import { isSystemError } from "../store/system-error.ts";
 import { MS, pretended, system } from "./clock.ts";
 import { Sender } from "./sender.ts";
@@ -35,10 +35,10 @@ export function main(waits: rt.Waits<rt.Machine>): NonNullable<rt.Library["main"
   };
 }
 
-/** Whoever read standard output is gone. The lines that were not sent stay in the store. */
+/** Whoever read standard output is gone, and the lines that were not sent stay in the store; or the program stopped. */
 function unheard(e: unknown): Output {
   if (isSystemError(e) && e.code === "EPIPE") return failure("standard output is closed", EXIT.refused);
-  throw e;
+  return stopped(e);
 }
 
 async function run<W extends rt.Machine, V>(app: App<W, V>, argv: readonly string[]): Promise<Output> {
@@ -69,7 +69,7 @@ function command<W extends rt.Machine, V>(app: App<W, V>, call: Call<W>): Output
   const sender = new Sender(app.path, turns);
   const late = new Late();
   let answered = false;
-  for (let more = true; more; ) {
+  for (let more = true; more || call.reply === undefined; ) {
     const left = sender.turn(call);
     if (!left.ok) return storeFailure(left.error, app.path ?? "");
     more = left.value.more;

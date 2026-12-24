@@ -63,6 +63,15 @@ impl Gives {
     }
 }
 
+/// A call that changes a place.
+struct Lending<'p> {
+    of: RuleId,
+    /// Which rule that is here: of a generic one, the instance.
+    rule: RuleId,
+    args: &'p Args,
+    gives: Gives,
+}
+
 /// The parameters that are places, in their order.
 fn places(params: &[ir::Param]) -> impl Iterator<Item = &ir::Param> {
     params.iter().filter(|x| x.mode == Mode::Mut)
@@ -107,10 +116,12 @@ fn is_settled(e: &Expr, changed: &[String]) -> bool {
 }
 
 impl<'p> Code<'_, 'p> {
-    /// The rule that `e` calls, its arguments and what it gives, when the call changes a place.
-    fn lends(&mut self, e: &'p ir::Expr) -> R<Option<(RuleId, &'p Args, Gives)>> {
-        let K::Call { callee: Callee::Rule(r), args, .. } = &e.kind else { return Ok(None) };
-        Ok(self.low.gives(*r)?.map(|gives| (*r, args, gives)))
+    /// The call that `e` is, when it changes a place.
+    fn lends(&mut self, e: &'p ir::Expr) -> R<Option<Lending<'p>>> {
+        let K::Call { callee: Callee::Rule(of), args, .. } = &e.kind else { return Ok(None) };
+        let own = self.low.closed(self.low.typed.inst(e));
+        let gives = self.low.with_args(own.clone(), |low| low.gives(*of))?;
+        Ok(gives.map(|gives| Lending { of: *of, rule: self.low.rule_instance(*of, own), args, gives }))
     }
 
     /// The value of `e`. What a call in it does to a place stands before it, in `out`.
@@ -147,12 +158,12 @@ impl<'p> Code<'_, 'p> {
 
     /// The call, and behind it the writes: each place takes what the rule left there, its claims kept, in the order of
     /// the parameters. Gives the reply.
-    fn lending(&mut self, call: (RuleId, &'p Args, Gives), span: Span, out: &mut Vec<Stmt>) -> R<Expr> {
-        let (rule, args, gives) = call;
+    fn lending(&mut self, call: Lending<'p>, span: Span, out: &mut Vec<Stmt>) -> R<Expr> {
+        let Lending { of, rule, args, gives } = call;
         let prog = self.low.prog;
         // The checker lets no program come here with other places than the rule asks for.
         let is_lent = |a: &Option<ir::Expr>| matches!(a, Some(a) if matches!(a.kind, K::Borrow { mutable: true, .. }));
-        if !prog.rule(rule).params.iter().zip(args.iter()).all(|(x, a)| (x.mode == Mode::Mut) == is_lent(a)) {
+        if !prog.rule(of).params.iter().zip(args.iter()).all(|(x, a)| (x.mode == Mode::Mut) == is_lent(a)) {
             return Err(self.unsupported(span, "a call that lends other places than the rule asks for"));
         }
         let changed: Vec<Name> = args.iter().flatten().flat_map(|a| changed(prog, a)).collect();
@@ -177,7 +188,7 @@ impl<'p> Code<'_, 'p> {
             given[i] = Some(value);
         }
         places.sort_by_key(|(i, ..)| *i);
-        let call = self.ask_call(rule, ExprKind::CallRule { rule, args: given }, gives.ty(), span)?;
+        let call = self.ask_call(of, ExprKind::CallRule { rule, args: given }, gives.ty(), span)?;
         if gives.reply == LTy::Never {
             return Ok(Expr::new(call, LTy::Never, span));
         }
@@ -235,6 +246,9 @@ impl<'p> Code<'_, 'p> {
                 }
                 (PlaceStep::MapKey(k), LTy::Map(_, v)) => Expr::prim(Prim::MapIndex, vec![at, k.clone()], *v, span),
                 (PlaceStep::ListIndex(k), LTy::List(v)) => Expr::prim(Prim::ListIndex, vec![at, k.clone()], *v, span),
+                (PlaceStep::ArrayIndex(k), LTy::Array(v, _)) => {
+                    Expr::prim(Prim::ArrayIndex, vec![at, k.clone()], *v, span)
+                }
                 _ => return Err(self.unsupported(span, "a part of this value")),
             };
         }

@@ -6,7 +6,7 @@ Read [`00-thesis.md`](00-thesis.md), then [`01-language-card.md`](01-language-ca
 
 | Doc | Hook |
 |---|---|
-| [`00-thesis.md`](00-thesis.md) | The AI writes logic and tests, the interpreter runs them, the compiler generates the software. Ten axioms, and what would prove it wrong. |
+| [`00-thesis.md`](00-thesis.md) | The AI writes logic and tests, the interpreter runs them, the compiler generates the software. Ten axioms, where it fits and where not, and what would prove it wrong. |
 | [`01-language-card.md`](01-language-card.md) | The whole language on one page. What a model gets before it writes. The charter: it wins over every other doc. |
 | [`02-syntax.md`](02-syntax.md) | Why it looks like this: token counts on nine tokenizers, fault probes, blind-author trials. |
 | [`03-types-and-claims.md`](03-types-and-claims.md) | A type is a kind of value plus claims. Units, money, states and budgets from one mechanism. |
@@ -25,7 +25,7 @@ Read [`00-thesis.md`](00-thesis.md), then [`01-language-card.md`](01-language-ca
 | [`16-corpus.md`](16-corpus.md) | Where small ideas became large code, counted, and eight cases where a language would not help. |
 | [`17-inspirations.md`](17-inspirations.md) | What other languages do best and regret: each idea, what became of it here, and what was turned away. |
 | [`18-prior-art.md`](18-prior-art.md) | Who tried, what happened, and the parts nobody seems to be doing. |
-| [`19-density-and-experiments.md`](19-density-and-experiments.md) | The metric, the control arms and the kill criteria. |
+| [`19-density-and-experiments.md`](19-density-and-experiments.md) | The metric, what is measured so far, the control arms and the kill criteria. |
 | [`20-roadmap.md`](20-roadmap.md) | Cheapest disproof first. |
 | [`21-risks.md`](21-risks.md) | Twelve ways this dies, each with a trip-wire. |
 | [`22-lifecycle.md`](22-lifecycle.md) | Schema evolution, migration, production feedback, adopting it in an existing app. |
@@ -51,18 +51,23 @@ Read [`00-thesis.md`](00-thesis.md), then [`01-language-card.md`](01-language-ca
 
 A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and `pocs/` that are green on the engine; a `refused` by a case of [`src/golden/`](../../src/golden/README.md), which holds the program and the code it gets, or by a command `spec-lang` does not have. A form in no row is not claimed.
 
+A fence in the colours of the language is a program in every page here: it checks and its tests and laws pass, by itself or with the few lines that a comment above it holds, or it shows the error that the comment names (`bun scripts/docs/fences.ts <page>`; the pages that still have one that does not are in [`fences.txt`](../../scripts/docs/fences.txt)). A sketch of something that is not built stands as plain text.
+
 | Form | Runs | Shown by |
 |---|---|---|
 | **Kinds** | | |
 | `type`: record, sum, alias, range, `T where claim` | yes | f01-records, f02-sums, f03-ranges-claims |
 | the end of a range in a type: a literal, a constant, whole numbers computed from those | yes | num-sizes |
-| `Text[1..=500]`, `Text[6]`: a text by its size in code points; a literal of another size is an error before the run | yes | types-sized |
-| `type` with a range end that a call gives, a size on anything but `Text` (`Bytes[16]`), a union of types, a `state` or a `type` inside its braces, a `law` or a `test` inside those of a generic one | refused | E-UNSUPPORTED/type-range-bound, E-UNSUPPORTED/type-sized, E-UNSUPPORTED/type-union, E-UNSUPPORTED/nested-declarations |
+| `Text[1..=500]`, `Text[6]`: a text by its size in code points, `Bytes[16]` by its bytes; a literal of another size is an error before the run | yes | types-sized, types-sized-bytes |
+| `type` with a range end that a call gives, a union of types, a `state` or a `type` inside its braces, a `law` or a `test` inside those of a generic one | refused | E-UNSUPPORTED/type-range-bound, E-UNSUPPORTED/type-union, E-UNSUPPORTED/nested-declarations |
+| a value of `Bytes` or of `Bytes[16]` drawn for a parameter of a test or a law | refused | E-UNSUPPORTED/draw-of-bytes |
 | type parameters of a `type` and a `fn`: `Tree[T]`, `first[Int](xs)`; a function given to a `fn`, held by its locals, or its result | yes | types-generics |
-| a bound on a type parameter, one on a `rule`, a function type outside a `fn`, `@cases` of a generic `fn`, a recursion at ever other types | refused | E-UNSUPPORTED/generic-bound, E-UNSUPPORTED/type-function-stored, E-UNSUPPORTED/generic-cases, E-UNSUPPORTED/generic-growing |
+| `@cases` of a generic `fn`: each row at the types of its own arguments | yes | types-generics-rows |
+| a call of what an expression gives: `adder(2)(n)`, `(x => x + 1)(n)`, `steps[i](n)` | yes | types-called-results |
+| a bound on a type parameter, one on a `rule`, a function type outside a `fn`, a recursion at ever other types | refused | E-UNSUPPORTED/generic-bound, E-UNSUPPORTED/type-function-stored, E-UNSUPPORTED/generic-growing |
 | `fn` `rule` `law` `test` in the braces of a type: `s.end()`, `Span.until(3)` | yes | types-members |
 | `Atomic[T]`: `load` `store` `replace_if` `fetch_add` with their orders; the engine runs them one after the other, the printers refuse them | yes | machine-ring |
-| `[n: Int]` on a `type` and a `fn`, `Array[T, n]`, `Array(fill: x)`, `fn` and `rule` in the braces of a generic type; the engine runs them, the printers refuse them | yes | machine-arrays |
+| `[n: Int]` on a `type` and a `fn`, `Array[T, n]`, `Array(fill: x)`, `fn` and `rule` in the braces of a generic type | yes | machine-arrays |
 | `const` `state` `fn` `rule` | yes | f33-modules-consts, f26-state-ownership, f19-loops-var-return, f24-rule-atomic |
 | `test`, and `law` over one `Trace` or over values alone | yes | f28-scenarios, f29-properties, f30-laws-traces, laws-over-values |
 | `app` | yes | pocs/todo-app, pocs/platformer |
@@ -74,11 +79,11 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `event`: `emit`, delivery after the commit, late, again and overtaken in a trace | yes | world-events |
 | `kind`: a library's, or of a module of the program | yes | vocab-errors, vocab-own-kind |
 | `flow` with `@edge`, `via:` and `by:` | yes | access-flow-edges |
-| `after:` on an `@edge`, a length of time: the record takes the edge by itself | yes | access-flow-deadline |
+| `after:` on an `@edge`, a length of time or a constant that is one: the record takes the edge by itself | yes | access-flow-deadline |
 | a `by:` that only the write can ask about; the printers refuse a rule that is asked about one move at its start and makes others | yes | access-flow-asked |
-| an `after:` that is no length of time as it stands; a flow with one of a record in an `Option`, a variant or a tuple; a flow of a record in a list, a set or a key | refused | E-UNSUPPORTED/after-of-a-constant, E-UNSUPPORTED/after-inside-an-option, E-UNSUPPORTED/flow-in-a-list |
-| in the template of a `kind`: a type and a state of one name; `@each`, copies of a child for the items of a list; kinds and notes of the modules it uses | yes | vocab-type-and-state, vocab-lists, vocab-nested |
-| in the template of a `kind`: a `handler`, type parameters, copies of copies, a local called as one in a use | refused | E-UNSUPPORTED/template, E-UNSUPPORTED/copies, E-UNSUPPORTED/local-of-a-template |
+| an `after:` of a record in an `Option`, a variant or a tuple; a flow of a record in a list, a set or a key | refused | E-UNSUPPORTED/after-inside-an-option, E-UNSUPPORTED/flow-in-a-list |
+| in the template of a `kind`: a type and a state of one name; `@each`, copies of a child for the items of a list; kinds and notes of the modules it uses; locals of its own beside those of a use | yes | vocab-type-and-state, vocab-lists, vocab-nested, vocab-locals |
+| in the template of a `kind`: a `handler`, type parameters, copies of copies | refused | E-UNSUPPORTED/template, E-UNSUPPORTED/copies |
 | in the template of a `kind`: `@each` on a parameter, `this.kept.f`, `f.lent`; `@requires` on a kind | yes | vocab-remembers, vocab-systems, vocab-lent |
 | `@mmio(addr) layout` of `use kernel;`, a kind that the toolchain opens (`foreign expand "layout"`): registers, `.read()`, `.write(x)`, `@ro` `@wo` `@at`, `Uart.writes` in a test; the engine runs them, the printers refuse them | yes | machine-uart |
 | a `layout` that is no device: `encode`, `decode`, bits | refused | E-UNSUPPORTED/layout-in-memory |
@@ -86,6 +91,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | a library's notes, triggers, handlers and app shape | yes | f32-effects-out, pocs/todo-app, pocs/platformer |
 | a `note`, a trigger, a `handler` and its pretends, declared by the program itself | yes | vocab-note-values, vocab-handler |
 | `entity`, `query` and `page` of `libs/web`, `@on(http.post(..))`, `payments.charge`; nothing listens on a path, and no browser shows a page | yes | vocab-web-order, vocab-web-todo |
+| `http.call` of `libs/http`, from a `task`, and in a test `http.reply` and `http.calls`; no runtime sends anything | yes | vocab-http-hooks |
 | a kind of a library that the module does not use | refused | E-KIND-UNKNOWN/domain-kind |
 | **Bodies** | | |
 | an expression or a block | yes | f18-lambdas, f19-loops-var-return |
@@ -97,23 +103,23 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@why` `@guard` `@uses` | yes | f23-rule-guards, f24-rule-atomic |
 | `@cases` on a `fn` or a `test` | yes | f20-conditions-logic, f29-properties |
 | `@given` a state or a test | yes | f27-given-chains |
-| `@given` several tests, a test after a state, one entry of a map, `clock.at(9h)`; C++ and TypeScript print them, Rust and Ruby refuse them | yes | world-given, world-clock |
+| `@given` several tests, a test after a state, one entry of a map, `clock.at(9h)` | yes | world-given, world-clock |
 | `@given` a pretend, told how to behave | yes | vocab-handler |
 | `@on` a library's trigger, `@target` | yes | pocs/todo-app, pocs/platformer |
-| an app in which something waits: each command does what fell due, `serve` stays; Rust, Ruby and C++ refuse it | yes | app-remind, app-offers, app-parcels |
+| an app in which something waits: each command does what fell due, `serve` stays | yes | app-remind, app-offers, app-parcels |
+| an app that takes or stores a `Date`, a `Url` or a `Time`: the text of a literal without its frame | yes | app-visits |
 | `@on` an event, its parameters by name | yes | world-events |
 | `@on(every(..))`, `@on(tick(..))` without a library | yes | world-timers |
 | `@on` a trigger of a library that says when it is due, `daily(3h)`, `cron("0 9 * * 1")` | yes | vocab-jobs-calendar |
 | `{name}` inside a `@why` | refused | E-UNSUPPORTED/why-interpolated |
-| `@pre` `@post`, `result`, `old(..)`; the engine and the LIR run them, the printers refuse them | yes | contracts |
+| `@pre` `@post`, `result`, `old(..)` | yes | contracts |
 | `@pre` `@post` of a `task` | refused | E-UNSUPPORTED/contract-on-a-task |
 | `@within(d, over: stop)`, `over: refuse`, on a `task` | yes | world-crash |
-| `@idempotent` | yes | world-idempotent, world-retry |
 | `@within(d)` on a `task`, which only reports: `test` lists it as stated, since no run here measures a time | yes | world-crash |
-| `@within(d)` on a `rule` or a `fn`: stated as well; `@alloc(none)`: checked against the body and all it calls, stated for a `foreign` one; the printers refuse both | yes | notes-budgets |
-| `per:` of `@within`; `over:` on a `rule` or a `fn`; `@alloc(none)` on a `task` | refused | E-UNSUPPORTED/within-per, E-UNSUPPORTED/within-of-a-rule, E-UNSUPPORTED/alloc-of-a-task |
+| `@within(d)` on a `rule` or a `fn`, `@within(d, per: 10_000)` for so many calls together: stated as well; `@alloc(none)`: checked against the body and all it calls, stated for a `foreign` one; the printers refuse both | yes | notes-budgets |
+| `over:` on a `rule` or a `fn`; `@alloc(none)` on a `task` | refused | E-UNSUPPORTED/within-of-a-rule, E-UNSUPPORTED/alloc-of-a-task |
 | `@retry` on a `task` | yes | world-retry |
-| `@idempotent`; the printers refuse it on a `task` | yes | world-idempotent, world-retry |
+| `@idempotent`, on a `rule` and on a `task` | yes | world-idempotent, world-retry |
 | `run.attempt`, `run.due`, `run.key` of `jobs` in the body of a `task`; the engine runs them, the printers refuse them | yes | world-run-facts |
 | `@retry` on a `rule` | refused | E-UNSUPPORTED/note-retry |
 | `@assume` on a `task`: its steps may be done twice | yes | world-retry |
@@ -122,19 +128,20 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `@access(owner -> all)` on a `state` of rows: who may write one, and what a `fn` with an `@access` sees | yes | access-rows |
 | a `task` that asks a `fn` with an `@access` | refused | E-UNSUPPORTED/query-in-a-task |
 | `@access` on a `task`, asked at each start and call | yes | access-task |
-| `@assume` on anything else, `@memo` `@place` | refused | E-UNSUPPORTED/note-assume, E-UNSUPPORTED/note-memo, E-UNSUPPORTED/note-place |
-| `@pii` `@secret` `@tenant`, any note on a parameter or a field | refused | E-UNSUPPORTED/note-label, E-UNSUPPORTED/note-on-parameter |
+| `@memo(size: n)` on a `fn` that reads no state | yes | notes-memo |
+| `@assume` on anything else, `@place` | refused | E-UNSUPPORTED/note-assume, E-UNSUPPORTED/note-place |
 | `@pii` `@secret` on a type, a state, a field, a parameter; the reply of a rule may still have one | yes | types-labels, draws-of-labels |
-| `@tenant`; a note on a parameter of an `app` | refused | E-UNSUPPORTED/note-label, E-UNSUPPORTED/note-on-parameter |
+| `@tenant(x)`, `@tenant(x, of: f)` on a record or an `entity`: a check before anything runs, which refuses a row that goes to somebody else and offers the filter | yes | types-tenants |
+| a note on a parameter of an `app` | refused | E-UNSUPPORTED/note-on-parameter |
 | **Data** | | |
 | `Bool` `Int` `Text` `List` `Map` `Set` `Option`, tuples, ranges as values | yes | f04-int-edges, f11-list-access, f14-set, f15-map, f16-option-else, f21-tuples, f22-range-values |
 | construct, defaults, `.with`, `m[k] = v`, `m[k].f = v` | yes | f01-records, f15-map |
 | structural `==`, one order of values | yes | f17-equality-order |
 | the core library on these types, but for the row below | yes | f05-int-mod, f07-text-size, f08-text-trim, f10-text-ops, f12-list-transform, f13-list-order |
 | `a.div(b, floor)` of whole numbers | yes | num-rounding |
-| `entries` of a `Map`; C++ and TypeScript print it, Rust and Ruby refuse it | yes | map-entries |
+| `entries` of a `Map` | yes | map-entries |
 | `/` on `Int` | refused | E-OPEN/division |
-| `now()`, `clock.at`, `clock.advance`; C++ and TypeScript print them, Rust and Ruby refuse them | yes | world-clock |
+| `now()`, `clock.at`, `clock.advance` | yes | world-clock |
 | `Id[T]`, `Id(1)` in tests and constants | yes | types-ids |
 | `Id.fresh()` | yes | world-ids |
 | `random.token` | yes | world-token |
@@ -150,16 +157,17 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `let var for while return assert` | yes | f19-loops-var-return |
 | `return` in an arm of a statement `match` | yes | types-match-return |
 | `+ - * ^ mod`, `band bor bxor shl shr` | yes | f04-int-edges, f05-int-mod, f06-bits |
-| an error with data in a guard: `else Full(cap)` | yes | errors-with-data |
+| an error with data in a guard: `else Full(cap)`; in a test `-> fail Full;` asks for it whatever its data | yes | errors-with-data |
 | `fail E`, `x else v`, `x else fail E` | yes | f16-option-else, f25-rules-in-rules |
 | `try_call`, and an error's name in `Err(..)` | yes | types-try-call |
 | the data of an error that no `type` declares, in a pattern | refused | E-UNSUPPORTED/error-data-in-a-pattern |
 | a world that stands for the one state of its module: `s.before[k]` | yes | types-single-world |
 | lambdas: `it`, `x => ...`, a block | yes | f18-lambdas |
-| a pattern as a lambda's parameter | refused | E-UNSUPPORTED/lambda-pattern |
 | patterns: literal, variant, tuple, name, `_` | yes | f02-sums, f21-tuples |
 | a `.is(...)` that binds a name | yes | types-is-bindings |
 | patterns: a range of `Int`, a record; every value has an arm and every arm a value | yes | types-patterns |
+| alternatives in a pattern, `0 \| 10 => ..`, `Some(1 \| 2) => ..`, `n.is(0 \| 1)`; a constant as an end of its range | yes | types-pattern-sides |
+| a pattern as a parameter of a lambda: `((a, b), n) => ..`, `Line(sku, qty) => ..` | yes | types-patterns-in-lambdas |
 | a pattern that is a range of another type | refused | E-UNSUPPORTED/pattern-range-of-text |
 | `"hi {name}"` | yes | f09-text-interpolation |
 | `Time`: `90s`, `1.5h`, `t in 9h..<17h`, `t.div(1min, floor)` | yes | num-time |
@@ -167,12 +175,14 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `Date`: `date"2026-12-23"`, `due + 3`, `late - due`, `<`, `due.weekday` | yes | types-date, draws-of-dates |
 | `Url`: `url"https://a.example/x"`, `u.host`, `u.port`, `u.query` | yes | types-url, draws-of-urls |
 | a `Url` whose host is not ASCII or has `xn--`, or with a `\` in it | refused | E-UNSUPPORTED/url-host, E-UNSUPPORTED/url-backslash |
-| `re".."` | refused | E-UNSUPPORTED/text-prefix |
+| `Regex`: `re"[a-z]+"`, `t.matches(r)`, a type that claims one and is drawn from it | yes | types-patterns-of-text, draws-of-patterns |
+| a class of Unicode in a pattern, `re"\p{L}"` | refused | E-UNSUPPORTED/regex-unicode-class |
+| `f"n is {n}"`, any other word before a text | refused | E-UNSUPPORTED/text-prefix |
 | an escape that no text and no `Bytes` has: `"\q"`, `b"\q"` | refused | E-UNSUPPORTED/bytes-escape |
 | `Int[m]` | refused | E-UNSUPPORTED/type-int-unit |
-| `grid[1, 2]`, `(x: 1, y: 2)`, a call of a call's result | refused | E-UNSUPPORTED/index-several, E-UNSUPPORTED/group-named, E-UNSUPPORTED/call-of-a-result |
+| `grid[1, 2]`, `(x: 1, y: 2)` | refused | E-UNSUPPORTED/index-several, E-UNSUPPORTED/group-named |
 | `mut` on a parameter of a rule, `mut place` at the call, `ref` into a `machine` body | yes | machine-members, machine-lent, access-flow-lent |
-| `own T` into and out of a `machine` rule, `s.live(T)` in a law; the engine and the LIR run them, the printers refuse them | yes | machine-own |
+| `own T` into and out of a `machine` rule, `s.live(T)` in a law | yes | machine-own |
 | **Modules** | | |
 | path is the module, `use`, `pub`, a module owns its `state` | yes | f26-state-ownership, f33-modules-consts |
 | **Tests** | | |
@@ -181,33 +191,35 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | a `law` over `Trace[lines]` of a state: every rule that writes it | yes | laws-of-a-state, vocab-table |
 | `Trace[lines]` that is no parameter of a law or a `fn`; a state in a named set of rules | refused | E-UNSUPPORTED/trace-of-a-state, E-UNSUPPORTED/state-in-a-rule-set |
 | `tasks.drain`, `tasks.dead` | yes | world-retry |
-| `crash`, `net.drop`, `net.duplicate`; the printers refuse a law whose tasks call the outside | yes | world-crash |
+| `crash`, `net.drop`, `net.duplicate` | yes | world-crash |
 | a `law` over two traces of the same rules; the engine runs it; the evaluator and the printers run it where nothing happens but calls | yes | laws-over-two-traces, laws-over-two-traces-that-draw |
 | time that passes in a trace, `at` of a step | yes | world-clock, world-timers |
-| faults that no test lists: a law whose trace has a task that calls out is asked of a lost reply, a lost request, an outage and a crash at each call, and of a start that comes twice; the engine and the evaluator run them, the printers refuse such a law | yes | world-faults |
-| `@given` on a law: every trace starts in that world; the engine runs it, the printers refuse it | yes | laws-given-a-world, draws-from-a-given |
-| `t.eventually`, `t.within`; `at` of a state of a trace; the engine and the evaluator run them, the printers refuse them | yes | world-liveness |
+| `@given` on a law: every trace starts in that world | yes | laws-given-a-world, draws-from-a-given |
+| faults that no test lists: a law whose trace has a task that calls out is asked of a lost reply, a lost request, an outage and a crash at each call, and of a start that comes twice | yes | world-faults |
+| `t.eventually`, `t.within`; `at` of a state of a trace | yes | world-liveness |
 | `t.eventually` in a `fn`, for something made of the steps, or in a law over two traces | refused | E-UNSUPPORTED/liveness-in-a-fn, E-UNSUPPORTED/liveness-of-an-index, E-UNSUPPORTED/liveness-of-two-traces |
 | **Verbs** | | |
-| `test` | yes | spec-lang test |
+| `test`; with `--watch` again at every save, what is red first | yes | spec-lang test |
 | `parse`: every syntax error of a file; `fmt`: the one layout | yes | spec-lang parse, spec-lang fmt |
 | `build` into Rust, TypeScript, Ruby and C++ | yes | spec-lang build |
 | `bench`: the time of the checks in the interpreter and in each printed language, where the answers are equal | yes | spec-lang bench |
 | `view` of a declaration, as pseudocode, as a diagram | yes | spec-lang view |
-| `--json`: one reply of one form | yes | spec-lang test, spec-lang view, spec-lang edit, spec-lang build, spec-lang diff, spec-lang story, spec-lang edges, spec-lang ask |
+| `--json`: one reply of one form | yes | spec-lang test, spec-lang view, spec-lang edit, spec-lang build, spec-lang diff, spec-lang land, spec-lang story, spec-lang edges, spec-lang ask |
 | `edit`: a change by name, several at once or none, with the outcome of every check it touches | yes | spec-lang edit |
 | `diff`: what two folders, files or commits do differently, by the smallest input or the shortest run that shows it; as text, Markdown or JSON; `--story` tells each as given, when and then, with the test that says it | yes | spec-lang diff |
 | `run`, `repl`: what a call answers and changes, from the initial world on | yes | spec-lang run, spec-lang repl |
-| `explain`: ten lessons, each word with a program, each code with a wrong one and a right one, each word of a library with its form and the `use` that brings it; `doctor`: the compilers a build needs | yes | spec-lang explain, spec-lang doctor |
+| `explain`: ten lessons, each word with a program, each code with a wrong one and a right one, each word of a library with its form and the `use` that brings it, a word of another language with what it is here; `doctor`: the compilers a build needs | yes | spec-lang explain, spec-lang doctor |
 | `story`: a check, or the run that breaks a law, as given, when, then in plain words; `--markdown` with a sequence diagram | yes | spec-lang story |
-| `lsp`: diagnostics while somebody types, hover, definition, references, rename, formatting, outline, completion by type, each check run from its line | yes | spec-lang lsp |
+| `lsp`: diagnostics while somebody types, the edits that mend them, hover, definition, references, rename, formatting, outline, completion by type, signatures, colours by meaning, hints, who calls whom, each check run from its line, the run that breaks a law as a story | yes | spec-lang lsp |
 | `edges`: of each guard and branch of a `fn` or a rule the two calls beside it, and the `@cases` rows that pin them | yes | spec-lang edges |
 | `ask`: each small mistake that no check notices as a question to a person, with the smallest input and the answers as edits | yes | spec-lang ask |
-| `init`; `mcp`: `view`, `edit`, `test`, `build`, `diff`, `story`, `edges` and `ask` as tools of a Model Context Protocol server | yes | spec-lang init, spec-lang mcp |
-| `prove`: the claims of types, operations and indexes in the bodies of functions and rules, each looked at alone; no law, no `@post` | yes | spec-lang prove |
-| `land` | refused | spec-lang land |
+| `land`: whether a change may go in: every check passes, and what is weaker than where the change left its branch is said in words, with the smallest input that passes now and did not, and needs a line `Weakens:` in a commit; no policy, no signature, no attestation | yes | spec-lang land |
+| `retrace`: the calls that an app wrote down, made again: where it replied something else than the program does, and which law they break, each with a test to paste; no printed app writes such a log yet | yes | spec-lang retrace |
+| `init`: a project with what an agent needs, and with `--ci github` its checks on each pull request; `mcp`: `explain`, `view`, `edit`, `test`, `edges`, `ask`, `diff`, `land`, `story` and `build` as tools of a Model Context Protocol server, with resources and prompts | yes | spec-lang init, spec-lang mcp |
+| `prove`: the claims of types, operations, indexes, `@pre` and `@post` in the bodies of functions and rules, each looked at alone; laws over values, and laws that ask something of every state or every step, by induction | yes | spec-lang prove |
+| `prove`: a law whose starts, calls and parameters are few, by every trace up to a length: `bounded(n steps, k values)` | yes | spec-lang prove |
 
-A check prints `example`, `sampled(n)` or `assumed`. `proven` is printed by `prove` alone, of a claim whose certificate the kernel accepted; nothing prints `bounded`. A mistyped expression is refused before anything runs; units and decimals are not typed yet. What each printer lacks is in its own README under [`src/crates/`](../../src/README.md#architecture).
+A check prints `example`, `sampled(n)` or `assumed`. `proven` is printed by `prove` alone, of a claim whose certificate the kernel accepted; `prove` alone prints `bounded(n steps, k values)` too, of a law with every trace of up to n calls run. Of a law over a trace as a whole, or from a `@given`, it says `bounded` at most; of one over two traces, with a crash, or in a program where something happens that nobody calls (a deadline, a timer, a task, an event) `unknown`, with the reason. A mistyped expression is refused before anything runs, and so are two units or two currencies that do not agree. What each printer lacks is in its own README under [`src/crates/`](../../src/README.md#architecture).
 
 ## Reading paths
 

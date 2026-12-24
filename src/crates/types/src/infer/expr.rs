@@ -150,7 +150,8 @@ impl<'p> Body<'_, 'p> {
             K::Lit(Lit::Bytes(_)) => Type::Bytes,
             K::Lit(Lit::Date(_)) => Type::Date,
             K::Lit(Lit::Url(_)) => Type::Url,
-            K::Quant(..) | K::Lit(_) | K::Atomic { .. } => self.unsupported(e.span, e.kind.form()),
+            K::Lit(Lit::Regex(_)) => Type::Regex,
+            K::Quant(..) | K::Atomic { .. } => self.unsupported(e.span, e.kind.form()),
         }
     }
 
@@ -512,10 +513,17 @@ impl<'p> Body<'_, 'p> {
                 if params.len() != lambda.params.len() {
                     let (takes, given) = (lambda.params.len(), params.len());
                     let text = format!("the function here is given {given} argument(s), and this one takes {takes}");
-                    return self.wrong(
-                        Diag::error("E-TYPE-ARITY", lambda.span, text)
-                            .with_expected(format!("{given} parameter(s)"), takes.to_string()),
-                    );
+                    let d = Diag::error("E-TYPE-ARITY", lambda.span, text)
+                        .with_expected(format!("{given} parameter(s)"), takes.to_string());
+                    let whole = if let [one] = params.as_slice() { self.taken_apart(one, takes) } else { None };
+                    return self.wrong(match whole {
+                        Some((of, what)) => {
+                            let names = self.p.snippet(lambda.head);
+                            d.with_edit(lambda.head, format!("{of}{names}{}", if of == "(" { ")" } else { "" }))
+                                .with_note(format!("the one argument is {what}: a pattern takes it apart"))
+                        }
+                        None => d,
+                    });
                 }
                 Some((params, *result))
             }
@@ -525,6 +533,12 @@ impl<'p> Body<'_, 'p> {
             Some((params, result)) => (params, Some(result)),
             None => (lambda.params.iter().map(|_| self.fresh()).collect(), None),
         };
+        self.lambda_of(id, params, result)
+    }
+
+    /// The lambda `id` whose parameters are of the types `params`, and which gives a `result` where one is wanted.
+    fn lambda_of(&mut self, id: LambdaId, params: Vec<Type>, result: Option<Type>) -> Type {
+        let lambda = self.p.lambda(id);
         let given = self.scope(|b| {
             for (name, t) in lambda.params.iter().zip(&params) {
                 b.bind(name, t.clone());
@@ -539,8 +553,32 @@ impl<'p> Body<'_, 'p> {
         Type::func(params, result)
     }
 
+    /// What to write before `n` names in brackets so that they are the parts of one value of type `t`, and what that is.
+    fn taken_apart(&mut self, t: &Type, n: usize) -> Option<(String, &'static str)> {
+        match self.known(t) {
+            Type::Tuple(items) if items.len() == n => Some(("(".into(), "a tuple")),
+            Type::Named(ty, _) => {
+                let decl = self.p.ty(ty);
+                let TypeDef::Record(fields) = &decl.def else { return None };
+                let is_here = decl.info.module == self.decl.module || self.p.is_core(&decl.info);
+                (is_here && fields.len() == n).then(|| (decl.info.name.clone(), "a record"))
+            }
+            _ => None,
+        }
+    }
+
     #[inline(never)]
     fn call_value(&mut self, callee: &'p Expr, args: &'p [Expr], span: Span) -> Type {
+        // Of a lambda that is called where it stands, the arguments say what it takes.
+        if let K::Lambda(id) = callee.kind
+            && self.p.lambda(id).params.len() == args.len()
+        {
+            let params = args.iter().map(|x| self.synth(x)).collect::<Vec<_>>();
+            let params = params.into_iter().map(|t| self.held(t)).collect();
+            let f = self.lambda_of(id, params, None);
+            self.it.set(callee, &f);
+            return if let Type::Func(_, result) = f { *result } else { f };
+        }
         let f = self.synth(callee);
         match self.known(&f) {
             Type::Func(params, result) if params.len() == args.len() => {
@@ -855,9 +893,9 @@ impl<'p> Body<'_, 'p> {
         let mut t = Type::Never;
         // A hole is of the type that the other arms have, also where it stands before them.
         let (holes, others): (Vec<_>, Vec<_>) =
-            arms.iter().enumerate().partition(|(_, arm)| matches!(arm.value.kind, K::Hole { ty: None, .. }));
-        for (i, arm) in others.into_iter().chain(holes) {
-            t = self.part(super::Part::Arm(i), |b| {
+            arms.iter().partition(|arm| matches!(arm.value.kind, K::Hole { ty: None, .. }));
+        for arm in others.into_iter().chain(holes) {
+            t = self.part(super::Part::Arm(arm.of), |b| {
                 b.scope(|b| {
                     sound &= b.is_sound(|b| b.pattern(&arm.pattern, &value));
                     b.branch(t, &arm.value, goal)

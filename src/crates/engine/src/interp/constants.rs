@@ -60,6 +60,11 @@ impl Constants {
         Constants { made, read: vec![false; all], shared, making: None }
     }
 
+    /// Whether one is evaluated now.
+    pub(super) fn is_making(&self) -> bool {
+        self.making.is_some()
+    }
+
     /// An evaluation begins with so much depth left.
     pub(super) fn goes_to(&mut self, depth_left: u32) {
         if let Some(making) = &mut self.making {
@@ -155,11 +160,7 @@ impl Interp<'_> {
     /// Spend so many steps, as if they were done here, so deep; `false`, and nothing is spent, where they would not come
     /// to their end.
     fn spend(&mut self, steps: u64, depth: u32) -> bool {
-        let enough = steps <= self.fuel.left && depth <= self.depth_left;
-        if enough {
-            self.fuel.left -= steps;
-        }
-        enough
+        depth <= self.depth_left && self.fuel.spend(steps)
     }
 }
 
@@ -219,7 +220,7 @@ mod tests {
         let took = full - reads(&mut base.fork(), &p, &["both"])[0].1;
         for left in 0..=took + 1 {
             let mut it = base.fork();
-            it.fuel.left = left;
+            it.fuel.left.set(left);
             assert_eq!(it.constant(named(&p, "both")).is_ok(), left >= took, "{left} of {took} steps");
         }
         for depth in 0..12 {

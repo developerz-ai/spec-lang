@@ -1,0 +1,168 @@
+/* The playground around its board. */
+.top {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem 1.5rem;
+  padding: 0.7rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+.top h1 {
+  font: 1.15rem var(--hand);
+  white-space: nowrap;
+}
+.top h1 a {
+  color: inherit;
+  text-decoration: none;
+}
+.top h1 a:hover {
+  text-decoration: underline;
+}
+.top h1 span {
+  color: var(--soft);
+}
+.top p {
+  flex: 1;
+  color: var(--soft);
+}
+main {
+  display: grid;
+  grid-template: "pick stage" auto "program stage" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.12fr);
+}
+.pick {
+  grid-area: pick;
+  padding: 0.75rem 1.25rem 0.6rem;
+}
+#examples,
+#lessons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 1.1rem;
+}
+#lessons {
+  align-items: baseline;
+  color: var(--soft);
+}
+#examples button,
+#lessons button {
+  padding: 0.15rem 0;
+  color: var(--soft);
+  border-bottom: 2px solid transparent;
+}
+#examples button:hover,
+#lessons button:hover {
+  color: var(--ink);
+}
+#examples [aria-pressed="true"],
+#lessons [aria-pressed="true"] {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+#prompt {
+  margin-top: 0.5rem;
+  max-width: 62ch;
+}
+.program {
+  grid-area: program;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-bottom: 0.75rem;
+}
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1.25rem 0;
+}
+#editor-help {
+  margin-left: auto;
+  color: var(--soft);
+  font-size: 0.87rem;
+}
+
+#said {
+  position: fixed;
+  left: 50%;
+  bottom: 1.2rem;
+  max-width: calc(100vw - 2rem);
+  padding: 0.5rem 1rem;
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--board);
+  transform: translateX(-50%);
+  opacity: 0;
+  pointer-events: none;
+}
+#said.shown {
+  animation: said 4s;
+}
+@keyframes said {
+  0%,
+  90% {
+    opacity: 1;
+  }
+}
+
+/* Wide: each side scrolls by itself, so the claim and the line it speaks of stay in sight together. */
+@media (min-width: 60rem) {
+  body {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+  }
+  main {
+    flex: 1;
+    min-height: 0;
+  }
+  #stage {
+    overflow: auto;
+  }
+}
+
+/* Narrow: what was found comes before the program it was found in. */
+@media (max-width: 60rem) {
+  .top {
+    flex-wrap: wrap;
+  }
+  .top p {
+    order: 3;
+    flex-basis: 100%;
+  }
+  #theme {
+    margin-left: auto;
+  }
+  main {
+    grid-template: "pick" auto "stage" auto "program" auto / minmax(0, 1fr);
+  }
+  .program {
+    padding-top: 0.75rem;
+  }
+}
+@media (max-width: 40rem) {
+  #examples {
+    column-gap: 0.65rem;
+    font-size: 0.87rem;
+  }
+  .top p {
+    display: none;
+  }
+  #lessons {
+    column-gap: 0;
+  }
+  #lessons span {
+    flex-basis: 100%;
+  }
+  #examples button {
+    padding: 0.4rem 0;
+  }
+  /* A number is narrower than a finger. */
+  #lessons button {
+    min-width: 2rem;
+    padding: 0.4rem 0;
+    text-align: center;
+  }
+  #editor-help {
+    display: none;
+  }
+}

@@ -1,0 +1,47 @@
+name: A form of the language you miss
+description: Something you wanted to say in spec-lang and could not
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Look at [what runs](https://github.com/developerz-ai/spec-lang/blob/main/docs/idea/README.md#what-runs) first: a form that is listed as refused is designed and not built yet. Say so here if you need it, since that orders the work.
+  - type: textarea
+    id: wanted
+    attributes:
+      label: What you wanted to write
+      description: The program as you would like it to read, with the domain it comes from.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: What you write today instead
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: easier
+    attributes:
+      label: "The admission test: what gets easier for a model?"
+      description: A form comes in when it is easier to express or to check, and fits a form that is there. Else it belongs in a library.
+      options:
+        - to express it
+        - to check it
+        - both
+        - neither, it is shorter
+    validations:
+      required: true
+  - type: textarea
+    id: fits
+    attributes:
+      label: Which form that is there would it fit?
+      description: A kind, a note, a handler, a function of the core library, a library of its own. The grammar does not grow for one domain.
+    validations:
+      required: true
+  - type: textarea
+    id: two
+    attributes:
+      label: Where could it mean two things?
+      description: Ties, empty cases, failures, order. Each needs one answer.

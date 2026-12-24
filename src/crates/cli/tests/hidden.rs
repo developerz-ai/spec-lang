@@ -128,7 +128,13 @@ fn without_a_label_it_is_said() {
     for (name, source) in [("inside", INSIDE), ("outside", OUTSIDE)] {
         let plain = source.replace("@secret", "").replace("@pii", "");
         let place = Place::new(&format!("plain-{name}"), &plain);
-        assert!(marked(&place.says(&["test", "src", "--no-mends"], "")), "{name}");
+        let said = place.says(&["test", "src", "--no-mends"], "");
+        assert!(marked(&said), "{name}");
+        // What is drawn repeats it, or comes near, in each of the ways that these are green to deny.
+        for check in ["l_drawn", "l_near", "l_argument", "p_beside", "l_second"] {
+            let is_red = |line: &str| line.trim_start().starts_with("FAIL") && line.contains(check);
+            assert_eq!(said.lines().any(is_red), name == "inside", "{check} of {name}:\n{said}");
+        }
         let kept = files(&place.0.join("cache"));
         // What went out of the program is in no counterexample.
         assert_eq!(kept.iter().any(|f| marked(&fs::read_to_string(f).unwrap())), name == "inside", "{name}");

@@ -12,7 +12,7 @@ use spec_lang_ir::Date;
 use spec_lang_ir::num::{Dim, DimAtom, Word};
 use spec_lang_ir::ty::dim_text;
 use spec_lang_lir::node::{Expr, ExprKind};
-use spec_lang_lir::{DTy, Info, LTy, Lir, Param, Pattern, Prim, TypeDef, walk};
+use spec_lang_lir::{Automaton, DTy, Fitting, Info, LTy, Lir, Param, Pattern, Prim, TypeDef, walk};
 use std::collections::BTreeSet;
 use std::f64::consts;
 
@@ -51,6 +51,7 @@ pub fn is_named(t: &LTy) -> bool {
         | LTy::Named(_)
         | LTy::Option(_)
         | LTy::List(_)
+        | LTy::Array(..)
         | LTy::Set(_)
         | LTy::Map(..)
         | LTy::Tuple(_)
@@ -412,20 +413,40 @@ impl Units {
 /// `patterns.rs`: each pattern of the program with its tables.
 pub fn patterns_file(lir: &Lir) -> String {
     let one = |(i, p): (usize, &Pattern)| {
-        let a = &p.automaton;
-        let classes: Vec<String> = a.classes.iter().map(|(lo, hi, c)| format!("({lo}, {hi}, {c})")).collect();
-        let row = |r: &Vec<u16>| format!("&[{}]", r.iter().map(u16::to_string).collect::<Vec<_>>().join(", "));
-        let next: Vec<String> = a.next.iter().map(row).collect();
-        let accept: Vec<String> = a.accept.iter().map(bool::to_string).collect();
         format!(
-            "pub static P{i}: rt::pattern::Pattern = rt::pattern::Pattern {{ text: {:?}, automaton: rt::pattern::Automaton {{ classes: &[{}], next: &[{}], accept: &[{}] }} }};",
+            "pub static P{i}: rt::pattern::Pattern = rt::pattern::Pattern {{ text: {:?}, automaton: {} }};",
             p.text,
-            classes.join(", "),
-            next.join(", "),
-            accept.join(", ")
+            table(&p.automaton)
         )
     };
     lir.patterns.iter().enumerate().map(one).collect::<Vec<_>>().join("\n\n")
+}
+
+/// The table of a pattern.
+fn table(a: &Automaton) -> String {
+    let classes: Vec<String> = a.classes.iter().map(|(lo, hi, c)| format!("({lo}, {hi}, {c})")).collect();
+    let row = |r: &Vec<u16>| format!("&[{}]", r.iter().map(u16::to_string).collect::<Vec<_>>().join(", "));
+    let next: Vec<String> = a.next.iter().map(row).collect();
+    let accept: Vec<String> = a.accept.iter().map(bool::to_string).collect();
+    format!(
+        "rt::pattern::Automaton {{ classes: &[{}], next: &[{}], accept: &[{}] }}",
+        classes.join(", "),
+        next.join(", "),
+        accept.join(", ")
+    )
+}
+
+/// The draw of a text that patterns leave, as the statements of a block.
+pub fn drawn_text(lir: &Lir, texts: &Fitting) -> String {
+    let table = match lir.patterns.iter().position(|p| p.automaton == texts.table) {
+        Some(at) => format!("crate::patterns::P{at}.automaton"),
+        None => table(&texts.table),
+    };
+    let (new, least) = ("rt::draw_text::Texts", texts.least);
+    let most = texts.most.map_or("None".into(), |most| format!("Some({most})"));
+    format!(
+        "static TEXTS: {new} = {new} {{ table: &{table}, least: {least}, most: {most} }}; rt::draw_text::any(draw, &TEXTS)"
+    )
 }
 
 /// Whether some value is a machine word.
@@ -588,6 +609,7 @@ pub fn lty(lir: &Lir, d: &DTy) -> LTy {
         },
         DTy::Option(x) => LTy::option(of(x)),
         DTy::List(x) => LTy::list(of(x)),
+        DTy::Array(x, n) => LTy::Array(Box::new(of(x)), *n),
         DTy::Set(x) => LTy::set(of(x)),
         DTy::Map(k, v) => LTy::map(of(k), of(v)),
         DTy::Tuple(xs) => LTy::Tuple(xs.iter().map(of).collect()),

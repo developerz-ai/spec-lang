@@ -34,6 +34,9 @@ module Spec
     end
   end
 
+  # A `@pre` rules out the very call that a trace drew: its drawer may not make it.
+  class Unowed < Stop; end
+
   # A `?hole` (F-BLOCKED) or a foreign body nothing here runs (B-FOREIGN): the check is blocked, not failed.
   class Blocked < StandardError
     attr_reader :code
@@ -42,6 +45,12 @@ module Spec
       @code = code
       super("#{code}: #{message}")
     end
+  end
+
+  # What comes after a trace was watched for as long as anybody looks, and neither shows nor rules out what a law asks of
+  # it: the law is not broken, and does not hold either.
+  class Open < Blocked
+    def initialize = super("F-BLOCKED", "what the law asks of the time after a trace is neither shown nor ruled out")
   end
 
   # A test step or an assert that did not hold (F-TEST).

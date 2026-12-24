@@ -58,6 +58,7 @@ bin/lark-diff <seed> <count>                      # parser against Lark on mutat
 | a node, type or primitive of the LIR | `crates/lir/src/{node,ty,prim,program}.rs`; what a printer does not have yet: its `src/pending.rs`, forms in `crates/lir/src/pending.rs` |
 | what a target must keep of a program | `crates/lir/src/plan.rs` |
 | the type of an expression, what a member names | `crates/types/src/` |
+| where a value with a label, or a row with `@tenant`, may go | `crates/types/src/labels/`, `crates/types/src/tenants/` |
 | a diagnostic code | `crates/diag/codes.md`, and a case in `golden/<CODE>/<name>/` that shows it ([README](golden/README.md)) |
 | the family of a code, the lesson it teaches | `crates/diag/families.md`, `crates/diag/lessons.md` |
 | what a word means, what refers to what | `crates/ir/src/names.rs`, `crates/ir/src/refs.rs` |

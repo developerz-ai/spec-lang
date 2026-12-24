@@ -232,6 +232,11 @@ impl Ty {
         }
     }
 
+    /// Whether a value of it is a function or has one inside: it is not compared, shown or written.
+    pub fn holds_function(&self) -> bool {
+        matches!(self, Ty::Func(..)) || self.inside().into_iter().any(Ty::holds_function)
+    }
+
     /// The types written directly inside this one. A brand is not: an id holds no value of what it names.
     pub fn inside(&self) -> Vec<&Ty> {
         match self {

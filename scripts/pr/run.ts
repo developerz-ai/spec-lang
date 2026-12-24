@@ -1,6 +1,6 @@
 // The pull request loop: push, wait, fix what is red, answer the review, push. Usage: bin/pr --help
 import { parseArgs } from "node:util";
-import { gateOf } from "../gate/legs.ts";
+import { gateOf } from "../gate/again.ts";
 import { times } from "../gate/times.ts";
 import { ask, jobLog, named, POLL_MS, pull, reply } from "./gh.ts";
 import { failure, next, type Pull, readable, verdict } from "./state.ts";

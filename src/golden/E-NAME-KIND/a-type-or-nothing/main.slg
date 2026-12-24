@@ -1,0 +1,1 @@
+type Book(title: Text, lent_to: Text | none = none); //~ E-NAME-KIND

@@ -1,0 +1,3 @@
+// A call is found by its arguments, and nobody can say of two functions whether they are one.
+@memo(size: 10)
+fn twice(f: Int -> Int, n: Int) -> Int = f(f(n)); //~ E-TYPE-MISMATCH

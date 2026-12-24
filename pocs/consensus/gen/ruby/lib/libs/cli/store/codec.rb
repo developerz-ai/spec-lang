@@ -12,6 +12,9 @@ module Libs
       # It holds a state the app does not store, or none for one it does. The message is the user's.
       class OtherStates < Malformed; end
 
+      # A run of a task lives that another version of the program began. The message is the user's.
+      class OtherBody < Malformed; end
+
       # The store does not hold this value: an Int past 2^53, or one nested too deep. Reported as `full`.
       class TooLarge < StandardError; end
 
@@ -22,6 +25,8 @@ module Libs
         # The largest magnitude of a stored Int: a constraint of the store carried as a refusal, not a language rule.
         MAX_INT = 2**53
         NEEDS_ESCAPE = /["\\\u0000-\u001F]/
+        # A whole number as `to_s` writes it.
+        WHOLE = /\A(?:0|-?[1-9][0-9]*)\z/
 
         module_function
 
@@ -38,6 +43,9 @@ module Libs
           case type.kind
           when :int, :range then out << integer(value)
           when :text then quote(value, out)
+          # Its nanoseconds have more digits than most readers of JSON keep of a number.
+          when :time then quote(value.to_s, out)
+          when :date, :url then quote(type.words.text(value), out)
           when :bool then out << value.to_s
           when :unit then out << "null"
           when :sum then encode_variant(value, out)
@@ -60,6 +68,8 @@ module Libs
           case type.kind
           when :int, :range then json.is_a?(Integer) && json.abs <= MAX_INT ? json : malformed("integer")
           when :text then json.is_a?(String) ? json : malformed("text")
+          when :time then json.is_a?(String) && json.match?(WHOLE) ? Integer(json, 10) : malformed("time")
+          when :date, :url then (json.is_a?(String) && type.words.read(json)) || malformed(type.kind.to_s)
           when :bool then [true, false].include?(json) ? json : malformed("boolean")
           when :unit then json.nil? ? nil : malformed("null")
           when :sum then decode_variant(type, json)
@@ -69,6 +79,8 @@ module Libs
           when :set then distinct(array(json).map { |item| decode(type.of, item) })
           when :tuple then decode_tuple(type, json)
           when :map then decode_map(type, json)
+          # What a step of a task gave: the journal of an attempt ends with its turn.
+          when :plain, :outcome then malformed("a journal")
           else raise ArgumentError, "a #{type.kind} cannot be kept in a store"
           end
         end

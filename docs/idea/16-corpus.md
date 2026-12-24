@@ -86,9 +86,10 @@ state ratings: Map[Key, Rating];
 state viewers: Map[Id[Item], Set[Id[User]]];
 
 @why("one current opinion per person per item; unseen and absent look alike")
-@on(http.put("/items/{item}/rating"))
+@on(http.post("/items/rate"))
 @access(by in viewers[item])
 @uses(ratings[Key(by, item: item)].write, viewers.read, clock.read)
+@fails(NotFound)
 pub rule rate(by: Id[User], item: Id[Item], vote: Vote) = {
   ratings[Key(by, item: item)] = Rating(vote, at: now());
 }
@@ -112,13 +113,19 @@ test rating_replaces = {
 
 ### B. Lifecycle (cases 4, 5, 12)
 
+<!-- slg
+const boss: Id[User] = Id(1);
+const t1: Token = Token("t1");
+fn admin(by: Id[User]) -> Bool = by == boss;
+@uses(mail.send)
+handler mail { @uses(mail.send) rule send(@pii to: Text, @secret body: Token); }
+handler PretendMail(@pii sent: mut List[Text] = []) = { mail.send(to, body) -> sent.push(to); }
+-->
 ```slg
-use mail;
-
 type Status = Pending | Accepted | Revoked | Expired;
 type Invite(@pii email: Text, @secret token: Token, status: Status = Pending);
 state invites: Map[Id[Invite], Invite];
-state members: Set[Text];
+@pii state members: Set[Text];
 
 @edge(Pending -> Accepted, via: accept)
 @edge(Pending -> Revoked, via: revoke, by: admin)
@@ -145,6 +152,7 @@ pub rule revoke(by: Id[User], id: Id[Invite]) = { invites[id].status = Revoked; 
 @guard(invites[id].status == Pending else Gone)
 pub rule resend(by: Id[User], id: Id[Invite]) = {
   invites[id].token = random.token();
+  invites[id].status = Pending;                          // the week begins again
   mail.send(invites[id].email, body: invites[id].token); // after commit, at least once
 }
 
@@ -164,20 +172,26 @@ test lapses = {
 }
 
 @given(pending)
-test race(t: Trace[accept | revoke | resend | crash]) = {
-  for s in t.states { assert s.members.size <= 1; }
-}
+law one_person_joins(t: Trace[accept | revoke | resend]) = t.states.all(it.members.size <= 1);
 ```
 
 **Goes:** conditional updates, lost-race repair, the expiry poll, outbox. **Stays:** template, transport, who is an admin. **Open:** row 5 below.
 
 ### C. Retention (case 6)
 
+<!-- slg
+use web;
+@uses(blob.delete)
+handler blob {
+  @uses(blob.delete)
+  @fails(Unreachable)
+  task delete(file: Text);
+}
+handler PretendBlob(gone: mut List[Text] = []) = { blob.delete(file) -> gone.push(file); }
+-->
 ```slg
-use files;
-
 entity Notice(at: Time);
-entity Export(file: Blob, at: Time);
+entity Export(file: Text, at: Time);
 
 rule purge(n: Int) = {
   for x in Notice.values.filter(it.at + 90d <= now()).take(n) { Notice.remove(x.id); }
@@ -195,7 +209,7 @@ rule forget(id: Id[Export]) = { Export.remove(id); }
 @why("the file goes first, so a crash leaves a row that still names it")
 @on(every(6h))
 @within(30s, over: stop)
-@uses(blob.delete)
+@uses(blob.delete, Export.write, clock.read)
 task sweep_exports() = {
   for x in Export.values.filter(it.at + 1d <= now()).take(500) {
     blob.delete(x.file) else fail Unreachable;
@@ -203,7 +217,7 @@ task sweep_exports() = {
   }
 }
 
-@given(clock.at(0s), Notice[Id(1)] -> Notice(Id(1), at: 0s))
+@given(clock.at(0s), Notice -> Map(Id(1) -> Notice(Id(1), at: 0s)))
 test keeps_the_young = {
   clock.advance(89d);
   assert Id(1) in Notice;
@@ -240,15 +254,17 @@ fn rebase(base: Int, mine: Int, theirs: Int) -> Option[Int] =
   if theirs == base then Some(mine) else none;
 
 law versions_never_fall(t: Trace[save], id: Id[Doc]) =
-  t.steps.all(id in it.before and id in it.after
-    implies it.after[id].version >= it.before[id].version);
+  t.steps.all(id in it.before.docs and id in it.after.docs
+    implies it.after.docs[id].version >= it.before.docs[id].version);
 ```
 
 **Goes:** version predicate, verdict read, error translation. **Stays:** drag, rendering, the merge rule (integers stand in). **Open:** the client half (row 3). The cross-document guard hides its cost: serialising an owner's writes.
 
 ### E. Provider adapter (case 10)
 
-```slg
+Not source yet: nothing takes a reply apart into rows.
+
+```text
 use http;
 
 type Item(kind: Text, amount: Text, day: Text, code: Text);

@@ -1,7 +1,8 @@
 // The `game` library's runtime for C++ (libs/game/real/cpp): the command line. Four commands; the parameter of
 // the app's `start` rule is a flag of each (`--level <n>`), `draw` and `shot` stop at `--at <tick>`, `shot`
 // writes its picture to `--out <file.png>`.
-#pragma once
+#ifndef LIB_GAME_ARGS_HPP
+#define LIB_GAME_ARGS_HPP
 
 #include <optional>
 #include <string>
@@ -40,3 +41,5 @@ std::string help_text(const rt::meta::App& app);
 std::string bin_of(const rt::meta::App& app);
 
 }  // namespace lib::game
+
+#endif  // LIB_GAME_ARGS_HPP

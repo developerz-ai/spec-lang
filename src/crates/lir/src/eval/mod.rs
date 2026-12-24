@@ -37,5 +37,5 @@ pub use machine::{Env, Flow, Halt, Halted, Machine};
 pub use reach::Around;
 #[cfg(test)]
 pub(crate) use run::run_all_taking;
-pub use run::{CheckOutcome, Status, run_all};
+pub use run::{CheckOutcome, Status, at_the_given, run_all};
 pub use spec_lang_world::Config;

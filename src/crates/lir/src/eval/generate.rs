@@ -11,7 +11,7 @@ use spec_lang_diag::Diag;
 use spec_lang_ir::num::{F64, Ratio, Rounding};
 use spec_lang_ir::{Date, LabelSet, Mentions};
 use spec_lang_syntax::Span;
-use spec_lang_world::{Rng, draw};
+use spec_lang_world::{Rng, Walk, draw};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -70,6 +70,14 @@ fn before<'d, 'l>(
     under: LabelSet,
 ) -> impl Iterator<Item = (&'l DTy, &'d Value<'l>)> {
     drawn.iter().filter(move |(labels, ..)| labels.within(under)).map(|(_, t, v)| (*t, v))
+}
+
+/// Those texts of `drawn` that stand at `Text`, as far as a place under these labels knows them.
+fn texts<'d>(drawn: &'d [(LabelSet, &DTy, Value<'_>)], under: LabelSet) -> impl Iterator<Item = &'d str> {
+    before(drawn, under).filter_map(|(t, v)| match (t, v) {
+        (DTy::Text, Value::Text(x)) => Some(&**x),
+        _ => None,
+    })
 }
 
 impl<'a, 'l> Draw<'a, 'l> {
@@ -269,17 +277,30 @@ impl<'a, 'l> Draw<'a, 'l> {
         if let draw::Drawn::Value(t) = draw::text(self.rng, &self.mentions.ints, &self.mentions.texts) {
             return t;
         }
-        let mut texts = self.around.texts(lir, self.under);
-        if texts.is_empty() {
-            texts.extend(before(&self.drawn, self.under).filter_map(|(t, v)| match (t, v) {
-                (DTy::Text, Value::Text(x)) => Some(&**x),
-                _ => None,
-            }));
+        let mut near = self.around.texts(lir, self.under);
+        if near.is_empty() {
+            near.extend(texts(&self.drawn, self.under));
         }
-        match self.rng.pick(&texts) {
+        match self.rng.pick(&near) {
             Some(t) => draw::like(self.rng, t),
             None => draw::word(self.rng),
         }
+    }
+}
+
+/// A text that a pattern leaves: one of five ways out of sixteen looks for one that is known, and where none fits, as in
+/// the other ways, a walk makes one.
+fn fitting<'l>(m: &Machine<'l>, draw: &mut Draw<'_, 'l>, walk: &Walk) -> Value<'l> {
+    let mut known: Vec<&str> = match draw.rng.below(16) {
+        0..=2 => draw.mentions.texts.iter().map(String::as_str).collect(),
+        3 => draw.around.texts(m.lir, draw.under),
+        4 => texts(&draw.drawn, draw.under).collect(),
+        _ => Vec::new(),
+    };
+    known.retain(|t| walk.takes(t));
+    match draw.rng.pick(&known) {
+        Some(t) => Value::text(t),
+        None => Value::text(&walk.text(draw.rng, &draw.mentions.ints)),
     }
 }
 
@@ -374,6 +395,7 @@ fn base<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
         DTy::Bool => Value::Bool(draw.rng.chance(1, 2)),
         DTy::Int => Value::Int(draw.int(lir)),
         DTy::Text => Value::text(&draw.text(lir)),
+        DTy::Regex => Value::Regex(draw.rng.pick(&lir.patterns).ok_or_else(|| GenError::Exhausted("Regex".into()))?),
         DTy::Url => Value::Url(draw::url(draw.rng, &draw.mentions.urls).as_str().into()),
         DTy::Token => Value::Token(draw.text(lir).as_str().into()),
         DTy::Range { lo, hi, inclusive } => {
@@ -406,6 +428,7 @@ fn base<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
             }
         }
         DTy::List(t) => Value::list(items(m, draw, end, |m, draw| part(m, draw, t))?),
+        DTy::Array(t, n) => Value::list((0..*n).map(|_| part(m, draw, t)).collect::<Result<_, _>>()?),
         DTy::Set(t) => {
             let items = items(m, draw, end, |m, draw| part(m, draw, t))?;
             Value::Set(Rc::new(items.into_iter().collect::<BTreeSet<_>>()))
@@ -415,7 +438,10 @@ fn base<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
             Value::Map(Rc::new(entries.into_iter().collect::<BTreeMap<_, _>>()))
         }
         DTy::Tuple(ts) => Value::Tuple(Rc::new(ts.iter().map(|t| part(m, draw, t)).collect::<Result<_, _>>()?)),
-        DTy::Where(b, _) => part(m, draw, b)?,
+        DTy::Where(b, claim) => match m.walk(*claim) {
+            Some(walk) => fitting(m, draw, &walk),
+            None => part(m, draw, b)?,
+        },
         DTy::Len { of, lo, hi } => match part(m, draw, of)? {
             Value::Text(t) => Value::text(&draw::sized(draw.rng, &t, *lo, *hi)),
             _ => return Err(new_type(ty).into()),
@@ -441,7 +467,7 @@ fn base<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
         }
         // Few, so that two are often one.
         DTy::Id(_) => Value::Id(draw.rng.between(1, 9)),
-        DTy::Regex | DTy::Bytes | DTy::Data | DTy::Func(..) | DTy::Unchecked(_) => return Err(new_type(ty).into()),
+        DTy::Bytes | DTy::Data | DTy::Func(..) | DTy::Unchecked(_) => return Err(new_type(ty).into()),
         DTy::Trace(_) => return Err(GenError::Exhausted("Trace".into())),
     })
 }

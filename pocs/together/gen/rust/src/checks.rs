@@ -849,13 +849,16 @@ pub static TESTS: &[TestDecl<Machine>] = &[
 pub static LAWS: &[LawDecl<Machine>] = &[
     LawDecl {
         name: "together.laws.a_change_follows_what_it_speaks_of",
+        given: &[],
         traced: &[5, 6, 7],
         start: &[5, 6, 7, 8, 9, 10],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE
@@ -864,13 +867,16 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "together.laws.a_desk_is_what_its_person_did",
+        given: &[],
         traced: &[5, 6, 7, 8, 9, 10],
         start: &[5, 6, 7, 8, 9, 10],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE
@@ -879,13 +885,16 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "together.laws.a_text_holds_what_its_changes_say",
+        given: &[],
         traced: &[5, 6, 7, 8, 9, 10],
         start: &[5, 6, 7, 8, 9, 10],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE
@@ -894,13 +903,16 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "together.laws.same_changes_same_text",
+        given: &[],
         traced: &[5, 6, 7, 8, 9, 10],
         start: &[5, 6, 7, 8, 9, 10],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE
@@ -909,13 +921,16 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "together.laws.one_order_for_all",
+        given: &[],
         traced: &[5, 6, 7, 8, 9, 10],
         start: &[5, 6, 7, 8, 9, 10],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE
@@ -924,13 +939,16 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "together.laws.twice_is_once",
+        given: &[],
         traced: &[9],
         start: &[5, 6, 7, 8, 9, 10],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: false,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE
@@ -939,13 +957,16 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "together.laws.what_comes_is_kept",
+        given: &[],
         traced: &[8, 10],
         start: &[5, 6, 7, 8, 9, 10],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: false,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE
@@ -954,13 +975,16 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "together.laws.nothing_waits_for_ever",
+        given: &[],
         traced: &[5, 6, 7, 8, 9, 10],
         start: &[5, 6, 7, 8, 9, 10],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE
@@ -969,13 +993,16 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "together.laws.an_edit_does_what_it_says",
+        given: &[],
         traced: &[5],
         start: &[5, 6, 7, 8, 9, 10],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: false,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE
@@ -984,13 +1011,16 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "together.laws.nothing_typed_is_lost",
+        given: &[],
         traced: &[5, 6, 7, 8, 9, 10],
         start: &[5, 6, 7, 8, 9, 10],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE
@@ -999,13 +1029,16 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "together.laws.undo_leaves_the_others_alone",
+        given: &[],
         traced: &[5, 6, 7, 8, 9, 10],
         start: &[5, 6, 7, 8, 9, 10],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: false,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE
@@ -1014,13 +1047,16 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "together.laws.typed_onward_stays_together",
+        given: &[],
         traced: &[5, 6, 7, 8, 9, 10],
         start: &[5, 6, 7, 8, 9, 10],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE
@@ -1029,13 +1065,16 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "together.laws.typed_backward_stays_together",
+        given: &[],
         traced: &[5, 6, 7, 8, 9, 10],
         start: &[5, 6, 7, 8, 9, 10],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE
@@ -1044,13 +1083,16 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "together.laws.a_tie_goes_to_the_lower_number",
+        given: &[],
         traced: &[5, 6, 7, 8, 9, 10],
         start: &[5, 6, 7, 8, 9, 10],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 1, 2, 3, 4, 7, 9, 11, 12, 13],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[-1, 0, 1, 2, 3, 7, 9],
             ..Mentions::NONE

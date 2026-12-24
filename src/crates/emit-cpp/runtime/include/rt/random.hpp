@@ -1,11 +1,20 @@
 // The numbers of a seed, those of `spec-lang test`: SplitMix64.
-#pragma once
+#ifndef RT_RANDOM_HPP
+#define RT_RANDOM_HPP
 
 #include <cstdint>
 
 #include "rt/int.hpp"
 
 namespace rt {
+
+// The number of lo..=hi that so many random bits are.
+inline Int within(Int lo, Int hi, uint128 bits) {
+  const auto low = static_cast<uint128>(lo.value());
+  // Of the whole of Int it is 2^128, which is 0 here: every number is in it.
+  const uint128 span = static_cast<uint128>(hi.value()) - low + 1;
+  return Int::wide(static_cast<int128>(low + (span == 0 ? bits : bits % span)));
+}
 
 class Rng {
  public:
@@ -28,11 +37,7 @@ class Rng {
   // The same, with two draws also where there is one number to draw.
   Int within(Int lo, Int hi) {
     const uint128 high = next();
-    const uint128 r = (high << 64) | next();
-    const auto low = static_cast<uint128>(lo.value());
-    // Of the whole of Int it is 2^128, which is 0 here: every number is in it.
-    const uint128 span = static_cast<uint128>(hi.value()) - low + 1;
-    return Int::wide(static_cast<int128>(low + (span == 0 ? r : r % span)));
+    return rt::within(lo, hi, (high << 64) | next());
   }
   bool chance(std::uint64_t num, std::uint64_t den) {
     return below(den) < num;
@@ -47,3 +52,5 @@ class Rng {
 };
 
 }  // namespace rt
+
+#endif  // RT_RANDOM_HPP

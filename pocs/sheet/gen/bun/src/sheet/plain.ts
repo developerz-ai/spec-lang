@@ -10,9 +10,8 @@ import * as value from "./value.ts";
 
 /** fn readers (sheet/plain.slg:15): for each block that is read, the cells that read it */
 export function readers(cells: rt.OrdMap<cell.Cell, content.Content>): rt.OrdMap<cell.Block, rt.OrdSet<cell.Cell>> {
-  let found: rt.OrdMap<cell.Block, rt.OrdSet<cell.Cell>> = rt.check(
-    rt.map(cell.Block, rt.set(cell.Cell)),
-    rt.OrdMap.empty<cell.Block, rt.OrdSet<cell.Cell>>(cell.Block),
+  let found: rt.OrdMap<cell.Block, rt.OrdSet<cell.Cell>> = rt.OrdMap.empty<cell.Block, rt.OrdSet<cell.Cell>>(
+    cell.Block,
   );
   for (const at of cells.keys()) {
     for (const b of blocksOf(cells.at(at))) {
@@ -27,12 +26,9 @@ export function readers(cells: rt.OrdMap<cell.Cell, content.Content>): rt.OrdMap
 
 /** fn reads (sheet/plain.slg:24): which cells each cell reads, of those that hold anything */
 export function reads(cells: rt.OrdMap<cell.Cell, content.Content>): rt.OrdMap<cell.Cell, rt.OrdSet<cell.Cell>> {
-  let found: rt.OrdMap<cell.Cell, rt.OrdSet<cell.Cell>> = rt.check(
-    rt.map(cell.Cell, rt.set(cell.Cell)),
-    rt.OrdMap.empty<cell.Cell, rt.OrdSet<cell.Cell>>(cell.Cell),
-  );
+  let found: rt.OrdMap<cell.Cell, rt.OrdSet<cell.Cell>> = rt.OrdMap.empty<cell.Cell, rt.OrdSet<cell.Cell>>(cell.Cell);
   for (const at of cells.keys()) {
-    let those: rt.OrdSet<cell.Cell> = rt.check(rt.set(cell.Cell), rt.OrdSet.empty(cell.Cell));
+    let those: rt.OrdSet<cell.Cell> = rt.OrdSet.empty(cell.Cell);
     for (const b of blocksOf(cells.at(at))) {
       for (const to of cells.keys().filter((it: cell.Cell) => cell.holds(b, it))) {
         those = those.insert(to);
@@ -66,13 +62,10 @@ export function worth(c: content.Content, sight: rt.OrdMap<cell.Cell, value.Valu
 /** fn values (sheet/plain.slg:47): first what goes in a circle, then, time after time, whatever reads only cells that are known */
 export function values(cells: rt.OrdMap<cell.Cell, content.Content>): rt.OrdMap<cell.Cell, value.Value> {
   const known = reads(cells);
-  let found: rt.OrdMap<cell.Cell, value.Value> = rt.check(
-    rt.map(cell.Cell, value.Value),
-    rt.OrdMap.empty<cell.Cell, value.Value>(cell.Cell),
-  );
+  let found: rt.OrdMap<cell.Cell, value.Value> = rt.OrdMap.empty<cell.Cell, value.Value>(cell.Cell);
   for (const at of cells.keys()) {
     const way = circle.through(at, known);
-    if (BigInt(way.length) > 0n) {
+    if (way.length > 0) {
       found = found.set(at, value.Value.make("Bad", [value.Trouble.make("Circle", [way])]));
     }
   }

@@ -1,0 +1,4 @@
+// What is kept takes memory.
+@alloc(none)
+@memo(size: 10) //~ E-NOTE-CLASH
+fn square(n: Int) -> Int = n * n;

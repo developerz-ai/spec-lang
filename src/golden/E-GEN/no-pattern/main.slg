@@ -1,0 +1,4 @@
+// A pattern that a check takes is one of those the program writes, and this one writes none.
+test whatever_the_pattern(r: Regex, t: Text) = { //~ E-GEN
+  assert t.matches(r) or not t.matches(r);
+}

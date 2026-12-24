@@ -21,6 +21,9 @@ export class BoundedType<T> extends Type<T> {
     if (this.range.has(v)) return this.range.of.conform(v);
     return `${this.show(v)} is not in ${this.range}`;
   }
+  override bare(): Type {
+    return this.range.of.bare();
+  }
 }
 
 /** `lo..=hi` or `lo..<hi` as a value, over any type with an order. */
@@ -79,6 +82,9 @@ export class SizedType<T extends Sized> extends Type<T> {
     const size = sizeOf(v);
     if (size < this.least || size > this.most) return `a size of ${size} is not in ${this.least}..=${this.most}`;
     return this.of.conform(v);
+  }
+  override bare(): Type {
+    return this.of.bare();
   }
 }
 

@@ -83,8 +83,10 @@ impl Session {
         let mut reply = match &asked.request {
             None => self.stand(project),
             Some(request) => {
+                // What mends one error of several is worth keeping, though the program does not check yet.
+                let mends = !request.rewrites.is_empty() && project.check(&self.unwritten()).is_err();
                 let edited = self.edit(project, request, config, store);
-                if asked.write && edited.accepted() {
+                if asked.write && (edited.accepted() || mends && !matches!(edited.came, Came::Refused(_))) {
                     match self.write(project) {
                         Ok(()) => edited.reply(true.into()),
                         Err(why) => Reply::lost("edit", &why),

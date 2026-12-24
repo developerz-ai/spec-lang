@@ -24,11 +24,9 @@ pub trait Pairs: Program {
     fn ids(&self) -> u64 {
         0
     }
-    /// A call from outside, and the step that it is.
+    /// A call that is drawn, and the step that it is.
     fn step(&mut self, event: Self::Event, run: &mut Executed<Self>) -> Result<(), Note> {
-        let reply = self.call(&event).map_err(|h| Note::of(&h))?;
-        run.push(event, reply, 0, self.world().clone());
-        Ok(())
+        super::law::step(self, event, run)
     }
 }
 
@@ -58,7 +56,7 @@ struct Side<P: Pairs> {
 
 impl<P: Pairs> Side<P> {
     fn at(m: P, chances: Chances) -> Self {
-        let run = Executed::at(m.world().clone());
+        let run = Executed::at(m.world().clone(), m.clock());
         Side { m, chances, run }
     }
 
@@ -80,7 +78,7 @@ impl<P: Pairs> Side<P> {
         self.run.stopped.is_none()
     }
 
-    fn draw(&mut self, rng: &mut Rng, law: &LawDecl<P>, rules: &[usize]) -> Result<P::Event, Note> {
+    fn draw(&mut self, rng: &mut Rng, law: &LawDecl<P>, rules: &[usize]) -> Result<Option<P::Event>, Note> {
         random_event(&mut self.m, rng, &law.mentions, rules)
     }
 }
@@ -117,7 +115,8 @@ pub fn runs<P: Pairs>(m: P, rng: &mut Rng, law: &LawDecl<P>, steps: u32, seed: u
     let mut first = Side::at(m.clone(), chances);
     for _ in 0..steps {
         match first.draw(rng, law, law.traced) {
-            Ok(event) => {
+            Ok(None) => break,
+            Ok(Some(event)) => {
                 if !first.call(event) {
                     break;
                 }
@@ -133,7 +132,7 @@ pub fn runs<P: Pairs>(m: P, rng: &mut Rng, law: &LawDecl<P>, steps: u32, seed: u
     let mut ends = vec![(0, 0)];
     'run: for (at, place) in places(rng, first.steps().len()).into_iter().enumerate() {
         for _ in 0..place.own {
-            let own = second.draw(rng, law, law.traced)?;
+            let Some(own) = second.draw(rng, law, law.traced)? else { continue };
             // The order in which what a call causes would come.
             rng.next_u64();
             let goes_on = second.call(own);
@@ -158,7 +157,7 @@ pub fn runs<P: Pairs>(m: P, rng: &mut Rng, law: &LawDecl<P>, steps: u32, seed: u
 }
 
 /// The call with one of its arguments taken from another call of its rule, drawn where the second run is; `None` when it
-/// has none.
+/// has none, or when there is no other call there.
 fn changed<P: Pairs>(
     second: &mut Side<P>,
     rng: &mut Rng,
@@ -170,5 +169,5 @@ fn changed<P: Pairs>(
         return Ok(None);
     }
     let other = second.draw(rng, law, &[rule])?;
-    Ok(Some(P::with_argument(event.clone(), other, rng.count(args as u64))))
+    Ok(other.map(|other| P::with_argument(event.clone(), other, rng.count(args as u64))))
 }

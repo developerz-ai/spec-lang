@@ -137,7 +137,7 @@ impl Shelf {
     }
 
     /// `Range`: a type that no page of the language is about is what a value of it has.
-    fn members_of(&self, ty: &str) -> Option<Page> {
+    pub(super) fn members_of(&self, ty: &str) -> Option<Page> {
         let sources = self.libraries.iter().flat_map(|l| &l.sources);
         let mut rows = sources.flat_map(|s| s.tree.decls.iter().filter(|d| is_members(d)).map(move |d| (s, d)));
         let (source, decl) = rows.find(|(_, d)| d.name.name == ty)?;

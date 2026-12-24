@@ -14,9 +14,10 @@ use crate::interp::DEFAULT_BUDGET;
 use crate::machine::Installed;
 use crate::value::Value;
 use crate::world::World;
-use spec_lang_ir::{CmpOp, DeclRef, HandlerId};
+use spec_lang_ir::{CmpOp, DeclRef, HandlerId, Program, RuleDecl};
 use spec_lang_syntax::Span;
 use std::cell::{Cell, RefCell};
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -170,7 +171,7 @@ impl Meter {
 /// What one interpreter may still spend.
 #[derive(Debug)]
 pub(crate) struct Fuel {
-    pub(crate) left: u64,
+    pub(crate) left: Cell<u64>,
     pub(crate) full: u64,
     meters: [Option<Meter>; 2],
 }
@@ -180,13 +181,23 @@ impl Fuel {
     pub(crate) fn of(watch: Option<&Watch>) -> Fuel {
         let full = watch.map_or(DEFAULT_BUDGET, |w| w.meter.left().min(w.meter.allowed.each).min(DEFAULT_BUDGET));
         let meters = [watch.map(|w| w.meter.clone()), watch.and_then(|w| w.beside.borrow().clone())];
-        Fuel { left: full, full, meters }
+        Fuel { left: Cell::new(full), full, meters }
+    }
+
+    /// `false`, and nothing is spent, where there is not so much.
+    #[inline]
+    pub(crate) fn spend(&self, steps: u64) -> bool {
+        let left = self.left.get().checked_sub(steps);
+        left.is_some_and(|left| {
+            self.left.set(left);
+            true
+        })
     }
 }
 
 impl Drop for Fuel {
     fn drop(&mut self) {
-        let took = self.full - self.left;
+        let took = self.full - self.left.get();
         for meter in self.meters.iter().flatten() {
             meter.spent.fetch_add(took, Ordering::Relaxed);
             meter.most.fetch_max(took, Ordering::Relaxed);
@@ -370,6 +381,20 @@ impl Came {
     pub fn but(mut self, text: Option<Span>) -> Came {
         self.choices.retain(|at, _| text.is_none_or(|text| !is_in(*at, text)));
         self
+    }
+
+    /// The program's own `fn`s and rules that ran, the one that was called last first: what is wrong at the end of a run
+    /// is seldom far from there.
+    pub fn reached(&self, p: &Program) -> Vec<DeclRef> {
+        let last = |d: DeclRef| {
+            let rule = if let DeclRef::Rule(r) = d { Some(p.rule(r)) } else { None };
+            let clauses = rule.into_iter().flat_map(RuleDecl::clauses).map(|(_, g)| g.cond.span);
+            let places = std::iter::once(p.info(d).name_span).chain(clauses);
+            places.filter_map(|at| Some(self.choices.get(&place(at))?.last)).max()
+        };
+        let mut called: Vec<(Reverse<u64>, DeclRef)> = p.own().filter_map(|d| Some((Reverse(last(d)?), d))).collect();
+        called.sort_by_key(|(last, _)| *last);
+        called.into_iter().map(|(_, d)| d).collect()
     }
 
     /// This and what another run came to.

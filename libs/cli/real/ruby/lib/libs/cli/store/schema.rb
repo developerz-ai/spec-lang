@@ -9,52 +9,15 @@ require_relative "codec"
 module Libs
   module Cli
     module Store
-      # The whole store: one line of JSON, `{"version":1,...}`, then every state the app stores: those that are not
-      # collections first, then the collections, each in declared order.
-      # A store is readable when it is that shape, every value is of its state's type, and every law of the
-      # program that speaks of single states (`t.states.all(w => p)`) holds on it: a file the rules could not
-      # have written is refused.
-      class Schema
-        VERSION = 1
-
-        def initialize(program, app)
-          @program = program
-          states = program.states.select { |state| app.stored.key?(state.name) }
-          collections, values = states.partition { |state| %i[map set list].include?(Codec.base(state.type).kind) }
-          @fields = (values + collections).to_h { |state| [app.stored.fetch(state.name), state] }
-          @laws = program.laws.select(&:binds_stored)
+      # Some states as members of an object, each by its key: those that are not collections first, then the
+      # collections, each in declared order.
+      class Layout
+        def initialize(states)
+          collections, values = states.partition { |_, state| %i[map set list].include?(Codec.base(state.type).kind) }
+          @fields = (values + collections).to_h
         end
 
-        def initial = @program.initial_world
-
-        # Store text (tagged UTF-8, not yet checked) to the world.
-        def decode(text)
-          json = JsonReader.parse(text)
-          Codec.malformed("version") unless json.is_a?(Hash) && json["version"] == VERSION
-          same_states(json.keys - ["version"])
-          values = @fields.to_h { |key, state| [state.member, Codec.decode(state.type, json.fetch(key))] }
-          lawful(initial.with(**values))
-        rescue JsonReader::Invalid, Spec::Stop, Spec::Failure => e
-          raise Malformed, e.message
-        end
-
-        # The world to its one canonical line.
-        def encode(world)
-          out = String.new(capacity: 256, encoding: Encoding::UTF_8)
-          out << '{"version":' << VERSION.to_s
-          @fields.each do |key, state|
-            out << ","
-            Codec.quote(key, out)
-            out << ":"
-            Codec.encode(state.type, world.public_send(state.member), out)
-          end
-          out << "}\n"
-          raise TooLarge unless JsonReader.readable?(out)
-
-          out
-        end
-
-        private
+        def without(keys) = Layout.new(@fields.except(*keys))
 
         # Another app of the program wrote it, or another version of this one, if the keys are not the app's own.
         def same_states(keys)
@@ -65,11 +28,81 @@ module Libs
           raise OtherStates, "no state #{Codec.quote(missing, +"")}" if missing
         end
 
+        # The value of each state, by its member of the world.
+        def decode(json) = @fields.to_h { |key, state| [state.member, Codec.decode(state.type, json.fetch(key))] }
+
+        # Each state after a comma.
+        def encode(world, out)
+          @fields.each do |key, state|
+            out << ","
+            Codec.quote(key, out)
+            out << ":"
+            Codec.encode(state.type, world.public_send(state.member), out)
+          end
+        end
+      end
+
+      # The whole store: one line of JSON, `{"version":1,...}`, then every state the app stores.
+      # A store is readable when it is that shape, every value is of its state's type, and every law of the
+      # program that speaks of single states (`t.states.all(w => p)`) holds on it: a file the rules could not
+      # have written is refused.
+      class Schema
+        VERSION = 1
+
+        attr_reader :layout
+
+        def initialize(program, app)
+          @program = program
+          states = program.states.select { |state| app.stored.key?(state.name) }
+          @layout = Layout.new(states.to_h { |state| [app.stored.fetch(state.name), state] })
+          @laws = program.laws.select(&:binds_stored)
+        end
+
+        def initial = @program.initial_world
+
+        # Store text (tagged UTF-8, not yet checked) to the world.
+        def decode(text)
+          Schema.reading do
+            json = Schema.members(text)
+            @layout.same_states(json.keys)
+            lawful(initial.with(**@layout.decode(json)))
+          end
+        end
+
+        # The world to its one canonical line.
+        def encode(world) = Schema.document { |out| @layout.encode(world, out) }
+
+        # The world, when every law that a stored one must meet holds on it.
         def lawful(world)
           trace = Spec::Trace.new(steps: [], states: [world])
           held = Spec.on(Spec::Machine.new(@program, world)) { @laws.all? { |law| law.body.call(trace) == true } }
           Codec.malformed("law") unless held
           world
+        end
+
+        # What the text holds beside its version.
+        def self.members(text)
+          json = JsonReader.parse(text)
+          Codec.malformed("version") unless json.is_a?(Hash) && json["version"] == VERSION
+          json.except("version")
+        end
+
+        # Whatever stops the block, the text is no world of the program.
+        def self.reading
+          yield
+        rescue JsonReader::Invalid, Spec::Stop, Spec::Failure => e
+          raise Malformed, e.message
+        end
+
+        # One line with what the block writes, each member after a comma.
+        def self.document
+          out = String.new(capacity: 256, encoding: Encoding::UTF_8)
+          out << '{"version":' << VERSION.to_s
+          yield out
+          out << "}\n"
+          raise TooLarge unless JsonReader.readable?(out)
+
+          out
         end
       end
     end

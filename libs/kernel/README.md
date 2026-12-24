@@ -21,7 +21,7 @@ The suite is `spec-lang test libs/kernel/tests`.
 
 ## Limits
 
-- The engine runs all of it; the LIR and the printers refuse a layout, an `Atomic` and a value parameter, the printers an owned value too, so no chip has seen this library yet.
+- The engine runs all of it. The LIR and the printers refuse a layout and an `Atomic`, the printers an owned value too, so no chip has seen this library yet.
 - To the engine one core runs, one step after the other. That the orders in `Ring` are enough on a chip that reorders is `assumed`.
 - A register is a `u8` to `u64`, or one with a sign. Fields of bits, and a layout that is no device, are `E-UNSUPPORTED`.
 - Nothing asks yet whether interrupts are off where a rule says `irq.off`.

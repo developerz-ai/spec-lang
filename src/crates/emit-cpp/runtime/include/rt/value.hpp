@@ -1,8 +1,10 @@
 // The values of spec-lang in C++: Unit, Text, Option, the ordered collections, ranges, failures, and `show`.
 // Equality is structural and `<=>` is the language's value order: false < true, numbers by value, Text by
 // code point, records field by field, sums by declared variant then fields, collections as their sequences.
-#pragma once
+#ifndef RT_VALUE_HPP
+#define RT_VALUE_HPP
 
+#include <array>
 #include <compare>
 #include <concepts>
 #include <cstddef>
@@ -31,6 +33,9 @@ inline constexpr Unit unit{};
 using Text = std::string;
 template <class T>
 using List = std::vector<T>;
+// `Array[T, n]`: its items lie in the value itself.
+template <class T, std::size_t n>
+using Array = std::array<T, n>;
 template <class T>
 using Set = std::set<T>;
 template <class K, class V>
@@ -138,6 +143,8 @@ template <class T>
 Text show(const Box<T>& value);
 template <class T>
 Text show(const std::vector<T>& value);
+template <class T, std::size_t n>
+Text show(const std::array<T, n>& value);
 template <class T>
 Text show(const std::set<T>& value);
 template <class K, class V>
@@ -175,6 +182,10 @@ Text show(const Box<T>& value) {
 }
 template <class T>
 Text show(const std::vector<T>& value) {
+  return detail::joined("[", value, "]", [](const T& x) { return show(x); });
+}
+template <class T, std::size_t n>
+Text show(const std::array<T, n>& value) {
   return detail::joined("[", value, "]", [](const T& x) { return show(x); });
 }
 template <class T>
@@ -222,10 +233,16 @@ class Dyn {
     requires(!std::same_as<std::decay_t<T>, Dyn>)
   explicit Dyn(T value) : held_(std::make_shared<Holder<std::decay_t<T>>>(std::move(value))) {}
 
+  // The value as a `T`, or null when it is of another type.
+  template <class T>
+  const T* get_if() const {
+    const auto* holder = dynamic_cast<const Holder<T>*>(held_.get());
+    return holder == nullptr ? nullptr : &holder->value;
+  }
   // The value as a `T`; stops E-TYPE-MISMATCH when it is of another type.
   template <class T>
   const T& as() const {
-    if (const auto* h = dynamic_cast<const Holder<T>*>(held_.get())) return h->value;
+    if (const T* value = get_if<T>()) return *value;
     throw Stop{"E-TYPE-MISMATCH", "a value of another type than the one asked for"};
   }
 
@@ -443,16 +460,35 @@ struct Step {
   }
 };
 
+// What comes after the last step of a trace when nobody calls any more and nothing goes wrong. Only `eventually` and
+// `within` see it (rt/moment.hpp). An empty one says that nobody looked.
+template <class World>
+struct Tail {
+  // The world after each thing that happened.
+  std::vector<World> worlds = {};
+  // All that happens before this time is in `worlds`.
+  Int end = {};
+  // Nothing happens any more that would change anything.
+  bool rest = false;
+};
+
 template <class World>
 struct Trace {
   std::vector<Step<World>> steps;
   // The start world, then the world after each step.
   std::vector<World> states;
-  friend std::strong_ordering operator<=>(const Trace&, const Trace&) = default;
-  friend bool operator==(const Trace&, const Trace&) = default;
+  Tail<World> tail = {};
+  friend std::strong_ordering operator<=>(const Trace& a, const Trace& b) {
+    return std::tie(a.steps, a.states) <=> std::tie(b.steps, b.states);
+  }
+  friend bool operator==(const Trace& a, const Trace& b) {
+    return a.steps == b.steps && a.states == b.states;
+  }
   friend Text show(const Trace& t) {
     return "<trace of " + std::to_string(t.steps.size()) + " steps>";
   }
 };
 
 }  // namespace rt
+
+#endif  // RT_VALUE_HPP

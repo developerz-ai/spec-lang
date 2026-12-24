@@ -1,0 +1,8 @@
+{
+  "spec-lang": {
+    "command": "spec-lang",
+    "args": ["lsp"],
+    "extensionToLanguage": { ".slg": "slg" },
+    "diagnostics": false
+  }
+}

@@ -5,6 +5,7 @@ use crate::names::string_literal;
 use crate::out::Out;
 use crate::plan::{PATTERNS, Plan};
 use spec_lang_diag::Diag;
+use spec_lang_lir::Automaton;
 
 const PATH: &str = "src/patterns.ts";
 
@@ -16,21 +17,19 @@ pub fn patterns_file(plan: &Plan<'_>) -> Option<Result<Printed, Vec<Diag>>> {
     let mut out = Out::new(plan, PATH, ": its patterns, each as a table that reads a text once.", None);
     let new = out.rt("Pattern");
     for (i, p) in plan.lir.patterns.iter().enumerate() {
-        let table = &p.automaton;
-        let classes = table.classes.iter().map(|(first, last, class)| format!("[{first}, {last}, {class}]"));
-        let next = table.next.iter().map(|states| format!("[{}]", join(states.iter())));
-        let ends = table.accept.iter().enumerate().filter(|(_, ends)| **ends).map(|(state, _)| state);
         out.file.blank();
-        out.file.line(format!(
-            "export const {} = new {new}({i}, {}, [{}], [{}], [{}]);",
-            name(i),
-            string_literal(&p.text),
-            join(classes),
-            join(next),
-            join(ends)
-        ));
+        let (text, table) = (string_literal(&p.text), table(&p.automaton));
+        out.file.line(format!("export const {} = new {new}({i}, {text}, {table});", name(i)));
     }
     Some(out.finish())
+}
+
+/// The classes, the next states and the states a text may end in.
+pub fn table(of: &Automaton) -> String {
+    let classes = of.classes.iter().map(|(first, last, class)| format!("[{first}, {last}, {class}]"));
+    let next = of.next.iter().map(|states| format!("[{}]", join(states.iter())));
+    let ends = of.accept.iter().enumerate().filter(|(_, ends)| **ends).map(|(state, _)| state);
+    format!("[{}], [{}], [{}]", join(classes), join(next), join(ends))
 }
 
 fn join<T: ToString>(items: impl Iterator<Item = T>) -> String {

@@ -151,8 +151,12 @@ Committing output bends "generated software is a build output". The framework's 
 
 A foreign binding is one line, and its evidence starts at `assumed`:
 
+<!-- slg
+type Member(admin: Bool);
+type Org(name: Text);
+-->
 ```slg
-fn administers(by: Id[orgs.Member], org: Id[orgs.Org]) -> Bool = foreign ts "@postly/core#mayAdministerOrg";
+fn administers(by: Id[Member], org: Id[Org]) -> Bool = foreign ts "@postly/core#mayAdministerOrg";
 ```
 
 Generated code must pass the app's own lint guards with no exemption.
@@ -196,6 +200,20 @@ bunx spec-lang land webhooks            # hashes match, then x verify with the l
 
 The edit adds `enabled_at: Option[Time] = none` to `Endpoint`, adds `enable` to the app's `http:` list, and:
 
+<!-- slg
+use errors;
+use web;
+type Org(name: Text);
+type Member(org: Id[Org], admin: Bool);
+state members: Map[Id[Member], Member];
+entity Endpoint(org: Id[Org], disabled: Option[Text] = none, enabled_at: Option[Time] = none);
+error NoEndpoint(id: Id[Endpoint]) = "no webhook endpoint {id} in the acting member's org";
+const acme: Id[Org] = Id(1);
+const ada: Id[Member] = Id(1);
+const bruno: Id[Member] = Id(2);
+const hook: Id[Endpoint] = Id(1);
+fn administers(by: Id[Member], org: Id[Org]) -> Bool = by in members and members[by] == Member(org, admin: true);
+-->
 ```slg
 @status(429)
 @fix("call enable again after {retry_at}")
@@ -204,27 +222,29 @@ error EnableTooSoon(id: Id[Endpoint], retry_at: Time) =
 
 @why("an owner who fixed the receiver should not wait for support, and should not flap it")
 @uses(Endpoint[id].write, clock.read)
-@access(administers(by, org) else Forbidden)
-@guard(id in Endpoint and Endpoint[id].org == org else NotFound(id))
-pub rule enable(by: Id[orgs.Member], org: Id[orgs.Org], id: Id[Endpoint]) -> Id[Endpoint] = {
+@access(administers(by, org: org) else Forbidden)
+@guard(id in Endpoint and Endpoint[id].org == org else NoEndpoint(id))
+@fails(EnableTooSoon)
+pub rule enable(by: Id[Member], org: Id[Org], id: Id[Endpoint]) = {
   match Endpoint[id].enabled_at {
     Some(t) => { if t + 1h > now() { fail EnableTooSoon(id, retry_at: t + 1h); } }
     none => {}
   }
   Endpoint[id].disabled = none;
   Endpoint[id].enabled_at = Some(now());
-  return id;
 }
 
-@given(orgs.seeded, posts.one_published)
+@given(
+  members -> Map(ada -> Member(acme, admin: true), bruno -> Member(acme, admin: false)),
+  Endpoint -> Map(hook -> Endpoint(hook, org: acme, disabled: Some("10 consecutive failures"))),
+)
 test enable_is_rate_limited = {
-  let e = add(orgs.ada, org: orgs.acme, url: HOOK);
-  for i in 1..=DISABLE_AFTER { record(e.id, post: posts.hello, attempt: i, out: Failed("gone"), took: 1s); }
-  enable(orgs.ada, org: orgs.acme, id: e.id) -> e.id;
-  enable(orgs.ada, org: orgs.acme, id: e.id) -> fail EnableTooSoon;
+  enable(ada, org: acme, id: hook);
+  assert Endpoint[hook].disabled == none;
+  enable(ada, org: acme, id: hook) -> fail EnableTooSoon;
   clock.advance(1h);
-  enable(orgs.ada, org: orgs.acme, id: e.id) -> e.id;
-  enable(orgs.bruno, org: orgs.acme, id: e.id) -> fail Forbidden;
+  enable(ada, org: acme, id: hook);
+  enable(bruno, org: acme, id: hook) -> fail Forbidden;
 }
 ```
 

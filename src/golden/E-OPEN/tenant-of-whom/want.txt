@@ -1,0 +1,10 @@
+parse   ok       1 file
+check   error    1 error
+  error[E-OPEN]: whose rows of `Note` the caller of `all` may have: more than one place says it
+    --> <dir>/main.slg:4:1-4:13  in main.all
+    |
+  4 | @tenant(org) //~ E-OPEN
+    | ^^^^^^^^^^^^
+     = option: those of `users[by].home`: insert `fn orgs_of(by: Id[User]) -> Set[Id[Org]] = Set(users[by].home);` at 4:1; insert `, of: orgs_of` at 4:12
+     = option: those of `users[by].host`: insert `fn orgs_of(by: Id[User]) -> Set[Id[Org]] = Set(users[by].host);` at 4:1; insert `, of: orgs_of` at 4:12
+     = a `fn` says it: `@tenant(org, of: theirs)`, with `fn theirs(by: Id[User]) -> Set[Id[Org]]`

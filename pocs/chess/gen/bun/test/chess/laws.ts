@@ -20,11 +20,11 @@ export function aMoveAndItsTakingBackIsNothing(w: World, n: bigint, pick: bigint
   const p = rt.at(walk.near(), n);
   game.setUp(w, p);
   const may = game.choices(w);
-  if (BigInt(may.length) > 0n) {
+  if (may.length > 0) {
     game.play(w, rt.at(may, rt.mod(pick, BigInt(may.length))));
     game.takeBack(w);
   }
-  check.assert(rt.equal(w.current, p) && BigInt(w.past.length) === 0n);
+  check.assert(rt.equal(w.current, p) && w.past.length === 0);
   return null;
 }
 
@@ -38,7 +38,7 @@ export function noLegalMoveIsLeftOut(_w: World, n: bigint, pick: bigint, any_: m
       moves.tries(p).filter((it: moves.Move) => moves.allowed(p, it)),
     ),
   );
-  check.assert(moves.stuck(p) === (BigInt(may.length) === 0n));
+  check.assert(moves.stuck(p) === (may.length === 0));
   check.assert(moves.allowed(p, any_) === rt.contains(may, any_));
   const turned = chessPosition.Position.with(p, { turn: board.other(p.turn), passed: rt.none });
   check.assert(!moves.tries(turned).some((it: moves.Move) => moves.allowed(p, it)));
@@ -64,7 +64,7 @@ export function onlyKnightsJump(_w: World, n: bigint, pick: bigint): null {
 export function aManTakesWhatItAttacks(_w: World, n: bigint, pick: bigint): null {
   const p = walk.wander(n, pick);
   const goes = moves.tries(p).map((it: moves.Move) => it.to);
-  for (const s of p.board.keys().filter((it: bigint) => !rt.equal(p.board.at(it).side, p.turn))) {
+  for (const s of p.board.keys().filter((it: bigint) => p.board.at(it).side.kind !== p.turn.kind)) {
     check.assert(board.attacked(p.board, s, p.turn) === goes.includes(s));
   }
   return null;
@@ -93,7 +93,7 @@ export function textsSayOneThing(_w: World, n: bigint, pick: bigint): null {
   for (const rivals of rt
     .groupBy(may, (it: moves.Move) => it.to, rt.int)
     .values()
-    .filter((it: readonly moves.Move[]) => BigInt(it.length) > 1n)) {
+    .filter((it: readonly moves.Move[]) => it.length > 1)) {
     const said = rivals.map((it: moves.Move) => notation.said(p, may, it));
     check.assert(rt.equal(rt.distinct(said, rt.text), said));
   }

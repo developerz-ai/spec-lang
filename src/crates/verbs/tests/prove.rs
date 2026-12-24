@@ -39,3 +39,25 @@ fn a_line_about_an_instance_changes_with_what_it_is_made_of() {
     let of_type = hashes("instance-type", &of(2, 8));
     assert!(first[item] != of_type[item] && first[number] == of_type[number]);
 }
+
+/// A proof of a law speaks of every rule that leads to a world of its traces, and of the laws it leans on.
+#[test]
+fn a_line_about_a_law_changes_with_its_rules_and_the_laws_it_leans_on() {
+    let of = |guard: u32, most: u32, other: &str| {
+        format!(
+            "state n: Int = 0;\nstate m: Int = 0;\n\
+             @uses(n.write)\n@guard(n < {guard} else Full)\npub rule up() = {{ n = n + 1; }}\n\
+             fn unused(a: Int) -> Int = {other};\n\
+             law low(t: Trace[up]) = t.states.all(s => s.n <= {most});\n\
+             law near(t: Trace[up]) = t.steps.all(it.after.n <= 20 and it.before.m == it.after.m);\n"
+        )
+    };
+    let first = hashes("law", &of(9, 9, "a"));
+    assert_eq!(first, hashes("law-again", &of(9, 9, "a")));
+    let rule = hashes("law-rule", &of(8, 9, "a"));
+    assert!(first["m.low"] != rule["m.low"] && first["m.near"] != rule["m.near"]);
+    // `near` holds of a world that `low` allows.
+    let law = hashes("law-law", &of(9, 10, "a"));
+    assert!(first["m.low"] != law["m.low"] && first["m.near"] != law["m.near"]);
+    assert_eq!(first, hashes("law-other", &of(9, 9, "a + 1")));
+}

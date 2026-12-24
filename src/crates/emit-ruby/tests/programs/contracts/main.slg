@@ -1,0 +1,42 @@
+// A `@post` behind a body that returns early, an `old(..)` that fails, and a rule that breaks its own `@pre`.
+
+state left: 0..=9 = 5;
+state seen: List[Int] = [];
+
+@post(result >= 0, result == 0 or xs.contains(result))
+fn first_above(xs: List[Int], least: Int) -> Int = {
+  for x in xs {
+    if x > least { return x; }
+  }
+  return 0;
+}
+
+@post(result == old(seen[0]))
+rule first_seen() -> Int = {
+  if seen.size == 0 { seen.push(1); }
+  return seen[0];
+}
+
+@pre(n > 0)
+rule count_down(n: 0..=2) = {
+  left = n;
+  count_down(n - 1);
+}
+
+test it_returns_early = {
+  assert first_above([1, 5, 9], least: 4) == 5;
+  assert first_above([-3, -2], least: 4) == 0;
+}
+
+test there_was_none_before = {
+  first_seen() -> 1;
+}
+
+@given(seen -> [7])
+test there_was_one = {
+  first_seen() -> 7;
+}
+
+// The first call that a trace makes is drawn; the one after it is the body's own.
+law a_body_owes_its_own_pre(t: Trace[count_down]) =
+  t.states.all(s => s.left <= 9);

@@ -1,0 +1,99 @@
+// types-patterns-in-lambdas pins: a parameter of a lambda may be a pattern that every value fits, a tuple or a record,
+// `_` and names in it at any depth, beside parameters that are names, before an expression and before a block. `(a, b) => ..`
+// takes two arguments, `((a, b)) => ..` one that is a pair.
+
+type Line(sku: Text, qty: Int, cents: Int);
+type Placed(at: (Int, Int), line: Line);
+
+@cases(([1, 2, 3], [4, 5, 6]) -> 32, ([], []) -> 0)
+@fails(Uneven)
+pub fn dot(xs: List[Int], ys: List[Int]) -> Int = xs.zip(ys).map(((x, y)) => x * y).sum();
+
+@cases([((1, 2), 3), ((4, 5), 6)] -> [-3, 12], [] -> [])
+pub fn inside(ps: List[((Int, Int), Int)]) -> List[Int] = ps.map((((a, b), c)) => a * b - c - 2);
+
+@cases([("a", 2), ("b", 3), ("a", 5)] -> Map("a" -> 7, "b" -> 3))
+pub fn totals(sales: List[(Text, Int)]) -> Map[Text, Int] = sales.fold(
+  Map(),
+  (all, (name, n)) => {
+    var out = all;
+    out[name] = (all[name] else 0) + n;
+    return out;
+  },
+);
+
+@cases([Line("a", qty: 2, cents: 100), Line("b", qty: 1, cents: 50)] -> 250)
+pub fn price(lines: List[Line]) -> Int = lines.map(Line(_, qty, cents) => qty * cents).sum();
+
+@cases([Line("a", qty: 2, cents: 100), Line("b", qty: 1, cents: 50)] -> ["a", "b"])
+pub fn skus(lines: List[Line]) -> List[Text] = lines.map(Line(sku: s) => s);
+
+@cases(Map("b" -> 1, "a" -> 2) -> "a=2 b=1", Map() -> "")
+pub fn shown(m: Map[Text, Int]) -> Text =
+  m.entries.map(Entry(key, value) => "{key}={value}").join(" ");
+
+fn moved(ps: List[Placed], by: (Int, Int)) -> List[(Int, Int, Text)] = match by {
+  (dx, dy) => ps.map(Placed((x, y), Line(sku: name)) => (x + dx, y + dy, name));
+}
+
+fn applied(f: (Int, (Int, Int)) -> Int, n: Int) -> Int = f(n, (n + 1, n + 2));
+
+test a_record_in_a_record = {
+  let here = Placed((1, 2), line: Line("a", qty: 1, cents: 1));
+  assert moved([here], by: (10, 20)) == [(11, 22, "a")];
+}
+
+test a_function_that_is_given_on = {
+  assert applied((a, (b, c)) => a * 100 + b * 10 + c, n: 1) == 123;
+  assert applied((_, (_, last)) => last, n: 1) == 3;
+}
+
+test one_lambda_inside_another = {
+  let grid = [((0, 1), [(1, 2), (3, 4)]), ((5, 6), [])];
+  let sums = grid.map((((x, y), cells)) => cells.map(((a, b)) => x + y + a * b));
+  assert sums == [[3, 13], []];
+}
+
+test a_block_returns_from_the_lambda = {
+  let signs = [(1, 5), (5, 1), (3, 3)].map(((a, b)) => {
+    if a < b { return "up"; }
+    let same = a == b;
+    return if same then "level" else "down";
+  });
+  assert signs == ["up", "down", "level"];
+}
+
+test sorts_and_filters = {
+  let people = [("ana", 31), ("bob", 25), ("cy", 31)];
+  assert people.sort(((name, age)) => (-age, name)).map(((name, _)) => name)
+    == ["ana", "cy", "bob"];
+  assert people.filter(((_, age)) => age > 30).size == 2;
+  assert people.any(((name, _)) => name == "bob") and people.all(((_, age)) => age > 20);
+  assert people.group_by(((_, age)) => age).keys == [25, 31];
+}
+
+test it_is_a_match(ps: List[(Int, Int)]) = {
+  assert ps.map(((a, b)) => (b, a)) == ps.map(p => {
+    match p {
+      (a, b) => { return (b, a); }
+    }
+  });
+  assert ps.fold(0, (sum, (a, _)) => sum + a) == ps.sum(((a, _)) => a);
+}
+
+state seen: Map[Int, Int];
+
+@why("the later of two counts of one day is the one that is kept")
+@uses(seen.write)
+@fails(NoDays)
+pub rule count(days: List[(1..=7, 0..=9)]) = {
+  let largest = days.map(((_, n)) => n).max() else fail NoDays;
+  for d in days.filter(((_, n)) => n == largest) {
+    match d {
+      (day, n) => { seen[day] = n; }
+    }
+  }
+}
+
+law counts_are_small(t: Trace[count]) =
+  t.states.all(w => w.seen.entries.all(Entry(day, n) => day in 1..=7 and n <= 9));

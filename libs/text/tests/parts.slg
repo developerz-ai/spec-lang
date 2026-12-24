@@ -45,3 +45,85 @@ test an_edit_can_be_undone(t: Text, at: Count, cut: Count, add: Text) = {
 test a_slice_fits(t: Text, at: Count, size: Count) = {
   assert text.slice(t, at: at, size: size).size == size.min((t.size - at).max(0));
 }
+
+@cases(("smö") -> ["s", "m", "ö"], ("👍!") -> ["👍", "!"], ("") -> [])
+test letters(t: Text) = {
+  return text.chars(t);
+}
+
+@why("letters put together are the text again")
+test nothing_is_lost(t: Text) = {
+  assert text.chars(t).join("") == t and text.chars(t).size == t.size;
+}
+
+@cases(
+  ("main.slg", ".slg") -> true,
+  ("slg", ".slg") -> false,
+  ("a", "") -> true,
+  ("", "") -> true,
+  ("aba", "ab") -> false,
+)
+test ends(t: Text, end: Text) = {
+  return text.ends_with(t, end: end);
+}
+
+@cases(
+  ("a\nb") -> ["a", "b"],
+  ("a\n") -> ["a"],
+  ("a\n\n") -> ["a", ""],
+  ("a\u{D}\nb") -> ["a", "b"],
+  ("") -> [],
+)
+test line_by_line(t: Text) = {
+  return text.lines(t);
+}
+
+@cases(
+  ("42") -> Some(42),
+  ("-7") -> Some(-7),
+  ("007") -> Some(7),
+  ("") -> none,
+  ("-") -> none,
+  ("+1") -> none,
+  ("1.5") -> none,
+  ("4٢") -> none,
+  ("--1") -> none,
+  ("1-") -> none,
+  ("-0") -> Some(0),
+  ("000") -> Some(0),
+)
+test numbers(t: Text) = {
+  return text.int(t);
+}
+
+@why("an `Int` ends at 128 bits, on both sides, and behind an end there is no number")
+@cases(
+  ("170141183460469231731687303715884105727") -> "Some(170141183460469231731687303715884105727)",
+  ("170141183460469231731687303715884105728") -> "none",
+  ("-170141183460469231731687303715884105728") -> "Some(-170141183460469231731687303715884105728)",
+  ("-170141183460469231731687303715884105729") -> "none",
+  ("00170141183460469231731687303715884105727") -> "Some(170141183460469231731687303715884105727)",
+  ("999999999999999999999999999999999999999") -> "none",
+  ("1000000000000000000000000000000000000000") -> "none",
+  ("99999999999999999999999999999999999999") -> "Some(99999999999999999999999999999999999999)",
+)
+test to_the_ends(t: Text) = {
+  return "{text.int(t)}";
+}
+
+type Digits = Text[1..=45] where self.matches(re"[1-9]\d*");
+
+@why("whatever is read is what is written, but for zeros before it; and only what an `Int` has no room for is not read")
+test every_number_is_read_or_too_long(digits: Digits, zeros: 0..=9, is_less: Bool) = {
+  let sign = if is_less then "-" else "";
+  let before = (0..<zeros).map(i => "0").join("");
+  match text.int("{sign}{before}{digits}") {
+    Some(n) => { assert "{n}" == "{sign}{digits}"; }
+    none => { assert digits.size > 39 or digits.size == 39 and digits.take(2) >= "17"; }
+  }
+}
+
+@why("a number that is written is the number that is read")
+test what_is_written_is_read(n: Int) = {
+  assert text.int("{n}") == Some(n);
+}

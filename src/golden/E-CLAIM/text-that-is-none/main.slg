@@ -1,0 +1,6 @@
+// A type of texts that no text is: nobody could make a value of it, and no check would ever draw one.
+type Pairs = Text[3] where self.matches(re"(ab)*"); //~ E-CLAIM
+type Both = Text where self.matches(re"[a-m]+") and self.matches(re"[n-z]+"); //~ E-CLAIM
+type Neither = Text where self.matches(re"a|b");
+type None = Neither where not self.matches(re"[ab]"); //~ E-CLAIM
+type Some = Text[4] where self.matches(re"(ab)*");

@@ -2,6 +2,8 @@
 
 Servers that agree on one log although messages are late, overtaken, lost or delivered twice and servers stop at any time. It is Raft, from its paper and its author's dissertation, written once in [`src/raft/`](src/raft/). The five guarantees of the paper's figure 3 are its laws, word for word. `spec-lang test` asks them of random histories, and `spec-lang build` prints the same source as Rust, TypeScript, Ruby and C++: four processes, one a language, elect a leader and agree.
 
+![The page: five servers with their terms and logs after 21 moves. S1 has committed an entry of an older term, S3 leads in a later one without it, and the guarantee that breaks stands below in the words of the paper](page.png)
+
 ```bash
 bin/consensus run             # four servers, one a language, while the network and kill -9 try to stop them
 bin/consensus show figure_8   # the history that breaks a law when one line is wrong, move by move

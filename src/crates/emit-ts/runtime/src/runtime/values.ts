@@ -31,13 +31,10 @@ export function someOrElse<T>(value: () => Option<T>, fallback: () => T): T {
   return v.kind === "Some" ? v.value : fallback();
 }
 
-/** A function value called with `args`, which are evaluated before the function is. */
-export function apply<A extends readonly unknown[], R>(args: A, callee: () => (...args: A) => R): R {
-  return callee()(...args);
-}
-
 function equalItems(a: readonly unknown[], b: readonly unknown[]): boolean {
-  return a.length === b.length && a.every((x, i) => equal(x, b[i]));
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (!equal(a[i], b[i])) return false;
+  return true;
 }
 
 /** Structural `==` on every type but functions. */
@@ -54,7 +51,10 @@ export function equal(a: unknown, b: unknown): boolean {
   if (a instanceof Range) return b instanceof Range && a.lo === b.lo && a.hi === b.hi && a.inclusive === b.inclusive;
   const keys = Object.keys(a);
   if (Object.keys(b).length !== keys.length) return false;
-  return keys.every((k) => equal((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+  for (const k of keys) {
+    if (!equal((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) return false;
+  }
+  return true;
 }
 
 /** An index as a JS number, or -1 when it is not one of `xs`. */

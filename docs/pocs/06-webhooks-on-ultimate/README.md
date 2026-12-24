@@ -2,7 +2,7 @@
 
 > **Design.** Not started. The first framework, on the one feature already measured.
 
-**Why this one.** It is the claim in the README: 6,705 tokens of TypeScript against 2,538 of spec-lang, for one feature, never run ([12](../../idea/12-frameworks.md)).
+**Why this one.** It is the one feature that has been measured: 6,705 tokens of TypeScript against 2,538 of spec-lang, never run ([19](../../idea/19-density-and-experiments.md#what-is-known-so-far)).
 
 **Program:** [webhooks](../../idea/24-examples.md#webhooks-tasks-retries-signing). **Target:** the reference app in the public [Ultimate](https://github.com/developerz-ai/ultimate) repository, in a fresh clone.
 

@@ -14,10 +14,8 @@ module Spec
       # How many identities one call can make here.
       IDS = 1 << 20
 
-      # One of the two: its machine, its steps so far and the error of the call that has no reply.
-      Side = Struct.new(:machine, :first, :steps, :stopped) do
-        def walk = LawRun::Walk.new(steps:, worlds: [first, *steps.map(&:after)], stopped:)
-      end
+      # One of the two: its machine, what happened so far and the error of the call that has no reply.
+      Side = Struct.new(:machine, :rows, :stopped)
 
       # What the second run does where the first makes a call, and behind the last: how many calls of its own it makes
       # before, and whether it makes this one, not (:without), or with another argument (:changed).
@@ -52,22 +50,24 @@ module Spec
 
       def runs_from(start)
         machine = begun(start)
-        world = @program.schedule ? machine.seen : machine.world
-        first, second = [machine, twin(machine)].map { |one| Side.new(one, world, [], nil) }
+        world = machine.seen
+        begins = machine.now
+        first, second = [machine, twin(machine)].map { |one| Side.new(one, [], nil) }
         chances = Chances.new(Rng.seed_for(@config.seed, "#{@law.name}#world", @index), (made_by(machine) / IDS) + 1)
         @config.steps.times do
-          break if first.stopped
+          break if first.stopped || callable(first.machine, @law.traced).empty?
 
           first.stopped = Testing.stopped { make(first, chances, drawn(first, @law.traced)) }
         end
-        ends = beside(first.steps, second, chances.beside)
-        LawRun::Runs.new(walks: [first.walk, second.walk], ends:)
+        ends = beside(first.rows, second, chances.beside)
+        walks = [first, second].map { |side| walked(world, begins, side.rows, stopped: side.stopped) }
+        LawRun::Runs.new(walks:, ends:)
       end
 
       # Another machine that stands where this one does.
       def twin(machine)
         machine.dup.tap do |twin|
-          twin.trail = Trail.begin(fires: machine.trail.fires, lossy: machine.trail.lossy) if @program.schedule
+          twin.trail = Trail.begin(fires: machine.trail.fires, outside: machine.trail.outside) if @program.schedule
         end
       end
 
@@ -76,23 +76,25 @@ module Spec
 
       # Makes the second run beside the steps of the first, and says how many steps the two have wherever the law is
       # asked: at the start, then after each turn.
-      def beside(steps, second, chances)
+      def beside(rows, second, chances)
         ends = [[0, 0]]
         turn = lambda do |event, done|
           second.stopped = Testing.stopped { make(second, chances, event) } if event
-          ends << [done, second.steps.size]
+          ends << [done, second.rows.size]
         end
-        places(steps.size).each_with_index do |place, at|
+        places(rows.size).each_with_index do |place, at|
           place.own.times do
+            next if callable(second.machine, @law.traced).empty?
+
             own = drawn(second, @law.traced)
             # The order in which what a call causes would come.
             @rng.next_u64
             turn.call(own, at)
             return ends if second.stopped
           end
-          break if at == steps.size
+          break if at == rows.size
 
-          turn.call(event_beside(place.way, second, steps[at].event), at + 1)
+          turn.call(event_beside(place.way, second, rows[at].event), at + 1)
           break if second.stopped
         end
         ends
@@ -117,7 +119,7 @@ module Spec
       # rule, drawn where the second run is.
       def event_beside(way, second, event)
         return event if way.nil?
-        return if way == :without || event.args.empty?
+        return if way == :without || event.args.empty? || callable(second.machine, [event.rule.name]).empty?
 
         other = drawn(second, [event.rule.name])
         at = @rng.below(event.args.size)
@@ -126,15 +128,18 @@ module Spec
         event.with(args:)
       end
 
-      def drawn(side, rules) = Spec.on(side.machine) { random_event(side.machine, rules) }
+      def drawn(side, rules)
+        Spec.on(side.machine) { random_event(side.machine, callable(side.machine, rules)) }
+      end
 
-      # A call from outside, and the step that it is.
+      # A call from outside, and what it did.
       def make(side, chances, event)
         seed, ids = chances.row(event)
         machine = side.machine
         Spec.on(machine) do
           machine.chance_from(seed, ids) if @program.schedule
-          side.steps << made(machine, event, side.steps.last&.after || side.first)
+          row = made(machine, event)
+          side.rows << row if row
         end
         return if made_by(machine) <= ids + IDS
 

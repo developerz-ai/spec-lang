@@ -39,3 +39,6 @@ export function again(leg: string, command: string, log: string): string {
   // A command that needs nothing from the gate says more than the leg it is in.
   return /[$"']/.test(command) ? `bin/check ${leg}` : command;
 }
+
+/** What runs here what a job of CI ran: its name is its legs. The first job may have run some itself, and says which. */
+export const gateOf = (job: string): string => ({ scope: "bin/check", toolchain: "bin/toolchain" })[job] ?? `bin/check ${job}`;

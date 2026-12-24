@@ -52,6 +52,11 @@ impl<'a> Keys<'a> {
         self.of_reads(check, &self.reads.by(check), true)
     }
 
+    /// Where the reading of `check` starts: itself, and what it draws on without a name.
+    pub(crate) fn roots(&self, check: Check) -> BTreeSet<DeclRef> {
+        self.reads.by(check)
+    }
+
     /// The key of a law without the laws that narrow its starts. With what those made of the worlds that were drawn
     /// ([`spec_lang_testing::Runner::begun`]) it says as much as [`Keys::key`]. `None`: no other law narrows them.
     pub fn apart(&self, check: Check) -> Option<Key> {

@@ -12,19 +12,16 @@ export function square(s: bigint): bigint {
 
 /** fn right (chess/tests/mirror.slg:13) */
 export function right(r: chessPosition.Right): chessPosition.Right {
-  if (r.kind === "WhiteShort") {
-    return chessPosition.Right.make("BlackShort");
+  switch (r.kind) {
+    case "WhiteShort":
+      return chessPosition.Right.make("BlackShort");
+    case "WhiteLong":
+      return chessPosition.Right.make("BlackLong");
+    case "BlackShort":
+      return chessPosition.Right.make("WhiteShort");
+    case "BlackLong":
+      return chessPosition.Right.make("WhiteLong");
   }
-  if (r.kind === "WhiteLong") {
-    return chessPosition.Right.make("BlackLong");
-  }
-  if (r.kind === "BlackShort") {
-    return chessPosition.Right.make("WhiteShort");
-  }
-  if (r.kind === "BlackLong") {
-    return chessPosition.Right.make("WhiteLong");
-  }
-  return rt.noMatch();
 }
 
 /** fn move (chess/tests/mirror.slg:20) */

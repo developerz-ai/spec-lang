@@ -1,6 +1,8 @@
 //! The tools: one a verb. `tools.json` says what each is for and what it takes, and every call is held against it.
 
-use crate::brief::{Long, brief};
+use crate::kept::Kept;
+use crate::lay::lay;
+use crate::say::About;
 use crate::schema::holds;
 use spec_lang_cache::Store;
 use spec_lang_testing::Config;
@@ -10,11 +12,12 @@ use spec_lang_verbs::diff::{diff, sides};
 use spec_lang_verbs::edges;
 use spec_lang_verbs::edit::Request;
 use spec_lang_verbs::explain::explain;
+use spec_lang_verbs::land::land;
 use spec_lang_verbs::session::{Asked, Session};
 use spec_lang_verbs::story::{self, stories};
 use spec_lang_verbs::test::{Suite, declarations};
 use spec_lang_verbs::view::{Answer, DiagramKind, Format, Question, answer};
-use spec_lang_verbs::{Diagnostics, Project, Reply};
+use spec_lang_verbs::{Overlay, Project, Reply, Stopped};
 use spec_lang_wire::{Json, Object};
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
@@ -27,12 +30,12 @@ pub(crate) struct Tools {
     store: Store,
     /// The protocol has no session, so a call names its own.
     sessions: BTreeMap<String, Session>,
-    long: Long,
+    kept: Kept,
 }
 
-/// What a call gives: a reply, or why there is none as a text.
+/// What a call gives: a reply, or why there is none.
 pub(crate) struct Called {
-    pub(crate) said: Json,
+    pub(crate) said: String,
     /// The call could not be carried out. A red check is a result, and no failure.
     pub(crate) failed: bool,
 }
@@ -42,7 +45,7 @@ type Wrong = String;
 
 impl Tools {
     pub(crate) fn new(dir: PathBuf, store: Store) -> Tools {
-        Tools { dir, store, sessions: BTreeMap::new(), long: Long::default() }
+        Tools { dir, store, sessions: BTreeMap::new(), kept: Kept::default() }
     }
 
     /// What `tools/list` says of them.
@@ -59,36 +62,46 @@ impl Tools {
         let given = holds(&arguments.clone().into(), schema, "").and_then(|()| self.run(name, &Args(arguments)));
         Some(match given {
             Ok((said, failed)) => Called { said, failed },
-            Err(why) => Called { said: why.into(), failed: true },
+            Err(why) => Called { said: why, failed: true },
         })
     }
 
-    fn run(&mut self, tool: &str, args: &Args<'_>) -> Result<(Json, bool), Wrong> {
-        if let Some(handle) = args.text("handle") {
-            return Ok((self.long.piece(handle, args.number("from").unwrap_or(0))?, false));
+    fn run(&mut self, tool: &str, args: &Args<'_>) -> Result<(String, bool), Wrong> {
+        if let Some(cursor) = args.text("more") {
+            return Ok((self.kept.more(cursor)?, false));
         }
         // The language is the same whatever the program is, also when it has errors.
-        if let Some(topic) = args.text("explain") {
-            let result = explain(Some(topic), &self.dir)?.json();
-            let reply = Reply { verb: "view", ok: true, program: None, result, diagnostics: Diagnostics::default() };
-            return Ok((brief(reply, false, &mut self.long), false));
+        if tool == "explain" {
+            return Ok((explained(args.text("topic"), &self.dir)?, false));
         }
         let name = args.text("session").map(str::to_string);
         let known = name.as_ref().and_then(|name| self.sessions.remove(name));
-        if let (Some(name), None, false) = (&name, &known, args.has("edits"))
+        let is_new = !args.has("edits") && !args.has("fix");
+        if let (Some(name), None, true) = (&name, &known, is_new)
             && (args.has("undo") || args.has("write"))
         {
             return Err(format!("there is no session `{name}` here: this process has made no edit in it"));
         }
         let mut session = known.unwrap_or_else(|| Session::new(name.clone()));
         let reply = self.verb(tool, args, &mut session);
+        let seen = session.unwritten();
+        // A session without a name ends here, and what it has with it.
+        let unwritten = if name.is_some() { seen.clone() } else { Overlay::new() };
         if let Some(name) = name {
             self.sessions.insert(name, session);
         }
         let reply = reply?;
         // An edit that was refused, a question the program has no answer to.
-        let failed = !reply.ok && reply.result.get("stage").is_none() && reply.result.get("checks").is_none();
-        Ok((brief(reply, args.flag("all").unwrap_or(false), &mut self.long), failed))
+        let has_answer = ["stage", "checks", "verdict"].iter().any(|key| reply.result.get(key).is_some());
+        let failed = !reply.ok && !has_answer;
+        // The program as it is after the call: a fix is of what is said to be wrong now.
+        let said = match Project::open(&self.dir) {
+            Ok(project) => {
+                About { project: &project, seen: &seen, unwritten: &unwritten, kept: &mut self.kept }.say(reply)
+            }
+            Err(stopped) => said_of_none(&stopped),
+        };
+        Ok((said, failed))
     }
 
     fn verb(&self, tool: &str, args: &Args<'_>, session: &mut Session) -> Result<Reply, Wrong> {
@@ -97,7 +110,7 @@ impl Tools {
             Err(stopped) => return Ok(stopped.reply(verb(tool))),
         };
         if tool == "edit" {
-            let asked = args.asked()?;
+            let asked = args.asked(&self.kept)?;
             return Ok(session.ask(&mut project, &asked, args.config(), &self.store));
         }
         let rebased = match session.refresh(&project, verb(tool)) {
@@ -122,7 +135,7 @@ impl Tools {
                 Err(stopped) => stopped.reply("test"),
                 Ok(loaded) => {
                     let (config, project) = (args.config(), project.with(&unwritten)?);
-                    let mut suite = Suite::of(loaded, args.flag("denyWarnings").unwrap_or(false));
+                    let mut suite = Suite::of(loaded, false);
                     match suite.chosen(&project, &args.texts("only"), args.text("since"), &config) {
                         Err(why) => Reply::unanswered(&suite.loaded, "test", &why),
                         Ok(chosen) => {
@@ -135,7 +148,7 @@ impl Tools {
             },
             "diff" => {
                 match sides(&self.dir, &self.dir, args.text("old").unwrap_or_default(), args.text("new"), &unwritten) {
-                    Err(why) => why.reply(),
+                    Err(why) => why.reply("diff"),
                     Ok(sides) => {
                         let new = &sides.loaded[1];
                         let only = args.texts("only");
@@ -154,6 +167,13 @@ impl Tools {
                     }
                 }
             }
+            "land" => {
+                let base = args.text("base").unwrap_or_default();
+                match land(&self.dir, base, &unwritten, args.config()) {
+                    Err(why) => why.reply("land"),
+                    Ok(landing) => landing.reply(),
+                }
+            }
             "story" => match project.check(&unwritten) {
                 Err(stopped) => stopped.reply("story"),
                 Ok(loaded) => match args.texts("only") {
@@ -166,7 +186,7 @@ impl Tools {
             },
             "edges" => match project.check(&unwritten) {
                 Err(stopped) => stopped.reply("edges"),
-                Ok(loaded) => match edges::of(&loaded, args.text("decl").unwrap_or_default(), args.config()) {
+                Ok(loaded) => match edges::of(&loaded, args.text("name").unwrap_or_default(), args.config()) {
                     Err(why) => Reply::unanswered(&loaded, "edges", &why),
                     Ok(found) => found.reply(&loaded),
                 },
@@ -202,8 +222,31 @@ impl Tools {
     }
 }
 
+/// The page of a topic. A model that asks for the language wants all of it at once.
+fn explained(topic: Option<&str>, dir: &Path) -> Result<String, Wrong> {
+    let page = explain(topic, dir).map_err(|why| why.replace("`explain` alone", "`explain {}`"))?;
+    let mut out = format!("{}: {}\n", page.topic, page.says.trim_end());
+    for shown in &page.programs {
+        out.push('\n');
+        lay(&mut out, &shown.title, &shown.source.as_str().into(), 0);
+        lay(&mut out, "gets", &shown.answer.as_deref().into(), 0);
+    }
+    lay(&mut out, "see", &Json::from(&page.more), 0);
+    // What a command line is told to type is a topic here.
+    Ok(out.replace("`spec-lang explain ", "`explain "))
+}
+
+/// Of a project that cannot be read there is only this to say.
+fn said_of_none(stopped: &Stopped) -> String {
+    let why: Vec<&str> = stopped.errors().iter().map(|d| d.message.as_str()).collect();
+    why.join("\n")
+}
+
 fn verb(tool: &str) -> &'static str {
-    ["view", "edit", "test", "diff", "story", "edges", "ask"].into_iter().find(|verb| *verb == tool).unwrap_or("build")
+    ["view", "edit", "test", "diff", "land", "story", "edges", "ask"]
+        .into_iter()
+        .find(|verb| *verb == tool)
+        .unwrap_or("build")
 }
 
 /// Arguments of the right types.
@@ -242,28 +285,32 @@ impl<'a> Args<'a> {
     }
 
     fn question(&self) -> Result<Question, Wrong> {
-        let text = |key: &str| self.text(key).map(str::to_string);
-        match (text("decl"), self.text("as")) {
-            (Some(decl), None) => Ok(Question::Decl(decl)),
-            (None, Some("pseudo")) => Ok(Question::Pseudo { module: text("module") }),
-            (None, Some(_)) => {
-                let kind = self.text("kind").ok_or("`as: diagram` needs a `kind`")?;
+        let name = self.text("name").map(str::to_string);
+        Ok(match (self.text("as"), name) {
+            (None, None) => Question::All,
+            (None, Some(name)) => Question::Decl(name),
+            (Some("pseudo"), module) => Question::Pseudo { module },
+            (Some(kind), subject) => {
                 let kind = DiagramKind::parse(kind).map_err(|e| e.to_string())?;
-                let format = self.text("format").map_or(Ok(Format::Markdown), Format::parse);
-                Ok(Question::Diagram { kind, format: format.map_err(|e| e.to_string())?, subject: text("subject") })
+                Question::Diagram { kind, format: Format::Markdown, subject }
             }
-            (None, None) => Ok(Question::All),
-            (Some(_), Some(_)) => Err("`decl` and `as` are two questions: say one".into()),
-        }
+        })
     }
 
-    fn asked(&self) -> Result<Asked, Wrong> {
-        let of_a_request = self.0.iter().filter(|(key, _)| ["edits", "reads"].contains(key));
-        let request: Object = of_a_request.map(|(key, value)| (key, value.clone())).collect();
-        let request = if self.has("edits") { Some(Request::read(&request)?) } else { None };
+    fn asked(&self, kept: &Kept) -> Result<Asked, Wrong> {
+        let request = match (self.text("fix"), self.has("edits")) {
+            (Some(_), true) => return Err("`fix` and `edits` are two calls: first the fix".into()),
+            (Some(handle), false) => Some(kept.fix(handle)?),
+            (None, false) => None,
+            (None, true) => {
+                let of_a_request = self.0.iter().filter(|(key, _)| ["edits", "reads"].contains(key));
+                let request: Object = of_a_request.map(|(key, value)| (key, value.clone())).collect();
+                Some(Request::read(&request)?)
+            }
+        };
         let (undo, write) = (self.number("undo").unwrap_or(0), self.flag("write"));
         if self.text("session").is_none() && (request.is_none() || undo > 0) {
-            return Err("without a `session` there is only the change to make: `edits`".into());
+            return Err("without a `session` there is only the change to make: `edits`, or the `fix` of a reply".into());
         }
         // A session that is asked for nothing says how it stands.
         Ok(Asked { undo, request, write: write.unwrap_or(self.text("session").is_none()) })
@@ -287,14 +334,16 @@ mod tests {
     #[test]
     fn the_tools_offer_what_the_verbs_take() {
         let tools = Tools::list();
-        let of = |tool: usize, path: &[&str]| -> Vec<String> {
-            let properties = tools.as_arr().unwrap()[tool].get("inputSchema").unwrap().get("properties").unwrap();
+        let of = |name: &str, path: &[&str]| -> Vec<String> {
+            let is_it = |t: &&Json| t.get("name").and_then(Json::as_str) == Some(name);
+            let tool = tools.as_arr().unwrap().iter().find(is_it).unwrap();
+            let properties = tool.get("inputSchema").unwrap().get("properties").unwrap();
             let found = path.iter().fold(properties, |j, key| j.get(key).unwrap()).get("enum").unwrap();
             found.as_arr().unwrap().iter().map(|j| j.as_str().unwrap().to_string()).collect()
         };
-        assert_eq!(of(0, &["kind"]), DiagramKind::ALL.map(|k| k.as_str().to_string()));
-        assert!(of(0, &["format"]).iter().all(|f| Format::parse(f).is_ok()));
-        assert_eq!(of(1, &["edits", "items", "properties", "op"]), OPS.map(|(name, _)| name.to_string()));
-        assert!(of(3, &["checks"]).iter().all(|t| Target::named(t).is_ok()));
+        assert_eq!(of("view", &["as"])[1..], DiagramKind::ALL.map(|k| k.as_str().to_string()));
+        assert_eq!(of("edit", &["edits", "items", "properties", "op"]).len(), OPS.len());
+        assert!(of("edit", &["edits", "items", "properties", "op"]).iter().all(|op| OPS.iter().any(|(o, _)| o == op)));
+        assert!(of("build", &["checks"]).iter().all(|t| Target::named(t).is_ok()));
     }
 }

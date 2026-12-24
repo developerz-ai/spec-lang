@@ -32,8 +32,9 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `E-NOTE-PLACE` | a known note on a kind it does not belong to | card, Core notes: a misplaced note is an error |
 | `E-NOTE-ARG` | what stands in the parentheses of a note or a trigger: an argument that is missing, given twice, of no parameter or not of its type, claims included; a clause of a core note in another form | `30` section 9 |
 | `E-NOTE-DUP` | a note that may appear once appears twice | `30` section 9, N-Once |
+| `E-NOTE-CLASH` | two notes that exclude each other: `@memo` keeps results, `@alloc(none)` takes no memory | `30` section 9, N-Clash |
 | `E-TYPE-ARITY` | a call or case gives too many, too few, unknown or repeated arguments; an item of a tuple, or an argument of a type, has a name | `30` section 4, T-Call |
-| `E-LABEL-FLOW` | a `@pii` or `@secret` value goes to a place that does not say so: a state, a field, a parameter of an event, a task or a library, the data of an error, a text; or a write runs only under a condition made of one | `05` Confidentiality labels |
+| `E-LABEL-FLOW` | a `@pii` or `@secret` value goes to a place that does not say so: a state, a field, a parameter of an event, a task or a library, the data of an error, a text; or a write runs only under a condition made of one. What is made of a row with `@tenant` goes to somebody who may not have the row: a reply to another, whether a call is refused, a row of another, a place that does not say whose it is | `05` Confidentiality labels |
 | `E-MATCH-DEAD` | an arm of a `match` never runs: those before it take all its values, `_` or a new name (a misspelt variant) every value, or no value of the type is like that; a statement never runs: the ones before it always leave | `30` section 4, T-Match |
 | `E-MATCH-MISSING` | a value that no arm of a `match` takes; the arms to write are the edit | `30` section 6 |
 | `E-TYPE-MISMATCH` | a value, a pattern or an operand is of another type than belongs there; a statement that does nothing: it gives a value, writes nothing, has no effect and cannot fail; a statement of a test says something and nothing asks whether it holds; `a -> b` where it is no step, case or entry | `30` sections 3 and 4 |
@@ -89,7 +90,7 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `F-TEST` | a scenario step, `assert` or expectation did not hold; in a property, for a generated input (shrunk) | card, Tests: scenario, property |
 | `F-LAW` | a law was false on a generated trace or a prefix of one, the empty one included, or, without a trace, of drawn values (shrunk counterexample; says whether it started from a reached or a random lawful world, and offers a missing state law when one fits) | card, How it runs 2; Traces |
 | `F-BLOCKED` | a test did not run: its `@given` parent failed, or it reached a `?hole`; a law asks of the time after a trace what no end of it shows or rules out; unlike `B-FOREIGN`, it fails the run | `06-logic-and-tests.md` |
-| `E-CLAIM` | a value broke a range, a size or a `where` claim: an argument, a result, a field, an initial value, a `@given`, or a write: to a state or a `var`, to a part of one (the claims of every type around the part are asked again), under a map key of the wrong type; a write or a call whose entry only the run can tell, and that `@uses` does not name. Before anything runs: a type that no value has by its ends, and a literal text where a size is written that it does not have. `spec-lang prove` reports with it every promise that a run breaks | `30` section 5, O-Sub; section 8 |
+| `E-CLAIM` | a value broke a range, a size or a `where` claim: an argument, a result, a field, an initial value, a `@given`, or a write: to a state or a `var`, to a part of one (the claims of every type around the part are asked again), under a map key of the wrong type; a write or a call whose entry only the run can tell, and that `@uses` does not name. Before anything runs: a type that no value has by its ends, and a literal text where a size or a pattern is written that it does not have; a type of texts that its patterns and its size leave empty; a `date".."`, `url".."` or `re".."` that is none. `spec-lang prove` reports with it every promise that a run breaks | `30` section 5, O-Sub; section 8 |
 | `E-CLAIM-PRE` | a call whose `@pre` is false or fails: its caller owes it, so no `else` handles it. In a trace whoever generates a call is its caller, and does not make this one | `30` sections 5 and 10 |
 | `E-CLAIM-POST` | a body gave what its own `@post` rules out, or an `old(..)` of it fails | `30` sections 5 and 10 |
 | `E-RUNTIME` | evaluation stopped: a type error found by running, an overflow beyond the engine's integers, a step budget, an evaluation nested too deep (a recursion that does not end) | `src/README.md`, Limits |
@@ -128,7 +129,6 @@ Codes the design gives and no stage reports. The owner is the area whose work re
 | Code | Means | Owner |
 |---|---|---|
 | `E-HOLE` | a hole in something that is built or landed | verbs |
-| `E-NOTE-CLASH` | two notes that exclude each other | types |
 | `W-LINT-CONTAINS` | `xs.contains(x)` where `x in xs` is the one spelling | types |
 | `E-PLACE-SPAN` | a rule that touches two places, or waits for another | machine |
 | `W-LINT-WITHIN` | the limits of the callees add up to more than the caller's | machine |

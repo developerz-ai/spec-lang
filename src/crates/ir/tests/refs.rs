@@ -100,6 +100,17 @@ fn the_graph_is_what_the_words_say() {
     assert!(refs > 1000, "only {refs} references");
 }
 
+/// `-> fail Full;` names the error, whatever data it carries.
+#[test]
+fn an_error_that_is_expected_by_name_is_a_reference() {
+    let p = module(
+        "type Full(left: Int);\n@guard(n > 0 else Full(n))\nrule take(n: Int) = { }\n\
+         test none_left = { take(0) -> fail Full; }\n",
+    );
+    let [test, full] = ["none_left", "Full"].map(|name| p.find_decl(name).unwrap());
+    assert!(decl_refs(&p)[&test].contains(&full));
+}
+
 #[test]
 fn a_declaration_does_not_lean_on_itself() {
     let p = module("fn down(n: Int) -> Int = if n <= 0 then 0 else down(n - 1);\n");

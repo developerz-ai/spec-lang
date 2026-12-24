@@ -156,7 +156,7 @@ note twice[T]() -> T {
 
 What describes a vocabulary to others (`@reads` `@writes` `@explain`) is design, and so is the kind `entity` itself. Its law runs in a kind like it ([`vocab-table`](../../src/corpus/vocab-table/shelves.slg)): `Trace[this]` is every rule that writes the rows of this use, whoever wrote it.
 
-```slg
+```text
 use vocab;
 
 @allows(module)
@@ -258,7 +258,7 @@ No bridge, no build:
 
 A bridge is ordinary vocabulary source:
 
-```slg
+```text
 use sync;
 use audit;
 

@@ -1,30 +1,41 @@
 //! Choices as expressions: `and`, `or`, `implies`, `else`, `is`, `match`, and a block used as a value.
 
 use super::expr::conditional;
-use super::pattern::{is_tested, reads_subject};
+use super::pattern::{is_tested, reads_subject, takes_the_rest};
 use super::{Code, Sink, all_of, prec};
 use spec_lang_emit::Text;
 use spec_lang_lir::node::{Arm, Block, Expr, ExprKind, Logic, Pat, PatStep, Stmt, StmtKind};
-use spec_lang_lir::{LTy, walk};
+use spec_lang_lir::{LTy, Prim, walk};
 
 impl Code<'_, '_, '_> {
     pub(super) fn logic(&mut self, op: Logic, left: &Expr, right: &Expr) -> Text {
-        let l = self.expr(left);
+        let l = if op == Logic::Implies { self.negation(left) } else { self.expr(left) };
         let r = self.under(left, op != Logic::Or, |c| c.expr(right));
         // `a && b || c` is parenthesised, as a reader wants it.
         let or = |l: String| Text::new(format!("{l} || {}", r.at(prec::AND + 1)), prec::OR);
         match op {
             Logic::And => Text::new(format!("{} && {}", l.at(prec::AND), r.at(prec::AND)), prec::AND),
-            Logic::Or => or(l.at(prec::AND + 1)),
-            Logic::Implies => or(format!("!{}", l.at(prec::UNARY))),
+            Logic::Or | Logic::Implies => or(l.at(prec::AND + 1)),
         }
     }
 
     /// `value else fallback`.
     pub(super) fn otherwise(&mut self, value: &Expr, fallback: &Expr, unwrap: bool) -> Text {
-        let fails = self.out.plan.facts.expr(value).can_fail();
+        let can_fail = |e: &Expr| self.out.plan.facts.expr(e).can_fail();
+        let fails = can_fail(value);
         if !fails && !unwrap {
             return self.expr(value);
+        }
+        // `m[k] else ..`, where nothing but the key can be missing.
+        if let ExprKind::Prim { op: Prim::MapIndex, args, .. } = &value.kind
+            && !unwrap
+            && let [map, key] = args.as_slice()
+            && !can_fail(map)
+            && !can_fail(key)
+        {
+            let there = format!("{}.get({})", self.expr(map).at(prec::CALL), self.expr(key).s);
+            let fallback = self.thunk(fallback);
+            return self.runtime("someOr", &[there, fallback]);
         }
         let given = if fails { self.thunk(value) } else { self.expr(value).s };
         let fallback = self.thunk(fallback);
@@ -92,7 +103,8 @@ impl Code<'_, '_, '_> {
         let mut chain: Vec<(Text, Text)> = Vec::new();
         let mut last = None;
         let before = self.known.clone();
-        for arm in arms {
+        let rest = takes_the_rest(self.out.plan.lir, arms.iter().map(|a| &a.pat));
+        for (i, arm) in arms.iter().enumerate() {
             self.locals.push();
             let conds = self.pattern(&subject, &scrutinee.ty, &arm.pat).tests;
             let value = self.apart(|c| {
@@ -101,7 +113,7 @@ impl Code<'_, '_, '_> {
             });
             self.assume_pattern(&subject, &arm.pat, false);
             self.locals.pop();
-            if conds.is_empty() {
+            if conds.is_empty() || rest == Some(i) {
                 last = Some(value);
                 break;
             }

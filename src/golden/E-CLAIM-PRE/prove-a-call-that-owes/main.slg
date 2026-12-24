@@ -1,0 +1,7 @@
+// `spec-lang test` passes: no test asks for a share among nobody. The caller owes the `@pre`, and a run shows where.
+@pre(among > 0)
+fn left_over(n: 0..=99, among: 0..=9) -> Int = n mod among;
+
+pub fn rest(n: 0..=99, people: 0..=9) -> Int = left_over(n, among: people); //~ E-CLAIM-PRE
+
+test shared = { rest(7, people: 2) -> 1; }

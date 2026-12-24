@@ -482,6 +482,22 @@ test t = { pay(); assert paid == 1; }";
     assert!(path.name == "web.post" && matches!(&path.args[0].value, NoteValue::Text(t) if t == "/pay"), "{path:?}");
 }
 
+/// So does a length of time, in nanoseconds, and a whole number.
+#[test]
+fn a_rule_says_how_often_it_is_called() {
+    let vocab =
+        "handler place {\n  @allows(on)\n  note update(every: Time where self > 0s, of: Int where self > 0 = 1);\n}";
+    let src =
+        "use place;\nstate seen: Int = 0;\n@on(place.update(every: 1min, of: 3))\nrule look() = { seen = seen + 1; }
+test t = { look(); assert seen == 1; }";
+    let l = spec_lang_lir::lower(&with_held(&[("place", vocab)], &[("m", src)])).unwrap_or_else(|ds| panic!("{ds:?}"));
+    green(&l);
+    let args = &l.rules.iter().flat_map(|r| &r.triggers).next().unwrap().args;
+    let [every, of] = &args[..] else { panic!("{args:?}") };
+    assert!(matches!(&every.value, NoteValue::Quantity { value: 60_000_000_000, unit } if unit == "ns"), "{every:?}");
+    assert!(matches!(&of.value, NoteValue::Int(3)), "{of:?}");
+}
+
 #[test]
 fn a_default_of_an_operation_stands_where_it_is_left_out() {
     let bell = |default: &str| {

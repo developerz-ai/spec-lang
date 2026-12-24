@@ -92,6 +92,22 @@ pub(crate) fn string(text: &str) -> String {
     format!("\"{}\"", escape(text))
 }
 
+/// `1_000_000` for a long literal.
+pub(crate) fn int(n: i128) -> String {
+    let digits = n.to_string();
+    if digits.len() < 5 {
+        return digits;
+    }
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push('_');
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// A Float as Ruby reads the same one back.
 pub(crate) fn float(x: F64) -> String {
     let n = x.get();

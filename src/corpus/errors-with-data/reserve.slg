@@ -37,6 +37,7 @@ test each_clause_says_what_it_knows = {
   reserve(3, n: 1) -> fail Unknown(3);
   reserve(2, n: 1) -> fail SoldOut(2, left: 0);
   reserve(1, n: 7) -> fail SoldOut(1, left: 5);
+  reserve(1, n: 7) -> fail SoldOut;
   reserve(1, n: 5) -> fail LastOne;
   reserve(1, n: 5) -> fail LastOne(0, "kept");
   reserve(1, n: 2) -> 3;

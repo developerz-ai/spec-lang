@@ -17,6 +17,7 @@
 
 mod access;
 mod budget;
+mod clock;
 mod closed;
 mod defaults;
 mod devices;
@@ -26,12 +27,14 @@ mod entries;
 mod fails;
 mod flows;
 mod lint;
+mod memo;
 mod neighbours;
 mod note_args;
 mod own;
 mod places;
 mod repeat;
 mod settled;
+mod texts;
 mod unread;
 mod vacuous;
 mod waits;
@@ -57,6 +60,7 @@ pub fn check_forms(mut prog: Program, types: (Typed, Vec<Diag>)) -> Result<Check
     let is_typed = errors.is_empty();
     let (fns, rules) = effects::infer(&prog);
     errors.extend(effects::check_uses(&prog, &fns, &rules));
+    errors.extend(memo::check_memos(&prog, &fns));
     errors.extend(access::check_access(&prog, &fns));
     errors.extend(flows::check_flows(&prog, &fns));
     errors.extend(entries::check_entries(&prog, &rules));
@@ -76,9 +80,11 @@ pub fn check_forms(mut prog: Program, types: (Typed, Vec<Diag>)) -> Result<Check
     errors.extend(devices::check_devices(&acts));
     errors.extend(dropped::check_dropped(&acts, &errors));
     errors.extend(vacuous::check_vacuous(&acts));
+    errors.extend(texts::check_texts(&prog));
     let mut labels = Labels::default();
     if errors.is_empty() {
         (labels, errors) = with_stack(|| spec_lang_types::labels(&prog, &typed));
+        errors.extend(with_stack(|| spec_lang_types::tenants(&prog, &typed)));
     }
     passed(Checked::new(prog, typed, labels), errors)
 }
@@ -94,8 +100,19 @@ fn passed(program: Checked, mut errors: Vec<Diag>) -> Result<Checked, Box<CheckF
     if errors.is_empty() {
         return Ok(program);
     }
+    each_once(&mut errors);
     errors.iter_mut().for_each(|e| program.prog.blame(e));
     Err(Box::new(CheckFailure { prog: program.prog, errors }))
+}
+
+/// The value of an arm with `|` is looked at once for each side, and says the same every time.
+fn each_once(said: &mut Vec<Diag>) {
+    let mut told: Vec<Diag> = Vec::new();
+    said.retain(|d| {
+        let new = !told.contains(d);
+        told.extend(new.then(|| d.clone()));
+        new
+    });
 }
 
 /// A program with errors. It is still there to be shown.
@@ -109,6 +126,7 @@ pub struct CheckFailure {
 pub fn lint(prog: &Program, typed: &Typed) -> Vec<Diag> {
     let mut out = lint::lint(prog);
     settled::settled(prog, typed, &mut out);
+    each_once(&mut out);
     out
 }
 

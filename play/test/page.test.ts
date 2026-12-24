@@ -150,15 +150,16 @@ describe("results", () => {
   });
 
   test("are written into the file they speak of, and no other", () => {
-    const view = { results, wanted: null, tour: null, moment: 0, broke: null, found: null };
-    const here = annotate(view, "m.slg", () => {});
+    const act = { mend: () => {}, breakIt: () => {} };
+    const view = { results, wanted: null, tour: null, moment: 0, broke: null, invite: null, found: null };
+    const here = annotate(view, "m.slg", act);
     expect(here.lenses.map((l) => l.text)).toEqual(["gave 1", "gave 1"]);
     expect(here.statuses.map((s) => s.tone)).toEqual(["bad", "bad", "good"]);
     const saw = ["n > 1: 1 > 1", "even(n): false"];
     const red: Diagnostic = { ...found, found: undefined, saw };
     const opened = begin({ stage: "check", diagnostics: [red], units: [] });
-    expect(annotate({ ...view, results: opened }, "m.slg", () => {}).lenses.map((l) => l.text)).toEqual([saw.join(", ")]);
-    expect(annotate(view, "other.slg", () => {})).toEqual({ marks: [], lenses: [], statuses: [] });
+    expect(annotate({ ...view, results: opened }, "m.slg", act).lenses.map((l) => l.text)).toEqual([saw.join(", ")]);
+    expect(annotate(view, "other.slg", act)).toEqual({ marks: [], lenses: [], statuses: [] });
   });
 
   test("say how the search went", () => {

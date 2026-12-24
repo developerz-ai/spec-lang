@@ -7,6 +7,7 @@
 //! **Limits.** Machine words and byte sizes are not typed. Core's own bodies are not: the toolchain performs most of them, and
 //! the others are of numbers with units.
 
+mod by_expr;
 mod dim;
 mod divisor;
 mod exhaust;
@@ -16,6 +17,8 @@ mod oblige;
 mod offer;
 mod settle;
 mod solve;
+mod steps;
+mod tenants;
 mod text;
 mod ty;
 
@@ -25,8 +28,9 @@ pub use offer::{Offer, members_of};
 pub use settle::{Owned, settle, settle_owned};
 pub use ty::{Type, TypeArg, arg, erase};
 
+use by_expr::ByExpr;
 use spec_lang_diag::Diag;
-use spec_lang_ir::{CoreHead, DeclRef, Expr, ExprId, Place, Program, RuleId, StateId, Stmt, TypeId};
+use spec_lang_ir::{CoreHead, DeclRef, Expr, ExprId, FnId, Place, Program, RuleId, StateId, Stmt, TypeId};
 use spec_lang_syntax::FileId;
 use std::any::Any;
 use std::borrow::Borrow;
@@ -55,14 +59,21 @@ pub fn labels(prog: &Program, typed: &Typed) -> (Labels, Vec<Diag>) {
     labels::labels(prog, typed)
 }
 
+/// Where what is made of a row with `@tenant` goes to somebody it is not of, in a program that types.
+pub fn tenants(prog: &Program, typed: &Typed) -> Vec<Diag> {
+    tenants::tenants(prog, typed)
+}
+
 /// What typing learned, by expression.
 #[derive(Debug, Default)]
 pub struct Typed {
     types: Vec<Type>,
-    members: BTreeMap<ExprId, Member>,
-    elses: BTreeMap<ExprId, ElseKind>,
-    insts: BTreeMap<ExprId, Vec<TypeArg>>,
-    only_state: BTreeMap<ExprId, StateId>,
+    members: ByExpr<Member>,
+    elses: ByExpr<ElseKind>,
+    insts: ByExpr<Vec<TypeArg>>,
+    /// The same of each `@cases` row of a generic `fn`, by its place in the table.
+    rows: BTreeMap<(FnId, usize), Vec<TypeArg>>,
+    only_state: ByExpr<StateId>,
     /// The members that statements call on a place, by where the statement starts.
     calls: BTreeMap<(FileId, u32), Called>,
     /// By where the place starts.
@@ -82,7 +93,7 @@ impl Typed {
     }
 
     pub fn member(&self, e: &Expr) -> Option<&Member> {
-        self.members.get(&e.id)
+        self.members.get(e.id)
     }
 
     /// What the statement that starts here calls, where it is a member of a declared type.
@@ -91,7 +102,7 @@ impl Typed {
     }
 
     pub fn else_kind(&self, e: &Expr) -> Option<ElseKind> {
-        self.elses.get(&e.id).copied()
+        self.elses.get(e.id).copied()
     }
 
     /// Whether the divisor of this `mod`, `/`, `div` or `split` is seen to be no 0, so that it cannot fail for one.
@@ -106,12 +117,17 @@ impl Typed {
 
     /// The type arguments of a call of a generic declaration.
     pub fn inst(&self, e: &Expr) -> &[TypeArg] {
-        self.insts.get(&e.id).map_or(&[], Vec::as_slice)
+        self.insts.get(e.id).map_or(&[], Vec::as_slice)
+    }
+
+    /// The type arguments with which row `i` of the `@cases` of `f` calls it.
+    pub fn row(&self, f: FnId, i: usize) -> &[TypeArg] {
+        self.rows.get(&(f, i)).map_or(&[], Vec::as_slice)
     }
 
     /// The state `it.before[n]` reads: the one its module has.
     pub fn only_state(&self, e: &Expr) -> Option<StateId> {
-        self.only_state.get(&e.id).copied()
+        self.only_state.get(e.id).copied()
     }
 }
 

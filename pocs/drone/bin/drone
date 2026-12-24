@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs one backend's built program: bin/drone rust gcd 1071 462
+# Runs one backend's built program: bin/drone rust fly "0,10 20,10" --wind 7
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=scripts/lib/poc.sh

@@ -55,6 +55,11 @@ fn so_do_those_of_addresses() {
 }
 
 #[test]
+fn so_do_those_of_patterns() {
+    agree(drawn!("draws-of-patterns"), 4);
+}
+
+#[test]
 fn so_do_those_of_tokens() {
     agree(drawn!("draws-of-tokens"), 4);
 }

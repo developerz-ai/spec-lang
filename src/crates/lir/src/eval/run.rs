@@ -175,6 +175,13 @@ pub(crate) fn halt_diag(h: Halt<'_>, lir: &Lir) -> Diag {
     }
 }
 
+/// A machine in the world of the `@given` of a law.
+pub fn at_the_given(lir: &Lir, l: LawId) -> Result<Machine<'_>, Diag> {
+    let mut ctx = Ctx::new(lir, Config::default(), None);
+    ctx.stand_at(l)?;
+    ctx.at_the_given()
+}
+
 impl<'l> Ctx<'l> {
     pub(crate) fn new(lir: &'l Lir, cfg: Config, asks: Option<Span>) -> Self {
         let notes = Rc::new(Notes::of(asks));

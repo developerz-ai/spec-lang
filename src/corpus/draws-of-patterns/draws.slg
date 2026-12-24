@@ -1,0 +1,44 @@
+// draws-of-patterns pins: what a seed draws of a text that a type claims a pattern of. It is one that the program mentions
+// or holds, where the pattern takes that, or a walk along the table of the pattern: no draw is thrown away for it.
+// `digests.tsv` has what each check sees from `patterns.py`, which shares no code with any side.
+
+type Slug = Text where self.matches(re"[a-z0-9-]+");
+type Email = Text[3..=254] where self.matches(re"[^@ ]+@[^@ ]+");
+type Month = Text where self.matches(re"\d{4}-(0[1-9]|1[0-2])");
+type Word = Text where self.matches(re"(true|false|null)?");
+type Any = Text[0..=12] where self.matches(re"(.|\n)*");
+
+// Three patterns and a claim that is none: the first two make one table, and the rest is asked of what is drawn.
+type Name = Slug
+  where not self.matches(re"-.*|.*-") and self.matches(re".{2,}") and self != "admin";
+
+type User(name: Name, mail: Email);
+
+const root: Name = "root";
+
+state users: List[User] = [];
+
+rule join(name: Name, mail: Email) = {
+  if name != "nobody" { users = users + [User(name, mail)]; }
+}
+
+test one(a: Slug, b: Email, c: Month) = {
+  assert a.size > 0 and b.contains("@") and c.size == 7;
+}
+
+test of_few(a: Word, b: Word, c: Any) = {
+  assert a.size <= 5 and b.size <= 5 and c.size <= 12;
+}
+
+test near_what_is_known(t: Text, a: Slug, b: Slug, u: User) = {
+  assert a != "on-the-way" or a != "On The Way" or b == a or u.name == root or t == a;
+}
+
+// A pattern itself is one of those that the program writes.
+test one_of_those_written(r: Regex, others: List[Regex], s: Slug) = {
+  assert r != re"[a-z0-9-]+" or s.matches(r);
+  assert others.all(o => o != r or s.matches(o) == s.matches(r));
+}
+
+law nobody_is_forgotten(t: Trace[join], a: Name) =
+  t.steps.all(s => s.after.users.size >= s.before.users.size) or a == root;

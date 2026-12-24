@@ -16,7 +16,7 @@ spec-lang build <project> --app <name> --out <dir>            # then <dir>/bin/b
 | `test/checks/<module path>.rb`, `test/checks.rb`, `bin/test` | every test, `@cases` row, property and law, under the names `spec-lang test` gives |
 | `provenance.json` | which lines of the files above come from which declaration (crate `emit`) |
 | `lib/spec.rb`, `lib/spec/` | the runtime, `prelude/` here; a file for a family of values (`time.rb`, `float.rb`: the table in `src/runtime.rs`) only where the program names something of it |
-| `lib/kernel.rb` | the queue, the clock and the runs of a program in which something waits: states, `fn`s and rules like any other, made by `expand` |
+| `lib/kernel.rb` | the queue, the clock and the runs of a program in which something waits: states, `fn`s and rules like any other, made by `expand`. In a test `Spec::Testing::Scheduler` moves them, in an app `Spec::AppWorld`, by the system's clock |
 | `lib/patterns.rb` | the table of each pattern over text, when the program has one |
 | app only: `lib/libs/<library>/`, `test/libs/<library>/` | copied from `libs/<library>/real/ruby/` for each library the app uses |
 | app only: `lib/app.rb`, `exe/<bin>`, `bin/build`, `bin/check`, `Gemfile` | the glue: `PROGRAM.apps`' manifest handed to the first library's `run` |
@@ -38,7 +38,7 @@ Everything is evaluated in the LIR's order, whether its value is read or not. Wh
 | an unrounded number | `Rational`, reduced, both parts held to 128 bits by `Spec.exact` |
 | `Float` | `Float`. `Spec.float` makes every NaN the one object `Float::NAN` and `-0.0` zero; the value order puts NaN last, and `Spec::Testing.same?` finds it equal to itself |
 | `Bytes` | a frozen binary `String` |
-| `Array[T, n]` | an `Array`; an index outside it stops with E-CLAIM |
+| `Array[T, n]` | an `Array` of that size; an index outside it stops with E-CLAIM |
 | a range of what is not stored as an `Int` | `Spec::Interval`, by the value order; else a `Range` |
 | `re"[a-z]+"` | a number into `Spec::Patterns`, which walks the compiler's own table: Ruby's `Regexp` is another language |
 | record, sum | `Data.define` extended with `Spec::Record`; a module of variants (`Spec::Sum`): one frozen value, or a `Data` class when it has fields |
@@ -47,11 +47,14 @@ Everything is evaluated in the LIR's order, whether its value is read or not. Wh
 | `try_call(x)` | `Spec.outcome { x }`: `Spec::Ok` or `Spec::Err` |
 | a write to a part (`shelf.rest[k].span.hi = v`) | a new root value from `Spec.put`; the part is checked, then each claimed value around it, innermost first |
 | rule | a module method; in `Spec.rule do ... end` when a refusal could leave a write behind (`lir::facts`): the world and handler state are restored on any way out but a value |
+| `@pre(n > 0)`, `@post(result > n)` | `Spec.pre("shop.pay", "n > 0" => -> { n > 0 })` where it is asked, between the guards of a rule; the body ends in `result = ..`, `Spec.post(..)` and `result`; each `old(e)` is a local before it. One that does not hold is a `Spec::Stop`. Of a call that a trace drew it is `Spec::Unowed`, and the call is not made |
 | an operation of a handler | `Spec.effect("cli.out", :line, text)`: a library's runtime does it; in a test the pretend that `@given` names (`SUITE.with("shop.post/Kept") { [9] }`), else the handler's own. A pretend is data: what it is told, its state, and a lambda for each operation, which gives the reply and the state after it |
 | a loop's turn, a call of a recursive `fn` or rule | `Spec.turn`: 20,000,000 of them end a check with `E-RUNTIME` |
 | a call from outside every rule, in such a program | `Spec.call("shop.pay", 1)`: the machine makes a commit of it, and in a test does all that it causes. Inside a rule a call is a call |
 | the body of a task | its method. `Spec.step(3) { .. }` is done once in a run, `Spec.look(4) { .. }` read once; `Spec.all`, `Spec.race` and `Spec.inline` are what they say. A pass runs the method from its beginning, and what the journal has is not done again; one that may go no further leaves it by `throw` |
-| what comes next | `Spec::Testing::Scheduler`, a `Spec::Machine`: commits and lost races, the queue, what falls due, chance, lost calls (`scheduler.rb`), runs of tasks (`passes.rb`), the choices of a trace (`choices.rb`). Which state and rule is what is `p.schedule` in `lib/program.rb` |
+| `t.eventually(p)`, `t.within(5s, p)` | `Spec.eventually(t, from: s) { .. }`, `Spec.within(5_000_000_000, t, from: s) { .. }`. The worlds of a trace know their time and their number (`Spec::Program#moment`); what comes after the last one is `Spec::Testing::FairEnd`; a law that is neither shown nor ruled out ends in `Spec::Open` |
+| `@given` | items in order: `SUITE.set("shop.open") { true }`, `SUITE.put("shop.seats") { .. }` for a place inside a state, `SUITE.does { .. }` for a call, `SUITE.after("shop.sells")` for the end of a test, `SUITE.join("shop.pays") { \|ended\| .. }` for one behind another item. On a law too, whose traces all start from a copy of that machine |
+| what comes next | `Spec::Testing::Scheduler`, a `Spec::Machine`: commits and lost races, the queue, what falls due, chance, lost calls (`scheduler.rb`), runs of tasks (`passes.rb`), the choices of a trace (`choices.rb`), the faults that nobody lists (`faults.rb`), the values that somebody owns (`owned.rb`). Which state and rule is what is `p.schedule` in `lib/program.rb` |
 | failure, stop, blocked | exceptions `Spec::Failure`, `Spec::Stop(code)`, `Spec::Blocked(code)` |
 
 Which effects a rule has, what is recursive and which rules need an undo are read from `lir::facts`, never worked out here. Names come from the crate `emit`, so a name Ruby needs never meets a declared one.
@@ -64,8 +67,8 @@ Method: `wc -l`; `time` of one `spec-lang build`, release build, one loaded mach
 
 | | Lines |
 |---|---|
-| this printer, `src/*.rs` | 3983 |
-| its runtime, `prelude/` | 4473 |
+| this printer, `src/*.rs` | 4199 |
+| its runtime, `prelude/` | 5435 |
 | `libs/cli/real/ruby` (lib, tests) | 999, 181 |
 | `libs/game/real/ruby` | 479, 93 |
 | `libs/raylib/real/ruby` | 431, 85 |
@@ -86,10 +89,8 @@ Judging 70 programs costs 154 CPU seconds in Ruby, 52 of them the platformer (`s
 
 ## Limits
 
-- No program reaches an array or a pattern over text yet, for no source lowers to them: the lines of [`values.tsv`](../lir/vectors/values.tsv) and the cases of `lir/src/values/by_hand.rs`, printed and run by `tests/values.rs`, are all that has judged them.
-- A property or a law that draws one of those, `Bytes`, or a text or a list of a given size, is refused by name (`src/drawn.rs`).
-- An app that stores a `Time`, a decimal, a `Float` or a machine word, or takes one from the command line, is refused by name.
-- An app in which something waits or falls due is refused: `Spec::Testing::Scheduler` has a clock that only a test moves. No program reaches this part yet, for no source lowers to it: `tests/world.rs` prints the programs of [`lir/vectors/world`](../lir/README.md), and each check ends as the model of the vectors says, by its digest.
+- A property or a law that draws a pattern, `Bytes` or data is refused by name (`src/drawn.rs`).
+- An app that stores a decimal, a `Float` or a machine word, or takes one from the command line, is refused by name.
 - Agreement is of statuses and digests on the programs of the corpus; messages differ.
 - The budget counts turns of loops and calls that recurse, not every evaluation as the engine does, so the two stop at different points of a program that does not end. A recursion too deep for Ruby's own stack ends its check with a failure before the budget is spent.
 - Lines are broken at lists, chains of `and`/`or` and blocks only; a long interpolated string stays long. No rubocop in the gate: `ruby -wc` on every file, the program's checks, the runtimes' minitest.

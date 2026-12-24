@@ -1,6 +1,6 @@
 # Density and experiments
 
-> **Design.** What of it runs: [status](README.md#what-runs). No experiment below has been run. What "concise and sufficient" means, how to measure it, and the outcomes that stop the project.
+> **Design.** What of it runs: [status](README.md#what-runs). No experiment below has been run; a harness for the first of them is [there](#e0-comes-before-the-compiler). What "concise and sufficient" means, how to measure it, and the outcomes that stop the project.
 
 **Rule.** The metric must be able to say that the language lost. Two halves, and neither may buy the other: fewer tokens per accepted change, and **zero undecided behaviours**.
 
@@ -83,6 +83,8 @@ SD = probes decided by 1 / (source tokens + package tokens amortised over its us
 | asked of people | spot a planted weakening from a projection and from a PR diff |
 | blind authors | fresh sessions given the card and nothing else; the card is fixed where they fail, at most twice |
 
+**The harness is there, and no result is.** [`bin/trial`](../../scripts/trials/README.md) puts a model behind a command of your choice on five small tasks: it gets the card and the task, each turn sends back what `spec-lang test` says, and at the end checks the author never saw are run. The control writes plain TypeScript, checked by `tsc` and `bun test`. Turns, tokens as the command counts them, and the result are one JSON record a trial. Only a scripted model has been through it.
+
 E0 can only stop the project or continue it. It cannot confirm the thesis.
 
 ## The sealed protocol
@@ -135,6 +137,20 @@ Thresholds are proposals until frozen after power analysis. Each names a decisio
 | K11 | S2 whole-task pass^3 is more than 10 points under S0, or S2 is not cheaper per accepted change with escalations counted | drop the small-model claim |
 
 K1 and K2 can both fail while a useful checker survives. K3 ends the language. K9 is the one a concise design is most likely to fail quietly, which is why it is separate from cost.
+
+## What is known so far
+
+Measured before any arm has run. None of it compares the language with a control.
+
+| Finding | Caveat |
+|---|---|
+| One real feature, webhooks in Ultimate's example app: 6,705 tokens of TypeScript, 2,538 of spec-lang, **2.6x** | one feature, no UI, parsed but never run ([12](12-frameworks.md)) |
+| Two models given only the card wrote 20 modules: **16 parsed first try** | syntax only; the first author marked 183 lines as guesses. A small model's later 10 of 10 is not comparable: its card held near-answers ([02](02-syntax.md)) |
+| In a private corpus, one opinion per person per item took about 2k lines in about 50 files; 10 to 20% of the production code was judged essential | one reader's judgement, one organisation ([16](16-corpus.md)) |
+| Maths symbols often cost more tokens than words, and only `² ³ ± °C` cost fewer | tokens are not accuracy; no current Claude tokenizer was measured ([02](02-syntax.md)) |
+| Simulations, codecs and kernels are expected to barely shrink | unmeasured; there the gain would be checking, not size ([14](14-systems.md), [16](16-corpus.md)) |
+
+**Break-even.** The card costs 5,585 tokens to load, counted above; the measured feature saved about 4,200. One feature of that size does not pay for the card, so the gain must come from several features in a session, from caching, or from fewer wrong attempts. The last is unmeasured.
 
 ## Evidence we start from
 

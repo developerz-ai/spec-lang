@@ -7,11 +7,12 @@ use super::kernel::Around;
 use super::value::{Failure, Value, World};
 use crate::node::Expr;
 use crate::program::*;
-use crate::ty::LTy;
+use crate::ty::{ClaimId, LTy};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::{ConstId, FnId, HandlerId, PretendId, RuleId, StateId};
 use spec_lang_syntax::Span;
-use spec_lang_world::{Record, stack};
+use spec_lang_world::{Memo, Record, Walk, stack};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -173,6 +174,8 @@ pub struct Machine<'l> {
     pub(super) around: Around<'l>,
     /// Where its runs write down what a check waits for; its forks write there too.
     pub(crate) notes: Rc<Notes>,
+    /// What draws the types with a pattern, by their claim, for those drawn so far; its forks have them too.
+    walks: Rc<RefCell<BTreeMap<ClaimId, Rc<Walk>>>>,
     /// The calls of a run, kept while somebody listens (`heard.rs`); a fork has none.
     pub(super) heard: Option<Box<Heard<'l>>>,
     /// The places a run got past, by file, first and last byte, kept while somebody asks for them; a fork has none.
@@ -181,6 +184,8 @@ pub struct Machine<'l> {
     pub(super) stopped: usize,
     /// The values that were held to their types already (`conform.rs`).
     pub(super) found: Found<'l>,
+    /// The results that a `fn` with `@memo` keeps; a fork has none.
+    memos: BTreeMap<FnId, Memo<Vec<Value<'l>>, Value<'l>>>,
     /// Reads that take the value out of the local: how the test of [`crate::facts::LastReads`] sees one that is wrong.
     #[cfg(test)]
     pub(crate) last: Option<Rc<crate::facts::LastReads<'l>>>,
@@ -201,10 +206,12 @@ impl<'l> Machine<'l> {
             record: None,
             around: Around::default(),
             notes: Rc::default(),
+            walks: Rc::default(),
             heard: None,
             past: None,
             stopped: 0,
             found: Found::default(),
+            memos: BTreeMap::new(),
             #[cfg(test)]
             last: None,
         }
@@ -246,6 +253,13 @@ impl<'l> Machine<'l> {
         Ok(m)
     }
 
+    /// What draws a type with this claim, where a pattern says which texts it leaves.
+    pub(super) fn walk(&self, claim: ClaimId) -> Option<Rc<Walk>> {
+        let texts = self.lir.claim(claim).texts.as_ref()?;
+        let mut walks = self.walks.borrow_mut();
+        Some(walks.entry(claim).or_insert_with(|| Rc::new(Walk::new(texts.clone()))).clone())
+    }
+
     /// A machine at this one's world, with a full budget.
     pub fn fork(&self) -> Self {
         Machine {
@@ -260,10 +274,12 @@ impl<'l> Machine<'l> {
             record: None,
             around: Around::default(),
             notes: self.notes.clone(),
+            walks: self.walks.clone(),
             heard: None,
             past: None,
             stopped: 0,
             found: Found::default(),
+            memos: BTreeMap::new(),
             #[cfg(test)]
             last: self.last.clone(),
         }
@@ -457,14 +473,20 @@ impl<'l> Machine<'l> {
         self.is_called(Callee::Fn(f), &env);
         self.guards(&mut env, &d.guards)?;
         self.owes(&mut env, &d.info, &d.params, &d.pre)?;
-        if d.memo.is_some() {
-            return Err(Diag::unsupported(d.info.span, "`@memo`").into());
+        let args = d.memo.map(|_| env.vars.iter().map(|(_, v)| v.clone()).collect::<Vec<_>>());
+        if let Some(args) = &args
+            && let Some(kept) = self.memos.get(&f).and_then(|m| m.get(args))
+        {
+            return Ok(kept.clone());
         }
         self.before(&mut env, &d.info, &d.olds)?;
         let body = Self::body(&d.info, &d.body)?;
         let v = self.eval(&mut env, body)?;
         self.epilogue(&d.info, &d.result_check, d.result_trusted, &v)?;
         self.promised(&mut env, &d.info, &d.params, &d.post, &v)?;
+        if let (Some(size), Some(args)) = (d.memo, args) {
+            self.memos.entry(f).or_insert_with(|| Memo::new(size)).keep(args, v.clone());
+        }
         Ok(v)
     }
 

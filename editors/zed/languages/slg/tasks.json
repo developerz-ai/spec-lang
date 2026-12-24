@@ -1,0 +1,10 @@
+[
+  {
+    "label": "spec-lang test $ZED_CUSTOM_check",
+    "command": "spec-lang",
+    "args": ["test", "$ZED_CUSTOM_check"],
+    "cwd": "$ZED_DIRNAME",
+    "tags": ["slg-check"]
+  },
+  { "label": "spec-lang test", "command": "spec-lang", "args": ["test"], "cwd": "$ZED_DIRNAME" }
+]

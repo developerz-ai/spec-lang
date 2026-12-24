@@ -3,7 +3,7 @@
 use super::order::order;
 use super::say::Why;
 use super::{Body, Infer, Part};
-use crate::ty::{Type, erase};
+use crate::ty::{Type, TypeArg, erase};
 use spec_lang_ir::visit::claims_in;
 use spec_lang_ir::{
     Body as Code, Case, Contract, DeclInfo, DeclRef, EventDecl, Expr, ExprId, Field, FlowDecl, Given, Guard, HandlerId,
@@ -71,13 +71,16 @@ impl<'p> Infer<'p> {
                 let given = b.code(&f.body, f.result.as_ref());
                 b.post(&f.post, f.result.as_ref(), &given);
                 self.inferred(d, f.result.as_ref(), given);
-                let result = self.result(d, f.result.as_ref(), &[]);
-                let mut b = self.body(&f.info).with_generics(&f.generics);
-                match f.generics.first().filter(|_| !f.cases.is_empty()) {
-                    Some(g) => {
-                        b.unsupported(g.span, "`@cases` of a fn with a type parameter");
+                for (i, row) in f.cases.iter().enumerate() {
+                    // A row is a call from outside: each says for itself what the type parameters stand for.
+                    let own = self.body(&f.info).part(Part::Case(i), |b| b.type_args_of_row(d, &f.generics, row.span));
+                    let result = self.result(d, f.result.as_ref(), &own);
+                    self.body(&f.info).case(i, row, &f.params, &own, &result);
+                    if let DeclRef::Fn(id) = d
+                        && !own.is_empty()
+                    {
+                        self.typed.rows.insert((id, i), own);
                     }
-                    None => b.cases(&f.cases, &f.params, &result),
                 }
             }
             DeclRef::Rule(r) => {
@@ -119,7 +122,9 @@ impl<'p> Infer<'p> {
                     b.part(Part::Body, |b| b.value_block(&t.body, goal.as_ref().map(|want| (want, Why::Result))));
                 self.inferred(d, t.result.as_ref(), given);
                 let result = self.result(d, t.result.as_ref(), &[]);
-                self.body(&t.info).undisturbed().cases(&t.cases, &t.params, &result);
+                for (i, row) in t.cases.iter().enumerate() {
+                    self.body(&t.info).undisturbed().case(i, row, &t.params, &[], &result);
+                }
             }
             DeclRef::Law(l) => self.law(l),
             DeclRef::Event(e) => self.event(p.event(e)),
@@ -502,18 +507,17 @@ impl<'p> Body<'_, 'p> {
         self.wrong(d)
     }
 
-    fn cases(&mut self, cases: &'p [Case], params: &'p [Param], result: &Type) {
+    /// Row `i` of a table: a call with the type arguments `own` that gives a `result`.
+    fn case(&mut self, i: usize, row: &'p Case, params: &'p [Param], own: &[TypeArg], result: &Type) {
         let name = &self.decl.name;
-        for (i, case) in cases.iter().enumerate() {
-            self.part(Part::Case(i), |b| {
-                for (arg, x) in case.args.iter().zip(params) {
-                    if let Some(arg) = arg {
-                        b.check(arg, &erase(b.p, &x.ty, &[]), Why::Argument { name: &x.name, of: name });
-                    }
+        self.part(Part::Case(i), |b| {
+            for (arg, x) in row.args.iter().zip(params) {
+                if let Some(arg) = arg {
+                    b.check(arg, &erase(b.p, &x.ty, own), Why::Argument { name: &x.name, of: name });
                 }
-                b.expected(&case.expect, result);
-            });
-        }
+            }
+            b.expected(&row.expect, result);
+        });
     }
 
     fn given(&mut self, g: &'p Given) {

@@ -1,0 +1,56 @@
+// Whatever ends a run tells that it did, in the program or outside of it.
+@tenant(owner)
+type Task(owner: Id[User], title: Text, rank: Int = 0);
+
+state tasks: Map[Int, Task];
+
+rule beep() = foreign ts "bell#beep";
+
+rule say(text: Text) = foreign ts "bell#say";
+
+rule rings(by: Id[User]) = {
+  if tasks.size > 3 { beep(); } //~ E-LABEL-FLOW
+}
+
+rule says() = {
+  for task in tasks.values { say(task.title); } //~ E-LABEL-FLOW
+}
+
+rule breaks(by: Id[User], id: Int) = {
+  if id in tasks { crash(); } //~ E-LABEL-FLOW
+}
+
+rule at(by: Id[User]) -> Int = {
+  var all = [1, 2, 3];
+  all[tasks.size] = 4; //~ E-LABEL-FLOW
+  return 0;
+}
+
+rule out(by: Id[User]) -> Int = {
+  var all = [1, 2, 3];
+  all.remove(tasks.size); //~ E-LABEL-FLOW
+  return 0;
+}
+
+fn power(by: Id[User]) -> Int = {
+  let n = 2 ^ (3 - tasks.size); //~ E-LABEL-FLOW
+  return 0;
+}
+
+fn too_large(by: Id[User]) -> Int = {
+  let n = tasks.size.float * 1e308; //~ E-LABEL-FLOW
+  return 0;
+}
+
+rule draws(by: Id[User]) -> Int = {
+  let n = random.int(tasks.size..=3); //~ E-LABEL-FLOW
+  return 0;
+}
+
+fn my_ranks(by: Id[User]) -> Map[Int, Int] = {
+  var ranks: Map[Int, Int] = Map();
+  for task in tasks.values {
+    if task.owner == by { ranks[task.rank] = 2 ^ 3; }
+  }
+  return ranks;
+}

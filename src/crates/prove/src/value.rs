@@ -43,7 +43,9 @@ pub fn val(sorts: &mut Sorts<'_>, terms: &mut Terms, v: &Value<'_>, t: &LTy) -> 
         (Value::Int(n), LTy::Int) => Some(Val::Int(*n)),
         (Value::Text(s), LTy::Text) => Some(Val::Text(s.clone())),
         (Value::Unit, LTy::Unit) => Some(Val::Data(sorts.con(terms, &bare, 0)?, Rc::default())),
-        (Value::List(xs), LTy::List(e)) => all(terms, sorts, xs, &vec![&**e; xs.len()])?.map(Val::seq),
+        (Value::List(xs), LTy::List(e) | LTy::Array(e, _)) => {
+            all(terms, sorts, xs, &vec![&**e; xs.len()])?.map(Val::seq)
+        }
         (Value::Set(xs), LTy::Set(e)) => {
             let xs: Vec<Value<'_>> = xs.iter().cloned().collect();
             let unit = Val::Data(sorts.con(terms, &LTy::Unit, 0)?, Rc::default());
@@ -120,7 +122,9 @@ pub fn value<'l>(sorts: &mut Sorts<'l>, terms: &mut Terms, v: &Val, t: &LTy) -> 
         (Val::Int(n), t) if *t.bare() == LTy::Int => Value::Int(*n).dressed(t),
         (Val::Text(s), t) if *t.bare() == LTy::Text => Value::Text(s.clone()).dressed(t),
         (Val::Data(..), LTy::Unit) => Some(Value::Unit),
-        (Val::Seq(xs), LTy::List(e)) => all(sorts, terms, xs, &vec![(**e).clone(); xs.len()])?.map(Value::list),
+        (Val::Seq(xs), LTy::List(e) | LTy::Array(e, _)) => {
+            all(sorts, terms, xs, &vec![(**e).clone(); xs.len()])?.map(Value::list)
+        }
         (Val::Map(m), LTy::Set(e)) => {
             let keys: Vec<Val> = m.keys().cloned().collect();
             let keys = all(sorts, terms, &keys, &vec![(**e).clone(); m.len()])?;

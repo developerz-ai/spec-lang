@@ -1,16 +1,16 @@
 import { describe, expect, it } from "bun:test";
 import { LEGS, type Leg, parts, select } from "./legs.ts";
-import { type Item, redOf, together } from "./together.ts";
+import { type Item, redOf, soonest, together } from "./together.ts";
 
 const legs = (...names: string[]): Leg[] => select(names);
 const names = (items: Item[]) => items.map((i) => [i.name, ...i.legs.map((l) => l.name)]);
 
 describe("the tests of several legs", () => {
-  it("run as one, before everything else; one leg's own, and a part of a leg, as they are", () => {
-    const due = legs("docs", "rust-ir", "rust-lint", "rust-printers", "rust-runtimes");
+  it("run as one; one leg's own, and a part of a leg, as they are", () => {
+    const due = legs("docs", "rust-ir", "rust-lint", "rust-emit-cpp", "rust-runtimes");
     const items = together(due);
     expect(names(items)).toEqual([
-      ["rust-tests", "rust-ir", "rust-printers", "rust-runtimes"],
+      ["rust-tests", "rust-ir", "rust-emit-cpp", "rust-runtimes"],
       ["docs", "docs"],
       ["rust-lint", "rust-lint"],
     ]);
@@ -27,7 +27,7 @@ describe("the tests of several legs", () => {
   });
 
   it("are red by what failed in each, and all of them when the run does not say", () => {
-    const [item] = together(legs("rust-ir", "rust-printers", "rust-runtimes", "rust-verbs")) as [Item];
+    const [item] = together(legs("rust-ir", "rust-emit-cpp", "rust-runtimes", "rust-verbs")) as [Item];
     const red = (log: string) => redOf(item, log).map(({ leg, failed }) => [leg.name, ...failed]);
     const summary = "     Summary [  45.176s] 3 tests run: 0 passed, 3 failed, 0 skipped\n";
     const failed = ["ir a::b", "emit-cpp::runtime wraps", "verbs::edges a_table"]
@@ -38,9 +38,25 @@ describe("the tests of several legs", () => {
       ["rust-runtimes", "emit-cpp::runtime wraps"],
       ["rust-verbs", "verbs::edges a_table"],
     ]);
-    const all = [["rust-ir"], ["rust-printers"], ["rust-runtimes"], ["rust-verbs"]];
+    const all = [["rust-ir"], ["rust-emit-cpp"], ["rust-runtimes"], ["rust-verbs"]];
     expect(red(failed)).toEqual(all);
     expect(red("error: could not compile `spec-lang-ir`\n")).toEqual(all);
     expect(red(`        FAIL [   0.1s] (3/9) spec-lang-lir x\n${summary}`)).toEqual(all);
+  });
+});
+
+describe("the order of the legs", () => {
+  const of = (name: string, seconds: number, tools: Leg["tools"] = []): Item => {
+    return { name, legs: [{ name, seconds, tools, area: "src", about: "", inputs: [], run: [] }], run: [] };
+  };
+  const items = [of("tests", 90), of("judge", 30, ["compiler"]), of("lint", 5), of("layout", 1, ["compiler"]), of("docs", 4)];
+
+  it("is the shortest first, those that wait for the compiler last, and the longest beside them where there is room", () => {
+    const order = (atOnce: number, last: (leg: Leg) => number | undefined = () => undefined) =>
+      soonest(items, atOnce, last).map((i) => i.name);
+    expect(order(1)).toEqual(["docs", "lint", "tests", "layout", "judge"]);
+    expect(order(2)).toEqual(["tests", "docs", "lint", "layout", "judge"]);
+    expect(order(2, (l) => (l.name === "docs" ? 99_000 : undefined))).toEqual(["docs", "lint", "tests", "layout", "judge"]);
+    expect(soonest([], 2, () => undefined)).toEqual([]);
   });
 });

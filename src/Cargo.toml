@@ -8,6 +8,8 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
 publish = false
+license = "MIT"
+repository = "https://github.com/developerz-ai/spec-lang"
 
 [workspace.dependencies]
 spec-lang-wire = { path = "crates/wire" }

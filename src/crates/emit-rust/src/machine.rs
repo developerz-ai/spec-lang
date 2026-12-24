@@ -14,20 +14,25 @@ use std::collections::BTreeSet;
 /// Types `machine.rs` names without a path: a handler's state has another name.
 pub const OWN: &[&str] = &[
     "BTreeMap", "BTreeSet", "Box", "Check", "Draw", "Event", "Failure", "Fun", "Handlers", "Int", "LawDecl", "Machine",
-    "Never", "Opt", "Out", "Program", "R", "Range", "Reply", "Seen", "Self", "Show", "Step", "String", "TestDecl",
-    "Trace", "Typed", "Undo", "Vec", "World",
+    "Moment", "Never", "Opt", "Out", "Program", "R", "Range", "Reply", "Seen", "Self", "Show", "Step", "String",
+    "TestDecl", "Trace", "Typed", "Undo", "Vec", "World",
 ];
 
-/// The states of a role, each with its field's name.
-fn states<'l>(cx: &Cx<'l>, role: StateRole) -> Vec<(String, &'l State)> {
+/// The states of these roles, each with its field's name.
+fn states<'l>(cx: &Cx<'l>, is: impl Fn(StateRole) -> bool) -> Vec<(String, &'l State)> {
     let field = |i: usize| cx.names.state(StateId(i as u32)).to_string();
-    let all = cx.lir.states.iter().enumerate().filter(|(_, s)| s.role == role);
+    let all = cx.lir.states.iter().enumerate().filter(|(_, s)| is(s.role));
     all.map(|(i, s)| (field(i), s)).collect()
 }
 
 /// The states a program can see.
 fn seen<'l>(cx: &Cx<'l>) -> Vec<(String, &'l State)> {
-    states(cx, StateRole::Program)
+    states(cx, |role| role != StateRole::Kernel)
+}
+
+/// Those that it declares: without who owns what.
+fn declared_states<'l>(cx: &Cx<'l>) -> Vec<(String, &'l State)> {
+    states(cx, |role| role == StateRole::Program)
 }
 
 /// `match` over a reference to an enum, which may have no variant.
@@ -59,8 +64,10 @@ pub fn file(cx: &mut Cx<'_>) -> String {
     let start = start(cx, &inits);
     let (events, call) = events(cx);
     let draws = draws(cx);
-    let digest: Vec<String> =
-        seen(cx).iter().map(|(f, s)| format!("rt::digest::value({:?}, &world.{f});", s.info.qualified)).collect();
+    let digest: Vec<String> = declared_states(cx)
+        .iter()
+        .map(|(f, s)| format!("rt::digest::value({:?}, &world.{f});", s.info.qualified))
+        .collect();
     let digest = digest.join(" ");
     let sets =
         if cx.lir.has_labels() { format!(" const SETS: usize = {};", LabelSet::ALL.len()) } else { String::new() };
@@ -76,8 +83,9 @@ pub fn file(cx: &mut Cx<'_>) -> String {
          fn tests() -> &'static [TestDecl<Machine>] {{ crate::checks::TESTS }}\n\n\
          fn laws() -> &'static [LawDecl<Machine>] {{ crate::checks::LAWS }}\n\n\
          fn checks() -> &'static [Check<Machine>] {{ crate::checks::CHECKS }}\n\n\
-         {draws}\n\n{call}\n\n{} }}",
+         {draws}\n\n{call}\n\n{} {} }}",
         declared("world", &digest),
+        crate::drawn::hooks(cx).join("\n\n"),
         crate::kernel::hooks(cx)
     ));
     out.extend(pairs(cx));
@@ -88,7 +96,7 @@ pub fn file(cx: &mut Cx<'_>) -> String {
 
 /// What the machine has only when the program needs it: a field's name, its type and its first value.
 fn more_fields(cx: &Cx<'_>) -> Vec<(&'static str, &'static str, String)> {
-    let kernel: Vec<String> = states(cx, StateRole::Kernel).into_iter().map(|(f, _)| f).collect();
+    let kernel: Vec<String> = states(cx, |role| role == StateRole::Kernel).into_iter().map(|(f, _)| f).collect();
     let mut out = Vec::new();
     if !kernel.is_empty() {
         out.push(("pub kernel", "Kernel", format!("Kernel {{ {} }}", kernel.join(", "))));
@@ -109,7 +117,7 @@ fn world(cx: &Cx<'_>) -> Vec<String> {
     };
     let shown: Vec<String> =
         seen(cx).iter().map(|(f, s)| format!("format!(\"{}: {{}}\", self.{f}.show())", s.info.qualified)).collect();
-    let kernel = fields(states(cx, StateRole::Kernel));
+    let kernel = fields(states(cx, |role| role == StateRole::Kernel));
     let kernel = (!kernel.is_empty()).then(|| {
         let says = "What waits, what falls due and what is under way: a part of each commit that no program sees.";
         format!("/// {says}\n#[derive(Clone, Debug)]\npub struct Kernel {{ {kernel} }}")
@@ -222,6 +230,7 @@ fn events(cx: &Cx<'_>) -> (Vec<String>, String) {
         format!("/// What a rule gives, one variant per result type.\n{VALUE}\npub enum Out {{ {} }}", gives.join(" ")),
         format!("impl Show for Out {{ fn show(&self) -> String {{ {} }} }}", matched("self", &shown)),
         "/// A step's reply: the rule's value or its refusal.\npub type Reply = rt::trace::Reply<Out>;".into(),
+        "/// The world at a moment of a trace.\npub type Moment = rt::trace::Moment<World>;".into(),
         "/// One step of a trace: the call, its reply, the world before and after.\npub type Step = rt::trace::Step<Event, Out, World>;".into(),
         "/// What a law reads.\npub type Trace = rt::trace::Trace<Event, Out, World>;".into(),
         "/// The draws of one call, one start world, one run or one set of a law's parameters.\npub type Draw<'a> = rt::draw::Draw<'a, Machine>;".into(),
@@ -243,7 +252,8 @@ fn pairs(cx: &Cx<'_>) -> Option<String> {
         let (name, params) = (cx.names.event(*id), &lir.rule(*id).params);
         rules.push(format!("Event::{name} {{ .. }} => ({}, {}),", id.index(), params.len()));
         takes.extend(params.iter().map(|p| names::ident(&p.name)).enumerate().map(|(i, p)| {
-            format!("(Event::{name} {{ {p}, .. }}, Event::{name} {{ {p}: other, .. }}, {i}) => *{p} = other,")
+            let new = if p == "other" { "another" } else { "other" };
+            format!("(Event::{name} {{ {p}, .. }}, Event::{name} {{ {p}: {new}, .. }}, {i}) => *{p} = {new},")
         }));
     }
     if (0..lir.rules.len()).filter(|r| is_event(lir, RuleId(*r as u32))).count() > traced.len() {
@@ -287,10 +297,14 @@ fn draws(cx: &mut Cx<'_>) -> String {
         for (f, s) in seen(cx) {
             let at_first =
                 if cx.copy(&cx.lty(&s.check)) { format!("m.world.{f}") } else { format!("m.world.{f}.clone()") };
-            fields.push(format!(
-                "{f}: if !whole && draw.keeps() {{ {at_first} }} else {{ {} }}",
-                draw_for(cx, &s.info.labels, &s.check)
-            ));
+            // Nobody owns anything in a world that no call has led to.
+            fields.push(match s.role {
+                StateRole::Ledger(_) => format!("{f}: {at_first}"),
+                _ => {
+                    let drawn = draw_for(cx, &s.info.labels, &s.check);
+                    format!("{f}: if !whole && draw.keeps() {{ {at_first} }} else {{ {drawn} }}")
+                }
+            });
         }
         fields
     };
@@ -304,17 +318,24 @@ fn draws(cx: &mut Cx<'_>) -> String {
     let mut arms = Vec::new();
     for id in traced {
         let params = &lir.rule(id).params;
+        let (before, owned) = crate::drawn::owned(cx, params);
         let fields: Vec<String> = params
             .iter()
             .zip(names::params(params))
-            .map(|(p, n)| format!("{n}: {}", draw_for(cx, &p.labels, &p.check)))
+            .zip(owned)
+            .map(|((p, n), owned)| format!("{n}: {}", owned.unwrap_or_else(|| draw_for(cx, &p.labels, &p.check))))
             .collect();
-        arms.push(format!("{} => Ok(Event::{} {{ {} }}),", id.index(), cx.names.event(id), fields.join(", ")));
+        let event = format!("Ok(Event::{} {{ {} }})", cx.names.event(id), fields.join(", "));
+        arms.push(match before.is_empty() {
+            true => format!("{} => {event},", id.index()),
+            false => format!("{} => {{ {} {event} }}", id.index(), before.join(" ")),
+        });
     }
     let event = if arms.is_empty() {
         "Err(rt::stop(\"E-GEN\", \"no law draws a call\"))".to_string()
     } else {
-        let m = if arms.iter().any(|a| a.contains("(m, draw)")) { "let m = self; " } else { "" };
+        let m =
+            if arms.iter().any(|a| a.contains("(m, draw)") || a.contains("m.world.")) { "let m = self; " } else { "" };
         format!(
             "{m}match rule {{ {} _ => Err(rt::stop(\"E-GEN\", \"no law draws a call of this rule\")), }}",
             arms.join(" ")

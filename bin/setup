@@ -1,38 +1,53 @@
 #!/usr/bin/env bash
-# Makes a fresh clone ready for bin/check: names every tool that is missing, installs what the scripts need.
+# Makes a fresh clone ready for bin/check: says which tools are missing and which legs need them, installs what the scripts need.
 # Safe to run again. It builds nothing: a gate builds what it checks.
+#
+#   bin/setup             what is there, and what is not
+#   bin/setup --hooks     and git asks scripts/hooks/pre-commit before each commit here, about a second; --no-hooks ends that
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/lib/help.sh
 source scripts/lib/help.sh
 
 ok() { printf '\033[0;32m✔\033[0m  %s\n' "$*"; }
+case "${1:-}" in
+  '') ;;
+  --hooks) git config core.hooksPath scripts/hooks && ok "git asks scripts/hooks/pre-commit before each commit" ;;
+  --no-hooks) git config --unset core.hooksPath && ok "git asks nothing before a commit" ;;
+  *) echo "usage: bin/setup [--hooks|--no-hooks]" >&2; exit 2 ;;
+esac
+
 missing=0
+# Without one of these there is no gate.
 need() { command -v "$1" >/dev/null || { echo "✗  $1: $2"; missing=1; }; }
+# Without one of these bin/check leaves the legs that ask it to CI, and says so.
+some() { command -v "$1" >/dev/null || echo "!  no $1, for $2: $3"; }
 
 need bun "https://bun.sh"
 need uv "https://docs.astral.sh/uv/ (runs the grammar check)"
 need cargo "https://rustup.rs (rust-toolchain.toml picks the version)"
 need cargo-nextest "cargo install --locked cargo-nextest, or https://nexte.st"
-need ruby "Ruby 4.0"
-need cmake "CMake 3.28 or newer"
-need c++ "g++ 14 or clang 19, or newer"
-need clang-format "uv tool install clang-format==22.1.8"
 need shellcheck "apt install shellcheck"
-need Xvfb "apt install xvfb (off-screen frames of the platformer)"
-pkg-config --exists xrandr xinerama xcursor xi gl || {
-  echo "✗  X11 and GL headers (raylib): apt install libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev"
-  missing=1
-}
+some ruby "printed Ruby" "Ruby 4.0"
+some cmake "printed C++" "CMake 3.28 or newer"
+some c++ "printed C++" "g++ 14 or clang 19, or newer"
+some clang-format "printed C++" "uv tool install clang-format==22.1.8"
+some Xvfb "the platformer" "apt install xvfb"
+some strace "the leg \`one-store\`" "apt install strace"
+some docker "the leg \`devcontainer\`" "https://docs.docker.com/engine/install"
+command -v google-chrome chromium >/dev/null ||
+  echo "!  no Chrome or Chromium, for the leg \`site\`: it shows its pages in one: https://www.google.com/chrome, or apt install chromium"
+some ccache "speed: with it the judge of C++ compiles only what changed" "apt install ccache"
+pkg-config --exists xrandr xinerama xcursor xi gl 2>/dev/null ||
+  echo "!  no X11 and GL headers, for the platformer: apt install libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev"
 [ "$missing" -eq 0 ] || exit 1
 
-formatter=$(clang-format --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
-[ "$formatter" = 22.1.8 ] || echo "!  clang-format is $formatter, CI has 22.1.8: printed C++ can differ (uv tool install clang-format==22.1.8)"
-command -v ccache >/dev/null || echo "!  no ccache: with it the judge of C++ compiles only what changed (apt install ccache)"
+formatter=$(clang-format --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
+[ "${formatter:-22.1.8}" = 22.1.8 ] || echo "!  clang-format is $formatter, CI has 22.1.8: printed C++ can differ (uv tool install clang-format==22.1.8)"
 ok "toolchains"
 
 # Every folder of tooling with a lock file; the printed and hand-written backends install in their own gates.
-mapfile -t folders < <(compgen -G 'scripts/bun.lock'; compgen -G 'editors/bun.lock'; compgen -G 'play/bun.lock'; compgen -G 'pocs/*/*/bun.lock')
+mapfile -t folders < <(compgen -G 'scripts/bun.lock'; compgen -G 'editors/bun.lock'; compgen -G 'play/bun.lock'; compgen -G 'site/bun.lock'; compgen -G 'pocs/*/*/bun.lock')
 for lock in "${folders[@]}"; do
   (cd "$(dirname "$lock")" && bun install --frozen-lockfile --silent) || { echo "✗  bun install in $(dirname "$lock")"; exit 1; }
 done

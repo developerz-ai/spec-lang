@@ -1,0 +1,10 @@
+{
+  "name": "spec-lang",
+  "displayName": "spec-lang",
+  "description": "Write programs as rules, laws and tests in spec-lang: the language as a skill, its checks as tools, and every .slg file tested as it is written",
+  "author": { "name": "developerz.ai", "url": "https://github.com/developerz-ai" },
+  "homepage": "https://github.com/developerz-ai/spec-lang",
+  "repository": "https://github.com/developerz-ai/spec-lang",
+  "license": "MIT",
+  "keywords": ["spec-lang", "specification", "testing", "laws", "code-generation"]
+}

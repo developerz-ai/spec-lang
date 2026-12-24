@@ -251,7 +251,7 @@ impl<'l> Judge<'l> {
             (ExprKind::Fail { .. } | ExprKind::Hole(_), _) => true,
             (ExprKind::None, DTy::Option(_)) => true,
             (ExprKind::Some(x), DTy::Option(t)) => self.conforms(x, t, locals),
-            (ExprKind::List(xs), DTy::List(t)) | (ExprKind::SetOf(xs), DTy::Set(t)) => {
+            (ExprKind::List(xs), DTy::List(t) | DTy::Array(t, _)) | (ExprKind::SetOf(xs), DTy::Set(t)) => {
                 xs.iter().all(|x| self.conforms(x, t, locals))
             }
             (ExprKind::MapOf(xs), DTy::Map(k, v)) => {
@@ -305,6 +305,11 @@ impl<'l> Judge<'l> {
             Some(LTy::Map(k, _)) => is(0, &DTy::Map(Box::new(DTy::Unchecked(k.clone())), Box::new(v.clone()))),
             _ => false,
         };
+        // An array whose items are to be of the type `t`.
+        let in_array = |t: &DTy| match args.first().map(|x| &x.ty) {
+            Some(LTy::Array(_, n)) => is(0, &DTy::Array(Box::new(t.clone()), *n)),
+            _ => false,
+        };
         match (op, open) {
             (
                 Prim::ListIndex
@@ -317,6 +322,9 @@ impl<'l> Judge<'l> {
                 _,
             ) => is(0, &list(want)),
             (Prim::MapIndex, _) => in_map(want),
+            (Prim::ArrayIndex, _) => in_array(want),
+            (Prim::ArrayList, DTy::List(t)) => in_array(t),
+            (Prim::ArrayFill, DTy::Array(t, _)) => is(0, t),
             (Prim::ListGet | Prim::ListFind, DTy::Option(t)) => is(0, &list(t)),
             (Prim::MapGet, DTy::Option(t)) => in_map(t),
             (Prim::MapValues, DTy::List(t)) => in_map(t),
@@ -378,9 +386,10 @@ impl<'l> Judge<'l> {
             (DTy::Range { lo, hi, inclusive }, DTy::Range { lo: from, hi: to, inclusive: whole }) => {
                 from <= lo && (hi < to || hi == to && (*whole || !inclusive))
             }
-            (DTy::List(a), DTy::List(b)) | (DTy::Set(a), DTy::Set(b)) | (DTy::Option(a), DTy::Option(b)) => {
-                self.implies(a, b)
-            }
+            (DTy::List(a), DTy::List(b))
+            | (DTy::Array(a, _), DTy::Array(b, _))
+            | (DTy::Set(a), DTy::Set(b))
+            | (DTy::Option(a), DTy::Option(b)) => self.implies(a, b),
             (DTy::Map(k, v), DTy::Map(l, w)) => self.implies(k, l) && self.implies(v, w),
             (DTy::Tuple(a), DTy::Tuple(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| self.implies(a, b)),
             (DTy::Where(base, _), _) => self.implies(base, want),

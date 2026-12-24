@@ -140,7 +140,6 @@ impl<'a> Search<'a> {
         if mends.iter().any(|r| self.reds[*r].does_less(&mended)) {
             return (None, spent);
         }
-        let q = &mended.program.prog;
         let mut runs = self.trial.runs(&mended, few(self.trial.config), OTHERS);
         let (mut checked, mut green_now, mut breaks) = (Counted::default(), Vec::new(), false);
         for check in self.trial.touched(&mended) {
@@ -158,7 +157,7 @@ impl<'a> Search<'a> {
         spent.add(&Spent { undecided: breaks && runs.ran_out(), ..Spent::of(&runs) });
         let p = &self.trial.base.program.prog;
         let fix = Fix {
-            does: format!("`{}` for `{}` in {}", m.text, m.was(p), q.qualified(q.info(m.decl))),
+            does: m.does(p),
             edits: vec![Edit { span: m.span, text: m.text.clone() }],
             effect: Effect::Unknown,
             checked,

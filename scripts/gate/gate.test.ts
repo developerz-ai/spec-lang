@@ -5,9 +5,10 @@ import { dirname, join, normalize } from "node:path";
 import { ROOT, treeFiles } from "../lib/files.ts";
 import { pocs, readPoc } from "../lib/pocs.ts";
 import { below, CRATES } from "./crates.ts";
-import { matching, Tree } from "./inputs.ts";
-import { asked, COMPILER_INPUTS, LEGS, type Leg, parts, poc, select, shardOf } from "./legs.ts";
+import { matching, reads, shardOf, Tree } from "./inputs.ts";
+import { asked, LEGS, type Leg, lacking, parts, poc, select } from "./legs.ts";
 import { compilerKey, counts, type Job, pack, scope } from "./scope.ts";
+import { COMMON_INPUTS, COMPILER_INPUTS } from "./sources.ts";
 import { keep, reuse, withoutTests } from "./target.ts";
 import { type Cache, superseded } from "./tidy.ts";
 import { greenKey, isGreen, keptIn, markGreen } from "./verdicts.ts";
@@ -76,6 +77,30 @@ describe("a leg's inputs", () => {
     write("b.md", "Three.\n");
     write("a.md", "One.\n\n```slg\nfn b();\n```\n");
     expect(hash()).not.toBe(first);
+  });
+
+  it("holds what of its row decides it, and nothing else of the table", () => {
+    const tree = new Tree([], dir);
+    const of = (l: Partial<Leg>) => tree.leg(leg(l));
+    expect(of({ about: "x", seconds: 99, landing: true, fix: ["x"], area: "docs" })).toBe(of({}));
+    const others: Partial<Leg>[] = [{ run: ["false"] }, { tools: ["ruby"] }, { tests: { crates: ["ir"] } }, { name: "a.1of2" }];
+    expect(new Set([of({}), ...others.map(of)]).size).toBe(others.length + 1);
+  });
+
+  it("holds every module that runs a leg; those that only show, choose or remember are named here", () => {
+    const seen = new Set<string>();
+    const follow = (file: string) => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      const text = readFileSync(join(ROOT, file), "utf8");
+      for (const [, from = ""] of text.matchAll(/^import (?!type ).*? from "(\.[^"]+)";$/gm)) follow(normalize(join(dirname(file), from)));
+    };
+    follow("scripts/gate/run.ts");
+    const outside = [...seen].filter((f) => matching(COMMON_INPUTS, [f]).length === 0);
+    // The table and what it is made from are in every hash as the rows that come out of them.
+    const table = ["scripts/gate/crates.ts", "scripts/gate/legs.ts", "scripts/lib/pocs.ts"];
+    const shown = ["scripts/gate/annotation.ts", "scripts/gate/progress.ts", "scripts/gate/verdicts.ts", "scripts/lib/front.ts"];
+    expect(outside.sort()).toEqual([...table, ...shown].sort());
   });
 
   it("the compiler's key covers every file its sources embed", () => {
@@ -258,6 +283,36 @@ describe("the crates", () => {
     expect([...below(["wire"], true)].sort()).toEqual(["wire", "world"]);
   });
 
+  it("whose tests a leg runs are read by it whole: a test that changes is run", () => {
+    const files = treeFiles();
+    const unread = LEGS.flatMap(({ name, inputs, tests }) => {
+      const read = new Set(matching(inputs, files));
+      const own = files.filter((f) => tests?.crates.some((crate) => f.startsWith(`src/crates/${crate}/`)));
+      return own.filter((f) => !read.has(f)).map((f) => `${name}: ${f}`);
+    });
+    expect(unread).toEqual([]);
+  });
+
+  it("whose tests a leg runs name every program and text that they open by its path", () => {
+    const files = treeFiles();
+    const texts = files.filter((f) => /\.(slg|json|md)$/.test(f) && !f.startsWith("src/crates/") && !f.endsWith("README.md"));
+    const inside = (path: string) => texts.filter((f) => f === path || (f.startsWith(`${path.replace(/\/$/, "")}/`) && f.endsWith(".slg")));
+    /** By crate: what its sources call by a path from the repository's root, `"../../../pocs/todo-app/src"`. */
+    const opened = new Map(CRATES.map((crate) => [crate, new Set<string>()]));
+    for (const source of files.filter((f) => f.endsWith(".rs"))) {
+      const crate = opened.get(/^src\/crates\/([^/]+)\//.exec(source)?.[1] ?? "");
+      const paths = readFileSync(join(ROOT, source), "utf8").matchAll(/"(?:\.\.\/)*((?:src|docs|pocs|libs)\/[\w./-]+)"/g);
+      for (const [, path = ""] of crate ? paths : []) for (const f of inside(path)) crate?.add(f);
+    }
+    expect(opened.get("cli")).toContain("pocs/chess/src/chess/board.slg");
+    // Those of the runtimes read no program: `testedBy` says the crates, not that it is one of their test programs.
+    for (const l of LEGS.filter((l) => testedBy(l).length > 0 && !l.tests?.runtime)) {
+      const named = new Set(matching(reads(l), texts));
+      const missed = testedBy(l).flatMap((crate) => [...(opened.get(crate) ?? [])].filter((f) => !named.has(f)));
+      expect([l.name, ...new Set(missed)]).toEqual([l.name]);
+    }
+  });
+
   it("whose tests a leg runs name every file that the sources embed", () => {
     const files = treeFiles();
     for (const l of LEGS) {
@@ -380,6 +435,18 @@ describe("select", () => {
   });
 });
 
+describe("a machine without a tool", () => {
+  it("leaves the legs that ask it to CI", () => {
+    const has =
+      (...there: string[]) =>
+      (command: string) =>
+        there.includes(command) ? command : null;
+    expect(lacking(leg({ tools: ["compiler", "ruby", "cpp"] }), has("ruby", "cmake"))).toBeUndefined();
+    expect(lacking(leg({ tools: ["compiler", "ruby", "cpp"] }), has("ruby"))).toBe("cmake");
+    expect(lacking(leg({ tools: ["rust", "clang"] }), has())).toBeUndefined();
+  });
+});
+
 describe("the workflows", () => {
   const files = [
     ...readdirSync(join(ROOT, ".github/workflows")).map((f) => `.github/workflows/${f}`),
@@ -391,6 +458,27 @@ describe("the workflows", () => {
     const uses = [...text.matchAll(/uses:\s*(\S+)/g)].map((m) => m[1] as string).filter((u) => !u.startsWith("./"));
     expect(uses.length).toBeGreaterThan(0);
     expect(uses.filter((u) => !/@[0-9a-f]{40}$/.test(u))).toEqual([]);
+  });
+
+  type Workflow = { permissions?: object; concurrency?: object; jobs: Record<string, { "timeout-minutes"?: number }> };
+  const flows = files
+    .filter((f) => f.startsWith(".github/workflows/"))
+    .map((f) => ({ f, flow: Bun.YAML.parse(readFileSync(join(ROOT, f), "utf8")) as Workflow }));
+
+  it("say what they may do, which run gives way to which, and when a job has hung", () => {
+    for (const { f, flow } of flows) {
+      expect([f, flow.permissions === undefined, flow.concurrency === undefined]).toEqual([f, false, false]);
+      expect([f, ...Object.keys(flow.jobs).filter((job) => !flow.jobs[job]?.["timeout-minutes"])]).toEqual([f]);
+    }
+  });
+
+  it("label by files that are there", () => {
+    type Rule = { "changed-files": { "any-glob-to-any-file": string[] }[] };
+    const rules = Bun.YAML.parse(readFileSync(join(ROOT, ".github/labeler.yml"), "utf8")) as Record<string, Rule[]>;
+    const tree = treeFiles();
+    for (const [label, of] of Object.entries(rules))
+      for (const glob of of.flatMap((r) => r["changed-files"].flatMap((c) => c["any-glob-to-any-file"])))
+        expect([label, glob, matching([glob], tree).length > 0]).toEqual([label, glob, true]);
   });
 
   it("install every tool a leg can ask for", () => {

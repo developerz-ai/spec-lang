@@ -1,0 +1,14 @@
+parse   ok       
+check   error    2 errors
+  error[E-CLAIM]: a pattern of more than 10000 states: `(a|b){20}` takes them, and `{12}` would fit
+    --> <dir>/main.slg:3:42-3:51  in main.the_last_twenty
+    |
+  3 | const the_last_twenty: Regex = re"(a|b)*a(a|b){20}"; //~ E-CLAIM
+    |                                          ^^^^^^^^^
+     = where what stands before it can end at many places, each of them is counted from at once
+  error[E-CLAIM]: a pattern of more than 10000 states: `([a-z]{200}\.){60}` takes them, and `{49}` would fit
+    --> <dir>/main.slg:4:31-4:49  in main.written_out
+    |
+  4 | const written_out: Regex = re"([a-z]{200}\.){60}"; //~ E-CLAIM
+    |                               ^^^^^^^^^^^^^^^^^^
+     = where what stands before it can end at many places, each of them is counted from at once

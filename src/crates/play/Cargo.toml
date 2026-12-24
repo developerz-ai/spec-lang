@@ -16,6 +16,9 @@ spec-lang-types.workspace = true
 spec-lang-engine.workspace = true
 spec-lang-testing.workspace = true
 spec-lang-check.workspace = true
+spec-lang-ident.workspace = true
+spec-lang-cache.workspace = true
+spec-lang-mutate.workspace = true
 
 # The workspace's lints, with one change: `unsafe_code` is denied, not
 # forbidden, because an exported symbol needs `#[unsafe(no_mangle)]`.

@@ -5,7 +5,7 @@ use spec_lang_ir::{CORE_KINDS, DeclRef, Module, Program, TypeDef, UseItem, core_
 use spec_lang_syntax::lexer::lex;
 use spec_lang_syntax::token::{Punct, RESERVED, Token, TokenKind};
 use spec_lang_syntax::{FileId, parse_all};
-use spec_lang_types::Member;
+use spec_lang_types::{Member, Offer};
 use spec_lang_verbs::names::members_in_place_of;
 use spec_lang_wire::{Json, Object};
 use std::collections::BTreeMap;
@@ -105,7 +105,7 @@ fn last_word(text: &str) -> &str {
     text.rsplit(|c: char| !(c.is_alphanumeric() || c == '_')).next().unwrap_or("")
 }
 
-fn module_at<'p>(p: &'p Program, path: &Path) -> Option<&'p Module> {
+pub(crate) fn module_at<'p>(p: &'p Program, path: &Path) -> Option<&'p Module> {
     p.modules.iter().find(|m| Path::new(&m.path) == path)
 }
 
@@ -206,21 +206,10 @@ fn of_handler(p: &Program, receiver: &str, out: &mut Offers) -> bool {
     true
 }
 
-/// Behind a value: the members of its type. The text is read as if a word stood there, with what a statement that is
-/// being written lacks at its end. False when it is no program even so.
+/// Behind a value: the members of its type. False when nobody knows it.
 fn typed_members(w: &Workspace, doc: &Doc, head: &str, offset: u32, out: &mut Offers) -> bool {
-    const WORD: &str = "member_that_is_meant";
     let after = doc.text.get(offset as usize..).unwrap_or("");
-    let after = after.trim_start_matches(|c: char| c.is_alphanumeric() || c == '_');
-    let Some(path) = crate::uri::path(&doc.uri) else { return false };
-    let Some((project, unwritten)) = w.state(doc).and_then(|s| s.read.as_ref()) else { return false };
-    let Some(path) = project.path_of(&path.to_string_lossy()) else { return false };
-    let as_if = ["", ";", ")", ");", "));"].map(|end| format!("{head}{WORD}{end}{after}"));
-    let Some(text) = as_if.into_iter().find(|text| parse_all(FileId(0), text).1.is_empty()) else { return false };
-    let mut texts = unwritten.clone();
-    texts.insert(path, Some(text));
-    let Ok(loaded) = project.load(&texts) else { return false };
-    let offers = members_in_place_of(&loaded.program, WORD);
+    let offers = members_behind(w, doc, head, after);
     for o in &offers {
         let kind = match o.member {
             Member::Core(_) | Member::Decl(_) => METHOD,
@@ -229,6 +218,45 @@ fn typed_members(w: &Workspace, doc: &Doc, head: &str, offset: u32, out: &mut Of
         out.add(&o.name, kind, format!("{}{}", o.name, o.form));
     }
     !offers.is_empty()
+}
+
+/// The members of the value that `head` ends with, dot included, and `after` stands behind the cursor. The text is read
+/// as if a word stood there, with what a statement that is being written lacks at its end. None when it is no program
+/// even so.
+pub(crate) fn members_behind(w: &Workspace, doc: &Doc, head: &str, after: &str) -> Vec<Offer> {
+    const WORD: &str = "member_that_is_meant";
+    let after = after.trim_start_matches(|c: char| c.is_alphanumeric() || c == '_');
+    let read = || {
+        let path = crate::uri::path(&doc.uri)?;
+        let (project, unwritten) = w.state(doc)?.read.as_ref()?;
+        let path = project.path_of(&path.to_string_lossy())?;
+        let mut as_if = ["", ";", ")", ");", "));"].map(|end| format!("{head}{WORD}{end}{after}")).to_vec();
+        // The rest of the line may be what the word made no sense with.
+        let below = after.find('\n').map_or("", |i| &after[i..]);
+        as_if.push(format!("{head}{WORD}{};{below}", closed(head)));
+        let text = as_if.into_iter().find(|text| parse_all(FileId(0), text).1.is_empty())?;
+        let mut texts = unwritten.clone();
+        texts.insert(path, Some(text));
+        Some(members_in_place_of(&project.load(&texts).ok()?.program, WORD))
+    };
+    read().unwrap_or_default()
+}
+
+/// What closes the brackets of the statement that a text ends in.
+fn closed(text: &str) -> String {
+    let mut open = Vec::new();
+    for token in lex(FileId(0), text) {
+        match token.kind {
+            TokenKind::Punct(Punct::LParen) => open.push(')'),
+            TokenKind::Punct(Punct::LBracket) => open.push(']'),
+            TokenKind::Punct(Punct::LBrace) => open.push('}'),
+            TokenKind::Punct(Punct::RParen | Punct::RBracket | Punct::RBrace) => {
+                open.pop();
+            }
+            _ => {}
+        }
+    }
+    open.into_iter().rev().take_while(|c| *c != '}').collect()
 }
 
 /// Every member that some value has: the least that can be said.

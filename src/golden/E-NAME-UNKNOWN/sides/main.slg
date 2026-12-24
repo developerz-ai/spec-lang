@@ -1,0 +1,12 @@
+// The value of an arm stands behind each of its sides, so each binds the names it reads.
+type Shape = Dot | Circle(r: Int) | Square(side: Int);
+
+fn extent(s: Shape) -> Int = match s {
+  Dot | Circle(n) => 1; //~ E-NAME-UNKNOWN
+  Square(n) => n;
+}
+
+fn size(s: Shape) -> Int = match s {
+  Circle(n) | Dot => n; //~ E-NAME-UNKNOWN
+  Square(n) => n;
+}

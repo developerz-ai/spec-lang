@@ -84,13 +84,14 @@ module Spec
       end
     end
 
-    # `Option[T]`, `List[T]`, `Set[T]`.
+    # `Option[T]`, `List[T]`, `Set[T]`, and an `Array[T, n]` with its size.
     class Of < Type
-      attr_reader :of
+      attr_reader :of, :size
 
-      def initialize(kind, of)
+      def initialize(kind, of, size = nil)
         super(kind)
         @of = of
+        @size = size
       end
 
       def parts = [of]
@@ -165,10 +166,11 @@ module Spec
 
     # `T where claim`: the base first, then the claim. True holds; false or a failure does not.
     class Where < Type
-      attr_reader :text
+      attr_reader :id, :text
 
-      def initialize(base, text, claim)
+      def initialize(id, base, text, claim)
         super(:where)
+        @id = id
         @base = base
         @text = text
         @claim = claim
@@ -238,6 +240,17 @@ module Spec
       end
     end
 
+    # Of what the machine itself hands on, a key of a place to its deadline: nobody checks or draws it, but a trace shows
+    # it as a value of the type.
+    class Shown < Type
+      def initialize(of)
+        super(:plain)
+        @of = of
+      end
+
+      def shown = @of.shown
+    end
+
     TRACE = new(:trace)
 
     # Of a part whose value says itself how it is shown, beside one that does not.
@@ -248,9 +261,13 @@ module Spec
     class << self
       def range(lo, hi, exclusive: false) = made([:range, lo, hi, exclusive]) { Range.new(lo, hi, !exclusive) }
 
+      def shown_as(of) = made([:shown_as, of]) { Shown.new(of) }
+
       def option(of) = made([:option, of]) { Of.new(:option, of) }
 
       def list(of) = made([:list, of]) { Of.new(:list, of) }
+
+      def array(of, size) = made([:array, of, size]) { Of.new(:array, of, size) }
 
       def set(of) = made([:set, of]) { Of.new(:set, of) }
 
@@ -259,7 +276,7 @@ module Spec
       def tuple(*items) = made([:tuple, *items]) { TupleOf.new(items) }
 
       # `id` is the claim's number in the program: one claim, one type, wherever it is named.
-      def where(id, text, base, &claim) = made([:where, id]) { Where.new(base, text, claim) }
+      def where(id, text, base, &claim) = made([:where, id]) { Where.new(id, base, text, claim) }
 
       def alias(name, &of) = Alias.new(name, of)
 

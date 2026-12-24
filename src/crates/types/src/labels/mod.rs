@@ -23,9 +23,10 @@ mod pattern;
 mod place;
 
 use crate::Typed;
+use crate::steps::Steps;
 use crate::ty::Type;
 use body::Walk;
-use flow::{Flow, Steps};
+use flow::Flow;
 use spec_lang_diag::Diag;
 use spec_lang_ir::{
     ConstId, DeclRef, EngineOp, FlowDecl, FnId, HandlerId, LabelSet, LawId, Param, PretendId, Program, RuleId, StateId,
@@ -248,6 +249,10 @@ impl<'p> Pass<'p> {
 
     /// All that a value of type `t` holds: whoever prints or compares it reads every field.
     fn whole(&mut self, t: &Type) -> LabelSet {
+        // An `Id[Run]` says which run, and has nothing of it.
+        if let Type::Id(_) = t {
+            return LabelSet::NONE;
+        }
         let inside = t.inside().into_iter().fold(LabelSet::NONE, |out, x| out.join(self.whole(x)));
         let own = match t {
             Type::Named(id, _) => self.whole_type(*id),

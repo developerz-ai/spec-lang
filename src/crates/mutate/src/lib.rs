@@ -55,6 +55,9 @@ pub enum Op {
     GuardGone,
     /// Two of its clauses in the other order: another refusal when both refuse.
     GuardOrder,
+    /// A clause of `@guard` that is not there yet. Only a mend: whoever left it out made no mistake that can be made
+    /// again.
+    GuardNew,
     /// A statement that is not there.
     StatementGone,
     /// An `@edge` that is not there: a move less that is legal.
@@ -83,6 +86,7 @@ impl Op {
             Op::Arguments => "arguments",
             Op::GuardGone => "guard gone",
             Op::GuardOrder => "guard order",
+            Op::GuardNew => "guard new",
             Op::StatementGone => "statement gone",
             Op::EdgeGone => "edge gone",
             Op::Grant => "grant",
@@ -107,6 +111,15 @@ impl Mutant {
     /// What stands there in the program.
     pub fn was<'p>(&self, p: &'p Program) -> &'p str {
         p.snippet(self.span)
+    }
+
+    /// What it does, for whoever is offered it: `` `>=` for `>` in ledger.transfer ``.
+    pub fn does(&self, p: &Program) -> String {
+        let decl = p.qualified(p.info(self.decl));
+        match self.op {
+            Op::GuardNew => format!("`{}`, a new clause of {decl}", self.text.trim()),
+            _ => format!("`{}` for `{}` in {decl}", self.text, self.was(p)),
+        }
     }
 
     /// The text of the file it changes, with the change.

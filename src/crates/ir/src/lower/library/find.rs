@@ -62,7 +62,7 @@ impl Finder<'_> {
         let Some(from) = self.libs.find(name) else { return };
         self.open.push(name.to_string());
         let mut hash = Sha256::new();
-        let [vocab, pretend, contract] = ["vocab.slg", "pretend.slg", "contract.slg"]
+        let [vocab, pretend, contract] = LibPath::FILES
             .map(|file| self.libs.has(&from, name, file).then(|| self.parse(&from, name, file, &mut hash)).flatten());
         let uses = [&vocab, &contract].into_iter().flatten().flat_map(|f| &f.uses);
         let needs: Vec<String> = uses.filter_map(|u| Some(u.path.segments.first()?.name.clone())).collect();

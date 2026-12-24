@@ -10,6 +10,7 @@ publish.workspace = true
 spec-lang-syntax.workspace = true
 spec-lang-diag.workspace = true
 spec-lang-wire.workspace = true
+spec-lang-world.workspace = true
 
 [lints]
 workspace = true

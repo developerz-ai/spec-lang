@@ -40,6 +40,8 @@ export interface ParamInfo<W = never> {
   readonly default?: () => unknown;
   /** Any other default, of a program in which something waits: from the world and the arguments before it. */
   readonly fills?: (w: W, a: readonly unknown[]) => unknown;
+  /** Of `own T`, the property of a world that holds the values of `T` somebody owns: a trace takes the argument there. */
+  readonly owned?: string;
   /** No program declares it, as with a deadline: no draw has its value in reach. */
   readonly unseen?: true;
   /** As those of a field. */
@@ -105,6 +107,31 @@ export interface Trace<V> {
   readonly steps: readonly Step<V>[];
   /** The start world, then the world after each step. */
   readonly states: readonly V[];
+  /** What comes after the last step, when the law asks for it. */
+  readonly tail?: Tail<V>;
+}
+
+/** What comes after a trace, when nobody calls any more and nothing goes wrong. */
+export interface Tail<V> {
+  readonly states: readonly V[];
+  /** Nothing is still to come. */
+  readonly rest: boolean;
+  /** When the first thing would happen that was not watched any more. */
+  readonly end: bigint;
+}
+
+/** When the states of traces came to be, those of which it was not at 0. */
+const times = new WeakMap<object, bigint>();
+
+/** `world`, a state of a trace since `at`. */
+export function reached<V>(world: V, at: bigint): V {
+  if (at !== 0n) times.set(world as object, at);
+  return world;
+}
+
+/** `w.at`, of a state of a trace. */
+export function timeOf(world: object): bigint {
+  return times.get(world) ?? 0n;
 }
 
 /** What a reply's `Ok` holds: its rule's result. */

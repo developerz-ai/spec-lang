@@ -2803,13 +2803,16 @@ pub static TESTS: &[TestDecl<Machine>] = &[
 pub static LAWS: &[LawDecl<Machine>] = &[
     LawDecl {
         name: "sheet.laws.readers_and_history_fit_the_cells",
+        given: &[],
         traced: &[2, 3, 4, 5, 6, 7, 1, 8, 9, 10, 11],
         start: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 1],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1000000000000000000_i128,
@@ -2914,13 +2917,16 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "sheet.laws.worth_what_it_should_be",
+        given: &[],
         traced: &[2, 3, 4, 5, 6, 7, 1, 8, 9, 10, 11, 0],
         start: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 1],
         binds_stored: true,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1000000000000000000_i128,
@@ -3025,13 +3031,16 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "sheet.laws.the_history_is_what_was",
+        given: &[],
         traced: &[9, 10, 11, 6, 7],
         start: &[0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11],
         whole_decides: false,
+        ahead: false,
         starts_under: &[0, 1],
         binds_stored: false,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1000000000000000000_i128,
@@ -3126,13 +3135,16 @@ pub static LAWS: &[LawDecl<Machine>] = &[
     },
     LawDecl {
         name: "sheet.laws.a_line_moves_what_is_there",
+        given: &[],
         traced: &[9, 10, 11, 6, 7],
         start: &[0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11],
         whole_decides: true,
+        ahead: false,
         starts_under: &[0, 1],
         binds_stored: false,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -1000000000000000000_i128,

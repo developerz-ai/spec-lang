@@ -141,7 +141,7 @@ impl Calls<'_> {
             _ => return None,
         };
         let mut place = self.place(recv, fields)?;
-        if let Some(Member::Field { ty, index }) = self.typed.members.get(&e.id) {
+        if let Some(Member::Field { ty, index }) = self.typed.members.get(e.id) {
             fields.push((*ty, *index));
         }
         place.path.push(step);
@@ -159,7 +159,7 @@ impl Calls<'_> {
 
 impl Change for Calls<'_> {
     fn expr(&mut self, e: &mut Expr) {
-        let d = match self.typed.members.get(&e.id) {
+        let d = match self.typed.members.get(e.id) {
             Some(Member::Decl(d)) => *d,
             Some(Member::Core(CoreHead::Atomic)) => return self.atomic(e),
             _ => return,
@@ -169,7 +169,7 @@ impl Change for Calls<'_> {
         let first = std::mem::replace(&mut **recv, Expr::new(ExprKind::Unit, e.span));
         if let Some(call) = self.call(d, first, std::mem::take(args)) {
             e.kind = call;
-            self.typed.members.remove(&e.id);
+            self.typed.members.remove(e.id);
         }
     }
 

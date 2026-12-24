@@ -43,7 +43,7 @@ Then: [the language card](../idea/01-language-card.md), the whole language on on
 
 ## Working on it
 
-`crates/cli/tests/learn.rs` runs every program: a line that ends in `//~ CODE` gets that code and no other line gets any, the layout is that of `spec-lang fmt`, and the binary carries the same text. Lesson 10 is also built, in the languages it names.
+`src/crates/cli/tests/learn.rs` runs every program: a line that ends in `//~ CODE` gets that code and no other line gets any, the layout is that of `spec-lang fmt`, and the binary carries the same text. Lesson 10 is also built, in the languages it names.
 
 ## Limits
 

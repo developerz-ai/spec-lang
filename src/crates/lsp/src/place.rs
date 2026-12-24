@@ -18,10 +18,46 @@ pub(crate) fn offset(text: &str, position: &Json) -> Option<u32> {
 }
 
 pub(crate) fn position(text: &str, offset: u32) -> Object {
-    let before = text.get(..offset as usize).unwrap_or(text);
-    let line = before.matches('\n').count();
-    let start = before.rfind('\n').map_or(0, |i| i + 1);
-    Object::new().set("line", line).set("character", before[start..].encode_utf16().count())
+    Lines::of(text.get(..offset as usize).unwrap_or(text)).position(offset)
+}
+
+/// Where the lines of a text begin: for whoever asks about many places of one text.
+pub(crate) struct Lines<'a> {
+    text: &'a str,
+    starts: Vec<usize>,
+}
+
+impl<'a> Lines<'a> {
+    pub(crate) fn of(text: &'a str) -> Lines<'a> {
+        let behind = text.bytes().enumerate().filter(|(_, b)| *b == b'\n').map(|(i, _)| i + 1);
+        Lines { text, starts: [0].into_iter().chain(behind).collect() }
+    }
+
+    /// The line a byte is in, from 0.
+    pub(crate) fn line(&self, offset: u32) -> usize {
+        self.starts.partition_point(|start| *start <= offset as usize).saturating_sub(1)
+    }
+
+    /// The byte a line begins at.
+    pub(crate) fn start(&self, line: usize) -> usize {
+        self.starts.get(line).copied().unwrap_or(self.text.len())
+    }
+
+    /// The line a byte is in, and how many units stand before it there.
+    pub(crate) fn place(&self, offset: u32) -> (usize, usize) {
+        let line = self.line(offset);
+        let end = self.text.len().min(offset as usize);
+        (line, self.text.get(self.start(line)..end).unwrap_or("").encode_utf16().count())
+    }
+
+    pub(crate) fn position(&self, offset: u32) -> Object {
+        let (line, character) = self.place(offset);
+        Object::new().set("line", line).set("character", character)
+    }
+
+    pub(crate) fn range(&self, lo: u32, hi: u32) -> Object {
+        Object::new().set("start", self.position(lo)).set("end", self.position(hi))
+    }
 }
 
 pub(crate) fn range(text: &str, lo: u32, hi: u32) -> Object {

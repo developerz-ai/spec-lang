@@ -1,0 +1,45 @@
+// The `cli` library's runtime for C++ (libs/cli/real/cpp): who sends the lines of what waits. They are in the store until
+// they were sent, and one process sends at a time: none is lost, and one comes twice only when its sender is killed
+// between the two.
+#ifndef LIB_CLI_WAITS_SENDER_HPP
+#define LIB_CLI_WAITS_SENDER_HPP
+
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "lib/cli/waits/turn.hpp"
+
+namespace lib::cli::waits {
+
+class Sender {
+ public:
+  explicit Sender(const App& app) : app_(app), turns_(app) {}
+
+  // Takes the place, `<path>.out.lock`, for as long as the process lives.
+  void stay();
+  // A turn of the app; it is the sender after it when there is something to send and nobody else is.
+  Left turn(Request* request);
+  // Sends what the last turn left, and what others left meanwhile, unless another process does.
+  void send(std::vector<std::string> lines);
+
+  Turns& turns() {
+    return turns_;
+  }
+
+ private:
+  // Takes the lines out that were sent; those that are left.
+  std::vector<std::string> sent(std::size_t count);
+
+  const App& app_;
+  Turns turns_;
+  std::optional<Lock> place_;
+  bool stays_ = false;
+};
+
+// Lines on standard output, in one write. Throws Ended when nobody reads it any more.
+void say(const std::vector<std::string>& lines);
+
+}  // namespace lib::cli::waits
+
+#endif  // LIB_CLI_WAITS_SENDER_HPP

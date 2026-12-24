@@ -2,7 +2,8 @@
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT, treeFiles } from "../lib/files.ts";
-import { COMMON_INPUTS, COMPILER_INPUTS, type Leg } from "./legs.ts";
+import type { Leg } from "./legs.ts";
+import { COMMON_INPUTS, COMPILER_INPUTS } from "./sources.ts";
 
 /** The files globs name; a glob that starts with `!` takes files out, and order does not matter. */
 export function matching(globs: string[], files: string[]): string[] {
@@ -15,6 +16,12 @@ const whole = (leg: Leg): string[] => [...leg.inputs, ...COMMON_INPUTS];
 
 /** The globs of everything that may decide a leg. */
 export const reads = (leg: Leg): string[] => [...whole(leg), ...(leg.fences ?? [])];
+
+/** What a leg's commands get as SHARD: `2/3` for `<name>.2of3`, nothing for a whole leg. */
+export const shardOf = (leg: Leg): string | undefined => /\.(\d+)of(\d+)$/.exec(leg.name)?.slice(1).join("/");
+
+/** What of a leg's row in legs.ts decides its verdict, beside the files it names: not what it is for, takes or waits for. */
+const row = (leg: Leg): string[] => [leg.name, shardOf(leg) ?? "", ...leg.tools, ...leg.run, JSON.stringify(leg.tests ?? {})];
 
 /** The `slg` fences of a Markdown text, as the parser, the reference checker and the editors' tests all find them. */
 export const fencesOf = (text: string): string[] =>
@@ -70,7 +77,7 @@ export class Tree {
   }
 
   leg(leg: Leg): string {
-    return this.digest(this.of(leg), [leg.name, ...leg.run]);
+    return this.digest(this.of(leg), row(leg));
   }
 
   compiler(): string {

@@ -44,6 +44,7 @@ pub mod names;
 mod native;
 pub mod num;
 mod number;
+mod patterns;
 pub mod program;
 pub mod refs;
 pub mod shape;
@@ -61,7 +62,7 @@ pub use ids::*;
 pub use library::*;
 pub use load::{
     LoadFailure, Texts, is_source, load_file, load_project, load_project_with, load_sources, load_sources_with,
-    load_texts, not_read, read_project,
+    load_texts, not_read, read_project, source_dirs,
 };
 pub use lower::text::{escape, note_text, quote, quote_bytes};
 pub use lower::{core_notes, nearest, slots_of, variant_written};
@@ -70,6 +71,7 @@ pub use name::Name;
 pub use names::{NameTarget, NameUse};
 pub use native::{CheckOp, EngineOp, ExpandOp, Native};
 pub use number::{Change, change};
+pub use patterns::{Patterned, Regex};
 pub use program::*;
 pub use shape::{Shapes, is_refined, open, within};
 pub use stands::{Hop, Reach, Stand};

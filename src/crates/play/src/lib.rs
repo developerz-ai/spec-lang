@@ -7,6 +7,7 @@
 //! | [`replay`] | a test or a counterexample as steps: call, reply, world after |
 //! | [`explain`] | why a law is false on a trace: the innermost claim and its two sides |
 //! | [`breaks`] | small wrong edits to a program, to see which check catches them |
+//! | [`mends`] | small edits that make a red check green and break nothing |
 //! | [`shape`] | the JSON of places, diagnostics, values and worlds |
 //! | `boundary` | what WebAssembly exports |
 //!
@@ -16,6 +17,7 @@
 mod boundary;
 pub mod breaks;
 pub mod explain;
+pub mod mends;
 pub mod replay;
 pub mod session;
 pub mod shape;

@@ -1,7 +1,8 @@
 // The `cli` library's runtime for C++ (libs/cli/real/cpp): a strict JSON reader (RFC 8259) for the store.
 // It refuses what a lenient parser lets through: a key given twice, a lone surrogate, a raw control character.
 // An integer literal is kept exact; a number with a fraction or an exponent is not an integer.
-#pragma once
+#ifndef LIB_CLI_JSON_HPP
+#define LIB_CLI_JSON_HPP
 
 #include <optional>
 #include <string>
@@ -40,3 +41,5 @@ std::optional<Json> read_json(std::string_view text);
 bool is_readable(std::string_view document);
 
 }  // namespace lib::cli
+
+#endif  // LIB_CLI_JSON_HPP

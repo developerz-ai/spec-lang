@@ -110,23 +110,52 @@ export function programs(sides: string[]): Program[] {
   ].sort((a, b) => (a.name < b.name ? -1 : 1));
 }
 
-/** Bytes of a program's source: what the sides' work on it goes by, near enough. */
-function size(p: Program): number {
+/**
+ * CPU seconds that the checks of a program take on all sides together, for those that take long: `--times` of the whole gate
+ * on GitHub's machines, 2026-12-23. The others take 3 on average.
+ */
+const LONG: Record<string, number> = {
+  together: 160,
+  sheet: 150,
+  consensus: 130,
+  drone: 90,
+  "laws-over-two-traces-that-draw": 65,
+  platformer: 55,
+  chess: 50,
+  "f35-recursive-types": 40,
+  "limits-no-end": 40,
+};
+/** What a program costs beside that: 9 CPU seconds however short it is, and one more for so many bytes of source to build. */
+const [ANY, BYTES] = [9, 650];
+
+function cost(p: Program): number {
   const files = readdirSync(join(ROOT, p.path), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".slg"));
-  return files.reduce((n, f) => n + statSync(join(ROOT, p.path, f)).size, 0);
+  const bytes = files.reduce((n, f) => n + statSync(join(ROOT, p.path, f)).size, 0);
+  return ANY + Math.round(bytes / BYTES) + (LONG[p.name] ?? 0);
 }
 
+/** So much more than its share a part may get before a program goes to the next. */
+const ROOM = 1.1;
+
 /**
- * Part `i` of `n`, from 1, in the order given. The parts are about as large as each other, every program is in exactly
- * one, and which one follows from the sources alone: the runners of CI, each with a part, do not talk to each other.
+ * Part `i` of `n`, from 1, in the order given. Every program is in exactly one, and which one follows from the sources alone:
+ * the runners of CI, each with a part, do not talk to each other. The parts cost about the same; and a program stays in its
+ * part when another one comes or changes, for the answers of earlier runs are kept by the part. So the long ones are dealt out
+ * first, and of each other its name says the part, or the next one that is not full.
  */
 export function part(all: Program[], i: number, n: number): Program[] {
-  const parts = Array.from({ length: n }, () => ({ bytes: 0, programs: new Set<Program>() }));
-  const sized = all.map((program) => ({ program, bytes: size(program) })).sort((a, b) => b.bytes - a.bytes);
-  for (const { program, bytes } of sized) {
-    const smallest = parts.reduce((least, p) => (p.bytes < least.bytes ? p : least));
-    smallest.programs.add(program);
-    smallest.bytes += bytes;
+  const costs = new Map(all.map((p) => [p, cost(p)]));
+  const full = (costs.values().reduce((sum, c) => sum + c, 0) / n) * ROOM;
+  const parts = Array.from({ length: n }, () => ({ cost: 0, programs: new Set<Program>() }));
+  const long = ({ name }: Program): number => LONG[name] ?? 0;
+  for (const p of all.toSorted((a, b) => long(b) - long(a) || (a.name < b.name ? -1 : 1))) {
+    const own = costs.get(p) ?? 0;
+    const least = parts.reduce((least, part) => (part.cost < least.cost ? part : least));
+    const at = Number(Bun.hash(p.name) % BigInt(n));
+    const next = [...parts.slice(at), ...parts.slice(0, at)].find((part) => part.cost + own <= full);
+    const to = long(p) > 0 ? least : (next ?? least);
+    to.programs.add(p);
+    to.cost += own;
   }
   return all.filter((p) => parts[i - 1]?.programs.has(p));
 }

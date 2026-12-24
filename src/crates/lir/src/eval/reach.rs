@@ -80,7 +80,7 @@ pub fn each<'v, 'l>(
     match (ty, v) {
         (DTy::Where(t, _) | DTy::Len { of: t, .. }, v) => part(t, v),
         (DTy::Option(t), Value::Variant(_, _, xs)) => xs.iter().for_each(|x| part(t, x)),
-        (DTy::List(t), Value::List(xs)) => xs.iter().for_each(|x| part(t, x)),
+        (DTy::List(t) | DTy::Array(t, _), Value::List(xs)) => xs.iter().for_each(|x| part(t, x)),
         (DTy::Set(t), Value::Set(xs)) => xs.iter().for_each(|x| part(t, x)),
         (DTy::Map(k, t), Value::Map(m)) => m.iter().for_each(|(key, x)| {
             part(k, key);

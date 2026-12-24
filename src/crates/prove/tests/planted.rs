@@ -348,6 +348,150 @@ fn who_can_make_the_call() {
     assert_eq!(of("rule"), ("module", String::new()));
 }
 
+/// `@post` is owed by the body, from `@pre`, the guards and what the body does.
+#[test]
+fn a_promise_is_kept_by_the_body() {
+    proven("@post(result > n)\npub fn f(n: Int) -> Int = n + 1;", "f#post");
+    refuted("@post(result > n + 1)\npub fn f(n: Int) -> Int = n + 1;", "f#post");
+    proven("@pre(n > 2)\n@post(result > 5)\npub fn f(n: Int) -> Int = n * 2;", "f#post");
+    refuted("@pre(n >= 2)\n@post(result > 5)\npub fn f(n: Int) -> Int = n * 2;", "f#post");
+    // Each way out owes it.
+    let way = |back: &str| {
+        format!(
+            "@post(result.abs() >= 1)\npub fn f(n: Int) -> Int = {{ if n > 0 {{ return n; }} if n < 0 {{ return n; }} return {back}; }}"
+        )
+    };
+    proven(&way("1"), "f#post");
+    refuted(&way("n"), "f#post");
+}
+
+/// `old(..)` is what stood there before the body and not what stands there now, and `result` is what is given.
+#[test]
+fn a_promise_about_what_was() {
+    let of = |post: &str, body: &str| {
+        format!(
+            "state n: Int = 0;\n@why(\"w\") @uses(n.write)\n@post({post})\npub rule r(by: 1..=9) -> Int = {{ {body} }}"
+        )
+    };
+    let up = "let was = n; n = n + by; return was;";
+    proven(&of("n == old(n) + by", up), "r#post");
+    proven(&of("result == old(n) and result < n", up), "r#post");
+    refuted(&of("n == n + by", up), "r#post");
+    refuted(&of("result == n", up), "r#post");
+    refuted(&of("n == old(n) + by", "n = n + by; n = n + by; return 0;"), "r#post");
+    // A guard is known in the body, and a refusal owes nothing.
+    let guarded = |least: i32| {
+        format!(
+            "state n: Int = 0;\n@why(\"w\") @uses(n.write)\n@guard(n >= {least} else Low)\n@post(n >= 0)\npub rule r() = {{ n = n - 1; }}"
+        )
+    };
+    proven(&guarded(1), "r#post");
+    refuted(&guarded(0), "r#post");
+}
+
+/// A condition that fails has no answer, which is a no. So is an `old(..)` that fails, whether it is wanted or not.
+#[test]
+fn a_promise_without_an_answer() {
+    let of = |post: &str, left: &str| {
+        format!(
+            "state m: Map[Int, Int];\n@why(\"w\") @uses(m.write)\n@post({post})\npub rule r(a: Int, b: Int) = {{ m[a] = 1; {left} }}"
+        )
+    };
+    proven(&of("m[a] == 1", ""), "r#post");
+    refuted(&of("m[a] == 1", "m.remove(b);"), "r#post");
+    refuted(&of("m[b] != 1 or true", ""), "r#post");
+    proven(&of("b in m implies m[b] == 1 or a != b", ""), "r#post");
+    refuted(&of("a == b implies old(m[a]) == 1", ""), "r#old");
+}
+
+/// Whoever calls owes `@pre` with its own arguments, and knows `@post` of what it gets: no more than that.
+#[test]
+fn a_call_owes_and_is_owed() {
+    let half =
+        |call: &str| format!("@pre(n > 0)\nfn half(n: Int) -> Int = 60 mod n;\npub fn f(n: 0..=9) -> Int = {call};");
+    proven(&half("half(n + 1)"), "f#pre:half");
+    refuted(&half("half(n)"), "f#pre:half");
+    proven(&half("if n > 0 then half(n) else 0"), "f#pre:half");
+    // No `else` takes it.
+    refuted(&half("half(n) else 0"), "f#pre:half");
+    // Of a body with a loop nothing is known but what it promises.
+    let count = |post: &str| {
+        format!(
+            "@post({post})\nfn count(xs: List[Int]) -> Int = {{ var n = 0; for x in xs {{ n = n + 1; }} return n; }}\n\
+             pub fn f(xs: List[Int]) -> 0..=9 = count(xs).min(9);"
+        )
+    };
+    proven(&count("result >= 0"), "f#result");
+    open(&count("result >= -1"), "f#result");
+    open(&count("result >= 0"), "count#post");
+    // The promise is of these arguments and of no others.
+    let of = |x: &str| {
+        format!(
+            "@post(result >= n)\nfn up(n: Int) -> Int = {{ var m = n; while m < 7 {{ m = m + 2; }} return m; }}\n\
+             pub fn f(a: 5..=9, b: 0..=9) -> 5..=100 = up({x}).min(100);"
+        )
+    };
+    proven(&of("a"), "f#result");
+    open(&of("b"), "f#result");
+}
+
+/// The promise of a function is known of the calls it makes of itself, whose arguments have to meet its `@pre`; what they
+/// do not promise is not known, and the way out that makes no call has to keep it by itself.
+#[test]
+fn a_promise_that_comes_back() {
+    let of = |post: &str, body: &str| {
+        format!("@pre(n >= 0)\n@post({post})\n@cases(3 -> 3)\npub fn f(n: -2..=6) -> Int = {body};")
+    };
+    let up = "if n == 0 then 0 else f(n - 1) + 1";
+    proven(&of("result == n", up), "f#post");
+    proven(&of("result == n", up), "f#pre:f");
+    refuted(&of("result > n", up), "f#post");
+    refuted(&of("result == n", "if n == 0 then 0 else f(n - 2) + 2"), "f#pre:f");
+    refuted(&of("result == n", "if n == 0 then 0 else f(n - 1)"), "f#post");
+    // True, and it does not follow from what the call within promises.
+    open(&of("result >= n", "if n == 0 then 0 else if f(n - 1) > n - 1 then -1 else n"), "f#post");
+}
+
+/// From a condition that nothing meets everything follows, and it says nothing.
+#[test]
+fn a_condition_that_nothing_meets() {
+    let of = |pre: &str| format!("@pre({pre})\n@post(result == 7)\npub fn f(n: Int) -> Int = n;");
+    open(&of("n > 3, n < 3"), "f#post");
+    open(&of("n mod 2 == 1, n mod 2 == 0"), "f#post");
+    proven(&of("n > 6, n < 8"), "f#post");
+}
+
+/// A rule that is called keeps its promise about the world, one that is refused has promised nothing.
+#[test]
+fn a_promise_of_a_rule_that_is_called() {
+    let of = |last: &str| {
+        format!(
+            "state n: 0..=99 = 0;\nstate xs: List[Int];\n\
+             @why(\"w\") @uses(n.write)\n@guard(n < 50 else Full)\n@post(n > old(n), n <= 60)\n\
+             rule fill() = {{ for x in xs {{ n = 60; }} if n < 50 {{ n = n + 1; }} }}\n\
+             @why(\"w\") @uses(n.write)\npub rule r() -> {last}"
+        )
+    };
+    proven(&of("1..=60 = { fill(); return n; }"), "r#result");
+    refuted(&of("2..=60 = { fill(); return n; }"), "r#result");
+    // Refused, it leaves what was there, which may be more than it ever promised.
+    open(&of("0..=60 = { fill() else (); return n; }"), "r#result");
+    proven(&of("0..=99 = { fill() else (); return n; }"), "r#result");
+}
+
+/// What a promise says of a call of the same function is not looked into any further: that is said, and what follows from
+/// the rest is proven.
+#[test]
+fn a_contract_that_asks_for_itself() {
+    let of = |post: &str| format!("@post({post})\npub fn f(n: 0..=9) -> Int = n;");
+    proven(&of("result == n or f(n - 1) >= 0"), "f#post");
+    open(&of("n == 0 or f(n - 1) == result - 1"), "f#post");
+    refuted(&of("n == 0 or f(n - 1) == result"), "f#post");
+    let left_out = reports(&of("n == 0 or f(n - 1) == result - 1")).remove(0).not_seen;
+    assert_eq!(left_out.len(), 1, "{left_out:?}");
+    assert_eq!(left_out[0].what, "what `f` promises, in what it promises");
+}
+
 /// The looks of a declaration run out in the middle of it: each claim is ruled on or listed as not looked into, none is
 /// left out, and one that a run breaks is refuted all the same.
 #[test]
@@ -387,4 +531,16 @@ fn a_choice_against_a_choice() {
     let r = reports(&text).remove(0);
     assert!(r.not_seen.is_empty(), "{:?}", r.not_seen);
     proven(&text, "f#result");
+}
+
+/// What is proven around a hole is proven of the runs that do not come there, and the report says that there is one.
+#[test]
+fn a_body_that_nobody_wrote_yet() {
+    let pieces = |rest: &str| {
+        let text = format!("@post(result > 5)\npub fn f(n: Int) -> Int = if n > 0 then 6 else {rest};");
+        proven(&text, "f#post");
+        reports(&text).into_iter().flat_map(|r| r.not_seen).map(|n| n.what).collect::<Vec<_>>()
+    };
+    assert_eq!(pieces("7"), Vec::<String>::new());
+    assert_eq!(pieces("?rest"), ["a `?hole`"]);
 }

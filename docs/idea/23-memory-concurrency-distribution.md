@@ -26,8 +26,12 @@
 
 There is no `const` method and no interior mutability. `a.with(x: 1)` is a copy in meaning; the backend updates in place when the old value is dead. A cache is not mutation the author manages:
 
+<!-- slg
+type Stop(name: Text);
+fn crc_entry(n: Int) -> u32 = u32(n);
+-->
 ```slg
-const CRC: List[u32] = (0..<256).map(crc_entry);
+const CRC: List[u32] = (0..<256).map(crc_entry(it));
 
 @memo(size: 1000)
 fn route(a: Stop, b: Stop) -> List[Stop] = ?route;
@@ -55,13 +59,24 @@ C and C++ `volatile` mixes two unrelated facts. spec-lang separates them.
 | this place is a device | `@mmio(addr)` on a `layout` | every read and write happens, once, in source order, at the declared width. A read is an effect, because it may change the device |
 | this place is shared between contexts | `Atomic[T]` with `load` and `store` | each access names its ordering: `relaxed`, `acquire`, `release`, `seq`. There is no default |
 
+<!-- slg
+type Ring(head: Atomic[u32] = 0, tail: Atomic[u32] = 0, slots: Array[u8, 64] = Array(fill: 0));
+@uses(ring.write)
+rule drain() -> u8 = machine {
+  let t = ring.tail.load(relaxed);
+  if ring.head.load(acquire) == t { fail Empty; }
+  let b = ring.slots[t band 63];
+  ring.tail.store(t + 1, release);
+  return b;
+}
+-->
 ```slg
 use kernel;
 
 @mmio(0x4000_0000)
 layout Uart(data: u8, status: u8, _pad: Bytes[2], baud: u32);
 
-state ring: Ring[u8, 64];
+state ring: Ring;
 
 @on(irq(5))
 @alloc(none)
@@ -91,6 +106,32 @@ Both exist only at machine altitude. `own`, `ref` and a borrowed `mut` rule out 
 
 Calls look the same everywhere: no `await`, no future type. Concurrency inside a task is structured:
 
+<!-- slg
+type Trip(from: Text, to: Text);
+type Profile(discount: Int);
+type Quote(price: Int, discount: Int = 0);
+type Carrier = A | B;
+const carrier_a: Carrier = A;
+const carrier_b: Carrier = B;
+@uses(http.call)
+@fails(Unreachable)
+task load_profile(by: Id[User]) -> Profile = {
+  http.call(url"https://profiles.example.com/", body: "{by}");
+  return Profile(10);
+}
+@uses(http.call)
+@fails(Unreachable)
+task fare_table(trip: Trip) -> Int = {
+  let reply = http.call(url"https://fares.example.com/", body: "{trip}");
+  return reply.status;
+}
+@uses(http.call)
+@fails(Unreachable)
+task quote(from: Carrier, trip: Trip) -> Quote = {
+  let reply = http.call(url"https://quotes.example.com/", body: "{from} {trip}");
+  return Quote(reply.status);
+}
+-->
 ```slg
 use http;
 
@@ -125,6 +166,12 @@ Nothing is written. A pure function applied across a collection may run in any o
 | `sum` on `Float` | a fixed pairwise tree whose shape depends only on the length | the same bits on one core or sixty-four; also a smaller error than left to right |
 | `fold(init, f)` | strictly left to right | sequential unless `f` is proven associative |
 
+<!-- slg
+type Vel(x: Float[m/s], y: Float[m/s]) {
+  fn dot(a: Vel, b: Vel) -> Float[m²/s²] = a.x * b.x + a.y * b.y;
+}
+type Body(mass: Float[kg], v: Vel);
+-->
 ```slg
 fn kinetic(bodies: List[Body]) -> Float[J] = bodies.map(b => 0.5 * b.mass * b.v.dot(b.v)).sum();
 ```
@@ -188,11 +235,49 @@ Merge functions for sets, counters and maps come with the library types, their l
 
 ## Sagas are tasks
 
+<!-- slg
+type Status = Open | Reserved | Paid;
+type Order(buyer: Id[User], status: Status = Open);
+type Receipt(no: Text);
+const TOTAL: Int = 5;
+state orders: Map[Id[Order], Order];
+state on_hand: Int where self >= 0 = TOTAL;
+state reserved: Int where self >= 0 = 0;
+state sold: Int where self >= 0 = 0;
+@idempotent(id)
+@guard(on_hand > 0 else SoldOut)
+@guard(orders[id].status == Open else NotOpen)
+rule reserve(id: Id[Order]) = {
+  orders[id].status = Reserved;
+  on_hand = on_hand - 1;
+  reserved = reserved + 1;
+}
+@idempotent(id)
+@guard(orders[id].status == Reserved and reserved > 0 else NotReserved)
+rule release(id: Id[Order]) = {
+  orders[id].status = Open;
+  on_hand = on_hand + 1;
+  reserved = reserved - 1;
+}
+@idempotent(id)
+@guard(orders[id].status == Reserved and reserved > 0 else NotReserved)
+rule mark_paid(id: Id[Order], receipt: Receipt) = {
+  orders[id].status = Paid;
+  reserved = reserved - 1;
+  sold = sold + 1;
+}
+@uses(http.call)
+@fails(Unreachable)
+task charge(id: Id[Order]) -> Receipt = {
+  let reply = http.call(url"https://pay.example.com/", body: "{id}");
+  return Receipt(reply.body);
+}
+-->
 ```slg
 use http;
 
 @access(orders[id].buyer == by)
-@uses(http.call, orders.write)
+@uses(http.call, orders.write, on_hand.write, reserved.write, sold.write)
 @idempotent(id)
 task checkout(by: Id[User], id: Id[Order]) = {
   reserve(id);

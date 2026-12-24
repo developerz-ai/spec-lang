@@ -52,20 +52,30 @@ const FAMILIES: &[Family] = &[
     (file!("interval.rb"), &["Spec::Interval", "Spec::Intervals"]),
     (file!("regex.rb"), &["Spec::Patterns", "Spec::Type::REGEX"]),
     (file!("memo.rb"), &["Spec.memo"]),
+    (file!("contract.rb"), &["Spec.pre", "Spec.post"]),
+    (file!("live.rb"), &["Spec.eventually", "Spec.within"]),
     (file!("schedule.rb"), &["Spec::Schedule"]),
+    (file!("app_world.rb"), &["Spec::AppWorld"]),
 ];
 
 /// A file of the tests' runtime that goes with some families, and those.
 const TESTING: &[Family] = &[
     (file!("testing/numbers.rb"), &["word.rb", "decimal.rb", "exact.rb", "float.rb"]),
+    (file!("testing/patterns.rb"), &["regex.rb"]),
     // The tests of a program in which something waits run on a machine of their own.
     (file!("testing/passes.rb"), &["schedule.rb"]),
     (file!("testing/scheduler.rb"), &["schedule.rb"]),
     (file!("testing/choices.rb"), &["schedule.rb"]),
+    (file!("testing/ahead.rb"), &["live.rb"]),
 ];
 
-/// What the declaration of a law over two traces says, and the file of the tests' runtime that runs one.
-const BESIDE: (&str, (&str, &str)) = ("beside:", file!("testing/pair.rb"));
+/// What the declaration of a law or a state says, and the file of the tests' runtime that goes with it: a law over two
+/// traces, one whose tasks call the outside, values that somebody owns.
+const DECLARED: &[(&str, (&str, &str))] = &[
+    ("beside:", file!("testing/pair.rb")),
+    ("calls_out:", file!("testing/faults.rb")),
+    ("ledger:", file!("testing/owned.rb")),
+];
 
 /// Adds the files of the runtime that the project's other files need: the last step before it is finished.
 pub(crate) fn add(project: &mut Project) {
@@ -77,9 +87,7 @@ pub(crate) fn add(project: &mut Project) {
                 need(family, &mut needed);
             }
         }
-        if names(&text, BESIDE.0) {
-            needed.insert(BESIDE.1.0);
-        }
+        needed.extend(DECLARED.iter().filter(|(says, _)| names(&text, says)).map(|(_, (file, _))| *file));
     }
     for ((file, _), families) in TESTING {
         if families.iter().any(|family| needed.contains(family)) {
@@ -100,7 +108,7 @@ pub(crate) fn add(project: &mut Project) {
 
 /// The files that not every project has.
 fn not_everywhere() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
-    FAMILIES.iter().chain(TESTING).map(|(file, _)| file).chain([&BESIDE.1])
+    FAMILIES.iter().chain(TESTING).map(|(file, _)| file).chain(DECLARED.iter().map(|(_, file)| file))
 }
 
 /// The family and what its file requires.
@@ -186,7 +194,8 @@ mod tests {
         for ((file, text), given) in FAMILIES {
             for name in *given {
                 let end = &name[name.rfind([':', '.']).map_or(0, |at| at + 1)..];
-                let ways = [format!("  module {end}\n"), format!(" {end} = "), format!("  def self.{end}(")];
+                let ways =
+                    ["  module {}\n", " {} = ", "  def self.{}(", "  class {} <"].map(|way| way.replace("{}", end));
                 let declared = ways.iter().any(|way| text.contains(way.as_str()));
                 assert!(declared, "{file} does not declare {name}");
             }

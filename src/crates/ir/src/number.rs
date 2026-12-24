@@ -327,20 +327,17 @@ impl Walk<'_> {
     fn params(&mut self, params: &mut [Param]) {
         for x in params {
             self.exprs(&mut x.default);
-            self.labels(&mut x.labels);
         }
     }
 
     fn fields(&mut self, fields: &mut [Field]) {
         for x in fields {
             self.exprs(&mut x.default);
-            self.labels(&mut x.labels);
         }
     }
 
-    /// What the notes on a declaration hold.
+    /// What the words on a declaration hold.
     fn info(&mut self, info: &mut DeclInfo) {
-        self.labels(&mut info.labels);
         self.words(&mut info.words);
     }
 
@@ -356,15 +353,6 @@ impl Walk<'_> {
                     self.exprs(word.exprs_mut());
                     self.exprs(timer.iter_mut().flat_map(|t| &mut t.args));
                 }
-            }
-        }
-    }
-
-    fn labels(&mut self, labels: &mut [Label]) {
-        for l in labels {
-            match l {
-                Label::Tenant(of) => self.exprs(of),
-                Label::Pii | Label::Secret | Label::Readers(_) => {}
             }
         }
     }

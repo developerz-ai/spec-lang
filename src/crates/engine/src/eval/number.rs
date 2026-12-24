@@ -98,6 +98,16 @@ fn words(op: BinOp, a: &Value, b: &Value, span: Span, told: impl Fn(&Value) -> S
     }
 }
 
+/// The value of a literal with a prefix.
+pub(super) fn literal(l: &Lit) -> Value {
+    match l {
+        Lit::Bytes(bytes) => Value::Bytes(bytes.as_slice().into()),
+        Lit::Date(d) => Value::Date(*d),
+        Lit::Url(t) => Value::Url(t.as_str().into()),
+        Lit::Regex(pattern) => Value::Regex(pattern.clone()),
+    }
+}
+
 impl Interp<'_> {
     /// `5`, `0.5`, `10ms`, `19.99USD`: a value of the type that its place made of it. In a body of core, which has none,
     /// the suffix says it.
@@ -242,7 +252,7 @@ impl Interp<'_> {
     }
 
     /// How `a` stands to `b`, where one of them at least is no plain `Int`.
-    pub(super) fn order(&mut self, a: &Value, b: &Value, span: Span) -> Halted<Ordering> {
+    pub(super) fn order(&self, a: &Value, b: &Value, span: Span) -> Halted<Ordering> {
         if self.one_kind(a, b) { Ok(a.cmp(b)) } else { Err(self.not_one_kind(a, b, span)) }
     }
 
@@ -258,15 +268,6 @@ impl Interp<'_> {
             Ok(Value::Range(Rc::new(RangeValue { lo, hi, inclusive })))
         } else {
             Err(self.not_one_kind(&lo, &hi, span))
-        }
-    }
-
-    pub(super) fn literal(&mut self, l: &Lit, span: Span) -> Halted<Value> {
-        match l {
-            Lit::Bytes(bytes) => Ok(Value::Bytes(bytes.as_slice().into())),
-            Lit::Date(d) => Ok(Value::Date(*d)),
-            Lit::Url(t) => Ok(Value::Url(t.as_str().into())),
-            Lit::Regex(_) => Err(Halt::unsupported(span, "a literal with a prefix")),
         }
     }
 

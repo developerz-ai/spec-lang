@@ -47,6 +47,10 @@ impl<'l> Machine<'l> {
         match &e.kind {
             ExprKind::Unit => Ok(Value::Unit),
             ExprKind::Bool(b) => Ok(Value::Bool(*b)),
+            ExprKind::Int(n) if e.ty == LTy::Regex => {
+                let pattern = usize::try_from(*n).ok().and_then(|n| self.lir.patterns.get(n));
+                pattern.map(Value::Regex).ok_or_else(|| mismatch(span, "no pattern of the program"))
+            }
             ExprKind::Int(n) => self.dressed(Value::Int(*n), &e.ty, span),
             ExprKind::Float(x) => self.dressed(Value::Float(*x), &e.ty, span),
             ExprKind::Text(t) => self.dressed(Value::text(t), &e.ty, span),

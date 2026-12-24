@@ -39,6 +39,7 @@ A name neither here nor on the [card](01-language-card.md) comes from a vocabula
 | `for x in e` | `e` is evaluated once, before the loop | removing while iterating is safe |
 | what `Text.size` counts | Unicode scalar values (code points) | does not change with the Unicode version, unlike grapheme clusters |
 | `Text` equality | same code points; nothing is normalised | |
+| `Regex` equality | written alike: `re"\d" != re"[0-9]"`, though both take the same texts | a text can say why two are not equal, a set of texts cannot |
 | `and` `or` `implies` | left to right, stop when decided; so do chained comparisons | `k in m and m[k] > 0` is safe |
 | `Int` overflow | cannot happen; a backend proves a width from claims or uses a big integer | |
 | value outside a range type | an obligation, never a wrap or a clamp | `floor = floor + 1` must be shown to stay a `Floor` |
@@ -160,13 +161,13 @@ An address that says where something is: `url"https://a.example/x?y=1"`. It has 
 
 `"{u}"` is its text, and a `Url` can be a key. It has no `<` and no `+`: a program that joins texts to an address is one that somebody else's text can lead elsewhere. The parts are what is written, `%20` is not read as a space.
 
-Refused today: a host outside of ASCII and one with `xn--`, because which of them there are is in tables of Unicode that are not here, and one with a `\` in its query (both `E-UNSUPPORTED`); a user or a password as a part; and a `Url` from a `Text`. So a printed app neither takes one as an argument nor stores one, as with a `Date`.
+Refused today: a host outside of ASCII and one with `xn--`, because which of them there are is in tables of Unicode that are not here, and one with a `\` in its query (both `E-UNSUPPORTED`); a user or a password as a part; and a `Url` from a `Text`. From outside of the program one comes as an argument of an app or in its file, where it has to be written as in a literal; so has a `Date` ([`cli`](../../libs/cli/README.md#what-a-user-writes)).
 
 ## Text, Bytes
 
 | Signature | Fails | Means |
 |---|---|---|
-| `size: Int` | - | code points; on `Bytes`, bytes |
+| `size: Int` | - | code points; on `Bytes`, bytes. `Text[1..=200]` and `Bytes[16]` are types by it |
 | `bytes: Bytes` | - | UTF-8 |
 | `text() -> Text` | `NotText` | **new**, on `Bytes`; strict UTF-8 |
 | `list: List[u8]` | - | **new**, on `Bytes` |
@@ -178,9 +179,25 @@ Refused today: a host outside of ASCII and one with `xn--`, because which of the
 | `contains(x: Text) -> Bool` | - | substring; `x in t` |
 | `replace(old: Text, new: Text) -> Text` | - | every match, left to right; `old` not empty |
 | `take(n: Int) -> Text` | - | first code points, of `Bytes` the first bytes; `drop` likewise; a negative `n` is 0 |
-| `matches(r: Regex) -> Bool` | - | the whole text is one match of the pattern |
+| `matches(r: Regex) -> Bool` | - | the pattern takes the whole text; `contains(x)` asks for a plain part |
 
 Unicode tables are pinned in the lock file. Escapes: `\n \t \\ \" \{ \u{1F600}`. `"{x}"` prints any data except `@secret`. `t[i]` is an error (`take`, `drop`); `b[i]` is a `u8`, and fails `Missing` outside of `b`. `a + b` joins two `Bytes`; they are ordered byte by byte, a prefix first. `b"ab\x00"` holds printable ASCII and the escapes `\n \t \\ \" \xNN`, and interpolates nothing.
+
+**A pattern** `re"[a-z]+"` is a set of texts, and `matches` its one use. "Somewhere in it" is written: `t.matches(re".*x.*")`. The dialect is the same on every side, for each pattern is compiled to one table, which reads a text once ([017](../decisions/017-a-pattern-is-a-table.md)):
+
+| Written | Takes |
+|---|---|
+| `a`, `\.` | that character; plain only behind a `\`: `\ . [ ] ( ) { } * + ? \| ^ $` |
+| `.` | any code point but a line feed |
+| `[a-z_]`, `[^"]` | one of them; any other |
+| `\d` `\w` `\s` | `[0-9]`, `[0-9A-Za-z_]`, space, tab and U+000A to U+000D; in a class too |
+| `\n` `\t` `\r` `\u{1F600}` | one character |
+| `(ab)`, `a\|b` | a group; either |
+| `*` `+` `?` `{m}` `{m,}` `{m,n}` | what stands before it so often, at most 1,000 times |
+
+`^` and `$` (the whole text is asked), `(?:`, `*?`, `\b`, `(?i)`, a look around and a back-reference are refused by their names, with the edit that says the same where there is one. So is a pattern of more than 10,000 states, and the message names the repetition that takes them: `(a|b)*a(a|b){20}` remembers the last twenty characters.
+
+A type may claim one: `type Slug = Text where self.matches(re"[a-z0-9-]+")`. A check draws its values from the table, none of them in vain. A `Regex` that a check takes is one of those the program writes.
 
 ## List
 
@@ -275,9 +292,9 @@ Usable as calls in a test, or in `@given`. Rows marked **new** are proposals ([0
 | `now() -> Time` | `clock.read` | since the world began; the same for a whole rule |
 | `clock.at(t: Time)` | test | sets the time; fires nothing |
 | `clock.advance(d: Time)` | test | fires all due timers and deadlines, those due at the end included, in time order, then source order; while one fires, `now()` is its due time |
-| `http.call(url: Url, body: Data) -> Reply` | `http.call` | task only; fails `Unreachable`; a 503 is a `Reply`. **new**: further named arguments (`topic:`, `attempt:`) travel with the request and read back as fields of the `Call` |
-| `http.reply(status: Int, body: Data = none)` | test | the answer from now on |
-| `http.calls: List[Call]` | test | `url body key at`, in order, whether or not the reply arrived |
+| `http.call(url: Url, body: Text, headers: Map[Text, Text], sign: Option[Token]) -> Reply` | `http.call` | task only; fails `Unreachable`; a 503 is a `Reply`. All but the `url` may be left out |
+| `http.reply(status: Int, body: Text = "")` | test | the answer from now on |
+| `http.calls: List[Call]` | test | `url body headers`, and `verifies(secret)`, in order, whether or not the reply arrived |
 | `net.drop(n: Int, leg: Leg = reply)` | test | loses the next `n`; `request` **new** |
 | `net.duplicate(n: Int)` | test | **new**; delivers the next `n` twice |
 | `random.int(r: Range) -> Int` | `random.read` | |

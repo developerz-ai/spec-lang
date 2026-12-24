@@ -37,7 +37,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `f10-text-ops` | 72 | `split join lower starts_with contains replace`, empty pieces, final sigma, a `lower` that grows |
 | `f11-list-access` | 55 | `size first last get [i] contains find position take drop reversed +`, `push insert remove`, `Missing` |
 | `f12-list-transform` | 50 | `filter map flat_map fold sum min max all any`, order kept, ties to the earliest, empty lists |
-| `f13-list-order` | 34 | stable `sort`, `desc: true` against `.reversed()`, `distinct`, `zip` and `Uneven`, `group_by` |
+| `f13-list-order` | 36 | stable `sort`, `desc: true` against `.reversed()`, `distinct`, `zip` and `Uneven`, `group_by` |
 | `f14-set` | 30 | one of each, ascending iteration, `+ -`, `insert` and `remove` quiet, the function names on a Set |
 | `f15-map` | 30 | ascending keys, `filter` and `sort` over the values, `Missing` and `else`, `m[k] = v`, `m[k].f = v`, record and tuple keys, maps in maps |
 | `f16-option-else` | 34 | `Some` and `none`, `x else v` on a failure and on an Option, `else fail E`, the right side run only when needed |
@@ -47,8 +47,8 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `f20-conditions-logic` | 58 | `if then else` as a value, `and or not implies` precedence and short circuit, chained comparisons, `in` |
 | `f21-tuples` | 30 | tuples as values, keys and sort keys, `match` on a tuple, nested tuples, `()` |
 | `f22-range-values` | 52 | `a..=b`, `a..<b`, empty when reversed, `size list map filter all any sum fold`, bounds past a word |
-| `contracts` | 24 (7 fail) | `@pre` before the guards and behind a kept reply, `@post` with `result` and `old(..)`, both of a place that is lent; a broken one stops, a drawn call that owes one is not made |
-| `errors-with-data` | 8 (3 fail) | a guard's error with data, in the scope of the clauses before it; data that fails, data that breaks what the error's type claims |
+| `contracts` | 26 (8 fail) | `@pre` before the guards and behind a kept reply, `@post` with `result` and `old(..)`, both of a place that is lent; a broken one stops, a drawn call that owes one is not made |
+| `errors-with-data` | 8 (3 fail) | a guard's error with data, asked for with its data and by its name alone, in the scope of the clauses before it; data that fails, data that breaks what the error's type claims |
 | `f23-rule-guards` | 10 | guards in written order across and inside notes, a failing condition gives its guard's error, replies |
 | `f24-rule-atomic` | 11 | a failure mid-body undoes every write and drops the buffered `out.line` lines; earlier calls stay |
 | `f25-rules-in-rules` | 12 | an inner refusal fails and undoes the outer rule, three levels deep; `inner() else fail E`; a handled guard refusal; a handled failure after writes leaves nothing |
@@ -57,7 +57,9 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `f28-scenarios` | 5 | `call;`, `call -> value;`, `call -> fail E;` for guards, `fail`, `Missing`, `Uneven`, `DivByZero` |
 | `f29-properties` | 14 | generation from every type form, early return, a fresh world per run, `@given` and `@cases` on a test |
 | `f30-laws-traces` | 15 | `t.states`, `t.steps` with `before after event reply`, `s.event.n`, `s.event.is(rule(..))`, event sets, a law parameter |
+| `types-tenants` | 5 | `@tenant` changes nothing that runs: a filter and an `@access` by the caller, by the caller's own row and by a set, through a loop, a `fn`, a rule and a lent place; two histories that look alike to one organisation give it the same replies |
 | `laws-over-two-traces` | 7 (4 fail) | a law that compares two runs: what each organisation is told hangs on its own calls alone; a count of the others' is found out; one start for both, the empty pair asked too, and the second run does part from the first; a call that ends in an error is one of the law |
+| `ledger` | 4 | the program of the playground and of the [front page](../../site/README.md): two guards, a rule that reads before it writes, and the law that no money is made |
 | `laws-over-two-traces-that-draw` | 4 (1 fail) | the numbers a call draws and the ids it makes are the same in both runs, whatever was called before it, and no two ids are one |
 | `laws-over-values` | 16 (5 fail, 2 blocked) | a law without a `Trace`: its values are drawn as those of a property are; false in one run of many, without an answer, at a hole, at a `foreign` body, and without a parameter |
 | `laws-with-a-premise-that-fails` | 14 (5 fail, 1 blocked) | in a law what stands left of `implies` and fails is false, with the names it binds; not in a test, not on the right side, not a hole |
@@ -79,10 +81,11 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `state-claims` | 21 | a write or a constructor that breaks a range, a claim on a record around the written place, or a map's key is refused, for a state and for a `var` |
 | `state-write-order` | 7 | a write takes its value, then its keys, when either changes state; a removal keeps the claims on what is left |
 | `app-store` | 5 | what an app stores: the states of the modules whose rules it reaches, their keys and order, what is escaped, wrapped or paired in the file, and what refuses a file without writing over it. `runs.txt` plays the app of every target against the same bytes |
-| `app-remind` | 5 | an app in which something waits: reminders that ring by a timer and are said by the listener of an event. `runs.txt` has the bytes of its file, catching up and a clock that goes back; `kills.txt` kills it at drawn moments and asks the engine for the same world. Rust, Ruby and C++ refuse the app and run its checks |
-| `app-offers` | 3 | what an app keeps of a deadline and of `@idempotent`: since when an offer is open, and what was answered to which key. An offer lapses at its time though nothing ran then; one that is there from the beginning is open since the app began. `runs.txt` and `kills.txt` as above, and refused as above |
-| `app-parcels` | 2 | a run of a task that sleeps between two attempts lives in the app's file: a parcel is brought again until somebody is at home, and goes back after the fourth try. A run that another version of the task began is refused by name. `runs.txt` and `kills.txt` as above, and refused as above |
+| `app-remind` | 5 | an app in which something waits: reminders that ring by a timer and are said by the listener of an event. `runs.txt` has the bytes of its file, catching up and a clock that goes back; `kills.txt` kills it at drawn moments and asks the engine for the same world. |
+| `app-offers` | 3 | what an app keeps of a deadline and of `@idempotent`: since when an offer is open, and what was answered to which key. An offer lapses at its time though nothing ran then; one that is there from the beginning is open since the app began. `runs.txt` and `kills.txt` as above |
+| `app-parcels` | 2 | a run of a task that sleeps between two attempts lives in the app's file: a parcel is brought again until somebody is at home, and goes back after the fourth try. A run that another version of the task began is refused by name. `runs.txt` and `kills.txt` as above |
 | `writes-name-entries` | 8 (4 fail) | `@uses(cells[no].write)`: which writes the text tells to be to the named entry, and which the run has to ask about, at the write, at a call, for an item of a set, after the state the key is read from has moved |
+| `app-visits` | 2 | what a shell and a store have as one word: days, addresses, lengths of time, numbers, a yes, each as in a literal without its frame. `runs.txt` has what is one and what is none, 40 addresses and 46 texts that are no address among them |
 | `app-without-store` | 1 | an app that names no `@store`: each run begins at the first value of every state, and `<BIN>_STORE` makes no store. `runs.txt` plays it in every target |
 | `names-that-collide` | 4 | names a target language reserves, beside names that are what those become |
 | `limits-no-end` | 5 | a loop and a recursion without end stop; a long loop and values of recursive types finish |
@@ -95,10 +98,12 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `types-url` | 255 | a `Url`: its scheme, host, port, path, query and fragment, for the addresses of the URL standard's own test data that can be one; the host behind an `@`; as a text and as source, equality, a key; a guard and a claim over its parts; a hook that goes over `https` alone |
 | `types-date` | 109 | a `Date`: days after a day and between two, its year, month, day and weekday, by Python's calendar, above all around a February that is long, is not, or would be without the rule of 100; `<`, `sort`, a key; as a text and as source; a loan that is late |
 | `types-token` | 4 | a `Token`: made of a text in a test and a constant, kept in a state and in a record, given to a rule and compared, its text and its source, a key of a map; an invitation that takes the right one once and says the same of a wrong one as of none |
+| `types-patterns-of-text` | 195 | `re".."` is a set of texts that `matches` asks the whole of: 175 rows of what Python says of random patterns, code points, no line feed for `.`, patterns as values, types that claim one, a law |
+| `draws-of-patterns` | 5 | what a seed draws of a text with a pattern; its digests are worked out by `patterns.py` beside it, which makes its tables another way |
 | `draws-of-urls` | 3 | what a seed draws of a `Url`; its digests are worked out by `urls.py` beside it |
 | `draws-of-dates` | 3 | what a seed draws of a `Date`; its digests are worked out by `dates.py` beside it |
 | `draws-of-tokens` | 3 | what a seed draws of a `Token`; its digests are worked out by `tokens.py` beside it |
-| `draws-from-a-given` | 4 | what a seed draws of a law with a `@given`: nothing for the start, every trace is in that world, and what the law mentions leaves the start rules out; its digests are worked out by `given.py` beside it. The engine and the LIR evaluator alone run it |
+| `draws-from-a-given` | 4 | what a seed draws of a law with a `@given`: nothing for the start, every trace is in that world, and what the law mentions leaves the start rules out; its digests are worked out by `given.py` beside it |
 | `draws-of-labels` | 7 | what a seed draws where values have labels: one under `@pii` or `@secret` comes again, or has another drawn near it, only for a place that is under its label too; its digests are worked out by `labels.py` beside it |
 | `num-money` | 51 | `Money` and `Decimal`: digits and text by currency, products and quotients that keep every digit until they are rounded, the six roundings, `split`, percents, a price as a range, a pattern, a key and state, and a law that no cent is lost |
 | `num-float` | 43 | `Float`: its text, arithmetic to the last bit, NaN and the infinities in one order, `round`, `sqrt`, the tree a sum is added up in, a range and a law |
@@ -109,9 +114,10 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `num-time` | 46 | `Time`: literals in every unit and their text, sums, multiples, order, the members, `div` beside a state that is called `floor`, ranges, a pattern, a key, a state, a law |
 | `machine-members` | 6 | `machine` bodies and `mut` parameters: a local, a field, an item is changed where it stands, lent on from rule to rule, as it was when the call fails; members that change their value |
 | `machine-lent` | 11 (2 fail) | when a call that changes places does what: arguments as they are written, a key worked out once, the writes behind the call, a reply from the middle of a loop, `ref`; a claim of the place and an entry that `@uses` does not name stop the run |
-| `machine-arrays` | 8 | `Array[T, n]` and value parameters: zeros at the start, items as places, read as a list, sizes computed in the type of a field, a bitmap whose rules and functions stand in the braces of its type; the printers refuse it |
-| `machine-own` | 12 | owned values: handed on, given back, read to their end, given back by a refused call; `s.live(T)` in laws whose traces call with what somebody owns, two runs side by side and two given worlds among them; the printers refuse it |
-| `notes-budgets` | 3 | `@alloc(none)` on a `fn` and a rule that look at collections, write places and read the clock, and keep nothing of unknown size; `@within` of both, stated; the printers refuse it |
+| `machine-arrays` | 8 | `Array[T, n]` and value parameters: zeros at the start, items as places, read as a list, sizes computed in the type of a field, a bitmap whose rules and functions stand in the braces of its type |
+| `machine-own` | 12 | owned values: handed on, given back, read to their end, given back by a refused call; `s.live(T)` in laws whose traces call with what somebody owns, two runs side by side and two given worlds among them |
+| `notes-budgets` | 3 | `@alloc(none)` on a `fn` and a rule that look at collections, write places and read the clock, and keep nothing of unknown size; `@within` of both, of one call and of many together, stated; the printers refuse it |
+| `notes-memo` | 17 | `@memo(size: n)`: recurrences that would never end without it, a size of one, a failure that is worked out again, records, texts, a type parameter and a default as arguments |
 | `machine-pages` | 5 | the page allocator of a kernel, on `kernel.Bitmap`: a page has one owner from `alloc` to `release`, and no two owners ever hold one; the printers refuse it |
 | `machine-ring` | 7 | `Atomic[T]` in a state, in a record and lent: `load` `store` `replace_if` `fetch_add` in their orders, past the largest number, a queue between a writer and a reader, `s.head` in laws; the printers refuse it |
 | `machine-uart` | 5 | a device: registers at their places, each access once and in order, a test that plays the device, a trace in which it changes what can be read; the printers refuse it |
@@ -131,8 +137,12 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `narrowed-comparisons` | 8 | comparisons that a guard, a `match` or an `if` has already decided, and a state that a call changed since |
 | `evaluation-order` | 52 | in every position, which of two ends comes first: one that stops the check, or a refusal that `else` handles |
 | `types-generics` | 7 | types and functions with type parameters, each used at several types: a tree, a pair, claims, defaults and an alias on a parameter, functions as arguments, writes inside a generic record |
+| `types-generics-rows` | 27 | `@cases` of a generic `fn`: each row at the types of its own arguments, an empty list, a refusal, a default, two parameters, a type that holds itself |
 | `types-generics-names` | 5 | what an instance is called meets a declared name (`Pair[Int, Text]` beside a `PairIntText`, `twice[Int]` beside a `twice_int`), arguments of every kind; `show` writes the name in the source |
 | `types-generics-lent` | 1 | a function whose result is another module's generic type over one of its own module |
+| `types-patterns-in-lambdas` | 16 | a tuple, a record and `_` as a parameter of a lambda, at any depth, beside names, before an expression and a block; the same as a `match` in it |
+| `types-pattern-sides` | 24 | an arm with `\|`, at the top and inside a variant, a record and a tuple, each side with the same names; `.is(a \| b)`; an end of a range that is a constant |
+| `types-called-results` | 19 | a call of what an expression gives: a call once and twice, a lambda in parentheses, an `if`, an item of a list; the function before its arguments |
 | `types-fails` | 4 | `@fails` of a `pub` declaration: its own errors, those of what it calls, not `Missing`, not what `else` handles |
 | `types-is-bindings` | 13 | names that `.is(..)` binds: in scope of the rest of an `and`, of what an `implies`, an `if` or a `while` decides, of later guards and the body; they keep their value when the place they came from is written; the left side runs once |
 | `types-match-arms` | 3 | the arms of a statement `match` give values of several types, or none |
@@ -142,6 +152,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `types-patterns` | 6 | patterns that are a range or a record, alone and inside others; a `match` over a range that is written needs no `_` |
 | `types-single-world` | 8 | a world seen from a module with one state stands for that state, by index, by member and by method, and in a law over single states; beside another module that has several |
 | `types-sized` | 16 (5 fail) | `Text[1..=8]`, `Text[3]`, `Text[0..<3]`: a size in code points, of an accent of its own, an emoji and a family of three; the empty text; asked of an argument, a field, a result, a key and a write; draws reach both ends |
+| `types-sized-bytes` | 10 (3 fail) | `Bytes[4]`, `Bytes[1..=8]`, `Bytes[0..<3]`: a size in bytes, with ends that are constants; asked of an argument, a field, a result, a key and a write |
 | `types-try-call` | 9 | `try_call`: the writes of the call that failed are undone and the caller's stay; an error by its name and with its data in `Err(..)`, of a call and of a step's reply |
 | `unused-values` | 9 | a `let`, a parameter, a loop variable or a `match` subject nobody reads is still evaluated |
 | `values-lent` | 35 | what a function gives another, what a loop or a library function is asked about, and a constant stay what they are, whatever is done to a copy: items of items, a part given while the world changes, texts in order beside an item |
@@ -158,12 +169,13 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `world-given` | 18 | a `@given` with several items: tests about different modules put together in either order, with the replies their rules have kept and the pretends they ran; parents that agree; a module left as it began |
 | `world-idempotent` | 14 (1 fails) | the first reply under a key, kept with its arguments: it comes back before the guards and to nobody whom `@access` denies, `KeyReused` for other arguments, nothing kept of a refusal or of a caller that failed, the key from before the body; what is kept is no part of a world, compared or shown |
 | `access-rules` | 11 | `@access` before every guard: a clause that is false or fails gives `NotFound` or the error it names, the first that says no; a rule inside a rule is asked too; what a clause binds is its own; a law that only who may changes a row |
-| `access-rows` | 13 | `@access(owner -> all, admin -> read)` on a state: a row that the caller may not write is `Missing`, also for a write that changes nothing, in a rule without a caller that a rule with one calls, and in one that writes the whole state; an answer of a `fn` with an `@access` has the rows that its caller may read and no others; the note on the use of a kind stands on the state that the kind makes |
+| `access-rows` | 14 | `@access(owner -> all, admin -> read)` on a state: a row that the caller may not write is `Missing`, also for a write that changes nothing, in a rule without a caller that a rule with one calls, and in one that writes the whole state; an answer of a `fn` with an `@access` has the rows that its caller may read and no others; the note on the use of a kind stands on the state that the kind makes |
 | `access-rows-steps` | 2 | a task writes rows for whoever called it, also in a step that names no caller; a place in a row is lent by who may write it; only the engine has it |
 | `access-flow-edges` | 11 | a `flow`: a move that no `@edge` allows is `IllegalMove`, one to the same variant needs an edge too, a whole record moves where its variant differs, one that appears has not moved; `by:` is asked before the guards; the rule that writes is the one that moves |
 | `access-flow-asked` | 10 | `by:` where only the run knows what moves, in a loop, behind a `return`, in a whole record: asked at each write, of the record and the world as they were before it; one no undoes all; also behind two keys, in an `Option`, and of several that one write moves, up to the first that no edge allows |
-| `access-flow-deadline` | 9 | `after:` on an `@edge`: a record takes it by itself, at the nanosecond, counted from when it took its variant; a move to the same variant, a new record and a `@given` begin the time anew, a refusal does not; what the clock was put past happens as soon as time passes; in a trace between the calls; C++ refuses it |
-| `access-flow-lent` | 1 | a move that a call makes in a place it is lent, `mut gate.door`, is one of the rule that lent it |
+| `access-flow-deadline` | 9 | `after:` on an `@edge`: a record takes it by itself, at the nanosecond, counted from when it took its variant; a move to the same variant, a new record and a `@given` begin the time anew, a refusal does not; what the clock was put past happens as soon as time passes; in a trace between the calls |
+| `access-flow-keys` | 3 | the deadline of a place that is found by an `Id`, a `Date` or a tuple with a `Time`: a step of a trace that shows its key as a value of that type |
+| `access-flow-lent` | 2 | a move that a call makes in a place it is lent, `mut gate.door`, is one of the rule that lent it, and what a `machine` body writes is asked as any other write |
 | `world-random` | 14 (1 fails) | `random.int` under a seed as a model of SplitMix64 gives it, a failed rule that gives back what it drew, a child that goes on; `store.conflict`: a lost commit runs again, the fifth is `Contended`, two of them add up |
 | `world-ids` | 11 | `Id.fresh()`: no two of a world are equal, whatever the seed, and none is one a test writes by hand; what it is of, the place says; a refused rule leaves none, a lost commit runs again, a child goes on |
 | `world-token` | 6 | `random.token()` under a seed as a model of SplitMix64 gives it: 32 digits whatever they begin with, one row with `random.int`, a failed rule that gives back what it drew |
@@ -188,9 +200,10 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `vocab-task` | 2 | a task as a part of a use of a kind, called by a test and by another task |
 | `vocab-notes` | 7 | notes that stand for declarations beside a state and a function: their arguments by name, a part of the note's own, a note that adds one, two uses side by side, from another module |
 | `vocab-nested` | 8 | a kind made of the kinds and the notes of another module: parts of parts, each use with its own, laws of an inner template |
+| `vocab-locals` | 4 | a template and a use that call their locals alike, `sum`, `x`, `value`: a `var`, a `for`, a lambda, a pattern and a `let` each read their own |
 | `vocab-remembers` | 4 | a rule of a kind that takes some of the fields as its parameters, and a state for each of the others, which it reads by the name of the field |
 | `vocab-systems` | 3 | a kind whose use is a rule, which calls a part of its own for each key that all of the named states have; a note on the use stands for a rule that calls it |
-| `vocab-lent` | 4 (1 fails) | the same, and the rows that the use says are `mut` are lent to that part, whose contract is the one that the use states, for which the printers refuse it |
+| `vocab-lent` | 4 (1 fails) | the same, and the rows that the use says are `mut` are lent to that part, whose contract is the one that the use states |
 | `vocab-table` | 4 | a kind whose laws ask of every rule that writes its rows: each under its own number, and no two alike in what `@unique` names |
 | `vocab-lists` | 6 | what a template makes of the lists of a use: a part for each field and each note, a condition over them, their names and types, a note that stands on a use more than once |
 | `vocab-errors` | 4 | `error` of `libs/errors`: raised by a guard and by `fail` with data, its code, cause, fix and status, the default status by where it is raised |
@@ -203,8 +216,9 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `vocab-game-systems` | 4 | `system` of `libs/game`: what falls has a weight and what moves a speed, and each is done to the things that have every component of it, in one tick by a rule; a law over traces of ticks, one thing without a world |
 | `vocab-jobs-calendar` | 3 | `daily` and `cron` of `libs/jobs`: when they are due in a week, in other zones and over months, each time once, in one step of the clock or in many |
 | `vocab-infra-drill` | 7 | `database` of `libs/infra`: a backup that the clock takes holds what was there then, one that is spoilt is found when it is read back, every one that is kept can be, and no copy stays when calls get lost |
-| `vocab-infra-cluster` | 8 | `service` and `network` of `libs/infra`: how many pods a load asks for, what fails when a node dies and for how long, what one that is retired may still end, and which ways lead to the database |
+| `vocab-infra-cluster` | 9 | `service` and `network` of `libs/infra`: how many pods a load asks for, what fails when a node dies and for how long, whether `@slo` bears that, what one that is retired may still end, and which ways lead to the database |
 | `vocab-storage-log` | 4 | `log` of `libs/storage`: an order is told as done only when it is on the disk, and after a power cut the balances are worked out from the log alone |
+| `vocab-http-hooks` | 6 | `http.call` of `libs/http`: a reply that is no success, an answer and a request that are lost, a signature, each try heard of once by its `run.attempt`, which the LIR refuses; a task and a test handler of one name |
 | `vocab-web-order` | 7 | `entity`, `http.post` and `payments.charge` of `libs/`: an order is told as paid only when money was taken, two orders are two payments, and a receipt that fails after the order is settled does not settle it twice |
 | `vocab-web-todo` | 6 | `entity`, `query` and `page` of `libs/web`: a page is a value and so is what is pressed on it; what a page offers can be done by whoever sees it, and what it hides is refused by the rule |
 

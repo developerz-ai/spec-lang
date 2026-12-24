@@ -2,7 +2,7 @@
 //! the checks read.
 
 use crate::file::Printed;
-use crate::names::string_literal;
+use crate::names::{int_literal, string_literal};
 use crate::out::Out;
 use crate::plan::Plan;
 use spec_lang_diag::Diag;
@@ -16,12 +16,13 @@ pub fn program_file(plan: &Plan<'_>) -> Result<Printed, Vec<Diag>> {
     let lir = plan.lir;
     let about = ": the program as data, what a library's runtime and the checks read.";
     let mut out = Out::new(plan, "src/program.ts", about, None);
-    (0..).map(RuleId).zip(&lir.rules).for_each(|(id, r)| out.rule_info(id, r));
+    let rules = || (0..).map(RuleId).zip(&lir.rules).filter(|(_, r)| !r.is_generic());
+    rules().for_each(|(id, r)| out.rule_info(id, r));
     let printed = || (0..).map(FnId).zip(&lir.fns).filter(|(_, f)| !f.is_generic());
     printed().for_each(|(id, f)| out.fn_info(id, f));
     (0..).map(LawId).zip(&lir.laws).for_each(|(id, l)| out.law_info(id, l));
 
-    let rules = names((0..).map(RuleId).zip(&lir.rules).map(|(id, _)| plan.rule_info(id)));
+    let rules = names(rules().map(|(id, _)| plan.rule_info(id)));
     let fns = names(printed().map(|(id, _)| plan.fn_info(id)));
     let laws = names((0..).map(LawId).zip(&lir.laws).map(|(id, _)| plan.law_info(id)));
     let handlers: Vec<String> =
@@ -70,7 +71,7 @@ impl Out<'_, '_> {
 
     fn fn_info(&mut self, id: FnId, f: &Func) {
         let plan = self.plan;
-        let all = self.callable(&f.info, &f.params, &f.result, plan.facts.fns[id.index()].needs_machine());
+        let all = self.callable(&f.info, &f.params, &f.result, plan.worlds.is_given_to(id));
         self.info(plan.fn_info(id), "FnInfo", &all);
     }
 
@@ -93,7 +94,7 @@ impl Out<'_, '_> {
     fn law_info(&mut self, id: LawId, l: &Law) {
         let plan = self.plan;
         let callee = self.decl(&l.info);
-        let body = self.applied(&callee, plan.facts.expr(&l.body).needs_machine(), &l.params, false);
+        let body = self.applied(&callee, plan.worlds.is_read_by(&l.body), &l.params, false);
         let params = self.param_infos(&l.params);
         let rules = |ids: &[RuleId]| names(ids.iter().map(|r| plan.rule_info(*r)));
         let lir = plan.lir;
@@ -111,8 +112,13 @@ impl Out<'_, '_> {
         ];
         all.extend(l.beside.map(|i| format!("beside: {i}")));
         if lir.kernel.is_some() {
-            let fires = rules(&l.fires);
-            all.push(format!("waits: {{ fires: [{fires}], timed: {}, crash: {} }}", l.timed, l.crash));
+            let (fires, calls_out) = (rules(&l.fires), rules(&l.calls_out));
+            let calls_out = if calls_out.is_empty() { calls_out } else { format!(", callsOut: [{calls_out}]") };
+            all.push(format!("waits: {{ fires: [{fires}], timed: {}, crash: {}{calls_out} }}", l.timed, l.crash));
+        }
+        if l.ahead {
+            let horizon = l.horizon.map(|d| format!("horizon: {}", int_literal(d, &LTy::Time)));
+            all.push(format!("ahead: {{ {} }}", horizon.unwrap_or_default()));
         }
         self.info(plan.law_info(id), "LawInfo", &all);
     }

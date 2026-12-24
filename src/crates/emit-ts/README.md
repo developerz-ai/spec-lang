@@ -34,7 +34,8 @@ src/bin/corpus --target ts                                  # what the printed c
 | `patterns.rs` `kernel.rs` | the program's patterns; which state, function and rule of the module `kernel` is what |
 | `file.rs` `out.rs` | one file being printed: its imports, its lines, where they come from |
 | `runtime.rs` | which files of the runtime a project gets: the ones that declare a name another file reads as `rt.name` |
-| `code/` | the body of one function: `stmt` `value` `expr` `call` `choice` `compare` `pattern` `prim` `number` `place` `world`, one concern each; `known`, what TypeScript has narrowed |
+| `code/` | the body of one function: `stmt` `value` `expr` `call` `choice` `compare` `contract` `pattern` `prim` `number` `place` `world`, one concern each; `known`, what TypeScript has narrowed |
+| `worlds.rs` | which functions get the world as their first parameter: those in whose text it is read, in a lambda too that they only make |
 | `pending.rs` `drawn.rs` | the forms of the LIR this printer refuses by name; how the checks' runner draws a type that few programs have, or that it cannot |
 | `support.rs` | the files of `test/support/` that the printed checks import, and no other |
 | `decl.rs` `module.rs` `machine.rs` `program.rs` `pretend.rs` `checks.rs` `app.rs` `project.rs` | a function; one kind of file each |
@@ -56,13 +57,17 @@ What a declaration does (needs the world, can fail, needs an undo) is read from 
 | what `try_call` gives | `rt.Attempt<T>`, told apart by `kind`: `Ok` with a `value`, `Err` with an `error` |
 | a range of anything but `Int` | `rt.RangeOf<T>`, which knows its type's order |
 | record, sum, `Option` | a plain object; a union told apart by `kind`. Variants that share a field share its property |
-| `List`, tuple | a `readonly` array |
+| `match` | a conditional where each arm is one short value; else a `switch` over the kinds when three or more arms each ask for one variant, or an `if` for each arm. The arm that takes the last variant left has no test |
+| `List`, `Array[T, n]`, tuple | a `readonly` array; an index outside an `Array[T, n]` stops `E-CLAIM` |
 | `Set`, `Map` | `rt.OrdSet`, `rt.OrdMap`: immutable, ascending, in runs of at most 128 items |
 | a declared type | a TypeScript type and, under the same name, an `rt.Type` value: order, show, conform, structure |
 | `T where p` | `rt.where(T, claim)`; the claim is a constant, so a write asks for it by name |
 | rule | `(w: World, ...args)`; its body in `rt.atomic` only where a refusal could leave a write behind |
 | `@memo(size: n)` | `rt.memo`, the last n results by the text of the arguments. A `fn` that takes a function has none and is refused |
 | a write to a part | a new value of the root: `w.tasks = w.tasks.update(no, (task) => ({ ...task, title }))`. Each claimed value around the place is asked with `rt.keep`, innermost first |
+| `@pre(n >= 0)` | `if (n < 0n) rt.unowed("m.root", "n >= 0");` behind the checks of the parameters: a stop, which no `else` handles |
+| `@post(result == old(moves))` | `const oldMoves = w.moves;` before the body, the body's value in `const result`, then `if (result !== oldMoves) rt.unkept(..)` and `return result;` |
+| an owned value | the value itself; the world has a property with those that somebody owns, a list |
 | refusal, stop, blocked | exceptions `Failure`, `Stop`, `Blocked`; only `Failure` is handled |
 | `task` | a function like a rule's, never atomic. Each step goes through the engine: `w.engine.step("Site0", orders.mark, no)`, `w.engine.look(..)`, `all`, `race` |
 | a call in a test, where something waits | `engine(w).call(() => orders.place(w, 1n))`: a commit, and then everything it causes |
@@ -82,6 +87,7 @@ A program without events, timers, deadlines, tasks, kept replies, clock or chanc
 | `runtime/src/runtime/live.ts` | the engine of an app, and `rt.Waits<W>`, what the app hands its library's runtime: the first of what is ready, the time it is told, chance from the system |
 | `runtime/test/support/world.ts` | the engine of a test: `clock.advance`, `tasks.drain`, faults, chance from a seed |
 | `runtime/test/support/trace.ts` | the engine of a trace: one choice after another, every order drawn |
+| `runtime/test/support/faults.ts` | of a law whose tasks call the outside, the traces in which it is planned what goes wrong |
 | `runtime/test/support/waiting.ts` | what the checks' runner asks of such a program: seeds, a world that goes on, a trace |
 
 `World` has an `engine`, given by whoever runs the program. An engine says what is its own by overriding: `pick` (which of several comes next), `answer` (how a call to the outside ends), `happened` and `taken` (what a trace records), `newSteps`, `due`, `fire`, `randomInt`, `randomToken`.

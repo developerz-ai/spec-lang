@@ -1,0 +1,10 @@
+const NONE: Int = 0;
+
+@memo //~ E-NOTE-ARG
+fn one(n: Int) -> Int = n + 1;
+
+@memo(size: NONE) //~ E-NOTE-ARG
+fn two(n: Int) -> Int = n + 2;
+
+@memo(100) //~ E-NOTE-ARG
+fn three(n: Int) -> Int = n + 3;

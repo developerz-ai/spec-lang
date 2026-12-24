@@ -40,7 +40,7 @@ meet(e1, e2) = (min static, min monitored, union of trust)
 
 `bounded` levels compare only for the same scope shape; `sampled` levels from different generators do not compare. The report prints both verbatim.
 
-**Trust tokens** are content-addressed names for things outside the proof: `kernel@2` (the checker of certificates), `encode@1` (the translation from source to obligations), `backend:ultimate@h`, `store:sql.unique`, `hw:disk.fsync`, `foreign:sha256@h`, `eval:sql_cases@h`, `model:m@v`. Each token carries a static level of its own. For a `backend:` token that level is called **transfer**: how it is known that the emitted code refines the meaning for the constructs this claim uses.
+**Trust tokens** are content-addressed names for things outside the proof: `kernel@2` (the checker of certificates), `encode@2` (the translation from source to obligations), `backend:ultimate@h`, `store:sql.unique`, `hw:disk.fsync`, `foreign:sha256@h`, `eval:sql_cases@h`, `model:m@v`. Each token carries a static level of its own. For a `backend:` token that level is called **transfer**: how it is known that the emitted code refines the meaning for the constructs this claim uses.
 
 | Transfer | Means |
 |---|---|
@@ -49,6 +49,8 @@ meet(e1, e2) = (min static, min monitored, union of trust)
 | `assumed` | no parity test can exercise it on this backend |
 
 **Monitored** is a separate axis because it answers a different question: if the claim breaks in production, will anyone know? It never raises the static level.
+
+`bounded` says what was covered in numbers that were counted while it ran. Of a law over traces they are `bounded(n steps, k values)`: every trace of up to `n` calls, from `k` starts, each with each value of the law's other parameters. It is printed only when all of them were run. Where a type of the space has no end, or the budget ends inside a length, nothing is said of that length. Neither level is given to a law while a call of its rules may be stopped, by a broken promise, a hole or a loop nobody shows to end: such a call is no step, so what is shown of steps leaves it out.
 
 ## A guard is a proof rule, not a level
 
@@ -80,51 +82,49 @@ Rules for the undecided case:
 
 A claim is written once. It is a test oracle, a generator description, a proof obligation and a monitor at the same time. Only which of these has run changes.
 
+<!-- slg F-BLOCKED -->
 ```slg
 use storage;
 
-type Record = Put(tx: TxId, key: Bytes, value: Bytes) | Commit(tx: TxId);
-state wal: Log[Record];
+type TxId = 1..=9;
+type Record = Put(tx: TxId, key: Text, value: Text) | Commit(tx: TxId);
+log Wal(record: Record);
 state acked: Set[TxId];
 
-@uses(wal.write)
-rule put(tx: TxId, key: Bytes, value: Bytes) = { wal.push(Put(tx, key, value)); }
+@guard(not (tx in acked) else Finished)
+rule put(tx: TxId, key: Text, value: Text) = { Wal.push(Put(tx, key: key, value: value)); }
 
 @why("an acknowledged commit survives power loss")
-@uses(wal.write, disk.sync, acked.write)
-@fails(DiskError)
-pub rule commit(tx: TxId) = {
-  wal.push(Commit(tx));
-  wal.sync();
+@guard(not (tx in acked) else Finished)
+rule commit(tx: TxId) = {
+  Wal.push(Commit(tx));
+  Wal.sync();
   acked.insert(tx);
 }
 
 fn recover(disk: List[Record]) -> List[Record] = ?recover;
 
-law durable(t: Trace[put | commit | crash]) =
-  t.states.all(s => s.acked.all(tx => recover(s.wal.disk).contains(Commit(tx))));
+law durable(t: Trace[put | commit | Wal.power_off]) =
+  t.states.all(s => s.acked.all(tx => recover(s.Wal.synced.map(it.record)).contains(Commit(tx))));
 
-law atomic(t: Trace[put | commit | crash], tx: TxId) =
-  t.states.all(s => applied(recover(s.wal.disk), tx) in [Nothing, Whole]);
+law recover_once(disk: List[Record]) = recover(recover(disk)) == recover(disk);
 
-law recover_once(d: List[Record]) = recover(recover(d)) == recover(d);
-
-@given(disk.sim(torn_writes: true))
-test ack_survives_crash = {
-  put(Id(1), key: b"k", value: b"v");
-  commit(Id(1));
-  disk.crash();
-  assert recover(wal.disk).contains(Commit(Id(1)));
+test ack_survives_a_power_cut = {
+  put(1, key: "k", value: "v");
+  commit(1);
+  put(2, key: "k", value: "w");
+  Wal.power_off(0);
+  assert recover(Wal.synced.map(it.record)).contains(Commit(1));
 }
 ```
 
-`crash` is an event supplied by the disk handler: it drops everything after the last `sync` and may tear the final write. The life of `durable`:
+`Wal.power_off(more)` comes from [`libs/storage`](../../libs/storage/README.md): of what was written after the last `sync`, the disk got to the first `more`. A write that is torn in the middle is not among what can happen there. The life of `durable`:
 
 | Moment | What ran | Evidence |
 |---|---|---|
 | `recover` is still a hole | T0 | `stated`; tests that reach the hole report `Blocked`, the rest run |
 | first `test` | the law is evaluated on every state of every test trace | `sampled(examples: 1)` |
-| same `test`, a moment later | traces generated from `Trace[put \| commit \| crash]`, shrunk on failure | `sampled(traces: n, seed)` |
+| same `test`, a moment later | traces generated from `Trace[put \| commit \| Wal.power_off]`, shrunk on failure | `sampled(traces: n, seed)` |
 | `prove` | every interleaving with a crash at each effect boundary, up to `k` events | `bounded(k)` |
 | `prove`, if the law is inductive | prover | `proven` |
 | body rewritten as `machine { ... }` with real file descriptors | same law, same tests | back to `bounded(k)`: heap reasoning is T2 |
@@ -178,9 +178,9 @@ policy release
 
 ## Evals are evidence for a different claim
 
-Running a model on 400 cases says nothing certain about case 401. It can support a claim about a rate.
+Running a model on 400 cases says nothing certain about case 401. It can support a claim about a rate. No library `ai` exists; one would say it so:
 
-```slg
+```text
 use ai;
 
 law mostly_right = evals.sql_cases.pass_rate(answer) >= 90%;

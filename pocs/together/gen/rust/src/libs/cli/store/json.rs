@@ -11,7 +11,7 @@ pub const LIMIT: Int = 1 << 53;
 const MAX_DEPTH: usize = 64;
 
 #[derive(Debug)]
-enum Json {
+pub enum Json {
     Null,
     Bool(bool),
     /// The literal as written.
@@ -199,34 +199,30 @@ impl Reader<'_> {
     }
 }
 
-/// The document's top-level object, members by name, each still JSON.
-pub struct Document {
-    members: Vec<(String, Json)>,
+/// The members of an object, by name.
+pub type Members = [(String, Json)];
+
+/// The whole of a document.
+pub fn parse(bytes: &[u8]) -> Option<Json> {
+    let mut r = Reader { text: bytes, at: 0 };
+    let v = r.value(0)?;
+    r.white();
+    (r.at == bytes.len()).then_some(v)
 }
 
-impl Document {
-    pub fn parse(bytes: &[u8]) -> Option<Self> {
-        let mut r = Reader { text: bytes, at: 0 };
-        let v = r.value(0)?;
-        r.white();
-        if r.at != bytes.len() {
-            return None;
-        }
-        match v {
-            Json::Object(members) => Some(Document { members }),
-            _ => None,
-        }
+impl Json {
+    pub fn members(&self) -> Option<&Members> {
+        if let Json::Object(members) = self { Some(members) } else { None }
     }
+}
 
-    pub fn keys(&self) -> Vec<&str> {
-        self.members.iter().map(|(k, _)| k.as_str()).collect()
-    }
+pub fn member<'a>(members: &'a Members, key: &str) -> Option<&'a Json> {
+    members.iter().find(|(k, _)| k == key).map(|(_, v)| v)
+}
 
-    /// The member `key` as a value of `ty`.
-    pub fn get(&self, key: &str, ty: &'static Ty) -> Option<Data> {
-        let (_, v) = self.members.iter().find(|(k, _)| k == key)?;
-        decode(v, ty)
-    }
+/// A whole number as it is written: no `+`, no zero before it, no `-0`.
+fn whole(text: &str) -> Option<Int> {
+    text.parse().ok().filter(|n: &Int| n.to_string() == text)
 }
 
 fn int(literal: &str) -> Option<Int> {
@@ -235,12 +231,14 @@ fn int(literal: &str) -> Option<Int> {
     (n.abs() <= LIMIT).then_some(n)
 }
 
-fn decode(v: &Json, ty: &'static Ty) -> Option<Data> {
+/// The value of `ty` that it is written as.
+pub fn decode(v: &Json, ty: &'static Ty) -> Option<Data> {
     let d = match (&ty.shape, v) {
         (Shape::Unit, Json::Null) => Data::Unit,
         (Shape::Bool, Json::Bool(b)) => Data::Bool(*b),
         (Shape::Int, Json::Number(n)) => Data::Int(int(n)?),
         (Shape::Text, Json::Text(t)) => Data::Text(t.clone()),
+        (Shape::Time(_), Json::Text(t)) => Data::Time(whole(t)?),
         (Shape::Option(_), Json::Null) => Data::None,
         (Shape::Option(t), Json::Object(members)) if nullable(t) => match members.as_slice() {
             [(some, v)] if some == SOME => Data::Some(Box::new(decode(v, t)?)),
@@ -346,6 +344,8 @@ pub fn encode(out: &mut String, d: &Data, ty: &'static Ty) -> Result<(), Full> {
             out.push_str(&n.to_string());
         }
         (_, Data::Text(t)) => text(out, t),
+        // Its nanoseconds have more digits than most readers of JSON keep of a number.
+        (_, Data::Time(t)) => text(out, &t.to_string()),
         (Shape::Option(t), Data::Some(v)) if nullable(t) => object(out, &[(SOME, *t)], [&**v])?,
         (Shape::Option(t), Data::Some(v)) => encode(out, v, t)?,
         (Shape::List(t) | Shape::Set(t), Data::List(xs) | Data::Set(xs)) => {

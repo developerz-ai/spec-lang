@@ -1,0 +1,46 @@
+// types-called-results pins: what an expression gives is called where it stands: the result of a call, once or twice, a lambda
+// in parentheses, what an `if` chooses, an item of a local list of functions. The function is worked out before its arguments.
+
+fn adder(n: Int) -> (Int -> Int) = x => x + n;
+fn between(lo: Int) -> (Int -> (Int -> Bool)) = hi => (x => lo <= x and x <= hi);
+fn twice(f: Int -> Int) -> (Int -> Int) = x => f(f(x));
+
+@cases((2, 3) -> 5, (-1, 1) -> 0)
+pub fn added(a: Int, b: Int) -> Int = adder(a)(b);
+
+@cases((1, 5, 3) -> true, (1, 5, 6) -> false, (1, 5, 1) -> true)
+pub fn is_between(lo: Int, hi: Int, x: Int) -> Bool = between(lo)(hi)(x);
+
+@cases(4 -> 9, 0 -> 1)
+pub fn in_place(n: Int) -> Int = (x => 2 * x + 1)(n);
+
+@cases((true, 5) -> 6, (false, 5) -> -5)
+pub fn chosen(up: Bool, n: Int) -> Int = (if up then adder(1) else (x => -x))(n);
+
+@cases(3 -> 23)
+pub fn composed(n: Int) -> Int = twice(adder(10))(n);
+
+@cases(0 -> 11, 1 -> 20, 2 -> 100)
+pub fn picked(i: 0..=2) -> Int = {
+  let steps = [adder(1), x => x * 2, x => x ^ 2];
+  return steps[i](10);
+}
+
+@cases([1, 2] -> [11, 12], [] -> [])
+pub fn mapped(xs: List[Int]) -> List[Int] = xs.map(adder(5)(it) + 5);
+
+fn checked(n: Int) -> (Int -> Int) = if n >= 0 then (x => x - n) else fail Negative;
+
+@cases((1, 5) -> 4, (-1, 5) -> 99)
+pub fn or_else(n: Int, x: Int) -> Int = checked(n)(x) else 99;
+
+test the_function_first = {
+  checked(-1)(1.div(0, floor)) -> fail Negative;
+  checked(1)(1.div(0, floor)) -> fail DivByZero;
+}
+
+test a_lambda_that_runs_at_once_reads_a_var = {
+  var sum = 0;
+  for n in 1..=3 { sum = (x => x + sum)(n); }
+  assert sum == 6;
+}

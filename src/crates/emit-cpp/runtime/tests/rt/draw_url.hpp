@@ -1,5 +1,6 @@
 // The draws of addresses, each in its normal form.
-#pragma once
+#ifndef RT_DRAW_URL_HPP
+#define RT_DRAW_URL_HPP
 
 #include <array>
 #include <cstdint>
@@ -39,3 +40,5 @@ inline Url draw_url(Rng& rng, const std::vector<Url>& mentioned) {
 }
 
 }  // namespace rt::test
+
+#endif  // RT_DRAW_URL_HPP

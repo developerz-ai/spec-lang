@@ -111,6 +111,31 @@ pub fn handlers(cx: &mut Cx<'_>) -> (Vec<String>, Vec<String>) {
     (out, inits)
 }
 
+/// What takes out each list that the own pretend of a handler keeps, for a library's runtime: `sent` of `out`.
+pub fn kept(cx: &Cx<'_>) -> Vec<String> {
+    let mut out = Vec::new();
+    for (h, handler) in (0..).map(HandlerId).zip(&cx.lir.handlers) {
+        let Some(own) = cx.lir.pretend_of(handler) else { continue };
+        let held = format!("m.handlers.{}", cx.names.handler(h));
+        for s in own.state.iter().filter(|s| matches!(&s.ty, LTy::List(x) if **x == LTy::Text)) {
+            let name = ident(&s.name);
+            let take = if is_alone(cx.lir, h) {
+                format!("|m| std::mem::take(&mut {held}.{name}).to_data()")
+            } else {
+                let own = format!("{MACHINE}{}::{}(own)", cx.pretends.handlers[h.index()], self::name(cx, own));
+                format!(
+                    "|m| if let {own} = &mut {held} {{ std::mem::take(&mut own.{name}).to_data() }} else {{ Data::List(Vec::new()) }}"
+                )
+            };
+            out.push(format!(
+                "rt::live::Kept {{ library: {:?}, handler: {:?}, name: {:?}, take: {take} }}",
+                handler.library, handler.name, s.name
+            ));
+        }
+    }
+    out
+}
+
 /// The path to the types of `machine.rs` from another file.
 const MACHINE: &str = "crate::machine::";
 

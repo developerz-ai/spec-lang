@@ -1,0 +1,47 @@
+// What `libs/mobile` gives a row that several devices change: each takes in the copies of the others.
+use mobile;
+
+@access(owner -> all)
+@sync(newer)
+entity Note(owner: Id[User], text: Text, edits: Int = 0);
+
+@why("the copy with more edits, and of two with as many the one whose text sorts last: the same on every device")
+fn newer(mine: Note, theirs: Note) -> Note = [mine, theirs].max((it.edits, it.text));
+
+@on(location.update(every: 1min))
+@uses(Note[id].write)
+rule edit(id: Id[Note], text: Text) = {
+  Note[id].text = text;
+  Note[id].edits = Note[id].edits + 1;
+}
+
+const ana: Id[User] = Id(1);
+const bob: Id[User] = Id(2);
+const n: Id[Note] = Id(7);
+
+test a_copy_is_new_or_newer = {
+  Note.receive(ana, copy: Note(n, owner: ana, text: "milk"));
+  edit(n, text: "milk, bread");
+  Note.receive(ana, copy: Note(n, owner: ana, text: "milk"));
+  assert Note[n].text == "milk, bread";
+  Note.receive(ana, copy: Note(n, owner: ana, text: "tea", edits: 2));
+  assert Note[n].text == "tea";
+}
+
+test nobody_sends_a_copy_for_another = {
+  Note.receive(ana, copy: Note(n, owner: ana, text: "milk"));
+  Note.receive(bob, copy: Note(n, owner: bob, text: "mine", edits: 9)) -> fail Missing;
+  Note.receive(bob, copy: Note(Id(8), owner: ana, text: "hers")) -> fail Missing;
+  assert Note[n].text == "milk" and Note.size == 1;
+}
+
+@why("a copy that comes twice, or behind a newer one, changes nothing")
+law an_old_copy_changes_nothing(t: Trace[Note.receive | edit], i: Id[Note]) =
+  t.steps.all(s => i in s.before.Note implies s.after.Note[i].edits >= s.before.Note[i].edits);
+
+@why("two devices that have the same copies have the same row, whichever came first")
+law the_order_does_not_matter(a: Note, b: Note, c: Note) = {
+  let one = newer(newer(a, theirs: b), theirs: c);
+  let other = newer(a, theirs: newer(c, theirs: b));
+  return (one.edits, one.text) == (other.edits, other.text);
+}

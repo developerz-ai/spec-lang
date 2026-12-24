@@ -69,7 +69,8 @@ pub fn on(g: &Gen<'_>, op: Prim, args: &[&Expr], a: &[Code], ty: &LTy) -> Code {
         Prim::BytesIndex => return value::named(call("at", &[a[0].at(2), bare(1).at(2)]), ty),
         Prim::TextBytes if *ty == LTy::Bytes => return call("to_bytes", &[bare(0).at(2)]),
         Prim::ArrayFill => {
-            return Code::atom(format!("{}({}, {})", g.ty(ty), whole(1), a[0].at(2)));
+            let LTy::Array(item, n) = ty else { return Code::atom(UNPRINTED) };
+            return Code::atom(format!("rt::filled<{}, {n}>({})", g.ty(item), a[0].at(2)));
         }
         Prim::MapEntries => {
             let LTy::List(entry) = ty else { return Code::atom(UNPRINTED) };
@@ -275,6 +276,7 @@ pub fn apply(op: Prim, a: &[Code]) -> Code {
         Prim::StepBefore => member("before"),
         Prim::StepAfter => member("after"),
         Prim::StepAt => Code::atom(format!("rt::Time{{{}.at}}", a[0].at(16))),
+        Prim::WorldAt => Code::atom(format!("rt::Time{{{}.moment.at}}", a[0].at(16))),
         Prim::IntDivRound => call("div"),
         Prim::ExactAdd | Prim::FloatAdd | Prim::BytesConcat => bin("+", 12),
         Prim::ExactSub | Prim::FloatSub => bin("-", 12),
@@ -310,6 +312,7 @@ pub fn apply(op: Prim, a: &[Code]) -> Code {
         Prim::BytesText => call("to_text"),
         Prim::BytesOfList => call("to_bytes"),
         Prim::ArrayIndex => call("item"),
+        Prim::ArrayList => call("list"),
         Prim::TextMatches => Code::atom(format!("{}.matches({})", a[1].at(16), a[0].at(2))),
         Prim::RangeHasOf => Code::atom(format!("{}.has({})", a[0].at(16), a[1].at(2))),
         // `pending` refuses a program with any other.

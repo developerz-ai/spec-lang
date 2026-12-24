@@ -19,19 +19,34 @@ C++ ties cleanup to scope, so it cannot be forgotten on any exit. Rust makes the
 ```slg
 use http;
 
+type Lease = Free | Held(by: Id[Job]);
+type Box(lease: Lease = Free);
+state boxes: Map[Id[Box], Box];
+state done: Map[Id[Job], Int];
+
+@edge(Free -> Held, via: take)
 @edge(Held -> Free, via: give_back)
 @edge(Held -> Free, after: 10min)
-flow Lease(at: Box.lease);
+flow Leased(at: Box.lease);
 
-@uses(http.call)
+@guard(boxes[box].lease == Free else Busy)
+rule take(box: Id[Box], job: Id[Job]) = { boxes[box].lease = Held(job); }
+
+@guard(boxes[box].lease == Held(job) else NotYours)
+rule give_back(box: Id[Box], job: Id[Job], status: Int) = {
+  boxes[box].lease = Free;
+  done[job] = status;
+}
+
+@uses(http.call, boxes.write, done.write)
 task work(box: Id[Box], job: Id[Job]) = {
-  let turn = boxes.lease(box) else fail Busy;
-  let reply = http.call(url"https://example.com/run", body: job) else fail Unreachable;
-  record(job, result: reply.status);
+  take(box, job: job);
+  let reply = http.call(url"https://example.com/run", body: "{job}") else fail Unreachable;
+  give_back(box, job: job, status: reply.status);
 }
 
 law nothing_held_forever(t: Trace[take | give_back], b: Id[Box]) =
-  t.within(10min, it.boxes[b].lease == Free);
+  b in t.states.first.boxes implies t.within(10min, it.boxes[b].lease == Free);
 ```
 
 `turn` is given back when the block ends, however it ends. The deadline covers the one case scope cannot: the machine died. Owned handles in a `task` and `lease` are proposals; the card allows `own` in `machine` only.

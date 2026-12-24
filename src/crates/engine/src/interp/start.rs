@@ -12,6 +12,7 @@ use spec_lang_diag::Diag;
 use spec_lang_ir::*;
 use spec_lang_types::Checked;
 use spec_lang_world::stack;
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -33,6 +34,8 @@ impl<'p> Interp<'p> {
             fuel: Fuel::of(None),
             depth_left: stack::depth_limit(),
             shapes: Rc::new(Shapes::of(prog)),
+            nothing: Rc::default(),
+            runs_in_place: vec![OnceCell::new(); prog.lambdas.len()].into(),
             stands: prog.stands().into(),
             caller: prog.states.iter().any(|s| !s.access.is_empty()).then(|| Name::new("by")),
             queries: Rc::new(queries.map(|f| (f, prog.rows_asked(DeclRef::Fn(f)))).collect()),
@@ -40,6 +43,7 @@ impl<'p> Interp<'p> {
             stopped: 0,
             watch: None,
             names: None,
+            memos: Vec::new(),
         };
         if !shared.starts(&mut it) {
             let started = it.started();

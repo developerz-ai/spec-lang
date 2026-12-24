@@ -26,25 +26,27 @@ Try in this order. Each step down costs portability or evidence.
 
 ## The pair
 
-The reference is the meaning. The fast version is an implementation of it for one backend.
+The reference is the meaning. The fast version is an implementation of it for one backend. `@fast(parse_simd, on: rust)` above `parse` would say so; that note is not built, and the pair without it is source:
 
+<!-- slg B-FOREIGN
+type Field(text: Text);
+-->
 ```slg
 @why("profiled: this is most of the import time")
-@fast(parse_simd, on: rust)
 @post(result.size <= text.size + 1)
-fn parse(text: Bytes) -> List[Field] = {
+fn parse(text: Text) -> List[Field] = {
   var out: List[Field] = [];
-  for part in text.split(b",") { out.push(Field(part)); }
+  for part in text.split(",") { out.push(Field(part)); }
   return out;
 }
 
-fn parse_simd(text: Bytes) -> List[Field] = foreign rust "fast/parse.rs#parse_simd";
+fn parse_simd(text: Text) -> List[Field] = foreign rust "fast/parse.rs#parse_simd";
 
-law same(text: Bytes) = parse(text) == parse_simd(text);
+law same(text: Text) = parse(text) == parse_simd(text);
 ```
 
 - The interpreter runs the reference. So do tests, holes and every backend without a fast version.
-- `@fast` writes the law `same` by itself; it is shown here to be seen. The law runs as a differential test on generated inputs, on the real backend.
+- `@fast` would write the law `same` by itself. The law runs as a differential test on generated inputs, on the real backend.
 - Effects must match. A fast version that logs, allocates or fails differently is an error where the checker can see it, and a differential failure where it cannot.
 - Delete the `@fast` line and the program means the same.
 
@@ -53,11 +55,15 @@ law same(text: Bytes) = parse(text) == parse_simd(text);
 For things spec-lang cannot say: a vendor library, a boot instruction, a canvas renderer, a view with taste in it.
 
 ```slg
-@uses(gpu)
-@within(2ms)
-rule draw(scene: Scene) -> Frame = foreign cpp "render/frame.cpp#draw";
+use raylib;
 
-fn sign(@secret key: Bytes, body: Bytes) -> Bytes = foreign ts "./sign.ts#hmac";
+type Scene(title: Text, score: Int);
+
+@uses(screen.write)
+@within(2ms)
+rule draw(scene: Scene) = foreign cpp "render/scene.cpp#draw";
+
+fn sign(@secret key: Text, body: Text) -> Text = foreign ts "./sign.ts#hmac";
 ```
 
 The text names a symbol (`path#name`), a linked symbol or an instruction. It never holds code: code in a string has no formatter, no linter, no tests and no debugger.

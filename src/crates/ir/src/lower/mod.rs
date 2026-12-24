@@ -201,6 +201,7 @@ impl Lowerer {
             devices: Vec::new(),
             claims: Vec::new(),
             lambdas: Vec::new(),
+            patterns: Vec::new(),
             expansions: Vec::new(),
             members: BTreeMap::new(),
             core: Core { library: core::library([0; 32]), members: CoreTable::default(), ids: CoreIds::default() },

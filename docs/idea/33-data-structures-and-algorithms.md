@@ -48,7 +48,7 @@ Values never change, so `insert` shares the parts it does not touch. Recursion m
 
 ## Search, with a cost claim
 
-```slg
+```text
 @pre(xs == xs.sort())
 @steps((xs.size + 1).log2() + 1)
 fn lower(xs: List[Int], x: Int) -> Int = {

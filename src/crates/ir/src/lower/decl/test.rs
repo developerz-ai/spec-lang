@@ -73,6 +73,12 @@ impl Lowerer {
             AK::Call(callee, args) => (&**callee, Some(args.as_slice())),
             _ => (a, None),
         };
+        // Before the module `http` is asked, which does not have what its handler does.
+        if let (AK::Field(handler, op), Some(_)) = (&named.kind, args)
+            && self.effect_of(&Cx::new(m, BodyKind::Test), handler, op, true, a.span)?.is_some()
+        {
+            return self.given_call(m, a);
+        }
         if let Some(pretend) = self.pretend_named(m, named)? {
             return self.lower_install(m, pretend, args, a.span, before);
         }

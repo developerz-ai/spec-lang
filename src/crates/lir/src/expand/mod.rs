@@ -209,7 +209,9 @@ impl Retype<'_> {
             LTy::Event(rs) | LTy::Reply(rs) | LTy::Step(rs) | LTy::Trace(rs) if rs == self.old => {
                 *rs = self.all.to_vec();
             }
-            LTy::Option(t) | LTy::List(t) | LTy::Set(t) | LTy::Range(t) | LTy::Outcome(t) => self.ty(t),
+            LTy::Option(t) | LTy::List(t) | LTy::Array(t, _) | LTy::Set(t) | LTy::Range(t) | LTy::Outcome(t) => {
+                self.ty(t)
+            }
             LTy::Map(k, v) => {
                 self.ty(k);
                 self.ty(v);

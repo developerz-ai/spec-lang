@@ -15,10 +15,12 @@ module Spec
   class Param
     # `default` takes the arguments before it. Only where a machine calls without one it is here.
     # `labels`: who may see it (values.rb).
-    attr_reader :name, :default, :labels
+    # `owned`: the state with the values that it can be given, of a parameter `own T`.
+    attr_reader :name, :default, :labels, :owned
 
-    def initialize(name, type, optional: false, default: nil, labels: 0)
+    def initialize(name, type, optional: false, default: nil, labels: 0, owned: nil)
       @name = name
+      @owned = owned
       @labels = labels
       @type_of = type
       @optional = optional
@@ -82,20 +84,26 @@ module Spec
   # it.
   #
   # Of a program with a Schedule also: `fires`, the timers that fire in its trace; `timed`, whether time passes there;
-  # `crash`, whether it names a crash.
+  # `crash`, whether it names a crash; `caused`, what a step of it can be of; `calls_out`, the rules it names that lead to
+  # a call to the outside.
+  #
+  # `ahead`: it asks what comes after the last step of its trace, no further than `horizon` when that is there.
   Law = Data.define(
     :name, :params, :trace, :traced, :start, :whole_decides, :starts_under, :binds_stored, :body, :beside, :fires, :timed,
-    :crash
+    :crash, :caused, :calls_out, :ahead, :horizon
   ) do
-    def initialize(beside: nil, fires: [], timed: false, crash: false, **) = super
+    def initialize(
+      beside: nil, fires: [], timed: false, crash: false, caused: [], calls_out: [], ahead: false, horizon: nil, **
+    ) = super
   end
 
   # One state: its place in the world, declared type and initial value. The program itself does not see a hidden one.
   class State
     attr_reader :name, :member, :labels
 
-    def initialize(name, member, type, init, hidden: false, labels: 0)
+    def initialize(name, member, type, init, hidden: false, ledger: false, labels: 0)
       @name = name
+      @ledger = ledger
       @labels = labels
       @member = member
       @type_of = type
@@ -104,6 +112,9 @@ module Spec
     end
 
     def hidden? = @hidden
+
+    # It holds the values of a type that somebody owns. A law asks for them, and the program says nothing of them.
+    def ledger? = @ledger
 
     def type = @type ||= @type_of.call
 
@@ -203,6 +214,10 @@ module Spec
       end
     end
 
+    # The world as a trace has it: with the time at which it came to be, and its number there. Two that hold the same are
+    # equal whenever they came.
+    def moment(world, at, index) = moment_class.new(spec_at: at, spec_index: index, **world.to_h)
+
     # Every state at its initial value, each checked against its type. Remembered: values never change in place.
     def initial_world
       @initial_world ||= begin
@@ -218,6 +233,20 @@ module Spec
         own = handlers.values.map { |handler| pretends[handler.pretend] }
         told, states = own.map { |pretend| pretend ? pretend.start([]) : [[], []] }.transpose
         [own.zip(told || []).freeze, (states || []).freeze]
+      end
+    end
+
+    private
+
+    def moment_class
+      @moment_class ||= Class.new(world_class) do
+        attr_reader :spec_at, :spec_index
+
+        def initialize(spec_at:, spec_index:, **)
+          @spec_at = spec_at
+          @spec_index = spec_index
+          super(**)
+        end
       end
     end
   end

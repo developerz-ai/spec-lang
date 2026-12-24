@@ -40,12 +40,9 @@ export function asCells(
   who: rt.OrdMap<corner.Spot, rt.OrdSet<corner.Spot>>,
 ): rt.OrdMap<cell.Cell, rt.OrdSet<cell.Cell>> {
   rt.check(rt.map(corner.Spot, rt.set(corner.Spot)), who, "argument `who`");
-  let found: rt.OrdMap<cell.Cell, rt.OrdSet<cell.Cell>> = rt.check(
-    rt.map(cell.Cell, rt.set(cell.Cell)),
-    rt.OrdMap.empty<cell.Cell, rt.OrdSet<cell.Cell>>(cell.Cell),
-  );
+  let found: rt.OrdMap<cell.Cell, rt.OrdSet<cell.Cell>> = rt.OrdMap.empty<cell.Cell, rt.OrdSet<cell.Cell>>(cell.Cell);
   for (const s of who.keys()) {
-    let those: rt.OrdSet<cell.Cell> = rt.check(rt.set(cell.Cell), rt.OrdSet.empty(cell.Cell));
+    let those: rt.OrdSet<cell.Cell> = rt.OrdSet.empty(cell.Cell);
     for (const to of who.at(s).list()) {
       those = those.insert(corner.at(to));
     }

@@ -60,11 +60,12 @@ Callers never change when the body does.
 | `@uses(store.write, clock.read)` | effects; inferred when private, written when `pub`. `seats[k].write` is the entry `k` alone, read before the rule: a write to another is refused, or stops where only the run can tell |
 | `@fails(Err, ...)` | errors the body can raise beyond its guards, the edges of a `flow` and `Missing` |
 | `@on(trigger)` | what calls it: an `event`, `tick(60Hz)`, `every(6h)`, or a library's trigger: `http.post("/x")`, `irq(5)` |
-| `@within(limit)` `@alloc(none)` | time and memory budgets |
+| `@within(limit)` `@alloc(none)` | time and memory budgets; `@within(0.5ms, per: 10_000)`: so many calls together |
 | `@cases(args -> value, ...)` | table test on a `fn` or parameterised `test` |
 | `@given(state -> value, handler, other_test)` | starting world of a test or a law; a test name starts from its end state |
 | `@retry(n, on: E, exhausted: rule)` `@idempotent(key)` | delivery policy; `exhausted` runs when the last try fails |
-| `@pii` `@secret` `@tenant(x)` | labels on a type, state, field or parameter: a value keeps them, and goes only where they are written |
+| `@pii` `@secret` | labels on a type, state, field or parameter: a value keeps them, and goes only where they are written |
+| `@tenant(x)` | on a record: each is of whoever its field `x` names, and what is made of it goes to them alone. It filters nothing: a reply to `by` that may have a row of somebody else is an error, and the filter is the edit. Theirs is `x == by`, or the one field of that type in the caller's row, or `x in f(by)` with `of: f` |
 | `@access(p else Err)` | may this caller call at all: a Bool over `by` and the parameters, default `NotFound`. On a `state` of rows, or an entity: `@access(owner -> all, admin -> read)`; a row the caller may not write is `Missing`, one they may not read is in no answer of a `fn` with `@access`. Absent where someone can call in: **denied**. What it reads is not in `@uses`. Whether the call is legal now is a `@guard` |
 | `@edge(A -> B, via: rule, by: who, after: t)` | one legal move of a `flow`; any other fails `IllegalMove`; a self-move restarts `after`; `by` names a subject `fn` and adds to `@access` |
 | `@assume("reason")` | admits a claim unproven; always listed in reports |
@@ -74,15 +75,15 @@ Callers never change when the body does.
 ## Data
 
 ```slg
-type Vote = Up | Down;                                     // sum
+type Currency = USD | EUR;                                 // sum
 type Key(user: Id[User], message: Id[Message]);            // record
 type Cents = Int where self >= 0;                          // claim; `self` is the value
 type Account(currency: Currency, balance: Cents = 0);      // default
 state accounts: Map[Id[Account], Account];                 // starts empty
 state floor: Int = 0;                                      // initial value
 
-fn demo(a: Account) -> Account = {
-  let k = Key(ana, message: m1);                           // construct
+fn demo(a: Account, by: Id[User], m: Id[Message]) -> Account = {
+  let k = Key(by, message: m);                             // construct
   let b = a.with(balance: a.balance + 5);                  // copy with a change
   return b;
 }
@@ -102,12 +103,13 @@ rule pay(id: Id[Account], n: Cents) = {
 | `Time` or `Duration` | one type, `Time`; `now()` is time since the world began, `10min` is the same unit. A moment is a `Time` too: there is no `Instant` |
 | Dates | `date"2026-12-23"` is a `Date`: a day of the calendar, without a time and without a zone. `due + 3` is three days later, `later - earlier` an `Int` of days. None is made from a `Time`: which day it is depends on where, so whoever calls says it |
 | Addresses | `url"https://a.example/x?y=1"` is a `Url`: an address with a host, in the one form that the URL standard gives it, so equal ones are one text. `u.scheme`, `u.host` and `u.path` are `Text`; `u.port`, `u.query` and `u.fragment` are there or `none`. It is no `Text`, `"{u}"` is |
+| Patterns | `re"[a-z]+"` is a `Regex`, a set of texts. `t.matches(r)` asks the whole of `t`, so there is no `^` and no `$`; for one that has it somewhere write `.*x.*`. A type that claims one, `Text where self.matches(re"[a-z-]+")`, is drawn from it |
 | Arithmetic | `+ - * /`; `Time / Time` is a number, `Int * Time` is a `Time`; on `Int` use `a.div(b, floor)`, because `/` on `Int` is an open choice; `/` on `Money` and `Decimal` gives an unrounded `Decimal` |
 | Ids, random | `Id.fresh()`, `random.token()`, `random.int(1..=6)`: effects, seeded and replayable in tests |
 | Errors | a name after `fail` or `else` declares itself; give it data with `type Held(by: Id[User]);` |
 | Integers | `Int` is exact and unbounded; `u8 ... u64`, `i8 ... i64` wrap and belong to layouts. `.round(half_even)` is how `Decimal` and `Money` come back to their scale |
 
-**Core library.** Collections: `size filter map flat_map fold sum min max all any find position distinct sort(key) reversed take drop zip group_by first last contains push insert remove keys values entries`. Text: `size split join trim lower starts_with replace bytes`. Numbers: `abs min max clamp div round`. Option: `Some none else is`. A name that changes a place (`push insert remove`) is a statement and returns nothing; every other name returns a new value. Signatures: [28](28-standard-library.md). Anything not listed comes from a `use`d vocabulary.
+**Core library.** Collections: `size filter map flat_map fold sum min max all any find position distinct sort(key) reversed take drop zip group_by first last get contains push insert remove keys values entries`. Where nothing is there, `first last min max xs[i]` fail with `Missing` and `get find position` give `none`; a `Map` goes over its values. Text: `size split join trim lower starts_with replace bytes`. Numbers: `abs min max clamp div round`. Option: `Some none else is`. A name that changes a place (`push insert remove`) is a statement and returns nothing; every other name returns a new value. Signatures: [28](28-standard-library.md). Anything not listed comes from a `use`d vocabulary.
 
 ## How it runs
 
@@ -130,6 +132,7 @@ rule pay(id: Id[Account], n: Cents) = {
 
 ## Each remaining form, once
 
+<!-- slg card.slg -->
 ```slg
 use web;
 use http;
@@ -148,7 +151,7 @@ rule publish(by: Id[User], id: Id[Post]) = {
 }
 
 @allows(rule, query)
-note page(size: 1..=500) = page_policy;
+note page(size: 1..=500);
 
 rule purge(n: Int) = {
   for x in notes.values.filter(it.at + 90d <= now()).take(n) { notes.remove(x.id); }
@@ -167,9 +170,9 @@ rule fan_out(post: Id[Post]) = {
 
 @retry(5, backoff: 2s, on: Unreachable)
 @idempotent((post, endpoint.id))
-@uses(http.call)
+@uses(http.call, sent.write)
 task deliver(post: Id[Post], endpoint: Endpoint) = {
-  let reply = http.call(endpoint.url, body: post) else fail Unreachable;
+  let reply = http.call(endpoint.url, body: "{post}") else fail Unreachable;
   if reply.status >= 500 { fail Unreachable; }
   record_sent(post, endpoint: endpoint.id);
 }
@@ -197,7 +200,7 @@ rule uart_rx() = machine {
   }
 }
 
-handler FrozenClock(at: Time) = { clock.now -> at; }
+handler Offline() = { http.send(_) -> fail Unreachable; }
 
 @target(ultimate)
 app Site(rules: [deliver, sweep]);
@@ -208,15 +211,15 @@ app Site(rules: [deliver, sweep]);
 | Want | Write |
 |---|---|
 | Type arguments, index | `List[Int]`, `seats[n]` (`<` is only comparison) |
-| Ranges | `1..=200`, `0..<n` (bare `..` is illegal); a range is also a type; `Text[1..=200]`, `Text[6]`: a text by its size, which counts code points |
-| Lambda | `it` for one unnested argument, else `x => ...` |
-| Choice | `if c then a else if d then b else e` as a value; `if c { } else { }` as a statement; `match x { A => 1; B(n) => n; }`; an arm with statements is a block: `A => { assert ok; }` |
+| Ranges | `1..=200`, `0..<n` (bare `..` is illegal); a range is also a type; `Text[1..=200]`, `Text[6]`: a text by its size, which counts code points; `Bytes[16]` counts bytes |
+| Lambda | `it` for one unnested argument, else `x => ...`; `(sum, x) => ...` takes two; `((a, b)) => ...` and `Line(sku, qty) => ...` take one and give its parts names |
+| Choice | `if c then a else if d then b else e` as a value; `if c { } else { }` as a statement; `match x { A => 1; B(n) => n; C | D => 0; }`, where each side of `|` binds the same names; an arm with statements is a block: `A => { assert ok; }` |
 | Test a variant | `x.is(Held(by, _))`: in a pattern, a name already in scope compares, a new one binds (nothing shadows, so never both). Variants begin with a capital letter, names that a pattern binds with a small one |
 | Fail | `fail Err`; `x else fail Err`; a failure passes up by itself. What stands right of `x else` is one value or a `fail`; an operator there needs brackets: `(m[k] else 0) + 1` |
 | Logic | `and or not implies`; `a <= b <= c` means both, and a chain runs one way, without `!=`; a guard's clauses `@guard(p else X, q else Y)` run in order; `s.all(p)`, `s.any(p)`, `s.sum()`, `s.sum(f)` |
 | Modulo, bits | `mod`, `band bor bxor shl shr` (`%` is only percent) |
 | Units | `10ms 60Hz 4KiB 80°C 70% 19.99USD 5u64`; compound `9.81[m/s²]`; `5m ± 0.1m` |
-| Text | `"hi {name}"`, `date"2026-11-24"`, `re"^a+$"`, `url"..."`, `b"..."` |
+| Text | `"hi {name}"`, `date"2026-11-24"`, `url"..."`, `b"..."`; `t.matches(re"a+")` asks the whole text |
 | Step by step | `let`, `var`, `=`, `for x in xs { }`, `while c { }`, `return`, `assert` |
 | Ownership | `mut` on a parameter anywhere; `own` in `machine` only; `ref` there and as an argument of a `foreign` function |
 | Reserved words | no name anywhere, not of a field or a parameter either: `and assert band bor bxor else fail for foreign if implies in let machine match mod mut not or own pub ref return shl shr then use var where while` |
@@ -231,7 +234,7 @@ A block's value is its `return`; there is no tail expression. A `return` in a st
 |---|---|
 | Immutable | the default; `var` a local, `state` a place; `mut` marks a parameter a rule may change, and is a borrow in `machine` |
 | Compile time | nothing: pure with constant inputs is computed in the build, within a counted step budget; host-dependent facts are excluded |
-| Cache | `@memo(size: 1000) fn` (pure only; an error with `@alloc(none)`) |
+| Cache | `@memo(size: 1000) fn`: the last results are kept, so a recurrence takes each step once (pure only, no function as an argument; an error with `@alloc(none)`) |
 | Hardware place | `@mmio(0x4000_0000) layout Uart(...)`: every access kept, in order |
 | Waiting | no async or await; only a `task` waits, and a rule cannot call one: `all(a(), b())`, `race(a(), timeout(5s))`, which fails `Timeout` when the time ends first. A losing branch is cancelled, not undone: rules it committed stay |
 | Parallel | nothing: pure maps may run in any order, rules stay atomic, no locks. `Float` `sum` uses one fixed tree, `fold` runs left to right, the first failure in source order is the one reported |
@@ -257,7 +260,7 @@ No step definitions: scenarios call rules directly. Given/when/then English is a
 
 ## Minimal and sufficient
 
-Leave a word out only if one visible rule recovers it: a type, inference, a named default policy. If two behaviours remain, the compiler asks (`E-OPEN`) and never guesses. Plumbing is never written: storage, routes, clients, parsing, scoping, pagination, retries, error mapping, wiring.
+Leave a word out only if one visible rule recovers it: a type, inference, a named default policy. If two behaviours remain, the compiler asks (`E-OPEN`) and never guesses. Plumbing is never written: storage, routes, clients, parsing, pagination, retries, error mapping, wiring.
 
 ## A whole module
 
@@ -299,6 +302,7 @@ Full programs: [24](24-examples.md) (seats, todo, webhooks, movement, k8s servic
 
 `use cli;` that names no module loads the library `libs/cli/`. It is written in this grammar, in three files; the toolchain knows no library by name.
 
+<!-- slg library.slg -->
 ```slg
 // vocab.slg: what the library adds; a note without a body means what its runtime says
 @allows(on) note cli(command: Text);                  // a trigger: @on(cli("add"))
@@ -310,7 +314,7 @@ handler out {                                         // effects; the kind says 
   test text -> Text;                                  // a test reads it: out.text
 }
 
-app Game(start: rule, @on(tick) tick: rule);          // the parameters an app takes where it is used
+app Tool(start: rule, @on(cli) other: rule);          // the parameters an app takes where it is used
 
 // pretend.slg: what tests run; its state commits and rolls back with the rule
 handler PretendOut(sent: mut List[Text] = []) = {

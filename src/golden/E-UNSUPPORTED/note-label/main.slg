@@ -1,1 +1,0 @@
-@tenant(org) rule open(org: Int) = { } //~ E-UNSUPPORTED

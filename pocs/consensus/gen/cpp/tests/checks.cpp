@@ -52,7 +52,9 @@ struct Typed {
   std::vector<rt::Set<slg_program::raft::model::ServerNo>> of_42 = {};
 };
 
-using Suite = rt::test::Suite<Machine, World, Typed>;
+// The part of the suite that every program has, and all of this one's.
+using Checks = rt::test::Suite<Machine, World, Typed>;
+using Suite = Checks;
 using Gen = rt::test::Gen<Typed>;
 using Mentions = rt::test::Mentions<Typed>;
 using Seen = rt::test::Seen<Typed>;
@@ -902,11 +904,11 @@ void steps_raft_tests_histories_an_older_entry_on_a_majority_is_not_committed(pr
 void steps_raft_tests_histories_an_entry_of_its_own_term_commits_the_older_one(program::Machine& ctx);
 void steps_raft_tests_histories_a_new_leader_waits_before_it_changes_the_cluster(program::Machine& ctx);
 void steps_raft_tests_lines_a_server_leads_and_agrees(program::Machine& ctx);
-void given_raft_tests_lines_it_changes_the_cluster_once_at_a_time(Suite& suite, Machine& ctx);
+void given_raft_tests_lines_it_changes_the_cluster_once_at_a_time(Checks& suite, Machine& ctx);
 void steps_raft_tests_lines_it_changes_the_cluster_once_at_a_time(program::Machine& ctx);
-void given_raft_tests_lines_it_comes_back_with_what_it_stored(Suite& suite, Machine& ctx);
+void given_raft_tests_lines_it_comes_back_with_what_it_stored(Checks& suite, Machine& ctx);
 void steps_raft_tests_lines_it_comes_back_with_what_it_stored(program::Machine& ctx);
-void given_raft_tests_lines_only_a_message_to_it_is_heard(Suite& suite, Machine& ctx);
+void given_raft_tests_lines_only_a_message_to_it_is_heard(Checks& suite, Machine& ctx);
 void steps_raft_tests_lines_only_a_message_to_it_is_heard(program::Machine& ctx);
 void steps_raft_tests_middle_figure_3_from_the_middle_of_figure_8(
     program::Machine& ctx, const rt::List<rt::List<slg_program::raft::tests::middle::Step>>& steps);
@@ -1031,7 +1033,7 @@ void steps_raft_tests_lines_a_server_leads_and_agrees(program::Machine& ctx) {
 }
 
 // test raft.tests.lines.it_changes_the_cluster_once_at_a_time (raft/tests/lines.slg:17)
-void given_raft_tests_lines_it_changes_the_cluster_once_at_a_time([[maybe_unused]] Suite& suite,
+void given_raft_tests_lines_it_changes_the_cluster_once_at_a_time([[maybe_unused]] Checks& suite,
                                                                   [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 4, "raft.tests.lines.a_server_leads_and_agrees", {},
                     steps_raft_tests_lines_a_server_leads_and_agrees);
@@ -1047,7 +1049,7 @@ void steps_raft_tests_lines_it_changes_the_cluster_once_at_a_time(program::Machi
 
 // what it knows of the others and of what is committed is gone; its term, its vote and its log are not
 // test raft.tests.lines.it_comes_back_with_what_it_stored (raft/tests/lines.slg:26)
-void given_raft_tests_lines_it_comes_back_with_what_it_stored([[maybe_unused]] Suite& suite,
+void given_raft_tests_lines_it_comes_back_with_what_it_stored([[maybe_unused]] Checks& suite,
                                                               [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 4, "raft.tests.lines.a_server_leads_and_agrees", {},
                     steps_raft_tests_lines_a_server_leads_and_agrees);
@@ -1061,7 +1063,7 @@ void steps_raft_tests_lines_it_comes_back_with_what_it_stored(program::Machine& 
 }
 
 // test raft.tests.lines.only_a_message_to_it_is_heard (raft/tests/lines.slg:36)
-void given_raft_tests_lines_only_a_message_to_it_is_heard([[maybe_unused]] Suite& suite,
+void given_raft_tests_lines_only_a_message_to_it_is_heard([[maybe_unused]] Checks& suite,
                                                           [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 4, "raft.tests.lines.a_server_leads_and_agrees", {},
                     steps_raft_tests_lines_a_server_leads_and_agrees);
@@ -1433,58 +1435,62 @@ void run(const rt::test::Config& config) {
     see_5(world.me, seen);
     see_6(world.here, seen);
   };
-  suite.rules[program::rule::raft_cluster_happens] = {[]([[maybe_unused]] Gen g) {
+  suite.rules[program::rule::raft_cluster_happens] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::raft_cluster_happens, {rt::Dyn{draw_0(g)}, rt::Dyn{draw_1(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] {
       return slg_program::raft::cluster::happens(ctx, e.args.at(0).as<slg_program::raft::cluster::Move>(),
                                                  e.args.at(1).as<rt::List<rt::Int>>());
     });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
     see_2(e.args.at(0).as<slg_program::raft::cluster::Move>(), seen);
     see_3(e.args.at(1).as<rt::List<rt::Int>>(), seen);
   }};
   // the laws speak of worlds that a history leads to, so no trace starts in any other
   // law raft.cluster.every_world_was_come_to (raft/cluster.slg:129)
-  suite.laws.push_back({"raft.cluster.every_world_was_come_to",
-                        []([[maybe_unused]] Gen g) -> Suite::Bound {
+  suite.laws.push_back(
+      {.name = "raft.cluster.every_world_was_come_to",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) { return w.seen == rt::concat({rt::str(w.world)}); });
     }};
   },
-                        {program::rule::raft_cluster_happens},
-                        {program::rule::raft_cluster_happens},
-                        true,
-                        {0, 1, 3, 4, 5},
-                        false,
-                        Mentions{{{0_i, 1_i, 2_i, 3_i, 4_i, 5_i, 9_i, 99_i}, {}}, [](Seen& seen) {
+       .traced = {program::rule::raft_cluster_happens},
+       .start = {program::rule::raft_cluster_happens},
+       .whole_decides = true,
+       .starts_under = {0, 1, 3, 4, 5},
+       .has_params = false,
+       .mentions = Mentions{{{0_i, 1_i, 2_i, 3_i, 4_i, 5_i, 9_i, 99_i}, {}}, [](Seen& seen) {
     see_0(slg_program::raft::cluster::START(), seen);
     see_1(slg_program::raft::server::FOUNDERS, seen);
   }}});
   // Election Safety: at most one leader can be elected in a given term. §5.2
   // law raft.laws.election_safety (raft/laws.slg:7)
-  suite.laws.push_back({"raft.laws.election_safety",
-                        []([[maybe_unused]] Gen g) -> Suite::Bound {
+  suite.laws.push_back(
+      {.name = "raft.laws.election_safety",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.states,
                      [&](const program::World& w) { return slg_program::raft::laws::one_leader_a_term(w.world); });
     }};
   },
-                        {program::rule::raft_cluster_happens},
-                        {program::rule::raft_cluster_happens},
-                        true,
-                        {0, 1, 3, 4, 5},
-                        false,
-                        Mentions{{{0_i, 1_i, 2_i, 3_i, 4_i, 5_i, 9_i, 99_i}, {}}, [](Seen& seen) {
+       .traced = {program::rule::raft_cluster_happens},
+       .start = {program::rule::raft_cluster_happens},
+       .whole_decides = true,
+       .starts_under = {0, 1, 3, 4, 5},
+       .has_params = false,
+       .mentions = Mentions{{{0_i, 1_i, 2_i, 3_i, 4_i, 5_i, 9_i, 99_i}, {}}, [](Seen& seen) {
     see_0(slg_program::raft::cluster::START(), seen);
     see_1(slg_program::raft::server::FOUNDERS, seen);
   }}});
   // Leader Append-Only: a leader never overwrites or deletes entries in its log; it only appends new entries. §5.3
   // law raft.laws.leader_append_only (raft/laws.slg:13)
-  suite.laws.push_back({"raft.laws.leader_append_only",
-                        []([[maybe_unused]] Gen g) -> Suite::Bound {
+  suite.laws.push_back(
+      {.name = "raft.laws.leader_append_only",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
@@ -1492,68 +1498,71 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-                        {program::rule::raft_cluster_happens},
-                        {program::rule::raft_cluster_happens},
-                        true,
-                        {0, 1, 3, 4, 5},
-                        false,
-                        Mentions{{{0_i, 1_i, 2_i, 3_i, 4_i, 5_i, 9_i, 99_i}, {}}, [](Seen& seen) {
+       .traced = {program::rule::raft_cluster_happens},
+       .start = {program::rule::raft_cluster_happens},
+       .whole_decides = true,
+       .starts_under = {0, 1, 3, 4, 5},
+       .has_params = false,
+       .mentions = Mentions{{{0_i, 1_i, 2_i, 3_i, 4_i, 5_i, 9_i, 99_i}, {}}, [](Seen& seen) {
     see_0(slg_program::raft::cluster::START(), seen);
     see_1(slg_program::raft::server::FOUNDERS, seen);
   }}});
   // Log Matching: if two logs contain an entry with the same index and term, then the logs are identical in all entries up through the given index. §5.3
   // law raft.laws.log_matching (raft/laws.slg:26)
-  suite.laws.push_back({"raft.laws.log_matching",
-                        []([[maybe_unused]] Gen g) -> Suite::Bound {
+  suite.laws.push_back(
+      {.name = "raft.laws.log_matching",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) { return slg_program::raft::laws::logs_match(w.world); });
     }};
   },
-                        {program::rule::raft_cluster_happens},
-                        {program::rule::raft_cluster_happens},
-                        true,
-                        {0, 1, 3, 4, 5},
-                        false,
-                        Mentions{{{0_i, 1_i, 2_i, 3_i, 4_i, 5_i, 9_i, 99_i}, {}}, [](Seen& seen) {
+       .traced = {program::rule::raft_cluster_happens},
+       .start = {program::rule::raft_cluster_happens},
+       .whole_decides = true,
+       .starts_under = {0, 1, 3, 4, 5},
+       .has_params = false,
+       .mentions = Mentions{{{0_i, 1_i, 2_i, 3_i, 4_i, 5_i, 9_i, 99_i}, {}}, [](Seen& seen) {
     see_0(slg_program::raft::cluster::START(), seen);
     see_1(slg_program::raft::server::FOUNDERS, seen);
   }}});
   // Leader Completeness: if a log entry is committed in a given term, then that entry will be present in the logs of the leaders for all higher-numbered terms. §5.4
   // law raft.laws.leader_completeness (raft/laws.slg:38)
-  suite.laws.push_back({"raft.laws.leader_completeness",
-                        []([[maybe_unused]] Gen g) -> Suite::Bound {
+  suite.laws.push_back(
+      {.name = "raft.laws.leader_completeness",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.states,
                      [&](const program::World& w) { return slg_program::raft::laws::leaders_are_complete(w.world); });
     }};
   },
-                        {program::rule::raft_cluster_happens},
-                        {program::rule::raft_cluster_happens},
-                        true,
-                        {0, 1, 3, 4, 5},
-                        false,
-                        Mentions{{{0_i, 1_i, 2_i, 3_i, 4_i, 5_i, 9_i, 99_i}, {}}, [](Seen& seen) {
+       .traced = {program::rule::raft_cluster_happens},
+       .start = {program::rule::raft_cluster_happens},
+       .whole_decides = true,
+       .starts_under = {0, 1, 3, 4, 5},
+       .has_params = false,
+       .mentions = Mentions{{{0_i, 1_i, 2_i, 3_i, 4_i, 5_i, 9_i, 99_i}, {}}, [](Seen& seen) {
     see_0(slg_program::raft::cluster::START(), seen);
     see_1(slg_program::raft::server::FOUNDERS, seen);
   }}});
   // State Machine Safety: if a server has applied a log entry at a given index to its state machine, no other server will ever apply a different log entry for the same index. §5.4.3
   // law raft.laws.state_machine_safety (raft/laws.slg:47)
-  suite.laws.push_back({"raft.laws.state_machine_safety",
-                        []([[maybe_unused]] Gen g) -> Suite::Bound {
+  suite.laws.push_back(
+      {.name = "raft.laws.state_machine_safety",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.states,
                      [&](const program::World& w) { return slg_program::raft::laws::machines_agree(w.world); });
     }};
   },
-                        {program::rule::raft_cluster_happens},
-                        {program::rule::raft_cluster_happens},
-                        true,
-                        {0, 1, 3, 4, 5},
-                        false,
-                        Mentions{{{0_i, 1_i, 2_i, 3_i, 4_i, 5_i, 9_i, 99_i}, {}}, [](Seen& seen) {
+       .traced = {program::rule::raft_cluster_happens},
+       .start = {program::rule::raft_cluster_happens},
+       .whole_decides = true,
+       .starts_under = {0, 1, 3, 4, 5},
+       .has_params = false,
+       .mentions = Mentions{{{0_i, 1_i, 2_i, 3_i, 4_i, 5_i, 9_i, 99_i}, {}}, [](Seen& seen) {
     see_0(slg_program::raft::cluster::START(), seen);
     see_1(slg_program::raft::server::FOUNDERS, seen);
   }}});

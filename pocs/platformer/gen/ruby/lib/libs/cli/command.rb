@@ -54,8 +54,10 @@ module Libs
     class Table
       attr_reader :commands
 
-      def initialize(program, app)
+      # `own` are the commands that no rule of the program is.
+      def initialize(program, app, own: [])
         @bin = Cli.bin(app)
+        @own = own
         rules = app.params.fetch("rules", []).map { |name| program.rules.fetch(name) }
         @commands = rules.filter_map do |rule|
           trigger = rule.triggers.find { |note| note.library == "cli" && note.name == "cli" }
@@ -67,7 +69,8 @@ module Libs
 
       # `--help`: one line per command.
       def help
-        "usage: #{@bin} <command> [args]\n\ncommands:\n#{commands.map { |command| "  #{command.usage}\n" }.join}"
+        lines = [*commands.map(&:usage), *@own].map { |usage| "  #{usage}\n" }
+        "usage: #{@bin} <command> [args]\n\ncommands:\n#{lines.join}"
       end
     end
   end

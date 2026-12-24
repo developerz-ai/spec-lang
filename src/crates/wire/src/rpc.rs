@@ -43,6 +43,12 @@ pub trait Service {
     /// What a request that was taken back gets; `None` for no answer.
     fn cancelled() -> Option<Fault>;
 
+    /// What a request gets whose answer would be old before it is read, by a message that waits behind it. Everything is
+    /// answered where nobody says otherwise.
+    fn outdated(_method: &str, _params: &Object, _later: &Message) -> Option<Fault> {
+        None
+    }
+
     fn request(&mut self, method: &str, params: &Object) -> Result<Json, Fault>;
 
     /// Messages to send, made with [`notification`].
@@ -164,6 +170,11 @@ impl Queue {
         self.lock().taken_back.contains(id)
     }
 
+    fn outdated<S: Service>(&self, method: &str, params: &Object) -> Option<Fault> {
+        let waiting = self.lock();
+        waiting.messages.iter().flatten().find_map(|later| S::outdated(method, params, later))
+    }
+
     fn answered(&self, id: &Json) {
         let mut waiting = self.lock();
         waiting.current = None;
@@ -201,7 +212,11 @@ pub fn serve<S: Service, E>(
             Ok(Err(answer)) => vec![answer],
             Ok(Ok(Message::Notification { method, params })) => service.notified(&method, &params),
             Ok(Ok(Message::Request { id, method, params })) => {
-                let answer = if queue.is_taken_back(&id) { None } else { Some(service.request(&method, &params)) };
+                let answer = match queue.outdated::<S>(&method, &params) {
+                    _ if queue.is_taken_back(&id) => None,
+                    Some(fault) => Some(Err(fault)),
+                    None => Some(service.request(&method, &params)),
+                };
                 // Taken back while it was worked on, it has no answer either.
                 let answer = answer.filter(|_| !queue.is_taken_back(&id)).or_else(|| S::cancelled().map(Err));
                 queue.answered(&id);
@@ -220,7 +235,7 @@ mod tests {
     use super::*;
     use std::sync::mpsc::{Receiver, Sender, channel};
 
-    /// Answers with the method, once it is let to.
+    /// Answers with the method, once it is let to. A `stop` behind an `ask` makes its answer an old one.
     struct Slow {
         begun: Sender<()>,
         go: Receiver<()>,
@@ -231,6 +246,11 @@ mod tests {
 
         fn cancelled() -> Option<Fault> {
             Some(Fault::new(-1, "taken back"))
+        }
+
+        fn outdated(method: &str, _: &Object, later: &Message) -> Option<Fault> {
+            let stops = matches!(later, Message::Notification { method, .. } if method == "stop");
+            (method == "ask" && stops).then(|| Fault::new(-2, "old"))
         }
 
         fn request(&mut self, method: &str, _: &Object) -> Result<Json, Fault> {
@@ -277,5 +297,36 @@ mod tests {
         let back = |id: u32| response(Some(id.into()), Err(Fault::new(-1, "taken back")));
         let third = response(Some(3.into()), Ok("m3".into()));
         assert_eq!(said, [back(1), back(2), third, notification("note", Object::new())]);
+    }
+
+    /// While the first is worked on, the two behind it and what makes one of them old are read.
+    #[test]
+    fn a_request_whose_answer_would_be_old_is_not_worked_on() {
+        let ((begun, has_begun), (let_go, go)) = (channel(), channel());
+        let request = |id: u32, method: &str| format!(r#"{{"id":{id},"method":"{method}"}}"#);
+        let stop = r#"{"method":"stop","params":{}}"#.to_string();
+        let mut lines = [request(1, "first"), request(2, "ask"), request(3, "other"), stop].into_iter().enumerate();
+        let incoming = std::iter::from_fn(move || match lines.next() {
+            Some((i, line)) => {
+                if i == 1 {
+                    has_begun.recv().unwrap();
+                }
+                Some(line)
+            }
+            None => {
+                let_go.send(()).unwrap();
+                let_go.send(()).unwrap();
+                None
+            }
+        });
+        let mut said = Vec::new();
+        let sent = serve(&mut Slow { begun, go }, incoming, |m| {
+            said.push(m.clone());
+            Ok::<(), ()>(())
+        });
+        assert_eq!(sent, Ok(()));
+        let old = response(Some(2.into()), Err(Fault::new(-2, "old")));
+        let answer = |id: u32, method: &str| response(Some(id.into()), Ok(method.into()));
+        assert_eq!(said, [answer(1, "first"), old, answer(3, "other"), notification("stop", Object::new())]);
     }
 }

@@ -1,35 +1,29 @@
-// The editor's side of `spec-lang lsp`: it starts the server for .slg files and passes on what it says.
-import { type ExtensionContext, window, workspace } from "vscode";
-import { LanguageClient } from "vscode-languageclient/node";
+// The editor's side of spec-lang: a client of `spec-lang lsp`, and what the editor has a place for beside a text.
+import { commands, type ExtensionContext, tasks } from "vscode";
+import { Explorer } from "./checks.ts";
+import { Server } from "./client.ts";
+import * as pages from "./pages.ts";
+import { newProject } from "./project.ts";
+import { CHECKS, COVERAGE } from "./protocol.ts";
+import { provider } from "./tasks.ts";
 
-const PATH = "spec-lang.server.path";
-
-let client: LanguageClient | undefined;
-
-async function start(): Promise<void> {
-  const command = workspace.getConfiguration().get<string>(PATH) || "spec-lang";
-  client = new LanguageClient("spec-lang", { command, args: ["lsp"] }, { documentSelector: [{ scheme: "file", language: "slg" }] });
-  try {
-    await client.start();
-  } catch (why) {
-    client = undefined;
-    // Colours, brackets and snippets do without it.
-    window.showWarningMessage(`The spec-lang server does not start: ${why}. The setting ${PATH} says where the program is.`);
-  }
-}
+let server: Server | undefined;
 
 export async function activate(context: ExtensionContext): Promise<void> {
+  let explorer: Explorer | undefined;
+  server = new Server(context, (client) => {
+    client.onNotification(CHECKS, (checks) => explorer?.hear(checks));
+    client.onNotification(COVERAGE, (coverage) => explorer?.covered(coverage));
+  });
+  explorer = new Explorer(context, server);
+  pages.register(context, server);
   context.subscriptions.push(
-    workspace.onDidChangeConfiguration(async (change) => {
-      if (!change.affectsConfiguration(PATH)) return;
-      await deactivate();
-      await start();
-    }),
+    tasks.registerTaskProvider("spec-lang", provider),
+    commands.registerCommand("spec-lang.newProject", newProject),
   );
-  await start();
+  await server.restart();
 }
 
 export async function deactivate(): Promise<void> {
-  await client?.stop();
-  client = undefined;
+  await server?.stop();
 }

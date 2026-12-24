@@ -6,27 +6,31 @@ import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { Tree } from "../gate/inputs.ts";
-import { compilerWithout, PRINTERS, SERVERS } from "../gate/legs.ts";
+import { APART, compilerWithout, PRINTERS } from "../gate/sources.ts";
 import { binaryPath, toolchain } from "../gate/toolchain.ts";
 import { ROOT } from "../lib/files.ts";
 import { lock } from "../lib/lock.ts";
 import { keep } from "./files.ts";
 import { type Checks, codesOf, engineChecks, lastLines, refusalProblems, sideChecks, unexpected, warnsOfNothing } from "./judge.ts";
+import { judgeMixed, MIXED, MIXED_TOOLS } from "./mixed.ts";
 import { overtaken, takeOut } from "./overtaken.ts";
 import { Pool } from "./pool.ts";
 import { capture, endAll, type Ran } from "./process.ts";
 import { type Program, part, programs, STRICT } from "./programs.ts";
 import { replyOf, stoppedBy } from "./reply.ts";
-import { against, type Engine, judgeTarget, type Side, TARGETS, toolchainOf, unjudged } from "./target.ts";
+import { against, type Engine, judgeTarget, type Side, TARGETS, unjudged, versionsOf } from "./target.ts";
 import { Times } from "./times.ts";
 
-const HELP = `Usage: src/bin/corpus [program]... [--target ${Object.keys(TARGETS).join("|")}]... [--shard I/N] [--table] [--times] [--fix] [--force] [--jobs N]
+const SIDES = [...Object.keys(TARGETS), MIXED];
+
+const HELP = `Usage: src/bin/corpus [program]... [--target ${SIDES.join("|")}]... [--shard I/N] [--table] [--times] [--fix] [--force] [--jobs N]
 
 Runs every check of every program on the engine, the LIR evaluator and each target's printed code, and compares them.
 A program is a directory of src/corpus/, libs-text for the suite in libs/text/tests, or a POC by its folder in
 pocs/; none named: all of them.
 
-  --target T   judge only this printer (repeatable; default: all)
+  --target T   judge only this printer (repeatable; default: all). ${MIXED}: the apps with a kills.txt, every language in
+               turn on one store
   --shard I/N  part I, from 1, of N parts of about the same work: every program is in one of them
   --table      one row per program, also when everything agrees
   --times      CPU seconds per side: printing, building, running, and the longest runs
@@ -133,7 +137,7 @@ async function main(): Promise<number> {
     allowPositionals: true,
     options: {
       help: { type: "boolean", short: "h" },
-      target: { type: "string", multiple: true, default: Object.keys(TARGETS) },
+      target: { type: "string", multiple: true, default: SIDES },
       table: { type: "boolean" },
       times: { type: "boolean" },
       fix: { type: "boolean" },
@@ -152,25 +156,27 @@ async function main(): Promise<number> {
   const wrong = [
     ...(i >= 1 && i <= n ? [] : [`--shard ${values.shard}`]),
     ...positionals.filter((n) => !all.some((p) => p.name === n)).map((n) => `no program ${n}`),
-    ...values.target.filter((t) => !(t in TARGETS)).map((t) => `no target ${t}`),
+    ...values.target.filter((t) => !SIDES.includes(t)).map((t) => `no target ${t}`),
     ...(Number.isInteger(jobs) && jobs >= 1 ? [] : [`--jobs ${values.jobs}`]),
   ];
   if (wrong.length > 0) {
     console.error(`src/bin/corpus: ${wrong.join("; ")}`);
     return 2;
   }
-  const named = positionals.length > 0 ? all.filter((p) => positionals.includes(p.name)) : all;
-  const wanted = part(named, i, n);
   const targets = [...new Set(values.target)];
+  // Of a program without a kills.txt the apps have nothing to say.
+  const asked = targets.every((t) => t === MIXED) ? all.filter((p) => p.kills !== undefined) : all;
+  const named = positionals.length > 0 ? asked.filter((p) => positionals.includes(p.name)) : asked;
+  const wanted = part(named, i, n);
   const { force } = values;
 
   const tree = new Tree();
-  const spec = toolchain(tree);
+  const spec = await toolchain(tree);
   // What the engine and the LIR evaluator answer depends on the program, the libraries it can load and the binary: of one
   // built from this tree on the crates they are made of, which no printer is; of any other on every byte.
   const compiler =
     spec === binaryPath(tree.compiler())
-      ? tree.hash(compilerWithout([...Object.values(PRINTERS), ...SERVERS]))
+      ? tree.hash(compilerWithout([...Object.values(PRINTERS), ...APART]))
       : new Bun.CryptoHasher("sha256").update(readFileSync(spec)).digest("hex");
   const sourceKey = (p: Program) => tree.hash([`${p.path}/**`, "libs/*/*.slg"], [compiler, "--digests", ...STRICT]);
 
@@ -232,10 +238,14 @@ async function main(): Promise<number> {
   };
 
   const run = { spec, work: WORK, force, pool, slots: jobs, times, lastTime, engine: engineOf };
-  const sides = await Promise.all([
-    Promise.all(wanted.map(lir)).then((rows) => new Map(rows)),
-    ...targets.map(async (t) => judgeTarget(run, t, wanted, await toolchainOf(t))),
-  ]);
+  /** A target whose tools do not run is not judged, and says so of each program; the others are. */
+  const side = async (t: string): Promise<Map<string, Side>> => {
+    const versions = await versionsOf(t === MIXED ? MIXED_TOOLS : (TARGETS[t] ?? [])).catch((e: Error) => e);
+    if (typeof versions === "string") return t === MIXED ? judgeMixed(run, wanted, versions) : judgeTarget(run, t, wanted, versions);
+    const its = t === MIXED ? wanted.filter((p) => p.kills !== undefined) : wanted;
+    return new Map(its.map((p) => [p.name, unjudged(t, [versions.message])]));
+  };
+  const sides = await Promise.all([Promise.all(wanted.map(lir)).then((rows) => new Map(rows)), ...targets.map(side)]);
   const verdicts: Verdict[] = [];
   for (const p of wanted) {
     const { checks, red } = (await engines.get(p.name)) ?? { checks: undefined, red: [] };

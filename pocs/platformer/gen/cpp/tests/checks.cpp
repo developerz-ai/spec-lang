@@ -46,7 +46,9 @@ struct Typed {
   std::vector<rt::Int> of_31 = {};
 };
 
-using Suite = rt::test::Suite<Machine, World, Typed>;
+// The part of the suite that every program has, and all of this one's.
+using Checks = rt::test::Suite<Machine, World, Typed>;
+using Suite = Checks;
 using Gen = rt::test::Gen<Typed>;
 using Mentions = rt::test::Mentions<Typed>;
 using Seen = rt::test::Seen<Typed>;
@@ -714,70 +716,70 @@ void steps_hop_tests_moves_running_reaches_full_speed(program::Machine& ctx);
 void steps_hop_tests_moves_a_held_jump_peaks_at_380(program::Machine& ctx);
 void steps_hop_tests_moves_a_short_hop_peaks_at_94(program::Machine& ctx);
 void steps_hop_tests_moves_a_jump_needs_a_fresh_press(program::Machine& ctx);
-void given_hop_tests_moves_a_jump_just_after_the_edge_still_counts(Suite& suite, Machine& ctx);
+void given_hop_tests_moves_a_jump_just_after_the_edge_still_counts(Checks& suite, Machine& ctx);
 void steps_hop_tests_moves_a_jump_just_after_the_edge_still_counts(program::Machine& ctx);
-void given_hop_tests_moves_a_jump_long_after_the_edge_does_not(Suite& suite, Machine& ctx);
+void given_hop_tests_moves_a_jump_long_after_the_edge_does_not(Checks& suite, Machine& ctx);
 void steps_hop_tests_moves_a_jump_long_after_the_edge_does_not(program::Machine& ctx);
-void given_hop_tests_moves_a_wall_stops_the_body_flush(Suite& suite, Machine& ctx);
+void given_hop_tests_moves_a_wall_stops_the_body_flush(Checks& suite, Machine& ctx);
 void steps_hop_tests_moves_a_wall_stops_the_body_flush(program::Machine& ctx);
-void given_hop_tests_moves_a_ceiling_stops_a_jump(Suite& suite, Machine& ctx);
+void given_hop_tests_moves_a_ceiling_stops_a_jump(Checks& suite, Machine& ctx);
 void steps_hop_tests_moves_a_ceiling_stops_a_jump(program::Machine& ctx);
-void given_hop_tests_moves_a_rider_moves_with_the_mover(Suite& suite, Machine& ctx);
+void given_hop_tests_moves_a_rider_moves_with_the_mover(Checks& suite, Machine& ctx);
 void steps_hop_tests_moves_a_rider_moves_with_the_mover(program::Machine& ctx);
-void given_hop_tests_moves_a_mover_catches_a_falling_body(Suite& suite, Machine& ctx);
+void given_hop_tests_moves_a_mover_catches_a_falling_body(Checks& suite, Machine& ctx);
 void steps_hop_tests_moves_a_mover_catches_a_falling_body(program::Machine& ctx);
-void given_hop_tests_moves_a_mover_never_catches_from_below(Suite& suite, Machine& ctx);
+void given_hop_tests_moves_a_mover_never_catches_from_below(Checks& suite, Machine& ctx);
 void steps_hop_tests_moves_a_mover_never_catches_from_below(program::Machine& ctx);
-void given_hop_tests_moves_a_fast_fall_lands(Suite& suite, Machine& ctx);
+void given_hop_tests_moves_a_fast_fall_lands(Checks& suite, Machine& ctx);
 void steps_hop_tests_moves_a_fast_fall_lands(program::Machine& ctx);
 void steps_hop_tests_runs_the_meadow_can_be_won(program::Machine& ctx);
 void steps_hop_tests_runs_the_ridge_can_be_won(program::Machine& ctx);
-void given_hop_tests_touches_a_gem_is_taken_once(Suite& suite, Machine& ctx);
+void given_hop_tests_touches_a_gem_is_taken_once(Checks& suite, Machine& ctx);
 void steps_hop_tests_touches_a_gem_is_taken_once(program::Machine& ctx);
-void given_hop_tests_touches_a_fall_keeps_the_gems(Suite& suite, Machine& ctx);
+void given_hop_tests_touches_a_fall_keeps_the_gems(Checks& suite, Machine& ctx);
 void steps_hop_tests_touches_a_fall_keeps_the_gems(program::Machine& ctx);
-void given_hop_tests_touches_rising_into_a_crawler_hurts(Suite& suite, Machine& ctx);
+void given_hop_tests_touches_rising_into_a_crawler_hurts(Checks& suite, Machine& ctx);
 void steps_hop_tests_touches_rising_into_a_crawler_hurts(program::Machine& ctx);
-void given_hop_tests_touches_a_stomp_removes_the_crawler(Suite& suite, Machine& ctx);
+void given_hop_tests_touches_a_stomp_removes_the_crawler(Checks& suite, Machine& ctx);
 void steps_hop_tests_touches_a_stomp_removes_the_crawler(program::Machine& ctx);
-void given_hop_tests_touches_a_crawler_hurts_from_the_side(Suite& suite, Machine& ctx);
+void given_hop_tests_touches_a_crawler_hurts_from_the_side(Checks& suite, Machine& ctx);
 void steps_hop_tests_touches_a_crawler_hurts_from_the_side(program::Machine& ctx);
-void given_hop_tests_touches_falling_out_costs_a_life(Suite& suite, Machine& ctx);
+void given_hop_tests_touches_falling_out_costs_a_life(Checks& suite, Machine& ctx);
 void steps_hop_tests_touches_falling_out_costs_a_life(program::Machine& ctx);
-void given_hop_tests_touches_the_last_life_ends_the_game(Suite& suite, Machine& ctx);
+void given_hop_tests_touches_the_last_life_ends_the_game(Checks& suite, Machine& ctx);
 void steps_hop_tests_touches_the_last_life_ends_the_game(program::Machine& ctx);
-void given_hop_tests_touches_reaching_the_flag_wins(Suite& suite, Machine& ctx);
+void given_hop_tests_touches_reaching_the_flag_wins(Checks& suite, Machine& ctx);
 void steps_hop_tests_touches_reaching_the_flag_wins(program::Machine& ctx);
 void steps_hop_tests_touches_starting_again_resets_everything(program::Machine& ctx);
-void given_hop_world_past_the_first_ledge(Suite& suite, Machine& ctx);
+void given_hop_world_past_the_first_ledge(Checks& suite, Machine& ctx);
 void steps_hop_world_past_the_first_ledge(program::Machine& ctx);
-void given_hop_world_running_at_the_step(Suite& suite, Machine& ctx);
+void given_hop_world_running_at_the_step(Checks& suite, Machine& ctx);
 void steps_hop_world_running_at_the_step(program::Machine& ctx);
-void given_hop_world_under_a_low_ceiling(Suite& suite, Machine& ctx);
+void given_hop_world_under_a_low_ceiling(Checks& suite, Machine& ctx);
 void steps_hop_world_under_a_low_ceiling(program::Machine& ctx);
-void given_hop_world_riding_the_mover(Suite& suite, Machine& ctx);
+void given_hop_world_riding_the_mover(Checks& suite, Machine& ctx);
 void steps_hop_world_riding_the_mover(program::Machine& ctx);
-void given_hop_world_above_the_mover(Suite& suite, Machine& ctx);
+void given_hop_world_above_the_mover(Checks& suite, Machine& ctx);
 void steps_hop_world_above_the_mover(program::Machine& ctx);
-void given_hop_world_at_the_third_gem(Suite& suite, Machine& ctx);
+void given_hop_world_at_the_third_gem(Checks& suite, Machine& ctx);
 void steps_hop_world_at_the_third_gem(program::Machine& ctx);
-void given_hop_world_falling_on_the_crawler(Suite& suite, Machine& ctx);
+void given_hop_world_falling_on_the_crawler(Checks& suite, Machine& ctx);
 void steps_hop_world_falling_on_the_crawler(program::Machine& ctx);
-void given_hop_world_running_at_the_crawler(Suite& suite, Machine& ctx);
+void given_hop_world_running_at_the_crawler(Checks& suite, Machine& ctx);
 void steps_hop_world_running_at_the_crawler(program::Machine& ctx);
-void given_hop_world_about_to_fall_out(Suite& suite, Machine& ctx);
+void given_hop_world_about_to_fall_out(Checks& suite, Machine& ctx);
 void steps_hop_world_about_to_fall_out(program::Machine& ctx);
-void given_hop_world_about_to_fall_out_for_the_last_time(Suite& suite, Machine& ctx);
+void given_hop_world_about_to_fall_out_for_the_last_time(Checks& suite, Machine& ctx);
 void steps_hop_world_about_to_fall_out_for_the_last_time(program::Machine& ctx);
-void given_hop_world_beside_the_flag(Suite& suite, Machine& ctx);
+void given_hop_world_beside_the_flag(Checks& suite, Machine& ctx);
 void steps_hop_world_beside_the_flag(program::Machine& ctx);
-void given_hop_world_about_to_fall_out_holding_a_gem(Suite& suite, Machine& ctx);
+void given_hop_world_about_to_fall_out_holding_a_gem(Checks& suite, Machine& ctx);
 void steps_hop_world_about_to_fall_out_holding_a_gem(program::Machine& ctx);
-void given_hop_world_rising_beside_the_crawler(Suite& suite, Machine& ctx);
+void given_hop_world_rising_beside_the_crawler(Checks& suite, Machine& ctx);
 void steps_hop_world_rising_beside_the_crawler(program::Machine& ctx);
-void given_hop_world_under_the_mover(Suite& suite, Machine& ctx);
+void given_hop_world_under_the_mover(Checks& suite, Machine& ctx);
 void steps_hop_world_under_the_mover(program::Machine& ctx);
-void given_hop_world_falling_fast_onto_the_floor(Suite& suite, Machine& ctx);
+void given_hop_world_falling_fast_onto_the_floor(Checks& suite, Machine& ctx);
 void steps_hop_world_falling_fast_onto_the_floor(program::Machine& ctx);
 
 // the game's touch and raylib's are one test; only a backend linked to raylib can run the right-hand side
@@ -859,7 +861,7 @@ void steps_hop_tests_moves_a_jump_needs_a_fresh_press(program::Machine& ctx) {
 }
 
 // test hop.tests.moves.a_jump_just_after_the_edge_still_counts (hop/tests/moves.slg:63)
-void given_hop_tests_moves_a_jump_just_after_the_edge_still_counts([[maybe_unused]] Suite& suite,
+void given_hop_tests_moves_a_jump_just_after_the_edge_still_counts([[maybe_unused]] Checks& suite,
                                                                    [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 25, "hop.world.past_the_first_ledge", given_hop_world_past_the_first_ledge,
                     steps_hop_world_past_the_first_ledge);
@@ -872,7 +874,7 @@ void steps_hop_tests_moves_a_jump_just_after_the_edge_still_counts(program::Mach
 }
 
 // test hop.tests.moves.a_jump_long_after_the_edge_does_not (hop/tests/moves.slg:71)
-void given_hop_tests_moves_a_jump_long_after_the_edge_does_not([[maybe_unused]] Suite& suite,
+void given_hop_tests_moves_a_jump_long_after_the_edge_does_not([[maybe_unused]] Checks& suite,
                                                                [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 25, "hop.world.past_the_first_ledge", given_hop_world_past_the_first_ledge,
                     steps_hop_world_past_the_first_ledge);
@@ -886,7 +888,7 @@ void steps_hop_tests_moves_a_jump_long_after_the_edge_does_not(program::Machine&
 }
 
 // test hop.tests.moves.a_wall_stops_the_body_flush (hop/tests/moves.slg:78)
-void given_hop_tests_moves_a_wall_stops_the_body_flush([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_hop_tests_moves_a_wall_stops_the_body_flush([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 26, "hop.world.running_at_the_step", given_hop_world_running_at_the_step,
                     steps_hop_world_running_at_the_step);
 }
@@ -899,7 +901,7 @@ void steps_hop_tests_moves_a_wall_stops_the_body_flush(program::Machine& ctx) {
 }
 
 // test hop.tests.moves.a_ceiling_stops_a_jump (hop/tests/moves.slg:85)
-void given_hop_tests_moves_a_ceiling_stops_a_jump([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_hop_tests_moves_a_ceiling_stops_a_jump([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 27, "hop.world.under_a_low_ceiling", given_hop_world_under_a_low_ceiling,
                     steps_hop_world_under_a_low_ceiling);
 }
@@ -913,7 +915,7 @@ void steps_hop_tests_moves_a_ceiling_stops_a_jump(program::Machine& ctx) {
 }
 
 // test hop.tests.moves.a_rider_moves_with_the_mover (hop/tests/moves.slg:95)
-void given_hop_tests_moves_a_rider_moves_with_the_mover([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_hop_tests_moves_a_rider_moves_with_the_mover([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 28, "hop.world.riding_the_mover", given_hop_world_riding_the_mover,
                     steps_hop_world_riding_the_mover);
 }
@@ -926,7 +928,7 @@ void steps_hop_tests_moves_a_rider_moves_with_the_mover(program::Machine& ctx) {
 }
 
 // test hop.tests.moves.a_mover_catches_a_falling_body (hop/tests/moves.slg:102)
-void given_hop_tests_moves_a_mover_catches_a_falling_body([[maybe_unused]] Suite& suite,
+void given_hop_tests_moves_a_mover_catches_a_falling_body([[maybe_unused]] Checks& suite,
                                                           [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 29, "hop.world.above_the_mover", given_hop_world_above_the_mover,
                     steps_hop_world_above_the_mover);
@@ -941,7 +943,7 @@ void steps_hop_tests_moves_a_mover_catches_a_falling_body(program::Machine& ctx)
 
 // a mover is one-way: a body below it keeps falling
 // test hop.tests.moves.a_mover_never_catches_from_below (hop/tests/moves.slg:109)
-void given_hop_tests_moves_a_mover_never_catches_from_below([[maybe_unused]] Suite& suite,
+void given_hop_tests_moves_a_mover_never_catches_from_below([[maybe_unused]] Checks& suite,
                                                             [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 38, "hop.world.under_the_mover", given_hop_world_under_the_mover,
                     steps_hop_world_under_the_mover);
@@ -954,7 +956,7 @@ void steps_hop_tests_moves_a_mover_never_catches_from_below(program::Machine& ct
 
 // the fastest fall still stops on a floor
 // test hop.tests.moves.a_fast_fall_lands (hop/tests/moves.slg:117)
-void given_hop_tests_moves_a_fast_fall_lands([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_hop_tests_moves_a_fast_fall_lands([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 39, "hop.world.falling_fast_onto_the_floor", given_hop_world_falling_fast_onto_the_floor,
                     steps_hop_world_falling_fast_onto_the_floor);
 }
@@ -999,7 +1001,7 @@ void steps_hop_tests_runs_the_ridge_can_be_won(program::Machine& ctx) {
 }
 
 // test hop.tests.touches.a_gem_is_taken_once (hop/tests/touches.slg:10)
-void given_hop_tests_touches_a_gem_is_taken_once([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_hop_tests_touches_a_gem_is_taken_once([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 30, "hop.world.at_the_third_gem", given_hop_world_at_the_third_gem,
                     steps_hop_world_at_the_third_gem);
 }
@@ -1013,7 +1015,7 @@ void steps_hop_tests_touches_a_gem_is_taken_once(program::Machine& ctx) {
 
 // a life lost keeps the gems taken
 // test hop.tests.touches.a_fall_keeps_the_gems (hop/tests/touches.slg:19)
-void given_hop_tests_touches_a_fall_keeps_the_gems([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_hop_tests_touches_a_fall_keeps_the_gems([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 36, "hop.world.about_to_fall_out_holding_a_gem",
                     given_hop_world_about_to_fall_out_holding_a_gem, steps_hop_world_about_to_fall_out_holding_a_gem);
 }
@@ -1025,7 +1027,8 @@ void steps_hop_tests_touches_a_fall_keeps_the_gems(program::Machine& ctx) {
 
 // only a falling body stomps; rising into a crawler hurts
 // test hop.tests.touches.rising_into_a_crawler_hurts (hop/tests/touches.slg:27)
-void given_hop_tests_touches_rising_into_a_crawler_hurts([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_hop_tests_touches_rising_into_a_crawler_hurts([[maybe_unused]] Checks& suite,
+                                                         [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 37, "hop.world.rising_beside_the_crawler", given_hop_world_rising_beside_the_crawler,
                     steps_hop_world_rising_beside_the_crawler);
 }
@@ -1037,7 +1040,8 @@ void steps_hop_tests_touches_rising_into_a_crawler_hurts(program::Machine& ctx) 
 
 // falling onto the upper half of a crawler removes it and bounces
 // test hop.tests.touches.a_stomp_removes_the_crawler (hop/tests/touches.slg:35)
-void given_hop_tests_touches_a_stomp_removes_the_crawler([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_hop_tests_touches_a_stomp_removes_the_crawler([[maybe_unused]] Checks& suite,
+                                                         [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 31, "hop.world.falling_on_the_crawler", given_hop_world_falling_on_the_crawler,
                     steps_hop_world_falling_on_the_crawler);
 }
@@ -1050,7 +1054,7 @@ void steps_hop_tests_touches_a_stomp_removes_the_crawler(program::Machine& ctx) 
 
 // walking into a crawler costs a life and restarts the hero
 // test hop.tests.touches.a_crawler_hurts_from_the_side (hop/tests/touches.slg:44)
-void given_hop_tests_touches_a_crawler_hurts_from_the_side([[maybe_unused]] Suite& suite,
+void given_hop_tests_touches_a_crawler_hurts_from_the_side([[maybe_unused]] Checks& suite,
                                                            [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 32, "hop.world.running_at_the_crawler", given_hop_world_running_at_the_crawler,
                     steps_hop_world_running_at_the_crawler);
@@ -1063,7 +1067,7 @@ void steps_hop_tests_touches_a_crawler_hurts_from_the_side(program::Machine& ctx
 }
 
 // test hop.tests.touches.falling_out_costs_a_life (hop/tests/touches.slg:53)
-void given_hop_tests_touches_falling_out_costs_a_life([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_hop_tests_touches_falling_out_costs_a_life([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 33, "hop.world.about_to_fall_out", given_hop_world_about_to_fall_out,
                     steps_hop_world_about_to_fall_out);
 }
@@ -1074,7 +1078,8 @@ void steps_hop_tests_touches_falling_out_costs_a_life(program::Machine& ctx) {
 }
 
 // test hop.tests.touches.the_last_life_ends_the_game (hop/tests/touches.slg:60)
-void given_hop_tests_touches_the_last_life_ends_the_game([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_hop_tests_touches_the_last_life_ends_the_game([[maybe_unused]] Checks& suite,
+                                                         [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 34, "hop.world.about_to_fall_out_for_the_last_time",
                     given_hop_world_about_to_fall_out_for_the_last_time,
                     steps_hop_world_about_to_fall_out_for_the_last_time);
@@ -1088,7 +1093,7 @@ void steps_hop_tests_touches_the_last_life_ends_the_game(program::Machine& ctx) 
 }
 
 // test hop.tests.touches.reaching_the_flag_wins (hop/tests/touches.slg:68)
-void given_hop_tests_touches_reaching_the_flag_wins([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_hop_tests_touches_reaching_the_flag_wins([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 35, "hop.world.beside_the_flag", given_hop_world_beside_the_flag,
                     steps_hop_world_beside_the_flag);
 }
@@ -1114,7 +1119,7 @@ void steps_hop_tests_touches_starting_again_resets_everything(program::Machine& 
 
 // a body just past the first ledge of the meadow, still within its coyote ticks
 // test hop.world.past_the_first_ledge (hop/world.slg:234)
-void given_hop_world_past_the_first_ledge([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_hop_world_past_the_first_ledge([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
   ctx.world.stage = std::move(value);
@@ -1129,7 +1134,7 @@ void steps_hop_world_past_the_first_ledge([[maybe_unused]] program::Machine& ctx
 
 // running at the stone step of the meadow
 // test hop.world.running_at_the_step (hop/world.slg:238)
-void given_hop_world_running_at_the_step([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_hop_world_running_at_the_step([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
   ctx.world.stage = std::move(value);
@@ -1144,7 +1149,7 @@ void steps_hop_world_running_at_the_step([[maybe_unused]] program::Machine& ctx)
 
 // a one-metre room whose ceiling is lower than a jump
 // test hop.world.under_a_low_ceiling (hop/world.slg:245)
-void given_hop_world_under_a_low_ceiling([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_hop_world_under_a_low_ceiling([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value =
       rt::checked(
           slg_program::hop::model::Level{
@@ -1173,7 +1178,7 @@ void given_hop_world_under_a_low_ceiling([[maybe_unused]] Suite& suite, [[maybe_
 void steps_hop_world_under_a_low_ceiling([[maybe_unused]] program::Machine& ctx) {}
 
 // test hop.world.riding_the_mover (hop/world.slg:266)
-void given_hop_world_riding_the_mover([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_hop_world_riding_the_mover([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::ridge();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
   ctx.world.stage = std::move(value);
@@ -1187,7 +1192,7 @@ void given_hop_world_riding_the_mover([[maybe_unused]] Suite& suite, [[maybe_unu
 void steps_hop_world_riding_the_mover([[maybe_unused]] program::Machine& ctx) {}
 
 // test hop.world.above_the_mover (hop/world.slg:272)
-void given_hop_world_above_the_mover([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_hop_world_above_the_mover([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::ridge();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
   ctx.world.stage = std::move(value);
@@ -1199,7 +1204,7 @@ void given_hop_world_above_the_mover([[maybe_unused]] Suite& suite, [[maybe_unus
 void steps_hop_world_above_the_mover([[maybe_unused]] program::Machine& ctx) {}
 
 // test hop.world.at_the_third_gem (hop/world.slg:275)
-void given_hop_world_at_the_third_gem([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_hop_world_at_the_third_gem([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
   ctx.world.stage = std::move(value);
@@ -1211,7 +1216,7 @@ void given_hop_world_at_the_third_gem([[maybe_unused]] Suite& suite, [[maybe_unu
 void steps_hop_world_at_the_third_gem([[maybe_unused]] program::Machine& ctx) {}
 
 // test hop.world.falling_on_the_crawler (hop/world.slg:278)
-void given_hop_world_falling_on_the_crawler([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_hop_world_falling_on_the_crawler([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
   ctx.world.stage = std::move(value);
@@ -1235,7 +1240,7 @@ void given_hop_world_falling_on_the_crawler([[maybe_unused]] Suite& suite, [[may
 void steps_hop_world_falling_on_the_crawler([[maybe_unused]] program::Machine& ctx) {}
 
 // test hop.world.running_at_the_crawler (hop/world.slg:286)
-void given_hop_world_running_at_the_crawler([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_hop_world_running_at_the_crawler([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
   ctx.world.stage = std::move(value);
@@ -1260,7 +1265,7 @@ void given_hop_world_running_at_the_crawler([[maybe_unused]] Suite& suite, [[may
 void steps_hop_world_running_at_the_crawler([[maybe_unused]] program::Machine& ctx) {}
 
 // test hop.world.about_to_fall_out (hop/world.slg:294)
-void given_hop_world_about_to_fall_out([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_hop_world_about_to_fall_out([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
   ctx.world.stage = std::move(value);
@@ -1273,7 +1278,8 @@ void given_hop_world_about_to_fall_out([[maybe_unused]] Suite& suite, [[maybe_un
 void steps_hop_world_about_to_fall_out([[maybe_unused]] program::Machine& ctx) {}
 
 // test hop.world.about_to_fall_out_for_the_last_time (hop/world.slg:300)
-void given_hop_world_about_to_fall_out_for_the_last_time([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_hop_world_about_to_fall_out_for_the_last_time([[maybe_unused]] Checks& suite,
+                                                         [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
   ctx.world.stage = std::move(value);
@@ -1289,7 +1295,7 @@ void given_hop_world_about_to_fall_out_for_the_last_time([[maybe_unused]] Suite&
 void steps_hop_world_about_to_fall_out_for_the_last_time([[maybe_unused]] program::Machine& ctx) {}
 
 // test hop.world.beside_the_flag (hop/world.slg:307)
-void given_hop_world_beside_the_flag([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_hop_world_beside_the_flag([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
   ctx.world.stage = std::move(value);
@@ -1302,7 +1308,7 @@ void steps_hop_world_beside_the_flag([[maybe_unused]] program::Machine& ctx) {}
 
 // a gem already taken, then a fall
 // test hop.world.about_to_fall_out_holding_a_gem (hop/world.slg:310)
-void given_hop_world_about_to_fall_out_holding_a_gem([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_hop_world_about_to_fall_out_holding_a_gem([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
   ctx.world.stage = std::move(value);
@@ -1318,7 +1324,7 @@ void steps_hop_world_about_to_fall_out_holding_a_gem([[maybe_unused]] program::M
 
 // rising beside a crawler, feet above its middle
 // test hop.world.rising_beside_the_crawler (hop/world.slg:318)
-void given_hop_world_rising_beside_the_crawler([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_hop_world_rising_beside_the_crawler([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
   ctx.world.stage = std::move(value);
@@ -1343,7 +1349,7 @@ void steps_hop_world_rising_beside_the_crawler([[maybe_unused]] program::Machine
 
 // under the mover, inside its thickness, falling
 // test hop.world.under_the_mover (hop/world.slg:327)
-void given_hop_world_under_the_mover([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_hop_world_under_the_mover([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::ridge();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
   ctx.world.stage = std::move(value);
@@ -1356,7 +1362,7 @@ void steps_hop_world_under_the_mover([[maybe_unused]] program::Machine& ctx) {}
 
 // falling as fast as anything falls, onto the first floor
 // test hop.world.falling_fast_onto_the_floor (hop/world.slg:331)
-void given_hop_world_falling_fast_onto_the_floor([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_hop_world_falling_fast_onto_the_floor([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
   ctx.world.stage = std::move(value);
@@ -1415,30 +1421,35 @@ void run(const rt::test::Config& config) {
     see_9(world.crawlers, seen);
     see_10(world.lives, seen);
   };
-  suite.rules[program::rule::hop_world_start] = {[]([[maybe_unused]] Gen g) {
+  suite.rules[program::rule::hop_world_start] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::hop_world_start, {rt::Dyn{draw_0(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::hop::world::start(ctx, e.args.at(0).as<rt::Int>()); });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) { see_4(e.args.at(0).as<rt::Int>(), seen); }};
-  suite.rules[program::rule::hop_world_lose] = {[]([[maybe_unused]] Gen g) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+    see_4(e.args.at(0).as<rt::Int>(), seen);
+  }};
+  suite.rules[program::rule::hop_world_lose] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::hop_world_lose, {rt::Dyn{draw_1(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::hop::world::lose(ctx, e.args.at(0).as<rt::Text>()); });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
     see_5(e.args.at(0).as<rt::Text>(), seen);
   }};
-  suite.rules[program::rule::hop_world_step] = {[]([[maybe_unused]] Gen g) {
+  suite.rules[program::rule::hop_world_step] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::hop_world_step, {rt::Dyn{draw_2(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::hop::world::step(ctx, e.args.at(0).as<slg_program::hop::model::Pad>()); });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
     see_6(e.args.at(0).as<slg_program::hop::model::Pad>(), seen);
   }};
   // the hero plays the levels there are: nothing else is ever the stage, so every other law starts in one
   // law hop.laws.the_stage_is_a_level (hop/laws.slg:7)
   suite.laws.push_back(
-      {"hop.laws.the_stage_is_a_level",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+      {.name = "hop.laws.the_stage_is_a_level",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
@@ -1447,19 +1458,20 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-       {program::rule::hop_world_start},
-       {program::rule::hop_world_start, program::rule::hop_world_step},
-       true,
-       {0, 5, 6, 7, 8, 9, 10, 11},
-       false,
-       Mentions{{{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
-                  6_i,        8_i,     9_i,   10_i,  11_i,  16_i,  20_i,  24_i,  32_i,   34_i,   40_i,     43_i,  45_i,
-                  48_i,       52_i,    53_i,  56_i,  60_i,  62_i,  64_i,  68_i,  72_i,   74_i,   76_i,     80_i,  82_i,
-                  84_i,       88_i,    90_i,  94_i,  96_i,  98_i,  100_i, 128_i, 135_i,  150_i,  160_i,    170_i, 180_i,
-                  192_i,      210_i,   225_i, 255_i, 270_i, 315_i, 359_i, 768_i, 1024_i, 2048_i, 1048576_i},
-                 {" "s, " gem "s, " jump"s, " land"s, " lost"s, " stomp "s, " won"s, "0 level "s, "fall"s, "hit"s,
-                  "meadow"s, "ridge"s}},
-                [](Seen& seen) {
+       .traced = {program::rule::hop_world_start},
+       .start = {program::rule::hop_world_start, program::rule::hop_world_step},
+       .whole_decides = true,
+       .starts_under = {0, 5, 6, 7, 8, 9, 10, 11},
+       .has_params = false,
+       .mentions = Mentions{
+           {{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
+             6_i,        8_i,     9_i,   10_i,  11_i,  16_i,  20_i,  24_i,  32_i,   34_i,   40_i,     43_i,  45_i,
+             48_i,       52_i,    53_i,  56_i,  60_i,  62_i,  64_i,  68_i,  72_i,   74_i,   76_i,     80_i,  82_i,
+             84_i,       88_i,    90_i,  94_i,  96_i,  98_i,  100_i, 128_i, 135_i,  150_i,  160_i,    170_i, 180_i,
+             192_i,      210_i,   225_i, 255_i, 270_i, 315_i, 359_i, 768_i, 1024_i, 2048_i, 1048576_i},
+            {" "s, " gem "s, " jump"s, " land"s, " lost"s, " stomp "s, " won"s, "0 level "s, "fall"s, "hit"s, "meadow"s,
+             "ridge"s}},
+           [](Seen& seen) {
     see_0(slg_program::hop::levels::grass, seen);
     see_0(slg_program::hop::levels::stone, seen);
     see_0(slg_program::hop::levels::wood, seen);
@@ -1485,8 +1497,8 @@ void run(const rt::test::Config& config) {
   // a gem once taken stays taken until the level starts again
   // law hop.laws.taken_only_grows (hop/laws.slg:11)
   suite.laws.push_back(
-      {"hop.laws.taken_only_grows",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+      {.name = "hop.laws.taken_only_grows",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
@@ -1494,19 +1506,20 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-       {program::rule::hop_world_step},
-       {program::rule::hop_world_start, program::rule::hop_world_step},
-       true,
-       {0, 5, 6, 7, 8, 9, 10, 11},
-       false,
-       Mentions{{{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
-                  6_i,        8_i,     9_i,   10_i,  11_i,  16_i,  20_i,  24_i,  32_i,   34_i,   40_i,     43_i,  45_i,
-                  48_i,       52_i,    53_i,  56_i,  60_i,  62_i,  64_i,  68_i,  72_i,   74_i,   76_i,     80_i,  82_i,
-                  84_i,       88_i,    90_i,  94_i,  96_i,  98_i,  100_i, 128_i, 135_i,  150_i,  160_i,    170_i, 180_i,
-                  192_i,      210_i,   225_i, 255_i, 270_i, 315_i, 359_i, 768_i, 1024_i, 2048_i, 1048576_i},
-                 {" "s, " gem "s, " jump"s, " land"s, " lost"s, " stomp "s, " won"s, "0 level "s, "fall"s, "hit"s,
-                  "meadow"s, "ridge"s}},
-                [](Seen& seen) {
+       .traced = {program::rule::hop_world_step},
+       .start = {program::rule::hop_world_start, program::rule::hop_world_step},
+       .whole_decides = true,
+       .starts_under = {0, 5, 6, 7, 8, 9, 10, 11},
+       .has_params = false,
+       .mentions = Mentions{
+           {{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
+             6_i,        8_i,     9_i,   10_i,  11_i,  16_i,  20_i,  24_i,  32_i,   34_i,   40_i,     43_i,  45_i,
+             48_i,       52_i,    53_i,  56_i,  60_i,  62_i,  64_i,  68_i,  72_i,   74_i,   76_i,     80_i,  82_i,
+             84_i,       88_i,    90_i,  94_i,  96_i,  98_i,  100_i, 128_i, 135_i,  150_i,  160_i,    170_i, 180_i,
+             192_i,      210_i,   225_i, 255_i, 270_i, 315_i, 359_i, 768_i, 1024_i, 2048_i, 1048576_i},
+            {" "s, " gem "s, " jump"s, " land"s, " lost"s, " stomp "s, " won"s, "0 level "s, "fall"s, "hit"s, "meadow"s,
+             "ridge"s}},
+           [](Seen& seen) {
     see_0(slg_program::hop::levels::grass, seen);
     see_0(slg_program::hop::levels::stone, seen);
     see_0(slg_program::hop::levels::wood, seen);
@@ -1532,26 +1545,27 @@ void run(const rt::test::Config& config) {
   // lives only go down during play
   // law hop.laws.lives_never_rise (hop/laws.slg:15)
   suite.laws.push_back(
-      {"hop.laws.lives_never_rise",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+      {.name = "hop.laws.lives_never_rise",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& it) { return it.after.lives <= it.before.lives; });
     }};
   },
-       {program::rule::hop_world_step},
-       {program::rule::hop_world_start, program::rule::hop_world_step},
-       true,
-       {0, 5, 6, 7, 8, 9, 10, 11},
-       false,
-       Mentions{{{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
-                  6_i,        8_i,     9_i,   10_i,  11_i,  16_i,  20_i,  24_i,  32_i,   34_i,   40_i,     43_i,  45_i,
-                  48_i,       52_i,    53_i,  56_i,  60_i,  62_i,  64_i,  68_i,  72_i,   74_i,   76_i,     80_i,  82_i,
-                  84_i,       88_i,    90_i,  94_i,  96_i,  98_i,  100_i, 128_i, 135_i,  150_i,  160_i,    170_i, 180_i,
-                  192_i,      210_i,   225_i, 255_i, 270_i, 315_i, 359_i, 768_i, 1024_i, 2048_i, 1048576_i},
-                 {" "s, " gem "s, " jump"s, " land"s, " lost"s, " stomp "s, " won"s, "0 level "s, "fall"s, "hit"s,
-                  "meadow"s, "ridge"s}},
-                [](Seen& seen) {
+       .traced = {program::rule::hop_world_step},
+       .start = {program::rule::hop_world_start, program::rule::hop_world_step},
+       .whole_decides = true,
+       .starts_under = {0, 5, 6, 7, 8, 9, 10, 11},
+       .has_params = false,
+       .mentions = Mentions{
+           {{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
+             6_i,        8_i,     9_i,   10_i,  11_i,  16_i,  20_i,  24_i,  32_i,   34_i,   40_i,     43_i,  45_i,
+             48_i,       52_i,    53_i,  56_i,  60_i,  62_i,  64_i,  68_i,  72_i,   74_i,   76_i,     80_i,  82_i,
+             84_i,       88_i,    90_i,  94_i,  96_i,  98_i,  100_i, 128_i, 135_i,  150_i,  160_i,    170_i, 180_i,
+             192_i,      210_i,   225_i, 255_i, 270_i, 315_i, 359_i, 768_i, 1024_i, 2048_i, 1048576_i},
+            {" "s, " gem "s, " jump"s, " land"s, " lost"s, " stomp "s, " won"s, "0 level "s, "fall"s, "hit"s, "meadow"s,
+             "ridge"s}},
+           [](Seen& seen) {
     see_0(slg_program::hop::levels::grass, seen);
     see_0(slg_program::hop::levels::stone, seen);
     see_0(slg_program::hop::levels::wood, seen);
@@ -1577,8 +1591,8 @@ void run(const rt::test::Config& config) {
   // a finished game is final: a step is refused and nothing moves
   // law hop.laws.over_is_final (hop/laws.slg:19)
   suite.laws.push_back(
-      {"hop.laws.over_is_final",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+      {.name = "hop.laws.over_is_final",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
@@ -1586,19 +1600,20 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-       {program::rule::hop_world_step},
-       {program::rule::hop_world_start, program::rule::hop_world_step},
-       true,
-       {0, 5, 6, 7, 8, 9, 10, 11},
-       false,
-       Mentions{{{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
-                  6_i,        8_i,     9_i,   10_i,  11_i,  16_i,  20_i,  24_i,  32_i,   34_i,   40_i,     43_i,  45_i,
-                  48_i,       52_i,    53_i,  56_i,  60_i,  62_i,  64_i,  68_i,  72_i,   74_i,   76_i,     80_i,  82_i,
-                  84_i,       88_i,    90_i,  94_i,  96_i,  98_i,  100_i, 128_i, 135_i,  150_i,  160_i,    170_i, 180_i,
-                  192_i,      210_i,   225_i, 255_i, 270_i, 315_i, 359_i, 768_i, 1024_i, 2048_i, 1048576_i},
-                 {" "s, " gem "s, " jump"s, " land"s, " lost"s, " stomp "s, " won"s, "0 level "s, "fall"s, "hit"s,
-                  "meadow"s, "ridge"s}},
-                [](Seen& seen) {
+       .traced = {program::rule::hop_world_step},
+       .start = {program::rule::hop_world_start, program::rule::hop_world_step},
+       .whole_decides = true,
+       .starts_under = {0, 5, 6, 7, 8, 9, 10, 11},
+       .has_params = false,
+       .mentions = Mentions{
+           {{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
+             6_i,        8_i,     9_i,   10_i,  11_i,  16_i,  20_i,  24_i,  32_i,   34_i,   40_i,     43_i,  45_i,
+             48_i,       52_i,    53_i,  56_i,  60_i,  62_i,  64_i,  68_i,  72_i,   74_i,   76_i,     80_i,  82_i,
+             84_i,       88_i,    90_i,  94_i,  96_i,  98_i,  100_i, 128_i, 135_i,  150_i,  160_i,    170_i, 180_i,
+             192_i,      210_i,   225_i, 255_i, 270_i, 315_i, 359_i, 768_i, 1024_i, 2048_i, 1048576_i},
+            {" "s, " gem "s, " jump"s, " land"s, " lost"s, " stomp "s, " won"s, "0 level "s, "fall"s, "hit"s, "meadow"s,
+             "ridge"s}},
+           [](Seen& seen) {
     see_0(slg_program::hop::levels::grass, seen);
     see_0(slg_program::hop::levels::stone, seen);
     see_0(slg_program::hop::levels::wood, seen);
@@ -1624,8 +1639,8 @@ void run(const rt::test::Config& config) {
   // time moves one tick per accepted step
   // law hop.laws.one_tick_per_step (hop/laws.slg:23)
   suite.laws.push_back(
-      {"hop.laws.one_tick_per_step",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+      {.name = "hop.laws.one_tick_per_step",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
@@ -1633,19 +1648,20 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-       {program::rule::hop_world_step},
-       {program::rule::hop_world_start, program::rule::hop_world_step},
-       true,
-       {0, 5, 6, 7, 8, 9, 10, 11},
-       false,
-       Mentions{{{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
-                  6_i,        8_i,     9_i,   10_i,  11_i,  16_i,  20_i,  24_i,  32_i,   34_i,   40_i,     43_i,  45_i,
-                  48_i,       52_i,    53_i,  56_i,  60_i,  62_i,  64_i,  68_i,  72_i,   74_i,   76_i,     80_i,  82_i,
-                  84_i,       88_i,    90_i,  94_i,  96_i,  98_i,  100_i, 128_i, 135_i,  150_i,  160_i,    170_i, 180_i,
-                  192_i,      210_i,   225_i, 255_i, 270_i, 315_i, 359_i, 768_i, 1024_i, 2048_i, 1048576_i},
-                 {" "s, " gem "s, " jump"s, " land"s, " lost"s, " stomp "s, " won"s, "0 level "s, "fall"s, "hit"s,
-                  "meadow"s, "ridge"s}},
-                [](Seen& seen) {
+       .traced = {program::rule::hop_world_step},
+       .start = {program::rule::hop_world_start, program::rule::hop_world_step},
+       .whole_decides = true,
+       .starts_under = {0, 5, 6, 7, 8, 9, 10, 11},
+       .has_params = false,
+       .mentions = Mentions{
+           {{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
+             6_i,        8_i,     9_i,   10_i,  11_i,  16_i,  20_i,  24_i,  32_i,   34_i,   40_i,     43_i,  45_i,
+             48_i,       52_i,    53_i,  56_i,  60_i,  62_i,  64_i,  68_i,  72_i,   74_i,   76_i,     80_i,  82_i,
+             84_i,       88_i,    90_i,  94_i,  96_i,  98_i,  100_i, 128_i, 135_i,  150_i,  160_i,    170_i, 180_i,
+             192_i,      210_i,   225_i, 255_i, 270_i, 315_i, 359_i, 768_i, 1024_i, 2048_i, 1048576_i},
+            {" "s, " gem "s, " jump"s, " land"s, " lost"s, " stomp "s, " won"s, "0 level "s, "fall"s, "hit"s, "meadow"s,
+             "ridge"s}},
+           [](Seen& seen) {
     see_0(slg_program::hop::levels::grass, seen);
     see_0(slg_program::hop::levels::stone, seen);
     see_0(slg_program::hop::levels::wood, seen);
@@ -1671,8 +1687,8 @@ void run(const rt::test::Config& config) {
   // every tick in the air costs more height than it gives way, so a fall ends below the kill line near the level
   // law hop.world.a_fall_ends_near (hop/world.slg:159)
   suite.laws.push_back(
-      {"hop.world.a_fall_ends_near",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+      {.name = "hop.world.a_fall_ends_near",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
@@ -1681,12 +1697,12 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-       {program::rule::hop_world_start, program::rule::hop_world_step, program::rule::hop_world_lose},
-       {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
-       true,
-       {0, 5, 6, 7, 8, 9, 10, 11},
-       false,
-       Mentions{
+       .traced = {program::rule::hop_world_start, program::rule::hop_world_step, program::rule::hop_world_lose},
+       .start = {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
+       .whole_decides = true,
+       .starts_under = {0, 5, 6, 7, 8, 9, 10, 11},
+       .has_params = false,
+       .mentions = Mentions{
            {{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,     4_i,      5_i,
              6_i,        8_i,     9_i,   10_i,  11_i,  16_i,  20_i,  24_i,  32_i,   34_i,   40_i,    43_i,     45_i,
              48_i,       52_i,    53_i,  56_i,  60_i,  62_i,  64_i,  68_i,  72_i,   74_i,   76_i,    80_i,     82_i,
@@ -1720,8 +1736,8 @@ void run(const rt::test::Config& config) {
   // whoever may jump stood on a level at most a few ticks ago: 6464 is its farthest edge and half a hero
   // law hop.world.a_jump_starts_near (hop/world.slg:166)
   suite.laws.push_back(
-      {"hop.world.a_jump_starts_near",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+      {.name = "hop.world.a_jump_starts_near",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
@@ -1732,12 +1748,12 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-       {program::rule::hop_world_start, program::rule::hop_world_step, program::rule::hop_world_lose},
-       {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
-       true,
-       {0, 5, 6, 7, 8, 9, 10, 11},
-       false,
-       Mentions{
+       .traced = {program::rule::hop_world_start, program::rule::hop_world_step, program::rule::hop_world_lose},
+       .start = {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
+       .whole_decides = true,
+       .starts_under = {0, 5, 6, 7, 8, 9, 10, 11},
+       .has_params = false,
+       .mentions = Mentions{
            {{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,   2_i,    3_i,    4_i,    5_i,
              6_i,        8_i,     9_i,   10_i,  11_i,  16_i,  20_i,  24_i,  32_i,  34_i,   40_i,   43_i,   45_i,
              48_i,       52_i,    53_i,  56_i,  60_i,  62_i,  64_i,  68_i,  72_i,  74_i,   76_i,   80_i,   82_i,
@@ -1771,8 +1787,8 @@ void run(const rt::test::Config& config) {
   // a crawler is one of the level's and never leaves its beat
   // law hop.world.crawlers_keep_their_beat (hop/world.slg:177)
   suite.laws.push_back(
-      {"hop.world.crawlers_keep_their_beat",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+      {.name = "hop.world.crawlers_keep_their_beat",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
@@ -1784,19 +1800,20 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-       {program::rule::hop_world_start, program::rule::hop_world_step},
-       {program::rule::hop_world_start, program::rule::hop_world_step},
-       true,
-       {0, 5, 6, 7, 8, 9, 10, 11},
-       false,
-       Mentions{{{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
-                  6_i,        8_i,     9_i,   10_i,  11_i,  16_i,  20_i,  24_i,  32_i,   34_i,   40_i,     43_i,  45_i,
-                  48_i,       52_i,    53_i,  56_i,  60_i,  62_i,  64_i,  68_i,  72_i,   74_i,   76_i,     80_i,  82_i,
-                  84_i,       88_i,    90_i,  94_i,  96_i,  98_i,  100_i, 128_i, 135_i,  150_i,  160_i,    170_i, 180_i,
-                  192_i,      210_i,   225_i, 255_i, 270_i, 315_i, 359_i, 768_i, 1024_i, 2048_i, 1048576_i},
-                 {" "s, " gem "s, " jump"s, " land"s, " lost"s, " stomp "s, " won"s, "0 level "s, "fall"s, "hit"s,
-                  "meadow"s, "ridge"s}},
-                [](Seen& seen) {
+       .traced = {program::rule::hop_world_start, program::rule::hop_world_step},
+       .start = {program::rule::hop_world_start, program::rule::hop_world_step},
+       .whole_decides = true,
+       .starts_under = {0, 5, 6, 7, 8, 9, 10, 11},
+       .has_params = false,
+       .mentions = Mentions{
+           {{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
+             6_i,        8_i,     9_i,   10_i,  11_i,  16_i,  20_i,  24_i,  32_i,   34_i,   40_i,     43_i,  45_i,
+             48_i,       52_i,    53_i,  56_i,  60_i,  62_i,  64_i,  68_i,  72_i,   74_i,   76_i,     80_i,  82_i,
+             84_i,       88_i,    90_i,  94_i,  96_i,  98_i,  100_i, 128_i, 135_i,  150_i,  160_i,    170_i, 180_i,
+             192_i,      210_i,   225_i, 255_i, 270_i, 315_i, 359_i, 768_i, 1024_i, 2048_i, 1048576_i},
+            {" "s, " gem "s, " jump"s, " land"s, " lost"s, " stomp "s, " won"s, "0 level "s, "fall"s, "hit"s, "meadow"s,
+             "ridge"s}},
+           [](Seen& seen) {
     see_0(slg_program::hop::levels::grass, seen);
     see_0(slg_program::hop::levels::stone, seen);
     see_0(slg_program::hop::levels::wood, seen);
@@ -1822,8 +1839,8 @@ void run(const rt::test::Config& config) {
   // the hero is never inside a solid
   // law hop.world.never_inside_a_solid (hop/world.slg:182)
   suite.laws.push_back(
-      {"hop.world.never_inside_a_solid",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+      {.name = "hop.world.never_inside_a_solid",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
@@ -1833,19 +1850,20 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-       {program::rule::hop_world_start, program::rule::hop_world_step, program::rule::hop_world_lose},
-       {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
-       true,
-       {0, 5, 6, 7, 8, 9, 10, 11},
-       false,
-       Mentions{{{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
-                  6_i,        8_i,     9_i,   10_i,  11_i,  16_i,  20_i,  24_i,  32_i,   34_i,   40_i,     43_i,  45_i,
-                  48_i,       52_i,    53_i,  56_i,  60_i,  62_i,  64_i,  68_i,  72_i,   74_i,   76_i,     80_i,  82_i,
-                  84_i,       88_i,    90_i,  94_i,  96_i,  98_i,  100_i, 128_i, 135_i,  150_i,  160_i,    170_i, 180_i,
-                  192_i,      210_i,   225_i, 255_i, 270_i, 315_i, 359_i, 768_i, 1024_i, 2048_i, 1048576_i},
-                 {" "s, " gem "s, " jump"s, " land"s, " lost"s, " stomp "s, " won"s, "0 level "s, "fall"s, "hit"s,
-                  "meadow"s, "ridge"s}},
-                [](Seen& seen) {
+       .traced = {program::rule::hop_world_start, program::rule::hop_world_step, program::rule::hop_world_lose},
+       .start = {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
+       .whole_decides = true,
+       .starts_under = {0, 5, 6, 7, 8, 9, 10, 11},
+       .has_params = false,
+       .mentions = Mentions{
+           {{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
+             6_i,        8_i,     9_i,   10_i,  11_i,  16_i,  20_i,  24_i,  32_i,   34_i,   40_i,     43_i,  45_i,
+             48_i,       52_i,    53_i,  56_i,  60_i,  62_i,  64_i,  68_i,  72_i,   74_i,   76_i,     80_i,  82_i,
+             84_i,       88_i,    90_i,  94_i,  96_i,  98_i,  100_i, 128_i, 135_i,  150_i,  160_i,    170_i, 180_i,
+             192_i,      210_i,   225_i, 255_i, 270_i, 315_i, 359_i, 768_i, 1024_i, 2048_i, 1048576_i},
+            {" "s, " gem "s, " jump"s, " land"s, " lost"s, " stomp "s, " won"s, "0 level "s, "fall"s, "hit"s, "meadow"s,
+             "ridge"s}},
+           [](Seen& seen) {
     see_0(slg_program::hop::levels::grass, seen);
     see_0(slg_program::hop::levels::stone, seen);
     see_0(slg_program::hop::levels::wood, seen);
@@ -1871,8 +1889,8 @@ void run(const rt::test::Config& config) {
   // speeds stay in bounds, so a body never passes through a solid in one tick
   // law hop.world.speed_is_bounded (hop/world.slg:187)
   suite.laws.push_back(
-      {"hop.world.speed_is_bounded",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+      {.name = "hop.world.speed_is_bounded",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
@@ -1888,19 +1906,20 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-       {program::rule::hop_world_start, program::rule::hop_world_step, program::rule::hop_world_lose},
-       {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
-       true,
-       {0, 5, 6, 7, 8, 9, 10, 11},
-       false,
-       Mentions{{{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
-                  6_i,        8_i,     9_i,   10_i,  11_i,  16_i,  20_i,  24_i,  32_i,   34_i,   40_i,     43_i,  45_i,
-                  48_i,       52_i,    53_i,  56_i,  60_i,  62_i,  64_i,  68_i,  72_i,   74_i,   76_i,     80_i,  82_i,
-                  84_i,       88_i,    90_i,  94_i,  96_i,  98_i,  100_i, 128_i, 135_i,  150_i,  160_i,    170_i, 180_i,
-                  192_i,      210_i,   225_i, 255_i, 270_i, 315_i, 359_i, 768_i, 1024_i, 2048_i, 1048576_i},
-                 {" "s, " gem "s, " jump"s, " land"s, " lost"s, " stomp "s, " won"s, "0 level "s, "fall"s, "hit"s,
-                  "meadow"s, "ridge"s}},
-                [](Seen& seen) {
+       .traced = {program::rule::hop_world_start, program::rule::hop_world_step, program::rule::hop_world_lose},
+       .start = {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
+       .whole_decides = true,
+       .starts_under = {0, 5, 6, 7, 8, 9, 10, 11},
+       .has_params = false,
+       .mentions = Mentions{
+           {{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
+             6_i,        8_i,     9_i,   10_i,  11_i,  16_i,  20_i,  24_i,  32_i,   34_i,   40_i,     43_i,  45_i,
+             48_i,       52_i,    53_i,  56_i,  60_i,  62_i,  64_i,  68_i,  72_i,   74_i,   76_i,     80_i,  82_i,
+             84_i,       88_i,    90_i,  94_i,  96_i,  98_i,  100_i, 128_i, 135_i,  150_i,  160_i,    170_i, 180_i,
+             192_i,      210_i,   225_i, 255_i, 270_i, 315_i, 359_i, 768_i, 1024_i, 2048_i, 1048576_i},
+            {" "s, " gem "s, " jump"s, " land"s, " lost"s, " stomp "s, " won"s, "0 level "s, "fall"s, "hit"s, "meadow"s,
+             "ridge"s}},
+           [](Seen& seen) {
     see_0(slg_program::hop::levels::grass, seen);
     see_0(slg_program::hop::levels::stone, seen);
     see_0(slg_program::hop::levels::wood, seen);
@@ -1926,8 +1945,8 @@ void run(const rt::test::Config& config) {
   // no lives left is exactly a lost game
   // law hop.world.lost_means_no_lives (hop/world.slg:193)
   suite.laws.push_back(
-      {"hop.world.lost_means_no_lives",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+      {.name = "hop.world.lost_means_no_lives",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
@@ -1935,19 +1954,20 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-       {program::rule::hop_world_start, program::rule::hop_world_step, program::rule::hop_world_lose},
-       {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
-       true,
-       {0, 5, 6, 7, 8, 9, 10, 11},
-       false,
-       Mentions{{{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
-                  6_i,        8_i,     9_i,   10_i,  11_i,  16_i,  20_i,  24_i,  32_i,   34_i,   40_i,     43_i,  45_i,
-                  48_i,       52_i,    53_i,  56_i,  60_i,  62_i,  64_i,  68_i,  72_i,   74_i,   76_i,     80_i,  82_i,
-                  84_i,       88_i,    90_i,  94_i,  96_i,  98_i,  100_i, 128_i, 135_i,  150_i,  160_i,    170_i, 180_i,
-                  192_i,      210_i,   225_i, 255_i, 270_i, 315_i, 359_i, 768_i, 1024_i, 2048_i, 1048576_i},
-                 {" "s, " gem "s, " jump"s, " land"s, " lost"s, " stomp "s, " won"s, "0 level "s, "fall"s, "hit"s,
-                  "meadow"s, "ridge"s}},
-                [](Seen& seen) {
+       .traced = {program::rule::hop_world_start, program::rule::hop_world_step, program::rule::hop_world_lose},
+       .start = {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
+       .whole_decides = true,
+       .starts_under = {0, 5, 6, 7, 8, 9, 10, 11},
+       .has_params = false,
+       .mentions = Mentions{
+           {{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
+             6_i,        8_i,     9_i,   10_i,  11_i,  16_i,  20_i,  24_i,  32_i,   34_i,   40_i,     43_i,  45_i,
+             48_i,       52_i,    53_i,  56_i,  60_i,  62_i,  64_i,  68_i,  72_i,   74_i,   76_i,     80_i,  82_i,
+             84_i,       88_i,    90_i,  94_i,  96_i,  98_i,  100_i, 128_i, 135_i,  150_i,  160_i,    170_i, 180_i,
+             192_i,      210_i,   225_i, 255_i, 270_i, 315_i, 359_i, 768_i, 1024_i, 2048_i, 1048576_i},
+            {" "s, " gem "s, " jump"s, " land"s, " lost"s, " stomp "s, " won"s, "0 level "s, "fall"s, "hit"s, "meadow"s,
+             "ridge"s}},
+           [](Seen& seen) {
     see_0(slg_program::hop::levels::grass, seen);
     see_0(slg_program::hop::levels::stone, seen);
     see_0(slg_program::hop::levels::wood, seen);
@@ -1973,8 +1993,8 @@ void run(const rt::test::Config& config) {
   // a taken gem is one the level has
   // law hop.world.taken_are_real_gems (hop/world.slg:197)
   suite.laws.push_back(
-      {"hop.world.taken_are_real_gems",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+      {.name = "hop.world.taken_are_real_gems",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
@@ -1984,19 +2004,20 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-       {program::rule::hop_world_start, program::rule::hop_world_step},
-       {program::rule::hop_world_start, program::rule::hop_world_step},
-       true,
-       {0, 5, 6, 7, 8, 9, 10, 11},
-       false,
-       Mentions{{{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
-                  6_i,        8_i,     9_i,   10_i,  11_i,  16_i,  20_i,  24_i,  32_i,   34_i,   40_i,     43_i,  45_i,
-                  48_i,       52_i,    53_i,  56_i,  60_i,  62_i,  64_i,  68_i,  72_i,   74_i,   76_i,     80_i,  82_i,
-                  84_i,       88_i,    90_i,  94_i,  96_i,  98_i,  100_i, 128_i, 135_i,  150_i,  160_i,    170_i, 180_i,
-                  192_i,      210_i,   225_i, 255_i, 270_i, 315_i, 359_i, 768_i, 1024_i, 2048_i, 1048576_i},
-                 {" "s, " gem "s, " jump"s, " land"s, " lost"s, " stomp "s, " won"s, "0 level "s, "fall"s, "hit"s,
-                  "meadow"s, "ridge"s}},
-                [](Seen& seen) {
+       .traced = {program::rule::hop_world_start, program::rule::hop_world_step},
+       .start = {program::rule::hop_world_start, program::rule::hop_world_step},
+       .whole_decides = true,
+       .starts_under = {0, 5, 6, 7, 8, 9, 10, 11},
+       .has_params = false,
+       .mentions = Mentions{
+           {{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
+             6_i,        8_i,     9_i,   10_i,  11_i,  16_i,  20_i,  24_i,  32_i,   34_i,   40_i,     43_i,  45_i,
+             48_i,       52_i,    53_i,  56_i,  60_i,  62_i,  64_i,  68_i,  72_i,   74_i,   76_i,     80_i,  82_i,
+             84_i,       88_i,    90_i,  94_i,  96_i,  98_i,  100_i, 128_i, 135_i,  150_i,  160_i,    170_i, 180_i,
+             192_i,      210_i,   225_i, 255_i, 270_i, 315_i, 359_i, 768_i, 1024_i, 2048_i, 1048576_i},
+            {" "s, " gem "s, " jump"s, " land"s, " lost"s, " stomp "s, " won"s, "0 level "s, "fall"s, "hit"s, "meadow"s,
+             "ridge"s}},
+           [](Seen& seen) {
     see_0(slg_program::hop::levels::grass, seen);
     see_0(slg_program::hop::levels::stone, seen);
     see_0(slg_program::hop::levels::wood, seen);

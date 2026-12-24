@@ -43,11 +43,37 @@ $ spec-lang edit --add github.com/example/ledger@v2
 
 A package's `pub` part is its contract; bodies stay private. It owns its state. It reaches the world only through effects that its signature shows and your `app` grants.
 
+<!-- slg
+const ana: Id[User] = Id(1);
+const r1: Id[Request] = Id(1);
+fn clerk(by: Id[User]) -> Bool = by == ana;
+// ledger.slg
+pub type Cents = Int where self >= 0;
+pub type Currency = USD | EUR;
+pub type Account(currency: Currency, balance: Cents = 0);
+pub state accounts: Map[Id[Account], Account];
+pub const a: Id[Account] = Id(1);
+pub const b: Id[Account] = Id(2);
+pub fn total(of: Currency) -> Cents = accounts.values.filter(it.currency == of).map(it.balance).sum();
+@why("money moves between two accounts, once for each request")
+@idempotent(request)
+@uses(accounts.write)
+@guard(from != to and accounts[from].currency == accounts[to].currency else NotAllowed)
+@guard(accounts[from].balance >= amount else Insufficient)
+pub rule transfer(request: Id[Request], from: Id[Account], to: Id[Account], amount: Cents) = {
+  accounts[from].balance = accounts[from].balance - amount;
+  accounts[to].balance = accounts[to].balance + amount;
+}
+@given(accounts -> Map(a -> Account(USD, balance: 50), b -> Account(USD)))
+test two_accounts = { assert total(USD) == 50; }
+-->
 ```slg
 use ledger;
 
 @idempotent(request)
 @access(clerk(by))
+@uses(ledger.accounts.write)
+@fails(KeyReused, NotAllowed, Insufficient)
 pub rule pay(by: Id[User], request: Id[Request], from: Id[ledger.Account], to: Id[ledger.Account], amount: ledger.Cents) = {
   ledger.transfer(request, from: from, to: to, amount: amount);
 }
@@ -68,18 +94,31 @@ The caller passes the request key on. A key made inside `pay` would be new on ev
 Real software stands on npm packages, crates, gems, system libraries and SDKs. Nobody rewrites those. A library enters as a **contract with two handlers**: the real one, used by a backend, and a simulated one, used by the engine. The library's own author publishes them, beside its code and tested by its CI against the real thing; a contract written by a user is the fallback, and reports lower evidence ([008](../decisions/008-libraries-ship-their-spec.md)).
 
 ```slg
-type Charged = Ok(id: Text) | Declined | Unknown;
+type Charged = Took(id: Text) | Declined;
 
 @why("the provider may answer late, twice or not at all")
-@idempotent(key)
-@assume("the provider honours the key for 24 hours")
 @uses(pay.charge)
-pub task charge(key: Id[Request], amount: Money[USD], @secret card: Text) -> Charged = {
-  return pay.charge(key, amount: amount, card: card);
+handler pay {
+  @uses(pay.charge)
+  @fails(Unreachable)
+  task ask(key: Id[Request], amount: Money[USD], @secret card: Text) -> Charged;
 }
 
-handler PretendPay(fail_every: Int = 0) = { pay.charge -> Ok("test"); }
+@why("under one key the money is taken once, however often it is asked")
+@assume("the provider honours the key for 24 hours")
+@uses(pay.charge)
+@fails(Unreachable)
+pub task charge(key: Id[Request], amount: Money[USD], @secret card: Text) -> Charged =
+  pay.ask(key, amount: amount, card: card);
 
+handler PretendPay(declines: Bool = false) = {
+  pay.ask(key, _, _) -> if declines then Declined else Took("{key}");
+}
+```
+
+The two real ones, in a form that is not built:
+
+```text
 @needs(npm: "some-payments-sdk@18.2.0")
 handler RealPayTs() = foreign ts "real/ts/pay.ts#handler";
 

@@ -54,7 +54,30 @@ impl Interp<'_> {
     }
 
     fn held(&mut self, v: &Value, ty: &Ty, asked: Asked) -> Halted<Option<String>> {
+        if self.is_held_plainly(v, ty, asked) {
+            return Ok(None);
+        }
         self.nest(None, |it| it.held_kind(v, ty, asked))
+    }
+
+    /// What most values are asked, and most are: a look at the kind, or at the bounds of a range of whole numbers. `false`
+    /// says nothing.
+    fn is_held_plainly(&self, v: &Value, ty: &Ty, asked: Asked) -> bool {
+        let plainly = match (ty, v) {
+            (Ty::Bool, Value::Bool(_))
+            | (Ty::Int, Value::Int(_))
+            | (Ty::Text, Value::Text(_))
+            | (Ty::Time, Value::Time(_))
+            | (Ty::Unit, Value::Unit) => true,
+            (Ty::Range(r), Value::Int(n)) if r.base == Ty::Int => {
+                r.whole().is_ok_and(|(lo, hi)| lo <= *n && if r.inclusive { *n <= hi } else { *n < hi })
+            }
+            (Ty::Named(t, args), Value::Record(u, _) | Value::Variant(u, ..)) => {
+                u == t && args.is_empty() && asked.made == Made::Here && !self.shapes.nests(*t)
+            }
+            _ => false,
+        };
+        plainly && self.looks_as_deep_as(1)
     }
 
     fn held_kind(&mut self, v: &Value, ty: &Ty, asked: Asked) -> Halted<Option<String>> {
@@ -189,13 +212,16 @@ impl Interp<'_> {
             (Ty::Func(..), _) => no("a function"),
             (Ty::RangeOf(_), _) => no("a range"),
             (Ty::Atomic(inner) | Ty::Replicated(inner, _), _) => self.held(v, inner, asked),
-            (Ty::Len(of, lo, hi), Value::Text(t)) if **of == Ty::Text => {
-                let size = t.chars().count() as i128;
+            (Ty::Len(of, lo, hi), _) => {
+                let size = match (&**of, v) {
+                    (Ty::Text, Value::Text(t)) => t.chars().count() as i128,
+                    (Ty::Bytes, Value::Bytes(b)) => b.len() as i128,
+                    _ => return self.held(v, of, asked),
+                };
                 let fits = lo.known().is_some_and(|lo| lo <= size) && hi.known().is_some_and(|hi| size <= hi);
                 if fits { Ok(None) } else { no(&format!("a {}: its size is {size}", show_ty(self.prog, ty))) }
             }
-            (Ty::Len(of, ..), _) if **of == Ty::Text => no("Text"),
-            (Ty::Regex | Ty::Url | Ty::Date | Ty::Data | Ty::Id(_) | Ty::Len(..), _) => self.conform_value(v, ty),
+            (Ty::Regex | Ty::Url | Ty::Date | Ty::Data | Ty::Id(_), _) => self.conform_value(v, ty),
             // The body of a generic declaration run by itself: any value is one.
             (Ty::Param(_), _) => Ok(None),
         }

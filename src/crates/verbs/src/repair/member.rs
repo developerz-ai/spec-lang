@@ -46,6 +46,7 @@ impl Project {
     /// program for each member of the type, one reading for each library.
     pub fn check_and_advise(&self, edits: &Overlay, config: Config, store: &Store) -> Result<Loaded<Checked>, Stopped> {
         self.check_known(edits, store).map_err(|mut stopped| {
+            super::call::advise(self, edits, &mut stopped);
             advise(self, edits, &mut stopped, config);
             super::library::advise(self, edits, &mut stopped);
             stopped

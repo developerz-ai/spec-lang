@@ -19,7 +19,29 @@ All are rendered by the compiler from one IR hash.
 
 Author text (`@why`, names) is quoted, attributed and set apart. A risky predicate is expanded to its definition, because a rule called `is_safe` can say anything. The renderer joins the trusted base: money, access and deletion use two independent renderers plus the table round trip.
 
+## What `land` does
+
+`spec-lang land main` is the step of CI that decides whether a change may go in. This section is what it does today; the rest of the page is the design it grows into.
+
+1. Every check of the program runs, without the cache.
+2. What the program guaranteed where the change left `main` is compared with what it guarantees now, declaration by declaration: laws, tests, `@cases`, `@guard`, `@access`, `@pre`, `@post`, the claims of types, the edges of flows. What is weaker is said in words, with the smallest input that passes now and did not.
+3. A check that is gone or another is put into the new program and run: did it leave because the program breaks it?
+4. Somebody says why, in a line at the end of a commit's message: `Weakens: shop.refund: nobody asks for money back after twenty days`. Then it lands, and the report shows the word beside what it is about.
+
+| Rule | Reason |
+|---|---|
+| A refusal that turned counts both ways | who was refused and gets in was somebody's guarantee, who got in and is refused was somebody else's |
+| Undecided counts as weaker | unknown must cost attention |
+| The word is in the history | no file to keep, nothing to clean up afterwards, and whoever reads the code later finds the reason by `git log` |
+| A word is no permission | nobody checks who wrote it: an agent can write one. It can no longer weaken a law without the approver reading that it did |
+
+The exit code is 0 when it may go in, 1 when a check is red, 3 when a word is missing; `--markdown` is a comment for the pull request, `--json` the answer for a tool. It writes nothing. The exact list and its gaps: [`src/README.md`](../../src/README.md#whether-a-change-may-go-in).
+
+**Not built:** the policy and its roles, signatures, the attestation, `--dispute`, origins, evidence levels in the comparison, time bounds of a trace, and a search for behaviour nobody modelled.
+
 ## The guarantee diff
+
+The whole of it, as designed:
 
 ```json
 {"base":"g:aa","head":"g:bf","why":["a lost reply must never charge twice"],
@@ -41,7 +63,7 @@ Dimensions: accepted inputs, replies, laws, time bounds, effects, access, inform
 
 | Rule | Reason |
 |---|---|
-| Direction is decided by implication, with variance | a stricter `@guard` is a *weaker* service; a stricter `@post` is a stronger one |
+| Direction is decided by implication, with variance | a stricter `@guard` is a *weaker* service, a looser one a weaker protection; a stricter `@post` is stronger |
 | Undecided means weaker | unknown must cost attention |
 | A changed default is a change | behaviour can move with no source edit |
 | A lost level is listed even when every test passes | evidence is part of the promise |
@@ -135,3 +157,4 @@ Projections are tested like code: plant critical weakenings in practice changes,
 - Question fatigue is real. Ranking can bury the one that mattered, and an approver who always answers A is a rubber stamp the system cannot detect.
 - Vacuity, special-casing and equivalence checks are heuristics at the edges; a patient adversary can blend a special case into plausible logic.
 - Nothing here binds someone who controls the protected verifier.
+- What `land` shows is found by search: a law that says something else is taken to say more when only runs that the new one refuses were found, and that is a sample.

@@ -32,16 +32,18 @@ mod values;
 
 pub(crate) use answer::{Answer, Called, Left, Place};
 pub(crate) use one::{Parted, parting};
+pub(crate) use pair::Pairs;
 pub use pair::Which;
 pub use retell::Retold;
 pub use sides::{NoSides, Sides, sides};
+pub(crate) use tell::{code, plain};
 
 use crate::Loaded;
+use crate::gave::Kind;
 use crate::pin::Pinned;
 use crate::test::Trial;
 use ask::{Duo, params_of};
 use look::{Found, Looked, SHOWN, callable, look, study, trace};
-use pair::Pairs;
 use smaller::smallest;
 use spec_lang_diag::Diag;
 use spec_lang_engine::display::{show, show_as, show_state};
@@ -124,8 +126,37 @@ pub struct Witness {
     pub differs: Vec<(String, String, String)>,
     /// What each program answers as a test of its own.
     pinned: [Option<Pinned>; 2],
+    /// The kinds of the two answers, where a refusal says something of what is guaranteed.
+    kinds: Option<[Kind; 2]>,
     /// After [`Difference::retell`].
     pub story: Option<Retold>,
+}
+
+/// How a refusal is not what it was.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Turn {
+    /// What was refused passes; a law that was broken holds.
+    LetsIn,
+    /// What passed is refused.
+    ShutsOut,
+}
+
+impl Witness {
+    pub(crate) fn turn(&self) -> Option<Turn> {
+        let passes = |k: &Kind| matches!(k, Kind::Ok | Kind::Says(true));
+        // A broken `@pre` or `@post` is an error, for nobody handles it; it refuses what it stops all the same.
+        let refuses = |k: &Kind| match k {
+            Kind::Refused(_) | Kind::NotTaken | Kind::Says(false) => true,
+            Kind::Stopped(code) => code.starts_with("E-CLAIM"),
+            Kind::Ok | Kind::Says(true) | Kind::NoEnd => false,
+        };
+        let [old, new] = self.kinds.as_ref()?;
+        match () {
+            () if refuses(old) && passes(new) => Some(Turn::LetsIn),
+            () if passes(old) && refuses(new) => Some(Turn::ShutsOut),
+            () => None,
+        }
+    }
 }
 
 /// A declaration to look at.
@@ -201,7 +232,7 @@ pub fn diff(
     Ok(out)
 }
 
-fn named(pairs: &Pairs<'_>, which: Which, e: &DeclEntry) -> Named {
+pub(crate) fn named(pairs: &Pairs<'_>, which: Which, e: &DeclEntry) -> Named {
     let p = pairs.program(which);
     let kind = if p.is_part(e.r) { p.kind_of(e.r) } else { p.written_kind(e.r) };
     Named { decl: e.name.clone(), kind: kind.to_string(), at: p.location(p.info(e.r).span).to_string() }
@@ -336,6 +367,21 @@ fn params_said(p: &Program, old: &[Param], q: &Program, new: &[Param]) -> Vec<St
     carry::said("parameter", &pair::params(p, &old), &pair::params(q, &new))
 }
 
+/// The parameters of a `fn` or a rule that have another type now, in words. One whose type is only called otherwise has
+/// the same.
+pub(crate) fn retyped(pairs: &Pairs<'_>, [a, b]: [DeclRef; 2]) -> Vec<String> {
+    let entries = [pairs.index(Which::Old).get(a), pairs.index(Which::New).get(b)];
+    let [Some(was), Some(now)] = entries else { return Vec::new() };
+    match (params_of(pairs.program(Which::Old), a), params_of(pairs.program(Which::New), b)) {
+        (Some(x), Some(y)) if was.iface != now.iface => {
+            let (x, y): (Vec<&Param>, Vec<&Param>) = (x.iter().collect(), y.iter().collect());
+            let (x, y) = (pair::params(pairs.program(Which::Old), &x), pair::params(pairs.program(Which::New), &y));
+            carry::retyped("parameter", &x, &y, &pair::matched(&x, &y))
+        }
+        _ => Vec::new(),
+    }
+}
+
 /// A type, or what a state may hold.
 fn taken(duo: &Duo<'_>, types: [&Ty; 2], is: Named, d: DeclRef, config: Config) -> Compared {
     let DeclInfo { name_span: at, labels: on, .. } = duo.pairs.program(Which::New).info(d);
@@ -344,7 +390,10 @@ fn taken(duo: &Duo<'_>, types: [&Ty; 2], is: Named, d: DeclRef, config: Config) 
         let not = x.why.as_ref().map_or_else(|| "not allowed".to_string(), |why| format!("not allowed: {why}"));
         let (old, new) = if x.side == Which::Old { ("allowed".into(), not) } else { (not, "allowed".into()) };
         let labels = duo.pairs.program(x.side).labels_of(on, types[x.side.i()]);
-        Witness { asks: show_as(duo.pairs.program(x.side), labels, &x.v), old, new, ..Witness::default() }
+        let kinds = if x.side == Which::Old { [Kind::Ok, Kind::NotTaken] } else { [Kind::NotTaken, Kind::Ok] };
+        // A variant that is new refuses nothing that somebody asked for before.
+        let kinds = (x.side == Which::Old || x.why.is_none()).then_some(kinds);
+        Witness { asks: show_as(duo.pairs.program(x.side), labels, &x.v), old, new, kinds, ..Witness::default() }
     };
     let witnesses = only.iter().map(witness).collect();
     let why = if runs == 0 { why } else { None };
@@ -394,6 +443,7 @@ fn witness(duo: &Duo<'_>, f: &Found) -> Witness {
         new: duo.text(Which::New, duo.gives(Which::New, &f.case), &f.apart.gave[1]),
         differs: f.apart.differs.iter().map(|d| (d.what.clone(), d.old.clone(), d.new.clone())).collect(),
         pinned: retell::pinned(duo, f),
+        kinds: Some(f.apart.kinds()),
         story: None,
     }
 }

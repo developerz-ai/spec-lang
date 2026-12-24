@@ -1,0 +1,22 @@
+name: The docs
+description: A page that is wrong, stale, or cannot be followed
+labels: [documentation]
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Page
+      placeholder: docs/idea/06-logic-and-tests.md, "One turn of the loop"
+    validations:
+      required: true
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What is wrong or missing
+      description: What you did, what you expected from the text, and what happened.
+    validations:
+      required: true
+  - type: textarea
+    id: better
+    attributes:
+      label: What it should say, if you know

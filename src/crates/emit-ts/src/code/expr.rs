@@ -39,7 +39,7 @@ impl Code<'_, '_, '_> {
             ExprKind::Construct { ty, tag, args } => self.construct(*ty, *tag, args),
             ExprKind::CallFn { func, args } => {
                 let plan = self.out.plan;
-                let needs_world = plan.facts.fns[func.index()].needs_machine();
+                let needs_world = plan.worlds.is_given_to(*func);
                 self.call(&plan.lir.func(*func).info, needs_world, args, e.span)
             }
             ExprKind::CallRule { rule, args } => self.call_rule(*rule, args, e),
@@ -124,9 +124,15 @@ impl Code<'_, '_, '_> {
                 self.task_node(e)
             }
             ExprKind::Engine { op, args } => self.engine_op(*op, args, e),
+            ExprKind::Liveness { trace, here, within, pred } => {
+                let mut args = vec![self.expr(trace).s];
+                args.extend(within.as_ref().map(|limit| self.expr(limit).s));
+                args.push(self.expr(pred).at(prec::ARROW));
+                args.extend(here.as_ref().map(|here| self.expr(here).s));
+                self.runtime(if within.is_some() { "within" } else { "eventually" }, &args)
+            }
             ExprKind::Emit { .. }
             | ExprKind::Start { .. }
-            | ExprKind::Liveness { .. }
             | ExprKind::ToData(_)
             | ExprKind::FromData { .. }
             | ExprKind::Iter { .. } => {

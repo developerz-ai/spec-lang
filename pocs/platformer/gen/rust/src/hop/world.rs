@@ -471,7 +471,7 @@ pub fn falling_fast_onto_the_floor(_m: &mut Machine) -> R<()> {
 pub fn a_fall_ends_near(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: &crate::machine::World| -> R<bool> {
+        |w: &crate::machine::Moment| -> R<bool> {
             Ok(
                 w.player.at.y >= crate::hop::physics::KILL_Y
                     && rt::int::add(
@@ -492,7 +492,7 @@ pub fn a_fall_ends_near(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
 pub fn a_jump_starts_near(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: &crate::machine::World| -> R<bool> {
+        |w: &crate::machine::Moment| -> R<bool> {
             Ok(
                 !may_jump(&w.player)?
                     || (far(&w.player.at)?
@@ -514,7 +514,7 @@ pub fn a_jump_starts_near(_m: &mut Machine, t: crate::machine::Trace) -> R<bool>
 pub fn crawlers_keep_their_beat(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: &crate::machine::World| -> R<bool> {
+        |w: &crate::machine::Moment| -> R<bool> {
             rt::list::all(
                 &w.crawlers.keys().cloned().collect::<Vec<_>>(),
                 |&n: &Int| -> R<bool> {
@@ -539,7 +539,7 @@ pub fn crawlers_keep_their_beat(_m: &mut Machine, t: crate::machine::Trace) -> R
 pub fn never_inside_a_solid(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: &crate::machine::World| -> R<bool> {
+        |w: &crate::machine::Moment| -> R<bool> {
             rt::list::all(
                 &w.stage.solids,
                 |s: &crate::hop::model::Solid| -> R<bool> {
@@ -561,7 +561,7 @@ pub fn never_inside_a_solid(_m: &mut Machine, t: crate::machine::Trace) -> R<boo
 pub fn speed_is_bounded(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: &crate::machine::World| -> R<bool> {
+        |w: &crate::machine::Moment| -> R<bool> {
             Ok(
                 rt::int::abs(w.player.vel.x)? <= crate::hop::physics::RUN_SPEED
                     && rt::int::abs(w.player.vel.z)? <= crate::hop::physics::RUN_SPEED
@@ -578,7 +578,7 @@ pub fn speed_is_bounded(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
 pub fn lost_means_no_lives(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: &crate::machine::World| -> R<bool> {
+        |w: &crate::machine::Moment| -> R<bool> {
             Ok((w.lives == 0) == (w.mode == crate::hop::model::Mode::Lost))
         },
     )
@@ -590,7 +590,7 @@ pub fn lost_means_no_lives(_m: &mut Machine, t: crate::machine::Trace) -> R<bool
 pub fn taken_are_real_gems(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: &crate::machine::World| -> R<bool> {
+        |w: &crate::machine::Moment| -> R<bool> {
             rt::list::all(
                 &w.taken.iter().cloned().collect::<Vec<_>>(),
                 |&n: &Int| -> R<bool> {

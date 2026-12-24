@@ -1,0 +1,39 @@
+// Out of the program nobody knows any more whose it is: a handler, a body in another language, a place without a tenant.
+@uses(post.send)
+handler post {
+  @uses(post.send)
+  rule mail(to: Id[User], text: Text);
+}
+
+handler Sent(all: mut List[Text] = []) = {
+  post.mail(to, text) -> all.push(text);
+}
+
+@tenant(owner)
+type Note(owner: Id[User], text: Text);
+
+state notes: Map[Int, Note];
+state last: Text = "";
+
+fn shorter(text: Text) -> Text = foreign c "shorter";
+
+@access(notes[id].owner == by)
+@uses(notes.read, post.send)
+rule mails(by: Id[User], id: Int) = {
+  post.mail(by, text: notes[id].text); //~ E-LABEL-FLOW
+}
+
+@access(notes[id].owner == by)
+rule abroad(by: Id[User], id: Int) -> Text = shorter(notes[id].text); //~ E-LABEL-FLOW
+
+@access(notes[id].owner == by)
+@uses(notes.read, last.write)
+rule keeps(by: Id[User], id: Int) = {
+  last = notes[id].text; //~ E-LABEL-FLOW
+}
+
+@access(notes[id].owner == by)
+@uses(post.send)
+rule says(by: Id[User], id: Int) = {
+  post.mail(by, text: "somebody read your note {id}");
+}

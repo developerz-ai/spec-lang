@@ -172,9 +172,16 @@ impl Project {
         &self.libs
     }
 
-    /// All that was read, to compare with another reading.
-    pub fn as_read(&self) -> (Texts, Lock) {
-        (self.texts.clone(), self.lock.clone())
+    /// There is no source file.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.texts.is_empty()
+    }
+
+    /// The text of every file that was read, the lock file too.
+    pub(crate) fn files(&self) -> Texts {
+        let mut files = self.texts.clone();
+        files.insert(PathBuf::from(Lock::FILE), self.lock.to_string());
+        files
     }
 
     /// Where it is on this machine, whatever it was called by.
@@ -256,6 +263,11 @@ impl Project {
     /// What a file of the project was when it was read, the lock file too.
     pub(crate) fn disk(&self, path: &Path) -> Option<String> {
         if is_lock(path) { Some(self.lock.to_string()) } else { self.on_disk(path).cloned() }
+    }
+
+    /// What a file is with `edits`.
+    pub(crate) fn as_it_is(&self, edits: &Overlay, path: &Path) -> Option<String> {
+        edits.get(path).map_or_else(|| self.disk(path), Clone::clone)
     }
 
     /// The directory of its files.

@@ -153,6 +153,7 @@ impl<'a> Cx<'a> {
             LTy::Named(id) => self.type_path(*id, from),
             LTy::Option(x) => format!("Opt<{}>", self.ty(x, from)),
             LTy::List(x) => format!("Vec<{}>", self.ty(x, from)),
+            LTy::Array(x, n) => format!("[{}; {n}]", self.ty(x, from)),
             LTy::Set(x) => format!("BTreeSet<{}>", self.ty(x, from)),
             LTy::Map(k, v) => format!("BTreeMap<{}, {}>", self.ty(k, from), self.ty(v, from)),
             LTy::Tuple(xs) => self.tuple_ty(xs, from),
@@ -163,7 +164,7 @@ impl<'a> Cx<'a> {
             LTy::Reply(_) => "crate::machine::Reply".into(),
             LTy::Failure => "rt::Failure".into(),
             LTy::Step(_) => "crate::machine::Step".into(),
-            LTy::World => "crate::machine::World".into(),
+            LTy::World => "crate::machine::Moment".into(),
             LTy::Trace(_) => "crate::machine::Trace".into(),
             LTy::Never => "Never".into(),
         }
@@ -203,7 +204,7 @@ impl<'a> Cx<'a> {
     pub fn copy(&self, t: &LTy) -> bool {
         match t.bare() {
             LTy::Unit | LTy::Bool | LTy::Int | LTy::Exact | LTy::Float | LTy::Never => true,
-            LTy::Range(of) => self.copy(of),
+            LTy::Range(of) | LTy::Array(of, _) => self.copy(of),
             LTy::Tuple(xs) => xs.iter().all(|x| self.copy(x)),
             LTy::Named(t) => of_core(self.lir.ty(*t)).is_some_and(|own| own != "Dead"),
             // A clone too many is right for any other type.
@@ -223,6 +224,7 @@ impl<'a> Cx<'a> {
             LTy::Bool | LTy::Word(_) | LTy::Float | LTy::Func(..) | LTy::Regex => 8,
             LTy::Int => 16,
             LTy::Exact | LTy::Text | LTy::Bytes | LTy::List(_) | LTy::Set(_) | LTy::Map(..) => 32,
+            LTy::Array(x, n) => whole(self.size(x)) * usize::try_from(*n).unwrap_or(usize::MAX),
             LTy::Option(x) | LTy::Outcome(x) => 32.max(whole(self.size(x)) + 16),
             LTy::Range(x) => 2 * whole(self.size(x)) + 16,
             LTy::Tuple(xs) => xs.iter().map(|x| whole(self.size(x))).sum(),
@@ -261,7 +263,7 @@ impl<'a> Cx<'a> {
                     !self.dty_m(d)
                 }
             },
-            DTy::Option(x) | DTy::List(x) | DTy::Set(x) => self.trivial(x),
+            DTy::Option(x) | DTy::List(x) | DTy::Array(x, _) | DTy::Set(x) => self.trivial(x),
             DTy::Map(k, v) => self.trivial(k) && self.trivial(v),
             DTy::Tuple(xs) => xs.iter().all(|x| self.trivial(x)),
             // The type says it: no other value of it can be made.

@@ -10,6 +10,6 @@
     "types": ["bun"],
     "skipLibCheck": true
   },
-  "include": ["test/**/*.ts", "vscode/src/**/*.ts"],
+  "include": ["latency.ts", "test/**/*.ts", "vscode/build.ts", "vscode/src/**/*.ts"],
   "exclude": ["node_modules"]
 }

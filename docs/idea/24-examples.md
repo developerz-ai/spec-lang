@@ -1,6 +1,6 @@
 # Examples
 
-> **Design.** The programs named in [`green.txt`](../../scripts/programs/green.txt) run in the engine, and the gate keeps them so. Each of the others uses a form [the status](README.md#what-runs) lists as refused, or a library that does not exist: it parses with the [grammar](25-grammar.md), and its types, names and meaning are unchecked.
+> **Design.** The programs named in [`green.txt`](../../scripts/programs/green.txt) run in the engine, and the gate keeps them so. The others are not there yet: `bin/programs <name>` says what stops one, a form [the status](README.md#what-runs) lists as refused, or a law of which no trace asked anything.
 
 ## Seats: pure logic, scenarios, laws
 
@@ -164,7 +164,7 @@ A page is a value ([015](../decisions/015-a-page-is-a-value.md)), and so is what
 
 What laws over presses are for: take the line with `NoTitle` out, and the law of every entity, that a new row changes no other, finds it. On its way it presses `Create("")`, which breaks the claim of `create`: whoever sends the form empty would meet a crash and no answer.
 
-Refused today: `@tenant`, and `User`, which the program does not declare. Without the first, and with `@access(true)` in place of `by in User`, its tests and laws pass in the engine. No target prints `@post`; without it, and with `Time` for `Date`, the program runs as Rust, TypeScript, Ruby and C++ too: [`vocab-web-todo`](../../src/corpus/vocab-web-todo/todo.slg).
+Refused today: `User`, which the program does not declare. With `@access(true)` in place of `by in User`, its tests and laws pass in the engine. Without its `@post`, and with `Time` for `Date`, the program runs as Rust, TypeScript, Ruby and C++ too: [`vocab-web-todo`](../../src/corpus/vocab-web-todo/todo.slg).
 
 ## Webhooks: tasks, retries, signing
 
@@ -182,39 +182,32 @@ const TOPIC: Text = "post.published";
 const HOOK: Url = url"https://hooks.example.com/postly/1";
 
 @why("where an org hears about its posts: a handful of receivers, never a broadcast list")
-@tenant(org)
 @index(org, created)
 entity Endpoint(
   org: Id[orgs.Org],
   url: Url,
   @secret secret: Token,
-  disabled: Option[Text[1..=200]] = none,
+  disabled: Option[Text] = none,
   created: Time,
 );
 
 @why("every attempt is a fact: appended, never updated")
-@tenant(org)
 @append
 @unique(endpoint, seq)
 @index(org, endpoint, seq)
 entity Delivery(
   org: Id[orgs.Org],
-  @cascade endpoint: Id[Endpoint],
+  endpoint: Id[Endpoint],
   seq: Int where self >= 1,
-  webhook: Text[1..=80],
-  event: Text[1..=128],
-  topic: Text[1..=80],
+  post: Id[posts.Post],
   attempt: Int,
   ok: Bool,
-  status: Option[Int] = none,
+  said: Text,
   took: Time,
-  error: Option[Text[1..=500]] = none,
   streak: Int,
-  at: Time,
 );
 
-type Issued(id: Id[Endpoint], url: Url, secret: Token);
-type Announced(id: Id[posts.Post], slug: Text, title: Text, at: Option[Time]);
+type Issued(id: Id[Endpoint], url: Url, @secret secret: Token);
 
 @status(409)
 @fix("remove(org: {org}, id) as the org's owner frees a slot")
@@ -222,119 +215,122 @@ error LimitReached(org: Id[orgs.Org], limit: Int) =
   "org {org} already has {limit} webhook endpoints, the most one org may register";
 
 @status(422)
-@fix("add(org, url: 'https://hooks.example.com/postly'): a public https receiver, http only locally")
+@fix("add(org, url: 'https://hooks.example.com/postly'): a public https receiver")
 error UrlRefused(reason: Text) = "the webhook receiver URL {reason}";
 
 @status(404)
 @fix("list the org's endpoints and pass one of their ids")
-error NotFound(id: Id[Endpoint]) = "no webhook endpoint {id} in the acting member's org";
-
-fn administers(by: Id[orgs.Member], org: Id[orgs.Org]) -> Bool = foreign ts "@postly/core#mayAdministerOrg";
+error NoEndpoint(id: Id[Endpoint]) = "no webhook endpoint {id} in the acting member's org";
 
 @why("a URL the delivery screen refuses would dead-letter every publication and never be disabled")
 @fails(UrlRefused)
-fn screen(url: Url, local: Bool) -> Url = {
-  let kind = net.kind(url.host);
-  if url.scheme != "https" and not (url.scheme == "http" and local) {
+fn screen(url: Url) = {
+  if url.scheme != "https" {
     fail UrlRefused("is {url.scheme}: a signed delivery goes over https");
   }
-  if url.host.split(".").last == "localhost" { fail UrlRefused("names this machine"); }
-  if kind != Public and kind != Name {
-    fail UrlRefused("is a {kind} address, a delivery only opens a public one");
-  }
-  return url;
+  if not http.is_public(url.host) { fail UrlRefused("names a machine that only we could reach"); }
 }
 
 @why("the secret is answered here once and never readable again, so no agent surface")
-@uses(Endpoint.write, random.read, clock.read, env.read)
-@access(administers(by, org) else Forbidden)
-@guard(Endpoint.values.filter(it.org == org).size < CAP else LimitReached(org, CAP))
+@on(http.post("/webhooks/add"))
+@uses(Endpoint[Id.fresh()].write, random.read, clock.read)
+@access(orgs.administers(by, org: org) else Forbidden)
+@guard(Endpoint.values.filter(it.org == org).size < CAP else LimitReached(org, limit: CAP))
 @fails(UrlRefused)
-@reveals(secret)
 pub rule add(by: Id[orgs.Member], org: Id[orgs.Org], url: Url) -> Issued = {
-  let ok = screen(url, local: env.local);
+  screen(url);
   let secret = random.token();
-  let id = Endpoint.add(org, url: ok, secret: secret, created: now());
-  return Issued(id, url: ok, secret: secret);
+  let id = Endpoint.add(org, url: url, secret: secret, created: now());
+  return Issued(id, url: url, secret: secret);
 }
 
 @why("revoking is the only remedy for a leaked secret")
-@uses(Endpoint.write)
-@access(administers(by, org) else Forbidden)
-@guard(id in Endpoint and Endpoint[id].org == org else NotFound(id))
-pub rule remove(by: Id[orgs.Member], org: Id[orgs.Org], id: Id[Endpoint]) -> Id[Endpoint] = {
+@on(http.post("/webhooks/remove"))
+@uses(Endpoint[id].write)
+@access(orgs.administers(by, org: org) else Forbidden)
+@guard(id in Endpoint and Endpoint[id].org == org else NoEndpoint(id))
+pub rule remove(by: Id[orgs.Member], org: Id[orgs.Org], id: Id[Endpoint]) = {
   Endpoint.remove(id);
-  return id;
 }
-
-query live(org: Id[orgs.Org]) -> List[Id[Endpoint]] =
-  Endpoint.values.filter(it.org == org and it.disabled == none).sort(it.created).map(it.id);
 
 @why("announced in the publisher's own commit: a rolled-back publish tells nobody")
 @on(posts.published)
-@uses(Endpoint.read, posts.Post.read)
 rule announce(post: Id[posts.Post]) = {
-  for e in live(posts.Post[post].org) { deliver.start(post, endpoint: e); }
-}
-
-type Outcome = Answered(status: Int) | Failed(error: Text);
-
-fn delivered(o: Outcome) -> Bool = match o {
-  Answered(status) => status < 300;
-  Failed(_) => false;
+  for e in Endpoint.values.filter(it.org == posts.Post[post].org and it.disabled == none) {
+    deliver.start(post, endpoint: e.id);
+  }
 }
 
 @why("retry and disabling are facts about one endpoint, so one delivery is one task")
 @retry(8, backoff: exponential, on: Unreachable)
 @within(30s)
 @idempotent((post, endpoint))
-@uses(http.call, clock.read, Endpoint.read, posts.Post.read)
+@uses(
+  http.call,
+  posts.Post.read,
+  Delivery[Id.fresh()].write,
+  Endpoint[endpoint].write,
+  clock.read,
+  random.read,
+)
 @fails(Unreachable)
 task deliver(post: Id[posts.Post], endpoint: Id[Endpoint]) = {
-  if not (endpoint in Endpoint) { return; }
+  if not (endpoint in Endpoint) or Endpoint[endpoint].disabled != none { return; }
   let e = Endpoint[endpoint];
-  let p = posts.Post[post];
-  if e.disabled != none or p.status != posts.Published { return; }
-  let body = Announced(p.id, slug: p.slug, title: p.title, at: p.published_at);
   let began = now();
-  let out = match try_call(http.call(e.url, topic: TOPIC, sign: e.secret, body: body)) {
-    Ok(reply) => Answered(reply.status);
-    Err(x) => Failed(x.text);
+  let said = match try_call(http.call(
+    e.url,
+    body: posts.Post[post].title,
+    headers: Map("topic" -> TOPIC, "post" -> "{post}"),
+    sign: Some(e.secret),
+  )) {
+    Ok(reply) => if reply.ok() then "ok" else "status {reply.status}";
+    Err(_) => "no answer";
   }
-  record(e.id, post: post, attempt: run.attempt, out: out, took: now() - began);
-  if not delivered(out) { fail Unreachable; }
+  record(endpoint, post: post, attempt: run.attempt, said: said, took: now() - began);
+  if said != "ok" { fail Unreachable; }
 }
 
 @why("the streak is stored on the row, so the next attempt reads one row, not the history")
 @idempotent((endpoint, post, attempt))
-@uses(Delivery.write, Endpoint.write, clock.read)
-rule record(endpoint: Id[Endpoint], post: Id[posts.Post], attempt: Int, out: Outcome, took: Time) -> Int = {
-  if not (endpoint in Endpoint) { return 0; }
-  let e = Endpoint[endpoint];
-  let mine = Delivery.values.filter(it.endpoint == e.id).sort(it.seq);
-  let streak = if delivered(out) then 0 else (mine.last.streak else 0) + 1;
-  let status = match out { Answered(n) => Some(n); Failed(_) => none; }
-  let error = match out { Answered(_) => none; Failed(text) => Some(text.take(500)); }
+@uses(Delivery[Id.fresh()].write, Endpoint[endpoint].write, random.read)
+rule record(endpoint: Id[Endpoint], post: Id[posts.Post], attempt: Int, said: Text, took: Time) = {
+  if not (endpoint in Endpoint) { return; }
+  let mine = Delivery.values.filter(it.endpoint == endpoint).sort(it.seq);
+  let ok = said == "ok";
+  let streak = if ok then 0 else (mine.last.streak else 0) + 1;
   Delivery.add(
-    e.org, endpoint: e.id, seq: mine.size + 1, webhook: "deliver", event: post.text,
-    topic: TOPIC, attempt: attempt, ok: delivered(out), status: status, took: took, error: error,
-    streak: streak, at: now(),
+    Endpoint[endpoint].org,
+    endpoint: endpoint,
+    seq: mine.size + 1,
+    post: post,
+    attempt: attempt,
+    ok: ok,
+    said: said,
+    took: took,
+    streak: streak,
   );
-  if streak >= DISABLE_AFTER and e.disabled == none {
-    Endpoint[e.id].disabled = Some("{streak} consecutive failures");
+  if streak == DISABLE_AFTER {
+    Endpoint[endpoint].disabled = Some("{streak} consecutive failures");
   }
-  return streak;
 }
 
 law cap_holds(t: Trace[add | remove], org: Id[orgs.Org]) =
   t.states.all(s => s.Endpoint.values.filter(it.org == org).size <= CAP);
 
 law seq_counts_from_one(t: Trace[deliver | record], e: Id[Endpoint]) =
-  t.states.all(s => s.Delivery.values.filter(it.endpoint == e).sort(it.seq).map(it.seq) == (1..=s.Delivery.values.filter(it.endpoint == e).size).list);
+  t.states.all(s => s.Delivery.values.filter(it.endpoint == e).map(it.seq).sort(it)
+    == (1..=s.Delivery.values.filter(it.endpoint == e).size).list);
 
 @given(orgs.seeded)
-test refuses_unroutable = {
-  for u in [url"http://169.254.169.254/latest/meta-data/", url"https://10.0.0.7/hooks", url"https://[::1]/hooks", url"https://localhost/hooks"] {
+test refuses_what_only_we_could_reach = {
+  for u in [
+    url"http://hooks.example.com/",
+    url"https://169.254.169.254/",
+    url"https://10.0.0.7/",
+    url"https://[::1]/",
+    url"https://localhost/",
+  ] {
     add(orgs.ada, org: orgs.acme, url: u) -> fail UrlRefused;
   }
   assert Endpoint.size == 0;
@@ -344,58 +340,112 @@ test refuses_unroutable = {
 test eleventh_is_refused = {
   for n in 1..=CAP { add(orgs.ada, org: orgs.acme, url: HOOK); }
   add(orgs.ada, org: orgs.acme, url: HOOK) -> fail LimitReached;
-  assert Endpoint.size == CAP;
 }
 
 @given(orgs.seeded)
-test revoke = {
+test only_an_administrator_registers_and_revokes = {
+  add(orgs.bruno, org: orgs.acme, url: HOOK) -> fail Forbidden;
   let e = add(orgs.ada, org: orgs.acme, url: HOOK);
   remove(orgs.bruno, org: orgs.acme, id: e.id) -> fail Forbidden;
-  remove(orgs.mara, org: orgs.tinta, id: e.id) -> fail NotFound;
-  remove(orgs.ada, org: orgs.acme, id: e.id) -> e.id;
-  assert not (e.id in Endpoint);
-  remove(orgs.ada, org: orgs.acme, id: e.id) -> fail NotFound;
+  remove(orgs.mara, org: orgs.tinta, id: e.id) -> fail NoEndpoint;
+  remove(orgs.ada, org: orgs.acme, id: e.id);
+  remove(orgs.ada, org: orgs.acme, id: e.id) -> fail NoEndpoint;
 }
 
-@given(orgs.seeded)
-test only_an_administrator_registers = {
-  add(orgs.bruno, org: orgs.acme, url: HOOK) -> fail Forbidden;
-}
-
-@given(orgs.seeded, posts.one_published, http.reply(503))
-test streak_counts_then_resets = {
-  let e = add(orgs.ada, org: orgs.acme, url: HOOK);
-  for i in 1..=2 { deliver(posts.hello, endpoint: e.id) -> fail Unreachable; }
-  http.reply(200);
-  deliver(posts.hello, endpoint: e.id);
-  assert Delivery.values.sort(it.seq).map(it.streak) == [1, 2, 0];
-}
-
-@given(orgs.seeded, posts.one_published, http.reply(503))
+@given(orgs.seeded, http.reply(503))
 test disables_once_and_stops_sending = {
   let e = add(orgs.ada, org: orgs.acme, url: HOOK);
-  for i in 1..=DISABLE_AFTER { deliver(posts.hello, endpoint: e.id) -> fail Unreachable; }
+  let post = posts.write(orgs.acme, title: "hello");
+  for i in 1..=DISABLE_AFTER { deliver(post, endpoint: e.id) -> fail Unreachable; }
   assert Endpoint[e.id].disabled == Some("{DISABLE_AFTER} consecutive failures");
-  deliver(posts.hello, endpoint: e.id);
+  deliver(post, endpoint: e.id);
   assert http.calls.size == DISABLE_AFTER;
 }
 
-@given(orgs.seeded, posts.one_draft, http.reply(200))
-test publish_delivers_signed_to_live_endpoints = {
-  let a = add(orgs.ada, org: orgs.acme, url: HOOK);
-  let b = add(orgs.ada, org: orgs.acme, url: url"https://hooks.example.com/postly/2");
-  for i in 1..=DISABLE_AFTER { record(b.id, post: posts.hello, attempt: i, out: Failed("gone"), took: 1s); }
-  posts.publish(orgs.ada, id: posts.draft);
+@given(orgs.seeded)
+test an_outage_is_tried_through = {
+  let e = add(orgs.ada, org: orgs.acme, url: HOOK);
+  net.drop(2);
+  posts.publish(posts.write(orgs.acme, title: "hello"));
+  tasks.drain();
+  assert Delivery.values.sort(it.seq).map((it.attempt, it.streak)) == [(1, 1), (2, 2), (3, 0)];
+  assert http.calls.all(
+    it.verifies(e.secret) and it.headers["topic"] == TOPIC and it.body == "hello",
+  );
+}
+
+@given(orgs.seeded)
+test a_disabled_one_hears_nothing = {
+  let post = posts.write(orgs.acme, title: "hello");
+  let gone = add(orgs.ada, org: orgs.acme, url: url"https://hooks.example.com/postly/2");
+  add(orgs.ada, org: orgs.acme, url: HOOK);
+  for i in 1..=DISABLE_AFTER {
+    record(gone.id, post: post, attempt: i, said: "no answer", took: 1s);
+  }
+  posts.publish(post);
   tasks.drain();
   assert http.calls.map(it.url) == [HOOK];
-  assert http.calls.first.topic == TOPIC;
-  assert http.calls.first.verifies(a.secret);
-  assert http.calls.first.body.id == posts.draft;
 }
 
 @target(ultimate)
-app Webhooks(rules: [add, remove, announce, deliver], http: [add, remove]);
+app Webhooks(rules: [add, remove, announce, deliver]);
 ```
+
+It leans on two small modules of the same program, whose first lines name their files:
+
+```slg
+// postly/orgs.slg: who writes for an organisation, and who may speak for it.
+pub type Org(name: Text);
+pub type Member(org: Id[Org], admin: Bool = false);
+
+pub state members: Map[Id[Member], Member];
+
+pub const acme: Id[Org] = Id(1);
+pub const tinta: Id[Org] = Id(2);
+pub const ada: Id[Member] = Id(1);
+pub const bruno: Id[Member] = Id(2);
+pub const mara: Id[Member] = Id(3);
+
+pub fn administers(by: Id[Member], org: Id[Org]) -> Bool =
+  by in members and members[by] == Member(org, admin: true);
+
+@given(
+  members -> Map(
+    ada -> Member(acme, admin: true),
+    bruno -> Member(acme),
+    mara -> Member(tinta, admin: true),
+  ),
+)
+test seeded = {
+  assert administers(ada, org: acme)
+    and not administers(bruno, org: acme)
+    and not administers(mara, org: acme);
+}
+```
+
+```slg
+// postly/posts.slg: a post is written, and then published once.
+use web;
+use postly.orgs;
+
+pub entity Post(org: Id[orgs.Org], title: Text, live: Bool = false);
+
+pub event published(post: Id[Post]);
+
+@why("nobody reads it yet")
+@uses(Post[Id.fresh()].write, random.read)
+pub rule write(org: Id[orgs.Org], title: Text) -> Id[Post] = Post.add(org, title: title);
+
+@why("whoever listens hears of it once, and only if it is published")
+@uses(Post[id].write, published.emit)
+@guard(not Post[id].live else Published)
+pub rule publish(id: Id[Post]) = {
+  Post[id].live = true;
+  published.emit(id);
+}
+```
+
+A receiver that is down costs its own deliveries and nobody else's: one delivery is one task, with its own tries. `add` hands out the secret once, `@secret` keeps it out of everything else, and `sign:` lets the receiver tell who called. `http.is_public` reads the host as it is written; a name can lead inside all the same, which only the sender's network can refuse.
 
 ## Game movement
 
@@ -431,7 +481,7 @@ test falls_one_second = {
 
 A place is its two fields and each is moved by itself, because `+` on a record would be a second meaning of `+` that a reader has to look up ([03](03-types-and-claims.md#limits)). A thing in the world is an `Id[Entity]`, and what it is made of are the components that have a row for it, so a test gives the rows and asks for them like those of any map.
 
-`component` and `system` run ([`libs/game`](../../libs/game/README.md)); `@post`, `@within` with `per:` and `@alloc` on a system do not.
+What is noted on a system holds for each thing it is done to ([`libs/game`](../../libs/game/README.md)): `@post` and `@alloc(none)` are checked, and `@within(0.5ms, per: 10_000)` is stated: ten thousand things take no longer than that together.
 
 ## Kubernetes service
 
@@ -445,7 +495,7 @@ use infra;
 @memory(least: 256MiB, most: 512MiB)
 @ready(notice: 10s, start: 20s)
 @drain(30s)
-@slo(p99(latency) <= 200ms, availability >= 99.9%)
+@slo(availability: 99.9%, over: 30d)
 service Api(image: Text = "api", @secret db: Url, port: 1..=65_535 = 8080);
 
 network Edge = [("internet", "gateway"), ("gateway", Api.name), (Api.name, "postgres")];
@@ -460,6 +510,7 @@ test survives_node_loss = {
   clock.advance(60s);
   assert Api.failing(over: 60s) == 6.25%;
   assert Api.failing(over: 50s) == 0%;
+  assert Api.holds_slo();
 }
 
 @why("a new version of the machine: what is under way there is ended first")
@@ -479,7 +530,7 @@ What a lost node costs is easy to guess wrong. `Api.failing(over: 60s) < 0.1%` l
 
 A node that is taken away on purpose is another matter: nobody asks its pods any more, and `@drain` lets them end what they have begun. One that dies ends nothing.
 
-`@cpu` and `@memory` are said for the cluster and change nothing in a test. Refused today: `@slo`, because nothing here measures a latency, and a size as `256MiB` in a note. Without these the program runs: [`vocab-infra-cluster`](../../src/corpus/vocab-infra-cluster/shop.slg) has the same service.
+A month may bear it all the same: `@slo` promises 99.9% of thirty days, which leaves 43 minutes in which nobody is answered. Nothing here measures a latency, so none is promised. `@cpu` and `@memory` are said for the cluster and change nothing in a test.
 
 ## PID controller
 
@@ -665,6 +716,270 @@ law durable(t: Trace[put | commit | evict | crash]) =
   t.states.all(s => s.acked.all(tx => Commit(tx) in recover(s.wal.disk)));
 ```
 
+## Rate limiter: a window that slides
+
+```slg
+const MOST: Int = 5;
+const WINDOW: Time = 1min;
+
+state recent: Map[Id[Client], List[Time]];
+
+const ana: Id[Client] = Id(1);
+const bob: Id[Client] = Id(2);
+
+fn still_counts(calls: List[Time], at: Time) -> List[Time] = calls.filter(it + WINDOW > at);
+
+@why("a client that asks too often is told so, before it costs anybody anything")
+@uses(recent[by].write, clock.read)
+@guard(still_counts(recent[by] else [], at: now()).size < MOST else TooMany)
+pub rule ask(by: Id[Client]) = {
+  recent[by] = still_counts(recent[by] else [], at: now()) + [now()];
+}
+
+@why("the window slides: whichever minute somebody looks at, it has no more than five")
+law five_in_any_minute(t: Trace[ask], by: Id[Client]) = {
+  let let_in = t.steps.filter(it.event.by == by and it.reply.is(Ok(_))).map(it.at);
+  return let_in.all(end => let_in.filter(end - WINDOW < it <= end).size <= MOST);
+}
+
+@why("nothing is kept that no longer counts, or the list would grow for ever")
+law it_forgets(t: Trace[ask]) =
+  t.steps.all(s => s.reply.is(Ok(_)) implies s.after[s.event.by].size <= MOST);
+
+@given(clock.at(59s))
+test a_full_minute_begins_nothing_anew = {
+  for _ in 1..=MOST { ask(ana); }
+  ask(ana) -> fail TooMany;
+  ask(bob);
+  clock.advance(1s);
+  ask(ana) -> fail TooMany;
+  clock.advance(59s);
+  ask(ana);
+}
+```
+
+Without the line `@guard(still_counts(recent[by] else [], at: now()).size < MOST else TooMany)`, `five_in_any_minute` is false: a sixth call is let through. A counter that starts again every full minute is the usual mistake: it lets ten calls through in two seconds, five before the minute and five after it. The test begins one second before a full minute, so it finds that every time; the random traces of the law find it only with some seeds.
+
+## Shopping cart: stock that is held
+
+```slg
+type Count = Int where self >= 1;
+type Line(by: Id[User], item: Id[Item]);
+
+state stock: Map[Id[Item], Int where self >= 0];
+state carts: Map[Line, Count];
+state sold: Map[Id[Item], Count];
+
+const ana: Id[User] = Id(1);
+const bob: Id[User] = Id(2);
+const lamp: Id[Item] = Id(7);
+
+@why("what lies in a cart is nobody else's to buy")
+@uses(stock[item].write, carts[Line(by, item: item)].write)
+@guard((stock[item] else 0) >= n else SoldOut)
+pub rule put(by: Id[User], item: Id[Item], n: Count) = {
+  let line = Line(by, item: item);
+  stock[item] = stock[item] - n;
+  carts[line] = (carts[line] else 0) + n;
+}
+
+@why("what somebody puts back can be bought again")
+@uses(stock[item].write, carts[Line(by, item: item)].write)
+@guard(Line(by, item: item) in carts else NotInCart)
+pub rule put_back(by: Id[User], item: Id[Item]) = {
+  let line = Line(by, item: item);
+  stock[item] = (stock[item] else 0) + carts[line];
+  carts.remove(line);
+}
+
+@why("a cart is paid as a whole, and is empty then")
+@uses(carts.write, sold.write)
+@guard(carts.keys.any(it.by == by) else Empty)
+pub rule pay(by: Id[User]) = {
+  for e in carts.entries.filter(it.key.by == by) {
+    sold[e.key.item] = (sold[e.key.item] else 0) + e.value;
+    carts.remove(e.key);
+  }
+}
+
+@why("each lamp is on the shelf, in one cart or sold: none is lost, and none is there twice")
+law every_piece_is_somewhere(t: Trace[put | put_back | pay], item: Id[Item]) =
+  t.states
+    .map(w => (w.stock[item] else 0)
+      + (w.sold[item] else 0)
+      + w.carts.entries.filter(it.key.item == item).sum(it.value))
+    .distinct().size == 1;
+
+@given(stock -> Map(lamp -> 2))
+test the_last_two = {
+  put(ana, item: lamp, n: 2);
+  put(bob, item: lamp, n: 1) -> fail SoldOut;
+  put_back(ana, item: lamp);
+  put(bob, item: lamp, n: 1);
+  pay(bob);
+  pay(bob) -> fail Empty;
+  assert stock[lamp] == 1 and sold[lamp] == 1 and carts == Map();
+}
+```
+
+Without the line `carts.remove(line);`, `every_piece_is_somewhere` is false: what was put back is on the shelf and in the cart. The law says nothing of `put`, `put_back` or `pay`; it counts pieces, so it holds a rule that somebody adds later to the same.
+
+## Feature flag: a rollout that never takes back
+
+```slg
+state shares: Map[Text, 0..=100];
+
+@why("a user stands at the same place each time, and at another one for another flag")
+fn place(flag: Text, user: Id[User]) -> 0..=99 =
+  "{flag} {user}".bytes.fold(7, (n, b) => (n * 31 + b) mod 1_000_003) mod 100;
+
+@why("a flag that nobody knows is off")
+fn is_on(flag: Text, user: Id[User]) -> Bool = place(flag, user: user) < (shares[flag] else 0);
+
+@why("more and more users get it, and nobody loses it on the way")
+@uses(shares[flag].write)
+@guard(to > (shares[flag] else 0) else Narrower)
+pub rule widen(flag: Text, to: 0..=100) = {
+  shares[flag] = to;
+}
+
+@why("when it goes wrong it is off for everybody at once")
+@uses(shares[flag].write)
+pub rule stop(flag: Text) = {
+  shares.remove(flag);
+}
+
+law who_has_it_keeps_it(t: Trace[widen], flag: Text, user: Id[User]) =
+  t.steps.all(s => place(flag, user: user) < (s.before.shares[flag] else 0) implies
+    place(flag, user: user) < (s.after.shares[flag] else 0));
+
+test a_tenth_and_then_everybody = {
+  widen("dark", to: 10);
+  assert (1..=1000).filter(is_on("dark", user: Id(it))).size in 80..=120;
+  widen("dark", to: 5) -> fail Narrower;
+  widen("dark", to: 100);
+  assert (1..=1000).all(is_on("dark", user: Id(it))) and not is_on("light", user: Id(1));
+  stop("dark");
+  assert not is_on("dark", user: Id(1));
+}
+```
+
+Without the line `@guard(to > (shares[flag] else 0) else Narrower)`, `who_has_it_keeps_it` is false. Drawing a random number for each request, as in `random.int(0..=99) < 10`, gives a tenth of the requests the new page and every user both: `place` is a function of the user, and the law could not be written of the other.
+
+## Audit log: a change shows
+
+```slg
+type Entry(who: Id[User], did: Text, before: Int);
+
+state log: List[Entry];
+
+const ana: Id[User] = Id(1);
+
+@why("a mark of an entry and, by its `before`, of all that stand before it")
+fn mark(e: Entry) -> Int =
+  "{e}".bytes.fold(1, (n, b) => (n * 257 + b) mod 2_305_843_009_213_693_951);
+
+fn mark_of(entries: List[Entry]) -> Int = if entries == [] then 0 else mark(entries.last);
+
+fn with_next(entries: List[Entry], who: Id[User], did: Text) -> List[Entry] =
+  entries + [Entry(who, did: did, before: mark_of(entries))];
+
+@why("what was done is written down once; the mark is given to somebody who does not keep the log")
+@uses(log.write)
+pub rule note(by: Id[User], did: Text) -> Int = {
+  log = with_next(log, who: by, did: did);
+  return mark_of(log);
+}
+
+@why("whether this is the log that had this mark")
+fn is_whole(entries: List[Entry], seal: Int) -> Bool = {
+  if mark_of(entries) != seal { return false; }
+  return (0..<entries.size).all(i => entries[i].before == mark_of(entries.take(i)));
+}
+
+@why("an entry stays as it is and where it is, whichever rule comes")
+law nothing_is_changed(t: Trace[log]) =
+  t.steps.all(s => s.after.log.take(s.before.log.size) == s.before.log);
+
+@why("whoever changes an entry behind our back is found out by the mark of the last one")
+law a_change_shows(all: List[Text], at: 0..=9, did: Text) = {
+  let kept = all.fold([], (entries, x) => with_next(entries, who: ana, did: x));
+  let changed = kept.take(at) + kept.drop(at).take(1).map(it.with(did: did)) + kept.drop(at + 1);
+  return changed == kept or not is_whole(changed, seal: mark_of(kept));
+}
+
+test one_that_is_missing_shows = {
+  note(ana, did: "took 10 out");
+  let seal = note(ana, did: "locked up");
+  assert is_whole(log, seal: seal) and not is_whole(log.drop(1), seal: seal);
+}
+```
+
+Without the line `if mark_of(entries) != seal { return false; }`, `a_change_shows` is false: nothing stands behind the last entry, so only the mark that somebody else keeps can tell. `mark` finds a mistake and a careless hand. Whoever means harm can work out a text with the same mark; against them it has to be a hash made for that, as SHA-256, which a program reaches as `foreign`.
+
+## Leader lease: one at a time
+
+```slg
+const LEASE: Time = 10s;
+
+@why("who leads, from when and until when: whoever has not heard more stops by itself at `until`")
+type Lease(node: Id[Node], since: Time, until: Time);
+
+state lease: Lease = Lease(Id(0), since: 0s, until: 0s);
+state told: Map[Id[Node], Lease];
+
+const a: Id[Node] = Id(1);
+const b: Id[Node] = Id(2);
+
+@why("only when the lease of the last one is over, whether that one has gone or only cannot be heard")
+@uses(lease.write, told[node].write, clock.read)
+@guard(now() >= lease.until else Led)
+pub rule stand(node: Id[Node]) = {
+  lease = Lease(node, since: now(), until: now() + LEASE);
+  told[node] = lease;
+}
+
+@why("whoever leads goes on, if it asks in time")
+@uses(lease.write, told[node].write, clock.read)
+@guard(lease.node == node and lease.since <= now() < lease.until else Over)
+pub rule renew(node: Id[Node]) = {
+  lease.until = now() + LEASE;
+  told[node] = lease;
+}
+
+@why("nobody has to wait for a node that says it goes")
+@uses(lease.write, told[node].write, clock.read)
+@guard(lease.node == node and lease.since <= now() < lease.until else Over)
+pub rule resign(node: Id[Node]) = {
+  lease.until = now();
+  told.remove(node);
+}
+
+law it_ends_after_it_began(t: Trace[stand | renew | resign]) =
+  t.states.all(w => w.lease.since <= w.lease.until);
+
+@why("what a node was told before is over when the next one begins, so no two lead at once")
+law one_at_a_time(t: Trace[stand | renew | resign]) =
+  t.states.all(w => w.told.values.all(it == w.lease or it.until <= w.lease.since));
+
+@given(clock.at(0s))
+test the_next_one_waits_for_the_end = {
+  stand(a);
+  stand(b) -> fail Led;
+  clock.advance(9s);
+  renew(a);
+  clock.advance(9s);
+  stand(b) -> fail Led;
+  clock.advance(1s);
+  stand(b);
+  renew(a) -> fail Over;
+  resign(b);
+  stand(a);
+}
+```
+
+Without the line `@guard(now() >= lease.until else Led)`, `one_at_a_time` is false: a second node leads while the first still believes it does. `told` is what each node knows by itself, so the law is about nodes that hear nothing any more. It takes the clocks of all of them to run alike; where they do not, what the leader writes needs a [fence](15-domain-tour.md#distributed-a-lease-with-fencing).
+
 ## Limits
 
-All designer-written. But for the PID controller none has run as it stands, so an example may hold a logic error that a test would find at once. The page's search and insert are holes. The PID gains were picked with a throwaway Python simulation of the plant that is not in this repo; the controller, the motor and the laws are the corpus program [`vocab-control`](../../src/corpus/vocab-control/runs.slg), where the laws are `sampled`.
+All designer-written. What [`green.txt`](../../scripts/programs/green.txt) names passes its own tests and laws on the engine, as it stands here; a law is `sampled`, which finds bugs and proves nothing. One that it does not name may hold a logic error that a test would find at once. Of a line that is said to be missed, the gate tries that one line and no other bug. The page's search and insert are holes. The PID gains were picked with a throwaway Python simulation of the plant that is not in this repo; the controller, the motor and the laws are the corpus program [`vocab-control`](../../src/corpus/vocab-control/runs.slg), where the laws are `sampled`.

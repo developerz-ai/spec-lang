@@ -14,12 +14,14 @@
 //! |---|---|
 //! | `expr.rs` `pattern.rs` | expressions; patterns |
 //! | `stmt.rs` `place.rs` | statements and loops; writes |
-//! | `call.rs` | calls of functions and rules, unfolded |
+//! | `call.rs` | calls of functions and rules, unfolded; `@pre` and `@post` |
+//! | `law.rs` | a step of a trace, and what a law says of it |
 //! | `types.rs` | that a value is of a declared type |
 //! | `prim.rs` `number.rs` `list.rs` | the operations |
 
 mod call;
 mod expr;
+pub mod law;
 mod list;
 mod number;
 mod pattern;
@@ -44,7 +46,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 /// The version of the encoding, part of every `proven` row as `encode@VERSION`.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 /// How many calls may be unfolded for one declaration.
 const UNFOLD: u32 = 400;
@@ -81,6 +83,11 @@ pub(crate) enum Sv<'l> {
     Fun(Rc<Fun<'l>>),
     /// A function that is one of several.
     SomeFun,
+    /// What only a law looks at: a world, by state; a step; its call; its reply, with the type that has.
+    World(Rc<[TermId]>),
+    Step(Rc<law::Seen>),
+    Event(Rc<law::Event>),
+    Reply(TermId, Rc<LTy>),
     /// Nothing comes here.
     Dead,
 }
@@ -99,8 +106,9 @@ pub(crate) struct Local<'l> {
     check: Option<&'l DTy>,
 }
 
-/// Where a body stands, on every path at once.
-#[derive(Clone, Debug)]
+/// Where a body stands, on every path at once. Nothing copies one whole: of a body of many calls each would copy the ways
+/// out of all those before it.
+#[derive(Debug)]
 pub(crate) struct Flow<'l> {
     /// When the code still runs here, given that it came into the branch it is in.
     live: TermId,
@@ -112,8 +120,23 @@ pub(crate) struct Flow<'l> {
     returns: Vec<Left<'l>>,
 }
 
+impl<'l> Flow<'l> {
+    /// A flow at the same place, without a way out yet.
+    fn place(&self) -> Flow<'l> {
+        let (locals, world) = (self.locals.clone(), self.world.clone());
+        Flow { live: self.live, locals, world, fails: Vec::new(), returns: Vec::new() }
+    }
+
+    /// Goes on where `end` stands, which began at this place. Its ways out come after those there are.
+    fn go_on(&mut self, end: Flow<'l>) {
+        (self.live, self.locals, self.world) = (end.live, end.locals, end.world);
+        self.fails.extend(end.fails);
+        self.returns.extend(end.returns);
+    }
+}
+
 /// One way out of a body.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub(crate) struct Left<'l> {
     when: TermId,
     /// The failure, or what is returned.
@@ -198,6 +221,8 @@ pub struct Encoder<'l> {
     calls: Vec<Callee>,
     /// Whose defaults are worked out around here.
     defaults: Vec<Callee>,
+    /// Whose contracts are.
+    asking: Vec<Callee>,
     unfolded: u32,
     /// How many entries of the log are what is known of the states at the start.
     of_states: usize,
@@ -262,6 +287,7 @@ impl<'l> Encoder<'l> {
             under: Vec::new(),
             calls: Vec::new(),
             defaults: Vec::new(),
+            asking: Vec::new(),
             unfolded: 0,
             of_states: 0,
             own: true,
@@ -379,8 +405,7 @@ impl<'l> Encoder<'l> {
     fn outcome(&mut self, mut fl: Flow<'l>, value: Sv<'l>) -> R<Outcome> {
         let gives = fl.live;
         let value = match value {
-            Sv::Dead => None,
-            Sv::Fun(_) | Sv::SomeFun => None,
+            Sv::Dead | Sv::Fun(_) | Sv::SomeFun => None,
             v => Some(self.term(&v)?),
         };
         let fails = std::mem::take(&mut fl.fails);
@@ -469,6 +494,11 @@ impl<'l> Encoder<'l> {
         if self.asked.is_some() {
             return Err(Gone::Lost { span: None, what: "a value nothing is known of, in a claim".into() });
         }
+        self.chosen(sort)
+    }
+
+    /// A value that the terms do not work out, of which facts will be stated.
+    fn chosen(&mut self, sort: SortId) -> R {
         self.unknowns += 1;
         self.some(sort)
     }
@@ -508,6 +538,10 @@ impl<'l> Encoder<'l> {
             Sv::T(t) => Ok(*t),
             Sv::View(view) => self.list_of(view),
             Sv::Fun(_) | Sv::SomeFun => Err(Gone::Lost { span: None, what: "a function kept as a value".into() }),
+            Sv::Reply(t, _) => Ok(*t),
+            Sv::World(_) | Sv::Step(_) | Sv::Event(_) => {
+                Err(Gone::Lost { span: None, what: "a part of a trace kept as a value".into() })
+            }
             Sv::Dead => Err(Gone::Lost { span: None, what: "a value of code that never runs".into() }),
         }
     }
@@ -565,7 +599,7 @@ impl<'l> Encoder<'l> {
         let entry = self.terms.and(&[fl.live, when])?;
         self.path.push(entry);
         let live = if entry == Terms::FALSE { Terms::FALSE } else { Terms::TRUE };
-        Ok(Flow { live, locals: fl.locals.clone(), world: fl.world.clone(), fails: Vec::new(), returns: Vec::new() })
+        Ok(Flow { live, ..fl.place() })
     }
 
     /// Ends a branch: its ways out are ways out of what is around it.
@@ -634,6 +668,16 @@ impl<'l> Encoder<'l> {
             (Sv::Fun(x), Sv::Fun(y)) if Rc::ptr_eq(x, y) => Ok(a),
             (Sv::View(x), Sv::View(y)) if Rc::ptr_eq(x, y) => Ok(a),
             (Sv::Fun(_) | Sv::SomeFun, _) | (_, Sv::Fun(_) | Sv::SomeFun) => Ok(Sv::SomeFun),
+            // Each is one place of a trace, and nothing is written to it.
+            (Sv::Step(x), Sv::Step(y)) if Rc::ptr_eq(x, y) => Ok(a),
+            (Sv::Event(x), Sv::Event(y)) if Rc::ptr_eq(x, y) => Ok(a),
+            (Sv::Reply(x, ty), Sv::Reply(y, _)) => Ok(Sv::Reply(self.terms.ite(when, *x, *y)?, ty.clone())),
+            (Sv::World(x), Sv::World(y)) if x == y => Ok(a),
+            (Sv::World(x), Sv::World(y)) => {
+                let both: Vec<(TermId, TermId)> = x.iter().copied().zip(y.iter().copied()).collect();
+                let each = both.into_iter().map(|(x, y)| self.terms.ite(when, x, y)).collect::<Result<Vec<_>, _>>()?;
+                Ok(Sv::World(each.into()))
+            }
             _ => {
                 let (x, y) = (self.term(&a)?, self.term(&b)?);
                 Ok(Sv::T(self.terms.ite(when, x, y)?))

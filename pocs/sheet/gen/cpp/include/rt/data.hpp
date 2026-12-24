@@ -2,8 +2,10 @@
 // A value of any declared type as a library's runtime sees it: the shape without the C++ type. An app's
 // generated code turns its own types into Data and back; a library (arguments, a store, a script) works on
 // Data and on the descriptions in rt/meta.hpp, and so knows no program.
-#pragma once
+#ifndef RT_DATA_HPP
+#define RT_DATA_HPP
 
+#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -82,6 +84,9 @@ class Data {
   Held held_;
 };
 
+// Stops E-TYPE-MISMATCH: a value has another shape than the wanted one.
+[[noreturn]] void mismatch(const char* wanted);
+
 // ---- the built-in types as Data and back; a generated type brings its own pair ----
 
 Data to_data(Unit);
@@ -121,9 +126,14 @@ void from_data(const Data& data, std::tuple<Ts...>& value);
 // Data of the right shape as a `T`.
 template <class T>
 T from(const Data& data) {
-  T value{};
-  from_data(data, value);
-  return value;
+  if constexpr (std::is_default_constructible_v<T>) {
+    T value{};
+    from_data(data, value);
+    return value;
+  } else {
+    // What a step of a task gave: no store has one.
+    stop("E-RUNTIME", "a value that has no data");
+  }
 }
 
 template <class T>
@@ -193,3 +203,5 @@ void from_data(const Data& data, std::tuple<Ts...>& value) {
 }
 
 }  // namespace rt
+
+#endif  // RT_DATA_HPP

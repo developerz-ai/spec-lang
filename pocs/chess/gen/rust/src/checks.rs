@@ -1954,13 +1954,16 @@ pub static TESTS: &[TestDecl<Machine>] = &[
 pub static LAWS: &[LawDecl<Machine>] = &[
     LawDecl {
         name: "chess.laws.an_ended_game_takes_no_move",
+        given: &[],
         traced: &[17, 18],
         start: &[17, 18],
         whole_decides: true,
+        ahead: false,
         starts_under: &[],
         binds_stored: false,
         has_params: false,
         compares: None,
+        planned: None,
         mentions: Mentions {
             ints: &[
                 -2,

@@ -10,7 +10,7 @@ use spec_lang_ir::{ConstId, FnId, ModuleId, RuleId, RuleKind, TypeId};
 use spec_lang_lir::facts::{Callee, Commit};
 use spec_lang_lir::node::{Expr, ExprKind};
 use spec_lang_lir::{
-    Body, ClaimId, DTy, Field, Guard, GuardKind, Info, LTy, Law, Lir, Param, Rule, Test, TypeDef, Variant, walk,
+    Body, ClaimId, Contract, DTy, Field, Guard, Info, LTy, Law, Lir, Param, Rule, Test, TypeDef, Variant, walk,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -116,51 +116,62 @@ fn prologue(fx: &mut Fx<'_, '_>, params: &[Param], body: &Body, decl: &str) -> V
     out
 }
 
-/// The body, then the result checked.
-fn body(
-    fx: &mut Fx<'_, '_>,
-    info: &Info,
-    params: &[Param],
-    body: &Body,
-    result: &LTy,
-    check: Option<&DTy>,
-) -> Vec<String> {
-    let mut out = Vec::new();
+/// What the result of a declaration has to be.
+#[derive(Clone, Copy)]
+struct Gives<'d> {
+    ty: &'d LTy,
+    check: Option<&'d DTy>,
+    post: &'d [Contract],
+}
+
+impl Gives<'_> {
+    /// `value`, then what is asked of it under the name `result`; `None` when nothing is.
+    fn held(self, fx: &mut Fx<'_, '_>, info: &Info, value: &str) -> Option<Vec<String>> {
+        let mut asked: Vec<String> = Vec::new();
+        asked.extend(self.check.and_then(|d| fx.check(d, "result", &format!("the result of {}", info.qualified))));
+        asked.extend(fx.post(info, self.post));
+        if asked.is_empty() {
+            return None;
+        }
+        let is_named = *self.ty != LTy::Unit || asked.iter().any(|line| crate::code::uses(line, "result"));
+        let (value, end) = match is_named {
+            true => (format!("let result: {} = {value};", fx.ty(self.ty)), "Ok(result)"),
+            false => (format!("{value};"), "Ok(())"),
+        };
+        Some([value].into_iter().chain(asked).chain([end.to_string()]).collect())
+    }
+}
+
+/// The body, then what is asked of the result.
+fn body(fx: &mut Fx<'_, '_>, info: &Info, params: &[Param], body: &Body, gives: Gives<'_>) -> Vec<String> {
     let e = match body {
         Body::Extern(x) => {
             let sep = if x.library.is_empty() { "" } else { "#" };
             let written = format!("foreign {} \"{}{sep}{}\"", x.lang, x.library, x.symbol);
-            if fx.cx.mode == Mode::App {
-                let names = names::params(params);
-                let given = crate::app::extern_call(fx, x, result, &names);
-                out.push(given.call);
-                match check.and_then(|d| fx.check(d, "result", &format!("the result of {}", info.qualified))) {
-                    Some(held) => out.extend([format!("let result = {}?;", given.value), held, "Ok(result)".into()]),
-                    None => out.push(given.value),
-                }
-            } else {
-                out.push(format!("Err(rt::foreign({:?}, {written:?}))", info.qualified));
+            if fx.cx.mode != Mode::App {
+                return vec![format!("Err(rt::foreign({:?}, {written:?}))", info.qualified)];
             }
-            return out;
+            let given = crate::app::extern_call(fx, x, gives.ty, &names::params(params));
+            let held = gives.held(fx, info, &format!("{}?", given.value));
+            return [given.call].into_iter().chain(held.unwrap_or_else(|| vec![given.value])).collect();
         }
         // The `fn`s of a generic declaration are its instances.
-        Body::Template => return out,
+        Body::Template => return Vec::new(),
         Body::Expr(e) | Body::Machine(e) => e,
     };
-    match (&e.kind, check.filter(|d| !fx.cx.trivial(d))) {
-        (_, Some(check)) => {
-            let v = match &e.kind {
-                ExprKind::Block(b) => fx.block_value(b),
-                _ => fx.value(e),
-            };
-            out.extend(v.pre.iter().cloned());
-            out.push(format!("let result: {} = {};", fx.ty(result), v.text));
-            out.extend(fx.check(check, "result", &format!("the result of {}", info.qualified)));
-            out.push("Ok(result)".into());
-        }
-        _ => out.extend(value_lines(fx, e, result)),
+    let is_asked = gives.check.is_some_and(|d| !fx.cx.trivial(d)) || !gives.post.is_empty();
+    // One that never gives anything is never asked about it.
+    if !is_asked || e.ty == LTy::Never {
+        return value_lines(fx, e, gives.ty);
     }
-    out
+    let v = match &e.kind {
+        ExprKind::Block(b) => fx.block_value(b),
+        _ => fx.value(e),
+    };
+    match gives.held(fx, info, &v.text) {
+        Some(lines) => v.pre.into_iter().chain(lines).collect(),
+        None => value_lines(fx, e, gives.ty),
+    }
 }
 
 /// What a function has that gives the value of `e`, a `result`.
@@ -427,6 +438,15 @@ fn asked(guards: &[Guard]) -> impl Iterator<Item = &Expr> {
     guards.iter().flat_map(|g| std::iter::once(&g.cond).chain(&g.error.args))
 }
 
+/// The expressions of the contracts.
+fn promised<'e>(
+    pre: &'e [Contract],
+    olds: &'e [(String, Expr)],
+    post: &'e [Contract],
+) -> impl Iterator<Item = &'e Expr> {
+    pre.iter().chain(post).map(|c| &c.cond).chain(olds.iter().map(|(_, e)| e))
+}
+
 /// A guard: false, or a failure while it is asked, refuses with its error, whose data is computed only then.
 pub fn guard(fx: &mut Fx<'_, '_>, g: &Guard) -> String {
     let c = fx.value(&g.cond);
@@ -465,7 +485,7 @@ fn memo(fx: &mut Fx<'_, '_>, info: &Info, params: &[Param], result: &LTy, size: 
 fn fn_item(cx: &mut Cx<'_>, module: ModuleId, id: FnId) -> String {
     let f = cx.lir.func(id);
     let m = cx.fn_m(id);
-    let exprs = expressions(&f.params, asked(&f.guards), &f.body);
+    let exprs = expressions(&f.params, asked(&f.guards).chain(promised(&f.pre, &f.olds, &f.post)), &f.body);
     let head = heading(cx, &f.info, "Fn");
     let lent = cx.lent_by(&f.params, &f.body);
     let params = with_machine(m, sig(cx, &f.params, &lent, Some(module)));
@@ -476,7 +496,11 @@ fn fn_item(cx: &mut Cx<'_>, module: ModuleId, id: FnId) -> String {
     let mut lines = Vec::from_iter(nested);
     lines.extend(prologue(&mut fx, &f.params, &f.body, &f.info.qualified));
     lines.extend(f.guards.iter().map(|g| guard(&mut fx, g)));
-    let steps = body(&mut fx, &f.info, &f.params, &f.body, &f.result, f.asks());
+    lines.extend(fx.pre(&f.info, &f.pre, None));
+    let gives = Gives { ty: &f.result, check: f.asks(), post: &f.post };
+    let body = body(&mut fx, &f.info, &f.params, &f.body, gives);
+    let mut steps = fx.olds(&f.info, &f.olds, &body);
+    steps.extend(body);
     lines.extend(match f.memo {
         Some(size) => memo(&mut fx, &f.info, &f.params, &f.result, size, &steps.join(" ")),
         None => steps,
@@ -486,7 +510,7 @@ fn fn_item(cx: &mut Cx<'_>, module: ModuleId, id: FnId) -> String {
 
 fn rule_item(cx: &mut Cx<'_>, module: ModuleId, id: RuleId) -> String {
     let r = cx.lir.rule(id);
-    let exprs = expressions(&r.params, asked(&r.guards), &r.body);
+    let exprs = expressions(&r.params, asked(&r.guards).chain(promised(&r.pre, &r.olds, &r.post)), &r.body);
     let head = heading(cx, &r.info, "Rule");
     let commit = cx.facts.commit(id);
     let lent = cx.lent_by(&r.params, &r.body);
@@ -501,10 +525,14 @@ fn rule_item(cx: &mut Cx<'_>, module: ModuleId, id: RuleId) -> String {
     }
     let mut lines = Vec::from_iter(nested);
     lines.extend(prologue(&mut fx, &r.params, &r.body, &r.info.qualified));
-    for kind in [GuardKind::Access, GuardKind::Edge, GuardKind::Guard] {
-        lines.extend(r.guards.iter().filter(|g| g.kind == kind).map(|g| guard(&mut fx, g)));
-    }
-    lines.extend(body(&mut fx, &r.info, &r.params, &r.body, &r.result, r.asks()));
+    let (first, then) = r.around_pre();
+    lines.extend(first.iter().map(|g| guard(&mut fx, g)));
+    lines.extend(fx.pre(&r.info, &r.pre, crate::drawn::drawn_as(fx.cx.lir, id)));
+    lines.extend(then.iter().map(|g| guard(&mut fx, g)));
+    let gives = Gives { ty: &r.result, check: r.asks(), post: &r.post };
+    let body = body(&mut fx, &r.info, &r.params, &r.body, gives);
+    lines.extend(fx.olds(&r.info, &r.olds, &body));
+    lines.extend(body);
     let (says, text) = match is_task {
         true => ("A pass over a run of it: each step it makes is one atomic step (`rt::task`).", lines.join(" ")),
         false => step(commit, &lines.join(" ")),
@@ -541,7 +569,8 @@ fn test_item(cx: &mut Cx<'_>, module: ModuleId, t: &Test) -> String {
     lines.extend(prologue(&mut fx, &t.params, &steps, &t.info.qualified));
     let named = t.params.iter().zip(names::params(&t.params));
     lines.extend(named.map(|(p, name)| format!("rt::digest::value({:?}, &{name});", p.name)));
-    lines.extend(body(&mut fx, &t.info, &t.params, &steps, &t.result, t.result_check.as_ref()));
+    let gives = Gives { ty: &t.result, check: t.result_check.as_ref(), post: &[] };
+    lines.extend(body(&mut fx, &t.info, &t.params, &steps, gives));
     function(&head, &ident(&t.info.name), &params, &ret, &lines.join(" "))
 }
 
@@ -569,7 +598,7 @@ pub fn module_file(cx: &mut Cx<'_>, module: ModuleId) -> String {
         let item = fn_item(cx, module, FnId(i));
         out.push(cx.marked("fn", &f.info, &item));
     }
-    let printed = |i: u32, r: &Rule| here(&r.info) && !crate::kernel::is_idle(lir, RuleId(i));
+    let printed = |i: u32, r: &Rule| here(&r.info) && !r.is_generic() && !crate::kernel::is_idle(lir, RuleId(i));
     for (i, r) in (0..).zip(&lir.rules).filter(|(i, r)| printed(*i, r)) {
         let item = rule_item(cx, module, RuleId(i));
         out.push(cx.marked("rule", &r.info, &item));

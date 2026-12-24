@@ -1,0 +1,3 @@
+// `@tenant` names a field of the record it stands on, and `of:` a `fn` that gives the set of whoever's rows a caller may have.
+@tenant(org) //~ E-NOTE-ARG
+type Note(owner: Id[User], text: Text);

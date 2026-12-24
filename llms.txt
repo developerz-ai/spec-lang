@@ -1,0 +1,43 @@
+# spec-lang
+
+> A programming language for AI authors: write rules, tests and laws, see what breaks them before anything is built, and let the compiler print the software. One binary, `spec-lang`, parses, checks and tests a program in memory, edits it by the names of its parts, and prints it as Rust, TypeScript, Ruby and C++. Source files end in `.slg`. Nothing here is in your training data under this name: read the card before you write.
+
+The order below is the order to read in. A size is that of the file, about four bytes to a token. With the binary alone, `spec-lang explain language` prints the ten lessons at once, `spec-lang explain <word>` one word with a program, and `spec-lang mcp` serves the tools below to a model.
+
+## To write a program
+
+- [The language card](docs/idea/01-language-card.md): the whole language on one page; it wins over every other page (24 kB)
+- [The ten lessons](docs/learn/README.md): small programs, from a function to a law that finds what nobody asked (3 kB)
+- [What runs](docs/idea/README.md): each form of the card, whether it runs today, and the program that shows it; what does not run is refused as `E-UNSUPPORTED` (24 kB)
+- [The core library](docs/idea/28-standard-library.md): every name with its signature (23 kB)
+- [Program structure](docs/idea/26-program-structure.md): modules, who owns a state, apps (11 kB)
+- [Libraries](libs/README.md): what `use web;`, `use cli;` and the others bring (7 kB)
+- [Diagnostic codes](src/crates/diag/codes.md): what each means; `spec-lang explain <CODE>` shows a wrong program and a right one (18 kB)
+
+## To use the tool
+
+- [The toolchain](src/README.md): every command with its options, the reply of `--json`, editing by name, the MCP tools. Long: search it for the command you need (114 kB)
+- [Editors](https://raw.githubusercontent.com/developerz-ai/spec-lang/main/editors/README.md): the language server, VS Code, Neovim, Helix (15 kB)
+- [Stability](docs/STABILITY.md): what a version promises, and what may move (4 kB)
+
+## To work on this repository
+
+- [AGENTS.md](https://raw.githubusercontent.com/developerz-ai/spec-lang/main/CLAUDE.md): the rules, the map and the commands (7 kB)
+- [Contributing](https://raw.githubusercontent.com/developerz-ai/spec-lang/main/CONTRIBUTING.md): from a clone to a merged change (5 kB)
+- [The rules of the toolchain](src/CLAUDE.md): and which file holds what (7 kB)
+- [The grammar](docs/idea/25-grammar.md): as the parser and the reference checker read it (3 kB)
+- [The type rules](docs/idea/30-type-rules.md): typing, effects and evaluation (36 kB)
+- [Decisions](docs/decisions/README.md): what was chosen, what was turned away, when to ask again (1 kB)
+
+## To judge the idea
+
+- [Thesis](docs/idea/00-thesis.md): why it exists, where it fits and where not, what would prove it wrong (12 kB)
+- [Experiments](docs/idea/19-density-and-experiments.md): what is measured so far, what is not, and the results that end the project (13 kB)
+- [Prior art](docs/idea/18-prior-art.md): who tried, and what happened (13 kB)
+- [Risks](docs/idea/21-risks.md): how it dies, with a trip-wire each (3 kB)
+
+## Optional
+
+- [Whole programs](docs/idea/24-examples.md): seats, webhooks, a page allocator; some use forms that do not run yet (35 kB)
+- [Proofs of concept](docs/pocs/README.md): chess, a spreadsheet, a shared text, Raft, a drone, a 3D game, each printed in four languages (5 kB)
+- [Vocabularies](docs/idea/09-vocabularies.md): how to write words of your own, a `kind`, a `note`, a `handler` (20 kB)

@@ -8,7 +8,7 @@
 
 **Rejected.** *A function from a declaration to a list of declarations*, `kind entity(..) -> List[Decl] = expand_entity`: a declaration as a value is nested constructors, which is what a model writes worst; loading a program would need the engine, and the engine a loaded program. *Text with holes*, as code generators have it: no name knows where it belongs, and an error points into text nobody wrote. *Names made unique by a counter*: a part would be called otherwise after an edit elsewhere; a part is `Taken.status`, by its role.
 
-**Cost accepted.** A kind that needs a computation, a table built from a grammar for one, has no form here and is a meaning of the toolchain (`foreign expand`) or is not a kind. A template is checked at each use, not once. A local of a template and one of a use cannot have one name in one body: `E-UNSUPPORTED`.
+**Cost accepted.** A kind that needs a computation, a table built from a grammar for one, has no form here and is a meaning of the toolchain (`foreign expand`) or is not a kind. A template is checked at each use, not once. A template and a use of it do not see each other's locals, so both may have one name; a parameter that both name is `E-NAME-AMBIG`.
 
 **Revisit when** a library needs a second meaning of the toolchain that serves only itself.
 

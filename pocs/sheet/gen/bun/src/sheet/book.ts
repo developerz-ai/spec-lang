@@ -54,7 +54,7 @@ export const Move: rt.SumType<Move> = rt.oneOf<Move>("sheet.book.Move", () => [
 
 /** fn reads (sheet/book.slg:32): what a formula reads; anything else reads nothing */
 export function reads(c: rt.Option<content.Content>): rt.OrdSet<cell.Block> {
-  let found: rt.OrdSet<cell.Block> = rt.check(rt.set(cell.Block), rt.OrdSet.empty(cell.Block));
+  let found: rt.OrdSet<cell.Block> = rt.OrdSet.empty(cell.Block);
   for (const b of blocks(c)) {
     found = found.insert(b);
   }
@@ -132,7 +132,7 @@ export function readBy(w: World, at: cell.Cell, wide: readonly cell.Block[]): rt
 /** fn set_of (sheet/book.slg:90) */
 export function setOf(those: readonly cell.Cell[]): rt.OrdSet<cell.Cell> {
   rt.check(rt.list(cell.Cell), those, "argument `those`");
-  let found: rt.OrdSet<cell.Cell> = rt.check(rt.set(cell.Cell), rt.OrdSet.empty(cell.Cell));
+  let found: rt.OrdSet<cell.Cell> = rt.OrdSet.empty(cell.Cell);
   for (const at of those) {
     found = found.insert(at);
   }
@@ -144,10 +144,7 @@ export function circles(
   waiting: rt.OrdSet<cell.Cell>,
   feeds: rt.OrdMap<cell.Cell, rt.OrdSet<cell.Cell>>,
 ): rt.OrdMap<cell.Cell, readonly cell.Cell[]> {
-  let readsOf: rt.OrdMap<cell.Cell, rt.OrdSet<cell.Cell>> = rt.check(
-    rt.map(cell.Cell, rt.set(cell.Cell)),
-    rt.OrdMap.empty<cell.Cell, rt.OrdSet<cell.Cell>>(cell.Cell),
-  );
+  let readsOf: rt.OrdMap<cell.Cell, rt.OrdSet<cell.Cell>> = rt.OrdMap.empty<cell.Cell, rt.OrdSet<cell.Cell>>(cell.Cell);
   for (const from of waiting.list()) {
     for (const to of feeds
       .at(from)
@@ -159,13 +156,10 @@ export function circles(
       );
     }
   }
-  let found: rt.OrdMap<cell.Cell, readonly cell.Cell[]> = rt.check(
-    rt.map(cell.Cell, rt.list(cell.Cell)),
-    rt.OrdMap.empty<cell.Cell, readonly cell.Cell[]>(cell.Cell),
-  );
+  let found: rt.OrdMap<cell.Cell, readonly cell.Cell[]> = rt.OrdMap.empty<cell.Cell, readonly cell.Cell[]>(cell.Cell);
   for (const at of waiting.list()) {
     const way = circle.through(at, readsOf);
-    if (BigInt(way.length) > 0n) {
+    if (way.length > 0) {
       found = found.set(at, way);
     }
   }
@@ -176,18 +170,12 @@ export function circles(
 export function plan(w: World, changed: readonly cell.Cell[]): Plan {
   rt.check(rt.list(cell.Cell), changed, "argument `changed`");
   const wide = w.readers.keys().filter((it: cell.Block) => cell.sizeOf(it) > 1n);
-  let feeds: rt.OrdMap<cell.Cell, rt.OrdSet<cell.Cell>> = rt.check(
-    rt.map(cell.Cell, rt.set(cell.Cell)),
-    rt.OrdMap.empty<cell.Cell, rt.OrdSet<cell.Cell>>(cell.Cell),
-  );
-  let waits: rt.OrdMap<cell.Cell, bigint> = rt.check(
-    rt.map(cell.Cell, rt.int),
-    rt.OrdMap.empty<cell.Cell, bigint>(cell.Cell),
-  );
+  let feeds: rt.OrdMap<cell.Cell, rt.OrdSet<cell.Cell>> = rt.OrdMap.empty<cell.Cell, rt.OrdSet<cell.Cell>>(cell.Cell);
+  let waits: rt.OrdMap<cell.Cell, bigint> = rt.OrdMap.empty<cell.Cell, bigint>(cell.Cell);
   let front: readonly cell.Cell[] = changed;
-  while (BigInt(front.length) > 0n) {
+  while (front.length > 0) {
     rt.turn();
-    let next: rt.OrdSet<cell.Cell> = rt.check(rt.set(cell.Cell), rt.OrdSet.empty(cell.Cell));
+    let next: rt.OrdSet<cell.Cell> = rt.OrdSet.empty(cell.Cell);
     for (const at of front) {
       feeds = feeds.set(at, readBy(w, at, wide));
       for (const reader2 of feeds.at(at).list()) {
@@ -216,17 +204,16 @@ export function plan(w: World, changed: readonly cell.Cell[]): Plan {
 
 /** fn step_of (sheet/book.slg:173): what a move writes: the step it makes, the last one the other way round, or the last one taken back */
 export function stepOf(w: World, m: Move): rt.OrdMap<cell.Cell, Change> {
-  if (m.kind === "Do") {
-    const step = m.step;
-    return step;
+  switch (m.kind) {
+    case "Do": {
+      const step = m.step;
+      return step;
+    }
+    case "Back":
+      return turned(rt.last(w.past));
+    case "Again":
+      return rt.last(w.future);
   }
-  if (m.kind === "Back") {
-    return turned(rt.last(w.past));
-  }
-  if (m.kind === "Again") {
-    return rt.last(w.future);
-  }
-  return rt.noMatch();
 }
 
 /** fn turned (sheet/book.slg:181) */
@@ -263,9 +250,8 @@ export function moved(c: content.Content, how: shift.Shift): content.Content {
 
 /** fn shifted (sheet/book.slg:264) */
 export function shifted(w: World, how: shift.Shift): rt.OrdMap<cell.Cell, rt.Option<content.Content>> {
-  let now: rt.OrdMap<cell.Cell, rt.Option<content.Content>> = rt.check(
-    rt.map(cell.Cell, rt.option(content.Content)),
-    rt.OrdMap.empty<cell.Cell, rt.Option<content.Content>>(cell.Cell),
+  let now: rt.OrdMap<cell.Cell, rt.Option<content.Content>> = rt.OrdMap.empty<cell.Cell, rt.Option<content.Content>>(
+    cell.Cell,
   );
   for (const at of w.cells.keys()) {
     now = now.set(at, rt.none);
@@ -275,9 +261,7 @@ export function shifted(w: World, how: shift.Shift): rt.OrdMap<cell.Cell, rt.Opt
     if (subject.kind === "Some") {
       const to = subject.value;
       now = now.set(to, rt.some(moved(w.cells.at(from), how)));
-    } else if (subject.kind === "none") {
     } else {
-      rt.noMatch();
     }
   }
   return now;
@@ -291,13 +275,10 @@ export function hasRoom(w: World, line: cell.Line): boolean {
       w.readers.keys().every((it: cell.Block) => it.bottom < cell.lastRow)
     );
   }
-  if (line.kind === "Col") {
-    return (
-      w.cells.keys().every((it: cell.Cell) => it.col < cell.lastCol) &&
-      w.readers.keys().every((it: cell.Block) => it.right < cell.lastCol)
-    );
-  }
-  return rt.noMatch();
+  return (
+    w.cells.keys().every((it: cell.Cell) => it.col < cell.lastCol) &&
+    w.readers.keys().every((it: cell.Block) => it.right < cell.lastCol)
+  );
 }
 
 /** fn shown (sheet/book.slg:315): what a person sees in a cell */
@@ -312,10 +293,7 @@ export function entry(w: World, at: cell.Cell): string {
     const c = subject.value;
     return content.text(c);
   }
-  if (subject.kind === "none") {
-    return "";
-  }
-  return rt.noMatch();
+  return "";
 }
 
 /** fn asked (sheet/book.slg:328): what a formula would be worth that is asked and put nowhere */
@@ -325,10 +303,7 @@ export function asked(w: World, typed: string): string {
     const c = subject.value;
     return value.text(worth(w, c, extent(w)));
   }
-  if (subject.kind === "none") {
-    return "";
-  }
-  return rt.noMatch();
+  return "";
 }
 
 /** fn read_from (sheet/book.slg:336): the blocks an arrow comes from when a person looks at this cell */
@@ -365,10 +340,7 @@ export function settle(w: World, changed: rt.OrdSet<cell.Cell>): null {
     const feeds = order.feeds;
     let waits: rt.OrdMap<cell.Cell, bigint> = order.waits;
     const used = extent(w);
-    let rings: rt.OrdMap<cell.Cell, readonly cell.Cell[]> = rt.check(
-      rt.map(cell.Cell, rt.list(cell.Cell)),
-      rt.OrdMap.empty<cell.Cell, readonly cell.Cell[]>(cell.Cell),
-    );
+    let rings: rt.OrdMap<cell.Cell, readonly cell.Cell[]> = rt.OrdMap.empty<cell.Cell, readonly cell.Cell[]>(cell.Cell);
     let front: readonly cell.Cell[] = rt.OrdSet.of(
       cell.Cell,
       changed.list().filter(
@@ -378,28 +350,26 @@ export function settle(w: World, changed: rt.OrdSet<cell.Cell>): null {
         )(waits),
       ),
     ).list();
-    while (BigInt(front.length) > 0n || waits.size > 0n) {
+    while (front.length > 0 || waits.size > 0n) {
       rt.turn();
-      if (BigInt(front.length) === 0n) {
+      if (front.length === 0) {
         rings = circles(setOf(waits.keys()), feeds);
         front = rings.keys();
         for (const at of front) {
           waits = waits.remove(at);
         }
       }
-      let next: rt.OrdSet<cell.Cell> = rt.check(rt.set(cell.Cell), rt.OrdSet.empty(cell.Cell));
+      let next: rt.OrdSet<cell.Cell> = rt.OrdSet.empty(cell.Cell);
       for (const at of front) {
         const subject = w.cells.get(at);
         if (subject.kind === "none") {
           w.values = w.values.remove(at);
-        } else if (subject.kind === "Some") {
+        } else {
           const c = subject.value;
           w.values = w.values.set(
             at,
             rings.has(at) ? value.Value.make("Bad", [value.Trouble.make("Circle", [rings.at(at)])]) : worth(w, c, used),
           );
-        } else {
-          rt.noMatch();
         }
         for (const reader2 of feeds
           .at(at)
@@ -429,21 +399,25 @@ export function go(w: World, move: Move): null {
     rt.check(Move, move, "argument `move`");
     if (!rt.holds(() => fits(w, stepOf(w, move)))) rt.fail("DoesNotFit");
     const step = stepOf(w, move);
-    if (move.kind === "Do") {
-      if (step.size > 0n) {
-        w.past = [...w.past, rt.check(Edit, step)];
-        w.future = [];
+    switch (move.kind) {
+      case "Do":
+        if (step.size > 0n) {
+          w.past = [...w.past, rt.check(Edit, step)];
+          w.future = [];
+        }
+        break;
+      case "Back": {
+        w.future = [...w.future, rt.check(Edit, rt.last(w.past))];
+        const item: bigint = BigInt(w.past.length) - 1n;
+        w.past = rt.removeAt(w.past, item);
+        break;
       }
-    } else if (move.kind === "Back") {
-      w.future = [...w.future, rt.check(Edit, rt.last(w.past))];
-      const item: bigint = BigInt(w.past.length) - 1n;
-      w.past = rt.removeAt(w.past, item);
-    } else if (move.kind === "Again") {
-      w.past = [...w.past, rt.check(Edit, step)];
-      const item: bigint = BigInt(w.future.length) - 1n;
-      w.future = rt.removeAt(w.future, item);
-    } else {
-      rt.noMatch();
+      case "Again": {
+        w.past = [...w.past, rt.check(Edit, step)];
+        const item: bigint = BigInt(w.future.length) - 1n;
+        w.future = rt.removeAt(w.future, item);
+        break;
+      }
     }
     for (const at of step.keys()) {
       for (const b of reads(w.cells.get(at)).list()) {
@@ -465,10 +439,8 @@ export function go(w: World, move: Move): null {
       if (subject.kind === "Some") {
         const c = subject.value;
         w.cells = w.cells.set(at, rt.check(content.Content, c));
-      } else if (subject.kind === "none") {
-        w.cells = w.cells.remove(at);
       } else {
-        rt.noMatch();
+        w.cells = w.cells.remove(at);
       }
     }
     settle(w, setOf(step.keys()));
@@ -494,9 +466,8 @@ export function open(w: World, rows: readonly (readonly string[])[]): null {
     !(BigInt(rows.length) <= cell.lastRow && rows.every((it: readonly string[]) => BigInt(it.length) <= cell.lastCol))
   )
     rt.fail("TooLarge");
-  let now: rt.OrdMap<cell.Cell, rt.Option<content.Content>> = rt.check(
-    rt.map(cell.Cell, rt.option(content.Content)),
-    rt.OrdMap.empty<cell.Cell, rt.Option<content.Content>>(cell.Cell),
+  let now: rt.OrdMap<cell.Cell, rt.Option<content.Content>> = rt.OrdMap.empty<cell.Cell, rt.Option<content.Content>>(
+    cell.Cell,
   );
   for (const at of w.cells.keys()) {
     now = now.set(at, rt.none);
@@ -528,14 +499,14 @@ export function delete_(w: World, line: cell.Line): null {
 
 /** rule undo (sheet/book.slg:299): the last edit is taken back; what it changed is worked out like any other edit */
 export function undo(w: World): null {
-  if (!(BigInt(w.past.length) > 0n)) rt.fail("NothingToUndo");
+  if (w.past.length <= 0) rt.fail("NothingToUndo");
   go(w, Move.make("Back"));
   return null;
 }
 
 /** rule redo (sheet/book.slg:307): the last edit that was taken back is done again */
 export function redo(w: World): null {
-  if (!(BigInt(w.future.length) > 0n)) rt.fail("NothingToRedo");
+  if (w.future.length <= 0) rt.fail("NothingToRedo");
   go(w, Move.make("Again"));
   return null;
 }

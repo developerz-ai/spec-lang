@@ -1,4 +1,4 @@
-// CI's first job: which legs this commit has to run, in which jobs, and whether a toolchain has to be built for them.
+// CI's first question: which legs this commit has to run, in which jobs, and whether a toolchain has to be built for them.
 // It reads the same table and the same hashes as bin/check, and asks the Actions cache which of them are already green.
 // Prints lines for $GITHUB_OUTPUT. Usage: bun scripts/gate/scope.ts [leg|area]... [--all] [--verdicts=<ref>]
 //
@@ -120,6 +120,7 @@ async function main(): Promise<void> {
   console.log(`here=${s.here}`);
   console.log(`now=${JSON.stringify(s.now)}`);
   console.log(`after=${JSON.stringify(s.after)}`);
+  console.log(`trusted=${s.skipped.join(" ")}`);
   console.error(`unchanged since green: ${s.skipped.join(", ") || "none"}`);
   if (s.here) console.error(`to run, in this job: ${s.here}`);
   else console.error(`to run, a job each: ${[...s.now, ...s.after].map((j) => j.name).join(", ") || "none"}`);

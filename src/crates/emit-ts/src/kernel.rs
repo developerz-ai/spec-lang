@@ -31,7 +31,7 @@ impl Plan<'_> {
 /// The type of an item of the list that a function without parameters gives.
 fn item_type(lir: &Lir, f: FnId) -> &LTy {
     match &lir.func(f).result {
-        LTy::List(item) => item,
+        LTy::List(item) | LTy::Array(item, _) => item,
         other => other,
     }
 }
@@ -88,7 +88,8 @@ impl Out<'_, '_> {
                 Fall::Timer(i) => {
                     let timer = &k.timers[*i as usize];
                     let fired = self.decl(&lir.rule(timer.fired).info);
-                    format!("{{ kind: \"timer\", rule: {}, fired: {fired} }}", plan.rule_info(timer.rule))
+                    let (rule, timeless) = (plan.rule_info(timer.rule), timer.timeless);
+                    format!("{{ kind: \"timer\", rule: {rule}, fired: {fired}, timeless: {timeless} }}")
                 }
                 Fall::Deadline(rule) => {
                     let args = props(what, tag).join(", ");
@@ -106,7 +107,7 @@ impl Out<'_, '_> {
             .map(|s| {
                 let (state, since) = (plan.state(s.state), plan.state(s.since));
                 let stays = self.decl(&lir.func(s.stays).info);
-                let world = if plan.facts.fns[s.stays.index()].needs_machine() { "w, " } else { "" };
+                let world = if plan.worlds.is_given_to(s.stays) { "w, " } else { "" };
                 let name = string_literal(&lir.state(s.state).info.qualified);
                 format!("{{ state: {name}, settle: (w, now) => {{ w.{since} = {stays}({world}w.{state}, now); }} }}")
             })
@@ -156,7 +157,7 @@ impl Out<'_, '_> {
     /// A function of the world alone, whether or not it needs one.
     fn asked(&mut self, f: FnId) -> String {
         let name = self.decl(&self.plan.lir.func(f).info);
-        if self.plan.facts.fns[f.index()].needs_machine() { name } else { format!("() => {name}()") }
+        if self.plan.worlds.is_given_to(f) { name } else { format!("() => {name}()") }
     }
 
     /// The runs of one task as data; gives the name.

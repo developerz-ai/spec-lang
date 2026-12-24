@@ -1,6 +1,7 @@
 // Integers of a fixed width: `u8` to `i64` are std::uint8_t to std::int64_t. The language computes with them in Int and
 // comes back checked; `+% -% *%` wrap in the width of the word.
-#pragma once
+#ifndef RT_WORD_HPP
+#define RT_WORD_HPP
 
 #include <concepts>
 #include <cstdint>
@@ -88,3 +89,5 @@ Text show(W word) {
 }
 
 }  // namespace rt
+
+#endif  // RT_WORD_HPP

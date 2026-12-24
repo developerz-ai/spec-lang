@@ -194,8 +194,8 @@ impl<'p> Body<'_, 'p> {
         let value = self.scrutinee(scrutinee, arms.iter().map(|a| &a.pattern));
         let mut sound = value != Type::Error;
         let mut ends = arms.is_empty();
-        for (i, arm) in arms.iter().enumerate() {
-            ends |= self.part(Part::Arm(i), |b| {
+        for arm in arms {
+            ends |= self.part(Part::Arm(arm.of), |b| {
                 b.scope(|b| {
                     sound &= b.is_sound(|b| b.pattern(&arm.pattern, &value));
                     b.block(&arm.body)
@@ -214,8 +214,8 @@ impl<'p> Body<'_, 'p> {
         let value = self.scrutinee(scrutinee, arms.iter().map(|a| &a.pattern));
         let mut sound = value != Type::Error;
         let mut all = Type::Never;
-        for (i, arm) in arms.iter().enumerate() {
-            let t = self.part(Part::Arm(i), |b| {
+        for arm in arms {
+            let t = self.part(Part::Arm(arm.of), |b| {
                 b.scope(|b| {
                     sound &= b.is_sound(|b| b.pattern(&arm.pattern, &value));
                     b.alone(&arm.value)

@@ -55,17 +55,18 @@ export function read(typed: string): readonly (readonly string[])[] {
         rt.fail("BadCsv", [BigInt(done.length) + 1n], [rt.int]);
       }
       let fields: readonly string[] = [
-        ...[...row, ...[`${open}${rt.first(rt.first(lines2))}`]],
+        ...row,
+        `${open}${rt.first(rt.first(lines2))}`,
         ...rt.drop(rt.first(lines2), 1n),
       ];
-      if (BigInt(lines2.length) > 1n) {
+      if (lines2.length > 1) {
         done = [...done, fields];
         for (const line of rt.take(rt.drop(lines2, 1n), BigInt(lines2.length) - 2n)) {
           done = [...done, line];
         }
         fields = rt.last(lines2);
       }
-      quoted = quoted && BigInt(lines2.length) === 1n && BigInt(rt.first(lines2).length) === 1n;
+      quoted = quoted && lines2.length === 1 && rt.first(lines2).length === 1;
       row = rt.take(fields, BigInt(fields.length) - 1n);
       open = rt.last(fields);
       if (i < last && open !== "") {
@@ -73,5 +74,5 @@ export function read(typed: string): readonly (readonly string[])[] {
       }
     }
   }
-  return open === "" && BigInt(row.length) === 0n && !quoted ? done : [...done, ...[[...row, ...[open]]]];
+  return open === "" && row.length === 0 && !quoted ? done : [...done, [...row, open]];
 }

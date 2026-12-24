@@ -214,8 +214,9 @@ prims! {
     UrlQuery = "url.query", "(Url) -> Option[Text]", "from behind the first `?` to the first `#`; none without a `?` before it";
     UrlFragment = "url.fragment", "(Url) -> Option[Text]", "behind the first `#`";
 
-    ArrayIndex = "array.index", "(List[T], Int) -> T", "the item at i of an array; outside stops E-CLAIM";
-    ArrayFill = "array.fill", "(T, n: Int) -> List[T]", "n times the value; `n` is a literal";
+    ArrayIndex = "array.index", "(Array[T, n], Int) -> T", "the item at i from 0; outside stops E-CLAIM";
+    ArrayFill = "array.fill", "(T, n: Int) -> Array[T, n]", "n times the value; `n` is a literal";
+    ArrayList = "array.list", "(Array[T, n]) -> List[T]", "its items in order; what a `list.*` reads of an array";
     RangeHasOf = "range.has_of", "(Range[T], T) -> Bool", "`x in lo..=hi` over any ordered type but Int, by the value order";
     DataField = "data.field", "(Data, Text) -> Data", "the field or named argument; absent fails Missing";
     StepAt = "step.at", "(Step[R]) -> Time", "the time of the step";

@@ -135,7 +135,9 @@ Parsed parse_args(const Command& command, const std::vector<std::string_view>& a
 
 std::optional<rt::Data> parse_value(const rt::meta::Type& type, std::string_view text) {
   std::optional<rt::Data> value;
-  if (is_enum(type)) {
+  if (type.read != nullptr) {
+    value = type.read(text);
+  } else if (is_enum(type)) {
     for (std::size_t i = 0; i < type.variants.size() && !value; ++i) {
       if (lower(type.variants[i].name) == text) value = rt::Data::fields(i, {});
     }
@@ -168,13 +170,15 @@ std::vector<Command> commands(const rt::meta::App& app) {
   return out;
 }
 
-std::string help_text(const std::string& bin, const std::vector<Command>& commands) {
+std::string help_text(const std::string& bin, const std::vector<Command>& commands,
+                      const std::vector<std::string>& own) {
   std::string out = "usage: " + bin + " <command> [args]\n\ncommands:\n";
   for (const Command& c : commands) {
     out += "  " + c.name;
     for (const Param& p : c.params) out += " " + p.usage;
     out += "\n";
   }
+  for (const auto& name : own) out += "  " + name + "\n";
   return out;
 }
 

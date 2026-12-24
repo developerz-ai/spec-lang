@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Builds the site into site/dist/: the interpreter as WebAssembly, then every page from what is in the repository.
+# SITE_RELEASE=<version> says which release is published; without it the page says how to build from the source.
+set -euo pipefail
+# shellcheck source=scripts/lib/help.sh
+source "$(dirname "$0")/../../scripts/lib/help.sh"
+cd "$(dirname "$0")/.."
+
+../play/bin/build
+[ -d node_modules ] || bun install --frozen-lockfile --silent
+bun scripts/build.ts ../play/dist/engine.wasm

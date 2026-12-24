@@ -4,6 +4,7 @@
 use crate::machine::handler_type;
 use crate::names::{camel, pascal};
 use crate::pretend::unasked_class;
+use crate::worlds::Worlds;
 use spec_lang_emit::names::{Unique, distinct, kebab, state_names};
 use spec_lang_ir::{FnId, HandlerId, LawId, ModuleId, PretendId, RuleId, StateId, TypeId};
 use spec_lang_lir::facts::Facts;
@@ -76,6 +77,7 @@ pub struct ModuleFile {
 pub struct Plan<'l> {
     pub lir: &'l Lir,
     pub facts: Facts,
+    pub worlds: Worlds,
     modules: Vec<ModuleFile>,
     /// By qualified name: every type, `fn`, rule, constant, law and test.
     declared: BTreeMap<&'l str, String>,
@@ -108,6 +110,7 @@ impl<'l> Plan<'l> {
         let mut plan = Plan {
             lir,
             facts: Facts::of(lir),
+            worlds: Worlds::of(lir),
             modules: Vec::new(),
             declared: BTreeMap::new(),
             foreign: BTreeMap::new(),

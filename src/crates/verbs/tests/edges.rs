@@ -105,7 +105,9 @@ fn a_fn_has_rows_for_its_own_table() {
     );
     assert_eq!(e.table, ["@cases(\n  8 -> 16,\n  7 -> 0,\n  99 -> 198,\n  100 -> 0,\n)\n"]);
     let had = SHOP.replace("fn fee", "@cases(8 -> 16, 100 -> 0)\nfn fee");
-    assert_eq!(found("rows", &had, "m.fee").table, ["@cases(\n  7 -> 0,\n  99 -> 198,\n)\n"]);
+    let more = found("rows", &had, "m.fee");
+    assert_eq!(more.table, ["@cases(\n  7 -> 0,\n  99 -> 198,\n)\n"]);
+    assert_eq!(more.rows, ["7 -> 0", "99 -> 198"]);
     // What decides nothing but the answer has an edge too.
     assert_eq!(sides(&found("late", SHOP, "m.late").choices[0]), ("late(31) -> true | late(30) -> false".into(), true));
 }

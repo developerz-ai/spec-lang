@@ -85,6 +85,12 @@ pub fn stories(loaded: &Loaded<Checked>, names: &[&str], config: Config) -> Resu
     Ok(checks.into_iter().map(|check| story(&loaded.program, check, &runner.check(check), config)).collect())
 }
 
+/// The story of one check, run once.
+pub fn told(loaded: &Loaded<Checked>, check: Check, config: Config) -> Story {
+    let mut runner = Runner::new(&loaded.program, config);
+    story(&loaded.program, check, &runner.check(check), config)
+}
+
 /// The story of a check that was run.
 pub(crate) fn story(program: &Checked, check: Check, judged: &Judged, config: Config) -> Story {
     let p = &program.prog;

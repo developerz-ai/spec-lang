@@ -6,10 +6,14 @@
 module Spec
   class Type
     # A type of its own whose values Ruby has as an Integer, a Float, a Rational or a String. `write` says how one is
-    # shown; it is given as the block.
+    # shown; it is given as the block. `words` has `text` and `read` for one that a shell has as one word, as a literal
+    # writes it without its frame: `90s`, `2026-12-23`.
     class Scalar < Type
-      def initialize(kind, name, ruby, &write)
+      attr_reader :words
+
+      def initialize(kind, name, ruby, words: nil, &write)
         super(kind)
+        @words = words
         @name = name
         @ruby = ruby
         @write = write || Spec.method(:write)
@@ -54,7 +58,7 @@ module Spec
       end
     end
 
-    # `Text[1..=500]`, `Bytes[16]`, `Array[T, n]`: a size from `lo` to `hi`.
+    # `Text[1..=500]`, `Bytes[16]`: a size from `lo` to `hi`.
     class Sized < Type
       attr_reader :of, :lo, :hi
 

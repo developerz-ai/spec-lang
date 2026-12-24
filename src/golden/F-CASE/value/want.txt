@@ -2,7 +2,6 @@ parse   ok       1 file
 check   ok       names, types, notes, effects
 lint    ok       0 warnings
   main
-    pass    case     add (1, 2) -> 3       example
     FAIL    case     add (2, 2) -> 5       example
         failure[F-CASE]: the case gave 4
           --> <dir>/main.slg:2:8-2:19  in main.add case[1]
@@ -10,6 +9,7 @@ lint    ok       0 warnings
         2 |        (2, 2) -> 5) //~ F-CASE
           |        ^^^^^^^^^^^
            = expected 5, found 4
+    pass    case     add (1, 2) -> 3       example
 mends
   main.add case[1]
     --> <dir>/main.slg:2:8-2:19

@@ -5,10 +5,18 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+license.workspace = true
+repository.workspace = true
 
 [[bin]]
 name = "spec-lang"
 path = "src/main.rs"
+
+# Where `cargo binstall --git` gets the program from: the files of a release (scripts/release/platforms.ts).
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/spec-lang-{ target }.tar.gz"
+pkg-fmt = "tgz"
+bin-dir = "{ bin }{ binary-ext }"
 
 [dependencies]
 spec-lang-wire.workspace = true
@@ -22,6 +30,10 @@ spec-lang-cache.workspace = true
 spec-lang-verbs.workspace = true
 spec-lang-mcp.workspace = true
 spec-lang-lsp.workspace = true
+# `test --watch`: what the system says of files that change, how large the terminal is, how wide a text is on it.
+notify = "9"
+terminal_size = "0.4"
+unicode-width = "0.2"
 
 [dev-dependencies]
 spec-lang-check.workspace = true

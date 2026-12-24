@@ -1,0 +1,80 @@
+// app-visits: what a shell and a store have as one word: a day, an address, a length of time, a number, a yes.
+use cli;
+
+pub type No = Int where self > 0;
+type Visit(no: No, day: Date, at: Url, lasts: Time);
+/// A day on which somebody works.
+pub type Workday = Date where self.weekday <= 5;
+
+state visits: Map[No, Visit];
+state closed: Set[Date];
+/// When somebody was last at an address.
+pub state seen: Map[Url, Date];
+state opened: Date = date"2026-01-01";
+state home: Option[Url];
+
+@why("who comes when, and for how long")
+@guard(not (day in closed) else Closed)
+@on(cli("add"))
+@uses(closed.read, seen[at].write, visits.write, out.write)
+pub rule add(day: Workday, at: Url, lasts: Time = 1h) = {
+  let no = visits.size + 1;
+  visits[no] = Visit(no: no, day: day, at: at, lasts: lasts);
+  seen[at] = day;
+  out.line("{no}: {day} {at.host} {lasts}");
+}
+
+@why("a visit is so many days later, or earlier")
+@on(cli("move"))
+@guard(no in visits else NoVisit)
+@uses(visits[no].write)
+pub rule move(no: No, days: Int) = {
+  visits[no].day = visits[no].day + days;
+}
+
+@why("a day may be given again and again: it is one")
+@on(cli("close"))
+@uses(closed.write)
+pub rule close(on: Set[Date] = Set()) = {
+  closed = on;
+}
+
+@why("where they go afterwards, or nowhere")
+@on(cli("home"))
+@uses(home.write)
+pub rule go_home(to: Option[Url] = none) = {
+  home = to;
+}
+
+@why("the first day, or the day before")
+@on(cli("open"))
+@uses(opened.write)
+pub rule open(is_early: Bool, on: Date = date"2027-01-01") = {
+  opened = if is_early then on - 1 else on;
+}
+
+@why("what is planned from a day on")
+@on(cli("list"))
+@uses(visits.read, closed.read, home.read, opened.read, out.write)
+pub rule list(since: Date = date"0001-01-01") = {
+  out.line("open since {opened}, closed on {closed}, home is {home}");
+  for v in visits.values {
+    if v.day >= since {
+      out.line("{v.no}: {v.day}, day {v.day.weekday} of the week, {v.at} for {v.lasts}");
+    }
+  }
+}
+
+@why("how many different addresses there are")
+@on(cli("count"))
+@uses(out.write)
+pub rule count(at: Set[Url] = Set()) = {
+  out.line("{at.size}");
+}
+
+@why("the different lengths among some, the shortest first")
+@on(cli("lengths"))
+@uses(out.write)
+pub rule lengths(of: Set[Time] = Set()) = {
+  out.line("{of}");
+}

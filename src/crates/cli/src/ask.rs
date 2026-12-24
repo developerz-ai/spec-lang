@@ -14,7 +14,7 @@ pub fn find(project: &Project, suite: &Suite, question: &str, module: Option<&st
         Err(why) => {
             match (&why, json) {
                 (_, true) => render::reply(why.reply(loaded)),
-                (NoAnswer::Asked(why), false) => eprintln!("error: {why}"),
+                (NoAnswer::Asked(why), false) => render::complain(&format!("error: {why}\n")),
                 (NoAnswer::Broken(stopped), false) => tell(&render::diags(stopped.errors(), stopped.sources())),
                 (NoAnswer::Stopped(at), false) => tell(&at.1.human(&at.0.program.prog.sources)),
             }

@@ -4,23 +4,36 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { privateIn } from "../docs/private.ts";
-import { gateOf } from "../gate/legs.ts";
+import { gateOf } from "../gate/again.ts";
 import { ROOT } from "../lib/files.ts";
-import { lock } from "../lib/lock.ts";
 import { jobLog, POLL_MS } from "../pr/gh.ts";
 import { failure } from "../pr/state.ts";
 import { readCopy } from "../queue/copy.ts";
 import { home } from "../queue/home.ts";
-import { cancel, dispatch, jobs, pullRef, type Run, runOf, runs } from "./github.ts";
+import { cancel, dispatch, hasWaited, jobs, pullRef, pullWaitsElsewhere, type Run, runOf, runs, type Workflow } from "./github.ts";
+import { inLine } from "./line.ts";
 
-/** GitHub runs 60 jobs of this repository at once. Tries together get this many, a run of a pull request takes up to 28. */
+/**
+ * GitHub runs 60 jobs of an organisation at once, for all its repositories. Tries together get this many, less what the other
+ * runs of this one take, and none starts while a pull request waits.
+ */
 const MACHINES = 31;
-/** What a whole gate takes at once; also what a try counts as while GitHub has not said its jobs yet. */
+/** A whole gate: the first jobs, and ten at once of each of its two kinds, which ci.yml sees to. */
 const WHOLE = 22;
-/** A leg is one job or a few, and the toolchain one before it. */
-const A_LEG = 3;
+/** What a rehearsal of a release takes at once. */
+const RELEASE = 9;
+/** A leg is one job or a few, and the toolchain one before it; the judge has twelve, whatever languages are asked. */
+const [A_LEG, JUDGE] = [3, 12];
+
+/** How many machines a try of these legs takes at once, about. */
+export function machinesFor(legs: string[]): number {
+  if (legs.length === 0) return WHOLE;
+  const isJudge = (leg: string) => /^corpus(-[a-z]+)?$/.test(leg);
+  return Math.min(WHOLE, (legs.some(isJudge) ? JUDGE : 0) + legs.filter((leg) => !isJudge(leg)).length * A_LEG);
+}
 
 const HELP = `Usage: bin/try [leg|area]... [--name N] [--onto BRANCH] [--commit C] [--repo DIR]
+       bin/try --release
 
 Runs bin/check on GitHub for the files as they stand: the legs named, or every leg that is not green yet for what it
 reads. The files are PUBLIC from then on: they are scanned for anything private or secret first, pushed as one commit to
@@ -30,6 +43,8 @@ Tries share ${MACHINES} machines and stand in line for them, so name the legs yo
 jobs of a pull request wait for one. Where GitHub's limit of questions an hour is used up, it says so and waits for the
 next hour's.
 
+  --release      rehearses a release instead (.github/workflows/release.yml): built, packed and installed on every system,
+                 and nothing published
   --name N       whose try it is; a new one of the same name ends the one before (default: the current branch)
   --onto BRANCH  a published branch the work stands on, whose green verdicts count (default: the current one, else main)
   --commit C     this commit instead of the files as they stand
@@ -40,6 +55,8 @@ Exit 0 when every leg is green, 1 when one is red, 2 on usage.`;
 /** So long a job may wait for a machine before machines count as short. */
 const PATIENCE_MS = 30_000;
 const TAIL = 30;
+
+class UsageError extends Error {}
 
 class Git {
   constructor(private readonly dir: string) {}
@@ -88,47 +105,42 @@ function scan(git: Git, published: string, commit: string): string[] {
     .flatMap((file) => privateIn(file, git.bytes(["cat-file", "blob", `${commit}:${file}`])));
 }
 
-/** Why no try that takes so many machines may start now, nothing when one may; and how many questions it took to know. */
-async function why(own: string, machines: number): Promise<{ reason?: string; asked: number }> {
+/** Why no try that takes so many machines may start now, nothing when one may. */
+async function why(own: string, machines: number): Promise<string | undefined> {
   const tries: string[] = [];
   let taken = 0;
-  let asked = 1;
   for (const r of (await runs()).filter((r) => !r.done && r.branch !== own)) {
     const all = await jobs(r.id);
-    asked++;
     const open = all.filter((j) => j.status !== "completed");
-    if (r.branch.startsWith("try/")) {
-      tries.push(r.branch);
-      // The first job says which others there are.
-      taken += all.some((j) => j.name === "scope" && j.status === "completed") ? open.length : WHOLE;
-    } else if (open.some((j) => j.status === "queued" && Date.now() - j.since > PATIENCE_MS))
-      return { reason: `jobs of ${r.branch} wait for a machine`, asked };
+    // The first job says which others there are.
+    taken += all.some((j) => j.name === "scope" && j.status === "completed") ? open.length : WHOLE;
+    if (r.branch.startsWith("try/")) tries.push(r.branch);
+    else if (open.some((j) => hasWaited(j, PATIENCE_MS))) return `jobs of ${r.branch} wait for a machine`;
   }
-  if (tries.length === 0 || taken + machines <= MACHINES) return { asked };
-  return { reason: `${tries.join(", ")} ${tries.length > 1 ? "have" : "has"} the machines`, asked };
+  if (tries.length > 0 && taken + machines > MACHINES) return `${tries.join(", ")} ${tries.length > 1 ? "have" : "has"} the machines`;
+  return (await pullWaitsElsewhere(PATIENCE_MS)) ? "a pull request of another repository waits for a machine" : undefined;
 }
 
-/** Ends when a try that takes so many machines may start. */
+/** Ends when a try that takes so many machines may start. Only the first of the line asks. */
 async function turn(own: string, machines: number): Promise<void> {
-  for (let told = ""; ; ) {
-    const { reason, asked } = await why(own, machines);
+  for (let told = ""; ; await Bun.sleep(POLL_MS)) {
+    const reason = await why(own, machines);
     if (!reason) return;
     if (reason !== told) console.log(`waiting: ${reason}`);
     told = reason;
-    await Bun.sleep(asked * POLL_MS);
   }
 }
 
-async function found(sha: string): Promise<Run> {
+async function found(workflow: Workflow, sha: string): Promise<Run> {
   for (let left = 15; left > 0; left--, await Bun.sleep(POLL_MS / 5)) {
-    const run = (await runs()).find((r) => r.sha === sha);
+    const run = (await runs(workflow)).find((r) => r.sha === sha);
     if (run) return run;
   }
   throw new Error("GitHub started no run within 90 seconds");
 }
 
 /** Shows each red job as it ends; the run at its end. */
-async function watch(run: Run): Promise<number> {
+async function watch(run: Run, isGate: boolean): Promise<number> {
   const seen = new Set<number>();
   for (;;) {
     const all = await jobs(run.id);
@@ -137,7 +149,7 @@ async function watch(run: Run): Promise<number> {
       seen.add(job.id);
       // The last job only reports the others.
       if (["success", "skipped", "cancelled"].includes(job.conclusion ?? "") || job.name === "check") continue;
-      console.log(`✗ ${job.name}   here: ${gateOf(job.name)}   ${job.url}`);
+      console.log(`✗ ${job.name}   ${isGate ? `here: ${gateOf(job.name)}   ` : ""}${job.url}`);
       for (const line of failure(await jobLog(job.id, POLL_MS / 5)).slice(-TAIL)) console.log(`  ${line}`);
     }
     if (now?.done) {
@@ -155,6 +167,7 @@ async function main(): Promise<number> {
     allowPositionals: true,
     options: {
       help: { type: "boolean", short: "h" },
+      release: { type: "boolean" },
       name: { type: "string" },
       onto: { type: "string" },
       commit: { type: "string" },
@@ -165,6 +178,7 @@ async function main(): Promise<number> {
     console.log(HELP);
     return 0;
   }
+  if (values.release && legs.length > 0) throw new UsageError("--release takes no legs: a release has none");
   let { repo, name, commit } = values;
   if (repo === undefined && readCopy(ROOT) !== undefined) {
     const { queue, folder, copy = "" } = home(ROOT);
@@ -219,20 +233,21 @@ async function main(): Promise<number> {
     });
 
   try {
-    const line = await lock(join(git.run("rev-parse", "--path-format=absolute", "--git-common-dir"), "try.lock"), () =>
-      console.log("in line"),
+    const line = await inLine(join(git.run("rev-parse", "--path-format=absolute", "--git-common-dir"), "try.lock"), (before) =>
+      console.log(`in line, ${before} before this one`),
     );
     try {
-      await turn(branch, legs.length > 0 ? Math.min(WHOLE, legs.length * A_LEG) : WHOLE);
+      await turn(branch, values.release ? RELEASE : machinesFor(legs));
       git.run("push", "--quiet", "--force", "origin", `${sha}:${ref}`);
       pushed = true;
-      await dispatch(branch, { scratch: "false", legs: legs.join(" "), verdicts: await pullRef(onto) });
-      run = await found(sha);
+      const workflow = values.release ? "release.yml" : "ci.yml";
+      await dispatch(workflow, branch, values.release ? {} : { scratch: "false", legs: legs.join(" "), verdicts: await pullRef(onto) });
+      run = await found(workflow, sha);
     } finally {
       line();
     }
     console.log(`${branch} runs: ${run.url}`);
-    return await watch(run);
+    return await watch(run, !values.release);
   } finally {
     end();
   }
@@ -244,6 +259,6 @@ if (import.meta.main) {
   } catch (e) {
     const error = e as Error & { code?: string };
     console.error(`bin/try: ${error.message}`);
-    process.exit(error.code?.startsWith("ERR_PARSE_ARGS") ? 2 : 1);
+    process.exit(error instanceof UsageError || error.code?.startsWith("ERR_PARSE_ARGS") ? 2 : 1);
   }
 }

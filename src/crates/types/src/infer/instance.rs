@@ -14,13 +14,23 @@ use std::collections::BTreeSet;
 pub(super) struct Instance<'p> {
     of: DeclRef,
     args: Vec<TypeArg>,
-    /// Whether the source writes the arguments.
-    written: bool,
+    said: Said,
     /// The declaration that holds the use, and where in it.
     decl: &'p DeclInfo,
     generics: &'p [Generic],
     at: Option<String>,
     span: Span,
+}
+
+/// Who says what the type parameters stand for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Said {
+    /// The source.
+    Written,
+    /// The arguments of a call.
+    Args,
+    /// Those of a `@cases` row. Where they leave a type open, `[] -> 0`, there is no value of it: any would do.
+    Row,
 }
 
 impl<'p> Body<'_, 'p> {
@@ -36,12 +46,21 @@ impl<'p> Body<'_, 'p> {
         if generics.is_empty() {
             return Vec::new();
         }
-        let args: Vec<TypeArg> = if written.is_empty() {
-            generics.iter().map(|_| TypeArg::Ty(self.fresh())).collect()
+        let (args, said): (Vec<TypeArg>, _) = if written.is_empty() {
+            (generics.iter().map(|_| TypeArg::Ty(self.fresh())).collect(), Said::Args)
         } else {
-            written.iter().map(|a| arg(self.p, a, &[])).collect()
+            (written.iter().map(|a| arg(self.p, a, &[])).collect(), Said::Written)
         };
-        self.used(of, args.clone(), !written.is_empty(), span);
+        self.used(of, args.clone(), said, span);
+        args
+    }
+
+    /// The same of the `@cases` row at `span` of the `fn` `of`.
+    pub(super) fn type_args_of_row(&mut self, of: DeclRef, generics: &[Generic], span: Span) -> Vec<TypeArg> {
+        let args: Vec<TypeArg> = generics.iter().map(|_| TypeArg::Ty(self.fresh())).collect();
+        if !args.is_empty() {
+            self.used(of, args.clone(), Said::Row, span);
+        }
         args
     }
 
@@ -57,14 +76,14 @@ impl<'p> Body<'_, 'p> {
             && !args.is_empty()
         {
             let args = args.iter().map(|a| arg(self.p, a, &[])).collect();
-            self.used(DeclRef::Type(*of), args, true, self.decl.name_span);
+            self.used(DeclRef::Type(*of), args, Said::Written, self.decl.name_span);
         }
         t.inside().into_iter().for_each(|t| self.instances_in(t));
     }
 
-    fn used(&mut self, of: DeclRef, args: Vec<TypeArg>, written: bool, span: Span) {
+    fn used(&mut self, of: DeclRef, args: Vec<TypeArg>, said: Said, span: Span) {
         let at = (!self.at.is_empty()).then(|| at(&self.at));
-        self.it.instances.push(Instance { of, args, written, decl: self.decl, generics: self.generics, at, span });
+        self.it.instances.push(Instance { of, args, said, decl: self.decl, generics: self.generics, at, span });
     }
 }
 
@@ -92,12 +111,17 @@ impl Instance<'_> {
                 DeclRef::Rule(r) => Some(&p.rule(r).params),
                 _ => None,
             };
-            let unsaid = |params: &Vec<Param>| !self.written && !params.iter().any(|x| mentions(&x.ty, i));
+            let unsaid = |params: &Vec<Param>| self.said != Said::Written && !params.iter().any(|x| mentions(&x.ty, i));
+            let open_call = open && self.said != Said::Row;
             // The number a type has says what its values are.
-            if open && g.bound == Bound::Int || params.is_some_and(|params| open || unsaid(params)) {
+            if open && g.bound == Bound::Int || params.is_some_and(|params| open_call || unsaid(params)) {
                 let text = format!("no argument says what `{}` of `{}` stands for", g.name, info.name);
                 let all = declared.iter().map(|g| g.name.as_str()).collect::<Vec<_>>().join(", ");
-                let note = format!("write it: `{}[{all}](..)`", info.name);
+                let form = format!("`{}[{all}](..)`", info.name);
+                let note = match self.said {
+                    Said::Row => format!("a row does not write it, a test does: {form}"),
+                    Said::Args | Said::Written => format!("write it: {form}"),
+                };
                 return Some(Diag::error("E-TYPE-AMBIG", self.span, text).with_note(note));
             }
             if !open && g.bound != Bound::Int && (t.holds_function() || t.written().is_none()) {

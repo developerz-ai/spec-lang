@@ -5,7 +5,7 @@
 #[path = "support/files.rs"]
 mod files;
 
-use spec_lang_diag::words;
+use spec_lang_diag::{all_elsewhere, words};
 use spec_lang_syntax::{FileId, parse_all};
 use spec_lang_verbs::explain::{Page, explain};
 use std::collections::BTreeSet;
@@ -52,19 +52,42 @@ fn every_code_has_a_wrong_program_and_what_is_said_of_it() {
 fn every_word_has_a_page() {
     for word in words() {
         let page = page(word);
-        assert_eq!(page.programs.len(), 1, "{word}");
+        // What a value has stands below the program.
+        let members = page.programs.iter().skip(1).filter(|shown| shown.title == "what a value of it has").count();
+        assert_eq!(page.programs.len(), 1 + members, "{word}: {:?}", page.programs);
     }
+    assert!(page("Text").programs[1].source.contains("fn trim() -> Text;"), "{:?}", page("Text"));
     let law = page("law");
     assert_eq!(law.more, ["in the lessons 8, 9, 10: `spec-lang explain 8`"]);
 }
 
+/// Whoever comes from another language asks for its word, and gets a program with ours.
+#[test]
+fn a_word_of_another_language_has_the_page_of_ours() {
+    for row in all_elsewhere() {
+        for name in row.names.iter().filter(|name| !words().any(|word| word == **name)) {
+            let page = page(name);
+            // A library may have it for something else, and says so first.
+            let said = [std::slice::from_ref(&page.says), &page.more[..]].concat().join("\n");
+            assert!(
+                said.contains(&format!("here `{}`: {}", row.topic, row.says))
+                    || said.contains(&format!("`{}` here: {}", row.topic, row.says)),
+                "{name}: {said}"
+            );
+        }
+    }
+    // As somebody would type it.
+    for (asked, ours) in [("state machine", "flow"), ("toLowerCase", "lower"), ("for loop", "for"), ("null", "none")] {
+        let page = page(asked);
+        assert!(page.topic == ours || page.says.contains(&format!("here `{ours}`")), "{asked}: {}", page.says);
+    }
+}
+
 #[test]
 fn what_the_toolchain_does_not_have_is_said_to_be_missing() {
-    for word in ["@memo", "@place"] {
-        let page = page(word);
-        assert!(page.says.ends_with("this toolchain does not have it yet"), "{word}: {}", page.says);
-        assert!(page.programs[0].answer.as_ref().unwrap().contains("E-UNSUPPORTED"), "{word}");
-    }
+    let page = page("@place");
+    assert!(page.says.ends_with("this toolchain does not have it yet"), "{}", page.says);
+    assert!(page.programs[0].answer.as_ref().unwrap().contains("E-UNSUPPORTED"));
 }
 
 #[test]

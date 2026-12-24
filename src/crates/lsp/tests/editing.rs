@@ -340,7 +340,7 @@ fn the_server_begins_and_ends_as_the_protocol_says() {
     assert_eq!(get(&hello, "capabilities/positionEncoding"), &Json::from("utf-16"));
     e.tell("initialized", "{}");
     e.tell("$/setTrace", r#"{"value":"off"}"#);
-    assert_eq!(get(&e.ask("textDocument/foldingRange", "{}").unwrap_err(), "code"), &Json::from(-32601));
+    assert_eq!(get(&e.ask("textDocument/moniker", "{}").unwrap_err(), "code"), &Json::from(-32601));
     // A document nobody opened.
     let doc = r#"{"textDocument":{"uri":"file:///nowhere.slg"},"position":{"line":0,"character":0}}"#;
     assert_eq!(e.ask("textDocument/hover", doc).unwrap(), Json::Null);

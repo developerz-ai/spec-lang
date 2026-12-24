@@ -1,6 +1,7 @@
 // The C++ printer's runtime, the same in every project `spec-lang build` prints. Do not edit.
 // Whole numbers of 256 bits: what stands between two numbers of 128 bits and an exact answer that fits again.
-#pragma once
+#ifndef RT_WIDE_HPP
+#define RT_WIDE_HPP
 
 #include <compare>
 #include <optional>
@@ -37,3 +38,5 @@ struct Wide {
 };
 
 }  // namespace rt::detail
+
+#endif  // RT_WIDE_HPP

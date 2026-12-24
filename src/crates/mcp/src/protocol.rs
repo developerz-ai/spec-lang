@@ -1,6 +1,7 @@
 //! The protocol: which version a request speaks, and what a method answers in it.
 
 use crate::tools::Tools;
+use crate::{prompts, resources};
 use spec_lang_wire::rpc::{Fault, Service};
 use spec_lang_wire::{Json, Object};
 
@@ -14,7 +15,7 @@ const CAPABILITIES: &str = "io.modelcontextprotocol/clientCapabilities";
 const SERVER: &str = "io.modelcontextprotocol/serverInfo";
 const UNSUPPORTED_VERSION: i64 = -32022;
 
-/// How long a client may keep the list of tools: it is a part of this binary.
+/// How long a client may keep a list, or a page about the language: they are a part of this binary.
 const FRESH_MS: u32 = 3_600_000;
 
 const INSTRUCTIONS: &str = include_str!("instructions.md");
@@ -70,12 +71,21 @@ impl Server {
             .tools
             .call(name, &arguments)
             .ok_or_else(|| Fault::new(Fault::PARAMS, format!("Unknown tool: {name}")))?;
-        let text = called.said.as_str().map_or_else(|| called.said.to_string(), str::to_string);
-        let content = Object::new().set("type", "text").set("text", text);
-        Ok(Object::new()
-            .set("content", Json::from_iter([content]))
-            .set_opt("structuredContent", called.said.as_obj().cloned())
-            .set("isError", called.failed))
+        let content = Object::new().set("type", "text").set("text", called.said);
+        Ok(Object::new().set("content", Json::from_iter([content])).set("isError", called.failed))
+    }
+
+    /// What a client puts before a model by its address. What a program declares is another thing after an edit.
+    fn read(&mut self, params: &Object) -> Result<(Object, u32), Fault> {
+        let uri = params.get("uri").and_then(Json::as_str).unwrap_or_default();
+        let (contents, is_fixed) = resources::read(uri, &mut self.tools)?;
+        Ok((Object::new().set("contents", contents), if is_fixed { FRESH_MS } else { 0 }))
+    }
+
+    fn prompt(params: &Object) -> Result<Object, Fault> {
+        let name = params.get("name").and_then(Json::as_str).unwrap_or_default();
+        let given = params.get("arguments").and_then(Json::as_obj).cloned().unwrap_or_default();
+        prompts::get(name, &given)
     }
 }
 
@@ -84,7 +94,7 @@ fn server_info() -> Object {
 }
 
 fn capabilities() -> Object {
-    Object::new().set("tools", Object::new())
+    Object::new().set("tools", Object::new()).set("resources", Object::new()).set("prompts", Object::new())
 }
 
 impl Service for Server {
@@ -96,7 +106,11 @@ impl Service for Server {
 
     fn request(&mut self, method: &str, params: &Object) -> Result<Json, Fault> {
         let era = self.era(method, params)?;
-        let cached = |result: Object| result.set("ttlMs", FRESH_MS).set("cacheScope", "public");
+        let kept_for = |result: Object, ms: u32| match era {
+            Era::Handshake => result,
+            Era::Stateless => result.set("ttlMs", ms).set("cacheScope", if ms == 0 { "private" } else { "public" }),
+        };
+        let cached = |result: Object| kept_for(result, FRESH_MS);
         let result = match (era, method) {
             (Era::Handshake, "initialize") => {
                 self.greeted = true;
@@ -108,13 +122,20 @@ impl Service for Server {
                     .set("instructions", INSTRUCTIONS)
             }
             (Era::Handshake, "ping") => Object::new(),
-            (Era::Handshake, "tools/list") => Object::new().set("tools", Tools::list()),
             (Era::Stateless, "server/discover") => {
                 let versions = Json::from_iter([STATELESS, HANDSHAKE]);
                 cached(Object::new().set("supportedVersions", versions).set("capabilities", capabilities()))
                     .set("instructions", INSTRUCTIONS)
             }
-            (Era::Stateless, "tools/list") => cached(Object::new().set("tools", Tools::list())),
+            (_, "tools/list") => cached(Object::new().set("tools", Tools::list())),
+            (_, "resources/list") => cached(Object::new().set("resources", resources::list())),
+            (_, "resources/templates/list") => cached(Object::new().set("resourceTemplates", resources::templates())),
+            (_, "resources/read") => {
+                let (result, ms) = self.read(params)?;
+                kept_for(result, ms)
+            }
+            (_, "prompts/list") => cached(Object::new().set("prompts", prompts::list())),
+            (_, "prompts/get") => Self::prompt(params)?,
             (_, "tools/call") => self.call(params)?,
             _ => return Err(Fault::no_method(method)),
         };

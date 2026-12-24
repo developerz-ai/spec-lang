@@ -389,6 +389,6 @@ pub fn happens(
 pub fn every_world_was_come_to(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
-        |w: &crate::machine::World| -> R<bool> { Ok(w.seen == w.world.show()) },
+        |w: &crate::machine::Moment| -> R<bool> { Ok(w.seen == w.world.show()) },
     )
 }

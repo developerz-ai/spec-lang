@@ -23,10 +23,8 @@ pub fn project(plan: &Plan<'_>, name: &str, mut printed: Vec<Printed>) -> Result
         return Err(vec![Diag::new(Severity::Error, "E-UNSUPPORTED", format!("no app named {name}"))]);
     };
     let runtimes = Runtimes::of(lir, &plan.facts, app, "ts")?;
-    let model = AppModel::waiting(lir, &plan.facts, app)?;
-    if let Some(waits) = &model.waits {
-        runtimes.takes_waits(lir, &plan.facts, app, waits)?;
-    }
+    let model = AppModel::of(lir, &plan.facts, app)?;
+    runtimes.takes(lir, &plan.facts, app, &model)?;
     printed.push(manifest_file(plan, &model)?);
     printed.push(main_file(plan, &model, &runtimes)?);
 

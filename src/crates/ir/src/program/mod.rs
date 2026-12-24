@@ -32,6 +32,7 @@ use crate::expr::Lambda;
 use crate::ids::*;
 use crate::library::Library;
 use crate::names::NameUse;
+use crate::patterns::Regex;
 use crate::ty::Claim;
 use spec_lang_syntax::{FileId, Location, SourceMap, Span, ast};
 use std::collections::{BTreeMap, BTreeSet};
@@ -66,6 +67,8 @@ pub struct Program {
     /// Every `where` claim, in the order it was read.
     pub claims: Vec<Claim>,
     pub lambdas: Vec<Lambda>,
+    /// Each different text of a `re".."`, ascending.
+    pub patterns: Vec<Arc<Regex>>,
     /// Every use of a word that stands for declarations.
     pub expansions: Vec<Expansion>,
     /// The functions, rules, laws and tests written inside a type: `(Bitmap, "clear")`.
@@ -563,7 +566,7 @@ pub struct DeclInfo {
     pub uses_span: Option<Span>,
     /// `@assume("reason")`.
     pub assume: Option<Assume>,
-    /// `@pii @secret @tenant(x)` on the declaration.
+    /// `@pii @secret` on the declaration.
     pub labels: Vec<Label>,
     /// `@place(client)`.
     pub place: Option<Placed>,

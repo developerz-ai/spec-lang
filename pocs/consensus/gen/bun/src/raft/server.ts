@@ -70,10 +70,7 @@ export function counted(me: bigint, s: model.Server, votes: rt.OrdSet<bigint>): 
 
 /** fn new_leader (raft/server.slg:54): a leader first believes every log to be as its own, and knows of none (§5.3) */
 export function newLeader(log: readonly model.Entry[]): model.Role {
-  let next: rt.OrdMap<bigint, bigint> = rt.check(
-    rt.map(model.ServerNo, model.Index),
-    rt.OrdMap.empty<bigint, bigint>(rt.int),
-  );
+  let next: rt.OrdMap<bigint, bigint> = rt.OrdMap.empty<bigint, bigint>(rt.int);
   for (const n of rt.range(1n, 5n, true).list()) {
     next = next.set(rt.check(model.ServerNo, n), rt.check(model.Index, BigInt(log.length)));
   }
@@ -109,7 +106,7 @@ export function append(me: bigint, s: model.Server, what: model.What): Turn {
   if (!leads(s)) {
     return Turn.make([s]);
   }
-  const log = [...s.kept.log, ...[model.Entry.make([s.kept.term, what])]];
+  const log = [...s.kept.log, model.Entry.make([s.kept.term, what])];
   const now = settled(me, model.Server.with(s, { kept: model.Kept.with(s.kept, { log }) }));
   return Turn.make([now, beat(me, now)]);
 }
@@ -131,27 +128,26 @@ export function hear(me: bigint, s: model.Server, m: model.Message): Turn {
   const now = caughtUp(s, m.term);
   const timely = m.term === now.kept.term;
   const subject = m.says;
-  if (subject.kind === "AskVote") {
-    const last = subject.last;
-    return vote(me, now, m.from, last, timely);
+  switch (subject.kind) {
+    case "AskVote": {
+      const last = subject.last;
+      return vote(me, now, m.from, last, timely);
+    }
+    case "Vote": {
+      const yes = subject.yes;
+      return timely && yes ? voted(me, now, m.from) : Turn.make([now]);
+    }
+    case "Append": {
+      const { after, entries, commit } = subject;
+      return timely
+        ? follow(me, now, m.from, after, entries, commit)
+        : answer(me, now, m.from, model.Says.make("Appended", [rt.none]));
+    }
+    case "Appended": {
+      const upto = subject.upto;
+      return timely ? told(me, now, m.from, upto) : Turn.make([now]);
+    }
   }
-  if (subject.kind === "Vote") {
-    const yes = subject.yes;
-    return timely && yes ? voted(me, now, m.from) : Turn.make([now]);
-  }
-  if (subject.kind === "Append") {
-    const after = subject.after;
-    const entries = subject.entries;
-    const commit = subject.commit;
-    return timely
-      ? follow(me, now, m.from, after, entries, commit)
-      : answer(me, now, m.from, model.Says.make("Appended", [rt.none]));
-  }
-  if (subject.kind === "Appended") {
-    const upto = subject.upto;
-    return timely ? told(me, now, m.from, upto) : Turn.make([now]);
-  }
-  return rt.noMatch();
 }
 
 /** fn answer (raft/server.slg:109) */
@@ -214,7 +210,7 @@ export function merged(
     .range(0n, BigInt(entries.length), false)
     .list()
     .filter((i: bigint) => !model.agrees(log, model.Place.make([rt.at(entries, i).term, rt.add(from, i)])));
-  return BigInt(clash.length) === 0n
+  return clash.length === 0
     ? log
     : [...rt.take(log, rt.add(from, rt.at(clash, 0n))), ...rt.drop(entries, rt.at(clash, 0n))];
 }
@@ -223,8 +219,7 @@ export function merged(
 export function told(me: bigint, s: model.Server, by: bigint, upto: rt.Option<bigint>): Turn {
   const subject = s.role;
   if (subject.kind === "Leader") {
-    const next = subject.next;
-    const held = subject.held;
+    const { next, held } = subject;
     if (upto.kind === "Some") {
       const i = upto.value;
       let known: rt.OrdMap<bigint, bigint> = held;
@@ -232,23 +227,17 @@ export function told(me: bigint, s: model.Server, by: bigint, upto: rt.Option<bi
         by,
         rt.maxInt(
           i,
-          rt.orElse(
-            () => held.at(by),
-            () => 0n,
-          ),
+          rt.someOr(held.get(by), () => 0n),
         ),
       );
       let after: rt.OrdMap<bigint, bigint> = next;
       after = after.set(by, rt.add(known.at(by), 1n));
       return Turn.make([settled(me, model.Server.with(s, { role: model.Role.make("Leader", [after, known]) }))]);
     }
-    if (upto.kind === "none") {
-      let after: rt.OrdMap<bigint, bigint> = next;
-      after = after.set(by, rt.maxInt(rt.sub(next.at(by), 1n), 1n));
-      const now = model.Server.with(s, { role: model.Role.make("Leader", [after, held]) });
-      return Turn.make([now, shown(me, now, by)]);
-    }
-    return rt.noMatch();
+    let after: rt.OrdMap<bigint, bigint> = next;
+    after = after.set(by, rt.maxInt(rt.sub(next.at(by), 1n), 1n));
+    const now = model.Server.with(s, { role: model.Role.make("Leader", [after, held]) });
+    return Turn.make([now, shown(me, now, by)]);
   }
   return Turn.make([s]);
 }
@@ -270,14 +259,7 @@ export function settled(me: bigint, s: model.Server): model.Server {
             all,
             rt.OrdSet.of(
               rt.int,
-              all.list().filter(
-                (n: bigint) =>
-                  n === me ||
-                  rt.orElse(
-                    () => held.at(n),
-                    () => 0n,
-                  ) >= i,
-              ),
+              all.list().filter((n: bigint) => n === me || rt.someOr(held.get(n), () => 0n) >= i),
             ),
           ),
       );

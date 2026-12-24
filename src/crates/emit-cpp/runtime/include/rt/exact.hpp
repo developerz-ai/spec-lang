@@ -1,6 +1,7 @@
 // An exact fraction: a decimal nobody has rounded yet. Every answer is exact; one whose reduced parts leave 128 bits
 // stops E-RUNTIME.
-#pragma once
+#ifndef RT_EXACT_HPP
+#define RT_EXACT_HPP
 
 #include "rt/rounding.hpp"
 
@@ -49,3 +50,5 @@ Exact pow(Exact base, Int exponent);
 Exact clamp(const Exact& value, const Exact& lo, const Exact& hi);
 
 }  // namespace rt
+
+#endif  // RT_EXACT_HPP

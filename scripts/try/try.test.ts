@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { privateIn } from "../docs/private.ts";
 import { ROOT } from "../lib/files.ts";
-import { tryRef } from "./run.ts";
+import { machinesFor, tryRef } from "./run.ts";
 
 const all = mkdtempSync(join(tmpdir(), "try-test-"));
 afterAll(() => rmSync(all, { recursive: true, force: true }));
@@ -28,12 +28,23 @@ if (existsSync(spent)) {
     const reset = Math.ceil(Date.now() / 1000) + 1;
     console.log("HTTP/2.0 403 Forbidden\\r\\nX-Ratelimit-Remaining: 0\\r\\nX-Ratelimit-Reset: " + reset + "\\r\\n");
     writeFileSync(dir + "/reset", String(reset));
-    rmSync(spent);
+    if (readFileSync(spent, "utf8") !== "for good") rmSync(spent);
   }
   console.error("gh: API rate limit exceeded for user ID 1. (HTTP 403)");
   process.exit(1);
 }
 if (args[0] === "pr") console.log("7");
+else if (args[1].startsWith("orgs/")) {
+  if (!existsSync(dir + "/elsewhere")) { console.error("gh: Not Found (HTTP 404)"); process.exit(1); }
+  const repo = (full_name, days) => ({ full_name, pushed_at: new Date(Date.now() - days * 86_400_000).toISOString() });
+  console.log(JSON.stringify([repo("ana/toy", 0), repo("ana/closed", 0), repo("ana/other", 0), repo("ana/asleep", 9)]));
+} else if (url.startsWith("repos/ana/closed/")) { console.error("gh: Forbidden (HTTP 403)"); process.exit(1); }
+else if (url.startsWith("repos/ana/other/")) {
+  const { run, job } = JSON.parse(readFileSync(dir + "/elsewhere", "utf8")); // minutes since each was made
+  const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+  if (url.includes("/jobs?")) console.log(JSON.stringify({ jobs: [{ id: 1, name: "a", status: "queued", conclusion: null, created_at: ago(job) }] }));
+  else console.log(JSON.stringify({ workflow_runs: [{ id: 5, created_at: ago(run) }] }));
+}
 else if (url.endsWith("/dispatches")) {
   const ref = args.find((a) => a.startsWith("ref=")).slice(4);
   const sha = git("rev-parse", "refs/heads/" + ref);
@@ -147,6 +158,13 @@ describe("a try", () => {
     expect(branches()).toEqual(["feat"]);
   }, 30_000);
 
+  it("of a release starts that workflow, which has no legs", async () => {
+    const { code, out } = await start("--release", "--name", "ana").done;
+    expect([code, out.includes("green: 4 jobs"), branches()]).toEqual([0, true, ["feat"]]);
+    expect(asked()).toContain("workflows/release.yml/dispatches -f ref=try/ana\n");
+    expect((await start("--release", "docs").done).code).toBe(2);
+  }, 30_000);
+
   it("goes on when a request is lost, and ends at once when the question is wrong", async () => {
     writeFileSync(join(dir, "lost"), "");
     expect((await start("--name", "ana").done).code).toBe(0);
@@ -177,7 +195,7 @@ describe("a try", () => {
     write("a.txt", "2\n");
     const { child, done } = start("--name", "ana");
     await until(() => branches().includes("try/ana") && asked().includes("/jobs?"));
-    writeFileSync(join(dir, "spent"), "");
+    writeFileSync(join(dir, "spent"), "for good");
     child.kill("SIGINT");
     const { code, out } = await done;
     expect([code, branches()]).toEqual([130, ["feat"]]);
@@ -204,7 +222,7 @@ describe("a try", () => {
 
   it("waits while other tries have the machines, or while jobs of a pull request wait for one", async () => {
     others(run(1, "try/x", { takes: 12 }), run(2, "try/y", { starting: true }));
-    const { done } = start("--name", "ana");
+    const { done } = start("docs", "rust-ir", "--name", "ana");
     const gone = run(2, "try/y", { status: "completed", starting: true });
     const more = async () => {
       const before = asked().split("/runs?").length;
@@ -212,9 +230,9 @@ describe("a try", () => {
       expect(branches()).toEqual(["feat"]);
     };
     await more();
-    others(run(1, "try/x", { takes: 1 }), gone, run(3, "feat", { queued: true }));
+    others(run(1, "try/x", { takes: 5 }), gone, run(3, "feat", { queued: true }));
     await more();
-    others(run(1, "try/x", { takes: 5 }), gone, run(3, "feat", { takes: 40 }));
+    others(run(1, "try/x", { takes: 5 }), gone, run(3, "feat", { takes: 5 }));
     const { code, out } = await done;
     expect(code).toBe(0);
     expect(out).toContain("waiting: try/x, try/y have the machines\nwaiting: jobs of feat wait for a machine\n");
@@ -244,6 +262,29 @@ describe("a try", () => {
     expect((await second.done).out).toContain("try/ana is another try's now");
     expect(branches()).toEqual(["feat", "try/ana"]);
   }, 60_000);
+
+  it("gives way to a pull request of another repository, as far as it can see", async () => {
+    const elsewhere = (run: number, job: number) => {
+      writeFileSync(join(dir, "next"), JSON.stringify({ run, job }));
+      renameSync(join(dir, "next"), join(dir, "elsewhere"));
+    };
+    elsewhere(9, 5);
+    const { done } = start("--name", "ana");
+    await until(() => asked().split("orgs/").length > 3);
+    expect(branches()).toEqual(["feat"]);
+    elsewhere(9, 0); // this job has only just come
+    const { code, out } = await done;
+    expect([code, out.includes("waiting: a pull request of another repository waits for a machine\n")]).toEqual([0, true]);
+    expect(asked()).not.toContain("ana/asleep");
+    elsewhere(60 * 24 * 90, 60 * 24 * 90); // forgotten by GitHub
+    expect((await start("--name", "ana").done).out).not.toContain("waiting");
+  }, 60_000);
+
+  it("takes as many machines as its legs have jobs, about", () => {
+    expect([machinesFor(["docs", "rust-ir"]), machinesFor(["corpus-ts", "corpus-rust", "docs"])]).toEqual([6, 15]);
+    expect(machinesFor(["corpus-ts.3of12"])).toBe(3);
+    expect(machinesFor([])).toBe(machinesFor(Array.from({ length: 30 }, () => "docs")));
+  });
 
   it("can name no branch but one under try/", () => {
     expect(tryRef("ana-2")).toBe("refs/heads/try/ana-2");

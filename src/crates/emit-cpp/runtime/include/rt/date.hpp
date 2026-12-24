@@ -1,5 +1,9 @@
 // A day of the calendar.
-#pragma once
+#ifndef RT_DATE_HPP
+#define RT_DATE_HPP
+
+#include <optional>
+#include <string_view>
 
 #include "rt/value.hpp"
 
@@ -16,6 +20,8 @@ struct Date {
 
 // `2026-11-24`.
 Text written(Date date);
+// The day of it, when the calendar has it.
+std::optional<Date> read_date(std::string_view text);
 
 Int year(Date date);
 Int month(Date date);
@@ -46,3 +52,5 @@ inline Date to_date(Int days) {
 }
 
 }  // namespace rt
+
+#endif  // RT_DATE_HPP

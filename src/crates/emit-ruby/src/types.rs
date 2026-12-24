@@ -2,6 +2,7 @@
 
 use crate::code;
 use crate::gen_::{Fx, R};
+use spec_lang_emit::model::declared;
 use spec_lang_ir::num::{Dim, DimAtom};
 use spec_lang_ir::{Brand, TypeId, dim_text};
 use spec_lang_lir::pending::UNPRINTED;
@@ -40,7 +41,7 @@ impl Fx<'_> {
             | DTy::Len { .. }
             | DTy::Word(_)
             | DTy::Where(..) => true,
-            DTy::Option(t) | DTy::List(t) | DTy::Set(t) | DTy::Qty(t, _) => self.strict_in(t, seen),
+            DTy::Option(t) | DTy::List(t) | DTy::Array(t, _) | DTy::Set(t) | DTy::Qty(t, _) => self.strict_in(t, seen),
             DTy::Map(k, v) => self.strict_in(k, seen) || self.strict_in(v, seen),
             DTy::Tuple(ts) => ts.iter().any(|t| self.strict_in(t, seen)),
             DTy::Named(id) => match &self.g.lir.ty(*id).def {
@@ -80,12 +81,17 @@ impl Fx<'_> {
             }
             DTy::Len { of, lo, hi } => format!("Spec::Type.sized({}, {lo}, {hi})", self.dty(of)?),
             DTy::Regex => "Spec::Type::REGEX".into(),
-            // A function, or what the kernel keeps: nobody checks or draws it.
-            DTy::Func(..) | DTy::Unchecked(_) => "Spec::Type::PLAIN".into(),
+            DTy::Func(..) => "Spec::Type::PLAIN".into(),
+            // What the kernel keeps: nobody checks or draws it, but the store of an app has it.
+            DTy::Unchecked(of) => match declared(of) {
+                Some(d) => self.dty(&d)?,
+                None => self.shown_as(of).unwrap_or_else(|| "Spec::Type::PLAIN".into()),
+            },
             DTy::Data => UNPRINTED.into(),
             DTy::Named(id) => self.type_ref(*id),
             DTy::Option(t) => format!("Spec::Type.option({})", self.dty(t)?),
             DTy::List(t) => format!("Spec::Type.list({})", self.dty(t)?),
+            DTy::Array(t, n) => format!("Spec::Type.array({}, {n})", self.dty(t)?),
             DTy::Set(t) => format!("Spec::Type.set({})", self.dty(t)?),
             DTy::Map(k, v) => format!("Spec::Type.map({}, {})", self.dty(k)?, self.dty(v)?),
             DTy::Tuple(ts) => {
@@ -132,7 +138,7 @@ impl Fx<'_> {
                 Some(measured(&self.shown_as(of).unwrap_or_else(|| "Spec::Type::PLAIN".into()), unit))
             }
             LTy::Option(t) => of("option", t),
-            LTy::List(t) => of("list", t),
+            LTy::List(t) | LTy::Array(t, _) => of("list", t),
             LTy::Set(t) => of("set", t),
             LTy::Outcome(t) => of("outcome", t),
             LTy::Range(t) => of("interval", t),

@@ -1,0 +1,186 @@
+// types-tenants: `@tenant` on a record changes nothing that runs. Pins what passes the check that comes with it: a filter
+// and an `@access` that say whose a row is, by the caller, by the caller's row and by a set; a loop, a `fn`, a rule and a
+// lent place on the way. The laws ask the same of runs: what somebody is told hangs on their own calls alone.
+
+type Org = 1..=3;
+
+@tenant(org)
+type Bill(id: Id[Bill], org: Org, total: 1..=99, paid: Bool = false, note: Text = "");
+
+state bills: Map[Id[Bill], Bill];
+
+fn owns(who: Org, id: Id[Bill]) -> Bool = bills[id].org == who;
+
+fn those_of(who: Org) -> List[Bill] = bills.values.filter(it.org == who);
+
+@uses(bills[Id.fresh()].write, random.read)
+rule bill(by: Org, total: 1..=99) -> Id[Bill] = {
+  let id = Id.fresh();
+  bills[id] = Bill(id, org: by, total: total);
+  return id;
+}
+
+@uses(bills[id].write)
+rule mark(id: Id[Bill]) = {
+  bills[id].paid = true;
+}
+
+rule write_into(place: mut Text, text: Text) = {
+  place = text;
+}
+
+@why("who has no such bill and who asks for another's are told the same")
+@access(owns(by, id: id))
+@guard(not bills[id].paid else Paid)
+@uses(bills[id].write)
+rule pay(by: Org, id: Id[Bill], note: Text) -> Bill = {
+  mark(id);
+  write_into(mut bills[id].note, text: note);
+  return bills[id];
+}
+
+@why("what stands in a list of one's own can be written to by its id")
+@guard(nth < those_of(by).size else NotFound)
+@uses(bills.write)
+rule pay_nth(by: Org, nth: 0..=2) -> Int = {
+  let b = those_of(by).sort(it.total)[nth];
+  if b.paid { fail Paid; }
+  bills[b.id].paid = true;
+  return b.total;
+}
+
+rule open(by: Org) -> List[Id[Bill]] = those_of(by).filter(not it.paid).sort(it.total).map(it.id);
+
+rule owed(by: Org) -> Int = {
+  var sum = 0;
+  for b in bills.values {
+    if b.org == by and not b.paid { sum = sum + b.total; }
+  }
+  return sum;
+}
+
+@why("a row stands under its id, so what a filter leaves can be written to")
+@uses(bills.write)
+rule settle(by: Org) = {
+  for b in those_of(by) { bills[b.id].paid = true; }
+}
+
+@uses(bills.write)
+rule forget(by: Org) = {
+  for id in bills.keys.filter(bills[it].org == by) { bills.remove(id); }
+}
+
+type Look = bill | pay_nth | open | owed | settle | forget;
+
+@why("two histories that look the same to one organisation give it the same replies")
+law isolated(a: Trace[Look], b: Trace[Look], o: Org) =
+  a.steps.filter(it.event.by == o).map(it.event)
+    == b.steps.filter(it.event.by == o).map(it.event) implies
+  a.steps.filter(it.event.by == o).map(it.reply) == b.steps.filter(it.event.by == o).map(it.reply);
+
+law each_under_its_id(t: Trace[bill | pay_nth | settle | forget]) =
+  t.states.all(s => s.bills.keys.all(k => s.bills[k].id == k));
+
+test of_two = {
+  let one = bill(1, total: 9);
+  let two = bill(2, total: 5);
+  let small = bill(1, total: 3);
+  assert open(1) == [small, one] and open(2) == [two] and open(3) == [];
+  owed(1) -> 12;
+  pay(2, id: one, note: "mine") -> fail NotFound;
+  assert pay(1, id: one, note: "thanks").note == "thanks";
+  pay(1, id: one, note: "again") -> fail Paid;
+  owed(1) -> 3;
+  pay_nth(1, nth: 0) -> 3;
+  pay_nth(1, nth: 0) -> fail Paid;
+  pay_nth(1, nth: 2) -> fail NotFound;
+  bill(1, total: 7);
+  settle(1);
+  owed(1) -> 0;
+  owed(2) -> 5;
+  forget(1);
+  assert bills.keys == [two];
+}
+
+// The organisation of the caller stands in their own row.
+type User(org: Id[Org2], name: Text);
+
+@tenant(org)
+type Memo(org: Id[Org2], by: Id[User], text: Text);
+
+state users: Map[Id[User], User];
+state memos: List[Id[Memo]];
+state texts: Map[Id[Memo], Memo];
+
+@uses(users[by].write)
+rule join(by: Id[User], org: Id[Org2], name: Text) = {
+  users[by] = User(org, name: name);
+}
+
+@access(by in users)
+@uses(users.read, texts[Id.fresh()].write, memos.write, random.read)
+rule say(by: Id[User], text: Text) = {
+  let id = Id.fresh();
+  texts[id] = Memo(users[by].org, by: by, text: text);
+  memos.push(id);
+}
+
+@access(by in users)
+fn heard(by: Id[User]) -> List[Text] = texts.values.filter(it.org == users[by].org).map(it.text);
+
+const ana: Id[User] = Id(1);
+const bob: Id[User] = Id(2);
+const eve: Id[User] = Id(3);
+
+test of_an_organisation = {
+  join(ana, org: Id(7), name: "Ana");
+  join(bob, org: Id(7), name: "Bob");
+  join(eve, org: Id(8), name: "Eve");
+  say(ana, text: "tea at four");
+  assert heard(bob) == ["tea at four"] and heard(eve) == [] and memos.size == 1;
+}
+
+// Whoever is in several may have the rows of each.
+type Seat(user: Id[User], club: Id[Club]);
+
+state seats: Set[Seat];
+
+fn clubs_of(by: Id[User]) -> Set[Id[Club]] = seats.filter(it.user == by).map(it.club);
+
+@tenant(club, of: clubs_of)
+type Game(club: Id[Club], moves: List[Text]);
+
+state games: Map[Int, Game];
+
+@uses(seats[Seat(by, club: club)].write)
+rule enter(by: Id[User], club: Id[Club]) = {
+  seats.insert(Seat(by, club: club));
+}
+
+@guard(club in clubs_of(by) else NoMember)
+@uses(seats.read, games[no].write)
+rule start(by: Id[User], club: Id[Club], no: Int) = {
+  games[no] = Game(club, moves: []);
+}
+
+@access(games[no].club in clubs_of(by))
+@uses(games[no].write)
+rule move(by: Id[User], no: Int, to: Text) -> Int = {
+  games[no].moves.push(to);
+  return games[no].moves.size;
+}
+
+fn played(by: Id[User]) -> Int = games.values.filter(it.club in clubs_of(by)).size;
+
+test of_several = {
+  enter(ana, club: Id(1));
+  enter(ana, club: Id(2));
+  enter(bob, club: Id(2));
+  start(ana, club: Id(1), no: 1);
+  start(bob, club: Id(2), no: 2);
+  start(bob, club: Id(1), no: 3) -> fail NoMember;
+  move(ana, no: 2, to: "e4") -> 1;
+  move(bob, no: 1, to: "e4") -> fail NotFound;
+  move(bob, no: 9, to: "e4") -> fail NotFound;
+  assert played(ana) == 2 and played(bob) == 1 and played(eve) == 0;
+}

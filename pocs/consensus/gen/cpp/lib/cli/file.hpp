@@ -1,8 +1,10 @@
 // The `cli` library's runtime for C++ (libs/cli/real/cpp): the store's file. Reading it, replacing it
 // atomically, and the lock held around one rule: flock(2) on `<path>.lock`, tried for up to 30 s with pauses that grow.
-#pragma once
+#ifndef LIB_CLI_FILE_HPP
+#define LIB_CLI_FILE_HPP
 
 #include <chrono>
+#include <cstdint>
 #include <expected>
 #include <optional>
 #include <string>
@@ -63,7 +65,20 @@ class Lock {
 [[nodiscard]] std::expected<Lock, StoreError> acquire(const std::string& lock_path, LockMode mode,
                                                       std::chrono::milliseconds patience = kPatience);
 
+// What tells a file from the one that replaces it.
+struct Mark {
+  std::uint64_t inode = 0;
+  std::int64_t seconds = 0;
+  std::int64_t nanoseconds = 0;
+  std::int64_t size = 0;
+  friend bool operator==(const Mark&, const Mark&) = default;
+};
+// Nothing where there is no file.
+[[nodiscard]] std::optional<Mark> mark_of(const std::string& path);
+
 // Every byte to a descriptor; false when the descriptor refuses.
 bool write_all(int fd, std::string_view bytes);
 
 }  // namespace lib::cli
+
+#endif  // LIB_CLI_FILE_HPP

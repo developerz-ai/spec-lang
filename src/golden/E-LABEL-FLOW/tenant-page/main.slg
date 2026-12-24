@@ -1,0 +1,21 @@
+// A page is a reply: its value is what somebody sees, and what feeds it is asked like any other.
+use web;
+
+@tenant(owner)
+entity Task(owner: Id[User], title: Text);
+
+query every(limit: Int) -> List[Task] = Task.values.take(limit);
+
+query mine(by: Id[User]) -> List[Task] = Task.values.filter(it.owner == by);
+
+type Act = Open(id: Id[Task]);
+
+page Good(by: Id[User], tasks: List[Task] = mine(by)) -> View[Act] =
+  Column(tasks.map(Button(it.title, press: Open(it.id))));
+
+page Bad(by: Id[User], limit: Int, tasks: List[Task] = every(limit)) -> View[Act] =
+  Column(tasks.map(Button(it.title, press: Open(it.id)))); //~ E-LABEL-FLOW
+
+page Hint(by: Id[User]) -> View[Act] = if Task.size > 9 then Words("busy") else Words("quiet"); //~ E-LABEL-FLOW
+
+app Site(pages: [Good, Bad, Hint]);

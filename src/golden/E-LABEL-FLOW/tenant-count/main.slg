@@ -1,0 +1,45 @@
+// A number made of everybody's rows tells of everybody: how many there are, the next free one, a place in the queue.
+@tenant(owner)
+type Bill(owner: Id[User], no: Int, total: Int);
+
+state bills: Map[Int, Bill];
+state total: Int = 0;
+
+fn how_many(by: Id[User]) -> Int = bills.size; //~ E-LABEL-FLOW
+
+fn sum_of(by: Id[User]) -> Int = bills.values.sum(it.total); //~ E-LABEL-FLOW
+
+fn before(by: Id[User], no: Int) -> Int = bills.values.filter(it.no < no).size; //~ E-LABEL-FLOW
+
+fn first_ten(by: Id[User]) -> List[Bill] = bills.values.take(10).filter(it.owner == by); //~ E-LABEL-FLOW
+
+fn place(by: Id[User]) -> Option[Int] = bills.values.position(it.owner == by); //~ E-LABEL-FLOW
+
+@uses(bills.write)
+rule bill(by: Id[User], amount: Int) = {
+  let no = bills.size + 1;
+  bills[no] = Bill(by, no: no, total: amount); //~ E-LABEL-FLOW
+}
+
+@uses(bills.read, total.write)
+rule sums() = {
+  total = bills.values.sum(it.total); //~ E-LABEL-FLOW
+}
+
+fn mine(by: Id[User]) -> Int = bills.values.filter(it.owner == by).size;
+
+fn my_sum(by: Id[User]) -> Int = {
+  var sum = 0;
+  for b in bills.values {
+    if b.owner == by { sum = sum + b.total; }
+  }
+  return sum;
+}
+
+fn counts(by: Id[User]) -> Int = {
+  var n = 0;
+  for b in bills.values {
+    if b.owner != by { n = n + 1; }
+  }
+  return n; //~ E-LABEL-FLOW
+}

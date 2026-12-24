@@ -12,6 +12,18 @@ pub struct TypeDecl {
     pub info: DeclInfo,
     pub generics: Vec<Generic>,
     pub def: TypeDef,
+    /// `@tenant(org)`, on a record.
+    pub tenant: Option<Tenant>,
+}
+
+/// `@tenant(org, of: orgs_of)`: a value of the record is of whoever its field names, and only they get anything made of it.
+#[derive(Clone, Copy, Debug)]
+pub struct Tenant {
+    /// The index of the field.
+    pub field: u32,
+    /// `fn orgs_of(by: Id[User]) -> Set[Id[Org]]`: whose rows a caller may have.
+    pub of: Option<FnId>,
+    pub span: Span,
 }
 
 #[derive(Debug)]
@@ -88,8 +100,6 @@ pub enum Mode {
 pub enum Label {
     Pii,
     Secret,
-    /// `@tenant(org)`.
-    Tenant(Option<Expr>),
     /// `@access(owner -> read)` on a field.
     Readers(Vec<RowGrant>),
 }

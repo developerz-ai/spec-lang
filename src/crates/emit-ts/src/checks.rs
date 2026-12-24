@@ -1,19 +1,21 @@
 //! The program's checks as a test suite: each `test` a function in `test/<module>.ts`, and `test/checks.ts`, every
 //! check in the order and with the names `spec-lang test` uses.
 
-use crate::code::{Caller, Code, Sink, prec};
+use crate::code::{Caller, Code, Contracts, Sink, prec};
 use crate::decl::{Body, Function, labels};
-use crate::drawn::{self, AMOUNTS, Drawing, FLOATS};
+use crate::drawn::{self, AMONG, AMOUNTS, Drawing, FLOATS, PATTERNED};
 use crate::file::Printed;
 use crate::names::{float_literal, string_literal};
 use crate::out::Out;
+use crate::patterns::table;
 use crate::plan::Plan;
+use crate::pretend::{reads_world, unasked_read_world};
 use spec_lang_diag::Diag;
 use spec_lang_ir::num::{F64, Ratio};
-use spec_lang_ir::{Mentions, ModuleId};
+use spec_lang_ir::{EngineOp, Mentions, ModuleId, RuleKind};
 use spec_lang_lir::facts::Commit;
 use spec_lang_lir::node::{Expected, Expr, ExprKind, PlaceRoot};
-use spec_lang_lir::program::{CaseTarget, CheckWhat, Given, Test, TypeDef, set_of};
+use spec_lang_lir::program::{CaseTarget, CheckWhat, Given, Law, StateRole, Test, TypeDef, set_of};
 use std::collections::BTreeSet;
 
 /// The type of a printed check, a printed test and the suite.
@@ -35,7 +37,8 @@ pub fn test_file(plan: &Plan<'_>, m: ModuleId) -> Option<Result<Printed, Vec<Dia
                 // The runner does: it says what a run was given.
                 fills: false,
                 world: true,
-                guards: &[],
+                guards: (&[], &[]),
+                contracts: Contracts::default(),
                 kept: None,
                 caller: Caller::Test,
                 commit: Commit::ReadOnly,
@@ -76,16 +79,37 @@ pub fn checks_file(plan: &Plan<'_>) -> Result<Printed, Vec<Diag>> {
     }
     out.file.line("};");
 
+    let begun: Vec<&Law> = lir.laws.iter().filter(|l| !l.given.is_empty()).collect();
+    if !begun.is_empty() {
+        out.file.blank();
+        out.file.line("/** The world that every trace of a law with a `@given` starts from. */");
+        out.file.line(format!("const starts: Readonly<Record<string, check.Begun<{world}>>> = {{"));
+        begun.iter().for_each(|l| out.begun(l));
+        out.file.line("};");
+    }
+
     out.file.blank();
     out.file.line("/** The program as the checks run it: pretend handlers, fresh for every check. */");
     out.file.line(format!("export const suite: check.Program<{world}, {value}> = {{"));
     if plan.lir.kernel.is_some() {
         out.file.value("src/program.ts", "kernelTable");
         out.file.value("test/support/waiting.ts", "Waiting");
-        out.file.line("fresh: () => Waiting.world(program.world(pretend()), kernelTable),");
+        if unasked_read_world(plan) {
+            out.file.line(format!("fresh: () => {{\nconst w: {world} = Waiting.world(program.world(pretend(() => w)), kernelTable);\nreturn w;\n}},"));
+        } else {
+            out.file.line("fresh: () => Waiting.world(program.world(pretend()), kernelTable),");
+        }
         out.file.line("waiting: new Waiting(kernelTable),");
+        if lir.laws.iter().any(|l| !l.calls_out.is_empty()) {
+            out.file.value("test/support/faults.ts", "planned");
+            out.file.line("planned: planned(kernelTable),");
+        }
     } else {
         out.file.line("fresh: () => program.world(pretend()),");
+    }
+    if lir.states.iter().any(|s| matches!(s.role, StateRole::Ledger(_))) {
+        out.file.value("test/support/owned.ts", "owners");
+        out.file.line("owners,");
     }
     if lir.laws.iter().any(|l| l.beside.is_some()) {
         out.file.value("test/support/pair.ts", "pairs");
@@ -99,9 +123,22 @@ pub fn checks_file(plan: &Plan<'_>) -> Result<Printed, Vec<Diag>> {
     }
     out.file.line("states: program.states,\nvalue: program.value,\ntests,\nlaws: program.laws,");
     out.file.line(format!("recursive: {{ {} }},\nmentions,", recursive(plan).join(", ")));
+    if !begun.is_empty() {
+        out.file.line("starts,");
+    }
     if !drawings.is_empty() {
         drawings.iter().for_each(|(file, name)| out.file.value(&format!("test/support/{file}"), name));
-        let names: Vec<&str> = drawings.iter().map(|(_, name)| *name).collect();
+        let names: Vec<String> = drawings
+            .iter()
+            .map(|(_, name)| match *name {
+                PATTERNED => out.patterned(),
+                AMONG => {
+                    let all: Vec<String> = (0..lir.patterns.len()).map(|i| out.pattern(i as i128)).collect();
+                    format!("{AMONG}([{}])", all.join(", "))
+                }
+                name => name.to_string(),
+            })
+            .collect();
         out.file.line(format!("drawings: [{}],", names.join(", ")));
     }
     out.file.line("};");
@@ -138,6 +175,22 @@ fn recursive(plan: &Plan<'_>) -> Vec<String> {
 }
 
 impl Out<'_, '_> {
+    /// `patterned({ 3: { table: patterns.re0, least: 1 } })`: what each claim that asks a pattern leaves, by its number.
+    fn patterned(&mut self) -> String {
+        let lir = self.plan.lir;
+        let mut rows = Vec::new();
+        for (i, claim) in lir.claims.iter().enumerate() {
+            let Some(texts) = &claim.texts else { continue };
+            let table = match lir.patterns.iter().position(|p| p.automaton == texts.table) {
+                Some(at) => self.pattern(at as i128),
+                None => format!("new {}(-1, \"\", {})", self.rt("Pattern"), table(&texts.table)),
+            };
+            let most = texts.most.map_or(String::new(), |most| format!(", most: {most}"));
+            rows.push(format!("{i}: {{ table: {table}, least: {}{most} }}", texts.least));
+        }
+        format!("{PATTERNED}({{ {} }})", rows.join(", "))
+    }
+
     /// A test as the runner reads it: `"todo.scenarios.adds": { ... },`.
     fn test(&mut self, t: &Test) {
         let plan = self.plan;
@@ -152,6 +205,24 @@ impl Out<'_, '_> {
         self.file.line(format!(
             "{id}: {{ id: {id}, params: [{params}], result: {result}, given: [{}], body: {body} }},",
             given.join(", ")
+        ));
+    }
+
+    /// `"tank.stays_full": { given: [{ test: "tank.full" }], goesOn: [] },`: the items, and the tasks whose runs may be
+    /// under way there, for the law traces them.
+    fn begun(&mut self, l: &Law) {
+        let plan = self.plan;
+        let given: Vec<String> = l.given.iter().map(|g| self.given(g)).collect();
+        let tasks = l.caused.iter().filter(|r| plan.lir.rule(**r).kind == RuleKind::Task);
+        let tasks: Vec<&str> = tasks.map(|r| plan.rule_info(*r)).collect();
+        tasks.iter().for_each(|name| self.file.value("src/program.ts", name));
+        let is_seed = |g: &Given| matches!(g, Given::Do(call) if matches!(call.kind, ExprKind::Engine { op: EngineOp::RandomSeed, .. }));
+        self.file.line(format!(
+            "{}: {{ given: [{}], goesOn: [{}]{} }},",
+            string_literal(&l.info.qualified),
+            given.join(", "),
+            tasks.join(", "),
+            if l.given.iter().any(is_seed) { ", seeded: true" } else { "" }
         ));
     }
 
@@ -246,7 +317,9 @@ impl Out<'_, '_> {
                 self.file.value("test/pretend.ts", class);
                 let answers = self.of_world(|code| {
                     code.world_used = true;
-                    format!("answered(w, {{ {handler}: new {class}({}) }})", code.args(args).join(", "))
+                    let world = reads_world(plan, &plan.lir.pretends[pretend.index()]).then(|| "() => w".to_string());
+                    let args: Vec<String> = world.into_iter().chain(code.args(args)).collect();
+                    format!("answered(w, {{ {handler}: new {class}({}) }})", args.join(", "))
                 });
                 format!("{{ answers: {answers} }}")
             }

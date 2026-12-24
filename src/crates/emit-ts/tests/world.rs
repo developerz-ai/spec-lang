@@ -5,11 +5,12 @@
 
 mod support;
 
-use spec_lang_ir::EngineOp;
+use spec_lang_ir::{EngineOp, LibPath, load_sources_with};
 use spec_lang_lir::build::{int, node, prim};
 use spec_lang_lir::node::ExprKind;
 use spec_lang_lir::program::Given;
-use spec_lang_lir::{LTy, Lir, Prim, expand, vectors};
+use spec_lang_lir::{LTy, Lir, Prim, expand, lower, vectors};
+use spec_lang_types::Checked;
 use spec_lang_wire::Json;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -98,6 +99,32 @@ fn every_check_ends_as_the_model_says() {
         }
     }
     assert!(wrong.is_empty(), "{}\n{}", wrong.len(), wrong.join("\n"));
+    assert!(wanted.is_empty(), "nobody ran {wanted:?}");
+}
+
+/// A law whose trace has a task that calls out is asked of planned faults too. `planned.tsv` has such a law, what of its
+/// trace leads there, and the digest of its first trace and all the planned ones.
+#[test]
+fn faults_are_planned_as_the_model_says() {
+    let vectors = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../lir/vectors");
+    let text = std::fs::read_to_string(vectors.join("planned.tsv")).expect("the digests");
+    let mut wanted: BTreeMap<&str, &str> =
+        text.lines().map(|l| (l.split('\t').next().unwrap_or(""), l.rsplit('\t').next().unwrap_or(""))).collect();
+    let libs = LibPath { dirs: vec![vectors.join("libs")], ..LibPath::default() };
+    for name in ["outside", "retry", "tasks"] {
+        let text = std::fs::read_to_string(vectors.join(format!("world/{name}.slg"))).expect("a vector");
+        let program = load_sources_with(vec![(name.into(), format!("{name}.slg"), text)], &libs);
+        let program = program.unwrap_or_else(|f| panic!("{}", f.render()));
+        let lir = Checked::typed(program).and_then(|p| lower(&p)).unwrap_or_else(|ds| panic!("{ds:?}"));
+        let said = lines(&bun(&project(&format!("world-{name}-planned"), &lir), &["test/run.ts", "--traces", "1"]));
+        for line in said {
+            let check = Json::parse(&line).expect("a line of JSON");
+            let field = |f: &str| check.get(f).and_then(Json::as_str).unwrap_or("").to_string();
+            if let Some(digest) = wanted.remove(field("check").as_str()) {
+                assert_eq!(field("digest"), digest, "{line}");
+            }
+        }
+    }
     assert!(wanted.is_empty(), "nobody ran {wanted:?}");
 }
 

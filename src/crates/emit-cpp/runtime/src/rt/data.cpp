@@ -7,11 +7,9 @@
 
 namespace rt {
 
-namespace {
-[[noreturn]] void wrong(const char* wanted) {
+void mismatch(const char* wanted) {
   throw Stop{"E-TYPE-MISMATCH", std::string{"a value of another shape where "} + wanted + " was expected"};
 }
-}  // namespace
 
 Data Data::some(Data value) {
   Some some;
@@ -25,35 +23,35 @@ Data Data::entries(std::vector<std::pair<Data, Data>> entries) {
 
 bool Data::boolean() const {
   if (const auto* v = std::get_if<bool>(&held_)) return *v;
-  wrong("a Bool");
+  mismatch("a Bool");
 }
 Int Data::integer() const {
   if (const auto* v = std::get_if<Int>(&held_)) return *v;
-  wrong("an Int");
+  mismatch("an Int");
 }
 const Text& Data::text() const {
   if (const auto* v = std::get_if<Text>(&held_)) return *v;
-  wrong("a Text");
+  mismatch("a Text");
 }
 const Data& Data::some() const {
   if (const auto* v = std::get_if<Some>(&held_); v != nullptr && v->value.size() == 1) return v->value.front();
-  wrong("Some");
+  mismatch("Some");
 }
 const std::vector<Data>& Data::items() const {
   if (const auto* v = std::get_if<Items>(&held_)) return v->items;
-  wrong("a List, a Set or a tuple");
+  mismatch("a List, a Set or a tuple");
 }
 const std::vector<std::pair<Data, Data>>& Data::entries() const {
   if (const auto* v = std::get_if<Entries>(&held_)) return v->entries;
-  wrong("a Map");
+  mismatch("a Map");
 }
 std::size_t Data::variant() const {
   if (const auto* v = std::get_if<Fields>(&held_)) return v->variant;
-  wrong("a record or a variant");
+  mismatch("a record or a variant");
 }
 const std::vector<Data>& Data::values() const {
   if (const auto* v = std::get_if<Fields>(&held_)) return v->values;
-  wrong("a record or a variant");
+  mismatch("a record or a variant");
 }
 
 Data to_data(Unit) {
@@ -100,6 +98,8 @@ std::string Type::shown() const {
       return "Int";
     case Kind::Text:
       return "Text";
+    case Kind::Time:
+      return "Time";
     case Kind::Option:
       return "Option";
     case Kind::List:
@@ -114,6 +114,8 @@ std::string Type::shown() const {
       return "record";
     case Kind::Sum:
       return "sum";
+    case Kind::Opaque:
+      return "what a step gave";
   }
   return "value";
 }

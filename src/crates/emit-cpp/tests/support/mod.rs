@@ -3,17 +3,26 @@
 
 use spec_lang_emit_cpp::PRINTER;
 use spec_lang_lir::{Lir, Printer};
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-/// A batch project on disk, built.
-pub struct Batch(PathBuf);
+/// The programs of one test, built in the project that all tests of this crate share: the runtime and its precompiled
+/// header are compiled once. One test at a time writes and builds there; what another one runs meanwhile stays as it is.
+pub struct Batch {
+    dir: PathBuf,
+    test: String,
+}
 
 impl Batch {
-    pub fn built(project: &str, programs: &[(String, &Lir)]) -> Batch {
-        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("emit-cpp").join(project);
+    pub fn built(test: &str, programs: &[(String, &Lir)]) -> Batch {
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("emit-cpp/batch");
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let alone = File::create(dir.join("lock")).expect("a lock");
+        alone.lock().expect("the lock");
+        let names: Vec<String> = programs.iter().map(|(name, _)| format!("{test}-{name}")).collect();
+        let batch: Vec<(&str, &Lir)> = names.iter().map(String::as_str).zip(programs.iter().map(|(_, l)| *l)).collect();
         // What an earlier run built is kept: only a file that changed is compiled again.
-        let batch: Vec<(&str, &Lir)> = programs.iter().map(|(name, lir)| (name.as_str(), *lir)).collect();
         for f in PRINTER.batch(&batch).unwrap_or_else(|ds| panic!("{ds:?}")) {
             let path = dir.join(&f.path);
             if std::fs::read(&path).is_ok_and(|old| old == f.bytes) {
@@ -27,15 +36,15 @@ impl Batch {
                 std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
             }
         }
-        let names: Vec<&str> = batch.iter().map(|(name, _)| *name).collect();
-        let built = run(&dir.join("bin/build"), &names);
+        let built = run(&dir.join("bin/build"), &names.iter().map(String::as_str).collect::<Vec<_>>());
         assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
-        Batch(dir)
+        Batch { dir, test: test.to_string() }
     }
 
     /// The checks of a program: how the run ended, what it said and what it complained of.
     pub fn run(&self, program: &str, args: &[&str]) -> (Option<i32>, String, String) {
-        let out = run(&self.0.join("bin/test"), &[&[program], args].concat());
+        let program = format!("{}-{program}", self.test);
+        let out = run(&self.dir.join("bin/test"), &[&[program.as_str()], args].concat());
         let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
         (out.status.code(), text(&out.stdout), text(&out.stderr))
     }

@@ -3,7 +3,8 @@ import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import { join } from "node:path";
-import { EXTENSION, json, programs, ROOT } from "./files.ts";
+import { bundle, notices } from "../vscode/build.ts";
+import { EXTENSION, json, programs, ROOT, read } from "./files.ts";
 import { expand, snippets } from "./snippets.ts";
 import { tokenize } from "./textmate.ts";
 import { inScratch } from "./tree-sitter.ts";
@@ -14,7 +15,10 @@ type Manifest = {
   main: string;
   contributes: {
     configuration: { properties: Record<string, { default: string; scope: string }> };
-    languages: { id: string; configuration: string }[];
+    commands: { command: string }[];
+    languages: { id: string; configuration: string; icon: { light: string; dark: string } }[];
+    problemMatchers: { pattern: { regexp: string; [group: string]: number | string }[] }[];
+    walkthroughs: { steps: { description: string; media: { markdown: string } }[] }[];
     grammars: { scopeName: string; path: string }[];
     snippets: { language: string; path: string }[];
   };
@@ -48,7 +52,11 @@ const lines = programs()
 
 describe("the manifest", () => {
   it("names files that exist and grammars by their own scope", () => {
-    const paths = [...contributes.languages.map((l) => l.configuration), ...contributes.snippets.map((s) => s.path)];
+    const paths = [
+      ...contributes.languages.flatMap((l) => [l.configuration, l.icon.light, l.icon.dark]),
+      ...contributes.snippets.map((s) => s.path),
+      ...contributes.walkthroughs.flatMap((w) => w.steps.map((s) => s.media.markdown)),
+    ];
     expect(paths.filter((p) => !existsSync(join(EXTENSION, p)))).toEqual([]);
     expect(contributes.grammars.map((g) => json<{ scopeName: string }>(join(EXTENSION, g.path)).scopeName)).toEqual(
       contributes.grammars.map((g) => g.scopeName),
@@ -56,11 +64,68 @@ describe("the manifest", () => {
   });
 });
 
-describe("the client of the language server", () => {
-  const source = join(EXTENSION, "src/extension.ts");
+describe("the commands", () => {
+  const sources = [...new Bun.Glob("**/*.ts").scanSync(join(EXTENSION, "src"))]
+    .map((f) => readFileSync(join(EXTENSION, "src", f), "utf8"))
+    .join("\n");
 
+  it("that the manifest and the walkthrough name are registered", () => {
+    const steps = contributes.walkthroughs.flatMap((w) => w.steps.map((s) => s.description)).join("\n");
+    const named = [
+      ...contributes.commands.map((c) => c.command),
+      ...[...steps.matchAll(/command:(spec-lang\.\w+)/g)].map((m) => m[1] as string),
+    ];
+    expect(named.length).toBeGreaterThan(3);
+    expect(named.filter((c) => !sources.includes(`registerCommand("${c}"`))).toEqual([]);
+  });
+
+  it("that the server offers are not registered twice, and those it is asked for are its own", () => {
+    const server = read("src/crates/lsp/src/server.rs") + read("src/crates/lsp/src/act.rs") + read("src/crates/lsp/src/lens.rs");
+    const its = [...server.matchAll(/const (?:RUN|PIN|TO_MODULE|COVER|STORY|DIAGRAM): &str = "(spec-lang\.\w+)"/g)].map(
+      (m) => m[1] as string,
+    );
+    expect(its.length).toBe(6);
+    expect(its.filter((c) => sources.includes(`registerCommand("${c}"`))).toEqual([]);
+    const asked = [...sources.matchAll(/\.ask\("(spec-lang\.\w+)"/g)].map((m) => m[1] as string);
+    expect(asked.filter((c) => !its.includes(c))).toEqual([]);
+    // What the server tells the editor to do itself.
+    expect(server).toContain('"spec-lang.showStory"');
+    expect(sources).toContain('registerCommand("spec-lang.showStory"');
+  });
+});
+
+// The reports that the toolchain's own tests keep are what it says, to the letter.
+describe("the problem matcher", () => {
+  const [head, place] = (contributes.problemMatchers[0]?.pattern ?? []).map((p) => new RegExp(p.regexp)) as [RegExp, RegExp];
+  const kept = [...new Bun.Glob("src/golden/**/*.txt").scanSync(ROOT)].map((f) => read(f).split("\n"));
+
+  it("reads the code and the message of each mistake and each red check, which stands further in", () => {
+    const heads = kept.flat().filter((l) => /^ *\w+\[[EFW]-[A-Z0-9-]+\]: /.test(l));
+    expect(heads.filter((l) => !head.test(l))).toEqual([]);
+    const red = heads.find((l) => l.includes("failure[F-LAW]")) ?? "";
+    expect(red).toMatch(/^ /);
+    expect(head.exec(red)?.slice(1, 3)).toEqual(["failure", "F-LAW"]);
+  });
+
+  it("reads the place below it: the file, where it begins and where it ends", () => {
+    const places = kept.flatMap((lines) => lines.filter((_, i) => head.test(lines[i - 1] ?? "") && /^ *--> /.test(lines[i] as string)));
+    expect(places.length).toBeGreaterThan(0);
+    // Also one below a note or an empty line, which no head stands above.
+    const all = kept.flat().filter((l) => /^ *--> /.test(l));
+    expect([...places, ...all].filter((l) => !place.test(l))).toEqual([]);
+    expect(place.exec("  --> todo/board.slg:11:15-11:19  in todo.board.add body")?.slice(1)).toEqual([
+      "todo/board.slg",
+      "11",
+      "15",
+      "11",
+      "19",
+    ]);
+  });
+});
+
+describe("the client of the language server", () => {
   it("is one file that needs nothing but the editor", async () => {
-    const built = await Bun.build({ entrypoints: [source], target: "node", format: "cjs", external: ["vscode"] });
+    const built = await bundle();
     expect(built.outputs.length).toBe(1);
     const text = await (built.outputs[0] as Blob).text();
     const required = [...text.matchAll(/\brequire\("([^"]+)"\)/g)].map((m) => m[1] ?? "");
@@ -68,10 +133,23 @@ describe("the client of the language server", () => {
     expect(main).toBe("./dist/extension.js");
   });
 
+  it("is small, and says whose work is in it", async () => {
+    const size = ((await bundle()).outputs[0] as Blob).size;
+    expect(size).toBeLessThan(700_000);
+    expect(notices()).toMatch(/^vscode-languageclient \d/m);
+    expect(notices()).toMatch(/^@dagrejs\/graphlib \d/m);
+    expect(notices()).not.toContain("not said");
+  });
+
+  it("reaches no network by itself", async () => {
+    const own = [...new Bun.Glob("**/*.ts").scanSync(join(EXTENSION, "src"))].map((f) => readFileSync(join(EXTENSION, "src", f), "utf8"));
+    expect(own.filter((text) => /\bfetch\(|node:(https?|net|tls|dgram)|XMLHttpRequest|WebSocket/.test(text))).toEqual([]);
+  });
+
   it("starts the program the setting names, which no workspace can set", () => {
     const setting = contributes.configuration.properties["spec-lang.server.path"];
     expect(setting).toMatchObject({ default: "spec-lang", scope: "machine" });
-    expect(readFileSync(source, "utf8")).toContain('"spec-lang.server.path"');
+    expect(readFileSync(join(EXTENSION, "src/client.ts"), "utf8")).toContain('"spec-lang.server.path"');
   });
 });
 

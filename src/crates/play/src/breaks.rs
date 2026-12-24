@@ -9,7 +9,7 @@
 //! Only edits after which the program still loads and checks are given: one
 //! the compiler refuses says nothing about the tests.
 
-use crate::session::{Source, load};
+use crate::session::{Source, edited, load};
 use crate::shape::{arr, place};
 use spec_lang_ir::visit::walk_expr;
 use spec_lang_ir::*;
@@ -44,14 +44,7 @@ pub fn breaks(sources: &[Source]) -> Json {
 
 /// Whether the program loads and checks after the edit.
 fn still_a_program(p: &Program, sources: &[Source], b: &Break) -> bool {
-    let Some(file) = p.sources.get(b.span.file) else { return false };
-    let mut edited = sources.to_vec();
-    for (path, text) in &mut edited {
-        if *path == file.path {
-            text.replace_range(b.span.lo as usize..b.span.hi as usize, b.text);
-        }
-    }
-    load(&edited).is_ok_and(|p| spec_lang_check::check(p).is_ok())
+    edited(p, sources, b.span, b.text).is_some()
 }
 
 /// The program's own rules, not those of a library.

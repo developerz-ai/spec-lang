@@ -1,2 +1,5 @@
 fn double(n: Int) -> Int = n * 2;
 fn f(xs: List[Int]) -> List[Int] = xs.map(double); //~ E-NAME-KIND
+
+fn is_late(days: Int) -> Bool = days > 14;
+fn any_late(all: List[Int]) -> Bool = all.any(is_late); //~ E-NAME-KIND

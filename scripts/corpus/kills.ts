@@ -1,10 +1,11 @@
 // `kills.txt`: an app that is killed at drawn moments, and that the engine calls the same all the same (README.md: an
-// app that is killed). The app is asked from outside only, so any target's can be.
+// app that is killed). The app is asked from outside only, so any target's can be, and one can go on where another was.
 import { closeSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { takeFile } from "../lib/flock.ts";
 import { capture } from "./process.ts";
-import { variableOf } from "./runs.ts";
+import { type Runs, variableOf } from "./runs.ts";
 
 /** One call: what a shell gives the app, and the same as a statement of a test. */
 export type Spoken = { args: string[]; says: string };
@@ -72,31 +73,44 @@ const LAST_MS = 60_000;
 const PATIENCE_S = 60;
 
 /** What a call came to: the lines that were said while it ran, and its exit code, none when it was killed first. */
-type Told = { code: number | null; said: string[]; err: string; ms: number };
+export type Told = { code: number | null; said: string[]; err: string; ms: number };
 
 /** The app at a shell of its own: one store, one clock, and one file for what all its processes say. */
-class Shell {
+export class Shell {
   private readonly dir = mkdtempSync(join(tmpdir(), "corpus-kills-"));
   private readonly clock = join(this.dir, ".clock");
   private readonly log = join(this.dir, ".lines");
+  readonly store: string;
   private readonly env: Record<string, string | undefined>;
   private server: ReturnType<typeof Bun.spawn> | undefined;
   /** An app that begins at 0 begins in the world that a test begins in. */
   private now = 0;
 
+  /** The app of each language that takes part; `next` says whose turn it is. */
   constructor(
-    private readonly executable: string,
-    bin: string,
+    private readonly executables: string[],
+    app: Pick<Runs, "bin" | "store">,
+    private readonly next: () => number,
   ) {
-    this.env = { ...process.env, [variableOf(bin, "CLOCK")]: this.clock };
+    this.store = join(this.dir, app.store);
+    this.env = { ...process.env, [variableOf(app.bin, "CLOCK")]: this.clock };
     writeFileSync(this.log, "");
     this.pass(0);
   }
 
   pass(ms: number): void {
     this.now += ms;
+    this.show(this.now);
+  }
+
+  /** Somebody sets the clock back, until time passes again. */
+  setBack(ms: number): void {
+    this.show(Math.max(0, this.now - ms));
+  }
+
+  private show(ms: number): void {
     // Replaced whole: the app may look at any moment.
-    writeFileSync(`${this.clock}.new`, String(this.now));
+    writeFileSync(`${this.clock}.new`, String(ms));
     renameSync(`${this.clock}.new`, this.clock);
   }
 
@@ -105,24 +119,26 @@ class Shell {
     return readFileSync(this.log, "utf8").split("\n").slice(0, -1);
   }
 
-  private spawn(args: string[]): ReturnType<typeof Bun.spawn> {
+  private spawn(args: string[], under: string[] = []): ReturnType<typeof Bun.spawn> {
     const fd = openSync(this.log, "a");
+    const executable = this.executables[this.next() % this.executables.length] as string;
     try {
-      return Bun.spawn([this.executable, ...args], { cwd: this.dir, env: this.env, stdin: "ignore", stdout: fd, stderr: "pipe" });
+      return Bun.spawn([...under, executable, ...args], { cwd: this.dir, env: this.env, stdin: "ignore", stdout: fd, stderr: "pipe" });
     } finally {
       closeSync(fd);
     }
   }
 
-  /** A call, killed after so many milliseconds when it has not ended by itself. */
-  async call(args: string[], kill?: number): Promise<Told> {
+  /** A call, killed after so many milliseconds when it has not ended by itself. `under` is a command that runs it. */
+  async call(args: string[], kill?: number, under: string[] = []): Promise<Told> {
     const before = this.lines().length;
     const began = performance.now();
-    const child = this.spawn(args);
+    const child = this.spawn(args, under);
     const timer = kill === undefined ? undefined : setTimeout(() => child.kill("SIGKILL"), kill);
     const [err] = await Promise.all([new Response(child.stderr as ReadableStream).text(), child.exited]);
     clearTimeout(timer);
-    const code = child.signalCode === null ? child.exitCode : null;
+    // 137 is what a shell says that starts the app, and whose own child was killed.
+    const code = child.signalCode === null && child.exitCode !== 137 ? child.exitCode : null;
     return { code, said: this.lines().slice(before), err, ms: performance.now() - began };
   }
 
@@ -130,6 +146,18 @@ class Shell {
   async serve(): Promise<void> {
     await this.end("SIGKILL");
     this.server = this.spawn(["serve"]);
+  }
+
+  /** Waits until `serve` has its place, the lock that it keeps as long as it lives: from then on it hears a signal. */
+  async stands(patience = PATIENCE_S * 1000): Promise<boolean> {
+    const until = performance.now() + patience;
+    while (performance.now() < until && this.server?.exitCode === null && this.server.signalCode === null) {
+      const free = takeFile(`${this.store}.out.lock`);
+      if (free === undefined) return true;
+      free();
+      await Bun.sleep(20);
+    }
+    return false;
   }
 
   /** Ends `serve`; its exit code, none after a kill. */
@@ -145,7 +173,7 @@ class Shell {
   }
 }
 
-const same = (a: string[], b: string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
+export const same = (a: string[], b: string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /**
  * What waited, as the app said it: every line of `fell` in that order. After a kill the app may begin again with one it
@@ -166,26 +194,36 @@ export function heard(said: string[], fell: string[], kills: number): string | u
   return again > kills ? `lines are said again ${again} times after ${kills} kills` : undefined;
 }
 
-/** Plays drawn calls and kills; what is not as in the engine's world, a line each. */
-export async function playKills(kills: Kills, executable: string, bin: string, world: World, seed = 1): Promise<string[]> {
+/** What the engine says of `asks` after some statements, and what of all that was said was waiting before. */
+export async function asked(kills: Kills, world: World, after: string[]) {
+  const said = await world([...after, ...kills.asks.map((a) => a.says)]);
+  const fell = said.flatMap((lines) => (lines ?? []).filter((line) => kills.due?.test(line)));
+  return { asks: said.slice(after.length), fell, done: said.slice(0, after.length).every((x) => x !== undefined) };
+}
+
+/** Whether the app answered `asks` as the engine did. What else it said meanwhile is due. */
+export function answers(kills: Kills, engine: Awaited<ReturnType<typeof asked>>, told: Told[]): boolean {
+  const answer = (t: Told) => t.said.filter((line) => !kills.due?.test(line));
+  return engine.done && told.every((t, i) => t.code === 0 && same(answer(t), engine.asks[i] ?? []));
+}
+
+/** Plays drawn calls and kills, each by a drawn one of the apps; what is not as in the engine's world, a line each. */
+export async function playKills(
+  kills: Kills,
+  executables: string[],
+  app: Pick<Runs, "bin" | "store">,
+  world: World,
+  seed = 1,
+): Promise<string[]> {
   const draw = drawn(seed);
-  const shell = new Shell(executable, bin);
+  const shell = new Shell(executables, app, () => draw(executables.length));
   const statements: string[] = [];
   let [killed, usual] = [0, 0];
 
   const isDue = (line: string): boolean => kills.due?.test(line) ?? false;
-  /** What the engine says of `asks` after some statements, and what of all that was said was waiting before. */
-  const engine = async (after: string[]) => {
-    const said = await world([...after, ...kills.asks.map((a) => a.says)]);
-    const fell = said.flatMap((lines) => (lines ?? []).filter(isDue));
-    return { asks: said.slice(after.length), fell, done: said.slice(0, after.length).every((x) => x !== undefined) };
-  };
+  const engine = (after: string[]) => asked(kills, world, after);
   /** Whether the app answers the same. */
-  const agrees = async (after: string[], told: Told[]): Promise<boolean> => {
-    const { asks, done } = await engine(after);
-    const answer = (t: Told) => t.said.filter((line) => !isDue(line));
-    return done && told.every((t, i) => t.code === 0 && same(answer(t), asks[i] ?? []));
-  };
+  const agrees = async (after: string[], told: Told[]): Promise<boolean> => answers(kills, await engine(after), told);
   const askAll = async (): Promise<Told[]> => {
     const told: Told[] = [];
     for (const a of kills.asks) told.push(await shell.call(a.args));
@@ -211,22 +249,40 @@ export async function playKills(kills: Kills, executable: string, bin: string, w
         }
         // Then another goes on, or nobody does until the next, or the one from before.
         if (fate === 1) await shell.serve();
+        if (draw(4) === 0) {
+          // Time stands still for whoever comes now, and goes on where it was.
+          shell.setBack(draw(FAR_MS * 4));
+          const { code, err } = await shell.call((kills.asks[0] as Spoken).args);
+          if (code !== 0) return wrong(`with the clock set back ${JSON.stringify(kills.asks[0]?.args)} ends with ${code}: ${err}`);
+          shell.pass(0);
+        }
       }
-      const call = kills.calls[draw(kills.calls.length)] as Spoken;
-      const told = await shell.call(call.args, round > 0 && draw(2) === 0 ? draw(usual * 1.5) : undefined);
-      if (told.code !== null) usual = usual === 0 ? told.ms : (usual + told.ms) / 2;
-      const refusal = /^error: (\w+)\n$/.exec(told.err)?.[1];
-      if (told.code === null) {
-        killed += 1;
-        const answers = await askAll();
-        if (await agrees([...statements, call.says], answers)) statements.push(call.says);
-        else if (!(await agrees(statements, answers)))
-          return wrong(
-            `${JSON.stringify(call.args)} was killed, and is neither done nor not done: ${JSON.stringify(answers.map((a) => a.said))}`,
-          );
-      } else if (told.code === 0) statements.push(call.says);
-      else if (told.code === 1 && refusal !== undefined) statements.push(`${call.says} -> fail ${refusal}`);
-      else return wrong(`${JSON.stringify(call.args)} ends with ${told.code}: ${told.err}`);
+      // One call, that may be killed, or two at once.
+      const fate = round === 0 ? 0 : draw(5);
+      const calls = Array.from({ length: fate === 4 ? 2 : 1 }, () => kills.calls[draw(kills.calls.length)] as Spoken);
+      const kill = fate === 1 || fate === 2 ? draw(usual * 1.5) : undefined;
+      const told = await Promise.all(calls.map((call) => shell.call(call.args, kill)));
+      const were: string[] = [];
+      for (const [i, { code, err, ms }] of told.entries()) {
+        const { args, says } = calls[i] as Spoken;
+        const refusal = /^error: (\w+)\n$/.exec(err)?.[1];
+        if (code === null) killed += 1;
+        else if (code === 1 && refusal !== undefined) were.push(`${says} -> fail ${refusal}`);
+        else if (code !== 0) return wrong(`${JSON.stringify(args)} ends with ${code}: ${err}`);
+        else were.push(says);
+        if (code !== null) usual = usual === 0 ? ms : (usual + ms) / 2;
+      }
+      // What was killed was done or was not. Of two at once either came first.
+      const [first = "", second = ""] = were;
+      const orders = were.length === 0 ? [[calls[0]?.says ?? ""], []] : were.length === 2 ? [were, [second, first]] : [were];
+      let found = orders.length === 1 ? orders[0] : undefined;
+      const seen = found === undefined ? await askAll() : [];
+      for (const order of orders) if (found === undefined && (await agrees([...statements, ...order], seen))) found = order;
+      if (found === undefined)
+        return wrong(
+          `after ${JSON.stringify(calls.map((c) => c.args))}, ${were.length === 0 ? "killed" : "at once"}, the app says ${JSON.stringify(seen.map((a) => a.said))}`,
+        );
+      statements.push(...found);
     }
     // At the end nobody calls: `serve` alone does what falls due, says it, and ends when it is asked to.
     await shell.serve();
@@ -240,6 +296,8 @@ export async function playKills(kills: Kills, executable: string, bin: string, w
     for (let i = 0; waited() !== undefined && i < PATIENCE_S * 10; i++) await Bun.sleep(100);
     const missing = waited();
     if (missing !== undefined) return wrong(missing);
+    // One that still starts ends as any process does.
+    if (!(await shell.stands())) return wrong("`serve` does not take its place");
     const ended = await shell.end("SIGTERM");
     if (ended !== 0) return wrong(`\`serve\` ends with ${ended} when it is asked to`);
     const answers = await askAll();

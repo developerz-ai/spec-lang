@@ -1,6 +1,7 @@
 // notes-budgets pins: `@alloc(none)` on a `fn` and a rule whose bodies make, grow and copy nothing of unknown size:
 // numbers, records, a variant, a place that is written, a list that is looked at, the clock, a call of what does the
-// same; an error without data. `@within` of a `fn` or a rule is stated: no run here measures a time.
+// same; an error without data. `@within` of a `fn` or a rule is stated, for one call or for many together: no run here
+// measures a time.
 
 type Reading(at: Time, value: 0..=1023);
 type Mode = Idle | Busy(since: Time);
@@ -23,6 +24,7 @@ rule button() = {
 }
 
 @alloc(none)
+@within(1ms, per: 10_000)
 fn over(r: Reading, limit: Int) -> Int = if r.value > limit then r.value - limit else 0;
 
 // It looks at each of a list and keeps none.

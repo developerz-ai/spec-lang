@@ -66,6 +66,7 @@ impl<'l> Machine<'l> {
             | (DTy::Float, Value::Float(_))
             | (DTy::Url, Value::Url(_))
             | (DTy::Token, Value::Token(_))
+            | (DTy::Regex, Value::Regex(_))
             | (DTy::Bytes, Value::Bytes(_)) => Ok(None),
             (DTy::Date, Value::Date(days)) if Date::from_days(*days).is_some() => Ok(None),
             (DTy::Decimal { scale }, Value::Decimal(_, s)) if s == scale => Ok(None),
@@ -99,6 +100,7 @@ impl<'l> Machine<'l> {
             (DTy::Url, _) => no("a Url"),
             (DTy::Token, _) => no("a Token"),
             (DTy::Bytes, _) => no("Bytes"),
+            (DTy::Regex, _) => no("a Regex"),
             (DTy::Decimal { .. } | DTy::Exact, _) => no("a Decimal of its digits"),
             (DTy::Word(w), _) => no(&format!("a {}", w.name())),
             (DTy::Qty(_, unit), _) => no(&format!("a number of {}", dim_text(unit))),
@@ -119,6 +121,7 @@ impl<'l> Machine<'l> {
             }
             (DTy::Option(_), _) => no("an Option"),
             (DTy::List(t), Value::List(xs)) => self.all(xs.iter(), t, labels),
+            (DTy::Array(t, n), Value::List(xs)) if xs.len() as u64 == *n => self.all(xs.iter(), t, labels),
             (DTy::Set(t), Value::Set(xs)) => self.all(xs.iter(), t, labels),
             (DTy::Map(k, t), Value::Map(m)) => {
                 if let Some(r) = self.all(m.keys(), k, labels)? {
@@ -127,6 +130,7 @@ impl<'l> Machine<'l> {
                 self.all(m.values(), t, labels)
             }
             (DTy::List(_), _) => no("a List"),
+            (DTy::Array(_, n), _) => no(&format!("an array of {n}")),
             (DTy::Set(_), _) => no("a Set"),
             (DTy::Map(..), _) => no("a Map"),
             (DTy::Tuple(ts), Value::Tuple(xs)) if ts.len() == xs.len() => {
@@ -168,16 +172,20 @@ impl<'l> Machine<'l> {
                     },
                 }
             }
-            (DTy::Len { of, lo, hi }, Value::Text(t)) if **of == DTy::Text => {
-                let size = t.chars().count() as u64;
+            (DTy::Len { of, lo, hi }, _) => {
+                let size = match (&**of, v) {
+                    (DTy::Text, Value::Text(t)) => t.chars().count() as u64,
+                    (DTy::Bytes, Value::Bytes(b)) => b.len() as u64,
+                    (DTy::Text | DTy::Bytes, _) => return self.conform(v, of, labels),
+                    _ => return Err(new_type(ty)),
+                };
                 if (*lo..=*hi).contains(&size) {
                     Ok(None)
                 } else {
                     no(&format!("of a size in {lo}..={hi}: it has {size}"))
                 }
             }
-            (DTy::Len { of, .. }, _) if **of == DTy::Text => no("Text"),
-            (DTy::Regex | DTy::Data | DTy::Len { .. }, _) => Err(new_type(ty)),
+            (DTy::Data, _) => Err(new_type(ty)),
             (DTy::Func(..), Value::Func(_)) | (DTy::Trace(_), Value::Trace(_)) | (DTy::Unchecked(_), _) => Ok(None),
             (DTy::Func(..), _) => no("a function"),
             (DTy::Trace(_), _) => no("a Trace"),

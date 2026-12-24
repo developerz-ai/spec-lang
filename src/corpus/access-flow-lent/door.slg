@@ -9,6 +9,7 @@ state gate: Gate = Gate(door: Shut);
 @edge(Shut -> Open, via: open)
 @edge(Open -> Shut, via: close)
 @edge(Shut -> Locked, via: lock)
+@edge(Locked -> Shut, via: force)
 flow Hinge(at: Gate.door);
 
 rule turn(d: mut Door, to: Door) = {
@@ -28,6 +29,10 @@ rule lock() = {
   turn(mut gate.door, to: Locked);
 }
 
+rule force() = machine {
+  gate.door = Shut;
+}
+
 test whoever_lends_a_place_makes_its_moves = {
   close() -> fail IllegalMove;
   open();
@@ -36,4 +41,14 @@ test whoever_lends_a_place_makes_its_moves = {
   lock();
   open() -> fail IllegalMove;
   assert gate == Gate(door: Locked, opened: 1);
+}
+
+@why("who writes the memory itself is asked as anybody is")
+test a_machine_body_moves_by_the_same_edges = {
+  open();
+  force() -> fail IllegalMove;
+  close();
+  lock();
+  force();
+  assert gate.door == Shut;
 }

@@ -1,6 +1,7 @@
 //! Statements. A loop is looked at in one round, any one: what it writes has any value of its type before the round,
 //! and any after the last.
 
+use super::pattern::Of;
 use super::{Encoder, Flow, Gone, Left, Local, R, Since, Sv, lost};
 use crate::claim::End;
 use crate::term::Terms;
@@ -86,8 +87,8 @@ impl<'l> Encoder<'l> {
             }
             StmtKind::Match { scrutinee, arms } => {
                 let Some(v) = self.value(fl, scrutinee)? else { return Ok(()) };
-                self.opens(v, &scrutinee.ty)?;
-                self.stmt_arms(fl, v, &scrutinee.ty, arms, span)
+                let of = self.looked_at(&Sv::T(v), &scrutinee.ty)?;
+                self.stmt_arms(fl, &of, arms, span)
             }
         }
     }
@@ -105,14 +106,7 @@ impl<'l> Encoder<'l> {
         Ok(())
     }
 
-    fn stmt_arms(
-        &mut self,
-        fl: &mut Flow<'l>,
-        v: TermId,
-        ty: &spec_lang_lir::LTy,
-        arms: &'l [StmtArm],
-        span: Span,
-    ) -> R<()> {
+    fn stmt_arms(&mut self, fl: &mut Flow<'l>, of: &Of, arms: &'l [StmtArm], span: Span) -> R<()> {
         let Some((arm, rest)) = arms.split_first() else {
             let end = End::Stop { code: "E-RUNTIME", span, says: "no arm matches".into() };
             self.claim(fl, Terms::FALSE, crate::claim::Kind::Arm, span, end, "match")?;
@@ -120,7 +114,7 @@ impl<'l> Encoder<'l> {
             return Ok(());
         };
         let mark = fl.locals.len();
-        let (hit, bound) = self.matches(fl, v, ty, &arm.pat)?;
+        let (hit, bound) = self.matches(fl, of, &arm.pat)?;
         fl.locals.truncate(mark);
         self.branch(
             fl,
@@ -131,7 +125,7 @@ impl<'l> Encoder<'l> {
                 fl.locals.truncate(mark);
                 Ok(())
             },
-            |s, fl| if fl.live == Terms::FALSE { Ok(()) } else { s.stmt_arms(fl, v, ty, rest, span) },
+            |s, fl| if fl.live == Terms::FALSE { Ok(()) } else { s.stmt_arms(fl, of, rest, span) },
         )
     }
 
@@ -161,7 +155,7 @@ impl<'l> Encoder<'l> {
         let view = self.view(&list, iter.span)?;
         let (view, member) = self.member(&view)?;
         self.under.push(view.member());
-        let before = fl.clone();
+        let before = fl.place();
         let mut round = self.enter(fl, member)?;
         self.forget_for(&mut round, body)?;
         round.locals.push(Local { name, value: Sv::T(view.item), check: None });
@@ -173,7 +167,7 @@ impl<'l> Encoder<'l> {
     }
 
     fn rounds(&mut self, fl: &mut Flow<'l>, cond: &'l Expr, body: &'l Block, span: Span) -> R<()> {
-        let before = fl.clone();
+        let before = fl.place();
         // Another round is another member of what is gone through.
         let nth = self.terms.var(Bank::INT)?;
         self.under.push(nth);
@@ -191,7 +185,7 @@ impl<'l> Encoder<'l> {
         }
         // It ended because the condition was false. What the condition claims was claimed above.
         let own = std::mem::replace(&mut self.own, false);
-        let mut end = fl.clone();
+        let mut end = fl.place();
         let last = self.value(&mut end, cond);
         self.own = own;
         if let Some(last) = last? {
@@ -208,7 +202,7 @@ impl<'l> Encoder<'l> {
             self.may_fail(fl)?;
             // It failed in some round, whose writes are not known.
             if let Some(left) = fl.fails.last_mut() {
-                let mut other = before.clone();
+                let mut other = before.place();
                 self.forget_for(&mut other, body)?;
                 (left.locals, left.world) = (other.locals, other.world);
             }
@@ -223,7 +217,7 @@ impl<'l> Encoder<'l> {
             };
             let returned = self.unknown(Bank::BOOL)?;
             let value = Sv::T(self.unknown(sort)?);
-            let mut other = before.clone();
+            let mut other = before.place();
             self.forget_for(&mut other, body)?;
             let when = self.terms.and(&[fl.live, returned])?;
             fl.returns.push(Left { when, value, locals: other.locals, world: other.world });

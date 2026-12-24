@@ -1,6 +1,7 @@
 // The primitives on List, Set, Map and ranges, each with the one meaning the language gives it.
 // Set and Map iterate ascending in the value order; every sort, min, max, distinct and group_by uses it.
-#pragma once
+#ifndef RT_COLLECTIONS_HPP
+#define RT_COLLECTIONS_HPP
 
 #include <algorithm>
 #include <functional>
@@ -378,3 +379,5 @@ inline bool contains(const Range& range, Int n) {
 }
 
 }  // namespace rt
+
+#endif  // RT_COLLECTIONS_HPP

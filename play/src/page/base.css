@@ -1,0 +1,181 @@
+/* A whiteboard by day, a blackboard by night: marker or chalk on a plain surface, no boxes around things that a line
+   can separate. Red is only ever "false", yellow only ever "changed". */
+
+@font-face {
+  font-family: "Board Mono";
+  src: url("../../fonts/mono.woff2") format("woff2");
+  font-weight: 400;
+}
+@font-face {
+  font-family: "Board Mono";
+  src: url("../../fonts/mono-bold.woff2") format("woff2");
+  font-weight: 650;
+}
+@font-face {
+  font-family: "Board Sans";
+  src: url("../../fonts/sans.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Board Hand";
+  src: url("../../fonts/hand.woff2") format("woff2");
+}
+
+:root {
+  --board: #f6f8f8;
+  --sheet: #ffffff;
+  --ink: #1b2226;
+  --soft: #56636a;
+  --line: #d3dbde;
+  --red: #c02a24;
+  --green: #1b7746;
+  --blue: #1d4fae;
+  --brown: #8a5a00;
+  --changed: #ffe680;
+  --now: #dfeafb;
+  --wrong: #fbe4e1;
+  --mono: "Board Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sans: "Board Sans", system-ui, sans-serif;
+  --hand: "Board Hand", "Board Sans", system-ui, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --board: #1f2b28;
+    --sheet: #1a2421;
+    --ink: #ece8da;
+    --soft: #a5b3ab;
+    --line: #3a4a45;
+    --red: #ff9888;
+    --green: #97d8a6;
+    --blue: #a3cdf2;
+    --brown: #edca72;
+    --changed: #6b5a1f;
+    --now: #2c4350;
+    --wrong: #4a2f2c;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --board: #1f2b28;
+  --sheet: #1a2421;
+  --ink: #ece8da;
+  --soft: #a5b3ab;
+  --line: #3a4a45;
+  --red: #ff9888;
+  --green: #97d8a6;
+  --blue: #a3cdf2;
+  --brown: #edca72;
+  --changed: #6b5a1f;
+  --now: #2c4350;
+  --wrong: #4a2f2c;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+body {
+  background: var(--board);
+  color: var(--ink);
+  font: 15px / 1.5 var(--sans);
+  -webkit-text-size-adjust: 100%;
+}
+code,
+textarea,
+.paint,
+.gutter,
+kbd {
+  font-family: var(--mono);
+  font-variant-ligatures: none;
+}
+code {
+  font-size: 0.93em;
+  overflow-wrap: anywhere;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-align: inherit;
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+kbd {
+  font-size: 0.8em;
+  color: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 0 0.35em;
+}
+ul,
+ol {
+  list-style: none;
+}
+del {
+  color: var(--soft);
+}
+ins {
+  text-decoration: none;
+  background: var(--changed);
+  border-radius: 2px;
+  padding: 0 0.2em;
+  margin: 0 -0.1em;
+}
+
+/* Source text. */
+.t-comment {
+  color: var(--soft);
+}
+.t-text {
+  color: var(--green);
+}
+.t-number {
+  color: var(--brown);
+}
+.t-note {
+  color: var(--brown);
+}
+.t-word {
+  color: var(--blue);
+}
+.t-type {
+  font-weight: 650;
+}
+
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* What is pressed. */
+#theme,
+.button,
+.actions button,
+.tools button {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0.25rem 0.7rem;
+  background: var(--sheet);
+  white-space: nowrap;
+}
+#theme:hover,
+.button:hover,
+.actions button:not(:disabled):hover,
+.tools button:hover {
+  border-color: var(--ink);
+}

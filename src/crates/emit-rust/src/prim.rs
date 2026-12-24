@@ -21,6 +21,9 @@ struct Arg {
     closure: bool,
 }
 
+/// How an array is read as a list.
+const AS_SLICE: &str = ".as_slice()";
+
 impl Fx<'_, '_> {
     /// The value for one who only looks at it: `&x`, or `x` when it is behind that reference; a literal as Rust borrows
     /// one.
@@ -75,7 +78,7 @@ impl Fx<'_, '_> {
 
     /// Whether it is a text or a list that is lent as a slice, which a `String` or a `Vec` is not.
     fn is_slice(&self, c: &Code) -> bool {
-        c.text.strip_prefix('*').is_some_and(|n| self.lent.get(n) == Some(&As::Slice))
+        c.text.strip_prefix('*').is_some_and(|n| n.ends_with(AS_SLICE) || self.lent.get(n) == Some(&As::Slice))
     }
 
     /// `fits` says that the result of an operation on whole numbers is one.
@@ -287,7 +290,11 @@ impl Fx<'_, '_> {
             Prim::TextSize => pure(format!("rt::text::size({})", r(0))),
             Prim::TextBytes => pure(format!("rt::text::bytes({})", r(0))),
             Prim::TextTrim => pure(format!("rt::text::trim({})", r(0))),
-            Prim::TextMatches => pure(format!("{}.automaton.matches({})", v(1), r(0))),
+            Prim::TextMatches => {
+                let pattern = v(1);
+                // Of a literal, `&crate::patterns::P0`, the dot sees through the reference.
+                pure(format!("{}.automaton.matches({})", pattern.strip_prefix('&').unwrap_or(&pattern), r(0)))
+            }
             Prim::TextLower => pure(format!("rt::text::lower({})", r(0))),
             Prim::TextStartsWith => pure(format!("{}.starts_with({})", v(0), text(1))),
             Prim::TextContains => pure(format!("{}.contains({})", v(0), text(1))),
@@ -398,7 +405,15 @@ impl Fx<'_, '_> {
             Prim::BytesOfInt => pure(format!("rt::bytes::of_int({}, {}, {})", o(0), o(1), o(2))),
             Prim::BytesInt => pure(format!("rt::bytes::int({}, {}, {})", r(0), o(1), o(2))),
             Prim::ArrayIndex => of_place(format!("rt::array::at({}, {})?", r(0), o(1))),
-            Prim::ArrayFill => pure(format!("vec![{}; {}]", o(0), o(1))),
+            Prim::ArrayFill => match ty {
+                LTy::Array(item, n) if self.cx.copy(item) => pure(format!("[{}; {n}]", o(0))),
+                LTy::Array(_, n) => pure(format!("rt::array::filled::<_, {n}>({})", o(0))),
+                _ => pure(UNPRINTED.into()),
+            },
+            // All of it as a slice, which is copied where somebody keeps the list.
+            Prim::ArrayList => {
+                Code { place: true, atomic: false, ..Code::val(format!("*{}{AS_SLICE}", args[0].code.receiver())) }
+            }
             Prim::TraceSteps
             | Prim::TraceStates
             | Prim::StepEvent
@@ -422,7 +437,8 @@ impl Fx<'_, '_> {
                     ..Code::default()
                 }
             }
-            Prim::StepAt => pure(format!("Time({}.at)", v(0))),
+            Prim::StepAt => pure(format!("{}({}.at)", self.cx.runtime_type("Time"), v(0))),
+            Prim::WorldAt => pure(format!("{}(rt::trace::Moment::at({}))", self.cx.runtime_type("Time"), r(0))),
             // `pending` refuses a program with any other.
             _ => pure(UNPRINTED.into()),
         };

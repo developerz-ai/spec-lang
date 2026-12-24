@@ -1,6 +1,7 @@
 // The draws of dates, in whole days from 1970-01-01. They lean on the dates a program mentions and holds, and never on
 // its whole numbers.
-#pragma once
+#ifndef RT_DRAW_DATE_HPP
+#define RT_DRAW_DATE_HPP
 
 #include "rt/date.hpp"
 #include "rt/draw.hpp"
@@ -62,3 +63,5 @@ inline Date draw_date(Rng& rng, const Known<Int>& known) {
 }
 
 }  // namespace rt::test
+
+#endif  // RT_DRAW_DATE_HPP

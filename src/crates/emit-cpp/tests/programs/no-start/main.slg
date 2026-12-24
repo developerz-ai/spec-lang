@@ -1,0 +1,49 @@
+// Worlds of a `@given` in which no trace of the law can start: another law is false of one, the test that makes one is
+// red, or a run waits there that the law does not trace.
+
+state level: Int = 0;
+state opened: Set[Int];
+
+rule up() = {
+  if level < 9 { level = level + 1; }
+}
+
+rule open(door: Int) = {
+  if now() < 5s { fail Shut; }
+  opened.insert(door);
+}
+
+@retry(3, backoff: 5s)
+task enter(door: Int) = {
+  open(door);
+}
+
+test at_nothing = {
+  up();
+  assert level == 0;
+}
+
+test somebody_waits = {
+  enter.start(1);
+  assert opened.size == 0 and tasks.dead == [];
+}
+
+law never_above_nine(t: Trace[up]) =
+  t.states.all(w => w.level <= 9);
+
+@given(level -> 12)
+law only_up(t: Trace[up]) =
+  t.steps.all(s => s.after.level >= s.before.level);
+
+@given(at_nothing)
+law from_a_red_test(t: Trace[up]) =
+  t.steps.all(s => s.after.level >= s.before.level);
+
+@given(somebody_waits)
+law up_is_up(t: Trace[up]) =
+  t.steps.all(s => s.after.level >= s.before.level);
+
+// The same world, and the run goes on.
+@given(somebody_waits)
+law the_door_opens(t: Trace[up | enter]) =
+  t.steps.all(s => s.event.is(open(_)) implies s.at >= 5s or s.reply.is(Err(_)));

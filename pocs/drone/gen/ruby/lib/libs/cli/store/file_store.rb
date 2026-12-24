@@ -11,26 +11,38 @@ module Libs
   module Cli
     module Store
       # Where the states the app stores live between runs: load before the rule, one lock around it, an atomic
-      # replace after it.
+      # replace after it. The schema says what a world is in the file: `initial`, `decode` and `encode`.
       class FileStore
+        attr_reader :path
+
         def initialize(path, schema, lock_timeout: Lock::TIMEOUT)
           @path = path
           @schema = schema
           @lock_timeout = lock_timeout
         end
 
-        # Runs the block on the world that was read, under the lock; the block gives the world to keep.
-        # A writer holds the lock exclusively and commits that world; a reader shares it and never writes.
-        def transact(writes)
+        # Runs the block on the world that was read, under the lock; the block gives the world to keep, or nil to
+        # leave the file as it is. A writer holds the lock exclusively and commits that world; a reader shares it and
+        # never writes. `last` runs before the lock is let go.
+        def transact(writes, last: nil)
           Lock.hold("#{@path}.lock", exclusive: writes, timeout: @lock_timeout) do
             bytes = read
             world = yield decode(bytes)
-            commit(world, bytes) if writes
+            commit(world, bytes) if writes && world
+            last&.call
           end
         rescue Lock::Unavailable
           raise Unwritable, @path
         rescue Lock::Busy
           raise Contended
+        end
+
+        # Which file it is, and when it was written: a replaced store is another one. Nil where there is none.
+        def mark
+          file = File.stat(@path)
+          [file.ino, file.mtime.to_r, file.size]
+        rescue SystemCallError
+          nil
         end
 
         private
@@ -49,6 +61,8 @@ module Libs
           bytes.nil? ? @schema.initial : @schema.decode(bytes)
         rescue OtherStates => e
           raise Unreadable.new(@path, e.message)
+        rescue OtherBody => e
+          raise OtherVersion.new(@path, e.message)
         rescue Malformed
           raise Unreadable, @path
         end

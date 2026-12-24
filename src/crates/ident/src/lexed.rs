@@ -45,6 +45,11 @@ impl<'p> Lexed<'p> {
         self.toks.len()
     }
 
+    /// Its notes, the name of each and where its lexemes are.
+    pub(crate) fn notes(&self) -> &[(String, Range<usize>)] {
+        &self.notes
+    }
+
     /// Whether it has a note of this name.
     pub(crate) fn has(&self, note: &str) -> bool {
         self.notes.iter().any(|(name, _)| name == note)

@@ -1,10 +1,27 @@
-// http: what somebody outside may ask for over the web.
+// http: what somebody outside may ask for over the web, and what a task asks of another machine.
 
 @why("where it is asked for, from the first slash on: \"/orders/pay\"")
 pub type Path = Text where self.starts_with("/");
 
+@uses(http.call)
 handler http {
   @why("sent to this path by somebody outside; what the rule takes is what they sent, and `by` is who they are")
   @allows(on)
   note post(path: Path);
+
+  @why("a request leaves for another machine")
+  @uses(http.call)
+  @fails(Unreachable)
+  task send(request: Call);
+
+  @why("what that machine says to it")
+  @uses(http.call)
+  @fails(Unreachable)
+  task answer(request: Call) -> Reply;
+
+  @why("every request that came there, in order, whether or not its answer was heard")
+  test calls -> List[Call];
+
+  @why("what each machine answers from here on")
+  test reply(status: Status, body: Text = "");
 }

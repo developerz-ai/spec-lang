@@ -1,7 +1,7 @@
 //! An app as data: what every printed manifest says, whatever the language. A printer walks an [`AppModel`] and
 //! spells it; the runtimes of the app's libraries read the result.
 //!
-//! What crosses to a library is plain data: `Int`, `Bool`, `Text`, `()`, collections, tuples, records and sums. A
+//! What crosses to a library is plain data: `Int`, `Bool`, `Text`, `Time`, `Date`, `Url`, `()`, collections, tuples, records and sums. A
 //! rule the app names or a trigger calls must take and give only that; so must every state the app stores.
 
 use crate::names::{Unique, distinct, type_word};
@@ -40,7 +40,7 @@ pub struct AppModel {
     pub externs: Vec<Foreign>,
     /// The states the app stores between its runs, by id: [`stored`].
     pub states: Vec<StateShape>,
-    /// Something of the app waits, falls due or is answered once: [`AppModel::waiting`] only.
+    /// Something of the app waits, falls due or is answered once.
     pub waits: Option<Waits>,
     /// `rules: [...]`, then the shape's parameters.
     pub params: Vec<AppParam>,
@@ -90,8 +90,9 @@ pub enum Shape {
     Bool,
     Int,
     Text,
-    /// In [`AppModel::waiting`] only.
     Time,
+    /// A `Date` or a `Url`: a shell and a store have its text, as a literal writes it.
+    Word,
     Option(TypeIndex),
     List(TypeIndex),
     Set(TypeIndex),
@@ -202,22 +203,8 @@ pub enum CallableIndex {
 }
 
 impl AppModel {
-    /// For a target whose runtimes run a rule and end. An app in which something waits is refused.
     pub fn of(lir: &Lir, facts: &Facts, app: &Manifest) -> Result<AppModel, Vec<Diag>> {
-        let what = "an app in which something waits, falls due or is answered once";
-        if plays(lir, facts, app) {
-            return Err(vec![Diag::unsupported(app.span, what).with_decl(&app.qualified)]);
-        }
-        Self::build(lir, facts, app, false)
-    }
-
-    /// For a target whose runtimes also perform what waits, and store a `Time`.
-    pub fn waiting(lir: &Lir, facts: &Facts, app: &Manifest) -> Result<AppModel, Vec<Diag>> {
-        Self::build(lir, facts, app, true)
-    }
-
-    fn build(lir: &Lir, facts: &Facts, app: &Manifest, waiting: bool) -> Result<AppModel, Vec<Diag>> {
-        let mut b = Builder { lir, facts, waiting, types: Vec::new(), index: BTreeMap::new(), words: Unique::new("_") };
+        let mut b = Builder { lir, facts, types: Vec::new(), index: BTreeMap::new(), words: Unique::new("_") };
         let mut errors = Vec::new();
         let named: Vec<Named> = app.params.iter().flat_map(|p| &p.decls).copied().collect();
 
@@ -337,8 +324,6 @@ fn not_data(info: &Info, what: &str) -> Diag {
 struct Builder<'a> {
     lir: &'a Lir,
     facts: &'a Facts,
-    /// See [`AppModel::waiting`].
-    waiting: bool,
     types: Vec<TypeShape>,
     index: BTreeMap<DTy, TypeIndex>,
     words: Unique,
@@ -446,7 +431,7 @@ impl Builder<'_> {
 
     /// Whether every value of the type is plain data.
     fn is_data(&self, d: &DTy) -> bool {
-        is_data(self.lir, self.waiting, d, &mut BTreeSet::new())
+        is_data(self.lir, d, &mut BTreeSet::new())
     }
 
     /// The parameters and the result, `None` when one is not plain data.
@@ -465,6 +450,12 @@ impl Builder<'_> {
 
     /// The type's place in the table, `None` when it is not plain data.
     fn ty(&mut self, d: &DTy) -> Option<TypeIndex> {
+        // One type is one place, also where the kernel keeps a value of it.
+        if let DTy::Unchecked(of) = d
+            && let Some(d) = declared(of)
+        {
+            return self.ty(&d);
+        }
         if let Some(i) = self.index.get(d) {
             return Some(*i);
         }
@@ -496,8 +487,9 @@ impl Builder<'_> {
             DTy::Int | DTy::Range { .. } => Shape::Int,
             DTy::Text => Shape::Text,
             DTy::Time => Shape::Time,
+            DTy::Date | DTy::Url => Shape::Word,
             DTy::Unchecked(of) if matches!(**of, LTy::Outcome(_)) => Shape::Outcome,
-            DTy::Unchecked(of) => return self.shape(&declared(of)?),
+            DTy::Unchecked(_) => return None,
             DTy::Where(base, _) | DTy::Len { of: base, .. } => self.shape(base)?,
             DTy::Option(x) => Shape::Option(self.ty(x)?),
             DTy::List(x) => Shape::List(self.ty(x)?),
@@ -510,13 +502,12 @@ impl Builder<'_> {
             | DTy::Exact
             | DTy::Word(_)
             | DTy::Id(_)
-            | DTy::Date
-            | DTy::Url
             | DTy::Token
             | DTy::Regex
             | DTy::Float
             | DTy::Bytes
             | DTy::Data
+            | DTy::Array(..)
             | DTy::Qty(..)
             | DTy::Between { .. }
             | DTy::FloatRange { .. }
@@ -541,44 +532,41 @@ impl Builder<'_> {
     }
 }
 
-/// Whether every value of the type is plain data: no event and no trace inside, and a `Time` only where `time`.
-fn is_data(lir: &Lir, time: bool, d: &DTy, seen: &mut BTreeSet<TypeId>) -> bool {
+/// Whether every value of the type is plain data: no event and no trace inside.
+fn is_data(lir: &Lir, d: &DTy, seen: &mut BTreeSet<TypeId>) -> bool {
     match d {
-        DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Range { .. } => true,
-        DTy::Time => time,
-        DTy::Unchecked(of) => {
-            matches!(**of, LTy::Outcome(_)) || declared(of).is_some_and(|d| is_data(lir, time, &d, seen))
-        }
+        DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Time | DTy::Date | DTy::Url => true,
+        DTy::Range { .. } => true,
+        DTy::Unchecked(of) => matches!(**of, LTy::Outcome(_)) || declared(of).is_some_and(|d| is_data(lir, &d, seen)),
         DTy::Trace(_) => false,
         // Not until a [`Shape`] says how a library sees one.
         DTy::Decimal { .. }
         | DTy::Exact
         | DTy::Word(_)
         | DTy::Id(_)
-        | DTy::Date
-        | DTy::Url
         | DTy::Token
         | DTy::Regex
         | DTy::Float
         | DTy::Bytes
         | DTy::Data
+        | DTy::Array(..)
         | DTy::Qty(..)
         | DTy::Between { .. }
         | DTy::FloatRange { .. }
         | DTy::Func(..) => false,
-        DTy::Option(x) | DTy::List(x) | DTy::Set(x) => is_data(lir, time, x, seen),
-        DTy::Where(x, _) | DTy::Len { of: x, .. } => is_data(lir, time, x, seen),
-        DTy::Map(k, v) => is_data(lir, time, k, seen) && is_data(lir, time, v, seen),
-        DTy::Tuple(xs) => xs.iter().all(|x| is_data(lir, time, x, seen)),
+        DTy::Option(x) | DTy::List(x) | DTy::Set(x) => is_data(lir, x, seen),
+        DTy::Where(x, _) | DTy::Len { of: x, .. } => is_data(lir, x, seen),
+        DTy::Map(k, v) => is_data(lir, k, seen) && is_data(lir, v, seen),
+        DTy::Tuple(xs) => xs.iter().all(|x| is_data(lir, x, seen)),
         DTy::Named(t) if !seen.insert(*t) => true,
         DTy::Named(t) => {
             let d = lir.ty(*t);
             match &d.def {
                 _ if d.builtin => false,
-                TypeDef::Alias { of } => is_data(lir, time, of, seen),
-                TypeDef::Record { fields } => fields.iter().all(|f| is_data(lir, time, &f.check, seen)),
+                TypeDef::Alias { of } => is_data(lir, of, seen),
+                TypeDef::Record { fields } => fields.iter().all(|f| is_data(lir, &f.check, seen)),
                 TypeDef::Sum { variants } => {
-                    variants.iter().flat_map(|v| &v.fields).all(|f| is_data(lir, time, &f.check, seen))
+                    variants.iter().flat_map(|v| &v.fields).all(|f| is_data(lir, &f.check, seen))
                 }
                 TypeDef::RuleSet { .. } | TypeDef::Template => false,
             }
@@ -587,7 +575,7 @@ fn is_data(lir: &Lir, time: bool, d: &DTy, seen: &mut BTreeSet<TypeId>) -> bool 
 }
 
 /// The declared type that says no more than an expression's type, for a result nobody wrote one for. `None`: not data.
-fn declared(t: &LTy) -> Option<DTy> {
+pub fn declared(t: &LTy) -> Option<DTy> {
     let one = |t: &LTy| declared(t).map(Box::new);
     Some(match t {
         // A call that never gives a value gives no wrong one.
@@ -611,6 +599,7 @@ fn declared(t: &LTy) -> Option<DTy> {
         LTy::Named(id) => DTy::Named(*id),
         LTy::Option(x) => DTy::Option(one(x)?),
         LTy::List(x) => DTy::List(one(x)?),
+        LTy::Array(x, n) => DTy::Array(one(x)?, *n),
         LTy::Set(x) => DTy::Set(one(x)?),
         LTy::Map(k, v) => DTy::Map(one(k)?, one(v)?),
         LTy::Tuple(xs) => DTy::Tuple(xs.iter().map(declared).collect::<Option<_>>()?),
@@ -658,6 +647,7 @@ fn bounds(lir: &Lir, d: &DTy) -> Option<(i128, i128)> {
         | DTy::Text
         | DTy::Option(_)
         | DTy::List(_)
+        | DTy::Array(..)
         | DTy::Set(_)
         | DTy::Map(..)
         | DTy::Tuple(_)
@@ -696,6 +686,7 @@ pub fn shown(lir: &Lir, d: &DTy) -> String {
         }
         DTy::Option(x) => format!("Option[{}]", one(x)),
         DTy::List(x) => format!("List[{}]", one(x)),
+        DTy::Array(x, n) => format!("Array[{}, {n}]", one(x)),
         DTy::Set(x) => format!("Set[{}]", one(x)),
         DTy::Map(k, v) => format!("Map[{}, {}]", one(k), one(v)),
         DTy::Tuple(xs) => format!("({})", xs.iter().map(one).collect::<Vec<_>>().join(", ")),

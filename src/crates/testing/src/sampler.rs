@@ -3,7 +3,7 @@
 
 use crate::generate::{Draw, value};
 use crate::law::{Law, says, says_of_values};
-use crate::plan::{Check, at_row, checks};
+use crate::plan::{Check, checks};
 use crate::property::{args_of, run_with};
 use crate::reach::Around;
 use crate::scenario::{Ctx, run_case};
@@ -57,7 +57,7 @@ pub fn examples(
         let decl = p.qualified(p.info(check.decl()));
         // How it ends is a check's to say.
         match check {
-            Check::Row(table, i) => drop(run_case(&mut ctx, table, &table.rows(p)[i], &decl, at_row(i))),
+            Check::Row(table, i) => drop(run_case(&mut ctx, table, i, &decl)),
             Check::Test(t) => drop(ctx.run_test(t, Vec::new())),
             Check::Property(_) | Check::Law(_) => {
                 let Some(subject) = check.of_values(p) else { continue };
@@ -140,7 +140,7 @@ impl<'p> Sampler<'p> {
         places: &[Place<'_>],
     ) -> Result<Vec<Value>, Diag> {
         let (world, known) = (it.world.clone(), self.ctx.known()?);
-        let mut draw = Draw::new(rng, Around::world(&world), &self.ctx.shapes, self.ctx.marks, &known);
+        let mut draw = Draw::new(rng, Around::world(&world), &self.ctx.fits, self.ctx.marks, &known);
         places.iter().map(|x| value(it, &mut draw, x.ty, x.labels).map_err(|e| e.into_diag(at))).collect()
     }
 
@@ -149,7 +149,7 @@ impl<'p> Sampler<'p> {
         let mut it = self.interp()?;
         let known = self.ctx.known()?;
         let initial = it.world.clone();
-        let mut draw = Draw::new(rng, Around::world(&initial), &self.ctx.shapes, self.ctx.marks, &known);
+        let mut draw = Draw::new(rng, Around::world(&initial), &self.ctx.fits, self.ctx.marks, &known);
         let mut states = Vec::new();
         for (s, at_first) in self.ctx.prog.states.iter().zip(&initial.states) {
             // States that must agree often do where half of them stay as they are at the beginning.

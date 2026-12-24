@@ -22,6 +22,13 @@ pub struct Judged {
     pub begun: Begun,
 }
 
+impl Judged {
+    /// A check that ran once: what there is to say of it is in its result.
+    pub(crate) fn plain(check: CheckResult) -> Self {
+        Judged { check, found: None, came: Came::default(), begun: Begun::default() }
+    }
+}
+
 /// The smallest case found that breaks a property or a law.
 #[derive(Clone, Debug)]
 pub enum Counterexample {

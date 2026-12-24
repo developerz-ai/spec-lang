@@ -3,7 +3,7 @@
 use crate::Loaded;
 use spec_lang_cache::Tested;
 use spec_lang_diag::Diag;
-use spec_lang_ir::{LawDecl, Program, RuleId};
+use spec_lang_ir::{BinOp, CmpOp, Expr, ExprKind, LawDecl, Program, RuleDecl, RuleId};
 use spec_lang_syntax::Span;
 use spec_lang_testing::{Calls, Check, CheckResult, Evidence, Status, Waits, checks};
 use spec_lang_types::Checked;
@@ -46,7 +46,27 @@ fn refused(p: &Program, law: &LawDecl, r: RuleId, calls: &Calls, result: &CheckR
     } else {
         format!("the law was never asked what holds after `{name}` did something")
     };
-    d.with_note(rest).with_note("mend the guard, or trace the rules that make a world it lets in")
+    let named = rule.clauses().find_map(|(_, g)| has_to_equal(rule, &g.cond));
+    d.with_note(rest).with_note(match named {
+        Some(param) => format!(
+            "values are drawn, and `{param}` has to equal one: trace a rule that looks the right one up and calls `{name}`"
+        ),
+        None => "mend the guard, or trace the rules that make a world it lets in".to_string(),
+    })
+}
+
+/// The parameter that a clause lets in with one value alone, as in `@guard(amount == price)`.
+fn has_to_equal<'p>(rule: &'p RuleDecl, cond: &Expr) -> Option<&'p str> {
+    match &cond.kind {
+        ExprKind::Binary(BinOp::And, a, b) => has_to_equal(rule, a).or_else(|| has_to_equal(rule, b)),
+        ExprKind::Compare(first, rest) if matches!(rest[..], [(CmpOp::Eq, _)]) => {
+            let sides = std::iter::once(&**first).chain(rest.iter().map(|(_, e)| e));
+            let mut named = sides.filter_map(|e| if let ExprKind::Local(name) = &e.kind { Some(*name) } else { None });
+            let name = named.next()?;
+            rule.params.iter().find(|p| p.name == name).map(|p| p.name.as_str())
+        }
+        _ => None,
+    }
 }
 
 fn unmet(waits: Waits, at: Span, result: &CheckResult) -> Diag {

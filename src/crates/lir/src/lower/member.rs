@@ -35,6 +35,11 @@ impl<'p> Code<'_, 'p> {
                     Ok(number) => return Ok(number),
                     Err(value) => value,
                 };
+                let is_array = matches!(value.ty, LTy::Array(..));
+                let value = if is_array { items(value) } else { value };
+                if is_array && name == "list" {
+                    return Ok(value);
+                }
                 let Some(op) = property(&value.ty, name) else {
                     return Err(self.unsupported(span, format!("`.{name}` of this value")));
                 };
@@ -78,7 +83,7 @@ impl<'p> Code<'_, 'p> {
             return Ok(self.sum(items(value), given.into_iter().next().flatten(), ty, span));
         }
         // `filter` and `sort` of a Map are those of its values.
-        let is_sequence = matches!(head, CoreHead::List | CoreHead::Set | CoreHead::Range);
+        let is_sequence = matches!(head, CoreHead::List | CoreHead::Array | CoreHead::Set | CoreHead::Range);
         if !is_sequence && !matches!((head, name), (CoreHead::Map, "filter" | "sort")) {
             let op = scalar(*head, name).ok_or_else(|| refuse(self))?;
             let args = std::iter::once(value).chain(given.into_iter().flatten()).collect();
@@ -116,11 +121,12 @@ fn instance(of: &LTy, declared: TypeId) -> TypeId {
     if let LTy::Named(t) = of { *t } else { declared }
 }
 
-/// A List, a Set or a range as the List of its items, a Map as that of its values.
+/// A List, an array, a Set or a range as the List of its items, a Map as that of its values.
 pub(super) fn items(e: Expr) -> Expr {
     let span = e.span;
     match e.ty.clone() {
         LTy::Set(item) => Expr::prim(Prim::SetList, vec![e], LTy::List(item), span),
+        LTy::Array(item, _) => Expr::prim(Prim::ArrayList, vec![e], LTy::List(item), span),
         LTy::Map(_, value) => Expr::prim(Prim::MapValues, vec![e], LTy::List(value), span),
         LTy::Range(_) => Expr::prim(Prim::RangeList, vec![e], LTy::list(LTy::Int), span),
         _ => e,
@@ -171,6 +177,7 @@ fn scalar(head: CoreHead, name: &str) -> Option<Prim> {
         (CoreHead::Text, "lower") => Prim::TextLower,
         (CoreHead::Text, "starts_with") => Prim::TextStartsWith,
         (CoreHead::Text, "contains") => Prim::TextContains,
+        (CoreHead::Text, "matches") => Prim::TextMatches,
         (CoreHead::Text, "split") => Prim::TextSplit,
         (CoreHead::Text, "replace") => Prim::TextReplace,
         (CoreHead::Text, "take") => Prim::TextTake,

@@ -2,10 +2,10 @@
 # out by hand from libs/cli/real/README.md. 1766448000000 is 2025-12-23 00:00 UTC.
 bin remind
 store .remind.json
-app rust RemindRust E-UNSUPPORTED
+app rust RemindRust
 app ts RemindBun
-app ruby RemindRuby E-UNSUPPORTED
-app cpp RemindCpp E-UNSUPPORTED
+app ruby RemindRuby
+app cpp RemindCpp
 
 # case: an app in which something falls due has a command that stays, and that takes nothing
 $ ["--help"]
@@ -14,6 +14,7 @@ $ ["--help"]
 > commands:
 >   add <words> <seconds>
 >   drop <no>
+>   swap <no> <words> <seconds>
 >   list
 >   said
 >   serve
@@ -21,6 +22,19 @@ $ ["serve","now"]
 ! error: unexpected argument "now"
 ? 2
 = absent
+
+# case: without a word it says what there is, and is used wrongly
+$ []
+! usage: remind <command> [args]
+! 
+! commands:
+!   add <words> <seconds>
+!   drop <no>
+!   swap <no> <words> <seconds>
+!   list
+!   said
+!   serve
+? 2
 
 # case: the file holds what waits beside the states, and a time in nanoseconds
 @ 1766448000250
@@ -54,6 +68,18 @@ $ ["list"]
 $ ["said"]
 > 1 was said 1s ago
 
+# case: a command that is refused after it said something has said and changed nothing
+@ 1766448000000
+$ ["add","tea","9"]
+> 1 is set
+$ ["swap","7","eggs","5"]
+! error: NoReminder
+? 1
+$ ["list"]
+> 1 in 9s: tea
+$ ["swap","1","eggs","5"]
+> 2 is set
+
 # case: lines that nobody has sent are sent by the next who comes
 @ 1766448000000
 < {"version":1,"given":2,"open":[],"said":[[1,"1766448000000000000"],[2,"1766448000000000000"]],"kernel":{"lines":["1: tea","2: \"eggs\"\u000a"],"now":"1766448000000000000","counters":{"commits":5,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":["1766448001000000000"]}}
@@ -83,6 +109,15 @@ $ ["add","late","9"]
 $ ["said"]
 > 1 was said 76400s ago
 
+# case: a turn that is full of what was due ends without the command, which the next one does
+@ 1766448000000
+< {"version":1,"given":0,"open":[],"said":[],"kernel":{"lines":[],"now":"1766448000000000000","counters":{"commits":0,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":["1766448001000000000"]}}
+@ 1766458000000
+$ ["add","tea","9"]
+> 1 is set
+$ ["list"]
+> 1 in 9s: tea
+
 # case: a clock that goes back stands still
 @ 1766448000000
 < {"version":1,"given":0,"open":[],"said":[],"kernel":{"lines":[],"now":"1766448060000000000","counters":{"commits":0,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":["1766448061000000000"]}}
@@ -109,4 +144,10 @@ $ ["list"]
 < {"version":1,"given":0,"open":[],"said":[],"kernel":{"lines":[],"now":"0","counters":{"commits":0,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[]}}
 $ ["list"]
 ! error: store .remind.json: unreadable: no state "due_next"
+? 3
+
+# case: a name of what waits is looked at before any value, also before those of the states
+< {"version":1,"given":"0","open":[],"said":[],"kernel":{"lines":[],"now":"0","counters":{"commits":0,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":["0"],"later":0}}
+$ ["list"]
+! error: store .remind.json: unreadable: unknown state "later"
 ? 3

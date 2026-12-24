@@ -1,5 +1,6 @@
 // The exact value of a Float, for an amount times a rate.
-#pragma once
+#ifndef RT_RATE_HPP
+#define RT_RATE_HPP
 
 #include "rt/exact.hpp"
 #include "rt/float.hpp"
@@ -10,3 +11,5 @@ namespace rt {
 Exact exact(Float x);
 
 }  // namespace rt
+
+#endif  // RT_RATE_HPP

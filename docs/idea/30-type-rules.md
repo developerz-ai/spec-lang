@@ -54,7 +54,8 @@ A vocabulary kind is checked on its expansion into core declarations; diagnostic
 ## 3. Types and subtyping
 
 ```text
-T ::= Bool | Int | uN | iN | Float | Decimal[s] | Money[c] | Text | Bytes | Token | Url | Time | Date | lo..=hi | lo..<hi
+T ::= Bool | Int | uN | iN | Float | Decimal[s] | Money[c] | Text | Bytes | Token | Url | Regex | Time | Date | lo..=hi | lo..<hi
+    | Text[lo..=hi] | Text[n] | Bytes[lo..=hi] | Bytes[n]     by size, lo and n whole numbers known at build
     | N | Id[N] | Option[T] | List[T] | Set[T] | Map[T, T] | (T, ..., T)
     | B[u]                       B numeric, u a unit                    (§5)
     | T where φ                  φ : Bool with `self` bound
@@ -92,7 +93,7 @@ Literals, lambdas, `[]`, `Map()`, `none` and holes are **checked**; everything e
 
 ```text
 T-Var     Γ(x) = T @ m ,  m ≠ moved                    ⊢ x ⇒ T (and T where self == x)
-T-Lit     n : n..=n      10ms : Time      date"2026-12-23" : Date      url"https://a.example/" : Url      19.99USD : Money[USD]      9.81[u] : Float[u]
+T-Lit     n : n..=n      10ms : Time      date"2026-12-23" : Date      url"https://a.example/" : Url      re"a+" : Regex      19.99USD : Money[USD]      9.81[u] : Float[u]
 T-Call    Σ(f) = (x_i: T_i) -> R ! ε_f;F_f  with @pre P, @post Q
           e_i ⇐ T_i[e/x]      O += { Φ ⊨ P[e/x] }      Φ += Q[e/x, call/result]
           F_f joins the caller's F, unless `else`, try_call or a test arrow handles it here
@@ -112,7 +113,12 @@ T-If      c ⇐ Bool ;  a under Φ ∧ c ;  b under Φ ∧ ¬c ;  result is the 
           one text, nor are the place and the value of `n = n;`: either says nothing            E-VACUOUS
 T-Is      e ⇒ T ,  p ⇐ T ⊣ Γ';φ                       ⊢ e.is(p) ⇒ Bool ; where it holds, Γ' and φ are in scope
 T-Match   every arm p_i ⇐ T ; arms exhaustive and none dead (§6) ; result is the join
-T-Lam     checked against (x: S) -> R ;  `it` is the one parameter of an unnested lambda
+          p | q => e  is  p => e ; q => e , at any depth of the pattern ; dom of both the same, else E-NAME-UNKNOWN ;
+          a.is(p | q)  is  a.is(p) or a.is(q) with a worked out once, and binds nothing
+T-Lam     checked against (x: S) -> R ;  `it` is the one parameter of an unnested lambda ;
+          a parameter may be a pattern p ⇐ S that every value of S fits: `_`, a new name, a tuple or a record of
+          such. One that leaves a value out: E-MATCH-MISSING. `(a, b) => e` has two parameters, `((a, b)) => e` one
+T-Apply   e ⇒ (x: S) -> R ,  a ⇐ S                     ⊢ e(a) ⇒ R : e runs before a. Any other e is no function: E-TYPE-MISMATCH
 ```
 
 A join needs equal bases and keeps only claims both sides carry. Generic parameters are instantiated by first-order unification of argument types, left to right. A parameter that appears only in the result must be written (`parse[Select](raw)`), else `E-TYPE-AMBIG`. With no overloading and no implicit conversion, synthesis is unique.
@@ -177,13 +183,13 @@ U-Money  Money[c] is a Decimal of unit c at the currency's scale. * and / by a n
 ## 6. Patterns
 
 ```text
-p ::= _ | x | literal | lo..=hi | lo..<hi | C(p, ...) | C(f: p, ...) | (p, ...)
+p ::= _ | x | literal | lo..=hi | lo..<hi | C(p, ...) | C(f: p, ...) | (p, ...) | p "|" p
 
 P-Bind    x ∉ dom(Γ)                 ⊢ x ⇐ T ⊣ x : T ; true
 P-Same    x ∈ dom(Γ) , Γ(x) ~ T      ⊢ x ⇐ T ⊣ · ; self == x          never both: nothing shadows
 P-Ctor    C a variant of T, or the record T, with fields T_i ,  p_i ⇐ T_i
                                                                        ⊢ C(p...) ⇐ T ⊣ ∪Γ_i ; self is C ∧ φ_i
-P-Range   T an ordered type with literals                              ⊢ lo..=hi ⇐ T ⊣ · ; lo <= self <= hi
+P-Range   lo, hi whole numbers known at build                           ⊢ lo..=hi ⇐ Int ⊣ · ; lo <= self <= hi
 ```
 
 Exhaustiveness is decided over variants, `Bool`, `Option`, tuples and integer intervals, a literal being an interval of one: `1`, `2`, `3` complete a `1..=3`. A `P-Same` arm completes nothing. `P-Ctor` reads its fields as `T-Call` reads arguments: fields may be left out, and one that is unknown, repeated or too many is `E-TYPE-ARITY`. Missing case: `E-MATCH-MISSING` with a witness; the edit adds an arm for each, `Held(by, until) => ?on_held;`, so that only the checks that reach one are blocked. Dead arm: `E-MATCH-DEAD`. A name found twice in scope is `E-NAME-AMBIG`, never a new binding.
@@ -249,7 +255,9 @@ N-Use               n ∈ Σ  (E-NOTE-UNKNOWN) ;  kind(d) ∈ allows(n)  (E-NOTE
                     `self` on a type, `result` and old(...) in @post, `by` in @access
 N-Once              a note appears once per declaration unless declared repeatable
                     (@guard, @edge, @access clauses, @retry)                           E-NOTE-DUP
-N-Clash             pairs declared contradictory, e.g. @memo with @alloc(none)        E-NOTE-CLASH
+N-Clash             pairs declared contradictory: @memo with @alloc(none)             E-NOTE-CLASH
+N-Memo              @memo(size: n) stands on a fn with ε = ∅ whose parameters hold no function; n > 0. @pre is
+                    asked of each call, the body runs where no result is kept, and a failure is not kept
 N-Access            a declaration someone can call in to (a calling trigger, an app surface) has @access;
                     where the trigger has no caller, as a command line, one that takes `by`  E-ACCESS-MISSING
                     a clause that names `by` stands on a declaration with that parameter      E-ACCESS-ORPHAN
@@ -332,6 +340,7 @@ Tm-Step      in a trace the call of a timer's rule is a step when it changed a s
 
 The second half of `Tm-Step` matters. `ring` changes nothing itself, and `never_rings` is false:
 
+<!-- slg F-LAW -->
 ```slg
 event rang(at: Time);
 state heard: Int = 0;

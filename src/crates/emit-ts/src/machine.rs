@@ -82,11 +82,12 @@ impl Out<'_, '_> {
         for (id, s) in &states {
             let (property, ty) = (plan.state(*id), self.type_text(&s.ty));
             infos.push(format!(
-                "{{ name: {}, prop: {}, type: {}{}, set: (w, v) => {{ w.{property} = v as {ty}; }} }}",
+                "{{ name: {}, prop: {}, type: {}{}{}, set: (w, v) => {{ w.{property} = v as {ty}; }} }}",
                 string_literal(&s.info.qualified),
                 string_literal(property),
                 self.declared_value(&s.check),
                 labels(&s.info.labels),
+                if let StateRole::Ledger(_) = s.role { ", ledger: true" } else { "" },
             ));
         }
         let (info, lazy, world_type) = (self.rt_type("StateInfo"), self.rt("lazy"), self.rt("WorldType"));

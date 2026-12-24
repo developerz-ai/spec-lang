@@ -1,6 +1,7 @@
 // `Float`: IEEE binary64 with one NaN and one zero, in a total order that puts NaN last. Arithmetic rounds to the
 // nearest, a half to the even one; it is never fused (CMakeLists.txt) and never reordered.
-#pragma once
+#ifndef RT_FLOAT_HPP
+#define RT_FLOAT_HPP
 
 #include <bit>
 #include <cmath>
@@ -68,3 +69,5 @@ Int round(Float x, Rounding how);
 Float sum(const List<Float>& xs);
 
 }  // namespace rt
+
+#endif  // RT_FLOAT_HPP

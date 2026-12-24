@@ -28,6 +28,37 @@ pub(super) enum Form<'t> {
     Whole(Text),
 }
 
+/// What stands in a list for the items of `list`: each of one that is written out, else all of it.
+fn items(list: &Text, written: Option<&Expr>) -> String {
+    let is_written = written.is_some_and(|e| {
+        matches!(e.kind, ExprKind::List(_) | ExprKind::Prim { op: Prim::ListConcat | Prim::ListPush, .. })
+    });
+    match list.s.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+        Some(each) if is_written => each.to_string(),
+        _ => format!("...{}", list.at(prec::AS)),
+    }
+}
+
+/// The sides of a comparison between a size and a literal, or between two sizes, as numbers of JavaScript:
+/// `xs.length > 0`.
+pub(super) fn sizes(sides: [&Text; 2], written: [Option<&Expr>; 2]) -> Option<[Text; 2]> {
+    let size = |i: usize| {
+        let ExprKind::Prim { op: Prim::ListSize | Prim::BytesSize, .. } = &written[i]?.kind else { return None };
+        let length = sides[i].s.strip_prefix("BigInt(")?.strip_suffix(')')?;
+        Some(Text::new(length, prec::CALL))
+    };
+    let literal = |i: usize| match &written[i]?.kind {
+        ExprKind::Int(n) if (0..1 << 53).contains(n) => sides[i].s.strip_suffix('n').map(Text::atom),
+        _ => None,
+    };
+    match [size(0), size(1)] {
+        [Some(a), Some(b)] if a.s != b.s => Some([a, b]),
+        [Some(a), None] => Some([a, literal(1)?]),
+        [None, Some(b)] => Some([literal(0)?, b]),
+        _ => None,
+    }
+}
+
 impl Code<'_, '_, '_> {
     /// A primitive on printed arguments; `written` are the expressions they come from, whose types an order needs, and
     /// `gives` is the type of the result.
@@ -37,11 +68,14 @@ impl Code<'_, '_, '_> {
         let item = item_type(ty(0));
         let key = result_type(ty(1));
         let arg = |i: usize| a.get(i).cloned().unwrap_or_else(|| Text::atom("undefined"));
+        let sides = [written.first().copied(), written.get(1).copied()];
+        let numbers = sizes([&arg(0), &arg(1)], sides);
+        let a = match (op, &numbers) {
+            (Prim::IntLt | Prim::IntLe | Prim::IntGt | Prim::IntGe, Some(numbers)) => numbers.as_slice(),
+            _ => a,
+        };
         let form = match op {
-            Prim::Eq | Prim::Ne => {
-                let sides = [written.first().copied(), written.get(1).copied()];
-                return self.equal(op, [arg(0), arg(1)], sides, ty(0));
-            }
+            Prim::Eq | Prim::Ne => return self.equal(op, [arg(0), arg(1)], sides, ty(0)),
             Prim::IntNeg if written.first().is_some_and(|e| matches!(e.kind, ExprKind::Int(n) if n > 0)) => {
                 return Text::new(format!("-{}", arg(0).s), prec::UNARY);
             }
@@ -116,12 +150,19 @@ impl Code<'_, '_, '_> {
             Prim::ListGroupBy => By("groupBy", key),
             Prim::ListJoin => Method("join"),
             Prim::ListConcat => {
-                return Text::atom(format!("[...{}, ...{}]", arg(0).at(prec::AS), arg(1).at(prec::AS)));
+                let of = |i: usize| items(&arg(i), written.get(i).copied());
+                let items: Vec<String> = [of(0), of(1)].into_iter().filter(|x| !x.is_empty()).collect();
+                return Text::atom(format!("[{}]", items.join(", ")));
             }
-            Prim::ListPush => return Text::atom(format!("[...{}, {}]", arg(0).at(prec::AS), arg(1).s)),
+            Prim::ListPush => {
+                let before = items(&arg(0), written.first().copied());
+                return Text::atom(format!("[{before}{}{}]", if before.is_empty() { "" } else { ", " }, arg(1).s));
+            }
             Prim::ListInsert => Runtime("insert"),
             Prim::ListRemove => Runtime("removeAt"),
             Prim::SetList | Prim::RangeList => Method("list"),
+            // Both are an array of TypeScript.
+            Prim::ArrayList => Whole(arg(0)),
             Prim::SetOfList => {
                 let of = self.out.type_value(item);
                 return self.runtime("OrdSet.of", &[of, arg(0).s]);
@@ -144,6 +185,7 @@ impl Code<'_, '_, '_> {
             Prim::StepBefore => Property("before"),
             Prim::StepAfter => Property("after"),
             Prim::StepAt => Property("at"),
+            Prim::WorldAt => Runtime("timeOf"),
             // `pending` refuses a program with any other.
             _ => match self.number_form(op, a, written) {
                 Some(form) => form,
@@ -208,7 +250,7 @@ pub(super) fn is_native(t: &LTy) -> bool {
 
 fn item_type(t: &LTy) -> &LTy {
     match t {
-        LTy::List(x) | LTy::Set(x) => x,
+        LTy::List(x) | LTy::Array(x, _) | LTy::Set(x) => x,
         _ => &LTy::Unit,
     }
 }

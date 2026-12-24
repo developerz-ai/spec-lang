@@ -1,0 +1,41 @@
+// The `cli` library's runtime for C++ (libs/cli/real/cpp): what a user of the shell sees, whatever the app does.
+#ifndef LIB_CLI_SHELL_HPP
+#define LIB_CLI_SHELL_HPP
+
+#include <optional>
+#include <string>
+#include <string_view>
+
+#include "lib/cli/file.hpp"
+#include "rt/meta.hpp"
+
+namespace lib::cli {
+
+// What one run gave: both streams as bytes, and the exit code.
+struct Output {
+  std::string out;
+  std::string err;
+  int code = 0;
+};
+
+// Exit codes: a rule refused, a usage error, the store.
+inline constexpr int kRefused = 1;
+inline constexpr int kUsage = 2;
+inline constexpr int kStore = 3;
+
+Output failure(std::string_view message, int code);
+Output store_failure(StoreError error, const std::string& path);
+
+// `@bin("todo")`, else the app's name.
+std::string bin_of(const rt::meta::App& app);
+// `@store(file(path))`: the path, or nothing when the app keeps no store.
+std::optional<std::string> store_file(const rt::meta::App& app);
+// What `<BIN>_<NAME>` says, `BOOK_SHELF_STORE` for `@bin("book-shelf")`; empty when it is not set.
+std::string variable(const rt::meta::App& app, std::string_view name);
+
+// The streams of the process, and its exit code.
+int finish(const Output& result);
+
+}  // namespace lib::cli
+
+#endif  // LIB_CLI_SHELL_HPP

@@ -165,12 +165,15 @@ impl Collector<'_> {
         self.labels(&p.info(r).labels);
         self.words(&p.info(r).words);
         match r {
-            DeclRef::Type(id) => match &p.ty(id).def {
-                TypeDef::Alias(ty) => self.ty(ty),
-                TypeDef::Record(fields) => self.fields(fields),
-                TypeDef::Sum(variants) => variants.iter().for_each(|v| self.fields(&v.fields)),
-                TypeDef::Rules(set) => self.traces(set),
-            },
+            DeclRef::Type(id) => {
+                p.ty(id).tenant.and_then(|t| t.of).iter().for_each(|f| self.to(RefKind::Calls, DeclRef::Fn(*f)));
+                match &p.ty(id).def {
+                    TypeDef::Alias(ty) => self.ty(ty),
+                    TypeDef::Record(fields) => self.fields(fields),
+                    TypeDef::Sum(variants) => variants.iter().for_each(|v| self.fields(&v.fields)),
+                    TypeDef::Rules(set) => self.traces(set),
+                }
+            }
             DeclRef::Const(id) => {
                 let c = p.constant(id);
                 c.ty.iter().for_each(|t| self.ty(t));
@@ -408,7 +411,6 @@ impl Collector<'_> {
         for l in labels {
             match l {
                 Label::Pii | Label::Secret => {}
-                Label::Tenant(of) => of.iter().for_each(|e| self.expr(e)),
                 Label::Readers(grants) => self.grants(grants),
             }
         }

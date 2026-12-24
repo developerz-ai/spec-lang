@@ -2,6 +2,7 @@
 //! and a choice assigns it.
 
 use super::known::is_literal;
+use super::pattern::is_tested;
 use super::{Code, Sink};
 use crate::names::camel;
 use spec_lang_lir::node::{Block, Expr, ExprKind, Stmt, StmtKind};
@@ -17,6 +18,13 @@ enum Made<'e> {
     Unread,
 }
 
+/// What becomes of a local after its declaration.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Later {
+    pub(super) read: bool,
+    pub(super) assigned: bool,
+}
+
 impl Code<'_, '_, '_> {
     /// `let name = value;`; `later` are the statements after it in its block.
     pub(super) fn let_stmt(
@@ -29,8 +37,12 @@ impl Code<'_, '_, '_> {
         later: &[Stmt],
     ) {
         let after = walk::locals(later);
-        let assigned = mutable && after.written.contains(name);
-        let read = after.read.contains(name);
+        let later = Later { read: after.read.contains(name), assigned: mutable && after.written.contains(name) };
+        self.let_value(name, ty, check, value, later);
+    }
+
+    pub(super) fn let_value(&mut self, name: &str, ty: &LTy, check: Option<&DTy>, value: &Expr, later: Later) {
+        let Later { read, assigned } = later;
         let made = self.opened(value, |c, last| match last {
             None => Made::Text("null".into(), None),
             Some(e) if check.is_some() || !c.needs_statements(e) => {
@@ -67,17 +79,30 @@ impl Code<'_, '_, '_> {
         }
     }
 
-    /// `f` of what `e` gives in the end, none for `()`: the statements that a block runs before stand here.
+    /// `f` of what `e` gives in the end, none for `()`: the statements that a block runs before stand here, and so do the
+    /// names that a `match` of one arm gives the parts of its value.
     pub fn opened<'e, T>(&mut self, e: &'e Expr, f: impl FnOnce(&mut Self, Option<&'e Expr>) -> T) -> T {
         let mut last = Some(e);
         let mut open = 0;
-        while let Some(Expr { kind: ExprKind::Block(b), .. }) = last
-            && let Some((before, value)) = value_at_end(b)
-        {
-            self.locals.push();
+        while let Some(e) = last {
+            match &e.kind {
+                ExprKind::Block(b) if let Some((before, value)) = value_at_end(b) => {
+                    self.locals.push();
+                    self.first_stmts(before, &b.stmts);
+                    last = value;
+                }
+                ExprKind::Match { scrutinee, arms }
+                    if let [arm] = arms.as_slice()
+                        && !is_tested(&arm.pat)
+                        && self.needs_statements(e) =>
+                {
+                    self.locals.push();
+                    self.take_apart(scrutinee, arm);
+                    last = Some(&arm.value);
+                }
+                _ => break,
+            }
             open += 1;
-            self.first_stmts(before, &b.stmts);
-            last = value;
         }
         let made = f(self, last);
         (0..open).for_each(|_| self.locals.merge());

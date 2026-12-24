@@ -211,6 +211,8 @@ pub(crate) struct TraceRun {
     pub(crate) tail: Tail,
     /// Why the call after the last step has no reply. The steps before it are a trace all the same.
     pub(crate) stopped: Option<Diag>,
+    /// What was to happen when it stopped.
+    pub(crate) halted: Option<Choice>,
     /// From the start on, of a run that is compared with another.
     pub(crate) chances: Option<Chances>,
 }
@@ -243,7 +245,7 @@ impl TraceRun {
     /// The run up to its first `n` steps. It did not stop there.
     pub(crate) fn cut(mut self, n: usize) -> Self {
         if n < self.steps.len() {
-            self.stopped = None;
+            (self.stopped, self.halted) = (None, None);
             self.tail = Tail::default();
             self.steps.truncate(n);
             self.worlds.truncate(n + 1);
@@ -270,7 +272,7 @@ impl TraceRun {
             self.worlds.push(r.after);
         }
         it.machine.log = Some(Vec::new());
-        let done = done?;
+        let done = done.inspect_err(|_| self.halted = Some(choice.clone()))?;
         if done {
             let drew = chance.map(|row| row.entropy).filter(|from| it.world.flight.drawn.entropy != *from);
             let (ties, wrong) = (std::mem::take(&mut it.machine.ties), std::mem::take(&mut it.machine.wrong));
@@ -485,7 +487,7 @@ pub(crate) fn random_event(
     };
     let (world, known) = (it.world.clone(), ctx.known()?);
     let mut owned = owned::draw(ctx.prog, rule, &world, rng);
-    let mut draw = Draw::new(rng, Around::world(&world), &ctx.shapes, ctx.marks, &known);
+    let mut draw = Draw::new(rng, Around::world(&world), &ctx.fits, ctx.marks, &known);
     let mut args = Vec::new();
     for (i, p) in ctx.prog.rule(rule).params.iter().enumerate() {
         args.push(match owned.remove(&i) {
@@ -510,7 +512,7 @@ fn registers(
         return Ok(out);
     }
     let (world, known) = (it.world.clone(), ctx.known()?);
-    let mut draw = Draw::new(rng, Around::world(&world), &ctx.shapes, ctx.marks, &known);
+    let mut draw = Draw::new(rng, Around::world(&world), &ctx.fits, ctx.marks, &known);
     for (d, device) in (0..).map(DeviceId).zip(&p.devices) {
         let TypeDef::Record(fields) = &p.ty(device.ty).def else { continue };
         for (i, (f, register)) in (0..).zip(fields.iter().zip(&device.registers)) {
@@ -574,7 +576,17 @@ pub(crate) fn generate(ctx: &Ctx<'_>, rng: &mut Rng, moves: &Moves, start: Start
     Ok(run)
 }
 
+/// The run that [`generate`] gives up because a call on the way to the start stops it. Those calls are its steps, from
+/// the initial world on. `None` where the way leads there.
+pub(crate) fn stops_on_the_way(ctx: &Ctx<'_>, rng: &mut Rng, moves: &Moves, seed: u64) -> Option<TraceRun> {
+    let mut it = traced(ctx, moves, &Start::Reached, seed).ok()?;
+    let mut run = TraceRun { seed, worlds: vec![it.world.clone()], ..TraceRun::default() };
+    run.stopped = Some(run.is_led_to(ctx, &mut it, rng, moves).err()?);
+    Some(run)
+}
+
 /// Make fixed choices again from the same start: used while shrinking. One that is not possible any more is left out.
+/// It is an error when one of them stops the run.
 pub(crate) fn replay(
     ctx: &Ctx<'_>,
     moves: &Moves,
@@ -584,10 +596,25 @@ pub(crate) fn replay(
     prefix: &[Choice],
     choices: &[Choice],
 ) -> Result<TraceRun, Diag> {
-    let (mut run, mut it) = lead(ctx, moves, start, seed, faults, prefix)?;
-    for c in choices {
-        run.step(ctx, &mut it, c.clone())?;
+    let mut run = as_far_as_it_goes(ctx, moves, start, seed, faults, prefix, choices)?;
+    match run.stopped.take_if(|_| run.halted.is_some()) {
+        Some(d) => Err(d),
+        None => Ok(run),
     }
+}
+
+/// [`replay`] of a run that may stop.
+pub(crate) fn as_far_as_it_goes(
+    ctx: &Ctx<'_>,
+    moves: &Moves,
+    start: &Start,
+    seed: u64,
+    faults: Option<Planned>,
+    prefix: &[Choice],
+    choices: &[Choice],
+) -> Result<TraceRun, Diag> {
+    let (mut run, mut it) = lead(ctx, moves, start, seed, faults, prefix)?;
+    run.stopped = choices.iter().find_map(|c| run.step(ctx, &mut it, c.clone()).err());
     run.look_ahead(ctx, &mut it, moves);
     Ok(run)
 }

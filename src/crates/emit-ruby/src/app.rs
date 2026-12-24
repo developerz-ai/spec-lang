@@ -7,7 +7,7 @@ use crate::gen_::Gen;
 use crate::project;
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_emit::library::{Runtime, Runtimes};
-use spec_lang_emit::model::AppModel;
+use spec_lang_emit::model::{AppModel, TaskShape, Waits};
 use spec_lang_lir::{Manifest, OutFile};
 
 /// The language's folder under a library's `real/`.
@@ -16,9 +16,11 @@ const LANG: &str = "ruby";
 pub(crate) fn project(g: &Gen<'_>, name: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
     let lir = g.lir;
     let app = lir.apps.iter().find(|a| a.name == name).ok_or_else(|| vec![problem(format!("no app named {name}"))])?;
-    // The runtimes read the printed program itself. The model is asked only whether an app can be made of it.
-    AppModel::of(lir, &g.facts, app)?;
     let runtimes = Runtimes::of(lir, &g.facts, app, LANG)?;
+    // The runtimes read the printed program itself. The model is asked whether an app can be made of it, and what waits.
+    let model = AppModel::of(lir, &g.facts, app)?;
+    runtimes.takes(lir, &g.facts, app, &model)?;
+    let waits = model.waits;
     let used: Vec<&Runtime> = std::iter::once(&runtimes.runner).chain(&runtimes.others).collect();
     let libraries = used.iter().copied().map(Library::of).collect::<Result<Vec<_>, _>>().map_err(|d| vec![d])?;
     let packages: Vec<(&str, &str)> =
@@ -30,9 +32,11 @@ pub(crate) fn project(g: &Gen<'_>, name: &str) -> Result<Vec<OutFile>, Vec<Diag>
 
     let mut project = project::base(g).map_err(|d| vec![d])?;
     for r in used {
-        project.extend(r.files("").map_err(|d| vec![d])?);
+        let files = if waits.is_some() { r.files_waiting("") } else { r.files("") };
+        project.extend(files.map_err(|d| vec![d])?);
     }
-    project.text("lib/app.rb", glue(app, &libraries, &generated));
+    project
+        .text("lib/app.rb", glue(app, &libraries, waits.as_ref().map(|w| waiting(g, &runtimes.runner, w)), &generated));
     project.script(&exe, executable(&generated));
     project.text("Gemfile", gemfile(&packages, &generated));
     project.text(".gitignore", "/.bundle/\n/vendor/\n");
@@ -62,11 +66,39 @@ impl<'a> Library<'a> {
     }
 }
 
-fn glue(app: &Manifest, libraries: &[Library<'_>], generated: &str) -> String {
-    let requires: String = libraries.iter().map(|l| format!("require_relative {}\n", code::string(l.entry))).collect();
+/// What of the glue is for an app in which something waits.
+struct Waiting {
+    /// The file it requires, under `lib/`, and which gives the runner's module its `Waits`.
+    entry: String,
+    /// What that is told: whether something can fall due, and the hash of each task's body.
+    told: String,
+}
+
+fn waiting(g: &Gen<'_>, runner: &Runtime, waits: &Waits) -> Waiting {
+    let dir = runner.get("waits").unwrap_or_default();
+    let of_task =
+        |t: &TaskShape| format!("{} => {}", code::string(&g.lir.rule(t.task).info.qualified), code::string(&t.body));
+    let tasks: Vec<String> = waits.tasks.iter().map(of_task).collect();
+    let tasks = if tasks.is_empty() { "{}".to_string() } else { format!("{{ {} }}", tasks.join(", ")) };
+    Waiting {
+        entry: format!("{}/main", dir.strip_prefix("lib/").unwrap_or(dir)),
+        told: format!("{{ falls: {}, tasks: {tasks} }}", waits.falls),
+    }
+}
+
+fn glue(app: &Manifest, libraries: &[Library<'_>], waiting: Option<Waiting>, generated: &str) -> String {
+    let entries = libraries.iter().map(|l| l.entry).chain(waiting.as_ref().map(|w| w.entry.as_str()));
+    let requires: String = entries.map(|entry| format!("require_relative {}\n", code::string(entry))).collect();
     let modules: Vec<&str> = libraries.iter().map(|l| l.module).collect();
+    let (told, main, given) = match &waiting {
+        Some(w) => {
+            let says = "  # Whether something can fall due, and of each task the hash of its body: a run ends on the one it began with.";
+            (format!("{says}\n  WAITS = {}.freeze\n", w.told), "LIBRARIES.first::Waits", "**WAITS, ")
+        }
+        None => (String::new(), "LIBRARIES.first", ""),
+    };
     format!(
-        "{HEADER}\n{generated}\n\nrequire_relative \"program\"\n{requires}\n# The app: its manifest, and the runtimes of the libraries it uses. The first runs it; the others serve it\n# (a handler's real operations, the calls of `foreign` declarations).\nmodule App\n  MANIFEST = PROGRAM.apps.fetch({})\n  LIBRARIES = [{}].freeze\n\n  # Runs one command line; gives the exit code.\n  def self.run(argv, stdin: $stdin, out: $stdout, err: $stderr, env: ENV)\n    LIBRARIES.first.run(PROGRAM, MANIFEST, argv, stdin:, out:, err:, env:, libraries: LIBRARIES.drop(1))\n  end\nend\n",
+        "{HEADER}\n{generated}\n\nrequire_relative \"program\"\n{requires}\n# The app: its manifest, and the runtimes of the libraries it uses. The first runs it; the others serve it\n# (a handler's real operations, the calls of `foreign` declarations).\nmodule App\n  MANIFEST = PROGRAM.apps.fetch({})\n  LIBRARIES = [{}].freeze\n{told}\n  # Runs one command line; gives the exit code.\n  def self.run(argv, stdin: $stdin, out: $stdout, err: $stderr, env: ENV)\n    {main}.run(PROGRAM, MANIFEST, argv, {given}stdin:, out:, err:, env:, libraries: LIBRARIES.drop(1))\n  end\nend\n",
         code::string(&app.name),
         modules.join(", ")
     )

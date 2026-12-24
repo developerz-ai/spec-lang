@@ -3,7 +3,7 @@
 
 use super::time::Time;
 use super::trace::Reply;
-use super::world::{Waits, called_with, commit, committed, happened, pick, run_ready};
+use super::world::{Answer, Outside, Waits, called_with, commit, committed, happened, pick, run_ready};
 use super::{Failure, Halt, Int, Opt, R, Show, Why, fail, settle, stop};
 use std::cell::RefCell;
 use std::fmt::Debug;
@@ -495,16 +495,6 @@ pub fn call_with<P: Tasks<Out: Gives<T>>, T>(m: &mut P, event: impl Fn(&mut P) -
 
 // ---- the outside ----
 
-/// How a call to the outside ends.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Answer {
-    Replies,
-    LosesReply,
-    LosesRequest,
-    Twice,
-    Crashes,
-}
-
 /// A call to the outside: its request or its reply may be lost, and it may arrive twice. `fails` is what it says then.
 pub fn send<P: Waits, T>(m: &mut P, fails: Option<&'static str>, call: impl Fn(&mut P) -> R<T>) -> R<T> {
     let how = answer(m, fails.is_some());
@@ -522,13 +512,23 @@ pub fn send<P: Waits, T>(m: &mut P, fails: Option<&'static str>, call: impl Fn(&
 }
 
 fn answer<P: Waits>(m: &mut P, can_fail: bool) -> Answer {
-    if let Some(crash) = m.between().traced.as_ref().and_then(|t| t.lossy) {
-        return match pick(m, 8) {
-            5 if can_fail => Answer::LosesReply,
-            6 if can_fail => Answer::LosesRequest,
-            7 if crash => Answer::Crashes,
-            _ => Answer::Replies,
-        };
+    match m.between().traced.as_mut().and_then(|t| t.outside.as_mut()) {
+        Some(&mut Outside::Drawn { crash }) => {
+            return match pick(m, 8) {
+                5 if can_fail => Answer::LosesReply,
+                6 if can_fail => Answer::LosesRequest,
+                7 if crash => Answer::Crashes,
+                _ => Answer::Replies,
+            };
+        }
+        Some(Outside::Planned { plan, made }) => {
+            let n = made.len();
+            made.push(can_fail);
+            let is_hit = n == plan.from || plan.on && n > plan.from;
+            let is_possible = can_fail || plan.how == Answer::Crashes;
+            return if is_hit && is_possible { plan.how } else { Answer::Replies };
+        }
+        None => {}
     }
     let faults = &mut m.between().faults;
     let left = [

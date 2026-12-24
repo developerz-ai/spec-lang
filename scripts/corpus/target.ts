@@ -67,10 +67,10 @@ export const against = (engine: Engine, answered: Checks, name: string, outcome:
 /** A shard of a long program takes about this long (CPU seconds). */
 const SHARD_SECONDS = 3;
 
-/** The versions of a target's toolchain; it throws when a command of it does not run. */
-export async function toolchainOf(target: string): Promise<string> {
-  const versions = await Promise.all((TARGETS[target] ?? []).map(async (command) => ({ command, ran: await capture(command) })));
-  for (const { command, ran } of versions) if (ran.code !== 0) throw new Error(`${target}: \`${command.join(" ")}\` does not run`);
+/** What the commands of a toolchain say of their versions; it throws when one does not run. */
+export async function versionsOf(commands: string[][]): Promise<string> {
+  const versions = await Promise.all(commands.map(async (command) => ({ command, ran: await capture(command) })));
+  for (const { command, ran } of versions) if (ran.code !== 0) throw new Error(`\`${command.join(" ")}\` does not run`);
   return versions.map((v) => v.ran.out).join("\n");
 }
 
@@ -165,8 +165,18 @@ async function check(run: Run, target: string, project: string, p: Program, chec
 /** Where a printed app's `bin/build` puts its executable. */
 const EXECUTABLES: Record<string, string> = { rust: "target/release", ts: "dist", ruby: "exe", cpp: "build" };
 
-/** Prints the program's app into `dir`; gives the hash of its files and of what it must do. One to be refused is. */
-async function printApp(run: Run, target: string, p: Program, runs: Runs, dir: string): Promise<string> {
+/** How an app is played: another way of it is asked again. */
+const PLAY = ["runs.ts", "kills.ts", "every-kill.ts"].map((f) => readFileSync(join(import.meta.dir, f), "utf8"));
+
+/** Where a target's printed app of a program is, and where it is built. */
+export const appOf = (run: Run, target: string, p: Program): { printed: string; built: string } => ({
+  printed: join(run.work, "printed-apps", target, p.name),
+  built: join(run.work, "apps", target, p.name),
+});
+
+/** Prints the program's app; gives the hash of its files and of what it must do. One to be refused is. */
+export async function printApp(run: Run, target: string, p: Program, runs: Runs): Promise<string> {
+  const dir = appOf(run, target, p).printed;
   rmSync(dir, { recursive: true, force: true });
   const ran = await capture([run.spec, "build", p.path, "--app", runs.apps.get(target) ?? "", "--out", dir], BUILD_LIMITS);
   run.times.add(target, "print", ran.cost);
@@ -180,18 +190,32 @@ async function printApp(run: Run, target: string, p: Program, runs: Runs, dir: s
   return filesHash(
     dir,
     filesUnder(dir),
-    JSON.stringify([runs, p.kills], (_, v) => (v instanceof Map ? [...v] : v)),
+    JSON.stringify([runs, p.kills, PLAY], (_, v) => (v instanceof Map ? [...v] : v)),
   );
 }
 
-/** Builds the printed app and plays its cases; gives what is wrong, or the side of one the busy machine stopped. */
-async function playApp(run: Run, target: string, p: Program, runs: Runs, dir: string): Promise<string[] | Side> {
-  const built = await capture([join(dir, "bin/build")], BUILD_LIMITS, CXX_CACHE);
-  run.times.add(target, "build", built.cost);
-  if (built.ended === "clock") return unjudged(target, lastLines(built.err, 25));
-  if (built.code !== 0) return ["its app does not build", ...lastLines(built.err || built.out, 25)];
+/** Brings the printed app to where it is built: what has not changed is not built again. */
+export function placeApp(run: Run, target: string, p: Program): void {
+  const { printed, built } = appOf(run, target, p);
+  sync(printed, filesUnder(printed), built);
+}
+
+/** Builds the app that is in its place; gives its executable, or the side of one that has none. */
+export async function buildApp(run: Run, target: string, p: Program, runs: Runs): Promise<string | Side> {
+  const { built } = appOf(run, target, p);
+  const ran = await capture([join(built, "bin/build")], BUILD_LIMITS, CXX_CACHE);
+  run.times.add(target, "build", ran.cost);
+  const said = lastLines(ran.err || ran.out, 25);
+  if (ran.ended === "clock") return unjudged(target, said);
+  if (ran.code !== 0) return { name: target, problems: ["its app does not build", ...said], outcome: "ran" };
+  return join(built, EXECUTABLES[target] ?? "", runs.bin);
+}
+
+/** Builds the printed app and plays its cases; gives what is wrong, or the side of one that did not get to them. */
+async function playApp(run: Run, target: string, p: Program, runs: Runs): Promise<string[] | Side> {
+  const executable = await buildApp(run, target, p, runs);
+  if (typeof executable !== "string") return executable;
   let late: Ran | undefined;
-  const executable = join(dir, EXECUTABLES[target] ?? "", runs.bin);
   const wrong = await playAll(runs, async (args, cwd, env) => {
     const ran = await capture([executable, ...args], undefined, env, cwd);
     run.times.add(target, "run", ran.cost);
@@ -199,14 +223,16 @@ async function playApp(run: Run, target: string, p: Program, runs: Runs, dir: st
     return ran;
   });
   if (late !== undefined) return unjudged(target, lastLines(late.err, 5));
-  return p.kills === undefined ? wrong : [...wrong, ...(await playKills(p.kills, executable, runs.bin, engineOf(run.spec, p.path)))];
+  return p.kills === undefined ? wrong : [...wrong, ...(await playKills(p.kills, [executable], runs, engineOf(run.spec, p.path)))];
 }
+
+/** Nobody else prints or builds this target until the lock is let go. */
+export const alone = (run: Run, target: string): Promise<() => void> =>
+  lock(join(run.work, "locks", target), (pid) => console.error(`${target}: waiting for the corpus run that builds it (process ${pid})`));
 
 /** Judge every program on one target. */
 export async function judgeTarget(run: Run, target: string, programs: Program[], versions: string): Promise<Map<string, Side>> {
-  const release = await lock(join(run.work, "locks", target), (pid) =>
-    console.error(`${target}: waiting for the corpus run that builds it (process ${pid})`),
-  );
+  const release = await alone(run, target);
   try {
     const printed = join(run.work, "printed", target);
     const project = join(run.work, "projects", target);
@@ -214,7 +240,7 @@ export async function judgeTarget(run: Run, target: string, programs: Program[],
     const apps = new Map<string, string>();
     for (const p of programs) {
       if (p.runs === undefined || !hash.has(p.name) || p.refused.has(target)) continue;
-      apps.set(p.name, await printApp(run, target, p, p.runs, join(run.work, "printed-apps", target, p.name)));
+      apps.set(p.name, await printApp(run, target, p, p.runs));
     }
     const kept = (p: Program) => join(run.work, "results", target, `${hash.get(p.name)}${apps.get(p.name) ?? ""}.jsonl`);
     const sides = new Map<string, Side>();
@@ -234,14 +260,11 @@ export async function judgeTarget(run: Run, target: string, programs: Program[],
     sync(join(printed, target), [...shared, ...due.flatMap((p) => own.get(p.name) ?? [])], project);
     const taken = due.filter((p) => p.runs !== undefined && !p.runs.refused.has(target));
     const appDir = join(run.work, "apps", target);
-    for (const { name } of taken) {
-      const from = join(run.work, "printed-apps", target, name);
-      sync(from, filesUnder(from), join(appDir, name));
-    }
+    for (const p of taken) placeApp(run, target, p);
     const app = (p: Program): Promise<string[] | Side> => {
       const { runs } = p;
       if (runs === undefined || !taken.includes(p)) return Promise.resolve([]);
-      return run.pool.run(Number.POSITIVE_INFINITY, () => playApp(run, target, p, runs, join(appDir, p.name)));
+      return run.pool.run(Number.POSITIVE_INFINITY, () => playApp(run, target, p, runs));
     };
     const names = due.map((p) => p.name);
     const broken = await build(run, target, project, names);

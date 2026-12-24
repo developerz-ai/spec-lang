@@ -40,18 +40,15 @@ export function freeOrTaken(p: chessPosition.Position, s: bigint): boolean {
   if (subject.kind === "none") {
     return true;
   }
-  if (subject.kind === "Some") {
-    const piece = subject.value;
-    return !rt.equal(piece.side, p.turn);
-  }
-  return rt.noMatch();
+  const piece = subject.value;
+  return piece.side.kind !== p.turn.kind;
 }
 
 /** fn pawn_targets (chess/moves.slg:25) */
 export function pawnTargets(p: chessPosition.Position, from: bigint): readonly bigint[] {
   const up = rt.mul(8n, board.ahead(p.turn));
   const first = p.turn.kind === "White" ? 1n : 6n;
-  let to: readonly bigint[] = rt.check(rt.list(board.Square), []);
+  let to: readonly bigint[] = [];
   if (!p.board.has(rt.add(from, up))) {
     to = [...to, rt.check(board.Square, rt.add(from, up))];
     if (board.rankOf(from) === first && !p.board.has(rt.add(from, rt.mul(2n, up)))) {
@@ -59,7 +56,7 @@ export function pawnTargets(p: chessPosition.Position, from: bigint): readonly b
     }
   }
   for (const s of board.pawnTakes(from, p.turn)) {
-    if ((p.board.has(s) && !rt.equal(p.board.at(s).side, p.turn)) || rt.equal(rt.some(s), p.passed)) {
+    if ((p.board.has(s) && p.board.at(s).side.kind !== p.turn.kind) || rt.equal(rt.some(s), p.passed)) {
       to = [...to, rt.check(board.Square, s)];
     }
   }
@@ -84,7 +81,7 @@ export function castlings(p: chessPosition.Position): readonly Move[] {
     .castles()
     .filter(
       (c: chessPosition.Castle) =>
-        rt.equal(c.side, p.turn) &&
+        c.side.kind === p.turn.kind &&
         p.rights.has(c.right) &&
         !c.empty.some((it: bigint) => p.board.has(it)) &&
         !c.safe.some((it: bigint) => board.attacked(p.board, it, board.other(p.turn))),
@@ -100,25 +97,20 @@ export function triesOf(p: chessPosition.Position, from: bigint): readonly Move[
   }
   const to = ((): readonly bigint[] => {
     const subject = kind as board.Kind;
-    if (subject.kind === "Pawn") {
-      return [];
+    switch (subject.kind) {
+      case "Pawn":
+        return [];
+      case "Knight":
+        return rt.at(board.knights(), from);
+      case "Bishop":
+        return along(p, rt.at(board.diagonals(), from));
+      case "Rook":
+        return along(p, rt.at(board.straights(), from));
+      case "Queen":
+        return [...along(p, rt.at(board.straights(), from)), ...along(p, rt.at(board.diagonals(), from))];
+      case "King":
+        return rt.at(board.kings(), from);
     }
-    if (subject.kind === "Knight") {
-      return rt.at(board.knights(), from);
-    }
-    if (subject.kind === "Bishop") {
-      return along(p, rt.at(board.diagonals(), from));
-    }
-    if (subject.kind === "Rook") {
-      return along(p, rt.at(board.straights(), from));
-    }
-    if (subject.kind === "Queen") {
-      return [...along(p, rt.at(board.straights(), from)), ...along(p, rt.at(board.diagonals(), from))];
-    }
-    if (subject.kind === "King") {
-      return rt.at(board.kings(), from);
-    }
-    return rt.noMatch();
   })();
   const goes = to.filter((it: bigint) => freeOrTaken(p, it)).map((it: bigint) => Move.make([from, it]));
   return kind.kind === "King" ? [...goes, ...castlings(p)] : goes;
@@ -136,14 +128,7 @@ export function moved(p: chessPosition.Position, m: Move): rt.OrdMap<bigint, boa
   const piece = p.board.at(m.from);
   let b: rt.OrdMap<bigint, board.Piece> = p.board;
   b = b.remove(m.from);
-  b = b.set(
-    m.to,
-    m.promotion.kind === "none"
-      ? piece
-      : m.promotion.kind === "Some"
-        ? board.Piece.make([p.turn, m.promotion.value])
-        : rt.noMatch(),
-  );
+  b = b.set(m.to, m.promotion.kind === "none" ? piece : board.Piece.make([p.turn, m.promotion.value]));
   if (inPassing(p, m)) {
     b = b.remove(rt.sub(m.to, rt.mul(8n, board.ahead(p.turn))));
   }
@@ -185,7 +170,7 @@ export function tries(p: chessPosition.Position): readonly Move[] {
   rt.check(chessPosition.Position, p, "argument `p`");
   return p.board
     .keys()
-    .filter((it: bigint) => rt.equal(p.board.at(it).side, p.turn))
+    .filter((it: bigint) => p.board.at(it).side.kind === p.turn.kind)
     .flatMap((it: bigint) => triesOf(p, it));
 }
 
@@ -201,19 +186,16 @@ export function legal(p: chessPosition.Position): readonly Move[] {
   if (subject.kind === "none") {
     return tries(p);
   }
-  if (subject.kind === "Some") {
-    const king = subject.value;
-    const checked = board.attacked(p.board, king, board.other(p.turn));
-    const shields = [...rt.at(board.straights(), king), ...rt.at(board.diagonals(), king)].map(
-      (way: readonly bigint[]) => rt.find(way, (it: bigint) => p.board.has(it)),
-    );
-    return tries(p).filter(
-      (m: Move) =>
-        !(checked || m.from === king || rt.contains(shields, rt.some(m.from)) || rt.equal(rt.some(m.to), p.passed)) ||
-        safe(p, m),
-    );
-  }
-  return rt.noMatch();
+  const king = subject.value;
+  const checked = board.attacked(p.board, king, board.other(p.turn));
+  const shields = [...rt.at(board.straights(), king), ...rt.at(board.diagonals(), king)].map((way: readonly bigint[]) =>
+    rt.find(way, (it: bigint) => p.board.has(it)),
+  );
+  return tries(p).filter(
+    (m: Move) =>
+      !(checked || m.from === king || rt.contains(shields, rt.some(m.from)) || rt.equal(rt.some(m.to), p.passed)) ||
+      safe(p, m),
+  );
 }
 
 /** fn allowed (chess/moves.slg:128): one move asked about by itself: what `legal` would say of it, without working out the others */
@@ -221,7 +203,10 @@ export function allowed(p: chessPosition.Position, m: Move): boolean {
   rt.check(chessPosition.Position, p, "argument `p`");
   rt.check(Move, m, "argument `m`");
   return (
-    p.board.has(m.from) && rt.equal(p.board.at(m.from).side, p.turn) && rt.contains(triesOf(p, m.from), m) && safe(p, m)
+    p.board.has(m.from) &&
+    p.board.at(m.from).side.kind === p.turn.kind &&
+    rt.contains(triesOf(p, m.from), m) &&
+    safe(p, m)
   );
 }
 
@@ -231,7 +216,7 @@ export function stuck(p: chessPosition.Position): boolean {
   return !p.board
     .keys()
     .some(
-      (from: bigint) => rt.equal(p.board.at(from).side, p.turn) && triesOf(p, from).some((it: Move) => safe(p, it)),
+      (from: bigint) => p.board.at(from).side.kind === p.turn.kind && triesOf(p, from).some((it: Move) => safe(p, it)),
     );
 }
 

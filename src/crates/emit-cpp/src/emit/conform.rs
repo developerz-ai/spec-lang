@@ -73,7 +73,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                 let c = self.conform(inner, &format!("(*{v})"))?;
                 Some(format!("(!{v}.has_value() || {c})"))
             }
-            DTy::List(t) | DTy::Set(t) => {
+            DTy::List(t) | DTy::Array(t, _) | DTy::Set(t) => {
                 let x = self.fresh("item");
                 let c = self.conform(t, &x)?;
                 Some(all_of(v, &x, &c))
