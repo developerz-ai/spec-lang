@@ -2,7 +2,8 @@
 // An app as data: its notes, its rules with their parameters and triggers, its states, and a way to call
 // each rule with values a library parsed. The generated manifest fills these in; a library's runtime reads
 // them and never names a program.
-#pragma once
+#ifndef RT_META_HPP
+#define RT_META_HPP
 
 #include <functional>
 #include <optional>
@@ -181,3 +182,5 @@ struct Waits {
 };
 
 }  // namespace rt::meta
+
+#endif  // RT_META_HPP

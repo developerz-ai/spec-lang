@@ -1,6 +1,7 @@
 // The `game` library's runtime for C++ (libs/game/real/cpp): the window, as the game loop needs it. `game`
 // draws nothing itself: the library whose calls state `screen.write` (raylib among them) installs a Screen.
-#pragma once
+#ifndef LIB_GAME_SCREEN_HPP
+#define LIB_GAME_SCREEN_HPP
 
 #include <cstdint>
 #include <functional>
@@ -56,3 +57,5 @@ Screen* screen();
 void install_screen(Screen* screen);
 
 }  // namespace lib::game
+
+#endif  // LIB_GAME_SCREEN_HPP

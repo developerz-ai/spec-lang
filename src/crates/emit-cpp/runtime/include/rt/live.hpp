@@ -1,6 +1,7 @@
 // The world of an app in which something waits. The time is the system's, chance too, and of what may run next the first
 // does.
-#pragma once
+#ifndef RT_LIVE_HPP
+#define RT_LIVE_HPP
 
 #include <optional>
 
@@ -21,3 +22,5 @@ bool is_busy(Waiting& world, Time until);
 Did advance(Waiting& world, Time until);
 
 }  // namespace rt::live
+
+#endif  // RT_LIVE_HPP

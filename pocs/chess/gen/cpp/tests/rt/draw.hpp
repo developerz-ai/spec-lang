@@ -2,7 +2,8 @@
 // What the draws of a check lean on, and the values of the types every program has: the generator of `spec-lang test`,
 // step for step, so a property or a law here draws the engine's inputs (src/crates/lir/README.md of spec-lang,
 // Generation).
-#pragma once
+#ifndef RT_DRAW_HPP
+#define RT_DRAW_HPP
 
 #include <array>
 #include <cstddef>
@@ -319,3 +320,5 @@ Map<K, V> draw_map(Draws& g, F&& key, G&& value) {
 }
 
 }  // namespace rt::test
+
+#endif  // RT_DRAW_HPP

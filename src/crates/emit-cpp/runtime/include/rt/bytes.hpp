@@ -1,5 +1,6 @@
 // `Bytes`: a value of its own beside Text and List. Ordered byte by byte, a prefix first.
-#pragma once
+#ifndef RT_BYTES_HPP
+#define RT_BYTES_HPP
 
 #include <cstdint>
 #include <span>
@@ -45,3 +46,5 @@ Int to_int(const Bytes& bytes, Order order, bool is_signed);
 Bytes to_bytes(const Text& text);
 
 }  // namespace rt
+
+#endif  // RT_BYTES_HPP

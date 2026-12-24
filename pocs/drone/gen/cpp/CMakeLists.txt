@@ -35,6 +35,7 @@ add_library(program STATIC
   src/program/machine.cpp
   src/rt/atomic.cpp
   src/rt/budget.cpp
+  src/rt/contract.cpp
   src/rt/data.cpp
   src/rt/float.cpp
   src/rt/quantity.cpp

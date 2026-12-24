@@ -73,6 +73,9 @@ impl Reach {
                 self.lty(lir, &l.result);
             }
             ExprKind::Prim { op, .. } => self.families.extend(Family::of_prim(*op)),
+            ExprKind::Liveness { .. } => {
+                self.families.insert(Family::Moment);
+            }
             ExprKind::Block(_) => walk::stmts(x, &mut |s| self.write(s)),
             ExprKind::Is { pat, .. } => self.pat(lir, pat),
             ExprKind::Match { arms, .. } => arms.iter().for_each(|a| self.pat(lir, &a.pat)),
@@ -125,6 +128,11 @@ pub fn variant_fields(lir: &Lir) -> BTreeSet<(u32, String)> {
         }
     });
     out
+}
+
+/// Whether some expression asks when a world of a trace was, or what comes after it: then a world says so itself.
+pub fn asks_when(lir: &Lir) -> bool {
+    lir.laws.iter().any(|l| l.ahead) || uses_prim(lir, Prim::WorldAt)
 }
 
 /// Whether some expression of the program uses a primitive.

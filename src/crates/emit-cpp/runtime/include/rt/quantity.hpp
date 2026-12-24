@@ -1,6 +1,7 @@
 // A number with a unit: `Quantity<Decimal<2>, "USD">`, `Quantity<Float, "m/s^2">`. The unit is a part of the type, so
 // only quantities of one unit add up, and a value is no larger than its number.
-#pragma once
+#ifndef RT_QUANTITY_HPP
+#define RT_QUANTITY_HPP
 
 #include <algorithm>
 #include <cstddef>
@@ -55,3 +56,5 @@ Text show(const Quantity<Number, U>& value) {
 }
 
 }  // namespace rt
+
+#endif  // RT_QUANTITY_HPP

@@ -1,5 +1,6 @@
 // The `cli` library's runtime for C++ (libs/cli/real/cpp): what a user of the shell sees, whatever the app does.
-#pragma once
+#ifndef LIB_CLI_SHELL_HPP
+#define LIB_CLI_SHELL_HPP
 
 #include <optional>
 #include <string>
@@ -36,3 +37,5 @@ std::string variable(const rt::meta::App& app, std::string_view name);
 int finish(const Output& result);
 
 }  // namespace lib::cli
+
+#endif  // LIB_CLI_SHELL_HPP

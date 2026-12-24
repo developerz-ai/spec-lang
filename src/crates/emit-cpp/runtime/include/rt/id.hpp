@@ -1,5 +1,6 @@
 // The name of a thing: a number nobody calculates with.
-#pragma once
+#ifndef RT_ID_HPP
+#define RT_ID_HPP
 
 #include "rt/value.hpp"
 
@@ -16,3 +17,5 @@ struct Id {
 };
 
 }  // namespace rt
+
+#endif  // RT_ID_HPP

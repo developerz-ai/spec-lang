@@ -1,7 +1,8 @@
 // The `cli` library's runtime for C++ (libs/cli/real/cpp): a program its user runs from a shell.
 // One command per rule with trigger `cli("name")`, its parameters the arguments, the world kept in the file
 // `@store(file(path))` names between runs, `out.line` on standard output after the rule commits.
-#pragma once
+#ifndef LIB_CLI_MAIN_HPP
+#define LIB_CLI_MAIN_HPP
 
 #include <string>
 #include <string_view>
@@ -19,3 +20,5 @@ Output run(const rt::meta::App& app, const std::vector<std::string_view>& args, 
 int main(const rt::meta::App& app, int argc, char** argv);
 
 }  // namespace lib::cli
+
+#endif  // LIB_CLI_MAIN_HPP

@@ -1,6 +1,7 @@
 // The `cli` library's runtime for C++ (libs/cli/real/cpp): SIGINT and SIGTERM as something to wait for. They end an app that
 // stays, between two turns.
-#pragma once
+#ifndef LIB_CLI_WAITS_SIGNALS_HPP
+#define LIB_CLI_WAITS_SIGNALS_HPP
 
 #include <chrono>
 
@@ -22,3 +23,5 @@ class Signals {
 };
 
 }  // namespace lib::cli::waits
+
+#endif  // LIB_CLI_WAITS_SIGNALS_HPP

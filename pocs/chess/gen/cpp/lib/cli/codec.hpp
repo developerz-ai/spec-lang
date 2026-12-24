@@ -1,6 +1,7 @@
 // The `cli` library's runtime for C++ (libs/cli/real/cpp): the store's file format, derived from the states'
 // declared types alone. libs/cli/real/README.md says what each type is written as, for every language.
-#pragma once
+#ifndef LIB_CLI_CODEC_HPP
+#define LIB_CLI_CODEC_HPP
 
 #include <cstddef>
 #include <string>
@@ -50,3 +51,5 @@ std::string encode_world(const rt::meta::App& app, const rt::Data& world);
 rt::Data decode_world(const rt::meta::App& app, const Json& json);
 
 }  // namespace lib::cli
+
+#endif  // LIB_CLI_CODEC_HPP

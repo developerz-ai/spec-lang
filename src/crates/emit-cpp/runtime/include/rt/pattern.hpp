@@ -1,6 +1,7 @@
 // `Regex`: patterns over text, compiled to tables when the program was. The answer is the same in every language the
 // program is printed in, and a text is read once.
-#pragma once
+#ifndef RT_PATTERN_HPP
+#define RT_PATTERN_HPP
 
 #include <cstdint>
 #include <optional>
@@ -55,3 +56,5 @@ class Regex {
 };
 
 }  // namespace rt
+
+#endif  // RT_PATTERN_HPP

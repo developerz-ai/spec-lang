@@ -1,5 +1,6 @@
 // `try_call(x)`: how a call ended, as a value.
-#pragma once
+#ifndef RT_OUTCOME_HPP
+#define RT_OUTCOME_HPP
 
 #include <variant>
 
@@ -59,3 +60,5 @@ auto try_call(F&& call) -> Outcome<std::decay_t<std::invoke_result_t<F>>> {
 }
 
 }  // namespace rt
+
+#endif  // RT_OUTCOME_HPP

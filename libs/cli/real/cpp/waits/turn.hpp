@@ -1,6 +1,7 @@
 // The `cli` library's runtime for C++ (libs/cli/real/cpp): a turn of an app in which something waits. One hold of the
 // store's lock, some commits, one write; killed before the write, nothing of it happened.
-#pragma once
+#ifndef LIB_CLI_WAITS_TURN_HPP
+#define LIB_CLI_WAITS_TURN_HPP
 
 #include <functional>
 #include <optional>
@@ -103,3 +104,5 @@ class Turns {
 };
 
 }  // namespace lib::cli::waits
+
+#endif  // LIB_CLI_WAITS_TURN_HPP

@@ -1,27 +1,27 @@
 //! `tests/checks.cpp`: every check of the program as the suite runs it, with
 //! the generators its properties and laws draw from.
 
-use crate::decls::{ModuleDecls, Params, Unit, banner, body, origin, params, prologue, result};
+use crate::decls::{Gives, ModuleDecls, Params, Unit, banner, body, origin, params, prologue, result};
 use crate::drawn::{Pool, pools, walks};
-use crate::emit::{Caller, Code, Declared, Fx, Gen, Ret, int_literal, machine_param, value};
+use crate::emit::{Caller, Code, Fx, Gen, int_literal, machine_param, value};
 use crate::family::Family;
+use crate::given;
+use crate::laws;
 use crate::names::{path, string_literal};
 use crate::patterns;
 use crate::reach;
 use crate::seen::{Sees, noted, repeats, typed};
-use crate::waits;
+use spec_lang_ir::TestId;
 use spec_lang_ir::num::F64;
-use spec_lang_ir::{PretendId, RuleId, TestId};
-use spec_lang_lir::facts::Effects;
-use spec_lang_lir::node::{Expr, ExprKind, PlaceRoot};
+use spec_lang_lir::node::{Expr, ExprKind};
 use spec_lang_lir::pending::UNPRINTED;
-use spec_lang_lir::program::{Kernel, StateRole};
-use spec_lang_lir::{Body, CaseTarget, CheckWhat, DTy, Given, Info, LTy, LabelKind, Law, Lir, TypeDef, set_of};
+use spec_lang_lir::program::StateRole;
+use spec_lang_lir::{Body, CaseTarget, CheckWhat, DTy, Info, LTy, LabelKind, TypeDef, set_of};
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
 /// The generators of every declared type some check draws, numbered as they are first asked for.
-struct Gens<'g, 'a> {
+pub struct Gens<'g, 'a> {
     g: &'g Gen<'a>,
     pools: BTreeSet<Pool>,
     types: Vec<DTy>,
@@ -45,7 +45,7 @@ impl<'g, 'a> Gens<'g, 'a> {
     }
 
     /// The call that draws the value of a place with these labels, beside those around it.
-    fn place(&mut self, labels: &[LabelKind], d: &DTy) -> String {
+    pub fn place(&mut self, labels: &[LabelKind], d: &DTy) -> String {
         let call = self.call(d);
         match set_of(labels).bits() {
             0 => call,
@@ -155,6 +155,14 @@ impl<'g, 'a> Gens<'g, 'a> {
         }
     }
 
+    /// Whether a value is one of `d`, as a function.
+    pub fn conforms(&self, d: &DTy) -> String {
+        let c = self.g.conform(d, "value", crate::emit::no_span());
+        c.map_or("[](const auto&) { return true; }".into(), |c| {
+            format!("[&](const {}& value) {{ return {c}; }}", self.g.dty(d))
+        })
+    }
+
     /// The statements that draw one field of a record at `value` anew, chosen by the draw.
     fn change(&mut self, d: &DTy) -> String {
         let g = self.g;
@@ -195,11 +203,7 @@ impl<'g, 'a> Gens<'g, 'a> {
                 }
                 first.push_str("g.enter();\n");
             }
-            let conform = g
-                .conform(&d, "value", crate::emit::no_span())
-                .map_or("[](const auto&) { return true; }".to_string(), |c| {
-                    format!("[&](const {ty}& value) {{ return {c}; }}")
-                });
+            let conform = self.conforms(&d);
             let name = string_literal(&ty);
             let mut body = if takes {
                 let change = match self.change(&d) {
@@ -284,131 +288,6 @@ fn test_fn<'g>(g: &'g Gen<'_>, t: TestId) -> &'g str {
     &g.names.tests[t.index()]
 }
 
-/// Whether following `@given(test)` from `t` comes back to it.
-fn given_cycle(g: &Gen<'_>, t: TestId) -> bool {
-    let mut seen = vec![t];
-    let mut next = vec![t];
-    while let Some(cur) = next.pop() {
-        for item in &g.lir.test(cur).given {
-            if let Given::Test(p) | Given::Join { test: p, .. } = item {
-                if *p == t {
-                    return true;
-                }
-                if !seen.contains(p) {
-                    seen.push(*p);
-                    next.push(*p);
-                }
-            }
-        }
-    }
-    false
-}
-
-/// The function that builds a test's start world, or `{}` when that is the initial one.
-fn given_fn(g: &Gen<'_>, t: TestId) -> String {
-    if g.lir.test(t).given.is_empty() { "{}".into() } else { format!("given_{}", test_fn(g, t)) }
-}
-
-/// The pretends of a test in the order they are installed: those of the tests it starts from, then its own.
-fn installs<'l>(lir: &'l Lir, t: TestId, met: &mut BTreeSet<TestId>, out: &mut Vec<(PretendId, &'l [Option<Expr>])>) {
-    met.insert(t);
-    for item in &lir.test(t).given {
-        if let Given::Test(parent) | Given::Join { test: parent, .. } = item
-            && !met.contains(parent)
-        {
-            installs(lir, *parent, met, out);
-        }
-    }
-    out.extend(lir.test(t).given.iter().filter_map(|item| match item {
-        Given::Install { pretend, args } => Some((*pretend, args.as_slice())),
-        _ => None,
-    }));
-}
-
-/// `@given(Late(by: 3))`: this pretend answers for its handler from here on, at its starting state.
-fn install(g: &Gen<'_>, fx: &mut Fx<'_, '_>, pretend: PretendId, args: &[Option<Expr>], out: &mut String) {
-    let p = &g.lir.pretends[pretend.index()];
-    let names = &g.names.handlers[p.handler.index()];
-    let Some(at) = g.lir.answers(p.handler).iter().position(|x| std::ptr::eq(*x, p)) else { return };
-    let new = format!("ctx.{} = std::make_unique<program::{}>", names.field, names.pretends[at].class);
-    if let Some(exprs) = fx.handed_over(&p.config, args) {
-        let args = fx.siblings(&exprs, "told", &Effects::default(), &Effects::default(), out);
-        let _ = writeln!(out, "{new}({});", args.iter().map(|a| a.at(2)).collect::<Vec<_>>().join(", "));
-    } else {
-        let mut steps = String::new();
-        let names = fx.in_steps(&p.config, args, &mut steps);
-        let _ = writeln!(out, "{{\n{steps}{new}({});\n}}", names.join(", "));
-    }
-}
-
-/// What a test does first: the pretends that answer in it, then every other `@given` item in order.
-fn given(g: &Gen<'_>, t: TestId) -> String {
-    let lir = g.lir;
-    let test = lir.test(t);
-    let mut fx = Fx::new(g, Some("ctx"), test.info.span);
-    fx.reserve("suite");
-    let cycle = given_cycle(g, t);
-    let mut out = String::new();
-    if cycle {
-        out.push_str("rt::stop(\"E-TYPE-MISMATCH\", \"`@given` tests form a cycle\");\n");
-    }
-    let mut named = Vec::new();
-    installs(lir, t, &mut BTreeSet::new(), &mut named);
-    named.into_iter().for_each(|(pretend, args)| install(g, &mut fx, pretend, args, &mut out));
-    for item in &test.given {
-        match item {
-            Given::Place { place, value } => {
-                let since = |state| {
-                    let all = lir.kernel.iter().flat_map(|k| &k.since).filter(move |s| s.state == state);
-                    all.map(|s| waits::since(g, s, "ctx", "ctx.")).collect::<String>()
-                };
-                let Some(state) = place.whole_state() else {
-                    fx.assign(place, value, &mut out);
-                    if let PlaceRoot::State(state) = &place.root {
-                        out.push_str(&since(*state));
-                    }
-                    continue;
-                };
-                let s = lir.state(state);
-                let v = fx.fresh("value");
-                let _ = writeln!(out, "{} {v} = {};", g.dty(&s.check), fx.expr_typed(value));
-                if let Some(c) = fx.conform(&s.check, &v) {
-                    let what = string_literal(&format!("this `@given` value of {}", s.info.qualified));
-                    let _ = writeln!(out, "rt::claim({c}, {what});");
-                }
-                let _ = writeln!(out, "ctx.world.{} = std::move({v});", g.state_field(state));
-                out.push_str(&since(state));
-            }
-            // `clock.at(9h)`, `random.seed(7)`.
-            Given::Do(call) => fx.discard(call, &mut out),
-            // Before the rest.
-            Given::Install { .. } => {}
-            Given::Test(parent) | Given::Join { test: parent, .. } if !lir.test(*parent).params.is_empty() => {
-                out.push_str("rt::stop(\"E-TYPE-MISMATCH\", \"`@given` names a test with parameters; it has no one end world\");\n");
-            }
-            Given::Test(_) | Given::Join { .. } if cycle => {}
-            Given::Test(parent) => {
-                let _ = writeln!(out, "suite.starts_from(ctx, {});", ended(g, *parent));
-            }
-            Given::Join { test: parent, takes, call } => {
-                fx.push_scope();
-                takes.iter().for_each(|(name, state)| fx.bind(name, &format!("end.{}", g.member(*state))));
-                let mut join = String::new();
-                fx.discard(call, &mut join);
-                fx.pop_scope();
-                let _ = writeln!(out, "suite.joins({}, [&](const Machine& end) {{\n{join}}});", ended(g, *parent));
-            }
-        }
-    }
-    fx.resolve(&out)
-}
-
-/// A test that another starts from, as the suite asks for its end.
-fn ended(g: &Gen<'_>, t: TestId) -> String {
-    let name = string_literal(&g.lir.test(t).info.qualified);
-    format!("{}, {name}, {}, steps_{}", t.0, given_fn(g, t), test_fn(g, t))
-}
-
 /// `rt::test::begins(ctx, "shop.sells(3, _)");`: a run of a test begins, whose name has its arguments as they are given.
 fn begins(fx: &mut Fx<'_, '_>, test: &Info, args: Vec<Option<String>>) -> String {
     if args.is_empty() {
@@ -426,15 +305,8 @@ fn begins(fx: &mut Fx<'_, '_>, test: &Info, args: Vec<Option<String>>) -> String
 fn test(g: &Gen<'_>, t: TestId) -> (String, String) {
     let d = g.lir.test(t);
     let name = test_fn(g, t);
-    let mut decl = String::new();
-    let mut def = origin(g, "test", &d.info);
-    if !d.given.is_empty() {
-        // The part of the suite that both have, where something waits.
-        let suite = if g.lir.kernel.is_some() { "Suite::Base" } else { "Suite" };
-        let head = format!("void given_{name}([[maybe_unused]] {suite}& suite, [[maybe_unused]] Machine& ctx)");
-        let _ = writeln!(decl, "void given_{name}({suite}& suite, Machine& ctx);");
-        let _ = writeln!(def, "{head} {{\n{}}}", given(g, t));
-    }
+    let (mut decl, given) = given::functions(g, t);
+    let mut def = origin(g, "test", &d.info) + &given;
     let mut fx = Fx::new(g, Some("ctx"), d.info.span);
     let Params { plain, defaulted, names } = params(g, &mut fx, &d.params, Some(&machine_param()));
     let res = result(g, &d.result, &d.result_check);
@@ -450,23 +322,11 @@ fn test(g: &Gen<'_>, t: TestId) -> (String, String) {
         let _ = writeln!(out, "rt::test::argument({}, {});", string_literal(&p.name), fx.read(local));
     }
     let steps = Body::Expr(Expr::new(ExprKind::Block(d.body.clone()), d.result.clone(), d.info.span));
-    body(&mut fx, &steps, &names, &d.result, d.result_check.as_ref(), &mut out);
+    let gives = Gives { ty: &d.result, check: d.result_check.as_ref(), promised: None };
+    body(&mut fx, &steps, &names, gives, &mut out);
     decl.push_str(&fx.resolve(&format!("{res} steps_{name}({defaulted});\n")).replace("[[maybe_unused]] ", ""));
     let _ = writeln!(def, "{}", fx.resolve(&format!("{res} steps_{name}({plain}) {{\n{out}}}\n")));
     (decl, g.marked("test", &d.info, &def))
-}
-
-/// What the traces of each law have beside calls, and the lengths of time they draw.
-fn passing(g: &Gen<'_>, k: &Kernel) -> String {
-    let lir = g.lir;
-    let law = |l: &spec_lang_lir::Law| {
-        let fires: Vec<String> = l.fires.iter().map(|r| g.rule_const(*r)).collect();
-        format!("{{{}, {}, {{{}}}}}", l.timed, l.crash, fires.join(", "))
-    };
-    let laws: Vec<String> = lir.laws.iter().map(law).collect();
-    let lengths: Vec<String> = lir.durations.iter().map(|n| value::number(*n, &LTy::Time).at(2)).collect();
-    let crash = k.crash.map_or(String::new(), |r| format!("suite.crash = {};\n", g.rule_const(r)));
-    format!("suite.passing = {{{}}};\nsuite.lengths = {{{}}};\n{crash}", laws.join(", "), lengths.join(", "))
 }
 
 /// `tests/checks.cpp`.
@@ -477,84 +337,8 @@ pub fn checks(g: &Gen<'_>) -> Unit {
     let mut sees = Sees::new(g, pools.clone());
     let tests: Vec<(String, String)> = (0..lir.tests.len()).map(|i| test(g, TestId(i as u32))).collect();
 
-    // Laws and the rules their traces call.
-    let mut laws = String::new();
-    let mut driven: Vec<RuleId> = Vec::new();
-    for l in &lir.laws {
-        let mut fx = Fx::new(g, Some("ctx"), l.info.span);
-        let mut draws = String::new();
-        let mut lines = Vec::new();
-        let (mut trace, mut beside) = (String::from("trace"), String::new());
-        for (i, p) in l.params.iter().enumerate() {
-            let Declared { mark, name, .. } = fx.declare(&p.name);
-            if Some(i) == l.trace {
-                trace = name;
-            } else if Some(i) == l.beside {
-                beside = format!(" {name}");
-            } else {
-                let _ = writeln!(draws, "{mark}const auto {name} = {};", gens.place(&p.labels, &p.check));
-                lines.push(format!("rt::test::line({}, {name})", string_literal(&p.name)));
-            }
-        }
-        let mut body = String::new();
-        fx.tail(&l.body, &mut body, Ret::Value);
-        let ids = |rs: &[RuleId]| rs.iter().map(|r| g.rule_const(*r)).collect::<Vec<_>>().join(", ");
-        let under: Vec<String> = l.starts_under.iter().map(|u| u.index().to_string()).collect();
-        let name = string_literal(&l.info.qualified);
-        let drawn = if lines.is_empty() { String::new() } else { format!(", [=] {{ return {}; }}", lines.join(" + ")) };
-        let text = format!(
-            "suite.laws.push_back({{{name}, []([[maybe_unused]] Gen g) -> Suite::Bound {{\n{draws}return {{[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& {trace}, const rt::Trace<World>&{beside}) -> bool {{\n{body}}}{drawn}}};\n}}, {{{}}}, {{{}}}, {}, {{{}}}, {}, {}}});",
-            ids(&l.traced),
-            ids(&l.start_rules),
-            l.whole_decides,
-            under.join(", "),
-            l.others().next().is_some(),
-            sees.mentions(&l.mentions)
-        );
-        // A parameter is read by its line too.
-        let law = origin(g, "law", &l.info) + &fx.resolve(&text) + "\n";
-        laws.push_str(&g.marked("law", &l.info, &law));
-        for r in l.traced.iter().chain(&l.start_rules) {
-            if !driven.contains(r) {
-                driven.push(*r);
-            }
-        }
-    }
-    driven.sort();
-    let mut drivers = String::new();
-    // What a trace causes and calls nowhere itself (a listener's rule, a timer's, a deadline, a crash) is only looked at.
-    let looks = |l: &&Law| l.others().next().is_some();
-    let caused: BTreeSet<RuleId> = lir.laws.iter().filter(looks).flat_map(|l| l.caused.iter().copied()).collect();
-    for r in caused.iter().filter(|r| !driven.contains(r)) {
-        let _ =
-            writeln!(drivers, "suite.rules[{}] = {{{{}}, {{}}, {}}};", g.rule_const(*r), sees.of_event(lir.rule(*r)));
-    }
-    for r in &driven {
-        let d = lir.rule(*r);
-        let draws: Vec<String> =
-            d.params.iter().map(|p| format!("rt::Dyn{{{}}}", gens.place(&p.labels, &p.check))).collect();
-        let args: Vec<String> = std::iter::once("ctx".to_string())
-            .chain(d.params.iter().enumerate().map(|(i, p)| format!("e.args.at({i}).as<{}>()", g.ty(&p.ty))))
-            .collect();
-        let id = g.rule_const(*r);
-        let give = if d.result == LTy::Unit { "" } else { "return " };
-        let call = match lir.kernel {
-            // The machine calls it by its number.
-            Some(_) => "{}".to_string(),
-            None => format!(
-                "[](Machine& ctx, [[maybe_unused]] const rt::Event& e) {{ return rt::reply_of([&] {{ {give}{}({}); }}); }}",
-                g.rule_name(*r),
-                args.join(", ")
-            ),
-        };
-        // A braced list is evaluated in order: the arguments are drawn left to right.
-        let _ = writeln!(
-            drivers,
-            "suite.rules[{id}] = {{[]([[maybe_unused]] Gen g) {{ return rt::Event{{{id}, {{{}}}}}; }},\n{call},\n{}}};",
-            draws.join(", "),
-            sees.of_event(d)
-        );
-    }
+    let mut all_laws: String = lir.laws.iter().map(|l| laws::law(g, l, &mut gens, &mut sees)).collect();
+    let drivers = laws::drivers(g, &mut gens, &mut sees);
     let mut world = String::from("suite.world_lines = []([[maybe_unused]] const World& world) {\nstd::string lines;\n");
     for (id, st) in g.states(StateRole::Program) {
         let name = string_literal(&st.info.qualified);
@@ -576,7 +360,7 @@ pub fn checks(g: &Gen<'_>) -> Unit {
         );
     }
     if let Some(k) = lir.kernel.as_ref().filter(|_| lir.has_traces()) {
-        world.push_str(&passing(g, k));
+        world.push_str(&laws::passing(g, k));
     }
     let mut rule_names = String::from("rt::name_rules({\n");
     for r in &lir.rules {
@@ -599,7 +383,8 @@ pub fn checks(g: &Gen<'_>) -> Unit {
         let name = string_literal(&c.name);
         match &c.what {
             CheckWhat::Test(t) => {
-                let _ = writeln!(main, "suite.test({name}, {}, {}, steps_{});", t.0, given_fn(g, *t), test_fn(g, *t));
+                let _ =
+                    writeln!(main, "suite.test({name}, {}, {}, steps_{});", t.0, given::of_test(g, *t), test_fn(g, *t));
             }
             CheckWhat::Property(t) => {
                 let test = lir.test(*t);
@@ -618,7 +403,7 @@ pub fn checks(g: &Gen<'_>) -> Unit {
                     main,
                     "suite.property({name}, {}, {}, {}, []([[maybe_unused]] Gen g) -> Suite::Steps {{\n{draws}return [=](Machine& ctx) {{ {begins}steps_{}({}); }};\n}});",
                     string_literal(&test.info.qualified),
-                    given_fn(g, *t),
+                    given::of_test(g, *t),
                     sees.mentions(&test.mentions),
                     test_fn(g, *t),
                     args.join(", ")
@@ -652,7 +437,7 @@ pub fn checks(g: &Gen<'_>) -> Unit {
                         }
                         let answer = fx.answer_of_call(&steps, &d.params, &given, &d.result, expect);
                         let _ = writeln!(row, "return {answer};");
-                        format!("suite.case_test({name}, {}, ", given_fn(g, *t))
+                        format!("suite.case_test({name}, {}, ", given::of_test(g, *t))
                     }
                     CaseTarget::Fn(f) => {
                         let result = lir.func(*f).result.clone();
@@ -678,6 +463,9 @@ pub fn checks(g: &Gen<'_>) -> Unit {
     let paired: Vec<String> =
         (0..lir.laws.len()).filter(|i| lir.laws[*i].beside.is_some()).map(|i| i.to_string()).collect();
     used.families.extend((!paired.is_empty()).then_some(Family::Pair));
+    used.families.extend(laws::watches(g).then_some(Family::Ahead));
+    used.families.extend(laws::plans(g).then_some(Family::Planned));
+    used.families.extend(laws::hands_on(g).then_some(Family::Owned));
     text.push_str(&g.family_includes(&used, None));
     for m in &lir.modules {
         if !ModuleDecls::of(g, m.id).is_empty() {
@@ -686,15 +474,20 @@ pub fn checks(g: &Gen<'_>) -> Unit {
     }
     // What is kept are the values of the types that are drawn: every generator has been asked for.
     let (draws, seen) = (gens.print(), sees.print(&gens.types));
-    let mut suite =
-        format!("rt::test::{}<Machine, World, Typed>", if lir.kernel.is_some() { "WaitingSuite" } else { "Suite" });
+    let mut suite = if lir.kernel.is_some() { "rt::test::WaitingSuite<Checks>".to_string() } else { "Checks".into() };
+    if laws::watches(g) {
+        suite = format!("rt::test::AheadSuite<{suite}>");
+    }
+    if laws::plans(g) {
+        suite = format!("rt::test::PlannedSuite<{suite}>");
+    }
     if !paired.is_empty() {
-        suite = format!("rt::test::PairSuite<{suite}, Machine, World>");
-        let _ = writeln!(laws, "suite.pairs = {{{}}};", paired.join(", "));
+        suite = format!("rt::test::PairSuite<{suite}>");
+        let _ = writeln!(all_laws, "suite.pairs = {{{}}};", paired.join(", "));
     }
     let _ = writeln!(
         text,
-        "\nnamespace {{\n\nusing program::Machine;\nusing program::World;\n\n{}\nusing Suite = {suite};\nusing Gen = rt::test::Gen<Typed>;\nusing Mentions = rt::test::Mentions<Typed>;\nusing Seen = rt::test::Seen<Typed>;\n",
+        "\nnamespace {{\n\nusing program::Machine;\nusing program::World;\n\n{}\n// The part of the suite that every program has, and all of this one's.\nusing Checks = rt::test::Suite<Machine, World, Typed>;\nusing Suite = {suite};\nusing Gen = rt::test::Gen<Typed>;\nusing Mentions = rt::test::Mentions<Typed>;\nusing Seen = rt::test::Seen<Typed>;\n",
         typed(g, &gens.types, &pools)
     );
     let _ = writeln!(text, "{draws}\n{seen}");
@@ -703,7 +496,7 @@ pub fn checks(g: &Gen<'_>) -> Unit {
     tests.iter().for_each(|(_, def)| text.push_str(def));
     let _ = writeln!(
         text,
-        "\nvoid run(const rt::test::Config& config) {{\nSuite suite{{config}};\n{rule_names}{world}{drivers}{laws}\n{main}}}\n\n}}  // namespace\n\nint main(int argc, char** argv) {{\nreturn rt::test::run_checks(argc, argv, run, {hides});\n}}"
+        "\nvoid run(const rt::test::Config& config) {{\nSuite suite{{config}};\n{rule_names}{world}{drivers}{all_laws}\n{main}}}\n\n}}  // namespace\n\nint main(int argc, char** argv) {{\nreturn rt::test::run_checks(argc, argv, run, {hides});\n}}"
     );
     Unit { path: "tests/checks.cpp".into(), text }
 }

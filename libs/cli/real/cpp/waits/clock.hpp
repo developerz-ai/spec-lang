@@ -1,5 +1,6 @@
 // The `cli` library's runtime for C++ (libs/cli/real/cpp): the time of an app in which something waits.
-#pragma once
+#ifndef LIB_CLI_WAITS_CLOCK_HPP
+#define LIB_CLI_WAITS_CLOCK_HPP
 
 #include <string>
 
@@ -25,3 +26,5 @@ class Clock {
 std::string moment(rt::Time at);
 
 }  // namespace lib::cli::waits
+
+#endif  // LIB_CLI_WAITS_CLOCK_HPP

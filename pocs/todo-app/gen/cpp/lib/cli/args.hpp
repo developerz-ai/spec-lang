@@ -6,7 +6,8 @@
 //   `Set[T]` with a default: `--name <value>`, repeatable; repeats collapse
 //   a sum without data: its variant names in lower case
 // A value is parsed by its shape, then checked against its declared type: outside it is a usage error.
-#pragma once
+#ifndef LIB_CLI_ARGS_HPP
+#define LIB_CLI_ARGS_HPP
 
 #include <optional>
 #include <string>
@@ -64,3 +65,5 @@ Parsed parse(const std::vector<Command>& commands, const std::vector<std::string
 std::optional<rt::Data> parse_value(const rt::meta::Type& type, std::string_view text);
 
 }  // namespace lib::cli
+
+#endif  // LIB_CLI_ARGS_HPP

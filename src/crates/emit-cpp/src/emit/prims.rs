@@ -276,6 +276,7 @@ pub fn apply(op: Prim, a: &[Code]) -> Code {
         Prim::StepBefore => member("before"),
         Prim::StepAfter => member("after"),
         Prim::StepAt => Code::atom(format!("rt::Time{{{}.at}}", a[0].at(16))),
+        Prim::WorldAt => Code::atom(format!("rt::Time{{{}.moment.at}}", a[0].at(16))),
         Prim::IntDivRound => call("div"),
         Prim::ExactAdd | Prim::FloatAdd | Prim::BytesConcat => bin("+", 12),
         Prim::ExactSub | Prim::FloatSub => bin("-", 12),

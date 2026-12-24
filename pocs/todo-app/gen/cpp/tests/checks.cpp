@@ -26,7 +26,9 @@ struct Typed {
   std::vector<rt::Text> of_13 = {};
 };
 
-using Suite = rt::test::Suite<Machine, World, Typed>;
+// The part of the suite that every program has, and all of this one's.
+using Checks = rt::test::Suite<Machine, World, Typed>;
+using Suite = Checks;
 using Gen = rt::test::Gen<Typed>;
 using Mentions = rt::test::Mentions<Typed>;
 using Seen = rt::test::Seen<Typed>;
@@ -246,27 +248,27 @@ void see_11([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) 
   seen.ints.push_back(value);
 }
 
-void given_todo_board_three_open_one_done(Suite& suite, Machine& ctx);
+void given_todo_board_three_open_one_done(Checks& suite, Machine& ctx);
 void steps_todo_board_three_open_one_done(program::Machine& ctx);
 void steps_todo_tests_scenarios_numbers_start_at_one(program::Machine& ctx);
 void steps_todo_tests_scenarios_numbers_are_never_reused(program::Machine& ctx);
 void steps_todo_tests_scenarios_empty_board_says_so(program::Machine& ctx);
-void given_todo_tests_scenarios_list_ranks_urgent_first(Suite& suite, Machine& ctx);
+void given_todo_tests_scenarios_list_ranks_urgent_first(Checks& suite, Machine& ctx);
 void steps_todo_tests_scenarios_list_ranks_urgent_first(program::Machine& ctx);
-void given_todo_tests_scenarios_list_all_and_by_tag(Suite& suite, Machine& ctx);
+void given_todo_tests_scenarios_list_all_and_by_tag(Checks& suite, Machine& ctx);
 void steps_todo_tests_scenarios_list_all_and_by_tag(program::Machine& ctx);
-void given_todo_tests_scenarios_done_and_reopen_move_once(Suite& suite, Machine& ctx);
+void given_todo_tests_scenarios_done_and_reopen_move_once(Checks& suite, Machine& ctx);
 void steps_todo_tests_scenarios_done_and_reopen_move_once(program::Machine& ctx);
-void given_todo_tests_scenarios_rename_keeps_the_rest(Suite& suite, Machine& ctx);
+void given_todo_tests_scenarios_rename_keeps_the_rest(Checks& suite, Machine& ctx);
 void steps_todo_tests_scenarios_rename_keeps_the_rest(program::Machine& ctx);
-void given_todo_tests_scenarios_clear_removes_only_done(Suite& suite, Machine& ctx);
+void given_todo_tests_scenarios_clear_removes_only_done(Checks& suite, Machine& ctx);
 void steps_todo_tests_scenarios_clear_removes_only_done(program::Machine& ctx);
-void given_todo_tests_scenarios_unknown_numbers_are_refused(Suite& suite, Machine& ctx);
+void given_todo_tests_scenarios_unknown_numbers_are_refused(Checks& suite, Machine& ctx);
 void steps_todo_tests_scenarios_unknown_numbers_are_refused(program::Machine& ctx, slg_program::todo::model::TaskNo no);
 
 // a named start world for tests in other modules: three open tasks, one done
 // test todo.board.three_open_one_done (todo/board.slg:99)
-void given_todo_board_three_open_one_done([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_todo_board_three_open_one_done([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   rt::Map<slg_program::todo::model::TaskNo, slg_program::todo::model::Task> value =
       rt::Map<rt::Int, slg_program::todo::model::Task>{
           {1_i, rt::checked(slg_program::todo::model::Task{
@@ -318,7 +320,7 @@ void steps_todo_tests_scenarios_empty_board_says_so(program::Machine& ctx) {
 }
 
 // test todo.tests.scenarios.list_ranks_urgent_first (todo/tests/scenarios.slg:28)
-void given_todo_tests_scenarios_list_ranks_urgent_first([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_todo_tests_scenarios_list_ranks_urgent_first([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
                     steps_todo_board_three_open_one_done);
 }
@@ -328,7 +330,7 @@ void steps_todo_tests_scenarios_list_ranks_urgent_first(program::Machine& ctx) {
 }
 
 // test todo.tests.scenarios.list_all_and_by_tag (todo/tests/scenarios.slg:34)
-void given_todo_tests_scenarios_list_all_and_by_tag([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_todo_tests_scenarios_list_all_and_by_tag([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
                     steps_todo_board_three_open_one_done);
 }
@@ -338,7 +340,7 @@ void steps_todo_tests_scenarios_list_all_and_by_tag(program::Machine& ctx) {
 }
 
 // test todo.tests.scenarios.done_and_reopen_move_once (todo/tests/scenarios.slg:40)
-void given_todo_tests_scenarios_done_and_reopen_move_once([[maybe_unused]] Suite& suite,
+void given_todo_tests_scenarios_done_and_reopen_move_once([[maybe_unused]] Checks& suite,
                                                           [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
                     steps_todo_board_three_open_one_done);
@@ -354,7 +356,7 @@ void steps_todo_tests_scenarios_done_and_reopen_move_once(program::Machine& ctx)
 }
 
 // test todo.tests.scenarios.rename_keeps_the_rest (todo/tests/scenarios.slg:49)
-void given_todo_tests_scenarios_rename_keeps_the_rest([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_todo_tests_scenarios_rename_keeps_the_rest([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
                     steps_todo_board_three_open_one_done);
 }
@@ -370,7 +372,7 @@ void steps_todo_tests_scenarios_rename_keeps_the_rest(program::Machine& ctx) {
 }
 
 // test todo.tests.scenarios.clear_removes_only_done (todo/tests/scenarios.slg:55)
-void given_todo_tests_scenarios_clear_removes_only_done([[maybe_unused]] Suite& suite, [[maybe_unused]] Machine& ctx) {
+void given_todo_tests_scenarios_clear_removes_only_done([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
                     steps_todo_board_three_open_one_done);
 }
@@ -382,7 +384,7 @@ void steps_todo_tests_scenarios_clear_removes_only_done(program::Machine& ctx) {
 }
 
 // test todo.tests.scenarios.unknown_numbers_are_refused (todo/tests/scenarios.slg:63)
-void given_todo_tests_scenarios_unknown_numbers_are_refused([[maybe_unused]] Suite& suite,
+void given_todo_tests_scenarios_unknown_numbers_are_refused([[maybe_unused]] Checks& suite,
                                                             [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
                     steps_todo_board_three_open_one_done);
@@ -433,65 +435,79 @@ void run(const rt::test::Config& config) {
     see_4(world.tasks, seen);
     see_3(world.next_no, seen);
   };
-  suite.rules[program::rule::todo_board_add] = {[]([[maybe_unused]] Gen g) {
+  suite.rules[program::rule::todo_board_add] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::todo_board_add, {rt::Dyn{draw_1(g)}, rt::Dyn{draw_2(g)}, rt::Dyn{draw_3(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] {
       return slg_program::todo::board::add(ctx, e.args.at(0).as<rt::Text>(),
                                            e.args.at(1).as<slg_program::todo::model::Priority>(),
                                            e.args.at(2).as<rt::Set<rt::Text>>());
     });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
     see_0(e.args.at(0).as<rt::Text>(), seen);
     see_1(e.args.at(2).as<rt::Set<rt::Text>>(), seen);
   }};
-  suite.rules[program::rule::todo_board_list] = {[]([[maybe_unused]] Gen g) {
+  suite.rules[program::rule::todo_board_list] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::todo_board_list, {rt::Dyn{draw_4(g)}, rt::Dyn{draw_5(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of(
         [&] { slg_program::todo::board::list(ctx, e.args.at(0).as<bool>(), e.args.at(1).as<rt::Option<rt::Text>>()); });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
     see_2(e.args.at(1).as<rt::Option<rt::Text>>(), seen);
   }};
-  suite.rules[program::rule::todo_board_done] = {[]([[maybe_unused]] Gen g) {
+  suite.rules[program::rule::todo_board_done] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::todo_board_done, {rt::Dyn{draw_0(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::todo::board::done(ctx, e.args.at(0).as<rt::Int>()); });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) { see_3(e.args.at(0).as<rt::Int>(), seen); }};
-  suite.rules[program::rule::todo_board_reopen] = {[]([[maybe_unused]] Gen g) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+    see_3(e.args.at(0).as<rt::Int>(), seen);
+  }};
+  suite.rules[program::rule::todo_board_reopen] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::todo_board_reopen, {rt::Dyn{draw_0(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::todo::board::reopen(ctx, e.args.at(0).as<rt::Int>()); });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) { see_3(e.args.at(0).as<rt::Int>(), seen); }};
-  suite.rules[program::rule::todo_board_rename] = {[]([[maybe_unused]] Gen g) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+    see_3(e.args.at(0).as<rt::Int>(), seen);
+  }};
+  suite.rules[program::rule::todo_board_rename] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::todo_board_rename, {rt::Dyn{draw_0(g)}, rt::Dyn{draw_1(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of(
         [&] { slg_program::todo::board::rename(ctx, e.args.at(0).as<rt::Int>(), e.args.at(1).as<rt::Text>()); });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
     see_3(e.args.at(0).as<rt::Int>(), seen);
     see_0(e.args.at(1).as<rt::Text>(), seen);
   }};
-  suite.rules[program::rule::todo_board_remove] = {[]([[maybe_unused]] Gen g) {
+  suite.rules[program::rule::todo_board_remove] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::todo_board_remove, {rt::Dyn{draw_0(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::todo::board::remove(ctx, e.args.at(0).as<rt::Int>()); });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) { see_3(e.args.at(0).as<rt::Int>(), seen); }};
-  suite.rules[program::rule::todo_board_clear] = {[]([[maybe_unused]] Gen g) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+    see_3(e.args.at(0).as<rt::Int>(), seen);
+  }};
+  suite.rules[program::rule::todo_board_clear] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::todo_board_clear, {}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { return slg_program::todo::board::clear(ctx); });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {}};
-  suite.rules[program::rule::todo_board_stats] = {[]([[maybe_unused]] Gen g) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {}};
+  suite.rules[program::rule::todo_board_stats] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::todo_board_stats, {}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::todo::board::stats(ctx); });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {}};
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {}};
   // a number is never reused
   // law todo.laws.numbers_below_next (todo/laws.slg:9)
   suite.laws.push_back(
-      {"todo.laws.numbers_below_next",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+      {.name = "todo.laws.numbers_below_next",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
@@ -499,43 +515,45 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-       {program::rule::todo_board_add, program::rule::todo_board_done, program::rule::todo_board_reopen,
-        program::rule::todo_board_rename, program::rule::todo_board_remove, program::rule::todo_board_clear},
-       {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
-        program::rule::todo_board_reopen, program::rule::todo_board_rename, program::rule::todo_board_remove,
-        program::rule::todo_board_clear, program::rule::todo_board_stats},
-       true,
-       {0, 6},
-       false,
-       Mentions{{{0_i, 1_i, 2_i, 32_i, 45_i, 48_i, 57_i, 97_i, 122_i, 127_i, 200_i},
-                 {" "s, " !high"s, " !low"s, " #"s, " ["s, " done"s, " open, "s, "-"s, "] "s, "added "s, "cleared "s,
-                  "nothing to do"s, "removed "s, "x"s, "\302\205"s, "\342\200\250"s, "\342\200\251"s}}}});
+       .traced = {program::rule::todo_board_add, program::rule::todo_board_done, program::rule::todo_board_reopen,
+                  program::rule::todo_board_rename, program::rule::todo_board_remove, program::rule::todo_board_clear},
+       .start = {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
+                 program::rule::todo_board_reopen, program::rule::todo_board_rename, program::rule::todo_board_remove,
+                 program::rule::todo_board_clear, program::rule::todo_board_stats},
+       .whole_decides = true,
+       .starts_under = {0, 6},
+       .has_params = false,
+       .mentions = Mentions{
+           {{0_i, 1_i, 2_i, 32_i, 45_i, 48_i, 57_i, 97_i, 122_i, 127_i, 200_i},
+            {" "s, " !high"s, " !low"s, " #"s, " ["s, " done"s, " open, "s, "-"s, "] "s, "added "s, "cleared "s,
+             "nothing to do"s, "removed "s, "x"s, "\302\205"s, "\342\200\250"s, "\342\200\251"s}}}});
   // only add moves the counter, and only up
   // law todo.laws.next_only_grows (todo/laws.slg:13)
   suite.laws.push_back(
-      {"todo.laws.next_only_grows",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+      {.name = "todo.laws.next_only_grows",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.steps,
                      [&](const rt::Step<program::World>& it) { return it.after.next_no >= it.before.next_no; });
     }};
   },
-       {program::rule::todo_board_add},
-       {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
-        program::rule::todo_board_reopen, program::rule::todo_board_rename, program::rule::todo_board_remove,
-        program::rule::todo_board_clear, program::rule::todo_board_stats},
-       true,
-       {0, 6},
-       false,
-       Mentions{{{0_i, 1_i, 2_i, 32_i, 45_i, 48_i, 57_i, 97_i, 122_i, 127_i, 200_i},
-                 {" "s, " !high"s, " !low"s, " #"s, " ["s, " done"s, " open, "s, "-"s, "] "s, "added "s, "cleared "s,
-                  "nothing to do"s, "removed "s, "x"s, "\302\205"s, "\342\200\250"s, "\342\200\251"s}}}});
+       .traced = {program::rule::todo_board_add},
+       .start = {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
+                 program::rule::todo_board_reopen, program::rule::todo_board_rename, program::rule::todo_board_remove,
+                 program::rule::todo_board_clear, program::rule::todo_board_stats},
+       .whole_decides = true,
+       .starts_under = {0, 6},
+       .has_params = false,
+       .mentions = Mentions{
+           {{0_i, 1_i, 2_i, 32_i, 45_i, 48_i, 57_i, 97_i, 122_i, 127_i, 200_i},
+            {" "s, " !high"s, " !low"s, " #"s, " ["s, " done"s, " open, "s, "-"s, "] "s, "added "s, "cleared "s,
+             "nothing to do"s, "removed "s, "x"s, "\302\205"s, "\342\200\250"s, "\342\200\251"s}}}});
   // a command that names a task touches no other task
   // law todo.laws.others_untouched (todo/laws.slg:17)
   suite.laws.push_back(
-      {"todo.laws.others_untouched",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+      {.name = "todo.laws.others_untouched",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     const auto k = draw_0(g);
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
@@ -549,21 +567,22 @@ void run(const rt::test::Config& config) {
     },
             [=] { return rt::test::line("k", k); }};
   },
-       {program::rule::todo_board_done, program::rule::todo_board_reopen, program::rule::todo_board_rename,
-        program::rule::todo_board_remove},
-       {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
-        program::rule::todo_board_reopen, program::rule::todo_board_rename, program::rule::todo_board_remove,
-        program::rule::todo_board_clear, program::rule::todo_board_stats},
-       true,
-       {0, 6},
-       true,
-       Mentions{{{0_i, 1_i, 2_i, 32_i, 45_i, 48_i, 57_i, 97_i, 122_i, 127_i, 200_i},
-                 {" "s, " !high"s, " !low"s, " #"s, " ["s, " done"s, " open, "s, "-"s, "] "s, "added "s, "cleared "s,
-                  "nothing to do"s, "removed "s, "x"s, "\302\205"s, "\342\200\250"s, "\342\200\251"s}}}});
+       .traced = {program::rule::todo_board_done, program::rule::todo_board_reopen, program::rule::todo_board_rename,
+                  program::rule::todo_board_remove},
+       .start = {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
+                 program::rule::todo_board_reopen, program::rule::todo_board_rename, program::rule::todo_board_remove,
+                 program::rule::todo_board_clear, program::rule::todo_board_stats},
+       .whole_decides = true,
+       .starts_under = {0, 6},
+       .has_params = true,
+       .mentions = Mentions{
+           {{0_i, 1_i, 2_i, 32_i, 45_i, 48_i, 57_i, 97_i, 122_i, 127_i, 200_i},
+            {" "s, " !high"s, " !low"s, " #"s, " ["s, " done"s, " open, "s, "-"s, "] "s, "added "s, "cleared "s,
+             "nothing to do"s, "removed "s, "x"s, "\302\205"s, "\342\200\250"s, "\342\200\251"s}}}});
   // law todo.laws.clear_keeps_every_open_task (todo/laws.slg:21)
   suite.laws.push_back(
-      {"todo.laws.clear_keeps_every_open_task",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+      {.name = "todo.laws.clear_keeps_every_open_task",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
@@ -578,62 +597,65 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-       {program::rule::todo_board_add, program::rule::todo_board_done, program::rule::todo_board_reopen,
-        program::rule::todo_board_rename, program::rule::todo_board_remove, program::rule::todo_board_clear},
-       {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
-        program::rule::todo_board_reopen, program::rule::todo_board_rename, program::rule::todo_board_remove,
-        program::rule::todo_board_clear, program::rule::todo_board_stats},
-       true,
-       {0, 6},
-       false,
-       Mentions{{{0_i, 1_i, 2_i, 32_i, 45_i, 48_i, 57_i, 97_i, 122_i, 127_i, 200_i},
-                 {" "s, " !high"s, " !low"s, " #"s, " ["s, " done"s, " open, "s, "-"s, "] "s, "added "s, "cleared "s,
-                  "nothing to do"s, "removed "s, "x"s, "\302\205"s, "\342\200\250"s, "\342\200\251"s}}}});
+       .traced = {program::rule::todo_board_add, program::rule::todo_board_done, program::rule::todo_board_reopen,
+                  program::rule::todo_board_rename, program::rule::todo_board_remove, program::rule::todo_board_clear},
+       .start = {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
+                 program::rule::todo_board_reopen, program::rule::todo_board_rename, program::rule::todo_board_remove,
+                 program::rule::todo_board_clear, program::rule::todo_board_stats},
+       .whole_decides = true,
+       .starts_under = {0, 6},
+       .has_params = false,
+       .mentions = Mentions{
+           {{0_i, 1_i, 2_i, 32_i, 45_i, 48_i, 57_i, 97_i, 122_i, 127_i, 200_i},
+            {" "s, " !high"s, " !low"s, " #"s, " ["s, " done"s, " open, "s, "-"s, "] "s, "added "s, "cleared "s,
+             "nothing to do"s, "removed "s, "x"s, "\302\205"s, "\342\200\250"s, "\342\200\251"s}}}});
   // law todo.laws.reads_change_nothing (todo/laws.slg:26)
   suite.laws.push_back(
-      {"todo.laws.reads_change_nothing",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+      {.name = "todo.laws.reads_change_nothing",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& it) { return it.after == it.before; });
     }};
   },
-       {program::rule::todo_board_list, program::rule::todo_board_stats},
-       {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
-        program::rule::todo_board_reopen, program::rule::todo_board_rename, program::rule::todo_board_remove,
-        program::rule::todo_board_clear, program::rule::todo_board_stats},
-       true,
-       {0, 6},
-       false,
-       Mentions{{{0_i, 1_i, 2_i, 32_i, 45_i, 48_i, 57_i, 97_i, 122_i, 127_i, 200_i},
-                 {" "s, " !high"s, " !low"s, " #"s, " ["s, " done"s, " open, "s, "-"s, "] "s, "added "s, "cleared "s,
-                  "nothing to do"s, "removed "s, "x"s, "\302\205"s, "\342\200\250"s, "\342\200\251"s}}}});
+       .traced = {program::rule::todo_board_list, program::rule::todo_board_stats},
+       .start = {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
+                 program::rule::todo_board_reopen, program::rule::todo_board_rename, program::rule::todo_board_remove,
+                 program::rule::todo_board_clear, program::rule::todo_board_stats},
+       .whole_decides = true,
+       .starts_under = {0, 6},
+       .has_params = false,
+       .mentions = Mentions{
+           {{0_i, 1_i, 2_i, 32_i, 45_i, 48_i, 57_i, 97_i, 122_i, 127_i, 200_i},
+            {" "s, " !high"s, " !low"s, " #"s, " ["s, " done"s, " open, "s, "-"s, "] "s, "added "s, "cleared "s,
+             "nothing to do"s, "removed "s, "x"s, "\302\205"s, "\342\200\250"s, "\342\200\251"s}}}});
   // a refused command leaves the board as it was
   // law todo.laws.refusal_changes_nothing (todo/laws.slg:29)
   suite.laws.push_back(
-      {"todo.laws.refusal_changes_nothing",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+      {.name = "todo.laws.refusal_changes_nothing",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) { return !!s.reply.ok() || s.after == s.before; });
     }};
   },
-       {program::rule::todo_board_add, program::rule::todo_board_done, program::rule::todo_board_reopen,
-        program::rule::todo_board_rename, program::rule::todo_board_remove, program::rule::todo_board_clear},
-       {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
-        program::rule::todo_board_reopen, program::rule::todo_board_rename, program::rule::todo_board_remove,
-        program::rule::todo_board_clear, program::rule::todo_board_stats},
-       true,
-       {0, 6},
-       false,
-       Mentions{{{0_i, 1_i, 2_i, 32_i, 45_i, 48_i, 57_i, 97_i, 122_i, 127_i, 200_i},
-                 {" "s, " !high"s, " !low"s, " #"s, " ["s, " done"s, " open, "s, "-"s, "] "s, "added "s, "cleared "s,
-                  "nothing to do"s, "removed "s, "x"s, "\302\205"s, "\342\200\250"s, "\342\200\251"s}}}});
+       .traced = {program::rule::todo_board_add, program::rule::todo_board_done, program::rule::todo_board_reopen,
+                  program::rule::todo_board_rename, program::rule::todo_board_remove, program::rule::todo_board_clear},
+       .start = {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
+                 program::rule::todo_board_reopen, program::rule::todo_board_rename, program::rule::todo_board_remove,
+                 program::rule::todo_board_clear, program::rule::todo_board_stats},
+       .whole_decides = true,
+       .starts_under = {0, 6},
+       .has_params = false,
+       .mentions = Mentions{
+           {{0_i, 1_i, 2_i, 32_i, 45_i, 48_i, 57_i, 97_i, 122_i, 127_i, 200_i},
+            {" "s, " !high"s, " !low"s, " #"s, " ["s, " done"s, " open, "s, "-"s, "] "s, "added "s, "cleared "s,
+             "nothing to do"s, "removed "s, "x"s, "\302\205"s, "\342\200\250"s, "\342\200\251"s}}}});
   // a task is stored under its own number
   // law todo.laws.stored_under_its_number (todo/laws.slg:33)
   suite.laws.push_back(
-      {"todo.laws.stored_under_its_number",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+      {.name = "todo.laws.stored_under_its_number",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
@@ -641,17 +663,18 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-       {program::rule::todo_board_add, program::rule::todo_board_done, program::rule::todo_board_reopen,
-        program::rule::todo_board_rename, program::rule::todo_board_remove, program::rule::todo_board_clear},
-       {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
-        program::rule::todo_board_reopen, program::rule::todo_board_rename, program::rule::todo_board_remove,
-        program::rule::todo_board_clear, program::rule::todo_board_stats},
-       true,
-       {0, 6},
-       false,
-       Mentions{{{0_i, 1_i, 2_i, 32_i, 45_i, 48_i, 57_i, 97_i, 122_i, 127_i, 200_i},
-                 {" "s, " !high"s, " !low"s, " #"s, " ["s, " done"s, " open, "s, "-"s, "] "s, "added "s, "cleared "s,
-                  "nothing to do"s, "removed "s, "x"s, "\302\205"s, "\342\200\250"s, "\342\200\251"s}}}});
+       .traced = {program::rule::todo_board_add, program::rule::todo_board_done, program::rule::todo_board_reopen,
+                  program::rule::todo_board_rename, program::rule::todo_board_remove, program::rule::todo_board_clear},
+       .start = {program::rule::todo_board_add, program::rule::todo_board_list, program::rule::todo_board_done,
+                 program::rule::todo_board_reopen, program::rule::todo_board_rename, program::rule::todo_board_remove,
+                 program::rule::todo_board_clear, program::rule::todo_board_stats},
+       .whole_decides = true,
+       .starts_under = {0, 6},
+       .has_params = false,
+       .mentions = Mentions{
+           {{0_i, 1_i, 2_i, 32_i, 45_i, 48_i, 57_i, 97_i, 122_i, 127_i, 200_i},
+            {" "s, " !high"s, " !low"s, " #"s, " ["s, " done"s, " open, "s, "-"s, "] "s, "added "s, "cleared "s,
+             "nothing to do"s, "removed "s, "x"s, "\302\205"s, "\342\200\250"s, "\342\200\251"s}}}});
 
   suite.test("todo.board.three_open_one_done", 0, given_todo_board_three_open_one_done,
              steps_todo_board_three_open_one_done);

@@ -42,8 +42,30 @@ fn wanted(file: &Path) -> BTreeMap<(u64, String), String> {
     text.lines().map(row).collect()
 }
 
+/// The programs are asked in parts, which different machines of the gate take.
+const PARTS: usize = 4;
+
 #[test]
-fn every_check_ends_as_the_model_says() {
+fn every_check_of_part_1_ends_as_the_model_says() {
+    ends_as_the_model_says(1);
+}
+
+#[test]
+fn every_check_of_part_2_ends_as_the_model_says() {
+    ends_as_the_model_says(2);
+}
+
+#[test]
+fn every_check_of_part_3_ends_as_the_model_says() {
+    ends_as_the_model_says(3);
+}
+
+#[test]
+fn every_check_of_part_4_ends_as_the_model_says() {
+    ends_as_the_model_says(PARTS);
+}
+
+fn ends_as_the_model_says(part: usize) {
     let vectors = Path::new(env!("CARGO_MANIFEST_DIR")).join("../lir/vectors");
     let wild = std::env::var_os("LIR_WORLD").map(PathBuf::from);
     let (world, file) = match &wild {
@@ -51,15 +73,22 @@ fn every_check_ends_as_the_model_says() {
         None => (vectors.join("world"), vectors.join("digests.tsv")),
     };
     let (programs, wanted) = (programs(&world), wanted(&file));
-    let batch: Vec<(String, &Lir)> = programs.iter().map(|(name, lir)| (name.clone(), lir)).collect();
-    let batch = Batch::built(if wild.is_some() { "wild" } else { "world" }, &batch);
-
     let seeds: BTreeSet<u64> = wanted.keys().map(|(seed, _)| *seed).collect();
+    if wild.is_none() {
+        let all: BTreeSet<&str> = programs.iter().flat_map(|(_, lir)| &lir.checks).map(|c| c.name.as_str()).collect();
+        let known: BTreeSet<&str> = wanted.keys().map(|(_, name)| name.as_str()).collect();
+        assert_eq!(all, known, "the model says how each check ends, and of no other");
+    }
+    let mine: Vec<(String, &Lir)> =
+        programs.iter().skip(part - 1).step_by(PARTS).map(|(name, lir)| (name.clone(), lir)).collect();
+    let batch = Batch::built(&format!("{}{part}", if wild.is_some() { "wild" } else { "world" }), &mine);
+
     let (mut wrong, mut checked) = (Vec::new(), 0);
-    for (name, _) in &programs {
+    for (name, lir) in &mine {
         for seed in &seeds {
             let (code, lines, complaint) = batch.run(name, &["--traces", "1", "--seed", &seed.to_string()]);
             assert_eq!(code, Some(0), "{name} of seed {seed}: {complaint}");
+            assert_eq!(lines.lines().count(), lir.checks.len(), "{name} of seed {seed}: {complaint}");
             for line in lines.lines() {
                 // The digest, or how it failed and what it says.
                 let end = match said(line, "digest") {
@@ -81,7 +110,6 @@ fn every_check_ends_as_the_model_says() {
         }
     }
     assert!(wrong.is_empty(), "{} of {checked}:\n{}", wrong.len(), wrong.join("\n"));
-    assert!(seeds.len() > 1 || checked == wanted.len(), "{checked} of {}", wanted.len());
 }
 
 /// `blocks`, where the first step of `long(n)` is `one(if n == 1 then fail Odd else n)`: an argument is a part of the

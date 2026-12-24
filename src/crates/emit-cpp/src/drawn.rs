@@ -77,7 +77,8 @@ fn each<'l>(lir: &'l Lir, drawn: &mut dyn FnMut(&'l Info, &'l DTy)) {
                 let worlds = lir.states.iter().filter(|s| law.trace.is_some() && s.role == StateRole::Program);
                 worlds.for_each(|s| drawn(&s.info, &s.check));
                 for r in law.traced.iter().chain(&law.start_rules).map(|r| lir.rule(*r)) {
-                    r.params.iter().for_each(|p| drawn(&r.info, &p.check));
+                    // What somebody owns is taken from its ledger.
+                    r.params.iter().filter(|p| p.owned.is_none()).for_each(|p| drawn(&r.info, &p.check));
                 }
             }
             CheckWhat::Case { .. } | CheckWhat::Test(_) => {}

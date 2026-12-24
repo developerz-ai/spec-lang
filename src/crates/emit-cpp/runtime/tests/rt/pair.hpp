@@ -1,7 +1,8 @@
 // A law over two traces: a run, and one beside it. The second begins in the same world and is the first with a few of its
 // calls left out, changed, or others added between them, drawn as the engine draws them. In neither does anything happen
 // but calls.
-#pragma once
+#ifndef RT_PAIR_HPP
+#define RT_PAIR_HPP
 
 #include <cstddef>
 #include <cstdint>
@@ -49,9 +50,11 @@ inline std::vector<Turn> turns(Rng& rng, std::size_t calls) {
 }
 
 // The suite of a program with a law over two traces, on top of the one that its other laws have.
-template <class Base, class Machine, class World>
+template <class Base>
 class PairSuite : public Base {
  public:
+  using Machine = typename Base::MachineT;
+  using World = typename Base::WorldT;
   using Base::Base;
 
   // The laws over two traces, by their numbers.
@@ -69,14 +72,15 @@ class PairSuite : public Base {
     Rng same = rng;
     Side one;
     this->to_start(one.machine, rng, law, i, start);
-    one.walk.worlds.push_back(one.machine.world);
+    one.walk.reach(one.machine.world, Base::when(one.machine));
     Chances chances{seed_for(this->config_.seed, def.name + "#world", i), made(one.machine) / kIds + 1, {}};
     for (std::uint64_t step = 0; step < this->config_.steps; ++step) {
-      if (!make(one, chances, this->random_event(one.machine, rng, def, def.traced))) break;
+      const auto event = this->random_event(one.machine, rng, def, def.traced);
+      if (!event || !make(one, chances, *event)) break;
     }
     Side two;
     this->to_start(two.machine, same, law, i, start);
-    two.walk.worlds.push_back(two.machine.world);
+    two.walk.reach(two.machine.world, Base::when(two.machine));
     auto ends = beside(one.walk, two, chances, rng, def);
     return Runs{std::move(one.walk), std::move(two.walk), std::move(ends)};
   }
@@ -111,10 +115,11 @@ class PairSuite : public Base {
     const std::vector<Turn> all = turns(rng, first.steps.size());
     for (std::size_t at = 0; at < all.size(); ++at) {
       for (std::uint64_t own = all[at].own; own > 0; --own) {
-        const Event event = this->random_event(two.machine, rng, def, def.traced);
+        const auto event = this->random_event(two.machine, rng, def, def.traced);
+        if (!event) continue;
         // The order in which what a call causes would come.
         rng.next();
-        if (!goes_on(event, at)) return ends;
+        if (!goes_on(*event, at)) return ends;
       }
       if (at == first.steps.size()) break;
       std::optional<Event> event;
@@ -133,9 +138,10 @@ class PairSuite : public Base {
   // has none.
   std::optional<Event> changed(Event event, Side& two, Rng& rng, const LawDef& def) {
     if (event.args.empty()) return std::nullopt;
-    const Event other = this->random_event(two.machine, rng, def, {event.rule});
+    const auto other = this->random_event(two.machine, rng, def, {event.rule});
+    if (!other) return std::nullopt;
     const auto at = static_cast<std::size_t>(rng.below(event.args.size()));
-    event.args[at] = other.args.at(at);
+    event.args[at] = other->args.at(at);
     return event;
   }
 
@@ -182,3 +188,5 @@ class PairSuite : public Base {
 };
 
 }  // namespace rt::test
+
+#endif  // RT_PAIR_HPP

@@ -1,5 +1,6 @@
 // A text that nobody can guess.
-#pragma once
+#ifndef RT_TOKEN_HPP
+#define RT_TOKEN_HPP
 
 #include "rt/value.hpp"
 
@@ -15,3 +16,5 @@ struct Token {
 };
 
 }  // namespace rt
+
+#endif  // RT_TOKEN_HPP

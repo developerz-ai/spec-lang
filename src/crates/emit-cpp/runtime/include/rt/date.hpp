@@ -1,5 +1,6 @@
 // A day of the calendar.
-#pragma once
+#ifndef RT_DATE_HPP
+#define RT_DATE_HPP
 
 #include <optional>
 #include <string_view>
@@ -51,3 +52,5 @@ inline Date to_date(Int days) {
 }
 
 }  // namespace rt
+
+#endif  // RT_DATE_HPP

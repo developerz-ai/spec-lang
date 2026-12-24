@@ -46,24 +46,6 @@ Time draw_length(Rng& rng, const std::vector<Time>& named) {
   return std::max(near + std::array<Time, 3>{0_ns, least, -least}.at(how), least);
 }
 
-// While it lives, every order is drawn from the trace's own stream.
-class Drawing {
- public:
-  Drawing(Waiting& ctx, Rng& rng) : ctx_(ctx), rng_(rng) {
-    ctx_.between.order = rng_;
-  }
-  ~Drawing() {
-    if (ctx_.between.order) rng_ = *ctx_.between.order;
-    ctx_.between.order.reset();
-  }
-  Drawing(const Drawing&) = delete;
-  Drawing& operator=(const Drawing&) = delete;
-
- private:
-  Waiting& ctx_;
-  Rng& rng_;
-};
-
 }  // namespace
 
 std::string named(const char* test, std::initializer_list<Text> args) {
@@ -84,7 +66,7 @@ void begins(Waiting& ctx, const std::string& name) {
 void lead(Waiting& ctx, Rng& rng, const Event& event) {
   if (!ctx.between.traced) ctx.between.traced.emplace();
   const Drawing drawing{ctx, rng};
-  ctx.begin(event);
+  make(event, [&] { ctx.begin(event); });
   for (int i = 0; i < kSettled; ++i) {
     const std::vector<Dyn> turns = ctx.ready();
     if (turns.empty()) return;
@@ -95,7 +77,7 @@ void lead(Waiting& ctx, Rng& rng, const Event& event) {
 bool choose(Waiting& ctx, Rng& rng, const Choices& from) {
   const std::vector<Dyn> turns = ctx.ready();
   std::vector<Dyn>& again = ctx.between.traced->again;
-  const std::optional<Kind> kind = draw_kind(rng, {{{Kind::call, 4, static_cast<bool>(from.call)},
+  const std::optional<Kind> kind = draw_kind(rng, {{{Kind::call, 4, from.can_call()},
                                                     {Kind::ready, 4, !turns.empty()},
                                                     {Kind::advance, 2, from.passing.timed},
                                                     {Kind::again, 1, !again.empty()},
@@ -105,7 +87,7 @@ bool choose(Waiting& ctx, Rng& rng, const Choices& from) {
     case Kind::call: {
       const Event event = from.call();
       const Drawing drawing{ctx, rng};
-      ctx.begin(event);
+      make(event, [&] { ctx.begin(event); });
       break;
     }
     case Kind::ready: {

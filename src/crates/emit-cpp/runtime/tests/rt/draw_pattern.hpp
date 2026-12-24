@@ -1,6 +1,7 @@
 // The draws of texts that a pattern leaves: a walk along its table that takes only what can still end, so no draw is
 // thrown away.
-#pragma once
+#ifndef RT_DRAW_PATTERN_HPP
+#define RT_DRAW_PATTERN_HPP
 
 #include <cstdint>
 #include <optional>
@@ -48,3 +49,5 @@ class Walk {
 };
 
 }  // namespace rt::test
+
+#endif  // RT_DRAW_PATTERN_HPP

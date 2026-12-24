@@ -9,6 +9,7 @@ mod prims;
 mod stmt;
 pub mod value;
 
+use crate::contracts::Contracts;
 use crate::family::Family;
 use crate::headers::{Apart, Headers};
 use crate::names::{Names, ident, namespace};
@@ -119,7 +120,7 @@ impl<'a> Gen<'a> {
     fn find_fn_ctx(&mut self) -> bool {
         let mut found = false;
         for (i, d) in self.lir.fns.iter().enumerate() {
-            let asked = crate::decls::asked(&d.guards);
+            let asked = crate::decls::asked(&d.guards).chain(Contracts::from(d).exprs());
             let mut parts = d.params.iter().filter_map(|p| p.default.as_ref()).chain(d.body.expr()).chain(asked);
             if !self.fn_ctx[i] && parts.any(|e| self.needs_ctx(e)) {
                 self.fn_ctx[i] = true;
@@ -236,6 +237,12 @@ impl<'a> Gen<'a> {
         self.names.handlers[h.index()].ops.get(op as usize).map_or("", String::as_str)
     }
 
+    /// Whether an operation is handed the machine: a pretend that answers it reads the clock.
+    pub fn op_ctx(&self, h: HandlerId, op: u32) -> bool {
+        let mut arms = self.lir.answers(h).into_iter().filter_map(|p| p.arms.get(op as usize)?.as_ref());
+        arms.any(|arm| self.needs_ctx(&arm.body))
+    }
+
     /// Whether a field is kept in an `rt::Box`.
     pub fn is_boxed(&self, t: TypeId, tag: Option<u32>, field: u32) -> bool {
         self.facts.is_boxed(t, tag, field)
@@ -343,6 +350,11 @@ impl<'a> Gen<'a> {
     /// The states of a role, by number.
     pub fn states(&self, role: StateRole) -> impl Iterator<Item = (StateId, &'a State)> {
         (0..).map(StateId).zip(&self.lir.states).filter(move |(_, s)| s.role == role)
+    }
+
+    /// The states of a world: the program's, and the ledgers of its owned values.
+    pub fn world_states(&self) -> impl Iterator<Item = (StateId, &'a State)> {
+        (0..).map(StateId).zip(&self.lir.states).filter(|(_, s)| s.role != StateRole::Kernel)
     }
 
     pub fn ty(&self, t: &LTy) -> String {

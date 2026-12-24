@@ -55,7 +55,9 @@ struct Typed {
   std::vector<rt::Text> of_42 = {};
 };
 
-using Suite = rt::test::Suite<Machine, World, Typed>;
+// The part of the suite that every program has, and all of this one's.
+using Checks = rt::test::Suite<Machine, World, Typed>;
+using Suite = Checks;
 using Gen = rt::test::Gen<Typed>;
 using Mentions = rt::test::Mentions<Typed>;
 using Seen = rt::test::Seen<Typed>;
@@ -1132,58 +1134,70 @@ void run(const rt::test::Config& config) {
     see_7(world.mine, seen);
     see_6(world.log, seen);
   };
-  suite.rules[program::rule::together_room_edit] = {[]([[maybe_unused]] Gen g) {
+  suite.rules[program::rule::together_room_edit] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::together_room_edit,
                      {rt::Dyn{draw_0(g)}, rt::Dyn{draw_1(g)}, rt::Dyn{draw_2(g)}, rt::Dyn{draw_3(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] {
       slg_program::together::room::edit(ctx, e.args.at(0).as<rt::Int>(), e.args.at(1).as<rt::Int>(),
                                         e.args.at(2).as<rt::Int>(), e.args.at(3).as<rt::Text>());
     });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
     see_0(e.args.at(0).as<rt::Int>(), seen);
     see_1(e.args.at(1).as<rt::Int>(), seen);
     see_2(e.args.at(2).as<rt::Int>(), seen);
     see_3(e.args.at(3).as<rt::Text>(), seen);
   }};
-  suite.rules[program::rule::together_room_undo] = {[]([[maybe_unused]] Gen g) {
+  suite.rules[program::rule::together_room_undo] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::together_room_undo, {rt::Dyn{draw_0(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::together::room::undo(ctx, e.args.at(0).as<rt::Int>()); });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) { see_0(e.args.at(0).as<rt::Int>(), seen); }};
-  suite.rules[program::rule::together_room_redo] = {[]([[maybe_unused]] Gen g) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+    see_0(e.args.at(0).as<rt::Int>(), seen);
+  }};
+  suite.rules[program::rule::together_room_redo] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::together_room_redo, {rt::Dyn{draw_0(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::together::room::redo(ctx, e.args.at(0).as<rt::Int>()); });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) { see_0(e.args.at(0).as<rt::Int>(), seen); }};
-  suite.rules[program::rule::together_room_bring] = {[]([[maybe_unused]] Gen g) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+    see_0(e.args.at(0).as<rt::Int>(), seen);
+  }};
+  suite.rules[program::rule::together_room_bring] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::together_room_bring, {rt::Dyn{draw_0(g)}, rt::Dyn{draw_1(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of(
         [&] { slg_program::together::room::bring(ctx, e.args.at(0).as<rt::Int>(), e.args.at(1).as<rt::Int>()); });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
     see_0(e.args.at(0).as<rt::Int>(), seen);
     see_1(e.args.at(1).as<rt::Int>(), seen);
   }};
-  suite.rules[program::rule::together_room_bring_again] = {[]([[maybe_unused]] Gen g) {
+  suite.rules[program::rule::together_room_bring_again] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::together_room_bring_again, {rt::Dyn{draw_0(g)}, rt::Dyn{draw_1(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of(
         [&] { slg_program::together::room::bring_again(ctx, e.args.at(0).as<rt::Int>(), e.args.at(1).as<rt::Int>()); });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
     see_0(e.args.at(0).as<rt::Int>(), seen);
     see_1(e.args.at(1).as<rt::Int>(), seen);
   }};
-  suite.rules[program::rule::together_room_bring_all] = {[]([[maybe_unused]] Gen g) {
+  suite.rules[program::rule::together_room_bring_all] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::together_room_bring_all, {rt::Dyn{draw_0(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::together::room::bring_all(ctx, e.args.at(0).as<rt::Int>()); });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) { see_0(e.args.at(0).as<rt::Int>(), seen); }};
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+    see_0(e.args.at(0).as<rt::Int>(), seen);
+  }};
   // a change has the next number of whoever made it, and speaks of what had been typed by then
   // law together.laws.a_change_follows_what_it_speaks_of (together/laws.slg:19)
   suite.laws.push_back(
-      {"together.laws.a_change_follows_what_it_speaks_of",
-       []([[maybe_unused]] Gen g) -> Suite::Bound {
+      {.name = "together.laws.a_change_follows_what_it_speaks_of",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
@@ -1196,18 +1210,20 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-       {program::rule::together_room_edit, program::rule::together_room_undo, program::rule::together_room_redo},
-       {program::rule::together_room_edit, program::rule::together_room_undo, program::rule::together_room_redo,
-        program::rule::together_room_bring, program::rule::together_room_bring_again,
-        program::rule::together_room_bring_all},
-       true,
-       {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
-       false,
-       Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
+       .traced = {program::rule::together_room_edit, program::rule::together_room_undo,
+                  program::rule::together_room_redo},
+       .start = {program::rule::together_room_edit, program::rule::together_room_undo,
+                 program::rule::together_room_redo, program::rule::together_room_bring,
+                 program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .whole_decides = true,
+       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .has_params = false,
+       .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // everybody sits on their own seat; the steps back that are left are their edits that hold, the last one first; and forward are those they undid since
   // law together.laws.a_desk_is_what_its_person_did (together/laws.slg:41)
-  suite.laws.push_back({"together.laws.a_desk_is_what_its_person_did",
-                        []([[maybe_unused]] Gen g) -> Suite::Bound {
+  suite.laws.push_back(
+      {.name = "together.laws.a_desk_is_what_its_person_did",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
@@ -1231,20 +1247,21 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-                        {program::rule::together_room_edit, program::rule::together_room_undo,
-                         program::rule::together_room_redo, program::rule::together_room_bring,
-                         program::rule::together_room_bring_again, program::rule::together_room_bring_all},
-                        {program::rule::together_room_edit, program::rule::together_room_undo,
-                         program::rule::together_room_redo, program::rule::together_room_bring,
-                         program::rule::together_room_bring_again, program::rule::together_room_bring_all},
-                        true,
-                        {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
-                        false,
-                        Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
+       .traced = {program::rule::together_room_edit, program::rule::together_room_undo,
+                  program::rule::together_room_redo, program::rule::together_room_bring,
+                  program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .start = {program::rule::together_room_edit, program::rule::together_room_undo,
+                 program::rule::together_room_redo, program::rule::together_room_bring,
+                 program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .whole_decides = true,
+       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .has_params = false,
+       .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // every character is there once, as the change that typed it says, with everybody who erased it; and nothing else is
   // law together.laws.a_text_holds_what_its_changes_say (together/laws.slg:53)
-  suite.laws.push_back({"together.laws.a_text_holds_what_its_changes_say",
-                        []([[maybe_unused]] Gen g) -> Suite::Bound {
+  suite.laws.push_back(
+      {.name = "together.laws.a_text_holds_what_its_changes_say",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
@@ -1269,20 +1286,21 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-                        {program::rule::together_room_edit, program::rule::together_room_undo,
-                         program::rule::together_room_redo, program::rule::together_room_bring,
-                         program::rule::together_room_bring_again, program::rule::together_room_bring_all},
-                        {program::rule::together_room_edit, program::rule::together_room_undo,
-                         program::rule::together_room_redo, program::rule::together_room_bring,
-                         program::rule::together_room_bring_again, program::rule::together_room_bring_all},
-                        true,
-                        {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
-                        false,
-                        Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
+       .traced = {program::rule::together_room_edit, program::rule::together_room_undo,
+                  program::rule::together_room_redo, program::rule::together_room_bring,
+                  program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .start = {program::rule::together_room_edit, program::rule::together_room_undo,
+                 program::rule::together_room_redo, program::rule::together_room_bring,
+                 program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .whole_decides = true,
+       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .has_params = false,
+       .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // nobody decides, and still they agree: who has heard the same changes reads the same text, whatever order they came in, late and twice
   // law together.laws.same_changes_same_text (together/laws.slg:113)
-  suite.laws.push_back({"together.laws.same_changes_same_text",
-                        []([[maybe_unused]] Gen g) -> Suite::Bound {
+  suite.laws.push_back(
+      {.name = "together.laws.same_changes_same_text",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
@@ -1295,20 +1313,21 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-                        {program::rule::together_room_edit, program::rule::together_room_undo,
-                         program::rule::together_room_redo, program::rule::together_room_bring,
-                         program::rule::together_room_bring_again, program::rule::together_room_bring_all},
-                        {program::rule::together_room_edit, program::rule::together_room_undo,
-                         program::rule::together_room_redo, program::rule::together_room_bring,
-                         program::rule::together_room_bring_again, program::rule::together_room_bring_all},
-                        true,
-                        {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
-                        false,
-                        Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
+       .traced = {program::rule::together_room_edit, program::rule::together_room_undo,
+                  program::rule::together_room_redo, program::rule::together_room_bring,
+                  program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .start = {program::rule::together_room_edit, program::rule::together_room_undo,
+                 program::rule::together_room_redo, program::rule::together_room_bring,
+                 program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .whole_decides = true,
+       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .has_params = false,
+       .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // two characters stand in the same order for everybody who has both, whatever else they have
   // law together.laws.one_order_for_all (together/laws.slg:119)
-  suite.laws.push_back({"together.laws.one_order_for_all",
-                        []([[maybe_unused]] Gen g) -> Suite::Bound {
+  suite.laws.push_back(
+      {.name = "together.laws.one_order_for_all",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
@@ -1321,37 +1340,39 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-                        {program::rule::together_room_edit, program::rule::together_room_undo,
-                         program::rule::together_room_redo, program::rule::together_room_bring,
-                         program::rule::together_room_bring_again, program::rule::together_room_bring_all},
-                        {program::rule::together_room_edit, program::rule::together_room_undo,
-                         program::rule::together_room_redo, program::rule::together_room_bring,
-                         program::rule::together_room_bring_again, program::rule::together_room_bring_all},
-                        true,
-                        {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
-                        false,
-                        Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
+       .traced = {program::rule::together_room_edit, program::rule::together_room_undo,
+                  program::rule::together_room_redo, program::rule::together_room_bring,
+                  program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .start = {program::rule::together_room_edit, program::rule::together_room_undo,
+                 program::rule::together_room_redo, program::rule::together_room_bring,
+                 program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .whole_decides = true,
+       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .has_params = false,
+       .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // a message that comes twice changes nothing
   // law together.laws.twice_is_once (together/laws.slg:129)
-  suite.laws.push_back({"together.laws.twice_is_once",
-                        []([[maybe_unused]] Gen g) -> Suite::Bound {
+  suite.laws.push_back(
+      {.name = "together.laws.twice_is_once",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) { return s.after == s.before; });
     }};
   },
-                        {program::rule::together_room_bring_again},
-                        {program::rule::together_room_edit, program::rule::together_room_undo,
-                         program::rule::together_room_redo, program::rule::together_room_bring,
-                         program::rule::together_room_bring_again, program::rule::together_room_bring_all},
-                        true,
-                        {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
-                        false,
-                        Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
+       .traced = {program::rule::together_room_bring_again},
+       .start = {program::rule::together_room_edit, program::rule::together_room_undo,
+                 program::rule::together_room_redo, program::rule::together_room_bring,
+                 program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .whole_decides = true,
+       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .has_params = false,
+       .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // what the network brings is taken: none of it is refused, and none forgotten
   // law together.laws.what_comes_is_kept (together/laws.slg:133)
-  suite.laws.push_back({"together.laws.what_comes_is_kept",
-                        []([[maybe_unused]] Gen g) -> Suite::Bound {
+  suite.laws.push_back(
+      {.name = "together.laws.what_comes_is_kept",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) -> bool {
@@ -1365,18 +1386,19 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-                        {program::rule::together_room_bring, program::rule::together_room_bring_all},
-                        {program::rule::together_room_edit, program::rule::together_room_undo,
-                         program::rule::together_room_redo, program::rule::together_room_bring,
-                         program::rule::together_room_bring_again, program::rule::together_room_bring_all},
-                        true,
-                        {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
-                        false,
-                        Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
+       .traced = {program::rule::together_room_bring, program::rule::together_room_bring_all},
+       .start = {program::rule::together_room_edit, program::rule::together_room_undo,
+                 program::rule::together_room_redo, program::rule::together_room_bring,
+                 program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .whole_decides = true,
+       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .has_params = false,
+       .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // who has been told everything has it all in: nothing waits for what will never come
   // law together.laws.nothing_waits_for_ever (together/laws.slg:145)
-  suite.laws.push_back({"together.laws.nothing_waits_for_ever",
-                        []([[maybe_unused]] Gen g) -> Suite::Bound {
+  suite.laws.push_back(
+      {.name = "together.laws.nothing_waits_for_ever",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
@@ -1386,20 +1408,21 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-                        {program::rule::together_room_edit, program::rule::together_room_undo,
-                         program::rule::together_room_redo, program::rule::together_room_bring,
-                         program::rule::together_room_bring_again, program::rule::together_room_bring_all},
-                        {program::rule::together_room_edit, program::rule::together_room_undo,
-                         program::rule::together_room_redo, program::rule::together_room_bring,
-                         program::rule::together_room_bring_again, program::rule::together_room_bring_all},
-                        true,
-                        {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
-                        false,
-                        Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
+       .traced = {program::rule::together_room_edit, program::rule::together_room_undo,
+                  program::rule::together_room_redo, program::rule::together_room_bring,
+                  program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .start = {program::rule::together_room_edit, program::rule::together_room_undo,
+                 program::rule::together_room_redo, program::rule::together_room_bring,
+                 program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .whole_decides = true,
+       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .has_params = false,
+       .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // what a person does, they see: so many characters go, those come in their place, and nothing else moves
   // law together.laws.an_edit_does_what_it_says (together/laws.slg:155)
-  suite.laws.push_back({"together.laws.an_edit_does_what_it_says",
-                        []([[maybe_unused]] Gen g) -> Suite::Bound {
+  suite.laws.push_back(
+      {.name = "together.laws.an_edit_does_what_it_says",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) -> bool {
@@ -1418,18 +1441,19 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-                        {program::rule::together_room_edit},
-                        {program::rule::together_room_edit, program::rule::together_room_undo,
-                         program::rule::together_room_redo, program::rule::together_room_bring,
-                         program::rule::together_room_bring_again, program::rule::together_room_bring_all},
-                        true,
-                        {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
-                        false,
-                        Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
+       .traced = {program::rule::together_room_edit},
+       .start = {program::rule::together_room_edit, program::rule::together_room_undo,
+                 program::rule::together_room_redo, program::rule::together_room_bring,
+                 program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .whole_decides = true,
+       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .has_params = false,
+       .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // nothing typed is lost unless somebody erased it: what a person reads is what was typed by the edits that hold, less what those erased
   // law together.laws.nothing_typed_is_lost (together/laws.slg:166)
-  suite.laws.push_back({"together.laws.nothing_typed_is_lost",
-                        []([[maybe_unused]] Gen g) -> Suite::Bound {
+  suite.laws.push_back(
+      {.name = "together.laws.nothing_typed_is_lost",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
@@ -1455,20 +1479,21 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-                        {program::rule::together_room_edit, program::rule::together_room_undo,
-                         program::rule::together_room_redo, program::rule::together_room_bring,
-                         program::rule::together_room_bring_again, program::rule::together_room_bring_all},
-                        {program::rule::together_room_edit, program::rule::together_room_undo,
-                         program::rule::together_room_redo, program::rule::together_room_bring,
-                         program::rule::together_room_bring_again, program::rule::together_room_bring_all},
-                        true,
-                        {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
-                        false,
-                        Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
+       .traced = {program::rule::together_room_edit, program::rule::together_room_undo,
+                  program::rule::together_room_redo, program::rule::together_room_bring,
+                  program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .start = {program::rule::together_room_edit, program::rule::together_room_undo,
+                 program::rule::together_room_redo, program::rule::together_room_bring,
+                 program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .whole_decides = true,
+       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .has_params = false,
+       .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // undo takes back one's own last edit and nothing else: what others typed is still read, and comes back only where nobody else erased it too
   // law together.laws.undo_leaves_the_others_alone (together/laws.slg:178)
-  suite.laws.push_back({"together.laws.undo_leaves_the_others_alone",
-                        []([[maybe_unused]] Gen g) -> Suite::Bound {
+  suite.laws.push_back(
+      {.name = "together.laws.undo_leaves_the_others_alone",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
@@ -1490,20 +1515,21 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-                        {program::rule::together_room_edit, program::rule::together_room_undo,
-                         program::rule::together_room_redo, program::rule::together_room_bring,
-                         program::rule::together_room_bring_again, program::rule::together_room_bring_all},
-                        {program::rule::together_room_edit, program::rule::together_room_undo,
-                         program::rule::together_room_redo, program::rule::together_room_bring,
-                         program::rule::together_room_bring_again, program::rule::together_room_bring_all},
-                        true,
-                        {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
-                        false,
-                        Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
+       .traced = {program::rule::together_room_edit, program::rule::together_room_undo,
+                  program::rule::together_room_redo, program::rule::together_room_bring,
+                  program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .start = {program::rule::together_room_edit, program::rule::together_room_undo,
+                 program::rule::together_room_redo, program::rule::together_room_bring,
+                 program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .whole_decides = true,
+       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .has_params = false,
+       .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // typing onward: what was typed behind a character stands right behind it; only what others typed there too may be between
   // law together.laws.typed_onward_stays_together (together/laws.slg:193)
-  suite.laws.push_back({"together.laws.typed_onward_stays_together",
-                        []([[maybe_unused]] Gen g) -> Suite::Bound {
+  suite.laws.push_back(
+      {.name = "together.laws.typed_onward_stays_together",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
@@ -1513,20 +1539,21 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-                        {program::rule::together_room_edit, program::rule::together_room_undo,
-                         program::rule::together_room_redo, program::rule::together_room_bring,
-                         program::rule::together_room_bring_again, program::rule::together_room_bring_all},
-                        {program::rule::together_room_edit, program::rule::together_room_undo,
-                         program::rule::together_room_redo, program::rule::together_room_bring,
-                         program::rule::together_room_bring_again, program::rule::together_room_bring_all},
-                        true,
-                        {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
-                        false,
-                        Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
+       .traced = {program::rule::together_room_edit, program::rule::together_room_undo,
+                  program::rule::together_room_redo, program::rule::together_room_bring,
+                  program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .start = {program::rule::together_room_edit, program::rule::together_room_undo,
+                 program::rule::together_room_redo, program::rule::together_room_bring,
+                 program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .whole_decides = true,
+       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .has_params = false,
+       .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // typing backward, each piece in front of the last: the same, but where typing onward says otherwise
   // law together.laws.typed_backward_stays_together (together/laws.slg:201)
-  suite.laws.push_back({"together.laws.typed_backward_stays_together",
-                        []([[maybe_unused]] Gen g) -> Suite::Bound {
+  suite.laws.push_back(
+      {.name = "together.laws.typed_backward_stays_together",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
@@ -1536,20 +1563,21 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-                        {program::rule::together_room_edit, program::rule::together_room_undo,
-                         program::rule::together_room_redo, program::rule::together_room_bring,
-                         program::rule::together_room_bring_again, program::rule::together_room_bring_all},
-                        {program::rule::together_room_edit, program::rule::together_room_undo,
-                         program::rule::together_room_redo, program::rule::together_room_bring,
-                         program::rule::together_room_bring_again, program::rule::together_room_bring_all},
-                        true,
-                        {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
-                        false,
-                        Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
+       .traced = {program::rule::together_room_edit, program::rule::together_room_undo,
+                  program::rule::together_room_redo, program::rule::together_room_bring,
+                  program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .start = {program::rule::together_room_edit, program::rule::together_room_undo,
+                 program::rule::together_room_redo, program::rule::together_room_bring,
+                 program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .whole_decides = true,
+       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .has_params = false,
+       .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // two characters typed at the very same place: somebody has to be first, and it is the lower number
   // law together.laws.a_tie_goes_to_the_lower_number (together/laws.slg:233)
-  suite.laws.push_back({"together.laws.a_tie_goes_to_the_lower_number",
-                        []([[maybe_unused]] Gen g) -> Suite::Bound {
+  suite.laws.push_back(
+      {.name = "together.laws.a_tie_goes_to_the_lower_number",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
@@ -1564,16 +1592,16 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-                        {program::rule::together_room_edit, program::rule::together_room_undo,
-                         program::rule::together_room_redo, program::rule::together_room_bring,
-                         program::rule::together_room_bring_again, program::rule::together_room_bring_all},
-                        {program::rule::together_room_edit, program::rule::together_room_undo,
-                         program::rule::together_room_redo, program::rule::together_room_bring,
-                         program::rule::together_room_bring_again, program::rule::together_room_bring_all},
-                        true,
-                        {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
-                        false,
-                        Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
+       .traced = {program::rule::together_room_edit, program::rule::together_room_undo,
+                  program::rule::together_room_redo, program::rule::together_room_bring,
+                  program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .start = {program::rule::together_room_edit, program::rule::together_room_undo,
+                 program::rule::together_room_redo, program::rule::together_room_bring,
+                 program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .whole_decides = true,
+       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .has_params = false,
+       .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
 
   suite.case_fn("together.desk.edit case[0]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = rt::checked(slg_program::together::desk::Desk{.site = 1_i});

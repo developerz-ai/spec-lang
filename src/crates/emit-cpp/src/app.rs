@@ -27,8 +27,9 @@ fn data(g: &Gen<'_>, model: &AppModel) -> Vec<Unit> {
         _ => None,
     };
     let met: BTreeSet<TypeId> = model.types.iter().filter_map(of).collect();
-    let mut h = banner("the program's types");
-    h.push_str("// The records and sums of the app's rules, states and foreign declarations as rt::Data and back: how a library's\n// runtime reads and makes the program's values.\n#pragma once\n\n#include \"rt/data.hpp\"\n#include \"rt/prelude.hpp\"\n");
+    let about = banner("the program's types")
+        + "// The records and sums of the app's rules, states and foreign declarations as rt::Data and back: how a library's\n// runtime reads and makes the program's values.\n";
+    let mut h = String::from("#include \"rt/data.hpp\"\n#include \"rt/prelude.hpp\"\n");
     h.push_str(&of_runtime(model));
     let mut c = banner("the program's types");
     c.push_str("#include \"program/data.hpp\"\n\n");
@@ -118,10 +119,7 @@ fn data(g: &Gen<'_>, model: &AppModel) -> Vec<Unit> {
         let _ = writeln!(h, "{decl}}}  // namespace {ns}");
         let _ = writeln!(c, "}}  // namespace {ns}\n");
     }
-    vec![
-        Unit { path: "include/program/data.hpp".into(), text: h },
-        Unit { path: "src/program/data.cpp".into(), text: c },
-    ]
+    vec![Unit::header("program/data.hpp", &about, &h), Unit { path: "src/program/data.cpp".into(), text: c }]
 }
 
 /// A type of the runtime that a library meets as another, as `rt::Data` and back: its header, what the data is made of,
@@ -391,15 +389,13 @@ fn waits(g: &Gen<'_>, model: &AppModel, w: &Waits) -> String {
 /// `include/program/manifest.hpp` and its source.
 fn manifest(g: &Gen<'_>, model: &AppModel, what: &str) -> Vec<Unit> {
     let lir = g.lir;
-    let mut h = banner(what);
     let waiting = if model.waits.is_some() {
         "// What waits and what falls due, and what the store keeps of it.\nconst rt::meta::Waits& waits();\n"
     } else {
         ""
     };
-    let _ = writeln!(
-        h,
-        "#pragma once\n\n#include \"rt/meta.hpp\"\n\nnamespace program {{\n\n// The app as its libraries' runtimes read it: notes, rules with their parameters and triggers, states.\nconst rt::meta::App& app();\n{waiting}\n}}  // namespace program"
+    let h = format!(
+        "#include \"rt/meta.hpp\"\n\nnamespace program {{\n\n// The app as its libraries' runtimes read it: notes, rules with their parameters and triggers, states.\nconst rt::meta::App& app();\n{waiting}\n}}  // namespace program\n"
     );
 
     let rules: String = model.rules.iter().map(|c| callable(g, model, c)).collect();
@@ -455,7 +451,7 @@ fn manifest(g: &Gen<'_>, model: &AppModel, what: &str) -> Vec<Unit> {
     model.waits.iter().for_each(|w| c.push_str(&waits(g, model, w)));
     c.push_str("}  // namespace program\n");
     vec![
-        Unit { path: "include/program/manifest.hpp".into(), text: h },
+        Unit::header("program/manifest.hpp", &banner(what), &h),
         Unit { path: "src/program/manifest.cpp".into(), text: c },
     ]
 }

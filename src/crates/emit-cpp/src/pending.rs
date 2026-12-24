@@ -3,23 +3,19 @@
 
 use spec_lang_lir::pending::*;
 
+/// One name a line, also where they would fit on one: teams that each print another form do not meet there.
+#[rustfmt::skip]
 pub const PENDING: &[Form] = &[
     budgets,
-    contracts,
     conversions,
     data,
     data_field,
     devices,
-    given_calls,
     large_arrays,
-    law_starts,
-    ledgers,
-    liveness,
     note_values,
     notes,
     operations,
     passes,
     places,
-    planned_faults,
     replicated,
 ];

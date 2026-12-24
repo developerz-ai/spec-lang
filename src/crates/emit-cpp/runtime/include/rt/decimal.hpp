@@ -1,5 +1,6 @@
 // Decimals of a fixed scale, kept as the number of their last unit: `19.90` is `Decimal<2>{1990_i}`.
-#pragma once
+#ifndef RT_DECIMAL_HPP
+#define RT_DECIMAL_HPP
 
 #include <string_view>
 
@@ -51,3 +52,5 @@ Text show(Decimal<Scale> value) {
 }
 
 }  // namespace rt
+
+#endif  // RT_DECIMAL_HPP

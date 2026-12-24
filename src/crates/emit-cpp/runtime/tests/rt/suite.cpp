@@ -117,6 +117,14 @@ void step(const Answer& answer) {
   if (!answer.holds) throw CheckFailed{"the step gave " + answer.reply + ", expected " + answer.wanted};
 }
 
+void make(const Event& event, Thunk<void> call) {
+  const Drawn drawn{event.rule};
+  try {
+    call();
+  } catch (const Unmade&) {
+  }
+}
+
 void report_pass(const std::string& check, const Digest& seen) {
   std::cout << "{\"check\": " << json(check) << ", \"status\": \"pass\", \"digest\": \"" << seen.hex() << "\"}\n";
 }

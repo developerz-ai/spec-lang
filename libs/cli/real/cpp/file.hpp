@@ -1,6 +1,7 @@
 // The `cli` library's runtime for C++ (libs/cli/real/cpp): the store's file. Reading it, replacing it
 // atomically, and the lock held around one rule: flock(2) on `<path>.lock`, tried for up to 30 s with pauses that grow.
-#pragma once
+#ifndef LIB_CLI_FILE_HPP
+#define LIB_CLI_FILE_HPP
 
 #include <chrono>
 #include <cstdint>
@@ -79,3 +80,5 @@ struct Mark {
 bool write_all(int fd, std::string_view bytes);
 
 }  // namespace lib::cli
+
+#endif  // LIB_CLI_FILE_HPP

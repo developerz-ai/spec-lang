@@ -112,7 +112,7 @@ A fence in the colours of the language is a program in every page here: it check
 | `@on(every(..))`, `@on(tick(..))` without a library | yes | world-timers |
 | `@on` a trigger of a library that says when it is due, `daily(3h)`, `cron("0 9 * * 1")` | yes | vocab-jobs-calendar |
 | `{name}` inside a `@why` | refused | E-UNSUPPORTED/why-interpolated |
-| `@pre` `@post`, `result`, `old(..)`; TypeScript and C++ refuse them | yes | contracts |
+| `@pre` `@post`, `result`, `old(..)`; TypeScript refuses them | yes | contracts |
 | `@pre` `@post` of a `task` | refused | E-UNSUPPORTED/contract-on-a-task |
 | `@within(d, over: stop)`, `over: refuse`, on a `task` | yes | world-crash |
 | `@within(d)` on a `task`, which only reports: `test` lists it as stated, since no run here measures a time | yes | world-crash |
@@ -182,7 +182,7 @@ A fence in the colours of the language is a program in every page here: it check
 | `Int[m]` | refused | E-UNSUPPORTED/type-int-unit |
 | `grid[1, 2]`, `(x: 1, y: 2)` | refused | E-UNSUPPORTED/index-several, E-UNSUPPORTED/group-named |
 | `mut` on a parameter of a rule, `mut place` at the call, `ref` into a `machine` body | yes | machine-members, machine-lent, access-flow-lent |
-| `own T` into and out of a `machine` rule, `s.live(T)` in a law; TypeScript and C++ refuse them | yes | machine-own |
+| `own T` into and out of a `machine` rule, `s.live(T)` in a law; TypeScript refuses them | yes | machine-own |
 | **Modules** | | |
 | path is the module, `use`, `pub`, a module owns its `state` | yes | f26-state-ownership, f33-modules-consts |
 | **Tests** | | |
@@ -191,12 +191,12 @@ A fence in the colours of the language is a program in every page here: it check
 | a `law` over `Trace[lines]` of a state: every rule that writes it | yes | laws-of-a-state, vocab-table |
 | `Trace[lines]` that is no parameter of a law or a `fn`; a state in a named set of rules | refused | E-UNSUPPORTED/trace-of-a-state, E-UNSUPPORTED/state-in-a-rule-set |
 | `tasks.drain`, `tasks.dead` | yes | world-retry |
-| `crash`, `net.drop`, `net.duplicate`; TypeScript and C++ refuse a law whose tasks call the outside | yes | world-crash |
+| `crash`, `net.drop`, `net.duplicate`; TypeScript refuses a law whose tasks call the outside | yes | world-crash |
 | a `law` over two traces of the same rules; the engine runs it; the evaluator and the printers run it where nothing happens but calls | yes | laws-over-two-traces, laws-over-two-traces-that-draw |
 | time that passes in a trace, `at` of a step | yes | world-clock, world-timers |
-| `@given` on a law: every trace starts in that world; TypeScript and C++ refuse it | yes | laws-given-a-world, draws-from-a-given |
-| faults that no test lists: a law whose trace has a task that calls out is asked of a lost reply, a lost request, an outage and a crash at each call, and of a start that comes twice; TypeScript and C++ refuse such a law | yes | world-faults |
-| `t.eventually`, `t.within`; `at` of a state of a trace; TypeScript and C++ refuse them | yes | world-liveness |
+| `@given` on a law: every trace starts in that world; TypeScript refuses it | yes | laws-given-a-world, draws-from-a-given |
+| faults that no test lists: a law whose trace has a task that calls out is asked of a lost reply, a lost request, an outage and a crash at each call, and of a start that comes twice; TypeScript refuses such a law | yes | world-faults |
+| `t.eventually`, `t.within`; `at` of a state of a trace; TypeScript refuses them | yes | world-liveness |
 | `t.eventually` in a `fn`, for something made of the steps, or in a law over two traces | refused | E-UNSUPPORTED/liveness-in-a-fn, E-UNSUPPORTED/liveness-of-an-index, E-UNSUPPORTED/liveness-of-two-traces |
 | **Verbs** | | |
 | `test`; with `--watch` again at every save, what is red first | yes | spec-lang test |

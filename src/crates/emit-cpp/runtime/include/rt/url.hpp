@@ -1,5 +1,6 @@
 // An address.
-#pragma once
+#ifndef RT_URL_HPP
+#define RT_URL_HPP
 
 #include <optional>
 #include <string_view>
@@ -34,3 +35,5 @@ Option<Text> query(const Url& url);
 Option<Text> fragment(const Url& url);
 
 }  // namespace rt
+
+#endif  // RT_URL_HPP

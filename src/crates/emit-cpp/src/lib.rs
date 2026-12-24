@@ -6,11 +6,14 @@
 
 mod app;
 mod checks;
+mod contracts;
 mod decls;
 mod drawn;
 mod emit;
 mod family;
+mod given;
 mod headers;
+mod laws;
 mod machine;
 mod names;
 mod patterns;

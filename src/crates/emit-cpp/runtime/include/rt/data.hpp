@@ -1,7 +1,8 @@
 // A value of any declared type as a library's runtime sees it: the shape without the C++ type. An app's
 // generated code turns its own types into Data and back; a library (arguments, a store, a script) works on
 // Data and on the descriptions in rt/meta.hpp, and so knows no program.
-#pragma once
+#ifndef RT_DATA_HPP
+#define RT_DATA_HPP
 
 #include <type_traits>
 #include <utility>
@@ -198,3 +199,5 @@ void from_data(const Data& data, std::tuple<Ts...>& value) {
 }
 
 }  // namespace rt
+
+#endif  // RT_DATA_HPP

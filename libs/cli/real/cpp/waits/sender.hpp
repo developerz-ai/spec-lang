@@ -1,7 +1,8 @@
 // The `cli` library's runtime for C++ (libs/cli/real/cpp): who sends the lines of what waits. They are in the store until
 // they were sent, and one process sends at a time: none is lost, and one comes twice only when its sender is killed
 // between the two.
-#pragma once
+#ifndef LIB_CLI_WAITS_SENDER_HPP
+#define LIB_CLI_WAITS_SENDER_HPP
 
 #include <optional>
 #include <string>
@@ -40,3 +41,5 @@ class Sender {
 void say(const std::vector<std::string>& lines);
 
 }  // namespace lib::cli::waits
+
+#endif  // LIB_CLI_WAITS_SENDER_HPP

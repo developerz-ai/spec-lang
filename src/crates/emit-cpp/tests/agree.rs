@@ -1,5 +1,5 @@
-//! A few programs of the corpus, and one of `tests/programs`, printed as one batch project: every check ends in C++ as it does in the LIR's
-//! evaluator, whole and in shards. It needs `cmake` and `c++`, as every printed project does.
+//! A few programs of the corpus and those of `tests/programs`, printed as one batch project: every check ends in C++ as
+//! it does in the LIR's evaluator, whole and in shards. It needs `cmake` and `c++`, as every printed project does.
 
 #![allow(clippy::panic, clippy::expect_used)]
 
@@ -30,7 +30,8 @@ fn programs() -> Vec<(String, Lir)> {
         spec_lang_lir::lower(&program).unwrap_or_else(|ds| panic!("{ds:?}"))
     };
     let corpus = PROGRAMS.iter().map(|name| (*name, own.join("../../corpus").join(name)));
-    let all = corpus.chain(["caused", "left-out"].map(|name| (name, own.join("tests/programs").join(name))));
+    let all =
+        corpus.chain(["caused", "left-out", "no-start"].map(|name| (name, own.join("tests/programs").join(name))));
     all.map(|(name, dir)| (name.to_string(), lowered(&dir))).collect()
 }
 

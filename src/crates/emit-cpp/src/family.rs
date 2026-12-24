@@ -7,6 +7,8 @@ use spec_lang_lir::{DTy, LTy, Lir, Prim};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Family {
+    /// What comes after the traces of a law.
+    Ahead,
     Array,
     Bytes,
     Chance,
@@ -24,10 +26,15 @@ pub enum Family {
     Id,
     Interval,
     Memo,
+    Moment,
     Outcome,
+    /// What a trace hands on of what somebody owns.
+    Owned,
     /// The two runs of a law over two traces.
     Pair,
     Pattern,
+    /// The traces whose faults are planned.
+    Planned,
     Quantity,
     Rate,
     Rounding,
@@ -42,6 +49,7 @@ pub enum Family {
 
 impl Family {
     pub const ALL: &'static [Family] = &[
+        Family::Ahead,
         Family::Array,
         Family::Bytes,
         Family::Chance,
@@ -59,9 +67,12 @@ impl Family {
         Family::Id,
         Family::Interval,
         Family::Memo,
+        Family::Moment,
         Family::Outcome,
+        Family::Owned,
         Family::Pair,
         Family::Pattern,
+        Family::Planned,
         Family::Quantity,
         Family::Rate,
         Family::Rounding,
@@ -138,6 +149,7 @@ impl Family {
             | Prim::IntLeadingZeros
             | Prim::IntCountOnes => Family::Word,
             Prim::ArrayIndex | Prim::ArrayFill | Prim::ArrayList => Family::Array,
+            Prim::WorldAt => Family::Moment,
             _ => return None,
         })
     }
@@ -157,6 +169,9 @@ impl Family {
             Family::Task => &[Family::Outcome, Family::Time, Family::World],
             Family::Chance => &[Family::Id, Family::Time, Family::Token, Family::World],
             Family::Choice => &[Family::Time, Family::World],
+            Family::Moment => &[Family::Time],
+            Family::Planned => &[Family::Choice, Family::Outcome, Family::Task, Family::Time, Family::World],
+            Family::Ahead => &[Family::Choice, Family::Moment, Family::Time, Family::World],
             _ => &[],
         }
     }
@@ -199,6 +214,7 @@ impl Family {
             };
         }
         match self {
+            Family::Ahead => files!("ahead", tests, source),
             Family::Array => files!("array"),
             Family::Bytes => files!("bytes", source),
             Family::Chance => files!("chance", source),
@@ -216,9 +232,12 @@ impl Family {
             Family::Id => files!("id"),
             Family::Interval => files!("interval"),
             Family::Memo => files!("memo"),
+            Family::Moment => files!("moment"),
             Family::Outcome => files!("outcome"),
+            Family::Owned => files!("owned", tests),
             Family::Pair => files!("pair", tests),
             Family::Pattern => files!("pattern", source),
+            Family::Planned => files!("planned", tests, source),
             Family::Quantity => files!("quantity", source),
             Family::Rate => files!("rate", source),
             Family::Rounding => files!("rounding", source),

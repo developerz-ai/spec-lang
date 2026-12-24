@@ -1,7 +1,8 @@
 // The `cli` library's runtime for C++ (libs/cli/real/cpp): the `out` handler of an app. A rule's lines wait
 // here until the rule commits; a refused rule takes its lines back with its writes, because the machine
 // restores the handler it copied before the rule.
-#pragma once
+#ifndef LIB_CLI_OUT_HPP
+#define LIB_CLI_OUT_HPP
 
 #include <memory>
 #include <string>
@@ -31,3 +32,5 @@ std::vector<std::string> take_lines(program::Machine& machine);
 std::string text_of(const std::vector<std::string>& lines);
 
 }  // namespace lib::cli
+
+#endif  // LIB_CLI_OUT_HPP

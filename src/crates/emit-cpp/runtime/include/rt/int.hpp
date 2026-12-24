@@ -1,6 +1,7 @@
 // The exact Int of spec-lang, as a checked 128-bit integer: every operation whose exact result leaves
 // -2^127 .. 2^127 - 1 stops with E-RUNTIME instead of wrapping.
-#pragma once
+#ifndef RT_INT_HPP
+#define RT_INT_HPP
 
 #include <compare>
 #include <concepts>
@@ -105,3 +106,5 @@ Int clamp(Int value, Int lo, Int hi);
 std::string to_string(Int n);
 
 }  // namespace rt
+
+#endif  // RT_INT_HPP

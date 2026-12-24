@@ -1,6 +1,7 @@
 // The `cli` library's runtime for C++ (libs/cli/real/cpp): the store of an app in which something waits. The app's states as
 // in any store, then the kernel's under one key.
-#pragma once
+#ifndef LIB_CLI_WAITS_FORM_HPP
+#define LIB_CLI_WAITS_FORM_HPP
 
 #include <optional>
 #include <string>
@@ -18,3 +19,5 @@ std::optional<std::string> beside(const App& app, Held& held);
 void load(const App& app, Held& held, const std::string& bytes);
 
 }  // namespace lib::cli::waits
+
+#endif  // LIB_CLI_WAITS_FORM_HPP

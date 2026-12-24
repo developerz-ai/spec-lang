@@ -1,7 +1,9 @@
 // Tasks: a pass over a run goes through the body of its task from the beginning, and a step that the run's journal has
 // is not made again.
-#pragma once
+#ifndef RT_TASK_HPP
+#define RT_TASK_HPP
 
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <tuple>
@@ -52,6 +54,8 @@ class Task {
   // The arguments of the run with this key, and when its attempt began.
   virtual std::optional<Args> args(const Tasks& ctx, const Dyn& key) const = 0;
   virtual std::optional<Time> since(const Tasks& ctx, const Dyn& key) const = 0;
+  // Whether a run of it is under way: one that has not ended, whether it sleeps or not.
+  virtual bool lives(const Tasks& ctx) const = 0;
   // Its attempt begins now.
   virtual void begin(Tasks& ctx, const Dyn& key) const = 0;
   // What its journal has at a path, and what it has there from now on.
@@ -208,6 +212,10 @@ class TaskOf final : public Task {
   std::optional<Time> since(const Tasks& ctx, const Dyn& key) const override {
     const Run* found = run(ctx, key);
     return found != nullptr && found->began.has_value() ? std::optional{*found->began} : std::nullopt;
+  }
+  bool lives(const Tasks& ctx) const override {
+    const auto& runs = static_cast<const M&>(ctx).kernel.*Runs;
+    return std::ranges::any_of(runs, [](const auto& entry) { return entry.second.end.alt.index() == 0; });
   }
   void begin(Tasks& ctx, const Dyn& key) const override {
     Began(of(ctx), key.as<Key>());
@@ -395,3 +403,5 @@ detail::Gave<M, Site> race(M& ctx, std::optional<Time> timeout, const Fs&... bra
 }
 
 }  // namespace rt
+
+#endif  // RT_TASK_HPP

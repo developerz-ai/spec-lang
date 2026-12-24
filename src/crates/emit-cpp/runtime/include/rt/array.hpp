@@ -1,5 +1,6 @@
 // The primitives on `Array[T, n]`.
-#pragma once
+#ifndef RT_ARRAY_HPP
+#define RT_ARRAY_HPP
 
 #include "rt/collections.hpp"
 
@@ -31,3 +32,5 @@ List<T> list(const Array<T, n>& xs) {
 }
 
 }  // namespace rt
+
+#endif  // RT_ARRAY_HPP

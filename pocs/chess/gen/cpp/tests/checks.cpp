@@ -51,7 +51,9 @@ struct Typed {
   std::vector<rt::Int> of_30 = {};
 };
 
-using Suite = rt::test::Suite<Machine, World, Typed>;
+// The part of the suite that every program has, and all of this one's.
+using Checks = rt::test::Suite<Machine, World, Typed>;
+using Suite = Checks;
 using Gen = rt::test::Gen<Typed>;
 using Mentions = rt::test::Mentions<Typed>;
 using Seen = rt::test::Seen<Typed>;
@@ -1145,20 +1147,27 @@ void run(const rt::test::Config& config) {
     see_10(world.past, seen);
     see_11(world.claimed, seen);
   };
-  suite.rules[program::rule::chess_tests_walk_begin] = {[]([[maybe_unused]] Gen g) {
+  suite.rules[program::rule::chess_tests_walk_begin] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::chess_tests_walk_begin, {rt::Dyn{draw_0(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::chess::tests::walk::begin(ctx, e.args.at(0).as<rt::Int>()); });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) { see_8(e.args.at(0).as<rt::Int>(), seen); }};
-  suite.rules[program::rule::chess_tests_walk_step] = {[]([[maybe_unused]] Gen g) {
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+    see_8(e.args.at(0).as<rt::Int>(), seen);
+  }};
+  suite.rules[program::rule::chess_tests_walk_step] = {
+      .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
     return rt::Event{program::rule::chess_tests_walk_step, {rt::Dyn{draw_1(g)}}};
-  }, [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
+  }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::chess::tests::walk::step(ctx, e.args.at(0).as<rt::Int>()); });
-  }, []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) { see_9(e.args.at(0).as<rt::Int>(), seen); }};
+  }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
+    see_9(e.args.at(0).as<rt::Int>(), seen);
+  }};
   // that no move leaves its own side in check is the type of `current` already: in a `Lawful` position the side that is not to move is not in check
   // law chess.laws.an_ended_game_takes_no_move (chess/laws.slg:25)
-  suite.laws.push_back({"chess.laws.an_ended_game_takes_no_move",
-                        []([[maybe_unused]] Gen g) -> Suite::Bound {
+  suite.laws.push_back(
+      {.name = "chess.laws.an_ended_game_takes_no_move",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
@@ -1170,16 +1179,16 @@ void run(const rt::test::Config& config) {
       });
     }};
   },
-                        {program::rule::chess_tests_walk_begin, program::rule::chess_tests_walk_step},
-                        {program::rule::chess_tests_walk_begin, program::rule::chess_tests_walk_step},
-                        true,
-                        {},
-                        false,
-                        Mentions{{{-2_i, -1_i, 0_i,  1_i,  2_i,  3_i,  4_i,  5_i,  6_i,  7_i,  8_i,  9_i,   10_i,
-                                   12_i, 16_i, 56_i, 57_i, 58_i, 59_i, 60_i, 61_i, 62_i, 63_i, 64_i, 150_i, 255_i},
-                                  {" "s, "-"s, "/"s, "1"s, "11111111"s, "B"s, "K"s, "N"s, "P"s, "Q"s, "R"s, "abcdefgh"s,
-                                   "b"s, "k"s, "q"s, "w"s}},
-                                 [](Seen& seen) {
+       .traced = {program::rule::chess_tests_walk_begin, program::rule::chess_tests_walk_step},
+       .start = {program::rule::chess_tests_walk_begin, program::rule::chess_tests_walk_step},
+       .whole_decides = true,
+       .starts_under = {},
+       .has_params = false,
+       .mentions = Mentions{{{-2_i, -1_i, 0_i,  1_i,  2_i,  3_i,  4_i,  5_i,  6_i,  7_i,  8_i,  9_i,   10_i,
+                              12_i, 16_i, 56_i, 57_i, 58_i, 59_i, 60_i, 61_i, 62_i, 63_i, 64_i, 150_i, 255_i},
+                             {" "s, "-"s, "/"s, "1"s, "11111111"s, "B"s, "K"s, "N"s, "P"s, "Q"s, "R"s, "abcdefgh"s,
+                              "b"s, "k"s, "q"s, "w"s}},
+                            [](Seen& seen) {
     see_0(slg_program::chess::board::straight_steps, seen);
     see_0(slg_program::chess::board::diagonal_steps, seen);
     see_0(slg_program::chess::board::knight_steps, seen);

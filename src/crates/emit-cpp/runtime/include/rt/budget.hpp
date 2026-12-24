@@ -1,7 +1,8 @@
 // A program that does not end stops with E-RUNTIME. Two counts, per thread: nested calls of functions that can
 // reach themselves, which would run the stack out, and `while` turns with those same calls, which would run for
 // ever. Generated code counts only there: everything else a program does is finite in its data.
-#pragma once
+#ifndef RT_BUDGET_HPP
+#define RT_BUDGET_HPP
 
 #include <cstdint>
 #include <functional>
@@ -53,3 +54,5 @@ class Call {
 };
 
 }  // namespace rt
+
+#endif  // RT_BUDGET_HPP

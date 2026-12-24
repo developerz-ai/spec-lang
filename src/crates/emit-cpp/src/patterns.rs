@@ -19,8 +19,7 @@ pub fn patterns(lir: &Lir) -> Vec<Unit> {
         return Vec::new();
     }
     let what = "the program's text patterns";
-    let mut h = banner(what);
-    h.push_str("#pragma once\n\n#include \"rt/pattern.hpp\"\n\nnamespace program {\n\n");
+    let mut h = String::from("#include \"rt/pattern.hpp\"\n\nnamespace program {\n\n");
     let mut c = banner(what);
     let _ = writeln!(
         c,
@@ -36,7 +35,7 @@ pub fn patterns(lir: &Lir) -> Vec<Unit> {
     }
     h.push_str("\n}  // namespace program\n");
     let _ = writeln!(c, "}}  // namespace\n\n{defined}\n}}  // namespace program");
-    vec![Unit { path: format!("include/{HEADER}"), text: h }, Unit { path: "src/program/patterns.cpp".into(), text: c }]
+    vec![Unit::header(HEADER, &banner(what), &h), Unit { path: "src/program/patterns.cpp".into(), text: c }]
 }
 
 /// The draws of a type whose values are what the claim leaves of all texts, as the statements of a function; `None` for

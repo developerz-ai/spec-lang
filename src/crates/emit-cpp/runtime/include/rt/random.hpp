@@ -1,5 +1,6 @@
 // The numbers of a seed, those of `spec-lang test`: SplitMix64.
-#pragma once
+#ifndef RT_RANDOM_HPP
+#define RT_RANDOM_HPP
 
 #include <cstdint>
 
@@ -51,3 +52,5 @@ class Rng {
 };
 
 }  // namespace rt
+
+#endif  // RT_RANDOM_HPP

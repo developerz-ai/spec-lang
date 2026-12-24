@@ -1,6 +1,7 @@
 // The C++ printer's runtime, the same in every project `spec-lang build` prints. Do not edit.
 // The six ways from an exact number to a whole one.
-#pragma once
+#ifndef RT_ROUNDING_HPP
+#define RT_ROUNDING_HPP
 
 #include "rt/collections.hpp"
 #include "rt/value.hpp"
@@ -32,3 +33,5 @@ Int rounded(bool negative, uint128 whole, uint128 rest, uint128 of, Rounding how
 }  // namespace detail
 
 }  // namespace rt
+
+#endif  // RT_ROUNDING_HPP

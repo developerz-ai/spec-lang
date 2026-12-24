@@ -1,6 +1,7 @@
 // The C++ printer's runtime, the same in every project `spec-lang build` prints. Do not edit.
 // Lengths of time and moments, in whole nanoseconds.
-#pragma once
+#ifndef RT_TIME_HPP
+#define RT_TIME_HPP
 
 #include <optional>
 #include <string_view>
@@ -55,3 +56,5 @@ constexpr Time operator""_d(const char* digits) {
 }  // namespace literals
 
 }  // namespace rt
+
+#endif  // RT_TIME_HPP

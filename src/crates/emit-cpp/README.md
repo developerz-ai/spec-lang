@@ -9,7 +9,7 @@ Lir ──decls.rs────> include/<module>.hpp + src/<module>.cpp   types,
     ──machine.rs──> program/machine    World (every state), one class per handler and its pretend, Machine
                     program/waits      what the runtime asks of a program in which something waits
                     program/foreign    one function per `foreign` symbol: blocked for tests, bound to lib::<library> for an app
-    ──checks.rs───> tests/checks.cpp   every check, the generators of its properties and laws; seen.rs: what a draw takes again
+    ──checks.rs───> tests/checks.cpp   every check and its generators; given.rs: where it starts; laws.rs: what a trace is made of; seen.rs: what a draw takes again
     ──app.rs──────> program/data       every record and sum as rt::Data and back
                     program/manifest   the app as rt::meta::App: notes, rules, parameters, triggers, states, laws of one world
                     lib/<library>/     libs/<library>/real/cpp/, as its runtime.conf says
@@ -20,7 +20,7 @@ Lir ──decls.rs────> include/<module>.hpp + src/<module>.cpp   types,
 |---|---|
 | `tests` | one program's checks as a project of its own, formatted |
 | `app` | an app with its libraries' runtimes, its manifest and its checks, formatted |
-| `batch` | many programs' checks as one project for the judge: `rt` is one static library and one precompiled header for all; not formatted, only a compiler reads it |
+| `batch` | many programs' checks as one project for the judge: `rt` is one static library and one precompiled header for all, and a program is one unit (`UNITY_BUILD`); not formatted, only a compiler reads it |
 
 | File | Does |
 |---|---|
@@ -28,13 +28,14 @@ Lir ──decls.rs────> include/<module>.hpp + src/<module>.cpp   types,
 | `src/family.rs` | which parts of the runtime a file includes and a project carries |
 | `src/pending.rs` | the forms that are refused by name |
 | `src/drawn.rs` | what the checks draw: the types that are refused by name, and which kinds of number, of which each has a pool of known ones |
+| `src/contracts.rs` | `@pre`, `@post` and `old(..)` of a function or a rule |
 | `src/waits.rs` | `program/waits.cpp`: which state, function or rule of the kernel has which part; what a call from outside every rule is, by a test or by a task |
 | `src/names.rs` | every C++ name once, before anything is printed: two declared names never meet, whatever C++ or the runtime keeps for itself |
 | `src/decls.rs` | a module's declarations and their definitions; a type that holds itself keeps that field in `rt::Box` |
 | `src/headers.rs` | what stands in which header, in an order C++ accepts. Modules whose headers would include each other have one for all of them: `boxes.Box[Thing]` holds what `shop` declares, and `shop` a function that gives one |
 | `src/project.rs` | the runtime's files, CMake, scripts, `clang-format`: one process per 64 KiB of C++, at most one per core, and none for a unit whose layout an earlier build kept (`Printer::keeping`) |
 | `runtime/include/rt` | `Int`, `Text` by code point, `Option`, ordered `Set` and `Map` (`std::set`, `std::map` over `<=>`), `show`, failures, traces, `Atomic`, the budget |
-| `runtime/tests/rt` | the test runner, the digest, and the engine's draws that need no type of the program (`draw`; `draw_time`, `draw_date`, `draw_url`, `draw_pattern`, `draw_amount` and `draw_float` for the programs whose checks draw such values; `choice` for the traces of one in which something waits) |
+| `runtime/tests/rt` | the test runner, the digest, and the engine's draws that need no type of the program (`draw`; `draw_time`, `draw_date`, `draw_url`, `draw_pattern`, `draw_amount` and `draw_float` for the programs whose checks draw such values; `choice` for the traces of one in which something waits, `ahead` for what comes after them, `planned` for the faults nobody lists, `pair` for laws over two of them, `owned` for what they hand on) |
 | `runtime/test` | the runtime's own test, printed nowhere |
 
 What an expression can do (fail, stop, read or write a state) comes from `lir::facts`; names, provenance, the manifest's model and the libraries' runtimes come from [`emit`](../emit/README.md).
@@ -50,6 +51,7 @@ What an expression can do (fail, stop, read or write a state) comes from `lir::f
 | `Array[T, n]` | `rt::Array<T, n>`, which is `std::array`: its items lie in the value itself. A `list.*` reads a copy of them as a `rt::List`. One of more than 64KiB is refused, for a local of it lies on the stack |
 | `Float` | a `double` with one NaN and one zero, ordered by `std::strong_order`; its digits are `std::to_chars`'s. A project with one is compiled with `-ffp-contract=off`, so no product and sum are fused |
 | a decimal nobody has rounded | `rt::Exact`, a reduced fraction; what stands between two of them has 256 bits |
+| `@pre`, `@post` | `rt::owes(from != to, "shop.pay: from != to")` between the access and the edges of a rule and its guards, `rt::promises(..)` of the local `result` behind the body; one that fails is false. `old(e)` is a copy named before the body. Both stop, which no `else` handles; a call that a trace draws and that its own `@pre` rules out is not made (`rt::Drawn`) |
 | a language failure, a stop | the exceptions `rt::Failure` and `rt::Stop`; only the first is ever handled |
 | left to right | arguments that could be told apart by their order are named first, each on its own line |
 | a rule is atomic | `const auto rule = ctx.atomic();`, an RAII guard over an undo log: each write first keeps what puts the old value back, and a guard left by an exception runs those entries, newest first. Past 64 entries a rule keeps the states it still writes whole. A rule that cannot fail after a write has no guard |
@@ -65,7 +67,12 @@ What an expression can do (fail, stop, read or write a state) comes from `lir::f
 | a run of a check | from one seed: `rt::Between` has the order in which things overtake each other, the faults a test asked for, and what a trace has seen. A trace of a program in which something waits draws each step among calls, passing time, faults and crashes |
 | a pattern | what it asks, joined by `&&`, then the names it binds: a name written twice compares the two parts. An error is asked by its name, and its data is read at the types of the record of that name. A `match` on an `enum class` is a `switch` |
 | a default | a C++ default when it reads no other parameter; otherwise it is written at the call, after the arguments given. One that leaves itself out in a call, or that its header would need itself for, is a function: `steps_below(n)` |
-| `@given(a, b)` | `suite.starts_from(ctx, ..)` for the first test, `suite.joins(..)` for one behind another item: what it changed is put over the world that stands by a rule of the kernel, whose refusal is `E-WORLD` |
+| `@given(a, b)` | `suite.starts_from(ctx, ..)` for the first test, `suite.joins(..)` for one behind another item: what it changed is put over the world that stands by a rule of the kernel, whose refusal is `E-WORLD`. Of a law it is the `.given` of its `LawDef`: it is built again for each trace, from the ends of tests that are kept |
+| `t.eventually(p)`, `t.within(d, p)` | `rt::comes(t, s.after.moment, d, p)`: each world has an `rt::Moment`, when it was and which one it is, that `==` and `show` pass over. Behind its last step `AheadSuite` watches what still happens and keeps it as `t.tail`; what neither shows is thrown as `rt::Open`, which only the judge of the law catches |
+| planned faults | `PlannedSuite`: after the drawn traces of a law, those of an `rt::Plan`, which says for each call to the outside how it ends |
+| an owned value | its type's ledger is a state of `World`, `live_slot`, in no digest. `.draw` of a rule takes such an argument from there, and `.callable` says whether there are enough |
+| a header | read once by a macro of its own, `SLG_todo_board_HPP`, and never by `#pragma once`: after a change of a comment ccache can answer with the old precompiled header, and GCC, which knows a once-only file by its bytes, then reads it twice |
+| a pretend that reads the clock | its operation has the machine as its first parameter, in every class of that handler |
 
 ## Run it
 
@@ -76,7 +83,7 @@ bin/corpus --target cpp                # the judge
 ../bin/test emit-cpp                   # needs clang-format, cmake and c++
 ```
 
-`tests/values.rs` prints a program of every line of `lir/vectors/values.tsv`, on parameters and on literals, and of the programs of `lir::values`, and runs it. `tests/agree.rs` runs programs of the corpus against the LIR's evaluator; `tests/world.rs` prints the programs of [`lir/vectors/world`](../lir/README.md): every digest is the model's, and past the first trace the evaluator's; `tests/runtime.rs` builds `runtime/test` with every warning an error and runs it under the address and undefined behaviour sanitizers; `tests/compilers.rs` gives a printed app to Clang.
+`tests/values.rs` prints a program of every line of `lir/vectors/values.tsv`, on parameters and on literals, and of the programs of `lir::values`, and runs it. `tests/agree.rs` runs programs of the corpus against the LIR's evaluator; `tests/world.rs` prints the programs of [`lir/vectors/world`](../lir/README.md): every digest is the model's, and past the first trace the evaluator's; `tests/runtime.rs` builds `runtime/test` with every warning an error and runs it under the address and undefined behaviour sanitizers; `tests/compilers.rs` gives a printed app to Clang. What `values`, `agree` and `world` print is built in one project, so its runtime is compiled once.
 
 ## Measured
 
@@ -97,15 +104,22 @@ Building an app, `SkyhopCpp` with its libraries, checks and tests: everything bu
 | the app's `build/checks`, median of three | 2.14 s | 2.46 s |
 | the 1,000,000 idle ticks, median of seven | 1.31 s | 1.36 s |
 
+The judge's batch, one unit for each program instead of one for each of its files. Method: `bin/corpus --target cpp --times --shard 2/8`, 22 programs, processor seconds, one run each on GitHub's machines. The two machines count as equally fast, for they ran the same checks in 6.4 s and 6.3 s; the third may not be.
+
+| What | Units by file, `-O1` | Units by program, `-O1` | Units by program, `-O0` |
+|---|---|---|---|
+| building | 102.0 s | 76.8 s | 78.0 s |
+| running | 6.4 s | 6.3 s | 37.8 s |
+
 The ticks gain little from the undo log: the platformer's world is one small level, so copying it was a few percent of the instructions (`valgrind --tool=callgrind`, 5,000 ticks), and nearly all of the gain is `rt::claim`, whose passing side is inline. The last row is what the log is for: a rule costs what it writes, not what the world holds.
 
 | What | Lines (`wc -l`) |
 |---|---|
-| this printer, `src/` | 8,068 |
-| runtime (`runtime/include`, `runtime/src`) | 5,068 |
-| test runner (`runtime/tests`) | 1,782 |
+| this printer, `src/` | 8,706 |
+| runtime (`runtime/include`, `runtime/src`) | 5,869 |
+| test runner (`runtime/tests`) | 2,903 |
 
-`bin/corpus --target cpp --force`: 58 of 58 programs, 1,444 checks, agree with the engine, digests included.
+`bin/corpus --target cpp`, the leg `corpus-cpp` of the gate: each program of the corpus, the libraries and the POCs agrees with the engine, digests included, or has a line `cpp` in its `refused`.
 
 A hundred lambdas with blocks inside each other, and a hundred matches, print in 3.5 s together in a debug build (`tests/print.rs`). `LambdaBodyIndentation: OuterScope` in the style is what `clang-format` needs for that: without it 12 levels took over 7 s.
 
@@ -129,7 +143,7 @@ A hundred lambdas with blocks inside each other, and a hundred matches, print in
 - A claim is checked again wherever the LIR says so, also where a value has just been checked: nothing is proved and dropped.
 - `Text.lower` uses tables taken from the Rust standard library of the toolchain that printed the project, so it lowers as `spec-lang test` does and no better.
 - A lambda that is kept (returned, stored) and reaches a state is printed only inside a body whose machine is named `ctx`; another shape is `E-UNSUPPORTED`.
-- Of what waits, the judge sees all but a crash and a call that is lost or comes twice: the lowering of the source still refuses those, and the vectors alone hold them.
+- An empty collection of one type is no value of another here, as it is for the engine: a law with planned faults is `E-UNSUPPORTED` when its task takes a collection of another type than a parameter of the law.
 - A pattern into the data of an error is `E-UNSUPPORTED` when it does not say of which type a part is, no record of its module is called so, and those of others disagree.
 - The printed checks run on one thread per process; `--shard` splits them. Every gate builds with GCC. Clang 22 takes the checks of every corpus program and both POCs' apps without a warning (`-fsyntax-only`: nothing it built was run); `tests/compilers.rs` keeps the to-do app so, where there is a `clang++`. The generated project needs CMake 3.28, GCC with C++23, POSIX threads, and `clang-format` for its gate; the printer itself needs `clang-format` on the path for `tests` and `app`, and fails with a load error without it.
 - An app's parameters and results must be plain data to cross to a library (`rt::Data`); a rule taking a function is refused in an app.
