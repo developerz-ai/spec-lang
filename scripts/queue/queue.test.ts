@@ -17,8 +17,8 @@ afterAll(() => rmSync(all, { recursive: true, force: true }));
 /**
  * Two spaces are a layout to mend. BAD is red, UGLY already in the quick part, ONE and TWO only together; EARLY is red as a
  * lint is, by the file's name in the log alone; WRONG is red in the program of the corpus it is of. SLOW takes for ever, STOP
- * ends without an answer, as LEFT and RIGHT do together, which do not compile. Leg far is asked for changes of far.txt only,
- * or when nobody says what changes. A number in the queue's file `hold` keeps that run, counted from 1, and all after it
+ * ends without an answer, as LEFT and RIGHT do together, which do not compile. Leg far reads near.txt too, and a landing asks
+ * it for changes of far.txt only, or when nobody says what changes. A number in the queue's file `hold` keeps that run, counted from 1, and all after it
  * from going on. LITTER is a test that writes into the repository, a new file and one that is there.
  */
 const CHECK = `
@@ -71,11 +71,11 @@ const legs = {
   early: () => ({ red: word("EARLY").length > 0, failed: [], says: word("EARLY").map((f) => f + ":1: a layout") }),
   toy: () => ({ failed: [...word("BAD").map((f) => "bad " + f), ...together, ...ugly] }),
   corpus: () => ({ failed: wrong.map((p) => p + " on cpp"), says: ["longest runs: every program there is"] }),
-  far: () => ({ red: word("FAR").includes("far.txt"), failed: [] }),
+  far: () => ({ red: word("FAR").some((f) => ["far.txt", "near.txt"].includes(f)), failed: [] }),
 };
 if (values.quick) for (const l of ["early", "corpus", "far"]) delete legs[l];
 if (values.quick) legs.toy = () => ({ failed: ugly });
-if (changed && !changed.includes("far.txt")) delete legs.far;
+if (values.landing && changed && !changed.includes("far.txt")) delete legs.far;
 const known = values.known && JSON.parse(readFileSync(values.known, "utf8"));
 const [asked, red] = [[], []];
 mkdirSync("tmp", { recursive: true });
@@ -766,6 +766,13 @@ describe("one run", () => {
     const answers = await together({ a: { "a.txt": "a\n" }, b: { "far.txt": "FAR\n" } });
     expect([answers.a?.code, answers.b?.code]).toEqual([0, 1]);
     expect(says(answers)).not.toContain("each runs alone");
+  });
+
+  it("does not tell the one whose files alone ask for the leg, where another has made it red", async () => {
+    const answers = await together({ b: { "far.txt": "fine\n" }, near: { "near.txt": "FAR\n" } });
+    expect([answers.b?.code, answers.near?.code]).toEqual([0, 1]);
+    expect(answers.near?.out).toContain("green without it:\n  far");
+    expect(says(answers).match(/without .*\?/g)).toEqual(["without b?", "without near?"]);
   });
 
   it("asks first the one whose program the judge names", async () => {

@@ -13,7 +13,7 @@ import { alive, lock, nameOf, tryLock } from "../lib/lock.ts";
 import { tidy } from "../tidy.ts";
 import { type Copy, readCopy, writeCopy } from "./copy.ts";
 import { type Git, makeRepository, withoutGit } from "./git.ts";
-import { farness, isGreenIn, type Known, legOf, names, type Result, refusal, STOPPED } from "./red.ts";
+import { farness, isGreenIn, type Known, names, type Result, refusal, STOPPED } from "./red.ts";
 
 /**
  * What a copy hands in, from `folder`. `undo`: it means to take back what others landed. `alone`: it was in a run that was
@@ -530,6 +530,8 @@ export class Queue {
   ): Promise<{ members: Member[]; result: Result } | undefined> {
     const far = farness(added, red);
     const legs = red.map((r) => r.leg).filter((leg) => leg !== STOPPED);
+    // By name, and not only where a landing asks for it: what a leg reads is more than that, and any of them may have changed it.
+    const again = legs.length > 0 ? legs : ["--landing"];
     for (const suspect of members.toSorted((a, b) => far(this.changes(a)) - far(this.changes(b)))) {
       const { name } = suspect.ticket;
       const others = members.filter((m) => m !== suspect).map((m) => m.ticket);
@@ -537,10 +539,9 @@ export class Queue {
       // Whoever is in a run stays in it while it is searched: with two left out, what is green says nothing about one of them.
       if (rest.length < others.length) continue;
       this.say(`without ${name}?`);
-      const now = await this.check(rest, head, [...legs, "--landing", "--fix"]);
+      const now = await this.check(rest, head, [...again, "--fix"]);
       if (now.red.some((r) => r.leg === STOPPED)) continue;
-      // A leg that nobody else's files ask for is not asked again, and was its own.
-      const its = added.filter((name) => !now.asked.includes(legOf(name)) || isGreenIn(now, name));
+      const its = added.filter((name) => name === STOPPED || isGreenIn(now, name));
       if (its.length === 0) continue;
       this.answer(suspect.ticket, { landed: false, says: `${refusal(its, red)}\nWithout your copy these are green.` });
       return { members: rest, result: this.newly(now).length > 0 ? now : await this.whole(head, rest) };

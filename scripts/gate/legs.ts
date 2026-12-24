@@ -412,7 +412,8 @@ export const LEGS: Leg[] = [
   ),
   tests("engine", ["types", "check", "engine", "testing"], PROGRAMS, [], 60),
   tests("lir", ["lir"], [...PROGRAMS, GOLDEN, "pocs/*/{src,libs}/**"], [], 200, 2),
-  { ...tests("proof", ["proof", "prove"], PROGRAMS, [], 45), landing: ["src/crates/{proof,prove,wire}/**"] },
+  // Its tables have a row for every program of the corpus.
+  { ...tests("proof", ["proof", "prove"], PROGRAMS, [], 45), landing: ["src/crates/{proof,prove,wire}/**", "src/corpus/**"] },
   // `emit` is what the printers share: with one of them, for its own tests take no second.
   printer("rust", ["emit-rust"], [], 80),
   printer("ts", ["emit", "emit-ts"], [], 65),
