@@ -11,14 +11,16 @@ type Answer = { id: number; head_branch: string; head_sha: string; status: strin
 
 /** What another try may mend: GitHub or the way to it, not the question. */
 const PASSING = /HTTP (5\d\d|429)|time(d )?out|connect|reset|EOF|TLS/i;
+/** And of a run whose number GitHub has given itself: it may not find one that began a moment ago. */
+const PASSING_OF_RUN = new RegExp(`HTTP 404|${PASSING.source}`, "i");
 
 /** Reads an answer; a try lasts minutes and asks often, so one request that gets lost does not end it. */
-async function read<T>(path: string): Promise<T> {
+async function read<T>(path: string, passing = PASSING): Promise<T> {
   for (let left = 3; ; left--) {
     try {
       return JSON.parse(await ask("api", path)) as T;
     } catch (e) {
-      if (left === 0 || !PASSING.test((e as Error).message)) throw e;
+      if (left === 0 || !passing.test((e as Error).message)) throw e;
       await Bun.sleep(POLL_MS);
     }
   }
@@ -38,11 +40,12 @@ export async function runs(workflow: Workflow = "ci.yml"): Promise<Run[]> {
   return (await read<{ workflow_runs: Answer[] }>(`${at(workflow)}/runs?per_page=50`)).workflow_runs.map(asRun);
 }
 
-export const runOf = async (id: number): Promise<Run> => asRun(await read<Answer>(`repos/{owner}/{repo}/actions/runs/${id}`));
+export const runOf = async (id: number): Promise<Run> =>
+  asRun(await read<Answer>(`repos/{owner}/{repo}/actions/runs/${id}`, PASSING_OF_RUN));
 
 export async function jobs(run: number, repo = "{owner}/{repo}"): Promise<Job[]> {
   type Raw = { id: number; name: string; status: string; conclusion: string | null; created_at: string; html_url: string };
-  const answer = await read<{ jobs: Raw[] }>(`repos/${repo}/actions/runs/${run}/jobs?per_page=100`);
+  const answer = await read<{ jobs: Raw[] }>(`repos/${repo}/actions/runs/${run}/jobs?per_page=100`, PASSING_OF_RUN);
   return answer.jobs.map((j) => ({ ...j, since: Date.parse(j.created_at), url: j.html_url }));
 }
 

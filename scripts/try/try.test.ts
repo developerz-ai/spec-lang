@@ -22,6 +22,8 @@ appendFileSync(dir + "/asked", args.join(" ") + "\\n");
 if (process.env.GH_REPO !== "ana/toy") { console.error("unable to expand placeholder in path: failed to run git"); process.exit(1); }
 const lost = dir + "/lost";
 if (existsSync(lost)) { rmSync(lost); console.error("gh: Bad Gateway (HTTP 502)"); process.exit(1); }
+const young = dir + "/young"; // the run is not known by its number for a moment after it began
+if (existsSync(young) && /[/]runs[/][0-9]+([/]jobs[?].*)?$/.test(url)) { rmSync(young); console.error("gh: Not Found (HTTP 404)"); process.exit(1); }
 const spent = dir + "/spent"; // the hour's questions are used up, until somebody has asked when there are new ones: in a second or two
 if (existsSync(spent)) {
   if (args[1] === "-i") {
@@ -174,6 +176,12 @@ describe("a try", () => {
     expect([code, out.includes("failed to run git"), asked().split("\n").length]).toEqual([1, true, before + 1]);
     expect(branches()).toEqual(["feat"]);
   }, 30_000);
+
+  it("goes on when GitHub does not find the run yet that it has just begun", async () => {
+    writeFileSync(join(dir, "young"), "");
+    expect((await start("--name", "ana").done).code).toBe(0);
+    expect(existsSync(join(dir, "young"))).toBe(false);
+  });
 
   it("asks one question a round while it runs", async () => {
     expect((await start("--name", "ana").done).code).toBe(0);
