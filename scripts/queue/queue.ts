@@ -507,7 +507,7 @@ export class Queue {
     // The next run writes these logs anew, so what is red now is kept where whoever is told can read it.
     if (said) return { ...said, red: said.red.map((r) => ({ ...r, log: this.kept(r.log, `${of.join("+")}.${r.leg}.log`) })) };
     if (code === 0) throw new Error("bin/check ended green and wrote no result");
-    return { asked: [], red: [{ leg: STOPPED, failed: [], log }] };
+    return { asked: [], red: [{ leg: STOPPED, failed: [], log }], mended: [] };
   }
 
   private kept(log: string, name: string): string {
@@ -548,7 +548,10 @@ export class Queue {
     return undefined;
   }
 
-  /** The branch takes the members, a commit each; what the tools mended goes into the last one. False when one was taken back. */
+  /**
+   * The branch takes the members, a commit each; what the tools mended goes into the last one, and nothing else that lies in
+   * the ground: what a test left there nobody has handed in. False when one was taken back.
+   */
   private async move(head: string, members: Member[], result: Result): Promise<boolean> {
     const settled = await this.settling();
     try {
@@ -561,9 +564,10 @@ export class Queue {
   }
 
   private landed(head: string, members: Member[], result: Result): void {
-    const { asked, flaky = [] } = result;
+    const { asked, mended, flaky = [] } = result;
     const last = members.at(-1) as Member;
-    const tree = this.git.read(this.ground, this.path("index", "ground"));
+    const tree = this.git.mended(this.git.treeOf(last.commit), this.ground, this.path("index", "mended"), mended);
+    const left = this.git.changed(tree, this.git.read(this.ground, this.path("index", "ground")));
     if (tree !== this.git.treeOf(last.commit)) last.commit = this.git.commit(tree, `${last.commit}^`, last.ticket.message);
     const moved = this.git.ask(["update-ref", `refs/heads/${this.branch}`, last.commit, head]);
     if (!moved.ok) {
@@ -584,6 +588,7 @@ export class Queue {
       const together = of.length > 1 ? `, checked in one run with ${of.filter((n) => n !== ticket.name).join(", ")}` : "";
       const says = [`landed on ${this.branch} as ${commit.slice(0, 9)}: ${size}${together}`];
       if (flaky.length > 0) says.push(`green only when repeated: ${flaky.join(", ")}`);
+      if (left.length > 0) says.push(`a test wrote into the repository it runs in, which did not land: ${left.join(", ")}`);
       if (known.length > 0) says.push(`red on ${this.branch} before it and still: ${known.join("; ")}`);
       this.answer(ticket, { landed: true, says: says.join("\n") });
     }

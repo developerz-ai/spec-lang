@@ -82,6 +82,13 @@ export class Git {
     return this.run(["write-tree"], { cwd: folder, index });
   }
 
+  /** `tree` with these files as the folder holds them; one that is not there any more is not in it either. */
+  mended(tree: string, folder: string, index: string, files: string[]): string {
+    this.run(["read-tree", tree], { cwd: folder, index });
+    this.run(["update-index", "--add", "--remove", "-z", "--stdin"], { cwd: folder, index, input: files.map((f) => `${f}\0`).join("") });
+    return this.run(["write-tree"], { cwd: folder, index });
+  }
+
   /** Makes what `read` saw in the folder into `tree`, and touches only the files that differ. */
   write(folder: string, index: string, tree: string): void {
     this.run(["read-tree", "--reset", "-u", tree], { cwd: folder, index });

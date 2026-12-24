@@ -19,7 +19,7 @@ afterAll(() => rmSync(all, { recursive: true, force: true }));
  * lint is, by the file's name in the log alone; WRONG is red in the program of the corpus it is of. SLOW takes for ever, STOP
  * ends without an answer, as LEFT and RIGHT do together, which do not compile. Leg far is asked for changes of far.txt only,
  * or when nobody says what changes. A number in the queue's file `hold` keeps that run, counted from 1, and all after it
- * from going on.
+ * from going on. LITTER is a test that writes into the repository, a new file and one that is there.
  */
 const CHECK = `
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -29,9 +29,20 @@ const files = Object.fromEntries(["changed", "known", "result"].map((f) => [f, {
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { ...flags, ...files } });
 const list = (dir) => (existsSync(dir) ? readdirSync(dir) : []);
 const texts = list(".").filter((f) => f.endsWith(".txt"));
+const mended = [];
 if (values.fix) {
-  for (const f of texts) writeFileSync(f, readFileSync(f, "utf8").replace(/ {2,}/g, " "));
-  if (existsSync("src")) Bun.spawnSync(["bash", "-c", ${JSON.stringify(LEGS.find((l) => l.name === "corpus-ts")?.fix?.[0])}]);
+  for (const f of texts) {
+    const text = readFileSync(f, "utf8");
+    if (!/ {2,}/.test(text)) continue;
+    writeFileSync(f, text.replace(/ {2,}/g, " "));
+    mended.push(f);
+  }
+  if (existsSync("src")) {
+    const refused = () => list("src/corpus").map((p) => "src/corpus/" + p + "/refused").filter((f) => existsSync(f));
+    const had = refused();
+    Bun.spawnSync(["bash", "-c", ${JSON.stringify(LEGS.find((l) => l.name === "corpus-ts")?.fix?.[0])}]);
+    mended.push(...had.filter((f) => !refused().includes(f)));
+  }
 }
 const word = (w) => texts.filter((f) => readFileSync(f, "utf8").includes(w));
 if (word("STOP").length > 0) {
@@ -83,7 +94,8 @@ for (const [leg, run] of Object.entries(legs)) {
   red.push({ leg, failed, log });
   if (known && (failed.length > 0 ? failed.map((f) => leg + ": " + f) : [leg]).some((name) => !known.includes(name))) break;
 }
-writeFileSync(values.result, JSON.stringify({ asked, red, flaky: word("FLAKY").length > 0 ? ["x::y a_test"] : [] }));
+if (word("LITTER").length > 0) for (const f of ["left.txt", "base.txt"]) appendFileSync(f, "by a test\\n");
+writeFileSync(values.result, JSON.stringify({ asked, red, mended, flaky: word("FLAKY").length > 0 ? ["x::y a_test"] : [] }));
 process.exit(red.length > 0 ? 1 : 0);
 `;
 
@@ -509,6 +521,18 @@ describe("a copy", () => {
     expect((await landing).code).toBe(0);
     expect(onBranch("a.txt")).toBe("x y\nend");
     expect(read(join(copy("a"), "a.txt"))).toBe("x y\nend\nlater\n");
+  });
+});
+
+describe("what lies in the folder of a run", () => {
+  it("lands only where a tool mended it: what a test wrote there is named, and stays out", async () => {
+    await take("a");
+    const base = onBranch("base.txt");
+    write("a", { "a.txt": "LITTER  here\n" });
+    expect(await land("a")).toMatchObject({ code: 0, out: expect.stringMatching(/did not land: .*left\.txt/) });
+    expect(onBranch("a.txt")).toBe("LITTER here");
+    expect(onBranch("base.txt")).toBe(base);
+    expect(git("ls-tree", "--name-only", "queue", "left.txt")).toBe("");
   });
 });
 
