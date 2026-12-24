@@ -7,7 +7,7 @@ description: Writes, changes, tests and reviews spec-lang. Use for a `.slg` file
 
 Rules, states, laws and tests are the source; `spec-lang build` prints Rust, TypeScript, Ruby or C++ from them. It is in no training data, so what you remember of it is a guess. Read it first: the tool `explain` with `topic: "language"`, or `spec-lang explain language`, is all of it in ten small programs.
 
-Every step has two forms: a tool of the server `spec-lang`, and a command for whoever has only a shell. No `spec-lang` on this machine? Its [releases](https://github.com/developerz-ai/spec-lang/releases) have it.
+A step names a tool of the server `spec-lang`, a command for whoever has only a shell, or both. No `spec-lang` on this machine? Its [releases](https://github.com/developerz-ai/spec-lang/releases) have it.
 
 ## The loop
 
