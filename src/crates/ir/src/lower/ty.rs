@@ -455,10 +455,22 @@ impl Lowerer {
         }
     }
 
-    /// Whether `e` names a type of the program, which goes before one of the language: no core name is reserved.
+    /// Whether `e` names a type of the program, which goes before one of the language: no core name is reserved. Where it
+    /// names another thing too, that is an error, told by who reads the type.
     pub(super) fn is_type(&self, m: ModuleId, e: &ast::Expr) -> bool {
-        let named = self.binding_of(&Cx::new(m, BodyKind::Value), e);
-        matches!(named, Some(Ok(Binding::Decl(DeclRef::Type(_)))))
+        match &e.kind {
+            AK::Name(n) => {
+                let is = self.scopes.has_type(self.home(m, e.span), n);
+                if !is {
+                    self.record_language(m, n, e.span);
+                }
+                is
+            }
+            _ => {
+                let named = self.binding_of(&Cx::new(m, BodyKind::Value), e);
+                matches!(named, Some(Ok(Binding::Decl(DeclRef::Type(_)))))
+            }
+        }
     }
 
     /// What `Id[..]` is an id of: a type parameter, a declared type, or a name that no type has.
@@ -491,28 +503,23 @@ impl Lowerer {
 
     /// The type called `e`, without type arguments.
     fn named_ty(&mut self, m: ModuleId, e: &ast::Expr) -> R<Ty> {
+        // A variant, a constant or a handler of the name is no type, so it does not hide this one.
+        if !self.is_type(m, e)
+            && let Some(ty) = e.as_name().and_then(core_type)
+        {
+            return Ok(ty);
+        }
         let cx = Cx::new(m, BodyKind::Value);
-        let bound = match self.binding_of(&cx, e) {
-            Some(Ok(Binding::Decl(DeclRef::Type(t)))) => return Ok(Ty::Named(t, Vec::new())),
-            Some(Err(d)) => return Err(d),
-            other => other.is_some(),
-        };
-        match e.as_name() {
-            // A variant or a constant of the name is no type, so it does not hide this one.
-            Some("Time") => Ok(Ty::Time),
-            Some("Float") => Ok(Ty::Float),
-            Some("Bytes") => Ok(Ty::Bytes),
-            Some("Token") => Ok(Ty::Token),
-            Some("Date") => Ok(Ty::Date),
-            Some("Url") => Ok(Ty::Url),
-            Some("Regex") => Ok(Ty::Regex),
-            Some("Decimal") => Ok(Ty::Decimal(Scale::Exact)),
-            Some(n) if let Some(word) = Word::named(n) => Ok(Ty::Word(word)),
-            _ if bound => {
+        match (self.binding_of(&cx, e), e.as_name()) {
+            (Some(Ok(Binding::Decl(DeclRef::Type(t)))), _) => Ok(Ty::Named(t, Vec::new())),
+            (Some(Err(d)), _) => Err(d),
+            (Some(_), _) => {
                 Err(IrError::error("E-NAME-KIND", e.span, format!("`{}` is not a type", self.prog.snippet(e.span))))
             }
-            Some(n) => Err(self.without_arguments(m, n, e.span).unwrap_or_else(|| self.unknown_name(&cx, n, e.span))),
-            None => Err(self.no_type(e)),
+            (None, Some(n)) => {
+                Err(self.without_arguments(m, n, e.span).unwrap_or_else(|| self.unknown_name(&cx, n, e.span)))
+            }
+            (None, None) => Err(self.no_type(e)),
         }
     }
 }
@@ -542,6 +549,21 @@ impl Lowerer {
             _ => return None,
         })
     }
+}
+
+/// The type of the language called `name` that takes no arguments, beside `Int`, `Bool` and `Text`.
+fn core_type(name: &str) -> Option<Ty> {
+    Some(match name {
+        "Time" => Ty::Time,
+        "Float" => Ty::Float,
+        "Bytes" => Ty::Bytes,
+        "Token" => Ty::Token,
+        "Date" => Ty::Date,
+        "Url" => Ty::Url,
+        "Regex" => Ty::Regex,
+        "Decimal" => Ty::Decimal(Scale::Exact),
+        _ => Ty::Word(Word::named(name)?),
+    })
 }
 
 /// No argument of a type has a name.

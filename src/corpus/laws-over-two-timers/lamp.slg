@@ -1,0 +1,13 @@
+// Two runs of a timer and of nothing that anybody calls: one may fall due more often than the other.
+state lit: Bool = false;
+
+@on(every(14s))
+rule blink() = {
+  lit = not lit;
+}
+
+law each_blinks(a: Trace[blink], b: Trace[blink]) =
+  a.steps.all(s => s.after.lit != s.before.lit) and b.steps.all(s => s.after.lit != s.before.lit);
+
+law as_long_as_the_other(a: Trace[blink], b: Trace[blink]) =
+  a.steps.size == b.steps.size implies a.states.last.lit == b.states.last.lit;

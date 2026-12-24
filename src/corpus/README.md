@@ -64,6 +64,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `ledger` | 4 | the program of the playground and of the [front page](../../site/README.md): two guards, a rule that reads before it writes, and the law that no money is made |
 | `laws-over-two-traces-that-draw` | 4 (1 fail) | the numbers a call draws and the ids it makes are the same in both runs, whatever was called before it, and no two ids are one |
 | `laws-over-two-traces-in-a-world` | 7 (3 fail) | two runs where more happens than calls: a delivery, one that comes again, a timer, a deadline, a run that waits for its next try and a crash are left out or added like a call, and what is not there to happen in the second run does not |
+| `laws-over-two-timers` | 2 | two runs of a program whose laws trace a timer alone, so there is no call to change |
 | `laws-over-values` | 16 (5 fail, 2 blocked) | a law without a `Trace`: its values are drawn as those of a property are; false in one run of many, without an answer, at a hole, at a `foreign` body, and without a parameter |
 | `laws-with-a-premise-that-fails` | 14 (5 fail, 1 blocked) | in a law what stands left of `implies` and fails is false, with the names it binds; not in a test, not on the right side, not a hole |
 | `laws-on-prefixes` | 11 (6 fail) | a law is asked of every prefix of a trace, the empty one included: a size that only the whole trace has, a first or last step without a guard, something that is undone again |
@@ -133,7 +134,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `machine-arrays` | 8 | `Array[T, n]` and value parameters: zeros at the start, items as places, read as a list, sizes computed in the type of a field, a bitmap whose rules and functions stand in the braces of its type |
 | `machine-own` | 12 | owned values: handed on, given back, read to their end, given back by a refused call; `s.live(T)` in laws whose traces call with what somebody owns, two runs side by side and two given worlds among them |
 | `notes-budgets` | 3 | `@alloc(none)` on a `fn` and a rule that look at collections, write places and read the clock, and keep nothing of unknown size; `@within` of both, of one call and of many together, stated |
-| `notes-memo` | 17 | `@memo(size: n)`: recurrences that would never end without it, a size of one, a failure that is worked out again, records, texts, a type parameter and a default as arguments |
+| `notes-memo` | 18 | `@memo(size: n)`: recurrences that would never end without it, a size of one, a failure that is worked out again, records, texts, a type parameter and a default as arguments, a body that hands a function on |
 | `machine-pages` | 5 | the page allocator of a kernel, on `kernel.Bitmap`: a page has one owner from `alloc` to `release`, and no two owners ever hold one |
 | `machine-ring` | 7 | `Atomic[T]` in a state, in a record and lent: `load` `store` `replace_if` `fetch_add` in their orders, past the largest number, a queue between a writer and a reader, `s.head` in laws |
 | `machine-uart` | 9 | a device: registers at their places, each access once and in order, a test that plays the device, a trace in which it changes what can be read, and a law that breaks for it |
@@ -143,9 +144,9 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `types-in-circles` | 3 | types that reach themselves through a default: built, compared, drawn |
 | `defaults-that-end` | 9 | a default or a constant that is refused or passes 128 bits, and what `else` can handle of it |
 | `names-of-a-runtime` | 1 | names C++ or a printed runtime owns, beside the names they become |
-| `names-of-rust` | 3 | names that Rust, its prelude and a printed runtime own, for a module, types, variants, constants, functions and what a traced rule takes |
+| `names-of-rust` | 4 | names that Rust, its prelude and a printed runtime own, for a module, types, variants, constants, functions, what a traced rule takes and what stands for a handler in tests |
 | `literals-and-blocks` | 9 | what a printed language reads otherwise when it stands alone: numbers worked out of literals, shown, chosen and past 32 bits; a `match`, an `if` or a block before an operator; a cast that is lent; a fallback for what cannot be refused; a fold that begins with a function; a part of a type that holds itself, given out of a `match` |
-| `lists-looked-at` | 7 (1 fails) | a loop goes over a state's list as it was when the loop began, also where its body adds to it or is undone; what a filter picked stays what it was when its list changes; numbers of a declared range at both ends of 64 bits, and one past the end |
+| `lists-looked-at` | 9 (1 fails) | a loop goes over a state's list as it was when the loop began, also where its body adds to it or is undone; what a filter picked stays what it was when its list changes; numbers of a declared range at both ends of 64 bits, and one past the end; what is picked from a list of no name, and from a state that changes before anybody looks |
 | `holes-in-lambdas` | 3 | a lambda whose whole body is a hole or a failure: it has no type of its own to give. `holes.reaches` is `F-BLOCKED` |
 | `patterns-name-twice` | 3 | a name twice in one pattern, of a tuple, of a variant and across both: the second place must hold what the first does |
 | `names-bound-again` | 12 (7 fail) | a name that patterns bind in two places of one body, the second where the first is out of scope: behind a `let`, in the other way of an `if`, in a function, in a `@pre` and a `@post`, behind a premise and an event; each is what its own pattern matched |
@@ -155,13 +156,13 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `state-undeclared-writes` | 3 | a rule that writes without saying so is undone like any other when it ends without a value |
 | `overflow-everywhere` | 26 | an `Int` that passes 128 bits stops where it is computed, in every position a value can stand, before what follows it can refuse |
 | `claims-that-loop` | 4 | an initial value, a constant and the claim of a type run a loop or a recursion: before any world is there, and again at every write |
-| `functions-that-are-kept` | 12 | a function in a list, a tuple or an option, also beside a value that is asked whether it is of its type, given back by a call it was handed to, made of another by a fold, one for each item, one in an answer of a handler: it has what its locals were when it was made, also when they are gone |
+| `functions-that-are-kept` | 13 | a function in a list, a tuple or an option, also beside a value that is asked whether it is of its type, given back by a call it was handed to, made of another by a fold, one for each item, one in an answer of a handler: it has what its locals were when it was made, also when they are gone; one that nobody calls, and one that writes a state each time it is called |
 | `counts-past-a-word` | 9 | a count or an index wider than a machine's sizes: `take` and `drop` give what there is, `get`, `[i]`, `insert` and `remove` find nothing there, a shift leaves 0, below zero stops |
-| `narrowed-comparisons` | 8 | comparisons that a guard, a `match` or an `if` has already decided, and a state that a call changed since |
+| `narrowed-comparisons` | 11 | comparisons that a guard, a `match` or an `if` has already decided, and a state that a call changed since; a choice that a literal has made |
 | `evaluation-order` | 52 | in every position, which of two ends comes first: one that stops the check, or a refusal that `else` handles |
 | `contracts-asked-each-time` | 5 (3 fail) | `@pre` and `@post` of a `fn` that is called often: asked at the hundredth call as at the first, in a property, in a trace and in a fold |
 | `arguments-as-written` | 4 | arguments run in the order they are written, not in that of the parameters: of a call, an event, the start of a task, a constructor |
-| `else-and-none` | 8 | `x else v` where `none` is a value: an item that is `none` stays it, any other `none` takes the `v` |
+| `else-and-none` | 9 | `x else v` where `none` is a value: an item that is `none` stays it, any other `none` takes the `v`; a `match` on `none` and on `[]`, which say no type |
 | `values-nobody-takes` | 11 | what a member or an operator of the core library takes no value of stops the run, and no `else` handles it |
 | `names-of-the-core` | 2 | a type of the program goes before one of the core library: `type Text(..)`, `type Array[T](..)` |
 | `conditions-decided` | 14 | a condition whose answer is known where it stands: written out as `true` or `false`, come to one by its parts, or asked a second time, also by the name that a `let` gives it and in the next turn of a loop; a negative number and a word are as known as a number, one of several literals may be asked for another, a part of a part is known in a fallback too, and a pattern that takes everything is no question |

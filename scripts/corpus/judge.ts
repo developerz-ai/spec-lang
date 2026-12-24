@@ -114,6 +114,13 @@ export function refusalProblems(code: string, refusal: Refusal | undefined): str
 
 export const lastLines = (text: string, n: number): string[] => text.trimEnd().split("\n").slice(-n);
 
+/** What a compiler said from its first error on: warnings may stand before it, and hide it where many follow. */
+export function errorLines(text: string, n: number): string[] {
+  const lines = text.trimEnd().split("\n");
+  const at = lines.findIndex((l) => /^error\b|: (fatal )?error\b/.test(l));
+  return at < 0 ? lastLines(text, n) : lines.slice(at, at + n);
+}
+
 /** Codes in `warns` that the program does not warn of: what it pinned is gone, and so is the line. */
 export function warnsOfNothing(warns: ReadonlySet<string>, codes: string[]): string[] {
   return [...warns].filter((code) => !codes.includes(code)).map((code) => `${code}: warns names it, and the program does not warn of it`);

@@ -46,7 +46,7 @@ export class UnitType extends Type<null> {
   compare(): number {
     return 0;
   }
-  show(): string {
+  show(_v?: null): string {
     return "()";
   }
 }

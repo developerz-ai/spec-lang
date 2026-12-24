@@ -1093,22 +1093,25 @@ A law with a run that breaks it is `refuted`, an error, `F-LAW`. It is made as s
 
 ## Generated programs
 
-`src/bin/hunt` asks the sides about programs that nobody would write. It makes them from a seed (`scripts/hunt/program.ts`): types of types, sums inside themselves, claims, generics, lambdas in lambdas, functions kept in lists, Options and tuples and called when what they were made of is gone, patterns in patterns, writes to parts of parts, what a part was before it was written over, rules that fail in the middle, events, timers, tasks, handlers with their pretend, values with a label and laws, with numbers near the ends of 128 bits and texts beyond the BMP. What each gives is kept in the world, so the [digest](../scripts/corpus/README.md#the-digest) of a check has it.
+`src/bin/hunt` asks the sides about programs that nobody would write. It makes them from a seed (`scripts/hunt/program.ts`): types of types, sums inside themselves, claims, generics, lambdas in lambdas, functions kept in lists, Options and tuples and called when what they were made of is gone, patterns in patterns, writes to parts of parts, what a part was before it was written over, rules that fail in the middle, rules that write a place they are lent, functions that are called often, with contracts that one value of many breaks, local functions that write a state, layouts in memory, events, timers, tasks, handlers with their pretend, values with a label and laws, with numbers near the ends of 128 bits and texts beyond the BMP. What each gives is kept in the world, so the [digest](../scripts/corpus/README.md#the-digest) of a check has it.
 
 | It asks | A finding is |
 |---|---|
 | the engine and the LIR evaluator, of every program | another status, digest or code; no answer; a type error that only a run meets |
+| `prove`, of each program with a write behind an equation of two arguments, a claim that nothing is written, and a test with the call that solves it | a law or a `@post` that is `proven` and that this call or another run breaks; terms that are not what a run does |
+| the engine with `--coverage`, of every program: then nothing is made into closures | another answer |
+| every side, of the other half of them once more, when their locals share a few names (`again.ts`): then a pattern binds what one before it bound, or compares | as above |
 | `fmt`, of every program | a second layout of the first, or another meaning |
 | the engine, of every fourth program with other names, its declarations the other way round, in two modules, with a state nobody uses, with a `let` for each result, with what a `fn` gives for its call | another answer |
 | the engine with many jobs, and from a cache that a program nearly the same has filled | another answer |
 | `edit`, a rename and another value in one declaration | a rename that changes an answer, a check that breaks and is not named |
-| `view`, `edges`, `run`, `story`, `prove`, `diff` and `test --coverage`, of another fourth of them | no answer, or none about a name that `view` lists; a row that `edges` prints or a state that `run` shows and that does not hold as a test; a test that a broken law brings and that is none, or green; a law that `prove` proves and a run breaks; a difference that `diff` finds to the same program in another order |
+| `view`, `edges`, `run`, `story`, `diff` and `test --coverage`, of another fourth of them | no answer, or none about a name that `view` lists; a row that `edges` prints or a state that `run` shows and that does not hold as a test; a test that a broken law brings and that is none, or green; a difference that `diff` finds to the same program in another order |
 | with `--target`, the printed code of a sample, many programs in one project | what the judge of the corpus calls a disagreement, or a program that does not compile. C++ is built with ASan and UBSan: a read of what is gone ends the run, though the answer may have looked right |
 | with `--texts`, every command, `lsp` and `mcp`, of programs of this repository with a few tokens changed, 10,000 levels of nesting, a megabyte in one line, bytes that are no text | a panic, a hang, a question without an answer |
 
 A program that the checker refuses is cut where the diagnostics point until it is taken (`mend.ts`), so nearly every one is asked about. A finding is cut down by the tree (`shrink.ts`): parts go, a value becomes a part of itself or the least of its type. It prints the seed, the number and the smallest program; `--seed S --only N` makes the same one again. What it finds goes into `corpus/`, or into `golden/` when it should have been refused, and then it is fixed.
 
-The leg `hunt` of the gate asks about a fixed seed. `.github/workflows/hunt.yml` asks about another one every Sunday, on four machines: the engine and the LIR of 5,000 programs, each printer of 180 to 500. What is found by none is not shown to be right: the sides share the parser, the names and the types, so an error there is the same on every side.
+The leg `hunt` of the gate asks about a fixed seed. `.github/workflows/hunt.yml` asks about another one every Sunday, on four machines: the engine and the LIR of 5,000 programs, each printer of 180 to 500. The last line of a run, with `--json` one object, says for the engine, the LIR, `prove` and each printer how many programs it was asked about, how many got no answer, how many of the others have a write that only a rare call meets, and in how many of these that call breaks a claim. What is found by none is not shown to be right: the sides share the parser, the names and the types, so an error there is the same on every side.
 
 ## Proof that the tests can fail
 

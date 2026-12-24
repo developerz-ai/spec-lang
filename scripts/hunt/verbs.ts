@@ -1,15 +1,18 @@
 // The commands that read a whole program, besides `test`: each has to answer, whatever a program holds, and each takes the
 // names that `view` lists. Five say what can be held against the engine: the rows that `edges` prints hold where they are
 // pasted, `run` leaves the states as a test does, the test that a broken law brings is red, what `prove` proves no run
-// breaks, and `diff` finds nothing between a program and the same in another order.
+// breaks (asked of every program that has a claim made to be broken), and `diff` finds nothing between a program and the same in another order.
 import { dirname, join } from "node:path";
 import type { Ran } from "../corpus/process.ts";
 import { inOtherOrder } from "./change.ts";
-import { type Answer, died, FEW, type Finding, isSpent, problem, type Sides } from "./sides.ts";
+import { MET } from "./program.ts";
+import { type Answer, died, FEW, type Finding, isSpent, problem, type Said, SILENT, type Sides } from "./sides.ts";
 import { isList, type Node, render } from "./tree.ts";
 
 /** The side that a finding of these has. */
 export const VERBS = "verbs";
+/** That of the prover. */
+export const PROVE = "prove";
 
 const DIAGRAMS = ["class", "state", "sequence", "modules", "effects", "calls", "impact"];
 /** How many names a command is asked about, and how many `edges` is: a declaration may have none. */
@@ -19,13 +22,14 @@ const WITH_EDGES = 8;
 type Reply = {
   decls?: { decl: string; kind: string }[];
   laws?: { name: string; level: string }[];
+  declarations?: { name: string; claims: { claim: string; level: string }[] }[];
   table?: string[];
   did?: { answer?: string }[];
   changed?: unknown[];
   added?: unknown[];
   gone?: unknown[];
   renamed?: unknown[];
-  diagnostics?: { counterexample?: { test?: string } }[];
+  diagnostics?: { code?: string; message?: string; counterexample?: { test?: string } }[];
   /** Why there is no answer: that is one, too. */
   why?: string;
 };
@@ -37,6 +41,37 @@ function replyOf(ran: Ran): Reply | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** Whether the call made for the claim of `name`, a law or a rule, breaks it. What it calls may have a false `@post` of its own. */
+function isMet({ checks, blamed }: Answer, name: string): boolean {
+  const code = checks?.get(name + MET)?.code;
+  return code === "F-TEST" || (code === "E-CLAIM-POST" && blamed?.get(name + MET) === name);
+}
+
+/** Of a program with a write behind a rare condition: whether the call that meets it breaks its claim. */
+export function met(answer: Answer): boolean | undefined {
+  const names = [...(answer.checks?.keys() ?? [])].filter((c) => c.endsWith(MET)).map((c) => c.slice(0, -MET.length));
+  return names.length === 0 ? undefined : names.some((name) => isMet(answer, name));
+}
+
+/** What `prove` proves no run breaks, neither one that is drawn nor the call made for it; and its terms are what runs do. */
+export async function proofs(sides: Sides, path: string, answer: Answer): Promise<Said> {
+  const ran = await sides.run(["prove", path, "--json", "--jobs", "1", "--runs", "10", "--budget", "500"]);
+  if (isSpent(ran)) return SILENT;
+  const reply = replyOf(ran);
+  if (ran.code === 1 && reply?.why !== undefined) return SILENT;
+  if (reply === undefined || ran.code > 1) return problem(PROVE, `ends with ${ran.code}: ${died(ran)}`, ran.err || ran.out);
+  // It holds its terms against runs itself, and says where they differ.
+  const defect = reply.diagnostics?.find((d) => /^E-PROVE-(AUDIT|UNSOUND)$/.test(d.code ?? ""));
+  if (defect !== undefined) return problem(PROVE, `says ${defect.code}`, defect.message ?? "");
+  const isBroken = (name: string) => answer.checks?.get(name)?.code === "F-LAW" || isMet(answer, name);
+  const law = reply.laws?.find(({ name, level }) => level === "proven" && isBroken(name));
+  if (law !== undefined) return problem(PROVE, "proves a law that a run breaks", law.name);
+  const kept = reply.declarations?.find(
+    ({ name, claims }) => isMet(answer, name) && claims.some((c) => c.claim === `${name}#post` && c.level === "proven"),
+  );
+  return kept && problem(PROVE, "proves a `@post` that a run breaks", kept.name);
 }
 
 /** Some of them, from all over the program. */
@@ -124,11 +159,6 @@ export async function verbs(sides: Sides, tree: Node, answer: Answer): Promise<F
     // The checks of a program may be red, and then it says so.
     for (const name of some([...(answer.checks?.keys() ?? [])])) await ask([0, 1], ["story", path, name, ...FEW]);
     await ask([0, 1], ["test", path, "--coverage", "--no-cache", "--no-mends", "--jobs", "1", ...FEW]);
-
-    const proved = await ask([0, 1], ["prove", path, "--json", "--jobs", "1", "--runs", "10", "--budget", "500"]);
-    for (const { name, level } of proved?.laws ?? [])
-      if (level === "proven" && answer.checks?.get(name)?.code === "F-LAW")
-        finding ??= problem(VERBS, "prove: proves a law that a run breaks", name);
 
     // In a module of the same name: only the order is another.
     const turned = join(dirname(path), "turned", "m.slg");

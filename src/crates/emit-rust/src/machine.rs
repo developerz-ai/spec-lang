@@ -8,14 +8,15 @@ use crate::dty::draw_for;
 use crate::kernel::is_event;
 use crate::names;
 use spec_lang_ir::{HandlerId, LabelSet, RuleId, RuleKind, StateId};
-use spec_lang_lir::{LTy, State, StateRole, TypeDef};
+use spec_lang_lir::{LTy, Law, State, StateRole, TypeDef};
 use std::collections::BTreeSet;
 
-/// Types `machine.rs` names without a path: a handler's state has another name.
+/// Types `machine.rs` declares or names without a path, beside Rust's own and those of values: a handler's state has
+/// another name.
 pub const OWN: &[&str] = &[
-    "BTreeMap", "BTreeSet", "Box", "Check", "Draw", "Event", "Failure", "Fun", "Handlers", "Int", "LawDecl", "Machine",
-    "Moment", "Never", "Opt", "Out", "Program", "R", "Range", "Reply", "Seen", "Self", "Show", "Step", "String",
-    "TestDecl", "Trace", "Typed", "Undo", "Vec", "World",
+    "BTreeMap", "BTreeSet", "Check", "Draw", "Event", "Failure", "Fun", "Handlers", "Int", "Kernel", "LawDecl",
+    "Machine", "Moment", "Never", "Opt", "Out", "Program", "R", "Range", "Reply", "Seen", "Self", "Show", "Step",
+    "TestDecl", "Trace", "Typed", "Undo", "World",
 ];
 
 /// The states of these roles, each with its field's name.
@@ -255,14 +256,14 @@ fn events(cx: &Cx<'_>) -> (Vec<String>, String) {
     (items, methods)
 }
 
-/// What a law over two traces asks of a call; `None` where there is no such law.
+/// What a law over two traces asks of a call; `None` where there is no such law. What falls due by itself is no call.
 fn pairs(cx: &Cx<'_>) -> Option<String> {
     let lir = cx.lir;
-    let traced: BTreeSet<RuleId> =
-        lir.laws.iter().filter(|l| l.beside.is_some()).flat_map(|l| &l.traced).copied().collect();
-    if traced.is_empty() {
+    let over_two: Vec<&Law> = lir.laws.iter().filter(|l| l.beside.is_some()).collect();
+    if over_two.is_empty() {
         return None;
     }
+    let traced: BTreeSet<RuleId> = over_two.iter().flat_map(|l| &l.traced).copied().collect();
     let (mut rules, mut takes) = (Vec::new(), Vec::new());
     for id in &traced {
         let (name, params) = (cx.names.event(*id), &lir.rule(*id).params);

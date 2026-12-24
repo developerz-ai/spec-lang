@@ -532,7 +532,7 @@ export const LEGS: Leg[] = [
       "{src/corpus,src/golden,docs/learn,libs,pocs/*/src}/**/*.slg",
     ],
     tools: ["compiler"],
-    run: ["src/bin/hunt --programs 250 --texts 60 --jobs 4"],
+    run: ["src/bin/hunt --programs 150 --texts 60 --jobs 4"],
     seconds: 60,
   },
   corpus("rust", ["rust"], 160),

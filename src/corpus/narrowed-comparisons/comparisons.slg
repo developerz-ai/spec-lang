@@ -53,3 +53,17 @@ test narrowed = {
   let n = 5;
   assert n == 5 and n != 6;
 }
+
+/// A choice that is made already is written as the side it takes.
+@cases(
+  (Lamp(1, light: Red), true) -> 1,
+  (Lamp(1, light: Green), true) -> 3,
+  (Lamp(1, light: Amber), false) -> 3,
+)
+pub fn decided(l: Lamp, on: Bool) -> Int = {
+  let is_red = if true then l.light == Red else on;
+  if is_red { return 1; }
+  return if (if true then l.light.is(Red) else on) then 2
+    else if l.light.is(Red) or l.light == Red then 4
+    else 3;
+}

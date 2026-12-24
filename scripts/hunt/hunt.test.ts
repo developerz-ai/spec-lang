@@ -1,13 +1,16 @@
 import { describe, expect, it } from "bun:test";
+import { fewNames, renamed, without } from "./again.ts";
 import { inOtherOrder, renamer } from "./change.ts";
 import { mended } from "./mend.ts";
 import { filesOf, parted } from "./modules.ts";
 import { program } from "./program.ts";
 import { Rng } from "./rng.ts";
 import { shrink } from "./shrink.ts";
+import { inWords, Tally } from "./tally.ts";
 import { mutant, shortened } from "./texts.ts";
 import { at, list, type Node, put, render, type Value, walk } from "./tree.ts";
 import { INT, listOf } from "./types.ts";
+import { met } from "./verbs.ts";
 
 const int = (of: Node): Value => ({ ty: INT.name, least: "0", of });
 const ints = (...items: Node[]): Value => ({ ty: listOf(INT).name, least: "[]", of: ["[", list("item", ", ", items), "]"] });
@@ -163,5 +166,73 @@ describe("a program in two modules", () => {
     expect(filesOf(parted(["state s1: Int = 0;", "fn f2() -> Int = s1;"]))).toEqual([
       ["m.slg", "state s1: Int = 0;\nfn f2() -> Int = s1;"],
     ]);
+  });
+});
+
+describe("names that are used again", () => {
+  const root = list("decl", "\n", ["type P1(c2: Int);", "fn f3(n4: Int) -> Int = {\nlet v5 = n4;\nreturn v5 + n4;\n}"]);
+
+  it("are those of the locals", () => {
+    const names = fewNames(program(1, 1), new Rng(1));
+    expect(names.size).toBeGreaterThan(9);
+    expect(new Set(names.values()).size).toBeLessThan(9);
+    expect([...names.keys()].every((n) => /^[vmwhypgni]\d+$/.test(n))).toBe(true);
+  });
+
+  it("are given back where the checker says something about them", () => {
+    const names = new Map([
+      ["n4", "a"],
+      ["v5", "a"],
+    ]);
+    expect(render(renamed(root, names))).toContain("fn f3(a: Int) -> Int = {\nlet a = a;");
+    const at = { code: "E-NAME-SHADOW", span: { start: { line: 3, col: 5 }, end: { line: 3, col: 6 } } } as never;
+    const left = without(root, names, [at]);
+    expect([...(left ?? [])]).toEqual([["n4", "a"]]);
+    expect(without(root, left ?? new Map(), [at])).toBeUndefined();
+  });
+});
+
+describe("what is lent, kept and laid out", () => {
+  const texts = Array.from({ length: 150 }, (_, i) => render(program(9, i)));
+  it.each([
+    ["a place that a rule writes", /^rule r\d+\(n\d+: mut /m],
+    ["a call that lends one", /\(mut [\w.[\]"]+[,)]/],
+    ["a local function that writes a state", /^let v\d+ = h\d+ => \{\n.*s\d+/m],
+    ["a layout that says its own size", /^layout L\d+\(c\d+: u\d+, c\d+: Bytes\[c\d+\]\);/m],
+    ["a write that only one call in many meets, and that call", /^test [lr]\d+_met = \{\nlet g\d+ = s\d+;\nlet g\d+ = try_call\(r\d+\(/m],
+    ["a function with a contract that is called often", /^for i\d+ in 0\.\.<1[2-6] \{\nk\d+\(/m],
+  ])("has %s", (_, form) => {
+    expect(texts.some((t) => form.test(t))).toBe(true);
+  });
+});
+
+describe("how much a hunt stands for", () => {
+  it("is counted by programs that got an answer, each once", () => {
+    const tally = new Tally();
+    for (const program of [1, 2, 3]) tally.asked("engine", program);
+    // Asked again with other names, it is still one program, and one answer is enough.
+    tally.asked("engine", 3, true);
+    tally.asked("prove", 2, true);
+    tally.asked("prove", 3);
+    tally.wrote(2, true);
+    tally.wrote(3, false);
+    expect(tally.counts()).toEqual({
+      engine: { asked: 3, silent: 0, rare: 2, met: 1 },
+      prove: { asked: 2, silent: 1, rare: 1, met: 0 },
+    });
+    expect(inWords(tally.counts())).toBe(
+      "engine 3, 2 with a rare write, 1 of them against a claim; prove 2 (1 without an answer), 1 with a rare write, 0 of them against a claim",
+    );
+  });
+
+  it("knows a claim that the call made for it breaks from one of what the rule calls", () => {
+    const answer = (code: string, of: string) => ({
+      checks: new Map([["m.r1_met", { status: "fail", code }]]) as never,
+      blamed: new Map([["m.r1_met", of]]),
+    });
+    expect(met(answer("E-CLAIM-POST", "m.r1"))).toBe(true);
+    expect(met(answer("E-CLAIM-POST", "m.f2"))).toBe(false);
+    expect(met(answer("F-TEST", "m.r1_met"))).toBe(true);
+    expect(met({ checks: new Map() })).toBeUndefined();
   });
 });

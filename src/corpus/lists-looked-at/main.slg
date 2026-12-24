@@ -151,3 +151,37 @@ test a_number_at_the_end_is_kept = {
   move(far - 3);
   assert table.rows.map(it.at) == [far - 2, far - 1, far];
 }
+
+// ---- what a filter picks, when something else is worked out before anybody looks ----
+
+state wanted: Text = "r3";
+
+fn of_nobody(name: Text) -> Bool = (1..<4)
+  .map(n => (row(n), "{n}"))
+  .filter(((_, said)) => said != "2")
+  .fold(
+    (if name == "" then false else name in Set("x", "y")),
+    (found, (r, _)) => found or r.name == name,
+  );
+
+fn has_wanted() -> Bool =
+  (1..<4).map(n => row(n)).filter(it.no != 2).filter(it.no != 9).any(r => r.name == wanted);
+
+rule add_one() -> Int = {
+  add(7);
+  return table.rows.size;
+}
+
+rule sum_from_one_more() -> Int =
+  table.rows.filter(it.no > 1).fold(add_one(), (sum, r) => sum + r.no);
+
+test picked_from_a_list_of_no_name = {
+  assert of_nobody("r1") and of_nobody("x") and not of_nobody("r2") and not of_nobody("");
+  assert has_wanted();
+}
+
+test picked_before_the_state_changes = {
+  fill();
+  assert sum_from_one_more() == 9;
+  assert sum_from_one_more() == 17;
+}

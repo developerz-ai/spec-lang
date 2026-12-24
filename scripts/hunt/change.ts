@@ -27,6 +27,7 @@ const NAME = /(?<![\\\w%])(?!(?:[ui](?:8|16|32|64))\b)([A-Za-z])([1-9]\d*)\b/g;
 
 const pinOf = (text: string): RegExpExecArray | null => /^state told: .*$/m.exec(text);
 const TESTS = /^(test (t\d+) = \{\n(?:(?!\}).*\n)*)\}/gm;
+const PINNED = /^t\d+$/;
 
 /** The states of a program and their types, as they are declared. */
 const states = (text: string): { name: string; ty: string }[] =>
@@ -55,7 +56,9 @@ async function pinned(sides: Sides, root: Node): Promise<Pinned | undefined> {
     for (const c of reply?.result.checks ?? []) {
       const d =
         c.diagnostic === undefined ? undefined : (reply?.diagnostics[c.diagnostic] as (Diagnostic & { found?: string }) | undefined);
-      if (d?.code === "F-TEST" && d.found !== undefined) found.set(c.check.replace(/^.*\./, ""), d.found);
+      const name = c.check.replace(/^.*\./, "");
+      // Another test may be red on purpose.
+      if (PINNED.test(name) && d?.code === "F-TEST" && d.found !== undefined) found.set(name, d.found);
     }
     return found;
   });

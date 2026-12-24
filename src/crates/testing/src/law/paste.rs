@@ -118,6 +118,15 @@ fn written_type<'p>(p: &'p Program, x: &Param) -> Option<&'p str> {
     rest.split(" = ").next()
 }
 
+/// The word before an argument that is a place and no value.
+fn lends(mode: Mode) -> Option<&'static str> {
+    match mode {
+        Mode::Mut => Some("mut "),
+        Mode::Ref => Some("ref "),
+        Mode::Val | Mode::Own => None,
+    }
+}
+
 /// What loses the calls of the run in a test: it can say so of the next ones, and only of those.
 fn dropped(run: &TraceRun) -> Option<String> {
     let plan = run.faults.filter(|plan| plan.from == 0)?;
@@ -168,22 +177,57 @@ impl Home<'_> {
     }
 
     fn lines(&self, part: &Part, steps: &[(Rc<Event>, Value)], names: &mut Names) -> Vec<String> {
-        lines(self.p, part, steps, |what, event, reply| self.step(what, event, reply, names)).0
+        let steps = lines(self.p, part, steps, |what, event, reply| self.step(what, event, reply, names)).0;
+        steps.iter().flat_map(|step| step.lines()).map(str::to_string).collect()
     }
 
-    /// A call with the names of the module, and in a comment one that has none there or that no call of a test is.
+    /// The `i`-th argument of a call that lends it, `mut at1`, and the `var` of that name, which holds `v`.
+    fn lent(&self, event: &Event, i: usize, v: &Value, number: usize) -> Option<(String, String)> {
+        let rule = self.p.rule(event.rule()?);
+        let param = rule.params.get(i)?;
+        let how = lends(param.mode)?;
+        let mut name = format!("{}{number}", param.name);
+        while self.declares(&name) {
+            name.push('_');
+        }
+        // Another module may have no name for the type.
+        let ty = written_type(self.p, param).filter(|_| rule.info.module == self.module);
+        let ty = ty.map_or_else(String::new, |ty| format!(": {}", ty.trim_start_matches(how)));
+        let labels = self.p.labels_of(&param.labels, &param.ty);
+        let made = format!("var {name}{ty} = {};", show_in(self.p, labels, v, self.module));
+        Some((format!("{how}{name}"), made))
+    }
+
+    fn declares(&self, name: &str) -> bool {
+        self.p.module(self.module).decls.iter().any(|d| self.p.info(*d).name == name)
+    }
+
+    /// A call with the names of the module, and in a comment one that has none there or that no call of a test is. A line
+    /// before it for each place that it lends.
     fn step(&self, what: &str, event: &Event, reply: &Value, names: &mut Names) -> String {
         let labels = reply_labels(self.program, event);
         let named = event.rule().is_some_and(|r| self.p.name_in(self.module, DeclRef::Rule(r)).is_some());
+        let does_lend = event.rule().is_some_and(|r| self.p.rule(r).params.iter().any(|x| lends(x.mode).is_some()));
+        let number = if does_lend { names.next() } else { 0 };
+        let mut places = String::new();
         let call = |names: Named<'_>| match (what, named) {
-            ("", true) => made_in(self.p, event, self.module, names).unwrap_or_default(),
+            ("", true) => {
+                let mut or_lent = |i: usize, v: &Value| {
+                    names(i, v).or_else(|| {
+                        let (place, made) = self.lent(event, i, v, number)?;
+                        places += &format!("{made}\n");
+                        Some(place)
+                    })
+                };
+                made_in(self.p, event, self.module, &mut or_lent).unwrap_or_default()
+            }
             ("", false) => made(self.p, event, names),
             _ => call_with(self.p, event, names),
         };
         let line = step_line(self.p, (event, reply), names, call, |v| show_in(self.p, labels, v, self.module));
         match (what, named) {
             ("", false) => format!("// {} has no name in this module: {line}", self.rule(event)),
-            _ => format!("{what}{line}"),
+            _ => format!("{places}{what}{line}"),
         }
     }
 
@@ -232,10 +276,8 @@ impl Home<'_> {
                 _ => {}
             }
         });
-        let taken = |name: &String| {
-            self.p.module(self.module).decls.iter().any(|d| self.p.info(*d).name == format!("before_{name}"))
-        };
-        (reads.len() >= mentions && !before.keys().any(taken)).then_some((reads, before))
+        let is_taken = |name: &String| self.declares(&format!("before_{name}"));
+        (reads.len() >= mentions && !before.keys().any(is_taken)).then_some((reads, before))
     }
 
     fn claim(&self, part: laws::Part, param: &str, claim: &Expr) -> Option<Asks> {

@@ -570,8 +570,15 @@ impl Fx<'_, '_> {
             pre.push(format!("let {t} = {};", c.reference()));
             return (Node { refx: t.clone(), base: t, ty }, false, c.fail);
         }
-        pre.push(format!("let {t} = {};", c.taken()));
-        (Node { refx: format!("&{t}"), base: t, ty: Some(value.ty.clone()) }, c.m, c.fail)
+        // Nothing else says of what type an Option or a list is that holds nothing.
+        let holds_nothing = match &value.kind {
+            ExprKind::None => true,
+            ExprKind::List(xs) => xs.is_empty(),
+            _ => false,
+        };
+        let named = if holds_nothing { format!("{t}: {}", self.ty(&value.ty)) } else { t.clone() };
+        pre.push(format!("let {named} = {};", c.taken()));
+        (Node { refx: format!("&{t}"), base: t, ty }, c.m, c.fail)
     }
 
     pub fn is(&mut self, value: &Expr, pat: &Pat) -> Code {

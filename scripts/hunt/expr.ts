@@ -4,9 +4,20 @@ import { list, type Node, render, type Value } from "./tree.ts";
 import * as T from "./types.ts";
 import { type Field, type Ty, value } from "./types.ts";
 
-export type Var = { name: string; ty: Ty; place?: boolean };
+/** `first`: what a state begins with. */
+export type Var = { name: string; ty: Ty; place?: boolean; first?: string };
 /** `emits`: it may cause what others listen to. `of`: the type whose member it is. */
-export type Fn = { name: string; params: Field[]; result: Ty; fails: boolean; reads: boolean; emits?: boolean; of?: string };
+export type Fn = {
+  name: string;
+  params: Field[];
+  result: Ty;
+  fails: boolean;
+  reads: boolean;
+  emits?: boolean;
+  of?: string;
+  /** It has a contract. */
+  asks?: boolean;
+};
 /** A `fn` that gives a function. */
 export type Maker = { name: string; params: Field[]; from: Ty; to: Ty };
 /** What the program declares. `types` are those it is about: what a part is made of is chosen among them. */
@@ -16,6 +27,8 @@ export type World = {
   fns: Fn[];
   makers: Maker[];
   rules: Fn[];
+  /** Rules that write a place they are lent: their first parameter. */
+  lent: Fn[];
   /** What a rule tells somebody outside. */
   sends: Fn[];
   events: Fn[];
@@ -24,8 +37,10 @@ export type World = {
   clock: boolean;
 };
 export type May = { read: boolean; write: boolean; fail: boolean; emit: boolean };
+/** A local that is a function. */
+export type Call = { name: string; from: Ty; to: Ty };
 /** `may`: what the kind of declaration allows. `deep`: how many levels of parts are left. `gives`: what a `return` has. */
-export type Scope = { vars: Var[]; deep: number; may: May; it: boolean; gives?: Ty | undefined };
+export type Scope = { vars: Var[]; calls?: Call[] | undefined; deep: number; may: May; it: boolean; gives?: Ty | undefined };
 
 type Made = { said: boolean; of: Node };
 type Choice = [number, () => Made];
@@ -71,7 +86,7 @@ export class Exprs {
   /** A value where nothing around it says the type. */
   syn(t: Ty, s: Scope): Value {
     const made = this.make(t, s);
-    return value(t, made.said ? made.of : [`${SAYS}[${T.bare(t)}](`, value(t, made.of), ")"]);
+    return value(t, made.said ? made.of : [`${SAYS}[${this.r.chance(0.2) ? t.name : T.bare(t)}](`, value(t, made.of), ")"]);
   }
 
   private literal(t: Ty): Made {
@@ -241,6 +256,25 @@ export class Exprs {
           const f = r.one(fns);
           const call = this.call(f, s);
           return f.fails && (!s.may.fail || r.chance(0.6)) ? said("(", call, " else ", other(), ")") : said(call);
+        },
+      ]);
+    const calls = (s.calls ?? []).filter((c) => c.to.name === t.name);
+    if (calls.length > 0)
+      out.push([
+        9,
+        () => {
+          const c = r.one(calls);
+          return said(`${c.name}(`, this.val(c.from, d), ")");
+        },
+      ]);
+    // Each item goes through it.
+    const each = (s.calls ?? []).filter((c) => t.k === "List" && c.to.name === t.of.name);
+    if (each.length > 0)
+      out.push([
+        9,
+        () => {
+          const c = r.one(each);
+          return said(this.syn(T.listOf(c.from), d), ".take(3).map(", s.it ? `z => ${c.name}(z)` : `${c.name}(it)`, ")");
         },
       ]);
     const makers = this.world.makers.filter((m) => m.to.name === t.name);

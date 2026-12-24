@@ -7,7 +7,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { lock } from "../lib/lock.ts";
 import { filesHash, filesUnder, keep, sync } from "./files.ts";
-import { type Checks, differences, lastLines, objects, type Refusal, refusalProblems, sideChecks } from "./judge.ts";
+import { type Checks, differences, errorLines, lastLines, objects, type Refusal, refusalProblems, sideChecks } from "./judge.ts";
 import { engineOf, playKills } from "./kills.ts";
 import { type Pool, shards } from "./pool.ts";
 import { BUILD_LIMITS, capture, type Ran } from "./process.ts";
@@ -139,7 +139,7 @@ async function build(run: Run, target: string, project: string, names: string[])
   for (const name of names) {
     const ran = await attempt([name]);
     if (ran.code === 0) continue;
-    const said = lastLines(ran.err || ran.out, 25);
+    const said = errorLines(ran.err || ran.out, 25);
     const side: Side = { name: target, problems: ["does not build", ...said], outcome: "ran" };
     failed.set(name, ran.ended === "clock" ? unjudged(target, said) : side);
   }
@@ -238,7 +238,7 @@ export async function buildApp(run: Run, target: string, p: Program, runs: Runs)
   const { built } = appOf(run, target, p);
   const ran = await capture([join(built, "bin/build")], BUILD_LIMITS, CXX_CACHE);
   run.times.add(target, "build", ran.cost);
-  const said = lastLines(ran.err || ran.out, 25);
+  const said = errorLines(ran.err || ran.out, 25);
   if (ran.ended === "clock") return unjudged(target, said);
   if (ran.code !== 0) return { name: target, problems: ["its app does not build", ...said], outcome: "ran" };
   // Its own check denies them.

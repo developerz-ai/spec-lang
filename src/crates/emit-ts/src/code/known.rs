@@ -73,6 +73,7 @@ impl Code<'_, '_, '_> {
 
     /// From here on, `cond` was true, or false.
     pub fn assume(&mut self, cond: &Expr, holds: bool) {
+        let cond = taken(cond);
         match &cond.kind {
             ExprKind::Prim { op: Prim::Not, args, .. } => args.iter().for_each(|x| self.assume(x, !holds)),
             ExprKind::Logic { op, left, right } => {
@@ -100,7 +101,7 @@ impl Code<'_, '_, '_> {
                     self.assume_equal(second, first, is);
                 }
             }
-            ExprKind::Is { value, pat } if is_read(value) && !pat.takes_all() => {
+            ExprKind::Is { value, pat } if is_read(taken(value)) && !pat.takes_all() => {
                 let subject = self.expr(value).s;
                 self.assume_pattern(&subject, pat, holds);
             }
@@ -118,6 +119,7 @@ impl Code<'_, '_, '_> {
     }
 
     fn assume_equal(&mut self, subject: &Expr, value: &Expr, is: bool) {
+        let (subject, value) = (taken(subject), taken(value));
         if let ExprKind::Prim { op: Prim::ListSize | Prim::BytesSize, args, .. } = &subject.kind
             && let ([list], ExprKind::Int(n)) = (args.as_slice(), &value.kind)
             && is_read(list)
@@ -254,6 +256,17 @@ fn reads(text: &str, place: &str) -> bool {
 /// Whether `text` reads `root` or a part of it.
 fn is_part(text: &str, root: &str) -> bool {
     text.strip_prefix(root).is_some_and(|rest| rest.is_empty() || rest.starts_with(['.', '[']))
+}
+
+/// What is printed of `e`: of a choice that a literal makes, the side it takes.
+fn taken(e: &Expr) -> &Expr {
+    match &e.kind {
+        ExprKind::If { cond, then, els } => match cond.kind {
+            ExprKind::Bool(holds) => taken(if holds { then } else { els }),
+            _ => e,
+        },
+        _ => e,
+    }
 }
 
 /// A condition as [`Code::condition`] prints it.

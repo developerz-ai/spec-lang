@@ -22,7 +22,8 @@ pub struct Types {
 impl Types {
     pub fn of(lir: &Lir) -> Types {
         let mut taken = Unique::new("");
-        OWN.iter().for_each(|n| taken.reserve(*n));
+        let of_values = crate::value::TYPES.iter().map(|(name, _)| name);
+        OWN.iter().chain(names::TYPES).chain(of_values).for_each(|n| taken.reserve(*n));
         let pretends = lir.pretends.iter().map(|p| taken.take(&pascal(&p.name))).collect();
         let handlers = lir.handlers.iter().map(|h| taken.take(&pascal(&h.name))).collect();
         Types { pretends, handlers }

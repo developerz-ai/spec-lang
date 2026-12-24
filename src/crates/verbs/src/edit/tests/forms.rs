@@ -388,6 +388,16 @@ fn another_name_reaches_every_word_that_means_it() {
     assert!(got.unwrap().contains("+fn double(n: Int) -> Int = ?twice;"));
 }
 
+/// `Time` and `List[..]` in a type are those of the language, whatever else of the program has their names.
+#[test]
+fn another_name_leaves_a_type_of_the_language_as_it_is() {
+    let text = "type Kind = Time | Place(at: List[Time]);\nfn later(n: Time) -> List[Time] = [n + 1s];\n";
+    let project = project_of("rename-language", &[("kinds", text)]);
+    let got = change(&project, r#"{"edits":[{"op":"rename","target":"Kind","at":"Time","to":"Hour"}]}"#).unwrap();
+    let new = text.lines().next().unwrap().replace("= Time", "= Hour");
+    assert!(got.contains(&format!("+{new}\n")) && !got.contains("later"), "{got}");
+}
+
 const KINDS: &str = "\
 use vocab;
 

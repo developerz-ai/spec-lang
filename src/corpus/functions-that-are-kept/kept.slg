@@ -146,3 +146,30 @@ test beside_a_number_with_ends = {
   assert is_below(3, by: limit(4)) and not is_below(4, by: limit(4));
   assert limits([2, 5]).map(by => is_below(3, by: by)) == [false, true];
 }
+
+// Nobody calls it, so nothing says what it is asked about.
+state calls: Int = 0;
+
+rule keeps_one(by: Int) = {
+  let never = x => {
+    calls = calls + by;
+    return "{x} of {by}";
+  };
+  assert Some(never).is(Some(_));
+}
+
+// Each call writes, whoever makes it.
+rule calls_one(by: Int) -> List[Text] = {
+  let count = n => {
+    calls = calls + n;
+    return "{calls}";
+  };
+  let first = count(by);
+  return [first] + [1, 2].map(it + by).map(count);
+}
+
+test one_that_writes = {
+  keeps_one(5);
+  assert calls == 0;
+  assert calls_one(2) == ["2", "5", "9"] and calls == 9;
+}

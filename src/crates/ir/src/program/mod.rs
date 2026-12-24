@@ -88,6 +88,9 @@ pub struct Program {
     pub libraries: Vec<Library>,
     /// What each name in the text means, by file, then by offset; a word has one entry at most.
     pub names: Vec<NameUse>,
+    /// Where a word is a type of the language though something of the program has its name: `Time` beside a variant
+    /// `Time`. It has no entry in `names`, and who looks for its name in a module finds what it does not mean.
+    pub of_language: BTreeSet<(FileId, u32)>,
     /// Expressions are numbered `0..expr_count` ([`crate::Expr::id`]).
     pub expr_count: u32,
 }
