@@ -223,6 +223,16 @@ describe("a landing", () => {
     expect(out).toContain("green only when repeated: x::y a_test");
   });
 
+  it("has a log of its own: nothing is left in it of a longer one that had the same name", async () => {
+    await take("a");
+    write("a", { "a.txt": "BAD\n" });
+    const log = join(home, "tmp/queue/logs/a.log");
+    mkdirSync(dirname(log), { recursive: true });
+    writeFileSync(log, "red: of yesterday\n".repeat(99));
+    expect((await land("a")).code).toBe(1);
+    expect(read(log)).not.toContain("of yesterday");
+  });
+
   it("finds no folder that one before it left behind with nothing but what was built there", async () => {
     await together({ b: { "b.txt": "b\n" } }); // so that a's red run is the last that anybody asks
     await take("a");

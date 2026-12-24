@@ -484,6 +484,7 @@ export class Queue {
     writeJson(join(this.ground, KNOWN), this.known().red);
     const log = join(this.state, "logs", `${of.join("+")}.log`);
     mkdirSync(dirname(log), { recursive: true });
+    writeFileSync(log, ""); // written over, a longer one of an earlier run would keep its end
     const { SPEC_LANG: _, CARGO_TARGET_DIR: __, ...env } = withoutGit();
     // The branch by itself changes nothing, and every leg is asked of it.
     const files = members.length > 0 ? ["--changed", CHANGED] : [];
