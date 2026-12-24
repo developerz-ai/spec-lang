@@ -1,5 +1,5 @@
 // The apps of every language on one store: each goes on where another was killed (README.md: an app that is killed).
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { takeFile } from "../lib/flock.ts";
 import { playEveryKill } from "./every-kill.ts";
@@ -13,6 +13,9 @@ import { alone, buildApp, placeApp, printApp, type Run, type Side, TARGETS } fro
 export const MIXED = "mixed";
 /** The commands whose versions decide what it says. */
 export const MIXED_TOOLS = [...Object.values(TARGETS).flat(), ["strace", "--version"], ["flock", "--version"]];
+
+/** How they are played: another way of it is asked again. */
+const JUDGE = readFileSync(import.meta.path, "utf8");
 
 /** The languages that build an app of the program. */
 const languages = (p: Program, runs: Runs): string[] =>
@@ -64,7 +67,7 @@ async function playReaders(kills: Kills, executables: string[], runs: Runs): Pro
 
 async function judge(run: Run, { p, runs, kills }: { p: Program; runs: Runs; kills: Kills }, versions: string): Promise<Side> {
   const targets = languages(p, runs);
-  const hash = new Bun.CryptoHasher("sha256").update(versions);
+  const hash = new Bun.CryptoHasher("sha256").update(versions).update(JUDGE);
   for (const t of targets) hash.update(await printApp(run, t, p, runs));
   const kept = join(run.work, "results", MIXED, `${hash.digest("hex")}.txt`);
   if (!run.force && existsSync(kept)) return { name: MIXED, problems: [], outcome: "known" };

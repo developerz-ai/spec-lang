@@ -29,6 +29,15 @@ pub rule forget(no: Int) = {
   open.remove(no);
 }
 
+@why("sets another in place of one, or does nothing at all")
+@on(cli("swap"))
+@fails(NoReminder)
+@uses(clock.read, given.write, open.write, out.write)
+pub rule swap(no: Int, words: Words, seconds: 1..=86400) = {
+  add(words, seconds: seconds);
+  forget(no);
+}
+
 @why("what is still to come, and in how long")
 @on(cli("list"))
 @uses(clock.read, open.read, out.write)

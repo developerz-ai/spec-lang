@@ -7,22 +7,30 @@ use remind;
 @target(rust)
 @bin("remind")
 @store(file(".remind.json"))
-app RemindRust(rules: [remind.add, remind.forget, remind.list, remind.heard, remind.ring]);
+app RemindRust(rules: [
+  remind.add, remind.forget, remind.swap, remind.list, remind.heard, remind.ring,
+]);
 
 @why("reminders as a Bun program")
 @target(bun)
 @bin("remind")
 @store(file(".remind.json"))
-app RemindBun(rules: [remind.add, remind.forget, remind.list, remind.heard, remind.ring]);
+app RemindBun(rules: [
+  remind.add, remind.forget, remind.swap, remind.list, remind.heard, remind.ring,
+]);
 
 @why("reminders as a Ruby program")
 @target(ruby)
 @bin("remind")
 @store(file(".remind.json"))
-app RemindRuby(rules: [remind.add, remind.forget, remind.list, remind.heard, remind.ring]);
+app RemindRuby(rules: [
+  remind.add, remind.forget, remind.swap, remind.list, remind.heard, remind.ring,
+]);
 
 @why("reminders as one static binary")
 @target(cpp)
 @bin("remind")
 @store(file(".remind.json"))
-app RemindCpp(rules: [remind.add, remind.forget, remind.list, remind.heard, remind.ring]);
+app RemindCpp(rules: [
+  remind.add, remind.forget, remind.swap, remind.list, remind.heard, remind.ring,
+]);

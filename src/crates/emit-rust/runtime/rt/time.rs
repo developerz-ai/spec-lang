@@ -27,7 +27,6 @@ impl Time {
     }
 }
 
-/// Its nanoseconds; from outside also `90s`.
 impl AsData for Time {
     fn to_data(&self) -> Data {
         Data::Time(self.0)
@@ -35,7 +34,6 @@ impl AsData for Time {
     fn from_data(d: &Data) -> Option<Self> {
         match d {
             Data::Time(t) => Some(Time(*t)),
-            Data::Text(t) => Time::read(t),
             _ => None,
         }
     }

@@ -277,6 +277,14 @@ fn an_app_carries_the_runtimes_its_libraries_name() {
     assert!(files.iter().all(|f| !f.path.ends_with("runtime.conf")));
 }
 
+/// A library may hand back a word that is none, and the app stops as it does at any other wrong shape.
+#[test]
+fn a_date_that_a_library_gives_is_looked_at() {
+    let files = printed(PRINTER.app(&project("src/corpus/app-visits"), "VisitsCpp"));
+    let data = text(&files, "include/program/data.hpp");
+    assert!(data.contains("if (!read) mismatch(\"a Date\");"), "{data}");
+}
+
 #[test]
 fn a_game_binds_its_foreign_declarations_to_their_library() {
     let files = printed(PRINTER.app(&project("pocs/platformer/src"), "SkyhopCpp"));

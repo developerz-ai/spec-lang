@@ -84,6 +84,9 @@ class Data {
   Held held_;
 };
 
+// Stops E-TYPE-MISMATCH: a value has another shape than the wanted one.
+[[noreturn]] void mismatch(const char* wanted);
+
 // ---- the built-in types as Data and back; a generated type brings its own pair ----
 
 Data to_data(Unit);

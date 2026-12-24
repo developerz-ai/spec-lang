@@ -19,6 +19,26 @@ $ ["--help"]
 >   open <is_early> [--on <date>]
 >   list [--since <date>]
 >   count [--at <url>]...
+>   lengths [--of <time>]...
+
+# case: without a word it says what there is, and is used wrongly
+$ []
+! usage: visits <command> [args]
+! 
+! commands:
+!   add <day> <at> [--lasts <time>]
+!   move <no> <days>
+!   close [--on <date>]...
+!   home [--to <url>]
+!   open <is_early> [--on <date>]
+!   list [--since <date>]
+!   count [--at <url>]...
+!   lengths [--of <time>]...
+? 2
+
+# case: a length said in two ways is one
+$ ["lengths","--of","2min","--of","60s","--of","1min"]
+> Set(1min, 2min)
 
 # case: an argument is a literal without its frame, and so is a day and an address in the file
 $ ["add","2026-12-23","https://a.example/x?y=1","--lasts","90min"]

@@ -101,7 +101,8 @@ pub fn help<P>(bin: &str, commands: &[Command<P>], own: &[&str]) -> String {
 pub fn value(ty: &'static Ty, word: &str) -> Option<Data> {
     let d = match &ty.shape {
         Shape::Int => Data::Int(int::read(word)?),
-        Shape::Text | Shape::Time => Data::Text(word.to_string()),
+        Shape::Text => Data::Text(word.to_string()),
+        Shape::Time(read) => read(word)?,
         Shape::Bool => match word {
             "true" => Data::Bool(true),
             "false" => Data::Bool(false),

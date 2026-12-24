@@ -133,15 +133,15 @@ struct Worded {
 }
 
 const WORDED: [Worded; 3] = [
-    Worded { of: DTy::Time, name: "Time", header: "time", data: "value.n", back: "Time{data.integer()}" },
+    Worded { of: DTy::Time, name: "Time", header: "time", data: "value.n", back: "value = Time{data.integer()};" },
     Worded {
         of: DTy::Date,
         name: "Date",
         header: "date",
         data: "written(value)",
-        back: "read_date(data.text()).value()",
+        back: "const auto read = read_date(data.text());\nif (!read) mismatch(\"a Date\");\nvalue = *read;",
     },
-    Worded { of: DTy::Url, name: "Url", header: "url", data: "value.text", back: "Url{data.text()}" },
+    Worded { of: DTy::Url, name: "Url", header: "url", data: "value.text", back: "value = Url{data.text()};" },
 ];
 
 fn of_runtime(model: &AppModel) -> String {
@@ -151,7 +151,7 @@ fn of_runtime(model: &AppModel) -> String {
         let _ = writeln!(out, "#include \"rt/{header}.hpp\"");
         let _ = writeln!(
             bodies,
-            "inline Data to_data(const {name}& value) {{\nreturn Data{{{data}}};\n}}\ninline void from_data(const Data& data, {name}& value) {{\nvalue = {back};\n}}"
+            "inline Data to_data(const {name}& value) {{\nreturn Data{{{data}}};\n}}\ninline void from_data(const Data& data, {name}& value) {{\n{back}\n}}"
         );
     }
     if bodies.is_empty() { out } else { format!("{out}\nnamespace rt {{\n{bodies}}}  // namespace rt\n\n") }

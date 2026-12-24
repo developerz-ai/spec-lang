@@ -238,7 +238,7 @@ pub fn decode(v: &Json, ty: &'static Ty) -> Option<Data> {
         (Shape::Bool, Json::Bool(b)) => Data::Bool(*b),
         (Shape::Int, Json::Number(n)) => Data::Int(int(n)?),
         (Shape::Text, Json::Text(t)) => Data::Text(t.clone()),
-        (Shape::Time, Json::Text(t)) => Data::Time(whole(t)?),
+        (Shape::Time(_), Json::Text(t)) => Data::Time(whole(t)?),
         (Shape::Option(_), Json::Null) => Data::None,
         (Shape::Option(t), Json::Object(members)) if nullable(t) => match members.as_slice() {
             [(some, v)] if some == SOME => Data::Some(Box::new(decode(v, t)?)),
