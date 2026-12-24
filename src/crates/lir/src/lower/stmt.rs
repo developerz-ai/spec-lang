@@ -1,5 +1,6 @@
 //! Statements, blocks and places.
 
+use super::atomic::held;
 use super::cond::binds;
 use super::member::items;
 use super::number::count;
@@ -47,8 +48,9 @@ impl<'p> Code<'_, 'p> {
             }
             S::Assign { place, value } => {
                 let v = self.value(value, out)?;
-                let write = StmtKind::Assign { place: self.place(place)?, value: v };
-                self.ask_write(place, false, write, out)
+                let to = self.place(place)?;
+                let value = held(&to.ty, v);
+                self.ask_write(place, false, StmtKind::Assign { place: to, value }, out)
             }
             S::Mutate { place, op: ir_op, args } => {
                 let args = self.exprs(args)?;
@@ -57,9 +59,16 @@ impl<'p> Code<'_, 'p> {
                     return Err(self.unsupported(span, format!("`{ir_op:?}` of this value")));
                 };
                 let is_keyed = ir::entries::is_keyed(self.low.prog, place, *ir_op);
-                self.ask_write(place, is_keyed, StmtKind::Mutate { place: p, op, args }, out)
+                self.ask_write(place, is_keyed, StmtKind::Mutate { place: p, op, args, was: None }, out)
             }
             S::MemberCall { .. } => return Err(self.unsupported(span, s.kind.form())),
+            S::Expr(e) if matches!(e.kind, ir::ExprKind::Atomic { .. }) => {
+                let gives = self.atomic(e, false, out)?;
+                if gives.ty == LTy::Unit {
+                    return Ok(());
+                }
+                StmtKind::Expr(gives)
+            }
             S::Expr(e) => match self.lending_stmt(e, out)? {
                 true => return Ok(()),
                 false => self.alone(e)?,
@@ -170,7 +179,10 @@ impl<'p> Code<'_, 'p> {
                 let ty = self.local(&name, p.span)?;
                 (PlaceRoot::Local(name), ty, written.as_ref().map(Cow::from))
             }
-            ir::PlaceRoot::Device(_) => return Err(self.unsupported(p.span, p.root.form())),
+            ir::PlaceRoot::Device(d) => {
+                let of = Ty::Named(prog.device(*d).ty, Vec::new());
+                (self.registers(*d), self.low.erase(&of), Some(Cow::Owned(of)))
+            }
         };
         let mut path = Vec::new();
         let mut key = None;

@@ -181,7 +181,7 @@ impl<'j> Reader<'j> {
 
     fn add_type(&mut self, module: u32, name: &str, def: TypeDef) -> TypeId {
         let info = self.info(module, name);
-        self.lir.types.push(TypeDecl { info, builtin: false, recursive: false, view_of: None, def });
+        self.lir.types.push(TypeDecl { info, builtin: false, recursive: false, layout: None, view_of: None, def });
         TypeId(id32(self.lir.types.len() - 1))
     }
 
@@ -295,7 +295,7 @@ impl<'j> Reader<'j> {
             around: Vec::new(),
         };
         let given = || local("n", LTy::Int);
-        let keep = s(StmtKind::Mutate { place: keep, op: Prim::ListPush, args: vec![given()] });
+        let keep = s(StmtKind::Mutate { place: keep, op: Prim::ListPush, args: vec![given()], was: None });
         let keep = || e(ExprKind::Block(block(vec![keep.clone()])), LTy::Unit);
         let arm = |params: Vec<(String, LTy)>, body| Some(PretendArm { params, body });
         let one = || vec![("n".to_string(), LTy::Int)];
@@ -528,7 +528,7 @@ impl<'j> Reader<'j> {
                     key,
                     around: Vec::new(),
                 };
-                out.push(s(StmtKind::Mutate { place, op: Prim::ListPush, args: vec![line] }));
+                out.push(s(StmtKind::Mutate { place, op: Prim::ListPush, args: vec![line], was: None }));
             }
             "fail" => {
                 let fail = ExprKind::Fail { name: args.first()?.as_str()?.into(), ty: None, args: Vec::new() };
@@ -570,7 +570,7 @@ impl<'j> Reader<'j> {
             }
             "drop" => {
                 let args = vec![self.value(args.first()?)?];
-                out.push(s(StmtKind::Mutate { place: self.place(Vec::new()), op: Prim::MapRemove, args }));
+                out.push(s(StmtKind::Mutate { place: self.place(Vec::new()), op: Prim::MapRemove, args, was: None }));
             }
             "let" => {
                 let [name, call] = args else { return None };

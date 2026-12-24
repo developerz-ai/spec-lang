@@ -70,6 +70,7 @@ const FORMS: &[(&str, Form)] = forms![
     date_prims,
     url_prims,
     array_prims,
+    atomics,
     matches_prim,
     range_has,
     data_field,
@@ -335,7 +336,7 @@ fn plain() -> Lir {
     let mut l = lir(vec![func("f", vec![param("x", LTy::Int, DTy::Int)], *one())], vec![rule("r", Vec::new(), *one())]);
     let field = Field { name: "n".into(), ty: LTy::Int, check: DTy::Int, default: None, labels: Vec::new() };
     let def = TypeDef::Record { fields: vec![field] };
-    l.types.push(TypeDecl { info: info("T"), builtin: false, recursive: false, view_of: None, def });
+    l.types.push(TypeDecl { info: info("T"), builtin: false, recursive: false, layout: None, view_of: None, def });
     l.states.push(State {
         info: info("n"),
         ty: LTy::Int,

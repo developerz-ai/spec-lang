@@ -53,7 +53,7 @@ pub rule switch_to(next: ref Context) = foreign asm "ctx_switch";
 | Part | Altitude | What the language adds |
 |---|---|---|
 | Syscall ABI | declare | one `@on(syscall(n))` rule derives the dispatcher, user-pointer checks from `@guard` and `UserPtr`, user-space stubs for every target language, a fuzz harness and the ABI document. It is the boundary-type rule of [11](11-backends-and-parity.md) applied to a ring transition |
-| Device registers, page-table entries | declare | `layout` gives offsets, widths and access modes as types; a read with a side effect is an effect, so it cannot be reordered or dropped |
+| Device registers, page-table entries | declare | `layout` gives offsets, widths and access modes as types; a read of a register is an effect, so it cannot be reordered or dropped, and an entry in memory is a value with its bytes |
 | Page allocator | machine, with laws | `own Frame` is held exactly once; `never_shared` and `conserved` are trace laws checked exhaustively for small frame counts |
 | Scheduler | policy define, mechanism machine | `pick` is pure, so it runs in the interpreter, replays under simulated time, and is checked for bounded starvation on small task sets |
 | Interrupt context | `rule` | a rule never waits, so an `@on(irq(n))` rule cannot sleep by construction; `@alloc(none)` and `@within` bound the rest. A blocking syscall is a `task` whose steps are such rules, carried by kernel threads with `survives: none` ([11](11-backends-and-parity.md)) |
@@ -110,7 +110,7 @@ law one_leader(t: Trace[append | vote | timeout | net.drop | crash]) =
 
 | Part | Altitude | What the language adds |
 |---|---|---|
-| Page format | declare | `layout` with `fits`, `sorted` and `codec` laws; reader, writer and a consistency checker are derived |
+| Page format | declare | a `layout` gives the reader and the writer; `fits`, `codec` and `sorted` are laws beside it |
 | Pager, buffer pool | machine | pin and unpin as ownership. No other gain |
 | B-tree | machine, against a model | `tree_is_a_map`: the tree must agree with a plain `Map` on every trace; node search is a fast and slow pair as in [11](11-backends-and-parity.md) |
 | WAL and recovery | define and machine | disk is an effect with a handler, so the checker **enumerates crash points and faults** (torn write, lost sync, reorder) for small traces. The `durable` law is `bounded(k)` as a build step, not a separate test project |

@@ -150,9 +150,10 @@ pub fn statement<R: Rewrite + ?Sized>(s: &mut Stmt, r: &mut R) {
             r.expr(value);
             keys(place, r);
         }
-        StmtKind::Mutate { place, args, .. } => {
+        StmtKind::Mutate { place, args, was, .. } => {
             args.iter_mut().for_each(|a| r.expr(a));
             keys(place, r);
+            was.iter_mut().for_each(|x| r.expr(&mut x.read));
         }
         StmtKind::Expr(e) | StmtKind::Assert(e) => r.expr(e),
         StmtKind::Return(v) => v.iter_mut().for_each(|e| r.expr(e)),

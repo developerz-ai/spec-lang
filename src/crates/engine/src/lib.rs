@@ -15,6 +15,7 @@ pub mod conform;
 pub mod display;
 mod error;
 mod eval;
+mod filled;
 mod interp;
 pub mod machine;
 mod memo;

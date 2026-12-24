@@ -1,7 +1,12 @@
 // storage: what is written and what is on the disk are two things. `log Wal(entry: Record);` is a sequence that is only
-// added to; what was not synced is lost when the power goes, all of it or a part.
+// added to; what was not synced is lost when the power goes, all of it or a part. `layout Page(..);` is a record that
+// stands as bytes where it says.
 
 use vocab;
+
+@why("where each byte stands: of a record, or with `@mmio(addr)` of the registers of a device")
+@allows(module)
+kind layout(data: List[Field]) = foreign expand "layout";
 
 @why("a sequence that is only added to, of which a part is on the disk and the rest is on its way")
 @allows(module)

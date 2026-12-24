@@ -1,6 +1,7 @@
 //! Writes to the machine. Each way the program writes a state (which one, where inside it, how) is one method of the
 //! machine, which writes in place and logs what puts the old value back (`rt::undo`): no step copies the world.
 
+use crate::atomic::Access;
 use crate::cx::Cx;
 use crate::names::{bare, ident};
 use spec_lang_emit::names::pascal;
@@ -55,6 +56,7 @@ pub enum Change {
     Take,
     /// `Map.remove`
     Remove,
+    Atomic(Access),
 }
 
 impl Change {
@@ -76,15 +78,23 @@ impl Change {
             Change::Insert => "insert",
             Change::Take => "take",
             Change::Remove => "remove",
+            Change::Atomic(access) => access.verb(),
         }
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Write {
+pub struct Write {
     root: Root,
-    path: Vec<Step>,
-    change: Change,
+    pub path: Vec<Step>,
+    pub change: Change,
+}
+
+impl Write {
+    /// Whether a key or an index must be there already.
+    pub fn looks_up(&self) -> bool {
+        looked_up(self) > 0
+    }
 }
 
 /// Every way the printed code writes the machine, with its method's name.
@@ -220,7 +230,17 @@ pub fn items(cx: &Cx<'_>) -> (String, String, String) {
             Root::Handler { handler, field, .. } => format!("self.handlers.{handler}.{field}"),
             Root::Answer(h) => format!("self.handlers.{}", cx.names.handler(*h)),
         };
+        if let (Change::Atomic(_), LTy::Atomic(of)) = (w.change, &at) {
+            let key_tys: Vec<String> = key_tys.iter().map(|t| cx.ty(t, None)).collect();
+            let (variant, method, arm) = crate::atomic::method(cx, (w, name), &root, (&keys, &key_tys), of);
+            variants.push(variant);
+            methods.push(method);
+            arms.push(arm);
+            continue;
+        }
         let (value_ty, old_ty, change, back) = match w.change {
+            // Of an atomic place only.
+            Change::Atomic(_) => continue,
             Change::Set if adds_key(w) => {
                 let last = keys.len() - 1;
                 let (map, is_ref) = walk_into(cx, &root, &w.path[..w.path.len() - 1], &keys);
@@ -312,7 +332,7 @@ fn done(w: &Write) -> &'static str {
 }
 
 /// The write as spec-lang would say it.
-fn describe(cx: &Cx<'_>, w: &Write) -> String {
+pub fn describe(cx: &Cx<'_>, w: &Write) -> String {
     let mut at = match &w.root {
         Root::State(s) => cx.lir.state(*s).info.qualified.clone(),
         Root::Handler { handler, field, .. } => format!("{handler}.{field}"),
@@ -332,5 +352,7 @@ fn describe(cx: &Cx<'_>, w: &Write) -> String {
         Change::Push => format!("`{at}.push(value)`"),
         Change::Insert => format!("`{at}.insert(value)`"),
         Change::Take | Change::Remove => format!("`{at}.remove(value)`"),
+        Change::Atomic(Access::ReplaceIf) => format!("`{at}.replace_if(was, value, order)`"),
+        Change::Atomic(access) => format!("`{at}.{}(value, order)`", access.verb()),
     }
 }

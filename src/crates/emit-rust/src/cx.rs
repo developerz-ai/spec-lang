@@ -154,6 +154,7 @@ impl<'a> Cx<'a> {
             LTy::Option(x) => format!("Opt<{}>", self.ty(x, from)),
             LTy::List(x) => format!("Vec<{}>", self.ty(x, from)),
             LTy::Array(x, n) => format!("[{}; {n}]", self.ty(x, from)),
+            LTy::Atomic(x) => format!("rt::atomic::Atomic<{}>", self.ty(x, from)),
             LTy::Set(x) => format!("BTreeSet<{}>", self.ty(x, from)),
             LTy::Map(k, v) => format!("BTreeMap<{}, {}>", self.ty(k, from), self.ty(v, from)),
             LTy::Tuple(xs) => self.tuple_ty(xs, from),
@@ -221,7 +222,7 @@ impl<'a> Cx<'a> {
         };
         match t.bare() {
             LTy::Unit | LTy::Never => 0,
-            LTy::Bool | LTy::Word(_) | LTy::Float | LTy::Func(..) | LTy::Regex => 8,
+            LTy::Bool | LTy::Word(_) | LTy::Atomic(_) | LTy::Float | LTy::Func(..) | LTy::Regex => 8,
             LTy::Int => 16,
             LTy::Exact | LTy::Text | LTy::Bytes | LTy::List(_) | LTy::Set(_) | LTy::Map(..) => 32,
             LTy::Array(x, n) => whole(self.size(x)) * usize::try_from(*n).unwrap_or(usize::MAX),
@@ -271,6 +272,7 @@ impl<'a> Cx<'a> {
             | DTy::Decimal { .. }
             | DTy::Exact
             | DTy::Word(_)
+            | DTy::Atomic(_)
             | DTy::Id(_)
             | DTy::Date
             | DTy::Url

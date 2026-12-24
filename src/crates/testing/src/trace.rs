@@ -317,8 +317,9 @@ impl TraceRun {
             if prefix.is_empty() {
                 break;
             }
-            let e = random_event(ctx, it, rng, &prefix)?;
-            self.step(ctx, it, Choice::calls(e))?;
+            let next = Next::Call(random_event(ctx, it, rng, &prefix)?);
+            let registers = registers(ctx, it, rng, &next)?;
+            self.step(ctx, it, Choice { registers, next, order: 0 })?;
             self.settle(ctx, it, rng)?;
         }
         self.starts(it, moves);

@@ -400,6 +400,8 @@ pub enum StmtKind {
         place: Place,
         op: Prim,
         args: Vec<Expr>,
+        /// Of an `atomic.add`: what the place held before, for the statements behind it.
+        was: Option<Box<Was>>,
     },
     Expr(Expr),
     Return(Option<Expr>),
@@ -431,6 +433,14 @@ pub enum StmtKind {
         subject: Expr,
         expect: Expected,
     },
+}
+
+/// What was in a place before a change of it, found in the same step.
+#[derive(Clone, Debug)]
+pub struct Was {
+    pub name: String,
+    /// The place, read by itself: the same value to a printer whose language has one thread.
+    pub read: Expr,
 }
 
 #[derive(Clone, Debug)]

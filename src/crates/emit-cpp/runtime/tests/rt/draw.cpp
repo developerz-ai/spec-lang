@@ -196,11 +196,15 @@ std::optional<Text> Draws::known_text(const std::function<bool(const Text&)>& fi
   return known[rng.below(known.size())];
 }
 
-Text Draws::sized(const Text& text, std::uint64_t lo, std::uint64_t hi) {
-  const auto has = static_cast<std::uint64_t>(rt::size(text).value());
+std::uint64_t Draws::fitted(std::uint64_t has, std::uint64_t lo, std::uint64_t hi) {
   hi = std::min(hi, std::max(lo, kLongest));
   const auto way = rng.below(8);
-  const auto n = way == 0 ? lo : way == 1 ? hi : std::clamp(has, lo, hi);
+  return way == 0 ? lo : way == 1 ? hi : std::clamp(has, lo, hi);
+}
+
+Text Draws::sized(const Text& text, std::uint64_t lo, std::uint64_t hi) {
+  const auto has = static_cast<std::uint64_t>(rt::size(text).value());
+  const auto n = fitted(has, lo, hi);
   if (n <= has) return rt::take(text, Int{n});
   Text more;
   const Text cycled = word();

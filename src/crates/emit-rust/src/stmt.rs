@@ -1,6 +1,7 @@
 //! Statements, blocks, places. A `return` leaves the innermost block expression: the Rust function or closure
 //! when that block is its body (`return Ok(v)`), else a labelled block (`break 'b v`).
 
+use crate::atomic::Access;
 use crate::code::{As, Code, Fx, Target, declared, uses};
 use crate::cx::given_anew;
 use crate::names::{bare, ident};
@@ -144,7 +145,10 @@ impl Fx<'_, '_> {
                 let v = self.value(value);
                 self.assign(place, v, out);
             }
-            StmtKind::Mutate { place, op, args } => self.mutate(place, *op, args, out),
+            StmtKind::Mutate { place, op, args, was } => match Access::of(*op) {
+                Some(access) => self.step(place, access, args, was.as_deref(), out),
+                None => self.mutate(place, *op, args, out),
+            },
             StmtKind::Expr(e) => {
                 let c = self.expr(e);
                 out.extend(c.pre.iter().cloned());
@@ -271,7 +275,7 @@ impl Fx<'_, '_> {
     }
 
     /// A value bound to a temporary unless simple.
-    fn bind(&mut self, c: Code, out: &mut Vec<String>) -> String {
+    pub fn bind(&mut self, c: Code, out: &mut Vec<String>) -> String {
         out.extend(c.pre.iter().cloned());
         if c.simple && !c.m {
             return c.text;
@@ -281,7 +285,7 @@ impl Fx<'_, '_> {
         t
     }
 
-    fn keys(&mut self, place: &Place, out: &mut Vec<String>) -> Vec<String> {
+    pub fn keys(&mut self, place: &Place, out: &mut Vec<String>) -> Vec<String> {
         walk::keys(place)
             .map(|e| {
                 let c = self.value(e);
@@ -464,6 +468,8 @@ impl Fx<'_, '_> {
             (Change::Push, _) => format!("{at}.push({value});"),
             (Change::Insert, _) => format!("{at}.insert({value});"),
             (Change::Take | Change::Remove, _) => format!("{at}.remove(&{value});"),
+            // A step of its own: `Fx::step`.
+            (Change::Atomic(_), _) => String::new(),
         }
     }
 

@@ -187,7 +187,10 @@ impl Interp<'_> {
             (Ty::Named(t, args), _) => match &self.prog.ty(*t).def {
                 TypeDef::Alias(a) => self.held(v, &a.subst(args), asked.within(&self.prog.ty(*t).info.labels)),
                 TypeDef::Record(fields) => match v {
-                    Value::Record(u, vals) if u == t => self.fields_held(fields, args, vals, asked),
+                    Value::Record(u, vals) if u == t => match self.fields_held(fields, args, vals, asked)? {
+                        None => self.filled(*t, v),
+                        reason => Ok(reason),
+                    },
                     _ => no(&format!("a {}", self.prog.ty(*t).info.name)),
                 },
                 TypeDef::Sum(variants) => match v {
@@ -252,6 +255,17 @@ impl Interp<'_> {
             Ok(other) => Ok(Some(format!("the claim gave {} instead of a Bool", show(self.prog, &other)))),
             Err(Halt::Fail(f)) => Ok(Some(format!("the claim failed with {}", f.name))),
             Err(h) => Err(h),
+        }
+    }
+
+    /// Whether the parts of `v`, a record of `t`, come to what the layout says; any other record does.
+    pub(crate) fn filled(&mut self, t: TypeId, v: &Value) -> Halted<Option<String>> {
+        match self.prog.layout_of(t).and_then(|l| l.claim.as_ref()) {
+            Some(claim) => match self.claim(v, claim, LabelSet::NONE)? {
+                Some(_) => Ok(Some(self.misfit(t, v))),
+                None => Ok(None),
+            },
+            None => Ok(None),
         }
     }
 

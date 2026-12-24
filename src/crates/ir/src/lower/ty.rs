@@ -135,13 +135,7 @@ impl Lowerer {
             }
             AK::Binary(AB::Where, base, claim) => {
                 let base = self.lower_ty(m, base)?;
-                let mut cx = Cx::new(m, BodyKind::Claim);
-                cx.push_implicit("self", claim.span);
-                let expr = self.lower_expr(&mut cx, claim)?;
-                let id = ClaimId(next_id(self.prog.claims.len()));
-                self.prog.claims.push(Claim { expr, module: m, self_ty: base.clone() });
-                let args = self.generics.iter().enumerate().map(|(i, g)| g.itself(next_id(i))).collect();
-                Ok(Ty::Where(Box::new(base), ClaimUse { id, args }))
+                self.claimed(m, base, claim)
             }
             AK::Binary(op @ (AB::RangeIncl | AB::RangeExcl), lo, hi) => {
                 let ((base, lo), (other, hi)) = (self.bound(m, lo)?, self.bound(m, hi)?);
@@ -169,6 +163,17 @@ impl Lowerer {
             }
             _ => Err(IrError::unsupported(e.span, format!("the type `{}`", self.prog.snippet(e.span)))),
         }
+    }
+
+    /// `base where claim`.
+    pub(super) fn claimed(&mut self, m: ModuleId, base: Ty, claim: &ast::Expr) -> R<Ty> {
+        let mut cx = Cx::new(m, BodyKind::Claim);
+        cx.push_implicit("self", claim.span);
+        let expr = self.lower_expr(&mut cx, claim)?;
+        let id = ClaimId(next_id(self.prog.claims.len()));
+        self.prog.claims.push(Claim { expr, module: m, self_ty: base.clone() });
+        let args = self.generics.iter().enumerate().map(|(i, g)| g.itself(next_id(i))).collect();
+        Ok(Ty::Where(Box::new(base), ClaimUse { id, args }))
     }
 
     /// A bound of a range type: a literal or a constant that is one, possibly negated, or a whole number computed from
@@ -320,7 +325,7 @@ impl Lowerer {
     }
 
     /// The type called `e`, which takes no type arguments.
-    fn is_declared(&self, m: ModuleId, e: &ast::Expr) -> bool {
+    pub(super) fn is_declared(&self, m: ModuleId, e: &ast::Expr) -> bool {
         self.binding_of(&Cx::new(m, BodyKind::Value), e).is_some()
     }
 

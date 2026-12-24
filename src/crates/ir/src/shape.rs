@@ -187,6 +187,9 @@ pub fn open<'a>(p: &'a Program, ty: impl Into<Cow<'a, Ty>>) -> (Cow<'a, Ty>, Vec
             None => break,
         }
     }
+    // What a layout asks of its record is asked of every value of the type.
+    let layout = if let Ty::Named(t, _) = &*at { p.layout_of(*t) } else { None };
+    claims.extend(layout.and_then(|l| l.claim.clone()));
     claims.reverse();
     (at, claims)
 }

@@ -34,7 +34,9 @@ impl Fx<'_> {
             | DTy::Data
             | DTy::Func(..)
             | DTy::Unchecked(_)
-            | DTy::Trace(_) => false,
+            | DTy::Trace(_)
+            // Each way that it changes gives a value of its word.
+            | DTy::Atomic(_) => false,
             DTy::Range { .. }
             | DTy::Between { .. }
             | DTy::FloatRange { .. }
@@ -92,6 +94,8 @@ impl Fx<'_> {
             DTy::Option(t) => format!("Spec::Type.option({})", self.dty(t)?),
             DTy::List(t) => format!("Spec::Type.list({})", self.dty(t)?),
             DTy::Array(t, n) => format!("Spec::Type.array({}, {n})", self.dty(t)?),
+            // One thread: an atomic place is what it holds.
+            DTy::Atomic(t) => self.dty(t)?,
             DTy::Set(t) => format!("Spec::Type.set({})", self.dty(t)?),
             DTy::Map(k, v) => format!("Spec::Type.map({}, {})", self.dty(k)?, self.dty(v)?),
             DTy::Tuple(ts) => {
@@ -139,6 +143,7 @@ impl Fx<'_> {
             }
             LTy::Option(t) => of("option", t),
             LTy::List(t) | LTy::Array(t, _) => of("list", t),
+            LTy::Atomic(t) => self.shown_as(t),
             LTy::Set(t) => of("set", t),
             LTy::Outcome(t) => of("outcome", t),
             LTy::Range(t) => of("interval", t),

@@ -87,6 +87,9 @@ impl Fx<'_, '_> {
         if let Some(n) = crate::names::negative(op, args, ty) {
             return if self.spells_ints { spelled_int(n) } else { self.int(n, ty) };
         }
+        if let Some(c) = self.on_atomic(op, args) {
+            return c;
+        }
         let known = if fits { self.fitting(op, args, ty) } else { None };
         if let Some(c) = known.or_else(|| self.on_words(op, args, ty)).or_else(|| self.in_range(op, args)) {
             return c;

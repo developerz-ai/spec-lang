@@ -68,6 +68,11 @@ pub fn on(g: &Gen<'_>, op: Prim, args: &[&Expr], a: &[Code], ty: &LTy) -> Code {
         }
         Prim::BytesIndex => return value::named(call("at", &[a[0].at(2), bare(1).at(2)]), ty),
         Prim::TextBytes if *ty == LTy::Bytes => return call("to_bytes", &[bare(0).at(2)]),
+        Prim::AtomicNew => return Code::atom(format!("{}{{{}}}", g.ty(ty), a[0].at(2))),
+        Prim::AtomicLoad => {
+            let order = args.get(1).map_or("", |order| memory_order(order));
+            return Code::atom(format!("{}.load({order})", a[0].at(16)));
+        }
         Prim::ArrayFill => {
             let LTy::Array(item, n) = ty else { return Code::atom(UNPRINTED) };
             return Code::atom(format!("rt::filled<{}, {n}>({})", g.ty(item), a[0].at(2)));
@@ -313,6 +318,7 @@ pub fn apply(op: Prim, a: &[Code]) -> Code {
         Prim::BytesOfList => call("to_bytes"),
         Prim::ArrayIndex => call("item"),
         Prim::ArrayList => call("list"),
+        Prim::AtomicValue => Code::atom(format!("{}.get()", a[0].at(16))),
         Prim::TextMatches => Code::atom(format!("{}.matches({})", a[1].at(16), a[0].at(2))),
         Prim::RangeHasOf => Code::atom(format!("{}.has({})", a[0].at(16), a[1].at(2))),
         // `pending` refuses a program with any other.
@@ -328,6 +334,33 @@ pub fn in_place(op: Prim) -> Option<&'static str> {
         Prim::ListRemove => "remove_at",
         Prim::SetInsert => "insert",
         Prim::SetRemove | Prim::MapRemove => "erase",
+        Prim::AtomicStore => "store",
+        Prim::AtomicAdd => "fetch_add",
+        Prim::AtomicReplaceIf => "replace_if",
         _ => return None,
     })
+}
+
+/// What a change in place takes: its values, and of one on an atomic place the order.
+pub fn taken(op: Prim, args: &[Expr]) -> (&[Expr], Option<&'static str>) {
+    let values = match op {
+        Prim::AtomicStore | Prim::AtomicAdd => 1,
+        Prim::AtomicReplaceIf => 2,
+        _ => return (args, None),
+    };
+    (args.get(..values).unwrap_or(args), args.last().map(memory_order))
+}
+
+/// The order that a literal names.
+fn memory_order(order: &Expr) -> &'static str {
+    match &order.kind {
+        ExprKind::Text(word) => match word.as_str() {
+            "relaxed" => "std::memory_order_relaxed",
+            "acquire" => "std::memory_order_acquire",
+            "release" => "std::memory_order_release",
+            _ => "std::memory_order_seq_cst",
+        },
+        // The lowering writes the word itself.
+        _ => "std::memory_order_seq_cst",
+    }
 }

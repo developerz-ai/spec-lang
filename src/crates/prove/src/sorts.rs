@@ -94,6 +94,7 @@ impl<'l> Sorts<'l> {
             LTy::Func(..) | LTy::Event(_) | LTy::Reply(_) | LTy::Step(_) | LTy::World | LTy::Trace(_) => {
                 opaque(terms, FOREIGN)?
             }
+            LTy::Atomic(of) => return self.sort(terms, of),
             LTy::List(e) | LTy::Array(e, _) => {
                 let e = self.sort(terms, e)?;
                 terms.bank.sort(Sort::Seq(e))?

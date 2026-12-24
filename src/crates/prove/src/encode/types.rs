@@ -64,6 +64,8 @@ impl<'l> Encoder<'l> {
             | DTy::Float
             | DTy::Bytes
             | DTy::Data
+            // Of a `Bool` or a word.
+            | DTy::Atomic(_)
             | DTy::Func(..)
             | DTy::Trace(_)
             | DTy::Unchecked(_) => true,
@@ -192,6 +194,8 @@ impl<'l> Encoder<'l> {
             | DTy::Float
             | DTy::Bytes
             | DTy::Data
+            // Of a `Bool` or a word.
+            | DTy::Atomic(_)
             | DTy::Func(..)
             | DTy::Trace(_)
             | DTy::Unchecked(_) => Ok(Terms::TRUE),

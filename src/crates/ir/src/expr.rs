@@ -303,6 +303,18 @@ pub enum Order {
     Seq,
 }
 
+impl Order {
+    /// As a program writes it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Order::Relaxed => "relaxed",
+            Order::Acquire => "acquire",
+            Order::Release => "release",
+            Order::Seq => "seq",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DevOp {
     Read,

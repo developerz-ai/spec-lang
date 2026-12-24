@@ -20,10 +20,10 @@ struct Placed {
 }
 
 impl Lowerer {
-    /// Pass 2: the record, and the device it is the registers of.
+    /// Pass 2: the record, and the device it is the registers of, where it has an address.
     pub(super) fn declare_layout(&mut self, info: DeclInfo, decl: &ast::Decl) -> R<DeclRef> {
         if clauses(&decl.notes, "mmio").next().is_none() {
-            return Err(IrError::unsupported(decl.kind.span, "a layout without `@mmio`: its bytes"));
+            return Ok(self.declare_plain_layout(info));
         }
         let d = self.declare_type(info.clone());
         if let DeclRef::Type(ty) = d {

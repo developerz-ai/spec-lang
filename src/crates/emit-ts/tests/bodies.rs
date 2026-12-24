@@ -123,6 +123,7 @@ fn program(fns: Vec<Func>, rules: Vec<Rule>) -> Lir {
         info: build::info("Pair"),
         builtin: false,
         recursive: false,
+        layout: None,
         view_of: None,
         def: TypeDef::Record { fields },
     };
@@ -276,7 +277,7 @@ fn a_write_inside_an_array_stays_inside() {
         place(PlaceRoot::State(FEW), Vec::new(), ints(), Some(len))
     };
     let push = |n: i128| {
-        let one = |k| stmt(StmtKind::Mutate { place: few(), op: Prim::ListPush, args: vec![i(k)] });
+        let one = |k| stmt(StmtKind::Mutate { place: few(), op: Prim::ListPush, args: vec![i(k)], was: None });
         block((1..=n).map(one).collect(), LTy::Unit)
     };
     let read = |k| prim(Prim::ArrayIndex, vec![state(ROW, ints()), i(k)], LTy::Int);

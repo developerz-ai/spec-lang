@@ -38,6 +38,7 @@ What every printer needs is not here: names, library runtimes, the app's model, 
 |---|---|
 | `Int` | `i128`, every operation checked: outside it stops `E-RUNTIME`, as the engine does |
 | `Array[T, n]` | `[T; n]`, its items in the value itself, and a `list.*` reads it as a slice. One of more than 64KiB is refused, for a local of it lies on the stack |
+| `Atomic[T]` | `rt::atomic::Atomic<T>` over `std::sync::atomic`: `r.tail.store(x, Ordering::Release)`. In a state the machine's method makes the step and logs what was there. The orders are printed as they are written and shown by no check: every check runs on one thread, and a rule has `&mut Machine`. A rule that is lent a place works on the value moved in and out, so the printed code is no ring between an interrupt and a program as it stands |
 | Values | a struct per record, an enum per sum, `String`, `Vec`, `BTreeSet`, `BTreeMap`; a field that would contain its own type is a `Box`. Derived `Ord` is the value order |
 | A number or a text under a name | a type of its own around what it holds: `Time(pub Int)`, `Decimal<2>`, `Url(pub String)`; a machine word is Rust's, `u8` to `i64`. A unit is a struct printed into `units.rs`: `Usd`, `FloatMPerS2`. Text and order go by the type; arithmetic is on what is inside: `Time(rt::int::add(a.0, b.0)?)` |
 | A machine word | `+%` is `a.wrapping_add(b)`, low bits are `n as u8`. What comes from an `Int` by any other way is checked: `rt::word::fit::<u8>(n)?` stops `E-CLAIM` |
@@ -68,6 +69,7 @@ What every printer needs is not here: names, library runtimes, the app's model, 
 | A recursive type | drawn as the engine draws it: past the fifth level only the variants of least height |
 | A law | a trace is judged with eight sets of its other parameters; one that starts in a drawn world some set refutes, where the law is assumed, says nothing. The world of a `@given` is built once, as a test's is, and each trace starts from a copy of that machine |
 | `own T` | a ledger, the list of the values that somebody owns, is a state of the `World` that no digest and no draw has. A trace hands on one of its values (`rt/owned.rs`), and calls no rule that wants more of them than there are (`Program::may_call`) |
+| A device, `@mmio` | in a test project a record of the `World` for its registers and the list of what was written in `Machine.kernel`, as [the LIR has it](../lir/README.md#devices): ordinary reads and writes, no `read_volatile`. Before a call that a trace draws the device changes some of what can be read (`Program::registers`). An app with one is refused |
 | `t.eventually`, `t.within` | after the last step a copy of the machine goes on by itself (`rt/ahead.rs`), and what it shows is the trace's tail: the claim holds, is false, or is open, which is `F-BLOCKED`. Only a law that asks has one |
 | A fault that no test lists | `LawDecl::planned` is `Some` for a law whose traces lead to a call of the outside: `rt/faults.rs` follows a few calls to their end, and each again with one thing going wrong, behind the drawn traces |
 | A failure's data | kept as `show` prints it, so two values that show alike are equal there |

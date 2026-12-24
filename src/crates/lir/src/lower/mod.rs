@@ -1,11 +1,13 @@
 //! IR to LIR, each declaration on its own. Every type is the one the program was given (`spec_lang_types`): nothing is
 //! typed here, so a program that is ill-typed never arrives. Anything the LIR cannot say is `E-UNSUPPORTED` at its span.
 
+mod atomic;
 mod bytes;
 mod checks;
 mod code;
 mod cond;
 mod decls;
+mod device;
 mod entries;
 mod expr;
 mod flows;
@@ -65,6 +67,7 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
     let consts = each(&mut errors, prog.consts.len(), |i| decls::lower_const(&mut low, ConstId(i)));
     let mut states = each(&mut errors, prog.states.len(), |i| decls::lower_state(&mut low, StateId(i)));
     states.append(&mut low.ledgers());
+    states.append(&mut low.device_states(&states));
     let mut fns = each(&mut errors, own.first_fn.index(), |i| decls::lower_fn(&mut low, FnId(i)));
     let may_crash = prog.laws.iter().any(|l| checks::traces_crash(prog, l));
     low.instances.first_rule = own.first_rule.0 + u32::from(may_crash);
@@ -155,13 +158,14 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
         });
         return Err(errors);
     }
-    let ticks = std::mem::take(&mut low.ticks);
+    let (devices, ticks) = (low.devices(), std::mem::take(&mut low.ticks));
     let mut lir = Lir {
         modules,
         types,
         claims,
         consts,
         states,
+        devices,
         fns,
         rules,
         tests,
@@ -192,6 +196,10 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
     };
     expand(&mut lir, ticks)?;
     let mut errors: Vec<Diag> = Vec::new();
+    for l in lir.laws.iter().filter(|l| l.beside.is_some() && !lir.devices.is_empty()) {
+        let what = "a law over two traces of a program with a device";
+        errors.push(Diag::unsupported(l.info.span, what).with_decl(l.info.qualified.clone()));
+    }
     if lir.tests.iter().any(|t| t.given.len() > 1) {
         worlds::settle(&mut lir)?;
     }
@@ -435,6 +443,7 @@ impl<'p> Lowerer<'p> {
                 let size = if let LTy::Array(_, n) = self.erase(t) { n } else { 0 };
                 DTy::Array(Box::new(self.dty(x)), size)
             }
+            Ty::Atomic(x) => DTy::Atomic(Box::new(self.dty(x))),
             Ty::Set(x) => DTy::Set(Box::new(self.dty(x))),
             Ty::Map(k, v) => DTy::Map(Box::new(self.dty(k)), Box::new(self.dty(v))),
             Ty::Tuple(ts) => DTy::Tuple(ts.iter().map(|x| self.dty(x)).collect()),
@@ -457,7 +466,7 @@ impl<'p> Lowerer<'p> {
                 }
             }
             // `refuse::types` lets none of these through.
-            Ty::Data | Ty::RangeOf(_) | Ty::Replicated(..) | Ty::Atomic(_) => DTy::Unit,
+            Ty::Data | Ty::RangeOf(_) | Ty::Replicated(..) => DTy::Unit,
         }
     }
 

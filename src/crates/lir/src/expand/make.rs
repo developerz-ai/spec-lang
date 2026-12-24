@@ -230,7 +230,7 @@ impl At {
         self.s(StmtKind::Assign { place, value })
     }
     pub(super) fn mutate(self, place: Place, op: Prim, args: Vec<Expr>) -> Stmt {
-        self.s(StmtKind::Mutate { place, op, args })
+        self.s(StmtKind::Mutate { place, op, args, was: None })
     }
 }
 
@@ -350,7 +350,7 @@ impl Making<'_> {
     fn add_type(&mut self, at: At, name: &str, def: TypeDef) -> TypeId {
         let id = TypeId(id32(self.lir.types.len()));
         let info = self.info(at, name);
-        self.lir.types.push(TypeDecl { info, builtin: false, recursive: false, view_of: None, def });
+        self.lir.types.push(TypeDecl { info, builtin: false, recursive: false, layout: None, view_of: None, def });
         id
     }
 

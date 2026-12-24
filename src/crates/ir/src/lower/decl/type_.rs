@@ -155,6 +155,7 @@ impl Lowerer {
         let def = match def {
             TypeDef::Record(_) => match self.prog.device_of(t) {
                 Some(d) => TypeDef::Record(self.registers(d, m, decl)?),
+                None if self.prog.layout_of(t).is_some() => TypeDef::Record(self.layout_fields(t, m, decl)?),
                 None => TypeDef::Record(self.lower_fields(m, decl.params.as_deref().unwrap_or(&[]))?),
             },
             TypeDef::Sum(mut variants) => {

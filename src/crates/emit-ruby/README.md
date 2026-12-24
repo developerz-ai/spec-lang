@@ -39,6 +39,7 @@ Everything is evaluated in the LIR's order, whether its value is read or not. Wh
 | `Float` | `Float`. `Spec.float` makes every NaN the one object `Float::NAN` and `-0.0` zero; the value order puts NaN last, and `Spec::Testing.same?` finds it equal to itself |
 | `Bytes` | a frozen binary `String` |
 | `Array[T, n]` | an `Array` of that size; an index outside it stops with E-CLAIM |
+| `Atomic[T]` | its `T`: a program runs on one thread, so an order has nothing to say and is not printed |
 | a range of what is not stored as an `Int` | `Spec::Interval`, by the value order; else a `Range` |
 | `re"[a-z]+"` | a number into `Spec::Patterns`, which walks the compiler's own table: Ruby's `Regexp` is another language |
 | record, sum | `Data.define` extended with `Spec::Record`; a module of variants (`Spec::Sum`): one frozen value, or a `Data` class when it has fields |
@@ -89,7 +90,7 @@ Judging 70 programs costs 154 CPU seconds in Ruby, 52 of them the platformer (`s
 
 ## Limits
 
-- A property or a law that draws a pattern, `Bytes` or data is refused by name (`src/drawn.rs`).
+- A property or a law that draws a pattern where the program has none, data or a function is refused by name (`src/drawn.rs`).
 - An app that stores a decimal, a `Float` or a machine word, or takes one from the command line, is refused by name.
 - Agreement is of statuses and digests on the programs of the corpus; messages differ.
 - The budget counts turns of loops and calls that recurse, not every evaluation as the engine does, so the two stop at different points of a program that does not end. A recursion too deep for Ruby's own stack ends its check with a failure before the budget is spent.

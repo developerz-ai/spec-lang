@@ -394,8 +394,14 @@ fn act(word: Text, rest: Text) -> Act = {
 }
 ";
 
-/// Questions in every form Rust has a word of its own for, `else` with each kind of value, a last statement that gives.
+/// Questions in every form Rust has a word of its own for, `else` with each kind of value, a last statement that gives,
+/// an arm and a block whose value only begins with a block.
 const ASKED: &str = r#"pub type No = 1..=5;
+
+fn is_big(n: Option[Int]) -> Bool = match n {
+  Some(big) => (if big > 5 then big else 0) == 6;
+  none => false;
+}
 
 pub const FIRST: Set[No] = Set(1, 2);
 

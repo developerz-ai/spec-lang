@@ -247,7 +247,7 @@ pub fn arrays() -> (Lir, Vec<End<'static>>) {
     let inserted = block(
         vec![
             stmt(StmtKind::Let { name: "rows".into(), mutable: true, ty: all.clone(), check: None, value }),
-            stmt(StmtKind::Mutate { place: one, op: Prim::ListInsert, args }),
+            stmt(StmtKind::Mutate { place: one, op: Prim::ListInsert, args, was: None }),
             stmt(StmtKind::Return(Some(local("rows", all.clone())))),
         ],
         all.clone(),

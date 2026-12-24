@@ -105,10 +105,10 @@ impl<'l> Machine<'l> {
                     self.check_field(f, &v, span)?;
                     out.push(v);
                 }
-                Ok(match tag {
-                    Some(t) => Value::Variant(*ty, *t, Rc::new(out)),
-                    None => Value::Record(*ty, Rc::new(out)),
-                })
+                match tag {
+                    Some(t) => Ok(Value::Variant(*ty, *t, Rc::new(out))),
+                    None => Ok(Value::Record(*ty, Rc::new(out))),
+                }
             }
             ExprKind::CallFn { func, args } => {
                 let vals = self.eval_opt(env, args)?;

@@ -6,7 +6,7 @@ use super::machine::{Halted, Machine};
 use super::owned;
 use super::run::{Ctx, halt_diag};
 use super::task::{Answer, Outside, Planned};
-use super::trace::{TraceRun, begun, drawing, lead, random_event};
+use super::trace::{TraceRun, begun, drawing, lead, random_event, registers};
 use super::value::Event;
 use crate::program::Law;
 use spec_lang_diag::Diag;
@@ -82,6 +82,9 @@ pub(super) fn follow<'l>(ctx: &Ctx<'l>, law: &'l Law, point: Point) -> Result<Fo
     let calls = owned::callable(ctx.lir, &calls, &m.world);
     // Where only time starts the run nobody calls.
     let call = if calls.is_empty() { None } else { Some(random_event(ctx, &mut m, &mut rng, &calls, &law.mentions)?) };
+    if call.is_some() {
+        registers(ctx, &mut m, &mut rng, &law.mentions)?;
+    }
     let end = drawing(&mut m, &mut rng, |m| m.scene(call.as_ref(), point.twice));
     let traced = m.around.traced.take().unwrap_or_default();
     let made = if let Some(Outside::Planned { made, .. }) = traced.outside { made } else { Vec::new() };

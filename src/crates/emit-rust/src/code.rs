@@ -96,9 +96,20 @@ impl Code {
         }
     }
 
+    /// The text at the end of a block or in an arm. What only begins with a block, as `match x { .. } == y` does, would
+    /// end with that block there.
+    pub fn at_end(&self) -> String {
+        let begins = || ["match ", "if ", "{"].iter().any(|w| self.text.starts_with(w));
+        let goes_on = |e: &syn::Expr| matches!(e, syn::Expr::Binary(_) | syn::Expr::Cast(_));
+        if !self.atomic && begins() && syn::parse_str(&self.text).is_ok_and(|e| goes_on(&e)) {
+            return format!("({})", self.text);
+        }
+        self.text.clone()
+    }
+
     /// The statements and the value as one Rust expression.
     pub fn seal(&self) -> String {
-        if self.pre.is_empty() { self.text.clone() } else { format!("{{ {} {} }}", self.pre.join(" "), self.text) }
+        if self.pre.is_empty() { self.text.clone() } else { format!("{{ {} {} }}", self.pre.join(" "), self.at_end()) }
     }
 
     pub fn sealed(&self) -> Code {

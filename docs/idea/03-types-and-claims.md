@@ -170,7 +170,7 @@ state spaces: Map[Asid, Space];
 @alloc(none)
 pub rule map(s: Asid, va: Page, f: own Frame, p: Perm) = machine {
   let at = spaces[s].slot_of(va);
-  spaces[s].store(at, Pte(frame: f.number, present: 1, write: p.write, nx: not p.exec));
+  spaces[s].store(at, Pte(frame: f.number, present: true, write: p.write, user: false, nx: not p.exec));
   flush_tlb(va);
 }
 

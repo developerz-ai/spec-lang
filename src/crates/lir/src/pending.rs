@@ -383,6 +383,12 @@ pub fn array_prims(lir: &Lir) -> Vec<Diag> {
     prims(lir, |p| p.name().starts_with("array."))
 }
 
+/// `Atomic[T]` and `atomic.*`.
+pub fn atomics(lir: &Lir) -> Vec<Diag> {
+    let held = typed(lir, "an `Atomic`", |t| matches!(t, LTy::Atomic(_)));
+    held.into_iter().chain(prims(lir, |p| p.name().starts_with("atomic."))).collect()
+}
+
 /// `map.entries`.
 pub fn map_entries(lir: &Lir) -> Vec<Diag> {
     prims(lir, |p| matches!(p, Prim::MapEntries))

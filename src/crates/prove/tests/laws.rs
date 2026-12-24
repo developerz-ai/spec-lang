@@ -515,3 +515,13 @@ fn the_time_of_a_step() {
     };
     open(&late("9h"), "of_all");
 }
+
+/// Between two calls a device changes what can be read, and no rule says so.
+#[test]
+fn a_device_beside_the_calls() {
+    let read = "use kernel;\n@mmio(4096)\nlayout Dev(status: u32);\n@why(\"w\") @uses(Dev.read)\n\
+                rule look() = machine { Dev.status.read(); }\n\
+                law still(t: Trace[look]) = t.steps.all(s => s.before == s.after);";
+    let (why, _) = open(read, "still");
+    assert!(why.contains("a device"), "{why}");
+}

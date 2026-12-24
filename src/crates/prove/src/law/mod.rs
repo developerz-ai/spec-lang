@@ -234,6 +234,9 @@ fn needs(lir: &Lir, l: LawId) -> Result<Needs, String> {
     if lir.kernel.as_ref().is_some_and(|k| !k.waits.is_empty() || !k.runs.is_empty()) {
         return Err("a program in which something waits".into());
     }
+    if !lir.devices.is_empty() {
+        return Err("a program with a device, which changes what can be read between two calls".into());
+    }
     let of_states = parts.iter().any(|(each, _)| *each == Each::States);
     let of_steps = parts.iter().any(|(each, _)| *each == Each::Steps);
     let together: BTreeSet<LawId> = law.starts_under.iter().copied().collect();

@@ -1,4 +1,4 @@
-//! What a body costs and where it lives: `@alloc`, `@mmio`, `@place`, `@memo`.
+//! What a body costs and where it lives: `@alloc`, `@mmio`, `@place`, `@memo`; how bytes stand: `@size`, `@endian`.
 
 use super::NoteSpec;
 use super::args::Takes;
@@ -12,6 +12,20 @@ pub(super) const SPECS: &[NoteSpec] = &[
         repeats: false,
     },
     NoteSpec { name: "mmio", takes: Takes::one("an address"), on: &["layout"], means_on: &["layout"], repeats: false },
+    NoteSpec {
+        name: "size",
+        takes: Takes::one("a number of bytes"),
+        on: &["layout"],
+        means_on: &["layout"],
+        repeats: false,
+    },
+    NoteSpec {
+        name: "endian",
+        takes: Takes::Word("`little` or `big`"),
+        on: &["layout"],
+        means_on: &["layout"],
+        repeats: false,
+    },
     NoteSpec {
         name: "place",
         takes: Takes::Word("the name of a place"),

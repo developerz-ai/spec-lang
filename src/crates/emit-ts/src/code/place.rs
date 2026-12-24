@@ -63,8 +63,8 @@ impl Code<'_, '_, '_> {
         let given: Vec<Effects> = args.iter().map(|a| facts.expr(a)).collect();
         let hold = !given.iter().all(|a| a.commutes(&way));
         let mut texts = Vec::new();
-        for a in args {
-            let text = self.expr(a);
+        for (i, a) in args.iter().enumerate() {
+            let text = if op == Prim::AtomicAdd { self.argument(op, i + 1, a) } else { self.expr(a) };
             texts.push(if hold { Text::atom(self.hold("item", &text.s, Some(&a.ty))) } else { text });
         }
         let keys = self.keys(p, None);

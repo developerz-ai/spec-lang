@@ -43,7 +43,7 @@ Expr     every node has its LTy
   Match{arms: (Pat, Expr)} · Block · Hole · Tuple · List · SetOf · MapOf · Range · Project{value, path} · Cast
   Emit{event} · Start{task} (gone after `expand`) · Step{site} · Await{site, task} · Look{site} · All · Race ·
         Engine{op}
-Stmt     Let{check?} · Assign{Place} · Mutate{Place, Prim} · Expr · Return · Assert · For(over a List) · While · If · Expect
+Stmt     Let{check?} · Assign{Place} · Mutate{Place, Prim, was?} · Expr · Return · Assert · For(over a List) · While · If · Expect
 Place    root State | Local, steps Field{index} | MapKey(e) | ListIndex(e), the value's LTy, check DTy?, key DTy?,
          around [(depth, claim)]
 Pat      steps run in order: Tag{path, ty, tag} | Event{path, rule} | Error{path, name} | Equals{path, e} | Within{path, lo, hi, inclusive, by} | Never | Bind{name, path, LTy}
@@ -57,6 +57,27 @@ Two kinds of type. `LTy` is every expression's: claims erased (an alias is its b
 A generic declaration, a type, a `fn` or a rule, is `TypeDef::Template` or `Body::Template` under its id, and holds nothing. Each list of arguments it is used with gives a declaration of its own, behind those of the program, in the order they are first named; `Lir` holds no parameter anywhere else. `Info.name` is what a printer calls it, one name in its module: the generic's and a word for each argument, `PairIntText`, `swap_int_text`, with a number where the module has that name (`names.rs`). `Info.qualified` is unique too, `shop.Pair[Int, Text]`; `Info.args` are the arguments, types and the numbers of value parameters: `Bitmap[70]` is `Bitmap70`, and what reads `n` in it reads the literal 70; `Lir::written` is the name in the source, `Pair`, which `show` writes. A printer has nothing to do for generics but print these, and pass over what is a `Template`. The typer refuses the recursion that would need instances without end.
 
 **An argument with a claim** gives an instance of its own: `first[Score](xs)` with `type Score = 0..=100` is another `fn` than `first[Int](xs)`, whose parameters and result are checked for being scores. A record or a sum has one type of values for both, so `Page[Score]` is a **view**: a `TypeDecl` with `view_of` the id of `Page[Int]`, the same fields under the same numbers, and the claims in their `check`. An `LTy` never names a view, a `DTy` does, wherever `Page[Score]` is written. `conform` against it, and a draw of it, go by the fields of the view and by the constructor and the type of `view_of` (`Lir::values_of`); so a printer declares no type for one, and where it has a function per declared type for the two, prints one more. An alias needs none of this: `Row[Score]` is an alias of `List[Score]`. Another name without a claim, `Page[Title]` with `type Title = Text`, makes a view too, and no `fn` of its own: it asks nothing more, but a draw takes again what it drew where the same type is written (Generation), and a `Title` is not written as a `Text`. A printer that has not refuses a view by the form `views`.
+
+### Atomic places
+
+`Atomic[T]` is a type of its own, of a state or a field; `T` is a `Bool` or a word. The program writes a `T` where one starts, and a law or a test reads a `T` where one stands: the lowering puts `atomic.new` and `atomic.value` there. In a `machine` body a `load` is `atomic.load`, and `store`, `fetch_add` and `replace_if` are each a `Mutate`, whose keys and arguments have run before it. What `fetch_add` gives is its `was`: a name for the statements behind it, and the place read by itself for a printer whose language has one thread.
+
+Everything here runs one step after the other: the evaluator, and every check of every printed program. In TypeScript and Ruby an atomic place is the value it holds, and an order is not printed. Rust and C++ print the processor's own operation with the order that the program names. That this order is enough is shown by nothing here: no check runs two threads, and a rule has its machine for itself while it runs.
+
+### Devices
+
+A device, `@mmio(addr) layout Uart(..)`, is two states behind the ledgers, for no check reaches a chip. `Lir.devices` names them:
+
+- `registers`, `StateRole::Device`: a record, every register 0 where a program begins. `Uart.lsr.read()` reads its field, `Uart.thr.write(x)` writes it, once each and in the order of the program; so does a test that plays the device, `Uart.lsr = 0x20;`. It is a part of a world for `==`.
+- `writes`, `StateRole::Kernel`, so part of no world: a `List[(Text, Int)]`, to which each write of a rule adds the register's name and the number. `Uart.writes` reads it.
+
+Neither is in the digest, no draw leans on what they hold, and a drawn world has both as they begin. Nothing here says where a register stands; the source does. In a trace the device plays too: [a choice](#traces). So a printed test project has both states and nothing that reaches an address: that is what a check can compare. A printer that does not have them refuses a program with a device by the form `devices`, and an app that comes to a `machine` body or to a device is refused by what it asks of its target (`plan.rs`).
+
+### Layouts
+
+A `layout` in memory is a record, and two functions of it, `encode` and `decode`, that the front end writes in the language itself: `bytes.of_int`, `bytes.take`, loops over the items. So a printer has nothing to do for one whose parts have a size of their own.
+
+A **measured** one has parts that say how large others are: `slots: Array[u16, nslots]`, `body: Bytes[size]`, `heap: Rest`. An array of a field is a `List` here. That the record holds as many as it says, and comes to its `@size`, is a claim that whatever makes or changes one asks: a `Construct` and a `With` stand in a `Let` with that check, and a write to a part has it in `Place.around`. So every record there is comes to what it says, and nothing asks again. `TypeDecl.layout` is for whoever [draws one](#a-law-over-a-trace): `room`, the bytes that such parts share, and `open`, their fields, `Counted { count, each }`, as many as the field `count` says of `each` bytes, or `Rest`.
 
 ### Places that are lent, values that are owned
 
@@ -143,7 +164,7 @@ A unit is its powers above 0 joined by `*`, or `1`, then `/` before each one bel
 
 ## Primitives
 
-172, each with one meaning. "fails E" is a language failure; "stops CODE" halts the check.
+178, each with one meaning. "fails E" is a language failure; "stops CODE" halts the check.
 
 Where one that gives an `Int` stands at a `Word`, a result outside of the word stops `E-CLAIM`, as a `Cast` into it does; after an `int.wrap..` there is none. Where one that gives a `List[Int]` stands at a List of something else, each item is what the node says: `int.split` of an amount, `bytes.list` as `List[u8]`.
 
@@ -328,6 +349,12 @@ The last ones are for `Bytes`, dates, addresses, patterns over text, arrays, dat
 | `array.index` | `(Array[T, n], Int) -> T` | the item at i from 0; outside stops E-CLAIM |
 | `array.fill` | `(T, n: Int) -> Array[T, n]` | n times the value; `n` is a literal |
 | `array.list` | `(Array[T, n]) -> List[T]` | its items in order; what a `list.*` reads of an array |
+| `atomic.new` | `(T) -> Atomic[T]` | a place that starts with the value |
+| `atomic.value` | `(Atomic[T]) -> T` | what it holds, in a law or a test, beside which nobody runs |
+| `atomic.load` | `(Atomic[T], order: Text) -> T` | what it holds; `order`, here and below, is the literal `relaxed`, `acquire`, `release` or `seq` |
+| `atomic.store` | `(Atomic[T], T, order: Text) -> Atomic[T]` | only in a `Mutate`, as the two below: one step on the place |
+| `atomic.add` | `(Atomic[T], T, bits: Int, signed: Bool, order: Text) -> Atomic[T]` | goes on at the smallest value past the largest; `bits` and `signed` are literals |
+| `atomic.replace_if` | `(Atomic[T], old: T, new: T, order: Text) -> Atomic[T]` | fails Changed, and changes nothing, where it does not hold `old` |
 | `data.field` | `(Data, Text) -> Data` | the field or named argument; absent fails Missing |
 | `step.at` | `(Step[R]) -> Time` | the time of the step |
 | `world.at` | `(World) -> Time` | when a world of a trace came to be |
@@ -565,6 +592,7 @@ The items of a `@given` are put together from left to right, each into the world
 - A module that the test left other than it began is written, all its states and their `since`. When an item before it gave that module too and it stands otherwise, the rule fails.
 - The replies that rules have kept are added; two replies for one key have to be the same.
 - A ledger takes from the other what it has not as often: equal values are the same ones, as the two agree on the states that say so.
+- A device that the test left other than it began, or wrote to, has its registers set, and what was written follows what was written before. When an item before it set that device too and the two differ, the rule fails.
 - The clock is set when the test moved it. When an item before it set the clock to another time, the rule fails.
 - What waits at the end of that test stays behind; the number of the next commit is the larger of the two.
 
@@ -589,6 +617,7 @@ A trace is a list of choices from a start. Everything is drawn from the trace's 
 One `below(sum of the weights)` chooses; where only a call is possible nothing is drawn, and where nothing is, the trace ends.
 
 - **Owned arguments.** A rule whose parameters take more values of a ledger than it holds is not among those that can be called; so on the way to a start, too, which ends there when none is left. Of the one that is picked the owned parameters come first, in their order: `below(n)` of the `n` values that are left in the ledger, and none is taken twice. Then the others are drawn. A call that another run made, and that hands on what nobody owns in this one, is not made and is no step.
+- **Devices.** Before each call, on the way to a start and in a scene too, a device may have changed what can be read. When the rule and its arguments are drawn, each register of `Device.readable`, in order: by `chance(1, 2)` a drawn word of its type, else it stays.
 - **Once more.** A delivery that was made may come once more until the next one of its lane is made; then it is forgotten. Calls that a run left behind do not come again.
 - **Whether time passes.** `Law.timed`: the law traces a rule or task that a timer calls; or a rule or task of `Law.caused`, or a `fn` it reaches, reads `now()`, in a note or a default too; or a rule of `Law.caused` writes a state that holds a record of a flow with an `after`; or a task is in `Law.caused`. In any other law time would change nothing.
 - **Lengths.** `Lir.durations`, ascending, each once: 0; every `Time` literal as it is written in the program's own declarations, their notes included, but not in a `test` and not in a library; every constant of the program of type `Time`, by value. A test's lengths say nothing about the program, and what is due needs no length to be reached: the next line.
@@ -757,7 +786,7 @@ What a draw knows:
 
 **Labels.** A place has the labels that are on it: those of a state's and a constant's `info`, of a `Param` and of a `Field`; and what is in it stands under them too. Of the values in reach, of those drawn and of those in the constants a draw knows only the ones under no label that its own place is not under: a text for a place without one never repeats a text of `@secret`, nor is it drawn near one. What it does not know is in none of its lists, and the rest keep their order. The mentioned numbers and texts are in the source, and every draw knows them.
 
-**A value of a `DTy`** is, where the type repeats, one that is there already or else a fresh one; elsewhere a fresh one. One that does not conform is drawn again, 400 times at most, then `E-GEN`. A number, a `Time`, a `Date`, `Text`, a text by its size, a `Token`, a `Url`, a range, a `where`, a record, a sum with a variant that has fields, and an alias of one of these repeat. A value counts as there only where it stands at exactly the same `DTy`.
+**A value of a `DTy`** is, where the type repeats, one that is there already or else a fresh one; elsewhere a fresh one. One that does not conform is drawn again, 400 times at most, then `E-GEN`. A number, a `Time`, a `Date`, `Text`, `Bytes`, one of the two by its size, a `Token`, a `Url`, a range, a `where`, a record, a sum with a variant that has fields, and an alias of one of these repeat. A value counts as there only where it stands at exactly the same `DTy`.
 
 | `below(8)` | Takes |
 |---|---|
@@ -767,9 +796,9 @@ What a draw knows:
 | 4 | one standing in the constants of `mentions`, by `pick`; without any a fresh one |
 | 5 to 7 | a fresh one |
 
-A record taken this way stays as it is by `chance(1, 2)`, or if it has no field; else the field at `below` their number is drawn anew.
+A record taken this way stays as it is by `chance(1, 2)`, or if it has no field, or if it is of a [measured layout](#layouts), for which nothing is drawn; else the field at `below` their number is drawn anew.
 
-**Fresh values.** `Bool`: `chance(1, 2)`. An `Id`: `between(1, 9)`, few, so that two are often one. `Option`: `none` by `chance(1, 3)`. Tuples and records: part by part. A sum: `below(variants)`, then the fields. An alias or a `where`: a value of what it is of, but for a text with a pattern, below. `Text[lo..=hi]`: a `Text`, which may be one that is there, brought to a size: by `below(8)` 0 is `lo`, 1 is `hi`, else its own or the end closest to that, where a `hi` above 1000 is 1000, or `lo` if this is more. A longer one is cut; a shorter one goes on with one word, over and over. `List`, `Set`, `Map`: a size, then that many items, or keys each followed by its value; of equal keys the last wins. The most items are 40; inside one collection or one value of a recursive type 8, inside two 3, further in 2.
+**Fresh values.** `Bool`: `chance(1, 2)`. An `Id`: `between(1, 9)`, few, so that two are often one. `Option`: `none` by `chance(1, 3)`. Tuples and records: part by part. A sum: `below(variants)`, then the fields. An alias or a `where`: a value of what it is of, but for a text with a pattern, below. `Text[lo..=hi]`: a `Text`, which may be one that is there, brought to a size: by `below(8)` 0 is `lo`, 1 is `hi`, else its own or the end closest to that, where a `hi` above 1000 is 1000, or `lo` if this is more. A longer one is cut; a shorter one goes on with one word, over and over. `Bytes`: a size as a `List` has it, then by `below(8)` 0 makes all of them 0 and 1 all 255, else each is `below(256)`. `Bytes[lo..=hi]` is brought to its size as a text is; a shorter one goes on with 1 + `below(8)` bytes, each `below(256)`, over and over. `List`, `Set`, `Map`: a size, then that many items, or keys each followed by its value; of equal keys the last wins. The most items are 40; inside one collection or one value of a recursive type 8, inside two 3, further in 2.
 
 | `below(16)` | A size |
 |---|---|
@@ -906,6 +935,8 @@ If no text has just that size, the next smaller one that a text has. Then `chanc
 
 **Recursive types** (`TypeDecl.recursive`) end by a count, `left`, 5 at the start of every draw (one parameter, one state): inside a value of a recursive type it is one less than around it, never less than 0. Where it is 0, a recursive sum is drawn among its variants of least `height`, `below` their number in declared order; and an `Option`, `List`, `Set` or `Map` that can hold a recursive type (`Lir::holds_recursive`) is empty and draws nothing. Inside a value of a recursive type a type that can hold one does not repeat: its values are fresh, for each taken again would nest what the last one nests.
 
+**A measured layout** is drawn field by field. One that says how many there are is a size as a `List` has it, at most what is left of `room`, divided by the bytes that one more takes (`each`; summed where it counts several fields), and at most the greatest of its word. One that is counted has so many items, or bytes; `Rest` has what is left, and without a `room` it is a `Bytes`. So many bytes are a `Bytes`, which may be one that is there, brought to that size as `Bytes[n]` is. The others are drawn as any field. Where one of the first three is not of its type, all is drawn again, 400 times at most.
+
 **What is reproducible.** Everything above is a pure function of the seed, so a printer that implements the generator draws the engine's inputs exactly: the same property arguments, the same traces and lawful worlds; the evaluator does, which is why a law it finds false is false on the engine's same trace number. What is not: shrinking (the engine shrinks a failure; the evaluator reports the failing run unshrunk, so messages differ, statuses do not), and the evaluation budget's count.
 
 ### A law over two traces
@@ -923,7 +954,7 @@ A **turn** is a choice of the first run with what the second does there, or one 
 
 The digest has the steps of the first run and its last world, those of the second, then the sets.
 
-A law over two traces has no planned faults. `src/eval/pair.rs` is all of this; a printer that has not refuses one in which more happens than calls (`Law::only_calls`), by the form `compared_worlds`.
+A law over two traces has no planned faults. `src/eval/pair.rs` is all of this; a printer that has not refuses one in which more happens than calls (`Law::only_calls`), by the form `compared_worlds`. One in a program with a device is refused with `E-UNSUPPORTED`; the engine runs it.
 
 ## The manifest
 
@@ -955,7 +986,7 @@ Neither is proved, both are tried: `src/facts/{bounds/tests,last}.rs` run every 
 
 1. Types: a record per `Record`, a tagged union per `Sum` (`Option` and trace replies included), aliases as their base with a checked constructor; `conform` per `DTy`, claims as functions of `self`.
 2. A runtime: exact `Int` that stops on overflow, Text by code point with the 25-point `trim`, ordered `Set` and `Map` with the value order, structural equality, `show`.
-3. The 172 primitives above, each once.
+3. The 178 primitives above, each once.
 4. Every `ExprKind`, `StmtKind`, `Place` and `PatStep`, in the order "What each node means" gives. What it does not print yet stands in its `PENDING` list; `build.rs` makes a program with one node, for its tests.
 5. Rules: the prologue, guards in order, the snapshot of world and handler state, restore on failure.
 6. Each library's handler: the runtime's real operation for the app, the pretend for tests; `Extern` calls bound to `library#symbol` in `libs/<library>/real/<lang>`.
@@ -965,7 +996,7 @@ Neither is proved, both are tried: `src/facts/{bounds/tests,last}.rs` run every 
 
 ## Not lowered
 
-Each is an error at its span, never a silent answer: everything the engine refuses (`src/README.md`); building `Ok(..)` or `Err(..)` as a value, and `Some` or `none` used without their form (`E-UNSUPPORTED`; the engine refuses `Ok(1)` with `E-CLAIM`, see `src/corpus/README.md`); data of an expected error that calls a rule and that the LIR would compute in another order; the text of a list or an Option that holds an `all(a: .., b: ..)`, whose parts have names and which is a tuple here (its own text is made of its parts); a library of nothing but words whose types or functions the program names, when a module of the program has the library's name; of a `machine` body layouts, devices and atomic places. An ill-typed program never gets here: `lower` takes a `Checked`.
+Each is an error at its span, never a silent answer: everything the engine refuses (`src/README.md`); building `Ok(..)` or `Err(..)` as a value, and `Some` or `none` used without their form (`E-UNSUPPORTED`; the engine refuses `Ok(1)` with `E-CLAIM`, see `src/corpus/README.md`); data of an expected error that calls a rule and that the LIR would compute in another order; the text of a list or an Option that holds an `all(a: .., b: ..)`, whose parts have names and which is a tuple here (its own text is made of its parts); a library of nothing but words whose types or functions the program names, when a module of the program has the library's name; an `Atomic` that is an item of a collection, a pattern that reads one. An ill-typed program never gets here: `lower` takes a `Checked`.
 
 ## Where the LIR differs from the engine
 

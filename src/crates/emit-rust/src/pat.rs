@@ -642,7 +642,7 @@ impl Fx<'_, '_> {
                 _ => {
                     let lets = bound.iter().filter(|(n, part)| n != part);
                     let lets = lets.map(|(n, part)| format!("let {n} = {part};"));
-                    lets.chain(v.pre.iter().cloned()).chain([v.text.clone()]).collect()
+                    lets.chain(v.pre.iter().cloned()).chain([v.at_end()]).collect()
                 }
             };
             let last = ch.links.is_empty();

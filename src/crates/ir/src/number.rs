@@ -121,6 +121,18 @@ pub fn change(p: &mut Program, by: &mut dyn Change) {
     }
 }
 
+/// The same of one expression, and of what is inside it.
+pub(crate) fn change_expr(e: &mut Expr, by: &mut dyn Change) {
+    Walk { by }.expr(e);
+}
+
+pub(crate) fn change_lambda(l: &mut Lambda, by: &mut dyn Change) {
+    match &mut l.body {
+        LambdaBody::Expr(e) => Walk { by }.expr(e),
+        LambdaBody::Block(b) => Walk { by }.block(b),
+    }
+}
+
 struct Walk<'c> {
     by: &'c mut dyn Change,
 }

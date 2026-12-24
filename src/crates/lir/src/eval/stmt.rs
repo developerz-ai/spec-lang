@@ -60,13 +60,17 @@ impl<'l> Machine<'l> {
                 let keys = self.keys(env, place)?;
                 self.write(env, place, &keys, v, s.span)?;
             }
-            StmtKind::Mutate { place, op, args } => {
+            StmtKind::Mutate { place, op, args, was } => {
                 let mut vals = self.eval_all(env, args)?;
                 let keys = self.keys(env, place)?;
                 let cur = read(self.root(env, place, s.span)?, &keys, s.span)?;
+                let before = was.as_ref().map(|x| (&x.name, cur.clone()));
                 vals.insert(0, cur);
                 let new = self.computed(*op, vals, &place.ty, s.span)?;
                 self.write(env, place, &keys, new, s.span)?;
+                if let Some((name, before)) = before {
+                    env.push(name, before);
+                }
             }
             StmtKind::Expr(e) => {
                 self.eval(env, e)?;

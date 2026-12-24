@@ -122,6 +122,7 @@ impl<'l> Machine<'l> {
             (DTy::Option(_), _) => no("an Option"),
             (DTy::List(t), Value::List(xs)) => self.all(xs.iter(), t, labels),
             (DTy::Array(t, n), Value::List(xs)) if xs.len() as u64 == *n => self.all(xs.iter(), t, labels),
+            (DTy::Atomic(t), v) => self.conform(v, t, labels),
             (DTy::Set(t), Value::Set(xs)) => self.all(xs.iter(), t, labels),
             (DTy::Map(k, t), Value::Map(m)) => {
                 if let Some(r) = self.all(m.keys(), k, labels)? {

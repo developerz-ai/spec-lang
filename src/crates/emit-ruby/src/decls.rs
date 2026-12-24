@@ -7,10 +7,10 @@ use crate::file::{ModuleFile, Printed};
 use crate::gen_::{CORE, Fx, Gen, R};
 use crate::names;
 use crate::stmt::{assign, inlinable};
-use spec_lang_ir::{FnId, ModuleId, RuleId, RuleKind, TypeId};
+use spec_lang_ir::{FnId, ModuleId, Open, RuleId, RuleKind, TypeId};
 use spec_lang_lir::facts::{Callee, Commit};
 use spec_lang_lir::node::{Expr, ExprKind};
-use spec_lang_lir::{Body, Contract, DTy, Extern, Field, Guard, Info, Param, TypeDecl, TypeDef, set_of};
+use spec_lang_lir::{Body, Contract, DTy, Extern, Field, Guard, Info, Layout, Param, TypeDecl, TypeDef, set_of};
 use std::collections::BTreeSet;
 
 /// The file of module `m`, or nothing when it declares nothing that runs.
@@ -314,7 +314,7 @@ fn type_decl(g: &Gen<'_>, id: TypeId, t: &TypeDecl) -> R<String> {
             args.extend(rules.iter().map(|r| code::string(&g.lir.rule(*r).info.qualified)));
             format!("{name} = {}", code::call("Spec::Type.rules", &args).s)
         }
-        TypeDef::Record { fields } => record(g, id, &spec_name, fields, t.recursive)?,
+        TypeDef::Record { fields } => record(g, id, &spec_name, fields, t)?,
         TypeDef::Sum { variants } => {
             let mut fx = Fx::inside(g, m);
             fx.rooted = true;
@@ -369,8 +369,25 @@ fn field_types(fx: &mut Fx<'_>, fields: &[Field]) -> R<String> {
     Ok(code::list("", "[", &types, "]"))
 }
 
+/// `layout: { counted: { 3 => [1, 2] }, room: 28, rest: 4 }`: how the parts of a layout share its room.
+fn shared(layout: &Layout) -> String {
+    let counted = layout.open.iter().filter_map(|(field, open)| match open {
+        Open::Counted { count, each } => Some(format!("{field} => [{count}, {each}]")),
+        Open::Rest => None,
+    });
+    let counted = counted.collect::<Vec<_>>().join(", ");
+    let mut said = if counted.is_empty() { "counted: {}".into() } else { format!("counted: {{ {counted} }}") };
+    if let Some(room) = layout.room {
+        said.push_str(&format!(", room: {room}"));
+    }
+    if let Some((rest, _)) = layout.open.iter().find(|(_, open)| *open == Open::Rest) {
+        said.push_str(&format!(", rest: {rest}"));
+    }
+    format!("layout: {{ {said} }}")
+}
+
 /// A record: a `Data` whose `initialize` gives the defaults and checks every field that has a claim.
-fn record(g: &Gen<'_>, id: TypeId, spec_name: &str, fields: &[Field], recursive: bool) -> R<String> {
+fn record(g: &Gen<'_>, id: TypeId, spec_name: &str, fields: &[Field], of: &TypeDecl) -> R<String> {
     let mut fx = Fx::inside(g, g.lir.ty(id).info.module);
     let name = g.names.type_const(id);
     let members = g.names.members(id, None);
@@ -379,10 +396,11 @@ fn record(g: &Gen<'_>, id: TypeId, spec_name: &str, fields: &[Field], recursive:
     let head = if members.is_empty() { format!("{name} = Data.define") } else { head.s };
     let mut spec = vec![spec_name.to_string()];
     spec.extend(renamed(fields, members));
-    if recursive {
+    if of.recursive {
         spec.push("recursive: true".into());
     }
     spec.extend(field_labels(fields));
+    spec.extend(of.layout.as_ref().map(shared));
     let spec_head = code::call("spec", &spec).s;
     let mut lines = vec![
         "extend Spec::Record".to_string(),

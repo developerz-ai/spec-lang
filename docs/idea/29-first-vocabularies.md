@@ -228,8 +228,8 @@ law same_commands_same_world(t: Trace[steer | move]) =
 
 | Word, and where | Expands to | Default | Law |
 |---|---|---|---|
-| `layout Name(fields) { laws }` in a module | a record `type` plus `encode` and `decode` between it and exactly `@size` bytes | no implicit padding: every byte is a named field | `decode(encode(x)) == x`, and `encode` fills the size exactly |
-| `@size(n)`, `@endian(little)` on a layout; `@at(offset)` on a field; field types `Bytes[n]`, `Array[T, n]`, `Rest` | the byte picture | little endian, fields in order | fields do not overlap and fit |
+| `layout Name(fields) { laws }` in a module | a record `type`, `x.encode()` and `Name.decode(b)`, which fails `BadLayout` on another length and on a part that is no value of its type | no implicit padding: a field whose name begins with `_` takes room, is written as 0 and not looked at | `Name.decode(x.encode()) == x`, and `encode` fills the size exactly |
+| `@size(n)`, `@endian(little)` on a layout; `@at(offset)` on a field; field types `u8` to `i64`, `Bool`, `Bit`, `Bits[n]`, `Bytes[n]`, `Array[T, n]`, another layout, `Rest` | the byte picture. `n` may be a field before: `slots: Array[u16, nslots]` | little endian, fields in order; as long as the parts | fields do not overlap and fit |
 | `Log[T]` as a state type | an append-only sequence with `push`, `sync`, and the reads `size`, `durable`, `disk` | a `push` is not durable until `sync` | after `sync` returns, `durable == size`; the durable prefix survives a crash |
 | `Pages[P]` as a state type | fixed-size slots with `read(id)`, `write(id, p)`, `sync()` | a write is not durable until `sync` | a torn write is seen as a failed check, never as a valid page |
 | `crash` in a `Trace[...]` | an event that drops everything not yet durable | absent from traces unless listed | |
@@ -243,7 +243,7 @@ use storage;
 @size(64B)
 @endian(little)
 layout Slot(crc: u32, lsn: u64, len: u16, _pad: Bytes[2], data: Bytes[48]) {
-  law codec(s: Slot) = decode(encode(s)) == s;
+  law codec(s: Slot) = Slot.decode(s.encode()) == s;
   law honest(s: Slot) = s.crc == crc32(s.data.take(s.len.int));
 }
 

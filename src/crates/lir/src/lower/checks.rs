@@ -1,5 +1,6 @@
 //! Tests, laws, and the list of checks in the order `spec-lang test` runs them.
 
+use super::atomic::held;
 use super::instance::Args;
 use super::{Code, Lowerer, R, decls, refuse};
 use crate::node::{ExprKind, Place, PlaceRoot};
@@ -33,10 +34,14 @@ fn givens<'p>(low: &mut Lowerer<'p>, all: &'p [ir::Given], decl: &str) -> R<Vec<
     for g in all {
         given.push(match g {
             ir::Given::Place { place, value, .. } => {
-                let ir::PlaceRoot::State(state) = &place.root else {
-                    return Err(Diag::unsupported(place.span, "a place that is no state in `@given`"));
+                let state = match &place.root {
+                    ir::PlaceRoot::State(state) => Some(state),
+                    ir::PlaceRoot::Device(_) => None,
+                    ir::PlaceRoot::Local { .. } => {
+                        return Err(Diag::unsupported(place.span, "a place that is no state in `@given`"));
+                    }
                 };
-                let whole = place.path.is_empty().then(|| Place {
+                let whole = state.filter(|_| place.path.is_empty()).map(|state| Place {
                     root: PlaceRoot::State(*state),
                     path: Vec::new(),
                     ty: low.erase(&prog.state(*state).ty),
@@ -47,7 +52,8 @@ fn givens<'p>(low: &mut Lowerer<'p>, all: &'p [ir::Given], decl: &str) -> R<Vec<
                 });
                 let mut code = Code::new(low, decl.to_string());
                 let place = whole.map_or_else(|| code.place(place), Ok)?;
-                Given::Place { place, value: code.expr(value)? }
+                let value = held(&place.ty, code.expr(value)?);
+                Given::Place { place, value }
             }
             ir::Given::Test { test, .. } => Given::Test(*test),
             ir::Given::Do { call, span } => {

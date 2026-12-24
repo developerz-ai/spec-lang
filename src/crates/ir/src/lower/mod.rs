@@ -7,8 +7,9 @@
 //! 3. resolve `use` items, and refuse import cycles;
 //! 4. classify `type` bodies (alias, record, sum, rule set) and declare variants;
 //! 5. give every rule set its rules (`rule_set`);
-//! 6. lower signatures: the types first, then what words take, which is read off the types, then everything else, and
-//!    last what a note means, which can be a function;
+//! 6. lower signatures: the types first, layouts behind the others, for how a field stands as bytes is read off its type;
+//!    then what words take, which is read off the types too, then everything else, and last what a note means, which can be
+//!    a function;
 //! 7. lower bodies and notes;
 //! 8. check what needs every body: an app field that names a rule has the
 //!    trigger its library's shape asks for, and no declaration needs itself; find the moves of a flow that a rule is
@@ -199,6 +200,7 @@ impl Lowerer {
             notes: Vec::new(),
             kinds: Vec::new(),
             devices: Vec::new(),
+            layouts: Vec::new(),
             claims: Vec::new(),
             lambdas: Vec::new(),
             patterns: Vec::new(),
@@ -366,7 +368,13 @@ impl Lowerer {
         let is_word = |d| matches!(d, DeclRef::Note(_) | DeclRef::Handler(_));
         // First, because a default may call one.
         self.core_members(core);
-        self.each(&of(is_type), |lw, e| lw.lower_signature(e.d, e.decl));
+        let (layouts, types): (Vec<_>, Vec<_>) =
+            of(is_type).into_iter().partition(|e| matches!(e.d, DeclRef::Type(t) if self.prog.layout_of(t).is_some()));
+        self.each(&types, |lw, e| lw.lower_signature(e.d, e.decl));
+        self.each(&layouts, |lw, e| lw.lower_signature(e.d, e.decl));
+        if self.errors.is_empty() {
+            self.place_layouts();
+        }
         // What a word takes is read off the types, so one that is wrong is not told again for each word.
         if self.errors.is_empty() {
             self.each(&of(is_word), |lw, e| lw.lower_signature(e.d, e.decl));

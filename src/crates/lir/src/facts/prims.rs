@@ -175,7 +175,13 @@ pub(super) fn effects(op: Prim, receiver: Option<&Expr>, rest: &[Expr]) -> Effec
         | Prim::RangeHasOf
         | Prim::StepAt
         | Prim::WorldAt
-        | Prim::ArrayFill => {}
+        | Prim::ArrayFill
+        | Prim::AtomicNew
+        | Prim::AtomicValue
+        | Prim::AtomicLoad
+        | Prim::AtomicStore
+        | Prim::AtomicAdd => {}
+        Prim::AtomicReplaceIf => fx.fail("Changed"),
         Prim::IntWrapPow
         | Prim::IntWrapShl
         | Prim::IntWrapShr

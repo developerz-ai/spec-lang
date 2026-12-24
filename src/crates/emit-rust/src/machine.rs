@@ -8,7 +8,7 @@ use crate::dty::draw_for;
 use crate::kernel::is_event;
 use crate::names;
 use spec_lang_ir::{HandlerId, LabelSet, RuleId, RuleKind, StateId};
-use spec_lang_lir::{LTy, State, StateRole};
+use spec_lang_lir::{LTy, State, StateRole, TypeDef};
 use std::collections::BTreeSet;
 
 /// Types `machine.rs` names without a path: a handler's state has another name.
@@ -69,11 +69,17 @@ pub fn file(cx: &mut Cx<'_>) -> String {
         .map(|(f, s)| format!("rt::digest::value({:?}, &world.{f});", s.info.qualified))
         .collect();
     let digest = digest.join(" ");
-    let sets =
-        if cx.lir.has_labels() { format!(" const SETS: usize = {};", LabelSet::ALL.len()) } else { String::new() };
+    let registers = registers(cx);
+    let mut consts = String::new();
+    if cx.lir.has_labels() {
+        consts.push_str(&format!(" const SETS: usize = {};", LabelSet::ALL.len()));
+    }
+    if registers.is_some() {
+        consts.push_str(" const DEVICES: bool = true;");
+    }
     out.push(format!(
         "impl Program for Machine {{\n\
-         type World = World; type Event = Event; type Out = Out; type Typed = Typed; type Undo = Undo;{sets}\n\n\
+         type World = World; type Event = Event; type Out = Out; type Typed = Typed; type Undo = Undo;{consts}\n\n\
          {start}\n\n\
          fn world(&self) -> &World {{ &self.world }}\n\n\
          fn set_world(&mut self, world: World) {{ self.world = world; }}\n\n\
@@ -83,8 +89,9 @@ pub fn file(cx: &mut Cx<'_>) -> String {
          fn tests() -> &'static [TestDecl<Machine>] {{ crate::checks::TESTS }}\n\n\
          fn laws() -> &'static [LawDecl<Machine>] {{ crate::checks::LAWS }}\n\n\
          fn checks() -> &'static [Check<Machine>] {{ crate::checks::CHECKS }}\n\n\
-         {draws}\n\n{call}\n\n{} {} }}",
+         {draws}\n\n{call}\n\n{}\n\n{} {} }}",
         declared("world", &digest),
+        registers.unwrap_or_default(),
         crate::drawn::hooks(cx).join("\n\n"),
         crate::kernel::hooks(cx)
     ));
@@ -297,10 +304,10 @@ fn draws(cx: &mut Cx<'_>) -> String {
         for (f, s) in seen(cx) {
             let at_first =
                 if cx.copy(&cx.lty(&s.check)) { format!("m.world.{f}") } else { format!("m.world.{f}.clone()") };
-            // Nobody owns anything in a world that no call has led to.
+            // Nobody owns anything in a world that no call has led to, and no device has done anything.
             fields.push(match s.role {
-                StateRole::Ledger(_) => format!("{f}: {at_first}"),
-                _ => {
+                StateRole::Ledger(_) | StateRole::Device => format!("{f}: {at_first}"),
+                StateRole::Program | StateRole::Kernel => {
                     let drawn = draw_for(cx, &s.info.labels, &s.check);
                     format!("{f}: if !whole && draw.keeps() {{ {at_first} }} else {{ {drawn} }}")
                 }
@@ -353,6 +360,29 @@ fn draws(cx: &mut Cx<'_>) -> String {
         own(&["draw: &mut Draw<'_>", "whole: bool"], &world),
         own(&["draw: &mut Draw<'_>", "rule: usize"], &event)
     )
+}
+
+/// The hook that draws what the devices change before a call.
+fn registers(cx: &mut Cx<'_>) -> Option<String> {
+    let lir = cx.lir;
+    if lir.devices.is_empty() || !lir.has_traces() {
+        return None;
+    }
+    let mut lines = Vec::new();
+    for d in &lir.devices {
+        let state = lir.state(d.registers);
+        let LTy::Named(ty) = state.ty else { continue };
+        let TypeDef::Record { fields } = &lir.ty(ty).def else { continue };
+        for i in &d.readable {
+            let f = &fields[*i as usize];
+            let register = format!("m.world.{}.{}", cx.names.state(d.registers), names::ident(&f.name));
+            lines.push(format!("if draw.keeps() {{ {register} = {}; }}", draw_for(cx, &f.labels, &f.check)));
+        }
+    }
+    Some(format!(
+        "fn registers(&mut self, draw: &mut Draw<'_>) -> R<()> {{ let m = self; {} Ok(()) }}",
+        lines.join(" ")
+    ))
 }
 
 /// The value a state or handler state starts with when none is written.

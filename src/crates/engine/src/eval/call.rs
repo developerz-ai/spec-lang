@@ -129,7 +129,7 @@ impl<'p> Interp<'p> {
                     return Err(runtime(span, "not a record type"));
                 };
                 let vals = self.fields_of(fields, targs, vals, span)?;
-                Ok(Value::Record(t, Rc::from(vals)))
+                self.whole_record(t, Rc::from(vals), span)
             }
             Callee::Variant(t, tag) => {
                 let TypeDef::Sum(vs) = &self.prog.ty(t).def else {
@@ -255,6 +255,15 @@ impl<'p> Interp<'p> {
             self.check_field(&fields[i], &targs, &v, span)?;
             Rc::make_mut(&mut vals)[i] = v;
         }
-        Ok(Value::Record(t, vals))
+        self.whole_record(t, vals, span)
+    }
+
+    /// The record of these fields. Those of a layout come to its size.
+    fn whole_record(&mut self, t: TypeId, vals: Rc<[Value]>, span: Span) -> Halted<Value> {
+        let v = Value::Record(t, vals);
+        match self.filled(t, &v)? {
+            Some(reason) => Err(Diag::error("E-CLAIM", span, reason).into()),
+            None => Ok(v),
+        }
     }
 }

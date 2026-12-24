@@ -98,6 +98,7 @@ impl<'l> Printer<'l> {
             LTy::Option(x) => format!("Option[{}]", self.lty(x)),
             LTy::List(x) => format!("List[{}]", self.lty(x)),
             LTy::Array(x, n) => format!("Array[{}, {n}]", self.lty(x)),
+            LTy::Atomic(x) => format!("Atomic[{}]", self.lty(x)),
             LTy::Set(x) => format!("Set[{}]", self.lty(x)),
             LTy::Map(k, v) => format!("Map[{}, {}]", self.lty(k), self.lty(v)),
             LTy::Tuple(ts) => format!("({})", list(ts)),
@@ -139,6 +140,7 @@ impl<'l> Printer<'l> {
             DTy::Option(x) => format!("Option[{}]", self.dty(x)),
             DTy::List(x) => format!("List[{}]", self.dty(x)),
             DTy::Array(x, n) => format!("Array[{}, {n}]", self.dty(x)),
+            DTy::Atomic(x) => format!("Atomic[{}]", self.dty(x)),
             DTy::Set(x) => format!("Set[{}]", self.dty(x)),
             DTy::Map(k, v) => format!("Map[{}, {}]", self.dty(k), self.dty(v)),
             DTy::Tuple(ts) => format!("({})", ts.iter().map(|x| self.dty(x)).collect::<Vec<_>>().join(", ")),
@@ -792,9 +794,10 @@ impl<'l> Printer<'l> {
                 )
             }
             StmtKind::Assign { place, value } => format!("{} := {};", self.place(place, d), self.expr(value, d)),
-            StmtKind::Mutate { place, op, args } => {
+            StmtKind::Mutate { place, op, args, was } => {
                 format!(
-                    "{} := {}(<place>{});",
+                    "{}{} := {}(<place>{});",
+                    was.iter().map(|x| format!("let {} = {}; ", x.name, self.expr(&x.read, d))).collect::<String>(),
                     self.place(place, d),
                     op.name(),
                     args.iter().map(|a| format!(", {}", self.expr(a, d))).collect::<String>()

@@ -14,7 +14,6 @@ pub const PENDING: &[Form] = &[
     conversions,
     data,
     data_field,
-    devices,
     draws,
     given_calls_of_rules,
     large_arrays,
@@ -56,7 +55,7 @@ fn odd_operations(lir: &Lir) -> Vec<Diag> {
     used
 }
 
-/// A property, a law or a start world that draws bytes, a pattern, data or a function.
+/// A property, a law or a start world that draws a pattern, data or a function.
 fn draws(lir: &Lir) -> Vec<Diag> {
     let mut drawn: Vec<(&Info, &DTy)> = Vec::new();
     let properties = lir.checks.iter().filter_map(|c| if let CheckWhat::Property(t) = c.what { Some(t) } else { None });
@@ -80,7 +79,7 @@ fn draws(lir: &Lir) -> Vec<Diag> {
 fn undrawn(lir: &Lir, d: &DTy, seen: &mut BTreeSet<usize>) -> bool {
     match d {
         DTy::Regex => lir.patterns.is_empty(),
-        DTy::Bytes | DTy::Data | DTy::Func(..) => true,
+        DTy::Data | DTy::Func(..) => true,
         DTy::Named(t) if seen.insert(t.index()) => match &lir.ty(*t).def {
             TypeDef::Alias { of } => undrawn(lir, of, seen),
             TypeDef::Record { fields } => fields.iter().any(|f| undrawn(lir, &f.check, seen)),

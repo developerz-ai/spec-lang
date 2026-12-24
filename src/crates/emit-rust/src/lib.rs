@@ -8,6 +8,7 @@
 //! or a library.
 
 mod app;
+mod atomic;
 mod batch;
 mod checks;
 mod code;

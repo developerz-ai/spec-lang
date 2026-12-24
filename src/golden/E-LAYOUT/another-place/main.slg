@@ -1,0 +1,3 @@
+use storage.layout;
+
+layout Row(kind: u8, @at(4) id: u32); //~ E-LAYOUT

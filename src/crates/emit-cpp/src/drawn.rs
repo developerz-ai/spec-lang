@@ -139,7 +139,6 @@ fn every_in(lir: &Lir, t: &DTy, seen: &mut BTreeSet<TypeId>, found: &mut dyn FnM
 fn undrawn(lir: &Lir, t: &DTy, seen: &mut BTreeSet<TypeId>) -> Option<&'static str> {
     match t {
         DTy::Regex if lir.patterns.is_empty() => Some("Regex"),
-        DTy::Bytes => Some("Bytes"),
         DTy::Data => Some("Data"),
         DTy::Qty(of, _) | DTy::Between { of, .. } | DTy::FloatRange { of, .. } => undrawn(lir, of, seen),
         DTy::Func(..) => Some("function"),

@@ -1,6 +1,7 @@
 //! Every primitive, as `crate::prim` defines it: one file per family.
 
 mod array;
+mod atomic;
 mod bits;
 mod bytes;
 mod exact;
@@ -257,6 +258,12 @@ impl<'l> Machine<'l> {
                 self.url(op, a, span)
             }
             Prim::ArrayIndex | Prim::ArrayFill | Prim::ArrayList => array::apply(op, a, span),
+            Prim::AtomicNew
+            | Prim::AtomicValue
+            | Prim::AtomicLoad
+            | Prim::AtomicStore
+            | Prim::AtomicAdd
+            | Prim::AtomicReplaceIf => atomic::apply(op, a, span),
             Prim::DataField => Err(unsupported(op, span)),
         }
     }

@@ -181,7 +181,12 @@ impl Code<'_, '_, '_> {
                 self.let_stmt(name, *mutable, ty, check.as_ref(), value, later);
             }
             StmtKind::Assign { place, value } => self.assign(place, value, s.span),
-            StmtKind::Mutate { place, op, args } => self.mutate(place, *op, args, s.span),
+            StmtKind::Mutate { place, op, args, was } => {
+                if let Some(was) = was {
+                    self.let_stmt(&was.name, false, &was.read.ty, None, &was.read, later);
+                }
+                self.mutate(place, *op, args, s.span);
+            }
             StmtKind::Expr(e) => self.tail(e, Sink::Discard),
             StmtKind::Return(Some(e)) => self.tail(e, Sink::Return),
             StmtKind::Return(None) => self.line("return null;"),

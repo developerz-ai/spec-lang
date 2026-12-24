@@ -8,9 +8,11 @@ use crate::expr::int_lit;
 use crate::names::ident;
 use crate::value::drawn_text;
 use spec_lang_emit::model::shown;
-use spec_lang_ir::TypeId;
+use spec_lang_ir::num::Word;
+use spec_lang_ir::{Open, TypeId};
 use spec_lang_lir::pending::UNPRINTED;
-use spec_lang_lir::{DTy, Field, LTy, LabelKind, TypeDef, set_of};
+use spec_lang_lir::{DTy, Field, LTy, LabelKind, Layout, TypeDecl, TypeDef, set_of};
+use std::fmt::Write;
 
 /// The name of the function in `conform.rs` checking a value against `d` (never asked for a trivial `d`).
 pub fn conform_fn(cx: &mut Cx<'_>, d: &DTy) -> String {
@@ -212,7 +214,7 @@ fn is_recursive(cx: &Cx<'_>, d: &DTy) -> bool {
 /// the others every value comes soon, or what they hold is drawn again.
 pub fn repeats(cx: &Cx<'_>, d: &DTy) -> bool {
     match d {
-        DTy::Text | DTy::Token | DTy::Url | DTy::Where(..) | DTy::Len { .. } => true,
+        DTy::Text | DTy::Bytes | DTy::Token | DTy::Url | DTy::Where(..) | DTy::Len { .. } => true,
         _ if Number::of(d).is_some() => true,
         DTy::Named(t) => match &cx.lir.ty(*t).def {
             TypeDef::Alias { of } => repeats(cx, of),
@@ -335,6 +337,67 @@ fn fields(cx: &mut Cx<'_>, t: TypeId, tag: Option<u32>, path: &str, fields: &[Fi
     format!("{path} {{ {} }}", inits.join(", "))
 }
 
+/// A record of a layout some of whose parts say how large others are, each field a local until all are there. One that
+/// is not of its type has all drawn again.
+fn measured(cx: &mut Cx<'_>, d: &DTy, path: &str, layout: &Layout, fields: &[Field]) -> String {
+    let lir = cx.lir;
+    let counts = (0..).zip(fields).any(|(i, _)| layout.counts(i).is_some());
+    let mut out = match layout.room {
+        Some(room) => format!("let {}left: u64 = {room};", if counts { "mut " } else { "" }),
+        // Whatever is counted has room.
+        None if counts => "let mut left = u64::MAX;".into(),
+        None => String::new(),
+    };
+    let mut asks = false;
+    let word = |i: u32| match lir.unclaimed(&fields[i as usize].check) {
+        DTy::Word(Word::U64) => format!("f{i}"),
+        _ => format!("u64::from(f{i})"),
+    };
+    for (i, f) in (0..).zip(fields) {
+        let bytes = |cx: &mut Cx<'_>, n: &str| {
+            format!("let b = {}; let n = {n}; rt::draw_bytes::sized(draw, &b, n, n)", draw(cx, &DTy::Bytes))
+        };
+        let (own, each) = (layout.of(i), layout.counts(i));
+        let v = match (own, each, lir.unclaimed(&f.check)) {
+            (Some(Open::Counted { count, .. }), _, DTy::List(item)) => {
+                let item = draw(cx, item);
+                format!(
+                    "draw.enclose(); let mut xs = Vec::new(); for _ in 0..f{count} {{ xs.push({item}); }} draw.close(); xs"
+                )
+            }
+            (Some(Open::Counted { count, .. }), ..) => bytes(cx, &word(count)),
+            (Some(Open::Rest), ..) if layout.room.is_some() => bytes(cx, "left"),
+            (None, Some(each), DTy::Word(w)) => {
+                let (ty, most) = (cx.ty(&LTy::Word(*w), None), u64::try_from((*w).max()).unwrap_or(u64::MAX));
+                let n = format!("rt::draw_bytes::counted(draw, &mut left, {each}, {most})");
+                if *w == Word::U64 { n } else { format!("{ty}::try_from({n}).unwrap_or({ty}::MAX)") }
+            }
+            _ => draw(cx, &f.check),
+        };
+        let v = match set_of(&f.labels).bits() {
+            0 => format!("{{ {v} }}"),
+            labels => {
+                format!("{{ let around = draw.go_under({labels}); let v = {{ {v} }}; draw.come_from(around); v }}")
+            }
+        };
+        let _ = write!(out, " let f{i}: {} = {v};", cx.ty(&cx.lty(&f.check), None));
+        if (own.is_some() || each.is_some()) && !cx.trivial(&f.check) {
+            asks = true;
+            let (check, m) = (conform_fn(cx, &f.check), m_arg(cx, &f.check));
+            let _ = write!(out, " if !crate::conform::{check}({m}&f{i})? {{ continue; }}");
+        }
+    }
+    let made: Vec<String> = (0..).zip(fields).map(|(i, f): (u32, _)| format!("{}: f{i}", ident(&f.name))).collect();
+    let made = format!("{path} {{ {} }}", made.join(", "));
+    if !asks {
+        return format!("{out} {made}");
+    }
+    let none = format!("no value of `{}` found in 400 tries", shown(lir, d));
+    format!(
+        "'made: {{ for _ in 0..rt::draw::TRIES {{ {out} break 'made {made}; }} return Err(rt::stop(\"E-GEN\", {none:?})); }}"
+    )
+}
+
 /// `value`, drawn one level further in where `d` is recursive.
 fn within(cx: &Cx<'_>, d: &DTy, value: String) -> String {
     if !is_recursive(cx, d) {
@@ -356,6 +419,7 @@ fn base(cx: &mut Cx<'_>, d: &DTy) -> String {
         DTy::Unit => "()".into(),
         DTy::Bool => "draw.rng.chance(1, 2)".into(),
         DTy::Text => "draw.text()".into(),
+        DTy::Bytes => "rt::draw_bytes::any(draw)".into(),
         DTy::Token => Fx::new(cx, None, false).named(Code::val("draw.text()"), &LTy::Token).text,
         DTy::Option(x) => {
             let some = draw(cx, x);
@@ -370,6 +434,7 @@ fn base(cx: &mut Cx<'_>, d: &DTy) -> String {
             let item = draw(cx, x);
             format!("let mut xs = Vec::new(); for _ in 0..{n} {{ xs.push({item}); }} rt::array::of(xs)?")
         }
+        DTy::Atomic(x) => format!("rt::atomic::Atomic::new({})", draw(cx, x)),
         DTy::Set(x) => {
             let item = draw(cx, x);
             or_empty(cx, "BTreeSet::new()", items("BTreeSet::new()", format!("xs.insert({item});")))
@@ -387,6 +452,9 @@ fn base(cx: &mut Cx<'_>, d: &DTy) -> String {
             Some(texts) => drawn_text(lir, texts),
             None => draw(cx, b),
         },
+        DTy::Len { of, lo, hi } if **of == DTy::Bytes => {
+            format!("let b = {}; rt::draw_bytes::sized(draw, &b, {lo}, {hi})", draw(cx, of))
+        }
         DTy::Len { of, lo, hi } => format!("let t = {}; draw.sized(&t, {lo}, {hi})", draw(cx, of)),
         DTy::Named(t) => {
             let decl = lir.ty(*t);
@@ -394,8 +462,13 @@ fn base(cx: &mut Cx<'_>, d: &DTy) -> String {
                 TypeDef::Alias { of } => draw(cx, of),
                 TypeDef::Record { fields: fs } => {
                     let path = cx.type_path(*t, None);
-                    let value = fields(cx, *t, None, &path, fs);
-                    within(cx, d, value)
+                    match &decl.layout {
+                        Some(layout) => measured(cx, d, &path, layout, fs),
+                        None => {
+                            let value = fields(cx, *t, None, &path, fs);
+                            within(cx, d, value)
+                        }
+                    }
                 }
                 TypeDef::Sum { variants } if !decl.builtin => {
                     let path = cx.type_path(*t, None);
@@ -442,7 +515,7 @@ fn base(cx: &mut Cx<'_>, d: &DTy) -> String {
             let all: Vec<String> = (0..lir.patterns.len()).map(|i| format!("&crate::patterns::P{i}")).collect();
             format!("[{}][draw.rng.count({})]", all.join(", "), all.len())
         }
-        DTy::Bytes | DTy::Data | DTy::Func(..) | DTy::Unchecked(_) => UNPRINTED.into(),
+        DTy::Data | DTy::Func(..) | DTy::Unchecked(_) => UNPRINTED.into(),
         DTy::Trace(_) => "return Err(rt::stop(\"E-GEN\", \"a Trace is not generated\"))".into(),
     }
 }
@@ -451,7 +524,7 @@ fn base(cx: &mut Cx<'_>, d: &DTy) -> String {
 fn again(cx: &mut Cx<'_>, d: &DTy, name: &str, fresh: &str) -> String {
     let mut taken = "Some(v) => v,".to_string();
     if let DTy::Named(t) = d
-        && let TypeDef::Record { fields } = &cx.lir.ty(*t).def
+        && let TypeDecl { def: TypeDef::Record { fields }, layout: None, .. } = cx.lir.ty(*t)
         && !fields.is_empty()
     {
         let one = |(i, f): (u32, &Field)| {

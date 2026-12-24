@@ -121,6 +121,7 @@ fn declared(types: &[TypeDecl], d: &DTy) -> Known {
             TypeDef::Record { .. } | TypeDef::Sum { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => Known::Any,
         },
         DTy::Option(t) => Known::option(declared(types, t)),
+        DTy::Atomic(t) => declared(types, t),
         DTy::List(t) | DTy::Array(t, _) | DTy::Set(t) => Known::items(declared(types, t)),
         DTy::Map(k, v) => Known::map(declared(types, k), declared(types, v)),
         DTy::Tuple(ts) => Known::tuple(ts.iter().map(|t| declared(types, t)).collect()),
@@ -559,10 +560,14 @@ impl Bounds<'_, '_> {
                 let written = place.check.as_ref().map_or(Known::Any, |d| declared(self.types, d));
                 if place.path.is_empty() { self.set(root(place), known.and(written)) } else { self.forget(root(place)) }
             }
-            StmtKind::Mutate { place, args, .. } => {
+            StmtKind::Mutate { place, args, was, .. } => {
                 self.all(args);
                 self.keys(place);
                 self.forget(root(place));
+                if let Some(was) = was {
+                    self.known(&mut was.read);
+                    self.set(Key::Local(was.name.clone()), Known::Any);
+                }
             }
             StmtKind::Expr(e) => drop(self.known(e)),
             StmtKind::Return(v) => {

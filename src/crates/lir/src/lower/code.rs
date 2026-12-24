@@ -216,6 +216,7 @@ impl Lowerer<'_> {
             Type::Option(t) => LTy::option(one(t)?),
             Type::List(t) => LTy::list(one(t)?),
             Type::Array(t, n) => LTy::Array(Box::new(one(t)?), self.size(n)?),
+            Type::Atomic(t) => LTy::Atomic(Box::new(one(t)?)),
             Type::Set(t) => LTy::set(one(t)?),
             Type::Map(k, v) => LTy::map(one(k)?, one(v)?),
             Type::Tuple(ts) => LTy::Tuple(ts.iter().map(one).collect::<Option<_>>()?),
@@ -239,20 +240,14 @@ impl Lowerer<'_> {
             Type::Trace(rules) => LTy::Trace(rules.clone()),
             Type::World(_) => LTy::World,
             Type::Never => LTy::Never,
-            Type::Int(_)
-            | Type::Data
-            | Type::Brand(_)
-            | Type::Atomic(_)
-            | Type::Size(_)
-            | Type::Var(_)
-            | Type::Error => return None,
+            Type::Int(_) | Type::Data | Type::Brand(_) | Type::Size(_) | Type::Var(_) | Type::Error => return None,
         })
     }
 }
 
 /// Whether nobody can tell when `x` runs: it ends no other way than with its value, and nothing changes that. A
 /// constant is no such thing: what it says runs where it is read, and may stop there.
-fn is_quiet(x: &ir::Expr) -> bool {
+pub(super) fn is_quiet(x: &ir::Expr) -> bool {
     use ir::ExprKind as K;
     match &x.kind {
         K::Unit | K::Bool(_) | K::Int(_) | K::Text(_) | K::Local(_) | K::Variant { .. } | K::Lambda(_) => true,

@@ -1,5 +1,6 @@
 //! Types, claims, constants, states, functions and rules.
 
+use super::atomic::held;
 use super::instance::Args;
 use super::lent::{self, Gives};
 use super::{ClaimSlot, Code, Lowerer, R, refuse};
@@ -19,7 +20,7 @@ fn fields<'p>(low: &mut Lowerer<'p>, decl: &str, fs: &'p [ir::Field]) -> R<Vec<F
         let ty = low.erase(&f.ty);
         let check = low.dty(&f.ty);
         let default = match &f.default {
-            Some(d) => Some(Code::new(low, decl.to_string()).expr(d)?),
+            Some(d) => Some(held(&ty, Code::new(low, decl.to_string()).expr(d)?)),
             None => None,
         };
         let labels = kinds(low.prog.labels_of(&f.labels, &f.ty));
@@ -69,9 +70,13 @@ pub(super) fn lower_type(low: &mut Lowerer<'_>, id: TypeId) -> R<TypeDecl> {
         }
         ir::TypeDef::Rules(set) => TypeDef::RuleSet { rules: set.rules.clone() },
     };
+    let layout = prog.layout_of(id).filter(|l| l.claim.is_some()).and_then(|l| {
+        let least = l.least(prog)?;
+        Some(Layout { room: l.size.map(|size| size.saturating_sub(least)), open: l.open(prog) })
+    });
     let is_view = matches!(def, TypeDef::Record { .. } | TypeDef::Sum { .. }) && !low.targs.is_plain();
     let view_of = is_view.then(|| low.type_instance(id, Args::plain(low.targs.of.clone())));
-    Ok(TypeDecl { info, builtin, recursive: low.shapes.is_recursive(id), view_of, def })
+    Ok(TypeDecl { info, builtin, recursive: low.shapes.is_recursive(id), layout, view_of, def })
 }
 
 pub(super) fn lower_claim(low: &mut Lowerer<'_>, id: ClaimId) -> R<Claim> {
@@ -112,7 +117,7 @@ pub(super) fn lower_state(low: &mut Lowerer<'_>, id: StateId) -> R<State> {
     let ty = low.erase(&d.ty);
     let check = low.dty(&d.ty);
     let init = match &d.init {
-        Some(e) => Some(Code::new(low, info.qualified.clone()).expr(e)?),
+        Some(e) => Some(held(&ty, Code::new(low, info.qualified.clone()).expr(e)?)),
         None => None,
     };
     Ok(State { info, ty, check, init, role: StateRole::Program, level: None })

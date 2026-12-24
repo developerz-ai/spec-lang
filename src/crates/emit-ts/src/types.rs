@@ -37,6 +37,8 @@ impl Out<'_, '_> {
             LTy::Named(id) => self.named_text(*id),
             LTy::Option(x) => self.generic("Option", &[x]),
             LTy::List(x) | LTy::Array(x, _) => readonly_array(&self.type_text(x)),
+            // One thread: an atomic place is what it holds.
+            LTy::Atomic(x) => self.type_text(x),
             LTy::Set(x) => self.generic("OrdSet", &[x]),
             LTy::Map(k, v) => self.generic("OrdMap", &[k, v]),
             LTy::Tuple(xs) => {
@@ -84,6 +86,7 @@ impl Out<'_, '_> {
             DTy::Named(id) => self.named_text(*id),
             DTy::Option(x) => format!("{}<{}>", self.rt_type("Option"), self.declared_text(x)),
             DTy::List(x) | DTy::Array(x, _) => readonly_array(&self.declared_text(x)),
+            DTy::Atomic(x) => self.declared_text(x),
             DTy::Set(x) => format!("{}<{}>", self.rt_type("OrdSet"), self.declared_text(x)),
             DTy::Map(k, v) => {
                 format!("{}<{}, {}>", self.rt_type("OrdMap"), self.declared_text(k), self.declared_text(v))
@@ -148,6 +151,7 @@ impl Out<'_, '_> {
             LTy::Option(x) => format!("{}({})", self.rt("option"), self.type_value(x)),
             LTy::List(x) => format!("{}({})", self.rt("list"), self.type_value(x)),
             LTy::Array(x, n) => format!("{}({}, {n})", self.rt("array"), self.type_value(x)),
+            LTy::Atomic(x) => self.type_value(x),
             LTy::Set(x) => format!("{}({})", self.rt("set"), self.type_value(x)),
             LTy::Map(k, v) => format!("{}({}, {})", self.rt("map"), self.type_value(k), self.type_value(v)),
             LTy::Tuple(xs) => {
@@ -204,6 +208,7 @@ impl Out<'_, '_> {
             DTy::Option(x) => format!("{}({})", self.rt("option"), self.declared_value(x)),
             DTy::List(x) => format!("{}({})", self.rt("list"), self.declared_value(x)),
             DTy::Array(x, n) => format!("{}({}, {n})", self.rt("array"), self.declared_value(x)),
+            DTy::Atomic(x) => self.declared_value(x),
             DTy::Set(x) => format!("{}({})", self.rt("set"), self.declared_value(x)),
             DTy::Map(k, v) => format!("{}({}, {})", self.rt("map"), self.declared_value(k), self.declared_value(v)),
             DTy::Tuple(xs) => {

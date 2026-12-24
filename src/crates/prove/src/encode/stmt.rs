@@ -65,7 +65,17 @@ impl<'l> Encoder<'l> {
                 Ok(())
             }
             StmtKind::Assign { place, value } => self.assign(fl, place, value, span),
-            StmtKind::Mutate { place, op, args } => self.mutate(fl, place, *op, args, span),
+            StmtKind::Mutate { place, op, args, was } => {
+                let before = match was {
+                    Some(was) => Some((&was.name, self.expr(fl, &was.read)?)),
+                    None => None,
+                };
+                self.mutate(fl, place, *op, args, span)?;
+                if let Some((name, value)) = before {
+                    fl.locals.push(Local { name: Rc::from(name.as_str()), value, check: None });
+                }
+                Ok(())
+            }
             StmtKind::Expr(e) => self.expr(fl, e).map(|_| ()),
             StmtKind::Return(v) => {
                 let value = match v {

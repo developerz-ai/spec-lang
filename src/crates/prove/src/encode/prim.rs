@@ -34,6 +34,15 @@ impl<'l> Encoder<'l> {
         if fl.live == Terms::FALSE {
             return Ok(Sv::Dead);
         }
+        // One step after the other, as the evaluator has them: an atomic place is what it holds.
+        let same = match op {
+            Prim::AtomicNew | Prim::AtomicValue | Prim::AtomicLoad => args.first(),
+            Prim::AtomicStore => args.get(1),
+            _ => None,
+        };
+        if let Some(same) = same {
+            return Ok(same.clone());
+        }
         if is_word(ty) {
             return lost(
                 span,
@@ -243,6 +252,12 @@ impl<'l> Encoder<'l> {
             | Prim::BytesGe
             | Prim::ArrayIndex
             | Prim::ArrayFill
+            | Prim::AtomicNew
+            | Prim::AtomicValue
+            | Prim::AtomicLoad
+            | Prim::AtomicStore
+            | Prim::AtomicAdd
+            | Prim::AtomicReplaceIf
             | Prim::TextMatches
             | Prim::RangeHasOf
             | Prim::DataField => lost(span, format!("`{}`", op.name())),

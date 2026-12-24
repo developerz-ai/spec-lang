@@ -26,6 +26,11 @@ enum Rare {
     Undrawn(&'static str),
 }
 
+const BYTES: Rare = Rare::Drawn(("draw-bytes.ts", "bytes"));
+
+/// Of the layouts some of whose parts say how large others are, which it is told.
+pub const MEASURED: &str = "measured";
+
 /// A file that draws the values of such a type, and the value it is used by.
 pub type Drawing = (&'static str, &'static str);
 
@@ -100,14 +105,21 @@ fn rare(plan: &Plan<'_>, t: &DTy, seen: &mut BTreeSet<TypeId>, found: &mut Vec<R
             rare(plan, base, seen, found);
             Rare::Drawn(("draw-pattern.ts", PATTERNED))
         }
+        DTy::Bytes => BYTES,
+        DTy::Len { of, .. } if **of == DTy::Bytes => {
+            found.push(BYTES);
+            Rare::Drawn(("draw-bytes.ts", "sizedBytes"))
+        }
         DTy::Len { .. } => Rare::Drawn(("draw-text.ts", "texts")),
         DTy::Between { of, .. } if matches!(**of, DTy::Word(_)) => Rare::Undrawn("range of machine words"),
         DTy::Regex if plan.lir.patterns.is_empty() => Rare::Undrawn("Regex"),
         DTy::Regex => Rare::Drawn(("draw-pattern.ts", AMONG)),
-        DTy::Bytes => Rare::Undrawn("Bytes"),
         DTy::Data => Rare::Undrawn("Data"),
         DTy::Func(..) => Rare::Undrawn("function"),
         DTy::Named(id) if seen.insert(*id) => {
+            if plan.lir.ty(*id).layout.is_some() {
+                found.extend([BYTES, Rare::Drawn(("draw-layout.ts", MEASURED))]);
+            }
             let fields: Vec<&DTy> = match &plan.lir.ty(*id).def {
                 TypeDef::Alias { of } => vec![of],
                 TypeDef::Record { fields } => fields.iter().map(|f| &f.check).collect(),

@@ -112,7 +112,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                 }
             }
             StmtKind::Assign { place, value } => self.assign(place, value, out),
-            StmtKind::Mutate { place, op, args } => self.mutate(place, *op, args, out),
+            StmtKind::Mutate { place, op, args, was } => self.mutate(place, *op, args, was.as_deref(), out),
             StmtKind::Expr(e) => match &e.kind {
                 ExprKind::Match { scrutinee, arms } => self.match_(scrutinee, arms, out, Ret::Void, false),
                 ExprKind::Block(b) if !walk::returns(&b.stmts) => {
@@ -386,7 +386,8 @@ impl<'g, 'a> Fx<'g, 'a> {
     }
 
     /// The arguments, then the keys, the primitive in place, `conform`, the claims around it.
-    fn mutate(&mut self, p: &Place, op: Prim, args: &[Expr], out: &mut String) {
+    fn mutate(&mut self, p: &Place, op: Prim, args: &[Expr], was: Option<&Was>, out: &mut String) {
+        let (args, order) = prims::taken(op, args);
         let keys: Vec<&Expr> = walk::keys(p).collect();
         let parts: Vec<&Expr> = args.iter().chain(keys.iter().copied()).collect();
         let mut codes = self.siblings(&parts, "arg", &Self::finding(p), &Effects::default(), out);
@@ -399,12 +400,12 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
         let root = self.root(p);
         let at = self.walk_place(&root, &p.path, &texts(&key_codes));
-        let all = texts(&codes).join(", ");
+        let all = texts(&codes).into_iter().chain(order.map(str::to_string)).collect::<Vec<_>>().join(", ");
         let write = match in_place {
             Some(method) if is_state => {
                 format!("{}.{method}({}, {all});", self.ctx(self.span), self.state_place(&root, &p.path, &key_codes))
             }
-            Some(method @ ("insert" | "erase")) => format!("{at}.{method}({all});"),
+            Some(method) if order.is_some() || matches!(method, "insert" | "erase") => format!("{at}.{method}({all});"),
             Some(method) => format!("rt::{method}({at}, {all});"),
             None => {
                 let mut operands = vec![Code::atom(at.clone())];
@@ -418,7 +419,13 @@ impl<'g, 'a> Fx<'g, 'a> {
                 }
             }
         };
-        let _ = writeln!(out, "{write}");
+        match was {
+            Some(was) => {
+                let Declared { mark, name, .. } = self.declare(&was.name);
+                let _ = writeln!(out, "{mark}const auto {name} = {write}");
+            }
+            None => _ = writeln!(out, "{write}"),
+        }
         if let Some(c) = checked {
             let mut at = at;
             if !keys.is_empty() {

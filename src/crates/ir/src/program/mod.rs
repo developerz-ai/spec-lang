@@ -11,6 +11,7 @@ mod flow;
 mod handler;
 mod kind;
 mod label;
+mod layout;
 mod note;
 mod rows;
 
@@ -24,6 +25,7 @@ pub use flow::*;
 pub use handler::*;
 pub use kind::*;
 pub use label::*;
+pub use layout::*;
 pub use note::*;
 pub use rows::*;
 
@@ -64,6 +66,8 @@ pub struct Program {
     pub notes: Vec<NoteSig>,
     pub kinds: Vec<KindSig>,
     pub devices: Vec<DeviceDecl>,
+    /// The layouts that are no device.
+    pub layouts: Vec<LayoutDecl>,
     /// Every `where` claim, in the order it was read.
     pub claims: Vec<Claim>,
     pub lambdas: Vec<Lambda>,
@@ -318,7 +322,7 @@ impl Program {
         let holds = |of: Span| of.file == at.file && of.lo <= at.lo && at.hi <= of.hi;
         let DeclRef::Type(t) = d else { return holds(self.info(d).span) };
         let mut members = self.members.range((t, String::new())..).take_while(|((of, _), _)| *of == t);
-        holds(self.info(d).span) && !members.any(|(_, m)| holds(self.info(*m).span))
+        holds(self.info(d).span) && !members.any(|(_, m)| !self.is_part(*m) && holds(self.info(*m).span))
     }
 
     /// Every declaration `name` in the braces of some type: what `x.name(..)` may be while nobody knows the type of `x`.

@@ -59,14 +59,20 @@ module Spec
     include Declared
 
     # `spec "Task", %w[no title]` when a member had to be renamed for Ruby; else the members are the names. `labels` says
-    # of each field who may see it, where one is not for all: 1 is `@pii`, 2 `@secret`, 3 both.
-    def spec(name, field_names = nil, recursive: false, labels: nil, &types)
+    # of each field who may see it, where one is not for all: 1 is `@pii`, 2 `@secret`, 3 both. `layout` says of one some
+    # of whose parts say how large others are what they share: the bytes in `room`, unless they come to any number; in
+    # `counted`, by its place, each field whose size another says, with the place of that one and the bytes of one item;
+    # and the field that is the `rest`.
+    def spec(name, field_names = nil, recursive: false, labels: nil, layout: nil, &types)
       @spec_name = name
       @field_names = field_names
       @recursive = recursive
       @field_labels = labels
+      @layout = layout
       @types = types
     end
+
+    attr_reader :layout
 
     def spec_name = @spec_name
 

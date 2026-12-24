@@ -640,6 +640,8 @@ law marked(t: Trace[alloc | release]) = t.states.all(s => s.live(Frame).all(f =>
 
 ## B-tree page and WAL
 
+One leaf page, a log before it, and the rule that decides when a page may be written. The page is 8 KiB on the disk and a record in the program: `layout` gives `encode` and `decode`, and `decode` of bytes that are no page fails.
+
 ```slg
 use storage;
 
@@ -647,74 +649,167 @@ type TxId = u64;
 type PageId = u64;
 type Lsn = u64;
 
+// A key and a value with their sizes before them, and what stands behind them.
+layout Cell(klen: u16, vlen: u16, key: Bytes[klen], value: Bytes[vlen], rest: Rest);
+
 @size(8KiB)
 @endian(little)
 layout Page(
   crc: u32,
   kind: u8 where self in [1, 2],
-  _pad: Bytes[1],
+  _: u8,
   nslots: u16,
   lsn: Lsn,
   slots: Array[u16, nslots],
   heap: Rest,
 ) {
-  fn keys(p: Page) -> List[Bytes] = ?keys;
-  fn get(p: Page, key: Bytes) -> Option[Bytes] = ?get;
-  fn has_room(p: Page, key: Bytes, value: Bytes) -> Bool = ?has_room;
-  rule insert(p: mut Page, key: Bytes, value: Bytes) = ?insert;
-
   law fits(p: Page) = 16B + p.nslots.int * 2B + p.heap.size == 8KiB;
-  law sorted(p: Page) = p.keys() == p.keys().sort(it);
-  law codec(p: Page) = decode(encode(p)) == p;
+  law codec(p: Page) = Page.decode(p.encode()) == p;
+
+  @why("a slot says how far before the end of the page its cell begins, so a new slot moves none of them")
+  fn cell(p: Page, slot: u16) -> Cell = Cell.decode(p.heap.drop(p.heap.size - slot.int));
+
+  fn cells(p: Page) -> List[Cell] = p.slots.map(s => p.cell(s));
+  fn keys(p: Page) -> List[Bytes] = p.cells().map(it.key);
+  fn get(p: Page, key: Bytes) -> Option[Bytes] = match p.cells().find(it.key == key) {
+    Some(c) => Some(c.value);
+    none => none;
+  }
+
+  fn used(p: Page) -> Int = p.slots.map(it.int).max() else 0;
+  fn has_room(p: Page, key: Bytes, value: Bytes) -> Bool =
+    p.used() + 4B + key.size + value.size + 2B <= p.heap.size;
+
+  @guard(p.has_room(key, value) else PageFull)
+  rule insert(p: mut Page, key: Bytes, value: Bytes) = {
+    let new = Cell(u16(key.size), vlen: u16(value.size), key: key, value: value, rest: b"").encode();
+    let had = p.used();
+    let at = u16(had + new.size);
+    let slots = p.slots.filter(p.cell(it).key < key) + [at] + p.slots.filter(p.cell(it).key > key);
+    let free = p.heap.size + (p.slots.size - slots.size) * 2B - at.int;
+    let heap = p.heap.take(free) + new + p.heap.drop(p.heap.size - had);
+    p = p.with(nslots: u16(slots.size), slots: slots, heap: heap);
+  }
 }
 
-type Record = Put(tx: TxId, page: PageId, key: Bytes, value: Bytes) | Commit(tx: TxId);
-state wal: Log[Record];
+type Entry = Put(tx: TxId, page: PageId, key: Bytes, value: Bytes) | Commit(tx: TxId);
+log Wal(entry: Entry);
+
 state cache: Map[PageId, Page];
+state disk: Map[PageId, Bytes];
 state writers: Map[PageId, Set[TxId]];                    // since the page was last on disk
 state acked: Set[TxId];
+state lost: Set[TxId];                                    // what was under way when the power went
 
-fn tx_of(r: Record) -> TxId = match r {
-  Put(tx, _, _, _) => tx;
-  Commit(tx) => tx;
+const BLANK: Page = Page(0, kind: 1, nslots: 0, lsn: 0, slots: [], heap: zeros(8KiB - 16B));
+
+fn zeros(n: 0..=8KiB) -> Bytes = {
+  var out = b"\x00";
+  while out.size < n { out = out + out; }
+  return out.take(n);
 }
 
-fn recover(disk: List[Record]) -> List[Record] = disk.filter(r => Commit(tx_of(r)) in disk);
+// A page has the number of the last entry that changed it: what the log says up to that one, it has.
+rule write(id: PageId, key: Bytes, value: Bytes, lsn: Lsn) = {
+  if not (id in cache) { cache[id] = if id in disk then Page.decode(disk[id]) else BLANK; }
+  if cache[id].lsn < lsn {
+    cache[id].insert(key, value);
+    cache[id].lsn = lsn;
+  }
+}
 
-@uses(wal.write, cache[id].write, writers[id].write)
-@guard(cache[id].has_room(key, value) else PageFull)
+fn is_over(tx: TxId) -> Bool = tx in acked or tx in lost;
+
+@why("what is written is on its way to the log before a page has it")
+@uses(Wal.synced.read, Wal.tail.write, acked.read, lost.read, cache[id].write, disk.read, writers[id].write)
+@guard(not is_over(tx) else Ended)
+@fails(PageFull, BadLayout)
 @post(cache[id].lsn == result, cache[id].get(key) == Some(value))
 pub rule put(tx: TxId, id: PageId, key: Bytes, value: Bytes) -> Lsn = {
-  wal.push(Put(tx, id, key, value));
-  let lsn = u64(wal.size);
-  cache[id].insert(key, value);
-  cache[id].lsn = lsn;
+  let lsn = u64(Wal.push(Put(tx, page: id, key: key, value: value)));
+  write(id, key: key, value: value, lsn: lsn);
   writers[id] = (writers[id] else Set()) + Set(tx);
   return lsn;
 }
 
-@uses(wal.write, disk.sync, acked.write)
-@fails(DiskError)
-@post(wal.durable >= result.int)
-pub rule commit(tx: TxId) -> Lsn = {
-  wal.push(Commit(tx));
-  let lsn = u64(wal.size);
-  wal.sync();
+@why("whoever is told that it is done has it on the disk")
+@uses(Wal.synced.write, Wal.tail.write, acked[tx].write, lost.read)
+@guard(not is_over(tx) else Ended)
+pub rule commit(tx: TxId) = {
+  Wal.push(Commit(tx));
+  Wal.sync();
   acked.insert(tx);
-  return lsn;
 }
 
-@uses(cache[id].write, writers[id].write, wal.read, acked.read, disk.write)
-@guard(cache[id].lsn.int <= wal.durable else WalFirst, (writers[id] else Set()).all(it in acked) else Pinned)
-pub rule evict(id: PageId) = machine {
-  disk.pwrite(cache[id].encode(), at: id.int * 8KiB);
+@why("no page on the disk is ahead of the log, and none has what may still be undone")
+@uses(Wal.synced.read, acked.read, cache[id].write, disk[id].write, writers[id].write)
+@guard(cache[id].lsn.int <= Wal.synced.size else WalFirst, (writers[id] else Set()).all(it in acked) else Pinned)
+pub rule evict(id: PageId) = {
+  disk[id] = cache[id].encode();
   cache.remove(id);
   writers.remove(id);
 }
 
-law durable(t: Trace[put | commit | evict | crash]) =
-  t.states.all(s => s.acked.all(tx => Commit(tx) in recover(s.wal.disk)));
+@why("the power goes: what was only in memory is lost, and what was committed is done again unless its page has it")
+rule restart(more: 0..=9) = {
+  Wal.power_off(more);
+  for open in writers.values { lost = lost + open.filter(not (it in acked)); }
+  cache = Map();
+  writers = Map();
+  var lsn = 0;
+  for row in Wal.synced {
+    lsn = lsn + 1;
+    if row.entry.is(Put(tx, page, key, value)) and is_done(tx) {
+      write(page, key: key, value: value, lsn: u64(lsn));
+    }
+  }
+}
+
+fn is_done(tx: TxId) -> Bool = Wal.synced.any(it.entry == Commit(tx));
+
+// What the log says of a key: the last value that a transaction which is done has written.
+fn last(log: List[Entry], id: PageId, key: Bytes) -> Option[Bytes] = {
+  var found: Option[Bytes] = none;
+  for e in log {
+    if e.is(Put(tx, page, k, value)) and page == id and k == key and Commit(tx) in log { found = Some(value); }
+  }
+  return found;
+}
+
+fn agree(log: List[Entry], on: Map[PageId, Page]) -> Bool =
+  on.entries.all(p => p.value.cells().all(c => last(log, id: p.key, key: c.key) == Some(c.value)))
+    and log.all(e => e.is(Put(_, page, key, _)) implies (on[page].get(key) else none) == last(log, id: page, key: key));
+
+@given(acked -> Set())
+@why("whoever was told that a transaction is done finds it in the log, whatever happened since")
+law durable(t: Trace[put | commit | evict | restart]) =
+  t.states.all(s => s.acked.all(tx => s.Wal.synced.any(it.entry == Commit(tx))));
+
+@given(acked -> Set())
+@why("who is told that a transaction is done has all of it, also where the power went while it was under way")
+law whole(t: Trace[put | commit | evict | restart]) =
+  t.steps.all(s => s.event.is(put(tx, id, key, value)) and s.reply.is(Ok(_)) and tx in t.states.last.acked implies
+    t.states.last.Wal.synced.any(it.entry == Put(tx, page: id, key: key, value: value)));
+
+@given(acked -> Set())
+@why("after a power cut the pages are what the log says: all that was done, and nothing that was not")
+law restored(t: Trace[put | commit | evict | restart]) =
+  t.steps.all(s => s.event.is(restart(_)) implies
+    agree(s.after.Wal.synced.map(it.entry), on: pages(s.after.disk, kept: s.after.cache)));
+
+fn pages(written: Map[PageId, Bytes], kept: Map[PageId, Page]) -> Map[PageId, Page] = {
+  var all: Map[PageId, Page] = Map();
+  for p in written.entries { all[p.key] = Page.decode(p.value); }
+  for p in kept.entries { all[p.key] = p.value; }
+  return all;
+}
+
+@given(acked -> Set())
+law sorted(t: Trace[put | commit | evict | restart]) =
+  t.states.all(s => s.cache.values.all(p => p.keys() == p.keys().sort(it)));
 ```
+
+Without the line `Wal.sync();`, `durable` is false: the transaction that somebody was told is done is not on the disk. Without the second guard of `evict`, `restored` is: a page on the disk has what may still be undone. Without `lost`, `whole` is: somebody goes on behind a power cut and commits what is half gone. The same program with pages of 512 bytes, which fill, is [`vocab-storage-pages`](../../src/corpus/vocab-storage-pages/main.slg) of the corpus.
 
 ## Rate limiter: a window that slides
 
@@ -982,4 +1077,4 @@ Without the line `@guard(now() >= lease.until else Led)`, `one_at_a_time` is fal
 
 ## Limits
 
-All designer-written. What [`green.txt`](../../scripts/programs/green.txt) names passes its own tests and laws on the engine, as it stands here; a law is `sampled`, which finds bugs and proves nothing. One that it does not name may hold a logic error that a test would find at once. Of a line that is said to be missed, the gate tries that one line and no other bug. The page's search and insert are holes. The PID gains were picked with a throwaway Python simulation of the plant that is not in this repo; the controller, the motor and the laws are the corpus program [`vocab-control`](../../src/corpus/vocab-control/runs.slg), where the laws are `sampled`.
+All designer-written. What [`green.txt`](../../scripts/programs/green.txt) names passes its own tests and laws on the engine, as it stands here; a law is `sampled`, which finds bugs and proves nothing. One that it does not name may hold a logic error that a test would find at once. Of a line that is said to be missed, the gate tries that one line and no other bug. The page of the B-tree is one leaf: nothing splits, and its `crc` stays 0. The PID gains were picked with a throwaway Python simulation of the plant that is not in this repo; the controller, the motor and the laws are the corpus program [`vocab-control`](../../src/corpus/vocab-control/runs.slg), where the laws are `sampled`.

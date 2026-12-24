@@ -13,7 +13,6 @@ use spec_lang_syntax::Span;
 pub(super) fn program(prog: &ir::Program) -> Vec<Diag> {
     let mut out = Vec::new();
     for d in prog.own() {
-        let info = prog.info(d);
         match d {
             ir::DeclRef::Type(_)
             | ir::DeclRef::Const(_)
@@ -26,15 +25,12 @@ pub(super) fn program(prog: &ir::Program) -> Vec<Diag> {
             | ir::DeclRef::App(_)
             | ir::DeclRef::Handler(_)
             | ir::DeclRef::Pretend(_)
+            | ir::DeclRef::Device(_)
             | ir::DeclRef::Flow(_) => {}
             // It is data on the declarations that carry it.
             ir::DeclRef::Note(_) => continue,
             // Each use of it is among the declarations.
             ir::DeclRef::Kind(_) => continue,
-            ir::DeclRef::Device(_) => {
-                let form = format!("kind `{}`", prog.kind_of(d));
-                out.push(Diag::unsupported(info.name_span, form).with_decl(prog.qualified(info)));
-            }
         }
         out.extend(says(prog, d));
     }
@@ -95,6 +91,7 @@ fn ty(t: &ir::Ty) -> Option<&ir::Ty> {
         | Ty::Option(_)
         | Ty::List(_)
         | Ty::Array(..)
+        | Ty::Atomic(_)
         | Ty::Set(_)
         | Ty::Map(..)
         | Ty::Tuple(_)
@@ -104,8 +101,10 @@ fn ty(t: &ir::Ty) -> Option<&ir::Ty> {
         | Ty::Len(..)
         | Ty::Trace(_)
         | Ty::Named(..) => true,
-        Ty::Data | Ty::RangeOf(_) | Ty::Replicated(..) | Ty::Atomic(_) => false,
+        Ty::Data | Ty::RangeOf(_) | Ty::Replicated(..) => false,
     };
+    // An atomic place is a state or a field, no item of a collection.
+    let taken = taken && !t.inside().iter().any(|t| matches!(t, Ty::Atomic(_)));
     if taken { t.inside().into_iter().find_map(ty) } else { Some(t) }
 }
 

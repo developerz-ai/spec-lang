@@ -1,0 +1,3 @@
+use storage.layout;
+
+layout Node(key: u32, next: Array[Node, 2]); //~ E-LAYOUT

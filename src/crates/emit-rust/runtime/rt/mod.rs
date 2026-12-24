@@ -25,6 +25,7 @@ pub mod undo;
 // A program has those of these that it uses.
 pub mod ahead;
 pub mod array;
+pub mod atomic;
 pub mod bytes;
 pub mod chance;
 pub mod choice;
@@ -32,6 +33,7 @@ pub mod contract;
 pub mod date;
 pub mod decimal;
 pub mod draw_amount;
+pub mod draw_bytes;
 pub mod draw_date;
 pub mod draw_float;
 pub mod draw_text;

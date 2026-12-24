@@ -273,6 +273,13 @@ impl Fx<'_> {
             (ArrayFill, _) => helper("Spec::Arrays.fill", &a),
             // Both are Ruby's Array, and nobody changes one.
             (ArrayList, [x]) => (*x).clone(),
+            (AtomicNew | AtomicValue, [x]) | (AtomicLoad, [x, _]) | (AtomicStore, [_, x, _]) => (*x).clone(),
+            (AtomicAdd, [was, n, bits, signed, _]) => {
+                helper("Spec::Words.wrap", &[binary("+", ADD, was, n), (*bits).clone(), (*signed).clone()])
+            }
+            (AtomicReplaceIf, [was, old, new, _]) => {
+                helper("Spec::Words.replace_if", &[(*was).clone(), (*old).clone(), (*new).clone()])
+            }
             (RangeHasOf, _) => helper("Spec::Intervals.has?", &a),
             _ => return Err(wrong(op)),
         })

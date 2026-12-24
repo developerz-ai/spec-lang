@@ -119,6 +119,7 @@ pub fn lir(fns: Vec<Func>, rules: Vec<Rule>) -> Lir {
             info,
             builtin: true,
             recursive: false,
+            layout: None,
             view_of: None,
             def: TypeDef::Sum { variants: variants.map(variant).into() },
         }
@@ -131,6 +132,7 @@ pub fn lir(fns: Vec<Func>, rules: Vec<Rule>) -> Lir {
         claims: Vec::new(),
         consts: Vec::new(),
         states: Vec::new(),
+        devices: Vec::new(),
         fns,
         rules,
         events: Vec::new(),

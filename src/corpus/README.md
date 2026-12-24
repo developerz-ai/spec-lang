@@ -120,8 +120,10 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `notes-budgets` | 3 | `@alloc(none)` on a `fn` and a rule that look at collections, write places and read the clock, and keep nothing of unknown size; `@within` of both, of one call and of many together, stated |
 | `notes-memo` | 17 | `@memo(size: n)`: recurrences that would never end without it, a size of one, a failure that is worked out again, records, texts, a type parameter and a default as arguments |
 | `machine-pages` | 5 | the page allocator of a kernel, on `kernel.Bitmap`: a page has one owner from `alloc` to `release`, and no two owners ever hold one; the printers refuse it |
-| `machine-ring` | 7 | `Atomic[T]` in a state, in a record and lent: `load` `store` `replace_if` `fetch_add` in their orders, past the largest number, a queue between a writer and a reader, `s.head` in laws; the printers refuse it |
-| `machine-uart` | 5 | a device: registers at their places, each access once and in order, a test that plays the device, a trace in which it changes what can be read; the printers refuse it |
+| `machine-ring` | 7 | `Atomic[T]` in a state, in a record and lent: `load` `store` `replace_if` `fetch_add` in their orders, past the largest number, a queue between a writer and a reader, `s.head` in laws |
+| `machine-uart` | 8 | a device: registers at their places, each access once and in order, a test that plays the device, a trace in which it changes what can be read; the printers refuse it |
+| `machine-layouts` | 13 | `layout` in memory: words in both byte orders, bits that share bytes, `Bytes[n]`, arrays, one layout inside another, `@size` and `@at`; the bytes of each written out, `decode` takes back what `encode` gives, and fails on another length and on a part that is no value of its type |
+| `machine-measured` | 11 | a `layout` whose parts say how large others are: `Array[T, n]` and `Bytes[n]` of a field before them, `Rest`; a page drawn as large as it says, cells one behind the other, a page that grows until it is full |
 | `types-in-circles` | 3 | types that reach themselves through a default: built, compared, drawn |
 | `defaults-that-end` | 9 | a default or a constant that is refused or passes 128 bits, and what `else` can handle of it |
 | `names-of-a-runtime` | 1 | names C++ or a printed runtime owns, beside the names they become |
@@ -223,6 +225,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `vocab-infra-cluster` | 9 | `service` and `network` of `libs/infra`: how many pods a load asks for, what fails when a node dies and for how long, whether `@slo` bears that, what one that is retired may still end, and which ways lead to the database |
 | `vocab-storage-log` | 4 | `log` of `libs/storage`: an order is told as done only when it is on the disk, and after a power cut the balances are worked out from the log alone |
 | `vocab-http-hooks` | 6 | `http.call` of `libs/http`: a reply that is no success, an answer and a request that are lost, a signature, each try heard of once by its `run.attempt`, which Rust and Ruby refuse; a task and a test handler of one name |
+| `vocab-storage-pages` | 13 | `layout` and `log` of `libs/storage` as one program: a page of slots and cells changed where it lies in a state, its bytes on the disk, the log ahead of the page, and after a power cut the pages the log says |
 | `vocab-web-order` | 7 | `entity`, `http.post` and `payments.charge` of `libs/`: an order is told as paid only when money was taken, two orders are two payments, and a receipt that fails after the order is settled does not settle it twice |
 | `vocab-web-todo` | 6 | `entity`, `query` and `page` of `libs/web`: a page is a value and so is what is pressed on it; what a page offers can be done by whoever sees it, and what it hides is refused by the rule |
 

@@ -1,8 +1,10 @@
 //! Expressions.
 
+use super::atomic::held;
 use super::cond::binds;
 use super::member::items;
 use super::number::count;
+use super::owned::gives;
 use super::{Code, R, id32};
 use crate::node::*;
 use crate::prim::Prim;
@@ -150,7 +152,8 @@ impl<'p> Code<'_, 'p> {
     }
 
     pub(crate) fn expr(&mut self, e: &'p ir::Expr) -> R<Expr> {
-        let mut x = self.expr_here(e)?;
+        let x = self.expr_here(e)?;
+        let mut x = self.looked(x);
         if self.low.typed.divides(e) {
             mark_division(&mut x);
         }
@@ -348,11 +351,34 @@ impl<'p> Code<'_, 'p> {
                 let n = Expr::new(ExprKind::Int(i128::from(n)), LTy::Int, span);
                 return Ok(Expr::prim(Prim::ArrayFill, vec![self.expr(x)?, n], ty, span));
             }
-            K::Quant(..) | K::Borrow { .. } | K::Atomic { .. } | K::Device { .. } | K::DeviceWrites(_) => {
+            K::Atomic { .. } => return self.atomic_expr(e),
+            K::Device { device, field, value, .. } => return self.register(*device, *field, value.as_deref(), span),
+            K::DeviceWrites(d) => return Ok(self.device_writes(*d, span)),
+            K::Quant(..) | K::Borrow { .. } => {
                 return Err(self.unsupported(span, e.kind.form()));
             }
         };
-        Ok(Expr::new(kind, self.ty(e)?, span))
+        let made = Expr::new(kind, self.ty(e)?, span);
+        Ok(self.whole(made))
+    }
+
+    /// `made`: of a layout some of whose parts say how large others are, a record that comes to what it says. Whatever
+    /// makes one or changes a part of one asks, so nobody asks again of one that is there.
+    fn whole(&mut self, made: Expr) -> Expr {
+        let (ExprKind::Construct { ty, tag: None, .. } | ExprKind::With { ty, .. }) = &made.kind else { return made };
+        let layout = self.low.prog.layout_of(self.low.declared(*ty).0);
+        let Some(claim) = layout.and_then(|l| l.claim.as_ref()) else { return made };
+        let base = DTy::Unchecked(Box::new(made.ty.clone()));
+        let check = Some(DTy::Where(Box::new(base), self.low.claim(claim)));
+        let (name, ty, span) = (self.name("made"), made.ty.clone(), made.span);
+        let held = StmtKind::Let { name: name.clone(), mutable: false, ty: ty.clone(), check, value: made };
+        gives(Expr::new(ExprKind::Local(name), ty, span), vec![Stmt::new(held, span)])
+    }
+
+    fn construct(&mut self, e: &ir::Expr, tag: Option<u32>, fields: &[ir::Field], args: &'p ir::Args) -> R<ExprKind> {
+        let (ty, args) = (self.named(e)?, self.args(args)?);
+        let one = |(x, field): (Option<Expr>, &ir::Field)| x.map(|x| held(&self.low.field(ty, &field.ty), x));
+        Ok(ExprKind::Construct { ty, tag, args: args.into_iter().zip(fields).map(one).collect() })
     }
 
     fn with(&mut self, recv: &'p ir::Expr, fields: &'p [(ir::Name, ir::Expr)], span: Span) -> R<ExprKind> {
@@ -369,7 +395,8 @@ impl<'p> Code<'_, 'p> {
             let Some(i) = declared.iter().position(|f| f.name == *name) else {
                 return Err(self.unsupported(span, format!("the field `{name}`")));
             };
-            changes.push((id32(i), self.expr(x)?));
+            let value = self.expr(x)?;
+            changes.push((id32(i), held(&self.low.field(ty, &declared[i].ty), value)));
         }
         Ok(ExprKind::With { recv, ty, changes })
     }
@@ -515,7 +542,10 @@ impl<'p> Code<'_, 'p> {
                 let call = ExprKind::CallRule { rule: self.low.rule_instance(rule, own), args: self.args(args)? };
                 self.ask_call(rule, call, ty, span)?
             }
-            Callee::Record(_) => ExprKind::Construct { ty: self.named(e)?, tag: None, args: self.args(args)? },
+            Callee::Record(of) => {
+                let fields = if let ir::TypeDef::Record(fields) = &prog.ty(of).def { fields } else { &[][..] };
+                self.construct(e, None, fields, args)?
+            }
             Callee::Variant(ty, tag) if ty == prog.option_type => match &**args {
                 [Some(x)] if tag == ir::SOME_TAG => ExprKind::Some(self.boxed(x)?),
                 _ => return Err(self.unsupported(span, "an Option built other than `Some(x)` or `none`")),
@@ -523,8 +553,11 @@ impl<'p> Code<'_, 'p> {
             Callee::Variant(ty, _) if ty == prog.result_type => {
                 return Err(self.unsupported(span, "building `Ok(..)` or `Err(..)` outside a pattern"));
             }
-            Callee::Variant(_, tag) => {
-                ExprKind::Construct { ty: self.named(e)?, tag: Some(tag), args: self.args(args)? }
+            Callee::Variant(of, tag) => {
+                let ir::TypeDef::Sum(variants) = &prog.ty(of).def else {
+                    return Err(self.unsupported(span, "a variant of a type that has none"));
+                };
+                self.construct(e, Some(tag), &variants[tag as usize].fields, args)?
             }
             Callee::Effect(x) => {
                 let engine = self.engine(x, span)?;

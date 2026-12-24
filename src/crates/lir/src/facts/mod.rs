@@ -263,7 +263,7 @@ impl Facts {
                 fx.add(&self.claim(*claim));
             }
             DTy::Named(t) => fx = self.types[t.index()].check.clone(),
-            DTy::Option(t) | DTy::List(t) | DTy::Array(t, _) | DTy::Set(t) => fx = self.check(t),
+            DTy::Option(t) | DTy::List(t) | DTy::Array(t, _) | DTy::Atomic(t) | DTy::Set(t) => fx = self.check(t),
             DTy::Map(k, v) => {
                 fx = self.check(k);
                 fx.add(&self.check(v));
@@ -559,7 +559,7 @@ impl Facts {
                 walk::keys(place).for_each(|k| self.add_effects(k, fx));
                 fx.add(&self.write(place, None));
             }
-            StmtKind::Mutate { place, op, args } => {
+            StmtKind::Mutate { place, op, args, .. } => {
                 args.iter().chain(walk::keys(place)).for_each(|e| self.add_effects(e, fx));
                 fx.add(&self.write(place, Some((*op, args))));
             }

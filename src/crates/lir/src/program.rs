@@ -7,7 +7,7 @@ use crate::ty::{ClaimId, DTy, GenericArg, LTy};
 use spec_lang_ir::LabelSet;
 use spec_lang_ir::{
     Backoff, ConstId, EngineOp, EventId, Exhausted, FlowId, FnId, HandlerId, LawId, Level, LibFrom, Listener, Mentions,
-    ModuleId, Over, PretendId, RowGrant, RuleId, RuleKind, StateId, Subject, TestId, TypeId,
+    ModuleId, Open, Over, PretendId, RowGrant, RuleId, RuleKind, StateId, Subject, TestId, TypeId,
 };
 use spec_lang_syntax::{SourceMap, Span};
 use spec_lang_types::Labels;
@@ -25,6 +25,8 @@ pub struct Lir {
     pub claims: Vec<Claim>,
     pub consts: Vec<Const>,
     pub states: Vec<State>,
+    /// Every `@mmio` layout.
+    pub devices: Vec<Device>,
     pub fns: Vec<Func>,
     /// Rules and tasks.
     pub rules: Vec<Rule>,
@@ -167,6 +169,15 @@ impl Lir {
         if self.pretends.iter().any(|p| p.handler == h) { "E-NAME-AMBIG" } else { "E-UNSUPPORTED" }
     }
 
+    /// `t` without its names and the claims on all of it.
+    pub fn unclaimed<'t>(&'t self, t: &'t DTy) -> &'t DTy {
+        match t {
+            DTy::Where(of, _) => self.unclaimed(of),
+            DTy::Named(id) if let TypeDef::Alias { of } = &self.ty(*id).def => self.unclaimed(of),
+            _ => t,
+        }
+    }
+
     /// Whether a value of `t` can hold one of a [`TypeDecl::recursive`] type.
     pub fn holds_recursive(&self, t: &DTy) -> bool {
         self.holds(t, &mut BTreeSet::new())
@@ -285,10 +296,38 @@ pub struct TypeDecl {
     /// A record or a sum that can hold a value of its own type: a generator
     /// counts how deep it is inside one (`README.md`, Generation).
     pub recursive: bool,
+    /// Of a layout some of whose parts say how large others are.
+    pub layout: Option<Layout>,
     /// Of `Page[Score]`, where `Score` has a claim: `Page[Int]`, whose values are those of this one. It stands only in a
     /// [`DTy`], where its fields say what is asked and what is drawn; a printer declares no type for it.
     pub view_of: Option<TypeId>,
     pub def: TypeDef,
+}
+
+/// What whoever draws a record of a layout has to know of it: the lowering asks of one that is made or changed whether
+/// it comes to what it says. How the parts stand as bytes is in its two functions, `encode` and `decode`.
+#[derive(Clone, Debug)]
+pub struct Layout {
+    /// The bytes that the parts in `open` share; `None`: as many as they come to.
+    pub room: Option<u64>,
+    /// The fields whose size another says, by their indexes, in order.
+    pub open: Vec<(u32, Open)>,
+}
+
+impl Layout {
+    /// Where the size of the field `i` comes from; `None`: it is of one size.
+    pub fn of(&self, i: u32) -> Option<Open> {
+        self.open.iter().find(|(field, _)| *field == i).map(|(_, open)| *open)
+    }
+
+    /// What one more of what the field `i` counts takes, all that it counts together; `None` where it counts nothing.
+    pub fn counts(&self, i: u32) -> Option<u64> {
+        let each = self.open.iter().filter_map(|(_, open)| match open {
+            Open::Counted { count, each } if *count == i => Some(*each),
+            _ => None,
+        });
+        each.reduce(u64::saturating_add)
+    }
 }
 
 impl TypeDecl {
@@ -383,6 +422,17 @@ pub struct Const {
 pub struct Rows {
     pub state: StateId,
     pub grants: Vec<RowGrant>,
+}
+
+/// A device: two states, for no check reaches a chip.
+#[derive(Clone, Debug)]
+pub struct Device {
+    /// Its registers, a record.
+    pub registers: StateId,
+    /// What was written so far, each write the name of its register and the number. No part of a world.
+    pub writes: StateId,
+    /// The registers that can be read. Before each call of a trace the device may have changed any of them.
+    pub readable: Vec<u32>,
 }
 
 #[derive(Debug)]

@@ -60,14 +60,14 @@ A fence in the colours of the language is a program in every page here: it check
 | the end of a range in a type: a literal, a constant, whole numbers computed from those | yes | num-sizes |
 | `Text[1..=500]`, `Text[6]`: a text by its size in code points, `Bytes[16]` by its bytes; a literal of another size is an error before the run | yes | types-sized, types-sized-bytes |
 | `type` with a range end that a call gives, a union of types, a `state` or a `type` inside its braces, a `law` or a `test` inside those of a generic one | refused | E-UNSUPPORTED/type-range-bound, E-UNSUPPORTED/type-union, E-UNSUPPORTED/nested-declarations |
-| a value of `Bytes` or of `Bytes[16]` drawn for a parameter of a test or a law | refused | E-UNSUPPORTED/draw-of-bytes |
+| a value of `Bytes` or of `Bytes[16]` drawn for a parameter of a test or a law | yes | machine-layouts |
 | type parameters of a `type` and a `fn`: `Tree[T]`, `first[Int](xs)`; a function given to a `fn`, held by its locals, or its result | yes | types-generics |
 | an argument of either that has a claim, `Page[Score]` with `type Score = 0..=100`: asked of what is written, built and drawn; Rust and Ruby refuse a record or a sum with one | yes | types-generics-claimed |
 | `@cases` of a generic `fn`: each row at the types of its own arguments | yes | types-generics-rows |
 | a call of what an expression gives: `adder(2)(n)`, `(x => x + 1)(n)`, `steps[i](n)` | yes | types-called-results |
 | a bound on a type parameter, one on a `rule`, a function type outside a `fn`, a recursion at ever other types | refused | E-UNSUPPORTED/generic-bound, E-UNSUPPORTED/type-function-stored, E-UNSUPPORTED/generic-growing |
 | `fn` `rule` `law` `test` in the braces of a type: `s.end()`, `Span.until(3)` | yes | types-members |
-| `Atomic[T]`: `load` `store` `replace_if` `fetch_add` with their orders; the engine runs them one after the other, the printers refuse them | yes | machine-ring |
+| `Atomic[T]`: `load` `store` `replace_if` `fetch_add` with their orders; every check runs them one after the other, Rust and C++ print the orders, TypeScript and Ruby the value | yes | machine-ring |
 | `[n: Int]` on a `type` and a `fn`, `Array[T, n]`, `Array(fill: x)`, `fn` and `rule` in the braces of a generic type | yes | machine-arrays |
 | `const` `state` `fn` `rule` | yes | f33-modules-consts, f26-state-ownership, f19-loops-var-return, f24-rule-atomic |
 | `test`, and `law` over one `Trace` or over values alone | yes | f28-scenarios, f29-properties, f30-laws-traces, laws-over-values |
@@ -86,8 +86,9 @@ A fence in the colours of the language is a program in every page here: it check
 | in the template of a `kind`: a `handler`, type parameters, copies of copies | refused | E-UNSUPPORTED/template, E-UNSUPPORTED/copies |
 | a `by:` that only the write can ask about, also in a rule that is asked about one move at its start and makes others | yes | access-flow-asked |
 | in the template of a `kind`: `@each` on a parameter, `this.kept.f`, `f.lent`; `@requires` on a kind | yes | vocab-remembers, vocab-systems, vocab-lent |
-| `@mmio(addr) layout` of `use kernel;`, a kind that the toolchain opens (`foreign expand "layout"`): registers, `.read()`, `.write(x)`, `@ro` `@wo` `@at`, `Uart.writes` in a test; the engine runs them, the printers refuse them | yes | machine-uart |
-| a `layout` that is no device: `encode`, `decode`, bits | refused | E-UNSUPPORTED/layout-in-memory |
+| `@mmio(addr) layout` of `use kernel;`, a kind that the toolchain opens (`foreign expand "layout"`): registers, `.read()`, `.write(x)`, `@ro` `@wo` `@at`, `Uart.writes` in a test; no check reaches an address, so in the tests of a printed program a device is what its registers hold and what was written; TypeScript, Ruby and C++ refuse it, and so does every app | yes | machine-uart |
+| a `layout` in memory, `use storage.layout;`: `x.encode()`, `Page.decode(b)`, words by `@endian`, `Bit` `Bits[n]` `Bytes[n]` `Array[T, n]`, `@size` `@at` | yes | machine-layouts |
+| in a `layout`: `Bytes[n]` and `Array[T, n]` of a field `n` before them, `Rest` | yes | machine-measured |
 | a note that stands for declarations beside the one it is on, a use of a kind too | yes | vocab-notes, vocab-systems |
 | a library's notes, triggers, handlers and app shape | yes | f32-effects-out, pocs/todo-app, pocs/platformer |
 | a `note`, a trigger, a `handler` and its pretends, declared by the program itself | yes | vocab-note-values, vocab-handler |

@@ -62,6 +62,7 @@ What a declaration does (needs the world, can fail, needs an undo) is read from 
 | `Set`, `Map` | `rt.OrdSet`, `rt.OrdMap`: immutable, ascending, in runs of at most 128 items |
 | a declared type | a TypeScript type and, under the same name, an `rt.Type` value: order, show, conform, structure |
 | `T where p` | `rt.where(T, claim)`; the claim is a constant, so a write asks for it by name |
+| `Atomic[T]` | its `T`: one thread runs, so an order has nothing to say and is not printed |
 | rule | `(w: World, ...args)`; its body in `rt.atomic` only where a refusal could leave a write behind |
 | `@memo(size: n)` | `rt.memo`, the last n results by the text of the arguments. A `fn` that takes a function has none and is refused |
 | a write to a part | a new value of the root: `w.tasks = w.tasks.update(no, (task) => ({ ...task, title }))`. Each claimed value around the place is asked with `rt.keep`, innermost first |

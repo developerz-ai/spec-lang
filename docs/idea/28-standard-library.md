@@ -317,6 +317,8 @@ Usable as calls in a test, or in `@given`. Rows marked **new** are proposals ([0
 | `fetch_add(n: T, o: Ordering) -> T` | - | one atomic step; gives what was there, and goes on at the smallest value past the largest |
 | `read() -> T` | - | on an `@mmio` field; effect `Uart.read`, named by the layout |
 | `write(x: T)` | - | on an `@mmio` field; effect `Uart.write` |
+| `encode() -> Bytes` | - | on a value of a `layout`: its parts, one behind the other |
+| `decode(b: Bytes) -> Self` | `BadLayout` | on the name of a `layout`: `Page.decode(b)`; `b` is as long as the layout, and each part a value of its type |
 | `size: Int` | - | on `Array[T, n]`, known at build |
 | `list first last get filter map fold sum min max all any find position contains` | as on `List` | on `Array[T, n]`: read as a list; `list` is that list |
 

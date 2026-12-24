@@ -508,6 +508,7 @@ impl Builder<'_> {
             | DTy::Bytes
             | DTy::Data
             | DTy::Array(..)
+            | DTy::Atomic(_)
             | DTy::Qty(..)
             | DTy::Between { .. }
             | DTy::FloatRange { .. }
@@ -550,6 +551,7 @@ fn is_data(lir: &Lir, d: &DTy, seen: &mut BTreeSet<TypeId>) -> bool {
         | DTy::Bytes
         | DTy::Data
         | DTy::Array(..)
+        | DTy::Atomic(_)
         | DTy::Qty(..)
         | DTy::Between { .. }
         | DTy::FloatRange { .. }
@@ -600,6 +602,7 @@ pub fn declared(t: &LTy) -> Option<DTy> {
         LTy::Option(x) => DTy::Option(one(x)?),
         LTy::List(x) => DTy::List(one(x)?),
         LTy::Array(x, n) => DTy::Array(one(x)?, *n),
+        LTy::Atomic(x) => DTy::Atomic(one(x)?),
         LTy::Set(x) => DTy::Set(one(x)?),
         LTy::Map(k, v) => DTy::Map(one(k)?, one(v)?),
         LTy::Tuple(xs) => DTy::Tuple(xs.iter().map(declared).collect::<Option<_>>()?),
@@ -648,6 +651,7 @@ fn bounds(lir: &Lir, d: &DTy) -> Option<(i128, i128)> {
         | DTy::Option(_)
         | DTy::List(_)
         | DTy::Array(..)
+        | DTy::Atomic(_)
         | DTy::Set(_)
         | DTy::Map(..)
         | DTy::Tuple(_)
@@ -687,6 +691,7 @@ pub fn shown(lir: &Lir, d: &DTy) -> String {
         DTy::Option(x) => format!("Option[{}]", one(x)),
         DTy::List(x) => format!("List[{}]", one(x)),
         DTy::Array(x, n) => format!("Array[{}, {n}]", one(x)),
+        DTy::Atomic(x) => format!("Atomic[{}]", one(x)),
         DTy::Set(x) => format!("Set[{}]", one(x)),
         DTy::Map(k, v) => format!("Map[{}, {}]", one(k), one(v)),
         DTy::Tuple(xs) => format!("({})", xs.iter().map(one).collect::<Vec<_>>().join(", ")),

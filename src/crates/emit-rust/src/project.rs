@@ -41,6 +41,7 @@ const RUNTIME: &[(&str, &str)] = &[
 const FAMILIES: &[(&str, &str)] = &[
     ("ahead", include_str!("../runtime/rt/ahead.rs")),
     ("array", include_str!("../runtime/rt/array.rs")),
+    ("atomic", include_str!("../runtime/rt/atomic.rs")),
     ("bytes", include_str!("../runtime/rt/bytes.rs")),
     ("chance", include_str!("../runtime/rt/chance.rs")),
     ("choice", include_str!("../runtime/rt/choice.rs")),
@@ -48,6 +49,7 @@ const FAMILIES: &[(&str, &str)] = &[
     ("date", include_str!("../runtime/rt/date.rs")),
     ("decimal", include_str!("../runtime/rt/decimal.rs")),
     ("draw_amount", include_str!("../runtime/rt/draw_amount.rs")),
+    ("draw_bytes", include_str!("../runtime/rt/draw_bytes.rs")),
     ("draw_date", include_str!("../runtime/rt/draw_date.rs")),
     ("draw_float", include_str!("../runtime/rt/draw_float.rs")),
     ("draw_text", include_str!("../runtime/rt/draw_text.rs")),

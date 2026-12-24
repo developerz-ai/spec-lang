@@ -10,12 +10,14 @@ use super::run::{Ctx, halt_diag};
 use super::task::Outside;
 use super::value::{Event, Tail, Value};
 use crate::node::ExprKind;
-use crate::program::{Given, Law, StateRole};
+use crate::program::{Given, Law, StateRole, TypeDef};
+use crate::ty::LTy;
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::{EngineOp, Mentions, RuleId, StateId};
 use spec_lang_syntax::Span;
 use spec_lang_world::choice::{self, Kind, View};
 use spec_lang_world::{Rng, seed_for};
+use std::rc::Rc;
 
 /// How much of what waits runs after each call that leads to a start.
 const SETTLED: u32 = 100;
@@ -147,6 +149,7 @@ pub(super) fn lead<'l>(ctx: &Ctx<'l>, m: &mut Machine<'l>, rng: &mut Rng, law: &
             break;
         }
         let event = random_event(ctx, m, rng, &rules, &law.mentions)?;
+        registers(ctx, m, rng, &law.mentions)?;
         drawing(m, rng, |m| {
             m.happens(&event)?;
             for _ in 0..SETTLED {
@@ -216,7 +219,11 @@ pub(super) fn next<'l>(
     };
     let Some(kind) = choice::draw(rng, &view) else { return Ok(None) };
     Ok(Some(match kind {
-        Kind::Call => Next::Call(random_event(ctx, m, rng, &rules, &law.mentions)?),
+        Kind::Call => {
+            let event = random_event(ctx, m, rng, &rules, &law.mentions)?;
+            registers(ctx, m, rng, &law.mentions)?;
+            Next::Call(event)
+        }
         Kind::Ready(n) => Next::Ready(n),
         Kind::Again(n) => Next::Again(n),
         Kind::Crash => Next::Crash,
@@ -251,6 +258,36 @@ pub(super) fn random_event<'l>(
         });
     }
     Ok(Event { rule, args })
+}
+
+/// What the devices may have changed before a call: of each register that can be read, every other time, any word.
+pub(super) fn registers<'l>(
+    ctx: &Ctx<'l>,
+    m: &mut Machine<'l>,
+    rng: &mut Rng,
+    mentions: &'l Mentions,
+) -> Result<(), Diag> {
+    if ctx.lir.devices.is_empty() {
+        return Ok(());
+    }
+    let world = m.seen();
+    let mut draw = Draw::new(rng, Around::world(&world), mentions);
+    for d in &ctx.lir.devices {
+        let state = ctx.lir.state(d.registers);
+        let LTy::Named(ty) = state.ty else { continue };
+        let TypeDef::Record { fields } = &ctx.lir.ty(ty).def else { continue };
+        for i in &d.readable {
+            if !draw.keeps() {
+                continue;
+            }
+            let field = &fields[*i as usize];
+            let v = value(m, &mut draw, &field.labels, &field.check).map_err(|e| e.into_diag(state.info.span))?;
+            if let Value::Record(_, registers) = &mut m.world[d.registers.index()] {
+                Rc::make_mut(registers)[*i as usize] = v;
+            }
+        }
+    }
+    Ok(())
 }
 
 impl<'l> Machine<'l> {

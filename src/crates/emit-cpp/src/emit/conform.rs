@@ -39,6 +39,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             | DTy::Data
             | DTy::Func(..)
             | DTy::Trace(_)
+            | DTy::Atomic(_)
             | DTy::Unchecked(_) => None,
             DTy::Qty(of, _) => self.conform(of, &format!("{v}.number")),
             DTy::Named(t) => Some(format!("{}({v})", self.g.valid_name(*t))),

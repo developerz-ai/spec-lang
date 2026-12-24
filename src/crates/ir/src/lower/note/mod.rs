@@ -70,6 +70,12 @@ pub(crate) fn core_places(name: &str) -> Option<&'static [&'static str]> {
     core_note(name).map(|s| s.on)
 }
 
+/// Whether the language has a note `name` for one of `kinds`. On any other kind the name is free: a program may declare a
+/// note of its own by it.
+pub(crate) fn is_core_on(name: &str, kinds: &[&str]) -> bool {
+    core_places(name).is_some_and(|on| on.contains(&"*") || kinds.iter().any(|kind| on.contains(kind)))
+}
+
 /// The notes of one declaration that say something about all of it. What the others mean, whoever lowers the
 /// declaration reads by their name.
 #[derive(Default)]
@@ -124,8 +130,9 @@ impl Lowerer {
         let mut seen: Vec<String> = Vec::new();
         for n in notes {
             let name = n.path.dotted();
-            let core = core_note(&name);
-            let word = if core.is_none() { self.word_note(at.module, &name, n.path.span)? } else { None };
+            let is_core = is_core_on(&name, &[kind]);
+            let word = if is_core { None } else { self.word_note(at.module, &name, n.path.span)? };
+            let core = core_note(&name).filter(|_| word.is_none());
             let (places, repeats): (Vec<&str>, bool) = match (core, word) {
                 (Some(spec), _) => (spec.on.to_vec(), spec.repeats),
                 (None, Some(note)) => {
