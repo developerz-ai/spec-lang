@@ -110,6 +110,28 @@ impl Lir {
     pub fn ty(&self, id: TypeId) -> &TypeDecl {
         &self.types[id.index()]
     }
+
+    /// Whether a value of the type may have a function in it.
+    pub fn holds_function(&self, t: &LTy) -> bool {
+        fn holds(lir: &Lir, t: &LTy, seen: &mut BTreeSet<TypeId>) -> bool {
+            match t {
+                LTy::Func(..) => true,
+                LTy::Named(id) if !seen.contains(id) => {
+                    seen.insert(*id);
+                    match &lir.ty(*id).def {
+                        TypeDef::Record { fields } => fields.iter().any(|f| holds(lir, &f.ty, seen)),
+                        TypeDef::Sum { variants } => {
+                            variants.iter().any(|v| v.fields.iter().any(|f| holds(lir, &f.ty, seen)))
+                        }
+                        TypeDef::Alias { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => false,
+                    }
+                }
+                _ => t.inside().into_iter().any(|x| holds(lir, x, seen)),
+            }
+        }
+        holds(self, t, &mut BTreeSet::new())
+    }
+
     pub fn claim(&self, id: ClaimId) -> &Claim {
         &self.claims[id.index()]
     }

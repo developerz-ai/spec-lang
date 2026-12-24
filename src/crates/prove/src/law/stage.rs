@@ -104,10 +104,28 @@ pub(super) struct Room<'l> {
     pub before: BTreeMap<LawId, Before>,
     /// What they say where they are asked.
     pub here: BTreeMap<LawId, Said>,
-    /// Which entries of the log came with the terms of which law. The others are of the place.
-    came: Vec<(Range<usize>, LawId)>,
+    /// Which entries of the log came with the terms of which law, and why. The others are of the place.
+    came: Vec<(Range<usize>, LawId, Came)>,
     /// What was stated of the place. The terms of each law go on from there, so its entries are all it needs.
     stated: Stated,
+}
+
+/// Why the terms of a law are there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Came {
+    /// It is asked, of one value of each of its other parameters. What is known of those is known in its own question
+    /// alone: a type may have no value.
+    Asked,
+    /// It is known of the world before, whatever its other parameters are.
+    Known,
+}
+
+impl Room<'_> {
+    /// The entries of the log that say nothing where `l` is asked and those of `under` are known.
+    pub(super) fn of_others(&self, l: LawId, under: &dyn Fn(LawId) -> bool) -> Vec<Range<usize>> {
+        let is_other = |k: LawId, why: Came| if why == Came::Asked { k != l } else { !under(k) };
+        self.came.iter().filter(|(_, k, why)| is_other(*k, *why)).map(|(entries, ..)| entries.clone()).collect()
+    }
 }
 
 /// A law of the world before.
@@ -161,7 +179,7 @@ impl<'l> Look<'l> {
                 room.enc.state_again(&room.stated);
                 match room.enc.said(a.law, &here(&room, self.lir, a.law), false) {
                     Ok(said) => {
-                        room.came.push((log..room.enc.log.len(), a.law));
+                        room.came.push((log..room.enc.log.len(), a.law, Came::Asked));
                         room.here.insert(a.law, said);
                     }
                     Err(gone) => {
@@ -224,7 +242,7 @@ impl<'l> Look<'l> {
         });
         match made {
             Ok(before) => {
-                room.came.push((log..room.enc.log.len(), l));
+                room.came.push((log..room.enc.log.len(), l, Came::Known));
                 room.before.insert(l, before);
                 Ok(())
             }
@@ -247,8 +265,7 @@ impl<'l> Look<'l> {
         }
         // Not what came with other laws that were asked here: no answer depends on what else is asked, and the search has
         // less to go through.
-        let other = |l: &LawId| *l != a.law && !a.under.contains(l);
-        let others: Vec<_> = room.came.iter().filter(|(_, l)| other(l)).map(|(entries, _)| entries.clone()).collect();
+        let others = room.of_others(a.law, &|k| a.under.contains(&k));
         for (n, entry) in room.enc.log.iter().enumerate() {
             if let Entry::Fact { term, since, .. } = entry
                 && !others.iter().any(|entries| entries.contains(&n))

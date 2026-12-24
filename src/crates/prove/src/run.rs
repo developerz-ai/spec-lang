@@ -430,7 +430,7 @@ fn asked(enc: &mut Encoder<'_>, before: &[Entry], c: &Claim, steps: u32, looks: 
     for entry in before {
         match entry {
             Entry::Fact { term, since, .. } => {
-                if *since != Since::Machine || c.kind == Kind::Fits {
+                if *since != Since::Machine || matches!(c.kind, Kind::Fits | Kind::Room) {
                     known.push(*term);
                 }
             }

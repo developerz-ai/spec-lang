@@ -9,10 +9,11 @@
 //! (`Rule.first_of`), with the guards, the contract and the body. Here they are one again: what the second claims is
 //! claimed by the rule in the text, and its `@pre` is owed by whoever called that.
 
+use super::writes::Written;
 use super::{Callee, Encoder, Entry, Flow, Local, Meaning, NotSeen, R, Since, Sv, UNFOLD, lost};
 use crate::claim::{End, Kind};
 use crate::term::Terms;
-use spec_lang_ir::{FnId, RuleId, RuleKind};
+use spec_lang_ir::{FnId, RuleId, RuleKind, StateId};
 use spec_lang_lir::node::Expr;
 use spec_lang_lir::{Body, Contract, DTy, Guard, Info, LTy, Param};
 use spec_lang_proof::{Bank, TermId};
@@ -41,8 +42,18 @@ impl<'l> Encoder<'l> {
         let Some(params) = self.prologue(fl, callee, args, span)? else { return Ok(Sv::Dead) };
         let by = By { span, own: std::mem::replace(&mut self.own, false) };
         let mut entry = Flow { locals: params.clone(), ..fl.place() };
-        let says = self.may_ask(callee, by, (&d.info, !d.pre.is_empty() || !d.post.is_empty()));
-        self.before_fn(&mut entry, f, says.then_some(by))?;
+        let has_contract = !d.pre.is_empty() || !d.post.is_empty();
+        let says = self.may_ask(callee, by, (&d.info, has_contract));
+        // A contract nobody looks at runs all the same, and calls the functions it was given.
+        let unseen = has_contract && !says && self.is_given_functions(f);
+        if says {
+            self.before_fn(&mut entry, f, Some(by))?;
+        } else {
+            self.guards(&mut entry, &d.guards)?;
+        }
+        if unseen {
+            self.forget_all_that_functions_write(&mut entry)?;
+        }
         let (path, handled, unknowns) = (self.path.len(), self.handled, self.unknowns);
         let (log, calls, under) = (self.log.len(), self.calls.len(), self.under.len());
         let unfolded = if self.unfolds(callee) && !matches!(d.body, Body::Extern(_)) {
@@ -72,13 +83,26 @@ impl<'l> Encoder<'l> {
         if says {
             self.promised(&mut entry, callee, &d.info, &d.post, &v)?;
         }
+        if unseen {
+            self.forget_all_that_functions_write(&mut entry)?;
+        }
         self.own = by.own;
         self.back_out(&mut entry, 0, fl.locals.clone());
         fl.go_on(entry);
         Ok(v)
     }
 
-    /// The call as a name. A function gives the same on the same arguments in the same world; a `foreign` one need not.
+    fn is_given_functions(&self, f: FnId) -> bool {
+        self.lir.func(f).params.iter().any(|p| self.lir.holds_function(&p.ty))
+    }
+
+    fn forget_all_that_functions_write(&mut self, fl: &mut Flow<'l>) -> R<()> {
+        let written = self.written_by_any_function();
+        self.forget(fl, &written)
+    }
+
+    /// The call as a name. A function gives the same on the same arguments in the same world, but for one that asks
+    /// something outside of it.
     fn named_call(&mut self, fl: &mut Flow<'l>, f: FnId, params: &[Local<'l>]) -> R<Sv<'l>> {
         self.hidden += 1;
         let d = self.lir.func(f);
@@ -88,31 +112,33 @@ impl<'l> Encoder<'l> {
             key.push(self.term(&p.value)?);
         }
         key.extend(&fl.world);
-        let (value, fails, failure) = if matches!(d.body, Body::Extern(_)) {
-            (self.unknown(sort)?, self.unknown(Bank::BOOL)?, self.unknown(self.sorts.failure)?)
-        } else {
+        let (value, fails, failure) = if self.gives_the_same(f) {
             (
                 self.means(Meaning::Fn(f), &key, sort)?,
                 self.means(Meaning::FnFails(f), &key, Bank::BOOL)?,
                 self.means(Meaning::FnFailure(f), &key, self.sorts.failure)?,
             )
+        } else {
+            (self.unknown(sort)?, self.unknown(Bank::BOOL)?, self.unknown(self.sorts.failure)?)
         };
         let fine = self.terms.not(fails)?;
+        // It writes what a function that it is given writes.
+        if self.is_given_functions(f) {
+            self.forget_all_that_functions_write(fl)?;
+        }
         self.leave_unless(fl, fine, failure)?;
         // In a claim nothing is stated of a call that may stop: the claim would lean on it. Of what a foreign body gives
         // nobody has seen anything.
         if let (Some(t), None, false) = (&d.result_check, &self.asked, matches!(d.body, Body::Extern(_))) {
-            let is = self.conform(value, t)?;
-            let here = self.here(fl)?;
-            let is = self.terms.implies(here, is)?;
-            self.fact(is, Since::Here);
+            self.is_known(fl, value, t, Since::Here)?;
         }
         Ok(Sv::T(value))
     }
 
     /// The parameters as locals: absent ones by their defaults, which see those before them, then the check of each. The
-    /// caller answers for all of them, at `span`; the evaluator says it where the parameters are declared. A default whose
-    /// own calls come back to it ends where a run has the argument for it, and as terms never.
+    /// caller answers for all of them, at `span`; the evaluator says it where the parameters are declared. It answers for
+    /// what a default claims on its way, too: who looks at the callee has every argument, and never comes there. A default
+    /// whose own calls come back to it ends where a run has the argument for it, and as terms never.
     fn prologue(
         &mut self,
         fl: &mut Flow<'l>,
@@ -124,7 +150,6 @@ impl<'l> Encoder<'l> {
             Callee::Fn(f) => (&self.lir.func(f).info, &self.lir.func(f).params),
             Callee::Rule(r) => (&self.lir.rule(r).info, &self.lir.rule(r).params),
         };
-        let own = std::mem::replace(&mut self.own, false);
         let (around, mark) = (std::mem::take(&mut fl.locals), fl.fails.len());
         let mut values = Ok(());
         for (p, a) in params.iter().zip(args) {
@@ -149,7 +174,6 @@ impl<'l> Encoder<'l> {
                 }
             }
         }
-        self.own = own;
         let locals = std::mem::take(&mut fl.locals);
         self.back_out(fl, mark, around);
         values?;
@@ -260,8 +284,14 @@ impl<'l> Encoder<'l> {
         self.handled += 1;
         let value = f(self, &mut inner)?;
         self.handled -= 1;
-        let caught: Vec<TermId> = inner.fails.drain(..).map(|l| l.when).collect();
+        let ways = std::mem::take(&mut inner.fails);
         self.exit(fl, &mut inner)?;
+        // Who asks writes nothing, but for a function that was given to it.
+        let ends: Vec<&[TermId]> = ways.iter().map(|l| &*l.world).chain([&*inner.world]).collect();
+        let changed = |s: &StateId| ends.iter().any(|w| w.get(s.index()) != fl.world.get(s.index()));
+        let states = (0..).map(StateId).take(fl.world.len()).filter(changed).collect();
+        self.forget(fl, &Written { states, ..Written::default() })?;
+        let caught: Vec<TermId> = ways.iter().map(|l| l.when).collect();
         let failed = self.terms.or(&caught)?;
         Ok((self.terms.not(failed)?, value))
     }
@@ -424,12 +454,11 @@ impl<'l> Encoder<'l> {
                 self.hidden += 1;
                 let (fine, failure) = (self.unknown(Bank::BOOL)?, self.unknown(self.sorts.failure)?);
                 self.leave_unless(&mut entry, fine, failure)?;
-                let states = self.written_by_rule(r);
-                self.forget(&mut entry, &std::collections::BTreeSet::new(), &states)?;
+                let written = self.written_by_rule(r);
+                self.forget(&mut entry, &written)?;
                 let value = self.unknown_of(&d.result)?;
                 if let Some(t) = &d.result_check {
-                    let is = self.conform(value, t)?;
-                    self.fact(is, Since::Always);
+                    self.is_known(&entry, value, t, Since::Here)?;
                 }
                 Sv::T(value)
             }

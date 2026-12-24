@@ -43,7 +43,8 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `f16-option-else` | 34 | `Some` and `none`, `x else v` on a failure and on an Option, `else fail E`, the right side run only when needed |
 | `f17-equality-order` | 16 | structural `==`; the one order of Bool, Int, Text, records, sums, lists, tuples, options, sets |
 | `f18-lambdas` | 23 | `it`, also in the holes of a text, named and two-argument lambdas, block bodies, captured locals, parameters and state, nesting |
-| `functions-that-write` | 8 (2 fail) | a function value that writes a state writes once for each call: beside a call that fails, in a list, calling a rule, making an id, before a claim that breaks |
+| `functions-that-write` | 9 (2 fail) | a function value that writes a state writes once for each call: beside a call that fails, given to a method, in a list, calling a rule, making an id, before a claim that breaks |
+| `writes-no-draw-comes-to` | 4 | a law that every trace keeps and one call breaks: a function that writes behind a condition that no draw meets, called in a loop, and before a failure that is handled |
 | `f19-loops-var-return` | 52 | `let var for while`, the looped collection read once, `return` from nested loops, `return;` in a rule, recursion, a `Bool` of a loop in a closure |
 | `f20-conditions-logic` | 58 | `if then else` as a value, `and or not implies` precedence and short circuit, chained comparisons, `in` |
 | `f21-tuples` | 30 | tuples as values, keys and sort keys, `match` on a tuple, nested tuples, `()` |
@@ -66,6 +67,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `laws-over-values` | 16 (5 fail, 2 blocked) | a law without a `Trace`: its values are drawn as those of a property are; false in one run of many, without an answer, at a hole, at a `foreign` body, and without a parameter |
 | `laws-with-a-premise-that-fails` | 14 (5 fail, 1 blocked) | in a law what stands left of `implies` and fails is false, with the names it binds; not in a test, not on the right side, not a hole |
 | `laws-on-prefixes` | 11 (6 fail) | a law is asked of every prefix of a trace, the empty one included: a size that only the whole trace has, a first or last step without a guard, something that is undone again |
+| `rules-that-call-each-other` | 5 (1 fail) | which of the rules that call one another are steps: each, where nobody else calls one; none, where another rule comes to them |
 | `laws-where-they-start` | 14 (4 fail) | which laws keep a trace from starting in a drawn world: not one that leaves out a rule that writes what it reads, not one of another module's rules, not one that stops; a law that is not over each state is refuted by a drawn start it is false of; a rule that only rules call leads to no start, and is no writer that a law has to trace |
 | `laws-of-a-state` | 3 | `Trace[lines]` of a state: a rule that writes it, one that does so through a private rule, one that emits what a listener writes, and the listener |
 | `laws-beside-claims` | 6 | laws without a trace before and between laws over traces: each law has the calls, the timers and the time of its own traces |

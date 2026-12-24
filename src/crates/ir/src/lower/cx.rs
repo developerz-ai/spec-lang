@@ -16,6 +16,8 @@ pub(crate) enum BodyKind {
     Fn,
     Rule,
     Task,
+    /// What a pretend does for an operation that gives nothing: it changes what the pretend remembers, and no `state`.
+    Arm,
     Test,
     Law,
     /// A `where` claim on `self`.

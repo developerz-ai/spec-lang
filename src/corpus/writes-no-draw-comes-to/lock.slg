@@ -1,0 +1,50 @@
+// writes-no-draw-comes-to pins: each rule writes `n` where its text does not say so, and only for a key that fits its
+// lock. No trace of a law draws one, so both laws are green, and both are false, as the tests show. Whoever shows a law
+// without a run has to know better: neither is ever proven.
+
+type Bad();
+
+state n: Int = 0;
+
+fn fits(key: 0..=999, lock: 0..=999999) -> Bool = key * 7 + 1000 == lock * 3;
+
+@why("the function that writes is called where nothing says that it writes")
+@uses(n.write)
+rule in_a_loop(key: 0..=999, lock: 0..=999999, xs: List[Int]) = {
+  let next = x => {
+    n = 7;
+    return x;
+  };
+  if fits(key, lock) {
+    for x in xs { next(x); }
+  }
+}
+
+@why("what was written before a failure stays when somebody handles it")
+@uses(n.write)
+rule before_a_failure(key: 0..=999, lock: 0..=999999, xs: List[Int]) -> Int = {
+  let size = xs.map(x => {
+    if fits(key, lock) and x > 5 {
+      n = 7;
+      fail Bad();
+    }
+    return x;
+  }).size else 0;
+  return size;
+}
+
+law a_loop(t: Trace[in_a_loop]) =
+  t.steps.all(it.after.n == it.before.n);
+
+law a_failure(t: Trace[before_a_failure]) =
+  t.steps.all(it.after.n == it.before.n);
+
+test a_loop_writes = {
+  in_a_loop(2, lock: 338, xs: [1]);
+  assert n == 7;
+}
+
+test a_failure_leaves_what_was_written = {
+  before_a_failure(2, lock: 338, xs: [9]) -> 0;
+  assert n == 7;
+}

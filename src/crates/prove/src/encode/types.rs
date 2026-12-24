@@ -19,6 +19,16 @@ impl<'l> Encoder<'l> {
         self.claim(fl, goal, Kind::Type, span, end, name)
     }
 
+    /// A value that nobody worked out is of a declared type, on a run that comes here: whoever gave it was held to that.
+    /// Not on any other, for a type may have no value at all, and then everything would follow.
+    pub(super) fn is_known(&mut self, fl: &Flow<'l>, v: TermId, t: &DTy, since: Since) -> R<()> {
+        let is = self.conform(v, t)?;
+        let here = self.here(fl)?;
+        let is = self.terms.implies(here, is)?;
+        self.fact(is, since);
+        Ok(())
+    }
+
     /// Whether every value conforms: no range, no date, no length and no claim anywhere inside.
     pub(super) fn says_nothing(&self, t: &DTy) -> bool {
         self.trivial(t, &mut Vec::new())

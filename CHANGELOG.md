@@ -18,6 +18,21 @@ The first release of a programming language for AI authors: write rules, tests a
 - **For agents and editors**: `spec-lang mcp`; `spec-lang lsp`, with edits that mend a mistake and the run that breaks a law as a story; a VS Code extension with a test explorer, coverage and diagrams; a tree-sitter grammar, and what Neovim, Helix and Zed need for it.
 - **To install**: a program without dependencies for Linux, macOS and Windows, by `install.sh`, `install.ps1`, `cargo binstall --git` or the action for GitHub workflows, with the licences of what it holds, sums, an SBOM and a signed statement of which workflow built each file. The one for Linux runs on every distribution and is as fast as one built on yours.
 
+### Fixed
+
+- **`spec-lang prove` could call a false law or promise `proven`**, in every build so far, where no drawn run came to the mistake. The programs it could be wrong about:
+  - A function value that is kept in a name, a list or a map, or given to a function, writes a state, and is called in a loop, for each member of a list, in the condition of a `while`, before a failure that is handled, or by a `@pre` or `@post`. Also a rule that is called in the condition of a `while`. A claim inside such a function was shown for its first call only.
+  - A function asks a library twice, and the two answers were taken to be one.
+  - A call or a law is stopped on its way: by a promise that the default of a parameter breaks, or by a range of more than ten million numbers that is made a list.
+  - A type has no value at all, as `Int where self > 3 and self < 2`: whatever stands beside a call that promises one, or beside a law with a parameter of it, was called proven.
+  - The law leans on another one, which a rule of another module or the deadline of a flow breaks.
+  - Private rules that call only each other, and that nobody else calls yet, write what the law reads. `spec-lang test` did not begin a trace behind them either; both do now.
+  - `fits` of `xs.sum()` said nothing of the sums on the way to it.
+
+  A call that runs out of room is no part of any proof, and the report says so now: numbers of 128 bits, 64 MiB of text, ten million items. No proof of an earlier build counts any more: `spec-lang prove --check` refuses its `spec-lang.ledger`, and `spec-lang prove` writes it anew.
+- **A pretend changes only what it remembers itself.** One that wrote a `state` of the program is refused with `E-STATE-FOREIGN`: no law knew of that write.
+- **`spec-lang test` ruled out starts by a law that time breaks**: a law about a record that a deadline moves says where the traces of another law start only if time passes in its own.
+
 ### Known gaps
 
 - A printed app refuses a number past 2^53 in its store file.

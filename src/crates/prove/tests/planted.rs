@@ -560,3 +560,12 @@ fn a_rule_that_answers_twice() {
     proven(&pay(0, 1), "both#pre:pay");
     refuted(&pay(0, 0), "both#pre:pay");
 }
+
+/// The one number of 128 bits whose opposite is none.
+#[test]
+fn the_least_number() {
+    let least = "(-170141183460469231731687303715884105727 - 1)";
+    open(&format!("@post(result == 0)\npub fn f(p: 0..=9) -> Int = p mod {least};"), "f#post");
+    open(&format!("@post(result)\npub fn f(p: 0..=9) -> Bool = p * {least} != {least};"), "f#post");
+    open(&format!("@post(result)\npub fn f(p: 0..=9) -> Bool = p * {least} <= {least};"), "f#post");
+}

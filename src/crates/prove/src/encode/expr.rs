@@ -8,7 +8,7 @@ use crate::claim::{End, Kind};
 use crate::term::Terms;
 use spec_lang_ir::{ERR_TAG, NONE_TAG, OK_TAG, SOME_TAG};
 use spec_lang_lir::node::*;
-use spec_lang_lir::{DTy, LTy, TypeDef, walk};
+use spec_lang_lir::{DTy, LTy, TypeDef};
 use spec_lang_proof::TermId;
 use spec_lang_syntax::Span;
 use std::rc::Rc;
@@ -38,14 +38,10 @@ impl<'l> Encoder<'l> {
     fn not_known(&mut self, fl: &mut Flow<'l>, e: &'l Expr, span: Option<Span>, what: String) -> R<Sv<'l>> {
         self.not_seen(span.or(Some(e.span)), what);
         self.hidden += 1;
-        if matches!(e.ty, LTy::Func(..)) {
-            return Ok(Sv::SomeFun);
-        }
-        let mut states = std::collections::BTreeSet::new();
-        self.written_in(e, &mut states);
-        self.forget(fl, &walk::assigned(e), &states)?;
+        let written = self.written(&[e.into()]);
+        self.forget(fl, &written)?;
         self.may_fail(fl)?;
-        self.unknown_of(&e.ty).map(Sv::T)
+        if matches!(e.ty, LTy::Func(..)) { Ok(Sv::SomeFun) } else { self.unknown_of(&e.ty).map(Sv::T) }
     }
 
     pub(super) fn not_seen(&mut self, span: Option<Span>, what: String) {
@@ -567,7 +563,7 @@ impl<'l> Encoder<'l> {
 
     /// Calls a function value.
     pub(super) fn apply(&mut self, fl: &mut Flow<'l>, f: &Sv<'l>, args: Vec<Sv<'l>>, span: Span) -> R<Sv<'l>> {
-        let Sv::Fun(f) = f else { return lost(span, "a call of one of several functions") };
+        let f = known(f, span)?;
         let lambda = f.lambda;
         let mut locals = f.captured.clone();
         for ((name, _), value) in lambda.params.iter().zip(args) {
@@ -613,5 +609,13 @@ impl<'l> Encoder<'l> {
         let shown = self.means(Meaning::Show(ty.clone()), &[v], self.sorts.text)?;
         self.sized(shown)?;
         Ok(shown)
+    }
+}
+
+/// The function that is called, where only one can be.
+pub(super) fn known<'a, 'l>(f: &'a Sv<'l>, span: Span) -> R<&'a Fun<'l>> {
+    match f {
+        Sv::Fun(f) => Ok(f),
+        _ => lost(span, "a call of one of several functions"),
     }
 }

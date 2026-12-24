@@ -414,6 +414,9 @@ impl Lowerer {
                     "a test begins with a value of it by `@given({} -> ..)`, and changes it by a call",
                     self.prog.state(st).info.name
                 )
+            } else if cx.body == BodyKind::Arm {
+                "a pretend stands for what is outside of the program: what it remembers is its own, `(kept: mut Int = 0)`"
+                    .to_string()
             } else if owner == cx.module {
                 "here it is read: call a rule that writes it".to_string()
             } else {

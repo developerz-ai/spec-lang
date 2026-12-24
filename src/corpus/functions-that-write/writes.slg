@@ -1,5 +1,5 @@
 // functions-that-write pins: a function value that writes a state writes once for each time it is called, wherever the
-// call stands: in a condition beside a call that fails, in a list, in a call that breaks a claim.
+// call stands: in a condition beside a call that fails, in a list, given to a method, in a call that breaks a claim.
 // Every law starts where its `@given` says, for two of these rules have a mistake that stops whoever calls them.
 
 type Small = 0..=9;
@@ -25,6 +25,15 @@ rule in_a_condition(k: 6..=9) -> Int = {
     return n;
   };
   return if next(1) > 0 and try_call(checked(k)).is(Err(Bad(y))) then y else 0;
+}
+
+@uses(n.write)
+rule by_a_method(k: 6..=9) -> Int = {
+  let next = x => {
+    n = n + x;
+    return n;
+  };
+  return if [1].map(next).size > 0 and try_call(checked(k)).is(Err(Bad(y))) then y else 0;
 }
 
 @uses(n.write, log.write)
@@ -97,6 +106,10 @@ law a_condition(t: Trace[in_a_condition]) =
   t.steps.all(it.after.n == it.before.n + 1);
 
 @given(n -> 0)
+law a_method(t: Trace[by_a_method]) =
+  t.steps.all(it.after.n == it.before.n + 1);
+
+@given(n -> 0)
 law a_list(t: Trace[in_a_list]) =
   t.steps.all(it.after.n == it.before.n + 1);
 
@@ -123,6 +136,8 @@ law a_claim_soon(t: Trace[at_every_second]) =
 test by_hand(k: 6..=9) = {
   in_a_condition(k) -> k;
   assert n == 1;
+  by_a_method(k) -> k;
+  assert n == 2;
   by_a_rule(k);
   assert log == [6];
   with_an_id(k);

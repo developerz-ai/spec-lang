@@ -293,12 +293,19 @@ impl<'a, 'l> Trial<'a, 'l> {
         verdict: Verdict,
     ) -> bool {
         let lir = self.at.lir;
-        // What the terms are of: the world behind the step alone, for a law that is asked there.
-        let verdict = match ran {
-            Some(ran) if starts_traces(lir, l) => {
-                let world = if matches!(ran.ended, Ended::Gives(_)) { &ran.world } else { &from.start.world };
-                let behind = Start { world: world.clone(), args: Vec::new() };
-                self.verdict(l, &From { start: behind, reached: from.reached }, None, others)
+        let behind = ran.map(|ran| {
+            let world = if matches!(ran.ended, Ended::Gives(_)) { &ran.world } else { &from.start.world };
+            From { start: Start { world: world.clone(), args: Vec::new() }, reached: from.reached }
+        });
+        let verdict = match &behind {
+            // What the terms are of: the world behind the step alone, for a law that is asked there.
+            Some(behind) if starts_traces(lir, l) => self.verdict(l, behind, None, others),
+            // Of a law that asks of states and of steps, what it asks of the step alone: it may be false of a world.
+            Some(behind)
+                if verdict == Verdict::False
+                    && [from, behind].into_iter().any(|w| self.verdict(l, w, None, others) != Verdict::True) =>
+            {
+                Verdict::None
             }
             _ => verdict,
         };
@@ -317,10 +324,11 @@ impl<'a, 'l> Trial<'a, 'l> {
         let after = ran.map_or(&[][..], |ran| &ran.world);
         let after: Vec<Option<Val>> = lir.states.iter().zip(after).map(|(s, v)| self.untyped(v, &s.ty)).collect();
         let room = &mut *self.room;
+        let others = room.of_others(l, &|_| true);
         let log = std::mem::take(&mut room.enc.log);
         let mut wrong = Vec::new();
         let mut model = Model::new(&mut room.enc, self.at, vars, self.looks);
-        truth_of_facts(&mut model, &log, &mut wrong);
+        truth_of_facts(&mut model, &log, &others, &mut wrong);
         if let (Place::Step(s), Some(ran)) = (&room.place, ran) {
             same(&mut model, &s.outcome, &ran.ended, gave, &after, (lir.has_labels(), &mut wrong));
         }

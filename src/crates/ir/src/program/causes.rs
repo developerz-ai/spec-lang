@@ -190,10 +190,15 @@ impl Program {
         })
     }
 
+    /// The states in which a record takes an edge by itself, once its time has come: no rule writes that.
+    pub fn moved_by_time(&self) -> BTreeSet<StateId> {
+        let leaves = |s: &Stand| self.flow(s.flow).edges.iter().any(|e| e.after.is_some());
+        self.stands().iter().filter(|s| leaves(s)).map(|s| s.state).collect()
+    }
+
     /// Whether one of `rules`, or anything they reach, writes a state in which a record takes an edge by itself.
     fn writes_what_leaves(&self, rules: Vec<RuleId>) -> bool {
-        let leaves = |s: &Stand| self.flow(s.flow).edges.iter().any(|e| e.after.is_some());
-        let states: BTreeSet<StateId> = self.stands().iter().filter(|s| leaves(s)).map(|s| s.state).collect();
+        let states = self.moved_by_time();
         let is_one = |to: Target| matches!(to, Target::Decl(DeclRef::State(s)) if states.contains(&s));
         !states.is_empty()
             && self.reach(rules, |d| refs_of(self, d).iter().any(|r| r.kind == RefKind::Writes && is_one(r.to)))

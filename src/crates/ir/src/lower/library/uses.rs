@@ -76,7 +76,7 @@ impl Lowerer {
             _ if !is_asked => {
                 Some("a fact of a run: only the body of a task asks it, and `run.due` its `@idempotent` too")
             }
-            OpKind::Rule if !matches!(cx.body, BodyKind::Rule | BodyKind::Task) => {
+            OpKind::Rule if !matches!(cx.body, BodyKind::Rule | BodyKind::Task | BodyKind::Arm) => {
                 Some("an effect: only a rule or a task sends it")
             }
             OpKind::Test if cx.body != BodyKind::Test => Some("a test handler: only tests read it"),

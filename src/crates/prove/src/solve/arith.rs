@@ -125,7 +125,9 @@ impl Sums {
                     if row.constant != 0 {
                         // `constant = 0`, taken the way that makes it above 0.
                         if row.constant < 0 {
-                            w.of.values_mut().for_each(|c| *c = -*c);
+                            for c in w.of.values_mut() {
+                                *c = c.checked_neg()?;
+                            }
                         }
                         return Some(Sums::never(w));
                     }
@@ -143,7 +145,7 @@ impl Sums {
                     };
                     *w = self.cut(w, step, row);
                 }
-                if let Some((&atom, &c)) = w.row.atoms.iter().find(|(_, c)| c.abs() == 1) {
+                if let Some((&atom, &c)) = w.row.atoms.iter().find(|(_, c)| matches!(c, 1 | -1)) {
                     next = Some((i, Some((atom, c))));
                     break;
                 }

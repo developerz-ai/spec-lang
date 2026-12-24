@@ -7,7 +7,7 @@ use super::values::{all, each};
 use super::{Break, parts};
 use crate::draw::{self, Decl, Start};
 use crate::run::{LOOKS, Options};
-use spec_lang_ir::{LawId, RuleId, StateId};
+use spec_lang_ir::{LawId, Program, RuleId, StateId};
 use spec_lang_lir::eval::show::said;
 use spec_lang_lir::eval::value::Value;
 use spec_lang_lir::eval::{Machine, at_the_given};
@@ -90,8 +90,9 @@ struct Search<'l> {
     nodes: Vec<Node<'l>>,
 }
 
-/// Every trace of a law up to a length; `None` where the world is not small, or not all of it can be seen.
-pub fn search(lir: &Lir, facts: &Facts, l: LawId, options: Options) -> Option<Searched> {
+/// Every trace of a law up to a length; `None` where the world is not small, or not all of it can be seen, and where a
+/// type has no value, so that there is nothing to run.
+pub fn search(prog: &Program, lir: &Lir, facts: &Facts, l: LawId, options: Options) -> Option<Searched> {
     let law = lir.law(l);
     if !law.only_calls() || law.beside.is_some() || law.ahead {
         return None;
@@ -109,9 +110,12 @@ pub fn search(lir: &Lir, facts: &Facts, l: LawId, options: Options) -> Option<Se
     let mut m = at.fork();
     let others = sets(&mut m, law.others())?;
     let calls = calls(&mut m, &law.traced)?;
+    if others.is_empty() || !law.traced.iter().all(|r| calls.iter().any(|(of, _)| of == r)) {
+        return None;
+    }
     let looks = u64::from(options.steps) * LOOKS;
     let mut search = Search { at, law: l, looks, others, alone: parts(law).is_some(), nodes: Vec::new() };
-    let starts = search.starts(facts, &states)?;
+    let starts = search.starts(prog, facts, &states)?;
     let runs = starts.len().checked_mul(search.others.len())?.checked_mul(calls.len().max(1))?;
     if u64::try_from(runs).ok()?.checked_mul(COST)? > search.looks {
         return None;
@@ -134,7 +138,7 @@ fn of_calls_alone(lir: &Lir, facts: &Facts, law: &Law, rules: &[RuleId]) -> Opti
 }
 
 /// The states that a law names in the worlds of its trace. Of any other it can only ask whether it changed.
-fn named(law: &Law) -> BTreeSet<StateId> {
+pub(super) fn named(law: &Law) -> BTreeSet<StateId> {
     let mut out = BTreeSet::new();
     walk::exprs(&law.body, &mut |e| {
         if let ExprKind::WorldState { state, .. } = &e.kind {
@@ -175,7 +179,7 @@ fn few(n: usize) -> Option<()> {
 impl<'l> Search<'l> {
     /// The worlds a trace may start from: those that no law rules out, and those that calls lead to. That of the program
     /// comes first.
-    fn starts(&mut self, facts: &Facts, states: &BTreeSet<StateId>) -> Option<Vec<Begin<'l>>> {
+    fn starts(&mut self, prog: &Program, facts: &Facts, states: &BTreeSet<StateId>) -> Option<Vec<Begin<'l>>> {
         let lir = self.at.lir;
         let law = lir.law(self.law);
         let first = self.at.world.clone();
@@ -189,8 +193,10 @@ impl<'l> Search<'l> {
             parts.push(if matters(i) { all(&mut m, &s.check, MOST)? } else { vec![first[i].clone()] });
         }
         let worlds = each(&parts, MOST)?;
-        let (mut allowed, mut sure) = (worlds.clone(), true);
-        for &k in &law.starts_under {
+        let leaned = super::leaned_on(lir, self.law);
+        // Of one that is not looked into nobody knows what breaks it: it rules nothing out here either.
+        let (mut allowed, mut sure) = (worlds.clone(), leaned.len() == law.starts_under.len());
+        for &k in &leaned {
             let asked = lir.law(k);
             // One that cannot be asked in full rules nothing out here: more starts are tried than there are.
             let others = if named(asked).is_subset(states) { sets(&mut m, asked.others()) } else { None };
@@ -213,7 +219,8 @@ impl<'l> Search<'l> {
         // Where every world is allowed, those that calls lead to are among them.
         let mut reached = BTreeSet::from([first.clone()]);
         if allowed.len() < worlds.len() {
-            let rules: Vec<RuleId> = law.start_rules.iter().chain(&law.traced).copied().collect();
+            // Also those that may break a law that was asked: it rules out no world that a call leads to.
+            let rules: Vec<RuleId> = super::made_by(prog, lir, self.law, &leaned).into_iter().collect();
             of_calls_alone(lir, facts, law, &rules)?;
             let all = self.reached(&calls(&mut m, &rules)?)?;
             // What no call of the law reads, and it does not name, is one and the same for it.

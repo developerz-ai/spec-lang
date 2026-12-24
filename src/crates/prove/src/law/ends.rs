@@ -85,6 +85,6 @@ fn promise_open(r: &Report) -> Option<String> {
     if let Some(piece) = r.not_seen.first() {
         return Some(format!("a piece of `{}` is not looked into: {}", r.name, piece.what));
     }
-    let open = r.claims.iter().find(|c| c.kind.promised() && !matches!(c.level, Level::Proven { .. }));
+    let open = r.claims.iter().find(|c| c.kind.stops_a_call() && !matches!(c.level, Level::Proven { .. }));
     open.map(|c| format!("`{}` is not proven", c.key))
 }

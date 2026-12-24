@@ -42,7 +42,7 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `E-TYPE-MISMATCH` | a value, a pattern or an operand is of another type than belongs there; a statement that does nothing: it gives a value, writes nothing, has no effect and cannot fail; a statement of a test says something and nothing asks whether it holds; `a -> b` where it is no step, case or entry | `30` sections 3 and 4 |
 | `E-TYPE-AMBIG` | what is done with a value needs its type, and nothing says it: `[].first.size` | `30` section 3 |
 | `E-HOLE-TYPE` | a hole where no type is expected and none is written | `30` section 4 |
-| `E-STATE-FOREIGN` | a write to state of another module, or outside a rule, or a `@given` setting another module's state | card, Names: a module owns its state |
+| `E-STATE-FOREIGN` | a write to state of another module, or outside a rule, as in a pretend, or a `@given` setting another module's state | card, Names: a module owns its state |
 | `E-PLACE-ASSIGN` | an assignment to something that is not a `var` or a `state` | `30` section 7 |
 | `E-EFFECT-UNDECLARED` | a body has an effect its written `@uses` does not list, also when that lists nothing; a `pub` rule has one and no `@uses`; a `pub fn` has a world effect (`keys.read`) and no `@uses`; a write goes to another entry than `@uses(s[k].write)` names, told at the write or at the call | `30` section 8 |
 | `E-PLACE-ALIAS` | two arguments of a call that may be one place, one of them `mut`; a place that is lent while the call, or another argument of it, changes it | `30` section 7 |

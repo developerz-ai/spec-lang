@@ -4,6 +4,7 @@
 //! as `f` makes it. Its size is a count over `tasks`, `all` a statement about every key. Only where the list itself is
 //! wanted (it is stored, compared, passed on) it gets a term, [`Coll::View`], of which the same is known.
 
+use super::expr::known;
 use super::{Encoder, Entry, FITS, Flow, R, Since, Sv, lost};
 use crate::claim::{End, Kind};
 use crate::term::{Coll, Terms};
@@ -133,6 +134,36 @@ impl<'l> Encoder<'l> {
         Ok(self.terms.agg(view.base, weight)?)
     }
 
+    /// The sum an operation adds up, one member after the other: what it has on the way fits too.
+    fn sum_of(&mut self, fl: &Flow<'l>, view: &View, weight: TermId, span: Span) -> R {
+        let sum = self.total(view, weight)?;
+        let end = End::Stop { code: "E-RUNTIME", span, says: "an Int beyond".into() };
+        // Where nothing is claimed no more has to be known of it.
+        let is_claimed = self.own && self.asked.is_none();
+        let fits = if is_claimed { self.adds_up(view, weight, sum)? } else { Terms::TRUE };
+        self.claim(fl, fits, Kind::Fits, span, end, "sum")?;
+        Ok(sum)
+    }
+
+    /// Whether each sum on the way to `sum` fits, as far as anybody knows.
+    fn adds_up(&mut self, view: &View, weight: TermId, sum: TermId) -> R {
+        // In whatever order, it never has more than all that is gained, nor less than all that is lost.
+        let zero = self.terms.int(0)?;
+        let is_gain = self.terms.le(zero, weight)?;
+        let (gain, loss) = (self.terms.ite(is_gain, weight, zero)?, self.terms.ite(is_gain, zero, weight)?);
+        let (gained, lost) = (self.total(view, gain)?, self.total(view, loss)?);
+        let bounds = [self.terms.between(-FITS, gained, FITS)?, self.terms.between(-FITS, lost, FITS)?];
+        let enough = self.terms.and(&bounds)?;
+        // That is more than is needed: a run may get past without it.
+        let fits = self.some(Bank::BOOL)?;
+        let all = self.terms.between(-FITS, sum, FITS)?;
+        for (when, then) in [(enough, fits), (fits, all)] {
+            let known = self.terms.implies(when, then)?;
+            self.fact(known, Since::Always);
+        }
+        Ok(fits)
+    }
+
     fn count(&mut self, view: &View) -> R {
         let one = self.terms.int(1)?;
         let size = self.total(view, one)?;
@@ -182,14 +213,22 @@ impl<'l> Encoder<'l> {
     /// operation may end before it has seen every member.
     fn at_each(&mut self, fl: &mut Flow<'l>, of: &View, f: &Sv<'l>, short: bool, span: Span) -> R<At<'l>> {
         let log = self.log.len();
+        let text = (&known(f, span)?.lambda.body).into();
         let (view, when) = self.member(of)?;
         self.under.push(view.member());
         let mut inner = self.enter(fl, when)?;
+        // The calls for the members before this one have written too.
+        let written = self.written(&[text]);
+        self.forget(&mut inner, &written)?;
         let value = self.apply(&mut inner, f, vec![Sv::T(view.item)], span)?;
         self.path.pop();
         self.under.pop();
-        if inner.world != fl.world {
+        if !written.states.is_empty() {
             return lost(span, "a function that writes, called for each member");
+        }
+        // A list may have a member twice, and what is worked out here is one value for both.
+        if self.asks_outside(text) {
+            return lost(span, "a function that asks something outside, called for each member");
         }
         self.for_all(log, &view)?;
         let any: Vec<TermId> = inner.fails.iter().map(|l| l.when).collect();
@@ -399,17 +438,13 @@ impl<'l> Encoder<'l> {
             }
             Prim::ListSum => {
                 let view = self.view(list, span)?;
-                let sum = self.total(&view, view.item)?;
-                self.fits(fl, sum, span, "sum")?;
-                t(sum)
+                t(self.sum_of(fl, &view, view.item, span)?)
             }
             Prim::ListSumBy => {
                 let view = self.view(list, span)?;
                 let at = self.at_each(fl, &view, &rest[0], false, span)?;
                 let weight = self.value_at(&at, Bank::INT)?;
-                let sum = self.total(&at.view, weight)?;
-                self.fits(fl, sum, span, "sum")?;
-                t(sum)
+                t(self.sum_of(fl, &at.view, weight, span)?)
             }
             Prim::ListMin | Prim::ListMax | Prim::ListMinBy | Prim::ListMaxBy => {
                 if let Some(f) = rest.first() {
@@ -677,7 +712,7 @@ impl<'l> Encoder<'l> {
                 let most = self.terms.add_int(lo, RANGE_LIMIT)?;
                 let short = self.terms.le(hi, most)?;
                 let end = End::Stop { code: "E-RUNTIME", span, says: "a range of more than".into() };
-                self.claim(fl, short, Kind::Fits, span, end, "range")?;
+                self.claim(fl, short, Kind::Room, span, end, "range")?;
                 let unit = self.terms.bank.sort_of(self.sorts.unit)?;
                 let set = self.terms.bank.sort(Sort::Map(Bank::INT, unit))?;
                 let set = self.terms.coll(Coll::Range, &[lo, hi], set)?;

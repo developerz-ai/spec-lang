@@ -1,0 +1,38 @@
+// rules-that-call-each-other pins (module ring): private rules that call only one another, where nobody else calls one,
+// are steps of the trace of a state, each of them, and calls that may come before any trace: somebody will use one. What
+// they call is no step.
+
+state n: Int = 0;
+
+@why("a number of one digit")
+@uses(n.write)
+pub rule digit(k: 0..=9) = {
+  n = k;
+}
+
+rule even(k: 0..=9) = {
+  if k > 0 { odd(k - 1); } else { ends(50); }
+}
+
+rule odd(k: 0..=9) = {
+  if k > 0 { even(k - 1); } else { ends(60); }
+}
+
+rule ends(k: Int) = {
+  n = k;
+}
+
+law one_digit(t: Trace[n]) =
+  t.states.all(it.n <= 9);
+
+law never_more(t: Trace[n]) =
+  t.states.all(it.n >= 0 and it.n <= 60);
+
+test by_hand = {
+  digit(9);
+  assert n == 9;
+  even(3);
+  assert n == 60;
+  odd(3);
+  assert n == 50;
+}

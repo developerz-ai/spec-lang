@@ -20,7 +20,7 @@ access-task/drafts.nothing_is_printed_for_a_stranger	unknown
 app-offers/offers.a_sale_is_an_offer_that_was_bought	unknown
 app-remind/remind.no_number_twice	unknown
 app-store/shelf.loans.readers_have_room	proven by induction
-app-store/shelf.tests.walk.every_step_is_counted	proven by steps
+app-store/shelf.tests.walk.every_step_is_counted	unknown
 claims-that-loop/loops.the_area_is_a_square	unknown
 conditions-decided/lamps.a_reply_asked_twice	proven by steps
 conditions-decided/lamps.a_world_asked_twice	proven by steps
@@ -99,6 +99,7 @@ f35-recursive-types/trees.the_tallest_never_shrinks	unknown
 f35-recursive-types/trees.a_garden_only_grows	unknown
 f35-recursive-types/trees.no_rose_outgrows_its_place	unknown
 functions-that-write/writes.a_condition	unknown
+functions-that-write/writes.a_method	unknown
 functions-that-write/writes.a_list	unknown
 functions-that-write/writes.a_failure	unknown
 functions-that-write/writes.a_rule	unknown
@@ -284,6 +285,9 @@ rule-sets-anywhere/laws.never_leaks	refuted
 rule-sets-anywhere/laws.filling_only_rises	proven by steps
 rule-sets-anywhere/laws.one_never_falls	refuted
 rule-sets-anywhere/tank.a_step_or_a_reset	proven by steps
+rules-that-call-each-other/entered.never_above	unknown
+rules-that-call-each-other/ring.one_digit	refuted
+rules-that-call-each-other/ring.never_more	unknown
 runs-of-a-check/device.starts_at_zero	unknown
 runs-of-a-check/device.stays_at_zero	unknown
 runs-of-a-check/traces.low_is_small	refuted
@@ -451,3 +455,5 @@ world-timers/timers.nobody_enters	unknown
 world-timers/timers.it_ends_shut	unknown
 world-timers/timers.it_ends_open	unknown
 world-token/keys.no_key_twice	unknown
+writes-no-draw-comes-to/lock.a_loop	refuted
+writes-no-draw-comes-to/lock.a_failure	unknown

@@ -629,3 +629,115 @@ fn every_step_of_a_long_trace() {
     assert_eq!(b.calls.iter().filter(on).count(), 3, "{b:?}");
     assert_eq!(b.calls.len(), 5, "{b:?}");
 }
+
+/// A law speaks of the rules it traces, and what is shown of it says nothing of what else writes the state it asks about.
+#[test]
+fn a_law_names_what_it_leaves_out() {
+    let of = |rest: &str, law: &str| {
+        let text = format!(
+            "type Life = Open | Expired;\ntype Invite(status: Life);\n\
+             state n: 0..=9 = 0;\nstate invites: Map[Int, Invite] = Map(1 -> Invite(Open));\nstate k: Int = 0;\n\
+             @uses(k.write)\npub rule a(x: Int) = {{ k = x; }}\n{rest}\nlaw l(t: Trace[a]) = {law};"
+        );
+        let r = proven(&text, "l");
+        r.beside.into_iter().map(|b| (b.name, b.writes)).collect::<Vec<_>>()
+    };
+    let states = "t.states.all(s => s.n == 0)";
+    let steps = "t.steps.all(it.after.n == it.before.n)";
+    let writes = |name: &str, state: &str| vec![(name.to_string(), vec![state.to_string()])];
+    let timer = "@on(every(1h))\n@uses(n.write)\nrule tick() = { n = 7; }";
+    assert_eq!(of(timer, states), writes("m.tick", "n"));
+    assert_eq!(of(timer, steps), writes("m.tick", "n"));
+    // A caller may have called it before the trace, so an induction goes over it; what is asked of steps does not.
+    let other = "@uses(n.write)\npub rule again() = { n = 0; }";
+    assert_eq!(of(other, states), []);
+    assert_eq!(of(other, steps), writes("m.again", "n"));
+    let foreign = "fn ext(x: Int) -> Int = foreign c \"ext\";\n\
+                   @uses(n.write)\npub rule far() = { n = if ext(1) > 0 then 1 else 0; }";
+    assert_eq!(of(foreign, states), writes("m.far", "n"));
+    let deadline = "@edge(Open -> Expired, after: 7d)\nflow InviteLife(at: Invite.status);";
+    let open = "t.states.all(s => s.invites.values.all(it.status == Open))";
+    assert_eq!(of(deadline, open), writes("m.InviteLife", "invites"));
+    // Nothing that the law asks about.
+    assert_eq!(of(timer, open), []);
+}
+
+/// The deadline of a flow moves what a law reads, and no rule does. In a trace without time the law never sees it, so it
+/// says nothing of where the traces of another start.
+#[test]
+fn a_law_that_a_deadline_breaks_rules_out_no_start() {
+    let text = |edge: &str| {
+        format!(
+            "type Life = Open | Expired;\ntype Invite(status: Life);\n@edge(Open -> Expired, {edge})\n\
+             flow InviteLife(at: Invite.status);\nstate invites: Map[Int, Invite] = Map(1 -> Invite(Open));\n\
+             rule expire() = {{ }}\n\
+             @uses(invites.read)\nrule gone() -> Bool = {{ return invites.values.any(it.status == Expired); }}\n\
+             law open(t: Trace[gone]) = t.states.all(w => w.invites.values.all(it.status == Open));\n\
+             law never(t: Trace[gone]) = t.steps.all(it.reply.is(Ok(false)));"
+        )
+    };
+    let r = self::of(&text("after: 7d"), "never");
+    assert!(!matches!(r.standing, Standing::Proven { .. }), "{:?}", r.standing);
+    let r = self::of(&text("via: expire"), "never");
+    assert!(matches!(&r.standing, Standing::Proven { leans, .. } if leans == &["m.open"]), "{:?}", r.standing);
+}
+
+/// A law that asks of states and of steps, in a world that nobody comes to: false of the world, true of the step. That is
+/// no defect of the terms, nor one of the law beside it.
+#[test]
+fn a_law_of_states_and_of_steps() {
+    let text = "state n: Int = 0;\n@why(\"w\") @uses(n.write)\nrule a(x: 0..=9) = { n = n + x; }\n\
+                law pos(t: Trace[a]) = t.states.all(w => w.n >= 0);\n\
+                law both(t: Trace[a]) = t.states.all(w => w.n >= 0) and t.steps.all(it.after.n >= it.before.n);\n\
+                law no(t: Trace[a]) = t.states.all(w => w.n >= 0) and t.steps.all(it.after.n > it.before.n);";
+    proven(text, "pos");
+    proven(text, "both");
+    refuted(text, "no");
+}
+
+/// Two private rules that call only one another, and nobody calls either: whoever comes to use one may call it with
+/// anything, as one that calls itself.
+#[test]
+fn a_ring_of_rules_is_called_by_somebody() {
+    let of = |more: &str, most: u32| {
+        format!(
+            "state n: Int = 0;\n@uses(n.write)\npub rule a(k: 0..=9) = {{ n = k; }}\n{more}\
+             @uses(n.write)\nrule c(k: 0..=9) = {{ if k > 0 {{ d(k - 1); }} else {{ n = {most}; }} }}\n\
+             @uses(n.write)\nrule d(k: 0..=9) = {{ if k > 0 {{ c(k - 1); }} else {{ n = {most}; }} }}\n\
+             law low(t: Trace[a]) = t.states.all(it.n <= 9);\nlaw before(t: Trace[a]) = t.steps.all(it.before.n <= 9);"
+        )
+    };
+    refuted(&of("", 50), "low");
+    refuted(&of("", 50), "before");
+    // Where another rule calls it, it is asked with that one: here it never comes to the 50.
+    let entered = "@uses(n.write)\npub rule enter() = { if n > 9 { c(0); } }\n";
+    let r = self::of(&of(entered, 50), "low");
+    assert!(!matches!(r.standing, Standing::Refuted(_)), "{:?}", r.standing);
+}
+
+/// What is known of the parameter of a law is known where that law is asked, and nowhere else: `other` may lean on a type
+/// without a value, and the laws beside it are as false as they were.
+#[test]
+fn the_parameter_of_another_law_shows_nothing() {
+    for none in ["Int where self > 3 and self < 2", "1..<1"] {
+        let text = format!(
+            "type None2 = {none};\nstate n: Int = 0;\n@uses(n.write)\n\
+             pub rule a(key: 0..=999999, lock: 0..=999999) = {{\n\
+             if key * 7919 + lock * 104729 == 817098622 {{ n = 50; }} else {{ n = 1; }} }}\n\
+             law other(t: Trace[a], x: None2) = t.states.all(it.n <= 9 or x == 1);\n\
+             law states(t: Trace[a]) = t.states.all(it.n <= 9);\n\
+             law steps(t: Trace[a]) = t.steps.all(it.after.n <= 9);\n\
+             law with_its_own(t: Trace[a], y: 0..=3) = t.steps.all(it.after.n <= 9 + y);\n\
+             law over_nothing(x: None2) = false;\n\
+             pub rule small(x: None2) = {{ }}\nlaw of_no_call(t: Trace[small]) = t.steps.all(it.after.n == 7);"
+        );
+        for r in reports(&text) {
+            assert!(
+                matches!(r.standing, Standing::Refuted(_) | Standing::Unknown { .. }),
+                "{}: {:?}",
+                r.name,
+                r.standing
+            );
+        }
+    }
+}

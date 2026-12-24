@@ -25,7 +25,8 @@ the `@post` of the declaration.
 
 Each function and rule is looked at alone, for every argument its types allow. A law is proven when every state or every
 step it asks about keeps it, from any world that the laws over states allow, and every call of its rules ends in a step:
-none meets a broken promise, a hole or a loop nobody shows to end. A rule or a case that stays open is named.
+none meets a broken promise, a hole or a loop nobody shows to end. A rule or a case that stays open is named. That none
+runs out of room, by a number, a text or a collection too large to hold, is assumed.
 The evidence of the whole program goes into `spec-lang.ledger` in the project; with a declaration named, or with an
 error, nothing is written.
 

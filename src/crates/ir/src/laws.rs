@@ -71,27 +71,47 @@ pub fn start_rules(p: &Program, set: &TraceSet) -> Vec<RuleId> {
 }
 
 /// The rules that somebody outside the rules may call: `pub`, with a trigger, named by an app, or called by no other rule
-/// or task: a test asks about that one, or it is still to be used. Every other is only ever called inside another, which
-/// says with what, and when: it leads to no world of its own.
+/// or task: a test asks about that one, or it is still to be used. So is each of some that call only one another, where no
+/// other rule comes to them. Every other is only ever called inside another, which says with what, and when: it leads to
+/// no world of its own.
 pub fn from_outside(p: &Program) -> BTreeSet<RuleId> {
     outside(&Refs::of(p))
 }
 
 fn outside(refs: &Refs<'_>) -> BTreeSet<RuleId> {
     let p = refs.p;
-    let mut inner = BTreeSet::new();
-    for caller in rules(p) {
-        for r in refs.by(DeclRef::Rule(caller)).iter() {
-            if let (RefKind::Calls, Target::Decl(DeclRef::Rule(to))) = (r.kind, r.to)
-                && to != caller
-            {
-                inner.insert(to);
-            }
-        }
-    }
+    let inner: BTreeSet<RuleId> =
+        rules(p).flat_map(|caller| calls(refs, caller).into_iter().filter(move |to| *to != caller)).collect();
     let shown: BTreeSet<DeclRef> = p.apps.iter().flat_map(|a| a.named()).collect();
     let is_open = |r: &RuleId| p.rule(*r).info.is_pub || !p.rule(*r).triggers.is_empty();
-    rules(p).filter(|r| is_open(r) || !inner.contains(r) || shown.contains(&DeclRef::Rule(*r))).collect()
+    let mut out: BTreeSet<RuleId> =
+        rules(p).filter(|r| is_open(r) || !inner.contains(r) || shown.contains(&DeclRef::Rule(*r))).collect();
+    // What none of these comes to is called in a ring, or behind one. Of a ring nobody says which rule is called first.
+    let found = reached(refs, &out);
+    let left: BTreeMap<RuleId, BTreeSet<RuleId>> =
+        rules(p).filter(|r| !found.contains(r)).map(|r| (r, reached(refs, &BTreeSet::from([r])))).collect();
+    let is_behind = |r: &RuleId, from: &RuleId| left[from].contains(r) && !left[r].contains(from);
+    out.extend(left.keys().filter(|r| !left.keys().any(|from| is_behind(r, from))));
+    out
+}
+
+/// The rules and tasks that a rule calls itself.
+fn calls(refs: &Refs<'_>, r: RuleId) -> BTreeSet<RuleId> {
+    let all = refs.by(DeclRef::Rule(r));
+    let called = all.iter().filter_map(|x| match (x.kind, x.to) {
+        (RefKind::Calls, Target::Decl(DeclRef::Rule(to))) => Some(to),
+        _ => None,
+    });
+    called.collect()
+}
+
+/// These rules, and those that they call, and so on.
+fn reached(refs: &Refs<'_>, from: &BTreeSet<RuleId>) -> BTreeSet<RuleId> {
+    let (mut out, mut todo) = (from.clone(), from.clone());
+    while let Some(r) = todo.pop_first() {
+        todo.extend(calls(refs, r).into_iter().filter(|to| out.insert(*to)));
+    }
+    out
 }
 
 /// The traced rules that a trace calls: not one that listens to an event which the trace emits, which runs when the
@@ -124,6 +144,12 @@ pub fn writers(p: &Program, states: &BTreeSet<StateId>) -> Vec<RuleId> {
     rules(p).zip(all_writes(&Refs::of(p))).filter(|(_, w)| !w.is_disjoint(states)).map(|(r, _)| r).collect()
 }
 
+/// The rules that may be called from outside and write what a law over single states reads: who breaks it is one of them,
+/// or time.
+pub fn may_break(p: &Program, l: LawId) -> Vec<RuleId> {
+    states_read(p, l).map(|read| writers(p, &read)).unwrap_or_default()
+}
+
 /// For each of `states` the rules that `Trace[lines]` calls: those from outside that write it themselves, or through what
 /// they call, start or emit.
 pub(crate) fn traced_writers(p: &Program, states: &BTreeSet<StateId>) -> BTreeMap<StateId, Vec<RuleId>> {
@@ -145,17 +171,7 @@ pub(crate) fn traced_writers(p: &Program, states: &BTreeSet<StateId>) -> BTreeMa
 pub fn without_a_law(p: &Program) -> Vec<(RuleId, BTreeSet<StateId>)> {
     let refs = Refs::of(p);
     let traced = laws(p).flat_map(|l| p.law(l).trace().map(|(_, set)| p.caused_by(set)).unwrap_or_default());
-    let mut runs: BTreeSet<RuleId> = traced.collect();
-    let mut todo: Vec<RuleId> = runs.iter().copied().collect();
-    while let Some(r) = todo.pop() {
-        for x in refs.by(DeclRef::Rule(r)).iter() {
-            if let (RefKind::Calls, Target::Decl(DeclRef::Rule(to))) = (x.kind, x.to)
-                && runs.insert(to)
-            {
-                todo.push(to);
-            }
-        }
-    }
+    let runs = reached(&refs, &traced.collect());
     let is_asked = |r: &RuleId| {
         let RuleDecl { info, triggers, .. } = p.rule(*r);
         (info.is_pub || !triggers.is_empty()) && p.module(info.module).library.is_none() && !runs.contains(r)
@@ -172,10 +188,14 @@ fn all_writes(refs: &Refs<'_>) -> Vec<BTreeSet<StateId>> {
 }
 
 /// Whether a law over single states is kept by every rule that could break it, if it holds at all: it traces every
-/// rule that may be called from outside and writes a state it reads, but those that only call a traced one for it.
+/// rule that may be called from outside and writes a state it reads, but those that only call a traced one for it. And
+/// time passes in its traces where time alone moves something it reads.
 fn keeps(refs: &Refs<'_>, l: LawId, written: &[BTreeSet<StateId>]) -> bool {
     let p = refs.p;
     let Some(reads) = states_read(p, l) else { return false };
+    if !p.moved_by_time().is_disjoint(&reads) && !p.law(l).trace().is_some_and(|(_, set)| p.is_timed(set)) {
+        return false;
+    }
     let traced = p.law(l).trace().map(|(_, set)| &set.rules[..]).unwrap_or_default();
     let by_others = |r: RuleId| !traced.contains(&r) && !only_calls(refs, r, traced, &reads);
     rules(p).zip(written).all(|(r, writes)| writes.is_disjoint(&reads) || !by_others(r))
@@ -207,6 +227,15 @@ fn only_calls(refs: &Refs<'_>, r: RuleId, traced: &[RuleId], read: &BTreeSet<Sta
         }
     }
     besides.is_disjoint(&touched)
+}
+
+/// The rules that may be called from outside and write one of `states`, where neither they nor the rules of `shown` that
+/// they call say what becomes of it: who shows something of the steps of `shown` has shown nothing of these.
+pub fn write_beside(p: &Program, states: &BTreeSet<StateId>, shown: &[RuleId]) -> Vec<RuleId> {
+    let refs = Refs::of(p);
+    let is_beside = |r: &RuleId| !shown.contains(r) && !only_calls(&refs, *r, shown, states);
+    let written = rules(p).zip(all_writes(&refs)).filter(|(_, w)| !w.is_disjoint(states));
+    written.map(|(r, _)| r).filter(is_beside).collect()
 }
 
 /// The laws that say what every world the program reaches is: over single states, and kept by every rule that could

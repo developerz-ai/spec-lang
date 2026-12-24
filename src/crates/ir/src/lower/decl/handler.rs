@@ -281,7 +281,7 @@ impl Lowerer {
                 return Err(form(span, format!("`{}` {takes}", op.name)));
             }
             let mark = cx.mark();
-            cx.body = if acts { BodyKind::Rule } else { BodyKind::Fn };
+            cx.body = if acts { BodyKind::Arm } else { BodyKind::Fn };
             let body = names
                 .iter()
                 .map(|(n, word)| self.bind_local(&mut cx, n, false, *word))
