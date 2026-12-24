@@ -107,7 +107,10 @@ fn a_client_that_says_its_version_each_time() {
         assert!(get(cacheable, "result/ttlMs").as_int().is_some());
     }
     let tools: Vec<&str> = get(&said[1], "result/tools").as_arr().unwrap().iter().map(|t| text(t, "name")).collect();
-    assert_eq!(tools, ["explain", "view", "edit", "test", "edges", "fill", "ask", "diff", "land", "story", "build"]);
+    assert_eq!(
+        tools,
+        ["explain", "view", "edit", "test", "edges", "fill", "ask", "laws", "diff", "land", "story", "build"]
+    );
     let (view, _) = told(&said[2]);
     assert!(view.contains("  rule more() = {\n    count = count + 1;\n  }\n") && view.contains("handle: w:"), "{view}");
     // A red check is news: the call did what it was asked.
@@ -140,7 +143,7 @@ fn a_client_that_shakes_hands() {
     assert_eq!(get(&said[1], "error/code"), &Json::from(-32602), "it says no version and has not begun");
     // The one it speaks: the client goes on or goes away.
     assert_eq!((text(&said[2], "id"), text(&said[2], "result/protocolVersion")), ("a", "2025-11-25"));
-    assert_eq!(get(&said[3], "result/tools").as_arr().unwrap().len(), 11);
+    assert_eq!(get(&said[3], "result/tools").as_arr().unwrap().len(), 12);
     assert_eq!(told(&said[4]), ("1 passed\n", false));
     assert!(get(&said[4], "result").get("resultType").is_none());
     assert_eq!(get(&said[5], "error/code"), &Json::from(-32601));
@@ -302,6 +305,19 @@ fn a_hole_is_filled_by_an_edit() {
     assert!(std::fs::read_to_string(dir.join("m.slg")).unwrap().contains("fn twice(n: Int) -> Int = n + n;"));
 }
 
+#[test]
+fn a_law_that_is_offered_is_added_by_one_call() {
+    let source = "type Jar = Open | Shut;\nstate jar: Jar = Open;\n\
+        rule shut() = { jar = Shut; }\nrule open() = { if jar == Open { jar = Open; } }\n";
+    let dir = project("laws", source);
+    let said = exchange(&dir, &[call(1, "laws", "{}")]);
+    let (found, failed) = told(&said[0]);
+    assert!(!failed && found.contains("1. jar that is shut stays as it is for ever"), "{found}");
+    let yes = found.lines().find_map(|line| line.trim().strip_prefix("yes: edit ")).unwrap();
+    assert!(!told(&exchange(&dir, &[call(1, "laws", "{}"), call(2, "edit", yes)])[1]).1);
+    assert!(std::fs::read_to_string(dir.join("m.slg")).unwrap().contains("law shut_is_final(t: Trace[jar])"));
+}
+
 /// A model reads these, so each says what to do instead.
 #[test]
 fn a_call_that_cannot_be_carried_out_is_an_error_of_the_tool() {
@@ -328,6 +344,7 @@ fn a_call_that_cannot_be_carried_out_is_an_error_of_the_tool() {
         ("edges", r#"{"name":"count"}"#, "`count` is a state: edges are of a fn or a rule"),
         ("fill", r#"{"hole":"price"}"#, "the program has no hole"),
         ("ask", r#"{"only":["nothing"]}"#, "`nothing` names nothing in this program"),
+        ("laws", r#"{"only":["nothing"]}"#, "`nothing` names nothing in this program"),
         ("build", r#"{"out":"../elsewhere"}"#, "`out` is a directory below the project"),
         ("build", r#"{"out":"/tmp"}"#, "`out` is a directory below the project"),
         ("build", r#"{}"#, "the program has no app"),

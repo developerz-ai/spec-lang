@@ -9,6 +9,7 @@ mod runs;
 mod says;
 mod shrink;
 mod start;
+mod survey;
 mod verdict;
 
 use crate::counterexample::Ended;
@@ -39,6 +40,7 @@ use spec_lang_world::{Record, Rng, Weight, seed_for};
 use start::{Admitted, Begins, admits, began, lawful_world, other_params, sets, with_arguments};
 use std::collections::BTreeSet;
 use std::ops::Range;
+pub use survey::{Asks, Said, Seen, Survey};
 pub(crate) use verdict::claim;
 use verdict::{Break, How, is_open, judge};
 
@@ -108,7 +110,9 @@ fn given(ctx: &mut Ctx<'_>, law: &Law<'_>) -> Result<(), Box<Diag>> {
         Run::Fail(d) | Run::Blocked(d) => Box::new(d),
         Run::Pass { .. } | Run::Refused(..) => Box::new(Diag::unsupported(item.span(), "this `@given`")),
     })?;
-    if let Admitted::No(by) = admits(ctx, law, &it.world, &mut Rng::new(0)).map_err(Box::new)? {
+    if let Admitted::No(by) =
+        admits(ctx, &law.starts_under, Some(law.id), &it.world, &mut Rng::new(0)).map_err(Box::new)?
+    {
         let what = format!("law `{}` is false of the world this `@given` makes", ctx.prog.law(by).info.name);
         let at = ctx.prog.location(ctx.prog.law(by).info.name_span);
         let d = Diag::error("E-WORLD", item.span(), what).with_decl(decl).with_note(format!("the law stands at {at}"));
@@ -245,6 +249,9 @@ impl<'p> Question<'p> for OverTraces<'p> {
             }
         };
         watch.add(if judged.judged == 0 { came.but(watch.text()) } else { came });
+        let run = t.runs.first();
+        run.worlds.last().into_iter().for_each(|world| watch.held(&world.states));
+        run.steps.iter().for_each(|(event, _)| watch.held(&event.args));
         let refused_by = refused_by.into_iter().map(|l| ctx.prog.qualified(&ctx.prog.law(l).info)).collect();
         let tally = Traces { refused_by, begun, ..judged };
         RunResult { tally, failure, record }
@@ -542,7 +549,7 @@ fn first_world(ctx: &Ctx<'_>, law: &Law<'_>, i: u32, rng: &mut Rng) -> Result<(O
     if !law.decl.given.is_empty() || i.is_multiple_of(2) || ctx.cfg.reached_only {
         return Ok((None, Begun::default()));
     }
-    let (drawn, took) = ctx.watched.by.metered(|| lawful_world(ctx, law, rng));
+    let (drawn, took) = ctx.watched.by.metered(|| lawful_world(ctx, &law.starts_under, Some(law.id), rng));
     let drawn = drawn.map_err(|d| d.in_decl(&ctx.prog.qualified(&law.decl.info)))?;
     let begun = Begun { says: vec![began(ctx, &drawn)], took, ..Begun::default() };
     Ok((Some(drawn), begun))

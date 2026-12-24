@@ -209,7 +209,7 @@ A fence in the colours of the language is a program in every page here: it check
 | `build` into Rust, TypeScript, Ruby and C++ | yes | spec-lang build |
 | `bench`: the time of the checks in the interpreter and in each printed language, where the answers are equal | yes | spec-lang bench |
 | `view` of a declaration, as pseudocode, as a diagram | yes | spec-lang view |
-| `--json`: one reply of one form | yes | spec-lang test, spec-lang view, spec-lang edit, spec-lang build, spec-lang diff, spec-lang land, spec-lang story, spec-lang edges, spec-lang fill, spec-lang ask |
+| `--json`: one reply of one form | yes | spec-lang test, spec-lang view, spec-lang edit, spec-lang build, spec-lang diff, spec-lang land, spec-lang story, spec-lang edges, spec-lang fill, spec-lang ask, spec-lang laws |
 | `edit`: a change by name, several at once or none, with the outcome of every check it touches | yes | spec-lang edit |
 | `diff`: what two folders, files or commits do differently, by the smallest input or the shortest run that shows it; as text, Markdown or JSON; `--story` tells each as given, when and then, with the test that says it | yes | spec-lang diff |
 | `run`, `repl`: what a call answers and changes, from the initial world on | yes | spec-lang run, spec-lang repl |
@@ -219,8 +219,9 @@ A fence in the colours of the language is a program in every page here: it check
 | `edges`: of each guard and branch of a `fn` or a rule the two calls beside it, and the `@cases` rows that pin them | yes | spec-lang edges |
 | `fill`: the short bodies that the types, the `@cases`, the tests and the laws leave for a hole: of a `fn`, of the condition of a `@guard`, of a value inside a body, each with the checks it passes; where two differ the smallest input on which they do, with a row for each answer; nothing is written unasked | yes | spec-lang fill |
 | `ask`: each small mistake that no check notices as a question to a person, with the smallest input and the answers as edits | yes | spec-lang ask |
+| `laws`: what was always true of the states and functions and stands nowhere, as at most five questions, each with its law, how hard it was tried and a small mistake that it would catch | yes | spec-lang laws |
 | `land`: whether a change may go in: every check passes, and what is weaker than where the change left its branch is said in words, with the smallest input that passes now and did not, and needs a line `Weakens:` in a commit; no policy, no signature, no attestation | yes | spec-lang land |
-| `init`: a project with what an agent needs, and with `--ci github` its checks on each pull request; `mcp`: `explain`, `view`, `edit`, `test`, `edges`, `fill`, `ask`, `diff`, `land`, `story` and `build` as tools of a Model Context Protocol server, with resources and prompts | yes | spec-lang init, spec-lang mcp |
+| `init`: a project with what an agent needs, and with `--ci github` its checks on each pull request; `mcp`: `explain`, `view`, `edit`, `test`, `edges`, `fill`, `ask`, `laws`, `diff`, `land`, `story` and `build` as tools of a Model Context Protocol server, with resources and prompts | yes | spec-lang init, spec-lang mcp |
 | `prove`: the claims of types, operations, indexes, `@pre` and `@post` in the bodies of functions and rules, each looked at alone; laws over values, and laws that ask something of every state or every step, by induction | yes | spec-lang prove |
 | `prove`: a law whose starts, calls and parameters are few, by every trace up to a length: `bounded(n steps, k values)` | yes | spec-lang prove |
 | `retrace`: the calls that an app wrote down, made again: where it replied something else than the program does, and which law they break, each with a test to paste; an app of `cli` in which nothing waits writes such a log where `<BIN>_LOG` says | yes | spec-lang retrace |

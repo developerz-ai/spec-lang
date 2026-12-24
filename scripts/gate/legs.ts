@@ -216,7 +216,7 @@ const TEMPLATE = [
 ];
 
 /** The pages with quotes that scripts/docs/quotes.ts renews. */
-const QUOTING = ["README.md", "pocs/todo-app/README.md", "pocs/shop-api/README.md"];
+const QUOTING = ["README.md", "src/README.md", "pocs/todo-app/README.md", "pocs/shop-api/README.md"];
 
 /** Tests of the scripts that run whole landings and tries, and read nothing of this repository but the scripts. */
 const ON_TOYS = ["queue/", "try/"];

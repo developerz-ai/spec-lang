@@ -89,6 +89,13 @@ impl<'p> Runner<'p> {
         self.ctx.forget();
     }
 
+    /// One that draws larger arguments than `test` does, of a check and of the calls of a trace: every text, list and
+    /// whole number may be doubled up to so many times.
+    pub fn growing(mut self, times: u32) -> Self {
+        self.ctx.growth = times;
+        self
+    }
+
     /// Take a pass that is known, which took so much, instead of the check: what the others may take is the same. `false`
     /// when a run would have come to the end of what is allowed.
     pub fn count(&self, took: Took) -> bool {

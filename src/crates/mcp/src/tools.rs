@@ -14,6 +14,7 @@ use spec_lang_verbs::edit::Request;
 use spec_lang_verbs::explain::explain;
 use spec_lang_verbs::fill;
 use spec_lang_verbs::land::land;
+use spec_lang_verbs::laws::laws;
 use spec_lang_verbs::session::{Asked, Session};
 use spec_lang_verbs::story::{self, stories};
 use spec_lang_verbs::test::{Suite, declarations};
@@ -221,6 +222,18 @@ impl Tools {
                     }
                 }
             },
+            "laws" => match project.check(&unwritten) {
+                Err(stopped) => stopped.reply("laws"),
+                Ok(loaded) => {
+                    let project = project.with(&unwritten)?;
+                    let offered = declarations(&loaded, &args.texts("only"))
+                        .and_then(|decls| laws(&project, &loaded, &decls, args.config(), &self.store, &|_, _| {}));
+                    match offered {
+                        Err(why) => Reply::unanswered(&loaded, "laws", &why),
+                        Ok(offered) => offered.reply(&loaded),
+                    }
+                }
+            },
             _ => match project.check(&unwritten) {
                 Err(stopped) => stopped.reply("build"),
                 Ok(loaded) => {
@@ -261,7 +274,7 @@ fn said_of_none(stopped: &Stopped) -> String {
 }
 
 fn verb(tool: &str) -> &'static str {
-    ["view", "edit", "test", "diff", "land", "story", "edges", "fill", "ask"]
+    ["view", "edit", "test", "diff", "land", "story", "edges", "fill", "ask", "laws"]
         .into_iter()
         .find(|verb| *verb == tool)
         .unwrap_or("build")

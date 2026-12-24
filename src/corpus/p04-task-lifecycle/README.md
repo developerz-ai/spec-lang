@@ -12,4 +12,4 @@ The program of [04](../../../docs/pocs/04-task-lifecycle/program.md), and a rule
 ## Limits
 
 - `a_dead_worker_lets_go` is asked in worlds and traces that are drawn. That nobody waits longer than a lease and a second in every one is not proven.
-- `spec-lang test --mutate`, seed 0: of 52 changes 45 are noticed and 5 are no program. The two that are not put two guards of `claim` in another order, which only changes the name of the refusal where both refuse.
+- `spec-lang test --mutate`, seed 0: of 53 changes 46 are noticed and 5 are no program. The two that are not put two guards of `claim` in another order, which only changes the name of the refusal where both refuse.

@@ -266,7 +266,7 @@ Early. What is written here runs; what the design wants beyond it is in [the doc
 | **Proof** | `prove`: types, operations, indexes, `@pre` and `@post` of one body at a time, a call by the contract of what it calls; and laws. A small kernel checks each proof | what a loop keeps from round to round; `Float` and bytes |
 | **Backends** | Rust, TypeScript on Bun, Ruby and C++: command-line apps and a game on raylib; and [a server](libs/http/README.md) that keeps its data in a file | SQL, phones |
 | **For people** | `run`, `repl`, `view`, `story`, `diff`, `explain`, `fmt`; a [language server and grammars](editors/README.md) for editors; the [playground](play/README.md) | |
-| **For models** | `edit` by name with the checks it broke, `ask`, `edges`, `fill`, `mcp`, with [a skill and a plugin](plugins/spec-lang/README.md); replies as `--json` | a trial that measures whether it helps; the [harness](scripts/trials/README.md) for it is there |
+| **For models** | `edit` by name with the checks it broke, `ask`, `laws`, `edges`, `fill`, `mcp`, with [a skill and a plugin](plugins/spec-lang/README.md); replies as `--json` | a trial that measures whether it helps; the [harness](scripts/trials/README.md) for it is there |
 | **Packages** | the [libraries](libs/README.md) of this repository | a way to add one of somebody else |
 
 ## Proofs of concept

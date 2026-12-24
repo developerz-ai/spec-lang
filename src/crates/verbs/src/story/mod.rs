@@ -11,8 +11,8 @@ mod tell;
 
 use crate::Loaded;
 use crate::test::named;
-pub(crate) use english::words;
 use english::{English, Moment};
+pub(crate) use english::{listed, one_of, words};
 use scene::Scene;
 use spec_lang_ir::*;
 use spec_lang_testing::{Check, Config, Counterexample, Evidence, Judged, Runner, Status, Table, retold};

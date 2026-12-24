@@ -489,7 +489,7 @@ pub(crate) fn random_event(
     };
     let (world, known) = (it.world.clone(), ctx.known()?);
     let mut owned = owned::draw(ctx.prog, rule, &world, rng);
-    let mut draw = Draw::new(rng, Around::world(&world), &ctx.fits, ctx.marks, &known);
+    let mut draw = Draw::new(rng, Around::world(&world), &ctx.fits, ctx.marks, &known).growing(ctx.growth);
     let mut args = Vec::new();
     for (i, p) in ctx.prog.rule(rule).params.iter().enumerate() {
         args.push(match owned.remove(&i) {

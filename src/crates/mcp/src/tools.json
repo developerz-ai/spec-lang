@@ -130,6 +130,20 @@
     "annotations": {"readOnlyHint": true, "openWorldHint": false}
   },
   {
+    "name": "laws",
+    "title": "Find laws that nobody has written",
+    "description": "What was always true on many traces and stands nowhere, as at most five questions for the person you work for: `says` in words, the law, and a small mistake that it would catch. It held as often as `evidence` says, which is no proof: show it and do not answer for them. `yes` is the call of `edit` that adds the law, `no` the one that adds a test of a case in which it does not hold.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "only": {"type": "array", "items": {"type": "string"}, "description": "modules, states, functions and rules"},
+        "session": {"type": "string", "description": "with the edits this session has not written"}
+      }
+    },
+    "annotations": {"readOnlyHint": true, "openWorldHint": false}
+  },
+  {
     "name": "diff",
     "title": "Compare behaviour with another version",
     "description": "To review a change: for each declaration that says something else the smallest input on which `old` and `new` answer differently. None found is a sample, no proof that both do the same.",

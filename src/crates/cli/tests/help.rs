@@ -131,7 +131,7 @@ fn a_shell_completes_commands_flags_and_their_words() {
         assert_eq!(String::from_utf8_lossy(&out.stderr), "", "{line:?}");
         String::from_utf8(out.stdout).unwrap().trim_end().to_string()
     };
-    assert_eq!(offers(&["spec-lang", "la"]), "land");
+    assert_eq!(offers(&["spec-lang", "la"]), "land laws");
     assert_eq!(offers(&["spec-lang", "test", "--wa"]), "--watch");
     assert_eq!(offers(&["spec-lang", "test", "--on", "r"]), "rust ruby");
     assert_eq!(offers(&["spec-lang", "test", "--seed", ""]), "", "the shell offers files");

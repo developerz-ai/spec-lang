@@ -126,6 +126,8 @@ pub(crate) struct Ctx<'p> {
     law_start: Option<Interp<'p>>,
     /// Whether the numbers that a trace from there draws go on from there too.
     pub(crate) row_is_given: bool,
+    /// How often the size of a drawn argument may be doubled ([`crate::growth`]).
+    pub(crate) growth: u32,
     /// [`Self::durations`], once a trace has asked for them.
     durations: OnceCell<Vec<i128>>,
 }
@@ -159,6 +161,7 @@ impl<'p> Ctx<'p> {
             draws,
             law_start,
             row_is_given: false,
+            growth: 0,
             durations,
         }
     }

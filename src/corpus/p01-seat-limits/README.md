@@ -17,4 +17,4 @@ The program of [01](../../../docs/pocs/01-seat-limits/program.md) in three modul
 ## Limits
 
 - Nothing here exposes a rule, so no run says who can call in.
-- `spec-lang test --mutate`, seed 0: all 48 changes are noticed. That a rule counts the owners of its own organisation alone is noticed by `always_owned` alone, in a drawn world: no scenario has two organisations.
+- `spec-lang test --mutate`, seed 0: all 51 changes are noticed. That a rule counts the owners of its own organisation alone is noticed by `always_owned` alone, in a drawn world: no scenario has two organisations.

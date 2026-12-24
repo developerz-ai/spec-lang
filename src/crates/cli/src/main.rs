@@ -20,6 +20,7 @@ mod fill_cmd;
 mod fmt_cmd;
 mod init_cmd;
 mod land_cmd;
+mod laws_cmd;
 mod lir_cmd;
 mod lsp_cmd;
 mod mcp_cmd;

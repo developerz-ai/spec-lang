@@ -1081,6 +1081,26 @@ test there_and_back = {
 }
 ```
 
+## `laws` `conserved`
+
+> a claim that must always hold; part of the interface
+
+```slg
+type Person = Ana | Bob;
+
+state balance: Map[Person, Int] = Map(Ana -> 10, Bob -> 5);
+
+rule transfer(from: Person, to: Person, amount: 1..=20) = {
+  balance[from] = balance[from] - amount;
+  balance[to] = balance[to] + amount;
+}
+
+// Nobody has to think of this one: `spec-lang laws` watches the traces of a program and offers what was always true of
+// them and stands nowhere, each with a small mistake that it would catch.
+law balance_is_conserved(t: Trace[transfer]) =
+  t.steps.all(s => s.after.balance.values.sum() == s.before.balance.values.sum());
+```
+
 ## `proven` `sampled` `prove`
 
 > **proven > bounded(k) > sampled > assumed > stated**

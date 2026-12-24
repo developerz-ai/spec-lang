@@ -52,6 +52,18 @@ fn an_expression() {
 }
 
 #[test]
+fn a_function_that_takes_and_gives_the_same() {
+    let text = "fn add(a: Int, b: Int) -> Int = a;
+pub fn sub(a: Int, b: Int) -> Int = a;
+fn less(a: Int, b: Int) -> Bool = true;
+fn double(a: Int) -> Int = add(a, b: a);
+fn none(a: Int) -> Int = double(a);";
+    assert_eq!(said(text, "m.double", changes), ["function: add | sub"]);
+    assert_eq!(said(text, "m.none", changes), [""; 0], "it would call itself");
+    assert_eq!(said(text, "m.double", repairs), [""; 0]);
+}
+
+#[test]
 fn a_rule() {
     let text = "state n: Int = 0;
 @guard(a else No, not a else Never)

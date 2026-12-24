@@ -3,6 +3,7 @@
 //! try is an `E-GEN` error, never a silent skip.
 
 use crate::fits::Fits;
+use crate::growth::grown;
 use crate::numbers::{Nanos, Number, Numbers, Steps, Whole, is_number, of_units};
 use crate::reach::{Around, Known, Marks, Sight, There};
 use spec_lang_diag::Diag;
@@ -65,6 +66,8 @@ pub(crate) struct Draw<'a> {
     left: u32,
     /// How many collections this is in.
     inside: usize,
+    /// How often the size of what is drawn may be doubled.
+    growth: u32,
 }
 
 /// Values drawn a moment ago, the last one last.
@@ -92,8 +95,14 @@ impl<'a> Draw<'a> {
             sight,
             drawn: Default::default(),
             left: NESTED,
+            growth: 0,
             inside: 0,
         }
+    }
+
+    /// [`value`] gives larger ones than a check asks for.
+    pub(crate) fn growing(self, growth: u32) -> Self {
+        Draw { growth, ..self }
     }
 
     /// Whether a state of a start world stays as it is in the initial one.
@@ -387,7 +396,16 @@ impl<'a> Draw<'a> {
 /// A value of a parameter or of a state that has these labels: of `ty`, claims included.
 pub(crate) fn value(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty, labels: LabelSet) -> Result<Value, GenError> {
     (draw.left, draw.inside, draw.sight.under) = (NESTED, 0, labels);
-    part(it, draw, ty)
+    let v = part(it, draw, ty)?;
+    let times = if draw.growth == 0 { 0 } else { draw.rng.below(u64::from(draw.growth) + 1) };
+    // The largest of them that is still a `ty`.
+    for times in (1..=u32::try_from(times).unwrap_or(0)).rev() {
+        let larger = grown(&v, times);
+        if larger != v && it.conform_whole(&larger, ty)?.is_none() {
+            return Ok(larger);
+        }
+    }
+    Ok(v)
 }
 
 /// The value of the field `f` of a type with these arguments.

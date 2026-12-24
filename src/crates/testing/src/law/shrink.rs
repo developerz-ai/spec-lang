@@ -204,8 +204,10 @@ impl Shrinker<'_, '_, '_> {
                 }
                 let mut world = start.clone();
                 world.states[i] = c;
-                let lawful =
-                    !matches!(admits(self.ctx, self.law, &world, &mut Rng::new(0)), Ok(Admitted::No(_)) | Err(_));
+                let lawful = !matches!(
+                    admits(self.ctx, &self.law.starts_under, Some(self.law.id), &world, &mut Rng::new(0)),
+                    Ok(Admitted::No(_)) | Err(_)
+                );
                 if lawful && self.keep(&Script { start: Start::Drawn(world), ..script.clone() }) {
                     return true;
                 }

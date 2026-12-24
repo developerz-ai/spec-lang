@@ -44,6 +44,7 @@ pub(crate) trait Question<'p>: Send + Sync {
 pub(crate) struct Drawn<'p, Q: Question<'p>> {
     program: &'p Checked,
     config: Config,
+    growth: u32,
     together: Together,
     asks: Q,
     search: Search<Q::Failure, Q::Tally>,
@@ -62,12 +63,13 @@ impl<'p, Q: Question<'p>> Drawn<'p, Q> {
     /// Of the check that `ctx` runs.
     pub(crate) fn of(ctx: &Ctx<'p>, asks: Q) -> Self {
         let search = Search::of(asks.size());
-        Drawn { program: ctx.program, config: ctx.cfg, together: ctx.together(), asks, search }
+        Drawn { program: ctx.program, config: ctx.cfg, growth: ctx.growth, together: ctx.together(), asks, search }
     }
 
     /// A context for one more thread that makes runs of this check.
     fn hand(&self) -> Ctx<'p> {
         let mut ctx = Ctx::watching(self.program, self.config, &self.together);
+        ctx.growth = self.growth;
         ctx.recalls();
         self.asks.prepare(&mut ctx);
         ctx

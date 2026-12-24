@@ -333,3 +333,33 @@ fn what_one_test_alone_came_to() {
     place.write(&without("a_closed_room_stays_closed").replace("@given(room -> Closed)\n", ""));
     assert_eq!(missing(), ["arm Closed => Closed;: taken"]);
 }
+
+/// What `src/README.md` quotes is what is said. The law that somebody says yes to stands in the file, with their reason, and
+/// is not offered again.
+#[test]
+fn what_was_always_so_is_offered_and_written() {
+    let laws = |dir: &Path, args: &[&str]| {
+        let mut laws = Command::new(env!("CARGO_BIN_EXE_spec-lang"));
+        let out = laws.arg("laws").args(args).arg("--no-cache").current_dir(dir).output().unwrap();
+        (out.status.code(), String::from_utf8(out.stdout).unwrap() + &String::from_utf8(out.stderr).unwrap())
+    };
+    let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("quoted");
+    let (code, said) = laws(&here, &["balance.slg"]);
+    assert_eq!((code, said.as_str()), (Some(0), include_str!("../quoted/laws.txt")), "{said}");
+
+    let program = include_str!("../quoted/balance.slg");
+    let place = Place::new("laws", &format!("{program}\ntest nobody_moves = {{ assert balance[Ana] == 9; }}\n"));
+    let there = place.0.join("src");
+    let (code, said) = laws(&there, &["main.slg"]);
+    assert!(code == Some(1) && said.contains("main.nobody_moves is red"), "a red check comes first: {said}");
+    place.write(program);
+    let (code, said) = laws(&there, &["main.slg", "--write", "9"]);
+    assert!(code == Some(1) && said.contains("--write 9: there are"), "{said}");
+    let why = ["main.slg", "--write", "1", "--why", "no money comes or goes"];
+    let (code, said) = laws(&there, &why);
+    assert_eq!((code, said.as_str()), (Some(0), "main.balance_is_conserved is written\n"));
+    let whole = fs::read_to_string(there.join("main.slg")).unwrap();
+    assert!(whole.contains("@why(\"no money comes or goes\")\nlaw balance_is_conserved("), "{whole}");
+    assert_eq!(place.reply(&[]).0, Some(0));
+    assert!(!laws(&there, &["main.slg"]).1.contains("never changes"));
+}

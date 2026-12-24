@@ -16,6 +16,7 @@
 | `fill` | the short bodies that the types, the cases and the laws leave for a hole, and where two of them differ the smallest input on which they do, with a row for each answer |
 | `edges` | of each guard and branch the last call that holds and the first that does not, with the rows of a `@cases` table to paste |
 | `ask` | what the program does that no check says, as questions to whoever approves: the smallest input, what happens there today, and each answer as an edit ([08](08-approval-and-anti-cheating.md#approving)) |
+| `laws` | what was always true and stands nowhere: a sum, a final state, what an answer has to do with its arguments; each as a question with its law, and a mistake that it would catch |
 | `prove` | climb the evidence ladder under a deterministic step budget |
 | `build` | generate the software and migrations |
 | `retrace` | the calls that an app wrote down, made again: which reply is not the program's, which law they break ([22](22-lifecycle.md#production-feeds-the-next-test)) |

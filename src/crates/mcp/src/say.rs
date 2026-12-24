@@ -71,9 +71,32 @@ impl About<'_> {
             return self.kept.page(out);
         }
         for (key, value) in result.iter().filter(|(key, _)| !is_said(key)) {
-            lay(&mut out, key, value, 0);
+            match value.as_arr().filter(|_| key == "offers") {
+                Some(offers) => self.offers(offers, &mut out),
+                None => lay(&mut out, key, value, 0),
+            }
         }
         self.kept.page(out)
+    }
+
+    /// What `laws` offers: the words, the law, what speaks for it, and an answer as one short call.
+    fn offers(&mut self, offers: &[Json], out: &mut String) {
+        for (i, offer) in offers.iter().enumerate() {
+            out.push_str(&format!("\n{}. {}\n", i + 1, text(offer, "says")));
+            block(out, text(offer, "text"), 2);
+            for (key, value) in offer.as_obj().into_iter().flat_map(Object::iter) {
+                match key {
+                    "says" | "text" => {}
+                    "yes" | "no" => {
+                        if let Some(request) = value.as_obj().and_then(|members| Request::read(members).ok()) {
+                            out.push_str(&format!("  {key}: edit {{\"fix\":\"{}\"}}\n", self.kept.offer(request)));
+                        }
+                    }
+                    _ => lay(out, key, value, 1),
+                }
+            }
+        }
+        out.push('\n');
     }
 
     /// The call that makes `edits`, when there are some.

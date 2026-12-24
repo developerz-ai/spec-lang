@@ -37,6 +37,7 @@ Each has a program that runs, and says what the lessons left out:
 | what a caller owes a rule, and what it promises | `spec-lang explain @post` |
 | a place that is lent and changed where it stands, a value with one owner, bytes | `spec-lang explain machine`, `own`, `Bytes` |
 | words of your own | `spec-lang explain kind`, `note`, `handler` |
+| to know what you never wrote down | `spec-lang explain laws`, then `spec-lang laws` |
 | to know more than a hundred draws can tell | `spec-lang explain proven`, then `spec-lang prove` |
 
 Then: [the language card](../idea/01-language-card.md), the whole language on one page; `spec-lang explain <word>` for one word with a program; `spec-lang explain <CODE>` for a message; after a change `spec-lang diff HEAD`, the smallest input on which the program answers otherwise than the last commit.

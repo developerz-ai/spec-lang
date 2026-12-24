@@ -25,6 +25,7 @@ mod gave;
 mod git;
 pub mod init;
 pub mod land;
+pub mod laws;
 mod less;
 mod listing;
 mod members;

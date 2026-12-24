@@ -232,6 +232,36 @@ pub struct Came {
     pub edges: BTreeMap<Place, Edge>,
     /// What choices are made of: each operand of an `and` or an `or`, and each link of a comparison, by its right side.
     pub parts: BTreeMap<Place, Ways>,
+    pub largest: Largest,
+}
+
+/// How large the values were that runs were asked of: those that were drawn, and what a trace left in the states.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Largest {
+    /// The characters of a text.
+    pub text: usize,
+    /// The items of a list, a set or a map.
+    pub items: usize,
+}
+
+impl Largest {
+    #[must_use]
+    pub fn and(self, other: Largest) -> Largest {
+        Largest { text: self.text.max(other.text), items: self.items.max(other.items) }
+    }
+
+    fn of(v: &Value) -> Largest {
+        let all = |of: &mut dyn Iterator<Item = &Value>| of.map(Largest::of).fold(Largest::default(), Largest::and);
+        let many = |n: usize, of: Largest| of.and(Largest { items: n, ..Largest::default() });
+        match v {
+            Value::Text(t) => Largest { text: t.chars().count(), items: 0 },
+            Value::List(xs) | Value::Array(xs) => many(xs.len(), all(&mut xs.iter())),
+            Value::Set(xs) => many(xs.len(), all(&mut xs.iter())),
+            Value::Map(m) => many(m.len(), all(&mut m.iter().flat_map(|(k, v)| [k, v]))),
+            Value::Tuple(of) | Value::Record(_, of) | Value::Variant(_, _, of) => all(&mut of.iter()),
+            _ => Largest::default(),
+        }
+    }
 }
 
 /// Whether a choice went the one way, and the other.
@@ -322,6 +352,14 @@ impl Watch {
     /// The lines there are so far, and how many more there would be.
     pub fn lines(&self) -> (Vec<String>, usize) {
         self.log.as_ref().map(|log| (log.borrow().lines.clone(), log.borrow().left_out)).unwrap_or_default()
+    }
+
+    /// A run is asked of these values, or came to them.
+    pub fn held(&self, values: &[Value]) {
+        if self.all {
+            let mut came = self.came.borrow_mut();
+            came.largest = values.iter().map(Largest::of).fold(came.largest, Largest::and);
+        }
     }
 
     /// Take what has been seen so far.
@@ -450,6 +488,7 @@ impl Came {
 
     /// This and what another run came to.
     pub fn add(&mut self, other: Came) {
+        self.largest = self.largest.and(other.largest);
         for (mine, more) in [(&mut self.choices, other.choices), (&mut self.parts, other.parts)] {
             for (at, ways) in more {
                 let mine = mine.entry(at).or_default();
