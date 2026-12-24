@@ -1,0 +1,28 @@
+// One app, once for each language.
+
+use cli;
+use accounts;
+
+@why("the accounts as one static binary")
+@target(rust)
+@bin("accounts")
+@store(file(".accounts.json"))
+app AccountsRust(rules: [accounts.open, accounts.pay, accounts.sum, accounts.pin_of]);
+
+@why("the accounts as a Bun program")
+@target(bun)
+@bin("accounts")
+@store(file(".accounts.json"))
+app AccountsBun(rules: [accounts.open, accounts.pay, accounts.sum, accounts.pin_of]);
+
+@why("the accounts as a Ruby program")
+@target(ruby)
+@bin("accounts")
+@store(file(".accounts.json"))
+app AccountsRuby(rules: [accounts.open, accounts.pay, accounts.sum, accounts.pin_of]);
+
+@why("the accounts as one static binary")
+@target(cpp)
+@bin("accounts")
+@store(file(".accounts.json"))
+app AccountsCpp(rules: [accounts.open, accounts.pay, accounts.sum, accounts.pin_of]);

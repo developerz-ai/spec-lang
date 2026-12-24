@@ -8,8 +8,9 @@
 
 use crate::digest::{Digest, Record};
 use crate::outcome::Weight;
-use crate::stack::{spawn, with_stack};
+use crate::stack::{join, spawn, with_stack};
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -87,10 +88,39 @@ pub fn spread(threads: usize, worker: impl Fn() + Sync) {
         return with_stack(worker);
     }
     // A worker the host has no thread for is one fewer; with none at all the work is done here.
-    let started = std::thread::scope(|s| (0..threads).filter(|_| spawn(s, &worker).is_ok()).count());
+    let started = std::thread::scope(|s| {
+        let begun: Vec<_> = (0..threads).filter_map(|_| spawn(s, &worker).ok()).collect();
+        let started = begun.len();
+        begun.into_iter().for_each(join);
+        started
+    });
     if started == 0 {
         worker();
     }
+}
+
+/// What `of` gives for every item, in the items' order, on every core. A thread takes a lot of so many items at once, and
+/// where there is no more than one lot no thread is begun.
+pub fn each<T: Sync, U: Send>(items: &[T], lot: usize, of: impl Fn(&T) -> U + Sync) -> Vec<U> {
+    let lots: Vec<&[T]> = items.chunks(lot.max(1)).collect();
+    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    if cores.min(lots.len()) <= 1 {
+        return with_stack(|| items.iter().map(&of).collect());
+    }
+    let next = AtomicUsize::new(0);
+    let done: Mutex<Vec<(usize, Vec<U>)>> = Mutex::new(Vec::with_capacity(lots.len()));
+    spread(cores.min(lots.len()), || {
+        while let Some((at, items)) = {
+            let at = next.fetch_add(1, Ordering::Relaxed);
+            lots.get(at).map(|items| (at, items))
+        } {
+            let gave = items.iter().map(&of).collect();
+            done.lock().unwrap_or_else(PoisonError::into_inner).push((at, gave));
+        }
+    });
+    let mut done = done.into_inner().unwrap_or_else(PoisonError::into_inner);
+    done.sort_unstable_by_key(|(at, _)| *at);
+    done.into_iter().flat_map(|(_, gave)| gave).collect()
 }
 
 /// `worker` on so many threads at once, one at least, each with the deep stack; `hears` is told here, on this one, what
@@ -99,16 +129,18 @@ pub fn listen<T: Send>(threads: usize, worker: impl Fn(Sender<T>) + Sync, hears:
     let (says, heard) = channel();
     std::thread::scope(|s| {
         let worker = &worker;
-        let begin = |_: &usize| {
+        let begin = |_: usize| {
             let says = says.clone();
-            spawn(s, move || worker(says)).is_ok()
+            spawn(s, move || worker(says)).ok()
         };
+        let begun: Vec<_> = (0..threads.max(1)).filter_map(begin).collect();
         // As above. What is said on this thread is heard when all of it is said.
-        if (0..threads.max(1)).filter(begin).count() == 0 {
+        if begun.is_empty() {
             worker(says.clone());
         }
         drop(says);
         heard.into_iter().for_each(hears);
+        begun.into_iter().for_each(join);
     });
 }
 
@@ -225,6 +257,15 @@ mod tests {
         assert!(ends(&search, 1, Some(Weight::Hole)), "every run up to the second has ended");
         let merged = search.merged();
         assert_eq!((merged.first, merged.tally), (Some((2, Weight::Failed)), 3));
+    }
+
+    #[test]
+    fn what_each_item_gives_stands_in_the_order_of_the_items() {
+        for lot in [0, 1, 7, 100, 101] {
+            let items: Vec<usize> = (0..100).collect();
+            assert_eq!(each(&items, lot, |i| i * 2), (0..100).map(|i| i * 2).collect::<Vec<_>>());
+            assert_eq!(each(&[], lot, |i: &usize| *i), Vec::<usize>::new());
+        }
     }
 
     #[test]

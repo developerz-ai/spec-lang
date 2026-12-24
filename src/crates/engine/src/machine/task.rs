@@ -210,7 +210,7 @@ impl Interp<'_> {
 
     /// `ship.start(order)`: a part of the commit it stands in. The run begins once that has ended.
     pub(crate) fn start(&mut self, env: &mut Env, task: RuleId, args: &Args, _span: Span) -> Halted<Value> {
-        let args = args.iter().map(|a| a.as_ref().map(|a| self.eval(env, a)).transpose()).collect::<Halted<_>>()?;
+        let args = self.eval_args(env, args)?;
         match self.machine.frame {
             Frame::Task(_) => return self.step_of_task(|it| it.commit_start(task, args).map(|_| Value::Unit)),
             Frame::Outside => {
@@ -537,7 +537,7 @@ impl Interp<'_> {
             let error = error.strip_prefix("fail ").unwrap_or(&error).to_string();
             let fields =
                 vec![text(task), text(key), Value::Int(dead.attempt.into()), text(error), Value::Time(dead.at)];
-            Value::Record(ty, Rc::new(fields))
+            Value::Record(ty, Rc::from(fields))
         };
         Ok(Value::list(self.world.flight.dead.iter().map(one).collect()))
     }

@@ -280,14 +280,11 @@ impl Lowerer {
     /// What a step or a case expects: `fail E` or a value.
     pub(crate) fn lower_expect(&mut self, cx: &mut Cx, e: &ast::Expr) -> R<Expect> {
         match &e.kind {
-            AK::Fail(x) => match &x.kind {
-                // The name alone asks for that error, whatever it carries.
-                AK::Name(name) => {
-                    let error = self.error_named(cx, name, x.span)?;
-                    Ok(Expect::Fail(Failure { error, args: Args::positional(Vec::new()) }))
-                }
-                _ => Ok(Expect::Fail(self.lower_failure(cx, x)?)),
-            },
+            // The name alone asks for that error, whatever it carries.
+            AK::Fail(x) => Ok(Expect::Fail(match self.error_at(cx, x) {
+                Some(error) => Failure { error: error?, args: Args::positional(Vec::new()) },
+                None => self.lower_failure(cx, x)?,
+            })),
             _ => Ok(Expect::Value(self.lower_expr(cx, e)?)),
         }
     }
@@ -365,9 +362,10 @@ impl Lowerer {
                 p.span = e.span;
                 Ok(p)
             }
-            AK::Index(recv, args) if args.len() == 1 && args[0].name.is_none() => {
+            AK::Index(recv, args) => {
+                let key = self.one_key(cx, recv, args, e.span)?;
                 let mut p = self.place_of(cx, recv, writes)?;
-                p.path.push(PlaceStep::Index(self.lower_expr(cx, &args[0].value)?));
+                p.path.push(PlaceStep::Index(self.lower_expr(cx, &key.value)?));
                 p.span = e.span;
                 Ok(p)
             }
@@ -416,6 +414,9 @@ impl Lowerer {
                     "a test begins with a value of it by `@given({} -> ..)`, and changes it by a call",
                     self.prog.state(st).info.name
                 )
+            } else if cx.body == BodyKind::Arm {
+                "a pretend stands for what is outside of the program: what it remembers is its own, `(kept: mut Int = 0)`"
+                    .to_string()
             } else if owner == cx.module {
                 "here it is read: call a rule that writes it".to_string()
             } else {

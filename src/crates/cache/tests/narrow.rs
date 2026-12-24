@@ -18,6 +18,7 @@ const FEW: Config = Config {
     reached_only: false,
     verdict_only: false,
     jobs: 1,
+    closures_after: Some(12),
     digests: false,
 };
 
@@ -109,10 +110,8 @@ fn a_new_declaration_runs_what_draws_on_its_kind() {
     assert_eq!(named(&add("test one = { assert 1 == 1; }")), ["todo.board.one"]);
     // Every law draws a world of every state, and holds it against the laws that say what every world is: one of these
     // traces the only rule that writes what it reads. This one lets in what was let in without it.
-    // Two of the laws run all the same: their longest run was one that drew a start, so what their own took is not known.
     let positive = "law positive(t: Trace[add]) = t.states.all(w => w.next_no > 0);";
-    let own_took_less = ["todo.laws.others_untouched", "todo.laws.refusal_changes_nothing"];
-    assert_eq!(named(&add(positive)), [&["todo.board.positive"][..], &own_took_less].concat());
+    assert_eq!(named(&add(positive)), ["todo.board.positive"]);
     // And this one does not.
     let laws = add(&positive.replace("> 0", "> 1"));
     assert_eq!((laws.len(), laws.iter().filter(|c| c.starts_with("todo.laws.")).count()), (8, 7), "{laws:?}");
@@ -162,12 +161,30 @@ law stays(t: Trace[up]) = t.steps.all(it.before.n >= 50 implies it.after.n == it
     }
 }
 
+/// How many checks of `text` run with what `store` holds. They end as they do without it.
+fn ran(store: &Store, text: String) -> u32 {
+    const MANY: Config = Config { traces: 40, digests: true, ..FEW };
+    let p = load_sources(vec![("m".into(), "m.slg".into(), text.clone())]).unwrap_or_else(|e| panic!("{}", e.render()));
+    let p = spec_lang_check::check(p).unwrap_or_else(|e| panic!("{:?}", e.errors));
+    let index = Index::of(&p.prog, &Moves::default());
+    let all = checks(&p.prog);
+    let (kept, anew) = (run(&p, &index, &all, MANY, store), run(&p, &index, &all, MANY, &Store::Off));
+    for (kept, anew) in kept.report.checks.iter().zip(&anew.report.checks) {
+        assert_eq!(
+            (kept.status, kept.digest, kept.took, &kept.evidence),
+            (anew.status, anew.digest, anew.took, &anew.evidence),
+            "{text}"
+        );
+    }
+    kept.cost.ran
+}
+
 /// A law over single states says where the traces of the others start. What they take from it is the worlds it lets in,
 /// not its words: an edit that lets the same ones in runs that law alone.
 #[test]
 fn a_law_that_lets_the_same_worlds_in_runs_no_other() {
-    const MANY: Config = Config { traces: 40, digests: true, ..FEW };
-    let checked = |small: &str, rule: &str| {
+    let store = Store::On(Cache::at(&fresh("starts")));
+    let ran = |small: &str, rule: &str| {
         let text = format!(
             "state n: 0..=99 = 0;
 rule up() = {{ if n < {rule} {{ n = n + 1; }} }}
@@ -176,23 +193,7 @@ law grows(t: Trace[up]) = t.steps.all(it.after.n >= it.before.n);
 law stays(t: Trace[up]) = t.steps.all(it.before.n >= 50 implies it.after.n == it.before.n);
 "
         );
-        let p = load_sources(vec![("m".into(), "m.slg".into(), text)]).unwrap_or_else(|e| panic!("{}", e.render()));
-        spec_lang_check::check(p).unwrap_or_else(|e| panic!("{:?}", e.errors))
-    };
-    let store = Store::On(Cache::at(&fresh("starts")));
-    let ran = |small: &str, rule: &str| {
-        let p = checked(small, rule);
-        let index = Index::of(&p.prog, &Moves::default());
-        let all = checks(&p.prog);
-        let (kept, anew) = (run(&p, &index, &all, MANY, &store), run(&p, &index, &all, MANY, &Store::Off));
-        for (kept, anew) in kept.report.checks.iter().zip(&anew.report.checks) {
-            assert_eq!(
-                (kept.status, kept.digest, &kept.evidence),
-                (anew.status, anew.digest, &anew.evidence),
-                "{small}"
-            );
-        }
-        kept.cost.ran
+        ran(&store, text)
     };
     assert_eq!([ran("w.n <= 50", "50"), ran("w.n <= 50", "50")], [3, 0]);
     assert_eq!([ran("w.n < 51", "50"), ran("50 >= w.n", "50")], [1, 1]);
@@ -200,6 +201,30 @@ law stays(t: Trace[up]) = t.steps.all(it.before.n >= 50 implies it.after.n == it
     assert_eq!([ran("w.n <= 70", "50"), ran("not (w.n > 50)", "50")], [3, 1]);
     // What the laws trace is another rule: the worlds are the same, and nothing is known.
     assert_eq!(ran("w.n <= 50", "(40 + 10)"), 3);
+}
+
+/// A law goes on where every call of a rule was refused, and those traces have starts of their own: how many there were is
+/// known after an edit, and that under other starts there are fewer.
+#[test]
+fn a_law_that_went_on_runs_for_no_other_either() {
+    let store = Store::On(Cache::at(&fresh("went-on")));
+    let ran = |small: &str| {
+        let text = format!(
+            "state n: 0..=99 = 0;
+rule up() = {{ if n < 50 {{ n = n + 1; }} }}
+@guard(n > 50 else Early)
+rule late() = {{ n = 0; }}
+law small(t: Trace[up | late]) = t.states.all(w => {small});
+law grows(t: Trace[up | late]) = t.steps.all(it.after.n >= it.before.n or it.after.n == 0);
+"
+        );
+        ran(&store, text)
+    };
+    assert_eq!([ran("w.n <= 50"), ran("w.n <= 50")], [2, 0]);
+    assert_eq!([ran("w.n < 51"), ran("50 >= w.n")], [1, 1]);
+    // `late` is accepted in a world of these, so the law does not go on; then it does again.
+    assert_eq!([ran("w.n <= 70"), ran("w.n < 71")], [2, 1]);
+    assert_eq!([ran("not (w.n > 50)"), ran("w.n <= 50 and w.n >= 0")], [2, 1]);
 }
 
 /// A setting counts where it is used. A seed is used everywhere: the order in which events arrive comes from it, and

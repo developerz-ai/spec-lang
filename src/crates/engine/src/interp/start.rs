@@ -2,9 +2,12 @@
 
 use super::constants::Constants;
 use super::{Interp, Shared};
+use crate::conform::Extents;
 use crate::error::{Halt, Halted};
 use crate::eval::Env;
+use crate::fill::Fills;
 use crate::machine::Machine;
+use crate::machine::still::Rings;
 use crate::value::Value;
 use crate::watch::Fuel;
 use crate::world::World;
@@ -15,36 +18,32 @@ use spec_lang_world::stack;
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 impl<'p> Interp<'p> {
     /// An interpreter at the initial world: every state at its initial value. What another one of the `program` has
     /// worked out is not worked out again.
     pub fn new(program: &'p Checked) -> Halted<Self> {
-        let prog = &program.prog;
-        let shared = program.found::<Shared>().cloned().unwrap_or_default();
-        let queries = (0..).map(FnId).zip(&prog.fns).filter(|(_, f)| !f.access.is_empty()).map(|(f, _)| f);
-        let mut it = Interp {
-            prog,
-            typed: &program.typed,
-            labels: &program.labels,
-            world: World::default(),
-            handlers: Vec::new(),
-            machine: Machine::default(),
-            constants: Constants::none_of(prog.consts.len(), shared.clone()),
-            fuel: Fuel::of(None),
-            depth_left: stack::depth_limit(),
-            shapes: Rc::new(Shapes::of(prog)),
-            nothing: Rc::default(),
-            runs_in_place: vec![OnceCell::new(); prog.lambdas.len()].into(),
-            stands: prog.stands().into(),
-            caller: prog.states.iter().any(|s| !s.access.is_empty()).then(|| Name::new("by")),
-            queries: Rc::new(queries.map(|f| (f, prog.rows_asked(DeclRef::Fn(f)))).collect()),
-            record: None,
-            stopped: 0,
-            watch: None,
-            names: None,
-            memos: Vec::new(),
-        };
+        Interp::at_the_start(program, program.found::<Shared>().cloned().unwrap_or_default(), None)
+    }
+
+    /// One where these stand at the holes of the program. It keeps what it works out to itself.
+    pub fn with_fills(program: &'p Checked, fills: Arc<Fills>) -> Halted<Self> {
+        Interp::at_the_start(program, Shared::default(), Some(fills))
+    }
+
+    /// The same without an initial world, for whoever asks something of values alone: every state is `()`. To make the
+    /// world may need a hole that nothing fills yet.
+    pub fn without_a_world(program: &'p Checked, fills: Arc<Fills>) -> Self {
+        let mut it = Interp::before_the_start(program, Shared::default(), Some(fills));
+        it.world.states = vec![Value::Unit; it.prog.states.len()];
+        it.world.devices = Rc::new(it.prog.devices.iter().map(|d| zeros(it.prog, d)).collect());
+        it.handlers = vec![Vec::new(); it.prog.handlers.len()];
+        it
+    }
+
+    fn at_the_start(program: &'p Checked, shared: Shared, fills: Option<Arc<Fills>>) -> Halted<Self> {
+        let mut it = Interp::before_the_start(program, shared.clone(), fills);
         if !shared.starts(&mut it) {
             let started = it.started();
             shared.tell_begins(started.is_ok());
@@ -52,6 +51,47 @@ impl<'p> Interp<'p> {
             shared.tell_start(&it);
         }
         Ok(it)
+    }
+
+    fn before_the_start(program: &'p Checked, shared: Shared, fills: Option<Arc<Fills>>) -> Self {
+        let prog = &program.prog;
+        let queries = (0..).map(FnId).zip(&prog.fns).filter(|(_, f)| !f.access.is_empty()).map(|(f, _)| f);
+        Interp {
+            prog,
+            typed: &program.typed,
+            labels: &program.labels,
+            world: World::default(),
+            handlers: Vec::new(),
+            machine: Machine::default(),
+            constants: Constants::none_of(prog.consts.len(), shared),
+            fuel: Fuel::of(None),
+            depth_left: stack::depth_limit(),
+            shapes: Rc::new(Shapes::of(prog)),
+            itself: Name::new("self"),
+            nothing: Rc::default(),
+            rooms: Vec::new(),
+            operands: Vec::new(),
+            recall: None,
+            codes: None,
+            trees: 0,
+            slots: Vec::new(),
+            base: 0,
+            gave: Value::Unit,
+            runs_in_place: vec![OnceCell::new(); prog.lambdas.len()].into(),
+            extents: Extents::default(),
+            stands: prog.stands().into(),
+            caller: prog.states.iter().any(|s| !s.access.is_empty()).then(|| Name::new("by")),
+            queries: Rc::new(queries.map(|f| (f, prog.rows_asked(DeclRef::Fn(f)))).collect()),
+            record: None,
+            stopped: 0,
+            missed: None,
+            runs_all: false,
+            watch: None,
+            fills,
+            names: None,
+            memos: Vec::new(),
+            rings: Rc::new(Rings::of(prog)),
+        }
     }
 
     /// Whether the program has an initial world.
@@ -114,7 +154,7 @@ impl<'p> Interp<'p> {
             Ty::Map(..) => Some(Value::Map(Rc::new(BTreeMap::new()))),
             Ty::Set(_) => Some(Value::Set(Rc::new(BTreeSet::new()))),
             Ty::List(_) => Some(Value::list(Vec::new())),
-            Ty::Option(_) => Some(Value::Variant(self.prog.option_type, NONE_TAG, Rc::new(Vec::new()))),
+            Ty::Option(_) => Some(Value::Variant(self.prog.option_type, NONE_TAG, Rc::new([]))),
             Ty::Where(t, _) | Ty::Len(t, ..) | Ty::Replicated(t, _) | Ty::Atomic(t) => self.empty_of(t),
             Ty::Named(t, args) => match &self.prog.ty(*t).def {
                 TypeDef::Alias(a) => self.empty_of(&a.subst(args)),

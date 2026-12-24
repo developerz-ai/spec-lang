@@ -41,11 +41,10 @@ Every program is rules: a request, a game tick, an interrupt, a syscall, a tap, 
 ## Altitude is the form of the body
 
 ```slg
-@post(result > x) fn a(x: Int) -> Int;                            // declare: derived, or the build fails
-@post(result > x) fn b(x: Int) -> Int = x + 1;                    // define: an expression or a block
-@post(result > x) fn c(x: Int) -> Int = machine { return x + 1; } // machine: memory, layout, interrupts
-@post(result > x) fn d(x: Int) -> Int = foreign c "fast_inc";     // foreign: evidence starts at assumed
-@post(result > x) fn e(x: Int) -> Int = ?e;                       // hole: runs until reached, then Blocked
+@post(result > x) fn a(x: Int) -> Int = x + 1;                    // define: an expression or a block
+@post(result > x) fn b(x: Int) -> Int = machine { return x + 1; } // machine: memory, layout, interrupts
+@post(result > x) fn c(x: Int) -> Int = foreign c "fast_inc";     // foreign: evidence starts at assumed
+@post(result > x) fn d(x: Int) -> Int = ?d;                       // hole: runs until reached, then Blocked
 ```
 
 Callers never change when the body does.
@@ -55,22 +54,22 @@ Callers never change when the body does.
 | Note | Means |
 |---|---|
 | `@why("...")` | the reason; tracked to laws and tests, never itself "proven" |
-| `@pre(p)` `@post(p)` | caller's duty · promise; `result`, `old(x)` available in `@post`; a broken one stops the run, no `else` handles it |
+| `@pre(p)` `@post(p)` | of a `fn` or a `rule`: caller's duty · promise; `result`, `old(x)` available in `@post`; a broken one stops the run, no `else` handles it |
 | `@guard(p else Err)` | runtime refusal with a typed error, checked before the body; names bound by a pattern in it are usable in the body |
 | `@uses(store.write, clock.read)` | effects; inferred when private, written when `pub`. `seats[k].write` is the entry `k` alone, read before the rule: a write to another is refused, or stops where only the run can tell |
 | `@fails(Err, ...)` | errors the body can raise beyond its guards, the edges of a `flow` and `Missing` |
-| `@on(trigger)` | what calls it: an `event`, `tick(60Hz)`, `every(6h)`, or a library's trigger: `http.post("/x")`, `irq(5)` |
+| `@on(trigger)` | what calls it: an `event`, `tick(60Hz)`, `every(6h)`, or a library's trigger: `http.post("/x/{id}")`, whose `id` is a parameter, `irq(5)`. A `fn` or `query` answers what only asks: `http.get("/x")` |
 | `@within(limit)` `@alloc(none)` | time and memory budgets; `@within(0.5ms, per: 10_000)`: so many calls together |
 | `@cases(args -> value, ...)` | table test on a `fn` or parameterised `test` |
 | `@given(state -> value, handler, other_test)` | starting world of a test or a law; a test name starts from its end state |
-| `@retry(n, on: E, exhausted: rule)` `@idempotent(key)` | delivery policy; `exhausted` runs when the last try fails |
+| `@retry(n, on: E, exhausted: rule)` `@idempotent(key)` | delivery policy, `@retry` of a `task` alone; `exhausted` runs when the last try fails |
 | `@pii` `@secret` | labels on a type, state, field or parameter: a value keeps them, and goes only where they are written |
 | `@tenant(x)` | on a record: each is of whoever its field `x` names, and what is made of it goes to them alone. It filters nothing: a reply to `by` that may have a row of somebody else is an error, and the filter is the edit. Theirs is `x == by`, or the one field of that type in the caller's row, or `x in f(by)` with `of: f` |
 | `@access(p else Err)` | may this caller call at all: a Bool over `by` and the parameters, default `NotFound`. On a `state` of rows, or an entity: `@access(owner -> all, admin -> read)`; a row the caller may not write is `Missing`, one they may not read is in no answer of a `fn` with `@access`. Absent where someone can call in: **denied**. What it reads is not in `@uses`. Whether the call is legal now is a `@guard` |
 | `@edge(A -> B, via: rule, by: who, after: t)` | one legal move of a `flow`; any other fails `IllegalMove`; a self-move restarts `after`; `by` names a subject `fn` and adds to `@access` |
-| `@assume("reason")` | admits a claim unproven; always listed in reports |
+| `@assume("reason")` | on a `task`: its steps may be done twice, for a reason nobody proves; always listed in reports |
 | `@target(x)` | choose a backend |
-| `@memo` `@mmio` `@place` `@allows` | see below; `@allows` says where a new note may go: kinds, or `on` for a trigger |
+| `@memo` `@mmio` `@allows` | see below; `@allows` says where a new note may go: kinds, or `on` for a trigger |
 
 ## Data
 
@@ -116,7 +115,7 @@ rule pay(id: Id[Account], n: Cents) = {
 1. **A rule is atomic**: all its writes happen or none; a failure leaves the world unchanged. A store that cannot order it within its retry bound fails it with `Contended`. A rule called inside a rule joins it.
 2. Rules interleave; traces explore every order the triggers allow. A trace starts from `@given`, or from any world its types, flows and laws allow; a counterexample that starts where no rule can reach says so and offers the missing law.
 3. Guards run before the body, top to bottom. The first that fails gives the error; a failure while evaluating a guard's condition gives that guard's error. Names a guard pattern binds are in scope after it.
-   A failing call fails its caller and shows in `@fails`; `x else v` handles any failure of `x`, or the `none` of an `x` that cannot fail; `x else fail E` replaces the error; `match try_call(f) { Ok(v) => ...; Err(e) => ...; }` handles a failure here.
+   A failing call fails its caller and shows in `@fails`; `x else v` handles any failure of `x`, and its `none` where it has one, but for an item (`m[k]`, `xs.first`), which may be `none` itself; `x else fail E` replaces the error; `match try_call(f) { Ok(v) => ...; Err(e) => ...; }` handles a failure here.
 4. `by` is the caller; a test passes it as an ordinary argument. `@access` is required where someone can call in (http, client, agent tool), as `@access(true)` if there is no `by`. Timers, events, interrupts and the local user of a script have no caller. A direct call in a test checks it too.
 5. Replies may be omitted; `return;` leaves early.
 6. `@idempotent(key)`: same key and payload replays the first reply; same key, different payload is `fail KeyReused`. Decided after `@access` and before the guards.
@@ -238,8 +237,8 @@ A block's value is its `return`; there is no tail expression. A `return` in a st
 | Hardware place | `@mmio(0x4000_0000) layout Uart(...)`: every access kept, in order |
 | Waiting | no async or await; only a `task` waits, and a rule cannot call one: `all(a(), b())`, `race(a(), timeout(5s))`, which fails `Timeout` when the time ends first. A losing branch is cancelled, not undone: rules it committed stay |
 | Parallel | nothing: pure maps may run in any order, rules stay atomic, no locks. `Float` `sum` uses one fixed tree, `fold` runs left to right, the first failure in source order is the one reported |
-| Where it lives | `@place(client)`; a call across places can be `Unreachable`, and its reply needs a `task`. Atomic means within one place |
-| Copies | `state x: Replicated[T, causal]`; a stale read cannot feed a claim that needs a fresh one |
+| Where it lives | one place: a state is one, and atomic means within it. What crosses a network is a library's, can be `Unreachable`, and its reply needs a `task` |
+| Kept for later | `@place`, `Replicated`, a declaration without a body: not part of 1.0, and no name of a program ([020](../decisions/020-the-language-of-1-0-is-closed.md)) |
 
 ## Tests
 
@@ -346,4 +345,4 @@ A child named `this` is what the use declares; any other is `Taken.status`. A ty
 
 ## Names
 
-Language and CLI `spec-lang`, files `.slg`, code fence `slg`. Path is the module: `seats/core.slg` is `seats.core`. `use seats.core;` gives `core.hold`; `use seats.core.hold;` gives `hold`; `use web;` gives a library's kinds, notes and handlers. A `use`d name wins over a core one. A module owns its `state`: only its rules write it, in tests too. `use` has no cycles; an `event` breaks one. Only an `app` names targets and handlers and says which target a place is. The verbs: `view edit test diff story edges prove build land`.
+Language and CLI `spec-lang`, files `.slg`, code fence `slg`. Path is the module: `seats/core.slg` is `seats.core`, so each part of it is a name, `a_list.slg` and not `a-list.slg`. `use seats.core;` gives `core.hold`; `use seats.core.hold;` gives `hold`; `use web;` gives a library's kinds, notes and handlers. A `use`d name wins over a core one. A module owns its `state`: only its rules write it, in tests too. `use` has no cycles; an `event` breaks one. Only an `app` names targets and handlers and says which target a place is. The verbs: `view edit test diff story edges prove build land`.

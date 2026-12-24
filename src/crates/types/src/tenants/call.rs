@@ -8,7 +8,8 @@ use super::say::Mend;
 use super::term::{Fact, Moment, Term};
 use crate::ty::erase;
 use spec_lang_ir::{
-    Args, Callee, DeclRef, EventId, Expr, ExprKind, Field, FnId, Mode, OnType, Param, RuleId, StateId, TyArg, TypeDef,
+    Args, Callee, DeclRef, EngineOp, EventId, Expr, ExprKind, Field, FnId, Mode, OnType, Param, RuleId, StateId, TyArg,
+    TypeDef,
 };
 use spec_lang_syntax::Span;
 use std::collections::{BTreeMap, BTreeSet};
@@ -172,7 +173,9 @@ impl<'p> Walk<'_, 'p> {
         if !known.ends.is_empty() {
             self.halt(ends, at, "whether the call is refused");
         }
-        let needs: Vec<(Need, Flow)> = known.needs.iter().map(|(n, f)| (n.clone(), f.clone())).collect();
+        let mut needs: Vec<(Need, Flow)> = known.needs.iter().map(|(n, f)| (n.clone(), f.clone())).collect();
+        // One is said for each call: which one does not hang on where in the text the callee stands.
+        needs.sort_by(|(a, _), (b, _)| a.what.cmp(&b.what));
         for (need, flow) in needs {
             let flow = self.flow_of(flow, &vals, &given, &under);
             let sink = match &need.sink {
@@ -334,6 +337,11 @@ impl<'p> Walk<'_, 'p> {
                 if self.is_task {
                     self.write_down(&Writes { all: true, ..Writes::default() });
                 }
+                if p.handler(op.handler).ops[op.op as usize].native == Some(EngineOp::IdFresh) {
+                    let name = self.fresh();
+                    self.unused.insert(name);
+                    return Val { term: Some(Term::Local(name)), ..Val::default() };
+                }
                 Val::of(flow)
             }
             Callee::Variant(t, tag) => {
@@ -396,7 +404,10 @@ impl<'p> Walk<'_, 'p> {
     pub(super) fn emit(&mut self, event: EventId, args: &'p Args, at: Span) -> Val {
         let e = self.pass.p.event(event);
         let vals = self.sent(&e.params, args, &format!("the event `{}`", e.info.name));
-        for l in &e.listeners {
+        // Each runs by itself. Where two put the same away the first by its name is spoken of.
+        let mut listeners: Vec<_> = e.listeners.iter().collect();
+        listeners.sort_by_key(|l| self.pass.p.qualified(&self.pass.p.rule(l.rule).info));
+        for l in listeners {
             let given = l.args.iter().map(|i| i.map(|i| vals.get(i as usize).cloned().unwrap_or_default())).collect();
             self.elsewhere(|w| _ = w.run_of(DeclRef::Rule(l.rule), given, at));
         }

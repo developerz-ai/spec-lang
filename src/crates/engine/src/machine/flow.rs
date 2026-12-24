@@ -239,10 +239,10 @@ impl<'p> Interp<'p> {
         else {
             return Ok(());
         };
-        let to = Value::Variant(sum, edge.to, Rc::new(Vec::new()));
+        let to = Value::Variant(sum, edge.to, Rc::new([]));
         let mut args: Vec<Value> = match &place.path[..] {
             [] | [_] => place.path.clone(),
-            several => vec![Value::Tuple(Rc::new(several.to_vec()))],
+            several => vec![Value::Tuple(Rc::from(several))],
         };
         args.push(to.clone());
         let source = Source::Deadline { flow: stand.flow, stand: place.stand, edge: n };

@@ -163,6 +163,7 @@ impl Fx<'_> {
             | ExprKind::CallLambda { .. }
             | ExprKind::Effect { .. }
             | ExprKind::Step { .. }
+            | ExprKind::Await { .. }
             | ExprKind::Look { .. }
             | ExprKind::All { .. }
             | ExprKind::Race { .. }
@@ -198,7 +199,17 @@ impl Fx<'_> {
                 vec![assign(&ruby, &v)]
             }
             StmtKind::Assign { place, value } => self.assign(s.span, place, value)?,
-            StmtKind::Mutate { place, op, args } => self.mutate(s.span, place, *op, args)?,
+            StmtKind::Mutate { place, op, args, was } => {
+                let mut lines = Vec::new();
+                if let Some(was) = was {
+                    let read = self.expr(&was.read)?.s;
+                    let used = walk::locals(rest).read.contains(&was.name);
+                    let ruby = self.bind(&was.name, false, used);
+                    lines.push(assign(&ruby, &read));
+                }
+                lines.extend(self.mutate(s.span, place, *op, args)?);
+                lines
+            }
             StmtKind::Expr(e) => self.effect_lines(e)?,
             StmtKind::Return(None) => vec!["return".into()],
             StmtKind::Return(Some(e)) => {

@@ -1,0 +1,139 @@
+// names-bound-again pins: a name that a pattern binds can stand in a second pattern of the same body, where the first
+// one is out of scope. Each is what its own pattern matched, however often the body runs, and whatever stands between
+// them: a call that fails, a premise, an event.
+
+type Bad(y: Int);
+type Refused(why: Text);
+
+state n: Int = 0;
+state first: Option[Text] = none;
+state last: Option[Text] = none;
+state left: Option[Int] = none;
+
+@uses(n.write, last.write, left.write)
+rule add() = {
+  n = n + 1;
+  last = Some(if n > 14 then "late" else "early");
+  left = if n mod 2 == 0 then none else Some(0);
+}
+
+@uses(n.write, left.write)
+rule again(k: 6..=9) -> Int = {
+  left = Some(100);
+  let held = left.is(Some(y));
+  let found = if try_call(checked(k)).is(Err(Bad(y))) then y else 0;
+  n = if held then found else 0;
+  return found;
+}
+
+@uses(n.write)
+rule set(to: 0..=30) -> Int = {
+  n = to;
+  return to;
+}
+
+fn checked(k: Int) -> Int = {
+  if k > 5 { fail Bad(y: k); }
+  return k;
+}
+
+fn allowed(k: Int) -> Int = {
+  if k > 14 { fail Refused(why: "too many"); }
+  return k;
+}
+
+// In the `if` after a `let`.
+fn after_a_let(a: Option[Int], k: Int) -> Int = {
+  let b = a.is(Some(y));
+  if try_call(checked(k)).is(Err(Bad(y))) { return y; }
+  return if b then -1 else 0;
+}
+
+// In the other way of an `if`.
+fn in_an_else(a: Option[Int], k: Int) -> Int =
+  if a.is(Some(y)) then y else if try_call(checked(k)).is(Err(Bad(y))) then y else 0;
+
+fn in_a_function(k: Int) -> Int =
+  [Some(0), none]
+    .map(a => if a.is(Some(y)) then y else if try_call(checked(k)).is(Err(Bad(y))) then y else 0)
+    .max();
+
+fn reason(a: Option[Text], k: Int) -> Text =
+  if a.is(Some(why)) then why else if try_call(allowed(k)).is(Err(Refused(why))) then why else "";
+
+// On the right of an `or`, and once more behind it.
+fn either(a: Option[Int], b: Option[Int]) -> Int = {
+  if a.is(Some(y)) and y > 5 or b.is(Some(y)) and y > 7 { return 1; }
+  if b.is(Some(y)) { return y; }
+  return 0;
+}
+
+// In a condition of the function itself.
+@pre(
+  (if a.is(Some(y)) then y >= 0 else true)
+    and (try_call(checked(k)).is(Err(Bad(y))) implies y == k),
+)
+fn asked(a: Option[Int], k: Int) -> Int = k;
+
+@post(
+  (if a.is(Some(y)) then y >= 0 else true)
+    and (try_call(checked(k)).is(Err(Bad(y))) implies y == result),
+)
+fn promised(a: Option[Int], k: Int) -> Int = k;
+
+test by_hand = {
+  after_a_let(Some(0), k: 30) -> 30;
+  after_a_let(Some(0), k: 3) -> -1;
+  in_an_else(none, k: 30) -> 30;
+  in_an_else(Some(4), k: 30) -> 4;
+  in_a_function(8) -> 8;
+  reason(none, k: 21) -> "too many";
+  reason(Some("no"), k: 21) -> "no";
+  either(Some(6), b: none) -> 1;
+  either(Some(1), b: Some(3)) -> 3;
+  asked(Some(0), k: 9) -> 9;
+  promised(Some(0), k: 9) -> 9;
+}
+
+test in_a_rule(k: 6..=9) = {
+  again(k) -> k;
+  assert n == k;
+}
+
+law of_values(k: 0..=9999) =
+  after_a_let(Some(0), k: k) * 7 mod 97 != 20;
+
+law of_a_let(t: Trace[add]) =
+  t.states.all(after_a_let(Some(0), k: it.n) < 20);
+
+law of_an_else(t: Trace[add]) =
+  t.states.all(in_an_else(it.left, k: it.n) < 20);
+
+law of_a_function(t: Trace[add]) =
+  t.states.all(in_a_function(it.n) < 20);
+
+@given(first -> none)
+law of_a_text(t: Trace[add]) =
+  t.states.all(reason(it.first, k: it.n) != "too many");
+
+@given(first -> none)
+law of_a_premise(t: Trace[add]) =
+  t.steps.all(s => if s.after.first.is(Some(w)) then w == ""
+    else (s.after.last.is(Some(w)) implies w != "late"));
+
+@given(n -> 0)
+law of_an_event(t: Trace[set]) =
+  t.steps.all(s => if s.before.left.is(Some(k)) then k == 0
+    else (s.event.is(set(k)) implies k == s.after.n));
+
+@given(n -> 0)
+law of_an_event_that_is_wrong(t: Trace[set]) =
+  t.steps.all(s => if s.before.left.is(Some(k)) then k == 0
+    else (s.event.is(set(k)) implies k < 30));
+
+law of_conditions(t: Trace[add]) =
+  t.states.all(asked(Some(0), k: it.n) == promised(Some(0), k: it.n));
+
+@given(n -> 0)
+law of_both_ways(t: Trace[add]) =
+  t.states.all(either(Some(1), b: Some(it.n mod 8)) == it.n mod 8);

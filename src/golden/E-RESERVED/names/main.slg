@@ -1,0 +1,2 @@
+// Nobody gives a name to something else that a later version may give a meaning.
+type Replicated(n: Int); //~ E-RESERVED

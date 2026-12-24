@@ -87,7 +87,7 @@ impl Out<'_, '_> {
                 string_literal(property),
                 self.declared_value(&s.check),
                 labels(&s.info.labels),
-                if let StateRole::Ledger(_) = s.role { ", ledger: true" } else { "" },
+                if s.role == StateRole::Program { "" } else { ", ledger: true" },
             ));
         }
         let (info, lazy, world_type) = (self.rt_type("StateInfo"), self.rt("lazy"), self.rt("WorldType"));

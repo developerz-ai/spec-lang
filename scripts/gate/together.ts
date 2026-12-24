@@ -6,9 +6,10 @@ import { type Leg, nextest, type Tests } from "./legs.ts";
 
 export type Item = { name: string; legs: Leg[]; run: string[] };
 
-const filter = ({ crates, runtime }: Tests): string => {
+const filter = ({ crates, only, but }: Tests): string => {
   const all = `(${crates.map((c) => `package(spec-lang-${c})`).join(" | ")})`;
-  return runtime === undefined ? all : `(${all} & ${runtime ? "" : "not "}binary(runtime))`;
+  const which = only ? `binary(${only})` : but && `not binary(${but})`;
+  return which ? `(${all} & ${which})` : all;
 };
 
 /** A part of a leg is alone, for its machine has nothing else to do. */
@@ -36,9 +37,9 @@ export function soonest(items: Item[], atOnce: number, last: (leg: Leg) => numbe
 }
 
 /** `verbs::edges a_test`: whether that is one of the tests. */
-function has({ crates, runtime }: Tests, name: string): boolean {
+function has({ crates, only, but }: Tests, name: string): boolean {
   const [crate, program] = (name.split(" ")[0] as string).split("::");
-  return crates.includes(crate as string) && (runtime === undefined || runtime === (program === "runtime"));
+  return crates.includes(crate as string) && (only === undefined || program === only) && (but === undefined || program !== but);
 }
 
 /**

@@ -1,0 +1,12 @@
+// The names are those of one record, so that is what was meant.
+type Point(x: Int, y: Int);
+type Size(w: Int, h: Int);
+
+fn origin() -> Point = (x: 0, y: 0); //~ E-TYPE-ARITY
+fn part(xs: List[Int], a: Int, b: Int) -> List[Int] = xs[a:b]; //~ E-TYPE-ARITY
+fn at(grid: Map[(Int, Int), Int], x: Int, y: Int) -> Int = grid[x, y] else 0; //~ E-TYPE-ARITY
+
+state cells: Map[(Int, Int), Int];
+rule set(x: Int, y: Int) = {
+  cells[x, y] = 1; //~ E-TYPE-ARITY
+}

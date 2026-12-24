@@ -42,7 +42,7 @@ pub fn others_untouched(_m: &mut Machine, t: crate::machine::Trace, k: Int) -> R
         &t.steps,
         |s: &crate::machine::Step| -> R<bool> {
             Ok(
-                (match &s.event {
+                ((match &s.event {
                     crate::machine::Event::Done { no: x, .. } => *x,
                     crate::machine::Event::Reopen { no: x, .. } => *x,
                     crate::machine::Event::Rename { no: x, .. } => *x,
@@ -53,7 +53,7 @@ pub fn others_untouched(_m: &mut Machine, t: crate::machine::Trace, k: Int) -> R
                             rt::stop("E-TYPE-MISMATCH", "the event has no argument `no`"),
                         );
                     }
-                } == k)
+                }) == k)
                     || rt::list::map_get(&s.after.tasks, &k)
                         == rt::list::map_get(&s.before.tasks, &k),
             )
@@ -79,7 +79,7 @@ pub fn clear_keeps_every_open_task(
                     )?
                         && (rt::int::count(s.after.tasks.len())
                             == rt::int::count(
-                                rt::list::filter(
+                                rt::list::those(
                                         &s.before.tasks.values().cloned().collect::<Vec<_>>(),
                                         |it: &crate::todo::model::Task| -> R<bool> {
                                             Ok(it.status == crate::todo::model::Status::Open)

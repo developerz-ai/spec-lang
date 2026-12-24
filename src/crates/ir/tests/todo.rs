@@ -129,6 +129,6 @@ fn a_why_is_the_text_its_literal_stands_for() {
     let read = why(r#""a \"b\" \{c}\n\\ \u{e9}\t""#).unwrap_or_else(|f| panic!("{}", f.render()));
     assert_eq!(read.as_deref(), Some("a \"b\" {c}\n\\ \u{e9}\t"));
     // It is a constant: nothing is evaluated in it, and no escape is passed on unread.
-    assert_eq!(code(one("@why(\"{1}\")\nfn f() -> Int = 1;\n")), "E-UNSUPPORTED");
-    assert_eq!(code(one("@why(\"\\q\")\nfn f() -> Int = 1;\n")), "E-UNSUPPORTED");
+    assert_eq!(code(one("@why(\"{1}\")\nfn f() -> Int = 1;\n")), "E-NOTE-ARG");
+    assert_eq!(code(one("@why(\"\\q\")\nfn f() -> Int = 1;\n")), "E-PARSE-LEX");
 }

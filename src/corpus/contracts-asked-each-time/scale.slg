@@ -1,0 +1,40 @@
+// contracts-asked-each-time pins: a `@pre` and a `@post` are asked at every call, also of a function that has been called
+// often and in a law whose first traces keep them. What breaks here breaks for one weight of a hundred.
+
+state weighed: List[0..=99];
+
+rule weigh(grams: 0..=99) = {
+  weighed.push(grams);
+}
+
+@pre(grams != 71)
+fn price(grams: Int) -> Int = grams * 3;
+
+@post(result != 71)
+fn rounded(grams: Int) -> Int = grams;
+
+@pre(grams.clamp(0, 99) == grams)
+@post(result >= grams)
+fn wrapped(grams: Int) -> Int = {
+  let paper = 5;
+  return grams + paper;
+}
+
+fn total(all: List[Int]) -> Int = all.fold(0, (sum, grams) => sum + price(grams));
+
+law a_price_of_each(grams: 0..=99) =
+  price(grams) >= 0;
+
+law rounding_in_a_trace(t: Trace[weigh], grams: 0..=99) =
+  t.states.all(rounded(grams) >= it.weighed.size - 60);
+
+law a_total_of_all(t: Trace[weigh]) =
+  t.states.all(total(it.weighed) >= 0);
+
+law a_wrapping_is_heavier(t: Trace[weigh]) =
+  t.states.all(s => s.weighed.all(wrapped(it) > it));
+
+test one_after_the_other = {
+  for grams in 0..=70 { assert price(grams) == grams * 3 and rounded(grams) == grams; }
+  assert wrapped(0) == 5;
+}

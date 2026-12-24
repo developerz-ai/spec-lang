@@ -66,7 +66,7 @@ type Frame = Addr where self mod 4KiB == 0;
 // Texts
 const greeting: Text = "hi {user.name}, {xs.size + 1} \"new\"\n\t\\ \{ \u{1F600}";
 const day: Date = date"2026-11-24";
-const shape: Pattern = re"^a+\d{2}$";
+const shape: Pattern = re"a+\d{2}";
 const hook: Url = url"https://example.com/{id}";
 const magic: Bytes = b"\x7fELF";
 

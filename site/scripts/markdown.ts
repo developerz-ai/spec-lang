@@ -23,9 +23,12 @@ export type Rendered = { title: string; html: string; description: string; headi
 export type Around = {
   /** Every file that has a page. */
   pages: ReadonlySet<string>;
-  /** What the interpreter said of a program, and the fragment with which the playground opens it. */
-  programs: ReadonlyMap<string, { verdict: Verdict; fragment: string }>;
+  programs: ReadonlyMap<string, Known>;
 };
+
+/** What the interpreter said of the program a fence shows, whether lines of it are left out there, and the fragment with
+ * which the playground opens the whole of it. */
+export type Known = { verdict: Exclude<Verdict, { is: "part" }>; isCut: boolean; fragment: string };
 
 /** Text that no heading, code or table holds, up to this many characters, says what a page is about. */
 const DESCRIPTION = 200;
@@ -105,27 +108,33 @@ function program(source: string, language: string | undefined, from: string, { p
     return mark ? `<span class="marked">${line}</span>\n<span class="mark">${toHtml(mark)}</span>` : line;
   });
   const block = `<pre tabindex="0"><code>${lines.join("\n")}</code></pre>`;
-  if (!known || known.verdict.is === "part") return `<figure class="source">${block}</figure>\n`;
-  return `<figure class="source">${block}<figcaption>${says(known.verdict, link(from, "play/") + known.fragment)}</figcaption></figure>\n`;
+  if (!known) return `<figure class="source">${block}</figure>\n`;
+  return `<figure class="source">${block}<figcaption>${says(known, from)}</figcaption></figure>\n`;
 }
 
+/** What the toolchain says, with its names as code. */
+const message = (text: string): string => toHtml(text).replace(/`([^`]+)`/g, "<code>$1</code>");
+
 /** What became of a program when the site was built. */
-export function says(verdict: Verdict, open: string): string {
-  const play = `<a href="${toHtml(open)}">Open it in the playground</a>`;
+export function says({ verdict, isCut, fragment }: Known, from: string): string {
+  const runs = isCut ? "Runs, with lines around it that are not shown here" : "Runs";
+  const play = `<a href="${toHtml(link(from, "play/") + fragment)}">Open ${isCut ? "all of it" : "it"} in the playground</a>`;
   switch (verdict.is) {
     case "runs": {
       const { checks } = verdict;
       const pass = checks === 0 ? "" : checks === 1 ? " Its check passes." : ` Its ${checks} checks pass.`;
-      return `<span class="sign good">✓</span> Runs.${pass} ${play}`;
+      return `<span class="sign good">✓</span> ${runs}.${pass} ${play}`;
     }
     case "red": {
       const names = verdict.broken.map((name) => `<code>${toHtml(name)}</code>`).join(", ");
-      return `<span class="sign bad">✗</span> Runs, and ${names} ${verdict.broken.length === 1 ? "does" : "do"} not hold. ${play}`;
+      return `<span class="sign bad">✗</span> ${runs}. ${names} ${verdict.broken.length === 1 ? "does" : "do"} not hold. ${play}`;
+    }
+    case "wrong": {
+      const code = `<a href="${link(from, `errors/${verdict.code}`)}"><code class="whole">${verdict.code}</code></a>`;
+      return `<span class="sign bad">✗</span> Here to show a mistake, ${code}: ${message(verdict.why)}. ${play}`;
     }
     case "refused":
-      return `<span class="sign">–</span> The design; the toolchain does not run it yet: ${toHtml(verdict.why)}`;
-    case "part":
-      return `<span class="sign">–</span> A part of a program: ${toHtml(verdict.why)}`;
+      return `<span class="sign">–</span> The design; the toolchain does not run it yet: ${message(verdict.why)}`;
   }
 }
 

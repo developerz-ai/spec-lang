@@ -1,0 +1,14 @@
+parse   ok       
+check   error    2 errors
+  error[E-STATE-FOREIGN]: state main.heard is written only by rules of main
+    --> <dir>/main.slg:10:22-10:27  in main.Quiet
+     |
+  10 |   bell.ring(text) -> heard.push(text); //~ E-STATE-FOREIGN
+     |                      ^^^^^
+     = a pretend stands for what is outside of the program: what it remembers is its own, `(kept: mut Int = 0)`
+  error[E-STATE-FOREIGN]: state main.heard is written only by rules of main
+    --> <dir>/main.slg:15:5-15:10  in main.Kept stmt[0]
+     |
+  15 |     heard.push(text); //~ E-STATE-FOREIGN
+     |     ^^^^^
+     = a pretend stands for what is outside of the program: what it remembers is its own, `(kept: mut Int = 0)`

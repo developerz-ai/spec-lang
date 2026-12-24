@@ -8,6 +8,10 @@
 // `spec-lang test` makes up two hundred sequences of up to forty calls and looks for one that breaks the
 // law. That it found none is no proof, and the report says so: `sampled`.
 //
+// The sequences begin where the program begins, or in any world that its types and laws allow. `@given(..)`
+// before a law begins them all in one world, and finds nothing that begins elsewhere: a test by its name
+// gives the one it ends in.
+//
 // Try: take the `@guard` away, and test again.
 
 type Person = Ana | Bob | Cleo;
@@ -25,6 +29,10 @@ rule free_cup(who: Person) = {
 
 law no_card_below_nothing(t: Trace[buy | free_cup]) =
   t.states.all(w => w.cards.values.all(n => n >= 0));
+
+@given(ten_stamps_are_a_cup)
+law nobody_loses_the_card(t: Trace[buy | free_cup]) =
+  t.states.all(w => Ana in w.cards);
 
 @given(cards -> Map(Ana -> 11))
 test ten_stamps_are_a_cup = {

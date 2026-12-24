@@ -20,7 +20,8 @@ const BUDGET: u32 = 400;
 
 /// The smallest case found that breaks the law as `runs` do, cut where it breaks it.
 pub(super) fn shrink(ctx: &Ctx<'_>, law: &Law<'_>, runs: Runs, others: &Others, broke: Break) -> (Runs, Break) {
-    let mut s = Shrinker { ctx, law, others, best: runs.cut(broke.at), broke, stops: false, budget: BUDGET };
+    let begins = begins(ctx);
+    let mut s = Shrinker { ctx, law, others, begins, best: runs.cut(broke.at), broke, stops: false, budget: BUDGET };
     s.shrink();
     (s.best, s.broke)
 }
@@ -28,16 +29,23 @@ pub(super) fn shrink(ctx: &Ctx<'_>, law: &Law<'_>, runs: Runs, others: &Others, 
 /// The smallest run found that stops with the same error at the same place as `run`, which `d` stopped.
 pub(super) fn shrink_stopped(ctx: &Ctx<'_>, law: &Law<'_>, run: TraceRun, d: Diag) -> (TraceRun, Diag) {
     let (others, broke) = (Others::new(), Break { at: run.steps.len(), how: How::Stopped(d.clone()) });
-    let mut s = Shrinker { ctx, law, others: &others, best: Runs::One(run), broke, stops: true, budget: BUDGET };
+    let (best, begins) = (Runs::One(run), begins(ctx));
+    let mut s = Shrinker { ctx, law, others: &others, begins, best, broke, stops: true, budget: BUDGET };
     s.shrink();
     let d = s.broke.how.stopped().unwrap_or(d);
     (s.best.first().clone(), d)
+}
+
+/// The states as the program begins.
+fn begins(ctx: &Ctx<'_>) -> Vec<Value> {
+    ctx.interp().map(|it| it.world.states.clone()).unwrap_or_default()
 }
 
 struct Shrinker<'a, 'c, 'p> {
     ctx: &'a Ctx<'c>,
     law: &'a Law<'p>,
     others: &'a Others,
+    begins: Vec<Value>,
     best: Runs,
     broke: Break,
     /// It is no law that breaks: the run stops on its way.
@@ -182,7 +190,8 @@ impl Shrinker<'_, '_, '_> {
         changed
     }
 
-    /// A smaller start world, when it was drawn, that is still lawful.
+    /// A smaller start world, when it was drawn, that is still lawful. A state that can be as the program begins is so:
+    /// what differs then is what the law breaks on, and where nothing does, no reader has to ask how one gets there.
     fn shrink_start(&mut self) -> bool {
         let mut changed = false;
         while self.shrink_state() {
@@ -195,7 +204,11 @@ impl Shrinker<'_, '_, '_> {
         let script = self.script();
         let Start::Drawn(start) = &script.start else { return false };
         for (i, state) in self.ctx.prog.states.iter().enumerate() {
-            for c in candidates(&start.states[i], self.ctx.fits.tables()) {
+            let begins = self.begins.get(i);
+            if begins == Some(&start.states[i]) {
+                continue;
+            }
+            for c in begins.cloned().into_iter().chain(candidates(&start.states[i], self.ctx.fits.tables())) {
                 if !self.spend() {
                     return false;
                 }
@@ -204,8 +217,10 @@ impl Shrinker<'_, '_, '_> {
                 }
                 let mut world = start.clone();
                 world.states[i] = c;
-                let lawful =
-                    !matches!(admits(self.ctx, self.law, &world, &mut Rng::new(0)), Ok(Admitted::No(_)) | Err(_));
+                let lawful = !matches!(
+                    admits(self.ctx, &self.law.starts_under, Some(self.law.id), &world, &mut Rng::new(0)),
+                    Ok(Admitted::No(_)) | Err(_)
+                );
                 if lawful && self.keep(&Script { start: Start::Drawn(world), ..script.clone() }) {
                     return true;
                 }

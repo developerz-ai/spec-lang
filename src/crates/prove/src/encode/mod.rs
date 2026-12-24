@@ -14,6 +14,7 @@
 //! |---|---|
 //! | `expr.rs` `pattern.rs` | expressions; patterns |
 //! | `stmt.rs` `place.rs` | statements and loops; writes |
+//! | `writes.rs` | which places a piece may write that is not followed step by step |
 //! | `call.rs` | calls of functions and rules, unfolded; `@pre` and `@post` |
 //! | `law.rs` | a step of a trace, and what a law says of it |
 //! | `types.rs` | that a value is of a declared type |
@@ -29,6 +30,7 @@ mod place;
 mod prim;
 mod stmt;
 mod types;
+mod writes;
 
 use crate::claim::{Claim, End, Kind};
 use crate::sorts::Sorts;
@@ -46,7 +48,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 /// The version of the encoding, part of every `proven` row as `encode@VERSION`.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 4;
 
 /// How many calls may be unfolded for one declaration.
 const UNFOLD: u32 = 400;
@@ -184,7 +186,7 @@ pub enum Since {
     Always,
     /// On a run that is not ended before here: a check that somebody else answers for has passed.
     Here,
-    /// On every run of a machine, whose memory has an end. Only for [`Kind::Fits`].
+    /// On every run of a machine, whose memory has an end. Only for [`Kind::Fits`] and [`Kind::Room`].
     Machine,
 }
 
@@ -219,6 +221,8 @@ pub struct Encoder<'l> {
     under: Vec<TermId>,
     /// What is being unfolded around here.
     calls: Vec<Callee>,
+    /// Who called the rule whose body this is; `None` in the declaration that is looked at.
+    caller: Option<call::By>,
     /// Whose defaults are worked out around here.
     defaults: Vec<Callee>,
     /// Whose contracts are.
@@ -237,9 +241,18 @@ pub struct Encoder<'l> {
     names: BTreeMap<String, u32>,
     /// The declaration that is looked at.
     decl: String,
+    stated: Stated,
+    /// What each rule may write, once somebody asked.
+    writes: BTreeMap<RuleId, BTreeSet<StateId>>,
+    /// Whether a function gives the same in the same world, once somebody asked.
+    the_same: BTreeMap<FnId, bool>,
+}
+
+/// What was said of values and their types. Its facts are in the log, once.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Stated {
     conforming: BTreeMap<(TermId, DTy), TermId>,
     unfolded_types: BTreeSet<(TermId, TypeId)>,
-    writes: BTreeMap<RuleId, BTreeSet<StateId>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -286,6 +299,7 @@ impl<'l> Encoder<'l> {
             path: Vec::new(),
             under: Vec::new(),
             calls: Vec::new(),
+            caller: None,
             defaults: Vec::new(),
             asking: Vec::new(),
             unfolded: 0,
@@ -296,10 +310,20 @@ impl<'l> Encoder<'l> {
             unknowns: 0,
             names: BTreeMap::new(),
             decl: decl.to_string(),
-            conforming: BTreeMap::new(),
-            unfolded_types: BTreeSet::new(),
+            stated: Stated::default(),
             writes: BTreeMap::new(),
+            the_same: BTreeMap::new(),
         })
+    }
+
+    /// What was stated up to here.
+    pub(crate) fn stated(&self) -> Stated {
+        self.stated.clone()
+    }
+
+    /// Goes on as if no more was stated: the facts of anything else are written again where they are needed.
+    pub(crate) fn state_again(&mut self, from: &Stated) {
+        self.stated.clone_from(from);
     }
 
     /// The claims of a function, for any arguments of its types in any world of its types.
@@ -436,9 +460,9 @@ impl<'l> Encoder<'l> {
     fn claim(&mut self, fl: &Flow<'l>, goal: TermId, kind: Kind, span: Span, end: End, name: &str) -> R<()> {
         let path = self.here(fl)?;
         if let Some(asked) = &mut self.asked {
-            if !kind.promised() {
-                self.elsewhere.push(end);
-            } else if goal != Terms::TRUE {
+            // A run may be stopped inside of what is asked, and not where the answer is owed.
+            self.elsewhere.push(end);
+            if kind.stops_a_call() && goal != Terms::TRUE {
                 let term = self.terms.implies(path, goal)?;
                 asked.push(term);
             }

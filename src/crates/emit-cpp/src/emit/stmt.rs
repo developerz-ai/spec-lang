@@ -1,7 +1,8 @@
 //! Statements, places, and bodies that end by giving a value.
 
 use super::expr::{needs_statements, refers, stands};
-use super::{Code, Declared, Fx, prims};
+use super::prims::{self, Helper};
+use super::{Code, Declared, Fx};
 use crate::names::string_literal;
 use spec_lang_lir::facts::Effects;
 use spec_lang_lir::node::*;
@@ -112,7 +113,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                 }
             }
             StmtKind::Assign { place, value } => self.assign(place, value, out),
-            StmtKind::Mutate { place, op, args } => self.mutate(place, *op, args, out),
+            StmtKind::Mutate { place, op, args, was } => self.mutate(place, *op, args, was.as_deref(), out),
             StmtKind::Expr(e) => match &e.kind {
                 ExprKind::Match { scrutinee, arms } => self.match_(scrutinee, arms, out, Ret::Void, false),
                 ExprKind::Block(b) if !walk::returns(&b.stmts) => {
@@ -152,7 +153,10 @@ impl<'g, 'a> Fx<'g, 'a> {
                 }
                 self.push_scope();
                 let Declared { mark: unused, name, .. } = self.declare(var);
-                let _ = writeln!(out, "for ({unused}const auto& {name} : {items}) {{");
+                // A `std::vector<bool>` that has no place gives stand-ins for its items, which are no `bool`.
+                let of_bools = matches!(iter.ty.bare(), LTy::List(of) if *of.bare() == LTy::Bool);
+                let item = if of_bools { "const bool" } else { "const auto&" };
+                let _ = writeln!(out, "for ({unused}{item} {name} : {items}) {{");
                 self.nested(body, out, ret);
                 self.pop_scope();
                 out.push_str("}\n");
@@ -266,7 +270,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                 PlaceStep::Field { ty, index } => self.g.field(&at, *ty, None, *index),
                 PlaceStep::ArrayIndex(_) => format!("rt::item({at}, {})", keys.next().map_or("", String::as_str)),
                 PlaceStep::MapKey(_) | PlaceStep::ListIndex(_) => {
-                    format!("rt::at({at}, {})", keys.next().map_or("", String::as_str))
+                    format!("rt::slot({at}, {})", keys.next().map_or("", String::as_str))
                 }
             };
         }
@@ -345,10 +349,12 @@ impl<'g, 'a> Fx<'g, 'a> {
             None
         };
         let (v, mut key_codes) = match &named {
-            Some(name) => (format!("std::move({name})"), self.siblings(&keys, "key", &then, &Effects::default(), out)),
+            Some(name) => {
+                (format!("std::move({name})"), self.siblings(&keys, None, "key", &then, &Effects::default(), out))
+            }
             None => {
                 let parts: Vec<&Expr> = std::iter::once(value).chain(keys.iter().copied()).collect();
-                let mut codes = self.siblings(&parts, "value", &then, &Effects::default(), out);
+                let mut codes = self.siblings(&parts, None, "value", &then, &Effects::default(), out);
                 (codes.remove(0).at(2), codes)
             }
         };
@@ -386,10 +392,13 @@ impl<'g, 'a> Fx<'g, 'a> {
     }
 
     /// The arguments, then the keys, the primitive in place, `conform`, the claims around it.
-    fn mutate(&mut self, p: &Place, op: Prim, args: &[Expr], out: &mut String) {
+    fn mutate(&mut self, p: &Place, op: Prim, args: &[Expr], was: Option<&Was>, out: &mut String) {
+        let (args, order) = prims::taken(op, args);
         let keys: Vec<&Expr> = walk::keys(p).collect();
         let parts: Vec<&Expr> = args.iter().chain(keys.iter().copied()).collect();
-        let mut codes = self.siblings(&parts, "arg", &Self::finding(p), &Effects::default(), out);
+        // The place itself is the first argument.
+        let lent = prims::lent(Helper::Op(op)).and_then(|i| i.checked_sub(1));
+        let mut codes = self.siblings(&parts, lent, "arg", &Self::finding(p), &Effects::default(), out);
         let mut key_codes = codes.split_off(args.len());
         let checked = p.asks().filter(|c| self.g.checks(c));
         let is_state = matches!(p.root, PlaceRoot::State(_));
@@ -399,12 +408,12 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
         let root = self.root(p);
         let at = self.walk_place(&root, &p.path, &texts(&key_codes));
-        let all = texts(&codes).join(", ");
+        let all = texts(&codes).into_iter().chain(order.map(str::to_string)).collect::<Vec<_>>().join(", ");
         let write = match in_place {
             Some(method) if is_state => {
                 format!("{}.{method}({}, {all});", self.ctx(self.span), self.state_place(&root, &p.path, &key_codes))
             }
-            Some(method @ ("insert" | "erase")) => format!("{at}.{method}({all});"),
+            Some(method) if order.is_some() || matches!(method, "insert" | "erase") => format!("{at}.{method}({all});"),
             Some(method) => format!("rt::{method}({at}, {all});"),
             None => {
                 let mut operands = vec![Code::atom(at.clone())];
@@ -418,7 +427,13 @@ impl<'g, 'a> Fx<'g, 'a> {
                 }
             }
         };
-        let _ = writeln!(out, "{write}");
+        match was {
+            Some(was) => {
+                let Declared { mark, name, .. } = self.declare(&was.name);
+                let _ = writeln!(out, "{mark}const auto {name} = {write}");
+            }
+            None => _ = writeln!(out, "{write}"),
+        }
         if let Some(c) = checked {
             let mut at = at;
             if !keys.is_empty() {

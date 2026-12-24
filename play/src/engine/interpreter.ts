@@ -1,6 +1,6 @@
 // The interpreter: the WebAssembly module of src/crates/play behind typed calls. The boundary is that crate's `boundary.rs`.
 
-import type { Break, Fix, Opened, Ran, Replay, Source } from "./protocol.ts";
+import type { Break, Fix, Opened, Ran, Replay, Source, Tried } from "./protocol.ts";
 
 type Exports = {
   memory: WebAssembly.Memory;
@@ -11,6 +11,7 @@ type Exports = {
   play_replay(unit: number): number;
   play_mends(unit: number): number;
   play_breaks(): number;
+  play_try(edit: number): number;
 };
 
 export class Interpreter {
@@ -51,9 +52,14 @@ export class Interpreter {
     return this.#answer(this.#wasm.play_mends(unit));
   }
 
-  /** Every small wrong edit after which the program still loads. */
+  /** Every small wrong edit, untried. */
   breaks(): Break[] {
     return this.#answer(this.#wasm.play_breaks());
+  }
+
+  /** What comes of one of them, by its number. */
+  tried(edit: number): Tried {
+    return this.#answer(this.#wasm.play_try(edit));
   }
 
   #answer<T>(length: number): T {

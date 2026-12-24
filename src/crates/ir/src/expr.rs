@@ -10,7 +10,7 @@
 use crate::date::Date;
 use crate::ids::*;
 use crate::name::Name;
-use crate::num::{Dim, Num, Suffix, Word};
+use crate::num::{Num, Suffix, Word};
 use crate::patterns::Regex;
 use crate::ty::{Ty, TyArg};
 use spec_lang_syntax::Span;
@@ -69,8 +69,6 @@ pub enum ExprKind {
     Int(i128),
     /// Any other number: `0.5`, `10ms`, `4KiB`, `19.99USD`, `1u64`.
     Num(Num),
-    /// `9.81[m/s^2]`, `(k)[m]`: a unit put on a number.
-    Quant(Box<Expr>, Dim),
     /// A text with escapes processed and no interpolation.
     Text(String),
     /// `"a {x} b"`.
@@ -177,12 +175,10 @@ pub enum ExprKind {
         then: Box<Expr>,
         els: Box<Expr>,
     },
-    /// `value else fallback`: a failure of `value` gives `fallback`; when
-    /// `unwrap_option`, a `none` does too and `Some(v)` gives `v`.
+    /// `value else fallback`: a failure of `value` gives `fallback`. Whether a `none` does too, the types say.
     Else {
         value: Box<Expr>,
         fallback: Box<Expr>,
-        unwrap_option: bool,
     },
     Fail(Failure),
     Match {
@@ -301,6 +297,18 @@ pub enum Order {
     Acquire,
     Release,
     Seq,
+}
+
+impl Order {
+    /// As a program writes it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Order::Relaxed => "relaxed",
+            Order::Acquire => "acquire",
+            Order::Release => "release",
+            Order::Seq => "seq",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

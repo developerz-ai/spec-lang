@@ -23,6 +23,8 @@ pub trait Program: Clone + Debug + 'static {
     type Typed: Clone + Debug + Default + 'static;
     /// How many sets of labels a place may have: 1 where nothing has one, else 4 (`draw.rs`).
     const SETS: usize = 1;
+    /// Whether it has a device (`registers`).
+    const DEVICES: bool = false;
     /// What puts one write back, one variant per way the program writes (`undo.rs`).
     type Undo: Clone + Debug;
 
@@ -52,10 +54,17 @@ pub trait Program: Clone + Debug + 'static {
     fn random_world(&mut self, draw: &mut Draw<'_, Self>, whole: bool) -> R<Self::World>;
     /// A call of rule number `rule` with arguments drawn from its parameters' types.
     fn random_event(&mut self, draw: &mut Draw<'_, Self>, rule: usize) -> R<Self::Event>;
+    /// What the devices have changed by the time of a drawn call: of each register that can be read, every other time, any
+    /// word.
+    fn registers(&mut self, _draw: &mut Draw<'_, Self>) -> R<()> {
+        Ok(())
+    }
     /// Whether there is a call of rule number `rule` here: one that hands on owned values wants as many.
     fn may_call(&self, _rule: usize) -> bool {
         true
     }
+    /// The number of the rule that a call is of.
+    fn rule_of(event: &Self::Event) -> usize;
     /// The call as one step from outside: its value or its refusal.
     fn call(&mut self, event: &Self::Event) -> R<Result<Self::Out, Failure>>;
     /// Makes a call that a trace drew; `None` where nobody may make it (`contract.rs`).
@@ -114,8 +123,9 @@ pub type Body<P> = Box<dyn FnOnce(&mut P) -> R<()>>;
 /// beside it, an empty one where the law compares no two.
 pub type LawBody<P> = Box<dyn Fn(&mut P, TraceOf<P>, TraceOf<P>) -> R<bool>>;
 
-/// Two runs that begin where a machine stands, of a law, of that many calls, in a world of that seed (`pair.rs`).
-pub type Compares<P> = fn(P, &mut Rng, &LawDecl<P>, u32, u64) -> Result<Runs<P>, Note>;
+/// Two runs that begin where a machine stands, of a law by its number, of so many choices, in a world of that seed
+/// (`pair.rs`).
+pub type Compares<P> = fn(P, &mut Rng, usize, u32, u64) -> Result<Runs<P>, Note>;
 
 /// The traces of a law, by its number, in which something is planned to go wrong (`faults.rs`).
 pub type Planned<P> = fn(&Laws<'_, P>, usize) -> Vec<Follow<P>>;

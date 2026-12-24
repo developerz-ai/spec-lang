@@ -91,7 +91,7 @@ impl Interp<'_> {
         let one = |(_, field, v): &(DeviceId, u32, Value)| {
             let name = fields.get(*field as usize).map_or("", |f| f.name.as_str());
             let number = if let Value::Word(_, n) = v { Value::Int(*n) } else { v.clone() };
-            Value::Tuple(Rc::new(vec![Value::Text(name.into()), number]))
+            Value::Tuple(Rc::new([Value::Text(name.into()), number]))
         };
         Ok(Value::list(written.map(one).collect()))
     }
@@ -100,14 +100,14 @@ impl Interp<'_> {
     pub(super) fn registers(&self, device: DeviceId, span: Span) -> Halted<Value> {
         let registers = self.world.devices.get(device.index()).cloned();
         let registers = registers.ok_or_else(|| runtime(span, "no such device"))?;
-        Ok(Value::Record(self.prog.device(device).ty, Rc::new(registers)))
+        Ok(Value::Record(self.prog.device(device).ty, Rc::from(registers)))
     }
 
     /// Set the registers of a device from its side, which is no access.
     pub(super) fn set_registers(&mut self, device: DeviceId, to: Value, span: Span) -> Halted<()> {
         match (to, Rc::make_mut(&mut self.world.devices).get_mut(device.index())) {
             (Value::Record(_, fields), Some(registers)) => {
-                *registers = (*fields).clone();
+                *registers = fields.to_vec();
                 Ok(())
             }
             _ => Err(runtime(span, "no such device")),

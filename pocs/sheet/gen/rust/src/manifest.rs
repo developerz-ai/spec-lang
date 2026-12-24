@@ -5,7 +5,7 @@ use crate::machine::Machine;
 use crate::machine::World;
 use crate::rt::data::{AsData, Data, Shape, Ty};
 use crate::rt::app::{
-    App, AppParam, Decl, Note, NoteArg, NoteValue, Param, Read, Rule, State,
+    App, AppParam, Decl, Hidden, Note, NoteArg, NoteValue, Param, Read, Rule, State,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -64,8 +64,8 @@ impl AsData for crate::sheet::book::Change {
             return None;
         }
         Some(crate::sheet::book::Change {
-            was: AsData::from_data(d.field("was")?)?,
-            now: AsData::from_data(d.field("now")?)?,
+            was: AsData::from_data(d.field_at(0, "was")?)?,
+            now: AsData::from_data(d.field_at(1, "now")?)?,
         })
     }
 }
@@ -85,7 +85,7 @@ impl AsData for crate::sheet::book::Move {
         match *name {
             "Do" => {
                 Some(crate::sheet::book::Move::Do {
-                    step: AsData::from_data(d.field("step")?)?,
+                    step: AsData::from_data(d.field_at(0, "step")?)?,
                 })
             }
             "Back" => Some(crate::sheet::book::Move::Back),
@@ -97,17 +97,24 @@ impl AsData for crate::sheet::book::Move {
 
 impl AsData for crate::sheet::cell::Cell {
     fn to_data(&self) -> Data {
-        Data::Record(vec![("row", self.row.to_data()), ("col", self.col.to_data())])
+        Data::Record(
+            vec![
+                ("row", Int::from(self.row).to_data()),
+                ("col", Int::from(self.col).to_data()),
+            ],
+        )
     }
     fn from_data(d: &Data) -> Option<Self> {
         if !matches!(d, Data::Record(_)) {
             return None;
         }
         Some(crate::sheet::cell::Cell {
-            row: AsData::from_data(d.field("row")?)
-                .filter(|v: &Int| crate::conform::row_no(v).unwrap_or(false))?,
-            col: AsData::from_data(d.field("col")?)
-                .filter(|v: &Int| crate::conform::col_no(v).unwrap_or(false))?,
+            row: AsData::from_data(d.field_at(0, "row")?)
+                .filter(|v: &Int| crate::conform::row_no(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            col: AsData::from_data(d.field_at(1, "col")?)
+                .filter(|v: &Int| crate::conform::col_no(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
         })
     }
 }
@@ -116,10 +123,10 @@ impl AsData for crate::sheet::cell::Block {
     fn to_data(&self) -> Data {
         Data::Record(
             vec![
-                ("top", self.top.to_data()),
-                ("left", self.left.to_data()),
-                ("bottom", self.bottom.to_data()),
-                ("right", self.right.to_data()),
+                ("top", Int::from(self.top).to_data()),
+                ("left", Int::from(self.left).to_data()),
+                ("bottom", Int::from(self.bottom).to_data()),
+                ("right", Int::from(self.right).to_data()),
             ],
         )
     }
@@ -128,14 +135,18 @@ impl AsData for crate::sheet::cell::Block {
             return None;
         }
         Some(crate::sheet::cell::Block {
-            top: AsData::from_data(d.field("top")?)
-                .filter(|v: &Int| crate::conform::row_no(v).unwrap_or(false))?,
-            left: AsData::from_data(d.field("left")?)
-                .filter(|v: &Int| crate::conform::col_no(v).unwrap_or(false))?,
-            bottom: AsData::from_data(d.field("bottom")?)
-                .filter(|v: &Int| crate::conform::row_no(v).unwrap_or(false))?,
-            right: AsData::from_data(d.field("right")?)
-                .filter(|v: &Int| crate::conform::col_no(v).unwrap_or(false))?,
+            top: AsData::from_data(d.field_at(0, "top")?)
+                .filter(|v: &Int| crate::conform::row_no(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            left: AsData::from_data(d.field_at(1, "left")?)
+                .filter(|v: &Int| crate::conform::col_no(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            bottom: AsData::from_data(d.field_at(2, "bottom")?)
+                .filter(|v: &Int| crate::conform::row_no(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            right: AsData::from_data(d.field_at(3, "right")?)
+                .filter(|v: &Int| crate::conform::col_no(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
         })
     }
 }
@@ -156,13 +167,13 @@ impl AsData for crate::sheet::cell::Line {
         match *name {
             "Row" => {
                 Some(crate::sheet::cell::Line::Row {
-                    row: AsData::from_data(d.field("row")?)
+                    row: AsData::from_data(d.field_at(0, "row")?)
                         .filter(|v: &Int| crate::conform::row_no(v).unwrap_or(false))?,
                 })
             }
             "Col" => {
                 Some(crate::sheet::cell::Line::Col {
-                    col: AsData::from_data(d.field("col")?)
+                    col: AsData::from_data(d.field_at(0, "col")?)
                         .filter(|v: &Int| crate::conform::col_no(v).unwrap_or(false))?,
                 })
             }
@@ -196,27 +207,27 @@ impl AsData for crate::sheet::content::Content {
         match *name {
             "Figure" => {
                 Some(crate::sheet::content::Content::Figure {
-                    is: AsData::from_data(d.field("is")?)?,
+                    is: AsData::from_data(d.field_at(0, "is")?)?,
                 })
             }
             "Words" => {
                 Some(crate::sheet::content::Content::Words {
-                    is: AsData::from_data(d.field("is")?)?,
+                    is: AsData::from_data(d.field_at(0, "is")?)?,
                 })
             }
             "Answer" => {
                 Some(crate::sheet::content::Content::Answer {
-                    is: AsData::from_data(d.field("is")?)?,
+                    is: AsData::from_data(d.field_at(0, "is")?)?,
                 })
             }
             "Formula" => {
                 Some(crate::sheet::content::Content::Formula {
-                    is: AsData::from_data(d.field("is")?)?,
+                    is: AsData::from_data(d.field_at(0, "is")?)?,
                 })
             }
             "Unread" => {
                 Some(crate::sheet::content::Content::Unread {
-                    typed: AsData::from_data(d.field("typed")?)?,
+                    typed: AsData::from_data(d.field_at(0, "typed")?)?,
                 })
             }
             _ => None,
@@ -324,13 +335,13 @@ impl AsData for crate::sheet::formula::Op {
         match *name {
             "Reckon" => {
                 Some(crate::sheet::formula::Op::Reckon {
-                    by: AsData::from_data(d.field("by")?)?,
+                    by: AsData::from_data(d.field_at(0, "by")?)?,
                 })
             }
             "Join" => Some(crate::sheet::formula::Op::Join),
             "Compare" => {
                 Some(crate::sheet::formula::Op::Compare {
-                    by: AsData::from_data(d.field("by")?)?,
+                    by: AsData::from_data(d.field_at(0, "by")?)?,
                 })
             }
             _ => None,
@@ -369,8 +380,8 @@ impl AsData for crate::sheet::formula::Ref {
     fn to_data(&self) -> Data {
         Data::Record(
             vec![
-                ("row", self.row.to_data()),
-                ("col", self.col.to_data()),
+                ("row", Int::from(self.row).to_data()),
+                ("col", Int::from(self.col).to_data()),
                 ("row_fixed", self.row_fixed.to_data()),
                 ("col_fixed", self.col_fixed.to_data()),
             ],
@@ -381,12 +392,14 @@ impl AsData for crate::sheet::formula::Ref {
             return None;
         }
         Some(crate::sheet::formula::Ref {
-            row: AsData::from_data(d.field("row")?)
-                .filter(|v: &Int| crate::conform::row_no(v).unwrap_or(false))?,
-            col: AsData::from_data(d.field("col")?)
-                .filter(|v: &Int| crate::conform::col_no(v).unwrap_or(false))?,
-            row_fixed: AsData::from_data(d.field("row_fixed")?)?,
-            col_fixed: AsData::from_data(d.field("col_fixed")?)?,
+            row: AsData::from_data(d.field_at(0, "row")?)
+                .filter(|v: &Int| crate::conform::row_no(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            col: AsData::from_data(d.field_at(1, "col")?)
+                .filter(|v: &Int| crate::conform::col_no(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            row_fixed: AsData::from_data(d.field_at(2, "row_fixed")?)?,
+            col_fixed: AsData::from_data(d.field_at(3, "col_fixed")?)?,
         })
     }
 }
@@ -400,8 +413,8 @@ impl AsData for crate::sheet::formula::Corners {
             return None;
         }
         Some(crate::sheet::formula::Corners {
-            from: AsData::from_data(d.field("from")?)?,
-            to: AsData::from_data(d.field("to")?)?,
+            from: AsData::from_data(d.field_at(0, "from")?)?,
+            to: AsData::from_data(d.field_at(1, "to")?)?,
         })
     }
 }
@@ -465,7 +478,7 @@ impl AsData for crate::sheet::formula::Expr {
         match *name {
             "Amount" => {
                 Some(crate::sheet::formula::Expr::Amount {
-                    is: AsData::from_data(d.field("is")?)
+                    is: AsData::from_data(d.field_at(0, "is")?)
                         .filter(|v: &crate::sheet::number::Literal| {
                             crate::conform::unsigned(v).unwrap_or(false)
                         })?,
@@ -473,27 +486,27 @@ impl AsData for crate::sheet::formula::Expr {
             }
             "Quote" => {
                 Some(crate::sheet::formula::Expr::Quote {
-                    text: AsData::from_data(d.field("text")?)?,
+                    text: AsData::from_data(d.field_at(0, "text")?)?,
                 })
             }
             "Truth" => {
                 Some(crate::sheet::formula::Expr::Truth {
-                    on: AsData::from_data(d.field("on")?)?,
+                    on: AsData::from_data(d.field_at(0, "on")?)?,
                 })
             }
             "Fault" => {
                 Some(crate::sheet::formula::Expr::Fault {
-                    code: AsData::from_data(d.field("code")?)?,
+                    code: AsData::from_data(d.field_at(0, "code")?)?,
                 })
             }
             "At" => {
                 Some(crate::sheet::formula::Expr::At {
-                    cell: AsData::from_data(d.field("cell")?)?,
+                    cell: AsData::from_data(d.field_at(0, "cell")?)?,
                 })
             }
             "Many" => {
                 Some(crate::sheet::formula::Expr::Many {
-                    area: AsData::from_data(d.field("area")?)
+                    area: AsData::from_data(d.field_at(0, "area")?)
                         .filter(|v: &crate::sheet::formula::Corners| {
                             crate::conform::area(v).unwrap_or(false)
                         })?,
@@ -501,39 +514,39 @@ impl AsData for crate::sheet::formula::Expr {
             }
             "Negated" => {
                 Some(crate::sheet::formula::Expr::Negated {
-                    of: AsData::from_data(d.field("of")?)?,
+                    of: AsData::from_data(d.field_at(0, "of")?)?,
                 })
             }
             "Percent" => {
                 Some(crate::sheet::formula::Expr::Percent {
-                    of: AsData::from_data(d.field("of")?)?,
+                    of: AsData::from_data(d.field_at(0, "of")?)?,
                 })
             }
             "Two" => {
                 Some(crate::sheet::formula::Expr::Two {
-                    op: AsData::from_data(d.field("op")?)?,
-                    left: AsData::from_data(d.field("left")?)?,
-                    right: AsData::from_data(d.field("right")?)?,
+                    op: AsData::from_data(d.field_at(0, "op")?)?,
+                    left: AsData::from_data(d.field_at(1, "left")?)?,
+                    right: AsData::from_data(d.field_at(2, "right")?)?,
                 })
             }
             "Call" => {
                 Some(crate::sheet::formula::Expr::Call {
-                    func: AsData::from_data(d.field("func")?)?,
-                    args: AsData::from_data(d.field("args")?)?,
+                    func: AsData::from_data(d.field_at(0, "func")?)?,
+                    args: AsData::from_data(d.field_at(1, "args")?)?,
                 })
             }
             "Unknown" => {
                 Some(crate::sheet::formula::Expr::Unknown {
-                    name: AsData::from_data(d.field("name")?)
+                    name: AsData::from_data(d.field_at(0, "name")?)
                         .filter(|v: &String| {
                             crate::conform::stranger(v).unwrap_or(false)
                         })?,
-                    args: AsData::from_data(d.field("args")?)?,
+                    args: AsData::from_data(d.field_at(1, "args")?)?,
                 })
             }
             "Named" => {
                 Some(crate::sheet::formula::Expr::Named {
-                    name: AsData::from_data(d.field("name")?)
+                    name: AsData::from_data(d.field_at(0, "name")?)
                         .filter(|v: &String| crate::conform::name(v).unwrap_or(false))?,
                 })
             }
@@ -544,17 +557,24 @@ impl AsData for crate::sheet::formula::Expr {
 
 impl AsData for crate::sheet::number::Number {
     fn to_data(&self) -> Data {
-        Data::Record(vec![("top", self.top.to_data()), ("under", self.under.to_data())])
+        Data::Record(
+            vec![
+                ("top", Int::from(self.top).to_data()),
+                ("under", Int::from(self.under).to_data()),
+            ],
+        )
     }
     fn from_data(d: &Data) -> Option<Self> {
         if !matches!(d, Data::Record(_)) {
             return None;
         }
         Some(crate::sheet::number::Number {
-            top: AsData::from_data(d.field("top")?)
-                .filter(|v: &Int| crate::conform::top(v).unwrap_or(false))?,
-            under: AsData::from_data(d.field("under")?)
-                .filter(|v: &Int| crate::conform::under(v).unwrap_or(false))?,
+            top: AsData::from_data(d.field_at(0, "top")?)
+                .filter(|v: &Int| crate::conform::top(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            under: AsData::from_data(d.field_at(1, "under")?)
+                .filter(|v: &Int| crate::conform::under(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
         })
     }
 }
@@ -562,7 +582,10 @@ impl AsData for crate::sheet::number::Number {
 impl AsData for crate::sheet::number::Literal {
     fn to_data(&self) -> Data {
         Data::Record(
-            vec![("digits", self.digits.to_data()), ("places", self.places.to_data())],
+            vec![
+                ("digits", Int::from(self.digits).to_data()),
+                ("places", Int::from(self.places).to_data()),
+            ],
         )
     }
     fn from_data(d: &Data) -> Option<Self> {
@@ -570,13 +593,15 @@ impl AsData for crate::sheet::number::Literal {
             return None;
         }
         Some(crate::sheet::number::Literal {
-            digits: AsData::from_data(d.field("digits")?)
+            digits: AsData::from_data(d.field_at(0, "digits")?)
                 .filter(|v: &Int| {
                     crate::conform::range_minus999999999999999999_999999999999999999(v)
                         .unwrap_or(false)
-                })?,
-            places: AsData::from_data(d.field("places")?)
-                .filter(|v: &Int| crate::conform::range_0_18(v).unwrap_or(false))?,
+                })
+                .and_then(|v| i64::try_from(v).ok())?,
+            places: AsData::from_data(d.field_at(1, "places")?)
+                .filter(|v: &Int| crate::conform::range_0_18(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
         })
     }
 }
@@ -600,13 +625,13 @@ impl AsData for crate::sheet::value::Trouble {
         match *name {
             "Known" => {
                 Some(crate::sheet::value::Trouble::Known {
-                    code: AsData::from_data(d.field("code")?)?,
+                    code: AsData::from_data(d.field_at(0, "code")?)?,
                 })
             }
             "Unreadable" => Some(crate::sheet::value::Trouble::Unreadable),
             "Circle" => {
                 Some(crate::sheet::value::Trouble::Circle {
-                    through: AsData::from_data(d.field("through")?)?,
+                    through: AsData::from_data(d.field_at(0, "through")?)?,
                 })
             }
             _ => None,
@@ -638,22 +663,22 @@ impl AsData for crate::sheet::value::Value {
             "Empty" => Some(crate::sheet::value::Value::Empty),
             "Num" => {
                 Some(crate::sheet::value::Value::Num {
-                    is: AsData::from_data(d.field("is")?)?,
+                    is: AsData::from_data(d.field_at(0, "is")?)?,
                 })
             }
             "Str" => {
                 Some(crate::sheet::value::Value::Str {
-                    is: AsData::from_data(d.field("is")?)?,
+                    is: AsData::from_data(d.field_at(0, "is")?)?,
                 })
             }
             "Flag" => {
                 Some(crate::sheet::value::Value::Flag {
-                    is: AsData::from_data(d.field("is")?)?,
+                    is: AsData::from_data(d.field_at(0, "is")?)?,
                 })
             }
             "Bad" => {
                 Some(crate::sheet::value::Value::Bad {
-                    is: AsData::from_data(d.field("is")?)?,
+                    is: AsData::from_data(d.field_at(0, "is")?)?,
                 })
             }
             _ => None,
@@ -714,6 +739,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "settle",
             qualified: "sheet.book.settle",
+            why: Some(
+                "works out the changed cells and everything that reads them, however far, each after all it reads; what is left then goes in a circle, and what only reads a circle comes after it",
+            ),
             params: &[
                 Param {
                     name: "changed",
@@ -730,6 +758,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "go",
             qualified: "sheet.book.go",
+            why: Some(
+                "the one place where a cell changes. A step says what it finds, so one made for another sheet is refused. A formula is found by each block it reads, one cell or many: a block is kept whole, with its empty cells, because one of those may be filled later",
+            ),
             params: &[
                 Param {
                     name: "move",
@@ -752,6 +783,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "put",
             qualified: "sheet.book.put",
+            why: Some("one cell is typed into; typing nothing empties it"),
             params: &[
                 Param {
                     name: "at",
@@ -779,6 +811,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "open",
             qualified: "sheet.book.open",
+            why: Some(
+                "everything goes and a table comes, from A1 on, in one step: a file is opened",
+            ),
             params: &[
                 Param {
                     name: "rows",
@@ -801,6 +836,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "insert",
             qualified: "sheet.book.insert",
+            why: Some(
+                "an empty line comes before this one, and formulas go on reading the cells they read",
+            ),
             params: &[
                 Param {
                     name: "line",
@@ -823,6 +861,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "delete",
             qualified: "sheet.book.delete",
+            why: Some(
+                "a line goes with what is in it; a formula that read a cell of it says so",
+            ),
             params: &[
                 Param {
                     name: "line",
@@ -845,6 +886,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "undo",
             qualified: "sheet.book.undo",
+            why: Some(
+                "the last edit is taken back; what it changed is worked out like any other edit",
+            ),
             params: &[],
             result: &TY_UNIT,
             triggers: &[],
@@ -861,6 +905,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "redo",
             qualified: "sheet.book.redo",
+            why: Some("the last edit that was taken back is done again"),
             params: &[],
             result: &TY_UNIT,
             triggers: &[],
@@ -877,6 +922,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "run",
             qualified: "sheet.command.run",
+            why: Some(
+                "a CSV file in, a word for each edit, a CSV file out: what the cells show, or with `typed` as the last word what was typed into them. A formula as a word asks what it is worth then and there, and when one is asked only the answers come out, a line each",
+            ),
             params: &[
                 Param {
                     name: "input",
@@ -938,6 +986,7 @@ pub static APP: App<Machine> = App {
             ty: &TY_LIST_EDIT,
         },
     ],
+    hidden: Hidden { world: false, calls: &[] },
     reads: &[
         Read {
             library: "pipe",
@@ -946,6 +995,7 @@ pub static APP: App<Machine> = App {
             read: |m| Ok(crate::machine::out_text(m)?.to_data()),
         },
     ],
+    answers: None,
     world_data,
     data_world,
 };
@@ -953,6 +1003,7 @@ pub static APP: App<Machine> = App {
 /// `Set[Cell]`.
 pub static TY_SET_CELL: Ty = Ty {
     name: "Set[Cell]",
+    wanted: "Set[Cell]",
     shape: Shape::Set(&TY_CELL),
     range: None,
     admits: |d| rt::data::admits::<BTreeSet<crate::sheet::cell::Cell>>(d, |_| true),
@@ -961,6 +1012,7 @@ pub static TY_SET_CELL: Ty = Ty {
 /// `Cell`.
 pub static TY_CELL: Ty = Ty {
     name: "Cell",
+    wanted: "Cell",
     shape: Shape::Record(&[("row", &TY_ROW_NO), ("col", &TY_COL_NO)]),
     range: None,
     admits: |d| rt::data::admits::<crate::sheet::cell::Cell>(d, |_| true),
@@ -969,6 +1021,7 @@ pub static TY_CELL: Ty = Ty {
 /// `RowNo`.
 pub static TY_ROW_NO: Ty = Ty {
     name: "RowNo",
+    wanted: "1..=10000",
     shape: Shape::Int,
     range: Some((1, 10000)),
     admits: |d| rt::data::admits::<
@@ -979,6 +1032,7 @@ pub static TY_ROW_NO: Ty = Ty {
 /// `ColNo`.
 pub static TY_COL_NO: Ty = Ty {
     name: "ColNo",
+    wanted: "1..=702",
     shape: Shape::Int,
     range: Some((1, 702)),
     admits: |d| rt::data::admits::<
@@ -989,6 +1043,7 @@ pub static TY_COL_NO: Ty = Ty {
 /// `()`.
 pub static TY_UNIT: Ty = Ty {
     name: "()",
+    wanted: "()",
     shape: Shape::Unit,
     range: None,
     admits: |d| rt::data::admits::<()>(d, |_| true),
@@ -997,6 +1052,7 @@ pub static TY_UNIT: Ty = Ty {
 /// `Move`.
 pub static TY_MOVE: Ty = Ty {
     name: "Move",
+    wanted: "Move",
     shape: Shape::Sum(&[("Do", &[("step", &TY_EDIT)]), ("Back", &[]), ("Again", &[])]),
     range: None,
     admits: |d| rt::data::admits::<crate::sheet::book::Move>(d, |_| true),
@@ -1005,6 +1061,7 @@ pub static TY_MOVE: Ty = Ty {
 /// `Edit`.
 pub static TY_EDIT: Ty = Ty {
     name: "Edit",
+    wanted: "Map[Cell, Change]",
     shape: Shape::Map(&TY_CELL, &TY_CHANGE),
     range: None,
     admits: |d| rt::data::admits::<
@@ -1015,6 +1072,7 @@ pub static TY_EDIT: Ty = Ty {
 /// `Change`.
 pub static TY_CHANGE: Ty = Ty {
     name: "Change",
+    wanted: "Change",
     shape: Shape::Record(&[("was", &TY_OPTION_CONTENT), ("now", &TY_OPTION_CONTENT)]),
     range: None,
     admits: |d| rt::data::admits::<crate::sheet::book::Change>(d, |_| true),
@@ -1023,6 +1081,7 @@ pub static TY_CHANGE: Ty = Ty {
 /// `Option[Content]`.
 pub static TY_OPTION_CONTENT: Ty = Ty {
     name: "Option[Content]",
+    wanted: "Option[Content]",
     shape: Shape::Option(&TY_CONTENT),
     range: None,
     admits: |d| rt::data::admits::<Opt<crate::sheet::content::Content>>(d, |_| true),
@@ -1031,6 +1090,7 @@ pub static TY_OPTION_CONTENT: Ty = Ty {
 /// `Content`.
 pub static TY_CONTENT: Ty = Ty {
     name: "Content",
+    wanted: "Content",
     shape: Shape::Sum(
         &[
             ("Figure", &[("is", &TY_LITERAL)]),
@@ -1047,6 +1107,7 @@ pub static TY_CONTENT: Ty = Ty {
 /// `Literal`.
 pub static TY_LITERAL: Ty = Ty {
     name: "Literal",
+    wanted: "Literal",
     shape: Shape::Record(
         &[
             ("digits", &TY_RANGE_MINUS999999999999999999_999999999999999999),
@@ -1060,6 +1121,7 @@ pub static TY_LITERAL: Ty = Ty {
 /// `-999999999999999999..=999999999999999999`.
 pub static TY_RANGE_MINUS999999999999999999_999999999999999999: Ty = Ty {
     name: "-999999999999999999..=999999999999999999",
+    wanted: "-999999999999999999..=999999999999999999",
     shape: Shape::Int,
     range: Some((-999999999999999999_i128, 999999999999999999_i128)),
     admits: |d| rt::data::admits::<
@@ -1076,6 +1138,7 @@ pub static TY_RANGE_MINUS999999999999999999_999999999999999999: Ty = Ty {
 /// `0..=18`.
 pub static TY_RANGE_0_18: Ty = Ty {
     name: "0..=18",
+    wanted: "0..=18",
     shape: Shape::Int,
     range: Some((0, 18)),
     admits: |d| rt::data::admits::<
@@ -1086,6 +1149,7 @@ pub static TY_RANGE_0_18: Ty = Ty {
 /// `Text`.
 pub static TY_TEXT: Ty = Ty {
     name: "Text",
+    wanted: "Text",
     shape: Shape::Text,
     range: None,
     admits: |d| rt::data::admits::<String>(d, |_| true),
@@ -1094,6 +1158,7 @@ pub static TY_TEXT: Ty = Ty {
 /// `Bool`.
 pub static TY_BOOL: Ty = Ty {
     name: "Bool",
+    wanted: "Bool",
     shape: Shape::Bool,
     range: None,
     admits: |d| rt::data::admits::<bool>(d, |_| true),
@@ -1102,6 +1167,7 @@ pub static TY_BOOL: Ty = Ty {
 /// `Expr`.
 pub static TY_EXPR: Ty = Ty {
     name: "Expr",
+    wanted: "Expr",
     shape: Shape::Sum(
         &[
             ("Amount", &[("is", &TY_UNSIGNED)]),
@@ -1125,6 +1191,7 @@ pub static TY_EXPR: Ty = Ty {
 /// `Unsigned`.
 pub static TY_UNSIGNED: Ty = Ty {
     name: "Unsigned",
+    wanted: "Literal where self.digits >= 0",
     shape: Shape::Record(
         &[
             ("digits", &TY_RANGE_MINUS999999999999999999_999999999999999999),
@@ -1140,6 +1207,7 @@ pub static TY_UNSIGNED: Ty = Ty {
 /// `Code`.
 pub static TY_CODE: Ty = Ty {
     name: "Code",
+    wanted: "DivZero | NoValue | NoRef | NoName | NoNumber | NotThere",
     shape: Shape::Sum(
         &[
             ("DivZero", &[]),
@@ -1157,6 +1225,7 @@ pub static TY_CODE: Ty = Ty {
 /// `Ref`.
 pub static TY_REF: Ty = Ty {
     name: "Ref",
+    wanted: "Ref",
     shape: Shape::Record(
         &[
             ("row", &TY_ROW_NO),
@@ -1172,6 +1241,7 @@ pub static TY_REF: Ty = Ty {
 /// `Area`.
 pub static TY_AREA: Ty = Ty {
     name: "Area",
+    wanted: "Corners where in_order(self)",
     shape: Shape::Record(&[("from", &TY_REF), ("to", &TY_REF)]),
     range: None,
     admits: |d| rt::data::admits::<
@@ -1182,6 +1252,7 @@ pub static TY_AREA: Ty = Ty {
 /// `Op`.
 pub static TY_OP: Ty = Ty {
     name: "Op",
+    wanted: "Op",
     shape: Shape::Sum(
         &[
             ("Reckon", &[("by", &TY_RECKONING)]),
@@ -1196,6 +1267,7 @@ pub static TY_OP: Ty = Ty {
 /// `Reckoning`.
 pub static TY_RECKONING: Ty = Ty {
     name: "Reckoning",
+    wanted: "Power | Times | Over | Plus | Minus",
     shape: Shape::Sum(
         &[("Power", &[]), ("Times", &[]), ("Over", &[]), ("Plus", &[]), ("Minus", &[])],
     ),
@@ -1206,6 +1278,7 @@ pub static TY_RECKONING: Ty = Ty {
 /// `Comparing`.
 pub static TY_COMPARING: Ty = Ty {
     name: "Comparing",
+    wanted: "Same | Differs | Less | AtMost | More | AtLeast",
     shape: Shape::Sum(
         &[
             ("Same", &[]),
@@ -1223,6 +1296,7 @@ pub static TY_COMPARING: Ty = Ty {
 /// `Func`.
 pub static TY_FUNC: Ty = Ty {
     name: "Func",
+    wanted: "Sum | Min | Max | Count | Average | Round | If",
     shape: Shape::Sum(
         &[
             ("Sum", &[]),
@@ -1241,6 +1315,7 @@ pub static TY_FUNC: Ty = Ty {
 /// `List[Expr]`.
 pub static TY_LIST_EXPR: Ty = Ty {
     name: "List[Expr]",
+    wanted: "List[Expr]",
     shape: Shape::List(&TY_EXPR),
     range: None,
     admits: |d| rt::data::admits::<Vec<crate::sheet::formula::Expr>>(d, |_| true),
@@ -1249,6 +1324,7 @@ pub static TY_LIST_EXPR: Ty = Ty {
 /// `Stranger`.
 pub static TY_STRANGER: Ty = Ty {
     name: "Stranger",
+    wanted: "Text where is_stranger(self)",
     shape: Shape::Text,
     range: None,
     admits: |d| rt::data::admits::<
@@ -1259,6 +1335,7 @@ pub static TY_STRANGER: Ty = Ty {
 /// `Name`.
 pub static TY_NAME: Ty = Ty {
     name: "Name",
+    wanted: "Text where is_name(self)",
     shape: Shape::Text,
     range: None,
     admits: |d| rt::data::admits::<
@@ -1269,6 +1346,7 @@ pub static TY_NAME: Ty = Ty {
 /// `List[List[Text]]`.
 pub static TY_LIST_LIST_TEXT: Ty = Ty {
     name: "List[List[Text]]",
+    wanted: "List[List[Text]]",
     shape: Shape::List(&TY_LIST_TEXT),
     range: None,
     admits: |d| rt::data::admits::<Vec<Vec<String>>>(d, |_| true),
@@ -1277,6 +1355,7 @@ pub static TY_LIST_LIST_TEXT: Ty = Ty {
 /// `List[Text]`.
 pub static TY_LIST_TEXT: Ty = Ty {
     name: "List[Text]",
+    wanted: "List[Text]",
     shape: Shape::List(&TY_TEXT),
     range: None,
     admits: |d| rt::data::admits::<Vec<String>>(d, |_| true),
@@ -1285,6 +1364,7 @@ pub static TY_LIST_TEXT: Ty = Ty {
 /// `Line`.
 pub static TY_LINE: Ty = Ty {
     name: "Line",
+    wanted: "Line",
     shape: Shape::Sum(
         &[("Row", &[("row", &TY_ROW_NO)]), ("Col", &[("col", &TY_COL_NO)])],
     ),
@@ -1295,6 +1375,7 @@ pub static TY_LINE: Ty = Ty {
 /// `Map[Cell, Content]`.
 pub static TY_MAP_CELL_CONTENT: Ty = Ty {
     name: "Map[Cell, Content]",
+    wanted: "Map[Cell, Content]",
     shape: Shape::Map(&TY_CELL, &TY_CONTENT),
     range: None,
     admits: |d| rt::data::admits::<
@@ -1305,6 +1386,7 @@ pub static TY_MAP_CELL_CONTENT: Ty = Ty {
 /// `Map[Cell, Value]`.
 pub static TY_MAP_CELL_VALUE: Ty = Ty {
     name: "Map[Cell, Value]",
+    wanted: "Map[Cell, Value]",
     shape: Shape::Map(&TY_CELL, &TY_VALUE),
     range: None,
     admits: |d| rt::data::admits::<
@@ -1315,6 +1397,7 @@ pub static TY_MAP_CELL_VALUE: Ty = Ty {
 /// `Value`.
 pub static TY_VALUE: Ty = Ty {
     name: "Value",
+    wanted: "Value",
     shape: Shape::Sum(
         &[
             ("Empty", &[]),
@@ -1331,6 +1414,7 @@ pub static TY_VALUE: Ty = Ty {
 /// `Number`.
 pub static TY_NUMBER: Ty = Ty {
     name: "Number",
+    wanted: "Number",
     shape: Shape::Record(&[("top", &TY_TOP), ("under", &TY_UNDER)]),
     range: None,
     admits: |d| rt::data::admits::<crate::sheet::number::Number>(d, |_| true),
@@ -1339,6 +1423,7 @@ pub static TY_NUMBER: Ty = Ty {
 /// `Top`.
 pub static TY_TOP: Ty = Ty {
     name: "Top",
+    wanted: "-1000000000000000000..=1000000000000000000",
     shape: Shape::Int,
     range: Some((-1000000000000000000_i128, 1000000000000000000_i128)),
     admits: |d| rt::data::admits::<Int>(d, |v| crate::conform::top(v).unwrap_or(false)),
@@ -1347,6 +1432,7 @@ pub static TY_TOP: Ty = Ty {
 /// `Under`.
 pub static TY_UNDER: Ty = Ty {
     name: "Under",
+    wanted: "1..=1000000000000000000",
     shape: Shape::Int,
     range: Some((1, 1000000000000000000_i128)),
     admits: |d| rt::data::admits::<Int>(d, |v| crate::conform::under(v).unwrap_or(false)),
@@ -1355,6 +1441,7 @@ pub static TY_UNDER: Ty = Ty {
 /// `Trouble`.
 pub static TY_TROUBLE: Ty = Ty {
     name: "Trouble",
+    wanted: "Trouble",
     shape: Shape::Sum(
         &[
             ("Known", &[("code", &TY_CODE)]),
@@ -1369,6 +1456,7 @@ pub static TY_TROUBLE: Ty = Ty {
 /// `List[Cell]`.
 pub static TY_LIST_CELL: Ty = Ty {
     name: "List[Cell]",
+    wanted: "List[Cell]",
     shape: Shape::List(&TY_CELL),
     range: None,
     admits: |d| rt::data::admits::<Vec<crate::sheet::cell::Cell>>(d, |_| true),
@@ -1377,6 +1465,7 @@ pub static TY_LIST_CELL: Ty = Ty {
 /// `Map[Block, Set[Cell]]`.
 pub static TY_MAP_BLOCK_SET_CELL: Ty = Ty {
     name: "Map[Block, Set[Cell]]",
+    wanted: "Map[Block, Set[Cell]]",
     shape: Shape::Map(&TY_BLOCK, &TY_SET_CELL),
     range: None,
     admits: |d| rt::data::admits::<
@@ -1387,6 +1476,7 @@ pub static TY_MAP_BLOCK_SET_CELL: Ty = Ty {
 /// `Block`.
 pub static TY_BLOCK: Ty = Ty {
     name: "Block",
+    wanted: "Block",
     shape: Shape::Record(
         &[
             ("top", &TY_ROW_NO),
@@ -1402,6 +1492,7 @@ pub static TY_BLOCK: Ty = Ty {
 /// `List[Edit]`.
 pub static TY_LIST_EDIT: Ty = Ty {
     name: "List[Edit]",
+    wanted: "List[Map[Cell, Change]]",
     shape: Shape::List(&TY_EDIT),
     range: None,
     admits: |d| rt::data::admits::<

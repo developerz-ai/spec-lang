@@ -1,16 +1,22 @@
 //! Choices as expressions: `and`, `or`, `implies`, `else`, `is`, `match`, and a block used as a value.
 
 use super::expr::conditional;
-use super::pattern::{is_tested, reads_subject, takes_the_rest};
+use super::pattern::{reads_subject, takes_the_rest};
 use super::{Code, Sink, all_of, prec};
 use spec_lang_emit::Text;
-use spec_lang_lir::node::{Arm, Block, Expr, ExprKind, Logic, Pat, PatStep, Stmt, StmtKind};
+use spec_lang_lir::node::{Arm, Block, Expr, ExprKind, Logic, Pat, PatStep, PathStep, Stmt, StmtKind};
 use spec_lang_lir::{LTy, Prim, walk};
 
 impl Code<'_, '_, '_> {
     pub(super) fn logic(&mut self, op: Logic, left: &Expr, right: &Expr) -> Text {
         let l = if op == Logic::Implies { self.negation(left) } else { self.expr(left) };
-        let r = self.under(left, op != Logic::Or, |c| c.expr(right));
+        // What never runs is not printed, as in an `if`: the left side may have come to a literal by its parts.
+        match (op, l.s.as_str()) {
+            (Logic::And, "true") | (Logic::Or | Logic::Implies, "false") => return self.expr(right),
+            (Logic::And, "false") | (Logic::Or | Logic::Implies, "true") => return l,
+            _ => {}
+        }
+        let r = self.under(left, op != Logic::Or, |c| c.condition(right));
         // `a && b || c` is parenthesised, as a reader wants it.
         let or = |l: String| Text::new(format!("{l} || {}", r.at(prec::AND + 1)), prec::OR);
         match op {
@@ -48,7 +54,7 @@ impl Code<'_, '_, '_> {
     }
 
     pub(super) fn is(&mut self, value: &Expr, pat: &Pat) -> Text {
-        let tested = is_tested(pat);
+        let tested = !pat.takes_all();
         // Every value is of the pattern: one that is there already is not even read.
         if !tested && root_of(value).is_some() {
             return all_of(Vec::new());
@@ -74,7 +80,7 @@ impl Code<'_, '_, '_> {
     }
 
     /// The text of a value that can be read again for nothing: a local, a state, or a field of one.
-    fn settled(&mut self, e: &Expr) -> Option<String> {
+    pub(super) fn settled(&mut self, e: &Expr) -> Option<String> {
         root_of(e).map(|_| self.expr(e).s).filter(|text| !self.is_narrowed(text))
     }
 
@@ -96,7 +102,7 @@ impl Code<'_, '_, '_> {
                     return c.match_arms("", &scrutinee.ty, arms, Sink::Return);
                 }
                 let value = c.unknown(scrutinee).s;
-                let subject = c.hold("subject", &value, None);
+                let subject = c.hold_subject(&value, &scrutinee.ty);
                 c.match_arms(&subject, &scrutinee.ty, arms, Sink::Return);
             });
         };
@@ -125,9 +131,13 @@ impl Code<'_, '_, '_> {
     }
 
     /// Whether what the arms bind can be read from the subject's path for as long as an arm runs: no arm writes the
-    /// subject, and none makes a function that would read a binding after something else wrote it.
+    /// subject, and none makes a function that would read a binding after something else wrote it, or where TypeScript has
+    /// forgotten of which variant the part is that it stands in.
     pub(super) fn stays(&self, scrutinee: &Expr, arms: &[Arm]) -> bool {
         let Some(root) = root_of(scrutinee) else { return false };
+        if arms.iter().any(|arm| is_forgotten(scrutinee, arm)) {
+            return false;
+        }
         let facts = &self.out.plan.facts;
         let fixed = match &root.kind {
             ExprKind::Local(n) => self.locals.lookup(n).is_some_and(|l| !l.data),
@@ -153,6 +163,36 @@ fn root_of(e: &Expr) -> Option<&Expr> {
         ExprKind::Field { recv, .. } | ExprKind::WorldState { recv, .. } => root_of(recv),
         _ => None,
     }
+}
+
+/// Whether the arm has a function, which somebody else calls, read a field of a variant that is not the subject itself.
+fn is_forgotten(scrutinee: &Expr, arm: &Arm) -> bool {
+    let is_whole = matches!(scrutinee.kind, ExprKind::Local(_));
+    let parts = arm.pat.steps.iter().filter_map(|s| match s {
+        PatStep::Bind { name, path, .. } => {
+            let inside = path.iter().skip(usize::from(is_whole));
+            inside.into_iter().any(|step| matches!(step, PathStep::VariantField { .. })).then_some(name)
+        }
+        _ => None,
+    });
+    let parts: Vec<&String> = parts.collect();
+    let mut reads = false;
+    walk::exprs(&arm.value, &mut |x| {
+        let is_later = matches!(
+            x.kind,
+            ExprKind::Lambda(_)
+                | ExprKind::Else { .. }
+                | ExprKind::TryCall(_)
+                | ExprKind::CallRule { .. }
+                | ExprKind::Step { .. }
+                | ExprKind::Await { .. }
+                | ExprKind::Look { .. }
+                | ExprKind::All { .. }
+                | ExprKind::Race { .. }
+        );
+        reads |= is_later && parts.iter().any(|name| walk::mentions(x, name));
+    });
+    reads
 }
 
 /// Whether the arm makes a function that reads what its pattern binds.

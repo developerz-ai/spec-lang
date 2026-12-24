@@ -47,7 +47,7 @@ pub struct Machine {
 #[derive(Clone, Debug)]
 pub enum Undo {
     SetPilotKeptM(crate::drone::pilot::Memory),
-    SetOutSent(Vec<String>),
+    PushOutSent,
 }
 
 impl Machine {
@@ -56,10 +56,10 @@ impl Machine {
         let old = std::mem::replace(&mut self.world.pilot_kept_m, value);
         self.log.push(Undo::SetPilotKeptM(old));
     }
-    /// `out.sent = value`
-    pub fn set_out_sent(&mut self, value: Vec<String>) {
-        let old = std::mem::replace(&mut self.handlers.out.sent, value);
-        self.log.push(Undo::SetOutSent(old));
+    /// `out.sent.push(value)`
+    pub fn push_out_sent(&mut self, value: String) {
+        self.handlers.out.sent.push(value);
+        self.log.push(Undo::PushOutSent);
     }
 }
 
@@ -95,8 +95,8 @@ impl Program for Machine {
             Undo::SetPilotKeptM(old) => {
                 self.world.pilot_kept_m = old;
             }
-            Undo::SetOutSent(old) => {
-                self.handlers.out.sent = old;
+            Undo::PushOutSent => {
+                self.handlers.out.sent.pop();
             }
         }
         Ok(())
@@ -125,6 +125,14 @@ impl Program for Machine {
     fn random_event(&mut self, _draw: &mut Draw<'_>, _rule: usize) -> R<Event> {
         Err(rt::stop("E-GEN", "no law draws a call"))
     }
+    fn rule_of(event: &Event) -> usize {
+        match event {
+            Event::Fly { .. } => 0,
+            Event::PilotKeepM { .. } => 1,
+            Event::PilotDone { .. } => 2,
+            Event::PilotSample { .. } => 3,
+        }
+    }
     fn call(&mut self, event: &Event) -> R<Result<Out, Failure>> {
         Ok(
             match event {
@@ -151,9 +159,7 @@ impl Program for Machine {
 
 /// `out.line` of library `cli`: in checks, its pretend runs.
 pub fn out_line(m: &mut Machine, text: String) -> R<()> {
-    let mut sent = m.handlers.out.sent.clone();
-    sent.push(text.clone());
-    m.set_out_sent(sent);
+    m.push_out_sent(text.clone());
     Ok(())
 }
 

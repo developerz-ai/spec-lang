@@ -1,0 +1,87 @@
+//! What whoever asks from outside is told: the errors with the data that `fail` gives them and the status that the kind
+//! they are declared by has worked out, `Taken.status`, and the schemas of it all.
+
+use crate::model::{Answers, Asked, Builder, Callable, ErrorAnswer, FieldShape};
+use crate::schema::Schemas;
+use spec_lang_diag::Diag;
+use spec_lang_ir::{ConstId, TypeId};
+use spec_lang_lir::eval::Machine;
+use spec_lang_lir::eval::value::Value;
+use spec_lang_lir::node::ExprKind;
+use spec_lang_lir::program::Refusal;
+use spec_lang_lir::{Lir, TypeDef, walk};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// The part of a kind that an answer reads.
+const STATUS: &str = "status";
+
+pub(crate) fn answers(b: &mut Builder<'_>, called: Vec<&Callable>, refused: &mut Vec<Diag>) -> Answers {
+    let mut schemas = Schemas::new(b.lir);
+    let names: BTreeSet<&String> = called.iter().flat_map(|c| &c.fails).collect();
+    let declared = declared(b.lir);
+    let mut errors = Vec::new();
+    for name in names {
+        let Some(types) = declared.get(name.as_str()) else { continue };
+        match said(b, &mut schemas, name, types) {
+            Ok(error) => errors.extend(error),
+            Err(d) => refused.push(d),
+        }
+    }
+    let mut asked = |c: &Callable| {
+        let params = c.params.iter().map(|p| schemas.of(&b.types[p.ty].declared).to_string()).collect();
+        let result = schemas.of(&b.types[c.result].declared).to_string();
+        (c.info.qualified.clone(), Asked { fails: c.fails.clone(), params, result })
+    };
+    let calls = called.into_iter().map(&mut asked).collect();
+    Answers { errors, calls, schemas: schemas.all().to_string() }
+}
+
+/// The error, when it says more than its name.
+fn said(
+    b: &mut Builder<'_>,
+    schemas: &mut Schemas<'_>,
+    name: &str,
+    types: &BTreeSet<TypeId>,
+) -> Result<Option<ErrorAnswer>, Diag> {
+    let mut of = types.iter().map(|t| b.lir.ty(*t));
+    let Some(ty) = of.next() else { return Ok(None) };
+    let refuse = |what: String| Err(Diag::unsupported(ty.info.span, what).with_decl(&ty.info.qualified));
+    if let Some(other) = of.next() {
+        let other = &other.info.qualified;
+        return refuse(format!("an error with the name of `{other}`, in an app that answers with both"));
+    }
+    let TypeDef::Record { fields } = &ty.def else { return Ok(None) };
+    let field = |f: &spec_lang_lir::Field| Some(FieldShape { name: f.name.clone(), ty: b.ty(&f.check)? });
+    let Some(data) = fields.iter().map(field).collect::<Option<Vec<_>>>() else {
+        return refuse(format!("an error that an app answers with, whose data is not plain: `{name}`"));
+    };
+    let status = status(b.lir, &ty.info.qualified);
+    let schema = schemas.fields(fields.iter().map(|f| (f.name.as_str(), &f.check))).to_string();
+    let says = status.is_some() || !data.is_empty();
+    Ok(says.then(|| ErrorAnswer { name: name.to_string(), status, data, schema }))
+}
+
+/// The types that a failure of each name is raised with.
+fn declared(lir: &Lir) -> BTreeMap<&str, BTreeSet<TypeId>> {
+    let mut out: BTreeMap<&str, BTreeSet<TypeId>> = BTreeMap::new();
+    let guards = lir.rules.iter().flat_map(|r| &r.guards).chain(lir.fns.iter().flat_map(|f| &f.guards));
+    for Refusal { name, ty, .. } in guards.map(|g| &g.error) {
+        out.entry(name).or_default().extend(ty);
+    }
+    walk::program_exprs(lir, &mut |e| {
+        if let ExprKind::Fail { name, ty, .. } = &e.kind {
+            out.entry(name).or_default().extend(ty);
+        }
+    });
+    out
+}
+
+/// What the constant `Taken.status` is.
+fn status(lir: &Lir, error: &str) -> Option<i128> {
+    let whole = format!("{error}.{STATUS}");
+    let (id, _) = (0..).map(ConstId).zip(&lir.consts).find(|(_, c)| c.info.qualified == whole)?;
+    match Machine::nowhere(lir).constant(id) {
+        Ok(Value::Int(n)) => Some(n),
+        _ => None,
+    }
+}

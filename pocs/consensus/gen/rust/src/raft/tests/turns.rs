@@ -279,7 +279,7 @@ pub fn a_leader_shows_each_server_what_it_lacks(_m: &mut Machine) -> R<()> {
     rt::assert(
         rt::list::map(
             &shown,
-            |m_: &crate::raft::model::Message| -> R<Int> { Ok(m_.to) },
+            |m_: &crate::raft::model::Message| -> R<Int> { Ok(Int::from(m_.to)) },
         )? == vec![2, 3],
     )?;
     rt::assert(
@@ -298,7 +298,7 @@ pub fn a_leader_shows_each_server_what_it_lacks(_m: &mut Machine) -> R<()> {
     rt::assert(
         rt::list::map(
             &once.says,
-            |m_: &crate::raft::model::Message| -> R<Int> { Ok(m_.to) },
+            |m_: &crate::raft::model::Message| -> R<Int> { Ok(Int::from(m_.to)) },
         )? == vec![2],
     )?;
     rt::assert(

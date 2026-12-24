@@ -73,14 +73,14 @@ The planner is the part of the compiler that picks strategies: named, versioned 
 | 2 | static cost | closed-form estimate over declared sizes; measured profiles count only when committed as inputs |
 | 3 | strategy name | lexical; there are never ties |
 
-**Strategy catalogue.** Declare-altitude bodies, and the reads a kind expands to, resolve through named, versioned strategies with preconditions and a cost formula: `page.keyset` for a page of a `sort` whose key is unique, `page.offset` otherwise; `index.btree`, `index.hash` when no range is asked. The compiler never invents code. If no strategy fits it stops:
+**Strategy catalogue.** The reads a kind expands to resolve through named, versioned strategies with preconditions and a cost formula: `page.keyset` for a page of a `sort` whose key is unique, `page.offset` otherwise; `index.btree`, `index.hash` when no range is asked. The compiler never invents code. If no strategy fits it stops:
 
 ```json
 {"code": "E-NO-STRATEGY",
  "at": "ledger.slg:41",
- "need": "fn settle(a: Account, b: Account) -> Transfer",
- "tried": [{"strategy": "fold.pairwise", "refused": "post not implied"}],
- "fix": [{"edit": "give a define body", "hole": "?settle"}]}
+ "need": "@index(at, as: hash) for the entries between two times",
+ "tried": [{"strategy": "index.hash", "refused": "a range of `at` is asked"}],
+ "fix": [{"edit": "@index(at, as: btree)"}]}
 ```
 
 A hole fill is committed source. No model runs in the build.

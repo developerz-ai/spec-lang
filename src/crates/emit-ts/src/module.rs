@@ -11,7 +11,7 @@ use spec_lang_diag::Diag;
 use spec_lang_emit::Text;
 use spec_lang_ir::{FnId, ModuleId, RuleId, RuleKind, TypeId};
 use spec_lang_lir::facts::{Callee, Commit};
-use spec_lang_lir::program::{self, Const, Extern, Field, Func, Law, Rule, TypeDef, Variant};
+use spec_lang_lir::program::{self, Const, Extern, Field, Func, Law, Rule, TypeDecl, TypeDef, Variant};
 use spec_lang_lir::{ClaimId, DTy, Info, LTy, Param};
 
 /// `src/todo/board.ts`.
@@ -23,8 +23,8 @@ pub fn module_file(plan: &Plan<'_>, m: ModuleId) -> Result<Printed, Vec<Diag>> {
         match &t.def {
             TypeDef::RuleSet { .. } | TypeDef::Template => {}
             TypeDef::Alias { of } => out.declaration("type", &t.info, |out| out.alias(&t.info, of)),
-            TypeDef::Record { fields } => out.declaration("type", &t.info, |out| out.record(id, &t.info, fields)),
-            TypeDef::Sum { variants } => out.declaration("type", &t.info, |out| out.sum(id, &t.info, variants)),
+            TypeDef::Record { fields } => out.declaration("type", &t.info, |out| out.record(id, t, fields)),
+            TypeDef::Sum { variants } => out.declaration("type", &t.info, |out| out.sum(id, t, variants)),
         }
     }
     (0..).map(ClaimId).zip(&lir.claims).filter(|(_, c)| c.module == m).for_each(|(id, _)| out.named_claim_decl(id));
@@ -50,37 +50,44 @@ impl<'l> Out<'_, 'l> {
         self.type_const(info, "AliasType", "alias", &text, value);
     }
 
-    fn record(&mut self, id: TypeId, info: &Info, fields: &[Field]) {
-        let name = self.plan.name(info);
-        let properties = self.properties(id, 0, fields);
-        self.file.line(match fields {
-            [] => format!("export type {name} = Record<string, never>;"),
-            _ => format!("export interface {name} {{ {properties} }}"),
-        });
-        self.file.blank();
+    fn record(&mut self, id: TypeId, t: &TypeDecl, fields: &[Field]) {
+        if t.view_of.is_none() {
+            let name = self.plan.name(&t.info);
+            let properties = self.properties(id, 0, fields);
+            self.file.line(match fields {
+                [] => format!("export type {name} = Record<string, never>;"),
+                _ => format!("export interface {name} {{ {properties} }}"),
+            });
+            self.file.blank();
+        }
         let value = format!("[{}]", self.fields(id, 0, fields));
-        self.type_const(info, "RecordType", "record", name, value);
+        let of = self.type_text(&LTy::Named(id));
+        self.type_const(&t.info, "RecordType", "record", &of, value);
     }
 
-    fn sum(&mut self, id: TypeId, info: &Info, variants: &[Variant]) {
-        let name = self.plan.name(info);
-        let mut members = Vec::new();
+    fn sum(&mut self, id: TypeId, t: &TypeDecl, variants: &[Variant]) {
+        if t.view_of.is_none() {
+            let member = |(tag, v): (usize, &Variant)| {
+                format!("{{ readonly kind: {}; {} }}", string_literal(&v.name), self.properties(id, tag, &v.fields))
+            };
+            let members: Vec<String> = variants.iter().enumerate().map(member).collect();
+            let members = if members.is_empty() { "never".to_string() } else { members.join(" | ") };
+            self.file.line(format!("export type {} = {members};", self.plan.name(&t.info)));
+        }
         let mut declared = Vec::new();
         for (tag, v) in variants.iter().enumerate() {
-            let kind = string_literal(&v.name);
-            members.push(format!("{{ readonly kind: {kind}; {} }}", self.properties(id, tag, &v.fields)));
-            let mut args = vec![kind];
+            let mut args = vec![string_literal(&v.name)];
             if !v.fields.is_empty() {
                 args.push(format!("[{}]", self.fields(id, tag, &v.fields)));
             }
             declared.push(format!("{}({})", self.rt("variant"), args.join(", ")));
         }
-        let members = if members.is_empty() { "never".to_string() } else { members.join(" | ") };
-        self.file.line(format!("export type {name} = {members};"));
-        self.type_const(info, "SumType", "oneOf", name, format!("[{}]", declared.join(", ")));
+        let of = self.type_text(&LTy::Named(id));
+        self.type_const(&t.info, "SumType", "oneOf", &of, format!("[{}]", declared.join(", ")));
     }
 
-    /// `export const Task: rt.RecordType<Task> = rt.record<Task>("todo.board.Task", () => [...]);`.
+    /// `export const Task: rt.RecordType<Task> = rt.record<Task>("todo.board.Task", () => [...]);`. What `Page[Score]`
+    /// asks of a `Page[Int]` is a value like it: `export const PageInt2: rt.RecordType<PageInt> = ..`.
     fn type_const(&mut self, info: &Info, class: &str, make: &str, of: &str, declared: String) {
         let (class, make) = (self.rt(class), self.rt(make));
         let (name, qualified) = (self.plan.name(info), string_literal(&info.qualified));

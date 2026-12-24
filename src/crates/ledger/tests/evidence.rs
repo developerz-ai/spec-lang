@@ -22,7 +22,7 @@ fn four() -> Ledger {
     ])
 }
 
-const TEXT: &str = r#"{"ledger":1,"kernel":2,"encode":1,"steps":4000,"runs":100,"seed":18446744073709551615}
+const TEXT: &str = r#"{"ledger":2,"by":"0.1.0","kernel":2,"encode":1,"steps":4000,"runs":100,"seed":18446744073709551615}
 {"claim":"m.a#claims","kind":"claims","static":"proven","count":3,"hash":"p:9f","trusts":["encode@1:sampled","kernel@2:assumed"]}
 {"claim":"m.b#at","kind":"type","static":"sampled","runs":55,"hash":"p:9f","trusts":[]}
 {"claim":"m.b#to","kind":"need","static":"stated","hash":"p:9f","trusts":[]}
@@ -31,7 +31,7 @@ const TEXT: &str = r#"{"ledger":1,"kernel":2,"encode":1,"steps":4000,"runs":100,
 
 #[test]
 fn a_claim_has_a_line_of_its_own_in_the_order_of_the_names() {
-    assert_eq!(four().to_string(), TEXT);
+    assert_eq!(four().to_string(), TEXT.replace("0.1.0", env!("CARGO_PKG_VERSION")));
 }
 
 #[test]
@@ -49,11 +49,37 @@ fn what_is_no_ledger_is_refused_with_its_line() {
     };
     refused("", "empty");
     refused("{}\n", "line 1: no number `ledger`");
-    refused(&TEXT.replace("\"ledger\":1", "\"ledger\":2"), "reads ledger 1");
     refused(&TEXT.replace("\"static\":\"stated\"", "\"static\":\"certain\""), "line 4: `certain` is no level");
     refused(&TEXT.replace("\"count\":3,", ""), "line 2: no number `count`");
     refused(&TEXT.replace("\"values\":12,", ""), "line 5: no number `values`");
     refused(&TEXT.replace("m.b#to", "m.b#at"), "line 4: `m.b#at` stands here twice");
     refused(&TEXT.replace("\"runs\":55", "\"runs\":-1"), "line 3: `runs` is out of range");
     refused(&format!("{TEXT}<<<<<<< ours\n"), "line 6");
+}
+
+/// Whoever cannot read a file learns who wrote it and what to do.
+#[test]
+fn a_file_of_another_format_says_who_wrote_it() {
+    let refused = |header: &str| Ledger::read(&format!("{header}\n")).unwrap_err();
+    let own = env!("CARGO_PKG_VERSION");
+    assert_eq!(
+        refused(r#"{"ledger":1,"kernel":2,"encode":1,"steps":4000,"runs":100,"seed":0}"#),
+        format!(
+            "line 1: this is ledger 1, written by an earlier spec-lang, and spec-lang {own} reads ledger 2: \
+             `spec-lang prove` writes it anew"
+        )
+    );
+    assert_eq!(
+        refused(r#"{"ledger":3,"by":"4.5.6","more":true}"#),
+        format!(
+            "line 1: this is ledger 3, written by spec-lang 4.5.6, and spec-lang {own} reads ledger 2: that version \
+             reads it"
+        )
+    );
+}
+
+/// A release alone makes no committed file stale.
+#[test]
+fn who_wrote_it_is_no_part_of_what_it_says() {
+    assert_eq!(Ledger::read(&TEXT.replace("0.1.0", "0.0.1")), Ok(four()));
 }

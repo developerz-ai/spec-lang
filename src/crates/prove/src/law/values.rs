@@ -81,6 +81,8 @@ impl<'l> Lister<'_, 'l> {
                 self.lists(item, *lo, *hi)?
             }
             DTy::Array(item, size) => self.lists(item, *size, *size)?,
+            // It is what it holds.
+            DTy::Atomic(of) => self.of(of)?,
             DTy::Named(id) => {
                 if self.inside.contains(id) {
                     return None;

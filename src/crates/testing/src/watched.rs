@@ -1,6 +1,7 @@
 //! What the runs of a check came to, over all the threads they were on.
 
-use spec_lang_engine::watch::{Came, Meter, Took, Watch};
+use spec_lang_engine::fill::Fills;
+use spec_lang_engine::watch::{Came, Meter, Place, Took, Watch, place};
 use spec_lang_ir::DeclRef;
 use spec_lang_syntax::Span;
 use std::collections::BTreeSet;
@@ -11,6 +12,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 #[derive(Debug)]
 pub(crate) struct Watched {
     pub(crate) by: Rc<Watch>,
+    /// What stands at the holes of the program.
+    pub(crate) fills: Option<Arc<Fills>>,
     together: Arc<Mutex<Came>>,
 }
 
@@ -24,6 +27,9 @@ pub(crate) struct Together {
     lines: usize,
     /// The calls of these are kept, up to so many.
     calls: Option<(BTreeSet<DeclRef>, usize)>,
+    /// Where the runs are that come to this hole, up to so many.
+    hole: Option<(Place, usize)>,
+    fills: Option<Arc<Fills>>,
     meter: Meter,
     came: Arc<Mutex<Came>>,
 }
@@ -49,14 +55,25 @@ impl Together {
         Together { calls: Some((of, most)), meter, ..Together::default() }
     }
 
+    /// Keep where the runs were that came to `hole`, on one thread.
+    pub(crate) fn at_hole(hole: Span, most: usize, meter: Meter) -> Self {
+        Together { hole: Some((place(hole), most)), meter, ..Together::default() }
+    }
+
+    /// With these at the holes of the program. Where the runs were that came to `hole` is kept, up to `most` of them.
+    pub(crate) fn filled(meter: Meter, fills: Arc<Fills>, (hole, most): (Span, usize)) -> Self {
+        Together { fills: Some(fills), ..Together::at_hole(hole, most, meter) }
+    }
+
     pub(crate) fn watch(&self) -> Watched {
-        let by = match (&self.calls, self.lines) {
-            (Some((of, most)), _) => Watch::calling(of.clone(), self.meter.clone(), *most),
-            (None, 0) => Watch::of(self.all, self.meter.clone()),
-            (None, lines) => Watch::logging(lines),
+        let by = match (&self.calls, &self.hole, self.lines) {
+            (Some((of, most)), ..) => Watch::calling(of.clone(), self.meter.clone(), *most),
+            (None, Some((hole, most)), _) => Watch::at_hole(*hole, self.meter.clone(), *most),
+            (None, None, 0) => Watch::of(self.all, self.meter.clone()),
+            (None, None, lines) => Watch::logging(lines),
         };
         by.reads(self.text);
-        Watched { by: Rc::new(by), together: self.came.clone() }
+        Watched { by: Rc::new(by), fills: self.fills.clone(), together: self.came.clone() }
     }
 }
 
@@ -68,14 +85,14 @@ impl Together {
 
     /// The evaluation steps of all of them.
     pub(crate) fn took(&self) -> Took {
-        Took { steps: self.meter.spent(), longest: self.meter.most() }
+        self.meter.took()
     }
 }
 
 impl Watched {
     pub(crate) fn together(&self) -> Together {
         let (text, meter, came) = (self.by.text(), self.by.meter.clone(), self.together.clone());
-        Together { all: self.by.all, text, meter, came, ..Together::default() }
+        Together { all: self.by.all, text, meter, came, fills: self.fills.clone(), ..Together::default() }
     }
 
     /// The others see from here on what this thread came to.

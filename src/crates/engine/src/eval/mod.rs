@@ -6,9 +6,10 @@ mod contract;
 pub(crate) mod entries;
 mod env;
 mod glance;
+mod items;
 mod judge;
 mod number;
-mod ops;
+pub(crate) mod ops;
 mod pattern;
 mod place;
 mod stmt;
@@ -17,18 +18,21 @@ use crate::display::{interpolate, show};
 use crate::error::{Halt, Halted};
 use crate::interp::Interp;
 use crate::machine::Frame;
-use crate::value::{Closure, Failure, RangeValue, Value};
+use crate::value::{Closure, Failure, Value};
 use spec_lang_diag::Diag;
 use spec_lang_ir::num::Num;
 use spec_lang_ir::{Arg, Expr, ExprKind, InterpPart, LambdaBody, NONE_TAG, SOME_TAG};
 use spec_lang_types::{ElseKind, Member, Type};
+use spec_lang_world::room;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 pub use env::Env;
-pub(crate) use number::{decimal, exact, with_unit};
+pub(crate) use env::Room;
+pub(crate) use items::MOST;
+pub(crate) use number::{decimal, exact, literal, with_unit};
 pub use place::Key;
-pub(crate) use place::part;
+pub(crate) use place::{mutated, part, part_mut, put, within_type};
 pub use stmt::Flow;
 
 pub(crate) fn runtime(span: spec_lang_syntax::Span, msg: impl Into<String>) -> Halt {
@@ -44,7 +48,12 @@ impl Interp<'_> {
             return Ok(v.into_owned());
         }
         self.tick(e.span)?;
-        self.nest(Some(e.span), |it| it.eval_kind(env, e))
+        let v = self.nest(Some(e.span), |it| it.eval_kind(env, e))?;
+        // What is made of whole texts and collections is paid by its size, or one that doubles in a loop would never end.
+        if let ExprKind::Interp(_) | ExprKind::Binary(..) | ExprKind::Method { .. } = &e.kind {
+            self.pay(&v, e.span)?;
+        }
+        Ok(v)
     }
 
     fn eval_kind(&mut self, env: &mut Env, e: &Expr) -> Halted<Value> {
@@ -56,7 +65,6 @@ impl Interp<'_> {
                 Some(_) => self.number(e, &Num::from(*n)),
             },
             ExprKind::Num(n) => self.number(e, n),
-            ExprKind::Quant(x, unit) => self.quantity(env, x, unit, e.span),
             ExprKind::Text(t) => Ok(Value::text(t)),
             ExprKind::Lit(l) => Ok(number::literal(l)),
             ExprKind::Interp(parts) => {
@@ -67,6 +75,7 @@ impl Interp<'_> {
                         InterpPart::Expr(x) => {
                             let v = self.eval(env, x)?;
                             s.push_str(&interpolate(self.prog, &v));
+                            room::cost(s.len(), true).map_err(|why| runtime(x.span, why))?;
                         }
                     }
                 }
@@ -86,7 +95,10 @@ impl Interp<'_> {
             ExprKind::Call { callee, targs, args } => self.eval_call(env, e, *callee, targs, args),
             ExprKind::TryCall(x) => self.try_call(env, x),
             ExprKind::Premise(x) => match self.eval(env, x) {
-                Err(Halt::Fail(_)) => Ok(Value::Bool(false)),
+                Err(Halt::Fail(_)) => {
+                    self.missed = None;
+                    Ok(Value::Bool(false))
+                }
                 holds => holds,
             },
             ExprKind::CallValue { callee, args } => {
@@ -138,19 +150,10 @@ impl Interp<'_> {
             ExprKind::Range { lo, hi, inclusive } => {
                 let lo = self.eval(env, lo)?;
                 let hi = self.eval(env, hi)?;
-                match (&lo, &hi) {
-                    (Value::Int(_), Value::Int(_)) => {
-                        Ok(Value::Range(Rc::new(RangeValue { lo, hi, inclusive: *inclusive })))
-                    }
-                    (a, b) if a.is_measure() && b.is_measure() => self.range(lo, hi, *inclusive, e.span),
-                    (a, b) => Err(runtime(
-                        e.span,
-                        format!("a range needs Int bounds, found {} and {}", show(self.prog, a), show(self.prog, b)),
-                    )),
-                }
+                self.range(lo, hi, *inclusive, e.span)
             }
             ExprKind::Around { x, by } => self.around(env, x, by, e.span),
-            ExprKind::Tuple(xs) => Ok(Value::Tuple(Rc::new(self.eval_all(env, xs)?))),
+            ExprKind::Tuple(xs) => Ok(Value::Tuple(self.parts(env, xs)?)),
             ExprKind::List(xs) => {
                 let items = self.eval_all(env, xs)?;
                 let is_array = matches!(self.typed.ty(e), Some(Type::Array(..)));
@@ -191,17 +194,19 @@ impl Interp<'_> {
                 env.truncate(mark);
                 v
             }
-            ExprKind::Else { value, fallback, unwrap_option } => match self.eval(env, value) {
+            ExprKind::Else { value, fallback } => match self.eval(env, value) {
                 Ok(Value::Variant(t, tag, fields)) if t == self.prog.option_type => {
-                    let unwrap = if *unwrap_option { ElseKind::Unwrap } else { ElseKind::Handle };
-                    match (self.typed.else_kind(e).unwrap_or(unwrap), tag) {
-                        (ElseKind::Unwrap, SOME_TAG) => Ok(fields.first().cloned().unwrap_or(Value::Unit)),
-                        (ElseKind::Unwrap | ElseKind::FirstSome, NONE_TAG) => self.eval(env, fallback),
+                    match (self.typed.else_kind(e), tag) {
+                        (Some(ElseKind::Unwrap), SOME_TAG) => Ok(fields.first().cloned().unwrap_or(Value::Unit)),
+                        (Some(ElseKind::Unwrap | ElseKind::FirstSome), NONE_TAG) => self.eval(env, fallback),
                         _ => Ok(Value::Variant(t, tag, fields)),
                     }
                 }
                 Ok(v) => Ok(v),
-                Err(Halt::Fail(_)) => self.eval(env, fallback),
+                Err(Halt::Fail(_)) => {
+                    self.missed = None;
+                    self.eval(env, fallback)
+                }
                 Err(h) => Err(h),
             },
             ExprKind::Fail(f) => Err(Halt::Fail(self.failure(env, f)?)),
@@ -225,7 +230,7 @@ impl Interp<'_> {
                 Flow::Normal => Ok(Value::Unit),
             },
             ExprKind::EffectRead(x) => self.run_effect(*x, Vec::new(), e.span),
-            ExprKind::Hole { name, .. } => Err(Halt::hole(name, e.span)),
+            ExprKind::Hole { name, .. } => self.at_hole(env, name, e.span),
             ExprKind::Old(x) => self.old(env, x),
             ExprKind::Emit { event, args } => self.emit(env, *event, args, e.span),
             ExprKind::Start { task, args } => self.start(env, *task, args, e.span),
@@ -271,6 +276,21 @@ impl Interp<'_> {
             vals.push((a.name.as_deref(), self.eval(env, &a.value)?));
         }
         Ok(vals)
+    }
+
+    /// The values of `xs`, together in one place of memory.
+    fn parts<'e>(&mut self, env: &mut Env, xs: impl IntoIterator<Item = &'e Expr>) -> Halted<Rc<[Value]>> {
+        let from = self.operands.len();
+        for x in xs {
+            match self.eval(env, x) {
+                Ok(v) => self.operands.push(v),
+                Err(halt) => {
+                    self.operands.truncate(from);
+                    return Err(halt);
+                }
+            }
+        }
+        Ok(self.operands.drain(from..).collect())
     }
 
     pub(crate) fn eval_all(&mut self, env: &mut Env, xs: &[Expr]) -> Halted<Vec<Value>> {

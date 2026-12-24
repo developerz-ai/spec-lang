@@ -3,9 +3,12 @@
 mod choice;
 mod coverage;
 mod find;
+mod given;
 mod mutants;
+mod no_law;
 mod on;
 mod pending;
+mod seldom;
 mod special;
 mod trial;
 mod vacuous;
@@ -109,15 +112,22 @@ impl Suite {
         Ok(named.into_iter().filter(|c| differ.contains(c)).collect())
     }
 
-    /// Say what a run alone does not: the edits that mend what is red, unless nobody wants to wait for them, and as
-    /// warnings the premises nobody met, the branches only an example needs and the tasks a test leaves waiting. `project`
-    /// is the one the program is of, its unwritten edits made.
-    pub fn explain(&mut self, project: &Project, tested: &mut Tested, config: Config, store: &Store, mends: bool) {
-        if mends {
-            repair(project, &self.loaded, &mut tested.report.checks, Among::All, config, store);
+    /// Say what a run alone does not: the edits that mend what is red, and as warnings the premises nobody met, the
+    /// branches only an example needs and the tasks a test leaves waiting. `project` is the one the program is of, its
+    /// unwritten edits made. `mends` says when nobody waits for those edits any more, `None` that nobody does at all.
+    pub fn explain(
+        &mut self,
+        project: &Project,
+        tested: &mut Tested,
+        config: Config,
+        store: &Store,
+        mends: Option<Stops<'_>>,
+    ) {
+        if let Some(stops) = mends {
+            repair(project, &self.loaded, &mut tested.report.checks, Among::All, config, store, stops);
         }
         self.warnings.extend(special(project, &self.loaded, tested, config, store));
-        self.warnings.extend(vacuous(&self.loaded, tested));
+        self.warnings.extend(vacuous(project, &self.loaded, tested, config, store, mends));
         self.warnings.extend(pending(&self.loaded, tested));
     }
 
@@ -188,6 +198,8 @@ impl Suite {
             .set("counts", counts)
             .set("checks", checks.into_iter().collect::<Json>())
             .set("cost", Object::new().set("ran", tested.cost.ran).set("cached", tested.cost.cached))
+            .set_opt("noLawRuns", Some(&self.rules_without_a_law(tested)).filter(|rules| !rules.is_empty()))
+            .set_opt("seldomAccepted", Some(self.rules_seldom_accepted(tested)).filter(|rules| !rules.is_empty()))
             .set_opt("assumed", Some(assumed).filter(|a| !a.is_empty()))
             .set_opt("stated", Some(stated).filter(|s| !s.is_empty()))
             .set_opt("cache", tested.cache.json())

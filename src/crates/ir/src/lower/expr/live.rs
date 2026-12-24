@@ -42,15 +42,21 @@ impl Lowerer {
         span: Span,
     ) -> R<Expr> {
         if cx.body != BodyKind::Law {
-            let what = format!("`t.{}` outside the text of a law: nothing says from where on", name.name);
-            return Err(IrError::unsupported(span, what));
+            let what =
+                format!("nothing says from which step on `t.{}` is asked: it stands in the text of a law", name.name);
+            return Err(IrError::error("E-OPEN", span, what)
+                .with_note("in a `fn` it would be from the start, whatever step the law stands at"));
         }
         let here = match cx.visits.last() {
             None => None,
             Some(Visit::Here(name)) => Some(cx.called(name, span)),
             Some(Visit::Made) => {
-                let what = format!("`t.{}` for something made of the steps: nothing says from which on", name.name);
-                return Err(IrError::unsupported(span, what));
+                let what =
+                    format!("nothing says from which step on `t.{}` is asked: this goes over no steps", name.name);
+                return Err(IrError::error("E-OPEN", span, what).with_note(format!(
+                    "go over the steps themselves: `t.steps.all(s => .. implies t.{}(..))`",
+                    name.name
+                )));
             }
         };
         let names: &[&str] = if name.name == "within" { &["d", "p"] } else { &["p"] };

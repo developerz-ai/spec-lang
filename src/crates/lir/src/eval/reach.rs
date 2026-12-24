@@ -3,7 +3,7 @@
 
 use super::numbers::{Number, is_number};
 use super::value::{Event, Value};
-use crate::program::{Field, LabelKind, Lir, TypeDef, set_of};
+use crate::program::{Field, LabelKind, Lir, StateRole, TypeDef, set_of};
 use crate::ty::DTy;
 use spec_lang_ir::LabelSet;
 
@@ -28,7 +28,9 @@ impl<'w, 'l> Around<'w, 'l> {
             args.for_each(|(p, v)| each(lir, under, (&p.labels, &p.check), v, f));
         }
         if let Some(world) = self.world {
-            lir.states.iter().zip(world).for_each(|(s, v)| each(lir, under, (&s.info.labels, &s.check), v, f));
+            // Who owns what, and what a device says, are no values that a program has.
+            let states = lir.states.iter().zip(world).filter(|(s, _)| s.role == StateRole::Program);
+            states.for_each(|(s, v)| each(lir, under, (&s.info.labels, &s.check), v, f));
         }
     }
 
@@ -78,7 +80,7 @@ pub fn each<'v, 'l>(
     f(ty, v);
     let mut part = |ty: &DTy, x: &'v Value<'l>| each(lir, under, (&[], ty), x, f);
     match (ty, v) {
-        (DTy::Where(t, _) | DTy::Len { of: t, .. }, v) => part(t, v),
+        (DTy::Where(t, _) | DTy::Len { of: t, .. } | DTy::Atomic(t), v) => part(t, v),
         (DTy::Option(t), Value::Variant(_, _, xs)) => xs.iter().for_each(|x| part(t, x)),
         (DTy::List(t) | DTy::Array(t, _), Value::List(xs)) => xs.iter().for_each(|x| part(t, x)),
         (DTy::Set(t), Value::Set(xs)) => xs.iter().for_each(|x| part(t, x)),

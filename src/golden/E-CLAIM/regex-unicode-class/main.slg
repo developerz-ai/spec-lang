@@ -1,0 +1,4 @@
+// Which characters are letters, tables of Unicode say. They are not here, so nobody guesses: a pattern names its ranges.
+const letters: Regex = re"\p{L}+"; //~ E-CLAIM
+const no_letters: Regex = re"[\P{L}0-9]+"; //~ E-CLAIM
+const named: Regex = re"[a-zà-öø-ÿ]+";

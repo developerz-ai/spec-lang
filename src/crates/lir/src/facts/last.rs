@@ -212,7 +212,10 @@ impl<'l> Backwards<'l> {
                 self.keys(place);
                 self.expr(value);
             }
-            StmtKind::Mutate { place, args, .. } => {
+            StmtKind::Mutate { place, args, was, .. } => {
+                if let Some(was) = was {
+                    self.written(&was.name);
+                }
                 if let PlaceRoot::Local(n) = &place.root {
                     self.read(n);
                 }

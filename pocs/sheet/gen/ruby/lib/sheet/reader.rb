@@ -32,7 +32,7 @@ module Sheet
 
     # fn in_word (sheet/reader.slg:27)
     # @why a character of a number, a name or a reference
-    def self.in_word(c) = c.bytes.all? { |it| Sheet::Formula.in_name(it) || it == 36 }
+    def self.in_word(c) = c.b.bytes.all? { |it| Sheet::Formula.in_name(it) || it == 36 }
 
     # fn run (sheet/reader.slg:30)
     # @why how many of these characters, from the first on, belong together
@@ -290,7 +290,7 @@ module Sheet
     def self.reference(word)
       col_fixed = word.start_with?("$")
       bare = col_fixed ? Spec::Texts.drop(word, 1) : word
-      split = Spec.try { Spec::Lists.position(bare.bytes) { |it| it == 36 || 48 <= it && it <= 57 } }.or do
+      split = Spec.try { Spec::Lists.position(bare.b.bytes) { |it| it == 36 || 48 <= it && it <= 57 } }.or do
         bare.size
       end
       digits = Spec::Texts.drop(bare, split)

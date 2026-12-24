@@ -29,7 +29,7 @@ pub(super) struct Table {
     pub(super) rows: Vec<String>,
     /// The states of other modules that some of the calls need: a `@given` sets those of its own module and no others.
     pub(super) out_of_reach: Vec<String>,
-    /// The calls with a value that is not shown: a row with a hole in it is no example.
+    /// The calls with a value that is not shown or a function: a row with a hole in it is no example.
     pub(super) hidden: usize,
 }
 

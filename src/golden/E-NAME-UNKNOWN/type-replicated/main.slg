@@ -1,1 +1,0 @@
-state likes: Replicated[Int, causal]; //~ E-NAME-UNKNOWN

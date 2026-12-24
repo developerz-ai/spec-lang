@@ -1,0 +1,5 @@
+use cli;
+
+rule tell(xs: List[Text]) = {
+  out.line("all: {xs.join(", ")}"); //~ E-PARSE
+}

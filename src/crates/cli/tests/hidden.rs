@@ -140,3 +140,21 @@ fn without_a_label_it_is_said() {
         assert_eq!(kept.iter().any(|f| marked(&fs::read_to_string(f).unwrap())), name == "inside", "{name}");
     }
 }
+
+/// What a law is asked of may have a label on the way: neither the law nor the run that shows a mistake says a value.
+#[test]
+fn a_law_is_offered_without_what_is_hidden() {
+    let source = "@secret
+type Secret = Text;
+type User(name: Text, @secret key: Text, tries: Int = 0);
+state users: Map[1..=3, User];
+fn mark(n: Int) -> Secret = [\"zz\", \"qq{n}\", \"{7919 * 7919}\"].join(\"\");
+rule join(id: 1..=3, name: Text) = { if not (id in users) { users[id] = User(name, key: mark(id)); } }
+rule fail_once(id: 1..=3) = { if id in users { users[id].tries = users[id].tries + 1; } }
+";
+    let place = Place::new("laws", source);
+    let said = place.says(&["laws", "src"], "");
+    assert!(said.contains("1. ") && !said.contains(".key =="), "{said}");
+    place.hides(&["laws", "src"], "");
+    place.hides(&["laws", "src", "--json"], "");
+}

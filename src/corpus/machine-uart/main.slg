@@ -28,6 +28,12 @@ rule receive() = machine {
   if Uart.has_byte(Uart.lsr.read()) { arrived.push(Uart.rbr.read()); }
 }
 
+@why("reading clears nothing and changes no state")
+@uses(uart.Uart.read)
+rule look() -> u8 = machine {
+  return Uart.lsr.read();
+}
+
 @why("whatever can be missing is asked before the device is, which nobody takes back")
 @guard(waiting != [] else Idle)
 rule send() -> Bool = machine {
@@ -65,8 +71,29 @@ test a_byte_leaves_when_there_is_room = {
   assert Uart.writes == [("thr", 7), ("thr", 8)] and waiting == [];
 }
 
+test a_byte_waits = {
+  ask(7);
+}
+
+test it_is_awake = {
+  start(9600);
+}
+
+@given(a_byte_waits, it_is_awake)
+@why("a device that a test has set up is part of what it hands on, with what was written")
+test one_behind_the_other = {
+  assert waiting == [7] and Uart.writes == [("ier", 0), ("baud", 9600), ("ier", 1)];
+  Uart.lsr = 0x20;
+  send() -> true;
+  assert Uart.writes.size == 4;
+}
+
 law nothing_is_lost(t: Trace[ask | send]) =
   t.states.all(s => s.sent + s.waiting == s.asked);
 
 law only_what_the_status_says(t: Trace[receive]) =
   t.steps.all(s => s.after.arrived.size <= s.before.arrived.size + 1);
+
+// It breaks: `look` changes nothing, and the device does between two calls.
+law nothing_moves(t: Trace[look]) =
+  t.steps.all(s => s.before == s.after);

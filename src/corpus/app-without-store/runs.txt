@@ -29,3 +29,9 @@ $ ["mark"]
 $ ["mark"]
 > 3
 = {"version":1,"marks":3}
+
+# case: an app without a store writes no log, and says so
+& TALLY_MARKS_LOG=calls.log
+$ ["mark"]
+> 3
+! no log: an app writes one that has a store and in which nothing waits

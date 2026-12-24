@@ -8,9 +8,14 @@ use super::runner::{Config, Note, Start, Weight, decide};
 use super::trace::{Moment, Reply, Step, Tail, Trace};
 use super::{Halt, Int, R, Why, budget, digest, stop};
 use std::borrow::Cow;
+use std::cell::RefCell;
+use std::collections::BTreeSet;
 
 /// Worlds drawn for one lawful start before a trace starts at a reached one.
 const WORLD_TRIES: u32 = 200;
+
+/// How often there are as many traces again, as long as a rule was called in vain.
+const ROUNDS: u32 = 4;
 
 /// A call, its reply and its time.
 pub type Turn<P> = (<P as Program>::Event, Reply<<P as Program>::Out>, Int);
@@ -89,6 +94,8 @@ pub struct Laws<'s, P> {
     start: &'s Start<P>,
     /// At the world of the law's `@given`, where every trace of it starts.
     given: Option<P>,
+    /// What came of the calls in the traces that count: the rule, and whether one was accepted.
+    calls: RefCell<BTreeSet<(usize, bool)>>,
 }
 
 /// The traces that a law is judged on, before it is.
@@ -156,16 +163,24 @@ enum Admitted<P: Program> {
 /// Law number `l` on every trace: its digest, or why the trace that speaks for it breaks it. `given`: at the world of its
 /// `@given`.
 pub(super) fn run<P: Program>(start: &Start<P>, cfg: Config, l: usize, given: Option<P>) -> Result<u64, Note> {
-    let laws = Laws { cfg, start, given };
+    let laws = Laws { cfg, start, given, calls: RefCell::default() };
     laws.is_allowed(l)?;
     let planned = P::laws()[l].planned.map_or_else(Vec::new, |planned| planned(&laws, l));
     let count = u32::try_from(planned.len()).unwrap_or(u32::MAX);
-    decide(cfg.traces.saturating_add(count), |i, seen| {
-        match i.checked_sub(cfg.traces).and_then(|n| planned.get(n as usize)) {
-            None => laws.drawn(l, i, seen),
-            Some(follow) => laws.followed(l, i, follow(&laws)?, seen),
+    let all = cfg.traces.saturating_add(count);
+    let seen = decide(all, |i, seen| match i.checked_sub(cfg.traces).and_then(|n| planned.get(n as usize)) {
+        None => laws.drawn(l, i, seen),
+        Some(follow) => laws.followed(l, i, follow(&laws)?, seen),
+    })?;
+    // Where every call of a rule was refused, the law was not asked what it is for. The digest has none of what comes now.
+    for round in 0..ROUNDS {
+        if !laws.is_in_vain(l) {
+            break;
         }
-    })
+        let from = all.saturating_add(cfg.traces.saturating_mul(round));
+        decide(cfg.traces, |i, unheard| laws.drawn(l, from + i, unheard))?;
+    }
+    Ok(seen)
 }
 
 /// A law without a trace: each of its runs asks it once, in the initial world, with values drawn from the seed of the law
@@ -193,7 +208,7 @@ pub(super) fn claim<P: Program>(
 /// Whether a stored world meets the laws that bind one.
 pub fn lawful<P: Program>(world: &P::World) -> bool {
     let start = Start::<P>::new();
-    let laws = Laws { cfg: Config::default(), start: &start, given: None };
+    let laws = Laws { cfg: Config::default(), start: &start, given: None, calls: RefCell::default() };
     let alone = Executed::<P>::at(world.clone(), 0);
     P::laws().iter().filter(|law| law.binds_stored).all(|law| {
         let body = laws.others(law, &law.mentions, &alone, None, &mut Rng::new(0));
@@ -213,6 +228,12 @@ impl<P: Program> Laws<'_, P> {
         m.stray(l).map_or(Ok(()), |task| {
             Err(Note::new("E-OPEN", format!("{task} waits in this world, and {} does not trace it", laws[l].name)))
         })
+    }
+
+    /// Whether every call of some rule that the law traces was refused.
+    fn is_in_vain(&self, l: usize) -> bool {
+        let calls = self.calls.borrow();
+        P::laws()[l].traced.iter().any(|rule| calls.contains(&(*rule, false)) && !calls.contains(&(*rule, true)))
     }
 
     /// Trace `i` as it is drawn.
@@ -269,6 +290,8 @@ impl<P: Program> Laws<'_, P> {
             Some((_, How::Stopped(note))) => return Err(note),
             _ => {}
         }
+        let came = runs.all().flat_map(|run| &run.steps).map(|(event, reply, _)| (P::rule_of(event), reply.is_ok()));
+        self.calls.borrow_mut().extend(came);
         // Of a trace that stopped nothing more is known.
         let stopped = runs.first.stopped.or_else(|| runs.second.and_then(|second| second.stopped));
         let undecided = || {
@@ -387,7 +410,7 @@ impl<P: Program> Laws<'_, P> {
         }
         m.start_trace(l).map_err(stopped)?;
         if let Some(compares) = law.compares {
-            return compares(m, rng, law, self.cfg.steps, seed);
+            return compares(m, rng, l, self.cfg.steps, seed);
         }
         let mut run = Executed::at(m.world().clone(), m.clock());
         // What a law asks of the time after a trace is asked of a short one too.
@@ -445,13 +468,31 @@ fn sets<P: Program>(law: &LawDecl<P>) -> usize {
     if law.has_params { SETS } else { 1 }
 }
 
-/// A call that is drawn, and the step that it is when somebody may make it.
-pub(super) fn step<P: Program>(m: &mut P, event: P::Event, run: &mut Executed<P>) -> Result<(), Note> {
+/// What happens next in a trace.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Next<E> {
+    /// A rule is called.
+    Call(E),
+    /// The n-th of the things that wait runs.
+    Ready(usize),
+    /// The n-th delivery that was made comes once more.
+    Again(usize),
+    /// The n-th of the things that are due next happens at its time, and nothing that it causes.
+    Due(usize),
+    /// So many nanoseconds pass, and what falls due on the way happens with all that it causes.
+    Advance(Int),
+    /// The process stops.
+    Crash,
+}
+
+/// A call that is drawn, and the step that it is; false when nobody may make it.
+pub(super) fn step<P: Program>(m: &mut P, event: P::Event, run: &mut Executed<P>) -> Result<bool, Note> {
     let made = m.drawn(event, |m, event| Ok((m.call(&event)?, event))).map_err(|h| Note::of(&h))?;
+    let is_made = made.is_some();
     if let Some((reply, event)) = made {
         run.push(event, reply, 0, m.world().clone());
     }
-    Ok(())
+    Ok(is_made)
 }
 
 /// Those of `rules` of which there is a call in the world as it is.
@@ -473,7 +514,7 @@ pub(super) fn random_event<P: Program>(
     rule.map(|rule| random_call(m, rng, mentions, rule)).transpose()
 }
 
-/// A call of this rule, by its number.
+/// A call of this rule, by its number, and what the devices have changed by then.
 pub(super) fn random_call<P: Program>(
     m: &mut P,
     rng: &mut Rng,
@@ -481,5 +522,10 @@ pub(super) fn random_call<P: Program>(
     rule: usize,
 ) -> Result<P::Event, Note> {
     let there = sights::<P>(|seen| P::see_world(m.world(), seen));
-    m.random_event(&mut Draw::new(rng, mentions, there), rule).map_err(|h| Note::of_gen(&h))
+    let event = m.random_event(&mut Draw::new(rng, mentions, there), rule).map_err(|h| Note::of_gen(&h))?;
+    if P::DEVICES {
+        let there = sights::<P>(|seen| P::see_world(m.world(), seen));
+        m.registers(&mut Draw::new(rng, mentions, there)).map_err(|h| Note::of_gen(&h))?;
+    }
+    Ok(event)
 }

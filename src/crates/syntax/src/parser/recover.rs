@@ -153,7 +153,7 @@ impl Parser<'_> {
         self.toks.get(at).or(self.toks.last()).copied().unwrap_or(self.tok())
     }
 
-    fn margin_of(&self, at: usize) -> Option<usize> {
+    pub(super) fn margin_of(&self, at: usize) -> Option<usize> {
         margin(self.src, self.nth(at).span.lo as usize)
     }
 

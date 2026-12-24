@@ -4,7 +4,7 @@
 //! A place changes, and a term does not: it names what stood there at one moment. `Task[id].owner` before a write to
 //! `owner` and behind it are two terms.
 
-use spec_lang_ir::{ConstId, FnId, StateId, TypeId};
+use spec_lang_ir::{ConstId, DeclInfo, FnId, Program, StateId, TypeId, next_id};
 use std::rc::Rc;
 
 /// A moment of a body, and the number of a name that a body binds: both count up together, so that of two of them the later
@@ -83,8 +83,26 @@ impl Term {
         self.parts().iter().fold(own, |sum, t| sum.saturating_add(t.weight()))
     }
 
-    fn is_simpler(&self, other: &Term) -> bool {
-        (self.weight(), self) < (other.weight(), other)
+    /// It among all terms, by what is declared: where in the text that stands says nothing.
+    pub(super) fn place(&self, by_name: &ByName) -> (u32, Vec<u32>) {
+        let mut out = Vec::new();
+        self.spell(by_name, &mut out);
+        (self.weight(), out)
+    }
+
+    fn spell(&self, by_name: &ByName, out: &mut Vec<u32>) {
+        let at = |of: &[u32], i: usize, id: u32| of.get(i).copied().unwrap_or(id);
+        match self {
+            Term::Param(i) => out.extend([0, *i]),
+            Term::Const(c) => out.extend([1, at(&by_name.consts, c.index(), c.0)]),
+            Term::Local(n) => out.extend([2, *n]),
+            Term::Item => out.push(3),
+            Term::Row(s, m, _) => out.extend([4, at(&by_name.states, s.index(), s.0), *m]),
+            Term::Whole(s, m) => out.extend([5, at(&by_name.states, s.index(), s.0), *m]),
+            Term::Field(_, ty, i, m) => out.extend([6, at(&by_name.types, ty.index(), ty.0), *i, *m]),
+            Term::Call(f, m, _) => out.extend([7, at(&by_name.fns, f.index(), f.0), *m]),
+        }
+        self.parts().iter().for_each(|t| t.spell(by_name, out));
     }
 
     fn size(&self) -> usize {
@@ -95,6 +113,40 @@ impl Term {
     pub(super) fn is_too_large(&self) -> bool {
         self.size() > 16
     }
+}
+
+/// The place of each declaration among those of its kind, by its name.
+#[derive(Debug, Default)]
+pub(super) struct ByName {
+    pub(super) consts: Vec<u32>,
+    pub(super) states: Vec<u32>,
+    pub(super) types: Vec<u32>,
+    pub(super) fns: Vec<u32>,
+}
+
+impl ByName {
+    pub(super) fn of(p: &Program) -> ByName {
+        fn places<'a>(p: &Program, all: impl Iterator<Item = &'a DeclInfo>) -> Vec<u32> {
+            let names: Vec<String> = all.map(|d| p.qualified(d)).collect();
+            let before = |name: &String| names.iter().filter(|x| *x < name).count();
+            names.iter().map(|x| next_id(before(x))).collect()
+        }
+        ByName {
+            consts: places(p, p.consts.iter().map(|d| &d.info)),
+            states: places(p, p.states.iter().map(|d| &d.info)),
+            types: places(p, p.types.iter().map(|d| &d.info)),
+            fns: places(p, p.fns.iter().map(|d| &d.info)),
+        }
+    }
+}
+
+/// How to call what has several names.
+#[derive(Debug, Default)]
+pub(super) struct Naming {
+    pub(super) by_name: Rc<ByName>,
+    /// What says whose rows a parameter may have, `users[by].org`. Whoever calls knows it by that, so a row that is of one
+    /// of these is called so.
+    pub(super) theirs: Vec<Term>,
 }
 
 /// Something that holds of terms.
@@ -125,9 +177,20 @@ pub(super) struct Facts {
     /// What to call the first of each pair: the second is simpler, and no first is a part of a second.
     names: Vec<(Term, Term)>,
     within: Vec<(Term, Term)>,
+    naming: Rc<Naming>,
 }
 
 impl Facts {
+    /// Nothing is known, and what will be is called like this.
+    pub(super) fn called(naming: Rc<Naming>) -> Facts {
+        Facts { naming, ..Facts::default() }
+    }
+
+    /// What says whose rows a parameter may have, where `t` is that.
+    pub(super) fn theirs(&self, t: &Term) -> Option<&Term> {
+        self.naming.theirs.iter().find(|x| self.are_same(t, x))
+    }
+
     /// The simplest term for `t`: two are known to be the same when theirs is.
     pub(super) fn name(&self, t: &Term) -> Term {
         let t = t.with_parts(&mut |x| Some(self.name(x))).unwrap_or_else(|| t.clone());
@@ -166,7 +229,8 @@ impl Facts {
             if a == b {
                 continue;
             }
-            let (from, to) = if a.is_simpler(&b) { (b, a) } else { (a, b) };
+            let by_name = &self.naming.by_name;
+            let (from, to) = if a.place(by_name) < b.place(by_name) { (b, a) } else { (a, b) };
             // A name that has `from` in it is no longer the simplest one.
             let (stale, kept) = self.names.drain(..).partition(|(x, y)| has(x, &from) || has(y, &from));
             self.names = kept;
@@ -183,8 +247,9 @@ impl Facts {
 
     /// What both say.
     pub(super) fn shared(&self, other: &Facts) -> Facts {
-        let all = self.beyond(&Facts::default());
-        Facts::default().with(&all.into_iter().filter(|f| other.says(f)).collect::<Vec<_>>())
+        let nothing = Facts::called(self.naming.clone());
+        let all = self.beyond(&nothing);
+        nothing.with(&all.into_iter().filter(|f| other.says(f)).collect::<Vec<_>>())
     }
 
     /// What is known here and was not in `before`.

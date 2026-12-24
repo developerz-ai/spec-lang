@@ -1,6 +1,6 @@
 //! What the checks draw: a property's arguments; for a law, its start world and the arguments of what it calls. A type
-//! that few programs have is drawn by a file of its own, printed only where a check draws one; a type the runner has no
-//! draw for is refused where it is drawn, never drawn in a way of the printer's own.
+//! that few programs have is drawn by a file of its own, printed only where a check draws one, or finds one among its
+//! constants; a type the runner has no draw for is refused where it is drawn, never drawn in a way of the printer's own.
 
 use crate::plan::Plan;
 use spec_lang_diag::Diag;
@@ -26,19 +26,31 @@ enum Rare {
     Undrawn(&'static str),
 }
 
+const BYTES: Rare = Rare::Drawn(("draw-bytes.ts", "bytes"));
+
+/// Of the layouts some of whose parts say how large others are, which it is told.
+pub const MEASURED: &str = "measured";
+
 /// A file that draws the values of such a type, and the value it is used by.
 pub type Drawing = (&'static str, &'static str);
 
-/// Those of what the checks draw.
+/// Those of what the checks draw, and of the constants they are written with: a draw takes one again, or what it holds.
 pub fn drawings(plan: &Plan<'_>) -> BTreeSet<Drawing> {
-    let mut found = BTreeSet::new();
-    each(plan, |_, types| {
-        found.extend(types.iter().filter_map(|r| match r {
-            Rare::Drawn(drawing) => Some(*drawing),
-            Rare::Undrawn(_) => None,
-        }));
-    });
-    found
+    let lir = plan.lir;
+    let mut found = Vec::new();
+    each(plan, |_, types| found.extend(types));
+    let mut seen = BTreeSet::new();
+    for check in &lir.checks {
+        let mentions = match check.what {
+            CheckWhat::Property(t) => &lir.test(t).mentions,
+            CheckWhat::Law(l) => &lir.law(l).mentions,
+            CheckWhat::Case { .. } | CheckWhat::Test(_) => continue,
+        };
+        let constants = mentions.consts.iter().filter_map(|c| lir.constant(*c).declared.as_ref());
+        constants.for_each(|t| rare(plan, t, &mut seen, &mut found));
+    }
+    let drawn = |r| if let Rare::Drawn(drawing) = r { Some(drawing) } else { None };
+    found.into_iter().filter_map(drawn).collect()
 }
 
 /// One refusal for each declaration a check draws a value of an undrawn type for.
@@ -100,14 +112,21 @@ fn rare(plan: &Plan<'_>, t: &DTy, seen: &mut BTreeSet<TypeId>, found: &mut Vec<R
             rare(plan, base, seen, found);
             Rare::Drawn(("draw-pattern.ts", PATTERNED))
         }
+        DTy::Bytes => BYTES,
+        DTy::Len { of, .. } if **of == DTy::Bytes => {
+            found.push(BYTES);
+            Rare::Drawn(("draw-bytes.ts", "sizedBytes"))
+        }
         DTy::Len { .. } => Rare::Drawn(("draw-text.ts", "texts")),
         DTy::Between { of, .. } if matches!(**of, DTy::Word(_)) => Rare::Undrawn("range of machine words"),
         DTy::Regex if plan.lir.patterns.is_empty() => Rare::Undrawn("Regex"),
         DTy::Regex => Rare::Drawn(("draw-pattern.ts", AMONG)),
-        DTy::Bytes => Rare::Undrawn("Bytes"),
         DTy::Data => Rare::Undrawn("Data"),
         DTy::Func(..) => Rare::Undrawn("function"),
         DTy::Named(id) if seen.insert(*id) => {
+            if plan.lir.ty(*id).layout.is_some() {
+                found.extend([BYTES, Rare::Drawn(("draw-layout.ts", MEASURED))]);
+            }
             let fields: Vec<&DTy> = match &plan.lir.ty(*id).def {
                 TypeDef::Alias { of } => vec![of],
                 TypeDef::Record { fields } => fields.iter().map(|f| &f.check).collect(),

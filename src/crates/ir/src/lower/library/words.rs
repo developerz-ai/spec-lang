@@ -58,7 +58,7 @@ impl Lowerer {
                     Err(e) => self.err(e),
                 }
             } else if let ("type", Tail::Children(_)) = (decl.kind.dotted().as_str(), &decl.tail) {
-                self.err(IrError::unsupported(decl.span, "a type with nested declarations in a file of words"));
+                self.err(form(decl.span, "a type in a file of words has no declarations in its braces"));
             } else if let Some(d) = self.declare_in(tree.module, decl, None) {
                 if let DeclRef::Type(_) | DeclRef::Fn(_) = d {
                     self.prog.modules[tree.module.index()].words.decls.push(d);
@@ -86,8 +86,6 @@ impl Lowerer {
         };
         let one = |e: &ast::Expr| match e.as_name() {
             Some(k @ ("rule" | "fn")) => Ok(k.to_string()),
-            // The kinds the card has, of which no program has a declaration yet.
-            Some("task") => Err(IrError::unsupported(e.span, "a task in an app")),
             // A word: `check_shape` says whether the library has it.
             Some(k) if !CORE_KINDS.contains(&k) => Ok(k.to_string()),
             _ => Err(bad(e.span)),

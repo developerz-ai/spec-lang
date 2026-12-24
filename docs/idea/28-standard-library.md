@@ -20,7 +20,7 @@ A name neither here nor on the [card](01-language-card.md) comes from a vocabula
 | "give me the thing that should be there" | fails `Missing` | `m[k]` `xs[i]` `first` `last` `min()` `max()` |
 | "is there one?" | `none` | `get` `find` `position` |
 
-`x else v` handles both: where `x` can fail, it handles any failure, not only `Missing`; otherwise, where `x` is an `Option`, it unwraps. On `m: Map[K, Option[V]]`, `m[k] else v` therefore handles a missing key and leaves a stored `none` alone. A failure neither excluded by a claim nor handled fails the rule with that error ([03](03-types-and-claims.md)).
+`x else v` handles both: any failure of `x`, not only `Missing`, and the `none` of an `x` that is an `Option`, of which it gives what is inside: `m.get(xs[0]) else 0` is one number, whatever is missing. An item is a value as it stands in its collection, so behind the names of the first row `else` is for the failure alone: on `m: Map[K, Option[V]]`, `m[k] else v` handles a missing key and leaves a stored `none` alone, and so does `xs.first else v`. Where `v` is an `Option` too, `a.get(k) else b.get(k)` gives the first that is there; an `x` that can fail besides is `E-OPEN`, since the text does not say whether its `none` is an answer. A failure neither excluded by a claim nor handled fails the rule with that error ([03](03-types-and-claims.md)).
 
 **In `@access`, `Missing` counts as denied.** `@access(Task[id].owner == by)` on an id that does not exist gives the denial error, `NotFound` by default, in a direct test call too; so a missing row and somebody else's row answer alike.
 
@@ -43,6 +43,7 @@ A name neither here nor on the [card](01-language-card.md) comes from a vocabula
 | `and` `or` `implies` | left to right, stop when decided; so do chained comparisons | `k in m and m[k] > 0` is safe |
 | `Int` overflow | cannot happen; a backend proves a width from claims or uses a big integer | |
 | value outside a range type | an obligation, never a wrap or a clamp | `floor = floor + 1` must be shown to stay a `Floor` |
+| argument that a member or an operator does not take: `xs.take(-1)`, `5.clamp(7, 3)`, `t.split("")`, `2 ^ -1`, `-1 band 3` | an obligation too; a run that breaks it stops with `E-CLAIM`, which no `else` handles | the caller is wrong, not the world |
 | `u8 ... i64` overflow | wraps | layouts only |
 | division | `a.div(b, mode)`; `b == 0` fails `DivByZero`; `Int / Int` is `E-OPEN`; `/` on `Decimal` and `Money` gives an unrounded `Decimal` | |
 | `==` between two types | an error, never `false`; literals take the other side's type | no implicit conversion |
@@ -161,7 +162,7 @@ An address that says where something is: `url"https://a.example/x?y=1"`. It has 
 
 `"{u}"` is its text, and a `Url` can be a key. It has no `<` and no `+`: a program that joins texts to an address is one that somebody else's text can lead elsewhere. The parts are what is written, `%20` is not read as a space.
 
-Refused today: a host outside of ASCII and one with `xn--`, because which of them there are is in tables of Unicode that are not here, and one with a `\` in its query (both `E-UNSUPPORTED`); a user or a password as a part; and a `Url` from a `Text`. From outside of the program one comes as an argument of an app or in its file, where it has to be written as in a literal; so has a `Date` ([`cli`](../../libs/cli/README.md#what-a-user-writes)).
+No value (`E-CLAIM`): a host outside of ASCII and one with `xn--`, because which of them there are changes with the tables of Unicode, and one with a `\` in its query, which is written `%5C`. Nor is there a user or a password as a part, or a `Url` from a `Text`. From outside of the program one comes as an argument of an app or in its file, where it has to be written as in a literal; so has a `Date` ([`cli`](../../libs/cli/README.md#what-a-user-writes)).
 
 ## Text, Bytes
 
@@ -317,6 +318,8 @@ Usable as calls in a test, or in `@given`. Rows marked **new** are proposals ([0
 | `fetch_add(n: T, o: Ordering) -> T` | - | one atomic step; gives what was there, and goes on at the smallest value past the largest |
 | `read() -> T` | - | on an `@mmio` field; effect `Uart.read`, named by the layout |
 | `write(x: T)` | - | on an `@mmio` field; effect `Uart.write` |
+| `encode() -> Bytes` | - | on a value of a `layout`: its parts, one behind the other |
+| `decode(b: Bytes) -> Self` | `BadLayout` | on the name of a `layout`: `Page.decode(b)`; `b` is as long as the layout, and each part a value of its type |
 | `size: Int` | - | on `Array[T, n]`, known at build |
 | `list first last get filter map fold sum min max all any find position contains` | as on `List` | on `Array[T, n]`: read as a list; `list` is that list |
 
@@ -349,5 +352,6 @@ Roles, visibility, mail and signing: [27](27-authorization.md), [29](29-first-vo
 - **Sorted iteration costs.** A hash map must sort to be observed. A backend may skip it only where it shows order cannot be seen.
 - **Code points are not what users count.** A family emoji is several; a UI needs a grapheme vocabulary.
 - **`Time` is nanoseconds.** Real clocks are coarser; a backend states its grain.
+- **Nothing lists the values of a sum.** A program that needs them all writes `[Pen, Mug, Lamp]` once, as a `const`. A `match` that lacks a new variant is an error, that list is not.
 - **`eventually` depends on where it is written.** If authors misread "here", it becomes an explicit `s.eventually(p)`.
 - Only the signatures were checked, and only that they parse. Whether the names suffice is unknown; the next trial counts what authors reach for and do not find.

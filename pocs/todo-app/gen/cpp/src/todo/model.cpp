@@ -2,6 +2,8 @@
 #include "todo/model.hpp"
 
 #include "program/machine.hpp"
+#include "rt/bytes.hpp"
+#include "rt/word.hpp"
 
 namespace slg_program::todo::model {
 
@@ -58,21 +60,27 @@ bool valid(const Task& value) {
 // fn todo.model.is_title (todo/model.slg:3)
 bool is_title(const rt::Text& t) {
   return rt::size(rt::trim(t)) >= 1_i && rt::size(t) <= 200_i &&
-         rt::all(rt::bytes(t), [&](rt::Int it) { return it >= 32_i && it != 127_i; }) &&
+         rt::all(rt::map(rt::list(rt::to_bytes(t)), [](rt::Int n) { return rt::to_word<std::uint8_t>(n); }),
+                 [&](std::uint8_t it) { return it >= std::uint8_t{32} && it != std::uint8_t{127}; }) &&
          !rt::contains(t, "\302\205"s) && !rt::contains(t, "\342\200\250"s) && !rt::contains(t, "\342\200\251"s);
 }
 
 // a tag is typed in a shell without quotes, and never reads as a flag
 // fn todo.model.is_tag (todo/model.slg:21)
 bool is_tag(const rt::Text& t) {
-  return [&]() -> bool {
+  return
+      [&]() -> bool {
     const auto right = rt::size(t);
     if (!(1_i <= right)) return false;
     const auto right_2 = 32_i;
     if (!(right <= right_2)) return false;
     return true;
-  }() && rt::all(rt::bytes(t), [&](rt::Int it) {
-    return ((97_i <= it && it <= 122_i) || (48_i <= it && it <= 57_i)) || it == 45_i;
+  }() &&
+                   rt::all(rt::map(rt::list(rt::to_bytes(t)), [](rt::Int n) { return rt::to_word<std::uint8_t>(n); }),
+                           [&](std::uint8_t it) {
+    return ((std::uint8_t{97} <= it && it <= std::uint8_t{122}) ||
+            (std::uint8_t{48} <= it && it <= std::uint8_t{57})) ||
+           it == std::uint8_t{45};
   }) && !rt::starts_with(t, "-"s);
 }
 

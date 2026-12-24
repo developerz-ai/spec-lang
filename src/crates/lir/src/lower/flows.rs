@@ -14,22 +14,23 @@ use std::collections::BTreeSet;
 pub(super) fn lower_flow(low: &mut Lowerer<'_>, id: FlowId) -> R<Flow> {
     let d = low.prog.flow(id);
     refuse::declaration(&d.info)?;
-    if let Some(g) = low.prog.ty(d.record).generics.first() {
-        return Err(Diag::unsupported(g.span, "a flow of a type with a type parameter"));
+    let is_generic = |e: &&ir::Edge| e.by.is_some_and(|by| !low.prog.func(by.f).generics.is_empty());
+    if let Some(e) = d.edges.iter().find(is_generic) {
+        return Err(Diag::unsupported(e.span, "`by` a function with a type parameter"));
     }
     let edge = |e: &ir::Edge| Edge { from: e.from, to: e.to, via: e.via, by: e.by, after: e.after, span: e.span };
-    Ok(Flow {
-        info: low.info(&d.info),
-        record: low.type_instance(d.record, Vec::new()),
-        field: d.field,
-        edges: d.edges.iter().map(edge).collect(),
-    })
+    Ok(Flow { info: low.info(&d.info), records: Vec::new(), field: d.field, edges: d.edges.iter().map(edge).collect() })
 }
 
 /// A guard for each move that the rule `r` certainly tries: whoever may not take the edge out of the variant that the
-/// record has is `Forbidden`. A record that is not there and a move without an edge are for the body to say.
-pub(super) fn edge_guards<'p>(t: &mut Code<'_, 'p>, r: RuleId, moves: &'p [ir::EntryMove]) -> R<Vec<Guard>> {
-    let mut guards = Vec::new();
+/// record has is `Forbidden`. A record that is not there and a move without an edge are for the body to say. Beside them
+/// what each asks about.
+pub(super) fn edge_guards<'p>(
+    t: &mut Code<'_, 'p>,
+    r: RuleId,
+    moves: &'p [ir::EntryMove],
+) -> R<(Vec<Guard>, Vec<Asked>)> {
+    let (mut guards, mut asked) = (Vec::new(), Vec::new());
     for m in moves {
         let flow = t.low.prog.flow(m.flow);
         let takes = |e: &&ir::Edge| e.via == Some(r) && m.to.is_none_or(|to| to == e.to);
@@ -43,8 +44,11 @@ pub(super) fn edge_guards<'p>(t: &mut Code<'_, 'p>, r: RuleId, moves: &'p [ir::E
         let cond = t.at_record(root, steps, m.place.span, &mut |t, row| t.may_take(row, flow, &edges))?;
         let error = Refusal { name: "Forbidden".into(), ty: None, args: Vec::new() };
         guards.push(Guard { cond, error, kind: GuardKind::Edge, span: asks.span, via: Via::default() });
+        let from: BTreeSet<u32> = edges.iter().map(|e| e.from).collect();
+        let path = t.place(&m.place)?.path;
+        asked.push(Asked { state: *state, path, from: from.into_iter().collect() });
     }
-    Ok(guards)
+    Ok((guards, asked))
 }
 
 fn truth(yes: bool, span: Span) -> Expr {

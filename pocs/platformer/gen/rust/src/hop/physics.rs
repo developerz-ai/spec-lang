@@ -134,7 +134,10 @@ pub fn crawler_box(c: &crate::hop::model::Crawler) -> R<crate::hop::geom::Box_> 
 pub fn mover_box(m_: &crate::hop::model::Mover, t: Int) -> R<crate::hop::geom::Box_> {
     crate::hop::geom::shifted(
         &m_.home,
-        &crate::hop::geom::scaled(&m_.step, crate::hop::geom::triangle(t, m_.span)?)?,
+        &crate::hop::geom::scaled(
+            &m_.step,
+            crate::hop::geom::triangle(t, Int::from(m_.span))?,
+        )?,
     )
 }
 
@@ -187,14 +190,17 @@ pub fn slide_x(
     solids: &[crate::hop::model::Solid],
 ) -> R<Axis> {
     if v == 0 {
-        return Ok(Axis { pos: at.x, vel: 0 });
+        return Ok(Axis {
+            pos: Int::from(at.x),
+            vel: 0,
+        });
     }
     let mut tmp1 = at.to_owned();
-    let tmp2 = rt::int::add(at.x, v)?;
+    let tmp2 = rt::int::add(Int::from(at.x), v)?;
     rt::claim(crate::conform::sub(&tmp2)?, "field `x`")?;
-    tmp1.x = tmp2;
+    tmp1.x = rt::word::fit::<i64>(tmp2)?;
     let next: crate::hop::geom::Box_ = body(&tmp1)?;
-    let hits: Vec<crate::hop::model::Solid> = rt::list::filter(
+    let hits: Vec<&crate::hop::model::Solid> = rt::list::those(
         solids,
         |s: &crate::hop::model::Solid| -> R<bool> {
             crate::hop::geom::overlaps(&next, &s.r#box)
@@ -202,28 +208,26 @@ pub fn slide_x(
     )?;
     if rt::int::count(hits.len()) == 0 {
         return Ok(Axis {
-            pos: rt::int::add(at.x, v)?,
+            pos: rt::int::add(Int::from(at.x), v)?,
             vel: v,
         });
     }
     if v > 0 {
         return Ok(Axis {
-            pos: rt::list::min(
-                &rt::list::map(
-                    &hits,
-                    |it: &crate::hop::model::Solid| -> R<Int> { Ok(it.r#box.lo.x) },
-                )?,
-            )? - body_half()?.x,
+            pos: rt::list::least_of(
+                &hits,
+                |it: &crate::hop::model::Solid| -> R<Int> {
+                    Ok(Int::from(it.r#box.lo.x))
+                },
+            )? - Int::from(body_half()?.x),
             vel: 0,
         });
     }
     Ok(Axis {
-        pos: rt::list::max(
-            &rt::list::map(
-                &hits,
-                |it: &crate::hop::model::Solid| -> R<Int> { Ok(it.r#box.hi.x) },
-            )?,
-        )? + body_half()?.x,
+        pos: rt::list::greatest_of(
+            &hits,
+            |it: &crate::hop::model::Solid| -> R<Int> { Ok(Int::from(it.r#box.hi.x)) },
+        )? + Int::from(body_half()?.x),
         vel: 0,
     })
 }
@@ -235,14 +239,17 @@ pub fn slide_z(
     solids: &[crate::hop::model::Solid],
 ) -> R<Axis> {
     if v == 0 {
-        return Ok(Axis { pos: at.z, vel: 0 });
+        return Ok(Axis {
+            pos: Int::from(at.z),
+            vel: 0,
+        });
     }
     let mut tmp1 = at.to_owned();
-    let tmp2 = rt::int::add(at.z, v)?;
+    let tmp2 = rt::int::add(Int::from(at.z), v)?;
     rt::claim(crate::conform::sub(&tmp2)?, "field `z`")?;
-    tmp1.z = tmp2;
+    tmp1.z = rt::word::fit::<i64>(tmp2)?;
     let next: crate::hop::geom::Box_ = body(&tmp1)?;
-    let hits: Vec<crate::hop::model::Solid> = rt::list::filter(
+    let hits: Vec<&crate::hop::model::Solid> = rt::list::those(
         solids,
         |s: &crate::hop::model::Solid| -> R<bool> {
             crate::hop::geom::overlaps(&next, &s.r#box)
@@ -250,28 +257,26 @@ pub fn slide_z(
     )?;
     if rt::int::count(hits.len()) == 0 {
         return Ok(Axis {
-            pos: rt::int::add(at.z, v)?,
+            pos: rt::int::add(Int::from(at.z), v)?,
             vel: v,
         });
     }
     if v > 0 {
         return Ok(Axis {
-            pos: rt::list::min(
-                &rt::list::map(
-                    &hits,
-                    |it: &crate::hop::model::Solid| -> R<Int> { Ok(it.r#box.lo.z) },
-                )?,
-            )? - body_half()?.z,
+            pos: rt::list::least_of(
+                &hits,
+                |it: &crate::hop::model::Solid| -> R<Int> {
+                    Ok(Int::from(it.r#box.lo.z))
+                },
+            )? - Int::from(body_half()?.z),
             vel: 0,
         });
     }
     Ok(Axis {
-        pos: rt::list::max(
-            &rt::list::map(
-                &hits,
-                |it: &crate::hop::model::Solid| -> R<Int> { Ok(it.r#box.hi.z) },
-            )?,
-        )? + body_half()?.z,
+        pos: rt::list::greatest_of(
+            &hits,
+            |it: &crate::hop::model::Solid| -> R<Int> { Ok(Int::from(it.r#box.hi.z)) },
+        )? + Int::from(body_half()?.z),
         vel: 0,
     })
 }
@@ -286,11 +291,11 @@ pub fn fall(
     tops: &[Placed],
 ) -> R<Fall> {
     let mut tmp1 = at.to_owned();
-    let tmp2 = rt::int::add(at.y, v)?;
+    let tmp2 = rt::int::add(Int::from(at.y), v)?;
     rt::claim(crate::conform::sub(&tmp2)?, "field `y`")?;
-    tmp1.y = tmp2;
+    tmp1.y = rt::word::fit::<i64>(tmp2)?;
     let next: crate::hop::geom::Box_ = body(&tmp1)?;
-    let hits: Vec<crate::hop::model::Solid> = rt::list::filter(
+    let hits: Vec<&crate::hop::model::Solid> = rt::list::those(
         solids,
         |s: &crate::hop::model::Solid| -> R<bool> {
             crate::hop::geom::overlaps(&next, &s.r#box)
@@ -298,12 +303,12 @@ pub fn fall(
     )?;
     if rt::int::count(hits.len()) > 0 && v > 0 {
         return Ok(Fall {
-            y: rt::list::min(
-                &rt::list::map(
-                    &hits,
-                    |it: &crate::hop::model::Solid| -> R<Int> { Ok(it.r#box.lo.y) },
-                )?,
-            )? - body_half()?.y,
+            y: rt::list::least_of(
+                &hits,
+                |it: &crate::hop::model::Solid| -> R<Int> {
+                    Ok(Int::from(it.r#box.lo.y))
+                },
+            )? - Int::from(body_half()?.y),
             vel: 0,
             grounded: false,
             riding: Opt::None,
@@ -311,50 +316,50 @@ pub fn fall(
     }
     if rt::int::count(hits.len()) > 0 {
         return Ok(Fall {
-            y: rt::list::max(
-                &rt::list::map(
-                    &hits,
-                    |it: &crate::hop::model::Solid| -> R<Int> { Ok(it.r#box.hi.y) },
-                )?,
+            y: rt::list::greatest_of(
+                &hits,
+                |it: &crate::hop::model::Solid| -> R<Int> {
+                    Ok(Int::from(it.r#box.hi.y))
+                },
             )?,
             vel: 0,
             grounded: true,
             riding: Opt::None,
         });
     }
-    let catching: Vec<Placed> = rt::list::filter(
+    let catching: Vec<&Placed> = rt::list::those(
         tops,
         |p: &Placed| -> R<bool> {
             Ok(
                 v < 0 && crate::hop::geom::over(&body(at)?, &p.r#box)?
-                    && at.y >= p.r#box.hi.y && rt::int::add(at.y, v)? < p.r#box.hi.y,
+                    && at.y >= p.r#box.hi.y
+                    && rt::int::add(Int::from(at.y), v)? < Int::from(p.r#box.hi.y),
             )
         },
     )?;
     if rt::int::count(catching.len()) == 0 {
         return Ok(Fall {
-            y: rt::int::add(at.y, v)?,
+            y: rt::int::add(Int::from(at.y), v)?,
             vel: v,
             grounded: false,
             riding: Opt::None,
         });
     }
-    let top: Int = rt::list::max(
-        &rt::list::map(&catching, |it: &Placed| -> R<Int> { Ok(it.r#box.hi.y) })?,
+    let top: Int = rt::list::greatest_of(
+        &catching,
+        |it: &Placed| -> R<Int> { Ok(Int::from(it.r#box.hi.y)) },
     )?;
     Ok(Fall {
         y: top,
         vel: 0,
         grounded: true,
         riding: Opt::Some(
-            rt::list::min(
-                &rt::list::map(
-                    &rt::list::filter(
-                        &catching,
-                        |it: &Placed| -> R<bool> { Ok(it.r#box.hi.y == top) },
-                    )?,
-                    |it: &Placed| -> R<Int> { Ok(it.no) },
+            rt::list::least_of(
+                &rt::list::those(
+                    &catching,
+                    |it: &Placed| -> R<bool> { Ok(Int::from(it.r#box.hi.y) == top) },
                 )?,
+                |it: &Placed| -> R<Int> { Ok(it.no) },
             )?,
         ),
     })
@@ -364,40 +369,40 @@ pub fn fall(
 ///
 /// Fn `hop.physics.patrol`, `hop/physics.slg:135`.
 pub fn patrol(c: &crate::hop::model::Crawler) -> R<crate::hop::model::Crawler> {
-    let x: Int = c.at.x + (c.dir * c.speed);
-    if x >= c.hi {
+    let x: Int = Int::from(c.at.x) + (Int::from(c.dir) * Int::from(c.speed));
+    if x >= Int::from(c.hi) {
         let tmp3 = c.to_owned();
         let mut tmp1 = c.at.clone();
-        let tmp2 = c.hi;
+        let tmp2 = Int::from(c.hi);
         rt::claim(crate::conform::sub(&tmp2)?, "field `x`")?;
-        tmp1.x = tmp2;
+        tmp1.x = rt::word::fit::<i64>(tmp2)?;
         let mut tmp4 = tmp3;
         let tmp5 = tmp1;
         tmp4.at = tmp5;
         let tmp6 = -1;
         rt::claim(crate::conform::range_minus1_1(&tmp6)?, "field `dir`")?;
-        tmp4.dir = tmp6;
+        tmp4.dir = rt::word::fit::<i64>(tmp6)?;
         return Ok(tmp4);
     }
-    if x <= c.lo {
+    if x <= Int::from(c.lo) {
         let tmp9 = c.to_owned();
         let mut tmp7 = c.at.clone();
-        let tmp8 = c.lo;
+        let tmp8 = Int::from(c.lo);
         rt::claim(crate::conform::sub(&tmp8)?, "field `x`")?;
-        tmp7.x = tmp8;
+        tmp7.x = rt::word::fit::<i64>(tmp8)?;
         let mut tmp10 = tmp9;
         let tmp11 = tmp7;
         tmp10.at = tmp11;
         let tmp12 = 1;
         rt::claim(crate::conform::range_minus1_1(&tmp12)?, "field `dir`")?;
-        tmp10.dir = tmp12;
+        tmp10.dir = rt::word::fit::<i64>(tmp12)?;
         return Ok(tmp10);
     }
     let tmp15 = c.to_owned();
     let mut tmp13 = c.at.clone();
     let tmp14 = x;
     rt::claim(crate::conform::sub(&tmp14)?, "field `x`")?;
-    tmp13.x = tmp14;
+    tmp13.x = rt::word::fit::<i64>(tmp14)?;
     let mut tmp16 = tmp15;
     let tmp17 = tmp13;
     tmp16.at = tmp17;
@@ -408,5 +413,5 @@ pub fn patrol(c: &crate::hop::model::Crawler) -> R<crate::hop::model::Crawler> {
 ///
 /// Fn `hop.physics.stomps`, `hop/physics.slg:149`.
 pub fn stomps(feet: Int, vy: Int, c: &crate::hop::model::Crawler) -> R<bool> {
-    Ok(vy < 0 && feet >= (c.at.y + STOMP_LINE))
+    Ok(vy < 0 && feet >= (Int::from(c.at.y) + STOMP_LINE))
 }

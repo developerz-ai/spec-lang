@@ -1,0 +1,21 @@
+// Does a change of `hours` move the ring that is set already? Nothing here says so.
+state hours: 1..=3 = 2;
+state n: Int = 0;
+
+fn next_mine(after: Time) -> Time = after + hours * 1h;
+
+@allows(on)
+note mine() = next_mine; //~ E-EFFECT-KIND
+
+@uses(hours.write)
+rule set(to: 1..=3) = { hours = to; }
+
+@uses(n.write)
+@on(mine())
+rule tick() = { n = n + 1; }
+
+test rings_as_often_as_it_says(k: 1..=3) = {
+  set(k);
+  clock.advance(6h);
+  assert n == 6.div(k, floor);
+}

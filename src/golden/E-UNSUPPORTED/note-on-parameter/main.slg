@@ -1,2 +1,0 @@
-rule open() = { }
-app Door(@secret rules: [open]); //~ E-UNSUPPORTED

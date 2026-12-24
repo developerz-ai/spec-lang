@@ -11,15 +11,14 @@
 namespace rt {
 
 Int size(const Text& text);
-List<Int> bytes(const Text& text);
 Text trim(const Text& text);
 // Full Unicode lowercase mapping, no locale (the final sigma included).
 Text lower(const Text& text);
 bool starts_with(const Text& text, const Text& prefix);
 bool contains(const Text& text, const Text& part);
-// Pieces between separators, empty ones kept; an empty separator stops E-TYPE-ARITY.
+// Pieces between separators, empty ones kept; an empty separator stops E-CLAIM.
 List<Text> split(const Text& text, const Text& separator);
-// Every non-overlapping match, left to right; an empty `old` stops E-TYPE-ARITY.
+// Every non-overlapping match, left to right; an empty `old` stops E-CLAIM.
 Text replace(const Text& text, const Text& old, const Text& with);
 Text take(const Text& text, Int count);
 Text drop(const Text& text, Int count);

@@ -22,6 +22,7 @@ pub(super) struct Matched {
 struct Binding {
     name: String,
     value: String,
+    ty: LTy,
 }
 
 /// What an arm does when it is the one.
@@ -110,7 +111,7 @@ impl Code<'_, '_, '_> {
                     let is_typed = has_type || typed.iter().any(|whole| path.starts_with(whole));
                     let value = if is_typed { at } else { format!("({at} as {})", self.out.type_text(ty)) };
                     self.bind_as(name, &value, false);
-                    out.bindings.push(Binding { name: name.clone(), value });
+                    out.bindings.push(Binding { name: name.clone(), value, ty: ty.clone() });
                 }
             }
         }
@@ -125,9 +126,14 @@ impl Code<'_, '_, '_> {
         let subject = self.subject(scrutinee);
         let matched = self.pattern(&subject, &scrutinee.ty, &arm.pat);
         for b in matched.bindings.iter().filter(|b| walk::mentions(&arm.value, &b.name)) {
-            let name = self.bind(&b.name);
-            self.line(format!("const {name} = {};", b.value));
+            self.binding(b);
         }
+    }
+
+    fn binding(&mut self, b: &Binding) {
+        let name = self.bind(&b.name);
+        let ty = if self.is_circular(&b.value) { format!(": {}", self.out.type_text(&b.ty)) } else { String::new() };
+        self.line(format!("const {name}{ty} = {};", b.value));
     }
 
     /// `at` is in `lo..=hi`, a pattern's constants.
@@ -245,12 +251,9 @@ impl Code<'_, '_, '_> {
     fn bindings(&mut self, read: &[&Binding]) {
         let fields: Vec<(&str, &str)> = read.iter().filter_map(|b| field_of(&b.value)).collect();
         let of_one = fields.iter().all(|(of, _)| fields.first().is_some_and(|(first, _)| of == first));
-        if read.len() < 2 || fields.len() < read.len() || !of_one {
-            for b in read {
-                let name = self.bind(&b.name);
-                self.line(format!("const {name} = {};", b.value));
-            }
-            return;
+        let is_circular = read.iter().any(|b| self.is_circular(&b.value));
+        if read.len() < 2 || fields.len() < read.len() || !of_one || is_circular {
+            return read.iter().for_each(|b| self.binding(b));
         }
         let names: Vec<String> = read
             .iter()
@@ -454,11 +457,6 @@ pub(super) fn reads_subject(arms: &[Arm]) -> bool {
 /// As [`reads_subject`], of the arms of a statement.
 pub(super) fn blocks_read_subject(arms: &[StmtArm]) -> bool {
     arms.first().is_none_or(|arm| tests_or_binds(&arm.pat, Body::Block(&arm.body)))
-}
-
-/// Whether there is a value that is not of the pattern, as far as its steps say.
-pub(super) fn is_tested(pat: &Pat) -> bool {
-    pat.steps.iter().any(|s| !matches!(s, PatStep::Bind { .. }))
 }
 
 fn tests_or_binds(pat: &Pat, body: Body<'_>) -> bool {

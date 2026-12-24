@@ -1,0 +1,5 @@
+@pre(n > 0) //~ E-RESERVED
+task send(n: Int) = { }
+
+@post(result > 0) //~ E-RESERVED
+task count() -> Int = 1;

@@ -10,11 +10,14 @@ use super::run::{Ctx, halt_diag};
 use super::task::Outside;
 use super::value::{Event, Tail, Value};
 use crate::node::ExprKind;
-use crate::program::{Given, Law, StateRole};
+use crate::program::{Given, Law, StateRole, TypeDef};
+use crate::ty::LTy;
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::{EngineOp, Mentions, RuleId, StateId};
+use spec_lang_syntax::Span;
 use spec_lang_world::choice::{self, Kind, View};
 use spec_lang_world::{Rng, seed_for};
+use std::rc::Rc;
 
 /// How much of what waits runs after each call that leads to a start.
 const SETTLED: u32 = 100;
@@ -29,6 +32,27 @@ pub(super) enum Start<'l> {
     Given,
 }
 
+/// One thing that happens next, and where the numbers begin that say which of several comes first while it does.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Choice<'l> {
+    pub(super) next: Next<'l>,
+    pub(super) order: u64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Next<'l> {
+    Call(Event<'l>),
+    /// The n-th of the things that wait runs.
+    Ready(u32),
+    /// The n-th delivery that was made comes once more.
+    Again(u32),
+    /// The n-th of the things that are due next happens, at its time, and nothing that it causes.
+    Due(u32),
+    /// So much time passes, and what falls due happens on the way with all it causes.
+    Advance(i128),
+    Crash,
+}
+
 /// One executed trace.
 pub(super) struct TraceRun<'l> {
     /// It started from a drawn lawful world, not from the initial one.
@@ -38,6 +62,8 @@ pub(super) struct TraceRun<'l> {
     /// When that was, in nanoseconds since the world began.
     pub(super) begins: i128,
     pub(super) steps: Vec<Happened<'l>>,
+    /// What made them, each with how many there were after it, where another run is beside this one.
+    pub(super) choices: Vec<(Choice<'l>, usize)>,
     /// What comes after the last step, where the law asks for it.
     pub(super) tail: Tail<'l>,
     /// Why what came after the last step has no reply. The steps before it are a trace all the same.
@@ -52,7 +78,8 @@ impl<'l> TraceRun<'l> {
 
     /// A trace without steps, from a world that calls led to.
     pub(super) fn from(start: Vec<Value<'l>>, begins: i128) -> Self {
-        TraceRun { lawful_start: false, start, begins, steps: Vec::new(), tail: Tail::default(), stopped: None }
+        let (steps, choices) = (Vec::new(), Vec::new());
+        TraceRun { lawful_start: false, start, begins, steps, choices, tail: Tail::default(), stopped: None }
     }
 
     /// The start world, then the world after each step, each with its time.
@@ -79,16 +106,16 @@ pub(super) fn generate<'l>(
         Start::Drawn(world) => m.stand(world).map_err(stopped)?,
         Start::Reached => lead(ctx, &mut m, rng, law)?,
     }
-    let outside = Some(Outside::Drawn { crash: law.crash });
-    m.around.traced = Some(Traced { fires: law.fires.clone(), outside, ..Traced::default() });
+    m.watches(law);
     let mut run = TraceRun { lawful_start, ..TraceRun::from(m.seen(), m.now()) };
     let mut compared = law.beside.map(|_| (m.fork(), Chances::at(&mut m, seed)));
     // What a law asks of the time after a trace is asked of a short one too.
     let steps = u64::from(ctx.cfg.steps);
     for _ in 0..if law.ahead { rng.below(steps + 1) } else { steps } {
-        match next(ctx, &mut m, rng, law, compared.as_mut().map(|(_, chances)| chances)) {
-            Ok(true) => {}
-            Ok(false) => break,
+        match goes(ctx, &mut m, rng, law, compared.as_mut().map(|(_, chances)| chances)) {
+            Ok(Some((choice, true))) if law.beside.is_some() => run.choices.push((choice, m.steps_made())),
+            Ok(Some(_)) => {}
+            Ok(None) => break,
             Err(d) => {
                 run.stopped = Some(d);
                 break;
@@ -122,6 +149,7 @@ pub(super) fn lead<'l>(ctx: &Ctx<'l>, m: &mut Machine<'l>, rng: &mut Rng, law: &
             break;
         }
         let event = random_event(ctx, m, rng, &rules, &law.mentions)?;
+        registers(ctx, m, rng, &law.mentions)?;
         drawing(m, rng, |m| {
             m.happens(&event)?;
             for _ in 0..SETTLED {
@@ -153,57 +181,58 @@ pub(super) fn drawing<'l, T>(
     given
 }
 
-/// One choice. False when nothing can happen. `chances` where the run is compared with another.
-fn next<'l>(
+/// One choice, and whether it was possible; `None` when nothing can happen. `chances` where the run is compared with
+/// another.
+fn goes<'l>(
     ctx: &Ctx<'l>,
     m: &mut Machine<'l>,
     rng: &mut Rng,
     law: &'l Law,
     chances: Option<&mut Chances>,
-) -> Result<bool, Diag> {
+) -> Result<Option<(Choice<'l>, bool)>, Diag> {
+    let Some(next) = next(ctx, m, rng, law)? else { return Ok(None) };
+    let choice = Choice { next, order: rng.state() };
+    let done = drawing(m, rng, |m| match chances {
+        Some(chances) => chances.step(m, &choice, law.info.span),
+        None => m.does(&choice.next, law.info.span),
+    });
+    Ok(Some((choice, done.map_err(|h| halt_diag(h, ctx.lir))?)))
+}
+
+/// What happens next; `None` when nothing can.
+pub(super) fn next<'l>(
+    ctx: &Ctx<'l>,
+    m: &mut Machine<'l>,
+    rng: &mut Rng,
+    law: &'l Law,
+) -> Result<Option<Next<'l>>, Diag> {
     let stopped = |h| halt_diag(h, ctx.lir);
     let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
-    let ready = m.ready().map_err(stopped)?;
+    let ready = m.ready().map_err(stopped)?.len();
     let rules = owned::callable(ctx.lir, &law.traced, &m.world);
     let view = View {
         calls: !rules.is_empty(),
-        ready: count(ready.len()),
+        ready: count(ready),
         timed: law.timed,
         again: count(m.again().len()),
         crash: law.crash,
     };
-    let Some(kind) = choice::draw(rng, &view) else { return Ok(false) };
-    if kind == Kind::Call {
-        let event = random_event(ctx, m, rng, &rules, &law.mentions)?;
-        match chances {
-            Some(chances) => chances.call(m, &event)?,
-            None => drawing(m, rng, |m| m.happens(&event)).map_err(stopped)?,
+    let Some(kind) = choice::draw(rng, &view) else { return Ok(None) };
+    Ok(Some(match kind {
+        Kind::Call => {
+            let event = random_event(ctx, m, rng, &rules, &law.mentions)?;
+            registers(ctx, m, rng, &law.mentions)?;
+            Next::Call(event)
         }
-        return Ok(true);
-    }
-    let how_far = match kind {
-        Kind::Advance if m.is_something_due().map_err(stopped)? && rng.below(2) == 0 => None,
-        Kind::Advance => Some(choice::length(rng, &ctx.lir.durations).max(1)),
-        _ => None,
-    };
-    drawing(m, rng, |m| match kind {
-        Kind::Call => Ok(()),
-        Kind::Ready(n) => m.perform(&ready[n as usize]),
-        Kind::Advance => match how_far {
-            Some(d) => m.advance(d, law.info.span),
-            None => m.once_due(),
+        Kind::Ready(n) => Next::Ready(n),
+        Kind::Again(n) => Next::Again(n),
+        Kind::Crash => Next::Crash,
+        // Until something is due, which happens alone so that a call may come before the next, or for any length.
+        Kind::Advance => match count(m.due_next().map_err(stopped)?) {
+            due if due > 0 && rng.below(2) == 0 => Next::Due(choice::one_of(rng, due)),
+            _ => Next::Advance(choice::length(rng, &ctx.lir.durations).max(1)),
         },
-        Kind::Again(n) => {
-            let item = m.again().remove(n as usize);
-            m.deliver(&item)
-        }
-        Kind::Crash => {
-            m.crash();
-            Ok(())
-        }
-    })
-    .map_err(stopped)?;
-    Ok(true)
+    }))
 }
 
 /// A call of one of the rules, each of which can be called in the world as it is ([`owned::callable`]), its arguments
@@ -231,12 +260,76 @@ pub(super) fn random_event<'l>(
     Ok(Event { rule, args })
 }
 
+/// What the devices may have changed before a call: of each register that can be read, every other time, any word.
+pub(super) fn registers<'l>(
+    ctx: &Ctx<'l>,
+    m: &mut Machine<'l>,
+    rng: &mut Rng,
+    mentions: &'l Mentions,
+) -> Result<(), Diag> {
+    if ctx.lir.devices.is_empty() {
+        return Ok(());
+    }
+    let world = m.seen();
+    let mut draw = Draw::new(rng, Around::world(&world), mentions);
+    for d in &ctx.lir.devices {
+        let state = ctx.lir.state(d.registers);
+        let LTy::Named(ty) = state.ty else { continue };
+        let TypeDef::Record { fields } = &ctx.lir.ty(ty).def else { continue };
+        for i in &d.readable {
+            if !draw.keeps() {
+                continue;
+            }
+            let field = &fields[*i as usize];
+            let v = value(m, &mut draw, &field.labels, &field.check).map_err(|e| e.into_diag(state.info.span))?;
+            if let Value::Record(_, registers) = &mut m.world[d.registers.index()] {
+                Rc::make_mut(registers)[*i as usize] = v;
+            }
+        }
+    }
+    Ok(())
+}
+
 impl<'l> Machine<'l> {
+    /// From here on what happens is a step of a trace of `law`, and the outside may fail.
+    pub(super) fn watches(&mut self, law: &Law) {
+        let outside = Some(Outside::Drawn { crash: law.crash });
+        self.around.traced = Some(Traced { fires: law.fires.clone(), outside, ..Traced::default() });
+    }
+
+    /// How many steps it has by now.
+    pub(super) fn steps_made(&self) -> usize {
+        self.around.traced.as_ref().map_or(0, |t| t.log.len())
+    }
+
+    /// One choice of a trace. `false`: it is not possible here.
+    pub(super) fn does(&mut self, next: &Next<'l>, span: Span) -> Halted<'l, bool> {
+        match next {
+            Next::Call(event) => return self.happens(event),
+            Next::Ready(n) => {
+                let ready = self.ready()?;
+                let Some(turn) = ready.get(*n as usize) else { return Ok(false) };
+                self.perform(turn)?;
+            }
+            Next::Again(n) => {
+                if *n as usize >= self.again().len() {
+                    return Ok(false);
+                }
+                let item = self.again().remove(*n as usize);
+                self.deliver(&item)?;
+            }
+            Next::Due(n) => return self.falls_due(*n as usize),
+            Next::Advance(by) => self.advance(*by, span)?,
+            Next::Crash => self.crash(),
+        }
+        Ok(true)
+    }
+
     /// A call of a trace: of a rule from outside, or the start of a task. Whoever draws it is its caller, and does not
-    /// make one that the rule's own `@pre` rules out, nor one that hands on what nobody owns here.
-    pub(super) fn happens(&mut self, e: &Event<'l>) -> Halted<'l, ()> {
+    /// make one that the rule's own `@pre` rules out, nor one that hands on what nobody owns here: `false`.
+    pub(super) fn happens(&mut self, e: &Event<'l>) -> Halted<'l, bool> {
         if !owned::are_owned(self.lir, e.rule, &e.args, &self.world) {
-            return Ok(());
+            return Ok(false);
         }
         let args = e.args.iter().cloned().map(Some).collect();
         let made = match self.kernel().and_then(|k| k.runs.iter().find(|t| t.task == e.rule)) {
@@ -244,8 +337,8 @@ impl<'l> Machine<'l> {
             None => self.outcome(e.rule, args),
         };
         match made {
-            Err(_) if self.around.unowed => Ok(()),
-            made => made.map(|_| ()),
+            Err(_) if self.around.unowed => Ok(false),
+            made => made.map(|_| true),
         }
     }
 

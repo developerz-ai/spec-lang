@@ -22,6 +22,10 @@ pub mod text;
 pub mod trace;
 pub mod undo;
 
+// A program has those of these that it uses.
+pub mod bytes;
+pub mod word;
+
 use std::any::Any;
 use std::cmp::Ordering;
 use std::hash::{Hash, Hasher};
@@ -48,7 +52,13 @@ impl Failure {
         Failure { name, data, values: Values(Vec::new()) }
     }
 
-    /// The value at this place of the data, of an error that some pattern takes apart; `None` where it is no `T`.
+    /// With the values themselves, of an error whose data somebody reads.
+    pub fn with(name: &'static str, data: Vec<Datum>) -> Self {
+        let (shown, values) = data.into_iter().map(|d| (d.shown, d.value)).unzip();
+        Failure { values: Values(values), ..Failure::new(name, shown) }
+    }
+
+    /// The value at this place of the data, of an error whose data somebody reads; `None` where it is no `T`.
     pub fn datum<T: 'static>(&self, at: usize) -> Option<&T> {
         self.values.0.get(at)?.downcast_ref()
     }
@@ -84,7 +94,7 @@ impl Hash for Values {
 
 /// `x` pulled into `lo..=hi`.
 pub fn clamp<T: Ord>(x: T, lo: T, hi: T) -> R<T> {
-    if lo > hi { Err(stop("E-TYPE-MISMATCH", "`clamp` with lo > hi")) } else { Ok(x.clamp(lo, hi)) }
+    if lo > hi { Err(stop("E-CLAIM", "`clamp` with lo > hi")) } else { Ok(x.clamp(lo, hi)) }
 }
 
 /// Why evaluation gave no value. A pointer: every function of the program gives an `R`, and passes on far more values
@@ -149,10 +159,9 @@ pub fn datum<T: Show + 'static>(value: T) -> Datum {
     Datum { shown: value.show(), value: Rc::new(value) }
 }
 
-/// `fail Name(data)` of an error whose data some pattern reads: with the values themselves.
+/// `fail Name(data)` of an error whose data somebody reads: with the values themselves.
 pub fn fail_with(name: &'static str, data: Vec<Datum>) -> Halt {
-    let (shown, values) = data.into_iter().map(|d| (d.shown, d.value)).unzip();
-    Halt::new(Why::Fail(Failure { values: Values(values), ..Failure::new(name, shown) }))
+    Halt::new(Why::Fail(Failure::with(name, data)))
 }
 
 /// An absent key or index, an empty `first` or `min`.
@@ -267,13 +276,20 @@ impl Range {
         x >= self.lo && if self.inclusive { x <= self.hi } else { x < self.hi }
     }
 
+    /// `range.size`: how many numbers there are in it.
+    pub fn size(self) -> R<Int> {
+        if self.hi < self.lo {
+            return Ok(0);
+        }
+        self.hi.checked_sub(self.lo).and_then(|n| n.checked_add(self.inclusive.into())).ok_or_else(overflow)
+    }
+
     /// `range.list`: the numbers ascending; more than ten million stops.
     pub fn list(self) -> R<Vec<Int>> {
-        let end = if self.inclusive { self.hi } else { self.hi.saturating_sub(1) };
-        if end.saturating_sub(self.lo) > 10_000_000 {
+        if self.hi.saturating_sub(self.lo) > 10_000_000 + Int::from(!self.inclusive) {
             return Err(stop("E-RUNTIME", "a range of more than ten million numbers"));
         }
-        Ok((self.lo..=end).collect())
+        Ok(if self.inclusive { (self.lo..=self.hi).collect() } else { (self.lo..self.hi).collect() })
     }
 }
 

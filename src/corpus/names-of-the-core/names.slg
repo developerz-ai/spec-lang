@@ -1,0 +1,34 @@
+/// No name of the core library is reserved: what the program declares goes before it.
+
+type Text(code: Int, more: List[u8]);
+
+type Array[T](first: T, rest: List[T]);
+
+type Int = One | Many(of: Set[u8]);
+
+type Note = Time | Bytes(size: u8) | Date(at: Date);
+
+fn sizes(a: Array[Text]) -> List[u8] =
+  ([a.first] + a.rest).map(t => t.more.fold(0u8, (n, x) => n + x));
+
+fn is_one(n: Int) -> Bool = n == One;
+
+fn day_of(n: Note, now: Time, raw: Bytes) -> Option[Date] = {
+  return match n {
+    Time => if now > 0s then Some(date"2026-01-01") else none;
+    Bytes(size) => if size.int == raw.size then none else Some(date"2026-01-01");
+    Date(at) => Some(at);
+  }
+}
+
+test a_type_of_the_program_goes_first = {
+  let text = Text(One, more: [1, 2, 3]);
+  assert sizes(Array(text, rest: [Text(Many(Set(7)), more: [])])) == [6, 0];
+  assert is_one(text.code) and not is_one(Many(Set()));
+}
+
+test a_variant_hides_no_type = {
+  assert day_of(Date(date"2026-02-28"), now: clock.now, raw: b"") == Some(date"2026-02-28");
+  assert day_of(Bytes(2), now: clock.now, raw: b"ab") == none;
+  assert day_of(Time, now: clock.now, raw: b"") == none;
+}

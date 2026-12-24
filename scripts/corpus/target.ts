@@ -37,6 +37,32 @@ const CXX_CACHE: Record<string, string> =
     ? {}
     : { CMAKE_CXX_COMPILER_LAUNCHER: "ccache", CCACHE_SLOPPINESS: "pch_defines,time_macros", CXXFLAGS: "-fpch-preprocess" };
 
+/** What the sanitizers of C++ end a run with. A check that fails ends it with 1. */
+const CAUGHT = 86;
+
+/** C++ that reads what is gone may still answer rightly, by luck: built and run with these, it ends there. */
+const SANITIZED = {
+  // GCC takes what the sanitizers add for a read of what nobody has set.
+  build: { CXXFLAGS: "-fsanitize=address,undefined -fno-sanitize-recover=all -g1 -Wno-maybe-uninitialized" },
+  run: {
+    ASAN_OPTIONS: `detect_stack_use_after_return=1:detect_leaks=0:exitcode=${CAUGHT}`,
+    UBSAN_OPTIONS: `exitcode=${CAUGHT}`,
+  },
+};
+
+/** What a sanitizer found, and the calls that led there, without the picture of the memory around it. */
+export const caught = (err: string): string[] =>
+  err
+    .split("\n")
+    .filter((l) => /runtime error: |ERROR: \w+Sanitizer: |^\s*#\d+ .*\/(src|include|tests)\/(?!libsanitizer)/.test(l))
+    .slice(0, 12);
+
+/** What the build of a target finds in its environment. */
+const buildEnv = ({ sanitized }: Run): Record<string, string> => {
+  if (!sanitized) return CXX_CACHE;
+  return { ...CXX_CACHE, CXXFLAGS: [CXX_CACHE.CXXFLAGS ?? "", SANITIZED.build.CXXFLAGS].join(" ").trim() };
+};
+
 /** What one side says of one program: empty `problems` is agreement. `unjudged`: the machine was too busy to say. */
 export type Side = { name: string; problems: string[]; outcome: "ran" | "known" | "refused" | "unjudged" };
 
@@ -53,6 +79,12 @@ export type Run = {
   pool: Pool;
   slots: number;
   times: Times;
+  /** Whether a linter reads the printed code too: what is made from a seed is odd, and so is what it is printed as. */
+  lint: boolean;
+  /** Whether C++ is built with its sanitizers. One folder of `work` is always one or the other. */
+  sanitized: boolean;
+  /** How much a check draws, as options that `spec-lang test` and every printed runner take; none for the defaults. */
+  counts: string[];
   /** CPU seconds a program's checks took on a side when they last ran. */
   lastTime: (side: string, program: string) => number | undefined;
   engine: (p: Program) => Promise<Engine>;
@@ -99,7 +131,7 @@ async function print(run: Run, target: string, programs: Program[], dir: string,
 async function build(run: Run, target: string, project: string, names: string[]): Promise<Map<string, Side>> {
   const failed = new Map<string, Side>();
   const attempt = async (some: string[]): Promise<Ran> => {
-    const ran = await capture([join(project, "bin/build"), ...some], BUILD_LIMITS, CXX_CACHE);
+    const ran = await capture([join(project, "bin/build"), ...some], BUILD_LIMITS, buildEnv(run));
     run.times.add(target, "build", ran.cost);
     return ran;
   };
@@ -128,7 +160,7 @@ async function read(run: Run, target: string, project: string, names: string[], 
       return ran;
     });
   // A tool that the busy machine stopped has said nothing, whatever the reader made of that.
-  const said = await reader(project, built, ask).catch((e: unknown): Complaints => {
+  const said = await reader(project, built, ask, run.lint).catch((e: unknown): Complaints => {
     if (late === undefined) throw e;
     return new Map();
   });
@@ -147,18 +179,19 @@ async function check(run: Run, target: string, project: string, p: Program, chec
   const parts = await Promise.all(
     Array.from({ length: n }, (_, i) =>
       run.pool.run(cost, async () => {
-        const ran = await capture([join(project, "bin/test"), p.name, "--shard", `${i}/${n}`]);
+        const command = [join(project, "bin/test"), p.name, "--shard", `${i}/${n}`, ...run.counts];
+        const ran = await capture(command, undefined, run.sanitized ? SANITIZED.run : {});
         run.times.add(target, "run", ran.cost, p.name);
         return ran;
       }),
     ),
   );
   const out = parts.map((r) => r.out).join("");
-  const stopped = parts.filter((r) => r.ended !== undefined);
+  const stopped = parts.filter((r) => r.ended !== undefined || r.code === CAUGHT);
   // One that gives no answer says more than another that the busy machine stopped.
   const silent = stopped.find((r) => r.ended !== "clock") ?? stopped[0] ?? (sideChecks(out).size === 0 ? parts[0] : undefined);
   if (silent === undefined) return out;
-  const said = lastLines(silent.err || silent.out, 25);
+  const said = silent.code === CAUGHT ? caught(silent.err) : lastLines(silent.err || silent.out, 25);
   return silent.ended === "clock" ? unjudged(target, said) : { name: target, problems: ["does not run", ...said], outcome: "ran" };
 }
 
@@ -208,6 +241,8 @@ export async function buildApp(run: Run, target: string, p: Program, runs: Runs)
   const said = lastLines(ran.err || ran.out, 25);
   if (ran.ended === "clock") return unjudged(target, said);
   if (ran.code !== 0) return { name: target, problems: ["its app does not build", ...said], outcome: "ran" };
+  // Its own check denies them.
+  if (/\bwarning\b.*:/.test(ran.err)) return { name: target, problems: ["its app builds with warnings", ...said], outcome: "ran" };
   return join(built, EXECUTABLES[target] ?? "", runs.bin);
 }
 
@@ -216,8 +251,8 @@ async function playApp(run: Run, target: string, p: Program, runs: Runs): Promis
   const executable = await buildApp(run, target, p, runs);
   if (typeof executable !== "string") return executable;
   let late: Ran | undefined;
-  const wrong = await playAll(runs, async (args, cwd, env) => {
-    const ran = await capture([executable, ...args], undefined, env, cwd);
+  const wrong = await playAll(runs, async (args, cwd, env, dies) => {
+    const ran = await capture([executable, ...args], undefined, env, cwd, dies);
     run.times.add(target, "run", ran.cost);
     if (ran.ended === "clock") late = ran;
     return ran;

@@ -1,0 +1,48 @@
+parse   ok       1 file
+check   ok       names, types, notes, effects
+lint    ok       0 warnings
+  main
+    FAIL    test     an_entry_that_is_not_there       example
+        failure[F-TEST]: this step was refused: fail Missing
+          --> <dir>/main.slg:16:3-16:30  in main.an_entry_that_is_not_there body.stmt[0]
+           |
+        16 |   assert orders[9].cups == 1; //~ F-TEST
+           |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+           = `k in m` asks whether an entry is there
+           = `orders[9]` has no entry for `9`
+    FAIL    test     a_call_in_a_let                  example
+        failure[F-TEST]: this step was refused: fail NoOrder
+          --> <dir>/main.slg:20:3-20:22  in main.a_call_in_a_let body.stmt[0]
+           |
+        20 |   let cups = more(9); //~ F-TEST
+           |   ^^^^^^^^^^^^^^^^^^^
+           = only a call that is a step of its own says `-> fail NoOrder;`
+           = `main.more` refused it: `@guard(id in orders else NoOrder)` does not hold
+    FAIL    test     a_call_of_its_own                example
+        failure[F-TEST]: this step was refused: fail NoOrder
+          --> <dir>/main.slg:25:3-25:11  in main.a_call_of_its_own body.stmt[0]
+           |
+        25 |   more(9); //~ F-TEST
+           |   ^^^^^^^^
+           = write `-> fail NoOrder;` if the refusal is expected
+           = `main.more` refused it: `@guard(id in orders else NoOrder)` does not hold
+    FAIL    test     an_entry_in_the_rule             example
+        failure[F-TEST]: this step was refused: fail Missing
+          --> <dir>/main.slg:30:3-30:11  in main.an_entry_in_the_rule body.stmt[0]
+           |
+        30 |   less(9); //~ F-TEST
+           |   ^^^^^^^^
+           = write `-> fail Missing;` if the refusal is expected
+           = `orders[id]` has no entry for `9`
+mends
+  main.an_entry_that_is_not_there
+    --> <dir>/main.slg:16:3-16:30
+     = no small change mends it: 5 were tried
+  main.a_call_in_a_let
+    --> <dir>/main.slg:20:3-20:22
+     = no small change mends it: 5 were tried
+  main.a_call_of_its_own
+    --> <dir>/main.slg:25:3-25:11
+     = no small change mends it: 5 were tried
+test    failure  seed 0
+4 checks: 0 passed, 4 failed, 0 blocked

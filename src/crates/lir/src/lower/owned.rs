@@ -131,7 +131,7 @@ impl<'p> Code<'_, 'p> {
             value: Expr::new(found, LTy::Int, span),
         };
         let at = Expr::new(ExprKind::Local(at), LTy::Int, span);
-        let taken = StmtKind::Mutate { place, op: Prim::ListRemove, args: vec![at] };
+        let taken = StmtKind::Mutate { place, op: Prim::ListRemove, args: vec![at], was: None };
         Ok(gives(owned, vec![Stmt::new(held, span), Stmt::new(taken, span)]))
     }
 
@@ -145,7 +145,7 @@ impl<'p> Code<'_, 'p> {
 }
 
 /// `value` behind `stmts`.
-fn gives(value: Expr, mut stmts: Vec<Stmt>) -> Expr {
+pub(super) fn gives(value: Expr, mut stmts: Vec<Stmt>) -> Expr {
     let (ty, span) = (value.ty.clone(), value.span);
     stmts.push(Stmt::new(StmtKind::Return(Some(value)), span));
     Expr::new(ExprKind::Block(Block { stmts, ty: ty.clone(), span }), ty, span)

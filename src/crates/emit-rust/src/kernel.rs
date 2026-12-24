@@ -28,11 +28,14 @@ pub fn is_made(m: &Module) -> bool {
     m.id.index() > 0 && m.path.is_empty()
 }
 
-/// Whether a call of the rule can be a step of a trace: those of the program, a deadline, a crash.
+/// Whether a call of the rule can be a step of a trace, or of a task: those of the program, a deadline, a crash, and what a
+/// task calls for whoever called it.
 pub fn is_event(lir: &Lir, r: RuleId) -> bool {
     let deadline = |k: &Kernel| k.falls.contains(&Fall::Deadline(r));
     let rule = lir.rule(r);
-    !rule.is_generic() && !is_made(&lir.modules[rule.info.module.index()]) || lir.kernel.as_ref().is_some_and(deadline)
+    let is_step = rule.on_behalf.is_some() && rule.kind != RuleKind::Task;
+    let is_written = !rule.is_generic() && !is_made(&lir.modules[rule.info.module.index()]);
+    is_written || is_step || lir.kernel.as_ref().is_some_and(deadline)
 }
 
 /// The variants of the sum that `t` names.
@@ -261,6 +264,9 @@ pub fn file(cx: &mut Cx<'_>) -> Option<String> {
         out.push(tasks(cx, &roles));
         out.extend(roles.k.runs.iter().map(|t| task(cx, t)));
         out.extend(kept(cx, roles.k));
+        if !cx.asks.is_empty() {
+            out.push(asks(cx, &roles));
+        }
         out.extend(gives(cx));
     }
     Some(out.join("\n\n"))
@@ -297,6 +303,7 @@ fn waits(cx: &mut Cx<'_>, roles: &Roles<'_>) -> String {
         falls(cx, roles),
         fall(cx, roles),
         begin(cx, roles),
+        stands_for(cx),
     ];
     let types = [("Turn", roles.turn), ("Queued", roles.queued), ("Falling", roles.what)];
     format!(
@@ -427,12 +434,40 @@ fn begin(cx: &Cx<'_>, roles: &Roles<'_>) -> String {
     format!("fn begin(&mut self, event: Self::Event) -> R<()> {{ {} }}", matched("event", &arms))
 }
 
+/// The rules that a task calls for whoever called it, each as the rule that it does this for: without its first argument.
+fn stands_for(cx: &Cx<'_>) -> String {
+    let lir = cx.lir;
+    let rules = (0..lir.rules.len()).map(|r| RuleId(r as u32)).filter(|r| lir.rule(*r).kind != RuleKind::Task);
+    let arm = |r: RuleId| {
+        let of = lir.rule(r).on_behalf?;
+        let names = names::params(&lir.rule(r).params);
+        let given: Vec<String> = names::params(&lir.rule(of).params);
+        let fields = given
+            .iter()
+            .zip(names.iter().skip(1))
+            .map(|(to, from)| if to == from { to.clone() } else { format!("{to}: {from}") });
+        let rest = names.iter().skip(1).cloned().chain(["..".to_string()]).collect::<Vec<_>>().join(", ");
+        Some(format!(
+            "crate::machine::Event::{} {{ {rest} }} => crate::machine::Event::{} {{ {} }},",
+            cx.names.event(r),
+            cx.names.event(of),
+            fields.collect::<Vec<_>>().join(", ")
+        ))
+    };
+    let arms: Vec<String> = rules.filter_map(arm).collect();
+    if arms.is_empty() {
+        return String::new();
+    }
+    format!(
+        "fn stands_for(event: Self::Event) -> Self::Event {{ match event {{ {} event => event }} }}",
+        arms.join(" ")
+    )
+}
+
 fn passes(cx: &Cx<'_>, roles: &Roles<'_>) -> String {
     let lir = roles.lir;
-    let laws: Vec<String> = lir
-        .laws
-        .iter()
-        .map(|l| {
+    let laws: Vec<String> = crate::checks::over_traces(lir)
+        .map(|(_, l)| {
             let numbers = |of: &[RuleId]| of.iter().map(|r| r.index().to_string()).collect::<Vec<_>>().join(", ");
             let (timed, crash, fires, caused) = (l.timed, l.crash, numbers(&l.fires), numbers(&l.caused));
             let horizon = l.horizon.map_or("None".to_string(), |d| format!("Some(Time({d}))"));
@@ -493,14 +528,26 @@ fn under_way(cx: &Cx<'_>, k: &Kernel) -> String {
 fn tasks(cx: &Cx<'_>, roles: &Roles<'_>) -> String {
     let entry = LTy::Named(roles.k.entry);
     let last = variants(roles.lir, &entry).len().saturating_sub(1);
+    let never = "rt::Never".to_string();
+    let facts = roles.k.runs.iter().find_map(|t| t.facts).map(|f| cx.ty(&cx.lir.func(f).result, None));
+    let waits = roles.k.runs.iter().any(|t| t.called.is_some()).then(|| last.saturating_sub(1));
+    let on = waits.and_then(|tag| variants(roles.lir, &entry)[tag].fields.iter().find(|f| f.name == "on"));
+    let waited = waits.map_or_else(String::new, |tag| {
+        format!(
+            "fn waited(entry: &Self::Entry) -> Option<Self::Waited> {{ match entry {{ {} => Some(on.clone()), _ => None }} }}",
+            pattern(cx, &entry, tag, &["on"])
+        )
+    });
     let since = pattern(cx, &entry, last, &["at"]);
     let arms = if last == 0 { String::new() } else { "_ => None,".into() };
     format!(
-        "impl rt::task::Tasks for Machine {{ type Entry = {};\n\n\
+        "impl rt::task::Tasks for Machine {{ type Entry = {}; type Waited = {}; type Facts = {};\n\n\
          fn strand(&mut self) -> &mut Option<rt::task::Strand<Machine>> {{ &mut self.strand }}\n\n\
          fn since(at: Time) -> Self::Entry {{ {since} }}\n\n\
-         fn began(entry: &Self::Entry) -> Option<Time> {{ match entry {{ {since} => Some(*at), {arms} }} }} }}",
-        cx.ty(&entry, None)
+         fn began(entry: &Self::Entry) -> Option<Time> {{ match entry {{ {since} => Some(*at), {arms} }} }}\n\n{waited} }}",
+        cx.ty(&entry, None),
+        on.map_or_else(|| never.clone(), |f| cx.ty(&f.ty, None)),
+        facts.unwrap_or(never)
     )
 }
 
@@ -535,13 +582,14 @@ fn task(cx: &mut Cx<'_>, t: &TaskRuns) -> String {
     let LTy::Named(started) = &lir.rule(t.start).result else { return UNPRINTED.into() };
     let did = |tag: u32| format!("{}::{}", cx.type_path(*started, None), cx.names.variant(*started, tag));
     let start = format!(
-        "Ok(match {}? {{ {} {{ key }} => rt::task::Started::Began(key), {} => rt::task::Started::Joined, {} {{ reply }} => rt::task::Started::Known(reply), }})",
+        "Ok(match {}? {{ {} {{ key }} => rt::task::Started::Began(key), {} {{ key }} => rt::task::Started::Joined(key), {} {{ reply }} => rt::task::Started::Known(reply), }})",
         call_rule(cx, t.start, &given),
         did(0),
         did(1),
         did(2)
     );
     let mut methods = vec![
+        format!("const NAME: &'static str = {:?};", rule.info.name),
         format!("const WITHIN: Option<rt::task::Within<Self::Reply>> = {within};"),
         format!(
             "fn event({params}: Self::Args) -> crate::machine::Event {{ crate::machine::Event::{name} {{ {} }} }}",
@@ -578,6 +626,33 @@ fn task(cx: &mut Cx<'_>, t: &TaskRuns) -> String {
             call_rule(cx, t.failed, &["key", "error", "shown", "direct"])
         ),
     ];
+    methods.extend(t.facts.map(|f| {
+        let facts = cx.ty(&lir.func(f).result, None);
+        let call = call_fn(cx, f, "m", &["key"]);
+        format!("fn facts({}: &mut Machine, key: Self::Key) -> R<{facts}> {{ {call} }}", declared("m", &call))
+    }));
+    methods.extend(t.hold.map(|hold| {
+        let LTy::List(waited) = &lir.rule(hold).params[1].ty else { return UNPRINTED.into() };
+        format!(
+            "fn hold(m: &mut Machine, key: Self::Key, on: Vec<{}>, until: Opt<Time>) -> R<bool> {{ {} }}",
+            cx.ty(waited, None),
+            call_rule(cx, hold, &["key", "on", "until"])
+        )
+    }));
+    methods.extend(t.called.map(|called| {
+        format!(
+            "fn ended(m: &mut Machine, key: Self::Key, reply: rt::trace::Reply<Self::Reply>) -> R<()> {{ {} }}",
+            call_rule(cx, called.ended, &["key", "reply"])
+        )
+    }));
+    let called = t.called.map_or_else(String::new, |called| {
+        let waits = call_fn(cx, called.waits, "m", &["Int::from(site)", "key"]);
+        format!(
+            "\n\nimpl rt::task::Called<Machine> for {name} {{ \
+             fn waits({}: &mut Machine, site: u32, key: Self::Key) -> R<{entry}> {{ {waits} }} }}",
+            declared("m", &waits)
+        )
+    });
     let (key, args, reply) = (cx.ty(key, None), cx.tuple_ty(&tys, None), cx.ty(&rule.result, None));
     let mut fx = Fx::new(cx, None, true);
     fx.caller = Caller::Task;
@@ -592,9 +667,43 @@ fn task(cx: &mut Cx<'_>, t: &TaskRuns) -> String {
     ));
     format!(
         "/// The runs of `{}`.\n#[derive(Debug)]\npub struct {name};\n\n\
-         impl rt::task::Task<Machine> for {name} {{ type Key = {key}; type Args = {args}; type Reply = {reply}; {} }}",
+         impl rt::task::Task<Machine> for {name} {{ type Key = {key}; type Args = {args}; type Reply = {reply}; {} }}{called}",
         rule.info.qualified,
         methods.join("\n\n")
+    )
+}
+
+/// What the runs of an app that asks the outside are known by: the place of their task, and their number.
+fn asks(cx: &Cx<'_>, roles: &Roles<'_>) -> String {
+    let (mut run_of, mut key, mut sleep) = (Vec::new(), Vec::new(), Vec::new());
+    for (i, t) in roles.k.runs.iter().enumerate() {
+        let Some(asks) = t.asks else { continue };
+        let turn = pattern(cx, roles.turn, i + 1, &["number"]);
+        run_of.push(format!("{turn} => Some(rt::live::Run {{ task: {i}, number: *number }}),"));
+        let LTy::Map(ty, _) = &cx.lir.state(t.runs).ty else { return UNPRINTED.into() };
+        let own = if cx.copy(ty) { "r.key" } else { "r.key.clone()" };
+        let of = format!("m.{}.values().find(|r| r.number == run.number).map(|r| {own})", cx.state(t.runs));
+        let said = call_fn(cx, asks.said, "m", &["key"]);
+        let said = said.strip_suffix("(key)").map_or_else(|| format!("|key| {said}"), str::to_string);
+        key.push(format!("{i} => {of}.map({said}).transpose(),"));
+        if let Some(rule) = asks.sleep {
+            let call = call_rule(cx, rule, &["key", "until.into()"]);
+            sleep.push(format!("{i} => {{ let key = {of}; key.map_or(Ok(()), |key| {call}) }}"));
+        }
+    }
+    format!(
+        "impl rt::asks::Asks for Machine {{ fn calls(&self) -> &rt::live::Calls {{ &self.calls }}\n\n\
+         fn calls_mut(&mut self) -> &mut rt::live::Calls {{ &mut self.calls }}\n\n\
+         fn run_of(turn: &Self::Turn) -> Option<rt::live::Run> {{ match turn {{ {} _ => None, }} }}\n\n\
+         fn key(&mut self, run: rt::live::Run) -> R<Option<String>> {{ let m = self; match run.task {{ {} _ => Ok(None), }} }}\n\n\
+         fn sleep(&mut self, run: rt::live::Run, until: Option<Time>) -> R<()> {{ {} }} }}",
+        run_of.join(" "),
+        key.join(" "),
+        if sleep.is_empty() {
+            "let _ = (run, until); Ok(())".to_string()
+        } else {
+            format!("let m = self; match run.task {{ {} _ => Ok(()), }}", sleep.join(" "))
+        }
     )
 }
 
@@ -801,10 +910,52 @@ impl Fx<'_, '_> {
         Some(Code { pre, ..Self::performed(text) })
     }
 
-    /// `Step`, `Look`, `All`, `Race`.
+    /// A step that a library makes in this app: what it is asked as data, and how a check makes it.
+    fn asked(&mut self, site: u32, call: &Expr) -> Option<String> {
+        let ExprKind::Effect { handler, op, args, .. } = &call.kind else { return None };
+        let at = self.cx.asks.iter().position(|a| (a.handler, a.op) == (*handler, *op))?;
+        let fails = self.cx.asks[at].fails.as_ref().map_or("None".to_string(), |f| format!("Some({f:?})"));
+        // `expand` leaves nothing in them but locals and literals.
+        let data: Vec<String> = args
+            .iter()
+            .map(|a| format!("<{} as rt::data::AsData>::to_data(&{})", self.ty(&a.ty), self.expr(a).text))
+            .collect();
+        let make = self.branch(call);
+        Some(format!("rt::asks::ask(m, {site}, ({at}, {fails}), vec![{}], {make})?", data.join(", ")))
+    }
+
+    /// A call of a task that has a run of its own. Its arguments are given again where the commit that starts it runs again;
+    /// a default is evaluated there.
+    fn call_run(&mut self, site: u32, task: RuleId, start: &Expr) -> Code {
+        let ExprKind::CallRule { args, .. } = &start.kind else { return Code::lit(UNPRINTED) };
+        let params = &self.cx.lir.rule(task).params;
+        let tys: Vec<LTy> = params.iter().zip(args).filter(|(_, a)| a.is_some()).map(|(p, _)| p.ty.clone()).collect();
+        let given = args.iter().flatten().map(|e| self.value(e)).collect();
+        let (pre, given) = self.again(given, &tys);
+        let mut given = given.into_iter();
+        let mut all = Vec::new();
+        for (p, a) in params.iter().zip(args) {
+            all.extend(match (a, &p.default) {
+                (Some(_), _) => given.next(),
+                (None, Some(d)) => Some(self.value(d).seal()),
+                (None, None) => Some(UNPRINTED.into()),
+            });
+        }
+        let args = ok(&tuple_text(all));
+        let task = self.cx.names.event(task);
+        let text =
+            format!("rt::task::call_run::<_, crate::waits::{task}>(m, {site}, |{}| {args})?", declared("m", &args));
+        Code { pre, ..Self::performed(text) }
+    }
+
+    /// `Step`, `Await`, `Look`, `All`, `Race`.
     pub fn of_task(&mut self, e: &Expr) -> Code {
         Self::performed(match &e.kind {
-            ExprKind::Step { site, call } => format!("rt::task::step(m, {site}, {})?", self.branch(call)),
+            ExprKind::Step { site, call } => match self.asked(*site, call) {
+                Some(text) => text,
+                None => format!("rt::task::step(m, {site}, {})?", self.branch(call)),
+            },
+            ExprKind::Await { site, task, start } => return self.call_run(*site, *task, start),
             ExprKind::Look { site, value } => format!("rt::task::look(m, {site}, {})?", self.branch(value)),
             ExprKind::All { site, branches } => {
                 let round = self.tmp();
@@ -839,8 +990,17 @@ impl Fx<'_, '_> {
         })
     }
 
-    /// `Id.fresh()`, `random.*`, and what only a test says of its world.
+    /// `run.attempt`, `Id.fresh()`, `random.*`, and what only a test says of its world.
     pub fn engine(&mut self, op: EngineOp, args: &[Expr], e: &Expr) -> Code {
+        let fact = match op {
+            EngineOp::RunAttempt => Some("attempt"),
+            EngineOp::RunDue => Some("due"),
+            EngineOp::RunKey => Some("key"),
+            _ => None,
+        };
+        if let Some(fact) = fact {
+            return Self::performed(format!("rt::task::facts(m)?.{fact}"));
+        }
         let (path, fails) = match op {
             EngineOp::IdFresh => ("chance::id", true),
             EngineOp::RandomInt => ("chance::int", true),

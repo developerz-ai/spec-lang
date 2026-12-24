@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { takeFile } from "../lib/flock.ts";
 import { playEveryKill } from "./every-kill.ts";
 import { keep } from "./files.ts";
-import { engineOf, type Kills, playKills, Shell, type Spoken } from "./kills.ts";
+import { asked, engineOf, type Kills, playKills, Shell, type Spoken, type World, worldOf } from "./kills.ts";
 import type { Program } from "./programs.ts";
 import type { Runs } from "./runs.ts";
 import { alone, buildApp, placeApp, printApp, type Run, type Side, TARGETS } from "./target.ts";
@@ -15,7 +15,7 @@ export const MIXED = "mixed";
 export const MIXED_TOOLS = [...Object.values(TARGETS).flat(), ["strace", "--version"], ["flock", "--version"]];
 
 /** How they are played: another way of it is asked again. */
-const JUDGE = readFileSync(import.meta.path, "utf8");
+const JUDGE = ["mixed.ts", "kills.ts", "every-kill.ts"].map((file) => readFileSync(join(import.meta.dir, file), "utf8")).join("");
 
 /** The languages that build an app of the program. */
 const languages = (p: Program, runs: Runs): string[] =>
@@ -65,6 +65,55 @@ async function playReaders(kills: Kills, executables: string[], runs: Runs): Pro
   }
 }
 
+/** Who stays waits for the place of another who does, and ends when it is asked to meanwhile. */
+async function playSeconds(kills: Kills, executables: string[], runs: Runs): Promise<string[]> {
+  const wrong: string[] = [];
+  let turn = 0;
+  const shell = new Shell(executables, runs, () => turn, kills);
+  const release = takeFile(shell.place);
+  try {
+    for (; turn < executables.length; turn++) {
+      await shell.serve();
+      if (!(await shell.tries())) wrong.push(`${executables[turn]} serve does not try for its place`);
+      const ended = await shell.end("SIGTERM");
+      if (ended !== 0) wrong.push(`${executables[turn]} serve waits for its place, and ends with ${ended} when it is asked to`);
+    }
+    return wrong;
+  } finally {
+    release?.();
+    await shell.close();
+  }
+}
+
+/**
+ * A server that is asked to end while its calls to the outside are out waits for them, and makes no more: the next goes on
+ * with what is left, and asks nothing again.
+ */
+async function playEnds(kills: Kills, executables: string[], runs: Runs, world: World): Promise<string[]> {
+  const request = kills.calls.find((call) => call.isRequest);
+  if (request === undefined) return [];
+  const wrong: string[] = [];
+  let turn = 0;
+  const shell = new Shell(executables, runs, () => turn, kills);
+  try {
+    for (; turn < executables.length; turn++) {
+      const which = `${executables[turn]} ${kills.serve.join(" ")}`;
+      await shell.serve();
+      const { code, err } = await shell.request(request.args);
+      if (code !== 0) wrong.push(`${which}: ${JSON.stringify(request.args)} is answered with ${err}`);
+      const ended = await shell.end("SIGTERM");
+      if (ended !== 0) wrong.push(`${which} ends with ${ended} when it is asked to while calls are out`);
+      if (shell.open() !== 0) wrong.push(`${which} ends before ${shell.open()} of its calls are answered`);
+    }
+    const is = await worldOf(kills, shell, [await asked(kills, world, Array(executables.length).fill(request.says))]);
+    if (typeof is === "string") wrong.push(`after servers that ended while calls were out: ${is}`);
+    const again = shell.askedAgain(kills.attempts);
+    return again === undefined ? wrong : [...wrong, `the outside is ${again}`];
+  } finally {
+    await shell.close();
+  }
+}
+
 async function judge(run: Run, { p, runs, kills }: { p: Program; runs: Runs; kills: Kills }, versions: string): Promise<Side> {
   const targets = languages(p, runs);
   const hash = new Bun.CryptoHasher("sha256").update(versions).update(JUDGE);
@@ -83,6 +132,8 @@ async function judge(run: Run, { p, runs, kills }: { p: Program; runs: Runs; kil
     playKills(kills, executables, runs, world, 2),
     playEveryKill(kills, executables, runs, world),
     playReaders(kills, executables, runs),
+    playSeconds(kills, executables, runs),
+    playEnds(kills, executables, runs, world),
   ];
   const problems = (await Promise.all(played)).flat();
   if (problems.length === 0) keep(kept, "");

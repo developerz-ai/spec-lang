@@ -11,6 +11,7 @@ state seats: Map[1..=20, Seat];
 state open: Set[Small];
 state log: List[Int];
 state n: Int = 0;
+state held: Atomic[Bool];
 
 fn unlike(a: Bool, b: Bool) -> Bool = (a or b) and not (a and b) and (a implies not b);
 
@@ -83,6 +84,26 @@ pub rule hold(by: Id[User], no: 1..=20) -> Time = {
   return until;
 }
 
+@why("w")
+@idempotent(key)
+@uses(n.write)
+@pre(by > 0)
+@post(result >= by)
+rule once(key: Int, by: Int) -> Int = {
+  n = n.max(by);
+  return n;
+}
+
+@why("w")
+@uses(n.write)
+pub rule twice(key: Int) -> Int = once(key, by: 1) else 0;
+
+@why("w")
+@uses(held.write)
+rule unlock() = machine {
+  held.store(false, release);
+}
+
 law sold_is_final(t: Trace[hold], no: 1..=20) =
   t.steps.all(no in it.before.seats and it.before.seats[no].is(Sold(_))
     implies it.after.seats[no] == it.before.seats[no]);
@@ -95,3 +116,35 @@ law nobody_owes(t: Trace[pay]) =
   t.states.all(s => s.accounts.values.all(it.balance >= 0) and s.accounts.values.sum(it.balance) >= 0);
 
 law over_values(a: Small, xs: List[Small]) = xs.contains(a) implies xs.size >= 1;
+
+fn given(f: Int -> Int, k: 0..=9) -> Int = if k == 0 then f(0) else given(f, k - 1);
+
+@post(f(k) == k and (k == 0 or promised(f, k - 1) == k - 1))
+fn promised(f: Int -> Int, k: 0..=9) -> Int = k;
+
+@why("a function writes where it is called, which is not where it stands")
+@uses(n.write)
+rule by_a_function(xs: List[Int], times: 0..=9) = {
+  let count = x => {
+    n = n + 1;
+    return x;
+  };
+  let other = x => x;
+  let all = xs.map(count);
+  for x in xs {
+    if count(x) > 3 { n = 0; }
+  }
+  var i = 0;
+  while count(i) < times { i = i + given(count, 1); }
+  let either = if times > 3 then count else other;
+  let got = either(1) + promised(count, 2) + [count][0](3);
+}
+
+fn added(xs: List[Int]) -> Int = xs.sum() + xs.sum(it * 2);
+
+@uses(random.read)
+fn roll() -> 0..=9 = random.int(0..=9);
+
+@why("two calls of a function that asks something outside")
+@uses(random.read)
+rule rolled() -> Bool = roll() == roll();

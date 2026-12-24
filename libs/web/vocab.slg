@@ -19,7 +19,8 @@ kind entity(data: List[Field]) {
 
   @why("whoever comes takes nobody's place")
   law a_new_row_is_one_more(t: Trace[this.add]) =
-    t.steps.all(s => s.after.this.size == s.before.this.size + 1
+    t.steps.all(s => s.event.is(this.add()) implies
+      s.after.this.size == s.before.this.size + 1
       and s.before.this.keys.all(k => s.after.this[k] == s.before.this[k]));
 
   @why("a row that is handed on says where it stands")

@@ -65,6 +65,9 @@ fn a_law_without_an_answer_on_a_drawn_world_is_red_with_that_world() {
     let said = law.diag.unwrap();
     assert_eq!((law.status, said.code), (Status::Fail, "F-LAW"));
     assert_eq!(said.message, "the law failed with Missing instead of giving a Bool");
+    // Which entry it asked for, and how the program begins where the start does not.
+    assert!(said.notes.iter().any(|n| n.starts_with("`w.rows[k + 10]` has no entry for `")), "{said:?}");
+    assert!(said.notes.iter().any(|n| n.contains("it begins with `rows = Map()`")), "{said:?}");
     let shown = said.counterexample.unwrap();
     assert_eq!((shown.broke_at, shown.start.reached), (0, Reached::NotSearched));
     let (_, rows) = &shown.start.world[0];
@@ -96,12 +99,101 @@ fn the_missing_law_that_is_offered_is_enough() {
     let red = law(TRUSTING);
     assert_eq!(red.status, Status::Fail);
     let offered = red.diag.unwrap().alternatives.into_iter().find_map(|a| a.edits.into_iter().next()).unwrap();
-    assert!(offered.text.contains("Trace[drop | put]"), "{}", offered.text);
+    assert!(offered.text.contains("Trace[rows]"), "{}", offered.text);
     let green = law(&format!("{TRUSTING}{}", offered.text));
     assert_eq!(green.status, Status::Pass, "{:?}", green.diag);
     // The same law over fewer rules says nothing of where a trace starts.
-    let fewer = law(&format!("{TRUSTING}{}", offered.text.replace("drop | put", "drop")));
+    let fewer = law(&format!("{TRUSTING}{}", offered.text.replace("Trace[rows]", "Trace[drop]")));
     assert_eq!(fewer.status, Status::Fail);
+}
+
+/// What a drawn start lacks: the body of the law that is offered, if one is.
+fn offers(src: &str) -> Option<String> {
+    let said = law(src).diag.unwrap();
+    let edit = said.alternatives.into_iter().find_map(|a| a.edits.into_iter().next())?;
+    Some(edit.text.rsplit_once(" =\n  ").unwrap().1.to_string())
+}
+
+/// The entries that a state begins with, those that one state names in another, and none that a rule takes away.
+#[test]
+fn the_entries_that_a_drawn_start_lacks_are_offered() {
+    let stock = |first: &str, rules: &str, body: &str| {
+        offers(&format!(
+            "type Article = Pen | Mug;
+            state stock: Map[Article, Int] = {first};
+            rule sell(a: Article) = {{ stock[a] = stock[a] - 1; }}
+            {rules}
+            law keyed(t: Trace[sell]) = t.states.all(w => {body});"
+        ))
+    };
+    let (both, asks) = ("Map(Pen -> 1, Mug -> 2)", "w.stock[Pen] <= 1 or w.stock[Mug] < 9 or true");
+    let all = "t.states.all(w => [Pen, Mug].all(k => k in w.stock));";
+    assert_eq!(stock(both, "", asks).as_deref(), Some(all));
+    assert_eq!(
+        stock("Map(Pen -> 1)", "", "w.stock[Pen] <= 1 or true").as_deref(),
+        Some("t.states.all(w => Pen in w.stock);")
+    );
+    // A rule that takes one away leads there, and the law is false of what the program does.
+    assert_eq!(stock(both, "rule drop(a: Article) = { stock.remove(a); }", asks), None);
+    let rows = "type Row(of: Id[Row]);
+        state first: Map[Id[Row], Int];
+        state rows: Map[Int, ROW];
+        rule add(id: Id[Row]) = { first[id] = 1; }
+        @guard(id in first else Nobody)
+        rule put(id: Id[Row]) = { rows[1] = NEW; }
+        law keyed(t: Trace[put]) = t.states.all(w => w.rows.values.all(r => ASK));";
+    for (ty, new, ask, body) in [
+        ("Row", "Row(id)", "w.first[r.of] > 0 or true", "w.rows.values.all(v => v.of in w.first)"),
+        ("Id[Row]", "id", "w.first[r] > 0 or true", "w.rows.values.all(v => v in w.first)"),
+        (
+            "List[Id[Row]]",
+            "[id]",
+            "r.all(x => w.first[x] > 0 or true)",
+            "w.rows.values.all(v => v.all(k => k in w.first))",
+        ),
+        (
+            "Option[Id[Row]]",
+            "Some(id)",
+            "r.is(Some(x)) implies w.first[x] > 0 or true",
+            "w.rows.values.all(v => v.is(Some(k)) implies k in w.first)",
+        ),
+    ] {
+        let program = rows.replace("ROW", ty).replace("NEW", new).replace("ASK", ask);
+        assert_eq!(offers(&program), Some(format!("t.states.all(w => {body});")), "{ty}");
+    }
+}
+
+/// Whole numbers in a row are said as a range, and nobody is given a law over a hundred keys that are listed.
+#[test]
+fn many_entries_are_said_as_a_range() {
+    let seats = |first: &str| {
+        offers(&format!(
+            "state seats: Map[Int, Int] = {first};
+            rule sit(n: 1..=5) = {{ seats[n] = 1; }}
+            law keyed(t: Trace[sit]) = t.states.all(w => w.seats[1] <= 1 or true);"
+        ))
+    };
+    let first = |step: i32, n: i32| (1..=n).map(|i| format!("{} -> 0", i * step)).collect::<Vec<_>>().join(", ");
+    assert_eq!(
+        seats(&format!("Map({})", first(1, 20))).as_deref(),
+        Some("t.states.all(w => (1..=20).all(k => k in w.seats));")
+    );
+    assert_eq!(seats(&format!("Map(1 -> 0, {})", first(2, 20))), None);
+}
+
+/// Where the law is false as the program begins, nobody asks how one gets there.
+#[test]
+fn a_drawn_start_that_is_the_first_world_is_told_as_that() {
+    let law = law("state n: Int = 0;
+        rule up() = { n = n + 1; }
+        law keyed(t: Trace[up]) = t.steps.all(s => s.before.n != 0) or t.steps.size == 0;");
+    let said = law.diag.unwrap();
+    assert!(
+        said.message.ends_with("after 1 call from the initial world") || said.message.contains("from a reached"),
+        "{said:?}"
+    );
+    let shown = said.counterexample.unwrap();
+    assert_eq!((shown.start.reached, said.alternatives.len()), (Reached::By(Vec::new()), 0));
 }
 
 /// Where no drawn world is left the evidence says so, and by which laws; where one is, it counts. No drawn list has more

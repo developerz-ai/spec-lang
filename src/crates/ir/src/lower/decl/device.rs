@@ -20,10 +20,10 @@ struct Placed {
 }
 
 impl Lowerer {
-    /// Pass 2: the record, and the device it is the registers of.
+    /// Pass 2: the record, and the device it is the registers of, where it has an address.
     pub(super) fn declare_layout(&mut self, info: DeclInfo, decl: &ast::Decl) -> R<DeclRef> {
         if clauses(&decl.notes, "mmio").next().is_none() {
-            return Err(IrError::unsupported(decl.kind.span, "a layout without `@mmio`: its bytes"));
+            return Ok(self.declare_plain_layout(info));
         }
         let d = self.declare_type(info.clone());
         if let DeclRef::Type(ty) = d {
@@ -59,7 +59,11 @@ impl Lowerer {
                             at = u64::try_from(n).map_err(|_| layout(a.span, format!("{n} is no offset")))?;
                         }
                     }
-                    other => return Err(IrError::unsupported(n.span, format!("`@{other}` on a register"))),
+                    other => {
+                        let what = format!("`@{other}` does not belong on a register");
+                        return Err(IrError::error("E-NOTE-PLACE", n.span, what)
+                            .with_expected("`@ro`, `@wo` or `@at(offset)`", format!("`@{other}`")));
+                    }
                 }
             }
             let pads = p.name.name.starts_with('_');

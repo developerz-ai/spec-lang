@@ -5,7 +5,8 @@
 import { type Attempt, tryCall, unwrap } from "./attempt.ts";
 import type { Range } from "./collections.ts";
 import { fail, stop } from "./failure.ts";
-import { type Ended, Passes, type TaskRuns } from "./task.ts";
+import { Passes, type TaskRuns } from "./task.ts";
+import { equal } from "./values.ts";
 import type { Event, Machine, RuleInfo } from "./world.ts";
 
 /** A state of the module `kernel`. */
@@ -100,10 +101,21 @@ const SETTLE = 100_000;
 const HALF = (1n << 32n) - 1n;
 
 /** The property that a table names. */
-const read = (v: Tagged, name: string): unknown => (v as unknown as Record<string, unknown>)[name];
+export const read = (v: Tagged, name: string): unknown => (v as unknown as Record<string, unknown>)[name];
+
+/** The run whose end a call from outside waits for. */
+interface Awaited<W> {
+  readonly of: TaskRuns<W>;
+  readonly key: unknown;
+  /** The call began it: it is one attempt, and nobody else hears of it. */
+  readonly direct: boolean;
+  end?: Attempt<unknown>;
+}
 
 /** Calls a program from outside and performs what waits, in one world. */
 export abstract class Engine<W extends Machine> extends Passes<W> {
+  private awaited: Awaited<W> | undefined;
+
   constructor(
     w: W,
     readonly kernel: Kernel<W>,
@@ -197,7 +209,9 @@ export abstract class Engine<W extends Machine> extends Passes<W> {
     for (const [i, p] of rule.params.entries()) {
       args.push(given[i] === undefined ? (p.default ?? p.fills)?.(this.w, args) : given[i]);
     }
-    return { rule: rule as unknown as RuleInfo<never>, args };
+    // For whom a task does a step is no part of the call.
+    const step = rule.onBehalf === undefined ? { rule, args } : { rule: rule.onBehalf, args: args.slice(1) };
+    return step as unknown as Event;
   }
 
   /** Changes a number of the world; gives what it was. */
@@ -217,6 +231,11 @@ export abstract class Engine<W extends Machine> extends Passes<W> {
     if (how === "loses the reply") fail(fails ?? "Lost");
     if (how === "crashes") this.pause();
     return reply;
+  }
+
+  /** A step of a task that asks the outside: `name` with `args`. `call` makes it in a test, which has the reply at once. */
+  ask<T>(site: string, _name: string, fails: Fails, _args: readonly unknown[], call: () => T): T {
+    return this.make(site, () => this.send(fails, call));
   }
 
   // ---- the queue ----
@@ -255,22 +274,40 @@ export abstract class Engine<W extends Machine> extends Passes<W> {
   /** Goes on with a run, and ends it when its attempt was the last. */
   private goOn(of: TaskRuns<W>, key: unknown): void {
     const ended = this.pass(of, key, this.newSteps());
-    if (ended === undefined || !this.over(of, key, ended.reply, false)) return;
+    const awaited = this.awaited?.of === of && equal(this.awaited.key, key) ? this.awaited : undefined;
+    const direct = awaited?.direct === true;
+    if (ended === undefined || !this.over(of, key, ended.reply, direct)) return;
+    if (awaited !== undefined) awaited.end = ended.reply;
+    if (direct) return;
     this.committed();
     this.happened(this.event(of.task, ended.args), ended.reply);
   }
 
-  /** A task called from outside: one attempt, to its end. `access` asks who may. */
+  /**
+   * A task called from outside: one attempt, to its end, or what the run of its key comes to when that lives. `access`
+   * asks who may.
+   */
   protected attempt(of: TaskRuns<W>, args: readonly unknown[]): unknown {
     of.access?.(this.w, args);
     const started = of.start(this.w, args);
     if (started.kind === "Known") return started.reply;
-    if (started.kind === "Joined") {
-      stop("E-UNSUPPORTED", "a call of a task whose run waits for its next attempt");
+    const direct = started.kind === "Began";
+    const ended = direct ? this.pass(of, started.key, Number.POSITIVE_INFINITY) : undefined;
+    if (ended === undefined) return unwrap(this.endOf({ of, key: started.key, direct }));
+    this.over(of, started.key, ended.reply, true);
+    return unwrap(ended.reply);
+  }
+
+  /** All that waits runs, and when nothing does, the first thing that is due happens, until the run has ended. */
+  private endOf(run: Awaited<W>): Attempt<unknown> {
+    this.awaited = run;
+    this.settle();
+    while (run.end === undefined) {
+      this.fall(this.due()[0] ?? stop("E-RUNTIME", "a run that nothing ends"));
+      this.settle();
     }
-    const { reply } = this.pass(of, started.key, Number.POSITIVE_INFINITY) as Ended;
-    this.over(of, started.key, reply, true);
-    return unwrap(reply);
+    this.awaited = undefined;
+    return run.end;
   }
 
   // ---- time ----

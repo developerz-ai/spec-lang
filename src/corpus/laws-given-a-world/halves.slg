@@ -1,0 +1,15 @@
+// A law that speaks of a `@given` world is asked of it with values near those that the law on it mentions: 77777 stands
+// in `below` alone, and `no_half` is false with it.
+
+state n: Int = 0;
+
+rule add() = {
+  n = n + 1;
+}
+
+law no_half(t: Trace[add], a: Int, b: Int, c: Int) =
+  t.states.all(w => not (155554 in [a * 2, b * 2, c * 2]) or w.n < 0);
+
+@given(n -> 5)
+law below(t: Trace[add]) =
+  t.states.all(w => w.n >= 5 and w.n < 77777);

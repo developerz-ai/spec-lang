@@ -22,6 +22,7 @@ mod tenants;
 mod text;
 mod ty;
 
+pub use infer::{arguments, head};
 pub use labels::Labels;
 pub use oblige::{Fact, Goal, ObKind, Obligation};
 pub use offer::{Offer, members_of};
@@ -182,7 +183,7 @@ pub enum ElseKind {
     Handle,
     /// `none` gives `y`, and the result is what is inside.
     Unwrap,
-    /// `none` gives `y`, an `Option` too.
+    /// `none` gives `y`, an `Option` too. Of an `x` that can fail nobody could say which of the two is meant.
     FirstSome,
 }
 

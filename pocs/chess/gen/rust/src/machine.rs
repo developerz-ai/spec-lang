@@ -54,18 +54,18 @@ pub struct Machine {
 /// What puts one write back: the keys that lead to its place, and what was there.
 #[derive(Clone, Debug)]
 pub enum Undo {
-    SetCurrent(Box<crate::chess::position::Position>),
+    SetCurrent(crate::chess::position::Position),
     SetPast(Vec<crate::chess::game::Ply>),
     SetClaimed(Opt<crate::chess::ending::Reason>),
     PushPast,
-    SetOutSent(Vec<String>),
+    PushOutSent,
 }
 
 impl Machine {
     /// `chess.game.current = value`
     pub fn set_current(&mut self, value: crate::chess::position::Position) {
         let old = std::mem::replace(&mut self.world.current, value);
-        self.log.push(Undo::SetCurrent(Box::new(old)));
+        self.log.push(Undo::SetCurrent(old));
     }
     /// `chess.game.past = value`
     pub fn set_past(&mut self, value: Vec<crate::chess::game::Ply>) {
@@ -82,10 +82,10 @@ impl Machine {
         self.world.past.push(value);
         self.log.push(Undo::PushPast);
     }
-    /// `out.sent = value`
-    pub fn set_out_sent(&mut self, value: Vec<String>) {
-        let old = std::mem::replace(&mut self.handlers.out.sent, value);
-        self.log.push(Undo::SetOutSent(old));
+    /// `out.sent.push(value)`
+    pub fn push_out_sent(&mut self, value: String) {
+        self.handlers.out.sent.push(value);
+        self.log.push(Undo::PushOutSent);
     }
 }
 
@@ -129,7 +129,6 @@ impl Program for Machine {
     fn put_back(&mut self, undo: Undo) -> R<()> {
         match undo {
             Undo::SetCurrent(old) => {
-                let old = *old;
                 self.world.current = old;
             }
             Undo::SetPast(old) => {
@@ -141,8 +140,8 @@ impl Program for Machine {
             Undo::PushPast => {
                 self.world.past.pop();
             }
-            Undo::SetOutSent(old) => {
-                self.handlers.out.sent = old;
+            Undo::PushOutSent => {
+                self.handlers.out.sent.pop();
             }
         }
         Ok(())
@@ -201,6 +200,29 @@ impl Program for Machine {
                 })
             }
             _ => Err(rt::stop("E-GEN", "no law draws a call of this rule")),
+        }
+    }
+    fn rule_of(event: &Event) -> usize {
+        match event {
+            Event::SetUp { .. } => 0,
+            Event::ChessGamePlay { .. } => 1,
+            Event::TakeBack { .. } => 2,
+            Event::ClaimDraw { .. } => 3,
+            Event::ChessOpponentAnswer { .. } => 4,
+            Event::ShowBoard { .. } => 5,
+            Event::New { .. } => 6,
+            Event::Show_ { .. } => 7,
+            Event::MovesOf { .. } => 8,
+            Event::ChessTablePlay { .. } => 9,
+            Event::ChessTableAnswer { .. } => 10,
+            Event::Back { .. } => 11,
+            Event::Claim { .. } => 12,
+            Event::Score { .. } => 13,
+            Event::Count { .. } => 14,
+            Event::Best { .. } => 15,
+            Event::PlayAll { .. } => 16,
+            Event::Begin { .. } => 17,
+            Event::Step { .. } => 18,
         }
     }
     fn call(&mut self, event: &Event) -> R<Result<Out, Failure>> {
@@ -286,9 +308,7 @@ impl Program for Machine {
 
 /// `out.line` of library `cli`: in checks, its pretend runs.
 pub fn out_line(m: &mut Machine, text: String) -> R<()> {
-    let mut sent = m.handlers.out.sent.clone();
-    sent.push(text.clone());
-    m.set_out_sent(sent);
+    m.push_out_sent(text.clone());
     Ok(())
 }
 

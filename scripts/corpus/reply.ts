@@ -2,8 +2,8 @@
 
 export type Status = "pass" | "fail" | "blocked";
 export type Diagnostic = { severity: string; code: string; message: string; span?: { start: { line: number } } | null };
-/** `diagnostic` is the place of what the check found in the reply's `diagnostics`. */
-export type Check = { check: string; status: Status; diagnostic?: number; digest?: string };
+/** `diagnostic` is the place of what the check found in the reply's `diagnostics`; `earlier`: an earlier run had found it. */
+export type Check = { check: string; status: Status; diagnostic?: number; digest?: string; earlier?: boolean };
 /** A program with errors has a `stage` and nothing more. */
 export type Result = {
   stage: "parse" | "check" | "test";

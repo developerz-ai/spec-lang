@@ -1,0 +1,37 @@
+{
+ "name": "retry_twice",
+ "about": "The declarations of `retry`, and laws that compare two traces of one world.",
+ "events": {"order": ["n"]},
+ "decls": [
+  {"kind": "rule", "name": "tell", "params": [], "body": [["log", "now {now}"]]},
+  {"kind": "rule", "name": "mark", "params": [["n", [0, 1000000000000000000]]], "body": [["log", "mark {n} {now}"], ["return", ["seen"]]]},
+  {"kind": "rule", "name": "until", "params": [["n", [0, 9]]], "body": [["if", ["lt", ["seen"], "n"], [["fail", "Early"]], []], ["log", "enough {n}"]]},
+  {"kind": "rule", "name": "give_up", "params": [["n", [0, 9]]], "body": [["log", "give up {n} {now}"]]},
+  {"kind": "rule", "name": "order_it", "params": [["n", [0, 9]]], "body": [["emit", "order", ["n"]], ["emit", "order", ["n"]]]},
+  {"kind": "task", "name": "tries", "params": [["n", [0, 9]]], "body": [["do", ["call", "mark", ["n"]]], ["do", ["call", "until", ["n"]]]], "retry": [{"tries": 3, "on": "Early", "backoff": 2000000000, "exhausted": "give_up"}]},
+  {"kind": "task", "name": "doubles", "params": [["n", [0, 9]]], "body": [["do", ["call", "mark", ["n"]]], ["fail", "Never"]], "retry": [{"tries": 5, "backoff": "exponential"}]},
+  {"kind": "task", "name": "at_once", "params": [["n", [0, 9]]], "body": [["do", ["call", "mark", ["n"]]], ["do", ["call", "until", ["n"]]]], "retry": [{"tries": 4}]},
+  {"kind": "task", "name": "other", "params": [["n", [0, 9]]], "body": [["do", ["call", "mark", ["n"]]], ["do", ["call", "until", ["n"]]], ["fail", "Other"]], "retry": [{"tries": 3, "on": "Early", "exhausted": "give_up"}]},
+  {"kind": "task", "name": "two", "params": [["n", [0, 9]]], "body": [["do", ["call", "mark", ["n"]]], ["do", ["call", "until", ["n"]]], ["fail", "Late"]], "retry": [{"tries": 2, "on": "Early", "backoff": 1000000000}, {"tries": 3, "on": "Late", "backoff": 3000000000}]},
+  {"kind": "task", "name": "keyed", "params": [["n", [0, 9]]], "body": [["do", ["call", "mark", ["n"]]], ["do", ["call", "until", ["n"]]]], "key": "n", "on": [["event", "order"]], "retry": [{"tries": 2, "backoff": 1000000000, "exhausted": "give_up"}]},
+  {"kind": "task", "name": "either", "params": [["n", [0, 9]]], "body": [["do", ["call", "mark", ["n"]]], ["do", ["call", "until", ["n"]]], ["fail", "Late"]], "retry": [{"tries": 2, "on": "Early", "exhausted": "give_up"}, {"tries": 4, "backoff": 1000000000}]},
+  {"kind": "rule", "name": "give_in", "params": [["n", [0, 9]]], "body": [["log", "give in {n} {now}"]]},
+  {"kind": "task", "name": "each_its_own", "params": [["n", [0, 9]]], "body": [["do", ["call", "until", ["n"]]], ["fail", "Late"]], "retry": [{"tries": 1, "on": "Early", "exhausted": "give_up"}, {"tries": 2, "on": "Late", "exhausted": "give_in"}]},
+  {"kind": "task", "name": "idle", "params": [["n", [0, 9]]], "body": [["fail", "Never"]], "retry": [{"tries": 2, "backoff": 1000000000, "exhausted": "give_up"}]},
+  {"kind": "task", "name": "one_try", "params": [["n", [0, 9]]], "body": [["fail", "Never"]], "retry": [{"tries": 1, "exhausted": "give_up"}]},
+  {"kind": "rule", "name": "three", "params": [["n", [0, 5]]], "body": [["do", ["start", "one_try", ["n"]]], ["do", ["start", "one_try", [["add", "n", 1]]]], ["do", ["start", "one_try", [["add", "n", 2]]]]]},
+  {"kind": "task", "name": "long", "params": [["n", [0, 9]]], "body": [["fail", "Never"]], "retry": [{"tries": 14, "backoff": "exponential"}]},
+  {"kind": "rule", "name": "minute", "params": [], "body": [["log", "minute"]], "on": [["every", 60000000000]]}
+ ],
+ "durations": [0, 1, 1000000000, 2000000000, 3000000000, 60000000000],
+ "laws": [
+  {"name": "two_w1a", "trace": ["tries", "mark"], "says": "counts", "beside": true, "timed": true, "starts": ["tell", "mark", "order_it", "three"], "mentions": [0, 1, 2, 5, 9, 1000000000000000000]},
+  {"name": "two_w2a", "trace": ["tries", "mark"], "says": "counts", "beside": true, "timed": true, "starts": ["tell", "mark", "order_it", "three"], "mentions": [0, 1, 2, 5, 9, 1000000000000000000]},
+  {"name": "two_w3a", "trace": ["tries", "mark"], "says": "counts", "beside": true, "timed": true, "starts": ["tell", "mark", "order_it", "three"], "mentions": [0, 1, 2, 5, 9, 1000000000000000000]},
+  {"name": "two_k1a", "trace": ["order_it", "two", "crash"], "says": "counts", "beside": true, "timed": true, "starts": ["tell", "order_it", "three"], "mentions": [0, 1, 2, 5, 9, 1000000000000000000]},
+  {"name": "two_k2a", "trace": ["order_it", "two", "crash"], "says": "counts", "beside": true, "timed": true, "starts": ["tell", "order_it", "three"], "mentions": [0, 1, 2, 5, 9, 1000000000000000000]},
+  {"name": "two_k3a", "trace": ["order_it", "two", "crash"], "says": "counts", "beside": true, "timed": true, "starts": ["tell", "order_it", "three"], "mentions": [0, 1, 2, 5, 9, 1000000000000000000]},
+  {"name": "two_k8a", "trace": ["order_it", "two", "crash"], "says": "counts", "beside": true, "timed": true, "starts": ["tell", "order_it", "three"], "mentions": [0, 1, 2, 5, 9, 1000000000000000000]}
+ ],
+ "tests": []
+}

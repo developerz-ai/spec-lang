@@ -61,7 +61,7 @@ inline Float sqrt(Float x) {
 }
 // 1.0, then `exponent` times multiplied by `base`. A negative exponent stops E-CLAIM.
 Float pow(Float base, Int exponent);
-// The value pulled into lo..=hi, NaN above every other; `lo` above `hi` stops E-TYPE-MISMATCH.
+// The value pulled into lo..=hi, NaN above every other; `lo` above `hi` stops E-CLAIM.
 Float clamp(Float value, Float lo, Float hi);
 // The exact value, rounded. NaN and the infinities fail NotFinite.
 Int round(Float x, Rounding how);

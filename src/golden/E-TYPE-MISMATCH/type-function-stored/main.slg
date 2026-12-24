@@ -1,0 +1,7 @@
+// A function goes into a `fn` and comes out of it; nothing stores, draws or compares one.
+fn twice(f: Int -> Int, n: Int) -> Int = f(f(n));
+fn adds(n: Int) -> (Int -> Int) = x => x + n;
+type Rule(name: Text, holds: Int -> Bool); //~ E-TYPE-MISMATCH
+state last: Option[Int -> Int] = none; //~ E-TYPE-MISMATCH
+rule run(f: Int -> Int) = { return; } //~ E-TYPE-MISMATCH
+test applies = { assert twice(adds(2), 1) == 5; }

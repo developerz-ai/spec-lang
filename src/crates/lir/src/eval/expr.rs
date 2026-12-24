@@ -9,6 +9,7 @@ use crate::program::TypeDef;
 use crate::ty::LTy;
 use spec_lang_diag::Diag;
 use spec_lang_syntax::Span;
+use spec_lang_world::room;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -38,6 +39,9 @@ impl<'l> Machine<'l> {
     pub fn eval(&mut self, env: &mut Env<'l>, e: &'l Expr) -> Halted<'l, Value<'l>> {
         self.tick(e.span)?;
         let v = self.nest(Some(e.span), |m| m.eval_kind(env, e))?;
+        if let ExprKind::Interp(_) | ExprKind::Prim { .. } = &e.kind {
+            self.pay(&v, e.span)?;
+        }
         self.got_past(e.span);
         Ok(v)
     }
@@ -63,6 +67,7 @@ impl<'l> Machine<'l> {
                         Part::Show(x) => {
                             let v = self.eval(env, x)?;
                             s.push_str(&interpolate(self.lir, &v));
+                            room::cost(s.len(), true).map_err(|why| runtime(x.span, why))?;
                         }
                     }
                 }
@@ -105,10 +110,10 @@ impl<'l> Machine<'l> {
                     self.check_field(f, &v, span)?;
                     out.push(v);
                 }
-                Ok(match tag {
-                    Some(t) => Value::Variant(*ty, *t, Rc::new(out)),
-                    None => Value::Record(*ty, Rc::new(out)),
-                })
+                match tag {
+                    Some(t) => Ok(Value::Variant(*ty, *t, Rc::new(out))),
+                    None => Ok(Value::Record(*ty, Rc::new(out))),
+                }
             }
             ExprKind::CallFn { func, args } => {
                 let vals = self.eval_opt(env, args)?;
@@ -257,9 +262,11 @@ impl<'l> Machine<'l> {
                 };
                 Ok(Value::Variant(self.lir.result_type, tag, Rc::new(vec![v])))
             }
-            ExprKind::Step { .. } | ExprKind::Look { .. } | ExprKind::All { .. } | ExprKind::Race { .. } => {
-                self.task_node(env, e)
-            }
+            ExprKind::Step { .. }
+            | ExprKind::Await { .. }
+            | ExprKind::Look { .. }
+            | ExprKind::All { .. }
+            | ExprKind::Race { .. } => self.task_node(env, e),
             ExprKind::Engine { .. } => self.kernel_node(env, e),
             ExprKind::Liveness { trace, here, within, pred } => {
                 self.liveness(env, [trace, pred], here.as_deref(), within.as_deref(), span)

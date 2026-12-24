@@ -1,6 +1,5 @@
 // The status of an error whose author wrote none: where the program raises it says what went wrong. The suite,
 // tests/status.slg, has its cases.
 
-@why("a denied call and a missing row look the same from outside, a guard refuses the state it found, and the rest is ours")
-pub fn status_of(sites: Set[Text]) -> Int =
-  if "access" in sites then 404 else if "guard" in sites then 409 else 500;
+@why("a denied call and a missing row look the same from outside; any other refusal is about the state that it found")
+pub fn status_of(sites: Set[Text]) -> Int = if "access" in sites then 404 else 409;

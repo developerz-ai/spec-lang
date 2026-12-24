@@ -103,7 +103,9 @@ impl<'p> Walk<'_, 'p> {
         let fields = self.pass.typed.fields(place).to_vec();
         let is_moved =
             |f: &FlowDecl| if rest.is_empty() { f.record == ty } else { fields.contains(&(f.record, f.field)) };
-        if p.flows.iter().any(is_moved) {
+        // A row that is new moves nothing.
+        let is_new = rest.is_empty() && key.as_ref().is_some_and(|k| self.is_unused(s, k));
+        if !is_new && p.flows.iter().any(is_moved) {
             // Which moves are legal hangs on where it is.
             self.halt(old.all(), place.span, "whether it may move");
         }
@@ -151,6 +153,12 @@ impl<'p> Walk<'_, 'p> {
             self.no_longer_keyed(s);
         }
         self.changed(s, place);
+    }
+
+    /// Whether nothing stands in `s` under `key`, an id that was made since the last write to it.
+    fn is_unused(&self, s: StateId, key: &Val) -> bool {
+        let Some(Term::Local(name)) = &key.term else { return false };
+        self.unused.contains(name) && self.stand.log.entries_at(s, self.now()) < *name
     }
 
     /// A member that changes `place`: `push`, `insert` or `remove`, with `args`.

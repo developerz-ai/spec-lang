@@ -6,10 +6,11 @@ use std::fmt;
 
 /// One JSON object a line, so that a claim that changes is a line that changes: what the evidence was taken with, then
 /// each claim, by its name. It holds no line number, no time and no hash of the whole program: an edit elsewhere leaves
-/// it as it is.
+/// it as it is. `by` is the version of spec-lang that wrote it, for whoever cannot read it: two files that differ in
+/// nothing else say the same.
 ///
 /// ```json
-/// {"ledger":1,"kernel":2,"encode":1,"steps":4000,"runs":100,"seed":0}
+/// {"ledger":2,"by":"0.1.0","kernel":2,"encode":1,"steps":4000,"runs":100,"seed":0}
 /// {"claim":"m.go#claims","kind":"claims","static":"proven","count":3,"hash":"9f...","trusts":["encode@1:sampled","kernel@2:assumed"]}
 /// {"claim":"m.width#Ends.lo","kind":"type","static":"sampled","runs":100,"hash":"9f...","trusts":[]}
 /// {"claim":"m.turns","kind":"law","static":"bounded","steps":4,"values":12,"hash":"9f...","trusts":[]}
@@ -64,7 +65,9 @@ pub enum Level {
     Stated,
 }
 
-const FORMAT: i128 = 1;
+/// The number of the format. It is another one whenever a file may hold what a reader of this one does not know.
+const FORMAT: i128 = 2;
+const BY: &str = env!("CARGO_PKG_VERSION");
 
 impl Level {
     pub fn as_str(self) -> &'static str {
@@ -116,7 +119,18 @@ impl With {
         let of = object(line)?;
         match number::<i128>(&of, "ledger")? {
             FORMAT => {}
-            other => return Err(format!("ledger {other}: this toolchain reads ledger {FORMAT}")),
+            other => {
+                let (when, way) = if other < FORMAT {
+                    ("an earlier", "`spec-lang prove` writes it anew")
+                } else {
+                    ("a later", "that version reads it")
+                };
+                let by = of.get("by").and_then(Json::as_str).map(|by| format!("spec-lang {by}"));
+                let by = by.unwrap_or_else(|| format!("{when} spec-lang"));
+                return Err(format!(
+                    "this is ledger {other}, written by {by}, and spec-lang {BY} reads ledger {FORMAT}: {way}"
+                ));
+            }
         }
         Ok(With {
             kernel: number(&of, "kernel")?,
@@ -130,6 +144,7 @@ impl With {
     fn json(&self) -> Object {
         Object::new()
             .set("ledger", FORMAT)
+            .set("by", BY)
             .set("kernel", self.kernel)
             .set("encode", self.encode)
             .set("steps", self.steps)

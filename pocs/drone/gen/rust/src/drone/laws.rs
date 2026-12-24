@@ -422,7 +422,7 @@ pub fn back_after_a_gust(
     along: crate::units::FloatMPerS,
     up: crate::units::FloatMPerS,
 ) -> R<bool> {
-    Ok({
+    {
         let gust: crate::drone::body::Wind = crate::drone::body::Wind::new(
             Some(along),
             Some(up),
@@ -477,8 +477,8 @@ pub fn back_after_a_gust(
                                 .contains(&s.plant.body.x)),
                 )
             },
-        )?
-    })
+        )
+    }
 }
 
 /// without a reading the motors go on as asked, and the pilot is the same as before: the next period knows nothing of it

@@ -139,7 +139,7 @@ fn a_list_of_a_size_stays_one() {
         let empty = node(ExprKind::List(Vec::new()), ints());
         let mut body =
             vec![StmtKind::Let { name: "xs".into(), mutable: true, ty: ints(), check: Some(sized()), value: empty }];
-        let push = |k| StmtKind::Mutate { place: xs(), op: Prim::ListPush, args: vec![int(k, LTy::Int)] };
+        let push = |k| StmtKind::Mutate { place: xs(), op: Prim::ListPush, args: vec![int(k, LTy::Int)], was: None };
         body.extend((1..=n).map(push));
         body.push(StmtKind::Return(Some(shown(local("xs", ints())))));
         block(body.into_iter().map(stmt).collect(), LTy::Text)

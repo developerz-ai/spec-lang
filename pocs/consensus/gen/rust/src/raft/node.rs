@@ -72,7 +72,7 @@ pub fn beat(m: &mut Machine) -> R<()> {
 /// One atomic step: nothing can end it after its first write.
 pub fn hear(m: &mut Machine, line: &str) -> R<()> {
     rt::guard(
-        rt::catch(|| Ok(crate::raft::wire::read(line)?.to == m.world.me)),
+        rt::catch(|| Ok(Int::from(crate::raft::wire::read(line)?.to) == m.world.me)),
         "NotForMe",
     )?;
     let tmp1 = crate::raft::server::hear(

@@ -304,18 +304,47 @@ pub fn text(rng: &mut Rng, ints: &[i128], texts: &[String]) -> Drawn<String> {
 /// goes on with a word over and over. Where the most is beyond [`LONGEST`], that is the most, or `lo` if this is more.
 pub fn sized(rng: &mut Rng, t: &str, lo: u64, hi: u64) -> String {
     let has = t.chars().count() as u64;
-    let hi = hi.min(lo.max(LONGEST));
-    let n = match rng.below(8) {
-        0 => lo,
-        1 => hi,
-        _ => has.clamp(lo, hi),
-    };
+    let n = fitted(rng, has, lo, hi);
     let kept = t.chars().take(usize::try_from(n).unwrap_or(usize::MAX));
     if n <= has {
         return kept.collect();
     }
     let more = usize::try_from(n - has).unwrap_or(0);
     kept.chain(word(rng).chars().cycle().take(more)).collect()
+}
+
+/// What a size of `has` becomes in `lo..=hi`.
+fn fitted(rng: &mut Rng, has: u64, lo: u64, hi: u64) -> u64 {
+    let hi = hi.min(lo.max(LONGEST));
+    match rng.below(8) {
+        0 => lo,
+        1 => hi,
+        _ => has.clamp(lo, hi),
+    }
+}
+
+/// So many bytes: all 0, all 255, or any.
+pub fn bytes(rng: &mut Rng, size: u64) -> Vec<u8> {
+    let alike = match rng.below(8) {
+        0 => Some(0),
+        1 => Some(u8::MAX),
+        _ => None,
+    };
+    (0..size).map(|_| alike.unwrap_or_else(|| byte(rng))).collect()
+}
+
+fn byte(rng: &mut Rng) -> u8 {
+    u8::try_from(rng.below(256)).unwrap_or(0)
+}
+
+/// `b` with a size in `lo..=hi`, as [`sized`] does it: cut, or it goes on with one to eight bytes over and over.
+pub fn sized_bytes(rng: &mut Rng, b: &[u8], lo: u64, hi: u64) -> Vec<u8> {
+    let n = usize::try_from(fitted(rng, b.len() as u64, lo, hi)).unwrap_or(usize::MAX);
+    if n <= b.len() {
+        return b[..n].to_vec();
+    }
+    let more: Vec<u8> = (0..1 + rng.below(8)).map(|_| byte(rng)).collect();
+    b.iter().chain(more.iter().cycle()).take(n).copied().collect()
 }
 
 pub fn word(rng: &mut Rng) -> String {

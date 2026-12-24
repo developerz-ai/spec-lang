@@ -5,9 +5,6 @@ import type { Drawing } from "./seen.ts";
 
 type Sized = rt.SizedType<string>;
 
-/** The most characters of one drawn, unless the least is more. */
-const LONGEST = 1000;
-
 export const texts: Drawing<"ints"> = {
   kind: "ints",
   draws: (type) => type instanceof rt.SizedType && type.of === rt.text,
@@ -17,9 +14,7 @@ export const texts: Drawing<"ints"> = {
   fresh(type, draw) {
     const { of, least, most } = type as Sized;
     const points = [...(draw.value(of) as string)];
-    const last = Math.min(most, Math.max(least, LONGEST));
-    const way = draw.rng.below(8);
-    const n = way === 0 ? least : way === 1 ? last : Math.min(Math.max(points.length, least), last);
+    const n = draw.fitted(points.length, least, most);
     if (n <= points.length) return points.slice(0, n).join("");
     const more = n - points.length;
     return points.join("") + draw.word().repeat(more).slice(0, more);

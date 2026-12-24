@@ -391,9 +391,15 @@ pub fn ends_so(end: &End, d: &Diag) -> bool {
 }
 
 /// Every fact is true of a run that ended.
-pub(crate) fn truth_of_facts(model: &mut Model<'_, '_>, log: &[Entry], wrong: &mut Vec<String>) {
+pub(crate) fn truth_of_facts(
+    model: &mut Model<'_, '_>,
+    log: &[Entry],
+    but: &[std::ops::Range<usize>],
+    wrong: &mut Vec<String>,
+) {
     for (n, entry) in log.iter().enumerate() {
         if let Entry::Fact { term, .. } = entry
+            && !but.iter().any(|entries| entries.contains(&n))
             && model.truth(*term) == Some(false)
         {
             wrong.push(format!("fact {n} is false: {}", model.show(*term)));

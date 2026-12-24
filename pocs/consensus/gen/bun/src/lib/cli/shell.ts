@@ -15,6 +15,8 @@ export interface Output {
   readonly code: number;
 }
 
+export const DONE: Output = { stdout: "", stderr: "", code: EXIT.ok };
+
 export function failure(message: string, code: number): Output {
   return { stdout: "", stderr: `error: ${message}\n`, code };
 }

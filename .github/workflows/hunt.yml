@@ -1,0 +1,70 @@
+# Once a week the hunt (src/README.md, "Generated programs"): programs nobody would write, others each time, asked of the
+# engine, the LIR and every printer. The leg `hunt` of bin/check asks a few of every change, always the same ones.
+name: hunt
+
+on:
+  schedule:
+    - cron: "11 3 * * 0"
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: Which programs; without it, others each time
+        type: number
+
+permissions: {}
+
+concurrency:
+  group: hunt
+  cancel-in-progress: false
+
+jobs:
+  hunt:
+    name: ${{ matrix.of }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      # What one finds says nothing of the others.
+      fail-fast: false
+      matrix:
+        include:
+          - { of: engine, n: 1, asks: "--programs 5000 --texts 400" }
+          - { of: ts-ruby, n: 2, asks: "--programs 600 --target ts --target ruby --sample 500" }
+          - { of: rust, n: 3, asks: "--programs 300 --target rust --sample 250" }
+          # Built with sanitizers, so a finding takes too long to cut down.
+          - { of: cpp, n: 4, asks: "--programs 240 --target cpp --sample 180 --whole" }
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - uses: ./.github/actions/rust
+        with:
+          target: rust-cli
+      - if: matrix.of == 'ts-ruby'
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "4.0"
+      - if: matrix.of == 'cpp'
+        run: uv tool install --quiet clang-format==22.1.8
+      # Shorter than the job may take, so that one that hangs has failed and what it found is kept.
+      - timeout-minutes: 60
+        run: |
+          read -ra asks <<< "$ASKS"
+          src/bin/hunt --seed "$((SEED + N))" --jobs 4 "${asks[@]}"
+        env:
+          ASKS: ${{ matrix.asks }}
+          SEED: ${{ inputs.seed || github.run_id }}
+          N: ${{ matrix.n }}
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: found-${{ matrix.of }}
+          path: tmp/hunt/found
+          if-no-files-found: ignore

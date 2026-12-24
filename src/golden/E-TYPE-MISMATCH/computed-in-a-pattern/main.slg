@@ -1,0 +1,20 @@
+// A pattern takes a value or compares it with a name. What is computed is compared behind it.
+type Slot(by: Int, room: 1..=4);
+state taken: Map[1..=4, Slot];
+
+rule take(by: Int, room: 1..=4) = {
+  taken[room] = Slot(by, room: room);
+}
+
+law who_takes_it_has_it(t: Trace[take]) =
+  t.steps.all(s => s.after.taken.entries.all(e =>
+    s.event.is(take(e.value.by, _)) implies e.key in s.after.taken)); //~ E-TYPE-MISMATCH
+
+fn is_next(a: Int, b: Option[Int]) -> Bool = b.is(Some(a + 1)); //~ E-TYPE-MISMATCH
+
+fn is_same(a: Slot, b: Int) -> Bool = b.is(a.by); //~ E-TYPE-MISMATCH
+
+fn sort(a: Slot, b: Int) -> Int = match b {
+  a.by => 1; //~ E-TYPE-MISMATCH
+  _ => 0;
+}

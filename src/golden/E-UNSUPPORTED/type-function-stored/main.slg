@@ -1,7 +1,0 @@
-// A function goes into a `fn` and comes out of it; nothing stores, draws or compares one.
-fn twice(f: Int -> Int, n: Int) -> Int = f(f(n));
-fn adds(n: Int) -> (Int -> Int) = x => x + n;
-type Rule(name: Text, holds: Int -> Bool); //~ E-UNSUPPORTED
-state last: Option[Int -> Int] = none; //~ E-UNSUPPORTED
-rule run(f: Int -> Int) = { return; } //~ E-UNSUPPORTED
-test applies = { assert twice(adds(2), 1) == 5; }

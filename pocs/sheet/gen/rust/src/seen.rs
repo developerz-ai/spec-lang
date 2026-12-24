@@ -564,8 +564,8 @@ fn see_move(v: &crate::sheet::book::Move, seen: &mut Seen<Typed>) {
 /// A value of `Cell`, and what it holds.
 fn see_cell(v: &crate::sheet::cell::Cell, seen: &mut Seen<Typed>) {
     seen.of.cell.push(v.to_owned());
-    see_row_no(&v.row, seen);
-    see_col_no(&v.col, seen);
+    see_row_no(&Int::from(v.row), seen);
+    see_col_no(&Int::from(v.col), seen);
 }
 
 /// A value of `Text`, and what it holds.
@@ -604,8 +604,8 @@ fn see_list_text(v: &[String], seen: &mut Seen<Typed>) {
 /// A value of `Spot`, and what it holds.
 fn see_spot(v: &crate::sheet::tests::corner::Spot, seen: &mut Seen<Typed>) {
     seen.of.spot.push(v.to_owned());
-    see_range_1_4(&v.row, seen);
-    see_range_1_3(&v.col, seen);
+    see_range_1_4(&Int::from(v.row), seen);
+    see_range_1_3(&Int::from(v.col), seen);
 }
 
 /// A value of `Typed`, and what it holds.
@@ -679,8 +679,8 @@ fn see_list_op(v: &[crate::sheet::formula::Op], seen: &mut Seen<Typed>) {
 /// A value of `Number`, and what it holds.
 fn see_number(v: &crate::sheet::number::Number, seen: &mut Seen<Typed>) {
     seen.of.number.push(v.to_owned());
-    see_top(&v.top, seen);
-    see_under(&v.under, seen);
+    see_top(&Int::from(v.top), seen);
+    see_under(&Int::from(v.under), seen);
 }
 
 /// A value of `Content`, and what it holds.
@@ -723,10 +723,10 @@ fn see_value(v: &crate::sheet::value::Value, seen: &mut Seen<Typed>) {
 /// A value of `Block`, and what it holds.
 fn see_block(v: &crate::sheet::cell::Block, seen: &mut Seen<Typed>) {
     seen.of.block.push(v.to_owned());
-    see_row_no(&v.top, seen);
-    see_col_no(&v.left, seen);
-    see_row_no(&v.bottom, seen);
-    see_col_no(&v.right, seen);
+    see_row_no(&Int::from(v.top), seen);
+    see_col_no(&Int::from(v.left), seen);
+    see_row_no(&Int::from(v.bottom), seen);
+    see_col_no(&Int::from(v.right), seen);
 }
 
 /// A value of `Edit`, and what it holds.
@@ -799,8 +799,8 @@ fn see_under(v: &Int, seen: &mut Seen<Typed>) {
 /// A value of `Literal`, and what it holds.
 fn see_literal(v: &crate::sheet::number::Literal, seen: &mut Seen<Typed>) {
     seen.of.literal.push(v.to_owned());
-    see_range_minus999999999999999999_999999999999999999(&v.digits, seen);
-    see_range_0_18(&v.places, seen);
+    see_range_minus999999999999999999_999999999999999999(&Int::from(v.digits), seen);
+    see_range_0_18(&Int::from(v.places), seen);
 }
 
 /// A value of `Expr`, and what it holds.
@@ -902,8 +902,8 @@ fn see_unsigned(v: &crate::sheet::number::Literal, seen: &mut Seen<Typed>) {
 /// A value of `Ref`, and what it holds.
 fn see_ref(v: &crate::sheet::formula::Ref, seen: &mut Seen<Typed>) {
     seen.of.r#ref.push(v.to_owned());
-    see_row_no(&v.row, seen);
-    see_col_no(&v.col, seen);
+    see_row_no(&Int::from(v.row), seen);
+    see_col_no(&Int::from(v.col), seen);
 }
 
 /// A value of `Area`, and what it holds.

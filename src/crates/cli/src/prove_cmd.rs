@@ -4,7 +4,7 @@ use crate::args::Args;
 use crate::render::{self, count, emit};
 use spec_lang_syntax::SourceMap;
 use spec_lang_verbs::prove::{
-    self, Counter, Kept, LawReport, Level, Open, Options, Proved, Report, Ruling, Standing, Where,
+    self, Beside, Counter, Kept, LawReport, Level, Open, Options, Proved, Report, Ruling, Standing, Where,
 };
 use spec_lang_verbs::{Overlay, Project};
 
@@ -70,7 +70,8 @@ fn told(proved: &Proved, sources: &SourceMap, all: bool) -> String {
             out += &format!("  not looked into: {}{at}\n", n.what);
         }
     }
-    let laws = proved.laws.iter().filter(|l| all || !matches!(l.standing, Standing::Proven { .. }));
+    let is_told = |l: &&LawReport| all || !matches!(l.standing, Standing::Proven { .. }) || !l.beside.is_empty();
+    let laws = proved.laws.iter().filter(is_told);
     laws.for_each(|l| out += &law(l, sources));
     out
 }
@@ -100,6 +101,9 @@ fn law(l: &LawReport, sources: &SourceMap) -> String {
             out += &open(&format!("not proven: {why}"), all);
         }
         Standing::Unknown { why, open: all } => out += &format!("{}  {held}\n", open(why, all)),
+    }
+    if let Some(says) = Beside::says(&l.beside) {
+        out += &format!("  {says}\n");
     }
     out
 }
@@ -149,7 +153,8 @@ fn claim(r: &Report, c: &Ruling, sources: &SourceMap) -> String {
 }
 
 fn trusts() -> String {
-    format!("kernel@{} (assumed), encode@{} (sampled)", prove::KERNEL, prove::ENCODE)
+    let shown = |t: &String| t.split_once(':').map_or(t.clone(), |(name, level)| format!("{name} ({level})"));
+    prove::trusted(false).iter().map(shown).collect::<Vec<_>>().join(", ")
 }
 
 fn ending(proved: &Proved, kept: Option<Kept>) -> String {
@@ -169,6 +174,10 @@ fn ending(proved: &Proved, kept: Option<Kept>) -> String {
         count(not_seen, "piece"),
         trusts(),
     );
+    if law > 0 {
+        out += "every proof of a law assumes that no call runs out of room: numbers of 128 bits, 64 MiB of text, ten million \
+                items\n";
+    }
     match kept {
         Some(Kept::Written) => out += "ledger: spec-lang.ledger written\n",
         Some(Kept::Unchanged) => out += "ledger: spec-lang.ledger unchanged\n",

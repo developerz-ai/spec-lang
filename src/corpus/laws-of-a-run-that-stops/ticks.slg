@@ -1,0 +1,26 @@
+// laws-of-a-run-that-stops pins: two timers fall due at once and one of them breaks a contract, so the run stops there. A
+// law is asked of what the run was until then, with parameters that are drawn after it, and so with the same everywhere.
+state n: Int = 0;
+
+@pre(n > 5)
+rule only_late() = {
+  n = 0;
+}
+
+@on(every(7s))
+rule tick() = {
+  only_late();
+}
+
+@on(every(7s))
+rule tock() = {
+  n = n + 1;
+}
+
+// True of all that was drawn for the first run: that it stops is what there is to say.
+law seldom(t: Trace[tick | tock], k: 0..=99) =
+  t.states.all(w => w.n < 6 implies k < 70);
+
+// False of the first run, whatever came later.
+law the_first_ones(t: Trace[tick | tock], k: 0..=99) =
+  t.states.all(w => w.n < 6 implies k < 70);

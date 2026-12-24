@@ -5,6 +5,7 @@
 //! |---|---|---|
 //! | `steps` | bodies of tasks | `Step` and `Look` around what is one, with its site |
 //! | `runs` | tasks | a table of runs, and the rules from a start to an end |
+//! | `waits` | tasks that call one with a run of its own | who waits for which run, and what its end does to them |
 //! | `rows` | `@access` on states | a question before every write of a row, and what a `fn` sees of them |
 //! | `flows` | flows | a check after every write that can move one, and a rule for its deadlines |
 //! | `replay` | `Rule.replay` of a rule | a rule that keeps replies around one that acts |
@@ -20,13 +21,14 @@ mod replay;
 mod rows;
 mod runs;
 mod steps;
+mod waits;
 
 use crate::node::*;
 use crate::program::*;
 use crate::rewrite::{self, Rewrite, inside, statements};
 use crate::{LTy, walk};
 use kernel::Clock;
-use make::{At, Making, id32, named};
+use make::{At, Cases, Making, id32, named};
 use spec_lang_diag::Diag;
 use spec_lang_ir::{EngineOp, EventId, FlowId, FnId, ModuleId, RuleId, RuleKind};
 use spec_lang_syntax::Span;
@@ -42,8 +44,9 @@ pub struct Tick {
     pub timeless: bool,
 }
 
-/// Makes ordinary code of every form above. What a program has no meaning for yet is refused at its place.
-pub fn expand(lir: &mut Lir, ticks: Vec<Tick>) -> Result<(), Vec<Diag>> {
+/// Makes ordinary code of every form above. What a program has no meaning for yet is refused at its place. `has_app`: the
+/// program has an app, whose tasks may wait for a call to the outside.
+pub fn expand(lir: &mut Lir, ticks: Vec<Tick>, has_app: bool) -> Result<(), Vec<Diag>> {
     let waits = waits(lir, &ticks);
     let asks = !lir.flows.is_empty() || !lir.rows.is_empty() || lir.rules.iter().any(|r| r.replay.is_some());
     if !waits && !asks && !given::is_joined(lir) {
@@ -56,9 +59,9 @@ pub fn expand(lir: &mut Lir, ticks: Vec<Tick>) -> Result<(), Vec<Diag>> {
         name.push('_');
     }
     lir.modules.push(Module { id: module, name, path: String::new(), vocabularies: Vec::new() });
-    let mut m = Making::new(lir, module);
+    let mut m = Making::new(lir, module, has_app);
     trace_calls(m.lir, &ticks);
-    rows::make(&mut m)?;
+    rows::make(&mut m);
     let sites = steps::mark(&mut m)?;
     if !waits {
         let mut places = flows::make(&mut m, None)?;
@@ -71,12 +74,19 @@ pub fn expand(lir: &mut Lir, ticks: Vec<Tick>) -> Result<(), Vec<Diag>> {
     let at = m.at(nowhere(), "kernel");
     let clock = Clock::make(&mut m, at);
     let queue = kernel::Queue::make(&mut m, at, clock);
-    let entry = entry(&mut m, at, sites);
+    let waited = runs::Waited::make(&mut m, at, &sites.awaits);
+    let waits = sites.gives.len();
+    let entry = entry(&mut m, at, sites.gives, waited.as_ref());
     let dead = runs::Dead::make(&mut m, at);
+    // One that is told for whom it is done is only called, and has no run.
+    let is_started = |r: &Rule| r.kind == RuleKind::Task && r.on_behalf.is_none();
     let tasks: Vec<RuleId> =
-        (0..).map(RuleId).zip(&m.lir.rules).filter(|(_, r)| r.kind == RuleKind::Task).map(|(id, _)| id).collect();
-    let shared = runs::Shared { queue: &queue, dead: &dead, entry };
-    let runs: Vec<runs::Runs> = tasks.into_iter().map(|t| runs::make(&mut m, t, &shared)).collect();
+        (0..).map(RuleId).zip(&m.lir.rules).filter(|(_, r)| is_started(r)).map(|(id, _)| id).collect();
+    let facts = runs::facts(&mut m, at);
+    let shared = runs::Shared { queue: &queue, dead: &dead, entry, waits, waited, facts };
+    let mut runs: Vec<runs::Runs> = tasks.into_iter().map(|t| runs::make(&mut m, t, &shared)).collect();
+    waits::make(&mut m, &shared, &sites.awaits, &mut runs);
+    let entry = shared.entry.id;
     let mut places = flows::make(&mut m, Some(&clock))?;
     flows::guard_writes(&mut m, &mut places);
     let replies = replay::split(&mut m);
@@ -85,7 +95,7 @@ pub fn expand(lir: &mut Lir, ticks: Vec<Tick>) -> Result<(), Vec<Diag>> {
     let mut calls = Calls { emits, starts, clock, dead };
     rewrite::program(m.lir, &mut calls);
     let expired: Vec<_> = places.iter().filter_map(|p| Some((p.flow, p.expire?))).collect();
-    let kernel = kernel::make(&mut m, at, &queue, runs, &places, ticks, entry);
+    let kernel = Kernel { sites: sites.at, ..kernel::make(&mut m, at, &queue, runs, &places, ticks, entry) };
     for r in m.lir.rules.iter_mut().filter(|r| r.kind == RuleKind::Task) {
         (r.replay, r.task) = (None, None);
     }
@@ -111,12 +121,14 @@ fn nowhere() -> Span {
     Span { file: spec_lang_syntax::FileId(0), lo: 0, hi: 0 }
 }
 
-/// What a journal keeps: one variant for each site, which holds the value or the failure, and the time a block began.
-fn entry(m: &mut Making<'_>, at: At, sites: Vec<LTy>) -> spec_lang_ir::TypeId {
+/// What a journal keeps: one variant for each site, which holds the value or the failure; which run a call waits for, where
+/// one can; and the time a block began.
+fn entry(m: &mut Making<'_>, at: At, sites: Vec<LTy>, waited: Option<&runs::Waited>) -> Cases {
     let gave = |t: LTy| vec![named("gave", LTy::Outcome(Box::new(t)))];
     let mut variants: Vec<_> = sites.into_iter().enumerate().map(|(i, t)| (format!("Site{i}"), gave(t))).collect();
+    variants.extend(waited.map(|w| ("Waits".into(), vec![named("site", LTy::Int), named("on", w.ty())])));
     variants.push(("Since".into(), vec![named("at", LTy::Time)]));
-    m.sum(at, "Entry", variants).id
+    m.sum(at, "Entry", variants)
 }
 
 /// Every `emit`, `start` and read of the kernel, once its rules and states are there.
@@ -130,6 +142,14 @@ struct Calls {
 
 impl Rewrite for Calls {
     fn expr(&mut self, e: &mut Expr) {
+        // Whoever waits for the run takes what the start gave.
+        if let ExprKind::Await { start, .. } = &mut e.kind
+            && let ExprKind::Start { task, args } = &mut start.kind
+            && let Some((_, rule, gives)) = self.starts.iter().find(|(t, _, _)| t == task)
+        {
+            start.ty = gives.clone();
+            start.kind = ExprKind::CallRule { rule: *rule, args: std::mem::take(args) };
+        }
         inside(e, self);
         let at = At { span: e.span, via: e.via };
         match &mut e.kind {
@@ -209,9 +229,13 @@ impl Retype<'_> {
             LTy::Event(rs) | LTy::Reply(rs) | LTy::Step(rs) | LTy::Trace(rs) if rs == self.old => {
                 *rs = self.all.to_vec();
             }
-            LTy::Option(t) | LTy::List(t) | LTy::Array(t, _) | LTy::Set(t) | LTy::Range(t) | LTy::Outcome(t) => {
-                self.ty(t)
-            }
+            LTy::Option(t)
+            | LTy::List(t)
+            | LTy::Array(t, _)
+            | LTy::Atomic(t)
+            | LTy::Set(t)
+            | LTy::Range(t)
+            | LTy::Outcome(t) => self.ty(t),
             LTy::Map(k, v) => {
                 self.ty(k);
                 self.ty(v);

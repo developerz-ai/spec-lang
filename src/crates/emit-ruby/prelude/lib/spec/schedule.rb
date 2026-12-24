@@ -30,8 +30,16 @@ module Spec
     Timer = Data.define(:rule, :fired, :timeless)
 
     # The runs of a task and the rules from a start to an end. `within` is how long an attempt may take and what happens
-    # past it (:stop, :refuse, :report), or nil; `access` asks who may call it, or is nil.
-    Runs = Data.define(:task, :runs, :start, :began, :noted, :note, :wake, :well, :failed, :within, :access)
+    # past it (:stop, :refuse, :report), or nil; `access` asks who may call it, or is nil. `facts` gives what a body asks of
+    # its run. Of a task that others wait for, `waits` gives what their journal has until its run has ended, which is told
+    # to `ended`; `hold` is asked when a run of this one can only wait. In a program with an app, `said` of a task that asks
+    # the outside is the fn that gives its key as text, and `sleep` lets a run sleep until a time, or no more.
+    Runs = Data.define(
+      :task, :runs, :start, :began, :noted, :note, :wake, :well, :failed, :within, :access, :facts, :waits, :ended, :hold,
+      :said, :sleep
+    ) do
+      def initialize(facts: nil, waits: nil, ended: nil, hold: nil, said: nil, sleep: nil, **) = super
+    end
 
     # `stays` gives what the state `since` holds when `state` is written from outside every rule.
     Since = Data.define(:state, :since, :stays)
@@ -65,6 +73,15 @@ module Spec
 
     # A step of a task: done once, whatever interrupts the run.
     def step(site, &) = machine.step(site, &)
+
+    # A step that asks somebody outside.
+    def ask(site, &) = machine.ask(site, &)
+
+    # A call, by a task, of a task that has a run of its own: a step that ends when that run does. The block starts it.
+    def await(site, task, &) = machine.await(site, task, &)
+
+    # What the body of a task asks of its run: `attempt`, `due` and `key`.
+    def run = machine.run_facts
 
     # What a task reads itself: the same each time its body is run again.
     def look(site, &) = machine.look(site, &)

@@ -1,0 +1,138 @@
+// layouts-that-do-not-fit pins: whoever makes a record of a layout whose parts say how large others are, or changes a part
+// of one, has to come to what it says, however that is written: by the places of the parts, by their names, by `.with`,
+// by a write to a part of a `var` with or without a type, also of one in a list, in a map or lent to a rule.
+
+use storage.layout;
+
+layout Cell(size: u8, key: Bytes[size]);
+layout Table(size: u8, items: Array[u8, size]);
+
+state n: Int = 0;
+state kept: Cell = Cell(1, key: b"a");
+
+@uses(n.write)
+rule add() = {
+  n = n + 1;
+}
+
+@uses(kept.write)
+rule keep(size: 1..=3) = {
+  var c = Cell(1, key: b"a");
+  c.size = u8(size);
+  kept = c;
+}
+
+fn by_place(size: Int) -> Cell = Cell(u8(size), key: b"a");
+fn by_name(size: Int) -> Cell = Cell(key: b"a", size: u8(size));
+fn changed(size: Int) -> Cell = Cell(1, key: b"a").with(size: u8(size));
+
+fn written(size: Int) -> Cell = {
+  var c = Cell(1, key: b"a");
+  c.size = u8(size);
+  return c;
+}
+
+fn with_its_type(size: Int) -> Cell = {
+  var c: Cell = Cell(1, key: b"a");
+  c.size = u8(size);
+  return c;
+}
+
+fn in_a_list(size: Int) -> Cell = {
+  var cells = [Cell(1, key: b"a")];
+  cells[0].size = u8(size);
+  return cells[0];
+}
+
+fn in_a_map(size: Int) -> Cell = {
+  var cells = Map("a" -> Cell(1, key: b"a"));
+  cells["a"].size = u8(size);
+  return cells["a"];
+}
+
+rule set(size: mut u8, to: 1..=3) = {
+  size = u8(to);
+}
+
+rule lent(size: 1..=3) -> Cell = {
+  var c = Cell(1, key: b"a");
+  set(mut c.size, to: size);
+  return c;
+}
+
+fn pushed(more: Bool) -> Table = {
+  var t = Table(1, items: [1]);
+  if more { t.items.push(7); }
+  return t;
+}
+
+fn grown(key: Bytes) -> Cell = Cell(1, key: b"a").with(key: key, size: u8(key.size));
+
+test that_fit = {
+  assert by_place(1) == by_name(1) and changed(1) == by_place(1);
+  assert grown(b"abc") == Cell(3, key: b"abc");
+  assert pushed(false).items.size == 1;
+  assert written(1) == by_place(1) and with_its_type(1) == by_place(1);
+  assert in_a_list(1) == by_place(1) and in_a_map(1) == by_place(1);
+}
+
+test that_fits_where_it_is_lent = {
+  lent(1) -> Cell(1, key: b"a");
+}
+
+test placed = {
+  assert by_place(3).size == 3u8;
+}
+
+test named = {
+  assert by_name(3).size == 3u8;
+}
+
+test with_a_part = {
+  assert changed(3).size == 3u8;
+}
+
+test written_to = {
+  assert written(3).size == 3u8;
+}
+
+test written_with_its_type = {
+  assert with_its_type(3).size == 3u8;
+}
+
+test written_in_a_list = {
+  assert in_a_list(3).size == 3u8;
+}
+
+test written_in_a_map = {
+  assert in_a_map(3).size == 3u8;
+}
+
+test written_where_it_is_lent = {
+  lent(3) -> Cell(1, key: b"a");
+}
+
+test pushed_to = {
+  assert pushed(true).size == 1u8;
+}
+
+test never_kept(size: 2..=3) = {
+  keep(size);
+  assert kept.size == 1u8;
+}
+
+test is_no_answer = {
+  assert by_place(3) == by_place(3);
+}
+
+law placed_late(t: Trace[add]) =
+  t.states.all(by_place(if it.n > 14 then 3 else 1).key.size == 1);
+
+law named_late(t: Trace[add]) =
+  t.states.all(by_name(if it.n > 14 then 3 else 1).key.size == 1);
+
+law changed_late(t: Trace[add]) =
+  t.states.all(changed(if it.n > 14 then 3 else 1).key.size == 1);
+
+law written_late(t: Trace[add]) =
+  t.states.all(written(if it.n > 14 then 3 else 1).key.size == 1);

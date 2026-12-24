@@ -1,0 +1,88 @@
+# What an app writes down of its calls where `<BIN>_LOG` says, in every target the same bytes (scripts/corpus/README.md:
+# what an app does). A default that reads an argument before it is that of the rule, whoever calls.
+bin accounts
+store .accounts.json
+app rust AccountsRust
+app ts AccountsBun
+app ruby AccountsRuby
+app cpp AccountsCpp
+
+# case: each call is a line, and what has a label is not in it
+& ACCOUNTS_LOG=calls.log
+$ ["open","Ann","--pin","1234"]
++ {"rule":"accounts.open","args":{},"ok":1,"from":"cbf29ce484222325","hidden":["owner","pin"]}
++ {"world":null}
+= {"version":1,"accounts":[{"no":1,"owner":"Ann","pin":"1234","cents":0}],"paid":[]}
+$ ["pay","1","500","--on","2026-12-23"]
++ {"rule":"accounts.pay","args":{"no":1,"cents":500,"on":"2026-12-23"},"ok":{"no":1,"cents":495,"on":"2026-12-23"},"from":"95e37a8db379ebc4"}
+= {"version":1,"accounts":[{"no":1,"owner":"Ann","pin":"1234","cents":495}],"paid":[{"no":1,"cents":495,"on":"2026-12-23"}]}
+$ ["pay","1","500","--fee","0"]
++ {"rule":"accounts.pay","args":{"no":1,"cents":500,"fee":0},"ok":{"no":1,"cents":500,"on":null},"from":"d954cd185240e3e6"}
+= {"version":1,"accounts":[{"no":1,"owner":"Ann","pin":"1234","cents":995}],"paid":[{"no":1,"cents":495,"on":"2026-12-23"},{"no":1,"cents":500,"on":null}]}
+$ ["pay","2","1"]
+! error: NoAccount
+? 1
++ {"rule":"accounts.pay","args":{"no":2,"cents":1},"fails":"NoAccount","from":"a0bc8c55e86d1675"}
+$ ["sum"]
++ {"rule":"accounts.sum","args":{},"ok":995,"from":"a0bc8c55e86d1675"}
+$ ["pin","1"]
++ {"rule":"accounts.pin_of","args":{"no":1},"from":"a0bc8c55e86d1675","hidden":["reply"]}
+$ ["pin","2"]
+! error: NoAccount
+? 1
++ {"rule":"accounts.pin_of","args":{"no":2},"fails":"NoAccount","from":"a0bc8c55e86d1675"}
+$ ["open","Bob"]
++ {"rule":"accounts.open","args":{},"ok":2,"from":"a0bc8c55e86d1675","hidden":["owner","pin"]}
++ {"world":null}
+= {"version":1,"accounts":[{"no":1,"owner":"Ann","pin":"1234","cents":995},{"no":2,"owner":"Bob","pin":"0000","cents":0}],"paid":[{"no":1,"cents":495,"on":"2026-12-23"},{"no":1,"cents":500,"on":null}]}
+
+# case: a call that nobody made is no line
+& ACCOUNTS_LOG=calls.log
+$ ["pay","1"]
+! error: missing <cents>
+? 2
+$ ["--help"]
+> usage: accounts <command> [args]
+> 
+> commands:
+>   open <owner> [--pin <pin>]
+>   pay <no> <cents> [--fee <int>] [--on <date>]
+>   sum
+>   pin <no>
+< {"version":1}
+$ ["sum"]
+! error: store .accounts.json: unreadable: no state "accounts"
+? 3
+
+# case: a log that begins later begins with the store, and one that is there goes on
+$ ["open","Ann","--pin","1234"]
+& ACCOUNTS_LOG=calls.log
+$ ["sum"]
++ {"world":null}
++ {"rule":"accounts.sum","args":{},"ok":0,"from":"95e37a8db379ebc4"}
+$ ["sum"]
++ {"rule":"accounts.sum","args":{},"ok":0,"from":"95e37a8db379ebc4"}
+
+# case: a number that the file cannot hold is not in the log either
+< {"version":1,"accounts":[{"no":1,"owner":"Ann","pin":"1234","cents":0},{"no":2,"owner":"Bob","pin":"1234","cents":0}],"paid":[]}
+$ ["pay","1","9007199254740992","--fee","0"]
+= {"version":1,"accounts":[{"no":1,"owner":"Ann","pin":"1234","cents":9007199254740992},{"no":2,"owner":"Bob","pin":"1234","cents":0}],"paid":[]}
+$ ["pay","2","9007199254740992","--fee","0"]
+= {"version":1,"accounts":[{"no":1,"owner":"Ann","pin":"1234","cents":9007199254740992},{"no":2,"owner":"Bob","pin":"1234","cents":9007199254740992}],"paid":[]}
+& ACCOUNTS_LOG=calls.log
+$ ["sum"]
++ {"world":null}
++ {"rule":"accounts.sum","args":{},"from":"e0017444a49aaff9","hidden":["reply"]}
+$ ["pay","1","9007199254740993","--fee","9007199254740994"]
++ {"rule":"accounts.pay","args":{"no":1},"ok":{"no":1,"cents":-1,"on":null},"from":"e0017444a49aaff9","hidden":["cents","fee"]}
++ {"world":null}
+$ ["pay","2","1","--fee","0"]
+! error: store .accounts.json: full
+? 3
+
+# case: a log that cannot be written stops the command before it does anything
+& ACCOUNTS_LOG=no/such/folder/calls.log
+$ ["open","Ann"]
+! error: log no/such/folder/calls.log: unwritable
+? 3
+= absent

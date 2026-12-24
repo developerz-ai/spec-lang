@@ -15,11 +15,9 @@ use spec_lang_lir::{Lir, OutFile, lower};
 use spec_lang_syntax::SourceMap;
 use spec_lang_types::Checked;
 use spec_lang_wire::{Json, Object};
-use spec_lang_world::stack::with_stack;
+use spec_lang_world::parallel::each;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// What to print: programs by name, and targets, each under the name its directory gets.
 #[derive(Debug)]
@@ -97,12 +95,12 @@ fn lowered(path: &str) -> Lowered {
 /// Print the plan into `out`, giving each line to `say` as soon as its target is written. `true` when nothing was
 /// refused; the error is that a target could not be written.
 pub fn run(plan: &Plan, out: &Path, mut say: impl FnMut(Object)) -> Result<bool, String> {
-    let programs: Vec<Lowered> = parallel(&plan.programs, |(_, path)| lowered(path));
+    let programs: Vec<Lowered> = each(&plan.programs, 1, |(_, path)| lowered(path));
     let mut all = true;
     for to in &plan.targets {
         let Target { name: target, printer } = to;
         let jobs: Vec<(&String, &Lowered)> = plan.programs.iter().map(|(n, _)| n).zip(&programs).collect();
-        let printed = parallel(&jobs, |(name, lowered)| match lowered {
+        let printed = each(&jobs, 1, |(name, lowered)| match lowered {
             Err(r) => Err(r.clone()),
             Ok((p, lir)) => {
                 let files = to.meets(&needs(lir, None)).and_then(|()| printer.batch(&[(name.as_str(), lir)]));
@@ -146,35 +144,6 @@ fn line(target: &str, name: &str, result: &Result<Vec<OutFile>, Refused>) -> Obj
     }
 }
 
-/// The next item nobody has taken, and its place.
-fn take<'a, T>(items: &'a [T], next: &AtomicUsize) -> Option<(usize, &'a T)> {
-    let i = next.fetch_add(1, Ordering::Relaxed);
-    items.get(i).map(|item| (i, item))
-}
-
-/// `f` of every item on every core, in the items' order.
-pub(crate) fn parallel<T: Sync, U: Send>(items: &[T], f: impl Fn(&T) -> U + Sync) -> Vec<U> {
-    let next = AtomicUsize::new(0);
-    let done: Mutex<Vec<(usize, U)>> = Mutex::new(Vec::with_capacity(items.len()));
-    let cores = std::thread::available_parallelism().map_or(1, usize::from);
-    std::thread::scope(|s| {
-        for _ in 0..cores.min(items.len()) {
-            // A program may nest as deep here as it may when it is built alone.
-            s.spawn(|| {
-                with_stack(|| {
-                    while let Some((i, item)) = take(items, &next) {
-                        let result = f(item);
-                        done.lock().unwrap_or_else(|e| e.into_inner()).push((i, result));
-                    }
-                })
-            });
-        }
-    });
-    let mut done = done.into_inner().unwrap_or_else(|e| e.into_inner());
-    done.sort_by_key(|(i, _)| *i);
-    done.into_iter().map(|(_, r)| r).collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -214,12 +183,5 @@ mod tests {
         let one = merged(&jobs, &[own("a", "1"), refused(), own("c", "1")]).map(paths);
         assert_eq!(one, Ok(words(&["a/main.rs", "c/main.rs", "rt/lib.rs"])));
         assert!(merged(&jobs, &[own("a", "1"), own("b", "2"), refused()]).is_err_and(|e| e.contains("rt/lib.rs")));
-    }
-
-    #[test]
-    fn results_keep_the_order_of_their_items() {
-        let items: Vec<usize> = (0..100).collect();
-        assert_eq!(parallel(&items, |i| i * 2), (0..100).map(|i| i * 2).collect::<Vec<_>>());
-        assert_eq!(parallel(&Vec::<usize>::new(), |i| *i), Vec::<usize>::new());
     }
 }

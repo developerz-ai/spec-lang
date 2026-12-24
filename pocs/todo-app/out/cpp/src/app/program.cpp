@@ -43,8 +43,8 @@ RunResult store_failure(store::StoreError e, const std::string& path) {
 
 // A store that was read and refused.
 RunResult not_ours(std::string_view bytes, const std::string& path) {
-  if (const auto why = store::other_states(bytes)) {
-    return fail(ExitCode::Store, "store " + path + ": unreadable: " + *why);
+  if (const auto why = store::other_store(bytes)) {
+    return fail(ExitCode::Store, "store " + path + ": " + *why);
   }
   return store_failure(store::StoreError::Unreadable, path);
 }

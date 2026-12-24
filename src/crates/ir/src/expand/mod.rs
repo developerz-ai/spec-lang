@@ -27,7 +27,7 @@ pub(crate) use self::template::article;
 use crate::error::IrError;
 use crate::ids::*;
 use crate::lower::cx::R;
-use crate::lower::note::core_places;
+use crate::lower::note::is_core_on;
 use crate::lower::{Tree, nearest};
 use crate::native::Native;
 use crate::program::*;
@@ -171,8 +171,10 @@ impl<'t> Words<'t> {
     /// which whoever reads the notes says.
     fn template_of(&self, m: ModuleId, n: &ast::Note, decl: &ast::Decl) -> R<Option<&Template<'t>>> {
         let name = n.path.dotted();
-        let Some((by, note)) = self.note(m, &name).filter(|_| core_places(&name).is_none()) else { return Ok(None) };
-        let Some(template) = self.noted.get(by, &name).filter(|_| stands_on(note, &decl.kind.dotted())) else {
+        let kind = decl.kind.dotted();
+        let own = self.note(m, &name).filter(|_| !is_core_on(&name, &[&kind]));
+        let Some((by, note)) = own else { return Ok(None) };
+        let Some(template) = self.noted.get(by, &name).filter(|_| stands_on(note, &kind)) else {
             return Ok(None);
         };
         if by == m {

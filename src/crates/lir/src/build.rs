@@ -80,6 +80,7 @@ pub fn func(name: &str, params: Vec<Param>, body: Expr) -> Func {
         post: Vec::new(),
         olds: Vec::new(),
         uses: Vec::new(),
+        triggers: Vec::new(),
         budget: Budget::default(),
         memo: None,
     }
@@ -105,6 +106,8 @@ pub fn rule(name: &str, params: Vec<Param>, body: Expr) -> Rule {
         budget: Budget::default(),
         task: None,
         first_of: None,
+        on_behalf: None,
+        asked: Vec::new(),
     }
 }
 
@@ -113,7 +116,14 @@ pub fn lir(fns: Vec<Func>, rules: Vec<Rule>) -> Lir {
     let core = |name: &str, variants: [&str; 2]| {
         let variant = |v: &str| Variant { name: v.into(), fields: Vec::new(), height: 1 };
         let info = Info { module: ModuleId(0), qualified: format!("core.{name}"), ..info(name) };
-        TypeDecl { info, builtin: true, recursive: false, def: TypeDef::Sum { variants: variants.map(variant).into() } }
+        TypeDecl {
+            info,
+            builtin: true,
+            recursive: false,
+            layout: None,
+            view_of: None,
+            def: TypeDef::Sum { variants: variants.map(variant).into() },
+        }
     };
     let module =
         |id, name: &str, path: &str| Module { id, name: name.into(), path: path.into(), vocabularies: Vec::new() };
@@ -123,6 +133,7 @@ pub fn lir(fns: Vec<Func>, rules: Vec<Rule>) -> Lir {
         claims: Vec::new(),
         consts: Vec::new(),
         states: Vec::new(),
+        devices: Vec::new(),
         fns,
         rules,
         events: Vec::new(),

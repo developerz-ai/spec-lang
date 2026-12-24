@@ -1,0 +1,31 @@
+// A drawn loan is of a book that is nowhere, and a drawn hold too: one law more for each, and the red one stays as it is.
+type Book(title: Text);
+type Loan(book: Id[Book], to: Text);
+state books: Map[Id[Book], Book];
+state loans: Map[Id[Loan], Loan];
+state held: Set[Id[Book]];
+
+rule add(book: Id[Book], title: Text) = {
+  books[book] = Book(title);
+}
+
+@guard(book in books else NoBook)
+rule lend(id: Id[Loan], book: Id[Book], to: Text) = {
+  loans[id] = Loan(book, to: to);
+}
+
+@guard(book in books else NoBook)
+rule hold(book: Id[Book]) = {
+  held.insert(book);
+}
+
+law all_are_there(t: Trace[lend | hold]) =
+  t.states.all(w => w.loans.values.all(l => w.books[l.book].title.size >= 0) //~ F-LAW
+    and w.held.all(b => w.books[b].title.size >= 0));
+
+test one_is_lent = {
+  add(Id(1), title: "Dune");
+  lend(Id(1), book: Id(1), to: "ana");
+  hold(Id(1));
+  assert loans.size == 1;
+}

@@ -11,7 +11,8 @@ Lir ──decls.rs────> include/<module>.hpp + src/<module>.cpp   types,
                     program/foreign    one function per `foreign` symbol: blocked for tests, bound to lib::<library> for an app
     ──checks.rs───> tests/checks.cpp   every check and its generators; given.rs: where it starts; laws.rs: what a trace is made of; seen.rs: what a draw takes again
     ──app.rs──────> program/data       every record and sum as rt::Data and back
-                    program/manifest   the app as rt::meta::App: notes, rules, parameters, triggers, states, laws of one world
+                    program/manifest   the app as rt::meta::App: notes, rules, parameters, triggers, states, laws of one world, and for a
+                                       library with `paths` what whoever asks from outside is told (rt::meta::Answers)
                     lib/<library>/     libs/<library>/real/cpp/, as its runtime.conf says
     + runtime/ (verbatim), CMakeLists.txt, bin/, .clang-format, provenance.json
 ```
@@ -49,6 +50,7 @@ What an expression can do (fail, stop, read or write a state) comes from `lir::f
 | a unit | a part of the type: `rt::Quantity<rt::Decimal<2>, "USD">` |
 | `u8` .. `i64` | `std::uint8_t` .. `std::int64_t`. `+` goes through `Int` and back through `rt::to_word`, which stops `E-CLAIM`; `+%`, `-%`, `*%`, and `&`, `\|`, `^` of unsigned words, stay on the machine's own |
 | `Array[T, n]` | `rt::Array<T, n>`, which is `std::array`: its items lie in the value itself. A `list.*` reads a copy of them as a `rt::List`. One of more than 64KiB is refused, for a local of it lies on the stack |
+| `Atomic[T]` | `rt::Shared<T>` over `std::atomic<T>`: `r.tail.store(x, std::memory_order_release)`. In a state the machine makes the step and keeps what was there. The orders are printed as they are written and shown by no check: every check runs on one thread. A rule that is lent a place works on a copy of it, so the printed code is no ring between an interrupt and a program as it stands |
 | `Float` | a `double` with one NaN and one zero, ordered by `std::strong_order`; its digits are `std::to_chars`'s. A project with one is compiled with `-ffp-contract=off`, so no product and sum are fused |
 | a decimal nobody has rounded | `rt::Exact`, a reduced fraction; what stands between two of them has 256 bits |
 | `@pre`, `@post` | `rt::owes(from != to, "shop.pay: from != to")` between the access and the edges of a rule and its guards, `rt::promises(..)` of the local `result` behind the body; one that fails is false. `old(e)` is a copy named before the body. Both stop, which no `else` handles; a call that a trace draws and that its own `@pre` rules out is not made (`rt::Drawn`) |
@@ -62,14 +64,21 @@ What an expression can do (fail, stop, read or write a state) comes from `lir::f
 | `@memo(size: n)` | `static thread_local rt::Memo<Result, Args...>`: the last n results computed, by their arguments; a failure is not kept |
 | what waits | a program with a `kernel` (an event, a task, a timer, a deadline, a clock) has it as states, functions and rules like its own, in a namespace `kernel`; those states are `Machine::kernel`, apart from the `World` that a law sees. `Machine` is an `rt::Waiting`, or an `rt::Tasks` where there is a task: those say what is one commit and what comes next, and ask the program through virtual members |
 | a task | a pass goes through the body from its beginning: `rt::step<3>(ctx, program::rule::shop_pays, n)` gives what the journal has, or makes the step and keeps it. A pass that must wait ends by the exception `rt::PassEnd`, which no `else` handles. `rt::all`, `rt::race` and `rt::look` are such steps. An argument that can end without a value is inside the step |
+| a step done for who called the task | the rule that `expand` made for it is called by its number like any other; `Machine::on_behalf` says which rule it stands for, and a trace has the call of that one, without the caller |
+| `run.attempt`, `run.due`, `run.key` | `ctx.facts<kernel::Facts>().attempt`: of the run whose pass this is |
+| a task that a task calls and that has a run of its own | `rt::await<2>(ctx, program::rule::shop_pay, start)`: starts that run, or gives what its journal has of it. For as long as the run lives the pass ends by an `rt::PassEnd` that is `held` and says for which runs; a block waits for those of all its branches when none of them can go on. A call by a test of a run that has to wait lets everything else happen until it has ended |
 | a call from outside | by a test `ctx.call(..)`, a commit and then all that it causes; by a task `ctx.asked<T>(..)`, a step of a trace. A default is evaluated in the commit, so it reads what the rule sees |
 | a call that can be lost | `ctx.send("Unreachable", ..)`: the request or the reply may be lost, or it comes twice |
 | a run of a check | from one seed: `rt::Between` has the order in which things overtake each other, the faults a test asked for, and what a trace has seen. A trace of a program in which something waits draws each step among calls, passing time, faults and crashes |
+| a lambda | `[&]` where a helper of the runtime calls it and forgets it: `prims::lent` lists those. Handed to anything else it is kept: a `std::function` of the type that the LIR has, with copies of its locals, `[=]`, and of the members of a handler that it reads, `[=, by_ = by_]` |
 | a pattern | what it asks, joined by `&&`, then the names it binds: a name written twice compares the two parts. An error is asked by its name, and its data is read at the types of the record of that name. A `match` on an `enum class` is a `switch` |
 | a default | a C++ default when it reads no other parameter; otherwise it is written at the call, after the arguments given. One that leaves itself out in a call, or that its header would need itself for, is a function: `steps_below(n)` |
 | `@given(a, b)` | `suite.starts_from(ctx, ..)` for the first test, `suite.joins(..)` for one behind another item: what it changed is put over the world that stands by a rule of the kernel, whose refusal is `E-WORLD`. Of a law it is the `.given` of its `LawDef`: it is built again for each trace, from the ends of tests that are kept |
 | `t.eventually(p)`, `t.within(d, p)` | `rt::comes(t, s.after.moment, d, p)`: each world has an `rt::Moment`, when it was and which one it is, that `==` and `show` pass over. Behind its last step `AheadSuite` watches what still happens and keeps it as `t.tail`; what neither shows is thrown as `rt::Open`, which only the judge of the law catches |
 | planned faults | `PlannedSuite`: after the drawn traces of a law, those of an `rt::Plan`, which says for each call to the outside how it ends |
+| a law over two traces | `PairSuite`: what happens in a trace is an `rt::test::Choice`, which `next` draws and `does` makes; the second run makes those of the first by their number among what is possible there, but for the few that are left out, changed or added |
+| `Page[Score]`, a view of `Page[Int]` | another name, `using Page_Score_ = Page_Int_;`, with a function of its own that asks its claims, `valid_page_score`, and a draw of its own |
+| a device, `@mmio` | its registers are a record in `World`, what was written is a list in `Machine::kernel`, and neither is in a digest. `suite.registers` draws what a device changes before a call that a trace draws. Nothing reaches an address: these are the checks |
 | an owned value | its type's ledger is a state of `World`, `live_slot`, in no digest. `.draw` of a rule takes such an argument from there, and `.callable` says whether there are enough |
 | a header | read once by a macro of its own, `SLG_todo_board_HPP`, and never by `#pragma once`: after a change of a comment ccache can answer with the old precompiled header, and GCC, which knows a once-only file by its bytes, then reads it twice |
 | a pretend that reads the clock | its operation has the machine as its first parameter, in every class of that handler |
@@ -83,7 +92,9 @@ bin/corpus --target cpp                # the judge
 ../bin/test emit-cpp                   # needs clang-format, cmake and c++
 ```
 
-`tests/values.rs` prints a program of every line of `lir/vectors/values.tsv`, on parameters and on literals, and of the programs of `lir::values`, and runs it. `tests/agree.rs` runs programs of the corpus against the LIR's evaluator; `tests/world.rs` prints the programs of [`lir/vectors/world`](../lir/README.md): every digest is the model's, and past the first trace the evaluator's; `tests/runtime.rs` builds `runtime/test` with every warning an error and runs it under the address and undefined behaviour sanitizers; `tests/compilers.rs` gives a printed app to Clang. What `values`, `agree` and `world` print is built in one project, so its runtime is compiled once.
+One build at a time runs in a folder, and a second waits for its end: `bin/build.cmake`, which every script of a project calls, holds a lock of the system on `build.lock` for as long as it runs. Two at once would overwrite the precompiled header that the other's compilers are reading. `CMAKE_BUILD_PARALLEL_LEVEL` says how many compilers run; without it, as many as there are cores.
+
+`tests/values.rs` prints a program of every line of `lir/vectors/values.tsv`, on parameters and on literals, and of the programs of `lir::values`, and runs it. `tests/agree.rs` runs programs of the corpus against the LIR's evaluator; `tests/world.rs` prints the programs of [`lir/vectors/world`](../lir/README.md): every digest is the model's, and past the first trace the evaluator's; `tests/runtime.rs` builds `runtime/test` with every warning an error and runs it under the address and undefined behaviour sanitizers; `tests/compilers.rs` gives a printed app to Clang; `tests/build.rs` starts two builds at once, ends one in the middle, and counts how many steps run beside each other. What `values`, `agree` and `world` print is built in one project, so its runtime is compiled once.
 
 ## Measured
 
@@ -115,9 +126,9 @@ The ticks gain little from the undo log: the platformer's world is one small lev
 
 | What | Lines (`wc -l`) |
 |---|---|
-| this printer, `src/` | 8,706 |
-| runtime (`runtime/include`, `runtime/src`) | 5,869 |
-| test runner (`runtime/tests`) | 2,903 |
+| this printer, `src/` | 8,976 |
+| runtime (`runtime/include`, `runtime/src`) | 6,128 |
+| test runner (`runtime/tests`) | 3,087 |
 
 `bin/corpus --target cpp`, the leg `corpus-cpp` of the gate: each program of the corpus, the libraries and the POCs agrees with the engine, digests included, or has a line `cpp` in its `refused`.
 
@@ -129,6 +140,7 @@ A hundred lambdas with blocks inside each other, and a hundred matches, print in
 |---|---|---|
 | What the evaluation budget counts | `while` turns and calls of functions that can reach themselves, not every node; in an app turns have no end | `runtime/include/rt/budget.hpp` |
 | A rule that stops (`E-CLAIM`, `E-RUNTIME`) in a built app | `error: <code>: <message>`, exit 1 | `libs/cli/real/cpp/run.cpp`, `libs/game/real/cpp/app.cpp` |
+| A call to the outside by a task | `<module>::call` of the library that `serves` the handler, on a thread of its own | `libs/cli/real/cpp/waits/calls.cpp` |
 | A number argument past 128 bits | not a value of its type (a usage error) | `libs/cli/real/cpp/args.cpp`, `parse_int` |
 | `start`'s parameter when its flag is absent and it has no default | the first of 1 and 0 its type admits | `libs/game/real/cpp/args.cpp`, `start_default` |
 | Which files a `DrawModelEx` model loads | one per variant of the model's sum, named by the program's public fn from that sum to Text | `libs/raylib/real/cpp/binding.cpp`, `model_names` |

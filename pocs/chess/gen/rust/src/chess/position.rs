@@ -90,10 +90,10 @@ impl Position {
 pub struct Castle {
     pub right: Right,
     pub side: crate::chess::board::Side,
-    pub king: Int,
-    pub king_to: Int,
-    pub rook: Int,
-    pub rook_to: Int,
+    pub king: i64,
+    pub king_to: i64,
+    pub rook: i64,
+    pub rook_to: i64,
     pub empty: Vec<Int>,
     pub safe: Vec<Int>,
 }
@@ -105,10 +105,10 @@ impl Show for Castle {
             &[
                 ("right", self.right.show()),
                 ("side", self.side.show()),
-                ("king", self.king.show()),
-                ("king_to", self.king_to.show()),
-                ("rook", self.rook.show()),
-                ("rook_to", self.rook_to.show()),
+                ("king", Int::from(self.king).show()),
+                ("king_to", Int::from(self.king_to).show()),
+                ("rook", Int::from(self.rook).show()),
+                ("rook_to", Int::from(self.rook_to).show()),
                 ("empty", self.empty.show()),
                 ("safe", self.safe.show()),
             ],
@@ -137,10 +137,10 @@ impl Castle {
         Ok(Castle {
             right,
             side,
-            king,
-            king_to,
-            rook,
-            rook_to,
+            king: rt::word::fit::<i64>(king)?,
+            king_to: rt::word::fit::<i64>(king_to)?,
+            rook: rt::word::fit::<i64>(rook)?,
+            rook_to: rt::word::fit::<i64>(rook_to)?,
             empty,
             safe,
         })
@@ -271,7 +271,7 @@ pub fn one_king(
 ) -> R<bool> {
     Ok(
         rt::int::count(
-            rt::list::filter(
+            rt::list::those(
                     &b.values().cloned().collect::<Vec<_>>(),
                     |it: &crate::chess::board::Piece| -> R<bool> {
                         Ok(
@@ -304,12 +304,12 @@ pub fn pawns_on_the_way(b: &BTreeMap<Int, crate::chess::board::Piece>) -> R<bool
 /// Fn `chess.position.at_home`, `chess/position.slg:94`.
 pub fn at_home(b: &BTreeMap<Int, crate::chess::board::Piece>, c: &Castle) -> R<bool> {
     Ok(
-        (rt::list::map_get(b, &c.king)
+        (rt::list::map_get(b, &Int::from(c.king))
             == Opt::Some(crate::chess::board::Piece {
                 side: c.side.clone(),
                 kind: crate::chess::board::Kind::King,
             }))
-            && (rt::list::map_get(b, &c.rook)
+            && (rt::list::map_get(b, &Int::from(c.rook))
                 == Opt::Some(crate::chess::board::Piece {
                     side: c.side.clone(),
                     kind: crate::chess::board::Kind::Rook,

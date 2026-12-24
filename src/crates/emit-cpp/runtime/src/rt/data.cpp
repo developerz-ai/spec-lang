@@ -114,7 +114,7 @@ std::string Type::shown() const {
       return "record";
     case Kind::Sum:
       return "sum";
-    case Kind::Opaque:
+    case Kind::Journal:
       return "what a step gave";
   }
   return "value";

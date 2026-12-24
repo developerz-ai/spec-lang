@@ -24,7 +24,7 @@
 {"file":"src/todo/model.rs","start":34,"end":50,"level":"decl","kind":"type","decl":"todo.model.Priority","origin":"todo/model.slg:41"},
 {"file":"src/todo/model.rs","start":52,"end":100,"level":"decl","kind":"type","decl":"todo.model.Task","origin":"todo/model.slg:43"},
 {"file":"src/todo/model.rs","start":117,"end":129,"level":"decl","kind":"fn","decl":"todo.model.is_title","origin":"todo/model.slg:3"},
-{"file":"src/todo/model.rs","start":131,"end":152,"level":"decl","kind":"fn","decl":"todo.model.is_tag","origin":"todo/model.slg:21"},
+{"file":"src/todo/model.rs","start":131,"end":155,"level":"decl","kind":"fn","decl":"todo.model.is_tag","origin":"todo/model.slg:21"},
 {"file":"src/todo/render.rs","start":6,"end":14,"level":"decl","kind":"fn","decl":"todo.render.mark","origin":"todo/render.slg:8"},
 {"file":"src/todo/render.rs","start":16,"end":25,"level":"decl","kind":"fn","decl":"todo.render.badge","origin":"todo/render.slg:13"},
 {"file":"src/todo/render.rs","start":27,"end":40,"level":"decl","kind":"fn","decl":"todo.render.tag_text","origin":"todo/render.slg:19"},

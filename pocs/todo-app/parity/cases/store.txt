@@ -16,13 +16,13 @@ $ ["add", "x"]
 ? 3
 = {}
 
-# case: unreadable: version 2
+# case: a later format: version 2
 < {"version":2,"next_no":1,"tasks":[]}
 $ ["list"]
-! error: store .todo.json: unreadable
+! error: store .todo.json: format 2, and this program knows 1: build it with a later spec-lang
 ? 3
 $ ["add", "x"]
-! error: store .todo.json: unreadable
+! error: store .todo.json: format 2, and this program knows 1: build it with a later spec-lang
 ? 3
 = {"version":2,"next_no":1,"tasks":[]}
 
@@ -145,18 +145,25 @@ $ ["add", "x"]
 ? 3
 = {"version":1,"a\nb\"":0}
 
-# case: unreadable: another version may hold anything
+# case: a later format: another version may hold anything
 < {"version":2,"visits":[]}
+$ ["list"]
+! error: store .todo.json: format 2, and this program knows 1: build it with a later spec-lang
+? 3
+$ ["stats"]
+! error: store .todo.json: format 2, and this program knows 1: build it with a later spec-lang
+? 3
+$ ["add", "x"]
+! error: store .todo.json: format 2, and this program knows 1: build it with a later spec-lang
+? 3
+= {"version":2,"visits":[]}
+
+# case: unreadable: a version that no store has
+< {"version":9007199254740993,"next_no":1,"tasks":[]}
 $ ["list"]
 ! error: store .todo.json: unreadable
 ? 3
-$ ["stats"]
-! error: store .todo.json: unreadable
-? 3
-$ ["add", "x"]
-! error: store .todo.json: unreadable
-? 3
-= {"version":2,"visits":[]}
+= {"version":9007199254740993,"next_no":1,"tasks":[]}
 
 # case: unreadable: no version
 < {"visits":[]}

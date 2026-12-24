@@ -1,0 +1,9 @@
+parse   ok       1 file
+check   error    1 error
+  error[E-EFFECT-KIND]: a timer reads no state, and `next_mine` does
+    --> <dir>/main.slg:8:6-8:10  in main.mine
+    |
+  8 | note mine() = next_mine; //~ E-EFFECT-KIND
+    |      ^^^^
+     = `next_mine` reads `main.hours`
+     = a ring that is set stays where it is, whatever changes: let it ring as often as it ever may, `@on(every(1h))`, and let its rule ask the state whether it is time

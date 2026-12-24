@@ -1,0 +1,28 @@
+// One app, once for each language.
+
+use cli;
+use bills;
+
+@why("the bills as one static binary")
+@target(rust)
+@bin("bills")
+@store(file(".bills.json"))
+app BillsRust(rules: [bills.add, bills.weigh, bills.list]);
+
+@why("the bills as a Bun program")
+@target(bun)
+@bin("bills")
+@store(file(".bills.json"))
+app BillsBun(rules: [bills.add, bills.weigh, bills.list]);
+
+@why("the bills as a Ruby program")
+@target(ruby)
+@bin("bills")
+@store(file(".bills.json"))
+app BillsRuby(rules: [bills.add, bills.weigh, bills.list]);
+
+@why("the bills as one static binary")
+@target(cpp)
+@bin("bills")
+@store(file(".bills.json"))
+app BillsCpp(rules: [bills.add, bills.weigh, bills.list]);

@@ -10,8 +10,8 @@ pub type Officer = crate::chess::board::Kind;
 /// Record `chess.moves.Move`, `chess/moves.slg:16`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Move {
-    pub from: Int,
-    pub to: Int,
+    pub from: i64,
+    pub to: i64,
     pub promotion: Opt<crate::chess::board::Kind>,
 }
 
@@ -20,8 +20,8 @@ impl Show for Move {
         rt::show::record(
             "Move",
             &[
-                ("from", self.from.show()),
-                ("to", self.to.show()),
+                ("from", Int::from(self.from).show()),
+                ("to", Int::from(self.to).show()),
                 ("promotion", self.promotion.show()),
             ],
         )
@@ -39,7 +39,11 @@ impl Move {
         rt::claim(crate::conform::square(&to)?, "field `to`")?;
         let promotion = promotion.unwrap_or_default();
         rt::claim(crate::conform::option_officer(&promotion)?, "field `promotion`")?;
-        Ok(Move { from, to, promotion })
+        Ok(Move {
+            from: rt::word::fit::<i64>(from)?,
+            to: rt::word::fit::<i64>(to)?,
+            promotion,
+        })
     }
 }
 
@@ -138,7 +142,7 @@ pub fn along(p: &crate::chess::position::Position, ways: &[Vec<Int>]) -> R<Vec<I
 /// Fn `chess.moves.castlings`, `chess/moves.slg:46`.
 pub fn castlings(p: &crate::chess::position::Position) -> R<Vec<Move>> {
     rt::list::map(
-        &rt::list::filter(
+        &rt::list::those(
             crate::chess::position::castles()?,
             |c: &crate::chess::position::Castle| -> R<bool> {
                 Ok(
@@ -161,7 +165,7 @@ pub fn castlings(p: &crate::chess::position::Position) -> R<Vec<Move>> {
             },
         )?,
         |it: &crate::chess::position::Castle| -> R<Move> {
-            Move::new(it.king, it.king_to, None)
+            Move::new(Int::from(it.king), Int::from(it.king_to), None)
         },
     )
 }
@@ -216,8 +220,8 @@ pub fn tries_of(p: &crate::chess::position::Position, from: Int) -> R<Vec<Move>>
 /// Fn `chess.moves.in_passing`, `chess/moves.slg:69`.
 pub fn in_passing(p: &crate::chess::position::Position, m_: &Move) -> R<bool> {
     Ok(
-        Opt::Some(m_.to) == p.passed
-            && rt::list::map_at(&p.board, &m_.from)?.kind
+        Opt::Some(Int::from(m_.to)) == p.passed
+            && rt::list::map_at(&p.board, &Int::from(m_.from))?.kind
                 == crate::chess::board::Kind::Pawn,
     )
 }
@@ -230,12 +234,15 @@ pub fn moved(
     m_: &Move,
 ) -> R<BTreeMap<Int, crate::chess::board::Piece>> {
     let result: BTreeMap<Int, crate::chess::board::Piece> = {
-        let piece: crate::chess::board::Piece = rt::list::map_at(&p.board, &m_.from)?
+        let piece: crate::chess::board::Piece = rt::list::map_at(
+                &p.board,
+                &Int::from(m_.from),
+            )?
             .to_owned();
         let mut b: BTreeMap<Int, crate::chess::board::Piece> = p.board.clone();
-        b.remove(&m_.from);
+        b.remove(&Int::from(m_.from));
         b.insert(
-            m_.to,
+            Int::from(m_.to),
             match &m_.promotion {
                 Opt::None => piece.clone(),
                 Opt::Some(kind) => {
@@ -249,7 +256,7 @@ pub fn moved(
         if in_passing(p, m_)? {
             b.remove(
                 &rt::int::sub(
-                    m_.to,
+                    Int::from(m_.to),
                     rt::int::mul(8, crate::chess::board::ahead(&p.turn)?)?,
                 )?,
             );
@@ -257,9 +264,9 @@ pub fn moved(
         if piece.kind == crate::chess::board::Kind::King {
             for c in crate::chess::position::castles()? {
                 if c.king == m_.from && c.king_to == m_.to {
-                    b.remove(&c.rook);
+                    b.remove(&Int::from(c.rook));
                     b.insert(
-                        c.rook_to,
+                        Int::from(c.rook_to),
                         crate::chess::board::Piece {
                             side: p.turn.clone(),
                             kind: crate::chess::board::Kind::Rook,
@@ -281,13 +288,16 @@ pub fn after(
     p: &crate::chess::position::Position,
     m_: &Move,
 ) -> R<crate::chess::position::Position> {
-    let pawn: bool = rt::list::map_at(&p.board, &m_.from)?.kind
+    let pawn: bool = rt::list::map_at(&p.board, &Int::from(m_.from))?.kind
         == crate::chess::board::Kind::Pawn;
     let lost: Vec<crate::chess::position::Right> = rt::list::map(
-        &rt::list::filter(
+        &rt::list::those(
             crate::chess::position::castles()?,
             |it: &crate::chess::position::Castle| -> R<bool> {
-                Ok([it.king, it.rook].contains(&m_.from) || m_.to == it.rook)
+                Ok(
+                    [Int::from(it.king), Int::from(it.rook)]
+                        .contains(&Int::from(m_.from)) || m_.to == it.rook,
+                )
             },
         )?,
         |it: &crate::chess::position::Castle| -> R<crate::chess::position::Right> {
@@ -309,14 +319,14 @@ pub fn after(
                 .collect::<BTreeSet<_>>(),
         ),
         Some(
-            if pawn && rt::int::abs(m_.to - m_.from)? == 16 {
-                Opt::Some(rt::int::shr(m_.from + m_.to, 1)?)
+            if pawn && rt::int::abs(Int::from(m_.to) - Int::from(m_.from))? == 16 {
+                Opt::Some(rt::int::shr(Int::from(m_.from) + Int::from(m_.to), 1)?)
             } else {
                 Opt::None
             },
         ),
         Some(
-            if pawn || p.board.contains_key(&m_.to) {
+            if pawn || p.board.contains_key(&Int::from(m_.to)) {
                 0
             } else {
                 rt::int::add(p.quiet, 1)?
@@ -384,9 +394,9 @@ pub fn legal(p: &crate::chess::position::Position) -> R<Vec<Move>> {
                     &tries(p)?,
                     |m_: &Move| -> R<bool> {
                         Ok(
-                            !(checked || m_.from == *king
-                                || shields.contains(&Opt::Some(m_.from))
-                                || Opt::Some(m_.to) == p.passed) || safe(p, m_)?,
+                            !(checked || Int::from(m_.from) == *king
+                                || shields.contains(&Opt::Some(Int::from(m_.from)))
+                                || Opt::Some(Int::from(m_.to)) == p.passed) || safe(p, m_)?,
                         )
                     },
                 )?
@@ -400,9 +410,9 @@ pub fn legal(p: &crate::chess::position::Position) -> R<Vec<Move>> {
 /// Fn `chess.moves.allowed`, `chess/moves.slg:128`.
 pub fn allowed(p: &crate::chess::position::Position, m_: &Move) -> R<bool> {
     Ok(
-        p.board.contains_key(&m_.from)
-            && rt::list::map_at(&p.board, &m_.from)?.side == p.turn
-            && tries_of(p, m_.from)?.contains(m_) && safe(p, m_)?,
+        p.board.contains_key(&Int::from(m_.from))
+            && rt::list::map_at(&p.board, &Int::from(m_.from))?.side == p.turn
+            && tries_of(p, Int::from(m_.from))?.contains(m_) && safe(p, m_)?,
     )
 }
 

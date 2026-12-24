@@ -50,6 +50,9 @@ impl<'p> Interp<'p> {
         for (i, p) in params.iter().enumerate() {
             let Some(a) = env.nth(before + i) else { break };
             let ty = env.ty(&p.ty);
+            if self.is_plainly(a, &ty) {
+                continue;
+            }
             if let Some(reason) = self.conform(a, &ty, self.labels.at(p.span))? {
                 return Err(Diag::error(
                     "E-CLAIM",
@@ -67,6 +70,9 @@ impl<'p> Interp<'p> {
     /// Whether `v` is of the declared result type, claims included.
     pub fn check_result(&mut self, env: &Env, decl: &DeclInfo, result: &Option<Ty>, v: &Value) -> Halted<()> {
         let Some(ty) = result.as_ref().map(|t| env.ty(t)) else { return Ok(()) };
+        if self.is_plainly(v, &ty) {
+            return Ok(());
+        }
         if let Some(reason) = self.conform(v, &ty, self.labels.at(decl.name_span))? {
             return Err(Diag::error(
                 "E-CLAIM",
@@ -89,7 +95,7 @@ impl<'p> Interp<'p> {
     }
 
     /// The same where `env` has the arguments and nothing else, and nobody has looked at them yet.
-    pub(crate) fn call_bound(&mut self, f: FnId, env: Env) -> Halted<Value> {
+    pub(super) fn call_anew(&mut self, f: FnId, env: Env) -> Halted<Value> {
         let d = self.prog.func(f);
         self.check_bound(&env, 0, &d.info, &d.params)?;
         self.run_fn(f, env)
@@ -98,11 +104,13 @@ impl<'p> Interp<'p> {
     fn run_fn(&mut self, f: FnId, mut env: Env) -> Halted<Value> {
         let d = self.prog.func(f);
         self.made(DeclRef::Fn(f), &env);
-        if d.access.is_empty() {
+        let gave = if d.access.is_empty() {
             self.answer(&mut env, f)
         } else {
             self.query(&mut env, f, |it, env| it.answer(env, f))
-        }
+        };
+        self.rooms.push(env.into_room());
+        gave
     }
 
     /// The call of `f` whose arguments are `env`, for whoever may ask.

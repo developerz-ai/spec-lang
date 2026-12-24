@@ -1,16 +1,18 @@
 //! A turn of an app in which something waits: one hold of the store's lock, some commits, one write. Killed before the
-//! write, nothing of it happened.
+//! write, nothing of it happened. The calls to the outside that it came to go out when it has let go.
 
+use super::calls::{Calls, Told};
 use super::clock::Clock;
 use super::form;
 use crate::libs::cli::shell::Failure;
 use crate::libs::cli::store::{Mark, Store};
 use crate::rt::app::{App as Manifest, Rule};
 use crate::rt::data::Data;
-use crate::rt::live::{Did, Waits};
+use crate::rt::live::{Did, Live, Waits};
 use crate::rt::program::Program;
-use crate::rt::settle;
 use crate::rt::time::Time;
+use crate::rt::{Failure as Refusal, Halt, Why, settle, undo};
+use std::time::Duration;
 
 /// How much one turn does: whoever waits for the lock has it soon.
 const MOST: usize = 10_000;
@@ -28,9 +30,26 @@ pub struct App<P: Program> {
     pub clock: Clock,
 }
 
-/// A call that the user makes: what it came to when a turn got to it, and its lines, which are the answer to it.
+/// What somebody outside asks of the world, and has the answer of when the turn is written.
+pub trait Call<P: Program> {
+    /// It changes nothing.
+    fn reads(&self) -> bool;
+    /// Makes it, in the world of a turn; a refusal undoes itself. Once more in the next turn, if this one is not written.
+    fn make(&mut self, m: &mut P, live: Option<&Live<P>>) -> Result<(), Halt>;
+    /// Takes the lines of its own rule, or gives them back to be sent like those of what waits.
+    fn said(&mut self, lines: Vec<String>) -> Vec<String> {
+        lines
+    }
+    /// The program stopped with this code, in it or in what it made ready, and the world is as before it. One that does
+    /// not take that ends the app.
+    fn stopped(&mut self, _code: &'static str) -> bool {
+        false
+    }
+}
+
+/// A call that the user of a shell makes: what it came to when a turn got to it, and its lines, which are the answer to it.
 #[derive(Debug)]
-pub struct Call<P: 'static> {
+pub struct Command<P: 'static> {
     pub rule: &'static Rule<P>,
     pub values: Vec<Option<Data>>,
     pub reply: Option<Reply>,
@@ -40,6 +59,42 @@ pub struct Call<P: 'static> {
 pub struct Reply {
     pub answer: Vec<String>,
     pub refused: Option<&'static str>,
+}
+
+impl<P: Program> Call<P> for Command<P> {
+    fn reads(&self) -> bool {
+        !self.rule.writes
+    }
+
+    fn make(&mut self, m: &mut P, live: Option<&Live<P>>) -> Result<(), Halt> {
+        let values: Vec<Option<&Data>> = self.values.iter().map(Option::as_ref).collect();
+        let refused = reply(self.rule, &values, m, live)?.err().map(|refusal| refusal.name);
+        self.reply = Some(Reply { answer: Vec::new(), refused });
+        Ok(())
+    }
+
+    fn said(&mut self, lines: Vec<String>) -> Vec<String> {
+        match &mut self.reply {
+            Some(reply) => {
+                reply.answer = lines;
+                Vec::new()
+            }
+            None => lines,
+        }
+    }
+}
+
+/// The reply of a rule that is called from outside, through the engine where there is one.
+pub fn reply<P: Program>(
+    rule: &'static Rule<P>,
+    values: &[Option<&Data>],
+    m: &mut P,
+    live: Option<&Live<P>>,
+) -> Result<Result<Data, Refusal>, Halt> {
+    settle(match live {
+        Some(live) => (live.call)(m, rule, values),
+        None => (rule.call)(m, values),
+    })
 }
 
 /// What a turn leaves.
@@ -66,28 +121,46 @@ pub struct Held<P> {
     pub begins: bool,
 }
 
+/// The world as the last turn left it, and what the store holds of it.
+#[derive(Debug)]
+struct Known<P> {
+    held: Held<P>,
+    /// The bytes of the store; none where there was none.
+    bytes: Option<Vec<u8>>,
+    /// The time in them.
+    at: Time,
+    /// What a turn can change beside the time, as they have it.
+    beside: Option<(Vec<u8>, Vec<Data>)>,
+}
+
 #[derive(Debug)]
 pub struct Turns<'a, P: Program> {
     app: &'a App<P>,
-    /// The world of an app without a store.
-    own: Option<Held<P>>,
+    /// How long a turn waits for others that use the store.
+    patience: Duration,
+    /// Of an app without a store the only one there is; else good as long as the file is the one it was.
+    known: Option<Known<P>>,
     /// What the file was when the last turn let go of it.
     mark: Option<Mark>,
+    pub calls: Calls<P>,
 }
 
 impl<'a, P: Program> Turns<'a, P> {
-    pub fn of(app: &'a App<P>) -> Self {
-        Turns { app, own: None, mark: None }
+    /// `told` hears of each reply from the outside, and gives it to `calls` before the next turn.
+    pub fn of(app: &'a App<P>, patience: Duration, told: Told) -> Self {
+        Turns { app, patience, known: None, mark: None, calls: Calls::of(app.waits, told) }
     }
 
-    /// Does what is due, then `call`, then what is ready. `last` runs before the lock is let go, and is told what is left.
-    pub fn take(&mut self, call: Option<&mut Call<P>>, last: impl FnOnce(&Left)) -> Result<Left, Failure> {
-        self.hold(true, |app, held| app.perform(held, call), last)
+    /// Does what is due, then what the replies make ready, then each of `calls` with what that makes ready. `last` runs
+    /// before the lock is let go, and is told what is left. What it takes of the calls to the outside is made by
+    /// `calls.go_out()`.
+    pub fn take(&mut self, calls: &mut [&mut dyn Call<P>], last: impl FnOnce(&Left)) -> Result<Left, Failure> {
+        self.hold(true, |app, held, outside| app.perform(held, outside, calls), last)
     }
 
     /// Takes out so many lines, for they were sent, and does nothing else.
     pub fn sent(&mut self, count: usize, last: impl FnOnce(&Left)) -> Result<Left, Failure> {
-        let taken = |app: &App<P>, held: &mut Held<P>| {
+        let taken = |app: &App<P>, held: &mut Held<P>, _: &mut Calls<P>| {
             let now = app.now(held)?;
             held.lines.drain(..count.min(held.lines.len()));
             app.left(held, now, 0, None)
@@ -95,22 +168,23 @@ impl<'a, P: Program> Turns<'a, P> {
         self.hold(true, taken, last)
     }
 
-    /// A call of a rule that only reads. Without a reply something is due, ready or not sent, which goes first.
-    pub fn look(&mut self, call: &mut Call<P>) -> Result<(), Failure> {
-        let looked = |app: &App<P>, held: &mut Held<P>| {
+    /// Makes a call that only reads. False when something is due, ready or not sent, which goes first.
+    pub fn look(&mut self, call: &mut dyn Call<P>) -> Result<bool, Failure> {
+        let looked = |app: &App<P>, held: &mut Held<P>, outside: &mut Calls<P>| {
             let now = app.now(held)?;
-            if !held.lines.is_empty() {
-                return Ok(());
+            if !held.lines.is_empty() || outside.is_idle(held, app.store.as_ref())? {
+                return Ok(false);
             }
             if let Some(live) = &app.waits.live {
                 if (live.is_busy)(&mut held.m, now)? {
-                    return Ok(());
+                    return Ok(false);
                 }
                 (live.reach)(&mut held.m, now)?;
             }
-            app.answer(held, call)
+            app.attempt(held, call, |_, _| Ok(()))?;
+            Ok(true)
         };
-        self.hold(false, looked, |()| {})
+        self.hold(false, looked, |_| {})
     }
 
     /// Whether another process wrote the store since the last turn.
@@ -123,41 +197,87 @@ impl<'a, P: Program> Turns<'a, P> {
     fn hold<T>(
         &mut self,
         writes: bool,
-        body: impl FnOnce(&App<P>, &mut Held<P>) -> Result<T, Failure>,
+        body: impl FnOnce(&App<P>, &mut Held<P>, &mut Calls<P>) -> Result<T, Failure>,
         last: impl FnOnce(&T),
     ) -> Result<T, Failure> {
-        let App { manifest, waits, store, .. } = self.app;
-        let Some(store) = store else {
-            let mut held = match self.own.take() {
-                Some(held) => held,
-                None => self.app.begin()?,
+        let before = self.calls.before();
+        let done = self.locked(writes, body, last);
+        if done.is_err() {
+            self.calls.go_back(before);
+        }
+        done
+    }
+
+    fn locked<T>(
+        &mut self,
+        writes: bool,
+        body: impl FnOnce(&App<P>, &mut Held<P>, &mut Calls<P>) -> Result<T, Failure>,
+        last: impl FnOnce(&T),
+    ) -> Result<T, Failure> {
+        let app = self.app;
+        // Gone until the turn has come to its end.
+        let mut known = self.known.take();
+        let Some(store) = &app.store else {
+            let mut known = match known {
+                Some(known) => known,
+                None => Known { held: app.begin()?, bytes: None, at: Time(0), beside: None },
             };
-            let value = body(self.app, &mut held)?;
-            held.begins = false;
-            self.own = Some(held);
+            let value = body(app, &mut known.held, &mut self.calls)?;
+            known.held.begins = false;
+            self.known = Some(known);
             return Ok(value);
         };
-        let _lock = store.lock(writes)?;
-        let mut held = self.app.begin()?;
-        let old = store.bytes()?;
-        if let Some(bytes) = &old {
-            form::load(manifest, waits, &mut held, bytes)?;
+        // The file is replaced whole, so whoever only reads needs nobody to wait while it is the same.
+        let is_known = known.is_some() && !self.is_changed();
+        let _lock = if writes || !is_known { Some(store.lock(writes, self.patience)?) } else { None };
+        if self.is_changed() {
+            known = None;
         }
-        let at = self.app.time_of(&held);
-        let before = if held.begins { None } else { form::beside(manifest, waits, &held) };
-        let value = body(self.app, &mut held)?;
-        let is_late = self.app.time_of(&held).0 - at.0 >= BEHIND.0;
-        if writes && (is_late || before.is_none() || before != form::beside(manifest, waits, &held)) {
-            let new = form::dump(manifest, waits, &held)?;
-            if old.as_deref() != Some(new.as_slice()) {
-                store.replace(&new)?;
-            }
-        }
-        self.mark = store.mark();
+        let mut known = match known {
+            Some(known) => known,
+            None => self.read(store)?,
+        };
+        let mark = undo::open(&mut known.held.m);
+        let value = body(app, &mut known.held, &mut self.calls)?;
+        let stands = !writes || self.write(store, &mut known)?;
+        undo::close(&mut known.held.m, mark, stands)?;
         if writes {
             last(&value);
         }
+        // A world that has not begun in the store begins anew.
+        self.known = Some(known).filter(|known| !known.held.begins);
         Ok(value)
+    }
+
+    fn read(&mut self, store: &Store) -> Result<Known<P>, Failure> {
+        let App { manifest, waits, .. } = self.app;
+        let mut held = self.app.begin()?;
+        let mark = store.mark();
+        let bytes = store.bytes()?;
+        if let Some(bytes) = &bytes {
+            form::load(manifest, waits, &mut held, bytes)?;
+        }
+        self.mark = mark;
+        let beside = if held.begins { None } else { form::beside(manifest, waits, &held) };
+        Ok(Known { at: self.app.time_of(&held), held, bytes, beside })
+    }
+
+    /// Writes the world when more than the time is another than in the store, or the store is far behind.
+    /// Whether what it did stands: what is in no store is not kept, for another process would not know of it.
+    fn write(&mut self, store: &Store, known: &mut Known<P>) -> Result<bool, Failure> {
+        let App { manifest, waits, .. } = self.app;
+        let (now, beside) = (self.app.time_of(&known.held), form::beside(manifest, waits, &known.held));
+        if beside.is_some() && beside == known.beside && now.0 - known.at.0 < BEHIND.0 {
+            return Ok(false);
+        }
+        let new = form::dump(manifest, waits, &known.held)?;
+        if known.bytes.as_deref() != Some(new.as_slice()) {
+            store.replace(&new)?;
+        }
+        self.mark = store.mark();
+        known.held.begins = false;
+        (known.bytes, known.at, known.beside) = (Some(new), now, beside);
+        Ok(true)
     }
 }
 
@@ -184,53 +304,82 @@ impl<P: Program> App<P> {
         Ok(now.max((live.now)(&held.m)))
     }
 
-    fn perform(&self, held: &mut Held<P>, call: Option<&mut Call<P>>) -> Result<Left, Failure> {
+    fn perform(
+        &self,
+        held: &mut Held<P>,
+        outside: &mut Calls<P>,
+        calls: &mut [&mut dyn Call<P>],
+    ) -> Result<Left, Failure> {
         let now = self.now(held)?;
         let live = self.waits.live.as_ref();
         let since = live.map(|live| (live.next)(&mut held.m)).transpose()?.flatten();
         let (mut room, mut fell) = (MOST, 0);
-        self.go_on(held, now, &mut room, &mut fell)?;
-        if room > 0 {
-            if let Some(live) = live {
-                (live.reach)(&mut held.m, now)?;
-            }
-            if let Some(call) = call.filter(|call| call.reply.is_none()) {
-                self.answer(held, call)?;
-                room -= 1;
-                self.go_on(held, now, &mut room, &mut fell)?;
-            }
+        self.go_on(&mut held.m, &mut held.lines, now, &mut room, &mut fell)?;
+        if let Some(live) = live.filter(|_| room > 0) {
+            (live.reach)(&mut held.m, now)?;
+            outside.arrive(held)?;
+            self.go_on(&mut held.m, &mut held.lines, now, &mut room, &mut fell)?;
         }
+        for call in calls {
+            if room == 0 {
+                break;
+            }
+            room -= 1;
+            self.attempt(held, *call, |m, lines| self.go_on(m, lines, now, &mut room, &mut fell))?;
+        }
+        outside.take(held, self.store.as_ref())?;
         self.left(held, now, fell, since)
     }
 
-    /// Does what is ready and what is due while there is room. What is said is kept until somebody has sent it.
-    fn go_on(&self, held: &mut Held<P>, now: Time, room: &mut usize, fell: &mut usize) -> Result<(), Failure> {
-        let Some(live) = &self.waits.live else { return Ok(()) };
-        while *room > 0 {
-            let Some(did) = (live.advance)(&mut held.m, now)? else { break };
-            *room -= 1;
-            *fell += usize::from(did == Did::Fell);
-            let said = self.said(held);
-            held.lines.extend(said);
+    /// Makes the call, then what it makes ready. One that is told of a stop is undone by it, and nothing else is.
+    fn attempt(
+        &self,
+        held: &mut Held<P>,
+        call: &mut dyn Call<P>,
+        go_on: impl FnOnce(&mut P, &mut Vec<String>) -> Result<(), Halt>,
+    ) -> Result<(), Failure> {
+        let Held { m, lines, .. } = held;
+        let outside = self.waits.calls.as_ref();
+        let (before, out) = (lines.len(), outside.map(|o| (o.calls)(m).clone()));
+        let made = undo::atomic(m, |m| {
+            call.make(m, self.waits.live.as_ref())?;
+            lines.extend(call.said(self.said(m)));
+            go_on(m, lines)
+        });
+        let Err(halt) = made else { return Ok(()) };
+        lines.truncate(before);
+        if let (Some(outside), Some(out)) = (outside, out) {
+            *(outside.calls_mut)(m) = out;
         }
-        Ok(())
+        match halt.why() {
+            Why::Stop { code, .. } | Why::Blocked { code, .. } if call.stopped(code) => Ok(()),
+            _ => Err(halt.into()),
+        }
     }
 
-    fn answer(&self, held: &mut Held<P>, call: &mut Call<P>) -> Result<(), Failure> {
-        let values: Vec<Option<&Data>> = call.values.iter().map(Option::as_ref).collect();
-        let reply = match &self.waits.live {
-            Some(live) => (live.call)(&mut held.m, call.rule, &values),
-            None => (call.rule.call)(&mut held.m, &values),
-        };
-        let refused = settle(reply)?.err().map(|refusal| refusal.name);
-        call.reply = Some(Reply { answer: self.said(held), refused });
+    /// Does what is ready and what is due while there is room. What is said is kept until somebody has sent it.
+    fn go_on(
+        &self,
+        m: &mut P,
+        lines: &mut Vec<String>,
+        now: Time,
+        room: &mut usize,
+        fell: &mut usize,
+    ) -> Result<(), Halt> {
+        let Some(live) = &self.waits.live else { return Ok(()) };
+        while *room > 0 {
+            let Some(did) = (live.advance)(m, now)? else { break };
+            *room -= 1;
+            *fell += usize::from(did == Did::Fell);
+            lines.extend(self.said(m));
+        }
         Ok(())
     }
 
     /// The lines that were sent since the last look.
-    fn said(&self, held: &mut Held<P>) -> Vec<String> {
+    fn said(&self, m: &mut P) -> Vec<String> {
         let out = self.waits.kept.iter().find(|k| k.library == "cli" && k.handler == "out" && k.name == "sent");
-        match out.map(|out| (out.take)(&mut held.m)) {
+        match out.map(|out| (out.take)(m)) {
             Some(Data::List(lines)) => super::texts(lines),
             _ => Vec::new(),
         }

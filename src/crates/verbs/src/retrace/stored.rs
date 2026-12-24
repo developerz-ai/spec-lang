@@ -1,15 +1,19 @@
 //! Values as the store of a printed app has them, and back: the table of `libs/cli/real/README.md`, The store, read off
 //! the declared type. An app writes its log with the same words.
 
-use spec_lang_engine::Value;
-use spec_lang_engine::display::show_ty;
-use spec_lang_ir::{Field, NONE_TAG, Program, SOME_TAG, Ty, TyArg, TypeDef, TypeId};
+use spec_lang_engine::display::{show, show_ty};
+use spec_lang_engine::{Dec, Value};
+use spec_lang_ir::num::{Dim, Ratio, Word};
+use spec_lang_ir::{Address, Date, Field, NONE_TAG, Program, SOME_TAG, Scale, Ty, TyArg, TypeDef, TypeId};
 use spec_lang_wire::{Json, Object};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 /// The largest number either way that a store holds.
 const MOST: i128 = 1 << 53;
+
+/// How many digits an amount has at most, so that every language that is printed has room for it.
+const MOST_DIGITS: usize = 38;
 
 /// The type that a value of `ty` is stored as: under aliases, claims and sizes.
 fn base(p: &Program, ty: &Ty) -> Ty {
@@ -36,9 +40,34 @@ fn keyed(p: &Program, key: &Ty, value: &Ty) -> bool {
     fields.first().is_some_and(|f| *f.ty.subst(&args) == *key)
 }
 
+/// The amount that `19.9` is with `scale` digits after the point.
+fn amount(text: &str, scale: u32) -> Option<Dec> {
+    let (whole, part) = text.split_once('.').unwrap_or((text, "0"));
+    let digits = whole.strip_prefix('-').unwrap_or(whole);
+    let is_number = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
+    let is_whole = is_number(digits) && (digits == "0" || !digits.starts_with('0'));
+    let places = scale as usize;
+    let has_room = text.split_once('.').is_none_or(|_| part.len() <= places) && digits.len() + places <= MOST_DIGITS;
+    if !is_whole || !is_number(part) || !has_room {
+        return None;
+    }
+    let number: i128 = format!("{whole}{part:0<places$.places$}").parse().ok()?;
+    Some(Dec { value: Ratio::new(number, 10i128.checked_pow(scale)?).ok()?, scale: Some(scale) })
+}
+
+/// The type of an amount with this many digits, and the code of its currency.
+fn money(of: &Ty, unit: &Dim) -> Option<(u32, &'static str)> {
+    let Ty::Decimal(scale) = of else { return None };
+    Some((scale.digits(unit)?, unit.currency()?.code()))
+}
+
+fn no_store(p: &Program, ty: &Ty) -> String {
+    format!("no store holds a `{}`", show_ty(p, ty))
+}
+
 fn option(p: &Program, some: Option<Value>) -> Value {
     let tag = if some.is_some() { SOME_TAG } else { NONE_TAG };
-    Value::Variant(p.option_type, tag, Rc::new(some.into_iter().collect()))
+    Value::Variant(p.option_type, tag, some.into_iter().collect())
 }
 
 /// The value that `json` is of the type `ty`, or what is wrong with it.
@@ -51,6 +80,22 @@ pub(super) fn decode(p: &Program, ty: &Ty, json: &Json) -> Result<Value, String>
         Ty::Bool => Value::Bool(json.as_bool().ok_or_else(|| not("true or false"))?),
         Ty::Int => Value::Int(json.as_int().ok_or_else(|| not("a whole number"))?),
         Ty::Text => Value::text(json.as_str().ok_or_else(|| not("a text"))?),
+        Ty::Token => Value::Token(json.as_str().ok_or_else(|| not("a text"))?.into()),
+        Ty::Id(_) => Value::Id(json.as_int().ok_or_else(|| not("a whole number"))?),
+        Ty::Word(w) => Value::Word(w, json.as_int().filter(|n| fits(w, *n)).ok_or_else(|| not(w.name()))?),
+        Ty::Date => Value::Date(json.as_str().and_then(|t| Date::read(t).ok()).ok_or_else(|| not("a date"))?),
+        Ty::Url => {
+            let is_url = |t: &&str| Address::read(t).is_ok_and(|a| a.to_string() == **t);
+            Value::Url(json.as_str().filter(is_url).ok_or_else(|| not("a Url"))?.into())
+        }
+        Ty::Decimal(Scale::Digits(n)) => {
+            Value::Dec(json.as_str().and_then(|t| amount(t, n)).ok_or_else(|| not("a decimal"))?)
+        }
+        Ty::Qty(of, unit) => {
+            let (digits, code) = money(&of, &unit).ok_or_else(|| no_store(p, ty))?;
+            let number = json.as_str().and_then(|t| amount(t.strip_suffix(code)?, digits));
+            Value::Qty(Rc::new(Value::Dec(number.ok_or_else(|| not("an amount of money"))?)), Rc::new(unit))
+        }
         Ty::Time => Value::Time(json.as_str().and_then(|t| t.parse().ok()).ok_or_else(|| not("a time in digits"))?),
         Ty::Option(of) => match json {
             Json::Null => option(p, None),
@@ -70,7 +115,7 @@ pub(super) fn decode(p: &Program, ty: &Ty, json: &Json) -> Result<Value, String>
             if items.len() != of.len() {
                 return Err(not("a tuple of this size"));
             }
-            Value::Tuple(Rc::new(of.iter().zip(items).map(|(ty, x)| decode(p, ty, x)).collect::<Result<_, _>>()?))
+            Value::Tuple(of.iter().zip(items).map(|(ty, x)| decode(p, ty, x)).collect::<Result<_, _>>()?)
         }
         Ty::Map(k, v) => {
             let is_keyed = keyed(p, &k, &v);
@@ -86,7 +131,7 @@ pub(super) fn decode(p: &Program, ty: &Ty, json: &Json) -> Result<Value, String>
             Value::Map(Rc::new(items()?.iter().map(entry).collect::<Result<BTreeMap<_, _>, String>>()?))
         }
         Ty::Named(t, args) => named(p, t, &args, json)?,
-        _ => return Err(format!("no store holds a `{}`", show_ty(p, ty))),
+        _ => return Err(no_store(p, ty)),
     })
 }
 
@@ -100,7 +145,7 @@ fn named(p: &Program, t: TypeId, args: &[TyArg], json: &Json) -> Result<Value, S
             let value = given.get(&f.name).ok_or_else(|| format!("no `{}` in `{json}`", f.name))?;
             decode(p, &f.ty.subst(args), value)
         };
-        fields.iter().map(field).collect::<Result<Vec<_>, _>>().map(Rc::new)
+        fields.iter().map(field).collect::<Result<Rc<[Value]>, _>>()
     };
     let name = &p.ty(t).info.name;
     let not = || format!("`{json}` is no `{name}`");
@@ -174,6 +219,10 @@ thread_local! {
     pub(super) static ENCODED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+fn fits(w: Word, n: i128) -> bool {
+    (w.min()..=w.max()).contains(&n)
+}
+
 /// `v` as the store writes it; `None` for what it does not hold. Equal values are written alike: `kept` goes by that.
 pub(super) fn encode(p: &Program, ty: &Ty, v: &Value) -> Option<String> {
     #[cfg(test)]
@@ -192,7 +241,13 @@ pub(super) fn encode(p: &Program, ty: &Ty, v: &Value) -> Option<String> {
         (Ty::Unit, Value::Unit) => Some("null".into()),
         (Ty::Bool, Value::Bool(b)) => Some(b.to_string()),
         (Ty::Int, Value::Int(n)) => (-MOST..=MOST).contains(n).then(|| n.to_string()),
-        (Ty::Text, Value::Text(t)) => Some(quote(t)),
+        (Ty::Id(_), Value::Id(n)) | (Ty::Word(_), Value::Word(_, n)) => {
+            (-MOST..=MOST).contains(n).then(|| n.to_string())
+        }
+        (Ty::Text, Value::Text(t)) | (Ty::Token, Value::Token(t)) | (Ty::Url, Value::Url(t)) => Some(quote(t)),
+        (Ty::Date, Value::Date(d)) => Some(quote(&d.to_string())),
+        (Ty::Decimal(_), Value::Dec(Dec { scale: Some(_), .. })) => Some(quote(&show(p, v))),
+        (Ty::Qty(of, unit), Value::Qty(..)) if money(&of, &unit).is_some() => Some(quote(&show(p, v))),
         (Ty::Time, Value::Time(n)) => Some(quote(&n.to_string())),
         (Ty::Option(_), Value::Variant(_, NONE_TAG, _)) => Some("null".into()),
         (Ty::Option(of), Value::Variant(_, _, some)) => {

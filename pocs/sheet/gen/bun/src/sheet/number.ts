@@ -180,7 +180,7 @@ export function raise(a: Number_, times: bigint): rt.Option<Number_> {
   }
   let found: rt.Option<Number_> = rt.some(one());
   for (const _i of rt.range(1n, rt.minInt(times, 64n), true).list()) {
-    const soFar = rt.someOr(found, () => zero());
+    const soFar: Number_ = rt.someOr(found, () => zero());
     found = multiply(soFar, a);
     if (found.kind === "none") {
       return rt.none;

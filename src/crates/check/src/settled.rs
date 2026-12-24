@@ -36,7 +36,7 @@ fn dead_else<'p>(p: &Program, typed: &Typed, fails: &Fails<'p>, e: &'p Expr) -> 
     }
     let rest = Span { lo: value.span.hi, ..e.span };
     Some(
-        Diag::warning("W-LINT-DEAD-ELSE", rest, "what stands before this `else` cannot fail and is no Option")
+        Diag::warning("W-LINT-DEAD-ELSE", rest, "what stands before this `else` cannot fail, so it is never taken")
             .with_edit(e.span, p.snippet(value.span)),
     )
 }

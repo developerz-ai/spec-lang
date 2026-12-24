@@ -18,6 +18,9 @@ module Spec
 
     def wrap_mul(a, b, bits, signed) = wrap(a * b, bits, signed)
 
+    # What is in an atomic place after `replace_if`: `now` where `old` was there, else it fails.
+    def replace_if(there, old, now) = there == old ? now : Spec.fail!("Changed")
+
     def wrap_pow(a, b, bits, signed)
       Spec.stop!("E-CLAIM", "a negative exponent") if b.negative?
       wrap(a.pow(b, 1 << bits), bits, signed)

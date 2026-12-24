@@ -82,9 +82,10 @@ pub(crate) fn refusals(p: &Program) -> Vec<BTreeSet<&'static str>> {
 fn nameless(p: &Program, f: FlowId, s: StateId) -> Diag {
     let flow = p.flow(f);
     let (record, state) = (&p.ty(flow.record).info.name, p.qualified(&p.state(s).info));
-    Diag::unsupported(flow.info.name_span, format!("a flow of a `{record}` that stands in a list, a set or a key"))
-        .with_decl(p.qualified(&flow.info))
-        .with_note(format!("in the state `{state}` no key says which `{record}` is which: keep them in a Map"))
+    let what = format!("a flow follows one `{record}`, and in a list, a set or a key none has a name");
+    Diag::error("E-FLOW-EDGE", flow.info.name_span, what).with_decl(p.qualified(&flow.info)).with_note(format!(
+        "in the state `{state}` nothing says which `{record}` is which: keep them in a Map, each under its key"
+    ))
 }
 
 /// A deadline writes its record as a statement would, and none reaches into an `Option`, a variant or a tuple.
@@ -95,8 +96,16 @@ fn hidden(p: &Program, stand: &Stand) -> Option<Diag> {
         return None;
     }
     let (record, state) = (&p.ty(flow.record).info.name, p.qualified(&p.state(stand.state).info));
-    let what = format!("`after` where a `{record}` stands in an `Option`, a variant or a tuple, as in `{state}`");
-    Some(Diag::unsupported(edge.span, what).with_decl(p.qualified(&flow.info)).with_at(format!("edge[{i}]")))
+    let what = format!(
+        "`after:` finds a `{record}` by its fields and keys, and in `{state}` it stands in an `Option`, a variant or a tuple"
+    );
+    let note = format!("keep each `{record}` in a state of its own, a Map, and its key where it stood");
+    Some(
+        Diag::error("E-FLOW-EDGE", edge.span, what)
+            .with_note(note)
+            .with_decl(p.qualified(&flow.info))
+            .with_at(format!("edge[{i}]")),
+    )
 }
 
 /// An edge whose rule never writes what the flow is about.

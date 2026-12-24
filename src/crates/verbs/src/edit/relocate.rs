@@ -260,6 +260,10 @@ impl Mover<'_> {
                 }
                 continue;
             }
+            // A member of a type that goes is written in its braces.
+            if self.inside(self.p.info(d).span) {
+                continue;
+            }
             if self.p.is_word(d) || self.p.is_core(self.p.info(d)) {
                 item(&mut uses);
                 continue;

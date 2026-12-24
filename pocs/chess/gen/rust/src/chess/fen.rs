@@ -208,23 +208,21 @@ pub fn squares_of(row: &str) -> R<Vec<Opt<crate::chess::board::Piece>>> {
             } else {
                 crate::chess::board::Side::White
             };
-            let kind: crate::chess::board::Kind = match rt::handled(
-                rt::catch(|| rt::list::find(
-                    kinds()?,
-                    |it: &crate::chess::board::Kind| -> R<bool> {
-                        Ok(
-                            piece_letter(
-                                &(crate::chess::board::Piece {
-                                    side: side.clone(),
-                                    kind: it.to_owned(),
-                                }),
-                            )? == *c,
-                        )
-                    },
-                )),
+            let kind: crate::chess::board::Kind = match rt::list::find(
+                kinds()?,
+                |it: &crate::chess::board::Kind| -> R<bool> {
+                    Ok(
+                        piece_letter(
+                            &(crate::chess::board::Piece {
+                                side: side.clone(),
+                                kind: it.to_owned(),
+                            }),
+                        )? == *c,
+                    )
+                },
             )? {
-                Some(Opt::Some(x)) => x,
-                _ => return Err(rt::fail("NotAPosition", vec![])),
+                Opt::Some(x) => x,
+                Opt::None => return Err(rt::fail("NotAPosition", vec![])),
             };
             Ok(
                 vec![

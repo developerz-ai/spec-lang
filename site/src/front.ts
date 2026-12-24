@@ -8,9 +8,12 @@ import { startSecond } from "./second.ts";
 /** What is asked of the reader after an answer; while they type, what was asked before. */
 const NEXT: Partial<Record<Answer["found"], string>> = { broken: "Now mend it.", held: "Now change what you like." };
 
-const land = startSecond();
+const second = startSecond();
 const next = find("#next");
-await openBoard((answer) => {
-  land(answer);
-  next.textContent = NEXT[answer.found] ?? next.textContent;
+await openBoard({
+  answered: (answer) => {
+    second.answered(answer);
+    next.textContent = NEXT[answer.found] ?? next.textContent;
+  },
+  finished: second.finished,
 });

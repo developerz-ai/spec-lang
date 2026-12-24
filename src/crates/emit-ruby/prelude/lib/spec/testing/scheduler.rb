@@ -213,17 +213,32 @@ module Spec
       # The tasks with a run that has not ended, whether it sleeps or not.
       def under_way
         live = @plan.runs.select do |run|
-          @world.public_send(run.runs).any? { |_, record| record.deconstruct.last.spec_tag.zero? }
+          @world.public_send(run.runs).any? { |_, record| record.end_.spec_tag.zero? }
         end
         live.map(&:task)
       end
 
       # Does the first thing that is due. Of several at one time a test takes the first in the source, a trace any.
       def first_due(falls)
-        return if falls.empty?
+        tied = first_of(falls)
+        fall(tied[@trail ? pick(tied.size) : 0]) if tied.any?
+      end
 
-        tied = falls.take_while { |one| one.at == falls.first.at }
-        fall(tied[@trail ? pick(tied.size) : 0])
+      # All that is due at the time that comes first.
+      def due_next = first_of(due)
+
+      # It happens at its time, and nothing yet that it causes.
+      def fall(due)
+        @world = @world.with(@plan.now => [now, due.at].max)
+        case due.fall.kind
+        when :timer then fire(@plan.timers.fetch(due.fall.of))
+        when :deadline
+          deadline = rule(due.fall.of)
+          deadline.call(due.fields)
+          committed
+          happened(deadline, due.fields, Ok.new(nil))
+        when :wake then rule(@plan.runs.fetch(due.fall.of).wake).call([due.fields.last])
+        end
       end
 
       # ---- chance ----
@@ -301,9 +316,6 @@ module Spec
 
       # ---- worlds ----
 
-      # The world as the program sees it: without what is the schedule's own.
-      def seen = @world.with(**(@own ||= @program.states.select(&:hidden?).to_h { |state| [state.member, nil] }))
-
       # A drawn world: the schedule begins with it.
       def stand(world)
         @program.states.reject(&:hidden?).each do |state|
@@ -351,7 +363,10 @@ module Spec
         was
       end
 
+      def first_of(falls) = falls.take_while { |one| one.at == falls.first.at }
+
       def happened(rule, args, reply)
+        rule, args = rule(rule.on_behalf), args.drop(1) if rule.on_behalf
         @trail&.steps&.push(Happened.new(event: Event.new(rule:, args:), reply:, at: now, world: seen))
       end
 
@@ -365,19 +380,6 @@ module Spec
           other.commit == queued.commit && @plan.waits.fetch(other.item.spec_tag).rule == wait.rule
         end
         @trail.again << queued
-      end
-
-      def fall(due)
-        @world = @world.with(@plan.now => [now, due.at].max)
-        case due.fall.kind
-        when :timer then fire(@plan.timers.fetch(due.fall.of))
-        when :deadline
-          deadline = rule(due.fall.of)
-          deadline.call(due.fields)
-          committed
-          happened(deadline, due.fields, Ok.new(nil))
-        when :wake then rule(@plan.runs.fetch(due.fall.of).wake).call([due.fields.last])
-        end
       end
 
       # The rule of a timer. It is no step of a trace when it changed nothing, refused nothing and made nothing run.

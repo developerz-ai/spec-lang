@@ -252,7 +252,7 @@ pub fn clear(m: &mut Machine) -> R<Int> {
 /// One atomic step: nothing can end it after its first write.
 pub fn stats(m: &mut Machine) -> R<()> {
     let open: Int = rt::int::count(
-        rt::list::filter(
+        rt::list::those(
                 &m.world.tasks.values().cloned().collect::<Vec<_>>(),
                 |it: &crate::todo::model::Task| -> R<bool> {
                     Ok(it.status == crate::todo::model::Status::Open)

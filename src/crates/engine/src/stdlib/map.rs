@@ -11,8 +11,7 @@ use std::rc::Rc;
 
 impl Interp<'_> {
     pub(super) fn map_prop(&self, m: &BTreeMap<Value, Value>, name: &str) -> Option<Value> {
-        let entry =
-            |(k, v): (&Value, &Value)| Value::Record(self.prog.core.ids.entry, Rc::new(vec![k.clone(), v.clone()]));
+        let entry = |(k, v): (&Value, &Value)| Value::Record(self.prog.core.ids.entry, Rc::new([k.clone(), v.clone()]));
         match name {
             "size" => Some(Value::Int(m.len() as i128)),
             "keys" => Some(Value::list(m.keys().cloned().collect())),

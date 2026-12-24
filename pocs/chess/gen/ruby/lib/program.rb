@@ -57,6 +57,7 @@ PROGRAM = Spec::Program.new do |p|
     "chess.game.claim_draw",
     [p.param("before", -> { Spec::Type.option(Chess::Moves::Move) }, optional: true)],
     ->(a) { Chess::Game.claim_draw(**Spec.given(before: a[0])) },
+    result: -> { Chess::Ending::Reason },
     why: "9.2.1 and 9.3: a third repetition or fifty quiet moves end nothing by themselves, the player to move must say so: of the position on the board, or of the one a move would lead to, which then is not played",
     writes: %w[chess.game.claimed]
   )
@@ -64,6 +65,7 @@ PROGRAM = Spec::Program.new do |p|
     "chess.opponent.answer",
     [p.param("depth", -> { Chess::Search::Depth }, optional: true)],
     ->(a) { Chess::Opponent.answer(**Spec.given(depth: a[0])) },
+    result: -> { Chess::Moves::Move },
     why: "the machine's move, under the same rule as everybody's",
     writes: %w[chess.game.current chess.game.past]
   )

@@ -3,6 +3,7 @@
 //! try is an `E-GEN` error, never a silent skip.
 
 use crate::fits::Fits;
+use crate::growth::grown;
 use crate::numbers::{Nanos, Number, Numbers, Steps, Whole, is_number, of_units};
 use crate::reach::{Around, Known, Marks, Sight, There};
 use spec_lang_diag::Diag;
@@ -65,6 +66,8 @@ pub(crate) struct Draw<'a> {
     left: u32,
     /// How many collections this is in.
     inside: usize,
+    /// How often the size of what is drawn may be doubled.
+    growth: u32,
 }
 
 /// Values drawn a moment ago, the last one last.
@@ -92,8 +95,14 @@ impl<'a> Draw<'a> {
             sight,
             drawn: Default::default(),
             left: NESTED,
+            growth: 0,
             inside: 0,
         }
+    }
+
+    /// [`value`] gives larger ones than a check asks for.
+    pub(crate) fn growing(self, growth: u32) -> Self {
+        Draw { growth, ..self }
     }
 
     /// Whether a state of a start world stays as it is in the initial one.
@@ -317,10 +326,28 @@ impl<'a> Draw<'a> {
         }
     }
 
-    /// The items of one collection.
-    fn items<T>(&mut self, mut one: impl FnMut(&mut Self) -> Result<T, GenError>) -> Result<Vec<T>, GenError> {
+    fn bytes(&mut self) -> Vec<u8> {
+        let size = self.size();
+        draw::bytes(self.rng, size)
+    }
+
+    /// How many a collection holds here.
+    fn size(&mut self) -> u64 {
         let levels = usize::try_from(NESTED - self.left).unwrap_or(0);
-        let n = draw::size(self.rng, &self.known.mentions.ints, self.inside + levels);
+        draw::size(self.rng, &self.known.mentions.ints, self.inside + levels)
+    }
+
+    /// The items of one collection.
+    fn items<T>(&mut self, one: impl FnMut(&mut Self) -> Result<T, GenError>) -> Result<Vec<T>, GenError> {
+        let n = self.size();
+        self.items_of(n, one)
+    }
+
+    fn items_of<T>(
+        &mut self,
+        n: u64,
+        mut one: impl FnMut(&mut Self) -> Result<T, GenError>,
+    ) -> Result<Vec<T>, GenError> {
         self.inside += 1;
         let items = (0..n).map(|_| one(self)).collect();
         self.inside -= 1;
@@ -369,7 +396,16 @@ impl<'a> Draw<'a> {
 /// A value of a parameter or of a state that has these labels: of `ty`, claims included.
 pub(crate) fn value(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty, labels: LabelSet) -> Result<Value, GenError> {
     (draw.left, draw.inside, draw.sight.under) = (NESTED, 0, labels);
-    part(it, draw, ty)
+    let v = part(it, draw, ty)?;
+    let times = if draw.growth == 0 { 0 } else { draw.rng.below(u64::from(draw.growth) + 1) };
+    // The largest of them that is still a `ty`.
+    for times in (1..=u32::try_from(times).unwrap_or(0)).rev() {
+        let larger = grown(&v, times);
+        if larger != v && it.conform_whole(&larger, ty)?.is_none() {
+            return Ok(larger);
+        }
+    }
+    Ok(v)
 }
 
 /// The value of the field `f` of a type with these arguments.
@@ -404,11 +440,11 @@ fn is_only_its_parts(ty: &Ty) -> bool {
     matches!(ty, Ty::Named(..) | Ty::Option(_) | Ty::List(_) | Ty::Set(_) | Ty::Map(..) | Ty::Tuple(_))
 }
 
-/// Whether a value of `ty` may be drawn again: a number, a text, a record, a sum with data, under any name and claim.
-/// Of the others every value comes soon, or what they hold is drawn again.
+/// Whether a value of `ty` may be drawn again: a number, a text, an id, a record, a sum with data, under any name and
+/// claim. Of the others every value comes soon, or what they hold is drawn again.
 fn repeats(p: &Program, ty: &Ty) -> bool {
     match ty {
-        Ty::Text | Ty::Token | Ty::Url | Ty::Where(..) | Ty::Len(..) => true,
+        Ty::Text | Ty::Bytes | Ty::Token | Ty::Url | Ty::Id(_) | Ty::Where(..) | Ty::Len(..) => true,
         _ if is_number(ty) => true,
         Ty::Named(t, _) => match &p.ty(*t).def {
             TypeDef::Alias(t) => repeats(p, t),
@@ -424,13 +460,18 @@ fn repeats(p: &Program, ty: &Ty) -> bool {
 fn other_field(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty, v: Value) -> Result<Value, GenError> {
     let (Ty::Named(t, args), Value::Record(_, parts)) = (ty, &v) else { return Ok(v) };
     let TypeDef::Record(fields) = &it.prog.ty(*t).def else { return Ok(v) };
-    if parts.is_empty() || draw.rng.chance(1, 2) {
+    if parts.is_empty() || is_measured(it.prog, *t) || draw.rng.chance(1, 2) {
         return Ok(v);
     }
     let i = usize::try_from(draw.rng.below(parts.len() as u64)).unwrap_or(0);
-    let mut parts = (**parts).clone();
-    parts[i] = draw.within(*t, |draw| field(it, draw, &fields[i], args))?;
-    Ok(Value::Record(*t, Rc::new(parts)))
+    let mut parts = parts.clone();
+    Rc::make_mut(&mut parts)[i] = draw.within(*t, |draw| field(it, draw, &fields[i], args))?;
+    Ok(Value::Record(*t, parts))
+}
+
+/// Whether the parts of a `t` say how large others are: one of them alone cannot change.
+fn is_measured(p: &Program, t: TypeId) -> bool {
+    p.layout_of(t).is_some_and(|l| l.claim.is_some())
 }
 
 fn quantity(x: F64, unit: &Dim) -> Value {
@@ -467,6 +508,7 @@ fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
         Ty::Bool => Value::Bool(draw.rng.chance(1, 2)),
         Ty::Int => Value::Int(draw.int()),
         Ty::Text => Value::text(&draw.text()),
+        Ty::Bytes => Value::Bytes(draw.bytes().into()),
         // Few, so that two are often one.
         Ty::Id(_) => Value::Id(draw.rng.between(1, 9)),
         Ty::Regex => {
@@ -504,7 +546,7 @@ fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
             if draw.rng.chance(1, 3) {
                 empty(it)
             } else {
-                Value::Variant(prog.option_type, SOME_TAG, Rc::new(vec![part(it, draw, inner)?]))
+                Value::Variant(prog.option_type, SOME_TAG, Rc::new([part(it, draw, inner)?]))
             }
         }
         Ty::List(t) => Value::list(draw.items(|draw| part(it, draw, t))?),
@@ -518,28 +560,32 @@ fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
             let entries = draw.items(|draw| Ok((part(it, draw, k)?, part(it, draw, v)?)))?;
             Value::Map(Rc::new(entries.into_iter().collect::<BTreeMap<_, _>>()))
         }
-        Ty::Tuple(ts) => Value::Tuple(Rc::new(ts.iter().map(|t| part(it, draw, t)).collect::<Result<_, _>>()?)),
+        Ty::Tuple(ts) => Value::Tuple(ts.iter().map(|t| part(it, draw, t)).collect::<Result<_, _>>()?),
         Ty::Where(t, _) | Ty::Atomic(t) | Ty::Replicated(t, _) => part(it, draw, t)?,
         Ty::Len(of, lo, hi) => {
             let known = |size: &Size| size.known().and_then(|n| u64::try_from(n).ok()).ok_or_else(undrawn);
             let (lo, hi) = (known(lo)?, known(hi)?);
-            let Value::Text(t) = part(it, draw, of)? else { return Err(undrawn()) };
-            Value::text(&draw::sized(draw.rng, &t, lo, hi))
+            match part(it, draw, of)? {
+                Value::Text(t) => Value::text(&draw::sized(draw.rng, &t, lo, hi)),
+                Value::Bytes(b) => Value::Bytes(draw::sized_bytes(draw.rng, &b, lo, hi).into()),
+                _ => return Err(undrawn()),
+            }
         }
         Ty::Named(t, args) => match &prog.ty(*t).def {
             TypeDef::Alias(a) => part(it, draw, &a.subst(args))?,
-            TypeDef::Record(fields) => Value::Record(*t, Rc::new(parts(it, draw, *t, args, fields)?)),
+            TypeDef::Record(fields) if is_measured(prog, *t) => measured(it, draw, *t, fields)?,
+            TypeDef::Record(fields) => Value::Record(*t, Rc::from(parts(it, draw, *t, args, fields)?)),
             TypeDef::Sum(vs) => {
                 let tags = draw.variants(*t, vs.len());
                 let tag = draw.rng.pick(&tags).copied().unwrap_or(0);
                 let fields = vs.get(tag as usize).map_or(&[][..], |v| &v.fields);
-                Value::Variant(*t, tag, Rc::new(parts(it, draw, *t, args, fields)?))
+                Value::Variant(*t, tag, Rc::from(parts(it, draw, *t, args, fields)?))
             }
             TypeDef::Rules(_) => return Err(GenError::Exhausted("a rule set".into())),
         },
         Ty::Trace(_) => return Err(GenError::Exhausted("Trace".into())),
         Ty::Func(..) | Ty::RangeOf(_) => return Err(GenError::Exhausted(show_ty(prog, ty))),
-        Ty::Bytes | Ty::Data | Ty::Param(_) => {
+        Ty::Data | Ty::Param(_) => {
             return Err(GenError::Undrawn(show_ty(prog, ty)));
         }
     })
@@ -554,4 +600,68 @@ fn parts(
     fields: &[Field],
 ) -> Result<Vec<Value>, GenError> {
     draw.within(t, |draw| fields.iter().map(|f| field(it, draw, f, args)).collect())
+}
+
+/// A record of the layout `t`, some of whose parts say how large others are: how many there are is drawn as the size of a
+/// collection, as far as there is room; then so many, and what is left.
+fn measured(it: &mut Interp<'_>, draw: &mut Draw<'_>, t: TypeId, fields: &[Field]) -> Result<Value, GenError> {
+    let prog = it.prog;
+    let whole = Ty::Named(t, Vec::new());
+    let exhausted = || GenError::Exhausted(show_ty(prog, &whole));
+    let layout = prog.layout_of(t).ok_or_else(exhausted)?;
+    let (open, least) = (layout.open(prog), layout.least(prog).unwrap_or(0));
+    'tries: for _ in 0..TRIES {
+        let mut left = layout.size.map(|size| size.saturating_sub(least));
+        let mut out: Vec<Value> = Vec::with_capacity(fields.len());
+        for (i, f) in (0..).zip(fields) {
+            // What one more of the items that this field counts takes.
+            let each = open.iter().filter_map(|(_, o)| match o {
+                Open::Counted { count, each } if *count == i => Some(*each),
+                _ => None,
+            });
+            let each = each.reduce(u64::saturating_add);
+            let own = open.iter().find(|(field, _)| *field == i).map(|(_, o)| *o);
+            let labels = draw.sight.marks.field(f);
+            let v = match (own, each) {
+                (Some(Open::Counted { count, .. }), _) => {
+                    let n = if let Some(Value::Word(_, n)) = out.get(count as usize) { *n } else { 0 };
+                    let n = u64::try_from(n).unwrap_or(0);
+                    match open_of(prog, &f.ty) {
+                        Ty::List(of) => {
+                            Value::list(draw.under(labels, |draw| draw.items_of(n, |draw| part(it, draw, &of)))?)
+                        }
+                        _ => exactly(it, draw, labels, n)?,
+                    }
+                }
+                (Some(Open::Rest), _) if let Some(left) = left => exactly(it, draw, labels, left)?,
+                (None, Some(each)) => {
+                    let Ty::Word(w) = open_of(prog, &f.ty) else { return Err(exhausted()) };
+                    let room = left.map_or(u64::MAX, |left| left.checked_div(each).unwrap_or(u64::MAX));
+                    let n = draw.size().min(room).min(u64::try_from(w.max()).unwrap_or(u64::MAX));
+                    left = left.map(|left| left.saturating_sub(n.saturating_mul(each)));
+                    Value::Word(w, i128::from(n))
+                }
+                _ => field(it, draw, f, &[])?,
+            };
+            if (own.is_some() || each.is_some()) && it.conform(&v, &f.ty, LabelSet::NONE)?.is_some() {
+                continue 'tries;
+            }
+            out.push(v);
+        }
+        return Ok(Value::Record(t, Rc::from(out)));
+    }
+    Err(exhausted())
+}
+
+/// So many bytes: one that is there is brought to that size.
+fn exactly(it: &mut Interp<'_>, draw: &mut Draw<'_>, labels: LabelSet, n: u64) -> Result<Value, GenError> {
+    match draw.under(labels, |draw| part(it, draw, &Ty::Bytes))? {
+        Value::Bytes(b) => Ok(Value::Bytes(draw::sized_bytes(draw.rng, &b, n, n).into())),
+        _ => Err(GenError::Undrawn(show_ty(it.prog, &Ty::Bytes))),
+    }
+}
+
+/// `ty` without the claims on all of it.
+fn open_of(p: &Program, ty: &Ty) -> Ty {
+    open(p, ty).0.into_owned()
 }

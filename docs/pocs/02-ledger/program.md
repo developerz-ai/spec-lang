@@ -1,6 +1,6 @@
 # 02 Program
 
-> **Design.** It runs in the engine as it stands here; in every backend, [the port](../../../src/corpus/p02-ledger/README.md). The whole module. `Cents` is a whole number, so nothing rounds.
+> **Design.** It runs as it stands here, and with a little beside it in every backend: [the corpus](../../../src/corpus/p02-ledger/README.md). The whole module. `Cents` is a whole number, so nothing rounds.
 
 ```slg
 type Cents = Int where self >= 0;

@@ -12,6 +12,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -113,8 +114,19 @@ void argument(const char* name, const T& value) {
   record(line(name, value));
 }
 
-// Makes a call that a trace draws, unless the rule's own `@pre` rules it out: then nothing happens.
-void make(const Event& event, Thunk<void> call);
+// Makes a call that a trace draws, unless the rule's own `@pre` rules it out: then nothing happens, and it is false.
+bool make(const Event& event, Thunk<void> call);
+
+// One thing that happens in a trace. Where nothing waits there are calls alone.
+struct Choice {
+  // A call; the n-th of what is `ready`, comes `again` or is `due` next; so many nanoseconds that pass; the process stops.
+  enum class Kind { call, ready, again, due, advance, crash };
+  Kind kind = Kind::call;
+  Event event = {};
+  Int n = {};
+  // Where the numbers begin that say which of several comes first while it happens.
+  std::uint64_t order = 0;
+};
 
 // What a call was given stands in for what was drawn: the first of `given` that is a value of the parameter leaves it.
 template <class T, class Ok>
@@ -142,6 +154,8 @@ struct Run {
 
 // With how many sets of its other parameters a law is asked.
 inline constexpr std::uint64_t kSets = 8;
+// How often there are as many traces again, as long as a rule was called in vain.
+inline constexpr std::uint64_t kRounds = 4;
 
 template <class Machine, class World, class Typed>
 class Suite {
@@ -205,6 +219,9 @@ class Suite {
   std::function<World(GenT, bool)> draw_world;
   // Shows every value a world holds, a state after the other.
   std::function<void(const World&, SeenT&)> see_world;
+  // What the devices have changed by the time of a drawn call: of each register that can be read, every other time, any
+  // word.
+  std::function<void(World&, GenT)> registers = {};
   // `<state> = <value>` for each state, in order.
   std::function<std::string(const World&)> world_lines;
   std::map<int, RuleDriver> rules;
@@ -313,10 +330,20 @@ class Suite {
   // A law: every trace must hold.
   void law(std::size_t index) {
     if (!mine()) return;
+    calls_.clear();
     Digest seen;
     if (const auto none = no_start(index)) return settle(laws[index].name, none, seen);
-    const std::uint64_t traces = config_.traces + planned(index);
-    settle(laws[index].name, heaviest(traces, [&](std::uint64_t i) { return trace(index, i, seen); }), seen);
+    const auto breaks = [&](std::uint64_t from, std::uint64_t traces, Digest& lines) {
+      return heaviest(traces, [&](std::uint64_t i) { return trace(index, from + i, lines); });
+    };
+    const std::uint64_t all = config_.traces + planned(index);
+    std::optional<Diag> broke = breaks(0, all, seen);
+    // Where every call of a rule was refused, the law was not asked what it is for. The digest has none of what comes now.
+    Digest unheard;
+    for (std::uint64_t round = 0; round < kRounds && !broke && in_vain(laws[index]); ++round) {
+      broke = breaks(all + round * config_.traces, config_.traces, unheard);
+    }
+    settle(laws[index].name, broke, seen);
   }
 
   // A law over values: a property that is one claim. Without a parameter there is one way to ask.
@@ -428,30 +455,46 @@ class Suite {
       }
     }
   }
-  // A call from outside is the next step, unless it hands on what nobody owns here.
-  virtual void step(Machine& m, Walk& walk, const Event& event) {
-    if (!has_owned(m.world, event)) return;
-    make(event, [&] {
+  // What happens next in a trace of a law; empty when nothing can.
+  virtual std::optional<Choice> next(Machine& m, Rng& rng, std::size_t law) {
+    std::optional<Event> event = random_event(m, rng, laws[law], laws[law].traced);
+    return event ? std::optional{Choice{.event = *std::move(event)}} : std::nullopt;
+  }
+  // It happens, and `rng` gives the orders. False when it is not possible here.
+  virtual bool does(Machine& m, Walk& walk, const Choice& choice, [[maybe_unused]] Rng& rng) {
+    const Event& event = choice.event;
+    if (!has_owned(m.world, event)) return false;
+    return make(event, [&] {
       walk.steps.push_back({event, rules.at(event.rule).call(m, event)});
       walk.reach(m.world, {});
     });
+  }
+  // For as long as it lives, what happens in a machine that has more than calls is a step of the trace.
+  struct Watching {
+    Watching() = default;
+    virtual ~Watching() = default;
+    Watching(const Watching&) = delete;
+    Watching& operator=(const Watching&) = delete;
+  };
+  virtual std::unique_ptr<Watching> watching(Machine&, Walk&, std::size_t /*law*/) const {
+    return nullptr;
   }
   // Whether somebody owns each value that a call hands on.
   bool has_owned(const World& world, const Event& event) const {
     const auto& owned = rules.at(event.rule).owned;
     return !owned || owned(world, event);
   }
-  // What a trace of a law has behind its start: so many choices at most, and none where nothing can be called.
-  virtual void choose(Machine& m, Walk& walk, Rng& rng, std::size_t law, std::uint64_t most) {
-    const LawDef& def = laws[law];
-    for (; most > 0 && !walk.stopped; --most) {
-      const auto e = random_event(m, rng, def, def.traced);
-      if (!e) return;
-      try {
-        step(m, walk, *e);
-      } catch (...) {
-        walk.stopped = current_diag();
+  // What a trace of a law has behind its start: so many choices at most, and none where nothing can happen.
+  void choose(Machine& m, Walk& walk, Rng& rng, std::size_t law, std::uint64_t most) {
+    const auto watched = watching(m, walk, law);
+    try {
+      for (; most > 0; --most) {
+        const std::optional<Choice> choice = next(m, rng, law);
+        if (!choice) return;
+        does(m, walk, *choice, rng);
       }
+    } catch (...) {
+      walk.stopped = current_diag();
     }
   }
   // What comes after the last step. Here nothing does.
@@ -503,6 +546,7 @@ class Suite {
     return from;
   }
   // A call of one of the rules, where any can be called.
+  // By the time it is made the devices may have changed.
   std::optional<Event> random_event(Machine& m, Rng& rng, const LawDef& def, const std::vector<int>& from) {
     const std::vector<int> can = callable(m.world, from);
     if (can.empty()) return std::nullopt;
@@ -510,7 +554,12 @@ class Suite {
     SightsT there;
     there.see([&](SeenT& seen) { see_world(m.world, seen); });
     SightsT drawn;
-    return rules.at(rule).draw(GenT{rng, def.mentions, there, drawn}, m.world);
+    Event event = rules.at(rule).draw(GenT{rng, def.mentions, there, drawn}, m.world);
+    if (registers) {
+      SightsT words;
+      registers(m.world, GenT{rng, def.mentions, there, words});
+    }
+    return event;
   }
 
   // Without another parameter there is one way to ask.
@@ -545,6 +594,12 @@ class Suite {
   struct GivenEnd {
     Diag diag;
   };
+
+  // Whether every call of some rule that the law traces was refused.
+  bool in_vain(const LawDef& def) const {
+    return std::ranges::any_of(
+        def.traced, [&](int rule) { return calls_.contains({rule, false}) && !calls_.contains({rule, true}); });
+  }
 
   // Whether the check about to run is one of this shard's.
   bool mine() {
@@ -662,7 +717,8 @@ class Suite {
   std::optional<Diag> trace(std::size_t law, std::uint64_t i, Digest& seen) {
     const LawDef& def = laws[law];
     try {
-      const auto [runs, bounds, assumed] = i < config_.traces ? draw_trace(law, i) : plan(law, i - config_.traces, i);
+      const bool is_planned = i >= config_.traces && i - config_.traces < planned(law);
+      const auto [runs, bounds, assumed] = is_planned ? plan(law, i - config_.traces, i) : draw_trace(law, i);
       see(runs.first, seen);
       if (runs.second) see(*runs.second, seen);
       for (const Bound& bound : bounds) {
@@ -679,6 +735,10 @@ class Suite {
         if (broke && (!worst || weight(*broke) > weight(*worst))) worst = std::move(broke);
       }
       if (worst) return static_cast<const Diag&>(*worst);
+      for (const Called& step : runs.first.steps) calls_.emplace(step.event.rule, step.reply.ok());
+      if (runs.second) {
+        for (const Called& step : runs.second->steps) calls_.emplace(step.event.rule, step.reply.ok());
+      }
       // Of a trace that stopped nothing more is known.
       if (runs.first.stopped) return runs.first.stopped;
       if (runs.second && runs.second->stopped) return runs.second->stopped;
@@ -785,6 +845,8 @@ class Suite {
   }
 
   std::uint64_t next_check_ = 0;
+  // What came of the calls in the traces of a law that count: the rule, and whether one was accepted.
+  std::set<std::pair<int, bool>> calls_;
   std::map<int, RunT> ends_;
 };
 

@@ -1,5 +1,5 @@
-//! What is printed for the programs of `lir/vectors/world`, built and run: each step of each test, and by its digest the
-//! whole of each test and the first trace of each law, is what the model says. `LIR_WORLD=<dir>` names a folder that
+//! What is printed for the programs of `lir/vectors/world` and `ahead`, built and run: each step of each test, and by its
+//! digest the whole of each test and the first trace of each law, is what the model says. `LIR_WORLD=<dir>` names a folder that
 //! `lir/vectors/wild.py` wrote instead.
 
 #![allow(clippy::panic, clippy::expect_used)]
@@ -68,11 +68,15 @@ fn every_check_of_part_4_ends_as_the_model_says() {
 fn ends_as_the_model_says(part: usize) {
     let vectors = Path::new(env!("CARGO_MANIFEST_DIR")).join("../lir/vectors");
     let wild = std::env::var_os("LIR_WORLD").map(PathBuf::from);
-    let (world, file) = match &wild {
-        Some(dir) => (dir.clone(), dir.join("digests.tsv")),
-        None => (vectors.join("world"), vectors.join("digests.tsv")),
+    let of = match &wild {
+        Some(dir) => vec![(dir.clone(), dir.join("digests.tsv"))],
+        None => vec![
+            (vectors.join("world"), vectors.join("digests.tsv")),
+            (vectors.join("ahead"), vectors.join("ahead/digests.tsv")),
+        ],
     };
-    let (programs, wanted) = (programs(&world), wanted(&file));
+    let programs: Vec<_> = of.iter().flat_map(|(dir, _)| programs(dir)).collect();
+    let wanted: BTreeMap<_, _> = of.iter().flat_map(|(_, file)| wanted(file)).collect();
     let seeds: BTreeSet<u64> = wanted.keys().map(|(seed, _)| *seed).collect();
     if wild.is_none() {
         let all: BTreeSet<&str> = programs.iter().flat_map(|(_, lir)| &lir.checks).map(|c| c.name.as_str()).collect();

@@ -200,6 +200,40 @@ test a_dead_key_may_begin_again = {
   assert tries.size == 5;
 }
 
+rule leave(n: 0..=9, why: Text = "nobody answers") = {
+  given_up.push("{n}: {why}");
+}
+
+@retry(2, exhausted: leave)
+task try_twice(n: 0..=9) = {
+  post(n);
+}
+
+@retry(2, exhausted: leave)
+task say_why(n: 0..=9, why: Text) = {
+  if why.size > 0 { post(n); }
+}
+
+test what_no_task_gives_has_its_default = {
+  try_twice.start(9);
+  say_why.start(9, why: "it is too large");
+  tasks.drain();
+  assert given_up.size == 2;
+  assert "9: nobody answers" in given_up and "9: it is too large" in given_up;
+}
+
+// A key stands there as source, so the text "1" is not the number 1.
+@idempotent(to)
+task letter(to: Text) = {
+  post(9);
+}
+
+test a_key_is_told_as_source = {
+  letter.start("1");
+  letter.start("ana \"b\"");
+  assert tasks.dead.map(it.key) == ["\"1\"", "\"ana \\\"b\\\"\""];
+}
+
 // ---- laws ----
 
 law it_gives_up_after_four_tries(t: Trace[mail | switch], n: 0..=8) =

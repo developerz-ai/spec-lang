@@ -1,0 +1,10 @@
+values.an_int_between_ends_the_wrong_way_round	fail	E-CLAIM
+values.a_decimal_between_ends_the_wrong_way_round	fail	E-CLAIM
+values.a_float_between_ends_the_wrong_way_round	fail	E-CLAIM
+values.a_word_between_ends_the_wrong_way_round	fail	E-CLAIM
+values.a_power_below_zero	fail	E-CLAIM
+values.bits_of_a_number_below_zero	fail	E-CLAIM
+values.a_shift_below_zero	fail	E-CLAIM
+values.split_by_nothing	fail	E-CLAIM
+values.nothing_replaced	fail	E-CLAIM
+values.an_else_does_not_handle_it	fail	E-CLAIM

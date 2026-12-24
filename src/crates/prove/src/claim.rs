@@ -22,11 +22,13 @@ pub enum Kind {
     Divisor,
     /// A number stays far inside 128 bits.
     Fits,
+    /// A range that is made a list has no more numbers than one may have.
+    Room,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 8] =
-        [Kind::Type, Kind::Need, Kind::Pre, Kind::Post, Kind::Arm, Kind::Key, Kind::Divisor, Kind::Fits];
+    pub const ALL: [Kind; 9] =
+        [Kind::Type, Kind::Need, Kind::Pre, Kind::Post, Kind::Arm, Kind::Key, Kind::Divisor, Kind::Fits, Kind::Room];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -38,6 +40,7 @@ impl Kind {
             Kind::Key => "key",
             Kind::Divisor => "divisor",
             Kind::Fits => "fits",
+            Kind::Room => "room",
         }
     }
 
@@ -46,8 +49,14 @@ impl Kind {
     pub fn promised(self) -> bool {
         match self {
             Kind::Type | Kind::Need | Kind::Pre | Kind::Post | Kind::Arm => true,
-            Kind::Key | Kind::Divisor | Kind::Fits => false,
+            Kind::Key | Kind::Divisor | Kind::Fits | Kind::Room => false,
         }
+    }
+
+    /// Whether a call that breaks it is stopped, for something that a program meets with values of its own types. A number
+    /// beyond 128 bits stops one too, and is no such thing.
+    pub fn stops_a_call(self) -> bool {
+        self.promised() || self == Kind::Room
     }
 }
 
@@ -57,7 +66,7 @@ impl Kind {
         match self {
             Kind::Pre => "E-CLAIM-PRE",
             Kind::Post => "E-CLAIM-POST",
-            Kind::Type | Kind::Need | Kind::Arm | Kind::Key | Kind::Divisor | Kind::Fits => "E-CLAIM",
+            Kind::Type | Kind::Need | Kind::Arm | Kind::Key | Kind::Divisor | Kind::Fits | Kind::Room => "E-CLAIM",
         }
     }
 }

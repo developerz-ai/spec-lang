@@ -26,11 +26,15 @@ use super::cx::R;
 use crate::error::IrError;
 use crate::expand::article;
 use crate::ids::{DeclRef, ModuleId, NoteId};
+use crate::lower::reserved::reserved;
 use crate::native::{ExpandOp, Native};
 use crate::program::{Assume, Meaning, NoteUse};
 use args::{Takes, text_of};
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast;
+
+/// The core notes of which some use is kept for a later version.
+const RESERVED: [&str; 5] = ["assume", "place", "post", "pre", "retry"];
 
 /// A core note of the card.
 struct NoteSpec {
@@ -38,7 +42,7 @@ struct NoteSpec {
     takes: Takes,
     /// The kinds the card lets it stand on; `*` is any.
     on: &'static [&'static str],
-    /// The kinds of `on` where this toolchain gives it meaning. On the others it is `E-UNSUPPORTED`.
+    /// The kinds of `on` where it has a meaning in 1.0. On the others it is kept for a later version, `E-RESERVED`.
     means_on: &'static [&'static str],
     /// Whether one declaration may carry it more than once.
     repeats: bool,
@@ -70,6 +74,12 @@ pub(crate) fn core_places(name: &str) -> Option<&'static [&'static str]> {
     core_note(name).map(|s| s.on)
 }
 
+/// Whether the language has a note `name` for one of `kinds`. On any other kind the name is free: a program may declare a
+/// note of its own by it.
+pub(crate) fn is_core_on(name: &str, kinds: &[&str]) -> bool {
+    core_places(name).is_some_and(|on| on.contains(&"*") || kinds.iter().any(|kind| on.contains(kind)))
+}
+
 /// The notes of one declaration that say something about all of it. What the others mean, whoever lowers the
 /// declaration reads by their name.
 #[derive(Default)]
@@ -85,7 +95,8 @@ impl Lowerer {
     /// takes. Gives `d` what they say of it.
     pub(crate) fn read_notes(&mut self, d: DeclRef, kind: &str, decl: &ast::Decl) -> R<()> {
         let module = self.decl_module(d);
-        let Notes { why, assume, words } = self.notes(NoteScope { module, decl: Some(decl) }, kind, &decl.notes)?;
+        let Notes { why, assume, words } =
+            self.notes(NoteScope { module, decl: Some(decl), is_matched: false }, kind, &decl.notes)?;
         if let DeclRef::App(a) = d {
             self.prog.apps[a.index()].notes = words;
         } else {
@@ -106,12 +117,12 @@ impl Lowerer {
         decl: &ast::Decl,
         read: &[ast::Note],
     ) -> R<Vec<NoteUse>> {
-        self.notes(NoteScope { module, decl: Some(decl) }, kind, read).map(|notes| notes.words)
+        self.notes(NoteScope { module, decl: Some(decl), is_matched: false }, kind, read).map(|notes| notes.words)
     }
 
     /// The notes of what is no declaration of its own, an operation of a handler: none of a library.
     pub(crate) fn check_notes(&mut self, module: ModuleId, kind: &str, notes: &[ast::Note]) -> R<()> {
-        self.notes(NoteScope { module, decl: None }, kind, notes).map(|_| ())
+        self.notes(NoteScope { module, decl: None, is_matched: false }, kind, notes).map(|_| ())
     }
 
     /// `@requires(p, "..")`: `p` is over the parts of a use, and asked when one is opened.
@@ -124,8 +135,9 @@ impl Lowerer {
         let mut seen: Vec<String> = Vec::new();
         for n in notes {
             let name = n.path.dotted();
-            let core = core_note(&name);
-            let word = if core.is_none() { self.word_note(at.module, &name, n.path.span)? } else { None };
+            let is_core = is_core_on(&name, &[kind]);
+            let word = if is_core { None } else { self.word_note(at.module, &name, n.path.span)? };
+            let core = core_note(&name).filter(|_| word.is_none());
             let (places, repeats): (Vec<&str>, bool) = match (core, word) {
                 (Some(spec), _) => (spec.on.to_vec(), spec.repeats),
                 (None, Some(note)) => {
@@ -165,6 +177,9 @@ impl Lowerer {
                     _ => false,
                 }),
             };
+            if !implemented && RESERVED.contains(&name.as_str()) {
+                return Err(self.not_yet(n, &name, kind, notes));
+            }
             if !implemented {
                 return Err(IrError::unsupported(n.span, format!("the note `@{name}` on {} `{kind}`", article(kind))));
             }
@@ -184,6 +199,28 @@ impl Lowerer {
     }
 }
 
+impl Lowerer {
+    /// A core note on a kind where a later 1.x may give it a meaning, and what says the same today.
+    fn not_yet(&self, n: &ast::Note, name: &str, kind: &str, notes: &[ast::Note]) -> IrError {
+        let form = format!("`@{name}` on {} `{kind}`", article(kind));
+        let now = match name {
+            "place" => "a state is one place, and what runs elsewhere is a library's",
+            "pre" => "a task refuses with `@guard(p else Error)`, and its caller hears of it",
+            "post" => "a promise stands on the `fn` that works the result out, or in a law",
+            "retry" => "a `task` is what runs again: it has a key and a journal",
+            _ => "a reason is `@why`; what holds is a law, or a test",
+        };
+        let d = reserved(n.span, form, now);
+        match (name, n.args.as_deref()) {
+            ("pre", Some([one])) if one.name.is_none() => {
+                d.with_edit(n.span, format!("@guard({} else Refused)", self.prog.snippet(one.value.span)))
+            }
+            ("assume", _) if notes.iter().all(|x| x.path.dotted() != "why") => d.with_edit(n.path.span, "why"),
+            _ => d,
+        }
+    }
+}
+
 /// What says the same of a declaration of this kind.
 fn instead(note: &str, kind: &str) -> Option<&'static str> {
     Some(match (note, kind) {
@@ -193,6 +230,7 @@ fn instead(note: &str, kind: &str) -> Option<&'static str> {
         }
         ("guard", "test" | "law") => "a test expects a refusal with `call() -> fail Name;`",
         ("given", "rule" | "fn") => "where a test begins is said on the test",
+        ("alloc", "task") => "a task keeps a journal, which takes memory: say it of the `fn` and the rules it calls",
         _ => return None,
     })
 }
@@ -204,7 +242,8 @@ fn may_stand_on(kind: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::GROUPS;
+    use super::{GROUPS, RESERVED};
+    use crate::CORE_KINDS;
     use std::collections::BTreeSet;
 
     #[test]
@@ -214,6 +253,17 @@ mod tests {
             assert!(names.insert(spec.name), "`@{}` has two rows", spec.name);
             for kind in spec.means_on {
                 assert!(spec.on.contains(&"*") || spec.on.contains(kind), "`@{}` on a `{kind}`", spec.name);
+            }
+        }
+    }
+
+    #[test]
+    fn a_core_note_means_something_wherever_it_may_stand_or_is_kept_for_later() {
+        for spec in GROUPS.iter().copied().flatten().filter(|spec| !RESERVED.contains(&spec.name)) {
+            let anywhere = CORE_KINDS.iter().chain(&["operation", "layout"]);
+            let on: Vec<&str> = if spec.on.contains(&"*") { anywhere.copied().collect() } else { spec.on.to_vec() };
+            for kind in on {
+                assert!(spec.means_on.contains(&kind), "`@{}` on a `{kind}`", spec.name);
             }
         }
     }

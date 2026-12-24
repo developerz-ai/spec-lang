@@ -156,7 +156,7 @@ fn event(it: &mut Interp<'_>, e: &Event, lead: bool) -> Option<(Shown, Value)> {
         lead,
         broke: false,
     };
-    Some((shown, Value::Variant(p.result_type, tag, Rc::new(vec![v]))))
+    Some((shown, Value::Variant(p.result_type, tag, Rc::new([v]))))
 }
 
 /// The call as source, without the module when the program has only one.

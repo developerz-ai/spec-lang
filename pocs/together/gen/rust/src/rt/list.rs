@@ -5,6 +5,35 @@ use super::{Int, Opt, R, fail, int, missing, stop};
 use std::borrow::Borrow;
 use std::collections::{BTreeMap, BTreeSet};
 
+/// A list as one looks at it: item by item, whether it has the items themselves or references to them.
+pub trait Items<'a, T: 'a> {
+    fn each(self) -> impl DoubleEndedIterator<Item = &'a T>;
+}
+
+impl<'a, T> Items<'a, T> for &'a [T] {
+    fn each(self) -> impl DoubleEndedIterator<Item = &'a T> {
+        self.iter()
+    }
+}
+
+impl<'a, T> Items<'a, T> for &'a Vec<T> {
+    fn each(self) -> impl DoubleEndedIterator<Item = &'a T> {
+        self.iter()
+    }
+}
+
+impl<'a, T, const N: usize> Items<'a, T> for &'a [T; N] {
+    fn each(self) -> impl DoubleEndedIterator<Item = &'a T> {
+        self.iter()
+    }
+}
+
+impl<'a, T> Items<'a, T> for &Vec<&'a T> {
+    fn each(self) -> impl DoubleEndedIterator<Item = &'a T> {
+        self.iter().copied()
+    }
+}
+
 /// The item at `i`, if there is one.
 pub fn nth<T>(xs: &[T], i: Int) -> Option<&T> {
     usize::try_from(i).ok().and_then(|i| xs.get(i))
@@ -27,9 +56,9 @@ pub fn at<T>(xs: &[T], i: Int) -> R<&T> {
     nth(xs, i).ok_or_else(missing)
 }
 
-pub fn filter<T: Clone>(xs: &[T], mut keep: impl FnMut(&T) -> R<bool>) -> R<Vec<T>> {
+pub fn filter<'a, T: Clone + 'a>(xs: impl Items<'a, T>, mut keep: impl FnMut(&T) -> R<bool>) -> R<Vec<T>> {
     let mut out = Vec::new();
-    for x in xs {
+    for x in xs.each() {
         if keep(x)? {
             out.push(x.clone());
         }
@@ -37,28 +66,39 @@ pub fn filter<T: Clone>(xs: &[T], mut keep: impl FnMut(&T) -> R<bool>) -> R<Vec<
     Ok(out)
 }
 
-pub fn map<T, U>(xs: &[T], f: impl FnMut(&T) -> R<U>) -> R<Vec<U>> {
-    xs.iter().map(f).collect()
+/// The same for one who only looks at them.
+pub fn those<'a, T: 'a>(xs: impl Items<'a, T>, mut keep: impl FnMut(&T) -> R<bool>) -> R<Vec<&'a T>> {
+    let mut out = Vec::new();
+    for x in xs.each() {
+        if keep(x)? {
+            out.push(x);
+        }
+    }
+    Ok(out)
 }
 
-pub fn flat_map<T, U>(xs: &[T], mut f: impl FnMut(&T) -> R<Vec<U>>) -> R<Vec<U>> {
+pub fn map<'a, T: 'a, U>(xs: impl Items<'a, T>, f: impl FnMut(&T) -> R<U>) -> R<Vec<U>> {
+    xs.each().map(f).collect()
+}
+
+pub fn flat_map<'a, T: 'a, U>(xs: impl Items<'a, T>, mut f: impl FnMut(&T) -> R<Vec<U>>) -> R<Vec<U>> {
     let mut out = Vec::new();
-    for x in xs {
+    for x in xs.each() {
         out.extend(f(x)?);
     }
     Ok(out)
 }
 
-pub fn fold<T, A>(xs: &[T], start: A, mut f: impl FnMut(A, &T) -> R<A>) -> R<A> {
+pub fn fold<'a, T: 'a, A>(xs: impl Items<'a, T>, start: A, mut f: impl FnMut(A, &T) -> R<A>) -> R<A> {
     let mut acc = start;
-    for x in xs {
+    for x in xs.each() {
         acc = f(acc, x)?;
     }
     Ok(acc)
 }
 
-pub fn all<T>(xs: &[T], mut p: impl FnMut(&T) -> R<bool>) -> R<bool> {
-    for x in xs {
+pub fn all<'a, T: 'a>(xs: impl Items<'a, T>, mut p: impl FnMut(&T) -> R<bool>) -> R<bool> {
+    for x in xs.each() {
         if !p(x)? {
             return Ok(false);
         }
@@ -66,8 +106,8 @@ pub fn all<T>(xs: &[T], mut p: impl FnMut(&T) -> R<bool>) -> R<bool> {
     Ok(true)
 }
 
-pub fn any<T>(xs: &[T], mut p: impl FnMut(&T) -> R<bool>) -> R<bool> {
-    for x in xs {
+pub fn any<'a, T: 'a>(xs: impl Items<'a, T>, mut p: impl FnMut(&T) -> R<bool>) -> R<bool> {
+    for x in xs.each() {
         if p(x)? {
             return Ok(true);
         }
@@ -75,8 +115,8 @@ pub fn any<T>(xs: &[T], mut p: impl FnMut(&T) -> R<bool>) -> R<bool> {
     Ok(false)
 }
 
-pub fn find<T: Clone>(xs: &[T], mut p: impl FnMut(&T) -> R<bool>) -> R<Opt<T>> {
-    for x in xs {
+pub fn find<'a, T: Clone + 'a>(xs: impl Items<'a, T>, mut p: impl FnMut(&T) -> R<bool>) -> R<Opt<T>> {
+    for x in xs.each() {
         if p(x)? {
             return Ok(Opt::Some(x.clone()));
         }
@@ -84,8 +124,8 @@ pub fn find<T: Clone>(xs: &[T], mut p: impl FnMut(&T) -> R<bool>) -> R<Opt<T>> {
     Ok(Opt::None)
 }
 
-pub fn position<T>(xs: &[T], mut p: impl FnMut(&T) -> R<bool>) -> R<Opt<Int>> {
-    for (i, x) in xs.iter().enumerate() {
+pub fn position<'a, T: 'a>(xs: impl Items<'a, T>, mut p: impl FnMut(&T) -> R<bool>) -> R<Opt<Int>> {
+    for (i, x) in xs.each().enumerate() {
         if p(x)? {
             return Ok(Opt::Some(int::count(i)));
         }
@@ -106,9 +146,9 @@ pub fn sum_by<T>(xs: &[T], mut f: impl FnMut(&T) -> R<Int>) -> R<Int> {
 }
 
 /// The item with the least (`least`) or greatest key; the earliest of ties; empty fails `Missing`.
-fn best_by<T: Clone, K: Ord>(xs: &[T], mut key: impl FnMut(&T) -> R<K>, least: bool) -> R<T> {
+fn best_by<'a, T: Clone + 'a, K: Ord>(xs: impl Items<'a, T>, mut key: impl FnMut(&T) -> R<K>, least: bool) -> R<T> {
     let mut best: Option<(K, &T)> = None;
-    for x in xs {
+    for x in xs.each() {
         let k = key(x)?;
         let better = match &best {
             None => true,
@@ -136,11 +176,28 @@ pub fn max<T: Clone + Ord>(xs: &[T]) -> R<T> {
     xs.iter().rev().max().cloned().ok_or_else(missing)
 }
 
-pub fn min_by<T: Clone, K: Ord>(xs: &[T], key: impl FnMut(&T) -> R<K>) -> R<T> {
+/// What `f` gives for each item, and the one of these that `better` than those before it leaves; empty fails `Missing`.
+fn best_of<'a, T: 'a, U>(xs: impl Items<'a, T>, f: impl FnMut(&T) -> R<U>, better: impl Fn(&U, &U) -> bool) -> R<U> {
+    let mut all = xs.each().map(f);
+    let first = all.next().ok_or_else(missing)??;
+    all.try_fold(first, |best, one| one.map(|one| if better(&one, &best) { one } else { best }))
+}
+
+/// `xs.map(f).min()`.
+pub fn least_of<'a, T: 'a, U: Ord>(xs: impl Items<'a, T>, f: impl FnMut(&T) -> R<U>) -> R<U> {
+    best_of(xs, f, |one, best| one < best)
+}
+
+/// `xs.map(f).max()`: the earliest of equal ones.
+pub fn greatest_of<'a, T: 'a, U: Ord>(xs: impl Items<'a, T>, f: impl FnMut(&T) -> R<U>) -> R<U> {
+    best_of(xs, f, |one, best| one > best)
+}
+
+pub fn min_by<'a, T: Clone + 'a, K: Ord>(xs: impl Items<'a, T>, key: impl FnMut(&T) -> R<K>) -> R<T> {
     best_by(xs, key, true)
 }
 
-pub fn max_by<T: Clone, K: Ord>(xs: &[T], key: impl FnMut(&T) -> R<K>) -> R<T> {
+pub fn max_by<'a, T: Clone + 'a, K: Ord>(xs: impl Items<'a, T>, key: impl FnMut(&T) -> R<K>) -> R<T> {
     best_by(xs, key, false)
 }
 
@@ -172,7 +229,7 @@ pub fn reversed<T: Clone>(xs: &[T]) -> Vec<T> {
 
 fn count_arg(n: Int, op: &str) -> R<usize> {
     if n < 0 {
-        return Err(stop("E-TYPE-ARITY", format!("`{op}` takes one Int, at least 0")));
+        return Err(stop("E-CLAIM", format!("`{op}` takes one Int, at least 0")));
     }
     Ok(usize::try_from(n).unwrap_or(usize::MAX))
 }

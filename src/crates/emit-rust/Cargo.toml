@@ -12,7 +12,7 @@ spec-lang-syntax.workspace = true
 spec-lang-diag.workspace = true
 spec-lang-lir.workspace = true
 spec-lang-emit.workspace = true
-syn = { version = "3", default-features = false, features = ["full", "parsing", "printing"] }
+syn = { version = "3", default-features = false, features = ["full", "parsing", "printing", "visit"] }
 proc-macro2 = { version = "1", default-features = false, features = ["span-locations"] }
 prettyplease = { version = "0.3", features = ["verbatim"] }
 

@@ -1,0 +1,5 @@
+use storage.layout;
+
+type Known[T] = T where self == self;
+
+layout Slot(port: Known[u16]); //~ E-LAYOUT

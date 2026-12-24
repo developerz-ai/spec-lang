@@ -1,0 +1,3 @@
+// `|` and `where` are of types and patterns.
+fn either(a: Bool, b: Bool) -> Bool = a | b; //~ E-TYPE-MISMATCH
+fn above(a: Int) -> Int = a where a > 1; //~ E-TYPE-MISMATCH

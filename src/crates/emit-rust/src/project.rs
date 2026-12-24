@@ -8,11 +8,12 @@ use crate::names::{bare, ident};
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use spec_lang_diag::Diag;
 use spec_lang_emit::marks::Lines;
-use spec_lang_emit::{AppModel, Project, Runtimes, provenance};
+use spec_lang_emit::{Project, Runtimes, provenance};
 use spec_lang_ir::{FnId, ModuleId, RuleId, TypeId};
 use spec_lang_lir::facts::Callee;
 use spec_lang_lir::{Field, LTy, Lir, OutFile, TypeDef};
 use std::collections::{BTreeMap, BTreeSet};
+use syn::visit::{self, Visit};
 
 /// The runtime that every program needs: a module of one program's, a crate of a batch's.
 const RUNTIME: &[(&str, &str)] = &[
@@ -41,6 +42,8 @@ const RUNTIME: &[(&str, &str)] = &[
 const FAMILIES: &[(&str, &str)] = &[
     ("ahead", include_str!("../runtime/rt/ahead.rs")),
     ("array", include_str!("../runtime/rt/array.rs")),
+    ("asks", include_str!("../runtime/rt/asks.rs")),
+    ("atomic", include_str!("../runtime/rt/atomic.rs")),
     ("bytes", include_str!("../runtime/rt/bytes.rs")),
     ("chance", include_str!("../runtime/rt/chance.rs")),
     ("choice", include_str!("../runtime/rt/choice.rs")),
@@ -48,6 +51,7 @@ const FAMILIES: &[(&str, &str)] = &[
     ("date", include_str!("../runtime/rt/date.rs")),
     ("decimal", include_str!("../runtime/rt/decimal.rs")),
     ("draw_amount", include_str!("../runtime/rt/draw_amount.rs")),
+    ("draw_bytes", include_str!("../runtime/rt/draw_bytes.rs")),
     ("draw_date", include_str!("../runtime/rt/draw_date.rs")),
     ("draw_float", include_str!("../runtime/rt/draw_float.rs")),
     ("draw_text", include_str!("../runtime/rt/draw_text.rs")),
@@ -129,11 +133,15 @@ const IMPORTS: &[(&str, &[&str])] = &[
     (
         "crate::rt::app",
         &[
+            "Answers",
             "App",
             "AppParam",
+            "Asked",
             "Decl",
+            "ErrorInfo",
             "Extern",
             "Func",
+            "Hidden",
             "Note",
             "NoteArg",
             "NoteValue",
@@ -259,6 +267,8 @@ fn broken(path: &str, why: impl std::fmt::Display) -> Diag {
 pub struct Printed {
     pub project: Project,
     lines: Vec<(String, Vec<Lines>)>,
+    /// How complex its most complex type is.
+    complexity: usize,
     /// When the runtime is among them, `src/rt/`: the families it has though no file may name them.
     own_runtime: Option<&'static [&'static str]>,
 }
@@ -285,6 +295,7 @@ impl Printed {
             let near: String = line.chars().skip(at.column.saturating_sub(120)).take(240).collect();
             broken(path, format!("which does not parse: {e} at {}:{}: {near}", at.line, at.column))
         })?;
+        self.complexity = self.complexity.max(complexity(&file));
         let text = spaced(&prettyplease::unparse(&file));
         let lines = taken.place(&text).map_err(|why| broken(path, why))?;
         self.lines.push((path.to_string(), lines));
@@ -482,9 +493,42 @@ fn recurses(cx: &Cx<'_>) -> bool {
     fns.chain(rules).any(|c| cx.facts.is_recursive(c))
 }
 
-/// `clippy.toml`, for a program with a function wider, or a sum or a call larger, than clippy lets pass: its author
-/// chose so.
-fn limits(cx: &Cx<'_>) -> Option<String> {
+/// How complex the most complex type of the file is, as clippy counts: ten for each type that is not a reference, times
+/// how deep it stands.
+fn complexity(file: &syn::File) -> usize {
+    #[derive(Default)]
+    struct Count {
+        deep: usize,
+        score: usize,
+        most: usize,
+    }
+    impl<'ast> Visit<'ast> for Count {
+        fn visit_type(&mut self, ty: &'ast syn::Type) {
+            let (each, step) = match ty {
+                syn::Type::Reference(_) | syn::Type::Ptr(_) | syn::Type::Infer(_) => (1, 0),
+                syn::Type::Path(_) | syn::Type::Slice(_) | syn::Type::Tuple(_) | syn::Type::Array(_) => (10, 1),
+                syn::Type::FnPtr(_) => (50, 1),
+                syn::Type::TraitObject(_) => (20, 1),
+                _ => (0, 0),
+            };
+            let is_whole = self.score == 0;
+            self.score += if step == 0 { each } else { each * (self.deep + 1) };
+            self.deep += step;
+            visit::visit_type(self, ty);
+            self.deep -= step;
+            if is_whole {
+                self.most = self.most.max(std::mem::take(&mut self.score));
+            }
+        }
+    }
+    let mut count = Count::default();
+    count.visit_file(file);
+    count.most
+}
+
+/// `clippy.toml`, for a program with a function wider, a sum or a call larger, or a type more complex, than clippy lets
+/// pass: its author chose so.
+fn limits(cx: &Cx<'_>, complexity: usize) -> Option<String> {
     let made = |fields: &[Field]| {
         if needs_new(cx, fields) { fields.len() + usize::from(new_m(cx, fields)) } else { 0 }
     };
@@ -508,6 +552,10 @@ fn limits(cx: &Cx<'_>) -> Option<String> {
         out.push_str("# No variant of the program's types, its calls and its results takes more bytes.\n");
         out.push_str(&format!("enum-variant-size-threshold = {largest}\n"));
     }
+    if complexity > 250 {
+        out.push_str("# No type that is written out in the program is more complex.\n");
+        out.push_str(&format!("type-complexity-threshold = {complexity}\n"));
+    }
     (!out.is_empty()).then_some(out)
 }
 
@@ -519,7 +567,7 @@ pub fn tests(lir: &Lir) -> Result<Vec<OutFile>, Vec<Diag>> {
         .text("Cargo.toml", cargo_toml("spec-program", &[("checks", "src/bin/checks.rs")], false, "debug = false"));
     out.project.text("src/bin/checks.rs", checks_main("program", cx.lir.has_labels()));
     out.project.script("bin/test", TEST_SCRIPT);
-    limits(&cx).into_iter().for_each(|text| out.project.text("clippy.toml", text));
+    limits(&cx, out.complexity).into_iter().for_each(|text| out.project.text("clippy.toml", text));
     out.finish()
 }
 
@@ -558,9 +606,15 @@ pub fn app(lir: &Lir, name: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
     };
     let mut cx = Cx::new(lir, Mode::App);
     let libs = Runtimes::of(lir, &cx.facts, manifest, "rust")?;
-    let model = AppModel::of(lir, &cx.facts, manifest)?;
-    libs.takes(lir, &cx.facts, manifest, &model)?;
+    let model = libs.model(lir, &cx.facts, manifest)?;
+    // Whoever answers with an error says its data too.
+    let said = model.answers.iter().flat_map(|a| &a.errors).filter(|e| !e.data.is_empty());
+    cx.errors.extend(said.map(|e| e.name.clone()));
     let waits = model.waits.is_some();
+    if let Some(waits) = &model.waits {
+        cx.asks.clone_from(&waits.asks);
+        cx.errors.extend(waits.journal.errors.iter().map(|e| e.name.clone()));
+    }
     let exe = &libs.executable;
     if exe == "checks" {
         let why = format!("app {name}: an executable named `checks`, as the one that runs the program's checks is");
@@ -616,7 +670,7 @@ pub fn app(lir: &Lir, name: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
         .text("Cargo.toml", cargo_toml(&package(exe), &bins, !builds.is_empty(), "codegen-units = 1\nlto = \"fat\""));
     project.script("bin/test", TEST_SCRIPT);
     project.script("bin/check", CHECK_SCRIPT);
-    limits(&cx).into_iter().for_each(|text| project.text("clippy.toml", text));
+    limits(&cx, out.complexity).into_iter().for_each(|text| project.text("clippy.toml", text));
     project.script("bin/build", BUILD_SCRIPT);
     out.finish()
 }

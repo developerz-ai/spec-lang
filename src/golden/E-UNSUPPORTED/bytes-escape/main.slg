@@ -1,2 +1,0 @@
-const escape: Bytes = b"a\q"; //~ E-UNSUPPORTED
-const half: Bytes = b"\x4"; //~ E-UNSUPPORTED

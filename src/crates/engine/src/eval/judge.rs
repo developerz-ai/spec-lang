@@ -56,7 +56,7 @@ impl Interp<'_> {
                 let v = self.method(r.clone(), name, args, e)?;
                 // Where they come out the other way, they went through all items.
                 let stopped = matches!((&**name, &v), ("all", Value::Bool(false)) | ("any", Value::Bool(true)));
-                if stopped && let Some(item) = self.items(r, e.span)?.into_iter().nth(self.stopped) {
+                if stopped && let Some(item) = self.items(r, e.span)?.nth(self.stopped) {
                     seen.push(Seen { part: e.span, was: Was::Item { item: (recv.span, item), holds: *name == "any" } });
                 }
                 v

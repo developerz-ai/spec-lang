@@ -44,7 +44,7 @@ impl Interp<'_> {
     fn exec_kind(&mut self, env: &mut Env, s: &Stmt) -> Halted<Flow> {
         match &s.kind {
             StmtKind::Let { name, ty, value, .. } => {
-                let v = self.eval(env, value)?;
+                let v = self.eval_often(env, value)?;
                 if let Some(ty) = ty.as_ref().map(|t| env.ty(t))
                     && let Some(reason) = self.conform(&v, &ty, self.labels.at(s.span))?
                 {
@@ -58,7 +58,7 @@ impl Interp<'_> {
                 env.push(*name, v);
             }
             StmtKind::Assign { place, value } => {
-                let v = self.eval(env, value)?;
+                let v = self.eval_often(env, value)?;
                 let keys = self.keys(env, place)?;
                 self.ask_write(place, &keys, None)?;
                 self.may_write(place, &keys, Some(&v), None)?;
@@ -80,11 +80,11 @@ impl Interp<'_> {
             StmtKind::MemberCall { .. } => return Err(Halt::unsupported(s.span, s.kind.form())),
             StmtKind::Match { scrutinee, arms } => return self.match_stmt(env, scrutinee, arms),
             StmtKind::Expr(e) => {
-                self.eval(env, e)?;
+                self.eval_often(env, e)?;
             }
             StmtKind::Return(v) => {
                 let v = match v {
-                    Some(e) => self.eval(env, e)?,
+                    Some(e) => self.eval_often(env, e)?,
                     None => Value::Unit,
                 };
                 return Ok(Flow::Return(v));
@@ -98,7 +98,7 @@ impl Interp<'_> {
                 }
             }
             StmtKind::For { var, iter, body } => {
-                let it = self.eval(env, iter)?;
+                let it = self.eval_often(env, iter)?;
                 let items = self.items(it, iter.span)?;
                 for x in items {
                     let mark = env.mark();
@@ -128,7 +128,7 @@ impl Interp<'_> {
             },
             StmtKind::If { cond, then, els } => {
                 let mark = env.mark();
-                let holds = self.eval(env, cond)?;
+                let holds = self.eval_often(env, cond)?;
                 self.went(cond.span, &holds);
                 self.decides("if", cond.span, &holds);
                 let flow = match holds {
@@ -167,30 +167,6 @@ impl Interp<'_> {
             env.truncate(mark);
         }
         Err(runtime(scrutinee.span, format!("no arm matches {}", self.told(scrutinee.span, &v))))
-    }
-
-    /// The elements a `for` visits, computed once before the loop.
-    pub(crate) fn items(&self, v: Value, span: spec_lang_syntax::Span) -> Halted<Vec<Value>> {
-        match v {
-            Value::List(xs) | Value::Array(xs) => Ok(Rc::unwrap_or_clone(xs)),
-            Value::Set(xs) => Ok(xs.iter().cloned().collect()),
-            Value::Range(r) => {
-                let (Value::Int(lo), Value::Int(hi)) = (&r.lo, &r.hi) else {
-                    return Err(Halt::unsupported(span, "the elements of a range that is not of Int"));
-                };
-                let (lo, end) = (*lo, if r.inclusive { *hi } else { hi - 1 });
-                if end.saturating_sub(lo) > 10_000_000 {
-                    return Err(runtime(span, "a range of more than ten million numbers"));
-                }
-                Ok((lo..=end).map(Value::Int).collect())
-            }
-            other => Err(Diag::error(
-                "E-TYPE-MISMATCH",
-                span,
-                format!("`for` needs a List, Set or range, found {}", show(self.prog, &other)),
-            )
-            .into()),
-        }
     }
 
     /// A test step `subject -> value;` or `subject -> fail E;`.

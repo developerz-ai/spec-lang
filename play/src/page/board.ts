@@ -1,8 +1,9 @@
 // A program and what its checks found: the editor, the stage, and everything that moves between the two. The playground
 // is one board with a page around it; the site puts one in its front page and in every lesson.
 
+import type { Breaks } from "../engine/breaks.ts";
 import type { Checker } from "../engine/checker.ts";
-import type { Break, Edit, Replay, Source } from "../engine/protocol.ts";
+import type { Edit, Replay, Source } from "../engine/protocol.ts";
 import { annotate } from "./annotate.ts";
 import { h } from "./dom.ts";
 import { Editor } from "./editor.ts";
@@ -30,6 +31,8 @@ export type Listener = {
   say(message: string): void;
   /** Once for each edit that got an answer before the next one. */
   answered?(answer: Answer): void;
+  /** Every check of an edited program is known: after its answer, which can come when some still run. */
+  finished?(results: Results): void;
 };
 
 export type Program = {
@@ -58,8 +61,9 @@ export class Board {
   /** The page is making this edit, not the reader. */
   #making = false;
   #patience: ReturnType<typeof setTimeout> | undefined;
-  /** The wrong edits of a program, how many were made, the one that is in, and the program before it. */
-  #breaks: { list: Break[]; made: number; now: Broke | null; before: Source[] } | null = null;
+  /** The wrong edits of a program, the one that is in, and the program before it. */
+  #breaks: { edits: Breaks; now: Broke | null; before: Source[] } | null = null;
+  #isBreaking = false;
   #actions: Actions = {
     moment: (index) => this.#moment(index),
     fix: (fix) => this.#edit(fix.edits),
@@ -192,7 +196,7 @@ export class Board {
       tour: same?.tour ?? null,
       moment: this.#view?.moment ?? 0,
       broke: this.#breaks?.now ?? null,
-      invite: this.#breaks ? null : this.#invite(),
+      invite: this.#breaks?.now ? null : this.#invite(),
       found: same?.found ?? (bad && since > 0 ? performance.now() - since : null),
     };
     // Until it is known what to say, what was on the stage stays, greyed.
@@ -213,6 +217,7 @@ export class Board {
       performance.measure("play:first-broken", { start: since });
       answered("broken");
     } else if (reads && !bad && results.finished) answered("held");
+    if (what === "finished") this.#listener.finished?.(results);
   }
 
   // The stage.
@@ -320,24 +325,36 @@ export class Board {
 
   // Breaking it.
 
+  /** Make a wrong edit that a check notices, another one with each press. */
   async breakIt(): Promise<void> {
-    const checker = await this.#ready.promise;
-    if (this.#breaks) {
-      this.#restore(this.#breaks.before);
-    } else {
+    if (this.#isBreaking) return;
+    this.#isBreaking = true;
+    try {
+      await this.#breakNext(await this.#ready.promise);
+    } finally {
+      this.#isBreaking = false;
+    }
+  }
+
+  async #breakNext(checker: Checker): Promise<void> {
+    const isFirst = !this.#breaks;
+    if (!this.#breaks) {
       if (this.#view?.results.verdicts.some(broken))
         return this.#listener.say("It is broken already. Mend it, then see who notices the next break.");
       const before = copy(this.#files);
-      const list = (await checker.breaks()) ?? [];
-      if (list.length === 0) return this.#listener.say("There is nothing here to break: no rule and no function that loads.");
-      const first = list.findIndex((b) => b.does === this.#program.breakFirst);
-      if (first > 0) list.unshift(...list.splice(first, 1));
-      this.#breaks = { list, made: 0, now: null, before };
+      const edits = await checker.breaks();
+      // The reader has changed the program meanwhile.
+      if (!edits) return;
+      this.#breaks = { edits, now: null, before };
     }
     const breaks = this.#breaks;
-    const next = breaks.list[breaks.made++ % breaks.list.length];
+    // The button names its edit, and does that one, as long as it is there to be pressed.
+    const isNamed = isFirst || (!breaks.now && this.#invite() !== null);
+    const next = await breaks.edits.next(isNamed ? this.#program.breakFirst : undefined);
+    if (next === undefined) return;
     const edit = next?.edits[0];
-    if (!next || !edit) return;
+    if (!next || !edit) return this.#listener.say(nothingToBreak(breaks.edits.unseen));
+    if (breaks.now) this.#restore(breaks.before);
     const { file, from, to } = edit.place;
     const was = breaks.before.find((f) => f.path === file)?.text.slice(from, to) ?? "";
     breaks.now = { does: next.does, was, place: { file, from, to: from + edit.text.length } };
@@ -348,9 +365,9 @@ export class Board {
   }
 
   putBack(): void {
-    if (!this.#breaks) return;
+    if (!this.#breaks?.now) return;
     this.#restore(this.#breaks.before);
-    this.#breaks = null;
+    this.#breaks.now = null;
     this.#editedAt = performance.now();
     this.#check();
   }
@@ -361,6 +378,12 @@ export class Board {
     this.#showFile(this.#active);
     this.editor.element.scrollTop = top;
   }
+}
+
+function nothingToBreak(unseen: number): string {
+  return unseen > 0
+    ? `No check notices ${unseen === 1 ? "the one small wrong edit" : `any of the ${unseen} small wrong edits`} this program loads with.`
+    : "There is nothing here to break: no rule and no function that loads.";
 }
 
 export function inviteIn(file: Source, { does, text }: { does: string; text: string }): Invite | null {

@@ -203,16 +203,16 @@ impl Site<'_, '_> {
         let p = f.p;
         let mut rows: Vec<(String, String)> = Vec::new();
         let code = |s: &str| format!("<code>{}</code>", h(s));
+        for t in p.triggers(f.decls[i].r) {
+            let text = match t {
+                Trigger::Event { event, .. } => f.short_of(DeclRef::Event(*event)),
+                Trigger::Word { word, .. } => word.to_string(),
+            };
+            rows.push(("@on".to_string(), code(&text)));
+        }
         match f.decls[i].r {
             DeclRef::Rule(id) => {
                 let r = p.rule(id);
-                for t in &r.triggers {
-                    let text = match t {
-                        Trigger::Event { event, .. } => f.short_of(DeclRef::Event(*event)),
-                        Trigger::Word { word, .. } => word.to_string(),
-                    };
-                    rows.push(("@on".to_string(), code(&text)));
-                }
                 if !r.uses.is_empty() {
                     rows.push(("@uses".to_string(), code(&r.uses.join(", "))));
                 }

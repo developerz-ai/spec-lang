@@ -180,7 +180,7 @@ impl Follow<'_> {
                 self.expr(value);
                 self.place(place, None);
             }
-            StmtKind::Mutate { place, op, args } => {
+            StmtKind::Mutate { place, op, args, .. } => {
                 args.iter().for_each(|a| self.expr(a));
                 self.place(place, Some((*op, args)));
             }

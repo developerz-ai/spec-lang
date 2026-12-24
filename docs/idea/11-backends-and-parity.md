@@ -210,7 +210,7 @@ fn shifted(crc: Int) -> Int =
   if crc >= 32_768 then ((crc * 2) mod 65_536) bxor 0x1021 else crc * 2;
 
 fn crc16_model(data: Text) -> Int =
-  data.bytes.fold(0, (crc, byte) => (0..<8).fold(crc bxor byte * 256, (c, _) => shifted(c)));
+  data.bytes.list.fold(0, (crc, byte) => (0..<8).fold(crc bxor byte.int * 256, (c, _) => shifted(c)));
 
 law crc_matches_model(data: Text) = crc16(data) == crc16_model(data);
 ```

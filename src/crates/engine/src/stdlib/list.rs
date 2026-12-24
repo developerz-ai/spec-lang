@@ -3,10 +3,12 @@
 use super::wrong_args;
 use crate::display::show;
 use crate::error::{Halt, Halted};
+use crate::eval::runtime;
 use crate::interp::Interp;
 use crate::value::Value;
 use spec_lang_diag::Diag;
 use spec_lang_syntax::Span;
+use spec_lang_world::room;
 
 pub(super) fn list_prop(xs: &[Value], name: &str) -> Halted<Option<Value>> {
     Ok(match name {
@@ -39,6 +41,8 @@ impl Interp<'_> {
                         }
                     }
                 }
+                let size = room::joined(parts.len(), parts.iter().map(|t| t.len()).sum(), sep);
+                room::cost(size, true).map_err(|why| runtime(span, why))?;
                 Value::text(&parts.join(sep))
             }
             _ => return Err(wrong_args(span, name, "one Text")),

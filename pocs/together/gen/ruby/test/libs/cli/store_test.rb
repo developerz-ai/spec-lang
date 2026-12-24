@@ -28,9 +28,10 @@ module Libs
           refute_match(/[ \t]/, bytes.gsub(/"(?:[^"\\]|\\.)*"/, ""))
         end
 
-        def test_a_store_with_another_version_or_another_key_is_malformed
+        def test_a_store_of_a_later_format_says_so_and_one_with_another_key_is_malformed
           bytes = schema.encode(schema.initial)
-          assert_raises(Malformed) { schema.decode(bytes.sub('"version":1', '"version":2')) }
+          assert_raises(OtherFormat) { schema.decode(bytes.sub('"version":1', '"version":2')) }
+          assert_raises(Malformed) { schema.decode(bytes.sub('"version":1', '"version":0')) }
           assert_raises(Malformed) { schema.decode(bytes.sub("}\n", ",\"extra\":1}\n")) }
           assert_raises(Malformed) { schema.decode("[]\n") }
         end
@@ -45,8 +46,8 @@ module Libs
         end
 
         def test_an_int_past_two_to_the_53_is_too_large_to_keep
-          assert_equal "9007199254740992", Codec.integer(2**53)
-          assert_raises(TooLarge) { Codec.integer((2**53) + 1) }
+          assert_equal "9007199254740992", Codec.encode(Spec::Type::INT, 2**53, +"")
+          assert_raises(TooLarge) { Codec.encode(Spec::Type::INT, (2**53) + 1, +"") }
           assert_raises(Malformed) { Codec.decode(Spec::Type::INT, (2**53) + 1) }
           assert_raises(Malformed) { Codec.decode(Spec::Type::INT, JsonReader.parse("1e0")) }
         end

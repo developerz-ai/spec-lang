@@ -2,6 +2,7 @@
 #include "sheet/formula.hpp"
 
 #include "program/machine.hpp"
+#include "rt/bytes.hpp"
 
 namespace slg_program::sheet::formula {
 
@@ -492,10 +493,12 @@ rt::Option<bool> truth_named(const rt::Text& typed) {
 
 // the characters a name is made of, without the `$` that only a reference has
 // fn sheet.formula.in_name (sheet/formula.slg:88)
-bool in_name(rt::Int code) {
-  return ((((97_i <= code && code <= 122_i) || (65_i <= code && code <= 90_i)) || (48_i <= code && code <= 57_i)) ||
-          code == 95_i) ||
-         code == 46_i;
+bool in_name(std::uint8_t code) {
+  return ((((std::uint8_t{97} <= code && code <= std::uint8_t{122}) ||
+            (std::uint8_t{65} <= code && code <= std::uint8_t{90})) ||
+           (std::uint8_t{48} <= code && code <= std::uint8_t{57})) ||
+          code == std::uint8_t{95}) ||
+         code == std::uint8_t{46};
 }
 
 // a name nobody gave a meaning: neither a cell nor a truth value
@@ -507,11 +510,14 @@ bool is_name(const rt::Text& typed) {
     const auto right_2 = 100_i;
     if (!(right <= right_2)) return false;
     return true;
-  }() && rt::all(rt::bytes(typed), [&](rt::Int it) { return slg_program::sheet::formula::in_name(it); }) &&
+  }() &&
+                      rt::all(rt::map(rt::list(rt::to_bytes(typed)),
+                                      [](rt::Int n) { return rt::to_word<std::uint8_t>(n); }),
+                              [&](std::uint8_t it) { return slg_program::sheet::formula::in_name(it); }) &&
                       ![&]() -> bool {
-    const auto right = rt::at(rt::bytes(typed), 0_i);
-    if (!(48_i <= right)) return false;
-    const auto right_2 = 57_i;
+    const auto right = rt::to_word<std::uint8_t>(rt::at(rt::to_bytes(typed), 0_i));
+    if (!(std::uint8_t{48} <= right)) return false;
+    const auto right_2 = std::uint8_t{57};
     if (!(right <= right_2)) return false;
     return true;
   }() && !rt::starts_with(typed, "."s) &&

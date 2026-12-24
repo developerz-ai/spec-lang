@@ -1,0 +1,236 @@
+// Programs nobody would write, asked of every side (src/README.md, "Generated programs"). Usage: src/bin/hunt --help.
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { endAll } from "../corpus/process.ts";
+import { TARGETS } from "../corpus/target.ts";
+import { Tree } from "../gate/inputs.ts";
+import { toolchain } from "../gate/toolchain.ts";
+import { CACHE, CHANGED, changed, EDIT, edits, JOBS, kept, renamer } from "./change.ts";
+import { front, layout } from "./front.ts";
+import { mended } from "./mend.ts";
+import { parted } from "./modules.ts";
+import { program } from "./program.ts";
+import { shrink } from "./shrink.ts";
+import { type Answer, type Finding, Sides, WORK } from "./sides.ts";
+import { isList, type Node, render } from "./tree.ts";
+import { VERBS, verbs } from "./verbs.ts";
+
+const HELP = `Usage: src/bin/hunt [--seed N] [--programs N] [--texts N] [--target ${Object.keys(TARGETS).join("|")}]... [--sample N]
+
+Makes whole programs from a seed and compares what the engine, the LIR evaluator and the printed code of each named
+target say of them. A program that \`fmt\` has laid out, whose names are others, whose declarations stand in another
+order or in two modules, or that is asked about with a warm cache or with many jobs has to say the same, and what
+\`edit\` breaks it names. The commands that read a program answer, and \`prove\` and \`diff\` say nothing that a run denies.
+What differs is cut to the smallest program that shows it. Texts that are nearly programs go to every command, the
+language server and the tools of a model: each answers, whatever a text holds.
+
+  --seed N      which programs and texts (default 0); the same number makes the same ones
+  --programs N  how many programs (default 300)
+  --only I      program I of the seed alone, and no texts
+  --texts N     how many texts, beside those of a size nobody writes (default 0, and none of either)
+  --target T    also ask this printer (repeatable; default: none)
+  --sample N    how many of the programs a printer is asked about (default 50)
+  --show        print the program of --only as the checker takes it, and ask nothing else
+  --whole       show what was found as it was made, without cutting it down
+  --jobs N      processes at once (default 2)
+
+What is found is kept in tmp/hunt/found/. SPEC_LANG=<binary> asks that binary.
+Exit 0 when nothing was found, 1 otherwise, 2 on usage.`;
+
+/** One in so many programs is asked again after changes that must not matter, and one by the other commands: ten runs each. */
+const EVERY = 4;
+
+/** How long one finding is cut down at most: a small program now says more than the smallest one in an hour. */
+const CUTTING_MS = 180_000;
+
+/** Rounds of cutting out what the checker refuses, before a program is given up. */
+const MENDS = 12;
+
+type Made = { index: number; tree: Node; bounded?: boolean };
+type Found = Made & { finding: Finding };
+
+/** A program as a printer gets it: every second one with names that are words of the languages, one in four in two modules. */
+function told({ index, tree }: Made, seed: number): string {
+  if (index % 2 === 1) return renamer(seed)(render(tree));
+  return index % 4 === 2 && isList(tree) ? parted(tree.items.map(render)) : render(tree);
+}
+
+/** `changes`: with those that must not matter. `reads`: by the other commands. */
+type Ask = { seed: number; changes: boolean; reads: boolean };
+const asks = (seed: number, index: number): Ask => ({ seed, changes: index % EVERY === 0, reads: index % EVERY === 1 });
+
+/** What all sides say of a program, or the one that said `known`; `refused` when it is none. */
+async function look(sides: Sides, tree: Node, { seed, changes, reads }: Ask, known?: Finding): Promise<Answer> {
+  const isAsked = (side: string): boolean => known === undefined || known.side === side;
+  const answer = await sides.written(render(tree), async (path): Promise<Answer> => {
+    const engine = await sides.engine(path);
+    if (engine.checks === undefined || engine.finding !== undefined) return engine;
+    const lir = isAsked("lir") ? await sides.lir(path, engine.checks) : undefined;
+    return { ...engine, finding: lir ?? (isAsked("fmt") ? await layout(sides, path, engine) : undefined) };
+  });
+  if (answer.refused !== undefined || answer.finding !== undefined) return answer;
+  if (reads && isAsked(VERBS)) return { ...answer, finding: await verbs(sides, tree, answer) };
+  if (!changes) return answer;
+  const more: [string, () => Promise<Finding | undefined>][] = [
+    [JOBS, () => sides.written(render(tree), (path) => sides.atOnce(path, answer.checks))],
+    [CHANGED, () => changed(sides, tree, seed, known?.kind)],
+    [EDIT, () => edits(sides, tree, seed)],
+    [CACHE, () => kept(sides, tree, seed)],
+  ];
+  for (const [side, ask] of more) {
+    const finding = isAsked(side) ? await ask() : undefined;
+    if (finding !== undefined) return { ...answer, finding };
+  }
+  return answer;
+}
+
+/** A program of the seed that the checker takes, or what the engine did wrong on the way. */
+async function sound(sides: Sides, tree: Node, ask: Ask): Promise<{ tree: Node; finding?: Finding; bounded?: boolean } | undefined> {
+  let now: Node | undefined = tree;
+  for (let round = 0; round < MENDS && now !== undefined; round++) {
+    const at: Node = now;
+    const answer = await look(sides, at, ask);
+    if (answer.refused === undefined) return { tree: at, finding: answer.finding, bounded: answer.bounded };
+    now = mended(at, answer.refused, round >= MENDS / 2);
+  }
+  return undefined;
+}
+
+const same = (a: Finding, b: Finding | undefined): boolean => a.side === b?.side && a.kind === b.kind;
+
+/** The smallest program that shows the same. */
+function smallest(sides: Sides, ask: Ask, { index, tree, finding }: Found): Promise<Node> {
+  const here = (some: Node[]) => Promise.all(some.map(async (n) => same(finding, (await look(sides, n, ask, finding)).finding)));
+  const began = performance.now();
+  const late = () => performance.now() - began > CUTTING_MS;
+  if (!(finding.side in TARGETS)) return shrink(tree, here, sides.slots * 4, late);
+  const text = (n: Node) => told({ index, tree: n }, ask.seed);
+  const there = async (some: Node[]): Promise<boolean[]> => {
+    const taken = await Promise.all(some.map((n) => sides.written(text(n), async (p) => (await sides.engine(p)).checks !== undefined)));
+    const asked = some.filter((_, i) => taken[i]);
+    const said = asked.length === 0 ? [] : await sides.target(finding.side, asked.map(text));
+    return some.map((n) => same(finding, said[asked.indexOf(n)]));
+  };
+  return shrink(tree, there, 40, late);
+}
+
+function keep(name: string, bytes: string | Uint8Array): string {
+  mkdirSync(join(WORK, "found"), { recursive: true });
+  writeFileSync(join(WORK, "found", name), bytes);
+  return `tmp/hunt/found/${name}`;
+}
+
+const indented = (text: string, lines: number): string =>
+  text
+    .split("\n")
+    .slice(0, lines)
+    .map((l) => `   ${l.slice(0, 240)}`)
+    .join("\n");
+
+/** Says each kind of finding once, with the smallest program that shows it. */
+async function report(sides: Sides, seed: number, found: Found[], whole: boolean): Promise<number> {
+  const kinds = new Map<string, Found[]>();
+  for (const f of found.sort((a, b) => a.index - b.index)) kinds.set(f.finding.kind, [...(kinds.get(f.finding.kind) ?? []), f]);
+  for (const [kind, all] of kinds) {
+    const least = all.reduce((a, b) => (render(a.tree).length <= render(b.tree).length ? a : b));
+    const { side, said } = least.finding;
+    const name = `${side}_${seed}_${least.index}`;
+    const text = (tree: Node) => (side in TARGETS ? told({ ...least, tree }, seed) : render(tree));
+    const path = keep(`${name}_whole.slg`, text(least.tree));
+    console.log(`\n== ${side}: ${kind}\n   ${all.length} programs, this one from --seed ${seed} --only ${least.index} (${path})`);
+    console.log(indented(said, 12));
+    if (whole) continue;
+    const small = text(await smallest(sides, asks(seed, least.index), least));
+    keep(`${name}.slg`, small);
+    console.log(small);
+  }
+  return kinds.size;
+}
+
+async function main(): Promise<number> {
+  const { values } = parseArgs({
+    options: {
+      help: { type: "boolean", short: "h" },
+      seed: { type: "string", default: "0" },
+      programs: { type: "string", default: "300" },
+      only: { type: "string" },
+      texts: { type: "string", default: "0" },
+      target: { type: "string", multiple: true, default: [] },
+      sample: { type: "string", default: "50" },
+      show: { type: "boolean", default: false },
+      whole: { type: "boolean", default: false },
+      jobs: { type: "string", default: "2" },
+    },
+  });
+  if (values.help) {
+    console.log(HELP);
+    return 0;
+  }
+  const numbers = [values.seed, values.programs, values.sample, values.jobs, values.texts, values.only ?? "0"].map(Number);
+  const [seed = 0, count = 0, sample = 0, jobs = 0, texts = 0, only = 0] = numbers;
+  if (!numbers.every((n) => Number.isInteger(n) && n >= 0) || jobs === 0 || values.target.some((t) => !(t in TARGETS))) {
+    console.error(HELP);
+    return 2;
+  }
+  const began = performance.now();
+  const spent = () => `${((performance.now() - began) / 1000).toFixed(0)} s`;
+  const sides = new Sides(await toolchain(new Tree()), WORK, jobs);
+  const indexes = values.only === undefined ? Array.from({ length: count }, (_, i) => i) : [only];
+  if (values.show) {
+    const made = await sound(sides, program(seed, only), { seed, changes: false, reads: false });
+    console.log(made === undefined ? "the checker takes nothing of it" : render(made.tree));
+    return 0;
+  }
+  const found: Found[] = [];
+  const good: Made[] = [];
+  await Promise.all(
+    indexes.map(async (index) => {
+      const made = await sound(sides, program(seed, index), asks(seed, index));
+      if (made?.finding !== undefined) found.push({ index, tree: made.tree, finding: made.finding });
+      else if (made !== undefined) good.push({ index, tree: made.tree, bounded: made.bounded });
+    }),
+  );
+  const taken = good.length + found.length;
+  console.log(`engine, lir and the commands: ${taken} of ${indexes.length} programs taken, ${found.length} with a finding (${spent()})`);
+  let kinds = await report(sides, seed, found, values.whole);
+
+  const chosen = good
+    .filter((m) => m.bounded !== true)
+    .sort((a, b) => a.index - b.index)
+    .slice(0, sample);
+  for (const target of values.target) {
+    const said = await sides.target(
+      target,
+      chosen.map((m) => told(m, seed)),
+    );
+    const wrong = chosen.flatMap((m, i) => {
+      const finding = said[i];
+      return finding === undefined ? [] : [{ ...m, finding }];
+    });
+    console.log(
+      `\n${target}: ${chosen.length} programs asked, ${sides.refused.get(target) ?? 0} refused, ${wrong.length} with a finding (${spent()})`,
+    );
+    kinds += await report(sides, seed, wrong, values.whole);
+  }
+
+  if (texts > 0 && values.only === undefined) {
+    const odd = await front(sides, seed, texts, true);
+    console.log(`\nfront end: ${texts} texts asked, ${odd.length} with a finding (${spent()})`);
+    for (const [i, { text, finding }] of odd.entries()) {
+      const path = keep(`text_${seed}_${i}.slg`, text.bytes);
+      console.log(`\n== ${finding.side}: ${finding.kind}\n   ${text.name} (${path})\n${indented(finding.said, 6)}`);
+      console.log(indented(new TextDecoder().decode(text.bytes), 12));
+    }
+    kinds += odd.length;
+  }
+  console.log(`\n${kinds} kinds of findings in ${spent()}`);
+  return kinds === 0 ? 0 : 1;
+}
+
+for (const signal of ["SIGINT", "SIGTERM"] as const)
+  process.on(signal, () => {
+    endAll();
+    process.exit(130);
+  });
+process.exit(await main());

@@ -8,7 +8,7 @@ use crate::names::{self, ident};
 use crate::undo::{Change, Root, Writes};
 use spec_lang_emit::names::{Unique, pascal};
 use spec_lang_ir::HandlerId;
-use spec_lang_lir::node::{Block, Expr, ExprKind, StmtKind};
+use spec_lang_lir::node::{Block, Expr, ExprKind, PlaceRoot, Stmt, StmtKind};
 use spec_lang_lir::{HandlerOp, LTy, Lir, Param, Pretend, PretendArm, walk};
 
 /// The Rust types of the pretends and of what stands for a handler, by name.
@@ -312,21 +312,36 @@ fn replied(fx: &mut Fx<'_, '_>, arm: &PretendArm, op: &HandlerOp, writes: Option
     lines
 }
 
+/// The part of the state that an arm adds one item to, or takes one from, where that is all it does: it is changed where
+/// it is. An arm that goes on after a write may fail, and then has written nothing.
+fn grown<'p>(fx: &Fx<'_, '_>, p: &'p Pretend, arm: &PretendArm) -> Option<&'p Param> {
+    let ExprKind::Block(b) = &arm.body.kind else { return None };
+    let [Stmt { kind: StmtKind::Mutate { place, op, args, was: None }, .. }] = &b.stmts[..] else { return None };
+    let PlaceRoot::Local(name) = &place.root else { return None };
+    let is_alone = place.path.is_empty() && !args.iter().any(|a| walk::locals(a).read.contains(name));
+    let state = p.state.iter().find(|s| s.name == *name)?;
+    (is_alone && fx.in_place(place, *op).is_some()).then_some(state)
+}
+
 /// An arm of the only pretend there is: each part of its state is read and written by itself.
 fn alone(cx: &mut Cx<'_>, p: &Pretend, arm: &PretendArm, op: &HandlerOp) -> Vec<String> {
     let field = cx.names.handler(p.handler).to_string();
     let own = walk::locals(&arm.body);
     let mut fx = Fx::new(cx, None, true);
+    let root = |s: &Param| Root::Handler { handler: field.clone(), field: ident(&s.name), ty: s.ty.clone() };
+    fx.kept = grown(&fx, p, arm).map(|s| (s.name.clone(), root(s)));
+    let is_kept = fx.kept.is_some();
     let mut lines = Vec::new();
-    for s in p.config.iter().chain(&p.state).filter(|s| own.read.contains(&s.name) || own.written.contains(&s.name)) {
+    let used = |s: &&Param| own.read.contains(&s.name) || own.written.contains(&s.name);
+    let is_copied = |s: &&Param| !is_kept || !own.written.contains(&s.name);
+    for s in p.config.iter().chain(&p.state).filter(used).filter(is_copied) {
         let mt = if own.written.contains(&s.name) { "mut " } else { "" };
         let clone = if fx.cx.copy(&s.ty) { "" } else { ".clone()" };
         lines.push(format!("let {mt}{0} = m.handlers.{field}.{0}{clone};", ident(&s.name)));
     }
     let mut writes = Vec::new();
-    for s in p.state.iter().filter(|s| own.written.contains(&s.name)) {
-        let root = Root::Handler { handler: field.clone(), field: ident(&s.name), ty: s.ty.clone() };
-        let (method, _) = Writes::method(fx.cx, root, Vec::new(), Change::Set);
+    for s in p.state.iter().filter(|s| own.written.contains(&s.name)).filter(is_copied) {
+        let (method, _) = Writes::method(fx.cx, root(s), Vec::new(), Change::Set);
         writes.push(format!("m.{method}({});", ident(&s.name)));
     }
     let writes = (!writes.is_empty()).then(|| writes.join(" "));

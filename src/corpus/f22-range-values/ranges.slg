@@ -91,3 +91,20 @@ test a_range_is_its_list(a: -20..=20, n: 0..=30) = {
   assert (b..<a).size == 0 and (b + 1..=a).list == [];
   assert (a..=b).map(it - a) == (0..=n).list;
 }
+
+const GREATEST: Int = 170141183460469231731687303715884105727;
+const LEAST: Int = -170141183460469231731687303715884105727 - 1;
+
+// Nobody makes a list of the numbers to count them.
+test the_size_of_a_long_range = {
+  assert (1..=1_000_000_000_000).size == 1_000_000_000_000;
+  assert (1..<GREATEST).size == GREATEST - 1 and (LEAST..<-1).size == GREATEST;
+}
+
+test ranges_at_the_ends_of_the_numbers = {
+  assert (0..<LEAST).size == 0 and (0..<LEAST).list == [];
+  assert (LEAST..<LEAST).size == 0 and (LEAST..<LEAST).list == [];
+  assert (LEAST..=LEAST).size == 1 and (LEAST..=LEAST).list == [LEAST];
+  assert (GREATEST..=GREATEST).list == [GREATEST] and (GREATEST..<GREATEST).list == [];
+  assert (GREATEST - 1..=GREATEST).list.size == 2;
+}

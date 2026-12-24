@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { ROOT } from "../lib/files.ts";
 import { locked, repeated } from "./bump.ts";
 import { CHANGELOG, notes, sections } from "./changelog.ts";
+import { middle, tooSlow } from "./compare.ts";
 import { formula, sums } from "./homebrew.ts";
 import { library, linked, page } from "./licenses.ts";
 import { nameOf, packages } from "./npm.ts";
@@ -188,6 +189,18 @@ describe("the licences", () => {
     const html = Array.from({ length: 12 }, (_, i) => `<p>x</p><pre>\n&#34;${i}&#34; &lt;a&gt;</pre>`).join("\n");
     expect(library(html).texts[3]).toBe('\n"3" <a>');
     expect(() => library("<pre>one</pre>")).toThrow("another form");
+  });
+});
+
+describe("what a binary costs", () => {
+  it("is its median, with the least and the most", () => {
+    expect(middle([3, 1, 10])).toBe("3.00 (1.00 to 10.00)");
+  });
+
+  it("is refused above a limit, and when nothing was measured", () => {
+    expect(tooSlow([3, 2, 9], [2, 2, 2], 1.5)).toBeUndefined();
+    expect(tooSlow([10, 9, 11], [2, 2, 2], 1.5)).toBe("5.00 times as long, and 1.5 is the most");
+    expect(tooSlow([], [], 1.5)).toBeDefined();
   });
 });
 

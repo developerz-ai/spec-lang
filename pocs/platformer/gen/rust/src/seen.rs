@@ -670,9 +670,9 @@ fn see_player(v: &crate::hop::model::Player, seen: &mut Seen<Typed>) {
     seen.of.player.push(v.to_owned());
     see_vec3(&v.at, seen);
     see_vec3(&v.vel, seen);
-    see_range_0_6(&v.coyote, seen);
+    see_range_0_6(&Int::from(v.coyote), seen);
     see_option_int(&v.riding, seen);
-    see_range_0_359(&v.yaw, seen);
+    see_range_0_359(&Int::from(v.yaw), seen);
 }
 
 /// A value of `Set[Int]`, and what it holds.
@@ -719,17 +719,17 @@ fn see_pad(v: &crate::hop::model::Pad, seen: &mut Seen<Typed>) {
 /// A value of `Rgb`, and what it holds.
 fn see_rgb(v: &crate::hop::model::Rgb, seen: &mut Seen<Typed>) {
     seen.of.rgb.push(v.to_owned());
-    see_range_0_255(&v.r, seen);
-    see_range_0_255(&v.g, seen);
-    see_range_0_255(&v.b, seen);
+    see_range_0_255(&Int::from(v.r), seen);
+    see_range_0_255(&Int::from(v.g), seen);
+    see_range_0_255(&Int::from(v.b), seen);
 }
 
 /// A value of `Vec3`, and what it holds.
 fn see_vec3(v: &crate::hop::geom::Vec3, seen: &mut Seen<Typed>) {
     seen.of.vec3.push(v.to_owned());
-    see_sub(&v.x, seen);
-    see_sub(&v.y, seen);
-    see_sub(&v.z, seen);
+    see_sub(&Int::from(v.x), seen);
+    see_sub(&Int::from(v.y), seen);
+    see_sub(&Int::from(v.z), seen);
 }
 
 /// A value of `List[Solid]`, and what it holds.
@@ -784,10 +784,10 @@ fn see_crawler(v: &crate::hop::model::Crawler, seen: &mut Seen<Typed>) {
     seen.of.crawler.push(v.to_owned());
     see_int(&v.no, seen);
     see_vec3(&v.at, seen);
-    see_sub(&v.lo, seen);
-    see_sub(&v.hi, seen);
-    see_range_minus1_1(&v.dir, seen);
-    see_range_1_8(&v.speed, seen);
+    see_sub(&Int::from(v.lo), seen);
+    see_sub(&Int::from(v.hi), seen);
+    see_range_minus1_1(&Int::from(v.dir), seen);
+    see_range_1_8(&Int::from(v.speed), seen);
 }
 
 /// A value of `1..=2`, and what it holds.
@@ -821,7 +821,7 @@ fn see_mover(v: &crate::hop::model::Mover, seen: &mut Seen<Typed>) {
     see_int(&v.no, seen);
     see_box(&v.home, seen);
     see_vec3(&v.step, seen);
-    see_range_1_1024(&v.span, seen);
+    see_range_1_1024(&Int::from(v.span), seen);
     see_rgb(&v.color, seen);
 }
 

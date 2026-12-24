@@ -2,9 +2,9 @@
 
 use super::Body;
 use super::say::Why;
-use crate::ElseKind;
 use crate::dim;
 use crate::ty::{Type, erase, holds_float};
+use crate::{ElseKind, Member};
 use spec_lang_diag::Diag;
 use spec_lang_ir::num::{Dim, Word};
 use spec_lang_ir::{
@@ -103,7 +103,7 @@ impl<'p> Body<'_, 'p> {
             K::SetOf(items) => self.set_of(items, goal, e.span),
             K::MapOf(pairs) => self.map(pairs, goal, e.span),
             K::If { cond, then, els } => self.choice(cond, then, els, goal),
-            K::Else { value, fallback, unwrap_option } => self.or_else(e, value, fallback, *unwrap_option, goal),
+            K::Else { value, fallback } => self.or_else(e, value, fallback, goal),
             K::Fail(f) => {
                 self.failure(f);
                 Type::Never
@@ -151,7 +151,7 @@ impl<'p> Body<'_, 'p> {
             K::Lit(Lit::Date(_)) => Type::Date,
             K::Lit(Lit::Url(_)) => Type::Url,
             K::Lit(Lit::Regex(_)) => Type::Regex,
-            K::Quant(..) | K::Atomic { .. } => self.unsupported(e.span, e.kind.form()),
+            K::Atomic { .. } => self.unsupported(e.span, e.kind.form()),
         }
     }
 
@@ -244,7 +244,7 @@ impl<'p> Body<'_, 'p> {
 
     #[inline(never)]
     fn list(&mut self, items: &'p [Expr], goal: Goal<'_, 'p>) -> Type {
-        let (wanted, size) = match goal.map(|(want, _)| self.it.solver.known(want)) {
+        let (wanted, size) = match goal.map(|(want, _)| self.it.solver.so_far(want)) {
             Some(Type::List(t)) => (Some(*t), None),
             // Where an array belongs, as many items as it has are one. An error in its size is said where the size is.
             Some(Type::Array(t, n)) if *n == Type::Size(Size::Is(items.len() as i128)) || *n == Type::Error => {
@@ -278,7 +278,7 @@ impl<'p> Body<'_, 'p> {
     /// `Array(fill: x)`: its place says how many.
     #[inline(never)]
     fn array_fill(&mut self, x: &'p Expr, goal: Goal<'_, 'p>, span: Span) -> Type {
-        match goal.map(|(want, _)| self.it.solver.known(want)) {
+        match goal.map(|(want, _)| self.it.solver.so_far(want)) {
             Some(Type::Array(item, n)) => {
                 self.check(x, &item, Why::Item);
                 Type::Array(item, n)
@@ -815,10 +815,12 @@ impl<'p> Body<'_, 'p> {
 
     // ---- choices ----
 
-    /// `value else fallback`: `unwrap` when a `none` of `value` gives the fallback too.
+    /// `value else fallback`. An item of a collection is a value as it stands there, so a `none` among them is none that
+    /// the fallback is for; any other `none` is.
     #[inline(never)]
-    fn or_else(&mut self, e: &'p Expr, value: &'p Expr, fallback: &'p Expr, unwrap: bool, goal: Goal<'_, 'p>) -> Type {
+    fn or_else(&mut self, e: &'p Expr, value: &'p Expr, fallback: &'p Expr, goal: Goal<'_, 'p>) -> Type {
         let whole = self.synth(value);
+        let unwrap = !self.is_item(value);
         let whole = self.known(&whole);
         let inside = match &whole {
             Type::Never | Type::Error => return self.expr(fallback, goal),
@@ -846,7 +848,9 @@ impl<'p> Body<'_, 'p> {
         let other = self.synth(fallback);
         let one = other == Type::Never || self.unify(&other, &inside);
         if !one && self.unify(&other, &whole) {
-            self.set_else(e.id, ElseKind::FirstSome);
+            // With `none` for a failure there is one reading: a `none` before it is that already.
+            let kind = if is_none(self.p, fallback) { ElseKind::Handle } else { ElseKind::FirstSome };
+            self.set_else(e.id, kind);
             return self.of_goal(value, &whole, goal);
         }
         self.set_else(e.id, ElseKind::Unwrap);
@@ -856,6 +860,13 @@ impl<'p> Body<'_, 'p> {
         }
         self.blame(value);
         self.mismatch(fallback, &inside, &other, Why::Fallback)
+    }
+
+    /// Whether `e` gives an item of a collection, or fails for want of one: `m[k]`, `xs.first`, `xs.min()`.
+    fn is_item(&self, e: &Expr) -> bool {
+        let (K::Prop { name, .. } | K::Method { name, .. }) = &e.kind else { return matches!(e.kind, K::Index { .. }) };
+        let Some(Member::Core(head)) = self.it.typed.member(e) else { return false };
+        self.p.core.members.get(*head, name).is_some_and(|sig| sig.fails.iter().any(|f| f == "Missing"))
     }
 
     /// `value`, which gives a `t`, or `fallback`.
@@ -911,10 +922,11 @@ impl<'p> Body<'_, 'p> {
 
 /// `none`, `Some(x)`.
 fn is_option(p: &Program, e: &Expr) -> bool {
-    match &e.kind {
-        K::Variant { ty, .. } | K::Call { callee: Callee::Variant(ty, _), .. } => *ty == p.option_type,
-        _ => false,
-    }
+    is_none(p, e) || matches!(&e.kind, K::Call { callee: Callee::Variant(ty, _), .. } if *ty == p.option_type)
+}
+
+fn is_none(p: &Program, e: &Expr) -> bool {
+    matches!(&e.kind, K::Variant { ty, .. } if *ty == p.option_type)
 }
 
 /// A literal that can be told from another by its text.

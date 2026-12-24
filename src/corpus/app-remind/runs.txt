@@ -151,3 +151,10 @@ $ ["list"]
 $ ["list"]
 ! error: store .remind.json: unreadable: unknown state "later"
 ? 3
+
+# case: a call is not all that happens in it, so it writes no log, and says so
+@ 1766448000000
+& REMIND_LOG=calls.log
+$ ["add","tea","2"]
+> 1 is set
+! no log: an app writes one that has a store and in which nothing waits

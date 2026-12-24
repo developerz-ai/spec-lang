@@ -83,7 +83,7 @@ impl Lowerer {
                 .with_edit(clause.span, format!("{} else Refused", self.prog.snippet(clause.span))));
         };
         let name = if let AK::Call(name, _) = &err.kind { name } else { err };
-        if name.as_name().is_none() {
+        if !is_path(name) {
             let what = "the error of a clause is a name, or a name with its data: `Full(cap)`";
             return Err(IrError::error("E-GUARD-FORM", err.span, what));
         }
@@ -94,11 +94,16 @@ impl Lowerer {
 
     /// The error behind the `else` of an `@access` clause, which tells nobody more than its name.
     pub(crate) fn clause_error(&mut self, cx: &mut Cx, err: &ast::Expr) -> R<Failure> {
-        if err.as_name().is_none() {
+        if !is_path(err) {
             return Err(IrError::error("E-GUARD-FORM", err.span, "the error of a clause is a name"));
         }
         self.lower_failure(cx, err)
     }
+}
+
+/// `Held` or `base.Held`.
+fn is_path(e: &ast::Expr) -> bool {
+    matches!(e.kind, AK::Name(_) | AK::Field(..))
 }
 
 /// The failure `name`, which says nothing more.

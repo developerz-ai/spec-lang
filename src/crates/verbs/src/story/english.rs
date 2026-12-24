@@ -26,7 +26,7 @@ pub(crate) fn words(name: &str) -> String {
 }
 
 /// One of what `name` has many of: `orders` is `order`.
-fn one_of(name: &str) -> String {
+pub(crate) fn one_of(name: &str) -> String {
     let all = words(name);
     let ends = |ends: &[&str]| ends.iter().any(|end| all.ends_with(end));
     if let Some(stem) = all.strip_suffix("ies") {
@@ -70,7 +70,7 @@ fn does(name: &str) -> String {
 }
 
 /// `a`, `a and b`, `a, b and c`.
-pub(super) fn listed(all: &[String]) -> String {
+pub(crate) fn listed(all: &[String]) -> String {
     match all {
         [] => String::new(),
         [one] => one.clone(),

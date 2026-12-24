@@ -27,6 +27,9 @@ module Spec
         @low = seed & HALF
       end
 
+      # The seed from which the numbers go on as they do from here.
+      def state = (@high << 32) | @low
+
       def next_u64
         advance
         (@out_high << 32) | @out_low

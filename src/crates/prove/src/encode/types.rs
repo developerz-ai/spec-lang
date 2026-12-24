@@ -19,6 +19,16 @@ impl<'l> Encoder<'l> {
         self.claim(fl, goal, Kind::Type, span, end, name)
     }
 
+    /// A value that nobody worked out is of a declared type, on a run that comes here: whoever gave it was held to that.
+    /// Not on any other, for a type may have no value at all, and then everything would follow.
+    pub(super) fn is_known(&mut self, fl: &Flow<'l>, v: TermId, t: &DTy, since: Since) -> R<()> {
+        let is = self.conform(v, t)?;
+        let here = self.here(fl)?;
+        let is = self.terms.implies(here, is)?;
+        self.fact(is, since);
+        Ok(())
+    }
+
     /// Whether every value conforms: no range, no date, no length and no claim anywhere inside.
     pub(super) fn says_nothing(&self, t: &DTy) -> bool {
         self.trivial(t, &mut Vec::new())
@@ -64,6 +74,8 @@ impl<'l> Encoder<'l> {
             | DTy::Float
             | DTy::Bytes
             | DTy::Data
+            // Of a `Bool` or a word.
+            | DTy::Atomic(_)
             | DTy::Func(..)
             | DTy::Trace(_)
             | DTy::Unchecked(_) => true,
@@ -79,11 +91,11 @@ impl<'l> Encoder<'l> {
             return Ok(Terms::TRUE);
         }
         let key = (v, t.clone());
-        if let Some(&known) = self.conforming.get(&key) {
+        if let Some(&known) = self.stated.conforming.get(&key) {
             return Ok(known);
         }
         let term = self.conform_kind(v, t)?;
-        self.conforming.insert(key, term);
+        self.stated.conforming.insert(key, term);
         Ok(term)
     }
 
@@ -192,6 +204,8 @@ impl<'l> Encoder<'l> {
             | DTy::Float
             | DTy::Bytes
             | DTy::Data
+            // Of a `Bool` or a word.
+            | DTy::Atomic(_)
             | DTy::Func(..)
             | DTy::Trace(_)
             | DTy::Unchecked(_) => Ok(Terms::TRUE),
@@ -205,7 +219,7 @@ impl<'l> Encoder<'l> {
 
     /// The fields of a record or a sum are of their types.
     fn fields_conform(&mut self, v: TermId, id: TypeId) -> R {
-        let whole = LTy::Named(id);
+        let whole = LTy::Named(self.lir.values_of(id));
         let mut all = Vec::new();
         match &self.lir.ty(id).def {
             TypeDef::Record { fields } => {
@@ -238,7 +252,9 @@ impl<'l> Encoder<'l> {
 
     /// What it means that a value of a type that can hold itself is of it, one level down.
     fn unfold(&mut self, v: TermId, id: TypeId) -> R<()> {
-        if self.says_nothing(&DTy::Named(id)) || !self.unfolded_types.insert((v, id)) || self.unfolded_types.len() > 200
+        if self.says_nothing(&DTy::Named(id))
+            || !self.stated.unfolded_types.insert((v, id))
+            || self.stated.unfolded_types.len() > 200
         {
             return Ok(());
         }

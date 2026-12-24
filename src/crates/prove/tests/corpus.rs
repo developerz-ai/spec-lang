@@ -1,8 +1,8 @@
 //! Every program of the corpus, and the todo app: how many of its claims are known, and how. `corpus.tsv` has the counts,
 //! `laws.tsv` each law; `BLESS=1` writes them anew. A count that falls is a prover that got worse, one that rises a table
-//! to write anew. A program or a law without a row may be known in any way, so that a new one needs no look at these
-//! tables; no program may show a defect of the toolchain, and no law that is shown may be one that `test` does not pass.
-//! No row mends that. The other proofs of concept take minutes each and are in no test.
+//! to write anew, and so is a program or a law without a row, or a row that nothing has the name of. No program may show a
+//! defect of the toolchain, and no law that is shown may be one that `test` does not pass. No row mends that. The other
+//! proofs of concept take minutes each and are in no test.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::print_stdout)]
 
 use spec_lang_lir::eval::{Config, Status, run_all};
@@ -34,9 +34,10 @@ fn programs() -> Vec<(String, PathBuf)> {
     all
 }
 
-/// A program, lowered; `None` for one that the LIR refuses.
+/// A program as the command has it, through the whole check stage: that settles where a value becomes somebody's own.
+/// `None` for one that the check or the LIR refuses.
 fn lowered(dir: &Path) -> Option<(Checked, Lir)> {
-    let checked = Checked::typed(spec_lang_ir::load_project(dir).ok()?).ok()?;
+    let checked = spec_lang_check::check(spec_lang_ir::load_project(dir).ok()?).ok()?;
     let lir = spec_lang_lir::lower(&checked).ok()?;
     Some((checked, lir))
 }
@@ -120,22 +121,41 @@ fn law_row(program: &str, l: &LawReport) -> String {
     format!("{program}/{}\t{known}\n", l.name)
 }
 
-/// The file has these rows. With `BLESS=1` it is written first.
+/// What differs between the rows that a file keeps and those of now, by their names.
+fn differences(kept: &str, now: &str) -> Vec<String> {
+    fn rows(table: &str) -> BTreeMap<&str, &str> {
+        table.lines().filter_map(|row| row.split_once('\t')).collect()
+    }
+    let (kept, now) = (rows(kept), rows(now));
+    let changed = now.iter().filter_map(|(name, now)| match kept.get(name) {
+        None => Some(format!("{name}: no row, now {now}")),
+        Some(was) => (was != now).then(|| format!("{name}: {was} in its row, now {now}")),
+    });
+    let gone = kept
+        .keys()
+        .filter(|name| !now.contains_key(*name))
+        .map(|name| format!("{name}: a row, and nothing of this name"));
+    changed.chain(gone).collect()
+}
+
+/// The file has these rows and no others. With `BLESS=1` it is written first.
 fn holds(file: &str, table: &str, defects: &[String]) {
     assert!(defects.is_empty(), "the prover is wrong here, and no row mends that:\n{}", defects.join("\n"));
     let path = here("tests").join(file);
     if std::env::var_os("BLESS").is_some_and(|v| v == "1") {
         std::fs::write(&path, table).unwrap();
     }
-    let kept = std::fs::read_to_string(&path).unwrap();
-    let listed: BTreeMap<&str, &str> = kept.lines().filter_map(|row| row.split_once('\t')).collect();
-    let now = table.lines().filter_map(|row| row.split_once('\t'));
-    let other: Vec<String> = now
-        .filter_map(|(name, now)| Some((name, now, listed.get(name).filter(|was| **was != now)?)))
-        .map(|(name, now, was)| format!("{name}: {was} in {file}, now {now}"))
-        .collect();
+    let other = differences(&std::fs::read_to_string(&path).unwrap(), table);
     let how = "BLESS=1 cargo test -p spec-lang-prove --test corpus";
-    assert!(other.is_empty(), "if this is as it should be, `{how}` in src/ writes the rows:\n{}", other.join("\n"));
+    assert!(other.is_empty(), "if {file} should say this, `{how}` in src/ writes it:\n{}", other.join("\n"));
+}
+
+#[test]
+fn a_table_says_what_changed_what_has_no_row_and_what_is_gone() {
+    let kept = "a\t1\nb\t2\nc\t3\n";
+    assert_eq!(differences(kept, kept), Vec::<String>::new());
+    let says = differences(kept, "a\t1\nb\t4\nd\t5\n");
+    assert_eq!(says, ["b: 2 in its row, now 4", "d: no row, now 5", "c: a row, and nothing of this name"]);
 }
 
 #[test]
@@ -160,6 +180,9 @@ fn every_law_is_known_as_the_table_says() {
         print!("{}", law_row(name, l));
         if let Standing::Unknown { why, open } | Standing::Bounded { why, open, .. } = &l.standing {
             println!("    {why} {open:?}");
+        }
+        if let Standing::Refuted(broken) = &l.standing {
+            println!("    {broken:?}");
         }
     }
     let wrong = all.iter().flat_map(|(name, (_, wrong))| wrong.iter().map(move |d| format!("{name}: {d}")));

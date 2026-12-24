@@ -14,11 +14,11 @@ use spec_lang_lir::{DTy, LabelKind, Rule, TypeDef, set_of};
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
-/// Whether a value of `d` may be drawn again: a number, a text, a record, a sum with data, under any name and claim. Of
-/// the others every value comes soon, or what they hold is drawn again.
+/// Whether a value of `d` may be drawn again: a number, a text, an id, a record, a sum with data, under any name and
+/// claim. Of the others every value comes soon, or what they hold is drawn again.
 pub fn repeats(g: &Gen<'_>, d: &DTy) -> bool {
     match d {
-        DTy::Text | DTy::Token | DTy::Url | DTy::Where(..) | DTy::Len { .. } => true,
+        DTy::Text | DTy::Bytes | DTy::Token | DTy::Url | DTy::Id(_) | DTy::Where(..) | DTy::Len { .. } => true,
         DTy::Int | DTy::Range { .. } | DTy::Word(_) | DTy::Qty(..) => true,
         DTy::Time | DTy::Date | DTy::Decimal { .. } | DTy::Exact | DTy::Float => true,
         DTy::Between { .. } | DTy::FloatRange { .. } => true,
@@ -155,12 +155,13 @@ impl<'g, 'a> Sees<'g, 'a> {
             DTy::Between { .. } | DTy::FloatRange { .. } => self.note(d),
             // What the kernel holds is in nobody's reach.
             DTy::Unit | DTy::Bool | DTy::Trace(_) | DTy::Unchecked(_) => String::new(),
-            DTy::Id(_) | DTy::Token | DTy::Url | DTy::Regex => String::new(),
+            DTy::Id(_) | DTy::Bytes | DTy::Token | DTy::Url | DTy::Regex => String::new(),
             DTy::Where(x, _) | DTy::Len { of: x, .. } => self.call(x, "value"),
             DTy::Option(x) => match self.call(x, "*value") {
                 none if none.is_empty() => none,
                 sees => format!("if (value.has_value()) {sees}"),
             },
+            DTy::Atomic(x) => self.call(x, "value.get()"),
             DTy::List(x) | DTy::Array(x, _) | DTy::Set(x) => each(self.call(x, "item"), "item"),
             DTy::Map(k, x) => each(self.call(k, "entry.first") + &self.call(x, "entry.second"), "entry"),
             DTy::Tuple(xs) => {
@@ -188,7 +189,7 @@ impl<'g, 'a> Sees<'g, 'a> {
                 }
                 TypeDef::RuleSet { .. } | TypeDef::Template => String::new(),
             },
-            DTy::Bytes | DTy::Data | DTy::Func(..) => UNPRINTED.into(),
+            DTy::Data | DTy::Func(..) => UNPRINTED.into(),
         }
     }
 

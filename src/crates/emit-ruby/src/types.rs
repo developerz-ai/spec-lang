@@ -10,7 +10,7 @@ use spec_lang_lir::{ClaimId, DTy, LTy, TypeDef};
 
 impl Fx<'_> {
     /// Whether a value of the right `LTy` can be outside `t`: a range or a claim inside. A record or a sum
-    /// checks its own fields when it is made, so naming one adds nothing.
+    /// checks its own fields when it is made, so naming one adds nothing, unless it is a view, which asks for more.
     pub(crate) fn strict(&self, t: &DTy) -> bool {
         self.strict_in(t, &mut Vec::new())
     }
@@ -34,7 +34,9 @@ impl Fx<'_> {
             | DTy::Data
             | DTy::Func(..)
             | DTy::Unchecked(_)
-            | DTy::Trace(_) => false,
+            | DTy::Trace(_)
+            // Each way that it changes gives a value of its word.
+            | DTy::Atomic(_) => false,
             DTy::Range { .. }
             | DTy::Between { .. }
             | DTy::FloatRange { .. }
@@ -44,13 +46,22 @@ impl Fx<'_> {
             DTy::Option(t) | DTy::List(t) | DTy::Array(t, _) | DTy::Set(t) | DTy::Qty(t, _) => self.strict_in(t, seen),
             DTy::Map(k, v) => self.strict_in(k, seen) || self.strict_in(v, seen),
             DTy::Tuple(ts) => ts.iter().any(|t| self.strict_in(t, seen)),
-            DTy::Named(id) => match &self.g.lir.ty(*id).def {
-                TypeDef::Alias { of } if !seen.contains(id) => {
-                    seen.push(*id);
-                    self.strict_in(of, seen)
+            DTy::Named(id) => {
+                if seen.contains(id) {
+                    return false;
                 }
-                _ => false,
-            },
+                seen.push(*id);
+                let decl = self.g.lir.ty(*id);
+                let is_view = decl.view_of.is_some();
+                match &decl.def {
+                    TypeDef::Alias { of } => self.strict_in(of, seen),
+                    TypeDef::Record { fields } if is_view => fields.iter().any(|f| self.strict_in(&f.check, seen)),
+                    TypeDef::Sum { variants } if is_view => {
+                        variants.iter().flat_map(|v| &v.fields).any(|f| self.strict_in(&f.check, seen))
+                    }
+                    _ => false,
+                }
+            }
         }
     }
 
@@ -92,6 +103,8 @@ impl Fx<'_> {
             DTy::Option(t) => format!("Spec::Type.option({})", self.dty(t)?),
             DTy::List(t) => format!("Spec::Type.list({})", self.dty(t)?),
             DTy::Array(t, n) => format!("Spec::Type.array({}, {n})", self.dty(t)?),
+            // One thread: an atomic place is what it holds.
+            DTy::Atomic(t) => self.dty(t)?,
             DTy::Set(t) => format!("Spec::Type.set({})", self.dty(t)?),
             DTy::Map(k, v) => format!("Spec::Type.map({}, {})", self.dty(k)?, self.dty(v)?),
             DTy::Tuple(ts) => {
@@ -139,6 +152,7 @@ impl Fx<'_> {
             }
             LTy::Option(t) => of("option", t),
             LTy::List(t) | LTy::Array(t, _) => of("list", t),
+            LTy::Atomic(t) => self.shown_as(t),
             LTy::Set(t) => of("set", t),
             LTy::Outcome(t) => of("outcome", t),
             LTy::Range(t) => of("interval", t),

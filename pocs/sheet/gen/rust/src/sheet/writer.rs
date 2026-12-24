@@ -35,7 +35,15 @@ pub fn strength(e: &crate::sheet::formula::Expr) -> R<Int> {
 pub fn ref_text(r: &crate::sheet::formula::Ref) -> R<String> {
     let col: String = if r.col_fixed { String::from("$") } else { String::from("") };
     let row: String = if r.row_fixed { String::from("$") } else { String::from("") };
-    Ok(format!("{}{}{}{}", col, crate::sheet::cell::letters(r.col)?, row, r.row.show()))
+    Ok(
+        format!(
+            "{}{}{}{}",
+            col,
+            crate::sheet::cell::letters(Int::from(r.col))?,
+            row,
+            Int::from(r.row).show(),
+        ),
+    )
 }
 
 /// a quote mark inside a text is written twice

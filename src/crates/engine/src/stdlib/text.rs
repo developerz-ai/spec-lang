@@ -2,9 +2,11 @@
 
 use super::{Args, wrong_args};
 use crate::error::Halted;
+use crate::eval::runtime;
 use crate::interp::Interp;
 use crate::value::Value;
 use spec_lang_syntax::Span;
+use spec_lang_world::room;
 use std::rc::Rc;
 
 /// Unicode `White_Space`: `char::is_whitespace` is exactly that property
@@ -16,7 +18,7 @@ pub(crate) fn trim(t: &str) -> &str {
 pub(super) fn text_prop(t: &str, name: &str) -> Option<Value> {
     match name {
         "size" => Some(Value::Int(t.chars().count() as i128)),
-        "bytes" => Some(Value::list(t.bytes().map(|b| Value::Int(b.into())).collect())),
+        "bytes" => Some(Value::Bytes(t.as_bytes().into())),
         _ => None,
     }
 }
@@ -38,7 +40,11 @@ impl Interp<'_> {
             ("split", 1) if texts.len() == 1 && !texts[0].is_empty() => {
                 Value::list(t.split(texts[0]).map(Value::text).collect())
             }
-            ("replace", 2) if texts.len() == 2 && !texts[0].is_empty() => Value::text(&t.replace(texts[0], texts[1])),
+            ("replace", 2) if texts.len() == 2 && !texts[0].is_empty() => {
+                let size = room::replaced(&t, texts[0], texts[1]);
+                room::cost(size, true).map_err(|why| runtime(span, why))?;
+                Value::text(&t.replace(texts[0], texts[1]))
+            }
             ("take", 1) if n.is_some() => Value::text(&t.chars().take(count(n.unwrap_or(0))).collect::<String>()),
             ("drop", 1) if n.is_some() => Value::text(&t.chars().skip(count(n.unwrap_or(0))).collect::<String>()),
             ("matches", 1) => match args.as_slice() {

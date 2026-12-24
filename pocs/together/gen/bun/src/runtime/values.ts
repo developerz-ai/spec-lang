@@ -15,13 +15,17 @@ export function some<T>(value: T): Option<T> {
 }
 
 /** `opt else fallback` on an Option: `Some(v)` gives `v`, `none` the fallback. */
-export function someOr<T>(value: Option<T>, fallback: () => T): T {
+export function someOr<T>(value: Option<T>, fallback: () => NoInfer<T>): T;
+export function someOr<T, U>(value: Option<T>, fallback: () => U): T | U;
+export function someOr(value: Option<unknown>, fallback: () => unknown): unknown {
   return value.kind === "Some" ? value.value : fallback();
 }
 
 /** `opt else fallback` where `opt` may also fail: a failure or `none` give the fallback. */
-export function someOrElse<T>(value: () => Option<T>, fallback: () => T): T {
-  let v: Option<T>;
+export function someOrElse<T>(value: () => Option<T>, fallback: () => NoInfer<T>): T;
+export function someOrElse<T, U>(value: () => Option<T>, fallback: () => U): T | U;
+export function someOrElse(value: () => Option<unknown>, fallback: () => unknown): unknown {
+  let v: Option<unknown>;
   try {
     v = value();
   } catch (e) {
@@ -149,7 +153,7 @@ export function maxBy<T, K>(xs: readonly T[], key: (x: T) => K, type: Type<K>): 
   return best(xs, key, type, 1);
 }
 
-export function contains<T>(xs: readonly T[], x: T): boolean {
+export function contains(xs: readonly unknown[], x: unknown): boolean {
   return xs.some((y) => equal(x, y));
 }
 
@@ -175,7 +179,7 @@ export function sort<T>(xs: readonly T[], type: Type<T>, desc = false): readonly
 }
 
 function count(n: Int, op: string): number {
-  if (n < 0n) stop("E-TYPE-ARITY", `\`${op}\` takes one Int, at least 0`);
+  if (n < 0n) stop("E-CLAIM", `\`${op}\` takes one Int, at least 0`);
   return n > 2n ** 32n ? 2 ** 32 : Number(n);
 }
 

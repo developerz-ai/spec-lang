@@ -41,7 +41,8 @@ export interface Mentions<W> extends Mentioned {
   readonly consts: (w: W) => readonly Place[];
 }
 
-/** What a check draws of a type that few programs have. A project has its file only when a check draws such a value. */
+/** What a check draws of a type that few programs have. A project has its file only when a check draws such a value, or finds
+ *  one among its constants. */
 export interface Drawing<K extends Kind = Kind> {
   /** What the values are, for the next draw. */
   readonly kind: K;
@@ -67,11 +68,19 @@ export interface Digits {
   range(of: Whole, near: () => bigint | undefined): bigint;
   magnitude(): bigint;
   value(type: rt.Type): unknown;
+  /** What `one` draws for a place with these labels beside those around it. */
+  under<T>(labels: number, one: () => T): T;
+  /** So many items of one collection. */
+  enclosed<T>(size: number, one: () => T): T[];
   word(): string;
   /** How many items a collection has, or characters a text; at most `most`. */
   size(most: number): number;
   /** Now and then a text the check mentions, one of the world or one drawn a moment ago, of those that fit. */
   knownText(fits: (text: string) => boolean): string | undefined;
+  /** How many items a collection has here. */
+  count(): number;
+  /** What a size becomes in `least..=most`: one of the two now and then, else itself or the end closest to it. */
+  fitted(size: number, least: number, most: number): number;
 }
 
 /** The whole numbers of a range. */
@@ -96,8 +105,8 @@ export class Repeats {
   constructor(readonly drawings: readonly Drawing[]) {}
 
   /**
-   * Whether a value of `type` may be: a number, a text, a record, a sum with data, under any name and claim. Of the
-   * others every value comes soon, or what they hold is drawn again.
+   * Whether a value of `type` may be: a number, a text, an id, a record, a sum with data, under any name and
+   * claim. Of the others every value comes soon, or what they hold is drawn again.
    */
   is(type: rt.Type): boolean {
     return once(this.itself, type, () => {
@@ -106,6 +115,7 @@ export class Repeats {
       return (
         type instanceof rt.IntType ||
         type instanceof rt.TextType ||
+        type instanceof rt.IdType ||
         type instanceof rt.WhereType ||
         type instanceof rt.RecordType ||
         this.drawings.some((d) => d.isFew !== true && d.draws(type))

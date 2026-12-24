@@ -8,7 +8,8 @@ What to run
   --since <commit>    only checks that could read something different since
   --no-cache          every check, and keep no result; else one that passed runs again only when something it reads
                       has changed
-  --no-mends          do not look for what mends a red check: that may take longer than the checks
+  --no-mends          do not look for what mends a red check, nor for a better start of a law that asked nothing:
+                      that may take longer than the checks
   --watch             again at every save, until you stop it: what is not green, what was red first
   --deny <warnings>   lint warnings fail the run
 

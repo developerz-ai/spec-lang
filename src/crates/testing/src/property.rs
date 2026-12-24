@@ -130,6 +130,7 @@ impl<'p> Question<'p> for OverValues {
         let (failure, record, pending) = match args_of(ctx, self.subject, &self.decl, i) {
             Err(d) => (Some(d), None, Vec::new()),
             Ok(args) => {
+                ctx.watched.by.held(&args);
                 let ran = self.subject.with(ctx, args);
                 (ran.failure, ran.record, ran.pending)
             }
@@ -202,7 +203,7 @@ pub(crate) fn args_of(ctx: &Ctx<'_>, subject: Subject, decl: &str, run: u32) -> 
     let mut rng = Rng::new(seed_for(ctx.cfg.seed, decl, u64::from(run)));
     let mut it = ctx.interp()?;
     let known = ctx.known()?;
-    let mut draw = Draw::new(&mut rng, Around::default(), &ctx.fits, ctx.marks, &known);
+    let mut draw = Draw::new(&mut rng, Around::default(), &ctx.fits, ctx.marks, &known).growing(ctx.growth);
     let mut args = Vec::new();
     for p in subject.params(ctx.prog) {
         args.push(value(&mut it, &mut draw, &p.ty, ctx.marks.param(p)).map_err(|e| e.into_diag(p.span).in_decl(decl))?);

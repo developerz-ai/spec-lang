@@ -3,13 +3,15 @@
 # The Ruby runtime of the `cli` library (libs/cli/real/ruby): the store of an app in which something waits.
 # The same in every app that uses `cli`; change the library, not this file.
 
+require_relative "../store/journal"
 require_relative "../store/schema"
 
 module Libs
   module Cli
     module Waits
-      # What a store holds: the world, the lines that nobody has sent yet, and whether there was no store.
-      Kept = Data.define(:world, :lines, :begins)
+      # What a store holds: the world, the calls to the outside that are out, the lines that nobody has sent yet, and
+      # whether there was no store.
+      Kept = Data.define(:world, :calls, :lines, :begins)
 
       # The app's states as in any store, then the kernel's under one key, with the lines, and for each task of which a
       # run lives the hash of what a pass over it evaluates by itself, and the first such run.
@@ -21,16 +23,23 @@ module Libs
         LINES = Spec::Type.list(Spec::Type::TEXT)
         BEGUN = Spec::Type.tuple(Spec::Type::TEXT, Spec::Type::INT)
 
-        # `tasks` is the hash of each task's body, by name.
-        def initialize(program, app, tasks)
+        RUN = Spec::Type.tuple(Spec::Type::TEXT, Spec::Type::INT)
+        MAKER = Spec::Type.option(Spec::Type::INT)
+
+        # `tasks` is the hash of each task's body, by name; `asks` whether they ask somebody outside, `sites` and `errors`
+        # what a journal is read by.
+        def initialize(program, app, tasks, asks:, sites:, errors:)
+          @program = program
+          @asks = asks
           @schema = Store::Schema.new(program, app)
           @plan = program.schedule
           @tasks = tasks
+          Store::Codec.journal = Store::Journal.new(@plan.entry.call, sites, errors) if @plan && tasks.any?
           @kernel = Store::Layout.new(program.states.select(&:hidden?).to_h { |state| [state.name.split(".").last, state] })
           @resting = @kernel.without(MOVING)
         end
 
-        def initial = Kept.new(world: @schema.initial, lines: [], begins: true)
+        def initial = Kept.new(world: @schema.initial, calls: [], lines: [], begins: true)
 
         def encode(kept) = write(kept, @kernel)
 
@@ -51,12 +60,15 @@ module Libs
             runs = begun(kernel.fetch("code", {}))
             said = kernel.fetch("lines") { Store::Codec.malformed("no lines") }
             own = json.except("kernel")
-            waiting = kernel.except("lines", *("code" if @tasks.any?))
+            calls = @asks ? decode_calls(kernel["calls"]) : []
+            waiting = kernel.except("lines", *("code" if @tasks.any?), *("calls" if @asks))
             @schema.layout.same_states(own.keys)
             @kernel.same_states(waiting.keys)
             world = @schema.initial.with(**@schema.layout.decode(own), **@kernel.decode(waiting))
             Store::Codec.malformed("code") unless runs == living(world)
-            Kept.new(world: @schema.lawful(world), lines: Store::Codec.decode(LINES, said), begins: false)
+            Store::Codec.malformed("a call of no run") unless calls.all? { |call| lives?(world, call) }
+            lines = Store::Codec.decode(LINES, said)
+            Kept.new(world: @schema.lawful(world), calls:, lines:, begins: false)
           end
         end
 
@@ -77,6 +89,7 @@ module Libs
             @schema.layout.encode(kept.world, out)
             out << ',"kernel":{'
             code(living(kept.world), out) if @tasks.any?
+            calls(kept.calls, out) if @asks
             out << '"lines":'
             Store::Codec.encode(LINES, kept.lines, out)
             states.encode(kept.world, out)
@@ -93,6 +106,61 @@ module Libs
             Store::Codec.encode(BEGUN, Spec::Tuple.new([@tasks.fetch(task), number]), out)
           end
           out << "},"
+        end
+
+        # `{"run":["parcels.bring",4],"step":[1],"call":"http.call","args":{"url":"/"},"by":null}`, one after the other.
+        def calls(calls, out)
+          out << '"calls":['
+          calls.each_with_index do |call, index|
+            out << (index.zero? ? '{"run":' : ',{"run":')
+            Store::Codec.encode(RUN, Spec::Tuple.new([call.task, call.number]), out)
+            Store::Codec.encode(Store::Journal::STEP, call.step, out << ',"step":')
+            Store::Codec.quote(call.name, out << ',"call":')
+            out << ',"args":{'
+            params(call.name).zip(call.args).each_with_index do |(param, arg), place|
+              out << "," unless place.zero?
+              Store::Codec.quote(param.name, out)
+              Store::Codec.encode(param.type, arg, out << ":")
+            end
+            Store::Codec.encode(MAKER, call.by.nil? ? Spec::NONE : Spec::Some.new(call.by), out << '},"by":')
+            out << "}"
+          end
+          out << "],"
+        end
+
+        def decode_calls(json)
+          Store::Codec.malformed("calls") unless json.is_a?(Array)
+          json.map do |call|
+            Store::Codec.malformed("a call") unless call.is_a?(Hash) && call.keys.sort == %w[args by call run step]
+            task, number = Store::Codec.decode(RUN, call["run"]).to_a
+            by = Store::Codec.decode(MAKER, call["by"])
+            params = params(call["call"]) or Store::Codec.malformed("a call that no task makes")
+            Spec::AppWorld::Outgoing.new(
+              task:, number:, step: Store::Codec.decode(Store::Journal::STEP, call["step"]), name: call["call"],
+              args: arguments(params, call["args"]), by: (by.value unless by.equal?(Spec::NONE))
+            )
+          end
+        end
+
+        def arguments(params, json)
+          Store::Codec.malformed("arguments") unless json.is_a?(Hash) && json.size == params.size
+          params.map do |param|
+            Store::Codec.decode(param.type, json.fetch(param.name) { Store::Codec.malformed("arguments") })
+          end
+        end
+
+        # The parameters of the operation `http.call`, nil when no task makes it.
+        def params(name)
+          @operations ||= @program.handlers.values.flat_map { |handler|
+            tasks = handler.ops.select { |_, operation| operation.kind == :task }
+            tasks.map { |own, operation| ["#{handler.key.split(".").last}.#{own}", operation.params] }
+          }.to_h
+          @operations[name]
+        end
+
+        def lives?(world, call)
+          run = @plan.runs_of(call.task) or return false
+          world.public_send(run.runs).to_a.any? { |_, record| record.number == call.number && ending(record) == "Live" }
         end
 
         # By task, in the order of the program, the first run that lives: only such a one needs the body it began with.

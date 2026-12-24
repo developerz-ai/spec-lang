@@ -52,7 +52,7 @@ export function mod(a: Int, b: Int): Int {
 
 /** `a ^ b`; a negative exponent has no Int result. */
 export function pow(a: Int, b: Int): Int {
-  if (b < 0n) stop("E-TYPE-MISMATCH", "a negative exponent");
+  if (b < 0n) stop("E-CLAIM", "a negative exponent");
   // Past these no power is an Int, and the exact one could take all memory.
   const most = a >= -1n && a <= 1n ? 0xffffffffn : 127n;
   return b > most ? overflow() : fits(a ** b);
@@ -74,7 +74,7 @@ export function div(_a: Int, _b: Int): never {
 }
 
 function natural(op: string, a: Int, b: Int): void {
-  if (a < 0n || b < 0n) stop("E-TYPE-MISMATCH", `\`${op}\` on a negative Int`);
+  if (a < 0n || b < 0n) stop("E-CLAIM", `\`${op}\` on a negative Int`);
 }
 
 export function band(a: Int, b: Int): Int {
@@ -105,7 +105,7 @@ export function shr(a: Int, b: Int): Int {
 }
 
 export function abs(a: Int): Int {
-  if (a === LEAST) stop("E-TYPE-MISMATCH", "no `abs` of this Int");
+  if (a === LEAST) stop("E-RUNTIME", "no `abs` of this Int");
   return a < 0n ? -a : a;
 }
 
@@ -119,6 +119,6 @@ export function maxInt(a: Int, b: Int): Int {
 
 /** The value pulled into `lo..=hi`. */
 export function clamp(a: Int, lo: Int, hi: Int): Int {
-  if (lo > hi) stop("E-TYPE-MISMATCH", "`clamp` with lo above hi");
+  if (lo > hi) stop("E-CLAIM", "`clamp` with lo above hi");
   return a < lo ? lo : a > hi ? hi : a;
 }

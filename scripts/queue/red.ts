@@ -3,9 +3,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import { redIn, tells } from "../gate/again.ts";
 
-/** As `bin/check --result` writes it. */
+/** As `bin/check --result` writes it; `mended`: the files that its tools changed, made or took away before the legs ran. */
 export type Red = { leg: string; failed: string[]; log: string };
-export type Result = { asked: string[]; red: Red[]; flaky?: string[] };
+export type Result = { asked: string[]; red: Red[]; mended: string[]; flaky?: string[] };
 /** What is red on the branch, until a run says that it is green; `legs`: those that were asked at the commit `on`. */
 export type Known = { on?: string; red: string[]; legs: string[] };
 
@@ -69,6 +69,6 @@ export function refusal(added: string[], red: Red[]): string {
     });
   const why = red.some((r) => r.leg === STOPPED)
     ? "NOT landed: bin/check stopped before it could say what is red, by the copy or by this machine:"
-    : "NOT landed, red with your copy and green without it:";
+    : "NOT landed, red with your change and green without it:";
   return [why, ...added.map((a) => `  ${a}`), ...logs].join("\n");
 }

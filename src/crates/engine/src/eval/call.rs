@@ -25,7 +25,7 @@ fn is_as_declared(args: &Args) -> bool {
     args.iter().all(is_plain) && args.written().is_sorted()
 }
 
-impl Interp<'_> {
+impl<'p> Interp<'p> {
     pub(crate) fn eval_call(
         &mut self,
         env: &mut Env,
@@ -44,12 +44,25 @@ impl Interp<'_> {
             && is_as_declared(args)
         {
             let params = &self.prog.func(f).params;
-            let mut own = Env::for_call(targs, params.len());
+            let mut own = Env::for_call(targs, self.rooms.pop().unwrap_or_default());
             for (p, x) in params.iter().zip(args.iter().flatten()) {
                 let v = self.eval(env, x)?;
                 own.push(p.name, v);
             }
             return self.call_bound(f, own).map_err(|halt| self.at_argument(halt, callee, args, span));
+        }
+        if let Some(fields) = self.fields_made(callee)
+            && is_as_declared(args)
+        {
+            let parts = self.parts(env, args.iter().flatten())?;
+            for (f, v) in fields.iter().zip(&*parts) {
+                self.check_field(f, &targs, v, span)?;
+            }
+            match callee {
+                Callee::Record(t) => return self.whole_record(t, parts, span),
+                Callee::Variant(t, tag) => return Ok(Value::Variant(t, tag, parts)),
+                _ => {}
+            }
         }
         let (vals, lent) = self.args_and_lent(env, args)?;
         let gave = self.call(callee, &targs, vals, span).map_err(|halt| self.at_argument(halt, callee, args, span))?;
@@ -65,6 +78,22 @@ impl Interp<'_> {
             }
         }
         Ok(gave)
+    }
+
+    /// The fields that a constructor takes. What an `Option` holds is asked where that is used.
+    fn fields_made(&self, callee: Callee) -> Option<&'p [Field]> {
+        match callee {
+            Callee::Record(t) => match &self.prog.ty(t).def {
+                TypeDef::Record(fields) => Some(fields),
+                _ => None,
+            },
+            Callee::Variant(t, _) if t == self.prog.option_type => Some(&[]),
+            Callee::Variant(t, tag) => match &self.prog.ty(t).def {
+                TypeDef::Sum(variants) => variants.get(tag as usize).map(|v| v.fields.as_slice()),
+                _ => None,
+            },
+            _ => None,
+        }
     }
 
     /// An argument that is not of its type is the fault of who wrote it: `halt`, said of a parameter of `callee`, points
@@ -100,7 +129,7 @@ impl Interp<'_> {
                     return Err(runtime(span, "not a record type"));
                 };
                 let vals = self.fields_of(fields, targs, vals, span)?;
-                Ok(Value::Record(t, Rc::new(vals)))
+                self.whole_record(t, Rc::from(vals), span)
             }
             Callee::Variant(t, tag) => {
                 let TypeDef::Sum(vs) = &self.prog.ty(t).def else {
@@ -114,7 +143,7 @@ impl Interp<'_> {
                 } else {
                     self.fields_of(&v.fields, targs, vals, span)?
                 };
-                Ok(Value::Variant(t, tag, Rc::new(vals)))
+                Ok(Value::Variant(t, tag, Rc::from(vals)))
             }
             Callee::Effect(e) => self.run_effect(e, vals, span),
             Callee::Id => self.id_of(vals, span),
@@ -159,6 +188,9 @@ impl Interp<'_> {
     /// `try_call(f(x))`: `Ok` of the result, or `Err` of the failure.
     pub(super) fn try_call(&mut self, env: &mut Env, call: &Expr) -> Halted<Value> {
         let result = self.eval(env, call);
+        if let Err(Halt::Fail(_)) = &result {
+            self.missed = None;
+        }
         match self.reply(&result) {
             Some(reply) => Ok(reply),
             None => result,
@@ -190,6 +222,9 @@ impl Interp<'_> {
 
     fn check_field(&mut self, f: &Field, targs: &[TyArg], v: &Value, span: spec_lang_syntax::Span) -> Halted<()> {
         let ty = f.ty.subst(targs);
+        if self.is_plainly(v, &ty) {
+            return Ok(());
+        }
         if let Some(reason) = self.conform(v, &ty, LabelSet::of(&f.labels))? {
             return Err(Diag::error(
                 "E-CLAIM",
@@ -205,13 +240,12 @@ impl Interp<'_> {
     /// `r.with(f: v)`: a copy of a record with fields changed, claims checked.
     pub(crate) fn with(&mut self, env: &Env, e: &Expr, r: Value, changes: Vec<(Name, Value)>) -> Halted<Value> {
         let (span, targs) = (e.span, self.parts_of(env, e));
-        let Value::Record(t, vals) = r else {
+        let Value::Record(t, mut vals) = r else {
             return Err(runtime(span, format!("`.with` needs a record, found {}", show(self.prog, &r))));
         };
         let TypeDef::Record(fields) = &self.prog.ty(t).def else {
             return Err(runtime(span, "not a record type"));
         };
-        let mut vals = Rc::unwrap_or_clone(vals);
         for (name, v) in changes {
             let Some(i) = fields.iter().position(|f| f.name == name) else {
                 return Err(Diag::error(
@@ -222,8 +256,17 @@ impl Interp<'_> {
                 .into());
             };
             self.check_field(&fields[i], &targs, &v, span)?;
-            vals[i] = v;
+            Rc::make_mut(&mut vals)[i] = v;
         }
-        Ok(Value::Record(t, Rc::new(vals)))
+        self.whole_record(t, vals, span)
+    }
+
+    /// The record of these fields. Those of a layout come to its size.
+    fn whole_record(&mut self, t: TypeId, vals: Rc<[Value]>, span: Span) -> Halted<Value> {
+        let v = Value::Record(t, vals);
+        match self.filled(t, &v)? {
+            Some(reason) => Err(Diag::error("E-CLAIM", span, reason).into()),
+            None => Ok(v),
+        }
     }
 }

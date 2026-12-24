@@ -53,6 +53,9 @@ module Spec
         @ruby = ruby
       end
 
+      # `Int`, without the article of a message.
+      def name = @name.sub(/\Aan? /, "")
+
       def reject(value) = @ruby.any? { |c| c === value } ? nil : "#{Spec.show(value)} is not #{@name}"
     end
 

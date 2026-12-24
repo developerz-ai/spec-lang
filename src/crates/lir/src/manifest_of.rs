@@ -54,6 +54,12 @@ pub(crate) fn manifest(prog: &ir::Program, facts: &Facts, a: &ir::AppDecl) -> Re
     let named = |f: &ir::AppField, d: &DeclRef| match d {
         DeclRef::Rule(r) => Ok(Named::Rule(*r)),
         DeclRef::Fn(x) => Ok(Named::Fn(*x)),
+        // What a shape asks for by its kind may be made of any of these: `services: [Api]`.
+        DeclRef::Type(t) if prog.ty(*t).generics.is_empty() => Ok(Named::Type(*t)),
+        DeclRef::Const(c) => Ok(Named::Const(*c)),
+        DeclRef::State(s) => Ok(Named::State(*s)),
+        DeclRef::Event(e) => Ok(Named::Event(*e)),
+        DeclRef::Flow(x) => Ok(Named::Flow(*x)),
         d => Err(Diag::unsupported(f.span, format!("an app that names a `{}`", prog.kind_of(*d)))),
     };
     let mut params = Vec::new();

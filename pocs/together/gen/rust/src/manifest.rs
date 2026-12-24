@@ -5,7 +5,7 @@ use crate::machine::Machine;
 use crate::machine::World;
 use crate::rt::data::{AsData, Data, Shape, Ty};
 use crate::rt::app::{
-    App, AppParam, Decl, Note, NoteArg, NoteValue, Param, Read, Rule, State,
+    App, AppParam, Decl, Hidden, Note, NoteArg, NoteValue, Param, Read, Rule, State,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -64,13 +64,13 @@ impl AsData for crate::together::desk::Desk {
             return None;
         }
         Some(crate::together::desk::Desk {
-            site: AsData::from_data(d.field("site")?)
+            site: AsData::from_data(d.field_at(0, "site")?)
                 .filter(|v: &Int| crate::conform::site(v).unwrap_or(false))?,
-            done: AsData::from_data(d.field("done")?)
+            done: AsData::from_data(d.field_at(1, "done")?)
                 .filter(|v: &Vec<Int>| crate::conform::list_no(v).unwrap_or(false))?,
-            undone: AsData::from_data(d.field("undone")?)
+            undone: AsData::from_data(d.field_at(2, "undone")?)
                 .filter(|v: &Vec<Int>| crate::conform::list_no(v).unwrap_or(false))?,
-            text: AsData::from_data(d.field("text")?)?,
+            text: AsData::from_data(d.field_at(3, "text")?)?,
         })
     }
 }
@@ -84,9 +84,9 @@ impl AsData for crate::together::model::Name {
             return None;
         }
         Some(crate::together::model::Name {
-            by: AsData::from_data(d.field("by")?)
+            by: AsData::from_data(d.field_at(0, "by")?)
                 .filter(|v: &Int| crate::conform::site(v).unwrap_or(false))?,
-            no: AsData::from_data(d.field("no")?)
+            no: AsData::from_data(d.field_at(1, "no")?)
                 .filter(|v: &Int| crate::conform::no(v).unwrap_or(false))?,
         })
     }
@@ -101,8 +101,8 @@ impl AsData for crate::together::model::Key {
             return None;
         }
         Some(crate::together::model::Key {
-            of: AsData::from_data(d.field("of")?)?,
-            nth: AsData::from_data(d.field("nth")?)
+            of: AsData::from_data(d.field_at(0, "of")?)?,
+            nth: AsData::from_data(d.field_at(1, "nth")?)
                 .filter(|v: &Int| crate::conform::int_where2(v).unwrap_or(false))?,
         })
     }
@@ -125,12 +125,12 @@ impl AsData for crate::together::model::Cell {
             return None;
         }
         Some(crate::together::model::Cell {
-            key: AsData::from_data(d.field("key")?)?,
-            char: AsData::from_data(d.field("char")?)
+            key: AsData::from_data(d.field_at(0, "key")?)?,
+            char: AsData::from_data(d.field_at(1, "char")?)
                 .filter(|v: &String| crate::conform::text_where3(v).unwrap_or(false))?,
-            after: AsData::from_data(d.field("after")?)?,
-            before: AsData::from_data(d.field("before")?)?,
-            erased_by: AsData::from_data(d.field("erased_by")?)?,
+            after: AsData::from_data(d.field_at(2, "after")?)?,
+            before: AsData::from_data(d.field_at(3, "before")?)?,
+            erased_by: AsData::from_data(d.field_at(4, "erased_by")?)?,
         })
     }
 }
@@ -162,21 +162,21 @@ impl AsData for crate::together::model::Act {
         match *name {
             "Edit" => {
                 Some(crate::together::model::Act::Edit {
-                    erased: AsData::from_data(d.field("erased")?)?,
-                    typed: AsData::from_data(d.field("typed")?)?,
-                    after: AsData::from_data(d.field("after")?)?,
-                    before: AsData::from_data(d.field("before")?)?,
+                    erased: AsData::from_data(d.field_at(0, "erased")?)?,
+                    typed: AsData::from_data(d.field_at(1, "typed")?)?,
+                    after: AsData::from_data(d.field_at(2, "after")?)?,
+                    before: AsData::from_data(d.field_at(3, "before")?)?,
                 })
             }
             "Undo" => {
                 Some(crate::together::model::Act::Undo {
-                    no: AsData::from_data(d.field("no")?)
+                    no: AsData::from_data(d.field_at(0, "no")?)
                         .filter(|v: &Int| crate::conform::no(v).unwrap_or(false))?,
                 })
             }
             "Redo" => {
                 Some(crate::together::model::Act::Redo {
-                    no: AsData::from_data(d.field("no")?)
+                    no: AsData::from_data(d.field_at(0, "no")?)
                         .filter(|v: &Int| crate::conform::no(v).unwrap_or(false))?,
                 })
             }
@@ -194,8 +194,8 @@ impl AsData for crate::together::model::Change {
             return None;
         }
         Some(crate::together::model::Change {
-            name: AsData::from_data(d.field("name")?)?,
-            act: AsData::from_data(d.field("act")?)?,
+            name: AsData::from_data(d.field_at(0, "name")?)?,
+            act: AsData::from_data(d.field_at(1, "act")?)?,
         })
     }
 }
@@ -216,13 +216,13 @@ impl AsData for crate::together::shared::Shared {
             return None;
         }
         Some(crate::together::shared::Shared {
-            line: AsData::from_data(d.field("line")?)?,
-            taken_back: AsData::from_data(d.field("taken_back")?)?,
-            heard: AsData::from_data(d.field("heard")?)
+            line: AsData::from_data(d.field_at(0, "line")?)?,
+            taken_back: AsData::from_data(d.field_at(1, "taken_back")?)?,
+            heard: AsData::from_data(d.field_at(2, "heard")?)
                 .filter(|v: &BTreeMap<Int, Int>| {
                     crate::conform::map_site_no(v).unwrap_or(false)
                 })?,
-            waiting: AsData::from_data(d.field("waiting")?)?,
+            waiting: AsData::from_data(d.field_at(3, "waiting")?)?,
         })
     }
 }
@@ -297,6 +297,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "open",
             qualified: "together.terminal.open",
+            why: Some(
+                "two people with one number would name two characters alike, so everybody takes their own before they type",
+            ),
             params: &[
                 Param {
                     name: "site",
@@ -324,6 +327,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "edit",
             qualified: "together.terminal.edit",
+            why: Some(
+                "the one thing an editor says: at this place so many characters go, and these come",
+            ),
             params: &[
                 Param {
                     name: "at",
@@ -361,6 +367,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "undo",
             qualified: "together.terminal.undo",
+            why: Some("one's own last step back, whatever others did since"),
             params: &[],
             result: &TY_UNIT,
             triggers: &[
@@ -382,6 +389,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "redo",
             qualified: "together.terminal.redo",
+            why: Some("and forward again"),
             params: &[],
             result: &TY_UNIT,
             triggers: &[
@@ -403,6 +411,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "hear",
             qualified: "together.terminal.hear",
+            why: Some(
+                "what others printed, in any order and as often as one likes; one line that is no change refuses them all",
+            ),
             params: &[
                 Param {
                     name: "lines",
@@ -430,6 +441,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "say",
             qualified: "together.terminal.say",
+            why: Some("everything heard so far, for somebody who missed it"),
             params: &[],
             result: &TY_UNIT,
             triggers: &[
@@ -451,6 +463,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "show",
             qualified: "together.terminal.show",
+            why: Some("the text as this person reads it"),
             params: &[],
             result: &TY_UNIT,
             triggers: &[
@@ -472,6 +485,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "play",
             qualified: "together.terminal.play",
+            why: Some("a whole history at once, by itself: how the vectors are judged"),
             params: &[
                 Param {
                     name: "told",
@@ -511,6 +525,7 @@ pub static APP: App<Machine> = App {
             ty: &TY_LIST_CHANGE,
         },
     ],
+    hidden: Hidden { world: false, calls: &[] },
     reads: &[
         Read {
             library: "cli",
@@ -519,6 +534,7 @@ pub static APP: App<Machine> = App {
             read: |m| Ok(crate::machine::out_text(m)?.to_data()),
         },
     ],
+    answers: None,
     world_data,
     data_world,
 };
@@ -526,6 +542,7 @@ pub static APP: App<Machine> = App {
 /// `Site`.
 pub static TY_SITE: Ty = Ty {
     name: "Site",
+    wanted: "Int where self >= 1",
     shape: Shape::Int,
     range: None,
     admits: |d| rt::data::admits::<Int>(d, |v| crate::conform::site(v).unwrap_or(false)),
@@ -534,6 +551,7 @@ pub static TY_SITE: Ty = Ty {
 /// `()`.
 pub static TY_UNIT: Ty = Ty {
     name: "()",
+    wanted: "()",
     shape: Shape::Unit,
     range: None,
     admits: |d| rt::data::admits::<()>(d, |_| true),
@@ -542,6 +560,7 @@ pub static TY_UNIT: Ty = Ty {
 /// `Count`.
 pub static TY_COUNT: Ty = Ty {
     name: "Count",
+    wanted: "Int where self >= 0",
     shape: Shape::Int,
     range: None,
     admits: |d| rt::data::admits::<Int>(d, |v| crate::conform::count(v).unwrap_or(false)),
@@ -550,6 +569,7 @@ pub static TY_COUNT: Ty = Ty {
 /// `Text`.
 pub static TY_TEXT: Ty = Ty {
     name: "Text",
+    wanted: "Text",
     shape: Shape::Text,
     range: None,
     admits: |d| rt::data::admits::<String>(d, |_| true),
@@ -558,6 +578,7 @@ pub static TY_TEXT: Ty = Ty {
 /// `Option[Desk]`.
 pub static TY_OPTION_DESK: Ty = Ty {
     name: "Option[Desk]",
+    wanted: "Option[Desk]",
     shape: Shape::Option(&TY_DESK),
     range: None,
     admits: |d| rt::data::admits::<Opt<crate::together::desk::Desk>>(d, |_| true),
@@ -566,6 +587,7 @@ pub static TY_OPTION_DESK: Ty = Ty {
 /// `Desk`.
 pub static TY_DESK: Ty = Ty {
     name: "Desk",
+    wanted: "Desk",
     shape: Shape::Record(
         &[
             ("site", &TY_SITE),
@@ -581,6 +603,7 @@ pub static TY_DESK: Ty = Ty {
 /// `List[No]`.
 pub static TY_LIST_NO: Ty = Ty {
     name: "List[No]",
+    wanted: "List[Int where self >= 1]",
     shape: Shape::List(&TY_NO),
     range: None,
     admits: |d| rt::data::admits::<
@@ -591,6 +614,7 @@ pub static TY_LIST_NO: Ty = Ty {
 /// `No`.
 pub static TY_NO: Ty = Ty {
     name: "No",
+    wanted: "Int where self >= 1",
     shape: Shape::Int,
     range: None,
     admits: |d| rt::data::admits::<Int>(d, |v| crate::conform::no(v).unwrap_or(false)),
@@ -599,6 +623,7 @@ pub static TY_NO: Ty = Ty {
 /// `Shared`.
 pub static TY_SHARED: Ty = Ty {
     name: "Shared",
+    wanted: "Shared",
     shape: Shape::Record(
         &[
             ("line", &TY_LIST_CELL),
@@ -614,6 +639,7 @@ pub static TY_SHARED: Ty = Ty {
 /// `List[Cell]`.
 pub static TY_LIST_CELL: Ty = Ty {
     name: "List[Cell]",
+    wanted: "List[Cell]",
     shape: Shape::List(&TY_CELL),
     range: None,
     admits: |d| rt::data::admits::<Vec<crate::together::model::Cell>>(d, |_| true),
@@ -622,6 +648,7 @@ pub static TY_LIST_CELL: Ty = Ty {
 /// `Cell`.
 pub static TY_CELL: Ty = Ty {
     name: "Cell",
+    wanted: "Cell",
     shape: Shape::Record(
         &[
             ("key", &TY_KEY),
@@ -638,6 +665,7 @@ pub static TY_CELL: Ty = Ty {
 /// `Key`.
 pub static TY_KEY: Ty = Ty {
     name: "Key",
+    wanted: "Key",
     shape: Shape::Record(&[("of", &TY_NAME), ("nth", &TY_INT_WHERE2)]),
     range: None,
     admits: |d| rt::data::admits::<crate::together::model::Key>(d, |_| true),
@@ -646,6 +674,7 @@ pub static TY_KEY: Ty = Ty {
 /// `Name`.
 pub static TY_NAME: Ty = Ty {
     name: "Name",
+    wanted: "Name",
     shape: Shape::Record(&[("by", &TY_SITE), ("no", &TY_NO)]),
     range: None,
     admits: |d| rt::data::admits::<crate::together::model::Name>(d, |_| true),
@@ -654,6 +683,7 @@ pub static TY_NAME: Ty = Ty {
 /// `Int where self >= 0`.
 pub static TY_INT_WHERE2: Ty = Ty {
     name: "Int where self >= 0",
+    wanted: "Int where self >= 0",
     shape: Shape::Int,
     range: None,
     admits: |d| rt::data::admits::<
@@ -664,6 +694,7 @@ pub static TY_INT_WHERE2: Ty = Ty {
 /// `Text where self.size == 1`.
 pub static TY_TEXT_WHERE3: Ty = Ty {
     name: "Text where self.size == 1",
+    wanted: "Text where self.size == 1",
     shape: Shape::Text,
     range: None,
     admits: |d| rt::data::admits::<
@@ -674,6 +705,7 @@ pub static TY_TEXT_WHERE3: Ty = Ty {
 /// `Option[Key]`.
 pub static TY_OPTION_KEY: Ty = Ty {
     name: "Option[Key]",
+    wanted: "Option[Key]",
     shape: Shape::Option(&TY_KEY),
     range: None,
     admits: |d| rt::data::admits::<Opt<crate::together::model::Key>>(d, |_| true),
@@ -682,6 +714,7 @@ pub static TY_OPTION_KEY: Ty = Ty {
 /// `Set[Name]`.
 pub static TY_SET_NAME: Ty = Ty {
     name: "Set[Name]",
+    wanted: "Set[Name]",
     shape: Shape::Set(&TY_NAME),
     range: None,
     admits: |d| rt::data::admits::<BTreeSet<crate::together::model::Name>>(d, |_| true),
@@ -690,6 +723,7 @@ pub static TY_SET_NAME: Ty = Ty {
 /// `Map[Site, No]`.
 pub static TY_MAP_SITE_NO: Ty = Ty {
     name: "Map[Site, No]",
+    wanted: "Map[Int where self >= 1, Int where self >= 1]",
     shape: Shape::Map(&TY_SITE, &TY_NO),
     range: None,
     admits: |d| rt::data::admits::<
@@ -700,6 +734,7 @@ pub static TY_MAP_SITE_NO: Ty = Ty {
 /// `Set[Change]`.
 pub static TY_SET_CHANGE: Ty = Ty {
     name: "Set[Change]",
+    wanted: "Set[Change]",
     shape: Shape::Set(&TY_CHANGE),
     range: None,
     admits: |d| rt::data::admits::<BTreeSet<crate::together::model::Change>>(d, |_| true),
@@ -708,6 +743,7 @@ pub static TY_SET_CHANGE: Ty = Ty {
 /// `Change`.
 pub static TY_CHANGE: Ty = Ty {
     name: "Change",
+    wanted: "Change",
     shape: Shape::Record(&[("name", &TY_NAME), ("act", &TY_ACT)]),
     range: None,
     admits: |d| rt::data::admits::<crate::together::model::Change>(d, |_| true),
@@ -716,6 +752,7 @@ pub static TY_CHANGE: Ty = Ty {
 /// `Act`.
 pub static TY_ACT: Ty = Ty {
     name: "Act",
+    wanted: "Act",
     shape: Shape::Sum(
         &[
             (
@@ -738,6 +775,7 @@ pub static TY_ACT: Ty = Ty {
 /// `List[Key]`.
 pub static TY_LIST_KEY: Ty = Ty {
     name: "List[Key]",
+    wanted: "List[Key]",
     shape: Shape::List(&TY_KEY),
     range: None,
     admits: |d| rt::data::admits::<Vec<crate::together::model::Key>>(d, |_| true),
@@ -746,6 +784,7 @@ pub static TY_LIST_KEY: Ty = Ty {
 /// `List[Change]`.
 pub static TY_LIST_CHANGE: Ty = Ty {
     name: "List[Change]",
+    wanted: "List[Change]",
     shape: Shape::List(&TY_CHANGE),
     range: None,
     admits: |d| rt::data::admits::<Vec<crate::together::model::Change>>(d, |_| true),

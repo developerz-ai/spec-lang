@@ -25,14 +25,14 @@ pub fn position_of(t: &str) -> R<crate::chess::position::Position> {
 pub fn move_of(m: &mut Machine, t: &str) -> R<crate::chess::moves::Move> {
     Ok(
         match rt::handled(
-            rt::catch(|| Ok({
+            rt::catch(|| {
                 let tmp1 = m.world.current.clone();
                 crate::chess::notation::meant(
                     &tmp1,
                     &crate::chess::moves::legal(&m.world.current)?,
                     t,
-                )?
-            })),
+                )
+            }),
         )? {
             Some(Opt::Some(x)) => x,
             _ => return Err(rt::fail("Illegal", vec![])),
@@ -260,7 +260,9 @@ pub fn score(m: &mut Machine) -> R<()> {
     rt::undo::atomic(
         m,
         |m| {
-            for ply in m.world.past.clone() {
+            let mut tmp1 = 0;
+            while let Some(ply) = m.world.past.get(tmp1).cloned() {
+                tmp1 += 1;
                 let said: String = crate::chess::notation::said(
                     &ply.before,
                     &crate::chess::moves::legal(&ply.before)?,

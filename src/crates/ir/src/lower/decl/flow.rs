@@ -108,7 +108,7 @@ impl Lowerer {
         let Some(AK::Arrow(from, to)) = args.first().map(|a| &a.value.kind) else {
             return Err(wrong(args.first().map_or(n.span, |a| a.span), "an edge starts with the move: `A -> B`"));
         };
-        let (from, to) = (self.variant_of(sum, from)?, self.variant_of(sum, to)?);
+        let (from, to) = (self.variant_of(m, sum, from)?, self.variant_of(m, sum, to)?);
         let after = named("after").map(|t| self.stay(m, sum, to, t)).transpose()?;
         let Some(rule) = named("via") else {
             return match (after, named("by")) {
@@ -190,11 +190,18 @@ impl Lowerer {
         Ok(Subject { f, takes_row: asked.len() == 2 })
     }
 
-    fn variant_of(&self, sum: TypeId, e: &ast::Expr) -> R<u32> {
+    /// `Paid`, for the sum is known here, or its whole name, `orders.Paid`.
+    fn variant_of(&self, m: ModuleId, sum: TypeId, e: &ast::Expr) -> R<u32> {
         let decl = self.prog.ty(sum);
         let TypeDef::Sum(variants) = &decl.def else { return Err(wrong(e.span, "not a sum")) };
-        let found = e.as_name().and_then(|n| variants.iter().position(|v| v.name == n));
-        let Some(tag) = found else {
+        if let Some(tag) = e.as_name().and_then(|n| variants.iter().position(|v| v.name == n)).map(next_id) {
+            self.record(e.span, NameTarget::Variant(sum, tag));
+            return Ok(tag);
+        }
+        let whole = self.binding_of(&Cx::new(m, BodyKind::Value), e);
+        let Some(Ok(Binding::Variant(_, tag))) =
+            whole.filter(|b| matches!(b, Ok(Binding::Variant(ty, _)) if *ty == sum))
+        else {
             let has: Vec<&str> = variants.iter().map(|v| v.name.as_str()).collect();
             let found = self.prog.snippet(e.span);
             let what = format!("`{found}` is no variant of `{}`", decl.info.name);
@@ -206,8 +213,6 @@ impl Lowerer {
                 _ => d,
             });
         };
-        let tag = next_id(tag);
-        self.record(e.span, NameTarget::Variant(sum, tag));
         Ok(tag)
     }
 

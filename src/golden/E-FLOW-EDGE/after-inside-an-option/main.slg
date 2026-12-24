@@ -1,0 +1,8 @@
+type Status = Open | Done;
+type Task(status: Status);
+type Desk(task: Option[Task]);
+
+state desks: Map[Int, Desk];
+
+@edge(Open -> Done, after: 7d) //~ E-FLOW-EDGE
+flow Life(at: Task.status);

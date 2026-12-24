@@ -6,9 +6,11 @@
 
 use super::Interp;
 use super::constants::Constant;
+use super::recall::{closed, quiet};
 use crate::machine::Installed;
 use crate::value::{RangeValue, Value};
-use spec_lang_ir::{ConstId, HandlerId, PretendId};
+use spec_lang_ir::{ConstId, HandlerId, PretendId, Program};
+use spec_lang_types::Typed;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -30,6 +32,14 @@ struct Known {
     begins: Option<bool>,
     start: Option<Arc<Start>>,
     constants: BTreeMap<ConstId, Arc<Again<Constant>>>,
+    lookers: Option<Lookers>,
+}
+
+/// Which functions look at nothing but their arguments, and which at states too, by [`spec_lang_ir::FnId`].
+#[derive(Clone)]
+pub(super) struct Lookers {
+    pub(super) closed: Arc<[bool]>,
+    pub(super) quiet: Arc<[bool]>,
 }
 
 struct Start {
@@ -59,6 +69,11 @@ impl Shared {
 
     pub(super) fn tell_begins(&self, begins: bool) {
         self.known().begins = Some(begins);
+    }
+
+    pub(super) fn lookers(&self, p: &Program, typed: &Typed) -> Lookers {
+        let find = || Lookers { closed: closed(p, typed).into(), quiet: quiet(p, typed).into() };
+        self.known().lookers.get_or_insert_with(find).clone()
     }
 
     pub(super) fn constant(&self, c: ConstId) -> Option<Constant> {
@@ -151,7 +166,7 @@ impl Parts {
             }
             Value::List(xs) => of(self.values(&**xs)?, |xs| Value::List(Rc::new(xs))),
             Value::Array(xs) => of(self.values(&**xs)?, |xs| Value::Array(Rc::new(xs))),
-            Value::Tuple(xs) => of(self.values(&**xs)?, |xs| Value::Tuple(Rc::new(xs))),
+            Value::Tuple(xs) => of(self.values(&**xs)?, |xs| Value::Tuple(Rc::from(xs))),
             Value::Set(xs) => of(self.values(&**xs)?, |xs| Value::Set(Rc::new(xs.into_iter().collect()))),
             Value::Map(m) => {
                 let (keys, values) = (self.values(m.keys())?, self.values(m.values())?);
@@ -159,11 +174,11 @@ impl Parts {
             }
             Value::Record(t, xs) => {
                 let (t, xs) = (*t, self.values(&**xs)?);
-                Box::new(move || Value::Record(t, Rc::new(xs())))
+                Box::new(move || Value::Record(t, Rc::from(xs())))
             }
             Value::Variant(t, tag, xs) => {
                 let (t, tag, xs) = (*t, *tag, self.values(&**xs)?);
-                Box::new(move || Value::Variant(t, tag, Rc::new(xs())))
+                Box::new(move || Value::Variant(t, tag, Rc::from(xs())))
             }
             Value::Range(r) => {
                 let (lo, hi, inclusive) = (self.value(&r.lo)?, self.value(&r.hi)?, r.inclusive);

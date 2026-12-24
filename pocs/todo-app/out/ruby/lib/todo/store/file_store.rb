@@ -46,6 +46,8 @@ module Todo
         return initial(reads) if bytes.nil?
 
         Decoder.public_send(reads, bytes)
+      rescue Decoder::LaterFormat => e
+        raise LaterFormat.new(@path, e.message)
       rescue Decoder::OtherStates => e
         raise Unreadable.new(@path, e.message)
       rescue Decoder::Malformed

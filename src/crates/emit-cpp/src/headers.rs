@@ -93,7 +93,7 @@ fn defaults(lir: &Lir) -> Vec<(Item, &str, &Expr, &[Param], Gives<'_>)> {
             all.extend(p.default.as_ref().map(|d| (owner, p.name.as_str(), d, &ps[..i], Gives::Param(&p.ty))));
         }
     }
-    for (t, d) in (0..).map(TypeId).zip(&lir.types) {
+    for (t, d) in (0..).map(TypeId).zip(&lir.types).filter(|(_, d)| d.view_of.is_none()) {
         for f in fields(&d.def) {
             let owner = Item::Type(t);
             all.extend(f.default.as_ref().map(|d| (owner, f.name.as_str(), d, &[][..], Gives::Field(&f.check))));
@@ -250,9 +250,12 @@ impl Needs<'_, '_> {
         match d {
             DTy::Named(t) => {
                 self.push(Item::Type(*t));
-                // An alias is as complete as what it names.
-                if let TypeDef::Alias { of } = &self.g.lir.ty(*t).def {
-                    self.dty(of);
+                // Another name is as complete as what it names.
+                let d = self.g.lir.ty(*t);
+                match (&d.def, d.view_of) {
+                    (_, Some(of)) => self.push(Item::Type(of)),
+                    (TypeDef::Alias { of }, None) => self.dty(of),
+                    _ => {}
                 }
             }
             DTy::Option(t) | DTy::Array(t, _) | DTy::Where(t, _) | DTy::Len { of: t, .. } => self.dty(t),
@@ -329,7 +332,13 @@ impl Needs<'_, '_> {
         let mut n = Needs { g, items: Vec::new(), hard: true, by: None };
         match item {
             Item::Type(t) => {
-                let of: Vec<(Option<u32>, u32, &Field)> = match &lir.ty(t).def {
+                let d = lir.ty(t);
+                let of: Vec<(Option<u32>, u32, &Field)> = match &d.def {
+                    _ if d.view_of.is_some() => {
+                        n.hard = false;
+                        n.push(Item::Type(lir.values_of(t)));
+                        Vec::new()
+                    }
                     TypeDef::Alias { of } => {
                         n.hard = false;
                         n.dty(of);
@@ -396,6 +405,8 @@ fn reach(g: &Gen<'_>, item: Item, head: &mut Reach) {
         held.filter(|d| !g.is_apart(d)).for_each(|d| head.expr(lir, d));
     };
     match item {
+        // It stands with the type whose values it has.
+        Item::Type(t) if lir.ty(t).view_of.is_some() => {}
         Item::Type(t) => {
             if let TypeDef::Alias { of } = &lir.ty(t).def {
                 head.dty(lir, of);
@@ -484,6 +495,7 @@ impl Order<'_, '_, '_> {
         // Named before it is defined, where C++ only needs it declared.
         if let (false, Item::Type(t)) = (hard, item)
             && self.g.lir.ty(t).recursive
+            && self.g.lir.ty(t).view_of.is_none()
         {
             if !self.early.contains(&t) {
                 self.early.push(t);

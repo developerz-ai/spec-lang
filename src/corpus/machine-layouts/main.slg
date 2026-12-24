@@ -1,0 +1,109 @@
+// machine-layouts pins: a layout that is no device. Its parts stand as bytes one behind the other, a word lowest byte
+// first or, `@endian(big)`, highest first, bits in the order they are written; `decode` takes back what `encode` gives, and
+// fails on a wrong length, on a `Bool` that is neither 0 nor 1, and on a part that breaks its claim.
+
+use storage.layout;
+
+// The entry of a page table.
+@size(8B)
+layout Entry(
+  present: Bit,
+  write: Bit,
+  user: Bit,
+  _: Bits[9],
+  frame: Bits[40],
+  _: Bits[11],
+  nx: Bit,
+);
+
+type Protocol = u8 where self in [1, 6, 17];
+
+// The first line of every packet of the internet, from the highest bit on.
+@size(20B)
+@endian(big)
+layout Header(
+  version: Bits[4] = 4,
+  words: Bits[4] where self >= 5 = 5,
+  service: u8 = 0,
+  size: u16,
+  id: u16,
+  _: Bit,
+  whole: Bit,
+  more: Bit,
+  offset: Bits[13],
+  hops: u8 = 64,
+  protocol: Protocol,
+  sum: u16 = 0,
+  from: Array[u8, 4],
+  to: Array[u8, 4],
+) {
+  fn is_a_part(h: Header) -> Bool = h.more or h.offset > 0;
+}
+
+layout Spot(x: i8, y: u16);
+
+layout Sector(name: Bytes[3], on: Bool, spots: Array[Spot, 2], _pad: Bytes[2], @at(12) stamp: i64) {
+  law comes_back(s: Sector) =
+    Sector.decode(s.encode()) == s;
+}
+
+test an_entry_in_its_bits = {
+  let e = Entry(present: true, write: false, user: true, frame: 0x12_3456_789A, nx: true);
+  assert e.encode() == b"\x05\xa0\x89\x67\x45\x23\x01\x80";
+  assert Entry.decode(b"\x05\xa0\x89\x67\x45\x23\x01\x80") == e;
+}
+
+@why("what only takes room is 0 in what is written, and whatever it is when it is read")
+test room_is_not_looked_at = {
+  let e = Entry.decode(b"\xfa\x0f\x00\x00\x00\x00\xf0\x7f");
+  assert e == Entry(present: false, write: true, user: false, frame: 0, nx: false);
+  assert e.encode() == b"\x02\x00\x00\x00\x00\x00\x00\x00";
+}
+
+test a_header_as_the_wire_has_it = {
+  let h = Header(
+    size: 60,
+    id: 0x1c46,
+    whole: true,
+    more: false,
+    offset: 0,
+    protocol: 6,
+    sum: 0xb1e6,
+    from: [172, 16, 10, 99],
+    to: [172, 16, 10, 12],
+  );
+  assert h.encode()
+    == b"\x45\x00\x00\x3c\x1c\x46\x40\x00\x40\x06\xb1\xe6\xac\x10\x0a\x63\xac\x10\x0a\x0c";
+  assert not h.is_a_part() and h.with(offset: 185).is_a_part();
+}
+
+@cases(
+  (b"\x01") -> fail BadLayout,
+  (b"\x01\x02\x03\x04") -> fail BadLayout,
+  (b"") -> fail BadLayout,
+  (b"\xff\x02\x01") -> Spot(-1, y: 258),
+)
+@fails(BadLayout)
+pub fn spot(b: Bytes) -> Spot = Spot.decode(b);
+
+test what_no_part_can_be = {
+  let good = b"abc\x01\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff\xff\xff\xff\xff\xff\xff";
+  assert Sector.decode(good).on and Sector.decode(good).stamp == -1;
+  Sector.decode(good.take(3) + b"\x02" + good.drop(4)) -> fail BadLayout;
+  let header = b"\x45\x00\x00\x3c\x1c\x46\x40\x00\x40\x06\xb1\xe6\xac\x10\x0a\x63\xac\x10\x0a\x0c";
+  Header.decode(b"\x44" + header.drop(1)) -> fail BadLayout;
+  Header.decode(header.take(9) + b"\x02" + header.drop(10)) -> fail BadLayout;
+}
+
+law an_entry_comes_back(e: Entry) =
+  Entry.decode(e.encode()) == e and e.encode().size == 8;
+
+law a_header_comes_back(h: Header) =
+  Header.decode(h.encode()) == h;
+
+@why("without room and claims every bytes of the right length are a value, and each value has its own")
+law bytes_come_back(b: Bytes[3]) =
+  Spot.decode(b).encode() == b;
+
+law any_other_length_is_refused(b: Bytes) =
+  b.size == 3 or try_call(Spot.decode(b)).is(Err(BadLayout));

@@ -142,7 +142,7 @@ impl<'a, 'l> Trial<'a, 'l> {
     /// The world some calls of the law's rules make of the first one.
     fn walk(&mut self, law: &'l Law, mentions: &'l Mentions, rng: &mut Rng) -> Vec<Value<'l>> {
         let at = self.at;
-        let rules: Vec<RuleId> = law.start_rules.iter().chain(&law.traced).copied().collect();
+        let rules: Vec<RuleId> = law.start_rules.iter().chain(&law.traced).chain(&law.fires).copied().collect();
         let mut world = at.world.clone();
         for _ in 0..=rng.below(WALK) {
             let Some(&r) = rng.pick(&rules) else { break };
@@ -196,20 +196,26 @@ impl<'a, 'l> Trial<'a, 'l> {
         for ((to, n), p) in from.start.args.iter_mut().zip(args).zip(params) {
             put(to, n, &p.ty, &p.check);
         }
-        for ((to, n), s) in from.start.world.iter_mut().zip(world).zip(&lir.states) {
+        let mut there = from.clone();
+        for ((to, n), s) in there.start.world.iter_mut().zip(world).zip(&lir.states) {
             if s.role == StateRole::Program {
                 put(to, n, &s.ty, &s.check);
             }
         }
-        from.reached = from.start.world == self.at.world;
+        there.reached = there.start.world == self.at.world;
         let mut rng = Rng::new(seed_for(self.of.options.seed, &law.info.qualified, u64::from(n)));
         let Some(mut with) = self.others(law, &from.start.world, &mut rng) else { return };
         for ((to, n), p) in with.iter_mut().zip(others).zip(law.others()) {
             put(to, n, &p.ty, &p.check);
         }
-        let ran = self.rule().map(|r| self.ran(r, &from.start));
-        if ran.as_ref().is_none_or(|ran| matches!(ran.ended, Ended::Gives(_) | Ended::Fails(_))) {
-            self.ask(l, &from, ran.as_ref(), &with);
+        // The same call in the first world says more, when that breaks the law too.
+        for from in [from, there] {
+            let ran = self.rule().map(|r| self.ran(r, &from.start));
+            if ran.as_ref().is_none_or(|ran| matches!(ran.ended, Ended::Gives(_) | Ended::Fails(_)))
+                && !self.ask(l, &from, ran.as_ref(), &with)
+            {
+                return;
+            }
         }
     }
 
@@ -239,12 +245,16 @@ impl<'a, 'l> Trial<'a, 'l> {
     fn ask(&mut self, l: LawId, from: &From<'l>, ended: Option<&Ran<'l>>, others: &[Value<'l>]) -> bool {
         let verdict = self.verdict(l, from, ended, others);
         let allowed = self.hold(l, from, ended, others, verdict);
+        // In a trace that starts from a drawn world only the law's own rules are called. Any other builds a start, and
+        // that from the first world on.
+        let law = self.at.lir.law(l);
+        let is_step = self.rule().is_none_or(|r| law.traced.contains(&r) || law.fires.contains(&r));
         let seen = self.looked.laws.entry(l).or_default();
         match verdict {
             // Whether it is true everywhere is not what is asked there.
             Verdict::False if self.of.stage == Stage::Answers => {}
             Verdict::True if allowed || from.reached => seen.held += 1,
-            Verdict::False | Verdict::Fails if (allowed || from.reached) && seen.broken.is_none() => {
+            Verdict::False | Verdict::Fails if (allowed && is_step || from.reached) && seen.broken.is_none() => {
                 let broken = self.smallest(l, from.clone(), others, verdict);
                 self.looked.laws.entry(l).or_default().broken = Some(broken);
                 return false;
@@ -267,7 +277,7 @@ impl<'a, 'l> Trial<'a, 'l> {
     fn verdict(&mut self, l: LawId, from: &From<'l>, ran: Option<&Ran<'l>>, others: &[Value<'l>]) -> Verdict {
         let Start { world, args } = &from.start;
         let step = ran.zip(self.rule()).and_then(|(ran, r)| Made::of(self.at, r, world, args, ran));
-        let (verdict, steps) = verdict(self.at, l, world, step.as_slice(), others);
+        let (verdict, steps) = verdict(self.at, l, world, step.as_ref().as_slice(), others);
         self.spend(steps);
         verdict
     }
@@ -283,12 +293,19 @@ impl<'a, 'l> Trial<'a, 'l> {
         verdict: Verdict,
     ) -> bool {
         let lir = self.at.lir;
-        // What the terms are of: the world behind the step alone, for a law that is asked there.
-        let verdict = match ran {
-            Some(ran) if starts_traces(lir, l) => {
-                let world = if matches!(ran.ended, Ended::Gives(_)) { &ran.world } else { &from.start.world };
-                let behind = Start { world: world.clone(), args: Vec::new() };
-                self.verdict(l, &From { start: behind, reached: from.reached }, None, others)
+        let behind = ran.map(|ran| {
+            let world = if matches!(ran.ended, Ended::Gives(_)) { &ran.world } else { &from.start.world };
+            From { start: Start { world: world.clone(), args: Vec::new() }, reached: from.reached }
+        });
+        let verdict = match &behind {
+            // What the terms are of: the world behind the step alone, for a law that is asked there.
+            Some(behind) if starts_traces(lir, l) => self.verdict(l, behind, None, others),
+            // Of a law that asks of states and of steps, what it asks of the step alone: it may be false of a world.
+            Some(behind)
+                if verdict == Verdict::False
+                    && [from, behind].into_iter().any(|w| self.verdict(l, w, None, others) != Verdict::True) =>
+            {
+                Verdict::None
             }
             _ => verdict,
         };
@@ -307,10 +324,11 @@ impl<'a, 'l> Trial<'a, 'l> {
         let after = ran.map_or(&[][..], |ran| &ran.world);
         let after: Vec<Option<Val>> = lir.states.iter().zip(after).map(|(s, v)| self.untyped(v, &s.ty)).collect();
         let room = &mut *self.room;
+        let others = room.of_others(l, &|_| true);
         let log = std::mem::take(&mut room.enc.log);
         let mut wrong = Vec::new();
         let mut model = Model::new(&mut room.enc, self.at, vars, self.looks);
-        truth_of_facts(&mut model, &log, &mut wrong);
+        truth_of_facts(&mut model, &log, &others, &mut wrong);
         if let (Place::Step(s), Some(ran)) = (&room.place, ran) {
             same(&mut model, &s.outcome, &ran.ended, gave, &after, (lir.has_labels(), &mut wrong));
         }

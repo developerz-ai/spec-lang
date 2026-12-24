@@ -3,11 +3,15 @@
 // program's laws about a world alone) and replaced atomically when the rule changed it; the rule's lines
 // are printed only after that.
 #include <algorithm>
+#include <optional>
+#include <string>
+#include <utility>
 
 #include "lib/cli/args.hpp"
 #include "lib/cli/codec.hpp"
 #include "lib/cli/file.hpp"
 #include "lib/cli/json.hpp"
+#include "lib/cli/log.hpp"
 #include "lib/cli/main.hpp"
 #include "lib/cli/out.hpp"
 #include "lib/cli/shell.hpp"
@@ -30,6 +34,8 @@ std::optional<Output> load(const rt::meta::App& app, program::Machine& machine, 
     return app.lawful(machine) ? std::nullopt : std::optional{unreadable};
   } catch (const OtherStates& other) {
     return failure("store " + path + ": unreadable: " + other.why, kStore);
+  } catch (const OtherVersion& other) {
+    return failure("store " + path + ": " + other.why, kStore);
   } catch (const Unfit&) {
   } catch (const rt::Failure&) {
   } catch (const rt::Stop&) {
@@ -37,21 +43,28 @@ std::optional<Output> load(const rt::meta::App& app, program::Machine& machine, 
   return unreadable;
 }
 
-// The rule on the machine: nothing when it ran, else what to report.
-std::optional<Output> invoke(const Call& call, program::Machine& machine) {
+// What the rule gave; nothing, and the name of the error, when it was refused.
+struct Reply {
+  std::optional<rt::Data> value = {};
+  std::string failed = {};
+};
+
+Reply invoke(const Call& call, program::Machine& machine) {
   try {
-    call.command->rule->call(machine, call.values);
+    return {.value = call.command->rule->call(machine, call.values)};
   } catch (const rt::Failure& refused) {
-    return failure(refused.name, kRefused);
-  } catch (const rt::Stop& stopped) {
-    return failure(stopped.code + ": " + stopped.message, kRefused);
-  } catch (const rt::Blocked& blocked) {
-    return failure(blocked.code + ": " + blocked.message, kRefused);
+    return {.failed = refused.name};
   }
-  return std::nullopt;
+}
+
+// Lines are printed only of a call that ended well.
+Output answer(const Reply& reply, program::Machine& machine) {
+  return reply.value ? Output{text_of(take_lines(machine)), {}, 0} : failure(reply.failed, kRefused);
 }
 
 Output with_store(const rt::meta::App& app, const Call& call, program::Machine& machine, const std::string& path) {
+  const CallLog log{variable(app, "LOG")};
+  if (!log.usable()) return failure(log.unwritable(), kStore);
   const bool writes = call.command->rule->writes;
   const auto lock = acquire(path + ".lock", writes ? LockMode::Exclusive : LockMode::Shared);
   if (!lock) return store_failure(lock.error(), path);
@@ -61,9 +74,10 @@ Output with_store(const rt::meta::App& app, const Call& call, program::Machine& 
   if (bytes->has_value()) {
     if (auto refused = load(app, machine, **bytes, path)) return *refused;
   }
-  if (auto refused = invoke(call, machine)) return *refused;
+  const Reply reply = invoke(call, machine);
+  std::optional<std::string> wrote;
   // A rule that only reads holds the shared lock and never writes the store.
-  if (writes) {
+  if (writes && reply.value) {
     std::string encoded;
     try {
       encoded = encode_world(app, app.world(machine));
@@ -75,9 +89,15 @@ Output with_store(const rt::meta::App& app, const Call& call, program::Machine& 
       if (const auto replaced = replace_atomically(path, encoded); !replaced) {
         return store_failure(replaced.error(), path);
       }
+      wrote = std::move(encoded);
     }
   }
-  return {text_of(take_lines(machine)), {}, 0};
+  Output out = answer(reply, machine);
+  // The call was made and the store has it: what is wrong is the log alone.
+  if (!log.add(app, {*call.command->rule, call.values, reply.value, reply.failed, *bytes, std::move(wrote)})) {
+    out.err = log.unwritable() + "\n" + out.err;
+  }
+  return out;
 }
 
 }  // namespace
@@ -95,11 +115,16 @@ Output run(const rt::meta::App& app, const std::vector<std::string_view>& args, 
   program::Machine machine;
   machine.out = std::make_unique<BufferedOut>();
   const auto file = store_file(app);
-  if (!file) {
-    if (auto refused = invoke(call, machine)) return *refused;
-    return {text_of(take_lines(machine)), {}, 0};
+  try {
+    if (file) return with_store(app, call, machine, store_override.empty() ? *file : store_override);
+    Output out = answer(invoke(call, machine), machine);
+    out.err = unlogged(app) + out.err;
+    return out;
+  } catch (const rt::Stop& stopped) {
+    return failure(stopped.code + ": " + stopped.message, kRefused);
+  } catch (const rt::Blocked& blocked) {
+    return failure(blocked.code + ": " + blocked.message, kRefused);
   }
-  return with_store(app, call, machine, store_override.empty() ? *file : store_override);
 }
 
 int main(const rt::meta::App& app, int argc, char** argv) {

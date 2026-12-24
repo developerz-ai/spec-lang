@@ -29,13 +29,15 @@ const rt::meta::Type& type_seed();         // slg_program::drone::air::Seed
 const rt::meta::Type& type_unit();         // rt::Unit
 
 const rt::meta::Type& type_text() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Text};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Text, .wanted = "Text"};
   return type;
 }
 
 const rt::meta::Type& type_option_seed() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Option, .args = {&type_seed}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Option,
+                                   .wanted = "Option[1..=2147483646]",
+                                   .args = {&type_seed},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Option<slg_program::drone::air::Seed>>(data);
     return (!value.has_value() || slg_program::drone::air::valid_seed((*value)));
   }};
@@ -43,7 +45,8 @@ const rt::meta::Type& type_option_seed() {
 }
 
 const rt::meta::Type& type_seed() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .name = "Seed", .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Int, .name = "Seed", .wanted = "1..=2147483646", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::drone::air::Seed>(data);
     return slg_program::drone::air::valid_seed(value);
   }};
@@ -51,7 +54,7 @@ const rt::meta::Type& type_seed() {
 }
 
 const rt::meta::Type& type_unit() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Unit};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Unit, .wanted = "()"};
   return type;
 }
 
@@ -82,11 +85,15 @@ const rt::meta::App& app() {
                .rule = true,
                .writes = false,
                .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("fly")}}}},
-               .params = {{"points", &type_text, false},
-                          {"wind", &type_option_seed, true, to_data(rt::Option<rt::Int>{})}},
+               .params = {{"points", &type_text, false}, {"wind", &type_option_seed, true}},
                .result = &type_unit,
-               .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-    slg_program::drone::log::fly(ctx, rt::from<rt::Text>(args.at(0)), rt::from<rt::Option<rt::Int>>(args.at(1)));
+               .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+    const rt::Text points = rt::from<rt::Text>(args.at(0).value());
+    const rt::Option<rt::Int> wind =
+        args.at(1) ? rt::from<rt::Option<rt::Int>>(args.at(1).value()) : [&]() -> rt::Option<rt::Int> {
+      return {};
+    }();
+    slg_program::drone::log::fly(ctx, points, wind);
     return rt::Data{rt::unit};
   }},
           },

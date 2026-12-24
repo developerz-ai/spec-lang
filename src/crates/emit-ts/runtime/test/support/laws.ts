@@ -18,6 +18,23 @@ const SETS = 8;
 /** The law is false of a trace. */
 class LawFalse extends CheckFailed {}
 
+/** What came of the calls in the traces of a law that count, by their rule. */
+export class Calls {
+  private readonly accepted = new Set<unknown>();
+  private readonly refused = new Set<unknown>();
+
+  constructor(private readonly traced: readonly unknown[]) {}
+
+  add({ event, reply }: rt.Step<unknown>): void {
+    (reply.kind === "Ok" ? this.accepted : this.refused).add(event.rule);
+  }
+
+  /** Whether every call of some rule that the law traces was refused. */
+  inVain(): boolean {
+    return this.traced.some((rule) => this.refused.has(rule) && !this.accepted.has(rule));
+  }
+}
+
 /** Where a trace starts. */
 export type Start<W, V> =
   /** The initial world. */
@@ -37,6 +54,7 @@ export function judgeTrace<W extends rt.Machine, V>(
   law: rt.LawInfo<W>,
   index: number,
   given: Start<W, V> | undefined,
+  calls: Calls,
 ): void {
   const rng = new Rng(seedFor(r.config.seed, law.id, index));
   const start = given ?? (index % 2 === 1 ? lawfulWorld(r, rng, law) : undefined) ?? CALLS;
@@ -45,7 +63,7 @@ export function judgeTrace<W extends rt.Machine, V>(
     pair ?? onEachPrefix(r.program.waiting?.trace(r, rng, law, index, start) ?? traceFrom(r, rng, law, start));
   const { trace } = runs.all[0] as Traced<V>;
   const broken = start.from === "drawn" ? start.brokeWith : undefined;
-  judge(r, law, runs, broken ? [broken] : drawSets(r, rng, law, trace), start.from === "drawn");
+  judge(r, law, runs, broken ? [broken] : drawSets(r, rng, law, trace), start.from === "drawn", calls);
 }
 
 /** The law on a trace in which it is planned what goes wrong, the one with this number. */
@@ -54,12 +72,13 @@ export function judgePlanned<W extends rt.Machine, V>(
   law: rt.LawInfo<W>,
   index: number,
   { traced, call }: Planned<V>,
+  calls: Calls,
 ): void {
   // Not from the seed of the scene, which drew the arguments of the call: these would be the same again.
   const rng = new Rng(seedFor(r.config.seed, `${law.id}#asked`, index));
   const sets = drawSets(r, rng, law, traced.trace);
   const first = call && sets[0] && withArguments(sets[0], call);
-  judge(r, law, onEachPrefix(traced), first ? sets.with(0, first) : sets, false);
+  judge(r, law, onEachPrefix(traced), first ? sets.with(0, first) : sets, false, calls);
 }
 
 /** `drawn`: they start in a world that was drawn before the sets were. */
@@ -69,6 +88,7 @@ function judge<W extends rt.Machine, V>(
   { all, ends }: Runs<V>,
   sets: readonly Others[],
   drawn: boolean,
+  calls: Calls,
 ): void {
   for (const { trace } of all) {
     for (const s of trace.steps) record(() => stepType.show(s));
@@ -83,6 +103,7 @@ function judge<W extends rt.Machine, V>(
   if (drawn && refuted && law.startsUnder.includes(law.id)) return;
   const worst = heaviest(broke.length, (i) => (isOpen(broke[i]) ? undefined : broke[i]));
   if (worst !== undefined) throw worst.end;
+  for (const step of all.flatMap((run) => run.trace.steps)) calls.add(step);
   // Of a trace that stopped nothing more is known.
   const stopped = all.find((run) => run.stopped !== undefined)?.stopped;
   if (stopped !== undefined) throw stopped.end;
@@ -379,7 +400,9 @@ export function randomEvent<W extends rt.Machine, V>(
   const world = r.program.value(w);
   const owned = r.program.owners?.draw(rule, world as object, rng);
   const draw = r.draw(rng, law.id, r.seen(r.places(world)));
-  return { rule, args: rule.params.map((p, i) => (owned?.has(i) ? owned.get(i) : draw.at(p.type, p.labels))) };
+  const args = rule.params.map((p, i) => (owned?.has(i) ? owned.get(i) : draw.at(p.type, p.labels)));
+  r.program.registers?.(w, r.draw(rng, law.id, r.seen(r.places(world))));
+  return { rule, args };
 }
 
 /** What a drawn call came to. Whoever draws one is its caller, and does not make one that the rule's own `@pre` rules out. */

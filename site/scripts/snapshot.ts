@@ -1,7 +1,6 @@
 // A board as it looks once its program was checked, drawn while the site is built by the code that draws it in a
 // browser: what a reader sees before the scripts run, and all that one without scripts ever sees.
 
-import { Window } from "happy-dom";
 import type { Replay } from "../../play/src/engine/protocol.ts";
 import { annotate } from "../../play/src/page/annotate.ts";
 import { inviteIn, type Program } from "../../play/src/page/board.ts";
@@ -9,11 +8,11 @@ import { Editor } from "../../play/src/page/editor.ts";
 import { begin, broken, type Results } from "../../play/src/page/results.ts";
 import { type Actions, drawStage, onStage, type View } from "../../play/src/page/stage.ts";
 import { firstLook } from "../../play/src/page/trace.ts";
+import { document } from "./elements.ts";
 import { type Judge, type Judged, type Verdict, verdictOf } from "./judge.ts";
 
 export type Snapshot = { editor: string; stage: string; verdict: Verdict; judged: Judged; replay: Replay | null };
 
-const { document } = new Window();
 Object.assign(globalThis, { document });
 
 const nothing = () => {};
@@ -37,9 +36,8 @@ export async function snapshot(judge: Judge, { files, invite }: Program): Promis
   const editor = new Editor(nothing);
   editor.open(file.text);
   editor.annotate(annotate(view, file.path, { mend: nothing, breakIt: nothing }));
-  const stage = document.createElement("div");
-  stage.replaceChildren(...(drawStage(view, NO_ACTIONS) as never[]));
+  const stage = (drawStage(view, NO_ACTIONS) as HTMLElement[]).map((element) => element.outerHTML);
   const red = results.verdicts.some(broken);
   if (red !== (verdictOf(judged).is === "red")) throw new Error(`${file.path}: the page and the build do not agree`);
-  return { editor: editor.element.outerHTML, stage: stage.innerHTML, verdict: verdictOf(judged), judged, replay };
+  return { editor: editor.element.outerHTML, stage: stage.join(""), verdict: verdictOf(judged), judged, replay };
 }

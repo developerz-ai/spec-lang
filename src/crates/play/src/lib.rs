@@ -6,8 +6,9 @@
 //! | [`session`] | an open program: load, check, lint, then run one declaration |
 //! | [`replay`] | a test or a counterexample as steps: call, reply, world after |
 //! | [`explain`] | why a law is false on a trace: the innermost claim and its two sides |
-//! | [`breaks`] | small wrong edits to a program, to see which check catches them |
+//! | [`breaks`] | small wrong edits to a program, and whether a check catches one |
 //! | [`mends`] | small edits that make a red check green and break nothing |
+//! | `trial` | a program with one edit, against the checks that could say something else with it |
 //! | [`shape`] | the JSON of places, diagnostics, values and worlds |
 //! | `boundary` | what WebAssembly exports |
 //!
@@ -21,5 +22,6 @@ pub mod mends;
 pub mod replay;
 pub mod session;
 pub mod shape;
+mod trial;
 
 pub use session::Session;

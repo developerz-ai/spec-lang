@@ -224,8 +224,13 @@ impl<'a, P: Program> Draw<'a, P> {
             2 => 3,
             _ => 2,
         };
-        self.inside += 1;
+        self.enclose();
         self.size(most)
+    }
+
+    /// Goes into a collection whose size is known; [`Draw::close`] leaves it too.
+    pub fn enclose(&mut self) {
+        self.inside += 1;
     }
 
     pub fn close(&mut self) {
@@ -387,18 +392,23 @@ impl<'a, P: Program> Draw<'a, P> {
     /// cut, or goes on with a word over and over. Of 1000 at most, unless the least is more.
     pub fn sized(&mut self, t: &str, lo: u64, hi: u64) -> String {
         let has = t.chars().count() as u64;
-        let hi = hi.min(lo.max(1000));
-        let n = match self.rng.below(8) {
-            0 => lo,
-            1 => hi,
-            _ => has.clamp(lo, hi),
-        };
+        let n = self.fitted(has, lo, hi);
         let kept = t.chars().take(usize::try_from(n).unwrap_or(usize::MAX));
         if n <= has {
             return kept.collect();
         }
         let more = usize::try_from(n - has).unwrap_or(0);
         kept.chain(self.word().chars().cycle().take(more)).collect()
+    }
+
+    /// What a size of `has` becomes in `lo..=hi`: as [`Draw::sized`] says.
+    pub fn fitted(&mut self, has: u64, lo: u64, hi: u64) -> u64 {
+        let hi = hi.min(lo.max(1000));
+        match self.rng.below(8) {
+            0 => lo,
+            1 => hi,
+            _ => has.clamp(lo, hi),
+        }
     }
 
     fn word(&mut self) -> String {

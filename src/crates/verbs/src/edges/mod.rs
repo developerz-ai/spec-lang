@@ -38,7 +38,8 @@ pub struct Edges {
     pub drawn: bool,
     /// The states of other modules without which some of the calls are not made: no test beside it can give them.
     pub out_of_reach: Vec<String>,
-    /// How many of the calls have a `@pii` or a `@secret` value: they are not in the table either.
+    /// How many of the calls have a value that no row can say, a `@pii` or a `@secret` one or a function: they are not in the
+    /// table either.
     pub hidden: usize,
     /// The calls it began from, and what they were drawn with.
     pub runs: u32,
@@ -105,8 +106,8 @@ pub fn edges(loaded: &Loaded<Checked>, d: DeclRef, config: Config) -> Result<Edg
         return Err(format!("`{name}` hands on what somebody owns: a row owns nothing"));
     }
     let points = points(p, d);
-    let look = Look::of(program, d, params, config).map_err(|d| d.message)?;
-    let (sides, runs) = look.sides(program, &points, config);
+    let look = Look::of(program, d, params, &points, config).map_err(|d| d.message)?;
+    let (sides, runs) = look.sides(program, config);
     let shown = told(&points, &sides);
     let reply = gave::labels(program, d);
     let call = |s: &Shown| Call {

@@ -6,8 +6,9 @@ use super::{Body, Infer, Part};
 use crate::ty::{Type, TypeArg, erase};
 use spec_lang_ir::visit::claims_in;
 use spec_lang_ir::{
-    Body as Code, Case, Contract, DeclInfo, DeclRef, EventDecl, Expr, ExprId, Field, FlowDecl, Given, Guard, HandlerId,
-    LawId, NoteSig, OpKind, Param, PretendId, Program, StateDecl, StateId, Trigger, Ty, TypeDef, TypeId, TypedArg, Who,
+    Body as Code, Case, ClaimId, Contract, DeclInfo, DeclRef, EventDecl, Expr, ExprId, Field, FlowDecl, Given, Guard,
+    HandlerId, LawId, NoteSig, OpKind, Param, PretendId, Program, StateDecl, StateId, Trigger, Ty, TypeDef, TypeId,
+    TypedArg, Who,
 };
 use spec_lang_syntax::Span;
 use std::collections::BTreeMap;
@@ -46,7 +47,13 @@ impl<'p> Infer<'p> {
     fn declaration(&mut self, d: DeclRef) {
         let p = self.p;
         match d {
-            DeclRef::Type(t) => self.body(p.info(d)).with_generics(&p.ty(t).generics).type_(t),
+            DeclRef::Type(t) => {
+                let mut b = self.body(p.info(d)).with_generics(&p.ty(t).generics);
+                b.type_(t);
+                if let Some(claim) = p.layout_of(t).and_then(|l| l.claim.as_ref()) {
+                    b.claimed(claim.id);
+                }
+            }
             DeclRef::Const(c) => {
                 let c = p.constant(c);
                 let given = self.body(&c.info).value(&c.value, c.ty.as_ref());
@@ -372,13 +379,16 @@ impl<'p> Body<'_, 'p> {
         self.instances_in(t);
         let mut claims = Vec::new();
         claims_in(t, &mut claims);
-        for c in claims {
-            let claim = self.p.claim(c);
-            let locals = std::mem::take(&mut self.locals);
-            self.bind("self", erase(self.p, &claim.self_ty, &[]));
-            self.check(&claim.expr, &Type::Bool, Why::Truth("a claim"));
-            self.locals = locals;
-        }
+        claims.into_iter().for_each(|c| self.claimed(c));
+    }
+
+    /// A claim is a `Bool` about `self`.
+    pub(super) fn claimed(&mut self, c: ClaimId) {
+        let claim = self.p.claim(c);
+        let locals = std::mem::take(&mut self.locals);
+        self.bind("self", erase(self.p, &claim.self_ty, &[]));
+        self.check(&claim.expr, &Type::Bool, Why::Truth("a claim"));
+        self.locals = locals;
     }
 
     fn keys_in(&mut self, t: &'p Ty) {

@@ -173,32 +173,57 @@ impl<'p> Interp<'p> {
             PlaceRoot::Local { ty, .. } => ty.as_ref().map(|ty| env.ty(ty)),
             PlaceRoot::Device(d) => Some(Cow::Owned(Ty::Named(prog.device(*d).ty, Vec::new()))),
         };
-        let mut at = Some(root.clone());
         let mut key = None;
         let mut around = Vec::new();
         for (depth, k) in keys.iter().enumerate() {
-            let (inner, claims) = value.map_or((None, Vec::new()), |t| {
+            let known = value.or_else(|| self.layout_at(root, &keys[..depth]).map(Cow::Owned));
+            let (inner, claims) = known.map_or((None, Vec::new()), |t| {
                 let (inner, claims) = open(prog, t);
                 (Some(inner), claims)
             });
             around.push(claims.into_iter().map(|c| (depth, c)).collect::<Vec<_>>());
-            (key, value) = match (k, inner, &at) {
-                (Key::Index(_), Some(t), _) => (within(&t, Ty::key), within(&t, Ty::item)),
-                (Key::Field(f), Some(t), _) => match &*t {
-                    Ty::Named(id, args) => (None, field_ty(prog, *id, *f).map(|ty| ty.subst(args))),
+            (key, value) = match (k, inner) {
+                (Key::Index(_), Some(t)) => within_type(prog, &t, None),
+                (Key::Field(f), Some(t)) => within_type(prog, &t, Some(*f)),
+                (Key::Field(f), None) => match keys[..depth].iter().try_fold(root.clone(), |v, k| part(prog, &v, k)) {
+                    Some(Value::Record(t, _)) => (None, field_ty(prog, t, *f).map(Cow::Borrowed)),
                     _ => (None, None),
                 },
-                (Key::Field(f), None, Some(Value::Record(t, _))) => (None, field_ty(prog, *t, *f).map(Cow::Borrowed)),
-                (Key::Index(_) | Key::Field(_), None, _) => (None, None),
+                (Key::Index(_), None) => (None, None),
             };
-            at = at.and_then(|v| part(prog, &v, k));
         }
         PlaceTypes { value, key, around: around.into_iter().rev().flatten().collect() }
+    }
+
+    /// The type of what `keys` lead to in `root`, if that is a record of a layout: what its parts come to is asked
+    /// wherever it stands, also where no type is written.
+    fn layout_at(&self, root: &Value, keys: &[Key]) -> Option<Ty> {
+        if self.prog.layouts.is_empty() {
+            return None;
+        }
+        match keys.iter().try_fold(root.clone(), |v, k| part(self.prog, &v, k))? {
+            Value::Record(t, _) => self.prog.layout_of(t).map(|_| Ty::Named(t, Vec::new())),
+            _ => None,
+        }
+    }
+}
+
+/// The types that one step into a value of the type `t`, which is no alias and has no claim, leads to: that of the key it
+/// is found by in a map, and that of what is there. `field`: the step goes to that one, else to an entry or an item.
+pub(crate) fn within_type<'a>(
+    prog: &'a Program,
+    t: &Cow<'a, Ty>,
+    field: Option<Name>,
+) -> (Option<Cow<'a, Ty>>, Option<Cow<'a, Ty>>) {
+    match (field, &**t) {
+        (None, _) => (within(t, Ty::key), within(t, Ty::item)),
+        (Some(f), Ty::Named(id, args)) => (None, field_ty(prog, *id, f).map(|ty| ty.subst(args))),
+        (Some(_), _) => (None, None),
     }
 }
 
 /// Writes `v` where `keys` lead in `at`.
-fn put(prog: &Program, at: &mut Value, keys: &[Key], v: Value, span: spec_lang_syntax::Span) -> Halted<()> {
+pub(crate) fn put(prog: &Program, at: &mut Value, keys: &[Key], v: Value, span: spec_lang_syntax::Span) -> Halted<()> {
     let Some((last, path)) = keys.split_last() else {
         *at = v;
         return Ok(());
@@ -214,7 +239,12 @@ fn put(prog: &Program, at: &mut Value, keys: &[Key], v: Value, span: spec_lang_s
 }
 
 /// The part of `v` the keys lead to, to be changed there. What `v` shares with another value it stops sharing.
-fn part_mut<'v>(prog: &Program, v: &'v mut Value, keys: &[Key], span: spec_lang_syntax::Span) -> Halted<&'v mut Value> {
+pub(crate) fn part_mut<'v>(
+    prog: &Program,
+    v: &'v mut Value,
+    keys: &[Key],
+    span: spec_lang_syntax::Span,
+) -> Halted<&'v mut Value> {
     let mut at = v;
     for k in keys {
         at = match (at, k) {
@@ -237,7 +267,13 @@ fn part_mut<'v>(prog: &Program, v: &'v mut Value, keys: &[Key], span: spec_lang_
     Ok(at)
 }
 
-fn mutated(prog: &Program, at: &mut Value, op: MutOp, args: Vec<Value>, span: spec_lang_syntax::Span) -> Halted<()> {
+pub(crate) fn mutated(
+    prog: &Program,
+    at: &mut Value,
+    op: MutOp,
+    args: Vec<Value>,
+    span: spec_lang_syntax::Span,
+) -> Halted<()> {
     let place = |i: &i128, end: usize| usize::try_from(*i).ok().filter(|i| *i < end).ok_or_else(Halt::missing);
     match (at, op, args.as_slice()) {
         (Value::List(xs), MutOp::Push, [x]) => Rc::make_mut(xs).push(x.clone()),

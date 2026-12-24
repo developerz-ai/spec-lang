@@ -15,7 +15,7 @@ pub type Seed = Int;
 pub struct Air {
     pub seed: Opt<Int>,
     pub steady: crate::drone::body::Wind,
-    pub left: Int,
+    pub left: i64,
     pub toward: crate::drone::body::Wind,
     pub now: crate::drone::body::Wind,
 }
@@ -27,7 +27,7 @@ impl Show for Air {
             &[
                 ("seed", self.seed.show()),
                 ("steady", self.steady.show()),
-                ("left", self.left.show()),
+                ("left", Int::from(self.left).show()),
                 ("toward", self.toward.show()),
                 ("now", self.now.show()),
             ],
@@ -63,7 +63,7 @@ impl Air {
         Ok(Air {
             seed,
             steady,
-            left,
+            left: rt::word::fit::<i64>(left)?,
             toward,
             now,
         })
@@ -103,9 +103,9 @@ pub fn swing(s: Int) -> R<Float> {
 pub fn blown(a: &Air) -> R<Air> {
     let to: Air = if a.left > 0 { a.to_owned() } else { turned(a)? };
     let mut tmp1 = to.clone();
-    let tmp2 = to.left - 1;
+    let tmp2 = Int::from(to.left) - 1;
     rt::claim(crate::conform::range_0_50(&tmp2)?, "field `left`")?;
-    tmp1.left = tmp2;
+    tmp1.left = rt::word::fit::<i64>(tmp2)?;
     let tmp3 = crate::drone::body::Wind::new(
         Some(
             crate::units::FloatMPerS(
@@ -130,7 +130,7 @@ pub fn turned(a: &Air) -> R<Air> {
                 let mut tmp1 = a.to_owned();
                 let tmp2 = SECOND;
                 rt::claim(crate::conform::range_0_50(&tmp2)?, "field `left`")?;
-                tmp1.left = tmp2;
+                tmp1.left = rt::word::fit::<i64>(tmp2)?;
                 let tmp3 = a.steady.clone();
                 tmp1.toward = tmp3;
                 tmp1
@@ -148,7 +148,7 @@ pub fn turned(a: &Air) -> R<Air> {
                 tmp5.seed = tmp6;
                 let tmp7 = SECOND;
                 rt::claim(crate::conform::range_0_50(&tmp7)?, "field `left`")?;
-                tmp5.left = tmp7;
+                tmp5.left = rt::word::fit::<i64>(tmp7)?;
                 let tmp8 = toward;
                 tmp5.toward = tmp8;
                 tmp5

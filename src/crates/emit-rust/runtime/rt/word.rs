@@ -1,6 +1,7 @@
 //! Integers of a fixed width are Rust's own, `u8` to `i64`: `+ - *` of the language wrap, so they are `wrapping_add`
 //! and its like. Here is what Rust has under no name.
 
+use super::data::{AsData, Data};
 use super::{Int, R, Show, stop};
 
 /// `u8(n)`: `n` fits, or the claim is broken.
@@ -30,14 +31,23 @@ pub fn pow(a: Int, n: Int) -> R<Int> {
     Ok(power)
 }
 
-macro_rules! show {
+macro_rules! value {
     ($($word:ident)+) => {
         $(impl Show for $word {
             fn show(&self) -> String {
                 format!("{self}{}", stringify!($word))
             }
+        }
+
+        impl AsData for $word {
+            fn to_data(&self) -> Data {
+                Data::Int(Int::from(*self))
+            }
+            fn from_data(d: &Data) -> Option<Self> {
+                if let Data::Int(n) = d { Self::try_from(*n).ok() } else { None }
+            }
         })+
     };
 }
 
-show!(u8 u16 u32 u64 i8 i16 i32 i64);
+value!(u8 u16 u32 u64 i8 i16 i32 i64);

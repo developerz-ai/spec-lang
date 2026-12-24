@@ -51,6 +51,8 @@ pub enum Op {
     Method,
     /// Two arguments in each other's place.
     Arguments,
+    /// Another function that takes and gives the same.
+    Function,
     /// A clause of `@guard` or `@access`, or the `by:` of an `@edge`, that lets everybody pass.
     GuardGone,
     /// Two of its clauses in the other order: another refusal when both refuse.
@@ -84,6 +86,7 @@ impl Op {
             Op::Variant => "variant",
             Op::Method => "method",
             Op::Arguments => "arguments",
+            Op::Function => "function",
             Op::GuardGone => "guard gone",
             Op::GuardOrder => "guard order",
             Op::GuardNew => "guard new",

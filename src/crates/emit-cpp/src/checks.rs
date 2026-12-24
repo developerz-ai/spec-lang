@@ -1,22 +1,22 @@
 //! `tests/checks.cpp`: every check of the program as the suite runs it, with
 //! the generators its properties and laws draw from.
 
-use crate::decls::{Gives, ModuleDecls, Params, Unit, banner, body, origin, params, prologue, result};
+use crate::decls::{Gives, Params, Unit, banner, body, includes, origin, params, prologue, result};
 use crate::drawn::{Pool, pools, walks};
 use crate::emit::{Caller, Code, Fx, Gen, int_literal, machine_param, value};
 use crate::family::Family;
 use crate::given;
 use crate::laws;
-use crate::names::{path, string_literal};
+use crate::names::string_literal;
 use crate::patterns;
 use crate::reach;
 use crate::seen::{Sees, noted, repeats, typed};
-use spec_lang_ir::TestId;
-use spec_lang_ir::num::F64;
+use spec_lang_ir::num::{F64, Word};
+use spec_lang_ir::{Open, TestId};
 use spec_lang_lir::node::{Expr, ExprKind};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::program::StateRole;
-use spec_lang_lir::{Body, CaseTarget, CheckWhat, DTy, Info, LTy, LabelKind, TypeDef, set_of};
+use spec_lang_lir::{Body, CaseTarget, CheckWhat, DTy, Field, Info, LTy, LabelKind, Layout, TypeDecl, TypeDef, set_of};
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
@@ -62,6 +62,7 @@ impl<'g, 'a> Gens<'g, 'a> {
             DTy::Unit => "return rt::unit;".into(),
             DTy::Bool => "return g.rng.chance(1, 2);".into(),
             DTy::Text => "return g.text();".into(),
+            DTy::Bytes => "return rt::test::draw_bytes(g);".into(),
             DTy::Token => "return rt::Token{g.text()};".into(),
             DTy::Url => format!("return rt::test::draw_url(g.rng, g.mentions.of.{});", Pool::Addresses.member()),
             DTy::Int | DTy::Range { .. } | DTy::Word(_) | DTy::Qty(..) => format!("return {};", number(d, None).s),
@@ -96,19 +97,26 @@ impl<'g, 'a> Gens<'g, 'a> {
                 let items: Vec<String> = ts.iter().map(|t| self.call(t)).collect();
                 format!("return {ty}{{{}}};", items.join(", "))
             }
+            DTy::Atomic(t) => format!("return {ty}{{{}}};", self.call(t)),
             DTy::Where(b, claim) => match patterns::drawn(g.lir, *claim) {
                 Some(walk) => walk,
                 None => format!("return {};", self.call(b)),
             },
+            DTy::Len { of, lo, hi } if **of == DTy::Bytes => {
+                format!("return rt::test::sized_bytes(g, {}, {lo}, {hi});", self.call(of))
+            }
             DTy::Len { of, lo, hi } => {
                 format!("const rt::Text text = {};\nreturn g.sized(text, {lo}, {hi});", self.call(of))
             }
             DTy::Named(t) => match &g.lir.ty(*t).def {
                 TypeDef::Alias { of } => format!("return {};", self.call(of)),
-                TypeDef::Record { fields } => {
-                    let items: Vec<String> = fields.iter().map(|f| self.place(&f.labels, &f.check)).collect();
-                    format!("return {ty}{{{}}};", items.join(", "))
-                }
+                TypeDef::Record { fields } => match &g.lir.ty(*t).layout {
+                    Some(layout) => self.measured(&ty, layout, fields),
+                    None => {
+                        let items: Vec<String> = fields.iter().map(|f| self.place(&f.labels, &f.check)).collect();
+                        format!("return {ty}{{{}}};", items.join(", "))
+                    }
+                },
                 TypeDef::Sum { variants } if g.is_enum(*t) => {
                     format!("return static_cast<{ty}>(g.rng.below({}));", variants.len())
                 }
@@ -148,7 +156,7 @@ impl<'g, 'a> Gens<'g, 'a> {
                 let all: Vec<String> = (0..count).map(|i| format!("{ty}{{{}}}", patterns::name(i as i128))).collect();
                 format!("return std::array<{ty}, {count}>{{{}}}.at(g.rng.below({count}));", all.join(", "))
             }
-            DTy::Bytes | DTy::Data | DTy::Func(..) | DTy::Unchecked(_) => {
+            DTy::Data | DTy::Func(..) | DTy::Unchecked(_) => {
                 format!("return {UNPRINTED};")
             }
             DTy::Trace(_) => "rt::stop(\"E-GEN\", \"no value of `Trace` can be drawn\");".into(),
@@ -163,11 +171,66 @@ impl<'g, 'a> Gens<'g, 'a> {
         })
     }
 
+    /// A record of a layout some of whose parts say how large others are, each field a local until all are there. One
+    /// that is not of its type has all drawn again.
+    fn measured(&mut self, ty: &str, layout: &Layout, fields: &[Field]) -> String {
+        let g = self.g;
+        let counts = (0..).zip(fields).any(|(i, _)| layout.counts(i).is_some());
+        let mut out = match layout.room {
+            Some(room) => format!("{}std::uint64_t left = {room};\n", if counts { "" } else { "const " }),
+            // Whatever is counted has room.
+            None if counts => "std::uint64_t left = UINT64_MAX;\n".into(),
+            None => String::new(),
+        };
+        let mut asks = false;
+        for (i, f) in (0..).zip(fields) {
+            let at = match set_of(&f.labels).bits() {
+                0 => "g".to_string(),
+                labels => {
+                    let _ = writeln!(out, "Gen g{i} = g.under({labels});");
+                    format!("g{i}")
+                }
+            };
+            let mut one = |d: &DTy| self.call(d).replace("(g)", &format!("({at})"));
+            let mut bytes = |n: &str| format!("rt::test::sized_bytes({at}, {}, {n}, {n})", one(&DTy::Bytes));
+            let (own, each) = (layout.of(i), layout.counts(i));
+            let v = match (own, each, g.lir.unclaimed(&f.check)) {
+                (Some(Open::Counted { count, .. }), _, DTy::List(item)) => {
+                    let of = g.dty(item);
+                    format!("rt::test::draw_items<{of}>({at}, f{count}, [&] {{ return {}; }})", one(item))
+                }
+                (Some(Open::Counted { count, .. }), ..) => bytes(&format!("f{count}")),
+                (Some(Open::Rest), ..) if layout.room.is_some() => bytes("left"),
+                (None, Some(each), DTy::Word(w)) => {
+                    let most = u64::try_from((*w).max()).unwrap_or(u64::MAX);
+                    let n = format!("rt::test::draw_count({at}, left, {each}, {most}U)");
+                    if *w == Word::U64 { n } else { format!("static_cast<{}>({n})", value::word(*w)) }
+                }
+                _ => one(&f.check),
+            };
+            let _ = writeln!(out, "const {} f{i} = {v};", g.dty(&f.check));
+            if (own.is_some() || each.is_some())
+                && let Some(holds) = g.conform(&f.check, &format!("f{i}"), crate::emit::no_span())
+            {
+                asks = true;
+                let _ = writeln!(out, "if (!({holds})) continue;");
+            }
+        }
+        let made: Vec<String> = (0..fields.len()).map(|i| format!("f{i}")).collect();
+        let made = format!("{out}return {ty}{{{}}};", made.join(", "));
+        if !asks {
+            return made;
+        }
+        let none = string_literal(&format!("no value of `{ty}` found in 400 tries"));
+        format!("for (int i = 0; i < rt::test::kTries; ++i) {{\n{made}\n}}\nrt::stop(\"E-GEN\", {none});")
+    }
+
     /// The statements that draw one field of a record at `value` anew, chosen by the draw.
     fn change(&mut self, d: &DTy) -> String {
         let g = self.g;
         let DTy::Named(t) = d else { return String::new() };
-        let TypeDef::Record { fields } = &g.lir.ty(*t).def else { return String::new() };
+        // Where the parts of a layout say how large others are, one alone cannot change.
+        let TypeDecl { def: TypeDef::Record { fields }, layout: None, .. } = g.lir.ty(*t) else { return String::new() };
         if fields.is_empty() {
             return String::new();
         }
@@ -329,6 +392,24 @@ fn test(g: &Gen<'_>, t: TestId) -> (String, String) {
     (decl, g.marked("test", &d.info, &def))
 }
 
+/// What the devices change before a call that a trace draws.
+fn registers(g: &Gen<'_>, gens: &mut Gens<'_, '_>) -> String {
+    if g.lir.devices.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from("suite.registers = [](World& world, Gen g) {\n");
+    for d in &g.lir.devices {
+        let LTy::Named(ty) = g.lir.state(d.registers).ty else { continue };
+        let fields = g.fields(ty, None);
+        for i in &d.readable {
+            let f = &fields[*i as usize];
+            let register = g.field(&g.member(d.registers), ty, None, *i);
+            let _ = writeln!(out, "if (g.keeps()) {register} = {};", gens.place(&f.labels, &f.check));
+        }
+    }
+    out + "};\n"
+}
+
 /// `tests/checks.cpp`.
 pub fn checks(g: &Gen<'_>) -> Unit {
     let lir = g.lir;
@@ -358,6 +439,7 @@ pub fn checks(g: &Gen<'_>) -> Unit {
             "suite.see_world = []([[maybe_unused]] const World& world, [[maybe_unused]] Seen& seen) {{\n{}}};\n",
             sees.world()
         );
+        world.push_str(&registers(g, &mut gens));
     }
     if let Some(k) = lir.kernel.as_ref().filter(|_| lir.has_traces()) {
         world.push_str(&laws::passing(g, k));
@@ -452,6 +534,8 @@ pub fn checks(g: &Gen<'_>) -> Unit {
         }
     }
 
+    // What is kept are the values of the types that are drawn: every generator has been asked for.
+    let (draws, seen) = (gens.print(), sees.print(&gens.types));
     let hides = lir.has_labels();
     let mut text = banner("every check of the program");
     text.push_str("// Each check as `spec-lang test` runs it; one JSON line per check on standard output.\n#include \"program/machine.hpp\"\n#include \"rt/suite.hpp\"\n");
@@ -460,6 +544,8 @@ pub fn checks(g: &Gen<'_>) -> Unit {
     if walks(lir) {
         used.families.extend([Family::Pattern, Family::DrawPattern]);
     }
+    let of_bytes = |d: &DTy| *d == DTy::Bytes || matches!(d, DTy::Named(t) if lir.ty(*t).layout.is_some());
+    used.families.extend(gens.types.iter().any(of_bytes).then_some(Family::DrawBytes));
     let paired: Vec<String> =
         (0..lir.laws.len()).filter(|i| lir.laws[*i].beside.is_some()).map(|i| i.to_string()).collect();
     used.families.extend((!paired.is_empty()).then_some(Family::Pair));
@@ -467,13 +553,7 @@ pub fn checks(g: &Gen<'_>) -> Unit {
     used.families.extend(laws::plans(g).then_some(Family::Planned));
     used.families.extend(laws::hands_on(g).then_some(Family::Owned));
     text.push_str(&g.family_includes(&used, None));
-    for m in &lir.modules {
-        if !ModuleDecls::of(g, m.id).is_empty() {
-            let _ = writeln!(text, "#include \"{}.hpp\"", path(&m.name));
-        }
-    }
-    // What is kept are the values of the types that are drawn: every generator has been asked for.
-    let (draws, seen) = (gens.print(), sees.print(&gens.types));
+    text.push_str(&includes(g, lir.modules.iter().map(|m| &m.id)));
     let mut suite = if lir.kernel.is_some() { "rt::test::WaitingSuite<Checks>".to_string() } else { "Checks".into() };
     if laws::watches(g) {
         suite = format!("rt::test::AheadSuite<{suite}>");

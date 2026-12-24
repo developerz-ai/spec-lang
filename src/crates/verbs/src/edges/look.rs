@@ -1,13 +1,13 @@
 //! Looking for the edge of each choice: a call on one side of it, moved one number at a time until it is on the other.
 
-use super::ints::{Case, Leaf, Of};
+use super::ints::{Case, Leaf, Numbered, Of};
 use super::points::Point;
 use crate::gave::{EACH, Gave, Kind as How, made};
 use crate::less::{instead, is_simple, less};
 use crate::numbers::steps;
 use spec_lang_diag::Diag;
 use spec_lang_engine::display::exact;
-use spec_lang_engine::watch::{Allowance, Came};
+use spec_lang_engine::watch::Allowance;
 use spec_lang_engine::{Value, World};
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
@@ -15,6 +15,9 @@ use spec_lang_testing::{Config, Place, Sampler, examples};
 use spec_lang_types::Checked;
 use spec_lang_world::choice::length;
 use spec_lang_world::{Rng, seed_for};
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::rc::Rc;
 
 /// What one call may take, and all of them together.
 const STEPS: Allowance = Allowance { together: u64::MAX, each: EACH };
@@ -54,9 +57,42 @@ pub(super) struct Sides {
     tries: [u32; 2],
 }
 
-pub(super) struct Look<'p> {
+struct Answer<Q, A> {
+    of: Q,
+    gives: A,
+    /// The evaluation steps that it took.
+    steps: u64,
+}
+
+/// The answers to what was asked before. By the number of the question: two
+/// worlds are compared state by state, and most of thousands of them begin alike.
+struct Known<Q, A> {
+    answers: RefCell<BTreeMap<u64, Vec<Answer<Q, A>>>>,
+    #[cfg(test)]
+    asked: std::cell::Cell<usize>,
+}
+
+impl<Q, A> Default for Known<Q, A> {
+    fn default() -> Self {
+        Known {
+            answers: RefCell::default(),
+            #[cfg(test)]
+            asked: std::cell::Cell::default(),
+        }
+    }
+}
+
+/// How a call ended, and on which side of each point it was: `None` where that was not asked, or came out both ways.
+type Ended = (Gave, Rc<[Option<bool>]>);
+
+pub(super) struct Look<'a, 'p> {
     sampler: Sampler<'p>,
     p: &'p Program,
+    points: &'a [Point],
+    /// The search for one edge makes many calls that the one for another has made.
+    calls: Known<Case, Option<Ended>>,
+    /// Whether the laws allow a world.
+    worlds: Known<World, bool>,
     d: DeclRef,
     places: Vec<Place<'p>>,
     at: Span,
@@ -72,8 +108,14 @@ struct Edge {
     fails: Shown,
 }
 
-impl<'p> Look<'p> {
-    pub(super) fn of(program: &'p Checked, d: DeclRef, params: &'p [Param], cfg: Config) -> Result<Self, Diag> {
+impl<'a, 'p> Look<'a, 'p> {
+    pub(super) fn of(
+        program: &'p Checked,
+        d: DeclRef,
+        params: &'p [Param],
+        points: &'a [Point],
+        cfg: Config,
+    ) -> Result<Self, Diag> {
         let p = &program.prog;
         let mut sampler = Sampler::watching(program, cfg, STEPS);
         sampler.study(&mentions(p, d));
@@ -81,18 +123,19 @@ impl<'p> Look<'p> {
         let places = params.iter().map(|x| sampler.place(x)).collect();
         let reads_clock = matches!(d, DeclRef::Rule(r) if p.reads_clock(r));
         let times = reads_clock.then(|| p.lengths().into_iter().collect());
-        Ok(Look { sampler, p, d, places, at: p.info(d).name_span, initial, times })
+        let (calls, worlds) = Default::default();
+        Ok(Look { sampler, p, points, calls, worlds, d, places, at: p.info(d).name_span, initial, times })
     }
 
     /// The states that are not as they are at the beginning.
-    pub(super) fn world<'a>(&self, case: &'a Case) -> Vec<(&'p StateDecl, &'a Value)> {
+    pub(super) fn world<'c>(&self, case: &'c Case) -> Vec<(&'p StateDecl, &'c Value)> {
         let held = case.world.iter().flat_map(|w| &w.states).zip(&self.initial.states).zip(&self.p.states);
         held.filter(|((v, at_first), _)| v != at_first).map(|((v, _), s)| (s, v)).collect()
     }
 
-    /// The sides of each of `points`, and how many calls were begun from.
-    pub(super) fn sides(&self, program: &Checked, points: &[Point], cfg: Config) -> (Vec<Sides>, u32) {
-        let mut out = vec![Sides::default(); points.len()];
+    /// The sides of each point, and how many calls were begun from.
+    pub(super) fn sides(&self, program: &Checked, cfg: Config) -> (Vec<Sides>, u32) {
+        let mut out = vec![Sides::default(); self.points.len()];
         let steps = Allowance { together: ENOUGH / 4, each: ENOUGH / 4 };
         let known = examples(program, cfg, steps, &[self.d].into(), |_| true);
         let known = known.into_iter().map(|made| self.case(made.args, made.world, made.now)).collect::<Vec<_>>();
@@ -104,10 +147,10 @@ impl<'p> Look<'p> {
                 break;
             }
             runs += 1;
-            let Some((came, gave)) = case.as_ref().and_then(|case| self.call(case)) else { continue };
+            let Some((gave, held)) = case.as_ref().and_then(|case| self.call(case)) else { continue };
             let Some(case) = case else { continue };
-            for (point, sides) in points.iter().zip(&mut out) {
-                let Some(held) = point.held(&came).filter(|_| sides.at.is_none()) else { continue };
+            for (point, sides) in out.iter_mut().enumerate() {
+                let Some(held) = held[point].filter(|_| sides.at.is_none()) else { continue };
                 let tries = &mut sides.tries[usize::from(held)];
                 *tries += 1;
                 if *tries <= TRIES
@@ -121,7 +164,7 @@ impl<'p> Look<'p> {
                 side.get_or_insert_with(|| Shown { case: case.clone(), gave: gave.clone() });
             }
         }
-        for (point, sides) in points.iter().zip(&mut out).filter(|(_, sides)| sides.at.is_none()) {
+        for (point, sides) in out.iter_mut().enumerate().filter(|(_, sides)| sides.at.is_none()) {
             for side in [&mut sides.holds, &mut sides.fails] {
                 *side = side.take().map(|shown| self.smaller(point, shown));
             }
@@ -130,7 +173,7 @@ impl<'p> Look<'p> {
     }
 
     /// The same side of a point without an edge, by a call as small as it gets that ends in the same way.
-    fn smaller(&self, point: &Point, mut shown: Shown) -> Shown {
+    fn smaller(&self, point: usize, mut shown: Shown) -> Shown {
         let Some((side, _)) = self.held(point, &shown.case) else { return shown };
         let ends = shown.gave.kind();
         let mut left = SMALLER;
@@ -169,14 +212,38 @@ impl<'p> Look<'p> {
         Some(self.case(args, world, now))
     }
 
+    /// What `ask` says, or what it said when it was asked the same. What that took is spent again: how far the search
+    /// comes does not hang on what is known.
+    fn once<Q: Numbered, A: Clone>(&self, known: &Known<Q, A>, of: &Q, ask: impl FnOnce() -> A) -> A {
+        #[cfg(test)]
+        known.asked.set(known.asked.get() + 1);
+        let number = of.number();
+        let answers = known.answers.borrow();
+        if let Some(known) = answers.get(&number).and_then(|all| all.iter().find(|x| x.of.is(of))) {
+            self.sampler.charge(known.steps);
+            return known.gives.clone();
+        }
+        drop(answers);
+        let before = self.sampler.spent();
+        let gives = ask();
+        let answer = Answer { of: of.clone(), gives: gives.clone(), steps: self.sampler.spent() - before };
+        known.answers.borrow_mut().entry(number).or_default().push(answer);
+        gives
+    }
+
     /// Make the call. `None`: nobody can make it, or in no world that the laws allow.
-    fn call(&self, case: &Case) -> Option<(Came, Gave)> {
+    fn call(&self, case: &Case) -> Option<Ended> {
+        self.once(&self.calls, case, || self.make(case))
+    }
+
+    fn make(&self, case: &Case) -> Option<Ended> {
         let mut it = self.sampler.interp().ok()?;
         if let Some(world) = &case.world {
             for (s, v) in self.p.states.iter().zip(&world.states) {
                 it.conform_whole(v, &s.ty).ok()?.is_none().then_some(())?;
             }
-            if !self.sampler.allows(world, &mut Rng::new(0)).ok()? {
+            let is_allowed = || self.sampler.allows(world, &mut Rng::new(0)).unwrap_or(false);
+            if !self.once(&self.worlds, world, is_allowed) {
                 return None;
             }
             it.world = world.clone();
@@ -189,16 +256,17 @@ impl<'p> Look<'p> {
         self.sampler.came();
         let gave = made(&mut it, self.d, case.args.iter().cloned().map(Some).collect())?;
         let came = self.sampler.came();
-        (!matches!(gave, Gave::NotTaken(_))).then_some((came, gave))
+        let held = self.points.iter().map(|point| point.held(&came)).collect();
+        (!matches!(gave, Gave::NotTaken(_))).then_some((gave, held))
     }
 
-    fn held(&self, point: &Point, case: &Case) -> Option<(bool, Shown)> {
-        let (came, gave) = self.call(case)?;
-        Some((point.held(&came)?, Shown { case: case.clone(), gave }))
+    fn held(&self, point: usize, case: &Case) -> Option<(bool, Shown)> {
+        let (gave, held) = self.call(case)?;
+        Some((held[point]?, Shown { case: case.clone(), gave }))
     }
 
     /// Where `point` turns over when the number at `leaf` moves away from what it is in `case`, by up to two to the `far`.
-    fn edge(&self, point: &Point, case: &Case, leaf: Leaf, far: u32) -> Option<Edge> {
+    fn edge(&self, point: usize, case: &Case, leaf: Leaf, far: u32) -> Option<Edge> {
         let number = case.number(leaf)?;
         let from = steps(&number)?;
         let far = if let Value::Time(_) = number { far + FAR_IN_TIME } else { far };
@@ -219,7 +287,7 @@ impl<'p> Look<'p> {
 
     /// The edge near `case`: of the numbers that turn the point over the one whose calls are the smallest. Another key of
     /// a map turns a guard over as well as a day too many, but it takes two entries to do so.
-    fn best(&self, point: &Point, case: &Case) -> Option<Edge> {
+    fn best(&self, point: usize, case: &Case) -> Option<Edge> {
         let near = |case: &Case, leaves: Vec<Leaf>, far: u32| {
             let edges = leaves.into_iter().filter_map(|leaf| self.edge(point, case, leaf, far)).take(LEAVES);
             edges.map(|edge| self.smallest(point, edge)).collect::<Vec<_>>()
@@ -252,7 +320,7 @@ impl<'p> Look<'p> {
 
     /// The same edge with everything else as small as it gets. Where one side was refused for another reason, a call that
     /// goes through shows the edge better.
-    fn smallest(&self, point: &Point, mut edge: Edge) -> Edge {
+    fn smallest(&self, point: usize, mut edge: Edge) -> Edge {
         let fails = edge.fails.gave.kind();
         let mut left = SMALLER;
         loop {
@@ -294,7 +362,7 @@ impl<'p> Look<'p> {
             with(Case { world: None, ..case.clone() }, None);
             let others = world.states.iter().zip(&self.initial.states).enumerate();
             for (i, (v, at_first)) in others.filter(|(_, (v, at_first))| v != at_first) {
-                for v in std::iter::once(at_first.clone()).chain(less(v)) {
+                for v in std::iter::once(at_first.clone()).chain(less(&self.sampler, v)) {
                     let mut world = world.clone();
                     world.states[i] = v;
                     let less = self.case(case.args.clone(), world, 0);
@@ -302,18 +370,18 @@ impl<'p> Look<'p> {
                 }
             }
         }
-        for now in case.now.iter().flat_map(less) {
+        for now in case.now.iter().flat_map(|now| less(&self.sampler, now)) {
             with(Case { now: Some(now), ..case.clone() }, Some(Of::Now));
         }
         for (i, v) in case.args.iter().enumerate() {
-            for v in less(v) {
+            for v in less(&self.sampler, v) {
                 let mut args = case.args.clone();
                 args[i] = v;
                 with(Case { args, ..case.clone() }, Some(Of::Arg(i)));
             }
         }
         for from in case.args.iter().filter(|v| is_simple(v)) {
-            for to in less(from) {
+            for to in less(&self.sampler, from) {
                 let all = |xs: &[Value]| xs.iter().map(|x| instead(x, from, &to)).collect::<Vec<_>>();
                 let world = case.world.as_ref().map(|w| World::new(all(&w.states)));
                 with(Case { args: all(&case.args), world, now: case.now.clone() }, None);
@@ -351,4 +419,73 @@ fn turns(from: i128, far: u32, is_other: &dyn Fn(i128) -> Option<bool>) -> Optio
         }
     }
     None
+}
+
+#[cfg(test)]
+#[allow(clippy::panic, clippy::unwrap_used)]
+mod tests {
+    use super::super::points::points;
+    use super::*;
+    use spec_lang_ir::load_sources;
+
+    const HOLDS: &str = "state until: Map[Int, Time]; const MOST: Time = 1h;
+        law none_far(t: Trace[is_over]) = t.states.all(w => w.until.values.all(it <= w.at + MOST));
+        rule is_over(n: Int) -> Bool = if until.get(n).is(Some(at)) and at <= now() then true else false;";
+
+    fn asked(ask: impl FnOnce(&Look<'_, '_>, &Checked)) {
+        let p =
+            load_sources(vec![("m".into(), "m.slg".into(), HOLDS.into())]).unwrap_or_else(|e| panic!("{}", e.render()));
+        let program = Checked::typed(p).unwrap();
+        let d = DeclRef::Rule(RuleId(0));
+        let points = points(&program.prog, d);
+        let params = &program.prog.rule(RuleId(0)).params;
+        ask(&Look::of(&program, d, params, &points, Config::default()).unwrap(), &program);
+    }
+
+    fn answered<Q, A>(known: &Known<Q, A>) -> usize {
+        known.answers.borrow().values().map(Vec::len).sum()
+    }
+
+    /// A call in a world where a hold ends at `end`, made at `now`.
+    fn case(look: &Look<'_, '_>, end: i128, now: i128) -> Case {
+        let until = Value::Map(Rc::new([(Value::Int(1), Value::Time(end))].into()));
+        look.case(vec![Value::Int(1)], World { now, ..World::new(vec![until]) }, now)
+    }
+
+    #[test]
+    fn the_same_call_is_made_once_and_costs_the_same_again() {
+        asked(|look, _| {
+            let spent = |ask: &dyn Fn() -> Option<Ended>| {
+                let before = look.sampler.spent();
+                (ask().map(|(gave, held)| (format!("{gave:?}"), held)), look.sampler.spent() - before)
+            };
+            let first = spent(&|| look.call(&case(look, 5, 7)));
+            assert!(first.0.is_some() && first.1 > 0, "{first:?}");
+            assert_eq!(spent(&|| look.call(&case(look, 5, 7))), first);
+            assert_eq!([answered(&look.calls), answered(&look.worlds)], [1, 1]);
+        });
+    }
+
+    /// The time is no part of what makes two worlds equal, and a law may ask for it.
+    #[test]
+    fn another_time_is_another_question() {
+        asked(|look, _| {
+            let ends = |end, now| look.call(&case(look, end, now)).map(|(gave, _)| format!("{gave:?}"));
+            assert_ne!(ends(5, 4), ends(5, 5));
+            assert!(ends(3_600_000_000_009, 9).is_some() && ends(3_600_000_000_009, 8).is_none());
+            assert_eq!([answered(&look.calls), answered(&look.worlds)], [4, 4]);
+        });
+    }
+
+    /// Halving, and making smaller what was found, come to the same calls again and again.
+    #[test]
+    fn a_search_asks_for_more_calls_than_it_makes() {
+        asked(|look, program| {
+            let (sides, _) = look.sides(program, Config::default());
+            assert!(sides.iter().any(|s| s.at.is_some()));
+            let (asked, made) = (look.calls.asked.get(), answered(&look.calls));
+            assert!(made * 3 < asked * 2, "{made} of {asked}");
+            assert!(answered(&look.worlds) * 2 < made, "{} worlds", answered(&look.worlds));
+        });
+    }
 }

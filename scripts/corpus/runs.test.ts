@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseRuns, playAll } from "./runs.ts";
 
@@ -22,9 +22,9 @@ describe("runs.txt", () => {
           steps: [
             { kind: "env", name: "SHOP_STORE", value: "a=b" },
             { kind: "seed", text: "{}\n" },
-            { kind: "call", args: ["add", "a b"], out: "1\na\tb\n", err: "no\n", code: 3 },
+            { kind: "call", args: ["add", "a b"], out: "1\na\tb\n", err: "no\n", log: "", code: 3 },
             { kind: "store", text: null },
-            { kind: "call", args: ["list"], out: "", err: "", code: 0 },
+            { kind: "call", args: ["list"], out: "", err: "", log: "", code: 0 },
           ],
         },
       ],
@@ -68,6 +68,16 @@ describe("a case", () => {
     expect(await playAll(parse('# case: stop\n$ ["a"]\n? 1\n'), stops)).toHaveLength(1);
   });
 
+  it("is right about the log when each call adds its lines", async () => {
+    const logs = async (args: string[], cwd: string, env: Record<string, string>) => {
+      if (env.SHOP_LOG !== undefined) appendFileSync(join(cwd, env.SHOP_LOG), `{"rule":"${args[0]}"}\n`);
+      return { code: 0, out: "", err: "", cost: { wall: 0, cpu: 0 } };
+    };
+    const calls = '$ ["a"]\n& SHOP_LOG=calls\n$ ["b"]\n+ {"rule":"b"}\n$ ["c"]\n';
+    expect(await playAll(parse(`# case: log\n${calls}+ {"rule":"c"}\n`), logs)).toEqual([]);
+    expect(await playAll(parse(`# case: log\n${calls}`), logs)).toHaveLength(1);
+  });
+
   it("has the time in a file that a variable names", async () => {
     const reads = async (_: string[], cwd: string, env: Record<string, string>) => {
       const out = `${readFileSync(env.SHOP_CLOCK ?? "", "utf8")}\n`;
@@ -75,6 +85,16 @@ describe("a case", () => {
       return { code: 0, out, err: "", cost: { wall: 0, cpu: 0 } };
     };
     expect(await playAll(parse('# case: time\n@ 5\n$ ["a"]\n> 5\n@ 70\n$ ["a"]\n> 70\n'), reads)).toEqual([]);
+  });
+
+  it("kills the app once a file has a line that begins so", async () => {
+    const asks = async (_: string[], cwd: string, __: Record<string, string>, dies?: () => boolean) => {
+      expect(dies?.()).toBe(false);
+      appendFileSync(join(cwd, "asked"), "begin\nask a 1\n");
+      return { code: dies?.() ? 137 : 0, out: "", err: "", cost: { wall: 0, cpu: 0 } };
+    };
+    expect(await playAll(parse('# case: killed\n$ ["a"]\n^ asked ask a\n'), asks)).toEqual([]);
+    expect(await playAll(parse('# case: not killed\n$ ["a"]\n^ asked ask b\n'), asks)).toHaveLength(1);
   });
 
   it("says the first thing that is not as written", async () => {

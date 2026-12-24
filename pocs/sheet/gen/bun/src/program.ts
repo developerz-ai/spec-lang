@@ -934,7 +934,7 @@ export const sheetFormulaInNameFn: rt.FnInfo<World> = {
   id: "sheet.formula.in_name",
   name: "in_name",
   why: "the characters a name is made of, without the `$` that only a reference has",
-  params: [{ name: "code", type: rt.int, hasDefault: false }],
+  params: [{ name: "code", type: rt.u8, hasDefault: false }],
   result: rt.bool,
   call: (_w, a) => sheetFormula.inName(a[0] as bigint),
 };

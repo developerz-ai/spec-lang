@@ -12,6 +12,7 @@ use crate::counterexample::Judged;
 use crate::drawn::{Drawn, Many};
 use crate::law::OverTraces;
 use crate::plan::{Check, Table};
+use crate::premises::text;
 use crate::property::OverValues;
 use crate::report::CheckResult;
 use crate::runner::Runner;
@@ -29,6 +30,9 @@ use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 /// How many runs of a check are made before the next one gets its turn.
 const LOOKS: u32 = 8;
+
+/// The parts of the work on those that sample: below which run each of them ends.
+const PARTS: [u32; 2] = [LOOKS, u32::MAX];
 
 /// Whether nobody wants the answers any more.
 pub type Stops<'s> = &'s (dyn Fn() -> bool + Sync);
@@ -155,6 +159,9 @@ struct Worker<'w, 'p> {
     own: Option<Runner<'p>>,
     /// For each that samples what it has made to run it.
     hands: Vec<Option<Ctx<'p>>>,
+    /// For each part the first of those that sample which may have a run left in it. One that had none has none later, so
+    /// nobody looks at it again.
+    from: [usize; PARTS.len()],
 }
 
 impl Worker<'_, '_> {
@@ -173,12 +180,14 @@ impl Worker<'_, '_> {
             }
             return Some(Some(Said::Ended(at, Box::new(ended))));
         }
-        [LOOKS, u32::MAX].into_iter().find_map(|end| {
-            let mut each = self.sampled.iter().zip(&mut self.hands).enumerate();
-            each.find_map(|(i, (sampled, hand))| {
-                let is_decided = sampled.serve(self.program, self.config, hand, end)?;
-                Some(is_decided.then_some(Said::Decided(i)))
-            })
+        PARTS.into_iter().zip(&mut self.from).find_map(|(end, from)| {
+            while let Some((sampled, hand)) = self.sampled.get(*from).zip(self.hands.get_mut(*from)) {
+                if let Some(is_decided) = sampled.serve(self.program, self.config, hand, end) {
+                    return Some(is_decided.then_some(Said::Decided(*from)));
+                }
+                *from += 1;
+            }
+            None
         })
     }
 }
@@ -191,7 +200,7 @@ impl<'p> Runner<'p> {
         let sampled = checks.iter().enumerate().filter(|(_, c)| c.is_sampled()).map(|(at, check)| Sampled {
             at,
             check: *check,
-            together: Together::asking(program.prog.info(check.decl()).span, Meter::default()),
+            together: Together::asking(text(&program.prog, *check), Meter::default()),
             clock: Stopwatch::start(),
             runs: OnceLock::new(),
         });
@@ -199,7 +208,8 @@ impl<'p> Runner<'p> {
         let once = Mutex::new(Once::of(&program.prog, checks));
         let work = |says: Sender<Said>| {
             let hands = sampled.iter().map(|_| None).collect();
-            let mut worker = Worker { program, config, checks, once: &once, sampled: &sampled, own: None, hands };
+            let from = [0; PARTS.len()];
+            let mut worker = Worker { program, config, checks, once: &once, sampled: &sampled, own: None, hands, from };
             while !stops()
                 && let Some(said) = worker.next()
             {

@@ -28,3 +28,4 @@ pub use parser::{
     parse_stmts,
 };
 pub use span::{FileId, Location, SourceFile, SourceMap, Span};
+pub use unicode::is_name;

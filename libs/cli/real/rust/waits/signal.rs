@@ -1,10 +1,12 @@
 //! SIGINT and SIGTERM as something to wait for: they end an app that stays, between two turns.
 
-use std::io::{self, ErrorKind, Read};
+use super::threads;
+use std::ffi::c_void;
+use std::io::{self, Read};
 use std::os::fd::IntoRawFd;
 use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
-use std::time::Duration;
+use std::thread::Builder;
 
 const SIGINT: i32 = 2;
 const SIGTERM: i32 = 15;
@@ -15,50 +17,32 @@ static PIPE: AtomicI32 = AtomicI32::new(-1);
 
 unsafe extern "C" {
     fn signal(number: i32, handler: extern "C" fn(i32)) -> usize;
-    fn write(fd: i32, bytes: *const u8, count: usize) -> isize;
+    fn write(fd: i32, bytes: *const c_void, count: usize) -> isize;
 }
 
 extern "C" fn came(_: i32) {
     CAME.store(true, Ordering::SeqCst);
     // SAFETY: `write` may be called in a handler, with one byte that lives for ever. When it cannot take one, there is
     // one to read already.
-    unsafe { write(PIPE.load(Ordering::SeqCst), b"!".as_ptr(), 1) };
+    unsafe { write(PIPE.load(Ordering::SeqCst), b"!".as_ptr().cast(), 1) };
 }
 
-/// Both signals from here on.
-#[derive(Debug)]
-pub struct Signals {
-    pipe: UnixStream,
+pub fn is_told() -> bool {
+    CAME.load(Ordering::SeqCst)
 }
 
-impl Signals {
-    pub fn heard() -> io::Result<Self> {
-        let (pipe, other) = UnixStream::pair()?;
-        other.set_nonblocking(true)?;
-        PIPE.store(other.into_raw_fd(), Ordering::SeqCst);
-        for number in [SIGINT, SIGTERM] {
-            // SAFETY: `came` does only what a handler may, and what it reads was set above.
-            unsafe { signal(number, came) };
-        }
-        Ok(Signals { pipe })
+/// Hears both signals from here on. `told` is called at the first, on a thread of its own.
+pub fn hear(told: impl FnOnce() + Send + 'static) -> io::Result<()> {
+    let (mut pipe, other) = UnixStream::pair()?;
+    other.set_nonblocking(true)?;
+    PIPE.store(other.into_raw_fd(), Ordering::SeqCst);
+    for number in [SIGINT, SIGTERM] {
+        // SAFETY: `came` does only what a handler may, and what it reads was set above.
+        unsafe { signal(number, came) };
     }
-
-    pub fn came(&self) -> bool {
-        CAME.load(Ordering::SeqCst)
-    }
-
-    /// Sleeps so long, or until one comes.
-    pub fn sleep(&mut self, time: Duration) -> io::Result<()> {
-        if time.is_zero() || self.came() {
-            return Ok(());
+    threads::begin(Builder::new(), move || {
+        if pipe.read_exact(&mut [0]).is_ok() {
+            told();
         }
-        self.pipe.set_read_timeout(Some(time))?;
-        match self.pipe.read(&mut [0]) {
-            Ok(_) => Ok(()),
-            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted) => {
-                Ok(())
-            }
-            Err(e) => Err(e),
-        }
-    }
+    })
 }

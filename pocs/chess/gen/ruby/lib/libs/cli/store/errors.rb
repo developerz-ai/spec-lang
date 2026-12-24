@@ -20,7 +20,7 @@ module Libs
         REASON = "unreadable"
       end
 
-      # A run of a task lives that began with another body than this program has.
+      # A run of a task lives that began with another body than this program has, or the format is a later one.
       class OtherVersion < Failure
         REASON = nil
       end

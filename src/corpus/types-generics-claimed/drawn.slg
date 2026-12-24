@@ -1,0 +1,57 @@
+// What a law draws for a generic type is drawn from the claims of its arguments, in its parameters, for a call of a trace
+// and for the world that one begins in.
+
+type Level = 1..=9;
+type Word = Text where self.size in 1..=4;
+type Box[T](of: T, more: List[T] = [], last: Option[T] = none);
+type Way[T] = Nowhere | To(of: T, rest: Way[T]);
+type Two[A, B](a: A, b: Box[B]);
+
+state box: Box[Level] = Box(1);
+state ways: Map[1..=3, Way[Level]];
+state twos: List[Two[Word, Level]];
+
+rule set(to: Box[Level]) = {
+  box = to;
+}
+
+rule go(n: 1..=3, way: Way[Level]) = {
+  ways[n] = way;
+}
+
+rule keep(two: Two[Word, Level]) = {
+  twos.push(two);
+}
+
+rule lower(n: 1..=3) = {
+  if box.of > n { box.of = box.of - n; }
+}
+
+fn is_level(n: Int) -> Bool = n in 1..=9;
+
+fn far[T](way: Way[T]) -> Int = match way {
+  Nowhere => 0;
+  To(_, rest) => 1 + far(rest);
+}
+
+test a_box = {
+  set(Box(9, more: [1], last: Some(2)));
+  lower(3);
+  assert box == Box(6, more: [1], last: Some(2));
+  go(1, way: To(1, rest: To(2, rest: Nowhere)));
+  keep(Two("ab", b: Box(3)));
+  assert far[Level](ways[1]) == 2 and twos.size == 1;
+}
+
+law levels_stay_levels(t: Trace[set | go | keep | lower]) =
+  t.states.all(s => is_level(s.box.of)
+    and s.box.more.all(is_level(it))
+    and s.ways.values.all(w => w.is(To(n, _)) implies is_level(n))
+    and s.twos.all(two => two.a.size in 1..=4 and is_level(two.b.of)));
+
+law one_that_is_drawn(b: Box[Level], w: Way[Level], x: Two[Word, Level]) =
+  is_level(b.of)
+  and (b.last.is(Some(n)) implies is_level(n))
+  and (w.is(To(n, _)) implies is_level(n))
+  and x.a.size > 0
+  and x.b.more.all(is_level(it));

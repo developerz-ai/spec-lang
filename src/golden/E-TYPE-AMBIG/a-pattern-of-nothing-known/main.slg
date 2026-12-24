@@ -1,0 +1,13 @@
+// What a lambda takes apart is a pair of nobody knows what. That is the mistake, said once, and no word about arms that are
+// missing comes with it.
+type Pair[T](left: T, right: Int);
+
+pub fn sum(n: Int) -> Int = {
+  let by = Pair(l, right: r) => l.abs() + r; //~ E-TYPE-AMBIG
+  return n;
+}
+
+pub fn right(n: Int) -> Int = {
+  let by = Pair(_, right: r) => r; //~ E-TYPE-AMBIG
+  return n;
+}

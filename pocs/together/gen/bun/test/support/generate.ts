@@ -5,6 +5,7 @@ import * as rt from "../../src/runtime/index.ts";
 import type { Rng } from "./rng.ts";
 import {
   type Digits,
+  type Drawing,
   type Kind,
   type Known,
   type Mentioned,
@@ -15,7 +16,7 @@ import {
 } from "./seen.ts";
 
 /** Tries per value before a claim counts as unmet. */
-const TRIES = 400;
+export const TRIES = 400;
 
 /** No value of a type was found. */
 export class Exhausted extends Error {}
@@ -112,9 +113,13 @@ export class Draw implements Digits {
 
   /** A value of `type` for a place with these labels beside those around it. */
   at(type: rt.Type, labels = 0): unknown {
+    return this.under(labels, () => this.value(type));
+  }
+
+  under<T>(labels: number, one: () => T): T {
     const around = this.labels;
     this.labels = around | labels;
-    const v = this.value(type);
+    const v = one();
     this.labels = around;
     return v;
   }
@@ -150,9 +155,13 @@ export class Draw implements Digits {
     return rng.chance(1, 2) ? { value: drawn.at(-1) } : one(drawn);
   }
 
-  /** A record that is there already, half of the time with one field drawn anew; any other value as it is. */
+  /**
+   * A record that is there already, half of the time with one field drawn anew; any other value as it is. So is one
+   * with a drawing: its fields say something of each other.
+   */
   private otherField(type: rt.Type, v: unknown): unknown {
-    if (!(type instanceof rt.RecordType) || type.fields.length === 0 || this.rng.chance(1, 2)) return v;
+    if (!(type instanceof rt.RecordType) || type.fields.length === 0 || this.drawing(type) !== undefined) return v;
+    if (this.rng.chance(1, 2)) return v;
     const field = this.rng.pick(type.fields);
     return this.fields({ ...(v as object) }, field ? [field] : [], this.source.recursion.least(type) !== undefined);
   }
@@ -187,8 +196,9 @@ export class Draw implements Digits {
     if (type instanceof rt.TupleType) return type.items.map((t) => this.value(t));
     if (type instanceof rt.WhereType) return this.drawing(type)?.fresh(type, this) ?? this.value(type.base);
     if (type instanceof rt.AliasType) return this.value(type.of);
-    if (type instanceof rt.RecordType)
+    if (type instanceof rt.RecordType && this.drawing(type) === undefined) {
       return this.fields({}, type.fields, this.source.recursion.least(type) !== undefined);
+    }
     if (type instanceof rt.SumType && !type.builtin) {
       const least = this.source.recursion.least(type);
       const open = end && least !== undefined ? type.variants.filter((v) => least.includes(v.name)) : type.variants;
@@ -201,7 +211,7 @@ export class Draw implements Digits {
   }
 
   /** What draws a type that few programs have. */
-  private drawing(type: rt.Type) {
+  private drawing(type: rt.Type): Drawing | undefined {
     return this.source.repeats.drawings.find((d) => d.draws(type));
   }
 
@@ -216,12 +226,25 @@ export class Draw implements Digits {
 
   /** The items of one collection; none where it must end. */
   private items<T>(end: boolean, one: () => T): T[] {
-    if (end) return [];
-    const n = this.size(MOST[this.inside + NESTED - this.left] ?? DEEP);
+    return end ? [] : this.enclosed(this.count(), one);
+  }
+
+  enclosed<T>(size: number, one: () => T): T[] {
     this.inside += 1;
-    const items = Array.from({ length: n }, one);
+    const items = Array.from({ length: size }, one);
     this.inside -= 1;
     return items;
+  }
+
+  count(): number {
+    return this.size(MOST[this.inside + NESTED - this.left] ?? DEEP);
+  }
+
+  /** At most `LONGEST`, unless the least is more. */
+  fitted(size: number, least: number, most: number): number {
+    const last = Math.min(most, Math.max(least, LONGEST));
+    const way = this.rng.below(8);
+    return way === 0 ? least : way === 1 ? last : Math.min(Math.max(size, least), last);
   }
 
   /** Few most of the time, sometimes near a number the program mentions; at most `most`. */

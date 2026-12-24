@@ -6,13 +6,16 @@ use crate::machine::Machine;
 /// Record `sheet.tests.corner.Spot`, `sheet/tests/corner.slg:13`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Spot {
-    pub row: Int,
-    pub col: Int,
+    pub row: i64,
+    pub col: i64,
 }
 
 impl Show for Spot {
     fn show(&self) -> String {
-        rt::show::record("Spot", &[("row", self.row.show()), ("col", self.col.show())])
+        rt::show::record(
+            "Spot",
+            &[("row", Int::from(self.row).show()), ("col", Int::from(self.col).show())],
+        )
     }
 }
 
@@ -21,7 +24,10 @@ impl Spot {
     pub fn new(row: Int, col: Int) -> R<Self> {
         rt::claim(crate::conform::range_1_4(&row)?, "field `row`")?;
         rt::claim(crate::conform::range_1_3(&col)?, "field `col`")?;
-        Ok(Spot { row, col })
+        Ok(Spot {
+            row: rt::word::fit::<i64>(row)?,
+            col: rt::word::fit::<i64>(col)?,
+        })
     }
 }
 
@@ -110,7 +116,7 @@ impl Near {
 
 /// Fn `sheet.tests.corner.at`, `sheet/tests/corner.slg:24`.
 pub fn at(s: &Spot) -> R<crate::sheet::cell::Cell> {
-    crate::sheet::cell::Cell::new(s.row, s.col)
+    crate::sheet::cell::Cell::new(Int::from(s.row), Int::from(s.col))
 }
 
 /// Fn `sheet.tests.corner.name`, `sheet/tests/corner.slg:26`.

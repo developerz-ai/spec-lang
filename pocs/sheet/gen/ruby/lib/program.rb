@@ -669,7 +669,7 @@ PROGRAM = Spec::Program.new do |p|
   )
   p.fn(
     "sheet.formula.in_name",
-    [p.param("code", -> { Spec::Type::INT })],
+    [p.param("code", -> { Spec::Type.word("u8") })],
     ->(a) { Sheet::Formula.in_name(a[0]) },
     result: -> { Spec::Type::BOOL },
     why: "the characters a name is made of, without the `$` that only a reference has"

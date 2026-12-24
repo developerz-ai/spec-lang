@@ -1,0 +1,4 @@
+use storage.layout;
+
+@size(16B)
+layout Slot(crc: u32, lsn: u64); //~ E-LAYOUT

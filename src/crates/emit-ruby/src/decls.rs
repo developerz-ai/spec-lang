@@ -7,10 +7,10 @@ use crate::file::{ModuleFile, Printed};
 use crate::gen_::{CORE, Fx, Gen, R};
 use crate::names;
 use crate::stmt::{assign, inlinable};
-use spec_lang_ir::{FnId, ModuleId, RuleId, RuleKind, TypeId};
+use spec_lang_ir::{FnId, ModuleId, Open, RuleId, RuleKind, TypeId};
 use spec_lang_lir::facts::{Callee, Commit};
 use spec_lang_lir::node::{Expr, ExprKind};
-use spec_lang_lir::{Body, Contract, DTy, Extern, Field, Guard, Info, Param, TypeDecl, TypeDef, set_of};
+use spec_lang_lir::{Body, Contract, DTy, Extern, Field, Guard, Info, Layout, Param, TypeDecl, TypeDef, set_of};
 use std::collections::BTreeSet;
 
 /// The file of module `m`, or nothing when it declares nothing that runs.
@@ -19,7 +19,9 @@ pub(crate) fn module_file(g: &Gen<'_>, m: ModuleId) -> R<Option<Printed>> {
     let facts = &g.facts;
     let mut file = ModuleFile::new(g, m);
     let mut decls: Vec<(u32, String)> = Vec::new();
-    for (i, t) in lir.types.iter().enumerate() {
+    // A view stands behind the type whose values it has: both are of one declaration.
+    let (views, types): (Vec<_>, Vec<_>) = lir.types.iter().enumerate().partition(|(_, t)| t.view_of.is_some());
+    for (i, t) in types.into_iter().chain(views) {
         if t.info.module == m && (m != CORE || !t.info.args.is_empty()) && !t.is_generic() {
             let text = type_decl(g, TypeId(crate::id32(i)), t)?;
             decls.push((t.info.span.lo, file.declared("type", &t.info, &text)));
@@ -301,6 +303,9 @@ fn extern_call(info: &Info, params: &[Param], x: &Extern) -> String {
 fn type_decl(g: &Gen<'_>, id: TypeId, t: &TypeDecl) -> R<String> {
     let m = t.info.module;
     let name = g.names.type_const(id).to_string();
+    if let Some(of) = t.view_of {
+        return view(g, &name, of, t);
+    }
     let spec_name = code::string(g.lir.written(&t.info));
     Ok(match &t.def {
         TypeDef::Template => String::new(),
@@ -314,7 +319,7 @@ fn type_decl(g: &Gen<'_>, id: TypeId, t: &TypeDecl) -> R<String> {
             args.extend(rules.iter().map(|r| code::string(&g.lir.rule(*r).info.qualified)));
             format!("{name} = {}", code::call("Spec::Type.rules", &args).s)
         }
-        TypeDef::Record { fields } => record(g, id, &spec_name, fields, t.recursive)?,
+        TypeDef::Record { fields } => record(g, id, &spec_name, fields, t)?,
         TypeDef::Sum { variants } => {
             let mut fx = Fx::inside(g, m);
             fx.rooted = true;
@@ -351,6 +356,24 @@ fn type_decl(g: &Gen<'_>, id: TypeId, t: &TypeDecl) -> R<String> {
     })
 }
 
+/// `PageInt2 = Spec::View.of(PageInt, "Page") { .. }`: what a type asks of the values of another.
+fn view(g: &Gen<'_>, name: &str, of: TypeId, t: &TypeDecl) -> R<String> {
+    let mut fx = Fx::method(g, t.info.module);
+    let types = match &t.def {
+        TypeDef::Record { fields } => field_types(&mut fx, fields)?,
+        TypeDef::Sum { variants } => {
+            let with_fields = variants.iter().filter(|v| !v.fields.is_empty());
+            let types =
+                with_fields.map(|v| Ok(format!("{} => {}", code::string(&v.name), field_types(&mut fx, &v.fields)?)));
+            code::list("", "{", &types.collect::<R<Vec<_>>>()?, "}")
+        }
+        _ => return Err(g.unsupported(t.info.span, "a view of what is neither a record nor a sum")),
+    };
+    let args = [fx.type_ref(of), code::string(g.lir.written(&t.info))];
+    let head = code::call(&format!("{name} = Spec::View.of"), &args).s;
+    Ok(code::block(&head, &[], &[types]).s)
+}
+
 /// The fields as the program names them, when a member had to be called something else.
 fn renamed(fields: &[Field], members: &[String]) -> Option<String> {
     let written: Vec<String> = fields.iter().map(|f| f.name.clone()).collect();
@@ -369,8 +392,25 @@ fn field_types(fx: &mut Fx<'_>, fields: &[Field]) -> R<String> {
     Ok(code::list("", "[", &types, "]"))
 }
 
+/// `layout: { counted: { 3 => [1, 2] }, room: 28, rest: 4 }`: how the parts of a layout share its room.
+fn shared(layout: &Layout) -> String {
+    let counted = layout.open.iter().filter_map(|(field, open)| match open {
+        Open::Counted { count, each } => Some(format!("{field} => [{count}, {each}]")),
+        Open::Rest => None,
+    });
+    let counted = counted.collect::<Vec<_>>().join(", ");
+    let mut said = if counted.is_empty() { "counted: {}".into() } else { format!("counted: {{ {counted} }}") };
+    if let Some(room) = layout.room {
+        said.push_str(&format!(", room: {room}"));
+    }
+    if let Some((rest, _)) = layout.open.iter().find(|(_, open)| *open == Open::Rest) {
+        said.push_str(&format!(", rest: {rest}"));
+    }
+    format!("layout: {{ {said} }}")
+}
+
 /// A record: a `Data` whose `initialize` gives the defaults and checks every field that has a claim.
-fn record(g: &Gen<'_>, id: TypeId, spec_name: &str, fields: &[Field], recursive: bool) -> R<String> {
+fn record(g: &Gen<'_>, id: TypeId, spec_name: &str, fields: &[Field], of: &TypeDecl) -> R<String> {
     let mut fx = Fx::inside(g, g.lir.ty(id).info.module);
     let name = g.names.type_const(id);
     let members = g.names.members(id, None);
@@ -379,10 +419,11 @@ fn record(g: &Gen<'_>, id: TypeId, spec_name: &str, fields: &[Field], recursive:
     let head = if members.is_empty() { format!("{name} = Data.define") } else { head.s };
     let mut spec = vec![spec_name.to_string()];
     spec.extend(renamed(fields, members));
-    if recursive {
+    if of.recursive {
         spec.push("recursive: true".into());
     }
     spec.extend(field_labels(fields));
+    spec.extend(of.layout.as_ref().map(shared));
     let spec_head = code::call("spec", &spec).s;
     let mut lines = vec![
         "extend Spec::Record".to_string(),

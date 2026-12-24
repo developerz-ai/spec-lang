@@ -8,6 +8,7 @@ use spec_lang_ir::Program;
 use spec_lang_testing::{Check, Coverage, checks, checks_of};
 use spec_lang_types::{Checked, Typed, infer};
 use spec_lang_verbs::edges::Edges;
+use spec_lang_verbs::fill::Filled;
 use spec_lang_verbs::story::Story;
 use spec_lang_verbs::{Loaded, Overlay, Project, Stopped};
 use spec_lang_wire::Object;
@@ -37,6 +38,8 @@ pub(crate) struct State {
     pub(crate) ended: BTreeMap<String, Vec<Ended>>,
     /// How the red ones of them came to be so, by the name of the check.
     pub(crate) stories: BTreeMap<String, Story>,
+    /// The bodies that somebody had looked for, by the name of their hole.
+    pub(crate) filled: BTreeMap<String, Filled>,
     /// What somebody asked for and has not been told yet.
     answers: Vec<Answer>,
     /// The texts have changed since all of this was found.
@@ -52,6 +55,8 @@ pub(crate) struct State {
 pub(crate) enum Answer {
     Coverage(Coverage),
     Edges(Result<Edges, String>),
+    /// What came of looking for a body, in a line.
+    Filled(String),
 }
 
 /// Whether the editor knows what was found.
@@ -99,6 +104,7 @@ impl State {
         self.runs.clear();
         self.ended.clear();
         self.stories.clear();
+        self.filled.clear();
     }
 
     /// The program of the texts as they are.
@@ -149,6 +155,18 @@ impl State {
         let run = work(Arc::clone(self.sound()?));
         self.runs.push(run);
         Ok(())
+    }
+
+    /// Look for bodies for the hole `name`. The answer comes later, and stays until the texts change.
+    pub(crate) fn run_fill(
+        &mut self,
+        name: &str,
+        store: &Arc<Store>,
+        tell: &Sender<Option<String>>,
+    ) -> Result<(), String> {
+        let (project, unwritten) = self.read.as_ref().ok_or("the project cannot be read")?;
+        let project = project.with(unwritten)?;
+        self.begin(|loaded| Run::fill(project, loaded, name.to_string(), Arc::clone(store), tell.clone()))
     }
 
     pub(crate) fn answers(&mut self) -> Vec<Answer> {
@@ -236,6 +254,8 @@ impl State {
                 files.entry(path).or_default().push(f);
             }
         }
+        // Behind those of the text what the checks found, by its place: they end in any order.
+        files.values_mut().for_each(|all| all.sort_by_key(|f| f.check_of.as_ref().and(f.span).map(|at| at.lo)));
         let now: BTreeSet<PathBuf> = files.iter().filter(|(_, f)| !f.is_empty()).map(|(p, _)| p.clone()).collect();
         for path in std::mem::replace(&mut self.shown, now) {
             files.entry(path).or_default();
@@ -293,6 +313,17 @@ impl State {
             }
             News::Pinned(edges) => {
                 self.answers.push(Answer::Edges(edges));
+                false
+            }
+            News::Filled(found) => {
+                self.answers.push(Answer::Filled(match found {
+                    Ok(filled) => {
+                        let said = filled.summary();
+                        self.filled.insert(filled.hole.name.clone(), *filled);
+                        said
+                    }
+                    Err(why) => why,
+                }));
                 false
             }
         }

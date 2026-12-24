@@ -1,7 +1,7 @@
 // An app killed before each of its writes in turn: no moment is left to chance (README.md: an app that is killed).
 // `strace` counts the system calls that change something and ends the process as it comes to one of them.
 import { readFileSync, writeFileSync } from "node:fs";
-import { answers, asked, heard, type Kills, Shell, type Spoken, type World } from "./kills.ts";
+import { asked, heard, type Kills, Shell, type Spoken, type World, worldOf } from "./kills.ts";
 import type { Runs } from "./runs.ts";
 
 /** What changes a file or tells somebody something. `strace` counts the calls of each by itself. */
@@ -38,27 +38,30 @@ export async function playEveryKill(
   const one = async (which: number): Promise<string[]> => {
     let turn = which;
     // The one that is killed, then the others in turn.
-    const shell = new Shell(executables, app, () => turn++);
+    const shell = new Shell(executables, app, () => turn++, kills);
     try {
       const began = await shell.call(first.args);
       if (began.code !== 0) return [`${JSON.stringify(first.args)} ends with ${began.code}: ${began.err}`];
       const store = readFileSync(shell.store);
+      const waited = (lines: string[]): string[] => lines.filter((line) => kills.due?.test(line));
+      /** What a first call says that waits for nobody's minute is said before any is killed. */
+      const early = waited(shell.lines()).length;
       shell.pass(LATER_MS);
       /** Kills it there; what is wrong, or whether it was killed at all. */
       const kill = async (write: string, n: number): Promise<string | boolean> => {
         writeFileSync(shell.store, store);
+        shell.forget();
         const said = shell.lines().length;
         turn = which;
         const { code, err } = await shell.call(first.args, undefined, killedAt(write, n));
         if (code !== null && code !== 0) return `under strace it ends with ${code}: ${err}`;
-        const told = [];
-        for (const a of kills.asks) told.push(await shell.call(a.args));
-        const due = shell.lines().slice(said);
-        const is = answers(kills, done, told) ? done : code === null && answers(kills, without, told) ? without : undefined;
-        if (is === undefined) return `the app says ${JSON.stringify(told.map((t) => t.said))}`;
         const isKilled = code === null;
-        const lines = due.filter((line) => kills.due?.test(line));
-        return heard(lines, is.fell, isKilled ? 1 : 0) ?? isKilled;
+        if (isKilled) shell.died();
+        const is = await worldOf(kills, shell, isKilled ? [done, without] : [done]);
+        if (typeof is === "string") return is;
+        const again = shell.askedAgain(kills.attempts);
+        if (again !== undefined) return `the outside is ${again}`;
+        return heard(waited(shell.lines().slice(said)), is.fell.slice(early), isKilled ? 1 : 0) ?? isKilled;
       };
       for (const write of WRITES)
         for (let n = 1; ; n++) {

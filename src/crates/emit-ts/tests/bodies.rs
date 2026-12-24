@@ -119,8 +119,14 @@ fn program(fns: Vec<Func>, rules: Vec<Rule>) -> Lir {
     }
     let option = || LTy::option(LTy::Int);
     let fields = vec![field("left", LTy::Int, DTy::Int), field("right", option(), DTy::Option(Box::new(DTy::Int)))];
-    let pair =
-        TypeDecl { info: build::info("Pair"), builtin: false, recursive: false, def: TypeDef::Record { fields } };
+    let pair = TypeDecl {
+        info: build::info("Pair"),
+        builtin: false,
+        recursive: false,
+        layout: None,
+        view_of: None,
+        def: TypeDef::Record { fields },
+    };
     lir.types.push(pair);
     let ints = || LTy::list(LTy::Int);
     let len = |lo, hi| DTy::Len { of: Box::new(DTy::List(Box::new(DTy::Int))), lo, hi };
@@ -271,7 +277,7 @@ fn a_write_inside_an_array_stays_inside() {
         place(PlaceRoot::State(FEW), Vec::new(), ints(), Some(len))
     };
     let push = |n: i128| {
-        let one = |k| stmt(StmtKind::Mutate { place: few(), op: Prim::ListPush, args: vec![i(k)] });
+        let one = |k| stmt(StmtKind::Mutate { place: few(), op: Prim::ListPush, args: vec![i(k)], was: None });
         block((1..=n).map(one).collect(), LTy::Unit)
     };
     let read = |k| prim(Prim::ArrayIndex, vec![state(ROW, ints()), i(k)], LTy::Int);

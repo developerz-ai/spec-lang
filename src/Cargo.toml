@@ -25,6 +25,7 @@ spec-lang-ident = { path = "crates/ident" }
 spec-lang-ledger = { path = "crates/ledger" }
 spec-lang-cache = { path = "crates/cache" }
 spec-lang-mutate = { path = "crates/mutate" }
+spec-lang-fill = { path = "crates/fill" }
 spec-lang-lir = { path = "crates/lir" }
 spec-lang-proof = { path = "crates/proof" }
 spec-lang-prove = { path = "crates/prove" }
@@ -79,6 +80,8 @@ opt-level = 2
 [profile.dev.package.spec-lang-testing]
 opt-level = 2
 [profile.dev.package.spec-lang-lir]
+opt-level = 2
+[profile.dev.package.spec-lang-fill]
 opt-level = 2
 
 [profile.dev.package.spec-lang-proof]

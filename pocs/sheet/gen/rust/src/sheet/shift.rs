@@ -61,19 +61,19 @@ pub fn cell_after(
         if let Shift::Open { line: tmp1, .. } = how
             && let crate::sheet::cell::Line::Row { row: n, .. } = tmp1
         {
-            with_row(at, &moved(at.row, *n, true)?)?
+            with_row(at, &moved(Int::from(at.row), *n, true)?)?
         } else if let Shift::Close { line: tmp3, .. } = how
             && let crate::sheet::cell::Line::Row { row: n, .. } = tmp3
         {
-            with_row(at, &moved(at.row, *n, false)?)?
+            with_row(at, &moved(Int::from(at.row), *n, false)?)?
         } else if let Shift::Open { line: tmp5, .. } = how
             && let crate::sheet::cell::Line::Col { col: n, .. } = tmp5
         {
-            with_col(at, &moved(at.col, *n, true)?)?
+            with_col(at, &moved(Int::from(at.col), *n, true)?)?
         } else if let Shift::Close { line: tmp7, .. } = how
             && let crate::sheet::cell::Line::Col { col: n, .. } = tmp7
         {
-            with_col(at, &moved(at.col, *n, false)?)?
+            with_col(at, &moved(Int::from(at.col), *n, false)?)?
         } else {
             return Err(rt::stop("E-RUNTIME", "no arm matches"))
         },
@@ -91,7 +91,7 @@ pub fn with_row(
                 let mut tmp2 = at.to_owned();
                 let tmp3 = *n;
                 rt::claim(crate::conform::row_no(&tmp3)?, "field `row`")?;
-                tmp2.row = tmp3;
+                tmp2.row = rt::word::fit::<i64>(tmp3)?;
                 Opt::Some(tmp2)
             }
             Opt::None => Opt::None,
@@ -110,7 +110,7 @@ pub fn with_col(
                 let mut tmp2 = at.to_owned();
                 let tmp3 = *n;
                 rt::claim(crate::conform::col_no(&tmp3)?, "field `col`")?;
-                tmp2.col = tmp3;
+                tmp2.col = rt::word::fit::<i64>(tmp3)?;
                 Opt::Some(tmp2)
             }
             Opt::None => Opt::None,
@@ -128,12 +128,12 @@ pub fn ref_after(
         match &tmp1 {
             Opt::Some(to) => {
                 let mut tmp3 = r.to_owned();
-                let tmp4 = to.row;
+                let tmp4 = Int::from(to.row);
                 rt::claim(crate::conform::row_no(&tmp4)?, "field `row`")?;
-                tmp3.row = tmp4;
-                let tmp5 = to.col;
+                tmp3.row = rt::word::fit::<i64>(tmp4)?;
+                let tmp5 = Int::from(to.col);
                 rt::claim(crate::conform::col_no(&tmp5)?, "field `col`")?;
-                tmp3.col = tmp5;
+                tmp3.col = rt::word::fit::<i64>(tmp5)?;
                 crate::sheet::formula::Expr::At {
                     cell: tmp3,
                 }
@@ -157,19 +157,31 @@ pub fn area_after(
         if let Shift::Open { line: tmp1, .. } = how
             && let crate::sheet::cell::Line::Row { row: n, .. } = tmp1
         {
-            with_rows(a, &stretched(a.from.row, a.to.row, *n, true)?)?
+            with_rows(
+                a,
+                &stretched(Int::from(a.from.row), Int::from(a.to.row), *n, true)?,
+            )?
         } else if let Shift::Close { line: tmp3, .. } = how
             && let crate::sheet::cell::Line::Row { row: n, .. } = tmp3
         {
-            with_rows(a, &stretched(a.from.row, a.to.row, *n, false)?)?
+            with_rows(
+                a,
+                &stretched(Int::from(a.from.row), Int::from(a.to.row), *n, false)?,
+            )?
         } else if let Shift::Open { line: tmp5, .. } = how
             && let crate::sheet::cell::Line::Col { col: n, .. } = tmp5
         {
-            with_cols(a, &stretched(a.from.col, a.to.col, *n, true)?)?
+            with_cols(
+                a,
+                &stretched(Int::from(a.from.col), Int::from(a.to.col), *n, true)?,
+            )?
         } else if let Shift::Close { line: tmp7, .. } = how
             && let crate::sheet::cell::Line::Col { col: n, .. } = tmp7
         {
-            with_cols(a, &stretched(a.from.col, a.to.col, *n, false)?)?
+            with_cols(
+                a,
+                &stretched(Int::from(a.from.col), Int::from(a.to.col), *n, false)?,
+            )?
         } else {
             return Err(rt::stop("E-RUNTIME", "no arm matches"))
         },
@@ -189,12 +201,12 @@ pub fn with_rows(
                 let mut tmp4 = a.from.clone();
                 let tmp5 = *from;
                 rt::claim(crate::conform::row_no(&tmp5)?, "field `row`")?;
-                tmp4.row = tmp5;
+                tmp4.row = rt::word::fit::<i64>(tmp5)?;
                 let tmp8 = tmp4;
                 let mut tmp6 = a.to.clone();
                 let tmp7 = *to;
                 rt::claim(crate::conform::row_no(&tmp7)?, "field `row`")?;
-                tmp6.row = tmp7;
+                tmp6.row = rt::word::fit::<i64>(tmp7)?;
                 crate::sheet::formula::Expr::new_many(crate::sheet::formula::Corners {
                     from: tmp8,
                     to: tmp6,
@@ -222,12 +234,12 @@ pub fn with_cols(
                 let mut tmp4 = a.from.clone();
                 let tmp5 = *from;
                 rt::claim(crate::conform::col_no(&tmp5)?, "field `col`")?;
-                tmp4.col = tmp5;
+                tmp4.col = rt::word::fit::<i64>(tmp5)?;
                 let tmp8 = tmp4;
                 let mut tmp6 = a.to.clone();
                 let tmp7 = *to;
                 rt::claim(crate::conform::col_no(&tmp7)?, "field `col`")?;
-                tmp6.col = tmp7;
+                tmp6.col = rt::word::fit::<i64>(tmp7)?;
                 crate::sheet::formula::Expr::new_many(crate::sheet::formula::Corners {
                     from: tmp8,
                     to: tmp6,

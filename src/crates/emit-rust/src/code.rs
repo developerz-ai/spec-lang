@@ -4,6 +4,7 @@
 
 use crate::cx::Cx;
 use crate::kernel::Caller;
+use crate::undo::Root;
 use spec_lang_ir::ModuleId;
 use spec_lang_lir::LTy;
 use std::collections::{BTreeMap, BTreeSet};
@@ -96,9 +97,20 @@ impl Code {
         }
     }
 
+    /// The text at the end of a block or in an arm. What only begins with a block, as `match x { .. } == y` does, would
+    /// end with that block there.
+    pub fn at_end(&self) -> String {
+        let begins = || ["match ", "if ", "{"].iter().any(|w| self.text.starts_with(w));
+        let goes_on = |e: &syn::Expr| matches!(e, syn::Expr::Binary(_) | syn::Expr::Cast(_));
+        if !self.atomic && begins() && syn::parse_str(&self.text).is_ok_and(|e| goes_on(&e)) {
+            return format!("({})", self.text);
+        }
+        self.text.clone()
+    }
+
     /// The statements and the value as one Rust expression.
     pub fn seal(&self) -> String {
-        if self.pre.is_empty() { self.text.clone() } else { format!("{{ {} {} }}", self.pre.join(" "), self.text) }
+        if self.pre.is_empty() { self.text.clone() } else { format!("{{ {} {} }}", self.pre.join(" "), self.at_end()) }
     }
 
     pub fn sealed(&self) -> Code {
@@ -144,6 +156,8 @@ pub struct Fx<'c, 'a> {
     pub targets: Vec<Target>,
     /// The locals that are lent, by their Rust names.
     pub lent: BTreeMap<String, As>,
+    /// The locals that hold references to the items of a list (`picks.rs`), by their Rust names.
+    pub picks: BTreeSet<String>,
     /// Whether what the function gives is what its value holds: a `Time` as its `Int` (`value.rs`).
     pub gives_stored: bool,
     /// The statement being printed is the last of a function: what it gives is the value, without `return`.
@@ -151,6 +165,8 @@ pub struct Fx<'c, 'a> {
     /// Whether an `Int` literal says its type, for nothing around it does: `(2_i128, true).show()`.
     pub spells_ints: bool,
     pub caller: Caller,
+    /// The local that stands for a part of a pretend's state and is not copied: what is written to it is written there.
+    pub kept: Option<(String, Root)>,
     tmp: usize,
     label: usize,
 }
@@ -164,11 +180,13 @@ impl<'c, 'a> Fx<'c, 'a> {
             has_m,
             locals: BTreeSet::new(),
             lent: BTreeMap::new(),
+            picks: BTreeSet::new(),
             targets,
             gives_stored: false,
             ends: false,
             spells_ints: false,
             caller: Caller::default(),
+            kept: None,
             tmp: 0,
             label: 0,
         }
@@ -249,7 +267,45 @@ impl<'c, 'a> Fx<'c, 'a> {
     }
 }
 
-/// `Ok(text)`, or what is asked when `text` is `x?`: `Ok(f(x)?)` is `f(x)`. Of a failure or a hole, what it returns.
+/// The text before an operator, or before a `[`. After a `match`, an `if` or a block Rust ends the statement that begins
+/// with one, so there it stands in parentheses.
+pub fn before(text: String) -> String {
+    let is_block = text.ends_with('}') && ["match ", "if ", "{"].iter().any(|start| text.starts_with(start));
+    if is_block { format!("({text})") } else { text }
+}
+
+/// An `Int` as a field of 64 bits keeps it (`Cx::is_word`): what the type of the field lets in fits.
+pub fn word(value: &str) -> String {
+    format!("rt::word::fit::<i64>({value})?")
+}
+
+/// The `Int` that such a field holds.
+pub fn of_word(field: &str) -> String {
+    format!("Int::from({field})")
+}
+
+/// The two sides of a comparison as words, where one is the `Int` of such a field and the other is one too, or a literal.
+pub fn as_words(a: &str, b: &str) -> Option<(String, String)> {
+    let field = |text: &str| {
+        let field = text.strip_prefix("Int::from(")?.strip_suffix(')')?;
+        let is_place = field.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '#'));
+        is_place.then(|| field.to_string())
+    };
+    // A literal past 32 bits says that it is an `Int`.
+    let literal = |text: &str| {
+        let digits = text.strip_prefix('-').unwrap_or(text);
+        (!digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit())).then(|| text.to_string())
+    };
+    match (field(a), field(b)) {
+        (Some(a), Some(b)) => Some((a, b)),
+        (Some(a), None) => Some((a, literal(b)?)),
+        (None, Some(b)) => Some((literal(a)?, b)),
+        (None, None) => None,
+    }
+}
+
+/// `Ok(text)`, or what is asked when `text` is `x?` or a block that ends with it: `Ok(f(x)?)` is `f(x)`. Of a failure or
+/// a hole, what it returns.
 pub fn ok(text: &str) -> String {
     if let Some(outcome) = text.strip_prefix("return ") {
         return outcome.to_string();
@@ -259,10 +315,20 @@ pub fn ok(text: &str) -> String {
     {
         return format!("{statements} Ok(()) }}");
     }
+    if let Some(asked) = text.trim_end().strip_suffix('}').and_then(|t| t.trim_end().strip_suffix('?'))
+        && matches!(syn::parse_str(text), Ok(syn::Expr::Block(b)) if b.label.is_none() && ends_asked(&b.block))
+    {
+        return format!("{asked} }}");
+    }
     match text.strip_suffix('?') {
         Some(asked) if matches!(syn::parse_str(text), Ok(syn::Expr::Try(_))) => asked.to_string(),
         _ => format!("Ok({text})"),
     }
+}
+
+/// Whether the block gives what is asked: `{ let a = f(); g(&a)? }`.
+fn ends_asked(b: &syn::Block) -> bool {
+    matches!(b.stmts.last(), Some(syn::Stmt::Expr(syn::Expr::Try(_), None)))
 }
 
 /// What a function ends with that gives `text`, of this type. An `if` or a `match` that gives nothing is a statement.

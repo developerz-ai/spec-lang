@@ -1,19 +1,19 @@
 parse   ok       1 file
 check   ok       names, types, notes, effects
 lint    warning  3 warnings
-  warning[W-LINT-DEAD-ELSE]: what stands before this `else` cannot fail and is no Option
+  warning[W-LINT-DEAD-ELSE]: what stands before this `else` cannot fail, so it is never taken
     --> <dir>/main.slg:2:36-2:48  in main.title
     |
   2 | fn title(t: Task) -> Text = t.title else "none"; //~ W-LINT-DEAD-ELSE
     |                                    ^^^^^^^^^^^^
      = edit: replace `t.title else "none"` with `t.title`
-  warning[W-LINT-DEAD-ELSE]: what stands before this `else` cannot fail and is no Option
+  warning[W-LINT-DEAD-ELSE]: what stands before this `else` cannot fail, so it is never taken
     --> <dir>/main.slg:4:34-4:42  in main.half
     |
   4 | fn half(n: Int) -> Int = (n mod 2) else 0; //~ W-LINT-DEAD-ELSE
     |                                  ^^^^^^^^
      = edit: replace `(n mod 2) else 0` with `n mod 2`
-  warning[W-LINT-DEAD-ELSE]: what stands before this `else` cannot fail and is no Option
+  warning[W-LINT-DEAD-ELSE]: what stands before this `else` cannot fail, so it is never taken
     --> <dir>/main.slg:6:43-6:50  in main.of_part
     |
   6 | fn of_part(n: Int) -> Int = part(n, of: 0) else 0; //~ W-LINT-DEAD-ELSE

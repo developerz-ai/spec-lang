@@ -3,7 +3,7 @@
 
 use crate::code::{Caller, Code, Contracts, Sink, prec};
 use crate::decl::{Body, Function, labels};
-use crate::drawn::{self, AMONG, AMOUNTS, Drawing, FLOATS, PATTERNED};
+use crate::drawn::{self, AMONG, AMOUNTS, Drawing, FLOATS, MEASURED, PATTERNED};
 use crate::file::Printed;
 use crate::names::{float_literal, string_literal};
 use crate::out::Out;
@@ -12,10 +12,11 @@ use crate::plan::Plan;
 use crate::pretend::{reads_world, unasked_read_world};
 use spec_lang_diag::Diag;
 use spec_lang_ir::num::{F64, Ratio};
-use spec_lang_ir::{EngineOp, Mentions, ModuleId, RuleKind};
+use spec_lang_ir::{EngineOp, Mentions, ModuleId, Open, RuleKind};
+use spec_lang_lir::LTy;
 use spec_lang_lir::facts::Commit;
 use spec_lang_lir::node::{Expected, Expr, ExprKind, PlaceRoot};
-use spec_lang_lir::program::{CaseTarget, CheckWhat, Given, Law, StateRole, Test, TypeDef, set_of};
+use spec_lang_lir::program::{CaseTarget, CheckWhat, Given, Law, StateRole, Test, TypeDecl, TypeDef, set_of};
 use std::collections::BTreeSet;
 
 /// The type of a printed check, a printed test and the suite.
@@ -111,6 +112,9 @@ pub fn checks_file(plan: &Plan<'_>) -> Result<Printed, Vec<Diag>> {
         out.file.value("test/support/owned.ts", "owners");
         out.file.line("owners,");
     }
+    if !lir.devices.is_empty() {
+        out.registers();
+    }
     if lir.laws.iter().any(|l| l.beside.is_some()) {
         out.file.value("test/support/pair.ts", "pairs");
         if plan.lir.kernel.is_some() {
@@ -136,6 +140,7 @@ pub fn checks_file(plan: &Plan<'_>) -> Result<Printed, Vec<Diag>> {
                     let all: Vec<String> = (0..lir.patterns.len()).map(|i| out.pattern(i as i128)).collect();
                     format!("{AMONG}([{}])", all.join(", "))
                 }
+                MEASURED => format!("{MEASURED}({{ {} }})", layouts(plan).join(", ")),
                 name => name.to_string(),
             })
             .collect();
@@ -161,7 +166,7 @@ pub fn checks_file(plan: &Plan<'_>) -> Result<Printed, Vec<Diag>> {
 /// The types that can hold a value of their own type, each with the variants a generator ends one by: those that nest
 /// the fewest constructors.
 fn recursive(plan: &Plan<'_>) -> Vec<String> {
-    let entry = |t: &spec_lang_lir::TypeDecl| {
+    let entry = |t: &TypeDecl| {
         let least: Vec<String> = match &t.def {
             TypeDef::Sum { variants } => {
                 let height = variants.iter().map(|v| v.height).min();
@@ -172,6 +177,24 @@ fn recursive(plan: &Plan<'_>) -> Vec<String> {
         format!("{}: [{}]", string_literal(&t.info.qualified), least.join(", "))
     };
     plan.lir.types.iter().filter(|t| t.recursive).map(entry).collect()
+}
+
+/// The layouts some of whose parts say how large others are, each with how these share its room.
+fn layouts(plan: &Plan<'_>) -> Vec<String> {
+    let entry = |t: &TypeDecl| {
+        let layout = t.layout.as_ref()?;
+        let mut said = layout.room.map_or(String::new(), |room| format!("room: {room}, "));
+        let counted = layout.open.iter().filter_map(|(field, open)| match open {
+            Open::Counted { count, each } => Some(format!("{field}: [{count}, {each}]")),
+            Open::Rest => None,
+        });
+        said.push_str(&format!("counted: {{ {} }}", counted.collect::<Vec<_>>().join(", ")));
+        if let Some((rest, _)) = layout.open.iter().find(|(_, open)| *open == Open::Rest) {
+            said.push_str(&format!(", rest: {rest}"));
+        }
+        Some(format!("{}: {{ {said} }}", string_literal(&t.info.qualified)))
+    };
+    plan.lir.types.iter().filter_map(entry).collect()
 }
 
 impl Out<'_, '_> {
@@ -189,6 +212,26 @@ impl Out<'_, '_> {
             rows.push(format!("{i}: {{ table: {table}, least: {}{most} }}", texts.least));
         }
         format!("{PATTERNED}({{ {} }})", rows.join(", "))
+    }
+
+    /// What the devices change before a call that a trace draws: `registers: (w, draw) => { .. },`.
+    fn registers(&mut self) {
+        let plan = self.plan;
+        self.file.line("registers: (w, draw) => {");
+        for d in &plan.lir.devices {
+            let LTy::Named(ty) = plan.lir.state(d.registers).ty else { continue };
+            let TypeDef::Record { fields } = &plan.lir.ty(ty).def else { continue };
+            let device = plan.state(d.registers);
+            for i in &d.readable {
+                let f = &fields[*i as usize];
+                let (property, ty) = (plan.field(ty, 0, *i as usize).to_string(), self.type_text(&f.ty));
+                let (of, labels) = (self.declared_value(&f.check), set_of(&f.labels).bits());
+                self.file.line(format!(
+                    "if (draw.keeps()) w.{device} = {{ ...w.{device}, {property}: draw.at({of}, {labels}) as {ty} }};"
+                ));
+            }
+        }
+        self.file.line("},");
     }
 
     /// A test as the runner reads it: `"todo.scenarios.adds": { ... },`.

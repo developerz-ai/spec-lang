@@ -65,7 +65,7 @@ impl Lowerer {
         }
         if over != Over::Report && kind != "task" {
             let what = format!("`over:` of `@within` on a `{kind}`, which only a task has a place to stop at");
-            return Err(IrError::unsupported(note.span, what));
+            return Err(form(note.span, &what));
         }
         let limit = limit.filter(|d| *d > 0).ok_or_else(|| form(note.span, "`@within` takes a time above `0s`"))?;
         Ok(Some(Within { limit, per, over, span: note.span }))

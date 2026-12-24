@@ -3,22 +3,35 @@
 
 import { type Attempt, tryCall, unwrap } from "./attempt.ts";
 import type { OrdMap } from "./collections.ts";
-import { stop } from "./failure.ts";
-import type { Option } from "./values.ts";
+import { Blocked, stop } from "./failure.ts";
+import { none, type Option, some } from "./values.ts";
 import { failure, type RuleInfo } from "./world.ts";
 
-/** What a journal keeps of a step, by the kind of its site; of an `all` or a `race` also when it began. */
+/**
+ * What a journal keeps of a step, by the kind of its site; of an `all` or a `race` also when it began, and of a call of a
+ * task the run that it waits for, until that has ended.
+ */
 export type Entry =
   | { readonly kind: string; readonly gave: Attempt<unknown> }
-  | { readonly kind: "Since"; readonly at: bigint };
+  | { readonly kind: "Since"; readonly at: bigint }
+  | { readonly kind: "Waits"; readonly on: unknown };
 
 /** One start of a task, as far as a pass needs to know. */
 export interface Run {
+  /** As the printed record calls it: `number` is a word of TypeScript. */
+  readonly number_: bigint;
   /** The arguments: none, the one, or a tuple. */
   readonly args: unknown;
   /** When the attempt began. */
   readonly began: Option<bigint>;
   readonly end: { readonly kind: "Live" | "Well" | "Failed" };
+}
+
+/** `run.attempt`, `run.due` and `run.key`. */
+export interface Facts {
+  readonly attempt: bigint;
+  readonly due: bigint;
+  readonly key: string;
 }
 
 /** The runs of one task, by key, and what takes one from its start to its end. */
@@ -37,18 +50,26 @@ export interface TaskRuns<W> {
   well(w: W, key: unknown, reply: unknown): unknown;
   /** An attempt failed; true when the run did too. */
   failed(w: W, key: unknown, error: string, shown: string, direct: boolean): boolean;
+  /** Where a body asks for them. */
+  facts?(w: W, key: unknown): Facts;
+  /** The run ended so, and who waits for it goes on: of a task that others call. */
+  ended?(w: W, key: unknown, reply: Attempt<unknown>): unknown;
+  /** The run waits for these, until then at most; true when nothing is left that could end one of them. */
+  hold?(w: W, key: unknown, on: readonly unknown[], until: Option<bigint>): boolean;
   /** `@within(limit, over)`, from the beginning of an attempt. */
   readonly within: { readonly limit: bigint; readonly over: "stop" | "refuse" | "report" } | undefined;
+  /** Of a task that asks the outside in an app: its key as `tasks.dead` has it, and a sleep until then or no more. */
+  readonly asks?: { said(w: W, key: unknown): string; sleep?(w: W, key: unknown, until: Option<bigint>): unknown };
 }
 
 /** What a start did: began a run, joined one that lives, or found the reply of one that ended well. */
 export type Started =
   | { readonly kind: "Began"; readonly key: unknown }
-  | { readonly kind: "Joined" }
+  | { readonly kind: "Joined"; readonly key: unknown }
   | { readonly kind: "Known"; readonly reply: unknown };
 
 /** Where in the body of a task a pass is: in one branch of it. */
-interface Strand<W> {
+export interface Strand<W> {
   readonly of: TaskRuns<W>;
   readonly key: unknown;
   /** The number of a step and of a branch, for every block around this branch. */
@@ -59,12 +80,29 @@ interface Strand<W> {
   left: number;
 }
 
+/** That it wants a step more than it may make, or waits for a call to the outside: one that was out before, or its own. */
+type Waiting = "paused" | "away" | "asked";
+
 /** How a pass ends before its body does: no failure, so no `else` sees it. */
-class PassEnd extends Error {
-  constructor(readonly end: "paused" | "enough" | "overrun") {
+export class PassEnd extends Error {
+  constructor(readonly end: Waiting | "enough" | "overrun" | "held") {
     super(`the pass is ${end}`);
   }
 }
+
+/** Nothing is left to do before a run in `on` has ended, or before `until`. */
+class Held extends PassEnd {
+  constructor(
+    readonly on: readonly unknown[],
+    readonly until?: bigint,
+  ) {
+    super("held");
+  }
+}
+
+/** The sooner of two times that may not be there. */
+const sooner = (a: bigint | undefined, b: bigint | undefined): bigint | undefined =>
+  a === undefined || (b !== undefined && b < a) ? b : a;
 
 /** The end of an attempt, and the arguments of its run. */
 export interface Ended {
@@ -72,13 +110,26 @@ export interface Ended {
   readonly reply: Attempt<unknown>;
 }
 
+/** What the step gave that wrote the entry. */
+function given(entry: Entry): unknown {
+  return "gave" in entry ? unwrap(entry.gave) : stop("E-RUNTIME", "a journal that no step wrote");
+}
+
 const NOTHING: Attempt<unknown> = { kind: "Ok", value: null };
 
 const failed = (name: string): Attempt<never> => ({ kind: "Err", error: { name, data: [] } });
 
+export interface Pending {
+  readonly calls: readonly unknown[];
+  readonly until?: bigint | undefined;
+}
+export const NOBODY: Pending = { calls: [] };
+
 /** What printed tasks call: each belongs to the pass that is under way in the world `w`. */
 export abstract class Passes<W> {
   private strand: Strand<W> | undefined;
+  /** What the pass waits for so far: calls to the outside, and until when the first `race` in which a branch waits. */
+  protected pending: Pending = NOBODY;
 
   constructor(readonly w: W) {}
 
@@ -96,7 +147,7 @@ export abstract class Passes<W> {
   /** `rule(...args)` from a task: a call from outside. */
   protected abstract called<A extends readonly unknown[], T>(rule: (w: W, ...args: A) => T, args: A): T;
 
-  /** Any other step, made once: a start, a call to the outside, a read of the clock or of chance. */
+  /** Any other step, made once: a start, a read of the clock or of chance, a call to the outside in a test. */
   make<T>(site: string, make: () => T): T {
     const s = this.here();
     const number = s.steps++;
@@ -105,6 +156,30 @@ export abstract class Passes<W> {
       s.left -= 1;
       return tryCall(make);
     });
+  }
+
+  /**
+   * A call of a task that has a run of its own: what that comes to. For as long as it has not ended the journal has
+   * `waits` of its key, and the pass ends here.
+   */
+  wait<T>(site: string, start: () => Started, waits: (key: unknown) => Entry): T {
+    const s = this.here();
+    const entry = this.noted(s, [s.steps++], () => {
+      this.mayStep(s);
+      s.left -= 1;
+      const started = tryCall(start);
+      if (started.kind === "Err") return { kind: site, gave: started };
+      if (started.value.kind === "Known") return { kind: site, gave: { kind: "Ok", value: started.value.reply } };
+      return waits(started.value.key);
+    });
+    if ("on" in entry) throw new Held([entry.on]);
+    return given(entry) as T;
+  }
+
+  /** What a body asks of the run that the pass is over. */
+  facts(): Facts {
+    const { of, key } = this.here();
+    return of.facts?.(this.w, key) ?? stop("E-RUNTIME", "a fact of a run that no kernel keeps");
   }
 
   /** A read of the world by the task itself, the same in every pass over it. */
@@ -118,22 +193,25 @@ export abstract class Passes<W> {
 
   /** Every branch, a step of any of them at a time: the tuple of what they give, or the failure of the first. */
   all<T extends readonly unknown[]>(site: string, branches: { readonly [K in keyof T]: () => T[K] }): T {
-    return this.block(site, branches, (ends) => {
-      const bad = ends.find((e) => e?.kind === "Err");
-      if (bad !== undefined) return bad as Attempt<T>;
-      const values = ends.flatMap((e) => (e?.kind === "Ok" ? [e.value] : []));
+    return this.block(site, branches, true, (ends) => {
+      // One that waits for the outside may fail too, and comes first.
+      const first = ends.find((e) => (e instanceof PassEnd ? e.end === "away" || e.end === "asked" : e.kind === "Err"));
+      if (first !== undefined) return first instanceof PassEnd ? undefined : (first as Attempt<T>);
+      const values = ends.flatMap((e) => (!(e instanceof PassEnd) && e.kind === "Ok" ? [e.value] : []));
       return values.length === ends.length ? { kind: "Ok", value: values as unknown as T } : undefined;
     });
   }
 
   /** The first branch that ends well; the failure of the first one when all fail, `Timeout` when that comes sooner. */
   race<T>(site: string, branches: readonly (() => T)[], timeout?: bigint): T {
-    return this.block(site, branches, (ends, since) => {
-      const well = ends.find((e) => e?.kind === "Ok");
+    const decide = (ends: readonly (Attempt<T> | PassEnd)[], since: bigint): Attempt<T> | undefined => {
+      const over = ends.flatMap((e) => (e instanceof PassEnd ? [] : [e]));
+      const well = over.find((e) => e.kind === "Ok");
       if (well !== undefined) return well;
-      if (ends.every((e) => e !== undefined)) return ends[0];
+      if (over.length === ends.length) return over[0];
       return timeout !== undefined && this.now() >= since + timeout ? failed("Timeout") : undefined;
-    });
+    };
+    return this.block(site, branches, false, decide, timeout);
   }
 
   /** A task that a task calls: its steps are of the same run. */
@@ -147,7 +225,7 @@ export abstract class Passes<W> {
     }
   }
 
-  private here(): Strand<W> {
+  protected here(): Strand<W> {
     return this.strand ?? stop("E-RUNTIME", "a step of a task outside of a run");
   }
 
@@ -166,17 +244,21 @@ export abstract class Passes<W> {
   }
 
   /** What the journal has under this number, or what `make` gives, which is then there. */
-  private journalled<T>(s: Strand<W>, number: bigint, site: string, make: () => Attempt<T>): T {
-    const path = [...s.path, number];
+  protected journalled<T>(s: Strand<W>, number: bigint, site: string, make: () => Attempt<T>): T {
+    return given(this.noted(s, [number], () => ({ kind: site, gave: make() }))) as T;
+  }
+
+  private noted(s: Strand<W>, last: readonly bigint[], make: () => Entry): Entry {
+    const path = [...s.path, ...last];
     const known = s.of.noted(this.w, s.key, path);
-    if (known.kind === "Some" && "gave" in known.value) return unwrap(known.value.gave as Attempt<T>);
-    const gave = make();
-    s.of.note(this.w, s.key, path, { kind: site, gave });
-    return unwrap(gave);
+    if (known.kind === "Some") return known.value;
+    const entry = make();
+    s.of.note(this.w, s.key, path, entry);
+    return entry;
   }
 
   /** Ends the pass where it may make no new step. */
-  private mayStep(s: Strand<W>): void {
+  protected mayStep(s: Strand<W>): void {
     if (s.left <= 0) throw new PassEnd("paused");
     const { within } = s.of;
     const run = s.of.runs(this.w).get(s.key);
@@ -185,23 +267,48 @@ export abstract class Passes<W> {
     throw new PassEnd(within.over === "stop" ? "enough" : "overrun");
   }
 
-  /** `all` and `race`: every branch as far as it gets, then one new step of one that wants it, until `decide` can. */
+  /**
+   * `all` and `race`: every branch as far as it gets, then one new step of one that wants it, until `decide` can. One that
+   * `gathers` goes on only when no branch waits for a call that was out before: then what it does follows from the
+   * replies, and never from which came first. Where each that has not ended waits for a run, so does the block, for
+   * `timeout` at most.
+   */
   private block<T, B>(
     site: string,
     branches: readonly (() => B)[],
-    decide: (ends: readonly (Attempt<B> | undefined)[], since: bigint) => Attempt<T> | undefined,
+    gathers: boolean,
+    decide: (ends: readonly (Attempt<B> | PassEnd)[], since: bigint) => Attempt<T> | undefined,
+    timeout?: bigint,
   ): T {
     const s = this.here();
     const number = s.steps++;
     return this.journalled(s, number, site, () => {
       const since = this.since(s, number);
+      const before = this.pending;
       while (true) {
         const ends = branches.map((b, i) => this.follow(this.branch(s, number, BigInt(i), 0), b));
         const end = decide(ends, since);
-        if (end !== undefined) return end;
+        if (end !== undefined) {
+          // Nobody waits any more for what its branches wait for.
+          this.pending = before;
+          return end;
+        }
+        const late = timeout === undefined ? undefined : since + timeout;
+        this.pending = { calls: this.pending.calls, until: sooner(this.pending.until, late) };
+        const live = ends.flatMap((e, i) => (e instanceof PassEnd && e.end === "paused" ? [i] : []));
+        const isAway = ends.some((e) => e instanceof PassEnd && e.end === "away");
+        const isOver = ends.some((e) => !(e instanceof PassEnd) && e.kind === "Err");
+        if (live.length === 0 || (gathers && (isAway || isOver))) {
+          if (isAway || ends.some((e) => e instanceof PassEnd && e.end === "asked"))
+            throw new PassEnd(isAway ? "away" : "asked");
+          const held = ends.filter((e) => e instanceof Held);
+          throw new Held(
+            held.flatMap((h) => h.on),
+            held.reduce((until, h) => sooner(until, h.until), late),
+          );
+        }
         this.mayStep(s);
         s.left -= 1;
-        const live = branches.map((_, i) => i).filter((i) => ends[i] === undefined);
         const next = live[this.pick(live.length)] as number;
         this.follow(this.branch(s, number, BigInt(next), 1), branches[next] as () => B);
       }
@@ -210,23 +317,19 @@ export abstract class Passes<W> {
 
   /** When the block with this number began: now, the first time. */
   private since(s: Strand<W>, number: bigint): bigint {
-    const path = [...s.path, number, -1n];
-    const known = s.of.noted(this.w, s.key, path);
-    if (known.kind === "Some" && "at" in known.value) return known.value.at;
-    const at = this.now();
-    s.of.note(this.w, s.key, path, { kind: "Since", at });
-    return at;
+    const entry = this.noted(s, [number, -1n], () => ({ kind: "Since", at: this.now() }));
+    return "at" in entry ? entry.at : stop("E-RUNTIME", "a journal that no block wrote");
   }
 
   /**
-   * One branch as far as it gets; undefined when it wants a step more than it may make. No other end of a pass begins
-   * in a branch: the block asked before the step that it lets a branch make.
+   * One branch as far as it gets: it ends, wants a step more than it may make, or waits for a run or for the outside. No
+   * other end of a pass begins in a branch: the block asked before the step that it lets a branch make.
    */
-  private follow<T>(at: Strand<W>, body: () => T): Attempt<T> | undefined {
+  private follow<T>(at: Strand<W>, body: () => T): Attempt<T> | PassEnd {
     try {
       return this.within(at, () => tryCall(body));
     } catch (e) {
-      if (e instanceof PassEnd) return undefined;
+      if (e instanceof PassEnd) return e;
       throw e;
     }
   }
@@ -246,16 +349,31 @@ export abstract class Passes<W> {
       return { args, reply: this.within(strand, () => tryCall(() => of.task.call(this.w, args))) };
     } catch (e) {
       if (!(e instanceof PassEnd)) throw e;
-      if (e.end === "paused") return undefined;
-      return { args, reply: e.end === "enough" ? NOTHING : failed("Overrun") };
+      if (e instanceof Held) this.hold(of, key, e);
+      if (e.end === "enough") return { args, reply: NOTHING };
+      return e.end === "overrun" ? { args, reply: failed("Overrun") } : undefined;
     }
+  }
+
+  /** The run waits for others, unless nothing could ever end one of them. */
+  private hold(of: TaskRuns<W>, key: unknown, { on, until }: Held): void {
+    const hold = of.hold ?? stop("E-RUNTIME", "a run that nobody thought could wait");
+    if (!hold(this.w, key, on, until === undefined ? none : some(until))) return;
+    const name = of.task.name;
+    throw new Blocked(
+      "F-BLOCKED",
+      `a run of \`${name}\` waits for one that waits for it, and nothing is left to end either`,
+    );
   }
 
   /** Whether the run ended with this end of an attempt. */
   protected over(of: TaskRuns<W>, key: unknown, reply: Attempt<unknown>, direct: boolean): boolean {
-    if (reply.kind === "Err")
-      return of.failed(this.w, key, reply.error.name, failure.show(reply.error).replace(/^fail /, ""), direct);
-    of.well(this.w, key, reply.value);
+    if (reply.kind === "Ok") of.well(this.w, key, reply.value);
+    else {
+      const shown = failure.show(reply.error).replace(/^fail /, "");
+      if (!of.failed(this.w, key, reply.error.name, shown, direct)) return false;
+    }
+    of.ended?.(this.w, key, reply);
     return true;
   }
 

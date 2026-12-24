@@ -3,17 +3,30 @@
 # The Ruby runtime of the `cli` library (libs/cli/real/ruby): one declared type's place in the store.
 # The same in every app that uses `cli`; change the library, not this file.
 
+require_relative "../types"
+
 module Libs
   module Cli
     module Store
-      # The JSON is valid but is not a world of this program.
-      class Malformed < StandardError; end
+      # The JSON is valid but is not a world of this program, or not the value that somebody was asked for. `at` says where
+      # in it, `lines[2].sku`.
+      class Malformed < StandardError
+        attr_reader :at
+
+        def initialize(message, at = "")
+          @at = at
+          super(message)
+        end
+      end
 
       # It holds a state the app does not store, or none for one it does. The message is the user's.
       class OtherStates < Malformed; end
 
       # A run of a task lives that another version of the program began. The message is the user's.
       class OtherBody < Malformed; end
+
+      # It is of a later format than this program knows. The message is the user's.
+      class OtherFormat < Malformed; end
 
       # The store does not hold this value: an Int past 2^53, or one nested too deep. Reported as `full`.
       class TooLarge < StandardError; end
@@ -25,71 +38,19 @@ module Libs
         # The largest magnitude of a stored Int: a constraint of the store carried as a refusal, not a language rule.
         MAX_INT = 2**53
         NEEDS_ESCAPE = /["\\\u0000-\u001F]/
-        # A whole number as `to_s` writes it.
-        WHOLE = /\A(?:0|-?[1-9][0-9]*)\z/
+
+        class << self
+          # How the journal of a run is kept, in an app in which something waits.
+          attr_accessor :journal
+        end
 
         module_function
 
         def malformed(what) = raise(Malformed, what)
 
-        # The type under its names and claims.
-        def base(type)
-          type = type.kind == :alias ? type.of : type.base while %i[alias where].include?(type.kind)
-          type
-        end
+        def encode(type, value, out) = Writer.new(out).value(type, value)
 
-        def encode(type, value, out)
-          type = base(type)
-          case type.kind
-          when :int, :range then out << integer(value)
-          when :text then quote(value, out)
-          # Its nanoseconds have more digits than most readers of JSON keep of a number.
-          when :time then quote(value.to_s, out)
-          when :date, :url then quote(type.words.text(value), out)
-          when :bool then out << value.to_s
-          when :unit then out << "null"
-          when :sum then encode_variant(value, out)
-          when :record then encode_fields(type.fields, value, out)
-          when :option then encode_option(type, value, out)
-          when :list, :set then sequence(value.to_a, out) { |item| encode(type.of, item, out) }
-          when :tuple then sequence(value.each_index.to_a, out) { |i| encode(type.items[i], value[i], out) }
-          when :map then encode_map(type, value, out)
-          else raise ArgumentError, "a #{type.kind} cannot be kept in a store"
-          end
-        end
-
-        def decode(type, json)
-          value = decode_base(base(type), json)
-          malformed("claim") unless type.conforms?(value)
-          value
-        end
-
-        def decode_base(type, json)
-          case type.kind
-          when :int, :range then json.is_a?(Integer) && json.abs <= MAX_INT ? json : malformed("integer")
-          when :text then json.is_a?(String) ? json : malformed("text")
-          when :time then json.is_a?(String) && json.match?(WHOLE) ? Integer(json, 10) : malformed("time")
-          when :date, :url then (json.is_a?(String) && type.words.read(json)) || malformed(type.kind.to_s)
-          when :bool then [true, false].include?(json) ? json : malformed("boolean")
-          when :unit then json.nil? ? nil : malformed("null")
-          when :sum then decode_variant(type, json)
-          when :record then type.new(*decode_fields(type.fields, json))
-          when :option then decode_option(type, json)
-          when :list then array(json).map { |item| decode(type.of, item) }
-          when :set then distinct(array(json).map { |item| decode(type.of, item) })
-          when :tuple then decode_tuple(type, json)
-          when :map then decode_map(type, json)
-          # What a step of a task gave: the journal of an attempt ends with its turn.
-          when :plain, :outcome then malformed("a journal")
-          else raise ArgumentError, "a #{type.kind} cannot be kept in a store"
-          end
-        end
-
-        def integer(value)
-          raise TooLarge if value.abs > MAX_INT
-
-          value.to_s
-        end
+        def decode(type, json) = Reader::STORE.value(type, json)
 
         # Only `"`, `\` and what JSON cannot hold raw are escaped; everything else is raw UTF-8.
         def quote(text, out)
@@ -102,117 +63,223 @@ module Libs
           out << '"'
         end
 
-        def sequence(items, out)
-          out << "["
-          items.each_with_index do |item, index|
-            out << "," unless index.zero?
-            yield item
-          end
-          out << "]"
-        end
-
-        def array(json) = json.is_a?(Array) ? json : malformed("array")
-
-        def distinct(items)
-          malformed("value twice") unless items.uniq.size == items.size
-          Spec::Sets.of(items)
-        end
-
-        def encode_fields(fields, value, out)
-          out << "{"
-          fields.each_with_index do |(name, member, type), index|
-            out << "," unless index.zero?
-            out << '"' << name << '":'
-            encode(type, value.public_send(member), out)
-          end
-          out << "}"
-        end
-
-        def decode_fields(fields, json)
-          malformed("keys") unless json.is_a?(Hash) && json.size == fields.size
-          fields.map { |name, _, type| decode(type, json.fetch(name) { malformed("no #{name}") }) }
-        end
-
-        def variant_fields(variant) = variant.field_names.zip(variant.members, variant.field_types)
-
-        def encode_variant(value, out)
-          return out << '"' << value.variant_name << '"' if value.spec_fields.empty?
-
-          out << '{"' << value.variant_name << '":'
-          encode_fields(variant_fields(value.class), value, out)
-          out << "}"
-        end
-
-        def decode_variant(type, json)
-          name, fields = json.is_a?(Hash) && json.size == 1 ? json.first : [json, nil]
-          variant = type.variants.find { |v| v.variant_name == name } or malformed("variant")
-          malformed("variant") unless variant.is_a?(Class) == !fields.nil?
-          fields.nil? ? variant : variant.new(*decode_fields(variant_fields(variant), fields))
-        end
-
         # Whether `none` and `Some(value)` could both be null.
-        def wrapped?(type) = %i[option unit].include?(base(type.of).kind)
-
-        def encode_option(type, value, out)
-          return out << "null" if value.equal?(Spec::NONE)
-          return encode(type.of, value.value, out) unless wrapped?(type)
-
-          out << '{"some":'
-          encode(type.of, value.value, out)
-          out << "}"
-        end
-
-        def decode_option(type, json)
-          return Spec::NONE if json.nil?
-          return Spec::Some.new(decode(type.of, json)) unless wrapped?(type)
-
-          malformed("option") unless json.is_a?(Hash) && json.keys == ["some"]
-          Spec::Some.new(decode(type.of, json["some"]))
-        end
-
-        def decode_tuple(type, json)
-          malformed("tuple") unless array(json).size == type.items.size
-          Spec::Tuple.new(type.items.zip(json).map { |item, value| decode(item, value) })
-        end
+        def wrapped?(type) = %i[option unit].include?(Types.base(type.of).kind)
 
         # The field of a Map's record values that can hold their key: the first, when it is declared with the key's type.
         def key_member(type)
-          value = base(type.of)
+          value = Types.base(type.of)
           _, member, declared = value.fields.first if value.kind == :record
           member if declared.equal?(type.key)
         end
 
-        def encode_map(type, value, out)
-          member = key_member(type)
-          keyed = member && value.to_a.all? { |key, item| item.public_send(member) == key }
-          sequence(value.to_a, out) do |key, item|
-            next encode(type.of, item, out) if keyed
+        # Name, member and type of each field of a variant.
+        def fields_of(variant) = variant.field_names.zip(variant.members, variant.field_types)
+      end
 
-            out << "["
-            encode(type.key, key, out)
-            out << ","
-            encode(type.of, item, out)
-            out << "]"
+      # Appends values to `out`. `whole`: with every digit of an `Int`, for an answer; a store takes none that a reader of
+      # JSON may round.
+      class Writer
+        def initialize(out, whole: false)
+          @out = out
+          @whole = whole
+        end
+
+        def value(type, value)
+          type = Types.base(type)
+          case type.kind
+          when :int, :range, :id, :word then @out << integer(value)
+          when :text, :token then Codec.quote(value, @out)
+          # Its nanoseconds have more digits than most readers of JSON keep of a number.
+          when :time then Codec.quote(value.to_s, @out)
+          when :date, :url, :decimal, :measured then Codec.quote(type.words.text(value), @out)
+          when :bool then @out << value.to_s
+          when :unit then @out << "null"
+          when :sum then variant(value)
+          when :record then fields(type.fields, value)
+          when :option then option(type, value)
+          when :list, :set then sequence(value.to_a) { |item| value(type.of, item) }
+          when :tuple then sequence(type.items.zip(value.to_a)) { |of, item| value(of, item) }
+          when :map then Codec.journal&.of?(type.of) ? Codec.journal.encode(value, @out) : map(type, value)
+          else raise ArgumentError, "a #{type.kind} cannot be kept in a store"
           end
         end
 
-        def decode_map(type, json)
-          member = key_member(type)
-          pairs = array(json).map do |item|
-            next pair(type, item) unless member && item.is_a?(Hash)
+        private
 
-            value = decode(type.of, item)
-            [value.public_send(member), value]
+        def integer(value)
+          raise TooLarge if !@whole && value.abs > Codec::MAX_INT
+
+          value.to_s
+        end
+
+        def sequence(items)
+          @out << "["
+          items.each_with_index do |item, index|
+            @out << "," unless index.zero?
+            yield item
           end
-          malformed("key twice") unless pairs.map(&:first).uniq.size == pairs.size
+          @out << "]"
+        end
+
+        def fields(fields, value)
+          @out << "{"
+          fields.each_with_index do |(name, member, type), index|
+            @out << "," unless index.zero?
+            @out << '"' << name << '":'
+            value(type, value.public_send(member))
+          end
+          @out << "}"
+        end
+
+        def variant(value)
+          return @out << '"' << value.variant_name << '"' if value.spec_fields.empty?
+
+          @out << '{"' << value.variant_name << '":'
+          fields(Codec.fields_of(value.class), value)
+          @out << "}"
+        end
+
+        def option(type, value)
+          return @out << "null" if value.equal?(Spec::NONE)
+          return value(type.of, value.value) unless Codec.wrapped?(type)
+
+          @out << '{"some":'
+          value(type.of, value.value)
+          @out << "}"
+        end
+
+        def map(type, value)
+          member = Codec.key_member(type)
+          keyed = member && value.to_a.all? { |key, item| item.public_send(member) == key }
+          sequence(value.to_a) do |key, item|
+            next value(type.of, item) if keyed
+
+            @out << "["
+            value(type.key, key)
+            @out << ","
+            value(type.of, item)
+            @out << "]"
+          end
+        end
+      end
+
+      # Reads values, knowing where it stands in what is read. `asked`: from somebody who asks, and may leave out an
+      # `Option`: it is `none`. A store has every field.
+      Reader = Data.define(:at, :asked) do
+        def value(type, json)
+          value = read(type, json)
+          other(type) unless type.conforms?(value)
+          value
+        end
+
+        def missing(type) = no("missing: #{Types.wanted(type)}")
+
+        def no(what) = raise(Malformed.new(what, at))
+
+        def under(name) = with(at: at.empty? ? name : "#{at}.#{name}")
+
+        private
+
+        # A whole number as `to_s` writes it.
+        def whole?(json) = json.is_a?(String) && json.match?(/\A(?:0|-?[1-9][0-9]*)\z/)
+
+        def other(type) = no("expected #{Types.wanted(type)}")
+
+        def item(index) = with(at: "#{at}[#{index}]")
+
+        def read(declared, json)
+          type = Types.base(declared)
+          found = case type.kind
+                  when :int, :range, :id, :word then integer(json)
+                  when :text, :token then json if json.is_a?(String)
+                  when :time then Integer(json, 10) if whole?(json)
+                  when :date, :url, :decimal, :measured then type.words.read(json) if json.is_a?(String)
+                  when :bool then json if [true, false].include?(json)
+                  when :unit then return json.nil? ? nil : other(declared)
+                  when :sum then variant(type, json)
+                  when :record then type.new(*fields(type.fields, json)) if json.is_a?(Hash)
+                  when :option then option(type, json)
+                  when :list then items(type, json)
+                  when :set then set(type, json)
+                  when :tuple then tuple(type, json)
+                  when :map then Codec.journal&.of?(type.of) ? Codec.journal.decode(json) : map(type, json)
+                  else raise ArgumentError, "a #{type.kind} cannot be kept in a store"
+                  end
+          found.nil? ? other(declared) : found
+        end
+
+        def integer(json)
+          return unless json.is_a?(Integer)
+
+          json.abs <= Codec::MAX_INT ? json : no("an integer beyond 2^53")
+        end
+
+        def items(type, json)
+          json.each_with_index.map { |x, index| item(index).value(type.of, x) } if json.is_a?(Array)
+        end
+
+        def set(type, json)
+          found = items(type, json) or return
+          no("an element twice") unless found.uniq.size == found.size
+          Spec::Sets.of(found)
+        end
+
+        def tuple(type, json)
+          return unless json.is_a?(Array) && json.size == type.items.size
+
+          Spec::Tuple.new(type.items.zip(json).each_with_index.map { |(of, x), index| item(index).value(of, x) })
+        end
+
+        def fields(fields, json)
+          other = json.keys.find { |name| fields.none? { |known, _, _| known == name } }
+          under(other).no("no field of this record") if other
+          fields.map do |name, _, type|
+            next under(name).value(type, json[name]) if json.key?(name)
+
+            asked && Types.base(type).kind == :option ? Spec::NONE : under(name).missing(type)
+          end
+        end
+
+        def variant(type, json)
+          name, inner = json.is_a?(Hash) && json.size == 1 ? json.first : [json, nil]
+          variant = type.variants.find { |v| v.variant_name == name }
+          return if variant.nil? || variant.is_a?(Spec::Sum::Constant) == inner.is_a?(Hash)
+
+          inner.nil? ? variant : variant.new(*under(name).send(:fields, Codec.fields_of(variant), inner))
+        end
+
+        def option(type, json)
+          return Spec::NONE if json.nil?
+          return Spec::Some.new(value(type.of, json)) unless Codec.wrapped?(type)
+
+          Spec::Some.new(value(type.of, json["some"])) if json.is_a?(Hash) && json.keys == ["some"]
+        end
+
+        def map(type, json)
+          return unless json.is_a?(Array)
+
+          member = Codec.key_member(type)
+          keys = {}
+          pairs = json.each_with_index.map do |entry, index|
+            key, value = item(index).send(:entry, type, member, entry)
+            item(index).no("a key twice") if keys.key?(key)
+            keys[key] = true
+            [key, value]
+          end
           Spec::Maps.of(pairs)
         end
 
-        def pair(type, json)
-          malformed("pair") unless array(json).size == 2
-          [decode(type.key, json[0]), decode(type.of, json[1])]
+        def entry(type, member, json)
+          if member && json.is_a?(Hash)
+            value = value(type.of, json)
+            return [value.public_send(member), value]
+          end
+          no("not an entry") unless json.is_a?(Array) && json.size == 2
+          [item(0).value(type.key, json[0]), item(1).value(type.of, json[1])]
         end
       end
+      Reader::STORE = Reader.new(at: "", asked: false)
     end
   end
 end

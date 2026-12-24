@@ -129,7 +129,7 @@ pub fn named() -> (Lir, Vec<End<'static>>) {
         (
             // A number below 0 has no bits here, though the machine would have some.
             both("both_signed", i8),
-            numbers(&[word(i8), word(i8)], &word(i8), &[(&[5, 3], Ok(1)), (&[-1, 3], Err("E-TYPE-MISMATCH"))]),
+            numbers(&[word(i8), word(i8)], &word(i8), &[(&[5, 3], Ok(1)), (&[-1, 3], Err("E-CLAIM"))]),
         ),
         (
             func("sum", ab(&word(u8), DTy::Word(u8)), two(Prim::IntAdd, &word(u8), LTy::Int)),
@@ -247,7 +247,7 @@ pub fn arrays() -> (Lir, Vec<End<'static>>) {
     let inserted = block(
         vec![
             stmt(StmtKind::Let { name: "rows".into(), mutable: true, ty: all.clone(), check: None, value }),
-            stmt(StmtKind::Mutate { place: one, op: Prim::ListInsert, args }),
+            stmt(StmtKind::Mutate { place: one, op: Prim::ListInsert, args, was: None }),
             stmt(StmtKind::Return(Some(local("rows", all.clone())))),
         ],
         all.clone(),

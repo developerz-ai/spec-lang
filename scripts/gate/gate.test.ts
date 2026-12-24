@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, normalize } from "node:path";
 import { ROOT, treeFiles } from "../lib/files.ts";
@@ -87,7 +87,7 @@ describe("a leg's inputs", () => {
     expect(new Set([of({}), ...others.map(of)]).size).toBe(others.length + 1);
   });
 
-  it("holds every module that runs a leg; those that only show, choose or remember are named here", () => {
+  it("holds every module that runs a leg; those that only show, choose, remember or say which build ends first are named here", () => {
     const seen = new Set<string>();
     const follow = (file: string) => {
       if (seen.has(file)) return;
@@ -98,8 +98,14 @@ describe("a leg's inputs", () => {
     follow("scripts/gate/run.ts");
     const outside = [...seen].filter((f) => matching(COMMON_INPUTS, [f]).length === 0);
     // The table and what it is made from are in every hash as the rows that come out of them.
-    const table = ["scripts/gate/crates.ts", "scripts/gate/legs.ts", "scripts/lib/pocs.ts"];
-    const shown = ["scripts/gate/annotation.ts", "scripts/gate/progress.ts", "scripts/gate/verdicts.ts", "scripts/lib/front.ts"];
+    const table = ["scripts/corpus/refused.ts", "scripts/gate/crates.ts", "scripts/gate/legs.ts", "scripts/lib/pocs.ts"];
+    const shown = [
+      "scripts/gate/annotation.ts",
+      "scripts/gate/progress.ts",
+      "scripts/gate/verdicts.ts",
+      "scripts/lib/front.ts",
+      "scripts/lib/memory.ts",
+    ];
     expect(outside.sort()).toEqual([...table, ...shown].sort());
   });
 
@@ -149,9 +155,18 @@ describe("proofs of concept", () => {
   });
 
   it("one with a gate in assets/ has a leg for it, which needs what draws them", () => {
-    const assets = poc({ name: "x", tools: ["rust", "raylib"], programs: {}, assets: true }).find((l) => l.name === "x-assets");
+    const assets = poc({ name: "x", tools: ["rust", "raylib"], programs: {}, assets: true, runtimes: false }).find(
+      (l) => l.name === "x-assets",
+    );
     expect([assets?.run, assets?.tools]).toEqual([["pocs/x/bin/check assets"], ["raylib"]]);
     expect(LEGS.filter((l) => l.name.endsWith("-assets")).map((l) => l.name)).toEqual(["platformer-assets"]);
+  });
+
+  it("one with library runtimes of its own has its Rust and C++ type-checked before every landing that prints them anew", () => {
+    const own = new Set(matching(["pocs/*/libs/*/real/**"], treeFiles()).map((f) => f.split("/")[1]));
+    const types = LEGS.filter((l) => l.name.endsWith("-types"));
+    expect(types.map((l) => l.name)).toEqual([...own].sort().map((name) => `${name}-types`));
+    for (const l of types) expect([l.landing, l.tools]).toEqual([true, ["rust", "cpp"]]);
   });
 });
 
@@ -268,12 +283,14 @@ describe("a leg in parts", () => {
 const testedBy = (l: Leg): string[] => l.run.filter((r) => r.includes("nextest")).flatMap((r) => r.match(/(?<=-p spec-lang-)\S+/g) ?? []);
 
 describe("the crates", () => {
-  it("are tested by one leg each, but for the runtimes of the printers", () => {
-    expect(
-      LEGS.filter((l) => l.name !== "rust-runtimes")
-        .flatMap(testedBy)
-        .sort(),
-    ).toEqual(CRATES);
+  it("are tested by one leg each, but for a test program with a leg of its own, which the other leaves out", () => {
+    const all = LEGS.filter((l) => l.tests?.only === undefined);
+    expect(all.flatMap(testedBy).sort()).toEqual(CRATES);
+    const has = (crate: string, program?: string) => existsSync(join(ROOT, `src/crates/${crate}/tests/${program}.rs`));
+    const pairs = (which: "only" | "but") =>
+      LEGS.flatMap(({ tests: t }) => (t?.crates ?? []).filter((c) => has(c, t?.[which])).map((c) => `${c} ${t?.[which]}`));
+    expect(pairs("only").sort()).toEqual(["emit-cpp runtime", "emit-rust runtime", "testing closures"]);
+    expect(pairs("but").sort()).toEqual(pairs("only").sort());
   });
 
   it("know what they are built from, of their tests too", () => {
@@ -297,19 +314,18 @@ describe("the crates", () => {
     const files = treeFiles();
     const texts = files.filter((f) => /\.(slg|json|md)$/.test(f) && !f.startsWith("src/crates/") && !f.endsWith("README.md"));
     const inside = (path: string) => texts.filter((f) => f === path || (f.startsWith(`${path.replace(/\/$/, "")}/`) && f.endsWith(".slg")));
-    /** By crate: what its sources call by a path from the repository's root, `"../../../pocs/todo-app/src"`. */
-    const opened = new Map(CRATES.map((crate) => [crate, new Set<string>()]));
-    for (const source of files.filter((f) => f.endsWith(".rs"))) {
-      const crate = opened.get(/^src\/crates\/([^/]+)\//.exec(source)?.[1] ?? "");
-      const paths = readFileSync(join(ROOT, source), "utf8").matchAll(/"(?:\.\.\/)*((?:src|docs|pocs|libs)\/[\w./-]+)"/g);
-      for (const [, path = ""] of crate ? paths : []) for (const f of inside(path)) crate?.add(f);
-    }
-    expect(opened.get("cli")).toContain("pocs/chess/src/chess/board.slg");
+    /** What a source of a crate calls by a path from the repository's root, `"../../../pocs/todo-app/src"`. */
+    const opened = files.flatMap((source) => {
+      const [, crate, program] = /^src\/crates\/([^/]+)\/(?:tests\/([^/]+)|.*)\.rs$/.exec(source) ?? [];
+      const paths = crate ? readFileSync(join(ROOT, source), "utf8").matchAll(/"(?:\.\.\/)*((?:src|docs|pocs|libs)\/[\w./-]+)"/g) : [];
+      return [...paths].map(([, path = ""]) => ({ crate, program, files: inside(path) }));
+    });
+    expect(opened.filter((o) => o.crate === "cli").flatMap((o) => o.files)).toContain("pocs/chess/src/chess/board.slg");
     // Those of the runtimes read no program: `testedBy` says the crates, not that it is one of their test programs.
-    for (const l of LEGS.filter((l) => testedBy(l).length > 0 && !l.tests?.runtime)) {
+    for (const l of LEGS.filter((l) => testedBy(l).length > 0 && l.tests?.only !== "runtime")) {
       const named = new Set(matching(reads(l), texts));
-      const missed = testedBy(l).flatMap((crate) => [...(opened.get(crate) ?? [])].filter((f) => !named.has(f)));
-      expect([l.name, ...new Set(missed)]).toEqual([l.name]);
+      const own = opened.filter((o) => testedBy(l).includes(o.crate as string) && (o.program === undefined || o.program !== l.tests?.but));
+      expect([l.name, ...new Set(own.flatMap((o) => o.files).filter((f) => !named.has(f)))]).toEqual([l.name]);
     }
   });
 
@@ -479,6 +495,32 @@ describe("the workflows", () => {
     for (const [label, of] of Object.entries(rules))
       for (const glob of of.flatMap((r) => r["changed-files"].flatMap((c) => c["any-glob-to-any-file"])))
         expect([label, glob, matching([glob], tree).length > 0]).toEqual([label, glob, true]);
+  });
+
+  it("build the devcontainer on images named by what is in them", () => {
+    const from = [...readFileSync(join(ROOT, ".devcontainer/Dockerfile"), "utf8").matchAll(/^FROM (\S+)/gm)].map((m) => m[1] as string);
+    expect(from.length).toBeGreaterThan(0);
+    expect(from.filter((image) => !/:[^@]+@sha256:[0-9a-f]{64}$/.test(image))).toEqual([]);
+  });
+
+  it("have Dependabot look into every folder of our own tools, which hold one version of each", () => {
+    type Update = { "package-ecosystem": string; directories?: string[] };
+    const { updates } = Bun.YAML.parse(readFileSync(join(ROOT, ".github/dependabot.yml"), "utf8")) as { updates: Update[] };
+    const folders = matching(["*/bun.lock"], treeFiles()).map(dirname).sort();
+    expect(
+      updates
+        .find((u) => u["package-ecosystem"] === "bun")
+        ?.directories?.map((d) => d.slice(1))
+        .sort(),
+    ).toEqual(folders);
+    const versions = new Map<string, Set<string>>();
+    for (const folder of folders) {
+      const { devDependencies } = JSON.parse(readFileSync(join(ROOT, folder, "package.json"), "utf8")) as {
+        devDependencies: Record<string, string>;
+      };
+      for (const [name, version] of Object.entries(devDependencies)) versions.set(name, (versions.get(name) ?? new Set()).add(version));
+    }
+    expect([...versions].filter(([, of]) => of.size > 1).map(([name]) => name)).toEqual([]);
   });
 
   it("install every tool a leg can ask for", () => {

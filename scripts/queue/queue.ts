@@ -13,7 +13,7 @@ import { alive, lock, nameOf, tryLock } from "../lib/lock.ts";
 import { tidy } from "../tidy.ts";
 import { type Copy, readCopy, writeCopy } from "./copy.ts";
 import { type Git, makeRepository, withoutGit } from "./git.ts";
-import { farness, isGreenIn, type Known, legOf, names, type Result, refusal, STOPPED } from "./red.ts";
+import { farness, isGreenIn, type Known, names, type Result, refusal, STOPPED } from "./red.ts";
 
 /**
  * What a copy hands in, from `folder`. `undo`: it means to take back what others landed. `alone`: it was in a run that was
@@ -104,7 +104,8 @@ export class Queue {
   /** The copy as a commit on the one it stands on. */
   private snapshot(name: string, folder: string, index = name): { commit: string; copy: Copy } {
     const copy = readCopy(folder);
-    if (copy?.name !== name) throw new Error(`${folder} does not say that it is the copy ${name}: bin/take, in the repository, makes one`);
+    if (copy?.name !== name)
+      throw new Error(`${folder} does not say that it is the worktree ${name}: bin/take, in the repository, makes one`);
     const tree = this.readable(name, folder, index);
     return { commit: this.git.carry(tree, copy.base, `copy of ${name}`), copy };
   }
@@ -117,9 +118,9 @@ export class Queue {
       } catch (e) {
         if (left === 0)
           throw new Error(
-            `the copy ${name} could not be read, ${READS} times over: does something write in it, a build, a test, a formatter?\n${(e as Error).message}`,
+            `the worktree ${name} could not be read, ${READS} times over: does something write in it, a build, a test, a formatter?\n${(e as Error).message}`,
           );
-        this.say(`something writes in the copy ${name}: it is read again`);
+        this.say(`something writes in the worktree ${name}: it is read again`);
         Bun.sleepSync(1000);
       }
     }
@@ -134,13 +135,13 @@ export class Queue {
   take(name: string, folder: string, home: string): string[] {
     const head = this.head();
     const standsOnHead = () => {
+      this.git.stand(folder, head);
       writeCopy(folder, { home, name, base: head });
       writeJson(this.path("copies", name), { at: folder });
     };
     const index = this.path("index", name);
     if (!existsSync(folder)) {
-      mkdirSync(folder, { recursive: true });
-      this.git.write(folder, index, head);
+      this.git.worktree(folder, head);
       standsOnHead();
       return [];
     }
@@ -221,12 +222,12 @@ export class Queue {
     if (this.waiting().some((t) => t.name === name)) throw new Error(`${name} has handed in already: ${this.status()}`);
     const { commit, copy } = this.snapshot(name, folder);
     if (this.git.treeOf(commit) === this.git.treeOf(copy.base))
-      return { landed: false, says: "nothing to land: the copy is what it stands on" };
+      return { landed: false, says: "nothing to land: the worktree is what it stands on" };
     const gone = undo ? 0 : this.git.gone(copy.base, commit);
     if (gone > GONE)
       return {
         landed: false,
-        says: `NOT landed: ${gone} files are missing in the copy. Hand in with --undo when you mean to take them away.`,
+        says: `NOT landed: ${gone} files are missing in the worktree. Hand in with --undo when you mean to take them away.`,
       };
     let on: string | undefined | null = null; // the commit it was last held against
     const verdict = this.path("verdicts", name);
@@ -484,6 +485,7 @@ export class Queue {
     writeJson(join(this.ground, KNOWN), this.known().red);
     const log = join(this.state, "logs", `${of.join("+")}.log`);
     mkdirSync(dirname(log), { recursive: true });
+    writeFileSync(log, ""); // written over, a longer one of an earlier run would keep its end
     const { SPEC_LANG: _, CARGO_TARGET_DIR: __, ...env } = withoutGit();
     // The branch by itself changes nothing, and every leg is asked of it.
     const files = members.length > 0 ? ["--changed", CHANGED] : [];
@@ -507,7 +509,7 @@ export class Queue {
     // The next run writes these logs anew, so what is red now is kept where whoever is told can read it.
     if (said) return { ...said, red: said.red.map((r) => ({ ...r, log: this.kept(r.log, `${of.join("+")}.${r.leg}.log`) })) };
     if (code === 0) throw new Error("bin/check ended green and wrote no result");
-    return { asked: [], red: [{ leg: STOPPED, failed: [], log }] };
+    return { asked: [], red: [{ leg: STOPPED, failed: [], log }], mended: [] };
   }
 
   private kept(log: string, name: string): string {
@@ -530,6 +532,8 @@ export class Queue {
   ): Promise<{ members: Member[]; result: Result } | undefined> {
     const far = farness(added, red);
     const legs = red.map((r) => r.leg).filter((leg) => leg !== STOPPED);
+    // By name, and not only where a landing asks for it: what a leg reads is more than that, and any of them may have changed it.
+    const again = legs.length > 0 ? legs : ["--landing"];
     for (const suspect of members.toSorted((a, b) => far(this.changes(a)) - far(this.changes(b)))) {
       const { name } = suspect.ticket;
       const others = members.filter((m) => m !== suspect).map((m) => m.ticket);
@@ -537,18 +541,20 @@ export class Queue {
       // Whoever is in a run stays in it while it is searched: with two left out, what is green says nothing about one of them.
       if (rest.length < others.length) continue;
       this.say(`without ${name}?`);
-      const now = await this.check(rest, head, [...legs, "--landing", "--fix"]);
+      const now = await this.check(rest, head, [...again, "--fix"]);
       if (now.red.some((r) => r.leg === STOPPED)) continue;
-      // A leg that nobody else's files ask for is not asked again, and was its own.
-      const its = added.filter((name) => !now.asked.includes(legOf(name)) || isGreenIn(now, name));
+      const its = added.filter((name) => name === STOPPED || isGreenIn(now, name));
       if (its.length === 0) continue;
-      this.answer(suspect.ticket, { landed: false, says: `${refusal(its, red)}\nWithout your copy these are green.` });
+      this.answer(suspect.ticket, { landed: false, says: `${refusal(its, red)}\nWithout yours these are green.` });
       return { members: rest, result: this.newly(now).length > 0 ? now : await this.whole(head, rest) };
     }
     return undefined;
   }
 
-  /** The branch takes the members, a commit each; what the tools mended goes into the last one. False when one was taken back. */
+  /**
+   * The branch takes the members, a commit each; what the tools mended goes into the last one, and nothing else that lies in
+   * the ground: what a test left there nobody has handed in. False when one was taken back.
+   */
   private async move(head: string, members: Member[], result: Result): Promise<boolean> {
     const settled = await this.settling();
     try {
@@ -561,9 +567,10 @@ export class Queue {
   }
 
   private landed(head: string, members: Member[], result: Result): void {
-    const { asked, flaky = [] } = result;
+    const { asked, mended, flaky = [] } = result;
     const last = members.at(-1) as Member;
-    const tree = this.git.read(this.ground, this.path("index", "ground"));
+    const tree = this.git.mended(this.git.treeOf(last.commit), this.ground, this.path("index", "mended"), mended);
+    const left = this.git.changed(tree, this.git.read(this.ground, this.path("index", "ground")));
     if (tree !== this.git.treeOf(last.commit)) last.commit = this.git.commit(tree, `${last.commit}^`, last.ticket.message);
     const moved = this.git.ask(["update-ref", `refs/heads/${this.branch}`, last.commit, head]);
     if (!moved.ok) {
@@ -584,6 +591,7 @@ export class Queue {
       const together = of.length > 1 ? `, checked in one run with ${of.filter((n) => n !== ticket.name).join(", ")}` : "";
       const says = [`landed on ${this.branch} as ${commit.slice(0, 9)}: ${size}${together}`];
       if (flaky.length > 0) says.push(`green only when repeated: ${flaky.join(", ")}`);
+      if (left.length > 0) says.push(`a test wrote into the repository it runs in, which did not land: ${left.join(", ")}`);
       if (known.length > 0) says.push(`red on ${this.branch} before it and still: ${known.join("; ")}`);
       this.answer(ticket, { landed: true, says: says.join("\n") });
     }

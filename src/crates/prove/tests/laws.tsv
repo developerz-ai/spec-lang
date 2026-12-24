@@ -1,10 +1,16 @@
 law	known
 access-flow-asked/desk.nobody_shuts_what_is_not_theirs	unknown
 access-flow-asked/halls.a_free_seat_is_taken_by_its_owner	unknown
-access-flow-deadline/holds.only_what_is_held_is_paid	unknown
 access-flow-deadline/holds.paid_stays_paid	unknown
-access-flow-edges/tickets.done_by_who_works_on_it	unknown
+access-flow-deadline/holds.only_what_is_held_is_paid	unknown
+access-flow-deadline/parcels.nobody_else_sends_a_letter	unknown
+access-flow-deadline/parcels.it_is_lit_for_a_while	unknown
 access-flow-edges/tickets.shut_is_the_end	unknown
+access-flow-edges/tickets.done_by_who_works_on_it	unknown
+access-flow-elsewhere/doors.broken_stays_broken	proven by steps
+access-flow-keys/invites.no_invite_is_lost	unknown
+access-flow-keys/invites.no_seat_is_lost	unknown
+access-flow-keys/invites.no_slot_is_lost	unknown
 access-rows/kept.nobody_else_renames	proven by steps
 access-rows/notes.nobody_edits_what_is_not_theirs	unknown
 access-rows/notes.what_is_there_stays_its_owners	unknown
@@ -14,323 +20,440 @@ access-task/drafts.nothing_is_printed_for_a_stranger	unknown
 app-offers/offers.a_sale_is_an_offer_that_was_bought	unknown
 app-remind/remind.no_number_twice	unknown
 app-store/shelf.loans.readers_have_room	proven by induction
-app-store/shelf.tests.walk.every_step_is_counted	proven by steps
+app-store/shelf.tests.walk.every_step_is_counted	unknown
 claims-that-loop/loops.the_area_is_a_square	unknown
+conditions-decided/lamps.a_reply_asked_twice	proven by steps
+conditions-decided/lamps.a_world_asked_twice	proven by steps
+constants-nobody-reads/limits.of_what_is_no_number	proven by values
+constants-nobody-reads/limits.of_numbers	bounded(0 steps, 4 values)
+constants-nobody-reads/limits.it_is_read	unknown
 contracts/contracts.money_stays	proven by induction
 contracts/contracts.nobody_pays_himself	proven by steps
+contracts/descending.it_stops_in_time	unknown
 contracts/owing.a_body_that_owes	unknown
 contracts/serving.nobody_serves_no_guest	unknown
+contracts/too_far.it_goes_too_far	unknown
+contracts-asked-each-time/scale.a_price_of_each	unknown
+contracts-asked-each-time/scale.rounding_in_a_trace	unknown
+contracts-asked-each-time/scale.a_total_of_all	unknown
+contracts-asked-each-time/scale.a_wrapping_is_heavier	unknown
+draws-from-a-given/draws.who_sits_stays	unknown
 draws-from-a-given/draws.an_empty_seat_was_released	unknown
 draws-from-a-given/draws.nobody_is_twice	unknown
-draws-from-a-given/draws.who_sits_stays	unknown
 draws-in-named-collections/table.held_in_a_field	proven by induction
 draws-in-named-collections/table.held_in_a_state	proven by induction
-draws-of-a-seed/draws.each_box_under_its_number	proven by induction
-draws-of-a-seed/draws.never_above_ninety	proven by induction
-draws-of-a-seed/draws.of_a_box	unknown
 draws-of-a-seed/draws.of_every_rule	proven by induction
+draws-of-a-seed/draws.of_a_box	unknown
+draws-of-a-seed/draws.never_above_ninety	proven by induction
+draws-of-a-seed/draws.each_box_under_its_number	proven by induction
+draws-of-constants/shelf.of_an_alias	proven by values
+draws-of-constants/shelf.of_a_claim	proven by values
+draws-of-constants/shelf.of_a_record	proven by values
+draws-of-constants/shelf.of_an_option	proven by values
+draws-of-constants/shelf.of_a_list	proven by values
 draws-of-dates/draws.of_what_is_booked	unknown
-draws-of-labels/draws.nobody_is_lost	proven by steps
-draws-of-labels/draws.of_a_door	unknown
+draws-of-ids/draws.only_the_owner_closes	unknown
+draws-of-ids/draws.a_guest_stays	unknown
+draws-of-ids/draws.somebody_owns_it	unknown
 draws-of-labels/draws.of_a_user	unknown
+draws-of-labels/draws.of_a_door	unknown
+draws-of-labels/draws.nobody_is_lost	proven by steps
 draws-of-numbers/draws.of_what_is_charged	unknown
+draws-of-patterns/draws.nobody_is_forgotten	unknown
 draws-of-time/draws.of_what_is_planned	unknown
-draws-of-tokens/draws.a_used_one_stays_used	proven by steps
 draws-of-tokens/draws.only_an_invited_one_sits	proven by induction
+draws-of-tokens/draws.a_used_one_stays_used	proven by steps
 draws-of-urls/draws.nobody_is_forgotten	unknown
 errors-with-data/reserve.a_refusal_says_what_is_left	unknown
-f03-ranges-claims/claims.a_refused_floor_moves_nothing	proven by steps
 f03-ranges-claims/claims.the_lift_stays_in_the_shaft	proven by induction
+f03-ranges-claims/claims.a_refused_floor_moves_nothing	proven by steps
 f23-rule-guards/guards.a_balance_never_goes_below_zero	proven by induction
-f23-rule-guards/guards.frozen_money_stays	proven by steps
 f23-rule-guards/guards.refused_means_unchanged	proven by steps
+f23-rule-guards/guards.frozen_money_stays	proven by steps
 f24-rule-atomic/atomic.a_refused_call_changes_nothing	proven by steps
-f24-rule-atomic/atomic.every_pick_leaves_the_shelf	unknown
 f24-rule-atomic/atomic.stock_is_never_negative	unknown
+f24-rule-atomic/atomic.every_pick_leaves_the_shelf	unknown
+f25-rules-in-rules/nested.transfers_conserve_money	unknown
 f25-rules-in-rules/nested.a_refusal_at_any_depth_changes_nothing	proven by steps
 f25-rules-in-rules/nested.nobody_goes_negative	unknown
-f25-rules-in-rules/nested.transfers_conserve_money	unknown
-f26-state-ownership/tests.shop.a_refusal_crosses_the_module_line_whole	proven by steps
-f26-state-ownership/tests.shop.a_visit_is_a_sale_at_an_open_till	proven by steps
 f26-state-ownership/tests.shop.the_drawer_is_never_negative	proven by induction
-f30-laws-traces/tank.laws.a_drain_takes_exactly_its_argument	proven by steps
-f30-laws-traces/tank.laws.a_fill_adds_exactly_its_argument	proven by steps
-f30-laws-traces/tank.laws.a_flush_empties_everything	proven by steps
-f30-laws-traces/tank.laws.a_level_is_crossed_only_by_a_big_enough_move	proven by steps
-f30-laws-traces/tank.laws.a_reading_changes_nothing	proven by steps
-f30-laws-traces/tank.laws.a_refusal_changes_nothing	proven by steps
-f30-laws-traces/tank.laws.an_accepted_move_is_counted_once	proven by steps
-f30-laws-traces/tank.laws.each_step_starts_where_the_last_one_ended	unknown
-f30-laws-traces/tank.laws.one_exact_fill_is_matched_by_value	proven by steps
-f30-laws-traces/tank.laws.refusals_are_exactly_the_guards	proven by steps
+f26-state-ownership/tests.shop.a_visit_is_a_sale_at_an_open_till	proven by steps
+f26-state-ownership/tests.shop.a_refusal_crosses_the_module_line_whole	proven by steps
 f30-laws-traces/tank.laws.the_history_adds_up_to_the_level	proven by induction
 f30-laws-traces/tank.laws.the_level_stays_in_the_tank	proven by induction
+f30-laws-traces/tank.laws.a_fill_adds_exactly_its_argument	proven by steps
+f30-laws-traces/tank.laws.a_drain_takes_exactly_its_argument	proven by steps
 f30-laws-traces/tank.laws.the_reply_is_the_new_level	unknown
+f30-laws-traces/tank.laws.a_refusal_changes_nothing	proven by steps
+f30-laws-traces/tank.laws.refusals_are_exactly_the_guards	proven by steps
+f30-laws-traces/tank.laws.a_flush_empties_everything	proven by steps
+f30-laws-traces/tank.laws.an_accepted_move_is_counted_once	proven by steps
+f30-laws-traces/tank.laws.a_reading_changes_nothing	proven by steps
+f30-laws-traces/tank.laws.each_step_starts_where_the_last_one_ended	unknown
+f30-laws-traces/tank.laws.one_exact_fill_is_matched_by_value	proven by steps
+f30-laws-traces/tank.laws.a_level_is_crossed_only_by_a_big_enough_move	proven by steps
+f31-foreign/edge.reset_alone_never_reaches_the_device	proven by steps
 f31-foreign/edge.a_law_over_add_is_blocked	unknown
 f31-foreign/edge.a_law_that_asks_the_library_is_blocked	unknown
-f31-foreign/edge.reset_alone_never_reaches_the_device	proven by steps
+f35-recursive-types/trees.the_tallest_never_shrinks	unknown
 f35-recursive-types/trees.a_garden_only_grows	unknown
 f35-recursive-types/trees.no_rose_outgrows_its_place	unknown
-f35-recursive-types/trees.the_tallest_never_shrinks	unknown
-laws-given-a-world/tank.another_world	refuted
-laws-given-a-world/tank.false_at_the_beginning	refuted
-laws-given-a-world/tank.it_looks_only_once	unknown
-laws-given-a-world/tank.never_below_nothing	refuted
+functions-that-write/writes.a_condition	unknown
+functions-that-write/writes.a_method	unknown
+functions-that-write/writes.a_list	unknown
+functions-that-write/writes.a_failure	unknown
+functions-that-write/writes.a_rule	unknown
+functions-that-write/writes.an_id	unknown
+functions-that-write/writes.a_claim_late	unknown
+functions-that-write/writes.a_claim_soon	unknown
+laws-beside-claims/beats.adding_nothing	proven by values
+laws-beside-claims/beats.beats_are_counted	proven by steps
+laws-beside-claims/beats.a_call_is_no_beat	proven by steps
+laws-beside-claims/beats.a_claim_between	bounded(0 steps, 10 values)
+laws-beside-claims/beats.nothing_is_lost	proven by induction
+laws-given-a-world/halves.no_half	unknown
+laws-given-a-world/halves.below	unknown
 laws-given-a-world/tank.never_below_seven	bounded(2 steps, 1 value)
-laws-given-a-world/tank.nobody_looks_before_nine	unknown
+laws-given-a-world/tank.false_at_the_beginning	refuted
 laws-given-a-world/tank.nothing_fits	refuted
 laws-given-a-world/tank.only_one_fits	bounded(8 steps, 1 value)
+laws-given-a-world/tank.another_world	refuted
+laws-given-a-world/tank.never_below_nothing	refuted
+laws-given-a-world/tank.nobody_looks_before_nine	unknown
 laws-given-a-world/tank.several_items	unknown
+laws-given-a-world/tank.it_looks_only_once	unknown
+laws-given-a-world/tickets.every_ticket_is_kept	unknown
+laws-of-a-hundred-beats/heart.on_the_beat	unknown
+laws-of-a-run-that-stops/ticks.seldom	refuted
+laws-of-a-run-that-stops/ticks.the_first_ones	refuted
 laws-of-a-state/board.numbers_of_the_board	unknown
 laws-of-a-state/board.one_at_a_time	unknown
-laws-on-prefixes/prefixes.each_step_is_one_of_forty	refuted
-laws-on-prefixes/prefixes.each_step_pays	proven by steps
-laws-on-prefixes/prefixes.ends_richer	unknown
-laws-on-prefixes/prefixes.forty_steps	refuted
-laws-on-prefixes/prefixes.on_and_off_again	refuted
-laws-on-prefixes/prefixes.one_state_more_than_steps	unknown
-laws-on-prefixes/prefixes.somebody_paid	unknown
 laws-on-prefixes/prefixes.the_cash_is_what_was_paid	unknown
-laws-on-prefixes/prefixes.the_first_step	refuted
+laws-on-prefixes/prefixes.one_state_more_than_steps	unknown
 laws-on-prefixes/prefixes.the_first_step_if_any	bounded(16 steps, 2 values)
-laws-over-two-traces-that-draw/lots.no_ticket_twice	unknown
-laws-over-two-traces-that-draw/lots.one_number	unknown
-laws-over-two-traces-that-draw/lots.own_luck	unknown
-laws-over-two-traces-that-draw/lots.own_ticket	unknown
-laws-over-two-traces/desk.always_busy	unknown
+laws-on-prefixes/prefixes.each_step_pays	proven by steps
+laws-on-prefixes/prefixes.forty_steps	refuted
+laws-on-prefixes/prefixes.somebody_paid	unknown
+laws-on-prefixes/prefixes.ends_richer	unknown
+laws-on-prefixes/prefixes.the_first_step	refuted
+laws-on-prefixes/prefixes.on_and_off_again	refuted
+laws-on-prefixes/prefixes.each_step_is_one_of_forty	refuted
 laws-over-two-traces/desk.isolated	unknown
 laws-over-two-traces/desk.isolated_beside	unknown
-laws-over-two-traces/desk.no_difference	unknown
 laws-over-two-traces/desk.one_start	unknown
+laws-over-two-traces/desk.always_busy	unknown
+laws-over-two-traces/desk.no_difference	unknown
+laws-over-two-traces/desk.nobody_bills_nothing	unknown
 laws-over-two-traces/tally.own_calls_alone	unknown
-laws-over-values/values.a_group_counts_its_own	unknown
+laws-over-two-traces-in-a-world/post.seats_stay	unknown
+laws-over-two-traces-in-a-world/post.told_alike	unknown
+laws-over-two-traces-in-a-world/post.granted_alike	unknown
+laws-over-two-traces-in-a-world/post.nobody_is_asked_again	unknown
+laws-over-two-traces-in-a-world/post.it_rings_as_often	unknown
+laws-over-two-traces-in-a-world/post.they_ring_alike	unknown
+laws-over-two-traces-that-draw/lots.own_luck	unknown
+laws-over-two-traces-that-draw/lots.one_number	unknown
+laws-over-two-traces-that-draw/lots.own_ticket	unknown
+laws-over-two-traces-that-draw/lots.no_ticket_twice	unknown
 laws-over-values/values.a_share_is_a_part	unknown
-laws-over-values/values.asked_once	proven by values
-laws-over-values/values.blocked_by_a_foreign_body	unknown
-laws-over-values/values.blocked_by_a_hole	unknown
+laws-over-values/values.more_is_not_less	unknown
 laws-over-values/values.claims_hold_of_what_is_drawn	proven by values
-laws-over-values/values.false_before_a_hole	refuted
+laws-over-values/values.twice_reversed	unknown
+laws-over-values/values.sorted_keeps_what_is_there	unknown
+laws-over-values/values.swapped_back	unknown
+laws-over-values/values.a_group_counts_its_own	unknown
+laws-over-values/values.asked_once	proven by values
+laws-over-values/values.nothing_to_ask_from	proven by values
+laws-over-values/values.never_4711	refuted
 laws-over-values/values.false_of_most	refuted
 laws-over-values/values.false_without_values	refuted
-laws-over-values/values.more_is_not_less	unknown
-laws-over-values/values.never_4711	refuted
-laws-over-values/values.nothing_to_ask_from	proven by values
-laws-over-values/values.sorted_keeps_what_is_there	unknown
 laws-over-values/values.stops_on_an_empty_list	refuted
-laws-over-values/values.swapped_back	unknown
-laws-over-values/values.twice_reversed	unknown
+laws-over-values/values.blocked_by_a_hole	unknown
+laws-over-values/values.blocked_by_a_foreign_body	unknown
+laws-over-values/values.false_before_a_hole	refuted
+laws-that-stop/bank.unfinished	unknown
 laws-that-stop/bank.a_wrong_key	unknown
 laws-that-stop/bank.a_wrong_key_for_some	unknown
+laws-that-stop/bank.no_money_is_made	proven by steps
 laws-that-stop/bank.no_account_is_ever_moved_from	unknown
-laws-that-stop/bank.no_money_is_made	unknown
-laws-that-stop/bank.unfinished	unknown
 laws-where-they-start/clock.the_shop_has_stock_meanwhile	proven by induction
-laws-where-they-start/mirror.again_changes_nothing	proven by steps
 laws-where-they-start/mirror.both_are_alike	proven by induction
-laws-where-they-start/shelf.a_taken_box_is_gone	bounded(1 step, 81 values)
+laws-where-they-start/mirror.again_changes_nothing	proven by steps
 laws-where-they-start/shelf.every_box_is_in_its_slot	bounded(1 step, 81 values)
-laws-where-they-start/shop.opens_with_stock	unknown
-laws-where-they-start/shop.sells_what_it_has	refuted
-laws-where-they-start/shop.the_first_look_answers	refuted
+laws-where-they-start/shelf.a_taken_box_is_gone	bounded(1 step, 81 values)
 laws-where-they-start/shop.there_is_stock	refuted
+laws-where-they-start/shop.sells_what_it_has	refuted
+laws-where-they-start/shop.opens_with_stock	unknown
+laws-where-they-start/shop.the_first_look_answers	refuted
 laws-where-they-start/till.never_less_than_nothing	proven by induction
 laws-where-they-start/till.nor_by_any_amount	refuted
-laws-with-a-premise-that-fails/premises.a_failure_decides_before_an_or	proven by values
-laws-with-a-premise-that-fails/premises.a_failure_of_a_fn	proven by values
-laws-with-a-premise-that-fails/premises.a_name_it_binds	proven by values
 laws-with-a-premise-that-fails/premises.an_index_that_is_not_there	proven by values
-laws-with-a-premise-that-fails/premises.false_for_a_name_it_binds	refuted
+laws-with-a-premise-that-fails/premises.a_failure_of_a_fn	proven by values
+laws-with-a-premise-that-fails/premises.one_side_of_an_and	proven by values
+laws-with-a-premise-that-fails/premises.a_failure_decides_before_an_or	proven by values
+laws-with-a-premise-that-fails/premises.a_name_it_binds	proven by values
+laws-with-a-premise-that-fails/premises.two_names	unknown
+laws-with-a-premise-that-fails/premises.one_in_another	proven by values
+laws-with-a-premise-that-fails/premises.of_a_trace	proven by steps
+laws-with-a-premise-that-fails/premises.not_the_right_side	refuted
+laws-with-a-premise-that-fails/premises.not_right_of_a_name	refuted
 laws-with-a-premise-that-fails/premises.false_where_it_does_not_fail	refuted
 laws-with-a-premise-that-fails/premises.not_a_hole	unknown
-laws-with-a-premise-that-fails/premises.not_right_of_a_name	refuted
-laws-with-a-premise-that-fails/premises.not_the_right_side	refuted
-laws-with-a-premise-that-fails/premises.of_a_trace	proven by steps
-laws-with-a-premise-that-fails/premises.one_in_another	proven by values
-laws-with-a-premise-that-fails/premises.one_side_of_an_and	proven by values
-laws-with-a-premise-that-fails/premises.two_names	unknown
+laws-with-a-premise-that-fails/premises.false_for_a_name_it_binds	refuted
+layouts-that-do-not-fit/cells.placed_late	unknown
+layouts-that-do-not-fit/cells.named_late	unknown
+layouts-that-do-not-fit/cells.changed_late	unknown
+layouts-that-do-not-fit/cells.written_late	unknown
+ledger/ledger.money_is_conserved	proven by steps
 limits-no-end/ends.none_is_lost	unknown
+list-of-bools/flags.a_turn_says_what_was	proven by steps
+machine-arrays/main.nine_at_most	unknown
+machine-arrays/main.as_many_as_marked	unknown
+machine-layouts/main.Sector.comes_back	unknown
+machine-layouts/main.an_entry_comes_back	unknown
+machine-layouts/main.a_header_comes_back	unknown
+machine-layouts/main.bytes_come_back	unknown
+machine-layouts/main.any_other_length_is_refused	unknown
+machine-measured/main.Page.it_fits	unknown
+machine-measured/main.Page.comes_back	unknown
+machine-measured/main.Page.its_size	unknown
+machine-measured/main.a_cell_comes_back	unknown
+machine-measured/main.a_packet_comes_back	unknown
+machine-measured/main.a_path_comes_back	unknown
+machine-measured/main.a_page_stays_one	unknown
 machine-members/main.as_many_as_are_taken	unknown
-machine-own/main.a_ticket_ends_when_punched	unknown
-machine-own/main.from_two_worlds	unknown
+machine-own/main.held_or_free	unknown
 machine-own/main.held_are_not_free	unknown
-machine-own/main.held_or_free	refuted
 machine-own/main.nobody_twice	unknown
+machine-own/main.a_ticket_ends_when_punched	unknown
 machine-own/main.of_two_runs	unknown
-map-entries/entries.as_many_as_there_are	unknown
-map-entries/entries.each_is_the_value_of_its_key	unknown
+machine-own/main.from_two_worlds	unknown
+machine-pages/main.never_shared	unknown
+machine-pages/main.conserved	unknown
+machine-pages/main.marked	unknown
+machine-ring/main.in_the_order_they_came	unknown
+machine-ring/main.never_more_than_fit	unknown
+machine-uart/main.nothing_is_lost	unknown
+machine-uart/main.only_what_the_status_says	unknown
+machine-uart/main.nothing_moves	unknown
 map-entries/entries.keys_and_values_side_by_side	unknown
+map-entries/entries.each_is_the_value_of_its_key	unknown
+map-entries/entries.as_many_as_there_are	unknown
+names-bound-again/names.of_values	refuted
+names-bound-again/names.of_a_let	refuted
+names-bound-again/names.of_an_else	refuted
+names-bound-again/names.of_a_function	refuted
+names-bound-again/names.of_a_text	refuted
+names-bound-again/names.of_a_premise	refuted
+names-bound-again/names.of_an_event	bounded(2 steps, 1 value)
+names-bound-again/names.of_an_event_that_is_wrong	refuted
+names-bound-again/names.of_conditions	unknown
+names-bound-again/names.of_both_ways	bounded(16 steps, 1 value)
 names-left-out/names.drawn	proven by values
 names-left-out/names.every_sale_counts	unknown
 names-of-rust/rt.last_is_small	proven by induction
-num-float/float.it_never_passes	unknown
+notes-budgets/main.presses_stay	unknown
 num-float/float.it_stays_between	unknown
+num-float/float.it_never_passes	unknown
 num-money/money.no_cent_is_lost	unknown
 num-sizes/sizes.no_more_than_there_are	unknown
 num-time/time.due_only_grows	proven by steps
 num-units/units.it_stays_between	unknown
 num-words/words.the_size_is_the_sum_cut_short	unknown
+p01-seat-limits/laws.never_over	proven by induction
 p01-seat-limits/laws.always_owned	unknown
-p01-seat-limits/laws.never_over	unknown
 p02-ledger/ledger.conserved	proven by steps
 p02-ledger/ledger.history_explains	unknown
-p02-ledger/ledger.history_is_of_open_accounts	unknown
 p02-ledger/ledger.opened_is_written_down	proven by induction
-p03-invites-and-webhooks/invites.closed_stays_closed	unknown
+p02-ledger/ledger.history_is_of_open_accounts	proven by induction
 p03-invites-and-webhooks/invites.member_means_accepted	unknown
-p04-task-lifecycle/tasks.ended_holds_nothing	unknown
-p04-task-lifecycle/tasks.expire_frees_the_overdue	unknown
-p04-task-lifecycle/tasks.lease_is_bounded	unknown
+p03-invites-and-webhooks/invites.closed_stays_closed	unknown
 p04-task-lifecycle/tasks.one_live_task_per_box	unknown
+p04-task-lifecycle/tasks.ended_holds_nothing	unknown
+p04-task-lifecycle/tasks.lease_is_bounded	unknown
+p04-task-lifecycle/tasks.expire_frees_the_overdue	unknown
+p04-task-lifecycle/tasks.a_dead_worker_lets_go	unknown
 p05-elevator/lift.doors_shut_while_moving	proven by steps
-p05-elevator/lift.only_an_open_door_answers	bounded(1 step, 3200 values)
+p05-elevator/lift.only_an_open_door_answers	unknown
+p05-elevator/lift.every_call_is_answered	unknown
 patterns-call-args/calls.a_small_one_adds_little	unknown
 patterns-call-args/calls.the_last_is_nobody_or_somebody	proven by steps
 patterns-call-args/calls.the_place_is_where_it_was	proven by steps
 rule-sets-anywhere/laws.a_move_is_one_litre	proven by steps
-rule-sets-anywhere/laws.filling_only_rises	proven by steps
 rule-sets-anywhere/laws.never_falls	refuted
 rule-sets-anywhere/laws.never_leaks	refuted
+rule-sets-anywhere/laws.filling_only_rises	proven by steps
 rule-sets-anywhere/laws.one_never_falls	refuted
 rule-sets-anywhere/tank.a_step_or_a_reset	proven by steps
+rules-that-call-each-other/entered.never_above	unknown
+rules-that-call-each-other/ring.one_digit	refuted
+rules-that-call-each-other/ring.never_more	unknown
 runs-of-a-check/device.starts_at_zero	unknown
 runs-of-a-check/device.stays_at_zero	unknown
-runs-of-a-check/traces.high_is_small	refuted
 runs-of-a-check/traces.low_is_small	refuted
+runs-of-a-check/traces.high_is_small	refuted
 runs-of-a-check/traces.never_moves	refuted
 runs-of-a-check/traces.waits_low	unknown
-todo-app/todo.laws.clear_keeps_every_open_task	unknown
-todo-app/todo.laws.next_only_grows	proven by steps
 todo-app/todo.laws.numbers_below_next	unknown
+todo-app/todo.laws.next_only_grows	proven by steps
 todo-app/todo.laws.others_untouched	unknown
+todo-app/todo.laws.clear_keeps_every_open_task	unknown
 todo-app/todo.laws.reads_change_nothing	proven by steps
 todo-app/todo.laws.refusal_changes_nothing	proven by steps
 todo-app/todo.laws.stored_under_its_number	unknown
-types-generics-names/main.every_chain_has_one	unknown
+traces-in-vain/bell.a_ring_opens_nothing	unknown
+traces-in-vain/door.each_is_counted	unknown
+traces-in-vain/door.nobody_comes_in	unknown
+traces-in-vain/door.nobody_breaks_in	unknown
+traces-in-vain/night.nobody_meets	unknown
 types-generics/claims.few_stay_few	unknown
 types-generics/trees.shelf_is_counted	unknown
+types-generics-claimed/drawn.levels_stay_levels	unknown
+types-generics-claimed/drawn.one_that_is_drawn	unknown
+types-generics-names/main.every_chain_has_one	unknown
+types-generics-titles/titles.a_title_is_drawn_as_one	refuted
+types-generics-titles/titles.a_level_is_drawn_as_one	refuted
 types-ids/blog.every_author_is_a_user	proven by induction
 types-is-bindings/bindings.a_release_frees	unknown
 types-is-bindings/bindings.the_holder_is_told	unknown
-types-labels/vault.a_pin_is_short	unknown
 types-labels/vault.only_the_known_are_in	proven by induction
+types-labels/vault.a_pin_is_short	unknown
 types-match-arms/box.only_grows	proven by steps
 types-match-return/returns.amber_ends	proven by induction
 types-members/members.Board.counted	proven by induction
 types-members/members.only_what_was_put	proven by induction
 types-patterns/lift.none_ends_in_the_low_ones	unknown
+types-patterns-in-lambdas/pairs.counts_are_small	unknown
+types-patterns-of-text/slugs.each_page_has_an_address_and_an_author	unknown
 types-single-world/desk.counts_up	proven by steps
 types-single-world/desk.only_what_was_asked	proven by steps
-types-single-world/hall.everybody_has_a_name	refuted
-types-single-world/hall.held_stays_held	refuted
-types-single-world/hall.no_seat_is_lost	proven by steps
 types-single-world/hall.sold_is_final	proven by steps
+types-single-world/hall.no_seat_is_lost	proven by steps
+types-single-world/hall.held_stays_held	refuted
+types-single-world/hall.everybody_has_a_name	refuted
 types-sized/titles.a_card_keeps_its_code	unknown
-types-try-call/till.asked_is_kept	unknown
+types-tenants/tenants.isolated	unknown
+types-tenants/tenants.each_under_its_id	unknown
 types-try-call/till.never_below_zero	unknown
-types-try-call/till.only_short_is_refused	refuted
 types-try-call/till.refused_is_undone	unknown
+types-try-call/till.asked_is_kept	unknown
 types-try-call/till.short_says_how_much	unknown
+types-try-call/till.only_short_is_refused	refuted
 types-values/moves.only_moves	proven by induction
 unread-names/unread.nothing	unknown
-unread-names/unread.replies	proven by steps
 unread-names/unread.steps	proven by steps
-verbs-premises/premises.a_refusal_changes_nothing	proven by steps
+unread-names/unread.replies	proven by steps
 verbs-premises/premises.an_emptied_shelf_is_still_there	proven by steps
+verbs-premises/premises.a_refusal_changes_nothing	proven by steps
 verbs-premises/premises.sold_counts_up	unknown
 vocab-control/motor.hot_is_off	unknown
-vocab-control/runs.no_overshoot	unknown
 vocab-control/runs.settles	unknown
-vocab-game-systems/ball.no_tunnelling	unknown
+vocab-control/runs.no_overshoot	unknown
 vocab-game/ball.no_tunnelling	unknown
-vocab-lists/hall.Seat.unique_guest	unknown
+vocab-game-systems/ball.no_tunnelling	unknown
+vocab-http-hooks/hooks.what_the_shop_has_is_not_open	unknown
+vocab-infra-cluster/shop.no_direct_db	bounded(0 steps, 1 value)
 vocab-lists/hall.Seat.unique_row_number	unknown
+vocab-lists/hall.Seat.unique_guest	unknown
 vocab-ml-gate/reviews.nothing_worse_goes_live	unknown
 vocab-ml-hash/parts.there_are_ten_thousand	unknown
-vocab-nested/house.Attic.lamp.every_flip_counts	proven by steps
-vocab-nested/house.Attic.night.every_flip_counts	proven by steps
 vocab-nested/house.Kitchen.lamp.every_flip_counts	proven by steps
 vocab-nested/house.Kitchen.night.every_flip_counts	proven by steps
+vocab-nested/house.Attic.lamp.every_flip_counts	proven by steps
+vocab-nested/house.Attic.night.every_flip_counts	proven by steps
 vocab-note-values/desk.within	proven by induction
-vocab-notes/hall.guests.a_few_at_a_time	unknown
 vocab-notes/hall.lines.a_few_at_a_time	unknown
+vocab-notes/hall.guests.a_few_at_a_time	unknown
+vocab-own-kind/hall.seats.within	proven by induction
 vocab-own-kind/hall.doors.within	proven by induction
 vocab-own-kind/hall.lamps.within	proven by induction
-vocab-own-kind/hall.seats.within	proven by induction
 vocab-own-kind/yard.seats.within	proven by induction
 vocab-remembers/yard.Level.kept_from_then_on_before	proven by steps
 vocab-remembers/yard.Level.kept_from_then_on_heavy	proven by steps
-vocab-science/pendulum.back_to_the_start	unknown
 vocab-science/pendulum.energy_holds	unknown
+vocab-science/pendulum.back_to_the_start	unknown
 vocab-storage-log/bank.the_log_says_it_all	unknown
 vocab-storage-log/bank.what_was_told_is_on_the_disk	proven by induction
-vocab-table/hall.Seat.under_its_number	unknown
-vocab-table/hall.Seat.unique_name	unknown
+vocab-storage-pages/main.Page.fits	unknown
+vocab-storage-pages/main.Page.codec	unknown
+vocab-storage-pages/main.durable	unknown
+vocab-storage-pages/main.whole	unknown
+vocab-storage-pages/main.restored	unknown
+vocab-storage-pages/main.sorted	unknown
+vocab-table/hall.Seat.under_its_number	proven by induction
 vocab-table/hall.Seat.unique_row_place	unknown
+vocab-table/hall.Seat.unique_name	unknown
 vocab-type-and-state/hall.Seat.keeps	proven by steps
 vocab-type-and-state/hall.nobody_is_moved	proven by steps
 vocab-web-order/shop.Order.a_new_row_is_one_more	unknown
 vocab-web-order/shop.Order.a_row_has_the_id_it_stands_under	unknown
 vocab-web-todo/todo.Task.a_new_row_is_one_more	unknown
 vocab-web-todo/todo.Task.a_row_has_the_id_it_stands_under	unknown
-world-all-race/quotes.a_knock_is_answered_next	unknown
 world-all-race/quotes.late_is_after_five_seconds	unknown
 world-all-race/quotes.nobody_is_late	unknown
+world-all-race/quotes.a_knock_is_answered_next	unknown
+world-called/pay.it_is_not_called_again	unknown
+world-called/pay.one_charge_for_each_key	unknown
+world-called/pay.paid_is_delivered	unknown
 world-clock/clock.nobody_after_closing	proven by induction
+world-clock/clock.time_never_goes_back	unknown
 world-clock/clock.nobody_after_noon	unknown
 world-clock/clock.nobody_is_refused	unknown
-world-clock/clock.time_never_goes_back	unknown
-world-crash/post.a_noted_letter_stays_noted	unknown
-world-crash/post.a_receipt_is_noted_after_it_began	unknown
-world-crash/post.a_refused_run_is_well	unknown
 world-crash/post.a_step_is_done_once	unknown
-world-crash/post.a_stopped_run_is_well	unknown
-world-crash/post.no_crash	unknown
-world-crash/post.no_limit_no_haste	unknown
-world-crash/post.no_step_is_late	unknown
+world-crash/post.a_receipt_is_noted_after_it_began	unknown
+world-crash/post.a_noted_letter_stays_noted	unknown
 world-crash/post.nobody_gives_up	unknown
+world-crash/post.no_crash	unknown
+world-crash/post.no_step_is_late	unknown
+world-crash/post.a_stopped_run_is_well	unknown
+world-crash/post.a_refused_run_is_well	unknown
+world-crash/post.no_limit_no_haste	unknown
+world-events/tests.only_orders_are_confirmed	unknown
 world-events/tests.a_delivery_changes_no_order	unknown
 world-events/tests.counted_in_order	unknown
-world-events/tests.only_orders_are_confirmed	unknown
 world-events/tests.reserved_at_once	unknown
-world-faults/pay.a_retry_asks_once	unknown
 world-faults/pay.it_settles	unknown
 world-faults/pay.it_settles_too	unknown
-world-faults/pay.no_key_asks_once	unknown
+world-faults/pay.a_retry_asks_once	unknown
 world-faults/pay.one_key_asks_once	unknown
 world-faults/pay.one_key_asks_once_whatever_stops	unknown
+world-faults/pay.no_key_asks_once	unknown
 world-idempotent/bank.a_no_changes_nothing	unknown
 world-idempotent/bank.a_no_shows_nothing	unknown
 world-idempotent/bank.every_yes_pays	unknown
 world-ids/desk.none_is_given_twice	unknown
-world-liveness/lamp.every_state_ends_dark	unknown
 world-liveness/lamp.it_goes_out	unknown
-world-liveness/lamp.it_goes_out_by_itself	unknown
-world-liveness/lamp.it_goes_out_in_time	unknown
-world-liveness/lamp.it_is_shut_in_five	unknown
-world-liveness/lamp.it_is_shut_in_six	unknown
-world-liveness/lamp.it_shines_again	unknown
 world-liveness/lamp.it_shines_at_once	unknown
-world-liveness/lamp.no_offer_stays_open	unknown
-world-liveness/lamp.no_offer_stays_open_for_long	unknown
+world-liveness/lamp.every_state_ends_dark	unknown
+world-liveness/lamp.it_goes_out_in_time	unknown
+world-liveness/lamp.it_goes_out_by_itself	unknown
+world-liveness/lamp.it_shines_again	unknown
 world-liveness/lamp.time_goes_on	unknown
+world-liveness/lamp.it_is_shut_in_six	unknown
+world-liveness/lamp.it_is_shut_in_five	unknown
+world-liveness/lamp.who_rings_is_heard	unknown
 world-liveness/lamp.who_asks_gets_an_answer	unknown
 world-liveness/lamp.who_asks_gets_it_done	unknown
-world-liveness/lamp.who_rings_is_heard	unknown
+world-liveness/lamp.no_offer_stays_open	unknown
+world-liveness/lamp.no_offer_stays_open_for_long	unknown
 world-random/dice.a_die_has_six_sides	unknown
 world-random/dice.never_the_same_twice	refuted
-world-retry/mail.it_arrives_at_the_first_try	unknown
 world-retry/mail.it_gives_up_after_four_tries	unknown
 world-retry/mail.it_waits_in_between	unknown
 world-retry/mail.nobody_gives_up	unknown
-world-task-steps/parcels.a_parcel_once_begun_is_sent	unknown
-world-task-steps/parcels.nobody_goes_twice	unknown
+world-retry/mail.it_arrives_at_the_first_try	unknown
+world-run-facts/letters.an_attempt_stays_the_same	unknown
 world-task-steps/parcels.one_at_a_time	unknown
+world-task-steps/parcels.nobody_goes_twice	unknown
+world-task-steps/parcels.a_parcel_once_begun_is_sent	unknown
 world-task-steps/parcels.told_once	unknown
-world-timers/timers.a_beat_is_the_first	unknown
 world-timers/timers.a_step_has_its_time	unknown
+world-timers/timers.a_beat_is_the_first	unknown
 world-timers/timers.it_beats_once	unknown
-world-timers/timers.it_ends_open	unknown
-world-timers/timers.it_ends_shut	unknown
-world-timers/timers.nobody_enters	unknown
 world-timers/timers.nobody_rings	unknown
+world-timers/timers.nobody_enters	unknown
+world-timers/timers.it_ends_shut	unknown
+world-timers/timers.it_ends_open	unknown
 world-token/keys.no_key_twice	unknown
+writes-no-draw-comes-to/lock.a_loop	refuted
+writes-no-draw-comes-to/lock.a_failure	unknown

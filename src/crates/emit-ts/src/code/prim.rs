@@ -60,9 +60,8 @@ pub(super) fn sizes(sides: [&Text; 2], written: [Option<&Expr>; 2]) -> Option<[T
 }
 
 impl Code<'_, '_, '_> {
-    /// A primitive on printed arguments; `written` are the expressions they come from, whose types an order needs, and
-    /// `gives` is the type of the result.
-    pub(super) fn prim(&mut self, op: Prim, a: &[Text], written: &[&Expr], gives: &LTy) -> Text {
+    /// A primitive on printed arguments; `written` are the expressions they come from, whose types an order needs.
+    pub(super) fn prim(&mut self, op: Prim, a: &[Text], written: &[&Expr]) -> Text {
         use Form::{By, Compared, Method, Property, Runtime, Sorted, Whole};
         let ty = |i: usize| written.get(i).map_or(&LTy::Unit, |e| &e.ty);
         let item = item_type(ty(0));
@@ -104,11 +103,7 @@ impl Code<'_, '_, '_> {
             Prim::TextGt => Runtime("textGt"),
             Prim::TextGe => Runtime("textGe"),
             Prim::TextSize => Runtime("textSize"),
-            Prim::TextBytes if *gives == LTy::Bytes => Runtime("utf8"),
-            Prim::TextBytes => {
-                let bytes = self.runtime("utf8", &[arg(0).s]);
-                return self.runtime("byteList", &[bytes.s]);
-            }
+            Prim::TextBytes => Runtime("utf8"),
             Prim::TextMatches => Runtime("matches"),
             Prim::TextTrim => Runtime("trim"),
             Prim::TextLower => Method("toLowerCase"),
@@ -167,7 +162,7 @@ impl Code<'_, '_, '_> {
                 let of = self.out.type_value(item);
                 return self.runtime("OrdSet.of", &[of, arg(0).s]);
             }
-            Prim::SetSize | Prim::MapSize => Property("size"),
+            Prim::SetSize | Prim::MapSize | Prim::RangeSize => Property("size"),
             Prim::SetContains | Prim::MapHas | Prim::RangeHas => Method("has"),
             Prim::SetUnion => Method("union"),
             Prim::SetDifference => Method("difference"),
@@ -237,6 +232,7 @@ pub(super) fn is_decided(a: &Text, b: &Text) -> bool {
         let digits = x.s.trim_start_matches('-').trim_end_matches('n').replace('_', "");
         let named = x.s.starts_with("Number.") && !x.s.contains('(');
         named
+            || matches!(x.s.as_str(), "true" | "false")
             || x.s.starts_with(['"', '\''])
             || digits.starts_with(|c: char| c.is_ascii_digit()) && digits.parse::<f64>().is_ok()
     };

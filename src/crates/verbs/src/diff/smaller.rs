@@ -5,6 +5,7 @@ use super::look::Found;
 use crate::less::{instead, is_simple, less};
 use crate::numbers::{of_steps, steps as steps_of};
 use spec_lang_engine::{Value, World};
+use spec_lang_testing::Sampler;
 use std::collections::BTreeSet;
 use std::mem::discriminant;
 
@@ -42,6 +43,8 @@ pub(super) fn smallest(duo: &Duo<'_>, mut found: Found) -> Found {
 
 /// Every question one step smaller, the smallest first.
 fn steps(duo: &Duo<'_>, case: &Case) -> Vec<Case> {
+    // Its values are of the program that it is a question to.
+    let by = &duo.samplers[case.side.i()];
     let mut out = Vec::new();
     out.extend(fewer(&case.given).into_iter().map(|given| Case { given, ..case.clone() }));
     out.extend(fewer(&case.before).into_iter().map(|before| Case { before, ..case.clone() }));
@@ -55,7 +58,7 @@ fn steps(duo: &Duo<'_>, case: &Case) -> Vec<Case> {
         let initial = duo.interp(case.side).map(|it| it.world.states).unwrap_or_default();
         for (i, v) in world.states.iter().enumerate() {
             let Some(at_first) = initial.get(i).filter(|x| *x != v) else { continue };
-            out.extend(std::iter::once(at_first.clone()).chain(less(v)).map(|v| {
+            out.extend(std::iter::once(at_first.clone()).chain(less(by, v)).map(|v| {
                 let mut world = world.clone();
                 world.states[i] = v;
                 Case { world: Some(world), ..case.clone() }
@@ -65,36 +68,36 @@ fn steps(duo: &Duo<'_>, case: &Case) -> Vec<Case> {
     out.extend(both_less(case));
     match &case.asks {
         Asks::Call(call) => {
-            let args = one_less(&call.args).into_iter();
+            let args = one_less(by, &call.args).into_iter();
             out.extend(args.map(|args| Case { asks: Asks::Call(Call { args, ..call.clone() }), ..case.clone() }));
         }
         Asks::Law { law, calls, others } => {
             for (i, call) in calls.iter().enumerate() {
-                out.extend(one_less(&call.args).into_iter().map(|args| {
+                out.extend(one_less(by, &call.args).into_iter().map(|args| {
                     let mut calls = calls.clone();
                     calls[i].args = args;
                     Case { asks: Asks::Law { law: *law, calls, others: others.clone() }, ..case.clone() }
                 }));
             }
             out.extend(
-                one_less(others)
+                one_less(by, others)
                     .into_iter()
                     .map(|others| Case { asks: Asks::Law { law: *law, calls: calls.clone(), others }, ..case.clone() }),
             );
         }
     }
-    for now in less(&Value::Time(case.now)) {
+    for now in less(by, &Value::Time(case.now)) {
         if let Value::Time(now) = now {
             out.push(Case { now, ..case.clone() });
         }
     }
-    for before in one_call_less(&case.before) {
+    for before in one_call_less(by, &case.before) {
         out.push(Case { before, ..case.clone() });
     }
-    for given in one_call_less(&case.given) {
+    for given in one_call_less(by, &case.given) {
         out.push(Case { given, ..case.clone() });
     }
-    out.extend(all_less(case));
+    out.extend(all_less(by, case));
     out
 }
 
@@ -111,9 +114,9 @@ fn fewer<T: Clone>(all: &[T]) -> Vec<Vec<T>> {
 }
 
 /// The calls with one argument of one of them smaller.
-fn one_call_less(all: &[Call]) -> Vec<Vec<Call>> {
+fn one_call_less(by: &Sampler<'_>, all: &[Call]) -> Vec<Vec<Call>> {
     let at = |(i, call): (usize, &Call)| {
-        let less = one_less(&call.args).into_iter().map(move |args| {
+        let less = one_less(by, &call.args).into_iter().map(move |args| {
             let mut all = all.to_vec();
             all[i].args = args;
             all
@@ -124,10 +127,10 @@ fn one_call_less(all: &[Call]) -> Vec<Vec<Call>> {
 }
 
 /// The arguments with one of them smaller.
-fn one_less(all: &[Option<Value>]) -> Vec<Vec<Option<Value>>> {
+fn one_less(by: &Sampler<'_>, all: &[Option<Value>]) -> Vec<Vec<Option<Value>>> {
     let at = |(i, v): (usize, &Option<Value>)| {
         v.iter()
-            .flat_map(less)
+            .flat_map(|v| less(by, v))
             .map(move |v| {
                 let mut all = all.to_vec();
                 all[i] = Some(v);
@@ -140,9 +143,9 @@ fn one_less(all: &[Option<Value>]) -> Vec<Vec<Option<Value>>> {
 
 /// The case with a number or a text of its arguments smaller wherever it stands: what one call puts under a number
 /// another finds under the same one.
-fn all_less(case: &Case) -> Vec<Case> {
+fn all_less(by: &Sampler<'_>, case: &Case) -> Vec<Case> {
     let simple = simple_of(case);
-    simple.iter().flat_map(|from| less(from).into_iter().map(|to| everywhere(case, from, &to))).collect()
+    simple.iter().flat_map(|from| less(by, from).into_iter().map(|to| everywhere(case, from, &to))).collect()
 }
 
 /// The case with two of its numbers smaller by the same, one of them asked about. Where only their distance counts, a day
@@ -190,9 +193,9 @@ fn everywhere(case: &Case, from: &Value, to: &Value) -> Case {
 }
 
 /// The smallest value that `tells` something, down from one that does.
-pub(super) fn smallest_value(v: Value, tells: impl Fn(&Value) -> bool) -> Value {
+pub(super) fn smallest_value(by: &Sampler<'_>, v: Value, tells: impl Fn(&Value) -> bool) -> Value {
     let (mut best, mut budget) = (v, BUDGET);
-    while let Some(v) = less(&best).into_iter().take_while(|_| spend(&mut budget)).find(&tells) {
+    while let Some(v) = less(by, &best).into_iter().take_while(|_| spend(&mut budget)).find(&tells) {
         best = v;
     }
     best

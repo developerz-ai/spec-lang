@@ -78,7 +78,7 @@ impl Interp<'_> {
     /// A clause of `@guard` or `@access`, as `note` says: a condition that is false, or fails, refuses the call with the
     /// error the clause names. The caller learns that name; the clause is for whoever reads the report of a test.
     pub(crate) fn clause(&mut self, env: &mut Env, of: DeclRef, note: &'static str, g: &Guard) -> Halted<()> {
-        let holds = self.eval(env, &g.cond);
+        let holds = self.eval_often(env, &g.cond);
         // A condition that fails refuses as one that is false.
         let answer = holds.as_ref().unwrap_or(&Value::Bool(false));
         self.went(g.cond.span, answer);

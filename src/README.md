@@ -67,7 +67,7 @@ Exit 0 when every stage is green and nothing diverges, 1 when a check fails or a
 | The system says that something changed | inotify, FSEvents, `ReadDirectoryChangesW`, by the directories that hold sources, never one below `out`, `target` or `node_modules`. Where it does not, for want of a watch or of support, the files are read every 250 ms |
 | A save is over when nothing is written for 15 ms | or after 250 ms, whatever still comes. A file that is read half written gives the errors it has, and the next run is of the rest |
 | The files decide, not the events | what was read is compared with what was read before: a save that changes nothing is no run |
-| A save ends the run that goes on | when a file says something else, no other trace is begun and that run says no more: no reply, no counts. In a stream the next line begins the next run. What a check that had ended showed is kept |
+| A save ends the run that goes on | when a file says something else, no other trace is begun, no other edit is tried that may mend a check, and that run says no more: no reply, no counts. In a stream the next line begins the next run. What a check that had ended showed is kept |
 | A file may be replaced | by a rename, as many editors save; a folder too, or the project as a whole. A project that is not there is waited for |
 | It ends | when somebody ends it, or nobody reads its output any more |
 
@@ -81,11 +81,13 @@ A check that failed runs every time. What broke it is tried first, whichever bui
 
 The results are files of the user's: in `$SPEC_LANG_CACHE`, else `spec-lang` in `$XDG_CACHE_HOME`, else in `~/.cache`. Nothing is written into a project. Any number of processes may share them, a damaged file is a result that is not there, and they are bounded: 256 directories of at most 64 files a kind, the oldest leaving first. What a target's toolchain built for `--on` is there too, one directory a project and target. Deleting all of it costs a run.
 
+What is left of a run in which nothing changed is reading, typing and hashing the program, and looking each check up. The hashing and the looking up, about half of it, are shared by the cores (`world::parallel::each`), whatever `--jobs` says. Measured on 2026-12-24 on a runner of GitHub with four threads of the processor, development build, medians of 30 runs by the clock, before that and after: sheet 92 and 77 ms, chess 56 and 45, platformer 49 and 40, todo-app 16 and 16. The instructions are the same to half a percent; the seconds of the processor grow by about a third. The binary as it is released takes 35 ms there for sheet, 22 for chess, 20 for platformer and 8 for todo-app; with a mistake planted in a rule of sheet `test --no-mends` tells the first red check after 38 ms, the median of three runs, and ends after 0.8 s.
+
 `crates/cache/tests/sound.rs` compares: it edits every program of the corpus and both POCs at random, step after step, and after each step the kept results must say what a run without them says, down to the digest of what a check saw.
 
 ### What no check notices
 
-`test --mutate` asks what the checks say about the program, on a program that is green. It makes one small mistake at a time (`crates/mutate`: `<` for `<=`, `or` for `and`, another number or variant, a guard or a statement that is not there) in each `fn` and `rule`, and runs the checks that could read it, up to the first that turns red.
+`test --mutate` asks what the checks say about the program, on a program that is green. It makes one small mistake at a time (`crates/mutate`: `<` for `<=`, `or` for `and`, another number, variant or function of the same form, a guard or a statement that is not there) in each `fn` and `rule`, and runs the checks that could read it, up to the first that turns red.
 
 | A mutant is | When |
 |---|---|
@@ -108,6 +110,8 @@ What a passing check waited for in vain is said without being asked for, as the 
 | the left of an `implies` | it was true in no run |
 | an `assert`, or a step with `->` | no run came to it |
 
+A law that asks nothing of a rule has thin starts more often than a wrong guard. So it is started at the end of each test of the program, and where one lets a call of the rule in, `@given(<that test>)` is offered as an edit, with how many calls were let in; a trace from there that breaks the law comes first. `--no-mends` leaves that out (`crates/verbs/src/test/given.rs`).
+
 What stands behind one of these is not said again, so an `implies` or an `assert` inside something that was always empty is said where it stands. An `.all(..)` over nothing with a plain claim inside is not found. When nothing else was asked either, the check is **vacuous**: every call of its trace was refused, or no premise led to a claim. Its line says `vacuous` in place of `pass`, the last line counts it, and in `--json` the check has `"vacuous": true` and `counts` has `vacuous`. The `status` stays `pass`, because nothing was found false. The LIR evaluator works the same out for itself (`lir --eval`), and `crates/lir/tests/agree.rs` compares the two.
 
 A parameter whose claims no draw meets is no vacuous check but a red one, `E-GEN`.
@@ -115,6 +119,12 @@ A parameter whose claims no draw meets is no vacuous check but a red one, `E-GEN
 A branch on a value that only an example names is a warning too, `E-SPECIAL`. All of this is found by running, so it can be wrong: more runs may meet the premise, and the value may matter.
 
 A test may end while a task it started waits for its next try. When it neither calls `tasks.drain()` nor reads `tasks`, the warning `E-PENDING` names the task, the step that started it and when the next try comes, and offers `tasks.drain();`; the check has the same as data under `pending`. It changes neither the verdict nor the digest. A timer is no started task, and a law's trace ends where it ends. Only the engine says it: the LIR takes no program with a `task` yet, and the printed tests report no warnings.
+
+### What no law runs
+
+A law that leaves a rule out is green whatever that rule does. When every check has run and is green, the last line names the rules that a user, a timer or an event calls, that write a state, and that no law runs: none names them in its `Trace[..]`, or calls, starts or causes them (`noLawRuns` in `--json`; `laws::without_a_law`). It is no warning and changes no verdict.
+
+A law that calls a rule which refuses nearly every time is green as well. A second line names the rules that were accepted less than once a trace, and less than 200 times, in every law that calls them, with how often in the law that saw them most (`seldomAccepted`: `rule`, `accepted`, `traces`). One that was never accepted has its `E-VACUOUS`; one that a timer or an event calls is not drawn, and not counted.
 
 ### What no check came to
 
@@ -283,9 +293,9 @@ Accepted once  (test invites.accepted_once)
   Given    what "invited" ends with
       Given    the time is 0s
       And      admins is exactly boss
-      And      invite i1 has email "ana@example.com" and token "t1"
-  When     ana accepts i1, with token "t1"
-  And      eve accepts i1, with token "t1"
+      And      invite i1 has email "ana@example.com" and token link
+  When     ana accepts i1, with token link
+  And      eve accepts i1, with token link
   Then     it is refused: gone
   When     boss revokes i1
   Then     it is refused: gone
@@ -376,6 +386,197 @@ spec-lang ask seats.remove
 
 It is a search, as `diff` is: `answer alike as far as was looked` may mean the same or hide a difference. Only small changes are tried, so a rule that is missing altogether is no question here.
 
+### A body for a hole
+
+Types, `@cases` and laws come first, and often they leave little to write. `fill` looks for the short bodies that pass every check. No model is asked, and nothing is written unless somebody says which.
+
+```slg
+@cases((3, 5) -> 5)
+fn top(a: Int, b: Int) -> Int = ?top;
+```
+
+```bash
+spec-lang fill top
+```
+
+```text
+?top: Int in shop.top  shop.slg:2:33
+  locals   a: Int, b: Int
+
+1. b
+   1 check passes: 1 example
+2. b.abs()
+   1 check passes: 1 example
+3. a.max(b)
+   1 check passes: 1 example
+4. b.max(0)
+   1 check passes: 1 example
+5. b.max(1)
+   1 check passes: 1 example
+
+what is meant? shop.top
+   where  a is 0
+   where  b is -1
+   top is -1: that is 1; add to the `@cases` of shop.top
+            (0, b: -1) -> -1
+   top is 1: that is 2 and 5; add to the `@cases` of shop.top
+            (0, b: -1) -> 1
+   top is 0: that is 3 and 4; add to the `@cases` of shop.top
+            (0, b: -1) -> 0
+
+what is meant? shop.top
+   where  a is 0
+   where  b is 0
+   top is 0: that is 1, 2, 3 and 4; add to the `@cases` of shop.top
+            (0, b: 0) -> 0
+   top is 1: that is 5; add to the `@cases` of shop.top
+            (0, b: 0) -> 1
+
+what is meant? shop.top
+   where  a is 1
+   where  b is 0
+   top is 1: that is 3 and 5; add to the `@cases` of shop.top
+            (1, b: 0) -> 1
+   top is 0: that is 1, 2 and 4; add to the `@cases` of shop.top
+            (1, b: 0) -> 0
+
+every body of up to 3 words was looked at, 60 that give something else, in 8,181 steps; 3 more pass and answer like one of these as far as was looked
+to take one: spec-lang fill top --write 1
+```
+
+`--write 1` puts the first one there, as an edit by name. A row that answers a question leaves fewer bodies, so the next `fill` asks something else, or nothing.
+
+| Rule | Means |
+|---|---|
+| What is made | every term of the hole's type from the names in scope, the operations and members of the core library, the program's own `fn`s, and the numbers and texts that it names; the lightest first, a name, a number and an operation each weighing one. Of those that give the same wherever a check comes to the hole, and in some drawn calls, one is kept |
+| What is put together | `if`, `and`, `or` and `match`, from terms that are right for a part of the examples; a record from its fields, a sum or a product from its terms and a text from the values it shows, each looked for by itself. One `sum`, `filter`, `map`, `any` or `all` over a list, with a function of its item |
+| What a row says | is held against the terms at once, and so is what the steps of a test say of the condition of a `@guard`: a call that goes through wants it true, one that is refused with its error wants it false, one that an earlier clause refuses says nothing. What only a test, a property or a law says is asked by running it with the body in the hole's place, a tenth of the samples first and all of them for what is shown. A body that is refused can bring a run further than any before it: what is found there is an example from then on |
+| `no check looks at it` | the body has the right type, and nothing says more |
+| Another hole, or a `foreign` body | a check that comes to one says nothing, and is not among those that pass. So the holes of a program are filled one after the other, in any order |
+| `it has a value in it that only an example names` | it may have learned the example by heart. A body that reads nothing and is the answer of the only row comes last |
+| Two that differ are a question | the smallest input on which they do, and a row for each answer, made and tried as [`ask`](#what-nobody-has-said) does it. What answers like a shorter one as far as was looked is counted and not shown |
+| It gives up | after `--budget` steps of the search, not after a time, so the answer is the same on every machine and for every `--jobs`; or when eight bodies passed the rows and each failed another check, for then a row more says more than going on. The whole checks of the bodies that passed the rows are counted apart: when they took ten times the budget together no other body is looked at. It says how far it looked, and shows the body that came nearest with the check that it fails |
+
+How often it finds what somebody wrote was tried on the [corpus](corpus/README.md), the proofs of concept and [the examples](../docs/idea/24-examples.md): the body of every `fn` with `@cases`, and the condition of every `@guard` of a rule that a test or a law comes to, is cut out, `fill` looks for one with its usual budget, and `diff` compares what it offers with what was there. On 2026-12-24, on a runner of CI, built as the gate builds it and four searches beside each other, the whole of `fill` timed with its questions:
+
+| Cut out of | How many | The first one offered does the same | Another one offered does | Something else passes | Nothing passes | Half of them took at most | Nine of ten at most |
+|---|---|---|---|---|---|---|---|
+| `fn`s of the corpus | 362 | 146 | 18 | 101 | 97 | 1.1 s | 3.7 s |
+| `fn`s of the proofs of concept | 82 | 5 | 0 | 7 | 70 | 1.5 s | 3.8 s |
+| `fn`s of the examples | 1 | 0 | 0 | 0 | 1 | 2.8 s | 2.8 s |
+| guards of the corpus | 218 | 68 | 19 | 70 | 61 | 2.7 s | 5.9 s |
+| guards of the proofs of concept | 33 | 9 | 1 | 19 | 4 | 5.7 s | 11.8 s |
+| guards of the examples | 20 | 1 | 0 | 9 | 10 | 2.5 s | 4.4 s |
+
+So it writes the small helpers and not yet the program: of what the corpus tries one form at a time it finds 164 of 362, of the bodies of real programs 5 of 82, `"{letters(at.col)}{at.row}"` and `n * (wood.b + 4)` among them. Of the 70 where nothing passes 43 have a `let`, a loop or a call of themselves, which it does not write; 27 are one expression that it does not come to within the budget. Where the first body is the one that was cut, it took 0.8 s and 300,550 steps in half the cases, and 2.5 s and 435,564 steps for a guard. For one version of a program the steps are the same on every machine and the seconds are not: a count an hour before took about two thirds of these.
+
+Where something else passes the program says too little. For a `fn` there was a question too 92 of 108 times, for a guard 58 of 98. **The other 56 times nothing was asked, and what was offered was not what was cut**: then only a reader can tell. `is_tag(t.take(2))` passes for `todo.model.is_title`, and `(n - (t - n).abs()).abs()` for `hop.geom.triangle`, which is right from `-n` to `3 * n` and wrong beyond.
+
+Guards are where it shows most. For 44 of those 98 `true` or `false` passes: no check notices that the clause is gone, or that it refuses every call. `false` passes for `buy` of the example `seats`, where no test buys a seat. `true` does for ten guards of the proofs of concept: `edit`, `undo`, `redo`, `bring` and `bring_again` of `together.room`, `together.page.pointed`, `shop.place`, `sheet.book.redo`, and `begin` and `step` in a test of `chess`.
+
+Not in the table: five functions of a type parameter, for which `fill` refuses to look; four guards that bind a name for what stands behind them; eight in modules made from one text, where one hole is several; the example `webhooks`, which does not check by itself; and `app-store`, where a rule nests a value as deep as it is told and to compare two programs takes minutes. A body counts as the same when `diff` finds no difference in 200 drawn calls.
+
+`crates/verbs/tests/fill_again.rs` prints the list with `FILL_EVERY=1 FILL_ALL=1`; the gate tries one of nineteen from the corpus and two of the proofs of concept, and fails when it finds fewer than 45 of a hundred again or needs more than a million and a half steps for each on the average.
+
+### What was always so
+
+A law is worth most where nobody thought of it. `laws` reads the types of the states and functions, makes every law that has one of the forms below, and drops each that a trace or a draw makes false. It then holds what is left against small mistakes, and asks a person of the five that catch most whether that is meant. No model is in it, and nothing is written unasked.
+
+<!-- quote src/crates/cli/quoted/balance.slg "type Person" "}" -->
+```slg
+type Person = Ana | Bob;
+
+state balance: Map[Person, Int] = Map(Ana -> 10, Bob -> 5);
+
+rule transfer(from: Person, to: Person, amount: 1..=20) = {
+  balance[from] = balance[from] - amount;
+  balance[to] = balance[to] + amount;
+}
+```
+
+`spec-lang laws balance.slg` says:
+
+<!-- quote src/crates/cli/quoted/laws.txt "1. The sum" "a law that is written may be shown for every run: spec-lang prove balance.slg balance.balance_is_conserved" -->
+```text
+1. The sum of balance never changes.
+     law balance_is_conserved(t: Trace[balance]) =
+       t.steps.all(s => s.after.balance.values.sum() == s.before.balance.values.sum());
+   tried    sampled(17300 traces of up to 200 steps, 8650 from lawful worlds), lists, sets and maps of up to 2 items: it held there, which is no proof; of larger ones nothing is known
+   catches  4 of the small mistakes that were tried, 4 of them noticed by nothing else
+   as       without `balance[from] = balance[from] - amount;`: balance.slg:6:3; no check of the program notices it
+              start    balance.balance = Map(Ana -> 10, Bob -> 5)
+              reached  the initial world
+              call 1   balance.transfer(Bob, to: Bob, amount: 1);   <- broke here
+              changed  balance.balance[Bob]: 5 -> 6
+   Is this meant?
+   yes      spec-lang laws balance.slg --write 1
+   no       add to balance
+              test balance_is_conserved_may_fail = {
+                // the trace starts here
+                let before_balance = balance;
+                transfer(Bob, to: Bob, amount: 1);
+                assert not (balance.values.sum() == before_balance.values.sum());
+              }
+
+15 guesses, 4 never false, 3 would catch no small mistake. 4 small mistakes tried
+a law that is written may be shown for every run: spec-lang prove balance.slg balance.balance_is_conserved
+```
+
+With `--write 1` it stands in the file, and `prove` then shows it for every run there is.
+
+| Form | The law says |
+|---|---|
+| A sum | what a list or a map adds up to, or two or three such numbers together, never changes; or a call changes it by what an argument says |
+| An end | an entry in one of its variants stays as it is, or becomes one other and nothing else; where one of several with the same owner is in such a way, one always is |
+| One way | a number never falls, or never rises; nothing is taken away; a list is only ever added to; a field never changes; a call changes no other entry than the one that it names |
+| Two states agree | what stands in one is a key of the other, whose entry is in such a way; both have the same keys; an entry says itself under which key it is; one place is in such a way exactly when another is, or only then |
+| A limit | a number is never below 0, nor above a constant or another number; no more entries with one owner than a constant, or a field of the owner, says; no two entries have the same in a field |
+| A function | done twice it gives what it gives once, or what it was given; another function gives back what it was given; it gives the same whichever argument comes first, in whatever order the items of a list come; of one item it gives that item, of two what a function of two gives; it is never more than an argument, and more never makes it less |
+
+| Rule | Means |
+|---|---|
+| A law that held may be false | `sampled(n)` counts the traces or draws, and the offer says how long the longest text and list among them were: of larger ones nothing is known. Every offer says that it is no proof. `spec-lang prove <law>` may show it for every run, once it is written |
+| It is tried harder than `test` tries it | alone in the program: first the check that `test` would run; then five more of a trace or twenty more of values, each with another seed and with every text, list and whole number of an argument doubled up to five times, up to 4,096 characters and 512 items; then traces five times as long; then 16,000 short ones, for what is false of one step is false in a world that is rare, and each trace begins in another. Where the program is slow it is fewer of them, and the offer says how many |
+| Nobody was there, so nobody knows | a law that held, though no run came to a branch, an arm or the body behind a guard that it leans on, is not offered: `not offered: a guess that held, though ... was never true`, with the place. Nor is one that was hardly asked: the order does not matter to a function that says no of whatever is drawn. And where something else stops a run, a claim of a type or a `@pre`, that says nothing for the law and nothing against it: `though ... stopped a run with E-CLAIM` |
+| A law that catches nothing teaches nothing | the mistakes are those of `--mutate`, in what the law speaks of first. Out is a law that none of them breaks, and one that breaks only where a law of the program breaks too. What catches most that no check notices comes first, then what catches most, then what speaks of a state or a function that no offer above speaks of; of two alike the plainer |
+| At most five | the last line counts the rest: guesses, those never false, and why they are not shown |
+| An answer is an edit | yes is the law, and `--write <n>` puts it in, with `--why <text>` as its `@why`. No is a test of a case in which the law does not hold: green on the mistake, red until the program does so. With `--json` both are requests that `spec-lang edit -` takes |
+| The first one soon | each offer is written when it stands, the best first. The answer is a function of the program and the seed, whatever `--jobs` says: it stops trying mistakes after a number of steps, not of seconds, one mistake of each rule and function before a second of any, and says how many wait |
+| A program with a red check | has another question to answer first: `laws` names the check and stops |
+
+How often it finds what somebody wrote was tried on the programs that are there: [`play/examples`](../play/examples), [the examples](../docs/idea/24-examples.md), the [designs](../docs/pocs/README.md), their twins `p01` to `p05` in [the corpus](corpus/README.md) and the proofs of concept, 35 programs with 110 laws. All laws of one program at a time were taken out, and `laws` was asked with its usual seed. On 2026-12-24, on a runner of CI with four cores and nothing else to do, built as the gate builds it:
+
+| Laws were taken out of | Laws | Offered again | Offers | The first after | The last after |
+|---|---|---|---|---|---|
+| `seats`, examples | 2 | `sold_is_final`, `vip_never_pays_more` | 3 | 0.6 s | 0.7 s |
+| `leader-lease`, examples | 2 | `it_ends_after_it_began` | 2 | 0.6 s | 1.1 s |
+| the design of seat limits, and `p01` | 2, 2 | `never_over`, `always_owned`, both times | 3, 3 | 1.1 s, 1.0 s | 2.3 s, 2.1 s |
+| the design of the ledger, and `p02` | 2, 4 | `conserved`, both times; `opened_is_written_down` | 1, 3 | 0.9 s, 1.1 s | 0.9 s, 2.6 s |
+| the design of the task lifecycle, and `p04` | 4, 5 | `one_live_task_per_box`, both times; nearly `ended_holds_nothing`, both times | 4, 4 | 3.0 s, 3.7 s | 7.1 s, 7.0 s |
+| `feature-flag`, `shopping-cart`, examples | 1, 1 | nearly `who_has_it_keeps_it`; nearly `every_piece_is_somewhere` | 1, 1 | 1.1 s, 0.8 s | 1.1 s, 0.8 s |
+| `seats`, playground | 2 | `sold_is_final` | 1 | 0.8 s | 0.8 s |
+| the todo app | 7 | `next_only_grows` | 1 | 2.2 s | 6.0 s |
+| the sheet, the platformer, the consensus, `together`, the shop | 4, 12, 6, 14, 3 | none | 5, 5, 4, 5, 3 | 5.0 s, 2.9 s, 3.7 s, 11.2 s, 6.2 s | 7.2 s, 5.4 s, 4.5 s, 14.5 s, 15.5 s |
+| chess; `booking-calendar`, `game-movement`, `todo`; the ledger of the playground; the elevator, its design and `p05` | 1; 1, 1, 0; 1; 2, 3 | none | 2; 1, 1, 1; 1; 1, 1 | 7.2 s; 1.7 s, 0.7 s, 2.6 s; 0.6 s; 0.1 s, 0.1 s | the same, or 0.1 s more |
+| the other eleven | 28 | none | 0 | | 3.7 s at most |
+
+Runners differ: on another one it took up to twice as long, and offered the same.
+
+| Of the 110 laws | |
+|---|---|
+| 14 are offered again | the same law, or one that it follows from |
+| 4 are nearly offered | an entry stays so for as long as it is there, where the law said too that it stays there; all pieces together, where the law said each kind by itself |
+| 11 held and are not offered | no small mistake that was tried breaks them, or it stops the program before they are asked |
+| 1 is hardly ever asked | what the shop is paid leaves a card: among drawn calls one in a thousand traces pays, for it has to name an open order of the one who asks |
+| 3 fall with the other laws | without what the platformer says of its worlds a drawn one begins beyond the edge and `step` stops: these laws alone are red there too |
+| 2 are said already | `@uses(tasks[no].write)` lets a rule touch no other task, and a refused call changes nothing |
+| 1 is false | in the ledger of the playground whoever pays themselves makes money, and the law is there to show it |
+| 74 have no form here | what a function of the program makes of a state, what steps far apart have to do with each other, what is so within a time |
+
+The 57 offers were read one by one, and each was written into its program and asked of 8,000 traces or 20,000 draws with three other seeds. None was false. The first time, after 1,300 traces, two were: that the `since` of what a node was told never rises, whatever `renew` does, is so of every world that calls lead to, and not of every one that a trace may begin in. That is why the short traces are there. 9 of the 57 are true and say little, as that `promote` changes no number of seats. Among the rest is what nobody had written: that `total` of two numbers is their sum, that reading gives back what was written, that the owner of a task is a user, that nothing takes back the speed of a fall, not even the ground, which `game-movement` does not say.
+
+And twelve programs were written of each of which one law is false that has a form here: for a few arguments among tens of thousands, or of a list, a set or a text past a size between 64 and 900. The first hundred traces or draws do not show it. None of the twelve laws is offered, and each is as soon as what makes it false is taken out (`crates/verbs/tests/laws.rs`).
+
 ### The same error again
 
 A [session](#editing) counts how many edits in a row ended with one error: the same code, declaration and place, and a counterexample that calls the same rules. Another counterexample is progress and starts the count again.
@@ -447,7 +648,7 @@ A log is a file of JSON lines, one for each call, in the order in which the stor
 | 1 | a reply differs, a law is broken, or the program has errors |
 | 3 | nothing is wrong in the calls that were made again, and some were not |
 
-No printed app writes a log yet: `<BIN>_LOG` is to say where, beside `<BIN>_STORE`. A program that draws (`Id.fresh()`, `random.int(..)`) gives other values here than it gave there, so its calls are followed up to the first store that shows one.
+A printed app of `cli` [writes such a log](../libs/cli/README.md#a-log-of-its-calls) where the variable `<BIN>_LOG` says, if it has a store and nothing in it waits. A program that draws (`Id.fresh()`, `random.int(..)`) gives other values here than it gave there, so its calls are followed up to the first store that shows one.
 
 ## `explain` and the lessons
 
@@ -560,7 +761,7 @@ A drawn value is told by its own place, so it must not repeat what another place
 
 ### The reply
 
-With `--json`, `test`, `prove`, `view`, `edit`, `build`, `diff`, `land`, `retrace`, `story`, `edges` and `ask` answer with one JSON object on one line, whatever they find, and write nothing else to either output. It is a function of the program and the question, but for a build's `changed`, which counts the files that were not on disk as printed: it holds no time and does not depend on `--jobs`. A usage error (exit 2) has no reply, only its message on standard error.
+With `--json`, `test`, `prove`, `view`, `edit`, `build`, `diff`, `land`, `retrace`, `story`, `edges`, `fill`, `ask` and `laws` answer with one JSON object on one line, whatever they find, and write nothing else to either output. It is a function of the program and the question, but for a build's `changed`, which counts the files that were not on disk as printed: it holds no time and does not depend on `--jobs`. A usage error (exit 2) has no reply, only its message on standard error.
 
 ```json
 {"verb": "test", "ok": false, "program": "g:ee86b7b640c8",
@@ -585,7 +786,7 @@ With `--json`, `test`, `prove`, `view`, `edit`, `build`, `diff`, `land`, `retrac
 |---|---|
 | any verb, on a program with errors | `stage`: `parse` or `check`, the one the errors stop |
 | `test` | `stage`: `test`; `settings`; `counts`; `checks`, in the order the text lists them; `cost`: how many checks were `ran` and `cached`. A check's `diagnostic` is a place in `diagnostics`, from 0, absent when it passed; `earlier` is `true` when it failed on a case an earlier run found; a law's `traces` counts the traces `judged`, their `steps` and those from a `lawful` drawn world, and names the laws that narrow where a trace starts (`restsOn`) and those that left no drawn world (`closedBy`); `digest` is there with `--digests`; `cache` when results could not be kept or read: why it is `off`, how many were `damaged`, why one was `unwritten`; `notRead`: directories of the project left out for their names (`out`, `target`, `node_modules`); `counts.notChosen` when names or `--since` left checks out; `on`, `mutants`, `uncovered` and `derivedOnly` when they were asked for |
-| `test --find` | `find`: the question; `found`; the `run`, in the form of a `counterexample`, or how many `traces` of how many `steps` were tried; `notCalled`: rules that only a backend runs |
+| `test --find` | `find`: the question; `found`; the `run`, in the form of a `counterexample`, or how many `traces` of how many `steps` were tried; `notCalled`: rules that only a backend runs. A rule that only other rules call is called by them |
 | `test --replay` | `replay`: the handle; `check`: the name of what it broke; `breaks`: whether it does still |
 | `prove` | `counts`: how many claims are `proven`, `refuted`, `unknown`; `trusts`; `declarations`, each with its `name`, who can call it (`caller`: `user`, `code` or `module`), how many `runs` it was held against, how many facts none of them tried (`untried`), the pieces it did not look into (`notSeen`), and its `claims`: the name (`claim`), `kind`, whether the program has `promised` it, where it is (`at`), `level`, how many runs `reached` it, the steps of its `certificate`, `neverReached` when no run comes there, `why` it is not known, and the `run` that breaks it: `call`, `world`, `says`, and `own`, how many calls of the program's tests get past the claim; `ledger`: `written`, `unchanged`, or `null` |
 | `view <decl>` | `decl`, `kind`, `pub`, `at`, `handle` (of the source to the letter: the `base` of an edit), `why`, `source`, `foreign`, `names`, `namedBy`; `checks` that reach it: `check`, `kind`, and the `row` of a table. `why` and `foreign` are absent when the declaration has none |
@@ -597,9 +798,11 @@ With `--json`, `test`, `prove`, `view`, `edit`, `build`, `diff`, `land`, `retrac
 | `land` | `verdict`: `lands`, `weaker` or `red`; `base`: `name`, and `program`, `null` where there is none that checks; `weaker`, of each declaration `decl`, `kind`, `at`, whether it is `gone`, `what` is not as it was in words, the witnesses `passesNow` and `refusedNow` as in a `diff`, how hard anybody `looked` where there is none, and what was `said`: `commit`, `of`, `why`, or `null`; `stronger`: `how`; how many others `answers` counts that answer otherwise; `unheard`: words about nothing that is weaker; the `counts` of a `test`; `red`: the names of the checks that do not pass |
 | `retrace` | `verdict`: `agrees`, `wrong` or `partly`; how many `calls` the log has, and how many were `made` again; `differs`: `line`, `call`, what the `app` replied and what the `program` does, `test`, a request to `edit`, absent where none can say it; `laws`: how many were `asked` and `unasked`; `broken`: `law`, `line`, `call`, `null` where the store of the line breaks it, and the diagnostic of each beside; `gaps`: `line`, `why`, how many `calls` were not made for it; whether the last line was `cut`, and whether the laws `ranOut` of steps |
 | `story` | `stories`, of each check: `check`, `kind`, `title`, `whys` (`of`, `why`), `claims`, `lines` (`word`, `text`, `depth`, and `broke` on the one that went wrong), `status`, `ends` in words, `diagram` in Mermaid |
+| `fill` | `hole`: `hole` as it is written, `name` that means it alone, `decl`, `at`, `type`, and what a body may use, each with its type: `locals`, `names`, `members`; `checks`, how many read the declaration. `bodies`: `body`, `passed` in words, `checks` (`check`, `evidence`), `special` when a value in it stands in an example alone, `edit`, a request. `questions`: `decl`, `lines`, `choices` (`then`, `bodies` by their number, `check`, a request). `alike`, `looked` (`words`, `terms`, `steps`, `budget`, `ended`: `enough`, `budget`, `refused` after eight that passed the rows alone, or `all` when there is no other body), `nearest` without a body (`body`, `passes`, `of`, `fails`), `written` after `--write`; or `holes`, when no one of several is named |
 | `edges` | `decl`, `kind`, `at`; `choices`: `kind` (`access`, `guard`, `if`, `while`, `arm`, `compare`), `asks` as it is written, `at`, `holds` and `fails` (`asks`, `gives`, `world`: absent when no call was found), `edge` when nothing is between the two; `table`, the texts to paste; `drawn`: there is none, since what it does hangs on numbers or ids that it draws, and a test draws others; `outOfReach`, the states of other modules that some calls need; `hidden`, how many calls have a value that is not shown and are not in the table; `runs`, `seed` |
 | `ask` | `questions`: `about` (what a wrong answer costs), `decl`, `lines` as in a story, `today`, `otherwise`, the change (`op`, `at`, `was`, `is`), `yes`, `no` and `mend` as requests to `edit`, `settles`; how many changes were `tried`, are `waiting`, were `unnoticed`, and of those `alike`, `unsaid`, `hidden`; how many were `undecided`, for the steps they took |
-| `view`, `build`, `diff`, `land`, `story`, `edges`, `ask`, asked for what the program does not have; `ask` of a program with a red check | `why` |
+| `laws` | `offers`: `law` (the name it gets), `says`, `text`, `evidence`, the `largest` `text` and collection (`items`) that it was asked of, how many small mistakes it `catches`, how many of those that were asked about it catches `alone`, a `mistake` (`at`, `was`, `is`, the `run` that shows it, and the check it is `noticedBy`, or `null`), `yes` and `no` as requests to `edit`; how many `guesses` were asked, were never false (`held`), say what is `said` already, are `idle`, `beside` the ones above, or `broke` when they were tried harder; `unseen`: what no run came to, or hardly any, or what stopped one (`at`, `what`, `how`), with what is not offered for it (`says`); how many small mistakes were `tried` and are `waiting`. With `--write`: `written`, the name of the law |
+| `view`, `build`, `diff`, `land`, `story`, `edges`, `fill`, `ask`, `laws`, asked for what the program does not have; `ask` or `laws` of a program with a red check | `why` |
 
 `lir --eval --json` and `build --batch` print one object per check and per program instead: they are sides of [the judge](../scripts/corpus/README.md#what-a-side-reports).
 
@@ -644,7 +847,8 @@ echo '{"edits": [{"op": "replace", "target": "board.done", "with": "@why(\"once 
 | `view` | instead of reading files |
 | `edit` | to change declarations by name, or to take the `fix` of a reply |
 | `test` | after a file was written |
-| `edges`, `ask` | when a rule works: the rows at its limits, and what nobody has decided |
+| `fill` | before a small `fn` is written: its types and `@cases` are there, and `= ?name` for its body |
+| `edges`, `ask`, `laws` | when a rule works: the rows at its limits, what nobody has decided, and what was always so and stands nowhere |
 | `diff`, `story` | to review a change, and to show a check to somebody who does not read code |
 | `land` | before saying that it is done: whether the change may go into `base`, and what it guarantees less |
 | `build` | to print the software |
@@ -697,13 +901,14 @@ What `init` prints as the next step is true: without the guard it names, the law
 | `testing` | generation, shrinking, scenarios, properties, traces, laws, missing-law offers, the report |
 | `cache` | which checks need no run: the hash of all a check could read, the kept results, and running the rest |
 | `mutate` | small changes of a declaration, each as a piece of text in place of another |
+| `fill` | bodies for a hole: every term of a type by its size, one for each way to answer the examples, what an `if` and a `match` make of them, and the checks run with one of them in the hole's place |
 | `lir` | the typed, language-neutral lowering printers read, app manifests, and an evaluator of it judged against the engine (decision 009): [`README`](crates/lir/README.md) |
 | `emit` | what is the same for every printer: printed text with its precedence, names that must differ, the locals of a body |
 | `emit-rust` `emit-ts` `emit-ruby` `emit-cpp` | one printer per language over the LIR; each reads library runtimes from `libs/<name>/real/<lang>/`; each has a `README.md` |
 | `view` | projections over `ir`: diagrams, graphs, pseudocode, a static explorer: [`README`](crates/view/README.md) |
 | `proof` | the proof kernel: replays a certificate and says whether it holds |
 | `prove` | what a body claims of its values as terms of the kernel, the search for certificates, and the audit that holds the terms against runs of the LIR evaluator |
-| `verbs` | a project on disk with edits laid over it, and `test`, `prove`, `view`, `edit`, `build`, `diff`, `land`, `retrace`, `story`, `edges`, `ask` on it: each gives an answer, and the answer one reply. `Project::commit` writes the edits |
+| `verbs` | a project on disk with edits laid over it, and `test`, `prove`, `view`, `edit`, `build`, `diff`, `land`, `retrace`, `story`, `edges`, `fill`, `ask`, `laws` on it: each gives an answer, and the answer one reply. `Project::commit` writes the edits |
 | `mcp` | the verbs as tools of the Model Context Protocol; what a reply leaves out for a model |
 | `lsp` | the language server of the editors: the open documents over the files, what is asked about a place in one. What it gives: [`editors/README.md`](../editors/README.md#the-language-server) |
 | `cli` | the binary: arguments, text for a person, and `parse`, `fmt`, `lir` |
@@ -736,7 +941,7 @@ What `init` prints as the next step is true: without the guard it names, the law
 |---|---|
 | The smallest place | the mistake is reported at the smallest expression, pattern or place that is wrong, with what belongs there, what is there, and an edit where one change repairs it |
 | Once | a value found wrong fits everywhere after that, and so does a `let` without a type whose use is wrong: one mistake is one diagnostic |
-| Never a guess | what is not typed yet is `E-UNSUPPORTED` where it stands; what nothing determines is `E-TYPE-AMBIG` |
+| Never a guess | what nothing determines is `E-TYPE-AMBIG` |
 
 ## What the engine runs
 
@@ -744,7 +949,7 @@ What `init` prints as the next step is true: without the guard it names, the law
 
 `@pii` and `@secret` stand on a type, a state, a field or a parameter: [what is not shown](#what-is-not-shown).
 
-Anything else is refused at `file:line`, never answered silently: `E-UNSUPPORTED` for a form, `E-NAME-UNKNOWN` for a core name (`now`, `clock`, `random`), `E-OPEN` for `/` on `Int`. A form that a printer does not have is refused by `spec-lang build` the same way: the README of each `crates/emit-*` says which. Every `E-UNSUPPORTED` has a program in [`golden/`](golden/README.md) and a row in [the status](../docs/idea/README.md#what-runs).
+Anything else is refused at `file:line`, never answered silently, by the code of the mistake it is; `E-RESERVED` is a form that a later version may give a meaning, and `E-OPEN` is one with two, as `/` on `Int`. `E-UNSUPPORTED` is what one target or one kind of check does not do of a program that is well: the README of each `crates/emit-*` says what its printer lacks. Every `E-UNSUPPORTED` has a program in [`golden/`](golden/README.md) and a row in [the status](../docs/idea/README.md#what-runs).
 
 `Int` is `i128`, and `Time` as many nanoseconds; leaving it stops evaluation with `E-RUNTIME` rather than wrapping. `Text.size` counts code points; `trim` removes exactly Unicode `White_Space` (Rust's `char::is_whitespace`, 25 code points, checked by a unit test). `Map` and `Set` iterate in ascending order; values order as `docs/idea/28-standard-library.md` fixes. A rule called from outside is atomic: on a failure the world and every library pretend's state (the lines `out.line` sent) are restored.
 
@@ -756,7 +961,7 @@ Anything else is refused at `file:line`, never answered silently: `E-UNSUPPORTED
 | `test` with no parameters | `@given` world, then the steps; a `@given` test's end world is reused, and a failing parent blocks its children | `example` |
 | `test` with parameters | 100 runs, parameters generated from their types and claims, seeded per test; failures shrunk | `sampled(100)` |
 | any check that reaches a `foreign` body | stops there, `blocked` with `B-FOREIGN`; a test whose `@given` parent is blocked that way is too | `assumed (foreign c "raylib#X": runs only on a backend)` |
-| `law` over a `Trace` | 200 traces. Even ones start from a world reached by up to 10 random calls of the rules of the traced rules' modules, but of none that only rules call (not `pub`, no trigger, in no app) and the law does not trace: its callers say what it is called with; odd ones from a **random lawful world**: every state drawn from its type, claims included, and rejected when a law that may narrow this one's starts is false of it (up to 200 tries, from the second on with half of the states as they are at first, else the trace starts reached). A rule that can reach a `foreign` body never builds a start world. Then 40 random calls of the traced rules, and eight sets of the law's other parameters. With each set the law must hold of every prefix of the trace, the empty one included; where a set refutes a drawn start that the law assumes, the whole trace is dropped | `sampled(200 traces of up to 40 steps, n from lawful worlds)`: what was judged, counted; or, when no drawn world was left, `judged only from reached worlds: no drawn one satisfies` and the laws that rejected them |
+| `law` over a `Trace` | 200 traces, and up to 800 more while every call of some traced rule was refused. Even ones start from a world reached by up to 10 random calls of the rules of the traced rules' modules, but of none that only rules call (not `pub`, no trigger, in no app) and the law does not trace: its callers say what it is called with. Of rules that call one another, where no other rule comes to them, each may be the first call; odd ones from a **random lawful world**: every state drawn from its type, claims included, and rejected when a law that may narrow this one's starts is false of it (up to 200 tries, from the second on with half of the states as they are at first, else the trace starts reached). A rule that can reach a `foreign` body never builds a start world. Then 40 random calls of the traced rules, and eight sets of the law's other parameters. With each set the law must hold of every prefix of the trace, the empty one included; where a set refutes a drawn start that the law assumes, the whole trace is dropped | `sampled(200 traces of up to 40 steps, n from lawful worlds)`: what was judged, counted; or, when no drawn world was left, `judged only from reached worlds: no drawn one satisfies` and the laws that rejected them |
 | `law` over two traces of the same rules | 200 pairs. `a` is drawn as the trace of any law is. `b` begins in the same world and makes the same choices, but for one to four places where it leaves one out (half of them), changes one argument of a call or makes a choice of its own before it. The law must hold of the two as far as they had come after each choice, with each of the eight sets of its other parameters. Where the program draws numbers or makes ids, a call does it from a row of its own, given by the call and by how many like it came before: the same in both. The premise is counted from where the two part | `sampled(200 pairs of traces of up to 43 steps, the premise held of n, m from lawful worlds)` |
 
 **Which laws narrow the starts of another** (`crates/ir/src/laws.rs`, one answer for the engine and every backend): a law `t.states.all(..)`, or some joined by `and`, that traces a rule of a module the judged law traces too, and whose `Trace` names every rule that writes a state it reads. Two do not count: a rule that only other rules or tasks call (not `pub`, no trigger, in no app), for what it writes they write, and each of them counts itself; and one that writes the state only by calling a traced rule, when what it writes besides is nothing that the law or those rules look at. A law of that form is also assumed of its own starts. Only a clean `false` rejects a world: a law that stops there rejects nothing, and is itself reported at that world.
@@ -767,7 +972,7 @@ Anything else is refused at `file:line`, never answered silently: `E-UNSUPPORTED
 
 **What a draw leans on.** A program breaks near the values it is written with, near those its world holds, and where two values are equal. So a number is often one the check or anything it reaches mentions, one of the world, or one beside or a multiple of such a number; a text is one near a text; a record, a key or a text is often taken again from the world, the call before, the constants or the values drawn a moment ago, a record sometimes with one field changed; and collections go from none to 40 items. The exact draws are a contract every printed runner keeps: [`crates/lir/README.md`](crates/lir/README.md), Generation; `corpus/draws-of-a-seed` pins them with digests from a program that shares no code with any side.
 
-No check reports `proven`: that is what `spec-lang prove` says of claims (below). Seeds derive from `--seed` and the check's name (FNV-1a, SplitMix64), so adding a check never changes another's inputs, and every run is reproducible. A law counterexample is shrunk by dropping calls, then a smaller start world, then smaller arguments, and printed as a `test` with the start-building calls above `// the trace starts here`, or with the start world as `@given`. The message says which start found it (`from a reached world` or `from a random lawful world`). From a lawful world, no rule may reach the start, so the diagnostic offers both answers (`E-OPEN` style): a state law that excludes the world, with the edit that adds it, or a wrong rule. A law is offered only when it is false on the start world and held on every world of 40 reached traces; the catalogue has one shape so far, "a map's records sit under their own key field" (`crates/testing/src/missing.rs`).
+No check reports `proven`: that is what `spec-lang prove` says of claims (below). Seeds derive from `--seed` and the check's name (FNV-1a, SplitMix64), so adding a check never changes another's inputs, and every run is reproducible. A law counterexample is shrunk by dropping calls, then a smaller start world, then smaller arguments, and printed as a `test` with the start-building calls above `// the trace starts here`, or with the start world as `@given`. The message says which start found it (`from a reached world` or `from a random lawful world`). A drawn start has each state as the program begins, where the law breaks from there too, so what is left is what it breaks on; where nothing is left, the start is the initial world. From another one no rule may lead there, so the diagnostic says what the program does not rule out and offers both answers (`E-OPEN` style): a state law that excludes the world, with the edit that adds it, or a wrong rule. A law is offered only when it is false on the start world and held on every world of 40 reached traces that it says something of; the table of the shapes is in `crates/testing/src/missing.rs`. It is then tried like any mend, with up to two more where the next start lacks another, and is a `fix` when the program is green with it (`crates/verbs/src/repair/offered.rs`).
 
 **One world per worker thread** (decision 006). The traces of a law and the runs of a property are spread over `--jobs` threads, each with its own interpreter and world. Each run is a pure function of the base seed, the check's name and the run's number; results are merged by number, never by thread, so the report is byte-identical for any `--jobs` (`crates/cli/tests/jobs.rs` compares 1 and 16 workers on the todo program and on a failing law). Runs numbered above a known failure are skipped; the failing run is then replayed on the calling thread and shrunk there.
 
@@ -791,7 +996,7 @@ Whoever has just saved a file wants to know the first thing that is wrong with i
 
 In each part the check nearest to the change comes first: the one from which the fewest names lead to a declaration that is not as it was when the project was last green (`crates/cache/src/near.rs`). A check that is red is told the moment it is known, a row or a test in its turn; the green ones are told when all have ended, in the order of the report. The report and the time it stands for hang on none of this: each run is a function of its number.
 
-`run_heard` of the crate `cache` asks its caller between two runs whether anybody still wants the answers. Where nobody does it begins no other run, and says that it was stopped (`Tested::stopped`).
+`run_heard` of the crate `cache` asks its caller between two runs whether anybody still wants the answers. Where nobody does it begins no other run, and says that it was stopped (`Tested::stopped`). The language server asks so too: a key ends the checks of the text before it.
 
 **What evaluation does not do twice.** Nobody can tell any of it: each takes the evaluation steps and the depth of the long way, so a run comes to the end of its budget at the same place, and the digests are the same.
 
@@ -803,8 +1008,18 @@ In each part the check nearest to the change comes first: the one from which the
 | a value of a plain type, a range of whole numbers or a record is checked by a look (`engine/src/conform.rs`) | the walk that a claim needs |
 | what a member of an expression names stands in a table by the expression's number (`types/src/by_expr.rs`) | a search in a tree |
 | a draw goes only into those parts of a world whose type can hold what it looks for (`testing/src/reach.rs`) | a walk through all of it |
+| in the runs of a property or a law, a call of a `fn` that looks at nothing but its arguments gets the answer of the last call with the same ones (`engine/src/interp/recall.rs`): a law asks one thing of every world of a trace, and most differ in little from the one before | the call |
+| a timer that found nothing to do is not run again when it rings, while the states are the same and none of its comparisons with `now()` can go another way: `it.until <= now()` turns at a time that is known (`engine/src/machine/still.rs`). `every(1h)` rings a thousand times in six weeks, and in most of those hours no hold has ended. A rule that does anything else with the time, as `late(at: now())`, runs each time | the call of its rule |
+| when a timer rings next is kept for all traces of a law, by the time before it: it hangs on nothing else, since a timer that reads a state is refused (`engine/src/machine/still.rs`) | the call of the `fn` behind `every`, `tick` or `cron` |
+| how a call of the rule ended for which `edges` looks, and whether the laws allow a world, is kept while it looks (`verbs/src/edges/look.rs`) | the call: to halve, and to make smaller what was found, comes to the same ones again and again |
+| what the checks of a mutant saw is asked for in the run in which they pass (`verbs/src/test/mutants.rs`) | a second run of all of them, for `seenBy` |
+| a record, a variant or a tuple is one piece of memory, and the locals of a call stand where an earlier call had its own | two pieces for each of them, and one for each call |
+| values that share what they hold are equal (`engine/src/value.rs`) | a comparison of all of it |
+| in the runs of a property or a law, the body of a `fn` that only looks, a claim and an expression of a rule are made into closures once they were evaluated twelve times (`engine/src/interp/code/`): a local is a place, a whole number stays one, and the steps are spent many at a time | a walk of the tree, with a look at each name. A body with one form that has no closure is the tree's as a whole. Where the closures come to anything but a value or a failure of the language, all is put back and the tree works it out from the start. So nothing that may write is made into closures, it would be done twice, and a function that is not written in the body may write |
 
-Measured on 2026-12-23, processor seconds of `spec-lang test pocs/<name>/src --no-cache --jobs 2`, development build, before and after: sheet 26.6 and 22.7, platformer 16.6 and 12.8, chess 5.1 and 3.7. One run each on a busy machine, the two builds in turn; `src/bin/same` shows that the replies are the same.
+Measured on 2026-12-24, processor seconds of `spec-lang test pocs/<name>/src --no-cache --jobs 1`, development build, before all of it and after: sheet 26.8 and 14.4, platformer 15.9 and 6.5, chess 4.6 and 2.4. One run each on a busy machine; `src/bin/same` shows that the replies are the same. The leg `rust-closures` asks every program of the corpus, of `golden/` and of `pocs/` with closures and memory from the first call (`Config::closures_after`) and by the tree alone, which runs every call and every ring of a timer again, and compares the whole reports. A trace that breaks a law is run again to be shown; should the law hold then, the check is red with `E-RUNTIME`, which says that this is a bug of the interpreter.
+
+The two rows on timers, measured apart on 2026-12-24: `spec-lang test --no-cache --no-mends` of a program of 456 lines with a timer that rings each hour and holds of two days took 4.29 processor seconds before and 1.32 after, one of 170 lines 0.52 and 0.23. Released binary, medians of three runs on a runner of GitHub with four cores. A program without a timer, or whose timers do something each time, gains nothing by them.
 
 ## `spec-lang prove`
 
@@ -824,6 +1039,7 @@ Every function and rule of the program with a body is looked at alone: its argum
 | `key` | `m[k]`, `xs[i]`, `xs.first` is there; not asked where an `else` handles it | told: a refusal is an answer |
 | `divisor` | a divisor is not 0; the same | told |
 | `fits` | a number stays within 2^120, inside the 128 bits of the interpreter and of every backend | told: an `Int` has no bound |
+| `room` | a range that is made a list has ten million numbers at most | told |
 
 **`proven` takes three things.** The kernel accepted a certificate (decision 010). The audit found no difference: drawn runs of the LIR evaluator, 100 a declaration, end as the terms say, with their value and their world. And at least one run came to the claim, and none breaks it; where the proof is that no run can come there, every run is held against that. While no drawn run has come to a claim with a proof, the calls that the program's own tests make are tried, up to 200 a declaration, and then up to 1,900 more draws. Anything else is `unknown`, with what was missing.
 
@@ -835,6 +1051,8 @@ Every function and rule of the program with a body is looked at alone: its argum
 | code | it is `pub`, and nothing opens it | no user can make the call; the next code that calls it can, because its types allow it |
 | its module | it is private | not refuted: the run is shown and the claim is `unknown`, as is one that a run breaks from another world. Whether the program ever makes that call is not asked |
 
+**A rule with `@idempotent` is one rule**, though the LIR keeps its replies in a second one: the claims of its body are its own, whoever calls it owes its `@pre`, and a call that comes again moves nothing and gives any reply that was kept.
+
 **A contract is shown once and used everywhere.** In the body `@pre` is known, and `@post` is owed at every way out that gives a value. A caller owes `@pre`, and knows `@post` of what it gets, also of a call that is only a name, as one that recurses: so `@post(result == n)` of `if n == 0 then 0 else f(n - 1) + 1` is shown with the promise of the call within. That says nothing of whether `f` ends: a claim is of the runs that do. What a contract says of a call of the same function is not looked into any further, and is listed. A `@pre` that no run met makes nothing of the declaration `proven`.
 
 **A law is shown by its steps.** What a law asks has to be of each state or of each step, `t.states.all(p)` and `t.steps.all(q)`, or of values alone:
@@ -845,21 +1063,25 @@ Every function and rule of the program with a body is looked at alone: its argum
 | `t.states.all(p)` | by induction: `p` holds of the world the program starts with, and every step of every rule that a trace makes, or that a caller may have called before it, leads from a world where `p` holds to one where it does. And `p` has an answer in every world: a trace of `test` may start in any that no law is false of, and a law that fails rules nothing out |
 | `t.steps.all(q)` | `q` holds of every step of every traced rule, from every world that no law rules out |
 
-**No law is shown while a call may vanish.** A step is a call that ended, with a value or with a refusal. One that is stopped makes none, so nothing that is shown of steps is shown of it, and `test` is red or blocked there. So a law is `proven` only where every call of its rules ends in a step (`src/law/ends.rs`): none of them comes to a `?hole` or a `foreign` body, every promise of whatever they call is proven too, and nothing in it recurses or has a `while`, of which nobody shows that it ends. Otherwise the law is `unknown`, with what is missing. A number that leaves the 128 bits of the interpreter stops a run too, and is not asked about: an `Int` has no bound, and `fits` says it of the rule. A law that comes to a hole itself has no answer, and none leans on it.
+**No law is shown while a call may vanish.** A step is a call that ended, with a value or with a refusal; also one that a timer makes, where the law traces its rule, and one that comes again to a rule with `@idempotent` and gets the first reply. One that is stopped makes none, so nothing that is shown of steps is shown of it, and `test` is red or blocked there. So a law is `proven` only where every call of its rules ends in a step (`src/law/ends.rs`): none of them comes to a `?hole` or a `foreign` body, every promise of whatever they call is proven too, and nothing in it recurses or has a `while`, of which nobody shows that it ends. Otherwise the law is `unknown`, with what is missing. A number that leaves the 128 bits of the interpreter stops a run too, and is not asked about: an `Int` has no bound, and `fits` says it of the rule. Nor is a text of more than 64 MiB or a collection of more than ten million items, though calls that double one come there soon, and `test` is red then; of a range that is made such a list it is, for two numbers of ordinary types are enough for one. So every proven law trusts `room (assumed)`: that no call of it is stopped for want of room. The report says it once, `--json` and the ledger at each law. A law that comes to a hole itself has no answer, and none leans on it.
 
-Laws over states may lean on each other. All that say where the traces of a law start are asked together; one that is not kept is dropped, and what leaned on it is asked again. The report names those that a proof leans on.
+Laws over states may lean on each other. All that say where the traces of a law start are asked together, of each rule that this law has steps of, or that somebody may call and that writes what one of the others reads, in whatever module it is; one that is not kept, or not looked into itself, is dropped, and what leaned on it is asked again. The report names those that a proof leans on.
 
-A law with a run that breaks it is `refuted`, an error, `F-LAW`. It is made as small as it gets. Either calls lead to the world it starts from, or the report says that nobody has seen any that do: then the laws allow a world the program may never be in, and the law that rules it out is what is missing. `test` starts traces there, too. A law that is neither says which rule is open, how its step ended where it is (`it is refused with Taken`), and from which other laws it would follow that are not kept themselves.
+**What a law leaves out is said.** A law speaks of the rules it traces, and `test` reads it the same way. Where something else writes a state that a law with an answer speaks of, a rule of another module, a timer, a rule with a `foreign` body or a deadline of a flow, `prove` names it under the law, also without `--all`: nothing is said of what that does.
 
-**`bounded(n steps, k values)` is not a proof.** A law without one is run over everything there is, where that is little: every trace of up to `n` calls from `k` starts, each start with each value of the law's other parameters. Both numbers are counted while it runs. It takes types with few values, for every state that the law or a rule it traces reads or writes, for every parameter of those rules and of the law: ranges, `Bool`, sums and records of these, and sets, maps and sized lists of them. A number without an end, an `Id`, a text, the clock, chance or a call to the outside, and nothing is said of a bound. A trace grows while the looks last, to 16 calls at most; a length that was covered in part does not count. A law that asks of each state or each step alone needs no world twice, and where no call leads to a new one the report says that longer traces add nothing. A trace that breaks the law refutes it, with all its calls. Where a call is stopped, and of a law that asks for the time of a step, nothing is said of a bound: in a trace of calls no time passes, in the program it does.
+A law with a run that breaks it is `refuted`, an error, `F-LAW`. It is made as small as it gets, and it is one that a trace of the law can have: from a drawn world only the rules it traces are called, any other only from the first world on. Either calls lead to the world it starts from, or the report says that nobody has seen any that do: then the laws allow a world the program may never be in, and the law that rules it out is what is missing. `test` starts traces there, too. A law that is neither says which rule is open, how its step ended where it is (`it is refused with Taken`), and from which other laws it would follow that are not kept themselves. Where the search ran out it names the budget that has twice as many steps; no answer depends on which other laws are asked with it.
 
-**What a body becomes.** Calls are unfolded, up to 400 for a declaration; one that recurses is a name for what the function gives, and a default that leaves itself out in a call of its own function has any value. Of a loop one round is looked at, any one: what the loop writes has any value of its type before it and after it. So a claim that holds because of what the rounds have in common is `unknown`; a `@post` of the loop's function still tells its callers. A form with no terms (`Float`, bytes, a decimal nobody has rounded, arithmetic that gives a machine word, `fold`, tasks, events) leaves any value behind, and is listed as not looked into, because claims inside it are not. So is a `?hole`: what is proven around it is proven of the runs that do not come there.
+**`bounded(n steps, k values)` is not a proof.** A law without one is run over everything there is, where that is little: every trace of up to `n` calls from `k` starts, each start with each value of the law's other parameters. Both numbers are counted while it runs. It takes types with few values, for every state that the law or a rule it traces reads or writes, for every parameter of those rules and of the law: ranges, `Bool`, sums and records of these, and sets, maps and sized lists of them. A number without an end, an `Id`, a text, the clock, chance or a call to the outside, and nothing is said of a bound. A trace grows while the looks last, to 16 calls at most; a length that was covered in part does not count. A law that asks of each state or each step alone needs no world twice, and where no call leads to a new one the report says that longer traces add nothing. A trace that breaks the law refutes it, with all its calls. A world that a law rules out is a start all the same where calls lead to it, also those of a rule that may break that law and that this one does not trace. Where a call is stopped, also one that would only build a start, and of a law that asks for the time of a step, nothing is said of a bound: in a trace of calls no time passes, in the program it does.
+
+**What a body becomes.** Calls are unfolded, up to 400 for a declaration; one that recurses is a name for what the function gives, and a default that leaves itself out in a call of its own function has any value. Of a loop one round is looked at, any one: what the loop writes, in its body or in the condition of a `while`, has any value of its type before it and after it. So a claim that holds because of what the rounds have in common is `unknown`; a `@post` of the loop's function still tells its callers. A form with no terms (`Float`, bytes, a decimal nobody has rounded, arithmetic that gives a machine word, `fold`, tasks, events) leaves any value behind, and is listed as not looked into, because claims inside it are not. So is a `?hole`: what is proven around it is proven of the runs that do not come there.
+
+**What nobody follows may have written.** A loop, an operation that calls a function for each member, and a form without terms each write more than stands there: a function value runs a text that stands where it was made. `src/encode/writes.rs` says it for all of them, on the side of too much. A piece that has a function to call or to hand on, held in a local, a list or a map, or given to it, may write what any function of the program writes, and all of that has any value from there on. Such a call is a name for its value only while nothing it comes to asks a library, chance or a `foreign` body: of one that does, two calls are two values. So an operation whose function asks one is not looked into: a list may have a member twice. A `@pre` or `@post` that calls a function it was given writes what that writes. A sum is added up one member after the other, so `fits` of `xs.sum()` asks that what is gained and what is lost each fit alone.
 
 **It ends after counted looks.** A look is a term that the search or the audit looks at, or a step of a run of the evaluator. A declaration has 5,000 looks for each step of `--budget`, 20 million when that is left out: once for the search, of which one claim gets an eighth at most, and once for the audit. No clock is read, so every machine ends at the same claim. A claim the search had no looks left for is listed as not looked into, with the budget that gives twice as many, unless a run breaks it. An audit without looks makes no more runs, and `runs` says how many it made. What is known of a state is not looked at for a declaration that has nothing to do with it.
 
-**The ledger.** Without an error and without a declaration named, the evidence of every promised claim and of every law goes into `spec-lang.ledger`: one line for what is proven of a declaration, one for each claim that is not, `sampled` with the runs that came to it, or `stated`, and one for each law, `bounded` with its two numbers among them. `--check` compares and writes nothing.
+**The ledger.** Without an error and without a declaration named, the evidence of every promised claim and of every law goes into `spec-lang.ledger`: one line for what is proven of a declaration, one for each claim that is not, `sampled` with the runs that came to it, or `stated`, and one for each law, `bounded` with its two numbers among them. `--check` compares and writes nothing. The first line has the number of the format and the version of spec-lang that wrote the file. A file of another format is refused with both; a new version alone makes no file stale, and `prove` leaves one that says the same as it is.
 
-`crates/prove/tests/corpus.tsv` has the counts of every program of the corpus that lowers, and of the todo app. Its test fails when a program listed there has others, and for every program on a difference between the terms and a run, on a proven claim that a run breaks, and on a certificate the kernel refuses. `tests/planted.rs` has false claims beside true ones that differ in a word; `tests/terms.rs` holds what the encoder works out by itself against the kernel's reference model. `tests/version.rs` holds a digest of all that the encoder makes of `tests/encoding.slg`, a program with each form once, beside the number in `encode@n`: with other terms the number has to be another. `tests/laws.rs` does the same for laws. `tests/laws.tsv` has how each law of the corpus is known, and no row makes up for a law that is shown and that `test` does not pass: its test runs both. `tests/fuzz.rs` writes random programs with contracts and runs whatever is proven of one on 1,000 more drawn inputs of each declaration; `tests/fuzz_laws.rs` writes programs with laws over small worlds, and holds what is said of each law against `test` and against every trace there is.
+`crates/prove/tests/corpus.tsv` has the counts of every program of the corpus that lowers, and of the todo app. Its test fails when a program has other counts than its row, or no row, or a row has no program, and for every program on a difference between the terms and a run, on a proven claim that a run breaks, and on a certificate the kernel refuses. `tests/planted.rs` has false claims beside true ones that differ in a word; `tests/writes.rs` has every way in which a piece writes what does not stand there, each behind a condition that no draw meets, with a law and a `@post` that it breaks; `tests/terms.rs` holds what the encoder works out by itself against the kernel's reference model. `tests/version.rs` holds a digest of all that the encoder makes of `tests/encoding.slg`, a program with each form once, beside the number in `encode@n`: with other terms the number has to be another. `tests/laws.rs` does the same for laws. `tests/laws.tsv` has how each law of the corpus is known, a row for each and none besides, and no row makes up for a law that is shown and that `test` does not pass: its test runs both. `tests/fuzz.rs` writes random programs with contracts and runs whatever is proven of one on 1,000 more drawn inputs of each declaration; `tests/fuzz_laws.rs` writes programs with laws over small worlds, and holds what is said of each law against `test` and against every trace there is.
 
 **Slow, and not in that table:** chess, consensus, platformer and sheet. The steps of a question are counted, but what one step costs grows with the declaration, so a program with large bodies takes minutes.
 
@@ -868,6 +1090,25 @@ A law with a run that breaks it is `refuted`, an error, `F-LAW`. It is made as s
 `src/corpus/` is what "any program" means for the compiler of [decision 009](../docs/decisions/009-one-compiler-any-language.md): one small program per feature of the card the engine runs, and the five design POCs ported to what the engine runs, each with the list of forms it had to cut. [`corpus/README.md`](corpus/README.md) says what each pins.
 
 `src/bin/corpus` is the judge, a leg of `bin/check` per target: it runs every check of those programs and of every POC on the engine, on the LIR evaluator and as each printer's code, and prints the first check that differs. [`scripts/corpus/README.md`](../scripts/corpus/README.md) holds the contract a side meets.
+
+## Generated programs
+
+`src/bin/hunt` asks the sides about programs that nobody would write. It makes them from a seed (`scripts/hunt/program.ts`): types of types, sums inside themselves, claims, generics, lambdas in lambdas, functions kept in lists, Options and tuples and called when what they were made of is gone, patterns in patterns, writes to parts of parts, what a part was before it was written over, rules that fail in the middle, events, timers, tasks, handlers with their pretend, values with a label and laws, with numbers near the ends of 128 bits and texts beyond the BMP. What each gives is kept in the world, so the [digest](../scripts/corpus/README.md#the-digest) of a check has it.
+
+| It asks | A finding is |
+|---|---|
+| the engine and the LIR evaluator, of every program | another status, digest or code; no answer; a type error that only a run meets |
+| `fmt`, of every program | a second layout of the first, or another meaning |
+| the engine, of every fourth program with other names, its declarations the other way round, in two modules, with a state nobody uses, with a `let` for each result, with what a `fn` gives for its call | another answer |
+| the engine with many jobs, and from a cache that a program nearly the same has filled | another answer |
+| `edit`, a rename and another value in one declaration | a rename that changes an answer, a check that breaks and is not named |
+| `view`, `edges`, `run`, `story`, `prove`, `diff` and `test --coverage`, of another fourth of them | no answer, or none about a name that `view` lists; a row that `edges` prints or a state that `run` shows and that does not hold as a test; a test that a broken law brings and that is none, or green; a law that `prove` proves and a run breaks; a difference that `diff` finds to the same program in another order |
+| with `--target`, the printed code of a sample, many programs in one project | what the judge of the corpus calls a disagreement, or a program that does not compile. C++ is built with ASan and UBSan: a read of what is gone ends the run, though the answer may have looked right |
+| with `--texts`, every command, `lsp` and `mcp`, of programs of this repository with a few tokens changed, 10,000 levels of nesting, a megabyte in one line, bytes that are no text | a panic, a hang, a question without an answer |
+
+A program that the checker refuses is cut where the diagnostics point until it is taken (`mend.ts`), so nearly every one is asked about. A finding is cut down by the tree (`shrink.ts`): parts go, a value becomes a part of itself or the least of its type. It prints the seed, the number and the smallest program; `--seed S --only N` makes the same one again. What it finds goes into `corpus/`, or into `golden/` when it should have been refused, and then it is fixed.
+
+The leg `hunt` of the gate asks about a fixed seed. `.github/workflows/hunt.yml` asks about another one every Sunday, on four machines: the engine and the LIR of 5,000 programs, each printer of 180 to 500. What is found by none is not shown to be right: the sides share the parser, the names and the types, so an error there is the same on every side.
 
 ## Proof that the tests can fail
 
@@ -923,7 +1164,7 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 3. **`out` without `use cli`.** `scenarios.slg` reads `out.text` and its module has no `use cli`. Chosen: a library handler's `test` operation (`out.text`) is available to every test of a program that loads the library; any other operation (`out.line`) needs a `use` of a library that offers the handler in the caller's module (`crates/ir/src/lower/library/uses.rs`, `effect_of`).
 4. **`out.text` in a test started from another test.** Chosen: it starts empty in every test.
 5. **Which laws a lawful world must meet.** The card says "the laws". [06](../docs/idea/06-logic-and-tests.md) narrows it to the modules of the traced rules. Chosen: a module's laws are those that trace a rule of it, wherever they are written, and of them only the state laws whose `Trace` names every rule that may be called from outside and writes what they read; other law parameters are generated once for each world drawn.
-6. **`x else v`: failure or `none`?** [28](../docs/idea/28-standard-library.md) decides by type: where `x` can fail, only a failure is handled. Chosen: any failure, and a `none` too unless `x` is an index (`m[k]`), where a stored `none` is a value. `Some(v)` gives `v`, or stays whole when what stands behind `else` is an Option as well.
+6. **An item that is an Option.** [28](../docs/idea/28-standard-library.md) says that `else` behind an item is for the failure alone. Chosen: an item is what an index gives, and every member of a core type that fails with `Missing` (`crates/types/src/infer/expr.rs`, `is_item`); a field `first` of a record is none.
 7. **Claims are monitored, not only obligations.** The engine checks claims, fields of records and variants included, on every argument and result of a `fn` and rule, every record or variant built, every state write and every `@given` value; a broken claim is `E-CLAIM`, never a refusal.
 8. **Evidence of one example.** The card's ladder has no level for a single run; cases and scenarios print `example`.
 9. **Defaults in generated calls.** Traces and properties generate every parameter, defaults included.
@@ -937,13 +1178,13 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 17. **Which `fn`s must write `@uses`.** [30](../docs/idea/30-type-rules.md#8-effects-and-failures) says every `pub` declaration; the todo program's `pub fn`s read state with no `@uses`. Chosen (`crates/check/src/effects.rs`, `check_uses`): whatever writes `@uses`, a private rule too, must list every effect, state reads included, and `@uses()` says there is none; a `pub fn` without it must write one only for a world effect.
 18. **A foreign declaration's effects are its `@uses`, taken as written**: a foreign body never writes spec-lang state (`crates/check/src/effects.rs`, `foreign_uses`). Any label begins with a state or a handler that is loaded: one of a loaded library the module does not use, or of nothing, is `E-NAME-UNKNOWN`, with no hint at libraries not loaded, since those are never read.
 19. **Start worlds never come from a rule that can reach a `foreign` body** (`crates/testing/src/trace.rs`, `prefix_rules`): a law over rules that never reach one is not blocked by a sibling rule of its module that does; a traced rule that reaches one still blocks the law.
-20. **Which apps have a library's shape.** Chosen: the shape whose parameters the app names, among those of the libraries its module uses; an app that names none of any has the one shape that asks for something (`crates/ir/src/lower/decl/app.rs`, `app_signature`). An app with the parameters of two shapes is `E-UNSUPPORTED`. A module that uses `cli` and `game` cannot write `@bin`, which both declare (`E-NOTE-AMBIG`), and says which it means with `use cli.bin;`. `out` is `cli`'s handler, which `game` offers (`use cli.out;`), so `out.line` is one effect with one pretend whichever library brings it.
+20. **Which apps have a library's shape.** Chosen: the shape whose parameters the app names, among those of the libraries its module uses; an app that names none of any has the one shape that asks for something (`crates/ir/src/lower/decl/app.rs`, `app_signature`). An app with the parameters of two shapes is `E-KIND-FORM`. A module that uses `cli` and `game` cannot write `@bin`, which both declare (`E-NOTE-AMBIG`), and says which it means with `use cli.bin;`. `out` is `cli`'s handler, which `game` offers (`use cli.out;`), so `out.line` is one effect with one pretend whichever library brings it.
 21. **Rates.** `game` declares `tick(rate: 1Hz..=1000Hz)`: a whole number with that unit, in that range (`libs/game/vocab.slg`); `tick(5s)`, `tick(60)` or `tick(0Hz)` is `E-NOTE-ARG`. Units are compared by spelling, never converted.
 22. **A default or constant that reaches a `foreign` body is not checked by the check stage** (`crates/check/src/defaults.rs`); each check that uses it is blocked.
 23. **A foreign rule runs its `@guard` clauses before it blocks** (`crates/engine/src/interp/rule.rs`, `rule_body`); a refusal by a guard is an ordinary refusal.
 24. **A note's body.** [09](../docs/idea/09-vocabularies.md) writes `note page(...) = page_policy;`. Chosen: `= name` is for a trigger and names the `fn` that says when it falls due; `= foreign engine "..."` is for a library, whose meaning the toolchain knows; `{ ... }`, a note that stands for declarations, is `E-UNSUPPORTED`. A note without one is data for a runtime.
 25. **Where a note stands.** Chosen: on the kinds its `@allows` lists, a trigger only in `@on` of a `rule`. The arguments are kept as data on whatever carries it (`DeclInfo.words`, `AppDecl.notes`); a printer reads those of an `app`.
-26. **What a pretend is told, and what it remembers.** `handler Late(by: Int, all: mut List[Text] = []) = { ... }`: a parameter written `mut T = start` is its state, any other is configuration, which `@given(Late(by: 3))` gives. In an arm, `handler.op(params) -> x;` binds the operation's parameters; for a `rule` operation `x` is a statement (`sent.push(text)`), for any other the reply. Which pretend answers when a test names none must not hang on the order of declarations: it is the only one of the handler's own module that needs to be told nothing; where there are two, a test names one (`E-NAME-AMBIG`). A test that starts from another has that test's pretends, each at its start, and its own in their place.
+26. **What a pretend is told, and what it remembers.** `handler Late(by: Int, all: mut List[Text] = []) = { ... }`: a parameter written `mut T = start` is its state, any other is configuration, which `@given(Late(by: 3))` gives. In an arm, `handler.op(params) -> x;` binds the operation's parameters; for a `rule` operation `x` is a statement (`sent.push(text)`), for any other the reply. It changes what the pretend remembers and no `state` of the program, which only rules write (`E-STATE-FOREIGN`). Which pretend answers when a test names none must not hang on the order of declarations: it is the only one of the handler's own module that needs to be told nothing; where there are two, a test names one (`E-NAME-AMBIG`). A test that starts from another has that test's pretends, each at its start, and its own in their place.
 27. **Which project a command means**, when it names none: the nearest directory upward with a `spec-lang.lock` (`crates/verbs/src/project.rs`, `Project::nearest`). A single word that is both a directory and a name is the directory (`crates/cli/src/args.rs`, `project`): `view --as pseudo . todo` names the module.
 
 28. **A check whose runs end differently.** One that failed decides (refuted, an error or a spent budget, the lowest number first), then one that met a `?hole` or a failing parent, then one that met a `foreign` body (`crates/world/src/outcome.rs`). A trace that stops part way is judged on the calls before.
@@ -980,19 +1221,28 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 58. **When a lent place changes.** Chosen: when the call has succeeded, one place after the other; `E-PLACE-ALIAS` keeps anybody from seeing the difference to a change in place (`crates/check/src/places.rs`). Two indexes are two places only where both are literals that differ. A rule with a `mut` parameter is in no trace and behind no `@on` or `@idempotent`.
 59. **What a `machine` body means to the interpreter.** Chosen: what its text means as a block, on values: every width, claim and index is checked, and no address is ever read. What a chip adds stays `assumed`.
 60. **When a value is owned.** Chosen: from the `return` of a plain value in a rule that gives `own T`, which the world counts by type and content (`World::live`); two with one content are two. In a `machine` body, what reads an owned local ends it; above, reading does not, and a value may stay with nobody. A call that fails gives back what it was handed. A trace hands on only what is owned in its world, and a rule that wants more than there is is not called (`crates/check/src/own.rs`, `crates/testing/src/owned.rs`).
-61. **What allocates.** Chosen: whatever makes, grows or keeps a second one of a value of any size: a text put together, a collection with something in it, `push`, `insert`, a key that may be new, a member whose result is one, a copy into a `var`, a state, another value or the result; and an event, a started task, a function that is kept. A text that is written out, a constant and what is only looked at do not. What nobody can look into counts as if it did, until its own `@alloc(none)` says otherwise, which `test` lists as stated. It speaks of the body: what a backend adds, an undo for a rule that may fail, is for the backend to keep, and no printer takes the note yet (`crates/check/src/budget.rs`).
+61. **What allocates.** Chosen: whatever makes, grows or keeps a second one of a value of any size: a text put together, a collection with something in it, `push`, `insert`, a key that may be new, a member whose result is one, a copy into a `var`, a state, another value or the result; and an event, a started task, a function that is kept. A text that is written out, a constant and what is only looked at do not. What nobody can look into counts as if it did, until its own `@alloc(none)` says otherwise, which `test` lists as stated. It speaks of the body: what a backend adds, an undo for a rule that may fail, is for the backend to keep: a printed check carries the note as data, and an app that comes to one is refused (`crates/check/src/budget.rs`, `crates/lir/src/plan.rs`).
 62. **How many items an array has.** Chosen: its type says so, and `Array(fill: x)` and a list literal take the number from where they stand, else `E-TYPE-AMBIG`. A size computed from a value parameter tells nobody that parameter: it has to follow from another argument or be written, `twice[3](7)`. An array is read as a list; an index outside is `E-CLAIM`, which no `else` handles. A `state` without a value starts at zeros, at `false`, and at the defaults of a record that has one for every field (`crates/ir/src/lower/decl/data.rs`). At most 2^20 items.
 63. **Who reads an atomic place as it is.** Chosen: a law and a test, beside which nobody else runs; elsewhere a read names its order in a `machine` body, a copy of a record that holds one is refused, and `=` is no `store` (`crates/types/src/infer/atomic.rs`). To the interpreter one core runs, one step after the other, so each order gives the same: what a chip may reorder no law here sees.
 64. **What a device does in a test.** Chosen: its registers begin at 0; what a rule writes stands in the register until the device, a statement of the test, puts something else there; reading clears nothing. In a trace each register that can be read is changed before a call, every other time, to any value of its type. What was written is part of how a world came to be and not of what it is, as time is (`crates/engine/src/world.rs`).
 65. **What may stand behind an access.** Chosen: nothing that can fail, wherever the rule or one it calls may have accessed a device before (`crates/check/src/devices.rs`); what an `else` handles does not count, and what stops a check, such as a broken claim, is no failure.
 66. **`-> fail Full;` of an error with data.** The card shows a test that names the error and no data. Chosen: a bare name asks for that error whatever it carries; with parentheses every field is compared, as `Full(3)`.
 67. **Which `http` of two.** A library may have a task and a test handler of one name. Chosen: in `@given(..)` the handler is asked first, everywhere else the module.
-68. **Whose a row is, and who may have it.** Chosen: `@tenant` stands on a record alone. Whoever has a parameter `by` is answered, a `fn` and a private rule too, by the reply and by whether the call ends, for whatever reason: a contract that is broken after the body and a value that is none of its type count as a guard does; what has none and no `@access`, and no trigger or app opens, hands its rows to whoever calls it. A row by a key that is not known to be the caller's is refused where it is read, for that it is there is told. A state in which rows stand in anything but a `Map` to them may give rows of anybody. Two records with a field of one type and one `of:` have the same tenants. That a row stands under the `id` it has is taken as known where every write of the program keeps it (`crates/types/src/tenants/`; [018](../docs/decisions/018-a-tenant-is-checked-never-filtered.md)).
+68. **Whose a row is, and who may have it.** Chosen: `@tenant` stands on a record alone. Whoever has a parameter `by` is answered, a `fn` and a private rule too, by the reply and by whether the call ends, for whatever reason: a contract that is broken after the body and a value that is none of its type count as a guard does; what has none and no `@access`, and no trigger or app opens, hands its rows to whoever calls it. A row by a key that is not known to be the caller's is refused where it is read, for that it is there is told. A state in which rows stand in anything but a `Map` to them may give rows of anybody. Two records with a field of one type and one `of:` have the same tenants. Where in the text a declaration stands changes neither the verdict nor the message (`crates/check/tests/orders.rs`). Under an id that `Id.fresh()` made just now nothing stands, so a row put there moves nothing of a `flow`. That a row stands under the `id` it has is taken as known where every write of the program keeps it (`crates/types/src/tenants/`; [018](../docs/decisions/018-a-tenant-is-checked-never-filtered.md)).
 69. **What the numbers of `bounded(n steps, k values)` count.** [04](../docs/idea/04-evidence.md) has `bounded(k)` for any scope. Chosen, for a law over traces: `n` calls in the longest trace, `k` starts times the values of its other parameters, both counted while they run (`crates/prove/src/law/bounded.rs`). A law over values has 0 steps.
 70. **What a law without a proof makes of a world nobody has seen.** Chosen: what `test` does. A step that breaks the law from a world that no law rules out refutes it, though no call may lead there; the report says so, and the law that is missing is the way out (`crates/prove/src/law/trial.rs`).
+71. **What a layout says of its bytes.** Chosen: the fields one behind the other, and nothing between them; `@at` and `@size` say what that comes to and move nothing, so a build that comes to another number is `E-LAYOUT`. Without `@size` a layout is as long as its parts. Bits fill from the lowest one of a byte with `@endian(little)` and from the highest with `@endian(big)`, and a run of them ends with a byte. A name that begins with `_` is no field: it is written as 0, and `decode` does not look at it (`crates/ir/src/lower/decl/layout`).
+72. **What `decode` refuses.** Chosen: another length, a `Bool` that is neither 0 nor 1 and a part that breaks its claim, all with `BadLayout`, a failure, for the bytes come from outside. A record whose parts do not say how many they are is made by no outside: that is `E-CLAIM`, where it is made, so parts that depend on each other change in one `.with(..)`.
+73. **How many a layout may count.** Chosen: `Array[T, n]` and `Bytes[n]` take an unsigned word that stands before them, by its name, and a list has no other bound than that word; one inside another layout is refused, for the outer one would not know where it ends.
+74. **Whose note a name is.** Chosen: the language's where that may stand, as `@size` on a `layout`; on any other kind a program's own note of the name counts, so a language with one more note takes no word from anybody (`E-NOTE-ARG/over-parameters`).
+75. **When a law gets more traces than it was given.** Chosen: when all of them passed and every call of some traced rule was refused; then as many again, up to four times, until a call of each such rule was accepted (`crates/lir/README.md`, Going on). Every backend does it, for a counterexample found there counts as any other; the digest is of the first ones alone. The alternatives, a warning at once or more traces for every law, leave an honest program red or make each run slower.
+76. **A constant that comes to a hole.** Chosen: it is no error of the check stage, like one that comes to a `foreign` body; each check that reads it is blocked. Else a program with a hole in a `fn` that a constant calls would not check, and nobody could ask what fits there.
+77. **When two bodies for a hole are the same.** Nothing decides it. Chosen: when `diff` finds no drawn call on which they differ, the longer one is counted and not shown; it can still differ on a call that was not drawn.
+78. **What a member pays that makes many values.** Chosen: a step for each before they are made, for the parts of `split` and for a range that becomes a list, as for `.list` and `.sum()`. A `for`, a `fold` and a method with a function written there take the numbers of a range one by one and pay for their rounds alone. So the limit of steps holds for all of them.
 
 ## Limits
 
+- While checks run, a text of more than 64 MiB, a collection of more than ten million items and a value of a type that holds itself with more than ten million parts, each counted as often as it is reached, are `E-RUNTIME`, and making a large one costs steps by its size (`crates/world/src/room.rs`). A printed program has the memory of its machine.
 - That the arms of a `match` leave no value out is checked against the type that is written: a claim `where` narrows nothing, so a value it rules out needs an arm too, and so does each number of a range that was bound to a name on the way.
 - A type is spelled out wherever it is stored, so a text that nests pairs of pairs of pairs takes twice the time for each level. Written types and lists do not.
 - Sampling, not proof: 200 traces of 40 steps found every mutant above that a law can see, and nothing says they would find a deeper one. The two surviving mutants show what the suite does not cover.
@@ -1002,7 +1252,6 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 - Property reports do not count runs that returned early (`unknown_numbers_are_refused` returns for `no <= 4`).
 - Name resolution of `NAME` characters follows Python's tables only as of Unicode 17.0.0.
 - The effect inference covers state reads and writes, the `@uses` a library declares on a handler's operation (`out.line` has `out.write`), and the effects a `foreign` declaration states (`screen.write`, `keys.read`), taken on trust; other effects are not modelled.
-- `Text.bytes` is a `List[Int]`; [28](../docs/idea/28-standard-library.md) gives `Bytes`, a type the engine lacks.
 - An evaluation nests 30,000 deep at most; past that it is `E-RUNTIME`, so a deep recursion that ends can stop too.
 - `--mutate` leaves the conditions of `@pre` and `@post` as they are, and `--coverage` lists none of them.
 - `Ok(v)` and `Err(e)` are matched on a step's `reply`, not built: `Ok(1)` is `E-CLAIM`.
@@ -1014,6 +1263,9 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 - `--find` answers from sampled traces: none among them is not none at all. It searches from the initial world on, with one module's rules.
 - `--coverage` sees no choice in an `and` or `or`, in a loop over nothing or in a lambda nobody calls, and does not list what stands behind one. It lists an edge only where both sides of the comparison are `Int`. An edge that no value can come nearer to is listed all the same.
 - A mend is one edit of a known kind in one place. What needs two, or a new clause, is not found, but for `@guard(a != b else ..)` of two parameters of one type. With all its samples a check can still break a mend that held with a tenth of them.
+- `laws` offers only what has one of its forms. A law about what a function of the program makes of a state (`balance == opened + moved(history)`), about two steps apart or about time is none of them. A law that held is a sample, and may be false: a mistake that shows on one trace of ten thousand is not seen. A rule that hardly any trace gets through, for it asks for a token or for an entry of the one who calls, is hardly looked at: `laws` does not begin in the worlds that the tests of the program begin in.
+- `fill` finds short bodies. It writes no loop, no `let`, no `fail` but behind an `else` and no recursion, and no statement of a rule: there it finds the condition of a `@guard` and the value of a write, `left = ?next;`, where the author has said which state is written. Whether a body is what was meant it cannot say: with few rows many are right, and a question is asked only where the drawn calls show a difference.
 - The note that says where a wrong value is made tries only the constants that the check spells out and a few common ones, so a value that is neither is not found.
 - A run under `--watch` with `--seeds`, `--coverage`, `--mutate` or `--on` goes to its end, whatever is saved meanwhile.
+- `retrace` keeps the log, its calls and a few stores, not a store for each call. But each call that changes a state copies the entries of that state, compares them and hashes the store again from the first change on, so its time grows with the calls times the entries. Over a map that gets an entry with every second call, 1,000 calls took 0.05 s of processor time and 16 MB, 4,000 took 0.9 s and 20 MB, 16,000 took 22 s and 38 MB; with two laws, 4,000 took 11 s and 47 MB (a release build, the median of three runs, with laws one run, on a machine busy with other work, 2026-12-24).
 - Numbers about speed come from one machine and one program.

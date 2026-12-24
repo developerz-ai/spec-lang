@@ -1,6 +1,6 @@
 # 04 Program
 
-> **Design.** It runs in the engine as it stands here; in every backend, [the port](../../../src/corpus/p04-task-lifecycle/README.md). The whole module.
+> **Design.** It runs as it stands here, and with a little beside it in every backend: [the corpus](../../../src/corpus/p04-task-lifecycle/README.md). The whole module.
 
 ```slg
 type Life = Queued | Running(box: Id[Box], until: Time) | Done | Failed;

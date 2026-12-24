@@ -78,6 +78,7 @@ fn children<'a>(e: &'a Expr, f: &mut dyn FnMut(Child<'a>)) {
         | ExprKind::ToData(x)
         | ExprKind::Project { value: x, .. }
         | ExprKind::Step { call: x, .. }
+        | ExprKind::Await { start: x, .. }
         | ExprKind::Look { value: x, .. }
         | ExprKind::FromData { value: x, .. } => f(Child::Expr(x)),
         ExprKind::Construct { args, .. }
@@ -185,9 +186,10 @@ pub fn stmt_exprs<'a>(s: &'a Stmt, f: &mut dyn FnMut(&'a Expr)) {
             place_exprs(place, f);
             exprs(value, f);
         }
-        StmtKind::Mutate { place, args, .. } => {
+        StmtKind::Mutate { place, args, was, .. } => {
             place_exprs(place, f);
             args.iter().for_each(|a| exprs(a, f));
+            was.iter().for_each(|x| exprs(&x.read, f));
         }
         StmtKind::Expr(e) | StmtKind::Assert(e) => exprs(e, f),
         StmtKind::Return(v) => v.iter().for_each(|e| exprs(e, f)),
@@ -548,9 +550,13 @@ impl<'a> Free<'a> {
                 self.expr(value);
                 self.place(place, false);
             }
-            StmtKind::Mutate { place, args, .. } => {
+            StmtKind::Mutate { place, args, was, .. } => {
                 args.iter().for_each(|a| self.expr(a));
                 self.place(place, true);
+                if let Some(was) = was {
+                    self.expr(&was.read);
+                    self.bound.push(&was.name);
+                }
             }
             StmtKind::Expr(e) | StmtKind::Assert(e) => self.expr(e),
             StmtKind::Return(v) => v.iter().for_each(|e| self.expr(e)),

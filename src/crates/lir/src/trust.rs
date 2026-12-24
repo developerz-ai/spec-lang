@@ -88,7 +88,8 @@ fn outside(lir: &Lir) -> BTreeSet<FnId> {
         }
     }
     let mut out = BTreeSet::new();
-    let notes = infos(lir).flat_map(|i| &i.notes).chain(lir.rules.iter().flat_map(|r| &r.triggers));
+    let triggers = lir.rules.iter().flat_map(|r| &r.triggers).chain(lir.fns.iter().flat_map(|f| &f.triggers));
+    let notes = infos(lir).flat_map(|i| &i.notes).chain(triggers);
     let notes = notes.chain(lir.apps.iter().flat_map(|a| &a.notes)).chain(lir.kinds.iter().flat_map(|k| &k.notes));
     notes.flat_map(|n| &n.args).for_each(|a| called(&a.value, &mut out));
     for c in &lir.checks {

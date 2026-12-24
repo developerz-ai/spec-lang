@@ -1,0 +1,17 @@
+// What the engine says of the program; the app is runs.txt.
+
+use cli;
+use bills;
+
+test a_bill_is_there_once = {
+  bills.add(Id(7), amount: 19.90EUR, key: Token("k"), tip: Some(500JPY));
+  bills.add(Id(7), amount: 1EUR, key: Token("k")) -> fail Taken;
+  bills.list(Set(Id(7)));
+  out.text
+    -> "Id(7): 19.90EUR at 0.19, -\nlast Some(Id(7)), Map(0.19 -> 19.90EUR), Set(19.90EUR)\nId(7): 19.90EUR Some(500JPY) -\n";
+}
+
+test a_word_wraps = {
+  bills.weigh(4_294_967_295, down: -128);
+  out.text -> "6u32 -128i8 0u64\n";
+}

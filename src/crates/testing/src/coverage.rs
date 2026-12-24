@@ -100,6 +100,40 @@ pub fn covered(program: &Checked, checks: &[Check], config: Config) -> (Report, 
     })
 }
 
+/// What of `of` runs never came to, when `came` is all that they came to.
+pub fn uncovered(p: &Program, came: &Came, of: impl IntoIterator<Item = DeclRef>) -> Vec<Uncovered> {
+    let look = |decl| Look { p, came, decl, found: Vec::new(), looked_at: Vec::new() }.of().found;
+    of.into_iter().flat_map(look).collect()
+}
+
+/// The operands of `and` and `or` in the bodies and guards of `of` that never decided anything, when `came` is all that
+/// runs came to: one of an `or` that was never true, or one of an `and` that was never false. The branch may have gone
+/// both ways for the other.
+pub fn undecided(p: &Program, came: &Came, of: impl IntoIterator<Item = DeclRef>) -> Vec<Uncovered> {
+    let mut out = Vec::new();
+    for decl in of {
+        let (body, guards) = match decl {
+            DeclRef::Fn(f) => (p.func(f).body.expr(), Vec::new()),
+            DeclRef::Rule(r) => (p.rule(r).body.expr(), p.rule(r).clauses().map(|(_, g)| &g.cond).collect()),
+            _ => continue,
+        };
+        for whole in body.into_iter().chain(guards) {
+            walk_expr(p, whole, &mut |e| {
+                let ExprKind::Binary(op @ (BinOp::And | BinOp::Or), a, b) = &e.kind else { return };
+                for part in [a, b] {
+                    let ways = came.parts.get(&place(part.span)).copied().unwrap_or_default();
+                    let (went, missing) = if *op == BinOp::Or { (ways.yes, "true") } else { (ways.no, "false") };
+                    // One that nobody asked is behind a choice that is said already.
+                    if !went && ways != Ways::default() {
+                        out.push(Uncovered { decl, what: What::If, at: part.span, missing, nearest: None });
+                    }
+                }
+            });
+        }
+    }
+    out
+}
+
 /// A look at one declaration.
 struct Look<'a> {
     p: &'a Program,

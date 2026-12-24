@@ -60,7 +60,6 @@ pub fn inside<'a>(p: &'a Program, e: &'a Expr, go: &mut dyn FnMut(&'a Expr)) {
             walk_pattern(pattern, go);
         }
         ExprKind::Unary(_, x)
-        | ExprKind::Quant(x, _)
         | ExprKind::TryCall(x)
         | ExprKind::Premise(x)
         | ExprKind::ArrayFill(x)
@@ -374,6 +373,7 @@ pub fn exprs_of(p: &Program, d: DeclRef) -> Vec<&Expr> {
         DeclRef::Fn(f) => {
             let f = p.func(f);
             params(&f.params, &mut out);
+            out.extend(f.triggers.iter().flat_map(Trigger::exprs));
             out.extend(f.access.iter().flat_map(guard));
             out.extend(f.pre.iter().map(|c| &c.cond));
             out.extend(f.body.expr());

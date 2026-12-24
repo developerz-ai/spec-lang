@@ -18,7 +18,7 @@ void end_runs(Waiting& ctx) {
     }
     const std::vector<Due> due = ctx.what_is_due();
     if (std::ranges::none_of(due, [](const Due& x) { return x.kind == Due::Kind::wake; })) return;
-    ctx.do_next(due);
+    ctx.comes_due(due.front());
   }
 }
 
@@ -44,8 +44,8 @@ void follow(Tasks& ctx, const std::optional<Event>& call, bool twice) {
   };
   if (call) {
     begin();
-  } else {
-    ctx.do_next(ctx.what_is_due());
+  } else if (const std::vector<Due> due = ctx.what_is_due(); !due.empty()) {
+    ctx.comes_due(due.front());
   }
   end_runs(ctx);
   if (!twice) return;

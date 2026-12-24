@@ -84,15 +84,15 @@ impl<'p> Shapes<'p> {
         match v {
             Value::Record(t, xs) => {
                 let (to, parts) = self.parts(from, *t, 0)?;
-                Ok(Value::Record(to, Rc::new(self.fields(from, *t, parts, xs)?)))
+                Ok(Value::Record(to, Rc::from(self.fields(from, *t, parts, xs)?)))
             }
             Value::Variant(t, tag, xs) if self.is_core(from, *t) => {
                 let to = self.pairs.type_of(from, *t).unwrap_or(*t);
-                Ok(Value::Variant(to, *tag, Rc::new(xs.iter().map(|x| self.carry(from, x)).collect::<Result<_, _>>()?)))
+                Ok(Value::Variant(to, *tag, xs.iter().map(|x| self.carry(from, x)).collect::<Result<_, _>>()?))
             }
             Value::Variant(t, tag, xs) => {
                 let (to, parts) = self.parts(from, *t, *tag)?;
-                Ok(Value::Variant(to, parts.tag, Rc::new(self.fields(from, *t, parts, xs)?)))
+                Ok(Value::Variant(to, parts.tag, Rc::from(self.fields(from, *t, parts, xs)?)))
             }
             Value::Failure(f) => {
                 let ty = f.ty.map(|t| self.pairs.type_of(from, t).ok_or_else(|| self.no_type(from, t))).transpose()?;
@@ -112,14 +112,14 @@ impl<'p> Shapes<'p> {
         match v {
             Value::Record(t, xs) => {
                 let (t, _, kept) = self.kept(from, *t, 0, xs.len());
-                Ok(Value::Record(t, Rc::new(all(&mut kept.iter().filter_map(|i| xs.get(*i)))?)))
+                Ok(Value::Record(t, Rc::from(all(&mut kept.iter().filter_map(|i| xs.get(*i)))?)))
             }
             Value::Variant(t, tag, xs) if self.is_core(from, *t) => {
-                Ok(Value::Variant(self.pairs.program(Which::New).option_type, *tag, Rc::new(all(&mut xs.iter())?)))
+                Ok(Value::Variant(self.pairs.program(Which::New).option_type, *tag, Rc::from(all(&mut xs.iter())?)))
             }
             Value::Variant(t, tag, xs) => {
                 let (t, tag, kept) = self.kept(from, *t, *tag, xs.len());
-                Ok(Value::Variant(t, tag, Rc::new(all(&mut kept.iter().filter_map(|i| xs.get(*i)))?)))
+                Ok(Value::Variant(t, tag, Rc::from(all(&mut kept.iter().filter_map(|i| xs.get(*i)))?)))
             }
             Value::Failure(f) => {
                 let renamed = f.ty.filter(|_| from == Which::Old).and_then(|t| self.pairs.type_of(from, t));
@@ -295,11 +295,11 @@ fn parts(
 
 /// `v` with `of` each value directly in it, where `v` itself is of no declared type.
 fn inside(v: &Value, of: &mut dyn FnMut(&Value) -> Carried<Value>) -> Carried<Value> {
-    let mut all = |xs: &[Value]| xs.iter().map(&mut *of).collect::<Carried<Vec<Value>>>().map(Rc::new);
+    let mut all = |xs: &[Value]| xs.iter().map(&mut *of).collect::<Carried<Vec<Value>>>();
     Ok(match v {
-        Value::List(xs) => Value::List(all(xs)?),
-        Value::Array(xs) => Value::Array(all(xs)?),
-        Value::Tuple(xs) => Value::Tuple(all(xs)?),
+        Value::List(xs) => Value::List(Rc::new(all(xs)?)),
+        Value::Array(xs) => Value::Array(Rc::new(all(xs)?)),
+        Value::Tuple(xs) => Value::Tuple(Rc::from(all(xs)?)),
         Value::Set(xs) => Value::Set(Rc::new(xs.iter().map(of).collect::<Carried<_>>()?)),
         Value::Map(m) => Value::Map(Rc::new(m.iter().map(|(k, x)| Ok((of(k)?, of(x)?))).collect::<Carried<_>>()?)),
         Value::Group(xs) => {

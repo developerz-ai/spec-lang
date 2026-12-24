@@ -44,3 +44,11 @@ export function lock(path: string, mode: LockMode, waitMs: number = LOCK_WAIT_MS
     Bun.sleepSync(Math.min(pause * (0.5 + Math.random() / 2), left));
   }
 }
+
+/**
+ * The place of the process with this number among those that make calls to the outside, `<path>.call.<n>.lock`:
+ * `contended` while one that lives has it.
+ */
+export function makerLock(path: string, number: bigint): Locked {
+  return lock(`${path}.call.${number}`, "exclusive", 0);
+}

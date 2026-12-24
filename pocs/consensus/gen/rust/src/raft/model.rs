@@ -268,8 +268,8 @@ impl Says {
 /// Record `raft.model.Message`, `raft/model.slg:41`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Message {
-    pub from: Int,
-    pub to: Int,
+    pub from: i64,
+    pub to: i64,
     pub term: Int,
     pub says: Says,
 }
@@ -279,8 +279,8 @@ impl Show for Message {
         rt::show::record(
             "Message",
             &[
-                ("from", self.from.show()),
-                ("to", self.to.show()),
+                ("from", Int::from(self.from).show()),
+                ("to", Int::from(self.to).show()),
                 ("term", self.term.show()),
                 ("says", self.says.show()),
             ],
@@ -294,7 +294,12 @@ impl Message {
         rt::claim(crate::conform::server_no(&from)?, "field `from`")?;
         rt::claim(crate::conform::server_no(&to)?, "field `to`")?;
         rt::claim(crate::conform::term(&term)?, "field `term`")?;
-        Ok(Message { from, to, term, says })
+        Ok(Message {
+            from: rt::word::fit::<i64>(from)?,
+            to: rt::word::fit::<i64>(to)?,
+            term,
+            says,
+        })
     }
 }
 

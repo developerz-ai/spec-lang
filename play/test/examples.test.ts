@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { Breaks } from "../src/engine/breaks.ts";
 import { FIRST_TRACES } from "../src/engine/checker.ts";
 import type { Interpreter } from "../src/engine/interpreter.ts";
 import type { Check, Edit, Source } from "../src/engine/protocol.ts";
@@ -59,6 +60,15 @@ function broken(files: Source[], traces = 0): string[] {
   return units.filter((_, i) => engine.run(i, traces).checks.some((c) => c.status !== "pass")).map((u) => u.name);
 }
 
+/** Numbers from 0 to 1 that are the same for the same seed. */
+function lots(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0;
+    return state / 2 ** 32;
+  };
+}
+
 function apply(files: Source[], edits: Edit[]): Source[] {
   return files.map((f) => {
     const own = edits.filter((e) => e.place.file === f.path).sort((a, b) => b.place.from - a.place.from);
@@ -94,7 +104,7 @@ describe.each([...EXAMPLES, ...LESSONS])("$id", ({ files }) => {
 
 describe.each(EXAMPLES)("$id", ({ files, breakFirst }) => {
   test(
-    "has breaks to offer, its own first one among them",
+    "has wrong edits to offer, its own first one among them",
     () => {
       engine.open(files);
       const breaks = engine.breaks();
@@ -160,12 +170,41 @@ describe("each example makes its point", () => {
   });
 
   test(
-    "ledger-guarded: some check catches every break",
+    "ledger-guarded: some check catches every wrong edit",
     () => {
       const { files } = example("ledger-guarded");
       engine.open(files);
-      const missed = engine.breaks().filter((b) => broken(apply(files, b.edits), FIRST_TRACES).length === 0);
+      const loads = engine.breaks().filter((_, i) => engine.tried(i) !== "refused");
+      expect(loads.length).toBeGreaterThan(1);
+      const missed = loads.filter((b) => broken(apply(files, b.edits), FIRST_TRACES).length === 0);
       expect(missed.map((b) => b.does)).toEqual([]);
+    },
+    SLOW,
+  );
+
+  // Of edits, not of seconds: a machine that is busy takes longer over each, and tries no more of them. Some of todo are
+  // seen by no check, so an order can begin with several of those.
+  test.each([
+    ["ledger-guarded", 1],
+    ["todo", 5],
+  ])(
+    "%s: in each of 100 drawn orders a check catches one of the first %d wrong edits",
+    async (id, most) => {
+      engine.open(example(id).files);
+      const edits = engine.breaks();
+      const answers = edits.map((_, i) => engine.tried(i));
+      const tries = await Promise.all(
+        Array.from({ length: 100 }, async (_, seed) => {
+          let count = 0;
+          const tried = async (i: number) => {
+            count++;
+            return answers[i];
+          };
+          await new Breaks(edits, tried, lots(seed)).next();
+          return count;
+        }),
+      );
+      expect(Math.max(...tries)).toBeLessThanOrEqual(most);
     },
     SLOW,
   );

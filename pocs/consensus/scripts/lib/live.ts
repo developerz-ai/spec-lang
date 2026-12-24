@@ -135,7 +135,7 @@ export class Cluster {
     const answer = await this.at(no).ask(this.wish);
     this.send(answer.said);
     if (answer.refused !== null) return;
-    this.told(this.turn, no, `takes ${this.wish.replace("\t", " ")}`);
+    this.told(this.turn, no, `takes ${this.wish.replaceAll("\t", " ")}`);
     this.leader = no;
     this.wish = null;
   }

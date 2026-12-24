@@ -1,0 +1,10 @@
+// `Int` here would be the name of a variant without a value. A sum with data may call one `Text`.
+type Any = Int | Text; //~ E-TYPE-UNION
+type Teens = 13..=19 | 30; //~ E-TYPE-UNION
+type Name = Text | none; //~ E-NAME-KIND
+type Phase = "in progress" | "done"; //~ E-TYPE-UNION
+type Block = Text(of: Text) | Rule;
+fn text_of(b: Block) -> Text = match b {
+  Text(of) => of;
+  Rule => "---";
+}

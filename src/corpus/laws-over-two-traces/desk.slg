@@ -63,3 +63,7 @@ test billed = {
   pay(1, no: 1);
   open_beside(2) -> 0;
 }
+
+// It names one of its two traces.
+law nobody_bills_nothing(a: Trace[bill], b: Trace[bill]) =
+  a.steps.all(it.event == it.event);

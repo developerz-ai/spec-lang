@@ -1,0 +1,18 @@
+// `small` can fail and can give `none`, and what stands behind `else` is an Option too: for which of the two is it?
+fn small(n: Int) -> Option[Int] = {
+  if n > 9 { fail Big; }
+  return if n > 0 then Some(n) else none;
+}
+
+fn or_five(n: Int) -> Option[Int] = small(n) else Some(5); //~ E-OPEN
+
+fn handled(n: Int) -> Option[Int] = match try_call(small(n)) {
+  Ok(x) => x;
+  Err(_) => Some(5);
+}
+
+fn one_value(n: Int) -> Int = small(n) else 5;
+
+test both = {
+  assert or_five(0) == none and handled(0) == none and one_value(0) == 5;
+}

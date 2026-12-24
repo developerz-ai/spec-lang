@@ -240,7 +240,10 @@ pub(super) fn counterexample(
         }
     };
     let size = runs.size();
+    // One that was drawn may be the world the program begins with.
+    let begins = matches!(&run.start, From::Drawn(w) if ctx.interp().is_ok_and(|it| it.world.states == w.states));
     let from_where = match &run.start {
+        From::Drawn(_) if begins => "from the initial world".to_string(),
         From::Drawn(_) => "from a random lawful world".to_string(),
         From::Reached => "from a reached world".to_string(),
         From::Given => format!("from {}", given_text(prog, law.decl)),
@@ -259,11 +262,6 @@ pub(super) fn counterexample(
         }
         How::Stopped(d) => d.clone().with_note(format!("law {name} has no answer {found}")),
     };
-    if let From::Drawn(_) = run.start {
-        d = d.with_note(
-            "nobody searched for calls that reach the start world: a missing state law is as likely as a bug",
-        );
-    }
     let changed = match (runs, run.steps.last(), &run.worlds[..]) {
         (Runs::One(_), Some(_), [.., before, after]) => diff(prog, before, after),
         _ => Vec::new(),
@@ -284,6 +282,7 @@ pub(super) fn counterexample(
         start: Start {
             world: run.worlds.first().map(states).unwrap_or_default(),
             reached: match run.start {
+                From::Drawn(_) if begins => Reached::By(Vec::new()),
                 From::Drawn(_) => Reached::NotSearched,
                 From::Reached => Reached::By(prefix),
                 From::Given => Reached::Given,
@@ -300,11 +299,11 @@ pub(super) fn counterexample(
             })
             .collect(),
         shrunk: (from, size),
-        test: paste::tests(ctx, law, runs, others),
+        test: paste::tests(ctx, law, runs, others, &broke.how),
     });
     match (broke.at, &broke.how, &run.start) {
-        (0, How::False, From::Drawn(_)) => {
-            d.with_note("only a law that is `t.states.all(..)` itself is assumed of a start world")
+        (0, How::False, From::Drawn(_)) if !begins => {
+            d.with_note("only a law of the form `t.states.all(w => ..)` is taken as so where a trace starts: this one is asked there")
         }
         _ => d,
     }

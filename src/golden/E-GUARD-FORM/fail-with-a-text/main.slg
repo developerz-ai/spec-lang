@@ -1,0 +1,2 @@
+// Whoever handles an error asks for it by its name.
+fn small(n: Int) -> Int = if n < 9 then n else fail "too large"; //~ E-GUARD-FORM

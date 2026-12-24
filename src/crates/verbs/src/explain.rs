@@ -13,6 +13,7 @@ use spec_lang_ledger::Ledger;
 use spec_lang_syntax::SourceMap;
 use spec_lang_testing::Config;
 use spec_lang_wire::{Json, Object};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 /// The file of a case that `spec-lang prove` is run on, with its flags.
@@ -97,9 +98,12 @@ pub fn explain(topic: Option<&str>, dir: &Path) -> Result<Page, String> {
         Some(also.into_iter().fold(page, Page::and))
     };
     let page = if is_known_elsewhere { of_theirs() } else { of_ours().or_else(of_theirs) };
-    page.ok_or_else(|| {
-        let known = rows().map(|r| r.code.to_string()).chain(words().map(str::to_string)).chain(shelf.names());
-        let known: Vec<String> = known.collect();
+    let known = rows().map(|r| r.code.to_string()).chain(words().map(str::to_string)).chain(shelf.names());
+    let known: BTreeSet<String> = known.collect();
+    // `Record` for `record`: where one name alone differs in nothing else, that is what is asked for.
+    let mut alike = known.iter().filter(|name| *name != topic && name.eq_ignore_ascii_case(topic));
+    let meant = alike.next().filter(|_| alike.next().is_none());
+    page.or_else(|| meant.and_then(|name| of_topic(name, &shelf, &libs))).ok_or_else(|| {
         // Codes are written in capitals, words in small letters.
         let near = nearest(topic, known.iter()).or_else(|| nearest(&topic.to_uppercase(), known.iter()));
         match near {
@@ -117,11 +121,17 @@ fn of_topic(topic: &str, shelf: &Shelf, libs: &LibPath) -> Option<Page> {
             page
         });
         match shelf.find(topic).first() {
-            Some(word) => page.and(format!("how it is declared: `spec-lang explain {}`", word.full())),
+            Some(word) if word.is_of_core() => {
+                page.and(format!("how it is declared: `spec-lang explain {}`", word.full()))
+            }
+            Some(word) => page.and(format!("a library has another `{topic}`: `spec-lang explain {}`", word.full())),
             None => page,
         }
     });
-    of_language.or_else(|| shelf.page(topic, libs)).or_else(|| refused(topic))
+    let of_library = of_language.or_else(|| shelf.page(topic, libs));
+    // Every word of the language is there without a library, whatever one calls that.
+    let of_core = || of_word(topic.strip_prefix("core.")?);
+    of_library.or_else(of_core).or_else(|| refused(topic))
 }
 
 /// What does here what `topic` does elsewhere: `class`, `state machine`, `toLowerCase`, `for loop`.
@@ -271,6 +281,9 @@ fn of_code(row: &Row, wanted: Option<&str>) -> Result<Page, String> {
     };
     page = match case {
         Some(case) => page.shows("wrong", &case.source(), case.answer(code)),
+        None if code == "E-UNSUPPORTED" => {
+            page.and("no form of the language gets it: the program is well, and another target or check may do it")
+        }
         None => page.and("no program is known that gets it: it would show a defect of this toolchain"),
     };
     if let Some(lesson) = lesson(code) {
@@ -298,6 +311,10 @@ fn of_word(topic: &str) -> Option<Page> {
         if let Some(first) = in_lessons.first() {
             page = page.and(format!("in the lessons {}: `spec-lang explain {first}`", in_lessons.join(", ")));
         }
+        page = lesson.besides().fold(page, Page::and);
+        if topic == "hole" || topic == "?" {
+            page = page.and("short bodies that pass every check: `spec-lang fill`");
+        }
         return Some(page);
     }
     None
@@ -310,7 +327,10 @@ fn refused(topic: &str) -> Option<Page> {
         ["kind", "note", "type", "core", "trigger", "body"].map(|form| format!("/{form}-{}", bare.to_lowercase()));
     let case = GOLDEN.iter().find(|c| refused.iter().any(|end| c.name.ends_with(end.as_str())))?;
     let code = case.name.split('/').next()?;
-    let says = format!("`{topic}` is of the language, and this toolchain does not have it yet");
+    let says = match code {
+        "E-RESERVED" => format!("`{topic}` is not part of 1.0: the name is kept for a later version"),
+        _ => format!("`{topic}` is of the language, and this toolchain does not have it yet"),
+    };
     Some(Page::new(topic, says).shows("refused", &case.source(), case.answer(code)))
 }
 
@@ -388,7 +408,7 @@ fn said(project: &Project, code: &str) -> Option<String> {
     let mut suite = Suite::of(loaded, false);
     let config = Config::default();
     let mut tested = suite.run_some(&test::all(&suite.loaded), config, &Store::Off);
-    suite.explain(project, &mut tested, config, &Store::Off, true);
+    suite.explain(project, &mut tested, config, &Store::Off, Some(&|| false));
     let found: Vec<Diag> = tested.report.checks.into_iter().filter_map(|c| c.diag).chain(suite.warnings).collect();
     first(&found, &suite.loaded.program.prog.sources)
 }

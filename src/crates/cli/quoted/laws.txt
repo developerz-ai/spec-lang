@@ -1,0 +1,22 @@
+1. The sum of balance never changes.
+     law balance_is_conserved(t: Trace[balance]) =
+       t.steps.all(s => s.after.balance.values.sum() == s.before.balance.values.sum());
+   tried    sampled(17300 traces of up to 200 steps, 8650 from lawful worlds), lists, sets and maps of up to 2 items: it held there, which is no proof; of larger ones nothing is known
+   catches  4 of the small mistakes that were tried, 4 of them noticed by nothing else
+   as       without `balance[from] = balance[from] - amount;`: balance.slg:6:3; no check of the program notices it
+              start    balance.balance = Map(Ana -> 10, Bob -> 5)
+              reached  the initial world
+              call 1   balance.transfer(Bob, to: Bob, amount: 1);   <- broke here
+              changed  balance.balance[Bob]: 5 -> 6
+   Is this meant?
+   yes      spec-lang laws balance.slg --write 1
+   no       add to balance
+              test balance_is_conserved_may_fail = {
+                // the trace starts here
+                let before_balance = balance;
+                transfer(Bob, to: Bob, amount: 1);
+                assert not (balance.values.sum() == before_balance.values.sum());
+              }
+
+15 guesses, 4 never false, 3 would catch no small mistake. 4 small mistakes tried
+a law that is written may be shown for every run: spec-lang prove balance.slg balance.balance_is_conserved

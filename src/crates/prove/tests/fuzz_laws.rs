@@ -24,6 +24,7 @@ fn statements(w: &mut Writer, deep: u32) -> String {
     let one = |w: &mut Writer| match w.below(if deep > 0 { 8 } else { 6 }) {
         // Now and then a call that no step comes of: a promise is broken, or nobody wrote what is called.
         _ if w.below(24) == 0 => w.one(&["some(a);", "n = later(a);"]).to_string(),
+        _ if w.below(6) == 0 => written_elsewhere(w, &names),
         0 | 1 => format!("n = ({}).max(0).min(4);", w.sum(&names, 1, false)),
         2 => format!("m[a] = ({}).max(0).min(2);", w.sum(&names, 1, false)),
         3 => "m.remove(a);".to_string(),
@@ -36,6 +37,27 @@ fn statements(w: &mut Writer, deep: u32) -> String {
         }
     };
     (0..=w.below(2)).map(|_| one(w)).collect::<Vec<_>>().join(" ")
+}
+
+/// A write that does not stand where it happens: by `keep`, a function that the rule holds, or before a failure that is
+/// handled here.
+fn written_elsewhere(w: &mut Writer, names: &[&str]) -> String {
+    let (x, when) = (w.sum(names, 1, false), w.truth(names, 1));
+    let of_two = format!("(if {when} then keep else plain)({x});");
+    let ways = [
+        format!("keep({x});"),
+        format!("for x in [a, {x}] {{ keep(x); }}"),
+        "for x in m.keys { keep(x); }".to_string(),
+        "n = m.keys.map(keep).size.min(4);".to_string(),
+        "n = given(keep, a).max(0).min(4);".to_string(),
+        "for x in m.keys { given(keep, x); }".to_string(),
+        "for x in m.keys { [keep][0](x); }".to_string(),
+        "m[a] = m.keys.map(x => { n = 4; if x > 0 { fail Late; } return x; }).size.min(2) else 0;".to_string(),
+        "for x in m.keys { put(x) else (); }".to_string(),
+        of_two,
+    ];
+    let way = w.below(ways.len() as u64) as usize;
+    ways[way].clone()
 }
 
 /// What a law says of a state, where `k` is a key.
@@ -76,10 +98,14 @@ fn program(w: &mut Writer) -> String {
     };
     let bump = format!("n = ({}).max(0).min(4);", w.sum(&["a", "n"], 1, false));
     let bump = rule("pub rule bump", guard(w), bump);
-    let r = rule("pub rule r", guard(w), statements(w, 1));
+    let again = w.one(&["@idempotent(a)\n", "", "", ""]).to_string();
+    let held = "let keep = x => { n = kept(x); return x; }; let plain = x => x;";
+    let r = rule("pub rule r", again + &guard(w), format!("{held} {}", statements(w, 1)));
     let traced = |w: &mut Writer| w.one(&["bump", "r", "bump | r", "bump | r"]).to_string();
     let mut out = format!("state n: 0..=4 = {};\nstate m: Map[0..=2, 0..=2];\n{bump}{r}", w.below(3));
     out += "fn later(a: Int) -> 0..=4 = ?later;\n@pre(a > 0)\nfn some(a: Int) -> Int = a;\n";
+    out += "fn kept(x: Int) -> 0..=4 = x.max(0).min(4);\nfn given(f: Int -> Int, x: Int) -> Int = f(x);\n";
+    out += "@uses(n.write)\nrule put(x: Int) = { n = x.max(0).min(4); if x > 1 { fail Late; } }\n";
     // With a parameter, or without one.
     let (k, with) = w.pick(&[("k", ", k: 0..=2"), ("2", "")]);
     for name in ["one", "two"] {
@@ -136,7 +162,7 @@ fn levels(n: u64) -> Vec<&'static str> {
         // `test` asks a law that rules a start out with a few values of its parameters: it may let one in that has none.
         let exact = lir.law(r.law).starts_under.iter().all(|k| lir.law(*k).others().next().is_none());
         assert!(!holds || !exact || found.status == Status::Pass, "{what}\n{:?}", found.diag);
-        match search(&lir, &facts, r.law, options) {
+        match search(&checked.prog, &lir, &facts, r.law, options) {
             Some(Searched::Held(bound)) => {
                 assert!(!matches!(r.standing, Standing::Refuted(_)), "{bound}: {what}");
             }

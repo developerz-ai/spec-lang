@@ -67,6 +67,11 @@ pub(crate) fn is_name_continue(c: char) -> bool {
     WORDS.has(c) && !is_superscript(c)
 }
 
+/// Whether the grammar reads all of it as one name; a word that the grammar keeps for itself is one here.
+pub fn is_name(text: &str) -> bool {
+    text.starts_with(is_name_start) && text.chars().all(is_name_continue)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

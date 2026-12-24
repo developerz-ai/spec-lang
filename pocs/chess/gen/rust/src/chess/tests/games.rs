@@ -1,20 +1,16 @@
 //! Module `chess.tests.games`, printed by spec-lang. Each item names its declaration and where it is written; rebuild with `spec-lang build`, do not edit.
 
-use crate::rt::{self, Opt, R};
+use crate::rt::{self, Int, Opt, R};
 use crate::machine::Machine;
 
 /// Fn `chess.tests.games.move_of`, `chess/tests/games.slg:11`.
 pub fn move_of(m: &mut Machine, t: &str) -> R<crate::chess::moves::Move> {
     Ok(
         match rt::handled(
-            rt::catch(|| Ok({
+            rt::catch(|| {
                 let tmp1 = m.world.current.clone();
-                crate::chess::notation::meant(
-                    &tmp1,
-                    &crate::chess::game::choices(m)?,
-                    t,
-                )?
-            })),
+                crate::chess::notation::meant(&tmp1, &crate::chess::game::choices(m)?, t)
+            }),
         )? {
             Some(Opt::Some(x)) => x,
             _ => return Err(rt::fail("Illegal", vec![])),
@@ -72,10 +68,10 @@ pub fn the_same_position_again(m: &mut Machine) -> R<()> {
     let tmp1 = rt::settle(crate::chess::game::claim_draw(m, None))?;
     rt::expect_fail(tmp1, "NothingToClaim", vec![])?;
     let tmp3 = rt::settle(
-        rt::catch(|| Ok({
+        rt::catch(|| {
             let tmp2 = Some(Opt::Some(move_of(m, "Nd5")?));
-            crate::chess::game::claim_draw(m, tmp2)?
-        })),
+            crate::chess::game::claim_draw(m, tmp2)
+        }),
     )?;
     rt::expect_fail(tmp3, "NothingToClaim", vec![])?;
     let back: crate::chess::moves::Move = move_of(m, "Ng8")?;
@@ -131,7 +127,15 @@ pub fn fifty_moves(m: &mut Machine) -> R<()> {
     let tmp3 = rt::settle(
         rt::catch(|| crate::chess::game::claim_draw(
             m,
-            Some(Opt::Some(crate::chess::moves::Move::new(last.to, last.from, None)?)),
+            Some(
+                Opt::Some(
+                    crate::chess::moves::Move::new(
+                        Int::from(last.to),
+                        Int::from(last.from),
+                        None,
+                    )?,
+                ),
+            ),
         )),
     )?;
     rt::expect_fail(tmp3, "Illegal", vec![])?;

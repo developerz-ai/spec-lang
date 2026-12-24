@@ -2,6 +2,7 @@
 // tests and properties, then every law on a few traces, then every law that held on as many as the command line tries,
 // then what mends the red ones.
 
+import { Breaks } from "./breaks.ts";
 import { type Maybe, type Pool, type Program, Stopped } from "./pool.ts";
 import type { Break, Fix, Opened, Ran, Replay, Source, Unit } from "./protocol.ts";
 import type { Ask } from "./worker.ts";
@@ -58,12 +59,14 @@ export class Checker {
 
   /** Step through a test of the program last checked. */
   replay(unit: number): Promise<Maybe<Replay | null>> {
-    return this.#pool.ask(this.#program, { do: "replay", unit });
+    return this.#pool.askFirst(this.#program, { do: "replay", unit });
   }
 
   /** The small wrong edits to the program last checked. */
-  breaks(): Promise<Maybe<Break[]>> {
-    return this.#pool.ask(this.#program, { do: "breaks" });
+  async breaks(): Promise<Maybe<Breaks>> {
+    const program = this.#program;
+    const edits = await this.#pool.askFirst<Break[]>(program, { do: "breaks" });
+    return edits && new Breaks(edits, (edit) => this.#pool.askFirst(program, { do: "try", edit }));
   }
 
   /** A question that belongs to a check: once a newer program came it is dropped before it is asked. */

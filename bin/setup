@@ -34,6 +34,7 @@ some c++ "printed C++" "g++ 14 or clang 19, or newer"
 some clang-format "printed C++" "uv tool install clang-format==22.1.8"
 some Xvfb "the platformer" "apt install xvfb"
 some strace "the leg \`one-store\`" "apt install strace"
+some valgrind "the leg \`speed\`" "apt install valgrind"
 some docker "the leg \`devcontainer\`" "https://docs.docker.com/engine/install"
 command -v google-chrome chromium >/dev/null ||
   echo "!  no Chrome or Chromium, for the leg \`site\`: it shows its pages in one: https://www.google.com/chrome, or apt install chromium"

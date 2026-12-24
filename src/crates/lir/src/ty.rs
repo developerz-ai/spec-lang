@@ -56,6 +56,9 @@ pub enum LTy {
     List(Box<LTy>),
     /// `Array[T, n]`: `n` items, never more and never fewer.
     Array(Box<LTy>, u64),
+    /// `Atomic[T]`, a state or a field that several contexts change, each access one step in the order it names. `T` is a
+    /// `Bool` or a word.
+    Atomic(Box<LTy>),
     /// Ordered by the value order; iterates ascending.
     Set(Box<LTy>),
     /// Ordered by key; iterates in ascending key order.
@@ -121,6 +124,7 @@ impl LTy {
             | LTy::Option(_)
             | LTy::List(_)
             | LTy::Array(..)
+            | LTy::Atomic(_)
             | LTy::Set(_)
             | LTy::Map(..)
             | LTy::Tuple(_)
@@ -143,6 +147,7 @@ impl LTy {
             LTy::Option(t)
             | LTy::List(t)
             | LTy::Array(t, _)
+            | LTy::Atomic(t)
             | LTy::Set(t)
             | LTy::Qty(t, _)
             | LTy::Outcome(t)
@@ -242,6 +247,7 @@ pub enum DTy {
     List(Box<DTy>),
     /// `Array[T, n]`: its size is a part of the type, so of a value only the items are asked for more.
     Array(Box<DTy>, u64),
+    Atomic(Box<DTy>),
     Set(Box<DTy>),
     Map(Box<DTy>, Box<DTy>),
     Tuple(Vec<DTy>),
@@ -288,6 +294,7 @@ impl DTy {
             DTy::Option(t)
             | DTy::List(t)
             | DTy::Array(t, _)
+            | DTy::Atomic(t)
             | DTy::Set(t)
             | DTy::Where(t, _)
             | DTy::Qty(t, _)

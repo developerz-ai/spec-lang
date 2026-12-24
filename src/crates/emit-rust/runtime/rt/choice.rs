@@ -1,11 +1,11 @@
 //! What happens in a trace of a program in which something waits: from its start, one choice after another, each drawn as
-//! the engine draws it.
+//! the engine draws it, and then done.
 
-use super::law::{Executed, callable, random_event};
+use super::law::{Executed, Next, callable, random_event};
 use super::rng::Rng;
 use super::runner::Note;
 use super::time::Time;
-use super::world::{Happened, Outside, Traced, Waits, advance, first_due, happened, pick, what_is_due};
+use super::world::{Happened, Outside, Traced, Waits, advance, falls_due, happened, one_of, pick, tied, what_is_due};
 use super::{Int, R};
 
 /// How much of what waits runs after each call that leads to a start.
@@ -137,16 +137,70 @@ pub fn start<P: Passes>(m: &mut P, l: usize) -> R<()> {
 
 /// One choice, and the steps that it was. False when nothing can happen.
 pub fn next<P: Passes>(m: &mut P, rng: &mut Rng, l: usize, run: &mut Executed<P>) -> Result<bool, Note> {
-    let chosen = choose(m, rng, l);
-    taken(m, run);
-    chosen
+    let Some(next) = chosen(m, rng, l)? else { return Ok(false) };
+    happens(m, rng, &next, run)?;
+    Ok(true)
 }
 
-/// A call from outside, and the step that it is.
-pub fn step<P: Passes>(m: &mut P, event: P::Event, run: &mut Executed<P>) -> Result<(), Note> {
-    let done = m.drawn(event, P::begin).map_err(|h| Note::of(&h));
+/// What happens next; `None` when nothing can.
+pub fn chosen<P: Passes>(m: &mut P, rng: &mut Rng, l: usize) -> Result<Option<Next<P::Event>>, Note> {
+    let note = |h| Note::of(&h);
+    let (law, passing) = (&P::laws()[l], &P::passing()[l]);
+    let ready = m.ready().map_err(note)?.len();
+    let again = m.between().traced.as_ref().map_or(0, |t| t.again.len());
+    let kinds = [
+        (4, !callable(m, law.traced).is_empty(), Kind::Call),
+        (4, ready > 0, Kind::Ready),
+        (2, passing.timed, Kind::Advance),
+        (1, again > 0, Kind::Again),
+        (1, passing.crash, Kind::Crash),
+    ];
+    Ok(match kind(rng, kinds) {
+        None => None,
+        Some(Kind::Call) => random_event(m, rng, &law.mentions, law.traced)?.map(Next::Call),
+        Some(Kind::Ready) => Some(Next::Ready(one_of(rng, ready))),
+        Some(Kind::Again) => Some(Next::Again(one_of(rng, again))),
+        Some(Kind::Crash) => Some(Next::Crash),
+        // Until something is due, which happens alone so that a call may come before the next, or for any length.
+        Some(Kind::Advance) => {
+            let due = tied(&what_is_due(m).map_err(note)?);
+            let is_next = due > 0 && rng.below(2) == 0;
+            Some(if is_next { Next::Due(one_of(rng, due)) } else { Next::Advance(length(rng, P::lengths()).0) })
+        }
+    })
+}
+
+/// Does it, with the trace's own stream for every order that is drawn on the way, and the steps that it is. False: it is
+/// not possible here.
+pub fn happens<P: Passes>(
+    m: &mut P,
+    rng: &mut Rng,
+    next: &Next<P::Event>,
+    run: &mut Executed<P>,
+) -> Result<bool, Note> {
+    let done = drawing(m, rng, |m| does(m, next));
     taken(m, run);
-    done.map(|_| ())
+    done.map_err(|h| Note::of(&h))
+}
+
+fn does<P: Passes>(m: &mut P, next: &Next<P::Event>) -> R<bool> {
+    match next {
+        Next::Call(event) => return Ok(m.drawn(event.clone(), P::begin)?.is_some()),
+        Next::Ready(n) => match m.ready()?.into_iter().nth(*n) {
+            Some(turn) => m.perform(turn)?,
+            None => return Ok(false),
+        },
+        Next::Again(n) => {
+            let again = m.between().traced.as_mut().map(|t| &mut t.again).filter(|again| *n < again.len());
+            let Some(item) = again.map(|again| again.remove(*n)) else { return Ok(false) };
+            m.deliver(item)?;
+        }
+        Next::Due(n) => return falls_due(m, *n),
+        Next::Advance(by) => advance(m, Time(*by))?,
+        // What had stopped half way is no more than its journal.
+        Next::Crash => P::crash().into_iter().for_each(|(event, unit)| happened(m, event, Ok(unit))),
+    }
+    Ok(true)
 }
 
 /// The steps that happened since somebody last took them.
@@ -155,50 +209,4 @@ pub(super) fn taken<P: Passes>(m: &mut P, run: &mut Executed<P>) {
     for Happened { event, reply, at, world } in steps.into_iter().flatten() {
         run.push(event, reply, at.0, world);
     }
-}
-
-fn choose<P: Passes>(m: &mut P, rng: &mut Rng, l: usize) -> Result<bool, Note> {
-    let note = |h| Note::of(&h);
-    let (law, passing) = (&P::laws()[l], &P::passing()[l]);
-    let mut ready = m.ready().map_err(note)?;
-    let again = m.between().traced.as_ref().map_or(0, |t| t.again.len());
-    let kinds = [
-        (4, !callable(m, law.traced).is_empty(), Kind::Call),
-        (4, !ready.is_empty(), Kind::Ready),
-        (2, passing.timed, Kind::Advance),
-        (1, again > 0, Kind::Again),
-        (1, passing.crash, Kind::Crash),
-    ];
-    let Some(kind) = kind(rng, kinds) else { return Ok(false) };
-    if kind == Kind::Call {
-        let Some(event) = random_event(m, rng, &law.mentions, law.traced)? else { return Ok(false) };
-        drawing(m, rng, |m| m.drawn(event, P::begin)).map_err(note)?;
-        return Ok(true);
-    }
-    // Nothing settles after the one thing that is due, so a call can come between two that were due together.
-    let one = kind == Kind::Advance && !what_is_due(m).map_err(note)?.is_empty() && rng.below(2) == 0;
-    let by = (kind == Kind::Advance && !one).then(|| length(rng, P::lengths()));
-    let happens = |m: &mut P| match kind {
-        Kind::Call => Ok(()),
-        Kind::Ready => {
-            let n = pick(m, ready.len());
-            m.perform(ready.swap_remove(n))
-        }
-        Kind::Advance => match by {
-            Some(by) => advance(m, by),
-            None => what_is_due(m).and_then(|due| first_due(m, due)),
-        },
-        Kind::Again => {
-            let n = pick(m, again);
-            let item = m.between().traced.as_mut().map(|t| t.again.remove(n));
-            item.map_or(Ok(()), |item| m.deliver(item))
-        }
-        Kind::Crash => {
-            // What had stopped half way is no more than its journal.
-            P::crash().into_iter().for_each(|(event, unit)| happened(m, event, Ok(unit)));
-            Ok(())
-        }
-    };
-    drawing(m, rng, happens).map_err(note)?;
-    Ok(true)
 }

@@ -68,7 +68,7 @@ module Sheet
 
     # fn col_named (sheet/cell.slg:32)
     def self.col_named(typed)
-      codes = Spec::Texts.lower(typed).bytes
+      codes = Spec::Texts.lower(typed).b.bytes
       if !(1 <= (link = typed.size) && link <= 2 && codes.all? { |it| 97 <= it && it <= 122 })
         return Spec::Type.option(ColNo).check(Spec::NONE, "the result")
       end
@@ -80,7 +80,7 @@ module Sheet
 
     # fn row_named (sheet/cell.slg:47)
     def self.row_named(typed)
-      codes = typed.bytes
+      codes = typed.b.bytes
       if !(1 <= (link = typed.size) && link <= 5 && codes.all? { |it| 48 <= it && it <= 57 }) ||
         typed.start_with?("0")
         return Spec::Type.option(RowNo).check(Spec::NONE, "the result")
@@ -95,7 +95,7 @@ module Sheet
     # fn named (sheet/cell.slg:67)
     # @why the letters end where the digits begin
     def self.named(typed)
-      split = Spec.try { Spec::Lists.position(typed.bytes) { |it| 48 <= it && it <= 57 } }.or { typed.size }
+      split = Spec.try { Spec::Lists.position(typed.b.bytes) { |it| 48 <= it && it <= 57 } }.or { typed.size }
       subject = Spec::Tuple[row_named(Spec::Texts.drop(typed, split)), col_named(Spec::Texts.take(typed, split))]
       if subject[0].is_a?(Spec::Some) && subject[1].is_a?(Spec::Some)
         row = subject[0].value

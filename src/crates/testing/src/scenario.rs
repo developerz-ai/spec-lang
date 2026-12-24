@@ -10,7 +10,7 @@ use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::{self, exact, show, show_as};
 use spec_lang_engine::machine::Installed;
 use spec_lang_engine::watch::{Came, Took};
-use spec_lang_engine::{Env, Failure, Flow, Halt, Interp, Value, World};
+use spec_lang_engine::{Env, Failure, Flow, Halt, Interp, MISSING, Value, World};
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
 use spec_lang_types::{Checked, TypeArg};
@@ -126,6 +126,8 @@ pub(crate) struct Ctx<'p> {
     law_start: Option<Interp<'p>>,
     /// Whether the numbers that a trace from there draws go on from there too.
     pub(crate) row_is_given: bool,
+    /// How often the size of a drawn argument may be doubled ([`crate::growth`]).
+    pub(crate) growth: u32,
     /// [`Self::durations`], once a trace has asked for them.
     durations: OnceCell<Vec<i128>>,
 }
@@ -159,6 +161,7 @@ impl<'p> Ctx<'p> {
             draws,
             law_start,
             row_is_given: false,
+            growth: 0,
             durations,
         }
     }
@@ -171,8 +174,16 @@ impl<'p> Ctx<'p> {
 
     fn base(&self) -> &Result<Interp<'p>, Diag> {
         self.base.get_or_init(|| {
-            let mut base = Interp::new(self.program).map_err(|h| halt_diag(self.prog, h, None));
-            base.iter_mut().for_each(|it| it.watch = Some(self.watched.by.clone()));
+            // What a constant is can hang on what stands at a hole, so nobody else is told.
+            let made = match &self.watched.fills {
+                Some(fills) => Interp::with_fills(self.program, fills.clone()),
+                None => Interp::new(self.program),
+            };
+            let mut base = made.map_err(|h| halt_diag(self.prog, h, None));
+            base.iter_mut().for_each(|it| {
+                it.watch = Some(self.watched.by.clone());
+                it.runs_all = self.cfg.closures_after.is_none();
+            });
             base
         })
     }
@@ -182,10 +193,21 @@ impl<'p> Ctx<'p> {
         self.watched.together()
     }
 
-    /// The same, its draws leaning on what a check mentions.
+    /// The same for the many runs of a check: its draws lean on what that mentions, and what they call with the same
+    /// arguments is looked up.
     pub(crate) fn studied(mut self, mentions: &Mentions) -> Self {
+        self.recalls();
         self.study(mentions);
         self
+    }
+
+    /// What its runs call with the same arguments is looked up from here on.
+    pub(crate) fn recalls(&mut self) {
+        let Some(after) = self.cfg.closures_after else { return };
+        self.base();
+        if let Some(Ok(base)) = self.base.get_mut() {
+            base.recalls(after);
+        }
     }
 
     /// Leans the draws from here on on what a check mentions.
@@ -193,17 +215,13 @@ impl<'p> Ctx<'p> {
         self.known = self.values_of(mentions).map(Rc::new);
     }
 
-    /// The constants evaluated here are for the draws: a check that only draws near one has not come to it.
+    /// The constants evaluated here are for the draws: a check that only draws near one has not come to it. One without a
+    /// value fails where it is read, and there is nothing of it to draw.
     fn values_of(&self, mentions: &Mentions) -> Result<Known, Diag> {
         let mut it = self.interp()?;
         it.watch = None;
-        let mut consts = Vec::new();
-        for (id, c) in mentions.consts.iter().map(|c| (*c, self.prog.constant(*c))) {
-            if c.ty.is_some() {
-                let v = it.constant(id).map_err(|h| halt_diag(self.prog, h, Some(c.info.name_span)))?;
-                consts.push((id, v));
-            }
-        }
+        let declared = mentions.consts.iter().filter(|c| self.prog.constant(**c).ty.is_some());
+        let consts = declared.filter_map(|c| Some((*c, it.constant(*c).ok()?))).collect();
         Ok(Known::new(mentions.clone(), consts))
     }
 
@@ -218,6 +236,14 @@ impl<'p> Ctx<'p> {
             Ok(base) => Ok(base.fork()),
             Err(d) => Err(d.clone()),
         }
+    }
+
+    /// Forgets the initial world and the ends of tests: the program is not what it was.
+    pub(crate) fn forget(&mut self) {
+        self.base = OnceCell::new();
+        self.end_worlds.clear();
+        self.counted.clear();
+        self.durations = OnceCell::new();
     }
 
     /// The end of a parameterless test, run once and remembered.
@@ -250,7 +276,7 @@ impl<'p> Ctx<'p> {
             return;
         }
         if let Some(steps) = self.end_worlds.get(&t).map(|(r, _)| r.whole) {
-            self.watched.by.meter.charge(Took { steps, longest: steps });
+            self.watched.by.meter.charge(Took { steps, longest: steps, rest: steps });
         }
         for g in &self.prog.test(t).given {
             if let Given::Test { test, .. } = g {
@@ -285,7 +311,12 @@ impl<'p> Ctx<'p> {
         let mut quiet = Ctx::new(self.program, self.cfg);
         self.law_start = quiet.given_of_law(l).ok();
         self.row_is_given = self.gives_a_row(l);
-        self.law_start.iter_mut().for_each(|it| it.watch = Some(self.watched.by.clone()));
+        for it in self.law_start.iter_mut() {
+            it.watch = Some(self.watched.by.clone());
+            if let Some(Ok(base)) = self.base.get() {
+                it.recalls_with(base);
+            }
+        }
     }
 
     /// `random.seed(n)` in the `@given` of a law: every trace draws the row that begins there.
@@ -551,7 +582,7 @@ impl<'p> Ctx<'p> {
     fn run_body(&self, it: &mut Interp<'p>, t: TestId, args: Vec<Option<Value>>, starts: &mut Starts) -> Run {
         let test = self.prog.test(t);
         let decl = self.prog.qualified(&test.info);
-        let stopped = |it: &Interp<'_>, h: Halt, span, at: Option<String>| {
+        let stopped = |it: &Interp<'_>, h: Halt, span, at: Option<String>, is_call: bool| {
             let place = |d: Diag| {
                 let d = d.in_decl(&decl);
                 at.clone().map_or(d.clone(), |at| d.with_at(at))
@@ -559,9 +590,16 @@ impl<'p> Ctx<'p> {
             match h {
                 Halt::Fail(f) => {
                     let what = format!("this step was refused: {}", show(self.prog, &Value::Failure(f.clone())));
-                    let d = Diag::new(Severity::Failure, "F-TEST", what)
-                        .with_span(span)
-                        .with_note("write `-> fail Name;` if the refusal is expected");
+                    let d = Diag::new(Severity::Failure, "F-TEST", what).with_span(span);
+                    let missed = it.missed.as_ref().filter(|_| f.name == MISSING);
+                    let d = match (is_call, missed) {
+                        (true, _) => d.with_note(format!("write `-> fail {};` if the refusal is expected", f.name)),
+                        (false, Some(_)) => d.with_note("`k in m` asks whether an entry is there"),
+                        (false, None) => {
+                            d.with_note(format!("only a call that is a step of its own says `-> fail {};`", f.name))
+                        }
+                    };
+                    let d = missed.iter().fold(d, |d, missed| d.with_note(missed.says(it)));
                     let d = it.why_refused(d, &f);
                     Run::Refused(f, place(d))
                 }
@@ -571,7 +609,7 @@ impl<'p> Ctx<'p> {
         };
         let mut env = match it.bind(&test.info, &test.params, args) {
             Ok(env) => env,
-            Err(h) => return stopped(it, h, test.info.name_span, None),
+            Err(h) => return stopped(it, h, test.info.name_span, None, false),
         };
         if let Some(record) = &mut it.record {
             for (p, v) in test.params.iter().filter_map(|p| Some((p, env.get(p.name)?))) {
@@ -580,19 +618,23 @@ impl<'p> Ctx<'p> {
         }
         let mut value = Value::Unit;
         for (i, s) in test.body.stmts.iter().enumerate() {
+            it.missed = None;
             match it.exec(&mut env, s) {
                 Ok(Flow::Normal) => {}
                 Ok(Flow::Return(v)) => {
                     value = v;
                     break;
                 }
-                Err(h) => return stopped(it, h, s.span, Some(format!("body.stmt[{i}]"))),
+                Err(h) => {
+                    let is_call = matches!(&s.kind, StmtKind::Expr(e) if matches!(e.kind, ExprKind::Call { .. }));
+                    return stopped(it, h, s.span, Some(format!("body.stmt[{i}]")), is_call);
+                }
             }
             starts.after.push(it.world.flight.drawn.starts);
         }
         match it.check_result(&env, &test.info, &test.result, &value) {
             Ok(()) => Run::Pass { world: it.world.clone(), value },
-            Err(h) => stopped(it, h, test.info.name_span, None),
+            Err(h) => stopped(it, h, test.info.name_span, None, false),
         }
     }
 }

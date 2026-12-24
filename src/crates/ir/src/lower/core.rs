@@ -14,7 +14,7 @@ use crate::num::Word;
 use crate::program::*;
 use crate::ty::{Bound, Brand, Generic, Scale, Ty};
 use spec_lang_syntax::ast::{self, ExprKind as AK, Tail};
-use spec_lang_syntax::{SourceFile, SourceMap, parse_all};
+use spec_lang_syntax::{SourceFile, SourceMap, Span, parse_all};
 use spec_lang_wire::Sha256;
 use std::sync::Arc;
 
@@ -172,10 +172,17 @@ impl Lowerer {
         for (i, g) in written.iter().enumerate() {
             let name = &g.name;
             if let Some(t) = g.ty.as_ref().filter(|t| !self.core && t.as_name() != Some("Int")) {
-                return Err(IrError::unsupported(t.span, "a type parameter with this bound"));
+                let what = "a type parameter has no bound: every value of data is compared, ordered and printed";
+                let bound = Span { lo: name.span.hi, ..t.span };
+                return Err(IrError::error("E-KIND-FORM", t.span, what)
+                    .with_edit(bound, "")
+                    .with_note("one that stands for a number is `n: Int`"));
             }
             if !matches!(d.kind.dotted().as_str(), "type" | "fn") {
-                return Err(IrError::unsupported(name.span, format!("a type parameter of a {}", d.kind.dotted())));
+                let what = format!("a `{}` has no type parameters: only a `type` and a `fn` do", d.kind.dotted());
+                return Err(
+                    IrError::error("E-KIND-FORM", name.span, what).with_note("write the type that the state holds")
+                );
             }
             if written[..i].iter().any(|other| other.name.name == name.name) {
                 return Err(IrError::error("E-NAME-AMBIG", name.span, format!("{} is declared twice", name.name)));
@@ -202,7 +209,7 @@ impl Lowerer {
                 Some(Some("Int")) => Bound::Int,
                 Some(Some("Number")) if self.core => Bound::Number,
                 Some(Some("Key")) if self.core => Bound::Key,
-                Some(_) => return Err(IrError::unsupported(p.span, "this bound of a generic parameter")),
+                Some(_) => return Err(IrError::error("E-KIND-FORM", p.span, "a type parameter has no such bound")),
             };
             Ok(Generic { name: p.name.name.clone(), bound, span: p.name.span })
         };

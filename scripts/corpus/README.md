@@ -44,6 +44,8 @@ Checks never meet what a library's runtime does for an app: its arguments, its s
 | `> text` · `! text` | the call's next line on standard output, on standard error; none means that nothing is written there |
 | `~ E-CLAIM` | the call's one line on standard error is `error: E-CLAIM: ` and a message, which each language words for itself |
 | `? 3` | the call's exit code; 0 where the line is missing |
+| `^ calls ask slow.say` | the call is killed as soon as the file `calls` of the case's directory has a line that begins with `ask slow.say`; its exit code is 137 then |
+| `+ {"rule":..}` | the next line that the call adds to the log which `& BOOK_SHELF_LOG=<path>` names |
 | `& NAME=value` | sets a variable for every call after it in the case |
 | `@ 1766448000000` | sets the app's clock, `<BIN>_CLOCK`, for every call after it: milliseconds since 1970 |
 | `< text` | writes the store: the text and a line feed |
@@ -54,13 +56,17 @@ These are the lines of the [parity suite](../../pocs/todo-app/parity/README.md) 
 
 ## An app that is killed
 
-`kills.txt` beside a `runs.txt` says that nothing is lost when the app is killed (`kills.ts`). The app has a clock that the judge moves. In each round the clock goes on, `serve` begins, dies at a drawn moment or lives on, and one of the calls is made, two of five with a `SIGKILL` after a drawn time, or two calls at once. In some the clock is set back first, by up to six seconds, a question is asked, and it is put right again. Of a call that was killed the app is asked whether it was done: what it answers must be the engine's world with that call or the one without. Of two at once it must be the world with either first. At the end `serve` alone must do and say all that is due, and end with 0 when it is asked to. It is asked once it has its place, `<store>.out.lock`: before that it still starts, and a signal ends it as it ends any process.
+`kills.txt` beside a `runs.txt` says that nothing is lost when the app is killed (`kills.ts`). The app has a clock that the judge moves. In each round the clock goes on, `serve` begins, dies at a drawn moment or lives on, and one of the calls is made, one of five with a `SIGKILL` after a drawn time, one of five with a `SIGKILL` as soon as a call to the outside is out, or two calls at once. In some the clock is set back first, by up to six seconds, a question is asked, and it is put right again. Of a call that was killed the app is asked whether it was done: what it answers must be the engine's world with that call or the one without. A call to the outside that was out is made again by whoever comes next, and may be over only after they have answered, so the app is asked again until it is at rest: it says the same twice, no call is out and its file stands still. What it says then is wrong or right, however long it took. One whose call stays out for a minute while nothing changes gives no answer, and the judge says that. Of two at once it must be the world with either first. At the end `serve` alone must do and say all that is due, and end with 0 when it is asked to. It is asked once it has its place, `<store>.out.lock`: before that it still starts, and a signal ends it as it ends any process. The apps of all languages on one store (`--target mixed`) are asked for one thing more: a `serve` that waits for the place of another ends with 0 too.
 
 | Line | Means |
 |---|---|
 | `rounds 40` | how many calls are drawn |
 | `due ^\d+: ` | a pattern of the lines that something due says, and no answer to a call has; without it none is said |
-| `call ["add","tea","2"] add("tea", seconds: 2)` | one that can be drawn, as a shell has it and as a test says it. The first is never refused; what it makes wait is due within a minute |
+| `outside SLOW_LOG` | a variable: it names the file in which a library writes `ask <operation> <key> <arguments>` for each call to the outside that it makes. After a kill one is made again when it was out in the file, with the same arguments; one whose reply was in the file never, and without a kill none |
+| `serve ["serve","--port","0"]` | how the app is called to stay, where that is not `["serve"]` |
+| `attempts calls.one_refuses 2` | a task whose runs make so many attempts: each may ask its calls again, under the same keys and with other arguments, also when a reply was in the file |
+| `call ["add","tea","2"] add("tea", seconds: 2)` | one that can be drawn, as a shell has it and as a test says it. The first line of all is such a one and is never refused; what it makes wait is due within a minute |
+| `request ["POST","/items","{\"ms\":5}"] ask(ms: 5)` | one that can be drawn, as a request to the server: its method, its path and its body. It is killed with the server |
 | `ask ["list"] list()` | one that only reads; together they show the states |
 
 The engine's world is `spec-lang run <program> '<the statements>'`. Every line of `due` that it has must be in the output, in the engine's order; after a kill the app may go back to one it has said, once for each kill. What is drawn follows from a seed, which a failure names with the statements so far; which moment of the app a kill meets does not.
@@ -69,9 +75,9 @@ The engine's world is `spec-lang run <program> '<the statements>'`. Every line o
 
 `--target mixed` (`mixed.ts`) builds the app of every language and plays `kills.txt` with all of them on one store: each call and each `serve` is that of a drawn one, so every language goes on from what another left, also from what it left when it was killed.
 
-Then no moment is left to chance (`every-kill.ts`). The first call is made, a minute passes and it is made again, which does what fell due, answers and says lines. `strace` ends the app in that call as it comes to its first system call that writes, renames, flushes or locks; the others then go on, and the store and the lines must be as the engine says, with the call or without it. The same from the same store at its second, and so on until the call ends by itself. Each language is the one that is killed in turn.
+Then no moment is left to chance (`every-kill.ts`). The first call is made, a minute passes and it is made again, which does what fell due, answers and says lines. `strace` ends the app in that call as it comes to its first system call that writes, renames, flushes or locks; the others then go on, and the store and the lines must be as the engine says, with the call or without it. The same from the same store at its second, and so on until the call ends by itself. What the outside is asked is judged each time as above. Each language is the one that is killed in turn.
 
-At last each app answers a question while somebody else holds the store's lock shared, as a rule that only reads does: readers do not wait for each other.
+At last each app answers a question while somebody else holds the store's lock shared, as a rule that only reads does: readers do not wait for each other. And a server that is asked to end while its calls to the outside are out ends with 0 when they are answered, and the next asks none of them again.
 
 ## The digest
 
@@ -113,7 +119,7 @@ A batch project holds each program under `<name>/`; every other file is shared a
 
 ## What a strict reader says
 
-A program can behave right and still be one that nobody would take. So a target whose language has a type checker and a linter that a printed project brings along is read by both (`strict.ts`), and a program with an error or a warning does not agree. TypeScript is, with the app of a program that has a `runs.txt`: `tsc` once over all programs that are due, `biome check --error-on-warnings` for each, both at the versions of the printed `bun.lock`. The first time, `bun install` fetches them. What it costs stands under `build` in `--times`.
+A program can behave right and still be one that nobody would take. So a target whose language has a type checker and a linter that a printed project brings along is read by both (`strict.ts`), and a program with an error or a warning does not agree. TypeScript is, with the app of a program that has a `runs.txt`: `tsc` over the programs that are due, 60 at a time, for all at once need more memory than Node gives a process, `biome check --error-on-warnings` for each, both at the versions of the printed `bun.lock`. The first time, `bun install` fetches them. What it costs stands under `build` in `--times`.
 
 ## Time
 
@@ -129,7 +135,7 @@ A program can behave right and still be one that nobody would take. So a target 
 
 ## Whether an engine answers as before
 
-`src/bin/same <binary>` asks another binary of the toolchain, one built before a change, and the one of now to test every program of the corpus, every POC and every program of `golden/`, and compares the whole replies byte for byte, digests and diagnostics with them. The one of now is asked once with one thread and once with four. It is no leg of the gate, for nothing there has the binary from before: whoever makes the interpreter faster runs it. It samples a fifth of what `test` does; `--full` samples all of it.
+`src/bin/same <binary>` asks another binary of the toolchain, one built before a change, and the one of now to test every program of the corpus, every POC and every program of `golden/`, and compares the whole replies byte for byte, digests and diagnostics with them. The one of now is asked once with one thread and once with four. It is no leg of the gate, for nothing there has the binary from before: whoever makes the interpreter faster runs it. That one binary says the same however it works something out is asked by the leg `rust-closures`. It samples a fifth of what `test` does; `--full` samples all of it.
 
 ## Limits
 

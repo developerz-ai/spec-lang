@@ -6,7 +6,7 @@ use crate::drawn::Many;
 use crate::found::{Found, Since};
 use crate::law::{self, run_law};
 use crate::plan::{Check, checks, checks_of};
-use crate::premises::Asked;
+use crate::premises::{Asked, text};
 use crate::property::{self, run_property};
 use crate::report::{Begun, CheckResult, Evidence, Report, Status, Traces};
 use crate::scenario::{Ctx, Ran, run_case};
@@ -14,11 +14,15 @@ use crate::trace::Start;
 use crate::watched::Together;
 use spec_lang_diag::Diag;
 use spec_lang_engine::Interp;
+use spec_lang_engine::fill::{Fills, Reached};
 use spec_lang_engine::watch::{Allowance, Came, Meter, Took};
 use spec_lang_ir::*;
+use spec_lang_syntax::Span;
 use spec_lang_types::Checked;
 use spec_lang_world::stack::with_stack;
 use spec_lang_world::{Config, Digest, Stopwatch};
+use std::ops::Range;
+use std::sync::Arc;
 
 pub fn run_all(program: &Checked, cfg: Config) -> Report {
     with_stack(|| {
@@ -66,6 +70,30 @@ impl<'p> Runner<'p> {
     /// [`Runner::allowed`], and [`Runner::watching`].
     pub fn tracing(program: &'p Checked, cfg: Config, steps: Allowance) -> Self {
         Runner { prog: &program.prog, ctx: Ctx::watching(program, cfg, &Together::of(true, Meter::of(steps))) }
+    }
+
+    /// [`Runner::allowed`], where `fills` stand at the holes of the program. Whoever puts another expression there says so
+    /// ([`Runner::refilled`]).
+    pub fn filled(program: &'p Checked, cfg: Config, steps: Allowance, fills: Arc<Fills>, hole: (Span, usize)) -> Self {
+        let together = Together::filled(Meter::of(steps), fills, hole);
+        Runner { prog: &program.prog, ctx: Ctx::watching(program, cfg, &together) }
+    }
+
+    /// Where the runs were that came to the hole since somebody last asked, up to so many.
+    pub fn reached(&self) -> Vec<Reached> {
+        self.ctx.watched.by.reached()
+    }
+
+    /// Something else stands at the holes than before: what is known of runs is known no more.
+    pub fn refilled(&mut self) {
+        self.ctx.forget();
+    }
+
+    /// One that draws larger arguments than `test` does, of a check and of the calls of a trace: every text, list and
+    /// whole number may be doubled up to so many times.
+    pub fn growing(mut self, times: u32) -> Self {
+        self.ctx.growth = times;
+        self
     }
 
     /// Take a pass that is known, which took so much, instead of the check: what the others may take is the same. `false`
@@ -124,7 +152,7 @@ impl<'p> Runner<'p> {
     pub fn check(&mut self, check: Check) -> Judged {
         let start = Stopwatch::start();
         self.ctx.begin();
-        self.ctx.watched.by.reads(Some(self.prog.info(check.decl()).span));
+        self.ctx.watched.by.reads(Some(text(self.prog, check)));
         let mut traces = Traces::default();
         let meter = self.ctx.watched.by.meter.clone();
         let (ended, took) = meter.during(|| self.end(check, &mut traces));
@@ -135,7 +163,7 @@ impl<'p> Runner<'p> {
     /// How a check ends whose `runs` others have made.
     pub(crate) fn end_of(&mut self, check: Check, runs: &dyn Many<'p>, by: &Together, clock: Stopwatch) -> Judged {
         self.ctx.begin();
-        self.ctx.watched.by.reads(Some(self.prog.info(check.decl()).span));
+        self.ctx.watched.by.reads(Some(text(self.prog, check)));
         let mut traces = Traces::default();
         let ended = runs.end(&mut self.ctx, &mut traces);
         self.judged(check, ended, traces, by.take(), by.took(), &clock)
@@ -151,7 +179,7 @@ impl<'p> Runner<'p> {
     pub fn again(&mut self, check: Check, found: Found, since: Since) -> Option<Judged> {
         let start = Stopwatch::start();
         self.ctx.begin();
-        self.ctx.watched.by.reads(Some(self.prog.info(check.decl()).span));
+        self.ctx.watched.by.reads(Some(text(self.prog, check)));
         let (ended, traces) = match (check.of_values(self.prog), check) {
             (Some(subject), _) => (property::again(&mut self.ctx, subject, found, since)?, Traces::default()),
             (None, Check::Law(l)) => law::again(&mut self.ctx, l, found, since)?,
@@ -162,11 +190,12 @@ impl<'p> Runner<'p> {
     }
 
     /// All that the traces of `l` take from the laws that narrow their starts, without running them: the worlds that
-    /// those laws let in are drawn and asked, no rule is called, and it counts for no check. Where this and what `l` itself reads are the same in two
-    /// programs, `l` gives the same in both. `None`: the law has no such start.
-    pub fn begun(&mut self, l: LawId) -> Option<Begun> {
+    /// those laws let in are drawn and asked, no rule is called, and it counts for no check. `more` are the numbers of the
+    /// traces that `l` went on with when it ran ([`Begun::more`]). Where this and what `l` itself reads are the same in
+    /// two programs, `l` gives the same in both. `None`: the law has no such start.
+    pub fn begun(&mut self, l: LawId, more: Range<u32>) -> Option<Begun> {
         self.ctx.begin();
-        law::begun(&mut self.ctx, l)
+        law::begun(&mut self.ctx, l, more)
     }
 
     fn judged(

@@ -42,10 +42,13 @@ module Spec
 
   # A rule or a fn as a library's runtime and the trace generator see it. `call` takes every argument, in order.
   class Callable
-    # `writes` names every state a call can write, itself or through a rule it calls.
-    attr_reader :id, :name, :params, :triggers, :why, :writes, :extern
+    # `writes` names every state a call can write, itself or through a rule it calls. `on_behalf` names the rule that this
+    # one calls for whoever its first parameter is: a trace shows a call of that, by the other arguments.
+    attr_reader :id, :name, :params, :triggers, :why, :writes, :extern, :on_behalf
 
-    def initialize(id, name, params, body, short: nil, result: nil, triggers: [], why: nil, writes: [], extern: nil)
+    def initialize(
+      id, name, params, body, short: nil, result: nil, triggers: [], why: nil, writes: [], extern: nil, on_behalf: nil
+    )
       @id = id
       @name = name
       @short = short
@@ -56,6 +59,7 @@ module Spec
       @why = why
       @writes = writes
       @extern = extern
+      @on_behalf = on_behalf
     end
 
     def call(args) = @body.call(args)
@@ -98,12 +102,14 @@ module Spec
   end
 
   # One state: its place in the world, declared type and initial value. The program itself does not see a hidden one.
+  # `device` names the registers of a device that can be read.
   class State
-    attr_reader :name, :member, :labels
+    attr_reader :name, :member, :labels, :device
 
-    def initialize(name, member, type, init, hidden: false, ledger: false, labels: 0)
+    def initialize(name, member, type, init, hidden: false, ledger: false, device: nil, labels: 0)
       @name = name
       @ledger = ledger
+      @device = device
       @labels = labels
       @member = member
       @type_of = type
@@ -115,6 +121,9 @@ module Spec
 
     # It holds the values of a type that somebody owns. A law asks for them, and the program says nothing of them.
     def ledger? = @ledger
+
+    # The program has written it down. Only such a one is drawn, or shown by a check.
+    def declared? = !(@hidden || @ledger || @device)
 
     def type = @type ||= @type_of.call
 
@@ -156,9 +165,15 @@ module Spec
   Quantity = Data.define(:value, :unit)
   Choice = Data.define(:name, :args)
 
+  # What has a label, itself or in a part of it: a library writes it into the store and nowhere else. `world` says whether
+  # a state that the app stores has one, `calls` of a rule by its name the parameters, and `reply` for what it gives.
+  Hidden = Data.define(:world, :calls)
+
   # One `app`: what a library's runtime reads. `stored` names the states it stores between its runs, each with its key
   # in a store.
-  App = Data.define(:name, :qualified, :target, :shape, :notes, :params, :rules, :stored) do
+  App = Data.define(:name, :qualified, :target, :shape, :notes, :params, :rules, :stored, :hidden) do
+    def initialize(hidden: Hidden.new(world: false, calls: {}), **) = super
+
     def note(name) = notes.find { |note| note.name == name }
   end
 
@@ -199,6 +214,8 @@ module Spec
     end
 
     def app(name, **) = @apps[name] = App.new(name:, **)
+
+    def hidden(calls, world:) = Hidden.new(world:, calls:)
 
     def param(name, type, **) = Param.new(name, type, **)
 

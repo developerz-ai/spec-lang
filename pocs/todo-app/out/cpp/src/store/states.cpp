@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <vector>
 
 #include "todo/model/unicode.hpp"
@@ -13,6 +14,9 @@ namespace {
 
 // The states this app stores, in the order of the store.
 constexpr std::array<std::string_view, 2> states{"next_no", "tasks"};
+
+// The largest number that a store has.
+constexpr std::uint64_t max_format = 1ULL << 53U;
 
 // How many arrays and objects may stand one in another in a state that is not this app's.
 constexpr int max_depth = 64;
@@ -87,30 +91,34 @@ std::string quoted(std::string_view name) {
 
 }  // namespace
 
-std::optional<std::string> other_states(std::string_view bytes) {
+std::optional<std::string> other_store(std::string_view bytes) {
   if (!model::unicode::is_valid_utf8(bytes)) {
     return std::nullopt;
   }
   json::Lexer lex(bytes);
-  bool version = false;
+  std::uint64_t version = 0;
   const auto keys = object(lex, [&](std::string_view key) {
     if (key != "version") {
       return any(lex, max_depth);
     }
-    version = lex.integer(1) == 1U;
-    return version;
+    version = lex.integer(max_format).value_or(0);
+    return version > 0;
   });
-  if (!keys || !lex.at_end() || !version) {
+  if (!keys || !lex.at_end() || version == 0) {
     return std::nullopt;
+  }
+  if (version > 1) {
+    return "format " + std::to_string(version) +
+           ", and this program knows 1: build it with a later spec-lang";
   }
   for (const std::string& key : *keys) {
     if (key != "version" && !std::ranges::contains(states, key)) {
-      return "unknown state " + quoted(key);
+      return "unreadable: unknown state " + quoted(key);
     }
   }
   for (const std::string_view state : states) {
     if (!std::ranges::contains(*keys, state)) {
-      return "no state " + quoted(state);
+      return "unreadable: no state " + quoted(state);
     }
   }
   return std::nullopt;

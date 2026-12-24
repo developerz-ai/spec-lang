@@ -7,3 +7,4 @@ check   error    1 error
     | ^^^^^^^^^^^^
      = option: it comes from the library cli: insert `use cli;` at 1:1
      = option: it comes from the library game: insert `use game;` at 1:1
+     = option: it comes from the library http: insert `use http;` at 1:1

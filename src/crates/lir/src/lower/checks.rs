@@ -1,5 +1,7 @@
 //! Tests, laws, and the list of checks in the order `spec-lang test` runs them.
 
+use super::atomic::held;
+use super::instance::Args;
 use super::{Code, Lowerer, R, decls, refuse};
 use crate::node::{ExprKind, Place, PlaceRoot};
 use crate::program::*;
@@ -32,10 +34,14 @@ fn givens<'p>(low: &mut Lowerer<'p>, all: &'p [ir::Given], decl: &str) -> R<Vec<
     for g in all {
         given.push(match g {
             ir::Given::Place { place, value, .. } => {
-                let ir::PlaceRoot::State(state) = &place.root else {
-                    return Err(Diag::unsupported(place.span, "a place that is no state in `@given`"));
+                let state = match &place.root {
+                    ir::PlaceRoot::State(state) => Some(state),
+                    ir::PlaceRoot::Device(_) => None,
+                    ir::PlaceRoot::Local { .. } => {
+                        return Err(Diag::unsupported(place.span, "a place that is no state in `@given`"));
+                    }
                 };
-                let whole = place.path.is_empty().then(|| Place {
+                let whole = state.filter(|_| place.path.is_empty()).map(|state| Place {
                     root: PlaceRoot::State(*state),
                     path: Vec::new(),
                     ty: low.erase(&prog.state(*state).ty),
@@ -46,7 +52,8 @@ fn givens<'p>(low: &mut Lowerer<'p>, all: &'p [ir::Given], decl: &str) -> R<Vec<
                 });
                 let mut code = Code::new(low, decl.to_string());
                 let place = whole.map_or_else(|| code.place(place), Ok)?;
-                Given::Place { place, value: code.expr(value)? }
+                let value = held(&place.ty, code.expr(value)?);
+                Given::Place { place, value }
             }
             ir::Given::Test { test, .. } => Given::Test(*test),
             ir::Given::Do { call, span } => {
@@ -110,7 +117,8 @@ pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
         caused,
         deadlines: if timed { deadlines(prog) } else { Vec::new() },
         crash: traces_crash(prog, d),
-        calls_out: called.iter().copied().filter(|r| calls_out(prog, *r)).collect(),
+        // Two runs are compared as they are drawn, and no fault is planned in either.
+        calls_out: called.iter().copied().filter(|r| !d.is_of_pairs() && calls_out(prog, *r)).collect(),
         timed,
         // [`super::horizons`] says how far.
         ahead: false,
@@ -150,7 +158,7 @@ pub(super) fn checks(low: &mut Lowerer<'_>) -> R<Vec<Check>> {
                 ir::DeclRef::Fn(f) => {
                     let decl = prog.qualified(&prog.func(f).info);
                     for (i, c) in prog.func(f).cases.iter().enumerate() {
-                        let called = low.fn_instance(f, low.typed.row(f, i).to_vec());
+                        let called = low.fn_instance(f, Args::plain(low.typed.row(f, i).to_vec()));
                         let what = case(low, &decl, CaseTarget::Fn(called), c)?;
                         push(&mut out, format!("{decl} case[{i}]"), CheckKind::Case, &decl, what);
                     }

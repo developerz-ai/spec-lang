@@ -1,0 +1,30 @@
+// A law whose traces only ever refuse a rule has asked nothing, so it gets more of them, on every side alike. The numbers
+// that open the door are six pairs of 40,000: 200 traces of 40 calls find none of them here, and the ones that follow do.
+
+state entered: Int = 0;
+
+@why("six pairs of numbers open it")
+@guard(a * 7 == b * 5 + 3 and a > 113 else Wrong)
+@uses(entered.write)
+pub rule enter(a: 1..=200, b: 1..=200) = {
+  entered = entered + 1;
+}
+
+@why("none opens it")
+@guard(a > b and b > a else Wrong)
+@uses(entered.write)
+rule break_in(a: 1..=200, b: 1..=200) = {
+  entered = entered + 1;
+}
+
+@why("true, and asked of somebody who came in: the digest is that of the first traces")
+law each_is_counted(t: Trace[enter]) =
+  t.steps.all(it.after.entered == it.before.entered + (if it.reply.is(Ok(_)) then 1 else 0));
+
+@why("false, and only the traces it goes on with show it")
+law nobody_comes_in(t: Trace[enter]) =
+  t.steps.all(it.reply.is(Err(_)));
+
+@why("true, and nothing was asked: it goes on as long as it may, and says so")
+law nobody_breaks_in(t: Trace[break_in]) =
+  t.steps.all(it.reply.is(Err(_)));

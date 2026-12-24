@@ -111,6 +111,7 @@ pub(super) fn effects(op: Prim, receiver: Option<&Expr>, rest: &[Expr]) -> Effec
             fx.allocates = true;
             fx.stops = !int(0).is_some_and(|n| n >= 0);
         }
+        Prim::RangeSize => fx.stops = !receiver.is_some_and(is_short),
         Prim::RangeList => {
             fx.allocates = true;
             fx.stops = !receiver.is_some_and(is_short);
@@ -175,7 +176,13 @@ pub(super) fn effects(op: Prim, receiver: Option<&Expr>, rest: &[Expr]) -> Effec
         | Prim::RangeHasOf
         | Prim::StepAt
         | Prim::WorldAt
-        | Prim::ArrayFill => {}
+        | Prim::ArrayFill
+        | Prim::AtomicNew
+        | Prim::AtomicValue
+        | Prim::AtomicLoad
+        | Prim::AtomicStore
+        | Prim::AtomicAdd => {}
+        Prim::AtomicReplaceIf => fx.fail("Changed"),
         Prim::IntWrapPow
         | Prim::IntWrapShl
         | Prim::IntWrapShr
@@ -243,7 +250,7 @@ fn literal(e: &Expr) -> Option<i128> {
     }
 }
 
-/// A range between two literals that `range.list` lists.
+/// A range between two literals that `range.list` lists, and `range.size` counts.
 fn is_short(e: &Expr) -> bool {
     let ExprKind::Range { lo, hi, .. } = &e.kind else { return false };
     matches!((literal(lo), literal(hi)), (Some(lo), Some(hi)) if hi.saturating_sub(lo) <= RANGE_LIMIT)

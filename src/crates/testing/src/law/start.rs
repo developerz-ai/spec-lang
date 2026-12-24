@@ -1,7 +1,7 @@
 //! What a trace starts from: a random lawful world, and the law's other parameters.
 
+use super::Others;
 use super::verdict::{How, ask};
-use super::{Law, Others};
 use crate::generate::{Draw, value};
 use crate::reach::Around;
 use crate::scenario::Ctx;
@@ -54,10 +54,15 @@ pub(super) enum Admitted {
     Breaks(Others),
 }
 
-/// A world drawn from the states' types (claims included) on which none of the laws that narrow the starts of `law` is
-/// false: the card's "any world its types, flows and laws allow". When no try gave one, the laws that were false; the
+/// A world drawn from the states' types (claims included) on which none of the laws `under` is false, `judged` among them
+/// when the start is one for that law: the card's "any world its types, flows and laws allow". When no try gave one, the laws that were false; the
 /// trace then starts reached.
-pub(super) fn lawful_world(ctx: &Ctx<'_>, law: &Law<'_>, rng: &mut Rng) -> Result<Begins, Diag> {
+pub(super) fn lawful_world(
+    ctx: &Ctx<'_>,
+    under: &[LawId],
+    judged: Option<LawId>,
+    rng: &mut Rng,
+) -> Result<Begins, Diag> {
     let mut it = ctx.interp()?;
     let (initial, known) = (it.world.clone(), ctx.known()?);
     let mut refused_by = BTreeSet::new();
@@ -78,7 +83,7 @@ pub(super) fn lawful_world(ctx: &Ctx<'_>, law: &Law<'_>, rng: &mut Rng) -> Resul
             states.push(drawn);
         }
         let world = World { devices: initial.devices.clone(), ..World::new(states) };
-        match admits(ctx, law, &world, rng)? {
+        match admits(ctx, under, judged, &world, rng)? {
             Admitted::No(by) => {
                 refused_by.insert(by);
             }
@@ -89,21 +94,27 @@ pub(super) fn lawful_world(ctx: &Ctx<'_>, law: &Law<'_>, rng: &mut Rng) -> Resul
     Ok(Err(refused_by))
 }
 
-/// Asks the laws that narrow the starts of `law` about a world alone, in their order, each with as many sets of its
+/// Asks the laws `under` which a trace starts about a world alone, in their order, each with as many sets of its
 /// other parameters as a trace is judged with. Only a clean `false` says no, and the first one ends it: another law that
 /// cannot be evaluated is red by its own check and hides no world.
-pub(super) fn admits(ctx: &Ctx<'_>, law: &Law<'_>, world: &World, rng: &mut Rng) -> Result<Admitted, Diag> {
+pub(super) fn admits(
+    ctx: &Ctx<'_>,
+    under: &[LawId],
+    judged: Option<LawId>,
+    world: &World,
+    rng: &mut Rng,
+) -> Result<Admitted, Diag> {
     let alone = TraceRun::at(world.clone());
     let mut breaks = None;
     let still = [Value::Trace(Rc::new(alone.trace()))];
-    for l in &law.starts_under {
+    for l in under {
         let asked = ctx.prog.law(*l);
         for _ in 0..sets(asked) {
             let others = other_params(ctx, asked, &alone, rng)?;
             match ask(ctx, asked, &still, &others) {
                 None => {}
                 Some(How::False) => return Ok(Admitted::No(*l)),
-                Some(How::Stopped(_)) if *l == law.id && breaks.is_none() => breaks = Some(others),
+                Some(How::Stopped(_)) if Some(*l) == judged && breaks.is_none() => breaks = Some(others),
                 Some(How::Stopped(_)) => {}
             }
         }

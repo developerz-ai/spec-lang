@@ -23,12 +23,15 @@ use crate::ty::LTy;
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::{ERR_TAG, LabelSet, LawId, Mentions};
 use spec_lang_world::draw::SETS;
-use spec_lang_world::parallel::{RunResult, decide};
+use spec_lang_world::parallel::{RunResult, Tally, decide};
 use spec_lang_world::{Record, Rng, Weight, seed_for};
 use std::rc::Rc;
 
 /// Tries to draw one lawful start world.
 const WORLD_TRIES: u32 = 200;
+
+/// How often there are as many traces again, as long as a rule was called in vain.
+const ROUNDS: u32 = 4;
 
 /// The run as a law sees it.
 fn trace<'l>(run: &TraceRun<'l>) -> Trace<'l> {
@@ -203,7 +206,7 @@ fn of_values(ctx: &Ctx<'_>, l: LawId) -> Ended {
 
 /// The world of a law's `@given`, once for the check: it can be built, no law that narrows the starts is false of it, and
 /// no run is under way there whose steps the law's traces cannot have.
-fn given(ctx: &mut Ctx<'_>, l: LawId) -> Result<(), Diag> {
+pub(super) fn given(ctx: &mut Ctx<'_>, l: LawId) -> Result<(), Diag> {
     let lir = ctx.lir;
     let law = lir.law(l);
     if law.given.is_empty() {
@@ -278,8 +281,7 @@ fn of_traces(ctx: &mut Ctx<'_>, l: LawId) -> Ended {
         };
         let mut asked = ctx.notes.take();
         for step in runs.all().flat_map(|run| &run.steps).filter(|s| law.traced.contains(&s.event.rule)) {
-            let is_refusal = matches!(step.reply, Value::Variant(_, ERR_TAG, _));
-            *(if is_refusal { &mut asked.refused } else { &mut asked.accepted }) += 1;
+            asked.calls.insert((step.event.rule, !matches!(step.reply, Value::Variant(_, ERR_TAG, _))));
         }
         RunResult { tally: asked, failure, record }
     };
@@ -294,7 +296,17 @@ fn of_traces(ctx: &mut Ctx<'_>, l: LawId) -> Ended {
         ctx
     };
     let planned = u32::try_from(points.len()).unwrap_or(u32::MAX);
-    let merged = decide(cfg.traces.saturating_add(planned), cfg.jobs, |d: &Diag| Weight::of(d.code), start, one);
+    let (all, weigh) = (cfg.traces.saturating_add(planned), |d: &Diag| Weight::of(d.code));
+    let mut merged = decide(all, cfg.jobs, weigh, start, one);
+    for round in 0..ROUNDS {
+        if merged.first.is_some() || !merged.tally.in_vain() {
+            break;
+        }
+        let from = all.saturating_add(cfg.traces.saturating_mul(round));
+        let more = decide(cfg.traces, cfg.jobs, weigh, start, |ctx: &mut Ctx<'_>, i| one(ctx, from + i));
+        merged.tally.add(more.tally);
+        merged.first = more.first;
+    }
     match merged.first {
         None => passed(merged.digest, merged.tally),
         Some((_, d)) => stopped(d),

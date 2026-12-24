@@ -2,6 +2,7 @@
 
 use super::Lowerer;
 use super::entries::Names;
+use super::instance::Args;
 use super::lent::changed;
 use super::number::{decimal, with_unit};
 use crate::node::{Block, Expr, ExprKind, Stmt, StmtKind};
@@ -179,7 +180,7 @@ impl<'l, 'p> Code<'l, 'p> {
 impl Lowerer<'_> {
     /// How many items an array has: `n` is a number wherever the declaration that writes it is an instance.
     fn size(&mut self, n: &Type) -> Option<u64> {
-        let Type::Size(n) = n.subst(&self.targs) else { return None };
+        let Type::Size(n) = n.subst(&self.targs.of) else { return None };
         let n = n.known()?;
         let size = u64::try_from(n).ok().filter(|_| n <= ir::MOST_ITEMS);
         if size.is_none() {
@@ -205,16 +206,17 @@ impl Lowerer<'_> {
             Type::Text => LTy::Text,
             Type::Id(of) => LTy::Id(self.brand(of)),
             Type::Named(id, args) => {
-                let args = self.closed(args);
+                let args = Args::plain(self.closed(args));
                 LTy::Named(self.type_instance(*id, args))
             }
             Type::Param(i) => {
-                let known = self.targs.get(*i as usize)?.ty()?.clone();
+                let known = self.targs.of.get(*i as usize)?.ty()?.clone();
                 self.lty(&known)?
             }
             Type::Option(t) => LTy::option(one(t)?),
             Type::List(t) => LTy::list(one(t)?),
             Type::Array(t, n) => LTy::Array(Box::new(one(t)?), self.size(n)?),
+            Type::Atomic(t) => LTy::Atomic(Box::new(one(t)?)),
             Type::Set(t) => LTy::set(one(t)?),
             Type::Map(k, v) => LTy::map(one(k)?, one(v)?),
             Type::Tuple(ts) => LTy::Tuple(ts.iter().map(one).collect::<Option<_>>()?),
@@ -238,20 +240,14 @@ impl Lowerer<'_> {
             Type::Trace(rules) => LTy::Trace(rules.clone()),
             Type::World(_) => LTy::World,
             Type::Never => LTy::Never,
-            Type::Int(_)
-            | Type::Data
-            | Type::Brand(_)
-            | Type::Atomic(_)
-            | Type::Size(_)
-            | Type::Var(_)
-            | Type::Error => return None,
+            Type::Int(_) | Type::Data | Type::Brand(_) | Type::Size(_) | Type::Var(_) | Type::Error => return None,
         })
     }
 }
 
 /// Whether nobody can tell when `x` runs: it ends no other way than with its value, and nothing changes that. A
 /// constant is no such thing: what it says runs where it is read, and may stop there.
-fn is_quiet(x: &ir::Expr) -> bool {
+pub(super) fn is_quiet(x: &ir::Expr) -> bool {
     use ir::ExprKind as K;
     match &x.kind {
         K::Unit | K::Bool(_) | K::Int(_) | K::Text(_) | K::Local(_) | K::Variant { .. } | K::Lambda(_) => true,

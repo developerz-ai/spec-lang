@@ -44,7 +44,7 @@ pub fn octets(t: Text) -> Int = t.bytes.size;
   "a€" -> [97, 226, 130, 172],
   "" -> [],
 )
-pub fn utf8(t: Text) -> List[Int] = t.bytes.map(it);
+pub fn utf8(t: Text) -> List[Int] = t.bytes.list.map(it.int);
 
 @cases(
   ("héllo", 2) -> "hé",

@@ -10,11 +10,15 @@ const STATES: [&str; 2] = ["next_no", "tasks"];
 /// How many arrays and objects may stand one in another in a state that is not this app's.
 const MAX_DEPTH: usize = 64;
 
-/// Why bytes that are no store of this app are one of another app or of another version of it: the state that only one
-/// of the two has. `None` when they are no store at all. Read only once the store was refused, so it costs a good one
-/// nothing.
-pub(super) fn other(bytes: &[u8]) -> Option<String> {
-    let keys = keys(bytes).ok()?;
+/// Why bytes that are no store of this app are one of a later spec-lang, of another app or of another version of it: the
+/// format, or the state that only one of the two has. `None` when they are no store at all. Read only once the store was
+/// refused, so it costs a good one nothing.
+pub(super) fn other(bytes: &[u8]) -> Option<Unreadable> {
+    let keys = match keys(bytes) {
+        Ok(keys) => keys,
+        Err(later @ Unreadable::Later(_)) => return Some(later),
+        Err(_) => return None,
+    };
     let unknown = keys
         .iter()
         .find(|key| *key != VERSION && !STATES.contains(&key.as_str()));
@@ -23,28 +27,29 @@ pub(super) fn other(bytes: &[u8]) -> Option<String> {
             .iter()
             .find(|state| !keys.iter().any(|key| key == *state))
     };
-    match unknown {
+    let why = match unknown {
         Some(key) => Some(format!("unknown state {}", quoted(key))),
         None => missing().map(|state| format!("no state {}", quoted(state))),
-    }
+    };
+    why.map(Unreadable::States)
 }
 
 /// The keys of a store whose `version` is 1, in its order.
 fn keys(bytes: &[u8]) -> Result<Vec<String>, Unreadable> {
     let mut cursor = Cursor::new(bytes)?;
-    let mut version = false;
+    let mut version = 0;
     let keys = cursor.any_object(|cursor, key| {
         if key != VERSION {
             return cursor.any(MAX_DEPTH);
         }
-        version = cursor.integer()? == 1;
+        version = cursor.integer()?;
         Ok(())
     })?;
     cursor.end()?;
-    if version {
-        Ok(keys)
-    } else {
-        Err(Unreadable::Version)
+    match version {
+        0 => Err(Unreadable::Version),
+        1 => Ok(keys),
+        format => Err(Unreadable::Later(format)),
     }
 }
 

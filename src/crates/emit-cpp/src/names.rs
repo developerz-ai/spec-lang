@@ -5,7 +5,7 @@ use spec_lang_emit::marks::is_mark;
 use spec_lang_emit::names::{Unique, distinct, snake, state_names};
 use spec_lang_ir::{HandlerId, ModuleId};
 use spec_lang_lir::program::StateRole;
-use spec_lang_lir::{Body, Field, Info, Lir, Pretend, TypeDef};
+use spec_lang_lir::{Body, Field, Info, Lir, Pretend, TypeDecl, TypeDef};
 use std::collections::BTreeMap;
 
 /// Words a generated identifier may not be: C++ keywords, macros of the C
@@ -240,7 +240,6 @@ const WAITING: &[&str] = &[
     "deliver",
     "direct",
     "do_first",
-    "do_next",
     "drain",
     "drop",
     "due",
@@ -322,6 +321,11 @@ impl Names {
             names.variants.push(variants);
             names.accessors.push(accessors);
         }
+        // What is in a value of a view is named by the type that the value has.
+        for (i, of) in (0..).zip(&lir.types).filter_map(|(i, d)| Some((i, d.view_of?.index()))) {
+            names.fields[i] = names.fields[of].clone();
+            names.variants[i] = names.variants[of].clone();
+        }
         names
     }
 
@@ -345,9 +349,9 @@ impl Names {
         let mut all = Unique::new("");
         under.iter().chain(&spelled).for_each(|n| all.reserve(n.as_str()));
         slots.iter_mut().zip(spelled).for_each(|((slot, _), name)| **slot = name);
-        for (name, d) in self.valid.iter_mut().zip(&lir.types) {
-            if d.info.module == m.id && matches!(d.def, TypeDef::Alias { .. }) {
-                *name = all.take(&format!("valid_{}", snake(&d.info.name)));
+        for ((name, own), d) in self.valid.iter_mut().zip(&self.types).zip(&lir.types) {
+            if d.info.module == m.id && is_another_name(d) {
+                *name = all.take(&format!("valid_{}", snake(own)));
             }
         }
         self.spaces.push(all);
@@ -357,6 +361,11 @@ impl Names {
     pub fn helper(&mut self, m: ModuleId, name: &str) -> String {
         self.spaces[m.index()].take(&ident(&snake(name)))
     }
+}
+
+/// Whether C++ has no type of its own for it: an alias, and a view, which has the values of another and asks more of them.
+pub fn is_another_name(d: &TypeDecl) -> bool {
+    matches!(d.def, TypeDef::Alias { .. }) || d.view_of.is_some()
 }
 
 /// Qualified names as one word each: `a.b_c` and `a.b.c` are two.

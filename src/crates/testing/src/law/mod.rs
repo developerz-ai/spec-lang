@@ -9,6 +9,7 @@ mod runs;
 mod says;
 mod shrink;
 mod start;
+mod survey;
 mod verdict;
 
 use crate::counterexample::Ended;
@@ -38,6 +39,8 @@ use spec_lang_world::parallel::{Merged, RunResult, decide};
 use spec_lang_world::{Record, Rng, Weight, seed_for};
 use start::{Admitted, Begins, admits, began, lawful_world, other_params, sets, with_arguments};
 use std::collections::BTreeSet;
+use std::ops::Range;
+pub use survey::{Asks, Said, Seen, Survey};
 pub(crate) use verdict::claim;
 use verdict::{Break, How, is_open, judge};
 
@@ -107,7 +110,9 @@ fn given(ctx: &mut Ctx<'_>, law: &Law<'_>) -> Result<(), Box<Diag>> {
         Run::Fail(d) | Run::Blocked(d) => Box::new(d),
         Run::Pass { .. } | Run::Refused(..) => Box::new(Diag::unsupported(item.span(), "this `@given`")),
     })?;
-    if let Admitted::No(by) = admits(ctx, law, &it.world, &mut Rng::new(0)).map_err(Box::new)? {
+    if let Admitted::No(by) =
+        admits(ctx, &law.starts_under, Some(law.id), &it.world, &mut Rng::new(0)).map_err(Box::new)?
+    {
         let what = format!("law `{}` is false of the world this `@given` makes", ctx.prog.law(by).info.name);
         let at = ctx.prog.location(ctx.prog.law(by).info.name_span);
         let d = Diag::error("E-WORLD", item.span(), what).with_decl(decl).with_note(format!("the law stands at {at}"));
@@ -173,6 +178,8 @@ pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, counted: &mut Traces) -> Ende
 /// A law, and the traces that it is asked of: the drawn ones, then those with a fault.
 pub(crate) struct OverTraces<'p> {
     law: Law<'p>,
+    /// Which of the rules that the law names its traces call, by their place: timers and listeners run by themselves.
+    called: Vec<usize>,
     /// How many are drawn.
     traces: u32,
     points: Vec<Point>,
@@ -186,10 +193,15 @@ impl<'p> OverTraces<'p> {
             let d = Diag::error("E-TYPE-MISMATCH", info.span, "a law needs a Trace parameter");
             return Err(Box::new(d.with_decl(ctx.prog.qualified(info))));
         };
-        given(ctx, &law)?;
+        // The laws that are asked about a `@given` world are asked with what this one mentions too.
         ctx.study(&law.mentions);
+        given(ctx, &law)?;
         let points = points(ctx, &law);
-        Ok(OverTraces { law, traces: ctx.cfg.traces, points })
+        let called = law.decl.trace().map_or_else(Vec::new, |(_, set)| {
+            let called = laws::called(ctx.prog, set);
+            (0..).zip(&set.rules).filter(|(_, r)| called.contains(r)).map(|(at, _)| at).collect()
+        });
+        Ok(OverTraces { law, called, traces: ctx.cfg.traces, points })
     }
 }
 
@@ -199,6 +211,14 @@ impl<'p> Question<'p> for OverTraces<'p> {
 
     fn size(&self) -> u32 {
         self.traces.saturating_add(u32::try_from(self.points.len()).unwrap_or(u32::MAX))
+    }
+
+    fn goes_on(&self, tally: &mut Traces, more: Range<u32>) -> bool {
+        let is_in_vain = self.called.iter().filter_map(|at| tally.calls.get(*at)).any(Calls::all_refused);
+        if is_in_vain {
+            tally.begun.goes_on(more);
+        }
+        is_in_vain
     }
 
     fn prepare(&self, ctx: &mut Ctx<'p>) {
@@ -229,6 +249,9 @@ impl<'p> Question<'p> for OverTraces<'p> {
             }
         };
         watch.add(if judged.judged == 0 { came.but(watch.text()) } else { came });
+        let run = t.runs.first();
+        run.worlds.last().into_iter().for_each(|world| watch.held(&world.states));
+        run.steps.iter().for_each(|(event, _)| watch.held(&event.args));
         let refused_by = refused_by.into_iter().map(|l| ctx.prog.qualified(&ctx.prog.law(l).info)).collect();
         let tally = Traces { refused_by, begun, ..judged };
         RunResult { tally, failure, record }
@@ -259,7 +282,8 @@ impl<'p> Question<'p> for OverTraces<'p> {
                     Some(point) => {
                         format!("trace {} of {} with a fault ({})", i - cfg.traces, points.len(), point.text())
                     }
-                    None => format!("trace {i} of {}", cfg.traces),
+                    None if i < cfg.traces => format!("trace {i} of {}", cfg.traces),
+                    None => format!("trace {} of those it went on with", i - self.size()),
                 };
                 let how = format!("{of}, seed {} (base seed {})", t.seed, cfg.seed);
                 let from = t.runs.size();
@@ -284,14 +308,29 @@ fn undecided(law: &Law<'_>) -> Diag {
 /// How the check of a law ends on runs that break it: with those, shrunk. `how` says which trace it is, `from` how many
 /// calls it had when it was found.
 fn broken(ctx: &Ctx<'_>, law: &Law<'_>, runs: Runs, others: Others, how: String, from: usize) -> Ended {
-    let Some(first) = judge(ctx, law, &runs.places(), &others) else { return Ended::pass(None) };
+    let Some(first) = judge(ctx, law, &runs.places(), &others) else {
+        return Ended::stopped(two_answers(ctx, law, &how));
+    };
     let (runs, broke) = shrink(ctx, law, runs, &others, first);
     shown(ctx, law, runs, others, &broke, how, from)
 }
 
+/// Of a run that broke the law, and holds when it is made again: nothing is known of the law then, and least of all that
+/// it holds.
+fn two_answers(ctx: &Ctx<'_>, law: &Law<'_>, how: &str) -> Diag {
+    let info = &law.decl.info;
+    let what =
+        format!("law {} is false on {how}, and holds when that is run again, a bug of the interpreter", info.name);
+    Diag::error("E-RUNTIME", law.decl.body.span, what)
+        .with_note("one run has one answer, whatever the program is: please report it with the program")
+        .in_decl(&ctx.prog.qualified(info))
+}
+
 /// How it ends on a run that nobody will read: in a few words, with the run as it was drawn.
 fn as_drawn(ctx: &Ctx<'_>, law: &Law<'_>, runs: Runs, others: Others, how: String, from: usize) -> Ended {
-    let Some(broke) = judge(ctx, law, &runs.places(), &others) else { return Ended::pass(None) };
+    let Some(broke) = judge(ctx, law, &runs.places(), &others) else {
+        return Ended::stopped(two_answers(ctx, law, &how));
+    };
     let info = &law.decl.info;
     let d = Diag::new(Severity::Failure, "F-LAW", format!("law {} is false on {how}", info.name));
     let d = d.with_span(law.decl.body.span).in_decl(&ctx.prog.qualified(info));
@@ -301,7 +340,7 @@ fn as_drawn(ctx: &Ctx<'_>, law: &Law<'_>, runs: Runs, others: Others, how: Strin
 /// How it ends on a run that is as small as it gets, and that `broke` says breaks it.
 fn shown(ctx: &Ctx<'_>, law: &Law<'_>, runs: Runs, others: Others, broke: &Break, how: String, from: usize) -> Ended {
     let mut d = render::counterexample(ctx, law, &runs, &others, broke, from);
-    if let (How::False, Start::Drawn(w)) = (&broke.how, &runs.first().start) {
+    if let Start::Drawn(w) = &runs.first().start {
         d = crate::missing::offer(ctx, law.id, w, d);
     }
     let d = d.in_decl(&ctx.prog.qualified(&law.decl.info)).with_note(how.clone());
@@ -459,6 +498,10 @@ fn stops_sooner(ctx: &Ctx<'_>, law: &Law<'_>, points: &[Point], i: u32) -> Optio
     let (run, d) = shrink_stopped(ctx, law, run, d);
     let halted = run.halted.as_ref()?;
     let d = d.with_note(render::way_to_the_stop(ctx, &run, halted));
+    let d = match &run.start {
+        Start::Drawn(w) => crate::missing::offer(ctx, law.id, w, d),
+        _ => d,
+    };
     let from_a_call = d.code == "E-CLAIM" && matches!(halted.next, Next::Call(_));
     let d = if from_a_call { d.with_note(ANY_VALUE) } else { d };
     Some(d.with_note(at))
@@ -525,19 +568,21 @@ fn first_world(ctx: &Ctx<'_>, law: &Law<'_>, i: u32, rng: &mut Rng) -> Result<(O
     if !law.decl.given.is_empty() || i.is_multiple_of(2) || ctx.cfg.reached_only {
         return Ok((None, Begun::default()));
     }
-    let (drawn, took) = ctx.watched.by.metered(|| lawful_world(ctx, law, rng));
+    let (drawn, took) = ctx.watched.by.metered(|| lawful_world(ctx, &law.starts_under, Some(law.id), rng));
     let drawn = drawn.map_err(|d| d.in_decl(&ctx.prog.qualified(&law.decl.info)))?;
-    let begun = Begun { says: vec![began(ctx, &drawn)], took };
+    let begun = Begun { says: vec![began(ctx, &drawn)], took, ..Begun::default() };
     Ok((Some(drawn), begun))
 }
 
 /// What the traces of a law take from the laws that narrow its starts ([`Traces::begun`]), without a step of any.
-/// `None` where the law says so itself, or a start cannot be drawn.
-pub(crate) fn begun(ctx: &mut Ctx<'_>, l: LawId) -> Option<Begun> {
+/// `more` are the numbers of those it went on with. `None` where the law says so itself, or a start cannot be drawn.
+pub(crate) fn begun(ctx: &mut Ctx<'_>, l: LawId, more: Range<u32>) -> Option<Begun> {
     let (program, prog, cfg) = (ctx.program, ctx.prog, ctx.cfg);
     let law = Law::new(prog, l).filter(|law| law.decl.given.is_empty())?;
     let name = prog.qualified(&law.decl.info);
-    let one = |ctx: &mut Ctx<'_>, i| {
+    let all = cfg.traces.saturating_add(u32::try_from(more.len()).unwrap_or(u32::MAX));
+    let one = |ctx: &mut Ctx<'_>, i: u32| {
+        let i = i.checked_sub(cfg.traces).map_or(i, |on| more.start.saturating_add(on));
         let mut rng = Rng::new(seed_for(cfg.seed, &name, u64::from(i)));
         let (begun, failure) = match first_world(ctx, &law, i, &mut rng) {
             Ok((_, begun)) => (begun, None),
@@ -547,8 +592,8 @@ pub(crate) fn begun(ctx: &mut Ctx<'_>, l: LawId) -> Option<Begun> {
     };
     let together = Together::default();
     let start = || Ctx::watching(program, cfg, &together).studied(&law.mentions);
-    let merged = decide(cfg.traces, cfg.jobs, Failure::weight, start, one);
-    merged.first.is_none().then_some(merged.tally.begun)
+    let merged = decide(all, cfg.jobs, Failure::weight, start, one);
+    merged.first.is_none().then_some(Begun { more, ..merged.tally.begun })
 }
 
 /// What trace number `i` of a law saw.
@@ -567,6 +612,7 @@ pub(crate) fn first_records(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Status;
     use spec_lang_types::Checked;
     use spec_lang_world::Config;
 
@@ -627,6 +673,25 @@ mod tests {
             broke += found.iter().filter(|b| b.as_ref().is_some_and(|(at, _)| *at > 0)).count();
         }
         assert!(held > 300 && broke > 300, "{held} traces held and {broke} broke after a step");
+    }
+
+    /// A run that broke the law is made again to be shown. One that holds then is never a pass.
+    #[test]
+    fn a_law_that_holds_when_it_is_asked_again_is_a_fault_of_the_toolchain() {
+        let p = program("law l(t: Trace[up]) = t.states.all(it.n < 1_000_000);");
+        let law = Law::new(&p.prog, LawId(0)).unwrap();
+        let ctx = Ctx::new(&p, Config::default());
+        for end in [broken, as_drawn] {
+            let mut t = one_trace(&ctx, &law, 0).unwrap();
+            let ended = end(&ctx, &law, t.runs, t.sets.swap_remove(0), "trace 0 of 200".into(), 40);
+            let d = ended.diag.unwrap();
+            assert_eq!((ended.status, d.code), (Status::Fail, "E-RUNTIME"));
+            assert!(
+                d.message.contains("trace 0 of 200") && d.message.contains("a bug of the interpreter"),
+                "{}",
+                d.message
+            );
+        }
     }
 
     /// The laws the form leaves out are left out for a reason.

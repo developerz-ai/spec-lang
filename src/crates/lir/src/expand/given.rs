@@ -28,6 +28,8 @@ pub(super) fn is_joined(lir: &Lir) -> bool {
 struct Before {
     /// The modules with a state that one of them wrote.
     modules: BTreeSet<ModuleId>,
+    /// The devices, by their registers, of which one of them set some.
+    devices: BTreeSet<StateId>,
     /// One of them set the clock.
     clock: bool,
 }
@@ -58,7 +60,10 @@ fn items(m: &mut Making<'_>, replies: &[StateId], made: &mut Made, span: Span, g
         match g {
             Given::Place { place, .. } => {
                 if let PlaceRoot::State(s) = &place.root {
-                    before.modules.insert(m.lir.state(*s).info.module);
+                    match m.lir.state(*s) {
+                        State { role: StateRole::Device, .. } => _ = before.devices.insert(*s),
+                        state => _ = before.modules.insert(state.info.module),
+                    }
                 }
             }
             Given::Do(call) => {
@@ -167,6 +172,21 @@ fn over(m: &mut Making<'_>, at: At, before: &Before, replies: &[StateId]) -> (Ex
     let ledgers = (0..).map(StateId).zip(&o.lir.states).filter(|(_, s)| matches!(s.role, StateRole::Ledger(_)));
     for (s, _) in ledgers.collect::<Vec<_>>() {
         body.extend(owned(&mut o, s, &one, &other));
+    }
+
+    // A device that is not as it was or was told something.
+    for Device { registers, writes, .. } in o.lir.devices.clone() {
+        let both = [registers, writes];
+        let ends = both.map(|s| o.end(s));
+        let with = |of: &dyn Fn(StateId) -> Expr| both.iter().map(|s| of(*s)).zip(ends.iter().cloned()).collect();
+        let began: Vec<(Expr, Expr)> = with(&|s| o.began(s));
+        let clash = o.differ(with(&|s| o.stands(s)));
+        let given = both.iter().map(|s| (o.stands(*s), o.began(*s))).collect();
+        let given = if before.devices.contains(&registers) { at.bool(true) } else { o.differ(given) };
+        let [now, told] = ends.clone();
+        let all = at.prim(Prim::ListConcat, vec![o.stands(writes), told.clone()], told.ty);
+        let changes = vec![o.clash(given), o.write(registers, now), o.write(writes, all)];
+        body.push(at.when(at.logic(Logic::And, o.differ(began), clash), changes));
     }
 
     // The replies that a rule has kept go with what its calls did.

@@ -1,0 +1,32 @@
+// Only a call that is a step of its own can say that it is refused. An entry that is not there is named.
+type Order(cups: Int);
+state orders: Map[Int, Order];
+
+@guard(id in orders else NoOrder)
+rule more(id: Int) -> Int = {
+  orders[id].cups = orders[id].cups + 1;
+  return orders[id].cups;
+}
+
+rule less(id: Int) = {
+  orders[id].cups = orders[id].cups - 1;
+}
+
+test an_entry_that_is_not_there = {
+  assert orders[9].cups == 1; //~ F-TEST
+}
+
+test a_call_in_a_let = {
+  let cups = more(9); //~ F-TEST
+  assert cups == 1;
+}
+
+test a_call_of_its_own = {
+  more(9); //~ F-TEST
+  assert orders.size == 0;
+}
+
+test an_entry_in_the_rule = {
+  less(9); //~ F-TEST
+  assert orders.size == 0;
+}

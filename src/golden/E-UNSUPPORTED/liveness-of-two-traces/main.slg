@@ -1,9 +1,0 @@
-// A law over two traces is asked of both as far as they had come after each call, and nobody watched what comes then.
-state n: Int = 0;
-
-rule up() = {
-  n = n + 1;
-}
-
-law both_arrive(a: Trace[up], b: Trace[up]) =
-  a.eventually(w => w.n > 3) implies b.steps.size >= 0; //~ E-UNSUPPORTED

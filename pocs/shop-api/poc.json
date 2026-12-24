@@ -1,0 +1,9 @@
+{
+  "tools": ["rust", "ruby", "cpp"],
+  "programs": {
+    "rust": "gen/rust/target/release/shop",
+    "bun": "gen/bun/dist/shop",
+    "ruby": "gen/ruby/exe/shop",
+    "cpp": "gen/cpp/build/shop"
+  }
+}

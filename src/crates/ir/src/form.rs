@@ -6,7 +6,6 @@ impl ExprKind {
     pub fn form(&self) -> &'static str {
         match self {
             ExprKind::Num(_) => "a number that is not whole or has a suffix",
-            ExprKind::Quant(..) => "a unit on a number",
             ExprKind::Lit(_) => "a literal with a prefix",
             ExprKind::Generic(_) => "a value parameter of a type",
             ExprKind::TryCall(_) => "`try_call`",

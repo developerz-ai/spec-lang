@@ -8,7 +8,7 @@ lint    ok       0 warnings
            |
         25 |   close(2, id: 1); //~ F-TEST
            |   ^^^^^^^^^^^^^^^^
-           = write `-> fail Name;` if the refusal is expected
+           = write `-> fail Forbidden;` if the refusal is expected
            = `main.close` refused it: `by: owns` of an `@edge` of `Life` does not hold
     FAIL    test     twice                 example
         failure[F-TEST]: this step was refused: fail IllegalMove
@@ -16,7 +16,7 @@ lint    ok       0 warnings
            |
         32 |   close(1, id: 1); //~ F-TEST
            |   ^^^^^^^^^^^^^^^^
-           = write `-> fail Name;` if the refusal is expected
+           = write `-> fail IllegalMove;` if the refusal is expected
            = `Life` has no `@edge(Done -> Done, via: ..)` for `main.close`
     pass    test     one                   example
 mends

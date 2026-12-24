@@ -28,6 +28,11 @@ pub fn concat(a: &Bytes, b: &Bytes) -> Bytes {
     Bytes([a.0.as_slice(), &b.0].concat())
 }
 
+/// The UTF-8 of a text.
+pub fn of_text(t: &str) -> Bytes {
+    Bytes(t.as_bytes().to_vec())
+}
+
 /// Strict UTF-8; anything else fails `NotText`.
 pub fn text(b: &Bytes) -> R<String> {
     String::from_utf8(b.0.clone()).map_err(|_| fail("NotText", Vec::new()))

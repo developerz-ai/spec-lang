@@ -39,12 +39,12 @@ module Spec
 
     # A power that cannot fit is not computed: it could take all the memory there is.
     def pow(a, b)
-      Spec.stop!("E-TYPE-MISMATCH", "`^` with a negative exponent") if b.negative?
+      Spec.stop!("E-CLAIM", "`^` with a negative exponent") if b.negative?
       beyond! if b > MOST_EXPONENT || (b >= BITS && a.abs > 1)
       Spec.int(a**b)
     end
 
-    def abs(a) = a == LEAST ? Spec.stop!("E-TYPE-MISMATCH", "no `abs` of the least Int") : a.abs
+    def abs(a) = a == LEAST ? Spec.stop!("E-RUNTIME", "no `abs` of the least Int") : a.abs
 
     # `/` on Int is an open choice: the program must say how to round.
     def div(_a, _b) = Spec.stop!("E-OPEN", "`/` on Int is an open choice: say how to round")
@@ -64,7 +64,7 @@ module Spec
     def shr(a, b) = natural(a, b) && (a >> b)
 
     def natural(a, b)
-      Spec.stop!("E-TYPE-MISMATCH", "a bit operation on a negative Int") if a.negative? || b.negative?
+      Spec.stop!("E-CLAIM", "a bit operation on a negative Int") if a.negative? || b.negative?
       true
     end
   end
@@ -98,7 +98,7 @@ module Spec
 
     # Pieces between separators, empty ones kept. (String#split drops them and reads " " as any white space.)
     def split(text, separator)
-      Spec.stop!("E-TYPE-ARITY", "`split` takes one non-empty Text") if separator.empty?
+      Spec.stop!("E-CLAIM", "`split` takes one non-empty Text") if separator.empty?
       pieces = []
       from = 0
       while (at = text.index(separator, from))
@@ -110,7 +110,7 @@ module Spec
 
     # Every non-overlapping match, left to right; the new text is taken as it is.
     def replace(text, old, new)
-      Spec.stop!("E-TYPE-ARITY", "`replace` takes two Text, the first not empty") if old.empty?
+      Spec.stop!("E-CLAIM", "`replace` takes two Text, the first not empty") if old.empty?
       text.gsub(old) { new }
     end
 
@@ -139,7 +139,7 @@ module Spec
 
     # A count of items as Array takes it, which is no wider than a machine word.
     def within(list, count)
-      Spec.stop!("E-TYPE-ARITY", "`take` and `drop` take one Int, at least 0") if count.negative?
+      Spec.stop!("E-CLAIM", "`take` and `drop` take one Int, at least 0") if count.negative?
       [count, list.size].min
     end
 
@@ -341,6 +341,8 @@ module Spec
     LIMIT = 10_000_000
 
     module_function
+
+    def size(range) = Spec.int(range.size)
 
     def list(range)
       Spec.stop!("E-RUNTIME", "a range of more than ten million numbers") if range.size - 1 > LIMIT

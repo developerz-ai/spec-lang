@@ -1,6 +1,6 @@
 # 04 Task lifecycle
 
-> **Design.** It runs in the engine as it stands in [program.md](program.md); in every backend, [the port](../../../src/corpus/p04-task-lifecycle/README.md). Workers claim tasks, hold a box while they work, and may die.
+> **Design.** It runs as it stands in [program.md](program.md), and with a little beside it in every backend: [the corpus](../../../src/corpus/p04-task-lifecycle/README.md). Workers claim tasks, hold a box while they work, and may die.
 
 **Why this one.** It is the kind of logic where bugs are found in production: a finished holder that still holds, a task nobody owns, work that never ends.
 

@@ -6,6 +6,7 @@
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
 use spec_lang_ir::{Program, load_sources};
+use spec_lang_syntax::{FileId, parse_file};
 use spec_lang_testing::{Config, Status, run_all};
 use spec_lang_types::{Checked, Typed, infer_and_settle, tenants};
 use spec_lang_world::Rng;
@@ -20,7 +21,7 @@ type Owner = 1..=13;
 
 @tenant(owner)
 type Task(id: Int, owner: Int, n: Int, up: Int, done: Bool);
-type Row(no: No, owner: Owner, n: 0..=3, up: No, done: Bool);
+type Row(no: No, whose: Owner, n: 0..=3, up: No, done: Bool);
 
 state tasks: Map[Int, Task];
 state plain: Int = 0;
@@ -28,7 +29,7 @@ state plain: Int = 0;
 rule fill(rows: List[Row]) = {
   tasks = Map();
   plain = 0;
-  for r in rows { tasks[r.no] = Task(r.no, owner: r.owner, n: r.n, up: r.up, done: r.done); }
+  for r in rows { tasks[r.no] = Task(r.no, owner: OWNER, n: r.n, up: r.up, done: r.done); }
 }
 
 fn owns(who: Int, id: Int) -> Bool = tasks[id].owner == who;
@@ -44,25 +45,85 @@ rule put(id: Int, n: Int) = { tasks[id].n = n; }
 rule add_to(place: mut Int, n: Int) = { place = place + n; }
 fn small(n: Small) -> Int = 1;
 
-test isolated(by: Who, id: No, mine: List[Row], some: List[Row], more: List[Row]) = {
-  let hers = mine.map(r => r.with(owner: OWN));
-  fill(some.map(r => r.with(owner: if r.owner == by then 3 else r.owner)) + hers);
+test isolated(n: Who, id: No, mine: List[Row], some: List[Row], more: List[Row]) = {
+  let by = CALLER;
+  let hers = mine.map(r => r.with(whose: OWN));
+  fill(some.map(r => r.with(whose: if IS_OWN then 3 else r.whose)) + hers);
   let one = match try_call(ask(by, id: id)) { Ok(v) => [v]; Err(_) => []; }
   let left = (tasks.values.filter(it.owner == by), plain);
-  fill(more.map(r => r.with(owner: if r.owner == by then 3 else r.owner)) + hers);
+  fill(more.map(r => r.with(whose: if IS_OWN then 3 else r.whose)) + hers);
   let two = match try_call(ask(by, id: id)) { Ok(v) => [v]; Err(_) => []; }
   assert one == two;
   assert left == (tasks.values.filter(it.owner == by), plain);
 }
 ";
 
-/// The world where a caller is one owner, and the one where they stand for two.
-fn world(of_a_set: bool) -> String {
-    if !of_a_set {
-        return WORLD.replace("OWN", "by");
+/// Whose rows a caller may have.
+#[derive(Clone, Copy, PartialEq)]
+enum Theirs {
+    /// Those that they own.
+    Own,
+    /// Those of two owners, which a `fn` says.
+    Seats,
+    /// Those of their organisation, which a row of another state says.
+    Org,
+}
+
+impl Theirs {
+    fn world(self) -> String {
+        let (caller, own, is_own, owner) = match self {
+            Theirs::Own => ("n", "by", "r.whose == by", "r.whose"),
+            Theirs::Seats => ("n", "if r.done then by + 10 else by", "r.whose in seats_of(by)", "r.whose"),
+            Theirs::Org => ("n * 1s", "n", "people[by].org == \"{r.whose}\"", "\"{r.whose}\""),
+        };
+        let world =
+            WORLD.replace("CALLER", caller).replace("IS_OWN", is_own).replace("OWNER", owner).replace("OWN", own);
+        let world = self.said(&world);
+        match self {
+            Theirs::Own => world,
+            Theirs::Seats => {
+                let of = "fn seats_of(who: Int) -> Set[Int] = Set(who, who + 10);\n\n@tenant(owner, of: seats_of)";
+                world.replace("@tenant(owner)", of)
+            }
+            Theirs::Org => {
+                // What says who calls, what an organisation is called and the key of a task are of three types.
+                let people = "type Person(org: Text);\nstate people: Map[Time, Person] = Map(1s -> Person(\"1\"), 2s -> Person(\"2\"));";
+                let world = world.replace("type Task(id: Int, owner: Int,", "type Task(id: Int, owner: Text,");
+                format!("{}\n{people}\n", world.replace("owner: who,", "owner: people[who].org,"))
+            }
+        }
     }
-    let of = "fn seats_of(who: Int) -> Set[Int] = Set(who, who + 10);\n\n@tenant(owner, of: seats_of)";
-    in_a_set(&WORLD.replace("OWN", "if r.done then by + 10 else by").replace("@tenant(owner)", of))
+
+    /// The rule `text` for this one: who is in no organisation is refused at once.
+    fn asked(self, text: &str) -> String {
+        let first = if self == Theirs::Org { "@guard(by in people else Nobody)\n" } else { "" };
+        format!("{first}{}", self.said(text))
+    }
+
+    /// `text`, which asks of a task whether `by` or `who` owns it, for this one.
+    fn said(self, text: &str) -> String {
+        let of = |who: &str| match self {
+            Theirs::Own => format!(".owner == {who}"),
+            Theirs::Seats => format!(".owner in seats_of({who})"),
+            Theirs::Org => format!(".owner == people[{who}].org"),
+        };
+        let text = text.replace(".owner == who", &of("who")).replace(".owner == by", &of("by"));
+        if self != Theirs::Org {
+            return text;
+        }
+        let text = text.replace(".owner != by", ".owner != people[by].org");
+        text.replace("by: Int", "by: Time").replace("who: Int", "who: Time")
+    }
+}
+
+/// The declarations of `text` in another order.
+fn mixed(text: &str, rng: &mut Rng) -> String {
+    let file = parse_file(FileId(0), text).unwrap();
+    let mut decls: Vec<&str> = file.decls.iter().map(|d| &text[d.span.lo as usize..d.span.hi as usize]).collect();
+    for i in (1..decls.len()).rev() {
+        decls.swap(i, usize::try_from(rng.below(i as u64 + 1)).unwrap());
+    }
+    decls.join("\n")
 }
 
 /// The same, where what stops a run fails.
@@ -71,10 +132,6 @@ fn failing(world: &str) -> String {
     let run = world.replace("fn small(n: Small) -> Int = 1;", small);
     assert!(run.contains(small));
     run
-}
-
-fn in_a_set(text: &str) -> String {
-    text.replace(".owner == who", ".owner in seats_of(who)").replace(".owner == by", ".owner in seats_of(by)")
 }
 
 /// A rule `ask(by, id)`: as it is checked, and as it runs.
@@ -338,23 +395,31 @@ impl Draw {
     }
 }
 
-/// The program of `world` and `rule`, typed.
-fn typed(world: &str, rule: &str) -> (Program, Typed) {
-    let sources = vec![("m".into(), "m.slg".into(), format!("{world}\n{rule}\n"))];
-    let mut p = load_sources(sources).unwrap_or_else(|e| panic!("{rule}\n{}", e.render()));
+/// The program `text`, typed.
+fn typed(text: String) -> (Program, Typed) {
+    let sources = vec![("m".into(), "m.slg".into(), text.clone())];
+    let mut p = load_sources(sources).unwrap_or_else(|e| panic!("{text}\n{}", e.render()));
     let (typed, errors) = infer_and_settle(&mut p);
-    assert!(errors.is_empty(), "{rule}\n{errors:?}");
+    assert!(errors.is_empty(), "{text}\n{errors:?}");
     (p, typed)
 }
 
-/// Whether the check lets the program with this rule through, and what the runs found it to tell of others.
-fn judged(world: &str, rule: &Rule) -> (bool, Option<String>) {
-    let (p, known) = typed(world, &rule.checked);
-    let passes = tenants(&p, &known).is_empty();
-    let (p, known) = typed(&failing(world), &rule.run);
+/// Whether the check lets the program through.
+fn passes(text: String) -> bool {
+    let (p, known) = typed(text);
+    tenants(&p, &known).is_empty()
+}
+
+/// Whether the check lets the program with this rule through in the order it is drawn in and in another, and what the runs
+/// found it to tell of others.
+fn judged(world: &str, rule: &Rule, rng: &mut Rng) -> ([bool; 2], Option<String>) {
+    let checked = format!("{world}\n{}\n", rule.checked);
+    let passes = [passes(mixed(&checked, rng)), passes(checked)];
+    let passes_once = passes.contains(&true);
+    let (p, known) = typed(format!("{}\n{}\n", failing(world), rule.run));
     let program = Checked::new(p, known, Default::default());
-    let runs = if passes { 200 } else { 20 };
-    let check = run_all(&program, Config { runs, verdict_only: !passes, jobs: 1, ..Config::default() });
+    let runs = if passes_once { 200 } else { 20 };
+    let check = run_all(&program, Config { runs, verdict_only: !passes_once, jobs: 1, ..Config::default() });
     let check = check.checks.into_iter().next().unwrap();
     let told = (check.status != Status::Pass).then(|| check.diag.map(|d| d.notes.join("\n")).unwrap_or_default());
     (passes, told)
@@ -365,14 +430,18 @@ fn what_passes_tells_nobody_of_the_rows_of_others() {
     let (mut passed, mut told) = (0, 0);
     for seed in 0..PROGRAMS {
         let draw = Draw { rng: Rng::new(seed), names: 0, rows: Vec::new(), numbers: Vec::new(), keys: Vec::new() };
-        let (mut rule, of_a_set) = ({ draw }.rule(), seed % 4 == 3);
-        if of_a_set {
-            rule = Rule { checked: in_a_set(&rule.checked), run: in_a_set(&rule.run) };
-        }
-        match judged(&world(of_a_set), &rule) {
-            (true, Some(how)) => panic!("seed {seed}: the check lets it through\n{}\n{how}", rule.checked),
-            (true, None) => passed += 1,
-            (false, how) => told += usize::from(how.is_some()),
+        let theirs = [Theirs::Own, Theirs::Own, Theirs::Org, Theirs::Seats][usize::try_from(seed % 4).unwrap()];
+        let Rule { checked, run } = { draw }.rule();
+        let rule = Rule { checked: theirs.asked(&checked), run: theirs.asked(&run) };
+        match judged(&theirs.world(), &rule, &mut Rng::new(seed)) {
+            ([true, _] | [_, true], Some(how)) => {
+                panic!("seed {seed}: the check lets it through\n{}\n{how}", rule.checked)
+            }
+            ([one, other], _) if one != other => {
+                panic!("seed {seed}: the order of the declarations decides whether it passes\n{}", rule.checked)
+            }
+            ([true, _], None) => passed += 1,
+            (_, how) => told += usize::from(how.is_some()),
         }
     }
     // Both sides are looked at: enough gets through, and the runs do find what does not.

@@ -2,6 +2,7 @@
 //! after it; a world read is checked like any other (its states' types, their claims, then every law).
 
 pub mod atomic;
+pub mod journal;
 pub mod json;
 pub mod lock;
 
@@ -23,6 +24,8 @@ pub enum StoreError {
     Contended,
     /// The store cannot be read, or what it holds is not a world.
     Unreadable,
+    /// A later format than this program knows: its number.
+    Later(Int),
     /// The store holds a state the app does not store: another app wrote it, or another version of this one.
     UnknownState(String),
     /// The store lacks a state the app stores.
@@ -46,6 +49,9 @@ impl fmt::Display for StoreError {
         match self {
             StoreError::Contended => f.write_str("Contended"),
             StoreError::Unreadable => f.write_str("unreadable"),
+            StoreError::Later(format) => {
+                write!(f, "format {format}, and this program knows {FORMAT}: build it with a later spec-lang")
+            }
             StoreError::UnknownState(key) => write!(f, "unreadable: unknown state {}", named(key)),
             StoreError::NoState(key) => write!(f, "unreadable: no state {}", named(key)),
             StoreError::OtherVersion { run, task } => {
@@ -81,14 +87,35 @@ impl Store {
     }
 
     /// The lock beside the store, created if missing and never deleted.
-    pub fn lock(&self, exclusive: bool) -> Result<lock::Lock, StoreError> {
+    pub fn lock(&self, exclusive: bool, patience: Duration) -> Result<lock::Lock, StoreError> {
         let mode = if exclusive { lock::Mode::Exclusive } else { lock::Mode::Shared };
-        self.locked(".lock", mode, lock::PATIENCE)
+        self.locked(".lock", mode, patience)
     }
 
     /// The place of whoever sends the lines of what waits: `<path>.out.lock`.
     pub fn sender(&self, patience: Duration) -> Result<lock::Lock, StoreError> {
         self.locked(".out.lock", lock::Mode::Exclusive, patience)
+    }
+
+    /// The place of the process with this number among those that make calls to the outside: `<path>.call.<n>.lock`. `None`
+    /// while one that lives has it.
+    pub fn maker(&self, number: Int) -> Result<Option<lock::Lock>, StoreError> {
+        match self.locked(&format!(".call.{number}.lock"), lock::Mode::Exclusive, Duration::ZERO) {
+            Ok(lock) => Ok(Some(lock)),
+            Err(StoreError::Contended) => Ok(None),
+            Err(why) => Err(why),
+        }
+    }
+
+    /// The lowest number that nobody has, for as long as its lock is held.
+    pub fn new_maker(&self) -> Result<(Int, lock::Lock), StoreError> {
+        let mut number = 1;
+        loop {
+            if let Some(lock) = self.maker(number)? {
+                return Ok((number, lock));
+            }
+            number += 1;
+        }
     }
 
     fn locked(&self, suffix: &str, mode: lock::Mode, patience: Duration) -> Result<lock::Lock, StoreError> {
@@ -125,14 +152,20 @@ pub fn layout(states: &'static [State]) -> Vec<&'static State> {
     values.into_iter().chain(collections).collect()
 }
 
-/// The members of a document of version 1.
+/// The members of a document of the format that this runtime knows.
 pub fn entries(document: &json::Json) -> Result<&json::Members, StoreError> {
     let members = document.members().ok_or(StoreError::Unreadable)?;
-    let version = json::member(members, "version").and_then(|v| json::decode(v, &VERSION));
-    if version == Some(Data::Int(1)) { Ok(members) } else { Err(StoreError::Unreadable) }
+    match json::member(members, "version").and_then(|v| json::decode(v, &VERSION)) {
+        Some(Data::Int(FORMAT)) => Ok(members),
+        Some(Data::Int(later)) if later > FORMAT => Err(StoreError::Later(later)),
+        _ => Err(StoreError::Unreadable),
+    }
 }
 
-static VERSION: Ty = Ty { name: "version", shape: Shape::Int, range: None, admits: |_| true };
+/// The number of the format.
+const FORMAT: Int = 1;
+
+static VERSION: Ty = Ty { name: "version", shape: Shape::Int, range: None, wanted: "", admits: |_| true };
 
 /// Whether an object has these states and no others, beside what is there for the store itself: `own`.
 pub fn named(layout: &[&'static State], members: &json::Members, own: &[&str]) -> Result<(), StoreError> {
@@ -160,10 +193,9 @@ pub fn world_of<P: Program>(app: &App<P>, initial: P::World, states: &Data) -> R
     (app.data_world)(initial, states).filter(lawful::<P>).ok_or(StoreError::Unreadable)
 }
 
-/// `initial` with the states of the store's bytes: exactly `version` (the integer 1) and those the app stores, each of
-/// its type.
+/// `initial` with the states of the store's bytes: exactly `version` and those the app stores, each of its type.
 pub fn load<P: Program>(app: &App<P>, initial: P::World, bytes: &[u8]) -> Result<P::World, StoreError> {
-    let document = json::parse(bytes).ok_or(StoreError::Unreadable)?;
+    let document = json::parse(bytes).map_err(|_| StoreError::Unreadable)?;
     let (layout, members) = (layout(app.states), entries(&document)?);
     named(&layout, members, &["version"])?;
     world_of(app, initial, &values(&layout, members)?)
@@ -183,7 +215,7 @@ pub fn members(out: &mut String, layout: &[&'static State], data: &Data) -> Resu
 
 /// The bytes of a document with these members, each after a comma; one line.
 pub fn document(members: &str) -> Result<Vec<u8>, StoreError> {
-    let out = format!("{{\"version\":1{members}}}\n");
+    let out = format!("{{\"version\":{FORMAT}{members}}}\n");
     if json::is_readable(&out) { Ok(out.into_bytes()) } else { Err(StoreError::Full) }
 }
 
@@ -203,13 +235,20 @@ mod tests {
     use std::path::PathBuf;
     use std::time::Duration;
 
-    static INT: Ty = Ty { name: "Int", shape: Shape::Int, range: None, admits: |_| true };
-    static TIME: Ty = Ty { name: "Time", shape: Shape::Time(|_| None), range: None, admits: |_| true };
-    static TEXT: Ty = Ty { name: "Text", shape: Shape::Text, range: None, admits: |_| true };
-    static ROW: Ty =
-        Ty { name: "Row", shape: Shape::Record(&[("no", &INT), ("t", &TEXT)]), range: None, admits: |_| true };
-    static ROWS: Ty = Ty { name: "Map[Int, Row]", shape: Shape::Map(&INT, &ROW), range: None, admits: |_| true };
-    static WORDS: Ty = Ty { name: "Map[Text, Int]", shape: Shape::Map(&TEXT, &INT), range: None, admits: |_| true };
+    static INT: Ty = Ty { name: "Int", shape: Shape::Int, range: None, wanted: "", admits: |_| true };
+    static TIME: Ty = Ty { name: "Time", shape: Shape::Time(|_| None), range: None, wanted: "", admits: |_| true };
+    static TEXT: Ty = Ty { name: "Text", shape: Shape::Text, range: None, wanted: "", admits: |_| true };
+    static ROW: Ty = Ty {
+        name: "Row",
+        shape: Shape::Record(&[("no", &INT), ("t", &TEXT)]),
+        range: None,
+        wanted: "",
+        admits: |_| true,
+    };
+    static ROWS: Ty =
+        Ty { name: "Map[Int, Row]", shape: Shape::Map(&INT, &ROW), range: None, wanted: "", admits: |_| true };
+    static WORDS: Ty =
+        Ty { name: "Map[Text, Int]", shape: Shape::Map(&TEXT, &INT), range: None, wanted: "", admits: |_| true };
 
     /// A directory of this test's own, removed when it ends.
     struct Dir(PathBuf);
@@ -229,7 +268,7 @@ mod tests {
     }
 
     fn read(text: &str, ty: &'static Ty) -> Option<Data> {
-        let document = parse(format!("{{\"x\":{text}}}").as_bytes())?;
+        let document = parse(format!("{{\"x\":{text}}}").as_bytes()).ok()?;
         decode(member(document.members()?, "x")?, ty)
     }
 

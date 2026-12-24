@@ -289,6 +289,9 @@ impl Program for Counter {
     fn random_event(&mut self, _: &mut Draw<'_, Self>, _: usize) -> R<Int> {
         Ok(0)
     }
+    fn rule_of(_: &Int) -> usize {
+        0
+    }
     fn call(&mut self, event: &Int) -> R<Result<Int, Failure>> {
         settle(add(self, *event))
     }

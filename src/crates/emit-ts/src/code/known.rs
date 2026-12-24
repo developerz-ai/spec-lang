@@ -5,20 +5,21 @@
 //!
 //! What is recorded may be more than TypeScript knows, never less: the price is a cast it did not need.
 
-use super::pattern::is_tested;
 use super::{Code, prec};
 use crate::names::string_literal;
 use spec_lang_emit::Text;
 use spec_lang_ir::TypeId;
-use spec_lang_lir::node::{Expr, ExprKind, Logic, Pat, PatStep};
-use spec_lang_lir::{LTy, Prim};
+use spec_lang_lir::node::{Expr, ExprKind, Logic, Pat, PatStep, PlaceRoot, Stmt, StmtKind};
+use spec_lang_lir::{LTy, Lir, Prim, TypeDef, walk};
 
-/// `subject` is the literal `value`, or is not.
+/// `subject` is one of the literals `values`, or none of them.
 #[derive(Clone, Debug)]
 pub(super) struct Known {
     subject: String,
-    value: String,
+    values: Vec<String>,
     is: bool,
+    /// In how many functions, one in the other, that was asked.
+    functions: usize,
 }
 
 impl Code<'_, '_, '_> {
@@ -28,6 +29,38 @@ impl Code<'_, '_, '_> {
             c.assume(cond, holds);
             f(c)
         })
+    }
+
+    /// What decides which way control goes. Behind the literal `true` or `false` TypeScript sees code that never runs, and
+    /// knows no type of what is read there; a program may write one, and one that its value does not show it takes.
+    pub fn condition(&mut self, cond: &Expr) -> Text {
+        veiled(self.expr(cond))
+    }
+
+    /// `f` prints the body of a loop. In one TypeScript goes round in circles to find the type of a `const` that reads
+    /// what the loop gives a new value, where that is of a union type: there the type is written.
+    pub(super) fn in_loop(&mut self, body: &[Stmt], f: impl FnOnce(&mut Self)) {
+        let outer = self.turning.len();
+        let (lir, from_outside) = (self.out.plan.lir, walk::locals(body).written);
+        walk::stmts(body, &mut |s| {
+            let (StmtKind::Assign { place, .. }, span) = (&s.kind, s.span) else { return };
+            if !place.path.is_empty() || !is_union(lir, &place.ty) {
+                return;
+            }
+            let read = match &place.root {
+                PlaceRoot::State(s) => Some(format!("{}.{}", self.world(span), self.out.plan.state(*s))),
+                PlaceRoot::Local(n) if from_outside.contains(n) => self.locals.lookup(n).map(|l| l.text.clone()),
+                PlaceRoot::Local(_) => None,
+            };
+            self.turning.extend(read);
+        });
+        f(self);
+        self.turning.truncate(outer);
+    }
+
+    /// Whether `value` reads what a loop around it gives a new value.
+    pub(super) fn is_circular(&self, value: &str) -> bool {
+        self.turning.iter().any(|place| reads(value, place))
     }
 
     /// What `f` prints learns nothing that holds after it.
@@ -57,17 +90,28 @@ impl Code<'_, '_, '_> {
             ExprKind::Compare { first, links } => {
                 if let [(op @ (Prim::Eq | Prim::Ne), second)] = links.as_slice() {
                     let is = (*op == Prim::Eq) == holds;
+                    // `(x.kind === "Ok") === false` says as much as `x.kind !== "Ok"`.
+                    for (cond, value) in [(&**first, second), (second, &**first)] {
+                        if let ExprKind::Bool(b) = value.kind {
+                            self.assume(cond, b == is);
+                        }
+                    }
                     self.assume_equal(first, second, is);
                     self.assume_equal(second, first, is);
                 }
             }
-            ExprKind::Is { value, pat } if is_read(value) && is_tested(pat) => {
+            ExprKind::Is { value, pat } if is_read(value) && !pat.takes_all() => {
                 let subject = self.expr(value).s;
                 self.assume_pattern(&subject, pat, holds);
             }
             _ if cond.ty == LTy::Bool && is_read(cond) => {
                 let subject = self.expr(cond).s;
                 self.learn(subject, holds.to_string(), true);
+                if let ExprKind::Local(name) = &cond.kind
+                    && let Some((_, said)) = self.conditions.iter().rfind(|(of, _)| of == name).cloned()
+                {
+                    self.assume(&said, holds);
+                }
             }
             _ => {}
         }
@@ -120,7 +164,25 @@ impl Code<'_, '_, '_> {
     }
 
     pub(super) fn learn(&mut self, subject: String, value: String, is: bool) {
-        self.known.push(Known { subject, value, is });
+        self.known.push(Known { subject, values: vec![value], is, functions: self.functions });
+    }
+
+    /// `subject` is a `const` that holds what `value` chooses: where each of those is a literal, TypeScript knows that it is
+    /// one of them.
+    pub(super) fn learn_choice(&mut self, subject: String, value: &Expr) {
+        let mut chosen = Vec::new();
+        if is_choice_of_literals(value, &mut chosen) {
+            let values = chosen.into_iter().map(|e| self.expr(e).s).collect();
+            self.known.push(Known { subject, values, is: true, functions: self.functions });
+        }
+    }
+
+    /// `f` prints what a function does that somebody else calls.
+    pub(super) fn called_later<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        self.functions += 1;
+        let made = f(self);
+        self.functions -= 1;
+        made
     }
 
     /// A statement gave `root` a new value.
@@ -130,13 +192,18 @@ impl Code<'_, '_, '_> {
 
     /// Whether TypeScript may know that `subject` is not `value`.
     pub(super) fn is_excluded(&self, subject: &str, value: &str) -> bool {
-        self.known.iter().any(|k| k.subject == subject && k.is != (k.value == value))
+        self.known.iter().any(|k| k.subject == subject && k.is != k.values.iter().any(|v| v == value))
     }
 
-    /// Whether TypeScript knows that `subject` is of that variant, so that a field of it alone can be read.
+    /// Whether TypeScript knows that `subject` is of that variant, so that a field of it alone can be read. In a function
+    /// that is called later it has forgotten what a part of a value is, `held.more`, and still knows it of a name.
     pub(super) fn is_of_kind(&self, subject: &str, ty: TypeId, tag: u32) -> bool {
         let kind = string_literal(super::expr::variant_name(self.out.plan.lir, ty, tag));
-        self.known.iter().any(|k| k.is && k.value == kind && k.subject.strip_suffix(".kind") == Some(subject))
+        let is_part = subject.contains(['.', '[']);
+        self.known.iter().any(|k| {
+            let is_kept = !is_part || k.functions == self.functions;
+            k.is && is_kept && k.values == [kind.as_str()] && k.subject.strip_suffix(".kind") == Some(subject)
+        })
     }
 
     /// Whether anything is known of `subject` or a part of it.
@@ -155,10 +222,10 @@ impl Code<'_, '_, '_> {
         if is_excluded { self.widened(&subject, ty) } else { subject }
     }
 
-    /// The value of `e`, to be matched against patterns: as its whole type where TypeScript knows more.
+    /// The value of `e`, to be matched against patterns: as its whole type where TypeScript knows more, as of a literal.
     pub(super) fn unknown(&mut self, e: &Expr) -> Text {
         let text = self.expr(e);
-        if self.is_narrowed(&text.s) { self.widened(&text, &e.ty) } else { text }
+        if is_literal(e) || self.is_narrowed(&text.s) { self.widened(&text, &e.ty) } else { text }
     }
 
     /// `subject as T`: nothing is known of it.
@@ -167,16 +234,61 @@ impl Code<'_, '_, '_> {
     }
 }
 
+/// A type of which TypeScript may know more where a value of it is read: `boolean` is a union too.
+fn is_union(lir: &Lir, ty: &LTy) -> bool {
+    match ty {
+        LTy::Bool | LTy::Option(_) => true,
+        LTy::Named(id) => matches!(lir.ty(*id).def, TypeDef::Sum { .. }),
+        _ => false,
+    }
+}
+
+/// Whether `text` has `place` somewhere in it, by itself: `w.on` is not in `w.once`.
+fn reads(text: &str, place: &str) -> bool {
+    let is_name = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+    let (before, after) = (|c: char| is_name(c) || c == '.', is_name);
+    text.match_indices(place)
+        .any(|(at, _)| !text[..at].ends_with(before) && !text[at + place.len()..].starts_with(after))
+}
+
 /// Whether `text` reads `root` or a part of it.
 fn is_part(text: &str, root: &str) -> bool {
     text.strip_prefix(root).is_some_and(|rest| rest.is_empty() || rest.starts_with(['.', '[']))
 }
 
-/// A literal that is a type of its own.
+/// A condition as [`Code::condition`] prints it.
+pub(super) fn veiled(cond: Text) -> Text {
+    if matches!(cond.s.as_str(), "true" | "false") {
+        return Text::new(format!("{} as boolean", cond.s), prec::AS);
+    }
+    cond
+}
+
+/// Whether `e` chooses between literals, all of them in `chosen`. `boolean` has no others than its two.
+fn is_choice_of_literals<'e>(e: &'e Expr, chosen: &mut Vec<&'e Expr>) -> bool {
+    match &e.kind {
+        ExprKind::Bool(_) => false,
+        ExprKind::If { then, els, .. } => is_choice_of_literals(then, chosen) && is_choice_of_literals(els, chosen),
+        ExprKind::Match { arms, .. } => arms.iter().all(|arm| is_choice_of_literals(&arm.value, chosen)),
+        _ => {
+            chosen.push(e);
+            is_literal(e)
+        }
+    }
+}
+
+/// A literal that is a type of its own, as the negative of a number is. `-0.0` is `0.0` here and another number there.
 pub(super) fn is_literal(e: &Expr) -> bool {
     match &e.kind {
         ExprKind::Int(_) | ExprKind::Text(_) | ExprKind::Bool(_) => true,
         ExprKind::Float(x) => x.get().is_finite(),
+        ExprKind::Prim { op: Prim::IntNeg | Prim::FloatNeg, args, .. } => args.iter().all(|x| match &x.kind {
+            ExprKind::Int(_) => true,
+            ExprKind::Float(x) => x.get().is_finite() && x.get() != 0.0,
+            _ => false,
+        }),
+        // `2u8.int`: the same text.
+        ExprKind::Cast(x) => is_literal(x),
         _ => false,
     }
 }
@@ -186,6 +298,9 @@ pub(super) fn is_read(e: &Expr) -> bool {
     match &e.kind {
         ExprKind::Local(_) | ExprKind::State(_) | ExprKind::Const(_) => true,
         ExprKind::Field { recv, .. } | ExprKind::WorldState { recv, .. } => is_read(recv),
+        ExprKind::Prim { op: Prim::StepBefore | Prim::StepAfter | Prim::StepReply, args, .. } => {
+            args.iter().all(is_read)
+        }
         _ => false,
     }
 }

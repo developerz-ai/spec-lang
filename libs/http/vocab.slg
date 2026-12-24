@@ -1,13 +1,47 @@
-// http: what somebody outside may ask for over the web, and what a task asks of another machine.
+// http: what somebody outside may ask for over the web, who they are, and what a task asks of another machine.
 
-@why("where it is asked for, from the first slash on: \"/orders/pay\"")
-pub type Path = Text where self.starts_with("/");
+use cli.bin;
+use cli.store;
+
+@why("where it is asked for, from the first slash on: \"/orders/\{id}\"; what stands in braces is a parameter")
+pub type Path = Text
+  where self.starts_with("/")
+    and not [" ", "?", "#", "%", "\\", "//"].any(self.contains(it))
+    and not self.split("/").any(it in [".", ".."]);
 
 @uses(http.call)
 handler http {
-  @why("sent to this path by somebody outside; what the rule takes is what they sent, and `by` is who they are")
-  @allows(on)
+  @why("a question: the parameters that the path does not name stand in the query string, and `by` is who asks")
+  @allows(on, fn)
+  note get(path: Path);
+
+  @why("sent to this path by somebody outside; what the rule takes is the path's and the body's, and `by` is who they are")
+  @allows(on, rule)
   note post(path: Path);
+
+  @why("put there by somebody outside, as `post`")
+  @allows(on, rule)
+  note put(path: Path);
+
+  @why("changed there by somebody outside, as `post`")
+  @allows(on, rule)
+  note patch(path: Path);
+
+  @why("taken away there by somebody outside; the parameters that the path does not name stand in the query string")
+  @allows(on, rule)
+  note delete(path: Path);
+
+  @why("asked who a caller is, by the key they send: `Authorization: Bearer <key>`")
+  @allows(on, fn)
+  note bearer();
+
+  @why("asked who a caller is, by the value of this cookie")
+  @allows(on, fn)
+  note cookie(name: Text);
+
+  @why("asked who a caller is, by this header, which whoever stands before the server has to set")
+  @allows(on, fn)
+  note header(name: Text);
 
   @why("a request leaves for another machine")
   @uses(http.call)
@@ -25,3 +59,6 @@ handler http {
   @why("what each machine answers from here on")
   test reply(status: Status, body: Text = "");
 }
+
+@why("`rules` do what is sent; `queries` answer what is asked; `callers` say who somebody is, the first whose key is there")
+app Http(queries: [fn] = [], callers: [fn] = []);

@@ -36,7 +36,7 @@ Watched watch(Waiting& ctx, const std::optional<Int>& longest, const std::vector
     const Due next = due.front();
     seen.end = next.at;
     if (longest && (next.at - began).n > *longest) break;
-    ctx.do_next(due);
+    ctx.comes_due(next);
     if (changed() || next.kind != Due::Kind::timer || !ctx.ready().empty()) {
       idle.clear();
     } else if (std::ranges::find(idle, next.what) == idle.end()) {

@@ -83,7 +83,7 @@ pub fn a_held_jump_peaks_at_380(m: &mut Machine) -> R<()> {
         .list()?
     {
         crate::hop::world::step(m, jump()?)?;
-        top = top.max(m.world.player.at.y);
+        top = top.max(Int::from(m.world.player.at.y));
     }
     rt::assert(top == 380)?;
     rt::assert(m.world.player.grounded)?;
@@ -106,7 +106,7 @@ pub fn a_short_hop_peaks_at_94(m: &mut Machine) -> R<()> {
         .list()?
     {
         crate::hop::world::step(m, rest()?)?;
-        top = top.max(m.world.player.at.y);
+        top = top.max(Int::from(m.world.player.at.y));
     }
     rt::assert(top == 94)?;
     Ok(())
@@ -184,7 +184,7 @@ pub fn a_ceiling_stops_a_jump(m: &mut Machine) -> R<()> {
         .list()?
     {
         crate::hop::world::step(m, jump()?)?;
-        top = top.max(m.world.player.at.y);
+        top = top.max(Int::from(m.world.player.at.y));
     }
     rt::assert(top == 208)?;
     Ok(())

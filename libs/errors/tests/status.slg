@@ -30,15 +30,15 @@ test each_site = {
   climb(LIMIT + 1) -> fail Both;
   write(0) -> fail Written;
   write(LIMIT + 1) -> fail Broken(LIMIT + 1);
-  assert [Refused.status, Broken.status, Both.status, Written.status] == [409, 500, 409, 422];
+  assert [Refused.status, Broken.status, Both.status, Written.status] == [409, 409, 409, 422];
 }
 
-@why("the first of access, guard and the rest that applies wins, whatever else raises the error")
+@why("an `@access` wins, whatever else raises the error")
 test the_default = {
   assert errors.status_of(Set("access")) == 404 and errors.status_of(Set("access", "guard")) == 404;
   assert errors.status_of(Set("fail", "access")) == 404;
   assert errors.status_of(Set("guard", "fail")) == 409;
-  assert errors.status_of(Set("fail")) == 500 and errors.status_of(Set()) == 500;
+  assert errors.status_of(Set("fail")) == 409 and errors.status_of(Set()) == 409;
 }
 
 @why("a cause and a fix are functions of the data")

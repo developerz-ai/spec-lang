@@ -26,11 +26,24 @@ pub enum Data {
     Some(Box<Data>),
     None,
     Range(Range),
-    /// A value with no data form: a function, what a step of a task gave.
+    /// A value with no data form: a function.
     Opaque,
 }
 
 impl Data {
+    /// A record's or variant's field number `at`, which has this name; or the one that has it, where they stand in another
+    /// order.
+    pub fn field_at(&self, at: usize, name: &str) -> Option<&Data> {
+        match self {
+            Data::Record(fs) | Data::Variant(_, fs) => match fs.get(at) {
+                // A name is most often the same text in the same place.
+                Some((n, d)) if std::ptr::eq(*n, name) || *n == name => Some(d),
+                _ => self.field(name),
+            },
+            _ => None,
+        }
+    }
+
     /// A record's or variant's field by name.
     pub fn field(&self, name: &str) -> Option<&Data> {
         match self {
@@ -196,12 +209,20 @@ tuple!(A 0, B 1, C 2);
 tuple!(A 0, B 1, C 2, D 3);
 tuple!(A 0, B 1, C 2, D 3, E 4);
 tuple!(A 0, B 1, C 2, D 3, E 4, F 5);
+tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6);
+tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7);
+tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8);
+tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9);
+tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10);
+tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10, L 11);
 
 /// A declared type as data: its name as the program writes it, its shape, and whether a value is of it
 /// (ranges and `where` claims included).
 #[derive(Debug)]
 pub struct Ty {
     pub name: &'static str,
+    /// For whoever has to send a value of it, its aliases taken apart: `Text where self.size > 0`, `Open | Paid`.
+    pub wanted: &'static str,
     pub shape: Shape,
     /// The least and greatest value of a range type.
     pub range: Option<(Int, Int)>,
@@ -226,8 +247,27 @@ pub enum Shape {
     Record(&'static [(&'static str, &'static Ty)]),
     /// Variants: name and fields.
     Sum(&'static [(&'static str, &'static [(&'static str, &'static Ty)])]),
-    /// No data form: functions, events, traces, what a step of a task gave.
+    /// What the steps of a run gave, by their places, a `Data::Map`. An entry is a `Data::Variant` by the name of its site,
+    /// `""` for the beginning of a block, with one field: `ok`, `fails` or `began`.
+    Journal(&'static Journal),
+    /// No data form: functions, events, traces.
     Opaque,
+}
+
+/// What the entries of a journal are read by.
+#[derive(Debug)]
+pub struct Journal {
+    /// `parcels.bring#2`, and of which type a value is that it gives.
+    pub sites: &'static [(&'static str, &'static Ty)],
+    pub errors: &'static [ErrorData],
+}
+
+/// The data of an error, by names when it is declared with a record, else by places.
+#[derive(Debug)]
+pub struct ErrorData {
+    pub name: &'static str,
+    pub is_named: bool,
+    pub fields: &'static [(&'static str, &'static Ty)],
 }
 
 /// Whether a value of `T` decodes from `d` and passes `check`.

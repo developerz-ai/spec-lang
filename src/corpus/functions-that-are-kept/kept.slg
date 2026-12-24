@@ -1,0 +1,148 @@
+// functions-that-are-kept pins: a function is a value like any other. Kept in a list, an option or a tuple, or given back
+// by a call that it was handed to, it has what its locals were when it was made, also when they are gone.
+
+fn twice(f: Int -> Int) -> (Int -> Int) = x => f(f(x));
+fn held(f: Int -> Int) -> Option[Int -> Int] = Some(f);
+
+fn adds(n: Int) -> (Int -> Int) = {
+  let m = n * 10;
+  return twice(x => x + m);
+}
+
+test in_what_a_call_gives = {
+  assert (adds(1)(5), adds(2)(5)) == (25, 45);
+}
+
+// In an answer of a handler it has what the handler was told.
+@uses(scale.read)
+handler scale {
+  @uses(scale.read)
+  fn twice_by(n: Int) -> Int;
+
+  @uses(scale.read)
+  fn told(ns: List[Int]) -> List[Text];
+}
+
+handler Told(by: Int, name: Text = "{by} is what this handler was told, a long text") = {
+  scale.twice_by(n) -> twice(x => x * by + 1)(n);
+  scale.told(ns) -> ns.map(n => (x => "{n * by + x}: {name}")).map(f => f(1));
+}
+
+@given(Told(3))
+test in_an_answer_of_a_handler = {
+  let name = "3 is what this handler was told, a long text";
+  assert (scale.twice_by(2), scale.told([1, 2])) == (22, ["4: {name}", "7: {name}"]);
+}
+
+fn squares() -> List[Int -> Int] = {
+  var fs: List[Int -> Int] = [];
+  for n in 1..=3 {
+    let m = n * n;
+    fs.push(x => x + m);
+  }
+  return fs;
+}
+
+test in_a_list_that_grows = {
+  assert squares().map(it(0)) == [1, 4, 9];
+  assert squares().fold(0, (n, f) => f(n)) == 14;
+}
+
+fn named(n: Int) -> (Text, Int -> Int) = {
+  let m = n + 1;
+  return ("add {m}", x => x + m);
+}
+
+fn told(n: Int) -> Text = match named(n) {
+  (name, by) => "{name}: {by(1)}";
+}
+
+test in_a_tuple = {
+  assert (told(4), told(9)) == ("add 5: 6", "add 10: 11");
+}
+
+fn times(n: Int) -> Option[Int -> Int] = {
+  let m = n * 2;
+  return Some(x => x * m);
+}
+
+fn lent(n: Int) -> Option[Int -> Int] = {
+  let m = n * 3;
+  return held(x => x * m);
+}
+
+test in_an_option = {
+  assert ((times(3) else (x => 0))(7), (lent(3) else (x => 0))(7)) == (42, 63);
+}
+
+fn chain(ns: List[Int]) -> (Int -> Int) = {
+  let start = x => x;
+  return ns.fold(start, (f, n) => (x => f(x) * 2 + n));
+}
+
+test one_made_of_another = {
+  assert chain([1, 2, 3])(10) == 91;
+}
+
+fn makers(ns: List[Int]) -> List[Int -> Int] = ns.map(n => (x => x * n));
+
+test one_for_each = {
+  assert makers([2, 3]).map(it(5)) == [10, 15];
+  assert [1, 2].flat_map(n => [x => x + n, x => x - n]).map(it(0)) == [1, -1, 2, -2];
+}
+
+fn picked(b: Bool, n: Int) -> (Int -> Int) = if b then (x => x + n) else (x => x - n);
+fn first_of(fs: List[Int -> Int]) -> (Int -> Int) = fs.first else (x => x + 100);
+
+test one_of_two = {
+  assert (picked(true, 3)(1), picked(false, 3)(1)) == (4, -2);
+  assert (first_of([])(1), first_of([x => x])(1)) == (101, 1);
+}
+
+test by_a_name = {
+  let f = x => x + 1;
+  assert (Some(f) else (x => x))(1) == 2;
+  assert [f, x => x * 3].map(it(2)) == [3, 6];
+  assert [f].fold(f, (a, b) => (x => a(b(x))))(0) == 2;
+}
+
+fn with_all(xs: List[Int], sep: Text) -> List[Int -> Text] = {
+  var fs: List[Int -> Text] = [];
+  for x in xs {
+    let more = xs + [x * 10];
+    let long = "{sep} a text that is too long to be kept in place";
+    fs.push(n => "{more.size + n} {more.last else 0} {long}");
+  }
+  return fs;
+}
+
+test with_a_text_and_a_list = {
+  let ends = "is a text that is too long to be kept in place";
+  assert with_all([1, 2], sep: "is").map(it(4)) == ["7 10 {ends}", "7 20 {ends}"];
+}
+
+fn asked(n: Int) -> Option[Int -> Text] = {
+  let long = "{n} is what this one was made with, at its time";
+  return if n > 0 then Some(x => "{x}: {long}") else none;
+}
+
+test in_an_option_or_none = {
+  assert (asked(3) else (x => ""))(7) == "7: 3 is what this one was made with, at its time";
+  assert asked(0).is(none);
+}
+
+// Beside a number whose ends are asked about when it is given back.
+fn limit(n: Int) -> (Int -> Bool, 1..=9) = {
+  return (x => x < n, n);
+}
+
+fn is_below(x: Int, by: (Int -> Bool, 1..=9)) -> Bool = match by {
+  (asks, _) => asks(x);
+}
+
+fn limits(ns: List[Int]) -> List[(Int -> Bool, 1..=9)] = ns.map(n => (x => x < n, n));
+
+test beside_a_number_with_ends = {
+  assert is_below(3, by: limit(4)) and not is_below(4, by: limit(4));
+  assert limits([2, 5]).map(by => is_below(3, by: by)) == [false, true];
+}

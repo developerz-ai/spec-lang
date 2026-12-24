@@ -61,7 +61,7 @@ fn a_fn_cannot_write_the_world_and_a_foreign_one_states_only_world_effects() {
     let p = program("@uses(screen.write)\nfn draw(x: Int) -> Int = foreign c \"raylib#DrawText\";\n");
     assert_eq!(codes(p), ["E-EFFECT-KIND"]);
     let p = program("state n: Int = 0;\n@uses(n.write)\nrule set(x: Int) = foreign c \"lib#set\";\n");
-    assert_eq!(codes(p), ["E-UNSUPPORTED"]);
+    assert_eq!(codes(p), ["E-EFFECT-KIND"]);
 }
 
 #[test]

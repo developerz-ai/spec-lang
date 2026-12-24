@@ -1,0 +1,153 @@
+// A printed program need not copy a list that is only looked at, nor keep a small number wide. Nobody may see that: a loop
+// goes over the list as it was when the loop began, what a filter picked stays what it was, and a sum is exact.
+
+const far: Int = 9223372036854775807;
+
+type Row(no: 0..=99, name: Text, at: -far..=far = 0);
+type Table(rows: List[Row], limit: 0..=99 = 50);
+
+state table: Table = Table([]);
+state seen: List[Int];
+
+fn row(no: 0..=99) -> Row = Row(no, name: "r{no}");
+fn three() -> List[Row] = [row(1), row(2), row(3)];
+
+rule add(no: 0..=99) = {
+  table.rows.push(row(no));
+}
+
+@guard(no < 90 else Late)
+rule add_then_stop(no: 0..=99) = {
+  add(no);
+  if no > 80 { fail Late; }
+}
+
+// ---- a loop over a state's list ----
+
+rule double() = {
+  for r in table.rows {
+    table.rows.push(Row(r.no + 10, name: r.name));
+    seen.push(table.rows.size);
+  }
+}
+
+rule double_by_another() = {
+  for r in table.rows { add(r.no + 10); }
+}
+
+rule note(limit: Int) = {
+  for r in table.rows {
+    if r.no > limit { return; }
+    for other in table.rows {
+      if other.no < r.no { seen.push(r.no * 10 + other.no); }
+    }
+  }
+}
+
+rule try_each() = {
+  for r in table.rows {
+    let got = try_call(add_then_stop(r.no + 80));
+    if got.is(Err(_)) { seen.push(r.no); }
+  }
+}
+
+rule fill() = {
+  table = Table(three());
+}
+
+test a_loop_that_adds_ends = {
+  fill();
+  double();
+  assert table.rows.map(it.no) == [1, 2, 3, 11, 12, 13] and seen == [4, 5, 6];
+  double_by_another();
+  assert table.rows.size == 12 and table.rows.last.no == 23;
+}
+
+test a_loop_in_a_loop = {
+  fill();
+  note(2);
+  assert seen == [21];
+  note(9);
+  assert seen == [21, 21, 31, 32];
+}
+
+test what_is_undone_was_not_there = {
+  fill();
+  try_each();
+  assert seen == [1, 2, 3] and table.rows == three();
+}
+
+// ---- what a filter picks ----
+
+fn picked(from: List[Row], under: Int) -> (List[Text], Int, Int) = {
+  var rows = from;
+  let low = rows.filter(it.no < under);
+  rows = rows.map(r => r.with(no: 9));
+  rows.push(row(0));
+  var sum = 0;
+  for r in low { sum = sum + r.no; }
+  return (low.map(it.name), sum, rows.filter(it.no == 9).size);
+}
+
+fn picked_twice(rows: List[Row]) -> List[Row] = {
+  let some = rows.filter(it.no > 1);
+  let fewer = some.filter(it.name != "r2");
+  assert some.size > fewer.size;
+  let last = fewer.filter(it.no == 3);
+  return last + rows.filter(it.no == 1);
+}
+
+fn least(rows: List[Row], over: Int) -> Int = rows.filter(it.no > over).map(it.no).min() else -1;
+
+rule told() -> List[Int] = {
+  let low = table.rows.filter(it.no <= table.limit);
+  table.rows = [];
+  return low.map(it.no);
+}
+
+test what_was_picked_stays = {
+  assert picked(three(), under: 3) == (["r1", "r2"], 3, 3);
+  assert picked([], under: 3) == ([], 0, 0);
+  assert picked_twice(three()) == [row(3), row(1)];
+  assert (least(three(), over: 1), least(three(), over: 3)) == (2, -1);
+  fill();
+  told() -> [1, 2, 3];
+  assert table.rows == [];
+}
+
+// ---- small numbers ----
+
+fn spread(a: Row, b: Row) -> Int = (b.at - a.at) * 2;
+
+fn placed(r: Row) -> Text = match r {
+  Row(0, _, at) => "first at {at}";
+  Row(2, name, 0) => "still {name}";
+  _ => "{(r.no, r.at)}";
+}
+
+rule move(to: Int) = {
+  for i in 0..<table.rows.size { table.rows[i].at = to + table.rows[i].no; }
+}
+
+test numbers_are_exact = {
+  let low = row(1).with(at: -far);
+  let high = row(2).with(at: far);
+  assert spread(low, b: high) == far * 4 and spread(high, b: low) == -far * 4;
+  assert [high, low].sort() == [low, high] and low.at < high.at and high.at + 1 > far;
+  assert "{high}" == "Row(2, name: \"r2\", at: 9223372036854775807)";
+  assert (placed(row(0)), placed(row(2)), placed(high.with(no: 7)))
+    == ("first at 0", "still r2", "(7, 9223372036854775807)");
+}
+
+// It fails: the third row would lie past the end.
+test a_number_past_the_end = {
+  fill();
+  move(far - 2);
+  assert table.rows.size == 3;
+}
+
+test a_number_at_the_end_is_kept = {
+  fill();
+  move(far - 3);
+  assert table.rows.map(it.at) == [far - 2, far - 1, far];
+}

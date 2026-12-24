@@ -7,7 +7,7 @@
 use super::{Broken, LED, Step, Stretch, fewest};
 use crate::Loaded;
 use spec_lang_diag::Diag;
-use spec_lang_engine::{Event, Value, World};
+use spec_lang_engine::{Event, Interp, Value, World};
 use spec_lang_ir::laws::{called, start_rules};
 use spec_lang_ir::{LawId, Program};
 use spec_lang_testing::{
@@ -37,11 +37,13 @@ pub(super) struct Asked {
 pub(super) fn ask<'p>(
     loaded: &'p Loaded<Checked>,
     sampler: &Sampler<'p>,
+    fresh: Interp<'p>,
     stretches: &[Stretch],
     config: Config,
 ) -> Asked {
     let p = &loaded.program.prog;
-    let mut asker = Asker { p, sampler, runner: Runner::allowed(&loaded.program, config, STEPS), seed: config.seed };
+    let runner = Runner::allowed(&loaded.program, config, STEPS);
+    let mut asker = Asker { p, sampler, fresh, runner, seed: config.seed };
     let laws = checks(p).into_iter().filter_map(|c| if let Check::Law(l) = c { Some(l) } else { None });
     let of_calls = |l: &LawId| p.law(*l).trace().is_some() && !p.law(*l).is_of_pairs() && p.law(*l).given.is_empty();
     let (asked, others): (Vec<LawId>, Vec<LawId>) = laws.partition(of_calls);
@@ -63,6 +65,8 @@ struct Seen {
 struct Asker<'p, 's> {
     p: &'p Program,
     sampler: &'s Sampler<'p>,
+    /// As it was before the first call.
+    fresh: Interp<'p>,
     runner: Runner<'p>,
     seed: u64,
 }
@@ -73,7 +77,8 @@ impl Asker<'_, '_> {
         // With other parameters it is asked of the calls.
         self.p.law(l).others().next().is_none().then_some(())?;
         let is_false = |s: &&Stretch| {
-            let said = s.line.and_then(|_| self.sampler.says(l, &s.start, &[], &[]).ok());
+            let start = s.start.as_ref().filter(|_| s.line.is_some());
+            let said = start.and_then(|start| self.sampler.says(l, start, &[], &[]).ok());
             said.is_some_and(|said| said.broke.is_some())
         };
         let line = stretches.iter().find(is_false)?.line?;
@@ -84,17 +89,24 @@ impl Asker<'_, '_> {
     fn of(&mut self, l: LawId, stretches: &[Stretch]) -> Option<Broken> {
         let set = self.p.law(l).trace()?.1;
         let (traced, before) = (called(self.p, set), start_rules(self.p, set));
-        for stretch in stretches {
-            let mut from = 0;
+        // Follows the calls, for no step says what the store was.
+        let mut it = self.fresh.fork();
+        for (n, stretch) in stretches.iter().enumerate() {
+            if let Some(start) = &stretch.start {
+                it.world = start.clone();
+            }
+            let (mut from, mut at) = (0, 0);
             while let Some(first) = stretch.steps.iter().skip(from).position(|step| traced.contains(&step.rule)) {
                 from += first;
+                follow(&mut it, stretch.steps.get(at..from).unwrap_or_default());
+                at = from;
                 let piece = stretch.steps.iter().skip(from).take(TOGETHER);
                 let steps: Vec<&Step> = piece.take_while(|step| traced.contains(&step.rule)).collect();
                 // Where all of them can be made again from the beginning on, they lead there; else it is a store that was.
                 let led = stretch.steps.get(..from).unwrap_or_default();
                 let is_led = stretch.at_first && from <= LED && led.iter().all(|step| before.contains(&step.rule));
                 let led = is_led.then(|| led.iter().collect());
-                if let Some(broken) = self.trace(l, led, &steps) {
+                if let Some(broken) = self.trace(l, led, &mut it, &steps) {
                     return Some(broken);
                 }
                 if self.runner.ran_out() {
@@ -102,21 +114,28 @@ impl Asker<'_, '_> {
                 }
                 from += if steps.len() == TOGETHER { TOGETHER / 2 } else { steps.len() };
             }
+            if stretches.get(n + 1).is_some_and(|next| next.start.is_none()) {
+                follow(&mut it, stretch.steps.get(at..).unwrap_or_default());
+            }
         }
         None
     }
 
-    /// Whether `steps` break `l`, behind the calls `led` from the beginning of the program or in the store that was.
-    fn trace(&mut self, l: LawId, led: Option<Vec<&Step>>, steps: &[&Step]) -> Option<Broken> {
+    /// Whether `steps` break `l`, behind the calls `led` from the beginning of the program or in the store that was, which
+    /// `it` has.
+    fn trace(&mut self, l: LawId, led: Option<Vec<&Step>>, it: &mut Interp<'_>, steps: &[&Step]) -> Option<Broken> {
         let decl = self.p.law(l);
         let name = self.p.qualified(&decl.info);
         let first = *steps.first()?;
+        first.stand(&mut it.world);
+        let store = it.world.clone();
         let mut rng = Rng::new(seed_for(self.seed, &name, first.line as u64));
         let sets = if decl.others().next().is_none() { 1 } else { SETS };
         for _ in 0..sets {
-            let near = steps.get(usize::try_from(rng.below(steps.len() as u64)).unwrap_or(0))?;
-            let others = self.sampler.others(l, &near.before, &mut rng).ok()?;
-            let mut case = Case { led: led.clone(), store: first, steps: steps.to_vec(), others, from: steps.len() };
+            let near = usize::try_from(rng.below(steps.len() as u64)).unwrap_or(0);
+            let near = if sets == 1 { store.clone() } else { world_of(it.fork(), steps, near) };
+            let others = self.sampler.others(l, &near, &mut rng).ok()?;
+            let mut case = Case { led: led.clone(), store: &store, steps: steps.to_vec(), others, from: steps.len() };
             let Some(seen) = self.again(l, &case) else { continue };
             // Where it is false before the first of them, what led there broke it.
             let last = if seen.after == 0 {
@@ -146,8 +165,8 @@ impl Asker<'_, '_> {
         let start = match &case.led {
             Some(_) => Start::Reached,
             // A test cannot begin at a time: it lets it pass.
-            None if time.passes => Start::Drawn(World { now: 0, ..case.store.before.clone() }),
-            None => Start::Drawn(case.store.before.clone()),
+            None if time.passes => Start::Drawn(World { now: 0, ..case.store.clone() }),
+            None => Start::Drawn(case.store.clone()),
         };
         let trace = BrokenTrace {
             start,
@@ -171,12 +190,29 @@ impl Asker<'_, '_> {
     }
 }
 
+fn follow(it: &mut Interp<'_>, steps: &[Step]) {
+    for step in steps {
+        step.again(it);
+    }
+}
+
+/// The world that the call at `at` of `steps` was made in, where `it` has the one of the first.
+fn world_of(mut it: Interp<'_>, steps: &[&Step], at: usize) -> World {
+    for step in steps.iter().take(at) {
+        step.again(&mut it);
+    }
+    if let Some(step) = steps.get(at) {
+        step.stand(&mut it.world);
+    }
+    it.world
+}
+
 /// Calls to ask a law of.
 #[derive(Clone)]
 struct Case<'s> {
-    /// The calls that lead there from the beginning; `None`: it begins in the store that `store` read.
+    /// The calls that lead there from the beginning; `None`: it begins in `store`.
     led: Option<Vec<&'s Step>>,
-    store: &'s Step,
+    store: &'s World,
     steps: Vec<&'s Step>,
     /// The other parameters of the law.
     others: Vec<Value>,
@@ -195,7 +231,7 @@ impl Time {
     fn calls(&mut self, steps: &[&Step]) -> Vec<Choice> {
         let mut out = Vec::new();
         for step in steps {
-            let by = step.before.now - self.now;
+            let by = step.now - self.now;
             if self.passes && by > 0 {
                 out.push(Choice { registers: Vec::new(), next: Next::Advance(by), order: 0 });
                 self.now += by;

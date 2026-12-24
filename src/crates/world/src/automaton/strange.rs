@@ -135,7 +135,7 @@ pub(super) fn escape(from: usize, c: char, rest: &str, in_class: bool) -> Patter
             let end = rest.strip_prefix('{').and_then(|r| r.find('}')).map_or(at.end, |i| at.end + i + 2);
             let what = "a class of Unicode: which characters are in it is a table that is not here";
             let note = "name the ranges: `[a-zà-öø-ÿ]`";
-            PatternError { at: from..end, unknown: true, ..e(what).note(note) }
+            PatternError { at: from..end, ..e(what).note(note) }
         }
         'x' | 'u' if hex(rest) >= if c == 'x' { 2 } else { 4 } => {
             let digits = if c == 'x' { 2 } else { 4 };
@@ -207,7 +207,6 @@ mod tests {
             });
             assert!(e.what.starts_with(says) || !says.starts_with('`') && e.what.contains(says), "{pattern}: {e:?}");
             assert_eq!((e.at.clone(), edited.as_deref()), (at, instead), "{pattern}: {e:?}");
-            assert_eq!(e.unknown, pattern.contains(r"\p"), "{pattern}");
             if let Some(edited) = edited {
                 assert!(Automaton::compile(&edited).is_ok(), "{pattern}, edited: {edited}");
             }

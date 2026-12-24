@@ -7,18 +7,66 @@ use super::show::exact;
 use super::value::{Failure, Value};
 use crate::node::{Expr, ExprKind};
 use crate::program::{OpKind, TaskRuns, TypeDef};
-use spec_lang_diag::Diag;
-use spec_lang_ir::{ERR_TAG, HandlerId, OK_TAG, Over, RuleId};
+use spec_lang_diag::{Diag, Severity};
+use spec_lang_ir::{ERR_TAG, HandlerId, NONE_TAG, OK_TAG, Over, RuleId, SOME_TAG};
 use spec_lang_syntax::Span;
 use std::rc::Rc;
 
 /// The variant of a `Started` that holds a kept reply (`expand/runs.rs`).
 pub(super) const KNOWN: u32 = 2;
-const JOINED: u32 = 1;
+const BEGAN_NOW: u32 = 0;
 
 /// The fields of a run, in order (`expand/runs.rs`).
 const ARGS: usize = 2;
 const BEGAN: usize = 5;
+
+/// The run whose end a call of a test waits for.
+#[derive(Debug)]
+pub(super) struct Awaited<'l> {
+    task: RuleId,
+    key: Value<'l>,
+    /// The call began it: it is one attempt.
+    is_direct: bool,
+    end: Option<Reply<'l>>,
+}
+
+impl<'l> Awaited<'l> {
+    fn is(&self, t: &TaskRuns, key: &Value<'l>) -> bool {
+        self.task == t.task && self.key == *key
+    }
+}
+
+/// How far a branch of a block got.
+enum Branch<'l> {
+    Ended(Reply<'l>),
+    /// It wants a new step.
+    Open,
+    Held(Waits<'l>),
+}
+
+/// The runs that branches wait for, and until when at most.
+#[derive(Default)]
+struct Waits<'l> {
+    on: Vec<Value<'l>>,
+    until: Option<i128>,
+}
+
+impl<'l> Waits<'l> {
+    fn join(&mut self, more: Waits<'l>) {
+        self.on.extend(more.on);
+        self.until = self.until.into_iter().chain(more.until).min();
+    }
+}
+
+/// The number of a branch, as a journal has it.
+fn id(branch: usize) -> i128 {
+    i128::try_from(branch).unwrap_or(i128::MAX)
+}
+
+/// The only field of a variant.
+fn first<'l>(of: &[Value<'l>]) -> Value<'l> {
+    of.first().cloned().unwrap_or(Value::Unit)
+}
 
 /// Where in the body of a task a pass is: in one branch of it.
 #[derive(Clone, Debug)]
@@ -43,12 +91,7 @@ enum New {
 /// What a step gave, as its journal has it: `Ok(v)` or `Err(failure)`.
 fn entry<'l>(m: &Machine<'l>, site: u32, gave: &Reply<'l>, span: Span) -> Halted<'l, Value<'l>> {
     let Some(k) = m.kernel() else { return Err(runtime(span, "a step without a kernel")) };
-    let (tag, v) = match gave {
-        Ok(v) => (OK_TAG, v.clone()),
-        Err(f) => (ERR_TAG, Value::Failure(f.clone())),
-    };
-    let gave = Value::Variant(m.lir.result_type, tag, Rc::new(vec![v]));
-    Ok(Value::Variant(k.entry, site, Rc::new(vec![gave])))
+    Ok(Value::Variant(k.entry, site, Rc::new(vec![m.outcome_of(gave)])))
 }
 
 /// The same back.
@@ -74,7 +117,7 @@ impl<'l> Machine<'l> {
     fn noted(&mut self, last: &[i128], span: Span) -> Halted<'l, Option<Value<'l>>> {
         let (runs, key, path) = self.place(last, span)?;
         match self.call_fn(runs.noted, vec![Some(key), Some(path)])? {
-            Value::Variant(_, spec_lang_ir::SOME_TAG, v) => Ok(v.first().cloned()),
+            Value::Variant(_, SOME_TAG, v) => Ok(v.first().cloned()),
             _ => Ok(None),
         }
     }
@@ -96,6 +139,7 @@ impl<'l> Machine<'l> {
     pub(super) fn task_node(&mut self, env: &mut Env<'l>, e: &'l Expr) -> Halted<'l, Value<'l>> {
         let given = match &e.kind {
             ExprKind::Step { site, call } => self.step_node(env, *site, call)?,
+            ExprKind::Await { site, task, start } => self.await_node(env, *site, *task, start)?,
             ExprKind::Look { site, value } => self.look(env, *site, value)?,
             ExprKind::All { site, branches } => self.block(env, *site, branches, None, false, e.span)?,
             ExprKind::Race { site, branches, timeout } => {
@@ -114,15 +158,62 @@ impl<'l> Machine<'l> {
             return gave(&entry).ok_or_else(|| runtime(call.span, "a journal that no step wrote"));
         }
         self.may_step(call.span)?;
-        let s = self.strand(call.span)?;
-        if s.new == New::One {
-            s.new = New::None;
-        }
+        self.stepped(call.span)?;
         let given = self.eval(env, call);
         let given = reply(given)?;
         let entry = entry(self, site, &given, call.span)?;
         self.note(&[number], entry, call.span)?;
         Ok(given)
+    }
+
+    /// A call of a task that has a run of its own: what that came to, or the pass ends here for as long as it has not
+    /// ended (`README.md`, Tasks, 5).
+    fn await_node(&mut self, env: &mut Env<'l>, site: u32, task: RuleId, start: &'l Expr) -> Halted<'l, Reply<'l>> {
+        let span = start.span;
+        let s = self.strand(span)?;
+        let number = s.steps;
+        s.steps += 1;
+        let noted = match self.noted(&[number], span)? {
+            Some(entry) => entry,
+            None => {
+                self.may_step(span)?;
+                self.stepped(span)?;
+                let given = self.eval(env, start);
+                let entry = match reply(given)? {
+                    Ok(Value::Variant(_, KNOWN, of)) => entry(self, site, &Ok(first(&of)), span)?,
+                    Ok(Value::Variant(_, _, of)) => {
+                        let called = self.runs_of(task, span)?.called;
+                        let called = called.ok_or_else(|| runtime(span, "a run that nobody was to wait for"))?;
+                        let at = Value::Int(i128::from(site));
+                        self.call_fn(called.waits, vec![Some(at), Some(first(&of))])?
+                    }
+                    Ok(_) => return Err(runtime(span, "a start that gave nothing")),
+                    Err(f) => entry(self, site, &Err(f), span)?,
+                };
+                self.note(&[number], entry.clone(), span)?;
+                entry
+            }
+        };
+        match &noted {
+            Value::Variant(_, tag, of) if *tag != site => {
+                Err(Halt::Pass(PassEnd::Held { on: of.last().cloned().into_iter().collect(), until: None }))
+            }
+            _ => gave(&noted).ok_or_else(|| runtime(span, "a journal that no call wrote")),
+        }
+    }
+
+    fn runs_of(&self, task: RuleId, span: Span) -> Halted<'l, &'l TaskRuns> {
+        let runs = self.kernel().and_then(|k| k.runs.iter().find(|t| t.task == task));
+        runs.ok_or_else(|| runtime(span, "a task without a table of its runs"))
+    }
+
+    /// The new step that a pass may make is made.
+    fn stepped(&mut self, span: Span) -> Halted<'l, ()> {
+        let s = self.strand(span)?;
+        if s.new == New::One {
+            s.new = New::None;
+        }
+        Ok(())
     }
 
     /// Whether this pass makes a new step here; if not, how it ends.
@@ -135,7 +226,7 @@ impl<'l> Machine<'l> {
         }
         let Some(within) = self.lir.rule(runs.task).budget.within else { return Ok(()) };
         let began = match self.run_of(runs, &key).and_then(|run| run.get(BEGAN).cloned()) {
-            Some(Value::Variant(_, spec_lang_ir::SOME_TAG, v)) => match v.first() {
+            Some(Value::Variant(_, SOME_TAG, v)) => match v.first() {
                 Some(Value::Time(t)) => *t,
                 _ => now,
             },
@@ -189,8 +280,19 @@ impl<'l> Machine<'l> {
         let start = self.since(number, span)?;
         loop {
             let mut ends: Vec<Option<Reply<'l>>> = Vec::with_capacity(branches.len());
-            for (b, e) in (0..).zip(branches) {
-                ends.push(self.branch(env, e, [number, b], New::None)?);
+            let (mut open, mut waits) = (Vec::new(), Waits::default());
+            for (b, e) in branches.iter().enumerate() {
+                ends.push(match self.branch(env, e, [number, id(b)], New::None)? {
+                    Branch::Ended(end) => Some(end),
+                    Branch::Open => {
+                        open.push(b);
+                        None
+                    }
+                    Branch::Held(more) => {
+                        waits.join(more);
+                        None
+                    }
+                });
             }
             let late = timeout.is_some_and(|d| self.now() >= start.saturating_add(d));
             if let Some(end) = decided(&ends, race, late) {
@@ -198,14 +300,14 @@ impl<'l> Machine<'l> {
                 self.note(&[number], entry, span)?;
                 return Ok(end);
             }
-            self.may_step(span)?;
-            let live: Vec<usize> = (0..branches.len()).filter(|b| ends[*b].is_none()).collect();
-            let b = live[self.pick(live.len())];
-            self.branch(env, &branches[b], [number, i128::try_from(b).unwrap_or(0)], New::One)?;
-            let s = self.strand(span)?;
-            if s.new == New::One {
-                s.new = New::None;
+            if open.is_empty() {
+                waits.join(Waits { on: Vec::new(), until: timeout.map(|d| start.saturating_add(d)) });
+                return Err(Halt::Pass(PassEnd::Held { on: waits.on, until: waits.until }));
             }
+            self.may_step(span)?;
+            let b = open[self.pick(open.len())];
+            self.branch(env, &branches[b], [number, id(b)], New::One)?;
+            self.stepped(span)?;
         }
     }
 
@@ -227,16 +329,17 @@ impl<'l> Machine<'l> {
         Ok(now)
     }
 
-    /// Evaluates one branch as far as it gets with `new` steps; `None`: it wants another.
-    fn branch(&mut self, env: &mut Env<'l>, e: &'l Expr, at: [i128; 2], new: New) -> Halted<'l, Option<Reply<'l>>> {
+    /// Evaluates one branch as far as it gets with `new` steps.
+    fn branch(&mut self, env: &mut Env<'l>, e: &'l Expr, at: [i128; 2], new: New) -> Halted<'l, Branch<'l>> {
         let outer = self.enter(at, new, e.span)?;
         let mark = env.mark();
         let given = self.eval(env, e);
         env.truncate(mark);
         self.around.frame = outer;
         match reply(given) {
-            Ok(r) => Ok(Some(r)),
-            Err(Halt::Pass(PassEnd::Paused)) => Ok(None),
+            Ok(r) => Ok(Branch::Ended(r)),
+            Err(Halt::Pass(PassEnd::Paused)) => Ok(Branch::Open),
+            Err(Halt::Pass(PassEnd::Held { on, until })) => Ok(Branch::Held(Waits { on, until })),
             Err(h) => Err(h),
         }
     }
@@ -264,6 +367,15 @@ impl<'l> Machine<'l> {
         given
     }
 
+    /// `run.attempt`, `run.due` and `run.key`, by the number of the field that [`TaskRuns::facts`] has them in.
+    pub(super) fn fact_of_the_run(&mut self, field: usize, span: Span) -> Halted<'l, Value<'l>> {
+        let s = self.strand(span)?;
+        let (facts, key) = (s.runs.facts, s.key.clone());
+        let facts = facts.map(|f| self.call_fn(f, vec![Some(key)])).transpose()?;
+        let given = if let Some(Value::Record(_, fields)) = &facts { fields.get(field).cloned() } else { None };
+        given.ok_or_else(|| runtime(span, "a fact of a run that no kernel keeps"))
+    }
+
     // ---- runs ----
 
     fn run_of(&self, t: &TaskRuns, key: &Value<'l>) -> Option<Rc<Vec<Value<'l>>>> {
@@ -288,7 +400,7 @@ impl<'l> Machine<'l> {
     fn pass(&mut self, t: &'l TaskRuns, key: &Value<'l>, new: New) -> Halted<'l, Option<(Vec<Value<'l>>, Reply<'l>)>> {
         let Some(run) = self.run_of(t, key) else { return Ok(None) };
         let args = self.args_of(t, &run);
-        if matches!(run.get(BEGAN), Some(Value::Variant(_, spec_lang_ir::NONE_TAG, _))) {
+        if matches!(run.get(BEGAN), Some(Value::Variant(_, NONE_TAG, _))) {
             self.joined(t.began, vec![Some(key.clone())])?;
         }
         let strand = Strand { runs: t, key: key.clone(), path: Vec::new(), steps: 0, looks: 0, new };
@@ -298,6 +410,7 @@ impl<'l> Machine<'l> {
         let end = match reply(given) {
             Ok(r) => r,
             Err(Halt::Pass(PassEnd::Paused)) => return Ok(None),
+            Err(Halt::Pass(PassEnd::Held { on, until })) => return self.hold(t, key, on, until).map(|()| None),
             Err(Halt::Pass(PassEnd::Enough)) => Ok(Value::Unit),
             Err(Halt::Pass(PassEnd::Overrun)) => Err(Rc::new(Failure { name: "Overrun".into(), data: Vec::new() })),
             Err(h) => return Err(h),
@@ -305,10 +418,31 @@ impl<'l> Machine<'l> {
         Ok(Some((args, end)))
     }
 
+    /// The run waits for others, unless nothing could ever end one of them.
+    fn hold(&mut self, t: &TaskRuns, key: &Value<'l>, on: Vec<Value<'l>>, until: Option<i128>) -> Halted<'l, ()> {
+        let d = &self.lir.rule(t.task).info;
+        let hold = t.hold.ok_or_else(|| runtime(d.span, "a run that nobody thought could wait"))?;
+        let option = |tag, of| Value::Variant(self.lir.option_type, tag, Rc::new(of));
+        let until = match until {
+            Some(t) => option(SOME_TAG, vec![Value::Time(t)]),
+            None => option(NONE_TAG, Vec::new()),
+        };
+        let args = [key.clone(), Value::list(on), until].into_iter().map(Some).collect();
+        if self.joined(hold, args)? != Value::Bool(true) {
+            return Ok(());
+        }
+        let what = format!("a run of `{}` waits for one that waits for it, and nothing is left to end either", d.name);
+        Err(Halt::Blocked(Box::new(Diag::new(Severity::Failure, "F-BLOCKED", what).with_span(d.span))))
+    }
+
     /// Goes on with a run, and ends it when its attempt was the last.
     pub(super) fn advance_run(&mut self, t: &'l TaskRuns, key: Value<'l>) -> Halted<'l, ()> {
         let new = if self.around.traced.is_some() { New::One } else { New::Any };
         let Some((args, end)) = self.pass(t, &key, new)? else { return Ok(()) };
+        // The attempt that a test called, and that had to wait: nothing follows it, and nobody but the test hears of it.
+        if self.around.awaited.as_ref().is_some_and(|a| a.is_direct && a.is(t, &key)) {
+            return self.over(t, key, &end, true).map(|_| ());
+        }
         if self.over(t, key, &end, false)? {
             self.committed();
             self.happened(t.task, args, &end);
@@ -318,42 +452,70 @@ impl<'l> Machine<'l> {
 
     /// Whether the run ended with this end of an attempt.
     fn over(&mut self, t: &'l TaskRuns, key: Value<'l>, end: &Reply<'l>, direct: bool) -> Halted<'l, bool> {
-        match end {
-            Ok(v) => self.joined(t.well, vec![Some(key), Some(v.clone())]).map(|_| true),
+        let ended = match end {
+            Ok(v) => self.joined(t.well, vec![Some(key.clone()), Some(v.clone())]).map(|_| true)?,
             Err(f) => {
                 let shown = exact(self.lir, &Value::Failure(f.clone()));
                 let shown = shown.strip_prefix("fail ").unwrap_or(&shown);
-                let args = [key, Value::text(&f.name), Value::text(shown), Value::Bool(direct)];
-                let ended = self.joined(t.failed, args.into_iter().map(Some).collect())?;
-                Ok(ended == Value::Bool(true))
+                let args = [key.clone(), Value::text(&f.name), Value::text(shown), Value::Bool(direct)];
+                self.joined(t.failed, args.into_iter().map(Some).collect())? == Value::Bool(true)
+            }
+        };
+        if ended {
+            if let Some(called) = t.called {
+                self.joined(called.ended, vec![Some(key.clone()), Some(self.outcome_of(end))])?;
+            }
+            if let Some(a) = self.around.awaited.as_mut().filter(|a| a.is(t, &key)) {
+                a.end = Some(end.clone());
             }
         }
+        Ok(ended)
     }
 
-    /// A test calls a task: one attempt, to its end (`README.md`, Tasks, 12).
+    /// `Ok(v)` or `Err(failure)`.
+    fn outcome_of(&self, end: &Reply<'l>) -> Value<'l> {
+        let (tag, v) = match end {
+            Ok(v) => (OK_TAG, v.clone()),
+            Err(f) => (ERR_TAG, Value::Failure(f.clone())),
+        };
+        Value::Variant(self.lir.result_type, tag, Rc::new(vec![v]))
+    }
+
+    /// A test calls a task: one attempt, to its end, or what the run of its key comes to when that lives (`README.md`,
+    /// Tasks, 12).
     pub(super) fn direct(&mut self, r: RuleId, args: Vec<Option<Value<'l>>>) -> Halted<'l, Value<'l>> {
         let span = self.lir.rule(r).info.span;
-        let Some(t) = self.kernel().and_then(|k| k.runs.iter().find(|t| t.task == r)) else {
-            return Err(runtime(span, "a task without a table of its runs"));
-        };
+        let t = self.runs_of(r, span)?;
         let (tag, of) = match self.joined(t.start, args)? {
             Value::Variant(_, tag, of) => (tag, of),
             _ => return Err(runtime(span, "a start that gave nothing")),
         };
-        let first = of.first().cloned();
-        match (tag, first) {
-            (KNOWN, v) => Ok(v.unwrap_or(Value::Unit)),
-            (JOINED, _) | (_, None) => {
-                let what = "a call of a task whose run waits for its next attempt";
-                Err(Diag::unsupported(span, what).into())
+        let of = first(&of);
+        if tag == KNOWN {
+            return Ok(of);
+        }
+        if tag == BEGAN_NOW
+            && let Some((_, end)) = self.pass(t, &of, New::Any)?
+        {
+            self.over(t, of, &end, true)?;
+            return end.map_err(Halt::Fail);
+        }
+        self.await_end(Awaited { task: r, key: of, is_direct: tag == BEGAN_NOW, end: None }, span)
+    }
+
+    /// What the run comes to: all that waits runs, and when nothing does, the first thing that is due happens, as it would
+    /// in `clock.advance`, until the run has ended.
+    fn await_end(&mut self, run: Awaited<'l>, span: Span) -> Halted<'l, Value<'l>> {
+        self.around.awaited = Some(run);
+        loop {
+            self.settle()?;
+            if let Some(Awaited { end: Some(end), .. }) = self.around.awaited.take_if(|a| a.end.is_some()) {
+                return end.map_err(Halt::Fail);
             }
-            (_, Some(key)) => {
-                let Some((_, end)) = self.pass(t, &key, New::Any)? else {
-                    return Err(runtime(span, "an attempt that did not end"));
-                };
-                self.over(t, key, &end, true)?;
-                end.map_err(Halt::Fail)
+            if !self.is_something_due()? {
+                return Err(runtime(span, "a run that nothing ends"));
             }
+            self.next_due()?;
         }
     }
 

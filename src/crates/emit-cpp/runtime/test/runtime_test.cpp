@@ -81,7 +81,7 @@ void write(Machine& ctx, rt::Rng& rng) {
   const Int key{static_cast<int>(rng.below(4))};
   const Int n{static_cast<int>(rng.below(50))};
   const auto rows =
-      rt::Place{ctx.world.boards, [key](auto& state) -> decltype(auto) { return (rt::at(state, key).rows); }};
+      rt::Place{ctx.world.boards, [key](auto& state) -> decltype(auto) { return (rt::slot(state, key).rows); }};
   switch (rng.below(16)) {
     case 0:
       return ctx.assign(ctx.world.count, n);
@@ -89,7 +89,7 @@ void write(Machine& ctx, rt::Rng& rng) {
       return ctx.push(ctx.world.flags, rng.chance(1, 2));
     case 2:
       return ctx.assign(
-          rt::Place{ctx.world.flags, [key](auto& state) -> decltype(auto) { return (rt::at(state, key)); }},
+          rt::Place{ctx.world.flags, [key](auto& state) -> decltype(auto) { return (rt::slot(state, key)); }},
           rng.chance(1, 2));
     case 3:
       return ctx.remove_at(ctx.world.flags, key);
@@ -111,7 +111,8 @@ void write(Machine& ctx, rt::Rng& rng) {
       return ctx.remove_at(rows, key);
     case 12:
       return ctx.assign(
-          rt::Place{ctx.world.boards, [key](auto& state) -> decltype(auto) { return (rt::at(state, key).moves); }}, n);
+          rt::Place{ctx.world.boards, [key](auto& state) -> decltype(auto) { return (rt::slot(state, key).moves); }},
+          n);
     case 13:
       return ctx.assign(rows, rt::List<Int>{n, n});
     default:
@@ -291,9 +292,8 @@ void a_clamp_has_its_ends_in_order() {
   };
   expect(rt::clamp(of(5), of(1), of(3)) == of(3) && rt::clamp(of(0), of(1), of(3)) == of(1), "an amount");
   expect(rt::clamp(rt::Float{5.0}, rt::Float{1.0}, rt::Float{3.0}) == rt::Float{3.0}, "a float");
-  expect(stop_of([&] { rt::clamp(of(2), of(3), of(1)); }) == "E-TYPE-MISMATCH", "no amount is between them");
-  expect(stop_of([] { rt::clamp(rt::Float{2.0}, rt::Float{3.0}, rt::Float{1.0}); }) == "E-TYPE-MISMATCH",
-         "nor a float");
+  expect(stop_of([&] { rt::clamp(of(2), of(3), of(1)); }) == "E-CLAIM", "no amount is between them");
+  expect(stop_of([] { rt::clamp(rt::Float{2.0}, rt::Float{3.0}, rt::Float{1.0}); }) == "E-CLAIM", "nor a float");
 }
 
 // ---- the draws of numbers ----

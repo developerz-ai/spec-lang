@@ -207,12 +207,12 @@ pub fn text(a: Number) -> Text = {
 )
 pub fn unsigned(typed: Text) -> Option[Unsigned] = {
   let parts = typed.split(".");
-  let codes = parts.join("").bytes;
+  let codes = parts.join("").bytes.list;
   if parts.size > 2 or codes.size == 0 or not codes.all(48 <= it <= 57) { return none; }
   let places = if parts.size == 2 then parts[1].size else 0;
   let zeros = codes.position(it != 48) else codes.size;
   if codes.size - zeros > 18 or places > 18 { return none; }
-  return Some(Literal(codes.fold(0, (sum, code) => sum * 10 + code - 48), places: places));
+  return Some(Literal(codes.fold(0, (sum, code) => sum * 10 + code.int - 48), places: places));
 }
 
 @why("a number typed into a cell or found in a text: a sign before it, a percent sign behind it")

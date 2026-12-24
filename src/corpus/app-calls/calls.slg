@@ -1,0 +1,187 @@
+// app-calls: what the runs of an app ask of somebody outside, who takes their time. A call is made when the turn is
+// written, ten at once take as long as one, and what a run does follows from the replies and never from who was first.
+use cli;
+use slow;
+
+type Late(word: Text, by: Int);
+
+state words: List[Text];
+state steps: Int = 0;
+state asked: Int = 0;
+
+@uses(steps.write)
+rule step() -> Int = {
+  steps = steps + 1;
+  return steps;
+}
+
+@uses(words.write, out.write)
+rule keep(word: Text) = {
+  words.push(word);
+  out.line("{words.size}: {word}");
+}
+
+@fails(Late)
+rule refuse(word: Text, by: Int) -> Text = {
+  fail Late(word, by: by);
+}
+
+// ---- several at once ----
+
+@why("ten at once, in the order of the text whoever answers first")
+@fails(Unreachable)
+@assume("a word is said again only when the app was killed while the call was out")
+@uses(words.write, out.write, slow.call)
+task gather(ms: Int) = {
+  let p = all(
+    a: slow.say("a", ms),
+    b: slow.say("b", ms - 1),
+    c: slow.say("c", ms),
+    d: slow.say("d", ms - 2),
+    e: slow.say("e", ms),
+    f: slow.say("f", ms - 1),
+    g: slow.say("g", ms),
+    h: slow.say("h", ms - 3),
+    i: slow.say("i", ms),
+    j: slow.say("j", ms),
+  );
+  keep("{p.a}{p.b}{p.c}{p.d}{p.e}{p.f}{p.g}{p.h}{p.i}{p.j}");
+}
+
+@why("nobody waits longer than fifteen seconds for all of them: one after the other they take ten times as long as one")
+@fails(Unreachable, Timeout)
+@assume("a word is said again only when the app was killed while the call was out")
+@uses(words.write, out.write, slow.call)
+task together(ms: Int) = {
+  let p = race(
+    all(
+      a: slow.say("a", ms),
+      b: slow.say("b", ms),
+      c: slow.say("c", ms),
+      d: slow.say("d", ms),
+      e: slow.say("e", ms),
+      f: slow.say("f", ms),
+      g: slow.say("g", ms),
+      h: slow.say("h", ms),
+      i: slow.say("i", ms),
+      j: slow.say("j", ms),
+    ),
+    timeout(15s),
+  );
+  keep("{p.a}{p.j}");
+}
+
+@why("one after the other, with steps of its own between them")
+@fails(Unreachable)
+@assume("counted again only when the app was killed while the call was out")
+@uses(words.write, steps.write, out.write, slow.call)
+task in_turn(ms: Int) = {
+  let first = step();
+  let word = slow.say("w{first}", ms);
+  let many = slow.count([word, "two"], ms);
+  let last = step();
+  keep("{word} {many.words} {many.letters} {last}");
+}
+
+// ---- whoever is first ----
+
+@why("the second is there first")
+@fails(Unreachable)
+@assume("asked again only when the app was killed while the call was out")
+@uses(words.write, out.write, slow.call)
+task fastest(ms: Int) = {
+  let word = race(slow.say("slow", ms * 10), slow.say("fast", ms));
+  keep(word);
+}
+
+@why("nobody waits longer than a second")
+@assume("asked again only when the app was killed while the call was out")
+@uses(words.write, out.write, slow.call)
+task in_time(ms: Int) = {
+  let word = race(slow.say("late", ms), timeout(1s)) else "nobody";
+  keep(word);
+}
+
+// ---- what is lost, and what fails ----
+
+@uses(words.write, out.write)
+rule give_up(ms: Int) = {
+  keep("gave up {ms}");
+}
+
+@why("lost, asked again, and given up after the third")
+@retry(3, backoff: 1s, on: Unreachable, exhausted: give_up)
+@fails(Unreachable)
+@assume("asking again does no harm")
+@uses(words.write, out.write, slow.call)
+task again(ms: Int) = {
+  let word = slow.say("lost", ms);
+  keep(word);
+}
+
+@uses(words.write, out.write)
+rule refused(ms: Int) = {
+  keep("refused {ms}");
+}
+
+@why("a branch that refuses, with what it says why, beside one that is out: given up after the second time")
+@retry(2, on: Late, exhausted: refused)
+@fails(Late)
+@assume("asked again only when the app was killed while the call was out")
+@uses(words.write, out.write, slow.call)
+task one_refuses(ms: Int) = {
+  let p =
+    all(asked: slow.say("asked", ms), refused: refuse("no", by: ms)) else fail Late("both", by: ms);
+  keep("{p.asked} {p.refused}");
+}
+
+// ---- the commands ----
+
+type Way = Gather | Together | InTurn | Fastest | InTime | Again | OneRefuses;
+
+@why("begins a run that asks for so many milliseconds")
+@on(cli("ask"))
+@uses(asked.write, out.write)
+pub rule ask(way: Way, ms: Int) = {
+  asked = asked + 1;
+  match way {
+    Gather => gather.start(ms);
+    Together => together.start(ms);
+    InTurn => in_turn.start(ms);
+    Fastest => fastest.start(ms);
+    InTime => in_time.start(ms);
+    Again => again.start(ms);
+    OneRefuses => one_refuses.start(ms);
+  }
+  out.line("asked");
+}
+
+@why("every word that was kept")
+@on(cli("list"))
+@uses(asked.read, words.read, steps.read, out.write)
+pub rule list() = {
+  for word in words { out.line(word); }
+  out.line("{asked} asked, {steps} steps");
+}
+
+test ten_are_kept_in_the_order_of_the_text = {
+  ask(Gather, ms: 5);
+  words -> ["a!b!c!d!e!f!g!h!i!j!"];
+}
+
+test in_turn_each_has_what_came_before = {
+  ask(InTurn, ms: 5);
+  words -> ["w1! 2 6 2"];
+}
+
+test a_lost_call_is_asked_three_times = {
+  ask(Again, ms: -1);
+  tasks.drain();
+  words -> ["gave up -1"];
+}
+
+test a_branch_that_fails_ends_the_run = {
+  ask(OneRefuses, ms: 5);
+  words -> ["refused 5"];
+  tasks.dead.size -> 1;
+}

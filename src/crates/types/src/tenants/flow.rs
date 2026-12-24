@@ -145,9 +145,9 @@ impl Flow {
 }
 
 impl Facts {
-    /// Whose `t` says it is, by the simplest name.
+    /// Whose `t` says it is: a caller's, by what they are known by, or else by the simplest name.
     pub(super) fn whose(&self, t: &Term) -> Whose {
-        Whose::One(self.name(t))
+        Whose::One(self.theirs(t).cloned().unwrap_or_else(|| self.name(t)))
     }
 
     /// `flow` where `more` holds too. What is a condition hangs on nobody else's rows when it is one thing for all of them:
@@ -185,9 +185,12 @@ impl Facts {
             Whose::Any => whose,
             Whose::One(t) if !t.is_since(since) => whose,
             Whose::In(t) if !t.is_since(since) => whose,
-            Whose::One(t) => named(t).map(Whose::One).unwrap_or_else(|| {
-                self.sets_with(t).into_iter().find(|s| !s.is_since(since)).map_or(Whose::Any, Whose::In)
-            }),
+            Whose::One(t) => match self.whose(t) {
+                Whose::One(t) if t.is_since(since) => {
+                    self.sets_with(&t).into_iter().find(|s| !s.is_since(since)).map_or(Whose::Any, Whose::In)
+                }
+                named => named,
+            },
             Whose::In(t) => named(t).map_or(Whose::Any, Whose::In),
         }
     }

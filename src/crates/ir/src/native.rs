@@ -43,6 +43,8 @@ ops! {
         Given = "given",
         Path = "path",
         Layout = "layout",
+        Encode = "layout.encode",
+        Decode = "layout.decode",
     }
 }
 

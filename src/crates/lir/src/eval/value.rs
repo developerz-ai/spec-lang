@@ -136,6 +136,18 @@ pub struct Tail<'l> {
 }
 
 impl<'l> Value<'l> {
+    /// The items or bytes that whoever makes this value writes; none for one that is no text and no collection.
+    pub(crate) fn size_of_copy(&self) -> usize {
+        match self {
+            Value::Text(t) => t.len(),
+            Value::Bytes(b) => b.len(),
+            Value::List(xs) => xs.len(),
+            Value::Set(xs) => xs.len(),
+            Value::Map(m) => m.len(),
+            _ => 0,
+        }
+    }
+
     pub fn text(s: &str) -> Self {
         Value::Text(Rc::from(s))
     }

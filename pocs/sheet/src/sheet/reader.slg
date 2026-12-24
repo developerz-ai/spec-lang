@@ -25,7 +25,7 @@ const short_marks: List[Text] = [
 ];
 
 @why("a character of a number, a name or a reference")
-fn in_word(c: Text) -> Bool = c.bytes.all(formula.in_name(it) or it == 36);
+fn in_word(c: Text) -> Bool = c.bytes.list.all(formula.in_name(it) or it == 36);
 
 @why("how many of these characters, from the first on, belong together")
 fn run(cs: List[Text]) -> Int = cs.position(not in_word(it)) else cs.size;
@@ -196,7 +196,7 @@ fn lone(word: Text) -> Expr = match (reference(word), formula.truth_named(word))
 fn reference(word: Text) -> Option[Ref] = {
   let col_fixed = word.starts_with("$");
   let bare = if col_fixed then word.drop(1) else word;
-  let split = bare.bytes.position(it == 36 or 48 <= it <= 57) else bare.size;
+  let split = bare.bytes.list.position(it == 36 or 48 <= it <= 57) else bare.size;
   let digits = bare.drop(split);
   let row_fixed = digits.starts_with("$");
   return match (

@@ -23,6 +23,8 @@ pub fn family(code: &str) -> &str {
 pub struct Lesson {
     /// Word for word from `docs/idea/01-language-card.md`.
     pub card: &'static str,
+    /// What the form cannot show, a line for each; empty for most.
+    pub besides: &'static str,
     /// A program that loads, checks and tests green.
     pub form: &'static str,
 }
@@ -46,9 +48,17 @@ pub fn words() -> impl Iterator<Item = &'static str> {
 fn section(text: &'static str, what: &str) -> Option<Lesson> {
     let is_of = |s: &&str| s.lines().next().into_iter().flat_map(quoted).any(|c| c == what);
     let section = text.split("\n## ").skip(1).find(is_of)?;
-    let card = section.lines().find_map(|l| l.strip_prefix("> "))?;
-    let (_, form) = section.split_once("\n```slg\n")?;
-    Some(Lesson { card, form: form.split_once("\n```")?.0 })
+    let (says, form) = section.split_once("\n```slg\n")?;
+    let says = says.split_once("\n> ")?.1;
+    let (card, besides) = says.split_once('\n').unwrap_or((says, ""));
+    Some(Lesson { card, besides: besides.trim(), form: form.split_once("\n```")?.0 })
+}
+
+impl Lesson {
+    /// The lines of [`Lesson::besides`].
+    pub fn besides(&self) -> impl Iterator<Item = &'static str> {
+        self.besides.lines().filter_map(|l| l.strip_prefix("- "))
+    }
 }
 
 /// The parts of a line in back quotes.

@@ -1,0 +1,45 @@
+# The app at a shell, the same for every target (scripts/corpus/README.md: what an app does). What the server says to a
+# request is drawn in kills.txt. The store's lines are read against libs/cli/real/README.md. 1766448000000 is 2025-12-23
+# 00:00 UTC.
+bin serves
+store .serves.json
+app rust ServesRust
+app ts ServesBun
+app ruby ServesRuby
+app cpp ServesCpp
+
+# case: a command that asks the outside stands beside the server
+$ ["--help"]
+> usage: serves <command> [args]
+> 
+> commands:
+>   ask <ms>
+>   list
+>   openapi
+>   serve [--host <address>] [--port <number>]
+$ ["serve","--port","no"]
+! error: --port: not a port
+? 2
+$ ["serve","now"]
+! error: unexpected argument "now"
+? 2
+= absent
+
+# case: a command makes the calls of its run, two at once and then the third
+@ 1766448000000
+$ ["ask","5"]
+$ ["list"]
+> left1! right1! 13
+> 1 asked
+$ ["ask","5"]
+$ ["list"]
+> left1! right1! 13
+> left2! right2! 13
+> 2 asked
+@ 1766448001000
+$ ["list"]
+> left1! right1! 13
+> left2! right2! 13
+> 2 asked
+> rang 1
+> rang 2

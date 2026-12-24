@@ -1,17 +1,19 @@
-// A copy of the repository for one agent, and up to date. Usage: bin/take --help
+// A worktree of the repository for one agent, and up to date. Usage: bin/take --help
 import { existsSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { ROOT } from "../lib/files.ts";
 import { home } from "./home.ts";
 
-const HELP = `Usage: bin/take <name> [folder]   in the repository: makes the copy, in tmp/copies/<name>/ or in the folder, or brings it
-                                  up to date, wherever it lies
-       bin/take                   in a copy: brings that copy up to date
+const HELP = `Usage: bin/take <name> [folder]   in the repository: makes a git worktree, .claude/worktrees/<name>/ or the folder, or
+                                  brings it up to date, wherever it lies
+       bin/take                   in that worktree: brings it up to date
 
-A copy stands on the branch of the queue (git config queue.branch, else \`queue\`). Up to date means merged, three ways,
-with what others have landed since: where both changed the same lines the files hold both, marked, and are listed.
+It stands on the head of the queue's branch (git config queue.branch, else \`queue\`), and on no branch of its own: what
+\`git status\` and \`git diff\` say there is what you have changed. Up to date means merged, three ways, with what others have
+landed since: where both changed the same lines the files hold both, marked, and are listed. Done with it, when all of it
+has landed: \`git worktree remove .claude/worktrees/<name>\`, which refuses while something has not.
 
-Exit 0 when the copy is up to date, 1 when files are left to be solved, 2 on usage.`;
+Exit 0 when it is up to date, 1 when files are left to be solved, 2 on usage.`;
 
 export function take(root = ROOT, args = process.argv.slice(2)): number {
   if (args.includes("--help") || args.includes("-h")) {
@@ -31,9 +33,9 @@ export function take(root = ROOT, args = process.argv.slice(2)): number {
     return 2;
   }
   const known = queue.folder(name);
-  // In a copy it is this one, also when that is a copy somebody made of the one the queue knows.
-  const at = copy !== undefined ? root : elsewhere === undefined ? (known ?? join(folder, "tmp/copies", name)) : resolve(elsewhere);
-  if (copy === undefined && known !== undefined && at !== known) throw new Error(`the copy ${name} lies in ${known}`);
+  // In a worktree of ours it is this one.
+  const at = copy !== undefined ? root : elsewhere === undefined ? (known ?? join(folder, ".claude/worktrees", name)) : resolve(elsewhere);
+  if (copy === undefined && known !== undefined && at !== known) throw new Error(`the worktree ${name} lies in ${known}`);
   const fresh = !existsSync(at);
   const conflicts = queue.take(name, at, folder);
   console.log(`${fresh ? "made" : "up to date"}: ${relative(process.cwd(), at) || "."}, on ${queue.head().slice(0, 9)} of ${queue.branch}`);

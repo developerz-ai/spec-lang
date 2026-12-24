@@ -1,0 +1,7 @@
+// Escapes and prefixes of other languages.
+const LINE: Text = "a\r\n"; //~ E-PARSE-LEX
+const CODE: Text = "\x41"; //~ E-PARSE-LEX
+const QUOTE: Text = "it\'s"; //~ E-PARSE-LEX
+const FOUR: Text = "\u0041"; //~ E-PARSE-LEX
+const RED: Text = "\033[31m"; //~ E-PARSE-LEX
+fn shown(n: Int) -> Text = f"n is {n}"; //~ E-PARSE-LEX

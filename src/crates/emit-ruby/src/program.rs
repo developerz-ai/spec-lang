@@ -7,12 +7,12 @@ use crate::file::HEADER;
 use crate::gen_::{Fx, Gen, R};
 use crate::names;
 use crate::schedule;
-use spec_lang_emit::model::stored;
-use spec_lang_ir::{PretendId, RuleId};
+use spec_lang_emit::model::{Hidden, declared, stored};
+use spec_lang_ir::{PretendId, RuleId, StateId};
 use spec_lang_lir::manifest::{Named, Note, NoteArg, NoteValue};
 use spec_lang_lir::pending::UNPRINTED;
-use spec_lang_lir::program::StateRole;
-use spec_lang_lir::{DTy, Handler, Info, LabelKind, Lir, Manifest, OpKind, Param, Pretend, set_of};
+use spec_lang_lir::program::{State, StateRole};
+use spec_lang_lir::{DTy, Handler, Info, LTy, LabelKind, Lir, Manifest, OpKind, Param, Pretend, set_of};
 
 pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
     let lir = g.lir;
@@ -34,7 +34,8 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
             vec![code::string(&s.info.qualified), format!(":{}", g.names.world[i]), thunk(&ty), thunk(&init)];
         match s.role {
             StateRole::Program => {}
-            StateRole::Kernel | StateRole::Device => args.push("hidden: true".into()),
+            StateRole::Kernel => args.push("hidden: true".into()),
+            StateRole::Device => args.push(format!("device: {}", readable(g, StateId(i as u32), s))),
             StateRole::Ledger(_) => args.push("ledger: true".into()),
         }
         args.extend(labels(&s.info.labels));
@@ -42,12 +43,13 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
     }
     for (i, r) in lir.rules.iter().enumerate().filter(|(_, r)| !r.is_generic()) {
         let mut args = callable(&mut fx, &r.info, &r.params)?;
-        if !r.triggers.is_empty() {
-            let notes: Vec<String> = r.triggers.iter().map(note).collect();
-            args.push(format!("triggers: {}", code::list("", "[", &notes, "]")));
-        }
-        // How a trace shows the reply, where the value does not say it.
-        args.extend(fx.shown_as(&r.result).map(|t| format!("result: {}", thunk(&t))));
+        args.extend(triggers(&r.triggers));
+        let result = match declared(&r.result) {
+            Some(DTy::Unit) => None,
+            Some(d) => Some(fx.dty(&d)?),
+            None => fx.shown_as(&r.result),
+        };
+        args.extend(result.map(|t| format!("result: {}", thunk(&t))));
         args.extend(why(&r.info));
         let writes: Vec<String> =
             g.facts.rules[i].writes.iter().map(|s| lir.state(*s).info.qualified.clone()).collect();
@@ -59,6 +61,7 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
             args.push(format!("short: {}", code::string(&lir.called(RuleId(i as u32)))));
         }
         args.extend(foreign(&r.body));
+        args.extend(r.on_behalf.map(|of| format!("on_behalf: {}", code::string(&lir.rule(of).info.qualified))));
         entries.push(code::call("p.rule", &args).s);
     }
     for f in lir.fns.iter().filter(|f| !f.is_generic()) {
@@ -66,6 +69,7 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
         if let Some(t) = &f.result_check {
             args.push(format!("result: {}", thunk(&fx.dty(t)?)));
         }
+        args.extend(triggers(&f.triggers));
         args.extend(why(&f.info));
         args.extend(foreign(&f.body));
         entries.push(code::call("p.fn", &args).s);
@@ -126,6 +130,12 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
     out.push_str("\n# Every state, rule, fn, law, handler and app of the program, by name.\n");
     out.push_str(&format!("PROGRAM = Spec::Program.new do |p|\n{}\nend\n", code::indent_lines(&entries)));
     Ok(out)
+}
+
+/// `triggers: [p.note("http", "http.get", path: "/orders")]`.
+fn triggers(all: &[Note]) -> Option<String> {
+    let notes: Vec<String> = all.iter().map(note).collect();
+    (!notes.is_empty()).then(|| format!("triggers: {}", code::list("", "[", &notes, "]")))
 }
 
 /// `extern: "raylib#DrawCube"` for a foreign body.
@@ -294,6 +304,14 @@ fn pretend(g: &Gen<'_>, id: PretendId) -> R<String> {
     Ok(code::call("p.pretend", &args).s)
 }
 
+/// `hidden: p.hidden({ "bank.open" => %w[who] }, world: true)`, where something has a label.
+fn hidden(h: &Hidden) -> Option<String> {
+    let calls: Vec<String> =
+        h.calls.iter().map(|(rule, of)| format!("{} => {}", code::string(rule), code::words(of))).collect();
+    let args = [code::list("", "{", &calls, "}"), format!("world: {}", h.world)];
+    (!h.is_empty()).then(|| format!("hidden: {}", code::call("p.hidden", &args).s))
+}
+
 /// One app's manifest.
 fn app(g: &Gen<'_>, a: &Manifest) -> String {
     let lir = g.lir;
@@ -313,7 +331,7 @@ fn app(g: &Gen<'_>, a: &Manifest) -> String {
         .map(|(s, key)| format!("{} => {}", code::string(&lir.state(*s).info.qualified), code::string(key)))
         .collect();
     let opt = |v: &Option<String>| v.as_ref().map_or("nil".to_string(), |s| code::string(s));
-    let args = vec![
+    let mut args = vec![
         code::string(&a.name),
         format!("qualified: {}", code::string(&a.qualified)),
         format!("target: {}", opt(&a.target)),
@@ -326,5 +344,15 @@ fn app(g: &Gen<'_>, a: &Manifest) -> String {
         ),
         format!("stored: {}", code::list("", "{", &states, "}")),
     ];
+    args.extend(hidden(&Hidden::of(lir, &g.facts, a)));
     code::call("p.app", &args).s
+}
+
+/// `%i[rbr lsr]`: the members of the registers of a device that can be read.
+fn readable(g: &Gen<'_>, id: StateId, s: &State) -> String {
+    let registers = g.lir.devices.iter().find(|d| d.registers == id).map_or(&[][..], |d| &d.readable);
+    let LTy::Named(ty) = s.ty else { return "[]".into() };
+    let members = g.names.members(ty, None);
+    let names: Vec<&str> = registers.iter().map(|i| members[*i as usize].as_str()).collect();
+    format!("%i[{}]", names.join(" "))
 }

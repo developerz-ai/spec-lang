@@ -1,0 +1,5 @@
+use storage.layout;
+
+layout Name(size: u8, text: Bytes[size]);
+
+layout Row(id: u32, name: Name); //~ E-LAYOUT

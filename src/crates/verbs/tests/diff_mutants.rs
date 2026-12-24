@@ -23,7 +23,8 @@ const EVERY: u64 = 97;
 const UNSEEN: &[(&str, &str, &str)] = &[];
 
 /// Why `diff` compares nothing of a declaration, whatever its text: then it says so, and promises nothing.
-const NOT_COMPARED: [&str; 2] = ["it has type parameters", "its body is `foreign`"];
+const NOT_COMPARED: [&str; 3] =
+    ["it has type parameters", "its body is `foreign`", "a function, a step or a world is of one program"];
 
 const STEPS: Allowance = Allowance { together: 20_000_000, each: 1_000_000 };
 

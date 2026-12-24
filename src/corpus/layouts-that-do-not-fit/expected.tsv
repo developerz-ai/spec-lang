@@ -1,0 +1,15 @@
+cells.placed	fail	E-CLAIM
+cells.named	fail	E-CLAIM
+cells.with_a_part	fail	E-CLAIM
+cells.written_to	fail	E-CLAIM
+cells.written_with_its_type	fail	E-CLAIM
+cells.written_in_a_list	fail	E-CLAIM
+cells.written_in_a_map	fail	E-CLAIM
+cells.written_where_it_is_lent	fail	E-CLAIM
+cells.pushed_to	fail	E-CLAIM
+cells.never_kept	fail	E-CLAIM
+cells.is_no_answer	fail	E-CLAIM
+cells.placed_late	fail	E-CLAIM
+cells.named_late	fail	E-CLAIM
+cells.changed_late	fail	E-CLAIM
+cells.written_late	fail	E-CLAIM

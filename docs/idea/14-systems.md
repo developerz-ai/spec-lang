@@ -52,8 +52,8 @@ pub rule switch_to(next: ref Context) = foreign asm "ctx_switch";
 
 | Part | Altitude | What the language adds |
 |---|---|---|
-| Syscall ABI | declare | one `@on(syscall(n))` rule derives the dispatcher, user-pointer checks from `@guard` and `UserPtr`, user-space stubs for every target language, a fuzz harness and the ABI document. It is the boundary-type rule of [11](11-backends-and-parity.md) applied to a ring transition |
-| Device registers, page-table entries | declare | `layout` gives offsets, widths and access modes as types; a read with a side effect is an effect, so it cannot be reordered or dropped |
+| Syscall ABI | kind | one `@on(syscall(n))` rule derives the dispatcher, user-pointer checks from `@guard` and `UserPtr`, user-space stubs for every target language, a fuzz harness and the ABI document. It is the boundary-type rule of [11](11-backends-and-parity.md) applied to a ring transition |
+| Device registers, page-table entries | layout | `layout` gives offsets, widths and access modes as types; a read of a register is an effect, so it cannot be reordered or dropped, and an entry in memory is a value with its bytes |
 | Page allocator | machine, with laws | `own Frame` is held exactly once; `never_shared` and `conserved` are trace laws checked exhaustively for small frame counts |
 | Scheduler | policy define, mechanism machine | `pick` is pure, so it runs in the interpreter, replays under simulated time, and is checked for bounded starvation on small task sets |
 | Interrupt context | `rule` | a rule never waits, so an `@on(irq(n))` rule cannot sleep by construction; `@alloc(none)` and `@within` bound the rest. A blocking syscall is a `task` whose steps are such rules, carried by kernel threads with `survives: none` ([11](11-backends-and-parity.md)) |
@@ -71,7 +71,7 @@ pub rule switch_to(next: ref Context) = foreign asm "ctx_switch";
 | Claims about real hardware | the hardware model is an assumption; nothing in the language can raise it |
 | Worst-case execution time | needs a timing model of the processor; `@within` is `sampled` and monitored, never proven |
 | A `kernel` vocabulary with `@scheduler(fair)` | a kernel chosen from a catalogue is a toy; the `kernel` vocabulary supplies `layout`, `@mmio`, `@on(irq)`, `@order`, not policies |
-| Lock-free structures at declare altitude | their proofs depend on the memory model; write them at machine altitude and say what is assumed |
+| Lock-free structures above machine altitude | their proofs depend on the memory model; write them at machine altitude and say what is assumed |
 
 ## A small database
 
@@ -110,7 +110,7 @@ law one_leader(t: Trace[append | vote | timeout | net.drop | crash]) =
 
 | Part | Altitude | What the language adds |
 |---|---|---|
-| Page format | declare | `layout` with `fits`, `sorted` and `codec` laws; reader, writer and a consistency checker are derived |
+| Page format | layout | a `layout` gives the reader and the writer; `fits`, `codec` and `sorted` are laws beside it |
 | Pager, buffer pool | machine | pin and unpin as ownership. No other gain |
 | B-tree | machine, against a model | `tree_is_a_map`: the tree must agree with a plain `Map` on every trace; node search is a fast and slow pair as in [11](11-backends-and-parity.md) |
 | WAL and recovery | define and machine | disk is an effect with a handler, so the checker **enumerates crash points and faults** (torn write, lost sync, reorder) for small traces. The `durable` law is `bounded(k)` as a build step, not a separate test project |
@@ -180,7 +180,7 @@ Estimates, unmeasured. [19-density-and-experiments](19-density-and-experiments.m
 
 | Software | Mostly at | Expected gain | Bounded by |
 |---|---|---|---|
-| Record-shaped web, jobs, adapters, infrastructure | declare | much less source | what the backend framework can do; beyond it, `foreign` |
+| Record-shaped web, jobs, adapters, infrastructure | kinds | much less source | what the backend framework can do; beyond it, `foreign` |
 | Game and control logic | define | less glue, units and budgets checked | the engine or board backend ([13-games](13-games.md)) |
 | Novel algorithms | define | laws and tests beside the code | the author still writes the algorithm |
 | Kernel, storage engine, compiler core | machine | laws, derived boundaries, simulation; little or no brevity | proof cost and the hardware model |

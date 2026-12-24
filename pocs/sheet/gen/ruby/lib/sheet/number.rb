@@ -225,7 +225,7 @@ module Sheet
     # @why digits, with a point somewhere if there is one; zeros in front count for nothing
     def self.unsigned(typed)
       parts = Spec::Texts.split(typed, ".")
-      codes = parts.join.bytes
+      codes = parts.join.b.bytes
       if parts.size > 2 || codes.size == 0 || !codes.all? { |it| 48 <= it && it <= 57 }
         return Spec::Type.option(Unsigned).check(Spec::NONE, "the result")
       end

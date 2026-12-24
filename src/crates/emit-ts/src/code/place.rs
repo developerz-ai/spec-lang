@@ -12,7 +12,7 @@ use spec_lang_emit::Text;
 use spec_lang_emit::names::value_word;
 use spec_lang_lir::facts::Effects;
 use spec_lang_lir::node::{Expr, ExprKind, Place, PlaceRoot, PlaceStep};
-use spec_lang_lir::{DTy, LTy, Prim, walk};
+use spec_lang_lir::{DTy, Prim, walk};
 use spec_lang_syntax::Span;
 
 /// What is put at a place.
@@ -63,8 +63,8 @@ impl Code<'_, '_, '_> {
         let given: Vec<Effects> = args.iter().map(|a| facts.expr(a)).collect();
         let hold = !given.iter().all(|a| a.commutes(&way));
         let mut texts = Vec::new();
-        for a in args {
-            let text = self.expr(a);
+        for (i, a) in args.iter().enumerate() {
+            let text = if op == Prim::AtomicAdd { self.argument(op, i + 1, a) } else { self.expr(a) };
             texts.push(if hold { Text::atom(self.hold("item", &text.s, Some(&a.ty))) } else { text });
         }
         let keys = self.keys(p, None);
@@ -232,7 +232,7 @@ impl Code<'_, '_, '_> {
 
     fn applied(&mut self, now: &str, op: Prim, args: Vec<Text>) -> String {
         let all: Vec<Text> = std::iter::once(Text::atom(now)).chain(args).collect();
-        self.prim(op, &all, &[], &LTy::Unit).s
+        self.prim(op, &all, &[]).s
     }
 
     /// What the value `depth` steps into the place is called: by its record's name when the next step is a field.

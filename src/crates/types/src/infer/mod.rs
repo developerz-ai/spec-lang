@@ -34,7 +34,7 @@ mod sized;
 mod stmt;
 
 pub(crate) use declared::signature;
-pub(crate) use member::{arguments, head};
+pub use member::{arguments, head};
 
 use crate::solve::Solver;
 use crate::ty::{Type, TypeArg, erase};
@@ -117,7 +117,10 @@ impl<'p> Infer<'p> {
             }
             told.push(of);
         }
-        errors.extend(matches.iter().flat_map(|m| m.mistakes(p, &typed, &solver)));
+        // Nor of arms, where a mistake left open what they are of.
+        let is_told = |m: &Arms<'_>| errors.iter().any(|d| d.decl.as_deref() == Some(p.qualified(m.decl).as_str()));
+        let arms: Vec<Diag> = matches.iter().flat_map(|m| m.mistakes(p, &typed, &solver, is_told(m))).collect();
+        errors.extend(arms);
         let args = typed.insts.values_mut().chain(typed.rows.values_mut()).flatten().filter_map(TypeArg::ty_mut);
         for t in typed.types.iter_mut().chain(typed.results.values_mut()).chain(args) {
             *t = solver.closed(t);
@@ -158,6 +161,26 @@ impl<'p> Infer<'p> {
             }
             out
         })
+    }
+
+    /// The data of the first `fail` in the program that gives `name` some.
+    fn given_with(&self, name: &str) -> Option<Vec<&'p Expr>> {
+        let p = self.p;
+        let mut found = None;
+        for d in p.modules.iter().skip(1).flat_map(|m| &m.decls) {
+            for e in exprs_of(p, *d) {
+                walk_expr(p, e, &mut |x| {
+                    if let ExprKind::Fail(f) = &x.kind
+                        && f.error.name == name
+                        && found.is_none()
+                    {
+                        found =
+                            f.args.iter().map(Option::as_ref).collect::<Option<Vec<_>>>().filter(|all| !all.is_empty());
+                    }
+                });
+            }
+        }
+        found
     }
 
     fn set(&mut self, e: &Expr, t: &Type) {

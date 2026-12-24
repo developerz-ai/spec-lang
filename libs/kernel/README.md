@@ -21,8 +21,8 @@ The suite is `spec-lang test libs/kernel/tests`.
 
 ## Limits
 
-- The engine runs all of it. The LIR and the printers refuse a layout and an `Atomic`, the printers an owned value too, so no chip has seen this library yet.
-- To the engine one core runs, one step after the other. That the orders in `Ring` are enough on a chip that reorders is `assumed`.
-- A register is a `u8` to `u64`, or one with a sign. Fields of bits, and a layout that is no device, are `E-UNSUPPORTED`.
+- The engine runs all of it. `Bitmap` and `Ring` are printed in every language, a device in every test project as what its registers hold and what was written. No app has a device and no chip has seen this library yet.
+- One core runs, one step after the other, in the engine and in every check of a printed program. That the orders in `Ring` are enough on a chip that reorders is `assumed`.
+- A register is a `u8` to `u64`, or one with a sign: its bits are for a [`layout` in memory](../storage/README.md#layout) of the same size to take apart.
 - Nothing asks yet whether interrupts are off where a rule says `irq.off`.
 - Of an `n` that is no multiple of 64, `Bitmap` has more bits than numbers, and a mark on one past `n` is not refused.

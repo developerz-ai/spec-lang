@@ -35,8 +35,13 @@ fn every_code_has_a_wrong_program_and_what_is_said_of_it() {
     assert!(codes.len() > 45, "{codes:?}");
     for code in codes {
         let page = page(code);
-        if ["E-PROVE-AUDIT", "E-PROVE-UNSOUND"].contains(&code) {
-            assert!(page.programs.is_empty() && page.more[0].starts_with("no program is known"), "{code}: {page:?}");
+        let without = match code {
+            "E-PROVE-AUDIT" | "E-PROVE-UNSOUND" => Some("no program is known"),
+            "E-UNSUPPORTED" => Some("no form of the language gets it"),
+            _ => None,
+        };
+        if let Some(says) = without {
+            assert!(page.programs.is_empty() && page.more[0].starts_with(says), "{code}: {page:?}");
             continue;
         }
         let wrong = &page.programs[0];
@@ -58,7 +63,7 @@ fn every_word_has_a_page() {
     }
     assert!(page("Text").programs[1].source.contains("fn trim() -> Text;"), "{:?}", page("Text"));
     let law = page("law");
-    assert_eq!(law.more, ["in the lessons 8, 9, 10: `spec-lang explain 8`"]);
+    assert_eq!(law.more[0], "in the lessons 8, 9, 10: `spec-lang explain 8`");
 }
 
 /// Whoever comes from another language asks for its word, and gets a program with ours.
@@ -84,10 +89,10 @@ fn a_word_of_another_language_has_the_page_of_ours() {
 }
 
 #[test]
-fn what_the_toolchain_does_not_have_is_said_to_be_missing() {
+fn what_is_kept_for_a_later_version_is_said_to_be_so() {
     let page = page("@place");
-    assert!(page.says.ends_with("this toolchain does not have it yet"), "{}", page.says);
-    assert!(page.programs[0].answer.as_ref().unwrap().contains("E-UNSUPPORTED"));
+    assert!(page.says.ends_with("is not part of 1.0: the name is kept for a later version"), "{}", page.says);
+    assert!(page.programs[0].answer.as_ref().unwrap().contains("E-RESERVED"));
 }
 
 #[test]
@@ -172,6 +177,11 @@ fn every_word_of_every_library_has_its_form_its_use_and_a_program_that_checks() 
         }
     }
     for (title, example, is_refused) in examples {
+        // A part of a long program does not run alone.
+        if title.contains("a part of ") {
+            assert!(parse_all(FileId(0), &example).1.is_empty() && example.lines().count() < 60, "{title}: {example}");
+            continue;
+        }
         // A program may say its own name, so it keeps it: `src/corpus/vocab-errors/seats.slg`.
         let dir = empty("example");
         let file = title.rsplit('/').next().filter(|name| name.ends_with(".slg")).unwrap_or("example.slg");
@@ -182,7 +192,8 @@ fn every_word_of_every_library_has_its_form_its_use_and_a_program_that_checks() 
         let said = String::from_utf8_lossy(&out.stdout);
         // What a page shows as refused is refused today, and whatever else it shows is green.
         assert_eq!(out.status.success(), !is_refused, "{title}: {example}{said}");
-        assert!(!is_refused || said.contains("E-UNSUPPORTED"), "{title}: {example}{said}");
+        let codes = ["E-UNSUPPORTED", "E-RESERVED"];
+        assert!(!is_refused || codes.iter().any(|code| said.contains(code)), "{title}: {example}{said}");
     }
     println!("no program uses: {}", without.join(" "));
 }
@@ -228,8 +239,51 @@ fn a_type_is_there_if_the_toolchain_says_so() {
 #[test]
 fn a_member_that_several_types_have_shows_the_form_of_each() {
     let filter = page("filter");
-    assert_eq!(filter.programs[0].title, "in core: its form");
-    assert!(filter.programs.iter().any(|p| p.source == "fn filter(p: T -> Bool) -> List[T];"), "{filter:?}");
+    assert_eq!(filter.programs[0].title, "its forms");
+    let forms = &filter.programs[0].source;
+    assert!(forms.contains("// List, Array\nfn filter(p: T -> Bool) -> List[T];"), "{forms}");
+    // One example is enough for them all, and a form that is the same of several is said once.
+    let min = page("min");
+    assert_eq!(min.programs.len(), 2, "{min:?}");
+    assert_eq!(min.programs[0].source.matches("fn min(b: Self) -> Self;").count(), 1, "{}", min.programs[0].source);
+    for word in ["min", "div", "remove", "entries", "at", "get"] {
+        let lines = run(&[word]).1.lines().count();
+        assert!(lines < 110, "{word}: {lines} lines");
+    }
+}
+
+#[test]
+fn a_type_says_what_a_value_of_it_has_also_where_another_has_the_same() {
+    for (ty, has) in
+        [("Money", "fn split(n: Int)"), ("Decimal", "fn split(n: Int)"), ("u8", "fn "), ("core.Money", "EUR")]
+    {
+        assert!(run(&[ty]).1.contains(has), "{ty}");
+    }
+    assert!(page("u8").says.contains("every program has it"), "{}", page("u8").says);
+    assert_eq!(page("EUR").programs, page("Money").programs[..1]);
+}
+
+/// One name in another case is that name; where it is none, the nearest is asked for.
+#[test]
+fn the_case_of_a_word_is_no_riddle() {
+    assert_eq!(page("Record").says, page("record").says);
+    assert_eq!(page("LAW").programs, page("law").programs);
+}
+
+#[test]
+fn a_page_says_what_its_program_cannot_show() {
+    let law = page("law");
+    assert!(law.programs[0].source.contains("@given(two)\nlaw two_stay"), "{law:?}");
+    for (word, says) in [
+        ("Trace", "time passes in a trace where"),
+        ("after", "`@edge(Open -> Late, after: 30min)`"),
+        ("at", "`s.at` is its time"),
+        ("reply", "a library has another `reply`"),
+        ("sum", "nothing lists the values of a sum"),
+        ("now", "a test begins at `0s`"),
+    ] {
+        assert!(page(word).more.iter().any(|m| m.contains(says)), "{word}: {:?}", page(word).more);
+    }
 }
 
 #[test]
@@ -237,7 +291,7 @@ fn a_word_that_two_libraries_have_names_both() {
     let bin = page("@bin");
     assert_eq!(bin.says, "in cli: the executable's name\nin game: the executable's name");
     assert!(
-        ["in cli: `use cli;` brings it", "in game: `use game;` brings it"]
+        ["in cli: `use cli;` brings it, and so does `use http;`", "in game: `use game;` brings it"]
             .iter()
             .all(|line| bin.more.iter().any(|m| m == line))
     );

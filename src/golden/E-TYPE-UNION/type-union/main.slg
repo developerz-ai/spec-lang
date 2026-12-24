@@ -1,0 +1,4 @@
+type Small = 1..=9;
+type Big = 10..=99;
+type Any = Small | Big; //~ E-TYPE-UNION
+type Size = "small" | "large"; //~ E-TYPE-UNION

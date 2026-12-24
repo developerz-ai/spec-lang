@@ -162,20 +162,16 @@ pub fn moved(
                 crate::sheet::shift::cell_after(&read, how)?,
             );
             if let Opt::Some(from) = &tmp1.0 && let Opt::Some(to) = &tmp1.1 {
-                {
-                    let tmp6 = rt::list::union(
-                        &match rt::list::map_get(&found, from) {
-                            Opt::Some(x) => x,
-                            Opt::None => BTreeSet::<crate::sheet::cell::Cell>::new(),
-                        },
-                        &BTreeSet::from([to.to_owned()]),
-                    );
-                    let tmp7 = from.to_owned();
-                    found.insert(tmp7, tmp6);
-                }
-            } else {
-                {}
-            };
+                let tmp6 = rt::list::union(
+                    &match rt::list::map_get(&found, from) {
+                        Opt::Some(x) => x,
+                        Opt::None => BTreeSet::<crate::sheet::cell::Cell>::new(),
+                    },
+                    &BTreeSet::from([to.to_owned()]),
+                );
+                let tmp7 = from.to_owned();
+                found.insert(tmp7, tmp6);
+            }
         }
     }
     Ok(found)
@@ -204,11 +200,12 @@ pub fn worth_on(
     rt::list::all(
         &before.keys().cloned().collect::<Vec<_>>(),
         |c: &crate::sheet::cell::Cell| -> R<bool> {
-            let to: crate::sheet::cell::Cell = match rt::handled(
-                crate::sheet::shift::cell_after(c, how),
+            let to: crate::sheet::cell::Cell = match crate::sheet::shift::cell_after(
+                c,
+                how,
             )? {
-                Some(Opt::Some(x)) => x,
-                _ => c.to_owned(),
+                Opt::Some(x) => x,
+                Opt::None => c.to_owned(),
             };
             Ok(
                 rt::list::map_get(after, &to)
@@ -261,16 +258,12 @@ pub fn filled_in_any_order(
                         .list()?,
                     |&c: &Int| -> R<String> {
                         crate::sheet::tests::corner::typed(
-                            &match rt::handled(
-                                rt::catch(|| Ok(
-                                    rt::list::map_get(
-                                        &what,
-                                        &crate::sheet::tests::corner::Spot::new(r, c)?,
-                                    ),
-                                )),
-                            )? {
-                                Some(Opt::Some(x)) => x,
-                                _ => crate::sheet::tests::corner::Typed::Nothing,
+                            &match rt::list::map_get(
+                                &what,
+                                &crate::sheet::tests::corner::Spot::new(r, c)?,
+                            ) {
+                                Opt::Some(x) => x,
+                                Opt::None => crate::sheet::tests::corner::Typed::Nothing,
                             },
                         )
                     },

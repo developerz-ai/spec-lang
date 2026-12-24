@@ -59,11 +59,10 @@ T ::= Bool | Int | uN | iN | Float | Decimal[s] | Money[c] | Text | Bytes | Toke
     | N | Id[N] | Option[T] | List[T] | Set[T] | Map[T, T] | (T, ..., T)
     | B[u]                       B numeric, u a unit                    (§5)
     | T where φ                  φ : Bool with `self` bound
-    | (x: T, ...) -> T ! ε;F
+    | (x: T, ...) -> T ! ε;F     an argument or the result of a fn, and nowhere else
     | own T | ref T              machine altitude, and foreign signatures (§7)
     | mut T                      parameters, and machine altitude       (§7)
     | Trace[r | ... | r]         test and law parameters only; `r` a rule, a set of rules or a state
-    | Replicated[T, c]           state declarations only
 
 base(T where φ) = base(T)        claims(T where φ) = claims(T) ∧ φ
 a range lo..=hi  is  Int where lo <= self <= hi ;  over Time, Money[c] or B[u] it has that base,
@@ -102,9 +101,14 @@ T-Member  x ⇒ T , T.f takes a T first                  ⊢ x.f(e...) ⇒ T.f(x
           that parameter is mut: x is a place, and the call a statement                E-PLACE-ASSIGN
 T-Index   m ⇒ Map[K, V] ,  k ⇐ K
           Φ ⊨ k in m is an obligation of code INFO only: if open, F += Missing     ⊢ m[k] ⇒ V
-T-Else    e ⇒ T ! F , F ≠ ∅ ,  d ⇐ T (or d = fail E)  ⊢ e else d ⇒ T ! F_d (plus E): d handles every failure of e
-          e ⇒ Option[T] ! ∅ ,  d as above             ⊢ e else d ⇒ T ! F_d (plus E): d stands in for none
-          any other e with F = ∅ needs no `else`                              W-LINT-DEAD-ELSE
+T-Else    d ⇐ T (or d = fail E) in each row ; e an item is m[k], or a member that fails with Missing: first, min(f)
+          e ⇒ T ! F , T no Option, or e an item       ⊢ e else d ⇒ T ! F_d (plus E): d handles every failure of e
+          e ⇒ Option[T] ! F , e no item               ⊢ e else d ⇒ T ! F_d (plus E): d stands in for none as well
+          e ⇒ Option[T] ! ∅ , e no item , d ⇐ Option[T]
+                                                      ⊢ e else d ⇒ Option[T] ! F_d: the first that is there
+          the last row with F ≠ ∅ : two readings remain                                      E-OPEN
+          the last row with `none` for d : both readings are one              ⊢ e else none ⇒ Option[T]: `none` for every failure
+          an e with F = ∅ that is no Option, or has `none` for d, needs no `else`       W-LINT-DEAD-ELSE
           d is an operator's expression without brackets: two readings remain                 E-OPEN
 T-Eq      a ⇒ S , b ⇒ T , base(S) = base(T)           ⊢ a == b ⇒ Bool          else E-TYPE-MISMATCH
 T-Chain   a op b op' c  is  a op b and b op' c , b once ; all of == < <= , or all of == > >=       else E-OPEN
@@ -121,7 +125,7 @@ T-Lam     checked against (x: S) -> R ;  `it` is the one parameter of an unneste
 T-Apply   e ⇒ (x: S) -> R ,  a ⇐ S                     ⊢ e(a) ⇒ R : e runs before a. Any other e is no function: E-TYPE-MISMATCH
 ```
 
-A join needs equal bases and keeps only claims both sides carry. Generic parameters are instantiated by first-order unification of argument types, left to right. A parameter that appears only in the result must be written (`parse[Select](raw)`), else `E-TYPE-AMBIG`. With no overloading and no implicit conversion, synthesis is unique.
+A join needs equal bases and keeps only claims both sides carry. Generic parameters are instantiated by first-order unification of argument types, left to right; those of a record or a variant first by what its place says of them, so `[1, 2]` in a `Box[Array[Int, 2]]` is an array. A parameter that appears only in the result must be written (`parse[Select](raw)`), else `E-TYPE-AMBIG`. With no overloading and no implicit conversion, synthesis is unique.
 
 ```text
 St-Let      e ⇒ T                         Γ' = Γ, x : T @ val          x already in Γ: E-NAME-SHADOW
@@ -229,8 +233,9 @@ E-Kind    fn    ε ⊆ { s.read }                     "pure" for @memo and the b
           task  any ε
           law:  ε = ∅: a state is read through the trace, `t.states`, `t.steps`, or not at all  E-EFFECT-KIND
           @access, @guard, @pre, @post:  ε ⊆ { s.read, h.read, clock.read }, h a handler     E-EFFECT-KIND
-          const values, initial state values, `where` claims and defaults that name no
-          parameter:  ε = ∅, through every fn they call                                       E-EFFECT-KIND
+          const values, initial state values, `where` claims, defaults that name no
+          parameter, the arguments of a timer and the fn behind it:  ε = ∅, through every fn
+          they call                                                                           E-EFFECT-KIND
           a fn takes the time as a parameter: now() is not in { s.read }
 E-Call    a rule calls fn and rule; a task calls fn, rule, task; t.start(args) is legal in both
 E-Entry   @uses(s[k].write): a write to s[k'] has k' = k once lets are put in, or is a claim
@@ -250,6 +255,8 @@ An entry is named in [011](../decisions/011-writes-name-their-entries.md): which
 
 ```text
 note declaration    @allows(k_1, ..., k_n)  note n(x_i: T_i) = meaning
+N-Reserved          @place, Replicated[T, how], a declaration without a body, @pre and @post on a task, @retry on a
+                    rule, @assume on what is no task: not part of 1.0, and no name of a program       E-RESERVED
 N-Use               n ∈ Σ  (E-NOTE-UNKNOWN) ;  kind(d) ∈ allows(n)  (E-NOTE-PLACE)
                     arguments ⇐ T_i in the scope of d: its parameters, plus
                     `self` on a type, `result` and old(...) in @post, `by` in @access
@@ -402,7 +409,7 @@ Ts-Blocked  reaching ?h ends the test as Blocked
 Ts-Prop     parameters are generated from types and claims; failures are shrunk and stored
 ```
 
-**Traces.** `Trace[r_1 | ... | r_n]` is the set of finite `tr`, the one without steps included, produced from a start world by choosing any enabled step each time, so it holds every prefix of each `tr` in it: a call of some `r_i` with generated arguments, `Ev-Deliver`, `Ev-Again`, time that passes (`Tm-Advance`, `Tm-Trace`) where the trace depends on it, or a handler event such as `crash`. A generated call that its own `@pre` rules out is not made: whoever generates it is its caller. The start world is the test's `@given`, or for a `law` any world satisfying the types, the flows and the state laws that may be assumed there (section 5). A state law is assumed of its own start (so `O-Law` is an induction step): a start on which it is false was never allowed, and is dropped. A law of any other form that is false of an allowed start is refuted there. A law without an answer on a start (a failure, an error) is red with that start as its counterexample, and allows it for every other law. A law with two parameters `Trace[R]` ranges over the pairs of such traces that begin in one world, where a call which is the `n`-th of its kind in both, arguments included, draws the same chance in both; two different sets of rules are `E-TYPE-MISMATCH`, and so are three traces. An `r_i` that is a state stands for every rule and task that can be called from outside and writes it: itself, or through what it calls, starts or emits. From outside means `pub`, with a trigger, named by an app, or called by no other rule or task. One that nothing writes is `E-VACUOUS` ([014](../decisions/014-a-trace-of-a-state.md)). In a `law`, a failure on the left of `implies` makes that implication true.
+**Traces.** `Trace[r_1 | ... | r_n]` is the set of finite `tr`, the one without steps included, produced from a start world by choosing any enabled step each time, so it holds every prefix of each `tr` in it: a call of some `r_i` with generated arguments, `Ev-Deliver`, `Ev-Again`, time that passes (`Tm-Advance`, `Tm-Trace`) where the trace depends on it, or a handler event such as `crash`. A generated call that its own `@pre` rules out is not made: whoever generates it is its caller. The start world is the test's `@given`, or for a `law` any world satisfying the types, the flows and the state laws that may be assumed there (section 5). A state law is assumed of its own start (so `O-Law` is an induction step): a start on which it is false was never allowed, and is dropped. A law of any other form that is false of an allowed start is refuted there. A law without an answer on a start (a failure, an error) is red with that start as its counterexample, and allows it for every other law. A law with two parameters `Trace[R]` ranges over the pairs of such traces that begin in one world, where a call which is the `n`-th of its kind in both, arguments included, draws the same chance in both; two different sets of rules are `E-TYPE-MISMATCH`, and so are three traces. An `r_i` that is a state stands for every rule and task that can be called from outside and writes it: itself, or through what it calls, starts or emits. From outside means `pub`, with a trigger, named by an app, or called by no other rule or task; where rules call one another and no other comes to them, each of them is. One that nothing writes is `E-VACUOUS` ([014](../decisions/014-a-trace-of-a-state.md)). In a `law`, a failure on the left of `implies` makes that implication true.
 
 `t.eventually(p)` and `t.within(d, p)` are judged on `tr` followed by its fair end: `Ev-Deliver`, the steps of runs and `Tm-Advance` to what is due next, of several things the first, with no call, no fault and no `Ev-Again`, until `rest`. `rest` holds when nothing waits, no run sleeps, and each timer of the trace has rung once and changed nothing since the last change, by a rule that asks no handler. With `w_h` the world here, `eventually` is `∃ w ≥ w_h. p(w)` over `tr` and its end, and `within` the same over the worlds that begin no later than `at(w_h) + d`. Where neither a world shows it nor `rest`, or the time `at(w_h) + d` passed, rules it out, the law has no answer on `tr` and is `F-BLOCKED`. Such a law is judged on `tr` whole: a prefix of it is another trace, with an end of its own.
 
@@ -426,7 +433,7 @@ Ts-Prop     parameters are generated from types and claims; failures are shrunk 
 | Family | Codes |
 |---|---|
 | names | `E-NAME-UNKNOWN` `E-NAME-SHADOW` `E-NAME-AMBIG` `E-NAME-PRIVATE` `E-USE-CYCLE` `E-DECL-CYCLE` `E-KIND-UNKNOWN` `E-KIND-FORM` `E-STATE-FOREIGN` |
-| notes | `E-NOTE-UNKNOWN` `E-NOTE-PLACE` `E-NOTE-DUP` `E-NOTE-CLASH` `E-NOTE-ARG` `E-NOTE-AMBIG` |
+| notes | `E-RESERVED` `E-NOTE-UNKNOWN` `E-NOTE-PLACE` `E-NOTE-DUP` `E-NOTE-CLASH` `E-NOTE-ARG` `E-NOTE-AMBIG` |
 | types | `E-TYPE-MISMATCH` `E-TYPE-AMBIG` `E-TYPE-ARITY` `E-MATCH-MISSING` `E-MATCH-DEAD` |
 | units | `E-UNIT-MISMATCH` `E-UNIT-ROUND` |
 | places | `E-PLACE-MOVED` `E-PLACE-LEAK` `E-PLACE-ALIAS` `E-PLACE-ESCAPE` `E-PLACE-CAPTURE` `E-PLACE-ASSIGN` |

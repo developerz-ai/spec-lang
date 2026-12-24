@@ -1,0 +1,7 @@
+// The module whose errors are named from outside.
+
+@why("somebody else has the seat")
+pub type Held(by: Int);
+
+@why("the desk has nine seats")
+pub type NoSeat(seat: Int);

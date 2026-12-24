@@ -40,7 +40,7 @@ meet(e1, e2) = (min static, min monitored, union of trust)
 
 `bounded` levels compare only for the same scope shape; `sampled` levels from different generators do not compare. The report prints both verbatim.
 
-**Trust tokens** are content-addressed names for things outside the proof: `kernel@2` (the checker of certificates), `encode@2` (the translation from source to obligations), `backend:ultimate@h`, `store:sql.unique`, `hw:disk.fsync`, `foreign:sha256@h`, `eval:sql_cases@h`, `model:m@v`. Each token carries a static level of its own. For a `backend:` token that level is called **transfer**: how it is known that the emitted code refines the meaning for the constructs this claim uses.
+**Trust tokens** are content-addressed names for things outside the proof: `kernel@2` (the checker of certificates), `encode@4` (the translation from source to obligations), `room` (no call of a law is stopped for a number, a text or a collection too large to hold), `backend:ultimate@h`, `store:sql.unique`, `hw:disk.fsync`, `foreign:sha256@h`, `eval:sql_cases@h`, `model:m@v`. Each token carries a static level of its own. For a `backend:` token that level is called **transfer**: how it is known that the emitted code refines the meaning for the constructs this claim uses.
 
 | Transfer | Means |
 |---|---|
@@ -159,7 +159,7 @@ Ownership, timing and information-flow claims of unsandboxed foreign code stay `
 
 ## Policy, admission, ledger
 
-Policy is project configuration, not source: the committed file `spec-lang.policy`, in sections of lines. Where two lines match a claim, the last one wins. Admission is source: the card's `@assume("reason")` on the claim's declaration. An admitted claim keeps the better evidence it has, and is listed as admitted.
+Policy is project configuration, not source: the committed file `spec-lang.policy`, in sections of lines. Where two lines match a claim, the last one wins. Admission is source: the card's `@assume("reason")`, on a `task` in 1.0 ([020](../decisions/020-the-language-of-1-0-is-closed.md)). An admitted claim keeps the better evidence it has, and is listed as admitted.
 
 ```text
 policy release

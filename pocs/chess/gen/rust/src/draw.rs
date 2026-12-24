@@ -44,8 +44,8 @@ pub fn r#move(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::chess::moves::Mo
     let v = match draw.again(m, |of| &of.r#move)? {
         Some(mut v) => {
             match draw.other_field(3) {
-                Some(0) => v.from = crate::draw::square(m, draw)?,
-                Some(1) => v.to = crate::draw::square(m, draw)?,
+                Some(0) => v.from = rt::word::fit::<i64>(crate::draw::square(m, draw)?)?,
+                Some(1) => v.to = rt::word::fit::<i64>(crate::draw::square(m, draw)?)?,
                 Some(2) => v.promotion = crate::draw::option_officer(m, draw)?,
                 _ => {}
             }
@@ -53,8 +53,8 @@ pub fn r#move(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::chess::moves::Mo
         }
         None => {
             crate::chess::moves::Move {
-                from: crate::draw::square(m, draw)?,
-                to: crate::draw::square(m, draw)?,
+                from: rt::word::fit::<i64>(crate::draw::square(m, draw)?)?,
+                to: rt::word::fit::<i64>(crate::draw::square(m, draw)?)?,
                 promotion: crate::draw::option_officer(m, draw)?,
             }
         }

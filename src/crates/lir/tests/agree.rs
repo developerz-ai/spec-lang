@@ -15,8 +15,12 @@ use spec_lang_types::Checked;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-/// Every check of a run as `(name, status)`.
-type Statuses = Vec<(String, &'static str)>;
+/// Every check of a run as `(name, status, code)`; no code for one that is green, or not run by one of the two.
+type Statuses = Vec<(String, &'static str, &'static str)>;
+
+fn code(d: Option<&Diag>) -> &'static str {
+    d.map(|d| d.code).filter(|code| *code != "E-UNSUPPORTED").unwrap_or_default()
+}
 
 /// The name the LIR gives each check of the engine's report, in its order.
 fn names(report: &Report) -> Vec<String> {
@@ -58,7 +62,7 @@ fn saw(d: &Diag) -> Option<String> {
 
 fn statuses(report: &Report) -> Statuses {
     let says = |c: &CheckResult| if c.vacuous { "vacuous" } else { word(c.status) };
-    names(report).into_iter().zip(&report.checks).map(|(name, c)| (name, says(c))).collect()
+    names(report).into_iter().zip(&report.checks).map(|(name, c)| (name, says(c), code(c.diag.as_ref()))).collect()
 }
 
 /// The checks that are not green, as `expected.tsv` lists them (`scripts/corpus/README.md`): `<check>`, `fail` or
@@ -99,18 +103,14 @@ fn agrees(dir: &Path, program: &Checked, engine: &Report) {
 
 /// The LIR's checks of the same run with what its red asserts say, or why it does not take the program.
 fn lir(program: &Checked, cfg: Config) -> Result<(Statuses, BTreeMap<String, String>), Vec<Diag>> {
-    let Config { seed, runs, traces, steps, prefix, reached_only, verdict_only, jobs, digests } = cfg;
-    let checks = eval::run_all(
-        &spec_lang_lir::lower(program)?,
-        eval::Config { seed, runs, traces, steps, prefix, reached_only, verdict_only, jobs, digests },
-    );
+    let checks = eval::run_all(&spec_lang_lir::lower(program)?, cfg);
     for c in &checks {
         let wrong = c.diag.as_ref().filter(|d| d.message.contains("trusted"));
         assert!(wrong.is_none(), "{}: no printed program would see this: {wrong:?}", c.name);
     }
     let said = checks.iter().filter_map(|c| Some((c.name.clone(), saw(c.diag.as_ref()?)?))).collect();
     let says = |c: &eval::CheckOutcome| if c.vacuous { "vacuous" } else { c.status.as_str() };
-    Ok((checks.into_iter().map(|c| (c.name.clone(), says(&c))).collect(), said))
+    Ok((checks.into_iter().map(|c| (c.name.clone(), says(&c), code(c.diag.as_ref()))).collect(), said))
 }
 
 fn directories(dir: &Path) -> Vec<PathBuf> {

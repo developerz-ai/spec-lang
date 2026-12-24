@@ -19,6 +19,9 @@ module Spec
         @write = write || Spec.method(:write)
       end
 
+      # `Time`, without the article of a message.
+      def name = @name.sub(/\Aan? /, "")
+
       def shown = self
 
       def write(value) = @write.call(value)

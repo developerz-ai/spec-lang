@@ -8,7 +8,7 @@ use crate::dty::draw_for;
 use crate::kernel::is_event;
 use crate::names;
 use spec_lang_ir::{HandlerId, LabelSet, RuleId, RuleKind, StateId};
-use spec_lang_lir::{LTy, State, StateRole};
+use spec_lang_lir::{LTy, State, StateRole, TypeDef};
 use std::collections::BTreeSet;
 
 /// Types `machine.rs` names without a path: a handler's state has another name.
@@ -26,7 +26,7 @@ fn states<'l>(cx: &Cx<'l>, is: impl Fn(StateRole) -> bool) -> Vec<(String, &'l S
 }
 
 /// The states a program can see.
-fn seen<'l>(cx: &Cx<'l>) -> Vec<(String, &'l State)> {
+pub fn seen<'l>(cx: &Cx<'l>) -> Vec<(String, &'l State)> {
     states(cx, |role| role != StateRole::Kernel)
 }
 
@@ -69,11 +69,17 @@ pub fn file(cx: &mut Cx<'_>) -> String {
         .map(|(f, s)| format!("rt::digest::value({:?}, &world.{f});", s.info.qualified))
         .collect();
     let digest = digest.join(" ");
-    let sets =
-        if cx.lir.has_labels() { format!(" const SETS: usize = {};", LabelSet::ALL.len()) } else { String::new() };
+    let registers = registers(cx);
+    let mut consts = String::new();
+    if cx.lir.has_labels() {
+        consts.push_str(&format!(" const SETS: usize = {};", LabelSet::ALL.len()));
+    }
+    if registers.is_some() {
+        consts.push_str(" const DEVICES: bool = true;");
+    }
     out.push(format!(
         "impl Program for Machine {{\n\
-         type World = World; type Event = Event; type Out = Out; type Typed = Typed; type Undo = Undo;{sets}\n\n\
+         type World = World; type Event = Event; type Out = Out; type Typed = Typed; type Undo = Undo;{consts}\n\n\
          {start}\n\n\
          fn world(&self) -> &World {{ &self.world }}\n\n\
          fn set_world(&mut self, world: World) {{ self.world = world; }}\n\n\
@@ -83,8 +89,9 @@ pub fn file(cx: &mut Cx<'_>) -> String {
          fn tests() -> &'static [TestDecl<Machine>] {{ crate::checks::TESTS }}\n\n\
          fn laws() -> &'static [LawDecl<Machine>] {{ crate::checks::LAWS }}\n\n\
          fn checks() -> &'static [Check<Machine>] {{ crate::checks::CHECKS }}\n\n\
-         {draws}\n\n{call}\n\n{} {} }}",
+         {draws}\n\n{call}\n\n{}\n\n{} {} }}",
         declared("world", &digest),
+        registers.unwrap_or_default(),
         crate::drawn::hooks(cx).join("\n\n"),
         crate::kernel::hooks(cx)
     ));
@@ -106,6 +113,9 @@ fn more_fields(cx: &Cx<'_>) -> Vec<(&'static str, &'static str, String)> {
         out.push(("pub between", "rt::world::Between<Machine>", default()));
         if cx.lir.rules.iter().any(|r| r.kind == RuleKind::Task) {
             out.push(("pub strand", "Option<rt::task::Strand<Machine>>", "None".into()));
+        }
+        if !cx.asks.is_empty() {
+            out.push(("pub calls", "rt::live::Calls", default()));
         }
     }
     out
@@ -177,13 +187,14 @@ fn start(cx: &mut Cx<'_>, handlers: &[String]) -> String {
 /// The calls a trace records and what they give; and `Program::call`.
 fn events(cx: &Cx<'_>) -> (Vec<String>, String) {
     let lir = cx.lir;
-    let (mut variants, mut shows, mut calls) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut variants, mut shows, mut calls, mut rules) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for (i, r) in lir.rules.iter().enumerate().filter(|(i, _)| is_event(lir, RuleId(*i as u32))) {
         let v = cx.names.event(RuleId(i as u32)).to_string();
         let names = names::params(&r.params);
         let fields: Vec<String> =
             names.iter().zip(&r.params).map(|(n, p)| format!("{n}: {}", cx.ty(&p.ty, None))).collect();
         variants.push(format!("/// `{}`\n{v} {{ {} }},", r.info.qualified, fields.join(", ")));
+        rules.push(format!("Event::{v} {{ .. }} => {i},"));
         let shown: Vec<String> = names
             .iter()
             .zip(&r.params)
@@ -236,7 +247,12 @@ fn events(cx: &Cx<'_>) -> (Vec<String>, String) {
         "/// The draws of one call, one start world, one run or one set of a law's parameters.\npub type Draw<'a> = rt::draw::Draw<'a, Machine>;".into(),
     ];
     let call = if calls.is_empty() { "match *event {}".into() } else { format!("Ok({})", matched("event", &calls)) };
-    (items, format!("fn call(&mut self, event: &Event) -> R<Result<Out, Failure>> {{ {call} }}"))
+    let rule = matched("event", &rules);
+    let methods = format!(
+        "fn rule_of(event: &Event) -> usize {{ {rule} }}\n\n\
+         fn call(&mut self, event: &Event) -> R<Result<Out, Failure>> {{ {call} }}"
+    );
+    (items, methods)
 }
 
 /// What a law over two traces asks of a call; `None` where there is no such law.
@@ -272,7 +288,8 @@ fn pairs(cx: &Cx<'_>) -> Option<String> {
          fn ids(&self) -> u64 { u64::try_from(rt::world::Waits::counters(self).ids).unwrap_or(0) }
 
 \
-         fn step(&mut self, event: Event, run: &mut rt::law::Executed<Machine>) -> Result<(), rt::runner::Note> { rt::choice::step(self, event, run) }"
+         fn chosen(&mut self, rng: &mut rt::rng::Rng, law: usize) -> Result<Option<rt::law::Next<Event>>, rt::runner::Note> { rt::choice::chosen(self, rng, law) }\n\n\
+         fn happens(&mut self, rng: &mut rt::rng::Rng, next: &rt::law::Next<Event>, run: &mut rt::law::Executed<Machine>) -> Result<bool, rt::runner::Note> { rt::choice::happens(self, rng, next, run) }"
     } else {
         ""
     };
@@ -297,10 +314,10 @@ fn draws(cx: &mut Cx<'_>) -> String {
         for (f, s) in seen(cx) {
             let at_first =
                 if cx.copy(&cx.lty(&s.check)) { format!("m.world.{f}") } else { format!("m.world.{f}.clone()") };
-            // Nobody owns anything in a world that no call has led to.
+            // Nobody owns anything in a world that no call has led to, and no device has done anything.
             fields.push(match s.role {
-                StateRole::Ledger(_) => format!("{f}: {at_first}"),
-                _ => {
+                StateRole::Ledger(_) | StateRole::Device => format!("{f}: {at_first}"),
+                StateRole::Program | StateRole::Kernel => {
                     let drawn = draw_for(cx, &s.info.labels, &s.check);
                     format!("{f}: if !whole && draw.keeps() {{ {at_first} }} else {{ {drawn} }}")
                 }
@@ -353,6 +370,29 @@ fn draws(cx: &mut Cx<'_>) -> String {
         own(&["draw: &mut Draw<'_>", "whole: bool"], &world),
         own(&["draw: &mut Draw<'_>", "rule: usize"], &event)
     )
+}
+
+/// The hook that draws what the devices change before a call.
+fn registers(cx: &mut Cx<'_>) -> Option<String> {
+    let lir = cx.lir;
+    if lir.devices.is_empty() || !lir.has_traces() {
+        return None;
+    }
+    let mut lines = Vec::new();
+    for d in &lir.devices {
+        let state = lir.state(d.registers);
+        let LTy::Named(ty) = state.ty else { continue };
+        let TypeDef::Record { fields } = &lir.ty(ty).def else { continue };
+        for i in &d.readable {
+            let f = &fields[*i as usize];
+            let register = format!("m.world.{}.{}", cx.names.state(d.registers), names::ident(&f.name));
+            lines.push(format!("if draw.keeps() {{ {register} = {}; }}", draw_for(cx, &f.labels, &f.check)));
+        }
+    }
+    Some(format!(
+        "fn registers(&mut self, draw: &mut Draw<'_>) -> R<()> {{ let m = self; {} Ok(()) }}",
+        lines.join(" ")
+    ))
 }
 
 /// The value a state or handler state starts with when none is written.

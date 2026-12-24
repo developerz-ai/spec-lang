@@ -1,0 +1,28 @@
+// rules-that-call-each-other pins (module entered): of rules that call one another none is a step where another rule
+// comes to one of them. That one says with what, so no trace has a number that it never gives.
+
+state m: Int = 0;
+
+@why("the only way to them, and it begins with a 3")
+@uses(m.write)
+pub rule enter() = {
+  down(3);
+}
+
+rule down(k: 0..=9) = {
+  m = k;
+  if k > 0 { on(k - 1); }
+}
+
+rule on(k: 0..=9) = {
+  m = k;
+  if k > 0 { down(k - 1); }
+}
+
+law never_above(t: Trace[m]) =
+  t.steps.all(it.after.m <= 3);
+
+test by_hand = {
+  enter();
+  assert m == 0;
+}

@@ -9,12 +9,15 @@
 //! * [`project`]: a project's files, and where a declaration is written.
 //! * [`marks`], [`provenance`]: which printed lines come from which declaration.
 
+mod errors;
 pub mod library;
 pub mod marks;
 pub mod model;
+mod paths;
 pub mod project;
 pub mod provenance;
 mod real;
+mod schema;
 pub mod scope;
 pub mod text;
 

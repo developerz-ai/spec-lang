@@ -81,3 +81,44 @@ fn a_value_that_grows_by_one_record_a_step_costs_one_record_a_step() {
         );
     }
 }
+
+/// A value that is made of two of itself is twice as large each time, also where it only points at the same one twice:
+/// it ends with `E-RUNTIME`, long before the steps, the memory or whoever waits for its text do.
+#[test]
+fn a_value_that_doubles_ends_before_the_memory_does() {
+    let program = r#"
+        type Tree = Leaf | Two(a: Tree, b: Tree);
+        fn doubled(n: Int) -> Text = { var s = "ab"; for i in 0..<n { s = "{s}{s}"; } return s; }
+        fn quoted(n: Int) -> List[Text] = { var s = ["\""]; for i in 0..<n { s = ["{s}"]; } return s; }
+        fn joined(n: Int) -> List[Int] = { var xs = [1]; for i in 0..<n { xs = xs + xs; } return xs; }
+        fn shared(n: Int) -> Tree = { var t: Tree = Leaf; for i in 0..<n { t = Two(t, b: t); } return t; }
+        type Held[T] = None_ | Both(a: Held[T], b: Held[T], of: T);
+        fn held(n: Int) -> Held[Int] = { var t: Held[Int] = None_; for i in 0..<n { t = Both(t, b: t, of: i); } return t; }
+        fn squared(n: Int) -> Int = { var xs = [1, 2, 3, 4]; for i in 0..<n { xs = xs.flat_map(x => xs); } return xs.size; }
+        fn filled(n: Int) -> Int = { var s = "aaaa"; for i in 0..<n { s = s.replace("a", new: s); } return s.size; }
+        fn between(n: Int) -> Int = { var s = "a"; for i in 0..<n { s = [s, s, s, s].join(s); } return s.size; }
+        test a_list_of_lists = { assert squared(5) > 0; }
+        test a_text_in_itself = { assert filled(6) > 0; }
+        test texts_between_texts = { assert between(30) > 0; }
+        test a_text = { assert doubled(60).size > 0; }
+        test a_text_in_quotes = { assert quoted(60).size > 0; }
+        test a_list = { assert joined(60).size > 0; }
+        test a_tree_of_one_twice = { let t = shared(60); assert t.is(Two(_, _)); }
+        test a_tree_with_types = { let t = held(60); assert t.is(Both(_, _)); }
+        test some_steps = {
+            assert squared(2) == 256 and filled(2) == 256 and between(3) == 343;
+            assert doubled(10).size == 2048 and joined(10).size == 1024;
+            let t = shared(2);
+            assert shared(12) == shared(12);
+            assert quoted(1) == ["[\"\\\"\"]"] and "{t}" == "Two(Two(Leaf, b: Leaf), b: Two(Leaf, b: Leaf))";
+        }
+    "#;
+    let program = Checked::typed(load_sources(vec![("m".into(), "m.slg".into(), program.into())]).unwrap()).unwrap();
+    let engine: Vec<_> = run_all(&program, Config::default()).checks.into_iter().map(|c| c.diag).collect();
+    let lir: Vec<_> = eval::run_all(&lower(&program).unwrap(), Config::default()).into_iter().map(|c| c.diag).collect();
+    for ends in [engine, lir] {
+        let codes = ends.iter().map(|d| d.as_ref().map(|d| d.code)).collect::<Vec<_>>();
+        let stopped = Some("E-RUNTIME");
+        assert_eq!(codes, [stopped, stopped, stopped, stopped, stopped, stopped, stopped, stopped, None], "{ends:?}");
+    }
+}

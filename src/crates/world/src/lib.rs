@@ -16,6 +16,7 @@
 //! | [`fresh`] | the identities a program makes |
 //! | [`outcome`] | what a check is when its runs ended differently |
 //! | [`parallel`] | numbered runs over threads, merged by number |
+//! | [`room`] | how large a value gets |
 //! | [`stack`] | the thread an evaluation runs on, and how deep it may nest |
 //! | [`stopwatch`] | how long a check took, on hosts with a clock |
 
@@ -31,6 +32,7 @@ pub mod memo;
 pub mod outcome;
 pub mod parallel;
 pub mod rng;
+pub mod room;
 pub mod stack;
 pub mod stopwatch;
 

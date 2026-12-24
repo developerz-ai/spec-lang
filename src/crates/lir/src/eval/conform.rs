@@ -7,36 +7,21 @@ use super::show::{said, show};
 use super::value::{Value, new_type};
 use crate::program::{Field, TypeDef, set_of};
 use crate::ty::{ClaimId, DTy};
+use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::{Date, LabelSet, TypeId, dim_text};
-use std::collections::HashMap;
-use std::rc::{Rc, Weak};
+use spec_lang_world::room::{Known, MOST_PARTS, TOO_MANY_PARTS};
+use std::rc::Rc;
 
 type Fields<'l> = Vec<Value<'l>>;
 
-/// The records and variants whose fields were found to be of their types, so that of a value which grows by one record
-/// a step only the new one is asked. An entry speaks of the very fields that were looked at: while it is there no
-/// others can lie in their place, and whoever changes them changes a copy or moves them away (`Rc::make_mut`).
-#[derive(Debug, Default)]
-pub(super) struct Found<'l> {
-    /// By where the fields lie, the type and the variant.
-    of: HashMap<(*const Fields<'l>, TypeId, u32), Weak<Fields<'l>>>,
-    /// How many there may be before those of values that are gone are thrown out.
-    room: usize,
-}
+/// The records and variants whose fields were found to be of their types, by the type and the variant, so that of a value
+/// which grows by one record a step only the new one is asked.
+pub(super) type Found<'l> = Known<(TypeId, u32), Fields<'l>, ()>;
+/// Of how many values a record or a variant is made.
+pub(super) type Parts<'l> = Known<(), Fields<'l>, u64>;
 
-impl<'l> Found<'l> {
-    fn has(&self, t: TypeId, tag: u32, fields: &Rc<Fields<'l>>) -> bool {
-        self.of.get(&(Rc::as_ptr(fields), t, tag)).is_some_and(|there| there.strong_count() > 0)
-    }
-
-    fn keep(&mut self, t: TypeId, tag: u32, fields: &Rc<Fields<'l>>) {
-        if self.of.len() >= self.room {
-            self.of.retain(|_, there| there.strong_count() > 0);
-            self.room = 2 * self.of.len() + 64;
-        }
-        self.of.insert((Rc::as_ptr(fields), t, tag), Rc::downgrade(fields));
-    }
-}
+/// So few parts are counted again sooner than looked up.
+const FEW: u64 = 16;
 
 /// Whether there is more to look at than the fields themselves; else it is asked again sooner than looked up.
 fn is_deep(fields: &[Value<'_>]) -> bool {
@@ -122,6 +107,7 @@ impl<'l> Machine<'l> {
             (DTy::Option(_), _) => no("an Option"),
             (DTy::List(t), Value::List(xs)) => self.all(xs.iter(), t, labels),
             (DTy::Array(t, n), Value::List(xs)) if xs.len() as u64 == *n => self.all(xs.iter(), t, labels),
+            (DTy::Atomic(t), v) => self.conform(v, t, labels),
             (DTy::Set(t), Value::Set(xs)) => self.all(xs.iter(), t, labels),
             (DTy::Map(k, t), Value::Map(m)) => {
                 if let Some(r) = self.all(m.keys(), k, labels)? {
@@ -150,14 +136,17 @@ impl<'l> Machine<'l> {
             }
             (DTy::Named(t), _) => {
                 let decl = lir.ty(*t);
+                if decl.recursive && self.parts_of(v) > MOST_PARTS {
+                    return Err(Diag::new(Severity::Error, "E-RUNTIME", TOO_MANY_PARTS).into());
+                }
                 match &decl.def {
                     TypeDef::Alias { of } => self.conform(v, of, labels.join(set_of(&decl.info.labels))),
                     TypeDef::Record { fields } => match v {
-                        Value::Record(u, vals) if u == t => self.fields(*t, 0, fields, vals, labels),
+                        Value::Record(u, vals) if *u == lir.values_of(*t) => self.fields(*t, 0, fields, vals, labels),
                         _ => no(&format!("a {}", self.lir.written(&decl.info))),
                     },
                     TypeDef::Sum { variants } => match v {
-                        Value::Variant(u, tag, vals) if u == t => match variants.get(*tag as usize) {
+                        Value::Variant(u, tag, vals) if *u == lir.values_of(*t) => match variants.get(*tag as usize) {
                             // Option and Result carry their payload's type at the use site.
                             Some(_) if decl.builtin => Ok(None),
                             Some(var) => self.fields(*t, *tag, &var.fields, vals, labels),
@@ -192,6 +181,34 @@ impl<'l> Machine<'l> {
         }
     }
 
+    /// Of how many values `v` is made, each counted as often as it is reached.
+    fn parts_of(&mut self, v: &Value<'l>) -> u64 {
+        let fields = match v {
+            Value::Record(_, fields) | Value::Variant(_, _, fields) => Some(fields),
+            _ => None,
+        };
+        if let Some(known) = fields.and_then(|fields| self.parts.get(fields, ())) {
+            return known;
+        }
+        let mut n = 1u64;
+        let mut add = |x| n = n.saturating_add(self.parts_of(x));
+        match v {
+            Value::List(xs) | Value::Tuple(xs) | Value::Record(_, xs) | Value::Variant(_, _, xs) => {
+                xs.iter().for_each(add);
+            }
+            Value::Set(xs) => xs.iter().for_each(add),
+            Value::Map(m) => m.iter().for_each(|(k, x)| {
+                add(k);
+                add(x);
+            }),
+            _ => {}
+        }
+        if let Some(fields) = fields.filter(|_| n > FEW) {
+            self.parts.keep(fields, (), n);
+        }
+        n
+    }
+
     /// What a record or a variant of type `t` holds, each value of the type of its field.
     fn fields(
         &mut self,
@@ -202,7 +219,7 @@ impl<'l> Machine<'l> {
         labels: LabelSet,
     ) -> Halted<'l, Option<String>> {
         let deep = is_deep(vals);
-        if deep && self.found.has(t, tag, vals) {
+        if deep && self.found.get(vals, (t, tag)).is_some() {
             return Ok(None);
         }
         for (f, x) in fields.iter().zip(vals.iter()) {
@@ -211,7 +228,7 @@ impl<'l> Machine<'l> {
             }
         }
         if deep {
-            self.found.keep(t, tag, vals);
+            self.found.keep(vals, (t, tag), ());
         }
         Ok(None)
     }
@@ -246,34 +263,5 @@ impl<'l> Machine<'l> {
             }
         }
         Ok(None)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn what_was_found_is_forgotten_with_the_value_and_with_a_change() {
-        let (t, mut found) = (TypeId(0), Found::default());
-        let mut fields = Rc::new(vec![Value::Int(1)]);
-        found.keep(t, 0, &fields);
-        assert!(found.has(t, 0, &fields) && found.has(t, 0, &fields.clone()));
-        assert!(!found.has(TypeId(1), 0, &fields) && !found.has(t, 1, &fields));
-        // Nobody else has it, so it is changed as it is; and somebody else has it, so a copy is.
-        Rc::make_mut(&mut fields)[0] = Value::Int(2);
-        assert!(!found.has(t, 0, &fields));
-        found.keep(t, 0, &fields);
-        let same = fields.clone();
-        Rc::make_mut(&mut fields)[0] = Value::Int(3);
-        assert!(!found.has(t, 0, &fields) && found.has(t, 0, &same));
-        drop(same);
-        // No other value gets its place while the entry is there, and entries go when there are many.
-        for n in 0..1000 {
-            let other = Rc::new(vec![Value::Int(n)]);
-            assert!(!found.has(t, 0, &other));
-            found.keep(t, 0, &other);
-        }
-        assert!(found.of.len() <= 65, "{} are kept", found.of.len());
     }
 }

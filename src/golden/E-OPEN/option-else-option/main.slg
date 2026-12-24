@@ -1,0 +1,5 @@
+// `rows[at]` can fail and `get` can give `none`: `other` for the first, or for both? With `none` for `other` it is the same.
+pub fn first_there(rows: Map[Int, Map[Text, Int]], at: Int, other: Option[Int]) -> Option[Int] =
+  rows[at].get("a") else other; //~ E-OPEN
+
+pub fn there(rows: Map[Int, Map[Text, Int]], at: Int) -> Option[Int] = rows[at].get("a") else none;

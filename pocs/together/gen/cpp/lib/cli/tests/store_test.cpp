@@ -89,6 +89,8 @@ std::string refusal(const char* text) {
     lib::cli::decode_world(program::app(), *json);
   } catch (const lib::cli::Unfit&) {
     return "unfit";
+  } catch (const lib::cli::OtherVersion& later) {
+    return later.why;
   } catch (const lib::cli::OtherStates& other) {
     return other.why;
   }
@@ -96,7 +98,11 @@ std::string refusal(const char* text) {
 }
 
 void a_store_of_another_shape_is_unreadable() {
-  for (const char* text : {"{}", "[]", "{\"version\":2}", "{\"version\":2,\"no such state\":0}"}) {
+  for (const char* text : {"{\"version\":2}", "{\"version\":2,\"no such state\":0}"}) {
+    expect(refusal(text) == "format 2, and this program knows 1: build it with a later spec-lang",
+           "a store of a later format says so, whatever it holds");
+  }
+  for (const char* text : {"{}", "[]", "{\"version\":0}"}) {
     expect(refusal(text) == "unfit", "a document of another shape is not a world");
   }
   expect(refusal("{\"version\":1,\"no such state\":0}") == "unknown state \"no such state\"",

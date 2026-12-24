@@ -5,8 +5,11 @@ use crate::error::IrError;
 use crate::ids::*;
 use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, Cx, R};
+use crate::lower::reserved::{REPLICATED, reserved};
 use crate::lower::scope::Binding;
+use crate::lower::ty::is_nothing;
 use crate::names::NameTarget;
+use crate::num::Word;
 use crate::program::*;
 use crate::ty::{TraceSet, Ty};
 use spec_lang_syntax::ast::{self, BinOp as AstBin, ExprKind as AK, Tail};
@@ -50,6 +53,11 @@ impl Lowerer {
     /// Pass 4: what a `type` declaration is. Sum variants enter the scope here.
     pub(crate) fn classify_type(&mut self, t: TypeId, decl: &ast::Decl) {
         let m = self.prog.ty(t).info.module;
+        if decl.name.name == REPLICATED {
+            let form = format!("a type `{REPLICATED}`: the name is kept, and it");
+            self.err(reserved(decl.name.span, form, "call yours something else"));
+            return;
+        }
         self.prog.types[t.index()].generics.clone_from(&self.generics);
         let body = match (&decl.params, &decl.tail) {
             (Some(_), Tail::Semi | Tail::Children(_)) => {
@@ -58,7 +66,7 @@ impl Lowerer {
             }
             (None, Tail::Body(ast::Body::Value(ast::Value::Expr(e)))) => e,
             _ => {
-                self.err(IrError::unsupported(decl.span, "this form of `type`"));
+                self.err(no_form(decl));
                 return;
             }
         };
@@ -81,6 +89,11 @@ impl Lowerer {
             self.prog.types[t.index()].def = TypeDef::Rules(TraceSet::default());
             return;
         }
+        if self.is_union(m, &alts) {
+            let e = self.no_union(m, body.span, &alts, true);
+            self.err(e);
+            return;
+        }
         let mut variants = Vec::new();
         for alt in alts {
             let (name, span, sig) = match &alt.kind {
@@ -94,22 +107,15 @@ impl Lowerer {
                             .collect(),
                     ),
                     None => {
-                        self.err(IrError::unsupported(alt.span, "this alternative of a sum type"));
+                        self.err(no_variant(alt));
                         return;
                     }
                 },
                 _ => {
-                    let what = "an alternative that is neither a variant nor a rule";
-                    let e = IrError::unsupported(alt.span, what);
-                    self.err(e.with_note("each alternative is a name: `type Size = Small | Large;`"));
+                    self.err(no_variant(alt));
                     return;
                 }
             };
-            let is_type = matches!(self.scopes.lookup(m, &name), Ok(Binding::Decl(DeclRef::Type(_))));
-            if is_type || self.generics.iter().any(|g| g.name == name) {
-                self.err(IrError::unsupported(span, format!("a union of existing types ({name} is a type)")));
-                return;
-            }
             let tag = next_id(variants.len());
             self.sigs.insert(crate::expr::Callee::Variant(t, tag), sig);
             if let AK::Call(_, args) = &alt.kind {
@@ -155,6 +161,7 @@ impl Lowerer {
         let def = match def {
             TypeDef::Record(_) => match self.prog.device_of(t) {
                 Some(d) => TypeDef::Record(self.registers(d, m, decl)?),
+                None if self.prog.layout_of(t).is_some() => TypeDef::Record(self.layout_fields(t, m, decl)?),
                 None => TypeDef::Record(self.lower_fields(m, decl.params.as_deref().unwrap_or(&[]))?),
             },
             TypeDef::Sum(mut variants) => {
@@ -191,13 +198,51 @@ impl Lowerer {
             TypeDef::Rules(set) => TypeDef::Rules(set),
             TypeDef::Alias(_) => match body_expr(decl) {
                 Some(b) => TypeDef::Alias(self.lower_ty(m, b)?),
-                None => return Err(IrError::unsupported(decl.span, "this form of `type`")),
+                None => return Err(no_form(decl)),
             },
         };
         self.prog.types[t.index()].def = def;
         self.prog.types[t.index()].tenant = self.tenant_of(t, m, decl)?;
         Ok(())
     }
+}
+
+impl Lowerer {
+    /// Whether something between the `|` is a value or a type that is there already, or all of it names types of the
+    /// language, `none` beside them: `Int | Text`, `Text | none`.
+    fn is_union(&self, m: ModuleId, alts: &[&ast::Expr]) -> bool {
+        let is_declared = |a: &&ast::Expr| {
+            let Some(name) = a.as_name() else { return matches!(a.kind, AK::Index(..)) };
+            self.generics.iter().any(|g| g.name == name)
+                || matches!(self.scopes.lookup(m, name), Ok(Binding::Decl(DeclRef::Type(_))))
+        };
+        let is_value = |a: &&ast::Expr| {
+            matches!(a.kind, AK::Text(_) | AK::Num(_) | AK::Binary(AstBin::RangeIncl | AstBin::RangeExcl, ..))
+        };
+        let is_type = |a: &&ast::Expr| is_of_language(a) || a.as_name().is_some_and(is_nothing);
+        alts.len() > 1 && (alts.iter().any(|a| is_declared(a) || is_value(a)) || alts.iter().all(is_type))
+    }
+}
+
+/// Whether `e` names a type that every program has.
+fn is_of_language(e: &ast::Expr) -> bool {
+    const SCALARS: [&str; 11] =
+        ["Bool", "Int", "Text", "Bytes", "Time", "Date", "Float", "Decimal", "Money", "Url", "Token"];
+    e.as_name().is_some_and(|n| SCALARS.contains(&n) || Word::named(n).is_some())
+}
+
+fn no_variant(alt: &ast::Expr) -> IrError {
+    IrError::error(
+        "E-TYPE-MISMATCH",
+        alt.span,
+        "between the `|` of a type stand its variants, each a name, with data or without",
+    )
+    .with_note("`type Size = Small | Large(by: Int);`")
+}
+
+fn no_form(decl: &ast::Decl) -> IrError {
+    IrError::error("E-KIND-FORM", decl.span, "a `type` has fields in parentheses, or a type or its variants behind `=`")
+        .with_expected("`type Seat(row: Int);`, `type Row = 1..=9;` or `type Size = Small | Large;`", "neither")
 }
 
 fn is_capital(name: &str) -> bool {
@@ -214,7 +259,7 @@ fn pascal(name: &str) -> String {
 }
 
 /// `OnHold` as `on_hold`.
-fn snake(name: &str) -> String {
+pub(super) fn snake(name: &str) -> String {
     let mut out = String::new();
     for (i, c) in name.chars().enumerate() {
         if c.is_uppercase() && i > 0 {

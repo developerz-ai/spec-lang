@@ -7,9 +7,11 @@ use crate::plan::{Check, checks};
 use crate::property::{args_of, run_with};
 use crate::reach::Around;
 use crate::scenario::{Ctx, run_case};
+use crate::shrink::candidates;
 use crate::watched::Together;
 use spec_lang_diag::Diag;
-use spec_lang_engine::watch::{Allowance, Came, Made, Meter};
+use spec_lang_engine::fill::Reached;
+use spec_lang_engine::watch::{Allowance, Came, Made, Meter, Took};
 use spec_lang_engine::{Event, Interp, Value, World};
 use spec_lang_ir::laws::of_every_world;
 use spec_lang_ir::*;
@@ -34,6 +36,8 @@ pub struct Sampler<'p> {
     laws: BTreeMap<LawId, Law<'p>>,
     /// Those that say what every world the program reaches is.
     of_worlds: Vec<LawId>,
+    /// For what those say: nobody asks which way their choices went, and they are asked of thousands of worlds.
+    quiet: Ctx<'p>,
 }
 
 impl std::fmt::Debug for Sampler<'_> {
@@ -54,23 +58,53 @@ pub fn examples(
     let mut ctx = Ctx::watching(program, cfg, &Together::calling(of.clone(), CALLS, Meter::of(steps)));
     let p = ctx.prog;
     for check in checks(p).into_iter().filter(|c| asks(c.decl())) {
-        let decl = p.qualified(p.info(check.decl()));
-        // How it ends is a check's to say.
-        match check {
-            Check::Row(table, i) => drop(run_case(&mut ctx, table, i, &decl)),
-            Check::Test(t) => drop(ctx.run_test(t, Vec::new())),
-            Check::Property(_) | Check::Law(_) => {
-                let Some(subject) = check.of_values(p) else { continue };
-                ctx.study(&mentions(p, subject.decl()));
-                for run in 0..if subject.is_drawn(p) { DRAWS } else { 1 } {
-                    if let Ok(args) = args_of(&ctx, subject, &decl, run) {
-                        run_with(&mut ctx, subject, &args);
-                    }
+        run_some(&mut ctx, check);
+    }
+    ctx.watched.by.made()
+}
+
+/// Where the runs of each check are that come to the hole at `hole`, each run up to there and no further, the first `most`
+/// of a check. Of a property and of a law over values the first few runs are made; a law of a trace has none here.
+pub fn reaching(
+    program: &Checked,
+    cfg: Config,
+    steps: Allowance,
+    hole: Span,
+    most: usize,
+    answers: &dyn Fn(Check) -> Vec<Value>,
+) -> Vec<(Check, Vec<Reached>)> {
+    let mut ctx = Ctx::watching(program, cfg, &Together::at_hole(hole, most, Meter::of(steps)));
+    let mut found = Vec::new();
+    for check in checks(ctx.prog) {
+        // The test that another begins in comes to the hole for each of them.
+        ctx.forget();
+        ctx.watched.by.answers(answers(check));
+        run_some(&mut ctx, check);
+        let reached = ctx.watched.by.reached();
+        if !reached.is_empty() {
+            found.push((check, reached));
+        }
+    }
+    found
+}
+
+/// Runs a check, of one that draws its values the first few runs. How it ends is a check's to say.
+fn run_some(ctx: &mut Ctx<'_>, check: Check) {
+    let p = ctx.prog;
+    let decl = p.qualified(p.info(check.decl()));
+    match check {
+        Check::Row(table, i) => drop(run_case(ctx, table, i, &decl)),
+        Check::Test(t) => drop(ctx.run_test(t, Vec::new())),
+        Check::Property(_) | Check::Law(_) => {
+            let Some(subject) = check.of_values(p) else { return };
+            ctx.study(&mentions(p, subject.decl()));
+            for run in 0..if subject.is_drawn(p) { DRAWS } else { 1 } {
+                if let Ok(args) = args_of(ctx, subject, &decl, run) {
+                    run_with(ctx, subject, &args);
                 }
             }
         }
     }
-    ctx.watched.by.made()
 }
 
 /// What a value is drawn for.
@@ -93,16 +127,21 @@ pub struct Said {
 impl<'p> Sampler<'p> {
     /// No run may take more evaluation steps than `steps` allows.
     pub fn new(program: &'p Checked, cfg: Config, steps: Allowance) -> Self {
-        let ctx = Ctx::watching(program, cfg, &Together::of(false, Meter::of(steps)));
+        Sampler::with(program, cfg, false, Meter::of(steps))
+    }
+
+    fn with(program: &'p Checked, cfg: Config, all: bool, meter: Meter) -> Self {
+        let mut quiet = Ctx::watching(program, cfg, &Together::of(false, meter.clone()));
+        quiet.recalls();
+        let ctx = Ctx::watching(program, cfg, &Together::of(all, meter));
         let laws = checks(&program.prog).into_iter().filter_map(|c| if let Check::Law(l) = c { Some(l) } else { None });
         let laws = laws.filter_map(|l| Some((l, Law::new(&program.prog, l)?))).collect();
-        Sampler { ctx, laws, of_worlds: of_every_world(&program.prog) }
+        Sampler { ctx, laws, of_worlds: of_every_world(&program.prog), quiet }
     }
 
     /// One that also says which way each choice of a run went, by [`Self::came`].
     pub fn watching(program: &'p Checked, cfg: Config, steps: Allowance) -> Self {
-        let ctx = Ctx::watching(program, cfg, &Together::of(true, Meter::of(steps)));
-        Sampler { ctx, ..Sampler::new(program, cfg, steps) }
+        Sampler::with(program, cfg, true, Meter::of(steps))
     }
 
     /// What its runs came to since somebody last asked.
@@ -113,6 +152,11 @@ impl<'p> Sampler<'p> {
     /// The evaluation steps of everything it ran and is done with.
     pub fn spent(&self) -> u64 {
         self.ctx.watched.by.meter.spent()
+    }
+
+    /// Count so many evaluation steps, of something that is known and not run again.
+    pub fn charge(&self, steps: u64) {
+        self.ctx.watched.by.meter.charge(Took { steps, ..Took::default() });
     }
 
     /// Lean the draws from here on on what these mention.
@@ -178,7 +222,8 @@ impl<'p> Sampler<'p> {
     pub fn allows(&self, world: &World, rng: &mut Rng) -> Result<bool, Diag> {
         for l in &self.of_worlds {
             let others = self.others(*l, world, rng)?;
-            if self.says(*l, world, &[], &others)?.broke.is_some_and(|(_, stopped)| stopped.is_none()) {
+            let said = self.says_in(&self.quiet, *l, world, &[], &others)?;
+            if said.broke.is_some_and(|(_, stopped)| stopped.is_none()) {
                 return Ok(false);
             }
         }
@@ -197,10 +242,27 @@ impl<'p> Sampler<'p> {
     /// What `l` says of the trace that these calls make from `start`, with these other parameters in their order. A law
     /// over values is asked with them alone.
     pub fn says(&self, l: LawId, start: &World, calls: &[Rc<Event>], others: &[Value]) -> Result<Said, Diag> {
+        self.says_in(&self.ctx, l, start, calls, others)
+    }
+
+    fn says_in(
+        &self,
+        ctx: &Ctx<'p>,
+        l: LawId,
+        start: &World,
+        calls: &[Rc<Event>],
+        others: &[Value],
+    ) -> Result<Said, Diag> {
         match self.laws.get(&l) {
-            Some(law) => says(&self.ctx, law, start, calls, others),
-            None => says_of_values(&self.ctx, self.ctx.prog.law(l), start, others),
+            Some(law) => says(ctx, law, start, calls, others),
+            None => says_of_values(ctx, ctx.prog.law(l), start, others),
         }
+    }
+
+    /// Values smaller than `v`, the smallest first. A text that a pattern of the program takes has some among them that it
+    /// takes too; the others may be of no type that `v` is of.
+    pub fn smaller(&self, v: &Value) -> Vec<Value> {
+        candidates(v, self.ctx.fits.tables())
     }
 
     /// Whether `v` is of the type `ty`, claims included.

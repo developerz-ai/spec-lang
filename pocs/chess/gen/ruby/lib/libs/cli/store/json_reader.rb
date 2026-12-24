@@ -13,6 +13,12 @@ module Libs
       class JsonReader
         class Invalid < StandardError; end
 
+        # An object has a key twice.
+        class Twice < Invalid; end
+
+        # It has more arrays and objects one in another than the reader goes into.
+        class Deep < Invalid; end
+
         # A number that is not an integer literal, kept as written. `1.0` and `1e0` land here.
         Real = Data.define(:literal)
 
@@ -73,7 +79,7 @@ module Libs
         private
 
         def value(depth)
-          raise Invalid, "nested too deep" if depth > MAX_DEPTH
+          raise Deep, "nested too deep" if depth > MAX_DEPTH
 
           @scanner.skip(SPACE)
           case @scanner.peek_byte
@@ -91,7 +97,7 @@ module Libs
           @scanner.skip(OPEN)
           loop do
             key = string
-            raise Invalid, "key #{key} twice" if members.key?(key)
+            raise Twice, "key #{key} twice" if members.key?(key)
 
             expect(COLON)
             members[key] = value(depth)

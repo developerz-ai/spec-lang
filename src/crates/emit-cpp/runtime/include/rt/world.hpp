@@ -59,8 +59,12 @@ struct Faults {
 
 // How a pass over a run of a task ends before its body does (rt/task.hpp). It is no failure, so no `else` sees it, and no check reports it.
 struct PassEnd {
-  enum class How { paused, enough, overrun };
+  // `held`: it waits for a run. `away` and `asked`: for a call to the outside, one that was out before it, or its own.
+  enum class How { paused, held, away, asked, enough, overrun };
   How how;
+  // Of a pass that is held: the runs that it waits for, and until when at most.
+  std::vector<Dyn> on = {};
+  std::optional<Time> until = {};
 };
 
 // Who keeps the steps of a trace.
@@ -183,9 +187,9 @@ class Waiting : public Atomic {
   std::vector<Due> what_is_due();
   // Does the first thing that is due. Of several at one time a test does the first in the source: it has one story. A
   // trace has all of them.
-  void do_first(const std::vector<Due>& due);
-  // The same, but of several always the first in the source: nothing is drawn.
-  void do_next(const std::vector<Due>& due);
+  virtual void do_first(const std::vector<Due>& due);
+  // One of them happens, whatever else is due.
+  void comes_due(const Due& what);
 
   // ---- what only a test says ----
 
@@ -209,9 +213,17 @@ class Waiting : public Atomic {
   virtual void set_time(Time to) = 0;
   // Calls the rule of an event.
   virtual Dyn run(const Event& event) = 0;
+  // The rule that this one stands for: it calls that for its first argument, and a trace has only that call.
+  virtual std::optional<int> on_behalf(int /*rule*/) const {
+    return std::nullopt;
+  }
   // What may run now, in order.
   virtual std::vector<Dyn> ready() = 0;
   virtual void perform(const Dyn& turn) = 0;
+  // The same for an app: without a run that waits for the outside.
+  virtual std::vector<Dyn> runnable() {
+    return ready();
+  }
   // Calls whom an item of the queue waits for.
   virtual void deliver(const Dyn& queued) = 0;
   // That of a delivery; a call that a run left behind has none.
@@ -251,7 +263,6 @@ class Waiting : public Atomic {
     }
   }
   void call_one(Thunk<void> call);
-  void comes_due(const Due& what);
   void send_one(const char* fails, Thunk<void> call, Thunk<void> again);
   CallEnd answer(bool can_fail);
   // One commit of an event, which is left in `made` once its arguments are there.

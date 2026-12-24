@@ -504,7 +504,7 @@ impl<'a, 'l> Model<'a, 'l> {
                 yes(machine.claim(&v, *c, LabelSet::NONE))
             }
             Meaning::Is(t @ DTy::Named(id)) => {
-                let v = self.typed(&values[0], &LTy::Named(*id))?;
+                let v = self.typed(&values[0], &LTy::Named(lir.values_of(*id)))?;
                 yes(machine.conform(&v, t, LabelSet::NONE))
             }
             Meaning::Is(_) => None,

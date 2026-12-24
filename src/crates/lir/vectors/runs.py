@@ -1,9 +1,13 @@
 """Runs the checks of a program on `model.py`: what each step gives, and the digest of each check
 (`scripts/corpus/README.md`, "The digest")."""
+import copy
+
 from model import Draw, Fail, Rng, Stop, World, choice, duration, fnv, seed_for
 
 PREFIX, STEPS, SETTLED = 10, 40, 100
 SCENES, SPOILT, FOLLOWED = 4, 8, 200
+# How many identities one choice of a law over two traces can take.
+IDS = 2**20
 
 
 # ---- how a value is written ----
@@ -147,43 +151,133 @@ class Tests:
 
 
 def trace_zero(prog, law, seed=0):
-    """The lines of trace 0, which starts where calls have led."""
+    """The lines of trace 0, which starts where calls have led. Of a law over two traces, those of the pair."""
     path = f"{prog['name']}.{law['name']}"
     rng = Rng(seed_for(seed, path, 0))
     w = World(prog, seed_for(seed, f"{path}#world", 0))
     w.whole = False
-    ints = mentioned(prog, law)
-    lead(prog, law, rng, w, ints)
+    of = Choices(prog, law)
+    lead(prog, law, rng, w, of.ints)
     begins(prog, law, w)
-    w.answers = lambda _: answer(rng, "crash" in law["trace"])
-    calls, passes, near = called(prog, law), timed(prog, law), lengths(prog)
+    if law.get("beside"):
+        return pair(prog, of, rng, w)
     for _ in range(STEPS):
-        view = {
-            "call": len(calls),
-            "ready": len(w.ready()),
-            "advance": int(passes),
-            "again": len(w.again),
-            "crash": int("crash" in law["trace"]),
-        }
-        next_ = choice(rng, view)
-        if next_ is None:
+        what = of.next(rng, w)
+        if what is None:
             break
-        kind, n = next_
+        of.happens(w, what, rng)
+    return trace_lines(prog, w)
+
+
+class Choices:
+    """What the traces of a law are made of."""
+
+    def __init__(self, prog, law):
+        self.calls, self.ints, self.near = called(prog, law), mentioned(prog, law), lengths(prog)
+        self.passes, self.crash = timed(prog, law), "crash" in law["trace"]
+
+    def next(self, rng, w):
+        """What happens next in `w`: `("call", name, args)`, `("ready" | "again" | "due", which)`, `("advance", d)`,
+        `("crash", None)`, or None."""
+        view = {
+            "call": len(self.calls),
+            "ready": len(w.ready()),
+            "advance": int(self.passes),
+            "again": len(w.again),
+            "crash": int(self.crash),
+        }
+        what = choice(rng, view)
+        if what is None or what[0] in ("ready", "again"):
+            return what
+        if what[0] == "call":
+            return ("call", *draw_call(rng, w, self.calls, self.ints))
+        if what[0] == "crash":
+            return "crash", None
+        due = tied(w)
+        if due and rng.below(2) == 0:
+            return "due", rng.one_of(len(due))
+        return "advance", max(1, duration(rng, self.near))
+
+    def happens(self, w, what, rng):
+        """From `rng` comes which of several is first meanwhile, and what the outside answers. False: there is no such
+        thing in `w`."""
+        w.answers = lambda _: answer(rng, self.crash)
+        kind, n = what[:2]
+        there = {"ready": w.ready, "again": lambda: w.again, "due": lambda: tied(w)}.get(kind)
+        if there and n >= len(there()):
+            return False
         if kind == "call":
-            call(w, draw_call(rng, w, calls, ints))
+            call(w, what[1:])
         elif kind == "ready":
             w.perform(w.ready()[n], rng.one_of)
         elif kind == "again":
             w.deliver(w.again.pop(n))
-        elif kind == "crash":
-            w.steps.append(("crash", [], ("ok", None)))
+        elif kind == "due":
+            w.first_due(w.due(), lambda _: n)
+        elif kind == "advance":
+            w.advance(n, rng.one_of)
         else:
-            due = w.due()
-            if due and rng.below(2) == 0:
-                w.first_due(due, rng.one_of)
-            else:
-                w.advance(max(1, duration(rng, near)), rng.one_of)
-    return trace_lines(prog, w)
+            w.steps.append(("crash", [], ("ok", None)))
+        return True
+
+
+def tied(w):
+    """All that is due at the least time."""
+    due = w.due()
+    return [d for d in due if d[0] == due[0][0]]
+
+
+# ---- two traces ----
+
+
+def pair(prog, of, rng, first):
+    """The lines of a run from `first`, and of the run beside it."""
+    second, begin, numbers = copy.deepcopy(first), first.ids // IDS + 1, {}
+
+    def makes(w, made, what, order, rng):
+        name = show_call(prog, *what[1:]) if what[0] == "call" else str(order)
+        made[name] = made.get(name, 0) + 1
+        one = (name, made[name] - 1)
+        w.words = seed_for(w.seed, *one) if what[0] == "call" else order
+        w.ids = (begin + numbers.setdefault(one, len(numbers))) * IDS
+        return of.happens(w, what, rng)
+
+    choices, made = [], {}
+    for _ in range(STEPS):
+        what = of.next(rng, first)
+        if what is None:
+            break
+        order = rng.state
+        if makes(first, made, what, order, rng):
+            choices.append((what, order))
+
+    n, made = len(choices), {}
+    own, then = [0] * (n + 1), ["same"] * n
+    for _ in range(rng.below(4) + 1):
+        at, how = rng.below(n + 1), rng.below(4)
+        if at == n or how == 3:
+            own[at] += 1
+        elif how < 2:
+            then[at] = "without"
+        elif then[at] == "same":
+            then[at] = "changed"
+    for at in range(n + 1):
+        for _ in range(own[at]):
+            what = of.next(rng, second)
+            if what is not None:
+                order = rng.word()
+                makes(second, made, what, order, Rng(order))
+        if at == n or then[at] == "without":
+            continue
+        what, order = choices[at]
+        if then[at] == "changed":
+            if what[0] != "call" or not what[2]:
+                continue
+            _, others = draw_call(rng, second, [what[1]], of.ints)
+            which = rng.below(len(others))
+            what = ("call", what[1], [others[i] if i == which else a for i, a in enumerate(what[2])])
+        makes(second, made, what, order, Rng(order))
+    return trace_lines(prog, first) + trace_lines(prog, second)
 
 
 def lead(prog, law, rng, w, ints):

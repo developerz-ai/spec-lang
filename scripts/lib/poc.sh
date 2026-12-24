@@ -18,12 +18,14 @@ parity() {
 }
 
 # gate [spec|assets|apps]: one part of the gate, or all it has. The two halves of `spec` are legs of their own: `printed`, which
-# the queue asks before every landing, and `checks`.
+# the queue asks before every landing, and `checks`. So is `types`, what the queue asks of the apps where a proof of concept has
+# runtimes of its own; `apps` builds the same and more.
 gate() {
   case "${1:-all}" in
     spec) poc_spec ;;
     printed) poc_printed ;;
     checks) poc_checks ;;
+    types) poc_types ;;
     assets) poc_assets ;;
     apps) poc_apps ;;
     all) poc_spec; [ ! -x assets/bin/check ] || poc_assets; poc_apps ;;
@@ -64,6 +66,20 @@ poc_assets() {
   assets_need
   step "assets: what the recipes make is what is committed, and it loads" assets/bin/check
 }
+
+poc_types() {
+  step "printed Rust passes its type checker" rust_types
+  step "printed C++ of the libraries passes its type checker" cpp_types
+}
+
+rust_types() (cd gen/rust && cargo check --quiet --locked)
+
+# Every file of a runtime, and `main`, which calls them; the program itself the judge has compiled.
+cpp_types() (
+  cd gen/cpp || exit
+  find lib src/main.cpp -name '*.cpp' -print0 |
+    xargs -0 -P 4 -n 1 "${CXX:-c++}" -std=c++23 -fsyntax-only -I include -I . -include include/rt/prelude.hpp
+)
 
 poc_apps() {
   local gates rubies

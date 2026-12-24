@@ -1,18 +1,21 @@
 //! An app as data: what every printed manifest says, whatever the language. A printer walks an [`AppModel`] and
 //! spells it; the runtimes of the app's libraries read the result.
 //!
-//! What crosses to a library is plain data: `Int`, `Bool`, `Text`, `Time`, `Date`, `Url`, `()`, collections, tuples, records and sums. A
-//! rule the app names or a trigger calls must take and give only that; so must every state the app stores.
+//! What crosses to a library is plain data: `Int`, a machine word, `Id`, `Bool`, `Text`, `Token`, `Time`, `Date`, `Url`,
+//! `Decimal[s]`, `Money[C]`, `()`, collections, tuples, records and sums. A rule the app names or a trigger calls must take
+//! and give only that; so must every state the app stores.
 
 use crate::names::{Unique, distinct, type_word};
 use spec_lang_diag::Diag;
-use spec_lang_ir::{Brand, FnId, RuleId, RuleKind, StateId, TypeId, dim_text};
+use spec_lang_ir::num::Dim;
+use spec_lang_ir::{Brand, FnId, HandlerId, RuleId, RuleKind, StateId, TypeId, dim_text};
 use spec_lang_lir::facts::{Callee, Effects, Facts};
 use spec_lang_lir::manifest::{Manifest, Named, Note};
+use spec_lang_lir::node::{Expr, ExprKind};
 use spec_lang_lir::plan::{self, Need};
-use spec_lang_lir::print;
 use spec_lang_lir::program::{State, StateRole};
-use spec_lang_lir::{Body, DTy, Extern, Info, LTy, Lir, Param, TypeDef};
+use spec_lang_lir::{Body, DTy, Extern, Field, Info, LTy, LabelKind, Lir, OpKind, Param, TypeDef};
+use spec_lang_lir::{print, walk};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// An index into [`AppModel::types`].
@@ -42,12 +45,47 @@ pub struct AppModel {
     pub states: Vec<StateShape>,
     /// Something of the app waits, falls due or is answered once.
     pub waits: Option<Waits>,
+    pub hidden: Hidden,
     /// `rules: [...]`, then the shape's parameters.
     pub params: Vec<AppParam>,
+    /// For a runtime that answers whoever asks from outside: [`AppModel::answering`].
+    pub answers: Option<Answers>,
+}
+
+/// What somebody outside can be told of an app: schemas are JSON, of what a store writes (`schema.rs`).
+#[derive(Clone, Debug)]
+pub struct Answers {
+    /// The errors that say more than their name, of those that a call of what the app names can end with.
+    pub errors: Vec<ErrorAnswer>,
+    /// What the app names, by its qualified name.
+    pub calls: BTreeMap<String, Asked>,
+    /// One object of the schemas that the others refer to by a name.
+    pub schemas: String,
+}
+
+/// A rule or a `fn` for whoever may call it.
+#[derive(Clone, Debug)]
+pub struct Asked {
+    /// The names of the errors that a call can end with.
+    pub fails: BTreeSet<String>,
+    /// The schemas of its parameters and of what it gives.
+    pub params: Vec<String>,
+    pub result: String,
+}
+
+/// An error whose name does not say all of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ErrorAnswer {
+    pub name: String,
+    /// The constant `status` of the kind that declares it, `Taken.status`.
+    pub status: Option<i128>,
+    /// What `fail` gives it, in order, and the schema of an object with that.
+    pub data: Vec<FieldShape>,
+    pub schema: String,
 }
 
 /// What the app's store keeps for the kernel, and whether the app can stay (`libs/cli/real/README.md`, What waits).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Waits {
     /// The states of the kernel, by id, each under its name.
     pub states: Vec<StateShape>,
@@ -55,6 +93,48 @@ pub struct Waits {
     pub falls: bool,
     /// The tasks of the program, as `Kernel::runs` has them.
     pub tasks: Vec<TaskShape>,
+    /// What the tasks ask of somebody outside, each operation once.
+    pub asks: Vec<Ask>,
+    /// What a [`Shape::Journal`] can hold.
+    pub journal: Journal,
+}
+
+/// An operation of kind `task`: a call to the outside, which a library's runtime makes.
+#[derive(Clone, Debug)]
+pub struct Ask {
+    pub handler: HandlerId,
+    pub op: u32,
+    /// `http.call`.
+    pub name: String,
+    pub params: Vec<ParamShape>,
+    pub result: TypeIndex,
+    /// The error of a call that was lost, where it can be.
+    pub fails: Option<String>,
+}
+
+/// What the entries of a journal are read by (`libs/cli/real/README.md`, What waits). Empty in a program no task of which
+/// waits in the middle of its attempt.
+#[derive(Clone, Debug, Default)]
+pub struct Journal {
+    /// By the number of a site, which is that of its variant of `Kernel::entry`: `None` where no run waits that has it.
+    pub sites: Vec<Option<Site>>,
+    /// The errors that have data, by name.
+    pub errors: Vec<ErrorShape>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Site {
+    /// `parcels.bring#2`: the task whose text it is in, and its number there.
+    pub name: String,
+    pub gives: TypeIndex,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ErrorShape {
+    pub name: String,
+    /// Whether it is declared with a record: its data has names then, else places.
+    pub is_named: bool,
+    pub fields: Vec<FieldShape>,
 }
 
 /// What a store says of a task beside its runs.
@@ -74,6 +154,8 @@ pub struct TypeShape {
     pub declared: DTy,
     /// Its name in the program (`Title`), or how it is written: `List[Task]`. For messages.
     pub shown: String,
+    /// For whoever has to send a value of it, its aliases taken apart: `Text where self.size > 0`, `Open | Paid`.
+    pub wanted: String,
     /// Words for a name, different for each type: `list_task`.
     pub word: String,
     /// Its form under aliases and claims.
@@ -98,9 +180,8 @@ pub enum Shape {
     Set(TypeIndex),
     Map(TypeIndex, TypeIndex),
     Tuple(Vec<TypeIndex>),
-    /// What a step gave, in the journal of a run. No store has one: an attempt ends in the turn it began in, and its
-    /// journal with it.
-    Outcome,
+    /// What the steps of a run gave: [`Waits::journal`].
+    Journal,
     Record {
         ty: TypeId,
         fields: Vec<FieldShape>,
@@ -109,6 +190,58 @@ pub enum Shape {
         ty: TypeId,
         variants: Vec<VariantShape>,
     },
+}
+
+/// What has a label, itself or in a part of it: a runtime writes it into the store and nowhere else.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Hidden {
+    /// A state that the app stores.
+    pub world: bool,
+    /// Of a rule, by its whole name: the parameters, and `reply` for what it gives.
+    pub calls: BTreeMap<String, Vec<String>>,
+}
+
+impl Hidden {
+    pub fn of(lir: &Lir, facts: &Facts, app: &Manifest) -> Hidden {
+        let labelled = |labels: &[LabelKind], d: &DTy| !labels.is_empty() || has_label(lir, d, &mut BTreeSet::new());
+        let of_call = |r: &RuleId| {
+            let r = lir.rule(*r);
+            let params = r.params.iter().filter(|p| labelled(&p.labels, &p.check)).map(|p| p.name.clone());
+            let reply = declared(&r.result).is_some_and(|d| labelled(&r.info.labels, &d)).then(|| "reply".to_string());
+            let names: Vec<String> = params.chain(reply).collect();
+            (!names.is_empty()).then(|| (r.info.qualified.clone(), names))
+        };
+        Hidden {
+            world: stored(lir, facts, app)
+                .iter()
+                .any(|(s, _)| labelled(&lir.state(*s).info.labels, &lir.state(*s).check)),
+            calls: app.rules.iter().filter_map(of_call).collect(),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        !self.world && self.calls.is_empty()
+    }
+}
+
+/// Whether a type has a label, or a part of its values.
+fn has_label(lir: &Lir, d: &DTy, seen: &mut BTreeSet<TypeId>) -> bool {
+    match d {
+        DTy::Named(t) if !seen.insert(*t) => false,
+        DTy::Named(t) => {
+            let ty = lir.ty(*t);
+            let mut of =
+                |fields: &[Field]| fields.iter().any(|f| !f.labels.is_empty() || has_label(lir, &f.check, seen));
+            let parts = match &ty.def {
+                TypeDef::Alias { of } => has_label(lir, of, seen),
+                TypeDef::Record { fields } => of(fields),
+                TypeDef::Sum { variants } => variants.iter().any(|v| of(&v.fields)),
+                TypeDef::RuleSet { .. } | TypeDef::Template => false,
+            };
+            parts || !ty.info.labels.is_empty()
+        }
+        _ => d.inside().into_iter().any(|d| has_label(lir, d, seen)),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -130,16 +263,24 @@ pub struct Callable {
     pub info: Info,
     pub params: Vec<ParamShape>,
     pub result: TypeIndex,
-    /// `@on(...)`, for a rule.
+    /// `@on(...)`.
     pub triggers: Vec<Note>,
     /// `@uses` as written: for a message, never to decide something. What it does is in the next two.
     pub uses: Vec<String>,
+    /// The names of the errors that a call can end with.
+    pub fails: BTreeSet<String>,
     /// The states a call can read and write, itself or through anything it calls.
     pub reads: BTreeSet<StateId>,
     pub writes: BTreeSet<StateId>,
     /// A call needs the world or a handler. Always true of a rule.
     pub needs_machine: bool,
     pub foreign: Option<Extern>,
+}
+
+impl Callable {
+    pub fn is_fn(&self) -> bool {
+        matches!(self.decl, Named::Fn(_))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -204,6 +345,28 @@ pub enum CallableIndex {
 
 impl AppModel {
     pub fn of(lir: &Lir, facts: &Facts, app: &Manifest) -> Result<AppModel, Vec<Diag>> {
+        Self::build(lir, facts, app, false)
+    }
+
+    /// For a runtime that tells whoever calls what an error says beside its name.
+    pub fn answering(lir: &Lir, facts: &Facts, app: &Manifest) -> Result<AppModel, Vec<Diag>> {
+        Self::build(lir, facts, app, true)
+    }
+
+    /// The rules and `fn`s that the app names, each once.
+    pub fn named(&self) -> Vec<&Callable> {
+        let mut out: Vec<&Callable> = Vec::new();
+        for d in self.params.iter().flat_map(|p| &p.decls) {
+            let c = match d {
+                CallableIndex::Rule(i) => self.rules.get(*i),
+                CallableIndex::Fn(i) => self.fns.get(*i),
+            };
+            out.extend(c.filter(|c| out.iter().all(|o| o.decl != c.decl)));
+        }
+        out
+    }
+
+    fn build(lir: &Lir, facts: &Facts, app: &Manifest, answers: bool) -> Result<AppModel, Vec<Diag>> {
         let mut b = Builder { lir, facts, types: Vec::new(), index: BTreeMap::new(), words: Unique::new("_") };
         let mut errors = Vec::new();
         let named: Vec<Named> = app.params.iter().flat_map(|p| &p.decls).copied().collect();
@@ -240,6 +403,10 @@ impl AppModel {
             }
         }
         let waits = plays(lir, facts, app).then(|| b.waits(app, &mut errors));
+        let answers = answers.then(|| {
+            let called = rules.iter().chain(&fns).filter(|c| named.contains(&c.decl)).collect();
+            crate::errors::answers(&mut b, called, &mut errors)
+        });
         if !errors.is_empty() {
             return Err(errors);
         }
@@ -267,7 +434,9 @@ impl AppModel {
             externs,
             states,
             waits,
+            hidden: Hidden::of(lir, facts, app),
             params,
+            answers,
         })
     }
 }
@@ -321,10 +490,10 @@ fn not_data(info: &Info, what: &str) -> Diag {
     Diag::unsupported(info.span, what).with_decl(info.qualified.clone())
 }
 
-struct Builder<'a> {
-    lir: &'a Lir,
+pub(crate) struct Builder<'a> {
+    pub(crate) lir: &'a Lir,
     facts: &'a Facts,
-    types: Vec<TypeShape>,
+    pub(crate) types: Vec<TypeShape>,
     index: BTreeMap<DTy, TypeIndex>,
     words: Unique,
 }
@@ -343,7 +512,10 @@ impl Builder<'_> {
     fn func(&mut self, id: FnId) -> Option<Callable> {
         let f = self.lir.func(id);
         let (params, result) = self.signature(&f.params, &f.result, f.result_check.as_ref())?;
-        Some(self.callable(Named::Fn(id), &f.info, params, result, &f.uses, &f.body))
+        Some(Callable {
+            triggers: f.triggers.clone(),
+            ..self.callable(Named::Fn(id), &f.info, params, result, &f.uses, &f.body)
+        })
     }
 
     fn callable(
@@ -369,6 +541,7 @@ impl Builder<'_> {
             result,
             triggers: Vec::new(),
             uses: uses.to_vec(),
+            fails: fx.fails.clone(),
             reads: fx.reads.clone(),
             writes: fx.writes.clone(),
             needs_machine: fx.needs_machine(),
@@ -412,10 +585,18 @@ impl Builder<'_> {
                 refuse(*r, "a task that a command calls: let a rule start it");
             }
         }
+        // Such a run waits longer than a turn, and a journal in the store has no entry for that.
+        let waiting = lir.kernel.iter().flat_map(|k| &k.runs).filter(|t| t.hold.is_some()).map(|t| t.task);
+        for r in waiting.filter(|r| runs.contains(r)) {
+            refuse(r, "a task that waits for the run of another: a store has no form for it");
+        }
         let timers = lir.kernel.iter().flat_map(|k| &k.timers).map(|t| t.rule);
         for r in timers.filter(|r| !runs.contains(r)) {
             refuse(r, &format!("a timer that the app `{}` does not name: its times would pass unseen", app.name));
         }
+        let pausing: Vec<Pass> = runs.iter().filter_map(|r| Pass::of(lir, *r)).filter(|p| !p.asks.is_empty()).collect();
+        let asks = self.asks(pausing.iter().flat_map(|p| &p.asks).copied().collect(), errors);
+        let journal = self.journal(pausing.into_iter().flat_map(|p| p.tasks).collect(), errors);
         let mut states = Vec::new();
         for (id, s) in (0..).map(StateId).zip(&lir.states).filter(|(_, s)| s.role == StateRole::Kernel) {
             let (key, qualified) = (s.info.name.clone(), s.info.qualified.clone());
@@ -426,7 +607,97 @@ impl Builder<'_> {
         }
         let tasks = lir.kernel.iter().flat_map(|k| &k.runs);
         let tasks = tasks.map(|r| TaskShape { task: r.task, runs: r.runs, body: print::pass_hash(lir, r) }).collect();
-        Waits { states, falls: lir.kernel.as_ref().is_some_and(|k| !k.falls.is_empty()), tasks }
+        Waits { states, falls: lir.kernel.as_ref().is_some_and(|k| !k.falls.is_empty()), tasks, asks, journal }
+    }
+
+    /// These operations of somebody outside, in the order of the handlers.
+    fn asks(&mut self, ops: BTreeSet<(HandlerId, u32)>, errors: &mut Vec<Diag>) -> Vec<Ask> {
+        let lir = self.lir;
+        let mut out = Vec::new();
+        for (handler, op) in ops {
+            let of = lir.handler(handler);
+            let o = &of.ops[op as usize];
+            let name = format!("{}.{}", of.name, o.name);
+            match self.signature(o.params.as_deref().unwrap_or_default(), &o.result, None) {
+                Some((params, result)) => {
+                    out.push(Ask { handler, op, name, params, result, fails: o.fails.clone() });
+                }
+                None => errors
+                    .push(Diag::unsupported(o.span, format!("`{name}` in an app: a type of it is not plain data"))),
+            }
+        }
+        out
+    }
+
+    /// `pausing`: the tasks whose steps are of a run that can wait for the outside.
+    fn journal(&mut self, pausing: BTreeSet<RuleId>, errors: &mut Vec<Diag>) -> Journal {
+        let lir = self.lir;
+        let Some(kernel) = lir.kernel.as_ref().filter(|_| !pausing.is_empty()) else { return Journal::default() };
+        let TypeDef::Sum { variants } = &lir.ty(kernel.entry).def else { return Journal::default() };
+        let mut sites: Vec<Option<Site>> = Vec::new();
+        sites.resize_with(variants.len(), || None);
+        for task in pausing {
+            let info = &lir.rule(task).info;
+            of_pass(lir.rule(task), &mut |e| {
+                let (ExprKind::Step { site, .. }
+                | ExprKind::Look { site, .. }
+                | ExprKind::All { site, .. }
+                | ExprKind::Race { site, .. }) = &e.kind
+                else {
+                    return;
+                };
+                match declared(&e.ty).and_then(|d| self.ty(&d)) {
+                    Some(gives) => {
+                        let (task, number) = kernel.sites[*site as usize];
+                        let name = format!("{}#{number}", lir.rule(task).info.qualified);
+                        sites[*site as usize] = Some(Site { name, gives });
+                    }
+                    None => {
+                        let what = "a step whose value is not plain data, in a task of an app that calls the outside";
+                        errors.push(Diag::unsupported(e.span, what).with_decl(&info.qualified));
+                    }
+                }
+            });
+        }
+        Journal { sites, errors: self.errors(errors) }
+    }
+
+    /// Every error of the program that has data: a rule that a step calls fails with it.
+    fn errors(&mut self, wrong: &mut Vec<Diag>) -> Vec<ErrorShape> {
+        let lir = self.lir;
+        let mut found: Vec<(&String, Option<TypeId>, &Vec<Expr>)> = Vec::new();
+        walk::program_exprs(lir, &mut |e| {
+            if let ExprKind::Fail { name, ty, args } = &e.kind {
+                found.push((name, *ty, args));
+            }
+        });
+        found.extend(lir.rules.iter().flat_map(|r| &r.guards).map(|g| (&g.error.name, g.error.ty, &g.error.args)));
+        let mut out: BTreeMap<&String, ErrorShape> = BTreeMap::new();
+        for (name, ty, args) in found {
+            // One without data goes by its name alone.
+            let Some(first) = args.first() else { continue };
+            let fields = match ty.map(|t| &lir.ty(t).def) {
+                Some(TypeDef::Record { fields }) => self.fields(fields),
+                _ => {
+                    let one = |(i, a): (usize, &Expr)| {
+                        Some(FieldShape { name: i.to_string(), ty: declared(&a.ty).and_then(|d| self.ty(&d))? })
+                    };
+                    args.iter().enumerate().map(one).collect()
+                }
+            };
+            let what = format!("the error `{name}` in an app whose tasks call the outside");
+            let Some(fields) = fields else {
+                wrong.push(Diag::unsupported(first.span, format!("{what}: its data is not plain data")));
+                continue;
+            };
+            let shape = ErrorShape { name: name.clone(), is_named: ty.is_some(), fields };
+            if out.get(name).is_some_and(|known| *known != shape) {
+                wrong
+                    .push(Diag::unsupported(first.span, format!("{what}: it has other data elsewhere, so declare it")));
+            }
+            out.insert(name, shape);
+        }
+        out.into_values().collect()
     }
 
     /// Whether every value of the type is plain data.
@@ -449,9 +720,10 @@ impl Builder<'_> {
     }
 
     /// The type's place in the table, `None` when it is not plain data.
-    fn ty(&mut self, d: &DTy) -> Option<TypeIndex> {
+    pub(crate) fn ty(&mut self, d: &DTy) -> Option<TypeIndex> {
         // One type is one place, also where the kernel keeps a value of it.
         if let DTy::Unchecked(of) = d
+            && !is_journal(self.lir, of)
             && let Some(d) = declared(of)
         {
             return self.ty(&d);
@@ -468,6 +740,7 @@ impl Builder<'_> {
         self.types.push(TypeShape {
             declared: d.clone(),
             shown: shown(self.lir, d),
+            wanted: wanted(self.lir, d),
             word,
             // In its place before what it holds, which can be itself.
             shape: Shape::Unit,
@@ -484,11 +757,12 @@ impl Builder<'_> {
         Some(match d {
             DTy::Unit => Shape::Unit,
             DTy::Bool => Shape::Bool,
-            DTy::Int | DTy::Range { .. } => Shape::Int,
-            DTy::Text => Shape::Text,
+            DTy::Int | DTy::Range { .. } | DTy::Word(_) | DTy::Id(_) => Shape::Int,
+            DTy::Text | DTy::Token => Shape::Text,
             DTy::Time => Shape::Time,
-            DTy::Date | DTy::Url => Shape::Word,
-            DTy::Unchecked(of) if matches!(**of, LTy::Outcome(_)) => Shape::Outcome,
+            DTy::Date | DTy::Url | DTy::Decimal { .. } => Shape::Word,
+            DTy::Qty(of, unit) if is_money(of, unit) => Shape::Word,
+            DTy::Unchecked(of) if is_journal(lir, of) => Shape::Journal,
             DTy::Unchecked(_) => return None,
             DTy::Where(base, _) | DTy::Len { of: base, .. } => self.shape(base)?,
             DTy::Option(x) => Shape::Option(self.ty(x)?),
@@ -498,29 +772,26 @@ impl Builder<'_> {
             DTy::Tuple(xs) => Shape::Tuple(xs.iter().map(|x| self.ty(x)).collect::<Option<_>>()?),
             DTy::Trace(_) => return None,
             // No runtime has a shape for these: `spec_lang_lir::pending` refuses a program with one.
-            DTy::Decimal { .. }
-            | DTy::Exact
-            | DTy::Word(_)
-            | DTy::Id(_)
-            | DTy::Token
+            DTy::Exact
             | DTy::Regex
             | DTy::Float
             | DTy::Bytes
             | DTy::Data
             | DTy::Array(..)
+            | DTy::Atomic(_)
             | DTy::Qty(..)
             | DTy::Between { .. }
             | DTy::FloatRange { .. }
             | DTy::Func(..) => return None,
             DTy::Named(t) => match &lir.ty(*t).def {
                 TypeDef::Alias { of } => self.shape(of)?,
-                TypeDef::Record { fields } => Shape::Record { ty: *t, fields: self.fields(fields)? },
+                TypeDef::Record { fields } => Shape::Record { ty: lir.values_of(*t), fields: self.fields(fields)? },
                 TypeDef::Sum { variants } => {
                     let variant = |b: &mut Self, v: &spec_lang_lir::Variant| {
                         Some(VariantShape { name: v.name.clone(), fields: b.fields(&v.fields)? })
                     };
                     let variants = variants.iter().map(|v| variant(self, v)).collect::<Option<_>>()?;
-                    Shape::Sum { ty: *t, variants }
+                    Shape::Sum { ty: lir.values_of(*t), variants }
                 }
                 TypeDef::RuleSet { .. } | TypeDef::Template => return None,
             },
@@ -532,25 +803,67 @@ impl Builder<'_> {
     }
 }
 
+/// What a pass over a run of a task evaluates by itself: its guards and its body, and those of the tasks that it calls.
+#[derive(Default)]
+struct Pass {
+    tasks: BTreeSet<RuleId>,
+    /// The operations of somebody outside that it can come to.
+    asks: BTreeSet<(HandlerId, u32)>,
+}
+
+impl Pass {
+    /// `None` for a rule that is no task.
+    fn of(lir: &Lir, task: RuleId) -> Option<Pass> {
+        let is_task = |r: RuleId| lir.rule(r).kind == RuleKind::Task;
+        let mut pass = Pass::default();
+        let mut next = if is_task(task) { vec![task] } else { return None };
+        while let Some(t) = next.pop() {
+            if pass.tasks.insert(t) {
+                of_pass(lir.rule(t), &mut |e| match e.kind {
+                    ExprKind::CallRule { rule, .. } if is_task(rule) => next.push(rule),
+                    ExprKind::Effect { handler, op, .. }
+                        if lir.handler(handler).ops[op as usize].kind == OpKind::Task =>
+                    {
+                        pass.asks.insert((handler, op));
+                    }
+                    _ => {}
+                });
+            }
+        }
+        Some(pass)
+    }
+}
+
+fn of_pass<'a>(task: &'a spec_lang_lir::Rule, f: &mut dyn FnMut(&'a Expr)) {
+    task.guards.iter().map(|g| &g.cond).chain(task.body.expr()).for_each(|e| walk::exprs(e, f));
+}
+
+/// `Map[List[Int], Entry]`.
+fn is_journal(lir: &Lir, t: &LTy) -> bool {
+    matches!((t, &lir.kernel), (LTy::Map(_, entry), Some(k)) if **entry == LTy::Named(k.entry))
+}
+
+/// `Money[USD]`: an amount in one currency.
+fn is_money(of: &DTy, unit: &Dim) -> bool {
+    matches!(of, DTy::Decimal { .. }) && unit.currency().is_some()
+}
+
 /// Whether every value of the type is plain data: no event and no trace inside.
 fn is_data(lir: &Lir, d: &DTy, seen: &mut BTreeSet<TypeId>) -> bool {
     match d {
         DTy::Unit | DTy::Bool | DTy::Int | DTy::Text | DTy::Time | DTy::Date | DTy::Url => true,
-        DTy::Range { .. } => true,
-        DTy::Unchecked(of) => matches!(**of, LTy::Outcome(_)) || declared(of).is_some_and(|d| is_data(lir, &d, seen)),
+        DTy::Range { .. } | DTy::Word(_) | DTy::Id(_) | DTy::Token | DTy::Decimal { .. } => true,
+        DTy::Qty(of, unit) => is_money(of, unit),
+        DTy::Unchecked(of) => is_journal(lir, of) || declared(of).is_some_and(|d| is_data(lir, &d, seen)),
         DTy::Trace(_) => false,
         // Not until a [`Shape`] says how a library sees one.
-        DTy::Decimal { .. }
-        | DTy::Exact
-        | DTy::Word(_)
-        | DTy::Id(_)
-        | DTy::Token
+        DTy::Exact
         | DTy::Regex
         | DTy::Float
         | DTy::Bytes
         | DTy::Data
         | DTy::Array(..)
-        | DTy::Qty(..)
+        | DTy::Atomic(_)
         | DTy::Between { .. }
         | DTy::FloatRange { .. }
         | DTy::Func(..) => false,
@@ -600,6 +913,7 @@ pub fn declared(t: &LTy) -> Option<DTy> {
         LTy::Option(x) => DTy::Option(one(x)?),
         LTy::List(x) => DTy::List(one(x)?),
         LTy::Array(x, n) => DTy::Array(one(x)?, *n),
+        LTy::Atomic(x) => DTy::Atomic(one(x)?),
         LTy::Set(x) => DTy::Set(one(x)?),
         LTy::Map(k, v) => DTy::Map(one(k)?, one(v)?),
         LTy::Tuple(xs) => DTy::Tuple(xs.iter().map(declared).collect::<Option<_>>()?),
@@ -648,11 +962,35 @@ fn bounds(lir: &Lir, d: &DTy) -> Option<(i128, i128)> {
         | DTy::Option(_)
         | DTy::List(_)
         | DTy::Array(..)
+        | DTy::Atomic(_)
         | DTy::Set(_)
         | DTy::Map(..)
         | DTy::Tuple(_)
         | DTy::Trace(_)
         | DTy::Unchecked(_) => None,
+    }
+}
+
+/// [`TypeShape::wanted`].
+fn wanted(lir: &Lir, d: &DTy) -> String {
+    let one = |d: &DTy| wanted(lir, d);
+    match d {
+        DTy::Named(t) => match &lir.ty(*t).def {
+            TypeDef::Alias { of } => one(of),
+            TypeDef::Sum { variants } if variants.iter().all(|v| v.fields.is_empty()) => {
+                variants.iter().map(|v| v.name.as_str()).collect::<Vec<_>>().join(" | ")
+            }
+            _ => shown(lir, d),
+        },
+        DTy::Where(base, claim) => format!("{} where {}", one(base), lir.claim(*claim).text),
+        DTy::Len { of, lo, hi } if lo == hi => format!("{}[{lo}]", one(of)),
+        DTy::Len { of, lo, hi } => format!("{}[{lo}..={hi}]", one(of)),
+        DTy::Option(x) => format!("Option[{}]", one(x)),
+        DTy::List(x) => format!("List[{}]", one(x)),
+        DTy::Set(x) => format!("Set[{}]", one(x)),
+        DTy::Map(k, v) => format!("Map[{}, {}]", one(k), one(v)),
+        DTy::Tuple(xs) => format!("({})", xs.iter().map(one).collect::<Vec<_>>().join(", ")),
+        _ => shown(lir, d),
     }
 }
 
@@ -678,6 +1016,7 @@ pub fn shown(lir: &Lir, d: &DTy) -> String {
         DTy::Float => "Float".into(),
         DTy::Bytes => "Bytes".into(),
         DTy::Data => "Data".into(),
+        DTy::Qty(of, unit) if is_money(of, unit) => format!("Money[{}]", dim_text(unit)),
         DTy::Qty(x, unit) => format!("{}[{}]", one(x), dim_text(unit)),
         DTy::Named(t) => {
             let info = &lir.ty(*t).info;
@@ -687,6 +1026,7 @@ pub fn shown(lir: &Lir, d: &DTy) -> String {
         DTy::Option(x) => format!("Option[{}]", one(x)),
         DTy::List(x) => format!("List[{}]", one(x)),
         DTy::Array(x, n) => format!("Array[{}, {n}]", one(x)),
+        DTy::Atomic(x) => format!("Atomic[{}]", one(x)),
         DTy::Set(x) => format!("Set[{}]", one(x)),
         DTy::Map(k, v) => format!("Map[{}, {}]", one(k), one(v)),
         DTy::Tuple(xs) => format!("({})", xs.iter().map(one).collect::<Vec<_>>().join(", ")),

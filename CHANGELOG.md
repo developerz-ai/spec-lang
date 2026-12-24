@@ -10,20 +10,34 @@ The first release of a programming language for AI authors: write rules, tests a
 
 - **The language**: types with claims, functions, rules that are atomic, state, tests, laws over random sequences of calls, properties, tasks that wait and are tried again, events, flows, access rules, and kinds and notes that a library adds. It is on [one page](https://github.com/developerz-ai/spec-lang/blob/main/docs/idea/01-language-card.md).
 - **`spec-lang test`** checks a program and runs its examples, tests and laws in an interpreter: nothing is built, started or installed for it. A law that breaks comes with a short run of calls that breaks it, as a test to keep.
-- **Commands to write with**: `init`, `run`, `repl`, `edit` by the names of a program's parts, `diff` and `edges` by what a program does, `story`, `ask`, `view`, `explain`, `fmt`, `bench`, `doctor`.
+- **Commands to write with**: `init`, `run`, `repl`, `edit` by the names of a program's parts, `diff` and `edges` by what a program does, `fill` for the short bodies that a hole can have, `laws` for what was always true of the program and stands nowhere, `story`, `ask`, `retrace` of what an app wrote down, `view`, `explain`, `fmt`, `bench`, `doctor`.
 - **`spec-lang land`** says whether a change may go in: its checks pass, and what it guarantees less than before is listed with an input that shows it, unless a commit says why.
-- **`spec-lang prove`**: claims of types, operations, indexes and `@post`, for every input and not only the drawn ones, one body at a time.
+- **`spec-lang prove`**: claims of types, operations, indexes, contracts and laws, for every input and not only the drawn ones. A small kernel checks each proof; what is wrong comes as a call that breaks it, and the rest is said to be open.
 - **`spec-lang build`** prints the software: Rust, TypeScript, Ruby and C++, each as a project with a `bin/build` and a `bin/check` of its own. A form that a language cannot take is refused with `E-UNSUPPORTED` and its place.
-- **Libraries**: `cli`, and `game` with `raylib`, in all four languages. The others (web pages, jobs, storage, payments, science and more) are there to check and test with, and have no runtime yet.
+- **Libraries**: `cli`, and `game` with `raylib`, in all four languages; `http`, a server that answers with the rules of a program, in all four languages. The others (web pages, jobs, storage, payments, science and more) are there to check and test with, and have no runtime yet.
 - **For agents and editors**: `spec-lang mcp`; `spec-lang lsp`, with edits that mend a mistake and the run that breaks a law as a story; a VS Code extension with a test explorer, coverage and diagrams; a tree-sitter grammar, and what Neovim, Helix and Zed need for it.
-- **To install**: a program without dependencies for Linux, macOS and Windows, by `install.sh`, `install.ps1`, `cargo binstall --git` or the action for GitHub workflows, with the licences of what it holds, sums, an SBOM and a signed statement of which workflow built each file.
+- **To install**: a program without dependencies for Linux, macOS and Windows, by `install.sh`, `install.ps1`, `cargo binstall --git` or the action for GitHub workflows, with the licences of what it holds, sums, an SBOM and a signed statement of which workflow built each file. The one for Linux runs on every distribution and is as fast as one built on yours.
+
+### Fixed
+
+- **`spec-lang prove` could call a false law or promise `proven`**, in every build so far, where no drawn run came to the mistake. The programs it could be wrong about:
+  - A function value that is kept in a name, a list or a map, or given to a function, writes a state, and is called in a loop, for each member of a list, in the condition of a `while`, before a failure that is handled, or by a `@pre` or `@post`. Also a rule that is called in the condition of a `while`. A claim inside such a function was shown for its first call only.
+  - A function asks a library twice, and the two answers were taken to be one.
+  - A call or a law is stopped on its way: by a promise that the default of a parameter breaks, or by a range of more than ten million numbers that is made a list.
+  - A type has no value at all, as `Int where self > 3 and self < 2`: whatever stands beside a call that promises one, or beside a law with a parameter of it, was called proven.
+  - The law leans on another one, which a rule of another module or the deadline of a flow breaks.
+  - Private rules that call only each other, and that nobody else calls yet, write what the law reads. `spec-lang test` did not begin a trace behind them either; both do now.
+  - `fits` of `xs.sum()` said nothing of the sums on the way to it.
+
+  A call that runs out of room is no part of any proof, and the report says so now: numbers of 128 bits, 64 MiB of text, ten million items. No proof of an earlier build counts any more: `spec-lang prove --check` refuses its `spec-lang.ledger`, and `spec-lang prove` writes it anew.
+- **A pretend changes only what it remembers itself.** One that wrote a `state` of the program is refused with `E-STATE-FOREIGN`: no law knew of that write.
+- **`spec-lang test` ruled out starts by a law that time breaks**: a law about a record that a deadline moves says where the traces of another law start only if time passes in its own.
 
 ### Known gaps
 
-- An app in which something waits is printed as TypeScript alone.
 - A printed app refuses a number past 2^53 in its store file.
 - Printed code is slower than what a person would write by hand; [the to-do app](https://github.com/developerz-ai/spec-lang/blob/main/pocs/todo-app/README.md) has the measurement.
-- `prove` says nothing yet of laws.
+- `prove` leaves open what a loop keeps from round to round, and claims on `Float` and bytes.
 - Nobody has run the extension for Zed.
 
 [1.0.0]: https://github.com/developerz-ai/spec-lang/releases/tag/v1.0.0

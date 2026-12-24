@@ -57,18 +57,18 @@ pub struct Machine {
 /// What puts one write back: the keys that lead to its place, and what was there.
 #[derive(Clone, Debug)]
 pub enum Undo {
-    SetWorld(Box<crate::raft::cluster::World>),
+    SetWorld(crate::raft::cluster::World),
     SetSeen(String),
-    SetHere(Box<crate::raft::model::Server>),
+    SetHere(crate::raft::model::Server),
     SetMe(Int),
-    SetOutSent(Vec<String>),
+    PushOutSent,
 }
 
 impl Machine {
     /// `raft.cluster.world = value`
     pub fn set_world(&mut self, value: crate::raft::cluster::World) {
         let old = std::mem::replace(&mut self.world.world, value);
-        self.log.push(Undo::SetWorld(Box::new(old)));
+        self.log.push(Undo::SetWorld(old));
     }
     /// `raft.cluster.seen = value`
     pub fn set_seen(&mut self, value: String) {
@@ -78,17 +78,17 @@ impl Machine {
     /// `raft.node.here = value`
     pub fn set_here(&mut self, value: crate::raft::model::Server) {
         let old = std::mem::replace(&mut self.world.here, value);
-        self.log.push(Undo::SetHere(Box::new(old)));
+        self.log.push(Undo::SetHere(old));
     }
     /// `raft.node.me = value`
     pub fn set_me(&mut self, value: Int) {
         let old = std::mem::replace(&mut self.world.me, value);
         self.log.push(Undo::SetMe(old));
     }
-    /// `out.sent = value`
-    pub fn set_out_sent(&mut self, value: Vec<String>) {
-        let old = std::mem::replace(&mut self.handlers.out.sent, value);
-        self.log.push(Undo::SetOutSent(old));
+    /// `out.sent.push(value)`
+    pub fn push_out_sent(&mut self, value: String) {
+        self.handlers.out.sent.push(value);
+        self.log.push(Undo::PushOutSent);
     }
 }
 
@@ -126,21 +126,19 @@ impl Program for Machine {
     fn put_back(&mut self, undo: Undo) -> R<()> {
         match undo {
             Undo::SetWorld(old) => {
-                let old = *old;
                 self.world.world = old;
             }
             Undo::SetSeen(old) => {
                 self.world.seen = old;
             }
             Undo::SetHere(old) => {
-                let old = *old;
                 self.world.here = old;
             }
             Undo::SetMe(old) => {
                 self.world.me = old;
             }
-            Undo::SetOutSent(old) => {
-                self.handlers.out.sent = old;
+            Undo::PushOutSent => {
+                self.handlers.out.sent.pop();
             }
         }
         Ok(())
@@ -203,6 +201,19 @@ impl Program for Machine {
             _ => Err(rt::stop("E-GEN", "no law draws a call of this rule")),
         }
     }
+    fn rule_of(event: &Event) -> usize {
+        match event {
+            Event::Happens { .. } => 0,
+            Event::Done { .. } => 1,
+            Event::Start { .. } => 2,
+            Event::TimeOut { .. } => 3,
+            Event::Beat { .. } => 4,
+            Event::Hear { .. } => 5,
+            Event::Ask { .. } => 6,
+            Event::Change { .. } => 7,
+            Event::Show_ { .. } => 8,
+        }
+    }
     fn call(&mut self, event: &Event) -> R<Result<Out, Failure>> {
         Ok(
             match event {
@@ -241,9 +252,7 @@ impl Program for Machine {
 
 /// `out.line` of library `cli`: in checks, its pretend runs.
 pub fn out_line(m: &mut Machine, text: String) -> R<()> {
-    let mut sent = m.handlers.out.sent.clone();
-    sent.push(text.clone());
-    m.set_out_sent(sent);
+    m.push_out_sent(text.clone());
     Ok(())
 }
 

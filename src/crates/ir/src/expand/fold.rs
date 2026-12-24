@@ -23,7 +23,7 @@ use crate::error::IrError;
 use crate::ids::ModuleId;
 use crate::lower::cx::R;
 use crate::lower::library::form;
-use crate::lower::note::{clauses, core_places, slots, written};
+use crate::lower::note::{clauses, core_places, is_core_on, slots, written};
 use crate::lower::text::{holes, note_text, quote};
 use crate::native::{CheckOp, ExpandOp, Native};
 use spec_lang_syntax::ast::*;
@@ -45,6 +45,11 @@ fn lent(ty: &Expr) -> Option<&Expr> {
         ExprKind::Unary(UnOp::Mut, of) => Some(of),
         _ => None,
     }
+}
+
+/// A kind as a declaration writes it.
+fn word(name: &str, span: Span) -> Path {
+    Path { segments: vec![Ident { name: name.into(), span }], span }
 }
 
 /// One use of a kind, being opened.
@@ -138,8 +143,8 @@ impl<'a, 't> Opening<'a, 't> {
     ) -> Self {
         let mut opening = Opening::new(words, template, module, of, this);
         for (i, n) in of.notes.iter().enumerate() {
-            if let Some((by, note)) =
-                words.note(module, &n.path.dotted()).filter(|_| core_places(&n.path.dotted()).is_none())
+            let name = n.path.dotted();
+            if let Some((by, note)) = words.note(module, &name).filter(|_| !is_core_on(&name, &[template.name()]))
                 && stands_on(note, template.name())
             {
                 opening.read.push(i);
@@ -190,10 +195,13 @@ impl<'a, 't> Opening<'a, 't> {
             let what = "a use declares something by its own name: a kind has a child `this`, also where `@when` leaves others out";
             return Err(form(self.template.decl.name.span, what));
         }
+        let made: Vec<String> = parts.iter().map(|(_, _, d)| d.kind.dotted()).collect();
+        let made: Vec<&str> = made.iter().map(String::as_str).collect();
         for (_, n) in self.of.notes.iter().enumerate().filter(|(i, _)| !self.read.contains(i)) {
             let name = n.path.dotted();
             let word = self.words.note(self.module, &name);
-            let places: Vec<String> = match (core_places(&name), word) {
+            let core = core_places(&name).filter(|_| word.is_none() || is_core_on(&name, &made));
+            let places: Vec<String> = match (core, word) {
                 (Some(places), _) => places.iter().map(|p| p.to_string()).collect(),
                 (None, Some((_, note))) => {
                     clauses(&note.notes, "allows").filter_map(|e| Some(e.as_name()?.into())).collect()
@@ -276,9 +284,43 @@ impl<'a, 't> Opening<'a, 't> {
     /// `foreign expand "layout"`: the use as it is written, whatever its library calls the kind. The lowering knows what it
     /// declares.
     fn layout(&self) -> Decl {
-        let span = self.of.kind.span;
-        let kind = Path { segments: vec![Ident { name: "layout".into(), span }], span };
-        Decl { notes: Vec::new(), kind, ..self.of.clone() }
+        let kind = word("layout", self.of.kind.span);
+        let mut decl = Decl { notes: Vec::new(), kind, ..self.of.clone() };
+        if clauses(&self.of.notes, "mmio").next().is_none() {
+            let own = if let Tail::Children(own) = decl.tail { own } else { Vec::new() };
+            decl.tail = Tail::Children(self.codec().into_iter().chain(own).collect());
+        }
+        decl
+    }
+
+    /// `encode(x: this) -> Bytes` and `decode(b: Bytes) -> this`, whose bodies the lowering writes. They stand where the
+    /// use does, as the parts of any other do, and what they are made of stands where the library declares the kind.
+    fn codec(&self) -> [Decl; 2] {
+        let span = self.template.decl.name.span;
+        let ident = |name: &str| Ident { name: name.into(), span };
+        let bytes = Expr::new(ExprKind::Name("Bytes".into()), span);
+        let this = Expr::new(ExprKind::Name(self.of.name.name.clone()), self.of.name.span);
+        let member = |name: &str, param: &str, takes: &Expr, gives: &Expr| Decl {
+            notes: Vec::new(),
+            is_pub: self.of.is_pub,
+            kind: word("fn", span),
+            name: Ident { name: name.into(), span: self.of.name.span },
+            generics: None,
+            params: Some(vec![Param {
+                notes: Vec::new(),
+                name: ident(param),
+                ty: Some(takes.clone()),
+                default: None,
+                span,
+            }]),
+            result: Some(ResultType { sep: ResultSep::Arrow, ty: gives.clone() }),
+            tail: Tail::Body(Body::Foreign {
+                lang: ident("expand"),
+                symbol: TextLit { prefix: None, raw: format!("layout.{name}"), raw_offset: span.lo, span },
+            }),
+            span: self.of.span,
+        };
+        [member("encode", "x", &this, &bytes), member("decode", "b", &bytes, &this)]
     }
 
     /// `@each(u in unique)`: what the copies of a child or a parameter with these notes call an item, and the list.
@@ -299,7 +341,7 @@ impl<'a, 't> Opening<'a, 't> {
             ));
         };
         if let Some(second) = all.next() {
-            return Err(IrError::unsupported(second.span, "copies of copies"));
+            return Err(form(second.span, "one `@each` copies a child: a copy is made for each item of one list"));
         }
         Ok(Some((name, items)))
     }
@@ -325,14 +367,14 @@ impl<'a, 't> Opening<'a, 't> {
             return Err(form(d.name.span, what));
         }
         if kind == "handler" {
-            return Err(IrError::unsupported(d.kind.span, "a `handler` in a template"));
+            return Err(form(d.kind.span, "no use of a kind stands for a `handler`: a library declares it once"));
         }
         if core && !CHILDREN.contains(&kind.as_str()) {
             let what = format!("no use of a kind stands for {} `{kind}`", article(&kind));
             return Err(form(d.kind.span, what).with_expected(CHILDREN.join(", "), kind));
         }
         if let Some(g) = d.generics.iter().flatten().next() {
-            return Err(IrError::unsupported(g.span, "generic parameters in a template"));
+            return Err(form(g.span, "a child of a kind has no type parameters: a use says the types"));
         }
         let mut notes = Vec::new();
         for n in &d.notes {

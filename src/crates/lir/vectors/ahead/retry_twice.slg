@@ -1,0 +1,153 @@
+// The declarations of `retry`, and laws that compare two traces of one world.
+// Written by `../write.py`. Every value here is what `../model.py` says, not what the toolchain does.
+
+state log: List[Text];
+
+event order(n: Int);
+
+rule tell() = {
+  log.push("now {now().div(1ns, floor)}");
+}
+
+rule mark(n: 0..=1000000000000000000) -> Int = {
+  log.push("mark {n} {now().div(1ns, floor)}");
+  return log.size;
+}
+
+rule until(n: 0..=9) = {
+  if log.size < n {
+    fail Early;
+  }
+  log.push("enough {n}");
+}
+
+rule give_up(n: 0..=9) = {
+  log.push("give up {n} {now().div(1ns, floor)}");
+}
+
+rule order_it(n: 0..=9) = {
+  order.emit(n);
+  order.emit(n);
+}
+
+@assume("every try leaves its lines")
+@retry(3, on: Early, backoff: 2000000000ns, exhausted: give_up)
+task tries(n: 0..=9) = {
+  mark(n);
+  until(n);
+}
+
+@assume("every try leaves its lines")
+@retry(5, backoff: exponential)
+task doubles(n: 0..=9) = {
+  mark(n);
+  fail Never;
+}
+
+@assume("every try leaves its lines")
+@retry(4)
+task at_once(n: 0..=9) = {
+  mark(n);
+  until(n);
+}
+
+@assume("every try leaves its lines")
+@retry(3, on: Early, exhausted: give_up)
+task other(n: 0..=9) = {
+  mark(n);
+  until(n);
+  fail Other;
+}
+
+@assume("every try leaves its lines")
+@retry(2, on: Early, backoff: 1000000000ns)
+@retry(3, on: Late, backoff: 3000000000ns)
+task two(n: 0..=9) = {
+  mark(n);
+  until(n);
+  fail Late;
+}
+
+@on(order)
+@assume("every try leaves its lines")
+@idempotent(n)
+@retry(2, backoff: 1000000000ns, exhausted: give_up)
+task keyed(n: 0..=9) = {
+  mark(n);
+  until(n);
+}
+
+@assume("every try leaves its lines")
+@retry(2, on: Early, exhausted: give_up)
+@retry(4, backoff: 1000000000ns)
+task either(n: 0..=9) = {
+  mark(n);
+  until(n);
+  fail Late;
+}
+
+rule give_in(n: 0..=9) = {
+  log.push("give in {n} {now().div(1ns, floor)}");
+}
+
+@assume("every try leaves its lines")
+@retry(1, on: Early, exhausted: give_up)
+@retry(2, on: Late, exhausted: give_in)
+task each_its_own(n: 0..=9) = {
+  until(n);
+  fail Late;
+}
+
+@retry(2, backoff: 1000000000ns, exhausted: give_up)
+task idle(n: 0..=9) = {
+  fail Never;
+}
+
+@retry(1, exhausted: give_up)
+task one_try(n: 0..=9) = {
+  fail Never;
+}
+
+rule three(n: 0..=5) = {
+  one_try.start(n);
+  one_try.start(n + 1);
+  one_try.start(n + 2);
+}
+
+@retry(14, backoff: exponential)
+task long(n: 0..=9) = {
+  fail Never;
+}
+
+@on(every(60000000000ns))
+rule minute() = {
+  log.push("minute");
+}
+
+law two_w1a(t: Trace[tries | mark], u: Trace[tries | mark]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_w2a(t: Trace[tries | mark], u: Trace[tries | mark]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_w3a(t: Trace[tries | mark], u: Trace[tries | mark]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_k1a(t: Trace[order_it | two | crash], u: Trace[order_it | two | crash]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_k2a(t: Trace[order_it | two | crash], u: Trace[order_it | two | crash]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_k3a(t: Trace[order_it | two | crash], u: Trace[order_it | two | crash]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_k8a(t: Trace[order_it | two | crash], u: Trace[order_it | two | crash]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;

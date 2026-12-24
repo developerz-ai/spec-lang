@@ -1,6 +1,7 @@
 //! Every primitive, as `crate::prim` defines it: one file per family.
 
 mod array;
+mod atomic;
 mod bits;
 mod bytes;
 mod exact;
@@ -30,12 +31,13 @@ fn overflow<'l>(span: Span) -> Halt<'l> {
     )
 }
 
-fn arity<'l>(span: Span, p: Prim, want: &str) -> Halt<'l> {
-    Diag::error("E-TYPE-ARITY", span, format!("`{}` takes {want}", p.name())).into()
+/// The types are right, so it is what a value is that the primitive does not take.
+fn takes<'l>(span: Span, p: Prim, want: &str) -> Halt<'l> {
+    claim(span, format!("`{}` takes {want}", p.name()))
 }
 
 fn no_fit<'l>(op: Prim, span: Span) -> Halt<'l> {
-    mismatch(span, format!("`{}` does not apply to these values", op.name()))
+    claim(span, format!("`{}` does not apply to these values", op.name()))
 }
 
 /// A claim that a number breaks.
@@ -97,6 +99,7 @@ impl<'l> Machine<'l> {
             Prim::Eq
             | Prim::Ne
             | Prim::Not
+            | Prim::RangeSize
             | Prim::RangeList
             | Prim::RangeHas
             | Prim::RangeHasOf
@@ -257,6 +260,12 @@ impl<'l> Machine<'l> {
                 self.url(op, a, span)
             }
             Prim::ArrayIndex | Prim::ArrayFill | Prim::ArrayList => array::apply(op, a, span),
+            Prim::AtomicNew
+            | Prim::AtomicValue
+            | Prim::AtomicLoad
+            | Prim::AtomicStore
+            | Prim::AtomicAdd
+            | Prim::AtomicReplaceIf => atomic::apply(op, a, span),
             Prim::DataField => Err(unsupported(op, span)),
         }
     }
@@ -268,15 +277,26 @@ impl<'l> Machine<'l> {
             (Prim::Eq, [x, y]) => V::Bool(x == y),
             (Prim::Ne, [x, y]) => V::Bool(x != y),
             (Prim::Not, [V::Bool(b)]) => V::Bool(!b),
+            (Prim::RangeSize, [V::Range(of)]) if let Some((lo, hi)) = of.whole() => {
+                if hi < lo {
+                    return Ok(V::Int(0));
+                }
+                let size = hi.checked_sub(lo).and_then(|n| n.checked_add(of.inclusive.into()));
+                V::Int(size.ok_or_else(|| overflow(span))?)
+            }
             (Prim::RangeList, [V::Range(of)]) if let Some((lo, hi)) = of.whole() => {
-                let end = if of.inclusive { hi } else { hi.saturating_sub(1) };
-                if end.saturating_sub(lo) > 10_000_000 {
+                let far = hi.saturating_sub(lo).saturating_sub((!of.inclusive).into());
+                if far > 10_000_000 {
                     return Err(runtime(span, "a range of more than ten million numbers"));
                 }
-                if !self.has_room(end.saturating_sub(lo)) {
+                if !self.has_room(far) {
                     return Err(too_long(span));
                 }
-                V::list((lo..=end).map(V::Int).collect())
+                if of.inclusive {
+                    V::list((lo..=hi).map(V::Int).collect())
+                } else {
+                    V::list((lo..hi).map(V::Int).collect())
+                }
             }
             (Prim::RangeHas | Prim::RangeHasOf, [V::Range(of), x]) => V::Bool(of.holds(x)),
             (Prim::TraceSteps, [V::Trace(t)]) => V::list(t.steps.clone()),

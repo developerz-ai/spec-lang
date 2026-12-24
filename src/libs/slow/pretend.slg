@@ -1,0 +1,7 @@
+// slow in tests: the same answers at once.
+
+@why("answers as the real one does, and loses the same calls")
+handler Here() = {
+  slow.say(word, ms) -> said(word, ms: ms) else fail Unreachable;
+  slow.count(words, ms) -> counted(words, ms: ms) else fail Unreachable;
+}

@@ -1,0 +1,38 @@
+// access-rows-contracts pins: `@pre` and `@post` of a `fn` with an `@access` are asked of the rows that its caller may
+// read, as its body is.
+type Owner = Ann | Bob;
+type Coin(owner: Owner, worth: 1..=100);
+
+@access(owner -> all)
+state coins: Map[1..=5, Coin];
+
+@access(true)
+rule keep(by: Owner, id: 1..=5, of: 1..=100) = {
+  coins[id] = Coin(by, worth: of);
+}
+
+fn count() -> Int = coins.size;
+
+@post(result >= coins.size)
+fn worth_of_all() -> Int = coins.values.map(it.worth).sum();
+
+@access(true)
+@pre(coins.size > 0 and count() < 4)
+@post(result >= coins.size and coins.values.all(it.owner == by))
+fn worth(by: Owner) -> Int = worth_of_all();
+
+test each_is_asked_of_its_own = {
+  keep(Ann, id: 1, of: 3);
+  keep(Ann, id: 2, of: 4);
+  keep(Bob, id: 3, of: 100);
+  keep(Bob, id: 4, of: 1);
+  // Four coins are there, and two are theirs.
+  worth(Ann) -> 7;
+  worth(Bob) -> 101;
+}
+
+// Red: Ann has none, whatever Bob has.
+test nothing_to_tell = {
+  keep(Bob, id: 3, of: 9);
+  worth(Ann) -> 0;
+}

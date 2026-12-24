@@ -20,6 +20,7 @@ spec-lang-ledger.workspace = true
 spec-lang-testing.workspace = true
 spec-lang-cache.workspace = true
 spec-lang-mutate.workspace = true
+spec-lang-fill.workspace = true
 spec-lang-lir.workspace = true
 spec-lang-prove.workspace = true
 spec-lang-view.workspace = true

@@ -67,6 +67,12 @@ impl ModuleDecls {
     }
 }
 
+/// The includes of these modules' headers. One that declares nothing in C++ has none, as `core` for its `Option`.
+pub fn includes<'m>(g: &Gen<'_>, modules: impl IntoIterator<Item = &'m ModuleId>) -> String {
+    let there = modules.into_iter().filter(|m| !ModuleDecls::of(g, **m).is_empty());
+    there.map(|m| format!("#include \"{}.hpp\"\n", path(&g.lir.modules[m.index()].name))).collect()
+}
+
 /// The comment above a declaration: its `@why`, then what it is and where it was written.
 pub fn origin(g: &Gen<'_>, kind: &str, info: &Info) -> String {
     let mut out = String::new();
@@ -188,6 +194,9 @@ fn type_decl(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut S
     let of_variant = &g.names.variants[t.index()];
     out.push_str(&origin(g, "type", &d.info));
     match &d.def {
+        _ if d.view_of.is_some() => {
+            let _ = writeln!(out, "using {name} = {};", g.names.types[g.lir.values_of(t).index()]);
+        }
         // The types of a generic declaration are its instances.
         TypeDef::Template => {}
         TypeDef::Alias { of } => {
@@ -258,7 +267,8 @@ fn type_impl(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut S
     let valid = format!("bool {}(const {name}& value)", bare(&g.valid_name(t)));
     let checks = g.checks(&DTy::Named(t));
     let conform = |of: &DTy, value: &str| g.conform(of, value, d.info.span);
-    if d.recursive {
+    let is_view = d.view_of.is_some();
+    if d.recursive && !is_view {
         let fields = &g.names.fields[t.index()];
         for (vn, fields) in of_variant.iter().zip(fields) {
             out.push_str(&order_impl(&format!("{name}::{vn}"), fields));
@@ -275,12 +285,14 @@ fn type_impl(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut S
             }
         }
         TypeDef::Record { fields } => {
-            let unused = if fields.is_empty() { "[[maybe_unused]] " } else { "" };
-            let _ = writeln!(
-                out,
-                "rt::Text show({unused}const {name}& value) {{\nreturn {};\n}}\n",
-                shown(g, t, None, g.lir.written(&d.info), "value.")
-            );
+            if !is_view {
+                let unused = if fields.is_empty() { "[[maybe_unused]] " } else { "" };
+                let _ = writeln!(
+                    out,
+                    "rt::Text show({unused}const {name}& value) {{\nreturn {};\n}}\n",
+                    shown(g, t, None, g.lir.written(&d.info), "value.")
+                );
+            }
             if checks {
                 let parts: Vec<String> = fields
                     .iter()
@@ -290,6 +302,7 @@ fn type_impl(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut S
                 let _ = writeln!(out, "{valid} {{\nreturn {};\n}}\n", parts.join(" && "));
             }
         }
+        TypeDef::Sum { .. } if is_view && !checks => {}
         TypeDef::Sum { variants } if g.is_enum(t) => {
             let _ = writeln!(out, "rt::Text show({name} value) {{\nswitch (value) {{");
             for (v, vn) in variants.iter().zip(of_variant) {
@@ -298,16 +311,18 @@ fn type_impl(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut S
             out.push_str("}\nreturn \"?\";\n}\n\n");
         }
         TypeDef::Sum { variants } => {
-            let _ = writeln!(out, "rt::Text show(const {name}& value) {{");
-            for ((tag, v), vn) in (0..).zip(variants).zip(of_variant) {
-                let _ = writeln!(
-                    out,
-                    "if ({}const auto* v = std::get_if<{name}::{vn}>(&value.alt)) {{\nreturn {};\n}}",
-                    if v.fields.is_empty() { "[[maybe_unused]] " } else { "" },
-                    shown(g, t, Some(tag), &v.name, "v->")
-                );
+            if !is_view {
+                let _ = writeln!(out, "rt::Text show(const {name}& value) {{");
+                for ((tag, v), vn) in (0..).zip(variants).zip(of_variant) {
+                    let _ = writeln!(
+                        out,
+                        "if ({}const auto* v = std::get_if<{name}::{vn}>(&value.alt)) {{\nreturn {};\n}}",
+                        if v.fields.is_empty() { "[[maybe_unused]] " } else { "" },
+                        shown(g, t, Some(tag), &v.name, "v->")
+                    );
+                }
+                out.push_str("return \"?\";\n}\n\n");
             }
-            out.push_str("return \"?\";\n}\n\n");
             for Accessor { field, function, ty } in accessors(g, t, used) {
                 let _ = writeln!(out, "const {ty}& {name}::{function}() const {{");
                 for ((tag, v), vn) in (0..).zip(variants).zip(of_variant) {
@@ -637,15 +652,11 @@ pub fn module(g: &Gen<'_>, m: ModuleId, used: &BTreeSet<(u32, String)>) -> Vec<U
         true => "what waits, falls due and is under way in the program".to_string(),
         false => format!("module {} ({})", module.name, file_of(lir, m)),
     };
-    let includes = |modules: &mut dyn Iterator<Item = &ModuleId>| -> String {
-        let there = modules.filter(|o| !ModuleDecls::of(g, **o).is_empty());
-        there.map(|o| format!("#include \"{}.hpp\"\n", path(&lir.modules[o.index()].name))).collect()
-    };
     let mut header = String::new();
     if home == m {
         header.push_str("#include \"rt/prelude.hpp\"\n");
         header.push_str(&g.family_includes(&head.reach, None));
-        header.push_str(&includes(&mut head.reach.modules.iter().filter(|o| g.headers.home(**o) != m)));
+        header.push_str(&includes(g, head.reach.modules.iter().filter(|o| g.headers.home(**o) != m)));
         if head.reach.machine {
             header.push_str("\nnamespace program {\nstruct Machine;\nstruct World;\n}  // namespace program\n");
         }
@@ -653,7 +664,7 @@ pub fn module(g: &Gen<'_>, m: ModuleId, used: &BTreeSet<(u32, String)>) -> Vec<U
     } else {
         let other = &lir.modules[home.index()].name;
         let _ = writeln!(header, "// It and {other} need each other: one header declares what both have.");
-        header.push_str(&includes(&mut std::iter::once(&home)));
+        header.push_str(&includes(g, [&home]));
     }
 
     let mut source = banner(&from);
@@ -665,7 +676,7 @@ pub fn module(g: &Gen<'_>, m: ModuleId, used: &BTreeSet<(u32, String)>) -> Vec<U
     }
     source.push_str(&g.family_includes(&all, Some(&head.reach)));
     let had = |o: &ModuleId| g.headers.home(*o) == home || head.reach.modules.contains(o);
-    source.push_str(&includes(&mut all.modules.iter().filter(|o| !had(o))));
+    source.push_str(&includes(g, all.modules.iter().filter(|o| !had(o))));
     let ns = g.module_ns(m);
     let _ = writeln!(source, "\nnamespace {ns} {{\n\n{c}}}  // namespace {ns}");
     vec![

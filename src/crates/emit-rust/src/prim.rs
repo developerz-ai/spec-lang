@@ -1,7 +1,7 @@
 //! The primitives, each once: an operator or method where Rust's meaning is the LIR's, else the runtime. What works on
 //! numbers and texts works on what they hold, whatever they are called (`value.rs`).
 
-use crate::code::{As, Code, Fx};
+use crate::code::{As, Code, Fx, as_words, before};
 use crate::value::on_stored;
 use spec_lang_ir::num::Word;
 use spec_lang_lir::node::{Expr, ExprKind};
@@ -12,6 +12,19 @@ use spec_lang_lir::{LTy, Prim};
 pub fn not(c: &Code) -> Code {
     let text = c.not.clone().unwrap_or_else(|| format!("!{}", c.operand()));
     Code { not: Some(c.text.clone()), text, atomic: false, place: false, simple: false, ..c.clone() }
+}
+
+/// The list and the function of `xs.map(f).min()`, which needs no list of what `f` gives. Not of `sum`, whose overflow would
+/// come before a failure of `f` further on.
+fn in_one_pass(op: Prim, args: &[Expr]) -> Option<&[Expr]> {
+    match args {
+        [Expr { kind: ExprKind::Prim { op: Prim::ListMap, args: from, .. }, .. }]
+            if matches!(op, Prim::ListMin | Prim::ListMax) =>
+        {
+            Some(from)
+        }
+        _ => None,
+    }
 }
 
 /// A prepared argument: its code and type; `closure` when it is a lambda written in place.
@@ -84,18 +97,53 @@ impl Fx<'_, '_> {
     /// `fits` says that the result of an operation on whole numbers is one.
     pub fn prim(&mut self, op: Prim, args: &[Expr], fits: bool, ty: &LTy) -> Code {
         if let Some(n) = crate::names::negative(op, args, ty) {
-            return self.int(n, ty);
+            return if self.spells_ints { crate::expr::spelled_int(n) } else { self.int(n, ty) };
+        }
+        if let Some(c) = self.on_atomic(op, args) {
+            return c;
         }
         let known = if fits { self.fitting(op, args, ty) } else { None };
         if let Some(c) = known.or_else(|| self.on_words(op, args, ty)).or_else(|| self.in_range(op, args)) {
             return c;
         }
+        let args = in_one_pass(op, args).unwrap_or(args);
+        self.prim_of(op, None, args, ty)
+    }
+
+    /// A filter whose items nobody keeps: references to them.
+    pub fn picked(&mut self, filter: &Expr) -> Code {
+        let ExprKind::Prim { op, args, .. } = &filter.kind else { return self.expr(filter) };
+        self.prim_of(*op, Some("those"), args, &filter.ty)
+    }
+
+    /// `instead`: the function of `rt::list` that does what is asked of the primitive here.
+    fn prim_of(&mut self, op: Prim, instead: Option<&str>, args: &[Expr], ty: &LTy) -> Code {
+        // Who looks at each item of a state's list with the machine in hand gets a list apart from the machine.
+        let is_lent = |picked: &Expr| match args.last().map(|f| &f.kind) {
+            Some(ExprKind::Lambda(l)) => {
+                let is_one_pass = matches!(op, Prim::ListMin | Prim::ListMax);
+                (is_one_pass || crate::picks::looks(op)) && !(self.cx.lambda_m(l) && self.cx.expr_m(picked))
+            }
+            _ => op == Prim::ListSize,
+        };
+        let picked = args.first().filter(|a| crate::picks::is_filter(a) && is_lent(a)).map(std::ptr::from_ref);
         let mut items = Vec::with_capacity(args.len());
         let mut tys = Vec::with_capacity(args.len());
         let mut closures = Vec::with_capacity(args.len());
+        // Of a fold, what it begins with may be a function too, and so may an item of a list: neither is called here.
+        let called = match op {
+            Prim::ListPush | Prim::ListInsert => None,
+            Prim::ListFold => args.get(2),
+            _ => args.get(1),
+        };
         for a in args {
             let (c, closure) = match (&a.ty, &a.kind) {
-                (LTy::Func(..), ExprKind::Lambda(l)) => (self.lambda_inline(l, op == Prim::ListSumBy), true),
+                (LTy::Func(..), ExprKind::Lambda(l)) if called.is_some_and(|f| std::ptr::eq(f, a)) => {
+                    (self.lambda_inline(l, op == Prim::ListSumBy), true)
+                }
+                (LTy::List(item), _) if picked == Some(std::ptr::from_ref(a)) && !self.cx.copy(item) => {
+                    (self.picked(a), false)
+                }
                 _ => (self.expr(a), false),
             };
             items.push(c);
@@ -106,6 +154,9 @@ impl Fx<'_, '_> {
         let args =
             items.into_iter().zip(tys).zip(closures).map(|((code, ty), closure)| Arg { code, ty, closure }).collect();
         let mut c = self.apply(op, args, ty);
+        if let Some(name) = instead {
+            c.text = c.text.replacen("rt::list::filter(", &format!("rt::list::{name}("), 1);
+        }
         let mut all = pre;
         all.append(&mut c.pre);
         c.pre = all;
@@ -180,7 +231,7 @@ impl Fx<'_, '_> {
         // Of the type that a collection holds, not a slice of it.
         let item = |i: usize| {
             let c = &args[i].code;
-            if c.place && !self.is_slice(c) { c.reference() } else { format!("&{}", o(i)) }
+            if c.place && self.is_slice(c) { format!("&{}", o(i)) } else { c.reference() }
         };
         let key = |i: usize| self.key(&args[i].code);
         // An item that is lent to one who keeps it.
@@ -214,7 +265,7 @@ impl Fx<'_, '_> {
             args.iter().all(|a| a.ty == LTy::Text) && (slices || (0..args.len()).any(|i| literal(i).is_some()));
         let ord = |i: usize| match (as_str, slices) {
             (true, _) => text(i),
-            (false, true) => format!("{}[..]", v(i)),
+            (false, true) => format!("{}[..]", before(v(i))),
             (false, false) => x(i),
         };
         let f = |i: usize| -> String {
@@ -245,12 +296,13 @@ impl Fx<'_, '_> {
         let pure = Code::val;
         let bin = |t: String| Code::op(t);
         let order = |sign: &str, other: &str| {
-            let text = |sign: &str| format!("{} {sign} {}", ord(0), ord(1));
+            let (a, b) = as_words(&ord(0), &ord(1)).unwrap_or_else(|| (before(ord(0)), ord(1)));
+            let text = |sign: &str| format!("{a} {sign} {b}");
             Code { not: Some(text(other)), ..bin(text(sign)) }
         };
         let c = match op {
             Prim::Eq | Prim::Ne => {
-                let (a, b) = (cmp(0), cmp(1));
+                let (a, b) = as_words(&cmp(0), &cmp(1)).unwrap_or_else(|| (before(cmp(0)), cmp(1)));
                 let empty = if b == "\"\"" {
                     Some(v(0))
                 } else if a == "\"\"" {
@@ -288,7 +340,7 @@ impl Fx<'_, '_> {
                 call(format!("rt::clamp({}, {}, {})?", o(0), o(1), o(2)))
             }
             Prim::TextSize => pure(format!("rt::text::size({})", r(0))),
-            Prim::TextBytes => pure(format!("rt::text::bytes({})", r(0))),
+            Prim::TextBytes => pure(format!("rt::bytes::of_text({})", r(0))),
             Prim::TextTrim => pure(format!("rt::text::trim({})", r(0))),
             Prim::TextMatches => {
                 let pattern = v(1);
@@ -317,6 +369,8 @@ impl Fx<'_, '_> {
             Prim::ListPosition => call(format!("rt::list::position({}, {})?", r(0), f(1))),
             Prim::ListSum => call(format!("rt::list::sum({})?", r(0))),
             Prim::ListSumBy => call(format!("rt::list::sum_by({}, {})?", r(0), f(1))),
+            Prim::ListMin if args.len() > 1 => call(format!("rt::list::least_of({}, {})?", r(0), f(1))),
+            Prim::ListMax if args.len() > 1 => call(format!("rt::list::greatest_of({}, {})?", r(0), f(1))),
             Prim::ListMin => call(format!("rt::list::min({})?", r(0))),
             Prim::ListMax => call(format!("rt::list::max({})?", r(0))),
             Prim::ListMinBy => call(format!("rt::list::min_by({}, {})?", r(0), f(1))),
@@ -356,6 +410,7 @@ impl Fx<'_, '_> {
             Prim::MapIndex => of_place(format!("rt::list::map_at({}, {})?", r(0), key(1))),
             Prim::MapHas => pure(format!("{}.contains_key({})", v(0), key(1))),
             Prim::MapRemove => pure(format!("rt::list::map_remove({}, {})", r(0), key(1))),
+            Prim::RangeSize => call(format!("{}.size()?", v(0))),
             Prim::RangeList => call(format!("{}.list()?", v(0))),
             Prim::RangeHas => pure(format!("{}.has({})", v(0), o(1))),
             Prim::RangeHasOf => pure(format!("{}.has({})", v(0), item(1))),
@@ -372,10 +427,10 @@ impl Fx<'_, '_> {
             Prim::ExactRound => call(format!("rt::exact::round({}, {}, {})?", o(0), o(1), o(2))),
             Prim::ExactSum => call(format!("rt::exact::sum({})?", r(0))),
             Prim::FloatRatio => pure(format!("{}::ratio({}, {})", self.cx.runtime_type("Float"), o(0), o(1))),
-            Prim::FloatAdd => bin(format!("{} + {}", x(0), x(1))),
-            Prim::FloatSub => bin(format!("{} - {}", x(0), x(1))),
-            Prim::FloatMul => bin(format!("{} * {}", x(0), x(1))),
-            Prim::FloatDiv => bin(format!("{} / {}", x(0), x(1))),
+            Prim::FloatAdd => bin(format!("{} + {}", before(x(0)), x(1))),
+            Prim::FloatSub => bin(format!("{} - {}", before(x(0)), x(1))),
+            Prim::FloatMul => bin(format!("{} * {}", before(x(0)), x(1))),
+            Prim::FloatDiv => bin(format!("{} / {}", before(x(0)), x(1))),
             Prim::FloatNeg => bin(format!("-{}", x(0))),
             Prim::FloatPow => call(format!("{}.pow({})?", v(0), o(1))),
             Prim::FloatAbs => pure(format!("{}.abs()", v(0))),

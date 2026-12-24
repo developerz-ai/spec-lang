@@ -7,7 +7,10 @@ use crate::libs::cli::store::lock::{Lock, PATIENCE};
 use crate::libs::cli::store::{Store, StoreError};
 use crate::rt::program::Program;
 use std::io::{ErrorKind, Write};
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+/// How long it tries for the place before it looks whether it is told to end.
+const TRY: Duration = Duration::from_millis(200);
 
 #[derive(Debug)]
 pub struct Sender<'a, P: Program> {
@@ -23,17 +26,25 @@ impl<'a, P: Program> Sender<'a, P> {
         Sender { turns, store, place: None, stays: false }
     }
 
-    /// Takes the place for as long as the process lives.
-    pub fn stay(&mut self) -> Result<(), Failure> {
+    /// Takes the place for as long as the process lives. Whoever is told to end while it waits for the place goes
+    /// without it.
+    pub fn stay(&mut self, is_told: impl Fn() -> bool) -> Result<(), Failure> {
         self.stays = true;
-        self.place = self.store.map(|s| s.sender(PATIENCE)).transpose()?;
+        let Some(store) = self.store else { return Ok(()) };
+        let end = Instant::now() + PATIENCE;
+        while self.place.is_none() && !is_told() {
+            match store.sender(TRY) {
+                Err(StoreError::Contended) if Instant::now() < end => {}
+                place => self.place = Some(place?),
+            }
+        }
         Ok(())
     }
 
     /// A turn of the app; it is the sender after it when there is something to send and nobody else is.
-    pub fn turn(&mut self, call: Option<&mut Call<P>>) -> Result<Left, Failure> {
+    pub fn turn(&mut self, calls: &mut [&mut dyn Call<P>]) -> Result<Left, Failure> {
         let (store, place) = (self.store, &mut self.place);
-        self.turns.take(call, |left| {
+        self.turns.take(calls, |left| {
             if let Some(store) = store.filter(|_| place.is_none() && !left.lines.is_empty()) {
                 *place = store.sender(Duration::ZERO).ok();
             }

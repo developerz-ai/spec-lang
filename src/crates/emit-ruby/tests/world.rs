@@ -15,11 +15,12 @@ use std::process::Command;
 fn world() -> (PathBuf, PathBuf) {
     match std::env::var_os("LIR_WORLD") {
         Some(dir) => (PathBuf::from(&dir), PathBuf::from(dir).join("digests.tsv")),
-        None => {
-            let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../lir/vectors");
-            (dir.join("world"), dir.join("digests.tsv"))
-        }
+        None => (vectors().join("world"), vectors().join("digests.tsv")),
     }
+}
+
+fn vectors() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../lir/vectors")
 }
 
 fn programs(dir: &Path) -> Vec<(String, Lir)> {
@@ -47,7 +48,8 @@ const READ: &str = r##"require "json"
 IO.popen(["ruby", "-w", File.join(__dir__, "bin/test"), *ARGV]).each_line do |line|
   check = JSON.parse(line)
   why = check["why"].to_s.tr("\n\t", "  ")
-  puts [check["check"], check["digest"] || "#{check["status"]} #{why[/\AE-[A-Z-]+/] || why}"].join("\t")
+  status = check["status"].sub("blocked", "fail")
+  puts [check["check"], check["digest"] || "#{status} #{why[/\A(E-[A-Z-]+|F-BLOCKED)/] || why}"].join("\t")
 end
 "##;
 
@@ -75,7 +77,17 @@ fn run(folder: &str, lir: &Lir, seed: u64, traces: u32) -> Vec<(String, String)>
 
 #[test]
 fn every_check_ends_as_the_model_says() {
-    let (dir, file) = world();
+    judge(world());
+}
+
+/// The same of what not every printer prints.
+#[test]
+fn what_is_ahead_ends_as_the_model_says() {
+    let ahead = vectors().join("ahead");
+    judge((ahead.clone(), ahead.join("digests.tsv")));
+}
+
+fn judge((dir, file): (PathBuf, PathBuf)) {
     let wanted = digests(&file);
     let seeds: BTreeSet<u64> = wanted.keys().map(|(seed, _)| *seed).collect();
     // Each check that is judged, and what is wrong with it.
@@ -125,7 +137,7 @@ fn every_law_holds_in_many_traces() {
 /// trace and all the planned ones. Only a program made of its source says which laws these are.
 #[test]
 fn faults_are_planned_as_the_model_says() {
-    let vectors = Path::new(env!("CARGO_MANIFEST_DIR")).join("../lir/vectors");
+    let vectors = vectors();
     let said = std::fs::read_to_string(vectors.join("planned.tsv")).unwrap();
     let row =
         |l: &str| l.split_once('\t').map(|(law, rest)| (law.to_string(), rest.rsplit('\t').next().unwrap().into()));

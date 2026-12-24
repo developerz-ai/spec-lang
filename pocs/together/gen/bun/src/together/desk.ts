@@ -65,7 +65,7 @@ export function edit(d: Desk, at: bigint, cut: bigint, add: string): Did {
     rt.fail("PastTheEnd");
   }
   const after = seenBefore(d, at);
-  const before = add === "" ? rt.none : nextInLine(d, after);
+  const before: rt.Option<model.Key> = add === "" ? rt.none : nextInLine(d, after);
   const erased = rt.take(rt.drop(shared.shown(d.text), at), cut).map((it: model.Cell) => it.key);
   const did = act(d, model.Act.make("Edit", [erased, add, add === "" ? rt.none : after, before]));
   return Did.with(did, { desk: Desk.with(did.desk, { done: [...d.done, did.change.name.no], undone: [] }) });

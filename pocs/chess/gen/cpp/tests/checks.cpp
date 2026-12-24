@@ -1169,7 +1169,7 @@ void run(const rt::test::Config& config) {
       {.name = "chess.laws.an_ended_game_takes_no_move",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
-                const rt::Trace<World>&) -> bool {
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
         return !(s.event.rule == program::rule::chess_tests_walk_step && s.reply.ok()) ||
                slg_program::chess::ending::judge(rt::concat(

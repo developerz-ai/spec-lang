@@ -109,7 +109,8 @@ impl<'p> Code<'_, 'p> {
             if value.ty == LTy::Never {
                 return kind;
             }
-            let held = self.hold("value", value.clone(), stmts);
+            let is_literal = matches!(value.kind, ExprKind::Text(_));
+            let held = if is_literal { value.clone() } else { self.hold("value", value.clone(), stmts) };
             last = last.or_else(|| Some(held.clone()));
             *value = held;
         }
