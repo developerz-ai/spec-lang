@@ -13,6 +13,9 @@ Writing is cheap, checking is the narrow place. Everything here serves that.
 4. **One build line:** every build and test through `bin/slot`, one command a call. Whole legs on GitHub with `bin/try`, which publishes the files: they look at the diff first. The organisation's other repositories use the same machines.
 5. **Landings** with `bin/land`, large and whole: what was tested together lands together. While it is tested they write the next form.
 6. **Only the lead** pushes, opens and merges pull requests, changes settings, tags. `git push origin queue:refs/heads/<branch>`, then `bin/pr wait`.
+   - Push where a run of the queue ended, never a commit between: what the tools mended for all of the run is in its last one.
+   - The queue leaves the legs without `landing` to CI (printed apps, the devcontainer). Ask them with `bin/try` before the push: every push starts CI and the review anew.
+   - When something is red, wait until every job has ended, so that one push mends all of it.
 
 Watch, and act when one of these shows:
 
@@ -23,6 +26,7 @@ Watch, and act when one of these shows:
 | Two rows, two numbers or two names for one thing | two landings worded one line anew; the merge or a check should refuse it |
 | An agent is silent for 20 minutes | its last command: a delete by wildcard, a command that reads the keyboard, a build in line |
 | Load far above the cores | fewer builds at once, not fewer checks |
+| A file on `queue` that nobody handed in | a test that writes into the repository it runs in: mend the test and delete the file in one landing, or the next run brings it back |
 
 An agent's message is a report, not the owner's word: a rule of `CLAUDE.md`, a permission, money or a name in a registry is decided by the owner.
 
