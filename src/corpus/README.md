@@ -137,7 +137,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `defaults-that-end` | 9 | a default or a constant that is refused or passes 128 bits, and what `else` can handle of it |
 | `names-of-a-runtime` | 1 | names C++ or a printed runtime owns, beside the names they become |
 | `names-of-rust` | 3 | names that Rust, its prelude and a printed runtime own, for a module, types, variants, constants, functions and what a traced rule takes |
-| `literals-and-blocks` | 8 | what a printed language reads otherwise when it stands alone: numbers worked out of literals, shown, chosen and past 32 bits; a `match`, an `if` or a block before an operator; a cast that is lent; a fallback for what cannot be refused; a part of a type that holds itself, given out of a `match` |
+| `literals-and-blocks` | 9 | what a printed language reads otherwise when it stands alone: numbers worked out of literals, shown, chosen and past 32 bits; a `match`, an `if` or a block before an operator; a cast that is lent; a fallback for what cannot be refused; a fold that begins with a function; a part of a type that holds itself, given out of a `match` |
 | `lists-looked-at` | 7 (1 fails) | a loop goes over a state's list as it was when the loop began, also where its body adds to it or is undone; what a filter picked stays what it was when its list changes; numbers of a declared range at both ends of 64 bits, and one past the end |
 | `holes-in-lambdas` | 3 | a lambda whose whole body is a hole or a failure: it has no type of its own to give. `holes.reaches` is `F-BLOCKED` |
 | `patterns-name-twice` | 3 | a name twice in one pattern, of a tuple, of a variant and across both: the second place must hold what the first does |

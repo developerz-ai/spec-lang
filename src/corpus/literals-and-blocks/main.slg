@@ -51,6 +51,10 @@ test a_fallback_nobody_needs = {
   assert (calm_or_next(), next_one(1)) == ("calm", "2");
 }
 
+test a_fold_begins_with_a_function = {
+  assert [1, 2, 3].filter([7, 8].fold(n => n > 1, (f, m) => f)) == [2, 3];
+}
+
 // ---- a block before an operator ----
 
 fn first_or(xs: List[Int], n: Int) -> Bool = if n > 0 then ((xs.first else n) != 0) else false;
