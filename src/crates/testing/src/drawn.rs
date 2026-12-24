@@ -7,8 +7,12 @@ use crate::report::Traces;
 use crate::scenario::Ctx;
 use crate::watched::Together;
 use spec_lang_types::Checked;
-use spec_lang_world::parallel::{Merged, RunResult, Search, Tally, spread};
+use spec_lang_world::parallel::{Merged, RunResult, Search, Tally, decide, spread};
 use spec_lang_world::{Config, Weight};
+use std::ops::Range;
+
+/// How often there are as many runs again, as long as a rule was called in vain (`crates/lir/README.md`, Going on).
+const ROUNDS: u32 = 4;
 
 /// What the runs of a check ask, and what they come to.
 pub(crate) trait Question<'p>: Send + Sync {
@@ -17,6 +21,12 @@ pub(crate) trait Question<'p>: Send + Sync {
 
     /// How many runs there are at most.
     fn size(&self) -> u32;
+
+    /// Whether those numbered `more` are to be made too, for the runs so far asked nothing of some rule: every call of it
+    /// was refused. Then the tally says so.
+    fn goes_on(&self, _: &mut Self::Tally, _more: Range<u32>) -> bool {
+        false
+    }
 
     /// Makes `ctx`, which is new, ready for runs of this check.
     fn prepare(&self, ctx: &mut Ctx<'p>);
@@ -55,6 +65,37 @@ impl<'p, Q: Question<'p>> Drawn<'p, Q> {
         Drawn { program: ctx.program, config: ctx.cfg, together: ctx.together(), asks, search }
     }
 
+    /// A context for one more thread that makes runs of this check.
+    fn hand(&self) -> Ctx<'p> {
+        let mut ctx = Ctx::watching(self.program, self.config, &self.together);
+        ctx.recalls();
+        self.asks.prepare(&mut ctx);
+        ctx
+    }
+
+    /// Run number `i`. Whoever ends the check reads what all of its runs came to.
+    fn one(&self, ctx: &mut Ctx<'p>, i: u32) -> RunResult<Q::Failure, Q::Tally> {
+        let gave = self.asks.one(ctx, i);
+        ctx.watched.tell();
+        gave
+    }
+
+    /// What the runs came to, and those that follow where they asked nothing. The digest has none of these.
+    fn merged(&self) -> Merged<Q::Failure, Q::Tally> {
+        let (mut merged, traces) = (self.search.merged(), self.config.traces);
+        for round in 0..ROUNDS {
+            let from = self.asks.size().saturating_add(traces.saturating_mul(round));
+            if merged.first.is_some() || !self.asks.goes_on(&mut merged.tally, from..from.saturating_add(traces)) {
+                break;
+            }
+            let one = |ctx: &mut Ctx<'p>, i| self.one(ctx, from + i);
+            let more = decide(traces, self.config.jobs, Q::weigh, || self.hand(), one);
+            merged.tally.add(more.tally);
+            merged.first = more.first.map(|(i, failure)| (from + i, failure));
+        }
+        merged
+    }
+
     /// All of it, on threads of its own.
     pub(crate) fn run(&self, ctx: &mut Ctx<'p>, counted: &mut Traces) -> Ended {
         spread(self.config.jobs.min(self.asks.size() as usize), || {
@@ -74,19 +115,11 @@ impl<'p, Q: Question<'p>> Many<'p> for Drawn<'p, Q> {
             }
             return None;
         };
-        let ctx = hand.get_or_insert_with(|| {
-            let mut ctx = Ctx::watching(self.program, self.config, &self.together);
-            ctx.recalls();
-            self.asks.prepare(&mut ctx);
-            ctx
-        });
-        let gave = self.asks.one(ctx, i);
-        // Whoever ends the check reads what all of its runs came to.
-        ctx.watched.tell();
+        let gave = self.one(hand.get_or_insert_with(|| self.hand()), i);
         Some(self.search.ends(i, gave, Q::weigh))
     }
 
     fn end(&self, ctx: &mut Ctx<'p>, counted: &mut Traces) -> Ended {
-        self.asks.end(ctx, self.search.merged(), counted)
+        self.asks.end(ctx, self.merged(), counted)
     }
 }

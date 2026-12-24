@@ -38,6 +38,7 @@ use spec_lang_world::parallel::{Merged, RunResult, decide};
 use spec_lang_world::{Record, Rng, Weight, seed_for};
 use start::{Admitted, Begins, admits, began, lawful_world, other_params, sets, with_arguments};
 use std::collections::BTreeSet;
+use std::ops::Range;
 pub(crate) use verdict::claim;
 use verdict::{Break, How, is_open, judge};
 
@@ -201,6 +202,14 @@ impl<'p> Question<'p> for OverTraces<'p> {
         self.traces.saturating_add(u32::try_from(self.points.len()).unwrap_or(u32::MAX))
     }
 
+    fn goes_on(&self, tally: &mut Traces, more: Range<u32>) -> bool {
+        let is_in_vain = tally.calls.iter().any(Calls::all_refused);
+        if is_in_vain {
+            tally.begun.goes_on(more);
+        }
+        is_in_vain
+    }
+
     fn prepare(&self, ctx: &mut Ctx<'p>) {
         ctx.study(&self.law.mentions);
         ctx.stand_at(self.law.id);
@@ -259,7 +268,8 @@ impl<'p> Question<'p> for OverTraces<'p> {
                     Some(point) => {
                         format!("trace {} of {} with a fault ({})", i - cfg.traces, points.len(), point.text())
                     }
-                    None => format!("trace {i} of {}", cfg.traces),
+                    None if i < cfg.traces => format!("trace {i} of {}", cfg.traces),
+                    None => format!("trace {} of those it went on with", i - self.size()),
                 };
                 let how = format!("{of}, seed {} (base seed {})", t.seed, cfg.seed);
                 let from = t.runs.size();
@@ -527,17 +537,19 @@ fn first_world(ctx: &Ctx<'_>, law: &Law<'_>, i: u32, rng: &mut Rng) -> Result<(O
     }
     let (drawn, took) = ctx.watched.by.metered(|| lawful_world(ctx, law, rng));
     let drawn = drawn.map_err(|d| d.in_decl(&ctx.prog.qualified(&law.decl.info)))?;
-    let begun = Begun { says: vec![began(ctx, &drawn)], took };
+    let begun = Begun { says: vec![began(ctx, &drawn)], took, ..Begun::default() };
     Ok((Some(drawn), begun))
 }
 
 /// What the traces of a law take from the laws that narrow its starts ([`Traces::begun`]), without a step of any.
-/// `None` where the law says so itself, or a start cannot be drawn.
-pub(crate) fn begun(ctx: &mut Ctx<'_>, l: LawId) -> Option<Begun> {
+/// `more` are the numbers of those it went on with. `None` where the law says so itself, or a start cannot be drawn.
+pub(crate) fn begun(ctx: &mut Ctx<'_>, l: LawId, more: Range<u32>) -> Option<Begun> {
     let (program, prog, cfg) = (ctx.program, ctx.prog, ctx.cfg);
     let law = Law::new(prog, l).filter(|law| law.decl.given.is_empty())?;
     let name = prog.qualified(&law.decl.info);
-    let one = |ctx: &mut Ctx<'_>, i| {
+    let all = cfg.traces.saturating_add(u32::try_from(more.len()).unwrap_or(u32::MAX));
+    let one = |ctx: &mut Ctx<'_>, i: u32| {
+        let i = i.checked_sub(cfg.traces).map_or(i, |on| more.start.saturating_add(on));
         let mut rng = Rng::new(seed_for(cfg.seed, &name, u64::from(i)));
         let (begun, failure) = match first_world(ctx, &law, i, &mut rng) {
             Ok((_, begun)) => (begun, None),
@@ -547,8 +559,8 @@ pub(crate) fn begun(ctx: &mut Ctx<'_>, l: LawId) -> Option<Begun> {
     };
     let together = Together::default();
     let start = || Ctx::watching(program, cfg, &together).studied(&law.mentions);
-    let merged = decide(cfg.traces, cfg.jobs, Failure::weight, start, one);
-    merged.first.is_none().then_some(merged.tally.begun)
+    let merged = decide(all, cfg.jobs, Failure::weight, start, one);
+    merged.first.is_none().then_some(Begun { more, ..merged.tally.begun })
 }
 
 /// What trace number `i` of a law saw.

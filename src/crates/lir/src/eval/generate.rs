@@ -347,7 +347,7 @@ fn part<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
 /// without data every value comes soon anyway.
 fn repeats(lir: &Lir, ty: &DTy) -> bool {
     match ty {
-        DTy::Text | DTy::Bytes | DTy::Token | DTy::Url | DTy::Where(..) | DTy::Len { .. } => true,
+        DTy::Text | DTy::Bytes | DTy::Token | DTy::Url | DTy::Id(_) | DTy::Where(..) | DTy::Len { .. } => true,
         _ if is_number(ty) => true,
         DTy::Named(t) => match &lir.ty(*t).def {
             TypeDef::Alias { of } => repeats(lir, of),

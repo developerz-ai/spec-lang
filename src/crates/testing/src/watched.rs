@@ -68,7 +68,7 @@ impl Together {
 
     /// The evaluation steps of all of them.
     pub(crate) fn took(&self) -> Took {
-        Took { steps: self.meter.spent(), longest: self.meter.most() }
+        self.meter.took()
     }
 }
 

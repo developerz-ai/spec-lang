@@ -105,6 +105,8 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `draws-of-dates` | 3 | what a seed draws of a `Date`; its digests are worked out by `dates.py` beside it |
 | `draws-of-tokens` | 3 | what a seed draws of a `Token`; its digests are worked out by `tokens.py` beside it |
 | `draws-from-a-given` | 4 | what a seed draws of a law with a `@given`: nothing for the start, every trace is in that world, and what the law mentions leaves the start rules out; its digests are worked out by `given.py` beside it |
+| `draws-of-ids` | 5 | what a seed draws of an `Id`: one that is there, of its own kind alone, and one that `Id.fresh()` made; its digests are worked out by `ids.py` beside it |
+| `traces-in-vain` | 4 (2 fail) | a law whose rule was only refused gets more traces on every side: one passes in the second round with the digest of the first, two false ones are refuted only there, one of them behind the traces with planned faults, and one stays in vain and says so (`E-VACUOUS`) |
 | `draws-of-labels` | 7 | what a seed draws where values have labels: one under `@pii` or `@secret` comes again, or has another drawn near it, only for a place that is under its label too; its digests are worked out by `labels.py` beside it |
 | `num-money` | 51 | `Money` and `Decimal`: digits and text by currency, products and quotients that keep every digit until they are rounded, the six roundings, `split`, percents, a price as a range, a pattern, a key and state, and a law that no cent is lost |
 | `num-float` | 43 | `Float`: its text, arithmetic to the last bit, NaN and the infinities in one order, `round`, `sqrt`, the tree a sum is added up in, a range and a law |

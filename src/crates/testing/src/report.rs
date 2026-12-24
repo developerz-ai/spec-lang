@@ -11,6 +11,7 @@ use spec_lang_syntax::SourceMap;
 use spec_lang_world::parallel::Tally;
 use spec_lang_world::{Config, Digest, Weight};
 use std::collections::BTreeSet;
+use std::ops::Range;
 
 /// The quickest to run first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -106,9 +107,16 @@ pub struct Begun {
     pub says: Vec<String>,
     /// To draw those starts, and to ask the laws about them.
     pub took: Took,
+    /// The numbers of the traces that the law went on with, for those before them had called a rule in vain.
+    pub more: Range<u32>,
 }
 
 impl Begun {
+    pub(crate) fn goes_on(&mut self, more: Range<u32>) {
+        self.more = if self.more.is_empty() { more } else { self.more.start..more.end };
+    }
+
+    /// Of one trace, or some: only all of them together go on.
     fn add(&mut self, later: Begun) {
         self.says.extend(later.says);
         self.took = self.took.and(later.took);

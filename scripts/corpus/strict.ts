@@ -18,8 +18,11 @@ export type Reader = (project: string, names: string[], run: Runner) => Promise<
 /** The targets whose language has such tools. */
 export const READERS: Record<string, Reader> = { ts: typescript };
 
+/** So many programs are in one type check. All of the corpus at once needs more memory than Node gives a process. */
+export const LOT = 60;
+
 /**
- * One type check for all programs, since most of its time goes to what they share, and the linter once for each, since
+ * One type check for many programs, since they share a part that it reads once, and the linter once for each, since
  * every program brings its own configuration. The tools are the ones a printed project pins.
  */
 async function typescript(project: string, names: string[], run: Runner): Promise<Complaints> {
@@ -28,17 +31,23 @@ async function typescript(project: string, names: string[], run: Runner): Promis
   for (const f of ["package.json", "bun.lock"]) copyFileSync(join(project, first, f), join(project, f));
   const installed = await run(["bun", "install", "--frozen-lockfile", "--silent"], project);
   if (installed.code !== 0) throw new Error(`ts: \`bun install\` failed\n${lastLines(installed.err, 15).join("\n")}`);
-  const include = names.flatMap((n) => [`${n}/src/**/*.ts`, `${n}/test/**/*.ts`]);
-  keep(join(project, "tsconfig.json"), JSON.stringify({ extends: `./${first}/tsconfig.json`, include }));
 
   const tool = (name: string, ...args: string[]) => ["bunx", "--no-install", name, ...args];
   const lint = tool("biome", "check", "--colors=off", "--error-on-warnings", ".");
-  const [types, ...lints] = await Promise.all([
-    run(tool("tsc", "--noEmit", "--pretty", "false", "-p", "."), project),
-    ...names.map((n) => run(lint, join(project, n))),
-  ]);
-  const complaints = typeErrors(types.out);
-  if (types.code !== 0 && complaints.size === 0) throw new Error(`ts: \`tsc\` failed\n${lastLines(types.err || types.out, 15).join("\n")}`);
+  /** One lot after the other, so that no two of them are in memory. */
+  const check = async (): Promise<Complaints> => {
+    const all: Complaints = new Map();
+    for (let from = 0; from < names.length; from += LOT) {
+      const include = names.slice(from, from + LOT).flatMap((n) => [`${n}/src/**/*.ts`, `${n}/test/**/*.ts`]);
+      keep(join(project, "tsconfig.json"), JSON.stringify({ extends: `./${first}/tsconfig.json`, include }));
+      const types = await run(tool("tsc", "--noEmit", "--pretty", "false", "-p", "."), project);
+      const errors = typeErrors(types.out);
+      if (types.code !== 0 && errors.size === 0) throw new Error(`ts: \`tsc\` failed\n${lastLines(types.err || types.out, 15).join("\n")}`);
+      for (const [name, lines] of errors) add(all, name, lines);
+    }
+    return all;
+  };
+  const [complaints, ...lints] = await Promise.all([check(), ...names.map((n) => run(lint, join(project, n)))]);
   for (const [i, name] of names.entries()) {
     const said = lints[i];
     if (said !== undefined && said.code !== 0) add(complaints, name, lastLines(said.err || said.out, 25));

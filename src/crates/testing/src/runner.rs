@@ -19,6 +19,7 @@ use spec_lang_ir::*;
 use spec_lang_types::Checked;
 use spec_lang_world::stack::with_stack;
 use spec_lang_world::{Config, Digest, Stopwatch};
+use std::ops::Range;
 
 pub fn run_all(program: &Checked, cfg: Config) -> Report {
     with_stack(|| {
@@ -162,11 +163,12 @@ impl<'p> Runner<'p> {
     }
 
     /// All that the traces of `l` take from the laws that narrow their starts, without running them: the worlds that
-    /// those laws let in are drawn and asked, no rule is called, and it counts for no check. Where this and what `l` itself reads are the same in two
-    /// programs, `l` gives the same in both. `None`: the law has no such start.
-    pub fn begun(&mut self, l: LawId) -> Option<Begun> {
+    /// those laws let in are drawn and asked, no rule is called, and it counts for no check. `more` are the numbers of the
+    /// traces that `l` went on with when it ran ([`Begun::more`]). Where this and what `l` itself reads are the same in
+    /// two programs, `l` gives the same in both. `None`: the law has no such start.
+    pub fn begun(&mut self, l: LawId, more: Range<u32>) -> Option<Begun> {
         self.ctx.begin();
-        law::begun(&mut self.ctx, l)
+        law::begun(&mut self.ctx, l, more)
     }
 
     fn judged(

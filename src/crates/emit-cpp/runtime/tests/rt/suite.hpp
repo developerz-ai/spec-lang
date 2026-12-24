@@ -11,6 +11,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -152,6 +153,8 @@ struct Run {
 
 // With how many sets of its other parameters a law is asked.
 inline constexpr std::uint64_t kSets = 8;
+// How often there are as many traces again, as long as a rule was called in vain.
+inline constexpr std::uint64_t kRounds = 4;
 
 template <class Machine, class World, class Typed>
 class Suite {
@@ -323,10 +326,20 @@ class Suite {
   // A law: every trace must hold.
   void law(std::size_t index) {
     if (!mine()) return;
+    calls_.clear();
     Digest seen;
     if (const auto none = no_start(index)) return settle(laws[index].name, none, seen);
-    const std::uint64_t traces = config_.traces + planned(index);
-    settle(laws[index].name, heaviest(traces, [&](std::uint64_t i) { return trace(index, i, seen); }), seen);
+    const auto breaks = [&](std::uint64_t from, std::uint64_t traces, Digest& lines) {
+      return heaviest(traces, [&](std::uint64_t i) { return trace(index, from + i, lines); });
+    };
+    const std::uint64_t all = config_.traces + planned(index);
+    std::optional<Diag> broke = breaks(0, all, seen);
+    // Where every call of a rule was refused, the law was not asked what it is for. The digest has none of what comes now.
+    Digest unheard;
+    for (std::uint64_t round = 0; round < kRounds && !broke && in_vain(laws[index]); ++round) {
+      broke = breaks(all + round * config_.traces, config_.traces, unheard);
+    }
+    settle(laws[index].name, broke, seen);
   }
 
   // A law over values: a property that is one claim. Without a parameter there is one way to ask.
@@ -572,6 +585,12 @@ class Suite {
     Diag diag;
   };
 
+  // Whether every call of some rule that the law traces was refused.
+  bool in_vain(const LawDef& def) const {
+    return std::ranges::any_of(
+        def.traced, [&](int rule) { return calls_.contains({rule, false}) && !calls_.contains({rule, true}); });
+  }
+
   // Whether the check about to run is one of this shard's.
   bool mine() {
     return next_check_++ % config_.shards == config_.shard;
@@ -688,7 +707,8 @@ class Suite {
   std::optional<Diag> trace(std::size_t law, std::uint64_t i, Digest& seen) {
     const LawDef& def = laws[law];
     try {
-      const auto [runs, bounds, assumed] = i < config_.traces ? draw_trace(law, i) : plan(law, i - config_.traces, i);
+      const bool is_planned = i >= config_.traces && i - config_.traces < planned(law);
+      const auto [runs, bounds, assumed] = is_planned ? plan(law, i - config_.traces, i) : draw_trace(law, i);
       see(runs.first, seen);
       if (runs.second) see(*runs.second, seen);
       for (const Bound& bound : bounds) {
@@ -705,6 +725,10 @@ class Suite {
         if (broke && (!worst || weight(*broke) > weight(*worst))) worst = std::move(broke);
       }
       if (worst) return static_cast<const Diag&>(*worst);
+      for (const Called& step : runs.first.steps) calls_.emplace(step.event.rule, step.reply.ok());
+      if (runs.second) {
+        for (const Called& step : runs.second->steps) calls_.emplace(step.event.rule, step.reply.ok());
+      }
       // Of a trace that stopped nothing more is known.
       if (runs.first.stopped) return runs.first.stopped;
       if (runs.second && runs.second->stopped) return runs.second->stopped;
@@ -811,6 +835,8 @@ class Suite {
   }
 
   std::uint64_t next_check_ = 0;
+  // What came of the calls in the traces of a law that count: the rule, and whether one was accepted.
+  std::set<std::pair<int, bool>> calls_;
   std::map<int, RunT> ends_;
 };
 

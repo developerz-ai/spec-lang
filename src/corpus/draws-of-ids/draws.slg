@@ -1,0 +1,45 @@
+// draws-of-ids pins: an `Id` that is there comes again, of its own kind alone, and one that `Id.fresh()` made too, which no
+// draw would come to otherwise. `digests.tsv` has what each check sees from `ids.py`, which shares no code with any side.
+
+type Room(owner: Id[User], guests: Set[Id[User]] = Set());
+
+state rooms: Map[Id[Room], Room];
+
+const ana: Id[User] = Id(7700);
+
+rule open(by: Id[User]) -> Id[Room] = {
+  let id = Id.fresh();
+  rooms[id] = Room(by);
+  return id;
+}
+
+@guard(id in rooms else NoRoom)
+rule enter(by: Id[User], id: Id[Room]) = {
+  rooms[id].guests.insert(by);
+}
+
+@guard(id in rooms else NoRoom, rooms[id].owner == by else NotYours)
+rule close(by: Id[User], id: Id[Room]) = {
+  rooms.remove(id);
+}
+
+test of_two_kinds(a: Id[User], b: Id[User], c: Id[Room], us: List[Id[User]], d: Id[Room]) = {
+  assert (a == b) == ("{a}" == "{b}");
+  assert us.all(it in us) and (c == d or not (c in Set(d)));
+}
+
+test of_a_constant(a: Id[User], r: Id[Room], x: Room) = {
+  assert (a == ana) == (a in Set(ana));
+  assert x.with(owner: a).owner == a and r == r;
+}
+
+law only_the_owner_closes(t: Trace[open | enter | close], i: Id[Room]) =
+  t.steps.all(s => i in s.before.rooms and not (i in s.after.rooms) implies
+    s.event.by == s.before.rooms[i].owner);
+
+law a_guest_stays(t: Trace[enter], who: Id[User], i: Id[Room]) =
+  t.steps.all(s => who in (s.before.rooms[i].guests else Set()) implies
+    who in s.after.rooms[i].guests);
+
+law somebody_owns_it(t: Trace[open | close]) =
+  t.steps.all(s => s.event.is(open(ana)) implies s.after.rooms.values.any(it.owner == ana));

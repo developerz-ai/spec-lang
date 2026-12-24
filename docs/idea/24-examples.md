@@ -76,6 +76,9 @@ test lapsed_hold_is_released = {
 ```slg
 use web;
 
+@access(id -> all)
+entity User(@pii name: Text);
+
 @why("a user tracks only their own work")
 @tenant(owner)
 @index(owner, done, due)
@@ -135,6 +138,12 @@ const ana: Id[User] = Id(1);
 
 const bob: Id[User] = Id(2);
 
+@given(User[ana] -> User(ana, name: "Ana"), User[bob] -> User(bob, name: "Bob"))
+test signed_up = {
+  assert ana in User and bob in User;
+}
+
+@given(signed_up)
 test ana_works_through_her_page = {
   press(ana, act: Create("milk", due: none));
   let milk = mine(ana).first.id;
@@ -144,6 +153,7 @@ test ana_works_through_her_page = {
 }
 
 @why("bob's page does not show it, and that protects nothing: the rule does")
+@given(signed_up)
 test nobody_presses_for_another = {
   let milk = create(ana, title: "milk");
   assert not (Complete(milk) in web.acts(Dashboard(bob)));
@@ -151,6 +161,7 @@ test nobody_presses_for_another = {
   assert not Task[milk].done;
 }
 
+@given(signed_up)
 test what_is_gone_is_refused_by_name = {
   press(ana, act: Complete(Id(9))) -> fail NotFound;
   press(ana, act: Create("", due: none)) -> fail NoTitle;
@@ -164,7 +175,7 @@ A page is a value ([015](../decisions/015-a-page-is-a-value.md)), and so is what
 
 What laws over presses are for: take the line with `NoTitle` out, and the law of every entity, that a new row changes no other, finds it. On its way it presses `Create("")`, which breaks the claim of `create`: whoever sends the form empty would meet a crash and no answer.
 
-Refused today: `User`, which the program does not declare. With `@access(true)` in place of `by in User`, its tests and laws pass in the engine. Without its `@post`, and with `Time` for `Date`, the program runs as Rust, TypeScript, Ruby and C++ too: [`vocab-web-todo`](../../src/corpus/vocab-web-todo/todo.slg).
+A port without users, labels and `@post`, and with `Time` for `Date`, agrees in Rust, TypeScript, Ruby and C++: [`vocab-web-todo`](../../src/corpus/vocab-web-todo/todo.slg).
 
 ## Webhooks: tasks, retries, signing
 
@@ -918,6 +929,59 @@ test the_last_two = {
 ```
 
 Without the line `carts.remove(line);`, `every_piece_is_somewhere` is false: what was put back is on the shelf and in the cart. The law says nothing of `put`, `put_back` or `pay`; it counts pieces, so it holds a rule that somebody adds later to the same.
+
+## Booking calendar: no room twice
+
+```slg
+use web;
+
+@why("from the evening of `from` to the morning of `until`")
+entity Booking(room: Id[Room], by: Id[User], from: Date, until: Date);
+
+const ana: Id[User] = Id(1);
+const bob: Id[User] = Id(2);
+const blue: Id[Room] = Id(1);
+const JULY: Date = date"2027-07-01";
+
+fn is_in(b: Booking, room: Id[Room], from: Date, until: Date) -> Bool =
+  b.room == room and b.from < until and from < b.until;
+
+fn is_free(room: Id[Room], from: Date, until: Date, but: Option[Id[Booking]] = none) -> Bool =
+  not Booking.values.any(but != Some(it.id) and is_in(it, room: room, from: from, until: until));
+
+@why("a room is let once for each night")
+@access(true)
+@uses(Booking[Id.fresh()].write, random.read)
+@guard(from < until else NoNight)
+@guard(is_free(room, from: from, until: until) else Taken)
+pub rule book(by: Id[User], room: Id[Room], from: Date, until: Date) -> Id[Booking] =
+  Booking.add(room, by: by, from: from, until: until);
+
+@why("plans change, and the nights that somebody has are not in their own way")
+@access(id in Booking and Booking[id].by == by)
+@uses(Booking[id].write)
+@guard(from < until else NoNight)
+@guard(is_free(Booking[id].room, from: from, until: until, but: Some(id)) else Taken)
+pub rule move(by: Id[User], id: Id[Booking], from: Date, until: Date) = {
+  Booking[id] = Booking[id].with(from: from, until: until);
+}
+
+@why("whichever rule wrote them")
+law nobody_shares_a_room(t: Trace[Booking]) =
+  t.states.all(w => w.Booking.values.all(a =>
+    w.Booking.values.filter(is_in(it, room: a.room, from: a.from, until: a.until)) == [a]));
+
+test one_guest_leaves_as_the_next_arrives = {
+  let hers = book(ana, room: blue, from: JULY, until: JULY + 3);
+  book(bob, room: blue, from: JULY + 2, until: JULY + 4) -> fail Taken;
+  book(bob, room: blue, from: JULY + 3, until: JULY + 4);
+  move(ana, id: hers, from: JULY + 1, until: JULY + 3);
+  move(ana, id: hers, from: JULY + 1, until: JULY + 4) -> fail Taken;
+  move(bob, id: hers, from: JULY, until: JULY + 1) -> fail NotFound;
+}
+```
+
+Without the line `@guard(is_free(Booking[id].room, from: from, until: until, but: Some(id)) else Taken)`, `nobody_shares_a_room` is false. That is the rule that is forgotten: `book` asks whether the nights are free, and moving a booking takes nights as well. The law is about `Trace[Booking]`, every rule that writes the rows, so it asks the next one too.
 
 ## Feature flag: a rollout that never takes back
 

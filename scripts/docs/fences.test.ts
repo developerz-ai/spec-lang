@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Reply } from "../corpus/reply.ts";
+import { NO_ANSWER } from "../programs/board.ts";
 import { fences, program, ratchet, wrong } from "./fences.ts";
 
 const PAGE = `# A page
@@ -74,7 +75,7 @@ test("an error is wrong unless it is what the fence shows, and then its absence 
   expect(wrong(fence, said(["error", "E-OPEN", 3]))).toEqual(["12: E-OPEN so"]);
   expect(wrong({ line: 10, shows: ["E-OPEN"] }, said(["error", "E-OPEN", 3]))).toEqual([]);
   expect(wrong({ line: 10, shows: ["E-OPEN"] }, said())).toEqual(["10: is there to show E-OPEN and does not"]);
-  expect(wrong(fence, undefined)).toEqual(["10: the tool gave no whole answer, or took more than a minute"]);
+  expect(wrong(fence, undefined)).toEqual([`10: ${NO_ANSWER}`]);
 });
 
 test("what is known to be wrong only shrinks", () => {

@@ -14,11 +14,11 @@ use spec_lang_lir::{DTy, LabelKind, Rule, TypeDef, set_of};
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
-/// Whether a value of `d` may be drawn again: a number, a text, a record, a sum with data, under any name and claim. Of
-/// the others every value comes soon, or what they hold is drawn again.
+/// Whether a value of `d` may be drawn again: a number, a text, an id, a record, a sum with data, under any name and
+/// claim. Of the others every value comes soon, or what they hold is drawn again.
 pub fn repeats(g: &Gen<'_>, d: &DTy) -> bool {
     match d {
-        DTy::Text | DTy::Bytes | DTy::Token | DTy::Url | DTy::Where(..) | DTy::Len { .. } => true,
+        DTy::Text | DTy::Bytes | DTy::Token | DTy::Url | DTy::Id(_) | DTy::Where(..) | DTy::Len { .. } => true,
         DTy::Int | DTy::Range { .. } | DTy::Word(_) | DTy::Qty(..) => true,
         DTy::Time | DTy::Date | DTy::Decimal { .. } | DTy::Exact | DTy::Float => true,
         DTy::Between { .. } | DTy::FloatRange { .. } => true,

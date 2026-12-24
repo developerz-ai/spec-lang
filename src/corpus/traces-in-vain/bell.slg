@@ -1,0 +1,23 @@
+// The same where a task calls out: its planned faults are counted behind the first traces, and those that follow behind
+// them, so a side that counts otherwise draws others and finds nobody.
+use door;
+
+@why("a bell in another house: it may ring and nobody hears of it")
+@uses(bell.write)
+handler bell {
+  @uses(bell.write)
+  @fails(Unreachable)
+  task ring(times: Int);
+}
+
+handler PretendBell(rung: mut List[Int] = []) = {
+  bell.ring(times) -> rung.push(times);
+}
+
+task call_out(times: 1..=3) = {
+  bell.ring(times);
+}
+
+@why("false, and only the traces behind the planned ones show it")
+law a_ring_opens_nothing(t: Trace[door.enter | call_out]) =
+  t.steps.all(it.event.is(door.enter(_, _)) implies it.reply.is(Err(_)));

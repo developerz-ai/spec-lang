@@ -14,6 +14,7 @@ use spec_lang_wire::{Json, Object, sha256};
 use spec_lang_world::Stopwatch;
 use spec_lang_world::stack::with_stack;
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 /// Whether a run may lean on earlier ones. Without a cache every check runs and nothing is kept.
 #[derive(Debug)]
@@ -185,8 +186,9 @@ pub struct Runs<'a> {
     kept: Kept<'a>,
     index: &'a Index,
     runner: Runner<'a>,
-    /// What the laws that narrow the starts of a law make of them, once it was asked for. By law.
-    begun: BTreeMap<LawId, Option<Begun>>,
+    /// What the laws that narrow the starts of a law make of them, once it was asked for. By law, and the first and the
+    /// end of the traces it went on with.
+    begun: BTreeMap<(LawId, u32, u32), Option<Begun>>,
     pub cost: Cost,
 }
 
@@ -338,8 +340,10 @@ impl<'a> Runs<'a> {
         }
         let Check::Law(l) = check else { return None };
         // Where the law itself is another, or what it traces, nothing is kept of it, and its starts are not drawn.
-        let apart = self.kept.apart(cache, check).filter(|apart| cache.get(Shelf::Passes, &apart.any).is_some())?;
-        let begun = self.begun.entry(l).or_insert_with(|| self.runner.begun(l)).as_ref()?;
+        let apart = self.kept.apart(cache, check)?;
+        let more = apart.more(cache)?;
+        let begun =
+            self.begun.entry((l, more.start, more.end)).or_insert_with(|| self.runner.begun(l, more)).as_ref()?;
         let own = Passed::of(cache, &apart.of(&begun.says))?;
         let passed = Passed { seen: own.seen.and(begun.took), ..own };
         passed.keep(cache, key);
@@ -382,11 +386,9 @@ impl<'a> Kept<'a> {
         if result.status == Status::Pass {
             let passed = Passed { seen: Seen::of(&result), tried: open.stamp() };
             passed.keep(cache, key);
-            if let (Some(apart), Some(begun)) = (self.apart(cache, check), begun)
-                && let Some(seen) = passed.seen.without(begun.took)
-            {
-                cache.put(Shelf::Passes, &apart.any, true);
-                Passed { seen, ..passed }.keep(cache, &apart.of(&begun.says));
+            if let (Some(apart), Some(begun)) = (self.apart(cache, check), begun) {
+                cache.put(Shelf::Passes, &apart.any, vec![begun.more.start, begun.more.end]);
+                Passed { seen: passed.seen.without(begun.took), ..passed }.keep(cache, &apart.of(&begun.says));
             }
         }
         if let Some(found) = found.filter(|_| self.tries_again) {
@@ -433,12 +435,20 @@ impl<'a> Kept<'a> {
 
 /// The places of a law whose starts other laws narrow.
 struct Apart {
-    /// Says that a pass is kept under some starts.
+    /// Says that a pass is kept under some starts, and which traces the law went on with in the last one. Under other
+    /// starts it may go on with others: then nothing is found, for the place says all the starts.
     any: Hash,
     own: Hash,
 }
 
 impl Apart {
+    /// The traces that the law went on with. `None`: no pass is kept.
+    fn more(&self, cache: &Cache) -> Option<Range<u32>> {
+        let kept = cache.get(Shelf::Passes, &self.any)?;
+        let end = |i: usize| u32::try_from(kept.as_arr()?.get(i)?.as_int()?).ok();
+        Some(end(0)?..end(1)?)
+    }
+
     /// Where the pass is that began so.
     fn of(&self, begun: &[String]) -> Hash {
         let parts: Vec<&[u8]> =

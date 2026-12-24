@@ -113,7 +113,7 @@ A batch project holds each program under `<name>/`; every other file is shared a
 
 ## What a strict reader says
 
-A program can behave right and still be one that nobody would take. So a target whose language has a type checker and a linter that a printed project brings along is read by both (`strict.ts`), and a program with an error or a warning does not agree. TypeScript is, with the app of a program that has a `runs.txt`: `tsc` once over all programs that are due, `biome check --error-on-warnings` for each, both at the versions of the printed `bun.lock`. The first time, `bun install` fetches them. What it costs stands under `build` in `--times`.
+A program can behave right and still be one that nobody would take. So a target whose language has a type checker and a linter that a printed project brings along is read by both (`strict.ts`), and a program with an error or a warning does not agree. TypeScript is, with the app of a program that has a `runs.txt`: `tsc` over the programs that are due, 60 at a time, for all at once need more memory than Node gives a process, `biome check --error-on-warnings` for each, both at the versions of the printed `bun.lock`. The first time, `bun install` fetches them. What it costs stands under `build` in `--times`.
 
 ## Time
 

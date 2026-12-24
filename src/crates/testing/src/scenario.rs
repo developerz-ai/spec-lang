@@ -260,7 +260,7 @@ impl<'p> Ctx<'p> {
             return;
         }
         if let Some(steps) = self.end_worlds.get(&t).map(|(r, _)| r.whole) {
-            self.watched.by.meter.charge(Took { steps, longest: steps });
+            self.watched.by.meter.charge(Took { steps, longest: steps, rest: steps });
         }
         for g in &self.prog.test(t).given {
             if let Given::Test { test, .. } = g {

@@ -102,17 +102,20 @@ pub struct Took {
     pub steps: u64,
     /// Those of the longest run.
     pub longest: u64,
+    /// Those of the longest run that was not [`Watch::metered`] apart.
+    pub rest: u64,
 }
 
 impl Took {
     /// These runs and the others.
     pub fn and(self, others: Took) -> Took {
-        Took { steps: self.steps + others.steps, longest: self.longest.max(others.longest) }
+        let steps = self.steps + others.steps;
+        Took { steps, longest: self.longest.max(others.longest), rest: self.rest.max(others.rest) }
     }
 
-    /// These runs without `some` of them. `None` when one of those was the longest: how long the others were is not known.
-    pub fn without(self, some: Took) -> Option<Took> {
-        (some.longest < self.longest).then(|| Took { steps: self.steps - some.steps, ..self })
+    /// These runs without those of them that were metered apart, which took `apart`.
+    pub fn without(self, apart: Took) -> Took {
+        Took { steps: self.steps - apart.steps, longest: self.rest, rest: self.rest }
     }
 }
 
@@ -122,6 +125,8 @@ pub struct Meter {
     allowed: Allowance,
     spent: Arc<AtomicU64>,
     most: Arc<AtomicU64>,
+    /// The most of a run that no other meter counts too.
+    rest: Arc<AtomicU64>,
 }
 
 impl Meter {
@@ -143,6 +148,10 @@ impl Meter {
         self.spent.load(Ordering::Relaxed)
     }
 
+    pub fn took(&self) -> Took {
+        Took { steps: self.spent(), longest: self.most(), rest: self.rest.load(Ordering::Relaxed) }
+    }
+
     pub fn left(&self) -> u64 {
         self.allowed.together.saturating_sub(self.spent())
     }
@@ -156,14 +165,17 @@ impl Meter {
     pub fn charge(&self, took: Took) {
         self.spent.fetch_add(took.steps, Ordering::Relaxed);
         self.most.fetch_max(took.longest, Ordering::Relaxed);
+        self.rest.fetch_max(took.rest, Ordering::Relaxed);
     }
 
     /// What the runs of `work` take, which are the only ones while it works.
     pub fn during<T>(&self, work: impl FnOnce() -> T) -> (T, Took) {
-        let before = Took { steps: self.spent(), longest: self.most.swap(0, Ordering::Relaxed) };
+        let before = self.took();
+        self.most.store(0, Ordering::Relaxed);
+        self.rest.store(0, Ordering::Relaxed);
         let done = work();
-        let took = Took { steps: self.spent() - before.steps, longest: self.most() };
-        self.most.fetch_max(before.longest, Ordering::Relaxed);
+        let took = Took { steps: self.spent() - before.steps, ..self.took() };
+        self.charge(Took { steps: 0, ..before });
         (done, took)
     }
 }
@@ -173,15 +185,16 @@ impl Meter {
 pub(crate) struct Fuel {
     pub(crate) left: Cell<u64>,
     pub(crate) full: u64,
-    meters: [Option<Meter>; 2],
+    meter: Option<Meter>,
+    beside: Option<Meter>,
 }
 
 impl Fuel {
     /// What one run may spend, or what the runs it is one of may still spend together, whichever is less.
     pub(crate) fn of(watch: Option<&Watch>) -> Fuel {
         let full = watch.map_or(DEFAULT_BUDGET, |w| w.meter.left().min(w.meter.allowed.each).min(DEFAULT_BUDGET));
-        let meters = [watch.map(|w| w.meter.clone()), watch.and_then(|w| w.beside.borrow().clone())];
-        Fuel { left: Cell::new(full), full, meters }
+        let (meter, beside) = (watch.map(|w| w.meter.clone()), watch.and_then(|w| w.beside.borrow().clone()));
+        Fuel { left: Cell::new(full), full, meter, beside }
     }
 
     /// `false`, and nothing is spent, where there is not so much.
@@ -197,10 +210,10 @@ impl Fuel {
 
 impl Drop for Fuel {
     fn drop(&mut self) {
-        let took = self.full - self.left.get();
-        for meter in self.meters.iter().flatten() {
-            meter.spent.fetch_add(took, Ordering::Relaxed);
-            meter.most.fetch_max(took, Ordering::Relaxed);
+        let steps = self.full - self.left.get();
+        let rest = if self.beside.is_none() { steps } else { 0 };
+        for meter in [&self.meter, &self.beside].into_iter().flatten() {
+            meter.charge(Took { steps, longest: steps, rest });
         }
     }
 }
@@ -311,7 +324,7 @@ impl Watch {
         let outer = self.beside.replace(Some(own.clone()));
         let given = run();
         self.beside.replace(outer);
-        (given, Took { steps: own.spent(), longest: own.most() })
+        (given, own.took())
     }
 
     /// What `run` gives, and what that alone came to, the premises those in `text`. Whoever wants it counted adds it.

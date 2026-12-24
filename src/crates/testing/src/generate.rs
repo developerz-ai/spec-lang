@@ -422,11 +422,11 @@ fn is_only_its_parts(ty: &Ty) -> bool {
     matches!(ty, Ty::Named(..) | Ty::Option(_) | Ty::List(_) | Ty::Set(_) | Ty::Map(..) | Ty::Tuple(_))
 }
 
-/// Whether a value of `ty` may be drawn again: a number, a text, a record, a sum with data, under any name and claim.
-/// Of the others every value comes soon, or what they hold is drawn again.
+/// Whether a value of `ty` may be drawn again: a number, a text, an id, a record, a sum with data, under any name and
+/// claim. Of the others every value comes soon, or what they hold is drawn again.
 fn repeats(p: &Program, ty: &Ty) -> bool {
     match ty {
-        Ty::Text | Ty::Bytes | Ty::Token | Ty::Url | Ty::Where(..) | Ty::Len(..) => true,
+        Ty::Text | Ty::Bytes | Ty::Token | Ty::Url | Ty::Id(_) | Ty::Where(..) | Ty::Len(..) => true,
         _ if is_number(ty) => true,
         Ty::Named(t, _) => match &p.ty(*t).def {
             TypeDef::Alias(t) => repeats(p, t),

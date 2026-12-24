@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { compare, lacking, read, sections } from "./board.ts";
+import { compare, lacking, NO_ANSWER, read, sections } from "./board.ts";
 
 test("a program is named by its heading, and keeps the document's line numbers", () => {
   const doc = "# Tour\n\n## Web: pay for an order\n\n```slg\nfn a() -> Int = 1;\n```\n\n```text\nno\n```\n";
@@ -52,7 +52,7 @@ test("green is every check passed, a warning is no problem, and nothing printed 
   const tested = (passed: number) => read(JSON.stringify({ ok: true, result: { stage: "test", counts: { passed }, checks }, diagnostics }));
   expect(tested(2)).toEqual({ stage: "green", passed: 2, checks: 2, codes: [] });
   expect(tested(1).stage).toBe("test");
-  expect(read("").stage).toBe("crashed");
+  expect(read("")).toMatchObject({ stage: "crashed", first: NO_ANSWER });
 });
 
 test("a program with a check that asked nothing is not green, though every check passed", () => {

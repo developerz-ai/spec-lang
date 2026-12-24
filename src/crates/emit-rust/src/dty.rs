@@ -210,11 +210,11 @@ fn is_recursive(cx: &Cx<'_>, d: &DTy) -> bool {
     matches!(d, DTy::Named(t) if cx.lir.ty(*t).recursive)
 }
 
-/// Whether a value of `d` may be drawn again: a number, a text, a record, a sum with data, under any name and claim. Of
-/// the others every value comes soon, or what they hold is drawn again.
+/// Whether a value of `d` may be drawn again: a number, a text, an id, a record, a sum with data, under any name and
+/// claim. Of the others every value comes soon, or what they hold is drawn again.
 pub fn repeats(cx: &Cx<'_>, d: &DTy) -> bool {
     match d {
-        DTy::Text | DTy::Bytes | DTy::Token | DTy::Url | DTy::Where(..) | DTy::Len { .. } => true,
+        DTy::Text | DTy::Bytes | DTy::Token | DTy::Url | DTy::Id(_) | DTy::Where(..) | DTy::Len { .. } => true,
         _ if Number::of(d).is_some() => true,
         DTy::Named(t) => match &cx.lir.ty(*t).def {
             TypeDef::Alias { of } => repeats(cx, of),

@@ -21,7 +21,7 @@ import { type Reply, replyOf } from "../corpus/reply.ts";
 import { Tree } from "../gate/inputs.ts";
 import { toolchain } from "../gate/toolchain.ts";
 import { ROOT } from "../lib/files.ts";
-import { isLarger } from "../programs/board.ts";
+import { isLarger, LIMIT, NO_ANSWER } from "../programs/board.ts";
 
 /** How many fences of a document do not check yet. It only shrinks: `--write` lowers a number and never raises one. */
 const KNOWN = "scripts/docs/fences.txt";
@@ -84,7 +84,7 @@ export function program({ source, around }: Fence): Map<string, string> {
 
 /** What is wrong with a fence, a line each; nothing when it is as it should be. */
 export function wrong({ line, shows }: Pick<Fence, "line" | "shows">, reply: Reply | undefined): string[] {
-  if (!reply) return [`${line}: the tool gave no whole answer, or took more than a minute`];
+  if (!reply) return [`${line}: ${NO_ANSWER}`];
   const errors = reply.diagnostics.filter((d) => d.severity !== "warning");
   const missed = shows.filter((code) => !errors.some((d) => d.code === code));
   return [
@@ -110,7 +110,7 @@ async function ask(binary: string, path: string, fence: Fence): Promise<string[]
     mkdirSync(dirname(join(dir, file)), { recursive: true });
     writeFileSync(join(dir, file), source);
   }
-  const child = Bun.spawn(["timeout", "60", binary, "test", dir, "--json"], {
+  const child = Bun.spawn(["timeout", `${LIMIT}`, binary, "test", dir, "--json"], {
     stdout: "pipe",
     stderr: "ignore",
     env: isLibrary ? { ...process.env, SPEC_LANG_LIBS: join(dir, LIBS) } : process.env,

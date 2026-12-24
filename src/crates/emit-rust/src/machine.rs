@@ -184,13 +184,14 @@ fn start(cx: &mut Cx<'_>, handlers: &[String]) -> String {
 /// The calls a trace records and what they give; and `Program::call`.
 fn events(cx: &Cx<'_>) -> (Vec<String>, String) {
     let lir = cx.lir;
-    let (mut variants, mut shows, mut calls) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut variants, mut shows, mut calls, mut rules) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for (i, r) in lir.rules.iter().enumerate().filter(|(i, _)| is_event(lir, RuleId(*i as u32))) {
         let v = cx.names.event(RuleId(i as u32)).to_string();
         let names = names::params(&r.params);
         let fields: Vec<String> =
             names.iter().zip(&r.params).map(|(n, p)| format!("{n}: {}", cx.ty(&p.ty, None))).collect();
         variants.push(format!("/// `{}`\n{v} {{ {} }},", r.info.qualified, fields.join(", ")));
+        rules.push(format!("Event::{v} {{ .. }} => {i},"));
         let shown: Vec<String> = names
             .iter()
             .zip(&r.params)
@@ -243,7 +244,12 @@ fn events(cx: &Cx<'_>) -> (Vec<String>, String) {
         "/// The draws of one call, one start world, one run or one set of a law's parameters.\npub type Draw<'a> = rt::draw::Draw<'a, Machine>;".into(),
     ];
     let call = if calls.is_empty() { "match *event {}".into() } else { format!("Ok({})", matched("event", &calls)) };
-    (items, format!("fn call(&mut self, event: &Event) -> R<Result<Out, Failure>> {{ {call} }}"))
+    let rule = matched("event", &rules);
+    let methods = format!(
+        "fn rule_of(event: &Event) -> usize {{ {rule} }}\n\n\
+         fn call(&mut self, event: &Event) -> R<Result<Out, Failure>> {{ {call} }}"
+    );
+    (items, methods)
 }
 
 /// What a law over two traces asks of a call; `None` where there is no such law.

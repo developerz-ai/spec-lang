@@ -5,10 +5,11 @@ use crate::node::{Arm, Expr, ExprKind, LambdaBody, Logic, StmtKind};
 use crate::prim::Prim;
 use crate::program::{CheckWhat, Lir};
 use crate::walk::stmts;
+use spec_lang_ir::RuleId;
 use spec_lang_syntax::Span;
 use spec_lang_world::parallel::Tally;
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// What the runs of a check came to of what it waits for.
 #[derive(Clone, Debug, Default)]
@@ -16,9 +17,8 @@ pub(crate) struct Asked {
     /// By file, first and last byte: the left of an `implies`, met when it was true; a branch, and
     /// what a test asserts or expects, when a run came there.
     met: BTreeMap<(u32, u32, u32), bool>,
-    /// The calls of the rules the law traces.
-    pub(crate) accepted: u32,
-    pub(crate) refused: u32,
+    /// What came of the calls of the rules the law traces: the rule, and whether one was accepted.
+    pub(crate) calls: BTreeSet<(RuleId, bool)>,
 }
 
 impl Tally for Asked {
@@ -26,8 +26,7 @@ impl Tally for Asked {
         for (at, met) in later.met {
             *self.met.entry(at).or_default() |= met;
         }
-        self.accepted += later.accepted;
-        self.refused += later.refused;
+        self.calls.extend(later.calls);
     }
 }
 
@@ -78,7 +77,10 @@ impl Asked {
     pub(crate) fn nothing(&self, lir: &Lir, check: &CheckWhat) -> bool {
         match check {
             CheckWhat::Case { .. } => false,
-            CheckWhat::Law(l) => (self.refused > 0 && self.accepted == 0) || !self.is_asked(&lir.law(*l).body),
+            CheckWhat::Law(l) => {
+                let all_refused = !self.calls.is_empty() && self.calls.iter().all(|(_, accepted)| !accepted);
+                all_refused || !self.is_asked(&lir.law(*l).body)
+            }
             CheckWhat::Test(t) | CheckWhat::Property(t) => {
                 let (mut says_something, mut asked) = (false, false);
                 stmts(&lir.test(*t).body, &mut |s| match &s.kind {
@@ -96,6 +98,11 @@ impl Asked {
                 says_something && !asked
             }
         }
+    }
+
+    /// Whether every call of some rule was refused.
+    pub(crate) fn in_vain(&self) -> bool {
+        self.calls.iter().any(|(rule, accepted)| !accepted && !self.calls.contains(&(*rule, true)))
     }
 
     fn is_met(&self, at: Span) -> bool {

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Ran } from "./process.ts";
-import { READERS, readerKey, typeErrors } from "./strict.ts";
+import { LOT, READERS, readerKey, typeErrors } from "./strict.ts";
 
 const ran = (code: number, out = "", err = ""): Ran => ({ code, out, err, cost: { wall: 0, cpu: 0 } });
 
@@ -29,6 +29,27 @@ describe("a strict reader", () => {
       c: ["test/x.ts(1,1): error TS1: bad"],
     });
     expect(JSON.parse(readFileSync(join(project, "tsconfig.json"), "utf8")).include).toHaveLength(6);
+  });
+
+  it("checks the types of many programs in lots, one after the other, and leaves none out", async () => {
+    const names = Array.from({ length: 2 * LOT + 1 }, (_, i) => `p${i}`);
+    mkdirSync(join(project, "p0"));
+    for (const f of ["package.json", "bun.lock"]) writeFileSync(join(project, "p0", f), "{}");
+    const lots: string[][] = [];
+    let running = 0;
+    const said = await READERS.ts?.(project, names, async (command) => {
+      if (!command.includes("tsc")) return ran(0);
+      expect(++running).toBe(1);
+      const { include } = JSON.parse(readFileSync(join(project, "tsconfig.json"), "utf8"));
+      const lot = include.filter((i: string) => i.includes("/src/")).map((i: string) => i.split("/")[0]);
+      lots.push(lot);
+      await Bun.sleep(1);
+      running--;
+      return ran(2, `${lot.at(-1)}/src/m.ts(1,1): error TS1: bad\n`);
+    });
+    expect(lots.map((l) => l.length)).toEqual([LOT, LOT, 1]);
+    expect(lots.flat()).toEqual(names);
+    expect([...(said?.keys() ?? [])]).toEqual(lots.map((l) => l.at(-1) ?? ""));
   });
 
   it("does not take a tool that fails for one that agrees", async () => {
