@@ -2,7 +2,7 @@
 
 use super::{Env, runtime};
 use crate::display::show;
-use crate::error::{Halt, Halted};
+use crate::error::{Halt, Halted, Missed};
 use crate::interp::Interp;
 use crate::value::Value;
 use spec_lang_diag::Diag;
@@ -236,6 +236,14 @@ impl Interp<'_> {
 
     /// `c[k]`: fails `Missing` when absent.
     pub(crate) fn index(&mut self, c: &Value, k: &Value, span: Span) -> Halted<Value> {
+        let found = self.entry(c, k, span);
+        if let Err(Halt::Fail(_)) = &found {
+            self.missed = Some(Missed { at: span, key: k.clone() });
+        }
+        found
+    }
+
+    fn entry(&mut self, c: &Value, k: &Value, span: Span) -> Halted<Value> {
         match (c, k) {
             (Value::Map(m), _) => m.get(k).cloned().ok_or_else(Halt::missing),
             (Value::List(xs), Value::Int(i) | Value::Word(_, i)) => {

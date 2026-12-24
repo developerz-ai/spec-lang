@@ -10,7 +10,7 @@ use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::{self, exact, show, show_as};
 use spec_lang_engine::machine::Installed;
 use spec_lang_engine::watch::{Came, Took};
-use spec_lang_engine::{Env, Failure, Flow, Halt, Interp, Value, World};
+use spec_lang_engine::{Env, Failure, Flow, Halt, Interp, MISSING, Value, World};
 use spec_lang_ir::*;
 use spec_lang_syntax::Span;
 use spec_lang_types::{Checked, TypeArg};
@@ -578,7 +578,7 @@ impl<'p> Ctx<'p> {
     fn run_body(&self, it: &mut Interp<'p>, t: TestId, args: Vec<Option<Value>>, starts: &mut Starts) -> Run {
         let test = self.prog.test(t);
         let decl = self.prog.qualified(&test.info);
-        let stopped = |it: &Interp<'_>, h: Halt, span, at: Option<String>| {
+        let stopped = |it: &Interp<'_>, h: Halt, span, at: Option<String>, is_call: bool| {
             let place = |d: Diag| {
                 let d = d.in_decl(&decl);
                 at.clone().map_or(d.clone(), |at| d.with_at(at))
@@ -586,9 +586,16 @@ impl<'p> Ctx<'p> {
             match h {
                 Halt::Fail(f) => {
                     let what = format!("this step was refused: {}", show(self.prog, &Value::Failure(f.clone())));
-                    let d = Diag::new(Severity::Failure, "F-TEST", what)
-                        .with_span(span)
-                        .with_note("write `-> fail Name;` if the refusal is expected");
+                    let d = Diag::new(Severity::Failure, "F-TEST", what).with_span(span);
+                    let missed = it.missed.as_ref().filter(|_| f.name == MISSING);
+                    let d = match (is_call, missed) {
+                        (true, _) => d.with_note(format!("write `-> fail {};` if the refusal is expected", f.name)),
+                        (false, Some(_)) => d.with_note("`k in m` asks whether an entry is there"),
+                        (false, None) => {
+                            d.with_note(format!("only a call that is a step of its own says `-> fail {};`", f.name))
+                        }
+                    };
+                    let d = missed.iter().fold(d, |d, missed| d.with_note(missed.says(it)));
                     let d = it.why_refused(d, &f);
                     Run::Refused(f, place(d))
                 }
@@ -598,7 +605,7 @@ impl<'p> Ctx<'p> {
         };
         let mut env = match it.bind(&test.info, &test.params, args) {
             Ok(env) => env,
-            Err(h) => return stopped(it, h, test.info.name_span, None),
+            Err(h) => return stopped(it, h, test.info.name_span, None, false),
         };
         if let Some(record) = &mut it.record {
             for (p, v) in test.params.iter().filter_map(|p| Some((p, env.get(p.name)?))) {
@@ -607,19 +614,23 @@ impl<'p> Ctx<'p> {
         }
         let mut value = Value::Unit;
         for (i, s) in test.body.stmts.iter().enumerate() {
+            it.missed = None;
             match it.exec(&mut env, s) {
                 Ok(Flow::Normal) => {}
                 Ok(Flow::Return(v)) => {
                     value = v;
                     break;
                 }
-                Err(h) => return stopped(it, h, s.span, Some(format!("body.stmt[{i}]"))),
+                Err(h) => {
+                    let is_call = matches!(&s.kind, StmtKind::Expr(e) if matches!(e.kind, ExprKind::Call { .. }));
+                    return stopped(it, h, s.span, Some(format!("body.stmt[{i}]")), is_call);
+                }
             }
             starts.after.push(it.world.flight.drawn.starts);
         }
         match it.check_result(&env, &test.info, &test.result, &value) {
             Ok(()) => Run::Pass { world: it.world.clone(), value },
-            Err(h) => stopped(it, h, test.info.name_span, None),
+            Err(h) => stopped(it, h, test.info.name_span, None, false),
         }
     }
 }

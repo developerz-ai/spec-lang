@@ -13,4 +13,5 @@ warning[E-VACUOUS]: no call of `add` was accepted: all 40000 were refused in sam
    |                  ^^^^^^^^^^^^^
    = 40000 by `member(by)` else NotFound
    = the law was asked about refusals alone
-   = mend the guard, or trace the rules that make a world it lets in
+   = its traces start as the program begins, after some calls, or in a drawn world, and none of these lets `add` in, nor does the end of any test here
+   = write a test that ends in a world where `add(..)` is let in, and start the law there, `@given(<that test>)`; or trace the rules that lead to one; or, if there is no such world, mend the guard

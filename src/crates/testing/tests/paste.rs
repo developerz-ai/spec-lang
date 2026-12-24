@@ -123,7 +123,8 @@ law few(t: Trace[take]) = t.states.all(w => w.got.size < 1);
 
 #[test]
 fn what_a_test_cannot_say_is_a_comment() {
-    let no_form = "  // what the law asks here has no short form in a test: say it with `assert`\n}";
+    let no_form =
+        "  // here the law is broken, which one line of a test cannot say: add an `assert` of what should be so\n}";
     let reply = "law low(t: Trace[up]) = t.steps.all(s => s.reply.is(Ok(_)) implies s.reply.is(Err(_)));";
     green(&format!("{COUNT}{reply}"), no_form);
     // This module can call `hold` and has no name for the state it writes.

@@ -11,3 +11,4 @@ lint    warning  1 warning
     pass    test     copies                example
 test    ok       seed 0
 1 check: 1 passed, 0 failed, 0 blocked
+no law runs `main.note_it`: only a test can turn red for it. A law over `Trace[log]` runs every rule that writes `log`

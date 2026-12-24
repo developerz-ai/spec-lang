@@ -83,6 +83,7 @@ impl<'p> Interp<'p> {
             queries: Rc::new(queries.map(|f| (f, prog.rows_asked(DeclRef::Fn(f)))).collect()),
             record: None,
             stopped: 0,
+            missed: None,
             watch: None,
             fills,
             names: None,

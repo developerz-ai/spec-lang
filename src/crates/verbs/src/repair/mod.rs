@@ -10,6 +10,7 @@ mod examples;
 mod library;
 mod local;
 mod member;
+mod offered;
 mod red;
 mod search;
 mod spent;
@@ -21,8 +22,9 @@ pub(crate) use local::localised;
 
 use crate::test::{ALLOWED, Trial, is_red};
 use crate::{Loaded, Project};
+use offered::{Tried, missing_law};
 use red::Red;
-use search::{Search, Searched};
+use search::{Mended, Search, Searched};
 use spec_lang_cache::Store;
 use spec_lang_diag::Diag;
 use spec_lang_diag::contract::Cost;
@@ -76,6 +78,28 @@ pub fn repair(
     // What the first fix of an earlier check mends too, by that check.
     let mut mended: BTreeMap<String, String> = BTreeMap::new();
     let (mut open, mut left) = (CHECKS, if matches!(among, Among::All) { WORK } else { WORK_OF_AN_EDIT });
+    for i in red.iter().take(CHECKS).copied().collect::<Vec<_>>() {
+        let Some(d) = results[i].diag.as_mut().filter(|_| !mended.contains_key(&before[i].name) && !stops()) else {
+            continue;
+        };
+        let Some((tried, spent)) = missing_law(&trial, &before[i].name, d, &red_before) else { continue };
+        left = left.saturating_sub(spent.work(&trial));
+        match tried {
+            Tried::Mends(fix) => {
+                // It is a fix now, and no edit that nobody tried.
+                d.alternatives.remove(0);
+                mends(d, vec![fix], &before[i].name, &mut mended);
+                red.retain(|other| *other != i);
+                open -= 1;
+            }
+            Tried::TooLittle(why) => d.notes.push(why),
+            Tried::Not(why) => {
+                d.alternatives[0].edits.clear();
+                d.notes.push(why);
+            }
+        }
+    }
+    drop_mended(&mut red, &before, results, &mended);
     while open > 0 && left > 0 && !red.is_empty() && !stops() {
         let batch = red.drain(..red.len().min(open));
         let batch = batch.filter_map(|i| Some((i, Red::of(&trial, *all.get(&before[i].name)?))));
@@ -90,22 +114,37 @@ pub fn repair(
                 continue;
             }
             open -= 1;
-            if let Some(first) = fixes.first() {
-                d.related = first.mends.iter().filter(|other| **other != red.name).cloned().collect();
-                mended.extend(d.related.iter().map(|other| (other.clone(), red.name.clone())));
-            }
             d.refused = red.tempting(d);
-            d.fixes = fixes.into_iter().map(|f| f.fix).collect();
+            mends(d, fixes, &red.name, &mut mended);
             d.cost = Some(cost).filter(|c| *c != Cost::default());
         }
-        red.retain(|i| match (mended.get(&before[*i].name), &mut results[*i].diag) {
-            (Some(first), Some(d)) => {
-                also_mended(d, first);
-                false
-            }
-            _ => true,
-        });
+        drop_mended(&mut red, &before, results, &mended);
     }
+}
+
+/// Give the red check `name` its `fixes`, and note which others the first of them mends.
+fn mends(d: &mut Diag, fixes: Vec<Mended>, name: &str, mended: &mut BTreeMap<String, String>) {
+    if let Some(first) = fixes.first() {
+        d.related = first.mends.iter().filter(|other| **other != name).cloned().collect();
+        mended.extend(d.related.iter().map(|other| (other.clone(), name.to_string())));
+    }
+    d.fixes = fixes.into_iter().map(|f| f.fix).collect();
+}
+
+/// Take out of `red` those that the fix of another one mends, and say so of each.
+fn drop_mended(
+    red: &mut Vec<usize>,
+    before: &[CheckResult],
+    results: &mut [CheckResult],
+    mended: &BTreeMap<String, String>,
+) {
+    red.retain(|i| match (mended.get(&before[*i].name), &mut results[*i].diag) {
+        (Some(first), Some(d)) => {
+            also_mended(d, first);
+            false
+        }
+        _ => true,
+    });
 }
 
 /// Say of a red check that the first fix of another one mends it.

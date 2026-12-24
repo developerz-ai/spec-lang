@@ -253,7 +253,11 @@ impl<'p> Body<'_, 'p> {
                         let text = format!("`{one}` and `{other}` give two types, so `Ok(..)` has none");
                         let d = Diag::error("E-TYPE-MISMATCH", span, text)
                             .with_expected(self.text(&given), self.text(&t))
-                            .with_note("trace one of them alone, or write `Ok(_)`");
+                            .with_note(format!(
+                                "a reply has one type for all the rules of a trace, also where `.event.is({other}(..))` stands \
+                                 beside it: write `Ok(_)` and ask what became of the state, or ask the reply in a law of \
+                                 its own over `Trace[{other}]`"
+                            ));
                         return self.wrong(d);
                     }
                 }

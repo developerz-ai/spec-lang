@@ -15,7 +15,8 @@ warning[E-VACUOUS]: no call of `add` was accepted: all 40000 were refused in sam
    = 7603 by `x < 90` else TooMuch
    = 32397 by `x > 5 and x < 3` else Bad
    = the law was asked about refusals alone
-   = mend the guard, or trace the rules that make a world it lets in
+   = its traces start as the program begins, after some calls, or in a drawn world, and none of these lets `add` in, nor does the end of any test here
+   = write a test that ends in a world where `add(..)` is let in, and start the law there, `@given(<that test>)`; or trace the rules that lead to one; or, if there is no such world, mend the guard
 warning[E-VACUOUS]: no call of `add` was accepted: all 20050 were refused in sampled(1000 traces of up to 40 steps, 500 from lawful worlds)
   --> <dir>/main.slg:24:11-24:32  in main.stays
    |
@@ -24,4 +25,5 @@ warning[E-VACUOUS]: no call of `add` was accepted: all 20050 were refused in sam
    = 3814 by `x < 90` else TooMuch
    = 16236 by `x > 5 and x < 3` else Bad
    = the law was never asked what holds after `add` did something
-   = mend the guard, or trace the rules that make a world it lets in
+   = its traces start as the program begins, after some calls, or in a drawn world, and none of these lets `add` in, nor does the end of any test here
+   = write a test that ends in a world where `add(..)` is let in, and start the law there, `@given(<that test>)`; or trace the rules that lead to one; or, if there is no such world, mend the guard

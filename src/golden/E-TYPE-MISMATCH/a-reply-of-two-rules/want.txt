@@ -1,0 +1,9 @@
+parse   ok       1 file
+check   error    1 error
+  error[E-TYPE-MISMATCH]: `lend` and `pay` give two types, so `Ok(..)` has none
+    --> <dir>/main.slg:16:54-16:62  in main.what_is_left_is_told body
+     |
+  16 |   t.steps.all(s => s.event.is(pay(_)) and s.reply.is(Ok(left)) implies left == s.after.owed); //~ E-TYPE-MISMATCH
+     |                                                      ^^^^^^^^
+     = expected Time, found Int
+     = a reply has one type for all the rules of a trace, also where `.event.is(pay(..))` stands beside it: write `Ok(_)` and ask what became of the state, or ask the reply in a law of its own over `Trace[pay]`

@@ -5,11 +5,13 @@ use super::examples::Examples;
 use super::red::Red;
 use super::spent::Spent;
 use super::{Among, LOT, OTHERS};
+use crate::Loaded;
 use crate::test::{Trial, is_red};
 use spec_lang_diag::Edit;
 use spec_lang_diag::contract::{Checked as Counted, Cost, Effect, Fix};
 use spec_lang_mutate::Mutant;
 use spec_lang_testing::{Config, Stops};
+use spec_lang_types::Checked;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -140,21 +142,9 @@ impl<'a> Search<'a> {
         if mends.iter().any(|r| self.reds[*r].does_less(&mended)) {
             return (None, spent);
         }
-        let mut runs = self.trial.runs(&mended, few(self.trial.config), OTHERS);
-        let (mut checked, mut green_now, mut breaks) = (Counted::default(), Vec::new(), false);
-        for check in self.trial.touched(&mended) {
-            let result = runs.check(check);
-            if !is_red(&result) {
-                checked.green += 1;
-                green_now.extend(Some(result.name).filter(|name| self.red_before.contains(name.as_str())));
-            } else if self.red_before.contains(result.name.as_str()) {
-                checked.red += 1;
-            } else {
-                breaks = true;
-                break;
-            }
-        }
-        spent.add(&Spent { undecided: breaks && runs.ran_out(), ..Spent::of(&runs) });
+        let (held, more) = held_against(self.trial, &mended, self.red_before);
+        spent.add(&more);
+        let Some((checked, mends)) = held else { return (None, spent) };
         let p = &self.trial.base.program.prog;
         let fix = Fix {
             does: m.does(p),
@@ -162,8 +152,39 @@ impl<'a> Search<'a> {
             effect: Effect::Unknown,
             checked,
         };
-        ((!breaks).then_some(Mended { fix, mends: green_now }), spent)
+        (Some(Mended { fix, mends }), spent)
     }
+}
+
+/// The checks that could say something else in the program with an edit, counted, and those of them that were red and are
+/// green there. `None` where one of them breaks that held.
+pub(super) fn held_against(
+    trial: &Trial<'_>,
+    mended: &Loaded<Checked>,
+    red_before: &BTreeSet<&str>,
+) -> (Option<(Counted, Vec<String>)>, Spent) {
+    let mut runs = trial.runs(mended, few(trial.config), OTHERS);
+    // That a red check is green is said to somebody, so it is asked with all its samples.
+    let mut all = trial.runs(mended, trial.config, OTHERS);
+    let (mut checked, mut green_now, mut breaks) = (Counted::default(), Vec::new(), false);
+    for check in trial.touched(mended) {
+        let mut result = runs.check(check);
+        if !is_red(&result) && red_before.contains(result.name.as_str()) {
+            result = all.check(check);
+        }
+        if !is_red(&result) {
+            checked.green += 1;
+            green_now.extend(Some(result.name).filter(|name| red_before.contains(name.as_str())));
+        } else if red_before.contains(result.name.as_str()) {
+            checked.red += 1;
+        } else {
+            breaks = true;
+            break;
+        }
+    }
+    let mut spent = Spent { undecided: breaks && runs.ran_out(), ..Spent::of(&runs) };
+    spent.add(&Spent::of(&all));
+    ((!breaks).then_some((checked, green_now)), spent)
 }
 
 /// What is asked of the checks that an edit is held against: whoever makes it runs them with all their samples.

@@ -26,7 +26,7 @@ pub mod value;
 pub mod watch;
 pub mod world;
 
-pub use error::{Halt, Halted};
+pub use error::{Halt, Halted, MISSING, Missed};
 pub use eval::{Env, Flow, Key};
 pub use interp::{Interp, Outcome};
 pub use value::{Closure, Dec, Event, Failure, RangeValue, Snapshot, Source, Step, Tail, Trace, Value};

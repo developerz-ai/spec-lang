@@ -71,7 +71,7 @@ The families, which is what a model learns. Each fine code belongs to one: `E-LA
 | `E-LAW` | a law is refuted | trace, start, edit or missing law |
 | `E-HOLE` | a hole blocks a build | type, needs, live values |
 | `B-FOREIGN` | a check reached a `foreign` body: blocked, not failed | the backend that would run it |
-| `E-VACUOUS` | a claim holds of nothing | the premise nothing satisfies |
+| `E-VACUOUS` | a claim holds of nothing | the premise nothing satisfies, the test to start from |
 | `E-SPECIAL` | a branch matches only a test's literal | perturbed inputs |
 | `E-PENDING` | a test ends before a task it started, and does not ask about it | the task, the step that started it, when its next try comes |
 | `E-WORLD` | a `@given` world breaks a law or flow | the law, and the nearest legal world |

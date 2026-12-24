@@ -95,7 +95,10 @@ impl Interp<'_> {
             ExprKind::Call { callee, targs, args } => self.eval_call(env, e, *callee, targs, args),
             ExprKind::TryCall(x) => self.try_call(env, x),
             ExprKind::Premise(x) => match self.eval(env, x) {
-                Err(Halt::Fail(_)) => Ok(Value::Bool(false)),
+                Err(Halt::Fail(_)) => {
+                    self.missed = None;
+                    Ok(Value::Bool(false))
+                }
                 holds => holds,
             },
             ExprKind::CallValue { callee, args } => {
@@ -209,7 +212,10 @@ impl Interp<'_> {
                     }
                 }
                 Ok(v) => Ok(v),
-                Err(Halt::Fail(_)) => self.eval(env, fallback),
+                Err(Halt::Fail(_)) => {
+                    self.missed = None;
+                    self.eval(env, fallback)
+                }
                 Err(h) => Err(h),
             },
             ExprKind::Fail(f) => Err(Halt::Fail(self.failure(env, f)?)),

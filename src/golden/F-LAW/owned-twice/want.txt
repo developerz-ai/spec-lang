@@ -18,7 +18,7 @@ lint    ok       0 warnings
                    let frame1 = alloc(); // 0
                    // the trace starts here
                    let frame2 = alloc(); // 0
-                   // what the law asks here has no short form in a test: say it with `assert`
+                   // here the law is broken, which one line of a test cannot say: add an `assert` of what should be so
                  }
            = trace 0 of 200, seed 1836578451064566571 (base seed 0)
 test    failure  seed 0; 200 traces of up to 40 calls a law

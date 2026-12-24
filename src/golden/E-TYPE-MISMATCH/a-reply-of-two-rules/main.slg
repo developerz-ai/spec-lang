@@ -1,0 +1,21 @@
+// `s.reply` has one type for all the rules of a trace. That the step is one of `pay` changes nothing of it.
+type Fee = Int where self >= 0;
+state owed: Fee = 0;
+
+rule lend() -> Time = {
+  owed = owed + 2;
+  return now() + 14d;
+}
+
+rule pay(amount: 1..=9) -> Fee = {
+  owed = (owed - amount).max(0);
+  return owed;
+}
+
+law what_is_left_is_told(t: Trace[lend | pay]) =
+  t.steps.all(s => s.event.is(pay(_)) and s.reply.is(Ok(left)) implies left == s.after.owed); //~ E-TYPE-MISMATCH
+
+test two_and_one = {
+  lend() -> 14d;
+  pay(1) -> 1;
+}

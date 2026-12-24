@@ -102,7 +102,10 @@ fn test(
         }
         // Of two runs none is wrong by itself, and the head of both says so.
         None if law.decl.is_of_pairs() => {}
-        None => body.push("// what the law asks here has no short form in a test: say it with `assert`".into()),
+        None => body.push(
+            "// here the law is broken, which one line of a test cannot say: add an `assert` of what should be so"
+                .into(),
+        ),
     }
     let given = if given.is_empty() { String::new() } else { format!("@given(\n{}\n)\n", given.join("\n")) };
     let body: String = body.iter().map(|line| format!("  {line}\n")).collect();

@@ -11,6 +11,8 @@ use std::collections::BTreeSet;
 
 include!(concat!(env!("OUT_DIR"), "/library_programs.rs"));
 
+/// A program with more lines is not shown whole.
+const LONG: usize = 50;
 /// The library that every program has without a `use`.
 const CORE: &str = "core";
 
@@ -97,19 +99,34 @@ impl Shelf {
             return Some(library.page());
         }
         let found = self.find(topic);
-        let several = found.len() > 1;
-        let of = |w: &Word, text: String| if several { format!("in {}: {text}", w.library) } else { text };
-        let says: Vec<String> = found.iter().map(|w| of(w, w.says())).collect();
         if found.is_empty() {
             return self.members_of(topic);
         }
         let is_of_a_note = found.iter().any(|w| w.role == Role::Note);
+        // What several types have by one name is one thing to whoever asks for the name.
+        let (members, found): (Vec<&Word>, Vec<&Word>) = match found.iter().filter(|w| w.role == Role::Member).count() {
+            0 | 1 => (Vec::new(), found),
+            _ => found.into_iter().partition(|w| w.role == Role::Member),
+        };
+        let several = found.len() + usize::from(!members.is_empty()) > 1;
+        let of = |w: &Word, text: String| if several { format!("in {}: {text}", w.library) } else { text };
+        let owners: Vec<String> = members.iter().map(|w| format!("`{}`", w.owner())).collect();
+        let shared = members.first().map(|w| of(w, format!("what each of these has: {}", owners.join(", "))));
+        let says: Vec<String> = shared.into_iter().chain(found.iter().map(|w| of(w, w.says()))).collect();
         let mut page = Page::new(topic, says.join("\n"));
+        if let Some(first) = members.first() {
+            page = page.shows(of(first, "its forms".into()), &self.forms(&members), None);
+            page = match members.iter().find_map(|w| w.example(libs)) {
+                Some((from, source)) => page.shows(of(first, from), &source, None),
+                None => page.and(of(first, format!("no program that comes with it uses `{topic}`"))),
+            };
+            page = page.and(of(first, self.brings(first)));
+        }
         for word in found {
             let form = self.form(word);
             page = page.shows(of(word, "its form".into()), &form, None);
             if let Some((from, source)) = word.example(libs) {
-                page = page.shows(of(word, format!("for example, {from}")), &source, None);
+                page = page.shows(of(word, from), &source, None);
             } else {
                 page = page.and(of(word, format!("no program that comes with it uses `{}`", word.name)));
             }
@@ -128,12 +145,31 @@ impl Shelf {
         Some(page)
     }
 
-    /// `Range`: a type that no page of the language is about is what a value of it has.
+    /// The forms of some members, each once, behind the types that have it.
+    fn forms(&self, members: &[&Word]) -> String {
+        let mut forms: Vec<(String, Vec<&str>)> = Vec::new();
+        for w in members {
+            let form = self.form(w);
+            match forms.iter_mut().find(|(known, _)| *known == form) {
+                Some((_, owners)) => owners.push(w.owner()),
+                None => forms.push((form, vec![w.owner()])),
+            }
+        }
+        let each = forms.iter().map(|(form, owners)| format!("// {}\n{}", owners.join(", "), form.trim_end()));
+        each.collect::<Vec<_>>().join("\n\n")
+    }
+
+    /// `Range`: a type that no page of the language is about is what a value of it has. A row may be of several types,
+    /// which the comment above it names: `// Decimal, Decimal[s] and Money[C]`.
     pub(super) fn members_of(&self, ty: &str) -> Option<Page> {
         let sources = self.libraries.iter().flat_map(|l| &l.sources);
-        let mut rows = sources.flat_map(|s| s.tree.decls.iter().filter(|d| is_members(d)).map(move |d| (s, d)));
-        let (source, decl) = rows.find(|(_, d)| d.name.name == ty)?;
-        let says = if is_unknown(decl) {
+        let mut rows =
+            sources.flat_map(|s: &Source| s.tree.decls.iter().filter(|d| is_members(d)).map(move |d| (s, d)));
+        let (source, decl) =
+            rows.clone().find(|(_, d)| d.name.name == ty).or_else(|| rows.find(|(s, d)| s.is_of(d, ty)))?;
+        let says = if decl.name.name != ty {
+            "one of the types that have these members: every program has it, without a `use`"
+        } else if is_unknown(decl) {
             "what the core calls the values that have these members; a program does not write the name"
         } else {
             "a type that every program has: it needs no `use`"
@@ -290,6 +326,16 @@ impl Source {
         }
     }
 
+    /// Whether the comment above a row is a list of types, and `ty` one of them.
+    fn is_of(&self, row: &Decl, ty: &str) -> bool {
+        let before = self.text.get(..row.span.lo as usize).unwrap_or_default().trim_end();
+        let Some(listed) = before.lines().last().and_then(|l| l.strip_prefix("// ")) else { return false };
+        let names = listed.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty() && *w != "and");
+        let is_type =
+            |w: &str| w.starts_with(char::is_uppercase) || w.len() == 1 || w.ends_with(|c: char| c.is_ascii_digit());
+        names.clone().all(is_type) && names.clone().any(|w| w == ty)
+    }
+
     /// The text that a `@why` holds.
     fn text_in(&self, why: &Note) -> Option<String> {
         let said = self.text.get(why.span.lo as usize..why.span.hi as usize)?;
@@ -376,6 +422,10 @@ fn allows(decl: &Decl) -> Vec<String> {
 }
 
 impl Word {
+    pub(super) fn is_of_core(&self) -> bool {
+        self.library == CORE
+    }
+
     /// With its library: `cli.out.line`, `text.slice`.
     pub(super) fn full(&self) -> String {
         match self.name.strip_prefix(&self.library) {
@@ -416,7 +466,8 @@ impl Word {
         }
     }
 
-    /// The smallest program that uses it, and where it is from: of the library's suite, else of the toolchain's.
+    /// The smallest program that uses it, and a title that says where it is from: of the library's suite, else of the
+    /// toolchain's. Of a long one the smallest declaration that uses it.
     fn example(&self, libs: &LibPath) -> Option<(String, String)> {
         let own = libs.suite_of(&self.library);
         let own = own.iter().map(|(path, text)| (path.clone(), text.as_str())).collect::<Vec<_>>();
@@ -430,14 +481,29 @@ impl Word {
         let last = self.name.rsplit('.').next().unwrap_or(&self.name);
         let fits =
             |text: &str| text.contains(last) && is_green(text) && self.is_used_in(text) && stands_alone(text, libs);
-        all.into_iter().find(|(_, text)| fits(text)).map(|(from, text)| (from, text.trim_end().to_string()))
+        let (from, text) = all.into_iter().find(|(_, text)| fits(text))?;
+        match self.part_of(text).filter(|_| text.lines().count() > LONG) {
+            Some(part) => Some((format!("for example, a part of {from}"), part)),
+            None => Some((format!("for example, {from}"), text.trim_end().to_string())),
+        }
+    }
+
+    /// The smallest declaration of a program that uses it.
+    fn part_of(&self, text: &str) -> Option<String> {
+        let (tree, _) = parse_all(FileId(0), text);
+        let all = tree.decls.iter().filter_map(|d| text.get(d.span.lo as usize..d.span.hi as usize));
+        all.filter(|part| self.stands_in(part)).min_by_key(|part| part.len()).map(str::to_string)
     }
 
     fn is_used_in(&self, text: &str) -> bool {
         let (tree, _) = parse_all(FileId(0), text);
-        if self.library != CORE && !tree.uses.iter().any(|u| u.path.dotted() == self.library) {
-            return false;
-        }
+        let is_there = self.library == CORE || tree.uses.iter().any(|u| u.path.dotted() == self.library);
+        is_there && self.stands_in(text)
+    }
+
+    /// Whether some declarations use it, the library being there.
+    fn stands_in(&self, text: &str) -> bool {
+        let (tree, _) = parse_all(FileId(0), text);
         let code = lines_of_code(text).collect::<Vec<_>>().join("\n");
         let name = self.name.as_str();
         match self.role {

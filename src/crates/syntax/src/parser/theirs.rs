@@ -73,6 +73,9 @@ impl Parser<'_> {
         if let Some(ours) = self.text_in_a_text() {
             return ours.or_said();
         }
+        if let Some(ours) = self.kind_in_the_name(prev) {
+            return ours.or_said();
+        }
         let found = match self.nth(self.pos).kind {
             TokenKind::Punct(RBracket) => some(self.list_type(prev)),
             TokenKind::Punct(Eq) => some(self.long_comparison(prev)).or_else(|| some(self.state_without_kind())),
@@ -211,6 +214,20 @@ impl Parser<'_> {
         }
         let at = self.nth(prev).span.to(self.nth(self.pos).span);
         Some(Guess::edit("`==` and `!=` compare whole values of one type", vec![(at, ours.into())]))
+    }
+
+    /// `test_adds_up = { .. }`, `pub rule_pay(id: Int) = ..`: the kind and the name are two words.
+    fn kind_in_the_name(&self, prev: usize) -> Option<Guess> {
+        const KINDS: [&str; 9] = ["type", "const", "state", "fn", "rule", "task", "flow", "test", "law"];
+        let begins = prev == self.trail.start
+            || self.word_at(prev.saturating_sub(1)) == "pub"
+            || self.is_at(prev.saturating_sub(1), RParen);
+        let (kind, name) = self.word_at(prev).split_once('_').filter(|(_, name)| !name.is_empty())?;
+        if !begins || self.pos <= self.trail.start || !KINDS.contains(&kind) {
+            return None;
+        }
+        let help = format!("a declaration is its kind, then its name: `{kind} {name}`");
+        Some(Guess::edit(&help, vec![(self.nth(prev).span, format!("{kind} {name}"))]))
     }
 
     /// `secret = 7`, where a declaration belongs.

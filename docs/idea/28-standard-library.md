@@ -352,5 +352,6 @@ Roles, visibility, mail and signing: [27](27-authorization.md), [29](29-first-vo
 - **Sorted iteration costs.** A hash map must sort to be observed. A backend may skip it only where it shows order cannot be seen.
 - **Code points are not what users count.** A family emoji is several; a UI needs a grapheme vocabulary.
 - **`Time` is nanoseconds.** Real clocks are coarser; a backend states its grain.
+- **Nothing lists the values of a sum.** A program that needs them all writes `[Pen, Mug, Lamp]` once, as a `const`. A `match` that lacks a new variant is an error, that list is not.
 - **`eventually` depends on where it is written.** If authors misread "here", it becomes an explicit `s.eventually(p)`.
 - Only the signatures were checked, and only that they parse. Whether the names suffice is unknown; the next trial counts what authors reach for and do not find.

@@ -454,6 +454,7 @@ impl<'p> Maker<'p> {
                 Err(Stop::Fail(_)) => {
                     // The arguments of calls that did not come to be made.
                     it.slots.truncate(at);
+                    it.missed = None;
                     fallback.run(it)
                 }
                 Err(Stop::Trouble) => Err(Stop::Trouble),

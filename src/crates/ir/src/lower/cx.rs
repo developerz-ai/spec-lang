@@ -52,6 +52,8 @@ pub(crate) struct Cx {
     old: Vec<(String, Span)>,
     /// The statement being lowered, where something may be put before it.
     pub(super) stmt: Option<Span>,
+    /// The `x.is(..)` whose pattern is being lowered.
+    pub(super) asks: Option<Span>,
     /// What may be asked here of the run of a task.
     pub(super) of_run: OfRun,
     /// The functions and loops around this place, the outermost first, that take something of the law's trace: each by
@@ -92,6 +94,7 @@ impl Cx {
             at_once: false,
             old: Vec::new(),
             stmt: None,
+            asks: None,
             of_run: OfRun::Nothing,
             visits: Vec::new(),
             before: None,

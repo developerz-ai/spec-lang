@@ -345,6 +345,9 @@ impl<'a> Asked<'a> {
             0 => {}
             n => emit(&format!("{n} more checks were not asked for\n")),
         }
+        for line in [suite.without_a_law(tested), suite.seldom_accepted(tested)].into_iter().flatten() {
+            emit(&format!("{line}\n"));
+        }
     }
 }
 

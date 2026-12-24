@@ -140,6 +140,30 @@ pub(crate) fn traced_writers(p: &Program, states: &BTreeSet<StateId>) -> BTreeMa
     out
 }
 
+/// The rules that a user, a timer or an event calls and that write a state, but that no law runs: none names it in its
+/// `Trace[..]`, and nothing that one names calls, starts or causes it. Each with what it writes.
+pub fn without_a_law(p: &Program) -> Vec<(RuleId, BTreeSet<StateId>)> {
+    let refs = Refs::of(p);
+    let traced = laws(p).flat_map(|l| p.law(l).trace().map(|(_, set)| p.caused_by(set)).unwrap_or_default());
+    let mut runs: BTreeSet<RuleId> = traced.collect();
+    let mut todo: Vec<RuleId> = runs.iter().copied().collect();
+    while let Some(r) = todo.pop() {
+        for x in refs.by(DeclRef::Rule(r)).iter() {
+            if let (RefKind::Calls, Target::Decl(DeclRef::Rule(to))) = (x.kind, x.to)
+                && runs.insert(to)
+            {
+                todo.push(to);
+            }
+        }
+    }
+    let is_asked = |r: &RuleId| {
+        let RuleDecl { info, triggers, .. } = p.rule(*r);
+        (info.is_pub || !triggers.is_empty()) && p.module(info.module).library.is_none() && !runs.contains(r)
+    };
+    let found = rules(p).filter(is_asked).map(|r| (r, writes(&refs, r)));
+    found.filter(|(_, writes)| !writes.is_empty()).collect()
+}
+
 /// What a call of each rule writes, by rule. Nothing for one that only others call: what it writes they write, and each
 /// of them is asked itself.
 fn all_writes(refs: &Refs<'_>) -> Vec<BTreeSet<StateId>> {

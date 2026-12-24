@@ -1,0 +1,24 @@
+// `stock` begins with every article and no rule takes one away. But a trace starts from any world that the types allow,
+// one without them too, until a law says that this cannot be.
+type Article = Pen | Mug;
+state stock: Map[Article, Int] = Map(Pen -> 10, Mug -> 5);
+state sold: Map[Article, Int];
+
+fn supply(a: Article) -> Int = match a {
+  Pen => 10;
+  Mug => 5;
+}
+
+@guard(stock[a] >= n else OutOfStock)
+rule sell(a: Article, n: 1..=9) = {
+  stock[a] = stock[a] - n;
+  sold[a] = (sold[a] else 0) + n;
+}
+
+law nothing_is_lost(t: Trace[sell]) =
+  t.states.all(w => [Pen, Mug].all(a => w.stock[a] + (w.sold[a] else 0) == supply(a))); //~ F-LAW
+
+test three_pens = {
+  sell(Pen, n: 3);
+  assert stock[Pen] == 7;
+}

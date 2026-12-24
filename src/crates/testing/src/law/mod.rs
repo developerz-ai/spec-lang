@@ -325,7 +325,7 @@ fn as_drawn(ctx: &Ctx<'_>, law: &Law<'_>, runs: Runs, others: Others, how: Strin
 /// How it ends on a run that is as small as it gets, and that `broke` says breaks it.
 fn shown(ctx: &Ctx<'_>, law: &Law<'_>, runs: Runs, others: Others, broke: &Break, how: String, from: usize) -> Ended {
     let mut d = render::counterexample(ctx, law, &runs, &others, broke, from);
-    if let (How::False, Start::Drawn(w)) = (&broke.how, &runs.first().start) {
+    if let Start::Drawn(w) = &runs.first().start {
         d = crate::missing::offer(ctx, law.id, w, d);
     }
     let d = d.in_decl(&ctx.prog.qualified(&law.decl.info)).with_note(how.clone());
@@ -483,6 +483,10 @@ fn stops_sooner(ctx: &Ctx<'_>, law: &Law<'_>, points: &[Point], i: u32) -> Optio
     let (run, d) = shrink_stopped(ctx, law, run, d);
     let halted = run.halted.as_ref()?;
     let d = d.with_note(render::way_to_the_stop(ctx, &run, halted));
+    let d = match &run.start {
+        Start::Drawn(w) => crate::missing::offer(ctx, law.id, w, d),
+        _ => d,
+    };
     let from_a_call = d.code == "E-CLAIM" && matches!(halted.next, Next::Call(_));
     let d = if from_a_call { d.with_note(ANY_VALUE) } else { d };
     Some(d.with_note(at))

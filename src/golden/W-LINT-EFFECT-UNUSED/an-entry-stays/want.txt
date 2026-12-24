@@ -11,3 +11,4 @@ lint    warning  1 warning
     pass    test     bought                example
 test    ok       seed 0
 1 check: 1 passed, 0 failed, 0 blocked
+no law runs `main.buy`: only a test can turn red for it. A law over `Trace[seats]` runs every rule that writes `seats`

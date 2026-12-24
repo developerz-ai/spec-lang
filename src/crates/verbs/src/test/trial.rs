@@ -3,6 +3,7 @@
 use super::choice::{all, keys};
 use crate::{Loaded, Overlay, Project};
 use spec_lang_cache::{Runs, Store};
+use spec_lang_diag::Edit;
 use spec_lang_ident::Hash;
 use spec_lang_mutate::Mutant;
 use spec_lang_testing::{Allowance, Check, CheckResult, Config, Status};
@@ -56,6 +57,14 @@ impl<'a> Trial<'a> {
     /// `None` when what comes out is no program.
     pub(crate) fn load(&self, m: &Mutant) -> Option<Loaded<Checked>> {
         self.project.check_known(&self.overlay(m)?, &self.store).ok()
+    }
+
+    /// The program with an edit, `None` when that is none.
+    pub(crate) fn with(&self, e: &Edit) -> Option<Loaded<Checked>> {
+        let file = self.base.program.prog.sources.get(e.span.file)?;
+        let (before, after) = (file.text.get(..e.span.lo as usize)?, file.text.get(e.span.hi as usize..)?);
+        let edited = Overlay::from([(self.project.path_of(&file.path)?, Some([before, &e.text, after].concat()))]);
+        self.project.check_known(&edited, &self.store).ok()
     }
 
     /// The change as an unwritten edit.

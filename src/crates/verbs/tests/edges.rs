@@ -108,6 +108,10 @@ fn a_fn_has_rows_for_its_own_table() {
     let more = found("rows", &had, "m.fee");
     assert_eq!(more.table, ["@cases(\n  7 -> 0,\n  99 -> 198,\n)\n"]);
     assert_eq!(more.rows, ["7 -> 0", "99 -> 198"]);
+    // As text they say whose they are: no declaration stands behind them.
+    assert!(
+        more.text().contains("\n// rows of `fn fee`: add them to its `@cases(..)`, or put this before it\n@cases(")
+    );
     // What decides nothing but the answer has an edge too.
     assert_eq!(sides(&found("late", SHOP, "m.late").choices[0]), ("late(31) -> true | late(30) -> false".into(), true));
 }

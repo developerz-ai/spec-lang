@@ -48,7 +48,7 @@ fn a_premise_in_which_a_law_stops_stays_in_the_test() {
         law.diag.as_ref().unwrap().counterexample.as_ref().unwrap().test.clone()
     };
     assert!(test("far").contains("assert low(n) and url\"http://a.b/\" != u implies true;"), "{}", test("far"));
-    assert!(test("near").contains("has no short form in a test"), "{}", test("near"));
+    assert!(test("near").contains("which one line of a test cannot say"), "{}", test("near"));
     assert!(test("held").contains("assert n < 1;"), "{}", test("held"));
 }
 
