@@ -479,8 +479,8 @@
 {"file":"tests/checks.cpp","start":1568,"end":1575,"level":"decl","kind":"test","decl":"sheet.tests.formulas.written_and_read_again","origin":"sheet/tests/formulas.slg:7"},
 {"file":"tests/checks.cpp","start":1577,"end":1598,"level":"decl","kind":"test","decl":"sheet.tests.lines.a_line_in_and_out_changes_nothing","origin":"sheet/tests/lines.slg:9"},
 {"file":"tests/checks.cpp","start":1600,"end":1609,"level":"decl","kind":"test","decl":"sheet.tests.tables.written_and_read_again","origin":"sheet/tests/tables.slg:7"},
-{"file":"tests/checks.cpp","start":1761,"end":1846,"level":"decl","kind":"law","decl":"sheet.laws.readers_and_history_fit_the_cells","origin":"sheet/laws.slg:50"},
-{"file":"tests/checks.cpp","start":1847,"end":1929,"level":"decl","kind":"law","decl":"sheet.laws.worth_what_it_should_be","origin":"sheet/laws.slg:56"},
-{"file":"tests/checks.cpp","start":1930,"end":2005,"level":"decl","kind":"law","decl":"sheet.laws.the_history_is_what_was","origin":"sheet/laws.slg:83"},
-{"file":"tests/checks.cpp","start":2006,"end":2100,"level":"decl","kind":"law","decl":"sheet.laws.a_line_moves_what_is_there","origin":"sheet/laws.slg:122"}
+{"file":"tests/checks.cpp","start":1786,"end":1872,"level":"decl","kind":"law","decl":"sheet.laws.readers_and_history_fit_the_cells","origin":"sheet/laws.slg:50"},
+{"file":"tests/checks.cpp","start":1873,"end":1956,"level":"decl","kind":"law","decl":"sheet.laws.worth_what_it_should_be","origin":"sheet/laws.slg:56"},
+{"file":"tests/checks.cpp","start":1957,"end":2032,"level":"decl","kind":"law","decl":"sheet.laws.the_history_is_what_was","origin":"sheet/laws.slg:83"},
+{"file":"tests/checks.cpp","start":2033,"end":2127,"level":"decl","kind":"law","decl":"sheet.laws.a_line_moves_what_is_there","origin":"sheet/laws.slg:122"}
 ]}

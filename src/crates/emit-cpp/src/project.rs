@@ -53,6 +53,7 @@ pub const LIVE_RUNTIME: &[(&str, &str)] = &[
 pub const TEST_RUNTIME: &[(&str, &str)] = &[
     ("include/rt/random.hpp", include_str!("../runtime/include/rt/random.hpp")),
     ("include/rt/thunk.hpp", include_str!("../runtime/include/rt/thunk.hpp")),
+    ("tests/rt/close.hpp", include_str!("../runtime/tests/rt/close.hpp")),
     ("tests/rt/digest.hpp", include_str!("../runtime/tests/rt/digest.hpp")),
     ("tests/rt/digest.cpp", include_str!("../runtime/tests/rt/digest.cpp")),
     ("tests/rt/draw.hpp", include_str!("../runtime/tests/rt/draw.hpp")),

@@ -1181,6 +1181,16 @@ export const togetherLawsAHistoryEndsLaw: rt.LawInfo<World> = {
   ],
   bindsStored: false,
   body: (_w, a) => laws.aHistoryEnds(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomEditRule, 0],
+        [togetherRoomUndoRule, 0],
+        [togetherRoomRedoRule, 0],
+      ],
+    },
+  ],
 };
 
 export const togetherLawsAChangeFollowsWhatItSpeaksOfLaw: rt.LawInfo<World> = {
@@ -1212,6 +1222,16 @@ export const togetherLawsAChangeFollowsWhatItSpeaksOfLaw: rt.LawInfo<World> = {
   ],
   bindsStored: true,
   body: (_w, a) => laws.aChangeFollowsWhatItSpeaksOf(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomEditRule, 0],
+        [togetherRoomUndoRule, 0],
+        [togetherRoomRedoRule, 0],
+      ],
+    },
+  ],
 };
 
 export const togetherLawsEverybodyHasTheirOwnLaw: rt.LawInfo<World> = {
@@ -1250,6 +1270,19 @@ export const togetherLawsEverybodyHasTheirOwnLaw: rt.LawInfo<World> = {
   ],
   bindsStored: true,
   body: (_w, a) => laws.everybodyHasTheirOwn(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomEditRule, 0],
+        [togetherRoomUndoRule, 0],
+        [togetherRoomRedoRule, 0],
+        [togetherRoomBringRule, 0],
+        [togetherRoomBringAgainRule, 0],
+        [togetherRoomBringAllRule, 0],
+      ],
+    },
+  ],
 };
 
 export const togetherLawsADeskIsWhatItsPersonDidLaw: rt.LawInfo<World> = {
@@ -1288,6 +1321,19 @@ export const togetherLawsADeskIsWhatItsPersonDidLaw: rt.LawInfo<World> = {
   ],
   bindsStored: true,
   body: (_w, a) => laws.aDeskIsWhatItsPersonDid(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomEditRule, 0],
+        [togetherRoomUndoRule, 0],
+        [togetherRoomRedoRule, 0],
+        [togetherRoomBringRule, 0],
+        [togetherRoomBringAgainRule, 0],
+        [togetherRoomBringAllRule, 0],
+      ],
+    },
+  ],
 };
 
 export const togetherLawsATextHoldsWhatItsChangesSayLaw: rt.LawInfo<World> = {
@@ -1326,6 +1372,19 @@ export const togetherLawsATextHoldsWhatItsChangesSayLaw: rt.LawInfo<World> = {
   ],
   bindsStored: true,
   body: (_w, a) => laws.aTextHoldsWhatItsChangesSay(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomEditRule, 0],
+        [togetherRoomUndoRule, 0],
+        [togetherRoomRedoRule, 0],
+        [togetherRoomBringRule, 0],
+        [togetherRoomBringAgainRule, 0],
+        [togetherRoomBringAllRule, 0],
+      ],
+    },
+  ],
 };
 
 export const togetherLawsSameChangesSameTextLaw: rt.LawInfo<World> = {
@@ -1364,6 +1423,19 @@ export const togetherLawsSameChangesSameTextLaw: rt.LawInfo<World> = {
   ],
   bindsStored: true,
   body: (_w, a) => laws.sameChangesSameText(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomEditRule, 0],
+        [togetherRoomUndoRule, 0],
+        [togetherRoomRedoRule, 0],
+        [togetherRoomBringRule, 0],
+        [togetherRoomBringAgainRule, 0],
+        [togetherRoomBringAllRule, 0],
+      ],
+    },
+  ],
 };
 
 export const togetherLawsOneOrderForAllLaw: rt.LawInfo<World> = {
@@ -1402,6 +1474,19 @@ export const togetherLawsOneOrderForAllLaw: rt.LawInfo<World> = {
   ],
   bindsStored: true,
   body: (_w, a) => laws.oneOrderForAll(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomEditRule, 0],
+        [togetherRoomUndoRule, 0],
+        [togetherRoomRedoRule, 0],
+        [togetherRoomBringRule, 0],
+        [togetherRoomBringAgainRule, 0],
+        [togetherRoomBringAllRule, 0],
+      ],
+    },
+  ],
 };
 
 export const togetherLawsTwiceIsOnceLaw: rt.LawInfo<World> = {
@@ -1433,6 +1518,7 @@ export const togetherLawsTwiceIsOnceLaw: rt.LawInfo<World> = {
   ],
   bindsStored: false,
   body: (_w, a) => laws.twiceIsOnce(a[0] as rt.Trace<WorldValue>),
+  things: [{ states: ["desks"], params: [[togetherRoomBringAgainRule, 0]] }],
 };
 
 export const togetherLawsWhatComesIsKeptLaw: rt.LawInfo<World> = {
@@ -1464,6 +1550,15 @@ export const togetherLawsWhatComesIsKeptLaw: rt.LawInfo<World> = {
   ],
   bindsStored: false,
   body: (_w, a) => laws.whatComesIsKept(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomBringRule, 0],
+        [togetherRoomBringAllRule, 0],
+      ],
+    },
+  ],
 };
 
 export const togetherLawsNothingComesFromNothingLaw: rt.LawInfo<World> = {
@@ -1495,6 +1590,15 @@ export const togetherLawsNothingComesFromNothingLaw: rt.LawInfo<World> = {
   ],
   bindsStored: false,
   body: (_w, a) => laws.nothingComesFromNothing(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomBringRule, 0],
+        [togetherRoomBringAgainRule, 0],
+      ],
+    },
+  ],
 };
 
 export const togetherLawsNothingWaitsForEverLaw: rt.LawInfo<World> = {
@@ -1533,6 +1637,19 @@ export const togetherLawsNothingWaitsForEverLaw: rt.LawInfo<World> = {
   ],
   bindsStored: true,
   body: (_w, a) => laws.nothingWaitsForEver(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomEditRule, 0],
+        [togetherRoomUndoRule, 0],
+        [togetherRoomRedoRule, 0],
+        [togetherRoomBringRule, 0],
+        [togetherRoomBringAgainRule, 0],
+        [togetherRoomBringAllRule, 0],
+      ],
+    },
+  ],
 };
 
 export const togetherLawsAnEditDoesWhatItSaysLaw: rt.LawInfo<World> = {
@@ -1564,6 +1681,7 @@ export const togetherLawsAnEditDoesWhatItSaysLaw: rt.LawInfo<World> = {
   ],
   bindsStored: false,
   body: (_w, a) => laws.anEditDoesWhatItSays(a[0] as rt.Trace<WorldValue>),
+  things: [{ states: ["desks"], params: [[togetherRoomEditRule, 0]] }],
 };
 
 export const togetherLawsNothingTypedIsLostLaw: rt.LawInfo<World> = {
@@ -1602,6 +1720,19 @@ export const togetherLawsNothingTypedIsLostLaw: rt.LawInfo<World> = {
   ],
   bindsStored: true,
   body: (_w, a) => laws.nothingTypedIsLost(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomEditRule, 0],
+        [togetherRoomUndoRule, 0],
+        [togetherRoomRedoRule, 0],
+        [togetherRoomBringRule, 0],
+        [togetherRoomBringAgainRule, 0],
+        [togetherRoomBringAllRule, 0],
+      ],
+    },
+  ],
 };
 
 export const togetherLawsUndoLeavesTheOthersAloneLaw: rt.LawInfo<World> = {
@@ -1640,6 +1771,19 @@ export const togetherLawsUndoLeavesTheOthersAloneLaw: rt.LawInfo<World> = {
   ],
   bindsStored: false,
   body: (_w, a) => laws.undoLeavesTheOthersAlone(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomEditRule, 0],
+        [togetherRoomUndoRule, 0],
+        [togetherRoomRedoRule, 0],
+        [togetherRoomBringRule, 0],
+        [togetherRoomBringAgainRule, 0],
+        [togetherRoomBringAllRule, 0],
+      ],
+    },
+  ],
 };
 
 export const togetherLawsTypedOnwardStaysTogetherLaw: rt.LawInfo<World> = {
@@ -1678,6 +1822,19 @@ export const togetherLawsTypedOnwardStaysTogetherLaw: rt.LawInfo<World> = {
   ],
   bindsStored: true,
   body: (_w, a) => laws.typedOnwardStaysTogether(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomEditRule, 0],
+        [togetherRoomUndoRule, 0],
+        [togetherRoomRedoRule, 0],
+        [togetherRoomBringRule, 0],
+        [togetherRoomBringAgainRule, 0],
+        [togetherRoomBringAllRule, 0],
+      ],
+    },
+  ],
 };
 
 export const togetherLawsTypedBackwardStaysTogetherLaw: rt.LawInfo<World> = {
@@ -1716,6 +1873,19 @@ export const togetherLawsTypedBackwardStaysTogetherLaw: rt.LawInfo<World> = {
   ],
   bindsStored: true,
   body: (_w, a) => laws.typedBackwardStaysTogether(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomEditRule, 0],
+        [togetherRoomUndoRule, 0],
+        [togetherRoomRedoRule, 0],
+        [togetherRoomBringRule, 0],
+        [togetherRoomBringAgainRule, 0],
+        [togetherRoomBringAllRule, 0],
+      ],
+    },
+  ],
 };
 
 export const togetherLawsATieGoesToTheLowerNumberLaw: rt.LawInfo<World> = {
@@ -1754,6 +1924,19 @@ export const togetherLawsATieGoesToTheLowerNumberLaw: rt.LawInfo<World> = {
   ],
   bindsStored: true,
   body: (_w, a) => laws.aTieGoesToTheLowerNumber(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomEditRule, 0],
+        [togetherRoomUndoRule, 0],
+        [togetherRoomRedoRule, 0],
+        [togetherRoomBringRule, 0],
+        [togetherRoomBringAgainRule, 0],
+        [togetherRoomBringAllRule, 0],
+      ],
+    },
+  ],
 };
 
 /** The program as data. */

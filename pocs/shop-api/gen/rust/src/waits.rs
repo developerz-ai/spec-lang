@@ -172,6 +172,9 @@ impl rt::choice::Passes for Machine {
     fn crash() -> Option<(Self::Event, Self::Out)> {
         None
     }
+    fn times(seen: &rt::draw::Seen<crate::seen::Typed>) -> &[Int] {
+        &seen.of.times
+    }
     fn under_way(&self) -> Vec<(usize, &'static str)> {
         let runs = [
             (

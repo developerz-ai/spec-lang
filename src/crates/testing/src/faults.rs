@@ -113,7 +113,7 @@ fn follow(ctx: &Ctx<'_>, law: &Law<'_>, point: Point) -> Result<(TraceRun, Vec<b
     let calls: Vec<RuleId> = moves.calls.iter().copied().filter(leads).collect();
     let calls = owned::callable(p, &calls, &it.world);
     // Where only time starts the run nobody calls.
-    let call = if calls.is_empty() { None } else { Some(random_event(ctx, &mut it, &mut rng, &calls)?) };
+    let call = if calls.is_empty() { None } else { Some(random_event(ctx, &mut it, &mut rng, &calls, None)?) };
     let mut goes_on = run.goes(ctx, &mut it, call.clone().map_or(Next::Due(0), Next::Call), &mut rng);
     if goes_on {
         goes_on = settles(ctx, &mut run, &mut it, &mut rng);

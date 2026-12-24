@@ -3,6 +3,7 @@
 
 use crate::code::{Code, Fx, declared, ok};
 use crate::cx::Cx;
+use crate::dty::time_passes;
 use crate::expr::tuple_text;
 use crate::names::{self, ident};
 use crate::undo::{Change, Root, Writes};
@@ -219,7 +220,7 @@ pub fn hooks(cx: &mut Cx<'_>) -> String {
          fn stand(&mut self, world: World) -> R<()> {{ self.world = world; {} Ok(()) }}\n\n\
          fn lead(&mut self, rng: &mut rt::rng::Rng, event: Event) -> R<()> {{ rt::choice::lead(self, rng, event) }}\n\n\
          fn start_trace(&mut self, law: usize) -> R<()> {{ rt::choice::start(self, law) }}\n\n\
-         fn next(&mut self, rng: &mut rt::rng::Rng, law: usize, run: &mut rt::law::Executed<Machine>) -> Result<bool, rt::runner::Note> {{ rt::choice::next(self, rng, law, run) }}\n\n\
+         fn next(&mut self, rng: &mut rt::rng::Rng, law: usize, close: Option<&mut rt::close::Close<Machine>>, run: &mut rt::law::Executed<Machine>) -> Result<bool, rt::runner::Note> {{ rt::choice::next(self, rng, law, close, run) }}\n\n\
          fn clock(&self) -> Int {{ self.{}.0 }}\n\n{}",
         since.join(" "),
         cx.state(k.now),
@@ -498,6 +499,9 @@ fn passes(cx: &Cx<'_>, roles: &Roles<'_>) -> String {
 /// What only some laws ask of the tasks.
 fn more_of_laws(cx: &Cx<'_>, k: &Kernel) -> Vec<String> {
     let mut out = Vec::new();
+    if time_passes(cx) {
+        out.push("fn times(seen: &rt::draw::Seen<crate::seen::Typed>) -> &[Int] { &seen.of.times }".to_string());
+    }
     if goes_on(cx.lir, k) {
         out.push(under_way(cx, k));
     }

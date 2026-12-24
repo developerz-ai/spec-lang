@@ -565,7 +565,8 @@ PROGRAM = Spec::Program.new do |p|
     whole_decides: true,
     starts_under: [],
     binds_stored: false,
-    fires: []
+    fires: [],
+    things: [Spec::Thing.new([:cards], [["shop.Order.add", 0]])]
   )
   p.law(
     "shop.Order.a_row_has_the_id_it_stands_under",
@@ -577,7 +578,8 @@ PROGRAM = Spec::Program.new do |p|
     whole_decides: true,
     starts_under: %w[shop.Order.a_row_has_the_id_it_stands_under],
     binds_stored: false,
-    fires: []
+    fires: [],
+    things: [Spec::Thing.new([:cards], [["shop.Order.add", 0]])]
   )
   p.law(
     "shop.goods_are_on_the_shelf_or_in_an_order",
@@ -591,7 +593,8 @@ PROGRAM = Spec::Program.new do |p|
     binds_stored: false,
     fires: %w[shop.expire],
     timed: true,
-    caused: %w[shop.place shop.pay shop.cancel shop.expire]
+    caused: %w[shop.place shop.pay shop.cancel shop.expire],
+    things: [Spec::Thing.new([:cards], [["shop.place", 0], ["shop.pay", 0], ["shop.cancel", 0]])]
   )
   p.law(
     "shop.an_order_is_paid_once",
@@ -605,7 +608,8 @@ PROGRAM = Spec::Program.new do |p|
     binds_stored: false,
     fires: %w[shop.expire],
     timed: true,
-    caused: %w[shop.place shop.pay shop.cancel shop.expire]
+    caused: %w[shop.place shop.pay shop.cancel shop.expire],
+    things: [Spec::Thing.new([:cards], [["shop.place", 0], ["shop.pay", 0], ["shop.cancel", 0]])]
   )
   p.law(
     "shop.money_is_paid_or_on_a_card",
@@ -619,7 +623,8 @@ PROGRAM = Spec::Program.new do |p|
     binds_stored: false,
     fires: %w[shop.expire],
     timed: true,
-    caused: %w[shop.place shop.pay shop.cancel shop.expire]
+    caused: %w[shop.place shop.pay shop.cancel shop.expire],
+    things: [Spec::Thing.new([:cards], [["shop.place", 0], ["shop.pay", 0], ["shop.cancel", 0]])]
   )
   p.law(
     "shop.an_order_names_a_good_once",
@@ -633,7 +638,8 @@ PROGRAM = Spec::Program.new do |p|
     binds_stored: false,
     fires: %w[shop.expire],
     timed: true,
-    caused: %w[shop.place shop.pay shop.cancel shop.expire]
+    caused: %w[shop.place shop.pay shop.cancel shop.expire],
+    things: [Spec::Thing.new([:cards], [["shop.place", 0], ["shop.pay", 0], ["shop.cancel", 0]])]
   )
   p.law(
     "shop.only_its_owner_changes_an_order",
@@ -647,7 +653,8 @@ PROGRAM = Spec::Program.new do |p|
     binds_stored: false,
     fires: [],
     timed: true,
-    caused: %w[shop.place shop.pay shop.cancel shop.remark]
+    caused: %w[shop.place shop.pay shop.cancel shop.remark],
+    things: [Spec::Thing.new([:cards], [["shop.place", 0], ["shop.pay", 0], ["shop.cancel", 0], ["shop.remark", 0]])]
   )
   p.law(
     "shop.an_order_waits_its_time",
@@ -661,7 +668,8 @@ PROGRAM = Spec::Program.new do |p|
     binds_stored: false,
     fires: %w[shop.expire],
     timed: true,
-    caused: %w[shop.place shop.pay shop.cancel shop.expire]
+    caused: %w[shop.place shop.pay shop.cancel shop.expire],
+    things: [Spec::Thing.new([:cards], [["shop.place", 0], ["shop.pay", 0], ["shop.cancel", 0]])]
   )
   p.handler(
     "cli.out",

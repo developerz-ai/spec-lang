@@ -66,6 +66,12 @@ test no_self_transfer = {
 }
 ```
 
+## How a trace goes on
+
+Up to 40 choices, drawn one after another: a call of a rule that the law traces; something that waits, runs; time passes, where the law has to do with time; a delivery comes once more; the process stops, where the law names `crash`. Arguments are often values that the world holds already, and time often goes just to what is due next, or for a length that the program names.
+
+Half of the traces are **close**, two of every four: each calls some of the rules alone, is about one to three things of each type that a state is kept by, and goes mostly to the next moment that is due or that a state keeps, 1 ns before it or 1 ns after it. A mistake in a program that keeps a deadline, a hold or a window shows there. The draws are a contract of every printed runner too: [the LIR's README](../../src/crates/lir/README.md#close-traces).
+
 ## Where a trace starts
 
 From the law's `@given`: then every trace starts in that world, none is drawn, and the evidence names it, ``200 traces of up to 40 steps from three_servers``, because the law says nothing of any other start. So it narrows no other law, and binds no stored world. Several items mean what they mean on a test. A world on which another state law is false is `E-WORLD`.

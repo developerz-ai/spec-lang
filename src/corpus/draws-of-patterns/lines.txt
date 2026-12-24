@@ -95,30 +95,30 @@ a = "oz"
 a = "dq"
 a = "at"
 # draws.nobody_is_forgotten, trace 2
-draws.join("1su", mail: "|@W") -> Ok(())
-draws.join("1su", mail: "􏿿@\u{15}") -> Ok(())
-draws.join("1su", mail: "􏿿@\u{15}") -> Ok(())
-draws.join("1su", mail: "|@W") -> Ok(())
-draws.users = [User("1su", mail: "|@W"), User("1su", mail: "􏿿@\u{15}"), User("1su", mail: "􏿿@\u{15}"), User("1su", mail: "|@W")]
-a = "1su"
-a = "1su"
-a = "1su"
+draws.join("fv", mail: "|@W") -> Ok(())
+draws.join("fv", mail: "􏿿@\u{15}") -> Ok(())
+draws.join("fv", mail: "􏿿@\u{15}") -> Ok(())
+draws.join("fv", mail: "|@W") -> Ok(())
+draws.users = [User("fv", mail: "|@W"), User("fv", mail: "􏿿@\u{15}"), User("fv", mail: "􏿿@\u{15}"), User("fv", mail: "|@W")]
+a = "fv"
+a = "fv"
+a = "fv"
 a = "root"
 a = "root"
-a = "1su"
-a = "1su"
-a = "1su"
+a = "fv"
+a = "fv"
+a = "fv"
 # draws.nobody_is_forgotten, trace 3
-draws.join("ee", mail: "w@7H") -> Ok(())
-draws.join("5--a3", mail: "?@!5") -> Ok(())
-draws.join("root", mail: "/B(Zj8O'@c,4hC\"S\{iI`]~<\"y:j1_bLx2PkvnPe'ZU'c%I^ad\"%=-|Y,Nz\{_,y[2_qXs%>2:(\"hqd]8o4BM5*:?[heG8V-,|j`e)0:<TNz3q;XI`UL}]CNon4%RAz[Rwk42~2f}BvesUrQrl1j=lG(X^(b#[\{tZV.JtL~(\{=l\{MTV#o#:js6ONh<j`|W'm&<T9Gr?dD(;nSQdnD7];y8Q?1_Et>kUvnJB$Jit*]:E1WQ,|;p:zu8/p8}?=LW\\M") -> Ok(())
-draws.join("9pz9", mail: "?@!5") -> Ok(())
-draws.users = [User("xi", mail: "?@!5"), User("0-9", mail: "?@!5"), User("5--a3", mail: "?@!5"), User("5--a3", mail: "?@!5"), User("5--a3", mail: "?@!5"), User("9pz9", mail: "?@!5"), User("nobody", mail: "|@NEg!OWhQK"), User("5--a3", mail: "1@Σ"), User("ee", mail: "w@7H"), User("5--a3", mail: "?@!5"), User("root", mail: "/B(Zj8O'@c,4hC\"S\{iI`]~<\"y:j1_bLx2PkvnPe'ZU'c%I^ad\"%=-|Y,Nz\{_,y[2_qXs%>2:(\"hqd]8o4BM5*:?[heG8V-,|j`e)0:<TNz3q;XI`UL}]CNon4%RAz[Rwk42~2f}BvesUrQrl1j=lG(X^(b#[\{tZV.JtL~(\{=l\{MTV#o#:js6ONh<j`|W'm&<T9Gr?dD(;nSQdnD7];y8Q?1_Et>kUvnJB$Jit*]:E1WQ,|;p:zu8/p8}?=LW\\M"), User("9pz9", mail: "?@!5")]
+draws.join("root", mail: "1@Σ") -> Ok(())
+draws.join("0-9", mail: "퟿薳@J\u{13}h") -> Ok(())
+draws.join("root", mail: "|@W$M") -> Ok(())
+draws.join("root", mail: "|@NEg!OWhQK") -> Ok(())
+draws.users = [User("xi", mail: "?@!5"), User("0-9", mail: "?@!5"), User("5--a3", mail: "?@!5"), User("5--a3", mail: "?@!5"), User("5--a3", mail: "?@!5"), User("9pz9", mail: "?@!5"), User("nobody", mail: "|@NEg!OWhQK"), User("5--a3", mail: "1@Σ"), User("root", mail: "1@Σ"), User("0-9", mail: "퟿薳@J\u{13}h"), User("root", mail: "|@W$M"), User("root", mail: "|@NEg!OWhQK")]
+a = "0-9"
+a = "9---0-5e-s7a--e-o-------z9059--m7-e"
+a = "es-agezo"
 a = "root"
 a = "5--a3"
-a = "9pz9"
-a = "root"
-a = "9pz9"
-a = "root"
-a = "xi"
-a = "9pz9"
+a = "5--a3"
+a = "5--a3"
+a = "5--a3"

@@ -102,11 +102,18 @@ impl Machine {
     }
 }
 
+/// What a call of a rule is about: a value by which a state is kept.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Thing {
+    Of0(Int),
+}
+
 impl Program for Machine {
     type World = World;
     type Event = Event;
     type Out = Out;
     type Typed = Typed;
+    type Thing = Thing;
     type Undo = Undo;
     fn start() -> R<Machine> {
         let table = crate::together::page::Table::new(None, None, None)?;
@@ -225,38 +232,62 @@ impl Program for Machine {
         let m = self;
         match rule {
             5 => {
+                draw.looks(&m.world);
                 Ok(Event::TogetherRoomEdit {
-                    who: crate::draw::seat(m, draw)?,
+                    who: match draw.about(0) {
+                        Some(Thing::Of0(v)) => v,
+                        _ => crate::draw::seat(m, draw)?,
+                    },
                     at: crate::draw::place(m, draw)?,
                     cut: crate::draw::cut(m, draw)?,
                     add: crate::draw::few(m, draw)?,
                 })
             }
             6 => {
+                draw.looks(&m.world);
                 Ok(Event::TogetherRoomUndo {
-                    who: crate::draw::seat(m, draw)?,
+                    who: match draw.about(0) {
+                        Some(Thing::Of0(v)) => v,
+                        _ => crate::draw::seat(m, draw)?,
+                    },
                 })
             }
             7 => {
+                draw.looks(&m.world);
                 Ok(Event::TogetherRoomRedo {
-                    who: crate::draw::seat(m, draw)?,
+                    who: match draw.about(0) {
+                        Some(Thing::Of0(v)) => v,
+                        _ => crate::draw::seat(m, draw)?,
+                    },
                 })
             }
             8 => {
+                draw.looks(&m.world);
                 Ok(Event::Bring {
-                    to: crate::draw::seat(m, draw)?,
+                    to: match draw.about(0) {
+                        Some(Thing::Of0(v)) => v,
+                        _ => crate::draw::seat(m, draw)?,
+                    },
                     nth: crate::draw::place(m, draw)?,
                 })
             }
             9 => {
+                draw.looks(&m.world);
                 Ok(Event::BringAgain {
-                    to: crate::draw::seat(m, draw)?,
+                    to: match draw.about(0) {
+                        Some(Thing::Of0(v)) => v,
+                        _ => crate::draw::seat(m, draw)?,
+                    },
                     nth: crate::draw::place(m, draw)?,
                 })
             }
             10 => {
+                draw.looks(&m.world);
                 Ok(Event::BringAll {
-                    to: crate::draw::seat(m, draw)?,
+                    to: match draw.about(0) {
+                        Some(Thing::Of0(v)) => v,
+                        _ => crate::draw::seat(m, draw)?,
+                    },
                 })
             }
             _ => Err(rt::stop("E-GEN", "no law draws a call of this rule")),
@@ -357,6 +388,12 @@ impl Program for Machine {
                 }
             },
         )
+    }
+    fn things(world: &World, kind: usize) -> Vec<Thing> {
+        match kind {
+            0 => world.desks.keys().cloned().map(Thing::Of0).collect(),
+            _ => Vec::new(),
+        }
     }
 }
 

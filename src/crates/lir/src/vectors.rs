@@ -911,6 +911,7 @@ impl<'j> Reader<'j> {
                 crash,
                 calls_out: Vec::new(),
                 timed,
+                things: Vec::new(),
                 mentions: Mentions { ints, ..Mentions::default() },
                 ahead: false,
                 horizon: None,

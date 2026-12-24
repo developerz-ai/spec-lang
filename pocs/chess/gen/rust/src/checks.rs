@@ -1964,6 +1964,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         compares: None,
         planned: None,
+        things: &[],
         mentions: Mentions {
             ints: &[
                 -2,

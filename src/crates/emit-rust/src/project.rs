@@ -20,6 +20,7 @@ const RUNTIME: &[(&str, &str)] = &[
     ("mod.rs", include_str!("../runtime/rt/mod.rs")),
     ("app.rs", include_str!("../runtime/rt/app.rs")),
     ("budget.rs", include_str!("../runtime/rt/budget.rs")),
+    ("close.rs", include_str!("../runtime/rt/close.rs")),
     ("data.rs", include_str!("../runtime/rt/data.rs")),
     ("digest.rs", include_str!("../runtime/rt/digest.rs")),
     ("draw.rs", include_str!("../runtime/rt/draw.rs")),

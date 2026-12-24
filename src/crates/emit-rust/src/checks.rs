@@ -246,7 +246,7 @@ fn law_item(cx: &mut Cx<'_>, number: usize, l: &Law, items: &mut Vec<String>) ->
     let numbers = |ids: &mut dyn Iterator<Item = usize>| ids.map(|i| i.to_string()).collect::<Vec<_>>().join(", ");
     let given = given_items(cx, &l.info.qualified, &format!("given_law_{number}"), &l.given, items);
     format!(
-        "LawDecl {{ name: {:?}, given: &[{given}], traced: &[{}], start: &[{}], whole_decides: {}, ahead: {}, starts_under: &[{}], binds_stored: {}, has_params: {}, compares: {}, planned: {}, mentions: {}, draw: {f} }},",
+        "LawDecl {{ name: {:?}, given: &[{given}], traced: &[{}], start: &[{}], whole_decides: {}, ahead: {}, starts_under: &[{}], binds_stored: {}, has_params: {}, compares: {}, planned: {}, things: &[{}], mentions: {}, draw: {f} }},",
         l.info.qualified,
         numbers(&mut l.traced.iter().map(|r| r.index())),
         numbers(&mut l.start_rules.iter().map(|r| r.index())),
@@ -257,6 +257,7 @@ fn law_item(cx: &mut Cx<'_>, number: usize, l: &Law, items: &mut Vec<String>) ->
         l.others().next().is_some(),
         if l.beside.is_some() { "Some(rt::pair::runs)" } else { "None" },
         if l.calls_out.is_empty() { "None" } else { "Some(rt::faults::planned)" },
+        numbers(&mut crate::things::of(cx.lir, l).into_iter()),
         mentions(&l.mentions, &format!("law_{number}"))
     )
 }

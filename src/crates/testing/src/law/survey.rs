@@ -8,7 +8,7 @@ use super::Others;
 use super::start::{Drawn, lawful_world, other_params, sets};
 use super::verdict::ask;
 use crate::scenario::Ctx;
-use crate::trace::{Moves, Start, TraceRun, generate};
+use crate::trace::{Moves, Start, TraceRun, generate, is_close};
 use crate::watched::Together;
 use spec_lang_engine::watch::{Allowance, Meter};
 use spec_lang_engine::{Event, Trace, Value, World};
@@ -193,7 +193,8 @@ impl<'p> Survey<'p> {
         Some(Ready { decl, of: &asks.of, part, reads: refs::world_reads(p, DeclRef::Law(asks.law)) })
     }
 
-    /// Trace number `i`: an even one starts where calls have led, an odd one in a drawn world that the laws allow.
+    /// Trace number `i`: an even one starts where calls have led, an odd one in a drawn world that the laws allow. Every
+    /// other two are close, as those that the law will be asked of when it stands in the program.
     fn one(&self, ctx: &Ctx<'_>, moves: &Moves, asked: &[Ready<'_, '_>], i: u32) -> Seen {
         let mut rng = Rng::new(seed_for(self.cfg.seed, "laws", u64::from(i)));
         let mut start = Start::Reached;
@@ -207,7 +208,7 @@ impl<'p> Survey<'p> {
         }
         let lawful = u32::from(start.drawn().is_some());
         let world = seed_for(self.cfg.seed, "laws#world", u64::from(i));
-        let Ok(run) = generate(ctx, &mut rng, moves, start, world) else { return Seen::default() };
+        let Ok(run) = generate(ctx, &mut rng, moves, start, world, is_close(i)) else { return Seen::default() };
         let whole = run.trace();
         let laws = asked.iter().map(|r| self.said(ctx, r, &run, &whole, &mut rng)).collect();
         let passed = run.steps.iter().filter(|(_, reply)| !is_refusal(reply));

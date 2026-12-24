@@ -2,13 +2,15 @@
 //! of the traced rules, every argument generated from its parameter's type.
 //! What those calls cause happens too, in any order the language allows and between them: a run is a list of choices.
 
+mod close;
 mod pair;
 
 use crate::generate::{Draw, value};
 use crate::owned;
-use crate::reach::Around;
+use crate::reach::{Around, times};
 use crate::scenario::{Ctx, halt_diag};
 use crate::tail::tail;
+pub(crate) use close::{Close, is_close};
 pub(crate) use pair::Pair;
 pub use pair::Turn;
 use spec_lang_diag::{Diag, Severity};
@@ -318,7 +320,7 @@ impl TraceRun {
             if prefix.is_empty() {
                 break;
             }
-            let next = Next::Call(random_event(ctx, it, rng, &prefix)?);
+            let next = Next::Call(random_event(ctx, it, rng, &prefix, None)?);
             let registers = registers(ctx, it, rng, &next)?;
             self.step(ctx, it, Choice { registers, next, order: 0 })?;
             self.settle(ctx, it, rng)?;
@@ -477,22 +479,28 @@ pub(crate) fn traced<'p>(ctx: &Ctx<'p>, moves: &Moves, start: &Start, seed: u64)
     Ok(it)
 }
 
-/// A call of one of `rules`, each of which can be called in the world as it is ([`owned::callable`]).
+/// A call of one of `rules`, each of which can be called in the world as it is ([`owned::callable`]). In a close trace it
+/// is about what this one is about.
 pub(crate) fn random_event(
     ctx: &Ctx<'_>,
     it: &mut Interp<'_>,
     rng: &mut Rng,
     rules: &[RuleId],
+    mut close: Option<&mut Close>,
 ) -> Result<Rc<Event>, Diag> {
     let Some(&rule) = rng.pick(rules) else {
         return Err(Diag::new(Severity::Error, "E-GEN", "a trace with no rules"));
     };
     let (world, known) = (it.world.clone(), ctx.known()?);
     let mut owned = owned::draw(ctx.prog, rule, &world, rng);
+    if let Some(close) = &mut close {
+        close.looks(&world, rng);
+    }
     let mut draw = Draw::new(rng, Around::world(&world), &ctx.fits, ctx.marks, &known).growing(ctx.growth);
     let mut args = Vec::new();
     for (i, p) in ctx.prog.rule(rule).params.iter().enumerate() {
-        args.push(match owned.remove(&i) {
+        let of_few = |draw: &mut Draw<'_>| close.as_ref()?.argument(rule, i, draw);
+        args.push(match owned.remove(&i).or_else(|| of_few(&mut draw)) {
             Some(v) => v,
             None => value(it, &mut draw, &p.ty, ctx.marks.param(p)).map_err(|e| e.into_diag(p.span))?,
         });
@@ -531,8 +539,15 @@ fn count(n: usize) -> u32 {
 }
 
 /// What happens next in `it`.
-fn next(ctx: &Ctx<'_>, it: &mut Interp<'_>, rng: &mut Rng, moves: &Moves) -> Result<Option<Next>, Diag> {
-    let calls = owned::callable(ctx.prog, &moves.calls, &it.world);
+fn next(
+    ctx: &Ctx<'_>,
+    it: &mut Interp<'_>,
+    rng: &mut Rng,
+    moves: &Moves,
+    close: Option<&mut Close>,
+) -> Result<Option<Next>, Diag> {
+    let calls = close.as_ref().map_or(&moves.calls, |close| &close.rules);
+    let calls = owned::callable(ctx.prog, calls, &it.world).into_owned();
     let view = View {
         calls: !calls.is_empty(),
         ready: count(it.waiting()),
@@ -542,18 +557,35 @@ fn next(ctx: &Ctx<'_>, it: &mut Interp<'_>, rng: &mut Rng, moves: &Moves) -> Res
     };
     let Some(kind) = choice::draw(rng, &view) else { return Ok(None) };
     Ok(match kind {
-        Kind::Call => Some(Next::Call(random_event(ctx, it, rng, &calls)?)),
+        Kind::Call => Some(Next::Call(random_event(ctx, it, rng, &calls, close)?)),
         Kind::Ready(n) => Some(Next::Ready(n)),
         Kind::Again(n) => Some(Next::Again(n)),
-        Kind::Advance => Some(passes(ctx, it, rng)?),
+        Kind::Advance => Some(passes(ctx, it, rng, close.is_some())?),
         Kind::Crash => Some(Next::Crash),
     })
 }
 
 /// Time passes: exactly until something is due, which happens alone so that a call may come before the next, or for any
-/// length near one that the program names.
-fn passes(ctx: &Ctx<'_>, it: &mut Interp<'_>, rng: &mut Rng) -> Result<Next, Diag> {
-    let due = count(it.due().map_err(|h| halt_diag(ctx.prog, h, None))?.len());
+/// length near one that the program names. A close trace goes mostly to the next moment: one that the world keeps, or a
+/// length of the program after it, or one at which something is due.
+fn passes(ctx: &Ctx<'_>, it: &mut Interp<'_>, rng: &mut Rng, is_close: bool) -> Result<Next, Diag> {
+    let now = it.world.now;
+    let first = it.due().map_err(|h| halt_diag(ctx.prog, h, None))?;
+    let due = count(first.len());
+    if is_close && rng.chance(3, 4) {
+        let falls = first.first().map(|first| first.at.max(now));
+        let kept = times(ctx.marks, &*ctx.known()?, &it.world);
+        let edges = kept.iter().flat_map(|t| ctx.durations().iter().map(|d| t.saturating_add(*d)));
+        let kept = edges.filter(|t| *t > now).min();
+        let goes_on = if falls.is_some() && kept.is_some() && rng.chance(1, 2) { falls } else { kept.or(falls) };
+        if let Some(next) = goes_on {
+            return Ok(match choice::near(rng, next - now) {
+                None if falls == Some(next) => Next::Due(choice::one_of(rng, due)),
+                None => Next::Advance(next - now),
+                Some(by) => Next::Advance(by),
+            });
+        }
+    }
     if due > 0 && rng.below(2) == 0 {
         return Ok(Next::Due(choice::one_of(rng, due)));
     }
@@ -562,14 +594,22 @@ fn passes(ctx: &Ctx<'_>, it: &mut Interp<'_>, rng: &mut Rng) -> Result<Next, Dia
 
 /// Generate and run one trace of what `moves` allows, from `start`: from the initial world after up to `prefix` random
 /// calls. It is an error when it has no start.
-pub(crate) fn generate(ctx: &Ctx<'_>, rng: &mut Rng, moves: &Moves, start: Start, seed: u64) -> Result<TraceRun, Diag> {
+pub(crate) fn generate(
+    ctx: &Ctx<'_>,
+    rng: &mut Rng,
+    moves: &Moves,
+    start: Start,
+    seed: u64,
+    is_close: bool,
+) -> Result<TraceRun, Diag> {
     let mut it = traced(ctx, moves, &start, seed)?;
     let mut run = TraceRun { start, seed, ..TraceRun::default() };
     run.is_led_to(ctx, &mut it, rng, moves)?;
     // What a law asks of the time after a trace is asked of a short one too.
     let steps = if moves.ahead.is_some() { rng.below(u64::from(ctx.cfg.steps) + 1) } else { ctx.cfg.steps.into() };
+    let mut close = is_close.then(|| Close::draw(ctx, rng, &moves.calls));
     for _ in 0..steps {
-        let Some(next) = next(ctx, &mut it, rng, moves)? else { break };
+        let Some(next) = next(ctx, &mut it, rng, moves, close.as_mut())? else { break };
         if !run.goes(ctx, &mut it, next, rng) && run.stopped.is_some() {
             break;
         }

@@ -1,5 +1,6 @@
 //! What happens in a trace: from its start, one choice after another (`README.md`, Traces).
 
+use super::close::{Close, moment};
 use super::generate::{Draw, value};
 use super::kernel::{Happened, Traced};
 use super::machine::{Halted, Machine};
@@ -110,9 +111,11 @@ pub(super) fn generate<'l>(
     let mut run = TraceRun { lawful_start, ..TraceRun::from(m.seen(), m.now()) };
     let mut compared = law.beside.map(|_| (m.fork(), Chances::at(&mut m, seed)));
     // What a law asks of the time after a trace is asked of a short one too.
-    let steps = u64::from(ctx.cfg.steps);
-    for _ in 0..if law.ahead { rng.below(steps + 1) } else { steps } {
-        match goes(ctx, &mut m, rng, law, compared.as_mut().map(|(_, chances)| chances)) {
+    let most = u64::from(ctx.cfg.steps);
+    let steps = if law.ahead { rng.below(most + 1) } else { most };
+    let mut close = Close::draw(law, i, rng);
+    for _ in 0..steps {
+        match goes(ctx, &mut m, rng, law, close.as_mut(), compared.as_mut().map(|(_, chances)| chances)) {
             Ok(Some((choice, true))) if law.beside.is_some() => run.choices.push((choice, m.steps_made())),
             Ok(Some(_)) => {}
             Ok(None) => break,
@@ -148,7 +151,7 @@ pub(super) fn lead<'l>(ctx: &Ctx<'l>, m: &mut Machine<'l>, rng: &mut Rng, law: &
         if rules.is_empty() {
             break;
         }
-        let event = random_event(ctx, m, rng, &rules, &law.mentions)?;
+        let event = random_event(ctx, m, rng, &rules, &law.mentions, None)?;
         registers(ctx, m, rng, &law.mentions)?;
         drawing(m, rng, |m| {
             m.happens(&event)?;
@@ -188,9 +191,10 @@ fn goes<'l>(
     m: &mut Machine<'l>,
     rng: &mut Rng,
     law: &'l Law,
+    close: Option<&mut Close<'l>>,
     chances: Option<&mut Chances>,
 ) -> Result<Option<(Choice<'l>, bool)>, Diag> {
-    let Some(next) = next(ctx, m, rng, law)? else { return Ok(None) };
+    let Some(next) = next(ctx, m, rng, law, close)? else { return Ok(None) };
     let choice = Choice { next, order: rng.state() };
     let done = drawing(m, rng, |m| match chances {
         Some(chances) => chances.step(m, &choice, law.info.span),
@@ -199,17 +203,19 @@ fn goes<'l>(
     Ok(Some((choice, done.map_err(|h| halt_diag(h, ctx.lir))?)))
 }
 
-/// What happens next; `None` when nothing can.
+/// What happens next, in a `close` trace or in any other; `None` when nothing can.
 pub(super) fn next<'l>(
     ctx: &Ctx<'l>,
     m: &mut Machine<'l>,
     rng: &mut Rng,
     law: &'l Law,
+    close: Option<&mut Close<'l>>,
 ) -> Result<Option<Next<'l>>, Diag> {
     let stopped = |h| halt_diag(h, ctx.lir);
     let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     let ready = m.ready().map_err(stopped)?.len();
-    let rules = owned::callable(ctx.lir, &law.traced, &m.world);
+    let rules = close.as_ref().map_or(&law.traced, |close| &close.rules);
+    let rules = owned::callable(ctx.lir, rules, &m.world).into_owned();
     let view = View {
         calls: !rules.is_empty(),
         ready: count(ready),
@@ -220,39 +226,49 @@ pub(super) fn next<'l>(
     let Some(kind) = choice::draw(rng, &view) else { return Ok(None) };
     Ok(Some(match kind {
         Kind::Call => {
-            let event = random_event(ctx, m, rng, &rules, &law.mentions)?;
+            let event = random_event(ctx, m, rng, &rules, &law.mentions, close)?;
             registers(ctx, m, rng, &law.mentions)?;
             Next::Call(event)
         }
         Kind::Ready(n) => Next::Ready(n),
         Kind::Again(n) => Next::Again(n),
         Kind::Crash => Next::Crash,
-        // Until something is due, which happens alone so that a call may come before the next, or for any length.
-        Kind::Advance => match count(m.due_next().map_err(stopped)?) {
-            due if due > 0 && rng.below(2) == 0 => Next::Due(choice::one_of(rng, due)),
-            _ => Next::Advance(choice::length(rng, &ctx.lir.durations).max(1)),
-        },
+        Kind::Advance => {
+            let goes_near = close.is_some() && rng.chance(3, 4);
+            let near = if goes_near { moment(ctx, m, rng).map_err(stopped)? } else { None };
+            match (near, m.due_next().map_err(stopped)?) {
+                (Some(next), _) => next,
+                // It happens alone, so that a call may come before the next, or time passes for any length.
+                (None, Some((_, due))) if rng.below(2) == 0 => Next::Due(choice::one_of(rng, due)),
+                (None, _) => Next::Advance(choice::length(rng, &ctx.lir.durations).max(1)),
+            }
+        }
     }))
 }
 
 /// A call of one of the rules, each of which can be called in the world as it is ([`owned::callable`]), its arguments
-/// drawn among what the world holds.
+/// drawn among what the world holds; in a `close` trace it is about what this one is about.
 pub(super) fn random_event<'l>(
     ctx: &Ctx<'l>,
     m: &mut Machine<'l>,
     rng: &mut Rng,
     rules: &[RuleId],
     mentions: &'l Mentions,
+    mut close: Option<&mut Close<'l>>,
 ) -> Result<Event<'l>, Diag> {
     let Some(&rule) = rng.pick(rules) else {
         return Err(Diag::new(Severity::Error, "E-GEN", "a trace with no rules"));
     };
     let world = m.seen();
     let mut owned = owned::draw(ctx.lir, rule, &world, rng);
+    if let Some(close) = &mut close {
+        close.looks(&world, rng);
+    }
     let mut draw = Draw::new(rng, Around::world(&world), mentions);
     let mut args = Vec::new();
     for (i, p) in ctx.lir.rule(rule).params.iter().enumerate() {
-        args.push(match owned.remove(&i) {
+        let about = |draw: &mut Draw<'_, 'l>| close.as_ref()?.argument(rule, i, draw);
+        args.push(match owned.remove(&i).or_else(|| about(&mut draw)) {
             Some(v) => v,
             None => value(m, &mut draw, &p.labels, &p.check).map_err(|e| e.into_diag(ctx.lir.rule(rule).info.span))?,
         });

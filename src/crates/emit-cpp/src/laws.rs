@@ -84,8 +84,9 @@ pub fn law(g: &Gen<'_>, l: &Law, gens: &mut Gens<'_, '_>, sees: &mut Sees<'_, '_
         format!(".whole_decides = {}", l.whole_decides),
         format!(".starts_under = {{{}}}", under.join(", ")),
         format!(".has_params = {}", l.others().next().is_some()),
-        format!(".mentions = {}", sees.mentions(&l.mentions)),
     ];
+    parts.extend(crate::things::of(g.lir, l).map(|kinds| format!(".things = {{{kinds}}}")));
+    parts.push(format!(".mentions = {}", sees.mentions(&l.mentions)));
     if l.ahead {
         parts.push(".ahead = true".into());
         parts.extend(l.horizon.map(|d| format!(".longest = {}", int_literal(d).at(2))));
@@ -183,11 +184,18 @@ pub fn drivers(g: &Gen<'_>, gens: &mut Gens<'_, '_>, sees: &mut Sees<'_, '_>) ->
         let owned = Owned::of(g, d);
         let draw = |(i, p): (usize, &Param)| match p.owned {
             Some(_) => format!("rt::Dyn{{own_{i}}}"),
-            None => format!("rt::Dyn{{{}}}", gens.place(&p.labels, &p.check)),
+            None => {
+                let drawn = format!("rt::Dyn{{{}}}", gens.place(&p.labels, &p.check));
+                match crate::things::kind(lir, *r, i) {
+                    Some(kind) => format!("g.about({kind}, [&] {{ return {drawn}; }})"),
+                    None => drawn,
+                }
+            }
         };
         let draws: Vec<String> = d.params.iter().enumerate().map(draw).collect();
+        let looks = if lir.laws.iter().any(|l| !l.things.is_empty()) { "g.looks();\n" } else { "" };
         let mut parts = vec![format!(
-            ".draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {{\n{}return rt::Event{{{id}, {{{}}}}};\n}}",
+            ".draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {{\n{}{looks}return rt::Event{{{id}, {{{}}}}};\n}}",
             owned.drawn(),
             draws.join(", ")
         )];

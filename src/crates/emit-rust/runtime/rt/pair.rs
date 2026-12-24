@@ -2,6 +2,7 @@
 //! a few of its choices left out, changed, or others added between them, drawn as the engine draws them.
 
 use super::Show;
+use super::close::Close;
 use super::law::{Executed, Next, Runs, random_event, step};
 use super::program::Program;
 use super::rng::{Rng, seed_for};
@@ -23,10 +24,16 @@ pub trait Pairs: Program {
     fn ids(&self) -> u64 {
         0
     }
-    /// What happens next in a trace of this law; `None` when nothing can.
-    fn chosen(&mut self, rng: &mut Rng, law: usize) -> Result<Option<Next<Self::Event>>, Note> {
+    /// What happens next in a trace of this law, a `close` one or any other; `None` when nothing can.
+    fn chosen(
+        &mut self,
+        rng: &mut Rng,
+        law: usize,
+        close: Option<&mut Close<Self>>,
+    ) -> Result<Option<Next<Self::Event>>, Note> {
         let law = &Self::laws()[law];
-        Ok(random_event(self, rng, &law.mentions, law.traced)?.map(Next::Call))
+        let rules = Close::rules(close.as_deref(), law);
+        Ok(random_event(self, rng, &law.mentions, &rules, close)?.map(Next::Call))
     }
     /// Does it, and the steps that it is; false when it is not possible here.
     fn happens(&mut self, _rng: &mut Rng, next: &Next<Self::Event>, run: &mut Executed<Self>) -> Result<bool, Note> {
@@ -126,13 +133,20 @@ fn places(rng: &mut Rng, n: usize) -> Vec<Place> {
 }
 
 /// Two runs of up to `steps` choices and a few from where `m` stands, in a world of `seed`.
-pub fn runs<P: Pairs>(m: P, rng: &mut Rng, law: usize, steps: u32, seed: u64) -> Result<Runs<P>, Note> {
+pub fn runs<P: Pairs>(
+    m: P,
+    rng: &mut Rng,
+    law: usize,
+    mut close: Option<Close<P>>,
+    steps: u32,
+    seed: u64,
+) -> Result<Runs<P>, Note> {
     let chances = Chances { seed, made: BTreeMap::new(), numbers: BTreeMap::new(), from: m.ids() / IDS + 1 };
     let mut first = Side::at(m.clone(), law, chances);
     // Each with how many steps there were after it.
     let mut made: Vec<(Choice<P::Event>, usize)> = Vec::new();
     for _ in 0..steps {
-        let next = match first.m.chosen(rng, law) {
+        let next = match first.m.chosen(rng, law, close.as_mut()) {
             Ok(Some(next)) => next,
             Ok(None) => break,
             Err(note) => {
@@ -152,7 +166,7 @@ pub fn runs<P: Pairs>(m: P, rng: &mut Rng, law: usize, steps: u32, seed: u64) ->
     let (mut ends, mut done) = (vec![(0, 0)], 0);
     'run: for (at, place) in places(rng, made.len()).into_iter().enumerate() {
         for _ in 0..place.own {
-            let Some(next) = second.m.chosen(rng, law)? else { continue };
+            let Some(next) = second.m.chosen(rng, law, None)? else { continue };
             if !turn(&mut second, &mut ends, done, Some(Choice { next, order: rng.next_u64() })) {
                 break 'run;
             }
@@ -196,7 +210,7 @@ fn changed<P: Pairs>(
     if args == 0 {
         return Ok(None);
     }
-    let other = random_event(&mut second.m, rng, &P::laws()[second.law].mentions, &[rule])?;
+    let other = random_event(&mut second.m, rng, &P::laws()[second.law].mentions, &[rule], None)?;
     let other = other.map(|other| P::with_argument(event.clone(), other, rng.count(args as u64)));
     Ok(other.map(|event| Choice { next: Next::Call(event), order: *order }))
 }

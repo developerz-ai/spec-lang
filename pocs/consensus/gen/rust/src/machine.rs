@@ -97,6 +97,7 @@ impl Program for Machine {
     type Event = Event;
     type Out = Out;
     type Typed = Typed;
+    type Thing = ();
     type Undo = Undo;
     fn start() -> R<Machine> {
         let world = crate::raft::cluster::start()?.to_owned();

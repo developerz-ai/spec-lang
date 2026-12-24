@@ -373,6 +373,7 @@ fn plain() -> Lir {
         crash: false,
         calls_out: Vec::new(),
         timed: false,
+        things: Vec::new(),
         ahead: false,
         horizon: None,
         mentions: Mentions::default(),

@@ -32,6 +32,7 @@ mod prim;
 mod project;
 mod seen;
 mod stmt;
+mod things;
 mod undo;
 mod value;
 

@@ -2,6 +2,7 @@
 //! `crate::machine::Machine` implements it; the runner, the manifest and every library's runtime take any `P: Program`,
 //! so none of them names a program and each can be tested against a small one written by hand.
 
+use super::close::Close;
 use super::draw::{Draw, Mentions, Seen};
 use super::law::{Executed, Laws, Runs, random_event, step};
 use super::rng::Rng;
@@ -21,6 +22,8 @@ pub trait Program: Clone + Debug + 'static {
     type Out: Clone + Debug + Ord + Show;
     /// The values of each type of which one may be drawn again (`draw.rs`).
     type Typed: Clone + Debug + Default + 'static;
+    /// What the rules are about: a value of a type by which a state is kept and that a traced rule takes (`close.rs`).
+    type Thing: Clone + Debug + PartialEq;
     /// How many sets of labels a place may have: 1 where nothing has one, else 4 (`draw.rs`).
     const SETS: usize = 1;
     /// Whether it has a device (`registers`).
@@ -54,6 +57,10 @@ pub trait Program: Clone + Debug + 'static {
     fn random_world(&mut self, draw: &mut Draw<'_, Self>, whole: bool) -> R<Self::World>;
     /// A call of rule number `rule` with arguments drawn from its parameters' types.
     fn random_event(&mut self, draw: &mut Draw<'_, Self>, rule: usize) -> R<Self::Event>;
+    /// The things of this kind that key a state of the world, a state after the other.
+    fn things(_world: &Self::World, _kind: usize) -> Vec<Self::Thing> {
+        Vec::new()
+    }
     /// What the devices have changed by the time of a drawn call: of each register that can be read, every other time, any
     /// word.
     fn registers(&mut self, _draw: &mut Draw<'_, Self>) -> R<()> {
@@ -105,10 +112,17 @@ pub trait Program: Clone + Debug + 'static {
     fn ahead(&mut self, _law: usize, _steps: usize) -> R<Tail<Self::World>> {
         Ok(Tail { rest: true, ..Tail::default() })
     }
-    /// What happens next in it; false when nothing can.
-    fn next(&mut self, rng: &mut Rng, law: usize, run: &mut Executed<Self>) -> Result<bool, Note> {
+    /// What happens next in it, a `close` one or any other; false when nothing can.
+    fn next(
+        &mut self,
+        rng: &mut Rng,
+        law: usize,
+        close: Option<&mut Close<Self>>,
+        run: &mut Executed<Self>,
+    ) -> Result<bool, Note> {
         let decl = &Self::laws()[law];
-        let Some(event) = random_event(self, rng, &decl.mentions, decl.traced)? else { return Ok(false) };
+        let rules = Close::rules(close.as_deref(), decl);
+        let Some(event) = random_event(self, rng, &decl.mentions, &rules, close)? else { return Ok(false) };
         step(self, event, run)?;
         Ok(true)
     }
@@ -123,9 +137,9 @@ pub type Body<P> = Box<dyn FnOnce(&mut P) -> R<()>>;
 /// beside it, an empty one where the law compares no two.
 pub type LawBody<P> = Box<dyn Fn(&mut P, TraceOf<P>, TraceOf<P>) -> R<bool>>;
 
-/// Two runs that begin where a machine stands, of a law by its number, of so many choices, in a world of that seed
-/// (`pair.rs`).
-pub type Compares<P> = fn(P, &mut Rng, usize, u32, u64) -> Result<Runs<P>, Note>;
+/// Two runs that begin where a machine stands, of a law by its number, the first of them close or not, of so many choices,
+/// in a world of that seed (`pair.rs`).
+pub type Compares<P> = fn(P, &mut Rng, usize, Option<Close<P>>, u32, u64) -> Result<Runs<P>, Note>;
 
 /// The traces of a law, by its number, in which something is planned to go wrong (`faults.rs`).
 pub type Planned<P> = fn(&Laws<'_, P>, usize) -> Vec<Follow<P>>;
@@ -180,6 +194,8 @@ pub struct LawDecl<P: Program> {
     pub compares: Option<Compares<P>>,
     /// Its traces with planned faults, where a task that they lead to calls the outside.
     pub planned: Option<Planned<P>>,
+    /// The kinds of things that its rules are about, by the numbers of [`Program::things`].
+    pub things: &'static [usize],
     /// What the draws of its traces lean on.
     pub mentions: Mentions<P>,
     /// Draws the parameters besides the trace.

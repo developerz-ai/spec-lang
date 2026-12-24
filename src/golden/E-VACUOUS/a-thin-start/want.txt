@@ -8,21 +8,21 @@ lint    ok       0 warnings
     pass    test     full_house                                          example
 test    ok       seed 0; 200 traces of up to 40 calls a law
 4 checks: 4 passed, 0 failed, 0 blocked
-warning[E-VACUOUS]: no call of `begin` was accepted: all 19995 were refused in sampled(1000 traces of up to 40 steps, 500 from lawful worlds)
+warning[E-VACUOUS]: no call of `begin` was accepted: all 19741 were refused in sampled(1000 traces of up to 40 steps, 500 from lawful worlds)
   --> <dir>/main.slg:18:27-18:49  in main.no_show_is_taken_back
    |
 18 | law no_show_is_taken_back(t: Trace[sell | begin]) = //~ E-VACUOUS
    |                           ^^^^^^^^^^^^^^^^^^^^^^
-   = option: start it where the test `full_house` ends: `begin` is let in there (200 of 3951 calls); no trace starts elsewhere then: insert `@given(full_house)` at 18:1
-   = 19995 by `sold.size == 40` else NotFull
+   = option: start it where the test `full_house` ends: `begin` is let in there (165 of 3627 calls); no trace starts elsewhere then: insert `@given(full_house)` at 18:1
+   = 19741 by `sold.size == 40` else NotFull
    = the law was never asked what holds after `begin` did something
    = its traces start as the program begins, after some calls, or in a drawn world, and none of these lets `begin` in
-warning[E-VACUOUS]: no call of `begin` was accepted: all 20135 were refused in sampled(1000 traces of up to 40 steps, 500 from lawful worlds)
+warning[E-VACUOUS]: no call of `begin` was accepted: all 19286 were refused in sampled(1000 traces of up to 40 steps, 500 from lawful worlds)
   --> <dir>/main.slg:22:24-22:46  in main.nobody_ever_begins
    |
 22 | law nobody_ever_begins(t: Trace[sell | begin]) = //~ E-VACUOUS
    |                        ^^^^^^^^^^^^^^^^^^^^^^
    = option: start it where the test `full_house` ends: `begin` is let in there (1 of 19 calls), and the law is false: insert `@given(full_house)` at 22:1
-   = 20135 by `sold.size == 40` else NotFull
+   = 19286 by `sold.size == 40` else NotFull
    = the law was never asked what holds after `begin` did something
    = its traces start as the program begins, after some calls, or in a drawn world, and none of these lets `begin` in

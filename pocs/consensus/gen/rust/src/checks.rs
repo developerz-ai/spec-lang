@@ -610,6 +610,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         compares: None,
         planned: None,
+        things: &[],
         mentions: Mentions {
             ints: &[0, 1, 2, 3, 4, 5, 9, 99],
             consts: crate::seen::law_0,
@@ -629,6 +630,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         compares: None,
         planned: None,
+        things: &[],
         mentions: Mentions {
             ints: &[0, 1, 2, 3, 4, 5, 9, 99],
             consts: crate::seen::law_1,
@@ -648,6 +650,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         compares: None,
         planned: None,
+        things: &[],
         mentions: Mentions {
             ints: &[0, 1, 2, 3, 4, 5, 9, 99],
             consts: crate::seen::law_2,
@@ -667,6 +670,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         compares: None,
         planned: None,
+        things: &[],
         mentions: Mentions {
             ints: &[0, 1, 2, 3, 4, 5, 9, 99],
             consts: crate::seen::law_3,
@@ -686,6 +690,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         compares: None,
         planned: None,
+        things: &[],
         mentions: Mentions {
             ints: &[0, 1, 2, 3, 4, 5, 9, 99],
             consts: crate::seen::law_4,
@@ -705,6 +710,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         compares: None,
         planned: None,
+        things: &[],
         mentions: Mentions {
             ints: &[0, 1, 2, 3, 4, 5, 9, 99],
             consts: crate::seen::law_5,

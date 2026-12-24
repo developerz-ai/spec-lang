@@ -865,7 +865,8 @@ PROGRAM = Spec::Program.new do |p|
       together.laws.typed_backward_stays_together
       together.laws.a_tie_goes_to_the_lower_number
     ],
-    binds_stored: false
+    binds_stored: false,
+    things: [Spec::Thing.new([:desks], [["together.room.edit", 0], ["together.room.undo", 0], ["together.room.redo", 0]])]
   )
   p.law(
     "together.laws.a_change_follows_what_it_speaks_of",
@@ -895,7 +896,8 @@ PROGRAM = Spec::Program.new do |p|
       together.laws.typed_backward_stays_together
       together.laws.a_tie_goes_to_the_lower_number
     ],
-    binds_stored: true
+    binds_stored: true,
+    things: [Spec::Thing.new([:desks], [["together.room.edit", 0], ["together.room.undo", 0], ["together.room.redo", 0]])]
   )
   p.law(
     "together.laws.everybody_has_their_own",
@@ -932,7 +934,8 @@ PROGRAM = Spec::Program.new do |p|
       together.laws.typed_backward_stays_together
       together.laws.a_tie_goes_to_the_lower_number
     ],
-    binds_stored: true
+    binds_stored: true,
+    things: [Spec::Thing.new([:desks], [["together.room.edit", 0], ["together.room.undo", 0], ["together.room.redo", 0], ["together.room.bring", 0], ["together.room.bring_again", 0], ["together.room.bring_all", 0]])]
   )
   p.law(
     "together.laws.a_desk_is_what_its_person_did",
@@ -969,7 +972,8 @@ PROGRAM = Spec::Program.new do |p|
       together.laws.typed_backward_stays_together
       together.laws.a_tie_goes_to_the_lower_number
     ],
-    binds_stored: true
+    binds_stored: true,
+    things: [Spec::Thing.new([:desks], [["together.room.edit", 0], ["together.room.undo", 0], ["together.room.redo", 0], ["together.room.bring", 0], ["together.room.bring_again", 0], ["together.room.bring_all", 0]])]
   )
   p.law(
     "together.laws.a_text_holds_what_its_changes_say",
@@ -1006,7 +1010,8 @@ PROGRAM = Spec::Program.new do |p|
       together.laws.typed_backward_stays_together
       together.laws.a_tie_goes_to_the_lower_number
     ],
-    binds_stored: true
+    binds_stored: true,
+    things: [Spec::Thing.new([:desks], [["together.room.edit", 0], ["together.room.undo", 0], ["together.room.redo", 0], ["together.room.bring", 0], ["together.room.bring_again", 0], ["together.room.bring_all", 0]])]
   )
   p.law(
     "together.laws.same_changes_same_text",
@@ -1043,7 +1048,8 @@ PROGRAM = Spec::Program.new do |p|
       together.laws.typed_backward_stays_together
       together.laws.a_tie_goes_to_the_lower_number
     ],
-    binds_stored: true
+    binds_stored: true,
+    things: [Spec::Thing.new([:desks], [["together.room.edit", 0], ["together.room.undo", 0], ["together.room.redo", 0], ["together.room.bring", 0], ["together.room.bring_again", 0], ["together.room.bring_all", 0]])]
   )
   p.law(
     "together.laws.one_order_for_all",
@@ -1080,7 +1086,8 @@ PROGRAM = Spec::Program.new do |p|
       together.laws.typed_backward_stays_together
       together.laws.a_tie_goes_to_the_lower_number
     ],
-    binds_stored: true
+    binds_stored: true,
+    things: [Spec::Thing.new([:desks], [["together.room.edit", 0], ["together.room.undo", 0], ["together.room.redo", 0], ["together.room.bring", 0], ["together.room.bring_again", 0], ["together.room.bring_all", 0]])]
   )
   p.law(
     "together.laws.twice_is_once",
@@ -1110,7 +1117,8 @@ PROGRAM = Spec::Program.new do |p|
       together.laws.typed_backward_stays_together
       together.laws.a_tie_goes_to_the_lower_number
     ],
-    binds_stored: false
+    binds_stored: false,
+    things: [Spec::Thing.new([:desks], [["together.room.bring_again", 0]])]
   )
   p.law(
     "together.laws.what_comes_is_kept",
@@ -1140,7 +1148,8 @@ PROGRAM = Spec::Program.new do |p|
       together.laws.typed_backward_stays_together
       together.laws.a_tie_goes_to_the_lower_number
     ],
-    binds_stored: false
+    binds_stored: false,
+    things: [Spec::Thing.new([:desks], [["together.room.bring", 0], ["together.room.bring_all", 0]])]
   )
   p.law(
     "together.laws.nothing_comes_from_nothing",
@@ -1170,7 +1179,8 @@ PROGRAM = Spec::Program.new do |p|
       together.laws.typed_backward_stays_together
       together.laws.a_tie_goes_to_the_lower_number
     ],
-    binds_stored: false
+    binds_stored: false,
+    things: [Spec::Thing.new([:desks], [["together.room.bring", 0], ["together.room.bring_again", 0]])]
   )
   p.law(
     "together.laws.nothing_waits_for_ever",
@@ -1207,7 +1217,8 @@ PROGRAM = Spec::Program.new do |p|
       together.laws.typed_backward_stays_together
       together.laws.a_tie_goes_to_the_lower_number
     ],
-    binds_stored: true
+    binds_stored: true,
+    things: [Spec::Thing.new([:desks], [["together.room.edit", 0], ["together.room.undo", 0], ["together.room.redo", 0], ["together.room.bring", 0], ["together.room.bring_again", 0], ["together.room.bring_all", 0]])]
   )
   p.law(
     "together.laws.an_edit_does_what_it_says",
@@ -1237,7 +1248,8 @@ PROGRAM = Spec::Program.new do |p|
       together.laws.typed_backward_stays_together
       together.laws.a_tie_goes_to_the_lower_number
     ],
-    binds_stored: false
+    binds_stored: false,
+    things: [Spec::Thing.new([:desks], [["together.room.edit", 0]])]
   )
   p.law(
     "together.laws.nothing_typed_is_lost",
@@ -1274,7 +1286,8 @@ PROGRAM = Spec::Program.new do |p|
       together.laws.typed_backward_stays_together
       together.laws.a_tie_goes_to_the_lower_number
     ],
-    binds_stored: true
+    binds_stored: true,
+    things: [Spec::Thing.new([:desks], [["together.room.edit", 0], ["together.room.undo", 0], ["together.room.redo", 0], ["together.room.bring", 0], ["together.room.bring_again", 0], ["together.room.bring_all", 0]])]
   )
   p.law(
     "together.laws.undo_leaves_the_others_alone",
@@ -1311,7 +1324,8 @@ PROGRAM = Spec::Program.new do |p|
       together.laws.typed_backward_stays_together
       together.laws.a_tie_goes_to_the_lower_number
     ],
-    binds_stored: false
+    binds_stored: false,
+    things: [Spec::Thing.new([:desks], [["together.room.edit", 0], ["together.room.undo", 0], ["together.room.redo", 0], ["together.room.bring", 0], ["together.room.bring_again", 0], ["together.room.bring_all", 0]])]
   )
   p.law(
     "together.laws.typed_onward_stays_together",
@@ -1348,7 +1362,8 @@ PROGRAM = Spec::Program.new do |p|
       together.laws.typed_backward_stays_together
       together.laws.a_tie_goes_to_the_lower_number
     ],
-    binds_stored: true
+    binds_stored: true,
+    things: [Spec::Thing.new([:desks], [["together.room.edit", 0], ["together.room.undo", 0], ["together.room.redo", 0], ["together.room.bring", 0], ["together.room.bring_again", 0], ["together.room.bring_all", 0]])]
   )
   p.law(
     "together.laws.typed_backward_stays_together",
@@ -1385,7 +1400,8 @@ PROGRAM = Spec::Program.new do |p|
       together.laws.typed_backward_stays_together
       together.laws.a_tie_goes_to_the_lower_number
     ],
-    binds_stored: true
+    binds_stored: true,
+    things: [Spec::Thing.new([:desks], [["together.room.edit", 0], ["together.room.undo", 0], ["together.room.redo", 0], ["together.room.bring", 0], ["together.room.bring_again", 0], ["together.room.bring_all", 0]])]
   )
   p.law(
     "together.laws.a_tie_goes_to_the_lower_number",
@@ -1422,7 +1438,8 @@ PROGRAM = Spec::Program.new do |p|
       together.laws.typed_backward_stays_together
       together.laws.a_tie_goes_to_the_lower_number
     ],
-    binds_stored: true
+    binds_stored: true,
+    things: [Spec::Thing.new([:desks], [["together.room.edit", 0], ["together.room.undo", 0], ["together.room.redo", 0], ["together.room.bring", 0], ["together.room.bring_again", 0], ["together.room.bring_all", 0]])]
   )
   p.handler(
     "cli.out",

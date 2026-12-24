@@ -5,6 +5,7 @@
 
 pub mod app;
 pub mod budget;
+pub mod close;
 pub mod data;
 pub mod digest;
 pub mod draw;

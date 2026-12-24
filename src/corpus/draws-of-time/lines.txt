@@ -119,62 +119,59 @@ other = 250ms
 wait = 1213327692840ns
 n = 1037795119571
 # draws.of_what_is_planned, trace 2
-draws.plan(1h, wait: 507ns, n: -6) -> Ok(())
-draws.plan(57ns, wait: 0s, n: 0) -> Ok(())
-draws.plan(1h, wait: 507ns, n: 0) -> Ok(())
-draws.plan(1h, wait: 507ns, n: 488) -> Ok(())
-draws.next = 1h
-draws.waits = [0s, 1h, 507ns, 507ns, 0s, 507ns, 507ns]
-draws.tries = 488
-other = 250ms
-wait = 0s
-n = 488
-other = 3600000000001ns
-wait = 507ns
-n = -6
-other = 8s
-wait = 1ns
-n = -192
-other = 12us
-wait = 0s
-n = 92
+draws.plan(51ns, wait: 0s, n: 18446744073709551617) -> Ok(())
+draws.plan(0s, wait: 1h, n: -4) -> Ok(())
+draws.plan(0s, wait: 1h, n: -4) -> Ok(())
+draws.plan(0s, wait: 507ns, n: -4) -> Ok(())
+draws.next = 0s
+draws.waits = [0s, 1h, 507ns, 0s, 1h, 1h, 507ns]
+draws.tries = -4
+other = 51ns
+wait = 1117264596273ns
+n = 18446744073709551617
 other = 0s
-wait = 507ns
-n = 0
-other = 1h
-wait = 3599999999999ns
-n = 488
+wait = 1ns
+n = -6
 other = 3599999999999ns
+wait = 507ns
+n = -4
+other = 1ns
+wait = 1614414535376ns
+n = 1
+other = 24us
 wait = 0s
+n = -6
+other = 1h
+wait = 507ns
+n = -4
+other = 3599999999999ns
+wait = 1h
 n = -10
 other = 0s
-wait = 507ns
+wait = 1h
 n = 0
 # draws.of_what_is_planned, trace 3
-draws.plan(0s, wait: 2205990398843ns, n: 1) -> Ok(())
-draws.plan(14d, wait: 1ns, n: 1) -> Ok(())
-draws.plan(3600000000001ns, wait: 2205990398843ns, n: 1) -> Ok(())
-draws.plan(0s, wait: 7065894ns, n: -2) -> Ok(())
-draws.next = 0s
-draws.waits = [7065894ns, 2205990398843ns, 1ns, 2205990398843ns, 7065894ns]
-draws.tries = -2
-other = 2us
-wait = 832718290951ns
-n = -10
-other = 14d
-wait = 0s
-n = 1
+draws.plan(3600000000001ns, wait: 3873470ns, n: 18446744073709551616) -> Ok(())
+draws.plan(50ns, wait: 3873470ns, n: 8) -> Ok(())
+draws.plan(54d, wait: 6750ms, n: 1) -> Ok(())
+draws.plan(-146456751007963559ns, wait: 3873470ns, n: 54) -> Ok(())
+draws.next = -146456751007963559ns
+draws.waits = [7065894ns, 3873470ns, 3873470ns, 6750ms, 3873470ns]
+draws.tries = 54
 other = 3600000000001ns
-wait = 3599999999999ns
-n = 0
-other = 250000001ns
+wait = 3873470ns
+n = 18446744073709551616
+other = 30110798660230ns
+wait = 2464446698636ns
+n = 6
+other = 1ns
 wait = 7065894ns
-n = 1
-other = 3600000000001ns
-wait = 0s
+n = 2
+other = 50us
+wait = 2055123239178ns
 n = 10
 other = 0s
-wait = 7065894ns
+wait = 3873470ns
 n = 0
 other = -42h
 wait = 1h
@@ -182,3 +179,6 @@ n = 1
 other = 3600000000001ns
 wait = 1ns
 n = 1
+other = 0s
+wait = 1099407450945ns
+n = -48430400430779565

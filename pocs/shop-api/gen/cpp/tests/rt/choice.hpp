@@ -56,9 +56,10 @@ struct Passing {
 // One of the calls that lead to the start of a trace, and some of what it causes.
 void lead(Waiting& ctx, Rng& rng, const Event& event);
 // What happens next in a trace, a call only where one `can` be made, which is still to be drawn; `lengths` are all that
-// the program names, ascending. Empty when nothing can happen.
+// the program names, ascending; `kept` gives those that the world holds, in a close trace alone. Empty when nothing can
+// happen.
 std::optional<Choice> draw_choice(Waiting& ctx, Rng& rng, const Passing& passing, const std::vector<Time>& lengths,
-                                  bool can_call);
+                                  bool can_call, const std::function<std::vector<Int>()>& kept);
 // It happens, in the orders of `ctx`; `crash` is the call that a crash is. False when there is no such thing here.
 bool happens(Waiting& ctx, const Choice& choice, const std::optional<int>& crash);
 
@@ -125,13 +126,29 @@ class WaitingSuite : public Base {
     m.forget();
   }
 
-  std::optional<Choice> next(Machine& m, Rng& rng, std::size_t law) override {
+  std::optional<Choice> next(Machine& m, Rng& rng, std::size_t law, Close* close) override {
     const typename Base::LawDef& def = this->laws[law];
-    const bool can_call = !this->callable(m.world, def.traced).empty();
-    std::optional<Choice> choice = draw_choice(m, rng, passing[law], lengths, can_call);
+    const std::vector<int>& rules = close != nullptr ? close->rules() : def.traced;
+    const bool can_call = !this->callable(m.world, rules).empty();
+    std::function<std::vector<Int>()> kept;
+    if (close != nullptr)
+      kept = [&] {
+        return times(m.world);
+      };
+    std::optional<Choice> choice = draw_choice(m, rng, passing[law], lengths, can_call, kept);
     if (choice && choice->kind == Choice::Kind::call)
-      choice->event = this->random_event(m, rng, def, def.traced).value();
+      choice->event = this->random_event(m, rng, def, rules, close).value();
     return choice;
+  }
+  // The lengths of time that a world holds, as a place without a label knows them.
+  std::vector<Int> times([[maybe_unused]] const World& world) const {
+    typename Base::SightsT there;
+    there.see([&](typename Base::SeenT& seen) { this->see_world(world, seen); });
+    if constexpr (requires { there.from(0).of.lengths; }) {
+      return there.from(0).of.lengths;
+    } else {
+      return {};
+    }
   }
   bool does(Machine& m, Walk&, const Choice& choice, Rng& rng) override {
     const Drawing drawing{m, rng};

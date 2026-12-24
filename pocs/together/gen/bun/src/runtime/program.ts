@@ -55,7 +55,15 @@ export interface LawInfo<W> {
   };
   /** It asks what comes after its trace, no later than `horizon` after the last step when that is there. */
   readonly ahead?: { readonly horizon?: bigint };
+  /** What its rules are about, by the types of their parameters that key a state. */
+  readonly things?: readonly Thing<W>[];
   readonly body: (w: W, args: readonly unknown[]) => boolean;
+}
+
+/** Things of one type: the states they key, and where a rule is given one, by the number of the parameter. */
+export interface Thing<W> {
+  readonly states: readonly string[];
+  readonly params: readonly (readonly [RuleInfo<W>, number])[];
 }
 
 /** A `foreign` declaration: a call a library's runtime performs. */

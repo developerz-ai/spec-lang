@@ -70,6 +70,12 @@ fn so_do_those_of_ids() {
 }
 
 #[test]
+fn so_do_those_of_close_traces() {
+    agree(drawn!("draws-of-close-traces"), 1);
+    agree(drawn!("draws-of-close-traces"), 4);
+}
+
+#[test]
 fn so_do_those_that_start_from_a_given() {
     agree(drawn!("draws-from-a-given"), 1);
     agree(drawn!("draws-from-a-given"), 4);

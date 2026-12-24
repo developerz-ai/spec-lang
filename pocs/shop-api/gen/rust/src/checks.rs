@@ -347,6 +347,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         compares: None,
         planned: None,
+        things: &[0],
         mentions: Mentions {
             ints: &[0, 1, 10, 99, 1000],
             times: &[900000000000_i128],
@@ -368,6 +369,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         compares: None,
         planned: None,
+        things: &[0],
         mentions: Mentions {
             ints: &[0, 1, 10, 99, 1000],
             times: &[900000000000_i128],
@@ -389,6 +391,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         compares: None,
         planned: None,
+        things: &[0],
         mentions: Mentions {
             ints: &[0, 1, 2, 3, 5, 9, 10, 99],
             times: &[60000000000_i128, 900000000000_i128],
@@ -411,6 +414,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         compares: None,
         planned: None,
+        things: &[0],
         mentions: Mentions {
             ints: &[0, 1, 2, 3, 5, 10, 99],
             times: &[60000000000_i128, 900000000000_i128],
@@ -433,6 +437,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         compares: None,
         planned: None,
+        things: &[0],
         mentions: Mentions {
             ints: &[0, 1, 2, 3, 5, 10, 99],
             times: &[60000000000_i128, 900000000000_i128],
@@ -455,6 +460,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         compares: None,
         planned: None,
+        things: &[0],
         mentions: Mentions {
             ints: &[0, 1, 2, 3, 5, 10, 99],
             times: &[60000000000_i128, 900000000000_i128],
@@ -477,6 +483,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         compares: None,
         planned: None,
+        things: &[0],
         mentions: Mentions {
             ints: &[0, 1, 2, 3, 5, 10, 99],
             times: &[900000000000_i128],
@@ -506,6 +513,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         compares: None,
         planned: None,
+        things: &[0],
         mentions: Mentions {
             ints: &[0, 1, 2, 3, 5, 10, 99],
             times: &[60000000000_i128, 900000000000_i128],

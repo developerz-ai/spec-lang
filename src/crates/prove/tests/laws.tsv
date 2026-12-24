@@ -46,6 +46,9 @@ draws-of-a-seed/draws.of_every_rule	proven by induction
 draws-of-a-seed/draws.of_a_box	unknown
 draws-of-a-seed/draws.never_above_ninety	proven by induction
 draws-of-a-seed/draws.each_box_under_its_number	proven by induction
+draws-of-close-traces/draws.nobody_holds_what_is_out	unknown
+draws-of-close-traces/draws.who_gives_back_had_it	proven by steps
+draws-of-close-traces/draws.a_member_stays	proven by steps
 draws-of-constants/shelf.of_an_alias	proven by values
 draws-of-constants/shelf.of_a_claim	proven by values
 draws-of-constants/shelf.of_a_record	proven by values

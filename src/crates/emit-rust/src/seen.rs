@@ -44,7 +44,7 @@ fn holds_any(cx: &Cx<'_>, d: &DTy, kept: &[(DTy, String)], open: &mut Vec<DTy>) 
         return true;
     }
     if let Some(n) = Number::of(d) {
-        return n == Number::Whole || n.is_drawn(cx);
+        return n == Number::Whole || n.is_kept(cx);
     }
     match d {
         DTy::Text => true,
@@ -76,8 +76,8 @@ fn body(cx: &mut Cx<'_>, d: &DTy) -> String {
     if let Some((_, field)) = kept(cx).iter().find(|(k, _)| k == d) {
         out.push(format!("seen.of.{field}.push({own});"));
     }
-    // One whose kind nothing draws is only kept for its own type.
-    let number = Number::of(d).filter(|n| *n == Number::Whole || n.is_drawn(cx));
+    // One on whose kind nothing leans is only kept for its own type.
+    let number = Number::of(d).filter(|n| *n == Number::Whole || n.is_kept(cx));
     match d {
         _ if number.is_some() => out.extend(number.map(|n| n.keep(d, "v", true, "seen", cx))),
         DTy::Text => out.push("seen.texts.push(v.to_owned());".into()),
@@ -252,7 +252,7 @@ pub fn file(cx: &mut Cx<'_>) -> String {
         (Number::Amount(None), "Every decimal and every amount of money."),
         (Number::Float, "Every `Float` with an end."),
     ];
-    for (n, says) in numbers.into_iter().filter(|(n, _)| n.is_drawn(cx)) {
+    for (n, says) in numbers.into_iter().filter(|(n, _)| n.is_kept(cx)) {
         if let (list, Some(t)) = n.list() {
             let t = if t == "Int" { t.to_string() } else { cx.runtime_type(t) };
             fields.push(format!("\n/// {says}\npub {list}: Vec<{t}>,"));

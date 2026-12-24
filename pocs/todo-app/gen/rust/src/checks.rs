@@ -487,6 +487,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         compares: None,
         planned: None,
+        things: &[0],
         mentions: Mentions {
             ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
             texts: &[
@@ -524,6 +525,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         compares: None,
         planned: None,
+        things: &[],
         mentions: Mentions {
             ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
             texts: &[
@@ -561,6 +563,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: true,
         compares: None,
         planned: None,
+        things: &[0],
         mentions: Mentions {
             ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
             texts: &[
@@ -598,6 +601,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         compares: None,
         planned: None,
+        things: &[0],
         mentions: Mentions {
             ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
             texts: &[
@@ -635,6 +639,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         compares: None,
         planned: None,
+        things: &[],
         mentions: Mentions {
             ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
             texts: &[
@@ -672,6 +677,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         compares: None,
         planned: None,
+        things: &[0],
         mentions: Mentions {
             ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
             texts: &[
@@ -709,6 +715,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         compares: None,
         planned: None,
+        things: &[0],
         mentions: Mentions {
             ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
             texts: &[

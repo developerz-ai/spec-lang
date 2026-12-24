@@ -265,11 +265,18 @@ impl Machine {
     }
 }
 
+/// What a call of a rule is about: a value by which a state is kept.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Thing {
+    Of0(Id),
+}
+
 impl Program for Machine {
     type World = World;
     type Event = Event;
     type Out = Out;
     type Typed = Typed;
+    type Thing = Thing;
     type Undo = Undo;
     const SETS: usize = 4;
     fn start() -> R<Machine> {
@@ -482,8 +489,12 @@ impl Program for Machine {
         let m = self;
         match rule {
             0 => {
+                draw.looks(&m.world);
                 Ok(Event::OrderAdd {
-                    owner: crate::draw::id_user(m, draw)?,
+                    owner: match draw.about(0) {
+                        Some(Thing::Of0(v)) => v,
+                        _ => crate::draw::id_user(m, draw)?,
+                    },
                     lines: crate::draw::list_line(m, draw)?,
                     total: crate::draw::decimal_2_with_unit(m, draw)?,
                     until: crate::draw::time(m, draw)?,
@@ -497,11 +508,13 @@ impl Program for Machine {
                 })
             }
             1 => {
+                draw.looks(&m.world);
                 Ok(Event::Invite {
                     money: crate::draw::decimal_2_with_unit_where3(m, draw)?,
                 })
             }
             2 => {
+                draw.looks(&m.world);
                 Ok(Event::Supply {
                     sku: crate::draw::sku(m, draw)?,
                     name: crate::draw::text_of_1_to_80(m, draw)?,
@@ -510,8 +523,12 @@ impl Program for Machine {
                 })
             }
             3 => {
+                draw.looks(&m.world);
                 Ok(Event::Place {
-                    by: crate::draw::id_user(m, draw)?,
+                    by: match draw.about(0) {
+                        Some(Thing::Of0(v)) => v,
+                        _ => crate::draw::id_user(m, draw)?,
+                    },
                     lines: crate::draw::list_line_where5(m, draw)?,
                     note: {
                         let around = draw.go_under(1);
@@ -522,20 +539,32 @@ impl Program for Machine {
                 })
             }
             4 => {
+                draw.looks(&m.world);
                 Ok(Event::Pay {
-                    by: crate::draw::id_user(m, draw)?,
+                    by: match draw.about(0) {
+                        Some(Thing::Of0(v)) => v,
+                        _ => crate::draw::id_user(m, draw)?,
+                    },
                     id: crate::draw::id_order(m, draw)?,
                 })
             }
             5 => {
+                draw.looks(&m.world);
                 Ok(Event::Cancel {
-                    by: crate::draw::id_user(m, draw)?,
+                    by: match draw.about(0) {
+                        Some(Thing::Of0(v)) => v,
+                        _ => crate::draw::id_user(m, draw)?,
+                    },
                     id: crate::draw::id_order(m, draw)?,
                 })
             }
             8 => {
+                draw.looks(&m.world);
                 Ok(Event::Remark {
-                    by: crate::draw::id_user(m, draw)?,
+                    by: match draw.about(0) {
+                        Some(Thing::Of0(v)) => v,
+                        _ => crate::draw::id_user(m, draw)?,
+                    },
                     id: crate::draw::id_order(m, draw)?,
                     note: {
                         let around = draw.go_under(1);
@@ -612,6 +641,12 @@ impl Program for Machine {
             },
         )
     }
+    fn things(world: &World, kind: usize) -> Vec<Thing> {
+        match kind {
+            0 => world.cards.keys().cloned().map(Thing::Of0).collect(),
+            _ => Vec::new(),
+        }
+    }
     fn prepare(&mut self, seed: u64, trace: Option<u64>) {
         self.between.base = seed;
         if let Some(seed) = trace {
@@ -637,9 +672,10 @@ impl Program for Machine {
         &mut self,
         rng: &mut rt::rng::Rng,
         law: usize,
+        close: Option<&mut rt::close::Close<Machine>>,
         run: &mut rt::law::Executed<Machine>,
     ) -> Result<bool, rt::runner::Note> {
-        rt::choice::next(self, rng, law, run)
+        rt::choice::next(self, rng, law, close, run)
     }
     fn clock(&self) -> Int {
         self.kernel.now.0

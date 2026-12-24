@@ -75,9 +75,10 @@ class PairSuite : public Base {
     Chances chances{seed_for(this->config_.seed, def.name + "#world", i), made(one.machine) / kIds + 1, {}};
     std::vector<Made> first;
     {
+      std::optional<Close> close = Close::draw(rng, def.traced, def.things, i);
       const auto watched = this->watching(one.machine, one.walk, law);
       for (std::uint64_t step = 0; step < this->config_.steps && !one.walk.stopped; ++step) {
-        std::optional<Choice> choice = drawn(one, rng, law);
+        std::optional<Choice> choice = drawn(one, rng, law, close ? &*close : nullptr);
         if (!choice) break;
         choice->order = rng.state();
         if (make(one, chances, *choice, rng)) first.push_back({*std::move(choice), one.walk.steps.size()});
@@ -114,9 +115,9 @@ class PairSuite : public Base {
   };
 
   // What happens next on one side; empty when nothing can, or when drawing it stopped the run.
-  std::optional<Choice> drawn(Side& side, Rng& rng, std::size_t law) {
+  std::optional<Choice> drawn(Side& side, Rng& rng, std::size_t law, Close* close) {
     try {
-      return this->next(side.machine, rng, law);
+      return this->next(side.machine, rng, law, close);
     } catch (...) {
       side.walk.stopped = current_diag();
       return std::nullopt;
@@ -139,7 +140,7 @@ class PairSuite : public Base {
     const std::vector<Turn> all = turns(rng, first.size());
     for (std::size_t at = 0; at < all.size(); ++at) {
       for (std::uint64_t own = all[at].own; own > 0; --own) {
-        std::optional<Choice> choice = drawn(two, rng, law);
+        std::optional<Choice> choice = drawn(two, rng, law, nullptr);
         if (two.walk.stopped) return ends;
         if (!choice) continue;
         choice->order = rng.next();

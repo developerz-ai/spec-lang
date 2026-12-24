@@ -6,12 +6,18 @@ use crate::manifest::{KindUse, Manifest, Named, Note, NoteArg, NoteValue};
 use crate::node::*;
 use crate::program::*;
 use crate::ty::{DTy, GenericArg, LTy};
-use spec_lang_ir::{Backoff, Brand, Level, Listener, Mentions, Open, Over, RowOp, RowOps, Who, dim_text};
+use spec_lang_ir::laws::Thing;
+use spec_lang_ir::{Backoff, Brand, Level, Listener, Mentions, Open, Over, RowOp, RowOps, RuleId, Who, dim_text};
 use spec_lang_wire::{Json, Object};
 use spec_lang_world::{Automaton, Fitting};
 
 fn arr<T, J: Into<Json>>(xs: &[T], f: impl Fn(&T) -> J) -> Json {
     xs.iter().map(f).collect()
+}
+
+fn thing(t: &Thing) -> Object {
+    let param = |(r, i): &(RuleId, usize)| Object::new().set("rule", r.0).set_opt("param", i128::try_from(*i).ok());
+    Object::new().set("states", arr(&t.states, |s| s.0)).set("params", arr(&t.params, param))
 }
 
 fn mentions(m: &Mentions) -> Object {
@@ -861,6 +867,7 @@ pub fn program(lir: &Lir) -> Object {
                     .set_opt("crash", l.crash.then_some(true))
                     .set_opt("calls_out", some(&l.calls_out, |r| r.0))
                     .set_opt("timed", l.timed.then_some(true))
+                    .set_opt("things", some(&l.things, thing))
                     .set_opt("horizon", l.horizon)
                     .set_opt("ahead", l.ahead.then_some(true))
                     .set("mentions", mentions(&l.mentions))

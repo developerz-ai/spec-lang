@@ -1282,7 +1282,8 @@ PROGRAM = Spec::Program.new do |p|
     ],
     whole_decides: true,
     starts_under: %w[sheet.laws.readers_and_history_fit_the_cells sheet.laws.worth_what_it_should_be],
-    binds_stored: true
+    binds_stored: true,
+    things: [Spec::Thing.new([:cells, :values], [["sheet.book.put", 0]])]
   )
   p.law(
     "sheet.laws.worth_what_it_should_be",
@@ -1319,7 +1320,8 @@ PROGRAM = Spec::Program.new do |p|
     ],
     whole_decides: true,
     starts_under: %w[sheet.laws.readers_and_history_fit_the_cells sheet.laws.worth_what_it_should_be],
-    binds_stored: true
+    binds_stored: true,
+    things: [Spec::Thing.new([:cells, :values], [["sheet.book.put", 0]])]
   )
   p.law(
     "sheet.laws.the_history_is_what_was",

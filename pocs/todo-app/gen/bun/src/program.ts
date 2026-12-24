@@ -234,6 +234,17 @@ export const todoLawsNumbersBelowNextLaw: rt.LawInfo<World> = {
   startsUnder: ["todo.laws.numbers_below_next", "todo.laws.stored_under_its_number"],
   bindsStored: true,
   body: (_w, a) => laws.numbersBelowNext(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["tasks"],
+      params: [
+        [todoBoardDoneRule, 0],
+        [todoBoardReopenRule, 0],
+        [todoBoardRenameRule, 0],
+        [todoBoardRemoveRule, 0],
+      ],
+    },
+  ],
 };
 
 export const todoLawsNextOnlyGrowsLaw: rt.LawInfo<World> = {
@@ -279,6 +290,17 @@ export const todoLawsOthersUntouchedLaw: rt.LawInfo<World> = {
   startsUnder: ["todo.laws.numbers_below_next", "todo.laws.stored_under_its_number"],
   bindsStored: false,
   body: (_w, a) => laws.othersUntouched(a[0] as rt.Trace<WorldValue>, a[1] as bigint),
+  things: [
+    {
+      states: ["tasks"],
+      params: [
+        [todoBoardDoneRule, 0],
+        [todoBoardReopenRule, 0],
+        [todoBoardRenameRule, 0],
+        [todoBoardRemoveRule, 0],
+      ],
+    },
+  ],
 };
 
 export const todoLawsClearKeepsEveryOpenTaskLaw: rt.LawInfo<World> = {
@@ -307,6 +329,17 @@ export const todoLawsClearKeepsEveryOpenTaskLaw: rt.LawInfo<World> = {
   startsUnder: ["todo.laws.numbers_below_next", "todo.laws.stored_under_its_number"],
   bindsStored: false,
   body: (_w, a) => laws.clearKeepsEveryOpenTask(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["tasks"],
+      params: [
+        [todoBoardDoneRule, 0],
+        [todoBoardReopenRule, 0],
+        [todoBoardRenameRule, 0],
+        [todoBoardRemoveRule, 0],
+      ],
+    },
+  ],
 };
 
 export const todoLawsReadsChangeNothingLaw: rt.LawInfo<World> = {
@@ -356,6 +389,17 @@ export const todoLawsRefusalChangesNothingLaw: rt.LawInfo<World> = {
   startsUnder: ["todo.laws.numbers_below_next", "todo.laws.stored_under_its_number"],
   bindsStored: false,
   body: (_w, a) => laws.refusalChangesNothing(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["tasks"],
+      params: [
+        [todoBoardDoneRule, 0],
+        [todoBoardReopenRule, 0],
+        [todoBoardRenameRule, 0],
+        [todoBoardRemoveRule, 0],
+      ],
+    },
+  ],
 };
 
 export const todoLawsStoredUnderItsNumberLaw: rt.LawInfo<World> = {
@@ -384,6 +428,17 @@ export const todoLawsStoredUnderItsNumberLaw: rt.LawInfo<World> = {
   startsUnder: ["todo.laws.numbers_below_next", "todo.laws.stored_under_its_number"],
   bindsStored: true,
   body: (_w, a) => laws.storedUnderItsNumber(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["tasks"],
+      params: [
+        [todoBoardDoneRule, 0],
+        [todoBoardReopenRule, 0],
+        [todoBoardRenameRule, 0],
+        [todoBoardRemoveRule, 0],
+      ],
+    },
+  ],
 };
 
 /** The program as data. */

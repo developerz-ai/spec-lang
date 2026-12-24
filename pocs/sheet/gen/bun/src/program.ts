@@ -1851,6 +1851,7 @@ export const sheetLawsReadersAndHistoryFitTheCellsLaw: rt.LawInfo<World> = {
   startsUnder: ["sheet.laws.readers_and_history_fit_the_cells", "sheet.laws.worth_what_it_should_be"],
   bindsStored: true,
   body: (_w, a) => laws.readersAndHistoryFitTheCells(a[0] as rt.Trace<WorldValue>),
+  things: [{ states: ["cells", "values"], params: [[sheetBookPutRule, 0]] }],
 };
 
 export const sheetLawsWorthWhatItShouldBeLaw: rt.LawInfo<World> = {
@@ -1889,6 +1890,7 @@ export const sheetLawsWorthWhatItShouldBeLaw: rt.LawInfo<World> = {
   startsUnder: ["sheet.laws.readers_and_history_fit_the_cells", "sheet.laws.worth_what_it_should_be"],
   bindsStored: true,
   body: (_w, a) => laws.worthWhatItShouldBe(a[0] as rt.Trace<WorldValue>),
+  things: [{ states: ["cells", "values"], params: [[sheetBookPutRule, 0]] }],
 };
 
 export const sheetLawsTheHistoryIsWhatWasLaw: rt.LawInfo<World> = {

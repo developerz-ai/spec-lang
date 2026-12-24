@@ -18,14 +18,15 @@ module Spec
       end
 
       # The owned ones first, no value twice, then the others.
-      def random_args(machine, rule)
+      def random_args(machine, rule, close)
         left = ledgers(machine, rule)
         taken = rule.params.map do |param|
           all = left[param.owned]
           all.delete_at(@rng.below(all.size)) if all
         end
+        close&.looks(machine.world, @rng)
         generator = Generator.new(@rng, @mentions, in_reach(machine.world))
-        rule.params.zip(taken).map { |param, value| param.owned ? value : generator.draw(param.type, param.labels) }
+        rule.params.each_with_index.map { |param, i| param.owned ? taken[i] : random_arg(generator, rule, i, close) }
       end
 
       # Nothing is made of a call of another run that hands on what nobody owns in this one.

@@ -283,10 +283,12 @@ impl Number {
         }
     }
 
-    /// Whether the generators draw one that leans on those of this kind.
-    pub fn is_drawn(self, cx: &Cx<'_>) -> bool {
+    /// Whether those of this kind are kept once seen: the generators draw one that leans on them, or time does, which goes
+    /// near the moments that a world keeps (`rt::choice`).
+    pub fn is_kept(self, cx: &Cx<'_>) -> bool {
         let list = |n: Number| n.list().0;
-        cx.gens.items.iter().any(|(d, _)| Number::of(d).is_some_and(|n| list(n) == list(self)))
+        let drawn = |n: Number| cx.gens.items.iter().any(|(d, _)| Number::of(d).is_some_and(|x| list(x) == list(n)));
+        drawn(self) || self == Number::Length && time_passes(cx)
     }
 
     /// Keeps the one at `v`, a reference where it is `lent`, among those that `seen` has.
@@ -309,6 +311,11 @@ impl Number {
             Number::Float => format!("{seen}.of.floats.extend({n}.finite());"),
         }
     }
+}
+
+/// Whether time passes in the traces of some law.
+pub fn time_passes(cx: &Cx<'_>) -> bool {
+    cx.lir.kernel.is_some() && cx.lir.laws.iter().any(|l| l.timed)
 }
 
 /// A fresh number of `d`.

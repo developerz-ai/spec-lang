@@ -6,6 +6,7 @@ use crate::names::{int_literal, string_literal};
 use crate::out::Out;
 use crate::plan::Plan;
 use spec_lang_diag::Diag;
+use spec_lang_ir::laws::Thing;
 use spec_lang_ir::{FnId, HandlerId, LawId, RuleId};
 use spec_lang_lir::manifest::{Note, NoteArg, NoteValue};
 use spec_lang_lir::pending::UNPRINTED;
@@ -115,6 +116,10 @@ impl Out<'_, '_> {
             format!("body: {body}"),
         ];
         all.extend(l.beside.map(|i| format!("beside: {i}")));
+        if !l.things.is_empty() {
+            let things: Vec<String> = l.things.iter().map(|t| thing(plan, t)).collect();
+            all.push(format!("things: [{}]", things.join(", ")));
+        }
         if lir.kernel.is_some() {
             let (fires, calls_out) = (rules(&l.fires), rules(&l.calls_out));
             let calls_out = if calls_out.is_empty() { calls_out } else { format!(", callsOut: [{calls_out}]") };
@@ -126,6 +131,13 @@ impl Out<'_, '_> {
         }
         self.info(plan.law_info(id), "LawInfo", &all);
     }
+}
+
+/// The states by their property, the parameters by their rule and their number.
+fn thing(plan: &Plan<'_>, t: &Thing) -> String {
+    let states = t.states.iter().map(|s| string_literal(plan.state(*s))).collect::<Vec<_>>().join(", ");
+    let params = t.params.iter().map(|(r, i)| format!("[{}, {i}]", plan.rule_info(*r))).collect::<Vec<_>>().join(", ");
+    format!("{{ states: [{states}], params: [{params}] }}")
 }
 
 /// A library's note as a value of the runtime: `cli("add")`, `tick(60Hz)`.

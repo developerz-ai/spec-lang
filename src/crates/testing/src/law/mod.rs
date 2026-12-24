@@ -20,7 +20,7 @@ use crate::plan::Check;
 use crate::premises::premises;
 use crate::report::{Begun, Calls, Pairs, Traces};
 use crate::scenario::{Ctx, Run};
-use crate::trace::{Choice, Moves, Next, Pair, Start, generate, stops_on_the_way};
+use crate::trace::{Choice, Moves, Next, Pair, Start, generate, is_close, stops_on_the_way};
 use crate::watched::Together;
 pub(crate) use again::{again, run_with};
 pub use retold::{Retold, RetoldStep, retold};
@@ -545,7 +545,7 @@ fn one_trace(ctx: &Ctx<'_>, law: &Law<'_>, i: u32) -> Result<OneTrace, Diag> {
         }
     }
     let world = seed_for(ctx.cfg.seed, &format!("{decl}#world"), u64::from(i));
-    let run = generate(ctx, &mut rng, &law.moves, start, world)
+    let run = generate(ctx, &mut rng, &law.moves, start, world, is_close(i))
         .map_err(|d| d.in_decl(&decl).with_note(format!("trace {i}, seed {seed}")))?;
     let runs = if law.decl.is_of_pairs() {
         Runs::Two(Box::new(Pair::draw(ctx, &law.moves, run, &mut rng).map_err(|d| d.in_decl(&decl))?))

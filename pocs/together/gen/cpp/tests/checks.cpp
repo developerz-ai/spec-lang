@@ -1198,10 +1198,23 @@ void run(const rt::test::Config& config) {
     see_7(world.mine, seen);
     see_6(world.log, seen);
   };
+  suite.things = []([[maybe_unused]] const World& world, int kind) {
+    std::vector<rt::Dyn> keys;
+    switch (kind) {
+      case 0:
+        for (const auto& [key, value] : world.desks) keys.push_back(rt::Dyn{key});
+        break;
+      default:
+        break;
+    }
+    return keys;
+  };
   suite.rules[program::rule::together_room_edit] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
-    return rt::Event{program::rule::together_room_edit,
-                     {rt::Dyn{draw_0(g)}, rt::Dyn{draw_1(g)}, rt::Dyn{draw_2(g)}, rt::Dyn{draw_3(g)}}};
+    g.looks();
+    return rt::Event{
+        program::rule::together_room_edit,
+        {g.about(0, [&] { return rt::Dyn{draw_0(g)}; }), rt::Dyn{draw_1(g)}, rt::Dyn{draw_2(g)}, rt::Dyn{draw_3(g)}}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] {
       slg_program::together::room::edit(ctx, e.args.at(0).as<rt::Int>(), e.args.at(1).as<rt::Int>(),
@@ -1215,7 +1228,8 @@ void run(const rt::test::Config& config) {
   }};
   suite.rules[program::rule::together_room_undo] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
-    return rt::Event{program::rule::together_room_undo, {rt::Dyn{draw_0(g)}}};
+    g.looks();
+    return rt::Event{program::rule::together_room_undo, {g.about(0, [&] { return rt::Dyn{draw_0(g)}; })}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::together::room::undo(ctx, e.args.at(0).as<rt::Int>()); });
   }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
@@ -1223,7 +1237,8 @@ void run(const rt::test::Config& config) {
   }};
   suite.rules[program::rule::together_room_redo] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
-    return rt::Event{program::rule::together_room_redo, {rt::Dyn{draw_0(g)}}};
+    g.looks();
+    return rt::Event{program::rule::together_room_redo, {g.about(0, [&] { return rt::Dyn{draw_0(g)}; })}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::together::room::redo(ctx, e.args.at(0).as<rt::Int>()); });
   }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
@@ -1231,7 +1246,9 @@ void run(const rt::test::Config& config) {
   }};
   suite.rules[program::rule::together_room_bring] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
-    return rt::Event{program::rule::together_room_bring, {rt::Dyn{draw_0(g)}, rt::Dyn{draw_1(g)}}};
+    g.looks();
+    return rt::Event{program::rule::together_room_bring,
+                     {g.about(0, [&] { return rt::Dyn{draw_0(g)}; }), rt::Dyn{draw_1(g)}}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of(
         [&] { slg_program::together::room::bring(ctx, e.args.at(0).as<rt::Int>(), e.args.at(1).as<rt::Int>()); });
@@ -1241,7 +1258,9 @@ void run(const rt::test::Config& config) {
   }};
   suite.rules[program::rule::together_room_bring_again] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
-    return rt::Event{program::rule::together_room_bring_again, {rt::Dyn{draw_0(g)}, rt::Dyn{draw_1(g)}}};
+    g.looks();
+    return rt::Event{program::rule::together_room_bring_again,
+                     {g.about(0, [&] { return rt::Dyn{draw_0(g)}; }), rt::Dyn{draw_1(g)}}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of(
         [&] { slg_program::together::room::bring_again(ctx, e.args.at(0).as<rt::Int>(), e.args.at(1).as<rt::Int>()); });
@@ -1251,7 +1270,8 @@ void run(const rt::test::Config& config) {
   }};
   suite.rules[program::rule::together_room_bring_all] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
-    return rt::Event{program::rule::together_room_bring_all, {rt::Dyn{draw_0(g)}}};
+    g.looks();
+    return rt::Event{program::rule::together_room_bring_all, {g.about(0, [&] { return rt::Dyn{draw_0(g)}; })}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::together::room::bring_all(ctx, e.args.at(0).as<rt::Int>()); });
   }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
@@ -1278,6 +1298,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
+       .things = {0},
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // a change has the next number of whoever made it, and speaks of what had been typed by then
   // law together.laws.a_change_follows_what_it_speaks_of (together/laws.slg:24)
@@ -1304,6 +1325,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
+       .things = {0},
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // what a person did is in their own text at once: nobody waits for the network to bring them what they typed themselves
   // law together.laws.everybody_has_their_own (together/laws.slg:46)
@@ -1329,6 +1351,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
+       .things = {0},
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // everybody sits on their own seat; the steps back that are left are their edits that hold, the last one first; and forward are those they undid since
   // law together.laws.a_desk_is_what_its_person_did (together/laws.slg:51)
@@ -1367,6 +1390,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
+       .things = {0},
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // every character is there once, as the change that typed it says, with everybody who erased it; and nothing else is
   // law together.laws.a_text_holds_what_its_changes_say (together/laws.slg:63)
@@ -1406,6 +1430,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
+       .things = {0},
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // nobody decides, and still they agree: who has heard the same changes reads the same text, whatever order they came in, late and twice
   // law together.laws.same_changes_same_text (together/laws.slg:123)
@@ -1433,6 +1458,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
+       .things = {0},
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // two characters stand in the same order for everybody who has both, whatever else they have
   // law together.laws.one_order_for_all (together/laws.slg:129)
@@ -1460,6 +1486,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
+       .things = {0},
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // a message that comes twice changes nothing
   // law together.laws.twice_is_once (together/laws.slg:139)
@@ -1478,6 +1505,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
+       .things = {0},
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // what the network brings is taken: none of it is refused, and none forgotten
   // law together.laws.what_comes_is_kept (together/laws.slg:143)
@@ -1504,6 +1532,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
+       .things = {0},
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // a network brings what somebody sent and nothing else: it has nothing to bring exactly when nothing is on its way, and nothing to bring again when nothing came
   // law together.laws.nothing_comes_from_nothing (together/laws.slg:152)
@@ -1531,6 +1560,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
+       .things = {0},
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // who has been told everything has it all in: nothing waits for what will never come
   // law together.laws.nothing_waits_for_ever (together/laws.slg:164)
@@ -1555,6 +1585,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
+       .things = {0},
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // what a person does, they see: so many characters go, those come in their place, and nothing else moves
   // law together.laws.an_edit_does_what_it_says (together/laws.slg:174)
@@ -1586,6 +1617,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
+       .things = {0},
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // nothing typed is lost unless somebody erased it: what a person reads is what was typed by the edits that hold, less what those erased
   // law together.laws.nothing_typed_is_lost (together/laws.slg:185)
@@ -1626,6 +1658,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
+       .things = {0},
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // undo takes back one's own last edit and nothing else: what others typed is still read, and comes back only where nobody else erased it too
   // law together.laws.undo_leaves_the_others_alone (together/laws.slg:197)
@@ -1662,6 +1695,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
+       .things = {0},
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // typing onward: what was typed behind a character stands right behind it; only what others typed there too may be between
   // law together.laws.typed_onward_stays_together (together/laws.slg:212)
@@ -1686,6 +1720,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
+       .things = {0},
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // typing backward, each piece in front of the last: the same, but where typing onward says otherwise
   // law together.laws.typed_backward_stays_together (together/laws.slg:220)
@@ -1710,6 +1745,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
+       .things = {0},
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // two characters typed at the very same place: somebody has to be first, and it is the lower number
   // law together.laws.a_tie_goes_to_the_lower_number (together/laws.slg:252)
@@ -1739,6 +1775,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
+       .things = {0},
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
 
   suite.case_fn("together.desk.edit case[0]", []([[maybe_unused]] Machine& ctx) {

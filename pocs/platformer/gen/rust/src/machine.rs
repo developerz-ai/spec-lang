@@ -146,6 +146,7 @@ impl Program for Machine {
     type Event = Event;
     type Out = Out;
     type Typed = Typed;
+    type Thing = ();
     type Undo = Undo;
     fn start() -> R<Machine> {
         let stage = crate::hop::levels::meadow()?.to_owned();

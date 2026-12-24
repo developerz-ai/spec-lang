@@ -177,7 +177,8 @@ PROGRAM = Spec::Program.new do |p|
     ],
     whole_decides: true,
     starts_under: %w[todo.laws.numbers_below_next todo.laws.stored_under_its_number],
-    binds_stored: true
+    binds_stored: true,
+    things: [Spec::Thing.new([:tasks], [["todo.board.done", 0], ["todo.board.reopen", 0], ["todo.board.rename", 0], ["todo.board.remove", 0]])]
   )
   p.law(
     "todo.laws.next_only_grows",
@@ -217,7 +218,8 @@ PROGRAM = Spec::Program.new do |p|
     ],
     whole_decides: true,
     starts_under: %w[todo.laws.numbers_below_next todo.laws.stored_under_its_number],
-    binds_stored: false
+    binds_stored: false,
+    things: [Spec::Thing.new([:tasks], [["todo.board.done", 0], ["todo.board.reopen", 0], ["todo.board.rename", 0], ["todo.board.remove", 0]])]
   )
   p.law(
     "todo.laws.clear_keeps_every_open_task",
@@ -244,7 +246,8 @@ PROGRAM = Spec::Program.new do |p|
     ],
     whole_decides: true,
     starts_under: %w[todo.laws.numbers_below_next todo.laws.stored_under_its_number],
-    binds_stored: false
+    binds_stored: false,
+    things: [Spec::Thing.new([:tasks], [["todo.board.done", 0], ["todo.board.reopen", 0], ["todo.board.rename", 0], ["todo.board.remove", 0]])]
   )
   p.law(
     "todo.laws.reads_change_nothing",
@@ -291,7 +294,8 @@ PROGRAM = Spec::Program.new do |p|
     ],
     whole_decides: true,
     starts_under: %w[todo.laws.numbers_below_next todo.laws.stored_under_its_number],
-    binds_stored: false
+    binds_stored: false,
+    things: [Spec::Thing.new([:tasks], [["todo.board.done", 0], ["todo.board.reopen", 0], ["todo.board.rename", 0], ["todo.board.remove", 0]])]
   )
   p.law(
     "todo.laws.stored_under_its_number",
@@ -318,7 +322,8 @@ PROGRAM = Spec::Program.new do |p|
     ],
     whole_decides: true,
     starts_under: %w[todo.laws.numbers_below_next todo.laws.stored_under_its_number],
-    binds_stored: true
+    binds_stored: true,
+    things: [Spec::Thing.new([:tasks], [["todo.board.done", 0], ["todo.board.reopen", 0], ["todo.board.rename", 0], ["todo.board.remove", 0]])]
   )
   p.handler(
     "cli.out",

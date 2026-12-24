@@ -4,6 +4,7 @@
 
 import * as rt from "../../src/runtime/index.ts";
 import type { Begun, Planned, Runner, Runs, Traced } from "./checks.ts";
+import { Close } from "./close.ts";
 import { record } from "./digest.ts";
 import { CheckFailed, type End, heaviest } from "./ends.ts";
 import { Rng, seedFor } from "./rng.ts";
@@ -60,7 +61,7 @@ export function judgeTrace<W extends rt.Machine, V>(
   const start = given ?? (index % 2 === 1 ? lawfulWorld(r, rng, law) : undefined) ?? CALLS;
   const pair = law.beside === undefined ? undefined : r.program.pairs?.(r, rng, law, index, start);
   const runs =
-    pair ?? onEachPrefix(r.program.waiting?.trace(r, rng, law, index, start) ?? traceFrom(r, rng, law, start));
+    pair ?? onEachPrefix(r.program.waiting?.trace(r, rng, law, index, start) ?? traceFrom(r, rng, law, index, start));
   const { trace } = runs.all[0] as Traced<V>;
   const broken = start.from === "drawn" ? start.brokeWith : undefined;
   judge(r, law, runs, broken ? [broken] : drawSets(r, rng, law, trace), start.from === "drawn", calls);
@@ -366,14 +367,17 @@ function traceFrom<W extends rt.Machine, V>(
   r: Runner<W, V>,
   rng: Rng,
   law: rt.LawInfo<W>,
+  index: number,
   start: Start<W, V>,
 ): Traced<V> {
   const w = startOf(r, rng, law, start);
   const states: V[] = [r.program.value(w)];
   const steps: rt.Step<V>[] = [];
-  for (let i = stepsOf(r, rng, law); i > 0; i--) {
+  const most = stepsOf(r, rng, law);
+  const close = Close.draw(rng, law, index);
+  for (let i = most; i > 0; i--) {
     const before = states.at(-1) as V;
-    const event = randomEvent(r, w, rng, law, law.traced);
+    const event = randomEvent(r, w, rng, law, close?.rules ?? law.traced, close);
     if (event === undefined) break;
     let replied: rt.Reply | undefined;
     try {
@@ -398,20 +402,29 @@ export function callable<W extends rt.Machine, V>(
   return r.program.owners?.callable(rules, r.program.value(w) as object) ?? rules;
 }
 
-/** A random call of one of those, its arguments drawn with the world it is made in in reach; none where none can be. */
+/**
+ * A random call of one of those, its arguments drawn with the world it is made in in reach; none where none can be. In a
+ * `close` trace it is about what this one is about.
+ */
 export function randomEvent<W extends rt.Machine, V>(
   r: Runner<W, V>,
   w: W,
   rng: Rng,
   law: rt.LawInfo<W>,
   rules: readonly rt.RuleInfo<W>[],
+  close?: Close<W>,
 ): rt.Event | undefined {
   const rule = rng.pick(callable(r, w, rules)) as rt.RuleInfo<never> | undefined;
   if (rule === undefined) return undefined;
   const world = r.program.value(w);
   const owned = r.program.owners?.draw(rule, world as object, rng);
+  close?.looks(world, rng);
   const draw = r.draw(rng, law.id, r.seen(r.places(world)));
-  const args = rule.params.map((p, i) => (owned?.has(i) ? owned.get(i) : draw.at(p.type, p.labels)));
+  const args = rule.params.map((p, i) => {
+    if (owned?.has(i)) return owned.get(i);
+    const about = close?.argument(rule, i, draw);
+    return about === undefined ? draw.at(p.type, p.labels) : about.value;
+  });
   r.program.registers?.(w, r.draw(rng, law.id, r.seen(r.places(world))));
   return { rule, args };
 }

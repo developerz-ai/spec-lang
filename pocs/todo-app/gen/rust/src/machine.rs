@@ -105,11 +105,18 @@ impl Machine {
     }
 }
 
+/// What a call of a rule is about: a value by which a state is kept.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Thing {
+    Of0(Int),
+}
+
 impl Program for Machine {
     type World = World;
     type Event = Event;
     type Out = Out;
     type Typed = Typed;
+    type Thing = Thing;
     type Undo = Undo;
     fn start() -> R<Machine> {
         let tasks = BTreeMap::new();
@@ -202,6 +209,7 @@ impl Program for Machine {
         let m = self;
         match rule {
             0 => {
+                draw.looks(&m.world);
                 Ok(Event::Add {
                     title: crate::draw::title(m, draw)?,
                     priority: crate::draw::priority(m, draw)?,
@@ -209,34 +217,57 @@ impl Program for Machine {
                 })
             }
             1 => {
+                draw.looks(&m.world);
                 Ok(Event::List {
                     all: crate::draw::bool(m, draw)?,
                     tag: crate::draw::option_tag(m, draw)?,
                 })
             }
             2 => {
+                draw.looks(&m.world);
                 Ok(Event::Done {
-                    no: crate::draw::task_no(m, draw)?,
+                    no: match draw.about(0) {
+                        Some(Thing::Of0(v)) => v,
+                        _ => crate::draw::task_no(m, draw)?,
+                    },
                 })
             }
             3 => {
+                draw.looks(&m.world);
                 Ok(Event::Reopen {
-                    no: crate::draw::task_no(m, draw)?,
+                    no: match draw.about(0) {
+                        Some(Thing::Of0(v)) => v,
+                        _ => crate::draw::task_no(m, draw)?,
+                    },
                 })
             }
             4 => {
+                draw.looks(&m.world);
                 Ok(Event::Rename {
-                    no: crate::draw::task_no(m, draw)?,
+                    no: match draw.about(0) {
+                        Some(Thing::Of0(v)) => v,
+                        _ => crate::draw::task_no(m, draw)?,
+                    },
                     title: crate::draw::title(m, draw)?,
                 })
             }
             5 => {
+                draw.looks(&m.world);
                 Ok(Event::Remove {
-                    no: crate::draw::task_no(m, draw)?,
+                    no: match draw.about(0) {
+                        Some(Thing::Of0(v)) => v,
+                        _ => crate::draw::task_no(m, draw)?,
+                    },
                 })
             }
-            6 => Ok(Event::Clear {}),
-            7 => Ok(Event::Stats {}),
+            6 => {
+                draw.looks(&m.world);
+                Ok(Event::Clear {})
+            }
+            7 => {
+                draw.looks(&m.world);
+                Ok(Event::Stats {})
+            }
             _ => Err(rt::stop("E-GEN", "no law draws a call of this rule")),
         }
     }
@@ -293,6 +324,12 @@ impl Program for Machine {
                 }
             },
         )
+    }
+    fn things(world: &World, kind: usize) -> Vec<Thing> {
+        match kind {
+            0 => world.tasks.keys().cloned().map(Thing::Of0).collect(),
+            _ => Vec::new(),
+        }
     }
 }
 

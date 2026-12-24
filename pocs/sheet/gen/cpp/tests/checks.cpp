@@ -1649,8 +1649,21 @@ void run(const rt::test::Config& config) {
     see_18(world.past, seen);
     see_18(world.future, seen);
   };
+  suite.things = []([[maybe_unused]] const World& world, int kind) {
+    std::vector<rt::Dyn> keys;
+    switch (kind) {
+      case 0:
+        for (const auto& [key, value] : world.cells) keys.push_back(rt::Dyn{key});
+        for (const auto& [key, value] : world.values) keys.push_back(rt::Dyn{key});
+        break;
+      default:
+        break;
+    }
+    return keys;
+  };
   suite.rules[program::rule::sheet_book_settle] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
+    g.looks();
     return rt::Event{program::rule::sheet_book_settle, {rt::Dyn{draw_0(g)}}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of(
@@ -1659,6 +1672,7 @@ void run(const rt::test::Config& config) {
     see_7(e.args.at(0).as<rt::Set<slg_program::sheet::cell::Cell>>(), seen);
   }};
   suite.rules[program::rule::sheet_book_go] = {.draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
+    g.looks();
     return rt::Event{program::rule::sheet_book_go, {rt::Dyn{draw_1(g)}}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::sheet::book::go(ctx, e.args.at(0).as<slg_program::sheet::book::Move>()); });
@@ -1667,7 +1681,9 @@ void run(const rt::test::Config& config) {
   }};
   suite.rules[program::rule::sheet_book_put] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
-    return rt::Event{program::rule::sheet_book_put, {rt::Dyn{draw_2(g)}, rt::Dyn{draw_3(g)}}};
+    g.looks();
+    return rt::Event{program::rule::sheet_book_put,
+                     {g.about(0, [&] { return rt::Dyn{draw_2(g)}; }), rt::Dyn{draw_3(g)}}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] {
       slg_program::sheet::book::put(ctx, e.args.at(0).as<slg_program::sheet::cell::Cell>(),
@@ -1679,6 +1695,7 @@ void run(const rt::test::Config& config) {
   }};
   suite.rules[program::rule::sheet_book_open] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
+    g.looks();
     return rt::Event{program::rule::sheet_book_open, {rt::Dyn{draw_4(g)}}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::sheet::book::open(ctx, e.args.at(0).as<rt::List<rt::List<rt::Text>>>()); });
@@ -1687,6 +1704,7 @@ void run(const rt::test::Config& config) {
   }};
   suite.rules[program::rule::sheet_book_insert] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
+    g.looks();
     return rt::Event{program::rule::sheet_book_insert, {rt::Dyn{draw_5(g)}}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of(
@@ -1696,6 +1714,7 @@ void run(const rt::test::Config& config) {
   }};
   suite.rules[program::rule::sheet_book_delete] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
+    g.looks();
     return rt::Event{program::rule::sheet_book_delete, {rt::Dyn{draw_5(g)}}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of(
@@ -1705,18 +1724,21 @@ void run(const rt::test::Config& config) {
   }};
   suite.rules[program::rule::sheet_book_undo] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
+    g.looks();
     return rt::Event{program::rule::sheet_book_undo, {}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::sheet::book::undo(ctx); });
   }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {}};
   suite.rules[program::rule::sheet_book_redo] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
+    g.looks();
     return rt::Event{program::rule::sheet_book_redo, {}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::sheet::book::redo(ctx); });
   }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {}};
   suite.rules[program::rule::sheet_command_run] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
+    g.looks();
     return rt::Event{program::rule::sheet_command_run, {rt::Dyn{draw_3(g)}, rt::Dyn{draw_6(g)}}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] {
@@ -1728,6 +1750,7 @@ void run(const rt::test::Config& config) {
   }};
   suite.rules[program::rule::sheet_tests_corner_play] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
+    g.looks();
     return rt::Event{program::rule::sheet_tests_corner_play, {rt::Dyn{draw_7(g)}, rt::Dyn{draw_8(g)}}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] {
@@ -1740,6 +1763,7 @@ void run(const rt::test::Config& config) {
   }};
   suite.rules[program::rule::sheet_tests_corner_insert] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
+    g.looks();
     return rt::Event{program::rule::sheet_tests_corner_insert, {rt::Dyn{draw_9(g)}}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] {
@@ -1750,6 +1774,7 @@ void run(const rt::test::Config& config) {
   }};
   suite.rules[program::rule::sheet_tests_corner_delete] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
+    g.looks();
     return rt::Event{program::rule::sheet_tests_corner_delete, {rt::Dyn{draw_9(g)}}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] {
@@ -1785,6 +1810,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {0, 1},
        .has_params = false,
+       .things = {0},
        .mentions =
            Mentions{{{-1000000000000000000_i,
                       -999999999999999999_i,
@@ -1868,6 +1894,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {0, 1},
        .has_params = false,
+       .things = {0},
        .mentions =
            Mentions{{{-1000000000000000000_i,
                       -999999999999999999_i,

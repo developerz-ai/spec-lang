@@ -971,6 +971,17 @@ void run(const rt::test::Config& config) {
     see_15(world.payments, seen);
     if (seen.knows(2)) see_16(world.keys, seen);
   };
+  suite.things = []([[maybe_unused]] const World& world, int kind) {
+    std::vector<rt::Dyn> keys;
+    switch (kind) {
+      case 0:
+        for (const auto& [key, value] : world.cards) keys.push_back(rt::Dyn{key});
+        break;
+      default:
+        break;
+    }
+    return keys;
+  };
   suite.passing = {{false, false, {}},
                    {false, false, {}},
                    {true, false, {program::rule::shop_expire}, {program::rule::http_call}},
@@ -982,9 +993,10 @@ void run(const rt::test::Config& config) {
   suite.lengths = {0_s, 1_min, 15_min};
   suite.rules[program::rule::shop_Order_add] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
+    g.looks();
     return rt::Event{program::rule::shop_Order_add,
-                     {rt::Dyn{draw_0(g)}, rt::Dyn{draw_1(g)}, rt::Dyn{draw_2(g)}, rt::Dyn{draw_3(g)},
-                      rt::Dyn{draw_4(g)}, rt::Dyn{draw_5(g.under(1))}}};
+                     {g.about(0, [&] { return rt::Dyn{draw_0(g)}; }), rt::Dyn{draw_1(g)}, rt::Dyn{draw_2(g)},
+                      rt::Dyn{draw_3(g)}, rt::Dyn{draw_4(g)}, rt::Dyn{draw_5(g.under(1))}}};
   }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
     see_0(e.args.at(0).as<rt::Id>(), seen);
     see_1(e.args.at(1).as<rt::List<slg_program::shop::Line>>(), seen);
@@ -993,11 +1005,13 @@ void run(const rt::test::Config& config) {
     if (seen.knows(1)) see_4(e.args.at(5).as<rt::Option<rt::Text>>(), seen);
   }};
   suite.rules[program::rule::shop_invite] = {.draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
+    g.looks();
     return rt::Event{program::rule::shop_invite, {rt::Dyn{draw_6(g)}}};
   }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
     see_5(e.args.at(0).as<rt::Quantity<rt::Decimal<2>, "EUR">>(), seen);
   }};
   suite.rules[program::rule::shop_supply] = {.draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
+    g.looks();
     return rt::Event{program::rule::shop_supply,
                      {rt::Dyn{draw_7(g)}, rt::Dyn{draw_8(g)}, rt::Dyn{draw_9(g)}, rt::Dyn{draw_10(g)}}};
   }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
@@ -1007,27 +1021,34 @@ void run(const rt::test::Config& config) {
     see_9(e.args.at(3).as<rt::Int>(), seen);
   }};
   suite.rules[program::rule::shop_place] = {.draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
-    return rt::Event{program::rule::shop_place, {rt::Dyn{draw_0(g)}, rt::Dyn{draw_11(g)}, rt::Dyn{draw_5(g.under(1))}}};
+    g.looks();
+    return rt::Event{
+        program::rule::shop_place,
+        {g.about(0, [&] { return rt::Dyn{draw_0(g)}; }), rt::Dyn{draw_11(g)}, rt::Dyn{draw_5(g.under(1))}}};
   }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
     see_0(e.args.at(0).as<rt::Id>(), seen);
     see_10(e.args.at(1).as<rt::List<slg_program::shop::Line>>(), seen);
     if (seen.knows(1)) see_4(e.args.at(2).as<rt::Option<rt::Text>>(), seen);
   }};
   suite.rules[program::rule::shop_pay] = {.draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
-    return rt::Event{program::rule::shop_pay, {rt::Dyn{draw_0(g)}, rt::Dyn{draw_12(g)}}};
+    g.looks();
+    return rt::Event{program::rule::shop_pay, {g.about(0, [&] { return rt::Dyn{draw_0(g)}; }), rt::Dyn{draw_12(g)}}};
   }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
     see_0(e.args.at(0).as<rt::Id>(), seen);
     see_11(e.args.at(1).as<rt::Id>(), seen);
   }};
   suite.rules[program::rule::shop_cancel] = {.draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
-    return rt::Event{program::rule::shop_cancel, {rt::Dyn{draw_0(g)}, rt::Dyn{draw_12(g)}}};
+    g.looks();
+    return rt::Event{program::rule::shop_cancel, {g.about(0, [&] { return rt::Dyn{draw_0(g)}; }), rt::Dyn{draw_12(g)}}};
   }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
     see_0(e.args.at(0).as<rt::Id>(), seen);
     see_11(e.args.at(1).as<rt::Id>(), seen);
   }};
   suite.rules[program::rule::shop_remark] = {.draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
-    return rt::Event{program::rule::shop_remark,
-                     {rt::Dyn{draw_0(g)}, rt::Dyn{draw_12(g)}, rt::Dyn{draw_5(g.under(1))}}};
+    g.looks();
+    return rt::Event{
+        program::rule::shop_remark,
+        {g.about(0, [&] { return rt::Dyn{draw_0(g)}; }), rt::Dyn{draw_12(g)}, rt::Dyn{draw_5(g.under(1))}}};
   }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
     see_0(e.args.at(0).as<rt::Id>(), seen);
     see_11(e.args.at(1).as<rt::Id>(), seen);
@@ -1055,6 +1076,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {},
        .has_params = false,
+       .things = {0},
        .mentions = Mentions{
            {{0_i, 1_i, 10_i, 99_i, 1000_i}, {"/orders"s, "/orders/{id}"s, "/orders/{id}/note"s, "/orders/{id}/pay"s}},
            {},
@@ -1080,6 +1102,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {1},
        .has_params = false,
+       .things = {0},
        .mentions = Mentions{
            {{0_i, 1_i, 10_i, 99_i, 1000_i}, {"/orders"s, "/orders/{id}"s, "/orders/{id}/note"s, "/orders/{id}/pay"s}},
            {},
@@ -1106,6 +1129,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {},
        .has_params = false,
+       .things = {0},
        .mentions =
            Mentions{{{0_i, 1_i, 2_i, 3_i, 5_i, 9_i, 10_i, 99_i},
                      {"/orders"s, "/orders/{id}"s, "/orders/{id}/pay"s, "Tea"s, "tea"s}},
@@ -1143,6 +1167,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {},
        .has_params = false,
+       .things = {0},
        .mentions =
            Mentions{{{0_i, 1_i, 2_i, 3_i, 5_i, 10_i, 99_i},
                      {"/orders"s, "/orders/{id}"s, "/orders/{id}/pay"s, "Tea"s, "tea"s}},
@@ -1176,6 +1201,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {},
        .has_params = false,
+       .things = {0},
        .mentions =
            Mentions{{{0_i, 1_i, 2_i, 3_i, 5_i, 10_i, 99_i},
                      {"/orders"s, "/orders/{id}"s, "/orders/{id}/pay"s, "Tea"s, "tea"s}},
@@ -1210,6 +1236,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {},
        .has_params = false,
+       .things = {0},
        .mentions =
            Mentions{{{0_i, 1_i, 2_i, 3_i, 5_i, 10_i, 99_i},
                      {"/orders"s, "/orders/{id}"s, "/orders/{id}/pay"s, "Tea"s, "tea"s}},
@@ -1250,6 +1277,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {},
        .has_params = false,
+       .things = {0},
        .mentions =
            Mentions{{{0_i, 1_i, 2_i, 3_i, 5_i, 10_i, 99_i},
                      {"/orders"s, "/orders/{id}"s, "/orders/{id}/note"s, "/orders/{id}/pay"s, "Tea"s, "tea"s}},
@@ -1284,6 +1312,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {},
        .has_params = false,
+       .things = {0},
        .mentions =
            Mentions{{{0_i, 1_i, 2_i, 3_i, 5_i, 10_i, 99_i},
                      {"/orders"s, "/orders/{id}"s, "/orders/{id}/pay"s, "Tea"s, "tea"s}},

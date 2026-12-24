@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "rt/close.hpp"
 #include "rt/random.hpp"
 #include "rt/value.hpp"
 
@@ -211,6 +212,21 @@ struct Gen : Draws {
         so_far_(so_far) {}
 
   const Mentions<Typed>& mentions;
+  // What the call of a close trace is about, and what keys the states; null in any other.
+  Close* close = nullptr;
+  Close::Keys keys = {};
+
+  // What there is to know is known before the first argument that nobody owns is drawn.
+  void looks() {
+    if (close != nullptr) close->looks(rng, keys);
+  }
+  // An argument that is one of the things of this kind, else as `drawn` draws it.
+  template <class Drawn>
+  Dyn about(int kind, Drawn&& drawn) {
+    if (close == nullptr) return drawn();
+    const std::optional<Dyn> one = close->about(rng, kind);
+    return one ? *one : drawn();
+  }
 
   // The draws of a place with these labels beside those around it.
   Gen under(unsigned labels) const {

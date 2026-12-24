@@ -45,19 +45,21 @@ fn checked(dir: &Path, texts: &Texts) -> Checked {
     spec_lang_check::check(program).unwrap_or_else(|f| panic!("{}: {:?}", dir.display(), f.errors))
 }
 
-/// Few samples: what a check says does not hang on their number here, and each program runs six times.
-fn config() -> Config {
-    Config { runs: 20, traces: 20, jobs: 1, ..Config::default() }
+/// Few samples, for each program runs six times. Another order draws others, so where a law is false they have to be
+/// enough to show it in each: of two traces that a law compares one pair in nine does, in `laws-over-two-traces-in-a-world`.
+fn config(program: &Checked) -> Config {
+    let compares = program.prog.laws.iter().any(|l| l.traces().count() > 1);
+    Config { runs: 20, traces: if compares { 100 } else { 20 }, jobs: 1, ..Config::default() }
 }
 
 fn engine(program: &Checked) -> Said {
-    let checks = run_all(program, config()).checks;
+    let checks = run_all(program, config(program)).checks;
     checks.into_iter().map(|c| (c.name, c.status.as_str().to_lowercase())).collect()
 }
 
 fn lir(dir: &Path, program: &Checked) -> Said {
     let lir = lower(program).unwrap_or_else(|ds| panic!("{}: {ds:?}", dir.display()));
-    eval::run_all(&lir, config()).into_iter().map(|c| (c.name, c.status.as_str().to_string())).collect()
+    eval::run_all(&lir, config(program)).into_iter().map(|c| (c.name, c.status.as_str().to_string())).collect()
 }
 
 fn shuffled(n: usize, rng: &mut Rng) -> Vec<usize> {

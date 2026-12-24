@@ -64,10 +64,9 @@ def law_lines(name, index, steps, prefix):
     rules, params, mentions = vectors.LAWS[name]
     rng = vectors.Rng(vectors.seed_for(0, f"draws.{name}", index))
     worlds, calls = [GIVEN[name]], []
+    close = vectors.Close(rng, rules) if vectors.is_close(index) else None
     for _ in range(steps):
-        rule = rng.pick(rules)
-        d = vectors.Draw(rng, mentions, vectors.places(worlds[-1]))
-        args = [d.value(t) for _, t in vectors.RULES[rule]]
+        rule, args = vectors.drawn_call(rng, mentions, close.rules if close else rules, worlds[-1], close)
         world, reply = call(rule, worlds[-1], args)
         calls.append((rule, args, reply))
         worlds.append(world)

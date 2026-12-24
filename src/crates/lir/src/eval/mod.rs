@@ -6,6 +6,7 @@
 //! and laws draw the engine's inputs (`README.md`, What is reproducible).
 
 mod asked;
+mod close;
 mod conform;
 mod contract;
 mod expr;

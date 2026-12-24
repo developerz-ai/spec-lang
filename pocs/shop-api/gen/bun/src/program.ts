@@ -694,6 +694,7 @@ export const shopOrderANewRowIsOneMoreLaw: rt.LawInfo<World> = {
   startsUnder: [],
   bindsStored: false,
   body: (_w, a) => shop.orderANewRowIsOneMore(a[0] as rt.Trace<WorldValue>),
+  things: [{ states: ["cards"], params: [[shopOrderAddRule, 0]] }],
   waits: { fires: [], timed: false, crash: false },
 };
 
@@ -707,6 +708,7 @@ export const shopOrderARowHasTheIdItStandsUnderLaw: rt.LawInfo<World> = {
   startsUnder: ["shop.Order.a_row_has_the_id_it_stands_under"],
   bindsStored: false,
   body: (_w, a) => shop.orderARowHasTheIdItStandsUnder(a[0] as rt.Trace<WorldValue>),
+  things: [{ states: ["cards"], params: [[shopOrderAddRule, 0]] }],
   waits: { fires: [], timed: false, crash: false },
 };
 
@@ -720,6 +722,16 @@ export const shopGoodsAreOnTheShelfOrInAnOrderLaw: rt.LawInfo<World> = {
   startsUnder: [],
   bindsStored: false,
   body: (_w, a) => shop.goodsAreOnTheShelfOrInAnOrder(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["cards"],
+      params: [
+        [shopPlaceRule, 0],
+        [shopPayRule, 0],
+        [shopCancelRule, 0],
+      ],
+    },
+  ],
   waits: { fires: [shopExpireRule], timed: true, crash: false },
 };
 
@@ -733,6 +745,16 @@ export const shopAnOrderIsPaidOnceLaw: rt.LawInfo<World> = {
   startsUnder: [],
   bindsStored: false,
   body: (_w, a) => shop.anOrderIsPaidOnce(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["cards"],
+      params: [
+        [shopPlaceRule, 0],
+        [shopPayRule, 0],
+        [shopCancelRule, 0],
+      ],
+    },
+  ],
   waits: { fires: [shopExpireRule], timed: true, crash: false },
 };
 
@@ -746,6 +768,16 @@ export const shopMoneyIsPaidOrOnACardLaw: rt.LawInfo<World> = {
   startsUnder: [],
   bindsStored: false,
   body: (_w, a) => shop.moneyIsPaidOrOnACard(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["cards"],
+      params: [
+        [shopPlaceRule, 0],
+        [shopPayRule, 0],
+        [shopCancelRule, 0],
+      ],
+    },
+  ],
   waits: { fires: [shopExpireRule], timed: true, crash: false },
 };
 
@@ -759,6 +791,16 @@ export const shopAnOrderNamesAGoodOnceLaw: rt.LawInfo<World> = {
   startsUnder: [],
   bindsStored: false,
   body: (_w, a) => shop.anOrderNamesAGoodOnce(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["cards"],
+      params: [
+        [shopPlaceRule, 0],
+        [shopPayRule, 0],
+        [shopCancelRule, 0],
+      ],
+    },
+  ],
   waits: { fires: [shopExpireRule], timed: true, crash: false },
 };
 
@@ -772,6 +814,17 @@ export const shopOnlyItsOwnerChangesAnOrderLaw: rt.LawInfo<World> = {
   startsUnder: [],
   bindsStored: false,
   body: (_w, a) => shop.onlyItsOwnerChangesAnOrder(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["cards"],
+      params: [
+        [shopPlaceRule, 0],
+        [shopPayRule, 0],
+        [shopCancelRule, 0],
+        [shopRemarkRule, 0],
+      ],
+    },
+  ],
   waits: { fires: [], timed: true, crash: false },
 };
 
@@ -785,6 +838,16 @@ export const shopAnOrderWaitsItsTimeLaw: rt.LawInfo<World> = {
   startsUnder: [],
   bindsStored: false,
   body: (_w, a) => shop.anOrderWaitsItsTime(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["cards"],
+      params: [
+        [shopPlaceRule, 0],
+        [shopPayRule, 0],
+        [shopCancelRule, 0],
+      ],
+    },
+  ],
   waits: { fires: [shopExpireRule], timed: true, crash: false },
 };
 

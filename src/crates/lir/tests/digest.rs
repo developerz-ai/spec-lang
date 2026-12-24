@@ -80,6 +80,11 @@ fn so_does_every_other_number() {
 }
 
 #[test]
+fn so_does_a_close_trace() {
+    agree(drawn!("draws-of-close-traces"));
+}
+
+#[test]
 fn so_does_a_trace_from_a_given() {
     agree(drawn!("draws-from-a-given"));
 }

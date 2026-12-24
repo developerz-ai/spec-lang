@@ -467,8 +467,20 @@ void run(const rt::test::Config& config) {
     see_4(world.tasks, seen);
     see_3(world.next_no, seen);
   };
+  suite.things = []([[maybe_unused]] const World& world, int kind) {
+    std::vector<rt::Dyn> keys;
+    switch (kind) {
+      case 0:
+        for (const auto& [key, value] : world.tasks) keys.push_back(rt::Dyn{key});
+        break;
+      default:
+        break;
+    }
+    return keys;
+  };
   suite.rules[program::rule::todo_board_add] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
+    g.looks();
     return rt::Event{program::rule::todo_board_add, {rt::Dyn{draw_1(g)}, rt::Dyn{draw_2(g)}, rt::Dyn{draw_3(g)}}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] {
@@ -482,6 +494,7 @@ void run(const rt::test::Config& config) {
   }};
   suite.rules[program::rule::todo_board_list] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
+    g.looks();
     return rt::Event{program::rule::todo_board_list, {rt::Dyn{draw_4(g)}, rt::Dyn{draw_5(g)}}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of(
@@ -491,7 +504,8 @@ void run(const rt::test::Config& config) {
   }};
   suite.rules[program::rule::todo_board_done] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
-    return rt::Event{program::rule::todo_board_done, {rt::Dyn{draw_0(g)}}};
+    g.looks();
+    return rt::Event{program::rule::todo_board_done, {g.about(0, [&] { return rt::Dyn{draw_0(g)}; })}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::todo::board::done(ctx, e.args.at(0).as<rt::Int>()); });
   }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
@@ -499,7 +513,8 @@ void run(const rt::test::Config& config) {
   }};
   suite.rules[program::rule::todo_board_reopen] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
-    return rt::Event{program::rule::todo_board_reopen, {rt::Dyn{draw_0(g)}}};
+    g.looks();
+    return rt::Event{program::rule::todo_board_reopen, {g.about(0, [&] { return rt::Dyn{draw_0(g)}; })}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::todo::board::reopen(ctx, e.args.at(0).as<rt::Int>()); });
   }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
@@ -507,7 +522,9 @@ void run(const rt::test::Config& config) {
   }};
   suite.rules[program::rule::todo_board_rename] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
-    return rt::Event{program::rule::todo_board_rename, {rt::Dyn{draw_0(g)}, rt::Dyn{draw_1(g)}}};
+    g.looks();
+    return rt::Event{program::rule::todo_board_rename,
+                     {g.about(0, [&] { return rt::Dyn{draw_0(g)}; }), rt::Dyn{draw_1(g)}}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of(
         [&] { slg_program::todo::board::rename(ctx, e.args.at(0).as<rt::Int>(), e.args.at(1).as<rt::Text>()); });
@@ -517,7 +534,8 @@ void run(const rt::test::Config& config) {
   }};
   suite.rules[program::rule::todo_board_remove] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
-    return rt::Event{program::rule::todo_board_remove, {rt::Dyn{draw_0(g)}}};
+    g.looks();
+    return rt::Event{program::rule::todo_board_remove, {g.about(0, [&] { return rt::Dyn{draw_0(g)}; })}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::todo::board::remove(ctx, e.args.at(0).as<rt::Int>()); });
   }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
@@ -525,12 +543,14 @@ void run(const rt::test::Config& config) {
   }};
   suite.rules[program::rule::todo_board_clear] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
+    g.looks();
     return rt::Event{program::rule::todo_board_clear, {}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { return slg_program::todo::board::clear(ctx); });
   }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {}};
   suite.rules[program::rule::todo_board_stats] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
+    g.looks();
     return rt::Event{program::rule::todo_board_stats, {}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::todo::board::stats(ctx); });
@@ -555,6 +575,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {0, 6},
        .has_params = false,
+       .things = {0},
        .mentions = Mentions{
            {{0_i, 1_i, 2_i, 32_i, 45_i, 48_i, 57_i, 97_i, 122_i, 127_i, 200_i},
             {" "s, " !high"s, " !low"s, " #"s, " ["s, " done"s, " open, "s, "-"s, "] "s, "added "s, "cleared "s,
@@ -607,6 +628,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {0, 6},
        .has_params = true,
+       .things = {0},
        .mentions = Mentions{
            {{0_i, 1_i, 2_i, 32_i, 45_i, 48_i, 57_i, 97_i, 122_i, 127_i, 200_i},
             {" "s, " !high"s, " !low"s, " #"s, " ["s, " done"s, " open, "s, "-"s, "] "s, "added "s, "cleared "s,
@@ -637,6 +659,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {0, 6},
        .has_params = false,
+       .things = {0},
        .mentions = Mentions{
            {{0_i, 1_i, 2_i, 32_i, 45_i, 48_i, 57_i, 97_i, 122_i, 127_i, 200_i},
             {" "s, " !high"s, " !low"s, " #"s, " ["s, " done"s, " open, "s, "-"s, "] "s, "added "s, "cleared "s,
@@ -679,6 +702,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {0, 6},
        .has_params = false,
+       .things = {0},
        .mentions = Mentions{
            {{0_i, 1_i, 2_i, 32_i, 45_i, 48_i, 57_i, 97_i, 122_i, 127_i, 200_i},
             {" "s, " !high"s, " !low"s, " #"s, " ["s, " done"s, " open, "s, "-"s, "] "s, "added "s, "cleared "s,
@@ -703,6 +727,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {0, 6},
        .has_params = false,
+       .things = {0},
        .mentions = Mentions{
            {{0_i, 1_i, 2_i, 32_i, 45_i, 48_i, 57_i, 97_i, 122_i, 127_i, 200_i},
             {" "s, " !high"s, " !low"s, " #"s, " ["s, " done"s, " open, "s, "-"s, "] "s, "added "s, "cleared "s,

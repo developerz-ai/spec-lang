@@ -429,10 +429,11 @@ impl<'l> Machine<'l> {
         Ok(self.due(k)?.iter().any(|(_, fall, _)| matches!(fall, Fall::Wake(_))))
     }
 
-    /// How many things are due next, all at one time.
-    pub(super) fn due_next(&mut self) -> Halted<'l, usize> {
-        let Some(k) = self.kernel() else { return Ok(0) };
-        Ok(tied(&self.due(k)?))
+    /// When things are due next, and how many, all at one time.
+    pub(super) fn due_next(&mut self) -> Halted<'l, Option<(i128, u32)>> {
+        let Some(k) = self.kernel() else { return Ok(None) };
+        let due = self.due(k)?;
+        Ok(due.first().map(|(at, ..)| (*at, u32::try_from(tied(&due)).unwrap_or(u32::MAX))))
     }
 
     /// The n-th of them happens: what else is due waits, and so does what this one causes. `false`: it is not there.

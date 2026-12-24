@@ -5,6 +5,7 @@ use crate::manifest::{KindUse, Manifest, Note};
 use crate::node::{Block, Expected, Expr, Place, PlaceStep, Via};
 use crate::ty::{ClaimId, DTy, GenericArg, LTy};
 use spec_lang_ir::LabelSet;
+use spec_lang_ir::laws::Thing;
 use spec_lang_ir::{
     Backoff, ConstId, EngineOp, EventId, Exhausted, FlowId, FnId, HandlerId, LawId, Level, LibFrom, Listener, Mentions,
     ModuleId, Open, Over, PretendId, RowGrant, RuleId, RuleKind, StateId, Subject, TestId, TypeId,
@@ -969,6 +970,9 @@ pub struct Law {
     pub calls_out: Vec<RuleId>,
     /// Time passes in its trace.
     pub timed: bool,
+    /// What its rules are about, by the types of their parameters that key a state: a close trace stays with a few of each
+    /// (`spec_lang_ir::laws::things`).
+    pub things: Vec<Thing>,
     /// It says `eventually` or `within`: what comes after the last step of its trace counts too.
     pub ahead: bool,
     /// The longest `within`, in nanoseconds; `None` where it says `eventually` too, or a length that only a trace gives.

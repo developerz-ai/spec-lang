@@ -1,7 +1,7 @@
 //! The values a draw may take again because they are there already: in the world, and in the call that led to it. One under
 //! a label is there only for a place that is under it too: elsewhere a report would show what the label hides.
 
-use crate::numbers::{Numbers, is_number};
+use crate::numbers::{Nanos, Number, Numbers, is_number};
 use spec_lang_engine::{Event, Value, World};
 use spec_lang_ir::*;
 use spec_lang_types::Checked;
@@ -187,6 +187,13 @@ impl Known {
         self.asked.borrow_mut().push((sight.under, ty.clone(), values.clone()));
         values
     }
+}
+
+/// The lengths of time in a world, as a place under no label knows them.
+pub(crate) fn times(marks: Marks<'_>, known: &Known, world: &World) -> Vec<i128> {
+    let into = known.holders(&marks.program.prog, |s| *s == Sought::Numbers, || Sought::Numbers);
+    let numbers = Around::world(world).numbers(Sight { marks, under: LabelSet::NONE }, &into);
+    Nanos::among(&numbers).iter().map(|Nanos(n)| *n).collect()
 }
 
 /// Where a draw stands.

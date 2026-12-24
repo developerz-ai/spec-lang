@@ -70,7 +70,7 @@ A fence in the colours of the language is a program in every page here: it check
 | `Atomic[T]`: `load` `store` `replace_if` `fetch_add` with their orders; every check runs them one after the other, Rust and C++ print the orders, TypeScript and Ruby the value | yes | machine-ring |
 | `[n: Int]` on a `type` and a `fn`, `Array[T, n]`, `Array(fill: x)`, `fn` and `rule` in the braces of a generic type; Rust and C++ refuse an array of more than 64 KiB, which would lie on the stack | yes | machine-arrays |
 | `const` `state` `fn` `rule` | yes | f33-modules-consts, f26-state-ownership, f19-loops-var-return, f24-rule-atomic |
-| `test`, and `law` over one `Trace` or over values alone | yes | f28-scenarios, f29-properties, f30-laws-traces, laws-over-values, traces-in-vain |
+| `test`, and `law` over one `Trace` or over values alone | yes | f28-scenarios, f29-properties, f30-laws-traces, laws-over-values, traces-in-vain, draws-of-close-traces |
 | `app` | yes | pocs/todo-app, pocs/platformer |
 | `task`: its steps, `start`, `all`, `race` with `timeout` | yes | world-task-steps, world-all-race |
 | a task that calls one with a key, with tries or with a budget that ends it, and waits for how that run ends; every app refuses it | yes | world-called |
