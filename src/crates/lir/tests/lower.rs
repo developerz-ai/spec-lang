@@ -3,7 +3,7 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
-use spec_lang_ir::{Brand, LibPath, RuleId};
+use spec_lang_ir::{Brand, LibPath, RuleId, TypeId};
 use spec_lang_lir::eval::{self, Config, Status};
 use spec_lang_lir::manifest::NoteValue;
 use spec_lang_lir::node::{ExprKind, PatStep};
@@ -164,9 +164,13 @@ test same = { assert there_and_back(3) == Pair(3, \"a\") and again(1, []).second
             "m.Pair[Int, Text]",
             "m.Pair[Text, Int]",
             "m.Pair[List[Text], Int]",
+            "m.Pair[m.Names, Int]",
             "m.Pair[Int, List[Text]]"
         ]
     );
+    // The same values under another name: what a draw tells apart, and a `fn` does not.
+    let views: Vec<usize> = (0..).zip(&l.types).filter(|(_, t)| t.view_of.is_some()).map(|(i, _)| i).collect();
+    assert_eq!((views, l.types[7].view_of), (vec![7], Some(TypeId(6))));
     let fns: Vec<&str> = l.fns.iter().map(|f| f.info.qualified.as_str()).collect();
     let own = ["m.swap", "m.never_called", "m.there_and_back", "m.again"];
     assert_eq!(fns[..4], own);

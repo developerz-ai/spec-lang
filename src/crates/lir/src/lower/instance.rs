@@ -18,7 +18,8 @@ const MOST: usize = 10_000;
 pub(crate) struct Args {
     /// As the types of values.
     pub(crate) of: Vec<TypeArg>,
-    /// As they are written. One without a claim is the type of its values, whatever it is called.
+    /// As they are written. For a `fn` and a rule one without a claim is the type of its values, whatever it is called; a
+    /// type keeps the name, for a value is drawn again where the same type is written.
     pub(crate) said: Vec<TyArg>,
 }
 
@@ -144,6 +145,11 @@ impl Lowerer<'_> {
     /// `args` that the typer found, with what the parameters of the declaration that holds them stand for.
     pub(crate) fn closed(&self, args: &[TypeArg]) -> Vec<TypeArg> {
         args.iter().map(|a| a.subst(&self.targs.of)).collect()
+    }
+
+    /// The arguments of a type that is written in the declaration being lowered.
+    pub(crate) fn as_said(&self, args: &[TyArg]) -> Args {
+        Args { said: args.iter().map(|a| a.subst(&self.targs.said)).collect(), ..self.given(args) }
     }
 
     /// `args` that are written in the declaration being lowered.

@@ -142,6 +142,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `types-generics-rows` | 27 | `@cases` of a generic `fn`: each row at the types of its own arguments, an empty list, a refusal, a default, two parameters, a type that holds itself |
 | `types-generics-names` | 5 | what an instance is called meets a declared name (`Pair[Int, Text]` beside a `PairIntText`, `twice[Int]` beside a `twice_int`), arguments of every kind; `show` writes the name in the source |
 | `types-generics-lent` | 1 | a function whose result is another module's generic type over one of its own module |
+| `types-generics-titles` | 3 (2 fail) | `Box[Title]` with `type Title = Text`: a law draws the same value again where the same type is written, by its name, also as an argument |
 | `types-patterns-in-lambdas` | 16 | a tuple, a record and `_` as a parameter of a lambda, at any depth, beside names, before an expression and a block; the same as a `match` in it |
 | `types-pattern-sides` | 24 | an arm with `\|`, at the top and inside a variant, a record and a tuple, each side with the same names; `.is(a \| b)`; an end of a range that is a constant |
 | `types-called-results` | 19 | a call of what an expression gives: a call once and twice, a lambda in parentheses, an `if`, an item of a list; the function before its arguments |

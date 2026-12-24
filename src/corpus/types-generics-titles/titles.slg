@@ -1,0 +1,22 @@
+// Another name for a type is another type to a draw, which gives a value again where the same type is written: as a
+// parameter, in a field, and as an argument of a generic type.
+
+type Title = Text;
+type Level = 1..=9;
+type Box[T](of: T, more: List[T] = [], last: Option[T] = none);
+type Two[A, B](a: A, b: Box[B]);
+type Shelf[T] = List[Box[T]];
+
+law a_title_is_drawn_as_one(a: Title, b: Box[Title], c: Text, d: Box[Text], e: Shelf[Title]) =
+  not (b.of == a and d.of == c and e.any(it.of == a) and a.size > 3 and c.size > 3 and a != c);
+
+law a_level_is_drawn_as_one(a: Level, b: Box[Level], c: Int, d: Box[Int], e: Two[Title, Level]) =
+  not (b.of == a and d.of == c and c > 9 and e.b.of == a);
+
+fn first[T](x: Box[T]) -> T = x.more.first else x.of;
+
+test the_values_are_the_same = {
+  let title: Box[Title] = Box("a", more: ["b"]);
+  let text: Box[Text] = title;
+  assert title == text and first(title) == first(text);
+}

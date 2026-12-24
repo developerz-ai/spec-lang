@@ -419,7 +419,7 @@ impl<'p> Lowerer<'p> {
                 DTy::Qty(Box::new(of), unit.clone())
             }
             Ty::Named(id, args) => {
-                let args = self.given(args);
+                let args = self.as_said(args);
                 DTy::Named(self.type_instance(*id, args))
             }
             Ty::Param(i) => match self.targs.said.get(*i as usize).and_then(TyArg::ty).cloned() {
