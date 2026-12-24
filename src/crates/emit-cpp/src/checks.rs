@@ -392,6 +392,24 @@ fn test(g: &Gen<'_>, t: TestId) -> (String, String) {
     (decl, g.marked("test", &d.info, &def))
 }
 
+/// What the devices change before a call that a trace draws.
+fn registers(g: &Gen<'_>, gens: &mut Gens<'_, '_>) -> String {
+    if g.lir.devices.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from("suite.registers = [](World& world, Gen g) {\n");
+    for d in &g.lir.devices {
+        let LTy::Named(ty) = g.lir.state(d.registers).ty else { continue };
+        let fields = g.fields(ty, None);
+        for i in &d.readable {
+            let f = &fields[*i as usize];
+            let register = g.field(&g.member(d.registers), ty, None, *i);
+            let _ = writeln!(out, "if (g.keeps()) {register} = {};", gens.place(&f.labels, &f.check));
+        }
+    }
+    out + "};\n"
+}
+
 /// `tests/checks.cpp`.
 pub fn checks(g: &Gen<'_>) -> Unit {
     let lir = g.lir;
@@ -421,6 +439,7 @@ pub fn checks(g: &Gen<'_>) -> Unit {
             "suite.see_world = []([[maybe_unused]] const World& world, [[maybe_unused]] Seen& seen) {{\n{}}};\n",
             sees.world()
         );
+        world.push_str(&registers(g, &mut gens));
     }
     if let Some(k) = lir.kernel.as_ref().filter(|_| lir.has_traces()) {
         world.push_str(&laws::passing(g, k));

@@ -9,7 +9,6 @@ pub const PENDING: &[Form] = &[
     conversions,
     data,
     data_field,
-    devices,
     large_arrays,
     note_values,
     notes,

@@ -218,6 +218,9 @@ class Suite {
   std::function<World(GenT, bool)> draw_world;
   // Shows every value a world holds, a state after the other.
   std::function<void(const World&, SeenT&)> see_world;
+  // What the devices have changed by the time of a drawn call: of each register that can be read, every other time, any
+  // word.
+  std::function<void(World&, GenT)> registers = {};
   // `<state> = <value>` for each state, in order.
   std::function<std::string(const World&)> world_lines;
   std::map<int, RuleDriver> rules;
@@ -542,6 +545,7 @@ class Suite {
     return from;
   }
   // A call of one of the rules, where any can be called.
+  // By the time it is made the devices may have changed.
   std::optional<Event> random_event(Machine& m, Rng& rng, const LawDef& def, const std::vector<int>& from) {
     const std::vector<int> can = callable(m.world, from);
     if (can.empty()) return std::nullopt;
@@ -549,7 +553,12 @@ class Suite {
     SightsT there;
     there.see([&](SeenT& seen) { see_world(m.world, seen); });
     SightsT drawn;
-    return rules.at(rule).draw(GenT{rng, def.mentions, there, drawn}, m.world);
+    Event event = rules.at(rule).draw(GenT{rng, def.mentions, there, drawn}, m.world);
+    if (registers) {
+      SightsT words;
+      registers(m.world, GenT{rng, def.mentions, there, words});
+    }
+    return event;
   }
 
   // Without another parameter there is one way to ask.

@@ -77,6 +77,7 @@ What an expression can do (fail, stop, read or write a state) comes from `lir::f
 | planned faults | `PlannedSuite`: after the drawn traces of a law, those of an `rt::Plan`, which says for each call to the outside how it ends |
 | a law over two traces | `PairSuite`: what happens in a trace is an `rt::test::Choice`, which `next` draws and `does` makes; the second run makes those of the first by their number among what is possible there, but for the few that are left out, changed or added |
 | `Page[Score]`, a view of `Page[Int]` | another name, `using Page_Score_ = Page_Int_;`, with a function of its own that asks its claims, `valid_page_score`, and a draw of its own |
+| a device, `@mmio` | its registers are a record in `World`, what was written is a list in `Machine::kernel`, and neither is in a digest. `suite.registers` draws what a device changes before a call that a trace draws. Nothing reaches an address: these are the checks |
 | an owned value | its type's ledger is a state of `World`, `live_slot`, in no digest. `.draw` of a rule takes such an argument from there, and `.callable` says whether there are enough |
 | a header | read once by a macro of its own, `SLG_todo_board_HPP`, and never by `#pragma once`: after a change of a comment ccache can answer with the old precompiled header, and GCC, which knows a once-only file by its bytes, then reads it twice |
 | a pretend that reads the clock | its operation has the machine as its first parameter, in every class of that handler |
@@ -122,9 +123,9 @@ The ticks gain little from the undo log: the platformer's world is one small lev
 
 | What | Lines (`wc -l`) |
 |---|---|
-| this printer, `src/` | 8,958 |
+| this printer, `src/` | 8,976 |
 | runtime (`runtime/include`, `runtime/src`) | 6,128 |
-| test runner (`runtime/tests`) | 3,052 |
+| test runner (`runtime/tests`) | 3,087 |
 
 `bin/corpus --target cpp`, the leg `corpus-cpp` of the gate: each program of the corpus, the libraries and the POCs agrees with the engine, digests included, or has a line `cpp` in its `refused`.
 
