@@ -5,12 +5,14 @@
 //! |---|---|
 //! | `log` | the lines of a log |
 //! | `stored` | a value as an app writes it |
+//! | `kept` | the store as an app writes it, and its hash, call after call |
 //! | `laws` | the laws, asked of what was called |
 //! | `tell` | the answer as text and JSON |
 //!
 //! What the program does is what it means, so a reply that differs is a mistake of the app: of a printer, a runtime, or a
 //! build of another program. A law that breaks is a mistake of the program that no run of `test` came to.
 
+mod kept;
 mod laws;
 mod log;
 mod stored;
@@ -23,6 +25,7 @@ use crate::edit::Request;
 use crate::gave::{EACH, Gave, made};
 use crate::pin::{Pin, Teller, only};
 use crate::{Loaded, Overlay, Project, called, rows};
+use kept::Kept;
 use log::{Call, Line};
 use spec_lang_cache::Store;
 use spec_lang_diag::Diag;
@@ -31,7 +34,7 @@ use spec_lang_ir::{DeclRef, Program, RuleId, StateId, Ty};
 use spec_lang_testing::{Allowance, Config, Sampler};
 use spec_lang_types::{Checked, Type};
 use spec_lang_wire::{Json, Object};
-use spec_lang_world::{Digest, Record};
+use spec_lang_world::Digest;
 use std::collections::BTreeMap;
 
 /// The most calls before one that are told with it, and tried without.
@@ -140,7 +143,7 @@ pub fn retrace(project: &Project, loaded: &Loaded<Checked>, text: &str, config: 
         told: BTreeMap::new(),
         initial: it.world.clone(),
         it,
-        keys: None,
+        store: None,
         lost: false,
         stretches: Vec::new(),
         out: Retraced { calls, cut, ..Retraced::default() },
@@ -161,8 +164,8 @@ struct Walk<'p> {
     told: BTreeMap<RuleId, String>,
     it: Interp<'p>,
     initial: World,
-    /// The states of the store by their keys in it, once a line has said what is in it.
-    keys: Option<Vec<(StateId, String)>>,
+    /// Once a line has said what is in it.
+    store: Option<Kept>,
     /// Nobody knows what the store holds.
     lost: bool,
     stretches: Vec<Stretch>,
@@ -211,9 +214,10 @@ impl<'p> Walk<'p> {
             if let Some(slot) = world.states.get_mut(s.index()) {
                 *slot = value;
             }
-            keys.push((s, key.to_string()));
+            keys.push((s, key));
         }
-        (self.it.world, self.keys, self.lost) = (world, Some(keys), false);
+        self.store = Some(Kept::new(self.p, &keys, &world.states));
+        (self.it.world, self.lost) = (world, false);
         self.stretches.push(self.stretch(Some(line)));
         Ok(())
     }
@@ -233,31 +237,19 @@ impl<'p> Walk<'p> {
         one.or_else(whole).map(|(s, _)| s)
     }
 
-    /// The hash of the store as the program has it now; `None` where a value has no place in one.
-    fn hash(&self, keys: &[(StateId, String)]) -> Option<String> {
-        let mut text = "{\"version\":1".to_string();
-        for (s, key) in keys {
-            let value = stored::encode(self.p, &self.p.state(*s).ty, self.it.world.states.get(s.index())?)?;
-            text += &format!(",{}:{value}", stored::quote(key));
-        }
-        let mut record = Record::default();
-        record.line(&(text + "}"));
-        Some(Digest::from(&record).to_string())
-    }
-
     /// Whether the call read the store that the program has now.
-    fn is_next(&self, from: &str) -> bool {
+    fn is_next(&mut self, from: &str) -> bool {
         let no_file = from == Digest::default().to_string();
-        match &self.keys {
+        match &mut self.store {
             _ if no_file => self.it.world.states == self.initial.states,
-            Some(keys) => self.hash(keys).as_deref() == Some(from),
+            Some(store) => store.hash(self.p, &self.it.world.states).is_some_and(|hash| hash.to_string() == from),
             None => false,
         }
     }
 
     fn call(&mut self, line: usize, call: &Call) -> Result<(), String> {
         if let Some(from) = call.from.as_ref().filter(|from| !self.is_next(from)) {
-            return Err(match (&self.keys, self.stretches.last()) {
+            return Err(match (&self.store, self.stretches.last()) {
                 (None, None) => format!("no line says what the store was, `{from}`"),
                 _ => "the app read another store here than the program has: calls are missing before it, or the app \
                       wrote something else"
