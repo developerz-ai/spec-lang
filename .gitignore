@@ -23,6 +23,9 @@ coverage/
 .todo.json
 .todo.json.lock
 *.tmp
+# What patch and a merge leave beside a file.
+*.orig
+*.rej
 
 # Secrets and local config
 .env

@@ -134,7 +134,10 @@ fn the_lenses_are_drawn_anew() {
     let hello = format!(r#"{{"processId":null,"rootUri":"{folder}","capabilities":{can}}}"#);
     let offers = e.ask("initialize", &hello).unwrap();
     let commands = get(&offers, "capabilities/executeCommandProvider/commands");
-    assert_eq!(get(commands, "0"), &Json::from("spec-lang.run"));
+    // Editors call them by these names, and their extensions are not updated together with the server.
+    let named =
+        ["spec-lang.run", "spec-lang.pin", "spec-lang.move", "spec-lang.cover", "spec-lang.story", "spec-lang.diagram"];
+    assert_eq!(commands, &Json::from_iter(named));
     e.tell("initialized", "{}");
     e.open(AT);
     let shown = e.shows(AT, &["F-LAW 18:2-18:77"]);
