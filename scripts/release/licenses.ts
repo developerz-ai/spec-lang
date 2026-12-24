@@ -1,8 +1,8 @@
 // LICENSES.txt: our licence, and what a copy of the toolchain holds of others with the notices they ask to go with it: the crates
 // of src/Cargo.lock that are built into it on some system, Rust's standard library, and on Linux musl. Each text stands there once.
 // Usage: bun scripts/release/licenses.ts > LICENSES.txt   The playground holds no crate of others: play/scripts/licenses.ts
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { ROOT } from "../lib/files.ts";
 
 export type Part = { name: string; license: string; from: string; texts: string[] };
@@ -59,8 +59,9 @@ const IS_NOTICE = /^(licen[cs]e|copying|copyright|notice|unlicense)/i;
 /** A crate with its notices. One that brings none has to be under Apache-2.0, which asks for its text and no line of its own. */
 function crate({ name, version, license, repository, manifest_path }: Package, apache: string): Part {
   const dir = dirname(manifest_path);
-  const texts = readdirSync(dir)
-    .filter((f) => IS_NOTICE.test(f))
+  // C code that a crate brings along has a notice of its own, in the folder it stands in.
+  const texts = [...new Bun.Glob("**/*").scanSync(dir)]
+    .filter((f) => IS_NOTICE.test(basename(f)))
     .sort()
     .map((f) => read(dir, f));
   if (license === null || (texts.length === 0 && !license.includes("Apache-2.0")))
@@ -122,7 +123,7 @@ export function std(): Part {
 
 /** The crates of others in a crate of ours. */
 export const crates = (root: string): Package[] =>
-  linked(JSON.parse(ran("cargo", "metadata", "--locked", "--format-version", "1")) as Metadata, root);
+  linked(JSON.parse(ran("cargo", "metadata", "--locked", "--all-features", "--format-version", "1")) as Metadata, root);
 
 if (import.meta.main) {
   const apache = licence("Apache-2.0");
