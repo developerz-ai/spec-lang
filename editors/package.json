@@ -15,7 +15,7 @@
     "tm-grammars": "1.34.0",
     "tm-themes": "1.12.13",
     "tree-sitter-cli": "0.27.3",
-    "typescript": "5.9.3",
+    "typescript": "7.0.2",
     "vscode-languageclient": "12.0.0",
     "vscode-oniguruma": "2.0.1",
     "vscode-textmate": "9.4.1"
