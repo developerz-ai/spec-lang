@@ -1,0 +1,29 @@
+// What stands in for an argument is given like one.
+@tenant(owner)
+type Task(owner: Id[User], title: Text, done: Bool = false);
+
+state tasks: Map[Int, Task];
+
+event kept(task: Task, title: Text = task.title); //~ E-LABEL-FLOW
+
+rule keep() = {
+  for task in tasks.values { kept.emit(task); }
+}
+
+task mail(task: Task, title: Text = task.title) = {} //~ E-LABEL-FLOW
+
+rule mails() = {
+  for task in tasks.values { mail.start(task); }
+}
+
+event moved(task: Task, was: Task = task);
+
+rule move() = {
+  for task in tasks.values { moved.emit(task); }
+}
+
+fn named(task: Task, title: Text = task.title) -> Text = title;
+
+fn names(by: Id[User]) -> List[Text] = tasks.values.map(named(it)); //~ E-LABEL-FLOW
+
+fn mine(by: Id[User]) -> List[Text] = tasks.values.filter(it.owner == by).map(named(it));

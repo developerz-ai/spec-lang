@@ -4,6 +4,7 @@ use super::Holds;
 use super::body::Walk;
 use super::branch::Way;
 use super::flow::{Flow, Truths, Val};
+use super::held;
 use super::place::Sink;
 use super::term::{Fact, Facts, Term};
 use crate::ElseKind;
@@ -49,7 +50,7 @@ impl<'p> Walk<'_, 'p> {
             ExprKind::Local(name) | ExprKind::Take { name, .. } => self.local(name),
             ExprKind::Const(c) => Val { term: Some(Term::Const(*c)), ..Val::default() },
             ExprKind::State(s) => self.state(*s, e.span),
-            ExprKind::Call { callee, args, .. } => self.call(*callee, args, e.span),
+            ExprKind::Call { callee, targs, args } => self.call(*callee, targs, args, e.span),
             ExprKind::CallValue { callee, args } => {
                 let given = self.all(args);
                 self.apply(&given);
@@ -63,6 +64,9 @@ impl<'p> Walk<'_, 'p> {
                 let ExprKind::State(s) = &recv.kind else {
                     let of = self.expr(recv);
                     let flow = of.all().join(self.expr(key).all());
+                    if let Some(Type::Array(..)) = self.pass.typed.ty(recv) {
+                        self.stop(flow.clone(), e.span, "whether it is there");
+                    }
                     self.halt(flow.clone(), e.span, "whether it is there");
                     // It goes on only where there is one.
                     return if of.each.is_some() { self.one_of_them(&of).with(flow) } else { Val::of(flow) };
@@ -88,12 +92,19 @@ impl<'p> Walk<'_, 'p> {
                 let truths = if *op == UnOp::Not { truths } else { Rc::default() };
                 Val { truths, ..Val::of(v.all()) }
             }
-            ExprKind::Old(x) | ExprKind::ArrayFill(x) | ExprKind::Premise(x) | ExprKind::Quant(x, _) => {
-                Val::of(self.expr(x).all())
-            }
+            // What it was before the body is known by now.
+            ExprKind::Old(x) => self.olds.get(&x.id).cloned().unwrap_or_else(|| self.expr(x)),
+            ExprKind::ArrayFill(x) | ExprKind::Premise(x) | ExprKind::Quant(x, _) => Val::of(self.expr(x).all()),
             ExprKind::Mint { value, .. } => self.expr(value),
             ExprKind::Binary(op, l, r) => self.binary(e, *op, l, r),
-            ExprKind::Around { x: l, by: r } | ExprKind::Range { lo: l, hi: r, .. } => Val::of(self.all([&**l, &**r])),
+            ExprKind::Around { x: l, by: r } => {
+                let flow = self.all([&**l, &**r]);
+                if is_a_float(self.pass.typed.ty(l)) {
+                    self.halt(flow.clone(), e.span, "whether there is an answer");
+                }
+                Val::of(flow)
+            }
+            ExprKind::Range { lo: l, hi: r, .. } => Val::of(self.all([&**l, &**r])),
             ExprKind::Compare(first, rest) => self.compare(first, rest),
             ExprKind::Is { value, pattern, .. } => {
                 let v = self.expr(value);
@@ -139,10 +150,15 @@ impl<'p> Walk<'_, 'p> {
             ExprKind::Race { branches, timeout } => {
                 // Only one of them is known to end.
                 let mut out = self.all(timeout.as_deref());
+                if let Some(t) = timeout.as_deref()
+                    && !matches!(t.kind, ExprKind::Num(_) | ExprKind::Int(_))
+                {
+                    self.stop(out.clone(), t.span, "whether it waits");
+                }
                 for b in branches {
-                    let facts = self.stand.facts.clone();
+                    let (facts, is_gone) = (self.stand.facts.clone(), self.stand.is_gone);
                     out.add(self.expr(&b.value).all());
-                    self.stand.facts = facts;
+                    (self.stand.facts, self.stand.is_gone) = (facts, is_gone);
                 }
                 Val::of(out)
             }
@@ -175,11 +191,9 @@ impl<'p> Walk<'_, 'p> {
 
     /// `x`, what decides whether it fails, and what is known where it does not: nothing behind it hangs on that.
     fn caught(&mut self, x: &'p Expr) -> (Val, Flow, Facts) {
-        let (hang, facts) = (self.stand.hang.clone(), self.stand.facts.clone());
-        self.caught.push(Flow::default());
-        let v = self.expr(x);
-        let failed = self.caught.pop().unwrap_or_default();
-        (self.stand.hang, self.stand.is_gone) = (hang, false);
+        let facts = self.stand.facts.clone();
+        let (v, failed) = self.handled(|w| w.expr(x));
+        self.stand.is_gone = false;
         (v, failed, std::mem::replace(&mut self.stand.facts, facts))
     }
 
@@ -218,7 +232,11 @@ impl<'p> Walk<'_, 'p> {
         }
         for (name, x) in fields {
             let v = self.expr(x);
-            if let (Some((i, _)), Some(term)) = ((0..).zip(&names).find(|(_, n)| **n == name), &v.term) {
+            let i = (0..).zip(&names).find(|(_, n)| **n == name).map(|(i, _)| i);
+            if let Some(ty) = record.zip(i).and_then(|(ty, i)| held::field(self.pass.p, ty, i)) {
+                self.enters(&v, ty, x.span);
+            }
+            if let (Some(i), Some(term)) = (i, &v.term) {
                 out.fields.insert(i, term.clone());
             }
             out.flow.add(v.all());
@@ -233,7 +251,9 @@ impl<'p> Walk<'_, 'p> {
             BinOp::Or => a.truths.no.clone(),
             _ => {
                 let flow = a.all().join(self.expr(r).all());
-                if matches!(op, BinOp::Div | BinOp::Mod) && !self.pass.typed.divides(e) {
+                if self.may_have_no_answer(e, op, r) {
+                    // No quotient is a failure, no power is a mistake.
+                    self.stop(flow.clone(), e.span, "whether there is an answer");
                     self.halt(flow.clone(), e.span, "whether there is an answer");
                 }
                 return Val::of(flow);
@@ -256,6 +276,18 @@ impl<'p> Walk<'_, 'p> {
             _ => Truths { yes: shared(&a.no, &b.yes), no: joined(&a.yes, &b.no) },
         };
         self.asked(flow, truths)
+    }
+
+    /// Whether `e`, some `l op r`, fails for some numbers: there is no quotient by 0, no power or shift by less than nothing,
+    /// no `Float` beyond the largest and no day behind the last.
+    fn may_have_no_answer(&self, e: &Expr, op: BinOp, r: &Expr) -> bool {
+        let typed = self.pass.typed;
+        let is_small = |n: i128| (0..8).contains(&n);
+        match op {
+            BinOp::Div | BinOp::Mod if !typed.divides(e) => true,
+            BinOp::Pow | BinOp::Shl | BinOp::Shr if !matches!(r.kind, ExprKind::Int(n) if is_small(n)) => true,
+            _ => is_a_float(typed.ty(e)) || matches!(typed.ty(e), Some(Type::Date)),
+        }
     }
 
     /// A condition made of `flow`: of nobody else's rows where it is one thing for all of them.
@@ -319,4 +351,9 @@ impl<'p> Walk<'_, 'p> {
         (self.stand.is_gone, self.stand.facts) = (is_gone, facts);
         out
     }
+}
+
+/// Whether it is a `Float`, with a unit or without.
+pub(super) fn is_a_float(ty: Option<&Type>) -> bool {
+    matches!(ty, Some(Type::Float(_)))
 }

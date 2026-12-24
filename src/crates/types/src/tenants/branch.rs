@@ -81,6 +81,19 @@ impl Log {
         what.fields.iter().for_each(|f| self.fields.entry(*f).or_default().push(at));
     }
 
+    /// What `other` saw written, too.
+    fn add(&mut self, other: &Log) {
+        fn both(now: &mut Vec<Moment>, more: &[Moment]) {
+            now.extend(more);
+            now.sort_unstable();
+            now.dedup();
+        }
+        both(&mut self.all, &other.all);
+        other.entries.iter().for_each(|(s, all)| both(self.entries.entry(*s).or_default(), all));
+        other.taken.iter().for_each(|(s, all)| both(self.taken.entry(*s).or_default(), all));
+        other.fields.iter().for_each(|(f, all)| both(self.fields.entry(*f).or_default(), all));
+    }
+
     /// What was written since `since`.
     fn since(&self, since: Moment) -> Writes {
         let new = |all: &Vec<Moment>| all.last().is_some_and(|m| *m >= since);
@@ -124,7 +137,7 @@ impl<'p> Walk<'_, 'p> {
         values.into_iter().reduce(Val::or)
     }
 
-    fn meet(&mut self, start: Stand<'p>, since: Moment, ends: Vec<Stand<'p>>) {
+    pub(super) fn meet(&mut self, start: Stand<'p>, since: Moment, ends: Vec<Stand<'p>>) {
         let hang = ends.iter().fold(Flow::default(), |out, s| out.join(s.hang.clone()));
         let left = ends.iter().fold(Flow::default(), |out, s| out.join(s.left.clone()));
         let mut live = ends.into_iter().filter(|s| !s.is_gone);
@@ -138,15 +151,17 @@ impl<'p> Walk<'_, 'p> {
             return;
         }
         let mut written = self.stand.log.since(since);
+        let mut log = self.stand.log.clone();
         for other in rest {
+            log.add(&other.log);
             written.add(&other.log.since(since));
             for ((_, v), (_, w)) in self.stand.env.iter_mut().zip(other.env) {
                 *v = std::mem::take(v).or(w);
             }
             self.stand.facts = self.stand.facts.shared(&other.facts);
         }
-        // What stands in a place that one of them wrote is not known.
-        self.stand.log = start.log;
+        // What stands in a place that one of them wrote is not known, nor what was read there since.
+        self.stand.log = log;
         self.written(&written);
     }
 

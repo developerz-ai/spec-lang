@@ -6,10 +6,12 @@
 //! | here | the whole program: each declaration behind those it calls |
 //! | `term` | what a value is, where that can be said, and what is known of terms |
 //! | `flow` | whose rows a value is made of |
+//! | `decl` | all that a declaration has, in the order in which a call comes to it |
 //! | `body` `branch` | one body: its statements, and what comes together behind a branch and a loop |
 //! | `expr` `pattern` `read` | the value of an expression, and what is read of a place |
 //! | `member` | collections: which rows a filter leaves |
 //! | `place` | writes, and what else takes a value away from who may have it |
+//! | `held` | what a type asks of a value that goes where only its own may be |
 //! | `call` | what is known of a call from what is known of its body |
 //! | `caller` | who a declaration answers, and whose rows they may have |
 //! | `say` | what is said of a row that goes too far, and the edit that leaves it out |
@@ -23,16 +25,20 @@
 //!   by)` leaves the rows of `by`, whatever else it asks;
 //! * a place of a row takes what is made of rows of the same tenant, and any other place takes nothing made of rows.
 //!
-//! What cannot be shown is refused. **Limits.** A claim that stops a run, `@pre` or a type's, tells that it broke. Time and
-//! size are not looked at. The `@access` of a state filters what a `fn` reads, and is no reason here: the same line in a
+//! Whatever ends a call tells that it did: a refusal, a contract, a claim of a type, a number that is none.
+//!
+//! What cannot be shown is refused. **Limits.** Time and size are not looked at, and so is not what stops at the engine's
+//! own bounds: a run that takes too long, an `Int` of more than 128 bits. What a test or a law sees is the author's. The `@access` of a state filters what a `fn` reads, and is no reason here: the same line in a
 //! rule reads every row.
 
 mod body;
 mod branch;
 mod call;
 mod caller;
+mod decl;
 mod expr;
 mod flow;
+mod held;
 mod member;
 mod pattern;
 mod place;

@@ -36,6 +36,17 @@ fn fine(decls: &str) {
     assert_eq!(of(decls), [""; 0], "{decls}");
 }
 
+/// `source` with these edits made.
+fn made(source: &str, edits: &[Edit]) -> String {
+    let mut text = source.to_string();
+    let mut sorted: Vec<&Edit> = edits.iter().collect();
+    sorted.sort_by_key(|e| std::cmp::Reverse(e.span.lo));
+    for e in sorted {
+        text.replace_range(e.span.lo as usize..e.span.hi as usize, &e.text);
+    }
+    text
+}
+
 /// It says one thing at `at`, and nothing once the first edit it offers is made; what the edits put there.
 fn mended(decls: &str, at: &str) -> Vec<String> {
     let source = format!("{TASKS}{decls}");
@@ -43,22 +54,23 @@ fn mended(decls: &str, at: &str) -> Vec<String> {
     let [d] = found.as_slice() else { panic!("{decls}: {found:?}") };
     assert_eq!(p.snippet(d.span.unwrap()), at, "{}", d.message);
     let edits = d.alternatives.first().unwrap_or_else(|| panic!("nothing is offered: {d:?}")).edits.clone();
-    let mut text = source.clone();
-    let mut sorted: Vec<&Edit> = edits.iter().collect();
-    sorted.sort_by_key(|e| std::cmp::Reverse(e.span.lo));
-    for e in sorted {
-        text.replace_range(e.span.lo as usize..e.span.hi as usize, &e.text);
-    }
+    let text = made(&source, &edits);
     let (_, left) = said(program(&text));
     assert!(left.is_empty(), "{text}\n{left:?}");
     edits.into_iter().map(|e| e.text).collect()
 }
 
-/// It is refused, once, at `at`.
+/// It is refused, once, at `at`, and is not said again once an edit that it offers is made.
 fn refused(decls: &str, at: &str) -> String {
     let found = of(decls);
     let [one] = found.as_slice() else { panic!("{decls}: {found:#?}") };
     assert!(one.contains(&format!("`{at}`: ")), "{one}");
+    let source = format!("{TASKS}{decls}");
+    for way in &said(program(&source)).1[0].alternatives {
+        let text = made(&source, &way.edits);
+        let left: Vec<String> = said(program(&text)).1.into_iter().map(|d| d.message).collect();
+        assert!(left.iter().all(|m| !one.ends_with(m.as_str())), "{text}\n{left:?}");
+    }
     one.clone()
 }
 
@@ -85,6 +97,164 @@ fn a_query_that_forgets_the_filter_is_offered_it() {
         ),
         [".filter(it.value.owner == by)"]
     );
+}
+
+#[test]
+fn every_part_of_a_declaration_that_a_call_reads_is_looked_at() {
+    for (decls, at) in [
+        ("@access(tasks.size < 9) rule f(by: Id[User]) = {}", "tasks.size < 9"),
+        ("@pre(tasks.size < 9) fn f(by: Id[User]) -> Int = 0;", "tasks.size < 9"),
+        ("@guard(tasks.size < 9 else Full) rule f(by: Id[User]) = {}", "tasks.size < 9"),
+        (
+            "type Full(n: Int); @guard(count < 9 else Full(tasks.size)) rule f(by: Id[User]) = {}",
+            "count < 9 else Full(tasks.size)",
+        ),
+        ("@post(tasks.size < 9) fn f(by: Id[User]) -> Int = 0;", "tasks.size < 9"),
+        ("@post(tasks.size < 9) rule f(by: Id[User]) = {}", "tasks.size < 9"),
+        ("@post(old(tasks.size) < 9) rule f(by: Id[User]) = {}", "old(tasks.size) < 9"),
+        ("@post(result < tasks.size) fn f(by: Id[User]) -> Int = 0;", "result < tasks.size"),
+        ("@idempotent(tasks.size) rule f(by: Id[User]) = {}", "tasks.size"),
+        ("@uses(tasks[tasks.keys[0]].write) rule f(by: Id[User]) = {}", "tasks.keys[0]"),
+        ("rule f(by: Id[User], id: Id[Task], n: Int = tasks[id].due) = {}", "tasks[id]"),
+        (
+            "event kept(task: Task, text: Text = task.title); rule f() = { for t in tasks.values { kept.emit(t); } }",
+            "text: Text = task.title",
+        ),
+        (
+            "task keep(task: Task, text: Text = task.title) = {} rule f() = { for t in tasks.values { keep.start(t); } }",
+            "text: Text = task.title",
+        ),
+        (
+            "rule tell(text: Text) = foreign ts \"a#b\"; rule f() = { for t in tasks.values { tell(t.title); } }",
+            "tell(t.title)",
+        ),
+        ("rule tell() = foreign ts \"a#b\"; rule f(by: Id[User]) = { if tasks.size > 3 { tell(); } }", "tell()"),
+        ("rule f(by: Id[User]) = { if tasks.size > 3 { crash(); } }", "crash()"),
+    ] {
+        refused(decls, at);
+    }
+    let edge = "type State = Open | Shut; @tenant(owner) type Job(owner: Id[User], state: State = Open);
+        state jobs: Map[Int, Job]; fn may(by: Id[User], job: Job) -> Bool = job.state == Open;
+        @edge(Open -> Shut, via: shut, by: may) flow Life(at: Job.state);";
+    refused(&format!("{edge} rule shut(by: Id[User], id: Int) = {{ jobs[id].state = Shut; }}"), "jobs[id].state");
+    fine(&format!(
+        "{edge} @access(jobs[id].owner == by) rule shut(by: Id[User], id: Int) = {{ jobs[id].state = Shut; }}"
+    ));
+    fine(
+        "@post(result.all(it.owner == by)) fn mine(by: Id[User]) -> List[Task] = tasks.values.filter(it.owner == by);",
+    );
+    fine(
+        "@access(tasks[id].owner == by) @post(tasks[id].done and tasks[id].title == old(tasks[id].title))
+        rule done(by: Id[User], id: Id[Task]) = { tasks[id].done = true; }",
+    );
+    // A default is read before `@access` is asked, so no clause of that is offered.
+    let early = "@access(tasks[id].owner == by) rule f(by: Id[User], id: Id[Task], n: Int = tasks[id].due) = {}";
+    refused(early, "tasks[id]");
+    assert!(said(program(&format!("{TASKS}{early}"))).1[0].alternatives.is_empty());
+    // What is told is told by whoever is answered.
+    fine("@post(tasks.size < 9) fn f() -> Int = 0;");
+    refused("@post(tasks.size < 9) fn f() -> Int = 0; fn g(by: Id[User]) -> Int = { let n = f(); return 1; }", "f()");
+}
+
+const FEW: &str = "type Few = 0..=3; fn half(n: Few) -> Int = 0; type Box(few: Few); state few: Map[Int, Few];";
+
+/// A run stops where a value is none of its type, and no `else` handles that.
+#[test]
+fn a_value_that_a_type_may_refuse_tells_what_it_was_made_of() {
+    for (body, at) in [
+        ("let n = half(tasks.size); return 0;", "half(tasks.size)"),
+        ("let n = half(tasks.size) else 0; return 0;", "half(tasks.size)"),
+        ("let n: Few = tasks.size; return 0;", "tasks.size"),
+        ("let n = Box(tasks.size); return 0;", "tasks.size"),
+        ("let n = Box(0).with(few: tasks.size); return 0;", "tasks.size"),
+        ("let n = u8(tasks.size) else u8(0); return 0;", "u8(tasks.size)"),
+        ("let n = u8(1) shl tasks.size; return 0;", "u8(1) shl tasks.size"),
+        ("let n = 2 ^ (3 - tasks.size); return 0;", "2 ^ (3 - tasks.size)"),
+        ("let n = tasks.size.float * 1e308; return 0;", "tasks.size.float * 1e308"),
+        ("var ns = [1]; ns[tasks.size] = 2; return 0;", "ns[tasks.size]"),
+        ("var ns = [1]; ns.insert(tasks.size, 2); return 0;", "ns"),
+        ("var ns = [1]; ns.remove(tasks.size); return 0;", "ns"),
+        ("var n: Few = 0; n = tasks.size; return 0;", "n"),
+        ("var ns: List[Few] = []; ns.push(tasks.size); return 0;", "ns"),
+    ] {
+        refused(&format!("{FEW} rule f(by: Id[User]) -> Int = {{ {body} }}"), at);
+    }
+    refused(
+        &format!("{FEW} @guard(half(tasks.size) == 0 or true else No) rule f(by: Id[User]) = {{}}"),
+        "half(tasks.size)",
+    );
+    refused(
+        &format!("{FEW} fn g() -> Few = tasks.size; fn f(by: Id[User]) -> Int = {{ let n = g(); return 0; }}"),
+        "g()",
+    );
+    let fails = "type Full(few: Few); fn g() -> Int = fail Full(tasks.size); fn f(by: Id[User]) -> Int = { let n = g() else 0; return 1; }";
+    refused(&format!("{FEW} {fails}"), "g()");
+    let claimed = "@tenant(owner) type Bill(owner: Id[User]); state bills: Map[Int, Bill] where self.size < 9;";
+    refused(&format!("{claimed} rule add(by: Id[User], no: Int) = {{ bills[no] = Bill(by); }}"), "bills[no]");
+    let drops = "rule drop(no: Int) = { bills.remove(no); } rule f(by: Id[User]) = { drop(1); }";
+    let said = of(&format!("{claimed} {drops}"));
+    // Nor is the row of whoever it is of the same: it is there still, or the run went on.
+    assert!(said.len() == 2 && said[1].contains("`drop(1)`: "), "{said:?}");
+}
+
+#[test]
+fn what_was_held_to_a_type_is_one_of_it() {
+    let ranked = "type Rank = 0..=9; @tenant(owner) type Bill(owner: Id[User], rank: Rank = 0);
+        state bills: Map[Rank, Bill]; fn is_high(r: Rank) -> Bool = r > 5;";
+    for decl in [
+        "fn high(by: Id[User]) -> List[Bill] = bills.values.filter(is_high(it.rank)).filter(it.owner == by);",
+        "fn keys(by: Id[User]) -> List[Rank] = bills.keys.filter(is_high(it)).filter(bills[it].owner == by);",
+        "fn mine(by: Id[User]) -> List[Rank] = bills.values.filter(it.owner == by).map(it.rank + 1);",
+        "@access(bills[no].owner == by) rule up(by: Id[User], no: Rank) = { bills[no].rank = bills[no].rank + 1; }",
+    ] {
+        fine(&format!("{ranked}{decl}"));
+    }
+    // The sum of two is another number.
+    let high =
+        "fn high(by: Id[User]) -> List[Bill] = bills.values.filter(is_high(it.rank + 1)).filter(it.owner == by);";
+    refused(&format!("{ranked}{high}"), "is_high(it.rank + 1)");
+    // It is held to the type in one way on, and not in the other.
+    let ways = "fn f(by: Id[User]) -> Int = {
+        for k in bills.values.map(it.rank + 1) { if count > 3 { let r: Rank = k; } else { let b = is_high(k); } }
+        return 0;
+    }";
+    assert_eq!(of(&format!("{ranked}{ways}")).len(), 1);
+}
+
+/// What was done on the way to a `return` in a block is done behind the block.
+#[test]
+fn a_block_goes_on_from_each_return_in_it() {
+    refused(
+        "fn f(by: Id[User]) -> Int = { var n = 0; let m = { if tasks.size > 3 { n = 1; return 1; } return 2; } return n; }",
+        "n",
+    );
+    refused(
+        "rule look(n: mut Int) = { if tasks.size > 3 { n = 1; return; } }
+        rule f(by: Id[User]) -> Int = { var n = 0; look(mut n); return n; }",
+        "n",
+    );
+    fine(
+        "fn f(by: Id[User]) -> Int = {
+            var n = 0;
+            let m = { for t in tasks.values { if t.owner == by { n = t.due; return t.due; } } return 2; }
+            return n + m;
+        }",
+    );
+    let members = "type Org(name: Text); type Member(org: Id[Org]); state members: Map[Id[User], Member];
+        @tenant(org) type Bill(org: Id[Org], total: Int); state bills: Map[Int, Bill];
+        @guard(by in members else No) rule f(by: Id[User], to: Id[Org], b: Bool) -> List[Int] =";
+    let bills = "bills.values.filter(it.org == ORG).map(it.total)";
+    // Another organisation is theirs by now, where it was written and where it was read then.
+    for (body, org) in [
+        ("let n = { if b { members[by].org = to; return 1; } return 2; }", "members[by].org"),
+        ("let m = match b { true => { members[by].org = to; return members[by]; } false => members[by]; }", "m.org"),
+    ] {
+        let bills = bills.replace("ORG", org);
+        let decls = format!("{members} {{ {body} return {bills}; }}");
+        refused(&decls, &bills);
+        // The filter for the rows of the caller would be written as the one that is there.
+        assert!(said(program(&format!("{TASKS}{decls}"))).1[0].alternatives.is_empty());
+    }
 }
 
 #[test]

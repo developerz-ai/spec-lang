@@ -2,6 +2,7 @@
 
 use super::Holds;
 use super::body::Walk;
+use super::expr::is_a_float;
 use super::flow::{Apart, Each, Flow, Items, Val, Whose, Why};
 use super::say::Mend;
 use super::term::{Fact, Term};
@@ -104,6 +105,8 @@ impl<'p> Walk<'_, 'p> {
                     self.stops_at(&Val::of(flow.clone()), halts, e.span);
                 }
                 let fails = self.pass.p.core.members.get(head, name).is_some_and(|sig| !sig.fails.is_empty());
+                // Each may be a number, and all of them together none.
+                let fails = fails || is_a_float(self.pass.typed.ty(e)) && name == "sum";
                 if fails {
                     self.halt(flow.clone(), e.span, "whether it is there");
                 }
@@ -120,6 +123,7 @@ impl<'p> Walk<'_, 'p> {
     /// happen if there was a place for that since `halts`, hangs on all of them.
     fn stops_at(&mut self, found: &Val, halts: usize, at: Span) {
         if self.halts != halts {
+            self.stop(found.all(), at, "whether it comes to one where it fails");
             self.halt(found.all(), at, "whether it comes to one where it fails");
         }
     }
@@ -136,9 +140,13 @@ impl<'p> Walk<'_, 'p> {
     /// One of the items of `v` by a new name, and what it hangs on that it is there. What is known of each is known of it
     /// from here on, so it has to be there.
     pub(super) fn item(&mut self, v: &Val) -> (Val, Flow) {
-        let n = Term::Local(self.fresh());
+        let name = self.fresh();
+        let n = Term::Local(name);
         let mut item = Val { term: Some(n.clone()), at: self.now(), ..Val::default() };
         let mut here = v.flow.clone();
+        if let Some(ty) = self.kind_of_items(v) {
+            self.kinds.insert(name, ty);
+        }
         if let Some(each) = &v.each {
             let named = |t: &Term| (*t == Term::Item).then(|| Some(n.clone()));
             each.known.iter().filter_map(|f| f.replaced(&named)).for_each(|f| self.stand.facts.learn(&f));

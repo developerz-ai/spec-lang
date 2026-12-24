@@ -1,0 +1,63 @@
+// A block goes on behind it from each `return` in it, with what was done before that.
+type Org(name: Text);
+type Member(org: Id[Org]);
+
+@tenant(org)
+type Bill(org: Id[Org], total: Int);
+
+state members: Map[Id[User], Member];
+state bills: Map[Int, Bill];
+
+fn is_there(by: Id[User], id: Int) -> Int = {
+  var found = 0;
+  let n = {
+    if id in bills {
+      found = 1;
+      return 1;
+    }
+    return 2;
+  }
+  return found; //~ E-LABEL-FLOW
+}
+
+rule look(id: Int, found: mut Bool) = {
+  if id in bills {
+    found = true;
+    return;
+  }
+}
+
+rule looks(by: Id[User], id: Int) -> Bool = {
+  var found = false;
+  look(id, found: mut found);
+  return found; //~ E-LABEL-FLOW
+}
+
+// The rows of `by` are those of another organisation by now.
+@guard(by in members else NotFound)
+@uses(bills.read, members.write)
+rule moves(by: Id[User], to: Id[Org], does: Bool) -> List[Int] = {
+  let n = {
+    if does {
+      members[by].org = to;
+      return 1;
+    }
+    return 2;
+  }
+  return bills.values.filter(it.org == members[by].org).map(it.total); //~ E-LABEL-FLOW
+}
+
+@access(by in members)
+fn highest(by: Id[User]) -> Int = {
+  var most = 0;
+  let n = {
+    for bill in bills.values {
+      if bill.org == members[by].org {
+        most = bill.total;
+        return 1;
+      }
+    }
+    return 2;
+  }
+  return most + n;
+}

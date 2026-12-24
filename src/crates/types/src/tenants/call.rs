@@ -7,7 +7,9 @@ use super::place::{Need, Sink};
 use super::say::Mend;
 use super::term::{Fact, Moment, Term};
 use crate::ty::erase;
-use spec_lang_ir::{Args, Callee, DeclRef, EventId, Expr, ExprKind, FnId, Mode, Param, RuleId, StateId, TypeDef};
+use spec_lang_ir::{
+    Args, Callee, DeclRef, EventId, Expr, ExprKind, Field, FnId, Mode, OnType, Param, RuleId, StateId, TyArg, TypeDef,
+};
 use spec_lang_syntax::Span;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -17,6 +19,8 @@ use std::rc::Rc;
 pub(super) struct Known {
     /// What decides whether it fails, and what is in its errors.
     pub(super) ends: Flow,
+    /// What decides whether the run stops in it, for a contract or a claim that does not hold.
+    pub(super) stops: Flow,
     /// Where it puts what it is given.
     pub(super) needs: BTreeMap<Need, Flow>,
     /// What it leaves in each parameter.
@@ -35,6 +39,7 @@ impl Known {
     /// What was known before stays, and what it no longer knows it does not.
     pub(super) fn add(&mut self, before: &Known) {
         self.ends.add(before.ends.clone());
+        self.stops.add(before.stops.clone());
         for (need, flow) in &before.needs {
             self.needs.entry(need.clone()).or_default().add(flow.clone());
         }
@@ -144,6 +149,13 @@ impl<'p> Walk<'_, 'p> {
         let step = |w: &mut Self, flow: Flow, how: &str| flow.step(&mut w.pass.steps, at, || format!("`{name}` {how}"));
         let ends = self.flow_of(known.ends.clone(), &vals, &given, &Flow::default());
         let ends = step(self, ends, "fails or not");
+        let mut stops = self.flow_of(known.stops.clone(), &vals, &given, &Flow::default());
+        let mut may_stop = !known.stops.is_empty();
+        for (_, v) in self.params_of(d).iter().zip(&vals).filter(|(x, v)| self.may_be_none(v, &x.ty)) {
+            stops.add(v.all());
+            may_stop = true;
+        }
+        let stops = step(self, stops, "stops the run or not");
         let result = self.flow_of(known.value.flow.clone(), &vals, &given, &Flow::default());
         let result = step(self, result, "gives what it made of it");
         let value = self.value_of_call(&known.value, &vals, at).with(result);
@@ -154,6 +166,9 @@ impl<'p> Walk<'_, 'p> {
             _ => value,
         };
         // Whatever can fail hangs at least on that it is called.
+        if may_stop {
+            self.stop(stops, at, "whether the call is refused");
+        }
         if !known.ends.is_empty() {
             self.halt(ends, at, "whether the call is refused");
         }
@@ -174,7 +189,7 @@ impl<'p> Walk<'_, 'p> {
     }
 
     /// Since when `f` gives what it gives now: the last write to what it reads.
-    fn as_of(&self, f: FnId) -> Moment {
+    pub(super) fn as_of(&self, f: FnId) -> Moment {
         let known = self.pass.known.get(&DeclRef::Fn(f));
         let reads = known.map(|k| k.reads.clone()).unwrap_or_default();
         let types = reads.iter().flat_map(|s| &self.pass.held[s.index()]).copied().collect();
@@ -226,9 +241,13 @@ impl<'p> Walk<'_, 'p> {
         out
     }
 
-    fn params(&self) -> &'p [Param] {
+    pub(super) fn params(&self) -> &'p [Param] {
+        self.params_of(self.decl)
+    }
+
+    fn params_of(&self, d: DeclRef) -> &'p [Param] {
         let p = self.pass.p;
-        match self.decl {
+        match d {
             DeclRef::Fn(f) => &p.func(f).params,
             DeclRef::Rule(r) => &p.rule(r).params,
             _ => &[],
@@ -248,29 +267,31 @@ impl<'p> Walk<'_, 'p> {
         }
     }
 
-    pub(super) fn call(&mut self, callee: Callee, args: &'p Args, at: Span) -> Val {
+    pub(super) fn call(&mut self, callee: Callee, targs: &'p [TyArg], args: &'p Args, at: Span) -> Val {
         let p = self.pass.p;
         match callee {
             Callee::Fn(f) => {
                 let d = p.func(f);
-                if p.is_core(&d.info) || d.body.expr().is_none() {
-                    let vals: Vec<Val> = args.iter().flatten().map(|x| self.expr(x)).collect();
-                    let flow = vals.iter().fold(Flow::default(), |out, v| out.join(v.all()));
-                    if d.body.foreign().is_some() {
-                        let what = format!("`{}`, whose body is foreign", d.info.name);
-                        self.put(flow.clone(), &Sink::nobodys(), at, &what);
-                    }
+                if p.is_core(&d.info) {
                     self.known.varies = true;
-                    return Val::of(flow);
+                    return Val::of(self.all(args.iter().flatten()));
                 }
-                let vals = args.iter().map(|a| a.as_ref().map(|x| self.expr(x))).collect();
+                let vals: Vec<Option<Val>> = args.iter().map(|a| a.as_ref().map(|x| self.expr(x))).collect();
+                self.held_to(&d.params, targs, &vals, at);
                 self.run_of(DeclRef::Fn(f), vals, at)
             }
             Callee::Rule(r) => {
                 let d = p.rule(r);
                 let vals: Vec<Option<Val>> = args.iter().map(|a| a.as_ref().map(|x| self.expr(x))).collect();
                 if p.is_core(&d.info) {
+                    // `crash()`, and what else a test does to a run.
+                    self.stop(Flow::default(), at, "whether it comes back");
                     return Val::default();
+                }
+                self.held_to(&d.params, targs, &vals, at);
+                if self.asks.iter().any(|a| a.at == at && a.through == Some(r)) {
+                    let given = vals.iter().flatten().fold(Flow::default(), |out, v| out.join(v.all()));
+                    self.stop(given, at, "whether its `@uses` names the entry");
                 }
                 let lent = self.left_by(r, &vals);
                 let v = self.run_of(DeclRef::Rule(r), vals, at);
@@ -286,9 +307,7 @@ impl<'p> Walk<'_, 'p> {
             Callee::Record(t) => {
                 let TypeDef::Record(fields) = &p.ty(t).def else { return Val::of(self.all(args.iter().flatten())) };
                 let mut out = Val { at: self.now(), ..Val::default() };
-                for (i, _) in (0..).zip(fields) {
-                    let Some(x) = args.get(i as usize).and_then(Option::as_ref) else { continue };
-                    let v = self.expr(x);
+                for (i, v) in (0..).zip(self.built(fields, targs, args)) {
                     out.flow.add(v.all());
                     if let Some(term) = v.term {
                         out.fields.insert(i, term);
@@ -304,6 +323,10 @@ impl<'p> Walk<'_, 'p> {
             Callee::Effect(op) => {
                 let flow = self.all(args.iter().flatten());
                 self.known.varies = true;
+                if !args.is_empty() {
+                    self.stop(flow.clone(), at, "whether it is answered");
+                    self.halt(flow.clone(), at, "whether it is answered");
+                }
                 if !p.is_core(&p.handler(op.handler).info) {
                     let what = format!("`{}`, which leaves the program", p.effect_name(op));
                     self.put(flow.clone().join(self.total()), &Sink::nobodys(), at, &what);
@@ -313,10 +336,50 @@ impl<'p> Walk<'_, 'p> {
                 }
                 Val::of(flow)
             }
-            Callee::Variant(..) | Callee::Id | Callee::Token | Callee::Word(_) | Callee::OnType(..) => {
-                Val::of(self.all(args.iter().flatten()))
+            Callee::Variant(t, tag) => {
+                let TypeDef::Sum(variants) = &p.ty(t).def else { return Val::of(self.all(args.iter().flatten())) };
+                let fields = variants.get(tag as usize).map_or(&[][..], |v| &v.fields);
+                let vals = self.built(fields, targs, args);
+                Val::of(vals.iter().fold(Flow::default(), |out, v| out.join(v.all())))
+            }
+            Callee::Word(w) => {
+                let flow = self.all(args.iter().flatten());
+                self.stop(flow.clone(), at, &format!("whether it is a `{}`", w.name()));
+                Val::of(flow)
+            }
+            Callee::OnType(_, op) => {
+                let flow = self.all(args.iter().flatten());
+                if op == OnType::OfBytes {
+                    self.halt(flow.clone(), at, "whether it is one");
+                }
+                Val::of(flow)
+            }
+            Callee::Id | Callee::Token => Val::of(self.all(args.iter().flatten())),
+        }
+    }
+
+    /// Each of `args` is what its parameter asks for with the types that the call writes.
+    fn held_to(&mut self, params: &'p [Param], targs: &'p [TyArg], args: &[Option<Val>], at: Span) {
+        if targs.is_empty() {
+            return;
+        }
+        for (x, v) in params.iter().zip(args) {
+            if let Some(v) = v {
+                self.enters(v, &x.ty.subst(targs), at);
             }
         }
+    }
+
+    /// The fields of what is built with `args`: one that is not given is its default.
+    pub(super) fn built(&mut self, fields: &'p [Field], targs: &'p [TyArg], args: &'p Args) -> Vec<Val> {
+        let mut out = Vec::new();
+        for (i, x) in fields.iter().enumerate() {
+            let given = args.get(i).and_then(Option::as_ref).or(x.default.as_ref());
+            let v = given.map_or_else(Val::default, |a| self.expr(a));
+            self.enters(&v, &x.ty.subst(targs), given.map_or(x.span, |a| a.span));
+            out.push(v);
+        }
+        out
     }
 
     /// What `r` leaves in each place it is lent.
@@ -353,7 +416,19 @@ impl<'p> Walk<'_, 'p> {
         let mut out = Vec::new();
         for (i, x) in params.iter().enumerate() {
             let given = args.get(i).and_then(Option::as_ref);
-            let v = given.or(x.default.as_ref()).map_or_else(Val::default, |a| self.expr(a));
+            let v = match (given, &x.default) {
+                (Some(a), _) => self.expr(a),
+                // It sees the parameters before it, and nothing of who sends.
+                (None, Some(d)) => {
+                    let before = params.iter().map(|x| x.name.as_str()).zip(out.iter().cloned()).collect();
+                    let env = std::mem::replace(&mut self.stand.env, before);
+                    let v = self.expr(d);
+                    self.stand.env = env;
+                    v
+                }
+                (None, None) => Val::default(),
+            };
+            self.enters(&v, &x.ty, given.map_or(x.span, |a| a.span));
             let ty = erase(self.pass.p, &x.ty, &[]);
             let row = if let crate::ty::Type::Named(t, _) = &ty { self.tenant(&v, *t) } else { None };
             let sink = match row {
