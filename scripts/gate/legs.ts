@@ -43,6 +43,8 @@ export type Leg = {
   run: string[];
   /** Commands that put right what the leg would refuse and a tool can mend: a layout, printed code. `bin/check --fix`. */
   fix?: string[];
+  /** The files that `run` itself mends under FIX. What else is written into the repository while legs run, the queue leaves out. */
+  mends?: string[];
   /** The queue asks this leg before a landing (scripts/queue/), or only before one that changes these files; CI asks every leg. */
   landing?: true | string[];
   /** About how long the commands take on a runner of CI: what scope.ts packs jobs by. */
@@ -83,6 +85,7 @@ function corpus(target: Language, tools: Tool[], seconds: number): Leg {
     tools: ["compiler", ...tools],
     run: [`src/bin/corpus --target ${target} --times \${SHARD:+--shard "$SHARD"} \${FIX:+--fix}`],
     fix: [WITHOUT_EMPTY_REFUSED],
+    mends: ["{src/corpus,libs}/**/refused"],
     // A program whose text is printed as before is not run again, so this costs what the landing has changed.
     landing: true,
     seconds,

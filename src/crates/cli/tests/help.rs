@@ -49,21 +49,21 @@ fn words(line: &str) -> Vec<String> {
     words.skip(1).map(str::to_string).collect()
 }
 
+fn git(dir: &Path, args: &[&str]) {
+    let who = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
+    let mut git = Command::new("git");
+    // Under a git hook these name the repository of the hook.
+    for of_a_hook in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"] {
+        git.env_remove(of_a_hook);
+    }
+    assert!(git.current_dir(dir).args(who).args(args).output().unwrap().status.success(), "{args:?}");
+}
+
 /// Keep the project as it is in two commits.
 fn commit(dir: &Path) {
-    let git = |args: &[&str]| {
-        let who = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
-        let mut git = Command::new("git");
-        // Under a git hook these name the repository of the hook.
-        for of_a_hook in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"] {
-            git.env_remove(of_a_hook);
-        }
-        assert!(git.current_dir(dir).args(who).args(args).output().unwrap().status.success(), "{args:?}");
-    };
-    git(&["init", "-q", "."]);
-    git(&["add", "-A"]);
-    git(&["commit", "-q", "-m", "one"]);
-    git(&["commit", "-q", "--allow-empty", "-m", "two"]);
+    git(dir, &["add", "-A"]);
+    git(dir, &["commit", "-q", "-m", "one"]);
+    git(dir, &["commit", "-q", "--allow-empty", "-m", "two"]);
 }
 
 /// Each in a project as `init` makes it; those of `diff` and `land` in one that has commits.
@@ -75,6 +75,8 @@ fn every_example_runs() {
             let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("help-{command}-{i}"));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
+            // Of its own: `init --ci` writes at the root of the repository that it is in.
+            git(&dir, &["init", "-q", "."]);
             if command != "init" {
                 assert!(run(&dir, &["init".into()]).status.success());
             }
