@@ -67,7 +67,7 @@ Exit 0 when every stage is green and nothing diverges, 1 when a check fails or a
 | The system says that something changed | inotify, FSEvents, `ReadDirectoryChangesW`, by the directories that hold sources, never one below `out`, `target` or `node_modules`. Where it does not, for want of a watch or of support, the files are read every 250 ms |
 | A save is over when nothing is written for 15 ms | or after 250 ms, whatever still comes. A file that is read half written gives the errors it has, and the next run is of the rest |
 | The files decide, not the events | what was read is compared with what was read before: a save that changes nothing is no run |
-| A save ends the run that goes on | when a file says something else, no other trace is begun and that run says no more: no reply, no counts. In a stream the next line begins the next run. What a check that had ended showed is kept |
+| A save ends the run that goes on | when a file says something else, no other trace is begun, no other edit is tried that may mend a check, and that run says no more: no reply, no counts. In a stream the next line begins the next run. What a check that had ended showed is kept |
 | A file may be replaced | by a rename, as many editors save; a folder too, or the project as a whole. A project that is not there is waited for |
 | It ends | when somebody ends it, or nobody reads its output any more |
 
@@ -791,7 +791,7 @@ Whoever has just saved a file wants to know the first thing that is wrong with i
 
 In each part the check nearest to the change comes first: the one from which the fewest names lead to a declaration that is not as it was when the project was last green (`crates/cache/src/near.rs`). A check that is red is told the moment it is known, a row or a test in its turn; the green ones are told when all have ended, in the order of the report. The report and the time it stands for hang on none of this: each run is a function of its number.
 
-`run_heard` of the crate `cache` asks its caller between two runs whether anybody still wants the answers. Where nobody does it begins no other run, and says that it was stopped (`Tested::stopped`).
+`run_heard` of the crate `cache` asks its caller between two runs whether anybody still wants the answers. Where nobody does it begins no other run, and says that it was stopped (`Tested::stopped`). The language server asks so too: a key ends the checks of the text before it.
 
 **What evaluation does not do twice.** Nobody can tell any of it: each takes the evaluation steps and the depth of the long way, so a run comes to the end of its budget at the same place, and the digests are the same.
 

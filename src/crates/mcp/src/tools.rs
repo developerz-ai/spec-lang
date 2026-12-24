@@ -140,7 +140,7 @@ impl Tools {
                         Err(why) => Reply::unanswered(&suite.loaded, "test", &why),
                         Ok(chosen) => {
                             let mut tested = suite.run_some(&chosen, config, &self.store);
-                            suite.explain(&project, &mut tested, config, &self.store, true);
+                            suite.explain(&project, &mut tested, config, &self.store, Some(&|| false));
                             suite.reply(&tested)
                         }
                     }

@@ -26,7 +26,7 @@ use search::{Search, Searched};
 use spec_lang_cache::Store;
 use spec_lang_diag::Diag;
 use spec_lang_diag::contract::Cost;
-use spec_lang_testing::{Allowance, Check, CheckResult, Config, Status, checks};
+use spec_lang_testing::{Allowance, Check, CheckResult, Config, Status, Stops, checks};
 use spec_lang_types::Checked;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -54,7 +54,7 @@ pub enum Among<'a> {
 
 /// Put into the diagnostic of each of the first red checks of `results` the edits that mend it. They are of the program
 /// `loaded`, all of its checks or some: one that is not among them and turns red with an edit was green, for all that
-/// is known.
+/// is known. Where `stops` says that nobody wants them any more, no other edit is tried.
 pub fn repair(
     project: &Project,
     loaded: &Loaded<Checked>,
@@ -62,6 +62,7 @@ pub fn repair(
     among: Among<'_>,
     config: Config,
     store: &Store,
+    stops: Stops<'_>,
 ) {
     let p = &loaded.program.prog;
     let before = results.to_vec();
@@ -75,12 +76,12 @@ pub fn repair(
     // What the first fix of an earlier check mends too, by that check.
     let mut mended: BTreeMap<String, String> = BTreeMap::new();
     let (mut open, mut left) = (CHECKS, if matches!(among, Among::All) { WORK } else { WORK_OF_AN_EDIT });
-    while open > 0 && left > 0 && !red.is_empty() {
+    while open > 0 && left > 0 && !red.is_empty() && !stops() {
         let batch = red.drain(..red.len().min(open));
         let batch = batch.filter_map(|i| Some((i, Red::of(&trial, *all.get(&before[i].name)?))));
         let (places, reds): (Vec<usize>, Vec<Red<'_>>) = batch.unzip();
         let search = Search::of(&trial, reds, &red_before);
-        let Searched { fixes, cost, work } = search.run(among, left, config.jobs);
+        let Searched { fixes, cost, work } = search.run(among, left, config.jobs, stops);
         left = left.saturating_sub(work);
         for ((i, red), fixes) in places.into_iter().zip(&search.reds).zip(fixes) {
             let Some(d) = &mut results[i].diag else { continue };

@@ -37,7 +37,7 @@ fn repaired(dir: &Path) -> (Loaded<Checked>, Tested) {
     let loaded = project.check(&Overlay::new()).unwrap_or_else(|e| panic!("{:?}", e.errors()));
     let suite = Suite::of(loaded, false);
     let mut tested = suite.run(CONFIG, &Store::Off);
-    repair(&project, &suite.loaded, &mut tested.report.checks, Among::All, CONFIG, &Store::Off);
+    repair(&project, &suite.loaded, &mut tested.report.checks, Among::All, CONFIG, &Store::Off, &|| false);
     (suite.loaded, tested)
 }
 
@@ -49,6 +49,23 @@ fn program(name: &str, text: &str) -> (Loaded<Checked>, Tested) {
 
 fn does(fixes: &[Fix]) -> Vec<&str> {
     fixes.iter().map(|f| f.does.as_str()).collect()
+}
+
+/// The search ends between two lots of edits once somebody has saved another program.
+#[test]
+fn nobody_mends_what_nobody_waits_for() {
+    let dir = place("unwanted");
+    fs::write(dir.join("m.slg"), "fn twice(n: Int) -> Int = n * 3;\ntest two = { assert twice(2) == 4; }\n").unwrap();
+    let project = Project::open(&dir).unwrap();
+    let suite = Suite::of(project.check(&Overlay::new()).unwrap_or_else(|e| panic!("{:?}", e.errors())), false);
+    let red = suite.run(CONFIG, &Store::Off).report.checks;
+    let mends = |is_over: bool| {
+        let mut checks = red.clone();
+        repair(&project, &suite.loaded, &mut checks, Among::All, CONFIG, &Store::Off, &|| is_over);
+        checks[0].diag.as_ref().unwrap().fixes.len()
+    };
+    assert!(mends(false) > 0);
+    assert_eq!(mends(true), 0);
 }
 
 /// The invitation of docs/idea/07-agent-loop.md: the guard lets one day too many in.

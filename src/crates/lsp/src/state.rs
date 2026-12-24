@@ -236,6 +236,8 @@ impl State {
                 files.entry(path).or_default().push(f);
             }
         }
+        // Behind those of the text what the checks found, by its place: they end in any order.
+        files.values_mut().for_each(|all| all.sort_by_key(|f| f.check_of.as_ref().and(f.span).map(|at| at.lo)));
         let now: BTreeSet<PathBuf> = files.iter().filter(|(_, f)| !f.is_empty()).map(|(p, _)| p.clone()).collect();
         for path in std::mem::replace(&mut self.shown, now) {
             files.entry(path).or_default();

@@ -167,7 +167,7 @@ What the tests hold both grammars to, over every `.slg` file and every `slg` fen
 
 - **After a dot it can know too little.** Where the program does not load even with the line completed, because of a mistake in another place, it offers every field of the program and every member of the built-in types.
 - **A line above a check speaks of the checks that stand on the declaration below it**, not of all that reach it: hover counts those.
-- **A check that has begun runs to its end**, also when the text changes under it: beside the server, and nobody hears of it. The checks behind it are not begun.
+- **A trace that has begun runs to its end**, also when the text changes under it: beside the server, and nobody hears of it. No other is begun, and no other edit is tried that may mend a check. The search for what no check reaches, and for the calls at the edges of a declaration, does not end early.
 - **One error in a project stops what needs the whole of it.** While a text does not load, hover, definition and references answer for the parts that are as they were when it last did, and rename waits.
 - **Files only.** A document that was never saved and a fence in Markdown have no server.
 - **The TextMate grammar reads one line and guesses from the neighbours of a word.** It is wrong where only a parser can tell:

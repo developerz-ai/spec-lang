@@ -135,9 +135,8 @@ pub fn run(program: &Checked, index: &Index, checks: &[Check], config: Config, s
 
 /// [`run`], and `hears` is told of each check, in the order in which they are worth knowing.
 ///
-/// What is red is told the moment it is known. First come the checks that a kept case broke, which may be mended or not.
-/// The others share the threads ([`Runner::many`]), those nearest to what was changed before the rest. What is green is
-/// told when all have ended, in the order they are given, and so has the report them.
+/// What is red is told the moment it is known, in the order of [`Runs::each`]. What is green is told when all have ended,
+/// in the order they are given, and so has the report them.
 ///
 /// Where `stops` says that nobody wants the answers any more, no other run is begun and [`Tested::stopped`] says so: the
 /// report has the checks that had ended.
@@ -153,35 +152,16 @@ pub fn run_heard(
     with_stack(|| {
         let clock = Stopwatch::start();
         let mut runs = Runs::new(program, index, config, store);
-        let mut results: Vec<Option<CheckResult>> = checks.iter().map(|c| runs.known(*c)).collect();
-        let mut open: Vec<usize> = (0..checks.len()).filter(|at| results[*at].is_none()).collect();
-        runs.cost.cached += u32::try_from(checks.len() - open.len()).unwrap_or(u32::MAX);
-        let near = Near::of(&program.prog, index, runs.kept.cache.filter(|_| runs.kept.tries_again));
-        open.sort_by_cached_key(|at| near.steps(&runs.kept.keys, checks[*at]));
-        let mut tell = |at: usize, result: CheckResult| {
+        let mut results: Vec<Option<CheckResult>> = checks.iter().map(|_| None).collect();
+        runs.each(checks, stops, &mut |at, result| {
             if is_red(&result) {
                 hears(&result);
             }
             results[at] = Some(result);
-        };
-        let (tried, mut open): (Vec<usize>, Vec<usize>) = open.into_iter().partition(|at| runs.was_red(checks[*at]));
-        let mut mended = Vec::new();
-        for at in tried {
-            match if stops() { None } else { runs.tried(checks[at]) } {
-                Some(result) => tell(at, result),
-                None => mended.push(at),
-            }
-        }
-        open.splice(..0, mended);
-        let left: Vec<Check> = open.iter().map(|at| checks[*at]).collect();
-        runs.many(&left, stops, &mut |i, result| tell(open[i], result));
+        });
         let stopped = results.iter().any(Option::is_none);
         let checks: Vec<CheckResult> = results.into_iter().flatten().collect();
         checks.iter().filter(|c| !is_red(c)).for_each(hears);
-        let all = spec_lang_testing::checks(&program.prog).len();
-        if checks.len() == all && !checks.iter().any(is_red) {
-            near.was_green();
-        }
         let report = Report { config, checks, micros: clock.elapsed().as_micros() };
         Tested { report, cost: runs.cost, cache: store.state(), stopped }
     })
@@ -203,6 +183,7 @@ pub fn watched(program: &Checked, checks: &[Check], config: Config) -> (Tested, 
 #[derive(Debug)]
 pub struct Runs<'a> {
     kept: Kept<'a>,
+    index: &'a Index,
     runner: Runner<'a>,
     /// What the laws that narrow the starts of a law make of them, once it was asked for. By law.
     begun: BTreeMap<LawId, Option<Begun>>,
@@ -239,7 +220,7 @@ impl<'a> Runs<'a> {
         let tries_again = matches!(store, Store::On(_));
         let keys = Keys::of(&program.prog, index, &config);
         let kept = Kept { program, keys, config, cache, tries_again };
-        Runs { kept, runner, begun: BTreeMap::new(), cost: Cost::default() }
+        Runs { kept, index, runner, begun: BTreeMap::new(), cost: Cost::default() }
     }
 
     /// The evaluation steps of the checks, also of those whose pass is known ([`Runner::steps`]).
@@ -279,14 +260,48 @@ impl<'a> Runs<'a> {
         })
     }
 
-    /// These checks, each run, on the threads that the settings give. `hears` is told of each with its place, when it has
-    /// ended ([`Runner::many`]).
-    fn many(&mut self, checks: &[Check], stops: Stops<'_>, hears: &mut dyn FnMut(usize, CheckResult)) {
+    /// These checks, on the threads that the settings give. `hears` is told of each with its place, the moment it has ended.
+    ///
+    /// First comes what is known to pass, then what a kept case broke: it may be mended or not. The others share the
+    /// threads ([`Runner::many`]), those nearest to what was changed before the rest. Where `stops` says so no other run is
+    /// begun, and nobody hears of a check that has not ended.
+    pub fn each(&mut self, checks: &[Check], stops: Stops<'_>, hears: &mut dyn FnMut(usize, CheckResult)) {
+        let mut green = 0;
+        let mut hears = |at: usize, result: CheckResult| {
+            green += usize::from(!is_red(&result));
+            hears(at, result);
+        };
+        let mut open = Vec::new();
+        for (at, check) in checks.iter().enumerate() {
+            match self.known(*check) {
+                Some(result) => {
+                    self.cost.cached += 1;
+                    hears(at, result);
+                }
+                None => open.push(at),
+            }
+        }
+        let prog = &self.kept.program.prog;
+        let near = Near::of(prog, self.index, self.kept.cache.filter(|_| self.kept.tries_again));
+        open.sort_by_cached_key(|at| near.steps(&self.kept.keys, checks[*at]));
+        let (tried, mut open): (Vec<usize>, Vec<usize>) = open.into_iter().partition(|at| self.was_red(checks[*at]));
+        let mut mended = Vec::new();
+        for at in tried {
+            match if stops() { None } else { self.tried(checks[at]) } {
+                Some(result) => hears(at, result),
+                None => mended.push(at),
+            }
+        }
+        open.splice(..0, mended);
+        let left: Vec<Check> = open.iter().map(|at| checks[*at]).collect();
         let Runs { kept, runner, cost, .. } = self;
-        runner.many(checks, stops, &mut |at, now| {
+        runner.many(&left, stops, &mut |i, now| {
             cost.ran += 1;
-            hears(at, kept.keep_run(checks[at], now));
+            hears(open[i], kept.keep_run(left[i], now));
         });
+        if green == spec_lang_testing::checks(prog).len() {
+            near.was_green();
+        }
     }
 
     /// What a check gives, where that takes no new run: what broke it before does so still, or it is known to pass.

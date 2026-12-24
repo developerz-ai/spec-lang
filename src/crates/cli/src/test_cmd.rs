@@ -284,7 +284,10 @@ impl<'a> Asked<'a> {
             tested.report.checks.iter().for_each(say);
         }
         let (list, said) = list.into_inner().unwrap_or_else(PoisonError::into_inner);
-        suite.explain(project, &mut tested, self.config, &self.store, self.mends);
+        suite.explain(project, &mut tested, self.config, &self.store, self.mends.then_some(stops));
+        if stops() {
+            return None;
+        }
         let mends = list.since(&tested.report.checks, &suite.loaded.program.prog.sources);
         let on = self.on.map(|target| (target, test::on(project, suite, &tested, target)));
         // Where a check is red without a change, red says nothing of one.

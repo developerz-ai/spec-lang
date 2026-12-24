@@ -106,7 +106,8 @@ pub fn edit(project: &Project, unwritten: &Overlay, request: &Request, config: C
             let mut rerun = with_stack(|| Rerun::of(before.as_ref().ok(), &loaded, config, store));
             if let Ok(project) = project.with(&proposal.edits) {
                 let changed: Vec<String> = changes.changed.iter().map(|c| c.decl.clone()).collect();
-                repair(&project, &loaded, &mut rerun.affected, Among::Changed(&changed), config, store);
+                let among = Among::Changed(&changed);
+                repair(&project, &loaded, &mut rerun.affected, among, config, store, &|| false);
             }
             let warnings = new_warnings(program_of(&before), &loaded.program);
             (proposal.edits, Came::Made(Made { loaded, changes, warnings, rerun }))

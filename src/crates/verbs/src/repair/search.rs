@@ -9,7 +9,7 @@ use crate::test::{Trial, is_red};
 use spec_lang_diag::Edit;
 use spec_lang_diag::contract::{Checked as Counted, Cost, Effect, Fix};
 use spec_lang_mutate::Mutant;
-use spec_lang_testing::Config;
+use spec_lang_testing::{Config, Stops};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -49,7 +49,7 @@ impl<'a> Search<'a> {
     }
 
     /// Look for edits, up to so many fixes for each check, until so much work is done ([`Spent::work`]).
-    pub(super) fn run(&self, among: Among<'_>, mut most_work: u64, jobs: usize) -> Searched {
+    pub(super) fn run(&self, among: Among<'_>, mut most_work: u64, jobs: usize, stops: Stops<'_>) -> Searched {
         let edits = self.edits(among);
         let most = if matches!(among, Among::All) { 3 } else { 1 };
         let (mut cost, mut work) = (Cost::default(), 0);
@@ -57,7 +57,7 @@ impl<'a> Search<'a> {
         let (mut open, mut has_all) = (edits.len(), false);
         for lot in edits.chunks(LOT) {
             let wanting: Vec<bool> = fixes.iter().map(|f| f.len() < most).collect();
-            if !wanting.contains(&true) || work >= most_work {
+            if !wanting.contains(&true) || work >= most_work || stops() {
                 break;
             }
             let mut mending = Vec::new();
@@ -70,7 +70,7 @@ impl<'a> Search<'a> {
             // To hold what mends a check may take as much again: a mend that is found and not told helps nobody.
             for few in mending.chunks(most) {
                 let is_wanted = |r: &usize| fixes[*r].len() < most;
-                if !few.iter().any(|(_, mends)| mends.iter().any(is_wanted)) || work >= 2 * most_work {
+                if !few.iter().any(|(_, mends)| mends.iter().any(is_wanted)) || work >= 2 * most_work || stops() {
                     continue;
                 }
                 open -= few.len();
