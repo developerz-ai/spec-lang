@@ -62,7 +62,12 @@ fn told(proved: &Proved, sources: &SourceMap, all: bool) -> String {
         let counts: Vec<String> = counts.iter().filter(|(n, _)| *n > 0).map(|(n, l)| format!("{n} {l}")).collect();
         let counts = if counts.is_empty() { "nothing claimed".to_string() } else { counts.join(", ") };
         out += &format!("{}  {counts}  {:.1?}\n", r.name, r.took);
-        for c in r.claims.iter().filter(|c| all || !matches!(c.level, Level::Proven { .. })) {
+        // What a proof rests on in the declaration itself is listed there anyway.
+        let own = |claim: &str| claim.strip_prefix(&r.name).is_some_and(|rest| rest.starts_with(['#', '?']));
+        let is_told = |c: &&Ruling| {
+            all || !matches!(c.level, Level::Proven { .. }) || c.rests.iter().any(|rest| !own(&rest.claim))
+        };
+        for c in r.claims.iter().filter(is_told) {
             out += &claim(r, c, sources);
         }
         for n in &r.not_seen {
@@ -138,7 +143,8 @@ fn claim(r: &Report, c: &Ruling, sources: &SourceMap) -> String {
         Level::Proven { never, .. } => {
             let tried =
                 if *never { "no run comes here".into() } else { count(c.reached as usize, "run") + " came here" };
-            format!("{head}           {tried}; trusts {}\n", trusts())
+            let rests = c.rests.iter().map(|r| format!(", {} ({}: {})", r.claim, r.level, r.why));
+            format!("{head}           {tried}; trusts {}{}\n", trusts(), rests.collect::<String>())
         }
         Level::Refuted(k) => format!("{head}{}           {}\n", broken(k), r.who(k)),
         Level::Unknown { why, counter } => {

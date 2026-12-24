@@ -634,7 +634,7 @@ class Suite {
     try {
       Rng rng{0};
       for (const std::size_t under : def.starts_under) {
-        if (narrows(under, def.mentions, Walk{machine->world}, rng).refuses) {
+        if (narrows(under, under == law, def.mentions, Walk{machine->world}, rng).refuses) {
           return Diag{"E-WORLD", "law " + laws[under].name + " is false of the world this `@given` makes"};
         }
       }
@@ -806,11 +806,19 @@ class Suite {
     // The law with the first parameters with which it stops there.
     std::optional<Bound> stops_with = {};
   };
-  // It is asked of the start of `walk`, with each set of its other parameters.
-  Narrowed narrows(std::size_t under, const MentionsT& mentions, const Walk& walk, Rng& rng) {
+  // It is asked of the start of `walk`, with each set of its other parameters. One that is not the law that is checked,
+  // `own`, and has a parameter no value is drawn of is red by its own check: it says nothing here.
+  Narrowed narrows(std::size_t under, bool own, const MentionsT& mentions, const Walk& walk, Rng& rng) {
     Narrowed said;
     for (auto set = sets(laws[under]); !said.refuses && set > 0; --set) {
-      const Bound bound = bind(laws[under], mentions, walk, rng);
+      std::optional<Bound> drawn;
+      try {
+        drawn = bind(laws[under], mentions, walk, rng);
+      } catch (...) {
+        if (own) throw;
+        return said;
+      }
+      const Bound& bound = *drawn;
       const std::optional<How> how = ask(laws[under], bound, walk.trace(0), {});
       said.refuses = how && how->is_false();
       if (how && how->stopped && !said.stops_with) said.stops_with = bound;
@@ -832,7 +840,7 @@ class Suite {
       const Walk walk{drawn.world};
       bool lawful = true;
       for (const std::size_t under : laws[law].starts_under) {
-        Narrowed said = narrows(under, mentions, walk, own);
+        Narrowed said = narrows(under, under == law, mentions, walk, own);
         lawful = !said.refuses;
         if (!lawful) break;
         // Where the law itself stops, it is judged on that world with those parameters.

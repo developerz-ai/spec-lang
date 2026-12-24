@@ -11,7 +11,7 @@
 
 use super::writes::Written;
 use super::{Callee, Encoder, Entry, Flow, Local, Meaning, NotSeen, R, Since, Sv, UNFOLD, lost};
-use crate::claim::{End, Kind};
+use crate::claim::{End, Kind, Owed};
 use crate::term::Terms;
 use spec_lang_ir::{FnId, RuleId, RuleKind, StateId};
 use spec_lang_lir::node::Expr;
@@ -56,6 +56,7 @@ impl<'l> Encoder<'l> {
         }
         let (path, handled, unknowns) = (self.path.len(), self.handled, self.unknowns);
         let (log, calls, under) = (self.log.len(), self.calls.len(), self.under.len());
+        let holes = self.holes.len();
         let unfolded = if self.unfolds(callee) && !matches!(d.body, Body::Extern(_)) {
             self.calls.push(callee);
             let mut inner = entry.place();
@@ -76,6 +77,7 @@ impl<'l> Encoder<'l> {
             Some(_) | None => {
                 // What was learned of a body that is not kept is not kept either.
                 self.log.truncate(log);
+                self.holes.truncate(holes);
                 self.unknowns = unknowns;
                 self.named_call(&mut entry, f, &params)?
             }
@@ -130,7 +132,7 @@ impl<'l> Encoder<'l> {
         // In a claim nothing is stated of a call that may stop: the claim would lean on it. Of what a foreign body gives
         // nobody has seen anything.
         if let (Some(t), None, false) = (&d.result_check, &self.asked, matches!(d.body, Body::Extern(_))) {
-            self.is_known(fl, value, t, Since::Here)?;
+            self.gave(fl, value, t, d.info.span)?;
         }
         Ok(Sv::T(value))
     }
@@ -242,8 +244,7 @@ impl<'l> Encoder<'l> {
             && !self.says_nothing(t)
         {
             let v = self.term(&v)?;
-            let end = End::Stop { code: "E-CLAIM", span: info.span, says: "the result: ".into() };
-            self.owed(fl, v, t, info.span, end, "result")?;
+            self.owed(fl, v, t, info.span, End::of_result(info.span), "result")?;
         }
         Ok(v)
     }
@@ -336,10 +337,18 @@ impl<'l> Encoder<'l> {
             } else {
                 let here = self.here(fl)?;
                 let term = self.terms.implies(here, holds)?;
-                self.log.push(Entry::Fact { term, since: Since::Here, each: self.under.clone(), end: Some(end) });
+                let owed = Some(Owed { at: None, end });
+                self.log.push(Entry::Fact { term, since: Since::Here, each: self.under.clone(), owed });
             }
         }
         Ok(())
+    }
+
+    pub(super) fn name_of(&self, callee: Callee) -> &'l String {
+        match callee {
+            Callee::Fn(f) => &self.lir.func(f).info.qualified,
+            Callee::Rule(r) => &self.lir.rule(r).info.qualified,
+        }
     }
 
     /// The name of the rule that a caller knows, where `callee` is a part of it.
@@ -458,7 +467,7 @@ impl<'l> Encoder<'l> {
                 self.forget(&mut entry, &written)?;
                 let value = self.unknown_of(&d.result)?;
                 if let Some(t) = &d.result_check {
-                    self.is_known(&entry, value, t, Since::Here)?;
+                    self.gave(&entry, value, t, d.info.span)?;
                 }
                 Sv::T(value)
             }

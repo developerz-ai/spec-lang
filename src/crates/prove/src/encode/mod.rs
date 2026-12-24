@@ -32,7 +32,7 @@ mod stmt;
 mod types;
 mod writes;
 
-use crate::claim::{Claim, End, Kind};
+use crate::claim::{Claim, End, Kind, Owed};
 use crate::sorts::Sorts;
 use crate::term::Terms;
 use crate::value;
@@ -173,8 +173,8 @@ pub enum Entry {
         since: Since,
         /// The members it speaks of.
         each: Vec<TermId>,
-        /// Of a claim somebody else answers for: how a run that breaks it ends.
-        end: Option<End>,
+        /// The claim it is, where somebody else answers for it.
+        owed: Option<Owed>,
     },
     Claim(Claim),
 }
@@ -207,6 +207,9 @@ pub struct Encoder<'l> {
     pub meanings: BTreeMap<u32, Meaning>,
     symbols: BTreeMap<Meaning, u32>,
     pub not_seen: Vec<NotSeen>,
+    /// The holes a run may come to, `m.later?name`, each with the length of the log there: what is claimed after it is
+    /// claimed of the runs that do not.
+    pub holes: Vec<(usize, String)>,
     /// How a run may end in what is called without a fact that says so: a number that does not fit is no broken promise.
     pub elsewhere: Vec<End>,
     /// How many pieces, also of what is called, a run may be stopped in without an entry that says so.
@@ -291,6 +294,7 @@ impl<'l> Encoder<'l> {
             meanings: BTreeMap::new(),
             symbols: BTreeMap::new(),
             not_seen: Vec::new(),
+            holes: Vec::new(),
             elsewhere: Vec::new(),
             hidden: 0,
             inputs: Inputs::default(),
@@ -408,8 +412,10 @@ impl<'l> Encoder<'l> {
                 break;
             }
         }
-        let mut facts = facts.into_iter();
+        let (mut facts, before) = (facts.into_iter(), self.log.len());
         self.log.retain(|_| facts.next().is_none_or(|vars| vars.is_empty() || !vars.is_disjoint(&spoken)));
+        let gone = before - self.log.len();
+        self.holes.iter_mut().for_each(|(at, _)| *at -= gone);
         self.of_states = 0;
         Ok(())
     }
@@ -445,7 +451,7 @@ impl<'l> Encoder<'l> {
 
     fn fact(&mut self, term: TermId, since: Since) {
         if term != Terms::TRUE {
-            self.log.push(Entry::Fact { term, since, each: self.under.clone(), end: None });
+            self.log.push(Entry::Fact { term, since, each: self.under.clone(), owed: None });
         }
     }
 
@@ -471,7 +477,8 @@ impl<'l> Encoder<'l> {
         if !self.own {
             if kind.promised() {
                 let term = self.terms.implies(path, goal)?;
-                self.log.push(Entry::Fact { term, since: Since::Here, each: self.under.clone(), end: Some(end) });
+                let owed = Some(Owed { at: Some(span), end });
+                self.log.push(Entry::Fact { term, since: Since::Here, each: self.under.clone(), owed });
             } else {
                 self.elsewhere.push(end);
             }

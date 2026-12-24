@@ -360,8 +360,10 @@ impl<'l> Encoder<'l> {
             ExprKind::Block(b) => self.block(fl, b),
             // Who asks for an answer gets none.
             ExprKind::Hole(_) if self.asked.is_some() => lost(span, "a `?hole`"),
-            ExprKind::Hole(_) => {
+            ExprKind::Hole(name) => {
                 // A run ends here, and nobody knows what will be claimed.
+                let within = self.calls.last().map_or(&self.decl, |c| self.name_of(*c));
+                self.holes.push((self.log.len(), format!("{within}?{name}")));
                 self.not_seen(Some(span), "a `?hole`".into());
                 fl.live = Terms::FALSE;
                 Ok(Sv::Dead)

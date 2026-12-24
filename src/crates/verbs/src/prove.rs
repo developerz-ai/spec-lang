@@ -19,6 +19,7 @@ use std::fs;
 use std::path::Path;
 
 pub use spec_lang_prove::law::{Beside, Bound, Break, LawReport, Open, Standing, Where};
+pub use spec_lang_prove::rests::Rest;
 pub use spec_lang_prove::run::{Counter, Level, Options, Report, Ruling};
 pub use spec_lang_prove::{ENCODE, KERNEL};
 
@@ -92,20 +93,21 @@ fn ledger(loaded: &Loaded<Checked>, lir: &Lir, (reports, laws): (&[Report], &[La
         let hash = hash(loaded, &said(loaded, lir, r.decl));
         // An index that may not be there breaks no promise, and neither does a sum that may take more than 128 bits.
         let promised = || r.claims.iter().filter(|c| c.kind.promised());
-        let proven = promised().filter(|c| matches!(c.level, Level::Proven { .. })).count();
-        if let (Ok(count @ 1..), kind) = (u32::try_from(proven), "claims") {
+        let proven: Vec<&Ruling> = promised().filter(|c| matches!(c.level, Level::Proven { .. })).collect();
+        if let Ok(count @ 1..) = u32::try_from(proven.len()) {
             let level = Known::Proven { count };
-            let row = Row { kind: kind.into(), level, hash: hash.clone(), trusts: trusts.clone() };
+            let rests = proven.iter().flat_map(|c| &c.rests).map(|r| format!("{}:{}", r.claim, r.level));
+            let trusts = trusts.iter().cloned().chain(rests).collect();
+            let row = Row { kind: "claims".into(), level, hash: hash.clone(), trusts, beside: BTreeMap::new() };
             rows.insert(format!("{}#claims", r.name), row);
         }
         for c in promised() {
-            let level = match &c.level {
-                Level::Proven { .. } => continue,
-                Level::Unknown { counter: None, .. } if c.reached > 0 => Known::Sampled { runs: c.reached },
-                Level::Unknown { .. } | Level::Refuted(_) => Known::Stated,
-            };
-            let row = Row { kind: c.kind.as_str().into(), level, hash: hash.clone(), trusts: BTreeSet::new() };
-            rows.insert(c.key.clone(), row);
+            if matches!(c.level, Level::Proven { .. }) {
+                continue;
+            }
+            let level = c.sampled().map_or(Known::Stated, |runs| Known::Sampled { runs });
+            let (kind, trusts) = (c.kind.as_str().into(), BTreeSet::new());
+            rows.insert(c.key.clone(), Row { kind, level, hash: hash.clone(), trusts, beside: BTreeMap::new() });
         }
     }
     for l in laws {
@@ -120,9 +122,10 @@ fn ledger(loaded: &Loaded<Checked>, lir: &Lir, (reports, laws): (&[Report], &[La
             Standing::Unknown { .. } if l.held > 0 => (Known::Sampled { runs: l.held }, &[][..], BTreeSet::new()),
             Standing::Unknown { .. } | Standing::Refuted(_) => (Known::Stated, &[][..], BTreeSet::new()),
         };
-        let beside = l.rules.iter().chain(leans).filter_map(|name| loaded.index().by_name(name)).map(|d| d.r);
-        let hash = hash(loaded, &std::iter::once(DeclRef::Law(l.law)).chain(beside).collect::<Vec<_>>());
-        rows.insert(l.name.clone(), Row { kind: "law".into(), level, hash, trusts });
+        let with = l.rules.iter().chain(leans).filter_map(|name| loaded.index().by_name(name)).map(|d| d.r);
+        let hash = hash(loaded, &std::iter::once(DeclRef::Law(l.law)).chain(with).collect::<Vec<_>>());
+        let beside = l.beside.iter().map(|b| (b.name.clone(), b.writes.iter().cloned().collect())).collect();
+        rows.insert(l.name.clone(), Row { kind: "law".into(), level, hash, trusts, beside });
     }
     Ledger { with, rows }
 }
@@ -223,6 +226,10 @@ impl Proved {
             let world: Object = c.world.iter().fold(Object::new(), |o, (state, value)| o.set(state, value));
             Object::new().set("call", &c.call).set("world", world).set("says", &c.says).set("own", c.own)
         };
+        let rests = |all: &BTreeSet<Rest>| {
+            let one = |r: &Rest| Object::new().set("claim", &r.claim).set("level", r.level).set("why", r.why);
+            (!all.is_empty()).then(|| all.iter().map(one).collect::<Json>())
+        };
         let claim = |c: &Ruling| {
             let (why, broken) = match &c.level {
                 Level::Proven { .. } => (None, None),
@@ -242,6 +249,7 @@ impl Proved {
                 .set("reached", c.reached)
                 .set_opt("certificate", steps)
                 .set_opt("neverReached", never)
+                .set_opt("rests", rests(&c.rests))
                 .set_opt("why", why)
                 .set_opt("run", broken)
         };

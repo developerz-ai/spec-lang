@@ -293,13 +293,24 @@ function admits<W extends rt.Machine, V>(
   for (const id of law.startsUnder) {
     const under = r.lawNamed(id);
     for (let set = 0; set < setsOf(under); set++) {
-      const others = drawOthers(r, rng, under, law.id, alone);
+      const others = drawn(() => drawOthers(r, rng, under, law.id, alone), under === law);
+      if (others === undefined) break;
       const broke = ask(r, under, [alone], others);
       if (broke?.end instanceof LawFalse) return { no: id };
       if (broke !== undefined && !isOpen(broke) && under === law) brokeWith ??= others;
     }
   }
   return { brokeWith };
+}
+
+/** `undefined` where another law has a parameter no value is drawn of: it is red by its own check, and says nothing here. */
+function drawn(draw: () => Others, isOwn: boolean): Others | undefined {
+  try {
+    return draw();
+  } catch (e) {
+    if (isOwn) throw e;
+    return undefined;
+  }
 }
 
 /** The start in the world of a law's `@given`, which is built once and asked whether a trace may start there. */

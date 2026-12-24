@@ -255,7 +255,7 @@ impl<'l> Encoder<'l> {
                     let sort = self.terms.bank.sort_of(t)?;
                     let new = self.unknown(sort)?;
                     if let Some(t) = local.check {
-                        self.is_known(fl, new, t, Since::Always)?;
+                        self.is_known(fl, new, t)?;
                     }
                     Sv::T(new)
                 }

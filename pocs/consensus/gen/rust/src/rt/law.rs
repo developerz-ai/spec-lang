@@ -385,7 +385,12 @@ impl<P: Program> Laws<'_, P> {
         for &under in of.starts_under {
             let law = &P::laws()[under];
             for _ in 0..sets(law) {
-                let body = digest::unheard(|| self.others(law, &of.mentions, &alone, None, rng))?;
+                let body = match digest::unheard(|| self.others(law, &of.mentions, &alone, None, rng)) {
+                    Ok(body) => body,
+                    // Red by its own check, for want of a value: it says nothing of this world.
+                    Err(_) if under != l => break,
+                    Err(note) => return Err(note),
+                };
                 match self.ask(&body, [alone.trace(0), Trace::none()]) {
                     None | Some(How::Open) => {}
                     Some(How::False) => return Ok(Admitted::No(under)),

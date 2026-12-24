@@ -5,9 +5,10 @@
 //! terms, at least one came to the claim, and none broke it.
 
 use crate::audit::{Audit, Auditor, Seen};
-use crate::claim::{Claim, Kind};
+use crate::claim::{Claim, End, Kind, Owed};
 use crate::draw::{self, Decl};
 use crate::encode::{Encoder, Entry, Gone, NotSeen, Since};
+use crate::rests::{self, Rest};
 use crate::solve::{Asked, Found, Stop, Why, solve};
 use crate::term::Terms;
 use spec_lang_diag::Diag;
@@ -117,6 +118,18 @@ pub struct Ruling {
     pub level: Level,
     /// Runs of the audit that came to it.
     pub reached: u32,
+    /// Of a proof the promises it leans on that are not proven themselves, and the holes that a run may come to first.
+    pub rests: BTreeSet<Rest>,
+    pub(crate) end: End,
+    /// What its proof leans on of what others answer for, and of the claims before it.
+    pub(crate) leans: Vec<Owed>,
+}
+
+impl Ruling {
+    /// Of one that is neither proven nor broken: the runs on which it held.
+    pub fn sampled(&self) -> Option<u32> {
+        (matches!(self.level, Level::Unknown { counter: None, .. }) && self.reached > 0).then_some(self.reached)
+    }
 }
 
 /// Everything of one declaration.
@@ -249,7 +262,9 @@ pub fn prove(prog: &Program, lir: &Lir, decls: &[Decl], options: Options) -> Res
         let done = Reports(vec![report(lir, decls[i], &texts[i], heard.calls(who), options)]);
         RunResult::<(), Reports> { tally: done, failure: None, record: None }
     };
-    Ok(decide(n, options.jobs.max(1), |()| Weight::Failed, || Heard::of(lir), one).tally.0)
+    let mut reports = decide(n, options.jobs.max(1), |()| Weight::Failed, || Heard::of(lir), one).tally.0;
+    rests::settle(lir, &mut reports);
+    Ok(reports)
 }
 
 /// What the text of a declaration says beside its LIR.
@@ -319,16 +334,18 @@ fn report<'l>(lir: &'l Lir, decl: Decl, text: &'l Written, heard: &[Call<'l>], o
     let looks = u64::from(options.steps) * LOOKS;
     let mut left = looks;
     let mut found: BTreeMap<usize, Result<Found, Fault>> = BTreeMap::new();
+    let mut leans: BTreeMap<usize, Vec<Owed>> = BTreeMap::new();
     for (n, c) in claims() {
         let share = left.min(looks / SHARE);
         let mut own = share;
-        found.insert(n, asked(&mut enc, &log[..n], c, options.steps, &mut own));
+        found.insert(n, asked(&mut enc, &log[..n], c, options.steps, &mut own, leans.entry(n).or_default()));
         left -= share - own;
     }
     let proved = found.iter().filter(|(_, f)| matches!(f, Ok(Found::Proved { goal: true, .. }))).map(|(&n, _)| n);
     let proved: BTreeSet<usize> = proved.collect();
     enc.log = log;
-    let mut auditor = Auditor { enc: &mut enc, at: &at, decl, inputs: &inputs, outcome: outcome.as_ref(), looks };
+    let outcome = outcome.as_ref();
+    let mut auditor = Auditor { enc: &mut enc, at: &at, decl, inputs: &inputs, outcome, looks, endless: 0 };
     let (audit, seen) = auditor.run((&text.mentions, heard), &proved, options.seed, options.runs);
     let log = std::mem::take(&mut enc.log);
     for (n, entry) in log.iter().enumerate() {
@@ -351,7 +368,18 @@ fn report<'l>(lir: &'l Lir, decl: Decl, text: &'l Written, heard: &[Call<'l>], o
             continue;
         }
         let level = level(&enc, &at, (decl, &text.caller), &audit, c, found, &seen);
-        report.claims.push(Ruling { key: c.key.clone(), kind: c.kind, span: c.span, level, reached: seen.reached });
+        let holes = enc.holes.iter().filter(|(at, _)| *at <= n && matches!(level, Level::Proven { .. }));
+        let rests = holes.map(|(_, hole)| Rest { claim: hole.clone(), level: "stated", why: "a hole" }).collect();
+        report.claims.push(Ruling {
+            key: c.key.clone(),
+            kind: c.kind,
+            span: c.span,
+            level,
+            reached: seen.reached,
+            rests,
+            end: c.end.clone(),
+            leans: leans.remove(&n).unwrap_or_default(),
+        });
     }
     contradicted(&mut report, &log, &audit.one_of);
     report.audit = audit;
@@ -421,29 +449,46 @@ fn level<'l>(
     }
 }
 
-/// Asks whether a claim follows from what is known when a run comes to it.
-fn asked(enc: &mut Encoder<'_>, before: &[Entry], c: &Claim, steps: u32, looks: &mut u64) -> Result<Found, Fault> {
+/// Asks whether a claim follows from what is known when a run comes to it. `leans`: the promises a proof of it used.
+fn asked(
+    enc: &mut Encoder<'_>,
+    before: &[Entry],
+    c: &Claim,
+    steps: u32,
+    looks: &mut u64,
+    leans: &mut Vec<Owed>,
+) -> Result<Found, Fault> {
     if *looks == 0 {
         return Ok(Found::Open(Why::Looks.into()));
     }
-    let mut known: Vec<TermId> = Vec::new();
+    let (mut known, mut promised): (Vec<TermId>, Vec<Option<Owed>>) = (Vec::new(), Vec::new());
+    let mut know = |term: TermId, owed: Option<Owed>| {
+        if term != Terms::TRUE {
+            known.push(term);
+            promised.push(owed);
+        }
+    };
     for entry in before {
         match entry {
-            Entry::Fact { term, since, .. } => {
+            Entry::Fact { term, since, owed, .. } => {
                 if *since != Since::Machine || matches!(c.kind, Kind::Fits | Kind::Room) {
-                    known.push(*term);
+                    know(*term, owed.clone());
                 }
             }
             // A run that broke one did not get here. Of numbers that is not so: a machine holds more than is asked for.
             Entry::Claim(earlier) if earlier.kind != Kind::Fits => {
-                known.push(enc.terms.implies(earlier.path, earlier.goal)?);
+                let owed = Owed { at: Some(earlier.span), end: earlier.end.clone() };
+                know(enc.terms.implies(earlier.path, earlier.goal)?, earlier.kind.promised().then_some(owed));
             }
             Entry::Claim(_) => {}
         }
     }
-    known.retain(|&t| t != Terms::TRUE);
     let goal = enc.terms.implies(c.path, c.goal)?;
-    Ok(solve(&Asked { bank: &enc.terms.bank, known: &known, goal }, steps, looks))
+    let found = solve(&Asked { bank: &enc.terms.bank, known: &known, goal }, steps, looks);
+    if let Found::Proved { known: used, .. } = &found {
+        leans.extend(used.iter().filter_map(|&n| promised[n].clone()));
+    }
+    Ok(found)
 }
 
 /// What a proof would have needed, as far as it shows.

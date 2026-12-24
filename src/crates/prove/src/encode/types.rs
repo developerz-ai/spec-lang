@@ -1,7 +1,7 @@
 //! That a value is of a declared type, as a term: what the evaluator's `conform` answers.
 
-use super::{Encoder, Flow, Gone, Local, Meaning, R, Since, Sv, lost};
-use crate::claim::{End, Kind};
+use super::{Encoder, Entry, Flow, Gone, Local, Meaning, R, Since, Sv, lost};
+use crate::claim::{End, Kind, Owed};
 use crate::term::Terms;
 use spec_lang_ir::{Date, TypeId};
 use spec_lang_lir::{ClaimId, DTy, LTy, Prim, TypeDef};
@@ -21,12 +21,26 @@ impl<'l> Encoder<'l> {
 
     /// A value that nobody worked out is of a declared type, on a run that comes here: whoever gave it was held to that.
     /// Not on any other, for a type may have no value at all, and then everything would follow.
-    pub(super) fn is_known(&mut self, fl: &Flow<'l>, v: TermId, t: &DTy, since: Since) -> R<()> {
+    pub(super) fn is_known(&mut self, fl: &Flow<'l>, v: TermId, t: &DTy) -> R<()> {
+        let is = self.of_its_type(fl, v, t)?;
+        self.fact(is, Since::Always);
+        Ok(())
+    }
+
+    /// The same of what the declaration at `span` gave, which answers for it.
+    pub(super) fn gave(&mut self, fl: &Flow<'l>, v: TermId, t: &DTy, span: Span) -> R<()> {
+        let term = self.of_its_type(fl, v, t)?;
+        if term != Terms::TRUE {
+            let owed = Some(Owed { at: Some(span), end: End::of_result(span) });
+            self.log.push(Entry::Fact { term, since: Since::Here, each: self.under.clone(), owed });
+        }
+        Ok(())
+    }
+
+    fn of_its_type(&mut self, fl: &Flow<'l>, v: TermId, t: &DTy) -> R {
         let is = self.conform(v, t)?;
         let here = self.here(fl)?;
-        let is = self.terms.implies(here, is)?;
-        self.fact(is, since);
-        Ok(())
+        Ok(self.terms.implies(here, is)?)
     }
 
     /// Whether every value conforms: no range, no date, no length and no claim anywhere inside.

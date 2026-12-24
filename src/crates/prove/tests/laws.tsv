@@ -178,6 +178,10 @@ laws-that-stop/bank.a_wrong_key	unknown
 laws-that-stop/bank.a_wrong_key_for_some	unknown
 laws-that-stop/bank.no_money_is_made	proven by steps
 laws-that-stop/bank.no_account_is_ever_moved_from	unknown
+laws-that-stop/lamp.nobody_can_ask	unknown
+laws-that-stop/lamp.seldom_asked	unknown
+laws-that-stop/lamp.a_lamp_that_shines_is_seen	proven by steps
+laws-that-stop/lamp.never_above_nine	refuted
 laws-where-they-start/clock.the_shop_has_stock_meanwhile	proven by induction
 laws-where-they-start/mirror.both_are_alike	proven by induction
 laws-where-they-start/mirror.again_changes_nothing	proven by steps

@@ -20,7 +20,8 @@ use spec_lang_proof::TermId;
 use spec_lang_syntax::Span;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// How many times as many starts are drawn while no run has come to a claim that has a proof.
+/// How many times as many starts are drawn while no run has come to a claim that has a proof. Not of a declaration that
+/// does not end: with as many runs that took all their steps as there were to be at first, the others are left out.
 const MORE: u32 = 20;
 
 /// What the runs of one declaration showed.
@@ -80,6 +81,8 @@ pub struct Auditor<'a, 'l> {
     pub outcome: Option<&'a Outcome>,
     /// What may still be looked at: terms, and steps of runs. At 0 no more is tried.
     pub looks: u64,
+    /// Runs that took all the steps they have.
+    pub endless: u32,
 }
 
 /// One run beside the terms.
@@ -139,7 +142,10 @@ impl<'l> Auditor<'_, 'l> {
         let (at, decl) = (self.at, self.decl);
         let own = heard.iter().map(|c| Some(Start { world: c.world.clone(), args: c.args.clone() }));
         let more = (runs..runs.saturating_mul(MORE)).map(|n| draw::start(at, decl, mentions, seed, n));
-        for (start, steps) in own.clone().map(|start| (start, 0)).chain(more) {
+        for (n, (start, steps)) in own.clone().map(|start| (start, 0)).chain(more).enumerate() {
+            if n >= heard.len() && self.endless >= runs {
+                break;
+            }
             self.looks = self.looks.saturating_sub(steps);
             let Some(start) = start else { continue };
             let shut = audit.runs > 0 && audit.entered == 0;
@@ -229,6 +235,7 @@ impl<'l> Auditor<'_, 'l> {
     fn run_from(&mut self, start: &Start<'l>) -> Ran<'l> {
         let ran = draw::run(self.at, self.decl, start);
         self.looks = self.looks.saturating_sub(ran.steps);
+        self.endless += u32::from(ran.steps >= draw::STEPS);
         ran
     }
 
@@ -265,9 +272,9 @@ impl<'l> Auditor<'_, 'l> {
             return true;
         }
         self.enc.log.iter().enumerate().any(|(n, e)| match (e, &look.stopped) {
-            (Entry::Fact { end: Some(end), .. }, Some(d)) => ends_so(end, d) && look.facts.get(&n) != Some(&true),
+            (Entry::Fact { owed: Some(o), .. }, Some(d)) => ends_so(&o.end, d) && look.facts.get(&n) != Some(&true),
             // A failure of what is called is no entry.
-            (Entry::Fact { end: Some(_), .. }, None) => true,
+            (Entry::Fact { owed: Some(_), .. }, None) => true,
             _ => false,
         })
     }
@@ -315,10 +322,10 @@ impl<'l> Auditor<'_, 'l> {
         let mut over = false;
         for (n, entry) in log.iter().enumerate() {
             match entry {
-                Entry::Fact { term, since, end, .. } => {
+                Entry::Fact { term, since, owed, .. } => {
                     let Some(truth) = model.truth(*term) else { continue };
                     look.facts.insert(n, truth);
-                    over |= !truth && matches!((end, &ran.ended), (Some(end), Ended::Stops(d)) if ends_so(end, d));
+                    over |= !truth && matches!((owed, &ran.ended), (Some(o), Ended::Stops(d)) if ends_so(&o.end, d));
                     // What a run that was stopped did not come to may be false.
                     if !truth && (look.ended || *since != Since::Here) {
                         look.wrong.push(format!("fact {n} is false: {}", model.show(*term)));

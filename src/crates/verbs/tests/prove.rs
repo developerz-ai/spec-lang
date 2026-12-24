@@ -114,3 +114,32 @@ fn a_proven_law_trusts_that_there_is_room() {
     assert!(trusts("m.ends") && !trusts("m.r#claims"), "{ledger}");
     assert!(proved.reply(&loaded, None).json().to_string().contains("\"room:assumed\""));
 }
+
+/// What a proof does not cover stands in the ledger beside it: a promise it rests on, and who else writes what a law
+/// speaks of.
+#[test]
+fn the_ledger_says_what_a_proof_does_not_cover() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("prove-rests");
+    std::fs::create_dir_all(&dir).unwrap();
+    let text = "state n: 0..=9 = 0;\n\
+                @uses(n.write)\nrule up(k: 0..=3) = { n = k; }\n\
+                @uses(n.write)\nrule top() = { n = 9; }\n\
+                law low(t: Trace[up]) = t.steps.all(it.after.n <= 3 or it.after.n == it.before.n);\n\
+                @post(result > x)\nfn fast(x: Int) -> Int = foreign c \"fast\";\n\
+                @post(result > x)\npub fn f(x: Int) -> Int = if x > 5 then fast(x) else x + 1;\n";
+    std::fs::write(dir.join("m.slg"), text).unwrap();
+    let project = Project::open(&dir).unwrap();
+    let loaded = project.check(&Overlay::new()).unwrap();
+    let proved = prove(&loaded, &[], Options::default()).unwrap();
+    let ledger = proved.ledger.as_ref().unwrap();
+    assert!(ledger.rows["m.f#claims"].trusts.contains("m.fast#post:assumed"), "{ledger}");
+    assert!(!ledger.rows["m.up#claims"].trusts.iter().any(|t| t.starts_with("m.")), "{ledger}");
+    let beside = &ledger.rows["m.low"].beside;
+    assert_eq!(
+        beside.iter().map(|(who, what)| (who.as_str(), what.len())).collect::<Vec<_>>(),
+        [("m.top", 1)],
+        "{ledger}"
+    );
+    let reply = proved.reply(&loaded, None).json().to_string();
+    assert!(reply.contains(r#""rests":[{"claim":"m.fast#post","level":"assumed","why":"a foreign body"}]"#), "{reply}");
+}

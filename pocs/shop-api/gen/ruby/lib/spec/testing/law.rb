@@ -197,7 +197,12 @@ module Spec
         @law.starts_under.each do |name|
           law = @program.laws.find { |other| other.name == name }
           sets_of(law).times do
-            others = other_params(law, alone, rng)
+            others = nil
+            undrawn = Testing.stopped { others = other_params(law, alone, rng) }
+            raise undrawn if undrawn && law == @law
+            # Another law is red by its own check, for want of a value: it says nothing of this world.
+            break if undrawn
+
             broke = ask(law, [alone.prefix(0)], others)
             return nil if broke.is_a?(False)
 

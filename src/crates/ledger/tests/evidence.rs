@@ -3,9 +3,11 @@
 #![allow(clippy::unwrap_used)]
 
 use spec_lang_ledger::{Ledger, Level, Row, With};
+use std::collections::{BTreeMap, BTreeSet};
 
 fn row(kind: &str, level: Level, trusts: &[&str]) -> Row {
-    Row { kind: kind.into(), level, hash: "p:9f".into(), trusts: trusts.iter().map(|t| t.to_string()).collect() }
+    let trusts = trusts.iter().map(|t| t.to_string()).collect();
+    Row { kind: kind.into(), level, hash: "p:9f".into(), trusts, beside: BTreeMap::new() }
 }
 
 fn ledger(rows: Vec<(&str, Row)>) -> Ledger {
@@ -14,19 +16,21 @@ fn ledger(rows: Vec<(&str, Row)>) -> Ledger {
 }
 
 fn four() -> Ledger {
+    let writes = |all: &[&str]| all.iter().map(|s| s.to_string()).collect::<BTreeSet<_>>();
+    let beside = BTreeMap::from([("m.tick".into(), writes(&["n"])), ("m.fall".into(), writes(&["n", "k"]))]);
     ledger(vec![
         ("m.b#at", row("type", Level::Sampled { runs: 55 }, &[])),
         ("m.a#claims", row("claims", Level::Proven { count: 3 }, &["kernel@2:assumed", "encode@1:sampled"])),
         ("m.b#to", row("need", Level::Stated, &[])),
-        ("m.turns", row("law", Level::Bounded { steps: 4, values: 12 }, &[])),
+        ("m.turns", Row { beside, ..row("law", Level::Bounded { steps: 4, values: 12 }, &[]) }),
     ])
 }
 
-const TEXT: &str = r#"{"ledger":2,"by":"0.1.0","kernel":2,"encode":1,"steps":4000,"runs":100,"seed":18446744073709551615}
+const TEXT: &str = r#"{"ledger":3,"by":"0.1.0","kernel":2,"encode":1,"steps":4000,"runs":100,"seed":18446744073709551615}
 {"claim":"m.a#claims","kind":"claims","static":"proven","count":3,"hash":"p:9f","trusts":["encode@1:sampled","kernel@2:assumed"]}
 {"claim":"m.b#at","kind":"type","static":"sampled","runs":55,"hash":"p:9f","trusts":[]}
 {"claim":"m.b#to","kind":"need","static":"stated","hash":"p:9f","trusts":[]}
-{"claim":"m.turns","kind":"law","static":"bounded","steps":4,"values":12,"hash":"p:9f","trusts":[]}
+{"claim":"m.turns","kind":"law","static":"bounded","steps":4,"values":12,"hash":"p:9f","trusts":[],"beside":{"m.fall":["k","n"],"m.tick":["n"]}}
 "#;
 
 #[test]
@@ -54,6 +58,8 @@ fn what_is_no_ledger_is_refused_with_its_line() {
     refused(&TEXT.replace("\"values\":12,", ""), "line 5: no number `values`");
     refused(&TEXT.replace("m.b#to", "m.b#at"), "line 4: `m.b#at` stands here twice");
     refused(&TEXT.replace("\"runs\":55", "\"runs\":-1"), "line 3: `runs` is out of range");
+    refused(&TEXT.replace("\"m.tick\":[\"n\"]", "\"m.tick\":\"n\""), "line 5: no list `beside`");
+    refused(&TEXT.replace("[\"k\",\"n\"]", "[\"k\",7]"), "line 5: `beside` holds what is no text");
     refused(&format!("{TEXT}<<<<<<< ours\n"), "line 6");
 }
 
@@ -65,14 +71,14 @@ fn a_file_of_another_format_says_who_wrote_it() {
     assert_eq!(
         refused(r#"{"ledger":1,"kernel":2,"encode":1,"steps":4000,"runs":100,"seed":0}"#),
         format!(
-            "line 1: this is ledger 1, written by an earlier spec-lang, and spec-lang {own} reads ledger 2: \
+            "line 1: this is ledger 1, written by an earlier spec-lang, and spec-lang {own} reads ledger 3: \
              `spec-lang prove` writes it anew"
         )
     );
     assert_eq!(
-        refused(r#"{"ledger":3,"by":"4.5.6","more":true}"#),
+        refused(r#"{"ledger":4,"by":"4.5.6","more":true}"#),
         format!(
-            "line 1: this is ledger 3, written by spec-lang 4.5.6, and spec-lang {own} reads ledger 2: that version \
+            "line 1: this is ledger 4, written by spec-lang 4.5.6, and spec-lang {own} reads ledger 3: that version \
              reads it"
         )
     );

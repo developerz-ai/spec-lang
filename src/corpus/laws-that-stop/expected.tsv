@@ -2,3 +2,6 @@ bank.unfinished	blocked	F-BLOCKED
 bank.a_wrong_key	fail	F-LAW
 bank.a_wrong_key_for_some	fail	F-LAW
 bank.no_account_is_ever_moved_from	fail	F-LAW
+lamp.nobody_can_ask	fail	E-GEN
+lamp.seldom_asked	fail	E-GEN
+lamp.never_above_nine	fail	F-LAW

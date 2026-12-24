@@ -77,7 +77,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `list-of-bools` | 6 | a `Bool` read out of a list stays what it was, whatever is written to the list behind it: in a `let`, a tuple, a closure, before an `else` |
 | `map-entries` | 12 | `m.entries`: records of the core in key order, sorted, looped over, after `group_by` |
 | `laws-given-a-world` | 15 (6 fail) | a `@given` on a law: every trace starts there and none elsewhere, with a seed of its own, with the clock it sets and the runs it left waiting; false there without a step; it keeps no trace of another law from starting where it is false; the laws beside it are asked about that world with what it mentions |
-| `laws-that-stop` | 6 (3 fail, 1 blocked) | a law without an answer on a drawn world is red by itself and hides no world from the laws beside it |
+| `laws-that-stop` | 11 (6 fail, 1 blocked) | a law without an answer on a drawn world, or with a parameter no value is drawn of, is red by itself and hides no world from the laws beside it |
 | `runs-of-a-check` | 13 (8 fail, 5 blocked) | what a property or a law says when some of its runs fail and others meet a hole or a `foreign` body; a trace that a call stops half way |
 | `f31-foreign` | 20 (8 blocked) | a check that reaches a `foreign` body is blocked, one that does not runs; guards first; blocked parents and laws |
 | `f32-effects-out` | 7 | `out.line`: one `\n` per call, call order, raw text, nothing from a refused call |

@@ -96,7 +96,7 @@ pub(super) fn lawful_world(
 
 /// Asks the laws `under` which a trace starts about a world alone, in their order, each with as many sets of its
 /// other parameters as a trace is judged with. Only a clean `false` says no, and the first one ends it: another law that
-/// cannot be evaluated is red by its own check and hides no world.
+/// cannot be evaluated, or has a parameter no value is drawn of, is red by its own check and hides no world.
 pub(super) fn admits(
     ctx: &Ctx<'_>,
     under: &[LawId],
@@ -110,7 +110,11 @@ pub(super) fn admits(
     for l in under {
         let asked = ctx.prog.law(*l);
         for _ in 0..sets(asked) {
-            let others = other_params(ctx, asked, &alone, rng)?;
+            let others = match other_params(ctx, asked, &alone, rng) {
+                Ok(others) => others,
+                Err(_) if Some(*l) != judged => break,
+                Err(d) => return Err(d),
+            };
             match ask(ctx, asked, &still, &others) {
                 None => {}
                 Some(How::False) => return Ok(Admitted::No(*l)),

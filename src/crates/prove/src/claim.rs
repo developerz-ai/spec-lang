@@ -80,6 +80,21 @@ pub enum End {
     Fail(&'static str),
 }
 
+/// A claim that somebody else answers for: which one, by where it is owed and how a run that breaks it ends.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Owed {
+    /// `None`: whoever calls the declaration that is looked at.
+    pub at: Option<Span>,
+    pub end: End,
+}
+
+impl End {
+    /// Of a result that is not of its type; `span` is of the declaration that gave it.
+    pub fn of_result(span: Span) -> End {
+        End::Stop { code: "E-CLAIM", span, says: "the result: ".into() }
+    }
+}
+
 /// One claim, as the encoder found it.
 #[derive(Clone, Debug)]
 pub struct Claim {

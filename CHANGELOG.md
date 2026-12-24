@@ -30,6 +30,9 @@ The first release of a programming language for AI authors: write rules, tests a
   - `fits` of `xs.sum()` said nothing of the sums on the way to it.
 
   A call that runs out of room is no part of any proof, and the report says so now: numbers of 128 bits, 64 MiB of text, ten million items. No proof of an earlier build counts any more: `spec-lang prove --check` refuses its `spec-lang.ledger`, and `spec-lang prove` writes it anew.
+- **`spec-lang prove` names what a proof does not cover, wherever the proof stands.** One that leans on a promise which is not proven, or which a `foreign` body makes, says which, and the ledger's row of a law says who else writes the states it speaks of. The ledger is format 3 for it; `spec-lang prove` writes one of format 2 anew.
+- **A law with a parameter that has no value turned the laws beside it red.** `spec-lang test` said `E-GEN` of each of them and had tried none. Now the law that asks for the value is red, and the others are tried.
+- **`spec-lang prove` ran a function that never ends twenty times as often as it was asked to**, each time to the last step it allows.
 - **A pretend changes only what it remembers itself.** One that wrote a `state` of the program is refused with `E-STATE-FOREIGN`: no law knew of that write.
 - **`spec-lang test` ruled out starts by a law that time breaks**: a law about a record that a deadline moves says where the traces of another law start only if time passes in its own.
 

@@ -1,0 +1,33 @@
+// A law with a parameter that no value is drawn of is red by itself too, for want of a value. It says where the traces of
+// the others may start, for it speaks of every state, and asked of a drawn world it has nothing to say: they are tried as
+// if it were not there, and one that is false is red for that.
+
+// No number is both.
+type Never = Int where self > 3 and self < 2;
+
+state lit: 0..=20 = 0;
+state seen: 0..=20 = 0;
+
+@guard(lit + by <= 20 else TooBright)
+rule brighter(by: 1..=5) = {
+  lit = lit + by;
+  seen = lit;
+}
+
+test it_is_seen = {
+  brighter(2);
+  assert seen == 2;
+}
+
+law nobody_can_ask(t: Trace[brighter], x: Never) =
+  t.states.all(w => w.lit <= x);
+
+// Its first list is often empty, and then it has an answer.
+law seldom_asked(t: Trace[brighter], xs: List[Never]) =
+  t.states.all(w => w.lit >= xs.size);
+
+law a_lamp_that_shines_is_seen(t: Trace[brighter]) =
+  t.steps.all(s => s.reply.is(Ok(_)) implies s.after.seen == s.after.lit);
+
+law never_above_nine(t: Trace[brighter]) =
+  t.states.all(w => w.lit <= 9);
