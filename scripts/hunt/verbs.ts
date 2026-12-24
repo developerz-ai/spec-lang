@@ -120,7 +120,7 @@ export async function verbs(sides: Sides, tree: Node, answer: Answer): Promise<F
     // What a label hides is a hole in a test, and one says itself that it holds, or runs on otherwise.
     const broken = await ask([0, 1], ["test", path, "--json", "--no-cache", "--no-mends", "--jobs", "1", ...FEW]);
     const brought = (broken?.diagnostics ?? []).flatMap((d) => d.counterexample?.test ?? []);
-    tests.push(...brought.filter((t) => !/\?pii|more wait to run|no short form|Both hold/.test(t)));
+    tests.push(...brought.filter((t) => !/\?pii|more wait to run|a test cannot say|Both hold/.test(t)));
     // The checks of a program may be red, and then it says so.
     for (const name of some([...(answer.checks?.keys() ?? [])])) await ask([0, 1], ["story", path, name, ...FEW]);
     await ask([0, 1], ["test", path, "--coverage", "--no-cache", "--no-mends", "--jobs", "1", ...FEW]);
