@@ -86,15 +86,15 @@ impl Lowerer {
             }
             let Some(note) = note else {
                 let hint = self.note_hint(&dotted(word).unwrap_or_default());
-                let what = format!("the trigger `{}`{hint}", self.prog.snippet(on.span));
-                return Err(IrError::unsupported(on.span, what));
+                let what = format!("no trigger `{}`{hint}", self.prog.snippet(word.span));
+                return Err(IrError::error("E-NOTE-UNKNOWN", on.span, what));
             };
             let next = match self.prog.note(note).meaning {
                 Meaning::Data => None,
                 Meaning::Timer(next) => Some(next),
                 Meaning::Template | Meaning::Native(_) => {
-                    let what = format!("the trigger `{}`", self.prog.snippet(on.span));
-                    return Err(IrError::unsupported(on.span, what));
+                    let what = format!("`{}` starts nothing", self.prog.snippet(on.span));
+                    return Err(IrError::error("E-NOTE-ARG", on.span, what));
                 }
             };
             let word = self.note_use(NoteScope { module: m, decl: Some(decl) }, note, args, on.span)?;
@@ -141,7 +141,7 @@ fn timer_of(next: FnId, word: &NoteUse) -> R<Timer> {
     let arg = |v: &NoteValue| match v {
         NoteValue::Value(e) => Ok(e.clone()),
         NoteValue::Int(n) | NoteValue::Num { value: n, .. } => Ok(Expr::new(ExprKind::Int(*n), word.span)),
-        _ => Err(IrError::unsupported(word.span, "a timer whose argument is neither a time nor a number")),
+        _ => Err(IrError::error("E-NOTE-ARG", word.span, "a timer takes times and numbers")),
     };
     Ok(Timer { next, args: word.args.iter().map(|a| arg(&a.value)).collect::<R<_>>()? })
 }

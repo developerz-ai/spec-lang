@@ -25,7 +25,7 @@ A program that one 1.x version checks without an error is checked without one by
 | any version | the words of a message, the layout of a report for people, the speed, the text of printed code and how it is split into files, where the cache is and what is in it |
 | any version | an answer that was wrong: one that disagrees with the card, or one language that disagreed with the interpreter. The changelog names it, with a program that shows both answers |
 | a minor version | the random values that a seed draws. So a law that was green can turn red on a mistake that was always there; the counterexample is a run of the program and stays one |
-| a minor version | what was refused as `E-UNSUPPORTED` may run. New forms, codes, keys, tools and options come; a reader of `--json` passes over a key it does not know |
+| a minor version | what a target refused as `E-UNSUPPORTED` may run there, and what is kept as `E-RESERVED` may get its meaning. New forms, codes, keys, tools and options come; a reader of `--json` passes over a key it does not know |
 | a minor version | a new warning. Whoever runs `--deny warnings` in CI pins the version there |
 | a minor version | every library but `cli`, and the toolchain that a printed program needs. The changelog says what to change |
 
@@ -60,6 +60,6 @@ These hold a version against itself.
 ## Limits
 
 - No check yet compares a version with the one before it. Until one does, that half of the promise rests on review.
-- The promise is about programs that the checks accept. What an `E-UNSUPPORTED` form will mean is in the design, and can still change there.
+- The promise is about programs that the checks accept. What a form that is kept as `E-RESERVED` will mean is not decided.
 - Nothing has been deprecated, so nobody has seen such a warning.
 - `foreign` code, the C library behind it and the language a program is printed in have versions of their own.

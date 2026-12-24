@@ -38,7 +38,11 @@ impl Lowerer {
             let DeclRef::Type(t) = *d else { continue };
             let (TypeDef::Rules(_), Some(body)) = (&self.prog.ty(t).def, body_expr(decl)) else { continue };
             let read = self.members(self.decl_module(*d), body).and_then(|x| match x.states.first() {
-                Some((_, at)) => Err(IrError::unsupported(*at, "a state in a set of rules: `Trace[lines]` takes one")),
+                Some((s, at)) => {
+                    let name = &self.prog.state(*s).info.name;
+                    Err(IrError::error("E-NAME-KIND", *at, format!("`{name}` is a state, and this is a set of rules"))
+                        .with_note(format!("name the rules that write it, or trace it: `t: Trace[{name}]`")))
+                }
                 None => Ok(x.rules),
             });
             match read {
@@ -126,7 +130,12 @@ impl Lowerer {
                 None => {
                     return Err(match a.as_name() {
                         Some(n) => self.unknown_name(&cx, n, a.span),
-                        None => IrError::unsupported(a.span, "this member of a rule set"),
+                        None => IrError::error(
+                            "E-TYPE-MISMATCH",
+                            a.span,
+                            "between the `|` of a set of rules stand their names",
+                        )
+                        .with_expected("a rule or a set of rules", self.prog.snippet(a.span)),
                     });
                 }
             };

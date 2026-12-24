@@ -17,9 +17,11 @@ impl Lowerer {
                     let why = format!("`{s}` is no whole number of nanoseconds, the smallest part of a Time");
                     Err(IrError::error("E-UNIT-ROUND", span, why))
                 }
-                Err(_) => {
-                    Err(IrError::unsupported(span, format!("the time `{s}`: more nanoseconds than 128 bits hold")))
-                }
+                Err(_) => Err(IrError::error(
+                    "E-CLAIM",
+                    span,
+                    format!("the time `{s}` is more nanoseconds than 128 bits hold"),
+                )),
             },
             (None, Ok(n)) if matches!(n.suffix, Suffix::Bytes(_)) => match n.whole() {
                 Ok(bytes) => Ok(ExprKind::Int(bytes)),
@@ -73,7 +75,7 @@ impl Lowerer {
 }
 
 fn too_large(s: &str, span: Span) -> IrError {
-    IrError::unsupported(span, format!("the number `{s}`: more than 128 bits hold"))
+    IrError::error("E-CLAIM", span, format!("the number `{s}` is more than 128 bits hold"))
 }
 
 /// Why the text `s` at `span` is no number, or no unit.

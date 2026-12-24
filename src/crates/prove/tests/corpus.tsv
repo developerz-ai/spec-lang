@@ -111,10 +111,10 @@ num-units	3	0	1	43
 num-words	2	0	9	32
 order-of-ends	0	0	4	0
 overflow-everywhere	0	0	31	0
-p01-seat-limits	30	0	1	0
-p02-ledger	16	0	5	0
-p03-invites-and-webhooks	5	0	3	6
-p04-task-lifecycle	31	0	5	0
+p01-seat-limits	1	0	1	1
+p02-ledger	12	0	5	0
+p03-invites-and-webhooks	0	0	3	7
+p04-task-lifecycle	9	0	4	1
 p05-elevator	13	0	0	0
 patterns-call-args	0	0	1	0
 patterns-error-data	0	0	1	2

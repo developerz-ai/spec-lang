@@ -87,7 +87,8 @@ impl Lowerer {
         for (i, c) in children.iter().filter(|c| c.kind.dotted() != "note").enumerate() {
             let generics = self.generics_of(c)?;
             if let Some(g) = generics.first().filter(|_| !self.core) {
-                return Err(IrError::unsupported(g.span, "generic parameters"));
+                let what = "an operation has no type parameters: whoever implements it is told the types";
+                return Err(IrError::error("E-KIND-FORM", g.span, what));
             }
             self.generics.clone_from(&generics);
             let op = self.operation_signature(m, c, &labels, &decl.name.name);
@@ -229,7 +230,10 @@ impl Lowerer {
         }
         let core = &self.prog.module(CORE).words.handlers;
         if core.iter().any(|h| self.prog.handler(*h).info.name == name) {
-            return Err(IrError::unsupported(word.span, format!("a pretend of `{name}`, which every program has")));
+            let what = format!("`{name}` is of the language, and no program answers for it");
+            return Err(IrError::error("E-NAME-KIND", word.span, what).with_note(
+                "a test steers it by what it offers: `clock.advance(1min)`, `random.seed(7)`, `net.drop(1)`",
+            ));
         }
         let of = self.open_handlers().map(|h| &self.prog.handler(h).info).find(|i| i.name == name);
         let hint = of.map(|i| format!(": it comes from {}", self.use_of(i))).unwrap_or_default();

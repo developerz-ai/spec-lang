@@ -152,7 +152,6 @@ pub(crate) fn does(p: &Program, x: &Expr, e: &mut Effects) {
         | ExprKind::Bool(_)
         | ExprKind::Int(_)
         | ExprKind::Num(_)
-        | ExprKind::Quant(..)
         | ExprKind::Text(_)
         | ExprKind::Interp(_)
         | ExprKind::Lit(_)
@@ -277,8 +276,7 @@ pub fn infer(p: &Program) -> (Vec<Effects>, Vec<Effects>) {
 /// `@uses` says, also when that lists nothing; for every `pub` rule without
 /// one, and every `pub fn` with a world effect and without one.
 /// `E-EFFECT-KIND` for a `fn` that writes, or says it does, for one that reads the clock or draws, and for
-/// a guard or a key that does more than ask. `E-UNSUPPORTED` for a
-/// `foreign` declaration whose `@uses` names more than world effects.
+/// a guard or a key that does more than ask, and for a `foreign` declaration whose `@uses` names more than world effects.
 pub(crate) fn check_uses(p: &Program, all_fns: &[Effects], all_rules: &[Effects]) -> Vec<Diag> {
     let mut out = Vec::new();
     let fns = || p.fns.iter().zip(all_fns).filter(|(f, _)| !p.is_core(&f.info));
@@ -412,9 +410,9 @@ fn foreign_uses(p: &Program, info: &DeclInfo, foreign: bool, uses: &[String]) ->
     }
     Some(
         Diag::error(
-            "E-UNSUPPORTED",
+            "E-EFFECT-KIND",
             info.name_span,
-            format!("a foreign declaration with the effect `{other}`: only world effects are known"),
+            format!("what is `foreign` cannot have the effect `{other}`: it sees no state"),
         )
         .with_decl(p.qualified(info))
         .with_expected(labels.into_iter().collect::<Vec<_>>().join(", "), other.clone()),

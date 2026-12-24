@@ -1,8 +1,7 @@
-// lift: port of docs/pocs/05-elevator. Pins a record state with defaults and `.with` on two
-// fields, a range type (`Floor`) monitored on arithmetic (`l.at + 1` must stay in 1..=5),
-// `if .. then .. else` as a value with a negative literal, early `return` in a fn, a set
-// state with `insert`, `remove` and `any`, and a rule that reads a state it has just written.
-// `tick(1Hz)`, the clock and `t.within` are cut: a tick is a direct call of `move`; see README.md.
+// lift: docs/pocs/05-elevator with a table and two claims more. Pins a rule that a tick starts, a record state with defaults
+// and `.with` on two fields, a range type (`Floor`) monitored on arithmetic (`l.at + 1` must stay in 1..=5), `if .. then ..
+// else` as a value with a negative literal, early `return` in a fn, a set state with `insert`, `remove` and `any`, a rule
+// that reads a state it has just written, and an answer within a time in every trace.
 
 type Floor = 1..=5;
 type Way = Up | Down;
@@ -43,12 +42,13 @@ rule call(f: Floor) = {
   calls.insert(f);
 }
 
+@on(tick(1Hz))
 rule move() = {
   lift = step(lift, cs: calls);
   if lift.open { calls.remove(lift.at); }
 }
 
-law doors_shut_while_moving(t: Trace[move]) =
+law doors_shut_while_moving(t: Trace[call | move]) =
   t.steps.all(s => s.before.lift.at != s.after.lift.at implies
     not s.before.lift.open and not s.after.lift.open);
 
@@ -57,29 +57,35 @@ law only_an_open_door_answers(t: Trace[call | move], f: Floor) =
   t.steps.all(s => f in s.before.calls and not (f in s.after.calls) implies
     s.after.lift.open and s.after.lift.at == f);
 
+law every_call_is_answered(t: Trace[call | move], f: Floor) =
+  t.states.all(s => f in s.calls implies t.within(40s, not (f in it.calls)));
+
+@given(clock.at(0s))
 test goes_up_and_answers = {
   call(3);
-  move();
-  move();
+  clock.advance(2s);
   assert lift.at == 3;
-  move();
+  clock.advance(1s);
   assert lift.open;
   assert calls.size == 0;
 }
 
+@given(clock.at(0s))
 test does_not_starve_the_ground = {
+  clock.advance(0s);
   for i in 1..=10 {
     call(5);
     call(1);
-    for n in 1..=20 { move(); }
+    clock.advance(20s);
     assert calls.size == 0;
   }
 }
 
-@why("what is left of every_call_is_answered without `t.within`: from the start world, 40 ticks answer two calls")
+@why("the bound of the law, from the start and with nobody else calling")
+@given(clock.at(0s))
 test two_calls_are_answered_in_forty_ticks(f: Floor, g: Floor) = {
   call(f);
   call(g);
-  for n in 1..=40 { move(); }
+  clock.advance(40s);
   assert calls.size == 0;
 }

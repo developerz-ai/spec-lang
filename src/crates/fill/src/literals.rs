@@ -92,7 +92,7 @@ impl Found<'_> {
         let is_number = |e: &Expr| matches!(e.kind, ExprKind::Int(_) | ExprKind::Num(_));
         let is_literal = match &e.kind {
             ExprKind::Text(_) | ExprKind::Lit(Lit::Date(_) | Lit::Url(_)) => true,
-            ExprKind::Unary(UnOp::Neg, x) | ExprKind::Quant(x, _) => is_number(x),
+            ExprKind::Unary(UnOp::Neg, x) => is_number(x),
             _ => is_number(e),
         };
         let text = self.program.prog.snippet(e.span);

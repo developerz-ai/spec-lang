@@ -21,6 +21,7 @@ use crate::expr::*;
 use crate::ids::*;
 use crate::name::Name;
 use crate::program::{TypeDef, Variant};
+use spec_lang_diag::Edit;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK, UnOp as AU};
 
@@ -45,7 +46,7 @@ impl Lowerer {
                 if args.is_empty() {
                     ExprKind::Unit
                 } else if args.iter().any(|a| a.name.is_some()) {
-                    return Err(IrError::unsupported(span, "a group of named values"));
+                    return Err(self.no_group_of_names(cx, args, span));
                 } else if args.len() == 1 && !trailing_comma {
                     return self.lower_condition(cx, &args[0].value);
                 } else {
@@ -79,14 +80,7 @@ impl Lowerer {
             }
             AK::Call(callee, args) => return self.lower_call(cx, callee, args, span),
             AK::Index(recv, args) => {
-                let [arg] = args.as_slice() else {
-                    return Err(IrError::unsupported(span, "an index with several arguments"));
-                };
-                // `xs[a:b]` of another language.
-                if let Some(from) = &arg.name {
-                    return Err(IrError::unsupported(span, "a named index")
-                        .with_note(format!("a part of a list is `xs.drop({0}).take(n - {0})`", from.name)));
-                }
+                let arg = self.one_key(cx, recv, args, span)?;
                 if let Some(quantity) = self.lower_quantity(recv, &arg.value, span)? {
                     return Ok(Expr::new(quantity, span));
                 }
@@ -134,9 +128,20 @@ impl Lowerer {
                         return Ok(Expr::new(ExprKind::Range { lo, hi, inclusive: *op == AB::RangeIncl }, span));
                     }
                     AB::Bar => {
-                        return Err(IrError::unsupported(span, "`|` in an expression (it forms sums and rule sets)"));
+                        let between = Span { lo: l.span.hi, hi: r.span.lo, ..span };
+                        let edit = |word: &str| vec![Edit { span: between, text: format!(" {word} ") }];
+                        return Err(IrError::error(
+                            "E-TYPE-MISMATCH",
+                            span,
+                            "`|` stands between variants, patterns and rules",
+                        )
+                        .with_alternative("of two conditions: either of them", edit("or"))
+                        .with_alternative("of two numbers: the bits of both", edit("bor")));
                     }
-                    AB::Where => return Err(IrError::unsupported(span, "`where` outside a type")),
+                    AB::Where => {
+                        let what = "`where` narrows a type, as in `Int where self > 0`, and this is a value";
+                        return Err(IrError::error("E-TYPE-MISMATCH", span, what));
+                    }
                     AB::PlusMinus => {
                         let x = Box::new(self.lower_expr(cx, l)?);
                         let by = Box::new(self.lower_expr(cx, r)?);
@@ -199,16 +204,78 @@ impl Lowerer {
         Ok(out)
     }
 
+    /// `(x: 1, y: 2)`: a value whose parts have names is of a type that is declared.
+    fn no_group_of_names(&self, cx: &Cx, args: &[ast::Arg], span: Span) -> IrError {
+        let given: Vec<&str> = args.iter().filter_map(|a| Some(a.name.as_ref()?.name.as_str())).collect();
+        let d = IrError::error("E-TYPE-ARITY", span, "a group in parentheses has no names");
+        let is_it = |t: TypeId| {
+            let fields = self.sigs.get(&Callee::Record(t)).filter(|_| self.prog.ty(t).info.module == cx.module);
+            fields.is_some_and(|f| f.len() == given.len() && f.iter().all(|(name, _)| given.contains(&name.as_str())))
+        };
+        let mut found = (0..self.prog.types.len()).map(|i| TypeId(next_id(i))).filter(|t| is_it(*t));
+        if let (Some(t), None) = (found.next(), found.next()) {
+            let name = self.prog.ty(t).info.name.clone();
+            return d.with_edit(Span { hi: span.lo, ..span }, &name).with_note(format!("`{name}` has these fields"));
+        }
+        let fields = given.iter().map(|n| format!("{n}: ..")).collect::<Vec<_>>().join(", ");
+        d.with_note(format!(
+            "declare a record, `type Name({fields});`, and write `Name(..)`; a tuple has no names: `(1, 2)`"
+        ))
+    }
+
+    /// The one key between the brackets of `recv[..]`.
+    pub(crate) fn one_key<'a>(&self, cx: &Cx, recv: &ast::Expr, args: &'a [ast::Arg], span: Span) -> R<&'a ast::Arg> {
+        let wrong = |what: &str| IrError::error("E-TYPE-ARITY", span, what);
+        match args {
+            [one] => {
+                let Some(from) = &one.name else { return Ok(one) };
+                // `xs[a:b]` of another language.
+                let text = |x: &ast::Expr| {
+                    let text = self.prog.snippet(x.span);
+                    if matches!(x.kind, AK::Name(_) | AK::Num(_)) { text.to_string() } else { format!("({text})") }
+                };
+                let (from, to) = (&from.name, text(&one.value));
+                let of = self.prog.snippet(recv.span);
+                Err(wrong("a key has no name, and a part of a list is no index")
+                    .with_edit(span, format!("{of}.drop({from}).take({to} - {from})"))
+                    .with_note("a part is what is left out and how many are taken"))
+            }
+            [] => Err(wrong("nothing stands between the brackets: an index takes one key")),
+            [first, .., last] => {
+                let all = first.span.to(last.span);
+                let d = wrong("an index takes one key");
+                // `pair[Int, Text]`: type arguments, of a function that nobody calls here.
+                let is_code =
+                    matches!(self.binding_of(cx, recv), Some(Ok(Binding::Decl(DeclRef::Fn(_) | DeclRef::Type(_)))));
+                Err(if is_code || args.iter().any(|a| a.name.is_some()) {
+                    d
+                } else {
+                    d.with_edit(all, format!("({})", self.prog.snippet(all)))
+                        .with_note("the key of a `Map[(Int, Int), T]` is one tuple: `grid[(1, 2)]`")
+                })
+            }
+        }
+    }
+
+    /// `fail "not found"`: an error is a name that a caller can ask for.
+    fn no_error_name(&self, x: &ast::Expr) -> IrError {
+        let d =
+            IrError::error("E-GUARD-FORM", x.span, "behind `fail` stands the name of an error, with data or without")
+                .with_expected("`fail NotFound` or `fail Taken(by)`", self.prog.snippet(x.span));
+        let AK::Text(t) = &x.kind else { return d };
+        let words = t.raw.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty());
+        let name: String = words.map(|w| w[..1].to_uppercase() + &w[1..]).collect();
+        let is_name = name.starts_with(|c: char| c.is_ascii_uppercase()) && name.len() <= 40;
+        if is_name { d.with_edit(x.span, name) } else { d }
+    }
+
     /// `fail Name` or `fail Name(data)`. The name of a record type is that type, and its fields are the parameters.
     pub(crate) fn lower_failure(&mut self, cx: &mut Cx, x: &ast::Expr) -> R<Failure> {
         let (word, args) = match &x.kind {
             AK::Call(c, args) => (&**c, args.as_slice()),
             _ => (x, &[][..]),
         };
-        let AK::Name(name) = &word.kind else {
-            return Err(IrError::unsupported(x.span, "this error form: write `fail Name` or `fail Name(data)`"));
-        };
-        let error = self.error_named(cx, name, word.span)?;
+        let error = self.error_at(cx, word).unwrap_or_else(|| Err(self.no_error_name(x)))?;
         let args = match error.ty {
             Some(t) => self.bind_args(cx, Callee::Record(t), args, x.span)?,
             None => Args::positional(self.lower_positional(cx, args)?),
@@ -216,8 +283,24 @@ impl Lowerer {
         Ok(Failure { error, args })
     }
 
+    /// The error that `word` names, by itself or behind its module: `Held`, `base.Held`.
+    pub(crate) fn error_at(&self, cx: &Cx, word: &ast::Expr) -> Option<R<ErrorRef>> {
+        let name = match &word.kind {
+            AK::Name(name) => return Some(self.error_named(cx, name, word.span)),
+            AK::Field(_, name) => name.name.clone(),
+            _ => return None,
+        };
+        match self.binding_of(cx, word)? {
+            Ok(Binding::Decl(DeclRef::Type(t))) if self.sigs.contains_key(&Callee::Record(t)) => {
+                Some(Ok(ErrorRef { name, ty: Some(t), span: word.span }))
+            }
+            Ok(_) => None,
+            Err(e) => Some(Err(e)),
+        }
+    }
+
     /// The error called `name`: a record type of that name declares its data.
-    pub(crate) fn error_named(&self, cx: &Cx, name: &str, span: Span) -> R<ErrorRef> {
+    fn error_named(&self, cx: &Cx, name: &str, span: Span) -> R<ErrorRef> {
         let ty = match self.lookup(cx.module, name, span) {
             Ok(Binding::Decl(DeclRef::Type(t))) if self.sigs.contains_key(&Callee::Record(t)) => {
                 self.resolve(cx, name, span).map_err(|why| self.unresolved(cx, name, span, why))?;

@@ -1,0 +1,2 @@
+@why("a reason is said, not computed: {1 + 1}") //~ E-NOTE-ARG
+pub fn two() -> Int = 2;

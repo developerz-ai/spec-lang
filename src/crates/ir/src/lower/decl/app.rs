@@ -39,7 +39,9 @@ impl Lowerer {
             many => {
                 let from = many.iter().map(|s| format!("`{}`", s.library)).collect::<Vec<_>>().join(" and ");
                 let what = format!("an app with the shapes of {from}");
-                return Err(IrError::unsupported(decl.span, what));
+                return Err(
+                    IrError::error("E-KIND-FORM", decl.name.span, what).with_note("one app has one shape: declare two")
+                );
             }
         };
         let mut seen: Vec<&str> = Vec::new();
@@ -51,7 +53,7 @@ impl Lowerer {
             }
             seen.push(name);
             if let Some(n) = p.notes.first() {
-                return Err(IrError::unsupported(n.span, "a note on a parameter of an app"));
+                return Err(IrError::error("E-NOTE-PLACE", n.span, "no note belongs on a parameter of an app"));
             }
             if let Some(d) = &p.default {
                 let what = format!("`{name}` is given one value: `{name}: ..`");

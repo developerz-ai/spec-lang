@@ -362,7 +362,6 @@ impl Printer<'_, '_> {
             ExprKind::Hole { name, .. } => atom(format!("?{name}")),
             // Pseudocode has no words of its own for these: they read as they are written.
             ExprKind::Num(_)
-            | ExprKind::Quant(..)
             | ExprKind::Lit(_)
             | ExprKind::Generic(_)
             | ExprKind::TryCall(_)

@@ -3,6 +3,7 @@
 use super::Body;
 use super::call::built;
 use super::say::Why;
+use crate::text::written;
 use crate::ty::{Type, erase};
 use spec_lang_diag::Diag;
 use spec_lang_ir::num::{Num, Suffix};
@@ -101,7 +102,10 @@ impl<'p> Body<'_, 'p> {
             Pattern::Range { lo, hi, span, .. } => {
                 let whole = |n: &Num| n.suffix == Suffix::None && n.whole().is_ok();
                 if !(whole(lo) && whole(hi)) {
-                    self.unsupported(*span, "a pattern that is a range of anything but whole numbers");
+                    let what = "a range in a pattern is one of whole numbers";
+                    self.wrong(Diag::error("E-TYPE-MISMATCH", *span, what).with_note(
+                        "take the value by a name, and compare: `x => if lo <= x and x <= hi then .. else ..;`",
+                    ));
                 } else if *value != Type::Never && !self.unify(value, &Type::int()) {
                     self.pattern_mismatch(pattern, *span, value, &Type::int());
                 }
@@ -210,10 +214,28 @@ impl<'p> Body<'_, 'p> {
             let near = nearest(&error.name, self.it.errors_named().iter());
             self.wrong(near.into_iter().fold(d, |d, n| d.with_edit(error.span, n)));
         } else if error.ty.is_none() && !args.is_empty() {
-            self.unsupported(span, format!("the data of `{0}`, which no `type {0}(..)` declares", error.name));
+            self.no_data(error, args, span);
         }
         // What has no type here is a mistake that was told: its names fit everywhere.
         self.pattern_args(args, &data);
+    }
+
+    /// `Err(Taken(n))` where `Taken` is only a name behind a `fail`: nothing says what type `n` has.
+    fn no_data(&mut self, error: &ErrorRef, args: &[PatArg], span: Span) {
+        let what = format!("`{0}` is only a name, so it has no data: `type {0}(..);` declares it", error.name);
+        let d = Diag::error("E-TYPE-ARITY", span, what);
+        let given = self.it.given_with(&error.name).filter(|given| given.len() == args.len());
+        let field = |(i, x): (usize, &&'p Expr)| {
+            let t = self.it.typed.ty(x)?.clone();
+            let t = self.known(&t).written()?;
+            Some(format!("{}: {}", field_name(x, i), written(self.p, &t)))
+        };
+        let fields = given.and_then(|given| given.iter().enumerate().map(field).collect::<Option<Vec<_>>>());
+        let at = Span { hi: self.decl.span.lo, ..self.decl.span };
+        self.wrong(match fields {
+            Some(fields) => d.with_edit(at, format!("type {}({});\n\n", error.name, fields.join(", "))),
+            None => d,
+        });
     }
 
     /// What every one of `rules` gives when it is not refused.
@@ -249,5 +271,13 @@ impl<'p> Body<'_, 'p> {
             };
             self.pattern(&a.pattern, field.map_or(&Type::Error, |(_, t)| t));
         }
+    }
+}
+
+/// What a field is called that holds `x`: as the local or the field it is, else by its place.
+fn field_name(x: &Expr, i: usize) -> String {
+    match &x.kind {
+        ExprKind::Local(name) | ExprKind::Prop { name, .. } => name.to_string(),
+        _ => ["what", "with", "more"].get(i).map_or_else(|| format!("part_{i}"), ToString::to_string),
     }
 }

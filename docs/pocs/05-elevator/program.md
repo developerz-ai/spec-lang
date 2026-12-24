@@ -1,6 +1,6 @@
 # 05 Program
 
-> **Design.** It runs in the engine as it stands here; in every backend, [the port](../../../src/corpus/p05-elevator/README.md). The direction rule keeps going while there are calls ahead and turns otherwise.
+> **Design.** It runs as it stands here, and with a little beside it in every backend: [the corpus](../../../src/corpus/p05-elevator/README.md). The direction rule keeps going while there are calls ahead and turns otherwise.
 
 ```slg
 type Floor = 1..=5;

@@ -53,7 +53,7 @@ A full one is in [06](06-logic-and-tests.md). When no edit preserves the promise
 
 ### Codes
 
-The families, which is what a model learns. Each fine code belongs to one: `E-LAW` holds `F-LAW`, `E-CASE` holds `F-CASE` and `F-TEST` ([30](30-type-rules.md#12-error-codes)); [`codes.md`](../../src/crates/diag/codes.md) registers every fine code the toolchain raises. A code no row holds, such as `E-UNSUPPORTED` or `E-RUNTIME`, is its own family. A vocabulary may add codes under its own name.
+The families, which is what a model learns. Each fine code belongs to one: `E-LAW` holds `F-LAW`, `E-CASE` holds `F-CASE` and `F-TEST` ([30](30-type-rules.md#12-error-codes)); [`codes.md`](../../src/crates/diag/codes.md) registers every fine code the toolchain raises. A code no row holds, such as `E-UNSUPPORTED`, `E-RESERVED` or `E-RUNTIME`, is its own family. A vocabulary may add codes under its own name.
 
 | Code | Raised when | The fix it carries |
 |---|---|---|
@@ -78,7 +78,7 @@ The families, which is what a model learns. Each fine code belongs to one: `E-LA
 | `E-WEAKER` | `land`, once a policy names owners: weaker, newly assumed or unanswered, without its owner. Today `land` ends with 3 and lists what is weaker | who may sign ([08](08-approval-and-anti-cheating.md)) |
 | `E-DATA` | stored values do not fit | repair hole and plan ([22](22-lifecycle.md)) |
 | `E-VOCAB-OVERLAP` | two vocabularies govern one thing | the bridge to declare ([09](09-vocabularies.md)) |
-| `E-NO-STRATEGY` | nothing implements a declared body or policy | which claim excluded each candidate ([10](10-compiler-and-ir.md)) |
+| `E-NO-STRATEGY` | nothing implements a policy | which claim excluded each candidate ([10](10-compiler-and-ir.md)) |
 | `E-PLAN-REFUSED` | no target keeps a guarantee | the claim, and targets that would ([11](11-backends-and-parity.md)) |
 | `BACKEND.BUG` | target toolchain or parity fails | none: a backend defect, never author work |
 
@@ -165,7 +165,7 @@ card     on Int use a.div(b, floor), because / on Int is an open choice
 who      the owner of `share`, or a person, by adding a case such as (7, 2) -> 3
 ```
 
-A case is the better answer: it outlives the body. The compiler knows a **closed list** of choice points: `/` on `Int`, derived bodies with several solutions, ties in an observed order, same-instant rules whose order shows, a retried step that is not safe to repeat, overlapping policies, a missing default, a lossy migration. Choices outside the list are found only by search ([08](08-approval-and-anti-cheating.md)).
+A case is the better answer: it outlives the body. The compiler knows a **closed list** of choice points: `/` on `Int`, ties in an observed order, same-instant rules whose order shows, a retried step that is not safe to repeat, overlapping policies, a missing default, a lossy migration. Choices outside the list are found only by search ([08](08-approval-and-anti-cheating.md)).
 
 ### The same error again
 

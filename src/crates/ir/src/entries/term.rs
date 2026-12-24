@@ -3,7 +3,7 @@
 use crate::expr::{BinOp, Callee, CmpOp, Lit, UnOp};
 use crate::ids::{ConstId, StateId, TypeId};
 use crate::name::Name;
-use crate::num::{Dim, Num};
+use crate::num::Num;
 use crate::program::{Program, TypeDef};
 
 /// A value made of what a call is given and of the world before it. The same term is the same value; two terms may be
@@ -41,7 +41,6 @@ pub enum Head {
     Unary(UnOp),
     Binary(BinOp),
     Compare(Vec<CmpOp>),
-    Quant(Dim),
     /// The texts between the parts.
     Interp(Vec<String>),
     Else,

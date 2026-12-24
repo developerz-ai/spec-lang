@@ -271,6 +271,9 @@ fn of_code(row: &Row, wanted: Option<&str>) -> Result<Page, String> {
     };
     page = match case {
         Some(case) => page.shows("wrong", &case.source(), case.answer(code)),
+        None if code == "E-UNSUPPORTED" => {
+            page.and("no form of the language gets it: the program is well, and another target or check may do it")
+        }
         None => page.and("no program is known that gets it: it would show a defect of this toolchain"),
     };
     if let Some(lesson) = lesson(code) {
@@ -313,7 +316,10 @@ fn refused(topic: &str) -> Option<Page> {
         ["kind", "note", "type", "core", "trigger", "body"].map(|form| format!("/{form}-{}", bare.to_lowercase()));
     let case = GOLDEN.iter().find(|c| refused.iter().any(|end| c.name.ends_with(end.as_str())))?;
     let code = case.name.split('/').next()?;
-    let says = format!("`{topic}` is of the language, and this toolchain does not have it yet");
+    let says = match code {
+        "E-RESERVED" => format!("`{topic}` is not part of 1.0: the name is kept for a later version"),
+        _ => format!("`{topic}` is of the language, and this toolchain does not have it yet"),
+    };
     Some(Page::new(topic, says).shows("refused", &case.source(), case.answer(code)))
 }
 

@@ -473,7 +473,7 @@ impl Written<'_> {
     /// What is wrong when a value of its type cannot be this number: no digit is dropped unasked.
     pub(super) fn mistake(&self, p: &spec_lang_ir::Program) -> Option<Diag> {
         let src = p.snippet(self.span);
-        let beyond = |what| Some(Diag::unsupported(self.span, format!("the number `{src}`: {what}")));
+        let beyond = |what| Some(Diag::error("E-CLAIM", self.span, format!("the number `{src}` is {what}")));
         let value = match (&self.ty, self.value) {
             (Type::Float(_), _) => return if self.float { None } else { beyond("past the greatest Float") },
             (Type::Error, _) => return None,

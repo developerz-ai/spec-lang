@@ -1,3 +1,0 @@
-fn top() -> Int = 10;
-type Seat = 1..=top(); //~ E-UNSUPPORTED
-type Row = 1..=(if true then 2 else 3); //~ E-UNSUPPORTED

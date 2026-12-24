@@ -1,2 +1,0 @@
-fn next(n: Int) -> Int; //~ E-UNSUPPORTED
-rule up(n: Int); //~ E-UNSUPPORTED

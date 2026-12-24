@@ -147,7 +147,7 @@ fn more_seeds_find_what_one_may_miss() {
     fs::remove_file(place.0.join("src/main.slg")).unwrap();
     for file in ["seats.slg", "laws.slg"] {
         let text = fs::read_to_string(corpus.join(file)).unwrap();
-        let broken = text.replace("k.org == org and seats[k] == Owner", "k.org == org");
+        let broken = text.replace("it.key.org == org and it.value == Owner", "it.key.org == org");
         fs::write(place.0.join("src").join(file), broken).unwrap();
     }
     let (code, red) = place.reply(&["always_owned", "--seeds", "0..=19"]);

@@ -108,6 +108,9 @@ class WaitingSuite : public Base {
     budget::refill();
     prepare(m);
     if (this->laws[law].given) this->laws[law].given(*this, m);
+    // Each trace has a seed of its own. Of what was said where it starts only the seed of chance goes on, not a fault.
+    m.between.goes_on = false;
+    m.between.faults = {};
     m.seed_world(seed);
   }
   // On to where random calls lead from there, with nothing under way.

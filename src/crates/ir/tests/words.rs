@@ -73,10 +73,15 @@ fn an_expression_in_a_note_has_the_type_of_its_parameter() {
 
 #[test]
 fn the_text_of_a_note_is_a_constant() {
-    for (text, why) in [("{n}", "an interpolation"), ("a\\qb", "an escape"), ("\\u{110000}", "an escape")] {
+    let wrong = [
+        ("{n}", "E-NOTE-ARG", "no value"),
+        ("a\\qb", "E-PARSE-LEX", "no escape"),
+        ("\\u{110000}", "E-PARSE-LEX", "no escape"),
+    ];
+    for (text, code, why) in wrong {
         let src = format!("{NOTES}@room(2, \"{text}\") rule r() = {{ }}");
         let refused = try_load(&[("m", &src)], &[]).unwrap_err();
-        assert_eq!((refused.len(), refused[0].code), (1, "E-UNSUPPORTED"), "{text}");
+        assert_eq!((refused.len(), refused[0].code), (1, code), "{text}");
         assert!(refused[0].message.contains(why), "{text}: {}", refused[0].message);
         assert!(refused[0].span.is_some(), "{text}");
     }
@@ -172,7 +177,7 @@ fn a_library_gives_triggers_in_its_handlers_types_and_functions() {
     assert_eq!(code("use web;\nfn f() -> Int = hidden(1);\n"), "E-NAME-UNKNOWN");
     assert_eq!(code("fn f() -> Int = half(1);\n"), "E-NAME-UNKNOWN");
     assert_eq!(code("use web;\nrule r() = { let n = wire.call(\"x\"); }\n"), "E-EFFECT-KIND");
-    assert_eq!(code("use web;\n@on(wire.get(\"/\")) rule r() = { }\n"), "E-UNSUPPORTED");
+    assert_eq!(code("use web;\n@on(wire.get(\"/\")) rule r() = { }\n"), "E-NOTE-UNKNOWN");
     assert_eq!(code("use web;\nrule r() = { }\napp A(open: r, posts: r);\n"), "E-NAME-KIND");
 }
 

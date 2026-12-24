@@ -5,7 +5,7 @@
 | # | Risk | Why it is real | Mitigation | Trip-wire |
 |---|---|---|---|---|
 | 1 | **A language was not needed** | Wasp retired its own; the semantics may work as well embedded in TypeScript | E0 control arm, not run yet | embedded form within 10% on tokens and no worse on defects |
-| 2 | **Coverage ceiling** | everything outside a vocabulary costs what it costs in Rust or TypeScript | four altitudes, `foreign`, refusal instead of approximation | over 40% of a pilot's source is glue |
+| 2 | **Coverage ceiling** | everything outside a vocabulary costs what it costs in Rust or TypeScript | define and `machine` altitude, `foreign`, refusal instead of approximation | over 40% of a pilot's source is glue |
 | 3 | **The specification is the bug** | same author for law, test and logic; correct against the wrong law | independence of evidence, mutation of laws, underdetermination questions ([08](08-approval-and-anti-cheating.md)) | escaped defects that satisfied every law |
 | 4 | **Backend fidelity** | guarantees hold of the meaning, frameworks are only tested | parity harness, attestation per version, honest reports | a production violation of a "proven" claim |
 | 5 | **Vocabulary sprawl** | a small grammar moves errors into invented notes; two vocabularies on one entity conflict | closed note sets, errors that teach, footprints and bridges ([09](09-vocabularies.md)) | unknown-note rate stays high after two card revisions |

@@ -1,0 +1,10 @@
+state n: Int = 0;
+
+rule set(v: Int) = {
+  n = v;
+}
+
+@alloc(none) //~ E-NOTE-PLACE
+task later(v: Int) = {
+  set(v);
+}

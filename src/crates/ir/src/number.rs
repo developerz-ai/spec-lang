@@ -187,7 +187,6 @@ impl Walk<'_> {
                 self.pattern(pattern);
             }
             ExprKind::Unary(_, x)
-            | ExprKind::Quant(x, _)
             | ExprKind::TryCall(x)
             | ExprKind::Premise(x)
             | ExprKind::ArrayFill(x)

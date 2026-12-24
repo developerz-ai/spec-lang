@@ -160,6 +160,26 @@ impl<'p> Infer<'p> {
         })
     }
 
+    /// The data of the first `fail` in the program that gives `name` some.
+    fn given_with(&self, name: &str) -> Option<Vec<&'p Expr>> {
+        let p = self.p;
+        let mut found = None;
+        for d in p.modules.iter().skip(1).flat_map(|m| &m.decls) {
+            for e in exprs_of(p, *d) {
+                walk_expr(p, e, &mut |x| {
+                    if let ExprKind::Fail(f) = &x.kind
+                        && f.error.name == name
+                        && found.is_none()
+                    {
+                        found =
+                            f.args.iter().map(Option::as_ref).collect::<Option<Vec<_>>>().filter(|all| !all.is_empty());
+                    }
+                });
+            }
+        }
+        found
+    }
+
     fn set(&mut self, e: &Expr, t: &Type) {
         if let Some(known) = self.typed.types.get_mut(e.id.index()) {
             known.clone_from(t);

@@ -151,7 +151,7 @@ impl<'p> Body<'_, 'p> {
             K::Lit(Lit::Date(_)) => Type::Date,
             K::Lit(Lit::Url(_)) => Type::Url,
             K::Lit(Lit::Regex(_)) => Type::Regex,
-            K::Quant(..) | K::Atomic { .. } => self.unsupported(e.span, e.kind.form()),
+            K::Atomic { .. } => self.unsupported(e.span, e.kind.form()),
         }
     }
 

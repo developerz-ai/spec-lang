@@ -44,7 +44,13 @@ impl<'p> Body<'_, 'p> {
             Type::World(m) => match self.states_named(*m, name)[..] {
                 [s] => Some((Member::WorldState(s), erase(self.p, &self.p.state(s).ty, &[]))),
                 [] => None,
-                _ => return self.unsupported(e.span, format!("`.{name}`: several modules have such a state")),
+                [first, ..] => {
+                    let what = format!("several modules of this trace have a state `{name}`");
+                    let module = &self.p.modules[self.p.state(first).info.module.index()].name;
+                    let d = Diag::error("E-NAME-AMBIG", e.span, what);
+                    return self
+                        .wrong(d.with_note(format!("say whose: `{}.{module}.{name}`", self.p.snippet(recv.span))));
+                }
             },
             Type::Event(rules) => self.event_argument(rules, name, e.span),
             Type::Step(rules) => match name {

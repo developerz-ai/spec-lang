@@ -303,7 +303,7 @@ impl Lowerer {
             .ok_or_else(|| wrong(at, "this layout is as large as its value: one inside another says its `@size`"))?;
         let items = if let Form::Array(_, n) = form { *n } else { 0 };
         if i128::from(items) > MOST_ITEMS {
-            return Err(IrError::unsupported(at, format!("an array of more than {MOST_ITEMS} items")));
+            return Err(wrong(at, format!("an array of a layout has {MOST_ITEMS} items at most")));
         }
         Ok(room)
     }

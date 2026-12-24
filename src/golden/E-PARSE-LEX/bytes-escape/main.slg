@@ -1,0 +1,2 @@
+const escape: Bytes = b"a\q"; //~ E-PARSE-LEX
+const half: Bytes = b"\x4"; //~ E-PARSE-LEX

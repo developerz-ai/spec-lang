@@ -1,6 +1,6 @@
 # 03 Program
 
-> **Design.** What of it runs: [the port](../../../src/corpus/p03-invites-and-webhooks/README.md). Invites only; webhooks are in [24](../../idea/24-examples.md#webhooks-tasks-retries-signing).
+> **Design.** The invites run as they stand here, and with a little beside them in every backend: [the corpus](../../../src/corpus/p03-invites-and-webhooks/README.md). Invites only; webhooks are in [24](../../idea/24-examples.md#webhooks-tasks-retries-signing).
 
 ```slg
 type Status = Pending | Accepted | Revoked | Expired;

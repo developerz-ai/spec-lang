@@ -124,11 +124,6 @@ impl Interp<'_> {
         }
     }
 
-    /// `(k)[m]`: the number `x` is, with a unit.
-    pub(super) fn quantity(&mut self, _env: &mut Env, _x: &Expr, _unit: &Dim, span: Span) -> Halted<Value> {
-        Err(Halt::unsupported(span, "a unit on a number"))
-    }
-
     /// `-x`, `+x`.
     pub(super) fn signed(&mut self, op: UnOp, x: Value, span: Span) -> Halted<Value> {
         let (number, unit) = parts(&x);

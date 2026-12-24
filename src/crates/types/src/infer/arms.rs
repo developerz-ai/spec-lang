@@ -125,7 +125,10 @@ impl Arms<'_> {
                     None => d,
                 }
             }
-            Fault::GivenUp => Diag::unsupported(self.of.span, "a `match` whose arms take so long to compare"),
+            Fault::GivenUp => {
+                let what = "nobody can say whether the arms of this `match` take every value: there are too many ways through them";
+                Diag::error("E-MATCH-MISSING", self.of.span, what).with_note("ask one part of the value at a time")
+            }
         })
     }
 }

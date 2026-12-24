@@ -61,7 +61,8 @@ impl Lowerer {
                 }
             });
             if let Some(at) = ahead {
-                return Err(IrError::unsupported(at, "what comes after a trace, in a law over two"));
+                let what = "a law over two traces is asked of what has come so far, and this is of what comes then";
+                return Err(IrError::error("E-OPEN", at, what).with_note("say it in a law over one trace"));
             }
         }
         self.prog.laws[l.index()].body = body;

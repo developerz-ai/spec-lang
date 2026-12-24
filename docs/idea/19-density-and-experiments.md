@@ -35,7 +35,7 @@ A change is **admissible** only if it leaves no behaviour undecided. There are t
 
 | Kind | Example | Found by |
 |---|---|---|
-| **open**: the language allows two behaviours | a derived body with two solutions; a tie in a promised order; a retried step that is not safe to repeat | `E-OPEN`, from the closed list of choice points ([07](07-agent-loop.md)). Must be 0 |
+| **open**: the language allows two behaviours | `/` on `Int`; a tie in a promised order; a retried step that is not safe to repeat | `E-OPEN`, from the closed list of choice points ([07](07-agent-loop.md)). Must be 0 |
 | **accidental**: the language picks one, and nothing anyone wrote or was told picked it | who else may call it; what happens to runs in flight at a release | probes, below. Must be 0 |
 
 The second matters most. Any deterministic language scores 0 on the first. "One behaviour" is not "a decided behaviour".

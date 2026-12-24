@@ -60,7 +60,6 @@ pub fn inside<'a>(p: &'a Program, e: &'a Expr, go: &mut dyn FnMut(&'a Expr)) {
             walk_pattern(pattern, go);
         }
         ExprKind::Unary(_, x)
-        | ExprKind::Quant(x, _)
         | ExprKind::TryCall(x)
         | ExprKind::Premise(x)
         | ExprKind::ArrayFill(x)

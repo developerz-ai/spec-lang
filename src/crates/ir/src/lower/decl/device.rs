@@ -59,7 +59,11 @@ impl Lowerer {
                             at = u64::try_from(n).map_err(|_| layout(a.span, format!("{n} is no offset")))?;
                         }
                     }
-                    other => return Err(IrError::unsupported(n.span, format!("`@{other}` on a register"))),
+                    other => {
+                        let what = format!("`@{other}` does not belong on a register");
+                        return Err(IrError::error("E-NOTE-PLACE", n.span, what)
+                            .with_expected("`@ro`, `@wo` or `@at(offset)`", format!("`@{other}`")));
+                    }
                 }
             }
             let pads = p.name.name.starts_with('_');

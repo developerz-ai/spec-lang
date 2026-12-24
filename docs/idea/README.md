@@ -49,7 +49,7 @@ Read [`00-thesis.md`](00-thesis.md), then [`01-language-card.md`](01-language-ca
 
 > `As of 2026-12-23`. The only dated status in the design docs. `bun scripts/docs/status.ts` fails on a row that names no evidence, and on a refused form without a row.
 
-A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and `pocs/` that are green on the engine; a `refused` by a case of [`src/golden/`](../../src/golden/README.md), which holds the program and the code it gets, or by a command `spec-lang` does not have. A form in no row is not claimed.
+A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and `pocs/` that are green on the engine; a `refused` by a case of [`src/golden/`](../../src/golden/README.md), which holds the program and the code it gets, or by a command `spec-lang` does not have. A form in no row is not claimed. `E-UNSUPPORTED` is what one target or one kind of check does not do; any other code says that the language has no such form, or keeps it ([020](../decisions/020-the-language-of-1-0-is-closed.md)).
 
 A fence in the colours of the language is a program in every page here: it checks and its tests and laws pass, by itself or with the few lines that a comment above it holds, or it shows the error that the comment names (`bun scripts/docs/fences.ts <page>`; the pages that still have one that does not are in [`fences.txt`](../../scripts/docs/fences.txt)). A sketch of something that is not built stands as plain text.
 
@@ -59,13 +59,13 @@ A fence in the colours of the language is a program in every page here: it check
 | `type`: record, sum, alias, range, `T where claim` | yes | f01-records, f02-sums, f03-ranges-claims |
 | the end of a range in a type: a literal, a constant, whole numbers computed from those | yes | num-sizes |
 | `Text[1..=500]`, `Text[6]`: a text by its size in code points, `Bytes[16]` by its bytes; a literal of another size is an error before the run | yes | types-sized, types-sized-bytes |
-| `type` with a range end that a call gives, a union of types, a `state` or a `type` inside its braces, a `law` or a `test` inside those of a generic one | refused | E-UNSUPPORTED/type-range-bound, E-UNSUPPORTED/type-union, E-UNSUPPORTED/nested-declarations |
+| `type` with a range end that a call gives, a union of types, a `state` or a `type` inside its braces, a `law` or a `test` inside those of a generic one | refused | E-TYPE-MISMATCH/type-range-bound, E-TYPE-UNION/type-union, E-TYPE-UNION/of-the-language, E-KIND-FORM/nested-declarations |
 | a value of `Bytes` or of `Bytes[16]` drawn for a parameter of a test or a law | yes | machine-layouts |
 | type parameters of a `type` and a `fn`: `Tree[T]`, `first[Int](xs)`; a function given to a `fn`, held by its locals, or its result | yes | types-generics |
 | an argument of either that has a claim, `Page[Score]` with `type Score = 0..=100`: asked of what is written, built and drawn; Rust refuses a record or a sum with one | yes | types-generics-claimed |
 | `@cases` of a generic `fn`: each row at the types of its own arguments | yes | types-generics-rows |
 | a call of what an expression gives: `adder(2)(n)`, `(x => x + 1)(n)`, `steps[i](n)` | yes | types-called-results |
-| a bound on a type parameter, one on a `rule`, a function type outside a `fn`, a recursion at ever other types | refused | E-UNSUPPORTED/generic-bound, E-UNSUPPORTED/type-function-stored, E-UNSUPPORTED/generic-growing |
+| a bound on a type parameter, one on a `rule`, a function type outside a `fn`, a recursion at ever other types | refused | E-KIND-FORM/generic-bound, E-TYPE-MISMATCH/type-function-stored, E-DECL-CYCLE/generic-growing |
 | `fn` `rule` `law` `test` in the braces of a type: `s.end()`, `Span.until(3)` | yes | types-members |
 | `Atomic[T]`: `load` `store` `replace_if` `fetch_add` with their orders; every check runs them one after the other, Rust and C++ print the orders, TypeScript and Ruby the value | yes | machine-ring |
 | `[n: Int]` on a `type` and a `fn`, `Array[T, n]`, `Array(fill: x)`, `fn` and `rule` in the braces of a generic type | yes | machine-arrays |
@@ -81,9 +81,9 @@ A fence in the colours of the language is a program in every page here: it check
 | `kind`: a library's, or of a module of the program | yes | vocab-errors, vocab-own-kind |
 | `flow` with `@edge`, `via:` and `by:` | yes | access-flow-edges |
 | `after:` on an `@edge`, a length of time or a constant that is one: the record takes the edge by itself | yes | access-flow-deadline |
-| an `after:` of a record in an `Option`, a variant or a tuple; a flow of a record in a list, a set or a key | refused | E-UNSUPPORTED/after-inside-an-option, E-UNSUPPORTED/flow-in-a-list |
+| an `after:` of a record in an `Option`, a variant or a tuple; a flow of a record in a list, a set or a key | refused | E-FLOW-EDGE/after-inside-an-option, E-FLOW-EDGE/flow-in-a-list |
 | in the template of a `kind`: a type and a state of one name; `@each`, copies of a child for the items of a list; kinds and notes of the modules it uses; locals of its own beside those of a use | yes | vocab-type-and-state, vocab-lists, vocab-nested, vocab-locals |
-| in the template of a `kind`: a `handler`, type parameters, copies of copies | refused | E-UNSUPPORTED/template, E-UNSUPPORTED/copies |
+| in the template of a `kind`: a `handler`, type parameters, copies of copies | refused | E-LIB-FORM/parts-of-a-template, E-LIB-FORM/copies-of-copies |
 | a `by:` that only the write can ask about, also in a rule that is asked about one move at its start and makes others | yes | access-flow-asked |
 | in the template of a `kind`: `@each` on a parameter, `this.kept.f`, `f.lent`; `@requires` on a kind | yes | vocab-remembers, vocab-systems, vocab-lent |
 | `@mmio(addr) layout` of `use kernel;`, a kind that the toolchain opens (`foreign expand "layout"`): registers, `.read()`, `.write(x)`, `@ro` `@wo` `@at`, `Uart.writes` in a test; no check reaches an address, so in the tests of a printed program a device is what its registers hold and what was written; every app refuses it | yes | machine-uart |
@@ -100,9 +100,9 @@ A fence in the colours of the language is a program in every page here: it check
 | `foreign`: a check that reaches one is blocked | yes | f31-foreign |
 | `?hole`: runs until reached | yes | F-BLOCKED/hole |
 | `machine`; an app that comes to one is refused | yes | machine-members |
-| declared only | refused | E-UNSUPPORTED/body-declared |
+| declared only, `fn f(n: Int) -> Int;`: kept for a later version | refused | E-RESERVED/body-declared |
 | **Notes** | | |
-| `@why` `@guard` `@uses` | yes | f23-rule-guards, f24-rule-atomic |
+| `@why` on every kind of declaration, `@guard`, `@uses` | yes | f23-rule-guards, f24-rule-atomic, access-flow-edges, machine-uart |
 | `@cases` on a `fn` or a `test` | yes | f20-conditions-logic, f29-properties |
 | `@given` a state or a test | yes | f27-given-chains |
 | `@given` several tests, a test after a state, one entry of a map, `clock.at(9h)` | yes | world-given, world-clock |
@@ -113,28 +113,28 @@ A fence in the colours of the language is a program in every page here: it check
 | `@on` an event, its parameters by name | yes | world-events |
 | `@on(every(..))`, `@on(tick(..))` without a library | yes | world-timers |
 | `@on` a trigger of a library that says when it is due, `daily(3h)`, `cron("0 9 * * 1")` | yes | vocab-jobs-calendar |
-| `{name}` inside a `@why` | refused | E-UNSUPPORTED/why-interpolated |
+| `{name}` inside a `@why` | refused | E-NOTE-ARG/why-interpolated |
 | `@pre` `@post`, `result`, `old(..)` | yes | contracts |
-| `@pre` `@post` of a `task` | refused | E-UNSUPPORTED/contract-on-a-task |
+| `@pre` `@post` of a `task` | refused | E-RESERVED/contract-on-a-task |
 | `@within(d, over: stop)`, `over: refuse`, on a `task` | yes | world-crash |
 | `@within(d)` on a `task`, which only reports: `test` lists it as stated, since no run here measures a time | yes | world-crash |
 | `@within(d)` on a `rule` or a `fn`, `@within(d, per: 10_000)` for so many calls together: stated as well; `@alloc(none)`: checked against the body and all it calls, stated for a `foreign` one. An app that comes to any of them is refused, for no target measures it | yes | notes-budgets |
-| `over:` on a `rule` or a `fn`; `@alloc(none)` on a `task` | refused | E-UNSUPPORTED/within-of-a-rule, E-UNSUPPORTED/alloc-of-a-task |
+| `over:` on a `rule` or a `fn`; `@alloc(none)` on a `task` | refused | E-NOTE-ARG/within-of-a-rule, E-NOTE-PLACE/alloc-of-a-task |
 | `@retry` on a `task` | yes | world-retry |
 | `@idempotent`, on a `rule` and on a `task` | yes | world-idempotent, world-retry |
 | `run.attempt`, `run.due`, `run.key` of `jobs` in the body of a `task`; Rust refuses them | yes | world-run-facts |
-| `@retry` on a `rule` | refused | E-UNSUPPORTED/note-retry |
+| `@retry` on a `rule` | refused | E-RESERVED/note-retry |
 | `@assume` on a `task`: its steps may be done twice | yes | world-retry |
 | `@access` on a `rule`, over `by`, the parameters, states and `fn`s | yes | access-rules |
 | `@fails(Err, ...)` on a `fn`, a `rule` and a `task`; what a `pub` one can fail with is in it | yes | types-fails, world-task-steps |
 | `@access(owner -> all)` on a `state` of rows: who may write one, and what a `fn` with an `@access` sees | yes | access-rows |
-| a `task` that asks a `fn` with an `@access` | refused | E-UNSUPPORTED/query-in-a-task |
+| a `task` that asks a `fn` with an `@access` | refused | E-ACCESS-ORPHAN/query-in-a-task |
 | `@access` on a `task`, asked at each start and call | yes | access-task |
 | `@memo(size: n)` on a `fn` that reads no state | yes | notes-memo |
-| `@assume` on anything else, `@place` | refused | E-UNSUPPORTED/note-assume, E-UNSUPPORTED/note-place |
+| `@assume` on anything else, `@place` | refused | E-RESERVED/note-assume, E-RESERVED/note-place |
 | `@pii` `@secret` on a type, a state, a field, a parameter; the reply of a rule may still have one | yes | types-labels, draws-of-labels |
 | `@tenant(x)`, `@tenant(x, of: f)` on a record or an `entity`: a check before anything runs, which refuses a row that goes to somebody else and offers the filter | yes | types-tenants |
-| a note on a parameter of an `app` | refused | E-UNSUPPORTED/note-on-parameter |
+| a note on a parameter of an `app` | refused | E-NOTE-PLACE/note-on-parameter |
 | **Data** | | |
 | `Bool` `Int` `Text` `List` `Map` `Set` `Option`, tuples, ranges as values | yes | f04-int-edges, f11-list-access, f14-set, f15-map, f16-option-else, f21-tuples, f22-range-values |
 | construct, defaults, `.with`, `m[k] = v`, `m[k].f = v` | yes | f01-records, f15-map |
@@ -153,7 +153,7 @@ A fence in the colours of the language is a program in every page here: it check
 | `u8 ... i64`: `5u8`, `u8(n)`, `u8.wrap(n)`, arithmetic that wraps | yes | num-words |
 | `Bytes`, `b"a\x00"`, `b[i]`, `x.to_bytes(little)`, `u16.of_bytes(b, big)` | yes | num-bytes |
 | `Token`, `Token("t1")` in tests and constants | yes | types-token, draws-of-tokens |
-| `Replicated[T, how]` | refused | E-NAME-UNKNOWN/type-replicated |
+| `Replicated[T, how]`: kept for a later version, also as a name | refused | E-RESERVED/type-replicated, E-RESERVED/names |
 | **Expressions** | | |
 | `if`, `match`, `and or not implies`, chained comparison, `in` | yes | f02-sums, f20-conditions-logic |
 | `let var for while return assert` | yes | f19-loops-var-return |
@@ -162,7 +162,8 @@ A fence in the colours of the language is a program in every page here: it check
 | an error with data in a guard: `else Full(cap)`; in a test `-> fail Full;` asks for it whatever its data | yes | errors-with-data |
 | `fail E`, `x else v`, `x else fail E` | yes | f16-option-else, f25-rules-in-rules |
 | `try_call`, and an error's name in `Err(..)` | yes | types-try-call |
-| the data of an error that no `type` declares, in a pattern | refused | E-UNSUPPORTED/error-data-in-a-pattern |
+| an error of another module by its path: `fail desk.Held(1)`, `@fails(desk.Held)`, `Err(desk.Held(by))` | yes | types-errors-by-path |
+| the data of an error that no `type` declares, in a pattern | refused | E-TYPE-ARITY/error-data-in-a-pattern |
 | a world that stands for the one state of its module: `s.before[k]` | yes | types-single-world |
 | lambdas: `it`, `x => ...`, a block | yes | f18-lambdas |
 | patterns: literal, variant, tuple, name, `_` | yes | f02-sums, f21-tuples |
@@ -170,19 +171,19 @@ A fence in the colours of the language is a program in every page here: it check
 | patterns: a range of `Int`, a record; every value has an arm and every arm a value | yes | types-patterns |
 | alternatives in a pattern, `0 \| 10 => ..`, `Some(1 \| 2) => ..`, `n.is(0 \| 1)`; a constant as an end of its range | yes | types-pattern-sides |
 | a pattern as a parameter of a lambda: `((a, b), n) => ..`, `Line(sku, qty) => ..` | yes | types-patterns-in-lambdas |
-| a pattern that is a range of another type | refused | E-UNSUPPORTED/pattern-range-of-text |
+| a pattern that is a range of another type | refused | E-TYPE-MISMATCH/pattern-range-of-text |
 | `"hi {name}"` | yes | f09-text-interpolation |
 | `Time`: `90s`, `1.5h`, `t in 9h..<17h`, `t.div(1min, floor)` | yes | num-time |
 | `Float[m/s²]`, `3kg`, `9.81[m/s²]`, `4KiB`, `x ± 2%` | yes | num-units |
 | `Date`: `date"2026-12-23"`, `due + 3`, `late - due`, `<`, `due.weekday` | yes | types-date, draws-of-dates |
 | `Url`: `url"https://a.example/x"`, `u.host`, `u.port`, `u.query` | yes | types-url, draws-of-urls |
-| a `Url` whose host is not ASCII or has `xn--`, or with a `\` in it | refused | E-UNSUPPORTED/url-host, E-UNSUPPORTED/url-backslash |
+| a `Url` whose host is not ASCII or has `xn--`, or with a `\` in it | refused | E-CLAIM/url-host, E-CLAIM/url-backslash |
 | `Regex`: `re"[a-z]+"`, `t.matches(r)`, a type that claims one and is drawn from it | yes | types-patterns-of-text, draws-of-patterns |
-| a class of Unicode in a pattern, `re"\p{L}"` | refused | E-UNSUPPORTED/regex-unicode-class |
-| `f"n is {n}"`, any other word before a text | refused | E-UNSUPPORTED/text-prefix |
-| an escape that no text and no `Bytes` has: `"\q"`, `b"\q"` | refused | E-UNSUPPORTED/bytes-escape |
-| `Int[m]` | refused | E-UNSUPPORTED/type-int-unit |
-| `grid[1, 2]`, `(x: 1, y: 2)` | refused | E-UNSUPPORTED/index-several, E-UNSUPPORTED/group-named |
+| a class of Unicode in a pattern, `re"\p{L}"` | refused | E-CLAIM/regex-unicode-class |
+| `f"n is {n}"`, any other word before a text | refused | E-PARSE-LEX/theirs |
+| an escape that no text and no `Bytes` has: `"\q"`, `b"\q"` | refused | E-PARSE-LEX/bytes-escape |
+| `Int[m]` | refused | E-TYPE-MISMATCH/type-int-unit |
+| `grid[1, 2]`, `xs[a:b]`, `(x: 1, y: 2)`: the edit writes a tuple, `drop` and `take`, or the record | refused | E-TYPE-ARITY/index-several, E-TYPE-ARITY/group-named, E-TYPE-ARITY/group-of-a-record |
 | `mut` on a parameter of a rule, `mut place` at the call, `ref` into a `machine` body | yes | machine-members, machine-lent, access-flow-lent |
 | `own T` into and out of a `machine` rule, `s.live(T)` in a law | yes | machine-own |
 | **Modules** | | |
@@ -191,7 +192,7 @@ A fence in the colours of the language is a program in every page here: it check
 | table, property, scenario, nested context | yes | f20-conditions-logic, f29-properties, f28-scenarios, f27-given-chains |
 | trace: `t.steps` with `event reply before after`, `t.states`, a set of events | yes | f30-laws-traces |
 | a `law` over `Trace[lines]` of a state: every rule that writes it | yes | laws-of-a-state, vocab-table |
-| `Trace[lines]` that is no parameter of a law or a `fn`; a state in a named set of rules | refused | E-UNSUPPORTED/trace-of-a-state, E-UNSUPPORTED/state-in-a-rule-set |
+| `Trace[lines]` that is no parameter of a law or a `fn`; a state in a named set of rules | refused | E-TYPE-MISMATCH/trace-of-a-state, E-NAME-KIND/state-in-a-rule-set |
 | `tasks.drain`, `tasks.dead` | yes | world-retry |
 | `crash`, `net.drop`, `net.duplicate` | yes | world-crash |
 | a `law` over two traces of the same rules, also where time passes and events are heard; there Rust refuses it | yes | laws-over-two-traces, laws-over-two-traces-that-draw, laws-over-two-traces-in-a-world |
@@ -199,7 +200,7 @@ A fence in the colours of the language is a program in every page here: it check
 | `@given` on a law: every trace starts in that world | yes | laws-given-a-world, draws-from-a-given |
 | faults that no test lists: a law whose trace has a task that calls out is asked of a lost reply, a lost request, an outage and a crash at each call, and of a start that comes twice | yes | world-faults |
 | `t.eventually`, `t.within`; `at` of a state of a trace | yes | world-liveness |
-| `t.eventually` in a `fn`, for something made of the steps, or in a law over two traces | refused | E-UNSUPPORTED/liveness-in-a-fn, E-UNSUPPORTED/liveness-of-an-index, E-UNSUPPORTED/liveness-of-two-traces |
+| `t.eventually` in a `fn`, for something made of the steps, or in a law over two traces | refused | E-OPEN/liveness-in-a-fn, E-OPEN/liveness-of-an-index, E-OPEN/liveness-of-two-traces |
 | **Verbs** | | |
 | `test`; with `--watch` again at every save, what is red first | yes | spec-lang test |
 | `parse`: every syntax error of a file; `fmt`: the one layout | yes | spec-lang parse, spec-lang fmt |

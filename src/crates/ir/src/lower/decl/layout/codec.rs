@@ -339,7 +339,9 @@ impl Lowerer {
     /// The claim with `name` in the place of `self`: an expression of its own, each lambda in it too.
     fn claim_of(&mut self, c: &ClaimUse, name: Name, span: Span) -> R<Expr> {
         if c.args.iter().any(|a| !matches!(a, TyArg::Ty(Ty::Param(_)))) {
-            return Err(IrError::unsupported(span, "a claim of a type with type arguments in a layout"));
+            let what = "a part of a layout has no type with type arguments and a claim";
+            return Err(IrError::error("E-LAYOUT", span, what)
+                .with_note("declare the type for this part alone: `type Port = u16 where self > 0;`"));
         }
         let mut e = self.prog.claim(c.id).expr.clone();
         let mut renamed = Renamed { name, base: self.prog.lambdas.len(), met: Vec::new() };

@@ -4,6 +4,7 @@
 //! that does not take the error away is not shown.
 
 mod expr;
+mod text;
 
 use super::Parser;
 use super::nearest::Guess;
@@ -67,6 +68,9 @@ impl Parser<'_> {
             return vec![Guess::say(says)];
         }
         if let Some(ours) = self.type_in_braces() {
+            return ours.or_said();
+        }
+        if let Some(ours) = self.text_in_a_text() {
             return ours.or_said();
         }
         let found = match self.nth(self.pos).kind {

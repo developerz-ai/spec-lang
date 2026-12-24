@@ -785,7 +785,7 @@ test each_step_commits = {
 
 ## `@retry` `backoff` `exhausted`
 
-> delivery policy; `exhausted` runs when the last try fails
+> delivery policy, `@retry` of a `task` alone; `exhausted` runs when the last try fails
 
 ```slg
 state given_up: Bool = false;

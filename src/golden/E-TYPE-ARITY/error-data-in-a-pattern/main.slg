@@ -1,0 +1,4 @@
+// `Taken` is only a name, so nothing says what type its data has.
+fn pay(n: Int) -> Int = if n < 9 then n else fail Taken(n);
+fn by(n: Int) -> Int = match try_call(pay(n)) { Ok(_) => 0; Err(Taken(m)) => m; Err(_) => -1; } //~ E-TYPE-ARITY
+fn taken(n: Int) -> Bool = try_call(pay(n)).is(Err(Taken));

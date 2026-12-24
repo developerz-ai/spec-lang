@@ -1,4 +1,0 @@
-type Small = 1..=9;
-type Big = 10..=99;
-type Any = Small | Big; //~ E-UNSUPPORTED
-type Size = "small" | "large"; //~ E-UNSUPPORTED

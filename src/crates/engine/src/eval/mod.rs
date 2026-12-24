@@ -59,7 +59,6 @@ impl Interp<'_> {
                 Some(_) => self.number(e, &Num::from(*n)),
             },
             ExprKind::Num(n) => self.number(e, n),
-            ExprKind::Quant(x, unit) => self.quantity(env, x, unit, e.span),
             ExprKind::Text(t) => Ok(Value::text(t)),
             ExprKind::Lit(l) => Ok(number::literal(l)),
             ExprKind::Interp(parts) => {

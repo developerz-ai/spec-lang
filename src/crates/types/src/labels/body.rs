@@ -255,7 +255,6 @@ impl<'a, 'p> Walk<'a, 'p> {
             | ExprKind::ArrayFill(x)
             | ExprKind::Premise(x)
             | ExprKind::Unary(_, x)
-            | ExprKind::Quant(x, _)
             | ExprKind::Mint { value: x, .. }
             | ExprKind::LiveValues { world: x, .. } => self.expr(x),
             ExprKind::Binary(_, l, r) | ExprKind::Around { x: l, by: r } | ExprKind::Range { lo: l, hi: r, .. } => {

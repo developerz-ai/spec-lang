@@ -97,16 +97,10 @@ impl Lowerer {
                     None if callee.as_name().is_some_and(|n| n.starts_with(char::is_uppercase)) => {
                         Err(self.no_variant(cx, callee.as_name().unwrap_or_default(), callee.span))
                     }
-                    _ => Err(IrError::unsupported(
-                        e.span,
-                        "this pattern: a variant, a rule call, `fail(...)`, a literal or a name",
-                    )),
+                    _ => Err(self.no_pattern(e)),
                 }
             }
-            _ => Err(IrError::unsupported(
-                e.span,
-                "this pattern: a variant, a rule call, `fail(...)`, a literal or a name",
-            )),
+            _ => Err(self.no_pattern(e)),
         }
     }
 
@@ -172,6 +166,15 @@ impl Lowerer {
         parsed.map_err(|_| IrError::error("E-CLAIM", e.span, "a number beyond 128 bits"))
     }
 
+    fn no_pattern(&self, e: &ast::Expr) -> IrError {
+        IrError::error("E-TYPE-MISMATCH", e.span, format!("`{}` is no pattern", self.prog.snippet(e.span)))
+            .with_expected(
+                "a literal, a range, a name, a variant, a record, a tuple or the call of a rule",
+                "an expression",
+            )
+            .with_note("what is computed is asked in the arm: `x => if .. then .. else ..;`")
+    }
+
     fn no_variant(&self, cx: &Cx, name: &str, at: Span) -> IrError {
         let d = IrError::error("E-NAME-UNKNOWN", at, format!("no variant `{name}` in scope"));
         match self.nearest_variant(cx, name) {
@@ -201,9 +204,15 @@ impl Lowerer {
             AK::Call(callee, args) => (&**callee, args.as_slice()),
             _ => (e, &[][..]),
         };
-        let name = word.as_name().filter(|n| n.starts_with(char::is_uppercase) && !cx.is_local(n, word.span));
-        let Some(name) = name else { return self.lower_pattern(cx, e, binds) };
-        let error = self.error_named(cx, name, word.span)?;
+        let is_error = match &word.kind {
+            AK::Name(name) => name.starts_with(char::is_uppercase) && !cx.is_local(name, word.span),
+            _ => true,
+        };
+        let Some(error) = self.error_at(cx, word).filter(|_| is_error) else {
+            return self.lower_pattern(cx, e, binds);
+        };
+        let error = error?;
+        let name = &error.name;
         let args = match error.ty {
             Some(t) => self.pat_args(Callee::Record(t), args, |it, x| it.lower_pattern(cx, x, binds))?,
             None => {

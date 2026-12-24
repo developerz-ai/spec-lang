@@ -59,11 +59,10 @@ T ::= Bool | Int | uN | iN | Float | Decimal[s] | Money[c] | Text | Bytes | Toke
     | N | Id[N] | Option[T] | List[T] | Set[T] | Map[T, T] | (T, ..., T)
     | B[u]                       B numeric, u a unit                    (§5)
     | T where φ                  φ : Bool with `self` bound
-    | (x: T, ...) -> T ! ε;F
+    | (x: T, ...) -> T ! ε;F     an argument or the result of a fn, and nowhere else
     | own T | ref T              machine altitude, and foreign signatures (§7)
     | mut T                      parameters, and machine altitude       (§7)
     | Trace[r | ... | r]         test and law parameters only; `r` a rule, a set of rules or a state
-    | Replicated[T, c]           state declarations only
 
 base(T where φ) = base(T)        claims(T where φ) = claims(T) ∧ φ
 a range lo..=hi  is  Int where lo <= self <= hi ;  over Time, Money[c] or B[u] it has that base,
@@ -250,6 +249,8 @@ An entry is named in [011](../decisions/011-writes-name-their-entries.md): which
 
 ```text
 note declaration    @allows(k_1, ..., k_n)  note n(x_i: T_i) = meaning
+N-Reserved          @place, Replicated[T, how], a declaration without a body, @pre and @post on a task, @retry on a
+                    rule, @assume on what is no task: not part of 1.0, and no name of a program       E-RESERVED
 N-Use               n ∈ Σ  (E-NOTE-UNKNOWN) ;  kind(d) ∈ allows(n)  (E-NOTE-PLACE)
                     arguments ⇐ T_i in the scope of d: its parameters, plus
                     `self` on a type, `result` and old(...) in @post, `by` in @access
@@ -426,7 +427,7 @@ Ts-Prop     parameters are generated from types and claims; failures are shrunk 
 | Family | Codes |
 |---|---|
 | names | `E-NAME-UNKNOWN` `E-NAME-SHADOW` `E-NAME-AMBIG` `E-NAME-PRIVATE` `E-USE-CYCLE` `E-DECL-CYCLE` `E-KIND-UNKNOWN` `E-KIND-FORM` `E-STATE-FOREIGN` |
-| notes | `E-NOTE-UNKNOWN` `E-NOTE-PLACE` `E-NOTE-DUP` `E-NOTE-CLASH` `E-NOTE-ARG` `E-NOTE-AMBIG` |
+| notes | `E-RESERVED` `E-NOTE-UNKNOWN` `E-NOTE-PLACE` `E-NOTE-DUP` `E-NOTE-CLASH` `E-NOTE-ARG` `E-NOTE-AMBIG` |
 | types | `E-TYPE-MISMATCH` `E-TYPE-AMBIG` `E-TYPE-ARITY` `E-MATCH-MISSING` `E-MATCH-DEAD` |
 | units | `E-UNIT-MISMATCH` `E-UNIT-ROUND` |
 | places | `E-PLACE-MOVED` `E-PLACE-LEAK` `E-PLACE-ALIAS` `E-PLACE-ESCAPE` `E-PLACE-CAPTURE` `E-PLACE-ASSIGN` |

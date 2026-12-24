@@ -70,7 +70,7 @@ The interpreter is about 4.5 MB, 1.7 MB gzipped; the page that holds it, with th
 
 ## Limits
 
-- It runs what the engine runs: a form the card promises and the engine refuses is `E-UNSUPPORTED` here too.
+- It runs what the engine runs: what the engine cannot check of a program is `E-UNSUPPORTED` here too.
 - A law that holds is `sampled`, on 200 traces of 40 steps with seed 0. It is not a proof, and there is no way here to ask for more traces or another seed.
 - Evaluations nest 150 deep, against 30,000 on the command line, because a browser gives a worker a small stack. A program that recurses deeper fails here with `E-RUNTIME` and can pass there.
 - A cut-down trace is short, not proven shortest: shrinking stops after 400 tries.

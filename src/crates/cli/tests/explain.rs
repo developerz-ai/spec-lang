@@ -35,8 +35,13 @@ fn every_code_has_a_wrong_program_and_what_is_said_of_it() {
     assert!(codes.len() > 45, "{codes:?}");
     for code in codes {
         let page = page(code);
-        if ["E-PROVE-AUDIT", "E-PROVE-UNSOUND"].contains(&code) {
-            assert!(page.programs.is_empty() && page.more[0].starts_with("no program is known"), "{code}: {page:?}");
+        let without = match code {
+            "E-PROVE-AUDIT" | "E-PROVE-UNSOUND" => Some("no program is known"),
+            "E-UNSUPPORTED" => Some("no form of the language gets it"),
+            _ => None,
+        };
+        if let Some(says) = without {
+            assert!(page.programs.is_empty() && page.more[0].starts_with(says), "{code}: {page:?}");
             continue;
         }
         let wrong = &page.programs[0];
@@ -84,10 +89,10 @@ fn a_word_of_another_language_has_the_page_of_ours() {
 }
 
 #[test]
-fn what_the_toolchain_does_not_have_is_said_to_be_missing() {
+fn what_is_kept_for_a_later_version_is_said_to_be_so() {
     let page = page("@place");
-    assert!(page.says.ends_with("this toolchain does not have it yet"), "{}", page.says);
-    assert!(page.programs[0].answer.as_ref().unwrap().contains("E-UNSUPPORTED"));
+    assert!(page.says.ends_with("is not part of 1.0: the name is kept for a later version"), "{}", page.says);
+    assert!(page.programs[0].answer.as_ref().unwrap().contains("E-RESERVED"));
 }
 
 #[test]
@@ -182,7 +187,8 @@ fn every_word_of_every_library_has_its_form_its_use_and_a_program_that_checks() 
         let said = String::from_utf8_lossy(&out.stdout);
         // What a page shows as refused is refused today, and whatever else it shows is green.
         assert_eq!(out.status.success(), !is_refused, "{title}: {example}{said}");
-        assert!(!is_refused || said.contains("E-UNSUPPORTED"), "{title}: {example}{said}");
+        let codes = ["E-UNSUPPORTED", "E-RESERVED"];
+        assert!(!is_refused || codes.iter().any(|code| said.contains(code)), "{title}: {example}{said}");
     }
     println!("no program uses: {}", without.join(" "));
 }

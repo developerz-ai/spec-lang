@@ -1,0 +1,12 @@
+// `i` counts the steps and is none: from which one on is not said.
+state n: Int = 0;
+
+rule up() = {
+  n = n + 1;
+}
+
+law by_index(t: Trace[up]) = (0..<t.steps.size).all(i => t.eventually(w => w.n > i)); //~ E-OPEN
+
+law by_part(t: Trace[up]) = t.steps.map(s => s.after.n).all(m => t.eventually(w => w.n > m)); //~ E-OPEN
+
+law of_some(t: Trace[up]) = t.steps.drop(1).filter(s => s.after.n > 2).all(t.eventually(w => w.n > 1));

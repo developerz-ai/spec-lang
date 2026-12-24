@@ -10,7 +10,7 @@
 use crate::date::Date;
 use crate::ids::*;
 use crate::name::Name;
-use crate::num::{Dim, Num, Suffix, Word};
+use crate::num::{Num, Suffix, Word};
 use crate::patterns::Regex;
 use crate::ty::{Ty, TyArg};
 use spec_lang_syntax::Span;
@@ -69,8 +69,6 @@ pub enum ExprKind {
     Int(i128),
     /// Any other number: `0.5`, `10ms`, `4KiB`, `19.99USD`, `1u64`.
     Num(Num),
-    /// `9.81[m/s^2]`, `(k)[m]`: a unit put on a number.
-    Quant(Box<Expr>, Dim),
     /// A text with escapes processed and no interpolation.
     Text(String),
     /// `"a {x} b"`.

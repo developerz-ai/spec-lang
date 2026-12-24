@@ -1,0 +1,13 @@
+// After `remove(0)` the first of a list is another record, so nobody can say which one moved.
+
+type Status = Open | Done;
+type Task(status: Status);
+
+state tasks: List[Task];
+
+rule close(id: Int) = {
+  tasks[id].status = Done;
+}
+
+@edge(Open -> Done, via: close)
+flow Life(at: Task.status); //~ E-FLOW-EDGE

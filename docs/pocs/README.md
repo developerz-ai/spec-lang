@@ -1,6 +1,6 @@
 # Proofs of concept
 
-> **Design.** 08 to 14 run, and 01, 02, 04 and 05 in the engine; of 03, [the ported part](#status-of-these-programs). Small programs that drive the spec engine and the first backends, written so an agent with no other context can start.
+> **Design.** 08 to 14 run, and so do 01 to 05, of 03 [the invites](#status-of-these-programs). Small programs that drive the spec engine and the first backends, written so an agent with no other context can start.
 
 | # | POC | Drives | Needs a backend |
 |---|---|---|---|
@@ -45,7 +45,7 @@ No number without its method. A result against the language is as useful as one 
 
 ## Status of these programs
 
-They parse with the [grammar](../idea/25-grammar.md). The logic of 01, 04 and 05 was checked as Python transliterations: 3,000 to 4,000 random runs each, with the laws as assertions. That checks the idea and not this text. As written here, 01 to 05 pass every check in the engine, and the gate keeps them so (`bin/programs`). 01, 02 and 03 print as TypeScript and agree with it; 04 and 05 use `eventually` and `within`, and [the status](../idea/README.md#what-runs) says who prints those. What every backend runs is ported as [`p01` to `p05`](../../src/corpus/README.md#ports-of-the-design-pocs), each with the list of what it had to cut. 06 and 07 are not started.
+They parse with the [grammar](../idea/25-grammar.md). The logic of 01, 04 and 05 was checked as Python transliterations: 3,000 to 4,000 random runs each, with the laws as assertions. That checks the idea and not this text. As written here, 01 to 05 pass every check in the engine, of 03 the invites, and the gate keeps them so (`bin/programs`); [`p01` to `p05`](../../src/corpus/README.md#the-five-design-programs) are the same programs with a little beside them, judged on every backend. 06 and 07 are not started.
 
 ## Limits
 

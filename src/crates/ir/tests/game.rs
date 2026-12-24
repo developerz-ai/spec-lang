@@ -113,5 +113,5 @@ fn world_effects_and_window_come_from_use_game() {
     // With both, the app has game's shape, and `@bin` names two notes.
     assert_eq!(first_code("use cli;\nuse game;\napp A(rules: []);\n"), "E-TYPE-ARITY");
     assert_eq!(first_code(&format!("use cli;\n{GAME}{APP}")), "E-NOTE-AMBIG");
-    assert_eq!(first_code("fn f() -> Int = foreign c r\"raylib#X\";\n"), "E-UNSUPPORTED");
+    assert_eq!(first_code("fn f() -> Int = foreign c r\"raylib#X\";\n"), "E-KIND-FORM");
 }

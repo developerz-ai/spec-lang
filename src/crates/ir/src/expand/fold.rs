@@ -341,7 +341,7 @@ impl<'a, 't> Opening<'a, 't> {
             ));
         };
         if let Some(second) = all.next() {
-            return Err(IrError::unsupported(second.span, "copies of copies"));
+            return Err(form(second.span, "one `@each` copies a child: a copy is made for each item of one list"));
         }
         Ok(Some((name, items)))
     }
@@ -367,14 +367,14 @@ impl<'a, 't> Opening<'a, 't> {
             return Err(form(d.name.span, what));
         }
         if kind == "handler" {
-            return Err(IrError::unsupported(d.kind.span, "a `handler` in a template"));
+            return Err(form(d.kind.span, "no use of a kind stands for a `handler`: a library declares it once"));
         }
         if core && !CHILDREN.contains(&kind.as_str()) {
             let what = format!("no use of a kind stands for {} `{kind}`", article(&kind));
             return Err(form(d.kind.span, what).with_expected(CHILDREN.join(", "), kind));
         }
         if let Some(g) = d.generics.iter().flatten().next() {
-            return Err(IrError::unsupported(g.span, "generic parameters in a template"));
+            return Err(form(g.span, "a child of a kind has no type parameters: a use says the types"));
         }
         let mut notes = Vec::new();
         for n in &d.notes {

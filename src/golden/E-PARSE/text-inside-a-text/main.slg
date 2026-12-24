@@ -1,0 +1,6 @@
+fn shown(xs: List[Text]) -> Text = "{xs.join(", ")}"; //~ E-PARSE
+
+fn one(b: Bool) -> Text = {
+  let word = "it is {if b then "so" else "not"}"; //~ E-PARSE
+  return word;
+}

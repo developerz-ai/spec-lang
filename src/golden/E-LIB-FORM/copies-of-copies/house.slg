@@ -1,0 +1,8 @@
+use vocab;
+
+@allows(module)
+kind grid(data: List[Field]) {
+  @each(f in data)
+  @each(g in data) //~ E-LIB-FORM
+  const pair: Int = 1;
+}

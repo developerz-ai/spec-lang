@@ -205,7 +205,7 @@ num-sizes/sizes.no_more_than_there_are	unknown
 num-time/time.due_only_grows	proven by steps
 num-units/units.it_stays_between	unknown
 num-words/words.the_size_is_the_sum_cut_short	unknown
-p01-seat-limits/laws.never_over	unknown
+p01-seat-limits/laws.never_over	proven by induction
 p01-seat-limits/laws.always_owned	unknown
 p02-ledger/ledger.conserved	proven by steps
 p02-ledger/ledger.history_explains	unknown
@@ -217,8 +217,10 @@ p04-task-lifecycle/tasks.one_live_task_per_box	unknown
 p04-task-lifecycle/tasks.ended_holds_nothing	unknown
 p04-task-lifecycle/tasks.lease_is_bounded	unknown
 p04-task-lifecycle/tasks.expire_frees_the_overdue	unknown
+p04-task-lifecycle/tasks.a_dead_worker_lets_go	unknown
 p05-elevator/lift.doors_shut_while_moving	proven by steps
-p05-elevator/lift.only_an_open_door_answers	bounded(1 step, 3200 values)
+p05-elevator/lift.only_an_open_door_answers	unknown
+p05-elevator/lift.every_call_is_answered	unknown
 patterns-call-args/calls.a_small_one_adds_little	unknown
 patterns-call-args/calls.the_last_is_nobody_or_somebody	proven by steps
 patterns-call-args/calls.the_place_is_where_it_was	proven by steps

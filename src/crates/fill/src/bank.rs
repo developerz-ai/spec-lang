@@ -631,7 +631,7 @@ fn put(e: &mut Expr, of: &[(Name, Expr)]) {
                 *e = x.clone();
             }
         }
-        ExprKind::Unary(_, x) | ExprKind::Quant(x, _) | ExprKind::Prop { recv: x, .. } => go(x),
+        ExprKind::Unary(_, x) | ExprKind::Prop { recv: x, .. } => go(x),
         ExprKind::Binary(_, l, r) => {
             go(l);
             go(r);

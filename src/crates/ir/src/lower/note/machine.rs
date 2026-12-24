@@ -7,11 +7,12 @@ pub(super) const SPECS: &[NoteSpec] = &[
     NoteSpec {
         name: "alloc",
         takes: Takes::Word("`none`"),
-        on: &["fn", "rule", "task"],
+        on: &["fn", "rule"],
         means_on: &["fn", "rule"],
         repeats: false,
     },
     NoteSpec { name: "mmio", takes: Takes::one("an address"), on: &["layout"], means_on: &["layout"], repeats: false },
+    // Kept for a later version: where a state lives and a rule runs.
     NoteSpec {
         name: "size",
         takes: Takes::one("a number of bytes"),

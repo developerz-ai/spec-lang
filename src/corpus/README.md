@@ -151,6 +151,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `types-patterns-in-lambdas` | 16 | a tuple, a record and `_` as a parameter of a lambda, at any depth, beside names, before an expression and a block; the same as a `match` in it |
 | `types-pattern-sides` | 24 | an arm with `\|`, at the top and inside a variant, a record and a tuple, each side with the same names; `.is(a \| b)`; an end of a range that is a constant |
 | `types-called-results` | 19 | a call of what an expression gives: a call once and twice, a lambda in parentheses, an `if`, an item of a list; the function before its arguments |
+| `types-errors-by-path` | 1 | an error that another module declares, named behind it: after `fail`, in a guard, in `@fails`, in a pattern, in what a test expects |
 | `types-fails` | 4 | `@fails` of a `pub` declaration: its own errors, those of what it calls, not `Missing`, not what `else` handles |
 | `types-is-bindings` | 13 | names that `.is(..)` binds: in scope of the rest of an `and`, of what an `implies`, an `if` or a `while` decides, of later guards and the body; they keep their value when the place they came from is written; the left side runs once |
 | `types-match-arms` | 3 | the arms of a statement `match` give values of several types, or none |
@@ -234,55 +235,26 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 
 Expected values in the number and text programs were computed outside the engine (Python's integers, `str` methods and Unicode data) before they were written down. Where the engine and that oracle differed the row was wrong, never the engine.
 
-## Ports of the design POCs
+## The five design programs
 
-The five programs of `docs/pocs/*/program.md`, kept to the part the engine runs. Each has a `README.md` with its cut table: the form as the design writes it, the diagnostic the engine gives for it, and what the port does instead. A modelled form (time as a state moved by a rule) is marked as a model there.
+The programs of `docs/pocs/01` to `05`, with what a rule or a law of theirs needs beside it. Each has a `README.md` that says what was added and which changes of it no check notices.
 
-| Program | Checks | Kept | Cut |
-|---|---|---|---|
-| [`p01-seat-limits`](p01-seat-limits/README.md) | 8 | four rules, two laws, the six scenarios | `Id[T]`, `Map.entries`, `@given(m[k] -> v)` |
-| [`p02-ledger`](p02-ledger/README.md) | 9 | `transfer`, an added `open`, four laws, four scenarios, the property | `Id[T]`, `@idempotent` and the test `sent_again` |
-| [`p03-invites-and-webhooks`](p03-invites-and-webhooks/README.md) | 10 | three rules, an added `invite`, the flow with its week, `@access`, two laws, eight scenarios | `Id[T]`, `event` and `.emit`, `@secret` on a parameter, `random.token()` |
-| [`p04-task-lifecycle`](p04-task-lifecycle/README.md) | 11 | four rules, an added `add`, the two safety laws, the four scenarios | `Time`, units, `now()`, `@on(every(1s))`, a binding `.is`, `crash`, `t.within` |
-| [`p05-elevator`](p05-elevator/README.md) | 13 | `step`, two rules, one law, two scenarios | `@on(tick(1Hz))`, the clock, `t.within` |
-
-### The cut list
-
-Every form the ports had to leave out, once. This is the to-do list of the engine and of the compiler: a port gets its form back when the row goes.
-
-| Form | The engine says | Ports |
+| Program | Checks | Pins |
 |---|---|---|
-| `Id[Org]`, `Id(1)` | runs | p01 to p04 |
-| `@idempotent(request)` | runs; `spec-lang build` says `E-UNSUPPORTED`, and a port is judged on every target | p02 |
-| `event`, `accepted.emit(..)` | runs; nobody listens to it, which is `W-LINT-UNUSED-DECL` | p03 |
-| `@secret token: Token` on a rule parameter | `E-UNSUPPORTED` unsupported: notes on parameters | p03 |
-| `random.token()` | `E-UNSUPPORTED` unsupported: `random.token` | p03 |
-| `Time` | `E-NAME-UNKNOWN` no `Time` in scope | p04 |
-| `5min`, `40s`, `1s` | runs; the ports are older | p04, p05 |
-| `now()` | `E-NAME-UNKNOWN` no `now` in scope | p04 |
-| `@on(every(1s))` | `E-UNSUPPORTED` unsupported: the trigger `every(1s)` | p04 |
-| `@on(tick(1Hz))` in a module without `use game` | `E-UNSUPPORTED` unsupported: the trigger `tick(1Hz)` | p05 |
-| `@given(clock.at(0s))` | runs; the ports are older | p04, p05 |
-| `clock.advance(..)` | runs; the ports are older | p04, p05 |
-| `@given(m[k] -> v)` | `E-UNSUPPORTED` unsupported: the `@given` item `orgs[1] -> Org(limit: 3)` | p01 to p04 |
-| `crash` in `Trace[..]` | runs; the port is older | p04 |
-| `t.within(d, p)` | `E-UNSUPPORTED` unsupported: `t.within`: liveness over traces, when the law runs | p04, p05 |
-| `m.entries` | `E-UNSUPPORTED` unsupported: `.entries` | p01, p04 |
+| [`p01-seat-limits`](p01-seat-limits/README.md) | 10 | a record of two ids as a key, `@access` before guards, the entries of a map, a chain of scenarios over three modules |
+| [`p02-ledger`](p02-ledger/README.md) | 10 | `@idempotent`, sums over a history, laws that start where they hold |
+| [`p03-invites-and-webhooks`](p03-invites-and-webhooks/README.md) | 10 | a flow with a deadline and with who may do what, labels, a drawn token, an event |
+| [`p04-task-lifecycle`](p04-task-lifecycle/README.md) | 12 | a lease on the clock, a timer, crashes in a trace, an answer within a time |
+| [`p05-elevator`](p05-elevator/README.md) | 14 | a rule on a tick, a claim watched on arithmetic, every call answered within 40 s |
 
-## Engine findings
+## Where the engine stops short
 
-Found while writing the corpus. No program here pins them.
-
-1. **`Ok(v)` is a pattern, not a value.** `assert Ok(1) == Ok(1);` is `E-UNSUPPORTED`. So `s.reply == Ok(s.after.level)` cannot be asked; `f30-laws-traces` compares the printed reply (`"{s.reply}" == "Ok({s.after.level})"`).
-2. **`type Change = up | down;` in the module that declares the rules `up` and `down` is `E-NAME-AMBIG`** ("up is declared twice"): the names are read as new variants. The card's form works from another module (`f30-laws-traces`).
-3. **Missing forms that are not `E-UNSUPPORTED`.** `a.div(b, floor)`, `now()`, `Id(1)` give `E-NAME-UNKNOWN`; `t.within` gives its `E-UNSUPPORTED` only when a check reaches it. `5.clamp(7, 3)` (bounds the wrong way round) says `5 has no clamp`.
-4. **Stops short of the engine's own bound.** `0 shl 500` stops with `E-RUNTIME` (an Int beyond 128 bits) though the answer is 0; `(0..=18446744073709551616).size` stops with `E-RUNTIME` (a range of more than ten million numbers) though `x in` that range answers. Neither is a wrong answer.
-5. **A text literal cannot hold `"` inside `{...}`.** `"{xs.join(",")}"` is a parse error: the grammar's `TEXT` token ends at the inner quote. This is the grammar, not the engine; the workaround is a `let`.
+- `0 shl 500` stops with `E-RUNTIME` (an Int beyond 128 bits) though the answer is 0; `(0..=18446744073709551616).size` stops with `E-RUNTIME` (a range of more than ten million numbers) though `x in` that range answers. Neither is a wrong answer.
+- `5.clamp(7, 3)`, the bounds the wrong way round, stops on every side with `E-TYPE-MISMATCH`, and the message says that 5 has no `clamp`.
 
 ## Limits
 
 - **One behaviour is not pinned:** a compile-time refusal such as writing another module's state, which [`golden/`](../golden/README.md) pins for the engine.
 - **Properties and laws that pass say little about the generator.** Where a side reports no digest, the judge compares statuses alone, and a backend with another generator agrees wherever the claim is true for every value.
-- **No mutation run on the feature programs.** That their tests "would catch a wrong translation" rests on exact expected values and on rows chosen where host languages are known to differ, not on a measured kill rate. The ports' READMEs list the mutants tried on them, once, by hand.
-- **The ports are smaller than their designs**: the cut list above is what they lack, and a modelled clock or access check is not the form it stands for.
+- **No mutation run on the feature programs.** That their tests "would catch a wrong translation" rests on exact expected values and on rows chosen where host languages are known to differ, not on a measured kill rate. The five design programs say theirs, counted by `spec-lang test --mutate`.
 - The expected values from Python depend on its Unicode version for `lower` and on nothing else; the 25 white-space code points were written from the Unicode property list, not from Python's `isspace` (which differs).

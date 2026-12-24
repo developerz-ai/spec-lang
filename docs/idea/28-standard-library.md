@@ -161,7 +161,7 @@ An address that says where something is: `url"https://a.example/x?y=1"`. It has 
 
 `"{u}"` is its text, and a `Url` can be a key. It has no `<` and no `+`: a program that joins texts to an address is one that somebody else's text can lead elsewhere. The parts are what is written, `%20` is not read as a space.
 
-Refused today: a host outside of ASCII and one with `xn--`, because which of them there are is in tables of Unicode that are not here, and one with a `\` in its query (both `E-UNSUPPORTED`); a user or a password as a part; and a `Url` from a `Text`. From outside of the program one comes as an argument of an app or in its file, where it has to be written as in a literal; so has a `Date` ([`cli`](../../libs/cli/README.md#what-a-user-writes)).
+No value (`E-CLAIM`): a host outside of ASCII and one with `xn--`, because which of them there are changes with the tables of Unicode, and one with a `\` in its query, which is written `%5C`. Nor is there a user or a password as a part, or a `Url` from a `Text`. From outside of the program one comes as an argument of an app or in its file, where it has to be written as in a literal; so has a `Date` ([`cli`](../../libs/cli/README.md#what-a-user-writes)).
 
 ## Text, Bytes
 

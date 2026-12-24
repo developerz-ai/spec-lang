@@ -96,5 +96,5 @@ Source is the only thing edited. Generated output is ignored by git or frozen by
 
 - "Checked" means checked of the meaning. Generated code and foreign code keep hygiene only as far as parity and contracts show.
 - Scope cannot release what another machine holds. Every such resource needs a deadline, and choosing it is a guess about the world.
-- A habit turned into an error can be worked around with `@assume` or `foreign`. Both are listed, and lists can be ignored.
+- A habit turned into an error can be worked around with `foreign`, and a step done twice with `@assume`. Both are listed, and lists can be ignored.
 - The table is the design. What the checker reports is in [`codes.md`](../../src/crates/diag/codes.md).

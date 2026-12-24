@@ -285,9 +285,9 @@ Accepted once  (test invites.accepted_once)
   Given    what "invited" ends with
       Given    the time is 0s
       And      admins is exactly boss
-      And      invite i1 has email "ana@example.com" and token "t1"
-  When     ana accepts i1, with token "t1"
-  And      eve accepts i1, with token "t1"
+      And      invite i1 has email "ana@example.com" and token link
+  When     ana accepts i1, with token link
+  And      eve accepts i1, with token link
   Then     it is refused: gone
   When     boss revokes i1
   Then     it is refused: gone
@@ -827,7 +827,7 @@ What `init` prints as the next step is true: without the guard it names, the law
 |---|---|
 | The smallest place | the mistake is reported at the smallest expression, pattern or place that is wrong, with what belongs there, what is there, and an edit where one change repairs it |
 | Once | a value found wrong fits everywhere after that, and so does a `let` without a type whose use is wrong: one mistake is one diagnostic |
-| Never a guess | what is not typed yet is `E-UNSUPPORTED` where it stands; what nothing determines is `E-TYPE-AMBIG` |
+| Never a guess | what nothing determines is `E-TYPE-AMBIG` |
 
 ## What the engine runs
 
@@ -835,7 +835,7 @@ What `init` prints as the next step is true: without the guard it names, the law
 
 `@pii` and `@secret` stand on a type, a state, a field or a parameter: [what is not shown](#what-is-not-shown).
 
-Anything else is refused at `file:line`, never answered silently: `E-UNSUPPORTED` for a form, `E-NAME-UNKNOWN` for a core name (`now`, `clock`, `random`), `E-OPEN` for `/` on `Int`. A form that a printer does not have is refused by `spec-lang build` the same way: the README of each `crates/emit-*` says which. Every `E-UNSUPPORTED` has a program in [`golden/`](golden/README.md) and a row in [the status](../docs/idea/README.md#what-runs).
+Anything else is refused at `file:line`, never answered silently, by the code of the mistake it is; `E-RESERVED` is a form that a later version may give a meaning, and `E-OPEN` is one with two, as `/` on `Int`. `E-UNSUPPORTED` is what one target or one kind of check does not do of a program that is well: the README of each `crates/emit-*` says what its printer lacks. Every `E-UNSUPPORTED` has a program in [`golden/`](golden/README.md) and a row in [the status](../docs/idea/README.md#what-runs).
 
 `Int` is `i128`, and `Time` as many nanoseconds; leaving it stops evaluation with `E-RUNTIME` rather than wrapping. `Text.size` counts code points; `trim` removes exactly Unicode `White_Space` (Rust's `char::is_whitespace`, 25 code points, checked by a unit test). `Map` and `Set` iterate in ascending order; values order as `docs/idea/28-standard-library.md` fixes. A rule called from outside is atomic: on a failure the world and every library pretend's state (the lines `out.line` sent) are restored.
 
@@ -1034,7 +1034,7 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 17. **Which `fn`s must write `@uses`.** [30](../docs/idea/30-type-rules.md#8-effects-and-failures) says every `pub` declaration; the todo program's `pub fn`s read state with no `@uses`. Chosen (`crates/check/src/effects.rs`, `check_uses`): whatever writes `@uses`, a private rule too, must list every effect, state reads included, and `@uses()` says there is none; a `pub fn` without it must write one only for a world effect.
 18. **A foreign declaration's effects are its `@uses`, taken as written**: a foreign body never writes spec-lang state (`crates/check/src/effects.rs`, `foreign_uses`). Any label begins with a state or a handler that is loaded: one of a loaded library the module does not use, or of nothing, is `E-NAME-UNKNOWN`, with no hint at libraries not loaded, since those are never read.
 19. **Start worlds never come from a rule that can reach a `foreign` body** (`crates/testing/src/trace.rs`, `prefix_rules`): a law over rules that never reach one is not blocked by a sibling rule of its module that does; a traced rule that reaches one still blocks the law.
-20. **Which apps have a library's shape.** Chosen: the shape whose parameters the app names, among those of the libraries its module uses; an app that names none of any has the one shape that asks for something (`crates/ir/src/lower/decl/app.rs`, `app_signature`). An app with the parameters of two shapes is `E-UNSUPPORTED`. A module that uses `cli` and `game` cannot write `@bin`, which both declare (`E-NOTE-AMBIG`), and says which it means with `use cli.bin;`. `out` is `cli`'s handler, which `game` offers (`use cli.out;`), so `out.line` is one effect with one pretend whichever library brings it.
+20. **Which apps have a library's shape.** Chosen: the shape whose parameters the app names, among those of the libraries its module uses; an app that names none of any has the one shape that asks for something (`crates/ir/src/lower/decl/app.rs`, `app_signature`). An app with the parameters of two shapes is `E-KIND-FORM`. A module that uses `cli` and `game` cannot write `@bin`, which both declare (`E-NOTE-AMBIG`), and says which it means with `use cli.bin;`. `out` is `cli`'s handler, which `game` offers (`use cli.out;`), so `out.line` is one effect with one pretend whichever library brings it.
 21. **Rates.** `game` declares `tick(rate: 1Hz..=1000Hz)`: a whole number with that unit, in that range (`libs/game/vocab.slg`); `tick(5s)`, `tick(60)` or `tick(0Hz)` is `E-NOTE-ARG`. Units are compared by spelling, never converted.
 22. **A default or constant that reaches a `foreign` body is not checked by the check stage** (`crates/check/src/defaults.rs`); each check that uses it is blocked.
 23. **A foreign rule runs its `@guard` clauses before it blocks** (`crates/engine/src/interp/rule.rs`, `rule_body`); a refusal by a guard is an ordinary refusal.

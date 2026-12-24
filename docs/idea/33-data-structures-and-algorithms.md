@@ -107,7 +107,7 @@ law no_silent_loss(b: Int, l: Int, r: Int) =
   (l != b and r != b and l != r) implies three_way(b, left: l, right: r).is(Conflict(_, _));
 ```
 
-Merging copies that changed apart is the same idea with a law instead of a conflict: a `Replicated` value joins with a function that must be commutative, associative and idempotent, and those three are checked ([23](23-memory-concurrency-distribution.md)).
+Merging copies that changed apart is the same idea with a law instead of a conflict: they join with a function that must be commutative, associative and idempotent, and those three are laws ([23](23-memory-concurrency-distribution.md)).
 
 ## Graphs
 
@@ -159,20 +159,19 @@ A monad is one shape for "do this, then that, with something extra carried along
 
 What else is taken from Haskell, Elixir, Erlang, OCaml, Clojure, Koka and Lean, and what is turned away, is in [17](17-inspirations.md) with its sources. The common thread is a functional core with effects at the edge, and here it is the only shape: a `fn` is the core, a `rule` is the edge of the state, a `task` is the edge of the world.
 
-Algebraic structures are ordinary values with laws, passed by name:
+An algebraic structure is a function with laws, and is given as an argument. No value holds a function, so there is no record of one:
 
 ```slg
-type Monoid[T](empty: T, join: (T, T) -> T);
+fn reduce[T](xs: List[T], empty: T, join: (T, T) -> T) -> T = xs.fold(empty, join);
 
-fn reduce[T](xs: List[T], m: Monoid[T]) -> T = xs.fold(m.empty, m.join);
+fn add(a: Int, b: Int) -> Int = a + b;
 
-const add: Monoid[Int] = Monoid(0, join: (a, b) => a + b);
+@cases([1, 2, 3] -> 6, [] -> 0)
+fn total(xs: List[Int]) -> Int = reduce(xs, empty: 0, join: (a, b) => add(a, b));
 
-law joins_either_way(a: Int, b: Int, c: Int) =
-  add.join(a, add.join(b, c)) == add.join(add.join(a, b), c);
+law joins_either_way(a: Int, b: Int, c: Int) = add(a, add(b, c)) == add(add(a, b), c);
 
-law empty_changes_nothing(a: Int) =
-  add.join(add.empty, a) == a and add.join(a, add.empty) == a;
+law empty_changes_nothing(a: Int) = add(0, a) == a and add(a, 0) == a;
 ```
 
 The second law matters: `max` with an empty of 0 looks right and fails it at the first negative number. A lawful `join` is what lets a backend split the work across cores; without the law it runs left to right.

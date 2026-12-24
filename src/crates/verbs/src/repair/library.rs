@@ -11,8 +11,7 @@ const ASKED: usize = 3;
 /// Give the words that no module and no used library has the line that brings them.
 pub(super) fn advise(project: &Project, edits: &Overlay, stopped: &mut Stopped) {
     let Stopped::Loading { errors, sources, .. } = stopped else { return };
-    // A trigger that nobody declares, `@on(cli("buy"))`, is refused as a form.
-    let codes = ["E-NAME-UNKNOWN", "E-NOTE-UNKNOWN", "E-KIND-UNKNOWN", "E-UNSUPPORTED"];
+    let codes = ["E-NAME-UNKNOWN", "E-NOTE-UNKNOWN", "E-KIND-UNKNOWN"];
     let is_word = |d: &&mut Diag| codes.contains(&d.code) && d.edits.is_empty();
     for error in errors.iter_mut().filter(is_word).take(ASKED) {
         let Some(file) = error.span.and_then(|at| sources.get(at.file)) else { continue };

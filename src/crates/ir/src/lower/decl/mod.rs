@@ -76,11 +76,21 @@ impl Lowerer {
         let m = self.prog.ty(t).info.module;
         let (kind, own) = (decl.kind.dotted(), &decl.name);
         if !matches!(kind.as_str(), "fn" | "rule" | "law" | "test") {
-            self.err(IrError::unsupported(decl.span, format!("a {kind} inside a type")));
+            let what = format!("a `{kind}` does not stand inside a type: its braces hold what is done with its values");
+            self.err(
+                IrError::error("E-KIND-FORM", decl.span, what)
+                    .with_expected("`fn`, `rule`, `law` or `test`", &kind)
+                    .with_note(format!("put the `{kind}` beside the type")),
+            );
             return None;
         }
         if of.generics.is_some() && !matches!(kind.as_str(), "fn" | "rule") {
-            self.err(IrError::unsupported(decl.span, format!("a {kind} inside a type with type parameters")));
+            let what = format!("nobody says here what `{}` is of: a `{kind}` runs at one type", of.name.name);
+            self.err(
+                IrError::error("E-KIND-FORM", decl.span, what)
+                    .with_expected("`fn` or `rule`", &kind)
+                    .with_note(format!("put the `{kind}` beside the type, and write the type arguments there")),
+            );
             return None;
         }
         let taken = if of.params.iter().flatten().any(|p| p.name.name == own.name) {
@@ -190,7 +200,8 @@ impl Lowerer {
         if let Tail::Children(_) = decl.tail
             && !matches!(kind.as_str(), "type" | "layout" | "note" | "handler" | "kind")
         {
-            self.err(IrError::unsupported(decl.span, format!("a {kind} with nested declarations")));
+            let what = format!("no declarations stand inside a `{kind}`: its body is behind `=`");
+            self.err(IrError::error("E-KIND-FORM", decl.span, what));
             return None;
         }
         parts::surplus(&kind, decl).into_iter().for_each(|e| self.err(e));
@@ -347,5 +358,5 @@ impl Lowerer {
 
 /// A kind of the language that is not built.
 fn no_kind(decl: &ast::Decl) -> IrError {
-    IrError::unsupported(decl.kind.span, format!("kind `{}`", decl.kind.dotted()))
+    IrError::error("E-KIND-UNKNOWN", decl.kind.span, format!("no kind `{}`", decl.kind.dotted()))
 }

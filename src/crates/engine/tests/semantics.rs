@@ -145,9 +145,9 @@ fn a_claim_in_a_type_argument_is_checked_where_the_type_is_written() {
 }
 
 #[test]
-fn unsupported_forms_are_errors_with_a_place() {
+fn a_form_that_there_is_none_of_is_an_error_with_a_place() {
     let f = load_sources(vec![("m".into(), "m.slg".into(), "const t = f\"3kg\";\n".into())]).unwrap_err();
-    assert_eq!(f.errors[0].code, "E-UNSUPPORTED");
+    assert_eq!(f.errors[0].code, "E-PARSE-LEX");
     assert!(f.errors[0].human(&f.sources).contains("m.slg:1:11"));
 }
 

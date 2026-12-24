@@ -1,2 +1,0 @@
-@why("a reason is said, not computed: {1 + 1}") //~ E-UNSUPPORTED
-pub fn two() -> Int = 2;

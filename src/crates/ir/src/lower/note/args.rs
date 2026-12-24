@@ -9,7 +9,7 @@ use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, Cx, R};
 use crate::lower::expr::call::{slots_of, written};
 use crate::lower::expr::parse_int;
-use crate::lower::text::note_text;
+use crate::lower::text::note_literal;
 use crate::names::NameTarget;
 use crate::num::{Num, Suffix};
 use crate::program::{NoteArg, NoteParam, NoteTy, NoteUse, NoteValue, NoteVariant, forms};
@@ -167,14 +167,9 @@ pub(crate) fn clauses<'a>(notes: &'a [ast::Note], name: &str) -> impl Iterator<I
 pub(super) fn text_of(notes: &[ast::Note], name: &str) -> R<Option<(String, Span)>> {
     let Some(n) = notes.iter().find(|n| n.path.dotted() == name) else { return Ok(None) };
     match clauses(std::slice::from_ref(n), name).next().map(|e| &e.kind) {
-        Some(AK::Text(t)) => Ok(Some((literal(t)?, n.span))),
+        Some(AK::Text(t)) => Ok(Some((note_literal(t)?, n.span))),
         _ => Ok(None),
     }
-}
-
-/// The text a literal in a note stands for.
-fn literal(t: &ast::TextLit) -> R<String> {
-    note_text(&t.raw).map_err(|what| IrError::unsupported(t.span, format!("{what} in a note's text")))
 }
 
 /// `1Hz` as `(1, Some("Hz"))`, `-5` as `(-5, None)`: a whole number, and the unit it is written with. A byte size has
@@ -266,7 +261,7 @@ impl Lowerer {
         };
         match ty {
             NoteTy::Text => match &e.kind {
-                AK::Text(t) if t.prefix.is_none() => literal(t).map(NoteValue::Text),
+                AK::Text(t) if t.prefix.is_none() => note_literal(t).map(NoteValue::Text),
                 _ => misfit(self),
             },
             NoteTy::Int => match num_of(e) {

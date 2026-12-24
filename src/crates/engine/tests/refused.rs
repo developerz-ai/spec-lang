@@ -43,13 +43,8 @@ fn block(kind: StmtKind) -> Expr {
 fn expressions(state: StateId) -> Vec<Expr> {
     let half = Num { mant: 5, scale: 1, suffix: Suffix::None };
     let place = || Place { root: PlaceRoot::State(state), path: Vec::new(), span: HERE };
-    let kinds = [
-        ExprKind::Num(half),
-        ExprKind::Quant(Box::new(one()), num::Dim::default()),
-        call(Callee::Id),
-        call(Callee::Token),
-        call(Callee::OnType(Word::U8, OnType::OfBytes)),
-    ];
+    let kinds =
+        [ExprKind::Num(half), call(Callee::Id), call(Callee::Token), call(Callee::OnType(Word::U8, OnType::OfBytes))];
     let mut all: Vec<Expr> = kinds.into_iter().map(expr).collect();
     for e in &all {
         assert_ne!(e.kind.form(), "an expression", "{:?} is no refused form", e.kind);

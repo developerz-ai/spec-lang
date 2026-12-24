@@ -34,6 +34,7 @@ mod names;
 pub(crate) mod note;
 mod pattern;
 mod raise;
+mod reserved;
 mod rule_set;
 mod scope;
 mod stmt;

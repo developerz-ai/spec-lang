@@ -1,0 +1,10 @@
+// What a template does not hold yet. Each kind has one such form, and one use.
+use vocab;
+
+@allows(module)
+kind generic { fn this[T](x: T) -> T = x; } //~ E-LIB-FORM
+
+@allows(module)
+kind with_a_handler {
+  handler this() { fn at() -> Int = 1; } //~ E-LIB-FORM
+}

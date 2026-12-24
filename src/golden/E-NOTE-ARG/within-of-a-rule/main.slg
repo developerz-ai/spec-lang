@@ -1,0 +1,11 @@
+state n: Int = 0;
+
+@within(20us, over: stop) //~ E-NOTE-ARG
+rule poll() = {
+  n = n + 1;
+}
+
+test it_polls = {
+  poll();
+  assert n == 1;
+}

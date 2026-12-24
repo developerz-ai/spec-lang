@@ -2,14 +2,13 @@
 // Pins `-> fail E` for each guard, and constants.
 
 use seats;
-use seats.OrgId;
-use seats.UserId;
+use seats.Org;
 
-const acme: OrgId = 1;
-const ana: UserId = 1;
-const bob: UserId = 2;
-const cat: UserId = 3;
-const dan: UserId = 4;
+const acme: Id[Org] = Id(1);
+const ana: Id[User] = Id(1);
+const bob: Id[User] = Id(2);
+const cat: Id[User] = Id(3);
+const dan: Id[User] = Id(4);
 
 @given(seats.one_owner)
 test full = {
@@ -29,6 +28,7 @@ test room_after_a_removal = {
 test the_last_owner_stays = {
   seats.remove(ana, org: acme, user: ana) -> fail LastOwner;
   seats.add(ana, org: acme, user: bob);
+  seats.remove(ana, org: acme, user: ana) -> fail LastOwner;
   seats.promote(ana, org: acme, user: bob);
   seats.remove(ana, org: acme, user: ana);
 }
@@ -44,4 +44,21 @@ test the_limit_cannot_drop_below_use = {
   seats.set_limit(ana, org: acme, limit: 2) -> fail TooMany;
   seats.set_limit(ana, org: acme, limit: 4);
   seats.add(ana, org: acme, user: dan);
+}
+
+@given(full)
+test every_rule_is_an_owners = {
+  seats.remove(bob, org: acme, user: cat) -> fail NotFound;
+  seats.promote(bob, org: acme, user: bob) -> fail NotFound;
+  seats.set_limit(bob, org: acme, limit: 9) -> fail NotFound;
+}
+
+@given(seats.one_owner)
+test who_sits_and_who_does_not = {
+  seats.add(ana, org: acme, user: ana) -> fail AlreadyIn;
+  seats.remove(ana, org: acme, user: bob) -> fail NotIn;
+  seats.promote(ana, org: acme, user: bob) -> fail NotIn;
+  seats.set_limit(ana, org: acme, limit: 1);
+  seats.add(ana, org: acme, user: ana) -> fail AlreadyIn;
+  seats.add(ana, org: acme, user: bob) -> fail Full;
 }

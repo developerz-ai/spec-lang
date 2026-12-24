@@ -46,9 +46,13 @@ fn asks_in_a_task(p: &Program, r: RuleId) -> Option<Diag> {
         for to in refs_of(p, d).into_iter().filter(|r| r.kind == RefKind::Calls && r.phase == Phase::Body) {
             let Target::Decl(to @ DeclRef::Fn(f)) = to.to else { continue };
             if !p.func(f).access.is_empty() {
-                let what = format!("a task that asks `{}`, a `fn` with an `@access`", p.func(f).info.name);
+                let what = format!(
+                    "`{}` answers whoever calls, and a task goes on by itself: nobody calls it",
+                    p.func(f).info.name
+                );
                 return Some(
-                    Diag::unsupported(p.rule(r).info.name_span, what).with_note("a rule that the task calls may"),
+                    Diag::error("E-ACCESS-ORPHAN", p.rule(r).info.name_span, what)
+                        .with_note("let a rule ask, before it starts the task or as a step of it"),
                 );
             }
             if seen.insert(to) {

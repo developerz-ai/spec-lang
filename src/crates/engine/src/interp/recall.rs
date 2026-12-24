@@ -362,7 +362,6 @@ fn stays_inside(e: &Expr, states: bool) -> bool {
         | ExprKind::Bool(_)
         | ExprKind::Int(_)
         | ExprKind::Num(_)
-        | ExprKind::Quant(..)
         | ExprKind::Text(_)
         | ExprKind::Interp(_)
         | ExprKind::Lit(_)

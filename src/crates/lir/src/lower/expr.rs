@@ -354,7 +354,7 @@ impl<'p> Code<'_, 'p> {
             K::Atomic { .. } => return self.atomic_expr(e),
             K::Device { device, field, value, .. } => return self.register(*device, *field, value.as_deref(), span),
             K::DeviceWrites(d) => return Ok(self.device_writes(*d, span)),
-            K::Quant(..) | K::Borrow { .. } => {
+            K::Borrow { .. } => {
                 return Err(self.unsupported(span, e.kind.form()));
             }
         };

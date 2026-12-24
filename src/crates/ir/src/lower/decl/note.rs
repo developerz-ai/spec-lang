@@ -82,7 +82,7 @@ impl Lowerer {
 
     fn note_param(&mut self, m: ModuleId, p: &ast::Param) -> R<NoteParam> {
         if let Some(n) = p.notes.first() {
-            return Err(IrError::unsupported(n.span, "notes on parameters"));
+            return Err(IrError::error("E-NOTE-PLACE", n.span, "no note belongs on a parameter of a note"));
         }
         let ty = p.ty.as_ref().ok_or_else(|| form(p.span, "a note's parameter is `name: Type`"))?;
         let ty = self.note_ty(m, ty)?;

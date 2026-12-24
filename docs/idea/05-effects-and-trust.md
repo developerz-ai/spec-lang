@@ -210,7 +210,7 @@ Determinism is a run-pair claim: equal inputs and equal handler replies give equ
 
 - **Above machine altitude there is no shared mutable state.** A rule is atomic; traces explore every interleaving the triggers allow. A `task` is not atomic: other rules run between its steps, so anything it read before a call is stale after it and must be re-checked by the next rule's guards.
 - **At machine altitude** data-race freedom follows from `own`, `ref` and `mut`; deadlock freedom only where locks carry an order.
-- **Replicated state** carries a consistency label that joins like any other, so a decision made on an eventual read cannot support a claim that needs a linearizable one.
+- **Replicated state** (no part of 1.0: [020](../decisions/020-the-language-of-1-0-is-closed.md)) carries a consistency label that joins like any other, so a decision made on an eventual read cannot support a claim that needs a linearizable one.
 - **Coordination is derived from the laws.** For each trace law over replicated state the compiler asks whether merging two law-abiding divergent histories keeps the law. If yes, the rule runs without coordination. If no, the counterexample is two concrete concurrent calls, and the rule needs coordination. "Balance never negative" under concurrent `transfer` is the standard failing case.
 
 ## Limits
