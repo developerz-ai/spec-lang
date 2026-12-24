@@ -123,6 +123,20 @@ fn a_reply_that_is_not_the_program_s() {
     assert!(test.contains("take(\"Ann\", by: 3) -> 1") && !test.contains("Bob"), "{test}");
     passes("differs-test", at(edit, "target").as_str().unwrap(), test);
     assert_eq!((at(two, "line"), at(two, "program")), (&Json::Int(7), &"fail Unknown".into()));
+    let (dir, log) = log("differs", &lines);
+    let shown = r#"
+line 6: take("Ann", by: 3)
+  app    2
+  here   1
+  test   add to bank
+         test take_works = {
+           open("Ann");
+           put("Ann", by: 4);
+           take("Ann", by: 3) -> 1;
+         }
+"#;
+    assert!(run(&dir, &[&log]).1.starts_with(&shown[1..]));
+    assert!(include_str!("../../../README.md").contains(shown), "the example of the documentation");
 }
 
 #[test]

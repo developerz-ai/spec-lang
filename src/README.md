@@ -415,8 +415,10 @@ line 6: take("Ann", by: 3)
   here   1
   test   add to bank
          test take_works = {
-           open("Ann") -> 1;
-           ..
+           open("Ann");
+           put("Ann", by: 4);
+           take("Ann", by: 3) -> 1;
+         }
 ```
 
 A log is a file of JSON lines, one for each call, in the order in which the store saw them. Values are written as [the store](../libs/cli/real/README.md#the-store) has them.
