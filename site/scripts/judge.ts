@@ -8,11 +8,12 @@ import type { Check, Diagnostic, Opened, Ran, Source } from "../../play/src/engi
 /** `ran`: of each unit, in the order of `opened.units`. */
 export type Judged = { opened: Opened; ran: Ran[] };
 
-/** `runs`: loads, and every check passes. `red`: loads, and the checks of these names do not. `refused`: the toolchain does not run a form
- * of it. `part`: it needs what is not in it. */
+/** `runs`: loads, and every check passes. `red`: loads, and the checks of these names do not. `wrong`: does not load, for
+ * the mistake it is there to show. `refused`: the toolchain does not run a form of it. `part`: it needs what is not in it. */
 export type Verdict =
   | { is: "runs"; checks: number }
   | { is: "red"; broken: string[] }
+  | { is: "wrong"; code: string; why: string }
   | { is: "refused"; why: string }
   | { is: "part"; why: string };
 
@@ -63,7 +64,8 @@ export class Judge {
 
 export const checksOf = ({ ran }: Judged): Check[] => ran.flatMap((r) => r.checks);
 
-export function verdictOf(judged: Judged): Verdict {
+/** `shows`: the codes of the mistakes that the program is there to show. */
+export function verdictOf(judged: Judged, shows: string[] = []): Verdict {
   const { opened } = judged;
   const checks = checksOf(judged);
   if (opened.stage === "ready") {
@@ -71,6 +73,8 @@ export function verdictOf(judged: Judged): Verdict {
     return broken.length === 0 ? { is: "runs", checks: checks.length } : { is: "red", broken };
   }
   const errors = opened.diagnostics.filter((d) => d.severity === "error");
+  const shown = errors.find((d) => shows.includes(d.code));
+  if (shown) return { is: "wrong", code: shown.code, why: shown.message };
   const refused = errors.find((d) => d.code === "E-UNSUPPORTED");
   if (refused) return { is: "refused", why: refused.message };
   return { is: "part", why: errors[0]?.message ?? "" };

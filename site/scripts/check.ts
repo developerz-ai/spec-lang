@@ -4,6 +4,7 @@
 import { join } from "node:path";
 import { links } from "../../scripts/lib/markdown.ts";
 import { SITE } from "./address.ts";
+import { LICENSES } from "./layout.ts";
 
 const DIST = join(import.meta.dir, "../dist");
 
@@ -83,6 +84,7 @@ for (const [name, html] of pages) {
   const missing = name === "404.html";
   const base = missing ? SITE : SITE + page;
   const own = new Set<string>([name]);
+  const leads = new Set<string>();
   for (const element of html.elements) {
     const { tag, attributes } = element;
     const loaded = loads(element);
@@ -98,13 +100,15 @@ for (const [name, html] of pages) {
     const path = decodeURI(to.pathname.slice(new URL(SITE).pathname.length));
     const file = answers(path);
     if (!file) wrong.push(`${name}: ${href} leads nowhere`);
-    else if (loaded !== undefined) own.add(file);
+    else (loaded === undefined ? leads : own).add(file);
     const fragment = decodeURIComponent(to.hash.slice(1));
     const target = file ? pages.get(file) : undefined;
     // The playground reads its fragment itself.
     if (fragment && target && file !== "play/index.html" && !target.ids.has(fragment))
       wrong.push(`${name}: ${href} names no part of ${file}`);
   }
+  // Each page brings the fonts, and some the interpreter: work of others that asks for its notice.
+  if (!leads.has(LICENSES)) wrong.push(`${name}: no link to ${LICENSES}`);
   if (html.title.trim() === "") wrong.push(`${name}: no title`);
   const has = (tag: string, key: string, value: string) => html.elements.some((e) => e.tag === tag && e.attributes.get(key) === value);
   if (!has("meta", "name", "description")) wrong.push(`${name}: no description`);

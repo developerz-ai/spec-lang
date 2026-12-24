@@ -1,6 +1,6 @@
 // LICENSES.txt: our licence, and what a copy of the toolchain holds of others with the notices they ask to go with it: the crates
 // of src/Cargo.lock that are built into it on some system, Rust's standard library, and on Linux musl. Each text stands there once.
-// Usage: bun scripts/release/licenses.ts [--std] > LICENSES.txt   `--std`: for what holds no crate of others, the playground
+// Usage: bun scripts/release/licenses.ts > LICENSES.txt   The playground holds no crate of others: play/scripts/licenses.ts
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { ROOT } from "../lib/files.ts";
@@ -96,25 +96,47 @@ const ran = (...command: string[]): string => {
   return stdout.toString();
 };
 
-if (import.meta.main) {
+/** The title of such a page. */
+export const TITLE = "What this holds, under which licence, and the notices that go with it.";
+
+export const OURS: Part = {
+  name: "spec-lang",
+  license: "MIT",
+  from: "https://github.com/developerz-ai/spec-lang",
+  texts: [read(ROOT, "LICENSE")],
+};
+
+/** A text that comes with the compiler. */
+function ofRust(...path: string[]): string {
   const docs = join(ran("rustc", "--print", "sysroot").trim(), "share/doc/rust");
   if (!existsSync(docs)) throw new Error(`Rust brought no notices: ${docs}`);
-  const licence = (name: string): string => read(docs, "licenses", `${name}.txt`);
-  const std = library(read(docs, "COPYRIGHT-library.html"));
-  std.texts.unshift(licence("MIT"), licence("Apache-2.0"));
-  const parts = [{ name: "spec-lang", license: "MIT", from: "https://github.com/developerz-ai/spec-lang", texts: [read(ROOT, "LICENSE")] }];
-  if (!process.argv.includes("--std")) {
-    const metadata = JSON.parse(ran("cargo", "metadata", "--locked", "--format-version", "1")) as Metadata;
-    parts.push(
-      ...linked(metadata, "spec-lang-cli").map((p) => crate(p, licence("Apache-2.0"))),
-      { name: "musl libc, on Linux", license: "MIT", from: "https://musl.libc.org", texts: [read(import.meta.dir, "musl.txt")] },
-      {
-        name: "libunwind of LLVM, on Linux",
-        license: "Apache-2.0 WITH LLVM-exception",
-        from: "https://github.com/llvm/llvm-project",
-        texts: [licence("Apache-2.0"), licence("LLVM-exception")],
-      },
-    );
-  }
-  process.stdout.write(page("What this holds, under which licence, and the notices that go with it.", [...parts, std]));
+  return read(docs, ...path);
+}
+const licence = (name: string): string => ofRust("licenses", `${name}.txt`);
+
+/** The standard library of the compiler that is there. */
+export function std(): Part {
+  const part = library(ofRust("COPYRIGHT-library.html"));
+  return { ...part, texts: [licence("MIT"), licence("Apache-2.0"), ...part.texts] };
+}
+
+/** The crates of others in a crate of ours. */
+export const crates = (root: string): Package[] =>
+  linked(JSON.parse(ran("cargo", "metadata", "--locked", "--format-version", "1")) as Metadata, root);
+
+if (import.meta.main) {
+  const apache = licence("Apache-2.0");
+  const parts = [
+    OURS,
+    ...crates("spec-lang-cli").map((p) => crate(p, apache)),
+    { name: "musl libc, on Linux", license: "MIT", from: "https://musl.libc.org", texts: [read(import.meta.dir, "musl.txt")] },
+    {
+      name: "libunwind of LLVM, on Linux",
+      license: "Apache-2.0 WITH LLVM-exception",
+      from: "https://github.com/llvm/llvm-project",
+      texts: [apache, licence("LLVM-exception")],
+    },
+    std(),
+  ];
+  process.stdout.write(page(TITLE, parts));
 }

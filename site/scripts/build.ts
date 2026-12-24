@@ -3,8 +3,9 @@
 
 import { mkdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { licenses } from "../../play/scripts/licenses.ts";
 import { toFragment } from "../../play/src/page/share.ts";
-import { fencesOf } from "../../scripts/gate/inputs.ts";
+import { fences, program } from "../../scripts/docs/fences.ts";
 import { ROOT } from "../../scripts/lib/files.ts";
 import { links } from "../../scripts/lib/markdown.ts";
 import { addressOf, fileOf, SITE, sourceOf } from "./address.ts";
@@ -12,11 +13,11 @@ import { assets, type Files } from "./assets.ts";
 import { read } from "./book.ts";
 import { document } from "./docs.ts";
 import { found, front, SENTENCE, TITLE } from "./front.ts";
-import { Judge, type Verdict, verdictOf } from "./judge.ts";
-import { head, layout, linksFrom, type Page, PICTURE } from "./layout.ts";
+import { Judge, verdictOf } from "./judge.ts";
+import { head, LICENSES, layout, linksFrom, type Page, PICTURE } from "./layout.ts";
 import { lessonPage, lessons } from "./lessons.ts";
 import { index, LESSONS, library } from "./library.ts";
-import { type Around, type Rendered, render, withoutMarks } from "./markdown.ts";
+import { type Around, type Known, type Rendered, render, withoutMarks } from "./markdown.ts";
 
 const DIST = join(import.meta.dir, "../dist");
 
@@ -70,6 +71,7 @@ files.set("play/index.html", playground(await read("play/src/page/index.html")))
 files.set("404.html", layout(missing(), used, version));
 files.set("favicon.svg", await inRepository("site/src/favicon.svg"));
 for (const file of ["llms.txt", PICTURE]) files.set(file, await inRepository(file));
+files.set(LICENSES, await licenses());
 // What an agent is told to read is there under the path it is told, also what is no page here or has a shorter address.
 for (const { target } of links(await read("llms.txt"))) {
   if (!/^[a-z]+:/i.test(target) && !files.has(target)) files.set(target, await inRepository(target));
@@ -86,12 +88,17 @@ for (const [file, content] of files) {
 }
 console.log(`site/dist: ${addresses.length} pages, ${files.size} files, version ${version}${release ? `, release ${release}` : ""}`);
 
-/** The program behind every `slg` fence: what the interpreter says of it, and its link into the playground. */
+/** The program behind every `slg` fence, whole with what the comment above it holds: what the interpreter says of it, and
+ * its link into the playground. That one takes no library of its own, so a fence that is one has neither, as has one that
+ * lacks more than its comment says. */
 async function programs(markdown: string[]): Promise<Around["programs"]> {
-  const out = new Map<string, { verdict: Verdict; fragment: string }>();
-  for (const source of new Set(markdown.flatMap(fencesOf).map((s) => withoutMarks(s).trim()))) {
-    const program = [{ path: "program.slg", text: `${source}\n` }];
-    out.set(source, { verdict: verdictOf(await judge.judge(program)), fragment: await toFragment(program) });
+  const out = new Map<string, Known>();
+  for (const fence of markdown.flatMap((text) => fences(text))) {
+    const source = withoutMarks(fence.source).trim();
+    const files = [...program({ ...fence, source })].map(([path, text]) => ({ path, text }));
+    if (out.has(source) || files.some((f) => f.path.startsWith("../"))) continue;
+    const verdict = verdictOf(await judge.judge(files), fence.shows);
+    if (verdict.is !== "part") out.set(source, { verdict, isCut: fence.around !== "", fragment: await toFragment(files) });
   }
   return out;
 }
@@ -109,6 +116,7 @@ function playground(template: string): string {
   return template
     .replace(/<head>[\s\S]*<\/head>/, () => `<head>\n${head(own, used)}\n</head>`)
     .replace(/<script type="text\/plain"[\s\S]*<\/script>\n/, "")
+    .replace('href="LICENSES.txt"', `href="../${LICENSES}"`)
     .replaceAll(`href="${SITE}`, 'href="../');
 }
 

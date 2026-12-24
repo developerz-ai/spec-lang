@@ -1,6 +1,7 @@
 // The built pages in a real browser: what a visitor does in the first minute, with a pointer and with keys alone.
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { join } from "node:path";
 import { EXAMPLES } from "../../play/src/page/examples.ts";
 import { toFragment } from "../../play/src/page/share.ts";
 import { serve } from "../scripts/serve.ts";
@@ -159,6 +160,33 @@ test("a lesson runs what its reader types", async () => {
   await until(says("#stage .verdict", "1 of 2 rows disagrees."));
   await press("Escape");
   expect(await run("document.activeElement.id")).toBe("stage");
+});
+
+describe("the licences of what the pages hold", () => {
+  const holdsBoth = (text: string) => {
+    expect(text).toContain("the standard library of Rust, with what it is built from");
+    expect(text).toContain("Copyright 2020 The Recursive Project Authors");
+    expect(text).toContain("SIL OPEN FONT LICENSE Version 1.1");
+  };
+
+  test.each(["", "play/", "learn/two_cards", "docs/idea/", "nowhere"])("are where the link of %j leads", async (address) => {
+    await open(address);
+    const link = await run<string>(`[...document.links].find((a) => a.href.endsWith("/LICENSES.txt"))?.href ?? ""`);
+    holdsBoth(await (await fetch(link)).text());
+  });
+
+  test("open in the playground that somebody was sent as a file, and take the keys while they are open", async () => {
+    await view.navigate(`file://${join(import.meta.dir, "../../play/dist/index.html")}#leap`);
+    await run(`document.querySelector("#licenses").click()`);
+    await until("document.querySelector('dialog[open] pre')");
+    holdsBoth(await text("dialog pre"));
+    await press("1");
+    expect(await run("location.hash")).toBe("#leap");
+    await press("Escape");
+    await until("!document.querySelector('dialog')");
+    await press("1");
+    expect(await run("location.hash")).toBe("#ledger");
+  });
 });
 
 describe("the playground", () => {

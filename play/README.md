@@ -50,6 +50,7 @@ keystroke -> page -> pool of workers, each with its own interpreter (src/crates/
 | `src/page/` | the board (editor, stage) and the page around it; plain TypeScript and CSS. The [site](../site/README.md) puts the same board into its pages |
 | `examples/` | the programs, except todo and the ten lessons of [`docs/learn`](../docs/learn/README.md) |
 | `fonts/` | [Recursive](https://github.com/arrowtype/recursive) cut to four faces and Latin text, under the [SIL Open Font License](fonts/OFL.txt) |
+| `scripts/licenses.ts` | the notices of Rust's standard library and of the fonts: `dist/LICENSES.txt`, and packed in the page, which is one file and may be passed on alone |
 | `test/` | unit tests, and every example in WebAssembly against `spec-lang test --json`, check by check |
 
 ## Numbers
