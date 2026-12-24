@@ -270,6 +270,14 @@ foreach(checks IN LISTS programs)
   target_precompile_headers(checks-${name} REUSE_FROM rt)
   # One unit for the whole program: what its files share is read and instantiated once. The programs keep the cores busy.
   set_target_properties(checks-${name} PROPERTIES UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE 0)
+  # But for a large kernel, half the work of its program: the build would wait for that one unit at its end.
+  set(kernel ${program}/src/kernel.cpp)
+  if(EXISTS ${kernel})
+    file(SIZE ${kernel} size)
+    if(size GREATER 65536)
+      set_source_files_properties(${kernel} PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+    endif()
+  endif()
 endforeach()
 ";
 

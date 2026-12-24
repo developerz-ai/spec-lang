@@ -38,7 +38,7 @@ some valgrind "the leg \`speed\`" "apt install valgrind"
 some docker "the leg \`devcontainer\`" "https://docs.docker.com/engine/install"
 command -v google-chrome chromium >/dev/null ||
   echo "!  no Chrome or Chromium, for the leg \`site\`: it shows its pages in one: https://www.google.com/chrome, or apt install chromium"
-some ccache "speed: with it the judge of C++ compiles only what changed" "apt install ccache"
+some ccache "speed: with it the judge and the tests of C++ compile only what changed" "apt install ccache"
 pkg-config --exists xrandr xinerama xcursor xi gl 2>/dev/null ||
   echo "!  no X11 and GL headers, for the platformer: apt install libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev"
 [ "$missing" -eq 0 ] || exit 1
