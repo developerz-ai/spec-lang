@@ -2,8 +2,11 @@
 // and every command of an agent is a session of its own: `nice` of a process says nothing between two of them.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-/** What a command of an agent steps back to, as a `nice` of its session: about a tenth of what the queue's check gets. */
-export const BACK = 10;
+/**
+ * What a command of an agent steps back to, as a `nice` of its session, the last there is. At 10 each has a tenth of what the
+ * queue's check gets, and ten of them have as much as it.
+ */
+export const BACK = 19;
 
 const SESSION = "/proc/self/autogroup";
 
