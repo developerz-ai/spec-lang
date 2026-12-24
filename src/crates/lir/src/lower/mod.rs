@@ -207,6 +207,7 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
         lir.durations = durations(prog, &lir);
     }
     horizons(&mut lir);
+    draw_no_constant_without_a_value(&mut lir);
     crate::names::instances(&mut lir);
     let facts = crate::facts::Facts::of(&lir);
     for a in &prog.apps {
@@ -261,6 +262,16 @@ fn durations(prog: &ir::Program, lir: &Lir) -> Vec<i128> {
         _ => None,
     }));
     all.into_iter().collect()
+}
+
+/// What a check mentions has the constants that a draw may take. One without a value fails where it is read, and is in none.
+fn draw_no_constant_without_a_value(lir: &mut Lir) {
+    let checks = lir.tests.iter().map(|t| &t.mentions).chain(lir.laws.iter().map(|l| &l.mentions));
+    let mentioned: BTreeSet<ConstId> = checks.flat_map(|m| &m.consts).copied().collect();
+    let mut m = Machine::nowhere(lir);
+    let empty: BTreeSet<ConstId> = mentioned.into_iter().filter(|c| m.constant(*c).is_err()).collect();
+    let checks = lir.tests.iter_mut().map(|t| &mut t.mentions).chain(lir.laws.iter_mut().map(|l| &mut l.mentions));
+    checks.for_each(|m| m.consts.retain(|c| !empty.contains(c)));
 }
 
 /// Which laws ask what comes after their trace, and for how long at most (`README.md`, The fair end).

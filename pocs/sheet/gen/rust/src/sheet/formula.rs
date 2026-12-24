@@ -473,10 +473,10 @@ pub fn truth_named(typed: &str) -> R<Opt<bool>> {
 /// the characters a name is made of, without the `$` that only a reference has
 ///
 /// Fn `sheet.formula.in_name`, `sheet/formula.slg:88`.
-pub fn in_name(code: Int) -> R<bool> {
+pub fn in_name(code: u8) -> R<bool> {
     Ok(
-        (97..=122).contains(&code) || (65..=90).contains(&code)
-            || (48..=57).contains(&code) || code == 95 || code == 46,
+        (97_u8..=122_u8).contains(&code) || (65_u8..=90_u8).contains(&code)
+            || (48_u8..=57_u8).contains(&code) || code == 95_u8 || code == 46_u8,
     )
 }
 
@@ -495,16 +495,18 @@ pub fn is_name(typed: &str) -> R<bool> {
                 }
         })
             && rt::list::all(
-                &rt::text::bytes(typed),
-                |&it: &Int| -> R<bool> { in_name(it) },
+                &rt::bytes::words(&rt::bytes::of_text(typed)),
+                |&it: &u8| -> R<bool> { in_name(it) },
             )?)
             && {
-                let tmp4 = 48;
+                let tmp4 = 48_u8;
                 !{
-                    let tmp5 = *rt::list::at(&rt::text::bytes(typed), 0)?;
+                    let tmp5 = rt::word::fit::<
+                        u8,
+                    >(rt::bytes::at(&rt::bytes::of_text(typed), 0)?)?;
                     tmp4 <= tmp5
                         && {
-                            let tmp6 = 57;
+                            let tmp6 = 57_u8;
                             tmp5 <= tmp6
                         }
                 }

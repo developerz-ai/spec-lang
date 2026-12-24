@@ -144,7 +144,9 @@ pub fn letters(col: Int) -> R<String> {
 /// Fn `sheet.cell.col_named`, `sheet/cell.slg:32`.
 pub fn col_named(typed: &str) -> R<Opt<Int>> {
     let result: Opt<Int> = 'b1: {
-        let codes: Vec<Int> = rt::text::bytes(&rt::text::lower(typed));
+        let codes: Vec<u8> = rt::bytes::words(
+            &rt::bytes::of_text(&rt::text::lower(typed)),
+        );
         let tmp1 = 1;
         if !(({
             let tmp2 = rt::text::size(typed);
@@ -156,7 +158,7 @@ pub fn col_named(typed: &str) -> R<Opt<Int>> {
         })
             && rt::list::all(
                 &codes,
-                |&it: &Int| -> R<bool> { Ok((97..=122).contains(&it)) },
+                |&it: &u8| -> R<bool> { Ok((97_u8..=122_u8).contains(&it)) },
             )?)
         {
             break 'b1 Opt::None;
@@ -165,8 +167,11 @@ pub fn col_named(typed: &str) -> R<Opt<Int>> {
             rt::list::fold(
                 &codes,
                 0,
-                |n: Int, &code: &Int| -> R<Int> {
-                    rt::int::sub(rt::int::add(rt::int::mul(n, 26)?, code)?, 96)
+                |n: Int, &code: &u8| -> R<Int> {
+                    rt::int::sub(
+                        rt::int::add(rt::int::mul(n, 26)?, Int::from(code))?,
+                        96,
+                    )
                 },
             )?,
         )
@@ -181,7 +186,7 @@ pub fn col_named(typed: &str) -> R<Opt<Int>> {
 /// Fn `sheet.cell.row_named`, `sheet/cell.slg:47`.
 pub fn row_named(typed: &str) -> R<Opt<Int>> {
     let result: Opt<Int> = 'b1: {
-        let codes: Vec<Int> = rt::text::bytes(typed);
+        let codes: Vec<u8> = rt::bytes::words(&rt::bytes::of_text(typed));
         let tmp1 = 1;
         if (!(({
             let tmp2 = rt::text::size(typed);
@@ -193,7 +198,7 @@ pub fn row_named(typed: &str) -> R<Opt<Int>> {
         })
             && rt::list::all(
                 &codes,
-                |&it: &Int| -> R<bool> { Ok((48..=57).contains(&it)) },
+                |&it: &u8| -> R<bool> { Ok((48_u8..=57_u8).contains(&it)) },
             )?)) || typed.starts_with("0")
         {
             break 'b1 Opt::None;
@@ -201,8 +206,8 @@ pub fn row_named(typed: &str) -> R<Opt<Int>> {
         let no: Int = rt::list::fold(
             &codes,
             0,
-            |n: Int, &code: &Int| -> R<Int> {
-                rt::int::sub(rt::int::add(rt::int::mul(n, 10)?, code)?, 48)
+            |n: Int, &code: &u8| -> R<Int> {
+                rt::int::sub(rt::int::add(rt::int::mul(n, 10)?, Int::from(code))?, 48)
             },
         )?;
         if no > LAST_ROW { Opt::None } else { Opt::Some(no) }
@@ -224,8 +229,8 @@ pub fn name(at: &Cell) -> R<String> {
 /// Fn `sheet.cell.named`, `sheet/cell.slg:67`.
 pub fn named(typed: &str) -> R<Opt<Cell>> {
     let split: Int = match rt::list::position(
-        &rt::text::bytes(typed),
-        |&it: &Int| -> R<bool> { Ok((48..=57).contains(&it)) },
+        &rt::bytes::words(&rt::bytes::of_text(typed)),
+        |&it: &u8| -> R<bool> { Ok((48_u8..=57_u8).contains(&it)) },
     )? {
         Opt::Some(x) => x,
         Opt::None => rt::text::size(typed),

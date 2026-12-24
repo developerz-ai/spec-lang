@@ -323,8 +323,14 @@ impl<'p> Code<'_, 'p> {
             }
             K::EffectRead(x) if let Some(op) = self.engine(*x, span)? => ExprKind::Engine { op, args: Vec::new() },
             K::EffectRead(x) => ExprKind::EffectRead { handler: x.handler, op: x.op, name: prog.effect_name(*x) },
-            K::Emit { event, args } => ExprKind::Emit { event: *event, args: self.args(args)? },
-            K::Start { task, args } => ExprKind::Start { task: *task, args: self.args(args)? },
+            K::Emit { event, args } => {
+                let of = |args| ExprKind::Emit { event: *event, args };
+                return self.as_written(|t| Ok(Expr::new(of(t.args(args)?), t.ty(e)?, span)));
+            }
+            K::Start { task, args } => {
+                let of = |args| ExprKind::Start { task: *task, args };
+                return self.as_written(|t| Ok(Expr::new(of(t.args(args)?), t.ty(e)?, span)));
+            }
             // `expand` numbers the sites.
             K::All { branches } => ExprKind::All { site: 0, branches: self.branches(branches)? },
             K::Race { branches, timeout } => ExprKind::Race {

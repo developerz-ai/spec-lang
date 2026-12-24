@@ -10,8 +10,10 @@ use crate::error::{Halt, Halted};
 use crate::eval::Env;
 use crate::interp::Interp;
 use crate::value::Value;
+use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::num::{Dim, F64, Ratio};
 use spec_lang_ir::*;
+use spec_lang_world::room::{Known, MOST_PARTS, TOO_MANY_PARTS};
 
 /// The type a range has when `v`, an `Int` or a `Time`, may be in it.
 fn base_of(v: &Value) -> Ty {
@@ -35,13 +37,90 @@ struct Asked {
     labels: LabelSet,
 }
 
+/// How large a value is.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Extent {
+    /// How many values are nested in one another, it among them.
+    depth: u32,
+    /// Of how many values it is made, each counted as often as it is reached.
+    parts: u64,
+}
+
+/// The extents of records and variants, so that of a value which grows by one record a step only the new one is counted.
+pub(crate) type Extents = Known<(), [Value], Extent>;
+
+/// So few parts are counted sooner than looked up.
+const FEW: u64 = 16;
+
 impl Asked {
     fn within(self, labels: &[Label]) -> Asked {
         Asked { labels: self.labels.join(LabelSet::of(labels)), ..self }
     }
 }
 
+/// How many values are nested in one another in `v`, it among them, where it is made of no more than `room` ones; `room` is
+/// less by them then.
+fn depth_of_few(v: &Value, room: &mut u64) -> Option<u32> {
+    *room = room.checked_sub(1)?;
+    let mut inside = 0;
+    each_part(v, &mut |x| {
+        inside = inside.max(depth_of_few(x, room)?);
+        Some(())
+    })?;
+    Some(inside + 1)
+}
+
+/// `see` of each value that stands right in `v`, until it gives `None`.
+pub(crate) fn each_part(v: &Value, see: &mut impl FnMut(&Value) -> Option<()>) -> Option<()> {
+    match v {
+        Value::List(xs) | Value::Array(xs) => xs.iter().try_for_each(see),
+        Value::Tuple(xs) | Value::Record(_, xs) | Value::Variant(_, _, xs) => xs.iter().try_for_each(see),
+        Value::Set(xs) => xs.iter().try_for_each(see),
+        Value::Map(m) => m.iter().try_for_each(|(k, x)| see(k).and_then(|()| see(x))),
+        Value::Group(xs) => xs.iter().try_for_each(|(_, x)| see(x)),
+        _ => Some(()),
+    }
+}
+
 impl Interp<'_> {
+    /// Whoever compares, prints or drops `v`, a `t`, nests as deep as it does and takes as long as it has parts.
+    pub(crate) fn ends(&mut self, t: TypeId, v: &Value) -> Halted<()> {
+        match self.extent(v, self.depth_left) {
+            None => Err(self.too_deep(None)),
+            Some(of) if of.parts > MOST_PARTS && self.shapes.is_recursive(t) => {
+                Err(Diag::new(Severity::Error, "E-RUNTIME", TOO_MANY_PARTS).into())
+            }
+            Some(_) => Ok(()),
+        }
+    }
+
+    /// The extent of `v`; `None`: more than `left` values are nested in one another.
+    fn extent(&mut self, v: &Value, left: u32) -> Option<Extent> {
+        let mut room = FEW;
+        if let Some(depth) = depth_of_few(v, &mut room) {
+            return (depth <= left).then_some(Extent { depth, parts: FEW - room });
+        }
+        let fields = match v {
+            Value::Record(_, fields) | Value::Variant(_, _, fields) => Some(fields),
+            _ => None,
+        };
+        if let Some(known) = fields.and_then(|fields| self.extents.get(fields, ())) {
+            return (known.depth <= left).then_some(known);
+        }
+        let left = left.checked_sub(1)?;
+        let mut whole = Extent { depth: 1, parts: 1 };
+        each_part(v, &mut |x| {
+            let part = self.extent(x, left)?;
+            whole.depth = whole.depth.max(part.depth + 1);
+            whole.parts = whole.parts.saturating_add(part.parts);
+            Some(())
+        })?;
+        if let Some(fields) = fields {
+            self.extents.keep(fields, (), whole);
+        }
+        Some(whole)
+    }
+
     /// `Ok(None)` when `v`, which the program built, is a `ty`; `Ok(Some(reason))` when it is not. `v` is in a place with
     /// these labels.
     pub fn conform(&mut self, v: &Value, ty: &Ty, labels: LabelSet) -> Halted<Option<String>> {
@@ -81,6 +160,12 @@ impl Interp<'_> {
     }
 
     fn held_kind(&mut self, v: &Value, ty: &Ty, asked: Asked) -> Halted<Option<String>> {
+        if let (Ty::Named(t, _), Value::Record(u, _) | Value::Variant(u, ..)) = (ty, v)
+            && t == u
+            && self.shapes.nests(*t)
+        {
+            self.ends(*t, v)?;
+        }
         let no = |what: &str| Ok(Some(format!("{} is not {what}", show_as(self.prog, asked.labels, v))));
         match (ty, v) {
             (Ty::Unit, Value::Unit)
@@ -180,9 +265,7 @@ impl Interp<'_> {
             (Ty::Named(t, args), Value::Record(u, _) | Value::Variant(u, ..))
                 if u == t && args.is_empty() && asked.made == Made::Here =>
             {
-                // Whoever compares, prints or drops it nests as deep as it does.
-                let ends = !self.shapes.nests(*t) || v.nests_within(self.depth_left);
-                if ends { Ok(None) } else { Err(self.too_deep(None)) }
+                Ok(None)
             }
             (Ty::Named(t, args), _) => match &self.prog.ty(*t).def {
                 TypeDef::Alias(a) => self.held(v, &a.subst(args), asked.within(&self.prog.ty(*t).info.labels)),

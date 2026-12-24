@@ -42,6 +42,12 @@ fn kind(n: Int) -> Text = {
   for i in 1..=n { if i * i == n { return "square of {i}"; } }
   return "other";
 }
+fn doubled(n: Int) -> Int = {
+  var text = "ab{n}";
+  var xs = [n];
+  for i in 1..=n { text = "{text}{text}"; xs = xs + xs.map(it + i); text = "{text}{xs.size}"; }
+  return text.size + xs.flat_map([it, it]).size;
+}
 fn mean(xs: List[Int]) -> Int = xs.sum() mod xs.size;
 fn safe(xs: List[Int]) -> Int = mean(xs) else -1;
 fn nth(xs: List[Int], i: Int) -> Int = xs[i] + 1;
@@ -85,6 +91,12 @@ fn tuple(n: Int) -> (Int, Text) = match (n mod 3, n > 4) {
 }
 fn deep(n: Int) -> Int = if n == 0 then 0 else deep(n - 1) + 1;
 fn grown(n: Int) -> Tree = if n == 0 then Leaf else Node(grown(n - 1), n: n, right: Leaf);
+fn wide(n: Int) -> Int = {
+  var t = Leaf;
+  for i in 1..=n { t = around(t, i); }
+  return match t { Leaf => 0; Node(_, i, _) => i; }
+}
+fn around(t: Tree, i: Int) -> Tree = Node(t, n: i, right: t);
 fn height(t: Tree) -> Int = match t { Leaf => 0; Node(l, _, r) => height(l).max(height(r)) + 1; }
 fn sunk(n: Int, t: Tree) -> Int = if n == 0 then 0 else sunk(n - 1, t: t) + 1;
 fn wood(n: Small, high: Int) -> Map[Small, Tree] = Map(n -> grown(high), n + 1 -> Leaf);
@@ -159,6 +171,10 @@ const CALLS: &[&str] = &[
     "kind(3)",
     "kind(9)",
     "kind(5)",
+    "doubled(0)",
+    "doubled(5)",
+    "wide(3)",
+    "wide(40)",
     "mean([4, 5, 6])",
     "mean([])",
     "safe([])",
@@ -331,6 +347,7 @@ fn every_body_here_is_made_into_closures() {
             "loose(100",
             "tight(5",
             "wood(9",
+            "wide(40",
             "asked(3",
             "asked(12",
             "asked(9999",

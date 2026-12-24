@@ -326,7 +326,8 @@ impl<'g, 'a> Fx<'g, 'a> {
         let mut items = Vec::new();
         for p in parts {
             match p {
-                Part::Lit(l) => items.push(string_literal(l)),
+                // A C string ends at the first NUL, a Text does not.
+                Part::Lit(l) => items.push(format!("{}{}", string_literal(l), if l.contains('\0') { "s" } else { "" })),
                 Part::Show(x) if is_text(&x.ty) => items.push(value::inside(&self.expr(x), &x.ty).at(2)),
                 Part::Show(x) if x.ty == LTy::Date => items.push(format!("rt::written({})", self.expr(x).at(2))),
                 Part::Show(x) => items.push(format!("rt::str({})", self.expr(x).at(2))),

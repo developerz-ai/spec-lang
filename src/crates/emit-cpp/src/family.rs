@@ -121,6 +121,7 @@ impl Family {
         Some(match t {
             DTy::Time => Family::Time,
             DTy::Decimal { .. } => Family::Decimal,
+            DTy::Exact => Family::Exact,
             DTy::Word(_) => Family::Word,
             DTy::Atomic(_) => Family::Shared,
             DTy::Id(_) => Family::Id,

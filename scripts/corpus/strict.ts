@@ -12,8 +12,8 @@ export type Runner = (command: string[], cwd: string) => Promise<Ran>;
 /** By program, what is wrong with it: a program without complaints is not in it. */
 export type Complaints = Map<string, string[]>;
 
-/** Asks about the programs `names` of the batch project at `project`. */
-export type Reader = (project: string, names: string[], run: Runner) => Promise<Complaints>;
+/** Asks about the programs `names` of the batch project at `project`; `lint`: the linter too, and not the types alone. */
+export type Reader = (project: string, names: string[], run: Runner, lint: boolean) => Promise<Complaints>;
 
 /** The targets whose language has such tools. */
 export const READERS: Record<string, Reader> = { ts: typescript };
@@ -25,7 +25,7 @@ export const LOT = 60;
  * One type check for many programs, since they share a part that it reads once, and the linter once for each, since
  * every program brings its own configuration. The tools are the ones a printed project pins.
  */
-async function typescript(project: string, names: string[], run: Runner): Promise<Complaints> {
+async function typescript(project: string, names: string[], run: Runner, linted: boolean): Promise<Complaints> {
   const [first] = names;
   if (first === undefined) return new Map();
   for (const f of ["package.json", "bun.lock"]) copyFileSync(join(project, first, f), join(project, f));
@@ -47,7 +47,7 @@ async function typescript(project: string, names: string[], run: Runner): Promis
     }
     return all;
   };
-  const [complaints, ...lints] = await Promise.all([check(), ...names.map((n) => run(lint, join(project, n)))]);
+  const [complaints, ...lints] = await Promise.all([check(), ...(linted ? names.map((n) => run(lint, join(project, n))) : [])]);
   for (const [i, name] of names.entries()) {
     const said = lints[i];
     if (said !== undefined && said.code !== 0) add(complaints, name, lastLines(said.err || said.out, 25));

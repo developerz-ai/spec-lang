@@ -115,7 +115,7 @@ rule pay(id: Id[Account], n: Cents) = {
 1. **A rule is atomic**: all its writes happen or none; a failure leaves the world unchanged. A store that cannot order it within its retry bound fails it with `Contended`. A rule called inside a rule joins it.
 2. Rules interleave; traces explore every order the triggers allow. A trace starts from `@given`, or from any world its types, flows and laws allow; a counterexample that starts where no rule can reach says so and offers the missing law.
 3. Guards run before the body, top to bottom. The first that fails gives the error; a failure while evaluating a guard's condition gives that guard's error. Names a guard pattern binds are in scope after it.
-   A failing call fails its caller and shows in `@fails`; `x else v` handles any failure of `x`, or the `none` of an `x` that cannot fail; `x else fail E` replaces the error; `match try_call(f) { Ok(v) => ...; Err(e) => ...; }` handles a failure here.
+   A failing call fails its caller and shows in `@fails`; `x else v` handles any failure of `x`, and its `none` where it has one, but for an item (`m[k]`, `xs.first`), which may be `none` itself; `x else fail E` replaces the error; `match try_call(f) { Ok(v) => ...; Err(e) => ...; }` handles a failure here.
 4. `by` is the caller; a test passes it as an ordinary argument. `@access` is required where someone can call in (http, client, agent tool), as `@access(true)` if there is no `by`. Timers, events, interrupts and the local user of a script have no caller. A direct call in a test checks it too.
 5. Replies may be omitted; `return;` leaves early.
 6. `@idempotent(key)`: same key and payload replays the first reply; same key, different payload is `fail KeyReused`. Decided after `@access` and before the guards.

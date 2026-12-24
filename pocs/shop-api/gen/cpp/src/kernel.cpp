@@ -230,14 +230,14 @@ slg_program::kernel::HttpCallStarted http_call_start(program::Machine& ctx, cons
 // rule kernel.http_call_began
 void http_call_began(program::Machine& ctx, rt::Int key) {
   ctx.assign(rt::Place{ctx.kernel.http_call_runs,
-                       [key = key](auto& state) -> decltype(auto) { return (rt::at(state, key).began); }},
+                       [key = key](auto& state) -> decltype(auto) { return (rt::slot(state, key).began); }},
              rt::some(ctx.kernel.now));
 }
 
 // rule kernel.http_call_wake
 void http_call_wake(program::Machine& ctx, rt::Int key) {
   ctx.assign(rt::Place{ctx.kernel.http_call_runs,
-                       [key = key](auto& state) -> decltype(auto) { return (rt::at(state, key).sleeps); }},
+                       [key = key](auto& state) -> decltype(auto) { return (rt::slot(state, key).sleeps); }},
              rt::Option<rt::Time>{});
 }
 
@@ -245,7 +245,7 @@ void http_call_wake(program::Machine& ctx, rt::Int key) {
 void http_call_note(program::Machine& ctx, rt::Int key, const rt::List<rt::Int>& path,
                     const slg_program::kernel::Entry& entry) {
   ctx.put(rt::Place{ctx.kernel.http_call_runs,
-                    [key = key](auto& state) -> decltype(auto) { return (rt::at(state, key).journal); }},
+                    [key = key](auto& state) -> decltype(auto) { return (rt::slot(state, key).journal); }},
           path, entry);
 }
 
@@ -312,7 +312,7 @@ void shop_order_life_changed([[maybe_unused]] program::Machine& ctx, const rt::M
 // rule kernel.fired0
 void fired0(program::Machine& ctx) {
   ctx.assign(
-      rt::Place{ctx.kernel.due_next, [key = 0_i](auto& state) -> decltype(auto) { return (rt::at(state, key)); }},
+      rt::Place{ctx.kernel.due_next, [key = 0_i](auto& state) -> decltype(auto) { return (rt::slot(state, key)); }},
       slg_program::kernel::next_every(rt::at(ctx.kernel.due_next, 0_i), 1_min));
 }
 

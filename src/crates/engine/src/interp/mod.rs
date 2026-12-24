@@ -11,6 +11,7 @@ mod rule;
 mod shared;
 mod start;
 
+use crate::conform::Extents;
 use crate::display::show_as;
 use crate::error::{Halt, Halted};
 use crate::eval::entries::Names;
@@ -28,7 +29,7 @@ use shared::Shared;
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::*;
 use spec_lang_types::{Labels, Typed};
-use spec_lang_world::{Record, stack};
+use spec_lang_world::{Record, room, stack};
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -85,6 +86,8 @@ pub struct Interp<'p> {
     base: usize,
     /// What a `return` in closures gives, until the body around it takes it.
     gave: Value,
+    /// How large the values are that were held to a type that nests.
+    pub(crate) extents: Extents,
     /// Where the records stand that flows are about.
     pub(crate) stands: Rc<[Stand]>,
     /// What the caller is called, where some state asks who they are.
@@ -131,6 +134,7 @@ impl<'p> Interp<'p> {
             slots: Vec::new(),
             base: 0,
             gave: Value::Unit,
+            extents: Extents::default(),
             stands: self.stands.clone(),
             caller: self.caller,
             queries: self.queries.clone(),
@@ -190,6 +194,13 @@ impl<'p> Interp<'p> {
     /// Whether there is so much depth left, and nobody counts how deep it goes.
     pub(crate) fn looks_as_deep_as(&self, levels: u32) -> bool {
         levels <= self.depth_left && !self.constants.is_making()
+    }
+
+    /// The steps of making a value that is whole texts and collections put together: by their size.
+    pub(crate) fn pay(&mut self, made: &Value, span: spec_lang_syntax::Span) -> Halted<()> {
+        let is_text = matches!(made, Value::Text(_) | Value::Bytes(_));
+        let steps = room::cost(made.size_of_copy(), is_text).map_err(|why| Diag::error("E-RUNTIME", span, why))?;
+        if steps == 0 || self.fuel.spend(steps + 1) { Ok(()) } else { Err(out_of_steps(span)) }
     }
 
     /// Evaluation steps left before `E-RUNTIME`.

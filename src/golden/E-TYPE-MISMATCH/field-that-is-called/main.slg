@@ -1,0 +1,10 @@
+type User(name: Text, born: Date);
+state users: List[User];
+
+pub fn called(u: User) -> Text = u.name(); //~ E-TYPE-MISMATCH
+
+pub fn called_with(u: User, n: Int) -> Date = u.born(n); //~ E-TYPE-MISMATCH
+
+rule add(u: User) = { users.push(u); }
+
+law grows(t: Trace[add]) = t.steps.all(s => s.after.users().size > s.before.users.size); //~ E-TYPE-MISMATCH

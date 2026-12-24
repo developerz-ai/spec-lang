@@ -9,7 +9,7 @@ module Todo
     def self.is_title(t)
       Spec::Texts.trim(t).size >= 1 &&
         t.size <= 200 &&
-        t.bytes.all? { |it| it >= 32 && it != 127 } &&
+        t.b.bytes.all? { |it| it >= 32 && it != 127 } &&
         !t.include?("\u{85}") &&
         !t.include?("\u{2028}") &&
         !t.include?("\u{2029}")
@@ -19,7 +19,7 @@ module Todo
     # @why a tag is typed in a shell without quotes, and never reads as a flag
     def self.is_tag(t)
       1 <= (link = t.size) && link <= 32 &&
-        t.bytes.all? { |it| 97 <= it && it <= 122 || 48 <= it && it <= 57 || it == 45 } &&
+        t.b.bytes.all? { |it| 97 <= it && it <= 122 || 48 <= it && it <= 57 || it == 45 } &&
         !t.start_with?("-")
     end
 

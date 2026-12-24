@@ -41,6 +41,7 @@ fn a_counterexample_shows_the_starts_and_what_ran() {
   // then runs m.come();
   // then runs m.come();
   // here 2 more wait to run; a test runs them before its next step
+  // what the law asks here has no short form in a test: say it with `assert`
 }";
     // Which of the two runs came first is open; nothing else is in it.
     let mut lines: Vec<String> = test.unwrap().lines().map(str::to_string).collect();

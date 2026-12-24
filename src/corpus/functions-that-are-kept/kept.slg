@@ -105,3 +105,44 @@ test by_a_name = {
   assert [f, x => x * 3].map(it(2)) == [3, 6];
   assert [f].fold(f, (a, b) => (x => a(b(x))))(0) == 2;
 }
+
+fn with_all(xs: List[Int], sep: Text) -> List[Int -> Text] = {
+  var fs: List[Int -> Text] = [];
+  for x in xs {
+    let more = xs + [x * 10];
+    let long = "{sep} a text that is too long to be kept in place";
+    fs.push(n => "{more.size + n} {more.last else 0} {long}");
+  }
+  return fs;
+}
+
+test with_a_text_and_a_list = {
+  let ends = "is a text that is too long to be kept in place";
+  assert with_all([1, 2], sep: "is").map(it(4)) == ["7 10 {ends}", "7 20 {ends}"];
+}
+
+fn asked(n: Int) -> Option[Int -> Text] = {
+  let long = "{n} is what this one was made with, at its time";
+  return if n > 0 then Some(x => "{x}: {long}") else none;
+}
+
+test in_an_option_or_none = {
+  assert (asked(3) else (x => ""))(7) == "7: 3 is what this one was made with, at its time";
+  assert asked(0).is(none);
+}
+
+// Beside a number whose ends are asked about when it is given back.
+fn limit(n: Int) -> (Int -> Bool, 1..=9) = {
+  return (x => x < n, n);
+}
+
+fn is_below(x: Int, by: (Int -> Bool, 1..=9)) -> Bool = match by {
+  (asks, _) => asks(x);
+}
+
+fn limits(ns: List[Int]) -> List[(Int -> Bool, 1..=9)] = ns.map(n => (x => x < n, n));
+
+test beside_a_number_with_ends = {
+  assert is_below(3, by: limit(4)) and not is_below(4, by: limit(4));
+  assert limits([2, 5]).map(by => is_below(3, by: by)) == [false, true];
+}

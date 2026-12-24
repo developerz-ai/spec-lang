@@ -111,7 +111,7 @@ impl Lowerer {
 
     /// The type of a field, and how it stands as bytes; `before` are the fields before it.
     fn field_form(&mut self, m: ModuleId, e: &ast::Expr, before: &[Field]) -> R<Written> {
-        let is_free = |lw: &Self, name: &ast::Expr| !lw.is_declared(m, name);
+        let is_free = |lw: &Self, name: &ast::Expr| !lw.is_type(m, name);
         match &e.kind {
             AK::Binary(AB::Where, of, claim) => {
                 let Written { ty, form } = self.field_form(m, of, before)?;

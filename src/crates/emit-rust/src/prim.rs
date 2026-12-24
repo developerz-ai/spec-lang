@@ -340,7 +340,7 @@ impl Fx<'_, '_> {
                 call(format!("rt::clamp({}, {}, {})?", o(0), o(1), o(2)))
             }
             Prim::TextSize => pure(format!("rt::text::size({})", r(0))),
-            Prim::TextBytes => pure(format!("rt::text::bytes({})", r(0))),
+            Prim::TextBytes => pure(format!("rt::bytes::of_text({})", r(0))),
             Prim::TextTrim => pure(format!("rt::text::trim({})", r(0))),
             Prim::TextMatches => {
                 let pattern = v(1);
@@ -410,6 +410,7 @@ impl Fx<'_, '_> {
             Prim::MapIndex => of_place(format!("rt::list::map_at({}, {})?", r(0), key(1))),
             Prim::MapHas => pure(format!("{}.contains_key({})", v(0), key(1))),
             Prim::MapRemove => pure(format!("rt::list::map_remove({}, {})", r(0), key(1))),
+            Prim::RangeSize => call(format!("{}.size()?", v(0))),
             Prim::RangeList => call(format!("{}.list()?", v(0))),
             Prim::RangeHas => pure(format!("{}.has({})", v(0), o(1))),
             Prim::RangeHasOf => pure(format!("{}.has({})", v(0), item(1))),

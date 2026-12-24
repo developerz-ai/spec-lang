@@ -775,7 +775,7 @@ void run(const rt::test::Config& config) {
     const auto vz = draw_2(g);
     const auto n = draw_3(g);
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& trace,
-                const rt::Trace<World>&) -> bool {
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
       const auto t = rt::Time{n * 20000000_i};
       const auto from = rt::checked(slg_program::drone::body::Body{
           .z = rt::quantity<"m">(rt::Float{50.0}),
@@ -896,7 +896,7 @@ void run(const rt::test::Config& config) {
     const auto rear = draw_1(g);
     const auto n = draw_4(g);
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& trace,
-                const rt::Trace<World>&) -> bool {
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
       const auto t = rt::Time{n * 20000000_i};
       const auto end = slg_program::drone::body::left_alone(
           rt::checked(slg_program::drone::body::Body{
@@ -999,7 +999,7 @@ void run(const rt::test::Config& config) {
     const auto goal = draw_9(g);
     const auto seed = draw_10(g);
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& trace,
-                const rt::Trace<World>&) -> bool {
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
       return rt::all(slg_program::drone::flight::flight(
                          slg_program::drone::laws::midway(z, lean, vx, vz, seed),
                          rt::List<slg_program::drone::pilot::Point>{
@@ -1117,7 +1117,7 @@ void run(const rt::test::Config& config) {
     const auto goal = draw_12(g);
     const auto seed = draw_10(g);
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& trace,
-                const rt::Trace<World>&) -> bool {
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
       return rt::all(slg_program::drone::flight::flight(
                          slg_program::drone::laws::midway(z, lean, vx, vz, seed),
                          rt::List<slg_program::drone::pilot::Point>{
@@ -1235,7 +1235,7 @@ void run(const rt::test::Config& config) {
     const auto s = draw_13(g);
     const auto l = draw_14(g);
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& trace,
-                const rt::Trace<World>&) -> bool {
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
       const auto subject = slg_program::drone::laws::asked(s, l);
       {
         const auto ask = std::get<0>(subject);
@@ -1346,7 +1346,7 @@ void run(const rt::test::Config& config) {
     const auto s = draw_13(g);
     const auto l = draw_14(g);
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& trace,
-                const rt::Trace<World>&) -> bool {
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
       const auto subject = slg_program::drone::laws::asked(s, l);
       {
         const auto ask = std::get<0>(subject);
@@ -1448,7 +1448,7 @@ void run(const rt::test::Config& config) {
     const auto along = draw_15(g);
     const auto up = draw_16(g);
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& trace,
-                const rt::Trace<World>&) -> bool {
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
       const auto gust = rt::checked(slg_program::drone::body::Wind{.along = along, .up = up});
       const auto from = rt::checked(slg_program::drone::world::World{
           .body = rt::checked(slg_program::drone::body::Body{.z = rt::quantity<"m">(rt::Float{10.0})}),
@@ -1567,7 +1567,7 @@ void run(const rt::test::Config& config) {
     const auto l = draw_14(g);
     const auto next = draw_17(g);
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& trace,
-                const rt::Trace<World>&) -> bool {
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
       const auto m = [&] {
         auto changed = slg_program::drone::laws::memory(l);
         changed.next = next;
@@ -1666,7 +1666,7 @@ void run(const rt::test::Config& config) {
     const auto seed = draw_10(g);
     const auto when = draw_18(g);
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& trace,
-                const rt::Trace<World>&) -> bool {
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
       const auto from = slg_program::drone::laws::midway(rt::quantity<"m">(rt::Float{50.0}), lean, vx, vz, seed);
       const auto plan = rt::List<slg_program::drone::pilot::Point>{slg_program::drone::pilot::Point{
           .x = rt::quantity<"m">(rt::Float{5.0}), .z = rt::quantity<"m">(rt::Float{52.0})}};

@@ -17,6 +17,8 @@ impl Interp<'_> {
     pub fn rule_called(&mut self, r: RuleId, targs: &[TyArg], args: Vec<Option<Value>>) -> Halted<Value> {
         match self.machine.frame {
             Frame::Rule(_) | Frame::Read => self.call_rule(r, targs, args),
+            // It commits nothing, so it loses to nobody.
+            Frame::Outside if r == self.prog.core.ids.crash => self.crash().map(|()| Value::Unit),
             Frame::Outside if self.prog.rule(r).kind == RuleKind::Task => {
                 let gave = self.direct(r, args);
                 // What the steps of a failed attempt committed stays, and what they caused happens.

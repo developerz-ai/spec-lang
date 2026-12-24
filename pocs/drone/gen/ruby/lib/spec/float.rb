@@ -21,7 +21,7 @@ module Spec
     def max(a, b) = Spec.compare_floats(b, a).positive? ? b : a
 
     def clamp(x, lo, hi)
-      Spec.stop!("E-TYPE-MISMATCH", "a clamp whose upper end is below its lower: #{Spec.said("#{text(lo)} and #{text(hi)}")}") if Spec.compare_floats(lo, hi).positive?
+      Spec.stop!("E-CLAIM", "a clamp whose upper end is below its lower: #{Spec.said("#{text(lo)} and #{text(hi)}")}") if Spec.compare_floats(lo, hi).positive?
       min(max(x, lo), hi)
     end
 

@@ -4,9 +4,10 @@
 //! |---|---|
 //! | `Bool`; whatever is stored as an `Int` | `Bool`; `Int`, unbounded |
 //! | `Text`, `Url`, `Token` | opaque: two are equal or not, and each literal is another one |
-//! | `Float`, `Bytes`, an unrounded decimal | opaque, each its own |
+//! | `Float`, an unrounded decimal | opaque, each its own |
 //! | a record, a sum, `Option`, a tuple, a range, a reply, `()` | data |
 //! | `Map[K, V]`, `Set[T]`, `List[T]` | a map, a map to `()`, a sequence |
+//! | `Bytes` | the sequence of its bytes, each an `Int` |
 //! | a failure | data: one constructor for each error the program names, and one for any other |
 
 use crate::term::{Made, Terms};
@@ -34,10 +35,9 @@ pub struct Sorts<'l> {
 const TEXT: u32 = 0;
 const FLOAT: u32 = 1;
 const EXACT: u32 = 2;
-const BYTES: u32 = 3;
-const DATA: u32 = 4;
+const DATA: u32 = 3;
 /// Values no term is made of.
-const FOREIGN: u32 = 5;
+const FOREIGN: u32 = 4;
 
 /// What an operation can fail with that no `fail` of the program names.
 const BUILT_IN: [&str; 3] = ["Missing", "DivByZero", "Uneven"];
@@ -88,7 +88,7 @@ impl<'l> Sorts<'l> {
             LTy::Text => self.text,
             LTy::Float => opaque(terms, FLOAT)?,
             LTy::Exact => opaque(terms, EXACT)?,
-            LTy::Bytes => opaque(terms, BYTES)?,
+            LTy::Bytes => terms.bank.sort(Sort::Seq(Bank::INT))?,
             LTy::Data => opaque(terms, DATA)?,
             LTy::Never => self.of[&LTy::Unit],
             LTy::Func(..) | LTy::Event(_) | LTy::Reply(_) | LTy::Step(_) | LTy::World | LTy::Trace(_) => {

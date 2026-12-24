@@ -1,0 +1,804 @@
+// A whole program from a seed: types, states, functions and rules made of drawn expressions and statements, what calls
+// rules by itself, and checks that keep what each gives in the world, where the digest of a check has it.
+import { Body } from "./body.ts";
+import { Exprs, type Fn, LENDS, type May, SAYS, type Scope, type Var, type World } from "./expr.ts";
+import { Rng } from "./rng.ts";
+import { list, type Node } from "./tree.ts";
+import type { Ty } from "./types.ts";
+import * as T from "./types.ts";
+
+const LOG = "told";
+const ALL: May = { read: true, write: true, fail: true, emit: true };
+const NONE: May = { read: false, write: false, fail: false, emit: false };
+
+/** The type of a function: `(A -> B)`. */
+const arrow = (from: Ty, to: Ty): string => `(${from.k === "tuple" ? `(${from.name})` : from.name} -> ${to.name})`;
+
+const written = (params: T.Field[]): Node[] =>
+  params.map(
+    (p, i): Node => [i === 0 ? "" : ", ", p.label ?? "", `${p.name}: ${p.ty.name}`, p.start === undefined ? "" : [" = ", p.start]],
+  );
+
+class Program {
+  private readonly x: Exprs;
+  private readonly body: Body;
+  private readonly world: World;
+  private readonly decls: Node[] = [];
+  /** The tests without parameters so far: another may begin where one ends. */
+  private readonly told: string[] = [];
+  private readonly timers: Fn[] = [];
+  private readonly tasks: Fn[] = [];
+  /** The pretend for what is outside, what it was told, and the rule that keeps that. */
+  private outside: { pretend: string; heard: string; keep: string } | undefined;
+  /** Whether it is about people: then some values have a label, and what is told has it too. */
+  private readonly isPersonal: boolean;
+  /** The records that may have members, each with the end of its declaration. */
+  private readonly open: { ty: T.Of<"record">; end: Node[] }[] = [];
+
+  constructor(private readonly r: Rng) {
+    this.world = {
+      types: [],
+      consts: [],
+      fns: [],
+      makers: [],
+      rules: [],
+      sends: [],
+      events: [],
+      states: [],
+      errors: ["Odd", "Late", "Gone"],
+      clock: r.chance(0.3),
+    };
+    this.isPersonal = r.chance(0.12);
+    this.x = new Exprs(r, this.world);
+    this.body = new Body(r, this.x);
+  }
+
+  make(): Node {
+    const { r, world } = this;
+    this.types();
+    this.decl("type Held(by: Int);");
+    this.decl(`fn ${SAYS}[T](x: T) -> T = x;`);
+    this.decl(`fn ${LENDS}[A, B](x: A, f: A -> B) -> B = f(x);`);
+    this.decl(this.isPersonal ? "@pii\n" : "", `state ${LOG}: List[Text];`);
+    for (let i = r.int(0, 2); i > 0; i--) this.constant();
+    for (const { ty, end } of this.open) if (r.chance(0.2)) this.members(ty, end);
+    for (let i = r.int(1, 3); i > 0; i--) this.state();
+    if (r.chance(0.2)) this.maker();
+    if (r.chance(0.35)) this.keepers();
+    for (const ty of world.types.filter(T.isLayout)) this.stored(ty);
+    if (r.chance(0.25)) this.handler();
+    for (let i = r.int(3, 6); i > 0; i--) this.fn();
+    if (r.chance(0.4)) this.descent();
+    // What listens is made first, so that it emits nothing itself and nobody is called for ever.
+    if (r.chance(0.4)) for (let i = r.int(1, 2); i > 0; i--) this.event();
+    for (let i = r.int(1, 4); i > 0; i--) this.rule();
+    this.flow();
+    const every = ["7s", "7s", "14s", "21s", "1min"];
+    if (world.clock) for (let i = r.int(1, 3); i > 0; i--) this.timers.push(this.ruled(`@on(every(${r.one(every)}))\n`, [], ALL));
+    if (r.chance(0.3)) this.task();
+    for (const f of world.fns) this.probe(f, false);
+    for (const f of world.rules) this.probe(f, true);
+    for (let i = r.int(1, 3); i > 0; i--) this.story();
+    for (let i = r.int(1, 3); i > 0; i--) this.law();
+    return list("decl", "\n", this.decls);
+  }
+
+  /** Now and then the label of a value about somebody. */
+  private label(): { label?: string } {
+    return this.isPersonal && this.r.chance(0.3) ? { label: "@pii " } : {};
+  }
+
+  private decl(...of: Node[]): void {
+    this.decls.push(of);
+  }
+
+  /** The types the program is about. A type that some printer lacks is in few programs, or no program would be printed. */
+  private types(): void {
+    const { r } = this;
+    const all: Ty[] = [T.BOOL, T.INT, T.TEXT];
+    if (r.chance(0.15)) {
+      this.decl("use storage.layout;");
+      const made: T.Of<"record">[] = [];
+      for (let i = r.int(1, 2); i > 0; i--) made.push(this.layout(made));
+      all.push(...made);
+    }
+    if (r.chance(0.4)) all.push(T.word(r.one([8, 16, 32, 64]), r.chance(0.5)));
+    if (r.chance(0.3)) all.push(T.FLOAT);
+    if (r.chance(0.3)) all.push(r.one([T.DECIMAL, T.decimal(2), T.USD]));
+    if (this.world.clock || r.chance(0.2)) all.push(T.TIME);
+    if (r.chance(0.15)) all.push(T.DATE);
+    if (r.chance(0.2)) all.push(T.BYTES);
+    if (r.chance(0.12)) all.push(T.URL);
+    if (r.chance(0.15)) all.push(this.ids());
+    for (let i = r.int(4, 8); i > 0; i--) {
+      const made = this.type(all);
+      if (!all.some((t) => t.name === made.name)) all.push(made);
+    }
+    this.world.types.push(...all);
+  }
+
+  /** A type made of others. */
+  private type(all: Ty[]): Ty {
+    const { r, x } = this;
+    const any = () => r.one(all);
+    const key = () => r.one(all.filter(T.isKey));
+    const plain = () => r.one(all.filter((t) => T.bare(t) === t.name));
+    const fields = (lo: number, hi: number) => r.many(lo, hi, (): T.Field => ({ name: x.fresh("c"), ty: any(), ...this.label() }));
+    const starts = (fs: T.Field[]) => fs.map((f, i) => (i > 0 && r.chance(0.3) ? { ...f, start: T.literal(f.ty, r, 1) } : f));
+    const shown = (fs: T.Field[]): Node[] => written(fs);
+    const range = (): Ty => {
+      const [name, lo, hi] = [x.fresh("R"), r.int(-3, 1), r.int(3, 12)];
+      this.decl(`type ${name} = ${lo}..=${hi};`);
+      return { k: "range", name, lo, hi };
+    };
+    const claim = (): Ty => {
+      const name = x.fresh("C");
+      const [of, says, some] = r.one<[Ty, string, string[]]>([
+        [T.TEXT, "Text[0..=3]", ['""', '"a"', '"ab"', '"é😀"', '" b "']],
+        [T.TEXT, 'Text where self.matches(re"[ab]{1,3}|x+")', ['"a"', '"ab"', '"xxxx"']],
+        [T.TEXT, 'Text[0..=4] where not self.matches(re"a.*|.*😀")', ['""', '"ba"', '"😀b"']],
+        [T.BYTES, "Bytes[0..=2]", ['b""', 'b"a"', 'b"\\x00\\xff"']],
+        [T.TEXT, "Text where self.size > 0 and self == self.trim()", ['"a"', '"ab"', '"é"', '"a b"']],
+        [T.INT, "Int where self mod 2 == 0", ["0", "2", "(-4)", "100", "18446744073709551616"]],
+        [T.INT, "Int where self != 0", ["1", "(-1)", "7", "(-300)"]],
+        [T.listOf(T.INT), "List[Int] where self.size <= 2 and self == self.sort()", ["[]", "[1]", "[-1, 4]", "[2, 2]"]],
+      ]);
+      this.decl(`type ${name} = ${says};`);
+      return { k: "claim", name, of, some };
+    };
+    const record = (): Ty => {
+      const name = x.fresh("P");
+      const t: T.Of<"record"> = { k: "record", name, ctor: name, fields: starts(fields(1, 3)) };
+      const end: Node[] = [";"];
+      this.decl(`type ${name}(`, shown(t.fields), ")", end);
+      this.open.push({ ty: t, end });
+      return t;
+    };
+    const sum = (): Ty => {
+      const name = x.fresh("S");
+      const variants = r.many(2, 4, () => ({ name: x.fresh("V"), fields: r.chance(0.4) ? [] : fields(1, 2) }));
+      const last = variants.at(-1);
+      if (last !== undefined && r.chance(0.3)) last.fields.push({ name: x.fresh("c"), ty: { k: "self", name } });
+      const said = variants.map((v, i): Node => [i === 0 ? "" : " | ", v.name, v.fields.length === 0 ? "" : ["(", shown(v.fields), ")"]]);
+      this.decl(`type ${name} = `, said, ";");
+      return { k: "sum", name, variants };
+    };
+    const generic = (): Ty => {
+      const [name, a, b, of] = [x.fresh("G"), x.fresh("c"), x.fresh("c"), plain()];
+      this.decl(`type ${name}[T](${a}: T, ${b}: List[T]);`);
+      const fields = [
+        { name: a, ty: of },
+        { name: b, ty: T.listOf(of) },
+      ];
+      return { k: "record", name: `${name}[${of.name}]`, ctor: name, fields };
+    };
+    return r.weighted<() => Ty>([
+      [2, range],
+      [1, claim],
+      [3, record],
+      [3, sum],
+      [1, generic],
+      [3, () => T.listOf(any())],
+      [2, () => T.optionOf(any())],
+      [1, () => T.setOf(key())],
+      [2, () => T.mapOf(key(), any())],
+      [r.chance(0.3) ? 1 : 0, () => T.arrayOf(any(), r.int(1, 3))],
+      [1, () => T.tupleOf([any(), any()])],
+    ])();
+  }
+
+  /** A type whose values stand in memory: bits that fill whole bytes, words, and room that nobody reads. */
+  private layout(others: T.Of<"record">[]): T.Of<"record"> {
+    const { r, x } = this;
+    const [name, fields, said] = [x.fresh("L"), [] as T.Field[], [] as string[]];
+    let at = 0;
+    const put = (ty: Ty, bytes: number, as = ty.name): void => {
+      const [field, gap] = [x.fresh("c"), r.chance(0.1) ? r.int(1, 3) : 0];
+      said.push(`${gap > 0 ? `@at(${at + gap}) ` : ""}${field}: ${as}`);
+      fields.push({ name: field, ty });
+      at += gap + bytes;
+    };
+    const bits = (): void => {
+      const bytes = r.one([1, 2, 4]);
+      for (let left = bytes * 8; left > 0; ) {
+        const n = r.chance(0.3) ? left : r.int(1, Math.min(left, 12));
+        left -= n;
+        const field = x.fresh("c");
+        if (r.chance(0.2)) said.push(`_: Bits[${n}]`);
+        else if (n === 1 && r.chance(0.7)) {
+          said.push(`${field}: Bit`);
+          fields.push({ name: field, ty: T.BOOL });
+        } else {
+          said.push(`${field}: Bits[${n}]`);
+          fields.push({ name: field, ty: T.rangeOf(0, 2 ** n - 1) });
+        }
+      }
+      at += bytes;
+    };
+    const word = () => T.word(r.one([8, 16, 32, 64]), r.chance(0.5));
+    const claimed = (): void => {
+      const ty: Ty = { k: "claim", name: x.fresh("C"), of: T.word(16, false), some: ["1u16", "6u16", "65280u16"] };
+      this.decl(`type ${ty.name} = u16 where self in [1, 6, 0xff00];`);
+      put(ty, 2);
+    };
+    const words = (): void => {
+      const [of, n] = [word(), r.int(1, 3)];
+      put(T.arrayOf(of, n), (n * of.bits) / 8);
+    };
+    put(T.word(8, false), 1);
+    for (let i = r.int(1, 4); i > 0; i--)
+      r.weighted<() => void>([
+        [4, bits],
+        [
+          4,
+          () => {
+            const ty = word();
+            put(ty, ty.bits / 8);
+          },
+        ],
+        [1, () => put(T.BOOL, 1)],
+        [1, claimed],
+        [1, words],
+        [
+          2,
+          () => {
+            const n = r.int(1, 3);
+            put(T.bytesOf(n), n);
+          },
+        ],
+        [
+          others.length > 0 ? 2 : 0,
+          () => {
+            const ty = r.one(others);
+            put(ty, ty.bytes ?? 0);
+          },
+        ],
+      ])();
+    const [order, size] = [r.one(["", "@endian(big)\n", "@endian(little)\n"]), r.chance(0.3) ? `@size(${at}B)\n` : ""];
+    const end: Node[] = [";"];
+    this.decl(`${size}${order}layout ${name}(${said.join(", ")})`, end);
+    const ty: T.Of<"record"> = { k: "record", name, ctor: name, fields, bytes: at };
+    this.open.push({ ty, end });
+    return ty;
+  }
+
+  /** A type of ids, with a constant for each that the program writes. */
+  private ids(): Ty {
+    const some = ["0", "1", "2", "9223372036854775808"].map((n) => {
+      const name = this.x.fresh("a");
+      this.decl(`const ${name}: Id[User] = Id(${n});`);
+      return name;
+    });
+    return T.idOf("User", some);
+  }
+
+  /** A name for a value that is worked out once. */
+  private constant(): void {
+    const { r, x } = this;
+    const [name, ty] = [x.fresh("a"), x.any()];
+    this.decl(
+      `const ${name}: ${ty.name} = `,
+      r.chance(0.5) ? T.literal(ty, r) : x.val(ty, { vars: [], deep: 2, may: NONE, it: false }),
+      ";",
+    );
+    this.world.consts.push({ name, ty });
+  }
+
+  /** Functions in the braces of a type, the first parameter of each a value of it. */
+  private members(ty: T.Of<"record">, end: Node[]): void {
+    const { r } = this;
+    const made = r.many(1, 2, () => this.made(this.x.fresh("o"), ty));
+    end.splice(0, 1, " {\n", list("decl", "\n", made), "\n}");
+  }
+
+  /** Functions that keep what they made, and one that calls it when everything it was made of is gone. */
+  private keepers(): void {
+    const { r, x } = this;
+    const [name, out, params] = [x.fresh("f"), x.fresh("v"), this.unlabelled()];
+    const scope: Scope = { vars: params, deep: 2, may: NONE, it: false };
+    const calls = r.many(1, 3, () => this.keeper()).map((call) => call(out, scope));
+    this.decl(
+      `fn ${name}(`,
+      written(params),
+      `) -> List[Text] = {\nvar ${out}: List[Text] = [];\n`,
+      list("stmt", "\n", calls),
+      `\nreturn ${out};\n}`,
+    );
+    this.world.fns.push({ name, params, result: T.listOf(T.TEXT), fails: false, reads: false });
+  }
+
+  /** What a layout is in memory and is again, whatever the bytes are. */
+  private stored(ty: T.Layout): void {
+    const { x } = this;
+    const [there, back, whole, bytes] = [x.fresh("f"), x.fresh("f"), { name: x.fresh("n"), ty }, { name: x.fresh("n"), ty: T.BYTES }];
+    const scope: Scope = { vars: [whole, bytes], deep: 2, may: NONE, it: false };
+    this.decl(`fn ${there}(`, written([whole]), `) -> Bytes = ${whole.name}.encode();`);
+    this.decl(
+      `fn ${back}(`,
+      written([whole, bytes]),
+      `) -> List[${ty.name}] = [`,
+      list(
+        "item",
+        ", ",
+        this.r.many(2, 4, () => [`(${ty.name}.decode(`, x.encoded(ty, scope), `) else ${whole.name})`]),
+      ),
+      "];",
+    );
+    this.world.fns.push(
+      { name: there, params: [whole], result: T.BYTES, fails: false, reads: false },
+      { name: back, params: [whole, bytes], result: T.listOf(ty), fails: false, reads: false },
+    );
+    this.decl(`law ${x.fresh("l")}(`, written([whole]), `) = ${ty.name}.decode(${whole.name}.encode()) == ${whole.name};`);
+  }
+
+  private unlabelled(): T.Field[] {
+    return this.params().map(({ name, ty }) => ({ name, ty }));
+  }
+
+  /**
+   * A function that makes others of its parameters, of what it binds and of what it loops over, and gives them back: in a
+   * list, an Option or a tuple, alone, or put together by a `fold`. What is given calls them and says each answer.
+   */
+  private keeper(): (out: string, s: Scope) => Node {
+    const { r, x } = this;
+    const [name, params, from, each, held] = [x.fresh("d"), this.unlabelled(), x.any(), x.any(), x.any()];
+    const to = r.chance(0.7) ? T.TEXT : x.any();
+    const [all, m, v, f, h] = [x.fresh("v"), x.fresh("m"), x.fresh("v"), x.fresh("h"), x.fresh("h")];
+    const outer: Scope = { vars: params, deep: 2, may: NONE, it: false };
+    const around: Scope = { ...outer, vars: [...params, { name: m, ty: each }] };
+    const bound = (s: Scope): Node => [`let ${v}: ${held.name} = `, x.val(held, s), "; "];
+    // One that says all it can see leaves nothing out that is no longer there.
+    const made = (s: Scope, first = ""): Node => {
+      const { vars } = s;
+      if (to.k === "Text") return [`${h} => "${first}${[...vars.map((y) => y.name), h].map((y) => `{${y}}`).join(" ")}"`];
+      return x.lambda([from], to, { ...s, deep: 3 }, false);
+    };
+    const inside: Scope = { ...outer, vars: [...params, { name: v, ty: held }] };
+    const both: Scope = { ...around, vars: [...around.vars, { name: v, ty: held }] };
+    const some = (): Node => [x.syn(T.listOf(each), { ...outer, deep: 1 }), ".take(3)"];
+    const one = arrow(from, to);
+    type Call = (kept: Node, told: Node) => Node;
+    const alone: Call = (kept, told) => [`let ${f} = `, kept, ";\n", told];
+    const [result, body, call] = r.one<() => [string, Node, Call]>([
+      () => [
+        `List[${one}]`,
+        [
+          `var ${all}: List[${one}] = [];\nfor ${m} in `,
+          some(),
+          " {\n",
+          bound(around),
+          `${all}.push(`,
+          made(both),
+          `);\n}\nreturn ${all};`,
+        ],
+        (kept, told) => [`for ${f} in `, kept, " { ", told, " }"],
+      ],
+      () => [
+        `List[${one}]`,
+        ["return ", some(), `.map(${m} => { `, bound(around), "return ", made(both), "; });"],
+        (kept, told) => [`for ${f} in `, kept, " { ", told, " }"],
+      ],
+      () => [
+        `Option[${one}]`,
+        [bound(outer), "return if ", x.val(T.BOOL, outer), " then Some(", made(inside), ") else none;"],
+        (kept, told) => ["match ", kept, ` { Some(${f}) => { `, told, " } none => {} }"],
+      ],
+      () => [
+        `(${one}, ${held.name})`,
+        [bound(outer), "return (", made(inside), `, ${v});`],
+        (kept, told) => ["match ", kept, ` { (${f}, _) => { `, told, " } }"],
+      ],
+      () => [one, [bound(outer), "return ", made(inside), ";"], alone],
+      () => {
+        const [g, y] = [x.fresh("h"), x.fresh("y")];
+        const next = to.k === "Text" ? [`${h} => "{${g}(${h})} {${m}} {${y}}"`] : [`${h} => ${g}(${h})`];
+        const step: Node = [`(${g}, ${m}) => { let ${y}: ${held.name} = `, x.val(held, around), "; return ", next, "; }"];
+        return [one, [bound(outer), "return ", some(), ".fold(", made(inside), ", ", step, ");"], alone];
+      },
+    ])();
+    this.decl(`fn ${name}(`, written(params), `) -> ${result} = {\n`, body, "\n}");
+    const got = x.fresh("v");
+    return (out, s) => {
+      const told: Node = [`let ${got} = ${f}(`, x.val(from, s), `);\n${out}.push("{${got}}");`];
+      return call([`${name}(`, x.args(params, (p) => x.val(p.ty, s)), ")"], told);
+    };
+  }
+
+  /** A function that gives one, which reads what the first was given. */
+  private maker(): void {
+    const { x } = this;
+    const [name, params, from, to] = [x.fresh("d"), this.params(), x.any(), x.any()];
+    const scope: Scope = { vars: params, deep: 3, may: NONE, it: false };
+    this.decl(`fn ${name}(`, written(params), `) -> ${arrow(from, to)} = `, x.lambda([from], to, scope, false), ";");
+    this.world.makers.push({ name, params, from, to });
+  }
+
+  private state(): void {
+    const { r, world } = this;
+    const moves = world.types.filter((t) => t.k === "record" && t.fields.some((f) => f.ty.k === "sum"));
+    const [name, ty] = [this.x.fresh("s"), moves.length > 0 && r.chance(0.3) ? r.one(moves) : this.x.any()];
+    this.decl(this.isPersonal && r.chance(0.7) ? "@pii\n" : "", `state ${name}: ${ty.name} = `, T.literal(ty, this.r), ";");
+    this.world.states.push({ name, ty });
+  }
+
+  private params(): T.Field[] {
+    const { r, x } = this;
+    return r.many(0, 3, (i): T.Field => {
+      const ty = x.any();
+      return { name: x.fresh("n"), ty, ...this.label(), ...(i > 0 && r.chance(0.2) ? { start: T.literal(ty, r, 1) } : {}) };
+    });
+  }
+
+  private fn(): void {
+    this.decl(this.made(this.x.fresh("f")));
+  }
+
+  /** A function, a member of `of` where that is given. */
+  private made(name: string, of?: T.Of<"record">): Node {
+    const { r, x } = this;
+    const params = [...(of === undefined ? [] : [{ name: x.fresh("n"), ty: of }]), ...this.params()];
+    const result = x.any();
+    const [reads, fails] = [r.chance(0.3), r.chance(0.3)];
+    const scope: Scope = { vars: params, deep: r.int(2, 4), may: { read: reads, write: false, fail: fails, emit: false }, it: false };
+    const body = r.weighted<() => Node>([
+      [4, () => [x.val(result, scope), ";"]],
+      [3, () => x.match(result, scope, (vars) => [x.val(result, { ...scope, vars: [...params, ...vars], deep: 1 }), ";"])],
+      [6, () => this.body.block(result, scope)],
+    ])();
+    const memo = !reads && params.length > 0 && r.chance(0.1) ? `@memo(size: ${r.one([1, 3, 100])})\n` : "";
+    const whole = of === undefined ? { name } : { name: `${of.name}.${name}`, of: of.name };
+    // Before anybody can call it: a contract that calls its own function has no end.
+    const contract = this.contract(params, result, reads);
+    this.world.fns.push({ ...whole, params, result, fails, reads });
+    return [contract, memo, `fn ${name}(`, written(params), `) -> ${result.name} = `, body];
+  }
+
+  /** Now and then what a declaration asks of its arguments and says of what it gives. One that is false stops the check. */
+  private contract(params: T.Field[], result?: Ty, reads = false): Node {
+    const { r, x, world } = this;
+    const claim = (vars: Var[]): Node => x.val(T.BOOL, { vars, deep: 2, may: { ...NONE, read: reads }, it: false });
+    const pre = params.length > 0 && r.chance(0.08) ? ["@pre(", claim(params), ")\n"] : "";
+    const before = reads && r.chance(0.5) ? world.states.map((s): Var => ({ name: `old(${s.name})`, ty: s.ty })) : [];
+    const after = [...params, ...before, ...(result === undefined ? [] : [{ name: "result", ty: result }])];
+    const post = after.length > 0 && r.chance(0.1) ? ["@post(", claim(after), ")\n"] : "";
+    return [pre, post];
+  }
+
+  /** Somebody outside, whom rules tell something and ask something, and the pretend that stands for them. */
+  private handler(): void {
+    const { r, x, world } = this;
+    const [name, pretend, room, kept] = [x.fresh("h"), x.fresh("K"), x.fresh("n"), x.fresh("n")];
+    const [what, ...more] = this.params();
+    const first = what ?? { name: x.fresh("n"), ty: x.any() };
+    const send: Fn = { name: `${name}.send`, params: [first, ...more], result: T.BOOL, fails: false, reads: true };
+    const asks = r.many(1, 2, (i): Fn => ({ name: `${name}.ask${i}`, params: this.params(), result: x.any(), fails: false, reads: true }));
+    const bare = (f: Fn): string => f.name.slice(name.length + 1);
+    this.decl(
+      `handler ${name} {\nrule send(`,
+      written(send.params),
+      ");\n",
+      asks.map((f): Node => [`fn ${bare(f)}(`, written(f.params), `) -> ${f.result.name};\n`]),
+      `test sent -> ${T.listOf(first.ty).name};\n}`,
+    );
+    const of = (f: Fn): string => `${f.name}(${f.params.map((p) => p.name).join(", ")})`;
+    const own: Var[] = [
+      { name: room, ty: T.INT },
+      { name: kept, ty: T.listOf(first.ty) },
+    ];
+    this.decl(
+      `handler ${pretend}(${room}: Int = ${r.int(-1, 3)}, ${kept}: mut ${T.listOf(first.ty).name} = []) = {\n`,
+      `${of(send)} -> ${kept}.${r.chance(0.7) ? "push(" : "insert(0, "}${first.name});\n`,
+      asks.map((f): Node => [`${of(f)} -> `, x.val(f.result, { vars: [...own, ...f.params], deep: 2, may: NONE, it: false }), ";\n"]),
+      `${name}.sent -> ${kept};\n}`,
+    );
+    const [keep, says] = [x.fresh("k"), x.fresh("n")];
+    this.decl(`rule ${keep}(${says}: Text) = {\n${LOG}.push(${says});\n}`);
+    world.sends.push(send);
+    world.fns.push(...asks);
+    this.outside = { pretend, heard: `${name}.sent`, keep };
+  }
+
+  /** A `fn` that calls itself a few times. */
+  private descent(): void {
+    const { x } = this;
+    const [name, n, acc, result] = [x.fresh("f"), x.fresh("n"), x.fresh("n"), x.any()];
+    const params: T.Field[] = [
+      // A collection that each step squares is soon more than there is room for.
+      { name: n, ty: T.rangeOf(0, T.inside(result).length > 0 ? 2 : 4) },
+      { name: acc, ty: result },
+    ];
+    const scope: Scope = { vars: params, deep: 2, may: NONE, it: false };
+    this.decl(
+      `fn ${name}(`,
+      written(params),
+      `) -> ${result.name} = if ${n} == 0 then ${acc} else ${name}(${n} - 1, ${acc}: `,
+      x.val(result, scope),
+      ");",
+    );
+    this.world.fns.push({ name, params, result, fails: false, reads: false });
+  }
+
+  /** A rule of its own kind: what stands above it, its parameters and what it may do. */
+  private ruled(notes: Node, params: T.Field[], may: May, result?: Ty): Fn {
+    const { r, x } = this;
+    const name = x.fresh("r");
+    const asked = { ...may, write: false, emit: false };
+    const scope: Scope = { vars: [...params], deep: 3, may, it: false };
+    let guard: Node = "";
+    if (r.chance(0.3)) {
+      const over = params.find((p) => ["Option", "sum", "record", "tuple"].includes(p.ty.k));
+      const p = over === undefined || r.chance(0.4) ? undefined : x.pattern(over.ty, 2);
+      if (over !== undefined && p !== undefined && !p.sure) {
+        guard = [`@guard(${over.name}.is(${p.text}) else Shut)\n`];
+        scope.vars.push(...p.vars);
+      } else guard = ["@guard(", x.val(T.BOOL, { ...scope, deep: 2, may: asked }), " else ", r.one(["Shut", "Held(4)"]), ")\n"];
+    }
+    const body = this.body.block(result, scope);
+    const access =
+      params.length > 0 && r.chance(0.12)
+        ? ["@access(", x.val(T.BOOL, { vars: [...params], deep: 2, may: asked, it: false }), r.one(["", " else Gone"]), ")\n"]
+        : "";
+    this.decl(
+      notes,
+      access,
+      this.contract(params, result, true),
+      guard,
+      `rule ${name}(`,
+      written(params),
+      ")",
+      result === undefined ? "" : ` -> ${result.name}`,
+      " = ",
+      body,
+    );
+    return { name, params, result: result ?? { k: "tuple", name: "()", items: [] }, fails: true, reads: true, emits: may.emit };
+  }
+
+  private rule(): void {
+    const { r, x } = this;
+    const params = this.params();
+    const key = params.find((p) => p.start === undefined && T.isKey(p.ty));
+    const once = key !== undefined && r.chance(0.1) ? `@idempotent(${key.name})\n` : "";
+    this.world.rules.push(this.ruled(once, params, { ...ALL, emit: this.world.events.length > 0 }, x.any()));
+  }
+
+  /** Now and then the legal moves of a field that some state holds: a rule makes them, or time does. */
+  private flow(): void {
+    const { r, x, world } = this;
+    const held = world.types.flatMap((h) =>
+      h.k === "record" && h.name === h.ctor && world.states.some((s) => s.ty.name.includes(h.name))
+        ? h.fields.flatMap((f) => (f.ty.k === "sum" ? [{ of: `${h.name}.${f.name}`, variants: f.ty.variants }] : []))
+        : [],
+    );
+    if (held.length === 0 || !r.chance(0.6)) return;
+    const { of, variants } = r.one(held);
+    const some = () => r.one(variants).name;
+    const edges = new Set(
+      r.many(
+        2,
+        6,
+        () =>
+          `@edge(${some()} -> ${some()}, ${r.chance(0.3) ? `after: ${r.one(["6s", "7s", "1min"])}` : `via: ${r.one(world.rules).name}`})`,
+      ),
+    );
+    this.decl([...edges].join("\n"), `\nflow ${x.fresh("L")}(at: ${of});`);
+  }
+
+  /** An event with a rule or two that listen to it. */
+  private event(): void {
+    const { r, x } = this;
+    const [name, params] = [x.fresh("e"), this.params().map(({ name, ty }) => ({ name, ty }))];
+    this.decl(`event ${name}(`, written(params), ");");
+    for (let i = r.int(1, 2); i > 0; i--) this.ruled(`@on(${name})\n`, params, { ...ALL, emit: false });
+    this.world.events.push({ name, params, result: T.BOOL, fails: false, reads: false });
+  }
+
+  /** A task: rules one after the other, each a commit of its own. */
+  private task(): void {
+    const { r, x, world } = this;
+    const [name, params] = [x.fresh("j"), this.params()];
+    const scope: Scope = { vars: [...params], deep: 1, may: NONE, it: false };
+    const steps = r.many(1, 4, (): Node => {
+      const f = r.one(world.rules);
+      const got = x.fresh("v");
+      const like = world.rules.filter((g) => g.result.name === f.result.name);
+      const [ty, call] = r.weighted<() => [Ty, Node]>([
+        [6, () => [f.result, x.call(f, scope)]],
+        [1, () => [f.result, ["race(", x.call(f, scope), ", ", x.call(r.one(like), scope), ")"]]],
+        [1, () => [f.result, ["(race(", x.call(f, scope), ", timeout(5s)) else ", T.literal(f.result, r, 1), ")"]]],
+        [
+          1,
+          () => {
+            const g = r.one(world.rules);
+            return [T.tupleOf([f.result, g.result]), ["all(", x.call(f, scope), ", ", x.call(g, scope), ")"]];
+          },
+        ],
+      ])();
+      scope.vars.push({ name: got, ty });
+      return [`let ${got} = `, call, ";"];
+    });
+    const again = r.chance(0.4)
+      ? `@assume("each try is one of its own")\n@retry(${r.int(1, 4)}, backoff: ${r.one(["2s", "exponential", "0s"])})\n`
+      : "";
+    this.decl(again, `task ${name}(`, written(params), ") = {\n", list("stmt", "\n", steps), "\n}");
+    this.tasks.push({ name, params, result: T.BOOL, fails: true, reads: true });
+  }
+
+  private literals(params: T.Field[]): Node {
+    return this.x.args(params, (p) => T.literal(p.ty, this.r));
+  }
+
+  /** A check of one `fn` or rule: called with drawn arguments, or with some that are written out. */
+  private probe(f: Fn, writes: boolean): void {
+    const { r, x } = this;
+    const note = x.fresh("k");
+    const params = f.params.map(({ ty, label = "" }): T.Field => ({ name: x.fresh("n"), ty, label }));
+    const names = params.map((p) => p.name);
+    const call: Node = [`${f.name}(`, T.args(f.params, names), ")"];
+    const catches = f.fails || writes || r.chance(0.3);
+    this.decl(
+      `rule ${note}(`,
+      written(params),
+      ") = {\nlet got = ",
+      catches ? ["try_call(", call, ")"] : call,
+      `;\n${LOG}.push("{got}");\n}`,
+    );
+    if (params.length > 0) this.decl(`test ${x.fresh("t")}(`, written(params), `) = {\n${note}(`, T.args(params, names), ");\n}");
+    if (params.length > 0 && r.chance(0.3)) this.often(note, params);
+    if (params.length > 0 && r.chance(0.2)) {
+      const says = T.args(params, names);
+      const row = (): Node => [
+        "(",
+        list(
+          "",
+          ", ",
+          params.map((p) => T.literal(p.ty, r)),
+          params.length,
+        ),
+        ") -> true",
+      ];
+      const asks = x.val(T.BOOL, { vars: params, deep: 2, may: { ...NONE, read: true }, it: false });
+      this.decl(
+        "@cases(",
+        list("row", ", ", r.many(1, 3, row), 1),
+        `)\ntest ${x.fresh("t")}(`,
+        written(params),
+        `) -> Bool = {\n${note}(`,
+        says,
+        ");\nreturn ",
+        asks,
+        ";\n}",
+      );
+    }
+    const test = x.fresh("t");
+    this.decl(
+      `test ${test} = {\n`,
+      list(
+        "stmt",
+        "\n",
+        r.many(
+          1,
+          3,
+          (): Node => [
+            `${note}(`,
+            T.args(
+              params,
+              params.map((p) => T.literal(p.ty, r)),
+            ),
+            ");",
+          ],
+        ),
+      ),
+      "\n}",
+    );
+    this.told.push(test);
+  }
+
+  /** The drawn call comes after many others: what is called often runs in another way, and some answers are remembered. */
+  private often(note: string, params: T.Field[]): void {
+    const { r, x, world } = this;
+    const again = params.map(({ ty, label = "" }): T.Field => ({ name: x.fresh("n"), ty, label }));
+    const between = r.chance(0.4) ? r.one(world.rules) : undefined;
+    this.decl(
+      `test ${x.fresh("t")}(`,
+      written(again),
+      `) = {\nfor ${x.fresh("i")} in 0..<${r.int(12, 16)} {\n${note}(`,
+      this.literals(params),
+      ");\n",
+      between === undefined ? "" : [`let ${x.fresh("g")} = try_call(${between.name}(`, this.literals(between.params), "));\n"],
+      `}\n${note}(`,
+      T.args(
+        params,
+        again.map((p) => p.name),
+      ),
+      ");\n}",
+    );
+  }
+
+  /** A run of several rules, one after the other, with time and faults between them. */
+  private story(): void {
+    const { r, x, world } = this;
+    const steps = r.many(2, 6, (): Node => {
+      const call = (): Node => {
+        const f = r.one(world.rules);
+        return [`let ${x.fresh("g")} = try_call(${f.name}(`, this.literals(f.params), "));"];
+      };
+      const choices: [number, () => Node][] = [[6, call]];
+      if (world.clock) {
+        choices.push([3, () => `clock.advance(${r.one(["7s", "6s", "1min", "1ns"])});`]);
+        choices.push([1, () => `random.seed(${r.int(-3, 99)});`]);
+      }
+      if (r.chance(0.1)) choices.push([1, () => r.one([`store.conflict(${r.int(1, 5)});`, "crash();"])]);
+      if (this.tasks.length > 0) {
+        const t = r.one(this.tasks);
+        choices.push([3, () => [`${t.name}.start(`, this.literals(t.params), ");"]]);
+        choices.push([1, () => "tasks.drain();"]);
+      }
+      return r.weighted(choices)();
+    });
+    const outside = this.outside;
+    if (outside !== undefined) steps.push(`${outside.keep}("{${outside.heard}}");`);
+    const state = r.one(world.states);
+    const given = r.chance(0.3)
+      ? `@given(${r.one(this.told)})\n`
+      : outside !== undefined && r.chance(0.4)
+        ? `@given(${outside.pretend}(${r.int(-3, 9)}))\n`
+        : r.chance(0.2)
+          ? [`@given(${state.name} -> `, T.literal(state.ty, r), ")\n"]
+          : "";
+    const name = x.fresh("t");
+    this.decl(given, `test ${name} = {\n`, list("stmt", "\n", steps), "\n}");
+    this.told.push(name);
+  }
+
+  /** A claim about values, or about the traces of some rules. */
+  private law(): void {
+    const { r, x, world } = this;
+    const drawn = this.params();
+    const [name, params] = [x.fresh("l"), drawn.map(({ name, ty }) => ({ name, ty }))];
+    // `it`: whether that name is taken already.
+    const claim = (vars: Var[], it = false): Node => {
+      const [a, b] = [0, 0].map(() => x.val(T.BOOL, { vars: [...params, ...vars], deep: 3, may: NONE, it }));
+      return [a ?? "", r.one([" or ", " implies "]), b ?? ""];
+    };
+    if (r.chance(0.3)) {
+      this.decl(`law ${name}(`, written(params), ") =\n  ", claim([]), ";");
+      return;
+    }
+    const calls = [...world.rules, ...this.timers];
+    if (calls.length === 0) return;
+    const traced = [...new Set(r.many(1, 3, () => r.one(calls).name))];
+    if (r.chance(0.15)) {
+      const two = `(a: Trace[${traced.join(" | ")}], b: Trace[${traced.join(" | ")}]`;
+      const ends = (w: string): Var[] => [
+        ...world.states.map((s) => ({ name: `${w}.states.last.${s.name}`, ty: s.ty })),
+        { name: `${w}.steps.size`, ty: T.INT },
+        { name: `(${w}.steps.map(z => z.reply) == ${w === "a" ? "b" : "a"}.steps.map(z => z.reply))`, ty: T.BOOL },
+      ];
+      this.decl(`law ${name}${two}`, params.length > 0 ? ", " : "", written(params), ") =\n  ", claim([...ends("a"), ...ends("b")]), ";");
+      return;
+    }
+    const state = r.one(world.states);
+    const given = r.chance(0.8)
+      ? ""
+      : r.chance(0.5)
+        ? `@given(${r.one(this.told)})\n`
+        : [`@given(${state.name} -> `, T.literal(state.ty, r), ")\n"];
+    const head = [given, `law ${name}(t: Trace[${traced.join(" | ")}]`, params.length > 0 ? ", " : "", written(params), ") =\n  "];
+    const of = (w: string): Var[] => world.states.map((s) => ({ name: `${w}.${s.name}`, ty: s.ty }));
+    if (r.chance(0.15)) {
+      const comes = r.one(["t.eventually(", "t.within(6s, ", "t.within(0s, "]);
+      const then = r.chance(0.5) ? "it" : "z";
+      this.decl(head, "t.states.all(w => ", comes, then === "z" ? "z => " : "", claim([...of("w"), ...of(then)], true), "));");
+      return;
+    }
+    this.decl(
+      head,
+      r.chance(0.5)
+        ? ["t.states.all(w => ", claim(of("w")), ");"]
+        : ["t.steps.all(s => ", claim([...of("s.before"), ...of("s.after"), { name: "s.reply.is(Ok(_))", ty: T.BOOL }]), ");"],
+    );
+  }
+}
+
+/** Program `index` of a seed. */
+export const program = (seed: number, index: number): Node => new Program(new Rng(seed, index)).make();

@@ -2,6 +2,8 @@
 #include "raft/wire.hpp"
 
 #include "program/machine.hpp"
+#include "rt/bytes.hpp"
+#include "rt/word.hpp"
 
 namespace slg_program::raft::wire {
 
@@ -143,10 +145,13 @@ slg_program::raft::model::Entry entry_of(const rt::Text& word) {
 // every target counts exactly this far, and no cluster lives to see a term of more digits
 // fn raft.wire.number_of (raft/wire.slg:103)
 rt::Int number_of(const rt::Text& t) {
-  if (rt::size(t) > 30_i || !rt::all(rt::bytes(t), [&](rt::Int it) { return 48_i <= it && it <= 57_i; })) {
+  if (rt::size(t) > 30_i ||
+      !rt::all(rt::map(rt::list(rt::to_bytes(t)), [](rt::Int n) { return rt::to_word<std::uint8_t>(n); }),
+               [&](std::uint8_t it) { return std::uint8_t{48} <= it && it <= std::uint8_t{57}; })) {
     rt::fail("NotAMessage");
   }
-  return rt::fold(rt::bytes(t), 0_i, [&](rt::Int n, rt::Int digit) { return n * 10_i + digit - 48_i; });
+  return rt::fold(rt::map(rt::list(rt::to_bytes(t)), [](rt::Int n) { return rt::to_word<std::uint8_t>(n); }), 0_i,
+                  [&](rt::Int n, std::uint8_t digit) { return n * 10_i + rt::Int{digit} - 48_i; });
 }
 
 // fn raft.wire.server_of (raft/wire.slg:109)

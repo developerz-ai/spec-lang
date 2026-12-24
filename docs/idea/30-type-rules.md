@@ -101,9 +101,14 @@ T-Member  x ⇒ T , T.f takes a T first                  ⊢ x.f(e...) ⇒ T.f(x
           that parameter is mut: x is a place, and the call a statement                E-PLACE-ASSIGN
 T-Index   m ⇒ Map[K, V] ,  k ⇐ K
           Φ ⊨ k in m is an obligation of code INFO only: if open, F += Missing     ⊢ m[k] ⇒ V
-T-Else    e ⇒ T ! F , F ≠ ∅ ,  d ⇐ T (or d = fail E)  ⊢ e else d ⇒ T ! F_d (plus E): d handles every failure of e
-          e ⇒ Option[T] ! ∅ ,  d as above             ⊢ e else d ⇒ T ! F_d (plus E): d stands in for none
-          any other e with F = ∅ needs no `else`                              W-LINT-DEAD-ELSE
+T-Else    d ⇐ T (or d = fail E) in each row ; e an item is m[k], or a member that fails with Missing: first, min(f)
+          e ⇒ T ! F , T no Option, or e an item       ⊢ e else d ⇒ T ! F_d (plus E): d handles every failure of e
+          e ⇒ Option[T] ! F , e no item               ⊢ e else d ⇒ T ! F_d (plus E): d stands in for none as well
+          e ⇒ Option[T] ! ∅ , e no item , d ⇐ Option[T]
+                                                      ⊢ e else d ⇒ Option[T] ! F_d: the first that is there
+          the last row with F ≠ ∅ : two readings remain                                      E-OPEN
+          the last row with `none` for d : both readings are one              ⊢ e else none ⇒ Option[T]: `none` for every failure
+          an e with F = ∅ that is no Option, or has `none` for d, needs no `else`       W-LINT-DEAD-ELSE
           d is an operator's expression without brackets: two readings remain                 E-OPEN
 T-Eq      a ⇒ S , b ⇒ T , base(S) = base(T)           ⊢ a == b ⇒ Bool          else E-TYPE-MISMATCH
 T-Chain   a op b op' c  is  a op b and b op' c , b once ; all of == < <= , or all of == > >=       else E-OPEN
@@ -120,7 +125,7 @@ T-Lam     checked against (x: S) -> R ;  `it` is the one parameter of an unneste
 T-Apply   e ⇒ (x: S) -> R ,  a ⇐ S                     ⊢ e(a) ⇒ R : e runs before a. Any other e is no function: E-TYPE-MISMATCH
 ```
 
-A join needs equal bases and keeps only claims both sides carry. Generic parameters are instantiated by first-order unification of argument types, left to right. A parameter that appears only in the result must be written (`parse[Select](raw)`), else `E-TYPE-AMBIG`. With no overloading and no implicit conversion, synthesis is unique.
+A join needs equal bases and keeps only claims both sides carry. Generic parameters are instantiated by first-order unification of argument types, left to right; those of a record or a variant first by what its place says of them, so `[1, 2]` in a `Box[Array[Int, 2]]` is an array. A parameter that appears only in the result must be written (`parse[Select](raw)`), else `E-TYPE-AMBIG`. With no overloading and no implicit conversion, synthesis is unique.
 
 ```text
 St-Let      e ⇒ T                         Γ' = Γ, x : T @ val          x already in Γ: E-NAME-SHADOW

@@ -57,6 +57,16 @@ impl Lowerer {
         {
             return Ok(ty);
         }
+        if let AK::Name(_) = &e.kind
+            && self.is_type(m, e)
+        {
+            return self.whole_ty(m, e);
+        }
+        if let AK::Index(base, args) = &e.kind
+            && self.is_type(m, base)
+        {
+            return self.applied_ty(m, e, base, args);
+        }
         match &e.kind {
             AK::Name(n) => match n.as_str() {
                 "Int" => Ok(Ty::Int),
@@ -72,7 +82,7 @@ impl Lowerer {
                 "an `Int` counts and has no unit: a quantity is a `Float`",
             )
             .with_edit(base.span, "Float")),
-            AK::Index(base, args) if base.as_name() == Some(REPLICATED) && !self.is_declared(m, base) => {
+            AK::Index(base, args) if base.as_name() == Some(REPLICATED) && !self.is_type(m, base) => {
                 let d = reserved(e.span, "a state with copies in several places", "in 1.0 a state is one place");
                 Err(match args.as_slice() {
                     [of, ..] => d.with_edit(e.span, self.prog.snippet(of.value.span)),
@@ -96,34 +106,20 @@ impl Lowerer {
                     }
                     return Ok(Ty::Trace(set));
                 }
-                if name == "Id" && !self.is_declared(m, base) {
+                if name == "Id" {
                     let [ast::Arg { name: None, value, .. }] = args.as_slice() else {
                         return Err(IrError::error("E-TYPE-ARITY", e.span, "`Id[...]` takes what it is an id of"));
                     };
                     return Ok(Ty::Id(self.brand(m, value)?));
                 }
-                if let Some(n) = args.iter().find_map(|a| a.name.as_ref()) {
-                    let what = format!("the arguments of `{name}` have no names: `{name}[...]` takes them by position");
-                    return Err(IrError::error("E-TYPE-ARITY", n.span, what));
-                }
+                by_position(name, args)?;
                 match name {
                     "Array" => return self.array_ty(m, e, args),
                     "Atomic" => return self.atomic_ty(m, e, args),
                     _ => {}
                 }
                 if CoreHead::named(name).is_none() && name != "Option" {
-                    return match self.named_ty(m, base)? {
-                        // A name for the type before it, an alias, takes arguments like any other.
-                        Ty::Named(t, _) => {
-                            let generics = self.prog.ty(t).generics.clone();
-                            Ok(Ty::Named(t, self.type_args(m, &generics, args, base, e.span)?))
-                        }
-                        _ => {
-                            let what = format!("`{name}` takes no type arguments");
-                            Err(IrError::error("E-TYPE-ARITY", e.span, what)
-                                .with_edit(e.span, self.prog.snippet(base.span)))
-                        }
-                    };
+                    return self.applied_ty(m, e, base, args);
                 }
                 let mut tys = Vec::new();
                 for a in args {
@@ -442,9 +438,27 @@ impl Lowerer {
         }
     }
 
-    /// The type called `e`, which takes no type arguments.
-    pub(super) fn is_declared(&self, m: ModuleId, e: &ast::Expr) -> bool {
-        self.binding_of(&Cx::new(m, BodyKind::Value), e).is_some()
+    /// `Page[Int]`, of a type of the program.
+    fn applied_ty(&mut self, m: ModuleId, e: &ast::Expr, base: &ast::Expr, args: &[ast::Arg]) -> R<Ty> {
+        by_position(base.as_name().unwrap_or(""), args)?;
+        match self.named_ty(m, base)? {
+            // A name for the type before it, an alias, takes arguments like any other.
+            Ty::Named(t, _) => {
+                let generics = self.prog.ty(t).generics.clone();
+                Ok(Ty::Named(t, self.type_args(m, &generics, args, base, e.span)?))
+            }
+            _ => {
+                let name = self.prog.snippet(base.span);
+                let d = IrError::error("E-TYPE-ARITY", e.span, format!("`{name}` takes no type arguments"));
+                Err(d.with_edit(e.span, name))
+            }
+        }
+    }
+
+    /// Whether `e` names a type of the program, which goes before one of the language: no core name is reserved.
+    pub(super) fn is_type(&self, m: ModuleId, e: &ast::Expr) -> bool {
+        let named = self.binding_of(&Cx::new(m, BodyKind::Value), e);
+        matches!(named, Some(Ok(Binding::Decl(DeclRef::Type(_)))))
     }
 
     /// What `Id[..]` is an id of: a type parameter, a declared type, or a name that no type has.
@@ -466,6 +480,7 @@ impl Lowerer {
         }
     }
 
+    /// The type called `e`, which takes no type arguments.
     fn whole_ty(&mut self, m: ModuleId, e: &ast::Expr) -> R<Ty> {
         let ty = self.named_ty(m, e)?;
         if let Ty::Named(t, _) = &ty {
@@ -477,27 +492,27 @@ impl Lowerer {
     /// The type called `e`, without type arguments.
     fn named_ty(&mut self, m: ModuleId, e: &ast::Expr) -> R<Ty> {
         let cx = Cx::new(m, BodyKind::Value);
-        match self.binding_of(&cx, e) {
-            Some(Ok(Binding::Decl(DeclRef::Type(t)))) => Ok(Ty::Named(t, Vec::new())),
-            Some(Ok(_)) => {
+        let bound = match self.binding_of(&cx, e) {
+            Some(Ok(Binding::Decl(DeclRef::Type(t)))) => return Ok(Ty::Named(t, Vec::new())),
+            Some(Err(d)) => return Err(d),
+            other => other.is_some(),
+        };
+        match e.as_name() {
+            // A variant or a constant of the name is no type, so it does not hide this one.
+            Some("Time") => Ok(Ty::Time),
+            Some("Float") => Ok(Ty::Float),
+            Some("Bytes") => Ok(Ty::Bytes),
+            Some("Token") => Ok(Ty::Token),
+            Some("Date") => Ok(Ty::Date),
+            Some("Url") => Ok(Ty::Url),
+            Some("Regex") => Ok(Ty::Regex),
+            Some("Decimal") => Ok(Ty::Decimal(Scale::Exact)),
+            Some(n) if let Some(word) = Word::named(n) => Ok(Ty::Word(word)),
+            _ if bound => {
                 Err(IrError::error("E-NAME-KIND", e.span, format!("`{}` is not a type", self.prog.snippet(e.span))))
             }
-            Some(Err(d)) => Err(d),
-            None => match e.as_name() {
-                Some("Time") => Ok(Ty::Time),
-                Some("Float") => Ok(Ty::Float),
-                Some("Bytes") => Ok(Ty::Bytes),
-                Some("Token") => Ok(Ty::Token),
-                Some("Date") => Ok(Ty::Date),
-                Some("Url") => Ok(Ty::Url),
-                Some("Regex") => Ok(Ty::Regex),
-                Some("Decimal") => Ok(Ty::Decimal(Scale::Exact)),
-                Some(n) if let Some(word) = Word::named(n) => Ok(Ty::Word(word)),
-                Some(n) => {
-                    Err(self.without_arguments(m, n, e.span).unwrap_or_else(|| self.unknown_name(&cx, n, e.span)))
-                }
-                None => Err(self.no_type(e)),
-            },
+            Some(n) => Err(self.without_arguments(m, n, e.span).unwrap_or_else(|| self.unknown_name(&cx, n, e.span))),
+            None => Err(self.no_type(e)),
         }
     }
 }
@@ -527,6 +542,13 @@ impl Lowerer {
             _ => return None,
         })
     }
+}
+
+/// No argument of a type has a name.
+fn by_position(name: &str, args: &[ast::Arg]) -> R<()> {
+    let Some(n) = args.iter().find_map(|a| a.name.as_ref()) else { return Ok(()) };
+    let what = format!("the arguments of `{name}` have no names: `{name}[...]` takes them by position");
+    Err(IrError::error("E-TYPE-ARITY", n.span, what))
 }
 
 fn is_built_in(name: &str) -> bool {

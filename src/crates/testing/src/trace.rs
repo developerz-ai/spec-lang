@@ -284,11 +284,12 @@ impl TraceRun {
     /// [`Self::step`] with `next`. What it draws on its way comes from `rng`, which goes on after it.
     fn draw(&mut self, ctx: &Ctx<'_>, it: &mut Interp<'_>, next: Next, rng: &mut Rng) -> Result<bool, Diag> {
         let registers = registers(ctx, it, rng, &next)?;
-        let done = self.step(ctx, it, Choice { registers, next, order: rng.state() })?;
+        let done = self.step(ctx, it, Choice { registers, next, order: rng.state() });
+        // What a step that stops has drawn is drawn: the law's other parameters come after it.
         if let Picks::Drawn(after) = std::mem::take(&mut it.machine.picks) {
             *rng = after;
         }
-        Ok(done)
+        done
     }
 
     /// [`Self::draw`]. `false`: the trace ends there, since that is not possible or stopped on the way.

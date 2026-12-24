@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Programs nobody would write, asked of the engine, the LIR and every printer. `src/bin/hunt --help`.
+exec bun "$(dirname "$0")/../../scripts/hunt/run.ts" "$@"

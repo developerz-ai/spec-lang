@@ -2,6 +2,8 @@
 #include "sheet/cell.hpp"
 
 #include "program/machine.hpp"
+#include "rt/bytes.hpp"
+#include "rt/word.hpp"
 #include "sheet/number.hpp"
 
 namespace slg_program::sheet::cell {
@@ -74,17 +76,19 @@ rt::Text letters(slg_program::sheet::cell::ColNo col) {
 // fn sheet.cell.col_named (sheet/cell.slg:32)
 rt::Option<slg_program::sheet::cell::ColNo> col_named(const rt::Text& typed) {
   const auto result = [&]() -> rt::Option<rt::Int> {
-    const auto codes = rt::bytes(rt::lower(typed));
+    const auto codes =
+        rt::map(rt::list(rt::to_bytes(rt::lower(typed))), [](rt::Int n) { return rt::to_word<std::uint8_t>(n); });
     if (!([&]() -> bool {
       const auto right = rt::size(typed);
       if (!(1_i <= right)) return false;
       const auto right_2 = 2_i;
       if (!(right <= right_2)) return false;
       return true;
-    }() && rt::all(codes, [&](rt::Int it) { return 97_i <= it && it <= 122_i; }))) {
+    }() && rt::all(codes, [&](std::uint8_t it) { return std::uint8_t{97} <= it && it <= std::uint8_t{122}; }))) {
       return rt::Option<rt::Int>{};
     }
-    return rt::some(rt::fold(codes, 0_i, [&](rt::Int n, rt::Int code) { return n * 26_i + code - 96_i; }));
+    return rt::some(
+        rt::fold(codes, 0_i, [&](rt::Int n, std::uint8_t code) { return n * 26_i + rt::Int{code} - 96_i; }));
   }();
   rt::claim((!result.has_value() || slg_program::sheet::cell::valid_col_no((*result))), "the result");
   return result;
@@ -93,18 +97,18 @@ rt::Option<slg_program::sheet::cell::ColNo> col_named(const rt::Text& typed) {
 // fn sheet.cell.row_named (sheet/cell.slg:47)
 rt::Option<slg_program::sheet::cell::RowNo> row_named(const rt::Text& typed) {
   const auto result = [&]() -> rt::Option<rt::Int> {
-    const auto codes = rt::bytes(typed);
+    const auto codes = rt::map(rt::list(rt::to_bytes(typed)), [](rt::Int n) { return rt::to_word<std::uint8_t>(n); });
     if (!([&]() -> bool {
       const auto right = rt::size(typed);
       if (!(1_i <= right)) return false;
       const auto right_2 = 5_i;
       if (!(right <= right_2)) return false;
       return true;
-    }() && rt::all(codes, [&](rt::Int it) { return 48_i <= it && it <= 57_i; })) ||
+    }() && rt::all(codes, [&](std::uint8_t it) { return std::uint8_t{48} <= it && it <= std::uint8_t{57}; })) ||
         rt::starts_with(typed, "0"s)) {
       return rt::Option<rt::Int>{};
     }
-    const auto no = rt::fold(codes, 0_i, [&](rt::Int n, rt::Int code) { return n * 10_i + code - 48_i; });
+    const auto no = rt::fold(codes, 0_i, [&](rt::Int n, std::uint8_t code) { return n * 10_i + rt::Int{code} - 48_i; });
     return no > slg_program::sheet::cell::last_row ? rt::Option<rt::Int>{} : rt::some(no);
   }();
   rt::claim((!result.has_value() || slg_program::sheet::cell::valid_row_no((*result))), "the result");
@@ -121,7 +125,8 @@ rt::Text name(const slg_program::sheet::cell::Cell& at) {
 // fn sheet.cell.named (sheet/cell.slg:67)
 rt::Option<slg_program::sheet::cell::Cell> named(const rt::Text& typed) {
   const auto split = rt::unwrap_or([&] {
-    return rt::position(rt::bytes(typed), [&](rt::Int it) { return 48_i <= it && it <= 57_i; });
+    return rt::position(rt::map(rt::list(rt::to_bytes(typed)), [](rt::Int n) { return rt::to_word<std::uint8_t>(n); }),
+                        [&](std::uint8_t it) { return std::uint8_t{48} <= it && it <= std::uint8_t{57}; });
   }, [&] { return rt::size(typed); });
   return [&]() -> rt::Option<slg_program::sheet::cell::Cell> {
     const auto subject = std::tuple<rt::Option<rt::Int>, rt::Option<rt::Int>>{

@@ -1,0 +1,25 @@
+// laws-of-a-hundred-beats pins: in a trace one advance of the clock is over after a hundred things that fell due, and the
+// clock stays at the last of them, also when nothing more was due. 700s are a hundred beats, and a trace takes the times
+// that a program names. In a test it goes as far as it is told.
+
+state beats: Int = 0;
+
+const PULSE: Time = 7s;
+
+@on(every(PULSE))
+rule beat() -> Int = {
+  beats = beats + 1;
+  return beats;
+}
+
+fn is_late(t: Time) -> Bool = t >= 700s;
+
+test a_hundred_and_more = {
+  clock.advance(700s);
+  assert beats == 100 and is_late(clock.now);
+  clock.advance(1h);
+  assert beats == 614;
+}
+
+law on_the_beat(t: Trace[beat]) =
+  t.steps.all(s => s.at.div(PULSE, floor) * PULSE == s.at and is_late(s.at) == (s.at > 693s));

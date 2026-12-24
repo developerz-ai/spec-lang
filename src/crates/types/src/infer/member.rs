@@ -177,10 +177,6 @@ impl<'p> Body<'_, 'p> {
             let d = if bare { d.with_edit(call, format!(".{name}()")) } else { d };
             return Some((Member::Core(head), self.wrong(d)));
         }
-        // The numbers, until every program that reads them says `.bytes.list`.
-        if (head, name) == (CoreHead::Text, "bytes") {
-            return Some((Member::Core(head), Type::list(Type::int())));
-        }
         Some((Member::Core(head), erase(self.p, &sig.result, &arguments(t))))
     }
 
@@ -269,20 +265,29 @@ impl<'p> Body<'_, 'p> {
         }
     }
 
+    /// Whether `recv.name` is something without parentheses: a field, or a state of a world, also where the world stands
+    /// for its only one.
+    fn is_read(&self, recv: &Expr, t: &Type, name: &str) -> bool {
+        self.it.typed.only_state.get(recv.id).is_some_and(|s| self.p.state(*s).info.name == *name)
+            || crate::offer::members_of(self.p, t).iter().any(|o| o.name == name && !o.form.starts_with('('))
+    }
+
     /// A call of what `t` does not have, or has in another form.
     #[inline(never)]
     fn no_method(&mut self, e: &'p Expr, recv: &'p Expr, name: &'p str, args: &'p [Arg], t: Type) -> Type {
         args.iter().for_each(|a| self.blind(&a.value));
-        let Some((_, sig)) = self.row(&t, name) else {
-            return match &t {
-                Type::Never | Type::Error => t,
-                Type::Var(_) => self.ambiguous(recv.span, format!("`.{name}(..)`")),
-                _ => self.no_member(e, recv, &t, name),
-            };
-        };
-        if sig.kind == OpKind::Rule {
-            let text = format!("`{name}` changes a place and returns nothing: use it as a statement");
-            return self.wrong(Diag::error("E-PLACE-ASSIGN", e.span, text));
+        match self.row(&t, name) {
+            Some((_, sig)) if sig.kind == OpKind::Rule => {
+                let text = format!("`{name}` changes a place and returns nothing: use it as a statement");
+                return self.wrong(Diag::error("E-PLACE-ASSIGN", e.span, text));
+            }
+            Some(_) => {}
+            None => match &t {
+                Type::Never | Type::Error => return t,
+                Type::Var(_) => return self.ambiguous(recv.span, format!("`.{name}(..)`")),
+                _ if self.is_read(recv, &t, name) => {}
+                _ => return self.no_member(e, recv, &t, name),
+            },
         }
         let call = Span { lo: recv.span.hi, ..e.span };
         let d = Diag::error("E-TYPE-MISMATCH", call, format!("`{name}` is read without parentheses: `x.{name}`"));

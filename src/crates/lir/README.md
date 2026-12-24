@@ -178,33 +178,33 @@ Where one that gives an `Int` stands at a `Word`, a result outside of the word s
 | `int.mul` | `(Int, Int) -> Int` | exact product; stops E-RUNTIME on overflow |
 | `int.neg` | `(Int) -> Int` | negation; stops E-RUNTIME on overflow |
 | `int.mod` | `(Int, Int) -> Int` | floored modulo: the result has the sign of the divisor (`-1 mod 4 == 3`, `1 mod -4 == -3`); divisor 0 fails DivByZero |
-| `int.pow` | `(Int, Int) -> Int` | exact power; a negative exponent stops E-TYPE-MISMATCH; overflow stops E-RUNTIME |
+| `int.pow` | `(Int, Int) -> Int` | exact power; a negative exponent stops E-CLAIM; overflow stops E-RUNTIME |
 | `int.div` | `(Int, Int) -> Int` | always stops E-OPEN: `/` on Int is an open choice (write `a.div(b, floor)`) |
-| `int.band` | `(Int, Int) -> Int` | bitwise and; a negative operand stops E-TYPE-MISMATCH |
-| `int.bor` | `(Int, Int) -> Int` | bitwise or; a negative operand stops E-TYPE-MISMATCH |
-| `int.bxor` | `(Int, Int) -> Int` | bitwise xor; a negative operand stops E-TYPE-MISMATCH |
-| `int.shl` | `(Int, Int) -> Int` | a * 2^b; a negative operand stops E-TYPE-MISMATCH; overflow stops E-RUNTIME |
-| `int.shr` | `(Int, Int) -> Int` | floor(a / 2^b), 0 when b >= 128; a negative operand stops E-TYPE-MISMATCH |
+| `int.band` | `(Int, Int) -> Int` | bitwise and; a negative operand stops E-CLAIM |
+| `int.bor` | `(Int, Int) -> Int` | bitwise or; a negative operand stops E-CLAIM |
+| `int.bxor` | `(Int, Int) -> Int` | bitwise xor; a negative operand stops E-CLAIM |
+| `int.shl` | `(Int, Int) -> Int` | a * 2^b; a negative operand stops E-CLAIM; overflow stops E-RUNTIME |
+| `int.shr` | `(Int, Int) -> Int` | floor(a / 2^b), 0 when b >= 128; a negative operand stops E-CLAIM |
 | `int.lt` | `(Int, Int) -> Bool` | a < b |
 | `int.le` | `(Int, Int) -> Bool` | a <= b |
 | `int.gt` | `(Int, Int) -> Bool` | a > b |
 | `int.ge` | `(Int, Int) -> Bool` | a >= b |
-| `int.abs` | `(Int) -> Int` | absolute value; stops E-TYPE-MISMATCH when it does not fit |
+| `int.abs` | `(Int) -> Int` | absolute value; stops E-RUNTIME when it does not fit |
 | `int.min` | `(Int, Int) -> Int` | the smaller |
 | `int.max` | `(Int, Int) -> Int` | the larger |
-| `int.clamp` | `(Int, lo: Int, hi: Int) -> Int` | the value pulled into lo..=hi; lo > hi stops E-TYPE-MISMATCH |
+| `int.clamp` | `(Int, lo: Int, hi: Int) -> Int` | the value pulled into lo..=hi; lo > hi stops E-CLAIM |
 | `text.lt` | `(Text, Text) -> Bool` | code point order; a prefix comes first |
 | `text.le` | `(Text, Text) -> Bool` | code point order |
 | `text.gt` | `(Text, Text) -> Bool` | code point order |
 | `text.ge` | `(Text, Text) -> Bool` | code point order |
 | `text.size` | `(Text) -> Int` | number of code points |
-| `text.bytes` | `(Text) -> List[Int]` | the UTF-8 bytes, each 0..=255 |
+| `text.bytes` | `(Text) -> Bytes` | its UTF-8 |
 | `text.trim` | `(Text) -> Text` | removes Unicode White_Space (25 code points; not U+200B, U+FEFF, U+180E) from both ends |
 | `text.lower` | `(Text) -> Text` | full Unicode lowercase mapping, no locale |
 | `text.starts_with` | `(Text, Text) -> Bool` | prefix test |
 | `text.contains` | `(Text, Text) -> Bool` | substring test (also `x in t`) |
-| `text.split` | `(Text, sep: Text) -> List[Text]` | pieces between separators, empty ones kept; an empty separator stops E-TYPE-ARITY |
-| `text.replace` | `(Text, old: Text, new: Text) -> Text` | every non-overlapping match, left to right; an empty `old` stops E-TYPE-ARITY |
+| `text.split` | `(Text, sep: Text) -> List[Text]` | pieces between separators, empty ones kept; an empty separator stops E-CLAIM |
+| `text.replace` | `(Text, old: Text, new: Text) -> Text` | every non-overlapping match, left to right; an empty `old` stops E-CLAIM |
 | `text.take` | `(Text, Int) -> Text` | the first n code points (a negative n is 0) |
 | `text.drop` | `(Text, Int) -> Text` | all but the first n code points (a negative n is 0) |
 | `list.size` | `(List[T]) -> Int` | number of items |
@@ -231,8 +231,8 @@ Where one that gives an `Int` stands at a `Word`, a result outside of the word s
 | `list.sort` | `(List[T], desc: Bool) -> List[T]` | stable sort by the value order; desc reverses the order, not the ties |
 | `list.sort_by` | `(List[T], T -> K, desc: Bool) -> List[T]` | stable sort by the key's value order; desc reverses the order, not the ties |
 | `list.reversed` | `(List[T]) -> List[T]` | the items in reverse order |
-| `list.take` | `(List[T], Int) -> List[T]` | the first n items (all when fewer); a negative n stops E-TYPE-ARITY |
-| `list.drop` | `(List[T], Int) -> List[T]` | all but the first n items; a negative n stops E-TYPE-ARITY |
+| `list.take` | `(List[T], Int) -> List[T]` | the first n items (all when fewer); a negative n stops E-CLAIM |
+| `list.drop` | `(List[T], Int) -> List[T]` | all but the first n items; a negative n stops E-CLAIM |
 | `list.zip` | `(List[T], List[U]) -> List[(T, U)]` | pairs by position; unequal sizes fail Uneven |
 | `list.group_by` | `(List[T], T -> K) -> Map[K, List[T]]` | items by key, order kept inside a group |
 | `list.join` | `(List[Text], Text) -> Text` | the texts with the separator between |
@@ -256,6 +256,7 @@ Where one that gives an `Int` stands at a `Word`, a result outside of the word s
 | `map.index` | `(Map[K, V], K) -> V` | `m[k]`: the value at k; absent fails Missing |
 | `map.has` | `(Map[K, V], K) -> Bool` | `k in m`: k is a key |
 | `map.remove` | `(Map[K, V], K) -> Map[K, V]` | the map without k; absent: unchanged |
+| `range.size` | `(Range) -> Int` | how many numbers there are from lo to hi (before hi, for lo..<hi); 0 when hi comes first; overflow stops E-RUNTIME |
 | `range.list` | `(Range) -> List[Int]` | the numbers lo..=hi (or lo..<hi) ascending; a last number more than ten million above the first stops E-RUNTIME |
 | `range.has` | `(Range, Int) -> Bool` | `x in lo..=hi` |
 | `trace.steps` | `(Trace[R]) -> List[Step[R]]` | the steps in order |
@@ -294,7 +295,7 @@ The next ones are for the numbers beyond `Int`.
 | `exact.gt` | `(Exact, Exact) -> Bool` | a > b |
 | `exact.ge` | `(Exact, Exact) -> Bool` | a >= b |
 | `exact.round` | `(Exact, scale: Int, Rounding) -> Int` | x * 10^scale, rounded: a decimal of that scale; `scale` is a literal |
-| `exact.clamp` | `(Exact, lo: Exact, hi: Exact) -> Exact` | the value pulled into lo..=hi; lo > hi stops E-TYPE-MISMATCH |
+| `exact.clamp` | `(Exact, lo: Exact, hi: Exact) -> Exact` | the value pulled into lo..=hi; lo > hi stops E-CLAIM |
 | `exact.sum` | `(List[Exact]) -> Exact` | the sum, 0 when empty |
 | `float.ratio` | `(Int, Int) -> Float` | the Float nearest to the exact a / b, ties to even; b = 0 gives inf, -inf or NaN by the sign of a |
 | `float.add` | `(Float, Float) -> Float` | binary64, nearest, ties to even; never fused, never reordered |
@@ -312,7 +313,7 @@ The next ones are for the numbers beyond `Int`.
 | `float.gt` | `(Float, Float) -> Bool` | a > b |
 | `float.ge` | `(Float, Float) -> Bool` | a >= b |
 | `float.round` | `(Float, Rounding) -> Int` | exact; NaN and the infinities fail NotFinite; past 128 bits stops E-RUNTIME |
-| `float.clamp` | `(Float, lo: Float, hi: Float) -> Float` | the value pulled into lo..=hi, NaN being the greatest number; lo > hi stops E-TYPE-MISMATCH |
+| `float.clamp` | `(Float, lo: Float, hi: Float) -> Float` | the value pulled into lo..=hi, NaN being the greatest number; lo > hi stops E-CLAIM |
 | `float.exact` | `(Float) -> Exact` | its exact value; NaN and the infinities fail NotFinite; a part past 128 bits stops E-RUNTIME |
 | `float.sum` | `(List[Float]) -> Float` | 0.0 when empty; else sum(first m) + sum(rest), m the largest power of two below the length |
 | `range.has_of` | `(Range[T], T) -> Bool` | `x in lo..=hi` over any ordered type but Int, by the value order |
@@ -761,7 +762,7 @@ With each set the law must hold of **every prefix** of the trace, the one withou
 
 A trace that started from a drawn world, of a law that is itself in `starts_under` and false there without a step with any of the sets, is dropped whole: whatever else came of it, it is neither a failure nor one of the traces counted. A trace that stopped, and that the law holds of so far, ends as what stopped it.
 
-**Going on.** Where all these passed and some traced rule was called in vain, `traces` more are drawn, up to four times. *In vain*: of the traces that count, the planned ones among them, some have a call of the rule that was refused, and none has one that was accepted; asked again before each round, of all of them so far. The traces go on counting behind the planned ones and are drawn as any other. What one of them comes to is what the law comes to, and none of them is in the digest.
+**Going on.** Where all these passed and some rule of `traced` was called in vain, `traces` more are drawn, up to four times. *In vain*: of the traces that count, the planned ones among them, some have a call of the rule that was refused, and none has one that was accepted; asked again before each round, of all of them so far. A timer and a listener run by themselves, so how often one was refused asks for nothing. The traces go on counting behind the planned ones and are drawn as any other. What one of them comes to is what the law comes to, and none of them is in the digest.
 
 **The start rules** are the rules of the modules that own the traced rules and those they cause, in the order of the program, but one that can reach a `foreign` body, one that an event of the program or a timer calls, and one that the law does not trace and only rules call: it is not `pub`, has no trigger, no app names it, and another rule or task calls it or names it in `exhausted:`. What such a rule is called with is its callers' to say, so a start that a call of its own built would be a world the program never reaches. A private rule that nobody calls does build starts.
 
@@ -795,7 +796,7 @@ What a draw knows:
 | 0, 1 | one in reach, by `pick`; without any a fresh one |
 | 2 | one in reach, by `pick`; without any as 3 |
 | 3 | one drawn: `chance(1, 2)` the last, else by `pick`; without any a fresh one |
-| 4 | one standing in the constants of `mentions`, by `pick`; without any a fresh one |
+| 4 | one standing in the constants of `mentions`, by `pick`; without any a fresh one. A constant that has no value is not in `mentions`: it fails where it is read |
 | 5 to 7 | a fresh one |
 
 A record taken this way stays as it is by `chance(1, 2)`, or if it has no field, or if it is of a [measured layout](#layouts), for which nothing is drawn; else the field at `below` their number is drawn anew.

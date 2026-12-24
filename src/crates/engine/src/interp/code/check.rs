@@ -4,7 +4,7 @@ use super::make::Maker;
 use super::{Ran, Stop};
 use crate::interp::Interp;
 use crate::value::Value;
-use spec_lang_ir::{ClaimId, LabelSet, Ty, TypeDef};
+use spec_lang_ir::{ClaimId, LabelSet, Ty, TypeDef, TypeId};
 
 /// What is left to ask of a value whose kind is known. One that does not hold is trouble.
 pub(super) enum Check {
@@ -15,8 +15,8 @@ pub(super) enum Check {
     Items(Box<Check>),
     Entries(Option<Box<Check>>, Option<Box<Check>>),
     Parts(Vec<Option<Check>>),
-    /// Of a type whose values can hold others of it: whether whoever compares, prints or drops this one has the depth.
-    Nested,
+    /// Of this type, whose values can hold others of it: whether whoever compares, prints or drops this one comes to an end.
+    Nested(TypeId),
     /// What an alias stands for: it is asked one evaluation further inside.
     Inside(Box<Check>),
     /// The base first, `None` where there is nothing to ask of it. The claim is asked one evaluation further inside.
@@ -59,7 +59,7 @@ impl Check {
                 (Some(Check::Claim(base.map(Box::new), claim.id)), more + 1)
             }
             Ty::Named(t, args) if args.is_empty() => match &m.prog.ty(*t).def {
-                TypeDef::Record(_) | TypeDef::Sum(_) => (m.shapes.nests(*t).then_some(Check::Nested), 1),
+                TypeDef::Record(_) | TypeDef::Sum(_) => (m.shapes.nests(*t).then_some(Check::Nested(*t)), 1),
                 TypeDef::Alias(inner) => match Check::of(m, inner, labels) {
                     (Some(Check::Whole(lo, hi)), more) => (Some(Check::Whole(lo, hi)), more + 1),
                     (check, more) => (check.map(|c| Check::Inside(Box::new(c))), more + 1),
@@ -92,7 +92,7 @@ impl Check {
                 }
                 values.iter().try_for_each(|check| m.values().try_for_each(|x| check.ask(it, x, level + 1)))
             }
-            (Check::Nested, _) => is_so(it.depth_left.checked_sub(level + 1).is_some_and(|left| v.nests_within(left))),
+            (Check::Nested(t), _) => it.aloud(level + 1, |it| it.ends(*t, v)),
             (Check::Parts(checks), Value::Tuple(xs)) => {
                 let parts = checks.iter().zip(xs.iter()).filter_map(|(check, x)| Some((check.as_ref()?, x)));
                 parts.into_iter().try_for_each(|(check, x)| check.ask(it, x, level + 1))

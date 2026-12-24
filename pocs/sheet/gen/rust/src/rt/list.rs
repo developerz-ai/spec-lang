@@ -229,7 +229,7 @@ pub fn reversed<T: Clone>(xs: &[T]) -> Vec<T> {
 
 fn count_arg(n: Int, op: &str) -> R<usize> {
     if n < 0 {
-        return Err(stop("E-TYPE-ARITY", format!("`{op}` takes one Int, at least 0")));
+        return Err(stop("E-CLAIM", format!("`{op}` takes one Int, at least 0")));
     }
     Ok(usize::try_from(n).unwrap_or(usize::MAX))
 }

@@ -2,6 +2,8 @@
 #include "sheet/reader.hpp"
 
 #include "program/machine.hpp"
+#include "rt/bytes.hpp"
+#include "rt/word.hpp"
 #include "sheet/cell.hpp"
 
 namespace slg_program::sheet::reader {
@@ -51,7 +53,8 @@ bool valid(const ReadList& value) {
 // a character of a number, a name or a reference
 // fn sheet.reader.in_word (sheet/reader.slg:27)
 bool in_word(const rt::Text& c) {
-  return rt::all(rt::bytes(c), [&](rt::Int it) { return slg_program::sheet::formula::in_name(it) || it == 36_i; });
+  return rt::all(rt::map(rt::list(rt::to_bytes(c)), [](rt::Int n) { return rt::to_word<std::uint8_t>(n); }),
+                 [&](std::uint8_t it) { return slg_program::sheet::formula::in_name(it) || it == std::uint8_t{36}; });
 }
 
 // how many of these characters, from the first on, belong together
@@ -352,7 +355,9 @@ rt::Option<slg_program::sheet::formula::Ref> reference(const rt::Text& word) {
   const auto col_fixed = rt::starts_with(word, "$"s);
   const auto bare = col_fixed ? rt::drop(word, 1_i) : word;
   const auto split = rt::unwrap_or([&] {
-    return rt::position(rt::bytes(bare), [&](rt::Int it) { return it == 36_i || (48_i <= it && it <= 57_i); });
+    return rt::position(
+        rt::map(rt::list(rt::to_bytes(bare)), [](rt::Int n) { return rt::to_word<std::uint8_t>(n); }),
+        [&](std::uint8_t it) { return it == std::uint8_t{36} || (std::uint8_t{48} <= it && it <= std::uint8_t{57}); });
   }, [&] { return rt::size(bare); });
   const auto digits = rt::drop(bare, split);
   const auto row_fixed = rt::starts_with(digits, "$"s);

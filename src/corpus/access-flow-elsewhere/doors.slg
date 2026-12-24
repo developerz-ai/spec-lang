@@ -1,0 +1,36 @@
+// The type of a flow's field is of another module: an edge names its variants alone, for the field says which they are, or
+// whole, as any other place of this module does.
+
+use states;
+
+type Door(at: states.State = states.Shut);
+
+state door: Door = Door();
+
+@edge(Shut -> Open, via: turn)
+@edge(states.Open -> states.Shut, via: turn)
+@edge(states.Open -> Broken, via: kick)
+flow Life(at: Door.at);
+
+rule turn() = {
+  door.at = if door.at == states.Shut then states.Open else states.Shut;
+}
+
+rule kick() = {
+  door.at = states.Broken;
+}
+
+test it_opens_and_shuts = {
+  turn();
+  assert door.at == states.Open;
+  turn();
+  assert door.at == states.Shut;
+  kick() -> fail IllegalMove;
+  turn();
+  kick();
+  turn() -> fail IllegalMove;
+  assert door.at == states.Broken;
+}
+
+law broken_stays_broken(t: Trace[turn | kick]) =
+  t.steps.all(s => s.before.door.at == states.Broken implies s.after.door.at == states.Broken);

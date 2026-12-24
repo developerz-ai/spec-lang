@@ -197,10 +197,10 @@ fn dates(d: Date) -> Vec<Date> {
 /// Whole numbers nearer to zero than `n`, and `n` without its sign.
 fn ints(n: i128) -> Vec<i128> {
     let mut c = vec![0, 1, n / 2, n - n.signum()];
-    if n < 0 {
-        c.push(-n);
-    }
-    c.into_iter().filter(|x| x.abs() < n.abs() || (x.abs() == n.abs() && *x > n)).collect()
+    // The least of all has no opposite.
+    c.extend(n.checked_neg().filter(|_| n < 0));
+    let size = i128::unsigned_abs;
+    c.into_iter().filter(|x| size(*x) < size(n) || (size(*x) == size(n) && *x > n)).collect()
 }
 
 /// Decimals nearer to zero than `x` that read better: 0, 1, `x` without its digits after the point, half of that, one
@@ -257,6 +257,13 @@ fn times(n: i128) -> Vec<i128> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_least_int_gets_nearer_to_zero() {
+        assert_eq!(ints(i128::MIN), [0, 1, i128::MIN / 2, i128::MIN + 1]);
+        assert_eq!(ints(i128::MIN + 1), [0, 1, i128::MIN / 2 + 1, i128::MIN + 2, i128::MAX]);
+        assert_eq!(ints(-9), [0, 1, -4, -8, 9]);
+    }
 
     #[test]
     fn an_address_loses_what_stands_behind_its_host_first() {

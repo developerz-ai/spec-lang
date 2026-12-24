@@ -7,6 +7,7 @@ access-flow-deadline/parcels.nobody_else_sends_a_letter	unknown
 access-flow-deadline/parcels.it_is_lit_for_a_while	unknown
 access-flow-edges/tickets.shut_is_the_end	unknown
 access-flow-edges/tickets.done_by_who_works_on_it	unknown
+access-flow-elsewhere/doors.broken_stays_broken	proven by steps
 access-flow-keys/invites.no_invite_is_lost	unknown
 access-flow-keys/invites.no_seat_is_lost	unknown
 access-flow-keys/invites.no_slot_is_lost	unknown
@@ -21,6 +22,8 @@ app-remind/remind.no_number_twice	unknown
 app-store/shelf.loans.readers_have_room	proven by induction
 app-store/shelf.tests.walk.every_step_is_counted	proven by steps
 claims-that-loop/loops.the_area_is_a_square	unknown
+conditions-decided/lamps.a_reply_asked_twice	proven by steps
+conditions-decided/lamps.a_world_asked_twice	proven by steps
 contracts/contracts.money_stays	proven by induction
 contracts/contracts.nobody_pays_himself	proven by steps
 contracts/descending.it_stops_in_time	unknown
@@ -36,7 +39,15 @@ draws-of-a-seed/draws.of_every_rule	proven by induction
 draws-of-a-seed/draws.of_a_box	unknown
 draws-of-a-seed/draws.never_above_ninety	proven by induction
 draws-of-a-seed/draws.each_box_under_its_number	proven by induction
+draws-of-constants/shelf.of_an_alias	proven by values
+draws-of-constants/shelf.of_a_claim	proven by values
+draws-of-constants/shelf.of_a_record	proven by values
+draws-of-constants/shelf.of_an_option	proven by values
+draws-of-constants/shelf.of_a_list	proven by values
 draws-of-dates/draws.of_what_is_booked	unknown
+draws-of-ids/draws.only_the_owner_closes	unknown
+draws-of-ids/draws.a_guest_stays	unknown
+draws-of-ids/draws.somebody_owns_it	unknown
 draws-of-labels/draws.of_a_user	unknown
 draws-of-labels/draws.of_a_door	unknown
 draws-of-labels/draws.nobody_is_lost	proven by steps
@@ -80,6 +91,13 @@ f31-foreign/edge.a_law_that_asks_the_library_is_blocked	unknown
 f35-recursive-types/trees.the_tallest_never_shrinks	unknown
 f35-recursive-types/trees.a_garden_only_grows	unknown
 f35-recursive-types/trees.no_rose_outgrows_its_place	unknown
+laws-beside-claims/beats.adding_nothing	proven by values
+laws-beside-claims/beats.beats_are_counted	proven by steps
+laws-beside-claims/beats.a_call_is_no_beat	proven by steps
+laws-beside-claims/beats.a_claim_between	bounded(0 steps, 10 values)
+laws-beside-claims/beats.nothing_is_lost	proven by induction
+laws-given-a-world/halves.no_half	unknown
+laws-given-a-world/halves.below	unknown
 laws-given-a-world/tank.never_below_seven	bounded(2 steps, 1 value)
 laws-given-a-world/tank.false_at_the_beginning	refuted
 laws-given-a-world/tank.nothing_fits	refuted
@@ -89,6 +107,9 @@ laws-given-a-world/tank.never_below_nothing	refuted
 laws-given-a-world/tank.nobody_looks_before_nine	unknown
 laws-given-a-world/tank.several_items	unknown
 laws-given-a-world/tank.it_looks_only_once	unknown
+laws-of-a-hundred-beats/heart.on_the_beat	unknown
+laws-of-a-run-that-stops/ticks.seldom	refuted
+laws-of-a-run-that-stops/ticks.the_first_ones	refuted
 laws-of-a-state/board.numbers_of_the_board	unknown
 laws-of-a-state/board.one_at_a_time	unknown
 laws-on-prefixes/prefixes.the_cash_is_what_was_paid	unknown
@@ -106,6 +127,7 @@ laws-over-two-traces/desk.isolated_beside	unknown
 laws-over-two-traces/desk.one_start	unknown
 laws-over-two-traces/desk.always_busy	unknown
 laws-over-two-traces/desk.no_difference	unknown
+laws-over-two-traces/desk.nobody_bills_nothing	unknown
 laws-over-two-traces/tally.own_calls_alone	unknown
 laws-over-two-traces-in-a-world/post.seats_stay	unknown
 laws-over-two-traces-in-a-world/post.told_alike	unknown
@@ -164,6 +186,7 @@ laws-with-a-premise-that-fails/premises.not_a_hole	unknown
 laws-with-a-premise-that-fails/premises.false_for_a_name_it_binds	refuted
 ledger/ledger.money_is_conserved	proven by steps
 limits-no-end/ends.none_is_lost	unknown
+list-of-bools/flags.a_turn_says_what_was	proven by steps
 machine-arrays/main.nine_at_most	unknown
 machine-arrays/main.as_many_as_marked	unknown
 machine-layouts/main.Sector.comes_back	unknown
@@ -191,6 +214,7 @@ machine-ring/main.in_the_order_they_came	unknown
 machine-ring/main.never_more_than_fit	unknown
 machine-uart/main.nothing_is_lost	unknown
 machine-uart/main.only_what_the_status_says	unknown
+machine-uart/main.nothing_moves	unknown
 map-entries/entries.keys_and_values_side_by_side	unknown
 map-entries/entries.each_is_the_value_of_its_key	unknown
 map-entries/entries.as_many_as_there_are	unknown
@@ -243,6 +267,10 @@ todo-app/todo.laws.clear_keeps_every_open_task	unknown
 todo-app/todo.laws.reads_change_nothing	proven by steps
 todo-app/todo.laws.refusal_changes_nothing	proven by steps
 todo-app/todo.laws.stored_under_its_number	unknown
+traces-in-vain/bell.a_ring_opens_nothing	unknown
+traces-in-vain/door.each_is_counted	unknown
+traces-in-vain/door.nobody_comes_in	unknown
+traces-in-vain/door.nobody_breaks_in	unknown
 types-generics/claims.few_stay_few	unknown
 types-generics/trees.shelf_is_counted	unknown
 types-generics-claimed/drawn.levels_stay_levels	unknown

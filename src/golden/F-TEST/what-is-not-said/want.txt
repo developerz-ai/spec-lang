@@ -113,6 +113,7 @@ lint    ok       0 warnings
                    set_key(2, key: ?secret);
                    set_key(2, key: ?secret);
                    // the trace starts here
+                   // what the law asks here has no short form in a test: say it with `assert`
                  }
            = trace 0 of 200, seed 17347919161289959799 (base seed 0)
     pass    test     start                                  example

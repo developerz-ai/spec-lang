@@ -15,11 +15,16 @@ describe("a strict reader", () => {
     for (const f of ["package.json", "bun.lock"]) writeFileSync(join(project, name, f), "{}");
   }
   /** What the reader of TypeScript says when its tools answer like this. */
-  const read = (tsc: Ran, biome: (program: string) => Ran) =>
-    READERS.ts?.(project, ["a", "b", "c"], async (command, cwd) => {
-      if (command.includes("tsc")) return tsc;
-      return command.includes("biome") ? biome(cwd.slice(project.length + 1)) : ran(0);
-    });
+  const read = (tsc: Ran, biome: (program: string) => Ran, lint = true) =>
+    READERS.ts?.(
+      project,
+      ["a", "b", "c"],
+      async (command, cwd) => {
+        if (command.includes("tsc")) return tsc;
+        return command.includes("biome") ? biome(cwd.slice(project.length + 1)) : ran(0);
+      },
+      lint,
+    );
 
   it("gives each program its own errors, of both tools", async () => {
     const tsc = ran(2, "b/src/m.ts(3,5): error TS2322: no\nc/test/x.ts(1,1): error TS1: bad\n");
@@ -37,19 +42,29 @@ describe("a strict reader", () => {
     for (const f of ["package.json", "bun.lock"]) writeFileSync(join(project, "p0", f), "{}");
     const lots: string[][] = [];
     let running = 0;
-    const said = await READERS.ts?.(project, names, async (command) => {
-      if (!command.includes("tsc")) return ran(0);
-      expect(++running).toBe(1);
-      const { include } = JSON.parse(readFileSync(join(project, "tsconfig.json"), "utf8"));
-      const lot = include.filter((i: string) => i.includes("/src/")).map((i: string) => i.split("/")[0]);
-      lots.push(lot);
-      await Bun.sleep(1);
-      running--;
-      return ran(2, `${lot.at(-1)}/src/m.ts(1,1): error TS1: bad\n`);
-    });
+    const said = await READERS.ts?.(
+      project,
+      names,
+      async (command) => {
+        if (!command.includes("tsc")) return ran(0);
+        expect(++running).toBe(1);
+        const { include } = JSON.parse(readFileSync(join(project, "tsconfig.json"), "utf8"));
+        const lot = include.filter((i: string) => i.includes("/src/")).map((i: string) => i.split("/")[0]);
+        lots.push(lot);
+        await Bun.sleep(1);
+        running--;
+        return ran(2, `${lot.at(-1)}/src/m.ts(1,1): error TS1: bad\n`);
+      },
+      true,
+    );
     expect(lots.map((l) => l.length)).toEqual([LOT, LOT, 1]);
     expect(lots.flat()).toEqual(names);
     expect([...(said?.keys() ?? [])]).toEqual(lots.map((l) => l.at(-1) ?? ""));
+  });
+
+  it("asks the types alone where nobody wants the linter", async () => {
+    const said = await read(ran(0), () => ran(1, "", "unused\n"), false);
+    expect(said?.size).toBe(0);
   });
 
   it("does not take a tool that fails for one that agrees", async () => {

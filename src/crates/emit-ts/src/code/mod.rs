@@ -29,7 +29,7 @@ use crate::names::camel;
 use crate::out::Out;
 use crate::plan::reserved;
 use spec_lang_emit::{Scopes, Text, names};
-use spec_lang_lir::node::ExprKind;
+use spec_lang_lir::node::{Expr, ExprKind};
 use spec_lang_lir::{DTy, LTy};
 use spec_lang_syntax::Span;
 use std::collections::BTreeSet;
@@ -49,6 +49,12 @@ pub struct Code<'o, 'a, 'l> {
     result: Option<&'l DTy>,
     /// What the conditions passed so far say of the values they read.
     known: Vec<Known>,
+    /// How many functions, one in the other, are printed that somebody else calls.
+    functions: usize,
+    /// The condition that a `const` holds, by its source name: TypeScript looks through it.
+    conditions: Vec<(String, Expr)>,
+    /// The places of a union type that the loops around give a new value, as they are read.
+    turning: Vec<String>,
     /// The locals that what was printed reads, by their TypeScript names.
     read: BTreeSet<String>,
     lines: Vec<String>,
@@ -71,6 +77,9 @@ impl<'o, 'a, 'l> Code<'o, 'a, 'l> {
             world_used: false,
             result: None,
             known: Vec::new(),
+            functions: 0,
+            conditions: Vec::new(),
+            turning: Vec::new(),
             read: BTreeSet::new(),
             lines: Vec::new(),
         }
@@ -183,6 +192,12 @@ impl<'o, 'a, 'l> Code<'o, 'a, 'l> {
         name
     }
 
+    /// The value that a `match` looks at, under a name.
+    fn hold_subject(&mut self, value: &str, ty: &LTy) -> String {
+        let ty = self.is_circular(value).then_some(ty);
+        self.hold("subject", value, ty)
+    }
+
     /// `w`, the world.
     fn world(&mut self, span: Span) -> &'static str {
         self.world_used = true;
@@ -199,9 +214,15 @@ impl<'o, 'a, 'l> Code<'o, 'a, 'l> {
         if made.is_some_and(|made| is_so_by_making(check, made)) || self.out.plan.facts.check_is_trivial(check) {
             return value;
         }
+        // The value that stands for the type of a function does not say of which.
+        let of = if has_function(check) { format!("<{}>", self.out.declared_text(check)) } else { String::new() };
         let check = self.out.declared_value(check);
-        format!("{}({check}, {value})", self.out.rt("check"))
+        format!("{}{of}({check}, {value})", self.out.rt("check"))
     }
+}
+
+fn has_function(t: &DTy) -> bool {
+    matches!(t, DTy::Func(..)) || t.inside().into_iter().any(has_function)
 }
 
 /// Whether what `made` gives is of the type for how it is made: a constructor of that very type has checked it, or it

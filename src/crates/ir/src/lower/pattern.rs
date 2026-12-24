@@ -47,6 +47,15 @@ impl Lowerer {
                     Ok(Pattern::Bind(is, e.span))
                 }
             },
+            // `units.Kilo`, `units.kilo`: a name of another module.
+            AK::Field(..) if let Some(named) = self.binding_of(cx, e) => match named? {
+                Binding::Variant(ty, tag) => Ok(Pattern::Variant { ty, tag, args: Vec::new(), span: e.span }),
+                Binding::Decl(DeclRef::Const(_)) => Ok(Pattern::Value(self.lower_expr(cx, e)?)),
+                _ => {
+                    let what = format!("`{}` cannot be a pattern", self.prog.snippet(e.span));
+                    Err(IrError::error("E-NAME-KIND", e.span, what))
+                }
+            },
             AK::Num(_) | AK::Text(_) => Ok(Pattern::Value(self.lower_expr(cx, e)?)),
             AK::Unary(AU::Neg, x) if matches!(x.kind, AK::Num(_)) => Ok(Pattern::Value(self.lower_expr(cx, e)?)),
             AK::Group { args, .. } if args.is_empty() => Ok(Pattern::Value(self.lower_expr(cx, e)?)),

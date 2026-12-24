@@ -69,7 +69,7 @@ test text_is_raw = {
   echo("é😀");
   echo(" spaces kept ");
   assert out.text == "\nsay \"hi\"\n\{braces}\ntab\there\ntwo\nlines\né😀\n spaces kept \n";
-  assert out.text.bytes.filter(it == 10).size == 8;
+  assert out.text.bytes.list.filter(it == 10).size == 8;
 }
 
 test lines_keep_call_order = {

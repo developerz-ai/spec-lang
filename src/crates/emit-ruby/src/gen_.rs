@@ -185,9 +185,14 @@ impl<'a> Fx<'a> {
         self.scopes.bind_as(spec, ruby, false);
     }
 
-    /// A name for a value the printer holds, unlike every local.
+    /// A name for a value the printer holds, unlike every local, and unlike a method of the module: `value = value.size`
+    /// would read the local that it is about to make.
     pub(crate) fn fresh(&mut self, base: &str) -> String {
-        self.scopes.fresh(base)
+        let mut name = base.to_string();
+        while self.module.is_some_and(|m| self.g.names.is_method(m, &name)) {
+            name.insert_str(0, "the_");
+        }
+        self.scopes.fresh(&name)
     }
 
     pub(crate) fn lookup(&self, spec: &str, at: Span) -> R<String> {

@@ -3,6 +3,7 @@
 #define SLG_sheet_formula_HPP
 
 #include "rt/prelude.hpp"
+#include "rt/word.hpp"
 #include "sheet/cell.hpp"
 #include "sheet/number.hpp"
 
@@ -229,7 +230,7 @@ rt::Option<bool> truth_named(const rt::Text& typed);
 
 // the characters a name is made of, without the `$` that only a reference has
 // fn sheet.formula.in_name (sheet/formula.slg:88)
-bool in_name(rt::Int code);
+bool in_name(std::uint8_t code);
 
 // a name nobody gave a meaning: neither a cell nor a truth value
 // fn sheet.formula.is_name (sheet/formula.slg:92)

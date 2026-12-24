@@ -86,14 +86,14 @@ pub fn truth_named(typed: Text) -> Option[Bool] =
   else none;
 
 @why("the characters a name is made of, without the `$` that only a reference has")
-pub fn in_name(code: Int) -> Bool =
+pub fn in_name(code: u8) -> Bool =
   97 <= code <= 122 or 65 <= code <= 90 or 48 <= code <= 57 or code == 95 or code == 46;
 
 @why("a name nobody gave a meaning: neither a cell nor a truth value")
 @cases("tax" -> true, "A1" -> false, "TRUE" -> false, "1st" -> false, "" -> false, "é" -> false)
 pub fn is_name(typed: Text) -> Bool =
   1 <= typed.size <= 100
-  and typed.bytes.all(in_name(it))
+  and typed.bytes.list.all(in_name(it))
   and not (48 <= typed.bytes[0] <= 57)
   and not typed.starts_with(".")
   and named(typed) == none

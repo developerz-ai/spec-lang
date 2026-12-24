@@ -118,7 +118,7 @@ impl<'l> Encoder<'l> {
         match &e.kind {
             ExprKind::Unit => t(self.sorts.unit),
             ExprKind::Bool(b) => t(self.terms.truth(*b)),
-            ExprKind::Int(_) if is_word(&e.ty) => lost(span, "a machine word"),
+            // Of a machine word too: the typer lets none stand that does not fit.
             ExprKind::Int(n) => t(self.terms.int(*n)?),
             ExprKind::Text(s) => t(self.sorts.literal(&mut self.terms, s)?),
             ExprKind::Float(_) => lost(span, "a number with a point"),

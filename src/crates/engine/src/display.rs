@@ -5,12 +5,14 @@
 //! the grammar takes and a test stops at. Only [`exact`] says all of it, for a program that asks for the text of a value and
 //! for a hash.
 
+use crate::conform::each_part;
 use crate::value::{Event, Source, Value};
 use spec_lang_ir::num::time_text;
 use spec_lang_ir::{
     DeclRef, Field, FlowId, LabelSet, ModuleId, Param, Program, RuleDecl, RuleKind, StateDecl, Ty, TyText, TypeDef,
     TypeId, dim_text, quote_bytes,
 };
+use spec_lang_world::room::LONGEST;
 
 /// A value as spec-lang source: `Task(1, title: "milk", ...)`, `Set("a")`.
 pub fn show(p: &Program, v: &Value) -> String {
@@ -32,14 +34,19 @@ pub fn show_param(p: &Program, param: &Param, v: &Value) -> String {
     show_as(p, p.labels_of(&param.labels, &param.ty), v)
 }
 
-/// [`show_as`] with the names that the module `from` has for them: `cards.Ana` where it says `use cards;`.
+/// `v` as the module `from` writes it: with the names it has for them, `cards.Ana` where it says `use cards;`, and as
+/// what is worked out where no literal has the value.
 pub fn show_in(p: &Program, labels: LabelSet, v: &Value, from: ModuleId) -> String {
     Names { from: Some(from), ..Names::of(p) }.labelled(labels, v)
 }
 
-/// Whether [`show_as`] says all of it.
+/// Whether [`show_as`] says all of it. No text says which function one is.
 pub fn is_said(p: &Program, labels: LabelSet, v: &Value) -> bool {
-    show_as(p, labels, v) == exact(p, v)
+    !has_function(v) && show_as(p, labels, v) == exact(p, v)
+}
+
+fn has_function(v: &Value) -> bool {
+    matches!(v, Value::Func(_)) || each_part(v, &mut |x| (!has_function(x)).then_some(())).is_none()
 }
 
 /// All of a value, whatever its labels.
@@ -69,18 +76,31 @@ impl<'p> Names<'p> {
 
     /// A value in a place with these labels.
     fn labelled(&self, labels: LabelSet, v: &Value) -> String {
-        labels.hole().filter(|_| self.hides).map_or_else(|| self.text(v), str::to_string)
+        let mut s = String::new();
+        self.write_labelled(labels, v, &mut s);
+        s
     }
 
-    /// The parts of a record, a variant, an error or a call, each with the name and the labels of its place: all but the
-    /// first are named.
-    fn parts(&self, places: &[(&str, LabelSet)], xs: &[Value]) -> Vec<String> {
-        let one = |(i, x): (usize, &Value)| match places.get(i) {
-            Some((name, labels)) if i > 0 && !name.is_empty() => format!("{name}: {}", self.labelled(*labels, x)),
-            Some((_, labels)) => self.labelled(*labels, x),
-            None => self.text(x),
-        };
-        xs.iter().enumerate().map(one).collect()
+    fn write_labelled(&self, labels: LabelSet, v: &Value, out: &mut String) {
+        match labels.hole().filter(|_| self.hides) {
+            Some(hole) => out.push_str(hole),
+            None => write(self, v, out),
+        }
+    }
+
+    /// The parts of a record, a variant or an error behind its name, each with the name and the labels of its place: all
+    /// but the first are named.
+    fn parts(&self, places: &[(&str, LabelSet)], xs: &[Value], out: &mut String) {
+        list(xs.iter().enumerate(), "(", ")", out, |(i, x), out| match places.get(i) {
+            Some((name, labels)) => {
+                if i > 0 && !name.is_empty() {
+                    out.push_str(name);
+                    out.push_str(": ");
+                }
+                self.write_labelled(*labels, x, out);
+            }
+            None => write(self, x, out),
+        });
     }
 
     fn fields<'f>(&self, fields: &'f [Field]) -> Vec<(&'f str, LabelSet)> {
@@ -110,15 +130,35 @@ pub fn interpolate(p: &Program, v: &Value) -> String {
     }
 }
 
-fn list(items: impl Iterator<Item = String>, open: &str, close: &str, out: &mut String) {
+/// Items between `open` and `close`, each written by `each`. A value that holds another one twice, and that one the next,
+/// has a text that no memory holds: past the longest text that a program makes nothing more is written, and whoever makes a
+/// value of it says so.
+fn list<T>(
+    items: impl IntoIterator<Item = T>,
+    open: &str,
+    close: &str,
+    out: &mut String,
+    each: impl Fn(T, &mut String),
+) {
     out.push_str(open);
-    out.push_str(&items.collect::<Vec<_>>().join(", "));
+    for (i, item) in items.into_iter().enumerate() {
+        if out.len() > LONGEST {
+            break;
+        }
+        out.push_str(if i == 0 { "" } else { ", " });
+        each(item, out);
+    }
     out.push_str(close);
 }
 
 fn write(n: &Names<'_>, v: &Value, out: &mut String) {
     let p = n.p;
     let show = |v: &Value| n.text(v);
+    if n.from.is_some()
+        && let Some(text) = worked_out(v)
+    {
+        return out.push_str(&text);
+    }
     match v {
         Value::Unit => out.push_str("()"),
         Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
@@ -149,18 +189,27 @@ fn write(n: &Names<'_>, v: &Value, out: &mut String) {
             quote(t, out);
         }
         Value::Regex(pattern) => out.push_str(&format!("re\"{}\"", pattern.text)),
-        Value::Group(xs) => list(xs.iter().map(|(name, x)| format!("{name}: {}", show(x))), "all(", ")", out),
-        Value::List(xs) | Value::Array(xs) => list(xs.iter().map(show), "[", "]", out),
-        Value::Set(xs) => list(xs.iter().map(show), "Set(", ")", out),
-        Value::Map(m) => list(m.iter().map(|(k, x)| format!("{} -> {}", show(k), show(x))), "Map(", ")", out),
-        Value::Tuple(xs) => list(xs.iter().map(show), "(", tuple_end(xs.len()), out),
+        Value::Group(xs) => list(xs.iter(), "all(", ")", out, |(name, x), out| {
+            out.push_str(name);
+            out.push_str(": ");
+            write(n, x, out);
+        }),
+        Value::List(xs) | Value::Array(xs) => list(xs.iter(), "[", "]", out, |x, out| write(n, x, out)),
+        Value::Set(xs) => list(xs.iter(), "Set(", ")", out, |x, out| write(n, x, out)),
+        Value::Map(m) => list(m.iter(), "Map(", ")", out, |(k, x), out| {
+            write(n, k, out);
+            out.push_str(" -> ");
+            write(n, x, out);
+        }),
+        Value::Tuple(xs) => list(xs.iter(), "(", tuple_end(xs.len()), out, |x, out| write(n, x, out)),
         Value::Record(t, fields) => {
             let d = p.ty(*t);
             if let Some(hole) = LabelSet::of(&d.info.labels).hole().filter(|_| n.hides) {
                 return out.push_str(hole);
             }
             let places = if let TypeDef::Record(fs) = &d.def { n.fields(fs) } else { Vec::new() };
-            list(n.parts(&places, fields).into_iter(), &format!("{}(", n.ty(*t)), ")", out);
+            out.push_str(&n.ty(*t));
+            n.parts(&places, fields, out);
         }
         Value::Variant(t, tag, fields) => {
             let d = p.ty(*t);
@@ -171,7 +220,7 @@ fn write(n: &Names<'_>, v: &Value, out: &mut String) {
             out.push_str(&n.variant(*t, variant.map_or("?", |v| &v.name)));
             if !fields.is_empty() {
                 let places = variant.map_or_else(Vec::new, |v| n.fields(&v.fields));
-                list(n.parts(&places, fields).into_iter(), "(", ")", out);
+                n.parts(&places, fields, out);
             }
         }
         Value::Range(r) => {
@@ -187,15 +236,16 @@ fn write(n: &Names<'_>, v: &Value, out: &mut String) {
                     Some(TypeDef::Record(fields)) => n.fields(fields).into_iter().map(|(_, l)| ("", l)).collect(),
                     _ => Vec::new(),
                 };
-                list(n.parts(&places, &f.data).into_iter(), "(", ")", out);
+                n.parts(&places, &f.data, out);
             }
         }
         Value::Event(e) => out.push_str(&called(&Names { from: None, ..*n }, e, |r| by_module(p, r), &mut |_, _| None)),
         Value::World(w) => {
-            let items = p.states.iter().zip(&w.world.states).map(|(s, x)| {
-                format!("{}: {}", p.qualified(&s.info), n.labelled(p.labels_of(&s.info.labels, &s.ty), x))
+            list(p.states.iter().zip(&w.world.states), "World(", ")", out, |(s, x), out| {
+                out.push_str(&p.qualified(&s.info));
+                out.push_str(": ");
+                n.write_labelled(p.labels_of(&s.info.labels, &s.ty), x, out);
             });
-            list(items, "World(", ")", out);
         }
         Value::Step(s) => out.push_str(&format!("{} -> {}", show(&s.event), show(&s.reply))),
         Value::Trace(t) => out.push_str(&format!("<trace of {} steps>", t.steps.len())),
@@ -203,6 +253,32 @@ fn write(n: &Names<'_>, v: &Value, out: &mut String) {
 }
 
 /// How a tuple of `n` items closes: `(2)` would read back as `2`, so a tuple of one keeps its comma, `(2,)`.
+/// An expression that gives `v`, a number whose text is no literal: an infinity, NaN, a third, the least `Int`.
+fn worked_out(v: &Value) -> Option<String> {
+    let (v, unit) = match v {
+        Value::Qty(x, unit) => {
+            (&**x, unit.currency().map_or_else(|| format!("[{}]", dim_text(unit)), |c| c.code().into()))
+        }
+        _ => (v, String::new()),
+    };
+    let (of, by) = match v {
+        Value::Int(i128::MIN) => return Some(format!("({} - 1)", i128::MIN + 1)),
+        Value::Float(x) => match x.get() {
+            x if x.is_nan() => ("0".into(), "0".into()),
+            f64::INFINITY => ("1".into(), "0".into()),
+            f64::NEG_INFINITY => ("-1".into(), "0".into()),
+            _ => return None,
+        },
+        Value::Dec(x) => {
+            let text = x.value.text(x.scale);
+            let (of, by) = text.split_once('/')?;
+            (of.to_string(), by.to_string())
+        }
+        _ => return None,
+    };
+    Some(format!("({of}.0{unit} / {by}.0)"))
+}
+
 fn tuple_end(n: usize) -> &'static str {
     if n == 1 { ",)" } else { ")" }
 }

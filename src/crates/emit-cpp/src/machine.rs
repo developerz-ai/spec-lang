@@ -2,10 +2,10 @@
 //! pretends, and `program::Machine`: the world and the handlers, written
 //! through `rt::Atomic`, which takes both back on a failure.
 
-use crate::decls::{ModuleDecls, Params, Unit, banner, origin, params, prologue};
+use crate::decls::{Params, Unit, banner, includes, origin, params, prologue};
 use crate::emit::{Declared, Fx, Gen, Ret, machine_param};
 use crate::family::Family;
-use crate::names::{HandlerNames, PretendNames, different, ident, path, string_literal};
+use crate::names::{HandlerNames, PretendNames, different, ident, string_literal};
 use crate::reach::{Reach, asks_when};
 use crate::waits::members;
 use spec_lang_ir::{HandlerId, StateId};
@@ -237,18 +237,13 @@ pub fn machine(g: &Gen<'_>) -> Vec<Unit> {
             p.config.iter().chain(&p.state).filter_map(|s| s.default.as_ref()).for_each(|d| reach.expr(lir, d));
         }
     }
-    let includes = |r: &Reach, skip: Option<&Reach>| {
-        let mut s = g.family_includes(r, skip);
-        for m in &r.modules {
-            if !ModuleDecls::of(g, *m).is_empty() && skip.is_none_or(|k| !k.modules.contains(m)) {
-                let _ = writeln!(s, "#include \"{}.hpp\"", path(&lir.modules[m.index()].name));
-            }
-        }
-        s
+    let needs = |r: &Reach, skip: Option<&Reach>| {
+        let new = r.modules.iter().filter(|m| skip.is_none_or(|k| !k.modules.contains(m)));
+        g.family_includes(r, skip) + &includes(g, new)
     };
 
     let mut h = String::new();
-    let _ = writeln!(h, "#include \"rt/prelude.hpp\"\n{}\nnamespace program {{\n", includes(&reach, None));
+    let _ = writeln!(h, "#include \"rt/prelude.hpp\"\n{}\nnamespace program {{\n", needs(&reach, None));
     h.push_str("// Every rule's number, as an event of a trace names it.\nnamespace rule {\n");
     for (i, name) in g.names.rule_numbers.iter().enumerate() {
         let _ = writeln!(h, "inline constexpr int {name} = {i};");
@@ -299,11 +294,8 @@ pub fn machine(g: &Gen<'_>) -> Vec<Unit> {
     h.push_str("};\n\n}  // namespace program\n");
 
     let mut c = banner("the program's states, rules and handlers");
-    let _ = writeln!(
-        c,
-        "#include \"program/machine.hpp\"\n\n{}\nnamespace program {{\n",
-        includes(&src_reach, Some(&reach))
-    );
+    let _ =
+        writeln!(c, "#include \"program/machine.hpp\"\n\n{}\nnamespace program {{\n", needs(&src_reach, Some(&reach)));
     c.push_str("rt::Text show(const World& value) {\nrt::Text out = \"World(\";\n");
     for (i, (id, s)) in g.states(StateRole::Program).enumerate() {
         let sep = if i == 0 { "" } else { ", " };
@@ -425,11 +417,7 @@ pub fn foreign(g: &Gen<'_>, real: bool) -> Vec<Unit> {
     }
     let mut h = String::from("#include \"rt/prelude.hpp\"\n");
     h.push_str(&g.family_includes(&reach, None));
-    for m in &reach.modules {
-        if !ModuleDecls::of(g, *m).is_empty() {
-            let _ = writeln!(h, "#include \"{}.hpp\"", path(&lir.modules[m.index()].name));
-        }
-    }
+    h.push_str(&includes(g, &reach.modules));
     h.push_str("\n// What `foreign <lang> \"<library>#<symbol>\"` calls. The test build links bodies that block the check;\n// an app links the libraries' runtimes.\n");
     let mut blocked = banner("the program's foreign declarations");
     blocked.push_str("// No library is linked here: a check that reaches a foreign body is blocked.\n#include \"program/foreign.hpp\"\n\n");

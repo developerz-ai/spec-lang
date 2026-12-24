@@ -1,7 +1,7 @@
 //! One app as a project: the program's code, its types as `rt::Data`, the manifest its libraries' runtimes read, and
 //! those runtimes, each as its `runtime.conf` says.
 
-use crate::decls::{ModuleDecls, Unit, banner, origin};
+use crate::decls::{ModuleDecls, Unit, banner, includes, origin};
 use crate::emit::{Fx, Gen, Ret, closed, no_span};
 use crate::family::Family;
 use crate::names::{comment, path, string_literal};
@@ -486,11 +486,7 @@ fn manifest(g: &Gen<'_>, model: &AppModel, what: &str) -> Vec<Unit> {
     c.push_str(
         "#include \"program/manifest.hpp\"\n\n#include \"program/data.hpp\"\n#include \"program/machine.hpp\"\n",
     );
-    for m in &lir.modules {
-        if !ModuleDecls::of(g, m.id).is_empty() {
-            let _ = writeln!(c, "#include \"{}.hpp\"", path(&m.name));
-        }
-    }
+    c.push_str(&includes(g, lir.modules.iter().map(|m| &m.id)));
     let _ = writeln!(
         c,
         "\nnamespace program {{\n\nnamespace {{\n\nusing rt::from_data;\nusing rt::to_data;\nusing rt::meta::NoteValue;\n\n{}",

@@ -21,6 +21,7 @@ use spec_lang_types::{Checked, infer};
 use spec_lang_wire::{Json, Object};
 use spec_lang_world::stack::with_stack;
 use std::borrow::Borrow;
+use std::cell::LazyCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// What became of a request.
@@ -129,22 +130,51 @@ pub fn accept(project: &Project, unwritten: &Overlay, request: &Request, store: 
     let proposal = propose(project, unwritten, request)?;
     let before = project.check_known(unwritten, store);
     let after = project.check_and_advise(&proposal.edits, Config::default(), store);
+    // Every file on both sides is read for it, so only where something differs.
+    let texts = LazyCell::new(|| [unwritten, &proposal.edits].map(|edits| words(&Tree::of(&project.texts(edits)))));
+    let is_as_written = |was: &str, now: &str| {
+        let [old, new] = &*texts;
+        around(old, was) == around(new, now)
+    };
     let strange = after.as_ref().ok().and_then(|a| match &before {
-        Ok(b) => strange(b, a, &proposal),
-        Err(Stopped::Checking { loaded: b, .. }) => strange(b, a, &proposal),
+        Ok(b) => strange(b, a, &proposal, is_as_written),
+        Err(Stopped::Checking { loaded: b, .. }) => strange(b, a, &proposal, is_as_written),
         Err(Stopped::Loading { .. }) => None,
     });
     strange.map_or(Ok(Accepted { proposal, before, after }), Err)
 }
 
-/// A declaration that the request does not name means something else after it: a new name can be one that others use
-/// already, for something of the language or of a library.
-fn strange(before: &Loaded<impl Borrow<Program>>, after: &Loaded<Checked>, proposal: &Proposal) -> Option<Refused> {
+/// Each declaration as it stands in its file.
+fn words(tree: &Tree) -> BTreeMap<String, String> {
+    let text =
+        |(at, name): (At, String)| Some((name, tree.files.get(at.file)?.slice(tree.decl(&at)?.span).to_string()));
+    tree.decls().into_iter().filter_map(text).collect()
+}
+
+/// The words of a declaration; of a part that a use of a kind makes, those of the use.
+fn around<'t>(texts: &'t BTreeMap<String, String>, mut name: &str) -> Option<&'t String> {
+    loop {
+        match texts.get(name) {
+            Some(text) => return Some(text),
+            None => name = name.rsplit_once('.')?.0,
+        }
+    }
+}
+
+/// A declaration that the request does not name means something else after it, and `is_as_written`, by its name before
+/// and now: a new name can be one that others use already, for something of the language or of a library.
+fn strange(
+    before: &Loaded<impl Borrow<Program>>,
+    after: &Loaded<Checked>,
+    proposal: &Proposal,
+    is_as_written: impl Fn(&str, &str) -> bool,
+) -> Option<Refused> {
     let differs = |d: &&spec_lang_ident::DeclEntry| {
         let named = proposal.targets.contains(&d.name) || proposal.follow.contains(&d.name);
         // The hash of a word like `tasks` in `w.tasks` hangs on whether the program lowers.
         let unsure = before.names_states != after.names_states && !world_reads(&after.program.prog, d.r).is_empty();
-        !named && !unsure && before.index().by_id(&d.id).is_some_and(|old| old.body != d.body)
+        let old = before.index().by_id(&d.id).filter(|old| !named && !unsure && old.body != d.body);
+        old.is_some_and(|old| is_as_written(&old.name, &d.name))
     };
     let d = after.index().decls.iter().find(differs)?;
     let why =
@@ -161,13 +191,7 @@ impl Changes {
             tree.decls().into_iter().map(|(_, name)| (moves.id_of(&name), name)).collect()
         };
         let (was, now) = (ids(unwritten, &old), ids(&proposal.edits, &new));
-        let texts = |tree: &Tree| -> BTreeMap<String, String> {
-            let text = |(at, name): (At, String)| {
-                Some((name, tree.files.get(at.file)?.slice(tree.decl(&at)?.span).to_string()))
-            };
-            tree.decls().into_iter().filter_map(text).collect()
-        };
-        let (before, after) = (texts(&old), texts(&new));
+        let (before, after) = (words(&old), words(&new));
         let wrote: Vec<String> = request.edits.iter().filter_map(|e| Some(e.change.with()?.to_string())).collect();
         let mut out = Changes::default();
         for (id, name) in &now {

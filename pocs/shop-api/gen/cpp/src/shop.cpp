@@ -224,9 +224,9 @@ slg_program::shop::Order place(program::Machine& ctx, rt::Id by, const rt::List<
       rt::Int value = good.stock - line.count;
       const auto key = line.sku;
       rt::claim(value >= 0_i, "a write to shop.goods");
-      ctx.assign(
-          rt::Place{ctx.world.goods, [key = key](auto& state) -> decltype(auto) { return (rt::at(state, key).stock); }},
-          std::move(value));
+      ctx.assign(rt::Place{ctx.world.goods,
+                           [key = key](auto& state) -> decltype(auto) { return (rt::slot(state, key).stock); }},
+                 std::move(value));
       total = total + rt::quantity<"EUR">(rt::Decimal<2>{good.price.number.n * line.count});
     }
     const auto id = rt::fresh_id(ctx);
@@ -270,7 +270,7 @@ slg_program::shop::Order pay(program::Machine& ctx, rt::Id by, rt::Id id) {
     return slg_program::kernel::shop_order_life_tag(rt::at(ctx.world.Order, id).status);
   }, [&] { return -1_i; });
   ctx.assign(
-      rt::Place{ctx.world.Order, [key = id](auto& state) -> decltype(auto) { return (rt::at(state, key).status); }},
+      rt::Place{ctx.world.Order, [key = id](auto& state) -> decltype(auto) { return (rt::slot(state, key).status); }},
       slg_program::shop::Status::Paid);
   slg_program::kernel::shop_order_life_moved(
       ctx, id, was1, slg_program::kernel::shop_order_life_tag(rt::at(ctx.world.Order, id).status), 4_i);
@@ -289,7 +289,7 @@ void cancel(program::Machine& ctx, rt::Id by, rt::Id id) {
     return slg_program::kernel::shop_order_life_tag(rt::at(ctx.world.Order, id).status);
   }, [&] { return -1_i; });
   ctx.assign(
-      rt::Place{ctx.world.Order, [key = id](auto& state) -> decltype(auto) { return (rt::at(state, key).status); }},
+      rt::Place{ctx.world.Order, [key = id](auto& state) -> decltype(auto) { return (rt::slot(state, key).status); }},
       slg_program::shop::Status::Cancelled);
   slg_program::kernel::shop_order_life_moved(
       ctx, id, was1, slg_program::kernel::shop_order_life_tag(rt::at(ctx.world.Order, id).status), 5_i);
@@ -308,7 +308,7 @@ void expire(program::Machine& ctx) {
       return slg_program::kernel::shop_order_life_tag(rt::at(ctx.world.Order, kept1).status);
     }, [&] { return -1_i; });
     ctx.assign(rt::Place{ctx.world.Order,
-                         [key = kept1](auto& state) -> decltype(auto) { return (rt::at(state, key).status); }},
+                         [key = kept1](auto& state) -> decltype(auto) { return (rt::slot(state, key).status); }},
                slg_program::shop::Status::Expired);
     slg_program::kernel::shop_order_life_moved(
         ctx, kept1, was2, slg_program::kernel::shop_order_life_tag(rt::at(ctx.world.Order, kept1).status), 6_i);
@@ -324,7 +324,7 @@ void back_on_the_shelf(program::Machine& ctx, const rt::List<slg_program::shop::
     const auto key = line.sku;
     rt::claim(value >= 0_i, "a write to shop.goods");
     ctx.assign(
-        rt::Place{ctx.world.goods, [key = key](auto& state) -> decltype(auto) { return (rt::at(state, key).stock); }},
+        rt::Place{ctx.world.goods, [key = key](auto& state) -> decltype(auto) { return (rt::slot(state, key).stock); }},
         std::move(value));
   }
 }
@@ -336,7 +336,7 @@ void remark(program::Machine& ctx, rt::Id by, rt::Id id, const rt::Option<rt::Te
   rt::claim((!note.has_value() || rt::Range{1_i, 200_i}.has(rt::size((*note)))), "argument `note`");
   rt::guard([&] { return rt::at(ctx.world.Order, id).owner == by; }, "NotFound");
   ctx.assign(
-      rt::Place{ctx.world.Order, [key = id](auto& state) -> decltype(auto) { return (rt::at(state, key).note); }},
+      rt::Place{ctx.world.Order, [key = id](auto& state) -> decltype(auto) { return (rt::slot(state, key).note); }},
       note);
 }
 

@@ -125,7 +125,6 @@ fn an_operation_gives_what_its_interval_says() {
     let (mut fit, mut not) = (0, 0);
     for op in ops {
         let one = matches!(op, Prim::IntNeg | Prim::IntAbs);
-        let too_big = if op == Prim::IntAbs { "E-TYPE-MISMATCH" } else { "E-RUNTIME" };
         for all in [&small, &ends] {
             for (a, b) in all.iter().flat_map(|a| all.iter().map(move |b| (*a, *b))) {
                 let (said, fits) = int_op(op, &[Known::Int(a), Known::Int(b)]).unwrap();
@@ -134,7 +133,7 @@ fn an_operation_gives_what_its_interval_says() {
                     let args = if one { vec![Value::Int(x)] } else { vec![Value::Int(x), Value::Int(y)] };
                     match m.apply_prim(op, args, span) {
                         Ok(Value::Int(n)) => assert!(said.lo <= n && n <= said.hi, "{op:?} {x} {y}: {n} in {said:?}"),
-                        Err(Halt::Fatal(d)) => overflows |= d.code == too_big,
+                        Err(Halt::Fatal(d)) => overflows |= d.code == "E-RUNTIME",
                         _ => {}
                     }
                 }

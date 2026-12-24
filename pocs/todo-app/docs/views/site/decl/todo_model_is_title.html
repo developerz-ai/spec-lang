@@ -27,7 +27,7 @@
 pub fn is_title(t: Text) -&gt; Bool =
   t.trim().size &gt;= 1
   and t.size &lt;= 200
-  and t.bytes.all(it &gt;= 32 and it != 127)
+  and t.bytes.list.all(it &gt;= 32 and it != 127)
   and not t.contains(&quot;\u{0085}&quot;)
   and not t.contains(&quot;\u{2028}&quot;)
   and not t.contains(&quot;\u{2029}&quot;);</pre>
@@ -44,7 +44,7 @@ pub fn is_title(t: Text) -&gt; Bool =
 <h2>Pseudocode</h2>
 <pre>function is_title(t: Text) → Bool
   because: a title fits on one line of a terminal list
-  return t.trim().size ≥ 1 and t.size ≤ 200 and t.bytes.all(it ↦ it ≥ 32 and it ≠ 127) and not t.contains(&quot;&quot;) and not t.contains(&quot; &quot;) and not t.contains(&quot; &quot;)
+  return t.trim().size ≥ 1 and t.size ≤ 200 and t.bytes.list.all(it ↦ it ≥ 32 and it ≠ 127) and not t.contains(&quot;&quot;) and not t.contains(&quot; &quot;) and not t.contains(&quot; &quot;)
 end
 </pre>
 <h2>Diagrams</h2>

@@ -463,10 +463,8 @@ fn stands_for(cx: &Cx<'_>) -> String {
 
 fn passes(cx: &Cx<'_>, roles: &Roles<'_>) -> String {
     let lir = roles.lir;
-    let laws: Vec<String> = lir
-        .laws
-        .iter()
-        .map(|l| {
+    let laws: Vec<String> = crate::checks::over_traces(lir)
+        .map(|(_, l)| {
             let numbers = |of: &[RuleId]| of.iter().map(|r| r.index().to_string()).collect::<Vec<_>>().join(", ");
             let (timed, crash, fires, caused) = (l.timed, l.crash, numbers(&l.fires), numbers(&l.caused));
             let horizon = l.horizon.map_or("None".to_string(), |d| format!("Some(Time({d}))"));

@@ -153,7 +153,10 @@ impl<'g, 'a> Fx<'g, 'a> {
                 }
                 self.push_scope();
                 let Declared { mark: unused, name, .. } = self.declare(var);
-                let _ = writeln!(out, "for ({unused}const auto& {name} : {items}) {{");
+                // A `std::vector<bool>` that has no place gives stand-ins for its items, which are no `bool`.
+                let of_bools = matches!(iter.ty.bare(), LTy::List(of) if *of.bare() == LTy::Bool);
+                let item = if of_bools { "const bool" } else { "const auto&" };
+                let _ = writeln!(out, "for ({unused}{item} {name} : {items}) {{");
                 self.nested(body, out, ret);
                 self.pop_scope();
                 out.push_str("}\n");
@@ -267,7 +270,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                 PlaceStep::Field { ty, index } => self.g.field(&at, *ty, None, *index),
                 PlaceStep::ArrayIndex(_) => format!("rt::item({at}, {})", keys.next().map_or("", String::as_str)),
                 PlaceStep::MapKey(_) | PlaceStep::ListIndex(_) => {
-                    format!("rt::at({at}, {})", keys.next().map_or("", String::as_str))
+                    format!("rt::slot({at}, {})", keys.next().map_or("", String::as_str))
                 }
             };
         }

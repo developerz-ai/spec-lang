@@ -117,7 +117,10 @@ impl<'p> Infer<'p> {
             }
             told.push(of);
         }
-        errors.extend(matches.iter().flat_map(|m| m.mistakes(p, &typed, &solver)));
+        // Nor of arms, where a mistake left open what they are of.
+        let is_told = |m: &Arms<'_>| errors.iter().any(|d| d.decl.as_deref() == Some(p.qualified(m.decl).as_str()));
+        let arms: Vec<Diag> = matches.iter().flat_map(|m| m.mistakes(p, &typed, &solver, is_told(m))).collect();
+        errors.extend(arms);
         let args = typed.insts.values_mut().chain(typed.rows.values_mut()).flatten().filter_map(TypeArg::ty_mut);
         for t in typed.types.iter_mut().chain(typed.results.values_mut()).chain(args) {
             *t = solver.closed(t);

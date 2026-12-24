@@ -67,6 +67,12 @@ impl ModuleDecls {
     }
 }
 
+/// The includes of these modules' headers. One that declares nothing in C++ has none, as `core` for its `Option`.
+pub fn includes<'m>(g: &Gen<'_>, modules: impl IntoIterator<Item = &'m ModuleId>) -> String {
+    let there = modules.into_iter().filter(|m| !ModuleDecls::of(g, **m).is_empty());
+    there.map(|m| format!("#include \"{}.hpp\"\n", path(&g.lir.modules[m.index()].name))).collect()
+}
+
 /// The comment above a declaration: its `@why`, then what it is and where it was written.
 pub fn origin(g: &Gen<'_>, kind: &str, info: &Info) -> String {
     let mut out = String::new();
@@ -646,15 +652,11 @@ pub fn module(g: &Gen<'_>, m: ModuleId, used: &BTreeSet<(u32, String)>) -> Vec<U
         true => "what waits, falls due and is under way in the program".to_string(),
         false => format!("module {} ({})", module.name, file_of(lir, m)),
     };
-    let includes = |modules: &mut dyn Iterator<Item = &ModuleId>| -> String {
-        let there = modules.filter(|o| !ModuleDecls::of(g, **o).is_empty());
-        there.map(|o| format!("#include \"{}.hpp\"\n", path(&lir.modules[o.index()].name))).collect()
-    };
     let mut header = String::new();
     if home == m {
         header.push_str("#include \"rt/prelude.hpp\"\n");
         header.push_str(&g.family_includes(&head.reach, None));
-        header.push_str(&includes(&mut head.reach.modules.iter().filter(|o| g.headers.home(**o) != m)));
+        header.push_str(&includes(g, head.reach.modules.iter().filter(|o| g.headers.home(**o) != m)));
         if head.reach.machine {
             header.push_str("\nnamespace program {\nstruct Machine;\nstruct World;\n}  // namespace program\n");
         }
@@ -662,7 +664,7 @@ pub fn module(g: &Gen<'_>, m: ModuleId, used: &BTreeSet<(u32, String)>) -> Vec<U
     } else {
         let other = &lir.modules[home.index()].name;
         let _ = writeln!(header, "// It and {other} need each other: one header declares what both have.");
-        header.push_str(&includes(&mut std::iter::once(&home)));
+        header.push_str(&includes(g, [&home]));
     }
 
     let mut source = banner(&from);
@@ -674,7 +676,7 @@ pub fn module(g: &Gen<'_>, m: ModuleId, used: &BTreeSet<(u32, String)>) -> Vec<U
     }
     source.push_str(&g.family_includes(&all, Some(&head.reach)));
     let had = |o: &ModuleId| g.headers.home(*o) == home || head.reach.modules.contains(o);
-    source.push_str(&includes(&mut all.modules.iter().filter(|o| !had(o))));
+    source.push_str(&includes(g, all.modules.iter().filter(|o| !had(o))));
     let ns = g.module_ns(m);
     let _ = writeln!(source, "\nnamespace {ns} {{\n\n{c}}}  // namespace {ns}");
     vec![

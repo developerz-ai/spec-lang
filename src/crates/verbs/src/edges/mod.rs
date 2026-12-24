@@ -38,7 +38,8 @@ pub struct Edges {
     pub drawn: bool,
     /// The states of other modules without which some of the calls are not made: no test beside it can give them.
     pub out_of_reach: Vec<String>,
-    /// How many of the calls have a `@pii` or a `@secret` value: they are not in the table either.
+    /// How many of the calls have a value that no row can say, a `@pii` or a `@secret` one or a function: they are not in the
+    /// table either.
     pub hidden: usize,
     /// The calls it began from, and what they were drawn with.
     pub runs: u32,

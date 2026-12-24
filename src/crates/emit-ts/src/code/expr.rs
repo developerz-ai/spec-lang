@@ -57,7 +57,7 @@ impl Code<'_, '_, '_> {
             ExprKind::Prim { op, args, fits, .. } => {
                 let given = self.plain(*op, *fits, args).unwrap_or_else(|| {
                     let texts: Vec<Text> = args.iter().enumerate().map(|(i, a)| self.argument(*op, i, a)).collect();
-                    self.prim(*op, &texts, &args.iter().collect::<Vec<_>>(), &e.ty)
+                    self.prim(*op, &texts, &args.iter().collect::<Vec<_>>())
                 });
                 if may_leave(*op) { self.held(given, &e.ty) } else { given }
             }
@@ -90,7 +90,7 @@ impl Code<'_, '_, '_> {
                 }
                 let then = self.under(cond, true, |c| c.expr(then));
                 let els = self.under(cond, false, |c| c.expr(els));
-                conditional(&self.expr(cond), &then, &els)
+                conditional(&self.condition(cond), &then, &els)
             }
             ExprKind::Logic { op, left, right } => self.logic(*op, left, right),
             ExprKind::Compare { first, links } => self.compare(first, links),

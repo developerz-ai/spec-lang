@@ -853,7 +853,7 @@ void run(const rt::test::Config& config) {
       {.name = "shop.Order.a_new_row_is_one_more",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
-                const rt::Trace<World>&) -> bool {
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
         return !(s.event.rule == program::rule::shop_Order_add) ||
                (rt::size(s.after.Order) == rt::size(s.before.Order) + 1_i &&
@@ -881,7 +881,7 @@ void run(const rt::test::Config& config) {
       {.name = "shop.Order.a_row_has_the_id_it_stands_under",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
-                const rt::Trace<World>&) -> bool {
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return rt::all(rt::keys(w.Order), [&](rt::Id k) { return rt::at(w.Order, k).id == k; });
       });
@@ -906,7 +906,7 @@ void run(const rt::test::Config& config) {
       {.name = "shop.goods_are_on_the_shelf_or_in_an_order",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
-                const rt::Trace<World>&) -> bool {
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return [&]() -> rt::Int {
           const auto arg = rt::at(w.goods, "tea"s).stock;
@@ -940,7 +940,7 @@ void run(const rt::test::Config& config) {
       {.name = "shop.an_order_is_paid_once",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
-                const rt::Trace<World>&) -> bool {
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return rt::all(rt::values(w.Order), [&](const slg_program::shop::Order& o) {
           return rt::filter(w.payments, [&](const slg_program::shop::Payment& it) { return it.order == o.id; }) ==
@@ -977,7 +977,7 @@ void run(const rt::test::Config& config) {
       {.name = "shop.money_is_paid_or_on_a_card",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
-                const rt::Trace<World>&) -> bool {
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) {
         return rt::sum(rt::values(w.cards)) + rt::sum_by(w.payments, [&](const slg_program::shop::Payment& it) {
           return it.amount;

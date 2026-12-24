@@ -1,0 +1,31 @@
+// num-exact-keys pins: a `Decimal` without digits as the key of a state and in a set: it is its value, so `1.50` and `1.5`
+// are one key, in the order of numbers and not of texts.
+
+state named: Map[Decimal, Text];
+state seen: Set[Decimal];
+
+rule name(rate: Decimal, label: Text) -> Int = {
+  named[rate] = label;
+  seen = seen + Set(rate);
+  return named.size;
+}
+
+test one_value_is_one_key = {
+  name(1.50, label: "a") -> 1;
+  name(1.5, label: "b") -> 1;
+  assert named[1.500] == "b" and seen == Set(1.5);
+}
+
+test keys_are_in_the_order_of_numbers = {
+  name(10.0, label: "ten") -> 1;
+  name(9.75, label: "less") -> 2;
+  name(-0.5, label: "least") -> 3;
+  assert named.keys == [-0.5, 9.75, 10];
+  assert named.values == ["least", "less", "ten"];
+  assert "{seen}" == "Set(-0.5, 9.75, 10)";
+}
+
+test a_part_has_no_digits_of_its_own = {
+  name(0.1 + 0.2, label: "sum") -> 1;
+  assert 0.3 in named and not (0.30000000000000004 in named);
+}

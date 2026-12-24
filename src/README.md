@@ -966,6 +966,25 @@ A law with a run that breaks it is `refuted`, an error, `F-LAW`. It is made as s
 
 `src/bin/corpus` is the judge, a leg of `bin/check` per target: it runs every check of those programs and of every POC on the engine, on the LIR evaluator and as each printer's code, and prints the first check that differs. [`scripts/corpus/README.md`](../scripts/corpus/README.md) holds the contract a side meets.
 
+## Generated programs
+
+`src/bin/hunt` asks the sides about programs that nobody would write. It makes them from a seed (`scripts/hunt/program.ts`): types of types, sums inside themselves, claims, generics, lambdas in lambdas, functions kept in lists, Options and tuples and called when what they were made of is gone, patterns in patterns, writes to parts of parts, what a part was before it was written over, rules that fail in the middle, events, timers, tasks, handlers with their pretend, values with a label and laws, with numbers near the ends of 128 bits and texts beyond the BMP. What each gives is kept in the world, so the [digest](../scripts/corpus/README.md#the-digest) of a check has it.
+
+| It asks | A finding is |
+|---|---|
+| the engine and the LIR evaluator, of every program | another status, digest or code; no answer; a type error that only a run meets |
+| `fmt`, of every program | a second layout of the first, or another meaning |
+| the engine, of every fourth program with other names, its declarations the other way round, in two modules, with a state nobody uses, with a `let` for each result, with what a `fn` gives for its call | another answer |
+| the engine with many jobs, and from a cache that a program nearly the same has filled | another answer |
+| `edit`, a rename and another value in one declaration | a rename that changes an answer, a check that breaks and is not named |
+| `view`, `edges`, `run`, `story`, `prove`, `diff` and `test --coverage`, of another fourth of them | no answer, or none about a name that `view` lists; a row that `edges` prints or a state that `run` shows and that does not hold as a test; a test that a broken law brings and that is none, or green; a law that `prove` proves and a run breaks; a difference that `diff` finds to the same program in another order |
+| with `--target`, the printed code of a sample, many programs in one project | what the judge of the corpus calls a disagreement, or a program that does not compile. C++ is built with ASan and UBSan: a read of what is gone ends the run, though the answer may have looked right |
+| with `--texts`, every command, `lsp` and `mcp`, of programs of this repository with a few tokens changed, 10,000 levels of nesting, a megabyte in one line, bytes that are no text | a panic, a hang, a question without an answer |
+
+A program that the checker refuses is cut where the diagnostics point until it is taken (`mend.ts`), so nearly every one is asked about. A finding is cut down by the tree (`shrink.ts`): parts go, a value becomes a part of itself or the least of its type. It prints the seed, the number and the smallest program; `--seed S --only N` makes the same one again. What it finds goes into `corpus/`, or into `golden/` when it should have been refused, and then it is fixed.
+
+The leg `hunt` of the gate asks about a fixed seed. What is found by none is not shown to be right: the sides share the parser, the names and the types, so an error there is the same on every side.
+
 ## Proof that the tests can fail
 
 `crates/cli/tests/mutations.rs` applies one edit at a time to `pocs/todo-app/src` in memory, runs its checks with the default seed and counts, and records which failed:
@@ -1020,7 +1039,7 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 3. **`out` without `use cli`.** `scenarios.slg` reads `out.text` and its module has no `use cli`. Chosen: a library handler's `test` operation (`out.text`) is available to every test of a program that loads the library; any other operation (`out.line`) needs a `use` of a library that offers the handler in the caller's module (`crates/ir/src/lower/library/uses.rs`, `effect_of`).
 4. **`out.text` in a test started from another test.** Chosen: it starts empty in every test.
 5. **Which laws a lawful world must meet.** The card says "the laws". [06](../docs/idea/06-logic-and-tests.md) narrows it to the modules of the traced rules. Chosen: a module's laws are those that trace a rule of it, wherever they are written, and of them only the state laws whose `Trace` names every rule that may be called from outside and writes what they read; other law parameters are generated once for each world drawn.
-6. **`x else v`: failure or `none`?** [28](../docs/idea/28-standard-library.md) decides by type: where `x` can fail, only a failure is handled. Chosen: any failure, and a `none` too unless `x` is an index (`m[k]`), where a stored `none` is a value. `Some(v)` gives `v`, or stays whole when what stands behind `else` is an Option as well.
+6. **An item that is an Option.** [28](../docs/idea/28-standard-library.md) says that `else` behind an item is for the failure alone. Chosen: an item is what an index gives, and every member of a core type that fails with `Missing` (`crates/types/src/infer/expr.rs`, `is_item`); a field `first` of a record is none.
 7. **Claims are monitored, not only obligations.** The engine checks claims, fields of records and variants included, on every argument and result of a `fn` and rule, every record or variant built, every state write and every `@given` value; a broken claim is `E-CLAIM`, never a refusal.
 8. **Evidence of one example.** The card's ladder has no level for a single run; cases and scenarios print `example`.
 9. **Defaults in generated calls.** Traces and properties generate every parameter, defaults included.
@@ -1098,6 +1117,7 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 
 ## Limits
 
+- While checks run, a text of more than 64 MiB, a collection of more than ten million items and a value of a type that holds itself with more than ten million parts, each counted as often as it is reached, are `E-RUNTIME`, and making a large one costs steps by its size (`crates/world/src/room.rs`). A printed program has the memory of its machine.
 - That the arms of a `match` leave no value out is checked against the type that is written: a claim `where` narrows nothing, so a value it rules out needs an arm too, and so does each number of a range that was bound to a name on the way.
 - A type is spelled out wherever it is stored, so a text that nests pairs of pairs of pairs takes twice the time for each level. Written types and lists do not.
 - Sampling, not proof: 200 traces of 40 steps found every mutant above that a law can see, and nothing says they would find a deeper one. The two surviving mutants show what the suite does not cover.
@@ -1107,7 +1127,6 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 - Property reports do not count runs that returned early (`unknown_numbers_are_refused` returns for `no <= 4`).
 - Name resolution of `NAME` characters follows Python's tables only as of Unicode 17.0.0.
 - The effect inference covers state reads and writes, the `@uses` a library declares on a handler's operation (`out.line` has `out.write`), and the effects a `foreign` declaration states (`screen.write`, `keys.read`), taken on trust; other effects are not modelled.
-- `Text.bytes` is a `List[Int]`; [28](../docs/idea/28-standard-library.md) gives `Bytes`, a type the engine lacks.
 - An evaluation nests 30,000 deep at most; past that it is `E-RUNTIME`, so a deep recursion that ends can stop too.
 - `--mutate` leaves the conditions of `@pre` and `@post` as they are, and `--coverage` lists none of them.
 - `Ok(v)` and `Err(e)` are matched on a step's `reply`, not built: `Ok(1)` is `E-CLAIM`.

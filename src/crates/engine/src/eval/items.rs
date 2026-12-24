@@ -28,7 +28,8 @@ impl Iterator for Items {
             Items::Numbers { next, left } => {
                 *left = left.checked_sub(1)?;
                 let n = *next;
-                *next += 1;
+                // After the last there may be no number.
+                *next = n.saturating_add(1);
                 Some(Value::Int(n))
             }
         }
@@ -54,12 +55,11 @@ impl Interp<'_> {
                 let (Value::Int(lo), Value::Int(hi)) = (&r.lo, &r.hi) else {
                     return Err(Halt::unsupported(span, "the elements of a range that is not of Int"));
                 };
-                let end = if r.inclusive { *hi } else { hi.saturating_sub(1) };
-                let more = end.saturating_sub(*lo);
-                if more > MOST {
+                let many = hi.saturating_sub(*lo).saturating_add(r.inclusive.into());
+                if many > MOST + 1 {
                     return Err(runtime(span, "a range of more than ten million numbers"));
                 }
-                Ok(Items::Numbers { next: *lo, left: usize::try_from(more.saturating_add(1)).unwrap_or(0) })
+                Ok(Items::Numbers { next: *lo, left: usize::try_from(many).unwrap_or(0) })
             }
             other => Err(Diag::error(
                 "E-TYPE-MISMATCH",

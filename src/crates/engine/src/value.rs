@@ -169,17 +169,15 @@ pub struct Tail {
 }
 
 impl Value {
-    /// Whether at most `levels` values are nested in one another here, this one among them.
-    pub fn nests_within(&self, levels: u32) -> bool {
-        let Some(left) = levels.checked_sub(1) else { return false };
-        let all = |xs: &[Value]| xs.iter().all(|x| x.nests_within(left));
+    /// The items or bytes that whoever makes this value writes; none for one that is no text and no collection.
+    pub(crate) fn size_of_copy(&self) -> usize {
         match self {
-            Value::List(xs) | Value::Array(xs) => all(xs),
-            Value::Tuple(xs) | Value::Record(_, xs) | Value::Variant(_, _, xs) => all(xs),
-            Value::Set(xs) => xs.iter().all(|x| x.nests_within(left)),
-            Value::Map(m) => m.iter().all(|(k, x)| k.nests_within(left) && x.nests_within(left)),
-            Value::Group(xs) => xs.iter().all(|(_, x)| x.nests_within(left)),
-            _ => true,
+            Value::Text(t) => t.len(),
+            Value::Bytes(b) => b.len(),
+            Value::List(xs) => xs.len(),
+            Value::Set(xs) => xs.len(),
+            Value::Map(m) => m.len(),
+            _ => 0,
         }
     }
 

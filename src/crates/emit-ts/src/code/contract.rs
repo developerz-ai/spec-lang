@@ -2,6 +2,7 @@
 //! the value it gave. What does not hold stops the call; no failure does, so nothing handles it.
 
 use super::choice::is_never;
+use super::known::veiled;
 use super::value::Later;
 use super::{Code, Sink, thunk};
 use crate::names::{pascal, string_literal};
@@ -99,6 +100,6 @@ impl Code<'_, '_, '_> {
             let text = self.expr(cond);
             return format!("!{}({})", self.out.rt("holds"), thunk(&text));
         }
-        self.negation(cond).s
+        veiled(self.negation(cond)).s
     }
 }

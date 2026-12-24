@@ -1,0 +1,19 @@
+// constants-nobody-reads pins: a constant that has no value is the mistake of whoever reads it. A check that could reach it,
+// and in no run does, passes, whatever it draws: there is nothing of it to draw.
+
+const beyond: Int = [1].map(n => n * 170141183460469231731687303715884105727 + 5).size;
+
+fn limit(of_all: Bool) -> Int = if of_all then beyond else 0;
+
+law of_what_is_no_number(b: Bool) =
+  limit(b and not b) == 0;
+
+test nobody_asks_for_it = {
+  assert limit(false) == 0;
+}
+
+law of_numbers(n: 0..=3) =
+  limit(n > 7) == 0;
+
+law it_is_read(b: Bool) =
+  limit(b) == 0;

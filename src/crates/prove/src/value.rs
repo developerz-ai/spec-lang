@@ -43,6 +43,7 @@ pub fn val(sorts: &mut Sorts<'_>, terms: &mut Terms, v: &Value<'_>, t: &LTy) -> 
         (Value::Bool(b), LTy::Bool) => Some(Val::Bool(*b)),
         (Value::Int(n), LTy::Int) => Some(Val::Int(*n)),
         (Value::Text(s), LTy::Text) => Some(Val::Text(s.clone())),
+        (Value::Bytes(b), LTy::Bytes) => Some(Val::seq(b.iter().map(|b| Val::Int((*b).into())).collect())),
         (Value::Unit, LTy::Unit) => Some(Val::Data(sorts.con(terms, &bare, 0)?, Rc::default())),
         (Value::List(xs), LTy::List(e) | LTy::Array(e, _)) => {
             all(terms, sorts, xs, &vec![&**e; xs.len()])?.map(Val::seq)
@@ -124,6 +125,10 @@ pub fn value<'l>(sorts: &mut Sorts<'l>, terms: &mut Terms, v: &Val, t: &LTy) -> 
         (Val::Int(n), t) if *t.bare() == LTy::Int => Value::Int(*n).dressed(t),
         (Val::Text(s), t) if *t.bare() == LTy::Text => Value::Text(s.clone()).dressed(t),
         (Val::Data(..), LTy::Unit) => Some(Value::Unit),
+        (Val::Seq(xs), LTy::Bytes) => {
+            let byte = |x: &Val| if let Val::Int(n) = x { u8::try_from(*n).ok() } else { None };
+            xs.iter().map(byte).collect::<Option<Vec<u8>>>().map(|b| Value::Bytes(b.into()))
+        }
         (Val::Seq(xs), LTy::List(e) | LTy::Array(e, _)) => {
             all(sorts, terms, xs, &vec![(**e).clone(); xs.len()])?.map(Value::list)
         }

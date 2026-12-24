@@ -48,10 +48,11 @@ impl<'p> Body<'_, 'p> {
     /// `-x`, `+x`.
     #[inline(never)]
     pub(super) fn signed(&mut self, op: UnOp, x: &'p Expr) -> Type {
+        let before = self.it.written.len();
         let t = self.number(x, Why::Operand(BinOp::Sub));
-        // `-128i8`: the number is the one with its sign.
+        // `-128i8`: the number is the one with its sign. A length of time is none that is written down.
         if let (UnOp::Neg, ExprKind::Int(_) | ExprKind::Num(_)) = (op, &x.kind)
-            && let Some(last) = self.it.written.last_mut()
+            && let Some(last) = self.it.written.get_mut(before..).and_then(<[Written]>::last_mut)
         {
             last.value = last.value.and_then(|x| Ratio::ZERO.sub(x).ok());
         }

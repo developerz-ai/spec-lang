@@ -1,9 +1,9 @@
 //! `src/program/waits.cpp`: what the runtime asks of a program in which something waits (`rt::Waiting`, `rt::Tasks`).
 //! The states, functions and rules are printed as any others, in the module `kernel`; here each is given its part.
 
-use crate::decls::{Unit, banner, guards, params};
+use crate::decls::{Unit, banner, guards, includes, params};
 use crate::emit::{Caller, Code, Fx, Gen, machine_param, no_span, value};
-use crate::names::{different, path, string_literal};
+use crate::names::{different, string_literal};
 use crate::reach::Reach;
 use spec_lang_ir::{EngineOp, FnId, HandlerId, Over, RuleId, RuleKind, TypeId};
 use spec_lang_lir::facts::Effects;
@@ -189,9 +189,7 @@ pub fn waits(g: &Gen<'_>) -> Option<Unit> {
     }
     reach.modules.insert(lir.rule(k.take).info.module);
     text.push_str(&g.family_includes(&reach, None));
-    for m in &reach.modules {
-        let _ = writeln!(text, "#include \"{}.hpp\"", path(&lir.modules[m.index()].name));
-    }
+    text.push_str(&includes(g, &reach.modules));
     text.push_str("\nnamespace program {\n\n");
     if !k.runs.is_empty() {
         text.push_str("namespace {\n\n");

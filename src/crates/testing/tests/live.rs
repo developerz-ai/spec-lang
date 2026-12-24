@@ -75,7 +75,7 @@ fn the_pasted_test_does_not_ask_what_only_a_law_can() {
     let text = "state n: Int = 0; rule up() = { n = n + 1; }
         law down(t: Trace[up]) = t.steps.all(s => s.event.is(up()) implies t.within(5s, it.n < s.after.n));";
     let test = all(text, Config::default())[0].diag.clone().unwrap().counterexample.unwrap().test;
-    assert!(!test.contains("assert"), "{test}");
+    assert!(!test.contains("  assert ") && test.contains("no short form in a test"), "{test}");
 }
 
 /// Such a law is not asked of each prefix, so its traces are drawn with any length.

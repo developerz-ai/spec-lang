@@ -99,6 +99,15 @@ rule lower() = { left = left - 9; }
 }
 
 #[test]
+fn a_parameter_of_the_law_keeps_its_type() {
+    let far = "law far(t: Trace[up], x: Float, by: Id[User]) = t.states.all(w => w.n < 0 and x == x and by == by);";
+    let text = format!("{COUNT}type User(name: Text);\n{far}");
+    let (test, _) = pasted(&text);
+    assert!(test.contains("  let x: Float = ") && test.contains("  let by: Id[User] = Id("), "{test}");
+    red(&text, "n < 0 and x == x and by == by");
+}
+
+#[test]
 fn names_of_another_module() {
     let fruit = "use shop.stock;
 state got: List[stock.Fruit] = [];
@@ -127,7 +136,9 @@ law none(t: Trace[take]) = t.states.all(w => w.held == 0);";
     assert!(test.contains("test Hall_low_counterexample = {"), "{test}");
     green("use words;\nmeter Hall;\n", no_form);
     green("use words;\n@counted(0) state n: Int = 0;\n", no_form);
-    green(&format!("{COUNT}law short(t: Trace[up]) = t.steps.size < 2;"), "  up(1) -> ");
+    // It asks something of the whole trace, or of what comes later.
+    green(&format!("{COUNT}law short(t: Trace[up]) = t.steps.size < 2;"), no_form);
+    green(&format!("{COUNT}law soon(t: Trace[up]) = t.states.all(w => t.within(6s, z => z.n > 9));"), no_form);
 }
 
 #[test]

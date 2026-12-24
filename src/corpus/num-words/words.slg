@@ -110,3 +110,22 @@ test a_quotient_and_its_rest(a: i16, b: 1..=100) = {
 
 law the_size_is_the_sum_cut_short(t: Trace[grow]) =
   t.states.all(w => w.head.size == u16.wrap(w.head.sum.int));
+
+/// The minus belongs to the length of time, and to no number that was written before it.
+const loudest: u8 = 254;
+
+fn before(at: Time) -> Time = at + -1us;
+
+test a_minus_is_of_its_own_number = {
+  assert loudest == 254u8 and before(3us) == 2us;
+}
+
+/// A word may be compared with the ends of its type, though the type says the answer.
+fn is_past(n: i16) -> Bool = n > 32767i16;
+
+fn is_there(n: u8) -> Bool = n >= 0u8;
+
+test the_ends_of_a_word = {
+  assert not is_past(32767i16) and not is_past(-32768i16);
+  assert is_there(0u8) and is_there(255u8);
+}

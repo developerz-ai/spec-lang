@@ -175,10 +175,10 @@ pub(crate) fn halt_diag(h: Halt<'_>, lir: &Lir) -> Diag {
     }
 }
 
-/// A machine in the world of the `@given` of a law.
+/// A machine in the world of the `@given` of a law, or why the law has no traces from there.
 pub fn at_the_given(lir: &Lir, l: LawId) -> Result<Machine<'_>, Diag> {
     let mut ctx = Ctx::new(lir, Config::default(), None);
-    ctx.stand_at(l)?;
+    super::law::given(&mut ctx, l)?;
     ctx.at_the_given()
 }
 

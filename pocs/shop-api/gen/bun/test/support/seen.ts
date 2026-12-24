@@ -41,7 +41,8 @@ export interface Mentions<W> extends Mentioned {
   readonly consts: (w: W) => readonly Place[];
 }
 
-/** What a check draws of a type that few programs have. A project has its file only when a check draws such a value. */
+/** What a check draws of a type that few programs have. A project has its file only when a check draws such a value, or finds
+ *  one among its constants. */
 export interface Drawing<K extends Kind = Kind> {
   /** What the values are, for the next draw. */
   readonly kind: K;

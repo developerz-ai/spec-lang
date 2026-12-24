@@ -110,7 +110,7 @@ test in_is_contains = {
 test lower_can_change_the_size = {
   assert "İ".size == 1;
   assert "İ".lower().size == 2;
-  assert "İ".lower().bytes == [105, 204, 135];
+  assert "İ".lower().bytes.list == [105, 204, 135];
   assert "ẞ".lower() == "ß";
 }
 

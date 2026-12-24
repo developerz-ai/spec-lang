@@ -198,7 +198,7 @@ fn an_item_taken_from_nowhere() {
 /// The audit knows that a condition within another is false of a member it has not looked for.
 #[test]
 fn a_condition_within_a_condition() {
-    let text = "fn plain(t: Text) -> Bool = t.bytes.all(it < 100 or it == 120);\n\
+    let text = "fn plain(t: Text) -> Bool = t.bytes.list.all(it < 100 or it == 120);\n\
                 pub fn f(ts: List[Text]) -> Int = ts.position(not plain(it)) else ts.size;\n\
                 pub fn g(ts: List[Text]) -> 0..=9 = if ts.all(plain(it)) then 1 else 2;";
     reports(text);

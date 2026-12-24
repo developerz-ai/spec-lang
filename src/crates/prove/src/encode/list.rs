@@ -4,7 +4,7 @@
 //! as `f` makes it. Its size is a count over `tasks`, `all` a statement about every key. Only where the list itself is
 //! wanted (it is stored, compared, passed on) it gets a term, [`Coll::View`], of which the same is known.
 
-use super::{Encoder, Entry, Flow, R, Since, Sv, lost};
+use super::{Encoder, Entry, FITS, Flow, R, Since, Sv, lost};
 use crate::claim::{End, Kind};
 use crate::term::{Coll, Terms};
 use spec_lang_lir::{LTy, Prim};
@@ -464,7 +464,7 @@ impl<'l> Encoder<'l> {
                 let (list, n) = (self.term(list)?, self.term(&rest[0])?);
                 let zero = self.terms.int(0)?;
                 let enough = self.terms.le(zero, n)?;
-                let end = End::Stop { code: "E-TYPE-ARITY", span, says: format!("`{}` takes", op.name()) };
+                let end = End::Stop { code: "E-CLAIM", span, says: format!("`{}` takes", op.name()) };
                 self.claim(fl, enough, Kind::Need, span, end, op.name())?;
                 let new = self.primitive(op, &[list, n], types, ty)?;
                 self.each_of(new, |s, x| Ok(s.terms.has(list, x)?))?;
@@ -660,6 +660,17 @@ impl<'l> Encoder<'l> {
                 let (lo, hi) = self.ends(range)?;
                 let both = [self.terms.le(lo, x)?, self.terms.le(x, hi)?];
                 Ok(Sv::T(self.terms.and(&both)?))
+            }
+            (Prim::RangeSize, &[range]) => {
+                let (lo, hi) = self.ends(range)?;
+                let far = self.terms.sub(hi, lo)?;
+                let size = self.terms.add_int(far, 1)?;
+                let bound = self.terms.int(FITS)?;
+                let fits = self.terms.le(size, bound)?;
+                let end = End::Stop { code: "E-RUNTIME", span, says: "beyond".into() };
+                self.claim(fl, fits, Kind::Fits, span, end, "size")?;
+                let (zero, some) = (self.terms.int(0)?, self.terms.le(lo, hi)?);
+                Ok(Sv::T(self.terms.ite(some, size, zero)?))
             }
             (Prim::RangeList, &[range]) => {
                 let (lo, hi) = self.ends(range)?;

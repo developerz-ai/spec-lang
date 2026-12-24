@@ -214,7 +214,7 @@ export function read4(t: string): bigint {
 export function read6(t: string): rt.Option<bigint> {
   const halves = rt.split(t, "::");
   const first = groups(rt.at(halves, 0n));
-  const last = halves.length === 2 ? groups(rt.at(halves, 1n)) : [];
+  const last: readonly string[] = halves.length === 2 ? groups(rt.at(halves, 1n)) : [];
   const leftOut = 8n - BigInt(first.length) - BigInt(last.length);
   const all = [
     ...first,

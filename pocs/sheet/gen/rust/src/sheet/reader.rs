@@ -106,8 +106,8 @@ pub fn short_marks() -> R<&'static Vec<String>> {
 /// Fn `sheet.reader.in_word`, `sheet/reader.slg:27`.
 pub fn in_word(c: &str) -> R<bool> {
     rt::list::all(
-        &rt::text::bytes(c),
-        |&it: &Int| -> R<bool> { Ok(crate::sheet::formula::in_name(it)? || it == 36) },
+        &rt::bytes::words(&rt::bytes::of_text(c)),
+        |&it: &u8| -> R<bool> { Ok(crate::sheet::formula::in_name(it)? || it == 36_u8) },
     )
 }
 
@@ -495,8 +495,8 @@ pub fn reference(word: &str) -> R<Opt<crate::sheet::formula::Ref>> {
     let col_fixed: bool = word.starts_with("$");
     let bare: String = if col_fixed { rt::text::drop(word, 1) } else { word.to_owned() };
     let split: Int = match rt::list::position(
-        &rt::text::bytes(&bare),
-        |&it: &Int| -> R<bool> { Ok(it == 36 || (48..=57).contains(&it)) },
+        &rt::bytes::words(&rt::bytes::of_text(&bare)),
+        |&it: &u8| -> R<bool> { Ok(it == 36_u8 || (48_u8..=57_u8).contains(&it)) },
     )? {
         Opt::Some(x) => x,
         Opt::None => rt::text::size(&bare),

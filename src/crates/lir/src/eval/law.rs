@@ -206,7 +206,7 @@ fn of_values(ctx: &Ctx<'_>, l: LawId) -> Ended {
 
 /// The world of a law's `@given`, once for the check: it can be built, no law that narrows the starts is false of it, and
 /// no run is under way there whose steps the law's traces cannot have.
-fn given(ctx: &mut Ctx<'_>, l: LawId) -> Result<(), Diag> {
+pub(super) fn given(ctx: &mut Ctx<'_>, l: LawId) -> Result<(), Diag> {
     let lir = ctx.lir;
     let law = lir.law(l);
     if law.given.is_empty() {

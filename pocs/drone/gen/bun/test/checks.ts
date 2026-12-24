@@ -17,6 +17,7 @@ import * as planTests from "./drone/plan.ts";
 import { pretend } from "./pretend.ts";
 import type * as check from "./support/checks.ts";
 import { floats } from "./support/draw-float.ts";
+import { times } from "./support/draw-time.ts";
 
 const tests: Readonly<Record<string, check.Test<World>>> = {
   "drone.air.as_published": {
@@ -490,7 +491,7 @@ export const suite: check.Program<World, WorldValue> = {
   laws: program.laws,
   recursive: {},
   mentions,
-  drawings: [floats],
+  drawings: [floats, times],
 };
 
 export const checks: readonly check.Check<World, WorldValue>[] = [

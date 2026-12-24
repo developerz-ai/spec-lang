@@ -17,6 +17,7 @@ mod world;
 
 use crate::display::show;
 use crate::error::{Halt, Halted};
+use crate::eval::ops::overflow;
 use crate::interp::Interp;
 use crate::value::{Dec, Value};
 pub(crate) use bytes::word_of;
@@ -118,7 +119,13 @@ impl Interp<'_> {
             Value::Bytes(b) => bytes::bytes_method(b, name, &args)?,
             _ => None,
         };
-        r.ok_or_else(|| self.no_member(&v, name, true, span))
+        r.ok_or_else(|| match name {
+            "abs" if matches!(v, Value::Int(_)) || v.is_measure() => overflow(span),
+            "clamp" if matches!(v, Value::Int(_)) || v.is_measure() => {
+                wrong_args(span, name, "two ends, the first not above the other")
+            }
+            _ => self.no_member(&v, name, true, span),
+        })
     }
 
     fn by_parameter(&self, v: &Value, name: &str, args: Vec<(Option<&str>, Value)>, span: Span) -> Halted<Args> {
@@ -185,6 +192,7 @@ fn date_prop(d: Date, name: &str) -> Option<Value> {
     Some(Value::Int(part.into()))
 }
 
+/// The types are right, so it is what a value is that `name` does not take.
 pub(crate) fn wrong_args(span: Span, name: &str, want: &str) -> Halt {
-    Diag::error("E-TYPE-ARITY", span, format!("`{name}` takes {want}")).into()
+    Diag::error("E-CLAIM", span, format!("`{name}` takes {want}")).into()
 }

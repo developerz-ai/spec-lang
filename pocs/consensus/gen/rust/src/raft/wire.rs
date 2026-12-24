@@ -171,17 +171,17 @@ pub fn entry_of(word: &str) -> R<crate::raft::model::Entry> {
 pub fn number_of(t: &str) -> R<Int> {
     if rt::text::size(t) > 30
         || (!rt::list::all(
-            &rt::text::bytes(t),
-            |&it: &Int| -> R<bool> { Ok((48..=57).contains(&it)) },
+            &rt::bytes::words(&rt::bytes::of_text(t)),
+            |&it: &u8| -> R<bool> { Ok((48_u8..=57_u8).contains(&it)) },
         )?)
     {
         return Err(rt::fail("NotAMessage", vec![]));
     }
     rt::list::fold(
-        &rt::text::bytes(t),
+        &rt::bytes::words(&rt::bytes::of_text(t)),
         0,
-        |n: Int, &digit: &Int| -> R<Int> {
-            rt::int::sub(rt::int::add(rt::int::mul(n, 10)?, digit)?, 48)
+        |n: Int, &digit: &u8| -> R<Int> {
+            rt::int::sub(rt::int::add(rt::int::mul(n, 10)?, Int::from(digit))?, 48)
         },
     )
 }

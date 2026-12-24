@@ -15,7 +15,7 @@ pub fn is_for_training(key: Text, train: Decimal[4]) -> Bool = bucket(key) * 0.0
 pub fn bucket(key: Text) -> Int = fnv1a(key.bytes) mod 10_000;
 
 @why("the 64-bit FNV-1a hash")
-pub fn fnv1a(bytes: List[0..=255]) -> Int = bytes.fold(
+pub fn fnv1a(bytes: Bytes) -> Int = bytes.list.fold(
   0xcbf29ce484222325,
-  (hash, byte) => (hash bxor byte) * 0x100000001b3 mod 0x1_0000_0000_0000_0000,
+  (hash, byte) => (hash bxor byte.int) * 0x100000001b3 mod 0x1_0000_0000_0000_0000,
 );

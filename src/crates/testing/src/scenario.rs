@@ -208,17 +208,13 @@ impl<'p> Ctx<'p> {
         self.known = self.values_of(mentions).map(Rc::new);
     }
 
-    /// The constants evaluated here are for the draws: a check that only draws near one has not come to it.
+    /// The constants evaluated here are for the draws: a check that only draws near one has not come to it. One without a
+    /// value fails where it is read, and there is nothing of it to draw.
     fn values_of(&self, mentions: &Mentions) -> Result<Known, Diag> {
         let mut it = self.interp()?;
         it.watch = None;
-        let mut consts = Vec::new();
-        for (id, c) in mentions.consts.iter().map(|c| (*c, self.prog.constant(*c))) {
-            if c.ty.is_some() {
-                let v = it.constant(id).map_err(|h| halt_diag(self.prog, h, Some(c.info.name_span)))?;
-                consts.push((id, v));
-            }
-        }
+        let declared = mentions.consts.iter().filter(|c| self.prog.constant(**c).ty.is_some());
+        let consts = declared.filter_map(|c| Some((*c, it.constant(*c).ok()?))).collect();
         Ok(Known::new(mentions.clone(), consts))
     }
 

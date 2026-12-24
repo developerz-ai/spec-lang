@@ -39,9 +39,9 @@ pub fn letters(col: ColNo) -> Text = {
   "A1" -> none,
 )
 pub fn col_named(typed: Text) -> Option[ColNo] = {
-  let codes = typed.lower().bytes;
+  let codes = typed.lower().bytes.list;
   if not (1 <= typed.size <= 2 and codes.all(97 <= it <= 122)) { return none; }
-  return Some(codes.fold(0, (n, code) => n * 26 + code - 96));
+  return Some(codes.fold(0, (n, code) => n * 26 + code.int - 96));
 }
 
 @cases(
@@ -53,11 +53,11 @@ pub fn col_named(typed: Text) -> Option[ColNo] = {
   "" -> none,
 )
 pub fn row_named(typed: Text) -> Option[RowNo] = {
-  let codes = typed.bytes;
+  let codes = typed.bytes.list;
   if not (1 <= typed.size <= 5 and codes.all(48 <= it <= 57)) or typed.starts_with("0") {
     return none;
   }
-  let no = codes.fold(0, (n, code) => n * 10 + code - 48);
+  let no = codes.fold(0, (n, code) => n * 10 + code.int - 48);
   return if no > last_row then none else Some(no);
 }
 
@@ -75,7 +75,7 @@ pub fn name(at: Cell) -> Text = "{letters(at.col)}{at.row}";
   "" -> none,
 )
 pub fn named(typed: Text) -> Option[Cell] = {
-  let split = typed.bytes.position(48 <= it <= 57) else typed.size;
+  let split = typed.bytes.list.position(48 <= it <= 57) else typed.size;
   return match (row_named(typed.drop(split)), col_named(typed.take(split))) {
     (Some(row), Some(col)) => Some(Cell(row, col: col));
     _ => none;

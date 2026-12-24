@@ -66,7 +66,7 @@ impl<'p> Interp<'p> {
     }
 
     /// Time passes: whatever falls due up to `now + d`, that time included, happens at its time, each with all it causes.
-    /// Where the policy says how much may fall due, time stands still at the last of it.
+    /// Where the policy says how much may fall due, it is over with the last of that, and time stands still there.
     pub fn advance(&mut self, d: i128) -> Halted<()> {
         let end = || Diag::new(Severity::Error, "E-RUNTIME", "the clock cannot go that far");
         let target = self.world.now.checked_add(d).ok_or_else(end)?;
@@ -77,14 +77,14 @@ impl<'p> Interp<'p> {
             if due.first().is_none_or(|first| first.at > target) {
                 break;
             }
-            if left == 0 {
-                return Ok(());
-            }
-            left -= 1;
             let n = u32::try_from(due.len()).unwrap_or(u32::MAX);
             let which = if self.machine.policy.ties { self.machine.picks.pick(n) } else { 0 };
             self.fall_due(&due, which as usize)?;
             self.settle()?;
+            left -= 1;
+            if left == 0 {
+                return Ok(());
+            }
         }
         self.world.now = target;
         Ok(())

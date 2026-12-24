@@ -64,7 +64,7 @@ export function movesOf(w: World, from: rt.Option<string> = rt.none): null {
     const p = from.kind === "none" ? w.current : positionOf(rt.someOr(from, () => ""));
     const v = from.kind === "none" ? game.verdict(w) : ending.judge([p]);
     w.fx.out.line(render.sentence(p, v));
-    const may = v.kind === "Open" ? moves.legal(p) : [];
+    const may: readonly moves.Move[] = v.kind === "Open" ? moves.legal(p) : [];
     for (const m of may) {
       w.fx.out.line(`${notation.bySquares(m)} ${notation.said(p, may, m)}`);
     }

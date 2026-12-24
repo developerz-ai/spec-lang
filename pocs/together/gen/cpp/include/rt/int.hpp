@@ -87,7 +87,7 @@ constexpr Int operator""_i(const char* digits) {
 
 // Floored modulo: the result has the sign of the divisor. A zero divisor fails DivByZero.
 Int mod(Int a, Int b);
-// Exact power; a negative exponent stops E-TYPE-MISMATCH.
+// Exact power; a negative exponent stops E-CLAIM.
 Int pow(Int base, Int exponent);
 // `/` on Int is an open choice of the language: always stops E-OPEN.
 [[noreturn]] Int div(Int a, Int b);

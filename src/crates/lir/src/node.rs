@@ -510,6 +510,13 @@ pub struct Pat {
     pub steps: Vec<PatStep>,
 }
 
+impl Pat {
+    /// Whether it asks nothing: every value is of it.
+    pub fn takes_all(&self) -> bool {
+        self.steps.iter().all(|s| matches!(s, PatStep::Bind { .. }))
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum PatStep {
     /// The value at `path` is this variant of `ty` (for a reply: `Ok` is

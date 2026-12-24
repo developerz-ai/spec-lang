@@ -1,7 +1,7 @@
 //! `int.*` but for the bits of a word.
 
 use super::{no_fit, overflow};
-use crate::eval::machine::{Halt, Halted, Machine, mismatch};
+use crate::eval::machine::{Halt, Halted, Machine};
 use crate::eval::value::Value;
 use crate::prim::Prim;
 use spec_lang_diag::Diag;
@@ -47,9 +47,7 @@ impl<'l> Machine<'l> {
             (Prim::IntLe, [V::Int(x), V::Int(y)]) => V::Bool(x <= y),
             (Prim::IntGt, [V::Int(x), V::Int(y)]) => V::Bool(x > y),
             (Prim::IntGe, [V::Int(x), V::Int(y)]) => V::Bool(x >= y),
-            (Prim::IntAbs, [V::Int(x)]) => {
-                x.checked_abs().map(V::Int).ok_or_else(|| mismatch(span, "no `abs` of this Int"))?
-            }
+            (Prim::IntAbs, [V::Int(x)]) => x.checked_abs().map(V::Int).ok_or_else(|| overflow(span))?,
             (Prim::IntMin, [V::Int(x), V::Int(y)]) => V::Int(*x.min(y)),
             (Prim::IntMax, [V::Int(x), V::Int(y)]) => V::Int(*x.max(y)),
             (Prim::IntClamp, [V::Int(x), V::Int(lo), V::Int(hi)]) if lo <= hi => V::Int((*x).clamp(*lo, *hi)),

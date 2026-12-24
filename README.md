@@ -245,7 +245,7 @@ void done(program::Machine& ctx, slg_program::todo::model::TaskNo no) {
             "AlreadyDone");
   const auto rule = ctx.atomic();
   ctx.assign(
-      rt::Place{ctx.world.tasks, [key = no](auto& state) -> decltype(auto) { return (rt::at(state, key).status); }},
+      rt::Place{ctx.world.tasks, [key = no](auto& state) -> decltype(auto) { return (rt::slot(state, key).status); }},
       slg_program::todo::model::Status::Done);
   ctx.use(ctx.out).line(slg_program::todo::render::line(rt::at(ctx.world.tasks, no)));
 }

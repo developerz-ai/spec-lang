@@ -1,0 +1,27 @@
+// Whether there is somebody at all is asked by a pattern, and by nothing else in the program. What waits asks it too.
+
+type Person = Ann | Bob;
+
+state run: List[Text];
+
+@access(by.is(Some(_)))
+rule errand(by: Option[Person], what: Text) = {
+  run.push(what);
+}
+
+@on(every(1h))
+rule nothing_to_do() = {
+  run = [];
+}
+
+test only_for_somebody = {
+  errand(none, what: "bread") -> fail NotFound;
+  errand(Some(Bob), what: "bread");
+  assert run == ["bread"];
+}
+
+test it_is_forgotten_in_an_hour = {
+  errand(Some(Ann), what: "salt");
+  clock.advance(1h);
+  assert run == [];
+}

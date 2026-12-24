@@ -46,7 +46,7 @@ impl<'l> Encoder<'l> {
             (Prim::IntPow, &[a, n]) => {
                 let zero = self.terms.int(0)?;
                 let least = self.terms.le(zero, n)?;
-                let end = End::Stop { code: "E-TYPE-MISMATCH", span, says: "`int.pow` does not apply".into() };
+                let end = End::Stop { code: "E-CLAIM", span, says: "`int.pow` does not apply".into() };
                 self.claim(fl, least, Kind::Need, span, end, name)?;
                 let t = match self.terms.number(n) {
                     Some(n @ 0..=POWER) => {
@@ -66,7 +66,7 @@ impl<'l> Encoder<'l> {
                 let zero = self.terms.int(0)?;
                 let both = [self.terms.le(zero, a)?, self.terms.le(zero, b)?];
                 let both = self.terms.and(&both)?;
-                let end = End::Stop { code: "E-TYPE-MISMATCH", span, says: format!("`{}` does not apply", op.name()) };
+                let end = End::Stop { code: "E-CLAIM", span, says: format!("`{}` does not apply", op.name()) };
                 self.claim(fl, both, Kind::Need, span, end, name)?;
                 let t = self.bits(op, a, b, both, types, ty)?;
                 if op == Prim::IntShl { sum(self, fl, t) } else { Ok(t) }
@@ -85,7 +85,7 @@ impl<'l> Encoder<'l> {
             (Prim::IntMax, &[a, b]) => self.greater(a, b),
             (Prim::IntClamp, &[x, lo, hi]) => {
                 let ordered = self.terms.le(lo, hi)?;
-                let end = End::Stop { code: "E-TYPE-MISMATCH", span, says: "`int.clamp` does not apply".into() };
+                let end = End::Stop { code: "E-CLAIM", span, says: "`int.clamp` does not apply".into() };
                 self.claim(fl, ordered, Kind::Need, span, end, name)?;
                 let above = self.greater(x, lo)?;
                 self.lesser(above, hi)

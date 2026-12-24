@@ -2,6 +2,8 @@
 #include "sheet/number.hpp"
 
 #include "program/machine.hpp"
+#include "rt/bytes.hpp"
+#include "rt/word.hpp"
 
 namespace slg_program::sheet::number {
 
@@ -233,19 +235,22 @@ rt::Text text(const slg_program::sheet::number::Number& a) {
 rt::Option<slg_program::sheet::number::Unsigned> unsigned_(const rt::Text& typed) {
   const auto result = [&]() -> rt::Option<slg_program::sheet::number::Literal> {
     const auto parts = rt::split(typed, "."s);
-    const auto codes = rt::bytes(rt::join(parts, ""s));
+    const auto codes =
+        rt::map(rt::list(rt::to_bytes(rt::join(parts, ""s))), [](rt::Int n) { return rt::to_word<std::uint8_t>(n); });
     if ((rt::size(parts) > 2_i || rt::size(codes) == 0_i) ||
-        !rt::all(codes, [&](rt::Int it) { return 48_i <= it && it <= 57_i; })) {
+        !rt::all(codes, [&](std::uint8_t it) { return std::uint8_t{48} <= it && it <= std::uint8_t{57}; })) {
       return rt::Option<slg_program::sheet::number::Literal>{};
     }
     const auto places = rt::size(parts) == 2_i ? rt::size(rt::at(parts, 1_i)) : 0_i;
-    const auto zeros = rt::unwrap_or([&] { return rt::position(codes, [&](rt::Int it) { return it != 48_i; }); },
-                                     [&] { return rt::size(codes); });
+    const auto zeros = rt::unwrap_or([&] {
+      return rt::position(codes, [&](std::uint8_t it) { return it != std::uint8_t{48}; });
+    }, [&] { return rt::size(codes); });
     if (rt::size(codes) - zeros > 18_i || places > 18_i) {
       return rt::Option<slg_program::sheet::number::Literal>{};
     }
     return rt::some(rt::checked(slg_program::sheet::number::Literal{
-        .digits = rt::fold(codes, 0_i, [&](rt::Int sum, rt::Int code) { return sum * 10_i + code - 48_i; }),
+        .digits =
+            rt::fold(codes, 0_i, [&](rt::Int sum, std::uint8_t code) { return sum * 10_i + rt::Int{code} - 48_i; }),
         .places = places}));
   }();
   rt::claim((!result.has_value() || slg_program::sheet::number::valid_unsigned((*result))), "the result");

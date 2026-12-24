@@ -108,3 +108,28 @@ law it_stays_between(t: Trace[follow]) =
 law it_never_passes(t: Trace[follow]) =
   t.steps.all(s => s.after.level <= s.before.level.max(s.event.to)
     and s.after.level >= s.before.level.min(s.event.to));
+
+// A number inside a constructor is what the place of the whole says: `0.1` in a `Row[Float]`, in the field and in the list.
+type Pair[T](a: T, b: T);
+type Row[T](first: T, all: List[T]);
+type Shelf = Empty | Full(on: Bool, row: Row[Float]);
+
+fn whole(r: Row[Float]) -> Float = r.first + r.all.sum();
+
+test a_literal_in_a_constructor = {
+  let pair: Pair[Float] = Pair(0.1, b: 0.2);
+  assert pair.a + pair.b == 0.30000000000000004;
+  let row: Row[Float] = Row(0.1, all: [0.2]);
+  assert whole(row) == 0.30000000000000004;
+  assert whole(Row(0.1, all: [])) == 0.1;
+  assert Full(true, row: Row(0.1, all: [0.2])) == Full(true, row: row);
+}
+
+/// So is a list, where the place says that it is an array.
+type Grid(rows: Row[Array[Float, 2]]);
+
+test an_array_in_a_constructor = {
+  let row: Row[Array[Float, 2]] = Row([0.1, 0.2], all: []);
+  assert row.first.sum() == 0.30000000000000004 and row.all.size == 0;
+  assert Grid(Row([0.5, 1.5], all: [[1.0, 2.0]])).rows.all[0] == [1.0, 2.0];
+}

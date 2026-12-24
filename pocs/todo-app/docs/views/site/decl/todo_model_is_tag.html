@@ -26,7 +26,7 @@
 )
 pub fn is_tag(t: Text) -&gt; Bool =
   1 &lt;= t.size &lt;= 32
-  and t.bytes.all(97 &lt;= it &lt;= 122 or 48 &lt;= it &lt;= 57 or it == 45)
+  and t.bytes.list.all(97 &lt;= it &lt;= 122 or 48 &lt;= it &lt;= 57 or it == 45)
   and not t.starts_with(&quot;-&quot;);</pre>
 <h2>Notes</h2>
 <table>
@@ -41,7 +41,7 @@ pub fn is_tag(t: Text) -&gt; Bool =
 <h2>Pseudocode</h2>
 <pre>function is_tag(t: Text) → Bool
   because: a tag is typed in a shell without quotes, and never reads as a flag
-  return 1 ≤ t.size ≤ 32 and t.bytes.all(it ↦ 97 ≤ it ≤ 122 or 48 ≤ it ≤ 57 or it = 45) and not t.starts_with(&quot;-&quot;)
+  return 1 ≤ t.size ≤ 32 and t.bytes.list.all(it ↦ 97 ≤ it ≤ 122 or 48 ≤ it ≤ 57 or it = 45) and not t.starts_with(&quot;-&quot;)
 end
 </pre>
 <h2>Diagrams</h2>

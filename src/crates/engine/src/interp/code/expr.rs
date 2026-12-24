@@ -99,10 +99,26 @@ impl<'p> Maker<'p> {
         let before = self.now();
         self.owes(1);
         if let Some(made) = self.deeper(|m| m.kind(e)) {
-            return made;
+            return self.paid(e, made);
         }
         self.back(before);
         self.tree(e)
+    }
+
+    /// What is made of whole texts and collections is paid by its size, as in the tree. No other type has any.
+    fn paid(&self, e: &Expr, made: Made) -> Made {
+        let has_size = |t: &Type| matches!(t, Type::Text | Type::Bytes | Type::List(_) | Type::Set(_) | Type::Map(..));
+        let is_put_together = matches!(e.kind, ExprKind::Interp(_) | ExprKind::Binary(..) | ExprKind::Method { .. });
+        let op = match made {
+            Made::Value(op) if is_put_together && self.typed.ty(e).is_none_or(has_size) => op,
+            made => return made,
+        };
+        let span = e.span;
+        Made::Value(Box::new(move |it| {
+            let v = op(it)?;
+            it.pay(&v, span).map_err(|_| Stop::Trouble)?;
+            Ok(v)
+        }))
     }
 
     /// `None` of a form that is left to the tree.
@@ -274,9 +290,8 @@ impl<'p> Maker<'p> {
             ExprKind::If { cond, then, els } if self.is_int(e) => i128::made(self.choose(cond, then, els)),
             ExprKind::If { cond, then, els } if self.is_bool(e) => bool::made(self.choose(cond, then, els)),
             ExprKind::If { cond, then, els } => Value::made(self.choose(cond, then, els)),
-            ExprKind::Else { value, fallback, unwrap_option } => {
-                let unwrap = if *unwrap_option { ElseKind::Unwrap } else { ElseKind::Handle };
-                let kind = self.typed.else_kind(e).unwrap_or(unwrap);
+            ExprKind::Else { value, fallback } => {
+                let kind = self.typed.else_kind(e).unwrap_or(ElseKind::Handle);
                 if self.is_int(e) {
                     i128::made(self.otherwise(value, fallback, kind))
                 } else if self.is_bool(e) {

@@ -80,7 +80,7 @@ fn the_times_of_core_fall_due_as_their_rows_say() {
 }
 
 /// What makes many values at once is no way around the limit of steps, and what goes through a range one by one pays for
-/// those that it comes to.
+/// those that it comes to. The list that a method gives is paid by its size as well.
 #[test]
 fn many_values_at_once_are_paid_for() {
     let text = "pub fn parts(n: Int) -> Int = 9.00USD.split(n).size;
@@ -101,10 +101,10 @@ pub fn stops(n: Int) -> Int = if (1..=n).any(it == 3) then n else 0;
         };
         (gave, it.steps_taken())
     };
-    for (name, each) in [("m.parts", 1), ("m.list", 1), ("m.sum", 1), ("m.count", 0), ("m.stops", 0)] {
+    for (name, steps) in [("m.parts", 563), ("m.list", 500), ("m.sum", 500), ("m.count", 0), ("m.stops", 0)] {
         let ((few, some), (more, most)) = (run(name, 3), run(name, 503));
-        assert_eq!((few.as_str(), more.as_str(), most - some), ("3", "503", 500 * each), "{name}");
+        assert_eq!((few.as_str(), more.as_str(), most - some), ("3", "503", steps), "{name}");
         let far = run(name, 5_000_000).0;
-        assert_eq!(far.contains("budget ran out"), each > 0, "{name}: {far}");
+        assert_eq!(far.contains("budget ran out"), steps > 0, "{name}: {far}");
     }
 }

@@ -67,7 +67,7 @@ pub fn on(g: &Gen<'_>, op: Prim, args: &[&Expr], a: &[Code], ty: &LTy) -> Code {
             return value::named(call("to_int", &[a[0].at(2), little, a[2].at(2)]), ty);
         }
         Prim::BytesIndex => return value::named(call("at", &[a[0].at(2), bare(1).at(2)]), ty),
-        Prim::TextBytes if *ty == LTy::Bytes => return call("to_bytes", &[bare(0).at(2)]),
+        Prim::TextBytes => return call("to_bytes", &[bare(0).at(2)]),
         Prim::AtomicNew => return Code::atom(format!("{}{{{}}}", g.ty(ty), a[0].at(2))),
         Prim::AtomicLoad => {
             let order = args.get(1).map_or("", |order| memory_order(order));
@@ -256,8 +256,7 @@ pub fn apply(op: Prim, a: &[Code]) -> Code {
         Prim::IntMin | Prim::ListMin => call("min"),
         Prim::IntMax | Prim::ListMax => call("max"),
         Prim::IntClamp | Prim::ExactClamp | Prim::FloatClamp => call("clamp"),
-        Prim::TextSize | Prim::ListSize | Prim::SetSize | Prim::MapSize => call("size"),
-        Prim::TextBytes => call("bytes"),
+        Prim::TextSize | Prim::ListSize | Prim::SetSize | Prim::MapSize | Prim::RangeSize => call("size"),
         Prim::TextTrim => call("trim"),
         Prim::TextLower => call("lower"),
         Prim::TextStartsWith => call("starts_with"),

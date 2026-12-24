@@ -2,6 +2,7 @@
 
 use super::constants::Constants;
 use super::{Interp, Shared};
+use crate::conform::Extents;
 use crate::error::{Halt, Halted};
 use crate::eval::Env;
 use crate::fill::Fills;
@@ -76,6 +77,7 @@ impl<'p> Interp<'p> {
             base: 0,
             gave: Value::Unit,
             runs_in_place: vec![OnceCell::new(); prog.lambdas.len()].into(),
+            extents: Extents::default(),
             stands: prog.stands().into(),
             caller: prog.states.iter().any(|s| !s.access.is_empty()).then(|| Name::new("by")),
             queries: Rc::new(queries.map(|f| (f, prog.rows_asked(DeclRef::Fn(f)))).collect()),

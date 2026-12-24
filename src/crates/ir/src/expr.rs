@@ -175,12 +175,10 @@ pub enum ExprKind {
         then: Box<Expr>,
         els: Box<Expr>,
     },
-    /// `value else fallback`: a failure of `value` gives `fallback`; when
-    /// `unwrap_option`, a `none` does too and `Some(v)` gives `v`.
+    /// `value else fallback`: a failure of `value` gives `fallback`. Whether a `none` does too, the types say.
     Else {
         value: Box<Expr>,
         fallback: Box<Expr>,
-        unwrap_option: bool,
     },
     Fail(Failure),
     Match {

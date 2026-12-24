@@ -9,4 +9,5 @@ export * from "./program.ts";
 export * from "./text.ts";
 export * from "./types.ts";
 export * from "./values.ts";
+export * from "./word.ts";
 export * from "./world.ts";

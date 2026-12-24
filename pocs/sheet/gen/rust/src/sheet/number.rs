@@ -375,11 +375,11 @@ pub fn text(a: &Number) -> R<String> {
 pub fn unsigned(typed: &str) -> R<Opt<Literal>> {
     let result: Opt<Literal> = 'b1: {
         let parts: Vec<String> = rt::text::split(typed, ".")?;
-        let codes: Vec<Int> = rt::text::bytes(&parts.join(""));
+        let codes: Vec<u8> = rt::bytes::words(&rt::bytes::of_text(&parts.join("")));
         if rt::int::count(parts.len()) > 2 || rt::int::count(codes.len()) == 0
             || (!rt::list::all(
                 &codes,
-                |&it: &Int| -> R<bool> { Ok((48..=57).contains(&it)) },
+                |&it: &u8| -> R<bool> { Ok((48_u8..=57_u8).contains(&it)) },
             )?)
         {
             break 'b1 Opt::None;
@@ -391,7 +391,7 @@ pub fn unsigned(typed: &str) -> R<Opt<Literal>> {
         };
         let zeros: Int = match rt::list::position(
             &codes,
-            |&it: &Int| -> R<bool> { Ok(it != 48) },
+            |&it: &u8| -> R<bool> { Ok(it != 48_u8) },
         )? {
             Opt::Some(x) => x,
             Opt::None => rt::int::count(codes.len()),
@@ -404,8 +404,11 @@ pub fn unsigned(typed: &str) -> R<Opt<Literal>> {
                 rt::list::fold(
                     &codes,
                     0,
-                    |sum: Int, &code: &Int| -> R<Int> {
-                        rt::int::sub(rt::int::add(rt::int::mul(sum, 10)?, code)?, 48)
+                    |sum: Int, &code: &u8| -> R<Int> {
+                        rt::int::sub(
+                            rt::int::add(rt::int::mul(sum, 10)?, Int::from(code))?,
+                            48,
+                        )
                     },
                 )?,
                 Some(places),

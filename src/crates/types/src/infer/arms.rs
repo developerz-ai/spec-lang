@@ -17,7 +17,7 @@ pub(super) struct Arms<'p> {
     of: &'p Expr,
     written: Option<Cow<'p, Ty>>,
     arms: Vec<(&'p Pattern, Span)>,
-    decl: &'p DeclInfo,
+    pub(super) decl: &'p DeclInfo,
     at: Option<String>,
     /// The locals around it.
     locals: Vec<&'p str>,
@@ -79,12 +79,13 @@ impl<'p> Body<'_, 'p> {
 }
 
 impl Arms<'_> {
-    /// What is wrong with the arms, now that all is known.
-    pub(super) fn mistakes(&self, p: &Program, typed: &Typed, solver: &Solver) -> Vec<Diag> {
+    /// What is wrong with the arms, now that all is known. `is_told`: a mistake in the declaration was found before.
+    pub(super) fn mistakes(&self, p: &Program, typed: &Typed, solver: &Solver, is_told: bool) -> Vec<Diag> {
         let Some(found) = typed.ty(self.of).map(|t| solver.known(t)) else { return Vec::new() };
         if found == Type::Never || found.any(&|t| matches!(t, Type::Error)) {
             return Vec::new();
         }
+        let is_open = self.written.is_none() && found.any(&|t| matches!(t, Type::Var(_)));
         let column = self.written.clone().map_or(Column::Found(found), Column::Written);
         let patterns: Vec<&Pattern> = self.arms.iter().map(|(pattern, _)| *pattern).collect();
         let finish = |d: Diag| {
@@ -93,7 +94,14 @@ impl Arms<'_> {
             d
         };
         let is_name = |name: &str| self.locals.contains(&name) || is_module_name(p, self.decl.module, name);
-        faults(p, column, &patterns, &is_name).into_iter().filter_map(|f| self.say(p, f)).map(finish).collect()
+        let faults = faults(p, column, &patterns, &is_name);
+        // Which values there are hangs on the part of the type that nothing says.
+        if is_open && faults.iter().any(|f| matches!(f, Fault::Missing(_) | Fault::MissingMore(_))) {
+            let open = Diag::error("E-TYPE-AMBIG", self.of.span, "nothing here says the whole type of this")
+                .with_note("write it where the value comes from: on the `let`, or as the type of the parameter");
+            return if is_told { Vec::new() } else { vec![finish(open)] };
+        }
+        faults.into_iter().filter_map(|f| self.say(p, f)).map(finish).collect()
     }
 
     fn say(&self, p: &Program, fault: Fault) -> Option<Diag> {

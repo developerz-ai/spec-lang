@@ -9,7 +9,7 @@ mod glance;
 mod items;
 mod judge;
 mod number;
-mod ops;
+pub(crate) mod ops;
 mod pattern;
 mod place;
 mod stmt;
@@ -23,6 +23,7 @@ use spec_lang_diag::Diag;
 use spec_lang_ir::num::Num;
 use spec_lang_ir::{Arg, Expr, ExprKind, InterpPart, LambdaBody, NONE_TAG, SOME_TAG};
 use spec_lang_types::{ElseKind, Member, Type};
+use spec_lang_world::room;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -47,7 +48,12 @@ impl Interp<'_> {
             return Ok(v.into_owned());
         }
         self.tick(e.span)?;
-        self.nest(Some(e.span), |it| it.eval_kind(env, e))
+        let v = self.nest(Some(e.span), |it| it.eval_kind(env, e))?;
+        // What is made of whole texts and collections is paid by its size, or one that doubles in a loop would never end.
+        if let ExprKind::Interp(_) | ExprKind::Binary(..) | ExprKind::Method { .. } = &e.kind {
+            self.pay(&v, e.span)?;
+        }
+        Ok(v)
     }
 
     fn eval_kind(&mut self, env: &mut Env, e: &Expr) -> Halted<Value> {
@@ -69,6 +75,7 @@ impl Interp<'_> {
                         InterpPart::Expr(x) => {
                             let v = self.eval(env, x)?;
                             s.push_str(&interpolate(self.prog, &v));
+                            room::cost(s.len(), true).map_err(|why| runtime(x.span, why))?;
                         }
                     }
                 }
@@ -193,12 +200,11 @@ impl Interp<'_> {
                 env.truncate(mark);
                 v
             }
-            ExprKind::Else { value, fallback, unwrap_option } => match self.eval(env, value) {
+            ExprKind::Else { value, fallback } => match self.eval(env, value) {
                 Ok(Value::Variant(t, tag, fields)) if t == self.prog.option_type => {
-                    let unwrap = if *unwrap_option { ElseKind::Unwrap } else { ElseKind::Handle };
-                    match (self.typed.else_kind(e).unwrap_or(unwrap), tag) {
-                        (ElseKind::Unwrap, SOME_TAG) => Ok(fields.first().cloned().unwrap_or(Value::Unit)),
-                        (ElseKind::Unwrap | ElseKind::FirstSome, NONE_TAG) => self.eval(env, fallback),
+                    match (self.typed.else_kind(e), tag) {
+                        (Some(ElseKind::Unwrap), SOME_TAG) => Ok(fields.first().cloned().unwrap_or(Value::Unit)),
+                        (Some(ElseKind::Unwrap | ElseKind::FirstSome), NONE_TAG) => self.eval(env, fallback),
                         _ => Ok(Value::Variant(t, tag, fields)),
                     }
                 }

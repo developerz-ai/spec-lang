@@ -19,7 +19,7 @@ fn date(days: Option<i128>, span: Span) -> Halted<Value> {
     day.ok_or_else(|| no_day().into())
 }
 
-fn overflow(span: Span) -> Halt {
+pub(crate) fn overflow(span: Span) -> Halt {
     runtime(span, "an Int beyond the engine's 128-bit range (the language's Int is unbounded; this engine is not)")
 }
 
@@ -132,7 +132,7 @@ impl Interp<'_> {
 
     pub(super) fn does_not_apply(&self, op: BinOp, a: &Value, b: &Value, span: Span) -> Halt {
         let what = format!("`{op:?}` does not apply to {} and {}", show(self.prog, a), show(self.prog, b));
-        Diag::error("E-TYPE-MISMATCH", span, what).into()
+        Diag::error("E-CLAIM", span, what).into()
     }
 
     pub(super) fn not_one_kind(&self, a: &Value, b: &Value, span: Span) -> Halt {

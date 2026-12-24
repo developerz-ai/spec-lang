@@ -121,8 +121,8 @@ pub fn is_title(t: &str) -> R<bool> {
     Ok(
         (((rt::text::size(&rt::text::trim(t)) >= 1 && rt::text::size(t) <= 200
             && rt::list::all(
-                &rt::text::bytes(t),
-                |&it: &Int| -> R<bool> { Ok(it >= 32 && it != 127) },
+                &rt::bytes::words(&rt::bytes::of_text(t)),
+                |&it: &u8| -> R<bool> { Ok(it >= 32_u8 && it != 127_u8) },
             )?) && (!t.contains("\u{85}"))) && (!t.contains("\u{2028}")))
             && (!t.contains("\u{2029}")),
     )
@@ -143,9 +143,12 @@ pub fn is_tag(t: &str) -> R<bool> {
                 }
         })
             && rt::list::all(
-                &rt::text::bytes(t),
-                |&it: &Int| -> R<bool> {
-                    Ok((97..=122).contains(&it) || (48..=57).contains(&it) || it == 45)
+                &rt::bytes::words(&rt::bytes::of_text(t)),
+                |&it: &u8| -> R<bool> {
+                    Ok(
+                        (97_u8..=122_u8).contains(&it) || (48_u8..=57_u8).contains(&it)
+                            || it == 45_u8,
+                    )
                 },
             )?) && !t.starts_with("-"),
     )

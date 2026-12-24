@@ -1,13 +1,13 @@
 //! `tests/checks.cpp`: every check of the program as the suite runs it, with
 //! the generators its properties and laws draw from.
 
-use crate::decls::{Gives, ModuleDecls, Params, Unit, banner, body, origin, params, prologue, result};
+use crate::decls::{Gives, Params, Unit, banner, body, includes, origin, params, prologue, result};
 use crate::drawn::{Pool, pools, walks};
 use crate::emit::{Caller, Code, Fx, Gen, int_literal, machine_param, value};
 use crate::family::Family;
 use crate::given;
 use crate::laws;
-use crate::names::{path, string_literal};
+use crate::names::string_literal;
 use crate::patterns;
 use crate::reach;
 use crate::seen::{Sees, noted, repeats, typed};
@@ -553,11 +553,7 @@ pub fn checks(g: &Gen<'_>) -> Unit {
     used.families.extend(laws::plans(g).then_some(Family::Planned));
     used.families.extend(laws::hands_on(g).then_some(Family::Owned));
     text.push_str(&g.family_includes(&used, None));
-    for m in &lir.modules {
-        if !ModuleDecls::of(g, m.id).is_empty() {
-            let _ = writeln!(text, "#include \"{}.hpp\"", path(&m.name));
-        }
-    }
+    text.push_str(&includes(g, lir.modules.iter().map(|m| &m.id)));
     let mut suite = if lir.kernel.is_some() { "rt::test::WaitingSuite<Checks>".to_string() } else { "Checks".into() };
     if laws::watches(g) {
         suite = format!("rt::test::AheadSuite<{suite}>");

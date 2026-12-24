@@ -45,34 +45,34 @@ prims! {
     IntMul = "int.mul", "(Int, Int) -> Int", "exact product; stops E-RUNTIME on overflow";
     IntNeg = "int.neg", "(Int) -> Int", "negation; stops E-RUNTIME on overflow";
     IntMod = "int.mod", "(Int, Int) -> Int", "floored modulo: the result has the sign of the divisor (`-1 mod 4 == 3`, `1 mod -4 == -3`); divisor 0 fails DivByZero";
-    IntPow = "int.pow", "(Int, Int) -> Int", "exact power; a negative exponent stops E-TYPE-MISMATCH; overflow stops E-RUNTIME";
+    IntPow = "int.pow", "(Int, Int) -> Int", "exact power; a negative exponent stops E-CLAIM; overflow stops E-RUNTIME";
     IntDiv = "int.div", "(Int, Int) -> Int", "always stops E-OPEN: `/` on Int is an open choice (write `a.div(b, floor)`)";
-    IntBand = "int.band", "(Int, Int) -> Int", "bitwise and; a negative operand stops E-TYPE-MISMATCH";
-    IntBor = "int.bor", "(Int, Int) -> Int", "bitwise or; a negative operand stops E-TYPE-MISMATCH";
-    IntBxor = "int.bxor", "(Int, Int) -> Int", "bitwise xor; a negative operand stops E-TYPE-MISMATCH";
-    IntShl = "int.shl", "(Int, Int) -> Int", "a * 2^b; a negative operand stops E-TYPE-MISMATCH; overflow stops E-RUNTIME";
-    IntShr = "int.shr", "(Int, Int) -> Int", "floor(a / 2^b), 0 when b >= 128; a negative operand stops E-TYPE-MISMATCH";
+    IntBand = "int.band", "(Int, Int) -> Int", "bitwise and; a negative operand stops E-CLAIM";
+    IntBor = "int.bor", "(Int, Int) -> Int", "bitwise or; a negative operand stops E-CLAIM";
+    IntBxor = "int.bxor", "(Int, Int) -> Int", "bitwise xor; a negative operand stops E-CLAIM";
+    IntShl = "int.shl", "(Int, Int) -> Int", "a * 2^b; a negative operand stops E-CLAIM; overflow stops E-RUNTIME";
+    IntShr = "int.shr", "(Int, Int) -> Int", "floor(a / 2^b), 0 when b >= 128; a negative operand stops E-CLAIM";
     IntLt = "int.lt", "(Int, Int) -> Bool", "a < b";
     IntLe = "int.le", "(Int, Int) -> Bool", "a <= b";
     IntGt = "int.gt", "(Int, Int) -> Bool", "a > b";
     IntGe = "int.ge", "(Int, Int) -> Bool", "a >= b";
-    IntAbs = "int.abs", "(Int) -> Int", "absolute value; stops E-TYPE-MISMATCH when it does not fit";
+    IntAbs = "int.abs", "(Int) -> Int", "absolute value; stops E-RUNTIME when it does not fit";
     IntMin = "int.min", "(Int, Int) -> Int", "the smaller";
     IntMax = "int.max", "(Int, Int) -> Int", "the larger";
-    IntClamp = "int.clamp", "(Int, lo: Int, hi: Int) -> Int", "the value pulled into lo..=hi; lo > hi stops E-TYPE-MISMATCH";
+    IntClamp = "int.clamp", "(Int, lo: Int, hi: Int) -> Int", "the value pulled into lo..=hi; lo > hi stops E-CLAIM";
 
     TextLt = "text.lt", "(Text, Text) -> Bool", "code point order; a prefix comes first";
     TextLe = "text.le", "(Text, Text) -> Bool", "code point order";
     TextGt = "text.gt", "(Text, Text) -> Bool", "code point order";
     TextGe = "text.ge", "(Text, Text) -> Bool", "code point order";
     TextSize = "text.size", "(Text) -> Int", "number of code points";
-    TextBytes = "text.bytes", "(Text) -> List[Int]", "the UTF-8 bytes, each 0..=255";
+    TextBytes = "text.bytes", "(Text) -> Bytes", "its UTF-8";
     TextTrim = "text.trim", "(Text) -> Text", "removes Unicode White_Space (25 code points; not U+200B, U+FEFF, U+180E) from both ends";
     TextLower = "text.lower", "(Text) -> Text", "full Unicode lowercase mapping, no locale";
     TextStartsWith = "text.starts_with", "(Text, Text) -> Bool", "prefix test";
     TextContains = "text.contains", "(Text, Text) -> Bool", "substring test (also `x in t`)";
-    TextSplit = "text.split", "(Text, sep: Text) -> List[Text]", "pieces between separators, empty ones kept; an empty separator stops E-TYPE-ARITY";
-    TextReplace = "text.replace", "(Text, old: Text, new: Text) -> Text", "every non-overlapping match, left to right; an empty `old` stops E-TYPE-ARITY";
+    TextSplit = "text.split", "(Text, sep: Text) -> List[Text]", "pieces between separators, empty ones kept; an empty separator stops E-CLAIM";
+    TextReplace = "text.replace", "(Text, old: Text, new: Text) -> Text", "every non-overlapping match, left to right; an empty `old` stops E-CLAIM";
     TextTake = "text.take", "(Text, Int) -> Text", "the first n code points (a negative n is 0)";
     TextDrop = "text.drop", "(Text, Int) -> Text", "all but the first n code points (a negative n is 0)";
 
@@ -100,8 +100,8 @@ prims! {
     ListSort = "list.sort", "(List[T], desc: Bool) -> List[T]", "stable sort by the value order; desc reverses the order, not the ties";
     ListSortBy = "list.sort_by", "(List[T], T -> K, desc: Bool) -> List[T]", "stable sort by the key's value order; desc reverses the order, not the ties";
     ListReversed = "list.reversed", "(List[T]) -> List[T]", "the items in reverse order";
-    ListTake = "list.take", "(List[T], Int) -> List[T]", "the first n items (all when fewer); a negative n stops E-TYPE-ARITY";
-    ListDrop = "list.drop", "(List[T], Int) -> List[T]", "all but the first n items; a negative n stops E-TYPE-ARITY";
+    ListTake = "list.take", "(List[T], Int) -> List[T]", "the first n items (all when fewer); a negative n stops E-CLAIM";
+    ListDrop = "list.drop", "(List[T], Int) -> List[T]", "all but the first n items; a negative n stops E-CLAIM";
     ListZip = "list.zip", "(List[T], List[U]) -> List[(T, U)]", "pairs by position; unequal sizes fail Uneven";
     ListGroupBy = "list.group_by", "(List[T], T -> K) -> Map[K, List[T]]", "items by key, order kept inside a group";
     ListJoin = "list.join", "(List[Text], Text) -> Text", "the texts with the separator between";
@@ -127,6 +127,7 @@ prims! {
     MapHas = "map.has", "(Map[K, V], K) -> Bool", "`k in m`: k is a key";
     MapRemove = "map.remove", "(Map[K, V], K) -> Map[K, V]", "the map without k; absent: unchanged";
 
+    RangeSize = "range.size", "(Range) -> Int", "how many numbers there are from lo to hi (before hi, for lo..<hi); 0 when hi comes first; overflow stops E-RUNTIME";
     RangeList = "range.list", "(Range) -> List[Int]", "the numbers lo..=hi (or lo..<hi) ascending; a last number more than ten million above the first stops E-RUNTIME";
     RangeHas = "range.has", "(Range, Int) -> Bool", "`x in lo..=hi`";
 
@@ -163,7 +164,7 @@ prims! {
     ExactGt = "exact.gt", "(Exact, Exact) -> Bool", "a > b";
     ExactGe = "exact.ge", "(Exact, Exact) -> Bool", "a >= b";
     ExactRound = "exact.round", "(Exact, scale: Int, Rounding) -> Int", "x * 10^scale, rounded: a decimal of that scale; `scale` is a literal";
-    ExactClamp = "exact.clamp", "(Exact, lo: Exact, hi: Exact) -> Exact", "the value pulled into lo..=hi; lo > hi stops E-TYPE-MISMATCH";
+    ExactClamp = "exact.clamp", "(Exact, lo: Exact, hi: Exact) -> Exact", "the value pulled into lo..=hi; lo > hi stops E-CLAIM";
     ExactSum = "exact.sum", "(List[Exact]) -> Exact", "the sum, 0 when empty";
 
     FloatRatio = "float.ratio", "(Int, Int) -> Float", "the Float nearest to the exact a / b, ties to even; b = 0 gives inf, -inf or NaN by the sign of a";
@@ -182,7 +183,7 @@ prims! {
     FloatGt = "float.gt", "(Float, Float) -> Bool", "a > b";
     FloatGe = "float.ge", "(Float, Float) -> Bool", "a >= b";
     FloatRound = "float.round", "(Float, Rounding) -> Int", "exact; NaN and the infinities fail NotFinite; past 128 bits stops E-RUNTIME";
-    FloatClamp = "float.clamp", "(Float, lo: Float, hi: Float) -> Float", "the value pulled into lo..=hi, NaN being the greatest number; lo > hi stops E-TYPE-MISMATCH";
+    FloatClamp = "float.clamp", "(Float, lo: Float, hi: Float) -> Float", "the value pulled into lo..=hi, NaN being the greatest number; lo > hi stops E-CLAIM";
     FloatExact = "float.exact", "(Float) -> Exact", "its exact value; NaN and the infinities fail NotFinite; a part past 128 bits stops E-RUNTIME";
     FloatSum = "float.sum", "(List[Float]) -> Float", "0.0 when empty; else sum(first m) + sum(rest), m the largest power of two below the length";
 

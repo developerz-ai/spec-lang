@@ -265,6 +265,11 @@ impl Names {
         &self.modules[info.module.index()].methods[&info.name]
     }
 
+    /// Whether module `m` has a method called that.
+    pub(crate) fn is_method(&self, m: ModuleId, name: &str) -> bool {
+        self.modules[m.index()].methods.values().any(|method| method == name)
+    }
+
     pub(crate) fn type_const(&self, t: TypeId) -> &str {
         &self.types[t.index()].name
     }

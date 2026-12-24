@@ -9,6 +9,7 @@ use crate::program::TypeDef;
 use crate::ty::LTy;
 use spec_lang_diag::Diag;
 use spec_lang_syntax::Span;
+use spec_lang_world::room;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -38,6 +39,9 @@ impl<'l> Machine<'l> {
     pub fn eval(&mut self, env: &mut Env<'l>, e: &'l Expr) -> Halted<'l, Value<'l>> {
         self.tick(e.span)?;
         let v = self.nest(Some(e.span), |m| m.eval_kind(env, e))?;
+        if let ExprKind::Interp(_) | ExprKind::Prim { .. } = &e.kind {
+            self.pay(&v, e.span)?;
+        }
         self.got_past(e.span);
         Ok(v)
     }
@@ -63,6 +67,7 @@ impl<'l> Machine<'l> {
                         Part::Show(x) => {
                             let v = self.eval(env, x)?;
                             s.push_str(&interpolate(self.lir, &v));
+                            room::cost(s.len(), true).map_err(|why| runtime(x.span, why))?;
                         }
                     }
                 }

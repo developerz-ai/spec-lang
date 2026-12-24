@@ -70,7 +70,7 @@ pub fn law(g: &Gen<'_>, l: &Law, gens: &mut Gens<'_, '_>, sees: &mut Sees<'_, '_
     let mut body = String::new();
     fx.tail(&l.body, &mut body, Ret::Value);
     let holds = format!(
-        "[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& {trace}, const rt::Trace<World>&{beside}) -> bool {{\n{body}}}"
+        "[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& {trace}, [[maybe_unused]] const rt::Trace<World>&{beside}) -> bool {{\n{body}}}"
     );
     let drawn = if lines.is_empty() { String::new() } else { format!(", [=] {{ return {}; }}", lines.join(" + ")) };
     let under: Vec<String> = l.starts_under.iter().map(|u| u.index().to_string()).collect();

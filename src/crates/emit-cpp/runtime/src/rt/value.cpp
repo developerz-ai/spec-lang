@@ -13,7 +13,7 @@ namespace {
   throw Stop{"E-RUNTIME", "an Int beyond the 128-bit range of this runtime (the language's Int is unbounded)"};
 }
 void both_natural(Int a, Int b, const char* op) {
-  if (a < Int{0} || b < Int{0}) stop("E-TYPE-MISMATCH", Text{"`"} + op + "` does not apply to a negative Int");
+  if (a < Int{0} || b < Int{0}) stop("E-CLAIM", Text{"`"} + op + "` does not apply to a negative Int");
 }
 std::vector<RuleName>& rule_names() {
   static std::vector<RuleName> names;
@@ -33,7 +33,7 @@ Int mod(Int a, Int b) {
 }
 
 Int pow(Int base, Int exponent) {
-  if (exponent < Int{0}) stop("E-TYPE-MISMATCH", "`int.pow` does not apply to a negative exponent");
+  if (exponent < Int{0}) stop("E-CLAIM", "`int.pow` does not apply to a negative exponent");
   if (exponent > Int{4294967295LL}) overflow();
   auto left = static_cast<unsigned long long>(exponent.to_long());
   if (left == 0) return Int{1};
@@ -76,11 +76,11 @@ Int shr(Int a, Int b) {
   return Int::wide(a.value() >> static_cast<unsigned>(b.to_long()));
 }
 Int abs(Int a) {
-  if (a == Int::min()) stop("E-TYPE-MISMATCH", "no `abs` of this Int");
+  if (a == Int::min()) stop("E-RUNTIME", "no `abs` of this Int");
   return a < Int{0} ? -a : a;
 }
 Int clamp(Int value, Int lo, Int hi) {
-  if (lo > hi) stop("E-TYPE-MISMATCH", "`int.clamp` does not apply when lo is above hi");
+  if (lo > hi) stop("E-CLAIM", "`int.clamp` does not apply when lo is above hi");
   return value < lo ? lo : (value > hi ? hi : value);
 }
 
@@ -186,10 +186,15 @@ void guard(bool holds, const char* error) {
   if (!holds) throw Failure{error};
 }
 
+Int size(const Range& range) {
+  if (range.hi < range.lo) return Int{0};
+  return range.hi - range.lo + Int{range.inclusive ? 1 : 0};
+}
+
 List<Int> list(const Range& range) {
-  const Int end = range.inclusive ? range.hi : (range.hi == Int::min() ? range.hi : range.hi - Int{1});
   List<Int> out;
-  if (end < range.lo) return out;
+  if (range.hi < range.lo || (range.hi == range.lo && !range.inclusive)) return out;
+  const Int end = range.inclusive ? range.hi : range.hi - Int{1};
   // The count is checked without leaving 128 bits.
   if (static_cast<uint128>(end.value()) - static_cast<uint128>(range.lo.value()) > 10'000'000) {
     stop("E-RUNTIME", "a range of more than ten million numbers");

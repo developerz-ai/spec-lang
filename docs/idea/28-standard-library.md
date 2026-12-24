@@ -20,7 +20,7 @@ A name neither here nor on the [card](01-language-card.md) comes from a vocabula
 | "give me the thing that should be there" | fails `Missing` | `m[k]` `xs[i]` `first` `last` `min()` `max()` |
 | "is there one?" | `none` | `get` `find` `position` |
 
-`x else v` handles both: where `x` can fail, it handles any failure, not only `Missing`; otherwise, where `x` is an `Option`, it unwraps. On `m: Map[K, Option[V]]`, `m[k] else v` therefore handles a missing key and leaves a stored `none` alone. A failure neither excluded by a claim nor handled fails the rule with that error ([03](03-types-and-claims.md)).
+`x else v` handles both: any failure of `x`, not only `Missing`, and the `none` of an `x` that is an `Option`, of which it gives what is inside: `m.get(xs[0]) else 0` is one number, whatever is missing. An item is a value as it stands in its collection, so behind the names of the first row `else` is for the failure alone: on `m: Map[K, Option[V]]`, `m[k] else v` handles a missing key and leaves a stored `none` alone, and so does `xs.first else v`. Where `v` is an `Option` too, `a.get(k) else b.get(k)` gives the first that is there; an `x` that can fail besides is `E-OPEN`, since the text does not say whether its `none` is an answer. A failure neither excluded by a claim nor handled fails the rule with that error ([03](03-types-and-claims.md)).
 
 **In `@access`, `Missing` counts as denied.** `@access(Task[id].owner == by)` on an id that does not exist gives the denial error, `NotFound` by default, in a direct test call too; so a missing row and somebody else's row answer alike.
 
@@ -43,6 +43,7 @@ A name neither here nor on the [card](01-language-card.md) comes from a vocabula
 | `and` `or` `implies` | left to right, stop when decided; so do chained comparisons | `k in m and m[k] > 0` is safe |
 | `Int` overflow | cannot happen; a backend proves a width from claims or uses a big integer | |
 | value outside a range type | an obligation, never a wrap or a clamp | `floor = floor + 1` must be shown to stay a `Floor` |
+| argument that a member or an operator does not take: `xs.take(-1)`, `5.clamp(7, 3)`, `t.split("")`, `2 ^ -1`, `-1 band 3` | an obligation too; a run that breaks it stops with `E-CLAIM`, which no `else` handles | the caller is wrong, not the world |
 | `u8 ... i64` overflow | wraps | layouts only |
 | division | `a.div(b, mode)`; `b == 0` fails `DivByZero`; `Int / Int` is `E-OPEN`; `/` on `Decimal` and `Money` gives an unrounded `Decimal` | |
 | `==` between two types | an error, never `false`; literals take the other side's type | no implicit conversion |

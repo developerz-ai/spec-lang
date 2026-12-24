@@ -27,9 +27,6 @@ impl<'p> Code<'_, 'p> {
                 ExprKind::EventArg { recv: value, name: name.into(), by_rule: by_rule.clone() }
             }
             Some(Member::GroupItem(i)) => ExprKind::Project { value, path: vec![PathStep::TupleItem(*i)] },
-            Some(Member::Core(CoreHead::Range)) if name == "size" => {
-                return Ok(Expr::prim(Prim::ListSize, vec![items(*value)], ty, span));
-            }
             _ => {
                 let value = match self.number_prop(*value, name, ty.clone(), span) {
                     Ok(number) => return Ok(number),
@@ -166,6 +163,7 @@ fn property(of: &LTy, name: &str) -> Option<Prim> {
         (LTy::Map(..), "keys") => Prim::MapKeys,
         (LTy::Map(..), "values") => Prim::MapValues,
         (LTy::Map(..), "entries") => Prim::MapEntries,
+        (LTy::Range(_), "size") => Prim::RangeSize,
         (LTy::Range(_), "list") => Prim::RangeList,
         _ => return None,
     })

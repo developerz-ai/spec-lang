@@ -88,7 +88,7 @@ export class Exact {
 
   /** The value pulled into `lo..=hi`. */
   clamp(lo: Exact, hi: Exact): Exact {
-    if (lo.compare(hi) > 0) stop("E-TYPE-MISMATCH", "`clamp` with lo above hi");
+    if (lo.compare(hi) > 0) stop("E-CLAIM", "`clamp` with lo above hi");
     return this.max(lo).min(hi);
   }
 

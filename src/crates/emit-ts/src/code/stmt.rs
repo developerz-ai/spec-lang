@@ -120,7 +120,7 @@ impl Code<'_, '_, '_> {
     }
 
     fn tail_if(&mut self, cond: &Expr, then: &Expr, els: &Expr, sink: Sink<'_>) {
-        let test = self.expr(cond).s;
+        let test = self.condition(cond).s;
         self.line(format!("if ({test}) {{"));
         self.branch(Some((cond, true)), |c| c.tail(then, sink));
         if sink == Sink::Return {
@@ -200,15 +200,17 @@ impl Code<'_, '_, '_> {
                 self.branch(None, |c| {
                     let item = if walk::mentions(body, var) { c.bind(var) } else { c.bind_unused(var) };
                     c.line(format!("for (const {item} of {items}) {{"));
-                    c.branch(None, |c| c.stmts(&body.stmts));
+                    c.branch(None, |c| c.in_loop(&body.stmts, |c| c.stmts(&body.stmts)));
                 });
                 self.line("}");
             }
             StmtKind::While { cond, body } => {
-                let test = self.expr(cond).s;
+                // Behind a loop that never ends nothing stands.
+                let forever = matches!(cond.kind, ExprKind::Bool(true));
+                let test = if forever { "true".to_string() } else { self.condition(cond).s };
                 let turn = self.runtime("turn", &[]).s;
                 self.line(format!("while ({test}) {{\n{turn};"));
-                self.branch(Some((cond, true)), |c| c.stmts(&body.stmts));
+                self.branch(Some((cond, true)), |c| c.in_loop(&body.stmts, |c| c.stmts(&body.stmts)));
                 self.line("}");
                 self.assume(cond, false);
             }
@@ -244,12 +246,12 @@ impl Code<'_, '_, '_> {
         let value = self.unknown(scrutinee).s;
         match &scrutinee.kind {
             ExprKind::Local(n) if self.local(n, scrutinee.span).0 == value => value,
-            _ => self.hold("subject", &value, None),
+            _ => self.hold_subject(&value, &scrutinee.ty),
         }
     }
 
     fn if_stmt(&mut self, cond: &Expr, then: &Block, els: Option<&Block>) {
-        let test = self.expr(cond).s;
+        let test = self.condition(cond).s;
         self.line(format!("if ({test}) {{"));
         self.branch(Some((cond, true)), |c| c.stmts(&then.stmts));
         match els.map(|b| (b, b.stmts.as_slice())) {

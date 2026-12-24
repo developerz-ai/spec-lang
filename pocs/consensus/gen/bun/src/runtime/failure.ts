@@ -80,7 +80,9 @@ export function hole(name: string): never {
 }
 
 /** `value else fallback`: a failure of `value` gives `fallback`. */
-export function orElse<T>(value: () => T, fallback: () => T): T {
+export function orElse<T>(value: () => T, fallback: () => NoInfer<T>): T;
+export function orElse<T, U>(value: () => T, fallback: () => U): T | U;
+export function orElse(value: () => unknown, fallback: () => unknown): unknown {
   try {
     return value();
   } catch (e) {

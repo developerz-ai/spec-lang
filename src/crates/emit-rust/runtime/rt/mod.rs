@@ -121,7 +121,7 @@ impl Hash for Values {
 
 /// `x` pulled into `lo..=hi`.
 pub fn clamp<T: Ord>(x: T, lo: T, hi: T) -> R<T> {
-    if lo > hi { Err(stop("E-TYPE-MISMATCH", "`clamp` with lo > hi")) } else { Ok(x.clamp(lo, hi)) }
+    if lo > hi { Err(stop("E-CLAIM", "`clamp` with lo > hi")) } else { Ok(x.clamp(lo, hi)) }
 }
 
 /// Why evaluation gave no value. A pointer: every function of the program gives an `R`, and passes on far more values
@@ -304,13 +304,20 @@ impl Range {
         x >= self.lo && if self.inclusive { x <= self.hi } else { x < self.hi }
     }
 
+    /// `range.size`: how many numbers there are in it.
+    pub fn size(self) -> R<Int> {
+        if self.hi < self.lo {
+            return Ok(0);
+        }
+        self.hi.checked_sub(self.lo).and_then(|n| n.checked_add(self.inclusive.into())).ok_or_else(overflow)
+    }
+
     /// `range.list`: the numbers ascending; more than ten million stops.
     pub fn list(self) -> R<Vec<Int>> {
-        let end = if self.inclusive { self.hi } else { self.hi.saturating_sub(1) };
-        if end.saturating_sub(self.lo) > 10_000_000 {
+        if self.hi.saturating_sub(self.lo) > 10_000_000 + Int::from(!self.inclusive) {
             return Err(stop("E-RUNTIME", "a range of more than ten million numbers"));
         }
-        Ok((self.lo..=end).collect())
+        Ok(if self.inclusive { (self.lo..=self.hi).collect() } else { (self.lo..self.hi).collect() })
     }
 }
 

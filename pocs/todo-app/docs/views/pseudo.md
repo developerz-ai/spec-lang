@@ -111,12 +111,12 @@ module todo.model
 
 function is_title(t: Text) → Bool
   because: a title fits on one line of a terminal list
-  return t.trim().size ≥ 1 and t.size ≤ 200 and t.bytes.all(it ↦ it ≥ 32 and it ≠ 127) and not t.contains("") and not t.contains(" ") and not t.contains(" ")
+  return t.trim().size ≥ 1 and t.size ≤ 200 and t.bytes.list.all(it ↦ it ≥ 32 and it ≠ 127) and not t.contains("") and not t.contains(" ") and not t.contains(" ")
 end
 
 function is_tag(t: Text) → Bool
   because: a tag is typed in a shell without quotes, and never reads as a flag
-  return 1 ≤ t.size ≤ 32 and t.bytes.all(it ↦ 97 ≤ it ≤ 122 or 48 ≤ it ≤ 57 or it = 45) and not t.starts_with("-")
+  return 1 ≤ t.size ≤ 32 and t.bytes.list.all(it ↦ 97 ≤ it ≤ 122 or 48 ≤ it ≤ 57 or it = 45) and not t.starts_with("-")
 end
 ```
 

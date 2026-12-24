@@ -2,7 +2,6 @@
 //! and a choice assigns it.
 
 use super::known::is_literal;
-use super::pattern::is_tested;
 use super::{Code, Sink};
 use crate::names::camel;
 use spec_lang_lir::node::{Block, Expr, ExprKind, Stmt, StmtKind};
@@ -67,15 +66,22 @@ impl Code<'_, '_, '_> {
             Made::Unread => return,
         };
         let bound = if read { self.bind_var(name, assigned) } else { self.bind_unread(name, assigned) };
-        let ty = if assigned || value.is_some_and(needs_annotation) {
+        if let (LTy::Bool, false, Some(e)) = (ty, assigned, value) {
+            self.conditions.push((name.to_string(), e.clone()));
+        }
+        let ty = if assigned || value.is_some_and(needs_annotation) || self.is_circular(&made) {
             format!(": {}", self.out.type_text(ty))
         } else {
             String::new()
         };
         self.line(format!("{} {bound}{ty} = {made};", if assigned { "let" } else { "const" }));
         // The type of `const x = 1n` is `1n`; a `let` narrows only where its type is a union.
-        if value.is_some_and(|e| is_literal(e) && (!assigned || matches!(e.kind, ExprKind::Bool(_)))) {
-            self.learn(bound, made, true);
+        match value {
+            Some(e) if is_literal(e) && (!assigned || matches!(e.kind, ExprKind::Bool(_))) => {
+                self.learn(bound, made, true);
+            }
+            Some(e) if !assigned => self.learn_choice(bound, e),
+            _ => {}
         }
     }
 
@@ -93,7 +99,7 @@ impl Code<'_, '_, '_> {
                 }
                 ExprKind::Match { scrutinee, arms }
                     if let [arm] = arms.as_slice()
-                        && !is_tested(&arm.pat)
+                        && arm.pat.takes_all()
                         && self.needs_statements(e) =>
                 {
                     self.locals.push();
@@ -111,10 +117,12 @@ impl Code<'_, '_, '_> {
 
     /// `() => value`, or a function with the statements that make it.
     pub(super) fn thunk(&mut self, e: &Expr) -> String {
-        if self.needs_statements(e) {
-            return self.function_of(&e.ty, |c| c.tail(e, Sink::Return));
-        }
-        super::thunk(&self.expr(e))
+        self.called_later(|c| {
+            if c.needs_statements(e) {
+                return c.function_of(&e.ty, |c| c.tail(e, Sink::Return));
+            }
+            super::thunk(&c.expr(e))
+        })
     }
 
     /// Whether the value is a choice that as one expression would need a function called where it stands.
@@ -148,6 +156,8 @@ fn needs_annotation(e: &Expr) -> bool {
     match &e.kind {
         ExprKind::List(xs) => xs.is_empty(),
         ExprKind::None | ExprKind::Lambda(_) => true,
+        ExprKind::If { then, els, .. } => needs_annotation(then) || needs_annotation(els),
+        ExprKind::Match { arms, .. } => arms.iter().any(|a| needs_annotation(&a.value)),
         _ => false,
     }
 }

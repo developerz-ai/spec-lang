@@ -14,6 +14,7 @@ use spec_lang_diag::Diag;
 use spec_lang_ir::visit::{walk_block, walk_expr, walk_stmts_in_block, walk_stmts_in_expr};
 use spec_lang_ir::{Arg, Expr, ExprKind, LambdaBody, LambdaId, PlaceRoot, Program, Stmt, StmtKind};
 use spec_lang_syntax::Span;
+use spec_lang_world::room;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -155,7 +156,10 @@ impl<'p> Interp<'p> {
                 let mut out = Vec::new();
                 for x in items {
                     match f(self, x)? {
-                        Value::List(ys) => out.extend(ys.iter().cloned()),
+                        Value::List(ys) => {
+                            room::cost(out.len() + ys.len(), false).map_err(|why| runtime(span, why))?;
+                            out.extend(ys.iter().cloned());
+                        }
                         other => {
                             return Err(Diag::error(
                                 "E-TYPE-MISMATCH",

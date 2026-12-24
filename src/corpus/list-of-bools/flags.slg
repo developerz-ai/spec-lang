@@ -1,0 +1,78 @@
+// list-of-bools pins: a `Bool` read out of a list is a value of its own, whatever is written to the list behind it. In a
+// language that packs them into bits, reading one may give a stand-in for the bit.
+type Panel(lit: List[Bool], name: Text = "");
+
+state on: List[Bool] = [true, false];
+state panels: Map[Int, Panel];
+
+rule turn(at: Int) -> Bool = {
+  let old = on[at];
+  on[at] = not old;
+  return old;
+}
+
+rule swap(a: Int, b: Int) = {
+  let first = on[a];
+  let second = on[b];
+  on[a] = second;
+  on[b] = first;
+}
+
+rule keep(no: Int) -> (Bool, Bool) = {
+  panels[no] = Panel(on);
+  let was = panels[no].lit[0];
+  panels[no].lit[0] = not was;
+  return (was, panels[no].lit[0]);
+}
+
+fn moved(xs: List[Bool]) -> List[Bool] = {
+  var ys = xs;
+  let first = ys[0];
+  let says = [1].map(_ => first);
+  ys[0] = false;
+  ys.push(first);
+  return ys + says;
+}
+
+fn chosen(xs: List[Bool], at: Int, otherwise: Bool) -> Bool = {
+  var ys = xs;
+  let one = ys[at] else otherwise;
+  for i in 0..<ys.size { ys[i] = false; }
+  return one;
+}
+
+test what_was_there = {
+  turn(0) -> true;
+  assert on == [false, false];
+  turn(1) -> false;
+  assert on == [false, true];
+}
+
+test two_change_places = {
+  swap(0, b: 1);
+  assert on == [false, true];
+}
+
+test in_a_record_in_a_map = {
+  keep(4) -> (true, false);
+  assert on == [true, false] and panels[4].lit == [false, false];
+}
+
+test in_a_local = {
+  assert moved([true, true]) == [false, true, true, true];
+  assert chosen([false, true], at: 1, otherwise: false) and chosen([false], at: 1, otherwise: true);
+}
+
+test in_any_list(xs: List[Bool]) = {
+  var ys = xs;
+  for i in 0..<ys.size {
+    let old = ys[i];
+    ys[i] = not old;
+    assert old == xs[i];
+  }
+  assert ys.map(not it) == xs;
+}
+
+law a_turn_says_what_was(t: Trace[turn]) =
+  t.steps.all(s => s.reply.is(Ok(old)) implies
+    old == s.before.on[s.event.at] and old != s.after.on[s.event.at]);

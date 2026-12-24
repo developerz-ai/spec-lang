@@ -300,7 +300,7 @@ pub(super) fn counterexample(
             })
             .collect(),
         shrunk: (from, size),
-        test: paste::tests(ctx, law, runs, others),
+        test: paste::tests(ctx, law, runs, others, &broke.how),
     });
     match (broke.at, &broke.how, &run.start) {
         (0, How::False, From::Drawn(_)) => {

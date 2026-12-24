@@ -174,6 +174,8 @@ pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, counted: &mut Traces) -> Ende
 /// A law, and the traces that it is asked of: the drawn ones, then those with a fault.
 pub(crate) struct OverTraces<'p> {
     law: Law<'p>,
+    /// Which of the rules that the law names its traces call, by their place: timers and listeners run by themselves.
+    called: Vec<usize>,
     /// How many are drawn.
     traces: u32,
     points: Vec<Point>,
@@ -187,10 +189,15 @@ impl<'p> OverTraces<'p> {
             let d = Diag::error("E-TYPE-MISMATCH", info.span, "a law needs a Trace parameter");
             return Err(Box::new(d.with_decl(ctx.prog.qualified(info))));
         };
-        given(ctx, &law)?;
+        // The laws that are asked about a `@given` world are asked with what this one mentions too.
         ctx.study(&law.mentions);
+        given(ctx, &law)?;
         let points = points(ctx, &law);
-        Ok(OverTraces { law, traces: ctx.cfg.traces, points })
+        let called = law.decl.trace().map_or_else(Vec::new, |(_, set)| {
+            let called = laws::called(ctx.prog, set);
+            (0..).zip(&set.rules).filter(|(_, r)| called.contains(r)).map(|(at, _)| at).collect()
+        });
+        Ok(OverTraces { law, called, traces: ctx.cfg.traces, points })
     }
 }
 
@@ -203,7 +210,7 @@ impl<'p> Question<'p> for OverTraces<'p> {
     }
 
     fn goes_on(&self, tally: &mut Traces, more: Range<u32>) -> bool {
-        let is_in_vain = tally.calls.iter().any(Calls::all_refused);
+        let is_in_vain = self.called.iter().filter_map(|at| tally.calls.get(*at)).any(Calls::all_refused);
         if is_in_vain {
             tally.begun.goes_on(more);
         }

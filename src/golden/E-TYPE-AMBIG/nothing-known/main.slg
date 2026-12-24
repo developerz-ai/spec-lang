@@ -1,5 +1,4 @@
 // Nothing says what the items are, and what is asked of one depends on it.
 test asks = { assert [].first.size == 0; } //~ E-TYPE-AMBIG
-test falls_back = { assert ([].min() else none) == none; } //~ E-TYPE-AMBIG
 test goes_over = { for x in [].first { assert x == 1; } } //~ E-TYPE-AMBIG
-test needs_none = { assert [].size == 0 and [] == [1].filter(it > 1); }
+test needs_none = { assert [].size == 0 and [] == [1].filter(it > 1) and ([].min() else none) == none; }

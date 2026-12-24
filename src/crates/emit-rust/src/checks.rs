@@ -73,8 +73,7 @@ pub fn file(cx: &mut Cx<'_>) -> String {
     for ti in 0..lir.tests.len() {
         tests.push(test_item(cx, TestId(ti as u32), &mut items));
     }
-    let laws = lir.laws.iter().enumerate().filter(|(_, l)| l.trace.is_some());
-    let laws: Vec<String> = laws.map(|(li, l)| law_item(cx, li, l, &mut items)).collect();
+    let laws: Vec<String> = over_traces(lir).map(|(li, l)| law_item(cx, li, l, &mut items)).collect();
     let mut checks = Vec::new();
     for (k, c) in lir.checks.iter().enumerate() {
         let what = match &c.what {
@@ -262,9 +261,14 @@ fn law_item(cx: &mut Cx<'_>, number: usize, l: &Law, items: &mut Vec<String>) ->
     )
 }
 
+/// The laws over traces, as `LAWS` and `passing()` number them, each with its place among all laws.
+pub(crate) fn over_traces(lir: &Lir) -> impl Iterator<Item = (usize, &Law)> {
+    lir.laws.iter().enumerate().filter(|(_, l)| l.trace.is_some())
+}
+
 /// The number of a law over traces in `LAWS`.
 fn traced(lir: &Lir, l: LawId) -> usize {
-    lir.laws[..l.index()].iter().filter(|l| l.trace.is_some()).count()
+    over_traces(lir).take_while(|(place, _)| *place < l.index()).count()
 }
 
 /// A law without a trace as `CHECKS` has it, and the function that draws its parameters.

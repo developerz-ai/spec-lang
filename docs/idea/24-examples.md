@@ -990,7 +990,7 @@ state shares: Map[Text, 0..=100];
 
 @why("a user stands at the same place each time, and at another one for another flag")
 fn place(flag: Text, user: Id[User]) -> 0..=99 =
-  "{flag} {user}".bytes.fold(7, (n, b) => (n * 31 + b) mod 1_000_003) mod 100;
+  "{flag} {user}".bytes.list.fold(7, (n, b) => (n * 31 + b.int) mod 1_000_003) mod 100;
 
 @why("a flag that nobody knows is off")
 fn is_on(flag: Text, user: Id[User]) -> Bool = place(flag, user: user) < (shares[flag] else 0);
@@ -1036,7 +1036,7 @@ const ana: Id[User] = Id(1);
 
 @why("a mark of an entry and, by its `before`, of all that stand before it")
 fn mark(e: Entry) -> Int =
-  "{e}".bytes.fold(1, (n, b) => (n * 257 + b) mod 2_305_843_009_213_693_951);
+  "{e}".bytes.list.fold(1, (n, b) => (n * 257 + b.int) mod 2_305_843_009_213_693_951);
 
 fn mark_of(entries: List[Entry]) -> Int = if entries == [] then 0 else mark(entries.last);
 

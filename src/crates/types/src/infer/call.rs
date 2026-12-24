@@ -7,8 +7,7 @@ use super::say::Why;
 use crate::ty::{Type, TypeArg, erase};
 use spec_lang_diag::Diag;
 use spec_lang_ir::{
-    Bound, Callee, CoreHead, DeclRef, EventDecl, Expr, Field, OnType, Param, Pretend, Program, Ty, TyArg, TypeDef,
-    TypeId,
+    Callee, CoreHead, DeclRef, EventDecl, Expr, Field, OnType, Param, Pretend, Program, Ty, TyArg, TypeDef, TypeId,
 };
 use spec_lang_syntax::Span;
 
@@ -54,7 +53,7 @@ impl<'p> Body<'_, 'p> {
                     return self.unsupported(span, "building this value");
                 };
                 let own = self.type_args(DeclRef::Type(ty), &p.ty(ty).generics, targs, span);
-                self.sizes_of(ty, &own, goal);
+                self.told_by_place(ty, &own, goal);
                 self.args(args, slots(of, fields), &own, span);
                 Type::Named(ty, own)
             }
@@ -97,14 +96,14 @@ impl<'p> Body<'_, 'p> {
         }
     }
 
-    /// How many a value of `ty` has where a value of the type `goal` belongs: a size that is computed from the number
-    /// tells it to nobody.
-    fn sizes_of(&mut self, ty: TypeId, own: &[TypeArg], goal: Goal<'_, 'p>) {
-        let Some(Type::Named(wanted, args)) = goal.map(|(want, _)| self.it.solver.known(want)) else { return };
+    /// What the type arguments of a value of `ty` are where a value of the type `goal` belongs: of `[1, 2]` nobody could
+    /// tell that it is an array, nor how many a size that is computed from the number is of.
+    fn told_by_place(&mut self, ty: TypeId, own: &[TypeArg], goal: Goal<'_, 'p>) {
+        let Some(Type::Named(wanted, args)) = goal.map(|(want, _)| self.it.solver.so_far(want)) else { return };
         if wanted == ty {
-            let sizes = self.p.ty(ty).generics.iter().zip(own.iter().zip(&args)).filter(|(g, _)| g.bound == Bound::Int);
             // One that is written and is another is told as every other type that does not fit.
-            sizes.filter_map(|(_, (a, b))| Some((a.ty()?, b.ty()?))).for_each(|(a, b)| _ = self.it.solver.unify(a, b));
+            let told = own.iter().zip(&args).filter_map(|(a, b)| Some((a.ty()?, b.ty()?)));
+            told.for_each(|(a, b)| _ = self.it.solver.unify(a, b));
         }
     }
 
@@ -171,7 +170,10 @@ impl<'p> Body<'_, 'p> {
     /// What an argument at `span` has to be for a parameter written `ty`. A size computed from a value parameter that
     /// no argument before it has told is nothing to compare with.
     pub(super) fn wanted(&mut self, ty: &Ty, own: &[TypeArg], why: Why<'_>, span: Span) -> Type {
-        let own = self.found(own);
+        // A number that could still be several things stays open: in `Pair(0.5, b: 0.7)` both are what the place of
+        // the pair says.
+        let so_far = |a: &TypeArg| a.ty().map_or_else(|| a.clone(), |t| TypeArg::Ty(self.it.solver.so_far(t)));
+        let own: Vec<TypeArg> = own.iter().map(so_far).collect();
         let is_error = |t: &Type| t.any(&|t| *t == Type::Error);
         let want = erase(self.p, ty, &own);
         if is_error(&want) && !own.iter().filter_map(TypeArg::ty).any(is_error) {

@@ -128,10 +128,10 @@ module Raft
     # fn number_of (raft/wire.slg:103)
     # @why every target counts exactly this far, and no cluster lives to see a term of more digits
     def self.number_of(t)
-      if t.size > 30 || !t.bytes.all? { |it| 48 <= it && it <= 57 }
+      if t.size > 30 || !t.b.bytes.all? { |it| 48 <= it && it <= 57 }
         Spec.fail!("NotAMessage")
       end
-      t.bytes.reduce(0) { |n, digit| Spec.int(Spec.int(Spec.int(n * 10) + digit) - 48) }
+      t.b.bytes.reduce(0) { |n, digit| Spec.int(Spec.int(Spec.int(n * 10) + digit) - 48) }
     end
 
     # fn server_of (raft/wire.slg:109)

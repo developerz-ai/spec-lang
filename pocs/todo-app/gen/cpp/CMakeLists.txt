@@ -10,9 +10,9 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-# A spec may compare a value with itself on purpose, or call itself without end, which the runtime stops: neither is a
-# mistake of the generated code.
-add_compile_options(-Wall -Wextra -Wpedantic -Werror -Wno-tautological-compare -Wno-infinite-recursion)
+# A spec may compare a value with itself on purpose, or a word with the greatest there is, or call itself without end,
+# which the runtime stops: none is a mistake of the generated code.
+add_compile_options(-Wall -Wextra -Wpedantic -Werror -Wno-tautological-compare -Wno-type-limits -Wno-infinite-recursion)
 if(CMAKE_CXX_COMPILER_ID STREQUAL GNU)
   # GCC reports the standard containers' own moves as maybe-uninitialized when it inlines them.
   add_compile_options(-Wno-maybe-uninitialized)
@@ -23,10 +23,12 @@ add_library(program STATIC
   src/program/machine.cpp
   src/rt/atomic.cpp
   src/rt/budget.cpp
+  src/rt/bytes.cpp
   src/rt/contract.cpp
   src/rt/data.cpp
   src/rt/text.cpp
   src/rt/value.cpp
+  src/rt/word.cpp
   src/todo/board.cpp
   src/todo/laws.cpp
   src/todo/model.cpp

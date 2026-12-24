@@ -129,6 +129,11 @@ impl Solver {
         })
     }
 
+    /// `t` with what was found of it, and nothing decided about the rest.
+    pub(crate) fn so_far(&self, t: &Type) -> Type {
+        self.deep(t, &Type::Var)
+    }
+
     /// `t` with what is known of it, for a message.
     pub(crate) fn known(&self, t: &Type) -> Type {
         self.deep(t, &|v| self.literal(v).map_or(Type::Var(v), Literal::unsaid))
