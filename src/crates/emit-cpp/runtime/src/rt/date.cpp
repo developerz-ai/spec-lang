@@ -1,5 +1,7 @@
 #include "rt/date.hpp"
 
+#include <algorithm>
+
 namespace rt {
 
 namespace {
@@ -36,6 +38,22 @@ Text show(Date date) {
 Text written(Date date) {
   const Civil of = civil(date);
   return padded(of.year, 4) + "-" + padded(of.month, 2) + "-" + padded(of.day, 2);
+}
+
+std::optional<Date> read_date(std::string_view text) {
+  constexpr std::string_view form = "0000-00-00";
+  const auto fits = [](char c, char of) {
+    return of == '-' ? c == '-' : c >= '0' && c <= '9';
+  };
+  if (text.size() != form.size() || !std::ranges::equal(text, form, fits)) return std::nullopt;
+  const auto number = [&](std::size_t at, std::size_t size) {
+    int n = 0;
+    for (const char c : text.substr(at, size)) n = n * 10 + (c - '0');
+    return n;
+  };
+  const Date read = date(number(0, 4), number(5, 2), number(8, 2));
+  const bool is_day = first_date <= read && read <= last_date && written(read) == text;
+  return is_day ? std::optional{read} : std::nullopt;
 }
 
 Int year(Date date) {

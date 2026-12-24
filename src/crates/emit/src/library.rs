@@ -13,24 +13,25 @@
 //! | `link` | what the build links |
 //! | `package` | a package of the language's registry and its version: `ffi 1.17.4` |
 //! | `build` | a file the build runs or includes |
+//! | `commands` | the trigger whose rules a shell calls, each by the text of its first argument: `cli` |
 //! | `waits` | the directory of what only an app needs in which something waits: a printed project has it then alone |
 //! | `stays` | `trigger.text`: the command of such an app that is the runtime's own, `cli.serve` |
 //! | `keeps` | the app note without which nothing is kept between two runs: `store` |
 //!
 //! `requires`, `provides` and `package` may stand on several lines. Any other key is an error.
 
-use crate::model::Waits;
+use crate::model::{AppModel, Callable, ParamShape, Shape, TypeIndex, Waits};
 use crate::names::kebab;
 use crate::real::{CONF, Real};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::{LibFrom, RuleKind};
 use spec_lang_lir::facts::{Callee, Facts};
-use spec_lang_lir::manifest::{Manifest, Note, NoteValue};
+use spec_lang_lir::manifest::{Manifest, Named, Note, NoteValue};
 use spec_lang_lir::plan;
 use spec_lang_lir::{Body, Info, Lir, OutFile};
 use std::collections::{BTreeMap, BTreeSet};
 
-const ONCE: &[&str] = &["entry", "module", "executable", "link", "build", "waits", "stays", "keeps"];
+const ONCE: &[&str] = &["entry", "module", "executable", "link", "build", "commands", "waits", "stays", "keeps"];
 const REPEATED: &[&str] = &["requires", "provides", "package"];
 
 /// A library's runtime for one language.
@@ -145,11 +146,58 @@ impl Runtimes {
         std::iter::once(&self.runner).chain(&self.others)
     }
 
-    /// Refuses what an app in which something waits cannot have of its runner.
-    pub fn takes_waits(&self, lir: &Lir, facts: &Facts, app: &Manifest, waits: &Waits) -> Result<(), Vec<Diag>> {
+    /// Refuses what the app cannot have of its runner.
+    pub fn takes(&self, lir: &Lir, facts: &Facts, app: &Manifest, model: &AppModel) -> Result<(), Vec<Diag>> {
+        let mut refused = self.commands(app, model);
+        if let Some(waits) = &model.waits {
+            refused.extend(self.takes_waits(lir, facts, app, waits));
+        }
+        if refused.is_empty() { Ok(()) } else { Err(refused) }
+    }
+
+    /// Two rules with one command, of which nobody could call the second, and a parameter that a shell has no words for.
+    fn commands(&self, app: &Manifest, model: &AppModel) -> Vec<Diag> {
+        let Some(trigger) = self.runner.get("commands") else { return Vec::new() };
+        let is_command = |n: &&Note| n.library == self.runner.library && n.name == trigger;
+        let name = |n: &Note| if let NoteValue::Text(t) = &n.args.first()?.value { Some(t.clone()) } else { None };
+        let named = model.rules.iter().filter(|c| matches!(c.decl, Named::Rule(r) if app.rules.contains(&r)));
+        let mut known: BTreeMap<String, &Callable> = BTreeMap::new();
+        let mut refused = Vec::new();
+        for c in named {
+            let commands: Vec<String> = c.triggers.iter().filter(is_command).filter_map(name).collect();
+            let mut no = |what: String| {
+                refused.push(Diag::unsupported(c.info.span, what).with_decl(&c.info.qualified));
+            };
+            for p in c.params.iter().filter(|p| !commands.is_empty() && !is_said(model, p)) {
+                let shown = &model.types[p.ty].shown;
+                no(format!("the parameter `{}` of a command, a `{shown}`: a shell has no word for one", p.name));
+            }
+            for command in commands {
+                if let Some(first) = known.get(&command) {
+                    no(format!(
+                        "a second rule with the command `{command}`, which is that of `{}`",
+                        first.info.qualified
+                    ));
+                } else {
+                    known.insert(command, c);
+                }
+            }
+        }
+        refused
+    }
+
+    /// What an app in which something waits cannot have of its runner.
+    fn takes_waits(&self, lir: &Lir, facts: &Facts, app: &Manifest, waits: &Waits) -> Vec<Diag> {
+        if self.runner.get("waits").is_none() {
+            let what = format!(
+                "an app in which something waits, falls due or is answered once: the runtime of `{}` calls a rule and ends",
+                self.runner.library
+            );
+            return vec![Diag::unsupported(app.span, what).with_decl(&app.qualified)];
+        }
         let mut refused = if waits.falls { self.own_command(lir, app) } else { Vec::new() };
         refused.extend(self.unkept_tasks(lir, facts, app));
-        if refused.is_empty() { Ok(()) } else { Err(refused) }
+        refused
     }
 
     /// A task of an app that keeps nothing.
@@ -182,6 +230,19 @@ impl Runtimes {
     /// The runtime that fills a role: its library is called that, or it `provides` it.
     pub fn provider(&self, role: &str) -> Option<&Runtime> {
         self.all().find(|r| r.fills(role))
+    }
+}
+
+/// Whether a shell can say the parameter: one word, or a flag with one; a set is a flag that may stand again.
+fn is_said(model: &AppModel, p: &ParamShape) -> bool {
+    let is_word = |t: TypeIndex| match &model.types[t].shape {
+        Shape::Bool | Shape::Int | Shape::Text | Shape::Time | Shape::Word => true,
+        Shape::Sum { variants, .. } => variants.iter().all(|v| v.fields.is_empty()),
+        _ => false,
+    };
+    match model.types[p.ty].shape {
+        Shape::Option(of) | Shape::Set(of) if p.has_default => is_word(of),
+        _ => is_word(p.ty),
     }
 }
 

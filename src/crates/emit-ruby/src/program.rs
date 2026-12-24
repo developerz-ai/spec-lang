@@ -160,10 +160,12 @@ fn param(fx: &mut Fx<'_>, params: &[&Param], at: usize, filled: bool) -> R<Strin
     let p = params[at];
     let ty = match &p.check {
         // The machine hands it on: nobody checks or draws it, but a trace shows it.
-        DTy::Unchecked(of) => fx.shown_as(of).map(|t| format!("Spec::Type.shown_as({t})")),
-        _ => None,
+        DTy::Unchecked(of) => match fx.shown_as(of) {
+            Some(t) => format!("Spec::Type.shown_as({t})"),
+            None => "Spec::Type::PLAIN".into(),
+        },
+        check => fx.dty(check)?,
     };
-    let ty = ty.map_or_else(|| fx.dty(&p.check), Ok)?;
     let mut args = vec![code::string(&p.name), thunk(&ty)];
     if p.default.is_some() {
         args.push("optional: true".into());

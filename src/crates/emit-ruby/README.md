@@ -16,7 +16,7 @@ spec-lang build <project> --app <name> --out <dir>            # then <dir>/bin/b
 | `test/checks/<module path>.rb`, `test/checks.rb`, `bin/test` | every test, `@cases` row, property and law, under the names `spec-lang test` gives |
 | `provenance.json` | which lines of the files above come from which declaration (crate `emit`) |
 | `lib/spec.rb`, `lib/spec/` | the runtime, `prelude/` here; a file for a family of values (`time.rb`, `float.rb`: the table in `src/runtime.rs`) only where the program names something of it |
-| `lib/kernel.rb` | the queue, the clock and the runs of a program in which something waits: states, `fn`s and rules like any other, made by `expand` |
+| `lib/kernel.rb` | the queue, the clock and the runs of a program in which something waits: states, `fn`s and rules like any other, made by `expand`. In a test `Spec::Testing::Scheduler` moves them, in an app `Spec::AppWorld`, by the system's clock |
 | `lib/patterns.rb` | the table of each pattern over text, when the program has one |
 | app only: `lib/libs/<library>/`, `test/libs/<library>/` | copied from `libs/<library>/real/ruby/` for each library the app uses |
 | app only: `lib/app.rb`, `exe/<bin>`, `bin/build`, `bin/check`, `Gemfile` | the glue: `PROGRAM.apps`' manifest handed to the first library's `run` |
@@ -90,8 +90,7 @@ Judging 70 programs costs 154 CPU seconds in Ruby, 52 of them the platformer (`s
 ## Limits
 
 - A property or a law that draws a pattern, `Bytes` or data is refused by name (`src/drawn.rs`).
-- An app that stores a `Time`, a decimal, a `Float` or a machine word, or takes one from the command line, is refused by name.
-- An app in which something waits or falls due is refused: `Spec::Testing::Scheduler` has a clock that only a test moves. `tests/world.rs` prints the programs of [`lir/vectors/world`](../lir/README.md) too, and each check ends as the model of the vectors says, by its digest.
+- An app that stores a decimal, a `Float` or a machine word, or takes one from the command line, is refused by name.
 - Agreement is of statuses and digests on the programs of the corpus; messages differ.
 - The budget counts turns of loops and calls that recurse, not every evaluation as the engine does, so the two stop at different points of a program that does not end. A recursion too deep for Ruby's own stack ends its check with a failure before the budget is spent.
 - Lines are broken at lists, chains of `and`/`or` and blocks only; a long interpolated string stays long. No rubocop in the gate: `ruby -wc` on every file, the program's checks, the runtimes' minitest.

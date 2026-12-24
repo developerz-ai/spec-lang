@@ -2,6 +2,7 @@
 
 use crate::code;
 use crate::gen_::{Fx, R};
+use spec_lang_emit::model::declared;
 use spec_lang_ir::num::{Dim, DimAtom};
 use spec_lang_ir::{Brand, TypeId, dim_text};
 use spec_lang_lir::pending::UNPRINTED;
@@ -80,8 +81,12 @@ impl Fx<'_> {
             }
             DTy::Len { of, lo, hi } => format!("Spec::Type.sized({}, {lo}, {hi})", self.dty(of)?),
             DTy::Regex => "Spec::Type::REGEX".into(),
-            // A function, or what the kernel keeps: nobody checks or draws it.
-            DTy::Func(..) | DTy::Unchecked(_) => "Spec::Type::PLAIN".into(),
+            DTy::Func(..) => "Spec::Type::PLAIN".into(),
+            // What the kernel keeps: nobody checks or draws it, but the store of an app has it.
+            DTy::Unchecked(of) => match declared(of) {
+                Some(d) => self.dty(&d)?,
+                None => self.shown_as(of).unwrap_or_else(|| "Spec::Type::PLAIN".into()),
+            },
             DTy::Data => UNPRINTED.into(),
             DTy::Named(id) => self.type_ref(*id),
             DTy::Option(t) => format!("Spec::Type.option({})", self.dty(t)?),

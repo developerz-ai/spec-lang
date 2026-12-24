@@ -42,6 +42,7 @@ pub mod faults;
 pub mod float;
 pub mod id;
 pub mod interval;
+pub mod live;
 pub mod memo;
 pub mod owned;
 pub mod pair;

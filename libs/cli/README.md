@@ -12,6 +12,24 @@ A program its user runs from a shell: one command per rule, its parameters the a
 
 `contract.slg` is empty: arguments, the store and standard output are the runtime's, not calls a program makes. `pretend.slg` keeps the lines a test sent: a rule refused rolls its lines back with its writes, and each test starts with none.
 
+## What a user writes
+
+An argument is a literal of the parameter's type without its frame, no quotes, no `date".."`. It is the same in every language, and a `Date` and a `Url` have the same text in the file.
+
+| Type | Argument | None of it |
+|---|---|---|
+| `Int`, a range | `12`, `-3`, `007`: digits, and a `-` before them | `+1`, `1e3`, what is beyond an `Int` |
+| `Text` | as it is given | what is not UTF-8 |
+| `Bool` | `true`, `false`; one with a default is a flag, `--early` | `yes`, `True` |
+| `Time` | `90s`, `-1500ms`: one whole number and one unit of `d h min s ms us ns` | `90`, `1.5h`, `1h30min` |
+| `Date` | `2026-12-23`, from `0001-01-01` to `9999-12-31` | `2026-2-3`, `2026-02-29`, which no calendar has |
+| `Url` | `https://a.example/x?y=1`: with a host, in the [normal form](../../docs/idea/28-standard-library.md#url), without a `\`, a `{` and a `}` | `https://a.example`, whose normal form ends in `/`; `HTTPS://a.example/`; `/x` |
+| a sum without data | the name of a variant in lower case, `high` | |
+| `Option[T]` with a default | a flag with one word, `--due 2026-12-23` | |
+| `Set[T]` with a default | a flag that may stand again, `--tag a --tag b` | |
+
+What is none of its type, a claim included, is a usage error, `error: --due: not a Date`, with exit code 2. No other type has an argument, and no two rules of an app have one command: `spec-lang build` says so, `E-UNSUPPORTED` at the rule.
+
 ## What an app keeps
 
 The file of `@store` holds the states of the modules that have a rule the app can reach; a state that is only read, or only changed by the rules of tests and laws, is not in it and has its first value in every run. The apps of one program in different languages read each other's file when they reach the same modules.
@@ -28,9 +46,9 @@ The whole format is in [`real/README.md`](real/README.md#the-store).
 
 ## An app in which something waits
 
-A timer, a deadline, an event or a task works in an app as it does in a test, with the real clock for `clock.advance`. Each command first does what fell due since the last one, each thing once and at its own time. `<bin> serve` stays and does it when it is due. A kill at any moment loses nothing and does nothing twice; the one line that can come twice is one that was being sent. [What waits](real/README.md#what-waits) has the rules, `src/corpus/app-remind` and `app-parcels` are examples. TypeScript runs such an app; the other languages refuse it.
+A timer, a deadline, an event or a task works in an app as it does in a test, with the real clock for `clock.advance`. Each command first does what fell due since the last one, each thing once and at its own time. `<bin> serve` stays and does it when it is due. A kill at any moment loses nothing and does nothing twice; the one line that can come twice is one that was being sent. [What waits](real/README.md#what-waits) has the rules, `src/corpus/app-remind` and `app-parcels` are examples. Every language runs such an app, and each goes on from the file that another left.
 
 ## Limits
 
-- One POC wrote it, for one program. Derived parsing (flags, sets, sums as words) is a table in the POC's card, not a declaration here: the toolchain checks a rule's trigger, not that its parameters have a command-line form.
+- One POC wrote it, for one program. How a parameter becomes a flag or a word is the runtimes' and no declaration here, so `spec-lang test` does not say that one has none; `spec-lang build` does.
 - `@store` has one variant. Another kind of store is a new variant here and a new branch in every runtime.

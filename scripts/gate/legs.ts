@@ -13,6 +13,7 @@ export const TOOLS = [
   "target", // builds the crates of src/, so CI keeps what it built for the next run (target.ts)
   "ruby",
   "cpp", // cmake, a C++23 compiler, the pinned clang-format
+  "strace", // ends a program before one of its writes (scripts/corpus/every-kill.ts)
   "clang", // Clang beside GCC, one that knows std::expected
   "raylib", // raylib in pocs/platformer/vendor, a virtual X server, software GL
   "docker",
@@ -413,6 +414,15 @@ export const LEGS: Leg[] = [
   corpus("ts", [], 80),
   corpus("ruby", ["ruby"], 80),
   corpus("cpp", ["cpp"], 120),
+  {
+    name: "one-store",
+    area: "src",
+    about: "the apps in which something waits: every language in turn on one store, each killed before each of its writes",
+    inputs: [...compilerWithout(SERVERS), "src/bin/corpus", "scripts/corpus/**", "src/corpus/app-*/**"],
+    tools: ["compiler", "rust", "ruby", "cpp", "strace"],
+    run: ["src/bin/corpus --target mixed --times"],
+    seconds: 200,
+  },
   ...pocs().flatMap(poc),
   // After the programs, whose printed code it quotes: `--fix` mends in this order.
   {

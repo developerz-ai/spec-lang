@@ -1,6 +1,9 @@
 // Lengths of time and moments, in whole nanoseconds.
 #pragma once
 
+#include <optional>
+#include <string_view>
+
 #include "rt/value.hpp"
 
 namespace rt {
@@ -23,6 +26,8 @@ struct Time {
 
 // In the longest unit that divides it: `10min`, `-90s`, `0s`.
 Text show(Time value);
+// The time of `90s`, as a literal has it.
+std::optional<Time> read_time(std::string_view text);
 
 inline namespace literals {
 constexpr Time operator""_ns(const char* digits) {

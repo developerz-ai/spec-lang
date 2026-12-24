@@ -20,15 +20,22 @@ module Libs
         FIRST = 0.001
         LONGEST = 0.05
 
-        # Holds the lock while the block runs. The file is created if missing and never deleted.
+        # Holds the lock while the block runs.
         def self.hold(path, exclusive:, timeout: TIMEOUT)
+          file = take(path, exclusive:, timeout:)
+          yield
+        ensure
+          file&.close
+        end
+
+        # The file with the lock, which its `close` lets go of. It is created if missing and never deleted.
+        def self.take(path, exclusive:, timeout: TIMEOUT)
           file = open_file(path)
-          begin
-            acquire(file, exclusive ? File::LOCK_EX : File::LOCK_SH, timeout)
-            yield
-          ensure
-            file.close
-          end
+          acquire(file, exclusive ? File::LOCK_EX : File::LOCK_SH, timeout)
+          file
+        rescue Busy, Unavailable
+          file&.close
+          raise
         end
 
         def self.open_file(path)

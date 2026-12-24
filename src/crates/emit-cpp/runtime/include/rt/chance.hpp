@@ -1,5 +1,8 @@
-// What a rule or a task takes from chance. The world holds the seed, so the same calls take the same again.
+// What a rule or a task takes from chance. In a check the world holds the seed, so the same calls take the same again; in
+// an app a number or a token is the system's.
 #pragma once
+
+#include <cstdint>
 
 #include "rt/id.hpp"
 #include "rt/token.hpp"
@@ -13,5 +16,7 @@ Id fresh_id(Waiting& ctx);
 Int random_int(Waiting& ctx, const Range& range);
 // `random.token()`.
 Token random_token(Waiting& ctx);
+// 64 bits of the system's.
+std::uint64_t system_word();
 
 }  // namespace rt

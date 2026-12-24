@@ -844,7 +844,7 @@ impl Fx<'_, '_> {
         let (path, fails) = match op {
             EngineOp::IdFresh => ("chance::id", true),
             EngineOp::RandomInt => ("chance::int", true),
-            EngineOp::RandomToken => ("chance::token", false),
+            EngineOp::RandomToken => ("chance::token", true),
             EngineOp::RandomSeed => ("world::seed", false),
             EngineOp::ClockAt => ("world::at", true),
             EngineOp::ClockAdvance => ("world::advance", true),

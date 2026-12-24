@@ -2,10 +2,10 @@
 # out by hand from libs/cli/real/README.md. 1766448000000 is 2025-12-23 00:00 UTC.
 bin remind
 store .remind.json
-app rust RemindRust E-UNSUPPORTED
+app rust RemindRust
 app ts RemindBun
-app ruby RemindRuby E-UNSUPPORTED
-app cpp RemindCpp E-UNSUPPORTED
+app ruby RemindRuby
+app cpp RemindCpp
 
 # case: an app in which something falls due has a command that stays, and that takes nothing
 $ ["--help"]
@@ -109,4 +109,10 @@ $ ["list"]
 < {"version":1,"given":0,"open":[],"said":[],"kernel":{"lines":[],"now":"0","counters":{"commits":0,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[]}}
 $ ["list"]
 ! error: store .remind.json: unreadable: no state "due_next"
+? 3
+
+# case: a name of what waits is looked at before any value, also before those of the states
+< {"version":1,"given":"0","open":[],"said":[],"kernel":{"lines":[],"now":"0","counters":{"commits":0,"starts":0,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"due_next":["0"],"later":0}}
+$ ["list"]
+! error: store .remind.json: unreadable: unknown state "later"
 ? 3

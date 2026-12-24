@@ -55,6 +55,7 @@ const FAMILIES: &[Family] = &[
     (file!("contract.rb"), &["Spec.pre", "Spec.post"]),
     (file!("live.rb"), &["Spec.eventually", "Spec.within"]),
     (file!("schedule.rb"), &["Spec::Schedule"]),
+    (file!("app_world.rb"), &["Spec::AppWorld"]),
 ];
 
 /// A file of the tests' runtime that goes with some families, and those.
@@ -193,7 +194,8 @@ mod tests {
         for ((file, text), given) in FAMILIES {
             for name in *given {
                 let end = &name[name.rfind([':', '.']).map_or(0, |at| at + 1)..];
-                let ways = [format!("  module {end}\n"), format!(" {end} = "), format!("  def self.{end}(")];
+                let ways =
+                    ["  module {}\n", " {} = ", "  def self.{}(", "  class {} <"].map(|way| way.replace("{}", end));
                 let declared = ways.iter().any(|way| text.contains(way.as_str()));
                 assert!(declared, "{file} does not declare {name}");
             }

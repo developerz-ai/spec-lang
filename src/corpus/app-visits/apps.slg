@@ -1,0 +1,36 @@
+// One app, once for each language.
+
+use cli;
+use visits;
+
+@why("the visits as one static binary")
+@target(rust)
+@bin("visits")
+@store(file(".visits.json"))
+app VisitsRust(rules: [
+  visits.add, visits.move, visits.close, visits.go_home, visits.open, visits.list, visits.count,
+]);
+
+@why("the visits as a Bun program")
+@target(bun)
+@bin("visits")
+@store(file(".visits.json"))
+app VisitsBun(rules: [
+  visits.add, visits.move, visits.close, visits.go_home, visits.open, visits.list, visits.count,
+]);
+
+@why("the visits as a Ruby program")
+@target(ruby)
+@bin("visits")
+@store(file(".visits.json"))
+app VisitsRuby(rules: [
+  visits.add, visits.move, visits.close, visits.go_home, visits.open, visits.list, visits.count,
+]);
+
+@why("the visits as one static binary")
+@target(cpp)
+@bin("visits")
+@store(file(".visits.json"))
+app VisitsCpp(rules: [
+  visits.add, visits.move, visits.close, visits.go_home, visits.open, visits.list, visits.count,
+]);

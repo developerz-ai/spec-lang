@@ -4,10 +4,10 @@
 # 1766448000000 is 2025-12-23 00:00 UTC.
 bin parcels
 store .parcels.json
-app rust ParcelsRust E-UNSUPPORTED
+app rust ParcelsRust
 app ts ParcelsBun
-app ruby ParcelsRuby E-UNSUPPORTED
-app cpp ParcelsCpp E-UNSUPPORTED
+app ruby ParcelsRuby
+app cpp ParcelsCpp
 
 # case: a run that sleeps is in the file with the hash of its task, and goes on from there
 @ 1766448000000
@@ -56,6 +56,24 @@ $ ["list"]
 
 # case: a run that lives, and no hash of its task
 < {"version":1,"at_home":false,"parcels":[{"to":"ana","tries":1,"status":"Open"}],"kernel":{"code":{},"lines":[],"now":"1766448000000000000","counters":{"commits":2,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"parcels_bring_runs":[{"number":0,"key":0,"args":0,"attempt":2,"tries":2,"began":null,"sleeps":"1766448002000000000","journal":[],"end":"Live"}],"due_next":[]}}
+$ ["list"]
+! error: store .parcels.json: unreadable
+? 3
+
+# case: a run's number is an Int as any other, and nothing of a journal is in a file
+< {"version":1,"at_home":false,"parcels":[{"to":"ana","tries":1,"status":"Open"}],"kernel":{"code":{"parcels.bring":["0123456789abcdef",9007199254740993]},"lines":[],"now":"1766448000000000000","counters":{"commits":2,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"parcels_bring_runs":[{"number":0,"key":0,"args":0,"attempt":2,"tries":2,"began":null,"sleeps":"1766448002000000000","journal":[],"end":"Live"}],"due_next":[]}}
+$ ["list"]
+! error: store .parcels.json: unreadable
+? 3
+< {"version":1,"at_home":false,"parcels":[{"to":"ana","tries":1,"status":"Open"}],"kernel":{"code":{"parcels.bring":["0123456789abcdef"]},"lines":[],"now":"1766448000000000000","counters":{"commits":2,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"parcels_bring_runs":[{"number":0,"key":0,"args":0,"attempt":2,"tries":2,"began":null,"sleeps":"1766448002000000000","journal":[],"end":"Live"}],"due_next":[]}}
+$ ["list"]
+! error: store .parcels.json: unreadable
+? 3
+< {"version":1,"at_home":false,"parcels":[{"to":"ana","tries":1,"status":"Open"}],"kernel":{"code":{"parcels.bring":[1,0]},"lines":[],"now":"1766448000000000000","counters":{"commits":2,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"parcels_bring_runs":[{"number":0,"key":0,"args":0,"attempt":2,"tries":2,"began":null,"sleeps":"1766448002000000000","journal":[],"end":"Live"}],"due_next":[]}}
+$ ["list"]
+! error: store .parcels.json: unreadable
+? 3
+< {"version":1,"at_home":false,"parcels":[{"to":"ana","tries":1,"status":"Open"}],"kernel":{"code":{"parcels.bring":["dea2930a2be731e3",0]},"lines":[],"now":"1766448000000000000","counters":{"commits":2,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"parcels_bring_runs":[{"number":0,"key":0,"args":0,"attempt":2,"tries":2,"began":null,"sleeps":"1766448002000000000","journal":[{}],"end":"Live"}],"due_next":[]}}
 $ ["list"]
 ! error: store .parcels.json: unreadable
 ? 3

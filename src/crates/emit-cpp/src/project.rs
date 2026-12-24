@@ -40,6 +40,12 @@ pub const APP_RUNTIME: &[(&str, &str)] = &[
     ("src/rt/data.cpp", include_str!("../runtime/src/rt/data.cpp")),
 ];
 
+/// What the library that runs an app in which something waits moves its world on with.
+pub const LIVE_RUNTIME: &[(&str, &str)] = &[
+    ("include/rt/live.hpp", include_str!("../runtime/include/rt/live.hpp")),
+    ("src/rt/live.cpp", include_str!("../runtime/src/rt/live.cpp")),
+];
+
 /// The test runner's runtime.
 pub const TEST_RUNTIME: &[(&str, &str)] = &[
     ("include/rt/random.hpp", include_str!("../runtime/include/rt/random.hpp")),

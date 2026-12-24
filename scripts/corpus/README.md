@@ -4,7 +4,7 @@
 
 `src/bin/corpus` runs every check of every program of `src/corpus/`, of the suite of each library that has one (`libs/text/tests` is `libs-text`) and of every POC in `pocs/` on the engine, on the LIR evaluator and on each printer's code, and compares them check by check with the engine ([decision 009](../../docs/decisions/009-one-compiler-any-language.md)). `src/bin/corpus --help` has the options.
 
-A side is the engine (`spec-lang test --json --digests`), `lir` (`spec-lang lir --eval --json --digests`), or a target: `rust`, `ts`, `ruby`, `cpp`.
+A side is the engine (`spec-lang test --json --digests`), `lir` (`spec-lang lir --eval --json --digests`), or a target: `rust`, `ts`, `ruby`, `cpp`. `--target mixed` is no printer but [the apps of all of them on one store](#one-store-four-languages).
 
 ## What a side reports
 
@@ -42,6 +42,7 @@ Checks never meet what a library's runtime does for an app: its arguments, its s
 | `# case: <name>` | starts a case, in a new empty directory |
 | `$ ["add","x"]` | a call with these arguments, a JSON array |
 | `> text` · `! text` | the call's next line on standard output, on standard error; none means that nothing is written there |
+| `~ E-CLAIM` | the call's one line on standard error is `error: E-CLAIM: ` and a message, which each language words for itself |
 | `? 3` | the call's exit code; 0 where the line is missing |
 | `& NAME=value` | sets a variable for every call after it in the case |
 | `@ 1766448000000` | sets the app's clock, `<BIN>_CLOCK`, for every call after it: milliseconds since 1970 |
@@ -53,7 +54,7 @@ These are the lines of the [parity suite](../../pocs/todo-app/parity/README.md) 
 
 ## An app that is killed
 
-`kills.txt` beside a `runs.txt` says that nothing is lost when the app is killed (`kills.ts`). The app has a clock that the judge moves. In each round the clock goes on, `serve` begins, dies at a drawn moment or lives on, and one of the calls is made, every second one with a `SIGKILL` after a drawn time. Of a call that was killed the app is asked whether it was done: what it answers must be the engine's world with that call or the one without. At the end `serve` alone must do and say all that is due, and end with 0 when it is asked to.
+`kills.txt` beside a `runs.txt` says that nothing is lost when the app is killed (`kills.ts`). The app has a clock that the judge moves. In each round the clock goes on, `serve` begins, dies at a drawn moment or lives on, and one of the calls is made, two of five with a `SIGKILL` after a drawn time, or two calls at once. In some the clock is set back first, by up to six seconds, a question is asked, and it is put right again. Of a call that was killed the app is asked whether it was done: what it answers must be the engine's world with that call or the one without. Of two at once it must be the world with either first. At the end `serve` alone must do and say all that is due, and end with 0 when it is asked to.
 
 | Line | Means |
 |---|---|
@@ -63,6 +64,14 @@ These are the lines of the [parity suite](../../pocs/todo-app/parity/README.md) 
 | `ask ["list"] list()` | one that only reads; together they show the states |
 
 The engine's world is `spec-lang run <program> '<the statements>'`. Every line of `due` that it has must be in the output, in the engine's order; after a kill the app may go back to one it has said, once for each kill. What is drawn follows from a seed, which a failure names with the statements so far; which moment of the app a kill meets does not.
+
+### One store, four languages
+
+`--target mixed` (`mixed.ts`) builds the app of every language and plays `kills.txt` with all of them on one store: each call and each `serve` is that of a drawn one, so every language goes on from what another left, also from what it left when it was killed.
+
+Then no moment is left to chance (`every-kill.ts`). The first call is made, a minute passes and it is made again, which does what fell due, answers and says lines. `strace` ends the app in that call as it comes to its first system call that writes, renames, flushes or locks; the others then go on, and the store and the lines must be as the engine says, with the call or without it. The same from the same store at its second, and so on until the call ends by itself. Each language is the one that is killed in turn.
+
+At last each app answers a question while somebody else holds the store's lock shared, as a rule that only reads does: readers do not wait for each other.
 
 ## The digest
 

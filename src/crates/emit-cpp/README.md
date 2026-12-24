@@ -129,7 +129,6 @@ A hundred lambdas with blocks inside each other, and a hundred matches, print in
 - A claim is checked again wherever the LIR says so, also where a value has just been checked: nothing is proved and dropped.
 - `Text.lower` uses tables taken from the Rust standard library of the toolchain that printed the project, so it lowers as `spec-lang test` does and no better.
 - A lambda that is kept (returned, stored) and reaches a state is printed only inside a body whose machine is named `ctx`; another shape is `E-UNSUPPORTED`.
-- An app in which something waits is `E-UNSUPPORTED`: nothing keeps its queue, its journals or its clock from one start to the next.
 - Of what waits, the judge sees all but a crash and a call that is lost or comes twice: the lowering of the source still refuses those, and the vectors alone hold them.
 - A pattern into the data of an error is `E-UNSUPPORTED` when it does not say of which type a part is, no record of its module is called so, and those of others disagree.
 - The printed checks run on one thread per process; `--shard` splits them. Every gate builds with GCC. Clang 22 takes the checks of every corpus program and both POCs' apps without a warning (`-fsyntax-only`: nothing it built was run); `tests/compilers.rs` keeps the to-do app so, where there is a `clang++`. The generated project needs CMake 3.28, GCC with C++23, POSIX threads, and `clang-format` for its gate; the printer itself needs `clang-format` on the path for `tests` and `app`, and fails with a load error without it.

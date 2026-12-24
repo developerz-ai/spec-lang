@@ -1,6 +1,9 @@
 // An address.
 #pragma once
 
+#include <optional>
+#include <string_view>
+
 #include "rt/value.hpp"
 
 namespace rt {
@@ -15,6 +18,10 @@ struct Url {
     return "url" + show(value.text);
   }
 };
+
+// The address that a text is, when it is written as a literal has it: with a host, in the normal form of the URL
+// standard, and without a `\` and a brace.
+std::optional<Url> read_url(std::string_view text);
 
 // `https`.
 Text scheme(const Url& url);

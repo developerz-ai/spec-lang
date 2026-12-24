@@ -242,7 +242,7 @@ Early. What is written here runs; what the design wants beyond it is in [the doc
 | **Language** | types with claims, rules, tests, laws, tasks that wait, events, timers, deadlines, units, money, dates, libraries; [form by form](docs/idea/README.md#what-runs) | what is missing is refused with a code and its place, never guessed |
 | **Laws** | random sequences of calls, cut down to a short one that breaks the law; the report says `sampled` | a law that is proven |
 | **Proof** | `prove`: the claims of types, operations and indexes in one body at a time, and `@post` from `@pre` and the guards, checked by a small kernel | laws |
-| **Backends** | Rust, TypeScript on Bun, Ruby and C++: command-line apps and a game on raylib | a web server, SQL, phones; an app in which something waits prints as TypeScript only |
+| **Backends** | Rust, TypeScript on Bun, Ruby and C++: command-line apps and a game on raylib | a web server, SQL, phones |
 | **For people** | `run`, `repl`, `view`, `story`, `diff`, `explain`, `fmt`; a [language server and grammars](editors/README.md) for editors; the [playground](play/README.md) | |
 | **For models** | `edit` by name with the checks it broke, `ask`, `edges`, `mcp`; replies as `--json` | a trial that measures whether it helps |
 | **Packages** | the [libraries](libs/README.md) of this repository | a way to add one of somebody else |

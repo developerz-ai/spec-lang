@@ -135,7 +135,7 @@ pub rule set(n: Int) = { kernel = n; }
 #[test]
 fn an_app_in_which_something_waits_keeps_that_too() {
     let p = over_shell("waits", WAITS);
-    let m = AppModel::waiting(&p.lir, &p.facts, &p.lir.apps[0]).unwrap_or_else(|ds| panic!("{ds:?}"));
+    let m = AppModel::of(&p.lir, &p.facts, &p.lir.apps[0]).unwrap_or_else(|ds| panic!("{ds:?}"));
     let keys = |states: &[StateShape]| states.iter().map(|s| s.key.clone()).collect::<Vec<_>>();
     assert_eq!(
         keys(&m.states),
@@ -152,11 +152,11 @@ fn an_app_in_which_something_waits_keeps_that_too() {
 #[test]
 fn an_app_names_every_timer_of_its_program() {
     let p = over_shell("timers", WAITS);
-    let refused = AppModel::waiting(&p.lir, &p.facts, &p.lir.apps[1]).expect_err("a refusal");
+    let refused = AppModel::of(&p.lir, &p.facts, &p.lir.apps[1]).expect_err("a refusal");
     let said: Vec<_> = refused.iter().map(|d| (d.code, d.decl.as_deref(), d.message.as_str())).collect();
     let why = "unsupported: a timer that the app `B` does not name: its times would pass unseen";
     assert_eq!(said, [("E-UNSUPPORTED", Some("a.ring"), why)]);
-    assert!(AppModel::waiting(&p.lir, &p.facts, &p.lir.apps[2]).is_ok());
+    assert!(AppModel::of(&p.lir, &p.facts, &p.lir.apps[2]).is_ok());
 }
 
 #[test]
@@ -167,25 +167,18 @@ rule one() = { n = 1; }
 task work() = { one(); }
 @bin(\"a\") app A(rules: [work]);";
     let p = over_shell("task_command", &[("m", text)]);
-    let refused = AppModel::waiting(&p.lir, &p.facts, p.app()).expect_err("a refusal");
+    let refused = AppModel::of(&p.lir, &p.facts, p.app()).expect_err("a refusal");
     let said: Vec<_> = refused.iter().map(|d| (d.decl.as_deref(), d.message.as_str())).collect();
     assert_eq!(said, [(Some("m.work"), "unsupported: a task that a command calls: let a rule start it")]);
 }
 
 #[test]
-fn a_runtime_that_calls_and_ends_is_given_no_app_in_which_something_waits() {
-    let p = over_shell("calls_only", WAITS);
-    let refused = AppModel::of(&p.lir, &p.facts, &p.lir.apps[0]).expect_err("a refusal");
-    assert_eq!(refused[0].message, "unsupported: an app in which something waits, falls due or is answered once");
-    // A reply that is kept is kept between two runs, or not at all.
+fn a_reply_that_is_kept_is_kept_between_two_runs() {
     let kept = "state n: Int = 0;
 @idempotent(key)
 rule pay(key: Text) = { n = n + 1; }
 @bin(\"a\") app A(rules: [pay]);";
-    let p = over_shell("kept_reply", &[("m", kept)]);
-    assert!(AppModel::of(&p.lir, &p.facts, p.app()).is_err());
-    let m = AppModel::waiting(&p.lir, &p.facts, p.app()).unwrap();
-    let waits = m.waits.expect("a reply is kept");
+    let waits = model(&over_shell("kept_reply", &[("m", kept)])).waits.expect("a reply is kept");
     assert_eq!((waits.falls, waits.states.len()), (false, 1));
 }
 

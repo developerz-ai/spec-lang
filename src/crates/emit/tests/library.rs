@@ -55,6 +55,44 @@ fn a_runtime_is_copied_without_what_is_the_directorys_own() {
     assert_eq!(paths(""), ["deep/runtime.conf", "main.x"]);
 }
 
+/// The app's model, as if something waited in it.
+fn waiting(p: &Program, falls: bool) -> AppModel {
+    let mut model = AppModel::of(&p.lir, &p.facts, p.app()).unwrap();
+    model.waits = Some(Waits { states: Vec::new(), falls, tasks: Vec::new() });
+    model
+}
+
+#[test]
+fn a_shell_calls_each_command_by_its_own_name_and_in_words() {
+    let conf = "executable = bin.name\ncommands = cmd\n";
+    let refusals = |test: &str, body: &str| {
+        let libs = directory(test, &[("shell/vocab.slg", SHELL), ("shell/real/lang/runtime.conf", conf)]);
+        let app = if body.contains("rule one") { APP.replace("[go]", "[one, go]") } else { APP.into() };
+        let p = program(libs, &[("m", &format!("{body}{app}"))]);
+        let model = AppModel::of(&p.lir, &p.facts, p.app()).unwrap();
+        let refused = of(&p).unwrap().takes(&p.lir, &p.facts, p.app(), &model).err().unwrap_or_default();
+        refused.into_iter().map(|d| format!("{}: {}", d.decl.unwrap_or_default(), d.message)).collect::<Vec<_>>()
+    };
+    let twice = "@on(cmd(\"a\"))\nrule one() = { }\n@on(cmd(\"a\"))\nrule go() = { }\n";
+    let why = "unsupported: a second rule with the command `a`, which is that of `m.one`";
+    assert_eq!(refusals("twice", twice), [format!("m.go: {why}")]);
+    let said = "type Size = Small | Large;
+type Few = Int where self < 9;
+@on(cmd(\"a\"))
+rule go(few: Few, day: Date, at: Url, long: Time, size: Size = Small, by: Option[Size] = none, all: Set[Few] = Set()) = { }\n";
+    assert_eq!(refusals("said", said), [""; 0]);
+    let unsaid = "type P(x: Int);
+type Way = To(x: Int) | Away;
+@on(cmd(\"a\"))
+rule go(p: P, way: Way, xs: List[Int], maybe: Option[Int], several: Set[P] = Set()) = { }\n";
+    let names = ["p", "way", "xs", "maybe", "several"];
+    let refused = refusals("unsaid", unsaid);
+    assert_eq!(refused.len(), names.len(), "{refused:?}");
+    for (r, name) in refused.iter().zip(names) {
+        assert!(r.starts_with(&format!("m.go: unsupported: the parameter `{name}` of a command, a ")), "{r}");
+    }
+}
+
 #[test]
 fn what_only_an_app_that_waits_needs_is_copied_into_none_other() {
     let conf = "executable = bin.name\nwaits = later\nstays = cmd.serve\n";
@@ -73,18 +111,27 @@ fn what_only_an_app_that_waits_needs_is_copied_into_none_other() {
     let paths = |files: Vec<spec_lang_lir::OutFile>| files.into_iter().map(|f| f.path).collect::<Vec<_>>();
     assert_eq!(paths(r.runner.files("lib").unwrap()), ["lib/later.x"]);
     assert_eq!(paths(r.runner.files_waiting("lib").unwrap()), ["lib/later.x", "lib/later/loop.x"]);
-    let waits = |falls| Waits { states: Vec::new(), falls, tasks: Vec::new() };
-    let taken = r.takes_waits(&p.lir, &p.facts, p.app(), &waits(true)).expect_err("the command is the app's own");
+    let taken = r.takes(&p.lir, &p.facts, p.app(), &waiting(&p, true)).expect_err("the command is the app's own");
     assert_eq!(taken.iter().map(|d| d.decl.as_deref()).collect::<Vec<_>>(), [Some("m.go")]);
     assert!(
-        r.takes_waits(&p.lir, &p.facts, p.app(), &waits(false)).is_ok(),
+        r.takes(&p.lir, &p.facts, p.app(), &waiting(&p, false)).is_ok(),
         "an app that does not stay has no such command"
     );
 }
 
 #[test]
+fn a_runtime_that_calls_a_rule_and_ends_is_given_no_app_in_which_something_waits() {
+    let conf = "executable = bin.name\n";
+    let libs = directory("ends", &[("shell/vocab.slg", SHELL), ("shell/real/lang/runtime.conf", conf)]);
+    let p = program(libs, &[("m", &format!("rule go() = {{ }}\n{APP}"))]);
+    let refused = of(&p).unwrap().takes(&p.lir, &p.facts, p.app(), &waiting(&p, false)).expect_err("a refusal");
+    let why = "unsupported: an app in which something waits, falls due or is answered once: the runtime of `shell` calls a rule and ends";
+    assert_eq!(refused.iter().map(|d| (d.code, d.message.as_str())).collect::<Vec<_>>(), [("E-UNSUPPORTED", why)]);
+}
+
+#[test]
 fn a_task_needs_an_app_that_keeps_its_states() {
-    let conf = "executable = bin.name\nkeeps = held\n";
+    let conf = "executable = bin.name\nkeeps = held\nwaits = later\n";
     let app = |test: &str, note: &str| {
         let vocab = format!("{SHELL}@allows(app)\nnote held(at: Text);\n");
         let libs = directory(test, &[("shell/vocab.slg", &vocab), ("shell/real/lang/runtime.conf", conf)]);
@@ -93,8 +140,9 @@ fn a_task_needs_an_app_that_keeps_its_states() {
         program(libs, &[("m", &format!("{body}{note}{APP}"))])
     };
     let asked = |p: &Program| {
-        let model = AppModel::waiting(&p.lir, &p.facts, p.app()).unwrap();
-        of(p).unwrap().takes_waits(&p.lir, &p.facts, p.app(), &model.waits.expect("a run waits"))
+        let model = AppModel::of(&p.lir, &p.facts, p.app()).unwrap();
+        assert!(model.waits.is_some(), "a run waits");
+        of(p).unwrap().takes(&p.lir, &p.facts, p.app(), &model)
     };
     let lost = asked(&app("unkept", "")).expect_err("a kill would lose the journal");
     assert_eq!(lost.iter().map(|d| d.decl.as_deref()).collect::<Vec<_>>(), [Some("m.work")]);

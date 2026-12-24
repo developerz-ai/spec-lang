@@ -22,7 +22,7 @@
 | `pretend.rs` | handlers as checks run them: which pretend answers, and what each operation does then |
 | `drawn.rs` | the calls that a trace draws and nobody makes: whose `@pre` does not hold, and that hand on what nobody owns |
 | `faults.rs` | the call that a trace with planned faults begins with, and which of its arguments a law is then asked of |
-| `kernel.rs` | `waits.rs`: what the runtime asks of a program in which something waits, and what a call from outside every rule is |
+| `kernel.rs` | `waits.rs`: what the runtime asks of a program in which something waits, and what a call from outside every rule is. An app's `manifest::WAITS` and `rt/live.rs` hand it to the library that moves the world by the system's clock |
 | `project.rs` `batch.rs` `app.rs` | the Cargo project of one program, of many, of an app with its manifest and library runtimes |
 | `runtime/rt/` | the prelude, copied into each project; a file per type of values (`time.rs`, `exact.rs`) only into one that names it, a batch has them all |
 | `tests/printed.rs` | programs made by hand (`lir/src/values.rs`), printed, built and run: the same lines, on parameters and on literals |
@@ -118,7 +118,6 @@ Method: one Linux x86-64 machine with other builds running on it (load average 3
 - **Lint-clean is measured, not guaranteed.** The two apps, `pocs/consensus` and the programs of `tests/printer.rs` pass clippy with warnings denied and nothing allowed. A program whose own names are not in Rust's case keeps them, and clippy says so; other corpus programs' projects print code it has remarks on.
 - A state's initial value that needs the machine, and a state whose type's claim does, are `E-UNSUPPORTED`; no program of the corpus has one.
 - An app's executable cannot be named `checks`: the project has that binary already.
-- An app of a program in which something waits is refused: no runtime of a library drives its clock and its tasks yet.
 - The `game` runtime checks the app's shape (the tick rule takes one record of `Bool` fields) when the app starts, not when it is built.
 - `tests/runtime.rs` leaves out the `raylib` runtime, which links a C library: only the platformer's gate runs it.
 - Provenance is per item, not per expression.

@@ -59,17 +59,22 @@ type Kind = Many(of: List[Int] where self.all(it > 0)) | Nothing;
 
 state rows: List[Row];
 
+@uses(rows.write)
+rule add(names: Few, ones: List[Int] where self.any(it == 1)) = {
+  rows.push(Row(names, ones));
+}
+
 @on(cli("add"))
 @uses(rows.write)
-pub rule add(names: Few, ones: List[Int] where self.any(it == 1)) = {
-  rows.push(Row(names, ones));
+pub rule add_one(name: Text[1..=9]) = {
+  add([name], [1]);
 }
 
 test drawn(row: Row, kind: Kind, few: Few) = { assert row.names.size <= 3 and few.size <= 3 and kind == kind; }
 
 @target(cpp)
 @bin("rows")
-app Rows(rules: [add]);
+app Rows(rules: [add_one]);
 "#;
     let lir = module(program);
     let files = [PRINTER.tests(&lir, &TestsMode::default()), PRINTER.app(&lir, "Rows")].map(printed).concat();

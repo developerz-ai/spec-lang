@@ -2,10 +2,10 @@
 # out by hand from libs/cli/real/README.md. 1766448000000 is 2025-12-23 00:00 UTC.
 bin offers
 store .offers.json
-app rust OffersRust E-UNSUPPORTED
+app rust OffersRust
 app ts OffersBun
-app ruby OffersRuby E-UNSUPPORTED
-app cpp OffersCpp E-UNSUPPORTED
+app ruby OffersRuby
+app cpp OffersCpp
 
 # A stay is a record that begins with an Int, as its key is one: of offer 1 with tag 1 the file has the record alone.
 # case: a kept reply is in the file with what it answered, and the same key again changes nothing

@@ -61,6 +61,13 @@ describe("a case", () => {
     expect(await playAll(parse(right), keeps)).toEqual([]);
   });
 
+  it("is right about a stop when its code is, whatever the message", async () => {
+    const stops = async () => ({ code: 1, out: "", err: "error: E-CLAIM: no such day\n", cost: { wall: 0, cpu: 0 } });
+    expect(await playAll(parse('# case: stop\n$ ["a"]\n~ E-CLAIM\n? 1\n'), stops)).toEqual([]);
+    expect(await playAll(parse('# case: stop\n$ ["a"]\n~ E-RUNTIME\n? 1\n'), stops)).toHaveLength(1);
+    expect(await playAll(parse('# case: stop\n$ ["a"]\n? 1\n'), stops)).toHaveLength(1);
+  });
+
   it("has the time in a file that a variable names", async () => {
     const reads = async (_: string[], cwd: string, env: Record<string, string>) => {
       const out = `${readFileSync(env.SHOP_CLOCK ?? "", "utf8")}\n`;

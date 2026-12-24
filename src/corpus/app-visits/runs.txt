@@ -1,0 +1,399 @@
+# What an app does that takes and stores days, addresses and lengths of time, in every target the same
+# (scripts/corpus/README.md: what an app does).
+bin visits
+store .visits.json
+app rust VisitsRust
+app ts VisitsBun
+app ruby VisitsRuby
+app cpp VisitsCpp
+
+# case: a day, an address and a length of time have a name in the help as any other type has
+$ ["--help"]
+> usage: visits <command> [args]
+> 
+> commands:
+>   add <day> <at> [--lasts <time>]
+>   move <no> <days>
+>   close [--on <date>]...
+>   home [--to <url>]
+>   open <is_early> [--on <date>]
+>   list [--since <date>]
+>   count [--at <url>]...
+
+# case: an argument is a literal without its frame, and so is a day and an address in the file
+$ ["add","2026-12-23","https://a.example/x?y=1","--lasts","90min"]
+> 1: 2026-12-23 a.example 90min
+$ ["add","2026-12-24","postgres://db.example:5432","--lasts","-1500ms"]
+> 2: 2026-12-24 db.example -1500ms
+$ ["home","--to","https://[::1]:8080/"]
+$ ["close","--on","2026-12-25","--on","2026-12-24","--on","2026-12-25"]
+$ ["open","true"]
+$ ["move","1","-2"]
+= {"version":1,"opened":"2026-12-31","home":"https://[::1]:8080/","visits":[{"no":1,"day":"2026-12-21","at":"https://a.example/x?y=1","lasts":"5400000000000"},{"no":2,"day":"2026-12-24","at":"postgres://db.example:5432","lasts":"-1500000000"}],"closed":["2026-12-24","2026-12-25"],"seen":[["https://a.example/x?y=1","2026-12-23"],["postgres://db.example:5432","2026-12-24"]]}
+$ ["add","2026-12-24","https://a.example/"]
+! error: Closed
+? 1
+$ ["home"]
+$ ["list","--since","2026-12-22"]
+> open since 2026-12-31, closed on Set(date"2026-12-24", date"2026-12-25"), home is none
+> 2: 2026-12-24, day 4 of the week, postgres://db.example:5432 for -1500ms
+
+# case: the first and the last day there are
+$ ["open","false","--on","0001-01-01"]
+$ ["list","--since","9999-12-31"]
+> open since 0001-01-01, closed on Set(), home is none
+$ ["open","false","--on","9999-12-31"]
+= {"version":1,"opened":"9999-12-31","home":null,"visits":[],"closed":[],"seen":[]}
+
+# case: a day that the calendar does not have, or that is written in another way
+$ ["list","--since","2026-02-29"]
+! error: --since: not a Date
+? 2
+$ ["list","--since","2026-13-01"]
+! error: --since: not a Date
+? 2
+$ ["list","--since","2026-00-10"]
+! error: --since: not a Date
+? 2
+$ ["list","--since","2026-04-31"]
+! error: --since: not a Date
+? 2
+$ ["list","--since","0000-12-31"]
+! error: --since: not a Date
+? 2
+$ ["list","--since","10000-01-01"]
+! error: --since: not a Date
+? 2
+$ ["list","--since","2026-2-3"]
+! error: --since: not a Date
+? 2
+$ ["list","--since","26-02-03"]
+! error: --since: not a Date
+? 2
+$ ["list","--since","2026-02-03 "]
+! error: --since: not a Date
+? 2
+$ ["list","--since"," 2026-02-03"]
+! error: --since: not a Date
+? 2
+$ ["list","--since","2026/02/03"]
+! error: --since: not a Date
+? 2
+$ ["list","--since","+026-02-03"]
+! error: --since: not a Date
+? 2
+$ ["list","--since","-001-02-03"]
+! error: --since: not a Date
+? 2
+$ ["list","--since","٢٠٢٦-02-03"]
+! error: --since: not a Date
+? 2
+$ ["list","--since",""]
+! error: --since: not a Date
+? 2
+$ ["add","2026-12-26","https://a.example/"]
+! error: <day>: not a Workday
+? 2
+= absent
+
+# case: a leap day
+$ ["open","false","--on","2028-02-29"]
+$ ["open","false","--on","2000-02-29"]
+$ ["open","false","--on","1900-02-29"]
+! error: --on: not a Date
+? 2
+
+# case: the day before the first one stops the command, and nothing is written
+$ ["open","false","--on","0001-01-02"]
+$ ["open","true","--on","0001-01-01"]
+~ E-CLAIM
+? 1
+= {"version":1,"opened":"0001-01-02","home":null,"visits":[],"closed":[],"seen":[]}
+
+# case: a length of time has one whole number and one unit
+$ ["add","2026-12-23","x://h","--lasts","0s"]
+> 1: 2026-12-23 h 0s
+$ ["add","2026-12-23","x://h","--lasts","-0h"]
+> 2: 2026-12-23 h 0s
+$ ["add","2026-12-23","x://h","--lasts","007d"]
+> 3: 2026-12-23 h 7d
+$ ["add","2026-12-23","x://h","--lasts","120min"]
+> 4: 2026-12-23 h 2h
+$ ["add","2026-12-23","x://h","--lasts","1ns"]
+> 5: 2026-12-23 h 1ns
+$ ["add","2026-12-23","x://h","--lasts","5us"]
+> 6: 2026-12-23 h 5us
+$ ["add","2026-12-23","x://h","--lasts","170141183460469231731687303715884105727ns"]
+> 7: 2026-12-23 h 170141183460469231731687303715884105727ns
+$ ["add","2026-12-23","x://h","--lasts","90"]
+! error: --lasts: not a Time
+? 2
+$ ["add","2026-12-23","x://h","--lasts","1.5h"]
+! error: --lasts: not a Time
+? 2
+$ ["add","2026-12-23","x://h","--lasts","90 s"]
+! error: --lasts: not a Time
+? 2
+$ ["add","2026-12-23","x://h","--lasts","+1h"]
+! error: --lasts: not a Time
+? 2
+$ ["add","2026-12-23","x://h","--lasts","1w"]
+! error: --lasts: not a Time
+? 2
+$ ["add","2026-12-23","x://h","--lasts","1h30min"]
+! error: --lasts: not a Time
+? 2
+$ ["add","2026-12-23","x://h","--lasts","h"]
+! error: --lasts: not a Time
+? 2
+$ ["add","2026-12-23","x://h","--lasts",""]
+! error: --lasts: not a Time
+? 2
+$ ["add","2026-12-23","x://h","--lasts","-"]
+! error: --lasts: not a Time
+? 2
+$ ["add","2026-12-23","x://h","--lasts","1S"]
+! error: --lasts: not a Time
+? 2
+$ ["add","2026-12-23","x://h","--lasts","170141183460469231731687303715884105728ns"]
+! error: --lasts: not a Time
+? 2
+$ ["add","2026-12-23","x://h","--lasts","99999999999999999999999999999999999d"]
+! error: --lasts: not a Time
+? 2
+
+# case: a number may be below zero, and none is beyond an Int
+$ ["add","2026-12-23","x://h"]
+> 1: 2026-12-23 h 1h
+$ ["move","001","+2"]
+! error: <days>: not a Int
+? 2
+$ ["move","001","-007"]
+$ ["move","1","170141183460469231731687303715884105728"]
+! error: <days>: not a Int
+? 2
+$ ["move","1","-170141183460469231731687303715884105729"]
+! error: <days>: not a Int
+? 2
+$ ["move","1","1e3"]
+! error: <days>: not a Int
+? 2
+$ ["move","1","0x10"]
+! error: <days>: not a Int
+? 2
+$ ["move","1",""]
+! error: <days>: not a Int
+? 2
+$ ["move","1","-"]
+! error: <days>: not a Int
+? 2
+$ ["move","0","1"]
+! error: <no>: not a No
+? 2
+$ ["move","99999999999999999999999999999999999999","1"]
+! error: NoVisit
+? 1
+$ ["list"]
+> open since 2026-01-01, closed on Set(), home is none
+> 1: 2026-12-16, day 3 of the week, x://h for 1h
+
+# case: yes and no
+$ ["open","yes"]
+! error: <is_early>: not a Bool
+? 2
+$ ["open","True"]
+! error: <is_early>: not a Bool
+? 2
+$ ["open","false"]
+
+# case: an address is written in one way
+$ ["count","--at","https://a.example/","--at","http://a.example:8080/","--at","https://a.example:0/","--at","https://u:p@h/","--at","https://:p@h/","--at","https://1.2.3.4/","--at","https://a.b.c.d.e/","--at","https://a..b/","--at","https://-/","--at","https://a!b/","--at","https://[::1]/","--at","https://[::]/","--at","https://[1::]/","--at","https://[1:2:3:4:5:6:7:0]/","--at","https://[1::2:0:0:3:4]/","--at","https://h/a//b","--at","https://h//","--at","https://h/...","--at","https://h/a%zz","--at","https://h/a|b","--at","https://h/[x]","--at","https://h/a:b@c","--at","https://h/?","--at","https://h/#","--at","https://h/?#","--at","https://h/a?b?c#d#e","--at","https://h/a?`","--at","https://h/a#'","--at","file://h/C:","--at","file://h/C:/..x","--at","x://h","--at","x://h/a?'","--at","x://A/","--at","x://a%41/","--at","x://1.2.3/","--at","x://256.1.1.1/","--at","x://xn--a/","--at","a+b.c-d://h/","--at","ftp://h/","--at","wss://h/","--at","https://a.example/","--at","http://a.example:8080/","--at","https://a.example:0/"]
+> 40
+$ ["home","--to",""]
+! error: --to: not a Url
+? 2
+$ ["home","--to","a.example"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https:/a.example/"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://a.example"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","HTTPS://a.example/"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://A.example/"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://a.example:443/"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","http://a.example:80/"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://a.example:080/"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://a.example:65536/"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://a.example:/"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https:///a"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://u:@h/"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://@h/"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://u@v@h/"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://1.2.3/"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://1.2.3.4./"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://256.1.1.1/"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://01.2.3.4/"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://a.0x/"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://a.9/"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://[::1/"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://[1:0:0:2:0:0:0:3]/"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://[A::1]/"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://[::1.2.3.4]/"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://h/a/../b"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://h/."]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://h/%2E%2e"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://h/a^b"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://h/a?'"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://h/a#`"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://h/a b"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://h/ä"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://ä.example/"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://a.xn--b/"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://a%41/"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://h/{x}"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","https://h/a\\b"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","file:///tmp"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","file://localhost/"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","file://u@h/"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","file://h:80/"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","file://h/C|/a"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","mailto:a@b.example"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","1x://h/"]
+! error: --to: not a Url
+? 2
+$ ["home","--to","X://h/"]
+! error: --to: not a Url
+? 2
+
+# case: a file is read as strictly as an argument is
+< {"version":1,"opened":"2026-02-30","home":null,"visits":[],"closed":[],"seen":[]}
+$ ["list"]
+! error: store .visits.json: unreadable
+? 3
+< {"version":1,"opened":20445,"home":null,"visits":[],"closed":[],"seen":[]}
+$ ["list"]
+! error: store .visits.json: unreadable
+? 3
+< {"version":1,"opened":"0000-12-31","home":null,"visits":[],"closed":[],"seen":[]}
+$ ["list"]
+! error: store .visits.json: unreadable
+? 3
+< {"version":1,"opened":"2026-12-23","home":"https://a.example","visits":[],"closed":[],"seen":[]}
+$ ["list"]
+! error: store .visits.json: unreadable
+? 3
+< {"version":1,"opened":"2026-12-23","home":"","visits":[],"closed":[],"seen":[]}
+$ ["list"]
+! error: store .visits.json: unreadable
+? 3
+< {"version":1,"opened":"2026-12-23","home":null,"visits":[{"no":1,"day":"2026-1-1","at":"x://h","lasts":"0"}],"closed":[],"seen":[]}
+$ ["list"]
+! error: store .visits.json: unreadable
+? 3
+< {"version":1,"opened":"2026-12-23","home":null,"visits":[{"no":1,"day":"2026-12-23","at":"x://h","lasts":"90s"}],"closed":[],"seen":[]}
+$ ["list"]
+! error: store .visits.json: unreadable
+? 3
+< {"version":1,"opened":"2026-12-23","home":null,"visits":[{"no":1,"day":"2026-12-23","at":"x://h","lasts":90}],"closed":[],"seen":[]}
+$ ["list"]
+! error: store .visits.json: unreadable
+? 3
+< {"version":1,"opened":"2026-12-23","home":null,"visits":[],"closed":["2026-12-24","2026-12-24"],"seen":[]}
+$ ["list"]
+! error: store .visits.json: unreadable
+? 3
+< {"version":1,"opened":"2026-12-23","home":null,"visits":[],"closed":[],"seen":[["x://h","2026-12-24"],["x://h","2026-12-25"]]}
+$ ["list"]
+! error: store .visits.json: unreadable
+? 3
+< {"version":1,"opened":"2026-12-23","home":null,"visits":[],"closed":[],"seen":[["x://h/..","2026-12-24"]]}
+$ ["list"]
+! error: store .visits.json: unreadable
+? 3
+< {"version":1,"opened":"2026-12-23","home":"x://h","visits":[{"no":1,"day":"2026-12-26","at":"x://h","lasts":"0"}],"closed":["2026-12-25","2026-12-24"],"seen":[["x://i","2026-12-24"],["x://h","2026-12-25"]]}
+$ ["list"]
+> open since 2026-12-23, closed on Set(date"2026-12-24", date"2026-12-25"), home is Some(url"x://h")
+> 1: 2026-12-26, day 6 of the week, x://h for 0s

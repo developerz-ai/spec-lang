@@ -3,6 +3,7 @@
 // Data and on the descriptions in rt/meta.hpp, and so knows no program.
 #pragma once
 
+#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -120,9 +121,14 @@ void from_data(const Data& data, std::tuple<Ts...>& value);
 // Data of the right shape as a `T`.
 template <class T>
 T from(const Data& data) {
-  T value{};
-  from_data(data, value);
-  return value;
+  if constexpr (std::is_default_constructible_v<T>) {
+    T value{};
+    from_data(data, value);
+    return value;
+  } else {
+    // What a step of a task gave: no store has one.
+    stop("E-RUNTIME", "a value that has no data");
+  }
 }
 
 template <class T>

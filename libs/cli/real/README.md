@@ -8,10 +8,11 @@ It reads the **app manifest** `spec-lang build` emits beside the program's code:
 
 | From the manifest | The runtime does |
 |---|---|
-| each rule with trigger `cli(command)` | a command `<bin> command ...`; parameters become arguments by the derivation table of the [card](../../../pocs/todo-app/docs/cli-vocabulary.md); `--help` lists every command |
+| each rule with trigger `cli(command)` | a command `<bin> command ...`; parameters become arguments by [one table](../README.md#what-a-user-writes); `--help` lists every command |
 | `@bin(name)` | the executable's name |
 | `@store(file(path))` | load [the store](#the-store) before the rule, one lock around it, an atomic replace after it; an unreadable one exits 3 and is never written over |
 | a refusal `fail E` | `error: E` on standard error, exit 1; a usage error exits 2 |
+| a stop: a broken claim, an `Int` that has no room | `error: E-CLAIM: ` and a message, exit 1; nothing is written |
 | handler `out`: `line(text)` | one line on standard output, sent only after the rule commits |
 | events, timers, deadlines, kept replies, chance | [what waits](#what-waits) |
 | handler `out`: `text` | in the printed tests, every line sent in that test, each ending in a newline |
@@ -41,6 +42,7 @@ One format, so that the app of one language reads what another wrote. `src/corpu
 | `List`, `Set`, a tuple | an array; a `Set` ascending |
 | `Map[K, V]` | an array, ascending by key: of the values, when `V` is a record whose first field is declared of type `K` and every value holds its own key there; else of `[<key>,<value>]` |
 | `Time` | a string of its nanoseconds in digits, `"1766448000000000000"`: most readers of JSON lose digits of a number beyond 2^53 |
+| `Date`, `Url` | a string of its text, `"2026-12-23"`, `"https://a.example/x?y=1"`: what is [no argument](../README.md#what-a-user-writes) of the type is none here |
 | an alias, a claim | as the type it names |
 
 **Read.** Any valid JSON of that shape, whatever its white space, the order of its keys and entries, and its escapes. A `Map` of such records takes values and pairs. No key twice in an object, no value twice in a `Set`, no key twice in a `Map`; every value is of its declared type, claims included; every law that [binds a stored world](../../../src/crates/lir/README.md) holds, the states that are not in the file at their initial value.
@@ -92,8 +94,7 @@ SIGINT and SIGTERM end `serve` with exit code 0, after the turn under way and it
 
 - The manifest's shape is each printer's own data; the LIR fixes what it carries, not how a runtime reads it. The four runtimes were lifted from the todo POC's hand-written backends, so a second `cli` program will find what they lack.
 - A state added, renamed or taken away makes the old file one of another version: refused by name, and nothing here moves it over.
-- A `Shape` of the app model is what a store can hold: a state of another type (`Decimal[2]`, `Id`, `Bytes`) refuses the app with `E-UNSUPPORTED`. So does `Time` in Rust, Ruby and C++.
-- [What waits](#what-waits) runs in TypeScript. The other languages refuse such an app.
+- A `Shape` of the app model is what a store can hold: a state of another type (`Decimal[2]`, `u8`, `Id`, `Bytes`) refuses the app with `E-UNSUPPORTED`.
 - A clock that was wrongly far ahead has done every due time up to there, for good. `now()` then stands still, and nothing falls due, until the real time has caught up.
 - A call to the outside from a task (`http`) is not lowered yet. It will be the last of its turn, with a write before it and one for its reply.
 - Catching up takes as long as it has calls, before the first command answers. The app of `src/corpus/app-remind` with two reminders, in TypeScript, takes 0.5 s of processor time for a day of `every(1s)` and 1.8 s for a week, 604,800 calls: some 3 µs a call, so a `list` takes longer than a few seconds from about a million on (measured once, on a busy machine).

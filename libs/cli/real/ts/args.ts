@@ -80,6 +80,7 @@ function argType(t: rt.Type): ArgType {
     return { name, hint, parse: (text) => checked(text === "true" ? true : text === "false" ? false : undefined) };
   }
   if (b instanceof rt.TextType) return { name, hint, parse: (text) => checked(text.isWellFormed() ? text : undefined) };
+  if (rt.isWorded(b)) return { name, hint, parse: (text) => checked(b.read(text)) };
   return rt.stop("E-UNSUPPORTED", `a ${name} has no command-line form`);
 }
 

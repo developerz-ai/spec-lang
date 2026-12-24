@@ -19,14 +19,23 @@ module Libs
     # Help and usage errors are answered from the rules' parameters alone; the store is opened only once a
     # command is known to run. Returns the exit code.
     def self.run(program, app, argv, out:, err:, env:, **)
-      table = Table.new(program, app)
+      answer(Table.new(program, app), argv, out:, err:) do |invocation|
+        require_relative "cli/dispatch"
+        Dispatch.call(program, app, invocation, env:, out:, err:)
+      end
+    end
+
+    # The block runs a command. `stays` is one that no rule of the program is: it takes no arguments, and the block is
+    # given nil for it.
+    def self.answer(table, argv, out:, err:, stays: nil)
       args = argv.map { |arg| arg.dup.force_encoding(Encoding::UTF_8) }
       return say(err, table.help, USAGE) if args.empty?
       return say(out, table.help, OK) if Parser.help?(args)
+      return yield(Parser.parse(table, args)) unless stays && args.first == stays
 
-      invocation = Parser.parse(table, args)
-      require_relative "cli/dispatch"
-      Dispatch.call(program, app, invocation, env:, out:, err:)
+      raise UsageError, "unexpected argument \"#{args[1]}\"" if args.size > 1
+
+      yield nil
     rescue UsageError => e
       say(err, "error: #{e.message}\n", USAGE)
     end
@@ -34,8 +43,23 @@ module Libs
     # The executable's name: `@bin`, or the app's own.
     def self.bin(app) = app.note("bin")&.[]("name") || app.name
 
-    # `BOOK_SHELF_STORE` for `@bin("book-shelf")`.
-    def self.store_variable(app) = "#{bin(app).upcase.tr("-", "_")}_STORE"
+    # `BOOK_SHELF_STORE` for `STORE` and `@bin("book-shelf")`.
+    def self.variable(app, name) = "#{bin(app).upcase.tr("-", "_")}_#{name}"
+
+    # What the variable says, when it is set and not empty.
+    def self.told(app, name, env)
+      said = env[variable(app, name)]
+      said unless said.nil? || said.empty?
+    end
+
+    # `@store(file(path))`, or where `<BIN>_STORE` says; nil for an app that keeps nothing.
+    def self.store_path(app, env)
+      note = app.note("store") or return
+      at = note["at"]
+      raise ArgumentError, "@store(#{at.name}(...)): this runtime keeps a store in a file" unless at.name == "file"
+
+      told(app, "STORE", env) || at.args.fetch("path")
+    end
 
     def self.say(stream, text, code)
       stream.write(text)

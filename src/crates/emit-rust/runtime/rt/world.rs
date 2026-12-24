@@ -167,11 +167,21 @@ pub struct Between<P: Waits> {
     pub seeded: bool,
     /// The world is the end of another test's, and so is its seed.
     pub goes_on: bool,
+    /// It is no check but an app: chance is the system's.
+    pub is_app: bool,
 }
 
 impl<P: Waits> Default for Between<P> {
     fn default() -> Self {
-        Between { faults: Faults::default(), order: None, traced: None, base: 0, seeded: false, goes_on: false }
+        Between {
+            faults: Faults::default(),
+            order: None,
+            traced: None,
+            base: 0,
+            seeded: false,
+            goes_on: false,
+            is_app: false,
+        }
     }
 }
 

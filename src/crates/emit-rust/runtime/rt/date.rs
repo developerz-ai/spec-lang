@@ -1,5 +1,6 @@
 //! A day of the calendar.
 
+use super::data::{AsData, Data};
 use super::{Int, R, Show, stop};
 
 /// The days a literal can write: `0001-01-01` and `9999-12-31`.
@@ -46,6 +47,15 @@ impl Date {
         (self.0 + 3).rem_euclid(7) + 1
     }
 
+    /// `2026-12-23`, when the calendar has the day.
+    pub fn read(text: &str) -> Option<Date> {
+        // Four digits for the year: no number here is too large to count with.
+        let is_day = text.len() == 10 && text.bytes().all(|b| b.is_ascii_digit() || b == b'-');
+        let mut parts = text.split('-').map_while(|n| n.parse().ok()).take_while(|_| is_day);
+        let date = Date::on(parts.next()?, parts.next()?, parts.next()?);
+        ((FIRST..=LAST).contains(&date.0) && date.text() == text).then_some(date)
+    }
+
     /// `2026-12-23`.
     pub fn text(self) -> String {
         let (year, month, day) = self.civil();
@@ -68,5 +78,15 @@ impl Date {
 impl Show for Date {
     fn show(&self) -> String {
         format!("date\"{}\"", self.text())
+    }
+}
+
+/// `2026-12-23`.
+impl AsData for Date {
+    fn to_data(&self) -> Data {
+        Data::Text(self.text())
+    }
+    fn from_data(d: &Data) -> Option<Self> {
+        if let Data::Text(t) = d { Date::read(t) } else { None }
     }
 }

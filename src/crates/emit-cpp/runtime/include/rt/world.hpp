@@ -96,6 +96,8 @@ struct Between {
   bool seeded = false;
   // The world is the end of another test's, and so is its seed.
   bool goes_on = false;
+  // It is no check but an app: chance is the system's.
+  bool is_app = false;
 };
 
 // The machine of a program in which something waits.

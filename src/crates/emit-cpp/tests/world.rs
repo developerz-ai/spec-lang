@@ -123,15 +123,6 @@ fn an_argument_that_fails_is_what_its_step_gave() {
 }
 
 #[test]
-fn an_app_in_which_something_waits_is_refused() {
-    let world = Path::new(env!("CARGO_MANIFEST_DIR")).join("../lir/vectors/world");
-    let (_, lir) = programs(&world).into_iter().next().expect("a program");
-    let said = PRINTER.app(&lir, "none").err().unwrap_or_default();
-    assert_eq!(said.iter().map(|d| d.code).collect::<Vec<_>>(), ["E-UNSUPPORTED"]);
-    assert!(said.iter().all(|d| d.message.contains("something waits")), "{said:?}");
-}
-
-#[test]
 fn a_program_pays_for_what_waits_in_it() {
     let world = Path::new(env!("CARGO_MANIFEST_DIR")).join("../lir/vectors/world");
     let programs = programs(&world);

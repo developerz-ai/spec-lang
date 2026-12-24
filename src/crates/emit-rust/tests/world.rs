@@ -87,12 +87,3 @@ fn every_check_ends_as_the_model_says() {
     assert!(wrong.is_empty(), "{} of {checked}:\n{}", wrong.len(), wrong.join("\n"));
     assert!(seeds.len() > 1 || checked == wanted.len(), "{checked} of {}", wanted.len());
 }
-
-#[test]
-fn an_app_in_which_something_waits_is_refused() {
-    let world = Path::new(env!("CARGO_MANIFEST_DIR")).join("../lir/vectors/world");
-    let (_, lir) = programs(&world).into_iter().next().expect("a program");
-    let said = PRINTER.app(&lir, "none").err().unwrap_or_default();
-    assert_eq!(said.iter().map(|d| d.code).collect::<Vec<_>>(), ["E-UNSUPPORTED"]);
-    assert!(said.iter().all(|d| d.message.contains("something waits")), "{said:?}");
-}
