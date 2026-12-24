@@ -1,6 +1,6 @@
 // A shop on its own store: its commands, and its server while it runs.
 
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import poc from "../../poc.json" with { type: "json" };
@@ -74,10 +74,12 @@ export class Shop {
     this.program = program;
   }
 
-  /** The time goes on, for whoever has the store. */
+  /** The time goes on, for whoever has the store. A server that reads while the file is written over would get digits of
+      both times, so the new one takes the place of the old. */
   wait(minutes: number): void {
     this.minutes += minutes;
-    writeFileSync(this.clock, String(this.minutes * 60_000));
+    writeFileSync(`${this.clock}.new`, String(this.minutes * 60_000));
+    renameSync(`${this.clock}.new`, this.clock);
   }
 
   private get env() {

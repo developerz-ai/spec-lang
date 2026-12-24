@@ -18,7 +18,16 @@ module Together
     # type Said (together/laws.slg:15)
     Said = Spec::Type.rules("Said", "together.room.edit", "together.room.undo", "together.room.redo")
 
-    # law a_change_follows_what_it_speaks_of (together/laws.slg:19)
+    # law a_history_ends (together/laws.slg:19)
+    # @why seven changes are a whole history, whoever makes the last one and however: until then nobody is stopped, and a longer one makes every law dearer and shows nothing more
+    def self.a_history_ends(t)
+      t.steps.all? do |s|
+        (subject = s.reply; subject.is_a?(Spec::Err) && subject.error.name == "Enough") == s.before.sent.size >= 7 &&
+          !(subject2 = s.reply; subject2.is_a?(Spec::Err) && subject2.error.name == "PastTheEnd")
+      end
+    end
+
+    # law a_change_follows_what_it_speaks_of (together/laws.slg:24)
     # @why a change has the next number of whoever made it, and speaks of what had been typed by then
     def self.a_change_follows_what_it_speaks_of(t)
       t.states.all? do |w|
@@ -28,13 +37,13 @@ module Together
       end
     end
 
-    # fn follows (together/laws.slg:23)
+    # fn follows (together/laws.slg:28)
     def self.follows(log, c)
       mine = log.select { |it| it.name.by == c.name.by }
       c.name.no == mine.size + 1 && match_act(log, mine, c.act)
     end
 
-    # fn match_act (together/laws.slg:28)
+    # fn match_act (together/laws.slg:33)
     def self.match_act(log, mine, a)
       case a
       when Together::Model::Act::Edit
@@ -53,7 +62,7 @@ module Together
       end
     end
 
-    # fn typed_it (together/laws.slg:35)
+    # fn typed_it (together/laws.slg:40)
     def self.typed_it(c, key)
       subject = c.act
       case subject
@@ -67,7 +76,18 @@ module Together
       end
     end
 
-    # law a_desk_is_what_its_person_did (together/laws.slg:41)
+    # law everybody_has_their_own (together/laws.slg:46)
+    # @why what a person did is in their own text at once: nobody waits for the network to bring them what they typed themselves
+    def self.everybody_has_their_own(t)
+      t.states.all? do |w|
+        w.sent.all? do |c|
+          w.desks.key?(c.name.by) &&
+            Together::Shared.has(Spec::Maps.at(w.desks, c.name.by).text.heard, c.name)
+        end
+      end
+    end
+
+    # law a_desk_is_what_its_person_did (together/laws.slg:51)
     # @why everybody sits on their own seat; the steps back that are left are their edits that hold, the last one first; and forward are those they undid since
     def self.a_desk_is_what_its_person_did(t)
       t.states.all? do |w|
@@ -85,7 +105,7 @@ module Together
       end
     end
 
-    # law a_text_holds_what_its_changes_say (together/laws.slg:53)
+    # law a_text_holds_what_its_changes_say (together/laws.slg:63)
     # @why every character is there once, as the change that typed it says, with everybody who erased it; and nothing else is
     def self.a_text_holds_what_its_changes_say(t)
       t.states.all? do |w|
@@ -108,7 +128,7 @@ module Together
       end
     end
 
-    # fn typed_by (together/laws.slg:66)
+    # fn typed_by (together/laws.slg:76)
     def self.typed_by(c)
       subject = c.act
       case subject
@@ -122,7 +142,7 @@ module Together
       end
     end
 
-    # fn is_from (together/laws.slg:72)
+    # fn is_from (together/laws.slg:82)
     def self.is_from(c, change)
       nth = c.key.nth
       subject = change.act
@@ -141,7 +161,7 @@ module Together
       end
     end
 
-    # fn erasers (together/laws.slg:84)
+    # fn erasers (together/laws.slg:94)
     def self.erasers(log)
       by = Spec::Maps::EMPTY
       log.each do |c|
@@ -163,7 +183,7 @@ module Together
       by
     end
 
-    # fn erased_in (together/laws.slg:92)
+    # fn erased_in (together/laws.slg:102)
     def self.erased_in(c)
       subject = c.act
       case subject
@@ -177,7 +197,7 @@ module Together
       end
     end
 
-    # fn undone (together/laws.slg:98)
+    # fn undone (together/laws.slg:108)
     # @why the edits whose last word is that they are undone
     def self.undone(log)
       gone = Spec::Sets::EMPTY
@@ -197,7 +217,7 @@ module Together
       gone
     end
 
-    # law same_changes_same_text (together/laws.slg:113)
+    # law same_changes_same_text (together/laws.slg:123)
     # @why nobody decides, and still they agree: who has heard the same changes reads the same text, whatever order they came in, late and twice
     def self.same_changes_same_text(t)
       t.states.all? do |w|
@@ -210,7 +230,7 @@ module Together
       end
     end
 
-    # law one_order_for_all (together/laws.slg:119)
+    # law one_order_for_all (together/laws.slg:129)
     # @why two characters stand in the same order for everybody who has both, whatever else they have
     def self.one_order_for_all(t)
       t.states.all? do |w|
@@ -222,17 +242,17 @@ module Together
       end
     end
 
-    # fn common (together/laws.slg:124)
+    # fn common (together/laws.slg:134)
     def self.common(a, b)
       there = b.map { |it| it.key }
       a.map { |it| it.key }.select { |it| there.include?(it) }
     end
 
-    # law twice_is_once (together/laws.slg:129)
+    # law twice_is_once (together/laws.slg:139)
     # @why a message that comes twice changes nothing
     def self.twice_is_once(t) = t.steps.all? { |s| s.after == s.before }
 
-    # law what_comes_is_kept (together/laws.slg:133)
+    # law what_comes_is_kept (together/laws.slg:143)
     # @why what the network brings is taken: none of it is refused, and none forgotten
     def self.what_comes_is_kept(t)
       t.steps.all? do |s|
@@ -242,13 +262,23 @@ module Together
       end
     end
 
-    # fn still_coming (together/laws.slg:142)
+    # law nothing_comes_from_nothing (together/laws.slg:152)
+    # @why a network brings what somebody sent and nothing else: it has nothing to bring exactly when nothing is on its way, and nothing to bring again when nothing came
+    def self.nothing_comes_from_nothing(t)
+      t.steps.all? do |s|
+        on_its_way = still_coming(s.before.sent, s.before.desks, s.event.arg("to"))
+        (subject = s.reply; subject.is_a?(Spec::Err) && subject.error.name == "NothingComes") == (s.event.call_of?("together.room.bring") && on_its_way == 0) &&
+          (subject2 = s.reply; subject2.is_a?(Spec::Err) && subject2.error.name == "NothingCame") == (s.event.call_of?("together.room.bring_again") && on_its_way == s.before.sent.size)
+      end
+    end
+
+    # fn still_coming (together/laws.slg:161)
     def self.still_coming(sent, desks, to)
       Together::Room::Seat.check(to, "argument `to`")
       desks.key?(to) ? Together::Desk.lacks(Spec::Maps.at(desks, to), sent).size : sent.size
     end
 
-    # law nothing_waits_for_ever (together/laws.slg:145)
+    # law nothing_waits_for_ever (together/laws.slg:164)
     # @why who has been told everything has it all in: nothing waits for what will never come
     def self.nothing_waits_for_ever(t)
       t.states.all? do |w|
@@ -263,13 +293,13 @@ module Together
       end
     end
 
-    # fn read (together/laws.slg:152)
+    # fn read (together/laws.slg:171)
     def self.read(desks, who)
       Together::Room::Seat.check(who, "argument `who`")
       desks.key?(who) ? Together::Shared.text(Spec::Maps.at(desks, who).text) : ""
     end
 
-    # law an_edit_does_what_it_says (together/laws.slg:155)
+    # law an_edit_does_what_it_says (together/laws.slg:174)
     # @why what a person does, they see: so many characters go, those come in their place, and nothing else moves
     def self.an_edit_does_what_it_says(t)
       t.steps.all? do |s|
@@ -284,12 +314,12 @@ module Together
       end
     end
 
-    # fn spliced (together/laws.slg:164)
+    # fn spliced (together/laws.slg:183)
     def self.spliced(t, at, cut, add)
       "#{Spec::Texts.take(t, at)}#{add}#{Spec::Texts.drop(t, Spec.int(at + cut))}"
     end
 
-    # law nothing_typed_is_lost (together/laws.slg:166)
+    # law nothing_typed_is_lost (together/laws.slg:185)
     # @why nothing typed is lost unless somebody erased it: what a person reads is what was typed by the edits that hold, less what those erased
     def self.nothing_typed_is_lost(t)
       t.states.all? do |w|
@@ -305,7 +335,7 @@ module Together
       end
     end
 
-    # law undo_leaves_the_others_alone (together/laws.slg:178)
+    # law undo_leaves_the_others_alone (together/laws.slg:197)
     # @why undo takes back one's own last edit and nothing else: what others typed is still read, and comes back only where nobody else erased it too
     def self.undo_leaves_the_others_alone(t)
       t.steps.all? do |s|
@@ -318,7 +348,7 @@ module Together
       end
     end
 
-    # fn spared (together/laws.slg:183)
+    # fn spared (together/laws.slg:202)
     def self.spared(before, after, who)
       Together::Model::Site.check(who, "argument `who`")
       was = Together::Shared.shown(before.text).select { |it| it.key.of.by != who }
@@ -329,13 +359,13 @@ module Together
         end
     end
 
-    # law typed_onward_stays_together (together/laws.slg:193)
+    # law typed_onward_stays_together (together/laws.slg:212)
     # @why typing onward: what was typed behind a character stands right behind it; only what others typed there too may be between
     def self.typed_onward_stays_together(t)
       t.states.all? { |w| w.desks.values.all? { |d| onward(d.text.line) } }
     end
 
-    # fn onward (together/laws.slg:197)
+    # fn onward (together/laws.slg:216)
     def self.onward(line)
       Spec::Ranges.list((0...line.size)).all? do |i|
         !line.any? { |it| it.after == Spec::Some.new(Spec::Lists.at(line, i).key) } ||
@@ -344,13 +374,13 @@ module Together
       end
     end
 
-    # law typed_backward_stays_together (together/laws.slg:201)
+    # law typed_backward_stays_together (together/laws.slg:220)
     # @why typing backward, each piece in front of the last: the same, but where typing onward says otherwise
     def self.typed_backward_stays_together(t)
       t.states.all? { |w| w.desks.values.all? { |d| backward(d.text.line) } }
     end
 
-    # fn backward (together/laws.slg:205)
+    # fn backward (together/laws.slg:224)
     def self.backward(line)
       Spec::Ranges.list((0...line.size)).all? do |i|
         b = Spec::Lists.at(line, i)
@@ -363,7 +393,7 @@ module Together
       end
     end
 
-    # fn excused (together/laws.slg:211)
+    # fn excused (together/laws.slg:230)
     # @why Lemma 5: a character that must stand between them, or typing onward would be torn
     def self.excused(line, a, b)
       if a.after == Spec::Lists.at(line, b).after
@@ -375,7 +405,7 @@ module Together
       end
     end
 
-    # fn start_of (together/laws.slg:218)
+    # fn start_of (together/laws.slg:237)
     def self.start_of(line, key)
       case key
       when Spec::Some
@@ -386,7 +416,7 @@ module Together
       end
     end
 
-    # fn stems (together/laws.slg:223)
+    # fn stems (together/laws.slg:242)
     # @why typed behind `from`, or behind something that was, and so on
     def self.stems(line, c, from)
       at = c.after
@@ -399,7 +429,7 @@ module Together
       at == from
     end
 
-    # law a_tie_goes_to_the_lower_number (together/laws.slg:233)
+    # law a_tie_goes_to_the_lower_number (together/laws.slg:252)
     # @why two characters typed at the very same place: somebody has to be first, and it is the lower number
     def self.a_tie_goes_to_the_lower_number(t)
       t.states.all? do |w|

@@ -122,6 +122,10 @@ fn act_of(word: Text, rest: List[Text]) -> Act = {
   "1.1 undo 1 " -> fail NotAChange,
   "1.1 erase 1" -> fail NotAChange,
   "1.1.4 undo 1" -> fail NotAChange,
+  "0.1 undo 1" -> fail NotAChange,
+  "1.0 undo 1" -> fail NotAChange,
+  "1.1 undo 0" -> fail NotAChange,
+  "1.1 redo 0" -> fail NotAChange,
 )
 @fails(NotAChange)
 pub fn heard(line: Text) -> Change = {

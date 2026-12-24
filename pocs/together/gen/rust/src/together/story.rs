@@ -243,7 +243,18 @@ pub fn five_letters_without_an_order(_m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `together.story.nonsense_is_no_story`, `together/story.slg:114`.
+/// one's own step back and forward again, told with an empty line between
+///
+/// Test `together.story.back_and_forward_again`, `together/story.slg:114`.
+pub fn back_and_forward_again(_m: &mut Machine) -> R<()> {
+    rt::assert(
+        play("1 edits 0 0 a\n1 undoes\n1 reads\n\n1 redoes\n1 reads")?
+            == vec![String::from(""), String::from("a")],
+    )?;
+    Ok(())
+}
+
+/// Test `together.story.nonsense_is_no_story`, `together/story.slg:119`.
 pub fn nonsense_is_no_story(_m: &mut Machine, tale: String) -> R<Vec<String>> {
     rt::digest::value("tale", &tale);
     Ok(rt::handled(play(&tale))?.unwrap_or_default())

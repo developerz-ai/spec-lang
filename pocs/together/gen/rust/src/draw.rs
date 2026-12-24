@@ -52,6 +52,41 @@ pub fn list_stroke(
     Ok(v)
 }
 
+/// A value of `Few`.
+pub fn few(m: &mut Machine, draw: &mut Draw<'_>) -> R<String> {
+    for _ in 0..rt::draw::TRIES {
+        let v = match draw.again(m, |of| &of.few)? {
+            Some(v) => v,
+            None => crate::draw::text_where4(m, draw)?,
+        };
+        if crate::conform::few(&v)? {
+            draw.keep(|seen| {
+                seen.of.few.push(v.clone());
+            });
+            return Ok(v);
+        }
+    }
+    Err(rt::stop("E-GEN", "no value of `Few` found in 400 tries"))
+}
+
+/// A value of `0..=3`.
+pub fn range_0_3(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
+    for _ in 0..rt::draw::TRIES {
+        let v = match draw.again(m, |of| &of.range_0_3)? {
+            Some(v) => v,
+            None => draw.range(0, 3),
+        };
+        if crate::conform::range_0_3(&v)? {
+            draw.keep(|seen| {
+                seen.of.range_0_3.push(v);
+                seen.ints.push(v);
+            });
+            return Ok(v);
+        }
+    }
+    Err(rt::stop("E-GEN", "no value of `0..=3` found in 400 tries"))
+}
+
 /// A value of `Change`.
 pub fn change(
     m: &mut Machine,
@@ -211,23 +246,6 @@ pub fn cut(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
     Err(rt::stop("E-GEN", "no value of `Cut` found in 400 tries"))
 }
 
-/// A value of `Few`.
-pub fn few(m: &mut Machine, draw: &mut Draw<'_>) -> R<String> {
-    for _ in 0..rt::draw::TRIES {
-        let v = match draw.again(m, |of| &of.few)? {
-            Some(v) => v,
-            None => crate::draw::text_where4(m, draw)?,
-        };
-        if crate::conform::few(&v)? {
-            draw.keep(|seen| {
-                seen.of.few.push(v.clone());
-            });
-            return Ok(v);
-        }
-    }
-    Err(rt::stop("E-GEN", "no value of `Few` found in 400 tries"))
-}
-
 /// A value of `Int where self >= 0`.
 pub fn int_where5(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
     for _ in 0..rt::draw::TRIES {
@@ -274,6 +292,23 @@ pub fn stroke(
         seen.of.stroke.push(v.clone());
     });
     Ok(v)
+}
+
+/// A value of `Text where self.size <= 2`.
+pub fn text_where4(m: &mut Machine, draw: &mut Draw<'_>) -> R<String> {
+    for _ in 0..rt::draw::TRIES {
+        let v = match draw.again(m, |of| &of.text_where4)? {
+            Some(v) => v,
+            None => crate::draw::text(m, draw)?,
+        };
+        if crate::conform::text_where4(&v)? {
+            draw.keep(|seen| {
+                seen.of.text_where4.push(v.clone());
+            });
+            return Ok(v);
+        }
+    }
+    Err(rt::stop("E-GEN", "no value of `Text where self.size <= 2` found in 400 tries"))
 }
 
 /// A value of `Name`.
@@ -444,23 +479,6 @@ pub fn range_0_2(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
         }
     }
     Err(rt::stop("E-GEN", "no value of `0..=2` found in 400 tries"))
-}
-
-/// A value of `Text where self.size <= 2`.
-pub fn text_where4(m: &mut Machine, draw: &mut Draw<'_>) -> R<String> {
-    for _ in 0..rt::draw::TRIES {
-        let v = match draw.again(m, |of| &of.text_where4)? {
-            Some(v) => v,
-            None => crate::draw::text(m, draw)?,
-        };
-        if crate::conform::text_where4(&v)? {
-            draw.keep(|seen| {
-                seen.of.text_where4.push(v.clone());
-            });
-            return Ok(v);
-        }
-    }
-    Err(rt::stop("E-GEN", "no value of `Text where self.size <= 2` found in 400 tries"))
 }
 
 /// A value of `Int`.

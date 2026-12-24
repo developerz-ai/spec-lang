@@ -50,7 +50,7 @@ export const Splice: rt.RecordType<Splice> = rt.record<Splice>("together.page.Sp
   rt.field("add", "add", rt.text),
 ]);
 
-/** type Piece (together/page.slg:157): neighbours of one hand, in the text or out of it */
+/** type Piece (together/page.slg:158): neighbours of one hand, in the text or out of it */
 export interface Piece {
   readonly text: string;
   readonly by: bigint;
@@ -97,22 +97,22 @@ export function splice(was: string, now: string, caret: bigint): Splice {
   ]);
 }
 
-/** fn hears (together/page.slg:74) */
+/** fn hears (together/page.slg:75) */
 export function hears(p: Pane, cs: readonly model.Change[]): Pane {
   return Pane.with(p, { desk: rt.fold(cs, p.desk, (d: desk.Desk, c: model.Change) => desk.hear(d, c)), coming: [] });
 }
 
-/** fn settled (together/page.slg:77): while the wire is whole, what is on its way is there at once */
+/** fn settled (together/page.slg:78): while the wire is whole, what is on its way is there at once */
 export function settled(t: Table): Table {
   return t.apart ? t : Table.with(t, { left: hears(t.left, t.left.coming), right: hears(t.right, t.right.coming) });
 }
 
-/** fn sends (together/page.slg:82) */
+/** fn sends (together/page.slg:83) */
 export function sends(p: Pane, c: model.Change): Pane {
   return Pane.with(p, { coming: [...p.coming, c] });
 }
 
-/** fn told (together/page.slg:84): one person did something: it shows on their side, and is on its way to the other */
+/** fn told (together/page.slg:85): one person did something: it shows on their side, and is on its way to the other */
 export function told(w: World, side: bigint, d: desk.Did, stands: rt.Option<model.Key>): Table {
   const here = Pane.with(pane(w, side), { desk: d.desk, caret: stands });
   return settled(
@@ -122,18 +122,18 @@ export function told(w: World, side: bigint, d: desk.Did, stands: rt.Option<mode
   );
 }
 
-/** fn key_before (together/page.slg:93) */
+/** fn key_before (together/page.slg:94) */
 export function keyBefore(d: desk.Desk, at: bigint): rt.Option<model.Key> {
   rt.check(shared.Count, at, "argument `at`");
   return at === 0n ? rt.none : rt.some(rt.at(shared.shown(d.text), rt.sub(at, 1n)).key);
 }
 
-/** fn text (together/page.slg:137): what the box of one side holds */
+/** fn text (together/page.slg:138): what the box of one side holds */
 export function text(w: World, side: bigint): string {
   return shared.text(pane(w, side).desk.text);
 }
 
-/** fn caret_at (together/page.slg:140): where the caret of one side stands: behind its character, or where that was */
+/** fn caret_at (together/page.slg:141): where the caret of one side stands: behind its character, or where that was */
 export function caretAt(w: World, side: bigint): bigint {
   const subject = pane(w, side).caret;
   if (subject.kind === "none") {
@@ -152,17 +152,17 @@ export function caretAt(w: World, side: bigint): bigint {
   );
 }
 
-/** fn is_apart (together/page.slg:152) */
+/** fn is_apart (together/page.slg:153) */
 export function isApart(w: World): boolean {
   return w.table.apart;
 }
 
-/** fn held_back (together/page.slg:154): what waits for the wire on its way to one side, as it will go over it */
+/** fn held_back (together/page.slg:155): what waits for the wire on its way to one side, as it will go over it */
 export function heldBack(w: World, side: bigint): readonly string[] {
   return pane(w, side).coming.map((it: model.Change) => wire.say(it));
 }
 
-/** fn pieces (together/page.slg:160): who typed what, and what was erased and still marks its place */
+/** fn pieces (together/page.slg:161): who typed what, and what was erased and still marks its place */
 export function pieces(w: World, side: bigint): readonly Piece[] {
   const all = pane(w, side).desk.text;
   return rt.fold(all.line, [] as readonly Piece[], (done: readonly Piece[], c: model.Cell) =>
@@ -170,7 +170,7 @@ export function pieces(w: World, side: bigint): readonly Piece[] {
   );
 }
 
-/** fn joined (together/page.slg:172) */
+/** fn joined (together/page.slg:173) */
 export function joined(done: readonly Piece[], p: Piece): readonly Piece[] {
   rt.check(rt.list(Piece), done, "argument `done`");
   if (done.length === 0) {
@@ -183,7 +183,7 @@ export function joined(done: readonly Piece[], p: Piece): readonly Piece[] {
   return [...rt.take(done, BigInt(done.length) - 1n), Piece.with(last, { text: `${last.text}${p.text}` })];
 }
 
-/** rule typed (together/page.slg:96): a keystroke, a paste, a word deleted: whatever it was, the box holds this now and its caret is there */
+/** rule typed (together/page.slg:97): a keystroke, a paste, a word deleted: whatever it was, the box holds this now and its caret is there */
 export function typed(w: World, side: bigint, now: string, caret: bigint): null {
   rt.check(Side, side, "argument `side`");
   rt.check(shared.Count, caret, "argument `caret`");
@@ -194,7 +194,7 @@ export function typed(w: World, side: bigint, now: string, caret: bigint): null 
   return null;
 }
 
-/** rule pointed (together/page.slg:106): the caret went somewhere else, and nothing was typed */
+/** rule pointed (together/page.slg:107): the caret went somewhere else, and nothing was typed */
 export function pointed(w: World, side: bigint, at: bigint): null {
   rt.check(Side, side, "argument `side`");
   rt.check(shared.Count, at, "argument `at`");
@@ -204,21 +204,21 @@ export function pointed(w: World, side: bigint, at: bigint): null {
   return null;
 }
 
-/** rule undo (together/page.slg:114): one's own last step back, whatever the other did since */
+/** rule undo (together/page.slg:115): one's own last step back, whatever the other did since */
 export function undo(w: World, side: bigint): null {
   rt.check(Side, side, "argument `side`");
   w.table = told(w, side, desk.undo(pane(w, side).desk), pane(w, side).caret);
   return null;
 }
 
-/** rule redo (together/page.slg:121): and forward again */
+/** rule redo (together/page.slg:122): and forward again */
 export function redo(w: World, side: bigint): null {
   rt.check(Side, side, "argument `side`");
   w.table = told(w, side, desk.redo(pane(w, side).desk), pane(w, side).caret);
   return null;
 }
 
-/** rule flip (together/page.slg:128): cut, or joined again: then all that was held back comes at once */
+/** rule flip (together/page.slg:129): cut, or joined again: then all that was held back comes at once */
 export function flip(w: World): null {
   w.table = settled(Table.with(w.table, { apart: !w.table.apart }));
   return null;

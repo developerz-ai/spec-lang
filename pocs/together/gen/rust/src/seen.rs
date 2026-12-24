@@ -12,6 +12,10 @@ pub struct Typed {
     pub text: Vec<String>,
     /// `Count`
     pub count: Vec<Int>,
+    /// `Few`
+    pub few: Vec<String>,
+    /// `0..=3`
+    pub range_0_3: Vec<Int>,
     /// `Change`
     pub change: Vec<crate::together::model::Change>,
     /// `Table`
@@ -22,12 +26,12 @@ pub struct Typed {
     pub place: Vec<Int>,
     /// `Cut`
     pub cut: Vec<Int>,
-    /// `Few`
-    pub few: Vec<String>,
     /// `Int where self >= 0`
     pub int_where5: Vec<Int>,
     /// `Stroke`
     pub stroke: Vec<crate::together::tests::page::Stroke>,
+    /// `Text where self.size <= 2`
+    pub text_where4: Vec<String>,
     /// `Name`
     pub name: Vec<crate::together::model::Name>,
     /// `Act`
@@ -42,8 +46,6 @@ pub struct Typed {
     pub range_0_9: Vec<Int>,
     /// `0..=2`
     pub range_0_2: Vec<Int>,
-    /// `Text where self.size <= 2`
-    pub text_where4: Vec<String>,
     /// `Int`
     pub int: Vec<Int>,
     /// `Side`

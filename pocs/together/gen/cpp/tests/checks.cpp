@@ -29,30 +29,31 @@ struct Typed {
   std::vector<slg_program::together::page::Table> of_4 = {};
   std::vector<rt::Text> of_8 = {};
   std::vector<slg_program::together::shared::Count> of_9 = {};
-  std::vector<slg_program::together::model::Change> of_11 = {};
-  std::vector<rt::Int> of_12 = {};
+  std::vector<rt::Int> of_11 = {};
+  std::vector<slg_program::together::model::Change> of_12 = {};
   std::vector<rt::Int> of_13 = {};
   std::vector<rt::Int> of_14 = {};
-  std::vector<rt::Text> of_15 = {};
-  std::vector<slg_program::together::page::Pane> of_16 = {};
-  std::vector<slg_program::together::desk::Desk> of_18 = {};
-  std::vector<rt::Int> of_19 = {};
-  std::vector<slg_program::together::tests::page::Stroke> of_20 = {};
-  std::vector<slg_program::together::model::Name> of_21 = {};
-  std::vector<slg_program::together::model::Act> of_22 = {};
-  std::vector<slg_program::together::model::Site> of_24 = {};
-  std::vector<slg_program::together::shared::Shared> of_26 = {};
-  std::vector<rt::Int> of_27 = {};
-  std::vector<slg_program::together::tests::page::Side> of_28 = {};
-  std::vector<rt::Int> of_29 = {};
-  std::vector<slg_program::together::model::No> of_30 = {};
-  std::vector<slg_program::together::model::Key> of_32 = {};
-  std::vector<rt::Int> of_33 = {};
-  std::vector<rt::Int> of_38 = {};
+  std::vector<rt::Int> of_15 = {};
+  std::vector<rt::Text> of_16 = {};
+  std::vector<slg_program::together::page::Pane> of_17 = {};
+  std::vector<slg_program::together::desk::Desk> of_19 = {};
+  std::vector<rt::Int> of_20 = {};
+  std::vector<slg_program::together::tests::page::Stroke> of_21 = {};
+  std::vector<slg_program::together::model::Name> of_22 = {};
+  std::vector<slg_program::together::model::Act> of_23 = {};
+  std::vector<slg_program::together::model::Site> of_25 = {};
+  std::vector<slg_program::together::shared::Shared> of_27 = {};
+  std::vector<rt::Int> of_28 = {};
+  std::vector<slg_program::together::tests::page::Side> of_29 = {};
+  std::vector<rt::Int> of_30 = {};
+  std::vector<slg_program::together::model::No> of_31 = {};
+  std::vector<slg_program::together::model::Key> of_33 = {};
+  std::vector<rt::Int> of_34 = {};
   std::vector<rt::Int> of_39 = {};
   std::vector<rt::Int> of_40 = {};
-  std::vector<slg_program::together::model::Cell> of_41 = {};
-  std::vector<rt::Text> of_42 = {};
+  std::vector<rt::Int> of_41 = {};
+  std::vector<slg_program::together::model::Cell> of_42 = {};
+  std::vector<rt::Text> of_43 = {};
 };
 
 // The part of the suite that every program has, and all of this one's.
@@ -74,63 +75,64 @@ rt::Option<slg_program::together::desk::Desk> draw_7(Gen g);
 rt::Text draw_8(Gen g);
 slg_program::together::shared::Count draw_9(Gen g);
 rt::List<slg_program::together::tests::page::Stroke> draw_10(Gen g);
-slg_program::together::model::Change draw_11(Gen g);
-rt::Int draw_12(Gen g);
+rt::Int draw_11(Gen g);
+slg_program::together::model::Change draw_12(Gen g);
 rt::Int draw_13(Gen g);
 rt::Int draw_14(Gen g);
-rt::Text draw_15(Gen g);
-slg_program::together::page::Pane draw_16(Gen g);
-bool draw_17(Gen g);
-slg_program::together::desk::Desk draw_18(Gen g);
-rt::Int draw_19(Gen g);
-slg_program::together::tests::page::Stroke draw_20(Gen g);
-slg_program::together::model::Name draw_21(Gen g);
-slg_program::together::model::Act draw_22(Gen g);
-rt::Option<slg_program::together::model::Key> draw_23(Gen g);
-slg_program::together::model::Site draw_24(Gen g);
-rt::List<slg_program::together::model::No> draw_25(Gen g);
-slg_program::together::shared::Shared draw_26(Gen g);
-rt::Int draw_27(Gen g);
-slg_program::together::tests::page::Side draw_28(Gen g);
-rt::Int draw_29(Gen g);
-slg_program::together::model::No draw_30(Gen g);
-rt::List<slg_program::together::model::Key> draw_31(Gen g);
-slg_program::together::model::Key draw_32(Gen g);
-rt::Int draw_33(Gen g);
-rt::List<slg_program::together::model::Cell> draw_34(Gen g);
-rt::Set<slg_program::together::model::Name> draw_35(Gen g);
-rt::Map<slg_program::together::model::Site, slg_program::together::model::No> draw_36(Gen g);
-rt::Set<slg_program::together::model::Change> draw_37(Gen g);
-rt::Int draw_38(Gen g);
+rt::Int draw_15(Gen g);
+rt::Text draw_16(Gen g);
+slg_program::together::page::Pane draw_17(Gen g);
+bool draw_18(Gen g);
+slg_program::together::desk::Desk draw_19(Gen g);
+rt::Int draw_20(Gen g);
+slg_program::together::tests::page::Stroke draw_21(Gen g);
+slg_program::together::model::Name draw_22(Gen g);
+slg_program::together::model::Act draw_23(Gen g);
+rt::Option<slg_program::together::model::Key> draw_24(Gen g);
+slg_program::together::model::Site draw_25(Gen g);
+rt::List<slg_program::together::model::No> draw_26(Gen g);
+slg_program::together::shared::Shared draw_27(Gen g);
+rt::Int draw_28(Gen g);
+slg_program::together::tests::page::Side draw_29(Gen g);
+rt::Int draw_30(Gen g);
+slg_program::together::model::No draw_31(Gen g);
+rt::List<slg_program::together::model::Key> draw_32(Gen g);
+slg_program::together::model::Key draw_33(Gen g);
+rt::Int draw_34(Gen g);
+rt::List<slg_program::together::model::Cell> draw_35(Gen g);
+rt::Set<slg_program::together::model::Name> draw_36(Gen g);
+rt::Map<slg_program::together::model::Site, slg_program::together::model::No> draw_37(Gen g);
+rt::Set<slg_program::together::model::Change> draw_38(Gen g);
 rt::Int draw_39(Gen g);
 rt::Int draw_40(Gen g);
-slg_program::together::model::Cell draw_41(Gen g);
-rt::Text draw_42(Gen g);
+rt::Int draw_41(Gen g);
+slg_program::together::model::Cell draw_42(Gen g);
+rt::Text draw_43(Gen g);
 
 slg_program::together::room::Seat draw_0([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::together::room::Seat>(
-      g, &Typed::of_0, true, [&]() -> slg_program::together::room::Seat { return draw_12(g); }, [](auto&) {},
+      g, &Typed::of_0, true, [&]() -> slg_program::together::room::Seat { return draw_13(g); }, [](auto&) {},
       [&](const slg_program::together::room::Seat& value) { return slg_program::together::room::valid_seat(value); },
       "slg_program::together::room::Seat");
 }
 
 slg_program::together::room::Place draw_1([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::together::room::Place>(
-      g, &Typed::of_1, true, [&]() -> slg_program::together::room::Place { return draw_13(g); }, [](auto&) {},
+      g, &Typed::of_1, true, [&]() -> slg_program::together::room::Place { return draw_14(g); }, [](auto&) {},
       [&](const slg_program::together::room::Place& value) { return slg_program::together::room::valid_place(value); },
       "slg_program::together::room::Place");
 }
 
 slg_program::together::room::Cut draw_2([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::together::room::Cut>(
-      g, &Typed::of_2, true, [&]() -> slg_program::together::room::Cut { return draw_14(g); }, [](auto&) {},
+      g, &Typed::of_2, true, [&]() -> slg_program::together::room::Cut { return draw_15(g); }, [](auto&) {},
       [&](const slg_program::together::room::Cut& value) { return slg_program::together::room::valid_cut(value); },
       "slg_program::together::room::Cut");
 }
 
 slg_program::together::room::Few draw_3([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::together::room::Few>(
-      g, &Typed::of_3, true, [&]() -> slg_program::together::room::Few { return draw_15(g); }, [](auto&) {},
+      g, &Typed::of_3, true, [&]() -> slg_program::together::room::Few { return draw_16(g); }, [](auto&) {},
       [&](const slg_program::together::room::Few& value) { return slg_program::together::room::valid_few(value); },
       "slg_program::together::room::Few");
 }
@@ -138,17 +140,17 @@ slg_program::together::room::Few draw_3([[maybe_unused]] Gen g) {
 slg_program::together::page::Table draw_4([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::together::page::Table>(g, &Typed::of_4, true,
                                                                     [&]() -> slg_program::together::page::Table {
-    return slg_program::together::page::Table{draw_16(g), draw_16(g), draw_17(g)};
+    return slg_program::together::page::Table{draw_17(g), draw_17(g), draw_18(g)};
   }, [&](slg_program::together::page::Table& value) {
     switch (g.other_field(3)) {
       case 0:
-        value.left = draw_16(g);
+        value.left = draw_17(g);
         break;
       case 1:
-        value.right = draw_16(g);
+        value.right = draw_17(g);
         break;
       case 2:
-        value.apart = draw_17(g);
+        value.apart = draw_18(g);
         break;
       default:
         break;
@@ -162,7 +164,7 @@ rt::Map<slg_program::together::room::Seat, slg_program::together::desk::Desk> dr
   return rt::test::keep<rt::Map<slg_program::together::room::Seat, slg_program::together::desk::Desk>>(
       [&]() -> rt::Map<slg_program::together::room::Seat, slg_program::together::desk::Desk> {
     return rt::test::draw_map<slg_program::together::room::Seat, slg_program::together::desk::Desk>(
-        g, [&] { return draw_0(g); }, [&] { return draw_18(g); });
+        g, [&] { return draw_0(g); }, [&] { return draw_19(g); });
   }, [&](const rt::Map<slg_program::together::room::Seat, slg_program::together::desk::Desk>& value) {
     return (std::ranges::all_of(value, [](const auto& entry) {
       return slg_program::together::room::valid_seat(entry.first);
@@ -173,7 +175,7 @@ rt::Map<slg_program::together::room::Seat, slg_program::together::desk::Desk> dr
 rt::List<slg_program::together::model::Change> draw_6([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::List<slg_program::together::model::Change>>(
       [&]() -> rt::List<slg_program::together::model::Change> {
-    return rt::test::draw_list<slg_program::together::model::Change>(g, [&] { return draw_11(g); });
+    return rt::test::draw_list<slg_program::together::model::Change>(g, [&] { return draw_12(g); });
   }, [&](const rt::List<slg_program::together::model::Change>& value) {
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }, "rt::List<slg_program::together::model::Change>");
@@ -183,7 +185,7 @@ rt::Option<slg_program::together::desk::Desk> draw_7([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::Option<slg_program::together::desk::Desk>>(
       [&]() -> rt::Option<slg_program::together::desk::Desk> {
     if (g.rng.chance(1, 3)) return {};
-    return rt::Option<slg_program::together::desk::Desk>{draw_18(g)};
+    return rt::Option<slg_program::together::desk::Desk>{draw_19(g)};
   }, [&](const rt::Option<slg_program::together::desk::Desk>& value) {
     return (!value.has_value() || valid((*value)));
   }, "rt::Option<slg_program::together::desk::Desk>");
@@ -198,7 +200,7 @@ rt::Text draw_8([[maybe_unused]] Gen g) {
 
 slg_program::together::shared::Count draw_9([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::together::shared::Count>(
-      g, &Typed::of_9, true, [&]() -> slg_program::together::shared::Count { return draw_19(g); }, [](auto&) {},
+      g, &Typed::of_9, true, [&]() -> slg_program::together::shared::Count { return draw_20(g); }, [](auto&) {},
       [&](const slg_program::together::shared::Count& value) {
     return slg_program::together::shared::valid_count(value);
   }, "slg_program::together::shared::Count");
@@ -207,23 +209,31 @@ slg_program::together::shared::Count draw_9([[maybe_unused]] Gen g) {
 rt::List<slg_program::together::tests::page::Stroke> draw_10([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::List<slg_program::together::tests::page::Stroke>>(
       [&]() -> rt::List<slg_program::together::tests::page::Stroke> {
-    return rt::test::draw_list<slg_program::together::tests::page::Stroke>(g, [&] { return draw_20(g); });
+    return rt::test::draw_list<slg_program::together::tests::page::Stroke>(g, [&] { return draw_21(g); });
   }, [&](const rt::List<slg_program::together::tests::page::Stroke>& value) {
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }, "rt::List<slg_program::together::tests::page::Stroke>");
 }
 
-slg_program::together::model::Change draw_11([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::together::model::Change>(g, &Typed::of_11, true,
+rt::Int draw_11([[maybe_unused]] Gen g) {
+  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_11, true, [&]() -> rt::Int {
+    return g.range(0_i, 3_i);
+  }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 0_i && value <= 3_i); }, "rt::Int");
+  g.keep([&](Seen& seen) { seen.ints.push_back(value); });
+  return value;
+}
+
+slg_program::together::model::Change draw_12([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::together::model::Change>(g, &Typed::of_12, true,
                                                                       [&]() -> slg_program::together::model::Change {
-    return slg_program::together::model::Change{draw_21(g), draw_22(g)};
+    return slg_program::together::model::Change{draw_22(g), draw_23(g)};
   }, [&](slg_program::together::model::Change& value) {
     switch (g.other_field(2)) {
       case 0:
-        value.name = draw_21(g);
+        value.name = draw_22(g);
         break;
       case 1:
-        value.act = draw_22(g);
+        value.act = draw_23(g);
         break;
       default:
         break;
@@ -233,46 +243,46 @@ slg_program::together::model::Change draw_11([[maybe_unused]] Gen g) {
   }, "slg_program::together::model::Change");
 }
 
-rt::Int draw_12([[maybe_unused]] Gen g) {
-  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_12, true, [&]() -> rt::Int {
+rt::Int draw_13([[maybe_unused]] Gen g) {
+  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_13, true, [&]() -> rt::Int {
     return g.range(1_i, 3_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 1_i && value <= 3_i); }, "rt::Int");
   g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
-rt::Int draw_13([[maybe_unused]] Gen g) {
-  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_13, true, [&]() -> rt::Int {
+rt::Int draw_14([[maybe_unused]] Gen g) {
+  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_14, true, [&]() -> rt::Int {
     return g.range(0_i, 9_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 0_i && value <= 9_i); }, "rt::Int");
   g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
-rt::Int draw_14([[maybe_unused]] Gen g) {
-  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_14, true, [&]() -> rt::Int {
+rt::Int draw_15([[maybe_unused]] Gen g) {
+  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_15, true, [&]() -> rt::Int {
     return g.range(0_i, 2_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 0_i && value <= 2_i); }, "rt::Int");
   g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
-rt::Text draw_15([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<rt::Text>(g, &Typed::of_15, true, [&]() -> rt::Text { return draw_8(g); }, [](auto&) {},
+rt::Text draw_16([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<rt::Text>(g, &Typed::of_16, true, [&]() -> rt::Text { return draw_8(g); }, [](auto&) {},
                                           [&](const rt::Text& value) { return rt::size(value) <= 2_i; }, "rt::Text");
 }
 
-slg_program::together::page::Pane draw_16([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::together::page::Pane>(g, &Typed::of_16, true,
+slg_program::together::page::Pane draw_17([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::together::page::Pane>(g, &Typed::of_17, true,
                                                                    [&]() -> slg_program::together::page::Pane {
-    return slg_program::together::page::Pane{draw_18(g), draw_23(g), draw_6(g)};
+    return slg_program::together::page::Pane{draw_19(g), draw_24(g), draw_6(g)};
   }, [&](slg_program::together::page::Pane& value) {
     switch (g.other_field(3)) {
       case 0:
-        value.desk = draw_18(g);
+        value.desk = draw_19(g);
         break;
       case 1:
-        value.caret = draw_23(g);
+        value.caret = draw_24(g);
         break;
       case 2:
         value.coming = draw_6(g);
@@ -283,27 +293,27 @@ slg_program::together::page::Pane draw_16([[maybe_unused]] Gen g) {
   }, [&](const slg_program::together::page::Pane& value) { return valid(value); }, "slg_program::together::page::Pane");
 }
 
-bool draw_17([[maybe_unused]] Gen g) {
+bool draw_18([[maybe_unused]] Gen g) {
   return g.rng.chance(1, 2);
 }
 
-slg_program::together::desk::Desk draw_18([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::together::desk::Desk>(g, &Typed::of_18, true,
+slg_program::together::desk::Desk draw_19([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::together::desk::Desk>(g, &Typed::of_19, true,
                                                                    [&]() -> slg_program::together::desk::Desk {
-    return slg_program::together::desk::Desk{draw_24(g), draw_25(g), draw_25(g), draw_26(g)};
+    return slg_program::together::desk::Desk{draw_25(g), draw_26(g), draw_26(g), draw_27(g)};
   }, [&](slg_program::together::desk::Desk& value) {
     switch (g.other_field(4)) {
       case 0:
-        value.site = draw_24(g);
+        value.site = draw_25(g);
         break;
       case 1:
-        value.done = draw_25(g);
+        value.done = draw_26(g);
         break;
       case 2:
-        value.undone = draw_25(g);
+        value.undone = draw_26(g);
         break;
       case 3:
-        value.text = draw_26(g);
+        value.text = draw_27(g);
         break;
       default:
         break;
@@ -311,28 +321,28 @@ slg_program::together::desk::Desk draw_18([[maybe_unused]] Gen g) {
   }, [&](const slg_program::together::desk::Desk& value) { return valid(value); }, "slg_program::together::desk::Desk");
 }
 
-rt::Int draw_19([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<rt::Int>(g, &Typed::of_19, true, [&]() -> rt::Int { return draw_27(g); }, [](auto&) {},
+rt::Int draw_20([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<rt::Int>(g, &Typed::of_20, true, [&]() -> rt::Int { return draw_28(g); }, [](auto&) {},
                                          [&](const rt::Int& value) { return value >= 0_i; }, "rt::Int");
 }
 
-slg_program::together::tests::page::Stroke draw_20([[maybe_unused]] Gen g) {
+slg_program::together::tests::page::Stroke draw_21([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::together::tests::page::Stroke>(
-      g, &Typed::of_20, true, [&]() -> slg_program::together::tests::page::Stroke {
-    return slg_program::together::tests::page::Stroke{draw_28(g), draw_29(g), draw_3(g), draw_17(g)};
+      g, &Typed::of_21, true, [&]() -> slg_program::together::tests::page::Stroke {
+    return slg_program::together::tests::page::Stroke{draw_29(g), draw_30(g), draw_3(g), draw_18(g)};
   }, [&](slg_program::together::tests::page::Stroke& value) {
     switch (g.other_field(4)) {
       case 0:
-        value.side = draw_28(g);
+        value.side = draw_29(g);
         break;
       case 1:
-        value.at = draw_29(g);
+        value.at = draw_30(g);
         break;
       case 2:
         value.add = draw_3(g);
         break;
       case 3:
-        value.plug = draw_17(g);
+        value.plug = draw_18(g);
         break;
       default:
         break;
@@ -342,17 +352,17 @@ slg_program::together::tests::page::Stroke draw_20([[maybe_unused]] Gen g) {
   }, "slg_program::together::tests::page::Stroke");
 }
 
-slg_program::together::model::Name draw_21([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::together::model::Name>(g, &Typed::of_21, true,
+slg_program::together::model::Name draw_22([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::together::model::Name>(g, &Typed::of_22, true,
                                                                     [&]() -> slg_program::together::model::Name {
-    return slg_program::together::model::Name{draw_24(g), draw_30(g)};
+    return slg_program::together::model::Name{draw_25(g), draw_31(g)};
   }, [&](slg_program::together::model::Name& value) {
     switch (g.other_field(2)) {
       case 0:
-        value.by = draw_24(g);
+        value.by = draw_25(g);
         break;
       case 1:
-        value.no = draw_30(g);
+        value.no = draw_31(g);
         break;
       default:
         break;
@@ -362,65 +372,65 @@ slg_program::together::model::Name draw_21([[maybe_unused]] Gen g) {
   }, "slg_program::together::model::Name");
 }
 
-slg_program::together::model::Act draw_22([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::together::model::Act>(g, &Typed::of_22, true,
+slg_program::together::model::Act draw_23([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::together::model::Act>(g, &Typed::of_23, true,
                                                                    [&]() -> slg_program::together::model::Act {
     switch (g.rng.below(3)) {
       case 0:
         return slg_program::together::model::Act{
-            slg_program::together::model::Act::Edit{draw_31(g), draw_8(g), draw_23(g), draw_23(g)}};
+            slg_program::together::model::Act::Edit{draw_32(g), draw_8(g), draw_24(g), draw_24(g)}};
       case 1:
-        return slg_program::together::model::Act{slg_program::together::model::Act::Undo{draw_30(g)}};
+        return slg_program::together::model::Act{slg_program::together::model::Act::Undo{draw_31(g)}};
       default:
-        return slg_program::together::model::Act{slg_program::together::model::Act::Redo{draw_30(g)}};
+        return slg_program::together::model::Act{slg_program::together::model::Act::Redo{draw_31(g)}};
     }
   }, [](auto&) {}, [&](const slg_program::together::model::Act& value) { return valid(value); },
                                                                    "slg_program::together::model::Act");
 }
 
-rt::Option<slg_program::together::model::Key> draw_23([[maybe_unused]] Gen g) {
+rt::Option<slg_program::together::model::Key> draw_24([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::Option<slg_program::together::model::Key>>(
       [&]() -> rt::Option<slg_program::together::model::Key> {
     if (g.rng.chance(1, 3)) return {};
-    return rt::Option<slg_program::together::model::Key>{draw_32(g)};
+    return rt::Option<slg_program::together::model::Key>{draw_33(g)};
   }, [&](const rt::Option<slg_program::together::model::Key>& value) {
     return (!value.has_value() || valid((*value)));
   }, "rt::Option<slg_program::together::model::Key>");
 }
 
-slg_program::together::model::Site draw_24([[maybe_unused]] Gen g) {
+slg_program::together::model::Site draw_25([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::together::model::Site>(
-      g, &Typed::of_24, true, [&]() -> slg_program::together::model::Site { return draw_33(g); }, [](auto&) {},
+      g, &Typed::of_25, true, [&]() -> slg_program::together::model::Site { return draw_34(g); }, [](auto&) {},
       [&](const slg_program::together::model::Site& value) { return slg_program::together::model::valid_site(value); },
       "slg_program::together::model::Site");
 }
 
-rt::List<slg_program::together::model::No> draw_25([[maybe_unused]] Gen g) {
+rt::List<slg_program::together::model::No> draw_26([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::List<slg_program::together::model::No>>(
       [&]() -> rt::List<slg_program::together::model::No> {
-    return rt::test::draw_list<slg_program::together::model::No>(g, [&] { return draw_30(g); });
+    return rt::test::draw_list<slg_program::together::model::No>(g, [&] { return draw_31(g); });
   }, [&](const rt::List<slg_program::together::model::No>& value) {
     return std::ranges::all_of(value, [](const auto& item) { return slg_program::together::model::valid_no(item); });
   }, "rt::List<slg_program::together::model::No>");
 }
 
-slg_program::together::shared::Shared draw_26([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::together::shared::Shared>(g, &Typed::of_26, true,
+slg_program::together::shared::Shared draw_27([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::together::shared::Shared>(g, &Typed::of_27, true,
                                                                        [&]() -> slg_program::together::shared::Shared {
-    return slg_program::together::shared::Shared{draw_34(g), draw_35(g), draw_36(g), draw_37(g)};
+    return slg_program::together::shared::Shared{draw_35(g), draw_36(g), draw_37(g), draw_38(g)};
   }, [&](slg_program::together::shared::Shared& value) {
     switch (g.other_field(4)) {
       case 0:
-        value.line = draw_34(g);
+        value.line = draw_35(g);
         break;
       case 1:
-        value.taken_back = draw_35(g);
+        value.taken_back = draw_36(g);
         break;
       case 2:
-        value.heard = draw_36(g);
+        value.heard = draw_37(g);
         break;
       case 3:
-        value.waiting = draw_37(g);
+        value.waiting = draw_38(g);
         break;
       default:
         break;
@@ -430,56 +440,56 @@ slg_program::together::shared::Shared draw_26([[maybe_unused]] Gen g) {
   }, "slg_program::together::shared::Shared");
 }
 
-rt::Int draw_27([[maybe_unused]] Gen g) {
-  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_27, true, [&]() -> rt::Int { return g.number(); },
+rt::Int draw_28([[maybe_unused]] Gen g) {
+  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_28, true, [&]() -> rt::Int { return g.number(); },
                                                         [](auto&) {}, [](const auto&) { return true; }, "rt::Int");
   g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
-slg_program::together::tests::page::Side draw_28([[maybe_unused]] Gen g) {
+slg_program::together::tests::page::Side draw_29([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::together::tests::page::Side>(
-      g, &Typed::of_28, true, [&]() -> slg_program::together::tests::page::Side { return draw_38(g); }, [](auto&) {},
+      g, &Typed::of_29, true, [&]() -> slg_program::together::tests::page::Side { return draw_39(g); }, [](auto&) {},
       [&](const slg_program::together::tests::page::Side& value) {
     return slg_program::together::tests::page::valid_side(value);
   }, "slg_program::together::tests::page::Side");
 }
 
-rt::Int draw_29([[maybe_unused]] Gen g) {
-  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_29, true, [&]() -> rt::Int {
+rt::Int draw_30([[maybe_unused]] Gen g) {
+  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_30, true, [&]() -> rt::Int {
     return g.range(0_i, 5_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 0_i && value <= 5_i); }, "rt::Int");
   g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
-slg_program::together::model::No draw_30([[maybe_unused]] Gen g) {
+slg_program::together::model::No draw_31([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::together::model::No>(
-      g, &Typed::of_30, true, [&]() -> slg_program::together::model::No { return draw_39(g); }, [](auto&) {},
+      g, &Typed::of_31, true, [&]() -> slg_program::together::model::No { return draw_40(g); }, [](auto&) {},
       [&](const slg_program::together::model::No& value) { return slg_program::together::model::valid_no(value); },
       "slg_program::together::model::No");
 }
 
-rt::List<slg_program::together::model::Key> draw_31([[maybe_unused]] Gen g) {
+rt::List<slg_program::together::model::Key> draw_32([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::List<slg_program::together::model::Key>>(
       [&]() -> rt::List<slg_program::together::model::Key> {
-    return rt::test::draw_list<slg_program::together::model::Key>(g, [&] { return draw_32(g); });
+    return rt::test::draw_list<slg_program::together::model::Key>(g, [&] { return draw_33(g); });
   }, [&](const rt::List<slg_program::together::model::Key>& value) {
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }, "rt::List<slg_program::together::model::Key>");
 }
 
-slg_program::together::model::Key draw_32([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::together::model::Key>(g, &Typed::of_32, true,
+slg_program::together::model::Key draw_33([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::together::model::Key>(g, &Typed::of_33, true,
                                                                    [&]() -> slg_program::together::model::Key {
-    return slg_program::together::model::Key{draw_21(g), draw_40(g)};
+    return slg_program::together::model::Key{draw_22(g), draw_41(g)};
   }, [&](slg_program::together::model::Key& value) {
     switch (g.other_field(2)) {
       case 0:
-        value.of = draw_21(g);
+        value.of = draw_22(g);
         break;
       case 1:
-        value.nth = draw_40(g);
+        value.nth = draw_41(g);
         break;
       default:
         break;
@@ -487,34 +497,34 @@ slg_program::together::model::Key draw_32([[maybe_unused]] Gen g) {
   }, [&](const slg_program::together::model::Key& value) { return valid(value); }, "slg_program::together::model::Key");
 }
 
-rt::Int draw_33([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<rt::Int>(g, &Typed::of_33, true, [&]() -> rt::Int { return draw_27(g); }, [](auto&) {},
+rt::Int draw_34([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<rt::Int>(g, &Typed::of_34, true, [&]() -> rt::Int { return draw_28(g); }, [](auto&) {},
                                          [&](const rt::Int& value) { return value >= 1_i; }, "rt::Int");
 }
 
-rt::List<slg_program::together::model::Cell> draw_34([[maybe_unused]] Gen g) {
+rt::List<slg_program::together::model::Cell> draw_35([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::List<slg_program::together::model::Cell>>(
       [&]() -> rt::List<slg_program::together::model::Cell> {
-    return rt::test::draw_list<slg_program::together::model::Cell>(g, [&] { return draw_41(g); });
+    return rt::test::draw_list<slg_program::together::model::Cell>(g, [&] { return draw_42(g); });
   }, [&](const rt::List<slg_program::together::model::Cell>& value) {
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }, "rt::List<slg_program::together::model::Cell>");
 }
 
-rt::Set<slg_program::together::model::Name> draw_35([[maybe_unused]] Gen g) {
+rt::Set<slg_program::together::model::Name> draw_36([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::Set<slg_program::together::model::Name>>(
       [&]() -> rt::Set<slg_program::together::model::Name> {
-    return rt::test::draw_set<slg_program::together::model::Name>(g, [&] { return draw_21(g); });
+    return rt::test::draw_set<slg_program::together::model::Name>(g, [&] { return draw_22(g); });
   }, [&](const rt::Set<slg_program::together::model::Name>& value) {
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }, "rt::Set<slg_program::together::model::Name>");
 }
 
-rt::Map<slg_program::together::model::Site, slg_program::together::model::No> draw_36([[maybe_unused]] Gen g) {
+rt::Map<slg_program::together::model::Site, slg_program::together::model::No> draw_37([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::Map<slg_program::together::model::Site, slg_program::together::model::No>>(
       [&]() -> rt::Map<slg_program::together::model::Site, slg_program::together::model::No> {
     return rt::test::draw_map<slg_program::together::model::Site, slg_program::together::model::No>(
-        g, [&] { return draw_24(g); }, [&] { return draw_30(g); });
+        g, [&] { return draw_25(g); }, [&] { return draw_31(g); });
   }, [&](const rt::Map<slg_program::together::model::Site, slg_program::together::model::No>& value) {
     return (std::ranges::all_of(value, [](const auto& entry) {
       return slg_program::together::model::valid_site(entry.first);
@@ -524,53 +534,53 @@ rt::Map<slg_program::together::model::Site, slg_program::together::model::No> dr
   }, "rt::Map<slg_program::together::model::Site, slg_program::together::model::No>");
 }
 
-rt::Set<slg_program::together::model::Change> draw_37([[maybe_unused]] Gen g) {
+rt::Set<slg_program::together::model::Change> draw_38([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::Set<slg_program::together::model::Change>>(
       [&]() -> rt::Set<slg_program::together::model::Change> {
-    return rt::test::draw_set<slg_program::together::model::Change>(g, [&] { return draw_11(g); });
+    return rt::test::draw_set<slg_program::together::model::Change>(g, [&] { return draw_12(g); });
   }, [&](const rt::Set<slg_program::together::model::Change>& value) {
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }, "rt::Set<slg_program::together::model::Change>");
 }
 
-rt::Int draw_38([[maybe_unused]] Gen g) {
-  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_38, true, [&]() -> rt::Int {
+rt::Int draw_39([[maybe_unused]] Gen g) {
+  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_39, true, [&]() -> rt::Int {
     return g.range(1_i, 2_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 1_i && value <= 2_i); }, "rt::Int");
   g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
-rt::Int draw_39([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<rt::Int>(g, &Typed::of_39, true, [&]() -> rt::Int { return draw_27(g); }, [](auto&) {},
+rt::Int draw_40([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<rt::Int>(g, &Typed::of_40, true, [&]() -> rt::Int { return draw_28(g); }, [](auto&) {},
                                          [&](const rt::Int& value) { return value >= 1_i; }, "rt::Int");
 }
 
-rt::Int draw_40([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<rt::Int>(g, &Typed::of_40, true, [&]() -> rt::Int { return draw_27(g); }, [](auto&) {},
+rt::Int draw_41([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<rt::Int>(g, &Typed::of_41, true, [&]() -> rt::Int { return draw_28(g); }, [](auto&) {},
                                          [&](const rt::Int& value) { return value >= 0_i; }, "rt::Int");
 }
 
-slg_program::together::model::Cell draw_41([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::together::model::Cell>(g, &Typed::of_41, true,
+slg_program::together::model::Cell draw_42([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::together::model::Cell>(g, &Typed::of_42, true,
                                                                     [&]() -> slg_program::together::model::Cell {
-    return slg_program::together::model::Cell{draw_32(g), draw_42(g), draw_23(g), draw_23(g), draw_35(g)};
+    return slg_program::together::model::Cell{draw_33(g), draw_43(g), draw_24(g), draw_24(g), draw_36(g)};
   }, [&](slg_program::together::model::Cell& value) {
     switch (g.other_field(5)) {
       case 0:
-        value.key = draw_32(g);
+        value.key = draw_33(g);
         break;
       case 1:
-        value.char_ = draw_42(g);
+        value.char_ = draw_43(g);
         break;
       case 2:
-        value.after = draw_23(g);
+        value.after = draw_24(g);
         break;
       case 3:
-        value.before = draw_23(g);
+        value.before = draw_24(g);
         break;
       case 4:
-        value.erased_by = draw_35(g);
+        value.erased_by = draw_36(g);
         break;
       default:
         break;
@@ -580,8 +590,8 @@ slg_program::together::model::Cell draw_41([[maybe_unused]] Gen g) {
   }, "slg_program::together::model::Cell");
 }
 
-rt::Text draw_42([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<rt::Text>(g, &Typed::of_42, true, [&]() -> rt::Text { return draw_8(g); }, [](auto&) {},
+rt::Text draw_43([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<rt::Text>(g, &Typed::of_43, true, [&]() -> rt::Text { return draw_8(g); }, [](auto&) {},
                                           [&](const rt::Text& value) { return rt::size(value) == 1_i; }, "rt::Text");
 }
 
@@ -667,34 +677,34 @@ void see_7([[maybe_unused]] const rt::Option<slg_program::together::desk::Desk>&
 }
 
 void see_8([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_12.push_back(value);
-  seen.ints.push_back(value);
-}
-
-void see_9([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_13.push_back(value);
   seen.ints.push_back(value);
 }
 
-void see_10([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
+void see_9([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_14.push_back(value);
   seen.ints.push_back(value);
 }
 
-void see_11([[maybe_unused]] const rt::Text& value, [[maybe_unused]] Seen& seen) {
+void see_10([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_15.push_back(value);
+  seen.ints.push_back(value);
+}
+
+void see_11([[maybe_unused]] const rt::Text& value, [[maybe_unused]] Seen& seen) {
+  seen.of.of_16.push_back(value);
   see_15(value, seen);
 }
 
 void see_12([[maybe_unused]] const slg_program::together::page::Pane& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_16.push_back(value);
+  seen.of.of_17.push_back(value);
   see_13(value.desk, seen);
   see_16(value.caret, seen);
   see_6(value.coming, seen);
 }
 
 void see_13([[maybe_unused]] const slg_program::together::desk::Desk& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_18.push_back(value);
+  seen.of.of_19.push_back(value);
   see_17(value.site, seen);
   see_18(value.done, seen);
   see_18(value.undone, seen);
@@ -702,7 +712,7 @@ void see_13([[maybe_unused]] const slg_program::together::desk::Desk& value, [[m
 }
 
 void see_14([[maybe_unused]] const slg_program::together::model::Change& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_11.push_back(value);
+  seen.of.of_12.push_back(value);
   see_20(value.name, seen);
   see_21(value.act, seen);
 }
@@ -717,7 +727,7 @@ void see_16([[maybe_unused]] const rt::Option<slg_program::together::model::Key>
 }
 
 void see_17([[maybe_unused]] const slg_program::together::model::Site& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_24.push_back(value);
+  seen.of.of_25.push_back(value);
   see_23(value, seen);
 }
 
@@ -728,7 +738,7 @@ void see_18([[maybe_unused]] const rt::List<slg_program::together::model::No>& v
 }
 
 void see_19([[maybe_unused]] const slg_program::together::shared::Shared& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_26.push_back(value);
+  seen.of.of_27.push_back(value);
   see_25(value.line, seen);
   see_26(value.taken_back, seen);
   see_27(value.heard, seen);
@@ -736,13 +746,13 @@ void see_19([[maybe_unused]] const slg_program::together::shared::Shared& value,
 }
 
 void see_20([[maybe_unused]] const slg_program::together::model::Name& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_21.push_back(value);
+  seen.of.of_22.push_back(value);
   see_17(value.by, seen);
   see_24(value.no, seen);
 }
 
 void see_21([[maybe_unused]] const slg_program::together::model::Act& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_22.push_back(value);
+  seen.of.of_23.push_back(value);
   if (const auto* v = std::get_if<slg_program::together::model::Act::Edit>(&value.alt)) {
     see_29(v->erased, seen);
     see_15(v->typed, seen);
@@ -758,18 +768,18 @@ void see_21([[maybe_unused]] const slg_program::together::model::Act& value, [[m
 }
 
 void see_22([[maybe_unused]] const slg_program::together::model::Key& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_32.push_back(value);
+  seen.of.of_33.push_back(value);
   see_20(value.of, seen);
   see_30(value.nth, seen);
 }
 
 void see_23([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_33.push_back(value);
+  seen.of.of_34.push_back(value);
   see_31(value, seen);
 }
 
 void see_24([[maybe_unused]] const slg_program::together::model::No& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_30.push_back(value);
+  seen.of.of_31.push_back(value);
   see_32(value, seen);
 }
 
@@ -806,22 +816,22 @@ void see_29([[maybe_unused]] const rt::List<slg_program::together::model::Key>& 
 }
 
 void see_30([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_40.push_back(value);
+  seen.of.of_41.push_back(value);
   see_31(value, seen);
 }
 
 void see_31([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_27.push_back(value);
+  seen.of.of_28.push_back(value);
   seen.ints.push_back(value);
 }
 
 void see_32([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_39.push_back(value);
+  seen.of.of_40.push_back(value);
   see_31(value, seen);
 }
 
 void see_33([[maybe_unused]] const slg_program::together::model::Cell& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_41.push_back(value);
+  seen.of.of_42.push_back(value);
   see_22(value.key, seen);
   see_34(value.char_, seen);
   see_16(value.after, seen);
@@ -830,7 +840,7 @@ void see_33([[maybe_unused]] const slg_program::together::model::Cell& value, [[
 }
 
 void see_34([[maybe_unused]] const rt::Text& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_42.push_back(value);
+  seen.of.of_43.push_back(value);
   see_15(value, seen);
 }
 
@@ -843,8 +853,11 @@ void steps_together_story_five_letters_by_three(program::Machine& ctx);
 void steps_together_story_one_types_backward(program::Machine& ctx);
 void steps_together_story_two_type_backward(program::Machine& ctx);
 void steps_together_story_five_letters_without_an_order(program::Machine& ctx);
+void steps_together_story_back_and_forward_again(program::Machine& ctx);
 rt::List<rt::Text> steps_together_story_nonsense_is_no_story(program::Machine& ctx, const rt::Text& tale);
 void steps_together_terminal_two_people_type_at_once(program::Machine& ctx);
+void steps_together_terminal_what_one_did_can_be_said_again(program::Machine& ctx);
+void steps_together_terminal_a_history_is_told_and_read(program::Machine& ctx);
 void steps_together_terminal_nobody_types_without_a_number(program::Machine& ctx);
 void steps_together_terminal_a_line_that_is_no_change_refuses_all(program::Machine& ctx);
 void steps_together_terminal_what_is_said_can_be_passed_on(program::Machine& ctx);
@@ -852,13 +865,15 @@ void steps_together_tests_page_joined_they_read_the_same(
     program::Machine& ctx, const rt::List<slg_program::together::tests::page::Stroke>& strokes);
 void steps_together_tests_page_cut_and_joined_again(program::Machine& ctx);
 void steps_together_tests_page_a_caret_moves_with_its_character(program::Machine& ctx);
+void steps_together_tests_page_a_caret_stands_in_the_text(program::Machine& ctx,
+                                                          const slg_program::together::room::Few& now, rt::Int at);
 void steps_together_tests_page_undo_is_ones_own(program::Machine& ctx);
 void steps_together_tests_page_what_is_erased_still_marks_its_place(program::Machine& ctx);
 void steps_together_wire_what_is_said_is_heard(program::Machine& ctx, const slg_program::together::model::Change& c);
 void steps_together_wire_a_change_is_one_line(program::Machine& ctx, const slg_program::together::model::Change& c);
 
 // wherever the caret is said to be, the text comes out as the box has it
-// test together.page.a_splice_gives_what_the_box_holds (together/page.slg:68)
+// test together.page.a_splice_gives_what_the_box_holds (together/page.slg:69)
 void steps_together_page_a_splice_gives_what_the_box_holds([[maybe_unused]] program::Machine& ctx, const rt::Text& was,
                                                            const rt::Text& now,
                                                            slg_program::together::shared::Count caret) {
@@ -923,7 +938,14 @@ void steps_together_story_five_letters_without_an_order([[maybe_unused]] program
   rt::check(rt::at(read, 0_i) == rt::at(read, 1_i));
 }
 
-// test together.story.nonsense_is_no_story (together/story.slg:114)
+// one's own step back and forward again, told with an empty line between
+// test together.story.back_and_forward_again (together/story.slg:114)
+void steps_together_story_back_and_forward_again([[maybe_unused]] program::Machine& ctx) {
+  rt::check(slg_program::together::story::play("1 edits 0 0 a\n1 undoes\n1 reads\n\n1 redoes\n1 reads"s) ==
+            rt::List<rt::Text>{""s, "a"s});
+}
+
+// test together.story.nonsense_is_no_story (together/story.slg:119)
 rt::List<rt::Text> steps_together_story_nonsense_is_no_story([[maybe_unused]] program::Machine& ctx,
                                                              const rt::Text& tale) {
   rt::test::argument("tale", tale);
@@ -945,7 +967,28 @@ void steps_together_terminal_two_people_type_at_once(program::Machine& ctx) {
                                  [&] { return "1.1 edit - - - milk\nmilkeggs\n1.2 undo 1\neggs\n"s; }));
 }
 
-// test together.terminal.nobody_types_without_a_number (together/terminal.slg:114)
+// whoever missed something is told all of it, and what this person did themselves is most of it
+// test together.terminal.what_one_did_can_be_said_again (together/terminal.slg:114)
+void steps_together_terminal_what_one_did_can_be_said_again(program::Machine& ctx) {
+  slg_program::together::terminal::open(ctx, 1_i);
+  slg_program::together::terminal::edit(ctx, 0_i, 0_i, "ab"s);
+  slg_program::together::terminal::undo(ctx);
+  slg_program::together::terminal::redo(ctx);
+  const auto told = ctx.use(ctx.out).text();
+  rt::check(told == "1.1 edit - - - ab\n1.2 undo 1\n1.3 redo 1\n"s);
+  slg_program::together::terminal::say(ctx);
+  slg_program::together::terminal::show_(ctx);
+  rt::test::step(
+      rt::test::gives([&] { return ctx.use(ctx.out).text(); }, [&] { return rt::concat({told, told, "ab\n"}); }));
+}
+
+// test together.terminal.a_history_is_told_and_read (together/terminal.slg:127)
+void steps_together_terminal_a_history_is_told_and_read(program::Machine& ctx) {
+  slg_program::together::terminal::play(ctx, "1 edits 0 0 milk\n2 hears 1\n2 edits 4 0 y\n2 reads"s);
+  rt::test::step(rt::test::gives([&] { return ctx.use(ctx.out).text(); }, [&] { return "milky\n"s; }));
+}
+
+// test together.terminal.nobody_types_without_a_number (together/terminal.slg:132)
 void steps_together_terminal_nobody_types_without_a_number(program::Machine& ctx) {
   rt::test::step(rt::test::refuses([&] { slg_program::together::terminal::edit(ctx, 0_i, 0_i, "a"s); },
                                    [&] { return rt::Failure{"NotOpen"}; }));
@@ -956,7 +999,7 @@ void steps_together_terminal_nobody_types_without_a_number(program::Machine& ctx
                                    [&] { return rt::Failure{"AlreadyOpen"}; }));
 }
 
-// test together.terminal.a_line_that_is_no_change_refuses_all (together/terminal.slg:121)
+// test together.terminal.a_line_that_is_no_change_refuses_all (together/terminal.slg:139)
 void steps_together_terminal_a_line_that_is_no_change_refuses_all(program::Machine& ctx) {
   slg_program::together::terminal::open(ctx, 1_i);
   rt::test::step(rt::test::refuses([&] { slg_program::together::terminal::hear(ctx, "2.1 edit - - - a\nhello"s); },
@@ -965,7 +1008,7 @@ void steps_together_terminal_a_line_that_is_no_change_refuses_all(program::Machi
   rt::test::step(rt::test::gives([&] { return ctx.use(ctx.out).text(); }, [&] { return "\n"s; }));
 }
 
-// test together.terminal.what_is_said_can_be_passed_on (together/terminal.slg:128)
+// test together.terminal.what_is_said_can_be_passed_on (together/terminal.slg:146)
 void steps_together_terminal_what_is_said_can_be_passed_on(program::Machine& ctx) {
   slg_program::together::terminal::open(ctx, 3_i);
   slg_program::together::terminal::hear(ctx, "1.2 edit 1.1.0 - - b\n2.1 edit - - - c\n"s);
@@ -1032,7 +1075,8 @@ void steps_together_tests_page_a_caret_moves_with_its_character(program::Machine
   slg_program::together::page::typed(ctx, 1_i, "bread"s, 5_i);
   slg_program::together::page::pointed(ctx, 2_i, 2_i);
   slg_program::together::page::typed(ctx, 1_i, "rye bread"s, 4_i);
-  rt::check(slg_program::together::page::caret_at(ctx, 2_i) == 6_i);
+  rt::check(slg_program::together::page::caret_at(ctx, 2_i) == 6_i &&
+            slg_program::together::page::caret_at(ctx, 1_i) == 4_i);
   slg_program::together::page::typed(ctx, 1_i, "rye "s, 4_i);
   rt::check(slg_program::together::page::caret_at(ctx, 2_i) == 4_i &&
             slg_program::together::page::caret_at(ctx, 1_i) == 4_i);
@@ -1041,7 +1085,27 @@ void steps_together_tests_page_a_caret_moves_with_its_character(program::Machine
             slg_program::together::page::caret_at(ctx, 2_i) == 6_i);
 }
 
-// test together.tests.page.undo_is_ones_own (together/tests/page.slg:55)
+// a caret goes where somebody points, up to the end of the text and no further
+// test together.tests.page.a_caret_stands_in_the_text (together/tests/page.slg:55)
+void steps_together_tests_page_a_caret_stands_in_the_text(program::Machine& ctx,
+                                                          const slg_program::together::room::Few& now, rt::Int at) {
+  rt::claim(slg_program::together::room::valid_few(now), "argument `now`");
+  rt::claim((at >= 0_i && at <= 3_i), "argument `at`");
+  rt::test::argument("now", now);
+  rt::test::argument("at", at);
+  if (now != ""s) {
+    slg_program::together::page::typed(ctx, 2_i, now, 0_i);
+  }
+  if (at <= rt::size(now)) {
+    slg_program::together::page::pointed(ctx, 1_i, at);
+    rt::check(slg_program::together::page::caret_at(ctx, 1_i) == at);
+  } else {
+    rt::test::step(rt::test::refuses([&] { slg_program::together::page::pointed(ctx, 1_i, at); },
+                                     [&] { return rt::Failure{"PastTheEnd"}; }));
+  }
+}
+
+// test together.tests.page.undo_is_ones_own (together/tests/page.slg:66)
 void steps_together_tests_page_undo_is_ones_own(program::Machine& ctx) {
   slg_program::together::page::typed(ctx, 1_i, "ab"s, 2_i);
   slg_program::together::page::typed(ctx, 2_i, "aXb"s, 2_i);
@@ -1056,7 +1120,7 @@ void steps_together_tests_page_undo_is_ones_own(program::Machine& ctx) {
   }) == rt::List<rt::Text>{"a"s, "X"s, "b"s});
 }
 
-// test together.tests.page.what_is_erased_still_marks_its_place (together/tests/page.slg:66)
+// test together.tests.page.what_is_erased_still_marks_its_place (together/tests/page.slg:77)
 void steps_together_tests_page_what_is_erased_still_marks_its_place(program::Machine& ctx) {
   slg_program::together::page::typed(ctx, 1_i, "abc"s, 3_i);
   slg_program::together::page::typed(ctx, 2_i, "ac"s, 1_i);
@@ -1068,7 +1132,7 @@ void steps_together_tests_page_what_is_erased_still_marks_its_place(program::Mac
 }
 
 // what one program writes another reads, whatever was typed
-// test together.wire.what_is_said_is_heard (together/wire.slg:135)
+// test together.wire.what_is_said_is_heard (together/wire.slg:139)
 void steps_together_wire_what_is_said_is_heard([[maybe_unused]] program::Machine& ctx,
                                                const slg_program::together::model::Change& c) {
   rt::claim(valid(c), "argument `c`");
@@ -1077,7 +1141,7 @@ void steps_together_wire_what_is_said_is_heard([[maybe_unused]] program::Machine
 }
 
 // one change is one line
-// test together.wire.a_change_is_one_line (together/wire.slg:140)
+// test together.wire.a_change_is_one_line (together/wire.slg:144)
 void steps_together_wire_a_change_is_one_line([[maybe_unused]] program::Machine& ctx,
                                               const slg_program::together::model::Change& c) {
   rt::claim(valid(c), "argument `c`");
@@ -1193,8 +1257,30 @@ void run(const rt::test::Config& config) {
   }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
     see_0(e.args.at(0).as<rt::Int>(), seen);
   }};
+  // seven changes are a whole history, whoever makes the last one and however: until then nobody is stopped, and a longer one makes every law dearer and shows nothing more
+  // law together.laws.a_history_ends (together/laws.slg:19)
+  suite.laws.push_back(
+      {.name = "together.laws.a_history_ends",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
+      return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
+        return (!s.reply.ok() && s.reply.failure().name == "Enough") == (rt::size(s.before.sent) >= 7_i) &&
+               !(!s.reply.ok() && s.reply.failure().name == "PastTheEnd");
+      });
+    }};
+  },
+       .traced = {program::rule::together_room_edit, program::rule::together_room_undo,
+                  program::rule::together_room_redo},
+       .start = {program::rule::together_room_edit, program::rule::together_room_undo,
+                 program::rule::together_room_redo, program::rule::together_room_bring,
+                 program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .whole_decides = true,
+       .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
+       .has_params = false,
+       .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // a change has the next number of whoever made it, and speaks of what had been typed by then
-  // law together.laws.a_change_follows_what_it_speaks_of (together/laws.slg:19)
+  // law together.laws.a_change_follows_what_it_speaks_of (together/laws.slg:24)
   suite.laws.push_back(
       {.name = "together.laws.a_change_follows_what_it_speaks_of",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
@@ -1216,11 +1302,36 @@ void run(const rt::test::Config& config) {
                  program::rule::together_room_redo, program::rule::together_room_bring,
                  program::rule::together_room_bring_again, program::rule::together_room_bring_all},
        .whole_decides = true,
-       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
+       .has_params = false,
+       .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
+  // what a person did is in their own text at once: nobody waits for the network to bring them what they typed themselves
+  // law together.laws.everybody_has_their_own (together/laws.slg:46)
+  suite.laws.push_back(
+      {.name = "together.laws.everybody_has_their_own",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
+      return rt::all(t.states, [&](const program::World& w) {
+        return rt::all(w.sent, [&](const slg_program::together::model::Change& c) {
+          return rt::contains(w.desks, c.name.by) &&
+                 slg_program::together::shared::has(rt::at(w.desks, c.name.by).text.heard, c.name);
+        });
+      });
+    }};
+  },
+       .traced = {program::rule::together_room_edit, program::rule::together_room_undo,
+                  program::rule::together_room_redo, program::rule::together_room_bring,
+                  program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .start = {program::rule::together_room_edit, program::rule::together_room_undo,
+                 program::rule::together_room_redo, program::rule::together_room_bring,
+                 program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .whole_decides = true,
+       .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // everybody sits on their own seat; the steps back that are left are their edits that hold, the last one first; and forward are those they undid since
-  // law together.laws.a_desk_is_what_its_person_did (together/laws.slg:41)
+  // law together.laws.a_desk_is_what_its_person_did (together/laws.slg:51)
   suite.laws.push_back(
       {.name = "together.laws.a_desk_is_what_its_person_did",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
@@ -1254,11 +1365,11 @@ void run(const rt::test::Config& config) {
                  program::rule::together_room_redo, program::rule::together_room_bring,
                  program::rule::together_room_bring_again, program::rule::together_room_bring_all},
        .whole_decides = true,
-       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // every character is there once, as the change that typed it says, with everybody who erased it; and nothing else is
-  // law together.laws.a_text_holds_what_its_changes_say (together/laws.slg:53)
+  // law together.laws.a_text_holds_what_its_changes_say (together/laws.slg:63)
   suite.laws.push_back(
       {.name = "together.laws.a_text_holds_what_its_changes_say",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
@@ -1293,11 +1404,11 @@ void run(const rt::test::Config& config) {
                  program::rule::together_room_redo, program::rule::together_room_bring,
                  program::rule::together_room_bring_again, program::rule::together_room_bring_all},
        .whole_decides = true,
-       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // nobody decides, and still they agree: who has heard the same changes reads the same text, whatever order they came in, late and twice
-  // law together.laws.same_changes_same_text (together/laws.slg:113)
+  // law together.laws.same_changes_same_text (together/laws.slg:123)
   suite.laws.push_back(
       {.name = "together.laws.same_changes_same_text",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
@@ -1320,11 +1431,11 @@ void run(const rt::test::Config& config) {
                  program::rule::together_room_redo, program::rule::together_room_bring,
                  program::rule::together_room_bring_again, program::rule::together_room_bring_all},
        .whole_decides = true,
-       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // two characters stand in the same order for everybody who has both, whatever else they have
-  // law together.laws.one_order_for_all (together/laws.slg:119)
+  // law together.laws.one_order_for_all (together/laws.slg:129)
   suite.laws.push_back(
       {.name = "together.laws.one_order_for_all",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
@@ -1347,11 +1458,11 @@ void run(const rt::test::Config& config) {
                  program::rule::together_room_redo, program::rule::together_room_bring,
                  program::rule::together_room_bring_again, program::rule::together_room_bring_all},
        .whole_decides = true,
-       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // a message that comes twice changes nothing
-  // law together.laws.twice_is_once (together/laws.slg:129)
+  // law together.laws.twice_is_once (together/laws.slg:139)
   suite.laws.push_back(
       {.name = "together.laws.twice_is_once",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
@@ -1365,11 +1476,11 @@ void run(const rt::test::Config& config) {
                  program::rule::together_room_redo, program::rule::together_room_bring,
                  program::rule::together_room_bring_again, program::rule::together_room_bring_all},
        .whole_decides = true,
-       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // what the network brings is taken: none of it is refused, and none forgotten
-  // law together.laws.what_comes_is_kept (together/laws.slg:133)
+  // law together.laws.what_comes_is_kept (together/laws.slg:143)
   suite.laws.push_back(
       {.name = "together.laws.what_comes_is_kept",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
@@ -1391,11 +1502,38 @@ void run(const rt::test::Config& config) {
                  program::rule::together_room_redo, program::rule::together_room_bring,
                  program::rule::together_room_bring_again, program::rule::together_room_bring_all},
        .whole_decides = true,
-       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
+       .has_params = false,
+       .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
+  // a network brings what somebody sent and nothing else: it has nothing to bring exactly when nothing is on its way, and nothing to bring again when nothing came
+  // law together.laws.nothing_comes_from_nothing (together/laws.slg:152)
+  suite.laws.push_back(
+      {.name = "together.laws.nothing_comes_from_nothing",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
+      return rt::all(t.steps, [&](const rt::Step<program::World>& s) -> bool {
+        const auto on_its_way = slg_program::together::laws::still_coming(
+            s.before.sent, s.before.desks,
+            s.event.arg<rt::Int>(
+                "to", {{program::rule::together_room_bring, 0}, {program::rule::together_room_bring_again, 0}}));
+        return (!s.reply.ok() && s.reply.failure().name == "NothingComes") ==
+                   (s.event.rule == program::rule::together_room_bring && on_its_way == 0_i) &&
+               (!s.reply.ok() && s.reply.failure().name == "NothingCame") ==
+                   (s.event.rule == program::rule::together_room_bring_again && on_its_way == rt::size(s.before.sent));
+      });
+    }};
+  },
+       .traced = {program::rule::together_room_bring, program::rule::together_room_bring_again},
+       .start = {program::rule::together_room_edit, program::rule::together_room_undo,
+                 program::rule::together_room_redo, program::rule::together_room_bring,
+                 program::rule::together_room_bring_again, program::rule::together_room_bring_all},
+       .whole_decides = true,
+       .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // who has been told everything has it all in: nothing waits for what will never come
-  // law together.laws.nothing_waits_for_ever (together/laws.slg:145)
+  // law together.laws.nothing_waits_for_ever (together/laws.slg:164)
   suite.laws.push_back(
       {.name = "together.laws.nothing_waits_for_ever",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
@@ -1415,11 +1553,11 @@ void run(const rt::test::Config& config) {
                  program::rule::together_room_redo, program::rule::together_room_bring,
                  program::rule::together_room_bring_again, program::rule::together_room_bring_all},
        .whole_decides = true,
-       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // what a person does, they see: so many characters go, those come in their place, and nothing else moves
-  // law together.laws.an_edit_does_what_it_says (together/laws.slg:155)
+  // law together.laws.an_edit_does_what_it_says (together/laws.slg:174)
   suite.laws.push_back(
       {.name = "together.laws.an_edit_does_what_it_says",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
@@ -1446,11 +1584,11 @@ void run(const rt::test::Config& config) {
                  program::rule::together_room_redo, program::rule::together_room_bring,
                  program::rule::together_room_bring_again, program::rule::together_room_bring_all},
        .whole_decides = true,
-       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // nothing typed is lost unless somebody erased it: what a person reads is what was typed by the edits that hold, less what those erased
-  // law together.laws.nothing_typed_is_lost (together/laws.slg:166)
+  // law together.laws.nothing_typed_is_lost (together/laws.slg:185)
   suite.laws.push_back(
       {.name = "together.laws.nothing_typed_is_lost",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
@@ -1486,11 +1624,11 @@ void run(const rt::test::Config& config) {
                  program::rule::together_room_redo, program::rule::together_room_bring,
                  program::rule::together_room_bring_again, program::rule::together_room_bring_all},
        .whole_decides = true,
-       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // undo takes back one's own last edit and nothing else: what others typed is still read, and comes back only where nobody else erased it too
-  // law together.laws.undo_leaves_the_others_alone (together/laws.slg:178)
+  // law together.laws.undo_leaves_the_others_alone (together/laws.slg:197)
   suite.laws.push_back(
       {.name = "together.laws.undo_leaves_the_others_alone",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
@@ -1522,11 +1660,11 @@ void run(const rt::test::Config& config) {
                  program::rule::together_room_redo, program::rule::together_room_bring,
                  program::rule::together_room_bring_again, program::rule::together_room_bring_all},
        .whole_decides = true,
-       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // typing onward: what was typed behind a character stands right behind it; only what others typed there too may be between
-  // law together.laws.typed_onward_stays_together (together/laws.slg:193)
+  // law together.laws.typed_onward_stays_together (together/laws.slg:212)
   suite.laws.push_back(
       {.name = "together.laws.typed_onward_stays_together",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
@@ -1546,11 +1684,11 @@ void run(const rt::test::Config& config) {
                  program::rule::together_room_redo, program::rule::together_room_bring,
                  program::rule::together_room_bring_again, program::rule::together_room_bring_all},
        .whole_decides = true,
-       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // typing backward, each piece in front of the last: the same, but where typing onward says otherwise
-  // law together.laws.typed_backward_stays_together (together/laws.slg:201)
+  // law together.laws.typed_backward_stays_together (together/laws.slg:220)
   suite.laws.push_back(
       {.name = "together.laws.typed_backward_stays_together",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
@@ -1570,11 +1708,11 @@ void run(const rt::test::Config& config) {
                  program::rule::together_room_redo, program::rule::together_room_bring,
                  program::rule::together_room_bring_again, program::rule::together_room_bring_all},
        .whole_decides = true,
-       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
   // two characters typed at the very same place: somebody has to be first, and it is the lower number
-  // law together.laws.a_tie_goes_to_the_lower_number (together/laws.slg:233)
+  // law together.laws.a_tie_goes_to_the_lower_number (together/laws.slg:252)
   suite.laws.push_back(
       {.name = "together.laws.a_tie_goes_to_the_lower_number",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
@@ -1599,7 +1737,7 @@ void run(const rt::test::Config& config) {
                  program::rule::together_room_redo, program::rule::together_room_bring,
                  program::rule::together_room_bring_again, program::rule::together_room_bring_all},
        .whole_decides = true,
-       .starts_under = {0, 1, 2, 3, 4, 7, 9, 11, 12, 13},
+       .starts_under = {1, 2, 3, 4, 5, 6, 10, 12, 14, 15, 16},
        .has_params = false,
        .mentions = Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i, 7_i, 9_i}, {}}}});
 
@@ -1641,6 +1779,9 @@ void run(const rt::test::Config& config) {
   suite.law(11);
   suite.law(12);
   suite.law(13);
+  suite.law(14);
+  suite.law(15);
+  suite.law(16);
   suite.case_fn("together.page.alike case[0]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "milk"s;
     const auto arg_1 = "mild"s;
@@ -1701,6 +1842,14 @@ void run(const rt::test::Config& config) {
     });
   });
   suite.case_fn("together.page.splice case[3]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "aa"s;
+    const auto arg_1 = "aaa"s;
+    const auto arg_2 = 3_i;
+    return rt::test::gives([&] { return slg_program::together::page::splice(arg_0, arg_1, arg_2); }, [&] {
+      return rt::checked(slg_program::together::page::Splice{.at = 2_i, .cut = 0_i, .add = "a"s});
+    });
+  });
+  suite.case_fn("together.page.splice case[4]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "aaa"s;
     const auto arg_1 = "aa"s;
     const auto arg_2 = 1_i;
@@ -1708,7 +1857,7 @@ void run(const rt::test::Config& config) {
       return rt::checked(slg_program::together::page::Splice{.at = 1_i, .cut = 1_i, .add = ""s});
     });
   });
-  suite.case_fn("together.page.splice case[4]", []([[maybe_unused]] Machine& ctx) {
+  suite.case_fn("together.page.splice case[5]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "two eggs"s;
     const auto arg_1 = "ten eggs"s;
     const auto arg_2 = 3_i;
@@ -1716,7 +1865,7 @@ void run(const rt::test::Config& config) {
       return rt::checked(slg_program::together::page::Splice{.at = 1_i, .cut = 2_i, .add = "en"s});
     });
   });
-  suite.case_fn("together.page.splice case[5]", []([[maybe_unused]] Machine& ctx) {
+  suite.case_fn("together.page.splice case[6]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "same"s;
     const auto arg_1 = "same"s;
     const auto arg_2 = 2_i;
@@ -1739,6 +1888,7 @@ void run(const rt::test::Config& config) {
   suite.test("together.story.one_types_backward", 4, {}, steps_together_story_one_types_backward);
   suite.test("together.story.two_type_backward", 5, {}, steps_together_story_two_type_backward);
   suite.test("together.story.five_letters_without_an_order", 6, {}, steps_together_story_five_letters_without_an_order);
+  suite.test("together.story.back_and_forward_again", 7, {}, steps_together_story_back_and_forward_again);
   suite.case_test("together.story.nonsense_is_no_story case[0]", {}, []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "1 sings"s;
     return rt::test::gives([&]() -> rt::List<rt::Text> {
@@ -1752,29 +1902,45 @@ void run(const rt::test::Config& config) {
     }, [&] { return rt::List<rt::Text>{}; });
   });
   suite.case_test("together.story.nonsense_is_no_story case[2]", {}, []([[maybe_unused]] Machine& ctx) {
-    const auto arg_0 = "1 edits 1 0 a"s;
+    const auto arg_0 = "0 edits 0 0 a\n0 reads"s;
     return rt::test::gives([&]() -> rt::List<rt::Text> {
       return steps_together_story_nonsense_is_no_story(ctx, arg_0);
     }, [&] { return rt::List<rt::Text>{}; });
   });
   suite.case_test("together.story.nonsense_is_no_story case[3]", {}, []([[maybe_unused]] Machine& ctx) {
-    const auto arg_0 = "2 reads"s;
+    const auto arg_0 = "1 edits 0 0 a\n1 hears 0\n1 reads"s;
     return rt::test::gives([&]() -> rt::List<rt::Text> {
       return steps_together_story_nonsense_is_no_story(ctx, arg_0);
     }, [&] { return rt::List<rt::Text>{}; });
   });
   suite.case_test("together.story.nonsense_is_no_story case[4]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "1 edits 1 0 a"s;
+    return rt::test::gives([&]() -> rt::List<rt::Text> {
+      return steps_together_story_nonsense_is_no_story(ctx, arg_0);
+    }, [&] { return rt::List<rt::Text>{}; });
+  });
+  suite.case_test("together.story.nonsense_is_no_story case[5]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "2 reads"s;
+    return rt::test::gives([&]() -> rt::List<rt::Text> {
+      return steps_together_story_nonsense_is_no_story(ctx, arg_0);
+    }, [&] { return rt::List<rt::Text>{}; });
+  });
+  suite.case_test("together.story.nonsense_is_no_story case[6]", {}, []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "1 edits 0 0 a\n1 reads"s;
     return rt::test::gives([&]() -> rt::List<rt::Text> {
       return steps_together_story_nonsense_is_no_story(ctx, arg_0);
     }, [&] { return rt::List<rt::Text>{"a"s}; });
   });
-  suite.test("together.terminal.two_people_type_at_once", 8, {}, steps_together_terminal_two_people_type_at_once);
-  suite.test("together.terminal.nobody_types_without_a_number", 9, {},
+  suite.test("together.terminal.two_people_type_at_once", 9, {}, steps_together_terminal_two_people_type_at_once);
+  suite.test("together.terminal.what_one_did_can_be_said_again", 10, {},
+             steps_together_terminal_what_one_did_can_be_said_again);
+  suite.test("together.terminal.a_history_is_told_and_read", 11, {},
+             steps_together_terminal_a_history_is_told_and_read);
+  suite.test("together.terminal.nobody_types_without_a_number", 12, {},
              steps_together_terminal_nobody_types_without_a_number);
-  suite.test("together.terminal.a_line_that_is_no_change_refuses_all", 10, {},
+  suite.test("together.terminal.a_line_that_is_no_change_refuses_all", 13, {},
              steps_together_terminal_a_line_that_is_no_change_refuses_all);
-  suite.test("together.terminal.what_is_said_can_be_passed_on", 11, {},
+  suite.test("together.terminal.what_is_said_can_be_passed_on", 14, {},
              steps_together_terminal_what_is_said_can_be_passed_on);
   suite.property("together.tests.page.joined_they_read_the_same", "together.tests.page.joined_they_read_the_same", {},
                  Mentions{{{-1_i, 0_i, 1_i, 2_i, 5_i},
@@ -1786,11 +1952,19 @@ void run(const rt::test::Config& config) {
       steps_together_tests_page_joined_they_read_the_same(ctx, arg_0);
     };
   });
-  suite.test("together.tests.page.cut_and_joined_again", 13, {}, steps_together_tests_page_cut_and_joined_again);
-  suite.test("together.tests.page.a_caret_moves_with_its_character", 14, {},
+  suite.test("together.tests.page.cut_and_joined_again", 16, {}, steps_together_tests_page_cut_and_joined_again);
+  suite.test("together.tests.page.a_caret_moves_with_its_character", 17, {},
              steps_together_tests_page_a_caret_moves_with_its_character);
-  suite.test("together.tests.page.undo_is_ones_own", 15, {}, steps_together_tests_page_undo_is_ones_own);
-  suite.test("together.tests.page.what_is_erased_still_marks_its_place", 16, {},
+  suite.property("together.tests.page.a_caret_stands_in_the_text", "together.tests.page.a_caret_stands_in_the_text", {},
+                 Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i}, {}}}, []([[maybe_unused]] Gen g) -> Suite::Steps {
+    const auto arg_0 = draw_3(g);
+    const auto arg_1 = draw_11(g);
+    return [=](Machine& ctx) {
+      steps_together_tests_page_a_caret_stands_in_the_text(ctx, arg_0, arg_1);
+    };
+  });
+  suite.test("together.tests.page.undo_is_ones_own", 19, {}, steps_together_tests_page_undo_is_ones_own);
+  suite.test("together.tests.page.what_is_erased_still_marks_its_place", 20, {},
              steps_together_tests_page_what_is_erased_still_marks_its_place);
   suite.case_fn("together.wire.on_one_line case[0]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "a b"s;
@@ -1963,13 +2137,33 @@ void run(const rt::test::Config& config) {
     return rt::test::refuses([&] { slg_program::together::wire::heard(arg_0); },
                              [&] { return rt::Failure{"NotAChange"}; });
   });
+  suite.case_fn("together.wire.heard case[10]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "0.1 undo 1"s;
+    return rt::test::refuses([&] { slg_program::together::wire::heard(arg_0); },
+                             [&] { return rt::Failure{"NotAChange"}; });
+  });
+  suite.case_fn("together.wire.heard case[11]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "1.0 undo 1"s;
+    return rt::test::refuses([&] { slg_program::together::wire::heard(arg_0); },
+                             [&] { return rt::Failure{"NotAChange"}; });
+  });
+  suite.case_fn("together.wire.heard case[12]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "1.1 undo 0"s;
+    return rt::test::refuses([&] { slg_program::together::wire::heard(arg_0); },
+                             [&] { return rt::Failure{"NotAChange"}; });
+  });
+  suite.case_fn("together.wire.heard case[13]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "1.1 redo 0"s;
+    return rt::test::refuses([&] { slg_program::together::wire::heard(arg_0); },
+                             [&] { return rt::Failure{"NotAChange"}; });
+  });
   suite.property("together.wire.what_is_said_is_heard", "together.wire.what_is_said_is_heard", {},
                  Mentions{{{0_i, 1_i, 2_i, 3_i, 10_i},
                            {"\n"s, "\r"s, " "s,    " edit "s, " redo "s, " undo "s, ","s,    "-"s,   "."s,
                             "0"s,  "1"s,  "2"s,    "3"s,      "4"s,      "5"s,      "6"s,    "7"s,   "8"s,
                             "9"s,  "\\"s, "\\\\"s, "\\n"s,    "\\r"s,    "edit"s,   "redo"s, "undo"s}}},
                  []([[maybe_unused]] Gen g) -> Suite::Steps {
-    const auto arg_0 = draw_11(g);
+    const auto arg_0 = draw_12(g);
     return [=](Machine& ctx) {
       steps_together_wire_what_is_said_is_heard(ctx, arg_0);
     };
@@ -1979,7 +2173,7 @@ void run(const rt::test::Config& config) {
                            {"\n"s, "\r"s, " "s, " edit "s, " redo "s, " undo "s, ","s, "-"s, "."s, "\\"s, "\\\\"s,
                             "\\n"s, "\\r"s}}},
                  []([[maybe_unused]] Gen g) -> Suite::Steps {
-    const auto arg_0 = draw_11(g);
+    const auto arg_0 = draw_12(g);
     return [=](Machine& ctx) {
       steps_together_wire_a_change_is_one_line(ctx, arg_0);
     };

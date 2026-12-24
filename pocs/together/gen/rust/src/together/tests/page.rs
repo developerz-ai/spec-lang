@@ -139,7 +139,10 @@ pub fn a_caret_moves_with_its_character(m: &mut Machine) -> R<()> {
     crate::together::page::typed(m, 1, "bread", 5)?;
     crate::together::page::pointed(m, 2, 2)?;
     crate::together::page::typed(m, 1, "rye bread", 4)?;
-    rt::assert(crate::together::page::caret_at(m, 2)? == 6)?;
+    rt::assert(
+        crate::together::page::caret_at(m, 2)? == 6
+            && crate::together::page::caret_at(m, 1)? == 4,
+    )?;
     crate::together::page::typed(m, 1, "rye ", 4)?;
     rt::assert(
         crate::together::page::caret_at(m, 2)? == 4
@@ -153,7 +156,34 @@ pub fn a_caret_moves_with_its_character(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `together.tests.page.undo_is_ones_own`, `together/tests/page.slg:55`.
+/// a caret goes where somebody points, up to the end of the text and no further
+///
+/// Test `together.tests.page.a_caret_stands_in_the_text`, `together/tests/page.slg:55`.
+pub fn a_caret_stands_in_the_text(m: &mut Machine, now: String, at: Int) -> R<()> {
+    rt::claim(
+        crate::conform::few(&now)?,
+        "argument `now` of together.tests.page.a_caret_stands_in_the_text",
+    )?;
+    rt::claim(
+        crate::conform::range_0_3(&at)?,
+        "argument `at` of together.tests.page.a_caret_stands_in_the_text",
+    )?;
+    rt::digest::value("now", &now);
+    rt::digest::value("at", &at);
+    if !now.is_empty() {
+        crate::together::page::typed(m, 2, &now, 0)?;
+    }
+    if at <= rt::text::size(&now) {
+        crate::together::page::pointed(m, 1, at)?;
+        rt::assert(crate::together::page::caret_at(m, 1)? == at)?;
+    } else {
+        let tmp1 = rt::settle(crate::together::page::pointed(m, 1, at))?;
+        rt::expect_fail(tmp1, "PastTheEnd", vec![])?;
+    }
+    Ok(())
+}
+
+/// Test `together.tests.page.undo_is_ones_own`, `together/tests/page.slg:66`.
 pub fn undo_is_ones_own(m: &mut Machine) -> R<()> {
     crate::together::page::typed(m, 1, "ab", 2)?;
     crate::together::page::typed(m, 2, "aXb", 2)?;
@@ -175,7 +205,7 @@ pub fn undo_is_ones_own(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `together.tests.page.what_is_erased_still_marks_its_place`, `together/tests/page.slg:66`.
+/// Test `together.tests.page.what_is_erased_still_marks_its_place`, `together/tests/page.slg:77`.
 pub fn what_is_erased_still_marks_its_place(m: &mut Machine) -> R<()> {
     crate::together::page::typed(m, 1, "abc", 3)?;
     crate::together::page::typed(m, 2, "ac", 1)?;

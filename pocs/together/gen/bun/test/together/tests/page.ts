@@ -53,7 +53,7 @@ export function aCaretMovesWithItsCharacter(w: World): null {
   page.typed(w, 1n, "bread", 5n);
   page.pointed(w, 2n, 2n);
   page.typed(w, 1n, "rye bread", 4n);
-  check.assert(page.caretAt(w, 2n) === 6n);
+  check.assert(page.caretAt(w, 2n) === 6n && page.caretAt(w, 1n) === 4n);
   page.typed(w, 1n, "rye ", 4n);
   check.assert(page.caretAt(w, 2n) === 4n && page.caretAt(w, 1n) === 4n);
   page.undo(w, 1n);
@@ -61,7 +61,21 @@ export function aCaretMovesWithItsCharacter(w: World): null {
   return null;
 }
 
-/** test undo_is_ones_own (together/tests/page.slg:55) */
+/** test a_caret_stands_in_the_text (together/tests/page.slg:55): a caret goes where somebody points, up to the end of the text and no further */
+export function aCaretStandsInTheText(w: World, now: string, at: bigint): null {
+  if (now !== "") {
+    page.typed(w, 2n, now, 0n);
+  }
+  if (at <= rt.textSize(now)) {
+    page.pointed(w, 1n, at);
+    check.assert(page.caretAt(w, 1n) === at);
+  } else {
+    check.fails(rt.unit, () => page.pointed(w, 1n, at), "PastTheEnd");
+  }
+  return null;
+}
+
+/** test undo_is_ones_own (together/tests/page.slg:66) */
 export function undoIsOnesOwn(w: World): null {
   page.typed(w, 1n, "ab", 2n);
   page.typed(w, 2n, "aXb", 2n);
@@ -79,7 +93,7 @@ export function undoIsOnesOwn(w: World): null {
   return null;
 }
 
-/** test what_is_erased_still_marks_its_place (together/tests/page.slg:66) */
+/** test what_is_erased_still_marks_its_place (together/tests/page.slg:77) */
 export function whatIsErasedStillMarksItsPlace(w: World): null {
   page.typed(w, 1n, "abc", 3n);
   page.typed(w, 2n, "ac", 1n);

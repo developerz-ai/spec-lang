@@ -205,7 +205,32 @@ pub fn two_people_type_at_once(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `together.terminal.nobody_types_without_a_number`, `together/terminal.slg:114`.
+/// whoever missed something is told all of it, and what this person did themselves is most of it
+///
+/// Test `together.terminal.what_one_did_can_be_said_again`, `together/terminal.slg:114`.
+pub fn what_one_did_can_be_said_again(m: &mut Machine) -> R<()> {
+    open(m, 1)?;
+    edit(m, 0, 0, "ab")?;
+    undo(m)?;
+    redo(m)?;
+    let told: String = crate::machine::out_text(m)?;
+    rt::assert(told == "1.1 edit - - - ab\n1.2 undo 1\n1.3 redo 1\n")?;
+    say(m)?;
+    show(m)?;
+    let tmp1 = rt::settle(crate::machine::out_text(m))?;
+    rt::expect_value(tmp1, format!("{}{}ab\n", told, told))?;
+    Ok(())
+}
+
+/// Test `together.terminal.a_history_is_told_and_read`, `together/terminal.slg:127`.
+pub fn a_history_is_told_and_read(m: &mut Machine) -> R<()> {
+    play(m, "1 edits 0 0 milk\n2 hears 1\n2 edits 4 0 y\n2 reads")?;
+    let tmp1 = rt::settle(crate::machine::out_text(m))?;
+    rt::expect_value(tmp1, String::from("milky\n"))?;
+    Ok(())
+}
+
+/// Test `together.terminal.nobody_types_without_a_number`, `together/terminal.slg:132`.
 pub fn nobody_types_without_a_number(m: &mut Machine) -> R<()> {
     let tmp1 = rt::settle(edit(m, 0, 0, "a"))?;
     rt::expect_fail(tmp1, "NotOpen", vec![])?;
@@ -217,7 +242,7 @@ pub fn nobody_types_without_a_number(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `together.terminal.a_line_that_is_no_change_refuses_all`, `together/terminal.slg:121`.
+/// Test `together.terminal.a_line_that_is_no_change_refuses_all`, `together/terminal.slg:139`.
 pub fn a_line_that_is_no_change_refuses_all(m: &mut Machine) -> R<()> {
     open(m, 1)?;
     let tmp1 = rt::settle(hear(m, "2.1 edit - - - a\nhello"))?;
@@ -228,7 +253,7 @@ pub fn a_line_that_is_no_change_refuses_all(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `together.terminal.what_is_said_can_be_passed_on`, `together/terminal.slg:128`.
+/// Test `together.terminal.what_is_said_can_be_passed_on`, `together/terminal.slg:146`.
 pub fn what_is_said_can_be_passed_on(m: &mut Machine) -> R<()> {
     open(m, 3)?;
     hear(m, "1.2 edit 1.1.0 - - b\n2.1 edit - - - c\n")?;

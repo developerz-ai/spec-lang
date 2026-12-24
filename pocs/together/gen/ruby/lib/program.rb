@@ -838,6 +838,36 @@ PROGRAM = Spec::Program.new do |p|
     why: "a line that is no change, or one that `say` would have written differently, is refused whole"
   )
   p.law(
+    "together.laws.a_history_ends",
+    [p.param("t", -> { Spec::Type::TRACE })],
+    ->(t) { Together::Laws.a_history_ends(t) },
+    trace: 0,
+    traced: %w[together.room.edit together.room.undo together.room.redo],
+    start: %w[
+      together.room.edit
+      together.room.undo
+      together.room.redo
+      together.room.bring
+      together.room.bring_again
+      together.room.bring_all
+    ],
+    whole_decides: true,
+    starts_under: %w[
+      together.laws.a_change_follows_what_it_speaks_of
+      together.laws.everybody_has_their_own
+      together.laws.a_desk_is_what_its_person_did
+      together.laws.a_text_holds_what_its_changes_say
+      together.laws.same_changes_same_text
+      together.laws.one_order_for_all
+      together.laws.nothing_waits_for_ever
+      together.laws.nothing_typed_is_lost
+      together.laws.typed_onward_stays_together
+      together.laws.typed_backward_stays_together
+      together.laws.a_tie_goes_to_the_lower_number
+    ],
+    binds_stored: false
+  )
+  p.law(
     "together.laws.a_change_follows_what_it_speaks_of",
     [p.param("t", -> { Spec::Type::TRACE })],
     ->(t) { Together::Laws.a_change_follows_what_it_speaks_of(t) },
@@ -854,6 +884,44 @@ PROGRAM = Spec::Program.new do |p|
     whole_decides: true,
     starts_under: %w[
       together.laws.a_change_follows_what_it_speaks_of
+      together.laws.everybody_has_their_own
+      together.laws.a_desk_is_what_its_person_did
+      together.laws.a_text_holds_what_its_changes_say
+      together.laws.same_changes_same_text
+      together.laws.one_order_for_all
+      together.laws.nothing_waits_for_ever
+      together.laws.nothing_typed_is_lost
+      together.laws.typed_onward_stays_together
+      together.laws.typed_backward_stays_together
+      together.laws.a_tie_goes_to_the_lower_number
+    ],
+    binds_stored: true
+  )
+  p.law(
+    "together.laws.everybody_has_their_own",
+    [p.param("t", -> { Spec::Type::TRACE })],
+    ->(t) { Together::Laws.everybody_has_their_own(t) },
+    trace: 0,
+    traced: %w[
+      together.room.edit
+      together.room.undo
+      together.room.redo
+      together.room.bring
+      together.room.bring_again
+      together.room.bring_all
+    ],
+    start: %w[
+      together.room.edit
+      together.room.undo
+      together.room.redo
+      together.room.bring
+      together.room.bring_again
+      together.room.bring_all
+    ],
+    whole_decides: true,
+    starts_under: %w[
+      together.laws.a_change_follows_what_it_speaks_of
+      together.laws.everybody_has_their_own
       together.laws.a_desk_is_what_its_person_did
       together.laws.a_text_holds_what_its_changes_say
       together.laws.same_changes_same_text
@@ -890,6 +958,7 @@ PROGRAM = Spec::Program.new do |p|
     whole_decides: true,
     starts_under: %w[
       together.laws.a_change_follows_what_it_speaks_of
+      together.laws.everybody_has_their_own
       together.laws.a_desk_is_what_its_person_did
       together.laws.a_text_holds_what_its_changes_say
       together.laws.same_changes_same_text
@@ -926,6 +995,7 @@ PROGRAM = Spec::Program.new do |p|
     whole_decides: true,
     starts_under: %w[
       together.laws.a_change_follows_what_it_speaks_of
+      together.laws.everybody_has_their_own
       together.laws.a_desk_is_what_its_person_did
       together.laws.a_text_holds_what_its_changes_say
       together.laws.same_changes_same_text
@@ -962,6 +1032,7 @@ PROGRAM = Spec::Program.new do |p|
     whole_decides: true,
     starts_under: %w[
       together.laws.a_change_follows_what_it_speaks_of
+      together.laws.everybody_has_their_own
       together.laws.a_desk_is_what_its_person_did
       together.laws.a_text_holds_what_its_changes_say
       together.laws.same_changes_same_text
@@ -998,6 +1069,7 @@ PROGRAM = Spec::Program.new do |p|
     whole_decides: true,
     starts_under: %w[
       together.laws.a_change_follows_what_it_speaks_of
+      together.laws.everybody_has_their_own
       together.laws.a_desk_is_what_its_person_did
       together.laws.a_text_holds_what_its_changes_say
       together.laws.same_changes_same_text
@@ -1027,6 +1099,7 @@ PROGRAM = Spec::Program.new do |p|
     whole_decides: true,
     starts_under: %w[
       together.laws.a_change_follows_what_it_speaks_of
+      together.laws.everybody_has_their_own
       together.laws.a_desk_is_what_its_person_did
       together.laws.a_text_holds_what_its_changes_say
       together.laws.same_changes_same_text
@@ -1056,6 +1129,37 @@ PROGRAM = Spec::Program.new do |p|
     whole_decides: true,
     starts_under: %w[
       together.laws.a_change_follows_what_it_speaks_of
+      together.laws.everybody_has_their_own
+      together.laws.a_desk_is_what_its_person_did
+      together.laws.a_text_holds_what_its_changes_say
+      together.laws.same_changes_same_text
+      together.laws.one_order_for_all
+      together.laws.nothing_waits_for_ever
+      together.laws.nothing_typed_is_lost
+      together.laws.typed_onward_stays_together
+      together.laws.typed_backward_stays_together
+      together.laws.a_tie_goes_to_the_lower_number
+    ],
+    binds_stored: false
+  )
+  p.law(
+    "together.laws.nothing_comes_from_nothing",
+    [p.param("t", -> { Spec::Type::TRACE })],
+    ->(t) { Together::Laws.nothing_comes_from_nothing(t) },
+    trace: 0,
+    traced: %w[together.room.bring together.room.bring_again],
+    start: %w[
+      together.room.edit
+      together.room.undo
+      together.room.redo
+      together.room.bring
+      together.room.bring_again
+      together.room.bring_all
+    ],
+    whole_decides: true,
+    starts_under: %w[
+      together.laws.a_change_follows_what_it_speaks_of
+      together.laws.everybody_has_their_own
       together.laws.a_desk_is_what_its_person_did
       together.laws.a_text_holds_what_its_changes_say
       together.laws.same_changes_same_text
@@ -1092,6 +1196,7 @@ PROGRAM = Spec::Program.new do |p|
     whole_decides: true,
     starts_under: %w[
       together.laws.a_change_follows_what_it_speaks_of
+      together.laws.everybody_has_their_own
       together.laws.a_desk_is_what_its_person_did
       together.laws.a_text_holds_what_its_changes_say
       together.laws.same_changes_same_text
@@ -1121,6 +1226,7 @@ PROGRAM = Spec::Program.new do |p|
     whole_decides: true,
     starts_under: %w[
       together.laws.a_change_follows_what_it_speaks_of
+      together.laws.everybody_has_their_own
       together.laws.a_desk_is_what_its_person_did
       together.laws.a_text_holds_what_its_changes_say
       together.laws.same_changes_same_text
@@ -1157,6 +1263,7 @@ PROGRAM = Spec::Program.new do |p|
     whole_decides: true,
     starts_under: %w[
       together.laws.a_change_follows_what_it_speaks_of
+      together.laws.everybody_has_their_own
       together.laws.a_desk_is_what_its_person_did
       together.laws.a_text_holds_what_its_changes_say
       together.laws.same_changes_same_text
@@ -1193,6 +1300,7 @@ PROGRAM = Spec::Program.new do |p|
     whole_decides: true,
     starts_under: %w[
       together.laws.a_change_follows_what_it_speaks_of
+      together.laws.everybody_has_their_own
       together.laws.a_desk_is_what_its_person_did
       together.laws.a_text_holds_what_its_changes_say
       together.laws.same_changes_same_text
@@ -1229,6 +1337,7 @@ PROGRAM = Spec::Program.new do |p|
     whole_decides: true,
     starts_under: %w[
       together.laws.a_change_follows_what_it_speaks_of
+      together.laws.everybody_has_their_own
       together.laws.a_desk_is_what_its_person_did
       together.laws.a_text_holds_what_its_changes_say
       together.laws.same_changes_same_text
@@ -1265,6 +1374,7 @@ PROGRAM = Spec::Program.new do |p|
     whole_decides: true,
     starts_under: %w[
       together.laws.a_change_follows_what_it_speaks_of
+      together.laws.everybody_has_their_own
       together.laws.a_desk_is_what_its_person_did
       together.laws.a_text_holds_what_its_changes_say
       together.laws.same_changes_same_text
@@ -1301,6 +1411,7 @@ PROGRAM = Spec::Program.new do |p|
     whole_decides: true,
     starts_under: %w[
       together.laws.a_change_follows_what_it_speaks_of
+      together.laws.everybody_has_their_own
       together.laws.a_desk_is_what_its_person_did
       together.laws.a_text_holds_what_its_changes_say
       together.laws.same_changes_same_text

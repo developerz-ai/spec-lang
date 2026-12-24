@@ -31,7 +31,36 @@ export function twoPeopleTypeAtOnce(w: World): null {
   return null;
 }
 
-/** test nobody_types_without_a_number (together/terminal.slg:114) */
+/** test what_one_did_can_be_said_again (together/terminal.slg:114): whoever missed something is told all of it, and what this person did themselves is most of it */
+export function whatOneDidCanBeSaidAgain(w: World): null {
+  terminal.open(w, 1n);
+  terminal.edit(w, 0n, 0n, "ab");
+  terminal.undo(w);
+  terminal.redo(w);
+  const told = w.fx.out.text();
+  check.assert(told === "1.1 edit - - - ab\n1.2 undo 1\n1.3 redo 1\n");
+  terminal.say(w);
+  terminal.show(w);
+  check.gives(
+    rt.text,
+    () => w.fx.out.text(),
+    () => `${told}${told}ab\n`,
+  );
+  return null;
+}
+
+/** test a_history_is_told_and_read (together/terminal.slg:127) */
+export function aHistoryIsToldAndRead(w: World): null {
+  terminal.play(w, "1 edits 0 0 milk\n2 hears 1\n2 edits 4 0 y\n2 reads");
+  check.gives(
+    rt.text,
+    () => w.fx.out.text(),
+    () => "milky\n",
+  );
+  return null;
+}
+
+/** test nobody_types_without_a_number (together/terminal.slg:132) */
 export function nobodyTypesWithoutANumber(w: World): null {
   check.fails(rt.unit, () => terminal.edit(w, 0n, 0n, "a"), "NotOpen");
   check.fails(rt.unit, () => terminal.say(w), "NotOpen");
@@ -40,7 +69,7 @@ export function nobodyTypesWithoutANumber(w: World): null {
   return null;
 }
 
-/** test a_line_that_is_no_change_refuses_all (together/terminal.slg:121) */
+/** test a_line_that_is_no_change_refuses_all (together/terminal.slg:139) */
 export function aLineThatIsNoChangeRefusesAll(w: World): null {
   terminal.open(w, 1n);
   check.fails(rt.unit, () => terminal.hear(w, "2.1 edit - - - a\nhello"), "NotAChange");
@@ -53,7 +82,7 @@ export function aLineThatIsNoChangeRefusesAll(w: World): null {
   return null;
 }
 
-/** test what_is_said_can_be_passed_on (together/terminal.slg:128) */
+/** test what_is_said_can_be_passed_on (together/terminal.slg:146) */
 export function whatIsSaidCanBePassedOn(w: World): null {
   terminal.open(w, 3n);
   terminal.hear(w, "1.2 edit 1.1.0 - - b\n2.1 edit - - - c\n");

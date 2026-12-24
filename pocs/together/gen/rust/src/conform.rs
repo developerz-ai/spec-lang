@@ -98,6 +98,11 @@ pub fn range_0_5(v: &Int) -> R<bool> {
     Ok((0..=5).contains(v))
 }
 
+/// Whether a value is of `0..=3`.
+pub fn range_0_3(v: &Int) -> R<bool> {
+    Ok((0..=3).contains(v))
+}
+
 /// Whether a value is of `Map[Seat, Desk]`.
 pub fn map_seat_desk(v: &BTreeMap<Int, crate::together::desk::Desk>) -> R<bool> {
     for x in v.keys() {
@@ -113,6 +118,11 @@ pub fn int_where5(v: &Int) -> R<bool> {
     rt::holds(crate::together::shared::count_holds(*v))
 }
 
+/// Whether a value is of `Text where self.size <= 2`.
+pub fn text_where4(v: &str) -> R<bool> {
+    rt::holds(crate::together::room::few_holds(v))
+}
+
 /// Whether a value is of `1..=3`.
 pub fn range_1_3(v: &Int) -> R<bool> {
     Ok((1..=3).contains(v))
@@ -126,11 +136,6 @@ pub fn range_0_9(v: &Int) -> R<bool> {
 /// Whether a value is of `0..=2`.
 pub fn range_0_2(v: &Int) -> R<bool> {
     Ok((0..=2).contains(v))
-}
-
-/// Whether a value is of `Text where self.size <= 2`.
-pub fn text_where4(v: &str) -> R<bool> {
-    rt::holds(crate::together::room::few_holds(v))
 }
 
 /// Whether a value is of `1..=2`.

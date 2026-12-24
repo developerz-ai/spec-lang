@@ -73,8 +73,13 @@ The paper asks the network for causal order: nobody hears a change before everyt
 | `a_change_follows_what_it_speaks_of`: a change is numbered after its author's last | it is numbered after everything heard | `edit(1, at: 0, cut: 0, add: "x") bring_all(3) edit(3, at: 0, cut: 0, add: "A")` |
 | `a_desk_is_what_its_person_did`: a step back is an edit that holds | undo leaves its edit on the stack | `edit(2, at: 0, cut: 0, add: "w") undo(2)` |
 | `a_text_holds_what_its_changes_say`: every character once, with everybody who erased it | only the last one who erased it is remembered | ◆ `edit(1, at: 0, cut: 0, add: "c") bring_all(2) edit(1, at: 0, cut: 1, add: "") edit(2, at: 0, cut: 1, add: "") bring_all(1)` |
+| `everybody_has_their_own`: what a person did is in their own text at once | a change is sent and not taken in | `edit(1, at: 0, cut: 0, add: "-")` |
+| `a_history_ends`: nobody is stopped before the seventh change, and everybody after it | `undo` goes on after the seventh | `edit(2, at: 0, cut: 0, add: "ǅ") undo(2) edit(3, at: 0, cut: 0, add: "ǅ") redo(2) undo(3) redo(3) edit(1, at: 0, cut: 0, add: ",") undo(1)` |
+| `nothing_comes_from_nothing`: the network has nothing to bring exactly when nothing is on its way | it does not ask | `edit(2, at: 0, cut: 0, add: "u") bring(2, nth: 0) -> fail DivByZero` |
 
 Two things were learned from them. **A law was missing**: the program that throws away what comes too early, and the one that takes it in at once and fails, kept every law there was, because a text that never got a change agrees with everybody. `what_comes_is_kept` came of it. **And one is not found by these laws**: a walk that goes by the lower number wherever the right ends, which is Yjs, needs three people and seven calls in the right order, and 200 traces do not come by it. The published history does, as a test in [`story.slg`](src/together/story.slg).
+
+`everybody_has_their_own` came of trying other seeds: with one in ten, `same_changes_same_text` was false from a world that no history leads to, where a change was on its way to the person who had made it. Nothing said that this cannot be.
 
 ## Five published algorithms
 

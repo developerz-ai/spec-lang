@@ -75,7 +75,7 @@ module Checks
       Together::Page.typed(1, "bread", 5)
       Together::Page.pointed(2, 2)
       Together::Page.typed(1, "rye bread", 4)
-      Spec.assert(Together::Page.caret_at(2) == 6)
+      Spec.assert(Together::Page.caret_at(2) == 6 && Together::Page.caret_at(1) == 4)
       Together::Page.typed(1, "rye ", 4)
       Spec.assert(Together::Page.caret_at(2) == 4 && Together::Page.caret_at(1) == 4)
       Together::Page.undo(1)
@@ -87,7 +87,30 @@ module Checks
       method(:a_caret_moves_with_its_character)
     )
 
-    # test undo_is_ones_own (together/tests/page.slg:55)
+    # test a_caret_stands_in_the_text (together/tests/page.slg:55)
+    # @why a caret goes where somebody points, up to the end of the text and no further
+    def self.a_caret_stands_in_the_text(now, at)
+      if now != ""
+        Together::Page.typed(2, now, 0)
+      end
+      if at <= now.size
+        Together::Page.pointed(1, at)
+        Spec.assert(Together::Page.caret_at(1) == at)
+      else
+        Spec::Testing.fails("PastTheEnd", -> { Together::Page.pointed(1, at) })
+      end
+      nil
+    end
+    SUITE.test(
+      "together.tests.page.a_caret_stands_in_the_text",
+      method(:a_caret_stands_in_the_text),
+      params: [
+        SUITE.argument("now", -> { Together::Room::Few }),
+        SUITE.argument("at", -> { Spec::Type.range(0, 3) })
+      ]
+    )
+
+    # test undo_is_ones_own (together/tests/page.slg:66)
     def self.undo_is_ones_own
       Together::Page.typed(1, "ab", 2)
       Together::Page.typed(2, "aXb", 2)
@@ -101,7 +124,7 @@ module Checks
     end
     SUITE.test("together.tests.page.undo_is_ones_own", method(:undo_is_ones_own))
 
-    # test what_is_erased_still_marks_its_place (together/tests/page.slg:66)
+    # test what_is_erased_still_marks_its_place (together/tests/page.slg:77)
     def self.what_is_erased_still_marks_its_place
       Together::Page.typed(1, "abc", 3)
       Together::Page.typed(2, "ac", 1)
@@ -120,6 +143,10 @@ module Checks
     )
     SUITE.scenario("together.tests.page.cut_and_joined_again")
     SUITE.scenario("together.tests.page.a_caret_moves_with_its_character")
+    SUITE.property(
+      "together.tests.page.a_caret_stands_in_the_text",
+      SUITE.mentions([-1, 0, 1, 2, 3], [])
+    )
     SUITE.scenario("together.tests.page.undo_is_ones_own")
     SUITE.scenario("together.tests.page.what_is_erased_still_marks_its_place")
   end
