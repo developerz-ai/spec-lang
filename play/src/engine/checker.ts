@@ -58,12 +58,12 @@ export class Checker {
 
   /** Step through a test of the program last checked. */
   replay(unit: number): Promise<Maybe<Replay | null>> {
-    return this.#pool.ask(this.#program, { do: "replay", unit });
+    return this.#pool.askFirst(this.#program, { do: "replay", unit });
   }
 
   /** The small wrong edits to the program last checked. */
   breaks(): Promise<Maybe<Break[]>> {
-    return this.#pool.ask(this.#program, { do: "breaks" });
+    return this.#pool.askFirst(this.#program, { do: "breaks" });
   }
 
   /** A question that belongs to a check: once a newer program came it is dropped before it is asked. */

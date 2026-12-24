@@ -41,7 +41,8 @@ function fakes(size: number): { threads: FakeThread[]; pool: Pool } {
 }
 
 const program = (number: number): Program => ({ number, files: [] });
-const settle = () => Bun.sleep(0);
+/** What was to happen at once has happened, timers without a time too. */
+const settle = () => new Promise<void>((done) => setTimeout(done));
 
 describe("the pool", () => {
   test("gives each worker one question at a time, in order", async () => {
@@ -187,6 +188,89 @@ describe("the checker", () => {
     threads[0]?.stop();
     await done;
     expect(heard).toEqual(["stopped"]);
+  });
+});
+
+describe("with one worker, what a person asks for", () => {
+  const opened: Opened = { stage: "ready", diagnostics: [], units: [unit("a", "law"), unit("b", "law")] };
+  const questions: [string, (checker: Checker) => Promise<unknown>, Ask][] = [
+    ["Break it for me", (checker) => checker.breaks(), { do: "breaks" }],
+    ["a step through a test", (checker) => checker.replay(1), { do: "replay", unit: 1 }],
+  ];
+  const running: [string, unknown[], Ask[]][] = [
+    [
+      "a check",
+      [opened],
+      [
+        { do: "run", unit: 0, traces: FIRST_TRACES },
+        { do: "run", unit: 1, traces: FIRST_TRACES },
+      ],
+    ],
+    ["the search for mends", [opened, ran("fail"), ran("fail")], [{ do: "mends", unit: 0 }]],
+  ];
+  const asks = (thread?: FakeThread) => thread?.asked.map(({ ask }) => ask);
+
+  /** A checker whose one worker has given these answers and is busy with the next question. */
+  async function busy(answers: unknown[]) {
+    const { threads, pool } = fakes(1);
+    const checker = new Checker(pool);
+    const heard: string[] = [];
+    void checker.check([], listener(heard));
+    for (const answer of answers) {
+      threads[0]?.answer(answer);
+      await settle();
+    }
+    return { threads, checker, heard };
+  }
+
+  for (const [what, answers, next] of running) {
+    test.each(questions)(`ends ${what}, which begins again after the answer: %s`, async (_, question, ask) => {
+      const { threads, checker, heard } = await busy(answers);
+      expect(asks(threads[0])?.at(-1)).toEqual(next[0] as Ask);
+      const known = [...heard];
+      const answer = question(checker);
+      expect(threads[0]?.ended).toBe(true);
+      expect(asks(threads[1])).toEqual([ask]);
+      threads[1]?.answer("the answer");
+      expect(await answer).toBe("the answer");
+      for (const _ of next) {
+        await settle();
+        threads[1]?.answer(what === "a check" ? ran("fail") : [mend]);
+      }
+      await settle();
+      expect(asks(threads[1])?.slice(0, 1 + next.length)).toEqual([ask, ...next]);
+      // Nobody hears that it was ended, and it says what it would have said.
+      expect(heard.slice(known.length)[0]).toBe(what === "a check" ? "0 fail final" : "0 mended by `>=` for `>`");
+    });
+  }
+
+  test("leads to a new program, whose check finds the worker free", async () => {
+    const { threads, checker } = await busy([opened, ran("fail"), ran("fail")]);
+    const edited = checker.breaks().then(() => void checker.check([], listener([])));
+    threads[1]?.answer([]);
+    await edited;
+    await settle();
+    expect(threads[1]?.ended).toBe(false);
+    expect(asks(threads[1])).toEqual([{ do: "breaks" }, { do: "open" }]);
+  });
+
+  test("waits for what was asked before it, and ends nothing where a worker is free", async () => {
+    const { threads, checker } = await busy([opened, ran("fail"), ran("fail")]);
+    const both: Promise<unknown>[] = [checker.replay(0), checker.replay(1)];
+    threads[1]?.answer("one");
+    await settle();
+    threads[1]?.answer("two");
+    expect(await Promise.all(both)).toEqual(["one", "two"]);
+    expect(threads[1]?.ended).toBe(false);
+
+    const two = fakes(2);
+    void two.pool.ask(program(1), { do: "breaks" });
+    void two.pool.askFirst(program(1), { do: "breaks" });
+    expect(two.threads.map((t) => [t.asked.length, t.ended])).toEqual([
+      [1, false],
+      [1, false],
+      [0, false],
+    ]);
   });
 });
 

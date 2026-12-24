@@ -23,6 +23,8 @@ module Spec
     # several sets of the law's other parameters. The engine draws the same from the same seed.
     class LawRun
       WORLD_TRIES = 200
+      # How often there are as many traces again, as long as a rule was called in vain.
+      ROUNDS = 4
       # With how many sets of its other parameters a law is asked.
       SETS = 8
 
@@ -69,15 +71,30 @@ module Spec
         @mentions = mentions
         @given = given
         @digest = Digest.new
+        # What came of the calls in the traces that count: the name of the rule, and whether one was accepted.
+        @calls = ::Set.new
       end
 
       def outcome
         @begin = given_machine if @given.any?
-        broken = Testing.heaviest(count) { |index| Testing.stopped { judge(index) } }
-        broken ? Outcome.of(broken) : Outcome.pass(@digest)
+        broken = heaviest(0, count)
+        # Where every call of a rule was refused, the law was not asked what it is for. The digest is without what comes now.
+        seen = @digest
+        @digest = Digest.new
+        ROUNDS.times do |round|
+          break if broken || !in_vain?
+
+          broken = heaviest(count + (round * @config.traces), @config.traces)
+        end
+        broken ? Outcome.of(broken) : Outcome.pass(seen)
       end
 
       private
+
+      # What speaks for so many traces from the one with this number on, or nil when the law holds of each.
+      def heaviest(from, traces) = Testing.heaviest(traces) { |index| Testing.stopped { judge(from + index) } }
+
+      def in_vain? = @law.traced.any? { |rule| @calls.include?([rule, false]) && !@calls.include?([rule, true]) }
 
       # How many traces the law is asked of.
       def count = @config.traces
@@ -102,6 +119,8 @@ module Spec
         open, broke = broke.partition { |error| error.is_a?(Open) }
         worst = Testing.heaviest(broke.size) { |set| broke[set] }
         raise worst if worst
+
+        runs.walks.flat_map(&:steps).each { |step| @calls << [step.event.rule.name, step.reply.is_a?(Ok)] }
         # Of a trace that stopped nothing more is known.
         stopped = runs.walks.filter_map(&:stopped).first
         raise stopped if stopped

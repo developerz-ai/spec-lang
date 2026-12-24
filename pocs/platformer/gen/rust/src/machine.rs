@@ -320,6 +320,23 @@ impl Program for Machine {
             _ => Err(rt::stop("E-GEN", "no law draws a call of this rule")),
         }
     }
+    fn rule_of(event: &Event) -> usize {
+        match event {
+            Event::ClearBackground { .. } => 0,
+            Event::BeginMode3d { .. } => 1,
+            Event::EndMode3d { .. } => 2,
+            Event::BeginLit { .. } => 3,
+            Event::EndLit { .. } => 4,
+            Event::DrawCube { .. } => 5,
+            Event::DrawCubeWires { .. } => 6,
+            Event::DrawModel { .. } => 7,
+            Event::DrawText { .. } => 8,
+            Event::Present { .. } => 9,
+            Event::Start { .. } => 10,
+            Event::Lose { .. } => 11,
+            Event::Step { .. } => 12,
+        }
+    }
     fn call(&mut self, event: &Event) -> R<Result<Out, Failure>> {
         Ok(
             match event {

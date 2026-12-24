@@ -203,6 +203,29 @@ impl Program for Machine {
             _ => Err(rt::stop("E-GEN", "no law draws a call of this rule")),
         }
     }
+    fn rule_of(event: &Event) -> usize {
+        match event {
+            Event::SetUp { .. } => 0,
+            Event::ChessGamePlay { .. } => 1,
+            Event::TakeBack { .. } => 2,
+            Event::ClaimDraw { .. } => 3,
+            Event::ChessOpponentAnswer { .. } => 4,
+            Event::ShowBoard { .. } => 5,
+            Event::New { .. } => 6,
+            Event::Show_ { .. } => 7,
+            Event::MovesOf { .. } => 8,
+            Event::ChessTablePlay { .. } => 9,
+            Event::ChessTableAnswer { .. } => 10,
+            Event::Back { .. } => 11,
+            Event::Claim { .. } => 12,
+            Event::Score { .. } => 13,
+            Event::Count { .. } => 14,
+            Event::Best { .. } => 15,
+            Event::PlayAll { .. } => 16,
+            Event::Begin { .. } => 17,
+            Event::Step { .. } => 18,
+        }
+    }
     fn call(&mut self, event: &Event) -> R<Result<Out, Failure>> {
         Ok(
             match event {

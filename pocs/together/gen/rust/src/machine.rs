@@ -262,6 +262,29 @@ impl Program for Machine {
             _ => Err(rt::stop("E-GEN", "no law draws a call of this rule")),
         }
     }
+    fn rule_of(event: &Event) -> usize {
+        match event {
+            Event::Typed { .. } => 0,
+            Event::Pointed { .. } => 1,
+            Event::TogetherPageUndo { .. } => 2,
+            Event::TogetherPageRedo { .. } => 3,
+            Event::Flip { .. } => 4,
+            Event::TogetherRoomEdit { .. } => 5,
+            Event::TogetherRoomUndo { .. } => 6,
+            Event::TogetherRoomRedo { .. } => 7,
+            Event::Bring { .. } => 8,
+            Event::BringAgain { .. } => 9,
+            Event::BringAll { .. } => 10,
+            Event::Open { .. } => 11,
+            Event::TogetherTerminalEdit { .. } => 12,
+            Event::TogetherTerminalUndo { .. } => 13,
+            Event::TogetherTerminalRedo { .. } => 14,
+            Event::Hear { .. } => 15,
+            Event::Say { .. } => 16,
+            Event::Show_ { .. } => 17,
+            Event::Play { .. } => 18,
+        }
+    }
     fn call(&mut self, event: &Event) -> R<Result<Out, Failure>> {
         Ok(
             match event {

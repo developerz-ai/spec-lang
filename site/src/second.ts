@@ -1,9 +1,9 @@
 // One second as a line, and on it where the answers to the reader's own edits landed. What it says was measured in this
 // page, from the edit until the answer was on it.
 
-import type { Answer } from "../../play/src/page/board.ts";
+import type { Answer, Listener } from "../../play/src/page/board.ts";
 import { find, h, plural } from "../../play/src/page/dom.ts";
-import { broken } from "../../play/src/page/results.ts";
+import { broken, type Results } from "../../play/src/page/results.ts";
 
 /** So many of the last answers stay on the line. */
 const KEPT = 8;
@@ -21,9 +21,7 @@ export function sentence({ found, ms, results }: Answer): string {
   switch (found) {
     case "broken": {
       const names = results.verdicts.filter(broken).map((v) => v.unit.name);
-      const kept = results.verdicts.filter((v) => v.unit.kind === "test" && v.state === "done" && !broken(v)).length;
-      const missed = kept > 0 ? ` ${plural(kept, "test")} still ${kept === 1 ? "passes" : "pass"}.` : "";
-      return `${names.join(", ")} broke ${time} after your edit.${missed}`;
+      return `${names.join(", ")} broke ${time} after your edit.`;
     }
     case "held":
       return `Everything held, ${time} after your edit.`;
@@ -32,13 +30,28 @@ export function sentence({ found, ms, results }: Answer): string {
   }
 }
 
-export function startSecond(): (answer: Answer) => void {
+/** The tests that did not notice what broke. Only who knows every check can count them. */
+export function unmoved(results: Results): string {
+  if (!results.finished || !results.verdicts.some(broken)) return "";
+  const kept = results.verdicts.filter((v) => v.unit.kind === "test" && !broken(v)).length;
+  return kept > 0 ? `${plural(kept, "test")} still ${kept === 1 ? "passes" : "pass"}.` : "";
+}
+
+export function startSecond(): Required<Pick<Listener, "answered" | "finished">> {
   const [marks, says] = [find("#marks"), find("#measured")];
-  return (answer) => {
-    const mark = h("li", { class: `landed on-${answer.found}`, title: sentence(answer) }, h("b", {}, SIGN[answer.found]));
-    mark.style.setProperty("--at", `${at(answer.ms)}%`);
-    marks.append(mark);
-    while (marks.childElementCount > KEPT) marks.firstElementChild?.remove();
-    says.replaceChildren(h("strong", {}, sentence(answer)), " Timed in this page just now. Nothing was built, started or installed.");
+  const missed = h("strong", {});
+  return {
+    answered: (answer) => {
+      const mark = h("li", { class: `landed on-${answer.found}`, title: sentence(answer) }, h("b", {}, SIGN[answer.found]));
+      mark.style.setProperty("--at", `${at(answer.ms)}%`);
+      marks.append(mark);
+      while (marks.childElementCount > KEPT) marks.firstElementChild?.remove();
+      missed.textContent = "";
+      const measured = "Timed in this page just now. Nothing was built, started or installed.";
+      says.replaceChildren(h("strong", {}, sentence(answer)), " ", missed, ` ${measured}`);
+    },
+    finished: (results) => {
+      missed.textContent = unmoved(results);
+    },
   };
 }

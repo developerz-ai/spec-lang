@@ -98,6 +98,8 @@ describe("the front page", () => {
     // At once: whoever is faster than the interpreter arrives is answered when it is there.
     await run(`document.querySelector("#stage .loud").click()`);
     await until(says("#stage .verdict", "False after 2 calls."));
+    // The law can break before the last test is known, and only then are they counted.
+    await until(says("#measured", "still pass"));
     expect(await text("#measured")).toMatch(/^money_is_conserved broke [\d.]+ m?s after your edit\. 3 tests still pass\./);
     expect(await run("document.querySelectorAll('.on-broken').length")).toBe(1);
     expect(await text("#next")).toBe("Now mend it.");
@@ -107,6 +109,16 @@ describe("the front page", () => {
     await until(says("#measured", "Everything held"));
     expect(await run("[...document.querySelectorAll('.landed')].map((m) => m.className)")).toEqual(["landed on-broken", "landed on-held"]);
     expect(await text("#next")).toBe("Now change what you like.");
+  });
+
+  test("answers a press where there is one worker, and has nothing to say to a second one", async () => {
+    await view.cdp("Page.addScriptToEvaluateOnNewDocument", {
+      source: `Object.defineProperty(navigator, "hardwareConcurrency", { value: 2 });`,
+    });
+    await open("");
+    await run(`[1, 2].forEach(() => document.querySelector("#stage .loud").click())`);
+    await until(says("#stage .verdict", "False after 2 calls."));
+    expect(await text("#said")).toBe("");
   });
 
   test("shows on a phone the whole run that broke the law, and the program below it", async () => {

@@ -361,6 +361,22 @@ impl Program for Machine {
             _ => Err(rt::stop("E-GEN", "no law draws a call of this rule")),
         }
     }
+    fn rule_of(event: &Event) -> usize {
+        match event {
+            Event::Settle { .. } => 0,
+            Event::Go { .. } => 1,
+            Event::Put { .. } => 2,
+            Event::Open { .. } => 3,
+            Event::SheetBookInsert { .. } => 4,
+            Event::SheetBookDelete { .. } => 5,
+            Event::Undo { .. } => 6,
+            Event::Redo { .. } => 7,
+            Event::Run { .. } => 8,
+            Event::Play { .. } => 9,
+            Event::SheetTestsCornerInsert { .. } => 10,
+            Event::SheetTestsCornerDelete { .. } => 11,
+        }
+    }
     fn call(&mut self, event: &Event) -> R<Result<Out, Failure>> {
         Ok(
             match event {

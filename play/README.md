@@ -39,6 +39,7 @@ keystroke -> page -> pool of workers, each with its own interpreter (src/crates/
 |---|---|
 | The interpreter imports nothing | no clock, no random source, no network: a shared program can compute, and nothing else |
 | A new keystroke replaces busy workers | WebAssembly cannot be interrupted; one spare worker stands ready, so the new program does not wait for a start |
+| What a person asks for goes before what the page looks for by itself | "Break it for me" and a step through a test end a check or a search for mends when no worker is free; it begins again after the answer |
 | A few traces first | trace number n is the same whatever the count, so what breaks early is shown early and is what the command line shows |
 | The replay is a run | the page gets the counterexample as values and the interpreter runs it again, statement by statement; nothing is read from the report's text but how long the trace was before it was cut down |
 | Text is never markup | a program from a link is somebody else's |

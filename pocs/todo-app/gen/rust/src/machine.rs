@@ -240,6 +240,18 @@ impl Program for Machine {
             _ => Err(rt::stop("E-GEN", "no law draws a call of this rule")),
         }
     }
+    fn rule_of(event: &Event) -> usize {
+        match event {
+            Event::Add { .. } => 0,
+            Event::List { .. } => 1,
+            Event::Done { .. } => 2,
+            Event::Reopen { .. } => 3,
+            Event::Rename { .. } => 4,
+            Event::Remove { .. } => 5,
+            Event::Clear { .. } => 6,
+            Event::Stats { .. } => 7,
+        }
+    }
     fn call(&mut self, event: &Event) -> R<Result<Out, Failure>> {
         Ok(
             match event {

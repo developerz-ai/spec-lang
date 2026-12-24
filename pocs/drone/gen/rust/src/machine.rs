@@ -125,6 +125,14 @@ impl Program for Machine {
     fn random_event(&mut self, _draw: &mut Draw<'_>, _rule: usize) -> R<Event> {
         Err(rt::stop("E-GEN", "no law draws a call"))
     }
+    fn rule_of(event: &Event) -> usize {
+        match event {
+            Event::Fly { .. } => 0,
+            Event::PilotKeepM { .. } => 1,
+            Event::PilotDone { .. } => 2,
+            Event::PilotSample { .. } => 3,
+        }
+    }
     fn call(&mut self, event: &Event) -> R<Result<Out, Failure>> {
         Ok(
             match event {

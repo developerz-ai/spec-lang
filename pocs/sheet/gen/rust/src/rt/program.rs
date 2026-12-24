@@ -63,6 +63,8 @@ pub trait Program: Clone + Debug + 'static {
     fn may_call(&self, _rule: usize) -> bool {
         true
     }
+    /// The number of the rule that a call is of.
+    fn rule_of(event: &Self::Event) -> usize;
     /// The call as one step from outside: its value or its refusal.
     fn call(&mut self, event: &Self::Event) -> R<Result<Self::Out, Failure>>;
     /// Makes a call that a trace drew; `None` where nobody may make it (`contract.rs`).

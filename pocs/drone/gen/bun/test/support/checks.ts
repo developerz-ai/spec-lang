@@ -6,7 +6,7 @@ import { judgeClaim } from "./claims.ts";
 import { record, recording } from "./digest.ts";
 import { CheckFailed, type End, heaviest } from "./ends.ts";
 import { Draw, Recursion, type Source } from "./generate.ts";
-import { fromGiven, judgePlanned, judgeTrace, type Start } from "./laws.ts";
+import { Calls, fromGiven, judgePlanned, judgeTrace, type Start } from "./laws.ts";
 import { Rng, seedFor } from "./rng.ts";
 import { type Drawing, type Mentions, type Place, Repeats, Sights } from "./seen.ts";
 
@@ -199,6 +199,9 @@ export function verdictOf(e: unknown): "fail" | "blocked" {
   return e instanceof rt.Blocked ? "blocked" : "fail";
 }
 
+/** How often there are as many traces again, as long as a rule was called in vain. */
+const ROUNDS = 4;
+
 /** `run` for each number below `count`: throws the end that speaks for them all, when one did not pass. */
 function decide(count: number, run: (i: number) => void): Status {
   const worst = heaviest(count, (i) => {
@@ -366,11 +369,19 @@ export class Runner<W extends rt.Machine, V> {
       const start = begun && fromGiven(this, law, begun);
       const planned = this.program.planned?.(this, law, start) ?? [];
       const { traces } = this.config;
-      return decide(traces + planned.length, (i) => {
+      const calls = new Calls(law.traced);
+      const drawn = (i: number) => judgeTrace(this, law, i, start, calls);
+      const all = traces + planned.length;
+      decide(all, (i) => {
         const follow = planned[i - traces];
-        if (follow === undefined) judgeTrace(this, law, i, start);
-        else judgePlanned(this, law, i, follow());
+        if (follow === undefined) drawn(i);
+        else judgePlanned(this, law, i, follow(), calls);
       });
+      // Where every call of a rule was refused, the law was not asked what it is for. The digest has none of what comes now.
+      for (let round = 0; round < ROUNDS && calls.inVain(); round++) {
+        recording(undefined, () => decide(traces, (i) => drawn(all + traces * round + i)));
+      }
+      return "pass";
     }
     // Without a parameter there is one way to ask it.
     return decide(law.params.length === 0 ? 1 : this.config.runs, (run) => judgeClaim(this, law, run));

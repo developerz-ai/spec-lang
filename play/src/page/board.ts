@@ -30,6 +30,8 @@ export type Listener = {
   say(message: string): void;
   /** Once for each edit that got an answer before the next one. */
   answered?(answer: Answer): void;
+  /** Every check of an edited program is known: after its answer, which can come when some still run. */
+  finished?(results: Results): void;
 };
 
 export type Program = {
@@ -213,6 +215,7 @@ export class Board {
       performance.measure("play:first-broken", { start: since });
       answered("broken");
     } else if (reads && !bad && results.finished) answered("held");
+    if (what === "finished") this.#listener.finished?.(results);
   }
 
   // The stage.
@@ -328,7 +331,9 @@ export class Board {
       if (this.#view?.results.verdicts.some(broken))
         return this.#listener.say("It is broken already. Mend it, then see who notices the next break.");
       const before = copy(this.#files);
-      const list = (await checker.breaks()) ?? [];
+      const list = await checker.breaks();
+      // Another program came: a second press, or a key.
+      if (!list) return;
       if (list.length === 0) return this.#listener.say("There is nothing here to break: no rule and no function that loads.");
       const first = list.findIndex((b) => b.does === this.#program.breakFirst);
       if (first > 0) list.unshift(...list.splice(first, 1));

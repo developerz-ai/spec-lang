@@ -104,8 +104,8 @@ export class Repeats {
   constructor(readonly drawings: readonly Drawing[]) {}
 
   /**
-   * Whether a value of `type` may be: a number, a text, a record, a sum with data, under any name and claim. Of the
-   * others every value comes soon, or what they hold is drawn again.
+   * Whether a value of `type` may be: a number, a text, an id, a record, a sum with data, under any name and
+   * claim. Of the others every value comes soon, or what they hold is drawn again.
    */
   is(type: rt.Type): boolean {
     return once(this.itself, type, () => {
@@ -114,6 +114,7 @@ export class Repeats {
       return (
         type instanceof rt.IntType ||
         type instanceof rt.TextType ||
+        type instanceof rt.IdType ||
         type instanceof rt.WhereType ||
         type instanceof rt.RecordType ||
         this.drawings.some((d) => d.isFew !== true && d.draws(type))
