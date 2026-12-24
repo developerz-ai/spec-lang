@@ -50,8 +50,9 @@ module Libs
         # Turns whenever something is due or another process wrote, until a signal ends it between two of them.
         def serve
           reporting do
-            @sender.stay
+            # Listens first: whoever sees that it has its place may ask it to stop.
             signals = Signals.new
+            @sender.stay
             late = Late.new(@err)
             until signals.came?
               left = begin

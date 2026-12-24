@@ -79,9 +79,10 @@ std::chrono::milliseconds until(rt::Time now, const std::optional<rt::Time>& nex
 
 // Turns whenever something is due or another process wrote, until a signal ends it between two of them.
 Output serve(const App& app) {
+  // Listens first: whoever sees that it has its place may ask it to stop.
+  const Signals signals;
   Sender sender{app};
   sender.stay();
-  const Signals signals;
   Late late;
   while (!signals.came()) {
     Left left;

@@ -93,8 +93,9 @@ fn call<P: Program>(app: &App<P>, mut call: Call<P>) -> Result<(), Failure> {
 fn serve<P: Program>(app: &App<P>) -> Result<ExitCode, Failure> {
     let unheard = |e: std::io::Error| Failure::Stopped(format!("signals: {e}"));
     let mut sender = Sender::of(Turns::of(app), app.store.as_ref());
-    sender.stay()?;
+    // Listens first: whoever sees that it has its place may ask it to stop.
     let mut signals = signal::Signals::heard().map_err(unheard)?;
+    sender.stay()?;
     let mut late = Late::default();
     while !signals.came() {
         let left = match sender.turn(None) {

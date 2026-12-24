@@ -3,6 +3,7 @@
 import { closeSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { takeFile } from "../lib/flock.ts";
 import { capture } from "./process.ts";
 import { type Runs, variableOf } from "./runs.ts";
 
@@ -147,6 +148,18 @@ export class Shell {
     this.server = this.spawn(["serve"]);
   }
 
+  /** Waits until `serve` has its place, the lock that it keeps as long as it lives: from then on it hears a signal. */
+  async stands(patience = PATIENCE_S * 1000): Promise<boolean> {
+    const until = performance.now() + patience;
+    while (performance.now() < until && this.server?.exitCode === null && this.server.signalCode === null) {
+      const free = takeFile(`${this.store}.out.lock`);
+      if (free === undefined) return true;
+      free();
+      await Bun.sleep(20);
+    }
+    return false;
+  }
+
   /** Ends `serve`; its exit code, none after a kill. */
   async end(signal: "SIGKILL" | "SIGTERM"): Promise<number | null> {
     this.server?.kill(signal);
@@ -283,6 +296,8 @@ export async function playKills(
     for (let i = 0; waited() !== undefined && i < PATIENCE_S * 10; i++) await Bun.sleep(100);
     const missing = waited();
     if (missing !== undefined) return wrong(missing);
+    // One that still starts ends as any process does.
+    if (!(await shell.stands())) return wrong("`serve` does not take its place");
     const ended = await shell.end("SIGTERM");
     if (ended !== 0) return wrong(`\`serve\` ends with ${ended} when it is asked to`);
     const answers = await askAll();

@@ -54,7 +54,7 @@ These are the lines of the [parity suite](../../pocs/todo-app/parity/README.md) 
 
 ## An app that is killed
 
-`kills.txt` beside a `runs.txt` says that nothing is lost when the app is killed (`kills.ts`). The app has a clock that the judge moves. In each round the clock goes on, `serve` begins, dies at a drawn moment or lives on, and one of the calls is made, two of five with a `SIGKILL` after a drawn time, or two calls at once. In some the clock is set back first, by up to six seconds, a question is asked, and it is put right again. Of a call that was killed the app is asked whether it was done: what it answers must be the engine's world with that call or the one without. Of two at once it must be the world with either first. At the end `serve` alone must do and say all that is due, and end with 0 when it is asked to.
+`kills.txt` beside a `runs.txt` says that nothing is lost when the app is killed (`kills.ts`). The app has a clock that the judge moves. In each round the clock goes on, `serve` begins, dies at a drawn moment or lives on, and one of the calls is made, two of five with a `SIGKILL` after a drawn time, or two calls at once. In some the clock is set back first, by up to six seconds, a question is asked, and it is put right again. Of a call that was killed the app is asked whether it was done: what it answers must be the engine's world with that call or the one without. Of two at once it must be the world with either first. At the end `serve` alone must do and say all that is due, and end with 0 when it is asked to. It is asked once it has its place, `<store>.out.lock`: before that it still starts, and a signal ends it as it ends any process.
 
 | Line | Means |
 |---|---|
