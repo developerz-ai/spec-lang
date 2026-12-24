@@ -95,12 +95,12 @@ fn each(v: &Value, to: &mut dyn FnMut(&Value, i128) -> Option<i128>) -> Value {
     if let Some(n) = steps(v) {
         return to(v, n).and_then(|n| of_steps(v, n)).unwrap_or_else(|| v.clone());
     }
-    let mut all = |xs: &[Value]| Rc::new(xs.iter().map(|x| each(x, to)).collect::<Vec<_>>());
+    let mut all = |xs: &[Value]| xs.iter().map(|x| each(x, to)).collect::<Vec<_>>();
     match v {
-        Value::List(xs) => Value::List(all(xs)),
-        Value::Tuple(xs) => Value::Tuple(all(xs)),
-        Value::Record(t, xs) => Value::Record(*t, all(xs)),
-        Value::Variant(t, tag, xs) => Value::Variant(*t, *tag, all(xs)),
+        Value::List(xs) => Value::List(Rc::new(all(xs))),
+        Value::Tuple(xs) => Value::Tuple(all(xs).into()),
+        Value::Record(t, xs) => Value::Record(*t, all(xs).into()),
+        Value::Variant(t, tag, xs) => Value::Variant(*t, *tag, all(xs).into()),
         Value::Map(m) => Value::Map(Rc::new(m.iter().map(|(k, x)| (k.clone(), each(x, to))).collect())),
         v => v.clone(),
     }

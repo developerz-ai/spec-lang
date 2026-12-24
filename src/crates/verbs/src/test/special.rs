@@ -26,14 +26,7 @@ pub fn special(
     let all = all(loaded);
     // What the index knows already needs no program loaded; `judge` asks the rest.
     let is_asked = |s: &Special| reaching(loaded, &all, s.without.decl).iter().all(|c| said.contains_key(&*c.name(p)));
-    let found: Vec<(Special, BTreeSet<Check>)> = specials(p)
-        .into_iter()
-        .filter(is_asked)
-        .map(|s| {
-            let naming = all.iter().copied().filter(|c| names(p, *c, &s.literal)).collect();
-            (s, naming)
-        })
-        .collect();
+    let found: Vec<Special> = specials(p).into_iter().filter(is_asked).collect();
     if found.is_empty() {
         return Vec::new();
     }
@@ -48,10 +41,12 @@ pub fn special(
     from.extend(said.iter().flat_map(|(name, status)| [name.as_bytes(), status.as_str().as_bytes()]));
     let reds = store.kept(&from, || {
         let trial = Trial::of(project, loaded, config, store);
-        found.iter().map(|(s, naming)| judge(&trial, s, naming, &said)).collect()
+        let says: Vec<(Check, BTreeSet<String>)> = all.iter().map(|c| (*c, literals(&text_of(p, *c)))).collect();
+        let naming = |s: &Special| says.iter().filter(|(_, says)| says.contains(&s.literal)).map(|(c, _)| *c).collect();
+        found.iter().map(|s| judge(&trial, s, &naming(s), &said)).collect()
     });
     let reds = reds.as_arr().unwrap_or_default().iter().map(|red| red.as_arr().unwrap_or_default());
-    found.iter().zip(reds).filter_map(|((s, _), red)| warning(p, s, red)).collect()
+    found.iter().zip(reds).filter_map(|(s, red)| warning(p, s, red)).collect()
 }
 
 /// The checks that turn red without the branch, when each of them names its literal: those are `naming`. They come first:
@@ -113,11 +108,10 @@ fn warning(p: &Program, s: &Special, red: &[Json]) -> Option<Diag> {
     )
 }
 
-/// Whether a check says the literal itself: a row of a table by its own text.
-fn names(p: &Program, check: Check, literal: &str) -> bool {
-    let text = match check {
+/// What a check says itself: a row of a table by its own text.
+fn text_of(p: &Program, check: Check) -> String {
+    match check {
         Check::Row(..) => check.label(p),
         Check::Test(_) | Check::Property(_) | Check::Law(_) => p.snippet(p.info(check.decl()).span).to_string(),
-    };
-    literals(&text).contains(literal)
+    }
 }

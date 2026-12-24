@@ -38,7 +38,7 @@ fn keyed(p: &Program, key: &Ty, value: &Ty) -> bool {
 
 fn option(p: &Program, some: Option<Value>) -> Value {
     let tag = if some.is_some() { SOME_TAG } else { NONE_TAG };
-    Value::Variant(p.option_type, tag, Rc::new(some.into_iter().collect()))
+    Value::Variant(p.option_type, tag, some.into_iter().collect())
 }
 
 /// The value that `json` is of the type `ty`, or what is wrong with it.
@@ -70,7 +70,7 @@ pub(super) fn decode(p: &Program, ty: &Ty, json: &Json) -> Result<Value, String>
             if items.len() != of.len() {
                 return Err(not("a tuple of this size"));
             }
-            Value::Tuple(Rc::new(of.iter().zip(items).map(|(ty, x)| decode(p, ty, x)).collect::<Result<_, _>>()?))
+            Value::Tuple(of.iter().zip(items).map(|(ty, x)| decode(p, ty, x)).collect::<Result<_, _>>()?)
         }
         Ty::Map(k, v) => {
             let is_keyed = keyed(p, &k, &v);
@@ -100,7 +100,7 @@ fn named(p: &Program, t: TypeId, args: &[TyArg], json: &Json) -> Result<Value, S
             let value = given.get(&f.name).ok_or_else(|| format!("no `{}` in `{json}`", f.name))?;
             decode(p, &f.ty.subst(args), value)
         };
-        fields.iter().map(field).collect::<Result<Vec<_>, _>>().map(Rc::new)
+        fields.iter().map(field).collect::<Result<Rc<[Value]>, _>>()
     };
     let name = &p.ty(t).info.name;
     let not = || format!("`{json}` is no `{name}`");

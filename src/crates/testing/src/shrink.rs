@@ -83,9 +83,9 @@ pub(crate) fn candidates(v: &Value, tables: &[Automaton]) -> Vec<Value> {
             let mut c = Vec::new();
             for (i, f) in fields.iter().enumerate() {
                 for s in candidates(f) {
-                    let mut fs = (**fields).clone();
-                    fs[i] = s;
-                    c.push(Value::Variant(*t, *tag, Rc::new(fs)));
+                    let mut fs = fields.clone();
+                    Rc::make_mut(&mut fs)[i] = s;
+                    c.push(Value::Variant(*t, *tag, fs));
                 }
             }
             c
@@ -109,9 +109,9 @@ pub(crate) fn candidates(v: &Value, tables: &[Automaton]) -> Vec<Value> {
             let mut c = Vec::new();
             for (i, f) in fields.iter().enumerate() {
                 for s in candidates(f) {
-                    let mut fs = (**fields).clone();
-                    fs[i] = s;
-                    c.push(Value::Record(*t, Rc::new(fs)));
+                    let mut fs = fields.clone();
+                    Rc::make_mut(&mut fs)[i] = s;
+                    c.push(Value::Record(*t, fs));
                 }
             }
             c

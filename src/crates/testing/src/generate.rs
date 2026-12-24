@@ -428,9 +428,9 @@ fn other_field(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty, v: Value) -> R
         return Ok(v);
     }
     let i = usize::try_from(draw.rng.below(parts.len() as u64)).unwrap_or(0);
-    let mut parts = (**parts).clone();
-    parts[i] = draw.within(*t, |draw| field(it, draw, &fields[i], args))?;
-    Ok(Value::Record(*t, Rc::new(parts)))
+    let mut parts = parts.clone();
+    Rc::make_mut(&mut parts)[i] = draw.within(*t, |draw| field(it, draw, &fields[i], args))?;
+    Ok(Value::Record(*t, parts))
 }
 
 fn quantity(x: F64, unit: &Dim) -> Value {
@@ -504,7 +504,7 @@ fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
             if draw.rng.chance(1, 3) {
                 empty(it)
             } else {
-                Value::Variant(prog.option_type, SOME_TAG, Rc::new(vec![part(it, draw, inner)?]))
+                Value::Variant(prog.option_type, SOME_TAG, Rc::new([part(it, draw, inner)?]))
             }
         }
         Ty::List(t) => Value::list(draw.items(|draw| part(it, draw, t))?),
@@ -518,7 +518,7 @@ fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
             let entries = draw.items(|draw| Ok((part(it, draw, k)?, part(it, draw, v)?)))?;
             Value::Map(Rc::new(entries.into_iter().collect::<BTreeMap<_, _>>()))
         }
-        Ty::Tuple(ts) => Value::Tuple(Rc::new(ts.iter().map(|t| part(it, draw, t)).collect::<Result<_, _>>()?)),
+        Ty::Tuple(ts) => Value::Tuple(ts.iter().map(|t| part(it, draw, t)).collect::<Result<_, _>>()?),
         Ty::Where(t, _) | Ty::Atomic(t) | Ty::Replicated(t, _) => part(it, draw, t)?,
         Ty::Len(of, lo, hi) => {
             let known = |size: &Size| size.known().and_then(|n| u64::try_from(n).ok()).ok_or_else(undrawn);
@@ -528,12 +528,12 @@ fn base(it: &mut Interp<'_>, draw: &mut Draw<'_>, ty: &Ty) -> Result<Value, GenE
         }
         Ty::Named(t, args) => match &prog.ty(*t).def {
             TypeDef::Alias(a) => part(it, draw, &a.subst(args))?,
-            TypeDef::Record(fields) => Value::Record(*t, Rc::new(parts(it, draw, *t, args, fields)?)),
+            TypeDef::Record(fields) => Value::Record(*t, Rc::from(parts(it, draw, *t, args, fields)?)),
             TypeDef::Sum(vs) => {
                 let tags = draw.variants(*t, vs.len());
                 let tag = draw.rng.pick(&tags).copied().unwrap_or(0);
                 let fields = vs.get(tag as usize).map_or(&[][..], |v| &v.fields);
-                Value::Variant(*t, tag, Rc::new(parts(it, draw, *t, args, fields)?))
+                Value::Variant(*t, tag, Rc::from(parts(it, draw, *t, args, fields)?))
             }
             TypeDef::Rules(_) => return Err(GenError::Exhausted("a rule set".into())),
         },

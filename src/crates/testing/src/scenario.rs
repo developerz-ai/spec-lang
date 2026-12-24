@@ -182,10 +182,20 @@ impl<'p> Ctx<'p> {
         self.watched.together()
     }
 
-    /// The same, its draws leaning on what a check mentions.
+    /// The same for the many runs of a check: its draws lean on what that mentions, and what they call with the same
+    /// arguments is looked up.
     pub(crate) fn studied(mut self, mentions: &Mentions) -> Self {
+        self.recalls();
         self.study(mentions);
         self
+    }
+
+    /// What its runs call with the same arguments is looked up from here on.
+    pub(crate) fn recalls(&mut self) {
+        self.base();
+        if let Some(Ok(base)) = self.base.get_mut() {
+            base.recalls();
+        }
     }
 
     /// Leans the draws from here on on what a check mentions.
@@ -285,7 +295,12 @@ impl<'p> Ctx<'p> {
         let mut quiet = Ctx::new(self.program, self.cfg);
         self.law_start = quiet.given_of_law(l).ok();
         self.row_is_given = self.gives_a_row(l);
-        self.law_start.iter_mut().for_each(|it| it.watch = Some(self.watched.by.clone()));
+        for it in self.law_start.iter_mut() {
+            it.watch = Some(self.watched.by.clone());
+            if let Some(Ok(base)) = self.base.get() {
+                it.recalls_with(base);
+            }
+        }
     }
 
     /// `random.seed(n)` in the `@given` of a law: every trace draws the row that begins there.

@@ -165,7 +165,7 @@ impl Interp<'_> {
 
     pub(crate) fn option(&self, v: Option<Value>) -> Value {
         match v {
-            Some(x) => Value::Variant(self.prog.option_type, SOME_TAG, Rc::new(vec![x])),
+            Some(x) => Value::Variant(self.prog.option_type, SOME_TAG, Rc::new([x])),
             None => Value::Variant(self.prog.option_type, NONE_TAG, self.nothing.clone()),
         }
     }

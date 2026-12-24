@@ -113,7 +113,7 @@ impl Interp<'_> {
             Err(Halt::Fail(f)) => (ERR_TAG, Value::Failure(f.clone())),
             Err(_) => return None,
         };
-        Some(Value::Variant(self.prog.result_type, tag, Rc::new(vec![v])))
+        Some(Value::Variant(self.prog.result_type, tag, Rc::new([v])))
     }
 
     /// Note a commit or a refusal for whoever listens. A run that stopped is neither.

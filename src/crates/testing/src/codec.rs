@@ -94,7 +94,7 @@ pub(crate) fn decode(p: &Program, j: &Json) -> Option<Value> {
     let fields = |of: &[Field], j: &Json| {
         let written = j.as_obj()?;
         let each = of.iter().map(|f| decode(p, written.get(&f.name)?)).collect::<Option<Vec<Value>>>()?;
-        (written.iter().count() == of.len()).then(|| Rc::new(each))
+        (written.iter().count() == of.len()).then(|| Rc::from(each))
     };
     match j {
         Json::Null => return Some(Value::Unit),
@@ -143,7 +143,7 @@ pub(crate) fn decode(p: &Program, j: &Json) -> Option<Value> {
         return Some(Value::Array(Rc::new(all(xs)?)));
     }
     if let Some(xs) = j.get("tuple") {
-        return Some(Value::Tuple(Rc::new(all(xs)?)));
+        return Some(Value::Tuple(Rc::from(all(xs)?)));
     }
     if let Some(xs) = j.get("set") {
         return Some(Value::Set(Rc::new(all(xs)?.into_iter().collect())));

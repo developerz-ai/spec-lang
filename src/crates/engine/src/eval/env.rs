@@ -6,14 +6,17 @@ use spec_lang_types::TypeArg;
 use std::borrow::Cow;
 use std::rc::Rc;
 
+/// Room for the locals of a call.
+pub(crate) type Room = Vec<(Name, Value)>;
+
 /// Locals: parameters, `let`, `var`, loop and pattern bindings.
 #[derive(Clone, Debug, Default)]
 pub struct Env {
     /// What the generics of the declaration that is running are in this call.
     pub(super) targs: Vec<TyArg>,
     /// What a lambda saw where it was made, before everything it binds itself. Its calls share it.
-    seen: Rc<Vec<(Name, Value)>>,
-    vars: Vec<(Name, Value)>,
+    seen: Option<Rc<Vec<(Name, Value)>>>,
+    vars: Room,
     /// What each `old(..)` of the declaration that is running was before its body.
     pub(super) olds: Vec<(ExprId, Value)>,
 }
@@ -28,20 +31,32 @@ impl Env {
         &self.targs
     }
 
-    /// The same for a call of so many parameters. There is room for a few locals more.
-    pub(super) fn for_call(targs: Vec<TyArg>, params: usize) -> Env {
-        Env { targs, vars: Vec::with_capacity(params + 4), ..Env::default() }
+    /// The same, in the room that an earlier call has left.
+    pub(crate) fn for_call(targs: Vec<TyArg>, room: Room) -> Env {
+        Env { targs, vars: room, ..Env::default() }
+    }
+
+    /// The call has ended, and its locals with it.
+    pub(crate) fn into_room(mut self) -> Room {
+        self.vars.clear();
+        self.vars
+    }
+
+    fn saw(&self) -> &[(Name, Value)] {
+        self.seen.as_deref().map_or(&[], Vec::as_slice)
     }
 
     /// The locals of one call of a lambda that `saw` these.
     pub(super) fn of_lambda(targs: &[TyArg], saw: &Rc<Vec<(Name, Value)>>, params: usize) -> Env {
-        Env { targs: targs.to_vec(), seen: saw.clone(), vars: Vec::with_capacity(params), olds: Vec::new() }
+        Env { targs: targs.to_vec(), seen: Some(saw.clone()), vars: Vec::with_capacity(params), olds: Vec::new() }
     }
 
     /// The locals as they are, for a lambda that is made here.
     pub(super) fn all(&self) -> Rc<Vec<(Name, Value)>> {
-        if self.vars.is_empty() {
-            return self.seen.clone();
+        if let Some(seen) = &self.seen
+            && self.vars.is_empty()
+        {
+            return seen.clone();
         }
         Rc::new(self.iter().cloned().collect())
     }
@@ -80,12 +95,12 @@ impl Env {
 
     /// The value of the local that was bound when there were `n`.
     pub(crate) fn nth(&self, n: usize) -> Option<&Value> {
-        let own = n.checked_sub(self.seen.len());
-        own.map_or_else(|| self.seen.get(n), |own| self.vars.get(own)).map(|(_, v)| v)
+        let own = n.checked_sub(self.saw().len());
+        own.map_or_else(|| self.saw().get(n), |own| self.vars.get(own)).map(|(_, v)| v)
     }
 
     fn iter(&self) -> impl DoubleEndedIterator<Item = &(Name, Value)> {
-        self.seen.iter().chain(&self.vars)
+        self.saw().iter().chain(&self.vars)
     }
 
     /// What the locals are, in the order they were bound.
@@ -103,21 +118,22 @@ impl Env {
 
     /// Where the value of a local is kept. A lambda changes a copy of what it saw, each call its own.
     pub(crate) fn slot(&mut self, name: Name) -> Option<&mut Value> {
-        if !self.seen.is_empty() && self.vars.iter().all(|(n, _)| *n != name) {
-            self.vars.splice(..0, self.seen.iter().cloned());
-            self.seen = Rc::default();
+        if self.vars.iter().all(|(n, _)| *n != name)
+            && let Some(seen) = self.seen.take()
+        {
+            self.vars.splice(..0, seen.iter().cloned());
         }
         self.vars.iter_mut().rev().find(|(n, _)| *n == name).map(|(_, v)| v)
     }
 
     /// How many locals there are now, for [`Self::truncate`].
     pub(crate) fn mark(&self) -> usize {
-        self.seen.len() + self.vars.len()
+        self.saw().len() + self.vars.len()
     }
 
     /// Forgets the locals bound since the mark.
     pub(crate) fn truncate(&mut self, mark: usize) {
-        self.vars.truncate(mark.saturating_sub(self.seen.len()));
+        self.vars.truncate(mark.saturating_sub(self.saw().len()));
     }
 }
 

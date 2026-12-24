@@ -147,9 +147,8 @@ fn is_money(t: &Ty) -> bool {
 fn has_money(v: &Value) -> bool {
     match v {
         Value::Qty(_, dim) => dim.currency().is_some(),
-        Value::List(xs) | Value::Array(xs) | Value::Tuple(xs) | Value::Record(_, xs) | Value::Variant(_, _, xs) => {
-            xs.iter().any(has_money)
-        }
+        Value::List(xs) | Value::Array(xs) => xs.iter().any(has_money),
+        Value::Tuple(xs) | Value::Record(_, xs) | Value::Variant(_, _, xs) => xs.iter().any(has_money),
         Value::Set(xs) => xs.iter().any(has_money),
         Value::Map(m) => m.iter().any(|(k, v)| has_money(k) || has_money(v)),
         _ => false,

@@ -26,6 +26,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 pub use env::Env;
+pub(crate) use env::Room;
 pub(crate) use number::{decimal, exact, with_unit};
 pub use place::Key;
 pub(crate) use place::part;
@@ -150,7 +151,7 @@ impl Interp<'_> {
                 }
             }
             ExprKind::Around { x, by } => self.around(env, x, by, e.span),
-            ExprKind::Tuple(xs) => Ok(Value::Tuple(Rc::new(self.eval_all(env, xs)?))),
+            ExprKind::Tuple(xs) => Ok(Value::Tuple(self.parts(env, xs)?)),
             ExprKind::List(xs) => {
                 let items = self.eval_all(env, xs)?;
                 let is_array = matches!(self.typed.ty(e), Some(Type::Array(..)));
@@ -271,6 +272,21 @@ impl Interp<'_> {
             vals.push((a.name.as_deref(), self.eval(env, &a.value)?));
         }
         Ok(vals)
+    }
+
+    /// The values of `xs`, together in one place of memory.
+    fn parts<'e>(&mut self, env: &mut Env, xs: impl IntoIterator<Item = &'e Expr>) -> Halted<Rc<[Value]>> {
+        let from = self.operands.len();
+        for x in xs {
+            match self.eval(env, x) {
+                Ok(v) => self.operands.push(v),
+                Err(halt) => {
+                    self.operands.truncate(from);
+                    return Err(halt);
+                }
+            }
+        }
+        Ok(self.operands.drain(from..).collect())
     }
 
     pub(crate) fn eval_all(&mut self, env: &mut Env, xs: &[Expr]) -> Halted<Vec<Value>> {

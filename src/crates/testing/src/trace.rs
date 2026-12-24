@@ -387,9 +387,9 @@ fn perform(ctx: &Ctx<'_>, it: &mut Interp<'_>, choice: &Choice) -> Result<bool, 
     }
     match &choice.next {
         Next::Call(e) => {
-            let call = spec_lang_engine::display::call(ctx.prog, e);
+            let call = || spec_lang_engine::display::call(ctx.prog, e);
             let Some(rule) = e.rule() else {
-                return Err(Diag::new(Severity::Error, "E-UNSUPPORTED", format!("unsupported: {call}")));
+                return Err(Diag::new(Severity::Error, "E-UNSUPPORTED", format!("unsupported: {}", call())));
             };
             if !owned::are_owned(ctx.prog, rule, &e.args, &it.world) {
                 return Ok(false);
@@ -400,7 +400,7 @@ fn perform(ctx: &Ctx<'_>, it: &mut Interp<'_>, choice: &Choice) -> Result<bool, 
                 Err(_) if it.machine.unowed => Ok(false),
                 made => made.map(|_| true),
             };
-            done.map_err(|h| halt_diag(ctx.prog, h, Some(span)).with_note(format!("while running {call}")))
+            done.map_err(|h| halt_diag(ctx.prog, h, Some(span)).with_note(format!("while running {}", call())))
         }
         Next::Ready(n) => ran(it.run_ready(*n as usize)),
         Next::Again(n) => ran(it.run_again(*n as usize)),

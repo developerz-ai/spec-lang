@@ -37,11 +37,11 @@ pub enum Value {
     Array(Rc<Vec<Value>>),
     Set(Rc<BTreeSet<Value>>),
     Map(Rc<BTreeMap<Value, Value>>),
-    Tuple(Rc<Vec<Value>>),
+    Tuple(Rc<[Value]>),
     /// `all(a: .., b: ..)`: names and values, as written.
     Group(Rc<Vec<(String, Value)>>),
-    Record(TypeId, Rc<Vec<Value>>),
-    Variant(TypeId, u32, Rc<Vec<Value>>),
+    Record(TypeId, Rc<[Value]>),
+    Variant(TypeId, u32, Rc<[Value]>),
     Range(Rc<RangeValue>),
     Func(Rc<Closure>),
     /// A refused reply in a trace, and what `try_call` caught.
@@ -174,9 +174,8 @@ impl Value {
         let Some(left) = levels.checked_sub(1) else { return false };
         let all = |xs: &[Value]| xs.iter().all(|x| x.nests_within(left));
         match self {
-            Value::List(xs) | Value::Array(xs) | Value::Tuple(xs) | Value::Record(_, xs) | Value::Variant(_, _, xs) => {
-                all(xs)
-            }
+            Value::List(xs) | Value::Array(xs) => all(xs),
+            Value::Tuple(xs) | Value::Record(_, xs) | Value::Variant(_, _, xs) => all(xs),
             Value::Set(xs) => xs.iter().all(|x| x.nests_within(left)),
             Value::Map(m) => m.iter().all(|(k, x)| k.nests_within(left) && x.nests_within(left)),
             Value::Group(xs) => xs.iter().all(|(_, x)| x.nests_within(left)),
@@ -236,9 +235,8 @@ impl Value {
     pub fn comparable(&self) -> bool {
         match self {
             Value::Func(_) => false,
-            Value::List(xs) | Value::Array(xs) | Value::Tuple(xs) | Value::Record(_, xs) | Value::Variant(_, _, xs) => {
-                xs.iter().all(Value::comparable)
-            }
+            Value::List(xs) | Value::Array(xs) => xs.iter().all(Value::comparable),
+            Value::Tuple(xs) | Value::Record(_, xs) | Value::Variant(_, _, xs) => xs.iter().all(Value::comparable),
             Value::Group(xs) => xs.iter().all(|(_, x)| x.comparable()),
             Value::Map(m) => m.values().all(Value::comparable),
             Value::Unit
@@ -267,6 +265,11 @@ impl Value {
     }
 }
 
+/// What two values hold, one in the other's place. Every value is equal to itself, so nobody looks into one that both share.
+fn shared<T: Ord + ?Sized>(a: &Rc<T>, b: &Rc<T>) -> Ordering {
+    if Rc::ptr_eq(a, b) { Ordering::Equal } else { a.cmp(b) }
+}
+
 impl Ord for Value {
     fn cmp(&self, other: &Self) -> Ordering {
         use Value::*;
@@ -282,12 +285,13 @@ impl Ord for Value {
             (Text(a), Text(b)) | (Url(a), Url(b)) | (Token(a), Token(b)) => a.cmp(b),
             (Bytes(a), Bytes(b)) => a.cmp(b),
             (Regex(a), Regex(b)) => a.text.cmp(&b.text),
-            (List(a), List(b)) | (Array(a), Array(b)) | (Tuple(a), Tuple(b)) => a.cmp(b),
-            (Set(a), Set(b)) => a.cmp(b),
-            (Map(a), Map(b)) => a.cmp(b),
+            (List(a), List(b)) | (Array(a), Array(b)) => shared(a, b),
+            (Set(a), Set(b)) => shared(a, b),
+            (Map(a), Map(b)) => shared(a, b),
+            (Tuple(a), Tuple(b)) => shared(a, b),
             (Group(a), Group(b)) => a.cmp(b),
-            (Record(t, a), Record(u, b)) => t.cmp(u).then_with(|| a.cmp(b)),
-            (Variant(t, x, a), Variant(u, y, b)) => t.cmp(u).then(x.cmp(y)).then_with(|| a.cmp(b)),
+            (Record(t, a), Record(u, b)) => t.cmp(u).then_with(|| shared(a, b)),
+            (Variant(t, x, a), Variant(u, y, b)) => t.cmp(u).then(x.cmp(y)).then_with(|| shared(a, b)),
             (Range(a), Range(b)) => a.cmp(b),
             (Func(a), Func(b)) => (Rc::as_ptr(a) as usize).cmp(&(Rc::as_ptr(b) as usize)),
             (Failure(a), Failure(b)) => a.cmp(b),
@@ -328,8 +332,8 @@ mod tests {
         assert!(Value::Bool(false) < Value::Bool(true));
         assert!(Value::text("B") < Value::text("a"), "code point order");
         let t = TypeId(1);
-        let a = Value::Variant(t, 0, Rc::new(vec![Value::Int(9)]));
-        let b = Value::Variant(t, 1, Rc::new(vec![]));
+        let a = Value::Variant(t, 0, Rc::new([Value::Int(9)]));
+        let b = Value::Variant(t, 1, Rc::new([]));
         assert!(a < b, "declared variant order first");
         assert_eq!(Value::list(vec![Value::Int(1)]), Value::list(vec![Value::Int(1)]));
     }
@@ -338,6 +342,7 @@ mod tests {
     fn pairs() -> Vec<(Value, Value)> {
         let int = Value::Int;
         let items = |n| Rc::new(vec![int(n)]);
+        let parts = |n| -> Rc<[Value]> { Rc::new([int(n)]) };
         let t = TypeId(0);
         let world = |n| World::new(vec![int(n)]);
         let snapshot = |n| Value::World(Rc::new(Snapshot { world: world(n), index: 0 }));
@@ -377,10 +382,10 @@ mod tests {
             two(&|n| Value::Array(items(n))),
             two(&|n| Value::Set(Rc::new([int(n)].into()))),
             two(&|n| Value::Map(Rc::new([(int(0), int(n))].into()))),
-            two(&|n| Value::Tuple(items(n))),
+            two(&|n| Value::Tuple(parts(n))),
             two(&|n| Value::Group(Rc::new(vec![("a".into(), int(n))]))),
-            two(&|n| Value::Record(t, items(n))),
-            two(&|n| Value::Variant(t, 0, items(n))),
+            two(&|n| Value::Record(t, parts(n))),
+            two(&|n| Value::Variant(t, 0, parts(n))),
             two(&|n| Value::Range(Rc::new(RangeValue { lo: int(0), hi: int(n), inclusive: true }))),
             if f < g { (f, g) } else { (g, f) },
             two(&|n| Value::Failure(Rc::new(Failure { name: "E".into(), ty: None, data: vec![int(n)] }))),

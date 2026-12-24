@@ -803,8 +803,11 @@ In each part the check nearest to the change comes first: the one from which the
 | a value of a plain type, a range of whole numbers or a record is checked by a look (`engine/src/conform.rs`) | the walk that a claim needs |
 | what a member of an expression names stands in a table by the expression's number (`types/src/by_expr.rs`) | a search in a tree |
 | a draw goes only into those parts of a world whose type can hold what it looks for (`testing/src/reach.rs`) | a walk through all of it |
+| in the runs of a property or a law, a call of a `fn` that looks at nothing but its arguments gets the answer of the last call with the same ones (`engine/src/interp/recall.rs`): a law asks one thing of every world of a trace, and most differ in little from the one before | the call |
+| a record, a variant or a tuple is one piece of memory, and the locals of a call stand where an earlier call had its own | two pieces for each of them, and one for each call |
+| values that share what they hold are equal (`engine/src/value.rs`) | a comparison of all of it |
 
-Measured on 2026-12-23, processor seconds of `spec-lang test pocs/<name>/src --no-cache --jobs 2`, development build, before and after: sheet 26.6 and 22.7, platformer 16.6 and 12.8, chess 5.1 and 3.7. One run each on a busy machine, the two builds in turn; `src/bin/same` shows that the replies are the same.
+Measured on 2026-12-23, processor seconds of `spec-lang test pocs/<name>/src --no-cache --jobs 2`, development build, before all of it and after: sheet 26.6 and 20.5, platformer 16.6 and 10.4, chess 5.1 and 2.7. One run each on a busy machine; `src/bin/same` shows that the replies are the same.
 
 ## `spec-lang prove`
 

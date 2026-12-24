@@ -7,13 +7,13 @@ use std::rc::Rc;
 
 /// `v` with `to` wherever it holds `from`.
 pub(crate) fn instead(v: &Value, from: &Value, to: &Value) -> Value {
-    let all = |xs: &[Value]| Rc::new(xs.iter().map(|x| instead(x, from, to)).collect::<Vec<_>>());
+    let all = |xs: &[Value]| xs.iter().map(|x| instead(x, from, to)).collect::<Vec<_>>();
     match v {
         v if v == from => to.clone(),
-        Value::List(xs) => Value::List(all(xs)),
-        Value::Tuple(xs) => Value::Tuple(all(xs)),
-        Value::Record(t, xs) => Value::Record(*t, all(xs)),
-        Value::Variant(t, tag, xs) => Value::Variant(*t, *tag, all(xs)),
+        Value::List(xs) => Value::List(Rc::new(all(xs))),
+        Value::Tuple(xs) => Value::Tuple(all(xs).into()),
+        Value::Record(t, xs) => Value::Record(*t, all(xs).into()),
+        Value::Variant(t, tag, xs) => Value::Variant(*t, *tag, all(xs).into()),
         Value::Set(xs) => Value::Set(Rc::new(xs.iter().map(|x| instead(x, from, to)).collect())),
         Value::Map(m) => {
             Value::Map(Rc::new(m.iter().map(|(k, x)| (instead(k, from, to), instead(x, from, to))).collect()))

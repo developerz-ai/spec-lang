@@ -76,6 +76,7 @@ impl<'p, Q: Question<'p>> Many<'p> for Drawn<'p, Q> {
         };
         let ctx = hand.get_or_insert_with(|| {
             let mut ctx = Ctx::watching(self.program, self.config, &self.together);
+            ctx.recalls();
             self.asks.prepare(&mut ctx);
             ctx
         });

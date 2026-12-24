@@ -248,6 +248,16 @@ impl Watch {
         Watch { meter, calls: Some(RefCell::new(Calls { of, most, ..Calls::default() })), ..Watch::default() }
     }
 
+    /// Whether it wants to hear of every step, so that none may be left out.
+    pub(crate) fn is_told_all(&self) -> bool {
+        self.all || self.log.is_some()
+    }
+
+    /// Whether it wants to hear of calls.
+    pub(crate) fn is_told_calls(&self) -> bool {
+        self.calls.is_some()
+    }
+
     /// The calls that were made so far.
     pub fn made(&self) -> Vec<Made> {
         self.calls.as_ref().map(|calls| calls.borrow().made.iter().cloned().collect()).unwrap_or_default()

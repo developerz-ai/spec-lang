@@ -39,9 +39,14 @@ pub(super) struct Constants {
     made: Rc<RefCell<Vec<Option<Constant>>>>,
     /// Which of them this interpreter has read.
     pub(super) read: Vec<bool>,
-    shared: Shared,
+    pub(super) shared: Shared,
     /// The one that is evaluated now.
     making: Option<Making>,
+    /// The steps that reading them for the first time has taken.
+    pub(super) paid: u64,
+    /// Those that were read while so many calls listen ([`super::recall`]).
+    pub(super) heard: Vec<ConstId>,
+    pub(super) listens: u32,
 }
 
 #[derive(Clone, Debug)]
@@ -57,7 +62,7 @@ struct Making {
 impl Constants {
     pub(super) fn none_of(all: usize, shared: Shared) -> Constants {
         let made = Rc::new(RefCell::new(vec![None; all]));
-        Constants { made, read: vec![false; all], shared, making: None }
+        Constants { made, read: vec![false; all], shared, making: None, paid: 0, heard: Vec::new(), listens: 0 }
     }
 
     /// Whether one is evaluated now.
@@ -110,6 +115,9 @@ impl Interp<'_> {
     /// The value of a constant.
     pub fn constant(&mut self, c: ConstId) -> Halted<Value> {
         let depth_left = self.depth_left;
+        if self.constants.listens > 0 {
+            self.constants.heard.push(c);
+        }
         if let Some(making) = &mut self.constants.making
             && making.reads.iter().all(|x| x.id != c)
         {
@@ -122,7 +130,9 @@ impl Interp<'_> {
         }
         let before = self.steps_left();
         let value = match self.constants.taken(c) {
-            Some((new, steps, depth)) if !self.is_told_all() && self.spend(steps, depth) => {
+            Some((new, steps, depth))
+                if !self.watch.as_ref().is_some_and(|w| w.is_told_all()) && self.spend(steps, depth) =>
+            {
                 new.iter().for_each(|c| self.constants.read[c.index()] = true);
                 self.constants.value(c)
             }
@@ -131,7 +141,10 @@ impl Interp<'_> {
         let value = value.map_or_else(|| self.make(c), Ok)?;
         self.constants.read[c.index()] = true;
         let took = before - self.steps_left();
-        self.constants.making.iter_mut().for_each(|making| making.theirs += took);
+        match &mut self.constants.making {
+            Some(making) => making.theirs += took,
+            None => self.constants.paid += took,
+        }
         Ok(value)
     }
 
@@ -150,11 +163,6 @@ impl Interp<'_> {
             self.constants.made.borrow_mut()[c.index()] = Some(constant);
         }
         Ok(value)
-    }
-
-    /// Whether somebody wants to hear of every step, so that none may be left out.
-    fn is_told_all(&self) -> bool {
-        self.watch.as_ref().is_some_and(|w| w.all || w.log.is_some())
     }
 
     /// Spend so many steps, as if they were done here, so deep; `false`, and nothing is spent, where they would not come

@@ -167,11 +167,7 @@ impl Interp<'_> {
             },
             "zip" => match given.as_slice() {
                 [Value::List(ys)] if ys.len() == items.len() => Value::list(
-                    items
-                        .iter()
-                        .zip(ys.iter())
-                        .map(|(a, b)| Value::Tuple(Rc::new(vec![a.clone(), b.clone()])))
-                        .collect(),
+                    items.iter().zip(ys.iter()).map(|(a, b)| Value::Tuple(Rc::new([a.clone(), b.clone()]))).collect(),
                 ),
                 [Value::List(_)] => return Err(Halt::fail("Uneven")),
                 _ => return Err(wrong_args(span, name, "one List")),

@@ -54,15 +54,15 @@ impl Interp<'_> {
     }
 
     fn held(&mut self, v: &Value, ty: &Ty, asked: Asked) -> Halted<Option<String>> {
-        if self.is_held_plainly(v, ty, asked) {
+        if asked.made == Made::Here && self.is_plainly(v, ty) {
             return Ok(None);
         }
         self.nest(None, |it| it.held_kind(v, ty, asked))
     }
 
-    /// What most values are asked, and most are: a look at the kind, or at the bounds of a range of whole numbers. `false`
-    /// says nothing.
-    fn is_held_plainly(&self, v: &Value, ty: &Ty, asked: Asked) -> bool {
+    /// What most values are asked that the program built, and most are: a look at the kind, or at the bounds of a range of
+    /// whole numbers. `false` says nothing.
+    pub(crate) fn is_plainly(&self, v: &Value, ty: &Ty) -> bool {
         let plainly = match (ty, v) {
             (Ty::Bool, Value::Bool(_))
             | (Ty::Int, Value::Int(_))
@@ -73,7 +73,7 @@ impl Interp<'_> {
                 r.whole().is_ok_and(|(lo, hi)| lo <= *n && if r.inclusive { *n <= hi } else { *n < hi })
             }
             (Ty::Named(t, args), Value::Record(u, _) | Value::Variant(u, ..)) => {
-                u == t && args.is_empty() && asked.made == Made::Here && !self.shapes.nests(*t)
+                u == t && args.is_empty() && !self.shapes.nests(*t)
             }
             _ => false,
         };
@@ -241,7 +241,7 @@ impl Interp<'_> {
     pub(crate) fn claim(&mut self, v: &Value, of: &ClaimUse, labels: LabelSet) -> Halted<Option<String>> {
         let claim = self.prog.claim(of.id);
         let mut env = Env::of(&of.args);
-        env.push(Name::new("self"), v.clone());
+        env.push(self.itself, v.clone());
         match self.eval(&mut env, &claim.expr) {
             Ok(Value::Bool(true)) => Ok(None),
             Ok(Value::Bool(false)) => Ok(Some(format!(

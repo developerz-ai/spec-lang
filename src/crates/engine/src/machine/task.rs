@@ -537,7 +537,7 @@ impl Interp<'_> {
             let error = error.strip_prefix("fail ").unwrap_or(&error).to_string();
             let fields =
                 vec![text(task), text(key), Value::Int(dead.attempt.into()), text(error), Value::Time(dead.at)];
-            Value::Record(ty, Rc::new(fields))
+            Value::Record(ty, Rc::from(fields))
         };
         Ok(Value::list(self.world.flight.dead.iter().map(one).collect()))
     }

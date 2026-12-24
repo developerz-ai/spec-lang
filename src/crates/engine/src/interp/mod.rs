@@ -5,20 +5,22 @@ mod constants;
 mod effect;
 mod install;
 mod log;
+mod recall;
 mod rule;
 mod shared;
 mod start;
 
 use crate::display::show_as;
 use crate::error::{Halt, Halted};
-use crate::eval::Env;
 use crate::eval::entries::Names;
+use crate::eval::{Env, Room};
 use crate::machine::Machine;
 use crate::memo::Memos;
 use crate::value::{Failure, Snapshot, Value};
 use crate::watch::{Fuel, Watch};
 use crate::world::World;
 use constants::Constants;
+use recall::Recall;
 use shared::Shared;
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::*;
@@ -58,10 +60,18 @@ pub struct Interp<'p> {
     pub(crate) depth_left: u32,
     /// Which types can nest without an end.
     pub(crate) shapes: Rc<Shapes>,
+    /// `self`, what a claim calls its value.
+    pub(crate) itself: Name,
     /// What a variant without fields holds: one for all of them.
-    pub(crate) nothing: Rc<Vec<Value>>,
+    pub(crate) nothing: Rc<[Value]>,
+    /// Where the locals of calls that ended were kept, for the next ones.
+    pub(crate) rooms: Vec<Room>,
+    /// What is evaluated of the records, variants and tuples that are being made, each behind the one it is a part of.
+    pub(crate) operands: Vec<Value>,
     /// Of each lambda, once somebody asks, whether its body can run where it is written ([`Interp::each`]).
     pub(crate) runs_in_place: Rc<[OnceCell<bool>]>,
+    /// The calls whose answer is known, where somebody asks for that ([`Interp::recalls`]).
+    pub(crate) recall: Option<Rc<Recall>>,
     /// Where the records stand that flows are about.
     pub(crate) stands: Rc<[Stand]>,
     /// What the caller is called, where some state asks who they are.
@@ -95,8 +105,12 @@ impl<'p> Interp<'p> {
             fuel: Fuel::of(self.watch.as_deref()),
             depth_left: stack::depth_limit(),
             shapes: self.shapes.clone(),
+            itself: self.itself,
             nothing: self.nothing.clone(),
+            rooms: Vec::new(),
+            operands: Vec::new(),
             runs_in_place: self.runs_in_place.clone(),
+            recall: self.recall.clone(),
             stands: self.stands.clone(),
             caller: self.caller,
             queries: self.queries.clone(),
