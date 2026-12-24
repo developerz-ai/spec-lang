@@ -46,6 +46,30 @@ The file of `@store` holds the states of the modules that have a rule the app ca
 
 The whole format is in [`real/README.md`](real/README.md#the-store).
 
+## A log of its calls
+
+While the variable `<BIN>_LOG` names a file, an app writes each call of a rule there, one line of JSON a call, in the order in which the store saw them: `BOOK_SHELF_LOG=calls.log book-shelf add Emma`. `spec-lang retrace calls.log` makes these calls again in the interpreter and says where the app did something else than its source.
+
+```text
+{"world":{"version":1,"visits":[]}}
+{"rule":"visits.add","args":{"day":"2026-12-23","at":"https://a.example/"},"ok":null,"from":"6b1f290f977361c6"}
+{"rule":"visits.move","args":{"no":7,"days":1},"fails":"NoVisit","from":"541f57630afa0f9c"}
+```
+
+| Key | Holds |
+|---|---|
+| `rule` | the whole name of the rule |
+| `args` | the arguments by the names of the parameters, as the file has a value of the type. One that the user left out is not there: it is the default of the rule |
+| `ok`, or `fails` | what the rule gave, `null` for nothing; or the name of the error it failed with |
+| `from` | the hash of the store that the call read: FNV-1a, 64 bits, over its bytes, as 16 digits, `cbf29ce484222325` where there was none |
+| `hidden` | the names of the arguments that are not shown, and `reply` where what it gave is not. It is there when there is one: a value with a [label](../../docs/idea/01-language-card.md), or with one in a part of it, and an `Int` beyond 2^53, which the file cannot hold either |
+| `world` | on a line of its own, before the first call into an empty log: the store it begins with, `null` when a state in it has a label. There is none where there was no store |
+
+- **When.** After the store is written and before its lock is let go, all lines of a call in one write at the end of the file. An app that is killed in between leaves that one call out, and `from` of the next line says so. The log is opened before anything else is done: one that cannot be is `error: log <path>: unwritable`, exit code 3, and the rule is not called.
+- **What is no line.** A usage error, a store that cannot be read or written, `Contended`, and a call at which the program stops (`E-CLAIM`): nothing was done.
+- **Two readers at once** hold the lock together, so their lines may stand in either order, and each may begin an empty log.
+- **An app without a log.** One without `@store`, or in which something waits: a call there is not all that happens. It says so on standard error, `no log: ..`, and does what it is asked.
+
 ## An app in which something waits
 
 A timer, a deadline, an event or a task works in an app as it does in a test, with the real clock for `clock.advance`. Each command first does what fell due since the last one, each thing once and at its own time. `<bin> serve` stays and does it when it is due. A kill at any moment loses nothing and does nothing twice; the one line that can come twice is one that was being sent. [What waits](real/README.md#what-waits) has the rules, `src/corpus/app-remind` and `app-parcels` are examples. Every language runs such an app, and each goes on from the file that another left.

@@ -25,6 +25,9 @@ module Libs
       # A run of a task lives that another version of the program began. The message is the user's.
       class OtherBody < Malformed; end
 
+      # It is of a later format than this program knows. The message is the user's.
+      class OtherFormat < Malformed; end
+
       # The store does not hold this value: an Int past 2^53, or one nested too deep. Reported as `full`.
       class TooLarge < StandardError; end
 
@@ -35,6 +38,11 @@ module Libs
         # The largest magnitude of a stored Int: a constraint of the store carried as a refusal, not a language rule.
         MAX_INT = 2**53
         NEEDS_ESCAPE = /["\\\u0000-\u001F]/
+
+        class << self
+          # How the journal of a run is kept, in an app in which something waits.
+          attr_accessor :journal
+        end
 
         module_function
 
@@ -92,7 +100,7 @@ module Libs
           when :option then option(type, value)
           when :list, :set then sequence(value.to_a) { |item| value(type.of, item) }
           when :tuple then sequence(type.items.zip(value.to_a)) { |of, item| value(of, item) }
-          when :map then map(type, value)
+          when :map then Codec.journal&.of?(type.of) ? Codec.journal.encode(value, @out) : map(type, value)
           else raise ArgumentError, "a #{type.kind} cannot be kept in a store"
           end
         end
@@ -195,9 +203,7 @@ module Libs
                   when :list then items(type, json)
                   when :set then set(type, json)
                   when :tuple then tuple(type, json)
-                  when :map then map(type, json)
-                  # What a step of a task gave: the journal of an attempt ends with its turn.
-                  when :plain, :outcome then no("a journal")
+                  when :map then Codec.journal&.of?(type.of) ? Codec.journal.decode(json) : map(type, json)
                   else raise ArgumentError, "a #{type.kind} cannot be kept in a store"
                   end
           found.nil? ? other(declared) : found

@@ -231,7 +231,7 @@ pub(super) fn conditional(cond: &Text, then: &Text, els: &Text) -> Text {
     Text::new(format!("{} ? {} : {}", cond.at(above), then.at(above), els.at(prec::COND)), prec::COND)
 }
 
-pub(super) fn variant_name(lir: &Lir, ty: TypeId, tag: u32) -> &str {
+pub(crate) fn variant_name(lir: &Lir, ty: TypeId, tag: u32) -> &str {
     match &lir.ty(ty).def {
         TypeDef::Sum { variants } => variants.get(tag as usize).map_or("", |v| v.name.as_str()),
         TypeDef::Alias { .. } | TypeDef::Record { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => "",

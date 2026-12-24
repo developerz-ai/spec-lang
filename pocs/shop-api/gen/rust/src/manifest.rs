@@ -1,12 +1,12 @@
 //! The app's manifest: its notes, parameters and rules as data, with calls from plain data.
 
-use crate::rt::{self, Failure, Int, Opt, R};
+use crate::rt::{self, Int, Opt, R};
 use crate::machine::Machine;
 use crate::machine::World;
 use crate::rt::data::{AsData, Data, Shape, Ty};
 use crate::rt::app::{
-    Answers, App, AppParam, Asked, Decl, ErrorInfo, Func, Note, NoteArg, NoteValue,
-    Param, Read, Rule, State,
+    Answers, App, AppParam, Asked, Decl, ErrorInfo, Func, Hidden, Note, NoteArg,
+    NoteValue, Param, Read, Rule, State,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -301,43 +301,6 @@ impl AsData for crate::kernel::Queued {
             commit: AsData::from_data(d.field_at(0, "commit")?)?,
             item: AsData::from_data(d.field_at(1, "item")?)?,
         })
-    }
-}
-
-impl AsData for crate::kernel::Entry {
-    fn to_data(&self) -> Data {
-        match self {
-            crate::kernel::Entry::Site0 { gave } => {
-                Data::Variant("Site0", vec![("gave", gave.to_data())])
-            }
-            crate::kernel::Entry::Site1 { gave } => {
-                Data::Variant("Site1", vec![("gave", gave.to_data())])
-            }
-            crate::kernel::Entry::Since { at } => {
-                Data::Variant("Since", vec![("at", at.to_data())])
-            }
-        }
-    }
-    fn from_data(d: &Data) -> Option<Self> {
-        let Data::Variant(name, _) = d else { return None };
-        match *name {
-            "Site0" => {
-                Some(crate::kernel::Entry::Site0 {
-                    gave: AsData::from_data(d.field_at(0, "gave")?)?,
-                })
-            }
-            "Site1" => {
-                Some(crate::kernel::Entry::Site1 {
-                    gave: AsData::from_data(d.field_at(0, "gave")?)?,
-                })
-            }
-            "Since" => {
-                Some(crate::kernel::Entry::Since {
-                    at: AsData::from_data(d.field_at(0, "at")?)?,
-                })
-            }
-            _ => None,
-        }
     }
 }
 
@@ -1015,6 +978,14 @@ pub static APP: App<Machine> = App {
             ty: &TY_MAP_TEXT_ID_USER,
         },
     ],
+    hidden: Hidden {
+        world: true,
+        calls: &[
+            ("shop.pay", &["reply"]),
+            ("shop.place", &["note", "reply"]),
+            ("shop.remark", &["note"]),
+        ],
+    },
     reads: &[
         Read {
             library: "cli",
@@ -1026,6 +997,33 @@ pub static APP: App<Machine> = App {
     answers: Some(&ANSWERS),
     world_data,
     data_world,
+};
+
+impl AsData for crate::kernel::Entry {
+    fn to_data(&self) -> Data {
+        match self {
+            crate::kernel::Entry::Since { at } => {
+                Data::Variant("", vec![("began", at.to_data())])
+            }
+            _ => Data::Opaque,
+        }
+    }
+    fn from_data(d: &Data) -> Option<Self> {
+        let Data::Variant(site, of) = d else { return None };
+        let [(kind, value)] = of.as_slice() else { return None };
+        match (*site, *kind) {
+            ("", "began") => {
+                AsData::from_data(value).map(|at| crate::kernel::Entry::Since { at })
+            }
+            _ => None,
+        }
+    }
+}
+
+/// The steps that a store can have, each by its place in the program.
+static JOURNAL: rt::data::Journal = rt::data::Journal {
+    sites: &[],
+    errors: &[],
 };
 
 /// What the store keeps for what waits: each state of the module `kernel` by its name.
@@ -1108,6 +1106,8 @@ pub static WAITS: rt::live::Waits<Machine> = rt::live::Waits {
             take: |m| std::mem::take(&mut m.handlers.out.sent).to_data(),
         },
     ],
+    asks: &[],
+    calls: None,
 };
 
 /// What somebody outside can be told of the app.
@@ -1701,7 +1701,7 @@ pub static TY_HTTP_CALL_RUN: Ty = Ty {
             ("tries", &TY_INT),
             ("began", &TY_OPTION_TIME),
             ("sleeps", &TY_OPTION_TIME),
-            ("journal", &TY_MAP_LIST_INT_ENTRY),
+            ("journal", &TY_UNCHECKED),
             ("end", &TY_HTTP_CALL_END),
         ],
     ),
@@ -1765,55 +1765,13 @@ pub static TY_OPTION_TIME: Ty = Ty {
     admits: |d| rt::data::admits::<Opt<Time>>(d, |_| true),
 };
 
-/// `Map[List[Int], Entry]`.
-pub static TY_MAP_LIST_INT_ENTRY: Ty = Ty {
-    name: "Map[List[Int], Entry]",
-    wanted: "Map[List[Int], Entry]",
-    shape: Shape::Map(&TY_LIST_INT, &TY_ENTRY),
-    range: None,
-    admits: |d| rt::data::admits::<BTreeMap<Vec<Int>, crate::kernel::Entry>>(d, |_| true),
-};
-
-/// `List[Int]`.
-pub static TY_LIST_INT: Ty = Ty {
-    name: "List[Int]",
-    wanted: "List[Int]",
-    shape: Shape::List(&TY_INT),
-    range: None,
-    admits: |d| rt::data::admits::<Vec<Int>>(d, |_| true),
-};
-
-/// `Entry`.
-pub static TY_ENTRY: Ty = Ty {
-    name: "Entry",
-    wanted: "Entry",
-    shape: Shape::Sum(
-        &[
-            ("Site0", &[("gave", &TY_UNCHECKED)]),
-            ("Site1", &[("gave", &TY_UNCHECKED_2)]),
-            ("Since", &[("at", &TY_TIME)]),
-        ],
-    ),
-    range: None,
-    admits: |d| rt::data::admits::<crate::kernel::Entry>(d, |_| true),
-};
-
 /// `a value of the kernel`.
 pub static TY_UNCHECKED: Ty = Ty {
     name: "a value of the kernel",
     wanted: "a value of the kernel",
-    shape: Shape::Opaque,
+    shape: Shape::Journal(&JOURNAL),
     range: None,
-    admits: |d| rt::data::admits::<Result<(), Failure>>(d, |_| true),
-};
-
-/// `a value of the kernel`.
-pub static TY_UNCHECKED_2: Ty = Ty {
-    name: "a value of the kernel",
-    wanted: "a value of the kernel",
-    shape: Shape::Opaque,
-    range: None,
-    admits: |d| rt::data::admits::<Result<crate::http::Reply, Failure>>(d, |_| true),
+    admits: |d| rt::data::admits::<BTreeMap<Vec<Int>, crate::kernel::Entry>>(d, |_| true),
 };
 
 /// `HttpCallEnd`.

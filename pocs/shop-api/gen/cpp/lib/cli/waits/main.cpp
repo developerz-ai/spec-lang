@@ -10,6 +10,7 @@
 #include <variant>
 
 #include "lib/cli/args.hpp"
+#include "lib/cli/log.hpp"
 #include "lib/cli/out.hpp"
 #include "lib/cli/waits/sender.hpp"
 #include "lib/cli/waits/signals.hpp"
@@ -18,8 +19,11 @@ namespace lib::cli::waits {
 
 namespace {
 
+using std::chrono::milliseconds;
+using std::chrono::steady_clock;
+
 // The longest it sleeps before it looks at the clock and the file again.
-constexpr std::chrono::milliseconds kLongest{1'000};
+constexpr milliseconds kLongest{1'000};
 
 // A command that somebody typed: its lines, which are the answer to it, and the name of its refusal.
 class Typed final : public Request {
@@ -59,53 +63,81 @@ class Typed final : public Request {
   std::optional<std::string> refused_;
 };
 
-// Turns until the call has its answer and nothing is ready.
+// Whether a turn has something to do: something is due, a reply is there, or a call that nobody makes any more.
+bool is_due(const App& app, Turns& turns, const Left& left) {
+  return (left.next && *left.next <= app.clock.now()) || turns.calls().is_ready();
+}
+
+// Turns until the call has its answer, nothing is ready and none of its calls to the outside is out.
 Output call(const App& app, const Call& call) {
   Typed typed{call};
-  Sender sender{app};
+  const Bell bell;
+  Sender sender{app, bell};
+  Turns& turns = sender.turns();
   if (typed.reads()) {
-    sender.turns().look(typed);
+    turns.look(typed);
     if (typed.is_done()) {
       say(typed.answer());
       return typed.output();
     }
   }
   Late late;
-  for (bool more = true; more || !typed.is_done();) {
+  for (bool more = true; more || turns.calls().is_out();) {
     const bool is_asked = !typed.is_done();
     const Left left = sender.turn(is_asked ? std::vector<Request*>{&typed} : std::vector<Request*>{});
     late.say(left);
     if (is_asked && typed.is_done()) say(typed.answer());
+    turns.calls().go_out();
     sender.send(left.lines);
-    more = left.more;
+    more = left.more || !typed.is_done();
+    while (!more && turns.calls().is_out() && !is_due(app, turns, left)) {
+      bell.wait(until(app.clock.now(), left.next));
+    }
   }
   return typed.output();
 }
 
-// Turns whenever something is due or another process wrote, until a signal ends it between two of them.
+// Turns whenever something is due, a reply came or another process wrote, until a signal ends it between two of them.
 Output serve(const App& app, const std::vector<std::string_view>& args) {
   if (!args.empty()) return failure("unexpected argument \"" + std::string{args.front()} + "\"", kUsage);
-  Sender sender{app};
-  sender.stay();
-  const Signals signals;
+  const Bell bell;
+  // Listens first: whoever sees that it has its place may ask it to stop.
+  const Signals signals{bell};
+  Sender sender{app, bell};
+  sender.stay([&] { return signals.came(); });
+  Turns& turns = sender.turns();
   Late late;
-  while (!signals.came()) {
+  // Told to end, it waits so long for the calls that are out.
+  std::optional<steady_clock::time_point> end;
+  const auto left_of = [&] {
+    return std::max(milliseconds{0}, std::chrono::ceil<milliseconds>(*end - steady_clock::now()));
+  };
+  const auto is_over = [&] {
+    return end && (!turns.calls().is_out() || left_of().count() == 0);
+  };
+  while (true) {
+    if (signals.came() && !end) {
+      turns.calls().close();
+      end = steady_clock::now() + kLast;
+    }
+    if (is_over()) return {};
     Left left;
     try {
       left = sender.turn({});
     } catch (const Unstored& unstored) {
-      if (unstored.error == StoreError::Contended) continue;
-      throw;
+      if (unstored.error != StoreError::Contended) throw;
+      continue;
     }
     late.say(left);
+    turns.calls().go_out();
     sender.send(left.lines);
-    while (!left.more && !signals.came() && !sender.turns().changed()) {
-      const auto wait = until(app.clock.now(), left.next);
-      if (wait.count() <= 0) break;
-      signals.sleep(wait);
+    const auto is_told = [&] {
+      return is_over() || (signals.came() && !end);
+    };
+    while (!left.more && !is_told() && !turns.changed() && !is_due(app, turns, left)) {
+      bell.wait(std::min(until(app.clock.now(), left.next), end ? left_of() : kLongest));
     }
   }
-  return {};
 }
 
 Output run(const App& app, const std::vector<Own>& own, const std::vector<std::string_view>& args) {
@@ -119,8 +151,10 @@ Output run(const App& app, const std::vector<Own>& own, const std::vector<std::s
   }
   // Without an argument there was help.
   const auto other = std::ranges::find(own, args.front(), &Own::name);
+  const auto* usage = std::get_if<Usage>(&parsed);
+  if (other == own.end() && usage != nullptr) return failure(usage->message, kUsage);
+  write_all(STDERR_FILENO, unlogged(app.manifest));
   if (other != own.end()) return other->run(app, {args.begin() + 1, args.end()});
-  if (const auto* usage = std::get_if<Usage>(&parsed)) return failure(usage->message, kUsage);
   return call(app, std::get<Call>(parsed));
 }
 

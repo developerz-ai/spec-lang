@@ -7,6 +7,7 @@ use crate::undo::Writes;
 use crate::value::Units;
 use spec_lang_diag::Diag;
 use spec_lang_emit::marks::{Level, Mark, Marks, is_mark};
+use spec_lang_emit::model::Ask;
 use spec_lang_emit::names::{Unique, type_word};
 use spec_lang_emit::project::location;
 use spec_lang_ir::{ConstId, FnId, ModuleId, StateId, TypeId};
@@ -73,8 +74,10 @@ pub struct Cx<'a> {
     pub mode: Mode,
     pub conforms: Registry,
     pub gens: Registry,
-    /// The errors whose data some pattern reads.
+    /// The errors whose data somebody reads: a pattern, or the store of an app.
     pub errors: BTreeSet<String>,
+    /// The operations that a library makes in this app.
+    pub asks: Vec<Ask>,
     /// The types in whose values something is seen (`seen.rs`).
     pub sees: Registry,
     pub writes: Writes,
@@ -103,6 +106,7 @@ impl<'a> Cx<'a> {
             // The fields of `Typed` go by these names, beside its lists of numbers.
             gens: Registry::new("").beside(&["times", "dates", "amounts", "floats"]),
             errors: crate::pat::errors_read(lir),
+            asks: Vec::new(),
             sees: Registry::new("see_"),
             writes: Writes::default(),
             marks: Marks::new(),

@@ -320,29 +320,44 @@ void listen(const cli::UniqueFd& listener, const std::shared_ptr<Shared>& shared
 cli::Output serve(const cli::waits::App& app, const std::vector<std::string_view>& args) {
   const At at = place(args);
   const auto shared = std::make_shared<Shared>(app.manifest);
-  Desk desk{app};
-  desk.sender().stay();
-  auto signals = std::make_unique<const cli::waits::Signals>();
+  const auto bell = std::make_shared<const cli::waits::Bell>();
+  // Listens first: whoever sees that it has its place may ask it to stop.
+  const cli::waits::Signals signals{*bell};
+  Desk desk{app, *bell};
+  desk.sender().stay([&] { return signals.came(); });
+  if (signals.came()) return {};
   cli::waits::Left left = desk.first();
 
   cli::UniqueFd listener = listen_at(at);
   const std::string shown = at.host.contains(':') ? "[" + at.host + "]" : at.host;
   cli::write_all(STDERR_FILENO, "listening on http://" + shown + ":" + port_of(listener) + "\n");
   std::thread{[listener = std::move(listener), shared] { listen(listener, shared); }}.detach();
-  std::thread{[signals = std::move(signals), shared] {
-    while (!signals->came()) signals->sleep(std::chrono::hours{1});
-    shared->is_closing = true;
-    shared->inbox.wake();
+  // A signal and a reply from the outside ring; whoever waits for requests hears of both.
+  std::thread{[bell, signals, shared] {
+    for (;;) {
+      bell->wait(std::chrono::hours{1});
+      if (signals.came()) shared->is_closing = true;
+      shared->inbox.wake();
+    }
   }}.detach();
 
   cli::waits::Late late;
   auto& turns = desk.sender().turns();
+  auto& calls = turns.calls();
+  // Told to end, it waits until then for the calls to the outside that are out.
+  std::optional<Clock::time_point> end;
   for (;;) {
     late.say(left);
+    calls.go_out();
     desk.sender().send(std::exchange(left.lines, {}));
     const bool is_closing = shared->is_closing;
-    if (is_closing && desk.is_empty() && shared->open == 0) return {};
-    if (!left.more && desk.is_empty() && !turns.changed()) {
+    if (is_closing && !end) {
+      calls.close();
+      end = Clock::now() + cli::waits::kLast;
+    }
+    const bool is_answered = desk.is_empty() && shared->open == 0;
+    if (is_closing && is_answered && (!calls.is_out() || Clock::now() >= *end)) return {};
+    if (!left.more && desk.is_empty() && !turns.changed() && !calls.is_ready()) {
       const milliseconds wait = cli::waits::until(app.clock.now(), left.next);
       shared->inbox.wait(is_closing ? std::min(wait, kClosing) : wait);
     }
@@ -351,7 +366,8 @@ cli::Output serve(const cli::waits::App& app, const std::vector<std::string_view
       if (asking == nullptr) break;
       desk.ask(std::move(asking));
     }
-    const bool is_due = left.more || turns.changed() || cli::waits::until(app.clock.now(), left.next).count() <= 0;
+    const bool is_due =
+        left.more || turns.changed() || calls.is_ready() || cli::waits::until(app.clock.now(), left.next).count() <= 0;
     if (is_due || !desk.is_empty()) left = desk.turn();
   }
 }

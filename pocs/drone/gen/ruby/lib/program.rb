@@ -43,6 +43,7 @@ PROGRAM = Spec::Program.new do |p|
     "drone.pilot.Pilot.done",
     [p.param("answer", -> { Spec::Type.tuple(Drone::Body::Motors, Drone::Pilot::Memory) })],
     ->(a) { Drone::Pilot.pilot_done_(a[0]) },
+    result: -> { Spec::Type.tuple(Drone::Body::Motors, Drone::Pilot::Memory) },
     writes: %w[drone.pilot.Pilot.kept_m],
     short: "pilot.Pilot.done"
   )
@@ -53,6 +54,7 @@ PROGRAM = Spec::Program.new do |p|
       p.param("seen", -> { Spec::Type.option(Drone::Pilot::Reading) })
     ],
     ->(a) { Drone::Pilot.pilot_sample_(a[0], a[1]) },
+    result: -> { Spec::Type.tuple(Drone::Body::Motors, Drone::Pilot::Memory) },
     why: "one sample, as a platform asks for it once a period: what it remembers is kept until the next",
     writes: %w[drone.pilot.Pilot.kept_m],
     short: "pilot.Pilot.sample"

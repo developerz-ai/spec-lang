@@ -15,6 +15,8 @@ pub enum Failure {
     Usage(String),
     Refused(&'static str),
     Store(StoreError),
+    /// The log cannot be written.
+    Log(String),
     /// It stopped: a checked type broken, an overflow, an output that nobody reads.
     Stopped(String),
 }
@@ -47,6 +49,7 @@ impl Failure {
                 let path = path.map_or(String::new(), |p| p.display().to_string());
                 (format!("store {path}: {why}"), 3)
             }
+            Failure::Log(message) => (message.clone(), 3),
             Failure::Stopped(message) => (message.clone(), 1),
         };
         emit(&mut std::io::stderr(), &format!("error: {message}\n"));

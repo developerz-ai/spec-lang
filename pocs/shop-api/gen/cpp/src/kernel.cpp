@@ -115,6 +115,11 @@ rt::Time next_every(rt::Time after, rt::Time d) {
   return rt::Time{(rt::div(after.n, d.n, rt::Rounding::floor) + 1_i) * d.n};
 }
 
+// fn kernel.http_call_said
+rt::Text http_call_said(rt::Int key) {
+  return rt::concat({"#", rt::str(key)});
+}
+
 // fn kernel.http_call_noted
 rt::Option<slg_program::kernel::Entry> http_call_noted(program::Machine& ctx, rt::Int key,
                                                        const rt::List<rt::Int>& path) {

@@ -2,14 +2,16 @@
 //! those runtimes, each as its `runtime.conf` says.
 
 use crate::decls::{ModuleDecls, Unit, banner, includes, origin};
-use crate::emit::{Fx, Gen, Ret, closed, no_span};
-use crate::family::Family;
-use crate::names::{comment, path, string_literal};
+use crate::emit::{Fx, Gen, Ret, no_span};
+use crate::family::{Family, closed};
+use crate::names::{comment, ident, path, string_literal};
 use crate::project::{self, file, script};
+use crate::reach::Reach;
 use spec_lang_diag::Diag;
 use spec_lang_emit::library::{Runtime, Runtimes};
 use spec_lang_emit::model::{
-    Answers, AppModel, Asked, Callable, ErrorAnswer, FieldShape, Shape, StateShape, TypeIndex, TypeShape, Waits, shown,
+    Answers, AppModel, Ask, Asked, Callable, ErrorAnswer, ErrorShape, FieldShape, Hidden, Journal, ParamShape, Shape,
+    Site, StateShape, TypeIndex, TypeShape, Waits, shown,
 };
 use spec_lang_emit::names::snake;
 use spec_lang_emit::project::Project;
@@ -17,7 +19,7 @@ use spec_lang_ir::{TypeId, dim_text};
 use spec_lang_lir::manifest::{Named, Note, NoteArg, NoteValue};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::print::text::note as written;
-use spec_lang_lir::{DTy, Keeps, LTy, Lir, Manifest, OutFile, TypeDef};
+use spec_lang_lir::{DTy, Info, Keeps, LTy, Lir, Manifest, OutFile, Param, TypeDef};
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
@@ -28,13 +30,20 @@ fn data(g: &Gen<'_>, model: &AppModel) -> Vec<Unit> {
         Shape::Record { ty, .. } | Shape::Sum { ty, .. } => Some(ty),
         _ => None,
     };
-    let met: BTreeSet<TypeId> = model.types.iter().filter_map(of).collect();
+    let mut met: BTreeSet<TypeId> = model.types.iter().filter_map(of).collect();
+    let journal = model.waits.as_ref().map(|w| &w.journal).filter(|_| keeps_journal(model));
+    let entry = lir.kernel.as_ref().map(|k| k.entry).filter(|_| journal.is_some());
+    met.extend(entry);
     let about = banner("the program's types")
         + "// The records and sums of the app's rules, states and foreign declarations as rt::Data and back: how a library's\n// runtime reads and makes the program's values.\n";
     let mut h = String::from("#include \"rt/data.hpp\"\n#include \"rt/prelude.hpp\"\n");
     h.push_str(&of_runtime(g, model));
     let mut c = banner("the program's types");
     c.push_str("#include \"program/data.hpp\"\n\n");
+    if let Some(journal) = journal {
+        h.push_str("#include \"rt/journal.hpp\"\n");
+        c.push_str(&failures(g, model, journal));
+    }
     for m in &lir.modules {
         let decls = ModuleDecls::of(g, m.id);
         let types: Vec<TypeId> = decls.types.iter().copied().filter(|t| met.contains(t)).collect();
@@ -49,6 +58,17 @@ fn data(g: &Gen<'_>, model: &AppModel) -> Vec<Unit> {
             let d = lir.ty(t);
             let name = &g.names.types[t.index()];
             let by = if g.is_enum(t) { name.clone() } else { format!("const {name}&") };
+            if entry == Some(t) {
+                let _ = writeln!(
+                    decl,
+                    "rt::Data to_data(const {name}& value);\n{name} entry_of(const rt::Data& data, std::type_identity<{name}>);"
+                );
+                let _ = writeln!(
+                    c,
+                    "rt::Data to_data(const {name}& value) {{\nreturn rt::journal::written(value, failure_data);\n}}\n\n{name} entry_of(const rt::Data& data, std::type_identity<{name}>) {{\nreturn rt::journal::read<{name}>(data, data_failure);\n}}\n"
+                );
+                continue;
+            }
             let _ =
                 writeln!(decl, "rt::Data to_data({by} value);\nvoid from_data(const rt::Data& data, {name}& value);");
             let of = |tag: usize| g.names.fields[t.index()].get(tag).map_or(&[][..], Vec::as_slice);
@@ -60,14 +80,6 @@ fn data(g: &Gen<'_>, model: &AppModel) -> Vec<Unit> {
                 of(tag).iter().enumerate().map(read).collect::<String>()
             };
             match &d.def {
-                _ if lir.kernel.as_ref().is_some_and(|k| k.entry == t) => {
-                    let none =
-                        "rt::stop(\"E-RUNTIME\", \"the journal of an attempt is in no store: it ends with its turn\");";
-                    let _ = writeln!(
-                        c,
-                        "rt::Data to_data({by}) {{\n{none}\n}}\n\nvoid from_data(const rt::Data&, {name}&) {{\n{none}\n}}\n"
-                    );
-                }
                 TypeDef::Record { .. } => {
                     let _ = writeln!(
                         c,
@@ -187,6 +199,35 @@ fn of_runtime(g: &Gen<'_>, model: &AppModel) -> String {
     if bodies.is_empty() { headers } else { format!("{headers}\nnamespace rt {{\n{bodies}}}  // namespace rt\n\n") }
 }
 
+/// Whether the store has the journal of a run.
+fn keeps_journal(model: &AppModel) -> bool {
+    model.types.iter().any(|t| matches!(t.shape, Shape::Journal))
+}
+
+/// A failure as data and back: its name, and the values of an error that has some.
+fn failures(g: &Gen<'_>, model: &AppModel, journal: &Journal) -> String {
+    let (mut to, mut from) = (String::new(), String::new());
+    for ErrorShape { name, fields, .. } in &journal.errors {
+        let ty = |f: &FieldShape| g.dty(&model.types[f.ty].declared);
+        let each = |one: &dyn Fn((usize, &FieldShape)) -> String| {
+            fields.iter().enumerate().map(one).collect::<Vec<_>>().join(", ")
+        };
+        let (known, told, read) = (
+            string_literal(name),
+            each(&|(i, f)| format!("to_data(failure.data.at({i}).as<{}>())", ty(f))),
+            each(&|(i, f)| format!("rt::Dyn{{rt::from<{}>(of.at({i}))}}", ty(f))),
+        );
+        let _ = writeln!(to, "if (failure.name == {known}) return rt::Data::items({{rt::Text{{{known}}}, {told}}});");
+        let _ = writeln!(
+            from,
+            "if (name == {known}) {{\nconst std::vector<rt::Data> of(data.items().begin() + 1, data.items().end());\nreturn rt::Failure{{{known}, {{{read}}}}};\n}}"
+        );
+    }
+    format!(
+        "namespace {{\n\nrt::Data failure_data(const rt::Failure& failure) {{\nusing rt::to_data;\n{to}return rt::Data::items({{rt::Text{{failure.name}}}});\n}}\n\nrt::Failure data_failure(const rt::Data& data) {{\nconst rt::Text& name = data.items().at(0).text();\n{from}return rt::Failure{{name}};\n}}\n\n}}  // namespace\n\n"
+    )
+}
+
 fn type_ref(model: &AppModel, t: TypeIndex) -> String {
     format!("type_{}", model.types[t].word)
 }
@@ -200,6 +241,23 @@ fn types(g: &Gen<'_>, model: &AppModel) -> String {
     };
     let mut out = String::from("// The declared types the app's rules and states name.\n");
     let mut bodies = String::new();
+    if let Some(of) = model.waits.as_ref().map(|w| &w.journal).filter(|_| keeps_journal(model)) {
+        let site = |s: &Option<Site>| match s {
+            Some(s) => format!("{{{}, &{}}}", string_literal(&s.name), type_ref(model, s.gives)),
+            None => "{}".into(),
+        };
+        let sites: Vec<String> = of.sites.iter().map(site).collect();
+        let error =
+            |e: &ErrorShape| format!("{{{}, {}, {{{}}}}}", string_literal(&e.name), e.is_named, fields(&e.fields));
+        let errors: Vec<String> = of.errors.iter().map(error).collect();
+        let _ = writeln!(out, "const rt::meta::Journal& journal();  // what the steps of a run gave");
+        let _ = writeln!(
+            bodies,
+            "const rt::meta::Journal& journal() {{\nstatic const rt::meta::Journal journal{{.sites = {{{}}}, .errors = {{{}}}}};\nreturn journal;\n}}\n",
+            sites.join(", "),
+            errors.join(", ")
+        );
+    }
     for (i, t) in model.types.iter().enumerate() {
         let (kind, parts) = match &t.shape {
             Shape::Unit => ("Unit", None),
@@ -208,7 +266,7 @@ fn types(g: &Gen<'_>, model: &AppModel) -> String {
             Shape::Text => ("Text", None),
             Shape::Time => ("Time", None),
             Shape::Word => ("Text", None),
-            Shape::Outcome => ("Opaque", None),
+            Shape::Journal => ("Journal", Some(".journal = &journal".into())),
             Shape::Option(x) => ("Option", Some(format!(".args = {{{}}}", refs(&[*x])))),
             Shape::List(x) => ("List", Some(format!(".args = {{{}}}", refs(&[*x])))),
             Shape::Set(x) => ("Set", Some(format!(".args = {{{}}}", refs(&[*x])))),
@@ -303,6 +361,31 @@ fn note(n: &Note) -> String {
     format!("{{{}, {}, {{{}}}}}", string_literal(&n.library), string_literal(&n.name), note_args(&n.args))
 }
 
+/// The values of a call's arguments, and what stands before the call: where one has a default, which may read those
+/// before it, each has a name.
+fn arguments(g: &Gen<'_>, info: &Info, params: &[Param]) -> (String, Vec<String>) {
+    let given = |i: usize, p: &Param| format!("rt::from<{}>(args.at({i}).value())", g.ty(&p.ty));
+    if params.iter().all(|p| p.default.is_none()) {
+        return (String::new(), params.iter().enumerate().map(|(i, p)| given(i, p)).collect());
+    }
+    let mut fx = Fx::new(g, Some("ctx"), info.span);
+    fx.reserve("ctx");
+    fx.reserve("args");
+    let (mut before, mut names) = (String::new(), Vec::new());
+    for (i, p) in params.iter().enumerate() {
+        let ty = g.ty(&p.ty);
+        let value = match &p.default {
+            Some(d) => format!("args.at({i}) ? {} : [&]() -> {ty} {{ return {}; }}()", given(i, p), fx.expr_typed(d)),
+            None => given(i, p),
+        };
+        let name = fx.fresh(&ident(&p.name));
+        fx.bind(&p.name, &name);
+        let _ = writeln!(before, "const {ty} {name} = {value};");
+        names.push(name);
+    }
+    (fx.resolve(&before), names)
+}
+
 /// What the manifest says of one rule or `fn`.
 fn callable(g: &Gen<'_>, model: &AppModel, c: &Callable) -> String {
     let (kind, name, params, result) = match c.decl {
@@ -317,28 +400,23 @@ fn callable(g: &Gen<'_>, model: &AppModel, c: &Callable) -> String {
         Named::Fn(f) => g.fn_ctx(f),
         Named::Rule(_) | Named::Type(_) | Named::Const(_) | Named::State(_) | Named::Event(_) | Named::Flow(_) => true,
     };
-    let mut described = Vec::new();
-    for (p, shape) in params.iter().zip(&c.params) {
-        let mut one = format!("{{{}, &{}, {}", string_literal(&p.name), type_ref(model, shape.ty), shape.has_default);
-        if let Some(d) = p.default.as_ref().filter(|d| closed(d)) {
-            let mut fx = Fx::new(g, None, d.span);
-            let value = fx.expr(d).at(2);
-            let _ = write!(one, ", to_data({})", fx.resolve(&value));
-        }
-        described.push(one + "}");
-    }
+    let described: Vec<String> = c
+        .params
+        .iter()
+        .map(|p| format!("{{{}, &{}, {}}}", string_literal(&p.name), type_ref(model, p.ty), p.has_default))
+        .collect();
     let machine = ctx.then(|| "ctx".to_string());
-    let given = params.iter().enumerate().map(|(i, p)| format!("rt::from<{}>(args.at({i}))", g.ty(&p.ty)));
+    let (before, given) = arguments(g, &c.info, params);
     let call = format!("{name}({})", machine.into_iter().chain(given).collect::<Vec<_>>().join(", "));
     let body = if *result == LTy::Unit {
-        format!("{call};\nreturn rt::Data{{rt::unit}};")
+        format!("{before}{call};\nreturn rt::Data{{rt::unit}};")
     } else {
-        format!("return to_data({call});")
+        format!("{before}return to_data({call});")
     };
     let triggers: Vec<String> = c.triggers.iter().map(note).collect();
     let (library, symbol) = c.foreign.as_ref().map_or(("", ""), |x| (&x.library, &x.symbol));
     let text = format!(
-        "// {kind} {} ({})\n{{.qualified = {}, .name = {}, .why = {}, .foreign_library = {}, .foreign_symbol = {}, .rule = {}, .writes = {}, .triggers = {{{}}}, .params = {{{}}}, .result = &{}, .call = []({}program::Machine& ctx, {}const std::vector<rt::Data>& args) -> rt::Data {{\n{body}\n}}}},\n",
+        "// {kind} {} ({})\n{{.qualified = {}, .name = {}, .why = {}, .foreign_library = {}, .foreign_symbol = {}, .rule = {}, .writes = {}, .triggers = {{{}}}, .params = {{{}}}, .result = &{}, .call = []({}program::Machine& ctx, {}const rt::meta::Args& args) -> rt::Data {{\n{body}\n}}}},\n",
         c.info.qualified,
         g.location(&c.info),
         string_literal(&c.info.qualified),
@@ -355,6 +433,14 @@ fn callable(g: &Gen<'_>, model: &AppModel, c: &Callable) -> String {
         if params.is_empty() { "[[maybe_unused]] " } else { "" },
     );
     g.marked(kind, &c.info, &text)
+}
+
+/// `.hidden = {true, {{"bank.open", {"who"}}}},`, where something has a label.
+fn hidden(h: &Hidden) -> String {
+    let names = |of: &[String]| of.iter().map(|name| string_literal(name)).collect::<Vec<_>>().join(", ");
+    let calls: Vec<String> =
+        h.calls.iter().map(|(rule, of)| format!("{{{}, {{{}}}}}", string_literal(rule), names(of))).collect();
+    if h.is_empty() { String::new() } else { format!(".hidden = {{{}, {{{}}}}},\n", h.world, calls.join(", ")) }
 }
 
 /// The laws that a stored world must meet.
@@ -404,27 +490,68 @@ impl Kept {
     }
 }
 
+/// What the manifest says of an operation that a library makes.
+fn ask(g: &Gen<'_>, model: &AppModel, libs: &Runtimes, a: &Ask) -> String {
+    let made_by = libs.maker(g.lir, a).and_then(|r| r.get("module")).unwrap_or(UNPRINTED);
+    let ty = |t: TypeIndex| g.dty(&model.types[t].declared);
+    let each = |one: &dyn Fn((usize, &ParamShape)) -> String| {
+        a.params.iter().enumerate().map(one).collect::<Vec<_>>().join(", ")
+    };
+    let unused = |name: &str| if a.params.is_empty() { String::new() } else { name.to_string() };
+    format!(
+        "{{.name = {}, .params = {{{}}}, .result = &{}, .data_of = [](const std::vector<rt::Dyn>& {}) {{\nreturn std::vector<rt::Data>{{{}}};\n}}, .args_of = [](const std::vector<rt::Data>& {}) {{\nreturn std::vector<rt::Dyn>{{{}}};\n}}, .reply_of = [](const rt::Data& data) {{\nreturn rt::Dyn{{rt::from<{}>(data)}};\n}}, .make = &{made_by}::call}}",
+        string_literal(&a.name),
+        each(&|(_, p)| format!("{{{}, &{}, {}}}", string_literal(&p.name), type_ref(model, p.ty), p.has_default)),
+        type_ref(model, a.result),
+        unused("args"),
+        each(&|(i, p)| format!("to_data(args.at({i}).as<{}>())", ty(p.ty))),
+        unused("data"),
+        each(&|(i, p)| format!("rt::Dyn{{rt::from<{}>(data.at({i}))}}", ty(p.ty))),
+        ty(a.result)
+    )
+}
+
 /// `program::waits()`: what waits and what falls due, and what the store keeps of it.
-fn waits(g: &Gen<'_>, model: &AppModel, w: &Waits) -> String {
+fn waits(g: &Gen<'_>, model: &AppModel, libs: &Runtimes, w: &Waits) -> String {
     let kept = Kept::of(g, model, &w.states);
     let key_of = |id| w.states.iter().find(|s| s.id == id).map_or("", |s| s.key.as_str());
     let tasks = w.tasks.iter().map(|t| {
         let task = string_literal(&g.lir.rule(t.task).info.qualified);
-        format!("{{{task}, {}, {}}}", string_literal(&t.body), string_literal(key_of(t.runs)))
+        let (body, runs) = (string_literal(&t.body), string_literal(key_of(t.runs)));
+        format!("{{{task}, {body}, {runs}, {}}}", g.rule_const(t.task))
     });
     let live = if g.lir.kernel.is_some() {
         ".live = [](Machine& ctx) -> rt::Waiting& { return ctx; },\n.settle = [](Machine& ctx) { ctx.stand(ctx.world); },\n"
     } else {
         ""
     };
+    let asks = if w.asks.is_empty() {
+        String::new()
+    } else {
+        let asks: Vec<String> = w.asks.iter().map(|a| ask(g, model, libs, a)).collect();
+        format!(".asks = {{{}}},\n.asking = [](Machine& ctx) -> rt::Tasks& {{ return ctx; }},\n", asks.join(", "))
+    };
     format!(
-        "\nconst rt::meta::Waits& waits() {{\nstatic const rt::meta::Waits waits{{\n{live}.falls = {},\n.tasks = {{{}}},\n.states = {},\n.kernel = {},\n.set_kernel = {},\n}};\nreturn waits;\n}}\n\n",
+        "\nconst rt::meta::Waits& waits() {{\nstatic const rt::meta::Waits waits{{\n{live}.falls = {},\n.tasks = {{{}}},\n.states = {},\n.kernel = {},\n.set_kernel = {},\n{asks}}};\nreturn waits;\n}}\n\n",
         w.falls,
         tasks.collect::<Vec<_>>().join(", "),
         kept.states,
         kept.get,
         kept.set
     )
+}
+
+/// What the code in the manifest names: the defaults of the calls' parameters, and the laws that bind a stored world.
+fn named(lir: &Lir, model: &AppModel) -> Reach {
+    let mut reach = Reach::default();
+    let params = model.rules.iter().chain(&model.fns).flat_map(|c| match c.decl {
+        Named::Rule(r) => &lir.rule(r).params[..],
+        Named::Fn(f) => &lir.func(f).params[..],
+        _ => &[],
+    });
+    params.filter_map(|p| p.default.as_ref()).for_each(|d| reach.expr(lir, d));
+    lir.laws.iter().filter(|l| l.binds_stored).for_each(|l| reach.expr(lir, &l.body));
+    reach
 }
 
 /// What whoever asks the app from outside is told.
@@ -457,7 +584,7 @@ fn answers(g: &Gen<'_>, model: &AppModel, answers: &Answers) -> String {
 }
 
 /// `include/program/manifest.hpp` and its source.
-fn manifest(g: &Gen<'_>, model: &AppModel, what: &str) -> Vec<Unit> {
+fn manifest(g: &Gen<'_>, model: &AppModel, libs: &Runtimes, what: &str) -> Vec<Unit> {
     let lir = g.lir;
     let waiting = if model.waits.is_some() {
         "// What waits and what falls due, and what the store keeps of it.\nconst rt::meta::Waits& waits();\n"
@@ -487,6 +614,13 @@ fn manifest(g: &Gen<'_>, model: &AppModel, what: &str) -> Vec<Unit> {
         "#include \"program/manifest.hpp\"\n\n#include \"program/data.hpp\"\n#include \"program/machine.hpp\"\n",
     );
     c.push_str(&includes(g, lir.modules.iter().map(|m| &m.id)));
+    c.push_str(&g.family_includes(&named(lir, model), None));
+    let asks = model.waits.iter().flat_map(|w| &w.asks).filter_map(|a| libs.maker(lir, a));
+    let makers: BTreeSet<String> =
+        asks.filter_map(|r| Some(format!("lib/{}/{}", r.library, r.get("entry")?))).collect();
+    makers.iter().for_each(|header| {
+        let _ = writeln!(c, "#include \"{header}\"");
+    });
     let _ = writeln!(
         c,
         "\nnamespace program {{\n\nnamespace {{\n\nusing rt::from_data;\nusing rt::to_data;\nusing rt::meta::NoteValue;\n\n{}",
@@ -502,7 +636,7 @@ fn manifest(g: &Gen<'_>, model: &AppModel, what: &str) -> Vec<Unit> {
     }
     let _ = writeln!(
         c,
-        "const rt::meta::App& app() {{\nstatic const rt::meta::App app{{\n.name = {},\n.qualified = {},\n.module = {},\n.target = {},\n.shape = {},\n.notes = {{{}}},\n.params = {{{}}},\n.rules = {{\n{rules}}},\n.fns = {{\n{fns}}},\n.states = {},\n.world = {},\n.set_world = {},\n.lawful = [](const Machine& ctx) {{\nconst rt::Trace<World> still{{{{}}, {{ctx.world}}}};\ntry {{\nfor (const auto law : laws) {{\nMachine fresh;\nif (!law(fresh, still)) {{\nreturn false;\n}}\n}}\n}} catch (const rt::Failure&) {{\nreturn false;\n}} catch (const rt::Stop&) {{\nreturn false;\n}}\nreturn true;\n}},\n{}}};\nreturn app;\n}}\n",
+        "const rt::meta::App& app() {{\nstatic const rt::meta::App app{{\n.name = {},\n.qualified = {},\n.module = {},\n.target = {},\n.shape = {},\n.notes = {{{}}},\n.params = {{{}}},\n.rules = {{\n{rules}}},\n.fns = {{\n{fns}}},\n.states = {},\n{}.world = {},\n.set_world = {},\n.lawful = [](const Machine& ctx) {{\nconst rt::Trace<World> still{{{{}}, {{ctx.world}}}};\ntry {{\nfor (const auto law : laws) {{\nMachine fresh;\nif (!law(fresh, still)) {{\nreturn false;\n}}\n}}\n}} catch (const rt::Failure&) {{\nreturn false;\n}} catch (const rt::Stop&) {{\nreturn false;\n}}\nreturn true;\n}},\n{}}};\nreturn app;\n}}\n",
         string_literal(&model.name),
         string_literal(&model.qualified),
         string_literal(&model.module),
@@ -511,11 +645,12 @@ fn manifest(g: &Gen<'_>, model: &AppModel, what: &str) -> Vec<Unit> {
         notes.join(", "),
         params.join(", "),
         kept.states,
+        hidden(&model.hidden),
         kept.get,
         kept.set,
         model.answers.iter().map(|a| format!(".answers = {},\n", answers(g, model, a))).collect::<String>(),
     );
-    model.waits.iter().for_each(|w| c.push_str(&waits(g, model, w)));
+    model.waits.iter().for_each(|w| c.push_str(&waits(g, model, libs, w)));
     c.push_str("}  // namespace program\n");
     vec![
         Unit::header("program/manifest.hpp", &banner(what), &h),
@@ -557,26 +692,6 @@ fn needed<'r>(app: &Manifest, runner: &'r Runtime, key: &str) -> Result<&'r str,
         let what = format!("app {}: `{key}` is missing in the runtime.conf of `{}` for cpp", app.name, runner.library);
         vec![Diag::unsupported(app.span, what).with_decl(app.qualified.clone())]
     })
-}
-
-/// The arguments of a call from outside are read before it, so a default cannot read one of them.
-fn expect_closed_defaults(g: &Gen<'_>, app: &Manifest, model: &AppModel) -> Result<(), Vec<Diag>> {
-    let mut errors = Vec::new();
-    for c in model.named() {
-        let params = match c.decl {
-            Named::Rule(r) => &g.lir.rule(r).params,
-            Named::Fn(f) => &g.lir.func(f).params,
-            Named::Type(_) | Named::Const(_) | Named::State(_) | Named::Event(_) | Named::Flow(_) => continue,
-        };
-        for p in params.iter().filter(|p| p.default.as_ref().is_some_and(|d| !closed(d))) {
-            let what = format!(
-                "`{}` of {} in app {}: a default that reads another parameter, of a call from outside, for cpp",
-                p.name, c.info.qualified, app.name
-            );
-            errors.push(Diag::unsupported(c.info.span, what).with_decl(c.info.qualified.clone()));
-        }
-    }
-    if errors.is_empty() { Ok(()) } else { Err(errors) }
 }
 
 /// `src/main.cpp`: the runner's `main` with the manifest.
@@ -675,9 +790,6 @@ pub fn app(lir: &Lir, name: &str, keeps: Option<&dyn Keeps>) -> Result<Vec<OutFi
             module += "::waits";
         }
     }
-    if model.answers.is_some() {
-        expect_closed_defaults(&g, app, &model)?;
-    }
     let mut copied = Vec::new();
     for r in libs.all() {
         let into = format!("lib/{}", r.library);
@@ -688,14 +800,14 @@ pub fn app(lir: &Lir, name: &str, keeps: Option<&dyn Keeps>) -> Result<Vec<OutFi
     let what = format!("app {} ({}.slg)", app.qualified, app.module.replace('.', "/"));
     let mut printed = crate::program(&g, true);
     printed.units.extend(data(&g, &model));
-    printed.units.extend(manifest(&g, &model, &what));
+    printed.units.extend(manifest(&g, &model, &libs, &what));
     printed.units.push(main(&g, &libs.runner, &entry, &module, waits, &what));
     printed.plain.extend(project::runtime_files(project::APP_RUNTIME));
     if waits {
         printed.plain.extend(project::runtime_files(project::LIVE_RUNTIME));
-        // A program that only keeps replies has no clock, but the library that runs it knows of one.
+        // A program that only keeps replies has no clock and no task, but the library that runs it knows of both.
         let has = g.families();
-        let more = [Family::Time, Family::World].into_iter().filter(|f| !has.contains(f));
+        let more = closed([Family::Task]).into_iter().filter(|f| !has.contains(f));
         printed.plain.extend(more.flat_map(|f| project::runtime_files(f.files())));
     }
     crate::finish(&g, printed, keeps, |project| {

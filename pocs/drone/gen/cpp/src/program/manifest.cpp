@@ -85,11 +85,15 @@ const rt::meta::App& app() {
                .rule = true,
                .writes = false,
                .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("fly")}}}},
-               .params = {{"points", &type_text, false},
-                          {"wind", &type_option_seed, true, to_data(rt::Option<rt::Int>{})}},
+               .params = {{"points", &type_text, false}, {"wind", &type_option_seed, true}},
                .result = &type_unit,
-               .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-    slg_program::drone::log::fly(ctx, rt::from<rt::Text>(args.at(0)), rt::from<rt::Option<rt::Int>>(args.at(1)));
+               .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+    const rt::Text points = rt::from<rt::Text>(args.at(0).value());
+    const rt::Option<rt::Int> wind =
+        args.at(1) ? rt::from<rt::Option<rt::Int>>(args.at(1).value()) : [&]() -> rt::Option<rt::Int> {
+      return {};
+    }();
+    slg_program::drone::log::fly(ctx, points, wind);
     return rt::Data{rt::unit};
   }},
           },

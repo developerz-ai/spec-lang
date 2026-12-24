@@ -4,6 +4,7 @@
 
 import * as rt from "../../runtime/index.ts";
 import { commands, helpText, parse } from "./args.ts";
+import { CallLog, Unwritable, unlogged } from "./log.ts";
 import { Out } from "./out.ts";
 import {
   binOf,
@@ -46,17 +47,35 @@ export function run<W extends rt.Machine, V>(
     return { commit: reply.kind === "Ok" && !rule.reads, value: reply };
   };
   let reply: rt.Reply;
+  let said = "";
   if (path === undefined) {
+    said = unlogged(app, env);
     reply = invoke().value;
   } else {
+    const log = CallLog.of(app, env);
+    if (log instanceof Unwritable) return failure(log.message, EXIT.store);
     const form = worldForm(layout(program, app));
-    const session = withStore(program, form, w, path, rule.reads ? "shared" : "exclusive", invoke);
+    const session = withStore(
+      program,
+      form,
+      w,
+      path,
+      rule.reads ? "shared" : "exclusive",
+      invoke,
+      (reply, read, wrote) => {
+        const wrong = log?.add(app, { rule, args: parsed.values, reply, read, wrote });
+        if (wrong !== undefined) said = `${wrong.message}\n`;
+      },
+    );
     if (!session.ok) return storeFailure(session.error, path);
     reply = session.value;
   }
-  if (reply.kind === "Err") return failure(reply.error.name, EXIT.refused);
+  if (reply.kind === "Err") {
+    const refused = failure(reply.error.name, EXIT.refused);
+    return { ...refused, stderr: said + refused.stderr };
+  }
   // Lines are printed only now, after the commit.
-  return { stdout: out.take(), stderr: "", code: EXIT.ok };
+  return { stdout: out.take(), stderr: said, code: EXIT.ok };
 }
 
 /** The process: argv and the environment in, standard output and error and an exit code out. */

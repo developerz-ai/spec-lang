@@ -21,10 +21,11 @@
 //!   app that this library runs stays, whether or not something waits in it |
 //! | `stays` | `trigger.text`: the command of such an app that is the runtime's own, `cli.serve` |
 //! | `keeps` | the app note without which nothing is kept between two runs: `store` |
+//! | `serves` | a handler of the library whose operations of kind `task` it makes in an app: `http` |
 //!
-//! `requires`, `provides` and `package` may stand on several lines. Any other key is an error.
+//! `requires`, `provides`, `package` and `serves` may stand on several lines. Any other key is an error.
 
-use crate::model::{AppModel, Callable, ParamShape, Shape, TypeIndex};
+use crate::model::{AppModel, Ask, Callable, ParamShape, Shape, TypeIndex, Waits};
 use crate::names::kebab;
 use crate::real::{CONF, Real};
 use spec_lang_diag::{Diag, Severity};
@@ -37,7 +38,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const ONCE: &[&str] =
     &["entry", "module", "executable", "link", "build", "commands", "paths", "words", "callers", "waits", "keeps"];
-const REPEATED: &[&str] = &["requires", "provides", "package", "stays"];
+const REPEATED: &[&str] = &["requires", "provides", "package", "stays", "serves"];
 
 /// A library's runtime for one language.
 #[derive(Clone, Debug)]
@@ -184,8 +185,8 @@ impl Runtimes {
     pub fn takes(&self, lir: &Lir, facts: &Facts, app: &Manifest, model: &AppModel) -> Result<(), Vec<Diag>> {
         let mut refused: Vec<Diag> = self.all().flat_map(|r| commands(r, app, model)).collect();
         refused.extend(self.all().flat_map(|r| crate::paths::refused(r, app, model)));
-        if model.waits.is_some() {
-            refused.extend(self.takes_waits(lir, facts, app));
+        if let Some(waits) = &model.waits {
+            refused.extend(self.takes_waits(lir, facts, app, waits));
         }
         if self.stays() || model.waits.as_ref().is_some_and(|w| w.falls) {
             refused.extend(self.own_command(lir, app));
@@ -194,7 +195,7 @@ impl Runtimes {
     }
 
     /// What an app in which something waits cannot have of its runner.
-    fn takes_waits(&self, lir: &Lir, facts: &Facts, app: &Manifest) -> Vec<Diag> {
+    fn takes_waits(&self, lir: &Lir, facts: &Facts, app: &Manifest, waits: &Waits) -> Vec<Diag> {
         if self.runner.get("waits").is_none() {
             let what = format!(
                 "an app in which something waits, falls due or is answered once: the runtime of `{}` calls a rule and ends",
@@ -202,7 +203,19 @@ impl Runtimes {
             );
             return vec![Diag::unsupported(app.span, what).with_decl(&app.qualified)];
         }
-        self.unkept_tasks(lir, facts, app)
+        let mut refused = self.unkept_tasks(lir, facts, app);
+        for ask in waits.asks.iter().filter(|ask| self.maker(lir, ask).is_none()) {
+            let library = &lir.handler(ask.handler).library;
+            let what = format!("`{}` in an app: the runtime of `{library}` makes no call to the outside", ask.name);
+            refused.push(Diag::unsupported(app.span, what).with_decl(&app.qualified));
+        }
+        refused
+    }
+
+    /// The runtime that makes this call to the outside.
+    pub fn maker(&self, lir: &Lir, ask: &Ask) -> Option<&Runtime> {
+        let of = lir.handler(ask.handler);
+        self.all().find(|r| r.library == of.library && r.all("serves").any(|handler| handler == of.name))
     }
 
     /// A task of an app that keeps nothing.

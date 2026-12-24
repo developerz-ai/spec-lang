@@ -51,7 +51,9 @@ export function load<W extends rt.Machine, V>(
   return { ok: true, value: bytes };
 }
 
-/** Replaces the store by the world as it is now, unless it holds that already: `old` is what was read. What it holds. */
+/**
+ * Replaces the store by the world as it is now, and gives its bytes: `old`, which was read, when it holds that already.
+ */
 export function save<W>(form: Form<W>, w: W, path: string, old: Uint8Array | undefined): Session<Uint8Array> {
   let text: string;
   try {
@@ -62,13 +64,14 @@ export function save<W>(form: Form<W>, w: W, path: string, old: Uint8Array | und
   }
   const bytes = Buffer.from(text, "utf8");
   // Byte-identical: the commit is already on disk, so the replace is skipped.
-  if (old !== undefined && bytes.equals(old)) return { ok: true, value: bytes };
+  if (old !== undefined && bytes.equals(old)) return { ok: true, value: old };
   return replaceAtomically(path, bytes, process.pid) ? { ok: true, value: bytes } : { ok: false, error: "unwritable" };
 }
 
 /**
  * Runs `body` on the stored world with the lock held from before the read until after the write. `commit` false
  * (a refusal, or a rule that only reads) leaves the store as it is. A shared lock is never followed by a write.
+ * `last` is told what was read and what was written, before the lock is let go.
  */
 export function withStore<W extends rt.Machine, V, T>(
   program: rt.Program<W, V>,
@@ -77,6 +80,7 @@ export function withStore<W extends rt.Machine, V, T>(
   path: string,
   mode: LockMode,
   body: () => { readonly commit: boolean; readonly value: T },
+  last: (value: T, read: Uint8Array | undefined, wrote: Uint8Array | undefined) => void,
 ): Session<T> {
   const held = lock(path, mode, LOCK_WAIT_MS);
   if (!held.ok) return held;
@@ -84,10 +88,15 @@ export function withStore<W extends rt.Machine, V, T>(
     const loaded = load(program, form, w, path);
     if (!loaded.ok) return loaded;
     const step = body();
-    if (!step.commit) return { ok: true, value: step.value };
-    if (mode === "shared") throw new Error("a rule under a shared lock tried to write the store");
-    const saved = save(form, w, path, loaded.value);
-    return saved.ok ? { ok: true, value: step.value } : saved;
+    let wrote: Uint8Array | undefined;
+    if (step.commit) {
+      if (mode === "shared") throw new Error("a rule under a shared lock tried to write the store");
+      const saved = save(form, w, path, loaded.value);
+      if (!saved.ok) return saved;
+      if (saved.value !== loaded.value) wrote = saved.value;
+    }
+    last(step.value, loaded.value, wrote);
+    return { ok: true, value: step.value };
   } finally {
     held.release();
   }

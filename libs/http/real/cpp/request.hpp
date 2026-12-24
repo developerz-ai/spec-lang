@@ -35,8 +35,8 @@ struct Said {
 std::vector<std::pair<std::string, std::vector<std::string>>> read_query(std::string_view text);
 // The members of a body; one that is not there has none.
 cli::Json read_body(const std::string& bytes);
-// The arguments of the call by their places, that of the caller as it is given.
-std::vector<rt::Data> arguments(const Route& route, const Said& said, std::optional<rt::Data> by);
+// The arguments of the call by their places, that of the caller as it is given; nothing for one that takes its default.
+rt::meta::Args arguments(const Route& route, const Said& said, std::optional<rt::Data> by);
 
 bool is_json(const Head& head);
 // A browser says of which site the page is that sends it.

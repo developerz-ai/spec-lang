@@ -3,23 +3,16 @@
 #ifndef LIB_CLI_WAITS_SIGNALS_HPP
 #define LIB_CLI_WAITS_SIGNALS_HPP
 
-#include <chrono>
-
-#include "lib/cli/file.hpp"
+#include "lib/cli/waits/calls.hpp"
 
 namespace lib::cli::waits {
 
 class Signals {
  public:
-  // Both signals from here on.
-  Signals();
+  // Both signals from here on; each rings the bell.
+  explicit Signals(const Bell& bell);
 
-  bool came() const;
-  // Sleeps so long, or until one comes.
-  void sleep(std::chrono::milliseconds time) const;
-
- private:
-  UniqueFd pipe_;
+  [[nodiscard]] bool came() const;
 };
 
 }  // namespace lib::cli::waits

@@ -24,8 +24,8 @@ struct Usage {
 };
 struct Invocation {
   Command command = Command::Run;
-  // The arguments of `start`, in order.
-  std::vector<rt::Data> start;
+  // The arguments of `start`, in order; nothing for one that takes its default.
+  rt::meta::Args start;
   // The last tick to run; absent: the end of the script.
   std::optional<rt::Int> at;
   std::optional<std::string> out;

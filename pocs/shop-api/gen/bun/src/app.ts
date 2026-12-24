@@ -88,6 +88,7 @@ export const app: rt.App<World> = {
     { state: "shop.payments", key: "payments" },
     { state: "shop.keys", key: "keys" },
   ],
+  hidden: { world: true, calls: { "shop.pay": ["reply"], "shop.place": ["note", "reply"], "shop.remark": ["note"] } },
   answers: {
     errors: {
       Declined: {
@@ -249,4 +250,6 @@ export const waits: rt.Waits<World> = {
       },
     },
   ],
+  asks: [],
+  journal: { sites: {}, errors: {} },
 };

@@ -81,7 +81,7 @@ std::optional<Json> given(const Param& param, const Said& said) {
   return word_of(type, words->front());
 }
 
-rt::Data argument(const Param& param, const Said& said) {
+std::optional<rt::Data> argument(const Param& param, const Said& said) {
   const std::string& name = param.info->name;
   const Type& type = param.type();
   if (const auto json = given(param, said)) {
@@ -91,8 +91,7 @@ rt::Data argument(const Param& param, const Said& said) {
       refuse(unfit.why, unfit.at);
     }
   }
-  // `spec-lang build` refuses a default that reads another parameter.
-  if (param.info->has_default) return param.info->fallback.value();
+  if (param.info->has_default) return std::nullopt;
   if (type.kind == Kind::Option) return rt::Data::none();
   refuse(cli::missing(type), name);
 }
@@ -212,10 +211,10 @@ Json read_body(const std::string& bytes) {
   refuse("the body is not JSON");
 }
 
-std::vector<rt::Data> arguments(const Route& route, const Said& said, std::optional<rt::Data> by) {
+rt::meta::Args arguments(const Route& route, const Said& said, std::optional<rt::Data> by) {
   for (const auto& [name, words] : said.query) expect_known(route, name, From::query);
   for (const auto& [name, value] : said.body.entries) expect_known(route, name, From::body);
-  std::vector<rt::Data> all(route.called->params.size());
+  rt::meta::Args all(route.called->params.size());
   for (const Param& param : route.params) all[param.at] = argument(param, said);
   if (by) all[route.by->at] = *std::move(by);
   return all;

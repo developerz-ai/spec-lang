@@ -85,7 +85,8 @@ class Asking final : public cli::waits::Request {
 // The calls that wait, and whoever makes the turns.
 class Desk {
  public:
-  explicit Desk(const cli::waits::App& app) : sender_(app, std::chrono::milliseconds{0}) {}
+  // The bell rings at each reply from the outside.
+  Desk(const cli::waits::App& app, const cli::waits::Bell& bell) : sender_(app, bell, std::chrono::milliseconds{0}) {}
 
   bool is_empty() const {
     return waiting_.empty();

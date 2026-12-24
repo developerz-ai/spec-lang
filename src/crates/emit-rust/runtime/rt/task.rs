@@ -1,6 +1,7 @@
 //! Tasks: a pass over a run goes through the body of its task from the beginning, and a step that the run's journal has is
 //! not made again.
 
+use super::data::{AsData, Data};
 use super::time::Time;
 use super::trace::Reply;
 use super::world::{
@@ -189,15 +190,36 @@ const PAUSED: &str = "paused";
 const HELD: &str = "held";
 const ENOUGH: &str = "enough";
 const OVERRUN: &str = "overrun";
+/// It waits for a call to the outside that was out before it began, and for one that it asked for itself.
+pub(super) const AWAY: &str = "away";
+pub(super) const ASKED: &str = "asked";
 
-fn end_pass(how: &'static str) -> Halt {
+pub(super) fn end_pass(how: &'static str) -> Halt {
     stop(how, "a pass over a run of a task ended")
 }
 
 /// The end of a pass, when that is what `h` is.
 fn pass_end(h: &Halt) -> Option<&'static str> {
     match h.why() {
-        Why::Stop { code, .. } => [PAUSED, HELD, ENOUGH, OVERRUN].into_iter().find(|end| end == code),
+        Why::Stop { code, .. } => [PAUSED, HELD, ENOUGH, OVERRUN, AWAY, ASKED].into_iter().find(|end| end == code),
+        _ => None,
+    }
+}
+
+/// What the step at this site gave, as the store of an app keeps it (`Shape::Journal`).
+pub fn gave_data<T: AsData>(site: &'static str, gave: &Reply<T>, failure: fn(&Failure) -> Data) -> Data {
+    let of = match gave {
+        Ok(value) => ("ok", value.to_data()),
+        Err(f) => ("fails", failure(f)),
+    };
+    Data::Variant(site, vec![of])
+}
+
+/// The same back; `None` when it is not of the type.
+pub fn data_gave<T: AsData>(kind: &str, d: &Data, failure: fn(&Data) -> Option<Failure>) -> Option<Reply<T>> {
+    match kind {
+        "ok" => T::from_data(d).map(Ok),
+        "fails" => failure(d).map(Err),
         _ => None,
     }
 }
@@ -244,8 +266,13 @@ pub struct Strand<P: Tasks> {
 }
 
 impl<P: Tasks> Strand<P> {
+    /// The place of a step in the journal, by its number and those of the blocks and branches on the way to it.
+    pub(super) fn place(&self, more: &[Int]) -> Vec<Int> {
+        self.path.iter().chain(more).copied().collect()
+    }
+
     fn at(&self, more: &[Int]) -> (Rc<dyn Journal<P>>, Vec<Int>) {
-        (self.journal.clone(), self.path.iter().chain(more).copied().collect())
+        (self.journal.clone(), self.place(more))
     }
 
     fn branch(&self, at: [Int; 2], left: Left) -> Self {
@@ -260,7 +287,7 @@ impl<P: Tasks> Strand<P> {
     }
 }
 
-fn here<P: Tasks>(m: &mut P) -> R<&mut Strand<P>> {
+pub(super) fn here<P: Tasks>(m: &mut P) -> R<&mut Strand<P>> {
     m.strand().as_mut().ok_or_else(|| stop("E-RUNTIME", "a step of a task outside of a run"))
 }
 
@@ -337,14 +364,19 @@ pub fn facts<P: Tasks>(m: &mut P) -> R<P::Facts> {
 }
 
 /// The number of the next step. It says where in the journal it is.
-fn next_step<P: Tasks>(m: &mut P) -> R<Int> {
+pub(super) fn next_step<P: Tasks>(m: &mut P) -> R<Int> {
     let strand = here(m)?;
     strand.steps += 1;
     Ok(strand.steps - 1)
 }
 
 /// What the journal has under this number, or what `make` gives, which is then there.
-fn journalled<P: Tasks, T: Clone>(m: &mut P, number: Int, site: u32, make: impl FnOnce(&mut P) -> R<Reply<T>>) -> R<T>
+pub(super) fn journalled<P: Tasks, T: Clone>(
+    m: &mut P,
+    number: Int,
+    site: u32,
+    make: impl FnOnce(&mut P) -> R<Reply<T>>,
+) -> R<T>
 where
     P::Entry: Kept<T>,
 {
@@ -358,7 +390,7 @@ where
 }
 
 /// Takes one of the new steps that the pass may make, or ends it.
-fn may_step<P: Tasks>(m: &mut P) -> R<()> {
+pub(super) fn may_step<P: Tasks>(m: &mut P) -> R<()> {
     let strand = here(m)?;
     if strand.left == Left::None {
         return Err(end_pass(PAUSED));
@@ -399,9 +431,14 @@ pub struct Round<P: Tasks> {
     next: usize,
     /// The branches that want a step.
     live: Vec<usize>,
+    /// Whether a branch waits for a call that was out before this pass, and whether one does for a new one.
+    away: bool,
+    asked: bool,
     /// What those wait for that can do nothing else.
     held: Option<Held<P::Waited>>,
     failed: Option<Failure>,
+    /// A branch has failed behind one that waits, whose failure would come first.
+    is_behind: bool,
 }
 
 impl<P: Tasks> Round<P> {
@@ -417,17 +454,27 @@ impl<P: Tasks> Round<P> {
         let (given, inner) = inside(m, [self.block, Int::try_from(n).unwrap_or(Int::MAX)], left, body)?;
         match settle(given) {
             Ok(Ok(value)) => return Ok(Some(value)),
+            Ok(Err(_)) if self.waits() => self.is_behind = true,
             Ok(Err(f)) => self.failed = self.failed.take().or(Some(f)),
-            Err(h) if pass_end(&h) == Some(PAUSED) => self.live.push(n),
-            Err(h) if pass_end(&h) == Some(HELD) => self.held.get_or_insert_default().join(inner.held),
-            Err(h) => return Err(h),
+            Err(h) => match pass_end(&h) {
+                Some(PAUSED) => self.live.push(n),
+                Some(HELD) => self.held.get_or_insert_default().join(inner.held),
+                Some(AWAY) => self.away = true,
+                Some(ASKED) => self.asked = true,
+                _ => return Err(h),
+            },
         }
         Ok(None)
     }
 
+    /// Whether a branch waits for the outside.
+    fn waits(&self) -> bool {
+        self.away || self.asked
+    }
+
     /// Whether every branch has ended.
     fn is_done(&self) -> bool {
-        self.live.is_empty() && self.held.is_none()
+        self.live.is_empty() && self.held.is_none() && !self.waits()
     }
 }
 
@@ -437,7 +484,7 @@ pub fn all<P: Tasks, T: Clone>(m: &mut P, site: u32, branches: impl Fn(&mut P, &
 where
     P::Entry: Kept<T>,
 {
-    block(m, site, None, |m, round| {
+    block(m, site, true, None, |m, round| {
         let values = branches(m, round)?;
         Ok(round.failed.take().map(Err).or(values.map(Ok)))
     })
@@ -452,7 +499,7 @@ pub fn race<P: Tasks, T: Clone>(m: &mut P, site: u32, timeout: Option<Time>, bra
 where
     P::Entry: Kept<T>,
 {
-    block(m, site, timeout, |m, round| {
+    block(m, site, false, timeout, |m, round| {
         let mut won = None;
         for branch in branches {
             let value = round.branch(m, branch)?;
@@ -461,16 +508,24 @@ where
         if won.is_some() || round.is_done() {
             return Ok(won.map(Ok).or(round.failed.take().map(Err)));
         }
-        let late = timeout.is_some_and(|timeout| m.now().0 >= round.began.0.saturating_add(timeout.0));
-        Ok(late.then(|| Err(Failure::new("Timeout", Vec::new()))))
+        let Some(until) = timeout.map(|timeout| Time(round.began.0.saturating_add(timeout.0))) else { return Ok(None) };
+        if m.now() >= until {
+            return Ok(Some(Err(Failure::new("Timeout", Vec::new()))));
+        }
+        let first = &mut m.between().away.until;
+        *first = Some(first.map_or(until, |first| first.min(until)));
+        Ok(None)
     })
 }
 
-/// Every branch as far as it gets, then one new step of one that wants it, until `decide` says what the block gives. Where
-/// none wants one, all that are left wait for other runs, and so does the block, for its `timeout` too.
+/// Every branch as far as it gets, then one new step of one that wants it, until `decide` says what the block gives. One
+/// that `gathers` goes on only when none of its branches waits for a call that was out before: then what it does follows
+/// from the replies, and never from which came first. Where all that are left wait for other runs, so does the block, for
+/// its `timeout` too.
 fn block<P: Tasks, T: Clone>(
     m: &mut P,
     site: u32,
+    gathers: bool,
     timeout: Option<Time>,
     decide: impl Fn(&mut P, &mut Round<P>) -> R<Option<Reply<T>>>,
 ) -> R<T>
@@ -488,16 +543,33 @@ where
                 now
             }
         };
-        let round = |only| Round { block: number, began, only, next: 0, live: Vec::new(), held: None, failed: None };
+        let round = |only| Round {
+            block: number,
+            began,
+            only,
+            next: 0,
+            live: Vec::new(),
+            away: false,
+            asked: false,
+            held: None,
+            failed: None,
+            is_behind: false,
+        };
+        let before = m.between().away.clone();
         loop {
             let mut all = round(None);
             if let Some(end) = decide(m, &mut all)? {
+                // Nobody waits any more for what its branches wait for.
+                m.between().away = before;
                 return Ok(end);
             }
-            if all.live.is_empty() {
+            if all.live.is_empty() && !all.waits() {
                 let mut waits = all.held.unwrap_or_default();
                 waits.join(Held { on: Vec::new(), until: timeout.map(|d| Time(began.0.saturating_add(d.0))) });
                 return Err(held(m, waits)?);
+            }
+            if all.live.is_empty() || gathers && (all.away || all.is_behind) {
+                return Err(end_pass(if all.away { AWAY } else { ASKED }));
             }
             may_step(m)?;
             let n = pick(m, all.live.len());
@@ -528,7 +600,7 @@ fn pass<P: Tasks, T: Task<P>>(m: &mut P, key: &T::Key, left: Left) -> R<Option<E
     let reply = match settle(given) {
         Ok(reply) => reply,
         Err(h) => match pass_end(&h) {
-            Some(PAUSED) => return Ok(None),
+            Some(PAUSED | AWAY | ASKED) => return Ok(None),
             Some(HELD) => {
                 let Held { on, until } = strand.map(|s| s.held).unwrap_or_default();
                 return if T::hold(m, key.clone(), on, until.into())? { Err(blocked(T::NAME)) } else { Ok(None) };

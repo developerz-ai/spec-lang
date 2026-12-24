@@ -5,6 +5,7 @@
 #define RT_META_HPP
 
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -17,6 +18,7 @@ struct Machine;
 }  // namespace program
 
 namespace rt {
+class Tasks;
 class Waiting;
 }  // namespace rt
 
@@ -26,8 +28,8 @@ struct Type;
 // A description, by the function that gives it: two declared types are the same when their functions are.
 using TypeRef = const Type& (*)();
 
-// A Time is the Int of its nanoseconds. Opaque: what a step of a task gave, which only the journal of a run has.
-enum class Kind { Unit, Bool, Int, Text, Time, Option, List, Set, Map, Tuple, Record, Sum, Opaque };
+// A Time is the Int of its nanoseconds. Journal: what the steps of a run gave, by their places: `Waits::journal`.
+enum class Kind { Unit, Bool, Int, Text, Time, Option, List, Set, Map, Tuple, Record, Sum, Journal };
 
 struct Field {
   std::string name;
@@ -37,6 +39,25 @@ struct Field {
 struct Variant {
   std::string name;
   std::vector<Field> fields;
+};
+
+// The data of an error: by the names of a record's fields, or by places.
+struct ErrorData {
+  std::string name;
+  bool is_named = false;
+  std::vector<Field> fields = {};
+};
+
+// What the entries of a journal are read by.
+struct Journal {
+  // By the variant of an entry: `parcels.bring#2` and the type of what it gives; without a name where no store has one.
+  struct Site {
+    std::string name = {};
+    TypeRef gives = nullptr;
+  };
+  std::vector<Site> sites;
+  // The errors that have data.
+  std::vector<ErrorData> errors;
 };
 
 // A declared type: its shape, its name when it has one (`TaskNo`, `Task`), and whether a value of the
@@ -52,9 +73,11 @@ struct Type {
   std::vector<Field> fields = {};
   // Sum.
   std::vector<Variant> variants = {};
-  // Unset: every value of the shape conforms.
+  // Journal.
+  const Journal& (*journal)() = nullptr;
   // The value that a word is, of a type that a shell has as in a literal without its frame: `90s`, `2026-12-23`.
   std::optional<Data> (*read)(std::string_view) = nullptr;
+  // Unset: every value of the shape conforms.
   std::function<bool(const Data&)> conforms = {};
 
   // The name a message uses: the declared one, or the shape's.
@@ -97,11 +120,12 @@ struct Param {
   std::string name;
   TypeRef type;
   bool has_default = false;
-  // The default's value, when it reads no other parameter.
-  std::optional<Data> fallback = {};
 };
 
-// A rule or a `fn` a library may call with values of its parameters' types, in order.
+// The arguments of a call in the order of the parameters, nothing where one takes its default.
+using Args = std::vector<std::optional<Data>>;
+
+// A rule or a `fn` a library may call with values of its parameters' types.
 struct Callable {
   std::string qualified;
   std::string name;
@@ -116,7 +140,7 @@ struct Callable {
   std::vector<Note> triggers = {};
   std::vector<Param> params = {};
   TypeRef result = nullptr;
-  std::function<Data(program::Machine&, const std::vector<Data>&)> call = {};
+  std::function<Data(program::Machine&, const Args&)> call = {};
 
   const Note* trigger(std::string_view library, std::string_view name) const;
 };
@@ -126,6 +150,14 @@ struct State {
   // Its name in a store.
   std::string key;
   TypeRef type;
+};
+
+// What has a label, itself or in a part of it: a library writes it into the store and nowhere else.
+struct Hidden {
+  // A state that it stores.
+  bool world = false;
+  // Of a rule, by its whole name: the parameters, and `reply` for what it gives.
+  std::map<std::string, std::vector<std::string>, std::less<>> calls = {};
 };
 
 // An error that says more than its name.
@@ -174,6 +206,7 @@ struct App {
   std::vector<Callable> fns;
   // The states it stores between its runs, in declared order.
   std::vector<State> states;
+  Hidden hidden = {};
   // Those states of the world as a record, in their order, and back.
   std::function<Data(const program::Machine&)> world;
   std::function<void(program::Machine&, const Data&)> set_world;
@@ -196,6 +229,22 @@ struct Task {
   std::string body;
   // The state that has its runs, by its key.
   std::string runs;
+  // The number of its rule.
+  int number;
+};
+
+// An operation that a library makes, `http.call`.
+struct Ask {
+  std::string name;
+  std::vector<Param> params;
+  TypeRef result;
+  // The arguments and the reply as the program has them, and as data.
+  std::vector<Data> (*data_of)(const std::vector<Dyn>& args);
+  std::vector<Dyn> (*args_of)(const std::vector<Data>& data);
+  Dyn (*reply_of)(const Data& data);
+  // Makes it, given the name, the key and the arguments: the answer, or nothing where the call was lost. It may take its
+  // time, and is called on a thread of its own.
+  std::optional<Data> (*make)(std::string_view name, std::string_view key, const std::vector<Data>& args);
 };
 
 // What of an app waits, and what its store keeps of that.
@@ -211,6 +260,9 @@ struct Waits {
   std::vector<State> states = {};
   std::function<Data(const program::Machine&)> kernel = {};
   std::function<void(program::Machine&, const Data&)> set_kernel = {};
+  // What the tasks ask of the outside; with any, `asking` is the machine that has the calls.
+  std::vector<Ask> asks = {};
+  std::function<Tasks&(program::Machine&)> asking = {};
 };
 
 }  // namespace rt::meta

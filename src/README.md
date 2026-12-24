@@ -541,7 +541,7 @@ A log is a file of JSON lines, one for each call, in the order in which the stor
 | 1 | a reply differs, a law is broken, or the program has errors |
 | 3 | nothing is wrong in the calls that were made again, and some were not |
 
-No printed app writes a log yet: `<BIN>_LOG` is to say where, beside `<BIN>_STORE`. A program that draws (`Id.fresh()`, `random.int(..)`) gives other values here than it gave there, so its calls are followed up to the first store that shows one.
+A printed app of `cli` [writes such a log](../libs/cli/README.md#a-log-of-its-calls) where the variable `<BIN>_LOG` says, if it has a store and nothing in it waits. A program that draws (`Id.fresh()`, `random.int(..)`) gives other values here than it gave there, so its calls are followed up to the first store that shows one.
 
 ## `explain` and the lessons
 

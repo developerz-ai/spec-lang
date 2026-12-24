@@ -6,6 +6,8 @@
 #include "kernel.hpp"
 #include "program/data.hpp"
 #include "program/machine.hpp"
+#include "rt/decimal.hpp"
+#include "rt/quantity.hpp"
 #include "shop.hpp"
 
 namespace program {
@@ -17,6 +19,7 @@ using rt::to_data;
 using rt::meta::NoteValue;
 
 // The declared types the app's rules and states name.
+const rt::meta::Journal& journal();                       // what the steps of a run gave
 const rt::meta::Type& type_decimal_2_with_unit_where3();  // rt::Quantity<rt::Decimal<2>, "EUR">
 const rt::meta::Type& type_id_user();                     // rt::Id
 const rt::meta::Type& type_sku();                         // slg_program::shop::Sku
@@ -65,19 +68,20 @@ const rt::meta::Type& type_http_call_run();               // slg_program::kernel
 const rt::meta::Type&
 type_tuple_url_text_map_text_text_option_token();  // std::tuple<rt::Url, rt::Text, rt::Map<rt::Text, rt::Text>, rt::Option<rt::Token>>
 const rt::meta::Type& type_url();                  // rt::Url
-const rt::meta::Type& type_map_text_text();       // rt::Map<rt::Text, rt::Text>
-const rt::meta::Type& type_option_token();        // rt::Option<rt::Token>
-const rt::meta::Type& type_token();               // rt::Token
-const rt::meta::Type& type_option_time();         // rt::Option<rt::Time>
-const rt::meta::Type& type_map_list_int_entry();  // rt::Map<rt::List<rt::Int>, slg_program::kernel::Entry>
-const rt::meta::Type& type_list_int();            // rt::List<rt::Int>
-const rt::meta::Type& type_entry();               // slg_program::kernel::Entry
-const rt::meta::Type& type_unchecked();           // rt::Outcome<rt::Unit>
-const rt::meta::Type& type_unchecked_2();         // rt::Outcome<slg_program::http::Reply>
-const rt::meta::Type& type_http_call_end();       // slg_program::kernel::HttpCallEnd
-const rt::meta::Type& type_reply();               // slg_program::http::Reply
-const rt::meta::Type& type_status_2();            // slg_program::http::Status
-const rt::meta::Type& type_list_time();           // rt::List<rt::Time>
+const rt::meta::Type& type_map_text_text();  // rt::Map<rt::Text, rt::Text>
+const rt::meta::Type& type_option_token();   // rt::Option<rt::Token>
+const rt::meta::Type& type_token();          // rt::Token
+const rt::meta::Type& type_option_time();    // rt::Option<rt::Time>
+const rt::meta::Type& type_unchecked();      // rt::Map<rt::List<rt::Int>, slg_program::kernel::Entry>
+const rt::meta::Type& type_http_call_end();  // slg_program::kernel::HttpCallEnd
+const rt::meta::Type& type_reply();          // slg_program::http::Reply
+const rt::meta::Type& type_status_2();       // slg_program::http::Status
+const rt::meta::Type& type_list_time();      // rt::List<rt::Time>
+
+const rt::meta::Journal& journal() {
+  static const rt::meta::Journal journal{.sites = {}, .errors = {}};
+  return journal;
+}
 
 const rt::meta::Type& type_decimal_2_with_unit_where3() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Text,
@@ -496,7 +500,7 @@ const rt::meta::Type& type_http_call_run() {
                                               {"tries", &type_int},
                                               {"began", &type_option_time},
                                               {"sleeps", &type_option_time},
-                                              {"journal", &type_map_list_int_entry},
+                                              {"journal", &type_unchecked},
                                               {"end", &type_http_call_end}}};
   return type;
 }
@@ -540,34 +544,9 @@ const rt::meta::Type& type_option_time() {
   return type;
 }
 
-const rt::meta::Type& type_map_list_int_entry() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Map, .wanted = "Map[List[Int], Entry]", .args = {&type_list_int, &type_entry}};
-  return type;
-}
-
-const rt::meta::Type& type_list_int() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::List, .wanted = "List[Int]", .args = {&type_int}};
-  return type;
-}
-
-const rt::meta::Type& type_entry() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Sum,
-                                   .name = "Entry",
-                                   .wanted = "Entry",
-                                   .variants = {{"Site0", {{"gave", &type_unchecked}}},
-                                                {"Site1", {{"gave", &type_unchecked_2}}},
-                                                {"Since", {{"at", &type_time}}}}};
-  return type;
-}
-
 const rt::meta::Type& type_unchecked() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Opaque, .wanted = "a value of the kernel"};
-  return type;
-}
-
-const rt::meta::Type& type_unchecked_2() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Opaque, .wanted = "a value of the kernel"};
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Journal, .wanted = "a value of the kernel", .journal = &journal};
   return type;
 }
 
@@ -623,76 +602,84 @@ const rt::meta::App& app() {
 .params = {{"rules", {"shop.invite", "shop.supply", "shop.place", "shop.pay", "shop.cancel", "shop.expire", "shop.remark"}}, {"queries", {"shop.shelf", "shop.order", "shop.mine", "shop.card"}}, {"callers", {"shop.who"}}},
 .rules = {
 // rule shop.invite (shop.slg:54)
-{.qualified = "shop.invite", .name = "invite", .why = "a customer with money on a card, and the key that says who they are", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("invite")}}}}, .params = {{"money", &type_decimal_2_with_unit_where3, true, to_data(rt::quantity<"EUR">(100.00_dec))}}, .result = &type_id_user, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-return to_data(slg_program::shop::invite(ctx, rt::from<rt::Quantity<rt::Decimal<2>, "EUR">>(args.at(0))));
+{.qualified = "shop.invite", .name = "invite", .why = "a customer with money on a card, and the key that says who they are", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("invite")}}}}, .params = {{"money", &type_decimal_2_with_unit_where3, true}}, .result = &type_id_user, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+const rt::Quantity<rt::Decimal<2>, "EUR"> money = args.at(0) ? rt::from<rt::Quantity<rt::Decimal<2>, "EUR">>(args.at(0).value()) : [&]() -> rt::Quantity<rt::Decimal<2>, "EUR"> { return rt::quantity<"EUR">(100.00_dec); }();
+return to_data(slg_program::shop::invite(ctx, money));
 }},
 // rule shop.supply (shop.slg:66)
-{.qualified = "shop.supply", .name = "supply", .why = "more of a good, or a new one", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("supply")}}}}, .params = {{"sku", &type_sku, false}, {"name", &type_text_of_1_to_80, false}, {"price", &type_decimal_2_with_unit_where4, false}, {"count", &type_range_1_1000, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::shop::supply(ctx, rt::from<rt::Text>(args.at(0)), rt::from<rt::Text>(args.at(1)), rt::from<rt::Quantity<rt::Decimal<2>, "EUR">>(args.at(2)), rt::from<rt::Int>(args.at(3)));
+{.qualified = "shop.supply", .name = "supply", .why = "more of a good, or a new one", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("supply")}}}}, .params = {{"sku", &type_sku, false}, {"name", &type_text_of_1_to_80, false}, {"price", &type_decimal_2_with_unit_where4, false}, {"count", &type_range_1_1000, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::shop::supply(ctx, rt::from<rt::Text>(args.at(0).value()), rt::from<rt::Text>(args.at(1).value()), rt::from<rt::Quantity<rt::Decimal<2>, "EUR">>(args.at(2).value()), rt::from<rt::Int>(args.at(3).value()));
 return rt::Data{rt::unit};
 }},
 // rule shop.place (shop.slg:92)
-{.qualified = "shop.place", .name = "place", .why = "the goods are taken from the shelf at once, and wait fifteen minutes for the money", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"http", "http.post", {{"path", NoteValue::of_text("/orders")}}}}, .params = {{"by", &type_id_user, false}, {"lines", &type_list_line_where5, false}, {"note", &type_option_text_of_1_to_200, true, to_data(rt::Option<rt::Text>{})}}, .result = &type_order, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-return to_data(slg_program::shop::place(ctx, rt::from<rt::Id>(args.at(0)), rt::from<rt::List<slg_program::shop::Line>>(args.at(1)), rt::from<rt::Option<rt::Text>>(args.at(2))));
+{.qualified = "shop.place", .name = "place", .why = "the goods are taken from the shelf at once, and wait fifteen minutes for the money", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"http", "http.post", {{"path", NoteValue::of_text("/orders")}}}}, .params = {{"by", &type_id_user, false}, {"lines", &type_list_line_where5, false}, {"note", &type_option_text_of_1_to_200, true}}, .result = &type_order, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+const rt::Id by = rt::from<rt::Id>(args.at(0).value());
+const rt::List<slg_program::shop::Line> lines = rt::from<rt::List<slg_program::shop::Line>>(args.at(1).value());
+const rt::Option<rt::Text> note = args.at(2) ? rt::from<rt::Option<rt::Text>>(args.at(2).value()) : [&]() -> rt::Option<rt::Text> { return {}; }();
+return to_data(slg_program::shop::place(ctx, by, lines, note));
 }},
 // rule shop.pay (shop.slg:115)
-{.qualified = "shop.pay", .name = "pay", .why = "the whole sum leaves the card, or nothing does", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"http", "http.post", {{"path", NoteValue::of_text("/orders/{id}/pay")}}}}, .params = {{"by", &type_id_user, false}, {"id", &type_id_order, false}}, .result = &type_order, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-return to_data(slg_program::shop::pay(ctx, rt::from<rt::Id>(args.at(0)), rt::from<rt::Id>(args.at(1))));
+{.qualified = "shop.pay", .name = "pay", .why = "the whole sum leaves the card, or nothing does", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"http", "http.post", {{"path", NoteValue::of_text("/orders/{id}/pay")}}}}, .params = {{"by", &type_id_user, false}, {"id", &type_id_order, false}}, .result = &type_order, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+return to_data(slg_program::shop::pay(ctx, rt::from<rt::Id>(args.at(0).value()), rt::from<rt::Id>(args.at(1).value())));
 }},
 // rule shop.cancel (shop.slg:131)
-{.qualified = "shop.cancel", .name = "cancel", .why = "an order that is not paid can be given up, and its goods are for sale again", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"http", "http.delete", {{"path", NoteValue::of_text("/orders/{id}")}}}}, .params = {{"by", &type_id_user, false}, {"id", &type_id_order, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::shop::cancel(ctx, rt::from<rt::Id>(args.at(0)), rt::from<rt::Id>(args.at(1)));
+{.qualified = "shop.cancel", .name = "cancel", .why = "an order that is not paid can be given up, and its goods are for sale again", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"http", "http.delete", {{"path", NoteValue::of_text("/orders/{id}")}}}}, .params = {{"by", &type_id_user, false}, {"id", &type_id_order, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::shop::cancel(ctx, rt::from<rt::Id>(args.at(0).value()), rt::from<rt::Id>(args.at(1).value()));
 return rt::Data{rt::unit};
 }},
 // rule shop.expire (shop.slg:141)
-{.qualified = "shop.expire", .name = "expire", .why = "goods that nobody pays for are for sale again", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "shop.expire", .name = "expire", .why = "goods that nobody pays for are for sale again", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 slg_program::shop::expire(ctx);
 return rt::Data{rt::unit};
 }},
 // rule shop.back_on_the_shelf (shop.slg:151)
-{.qualified = "shop.back_on_the_shelf", .name = "back_on_the_shelf", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"lines", &type_list_line, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::shop::back_on_the_shelf(ctx, rt::from<rt::List<slg_program::shop::Line>>(args.at(0)));
+{.qualified = "shop.back_on_the_shelf", .name = "back_on_the_shelf", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"lines", &type_list_line, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::shop::back_on_the_shelf(ctx, rt::from<rt::List<slg_program::shop::Line>>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule shop.remark (shop.slg:156)
-{.qualified = "shop.remark", .name = "remark", .why = "a word to whoever packs it, or none", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"http", "http.put", {{"path", NoteValue::of_text("/orders/{id}/note")}}}}, .params = {{"by", &type_id_user, false}, {"id", &type_id_order, false}, {"note", &type_option_text_of_1_to_200, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::shop::remark(ctx, rt::from<rt::Id>(args.at(0)), rt::from<rt::Id>(args.at(1)), rt::from<rt::Option<rt::Text>>(args.at(2)));
+{.qualified = "shop.remark", .name = "remark", .why = "a word to whoever packs it, or none", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"http", "http.put", {{"path", NoteValue::of_text("/orders/{id}/note")}}}}, .params = {{"by", &type_id_user, false}, {"id", &type_id_order, false}, {"note", &type_option_text_of_1_to_200, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::shop::remark(ctx, rt::from<rt::Id>(args.at(0).value()), rt::from<rt::Id>(args.at(1).value()), rt::from<rt::Option<rt::Text>>(args.at(2).value()));
 return rt::Data{rt::unit};
 }},
 // rule kernel.shop_order_life_moved (shop.slg:47)
-{.qualified = "kernel.shop_order_life_moved", .name = "shop_order_life_moved", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {}, .params = {{"at", &type_id_order, false}, {"from", &type_int, false}, {"to", &type_int, false}, {"via", &type_int, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::kernel::shop_order_life_moved(ctx, rt::from<rt::Id>(args.at(0)), rt::from<rt::Int>(args.at(1)), rt::from<rt::Int>(args.at(2)), rt::from<rt::Int>(args.at(3)));
+{.qualified = "kernel.shop_order_life_moved", .name = "shop_order_life_moved", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {}, .params = {{"at", &type_id_order, false}, {"from", &type_int, false}, {"to", &type_int, false}, {"via", &type_int, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::kernel::shop_order_life_moved(ctx, rt::from<rt::Id>(args.at(0).value()), rt::from<rt::Int>(args.at(1).value()), rt::from<rt::Int>(args.at(2).value()), rt::from<rt::Int>(args.at(3).value()));
 return rt::Data{rt::unit};
 }},
 // rule kernel.shop_order_life_changed (shop.slg:47)
-{.qualified = "kernel.shop_order_life_changed", .name = "shop_order_life_changed", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {}, .params = {{"before", &type_map_id_order_int, false}, {"after", &type_map_id_order_int, false}, {"via", &type_int, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::kernel::shop_order_life_changed(ctx, rt::from<rt::Map<rt::Id, rt::Int>>(args.at(0)), rt::from<rt::Map<rt::Id, rt::Int>>(args.at(1)), rt::from<rt::Int>(args.at(2)));
+{.qualified = "kernel.shop_order_life_changed", .name = "shop_order_life_changed", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {}, .params = {{"before", &type_map_id_order_int, false}, {"after", &type_map_id_order_int, false}, {"via", &type_int, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::kernel::shop_order_life_changed(ctx, rt::from<rt::Map<rt::Id, rt::Int>>(args.at(0).value()), rt::from<rt::Map<rt::Id, rt::Int>>(args.at(1).value()), rt::from<rt::Int>(args.at(2).value()));
 return rt::Data{rt::unit};
 }},
 },
 .fns = {
 // fn shop.shelf (shop.slg:86)
-{.qualified = "shop.shelf", .name = "shelf", .why = "what is on the shelf, for everybody", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {{"http", "http.get", {{"path", NoteValue::of_text("/goods")}}}}, .params = {{"under", &type_option_decimal_2_with_unit, true, to_data(rt::Option<rt::Quantity<rt::Decimal<2>, "EUR">>{})}}, .result = &type_list_good, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-return to_data(slg_program::shop::shelf(ctx, rt::from<rt::Option<rt::Quantity<rt::Decimal<2>, "EUR">>>(args.at(0))));
+{.qualified = "shop.shelf", .name = "shelf", .why = "what is on the shelf, for everybody", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {{"http", "http.get", {{"path", NoteValue::of_text("/goods")}}}}, .params = {{"under", &type_option_decimal_2_with_unit, true}}, .result = &type_list_good, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+const rt::Option<rt::Quantity<rt::Decimal<2>, "EUR">> under = args.at(0) ? rt::from<rt::Option<rt::Quantity<rt::Decimal<2>, "EUR">>>(args.at(0).value()) : [&]() -> rt::Option<rt::Quantity<rt::Decimal<2>, "EUR">> { return {}; }();
+return to_data(slg_program::shop::shelf(ctx, under));
 }},
 // fn shop.order (shop.slg:164)
-{.qualified = "shop.order", .name = "order", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {{"http", "http.get", {{"path", NoteValue::of_text("/orders/{id}")}}}}, .params = {{"by", &type_id_user, false}, {"id", &type_id_order, false}}, .result = &type_order, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-return to_data(slg_program::shop::order(ctx, rt::from<rt::Id>(args.at(0)), rt::from<rt::Id>(args.at(1))));
+{.qualified = "shop.order", .name = "order", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {{"http", "http.get", {{"path", NoteValue::of_text("/orders/{id}")}}}}, .params = {{"by", &type_id_user, false}, {"id", &type_id_order, false}}, .result = &type_order, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+return to_data(slg_program::shop::order(ctx, rt::from<rt::Id>(args.at(0).value()), rt::from<rt::Id>(args.at(1).value())));
 }},
 // fn shop.mine (shop.slg:168)
-{.qualified = "shop.mine", .name = "mine", .why = "the newest last; `status` may stand several times", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {{"http", "http.get", {{"path", NoteValue::of_text("/orders")}}}}, .params = {{"by", &type_id_user, false}, {"status", &type_set_status, true, to_data(rt::Set<slg_program::shop::Status>{})}}, .result = &type_list_order, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-return to_data(slg_program::shop::mine(ctx, rt::from<rt::Id>(args.at(0)), rt::from<rt::Set<slg_program::shop::Status>>(args.at(1))));
+{.qualified = "shop.mine", .name = "mine", .why = "the newest last; `status` may stand several times", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {{"http", "http.get", {{"path", NoteValue::of_text("/orders")}}}}, .params = {{"by", &type_id_user, false}, {"status", &type_set_status, true}}, .result = &type_list_order, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+const rt::Id by = rt::from<rt::Id>(args.at(0).value());
+const rt::Set<slg_program::shop::Status> status = args.at(1) ? rt::from<rt::Set<slg_program::shop::Status>>(args.at(1).value()) : [&]() -> rt::Set<slg_program::shop::Status> { return {}; }();
+return to_data(slg_program::shop::mine(ctx, by, status));
 }},
 // fn shop.card (shop.slg:174)
-{.qualified = "shop.card", .name = "card", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {{"http", "http.get", {{"path", NoteValue::of_text("/card")}}}}, .params = {{"by", &type_id_user, false}}, .result = &type_decimal_2_with_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-return to_data(slg_program::shop::card(ctx, rt::from<rt::Id>(args.at(0))));
+{.qualified = "shop.card", .name = "card", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {{"http", "http.get", {{"path", NoteValue::of_text("/card")}}}}, .params = {{"by", &type_id_user, false}}, .result = &type_decimal_2_with_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+return to_data(slg_program::shop::card(ctx, rt::from<rt::Id>(args.at(0).value())));
 }},
 // fn shop.who (shop.slg:81)
-{.qualified = "shop.who", .name = "who", .why = "whoever holds a key is its customer", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {{"http", "http.bearer", {}}, {"http", "http.cookie", {{"name", NoteValue::of_text("shop")}}}}, .params = {{"key", &type_text, false}}, .result = &type_option_id_user, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-return to_data(slg_program::shop::who(ctx, rt::from<rt::Text>(args.at(0))));
+{.qualified = "shop.who", .name = "who", .why = "whoever holds a key is its customer", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {{"http", "http.bearer", {}}, {"http", "http.cookie", {{"name", NoteValue::of_text("shop")}}}}, .params = {{"key", &type_text, false}}, .result = &type_option_id_user, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+return to_data(slg_program::shop::who(ctx, rt::from<rt::Text>(args.at(0).value())));
 }},
 },
 .states = {{"shop.Order", "Order", &type_map_id_order_order}, {"shop.goods", "goods", &type_map_sku_good}, {"shop.cards", "cards", &type_map_id_user_decimal_2_with_unit_where2}, {"shop.payments", "payments", &type_list_payment}, {"shop.keys", "keys", &type_map_text_id_user}},
+.hidden = {true, {{"shop.pay", {"reply"}}, {"shop.place", {"note", "reply"}}, {"shop.remark", {"note"}}}},
 .world = []([[maybe_unused]] const Machine& ctx) { return rt::Data::fields(0, {to_data(ctx.world.Order), to_data(ctx.world.goods), to_data(ctx.world.cards), to_data(ctx.world.payments), to_data(ctx.world.keys)}); },
 .set_world = []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Data& data) {
 from_data(data.values().at(0), ctx.world.Order);
@@ -730,7 +717,7 @@ const rt::meta::Waits& waits() {
       .live = [](Machine& ctx) -> rt::Waiting& { return ctx; },
       .settle = [](Machine& ctx) { ctx.stand(ctx.world); },
       .falls = true,
-      .tasks = {{"http.call", "9d605f165a5f4d57", "http_call_runs"}},
+      .tasks = {{"http.call", "9d605f165a5f4d57", "http_call_runs", program::rule::http_call}},
       .states = {{"kernel.now", "now", &type_time},
                  {"kernel.counters", "counters", &type_counters},
                  {"kernel.queue", "queue", &type_list_queued},

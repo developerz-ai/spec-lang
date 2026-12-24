@@ -714,6 +714,8 @@ A pass holds a path, `[]` at first, and in it a count of steps and one of looks,
 | a call of a task | takes the number `n`; its body is evaluated at `path + [n, 0]` |
 | a new step not allowed | ends the pass: the run lives, and its next pass comes from the journal. No `else` sees that |
 
+**In an app** the reply to a call of the outside comes while others work, so a `Step` that calls an operation of kind `Task` ends the pass: the runtime writes the call down, and the pass after its reply takes that for what the step gave ([a call to the outside](../../../libs/cli/real/README.md#what-waits)). `RUNS[t].asks` has what it needs for that, of a task that makes such a step, in a program with an app: `said(key)`, the key as `tasks.dead` has it, and where one is in a `race` with a time limit `sleep(key, until)`, joined. It lets the run sleep until the limit while the calls are out, and wakes it at a reply.
+
 `src/eval/{kernel,task,trace}.rs` is all of this; `src/vectors.rs` makes the programs of `vectors/world` for a printer's tests (`vectors::world`), `tests/world.rs` judges the evaluator on them.
 
 **Refused by `expand`,** `E-UNSUPPORTED`, though the text above says what it means: `after` on a flow of a record inside `Some`, a variant or a tuple.

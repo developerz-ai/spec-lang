@@ -155,8 +155,8 @@ A browser speaks for its user whoever wrote the page: it sends a cookie along, a
 - **An answer is kept.** A call is in the file before its answer leaves. A kill loses no answered request; one without an answer was done whole or not at all.
 - **One writer.** Calls run one after the other, on the world as the last one left it, whichever process that was. Those that wait together are written together, and each has its own answer: a refusal undoes itself alone.
 - **A question waits for no write.** It sees the world after some call, never half of one.
-- **What waits goes on**: timers, deadlines, events and tasks, as in [`serve` of `cli`](../cli/real/README.md#what-waits).
-- **A signal** ends it after the answers under way, with exit code 0.
+- **What waits goes on**: timers, deadlines, events, and tasks with their calls to the outside, as in [`serve` of `cli`](../cli/real/README.md#what-waits). It has the same place as that one: a second server on the store waits for it before it listens.
+- **A signal** ends it after the answers under way, with exit code 0. For calls to the outside that are out it waits 5 s at most.
 
 ### What it writes down
 
@@ -216,7 +216,6 @@ test it_is_told_once_the_shop_is_there_again = {
 
 ## Limits
 
-- C++ refuses a default that reads another parameter, `E-UNSUPPORTED`: there the arguments are read before the call.
 - Strangers attack what listens, and three things are left to a proxy in front of it. It speaks no TLS: a key goes over the wire as it is. It counts nobody's requests, so whoever wants can ask, and guess keys, as fast as it answers. It does not know who is behind a proxy: `X-Forwarded-For` is a header like any other, and no line of the log has an address.
 - HTTP/1.1 without compression, files, streams and websockets. An answer is whole and in memory.
 - `@page(20)` of a `query` changes nothing here: the answer has all of it.

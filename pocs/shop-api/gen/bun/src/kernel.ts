@@ -141,6 +141,11 @@ export function nextEvery(after: bigint, d: bigint): bigint {
   return rt.mul(rt.add(rt.divRound(after, d, "floor"), 1n), d);
 }
 
+/** fn http_call_said (http/contract.slg:21) */
+export function httpCallSaid(key: bigint): string {
+  return `#${key}`;
+}
+
 /** fn http_call_noted (http/contract.slg:21) */
 export function httpCallNoted(w: World, key: bigint, path: readonly bigint[]): rt.Option<Entry> {
   return w.httpCallRuns.at(key).journal.get(path);

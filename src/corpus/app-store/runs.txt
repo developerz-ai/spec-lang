@@ -126,12 +126,19 @@ $ ["add","x"]
 # case: another version may hold anything
 < {"version":2,"count":3}
 $ ["list"]
-! error: store .shelf.json: unreadable
+! error: store .shelf.json: format 2, and this program knows 1: build it with a later spec-lang
 ? 3
 $ ["add","x"]
-! error: store .shelf.json: unreadable
+! error: store .shelf.json: format 2, and this program knows 1: build it with a later spec-lang
 ? 3
 = {"version":2,"count":3}
+
+# case: a number that no store has is no format either
+< {"version":9007199254740993,"count":3}
+$ ["list"]
+! error: store .shelf.json: unreadable
+? 3
+= {"version":9007199254740993,"count":3}
 
 # case: without a version it is no store
 < {"count":3}

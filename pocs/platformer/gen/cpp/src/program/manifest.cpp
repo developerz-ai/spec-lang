@@ -481,103 +481,103 @@ const rt::meta::App& app() {
 .params = {{"start", {"hop.world.start"}}, {"tick", {"hop.world.step"}}, {"input", {"hop.screen.read_pad"}}, {"frame", {"hop.screen.present"}}, {"dump", {"hop.render.dump"}}, {"report", {"hop.world.summary"}}},
 .rules = {
 // rule hop.screen.clear_background (hop/screen.slg:13)
-{.qualified = "hop.screen.clear_background", .name = "clear_background", .why = "", .foreign_library = "raylib", .foreign_symbol = "ClearBackground", .rule = true, .writes = false, .triggers = {}, .params = {{"color", &type_rgb, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::hop::screen::clear_background(ctx, rt::from<slg_program::hop::model::Rgb>(args.at(0)));
+{.qualified = "hop.screen.clear_background", .name = "clear_background", .why = "", .foreign_library = "raylib", .foreign_symbol = "ClearBackground", .rule = true, .writes = false, .triggers = {}, .params = {{"color", &type_rgb, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::hop::screen::clear_background(ctx, rt::from<slg_program::hop::model::Rgb>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule hop.screen.begin_mode_3d (hop/screen.slg:16)
-{.qualified = "hop.screen.begin_mode_3d", .name = "begin_mode_3d", .why = "a perspective camera, y up, 45 degrees of vertical view", .foreign_library = "raylib", .foreign_symbol = "BeginMode3D", .rule = true, .writes = false, .triggers = {}, .params = {{"eye", &type_vec3, false}, {"target", &type_vec3, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::hop::screen::begin_mode_3d(ctx, rt::from<slg_program::hop::geom::Vec3>(args.at(0)), rt::from<slg_program::hop::geom::Vec3>(args.at(1)));
+{.qualified = "hop.screen.begin_mode_3d", .name = "begin_mode_3d", .why = "a perspective camera, y up, 45 degrees of vertical view", .foreign_library = "raylib", .foreign_symbol = "BeginMode3D", .rule = true, .writes = false, .triggers = {}, .params = {{"eye", &type_vec3, false}, {"target", &type_vec3, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::hop::screen::begin_mode_3d(ctx, rt::from<slg_program::hop::geom::Vec3>(args.at(0).value()), rt::from<slg_program::hop::geom::Vec3>(args.at(1).value()));
 return rt::Data{rt::unit};
 }},
 // rule hop.screen.end_mode_3d (hop/screen.slg:20)
-{.qualified = "hop.screen.end_mode_3d", .name = "end_mode_3d", .why = "", .foreign_library = "raylib", .foreign_symbol = "EndMode3D", .rule = true, .writes = false, .triggers = {}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "hop.screen.end_mode_3d", .name = "end_mode_3d", .why = "", .foreign_library = "raylib", .foreign_symbol = "EndMode3D", .rule = true, .writes = false, .triggers = {}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 slg_program::hop::screen::end_mode_3d(ctx);
 return rt::Data{rt::unit};
 }},
 // rule hop.screen.begin_lit (hop/screen.slg:23)
-{.qualified = "hop.screen.begin_lit", .name = "begin_lit", .why = "the lit shader for the whole 3D pass; its one uniform is the tick count", .foreign_library = "raylib", .foreign_symbol = "BeginShaderMode", .rule = true, .writes = false, .triggers = {}, .params = {{"time", &type_int, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::hop::screen::begin_lit(ctx, rt::from<rt::Int>(args.at(0)));
+{.qualified = "hop.screen.begin_lit", .name = "begin_lit", .why = "the lit shader for the whole 3D pass; its one uniform is the tick count", .foreign_library = "raylib", .foreign_symbol = "BeginShaderMode", .rule = true, .writes = false, .triggers = {}, .params = {{"time", &type_int, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::hop::screen::begin_lit(ctx, rt::from<rt::Int>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule hop.screen.end_lit (hop/screen.slg:27)
-{.qualified = "hop.screen.end_lit", .name = "end_lit", .why = "", .foreign_library = "raylib", .foreign_symbol = "EndShaderMode", .rule = true, .writes = false, .triggers = {}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "hop.screen.end_lit", .name = "end_lit", .why = "", .foreign_library = "raylib", .foreign_symbol = "EndShaderMode", .rule = true, .writes = false, .triggers = {}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 slg_program::hop::screen::end_lit(ctx);
 return rt::Data{rt::unit};
 }},
 // rule hop.screen.draw_cube (hop/screen.slg:30)
-{.qualified = "hop.screen.draw_cube", .name = "draw_cube", .why = "", .foreign_library = "raylib", .foreign_symbol = "DrawCube", .rule = true, .writes = false, .triggers = {}, .params = {{"box", &type_box, false}, {"color", &type_rgb, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::hop::screen::draw_cube(ctx, rt::from<slg_program::hop::geom::Box>(args.at(0)), rt::from<slg_program::hop::model::Rgb>(args.at(1)));
+{.qualified = "hop.screen.draw_cube", .name = "draw_cube", .why = "", .foreign_library = "raylib", .foreign_symbol = "DrawCube", .rule = true, .writes = false, .triggers = {}, .params = {{"box", &type_box, false}, {"color", &type_rgb, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::hop::screen::draw_cube(ctx, rt::from<slg_program::hop::geom::Box>(args.at(0).value()), rt::from<slg_program::hop::model::Rgb>(args.at(1).value()));
 return rt::Data{rt::unit};
 }},
 // rule hop.screen.draw_cube_wires (hop/screen.slg:33)
-{.qualified = "hop.screen.draw_cube_wires", .name = "draw_cube_wires", .why = "", .foreign_library = "raylib", .foreign_symbol = "DrawCubeWires", .rule = true, .writes = false, .triggers = {}, .params = {{"box", &type_box, false}, {"color", &type_rgb, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::hop::screen::draw_cube_wires(ctx, rt::from<slg_program::hop::geom::Box>(args.at(0)), rt::from<slg_program::hop::model::Rgb>(args.at(1)));
+{.qualified = "hop.screen.draw_cube_wires", .name = "draw_cube_wires", .why = "", .foreign_library = "raylib", .foreign_symbol = "DrawCubeWires", .rule = true, .writes = false, .triggers = {}, .params = {{"box", &type_box, false}, {"color", &type_rgb, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::hop::screen::draw_cube_wires(ctx, rt::from<slg_program::hop::geom::Box>(args.at(0).value()), rt::from<slg_program::hop::model::Rgb>(args.at(1).value()));
 return rt::Data{rt::unit};
 }},
 // rule hop.screen.draw_model (hop/screen.slg:36)
-{.qualified = "hop.screen.draw_model", .name = "draw_model", .why = "", .foreign_library = "raylib", .foreign_symbol = "DrawModelEx", .rule = true, .writes = false, .triggers = {}, .params = {{"asset", &type_asset, false}, {"at", &type_vec3, false}, {"yaw", &type_range_0_359, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::hop::screen::draw_model(ctx, rt::from<slg_program::hop::render::Asset>(args.at(0)), rt::from<slg_program::hop::geom::Vec3>(args.at(1)), rt::from<rt::Int>(args.at(2)));
+{.qualified = "hop.screen.draw_model", .name = "draw_model", .why = "", .foreign_library = "raylib", .foreign_symbol = "DrawModelEx", .rule = true, .writes = false, .triggers = {}, .params = {{"asset", &type_asset, false}, {"at", &type_vec3, false}, {"yaw", &type_range_0_359, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::hop::screen::draw_model(ctx, rt::from<slg_program::hop::render::Asset>(args.at(0).value()), rt::from<slg_program::hop::geom::Vec3>(args.at(1).value()), rt::from<rt::Int>(args.at(2).value()));
 return rt::Data{rt::unit};
 }},
 // rule hop.screen.draw_text (hop/screen.slg:39)
-{.qualified = "hop.screen.draw_text", .name = "draw_text", .why = "", .foreign_library = "raylib", .foreign_symbol = "DrawText", .rule = true, .writes = false, .triggers = {}, .params = {{"text", &type_text, false}, {"x", &type_int, false}, {"y", &type_int, false}, {"size", &type_int, false}, {"color", &type_rgb, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::hop::screen::draw_text(ctx, rt::from<rt::Text>(args.at(0)), rt::from<rt::Int>(args.at(1)), rt::from<rt::Int>(args.at(2)), rt::from<rt::Int>(args.at(3)), rt::from<slg_program::hop::model::Rgb>(args.at(4)));
+{.qualified = "hop.screen.draw_text", .name = "draw_text", .why = "", .foreign_library = "raylib", .foreign_symbol = "DrawText", .rule = true, .writes = false, .triggers = {}, .params = {{"text", &type_text, false}, {"x", &type_int, false}, {"y", &type_int, false}, {"size", &type_int, false}, {"color", &type_rgb, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::hop::screen::draw_text(ctx, rt::from<rt::Text>(args.at(0).value()), rt::from<rt::Int>(args.at(1).value()), rt::from<rt::Int>(args.at(2).value()), rt::from<rt::Int>(args.at(3).value()), rt::from<slg_program::hop::model::Rgb>(args.at(4).value()));
 return rt::Data{rt::unit};
 }},
 // rule hop.screen.present (hop/screen.slg:68)
-{.qualified = "hop.screen.present", .name = "present", .why = "the frame as data goes to raylib in its own order: background, 3D pass under the lit shader, then the HUD", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "hop.screen.present", .name = "present", .why = "the frame as data goes to raylib in its own order: background, 3D pass under the lit shader, then the HUD", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 slg_program::hop::screen::present(ctx);
 return rt::Data{rt::unit};
 }},
 // rule hop.world.start (hop/world.slg:26)
-{.qualified = "hop.world.start", .name = "start", .why = "every level starts the same way: three lives, nothing taken, every crawler home", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"level", &type_level_no, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::hop::world::start(ctx, rt::from<rt::Int>(args.at(0)));
+{.qualified = "hop.world.start", .name = "start", .why = "every level starts the same way: three lives, nothing taken, every crawler home", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"level", &type_level_no, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::hop::world::start(ctx, rt::from<rt::Int>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule hop.world.lose (hop/world.slg:44)
-{.qualified = "hop.world.lose", .name = "lose", .why = "a hit or a fall costs a life and sends the hero back to the start; the last one ends the game", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"why", &type_text, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::hop::world::lose(ctx, rt::from<rt::Text>(args.at(0)));
+{.qualified = "hop.world.lose", .name = "lose", .why = "a hit or a fall costs a life and sends the hero back to the start; the last one ends the game", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"why", &type_text, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::hop::world::lose(ctx, rt::from<rt::Text>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule hop.world.step (hop/world.slg:56)
-{.qualified = "hop.world.step", .name = "step", .why = "one tick of play: carry, steer, jump, fall, then everything the hero touches", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"game", "tick", {{"rate", NoteValue::of_quantity(60_i, "Hz")}}}}, .params = {{"pad", &type_pad, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::hop::world::step(ctx, rt::from<slg_program::hop::model::Pad>(args.at(0)));
+{.qualified = "hop.world.step", .name = "step", .why = "one tick of play: carry, steer, jump, fall, then everything the hero touches", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"game", "tick", {{"rate", NoteValue::of_quantity(60_i, "Hz")}}}}, .params = {{"pad", &type_pad, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::hop::world::step(ctx, rt::from<slg_program::hop::model::Pad>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 },
 .fns = {
 // fn hop.screen.read_pad (hop/screen.slg:58)
-{.qualified = "hop.screen.read_pad", .name = "read_pad", .why = "arrows or WASD to run, space to jump", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {}, .params = {}, .result = &type_pad, .call = []([[maybe_unused]] program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "hop.screen.read_pad", .name = "read_pad", .why = "arrows or WASD to run, space to jump", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {}, .params = {}, .result = &type_pad, .call = []([[maybe_unused]] program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 return to_data(slg_program::hop::screen::read_pad());
 }},
 // fn hop.render.dump (hop/render.slg:116)
-{.qualified = "hop.render.dump", .name = "dump", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {}, .params = {}, .result = &type_list_text, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "hop.render.dump", .name = "dump", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {}, .params = {}, .result = &type_list_text, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 return to_data(slg_program::hop::render::dump(ctx));
 }},
 // fn hop.world.summary (hop/world.slg:207)
-{.qualified = "hop.world.summary", .name = "summary", .why = "one line that sums up a run, printed after the last tick", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {}, .params = {}, .result = &type_text, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "hop.world.summary", .name = "summary", .why = "one line that sums up a run, printed after the last tick", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {}, .params = {}, .result = &type_text, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 return to_data(slg_program::hop::world::summary(ctx));
 }},
 // fn hop.geom.vec_text (hop/geom.slg:78)
-{.qualified = "hop.geom.vec_text", .name = "vec_text", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {}, .params = {{"v", &type_vec3, false}}, .result = &type_text, .call = []([[maybe_unused]] program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-return to_data(slg_program::hop::geom::vec_text(rt::from<slg_program::hop::geom::Vec3>(args.at(0))));
+{.qualified = "hop.geom.vec_text", .name = "vec_text", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {}, .params = {{"v", &type_vec3, false}}, .result = &type_text, .call = []([[maybe_unused]] program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+return to_data(slg_program::hop::geom::vec_text(rt::from<slg_program::hop::geom::Vec3>(args.at(0).value())));
 }},
 // fn hop.physics.body (hop/physics.slg:48)
-{.qualified = "hop.physics.body", .name = "body", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {}, .params = {{"at", &type_vec3, false}}, .result = &type_box, .call = []([[maybe_unused]] program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-return to_data(slg_program::hop::physics::body(rt::from<slg_program::hop::geom::Vec3>(args.at(0))));
+{.qualified = "hop.physics.body", .name = "body", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {}, .params = {{"at", &type_vec3, false}}, .result = &type_box, .call = []([[maybe_unused]] program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+return to_data(slg_program::hop::physics::body(rt::from<slg_program::hop::geom::Vec3>(args.at(0).value())));
 }},
 // fn hop.render.asset_name (hop/render.slg:41)
-{.qualified = "hop.render.asset_name", .name = "asset_name", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {}, .params = {{"a", &type_asset, false}}, .result = &type_text, .call = []([[maybe_unused]] program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-return to_data(slg_program::hop::render::asset_name(rt::from<slg_program::hop::render::Asset>(args.at(0))));
+{.qualified = "hop.render.asset_name", .name = "asset_name", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {}, .params = {{"a", &type_asset, false}}, .result = &type_text, .call = []([[maybe_unused]] program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+return to_data(slg_program::hop::render::asset_name(rt::from<slg_program::hop::render::Asset>(args.at(0).value())));
 }},
 // fn hop.render.rgb_text (hop/render.slg:93)
-{.qualified = "hop.render.rgb_text", .name = "rgb_text", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {}, .params = {{"c", &type_rgb, false}}, .result = &type_text, .call = []([[maybe_unused]] program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-return to_data(slg_program::hop::render::rgb_text(rt::from<slg_program::hop::model::Rgb>(args.at(0))));
+{.qualified = "hop.render.rgb_text", .name = "rgb_text", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {}, .params = {{"c", &type_rgb, false}}, .result = &type_text, .call = []([[maybe_unused]] program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+return to_data(slg_program::hop::render::rgb_text(rt::from<slg_program::hop::model::Rgb>(args.at(0).value())));
 }},
 // fn hop.world.far (hop/world.slg:157)
-{.qualified = "hop.world.far", .name = "far", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {}, .params = {{"at", &type_vec3, false}}, .result = &type_int, .call = []([[maybe_unused]] program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-return to_data(slg_program::hop::world::far(rt::from<slg_program::hop::geom::Vec3>(args.at(0))));
+{.qualified = "hop.world.far", .name = "far", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {}, .params = {{"at", &type_vec3, false}}, .result = &type_int, .call = []([[maybe_unused]] program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+return to_data(slg_program::hop::world::far(rt::from<slg_program::hop::geom::Vec3>(args.at(0).value())));
 }},
 },
 .states = {{"hop.world.stage", "stage", &type_level}, {"hop.world.ticks", "ticks", &type_int}, {"hop.world.player", "player", &type_player}, {"hop.world.taken", "taken", &type_set_int}, {"hop.world.crawlers", "crawlers", &type_map_int_crawler}, {"hop.world.lives", "lives", &type_range_0_3}, {"hop.world.mode", "mode", &type_mode}},

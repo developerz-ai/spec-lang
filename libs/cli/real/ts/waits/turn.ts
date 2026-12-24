@@ -1,5 +1,6 @@
 // The `cli` library's runtime for TypeScript (libs/cli/real/ts): a turn of an app in which something waits. One hold of
-// the store's lock, some commits, one write; killed before the write, nothing of it happened.
+// the store's lock, some commits, one write; killed before the write, nothing of it happened. The calls to the outside
+// that it came to go out when it has let go.
 
 import { statSync } from "node:fs";
 import * as rt from "../../../runtime/index.ts";
@@ -8,6 +9,7 @@ import { LOCK_WAIT_MS, type LockMode, lock } from "../store/lock.ts";
 import { load, type Session, save } from "../store/session.ts";
 import type { StoreError } from "../store/store-error.ts";
 import { isSystemError } from "../store/system-error.ts";
+import { Calls, Unavailable } from "./calls.ts";
 import { type Clock, MS } from "./clock.ts";
 import { beside, formOf, type Kept } from "./form.ts";
 
@@ -127,16 +129,24 @@ export class Turns<W extends rt.Machine, V> {
   private known: Known<W, V> | undefined;
   /** What the file was when the last turn let go of it. */
   private mark = "";
-
-  /** `patience`: how many milliseconds a turn waits for others that use the store. */
-  constructor(
-    private readonly app: App<W, V>,
-    private readonly patience: number = LOCK_WAIT_MS,
-  ) {}
+  readonly calls: Calls;
 
   /**
-   * Does what is due, then each of `calls` with what it makes ready. With `sent`, takes out so many lines first, and does
-   * nothing else. `last` runs before the lock is let go, and is told what is left.
+   * `wake` is told of each reply from the outside, which the next turn takes. `patience`: how many milliseconds a turn
+   * waits for others that use the store.
+   */
+  constructor(
+    private readonly app: App<W, V>,
+    wake: () => void,
+    private readonly patience: number = LOCK_WAIT_MS,
+  ) {
+    this.calls = new Calls(app.path, app.waits.asks, app.libraries, wake);
+  }
+
+  /**
+   * Does what is due, then what the replies make ready, then each of `calls` with what that makes ready. With `sent`,
+   * takes out so many lines first, and does nothing else. `last` runs before the lock is let go, and is told what is
+   * left. What it takes of the calls to the outside is made by `calls.goOut()`.
    */
   take(calls: readonly Call<W>[], sent: number, last: (left: Left) => void): Session<Left> {
     return this.hold("exclusive", (held) => {
@@ -153,6 +163,7 @@ export class Turns<W extends rt.Machine, V> {
       const now = this.now(held);
       const nothing = { write: false, value: undefined };
       if (held.live?.busy(now) || held.lines.length > 0) return nothing;
+      if (held.live !== undefined && this.calls.isIdle(held.live.calls)) return nothing;
       held.live?.reach(now);
       attempt(held, call, () => {});
       return { write: false, value: this.left(held, now, 0, undefined) };
@@ -186,8 +197,12 @@ export class Turns<W extends rt.Machine, V> {
       return true;
     };
     while (step());
+    if (room > 0 && live !== undefined) {
+      live.reach(now);
+      this.calls.arrive(live);
+      while (step());
+    }
     held.keepLines();
-    if (room > 0) live?.reach(now);
     for (const call of calls) {
       if (room <= 0) break;
       room -= 1;
@@ -196,6 +211,7 @@ export class Turns<W extends rt.Machine, V> {
         held.keepLines();
       });
     }
+    if (live !== undefined) this.calls.take(live);
     return this.left(held, now, fell, since);
   }
 
@@ -224,6 +240,9 @@ export class Turns<W extends rt.Machine, V> {
     }
     const locked = lock(path, mode, this.patience);
     if (!locked.ok) return locked;
+    // Of a turn that is not written nothing has been, and what it took and heard is there for the next.
+    const undo = this.calls.undo();
+    let isDone = false;
     try {
       if (this.changed()) this.known = undefined;
       const known = this.known ?? this.read(path);
@@ -235,8 +254,13 @@ export class Turns<W extends rt.Machine, V> {
         if (!saved.ok) return saved;
         last?.();
       }
+      isDone = true;
       return { ok: true, value };
+    } catch (e) {
+      if (e instanceof Unavailable) return { ok: false, error: e.error };
+      throw e;
     } finally {
+      if (!isDone) undo();
       locked.release();
     }
   }
@@ -304,13 +328,14 @@ function attempt<W extends rt.Machine, V>(held: Held<W, V>, call: Call<W>, goOn:
     make();
     return;
   }
-  const saved = w.save();
+  const [saved, calls] = [w.save(), live?.calls ?? []];
   try {
     make();
   } catch (e) {
     const code = stopOf(e);
     if (code === undefined) throw e;
     w.restore(saved);
+    if (live !== undefined) live.calls = calls;
     held.lines = lines;
     call.stopped(code);
   }

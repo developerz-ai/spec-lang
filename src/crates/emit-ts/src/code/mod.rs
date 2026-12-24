@@ -20,6 +20,7 @@ mod value;
 mod world;
 
 pub use contract::Contracts;
+pub(crate) use expr::variant_name;
 pub use stmt::{Sink, thunk};
 pub use world::Caller;
 

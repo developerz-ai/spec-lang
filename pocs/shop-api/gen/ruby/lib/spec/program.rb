@@ -165,9 +165,15 @@ module Spec
   Quantity = Data.define(:value, :unit)
   Choice = Data.define(:name, :args)
 
+  # What has a label, itself or in a part of it: a library writes it into the store and nowhere else. `world` says whether
+  # a state that the app stores has one, `calls` of a rule by its name the parameters, and `reply` for what it gives.
+  Hidden = Data.define(:world, :calls)
+
   # One `app`: what a library's runtime reads. `stored` names the states it stores between its runs, each with its key
   # in a store.
-  App = Data.define(:name, :qualified, :target, :shape, :notes, :params, :rules, :stored) do
+  App = Data.define(:name, :qualified, :target, :shape, :notes, :params, :rules, :stored, :hidden) do
+    def initialize(hidden: Hidden.new(world: false, calls: {}), **) = super
+
     def note(name) = notes.find { |note| note.name == name }
   end
 
@@ -208,6 +214,8 @@ module Spec
     end
 
     def app(name, **) = @apps[name] = App.new(name:, **)
+
+    def hidden(calls, world:) = Hidden.new(world:, calls:)
 
     def param(name, type, **) = Param.new(name, type, **)
 

@@ -205,7 +205,7 @@ fn own() -> Lir {
     // `@given(random.seed(7))`. From there `vectors/world/chance.slg` rolls a 1.
     let seed = node(ExprKind::Engine { op: EngineOp::RandomSeed, args: vec![int(7, LTy::Int)] }, LTy::Unit);
     lir.tests[1].given.push(Given::Do(seed));
-    expand::expand(&mut lir, ticks).unwrap_or_else(|d| panic!("{d:?}"));
+    expand::expand(&mut lir, ticks, false).unwrap_or_else(|d| panic!("{d:?}"));
     lir
 }
 

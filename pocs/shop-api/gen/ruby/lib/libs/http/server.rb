@@ -29,13 +29,19 @@ module Libs
         @connections = []
         # The requests that have no answer yet.
         @open = 0
-        @closing = false
+        # When it was told to end, nil until then.
+        @closing = nil
       end
 
       def run(args)
         host, port = where(args)
         @shell.reporting do
-          @shell.sender.stay
+          # Listens first: whoever sees that it has its place may ask it to stop.
+          %w[INT TERM].each { |name| Signal.trap(name) { (@closing ||= Wire.now) && @desk.wake } }
+          @shell.bell.also { @desk.wake }
+          @shell.sender.stay { @closing }
+          return Cli::OK if @closing
+
           # What is due comes first, and a store that nobody can read is told before anybody asks.
           left = @desk.turn
           listener = begin
@@ -44,7 +50,6 @@ module Libs
             return @shell.refuse("cannot listen on #{host}:#{port}: #{code(e)}", Cli::REFUSED)
           end
           say("listening on http://#{host.include?(":") ? "[#{host}]" : host}:#{listener.local_address.ip_port}\n")
-          %w[INT TERM].each { |name| Signal.trap(name) { (@closing = true) && @desk.wake } }
           accepting = Thread.new { accept(listener) }
           turns(left, listener, accepting)
           Cli::OK
@@ -73,15 +78,19 @@ module Libs
 
       def turns(left, listener, accepting)
         late = Cli::Waits::Late.new(@shell.err)
+        calls = @shell.turns.calls
         loop do
           late.say(left)
+          calls.go_out
           @shell.sender.send_all(left.lines)
           if @closing
+            calls.close
             listener.close unless listener.closed?
-            break if idle?
+            # The calls to the outside that are out have a while.
+            break if idle? && (!calls.out? || Wire.now >= @closing + (Cli::Waits::LAST / Cli::Waits::SECOND))
 
             sleep(CLOSING)
-          elsif !left.more && @desk.empty? && !@shell.turns.changed?
+          elsif !left.more && @desk.empty? && !@shell.turns.changed? && !calls.ready?
             left = @shell.wait(left.next)
             @desk.wait(left / Float(Cli::Waits::SECOND)) if left.positive?
           end

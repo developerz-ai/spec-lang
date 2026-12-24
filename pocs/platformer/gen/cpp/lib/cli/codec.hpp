@@ -26,6 +26,11 @@ struct OtherStates {
   std::string why;
 };
 
+// What another version of the program has to finish, or a later format than this one knows.
+struct OtherVersion {
+  std::string why;
+};
+
 // Appends the text as a JSON string.
 void quote(std::string& out, std::string_view text);
 

@@ -51,8 +51,8 @@ module Http
   # @why asks another machine and waits for its answer: a 503 is one, and none is `Unreachable`
   def self.call(url, body: "", headers: Spec::Maps::EMPTY, sign: Spec::NONE)
     request = Call.new(url:, body:, headers:, signed: sign)
-    Spec.step(0) { Spec.effect("http.http", :send, request) }
-    Spec.step(1) { Spec.effect("http.http", :answer, request) }
+    Spec.ask(0) { Spec.effect("http.http", :send, request) }
+    Spec.ask(1) { Spec.effect("http.http", :answer, request) }
   end
 
   # fn is_public (http/contract.slg:35)

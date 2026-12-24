@@ -110,6 +110,7 @@ A fence in the colours of the language is a program in every page here: it check
 | `@given` a pretend, told how to behave | yes | vocab-handler |
 | `@on` a library's trigger, `@target` | yes | pocs/todo-app, pocs/platformer |
 | an app in which something waits: each command does what fell due, `serve` stays | yes | app-remind, app-offers, app-parcels |
+| an app whose tasks call the outside: ready calls at once, none while the store is locked, each reply kept; a library makes them that has a runtime for it; a server makes them as a command does | yes | app-calls, app-serves |
 | an app that takes or stores a `Date`, a `Url` or a `Time`, an `Id`, a `Token`, a `Decimal`, `Money`, a `u8`, a `Text[1..=80]`: the text of a literal without its frame | yes | app-visits, app-bills |
 | `@on` an event, its parameters by name | yes | world-events |
 | `@on(every(..))`, `@on(tick(..))` without a library | yes | world-timers |
@@ -219,10 +220,10 @@ A fence in the colours of the language is a program in every page here: it check
 | `fill`: the short bodies that the types, the `@cases`, the tests and the laws leave for a hole: of a `fn`, of the condition of a `@guard`, of a value inside a body, each with the checks it passes; where two differ the smallest input on which they do, with a row for each answer; nothing is written unasked | yes | spec-lang fill |
 | `ask`: each small mistake that no check notices as a question to a person, with the smallest input and the answers as edits | yes | spec-lang ask |
 | `land`: whether a change may go in: every check passes, and what is weaker than where the change left its branch is said in words, with the smallest input that passes now and did not, and needs a line `Weakens:` in a commit; no policy, no signature, no attestation | yes | spec-lang land |
-| `retrace`: the calls that an app wrote down, made again: where it replied something else than the program does, and which law they break, each with a test to paste; no printed app writes such a log yet | yes | spec-lang retrace |
 | `init`: a project with what an agent needs, and with `--ci github` its checks on each pull request; `mcp`: `explain`, `view`, `edit`, `test`, `edges`, `fill`, `ask`, `diff`, `land`, `story` and `build` as tools of a Model Context Protocol server, with resources and prompts | yes | spec-lang init, spec-lang mcp |
 | `prove`: the claims of types, operations, indexes, `@pre` and `@post` in the bodies of functions and rules, each looked at alone; laws over values, and laws that ask something of every state or every step, by induction | yes | spec-lang prove |
 | `prove`: a law whose starts, calls and parameters are few, by every trace up to a length: `bounded(n steps, k values)` | yes | spec-lang prove |
+| `retrace`: the calls that an app wrote down, made again: where it replied something else than the program does, and which law they break, each with a test to paste; an app of `cli` in which nothing waits writes such a log where `<BIN>_LOG` says | yes | spec-lang retrace |
 
 A check prints `example`, `sampled(n)` or `assumed`. `proven` is printed by `prove` alone, of a claim whose certificate the kernel accepted; `prove` alone prints `bounded(n steps, k values)` too, of a law with every trace of up to n calls run. Of a law over a trace as a whole, or from a `@given`, it says `bounded` at most; of one over two traces, with a crash, or in a program where a deadline, a task or an event makes something happen that nobody calls, `unknown`, with the reason. A mistyped expression is refused before anything runs, and so are two units or two currencies that do not agree. What each printer lacks is in its own README under [`src/crates/`](../../src/README.md#architecture).
 

@@ -6,18 +6,18 @@ use crate::code::{Fx, of_word, params};
 use crate::cx::{Cx, doc};
 use crate::dty::conform_fn;
 use crate::expr::int_lit;
+use crate::machine::seen;
 use crate::names::{bare, ident};
 use spec_lang_emit::model::{
-    Answers, AppModel, Asked, Callable, CallableIndex, ErrorAnswer, FieldShape, ParamShape, Shape, StateShape,
-    TypeIndex, TypeShape, Waits,
+    Answers, AppModel, Asked, Callable, CallableIndex, ErrorAnswer, ErrorShape, FieldShape, Hidden, Journal,
+    ParamShape, Shape, StateShape, TypeIndex, TypeShape, Waits,
 };
 use spec_lang_emit::names::snake;
 use spec_lang_emit::{Runtime, Runtimes};
 use spec_lang_ir::{HandlerId, TypeId, dim_text};
 use spec_lang_lir::manifest::{Named, Note, NoteArg, NoteValue};
 use spec_lang_lir::pending::UNPRINTED;
-use spec_lang_lir::program::StateRole;
-use spec_lang_lir::{Extern, LTy};
+use spec_lang_lir::{Extern, LTy, TypeDef};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A call into a library's adapter: the statement that binds its reply, and the reply as an `R` of the result's type.
@@ -118,8 +118,7 @@ fn shape_text(app: &AppModel, shape: &Shape) -> String {
         // One of the texts: `admits` knows which.
         Shape::Text | Shape::Word => "Shape::Text".into(),
         Shape::Time => "Shape::Time(|word| Time::read(word).map(|t| t.to_data()))".into(),
-        // No store has one: its journal ends with the turn.
-        Shape::Outcome => "Shape::Opaque".into(),
+        Shape::Journal => "Shape::Journal(&JOURNAL)".into(),
         Shape::Option(x) => format!("Shape::Option({})", of(x)),
         Shape::List(x) => format!("Shape::List({})", of(x)),
         Shape::Set(x) => format!("Shape::Set({})", of(x)),
@@ -251,7 +250,7 @@ fn as_data_items(cx: &mut Cx<'_>, app: &AppModel) -> BTreeMap<TypeId, String> {
             | Shape::Set(_)
             | Shape::Map(..)
             | Shape::Tuple(_)
-            | Shape::Outcome => {}
+            | Shape::Journal => {}
         }
     }
     out
@@ -263,7 +262,7 @@ fn world_items(cx: &Cx<'_>, app: &AppModel) -> [String; 2] {
     let to: Vec<String> = fields.iter().map(|(f, key)| format!("({key:?}, w.{f}.to_data())")).collect();
     let mut from: Vec<String> =
         fields.iter().map(|(f, key)| format!("{f}: AsData::from_data(d.field({key:?})?)?")).collect();
-    if fields.len() < cx.lir.states.iter().filter(|s| s.role != StateRole::Kernel).count() {
+    if fields.len() < seen(cx).len() {
         from.push("..w".into());
     }
     let to = format!("Data::Record(vec![{}])", to.join(", "));
@@ -297,6 +296,12 @@ fn arg_text(a: &NoteArg) -> String {
         NoteValue::Bool(_) | NoteValue::Name(_) | NoteValue::List(_) | NoteValue::Expr(_) => UNPRINTED.into(),
     };
     format!("NoteArg {{ param: {:?}, value: {v} }}", a.param)
+}
+
+fn hidden_text(hidden: &Hidden) -> String {
+    let names = |of: &[String]| slice(of.iter().map(|name| format!("{name:?}")));
+    let calls = hidden.calls.iter().map(|(rule, of)| format!("({rule:?}, {})", names(of)));
+    format!("Hidden {{ world: {}, calls: {} }}", hidden.world, slice(calls))
 }
 
 fn params_text(app: &AppModel, ps: &[ParamShape]) -> String {
@@ -378,7 +383,13 @@ fn states_text(app: &AppModel, states: &[StateShape]) -> String {
 }
 
 /// What waits, and what the store keeps of it: the table, and what it calls.
-fn waits_items(cx: &Cx<'_>, app: &AppModel, w: &Waits) -> [String; 3] {
+fn waits_items(cx: &mut Cx<'_>, app: &AppModel, w: &Waits) -> Vec<String> {
+    let mut items = if app.types.iter().any(|t| matches!(t.shape, Shape::Journal)) {
+        journal_items(cx, app, &w.journal)
+    } else {
+        Vec::new()
+    };
+    let cx = &*cx;
     let states: Vec<(&str, &str)> = w.states.iter().map(|s| (cx.names.state(s.id), s.key.as_str())).collect();
     let to: Vec<String> = states.iter().map(|(f, key)| format!("({key:?}, m.kernel.{f}.to_data())")).collect();
     let from: Vec<String> =
@@ -388,8 +399,22 @@ fn waits_items(cx: &Cx<'_>, app: &AppModel, w: &Waits) -> [String; 3] {
         let task = &cx.lir.rule(t.task).info.qualified;
         format!("rt::live::Task {{ qualified: {task:?}, body: {:?}, runs: {:?} }}", t.body, key_of(t.runs))
     });
-    let live = if cx.lir.kernel.is_some() { "Some(rt::live::Live::of())" } else { "None" };
-    [
+    let live = match (&cx.lir.kernel, w.asks.is_empty()) {
+        (Some(_), true) => "Some(rt::live::Live::of())",
+        (Some(_), false) => "Some(rt::live::Live::asking())",
+        (None, _) => "None",
+    };
+    let asks = w.asks.iter().map(|a| {
+        format!(
+            "rt::live::Ask {{ name: {:?}, params: {}, result: {}, make: crate::libs::{}::call }}",
+            a.name,
+            params_text(app, &a.params),
+            ty_ref(app, a.result),
+            ident(&cx.lir.handler(a.handler).library)
+        )
+    });
+    let outside = if w.asks.is_empty() { "None" } else { "Some(rt::live::Outside::of())" };
+    items.extend([
         format!(
             "/// What the store keeps for what waits: each state of the module `kernel` by its name.\nfn kernel_data(m: &Machine) -> Data {{ Data::Record(vec![{}]) }}",
             to.join(", ")
@@ -399,11 +424,87 @@ fn waits_items(cx: &Cx<'_>, app: &AppModel, w: &Waits) -> [String; 3] {
             from.join(", ")
         ),
         format!(
-            "/// What waits and what falls due, and what the store keeps of it.\npub static WAITS: rt::live::Waits<Machine> = rt::live::Waits {{ live: {live}, falls: {}, tasks: {}, states: {}, kernel_data, data_kernel, kept: {} }};",
+            "/// What waits and what falls due, and what the store keeps of it.\npub static WAITS: rt::live::Waits<Machine> = rt::live::Waits {{ live: {live}, falls: {}, tasks: {}, states: {}, kernel_data, data_kernel, kept: {}, asks: {}, calls: {outside} }};",
             w.falls,
             slice(tasks),
             states_text(app, &w.states),
-            slice(crate::pretend::kept(cx))
+            slice(crate::pretend::kept(cx)),
+            slice(asks)
+        ),
+    ]);
+    items
+}
+
+/// What the entries of a journal are read by, and an entry as data and back.
+fn journal_items(cx: &mut Cx<'_>, app: &AppModel, journal: &Journal) -> Vec<String> {
+    let Some(entry) = cx.lir.kernel.as_ref().map(|k| k.entry) else { return Vec::new() };
+    let path = cx.type_path(entry, None);
+    let variant = |tag: usize| format!("{path}::{}", cx.names.variant(entry, u32::try_from(tag).unwrap_or(0)));
+    let last = last_variant(cx, entry);
+    let since = variant(last);
+    let (mut to, mut from, mut sites) = (Vec::new(), Vec::new(), Vec::new());
+    let every = journal.sites.iter().enumerate().filter_map(|(i, s)| Some((i, s.as_ref()?)));
+    for (tag, site) in every {
+        let (head, name) = (variant(tag), &site.name);
+        to.push(format!("{head} {{ gave }} => rt::task::gave_data({name:?}, gave, failure_data),"));
+        from.push(format!(
+            "({name:?}, _) => rt::task::data_gave(kind, value, data_failure).map(|gave| {head} {{ gave }}),"
+        ));
+        sites.push(format!("({name:?}, {})", ty_ref(app, site.gives)));
+    }
+    // One that no run in the store has: its attempt ends in the turn it began in.
+    let rest = if to.len() < last { " _ => Data::Opaque," } else { "" };
+    let to = format!(
+        "match self {{ {} {since} {{ at }} => Data::Variant(\"\", vec![(\"began\", at.to_data())]),{rest} }}",
+        to.join(" ")
+    );
+    let from = format!(
+        "let Data::Variant(site, of) = d else {{ return None }}; let [(kind, value)] = of.as_slice() else {{ return None }}; match (*site, *kind) {{ (\"\", \"began\") => AsData::from_data(value).map(|at| {since} {{ at }}), {} _ => None }}",
+        from.join(" ")
+    );
+    let mut out = vec![as_data(&path, &to, &from)];
+    if !sites.is_empty() {
+        out.extend(failure_items(cx, app, &journal.errors));
+    }
+    let errors = journal.errors.iter().map(|e| {
+        let ErrorShape { name, is_named, fields } = e;
+        format!("rt::data::ErrorData {{ name: {name:?}, is_named: {is_named}, fields: {} }}", fields_text(app, fields))
+    });
+    out.push(format!(
+        "/// The steps that a store can have, each by its place in the program.\nstatic JOURNAL: rt::data::Journal = rt::data::Journal {{ sites: {}, errors: {} }};",
+        slice(sites),
+        slice(errors)
+    ));
+    out
+}
+
+/// The variant of an entry that says when a block began.
+fn last_variant(cx: &Cx<'_>, entry: TypeId) -> usize {
+    if let TypeDef::Sum { variants } = &cx.lir.ty(entry).def { variants.len().saturating_sub(1) } else { 0 }
+}
+
+/// A failure as data, and back: its name, and the values of an error that has some.
+fn failure_items(cx: &Cx<'_>, app: &AppModel, errors: &[ErrorShape]) -> [String; 2] {
+    let (mut to, mut from) = (Vec::new(), Vec::new());
+    for ErrorShape { name, fields, .. } in errors {
+        let ty = |f: &FieldShape| cx.ty(&cx.lty(&app.types[f.ty].declared), None);
+        let one = |(i, f): (usize, &FieldShape)| {
+            format!("({:?}, f.datum::<{}>({i}).map_or(Data::Opaque, AsData::to_data))", f.name, ty(f))
+        };
+        let data: Vec<String> = fields.iter().enumerate().map(one).collect();
+        to.push(format!("{name:?} => Data::Variant({name:?}, vec![{}]),", data.join(", ")));
+        let one = |f: &FieldShape| format!("rt::datum(<{} as AsData>::from_data(d.field({:?})?)?)", ty(f), f.name);
+        let data: Vec<String> = fields.iter().map(one).collect();
+        from.push(format!("{name:?} => Failure::with({name:?}, vec![{}]),", data.join(", ")));
+    }
+    [
+        format!(
+            "/// What a step failed with, as data.\nfn failure_data(f: &Failure) -> Data {{ match f.name {{ {} name => Data::Variant(name, Vec::new()) }} }}",
+            to.join(" ")
+        ),
+        format!(
+            "/// The same back.\nfn data_failure(d: &Data) -> Option<Failure> {{ let Data::Variant(name, _) = d else {{ return None }}; Some(match *name {{ {} name => Failure::new(name, Vec::new()) }}) }}",
+            from.join(" ")
         ),
     ]
 }
@@ -503,7 +604,7 @@ pub fn manifest_file(cx: &mut Cx<'_>, app: &AppModel) -> String {
     let as_data = as_data_items(cx, app);
     let written = |t: &Option<String>| t.as_ref().map_or("None".into(), |t| format!("Some({t:?})"));
     let table = format!(
-        "/// The app `{}`: what its libraries' runtimes read.\npub static APP: App<Machine> = App {{ name: {:?}, qualified: {:?}, module: {:?}, target: {}, shape: {}, notes: {}, params: {}, rules: {}, fns: {}, externs: {}, states: {}, reads: {}, answers: {}, world_data, data_world }};",
+        "/// The app `{}`: what its libraries' runtimes read.\npub static APP: App<Machine> = App {{ name: {:?}, qualified: {:?}, module: {:?}, target: {}, shape: {}, notes: {}, params: {}, rules: {}, fns: {}, externs: {}, states: {}, hidden: {}, reads: {}, answers: {}, world_data, data_world }};",
         app.qualified,
         app.name,
         app.qualified,
@@ -516,6 +617,7 @@ pub fn manifest_file(cx: &mut Cx<'_>, app: &AppModel) -> String {
         slice(fns),
         slice(externs),
         states_text(app, &app.states),
+        hidden_text(&app.hidden),
         slice(reads(cx, &as_data)),
         if app.answers.is_some() { "Some(&ANSWERS)" } else { "None" }
     );

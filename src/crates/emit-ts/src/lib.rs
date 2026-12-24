@@ -54,7 +54,7 @@ impl Printer for TypeScript {
 
     fn tests(&self, lir: &Lir, _mode: &TestsMode) -> Result<Vec<OutFile>, Vec<Diag>> {
         refuse(lir, PENDING)?;
-        let plan = Plan::new(lir);
+        let plan = Plan::new(lir, false);
         let mut files = Project::new();
         project::common(&mut files, "spec-lang-checks", "the program's checks");
         project::sources(&mut files, program(&plan)?)?;
@@ -63,7 +63,7 @@ impl Printer for TypeScript {
 
     fn app(&self, lir: &Lir, app: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
         refuse(lir, PENDING)?;
-        let plan = Plan::new(lir);
+        let plan = Plan::new(lir, true);
         app::project(&plan, app, program(&plan)?)
     }
 }

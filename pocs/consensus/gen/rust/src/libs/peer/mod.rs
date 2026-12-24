@@ -3,7 +3,7 @@
 //! `no <why>` when it was refused; the store holds the new world before the first of them.
 
 use crate::libs::cli::args::{Command, Invocation, commands, parse};
-use crate::libs::cli::store::{Store, StoreError, dump, load};
+use crate::libs::cli::store::{Store, StoreError, dump, load, lock::PATIENCE};
 use crate::rt::app::{App, NoteValue};
 use crate::rt::data::Data;
 use crate::rt::program::Program;
@@ -54,7 +54,7 @@ fn run<P: Program>(
     };
     let unkept = |e: StoreError| format!("store: {e}");
     let mut m = P::start().map_err(|h| h.message())?;
-    let _lock = store.map(|s| s.lock(command.rule.writes)).transpose().map_err(unkept)?;
+    let _lock = store.map(|s| s.lock(command.rule.writes, PATIENCE)).transpose().map_err(unkept)?;
     if let Some(bytes) = store.map(Store::bytes).transpose().map_err(unkept)?.flatten() {
         m.set_world(load(app, m.world().clone(), &bytes).map_err(unkept)?);
     }

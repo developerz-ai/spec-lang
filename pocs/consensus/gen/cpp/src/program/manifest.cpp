@@ -349,42 +349,42 @@ const rt::meta::App& app() {
 .params = {{"rules", {"raft.node.start", "raft.node.time_out", "raft.node.beat", "raft.node.hear", "raft.node.ask", "raft.node.change", "raft.node.show"}}},
 .rules = {
 // rule raft.node.done (raft/node.slg:18)
-{.qualified = "raft.node.done", .name = "done", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"turn", &type_turn, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::raft::node::done(ctx, rt::from<slg_program::raft::server::Turn>(args.at(0)));
+{.qualified = "raft.node.done", .name = "done", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"turn", &type_turn, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::raft::node::done(ctx, rt::from<slg_program::raft::server::Turn>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule raft.node.start (raft/node.slg:23)
-{.qualified = "raft.node.start", .name = "start", .why = "a process that starts has what was stored, and nothing else (§5.5)", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("start")}}}}, .params = {{"no", &type_server_no, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::raft::node::start(ctx, rt::from<rt::Int>(args.at(0)));
+{.qualified = "raft.node.start", .name = "start", .why = "a process that starts has what was stored, and nothing else (§5.5)", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("start")}}}}, .params = {{"no", &type_server_no, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::raft::node::start(ctx, rt::from<rt::Int>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule raft.node.time_out (raft/node.slg:31)
-{.qualified = "raft.node.time_out", .name = "time_out", .why = "the clock says that no word came from a leader for too long (§5.2)", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("time_out")}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "raft.node.time_out", .name = "time_out", .why = "the clock says that no word came from a leader for too long (§5.2)", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("time_out")}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 slg_program::raft::node::time_out(ctx);
 return rt::Data{rt::unit};
 }},
 // rule raft.node.beat (raft/node.slg:38)
-{.qualified = "raft.node.beat", .name = "beat", .why = "the clock says that it is time to tell the others (§5.2)", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("beat")}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "raft.node.beat", .name = "beat", .why = "the clock says that it is time to tell the others (§5.2)", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("beat")}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 slg_program::raft::node::beat(ctx);
 return rt::Data{rt::unit};
 }},
 // rule raft.node.hear (raft/node.slg:45)
-{.qualified = "raft.node.hear", .name = "hear", .why = "a line of another server", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("hear")}}}}, .params = {{"line", &type_text, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::raft::node::hear(ctx, rt::from<rt::Text>(args.at(0)));
+{.qualified = "raft.node.hear", .name = "hear", .why = "a line of another server", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("hear")}}}}, .params = {{"line", &type_text, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::raft::node::hear(ctx, rt::from<rt::Text>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule raft.node.ask (raft/node.slg:54)
-{.qualified = "raft.node.ask", .name = "ask", .why = "a client asks for a value to be appended; whoever does not lead sends it on (§5.1)", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("ask")}}}}, .params = {{"value", &type_value, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::raft::node::ask(ctx, rt::from<rt::Int>(args.at(0)));
+{.qualified = "raft.node.ask", .name = "ask", .why = "a client asks for a value to be appended; whoever does not lead sends it on (§5.1)", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("ask")}}}}, .params = {{"value", &type_value, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::raft::node::ask(ctx, rt::from<rt::Int>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule raft.node.change (raft/node.slg:62)
-{.qualified = "raft.node.change", .name = "change", .why = "somebody asks for one server more, or one less (D§4.1)", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("change")}}}}, .params = {{"who", &type_server_no, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::raft::node::change(ctx, rt::from<rt::Int>(args.at(0)));
+{.qualified = "raft.node.change", .name = "change", .why = "somebody asks for one server more, or one less (D§4.1)", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("change")}}}}, .params = {{"who", &type_server_no, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::raft::node::change(ctx, rt::from<rt::Int>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule raft.node.show (raft/node.slg:73)
-{.qualified = "raft.node.show", .name = "show", .why = "what this server is, for whoever looks on: its role, its term, how much is committed, and its log", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("show")}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "raft.node.show", .name = "show", .why = "what this server is, for whoever looks on: its role, its term, how much is committed, and its log", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("show")}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 slg_program::raft::node::show_(ctx);
 return rt::Data{rt::unit};
 }},

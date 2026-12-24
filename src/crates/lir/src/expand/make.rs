@@ -256,6 +256,7 @@ pub(super) fn step(of: &Shape, name: &str) -> PlaceStep {
 pub(super) struct Making<'a> {
     pub(super) lir: &'a mut Lir,
     pub(super) module: ModuleId,
+    pub(super) has_app: bool,
     /// Every name the program gives to a local.
     locals: BTreeSet<String>,
     /// Every name given in the module: `a.b.Life` and `a_b.Life` are one word as a function is written.
@@ -263,9 +264,9 @@ pub(super) struct Making<'a> {
 }
 
 impl<'a> Making<'a> {
-    pub(super) fn new(lir: &'a mut Lir, module: ModuleId) -> Making<'a> {
+    pub(super) fn new(lir: &'a mut Lir, module: ModuleId, has_app: bool) -> Making<'a> {
         let locals = super::local_names(lir);
-        Making { lir, module, locals, names: BTreeSet::new() }
+        Making { lir, module, has_app, locals, names: BTreeSet::new() }
     }
 }
 

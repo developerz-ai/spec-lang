@@ -33,6 +33,7 @@ PROGRAM = Spec::Program.new do |p|
     "raft.cluster.happens",
     [p.param("what", -> { Raft::Cluster::Move }), p.param("arrivals", -> { Raft::Cluster::Arrivals })],
     ->(a) { Raft::Cluster.happens(a[0], a[1]) },
+    result: -> { Spec::Type.list(Raft::Model::Message) },
     why: "one thing happens, and then some of what is under way arrives: most of what happens to servers is messages",
     writes: %w[raft.cluster.world raft.cluster.seen]
   )

@@ -1,5 +1,6 @@
 // The `cli` library's runtime for C++ (libs/cli/real/cpp): a turn of an app in which something waits. One hold of the
-// store's lock, some commits, one write; killed before the write, nothing of it happened.
+// store's lock, some commits, one write; killed before the write, nothing of it happened. The calls to the outside that it
+// came to go out when it has let go.
 #ifndef LIB_CLI_WAITS_TURN_HPP
 #define LIB_CLI_WAITS_TURN_HPP
 
@@ -11,6 +12,7 @@
 #include <vector>
 
 #include "lib/cli/shell.hpp"
+#include "lib/cli/waits/calls.hpp"
 #include "lib/cli/waits/clock.hpp"
 #include "program/machine.hpp"
 
@@ -67,9 +69,11 @@ struct Held {
 
   // What moves the world on; null where the program only keeps replies.
   rt::Waiting* live();
+  // Those of its calls to the outside; null where no task makes one.
+  rt::Tasks* asking();
   rt::Time time();
   // A rule as one commit, or a `fn`.
-  rt::Data call(const rt::meta::Callable& callable, const std::vector<rt::Data>& values);
+  rt::Data call(const rt::meta::Callable& callable, const rt::meta::Args& values);
 
   const App& app;
   program::Machine machine;
@@ -84,10 +88,13 @@ class Turns {
   // Runs before the lock is let go, and is told what is left.
   using Last = std::function<void(const Left&)>;
 
-  // `patience`: how long a turn waits for others that use the store.
-  Turns(const App& app, std::chrono::milliseconds patience) : app_(app), patience_(patience) {}
+  // The bell rings at each reply from the outside, which the next turn takes. `patience`: how long a turn waits for others
+  // that use the store.
+  Turns(const App& app, const Bell& bell, std::chrono::milliseconds patience)
+      : app_(app), patience_(patience), calls_(app.path, app.waits, bell) {}
 
-  // Does what is due, then each of the calls with what it makes ready. A turn may have no room for the last of them.
+  // Does what is due, then what the replies make ready, then each of the requests with what it makes ready. A turn may have
+  // no room for the last of them. What it takes of the calls to the outside is made by `calls().go_out()`.
   Left take(const std::vector<Request*>& requests, const Last& last);
   // Takes out so many lines, for they were sent, and does nothing else.
   Left sent(std::size_t count, const Last& last);
@@ -95,6 +102,10 @@ class Turns {
   void look(Request& request);
   // Whether another process wrote the store since the last turn.
   bool changed() const;
+
+  Calls& calls() {
+    return calls_;
+  }
 
  private:
   // The world as the last turn left it, and what the store holds of it.
@@ -120,6 +131,7 @@ class Turns {
   std::unique_ptr<Known> known_;
   // What the file was when the last turn let go of it.
   std::optional<Mark> mark_;
+  Calls calls_;
 };
 
 }  // namespace lib::cli::waits

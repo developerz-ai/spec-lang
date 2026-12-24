@@ -130,8 +130,8 @@ T from(const Data& data) {
     from_data(data, value);
     return value;
   } else {
-    // What a step of a task gave: no store has one.
-    stop("E-RUNTIME", "a value that has no data");
+    // What a step of a task gave: an entry of a journal.
+    return entry_of(data, std::type_identity<T>{});
   }
 }
 

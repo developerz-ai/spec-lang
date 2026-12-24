@@ -5,7 +5,7 @@ import * as rt from "../../runtime/index.ts";
 import { DONE, EXIT, failure, type Output, storeFailure, writeAll } from "../cli/shell.ts";
 import { encode, quote } from "../cli/store/codec.ts";
 import { isSystemError } from "../cli/store/system-error.ts";
-import { Late, waitOf } from "../cli/waits/main.ts";
+import { LAST_MS, Late, waitOf } from "../cli/waits/main.ts";
 import { Sender } from "../cli/waits/sender.ts";
 import { type App, Turns } from "../cli/waits/turn.ts";
 import { type Answer, answersOf, type Errors, replied, wrong } from "./answer.ts";
@@ -40,12 +40,25 @@ const CLOSING_MS = 10;
 export async function serve<W extends rt.Machine, V>(app: App<W, V>, args: readonly string[]): Promise<Output> {
   const at = whereOf(args);
   if (typeof at === "string") return failure(at, EXIT.usage);
-  const turns = new Turns(app, 0);
+  const turns: Turns<W, V> = new Turns(app, () => desk.ring(), 0);
+  const { calls } = turns;
   const sender = new Sender(app.path, turns);
-  const alone = sender.stay();
-  if (!alone.ok) return storeFailure(alone.error, app.path ?? "");
   const desk = new Desk(turns, sender);
   const door = new Door(routesOf(app.manifest), answersOf(app.manifest).errors, desk);
+  const stop = Promise.withResolvers<void>();
+  /** Told to end, it waits so long for the calls to the outside that are out. */
+  let end = 0;
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.on(signal, () => {
+      if (!door.isClosing) end = performance.now() + LAST_MS;
+      door.isClosing = true;
+      calls.close();
+      stop.resolve();
+    });
+  }
+  const alone = await sender.stay(() => door.isClosing);
+  if (!alone.ok) return storeFailure(alone.error, app.path ?? "");
+  if (door.isClosing) return DONE;
 
   // What is due comes first, and a store that nobody can read is told before anybody asks.
   const first = await desk.turn();
@@ -60,27 +73,21 @@ export async function serve<W extends rt.Machine, V>(app: App<W, V>, args: reado
   }
   writeAll(2, `listening on ${server.url.origin}\n`);
 
-  const stop = Promise.withResolvers<void>();
-  for (const signal of ["SIGINT", "SIGTERM"] as const) {
-    process.on(signal, () => {
-      door.isClosing = true;
-      stop.resolve();
-    });
-  }
   const late = new Late();
   let left = first.left;
   while (true) {
     late.say(left);
     const sent = sender.send(left.lines);
     if (!sent.ok && sent.error !== "contended") return storeFailure(sent.error, app.path ?? "");
-    // The connections have their turn between two of the world's.
+    // The connections have their turn between two of the world's, and an answer goes before what its call asks outside.
     await Bun.sleep(0);
+    calls.goOut();
     if (door.isClosing) {
-      if (door.isIdle) break;
+      if (door.isIdle && (!calls.isOut() || performance.now() >= end)) break;
       server.stop(false);
     }
     if (door.isClosing) await Bun.sleep(CLOSING_MS);
-    else if (!left.more && desk.isEmpty && !turns.changed())
+    else if (!left.more && desk.isEmpty && !turns.changed() && !calls.isReady())
       await desk.pause(waitOf(app.clock(), left.next), stop.promise);
     const turn = await desk.turn();
     if (!turn.ok) return storeFailure(turn.error, app.path ?? "");

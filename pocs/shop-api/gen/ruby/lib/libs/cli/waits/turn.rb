@@ -33,7 +33,7 @@ module Libs
 
         def transact(_writes, last: nil)
           @kept = (yield @kept) || @kept
-          last&.call
+          last&.call(nil, nil)
         end
 
         def mark = nil
@@ -48,6 +48,7 @@ module Libs
           @machine = (program.schedule ? Spec::AppWorld : Spec::Machine).new(program)
           @machine.world = kept.world
           @live = @machine if program.schedule
+          @live.calls = kept.calls if @live
           @machine.serve("cli.out", @out = Output.new)
           @lines = kept.lines
           @now = clock
@@ -58,7 +59,7 @@ module Libs
           @now = [clock, @live.now].max
         end
 
-        def kept = Kept.new(world: @machine.world, lines: @lines, begins: false)
+        def kept = Kept.new(world: @machine.world, calls: @live ? @live.calls : [], lines: @lines, begins: false)
 
         # What was said since the last look is kept until somebody has sent it.
         def keep_lines = @lines += @out.take
@@ -72,7 +73,7 @@ module Libs
         # Makes the call, then what the block does behind it. One that is told of a stop is undone by it, and nothing else
         # is.
         def attempt(call)
-          lines = @lines
+          lines, calls = @lines, @live&.calls
           @machine.atomic do
             call.make(self)
             keep_lines
@@ -82,6 +83,7 @@ module Libs
           raise unless call.respond_to?(:stopped)
 
           @lines = lines
+          @live.calls = calls if @live
           call.stopped(e.is_a?(SystemStackError) ? "E-RUNTIME" : e.code)
         end
 
@@ -90,20 +92,25 @@ module Libs
         end
       end
 
-      # One hold of the store's lock, some commits, one write. Killed before the write, nothing of it happened.
+      # One hold of the store's lock, some commits, one write. Killed before the write, nothing of it happened. The calls to
+      # the outside that it came to go out when it has let go.
       class Turns
         # How much one turn does: whoever waits for the lock has it soon.
         MOST = 10_000
 
-        def initialize(program, form, store, clock)
+        attr_reader :calls
+
+        def initialize(program, form, store, clock, calls)
           @program = program
           @form = form
           @store = store
           @clock = clock
+          @calls = calls
         end
 
-        # Does what is due, then each of the calls with what it makes ready. The block runs before the lock is let go, and is
-        # told what is left.
+        # Does what is due, then what the replies make ready, then each of the calls with what that makes ready. The block
+        # runs before the lock is let go, and is told what is left. What it takes of the calls to the outside is made by
+        # `calls.go_out`.
         def take(calls, &) = hold(true, ->(held) { perform(held, calls) }, &)
 
         # Takes out so many lines, for they were sent, and does nothing else.
@@ -117,7 +124,7 @@ module Libs
         # A call that only reads. One that was not made is behind something that is due, ready or not sent.
         def look(call)
           hold(false, lambda { |held|
-            next if held.live&.busy?(held.now) || held.lines.any?
+            next if held.live&.busy?(held.now) || held.lines.any? || (held.live && @calls.idle?(held.live.calls))
 
             held.live&.reach(held.now)
             held.attempt(call) {}
@@ -131,7 +138,8 @@ module Libs
 
         def hold(writes, body)
           given = nil
-          last = lambda {
+          before = @calls.before
+          last = lambda { |*|
             @mark = @store.mark
             yield given if block_given?
           }
@@ -140,13 +148,21 @@ module Libs
             given = Spec.on(held.machine) { body.call(held) }
             held.kept if writes && @form.news?(kept, held.kept)
           end
+          before = nil
           given
+        ensure
+          @calls.go_back(before) if before
         end
 
         def perform(held, calls)
           since = held.live&.falls_at
           room, fell = go_on(held, MOST)
-          held.live&.reach(held.now) if room.positive?
+          if held.live && room.positive?
+            held.live.reach(held.now)
+            @calls.arrive(held.live)
+            room, more = go_on(held, room)
+            fell += more
+          end
           calls.each do |call|
             break unless room.positive?
 
@@ -156,6 +172,7 @@ module Libs
               fell += more
             end
           end
+          @calls.take(held.live) if held.live
           held.left(fell, since)
         end
 

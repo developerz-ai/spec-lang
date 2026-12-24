@@ -12,6 +12,9 @@ module Libs
       # The lines are in the store until they were sent, and one process sends at a time: none is lost, and one comes twice
       # only when its sender is killed between the two.
       class Sender
+        # How many seconds it tries for the place before it looks whether it is told to end.
+        TRY = 0.2
+
         attr_reader :out
 
         # `path` is where the store is, nil without one.
@@ -22,12 +25,18 @@ module Libs
           @stays = false
         end
 
-        # Takes the place, `<path>.out.lock`, for as long as the process lives.
+        # Takes the place, `<path>.out.lock`, for as long as the process lives. Whoever is told to end, as the block says,
+        # while it waits for the place goes without it.
         def stay
           @stays = true
-          @place = @path && place(Store::Lock::TIMEOUT)
-        rescue Store::Lock::Busy
-          raise Store::Contended
+          tries = (Store::Lock::TIMEOUT / TRY).ceil
+          until @path.nil? || @place || yield
+            begin
+              @place = place(TRY)
+            rescue Store::Lock::Busy
+              raise Store::Contended if (tries -= 1).zero?
+            end
+          end
         rescue Store::Lock::Unavailable
           raise Store::Unwritable, @path
         end

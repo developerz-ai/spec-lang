@@ -1,0 +1,29 @@
+// One app, once for each language.
+
+use cli;
+use http;
+use serves;
+
+@why("serves as one static binary")
+@target(rust)
+@bin("serves")
+@store(file(".serves.json"))
+app ServesRust(rules: [serves.ask, serves.list, serves.ring], queries: [serves.brought]);
+
+@why("serves as a Bun program")
+@target(bun)
+@bin("serves")
+@store(file(".serves.json"))
+app ServesBun(rules: [serves.ask, serves.list, serves.ring], queries: [serves.brought]);
+
+@why("serves as a Ruby program")
+@target(ruby)
+@bin("serves")
+@store(file(".serves.json"))
+app ServesRuby(rules: [serves.ask, serves.list, serves.ring], queries: [serves.brought]);
+
+@why("serves as one static binary")
+@target(cpp)
+@bin("serves")
+@store(file(".serves.json"))
+app ServesCpp(rules: [serves.ask, serves.list, serves.ring], queries: [serves.brought]);

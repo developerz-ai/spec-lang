@@ -241,6 +241,8 @@ export async function buildApp(run: Run, target: string, p: Program, runs: Runs)
   const said = lastLines(ran.err || ran.out, 25);
   if (ran.ended === "clock") return unjudged(target, said);
   if (ran.code !== 0) return { name: target, problems: ["its app does not build", ...said], outcome: "ran" };
+  // Its own check denies them.
+  if (/\bwarning\b.*:/.test(ran.err)) return { name: target, problems: ["its app builds with warnings", ...said], outcome: "ran" };
   return join(built, EXECUTABLES[target] ?? "", runs.bin);
 }
 
@@ -249,8 +251,8 @@ async function playApp(run: Run, target: string, p: Program, runs: Runs): Promis
   const executable = await buildApp(run, target, p, runs);
   if (typeof executable !== "string") return executable;
   let late: Ran | undefined;
-  const wrong = await playAll(runs, async (args, cwd, env) => {
-    const ran = await capture([executable, ...args], undefined, env, cwd);
+  const wrong = await playAll(runs, async (args, cwd, env, dies) => {
+    const ran = await capture([executable, ...args], undefined, env, cwd, dies);
     run.times.add(target, "run", ran.cost);
     if (ran.ended === "clock") late = ran;
     return ran;

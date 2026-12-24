@@ -175,10 +175,11 @@ slg_program::http::Reply call(program::Machine& ctx, const rt::Url& url, const r
                               const rt::Map<rt::Text, rt::Text>& headers, const rt::Option<rt::Token>& sign) {
   const auto result = [&]() -> slg_program::http::Reply {
     const auto request = slg_program::http::Call{.url = url, .body = body, .headers = headers, .signed_ = sign};
-    rt::step<0>(ctx, [&]() -> rt::Unit {
-      return (ctx.send("Unreachable", [&] { ctx.use(ctx.http).send(request); }), rt::unit);
-    });
-    return rt::step<1>(ctx, [&] { return ctx.send("Unreachable", [&] { return ctx.use(ctx.http).answer(request); }); });
+    rt::ask<0>(ctx, "http.send", "Unreachable", [&] {
+      return std::vector<rt::Dyn>{rt::Dyn{request}};
+    }, [&]() -> rt::Unit { return (ctx.send("Unreachable", [&] { ctx.use(ctx.http).send(request); }), rt::unit); });
+    return rt::ask<1>(ctx, "http.answer", "Unreachable", [&] { return std::vector<rt::Dyn>{rt::Dyn{request}}; },
+                      [&] { return ctx.send("Unreachable", [&] { return ctx.use(ctx.http).answer(request); }); });
   }();
   rt::claim(valid(result), "the result");
   return result;

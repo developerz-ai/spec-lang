@@ -28,9 +28,10 @@ module Libs
           refute_match(/[ \t]/, bytes.gsub(/"(?:[^"\\]|\\.)*"/, ""))
         end
 
-        def test_a_store_with_another_version_or_another_key_is_malformed
+        def test_a_store_of_a_later_format_says_so_and_one_with_another_key_is_malformed
           bytes = schema.encode(schema.initial)
-          assert_raises(Malformed) { schema.decode(bytes.sub('"version":1', '"version":2')) }
+          assert_raises(OtherFormat) { schema.decode(bytes.sub('"version":1', '"version":2')) }
+          assert_raises(Malformed) { schema.decode(bytes.sub('"version":1', '"version":0')) }
           assert_raises(Malformed) { schema.decode(bytes.sub("}\n", ",\"extra\":1}\n")) }
           assert_raises(Malformed) { schema.decode("[]\n") }
         end

@@ -1,7 +1,8 @@
 //! The `cli` library's runtime for Rust, for an app in which something waits. A command does what is due, its rule and
-//! what is ready, and ends; `serve` stays and does what falls due. Another library may bring commands of its own, and a
-//! `serve` in place of this one.
+//! what is ready, and ends when the calls to the outside that it makes are answered; `serve` stays and does what falls due.
+//! Another library may bring commands of its own, and a `serve` in place of this one.
 
+pub mod calls;
 pub mod clock;
 pub mod form;
 pub mod sender;
@@ -9,26 +10,33 @@ pub mod signal;
 pub mod turn;
 
 use crate::libs::cli::args;
+use crate::libs::cli::log::unlogged;
 use crate::libs::cli::shell::{Failure, bin_of, emit, store_path, variable};
 use crate::libs::cli::store::lock::PATIENCE;
 use crate::libs::cli::store::{Store, StoreError};
 use crate::rt::app::App as Manifest;
 use crate::rt::data::Data;
-use crate::rt::live::Waits;
+use crate::rt::live::{Came, Waits};
 use crate::rt::program::Program;
 use crate::rt::time::Time;
+use calls::Ticket;
 use clock::Clock;
 use sender::{Sender, say};
 use std::ffi::OsString;
 use std::process::ExitCode;
-use std::time::Duration;
-use turn::{App, Command, Left, Turns};
+use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver};
+use std::time::{Duration, Instant};
+use turn::{App, Call, Command, Left, Turns};
 
 /// The command that stays.
 const SERVE: &str = "serve";
 
 /// The longest it sleeps before it looks at the clock and the file again.
 const LONGEST_MS: u64 = 1000;
+
+/// How long it waits for the calls that are out when it was told to end.
+pub const LAST: Duration = Duration::from_secs(5);
 
 /// A command that no rule of the program is.
 #[derive(Debug)]
@@ -67,8 +75,12 @@ fn run<P: Program>(app: &App<P>, own: &[Own<P>], arguments: Vec<OsString>) -> Re
             Ok(ExitCode::from(2))
         }
         parsed => match (other, parsed) {
-            (Some(other), _) => (other.run)(app, &words),
+            (Some(other), _) => {
+                emit(&mut std::io::stderr(), unlogged(app.manifest));
+                (other.run)(app, &words)
+            }
             (None, Ok(args::Invocation::Run(command, values))) => {
+                emit(&mut std::io::stderr(), unlogged(app.manifest));
                 call(app, Command { rule: command.rule, values, reply: None }).map(|()| ExitCode::SUCCESS)
             }
             (None, Err(usage)) => Err(Failure::Usage(usage.to_string())),
@@ -77,62 +89,116 @@ fn run<P: Program>(app: &App<P>, own: &[Own<P>], arguments: Vec<OsString>) -> Re
     }
 }
 
-/// Turns until the call has its answer and nothing is ready.
+/// What a process waits for between two turns.
+enum News {
+    Reply(Ticket, Came),
+    /// A signal.
+    End,
+}
+
+/// The turns of a process, and where it hears of what happens between them.
+struct Desk<'a, P: Program> {
+    app: &'a App<P>,
+    sender: Sender<'a, P>,
+    news: Receiver<News>,
+    tell: mpsc::Sender<News>,
+    late: Late,
+}
+
+impl<'a, P: Program> Desk<'a, P> {
+    fn of(app: &'a App<P>) -> Self {
+        let (tell, news) = mpsc::channel();
+        let replies = tell.clone();
+        // Nobody hears it when the process ends, and then its call is made again.
+        let told = move |ticket, came| drop(replies.send(News::Reply(ticket, came)));
+        let turns = Turns::of(app, PATIENCE, Arc::new(told));
+        Desk { app, sender: Sender::of(turns, app.store.as_ref()), news, tell, late: Late::default() }
+    }
+
+    fn turn(&mut self, calls: &mut [&mut dyn Call<P>]) -> Result<Left, Failure> {
+        let left = self.sender.turn(calls)?;
+        self.late.say(&left);
+        Ok(left)
+    }
+
+    /// Waits until something is due, a reply comes, somebody ends it, or so long; and hears whatever has come by then.
+    fn wait(&mut self, next: Option<Time>, most: Duration) -> Result<(), Failure> {
+        let first = self.news.recv_timeout(self.app.wait(next)?.min(most)).ok();
+        for news in first.into_iter().chain(self.news.try_iter()) {
+            if let News::Reply(ticket, came) = news {
+                self.sender.turns.calls.keep(ticket, came);
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether a turn has something to do: something is due, a reply is there, or a call that nobody makes any more.
+    fn is_due(&self, next: Option<Time>) -> Result<bool, Failure> {
+        Ok(self.app.wait(next)?.is_zero() || self.sender.turns.calls.is_ready(self.app.store.as_ref())?)
+    }
+}
+
+/// Turns until the call has its answer, nothing is ready and none of its calls to the outside is out.
 fn call<P: Program>(app: &App<P>, mut call: Command<P>) -> Result<(), Failure> {
-    let mut turns = Turns::of(app, PATIENCE);
+    let mut desk = Desk::of(app);
     if !call.rule.writes {
-        turns.look(&mut call)?;
+        desk.sender.turns.look(&mut call)?;
         if let Some(reply) = &call.reply {
             say(&reply.answer)?;
             return reply.refused.map_or(Ok(()), |name| Err(Failure::Refused(name)));
         }
     }
-    let mut sender = Sender::of(turns, app.store.as_ref());
-    let mut late = Late::default();
     let mut answered = None;
     loop {
-        let left = if call.reply.is_none() { sender.turn(&mut [&mut call])? } else { sender.turn(&mut [])? };
-        late.say(&left);
+        let left = if call.reply.is_none() { desk.turn(&mut [&mut call])? } else { desk.turn(&mut [])? };
         if let (None, Some(reply)) = (&answered, &call.reply) {
             say(&reply.answer)?;
             answered = Some(reply.refused);
         }
-        let more = left.more;
-        sender.send(left.lines)?;
-        if !more && answered.is_some() {
+        desk.sender.turns.calls.go_out();
+        desk.sender.send(left.lines)?;
+        let more = left.more || answered.is_none();
+        while !more && desk.sender.turns.calls.is_out() && !desk.is_due(left.next)? {
+            desk.wait(left.next, Duration::MAX)?;
+        }
+        if !more && !desk.sender.turns.calls.is_out() {
             break;
         }
     }
     answered.flatten().map_or(Ok(()), |name| Err(Failure::Refused(name)))
 }
 
-/// Turns whenever something is due or another process wrote, until a signal ends it between two of them.
+/// Turns whenever something is due, a reply came or another process wrote, until a signal ends it between two of them.
 fn serve<P: Program>(app: &App<P>, arguments: &[String]) -> Result<ExitCode, Failure> {
     if let Some(argument) = arguments.first() {
         return Err(Failure::Usage(args::Usage::Unexpected(argument.clone()).to_string()));
     }
-    let unheard = |e: std::io::Error| Failure::Stopped(format!("signals: {e}"));
-    let mut sender = Sender::of(Turns::of(app, PATIENCE), app.store.as_ref());
-    sender.stay()?;
-    let mut signals = signal::Signals::heard().map_err(unheard)?;
-    let mut late = Late::default();
-    while !signals.came() {
-        let left = match sender.turn(&mut []) {
+    let mut desk = Desk::of(app);
+    // Listens first: whoever sees that it has its place may ask it to stop.
+    let tell = desk.tell.clone();
+    signal::hear(move || drop(tell.send(News::End))).map_err(|e| Failure::Stopped(format!("signals: {e}")))?;
+    desk.sender.stay(signal::is_told)?;
+    let mut end: Option<Instant> = None;
+    loop {
+        if end.is_none() && signal::is_told() {
+            desk.sender.turns.calls.close();
+            end = Some(Instant::now() + LAST);
+        }
+        if end.is_some_and(|end| !desk.sender.turns.calls.is_out() || Instant::now() >= end) {
+            return Ok(ExitCode::SUCCESS);
+        }
+        let left = match desk.turn(&mut []) {
             Err(Failure::Store(StoreError::Contended)) => continue,
             left => left?,
         };
-        late.say(&left);
-        let (more, next) = (left.more, left.next);
-        sender.send(left.lines)?;
-        while !more && !signals.came() && !sender.turns.is_changed() {
-            let wait = app.wait(next)?;
-            if wait.is_zero() {
-                break;
-            }
-            signals.sleep(wait).map_err(unheard)?;
+        desk.sender.turns.calls.go_out();
+        desk.sender.send(left.lines)?;
+        let is_told = |end: Option<Instant>| end.map_or(signal::is_told(), |end| Instant::now() >= end);
+        while !left.more && !is_told(end) && !desk.sender.turns.is_changed() && !desk.is_due(left.next)? {
+            let most = end.map_or(Duration::MAX, |end| end.saturating_duration_since(Instant::now()));
+            desk.wait(left.next, most)?;
         }
     }
-    Ok(ExitCode::SUCCESS)
 }
 
 impl<P: Program> App<P> {

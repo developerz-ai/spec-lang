@@ -193,6 +193,22 @@ pub(super) fn waits_until(lir: &Lir, e: &Expr) -> bool {
     found
 }
 
+/// Whether a pass over the task can come to a call to the outside, and to a `race` with a timeout.
+pub(super) fn asks_and_races(lir: &Lir, task: &Rule) -> (bool, bool) {
+    let (mut asks, mut races) = (false, false);
+    for e in task.guards.iter().map(|g| &g.cond).chain(task.body.expr()) {
+        every(lir, e, &mut |x| match &x.kind {
+            ExprKind::Race { timeout: Some(_), .. } => races = true,
+            ExprKind::Effect { handler, op, .. } => {
+                let op = lir.handler(*handler).ops.get(*op as usize);
+                asks |= op.is_some_and(|o| o.kind == OpKind::Task);
+            }
+            _ => {}
+        });
+    }
+    (asks, races)
+}
+
 /// Every expression in `e` and in the tasks whose steps are its own.
 fn every<'l>(lir: &'l Lir, e: &'l Expr, f: &mut dyn FnMut(&'l Expr)) {
     let (mut seen, mut todo) = (BTreeSet::new(), vec![e]);

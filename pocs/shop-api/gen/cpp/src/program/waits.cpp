@@ -15,7 +15,8 @@ namespace {
 // The runs of http.call.
 const rt::TaskOf<&Kernel::http_call_runs, slg_program::kernel::http_call_start, slg_program::kernel::http_call_began,
                  slg_program::kernel::http_call_note, slg_program::kernel::http_call_well,
-                 slg_program::kernel::http_call_failed, slg_program::http::call>
+                 slg_program::kernel::http_call_failed, slg_program::http::call, nullptr, nullptr, nullptr, nullptr,
+                 nullptr, slg_program::kernel::http_call_said>
     http_call{program::rule::http_call, {}};
 
 }  // namespace
@@ -117,6 +118,14 @@ const rt::Task* Machine::task(int number) const {
     default:
       return nullptr;
   }
+}
+
+std::optional<rt::RunId> Machine::run_of(const rt::Dyn& turn) const {
+  const auto& next = turn.as<slg_program::kernel::Turn>();
+  if (const auto* run = std::get_if<slg_program::kernel::Turn::RunHttpCall>(&next.alt)) {
+    return rt::RunId{program::rule::http_call, run->number};
+  }
+  return std::nullopt;
 }
 
 void Machine::stand(World start) {

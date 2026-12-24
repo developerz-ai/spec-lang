@@ -240,6 +240,9 @@ module Kernel_
     Spec.world = Spec.world.with(http_call_runs: value)
   end
 
+  # fn http_call_said (http/contract.slg:21)
+  def self.http_call_said(key) = "##{key}"
+
   # fn http_call_noted (http/contract.slg:21)
   def self.http_call_noted(key, path)
     Spec::Maps.get(Spec::Maps.at(http_call_runs, key).journal, path)

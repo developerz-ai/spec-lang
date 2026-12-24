@@ -198,6 +198,8 @@ pub struct Between<P: Waits> {
     pub goes_on: bool,
     /// It is no check but an app: chance is the system's.
     pub is_app: bool,
+    /// What the pass over a run waits for from the outside.
+    pub away: Away,
 }
 
 impl<P: Waits> Default for Between<P> {
@@ -211,8 +213,18 @@ impl<P: Waits> Default for Between<P> {
             seeded: false,
             goes_on: false,
             is_app: false,
+            away: Away::default(),
         }
     }
+}
+
+/// What a pass waits for so far.
+#[derive(Clone, Debug, Default)]
+pub struct Away {
+    /// Calls to the outside, by their places among those that are out.
+    pub calls: Vec<usize>,
+    /// When the first `race` is over in which a branch waits.
+    pub until: Option<Time>,
 }
 
 // ---- calls ----

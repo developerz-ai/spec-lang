@@ -55,6 +55,14 @@ Param param_of(const rt::meta::Param& p) {
   return {p.name, Shape::Once, one, some, "[--" + p.name + " " + hint((*one)()) + "]"};
 }
 
+// The order of a set's items, of what a word can be: numbers by value, text by code point, a sum as it is declared.
+bool before(const rt::Data& a, const rt::Data& b) {
+  if (a.is_int()) return a.integer() < b.integer();
+  if (a.is_bool()) return a.boolean() < b.boolean();
+  if (a.is_text()) return a.text() < b.text();
+  return a.variant() < b.variant();
+}
+
 Usage usage(std::string message) {
   return Usage{std::move(message)};
 }
@@ -65,7 +73,7 @@ std::string quoted(std::string_view text) {
 
 Parsed parse_args(const Command& command, const std::vector<std::string_view>& args) {
   const auto& params = command.params;
-  std::vector<std::optional<rt::Data>> values(params.size());
+  rt::meta::Args values(params.size());
   std::vector<std::vector<rt::Data>> repeated(params.size());
   std::vector<bool> seen(params.size(), false);
   std::vector<std::size_t> positionals;
@@ -99,8 +107,10 @@ Parsed parse_args(const Command& command, const std::vector<std::string_view>& a
         auto value = parse_value(type, text);
         if (!value) return usage(std::string{arg} + ": not a " + type.shown());
         if (p.shape == Shape::Repeat) {
-          repeated[at].push_back(std::move(*value));
-          values[at] = rt::Data::items(repeated[at]);
+          auto& items = repeated[at];
+          const auto [first, last] = std::ranges::equal_range(items, *value, before);
+          if (first == last) items.insert(first, std::move(*value));
+          values[at] = rt::Data::items(items);
         } else {
           values[at] = p.some ? rt::Data::some(std::move(*value)) : std::move(*value);
         }
@@ -118,17 +128,7 @@ Parsed parse_args(const Command& command, const std::vector<std::string_view>& a
   }
   if (filled < positionals.size()) return usage("missing <" + params[positionals[filled]].name + ">");
 
-  Call call{&command, {}};
-  for (std::size_t i = 0; i < params.size(); ++i) {
-    if (values[i]) {
-      call.values.push_back(std::move(*values[i]));
-      continue;
-    }
-    const auto& fallback = command.rule->params[i].fallback;
-    if (!fallback) return usage("--" + params[i].name + ": its default reads another parameter, so it must be given");
-    call.values.push_back(*fallback);
-  }
-  return call;
+  return Call{&command, std::move(values)};
 }
 
 }  // namespace

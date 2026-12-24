@@ -2,7 +2,7 @@
 
 use super::kernel::{Clock, Queue, upper};
 use super::make::{At, Cases, Making, Named, Shape, all_of, flat, id32, is_whole_call, named, place, step};
-use super::steps::{awaits, is_of_a_run, waits_until};
+use super::steps::{asks_and_races, awaits, is_of_a_run, waits_until};
 use crate::node::*;
 use crate::program::*;
 use crate::rewrite::{Rewrite, inside};
@@ -50,6 +50,7 @@ pub(super) struct Runs {
     facts: Option<FnId>,
     pub(super) called: Option<Called>,
     pub(super) hold: Option<RuleId>,
+    asks: Option<Asks>,
 }
 
 /// What can wait for a run: one variant for each task that another calls and that has a run of its own, with its key.
@@ -217,11 +218,13 @@ pub(super) fn make(m: &mut Making<'_>, task: RuleId, shared: &Shared<'_>) -> Run
             ("Known".into(), vec![named("reply", result.clone())]),
         ],
     );
+    let (asks, races) = if m.has_app { asks_and_races(m.lir, m.lir.rule(task)) } else { (false, false) };
+    let races = asks && races;
     let table = m.state(at, &format!("{name}_runs"), LTy::map(key.clone(), run.ty()), None);
     let mut runs = Runs {
         task,
         keyed: key_of.is_some(),
-        sleeps: until || retry.iter().any(|r| !waits_not(r.backoff)),
+        sleeps: until || races || retry.iter().any(|r| !waits_not(r.backoff)),
         name,
         key,
         args,
@@ -241,7 +244,20 @@ pub(super) fn make(m: &mut Making<'_>, task: RuleId, shared: &Shared<'_>) -> Run
         facts: None,
         called: None,
         hold: None,
+        asks: None,
     };
+    if asks {
+        let key = runs.key_param();
+        let text = runs.key_text(at, &key);
+        let said = m.func(at, &format!("{}_said", runs.name), &[key], text);
+        let until = named("until", LTy::option(LTy::Time));
+        let sleep = races.then(|| {
+            let key = runs.key_param();
+            let body = at.value(runs.write(at, &key, vec![("sleeps", at.local(&until))]), LTy::Unit);
+            m.rule(at, &format!("{}_sleep", runs.name), &[key, until], body)
+        });
+        runs.asks = Some(Asks { said, sleep });
+    }
     runs.start = runs.start_rule(m, at, shared, key_of);
     runs.began = runs.change(m, at, "began", vec![("began", at.some(shared.queue.clock.now(at)))]);
     runs.wake = runs.change(m, at, "wake", runs.awakes(at, shared.waited.as_ref()));
@@ -272,6 +288,7 @@ pub(super) fn table(r: Runs) -> TaskRuns {
         facts: r.facts,
         called: r.called,
         hold: r.hold,
+        asks: r.asks,
     }
 }
 

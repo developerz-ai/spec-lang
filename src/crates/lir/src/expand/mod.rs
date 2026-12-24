@@ -44,8 +44,9 @@ pub struct Tick {
     pub timeless: bool,
 }
 
-/// Makes ordinary code of every form above. What a program has no meaning for yet is refused at its place.
-pub fn expand(lir: &mut Lir, ticks: Vec<Tick>) -> Result<(), Vec<Diag>> {
+/// Makes ordinary code of every form above. What a program has no meaning for yet is refused at its place. `has_app`: the
+/// program has an app, whose tasks may wait for a call to the outside.
+pub fn expand(lir: &mut Lir, ticks: Vec<Tick>, has_app: bool) -> Result<(), Vec<Diag>> {
     let waits = waits(lir, &ticks);
     let asks = !lir.flows.is_empty() || !lir.rows.is_empty() || lir.rules.iter().any(|r| r.replay.is_some());
     if !waits && !asks && !given::is_joined(lir) {
@@ -58,7 +59,7 @@ pub fn expand(lir: &mut Lir, ticks: Vec<Tick>) -> Result<(), Vec<Diag>> {
         name.push('_');
     }
     lir.modules.push(Module { id: module, name, path: String::new(), vocabularies: Vec::new() });
-    let mut m = Making::new(lir, module);
+    let mut m = Making::new(lir, module, has_app);
     trace_calls(m.lir, &ticks);
     rows::make(&mut m);
     let sites = steps::mark(&mut m)?;

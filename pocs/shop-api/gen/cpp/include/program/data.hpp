@@ -48,6 +48,7 @@ inline void from_data(const Data& data, rt::Url& value) {
 }
 }  // namespace rt
 
+#include "rt/journal.hpp"
 #include "shop.hpp"
 
 namespace slg_program::shop {
@@ -78,7 +79,7 @@ void from_data(const rt::Data& data, Item& value);
 rt::Data to_data(const Queued& value);
 void from_data(const rt::Data& data, Queued& value);
 rt::Data to_data(const Entry& value);
-void from_data(const rt::Data& data, Entry& value);
+Entry entry_of(const rt::Data& data, std::type_identity<Entry>);
 rt::Data to_data(const Dead& value);
 void from_data(const rt::Data& data, Dead& value);
 rt::Data to_data(const HttpCallEnd& value);

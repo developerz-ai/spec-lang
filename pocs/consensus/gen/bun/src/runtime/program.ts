@@ -3,6 +3,7 @@
 // the generated modules by name.
 
 import { Blocked } from "./failure.ts";
+import type { Came } from "./live.ts";
 import { type Field, lazy, type Type } from "./types.ts";
 import type { Handler, Machine, Note, ParamInfo, RuleInfo, Trace } from "./world.ts";
 
@@ -119,6 +120,7 @@ export interface App<W> {
   readonly rules: readonly RuleInfo<W>[];
   /** The states it stores between its runs, in declared order: each by its name in the program, and its key in a store. */
   readonly stored: readonly { readonly state: string; readonly key: string }[];
+  readonly hidden?: Hidden;
   /** For a library that answers whoever asks from outside. */
   readonly answers?: Answers;
 }
@@ -148,6 +150,14 @@ export interface Asked {
   /** The schemas of its parameters and of what it gives. */
   readonly params: readonly string[];
   readonly result: string;
+}
+
+/** What has a label, itself or in a part of it: a library writes it into the store and nowhere else. */
+export interface Hidden {
+  /** A state that it stores. */
+  readonly world: boolean;
+  /** Of a rule, by its id: the parameters, and `reply` for what it gives. */
+  readonly calls: Readonly<Record<string, readonly string[]>>;
 }
 
 /** Whether a stored world meets the laws that bind one, each on a trace of no steps. */
@@ -186,6 +196,8 @@ export interface Library {
   readonly name: string;
   /** The real effect handlers it implements, by handler name. */
   readonly handlers?: Readonly<Record<string, (program: ProgramView) => Handler>>;
+  /** The calls to the outside it makes, by operation: given the key and the arguments, nothing for a call that was lost. */
+  readonly calls?: Readonly<Record<string, (key: string, args: readonly unknown[]) => Promise<Came>>>;
   /** The foreign calls it performs, by symbol. */
   readonly foreign?: Readonly<Record<string, Implementation>>;
   /** Runs the app, when this library gives the app its shape or its commands. */

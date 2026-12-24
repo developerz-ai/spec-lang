@@ -1,0 +1,28 @@
+// One app, once for each language.
+
+use cli;
+use calls;
+
+@why("calls as one static binary")
+@target(rust)
+@bin("calls")
+@store(file(".calls.json"))
+app CallsRust(rules: [calls.ask, calls.list]);
+
+@why("calls as a Bun program")
+@target(bun)
+@bin("calls")
+@store(file(".calls.json"))
+app CallsBun(rules: [calls.ask, calls.list]);
+
+@why("calls as a Ruby program")
+@target(ruby)
+@bin("calls")
+@store(file(".calls.json"))
+app CallsRuby(rules: [calls.ask, calls.list]);
+
+@why("calls as one static binary")
+@target(cpp)
+@bin("calls")
+@store(file(".calls.json"))
+app CallsCpp(rules: [calls.ask, calls.list]);

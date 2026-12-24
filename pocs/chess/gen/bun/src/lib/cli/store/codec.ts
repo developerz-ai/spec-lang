@@ -3,6 +3,7 @@
 // written as, for every language.
 
 import * as rt from "../../../runtime/index.ts";
+import { JournalType } from "./journal.ts";
 import { isReadable, type Json } from "./json-reader.ts";
 import type { StoreError } from "./store-error.ts";
 
@@ -19,7 +20,7 @@ export class Unfit extends Error {
   }
 }
 
-/** What another app wrote, or another version of this one: a state more or less, or a run of another task. */
+/** What another app wrote, or another version of this one or of the format: a state more or less, a run of another task. */
 export class OtherApp extends Error {
   constructor(readonly error: StoreError) {
     super(error);
@@ -95,6 +96,7 @@ export function encode(t: rt.Type, v: unknown, digits: Digits = "stored"): strin
   if (b instanceof rt.TupleType) {
     return `[${(v as readonly unknown[]).map((x, i) => inner(b.items[i] ?? rt.anyType, x)).join(",")}]`;
   }
+  if (b instanceof JournalType) return b.stored(v as Parameters<JournalType["stored"]>[0]);
   if (b instanceof rt.MapType) {
     const m = v as rt.OrdMap<unknown, unknown>;
     const records = keyedRecords(b);
@@ -175,6 +177,7 @@ function read(t: rt.Type, json: Json, from: Reading): unknown {
     if (json.items.length !== b.items.length) return no();
     return json.items.map((x, i) => decode(b.items[i] ?? rt.anyType, x, item(i)));
   }
+  if (b instanceof JournalType) return b.taken(json);
   if (json.kind === "array" && b instanceof rt.MapType) return map(b, json.items, from);
   if (json.kind === "object" && b instanceof rt.RecordType) return record(b.fields, json.entries, {}, from);
   if (b instanceof rt.SumType) {
@@ -301,8 +304,11 @@ export function members<W>(layout: readonly Stored<W>[], w: W): readonly string[
   return layout.map((s) => `${quote(s.key)}:${encode(s.state.type, world[s.state.prop])}`);
 }
 
+/** The number of the format. */
+const FORMAT = 1n;
+
 export function document(members: readonly string[]): string {
-  const text = `{${['"version":1', ...members].join(",")}}\n`;
+  const text = `{${[`"version":${FORMAT}`, ...members].join(",")}}\n`;
   if (!isReadable(text)) throw new Full();
   return text;
 }
@@ -312,7 +318,12 @@ export function entriesOf(json: Json): ReadonlyMap<string, Json> {
   if (json.kind !== "object") unfit("not an object");
   const held = new Map(json.entries);
   const version = held.get("version");
-  if (version?.kind !== "number" || version.integer !== 1n) unfit("not version 1");
+  if (version?.kind !== "number" || version.integer === undefined) unfit("no format");
+  if (version.integer < FORMAT || version.integer > MAX_INT) unfit("no format");
+  if (version.integer > FORMAT) {
+    const why = `format ${version.integer}, and this program knows ${FORMAT}: build it with a later spec-lang`;
+    throw new OtherApp(why as `format ${string}`);
+  }
   held.delete("version");
   return held;
 }

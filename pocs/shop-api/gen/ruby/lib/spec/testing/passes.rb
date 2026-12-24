@@ -26,9 +26,15 @@ module Spec
       end
 
       # The run whose end a test waits for: that of its own call, `direct`, or one that was under way.
-      Awaited = Struct.new(:run, :key, :direct, :end) do
+      Watched = Struct.new(:run, :key, :direct, :end) do
         def of?(run, key) = self.run == run && self.key == key
       end
+
+      # What a pass waits for so far: calls to the outside, and until when the first `race` in which a branch waits.
+      Awaited = Data.define(:calls, :until)
+      NOTHING = Awaited.new([].freeze, nil)
+
+      def awaited = @awaited ||= NOTHING
 
       # ---- what a body asks ----
 
@@ -57,6 +63,9 @@ module Spec
 
       def run_facts = fn(@strand.run.facts).call([@strand.key])
 
+      # A step that asks the outside. A test has the reply at once.
+      def ask(site, &) = step(site, &)
+
       # Who may call a task is asked before there is a run.
       def look(site)
         return yield if @strand.nil?
@@ -67,17 +76,25 @@ module Spec
 
       # The tuple of what the branches give, or the failure of the first of them that failed.
       def all(site, branches)
-        block(site, branches, nil) do |ends|
-          failed = ends.find { |one| one.is_a?(Err) }
-          failed || (Ok.new(Tuple.new(ends.map(&:value))) if ends.all?)
+        block(site, branches, nil, gathers: true) do |ends|
+          # One that waits for the outside may fail too, and comes first.
+          first = ends.find { |one| one.is_a?(Err) || one.is_a?(Symbol) }
+          next first unless first.nil? || first.is_a?(Symbol)
+
+          Ok.new(Tuple.new(ends.map(&:value))) if first.nil? && ends.all?
         end
       end
 
       # What the first branch gives that ends well; past the timeout nobody waits any more.
       def race(site, branches, timeout)
-        block(site, branches, timeout) do |ends, late|
-          ends.find { |one| one.is_a?(Ok) } || (ends.first if ends.all?) ||
-            (Err.new(Failure.new("Timeout")) if late)
+        block(site, branches, timeout, gathers: false) do |ends, limit|
+          over = ends.grep_v(Symbol).compact
+          won = over.find { |one| one.is_a?(Ok) } || (over.first if over.size == ends.size)
+          next won if won || limit.nil?
+          next Err.new(Failure.new("Timeout")) if now >= limit
+
+          @awaited = awaited.with(until: [awaited.until, limit].compact.min)
+          nil
         end
       end
 
@@ -97,7 +114,7 @@ module Spec
         args, given = pass(run, key, @trail && 1)
         return if given.nil?
         # The attempt that a test called, and that had to wait. Nothing follows it, and nobody but the test hears of it.
-        return over(run, key, given, true) if @awaited&.direct && @awaited.of?(run, key)
+        return over(run, key, given, true) if @watched&.direct && @watched.of?(run, key)
         return unless over(run, key, given, false)
 
         committed
@@ -114,7 +131,7 @@ module Spec
 
         began = started.variant_name == "Began"
         given = pass(run, of, nil)&.last if began
-        return await_end(Awaited.new(run, of, began)) if given.nil?
+        return await_end(Watched.new(run, of, began)) if given.nil?
 
         over(run, of, given, true)
         unwrap(given)
@@ -131,17 +148,17 @@ module Spec
       end
 
       # All that waits runs, and when nothing does the first thing that is due happens, until the run has ended.
-      def await_end(awaited)
-        @awaited = awaited
+      def await_end(watched)
+        @watched = watched
         loop do
           settle
-          break unwrap(awaited.end) if awaited.end
+          break unwrap(watched.end) if watched.end
 
           Spec.stop!("E-RUNTIME", "a run that nothing ends") if due.empty?
           next_due
         end
       ensure
-        @awaited = nil
+        @watched = nil
       end
 
       # The arguments of the run and how its attempt ended; nil when it wants another step, or waits.
@@ -155,7 +172,7 @@ module Spec
           given = on(Strand.at(run, key, [], left)) { catch(:over) { answer { rule(run.task).call(args) } } }
           return [args, given]
         end
-        hold(run, key, held) if held
+        hold(run, key, held) if held.is_a?(Held)
         nil
       end
 
@@ -181,7 +198,7 @@ module Spec
         return false unless ended?(run, key, given, direct)
 
         rule(run.ended).call([key, given]) if run.ended
-        @awaited.end = given if @awaited&.of?(run, key)
+        @watched.end = given if @watched&.of?(run, key)
         true
       end
 
@@ -239,21 +256,34 @@ module Spec
       end
 
       # Every branch as far as it gets, then one new step, and again, until the ends of the branches decide. The Ruby
-      # block gives what the block came to, or nil; it takes the ends, nil for a branch that has none, and whether the
-      # timeout is over. Where every open branch waits for a run, so does the block.
-      def block(site, branches, timeout)
+      # block gives what the block came to, or nil; it takes the ends, and when the timeout is over. One without an end is nil
+      # when it wants a step or waits for the run of a task, :away when it waits for a call to the outside that was out
+      # before this pass, :asked for a new one. Where every open branch waits for a run, so does the block.
+      # A block that gathers goes on only when no branch is away: then what it does follows from the replies, and never
+      # from which came first.
+      def block(site, branches, timeout, gathers:)
         number = @strand.reach
         path = [*@strand.path, number]
         kept(path) do
           began = since(path)
           limit = began + timeout if timeout
+          before = awaited
           loop do
             reached = branches.each_with_index.map { |body, index| branch(number, index, body, 0) }
-            decided = yield reached.map { |one| one unless one.is_a?(Held) }, limit && now >= limit
-            break note(path, site, decided) if decided
+            ends = reached.map { |one| one unless one.is_a?(Held) }
+            decided = yield ends, limit
+            if decided
+              # Nobody waits any more for what its branches wait for.
+              @awaited = before
+              break note(path, site, decided)
+            end
 
             open = reached.each_index.select { |index| reached[index].nil? }
-            throw :paused, Held.of(reached.grep(Held), limit) if open.empty?
+            held = reached.grep(Held)
+            throw :paused, Held.of(held, limit) if open.empty? && held.any?
+            is_away = ends.include?(:away)
+            is_over = is_away || ends.any? { |one| one.is_a?(Err) }
+            throw :paused, (is_away ? :away : :asked) if open.empty? || (gathers && is_over)
             may_step
             index = open[pick(open.size)]
             branch(number, index, branches[index], 1)
@@ -262,11 +292,9 @@ module Spec
         end
       end
 
-      # One branch as far as it gets with `left` new steps: how it ended, for whom it waits (Held), or nil.
+      # One branch as far as it gets with `left` new steps: how it ended, or why it did not.
       def branch(number, index, body, left)
-        catch(:paused) do
-          return on(@strand.into(number, index, left)) { answer(&body) }
-        end
+        catch(:paused) { on(@strand.into(number, index, left)) { answer(&body) } }
       end
 
       # When the block at the path began: now, the first time.

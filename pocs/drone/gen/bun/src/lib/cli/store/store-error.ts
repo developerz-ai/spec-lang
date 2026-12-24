@@ -3,6 +3,13 @@
 /**
  * Why a store could not take part in a rule. `contended` is the language's `Contended`; the rest exit 3. What follows
  * `unreadable: ` names the state that this app and the store do not both have; `run ` begins the one of a run that
- * another version of the program has to finish.
+ * another version of the program has to finish, and `format ` a later format than this program knows.
  */
-export type StoreError = "unreadable" | `unreadable: ${string}` | `run ${string}` | "unwritable" | "full" | "contended";
+export type StoreError =
+  | "unreadable"
+  | `unreadable: ${string}`
+  | `run ${string}`
+  | `format ${string}`
+  | "unwritable"
+  | "full"
+  | "contended";

@@ -173,6 +173,9 @@ struct Due {
 // fn kernel.next_every
 rt::Time next_every(rt::Time after, rt::Time d);
 
+// fn kernel.http_call_said
+rt::Text http_call_said(rt::Int key);
+
 // fn kernel.http_call_noted
 rt::Option<slg_program::kernel::Entry> http_call_noted(program::Machine& ctx, rt::Int key,
                                                        const rt::List<rt::Int>& path);

@@ -8,6 +8,7 @@
 #include "lib/cli/out.hpp"
 #include "lib/cli/waits/form.hpp"
 #include "rt/live.hpp"
+#include "rt/task.hpp"
 
 namespace lib::cli::waits {
 
@@ -70,8 +71,11 @@ void go_on(Held& held, rt::Time now, Room& room) {
 // Makes the call, then what it makes ready. One that takes a stop as its reply is undone by it, and nothing else is.
 void attempt(Held& held, Request& request, const std::function<void()>& then) {
   const std::size_t lines = held.lines.size();
+  auto* tasks = held.asking();
+  const auto calls = tasks == nullptr ? std::vector<rt::Outgoing>{} : tasks->outside.calls;
   const auto undone = [&](const std::string& code) {
     held.lines.resize(lines);
+    if (tasks != nullptr) tasks->outside.calls = calls;
     return request.stopped(code);
   };
   try {
@@ -86,18 +90,24 @@ void attempt(Held& held, Request& request, const std::function<void()>& then) {
   }
 }
 
-Left perform(Held& held, const std::vector<Request*>& requests) {
+Left perform(Held& held, const std::vector<Request*>& requests, Calls& calls) {
   const rt::Time now = now_of(held);
   auto* world = held.live();
+  auto* tasks = held.asking();
   const auto since = world == nullptr ? std::nullopt : rt::live::next(*world);
   Room room;
   go_on(held, now, room);
-  if (world != nullptr && room.left > 0) world->set_time(now);
+  if (world != nullptr && room.left > 0) {
+    world->set_time(now);
+    if (tasks != nullptr) calls.arrive(*tasks);
+    go_on(held, now, room);
+  }
   for (Request* request : requests) {
     if (room.left == 0) break;
     --room.left;
     attempt(held, *request, [&] { go_on(held, now, room); });
   }
+  if (tasks != nullptr) calls.take(*tasks);
   Left left = left_of(held, now);
   left.fell = room.fell;
   left.since = since;
@@ -114,12 +124,16 @@ rt::Waiting* Held::live() {
   return app.waits.live ? &app.waits.live(machine) : nullptr;
 }
 
+rt::Tasks* Held::asking() {
+  return app.waits.asking ? &app.waits.asking(machine) : nullptr;
+}
+
 rt::Time Held::time() {
   const auto* world = live();
   return world == nullptr ? 0_s : world->now();
 }
 
-rt::Data Held::call(const rt::meta::Callable& callable, const std::vector<rt::Data>& values) {
+rt::Data Held::call(const rt::meta::Callable& callable, const rt::meta::Args& values) {
   auto* world = live();
   if (world == nullptr || !callable.rule) return callable.call(machine, values);
   return world->commit([&] { return callable.call(machine, values); });
@@ -127,7 +141,13 @@ rt::Data Held::call(const rt::meta::Callable& callable, const std::vector<rt::Da
 
 Left Turns::take(const std::vector<Request*>& requests, const Last& last) {
   Left left;
-  hold(true, [&](Held& held) { left = perform(held, requests); }, [&] { last(left); });
+  const auto before = calls_.before();
+  try {
+    hold(true, [&](Held& held) { left = perform(held, requests, calls_); }, [&] { last(left); });
+  } catch (...) {
+    calls_.go_back(before);
+    throw;
+  }
   return left;
 }
 
@@ -148,6 +168,7 @@ void Turns::look(Request& request) {
     if (!held.lines.empty()) return;
     if (auto* world = held.live()) {
       if (rt::live::is_busy(*world, now)) return;
+      if (const auto* tasks = held.asking(); tasks != nullptr && calls_.is_idle(*tasks)) return;
       world->set_time(now);
     }
     attempt(held, request, [] {});

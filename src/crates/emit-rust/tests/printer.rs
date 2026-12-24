@@ -825,13 +825,26 @@ fn what_is_printed_passes_the_linter() {
     let programs = programs.map(|(name, text)| (name, source("demo", text)));
     let programs = programs.each_ref().map(|(name, lir)| (*name, lir));
     let files = PRINTER.batch(&programs).unwrap_or_else(|ds| panic!("{ds:?}"));
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("emit-rust-linted");
+    passes_the_linter("emit-rust-linted", files);
+}
+
+/// Of such an app the printer writes one part and the runtime of `cli` another: nothing of either may be left over.
+#[test]
+fn an_app_in_which_something_waits_passes_the_linter() {
+    for (program, app) in [("app-calls", "CallsRust"), ("app-remind", "RemindRust")] {
+        let lir = lowered(&root().join("src/corpus").join(program)).unwrap_or_else(|why| panic!("{program}: {why}"));
+        passes_the_linter(app, PRINTER.app(&lir, app).unwrap_or_else(|ds| panic!("{ds:?}")));
+    }
+}
+
+fn passes_the_linter(name: &str, files: Vec<OutFile>) {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     write_workspace(&dir, files);
     let mut run = Command::new(env!("CARGO"));
     run.args(["clippy", "--quiet", "--offline", "--workspace", "--all-targets", "--", "-D", "warnings"]);
     let out = run.current_dir(&dir).env("CARGO_TARGET_DIR", dir.join("target")).output();
     let out = out.unwrap_or_else(|e| panic!("{e}"));
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(out.status.success(), "{name}: {}", String::from_utf8_lossy(&out.stderr));
 }
 
 #[test]

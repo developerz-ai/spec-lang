@@ -264,6 +264,9 @@ pub fn file(cx: &mut Cx<'_>) -> Option<String> {
         out.push(tasks(cx, &roles));
         out.extend(roles.k.runs.iter().map(|t| task(cx, t)));
         out.extend(kept(cx, roles.k));
+        if !cx.asks.is_empty() {
+            out.push(asks(cx, &roles));
+        }
         out.extend(gives(cx));
     }
     Some(out.join("\n\n"))
@@ -670,6 +673,40 @@ fn task(cx: &mut Cx<'_>, t: &TaskRuns) -> String {
     )
 }
 
+/// What the runs of an app that asks the outside are known by: the place of their task, and their number.
+fn asks(cx: &Cx<'_>, roles: &Roles<'_>) -> String {
+    let (mut run_of, mut key, mut sleep) = (Vec::new(), Vec::new(), Vec::new());
+    for (i, t) in roles.k.runs.iter().enumerate() {
+        let Some(asks) = t.asks else { continue };
+        let turn = pattern(cx, roles.turn, i + 1, &["number"]);
+        run_of.push(format!("{turn} => Some(rt::live::Run {{ task: {i}, number: *number }}),"));
+        let LTy::Map(ty, _) = &cx.lir.state(t.runs).ty else { return UNPRINTED.into() };
+        let own = if cx.copy(ty) { "r.key" } else { "r.key.clone()" };
+        let of = format!("m.{}.values().find(|r| r.number == run.number).map(|r| {own})", cx.state(t.runs));
+        let said = call_fn(cx, asks.said, "m", &["key"]);
+        let said = said.strip_suffix("(key)").map_or_else(|| format!("|key| {said}"), str::to_string);
+        key.push(format!("{i} => {of}.map({said}).transpose(),"));
+        if let Some(rule) = asks.sleep {
+            let call = call_rule(cx, rule, &["key", "until.into()"]);
+            sleep.push(format!("{i} => {{ let key = {of}; key.map_or(Ok(()), |key| {call}) }}"));
+        }
+    }
+    format!(
+        "impl rt::asks::Asks for Machine {{ fn calls(&self) -> &rt::live::Calls {{ &self.calls }}\n\n\
+         fn calls_mut(&mut self) -> &mut rt::live::Calls {{ &mut self.calls }}\n\n\
+         fn run_of(turn: &Self::Turn) -> Option<rt::live::Run> {{ match turn {{ {} _ => None, }} }}\n\n\
+         fn key(&mut self, run: rt::live::Run) -> R<Option<String>> {{ let m = self; match run.task {{ {} _ => Ok(None), }} }}\n\n\
+         fn sleep(&mut self, run: rt::live::Run, until: Option<Time>) -> R<()> {{ {} }} }}",
+        run_of.join(" "),
+        key.join(" "),
+        if sleep.is_empty() {
+            "let _ = (run, until); Ok(())".to_string()
+        } else {
+            format!("let m = self; match run.task {{ {} _ => Ok(()), }}", sleep.join(" "))
+        }
+    )
+}
+
 /// `Kept<T>` of the journal's entry, for each type that some site gives.
 fn kept(cx: &Cx<'_>, k: &Kernel) -> Vec<String> {
     let entry = LTy::Named(k.entry);
@@ -873,6 +910,20 @@ impl Fx<'_, '_> {
         Some(Code { pre, ..Self::performed(text) })
     }
 
+    /// A step that a library makes in this app: what it is asked as data, and how a check makes it.
+    fn asked(&mut self, site: u32, call: &Expr) -> Option<String> {
+        let ExprKind::Effect { handler, op, args, .. } = &call.kind else { return None };
+        let at = self.cx.asks.iter().position(|a| (a.handler, a.op) == (*handler, *op))?;
+        let fails = self.cx.asks[at].fails.as_ref().map_or("None".to_string(), |f| format!("Some({f:?})"));
+        // `expand` leaves nothing in them but locals and literals.
+        let data: Vec<String> = args
+            .iter()
+            .map(|a| format!("<{} as rt::data::AsData>::to_data(&{})", self.ty(&a.ty), self.expr(a).text))
+            .collect();
+        let make = self.branch(call);
+        Some(format!("rt::asks::ask(m, {site}, ({at}, {fails}), vec![{}], {make})?", data.join(", ")))
+    }
+
     /// A call of a task that has a run of its own. Its arguments are given again where the commit that starts it runs again;
     /// a default is evaluated there.
     fn call_run(&mut self, site: u32, task: RuleId, start: &Expr) -> Code {
@@ -900,7 +951,10 @@ impl Fx<'_, '_> {
     /// `Step`, `Await`, `Look`, `All`, `Race`.
     pub fn of_task(&mut self, e: &Expr) -> Code {
         Self::performed(match &e.kind {
-            ExprKind::Step { site, call } => format!("rt::task::step(m, {site}, {})?", self.branch(call)),
+            ExprKind::Step { site, call } => match self.asked(*site, call) {
+                Some(text) => text,
+                None => format!("rt::task::step(m, {site}, {})?", self.branch(call)),
+            },
             ExprKind::Await { site, task, start } => return self.call_run(*site, *task, start),
             ExprKind::Look { site, value } => format!("rt::task::look(m, {site}, {})?", self.branch(value)),
             ExprKind::All { site, branches } => {

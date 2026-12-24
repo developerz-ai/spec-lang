@@ -112,7 +112,7 @@ test a_state_that_is_the_record = {{
     // A -> A: a write of the field itself is a move also to where it stands; around it, only a difference is one.
     let edges = [(0, 1, "field"), (0, 1, "record"), (0, 1, "fill"), (0, 1, "all"), (0, 1, "state_field")];
     flow(&mut lir, &[&edges[..], &[(1, 2, "state_whole")]].concat(), &[]);
-    expand(&mut lir, Vec::new()).unwrap();
+    expand(&mut lir, Vec::new(), false).unwrap();
     assert_eq!(failures(&lir), [""; 0]);
     assert!(lir.kernel.is_none(), "nothing here waits");
 }
@@ -122,7 +122,7 @@ fn a_deadline_is_named_by_the_way_to_its_place() {
     let names = |src: &str| {
         let mut lir = lowered(&format!("{ROWS}{src}"));
         flow(&mut lir, &[], &[(0, 1, 5)]);
-        expand(&mut lir, Vec::new()).unwrap();
+        expand(&mut lir, Vec::new(), false).unwrap();
         let rules = &lir.kernel.as_ref().unwrap().falls;
         assert!(!rules.is_empty());
         lir.rules.iter().filter(|r| r.info.name.starts_with("Life")).map(|r| r.info.name.clone()).collect::<Vec<_>>()
@@ -139,7 +139,7 @@ fn what_no_side_has_a_meaning_for_is_refused() {
     let refused = |src: &str, deadlines: &[(u32, u32, i128)], word: &str| {
         let mut lir = lowered(&format!("{ROWS}{src}"));
         flow(&mut lir, &[], deadlines);
-        let ds = expand(&mut lir, Vec::new()).unwrap_err();
+        let ds = expand(&mut lir, Vec::new(), false).unwrap_err();
         assert!(ds.iter().all(|d| d.code == "E-UNSUPPORTED"), "{ds:?}");
         assert!(ds.iter().any(|d| d.message.contains(word)), "{ds:?}");
     };
@@ -162,7 +162,7 @@ fn a_task_that_stops_has_no_result() {
         let (mut lir, ticks) = vectors::unexpanded(&world("tasks", |s| s)).unwrap();
         let task = lir.rules.iter_mut().find(|r| r.info.name == task).unwrap();
         task.budget.within = Some(Within { limit: 5, per: None, over });
-        expand(&mut lir, ticks).map_err(|ds| ds.iter().map(|d| (d.code, d.message.clone())).collect::<Vec<_>>())
+        expand(&mut lir, ticks, false).map_err(|ds| ds.iter().map(|d| (d.code, d.message.clone())).collect::<Vec<_>>())
     };
     assert!(budget("goes_on", Over::Stop).is_ok());
     let refused = budget("walk", Over::Stop).unwrap_err();
@@ -274,7 +274,7 @@ fn a_move_that_the_guard_does_not_speak_for_is_asked_at_its_write() {
         let field = PlaceStep::Field { ty: lir.flows[0].records[0], index: lir.flows[0].field };
         let asked = Asked { state: StateId(0), path: vec![field], from: vec![0] };
         lir.rules.iter_mut().find(|r| r.info.name == "go").unwrap().asked.extend(guarded.then_some(asked));
-        let ends = expand(&mut lir, Vec::new());
+        let ends = expand(&mut lir, Vec::new(), false);
         ends.map(|()| lir.fns.iter().any(|f| f.info.name.ends_with("_forbids"))).map_err(|ds| {
             assert!(ds.len() == 1 && ds[0].code == "E-UNSUPPORTED" && ds[0].message.contains("`by`"), "{ds:?}");
         })
@@ -296,7 +296,7 @@ fn a_move_that_the_guard_does_not_speak_for_is_asked_at_its_write() {
 fn a_program_with_none_of_the_forms_is_left_as_it_is() {
     let mut lir = lowered("state n: Int = 0;\nrule add(k: Int) = { n = n + k; }\ntest t = { add(2); n -> 2; }");
     let before = text::program(&lir);
-    expand(&mut lir, Vec::new()).unwrap();
+    expand(&mut lir, Vec::new(), false).unwrap();
     assert_eq!(text::program(&lir), before);
 }
 
@@ -313,7 +313,7 @@ fn what_is_added_has_names_of_its_own() {
         let json = Json::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
         let (mut lir, ticks) = vectors::unexpanded(&json).unwrap();
         let states = lir.states.len();
-        expand(&mut lir, ticks).unwrap();
+        expand(&mut lir, ticks, false).unwrap();
         kernels += usize::from(lir.kernel.is_some());
         assert!(lir.states[states..].iter().all(|s| s.role == StateRole::Kernel), "{path:?}");
         assert_eq!(given_twice(&lir), [""; 0], "{path:?}");
@@ -326,7 +326,7 @@ fn what_is_added_has_names_of_its_own() {
     flow(&mut lir, &[], &[(1, 2, 5)]);
     lir.flows[1].info.name = "life".into();
     lir.flows[1].info.qualified = "m.life".into();
-    expand(&mut lir, Vec::new()).unwrap();
+    expand(&mut lir, Vec::new(), false).unwrap();
     assert_eq!(given_twice(&lir), [""; 0]);
 }
 

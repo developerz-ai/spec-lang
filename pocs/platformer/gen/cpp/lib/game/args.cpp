@@ -34,9 +34,8 @@ const std::vector<rt::meta::Param>& start_params(const rt::meta::App& app) {
   return start == nullptr ? none : start->params;
 }
 
-// What a `start` parameter is when its flag is not given: its default, else the first of 1 and 0 its type admits.
-std::optional<rt::Data> start_default(const rt::meta::Param& p) {
-  if (p.fallback) return p.fallback;
+// What a `start` parameter without a default is when its flag is not given: the first of 1 and 0 its type admits.
+std::optional<rt::Data> first_of(const rt::meta::Param& p) {
   for (const char* text : {"1", "0"}) {
     if (auto value = lib::cli::parse_value((*p.type)(), text)) return value;
   }
@@ -85,7 +84,7 @@ Parsed parse(const rt::meta::App& app, const std::vector<std::string_view>& args
   if (spec == kCommands.end()) return Usage{"unknown command " + quoted(args[0])};
 
   const auto& params = start_params(app);
-  std::vector<std::optional<rt::Data>> start(params.size());
+  rt::meta::Args start(params.size());
   Invocation invocation{spec->command, {}, std::nullopt, std::nullopt};
   std::vector<std::string> seen;
   for (std::size_t i = 1; i < args.size(); ++i) {
@@ -114,10 +113,10 @@ Parsed parse(const rt::meta::App& app, const std::vector<std::string_view>& args
     }
   }
   for (std::size_t i = 0; i < params.size(); ++i) {
-    if (!start[i]) start[i] = start_default(params[i]);
-    if (!start[i]) return Usage{"missing --" + params[i].name};
-    invocation.start.push_back(std::move(*start[i]));
+    if (!start[i] && !params[i].has_default) start[i] = first_of(params[i]);
+    if (!start[i] && !params[i].has_default) return Usage{"missing --" + params[i].name};
   }
+  invocation.start = std::move(start);
   return invocation;
 }
 

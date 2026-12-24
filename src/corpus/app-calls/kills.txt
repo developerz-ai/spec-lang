@@ -1,0 +1,11 @@
+# What is drawn from while the app is killed again and again (scripts/corpus/README.md: an app that is killed). Its calls
+# to the outside take real time and no time of its clock, so a kill meets some of them out; what a run then does must not
+# depend on when its replies came.
+rounds 40
+due ^\d+: 
+outside SLOW_LOG
+attempts calls.one_refuses 2
+call ["ask","gather","20"] ask(Gather, ms: 20)
+call ["ask","gather","5"] ask(Gather, ms: 5)
+call ["ask","onerefuses","20"] ask(OneRefuses, ms: 20)
+ask ["list"] list()

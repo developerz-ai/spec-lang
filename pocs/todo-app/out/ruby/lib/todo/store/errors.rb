@@ -18,6 +18,11 @@ module Todo
       REASON = "unreadable"
     end
 
+    # A later spec-lang wrote it; `why` says which format it has and what to do.
+    class LaterFormat < Failure
+      REASON = nil
+    end
+
     class Unwritable < Failure
       REASON = "unwritable"
     end

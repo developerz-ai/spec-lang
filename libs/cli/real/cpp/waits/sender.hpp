@@ -4,6 +4,7 @@
 #ifndef LIB_CLI_WAITS_SENDER_HPP
 #define LIB_CLI_WAITS_SENDER_HPP
 
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -14,10 +15,13 @@ namespace lib::cli::waits {
 
 class Sender {
  public:
-  explicit Sender(const App& app, std::chrono::milliseconds patience = kPatience) : app_(app), turns_(app, patience) {}
+  // The bell rings at each reply from the outside.
+  Sender(const App& app, const Bell& bell, std::chrono::milliseconds patience = kPatience)
+      : app_(app), turns_(app, bell, patience) {}
 
-  // Takes the place, `<path>.out.lock`, for as long as the process lives.
-  void stay();
+  // Takes the place, `<path>.out.lock`, for as long as the process lives. Whoever is told to end while it waits for the
+  // place goes without it.
+  void stay(const std::function<bool()>& is_told);
   // A turn of the app; it is the sender after it when there is something to send and nobody else is.
   Left turn(const std::vector<Request*>& requests);
   // Sends what the last turn left, and what others left meanwhile, unless another process does.

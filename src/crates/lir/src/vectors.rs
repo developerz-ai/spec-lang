@@ -20,7 +20,7 @@ use std::collections::BTreeSet;
 /// The program of a file, expanded. The error names what this reader does not know.
 pub fn world(json: &Json) -> Result<Lir, String> {
     let (mut lir, ticks) = unexpanded(json)?;
-    expand(&mut lir, ticks).map_err(|d| format!("{d:?}"))?;
+    expand(&mut lir, ticks, false).map_err(|d| format!("{d:?}"))?;
     Ok(lir)
 }
 

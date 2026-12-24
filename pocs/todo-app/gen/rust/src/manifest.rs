@@ -5,7 +5,7 @@ use crate::machine::Machine;
 use crate::machine::World;
 use crate::rt::data::{AsData, Data, Shape, Ty};
 use crate::rt::app::{
-    App, AppParam, Decl, Note, NoteArg, NoteValue, Param, Read, Rule, State,
+    App, AppParam, Decl, Hidden, Note, NoteArg, NoteValue, Param, Read, Rule, State,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -436,6 +436,7 @@ pub static APP: App<Machine> = App {
             ty: &TY_TASK_NO,
         },
     ],
+    hidden: Hidden { world: false, calls: &[] },
     reads: &[
         Read {
             library: "cli",

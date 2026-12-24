@@ -109,6 +109,11 @@ pub fn next_every(after: Time, d: Time) -> R<Time> {
     )
 }
 
+/// Fn `kernel.http_call_said`, made for what waits, falls due or is under way.
+pub fn http_call_said(key: Int) -> R<String> {
+    Ok(format!("#{}", key.show()))
+}
+
 /// Fn `kernel.http_call_noted`, made for what waits, falls due or is under way.
 pub fn http_call_noted(m: &mut Machine, key: Int, path: &[Int]) -> R<Opt<Entry>> {
     Ok(

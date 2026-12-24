@@ -7,7 +7,9 @@
 #include <vector>
 
 #include "lib/cli/codec.hpp"
+#include "lib/cli/journal.hpp"
 #include "lib/cli/json.hpp"
+#include "rt/task.hpp"
 #include "rt/text.hpp"
 
 namespace lib::cli::waits {
@@ -39,11 +41,6 @@ const Type& begun_type() {
   return type;
 }
 
-// A run of another version of the program lives.
-struct OtherVersion {
-  std::string why;
-};
-
 // The field of a record.
 const Data& field(const Type& type, const Data& record, std::string_view name) {
   const auto found = std::ranges::find(type.fields, name, &rt::meta::Field::name);
@@ -58,6 +55,15 @@ std::size_t place_of(const rt::meta::Waits& waits, std::string_view key) {
   return static_cast<std::size_t>(found - waits.states.begin());
 }
 
+// The task and the number of a run.
+const Type& run_type() {
+  return begun_type();
+}
+const Type& maker_type() {
+  static const Type type{.kind = Kind::Option, .args = {&int_type}};
+  return type;
+}
+
 // The first run of a task that lives, and the hash of what a pass over it evaluates by itself.
 struct Living {
   std::string task;
@@ -66,20 +72,25 @@ struct Living {
   friend bool operator==(const Living&, const Living&) = default;
 };
 
+// The numbers of the runs of a task that live.
+std::vector<rt::Int> lives(const rt::meta::Waits& waits, const rt::meta::Task& task, const Data& kernel) {
+  const std::size_t at = place_of(waits, task.runs);
+  const Type& run = (*(*waits.states.at(at).type)().args.at(1))();
+  const Type& end = type_of(run, "end");
+  std::vector<rt::Int> all;
+  for (const auto& [key, record] : kernel.values().at(at).entries()) {
+    if (end.variants.at(field(run, record, "end").variant()).name != "Live") continue;
+    all.push_back(field(run, record, "number").integer());
+  }
+  return all;
+}
+
 // By task, in the order of the program: only a run that lives needs the body it began with.
 std::vector<Living> living(const rt::meta::Waits& waits, const Data& kernel) {
   std::vector<Living> all;
   for (const auto& task : waits.tasks) {
-    const std::size_t at = place_of(waits, task.runs);
-    const Type& run = (*(*waits.states.at(at).type)().args.at(1))();
-    const Type& end = type_of(run, "end");
-    std::optional<rt::Int> first;
-    for (const auto& [key, record] : kernel.values().at(at).entries()) {
-      if (end.variants.at(field(run, record, "end").variant()).name != "Live") continue;
-      const rt::Int number = field(run, record, "number").integer();
-      first = first ? std::min(*first, number) : number;
-    }
-    if (first) all.push_back({task.qualified, task.body, *first});
+    const auto numbers = lives(waits, task, kernel);
+    if (!numbers.empty()) all.push_back({task.qualified, task.body, *std::ranges::min_element(numbers)});
   }
   return all;
 }
@@ -94,6 +105,54 @@ std::vector<Living> begun(const Json* code) {
     all.push_back({task, run.items().at(0).text(), run.items().at(1).integer()});
   }
   return all;
+}
+
+// `{"run":["parcels.bring",4],"step":[1],"call":"http.call","args":{"url":"/"},"by":null}`.
+void write_call(std::string& out, const rt::meta::Waits& waits, const rt::Outgoing& call) {
+  const auto& ask = *std::ranges::find(waits.asks, call.name, &rt::meta::Ask::name);
+  const auto& task = *std::ranges::find(waits.tasks, call.run.task, &rt::meta::Task::number);
+  out += "{\"run\":";
+  encode(out, run_type(), Data::items({Data{task.qualified}, Data{call.run.number}}));
+  out += ",\"step\":";
+  encode(out, step_type(), rt::to_data(call.step));
+  out += ",\"call\":";
+  quote(out, call.name);
+  out += ",\"args\":{";
+  const auto args = ask.data_of(call.args);
+  for (std::size_t i = 0; i < args.size(); ++i) {
+    if (i > 0) out.push_back(',');
+    quote(out, ask.params[i].name);
+    out.push_back(':');
+    encode(out, (*ask.params[i].type)(), args[i]);
+  }
+  out += "},\"by\":";
+  encode(out, maker_type(), call.by ? Data::some(Data{*call.by}) : Data::none());
+  out.push_back('}');
+}
+
+const Json& part(const Json& object, std::string_view key) {
+  const Json* found = object.get(key);
+  if (found == nullptr) throw Unfit{};
+  return *found;
+}
+
+rt::Outgoing read_call(const rt::meta::Waits& waits, const Json& json) {
+  if (json.kind != Json::Kind::Object || json.entries.size() != 5) throw Unfit{};
+  const Data run = decode(run_type(), part(json, "run"));
+  const auto task = std::ranges::find(waits.tasks, run.items().at(0).text(), &rt::meta::Task::qualified);
+  const std::string name = decode(text_type(), part(json, "call")).text();
+  const auto ask = std::ranges::find(waits.asks, name, &rt::meta::Ask::name);
+  const Json& given = part(json, "args");
+  if (task == waits.tasks.end() || ask == waits.asks.end() || given.kind != Json::Kind::Object) throw Unfit{};
+  if (given.entries.size() != ask->params.size()) throw Unfit{};
+  std::vector<Data> args;
+  for (const auto& param : ask->params) args.push_back(decode((*param.type)(), part(given, param.name)));
+  const Data by = decode(maker_type(), part(json, "by"));
+  return {{task->number, run.items().at(1).integer()},
+          rt::from<rt::List<rt::Int>>(decode(step_type(), part(json, "step"))),
+          name,
+          ask->args_of(args),
+          by.is_none() ? std::nullopt : std::optional{by.some().integer()}};
 }
 
 std::string write(const App& app, Held& held, const std::vector<std::size_t>& which) {
@@ -112,6 +171,16 @@ std::string write(const App& app, Held& held, const std::vector<std::size_t>& wh
       encode(out, begun_type(), Data::items({Data{run.body}, Data{run.number}}));
     }
     out += "},";
+  }
+  if (app.waits.asking) {
+    out += "\"calls\":[";
+    bool is_first = true;
+    for (const auto& call : app.waits.asking(held.machine).outside.calls) {
+      if (!is_first) out.push_back(',');
+      is_first = false;
+      write_call(out, app.waits, call);
+    }
+    out += "],";
   }
   out += "\"lines\":";
   encode(out, lines_type(), Data::items({held.lines.begin(), held.lines.end()}));
@@ -139,6 +208,7 @@ void read(const App& app, Held& held, const Json& json) {
   if (said == nullptr) throw Unfit{};
   std::vector<std::string_view> own{"lines"};
   if (!app.waits.tasks.empty()) own.emplace_back("code");
+  if (app.waits.asking) own.emplace_back("calls");
   expect_states(app.manifest.states, json, {"version", "kernel"});
   expect_states(app.waits.states, *kernel, own);
   const Data states = decode_states(app.manifest.states, json);
@@ -153,6 +223,16 @@ void read(const App& app, Held& held, const Json& json) {
   if (!app.manifest.lawful(held.machine)) throw Unfit{};
   const Data kept = decode(lines_type(), *said);
   for (const Data& line : kept.items()) held.lines.push_back(line.text());
+  if (app.waits.asking) {
+    const Json& calls = part(*kernel, "calls");
+    if (calls.kind != Json::Kind::Array) throw Unfit{};
+    auto& out = app.waits.asking(held.machine).outside.calls;
+    for (const Json& call : calls.items) {
+      out.push_back(read_call(app.waits, call));
+      const auto& of = *std::ranges::find(app.waits.tasks, out.back().run.task, &rt::meta::Task::number);
+      if (!std::ranges::contains(lives(app.waits, of, waiting), out.back().run.number)) throw Unfit{};
+    }
+  }
   held.begins = false;
 }
 

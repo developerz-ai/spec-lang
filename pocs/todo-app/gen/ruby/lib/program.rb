@@ -26,6 +26,7 @@ PROGRAM = Spec::Program.new do |p|
     ],
     ->(a) { Todo::Board.add(a[0], **Spec.given(priority: a[1], tags: a[2])) },
     triggers: [p.note("cli", "cli", command: "add")],
+    result: -> { Spec::Type::INT },
     why: "a number is never reused, so an old note that says 'task 3' never names a new task",
     writes: %w[todo.board.tasks todo.board.next_no]
   )
@@ -76,6 +77,7 @@ PROGRAM = Spec::Program.new do |p|
     [],
     ->(_a) { Todo::Board.clear },
     triggers: [p.note("cli", "cli", command: "clear")],
+    result: -> { Spec::Type::INT },
     why: "finished work leaves the list in one step",
     writes: %w[todo.board.tasks]
   )

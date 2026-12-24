@@ -20,6 +20,9 @@ module Todo
       # two has.
       class OtherStates < Malformed; end
 
+      # The store of a later spec-lang. The message says what to do.
+      class LaterFormat < Malformed; end
+
       VERSION = 1
       MAX_NEXT_NO = 2**53
       STATES = %w[next_no tasks].freeze
@@ -69,7 +72,12 @@ module Todo
       end
 
       def self.states(json)
-        malformed("version") unless json.is_a?(Hash) && json["version"] == VERSION
+        version = json["version"] if json.is_a?(Hash)
+        malformed("version") unless version.is_a?(Integer) && version.between?(VERSION, MAX_NEXT_NO)
+        if version > VERSION
+          raise LaterFormat, "format #{version}, and this program knows #{VERSION}: build it with a later spec-lang"
+        end
+
         unknown = (json.keys - ["version", *STATES]).first
         raise OtherStates, "unknown state #{quoted(unknown)}" if unknown
 

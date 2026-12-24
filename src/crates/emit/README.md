@@ -60,6 +60,7 @@ A library's runtime is `real/<lang>/` in the library's directory, and has a `run
 | `words` | those of them whose other parameters stand behind the path in words, `http.get` |
 | `callers` | the triggers of a `fn` that is given a key and says whose it is, `http.bearer` |
 | `keeps` | the app note without which nothing is kept between two runs, `store` |
+| `serves` | a handler of the library whose operations of kind `task` this runtime makes in an app, `http` ([how](../../../libs/cli/real/README.md#a-library-that-calls-the-outside)); may repeat |
 
 An app without a shape is run by the library with an `executable` that no other such library `requires`: `http`, which builds on `cli`.
 
@@ -70,7 +71,7 @@ A line that starts with `#` is a comment. Any other key is `E-UNSUPPORTED`. So a
 With `paths` (`paths.rs`) it refuses a second declaration at one path and method, one path with two names for a part, a parameter in a path or behind it that is no word, a `by` that a path has or that no caller says, and a `fn` that the app names and nothing asks for.
 
 ### The app as data
-`AppModel::of` has `waits` for an app in which something waits, falls due, reads the clock, takes from chance or keeps a reply: the kernel's states, which a store keeps beside the app's, `falls`, whether the app can stay, and for each task the hash of what a pass evaluates by itself ([what waits](../../../libs/cli/real/README.md#what-waits)). It refuses a task that a command calls, one that waits for the run of another, and a timer that the app does not name.
+`AppModel::of` has `waits` for an app in which something waits, falls due, reads the clock, takes from chance or keeps a reply: the kernel's states, which a store keeps beside the app's, `falls`, whether the app can stay, and for each task the hash of what a pass evaluates by itself ([what waits](../../../libs/cli/real/README.md#what-waits)). `asks` are the operations that its tasks ask of the outside, each made by a runtime that `serves` its handler, and `journal` says by which types a store reads what the steps of a run gave. It refuses a task that a command calls, one that waits for the run of another, and a timer that the app does not name.
 
 `AppModel` holds only plain data: no event and no trace. A rule the app names, or one with a trigger, must take and give plain data, and so must every state: otherwise `E-UNSUPPORTED` at the declaration. A rule that only other rules call is left out instead.
 

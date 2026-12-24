@@ -565,6 +565,7 @@ fn kernel(k: &Kernel) -> Object {
             .set_opt("facts", t.facts.map(|f| f.0))
             .set_opt("called", t.called.map(|c| Object::new().set("waits", c.waits.0).set("ended", c.ended.0)))
             .set_opt("hold", t.hold.map(|h| h.0))
+            .set("asks", t.asks.map(|a| Object::new().set("said", a.said.0).set("sleep", a.sleep.map(|r| r.0))))
     };
     let since = |s: &Since| Object::new().set("state", s.state.0).set("since", s.since.0).set("stays", s.stays.0);
     Object::new()

@@ -4,7 +4,9 @@ use crate::rt::{self, Int, Opt, R};
 use crate::machine::Machine;
 use crate::machine::World;
 use crate::rt::data::{AsData, Data, Shape, Ty};
-use crate::rt::app::{App, AppParam, Decl, Note, NoteArg, NoteValue, Param, Read, Rule};
+use crate::rt::app::{
+    App, AppParam, Decl, Hidden, Note, NoteArg, NoteValue, Param, Read, Rule,
+};
 
 fn call_fly_0(m: &mut Machine, args: &[Option<&Data>]) -> R<Data> {
     let a0 = rt::app::arg::<String>(args, 0, "points")?;
@@ -87,6 +89,7 @@ pub static APP: App<Machine> = App {
     fns: &[],
     externs: &[],
     states: &[],
+    hidden: Hidden { world: false, calls: &[] },
     reads: &[
         Read {
             library: "cli",

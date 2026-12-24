@@ -7,7 +7,7 @@ use crate::file::HEADER;
 use crate::gen_::{Fx, Gen, R};
 use crate::names;
 use crate::schedule;
-use spec_lang_emit::model::stored;
+use spec_lang_emit::model::{Hidden, declared, stored};
 use spec_lang_ir::{PretendId, RuleId, StateId};
 use spec_lang_lir::manifest::{Named, Note, NoteArg, NoteValue};
 use spec_lang_lir::pending::UNPRINTED;
@@ -44,8 +44,12 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
     for (i, r) in lir.rules.iter().enumerate().filter(|(_, r)| !r.is_generic()) {
         let mut args = callable(&mut fx, &r.info, &r.params)?;
         args.extend(triggers(&r.triggers));
-        // How a trace shows the reply, where the value does not say it.
-        args.extend(fx.shown_as(&r.result).map(|t| format!("result: {}", thunk(&t))));
+        let result = match declared(&r.result) {
+            Some(DTy::Unit) => None,
+            Some(d) => Some(fx.dty(&d)?),
+            None => fx.shown_as(&r.result),
+        };
+        args.extend(result.map(|t| format!("result: {}", thunk(&t))));
         args.extend(why(&r.info));
         let writes: Vec<String> =
             g.facts.rules[i].writes.iter().map(|s| lir.state(*s).info.qualified.clone()).collect();
@@ -300,6 +304,14 @@ fn pretend(g: &Gen<'_>, id: PretendId) -> R<String> {
     Ok(code::call("p.pretend", &args).s)
 }
 
+/// `hidden: p.hidden({ "bank.open" => %w[who] }, world: true)`, where something has a label.
+fn hidden(h: &Hidden) -> Option<String> {
+    let calls: Vec<String> =
+        h.calls.iter().map(|(rule, of)| format!("{} => {}", code::string(rule), code::words(of))).collect();
+    let args = [code::list("", "{", &calls, "}"), format!("world: {}", h.world)];
+    (!h.is_empty()).then(|| format!("hidden: {}", code::call("p.hidden", &args).s))
+}
+
 /// One app's manifest.
 fn app(g: &Gen<'_>, a: &Manifest) -> String {
     let lir = g.lir;
@@ -319,7 +331,7 @@ fn app(g: &Gen<'_>, a: &Manifest) -> String {
         .map(|(s, key)| format!("{} => {}", code::string(&lir.state(*s).info.qualified), code::string(key)))
         .collect();
     let opt = |v: &Option<String>| v.as_ref().map_or("nil".to_string(), |s| code::string(s));
-    let args = vec![
+    let mut args = vec![
         code::string(&a.name),
         format!("qualified: {}", code::string(&a.qualified)),
         format!("target: {}", opt(&a.target)),
@@ -332,6 +344,7 @@ fn app(g: &Gen<'_>, a: &Manifest) -> String {
         ),
         format!("stored: {}", code::list("", "{", &states, "}")),
     ];
+    args.extend(hidden(&Hidden::of(lir, &g.facts, a)));
     code::call("p.app", &args).s
 }
 

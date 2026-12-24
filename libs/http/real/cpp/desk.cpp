@@ -82,7 +82,7 @@ rt::Data Asking::caller(Held& held, const Type& type) {
   if (!key_) throw Refused{unknown(routes_.callers)};
   rt::Data whose = rt::Data::none();
   try {
-    whose = held.call(*key_->first->who, {rt::Data{key_->second}});
+    whose = held.call(*key_->first->who, rt::meta::Args{rt::Data{key_->second}});
   } catch (const rt::Failure&) {
     // Then it is nobody's.
     throw Refused{unknown(routes_.callers)};

@@ -26,7 +26,7 @@ fn states<'l>(cx: &Cx<'l>, is: impl Fn(StateRole) -> bool) -> Vec<(String, &'l S
 }
 
 /// The states a program can see.
-fn seen<'l>(cx: &Cx<'l>) -> Vec<(String, &'l State)> {
+pub fn seen<'l>(cx: &Cx<'l>) -> Vec<(String, &'l State)> {
     states(cx, |role| role != StateRole::Kernel)
 }
 
@@ -113,6 +113,9 @@ fn more_fields(cx: &Cx<'_>) -> Vec<(&'static str, &'static str, String)> {
         out.push(("pub between", "rt::world::Between<Machine>", default()));
         if cx.lir.rules.iter().any(|r| r.kind == RuleKind::Task) {
             out.push(("pub strand", "Option<rt::task::Strand<Machine>>", "None".into()));
+        }
+        if !cx.asks.is_empty() {
+            out.push(("pub calls", "rt::live::Calls", default()));
         }
     }
     out

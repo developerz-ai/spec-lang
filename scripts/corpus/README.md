@@ -44,6 +44,8 @@ Checks never meet what a library's runtime does for an app: its arguments, its s
 | `> text` · `! text` | the call's next line on standard output, on standard error; none means that nothing is written there |
 | `~ E-CLAIM` | the call's one line on standard error is `error: E-CLAIM: ` and a message, which each language words for itself |
 | `? 3` | the call's exit code; 0 where the line is missing |
+| `^ calls ask slow.say` | the call is killed as soon as the file `calls` of the case's directory has a line that begins with `ask slow.say`; its exit code is 137 then |
+| `+ {"rule":..}` | the next line that the call adds to the log which `& BOOK_SHELF_LOG=<path>` names |
 | `& NAME=value` | sets a variable for every call after it in the case |
 | `@ 1766448000000` | sets the app's clock, `<BIN>_CLOCK`, for every call after it: milliseconds since 1970 |
 | `< text` | writes the store: the text and a line feed |
@@ -54,13 +56,17 @@ These are the lines of the [parity suite](../../pocs/todo-app/parity/README.md) 
 
 ## An app that is killed
 
-`kills.txt` beside a `runs.txt` says that nothing is lost when the app is killed (`kills.ts`). The app has a clock that the judge moves. In each round the clock goes on, `serve` begins, dies at a drawn moment or lives on, and one of the calls is made, two of five with a `SIGKILL` after a drawn time, or two calls at once. In some the clock is set back first, by up to six seconds, a question is asked, and it is put right again. Of a call that was killed the app is asked whether it was done: what it answers must be the engine's world with that call or the one without. Of two at once it must be the world with either first. At the end `serve` alone must do and say all that is due, and end with 0 when it is asked to.
+`kills.txt` beside a `runs.txt` says that nothing is lost when the app is killed (`kills.ts`). The app has a clock that the judge moves. In each round the clock goes on, `serve` begins, dies at a drawn moment or lives on, and one of the calls is made, two of five with a `SIGKILL` after a drawn time, or two calls at once. In some the clock is set back first, by up to six seconds, a question is asked, and it is put right again. Of a call that was killed the app is asked whether it was done: what it answers must be the engine's world with that call or the one without, and it is asked again for up to ten seconds, since a call to the outside that was out is made again by another process and takes its time. Of two at once it must be the world with either first. At the end `serve` alone must do and say all that is due, and end with 0 when it is asked to. It is asked once it has its place, `<store>.out.lock`: before that it still starts, and a signal ends it as it ends any process. The apps of all languages on one store (`--target mixed`) are asked for one thing more: a `serve` that waits for the place of another ends with 0 too.
 
 | Line | Means |
 |---|---|
 | `rounds 40` | how many calls are drawn |
 | `due ^\d+: ` | a pattern of the lines that something due says, and no answer to a call has; without it none is said |
-| `call ["add","tea","2"] add("tea", seconds: 2)` | one that can be drawn, as a shell has it and as a test says it. The first is never refused; what it makes wait is due within a minute |
+| `outside SLOW_LOG` | a variable: it names the file in which a library writes `ask <operation> <key>` for each call to the outside that it makes. None may be there twice but for a kill in between |
+| `serve ["serve","--port","0"]` | how the app is called to stay, where that is not `["serve"]` |
+| `attempts calls.one_refuses 2` | a task whose runs make so many attempts: each may ask its calls again, under the same keys |
+| `call ["add","tea","2"] add("tea", seconds: 2)` | one that can be drawn, as a shell has it and as a test says it. The first line of all is such a one and is never refused; what it makes wait is due within a minute |
+| `request ["POST","/items","{\"ms\":5}"] ask(ms: 5)` | one that can be drawn, as a request to the server: its method, its path and its body. It is killed with the server |
 | `ask ["list"] list()` | one that only reads; together they show the states |
 
 The engine's world is `spec-lang run <program> '<the statements>'`. Every line of `due` that it has must be in the output, in the engine's order; after a kill the app may go back to one it has said, once for each kill. What is drawn follows from a seed, which a failure names with the statements so far; which moment of the app a kill meets does not.
@@ -71,7 +77,7 @@ The engine's world is `spec-lang run <program> '<the statements>'`. Every line o
 
 Then no moment is left to chance (`every-kill.ts`). The first call is made, a minute passes and it is made again, which does what fell due, answers and says lines. `strace` ends the app in that call as it comes to its first system call that writes, renames, flushes or locks; the others then go on, and the store and the lines must be as the engine says, with the call or without it. The same from the same store at its second, and so on until the call ends by itself. Each language is the one that is killed in turn.
 
-At last each app answers a question while somebody else holds the store's lock shared, as a rule that only reads does: readers do not wait for each other.
+At last each app answers a question while somebody else holds the store's lock shared, as a rule that only reads does: readers do not wait for each other. And a server that is asked to end while its calls to the outside are out ends with 0 when they are answered, and the next asks none of them again.
 
 ## The digest
 

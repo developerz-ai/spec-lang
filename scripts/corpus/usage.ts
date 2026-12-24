@@ -1,5 +1,6 @@
-// What a process and everything it started have used of the processor, while they run: Bun says it only at their end.
-import { readdirSync, readFileSync } from "node:fs";
+// What the system says of processes that run: what one and everything it started have used of the processor, which Bun says
+// only at their end, and which files it has open.
+import { readdirSync, readFileSync, readlinkSync } from "node:fs";
 
 /** Linux counts processor time in hundredths of a second for whoever reads it, on every machine. */
 const TICKS = 100;
@@ -33,4 +34,16 @@ export function secondsByGroup(): Map<number, number> | undefined {
     }
   }
   return used.size === 0 ? undefined : used;
+}
+
+/** Whether the process has the file open. */
+export function hasOpen(pid: number, path: string): boolean {
+  const open = `/proc/${pid}/fd`;
+  try {
+    return readdirSync(open).some((fd) => readlinkSync(`${open}/${fd}`) === path);
+  } catch (e) {
+    // It ended, or closed one of them, since the directory was read.
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw e;
+  }
 }

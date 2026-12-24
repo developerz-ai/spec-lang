@@ -76,6 +76,8 @@ pub struct ModuleFile {
 #[derive(Debug)]
 pub struct Plan<'l> {
     pub lir: &'l Lir,
+    /// Whether an app is printed: its libraries make the calls to the outside, which a test answers at once.
+    pub is_app: bool,
     pub facts: Facts,
     pub worlds: Worlds,
     modules: Vec<ModuleFile>,
@@ -104,11 +106,12 @@ pub struct Plan<'l> {
 }
 
 impl<'l> Plan<'l> {
-    pub fn new(lir: &'l Lir) -> Self {
+    pub fn new(lir: &'l Lir, is_app: bool) -> Self {
         let mut members = WORLD_MEMBERS.to_vec();
         members.extend(lir.kernel.is_some().then_some("engine"));
         let mut plan = Plan {
             lir,
+            is_app,
             facts: Facts::of(lir),
             worlds: Worlds::of(lir),
             modules: Vec::new(),

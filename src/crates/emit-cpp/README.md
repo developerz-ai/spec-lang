@@ -138,6 +138,7 @@ A hundred lambdas with blocks inside each other, and a hundred matches, print in
 |---|---|---|
 | What the evaluation budget counts | `while` turns and calls of functions that can reach themselves, not every node; in an app turns have no end | `runtime/include/rt/budget.hpp` |
 | A rule that stops (`E-CLAIM`, `E-RUNTIME`) in a built app | `error: <code>: <message>`, exit 1 | `libs/cli/real/cpp/run.cpp`, `libs/game/real/cpp/app.cpp` |
+| A call to the outside by a task | `<module>::call` of the library that `serves` the handler, on a thread of its own | `libs/cli/real/cpp/waits/calls.cpp` |
 | A number argument past 128 bits | not a value of its type (a usage error) | `libs/cli/real/cpp/args.cpp`, `parse_int` |
 | `start`'s parameter when its flag is absent and it has no default | the first of 1 and 0 its type admits | `libs/game/real/cpp/args.cpp`, `start_default` |
 | Which files a `DrawModelEx` model loads | one per variant of the model's sum, named by the program's public fn from that sum to Text | `libs/raylib/real/cpp/binding.cpp`, `model_names` |

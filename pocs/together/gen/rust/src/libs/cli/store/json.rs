@@ -1,6 +1,7 @@
 //! The store's bytes: strict JSON read into a tree, then into plain data by the states' declared types; and the
 //! canonical writer. What each type is written as says `libs/cli/real/README.md`, for every language.
 
+use super::journal;
 use crate::rt::Int;
 use crate::rt::data::{Data, Shape, Ty};
 use std::collections::HashSet;
@@ -340,6 +341,9 @@ fn value(v: &Json, ty: &'static Ty, from: &Reading) -> Result<Data, Unfit> {
             let (n, fields) = of.ok_or_else(no)?;
             Data::Variant(n, record(fields, inner, &from.under(name))?)
         }
+        (Shape::Journal(of), Json::Array(xs)) => {
+            Data::Map(xs.iter().map(|x| journal::decode(x, of)).collect::<Option<_>>().ok_or_else(no)?)
+        }
         _ => return Err(no()),
     })
 }
@@ -471,6 +475,9 @@ fn write(out: &mut String, d: &Data, ty: &'static Ty, limit: Int) -> Result<(), 
                 })?;
             }
         }
+        (Shape::Journal(of), Data::Map(entries)) => {
+            array(out, entries.iter(), |out, (step, entry)| journal::encode(out, step, entry, of))?;
+        }
         (Shape::Record(fields), Data::Record(values)) => object(out, fields, values.iter().map(|(_, v)| v), limit)?,
         (Shape::Sum(variants), Data::Variant(name, values)) => {
             let fields = variants.iter().find(|(n, _)| n == name).map_or(&[][..], |(_, f)| *f);
@@ -509,7 +516,7 @@ pub fn object<'a>(
     Ok(())
 }
 
-fn array<T>(
+pub fn array<T>(
     out: &mut String,
     items: impl Iterator<Item = T>,
     mut each: impl FnMut(&mut String, T) -> Result<(), Full>,

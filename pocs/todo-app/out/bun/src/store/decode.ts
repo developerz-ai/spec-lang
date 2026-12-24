@@ -10,7 +10,7 @@ import { asTitle } from "../model/title.ts";
 import { quote } from "./encode.ts";
 import type { Json } from "./json-reader.ts";
 import { MAX_NEXT_NO } from "./limits.ts";
-import type { Unreadable } from "./store-error.ts";
+import type { LaterFormat, Unreadable } from "./store-error.ts";
 
 export type Decoded =
   | { readonly ok: true; readonly world: World }
@@ -20,6 +20,12 @@ class Unfit extends Error {}
 
 /** The store of another app, or of another version of this one: which state only one of the two has. */
 class OtherStates extends Unfit {}
+
+class Later extends Unfit {
+  constructor(readonly error: LaterFormat) {
+    super(error);
+  }
+}
 
 function unfit(why: string): never {
   throw new Unfit(why);
@@ -42,6 +48,7 @@ export function decodeWorld(json: Json): Decoded {
     }
     return { ok: true, world: { tasks, nextNo } };
   } catch (e) {
+    if (e instanceof Later) return { ok: false, error: e.error, reason: e.message };
     if (e instanceof OtherStates) return { ok: false, error: `unreadable: ${e.message}`, reason: e.message };
     if (e instanceof Unfit) return { ok: false, error: "unreadable", reason: e.message };
     throw e;
@@ -74,7 +81,9 @@ function task(json: Json, nextNo: TaskNo): Task {
 
 function states(json: Json): ReadonlyMap<string, Json> {
   if (json.kind !== "object") unfit("store is not an object");
-  if (integer(json.entries.get("version"), "version") !== 1n) unfit("version is not 1");
+  const version = integer(json.entries.get("version"), "version");
+  if (version < 1n || version > MAX_NEXT_NO) unfit("version is no format");
+  if (version > 1n) throw new Later(`format ${version}, and this program knows 1: build it with a later spec-lang`);
   const unknown = [...json.entries.keys()].find((k) => k !== "version" && !STATES.includes(k));
   if (unknown !== undefined) throw new OtherStates(`unknown state ${quote(unknown)}`);
   const missing = STATES.find((s) => !json.entries.has(s));

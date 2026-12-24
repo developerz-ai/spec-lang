@@ -44,6 +44,7 @@ pub const APP_RUNTIME: &[(&str, &str)] = &[
 
 /// What the library that runs an app in which something waits moves its world on with.
 pub const LIVE_RUNTIME: &[(&str, &str)] = &[
+    ("include/rt/journal.hpp", include_str!("../runtime/include/rt/journal.hpp")),
     ("include/rt/live.hpp", include_str!("../runtime/include/rt/live.hpp")),
     ("src/rt/live.cpp", include_str!("../runtime/src/rt/live.cpp")),
 ];

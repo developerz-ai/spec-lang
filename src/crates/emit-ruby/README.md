@@ -21,7 +21,7 @@ spec-lang build <project> --app <name> --out <dir>            # then <dir>/bin/b
 | app only: `lib/libs/<library>/`, `test/libs/<library>/` | copied from `libs/<library>/real/ruby/` for each library the app uses |
 | app only: `lib/app.rb`, `exe/<bin>`, `bin/build`, `bin/check`, `Gemfile` | the glue: `PROGRAM.apps`' manifest handed to the first library's `run`; `WAITS` says what falls due, `ANSWERS` what whoever asks from outside is told (`answers.rs`) |
 
-A library's `real/ruby/runtime.conf` says what the printer needs of it: `entry` (the file to require), `module`, `executable = <note>.<param>` when it can run an app, `package = <name> <version>` per run-time gem.
+A library's `real/ruby/runtime.conf` says what the printer needs of it: `entry` (the file to require), `module`, `executable = <note>.<param>` when it can run an app, `package = <name> <version>` per run-time gem, `serves = <handler>` where its `call` makes what tasks ask of the outside.
 
 ## Representation
 

@@ -1,0 +1,11 @@
+# What is drawn from while the app is killed again and again (scripts/corpus/README.md: an app that is killed), at a shell and
+# over HTTP. Nothing that it shows depends on which of two runs was first: their calls take real time.
+rounds 40
+due ^rang \d+$
+outside SLOW_LOG
+serve ["serve","--port","0"]
+call ["ask","20"] ask(ms: 20)
+call ["ask","5"] ask(ms: 5)
+request ["POST","/items","{\"ms\":20}"] ask(ms: 20)
+request ["POST","/items","{\"ms\":5}"] ask(ms: 5)
+ask ["list"] list()

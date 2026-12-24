@@ -264,9 +264,9 @@ export function call(
   sign: rt.Option<string> = rt.none,
 ): Reply {
   const request = Call.make([url, body, headers, sign]);
-  w.engine.make("Site0", () => w.engine.send("Unreachable", () => w.fx.http.send(request)));
+  w.engine.ask("Site0", "http.send", "Unreachable", [request], () => w.fx.http.send(request));
   return rt.check(
     Reply,
-    w.engine.make("Site1", () => w.engine.send("Unreachable", () => w.fx.http.answer(request))),
+    w.engine.ask("Site1", "http.answer", "Unreachable", [request], () => w.fx.http.answer(request)),
   );
 }

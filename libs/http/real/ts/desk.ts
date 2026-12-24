@@ -36,6 +36,9 @@ export class Desk<W extends rt.Machine, V> {
     private readonly sender: Sender<W, V>,
   ) {}
 
+  /** Something is there for a turn that no call waits for: a reply from the outside. */
+  readonly ring = (): void => this.wake();
+
   get isEmpty(): boolean {
     return this.waiting.length === 0;
   }

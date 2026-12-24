@@ -846,6 +846,8 @@ pub struct TaskRuns {
     /// `rule (key, on: List[Waited], until: Option[Time]) -> Bool`: a pass came to where it can only wait, for these runs, and
     /// until then at most. True: nothing is left that could end one of them. Of a task that can come to it.
     pub hold: Option<RuleId>,
+    /// Of a task that asks the outside, in a program with an app: a test has each reply at once, an app between two turns.
+    pub asks: Option<Asks>,
 }
 
 /// What stands between a run and those that wait for it.
@@ -855,6 +857,15 @@ pub struct Called {
     pub waits: FnId,
     /// `rule (key, gave: Outcome)`: the run ended so. That stands where a journal had it wait, and who waited goes on.
     pub ended: RuleId,
+}
+
+/// What an app needs of a run while calls of it are out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Asks {
+    /// `fn (key) -> Text`: the key as `tasks.dead` has it.
+    pub said: FnId,
+    /// `rule (key, until: Option[Time])`: it sleeps until then, or no more. Of a task with a `race` that has a timeout.
+    pub sleep: Option<RuleId>,
 }
 
 /// `stays(value of state, now)` is what `since` holds when `state` is written from outside every rule: each place took its

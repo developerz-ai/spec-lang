@@ -50,6 +50,9 @@ pub fn members(lir: &Lir, k: &Kernel) -> String {
     if stand_ins(lir).next().is_some() {
         out.push_str("std::optional<int> on_behalf(int number) const override;\n");
     }
+    if k.runs.iter().any(|t| t.asks.is_some()) {
+        out.push_str("std::optional<rt::RunId> run_of(const rt::Dyn& turn) const override;\n");
+    }
     out
 }
 
@@ -216,6 +219,19 @@ pub fn waits(g: &Gen<'_>) -> Option<Unit> {
         let _ = writeln!(
             text,
             "std::optional<int> Machine::on_behalf(int number) const {{\nswitch (number) {{\n{cases}default:\nreturn std::nullopt;\n}}\n}}\n"
+        );
+    }
+    if k.runs.iter().any(|t| t.asks.is_some()) {
+        let run = |(i, t): (usize, &TaskRuns)| {
+            let number = &roles.fields(roles.turn, i + 1, "run")[0];
+            let then = format!("return rt::RunId{{{}, {number}}};\n", g.rule_const(t.task));
+            t.asks.map(|_| roles.case(roles.turn, i + 1, "next", "run", &then))
+        };
+        let cases: String = k.runs.iter().enumerate().filter_map(run).collect();
+        let _ = writeln!(
+            text,
+            "std::optional<rt::RunId> Machine::run_of(const rt::Dyn& turn) const {{\nconst auto& next = turn.as<{}>();\n{cases}return std::nullopt;\n}}\n",
+            g.ty(roles.turn)
         );
     }
     let since: String = k.since.iter().map(|s| since(g, s, "*this", "")).collect();
@@ -393,6 +409,8 @@ fn task(g: &Gen<'_>, t: &TaskRuns, out: &mut String) {
         t.hold.map(|r| g.rule_name(r)),
         t.called.map(|c| g.fn_name(c.waits)),
         t.called.map(|c| g.rule_name(c.ended)),
+        t.asks.map(|a| g.fn_name(a.said)),
+        t.asks.and_then(|a| a.sleep).map(|r| g.rule_name(r)),
     ];
     if let Some(last) = more.iter().rposition(Option::is_some) {
         parts.extend((!has_access).then(|| "nullptr".to_string()));
@@ -553,6 +571,17 @@ impl Fx<'_, '_> {
         };
         match &e.kind {
             ExprKind::Step { site, call } => {
+                if let ExprKind::Effect { handler, op, args, .. } = &call.kind
+                    && let of = self.g.lir.handler(*handler)
+                    && let Some(o) = of.ops.get(*op as usize).filter(|o| o.kind == OpKind::Task)
+                {
+                    let given: Vec<String> =
+                        args.iter().map(|a| format!("rt::Dyn{{{}}}", self.expr(a).at(2))).collect();
+                    let name = string_literal(&format!("{}.{}", of.name, o.name));
+                    let fails = o.fails.as_ref().map_or("nullptr".to_string(), |f| string_literal(f));
+                    let given = format!("[&] {{ return std::vector<rt::Dyn>{{{}}}; }}", given.join(", "));
+                    return made("ask", *site, vec![name, fails, given, self.thunk(call)]);
+                }
                 // An argument is a part of the step: one that ends without a value does so once, when the step is made.
                 let total = |a: &Option<Expr>| a.as_ref().is_some_and(|a| self.g.facts.expr(a).is_total());
                 if let ExprKind::CallRule { rule, args } = &call.kind

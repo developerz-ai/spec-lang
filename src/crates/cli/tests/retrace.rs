@@ -268,3 +268,28 @@ fn what_is_no_log() {
     let (code, _, err) = run(&dir, &["none.jsonl"]);
     assert_eq!((code, err.contains("none.jsonl")), (Some(2), true), "{err}");
 }
+
+/// The lines that `src/corpus` pins of what the printed apps write, in every language the same, are a log to this command:
+/// what they replied is what the program does.
+#[test]
+fn a_printed_app_writes_what_this_reads() {
+    let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus");
+    let mut ends = Vec::new();
+    for app in ["app-visits", "app-accounts"] {
+        let runs = std::fs::read_to_string(corpus.join(app).join("runs.txt")).unwrap();
+        for case in runs.split("# case: ") {
+            let lines: Vec<&str> = case.lines().filter_map(|l| l.strip_prefix("+ ")).collect();
+            if lines.is_empty() {
+                continue;
+            }
+            let (dir, log) = log(&format!("{app}-{}", ends.len()), &lines);
+            let (code, out, err) = run(&dir, &[&log, corpus.join(app).to_str().unwrap(), "--json"]);
+            let reply = Json::parse(&out).unwrap_or_else(|_| panic!("{app}: {out}{err}"));
+            assert_eq!(all(&reply, "result.differs"), [], "{app}: {reply}");
+            ends.push((app, code));
+        }
+    }
+    // Behind a store that is not shown nobody can follow.
+    let hidden = ("app-accounts", Some(3));
+    assert_eq!(ends, [("app-visits", Some(0)), hidden, hidden, hidden]);
+}

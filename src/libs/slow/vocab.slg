@@ -1,0 +1,25 @@
+// slow: somebody outside who takes their time, for the apps of the corpus that wait for a reply. What it is asked with
+// says how long: so many milliseconds, or below zero that the call is lost after as many.
+
+@why("what is said of a list of words")
+pub type Counted(words: Int, letters: Int);
+
+@uses(slow.call)
+handler slow {
+  @why("the word back, louder")
+  @uses(slow.call)
+  @fails(Unreachable)
+  task say(word: Text, ms: Int) -> Text;
+
+  @why("how many words there are, and letters in them")
+  @uses(slow.call)
+  @fails(Unreachable)
+  task count(words: List[Text], ms: Int) -> Counted;
+}
+
+@why("the answer to `say`, and none to one that is lost")
+pub fn said(word: Text, ms: Int) -> Option[Text] = if ms < 0 then none else Some("{word}!");
+
+@why("the answer to `count`, and none to one that is lost")
+pub fn counted(words: List[Text], ms: Int) -> Option[Counted] =
+  if ms < 0 then none else Some(Counted(words.size, letters: words.sum(it.size)));

@@ -471,43 +471,43 @@ const rt::meta::App& app() {
 .params = {{"rules", {"together.terminal.open", "together.terminal.edit", "together.terminal.undo", "together.terminal.redo", "together.terminal.hear", "together.terminal.say", "together.terminal.show", "together.terminal.play"}}},
 .rules = {
 // rule together.terminal.open (together/terminal.slg:23)
-{.qualified = "together.terminal.open", .name = "open", .why = "two people with one number would name two characters alike, so everybody takes their own before they type", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("open")}}}}, .params = {{"site", &type_site, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::together::terminal::open(ctx, rt::from<rt::Int>(args.at(0)));
+{.qualified = "together.terminal.open", .name = "open", .why = "two people with one number would name two characters alike, so everybody takes their own before they type", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("open")}}}}, .params = {{"site", &type_site, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::together::terminal::open(ctx, rt::from<rt::Int>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule together.terminal.edit (together/terminal.slg:31)
-{.qualified = "together.terminal.edit", .name = "edit", .why = "the one thing an editor says: at this place so many characters go, and these come", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("edit")}}}}, .params = {{"at", &type_count, false}, {"cut", &type_count, false}, {"add", &type_text, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::together::terminal::edit(ctx, rt::from<rt::Int>(args.at(0)), rt::from<rt::Int>(args.at(1)), rt::from<rt::Text>(args.at(2)));
+{.qualified = "together.terminal.edit", .name = "edit", .why = "the one thing an editor says: at this place so many characters go, and these come", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("edit")}}}}, .params = {{"at", &type_count, false}, {"cut", &type_count, false}, {"add", &type_text, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::together::terminal::edit(ctx, rt::from<rt::Int>(args.at(0).value()), rt::from<rt::Int>(args.at(1).value()), rt::from<rt::Text>(args.at(2).value()));
 return rt::Data{rt::unit};
 }},
 // rule together.terminal.undo (together/terminal.slg:42)
-{.qualified = "together.terminal.undo", .name = "undo", .why = "one's own last step back, whatever others did since", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("undo")}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "together.terminal.undo", .name = "undo", .why = "one's own last step back, whatever others did since", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("undo")}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 slg_program::together::terminal::undo(ctx);
 return rt::Data{rt::unit};
 }},
 // rule together.terminal.redo (together/terminal.slg:53)
-{.qualified = "together.terminal.redo", .name = "redo", .why = "and forward again", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("redo")}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "together.terminal.redo", .name = "redo", .why = "and forward again", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("redo")}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 slg_program::together::terminal::redo(ctx);
 return rt::Data{rt::unit};
 }},
 // rule together.terminal.hear (together/terminal.slg:64)
-{.qualified = "together.terminal.hear", .name = "hear", .why = "what others printed, in any order and as often as one likes; one line that is no change refuses them all", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("hear")}}}}, .params = {{"lines", &type_text, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::together::terminal::hear(ctx, rt::from<rt::Text>(args.at(0)));
+{.qualified = "together.terminal.hear", .name = "hear", .why = "what others printed, in any order and as often as one likes; one line that is no change refuses them all", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("hear")}}}}, .params = {{"lines", &type_text, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::together::terminal::hear(ctx, rt::from<rt::Text>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule together.terminal.say (together/terminal.slg:78)
-{.qualified = "together.terminal.say", .name = "say", .why = "everything heard so far, for somebody who missed it", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("say")}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "together.terminal.say", .name = "say", .why = "everything heard so far, for somebody who missed it", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("say")}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 slg_program::together::terminal::say(ctx);
 return rt::Data{rt::unit};
 }},
 // rule together.terminal.show (together/terminal.slg:86)
-{.qualified = "together.terminal.show", .name = "show", .why = "the text as this person reads it", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("show")}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "together.terminal.show", .name = "show", .why = "the text as this person reads it", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("show")}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 slg_program::together::terminal::show_(ctx);
 return rt::Data{rt::unit};
 }},
 // rule together.terminal.play (together/terminal.slg:94)
-{.qualified = "together.terminal.play", .name = "play", .why = "a whole history at once, by itself: how the vectors are judged", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("play")}}}}, .params = {{"told", &type_text, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::together::terminal::play(ctx, rt::from<rt::Text>(args.at(0)));
+{.qualified = "together.terminal.play", .name = "play", .why = "a whole history at once, by itself: how the vectors are judged", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("play")}}}}, .params = {{"told", &type_text, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::together::terminal::play(ctx, rt::from<rt::Text>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 },

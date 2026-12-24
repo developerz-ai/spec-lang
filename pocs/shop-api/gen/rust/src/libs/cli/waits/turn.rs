@@ -1,6 +1,7 @@
 //! A turn of an app in which something waits: one hold of the store's lock, some commits, one write. Killed before the
-//! write, nothing of it happened.
+//! write, nothing of it happened. The calls to the outside that it came to go out when it has let go.
 
+use super::calls::{Calls, Told};
 use super::clock::Clock;
 use super::form;
 use crate::libs::cli::shell::Failure;
@@ -141,22 +142,25 @@ pub struct Turns<'a, P: Program> {
     known: Option<Known<P>>,
     /// What the file was when the last turn let go of it.
     mark: Option<Mark>,
+    pub calls: Calls<P>,
 }
 
 impl<'a, P: Program> Turns<'a, P> {
-    pub fn of(app: &'a App<P>, patience: Duration) -> Self {
-        Turns { app, patience, known: None, mark: None }
+    /// `told` hears of each reply from the outside, and gives it to `calls` before the next turn.
+    pub fn of(app: &'a App<P>, patience: Duration, told: Told) -> Self {
+        Turns { app, patience, known: None, mark: None, calls: Calls::of(app.waits, told) }
     }
 
-    /// Does what is due, then each of `calls` with what it makes ready. `last` runs before the lock is let go, and is told
-    /// what is left.
+    /// Does what is due, then what the replies make ready, then each of `calls` with what that makes ready. `last` runs
+    /// before the lock is let go, and is told what is left. What it takes of the calls to the outside is made by
+    /// `calls.go_out()`.
     pub fn take(&mut self, calls: &mut [&mut dyn Call<P>], last: impl FnOnce(&Left)) -> Result<Left, Failure> {
-        self.hold(true, |app, held| app.perform(held, calls), last)
+        self.hold(true, |app, held, outside| app.perform(held, outside, calls), last)
     }
 
     /// Takes out so many lines, for they were sent, and does nothing else.
     pub fn sent(&mut self, count: usize, last: impl FnOnce(&Left)) -> Result<Left, Failure> {
-        let taken = |app: &App<P>, held: &mut Held<P>| {
+        let taken = |app: &App<P>, held: &mut Held<P>, _: &mut Calls<P>| {
             let now = app.now(held)?;
             held.lines.drain(..count.min(held.lines.len()));
             app.left(held, now, 0, None)
@@ -166,9 +170,9 @@ impl<'a, P: Program> Turns<'a, P> {
 
     /// Makes a call that only reads. False when something is due, ready or not sent, which goes first.
     pub fn look(&mut self, call: &mut dyn Call<P>) -> Result<bool, Failure> {
-        let looked = |app: &App<P>, held: &mut Held<P>| {
+        let looked = |app: &App<P>, held: &mut Held<P>, outside: &mut Calls<P>| {
             let now = app.now(held)?;
-            if !held.lines.is_empty() {
+            if !held.lines.is_empty() || outside.is_idle(held, app.store.as_ref())? {
                 return Ok(false);
             }
             if let Some(live) = &app.waits.live {
@@ -193,7 +197,21 @@ impl<'a, P: Program> Turns<'a, P> {
     fn hold<T>(
         &mut self,
         writes: bool,
-        body: impl FnOnce(&App<P>, &mut Held<P>) -> Result<T, Failure>,
+        body: impl FnOnce(&App<P>, &mut Held<P>, &mut Calls<P>) -> Result<T, Failure>,
+        last: impl FnOnce(&T),
+    ) -> Result<T, Failure> {
+        let before = self.calls.before();
+        let done = self.locked(writes, body, last);
+        if done.is_err() {
+            self.calls.go_back(before);
+        }
+        done
+    }
+
+    fn locked<T>(
+        &mut self,
+        writes: bool,
+        body: impl FnOnce(&App<P>, &mut Held<P>, &mut Calls<P>) -> Result<T, Failure>,
         last: impl FnOnce(&T),
     ) -> Result<T, Failure> {
         let app = self.app;
@@ -204,7 +222,7 @@ impl<'a, P: Program> Turns<'a, P> {
                 Some(known) => known,
                 None => Known { held: app.begin()?, bytes: None, at: Time(0), beside: None },
             };
-            let value = body(app, &mut known.held)?;
+            let value = body(app, &mut known.held, &mut self.calls)?;
             known.held.begins = false;
             self.known = Some(known);
             return Ok(value);
@@ -220,7 +238,7 @@ impl<'a, P: Program> Turns<'a, P> {
             None => self.read(store)?,
         };
         let mark = undo::open(&mut known.held.m);
-        let value = body(app, &mut known.held)?;
+        let value = body(app, &mut known.held, &mut self.calls)?;
         let stands = !writes || self.write(store, &mut known)?;
         undo::close(&mut known.held.m, mark, stands)?;
         if writes {
@@ -286,7 +304,12 @@ impl<P: Program> App<P> {
         Ok(now.max((live.now)(&held.m)))
     }
 
-    fn perform(&self, held: &mut Held<P>, calls: &mut [&mut dyn Call<P>]) -> Result<Left, Failure> {
+    fn perform(
+        &self,
+        held: &mut Held<P>,
+        outside: &mut Calls<P>,
+        calls: &mut [&mut dyn Call<P>],
+    ) -> Result<Left, Failure> {
         let now = self.now(held)?;
         let live = self.waits.live.as_ref();
         let since = live.map(|live| (live.next)(&mut held.m)).transpose()?.flatten();
@@ -294,6 +317,8 @@ impl<P: Program> App<P> {
         self.go_on(&mut held.m, &mut held.lines, now, &mut room, &mut fell)?;
         if let Some(live) = live.filter(|_| room > 0) {
             (live.reach)(&mut held.m, now)?;
+            outside.arrive(held)?;
+            self.go_on(&mut held.m, &mut held.lines, now, &mut room, &mut fell)?;
         }
         for call in calls {
             if room == 0 {
@@ -302,6 +327,7 @@ impl<P: Program> App<P> {
             room -= 1;
             self.attempt(held, *call, |m, lines| self.go_on(m, lines, now, &mut room, &mut fell))?;
         }
+        outside.take(held, self.store.as_ref())?;
         self.left(held, now, fell, since)
     }
 
@@ -313,7 +339,8 @@ impl<P: Program> App<P> {
         go_on: impl FnOnce(&mut P, &mut Vec<String>) -> Result<(), Halt>,
     ) -> Result<(), Failure> {
         let Held { m, lines, .. } = held;
-        let before = lines.len();
+        let outside = self.waits.calls.as_ref();
+        let (before, out) = (lines.len(), outside.map(|o| (o.calls)(m).clone()));
         let made = undo::atomic(m, |m| {
             call.make(m, self.waits.live.as_ref())?;
             lines.extend(call.said(self.said(m)));
@@ -321,6 +348,9 @@ impl<P: Program> App<P> {
         });
         let Err(halt) = made else { return Ok(()) };
         lines.truncate(before);
+        if let (Some(outside), Some(out)) = (outside, out) {
+            *(outside.calls_mut)(m) = out;
+        }
         match halt.why() {
             Why::Stop { code, .. } | Why::Blocked { code, .. } if call.stopped(code) => Ok(()),
             _ => Err(halt.into()),

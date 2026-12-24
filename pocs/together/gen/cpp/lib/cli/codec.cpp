@@ -6,6 +6,8 @@
 #include <set>
 #include <utility>
 
+#include "lib/cli/journal.hpp"
+
 namespace lib::cli {
 
 namespace {
@@ -13,6 +15,9 @@ namespace {
 using rt::Data;
 using rt::meta::Kind;
 using rt::meta::Type;
+
+// The number of the format.
+const rt::Int kFormat{1};
 
 // The largest magnitude of a stored Int: a store constraint, not a language rule.
 const rt::Int kMaxInt{9007199254740992LL};
@@ -139,8 +144,9 @@ void encode(std::string& out, const Type& type, const Data& data, Digits digits)
       }
       return;
     }
-    case Kind::Opaque:
-      throw Full{};
+    case Kind::Journal:
+      encode_journal(out, type.journal(), data);
+      return;
   }
 }
 
@@ -236,10 +242,10 @@ class Reader {
         return Data::fields(0, fields(type.fields, expect(Json::Kind::Object, type, json, at), at));
       case Kind::Sum:
         return variant(type, json, at);
-      case Kind::Opaque:
-        break;
+      case Kind::Journal:
+        return decode_journal(type.journal(), json);
     }
-    refuse(at, "a journal");
+    refuse(at, "a value of no kind");
   }
 
   // A string with a whole number as it is written: no `+`, no zero before it, no `-0`.
@@ -398,7 +404,7 @@ Data decode_states(const std::vector<rt::meta::State>& states, const Json& objec
 }
 
 std::string document(std::string_view members) {
-  std::string out = "{\"version\":1";
+  std::string out = "{\"version\":" + rt::to_string(kFormat);
   out += members;
   out += "}\n";
   if (!is_readable(out)) throw Full{};
@@ -407,7 +413,12 @@ std::string document(std::string_view members) {
 
 void expect_version(const Json& json) {
   const Json* version = json.kind == Json::Kind::Object ? json.get("version") : nullptr;
-  if (version == nullptr || version->kind != Json::Kind::Number || version->integer != rt::Int{1}) throw Unfit{};
+  if (version == nullptr || version->kind != Json::Kind::Number || !version->integer) throw Unfit{};
+  if (*version->integer < kFormat || *version->integer > kMaxInt) throw Unfit{};
+  if (*version->integer > kFormat) {
+    throw OtherVersion{"format " + rt::to_string(*version->integer) + ", and this program knows " +
+                       rt::to_string(kFormat) + ": build it with a later spec-lang"};
+  }
 }
 
 std::string encode_world(const rt::meta::App& app, const Data& world) {

@@ -26,7 +26,7 @@ pub enum Data {
     Some(Box<Data>),
     None,
     Range(Range),
-    /// A value with no data form: a function, what a step of a task gave.
+    /// A value with no data form: a function.
     Opaque,
 }
 
@@ -209,6 +209,12 @@ tuple!(A 0, B 1, C 2);
 tuple!(A 0, B 1, C 2, D 3);
 tuple!(A 0, B 1, C 2, D 3, E 4);
 tuple!(A 0, B 1, C 2, D 3, E 4, F 5);
+tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6);
+tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7);
+tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8);
+tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9);
+tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10);
+tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6, H 7, I 8, J 9, K 10, L 11);
 
 /// A declared type as data: its name as the program writes it, its shape, and whether a value is of it
 /// (ranges and `where` claims included).
@@ -241,8 +247,27 @@ pub enum Shape {
     Record(&'static [(&'static str, &'static Ty)]),
     /// Variants: name and fields.
     Sum(&'static [(&'static str, &'static [(&'static str, &'static Ty)])]),
-    /// No data form: functions, events, traces, what a step of a task gave.
+    /// What the steps of a run gave, by their places, a `Data::Map`. An entry is a `Data::Variant` by the name of its site,
+    /// `""` for the beginning of a block, with one field: `ok`, `fails` or `began`.
+    Journal(&'static Journal),
+    /// No data form: functions, events, traces.
     Opaque,
+}
+
+/// What the entries of a journal are read by.
+#[derive(Debug)]
+pub struct Journal {
+    /// `parcels.bring#2`, and of which type a value is that it gives.
+    pub sites: &'static [(&'static str, &'static Ty)],
+    pub errors: &'static [ErrorData],
+}
+
+/// The data of an error, by names when it is declared with a record, else by places.
+#[derive(Debug)]
+pub struct ErrorData {
+    pub name: &'static str,
+    pub is_named: bool,
+    pub fields: &'static [(&'static str, &'static Ty)],
 }
 
 /// Whether a value of `T` decodes from `d` and passes `check`.

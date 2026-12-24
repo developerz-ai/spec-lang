@@ -26,6 +26,7 @@ pub struct App<P: Program> {
     pub externs: &'static [Extern],
     /// The states it stores between its runs, in world order.
     pub states: &'static [State],
+    pub hidden: Hidden,
     /// Operations of handlers read as values (`out.text`).
     pub reads: &'static [Read<P>],
     /// For a library that answers whoever asks from outside.
@@ -33,6 +34,15 @@ pub struct App<P: Program> {
     /// Those states of a world as data; and a world with them from data, `None` when the data is not of their types.
     pub world_data: fn(&P::World) -> Data,
     pub data_world: fn(P::World, &Data) -> Option<P::World>,
+}
+
+/// What has a label, itself or in a part of it: a library writes it into the store and nowhere else.
+#[derive(Debug)]
+pub struct Hidden {
+    /// A state that it stores.
+    pub world: bool,
+    /// Of a rule, by its whole name: the parameters, and `reply` for what it gives.
+    pub calls: &'static [(&'static str, &'static [&'static str])],
 }
 
 /// A note or trigger: `@bin("todo")`, `cli("add")`, `tick(60Hz)`.

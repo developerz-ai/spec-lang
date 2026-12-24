@@ -12,12 +12,23 @@
 
 namespace lib::cli::waits {
 
-void Sender::stay() {
+namespace {
+
+// How long it tries for the place before it looks whether it is told to end.
+constexpr std::chrono::milliseconds kTry{200};
+
+}  // namespace
+
+void Sender::stay(const std::function<bool()>& is_told) {
   stays_ = true;
-  if (!app_.path) return;
-  auto place = acquire(*app_.path + ".out.lock", LockMode::Exclusive);
-  if (!place) throw Unstored{place.error()};
-  place_ = *std::move(place);
+  const auto end = std::chrono::steady_clock::now() + kPatience;
+  while (app_.path && !place_ && !is_told()) {
+    if (auto place = acquire(*app_.path + ".out.lock", LockMode::Exclusive, kTry)) {
+      place_ = *std::move(place);
+    } else if (place.error() != StoreError::Contended || std::chrono::steady_clock::now() >= end) {
+      throw Unstored{place.error()};
+    }
+  }
 }
 
 Left Sender::turn(const std::vector<Request*>& requests) {

@@ -317,81 +317,91 @@ const rt::meta::App& app() {
 .params = {{"rules", {"chess.table.new", "chess.table.show", "chess.table.moves_of", "chess.table.play", "chess.table.answer", "chess.table.back", "chess.table.claim", "chess.table.score", "chess.table.count", "chess.table.best"}}},
 .rules = {
 // rule chess.game.set_up (chess/game.slg:32)
-{.qualified = "chess.game.set_up", .name = "set_up", .why = "a game may start anywhere the rules make sense", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"p", &type_lawful, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::chess::game::set_up(ctx, rt::from<slg_program::chess::position::Position>(args.at(0)));
+{.qualified = "chess.game.set_up", .name = "set_up", .why = "a game may start anywhere the rules make sense", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"p", &type_lawful, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::chess::game::set_up(ctx, rt::from<slg_program::chess::position::Position>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule chess.game.play (chess/game.slg:40)
-{.qualified = "chess.game.play", .name = "play", .why = "one move by the side to move; the other side is next", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"move", &type_move, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::chess::game::play(ctx, rt::from<slg_program::chess::moves::Move>(args.at(0)));
+{.qualified = "chess.game.play", .name = "play", .why = "one move by the side to move; the other side is next", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"move", &type_move, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::chess::game::play(ctx, rt::from<slg_program::chess::moves::Move>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule chess.game.take_back (chess/game.slg:48)
-{.qualified = "chess.game.take_back", .name = "take_back", .why = "the last move never happened; what it ended is open again, a claimed draw too", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "chess.game.take_back", .name = "take_back", .why = "the last move never happened; what it ended is open again, a claimed draw too", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 slg_program::chess::game::take_back(ctx);
 return rt::Data{rt::unit};
 }},
 // rule chess.game.claim_draw (chess/game.slg:57)
-{.qualified = "chess.game.claim_draw", .name = "claim_draw", .why = "9.2.1 and 9.3: a third repetition or fifty quiet moves end nothing by themselves, the player to move must say so: of the position on the board, or of the one a move would lead to, which then is not played", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"before", &type_option_move, true, to_data(rt::Option<slg_program::chess::moves::Move>{})}}, .result = &type_claim, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-return to_data(slg_program::chess::game::claim_draw(ctx, rt::from<rt::Option<slg_program::chess::moves::Move>>(args.at(0))));
+{.qualified = "chess.game.claim_draw", .name = "claim_draw", .why = "9.2.1 and 9.3: a third repetition or fifty quiet moves end nothing by themselves, the player to move must say so: of the position on the board, or of the one a move would lead to, which then is not played", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"before", &type_option_move, true}}, .result = &type_claim, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+const rt::Option<slg_program::chess::moves::Move> before = args.at(0) ? rt::from<rt::Option<slg_program::chess::moves::Move>>(args.at(0).value()) : [&]() -> rt::Option<slg_program::chess::moves::Move> { return {}; }();
+return to_data(slg_program::chess::game::claim_draw(ctx, before));
 }},
 // rule chess.opponent.answer (chess/opponent.slg:8)
-{.qualified = "chess.opponent.answer", .name = "answer", .why = "the machine's move, under the same rule as everybody's", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"depth", &type_depth, true, to_data(2_i)}}, .result = &type_move, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-return to_data(slg_program::chess::opponent::answer(ctx, rt::from<rt::Int>(args.at(0))));
+{.qualified = "chess.opponent.answer", .name = "answer", .why = "the machine's move, under the same rule as everybody's", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"depth", &type_depth, true}}, .result = &type_move, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+const rt::Int depth = args.at(0) ? rt::from<rt::Int>(args.at(0).value()) : [&]() -> rt::Int { return 2_i; }();
+return to_data(slg_program::chess::opponent::answer(ctx, depth));
 }},
 // rule chess.table.show_board (chess/table.slg:26)
-{.qualified = "chess.table.show_board", .name = "show_board", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "chess.table.show_board", .name = "show_board", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 slg_program::chess::table::show_board(ctx);
 return rt::Data{rt::unit};
 }},
 // rule chess.table.new (chess/table.slg:32)
-{.qualified = "chess.table.new", .name = "new", .why = "a new game, from the opening or from a position in Forsyth-Edwards Notation", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("new")}}}}, .params = {{"from", &type_text, true, to_data(slg_program::chess::fen::opening_text)}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::chess::table::new_(ctx, rt::from<rt::Text>(args.at(0)));
+{.qualified = "chess.table.new", .name = "new", .why = "a new game, from the opening or from a position in Forsyth-Edwards Notation", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("new")}}}}, .params = {{"from", &type_text, true}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+const rt::Text from = args.at(0) ? rt::from<rt::Text>(args.at(0).value()) : [&]() -> rt::Text { return slg_program::chess::fen::opening_text; }();
+slg_program::chess::table::new_(ctx, from);
 return rt::Data{rt::unit};
 }},
 // rule chess.table.show (chess/table.slg:41)
-{.qualified = "chess.table.show", .name = "show", .why = "the board, whose turn it is, and the position as text to take elsewhere", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("show")}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "chess.table.show", .name = "show", .why = "the board, whose turn it is, and the position as text to take elsewhere", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("show")}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 slg_program::chess::table::show_(ctx);
 return rt::Data{rt::unit};
 }},
 // rule chess.table.moves_of (chess/table.slg:49)
-{.qualified = "chess.table.moves_of", .name = "moves_of", .why = "how a game stands and what may be played, each move both ways it can be written; of the game here, or of any position", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("moves")}}}}, .params = {{"from", &type_option_text, true, to_data(rt::Option<rt::Text>{})}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::chess::table::moves_of(ctx, rt::from<rt::Option<rt::Text>>(args.at(0)));
+{.qualified = "chess.table.moves_of", .name = "moves_of", .why = "how a game stands and what may be played, each move both ways it can be written; of the game here, or of any position", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("moves")}}}}, .params = {{"from", &type_option_text, true}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+const rt::Option<rt::Text> from = args.at(0) ? rt::from<rt::Option<rt::Text>>(args.at(0).value()) : [&]() -> rt::Option<rt::Text> { return {}; }();
+slg_program::chess::table::moves_of(ctx, from);
 return rt::Data{rt::unit};
 }},
 // rule chess.table.play (chess/table.slg:64)
-{.qualified = "chess.table.play", .name = "play", .why = "a move by its squares, e2e4 and e7e8q, or as players write it, Nf3 and e8=Q", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("play")}}}}, .params = {{"move", &type_text, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::chess::table::play(ctx, rt::from<rt::Text>(args.at(0)));
+{.qualified = "chess.table.play", .name = "play", .why = "a move by its squares, e2e4 and e7e8q, or as players write it, Nf3 and e8=Q", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("play")}}}}, .params = {{"move", &type_text, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::chess::table::play(ctx, rt::from<rt::Text>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule chess.table.answer (chess/table.slg:74)
-{.qualified = "chess.table.answer", .name = "answer", .why = "the machine moves for the side to move", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("answer")}}}}, .params = {{"depth", &type_depth, true, to_data(2_i)}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::chess::table::answer(ctx, rt::from<rt::Int>(args.at(0)));
+{.qualified = "chess.table.answer", .name = "answer", .why = "the machine moves for the side to move", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("answer")}}}}, .params = {{"depth", &type_depth, true}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+const rt::Int depth = args.at(0) ? rt::from<rt::Int>(args.at(0).value()) : [&]() -> rt::Int { return 2_i; }();
+slg_program::chess::table::answer(ctx, depth);
 return rt::Data{rt::unit};
 }},
 // rule chess.table.back (chess/table.slg:85)
-{.qualified = "chess.table.back", .name = "back", .why = "the last move is taken back", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("back")}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "chess.table.back", .name = "back", .why = "the last move is taken back", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("back")}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 slg_program::chess::table::back(ctx);
 return rt::Data{rt::unit};
 }},
 // rule chess.table.claim (chess/table.slg:94)
-{.qualified = "chess.table.claim", .name = "claim", .why = "the player to move claims a draw, for the board as it is or as a move would make it", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("claim")}}}}, .params = {{"before", &type_option_text, true, to_data(rt::Option<rt::Text>{})}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::chess::table::claim(ctx, rt::from<rt::Option<rt::Text>>(args.at(0)));
+{.qualified = "chess.table.claim", .name = "claim", .why = "the player to move claims a draw, for the board as it is or as a move would make it", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("claim")}}}}, .params = {{"before", &type_option_text, true}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+const rt::Option<rt::Text> before = args.at(0) ? rt::from<rt::Option<rt::Text>>(args.at(0).value()) : [&]() -> rt::Option<rt::Text> { return {}; }();
+slg_program::chess::table::claim(ctx, before);
 return rt::Data{rt::unit};
 }},
 // rule chess.table.score (chess/table.slg:103)
-{.qualified = "chess.table.score", .name = "score", .why = "the game so far as players write it down", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("score")}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "chess.table.score", .name = "score", .why = "the game so far as players write it down", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("score")}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 slg_program::chess::table::score(ctx);
 return rt::Data{rt::unit};
 }},
 // rule chess.table.count (chess/table.slg:114)
-{.qualified = "chess.table.count", .name = "count", .why = "how many ways there are to make so many moves: a number the world agrees on, so any backend can be asked for it", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("count")}}}}, .params = {{"depth", &type_range_0_9, false}, {"from", &type_text, true, to_data(slg_program::chess::fen::opening_text)}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::chess::table::count(ctx, rt::from<rt::Int>(args.at(0)), rt::from<rt::Text>(args.at(1)));
+{.qualified = "chess.table.count", .name = "count", .why = "how many ways there are to make so many moves: a number the world agrees on, so any backend can be asked for it", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("count")}}}}, .params = {{"depth", &type_range_0_9, false}, {"from", &type_text, true}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+const rt::Int depth = rt::from<rt::Int>(args.at(0).value());
+const rt::Text from = args.at(1) ? rt::from<rt::Text>(args.at(1).value()) : [&]() -> rt::Text { return slg_program::chess::fen::opening_text; }();
+slg_program::chess::table::count(ctx, depth, from);
 return rt::Data{rt::unit};
 }},
 // rule chess.table.best (chess/table.slg:122)
-{.qualified = "chess.table.best", .name = "best", .why = "what the machine would play, and what it thinks that is worth to the side to move", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("best")}}}}, .params = {{"depth", &type_depth, false}, {"from", &type_text, true, to_data(slg_program::chess::fen::opening_text)}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::chess::table::best(ctx, rt::from<rt::Int>(args.at(0)), rt::from<rt::Text>(args.at(1)));
+{.qualified = "chess.table.best", .name = "best", .why = "what the machine would play, and what it thinks that is worth to the side to move", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("best")}}}}, .params = {{"depth", &type_depth, false}, {"from", &type_text, true}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+const rt::Int depth = rt::from<rt::Int>(args.at(0).value());
+const rt::Text from = args.at(1) ? rt::from<rt::Text>(args.at(1).value()) : [&]() -> rt::Text { return slg_program::chess::fen::opening_text; }();
+slg_program::chess::table::best(ctx, depth, from);
 return rt::Data{rt::unit};
 }},
 },

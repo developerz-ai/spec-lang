@@ -101,7 +101,7 @@ const SETTLE = 100_000;
 const HALF = (1n << 32n) - 1n;
 
 /** The property that a table names. */
-const read = (v: Tagged, name: string): unknown => (v as unknown as Record<string, unknown>)[name];
+export const read = (v: Tagged, name: string): unknown => (v as unknown as Record<string, unknown>)[name];
 
 /** The run whose end a call from outside waits for. */
 interface Awaited<W> {
@@ -231,6 +231,11 @@ export abstract class Engine<W extends Machine> extends Passes<W> {
     if (how === "loses the reply") fail(fails ?? "Lost");
     if (how === "crashes") this.pause();
     return reply;
+  }
+
+  /** A step of a task that asks the outside: `name` with `args`. `call` makes it in a test, which has the reply at once. */
+  ask<T>(site: string, _name: string, fails: Fails, _args: readonly unknown[], call: () => T): T {
+    return this.make(site, () => this.send(fails, call));
   }
 
   // ---- the queue ----

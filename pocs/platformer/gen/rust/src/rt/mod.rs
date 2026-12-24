@@ -52,7 +52,13 @@ impl Failure {
         Failure { name, data, values: Values(Vec::new()) }
     }
 
-    /// The value at this place of the data, of an error that some pattern takes apart; `None` where it is no `T`.
+    /// With the values themselves, of an error whose data somebody reads.
+    pub fn with(name: &'static str, data: Vec<Datum>) -> Self {
+        let (shown, values) = data.into_iter().map(|d| (d.shown, d.value)).unzip();
+        Failure { values: Values(values), ..Failure::new(name, shown) }
+    }
+
+    /// The value at this place of the data, of an error whose data somebody reads; `None` where it is no `T`.
     pub fn datum<T: 'static>(&self, at: usize) -> Option<&T> {
         self.values.0.get(at)?.downcast_ref()
     }
@@ -153,10 +159,9 @@ pub fn datum<T: Show + 'static>(value: T) -> Datum {
     Datum { shown: value.show(), value: Rc::new(value) }
 }
 
-/// `fail Name(data)` of an error whose data some pattern reads: with the values themselves.
+/// `fail Name(data)` of an error whose data somebody reads: with the values themselves.
 pub fn fail_with(name: &'static str, data: Vec<Datum>) -> Halt {
-    let (shown, values) = data.into_iter().map(|d| (d.shown, d.value)).unzip();
-    Halt::new(Why::Fail(Failure { values: Values(values), ..Failure::new(name, shown) }))
+    Halt::new(Why::Fail(Failure::with(name, data)))
 }
 
 /// An absent key or index, an empty `first` or `min`.

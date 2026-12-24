@@ -8,10 +8,12 @@ use super::request::{self, Said};
 use super::routes::{Found, Routes};
 use super::wire::{Bad, Ended, Head, PATIENCE, Reply, Wire, reply};
 use crate::libs::cli::shell::{Failure, emit};
-use crate::libs::cli_waits::Late;
+use crate::libs::cli_waits::calls::Ticket;
 use crate::libs::cli_waits::sender::Sender;
-use crate::libs::cli_waits::signal::Signals;
+use crate::libs::cli_waits::signal;
 use crate::libs::cli_waits::turn::{App, Turns};
+use crate::libs::cli_waits::{LAST, Late};
+use crate::rt::live::Came;
 use crate::rt::program::Program;
 use std::io::{self, ErrorKind};
 use std::net::{TcpListener, TcpStream};
@@ -36,6 +38,7 @@ const CLOSING: Duration = Duration::from_millis(10);
 
 enum Input {
     Request(Request),
+    Reply(Ticket, Came),
     /// Whoever runs it wants it to end.
     Stop,
 }
@@ -72,10 +75,17 @@ pub fn serve<P: Program>(app: &App<P>, arguments: &[String]) -> Result<ExitCode,
         .manifest
         .answers
         .ok_or_else(|| Failure::Stopped("E-RUNTIME: the app was not printed for a library that answers".to_string()))?;
-    let mut sender = Sender::of(Turns::of(app, Duration::ZERO), app.store.as_ref());
-    sender.stay()?;
-    let mut signals = Signals::heard().map_err(|e| Failure::Stopped(format!("signals: {e}")))?;
     let (to, from) = mpsc::channel();
+    let (stop, replies) = (to.clone(), to.clone());
+    // Listens first: whoever sees that it has its place may ask it to stop.
+    signal::hear(move || drop(stop.send(Input::Stop))).map_err(|e| Failure::Stopped(format!("signals: {e}")))?;
+    // Nobody hears it when the process ends, and then its call is made again.
+    let told = move |ticket, came| drop(replies.send(Input::Reply(ticket, came)));
+    let mut sender = Sender::of(Turns::of(app, Duration::ZERO, Arc::new(told)), app.store.as_ref());
+    sender.stay(signal::is_told)?;
+    if signal::is_told() {
+        return Ok(ExitCode::SUCCESS);
+    }
     let shared = Arc::new(Shared {
         routes: Routes::of(app.manifest),
         to,
@@ -95,30 +105,34 @@ pub fn serve<P: Program>(app: &App<P>, arguments: &[String]) -> Result<ExitCode,
         let shared = Arc::clone(&shared);
         thread::spawn(move || listen(&listener, &shared));
     }
-    {
-        let to = shared.to.clone();
-        thread::spawn(move || {
-            while !signals.came() && signals.sleep(Duration::from_secs(3600)).is_ok() {}
-            let _ = to.send(Input::Stop);
-        });
-    }
 
     let mut late = Late::default();
+    // Told to end, it waits so long for the calls to the outside that are out.
+    let mut end: Option<Instant> = None;
     loop {
         late.say(&left);
+        desk.sender.turns.calls.go_out();
         desk.sender.send(std::mem::take(&mut left.lines))?;
         let is_closing = shared.is_closing.load(Ordering::SeqCst);
-        if is_closing && desk.is_empty() && shared.open.load(Ordering::SeqCst) == 0 {
-            return Ok(ExitCode::SUCCESS);
+        if is_closing {
+            desk.sender.turns.calls.close();
+            let end = *end.get_or_insert_with(|| Instant::now() + LAST);
+            let is_waited = desk.sender.turns.calls.is_out() && Instant::now() < end;
+            if desk.is_empty() && shared.open.load(Ordering::SeqCst) == 0 && !is_waited {
+                return Ok(ExitCode::SUCCESS);
+            }
         }
-        let mut is_due = left.more || desk.sender.turns.is_changed();
+        let store = app.store.as_ref();
+        let mut is_due = left.more || desk.sender.turns.is_changed() || desk.sender.turns.calls.is_ready(store)?;
         if !is_due && desk.is_empty() {
             let wait = app.wait(left.next)?;
             match from.recv_timeout(if is_closing { wait.min(CLOSING) } else { wait }) {
                 Ok(input) => hear(input, &mut desk, &shared),
                 Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {}
             }
-            is_due = desk.sender.turns.is_changed() || app.wait(left.next)?.is_zero();
+            is_due = desk.sender.turns.is_changed()
+                || app.wait(left.next)?.is_zero()
+                || desk.sender.turns.calls.is_ready(store)?;
         }
         while desk.has_room() {
             let Ok(input) = from.try_recv() else { break };
@@ -133,6 +147,7 @@ pub fn serve<P: Program>(app: &App<P>, arguments: &[String]) -> Result<ExitCode,
 fn hear<P: Program>(input: Input, desk: &mut Desk<'_, P>, shared: &Shared<P>) {
     match input {
         Input::Request(request) => desk.ask(request),
+        Input::Reply(ticket, came) => desk.sender.turns.calls.keep(ticket, came),
         Input::Stop => shared.is_closing.store(true, Ordering::SeqCst),
     }
 }

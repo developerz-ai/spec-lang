@@ -23,16 +23,18 @@ module Libs
 
         # Runs the block on the world that was read, under the lock; the block gives the world to keep, or nil to
         # leave the file as it is. A writer holds the lock exclusively and commits that world; a reader shares it and
-        # never writes. `last` runs before the lock is let go. The world is read again when the file is another one.
+        # never writes. `last` runs before the lock is let go, with the bytes that were read and those that took their
+        # place, each nil where there are none. The world is read again when the file is another one.
         def transact(writes, last: nil)
           # The file is replaced whole, so whoever only reads needs nobody to wait while it is the same.
           return yield(@known) if !writes && @known && mark == @mark
 
           Lock.hold("#{@path}.lock", exclusive: writes, timeout: @lock_timeout) do
             load unless @known && mark == @mark
+            before = @bytes
             world = yield @known
-            commit(world) if writes && world
-            last&.call
+            wrote = commit(world) if writes && world
+            last&.call(before, wrote)
           end
         rescue Lock::Unavailable
           raise Unwritable, @path
@@ -71,7 +73,7 @@ module Libs
           bytes.nil? ? @schema.initial : @schema.decode(bytes)
         rescue OtherStates => e
           raise Unreadable.new(@path, e.message)
-        rescue OtherBody => e
+        rescue OtherBody, OtherFormat => e
           raise OtherVersion.new(@path, e.message)
         rescue Malformed
           raise Unreadable, @path
@@ -82,8 +84,10 @@ module Libs
           require_relative "atomic_file"
           bytes = @schema.encode(world)
           # Bytes equal to those read are not written again: the replace would change nothing a reader can see.
-          AtomicFile.replace(@path, bytes) unless bytes == @bytes
+          is_new = bytes != @bytes
+          AtomicFile.replace(@path, bytes) if is_new
           @known, @bytes, @mark = world, bytes, mark
+          bytes if is_new
         rescue TooLarge
           raise Full, @path
         rescue SystemCallError, IOError

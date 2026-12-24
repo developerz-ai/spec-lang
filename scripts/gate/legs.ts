@@ -24,7 +24,14 @@ export const TOOLS = [
 export type Tool = (typeof TOOLS)[number];
 
 /** What a machine has on its PATH when it has the tool. Of the others bin/setup says that there is no gate without. */
-const COMMANDS: Partial<Record<Tool, string>> = { ruby: "ruby", cpp: "cmake", raylib: "Xvfb", docker: "docker", valgrind: "valgrind" };
+const COMMANDS: Partial<Record<Tool, string>> = {
+  ruby: "ruby",
+  cpp: "cmake",
+  raylib: "Xvfb",
+  docker: "docker",
+  strace: "strace",
+  valgrind: "valgrind",
+};
 
 /** The command that a leg asks and this machine lacks: bin/check leaves the leg to CI then, unless it is asked for by its name. */
 export const lacking = ({ tools }: Pick<Leg, "tools">, has = Bun.which as (command: string) => string | null): string | undefined =>
@@ -79,6 +86,7 @@ function corpus(target: Language, tools: Tool[], seconds: number): Leg {
       "scripts/corpus/**",
       "scripts/lib/{lock,flock}.ts",
       "src/corpus/**",
+      "src/libs/**",
       "pocs/*/{src,libs}/**",
     ],
     tools: ["compiler", ...tools],
@@ -130,7 +138,7 @@ function printer(target: Language, crates: string[], tools: Tool[], seconds: num
 }
 
 /** The programs that the tests of nearly every crate read; those of `src/golden/` few do. */
-const PROGRAMS = ["src/corpus/**", "libs/**/*.slg", "pocs/{todo-app,platformer}/src/**"];
+const PROGRAMS = ["src/corpus/**", "src/libs/**", "libs/**/*.slg", "pocs/{todo-app,platformer}/src/**"];
 const GOLDEN = "src/golden/**";
 
 /** What a poc.json may name: the gates of a printed program ask nothing of src/. */
@@ -223,7 +231,7 @@ export const LEGS: Leg[] = [
     inputs: ["**"],
     tools: [],
     run: [
-      "bin/slg-check docs pocs libs src/corpus README.md",
+      "bin/slg-check docs pocs libs src/corpus src/libs README.md",
       "bun scripts/docs/links.ts",
       "bun scripts/docs/limits.ts",
       "bun scripts/docs/private.ts",
@@ -461,11 +469,11 @@ export const LEGS: Leg[] = [
       "scripts/slg/**",
       "src/bin/lark-diff",
       "scripts/lib/help.sh",
-      "{docs,libs,src/corpus,pocs/*/src,pocs/*/libs}/**/*.slg",
+      "{docs,libs,src/libs,src/corpus,pocs/*/src,pocs/*/libs}/**/*.slg",
     ],
-    fences: ["README.md", "{docs,libs,src/corpus}/**/*.md"],
+    fences: ["README.md", "{docs,libs,src/libs,src/corpus}/**/*.md"],
     tools: ["compiler"],
-    run: ['"$(bin/toolchain)" parse README.md docs libs src/corpus pocs/*/{src,libs}', "src/bin/lark-diff"],
+    run: ['"$(bin/toolchain)" parse README.md docs libs src/corpus src/libs pocs/*/{src,libs}', "src/bin/lark-diff"],
     seconds: 10,
   },
   {
@@ -474,13 +482,13 @@ export const LEGS: Leg[] = [
     about: "every program of the repository is in the one layout; `spec-lang fmt <path>` puts it there",
     inputs: [
       "src/crates/{syntax,diag,cli}/src/**",
-      "{libs,docs/learn,src/corpus,play/examples,pocs/*/src,pocs/*/libs}/**/*.{slg,md}",
+      "{libs,docs/learn,src/corpus,src/libs,play/examples,pocs/*/src,pocs/*/libs}/**/*.{slg,md}",
       "scripts/lib/help.sh",
     ],
     tools: ["compiler"],
     // Not src/golden, whose marks belong to a line, nor editors/fixtures, which hold odd layouts on purpose.
-    run: ['"$(bin/toolchain)" fmt --check libs docs/learn pocs/*/{src,libs} src/corpus play/examples'],
-    fix: ['"$(bin/toolchain)" fmt libs docs/learn pocs/*/{src,libs} src/corpus play/examples'],
+    run: ['"$(bin/toolchain)" fmt --check libs docs/learn pocs/*/{src,libs} src/corpus src/libs play/examples'],
+    fix: ['"$(bin/toolchain)" fmt libs docs/learn pocs/*/{src,libs} src/corpus src/libs play/examples'],
     landing: true,
     seconds: 1,
   },
@@ -506,7 +514,14 @@ export const LEGS: Leg[] = [
     name: "one-store",
     area: "src",
     about: "the apps in which something waits: every language in turn on one store, each killed before each of its writes",
-    inputs: [...compilerWithout(SERVERS), "src/bin/corpus", "scripts/corpus/**", "src/corpus/app-*/**", "scripts/lib/{lock,flock}.ts"],
+    inputs: [
+      ...compilerWithout(SERVERS),
+      "src/bin/corpus",
+      "scripts/corpus/**",
+      "src/corpus/app-*/**",
+      "src/libs/**",
+      "scripts/lib/{lock,flock}.ts",
+    ],
     tools: ["compiler", "rust", "ruby", "cpp", "strace"],
     run: ["src/bin/corpus --target mixed --times"],
     seconds: 200,

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <optional>
+#include <string>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -74,6 +75,64 @@ class Task {
   virtual Dyn facts(Tasks& ctx, const Dyn& key) const = 0;
   // An attempt failed with this error, as it is shown after `fail`; true when the run did, too.
   virtual bool failed(Tasks& ctx, const Dyn& key, const Text& error, const Text& shown, bool direct) const = 0;
+
+  // ---- of a task that asks the outside, in an app ----
+
+  // The number of the run with this key, and the key of the run with this number.
+  virtual std::optional<Int> number(const Tasks& ctx, const Dyn& key) const = 0;
+  virtual std::optional<Dyn> key(const Tasks& ctx, Int number) const = 0;
+  // The key as `tasks.dead` has it.
+  virtual Text said(Tasks& ctx, const Dyn& key) const = 0;
+  // The run sleeps until then, or no more.
+  virtual void sleep(Tasks& ctx, const Dyn& key, const std::optional<Time>& until) const = 0;
+};
+
+// A run: the number of its task's rule, and its own.
+struct RunId {
+  int task;
+  Int number;
+  friend bool operator==(const RunId&, const RunId&) = default;
+};
+
+// A call to the outside that is out, or that nobody makes yet.
+struct Outgoing {
+  RunId run;
+  List<Int> step;
+  // `http.call`.
+  std::string name;
+  std::vector<Dyn> args;
+  // The number of the process that makes it.
+  std::optional<Int> by = {};
+  // The reply until the run has taken it: the value, or nothing where the call was lost.
+  std::optional<std::optional<Dyn>> came = {};
+};
+
+// The calls to the outside of an app's world.
+class Outside {
+ public:
+  // In the order in which the runs came to them.
+  std::vector<Outgoing> calls = {};
+
+  // Whether a pass over the run would come to nothing new: calls of it are out, and none has a reply.
+  bool holds(const RunId& run) const;
+  void begin(const RunId& run);
+  // Takes the calls of the run out that it needs no more.
+  void end();
+  // The reply to the call that the run makes in this step. Without one the pass ends here; `may_step` is asked before a
+  // call that is new is written down.
+  std::optional<Dyn> reply(const List<Int>& step, const char* name, Thunk<std::vector<Dyn>> args, Thunk<void> may_step);
+  // What the pass waits for so far: calls, by their places in `calls`, and until when the first `race` in which a branch
+  // waits.
+  struct Awaited {
+    std::vector<std::size_t> calls = {};
+    std::optional<Time> until = {};
+  };
+  Awaited awaited = {};
+
+ private:
+  std::optional<RunId> run_ = {};
+  // How many calls there were when the pass began.
+  std::size_t old_ = 0;
 };
 
 // Where in the body of a task a pass is: in one branch of it.
@@ -141,7 +200,23 @@ class Tasks : public Waiting {
   // The task of a rule's number; null for a rule that is none.
   virtual const Task* task(int rule) const = 0;
 
+  // ---- of an app ----
+
+  Outside outside;
+  std::vector<Dyn> runnable() override;
+  // A run that slept until its `race` was over is looked at, though its calls are still out.
+  void do_first(const std::vector<Due>& due) override;
+  // The key of a call's run, as `tasks.dead` has it.
+  Text said(const Outgoing& call);
+  // The reply to a call: its run sleeps no more.
+  void arrive(Outgoing& call, std::optional<Dyn> came);
+
  protected:
+  // Of a turn that goes on with a run of a task that asks the outside: which.
+  virtual std::optional<RunId> run_of(const Dyn&) const {
+    return std::nullopt;
+  }
+
   // The start of a task from outside. It is a step of a trace when a kept reply answers it or it is refused.
   void start(int task, Thunk<Event> event);
   // Goes on with a run, and ends it when its attempt was the last.
@@ -208,9 +283,11 @@ struct TableOf<Map<Key_, Run_> Kernel::*> {
 
 // A task by the parts of it that the program has: the states with its runs, the rules that begin and end them, and its
 // own rule. Null where the program needs none: `Access` asks what a call from outside has to pass, `Facts` gives what a
-// body asks of its run, `Hold` lets a run wait for others, and `Waits` and `Ended` are of a task that others wait for.
+// body asks of its run, `Hold` lets a run wait for others, and `Waits` and `Ended` are of a task that others wait for. Of
+// one that asks the outside in an app `Said` gives the key as text, and `Sleep` lets a run sleep.
 template <auto Runs, auto Start, auto Began, auto Note, auto Well, auto Failed, auto Body, auto Access = nullptr,
-          auto Facts = nullptr, auto Hold = nullptr, auto Waits = nullptr, auto Ended = nullptr>
+          auto Facts = nullptr, auto Hold = nullptr, auto Waits = nullptr, auto Ended = nullptr, auto Said = nullptr,
+          auto Sleep = nullptr>
 class TaskOf final : public Task {
   using M = typename detail::Signature<decltype(Body)>::Machine;
   using Entry = typename M::Entry;
@@ -299,6 +376,31 @@ class TaskOf final : public Task {
   }
   bool failed(Tasks& ctx, const Dyn& key, const Text& error, const Text& shown, bool direct) const override {
     return Failed(of(ctx), key.as<Key>(), error, shown, direct);
+  }
+  std::optional<Int> number(const Tasks& ctx, const Dyn& key) const override {
+    const Run* found = run(ctx, key);
+    return found == nullptr ? std::nullopt : std::optional{found->number};
+  }
+  std::optional<Dyn> key(const Tasks& ctx, Int number) const override {
+    for (const auto& [key, run] : static_cast<const M&>(ctx).kernel.*Runs) {
+      if (run.number == number) return Dyn{key};
+    }
+    return std::nullopt;
+  }
+  Text said([[maybe_unused]] Tasks& ctx, [[maybe_unused]] const Dyn& key) const override {
+    if constexpr (std::is_null_pointer_v<decltype(Said)>) {
+      stop("E-RUNTIME", "the key of a run that asks nobody");
+    } else if constexpr (std::is_invocable_v<decltype(Said), M&, const Key&>) {
+      return Said(of(ctx), key.as<Key>());
+    } else {
+      return Said(key.as<Key>());
+    }
+  }
+  void sleep([[maybe_unused]] Tasks& ctx, [[maybe_unused]] const Dyn& key,
+             [[maybe_unused]] const std::optional<Time>& until) const override {
+    if constexpr (!std::is_null_pointer_v<decltype(Sleep)>) {
+      Sleep(of(ctx), key.as<Key>(), until ? Option<Time>{*until} : Option<Time>{});
+    }
   }
 
  private:
@@ -399,6 +501,22 @@ detail::Gave<M, Site> await(M& ctx, int called, const F& start) {
   stop("E-RUNTIME", "a journal that another program wrote");
 }
 
+// A step that asks the outside. In an app the pass ends where it stands, and the call goes out when the turn is written; the
+// pass after its reply takes that for what the step gave. `make` is how a check makes it, on the spot; `fails` is what it
+// says of a call that was lost.
+template <std::size_t Site, class M, class Args, class F>
+detail::Gave<M, Site> ask(M& ctx, const char* name, const char* fails, const Args& args, const F& make) {
+  using T = detail::Gave<M, Site>;
+  if (!ctx.between.is_app) return step<Site>(ctx, make);
+  const Int number = ctx.here().next();
+  return detail::journalled<Site>(ctx, number, [&]() -> T {
+    const std::optional<Dyn> value = ctx.outside.reply(ctx.here().at(number), name, args, [&] { ctx.may_step(); });
+    if (value) return value->template as<T>();
+    if (fails == nullptr) stop("E-CLAIM", "the outside gave no value, and the program has no error for that");
+    throw Failure{fails};
+  });
+}
+
 // A read of the world by the task itself, the same in every pass over it. The access of a task is asked before a call by
 // a test has a run.
 template <std::size_t Site, class M, class F>
@@ -426,10 +544,19 @@ class Round {
 
   // The branches that want a new step.
   std::vector<std::size_t> live = {};
-  // What those wait for that can only wait, and until when at most; nothing when there is none.
+  // What those wait for that can only wait for a run, and until when at most; nothing when there is none.
   std::optional<PassEnd> held = {};
-  // Why the first of those that failed did.
+  // Whether a branch waits for a call that was out before this pass, and whether one does for a new one.
+  bool away = false;
+  bool asked = false;
+  // Why the first of those that failed did; and whether one failed behind a branch that waits for a call, whose failure
+  // would come first.
   std::optional<Failure> failed = {};
+  bool is_behind = false;
+
+  bool waits() const {
+    return away || asked;
+  }
 
  private:
   void look_into(Thunk<void> body);
@@ -460,16 +587,26 @@ Time began(M& ctx, Int number) {
   return now;
 }
 
-// Every branch as far as it gets, then one new step of one that wants it, until `decide` says what the block gives.
-template <std::size_t Site, class M, class F>
+// Every branch as far as it gets, then one new step of one that wants it, until `decide` says what the block gives. One
+// that gathers goes on only when none of its branches waits for a call that was out before: then what it does follows from
+// the replies, and never from which came first.
+template <std::size_t Site, bool Gathers, class M, class F>
 Gave<M, Site> block(M& ctx, const F& decide) {
   const Int number = ctx.here().next();
   return journalled<Site>(ctx, number, [&]() -> Gave<M, Site> {
     const Time since = began(ctx, number);
+    const Outside::Awaited before = ctx.outside.awaited;
     while (true) {
       Round all{ctx, number, std::nullopt};
-      if (auto end = decide(all, since)) return std::move(*end).get();
-      if (all.live.empty()) throw *std::move(all.held);
+      if (auto end = decide(all, since)) {
+        // Nobody waits any more for what its branches wait for.
+        ctx.outside.awaited = before;
+        return std::move(*end).get();
+      }
+      if (all.live.empty() && !all.waits()) throw *std::move(all.held);
+      if (all.live.empty() || (Gathers && (all.away || all.is_behind))) {
+        throw PassEnd{all.away ? PassEnd::How::away : PassEnd::How::asked};
+      }
       ctx.may_step();
       Round one{ctx, number, all.live.at(ctx.pick(all.live.size()))};
       decide(one, since);
@@ -484,7 +621,7 @@ Gave<M, Site> block(M& ctx, const F& decide) {
 template <std::size_t Site, class M, class... Fs>
 detail::Gave<M, Site> all(M& ctx, const Fs&... branches) {
   using T = detail::Gave<M, Site>;
-  return detail::block<Site>(ctx, [&](Round& round, Time) -> std::optional<Outcome<T>> {
+  return detail::block<Site, true>(ctx, [&](Round& round, Time) -> std::optional<Outcome<T>> {
     // A braced list is evaluated in order.
     std::tuple<std::optional<std::invoke_result_t<Fs>>...> values{round.branch(branches)...};
     if (round.failed) return Outcome<T>::refused(*std::move(round.failed));
@@ -500,7 +637,7 @@ detail::Gave<M, Site> all(M& ctx, const Fs&... branches) {
 template <std::size_t Site, class M, class... Fs>
 detail::Gave<M, Site> race(M& ctx, std::optional<Time> timeout, const Fs&... branches) {
   using T = detail::Gave<M, Site>;
-  return detail::block<Site>(ctx, [&](Round& round, Time since) -> std::optional<Outcome<T>> {
+  return detail::block<Site, false>(ctx, [&](Round& round, Time since) -> std::optional<Outcome<T>> {
     std::optional<T> won;
     const auto run = [&](const auto& branch) {
       std::optional<T> value = round.branch(branch);
@@ -508,10 +645,17 @@ detail::Gave<M, Site> race(M& ctx, std::optional<Time> timeout, const Fs&... bra
     };
     (run(branches), ...);
     if (won) return Outcome<T>::of(*std::move(won));
-    if (round.live.empty() && !round.held && round.failed) return Outcome<T>::refused(*std::move(round.failed));
+    if (round.live.empty() && !round.held && !round.waits() && round.failed) {
+      return Outcome<T>::refused(*std::move(round.failed));
+    }
     if (!timeout) return std::nullopt;
-    if (ctx.now() >= since + *timeout) return Outcome<T>::refused(Failure{"Timeout"});
-    if (round.held) round.held->until = std::min(round.held->until.value_or(since + *timeout), since + *timeout);
+    const Time until = since + *timeout;
+    if (ctx.now() >= until) return Outcome<T>::refused(Failure{"Timeout"});
+    const auto sooner = [&](std::optional<Time>& first) {
+      first = std::min(first.value_or(until), until);
+    };
+    if (round.held) sooner(round.held->until);
+    sooner(ctx.outside.awaited.until);
     return std::nullopt;
   });
 }

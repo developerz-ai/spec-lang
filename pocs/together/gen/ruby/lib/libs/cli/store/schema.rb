@@ -47,6 +47,7 @@ module Libs
       # program that speaks of single states (`t.states.all(w => p)`) holds on it: a file the rules could not
       # have written is refused.
       class Schema
+        # The number of the format.
         VERSION = 1
 
         attr_reader :layout
@@ -80,11 +81,14 @@ module Libs
           world
         end
 
-        # What the text holds beside its version.
+        # What the text holds beside its version. A later format is refused with what to do.
         def self.members(text)
           json = JsonReader.parse(text)
-          Codec.malformed("version") unless json.is_a?(Hash) && json["version"] == VERSION
-          json.except("version")
+          version = json["version"] if json.is_a?(Hash)
+          Codec.malformed("version") unless version.is_a?(Integer) && version.between?(VERSION, Codec::MAX_INT)
+          return json.except("version") if version == VERSION
+
+          raise OtherFormat, "format #{version}, and this program knows #{VERSION}: build it with a later spec-lang"
         end
 
         # Whatever stops the block, the text is no world of the program.

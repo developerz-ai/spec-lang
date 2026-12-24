@@ -116,7 +116,7 @@ An app of such a program has `waits` beside its manifest in `src/app.ts`, and `s
 
 ## A library's runtime
 
-`libs/<name>/real/ts/index.ts` exports `const <name>: rt.Library`: `handlers` (real ones, by name), `foreign` (calls by symbol) and `main(app, program, libraries)` when it runs apps. It reads `rt.App` and `rt.Program` and imports nothing generated. `runtime.conf` beside it ([keys](../emit/README.md)) names the app note with the executable's name, the roles it needs and fills, and a script for `bin/build` to run first. With `waits = <dir>` an app in which something waits gets that directory too, whose `index.ts` exports `const <name>: (waits: rt.Waits<W>) => rt.Library`. The first library given to `rt.start` runs the app.
+`libs/<name>/real/ts/index.ts` exports `const <name>: rt.Library`: `handlers` (real ones, by name), `foreign` (calls by symbol), `calls` (what it asks of the outside, by operation) and `main(app, program, libraries)` when it runs apps. It reads `rt.App` and `rt.Program` and imports nothing generated. `runtime.conf` beside it ([keys](../emit/README.md)) names the app note with the executable's name, the roles it needs and fills, and a script for `bin/build` to run first. With `waits = <dir>` an app in which something waits gets that directory too, whose `index.ts` exports `const <name>: (waits: rt.Waits<W>) => rt.Library`. The first library given to `rt.start` runs the app.
 
 Printed code never waits: no `async` outside `src/lib/`.
 

@@ -611,6 +611,15 @@ export const kernelNextEveryFn: rt.FnInfo<World> = {
   call: (_w, a) => kernel.nextEvery(a[0] as bigint, a[1] as bigint),
 };
 
+export const kernelHttpCallSaidFn: rt.FnInfo<World> = {
+  id: "kernel.http_call_said",
+  name: "http_call_said",
+  why: undefined,
+  params: [{ name: "key", type: rt.int, hasDefault: false, unseen: true }],
+  result: rt.text,
+  call: (_w, a) => kernel.httpCallSaid(a[0] as bigint),
+};
+
 export const kernelHttpCallNotedFn: rt.FnInfo<World> = {
   id: "kernel.http_call_noted",
   name: "http_call_noted",
@@ -759,6 +768,7 @@ const httpCallRuns: rt.TaskRuns<World> = {
   failed: kernel.httpCallFailed,
   noted: kernel.httpCallNoted,
   within: undefined,
+  asks: { said: (_, key: bigint) => kernel.httpCallSaid(key) },
 };
 
 /** What waits and what falls due: which state, function and rule of the module `kernel` is what. */
@@ -837,6 +847,7 @@ export const program: rt.Program<World, WorldValue> = {
     httpNumberFn,
     errorsStatusOfFn,
     kernelNextEveryFn,
+    kernelHttpCallSaidFn,
     kernelHttpCallNotedFn,
     kernelShopOrderLifeTagFn,
     kernelShopOrderLifeLegalFn,

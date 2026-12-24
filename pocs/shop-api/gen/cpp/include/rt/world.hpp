@@ -60,7 +60,8 @@ struct Faults {
 
 // How a pass over a run of a task ends before its body does (rt/task.hpp). It is no failure, so no `else` sees it, and no check reports it.
 struct PassEnd {
-  enum class How { paused, held, enough, overrun };
+  // `held`: it waits for a run. `away` and `asked`: for a call to the outside, one that was out before it, or its own.
+  enum class How { paused, held, away, asked, enough, overrun };
   How how;
   // Of a pass that is held: the runs that it waits for, and until when at most.
   std::vector<Dyn> on = {};
@@ -187,7 +188,7 @@ class Waiting : public Atomic {
   std::vector<Due> what_is_due();
   // Does the first thing that is due. Of several at one time a test does the first in the source: it has one story. A
   // trace has all of them.
-  void do_first(const std::vector<Due>& due);
+  virtual void do_first(const std::vector<Due>& due);
   // One of them happens, whatever else is due.
   void comes_due(const Due& what);
 
@@ -220,6 +221,10 @@ class Waiting : public Atomic {
   // What may run now, in order.
   virtual std::vector<Dyn> ready() = 0;
   virtual void perform(const Dyn& turn) = 0;
+  // The same for an app: without a run that waits for the outside.
+  virtual std::vector<Dyn> runnable() {
+    return ready();
+  }
   // Calls whom an item of the queue waits for.
   virtual void deliver(const Dyn& queued) = 0;
   // That of a delivery; a call that a run left behind has none.

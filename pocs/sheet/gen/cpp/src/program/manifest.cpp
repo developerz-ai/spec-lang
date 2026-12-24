@@ -556,48 +556,48 @@ const rt::meta::App& app() {
 .params = {{"rules", {"sheet.command.run"}}},
 .rules = {
 // rule sheet.book.settle (sheet/book.slg:135)
-{.qualified = "sheet.book.settle", .name = "settle", .why = "works out the changed cells and everything that reads them, however far, each after all it reads; what is left then goes in a circle, and what only reads a circle comes after it", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"changed", &type_set_cell, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::sheet::book::settle(ctx, rt::from<rt::Set<slg_program::sheet::cell::Cell>>(args.at(0)));
+{.qualified = "sheet.book.settle", .name = "settle", .why = "works out the changed cells and everything that reads them, however far, each after all it reads; what is left then goes in a circle, and what only reads a circle comes after it", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"changed", &type_set_cell, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::sheet::book::settle(ctx, rt::from<rt::Set<slg_program::sheet::cell::Cell>>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule sheet.book.go (sheet/book.slg:190)
-{.qualified = "sheet.book.go", .name = "go", .why = "the one place where a cell changes. A step says what it finds, so one made for another sheet is refused. A formula is found by each block it reads, one cell or many: a block is kept whole, with its empty cells, because one of those may be filled later", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"move", &type_move, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::sheet::book::go(ctx, rt::from<slg_program::sheet::book::Move>(args.at(0)));
+{.qualified = "sheet.book.go", .name = "go", .why = "the one place where a cell changes. A step says what it finds, so one made for another sheet is refused. A formula is found by each block it reads, one cell or many: a block is kept whole, with its empty cells, because one of those may be filled later", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"move", &type_move, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::sheet::book::go(ctx, rt::from<slg_program::sheet::book::Move>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule sheet.book.put (sheet/book.slg:236)
-{.qualified = "sheet.book.put", .name = "put", .why = "one cell is typed into; typing nothing empties it", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"at", &type_cell, false}, {"typed", &type_text, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::sheet::book::put(ctx, rt::from<slg_program::sheet::cell::Cell>(args.at(0)), rt::from<rt::Text>(args.at(1)));
+{.qualified = "sheet.book.put", .name = "put", .why = "one cell is typed into; typing nothing empties it", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"at", &type_cell, false}, {"typed", &type_text, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::sheet::book::put(ctx, rt::from<slg_program::sheet::cell::Cell>(args.at(0).value()), rt::from<rt::Text>(args.at(1).value()));
 return rt::Data{rt::unit};
 }},
 // rule sheet.book.open (sheet/book.slg:243)
-{.qualified = "sheet.book.open", .name = "open", .why = "everything goes and a table comes, from A1 on, in one step: a file is opened", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"rows", &type_list_list_text, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::sheet::book::open(ctx, rt::from<rt::List<rt::List<rt::Text>>>(args.at(0)));
+{.qualified = "sheet.book.open", .name = "open", .why = "everything goes and a table comes, from A1 on, in one step: a file is opened", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"rows", &type_list_list_text, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::sheet::book::open(ctx, rt::from<rt::List<rt::List<rt::Text>>>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule sheet.book.insert (sheet/book.slg:284)
-{.qualified = "sheet.book.insert", .name = "insert", .why = "an empty line comes before this one, and formulas go on reading the cells they read", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"line", &type_line, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::sheet::book::insert(ctx, rt::from<slg_program::sheet::cell::Line>(args.at(0)));
+{.qualified = "sheet.book.insert", .name = "insert", .why = "an empty line comes before this one, and formulas go on reading the cells they read", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"line", &type_line, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::sheet::book::insert(ctx, rt::from<slg_program::sheet::cell::Line>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule sheet.book.delete (sheet/book.slg:292)
-{.qualified = "sheet.book.delete", .name = "delete", .why = "a line goes with what is in it; a formula that read a cell of it says so", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"line", &type_line, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::sheet::book::delete_(ctx, rt::from<slg_program::sheet::cell::Line>(args.at(0)));
+{.qualified = "sheet.book.delete", .name = "delete", .why = "a line goes with what is in it; a formula that read a cell of it says so", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"line", &type_line, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::sheet::book::delete_(ctx, rt::from<slg_program::sheet::cell::Line>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule sheet.book.undo (sheet/book.slg:299)
-{.qualified = "sheet.book.undo", .name = "undo", .why = "the last edit is taken back; what it changed is worked out like any other edit", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "sheet.book.undo", .name = "undo", .why = "the last edit is taken back; what it changed is worked out like any other edit", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 slg_program::sheet::book::undo(ctx);
 return rt::Data{rt::unit};
 }},
 // rule sheet.book.redo (sheet/book.slg:307)
-{.qualified = "sheet.book.redo", .name = "redo", .why = "the last edit that was taken back is done again", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "sheet.book.redo", .name = "redo", .why = "the last edit that was taken back is done again", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 slg_program::sheet::book::redo(ctx);
 return rt::Data{rt::unit};
 }},
 // rule sheet.command.run (sheet/command.slg:61)
-{.qualified = "sheet.command.run", .name = "run", .why = "a CSV file in, a word for each edit, a CSV file out: what the cells show, or with `typed` as the last word what was typed into them. A formula as a word asks what it is worth then and there, and when one is asked only the answers come out, a line each", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"pipe", "piped", {}}}, .params = {{"input", &type_text, false}, {"words", &type_list_text, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::sheet::command::run(ctx, rt::from<rt::Text>(args.at(0)), rt::from<rt::List<rt::Text>>(args.at(1)));
+{.qualified = "sheet.command.run", .name = "run", .why = "a CSV file in, a word for each edit, a CSV file out: what the cells show, or with `typed` as the last word what was typed into them. A formula as a word asks what it is worth then and there, and when one is asked only the answers come out, a line each", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"pipe", "piped", {}}}, .params = {{"input", &type_text, false}, {"words", &type_list_text, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::sheet::command::run(ctx, rt::from<rt::Text>(args.at(0).value()), rt::from<rt::List<rt::Text>>(args.at(1).value()));
 return rt::Data{rt::unit};
 }},
 },

@@ -1,0 +1,70 @@
+// app-serves: an app that listens, and whose tasks ask somebody outside who takes their time. Its server answers requests,
+// makes those calls and does what falls due, while the commands beside it do the same on one store.
+use cli;
+use http;
+use slow;
+
+type Item(number: Int, words: Text);
+
+state items: Map[Int, Item];
+state asked: Int = 0;
+state fresh: List[Int];
+
+@uses(items[number].write)
+rule keep(number: Int, words: Text) = {
+  items[number] = Item(number, words);
+}
+
+@why("two at once, and a third that needs both")
+@fails(Unreachable)
+@assume("a word is said again only when the app was killed while the call was out")
+@uses(items[number].write, slow.call)
+task bring(number: Int, ms: Int) = {
+  let p = all(left: slow.say("left{number}", ms), right: slow.say("right{number}", ms));
+  let sum = slow.count([p.left, p.right], ms);
+  keep(number, words: "{p.left} {p.right} {sum.letters}");
+}
+
+@why("says each that was asked since the last second")
+@on(every(1s))
+@uses(fresh.write, out.write)
+pub rule ring() = {
+  for number in fresh { out.line("rang {number}"); }
+  fresh = [];
+}
+
+@why("begins a run that asks the outside three times, for so many milliseconds each")
+@on(cli("ask"))
+@on(http.post("/items"))
+@uses(asked.write, fresh.write)
+pub rule ask(ms: Int) -> Int = {
+  asked = asked + 1;
+  fresh.push(asked);
+  bring.start(asked, ms);
+  return asked;
+}
+
+@why("what was brought")
+@on(cli("list"))
+@uses(items.read, asked.read, out.write)
+pub rule list() = {
+  for item in items.values { out.line(item.words); }
+  out.line("{asked} asked");
+}
+
+@why("the same over HTTP")
+@on(http.get("/items"))
+@uses(items.read)
+pub fn brought() -> List[Item] = items.values;
+
+test each_asks_for_two_at_once_and_a_third = {
+  ask(ms: 5) -> 1;
+  brought() -> [Item(1, words: "left1! right1! 13")];
+}
+
+test a_second_later_it_rings = {
+  ask(ms: 5) -> 1;
+  fresh -> [1];
+  clock.advance(1s);
+  fresh -> [];
+}

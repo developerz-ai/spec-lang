@@ -51,10 +51,10 @@ struct Help {
 struct Usage {
   std::string message;
 };
-// The rule's arguments in parameter order; a parameter not given holds its default.
+// The rule's arguments; nothing for one that takes its default.
 struct Call {
   const Command* command = nullptr;
-  std::vector<rt::Data> values;
+  rt::meta::Args values;
 };
 using Parsed = std::variant<Help, Usage, Call>;
 

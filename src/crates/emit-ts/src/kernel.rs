@@ -185,6 +185,16 @@ impl Out<'_, '_> {
             fields.extend(f.map(|f| format!("{name}: {}", self.decl(&lir.func(f).info))));
         }
         fields.push(format!("within: {}", within(task)));
+        if let Some(asks) = r.asks {
+            let said = lir.func(asks.said);
+            let key = said.params.first().map_or(LTy::Unit, |p| p.ty.clone());
+            let (ty, name) = (self.type_text(&key), self.decl(&said.info));
+            let world = if plan.facts.fns[asks.said.index()].needs_machine() { "w, " } else { "" };
+            let mut of =
+                vec![format!("said: ({}, key: {ty}) => {name}({world}key)", if world.is_empty() { "_" } else { "w" })];
+            of.extend(asks.sleep.map(|sleep| format!("sleep: {}", self.decl(&lir.rule(sleep).info))));
+            fields.push(format!("asks: {{ {} }}", of.join(", ")));
+        }
         let (class, world) = (self.rt_type("TaskRuns"), self.machine_type("World"));
         let name = plan.runs(r.task).to_string();
         self.file.blank();

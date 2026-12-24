@@ -8,7 +8,7 @@ use crate::names;
 use spec_lang_emit::Text;
 use spec_lang_ir::{EngineOp, FnId, Over, RuleId, RuleKind, StateId};
 use spec_lang_lir::node::{Expr, ExprKind};
-use spec_lang_lir::program::{Fall, Kernel, TaskRuns};
+use spec_lang_lir::program::{Fall, Kernel, OpKind, TaskRuns};
 use spec_lang_lir::{GuardKind, Param};
 use spec_lang_syntax::Span;
 
@@ -101,6 +101,8 @@ fn runs(g: &Gen<'_>, t: &TaskRuns) -> R<String> {
         ("waits", t.called.map(|c| func(c.waits))),
         ("ended", t.called.map(|c| rule(c.ended))),
         ("hold", t.hold.map(rule)),
+        ("said", t.asks.map(|a| func(a.said))),
+        ("sleep", t.asks.and_then(|a| a.sleep).map(rule)),
     ];
     let args = args.into_iter().chain(some.into_iter().filter_map(|(name, value)| Some((name, value?))));
     let args: Vec<String> = args.map(|(name, value)| format!("{name}: {value}")).collect();
@@ -126,7 +128,12 @@ impl Fx<'_> {
     /// `Step`, `Await`, `Look`, `All` and `Race`.
     pub(crate) fn task_node(&mut self, e: &Expr) -> R<Text> {
         let (head, site, branches, timeout) = match &e.kind {
-            ExprKind::Step { site, call } => return self.noted(&format!("Spec.step({site})"), call),
+            ExprKind::Step { site, call } => {
+                let is_asked = matches!(&call.kind, ExprKind::Effect { handler, op, .. }
+                    if self.g.lir.handler(*handler).ops.get(*op as usize).is_some_and(|o| o.kind == OpKind::Task));
+                let head = if is_asked { "ask" } else { "step" };
+                return self.noted(&format!("Spec.{head}({site})"), call);
+            }
             ExprKind::Await { site, task, start } => {
                 let task = code::string(&self.g.lir.rule(*task).info.qualified);
                 return self.noted(&format!("Spec.await({site}, {task})"), start);

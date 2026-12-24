@@ -93,12 +93,17 @@ module Spec
       pretend, told = @answers.fetch(handler.index)
       arm = pretend&.arms&.fetch(name, nil)
       unanswered(handler, name, pretend) if arm.nil?
-      handler.ops.fetch(name).params.zip(args) do |param, arg|
-        param.type.check(arg, "argument `#{param.name}` of `#{name}`") if param.type.strict?
-      end
+      admit(handler.ops.fetch(name), name, args)
       reply, state = arm.call(*told, *@handlers.fetch(handler.index), *args)
       @handlers = put(@handlers, handler.index, state.freeze)
       reply
+    end
+
+    # Every argument of an operation, held against the claims of its parameter.
+    def admit(operation, name, args)
+      operation.params.zip(args) do |param, arg|
+        param.type.check(arg, "argument `#{param.name}` of `#{name}`") if param.type.strict?
+      end
     end
 
     # From here on this Pretend answers for its handler, told these arguments, at its starting state.

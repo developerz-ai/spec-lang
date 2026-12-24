@@ -61,7 +61,7 @@ What every printer needs is not here: names, library runtimes, the app's model, 
 | A constant | a literal is a `const`; any other is a function, `move_table()?`, that lends the one value it works out the first time |
 | `@memo(size: n)` | `rt::memo::kept`, per thread: the last `n` arguments with what they gave |
 | `fits` | `a + b` where `lir::facts` says the result is an `Int`; else `rt::int::add(a, b)?` |
-| Clippy's limits | a function wider than 7 parameters, or a type or a call larger than 200 bytes, is as its author made it: `clippy.toml` then says the program's own number |
+| Clippy's limits | a function wider than 7 parameters, a type or a call larger than 200 bytes, or a type more complex than 250 as clippy counts, is as its author made it: `clippy.toml` then says the program's own number |
 | The machine | `m: &mut Machine` first, only where a declaration needs it (a state, a rule, an effect, a function value) |
 | A rule | what `facts` says it needs. One that never refuses after a write is a plain function; any other is `rt::undo::atomic`: each write pushes the old part on a log, and a halt puts the parts back, last first. A rule inside a rule shares the log |
 | `@pre`, `@post` | a line each around the body, `rt::contract::pre(n >= 0, "..")?`, which stops with `E-CLAIM-PRE` or `E-CLAIM-POST`; an `old(..)` is a local before the body. Where a trace draws calls of a rule, its `@pre` asks whether this is the drawn call: that one is then not made (`Program::drawn`), and one that a body makes stops |
@@ -98,6 +98,7 @@ What every printer needs is not here: names, library runtimes, the app's model, 
 |---|---|
 | `executable = bin.name` | the note and parameter that name the binary; `main(&App)` of this library runs the app, or of the shape's library when the app has a shape |
 | `provides = x`, `requires = x` | the one that provides it is also `crate::libs::x` |
+| `serves = x` | `call` of the module makes what the handler `x` is asked in an app ([how](../../../libs/cli/real/README.md#a-library-that-calls-the-outside)) |
 | `build = link.rs` | a build script with a `link()` function, copied to `link/<library>.rs` |
 
 A runtime reads `rt::app::App` (the manifest) and `rt::data` (values and types as data), so it never meets a program's Rust types.

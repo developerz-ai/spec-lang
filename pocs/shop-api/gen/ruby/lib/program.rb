@@ -181,6 +181,7 @@ PROGRAM = Spec::Program.new do |p|
     ],
     ->(a) { Shop.place(a[0], a[1], **Spec.given(note: a[2])) },
     triggers: [p.note("http", "http.post", path: "/orders")],
+    result: -> { Shop::Order },
     why: "the goods are taken from the shelf at once, and wait fifteen minutes for the money",
     writes: %w[
       shop.Order
@@ -201,6 +202,7 @@ PROGRAM = Spec::Program.new do |p|
     [p.param("by", -> { Spec::Type.id("User") }), p.param("id", -> { Spec::Type.id("Order") })],
     ->(a) { Shop.pay(a[0], a[1]) },
     triggers: [p.note("http", "http.post", path: "/orders/{id}/pay")],
+    result: -> { Shop::Order },
     why: "the whole sum leaves the card, or nothing does",
     writes: %w[shop.Order shop.cards shop.payments]
   )
@@ -257,6 +259,7 @@ PROGRAM = Spec::Program.new do |p|
       )
     ],
     ->(a) { Http.call(a[0], **Spec.given(body: a[1], headers: a[2], sign: a[3])) },
+    result: -> { Http::Reply },
     why: "asks another machine and waits for its answer: a 503 is one, and none is `Unreachable`",
     writes: %w[
       shop.Order
@@ -291,6 +294,7 @@ PROGRAM = Spec::Program.new do |p|
       )
     ],
     ->(a) { Kernel_.http_call_start(a[0], **Spec.given(body: a[1], headers: a[2], sign: a[3])) },
+    result: -> { Kernel_::HttpCallStarted },
     writes: %w[kernel.counters kernel.http_call_runs]
   )
   p.rule(
@@ -330,6 +334,7 @@ PROGRAM = Spec::Program.new do |p|
       p.param("direct", -> { Spec::Type::PLAIN })
     ],
     ->(a) { Kernel_.http_call_failed(a[0], a[1], a[2], a[3]) },
+    result: -> { Spec::Type::BOOL },
     writes: %w[kernel.dead kernel.http_call_runs]
   )
   p.rule(
@@ -368,6 +373,7 @@ PROGRAM = Spec::Program.new do |p|
     "kernel.take",
     [p.param("at", -> { Spec::Type::PLAIN })],
     ->(a) { Kernel_.take(a[0]) },
+    result: -> { Kernel_::Queued },
     writes: %w[kernel.queue]
   )
   p.rule(
@@ -514,6 +520,11 @@ PROGRAM = Spec::Program.new do |p|
     [p.param("after", -> { Spec::Type::TIME }), p.param("d", -> { Spec::Type::TIME })],
     ->(a) { Kernel_.next_every(a[0], a[1]) },
     result: -> { Spec::Type::TIME }
+  )
+  p.fn(
+    "kernel.http_call_said",
+    [p.param("key", -> { Spec::Type::PLAIN })],
+    ->(a) { Kernel_.http_call_said(a[0]) }
   )
   p.fn(
     "kernel.http_call_noted",
@@ -721,7 +732,11 @@ PROGRAM = Spec::Program.new do |p|
       "shop.cards" => "cards",
       "shop.payments" => "payments",
       "shop.keys" => "keys"
-    }
+    },
+    hidden: p.hidden(
+      {"shop.pay" => %w[reply], "shop.place" => %w[note reply], "shop.remark" => %w[note]},
+      world: true
+    )
   )
   p.app(
     "ShopCpp",
@@ -755,7 +770,11 @@ PROGRAM = Spec::Program.new do |p|
       "shop.cards" => "cards",
       "shop.payments" => "payments",
       "shop.keys" => "keys"
-    }
+    },
+    hidden: p.hidden(
+      {"shop.pay" => %w[reply], "shop.place" => %w[note reply], "shop.remark" => %w[note]},
+      world: true
+    )
   )
   p.app(
     "ShopRuby",
@@ -789,7 +808,11 @@ PROGRAM = Spec::Program.new do |p|
       "shop.cards" => "cards",
       "shop.payments" => "payments",
       "shop.keys" => "keys"
-    }
+    },
+    hidden: p.hidden(
+      {"shop.pay" => %w[reply], "shop.place" => %w[note reply], "shop.remark" => %w[note]},
+      world: true
+    )
   )
   p.app(
     "ShopRust",
@@ -823,7 +846,11 @@ PROGRAM = Spec::Program.new do |p|
       "shop.cards" => "cards",
       "shop.payments" => "payments",
       "shop.keys" => "keys"
-    }
+    },
+    hidden: p.hidden(
+      {"shop.pay" => %w[reply], "shop.place" => %w[note reply], "shop.remark" => %w[note]},
+      world: true
+    )
   )
   p.schedule = Spec::Schedule.new(
     now: :now,
@@ -849,7 +876,8 @@ PROGRAM = Spec::Program.new do |p|
         well: "kernel.http_call_well",
         failed: "kernel.http_call_failed",
         within: nil,
-        access: nil
+        access: nil,
+        said: "kernel.http_call_said"
       )
     ],
     since: [],

@@ -154,6 +154,7 @@ struct Machine : rt::Tasks {
   void fall(const rt::Dyn& what) override;
   void forget() override;
   const rt::Task* task(int number) const override;
+  std::optional<rt::RunId> run_of(const rt::Dyn& turn) const override;
 };
 
 }  // namespace program

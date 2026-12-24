@@ -194,7 +194,7 @@ pub fn lower(program: &Checked) -> Result<Lir, Vec<Diag>> {
         sources: copy_sources(&prog.sources),
         labels: labels.clone(),
     };
-    expand(&mut lir, ticks)?;
+    expand(&mut lir, ticks, !prog.apps.is_empty())?;
     let mut errors: Vec<Diag> = Vec::new();
     for l in lir.laws.iter().filter(|l| l.beside.is_some() && !lir.devices.is_empty()) {
         let what = "a law over two traces of a program with a device";
