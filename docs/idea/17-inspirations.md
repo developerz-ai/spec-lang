@@ -94,10 +94,17 @@ State is one of: `runs` or `refused`, with a program of `src/corpus/`, a case of
 
 ## The ten
 
-Each was tried on programs of the corpus and `pocs/`, by hand or by a script, on 2026-12-22. None of them needs a new form of the grammar. In each fence the first half is what is written today and passes, or fails with less to say; 7 is built.
+Each was tried on programs of the corpus and `pocs/`, by hand or by a script, on 2026-12-22. None of them needs a new form of the grammar. In each fence the first half is what was written on that day and passed, or failed with less to say. 2, 3, 4, 7 and 8 are built since: the first half of 2, 3, 4 and 8 is refused, and the answer has the edit or the question.
 
 ### 1 A write names its entry
 
+<!-- slg
+type UserId = 1..=9;
+type OrgId = 1..=9;
+type Seat(org: OrgId, user: UserId);
+type Role = Owner | Member;
+state seats: Map[Seat, Role];
+-->
 ```slg
 @uses(seats.write)                               // today: any seat, and this body passes
 pub rule promote(org: OrgId, user: UserId) = {
@@ -114,6 +121,7 @@ A loop that writes every entry was planted behind the right write in 22 rules, 2
 
 ### 2 A wrong name is answered by trying
 
+<!-- slg E-TYPE-MISMATCH -->
 ```slg
 @cases("  a b " -> "a b")
 fn clean(t: Text) -> Text = t.strip();           // there is no `strip`, and nothing is offered
@@ -126,6 +134,7 @@ Twenty names from other languages in the place of one of ours, each with a case 
 
 ### 3 What is computed is used
 
+<!-- slg E-TYPE-MISMATCH -->
 ```slg
 fn cheapest(xs: List[Int]) -> List[Int] = {
   xs.sort();                                     // the sorted copy is lost, and nobody says so
@@ -139,6 +148,9 @@ A dropped value has no hit in the POCs and only ones written on purpose in the c
 
 ### 4 A line reads one way
 
+<!-- slg E-OPEN
+state seen: Map[Text, Int];
+-->
 ```slg
 rule see(w: Text) = { seen[w] = seen[w] else 0 + 1; }       // adds 1 only to a word that is new
 rule look(w: Text) = { seen[w] = (seen[w] else 0) + 1; }
@@ -148,6 +160,9 @@ rule look(w: Text) = { seen[w] = (seen[w] else 0) + 1; }
 
 ### 5 A type lists its values
 
+<!-- slg
+fn func_text(f: Func) -> Text = match f { Sum => "sum"; Min => "min"; Max => "max"; }
+-->
 ```slg
 pub type Func = Sum | Min | Max;
 
@@ -161,6 +176,10 @@ pub fn named(t: Text) -> Option[Func] = Func.values.find(func_text(it) == t);
 
 ### 6 A red assert shows what it saw
 
+<!-- slg F-TEST
+type Task(title: Text);
+fn tasks() -> List[Task] = [Task("a"), Task("")];
+-->
 ```slg
 test every_task_has_a_title = {
   assert tasks().all(it.title.size > 0);         // says: "is false"
@@ -171,6 +190,11 @@ test every_task_has_a_title = {
 
 ### 7 A new variant names the arms that take it
 
+<!-- slg
+type Seconds = Int where self >= 0;
+const LEASE: Seconds = 60;
+type Life = Waiting | Running(box: Int, until: Seconds);
+-->
 ```slg
 fn within_lease(l: Life, at: Seconds) -> Bool = match l {
   Running(_, until) => until <= at + LEASE;
@@ -182,6 +206,9 @@ A `_` is no mistake: the POCs end 36 matches with one, 28 of them in the sheet, 
 
 ### 8 A missing arm comes with its edit
 
+<!-- slg E-MATCH-MISSING
+type Light = Red | Amber | Green;
+-->
 ```slg
 fn go(l: Light) -> Bool = match l { Red => false; Green => true; }
 
@@ -192,16 +219,27 @@ The first form passes until something reaches `Amber`. The edit writes the arm a
 
 ### 9 Neighbours of one type go by name
 
+<!-- slg
+type Doc(owner: Id[User]);
+fn acts_for(by: Id[User], owner: Id[User]) -> Bool = by == owner;
+-->
 ```slg
 @access(acts_for(by, d.owner))                   // swapped, it hands out somebody else's rights
 @access(acts_for(by, owner: d.owner))
-rule open(by: Id[User], d: Doc) = ?open;
+rule open(by: Id[User], d: Doc) = { ?open; }
 ```
 
 Of 43 calls that pass two neighbours of one type without a name, 35 are `Vec3(1, 2, 3)`, where a row of numbers is the clearest form. The warning leaves out a record built of literals, and 8 are left.
 
 ### 10 A small set is tried in full
 
+<!-- slg
+type Floor = 1..=5;
+state calls: Set[Floor];
+state at: Floor = 1;
+rule call(f: Floor) = { calls.insert(f); }
+rule move() = { at = at mod 5 + 1; calls.remove(at); }
+-->
 ```slg
 test two_calls_are_answered(f: Floor, g: Floor) = {         // 25 pairs, 100 draws: sampled(100)
   call(f);
@@ -230,7 +268,7 @@ A rule that is wrong as often as it is right teaches its reader to ignore it.
 
 `-WhatIf` has a documented weakness: each author must support it, and the preference does not cross from one script module into another, which the guide in the table calls "very dangerous". The cause is that effects are not in the signature. Here they are, so a dry run is a handler that records them, and no rule has to support it:
 
-```slg
+```text
 @given(clock.at(0s), seats[1] -> Free, plan)
 test hold_changes_one_seat = {
   hold(ana, 1);

@@ -66,6 +66,7 @@ export function encode(t: rt.Type, v: unknown): string {
   }
   // Its nanoseconds have more digits than most readers of JSON keep of a number.
   if (b.key === "Time") return quote(String(v));
+  if (rt.isWorded(b)) return quote(b.text(v));
   if (b instanceof rt.TextType) return quote(v as string);
   if (b instanceof rt.BoolType) return String(v);
   if (b instanceof rt.UnitType) return "null";
@@ -120,6 +121,7 @@ export function decode(t: rt.Type, json: Json): unknown {
   }
   if (b.key === "Time")
     return json.kind === "string" && WHOLE.test(json.value) ? BigInt(json.value) : unfit("not a time");
+  if (rt.isWorded(b)) return (json.kind === "string" ? b.read(json.value) : undefined) ?? unfit(`not a ${b.key}`);
   if (b instanceof rt.TextType) return json.kind === "string" ? json.value : unfit("not a string");
   if (b instanceof rt.BoolType) return json.kind === "bool" ? json.value : unfit("not a boolean");
   if (b instanceof rt.UnitType) return json.kind === "null" ? null : unfit("not null");
@@ -226,7 +228,7 @@ export interface Form<W> {
 export function worldForm<W>(layout: readonly Stored<W>[]): Form<W> {
   return {
     encode: (w) => document(members(layout, w)),
-    decode: (json, w) => setStates(layout, entriesOf(json), w),
+    decode: (json, w) => setStates(named(layout, entriesOf(json)), w),
   };
 }
 
@@ -252,14 +254,23 @@ export function entriesOf(json: Json): ReadonlyMap<string, Json> {
   return held;
 }
 
-export function setStates<W>(layout: readonly Stored<W>[], entries: ReadonlyMap<string, Json>, w: W): void {
+/** A state and what the document holds for it. */
+export interface Read<W> extends Stored<W> {
+  readonly json: Json;
+}
+
+/** Each state with its entry, before any look at a value: a name too many or too few is that of another app. */
+export function named<W>(layout: readonly Stored<W>[], entries: ReadonlyMap<string, Json>): readonly Read<W>[] {
   const unknown = [...entries.keys()].find((k) => !layout.some((s) => s.key === k));
   if (unknown !== undefined) throw new OtherApp(`unreadable: unknown state ${quote(unknown)}`);
-  const read = layout.map((s) => {
+  return layout.map((s) => {
     const j = entries.get(s.key);
     if (j === undefined) throw new OtherApp(`unreadable: no state ${quote(s.key)}`);
     return { ...s, json: j };
   });
+}
+
+export function setStates<W>(read: readonly Read<W>[], w: W): void {
   for (const s of read) {
     const v = decode(s.state.type, s.json);
     if (s.state.type.conform(v) !== undefined) unfit(`${s.key} outside its type`);

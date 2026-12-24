@@ -250,7 +250,10 @@ impl Interp<'_> {
     pub fn failure(&mut self, env: &mut Env, f: &spec_lang_ir::Failure) -> Halted<Rc<Failure>> {
         let data = self.eval_args(env, &f.args)?;
         let data = match f.error.ty.map(|t| &self.prog.ty(t).def) {
-            Some(spec_lang_ir::TypeDef::Record(fields)) => self.fields_of(fields, &[], data, f.error.span)?,
+            // A step or a row may expect it by its name alone.
+            Some(spec_lang_ir::TypeDef::Record(fields)) if !f.args.is_empty() => {
+                self.fields_of(fields, &[], data, f.error.span)?
+            }
             _ => data.into_iter().flatten().collect(),
         };
         Ok(Rc::new(Failure { name: f.error.name.clone(), ty: f.error.ty, data }))

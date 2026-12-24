@@ -19,13 +19,17 @@ The unit is one action, entity or job inside an existing Ultimate app, never the
 
 Level and origin are separate facts: how a claim is known, and who meant it ([04](04-evidence.md), [08](08-approval-and-anti-cheating.md)). A mined law can be `sampled` a million times and still be nobody's intent.
 
+<!-- slg B-FOREIGN
+type Receipt(no: Text);
+const ana: Id[User] = Id(1);
+-->
 ```slg
 use http;
 
 fn may_charge(by: Id[User], order: Id[Order]) -> Bool = foreign ts "billing/policies/mayCharge";
 
 @access(may_charge(by, order) else NotFound)
-@uses(http.call, store.write)
+@uses(http.call)
 @fails(Declined, Unreachable)
 @assume("the provider treats one key as one charge")
 @idempotent(key)
@@ -65,7 +69,7 @@ A type with stored values has a history. The compiler compares the deployed sche
 
 The repair is ordinary logic with ordinary tests. The old shape is a generated read-only module, `before` (a proposal: the card has no form for it yet):
 
-```slg
+```text
 @why("nobody guesses an address; those orders are set aside for a person")
 @fails(Quarantine)
 fn repair_order(o: before.Order) -> Order = {
@@ -137,6 +141,17 @@ The first half runs today: [`spec-lang retrace <log>`](../../src/README.md#retra
 
 The rest is design. A candidate arrives as source, blocked by a hole:
 
+<!-- slg F-BLOCKED
+type Receipt(no: Text);
+const ana: Id[User] = Id(1);
+@uses(http.call)
+@fails(Unreachable)
+@idempotent(key)
+task charge(by: Id[User], order: Id[Order], key: Text) -> Receipt = {
+  let reply = http.call(url"https://pay.example.com/", headers: Map("key" -> key), body: "{by} {order}");
+  return Receipt(reply.body);
+}
+-->
 ```slg
 use http;
 

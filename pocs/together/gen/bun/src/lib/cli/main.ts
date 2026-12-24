@@ -5,7 +5,17 @@
 import * as rt from "../../runtime/index.ts";
 import { commands, helpText, parse } from "./args.ts";
 import { Out } from "./out.ts";
-import { binOf, type Environment, EXIT, failure, type Output, storeFailure, storePath, writeAll } from "./shell.ts";
+import {
+  binOf,
+  type Environment,
+  EXIT,
+  failure,
+  type Output,
+  stopped,
+  storeFailure,
+  storePath,
+  writeAll,
+} from "./shell.ts";
 import { layout, worldForm } from "./store/codec.ts";
 import { withStore } from "./store/session.ts";
 
@@ -55,7 +65,12 @@ export function main<W extends rt.Machine, V>(
   program: rt.Program<W, V>,
   libraries: readonly rt.Library[],
 ): void {
-  const out = run(app, program, libraries, process.argv.slice(2), process.env);
+  let out: Output;
+  try {
+    out = run(app, program, libraries, process.argv.slice(2), process.env);
+  } catch (e) {
+    out = stopped(e);
+  }
   writeAll(1, out.stdout);
   writeAll(2, out.stderr);
   process.exit(out.code);

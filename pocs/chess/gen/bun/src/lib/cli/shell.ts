@@ -2,7 +2,7 @@
 // Exit codes: 0 done, 1 refused, 2 usage, 3 store.
 
 import { writeSync } from "node:fs";
-import type * as rt from "../../runtime/index.ts";
+import * as rt from "../../runtime/index.ts";
 import type { StoreError } from "./store/store-error.ts";
 
 export const EXIT = { ok: 0, refused: 1, usage: 2, store: 3 } as const;
@@ -22,6 +22,12 @@ export function failure(message: string, code: number): Output {
 export function storeFailure(error: StoreError, path: string): Output {
   if (error === "contended") return failure("Contended", EXIT.refused);
   return failure(`store ${path}: ${error}`, EXIT.store);
+}
+
+/** What the program itself says that it cannot go on: a claim is broken, an `Int` has no room. */
+export function stopped(e: unknown): Output {
+  if (e instanceof rt.Stop || e instanceof rt.Blocked) return failure(e.message, EXIT.refused);
+  throw e;
 }
 
 /** `@bin("todo")`, else the app's name. */

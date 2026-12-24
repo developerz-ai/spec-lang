@@ -432,7 +432,8 @@ pub struct ErrorRef {
     pub span: Span,
 }
 
-/// `fail Taken` or `fail Taken(n, until: t)`. With a type, its fields are the parameters.
+/// `fail Taken` or `fail Taken(n, until: t)`. With a type, its fields are the parameters. What a step or a row expects by
+/// the name alone has no arguments, whatever the type.
 #[derive(Clone, Debug)]
 pub struct Failure {
     pub error: ErrorRef,

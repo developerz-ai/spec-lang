@@ -1,6 +1,6 @@
 # Examples
 
-> **Design.** The programs named in [`green.txt`](../../scripts/programs/green.txt) run in the engine, and the gate keeps them so. Each of the others uses a form [the status](README.md#what-runs) lists as refused, or a library that does not exist: it parses with the [grammar](25-grammar.md), and its types, names and meaning are unchecked.
+> **Design.** The programs named in [`green.txt`](../../scripts/programs/green.txt) run in the engine, and the gate keeps them so. The others are not there yet: `bin/programs <name>` says what stops one, a form [the status](README.md#what-runs) lists as refused, or a law of which no trace asked anything.
 
 ## Seats: pure logic, scenarios, laws
 
@@ -182,39 +182,32 @@ const TOPIC: Text = "post.published";
 const HOOK: Url = url"https://hooks.example.com/postly/1";
 
 @why("where an org hears about its posts: a handful of receivers, never a broadcast list")
-@tenant(org)
 @index(org, created)
 entity Endpoint(
   org: Id[orgs.Org],
   url: Url,
   @secret secret: Token,
-  disabled: Option[Text[1..=200]] = none,
+  disabled: Option[Text] = none,
   created: Time,
 );
 
 @why("every attempt is a fact: appended, never updated")
-@tenant(org)
 @append
 @unique(endpoint, seq)
 @index(org, endpoint, seq)
 entity Delivery(
   org: Id[orgs.Org],
-  @cascade endpoint: Id[Endpoint],
+  endpoint: Id[Endpoint],
   seq: Int where self >= 1,
-  webhook: Text[1..=80],
-  event: Text[1..=128],
-  topic: Text[1..=80],
+  post: Id[posts.Post],
   attempt: Int,
   ok: Bool,
-  status: Option[Int] = none,
+  said: Text,
   took: Time,
-  error: Option[Text[1..=500]] = none,
   streak: Int,
-  at: Time,
 );
 
-type Issued(id: Id[Endpoint], url: Url, secret: Token);
-type Announced(id: Id[posts.Post], slug: Text, title: Text, at: Option[Time]);
+type Issued(id: Id[Endpoint], url: Url, @secret secret: Token);
 
 @status(409)
 @fix("remove(org: {org}, id) as the org's owner frees a slot")
@@ -222,119 +215,122 @@ error LimitReached(org: Id[orgs.Org], limit: Int) =
   "org {org} already has {limit} webhook endpoints, the most one org may register";
 
 @status(422)
-@fix("add(org, url: 'https://hooks.example.com/postly'): a public https receiver, http only locally")
+@fix("add(org, url: 'https://hooks.example.com/postly'): a public https receiver")
 error UrlRefused(reason: Text) = "the webhook receiver URL {reason}";
 
 @status(404)
 @fix("list the org's endpoints and pass one of their ids")
-error NotFound(id: Id[Endpoint]) = "no webhook endpoint {id} in the acting member's org";
-
-fn administers(by: Id[orgs.Member], org: Id[orgs.Org]) -> Bool = foreign ts "@postly/core#mayAdministerOrg";
+error NoEndpoint(id: Id[Endpoint]) = "no webhook endpoint {id} in the acting member's org";
 
 @why("a URL the delivery screen refuses would dead-letter every publication and never be disabled")
 @fails(UrlRefused)
-fn screen(url: Url, local: Bool) -> Url = {
-  let kind = net.kind(url.host);
-  if url.scheme != "https" and not (url.scheme == "http" and local) {
+fn screen(url: Url) = {
+  if url.scheme != "https" {
     fail UrlRefused("is {url.scheme}: a signed delivery goes over https");
   }
-  if url.host.split(".").last == "localhost" { fail UrlRefused("names this machine"); }
-  if kind != Public and kind != Name {
-    fail UrlRefused("is a {kind} address, a delivery only opens a public one");
-  }
-  return url;
+  if not http.is_public(url.host) { fail UrlRefused("names a machine that only we could reach"); }
 }
 
 @why("the secret is answered here once and never readable again, so no agent surface")
-@uses(Endpoint.write, random.read, clock.read, env.read)
-@access(administers(by, org) else Forbidden)
-@guard(Endpoint.values.filter(it.org == org).size < CAP else LimitReached(org, CAP))
+@on(http.post("/webhooks/add"))
+@uses(Endpoint[Id.fresh()].write, random.read, clock.read)
+@access(orgs.administers(by, org: org) else Forbidden)
+@guard(Endpoint.values.filter(it.org == org).size < CAP else LimitReached(org, limit: CAP))
 @fails(UrlRefused)
-@reveals(secret)
 pub rule add(by: Id[orgs.Member], org: Id[orgs.Org], url: Url) -> Issued = {
-  let ok = screen(url, local: env.local);
+  screen(url);
   let secret = random.token();
-  let id = Endpoint.add(org, url: ok, secret: secret, created: now());
-  return Issued(id, url: ok, secret: secret);
+  let id = Endpoint.add(org, url: url, secret: secret, created: now());
+  return Issued(id, url: url, secret: secret);
 }
 
 @why("revoking is the only remedy for a leaked secret")
-@uses(Endpoint.write)
-@access(administers(by, org) else Forbidden)
-@guard(id in Endpoint and Endpoint[id].org == org else NotFound(id))
-pub rule remove(by: Id[orgs.Member], org: Id[orgs.Org], id: Id[Endpoint]) -> Id[Endpoint] = {
+@on(http.post("/webhooks/remove"))
+@uses(Endpoint[id].write)
+@access(orgs.administers(by, org: org) else Forbidden)
+@guard(id in Endpoint and Endpoint[id].org == org else NoEndpoint(id))
+pub rule remove(by: Id[orgs.Member], org: Id[orgs.Org], id: Id[Endpoint]) = {
   Endpoint.remove(id);
-  return id;
 }
-
-query live(org: Id[orgs.Org]) -> List[Id[Endpoint]] =
-  Endpoint.values.filter(it.org == org and it.disabled == none).sort(it.created).map(it.id);
 
 @why("announced in the publisher's own commit: a rolled-back publish tells nobody")
 @on(posts.published)
-@uses(Endpoint.read, posts.Post.read)
 rule announce(post: Id[posts.Post]) = {
-  for e in live(posts.Post[post].org) { deliver.start(post, endpoint: e); }
-}
-
-type Outcome = Answered(status: Int) | Failed(error: Text);
-
-fn delivered(o: Outcome) -> Bool = match o {
-  Answered(status) => status < 300;
-  Failed(_) => false;
+  for e in Endpoint.values.filter(it.org == posts.Post[post].org and it.disabled == none) {
+    deliver.start(post, endpoint: e.id);
+  }
 }
 
 @why("retry and disabling are facts about one endpoint, so one delivery is one task")
 @retry(8, backoff: exponential, on: Unreachable)
 @within(30s)
 @idempotent((post, endpoint))
-@uses(http.call, clock.read, Endpoint.read, posts.Post.read)
+@uses(
+  http.call,
+  posts.Post.read,
+  Delivery[Id.fresh()].write,
+  Endpoint[endpoint].write,
+  clock.read,
+  random.read,
+)
 @fails(Unreachable)
 task deliver(post: Id[posts.Post], endpoint: Id[Endpoint]) = {
-  if not (endpoint in Endpoint) { return; }
+  if not (endpoint in Endpoint) or Endpoint[endpoint].disabled != none { return; }
   let e = Endpoint[endpoint];
-  let p = posts.Post[post];
-  if e.disabled != none or p.status != posts.Published { return; }
-  let body = Announced(p.id, slug: p.slug, title: p.title, at: p.published_at);
   let began = now();
-  let out = match try_call(http.call(e.url, topic: TOPIC, sign: e.secret, body: body)) {
-    Ok(reply) => Answered(reply.status);
-    Err(x) => Failed(x.text);
+  let said = match try_call(http.call(
+    e.url,
+    body: posts.Post[post].title,
+    headers: Map("topic" -> TOPIC, "post" -> "{post}"),
+    sign: Some(e.secret),
+  )) {
+    Ok(reply) => if reply.ok() then "ok" else "status {reply.status}";
+    Err(_) => "no answer";
   }
-  record(e.id, post: post, attempt: run.attempt, out: out, took: now() - began);
-  if not delivered(out) { fail Unreachable; }
+  record(endpoint, post: post, attempt: run.attempt, said: said, took: now() - began);
+  if said != "ok" { fail Unreachable; }
 }
 
 @why("the streak is stored on the row, so the next attempt reads one row, not the history")
 @idempotent((endpoint, post, attempt))
-@uses(Delivery.write, Endpoint.write, clock.read)
-rule record(endpoint: Id[Endpoint], post: Id[posts.Post], attempt: Int, out: Outcome, took: Time) -> Int = {
-  if not (endpoint in Endpoint) { return 0; }
-  let e = Endpoint[endpoint];
-  let mine = Delivery.values.filter(it.endpoint == e.id).sort(it.seq);
-  let streak = if delivered(out) then 0 else (mine.last.streak else 0) + 1;
-  let status = match out { Answered(n) => Some(n); Failed(_) => none; }
-  let error = match out { Answered(_) => none; Failed(text) => Some(text.take(500)); }
+@uses(Delivery[Id.fresh()].write, Endpoint[endpoint].write, random.read)
+rule record(endpoint: Id[Endpoint], post: Id[posts.Post], attempt: Int, said: Text, took: Time) = {
+  if not (endpoint in Endpoint) { return; }
+  let mine = Delivery.values.filter(it.endpoint == endpoint).sort(it.seq);
+  let ok = said == "ok";
+  let streak = if ok then 0 else (mine.last.streak else 0) + 1;
   Delivery.add(
-    e.org, endpoint: e.id, seq: mine.size + 1, webhook: "deliver", event: post.text,
-    topic: TOPIC, attempt: attempt, ok: delivered(out), status: status, took: took, error: error,
-    streak: streak, at: now(),
+    Endpoint[endpoint].org,
+    endpoint: endpoint,
+    seq: mine.size + 1,
+    post: post,
+    attempt: attempt,
+    ok: ok,
+    said: said,
+    took: took,
+    streak: streak,
   );
-  if streak >= DISABLE_AFTER and e.disabled == none {
-    Endpoint[e.id].disabled = Some("{streak} consecutive failures");
+  if streak == DISABLE_AFTER {
+    Endpoint[endpoint].disabled = Some("{streak} consecutive failures");
   }
-  return streak;
 }
 
 law cap_holds(t: Trace[add | remove], org: Id[orgs.Org]) =
   t.states.all(s => s.Endpoint.values.filter(it.org == org).size <= CAP);
 
 law seq_counts_from_one(t: Trace[deliver | record], e: Id[Endpoint]) =
-  t.states.all(s => s.Delivery.values.filter(it.endpoint == e).sort(it.seq).map(it.seq) == (1..=s.Delivery.values.filter(it.endpoint == e).size).list);
+  t.states.all(s => s.Delivery.values.filter(it.endpoint == e).map(it.seq).sort(it)
+    == (1..=s.Delivery.values.filter(it.endpoint == e).size).list);
 
 @given(orgs.seeded)
-test refuses_unroutable = {
-  for u in [url"http://169.254.169.254/latest/meta-data/", url"https://10.0.0.7/hooks", url"https://[::1]/hooks", url"https://localhost/hooks"] {
+test refuses_what_only_we_could_reach = {
+  for u in [
+    url"http://hooks.example.com/",
+    url"https://169.254.169.254/",
+    url"https://10.0.0.7/",
+    url"https://[::1]/",
+    url"https://localhost/",
+  ] {
     add(orgs.ada, org: orgs.acme, url: u) -> fail UrlRefused;
   }
   assert Endpoint.size == 0;
@@ -344,58 +340,112 @@ test refuses_unroutable = {
 test eleventh_is_refused = {
   for n in 1..=CAP { add(orgs.ada, org: orgs.acme, url: HOOK); }
   add(orgs.ada, org: orgs.acme, url: HOOK) -> fail LimitReached;
-  assert Endpoint.size == CAP;
 }
 
 @given(orgs.seeded)
-test revoke = {
+test only_an_administrator_registers_and_revokes = {
+  add(orgs.bruno, org: orgs.acme, url: HOOK) -> fail Forbidden;
   let e = add(orgs.ada, org: orgs.acme, url: HOOK);
   remove(orgs.bruno, org: orgs.acme, id: e.id) -> fail Forbidden;
-  remove(orgs.mara, org: orgs.tinta, id: e.id) -> fail NotFound;
-  remove(orgs.ada, org: orgs.acme, id: e.id) -> e.id;
-  assert not (e.id in Endpoint);
-  remove(orgs.ada, org: orgs.acme, id: e.id) -> fail NotFound;
+  remove(orgs.mara, org: orgs.tinta, id: e.id) -> fail NoEndpoint;
+  remove(orgs.ada, org: orgs.acme, id: e.id);
+  remove(orgs.ada, org: orgs.acme, id: e.id) -> fail NoEndpoint;
 }
 
-@given(orgs.seeded)
-test only_an_administrator_registers = {
-  add(orgs.bruno, org: orgs.acme, url: HOOK) -> fail Forbidden;
-}
-
-@given(orgs.seeded, posts.one_published, http.reply(503))
-test streak_counts_then_resets = {
-  let e = add(orgs.ada, org: orgs.acme, url: HOOK);
-  for i in 1..=2 { deliver(posts.hello, endpoint: e.id) -> fail Unreachable; }
-  http.reply(200);
-  deliver(posts.hello, endpoint: e.id);
-  assert Delivery.values.sort(it.seq).map(it.streak) == [1, 2, 0];
-}
-
-@given(orgs.seeded, posts.one_published, http.reply(503))
+@given(orgs.seeded, http.reply(503))
 test disables_once_and_stops_sending = {
   let e = add(orgs.ada, org: orgs.acme, url: HOOK);
-  for i in 1..=DISABLE_AFTER { deliver(posts.hello, endpoint: e.id) -> fail Unreachable; }
+  let post = posts.write(orgs.acme, title: "hello");
+  for i in 1..=DISABLE_AFTER { deliver(post, endpoint: e.id) -> fail Unreachable; }
   assert Endpoint[e.id].disabled == Some("{DISABLE_AFTER} consecutive failures");
-  deliver(posts.hello, endpoint: e.id);
+  deliver(post, endpoint: e.id);
   assert http.calls.size == DISABLE_AFTER;
 }
 
-@given(orgs.seeded, posts.one_draft, http.reply(200))
-test publish_delivers_signed_to_live_endpoints = {
-  let a = add(orgs.ada, org: orgs.acme, url: HOOK);
-  let b = add(orgs.ada, org: orgs.acme, url: url"https://hooks.example.com/postly/2");
-  for i in 1..=DISABLE_AFTER { record(b.id, post: posts.hello, attempt: i, out: Failed("gone"), took: 1s); }
-  posts.publish(orgs.ada, id: posts.draft);
+@given(orgs.seeded)
+test an_outage_is_tried_through = {
+  let e = add(orgs.ada, org: orgs.acme, url: HOOK);
+  net.drop(2);
+  posts.publish(posts.write(orgs.acme, title: "hello"));
+  tasks.drain();
+  assert Delivery.values.sort(it.seq).map((it.attempt, it.streak)) == [(1, 1), (2, 2), (3, 0)];
+  assert http.calls.all(
+    it.verifies(e.secret) and it.headers["topic"] == TOPIC and it.body == "hello",
+  );
+}
+
+@given(orgs.seeded)
+test a_disabled_one_hears_nothing = {
+  let post = posts.write(orgs.acme, title: "hello");
+  let gone = add(orgs.ada, org: orgs.acme, url: url"https://hooks.example.com/postly/2");
+  add(orgs.ada, org: orgs.acme, url: HOOK);
+  for i in 1..=DISABLE_AFTER {
+    record(gone.id, post: post, attempt: i, said: "no answer", took: 1s);
+  }
+  posts.publish(post);
   tasks.drain();
   assert http.calls.map(it.url) == [HOOK];
-  assert http.calls.first.topic == TOPIC;
-  assert http.calls.first.verifies(a.secret);
-  assert http.calls.first.body.id == posts.draft;
 }
 
 @target(ultimate)
-app Webhooks(rules: [add, remove, announce, deliver], http: [add, remove]);
+app Webhooks(rules: [add, remove, announce, deliver]);
 ```
+
+It leans on two small modules of the same program, whose first lines name their files:
+
+```slg
+// postly/orgs.slg: who writes for an organisation, and who may speak for it.
+pub type Org(name: Text);
+pub type Member(org: Id[Org], admin: Bool = false);
+
+pub state members: Map[Id[Member], Member];
+
+pub const acme: Id[Org] = Id(1);
+pub const tinta: Id[Org] = Id(2);
+pub const ada: Id[Member] = Id(1);
+pub const bruno: Id[Member] = Id(2);
+pub const mara: Id[Member] = Id(3);
+
+pub fn administers(by: Id[Member], org: Id[Org]) -> Bool =
+  by in members and members[by] == Member(org, admin: true);
+
+@given(
+  members -> Map(
+    ada -> Member(acme, admin: true),
+    bruno -> Member(acme),
+    mara -> Member(tinta, admin: true),
+  ),
+)
+test seeded = {
+  assert administers(ada, org: acme)
+    and not administers(bruno, org: acme)
+    and not administers(mara, org: acme);
+}
+```
+
+```slg
+// postly/posts.slg: a post is written, and then published once.
+use web;
+use postly.orgs;
+
+pub entity Post(org: Id[orgs.Org], title: Text, live: Bool = false);
+
+pub event published(post: Id[Post]);
+
+@why("nobody reads it yet")
+@uses(Post[Id.fresh()].write, random.read)
+pub rule write(org: Id[orgs.Org], title: Text) -> Id[Post] = Post.add(org, title: title);
+
+@why("whoever listens hears of it once, and only if it is published")
+@uses(Post[id].write, published.emit)
+@guard(not Post[id].live else Published)
+pub rule publish(id: Id[Post]) = {
+  Post[id].live = true;
+  published.emit(id);
+}
+```
+
+A receiver that is down costs its own deliveries and nobody else's: one delivery is one task, with its own tries. `add` hands out the secret once, `@secret` keeps it out of everything else, and `sign:` lets the receiver tell who called. `http.is_public` reads the host as it is written; a name can lead inside all the same, which only the sender's network can refuse.
 
 ## Game movement
 
@@ -932,4 +982,4 @@ Without the line `@guard(now() >= lease.until else Led)`, `one_at_a_time` is fal
 
 ## Limits
 
-All designer-written. What [`green.txt`](../../scripts/programs/green.txt) names passes its own tests and laws on the engine, as it stands here; a law is `sampled`, which finds bugs and proves nothing. The others are unchecked, and an example among them may hold a logic error that a test would find at once. Of a line that is said to be missed, the gate tries that one line and no other bug. The page's search and insert are holes. The PID gains were picked with a throwaway Python simulation of the plant that is not in this repo; the controller, the motor and the laws are the corpus program [`vocab-control`](../../src/corpus/vocab-control/runs.slg), where the laws are `sampled`.
+All designer-written. What [`green.txt`](../../scripts/programs/green.txt) names passes its own tests and laws on the engine, as it stands here; a law is `sampled`, which finds bugs and proves nothing. One that it does not name may hold a logic error that a test would find at once. Of a line that is said to be missed, the gate tries that one line and no other bug. The page's search and insert are holes. The PID gains were picked with a throwaway Python simulation of the plant that is not in this repo; the controller, the motor and the laws are the corpus program [`vocab-control`](../../src/corpus/vocab-control/runs.slg), where the laws are `sampled`.

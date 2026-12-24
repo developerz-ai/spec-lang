@@ -31,6 +31,11 @@ A budget is a grade on the computation, drawn from an ordered monoid: sequence a
 | `@within(d)` | static cost claim | depends entirely on the target; see below |
 | tokens, money | **linear**: the budget is a value that calls split and consume, because a call's maximum cost is known | exact at run time; overspend is a typed failure before the call, never after |
 
+<!-- slg
+rule poll_input() = {}
+rule cull() = {}
+rule submit() = {}
+-->
 ```slg
 use game;
 
@@ -46,7 +51,7 @@ rule frame(dt: Time) = {
 
 @within(4ms)
 @alloc(none)
-rule simulate(dt: Time) = ?simulate;
+rule simulate(dt: Time) = { ?simulate; }
 ```
 
 | Claim | Evidence | Reason |
@@ -129,7 +134,7 @@ Row-level policy and log redaction for `@pii` are derived from the same labels. 
 
 **Model output inherits the integrity of everything in its prompt.** If retrieved web text is in the context, the output is as untrusted as that text. Prompt injection then stops being a special case: a value influenced by outside text cannot choose a tool, a shell argument, a write or a payment unless it passes the guards that sink declares.
 
-```slg
+```text
 use ai;
 use sql;
 

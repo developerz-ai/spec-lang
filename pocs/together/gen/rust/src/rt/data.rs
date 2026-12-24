@@ -2,7 +2,7 @@
 //! knowing the program's Rust types (arguments from a command line, a world in a store, a foreign call's
 //! arguments). The printer gives every program type an `AsData` and every type an app's libraries meet a `Ty`.
 
-use super::{Fun, Int, Never, Opt, Range};
+use super::{Failure, Fun, Int, Never, Opt, Range};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -11,6 +11,8 @@ pub enum Data {
     Bool(bool),
     Int(Int),
     Text(String),
+    /// A length of time in nanoseconds, or a moment by the time since 1970.
+    Time(Int),
     List(Vec<Data>),
     /// Ascending, no item twice.
     Set(Vec<Data>),
@@ -24,7 +26,7 @@ pub enum Data {
     Some(Box<Data>),
     None,
     Range(Range),
-    /// A value with no data form (a function).
+    /// A value with no data form: a function, what a step of a task gave.
     Opaque,
 }
 
@@ -99,6 +101,16 @@ impl AsData for Never {
 }
 
 impl<P, A, B> AsData for Fun<P, A, B> {
+    fn to_data(&self) -> Data {
+        Data::Opaque
+    }
+    fn from_data(_: &Data) -> Option<Self> {
+        None
+    }
+}
+
+/// What a step of a task gave: only the journal of a run has it.
+impl<T> AsData for Result<T, Failure> {
     fn to_data(&self) -> Data {
         Data::Opaque
     }
@@ -202,6 +214,7 @@ pub enum Shape {
     Bool,
     Int,
     Text,
+    Time,
     Option(&'static Ty),
     List(&'static Ty),
     Set(&'static Ty),
@@ -212,7 +225,7 @@ pub enum Shape {
     Record(&'static [(&'static str, &'static Ty)]),
     /// Variants: name and fields.
     Sum(&'static [(&'static str, &'static [(&'static str, &'static Ty)])]),
-    /// No data form: functions, events, traces.
+    /// No data form: functions, events, traces, what a step of a task gave.
     Opaque,
 }
 

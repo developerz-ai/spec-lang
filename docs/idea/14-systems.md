@@ -4,13 +4,15 @@
 
 **Rule: here the language buys checked laws, derived boundaries and simulation. It does not buy brevity.** Kernels, storage engines and compilers are one-off algorithms, not families of similar programs. Most of their code sits at define and machine altitude, and the token count is expected to be close to Rust's, more once laws are counted. That expectation is unmeasured.
 
+The three sketches below are in the card's syntax and are not source: the kinds and types they lean on are not built.
+
 Everything is still rules: an interrupt, a syscall, a page write, a replication message and a compiler query are all "state + event -> new state + effects + reply".
 
 ## A small kernel
 
 Target for the sketch: one RISC-V core under an emulator. The page allocator is in [the examples](24-examples.md#kernel-page-allocator).
 
-```slg
+```text
 use kernel;
 
 @mmio(0x1000_0000)
@@ -75,7 +77,7 @@ pub rule switch_to(next: ref Context) = foreign asm "ctx_switch";
 
 The page format, write-ahead log and eviction rule are in [the examples](24-examples.md#b-tree-page-and-wal).
 
-```slg
+```text
 use storage;
 
 state tree: BTree[Bytes, Bytes];
@@ -133,7 +135,7 @@ Deterministic simulation as a property of the language, not of one heroic codeba
 
 A `lang` vocabulary supplies `syntax` and `judgment` as kinds. Both expand to ordinary types, functions and laws.
 
-```slg
+```text
 use lang;
 
 syntax Param(notes: List[Note], name: Name, of: Option[Expr], default: Option[Expr]);

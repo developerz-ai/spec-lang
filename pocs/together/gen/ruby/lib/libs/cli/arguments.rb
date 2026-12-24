@@ -12,8 +12,8 @@ module Libs
     class NoForm < StandardError; end
 
     # One argument's text as a value of a declared type: an Int is ASCII digits (leading zeros allowed, any
-    # length), a Text is the text as given, a sum without data is a variant's name in lower case; then the
-    # type's claim. A value outside the type is no value.
+    # length), a Text is the text as given, a Bool is `true` or `false`, a Time, a Date and a Url are as in a literal, a
+    # sum without data is a variant's name in lower case; then the type's claim. A value outside the type is no value.
     module Arguments
       DIGITS = /\A-?[0-9]+\z/
 
@@ -33,6 +33,10 @@ module Libs
         when :where then read(type.base, text)
         when :int, :range then text.match?(DIGITS) ? [Integer(text, 10)] : nil
         when :text then [text.frozen? ? text : text.dup.freeze]
+        when :bool then %w[true false].include?(text) ? [text == "true"] : nil
+        when :time, :date, :url
+          value = type.words.read(text)
+          value.nil? ? nil : [value]
         when :sum
           variant = words(type)[text]
           variant && [variant]

@@ -280,7 +280,14 @@ impl Lowerer {
     /// What a step or a case expects: `fail E` or a value.
     pub(crate) fn lower_expect(&mut self, cx: &mut Cx, e: &ast::Expr) -> R<Expect> {
         match &e.kind {
-            AK::Fail(x) => Ok(Expect::Fail(self.lower_failure(cx, x)?)),
+            AK::Fail(x) => match &x.kind {
+                // The name alone asks for that error, whatever it carries.
+                AK::Name(name) => {
+                    let error = self.error_named(cx, name, x.span)?;
+                    Ok(Expect::Fail(Failure { error, args: Args::positional(Vec::new()) }))
+                }
+                _ => Ok(Expect::Fail(self.lower_failure(cx, x)?)),
+            },
             _ => Ok(Expect::Value(self.lower_expr(cx, e)?)),
         }
     }

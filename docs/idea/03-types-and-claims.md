@@ -37,21 +37,31 @@ Ownership is core for a reason that is not about systems code: a refinement on a
 
 ## Value claims
 
+<!-- slg
+type SeatNo = 1..=200;
+type Post(by: Id[User], text: Text);
+state users: Map[Id[User], User];
+state posts: List[Post];
+state seats: Map[SeatNo, Seat];
+rule hold(by: Id[User], n: SeatNo) = { seats[n].life = Held(by, until: now() + 10min); }
+rule buy(by: Id[User], n: SeatNo) = { seats[n].life = Sold(by); }
+-->
 ```slg
 type Age = 0..=150;                                       // a range is a type
 type Cents = Int where self >= 0;                         // refinement
 type Email = Text[3..=254] where self.matches(re"[^@ ]+@[^@ ]+");
 type User(id: Id[User], email: Email, verified: Bool);
 type Verified = User where self.verified;                 // a state type is a refinement
-type Seat = Free | Held(by: Id[User], until: Time) | Sold(to: Id[User]);
+type Life = Free | Held(by: Id[User], until: Time) | Sold(to: Id[User]);
+type Seat(life: Life = Free);
 
 @edge(Free -> Held, via: hold)
 @edge(Held -> Sold, via: buy)
 @edge(Held -> Free, after: 10min)
-flow SeatLife(at: Seat);
+flow SeatLife(at: Seat.life);
 
 @guard(users.get(by).is(Some(u)) and u.verified else NotVerified)
-rule post(by: Id[User], text: Text[1..=500]) = { posts.push(Post(by, text)); }
+rule post(by: Id[User], text: Text[1..=500]) = { posts.push(Post(by, text: text)); }
 ```
 
 | Feature | Rule |
@@ -138,7 +148,7 @@ Remove the last guard and the build does not say "might be negative". It returns
 
 Above machine altitude ownership is not written, but for `mut` on a parameter and a `ref` lent to a `foreign` function. A `machine` body may use `own`, `ref` and `mut`, and a `layout` gives exact bytes. The crossing rule: a machine declaration exports an ordinary signature, and a place can be moved or lent for the length of a call but never stored in `state`, sent on the wire, or captured by higher code. A page allocator is called by a rule that does not know ownership exists.
 
-```slg
+```text
 use kernel;
 
 @size(8B)

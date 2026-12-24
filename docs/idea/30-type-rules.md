@@ -340,6 +340,7 @@ Tm-Step      in a trace the call of a timer's rule is a step when it changed a s
 
 The second half of `Tm-Step` matters. `ring` changes nothing itself, and `never_rings` is false:
 
+<!-- slg F-LAW -->
 ```slg
 event rang(at: Time);
 state heard: Int = 0;

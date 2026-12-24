@@ -51,6 +51,8 @@ Read [`00-thesis.md`](00-thesis.md), then [`01-language-card.md`](01-language-ca
 
 A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and `pocs/` that are green on the engine; a `refused` by a case of [`src/golden/`](../../src/golden/README.md), which holds the program and the code it gets, or by a command `spec-lang` does not have. A form in no row is not claimed.
 
+A fence in the colours of the language is a program in every page here: it checks and its tests and laws pass, by itself or with the few lines that a comment above it holds, or it shows the error that the comment names (`bun scripts/docs/fences.ts <page>`; the pages that still have one that does not are in [`fences.txt`](../../scripts/docs/fences.txt)). A sketch of something that is not built stands as plain text.
+
 | Form | Runs | Shown by |
 |---|---|---|
 | **Kinds** | | |
@@ -89,6 +91,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | a library's notes, triggers, handlers and app shape | yes | f32-effects-out, pocs/todo-app, pocs/platformer |
 | a `note`, a trigger, a `handler` and its pretends, declared by the program itself | yes | vocab-note-values, vocab-handler |
 | `entity`, `query` and `page` of `libs/web`, `@on(http.post(..))`, `payments.charge`; nothing listens on a path, and no browser shows a page | yes | vocab-web-order, vocab-web-todo |
+| `http.call` of `libs/http`, from a `task`, and in a test `http.reply` and `http.calls`; no runtime sends anything | yes | vocab-http-hooks |
 | a kind of a library that the module does not use | refused | E-KIND-UNKNOWN/domain-kind |
 | **Bodies** | | |
 | an expression or a block | yes | f18-lambdas, f19-loops-var-return |
@@ -154,7 +157,7 @@ A `yes` is shown by programs of [`src/corpus/`](../../src/corpus/README.md) and 
 | `let var for while return assert` | yes | f19-loops-var-return |
 | `return` in an arm of a statement `match` | yes | types-match-return |
 | `+ - * ^ mod`, `band bor bxor shl shr` | yes | f04-int-edges, f05-int-mod, f06-bits |
-| an error with data in a guard: `else Full(cap)` | yes | errors-with-data |
+| an error with data in a guard: `else Full(cap)`; in a test `-> fail Full;` asks for it whatever its data | yes | errors-with-data |
 | `fail E`, `x else v`, `x else fail E` | yes | f16-option-else, f25-rules-in-rules |
 | `try_call`, and an error's name in `Err(..)` | yes | types-try-call |
 | the data of an error that no `type` declares, in a pattern | refused | E-UNSUPPORTED/error-data-in-a-pattern |

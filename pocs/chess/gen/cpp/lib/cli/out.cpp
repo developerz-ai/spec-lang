@@ -6,8 +6,7 @@
 namespace lib::cli {
 
 void BufferedOut::line(const rt::Text& text) {
-  sent_ += text;
-  sent_ += '\n';
+  sent_.push_back(text);
 }
 
 rt::Text BufferedOut::text() {
@@ -18,13 +17,19 @@ std::unique_ptr<program::Out> BufferedOut::clone() const {
   return std::make_unique<BufferedOut>(*this);
 }
 
-std::string BufferedOut::take() {
+std::vector<std::string> BufferedOut::take() {
   return std::exchange(sent_, {});
 }
 
-std::string take_lines(program::Machine& machine) {
+std::vector<std::string> take_lines(program::Machine& machine) {
   auto* out = dynamic_cast<BufferedOut*>(machine.out.get());
-  return out == nullptr ? std::string{} : out->take();
+  return out == nullptr ? std::vector<std::string>{} : out->take();
+}
+
+std::string text_of(const std::vector<std::string>& lines) {
+  std::string text;
+  for (const auto& line : lines) text += line + "\n";
+  return text;
 }
 
 }  // namespace lib::cli

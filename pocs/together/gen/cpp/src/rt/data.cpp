@@ -101,6 +101,8 @@ std::string Type::shown() const {
       return "Int";
     case Kind::Text:
       return "Text";
+    case Kind::Time:
+      return "Time";
     case Kind::Option:
       return "Option";
     case Kind::List:
@@ -115,6 +117,8 @@ std::string Type::shown() const {
       return "record";
     case Kind::Sum:
       return "sum";
+    case Kind::Opaque:
+      return "what a step gave";
   }
   return "value";
 }

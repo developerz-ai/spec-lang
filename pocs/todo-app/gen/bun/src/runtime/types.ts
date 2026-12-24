@@ -22,6 +22,17 @@ export abstract class Type<T = unknown> {
   }
 }
 
+/** A type whose values a shell has as one word, as a literal writes them without its frame: `90s`, `2026-12-23`. */
+export interface Worded<T = unknown> extends Type<T> {
+  text(v: T): string;
+  /** The value that a word is; undefined where no literal could write it. */
+  read(word: string): T | undefined;
+}
+
+export function isWorded(t: Type): t is Worded {
+  return "read" in t;
+}
+
 function sign(n: number): number {
   return n < 0 ? -1 : n > 0 ? 1 : 0;
 }

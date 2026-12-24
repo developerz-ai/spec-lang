@@ -7,10 +7,13 @@
 ```slg
 state lines: Map[Int, Text];
 
+@uses(lines[no].write)
+@guard(text != "" else NoText)
 pub rule add(no: Int, text: Text) = { lines[no] = text; }
 
 rule drop(no: Int) = { lines.remove(no); }
 
+@uses(lines[no].write)
 pub rule clear(no: Int) = { drop(no); }
 
 law no_line_is_empty(t: Trace[lines]) = t.states.all(w => w.lines.values.all(it != ""));

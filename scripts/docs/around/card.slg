@@ -1,0 +1,22 @@
+use kernel;
+use web;
+type Status = Open | Accepted | Revoked | Expired;
+type Invite(status: Status = Open);
+type Post(author: Id[User], live: Bool = false);
+type Line(id: Id[Line], at: Time);
+type Endpoint(id: Id[Endpoint], url: Url);
+state invites: Map[Id[Invite], Invite];
+state posts: Map[Id[Post], Post];
+state notes: Map[Id[Line], Line];
+state endpoints: Map[Id[Endpoint], Endpoint];
+state sent: Set[(Id[Post], Id[Endpoint])];
+const hook: Endpoint = Endpoint(Id(1), url: url"https://hooks.example.com/1");
+const BOSS: Id[User] = Id(1);
+fn admin(by: Id[User]) -> Bool = by == BOSS;
+rule accept(id: Id[Invite]) = { invites[id].status = Accepted; }
+rule revoke(by: Id[User], id: Id[Invite]) = { invites[id].status = Revoked; }
+rule record_sent(post: Id[Post], endpoint: Id[Endpoint]) = { sent.insert((post, endpoint)); }
+@mmio(0x4000_0000)
+layout Uart(data: u8);
+type Ring(head: Atomic[u32] = 0, tail: Atomic[u32] = 0, slots: Array[u8, 64] = Array(fill: 0));
+state ring: Ring;

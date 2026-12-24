@@ -98,6 +98,9 @@ The contract, for every error:
 
 **Unknown note.**
 
+<!-- slg E-NOTE-UNKNOWN
+state accounts: Map[Id[Account], Int];
+-->
 ```slg
 @require(amount > 0 else Empty)
 rule withdraw(id: Id[Account], amount: Int) = { accounts[id] = accounts[id] - amount; }
@@ -117,6 +120,11 @@ checked  A and B: types, 3 tests.  B makes 1 caller an error: batch.slg line 12
 
 **Guard boundary.** The tests are those of [06](06-logic-and-tests.md); the body has `<=`.
 
+<!-- slg
+type Invite = Pending(until: Time) | Accepted(by: Id[User]);
+state invites: Map[Token, Invite];
+state members: Set[Id[User]];
+-->
 ```slg
 @guard(invites[t].is(Pending(until)) and now() <= until else Gone)
 rule accept(by: Id[User], t: Token) = {
@@ -140,6 +148,7 @@ card     Guards run before the body, top to bottom. The first that fails gives t
 
 **Open choice.**
 
+<!-- slg E-OPEN -->
 ```slg
 @cases((6, 3) -> 2)
 fn share(total: Int, people: Int where self > 0) -> Int = total / people;

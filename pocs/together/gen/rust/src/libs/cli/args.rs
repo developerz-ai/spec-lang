@@ -5,6 +5,7 @@
 
 use crate::rt::app::{App, Decl, Rule};
 use crate::rt::data::{Data, Shape, Ty};
+use crate::rt::int;
 use crate::rt::program::Program;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
@@ -75,8 +76,8 @@ fn placeholder(ty: &Ty) -> String {
     }
 }
 
-/// The help text: one line per command.
-pub fn help<P>(bin: &str, commands: &[Command<P>]) -> String {
+/// The help text: one line per command; `own` are the commands that no rule of the program is.
+pub fn help<P>(bin: &str, commands: &[Command<P>], own: &[&str]) -> String {
     let mut s = format!("usage: {bin} <command> [args]\n\ncommands:\n");
     for c in commands {
         s.push_str("  ");
@@ -91,35 +92,27 @@ pub fn help<P>(bin: &str, commands: &[Command<P>]) -> String {
         }
         s.push('\n');
     }
+    own.iter().for_each(|name| s.push_str(&format!("  {name}\n")));
     s
 }
 
-/// One word as a value of `ty`, its claim checked: `Int` from ASCII digits (beyond the range, the largest
-/// `Int`, which no world holds), `Text` as given, `Bool` as `true`/`false`, a sum without data by a variant's
-/// name in lower case.
+/// One word as a value of `ty`, its claim checked: `Int` from digits, `Text` as given, `Bool` as `true`/`false`, a `Time`,
+/// a `Date` and a `Url` as in a literal, a sum without data by a variant's name in lower case.
 pub fn value(ty: &'static Ty, word: &str) -> Option<Data> {
-    let d =
-        match &ty.shape {
-            Shape::Int => {
-                if word.is_empty() || !word.bytes().all(|b| b.is_ascii_digit()) {
-                    return None;
-                }
-                Data::Int(word.bytes().fold(0, |n: crate::rt::Int, b| {
-                    n.saturating_mul(10).saturating_add(crate::rt::Int::from(b - b'0'))
-                }))
-            }
-            Shape::Text => Data::Text(word.to_string()),
-            Shape::Bool => match word {
-                "true" => Data::Bool(true),
-                "false" => Data::Bool(false),
-                _ => return None,
-            },
-            Shape::Sum(vs) => {
-                let (n, _) = vs.iter().find(|(n, f)| f.is_empty() && n.to_lowercase() == word)?;
-                Data::Variant(n, Vec::new())
-            }
+    let d = match &ty.shape {
+        Shape::Int => Data::Int(int::read(word)?),
+        Shape::Text | Shape::Time => Data::Text(word.to_string()),
+        Shape::Bool => match word {
+            "true" => Data::Bool(true),
+            "false" => Data::Bool(false),
             _ => return None,
-        };
+        },
+        Shape::Sum(vs) => {
+            let (n, _) = vs.iter().find(|(n, f)| f.is_empty() && n.to_lowercase() == word)?;
+            Data::Variant(n, Vec::new())
+        }
+        _ => return None,
+    };
     (ty.admits)(&d).then_some(d)
 }
 

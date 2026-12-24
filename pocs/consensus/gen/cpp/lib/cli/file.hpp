@@ -3,6 +3,7 @@
 #pragma once
 
 #include <chrono>
+#include <cstdint>
 #include <expected>
 #include <optional>
 #include <string>
@@ -62,6 +63,17 @@ class Lock {
 // Tries without blocking, with pauses that grow, until the patience is over: Contended. Cannot open: Unwritable.
 [[nodiscard]] std::expected<Lock, StoreError> acquire(const std::string& lock_path, LockMode mode,
                                                       std::chrono::milliseconds patience = kPatience);
+
+// What tells a file from the one that replaces it.
+struct Mark {
+  std::uint64_t inode = 0;
+  std::int64_t seconds = 0;
+  std::int64_t nanoseconds = 0;
+  std::int64_t size = 0;
+  friend bool operator==(const Mark&, const Mark&) = default;
+};
+// Nothing where there is no file.
+[[nodiscard]] std::optional<Mark> mark_of(const std::string& path);
 
 // Every byte to a descriptor; false when the descriptor refuses.
 bool write_all(int fd, std::string_view bytes);

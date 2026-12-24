@@ -1,0 +1,80 @@
+// The suite of `libs/http`: what a task asks of another machine, and which hosts everybody reaches.
+use http;
+
+const HOOK: Url = url"https://a.example/hook";
+
+const KEY: Token = Token("k");
+
+state heard: List[http.Reply];
+
+@uses(heard.write)
+rule hear(reply: http.Reply) = {
+  heard.push(reply);
+}
+
+@uses(heard.write, http.call)
+@fails(Unreachable)
+task tell(what: Text) = {
+  hear(http.call(HOOK, body: what, headers: Map("topic" -> "news"), sign: Some(KEY)));
+}
+
+test it_hears_what_is_said = {
+  tell("a");
+  http.reply(503, body: "later");
+  tell("b");
+  assert heard == [http.Reply(200), http.Reply(503, body: "later")];
+  assert heard.map(it.ok()) == [true, false];
+  assert http.calls.map(it.body) == ["a", "b"] and http.calls.all(it.url == HOOK);
+  assert http.calls.first.headers["topic"] == "news";
+  assert http.calls.first.verifies(KEY) and not http.calls.first.verifies(Token("other"));
+}
+
+test an_answer_that_is_lost_was_asked_for = {
+  net.drop(1);
+  tell("a") -> fail Unreachable;
+  assert http.calls.size == 1 and heard == [];
+  net.drop(1, leg: request);
+  tell("b") -> fail Unreachable;
+  assert http.calls.size == 1;
+}
+
+test nobody_is_there = {
+  http.reply(404);
+  tell("a");
+  assert heard == [http.Reply(404)];
+}
+
+@cases(
+  ("a.example") -> true,
+  ("deep.a.example") -> true,
+  ("8.8.8.8") -> true,
+  ("[2606:4700::1111]") -> true,
+  ("localhost") -> false,
+  ("a.localhost") -> false,
+  ("localhost.") -> false,
+  ("printer.local") -> false,
+  ("postgres") -> false,
+  ("metadata.internal") -> false,
+  ("127.0.0.1") -> false,
+  ("0.0.0.0") -> false,
+  ("10.0.0.7") -> false,
+  ("192.168.1.1") -> false,
+  ("172.15.0.1") -> true,
+  ("172.16.0.1") -> false,
+  ("172.31.0.1") -> false,
+  ("172.32.0.1") -> true,
+  ("169.254.169.254") -> false,
+  ("100.64.0.1") -> false,
+  ("100.128.0.1") -> true,
+  ("224.0.0.1") -> false,
+  ("[::1]") -> false,
+  ("[fe80::1]") -> false,
+  ("[fd00::1]") -> false,
+  ("[::ffff:7f00:1]") -> false,
+  ("[2002:7f00:1::]") -> false,
+  ("[2001:db8::1]") -> false,
+  ("[2001:4860:4860::8888]") -> true,
+)
+test everybody_reaches(host: Text) -> Bool = {
+  return http.is_public(host);
+}

@@ -16,13 +16,18 @@ namespace program {
 struct Machine;
 }  // namespace program
 
+namespace rt {
+class Waiting;
+}  // namespace rt
+
 namespace rt::meta {
 
 struct Type;
 // A description, by the function that gives it: two declared types are the same when their functions are.
 using TypeRef = const Type& (*)();
 
-enum class Kind { Unit, Bool, Int, Text, Option, List, Set, Map, Tuple, Record, Sum };
+// A Time is the Int of its nanoseconds. Opaque: what a step of a task gave, which only the journal of a run has.
+enum class Kind { Unit, Bool, Int, Text, Time, Option, List, Set, Map, Tuple, Record, Sum, Opaque };
 
 struct Field {
   std::string name;
@@ -46,6 +51,8 @@ struct Type {
   // Sum.
   std::vector<Variant> variants = {};
   // Unset: every value of the shape conforms.
+  // The value that a word is, of a type that a shell has as in a literal without its frame: `90s`, `2026-12-23`.
+  std::optional<Data> (*read)(std::string_view) = nullptr;
   std::function<bool(const Data&)> conforms = {};
 
   // The name a message uses: the declared one, or the shape's.
@@ -147,6 +154,30 @@ struct App {
   const Callable* find(std::string_view qualified) const;
   // The one declaration an app parameter names (`tick: world.step`).
   const Callable* named(std::string_view param) const;
+};
+
+// A task of the program: a run finishes on the body it began with.
+struct Task {
+  std::string qualified;
+  // The hash of what a pass over a run evaluates by itself.
+  std::string body;
+  // The state that has its runs, by its key.
+  std::string runs;
+};
+
+// What of an app waits, and what its store keeps of that.
+struct Waits {
+  // What moves the machine's world on; unset where a program only keeps replies.
+  std::function<Waiting&(program::Machine&)> live = {};
+  // Whatever is in the world is where it is since now.
+  std::function<void(program::Machine&)> settle = {};
+  // Something can fall due.
+  bool falls = false;
+  std::vector<Task> tasks = {};
+  // The states of the module `kernel`, each by its name; and all of them as a record, in their order, and back.
+  std::vector<State> states = {};
+  std::function<Data(const program::Machine&)> kernel = {};
+  std::function<void(program::Machine&, const Data&)> set_kernel = {};
 };
 
 }  // namespace rt::meta

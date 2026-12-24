@@ -930,6 +930,8 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 63. **Who reads an atomic place as it is.** Chosen: a law and a test, beside which nobody else runs; elsewhere a read names its order in a `machine` body, a copy of a record that holds one is refused, and `=` is no `store` (`crates/types/src/infer/atomic.rs`). To the interpreter one core runs, one step after the other, so each order gives the same: what a chip may reorder no law here sees.
 64. **What a device does in a test.** Chosen: its registers begin at 0; what a rule writes stands in the register until the device, a statement of the test, puts something else there; reading clears nothing. In a trace each register that can be read is changed before a call, every other time, to any value of its type. What was written is part of how a world came to be and not of what it is, as time is (`crates/engine/src/world.rs`).
 65. **What may stand behind an access.** Chosen: nothing that can fail, wherever the rule or one it calls may have accessed a device before (`crates/check/src/devices.rs`); what an `else` handles does not count, and what stops a check, such as a broken claim, is no failure.
+66. **`-> fail Full;` of an error with data.** The card shows a test that names the error and no data. Chosen: a bare name asks for that error whatever it carries; with parentheses every field is compared, as `Full(3)`.
+67. **Which `http` of two.** A library may have a task and a test handler of one name. Chosen: in `@given(..)` the handler is asked first, everywhere else the module.
 
 ## Limits
 

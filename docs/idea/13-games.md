@@ -29,9 +29,9 @@ Moving a rule from "a script greps for it" to "it does not type-check" is the ma
 
 ## What the logic looks like
 
-A sketch in the card's syntax with the `game` vocabulary. It parses. The setting (batches moving along workshop stations) is invented and is not the game's design.
+A sketch in the card's syntax of what a `game` vocabulary could offer. It is not source: there is no `Fixed`, no `world.get` and no `world.hash`; [`libs/game`](../../libs/game/README.md) has what runs. The setting (batches moving along workshop stations) is invented and is not the game's design.
 
-```slg
+```text
 use game;
 
 type Cash = Int;

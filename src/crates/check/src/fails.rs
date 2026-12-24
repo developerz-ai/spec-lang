@@ -283,8 +283,9 @@ impl<'p> Fails<'p> {
             .chain(says.iter().map(|e| e.name.as_str()))
             .chain(["Missing"])
             .collect();
-        let through = |name: &str| ends.calls.iter().find(|c| self.of[**c].names.contains(name));
-        let called = ends.calls.iter().flat_map(|c| &self.of[*c].names);
+        let calls = || ends.calls.iter().filter(|c| !self.is_part_of(info, self.info(**c)));
+        let through = |name: &str| calls().find(|c| self.of[**c].names.contains(name));
+        let called = calls().flat_map(|c| &self.of[*c].names);
         let names: BTreeSet<&str> = ends.names.iter().chain(called).copied().filter(|n| !said.contains(n)).collect();
         let first = *names.first()?;
         let list = names.iter().copied().collect::<Vec<_>>().join(", ");
@@ -304,6 +305,13 @@ impl<'p> Fails<'p> {
             Some(c) => found.with_note(format!("`{first}` comes from `{}`", self.p.qualified(self.info(*c)))),
             None => found,
         })
+    }
+
+    /// Whether `part` is what a kind adds to its use `whole`, as `mine.pages` to `query mine`. What the use can fail with
+    /// stands there, and nobody could write it on the part.
+    fn is_part_of(&self, part: &DeclInfo, whole: &DeclInfo) -> bool {
+        let (Some(part), Some(whole)) = (&part.origin, &whole.origin) else { return false };
+        part.expansion == whole.expansion && !part.role.is_empty() && whole.role.is_empty()
     }
 
     fn info(&self, at: usize) -> &'p DeclInfo {

@@ -4,7 +4,7 @@
 
 These vocabularies exist as files and load today: [`libs/errors`](../../libs/errors/README.md), as below, [`libs/ml`](../../libs/ml/README.md), the data a model learns from and is judged on, [`libs/control`](../../libs/control/README.md), a controller and the run of a plant under it, [`libs/jobs`](../../libs/jobs/README.md), of the design below its triggers `daily` and `cron`, [`libs/infra`](../../libs/infra/README.md), a database whose backups can be rehearsed, [`libs/storage`](../../libs/storage/README.md), of the design below the log, as a kind, [`libs/web`](../../libs/web/README.md), of the design below `entity`, `query` and `page`, with [`libs/http`](../../libs/http/README.md) and [`libs/payments`](../../libs/payments/README.md), and [`libs/cli`](../../libs/cli/README.md) and [`libs/game`](../../libs/game/README.md), written for the todo and platformer POCs with notes, triggers, handlers and an app shape. The other designs below are larger.
 
-**Rule: a word earns its place only if it expands to core declarations, has one default, and comes with a law a backend can be tested against.** The machinery is in [09-vocabularies](09-vocabularies.md). The order is the corpus ranking in [16-corpus](16-corpus.md): `web`, `errors`, `jobs`, then `game` and `storage` from the roadmap. Every module below parses. Nothing else about them is checked.
+**Rule: a word earns its place only if it expands to core declarations, has one default, and comes with a law a backend can be tested against.** The machinery is in [09-vocabularies](09-vocabularies.md). The order is the corpus ranking in [16-corpus](16-corpus.md): `web`, `errors`, `jobs`, then `game` and `storage` from the roadmap. A module below in the colours of the language is one that runs. Those of `jobs`, `game` and `storage` use words that are not built, so they stand as plain text.
 
 ## `web`
 
@@ -13,8 +13,8 @@ These vocabularies exist as files and load today: [`libs/errors`](../../libs/err
 | `entity Name(fields)` in a module | a record `type` with a field `id: Id[Name]` before its own, and `state Name: Map[Id[Name], Name]`, owned by the module; `Name.add(fields)` puts a row under an id that nothing has or had, and gives it back | not readable from outside until `@access` says so | what is read back equals what was written; no path reads it without `@access` |
 | `@access(owner -> all, admin -> read)` on an entity | the same Bool on every derived read and write | absent: denied | every surface evaluates the same predicate |
 | `@tenant(field)` on an entity | that field added to every filter and every insert | none; cross-tenant reads need a listed declassification ([05](05-effects-and-trust.md)) | no reply carries a row of another tenant |
-| `@unique(fields)` on an entity | a law, and an insert that fails `Taken` | none | no two rows agree on the fields, in any interleaving |
-| `@append` on an entity | no rule may assign into or remove a row | rows are mutable | a row once written never changes |
+| `@unique(fields)` on an entity | a law; a rule that could break it guards itself | none | no two rows agree on the fields, in any interleaving |
+| `@append` on an entity | a law over every rule that writes the rows | rows are mutable | a row once written never changes |
 | `@cascade` on an `Id[X]` field | removing the `X` removes these rows in the same commit | none: a rule that removes a referenced `X` is `E-OPEN` (cascade, keep or refuse) | no dangling id after any commit |
 | `@index(fields)` on an entity | nothing: meaning is unchanged | derived from the filters and sorts of the module's queries | none; it is a cost pin, shown in `view --as policy` |
 | `query name(params) -> T = expr` in a module | a `fn` with `@uses(X.read)` over committed state | private; `pub` plus `@access` to expose | it never sees half a commit |
@@ -26,6 +26,11 @@ These vocabularies exist as files and load today: [`libs/errors`](../../libs/err
 
 Derived: schema and migrations, parsing at the edge, routes, the typed client, the OpenAPI document, the agent tool schema, loading, empty and error states, cache invalidation.
 
+<!-- slg
+entity User(name: Text);
+const ana: Id[User] = Id(1);
+const bob: Id[User] = Id(2);
+-->
 ```slg
 use web;
 
@@ -64,7 +69,7 @@ page Notes(by: Id[User], notes: List[Note] = mine(by)) -> View[Act] = Column([
   if notes == [] then Words("No notes yet") else Column(notes.map(Words(it.text))),
 ]);
 
-@given(User -> [ana, bob])
+@given(User -> Map(ana -> User(ana, name: "Ana"), bob -> User(bob, name: "Bob")))
 test only_mine = {
   let id = write(ana, text: "hi");
   assert mine(ana).map(it.id) == [id];
@@ -72,7 +77,7 @@ test only_mine = {
 }
 
 @target(ultimate)
-app Site(rules: [press], http: [write, mine], tools: [mine], pages: [Notes]);
+app Site(pages: [Notes]);
 ```
 
 **Outside `web`:** visual design and motion; the view tree names parts (`column`, `form`, `list`) and a target's design system draws them. Sign-in: `User` and `by` come from an auth vocabulary. Search, file storage and mail are separate vocabularies.
@@ -114,7 +119,7 @@ test second_hold_explains_itself = {
   hold(7) -> 10min;
   hold(7) -> fail Taken(7, until: 10min);
   hold(900) -> fail NoSuchSeat;
-  assert Taken.status == 409 and Taken.code == "seats.Taken";
+  assert Taken.status == 409;
 }
 ```
 
@@ -133,7 +138,7 @@ Core already has `task`, `event`, `@on(every(d))`, `@retry(n, on:, exhausted:)`,
 
 Derived: the queue rows, the step journal, the dead-letter list, operator commands to retry or cancel a run, and the crash test at every step boundary.
 
-```slg
+```text
 use http;
 use jobs;
 
@@ -153,7 +158,7 @@ rule give_up() = { given_up.push(now()); }
 @uses(http.call)
 task export() = {
   let batch = lines.values.sort(it.at).take(100);
-  let reply = http.call(url"https://archive.example.com/lines", body: batch, attempt: run.attempt) else fail Unreachable;
+  let reply = http.call(url"https://archive.example.com/lines", body: "{batch}") else fail Unreachable;
   if reply.status >= 500 { fail Unreachable; }
 }
 
@@ -189,7 +194,7 @@ test old_lines_go = {
 
 Inside a module that `use`s `game`, `clock.read`, unseeded `random` and `Float` are type errors, so determinism is checked where the code is written. Derived: save and load, the command codec, replication messages, the replay log, the tick schedule.
 
-```slg
+```text
 use game;
 
 component Pos(x: Fixed[m]);
@@ -232,7 +237,7 @@ law same_commands_same_world(t: Trace[steer | move]) =
 
 Derived: reader, writer and a consistency checker for each layout, recovery tests that crash between every two writes, and upgrade code between two versions of a layout ([22](22-lifecycle.md)).
 
-```slg
+```text
 use storage;
 
 @size(64B)

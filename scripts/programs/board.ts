@@ -13,6 +13,9 @@ import { anchor } from "../lib/markdown.ts";
 const TOURS = ["docs/idea/24-examples.md", "docs/idea/15-domain-tour.md"];
 const POCS = "docs/pocs/*/program.md";
 const FLOOR = "scripts/programs/green.txt";
+
+/** Whether a document is one of those whose programs are run here. */
+export const isLarger = (path: string): boolean => TOURS.includes(path) || new Bun.Glob(POCS).match(path);
 const WORK = join(ROOT, "tmp/programs");
 
 /** A check that passed and had nothing to ask: no call of a traced rule was accepted, no left side ever held. */

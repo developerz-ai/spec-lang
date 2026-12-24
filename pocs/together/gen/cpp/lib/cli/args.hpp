@@ -40,7 +40,9 @@ struct Command {
 // Every rule of the app with a `cli` trigger, in the app's order.
 std::vector<Command> commands(const rt::meta::App& app);
 
-std::string help_text(const std::string& bin, const std::vector<Command>& commands);
+// `own` are the commands that no rule of the program is.
+std::string help_text(const std::string& bin, const std::vector<Command>& commands,
+                      const std::vector<std::string>& own = {});
 
 struct Help {
   bool to_stdout = false;

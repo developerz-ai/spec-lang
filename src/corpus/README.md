@@ -48,7 +48,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `f21-tuples` | 30 | tuples as values, keys and sort keys, `match` on a tuple, nested tuples, `()` |
 | `f22-range-values` | 52 | `a..=b`, `a..<b`, empty when reversed, `size list map filter all any sum fold`, bounds past a word |
 | `contracts` | 24 (7 fail) | `@pre` before the guards and behind a kept reply, `@post` with `result` and `old(..)`, both of a place that is lent; a broken one stops, a drawn call that owes one is not made |
-| `errors-with-data` | 8 (3 fail) | a guard's error with data, in the scope of the clauses before it; data that fails, data that breaks what the error's type claims |
+| `errors-with-data` | 8 (3 fail) | a guard's error with data, asked for with its data and by its name alone, in the scope of the clauses before it; data that fails, data that breaks what the error's type claims |
 | `f23-rule-guards` | 10 | guards in written order across and inside notes, a failing condition gives its guard's error, replies |
 | `f24-rule-atomic` | 11 | a failure mid-body undoes every write and drops the buffered `out.line` lines; earlier calls stay |
 | `f25-rules-in-rules` | 12 | an inner refusal fails and undoes the outer rule, three levels deep; `inner() else fail E`; a handled guard refusal; a handled failure after writes leaves nothing |
@@ -216,6 +216,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `vocab-infra-drill` | 7 | `database` of `libs/infra`: a backup that the clock takes holds what was there then, one that is spoilt is found when it is read back, every one that is kept can be, and no copy stays when calls get lost |
 | `vocab-infra-cluster` | 9 | `service` and `network` of `libs/infra`: how many pods a load asks for, what fails when a node dies and for how long, whether `@slo` bears that, what one that is retired may still end, and which ways lead to the database |
 | `vocab-storage-log` | 4 | `log` of `libs/storage`: an order is told as done only when it is on the disk, and after a power cut the balances are worked out from the log alone |
+| `vocab-http-hooks` | 6 | `http.call` of `libs/http`: a reply that is no success, an answer and a request that are lost, a signature, each try heard of once by its `run.attempt`, which the LIR refuses; a task and a test handler of one name |
 | `vocab-web-order` | 7 | `entity`, `http.post` and `payments.charge` of `libs/`: an order is told as paid only when money was taken, two orders are two payments, and a receipt that fails after the order is settled does not settle it twice |
 | `vocab-web-todo` | 6 | `entity`, `query` and `page` of `libs/web`: a page is a value and so is what is pressed on it; what a page offers can be done by whoever sees it, and what it hides is refused by the rule |
 

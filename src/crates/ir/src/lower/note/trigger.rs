@@ -64,7 +64,12 @@ impl Lowerer {
                 _ => (on, &[]),
             };
             let note = self.trigger_named(m, word)?;
-            if let Some(event) = self.event_of(m, word)? {
+            let event = match self.event_of(m, word) {
+                // The module `http` has no `post`, and the handler of that name does.
+                Err(_) if note.is_some() => None,
+                found => found?,
+            };
+            if let Some(event) = event {
                 let name = self.prog.snippet(word.span);
                 if let Some(note) = note {
                     let library = self.prog.declared_by(&self.prog.note(note).info);

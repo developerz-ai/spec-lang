@@ -1,0 +1,90 @@
+// A task asks another machine: `http.call` of `libs/http`, a reply that is no success, one that never comes, and a module
+// and a test handler of one name, `http`.
+use errors;
+use http;
+use jobs;
+
+const SHOP: Url = url"https://shop.example/orders";
+const ADMIN: Url = url"https://admin.example/";
+const KEY: Token = Token("k1");
+
+type Said = Took(by: Text) | Refused(status: Int) | Nobody;
+
+error Closed(tries: Int, order: Id[Order]) = "order {order} was told of {tries} times";
+
+state open: Set[Id[Order]];
+state said: Map[Id[Order], List[Said]];
+
+@why("the shop hears of an order until it says that it has it")
+@retry(3, backoff: 1min, on: Unreachable)
+@idempotent(order)
+@uses(http.call, open[order].write, said[order].write)
+@fails(Unreachable)
+task tell(order: Id[Order]) = {
+  let answer = match try_call(http.call(
+    SHOP,
+    body: "{order}",
+    headers: Map("key" -> "{order}"),
+    sign: Some(KEY),
+  )) {
+    Ok(reply) => if reply.ok() then Took(reply.body) else Refused(reply.status);
+    Err(_) => Nobody;
+  }
+  heard(order, attempt: run.attempt, answer: answer);
+  if not answer.is(Took(_)) { fail Unreachable; }
+}
+
+@why("each try is heard of once")
+@idempotent((order, attempt))
+@uses(open[order].write, said[order].write)
+rule heard(order: Id[Order], attempt: Int, answer: Said) = {
+  said[order] = (said[order] else []) + [answer];
+  if answer.is(Took(_)) { open.remove(order); }
+}
+
+@why("the shop is told of an order once, so one that it was told of is not opened again")
+@on(http.post("/orders"))
+@uses(open[order].write, said.read)
+@guard(not (order in open or order in said) else Closed((said[order] else []).size, order))
+pub rule place(order: Id[Order]) = {
+  open.insert(order);
+  tell.start(order);
+}
+
+law what_the_shop_has_is_not_open(t: Trace[place | tell]) =
+  t.states.all(w => not w.open.any(o => (w.said[o] else []).any(it.is(Took(_)))));
+
+test a_reply_that_is_no_success_is_a_reply = {
+  http.reply(503);
+  place(Id(7));
+  tasks.drain();
+  assert said[Id(7)] == [Refused(503), Refused(503), Refused(503)] and open == Set(Id(7));
+  assert http.calls.size == 3
+    and http.calls.all(it.url == SHOP and it.verifies(KEY) and not it.verifies(Token("k2")));
+}
+
+test an_answer_that_is_lost_was_asked_for = {
+  net.drop(1);
+  place(Id(7));
+  tasks.drain();
+  assert said[Id(7)] == [Nobody, Took("")] and open == Set();
+  assert http.calls.map(it.headers["key"]) == ["Id(7)", "Id(7)"];
+}
+
+test a_request_that_is_lost_came_nowhere = {
+  net.drop(1, leg: request);
+  place(Id(7));
+  tasks.drain();
+  assert said[Id(7)] == [Nobody, Took("")] and http.calls.size == 1;
+}
+
+@given(open -> Set(Id(7)))
+test an_error_is_named_without_what_it_says = {
+  place(Id(7)) -> fail Closed;
+  place(Id(7)) -> fail Closed(0, Id(7));
+}
+
+test who_can_be_reached = {
+  assert http.is_public(SHOP.host) and http.is_public(ADMIN.host);
+  assert not http.is_public("10.0.0.7") and not http.is_public("localhost");
+}

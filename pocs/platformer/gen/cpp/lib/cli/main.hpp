@@ -7,21 +7,10 @@
 #include <string_view>
 #include <vector>
 
+#include "lib/cli/shell.hpp"
 #include "rt/meta.hpp"
 
 namespace lib::cli {
-
-// What one run gave: both streams as bytes, and the exit code.
-struct Output {
-  std::string out;
-  std::string err;
-  int code = 0;
-};
-
-// Exit codes: a rule refused, a usage error, the store.
-inline constexpr int kRefused = 1;
-inline constexpr int kUsage = 2;
-inline constexpr int kStore = 3;
 
 // One whole run. `args` excludes the program's name; `store_override` replaces the store's path when not empty.
 Output run(const rt::meta::App& app, const std::vector<std::string_view>& args, const std::string& store_override);

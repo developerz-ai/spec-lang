@@ -17,7 +17,7 @@
 
 A backend is a printer for its language and the library runtimes that read an app's manifest ([009](../decisions/009-one-compiler-any-language.md), [10](10-compiler-and-ir.md)); a framework is such a runtime. What it declares is a package. The `compiler` vocabulary has the one kind and the notes it is written with; none of them is core.
 
-```slg
+```text
 kind backend = register_backend;
 
 @allows(backend) note carries(what: Kind, keeps: List[Claim], survives: CrashScope = process) = carry;
@@ -29,7 +29,7 @@ kind backend = register_backend;
 @allows(backend) note toolchain(tool: Tool) = pin_tool;
 ```
 
-```slg
+```text
 use compiler;
 
 @toolchain(bun)
@@ -61,15 +61,23 @@ A backend is chosen only by an `app` (`@target`), which also says which target a
 
 **The meaning:** a rule is atomic, so every outcome must be explained by some one-at-a-time order of the rules that ran. A SQL store at its default isolation does not give that when a guard reads a count or a scan.
 
+<!-- slg
+type Slot(cap: Int where self >= 0);
+type Booking(by: Id[User], slot: Id[Slot]);
+state members: Set[Id[User]];
+state slots: Map[Id[Slot], Slot];
+state bookings: Map[Id[Booking], Booking];
+-->
 ```slg
 @access(by in members else NotFound)
+@uses(bookings[Id.fresh()].write, slots.read, random.read)
 @guard(bookings.values.filter(it.slot == s).size < slots[s].cap else Full)
 pub rule book(by: Id[User], s: Id[Slot]) = {
   bookings[Id.fresh()] = Booking(by, slot: s);
 }
 
 law never_overbooked(t: Trace[book], s: Id[Slot]) =
-  t.states.all(w => w.bookings.values.filter(it.slot == s).size <= w.slots[s].cap);
+  t.states.all(w => s in w.slots implies w.bookings.values.filter(it.slot == s).size <= w.slots[s].cap);
 ```
 
 Two `book` calls can both count `cap - 1`, both insert, and break the law. The compiler sees the risk in each rule's **read set**, computed on the LIR: point reads by key, and predicate reads (scan, count, `any`, `all`, `min`, `max`) with the columns that partition them. A rule with a predicate read that another write can change needs one of these strategies, tried in order:
@@ -192,40 +200,56 @@ Stack traces are rewritten through `provenance.json` to declarations and strateg
 
 A `foreign` body is a contract around code the compiler did not produce. Its evidence starts at `assumed` with a `foreign:name@hash` trust token.
 
+<!-- slg B-FOREIGN -->
 ```slg
 @uses()
-@post(result.size == 32)
-pub fn sha256(data: Bytes) -> Bytes = foreign c "SHA256";
+@post(0 <= result < 65_536)
+pub fn crc16(data: Text) -> Int = foreign c "crc16_ccitt";
 
-fn sha256_model(data: Bytes) -> Bytes = sha_rounds(pad(data)).bytes;
+fn shifted(crc: Int) -> Int =
+  if crc >= 32_768 then ((crc * 2) mod 65_536) bxor 0x1021 else crc * 2;
 
-law sha_matches_model(data: Bytes) = sha256(data) == sha256_model(data);
+fn crc16_model(data: Text) -> Int =
+  data.bytes.fold(0, (crc, byte) => (0..<8).fold(crc bxor byte * 256, (c, _) => shifted(c)));
+
+law crc_matches_model(data: Text) = crc16(data) == crc16_model(data);
 ```
 
 It can be raised by gating outputs, by a law against a spec-lang model as above (`sampled`), or by a sandbox. Timing, ownership and information-flow claims of unsandboxed foreign code stay `assumed` ([05-effects-and-trust](05-effects-and-trust.md)).
 
 **Hot paths** use the same shape. The slow version is the meaning and stays; the fast one must agree with it.
 
+<!-- slg B-FOREIGN
+type Page(keys: List[Text]);
+-->
 ```slg
-fn find_slot(p: Page, key: Bytes) -> Option[u16] = p.keys.position(it >= key);
+fn find_slot(p: Page, key: Text) -> Option[Int] = p.keys.position(it >= key);
 
 @within(200ns)
 @alloc(none)
-fn find_slot_fast(p: ref Page, key: ref Bytes) -> Option[u16] = foreign c "find_slot_simd";
+fn find_slot_fast(p: ref Page, key: ref Text) -> Option[Int] = foreign c "find_slot_simd";
 
-law fast_is_same(p: Page, key: Bytes) = find_slot_fast(ref p, ref key) == find_slot(p, key);
+law fast_is_same(p: Page, key: Text) = find_slot_fast(ref p, ref key) == find_slot(p, key: key);
 ```
 
 Lending to a `foreign` function is a read, so `ref` is allowed in that call and nowhere else above `machine`.
 
 ## One system, several targets
 
+<!-- slg
+state waiting: Set[Id[Player]];
+rule join(p: Id[Player]) = { waiting.insert(p); }
+rule leave(p: Id[Player]) = { waiting.remove(p); }
+rule pair() = { waiting = Set(); }
+rule ban(p: Id[Player]) = { waiting.remove(p); }
+rule unban(p: Id[Player]) = { waiting.insert(p); }
+-->
 ```slg
 @target(go)
 app Matchmaker(rules: [join, leave, pair]);
 
 @target(ultimate)
-app Admin(rules: [ban, list_players]);
+app Admin(rules: [ban, unban]);
 ```
 
 | Rule | Mechanism |

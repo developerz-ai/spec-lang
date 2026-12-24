@@ -74,15 +74,15 @@ Callers never change when the body does.
 ## Data
 
 ```slg
-type Vote = Up | Down;                                     // sum
+type Currency = USD | EUR;                                 // sum
 type Key(user: Id[User], message: Id[Message]);            // record
 type Cents = Int where self >= 0;                          // claim; `self` is the value
 type Account(currency: Currency, balance: Cents = 0);      // default
 state accounts: Map[Id[Account], Account];                 // starts empty
 state floor: Int = 0;                                      // initial value
 
-fn demo(a: Account) -> Account = {
-  let k = Key(ana, message: m1);                           // construct
+fn demo(a: Account, by: Id[User], m: Id[Message]) -> Account = {
+  let k = Key(by, message: m);                             // construct
   let b = a.with(balance: a.balance + 5);                  // copy with a change
   return b;
 }
@@ -131,6 +131,7 @@ rule pay(id: Id[Account], n: Cents) = {
 
 ## Each remaining form, once
 
+<!-- slg card.slg -->
 ```slg
 use web;
 use http;
@@ -149,7 +150,7 @@ rule publish(by: Id[User], id: Id[Post]) = {
 }
 
 @allows(rule, query)
-note page(size: 1..=500) = page_policy;
+note page(size: 1..=500);
 
 rule purge(n: Int) = {
   for x in notes.values.filter(it.at + 90d <= now()).take(n) { notes.remove(x.id); }
@@ -168,9 +169,9 @@ rule fan_out(post: Id[Post]) = {
 
 @retry(5, backoff: 2s, on: Unreachable)
 @idempotent((post, endpoint.id))
-@uses(http.call)
+@uses(http.call, sent.write)
 task deliver(post: Id[Post], endpoint: Endpoint) = {
-  let reply = http.call(endpoint.url, body: post) else fail Unreachable;
+  let reply = http.call(endpoint.url, body: "{post}") else fail Unreachable;
   if reply.status >= 500 { fail Unreachable; }
   record_sent(post, endpoint: endpoint.id);
 }
@@ -198,7 +199,7 @@ rule uart_rx() = machine {
   }
 }
 
-handler FrozenClock(at: Time) = { clock.now -> at; }
+handler Offline() = { http.send(_) -> fail Unreachable; }
 
 @target(ultimate)
 app Site(rules: [deliver, sweep]);
@@ -300,6 +301,7 @@ Full programs: [24](24-examples.md) (seats, todo, webhooks, movement, k8s servic
 
 `use cli;` that names no module loads the library `libs/cli/`. It is written in this grammar, in three files; the toolchain knows no library by name.
 
+<!-- slg library.slg -->
 ```slg
 // vocab.slg: what the library adds; a note without a body means what its runtime says
 @allows(on) note cli(command: Text);                  // a trigger: @on(cli("add"))
@@ -311,7 +313,7 @@ handler out {                                         // effects; the kind says 
   test text -> Text;                                  // a test reads it: out.text
 }
 
-app Game(start: rule, @on(tick) tick: rule);          // the parameters an app takes where it is used
+app Tool(start: rule, @on(cli) other: rule);          // the parameters an app takes where it is used
 
 // pretend.slg: what tests run; its state commits and rolls back with the rule
 handler PretendOut(sent: mut List[Text] = []) = {

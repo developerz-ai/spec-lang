@@ -1,6 +1,7 @@
 //! Lengths of time.
 
-use super::{Int, Show};
+use super::data::{AsData, Data};
+use super::{Int, Show, int};
 
 /// Nanoseconds, positive or negative.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -16,6 +17,29 @@ const UNITS: [(&str, Int); 7] = [
     ("us", 1_000),
     ("ns", 1),
 ];
+
+impl Time {
+    /// `90s`, as a literal has it.
+    pub fn read(text: &str) -> Option<Time> {
+        let (count, unit) = text.split_at(text.find(|c: char| c.is_ascii_alphabetic())?);
+        let (_, size) = UNITS.iter().find(|(name, _)| *name == unit)?;
+        int::read(count)?.checked_mul(*size).map(Time)
+    }
+}
+
+/// Its nanoseconds; from outside also `90s`.
+impl AsData for Time {
+    fn to_data(&self) -> Data {
+        Data::Time(self.0)
+    }
+    fn from_data(d: &Data) -> Option<Self> {
+        match d {
+            Data::Time(t) => Some(Time(*t)),
+            Data::Text(t) => Time::read(t),
+            _ => None,
+        }
+    }
+}
 
 /// In the longest unit that divides it: `10min`, `-90s`, `0s`.
 impl Show for Time {
