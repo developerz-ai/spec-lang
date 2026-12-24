@@ -8,6 +8,7 @@
 #include "todo/laws.hpp"
 #include "todo/model.hpp"
 #include "todo/render.hpp"
+#include "todo/tests/scenarios.hpp"
 
 namespace {
 
@@ -261,10 +262,12 @@ void given_todo_tests_scenarios_list_all_and_by_tag(Checks& suite, Machine& ctx)
 void steps_todo_tests_scenarios_list_all_and_by_tag(program::Machine& ctx);
 void given_todo_tests_scenarios_done_and_reopen_move_once(Checks& suite, Machine& ctx);
 void steps_todo_tests_scenarios_done_and_reopen_move_once(program::Machine& ctx);
+void steps_todo_tests_scenarios_add_keeps_what_was_said(program::Machine& ctx);
 void given_todo_tests_scenarios_rename_keeps_the_rest(Checks& suite, Machine& ctx);
 void steps_todo_tests_scenarios_rename_keeps_the_rest(program::Machine& ctx);
 void given_todo_tests_scenarios_clear_removes_only_done(Checks& suite, Machine& ctx);
 void steps_todo_tests_scenarios_clear_removes_only_done(program::Machine& ctx);
+void steps_todo_tests_scenarios_the_shortest_and_the_longest_that_fit(program::Machine& ctx);
 void given_todo_tests_scenarios_unknown_numbers_are_refused(Checks& suite, Machine& ctx);
 void steps_todo_tests_scenarios_unknown_numbers_are_refused(program::Machine& ctx, slg_program::todo::model::TaskNo no);
 
@@ -295,7 +298,7 @@ void given_todo_board_three_open_one_done([[maybe_unused]] Checks& suite, [[mayb
 }
 void steps_todo_board_three_open_one_done([[maybe_unused]] program::Machine& ctx) {}
 
-// test todo.tests.scenarios.numbers_start_at_one (todo/tests/scenarios.slg:8)
+// test todo.tests.scenarios.numbers_start_at_one (todo/tests/scenarios.slg:10)
 void steps_todo_tests_scenarios_numbers_start_at_one(program::Machine& ctx) {
   rt::test::step(rt::test::gives([&] { return slg_program::todo::board::add(ctx, "milk"s); }, [&] { return 1_i; }));
   rt::test::step(rt::test::gives([&] {
@@ -305,23 +308,24 @@ void steps_todo_tests_scenarios_numbers_start_at_one(program::Machine& ctx) {
   rt::check(ctx.use(ctx.out).text() == "added 1\nadded 2\n"s);
 }
 
-// test todo.tests.scenarios.numbers_are_never_reused (todo/tests/scenarios.slg:14)
+// test todo.tests.scenarios.numbers_are_never_reused (todo/tests/scenarios.slg:16)
 void steps_todo_tests_scenarios_numbers_are_never_reused(program::Machine& ctx) {
   rt::test::step(rt::test::gives([&] { return slg_program::todo::board::add(ctx, "a"s); }, [&] { return 1_i; }));
   rt::test::step(rt::test::gives([&] { return slg_program::todo::board::add(ctx, "b"s); }, [&] { return 2_i; }));
   slg_program::todo::board::remove(ctx, 2_i);
   rt::check(!rt::contains(ctx.world.tasks, 2_i));
   rt::test::step(rt::test::gives([&] { return slg_program::todo::board::add(ctx, "c"s); }, [&] { return 3_i; }));
+  rt::check(ctx.use(ctx.out).text() == "added 1\nadded 2\nremoved 2\nadded 3\n"s);
 }
 
-// test todo.tests.scenarios.empty_board_says_so (todo/tests/scenarios.slg:22)
+// test todo.tests.scenarios.empty_board_says_so (todo/tests/scenarios.slg:25)
 void steps_todo_tests_scenarios_empty_board_says_so(program::Machine& ctx) {
   slg_program::todo::board::list(ctx);
   slg_program::todo::board::stats(ctx);
   rt::check(ctx.use(ctx.out).text() == "nothing to do\n0 open, 0 done\n"s);
 }
 
-// test todo.tests.scenarios.list_ranks_urgent_first (todo/tests/scenarios.slg:28)
+// test todo.tests.scenarios.list_ranks_urgent_first (todo/tests/scenarios.slg:31)
 void given_todo_tests_scenarios_list_ranks_urgent_first([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
                     steps_todo_board_three_open_one_done);
@@ -331,7 +335,7 @@ void steps_todo_tests_scenarios_list_ranks_urgent_first(program::Machine& ctx) {
   rt::check(ctx.use(ctx.out).text() == "3 [ ] urgent !high #work\n2 [ ] plain\n1 [ ] low one !low\n"s);
 }
 
-// test todo.tests.scenarios.list_all_and_by_tag (todo/tests/scenarios.slg:34)
+// test todo.tests.scenarios.list_all_and_by_tag (todo/tests/scenarios.slg:37)
 void given_todo_tests_scenarios_list_all_and_by_tag([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
                     steps_todo_board_three_open_one_done);
@@ -341,7 +345,7 @@ void steps_todo_tests_scenarios_list_all_and_by_tag(program::Machine& ctx) {
   rt::check(ctx.use(ctx.out).text() == "3 [ ] urgent !high #work\n4 [x] finished #home #work\n"s);
 }
 
-// test todo.tests.scenarios.done_and_reopen_move_once (todo/tests/scenarios.slg:40)
+// test todo.tests.scenarios.done_and_reopen_move_once (todo/tests/scenarios.slg:43)
 void given_todo_tests_scenarios_done_and_reopen_move_once([[maybe_unused]] Checks& suite,
                                                           [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
@@ -357,7 +361,21 @@ void steps_todo_tests_scenarios_done_and_reopen_move_once(program::Machine& ctx)
   rt::check(ctx.use(ctx.out).text() == "2 [x] plain\n2 [ ] plain\n"s);
 }
 
-// test todo.tests.scenarios.rename_keeps_the_rest (todo/tests/scenarios.slg:49)
+// whoever says that it is urgent, and what it is about, finds both again
+// test todo.tests.scenarios.add_keeps_what_was_said (todo/tests/scenarios.slg:52)
+void steps_todo_tests_scenarios_add_keeps_what_was_said(program::Machine& ctx) {
+  slg_program::todo::board::add(ctx, "call the bank"s, slg_program::todo::model::Priority::High,
+                                rt::Set<rt::Text>{"home"s});
+  rt::check([&]() -> bool {
+    const auto arg = rt::at(ctx.world.tasks, 1_i);
+    return arg == rt::checked(slg_program::todo::model::Task{.no = 1_i,
+                                                             .title = "call the bank"s,
+                                                             .priority = slg_program::todo::model::Priority::High,
+                                                             .tags = rt::Set<rt::Text>{"home"s}});
+  }());
+}
+
+// test todo.tests.scenarios.rename_keeps_the_rest (todo/tests/scenarios.slg:58)
 void given_todo_tests_scenarios_rename_keeps_the_rest([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
                     steps_todo_board_three_open_one_done);
@@ -371,9 +389,10 @@ void steps_todo_tests_scenarios_rename_keeps_the_rest(program::Machine& ctx) {
                                                              .priority = slg_program::todo::model::Priority::High,
                                                              .tags = rt::Set<rt::Text>{"work"s}});
   }());
+  rt::check(ctx.use(ctx.out).text() == "3 [ ] urgent, really !high #work\n"s);
 }
 
-// test todo.tests.scenarios.clear_removes_only_done (todo/tests/scenarios.slg:55)
+// test todo.tests.scenarios.clear_removes_only_done (todo/tests/scenarios.slg:65)
 void given_todo_tests_scenarios_clear_removes_only_done([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
                     steps_todo_board_three_open_one_done);
@@ -385,7 +404,18 @@ void steps_todo_tests_scenarios_clear_removes_only_done(program::Machine& ctx) {
   rt::check(!rt::contains(ctx.world.tasks, 4_i));
 }
 
-// test todo.tests.scenarios.unknown_numbers_are_refused (todo/tests/scenarios.slg:63)
+// one letter is a title and a tag; the longest of both still fit, and one letter more does not
+// test todo.tests.scenarios.the_shortest_and_the_longest_that_fit (todo/tests/scenarios.slg:75)
+void steps_todo_tests_scenarios_the_shortest_and_the_longest_that_fit([[maybe_unused]] program::Machine& ctx) {
+  rt::check(slg_program::todo::model::is_title(slg_program::todo::tests::scenarios::letters(1_i)) &&
+            slg_program::todo::model::is_title(slg_program::todo::tests::scenarios::letters(200_i)) &&
+            !slg_program::todo::model::is_title(slg_program::todo::tests::scenarios::letters(201_i)));
+  rt::check(slg_program::todo::model::is_tag(slg_program::todo::tests::scenarios::letters(1_i)) &&
+            slg_program::todo::model::is_tag(slg_program::todo::tests::scenarios::letters(32_i)) &&
+            !slg_program::todo::model::is_tag(slg_program::todo::tests::scenarios::letters(33_i)));
+}
+
+// test todo.tests.scenarios.unknown_numbers_are_refused (todo/tests/scenarios.slg:81)
 void given_todo_tests_scenarios_unknown_numbers_are_refused([[maybe_unused]] Checks& suite,
                                                             [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 0, "todo.board.three_open_one_done", given_todo_board_three_open_one_done,
@@ -715,6 +745,22 @@ void run(const rt::test::Config& config) {
     const auto arg_0 = "a\302\205b"s;
     return rt::test::gives([&] { return slg_program::todo::model::is_title(arg_0); }, [&] { return false; });
   });
+  suite.case_fn("todo.model.is_title case[7]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "a\342\200\251b"s;
+    return rt::test::gives([&] { return slg_program::todo::model::is_title(arg_0); }, [&] { return false; });
+  });
+  suite.case_fn("todo.model.is_title case[8]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "a b~"s;
+    return rt::test::gives([&] { return slg_program::todo::model::is_title(arg_0); }, [&] { return true; });
+  });
+  suite.case_fn("todo.model.is_title case[9]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "a\037b"s;
+    return rt::test::gives([&] { return slg_program::todo::model::is_title(arg_0); }, [&] { return false; });
+  });
+  suite.case_fn("todo.model.is_title case[10]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "a\177b"s;
+    return rt::test::gives([&] { return slg_program::todo::model::is_title(arg_0); }, [&] { return false; });
+  });
   suite.case_fn("todo.model.is_tag case[0]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "home"s;
     return rt::test::gives([&] { return slg_program::todo::model::is_tag(arg_0); }, [&] { return true; });
@@ -741,6 +787,30 @@ void run(const rt::test::Config& config) {
   });
   suite.case_fn("todo.model.is_tag case[6]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "--all"s;
+    return rt::test::gives([&] { return slg_program::todo::model::is_tag(arg_0); }, [&] { return false; });
+  });
+  suite.case_fn("todo.model.is_tag case[7]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "az-09"s;
+    return rt::test::gives([&] { return slg_program::todo::model::is_tag(arg_0); }, [&] { return true; });
+  });
+  suite.case_fn("todo.model.is_tag case[8]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "a`"s;
+    return rt::test::gives([&] { return slg_program::todo::model::is_tag(arg_0); }, [&] { return false; });
+  });
+  suite.case_fn("todo.model.is_tag case[9]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "a{"s;
+    return rt::test::gives([&] { return slg_program::todo::model::is_tag(arg_0); }, [&] { return false; });
+  });
+  suite.case_fn("todo.model.is_tag case[10]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "a/"s;
+    return rt::test::gives([&] { return slg_program::todo::model::is_tag(arg_0); }, [&] { return false; });
+  });
+  suite.case_fn("todo.model.is_tag case[11]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "a:"s;
+    return rt::test::gives([&] { return slg_program::todo::model::is_tag(arg_0); }, [&] { return false; });
+  });
+  suite.case_fn("todo.model.is_tag case[12]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "a,"s;
     return rt::test::gives([&] { return slg_program::todo::model::is_tag(arg_0); }, [&] { return false; });
   });
   suite.case_fn("todo.render.tag_text case[0]", []([[maybe_unused]] Machine& ctx) {
@@ -774,10 +844,13 @@ void run(const rt::test::Config& config) {
              steps_todo_tests_scenarios_list_all_and_by_tag);
   suite.test("todo.tests.scenarios.done_and_reopen_move_once", 6, given_todo_tests_scenarios_done_and_reopen_move_once,
              steps_todo_tests_scenarios_done_and_reopen_move_once);
-  suite.test("todo.tests.scenarios.rename_keeps_the_rest", 7, given_todo_tests_scenarios_rename_keeps_the_rest,
+  suite.test("todo.tests.scenarios.add_keeps_what_was_said", 7, {}, steps_todo_tests_scenarios_add_keeps_what_was_said);
+  suite.test("todo.tests.scenarios.rename_keeps_the_rest", 8, given_todo_tests_scenarios_rename_keeps_the_rest,
              steps_todo_tests_scenarios_rename_keeps_the_rest);
-  suite.test("todo.tests.scenarios.clear_removes_only_done", 8, given_todo_tests_scenarios_clear_removes_only_done,
+  suite.test("todo.tests.scenarios.clear_removes_only_done", 9, given_todo_tests_scenarios_clear_removes_only_done,
              steps_todo_tests_scenarios_clear_removes_only_done);
+  suite.test("todo.tests.scenarios.the_shortest_and_the_longest_that_fit", 10, {},
+             steps_todo_tests_scenarios_the_shortest_and_the_longest_that_fit);
   suite.property(
       "todo.tests.scenarios.unknown_numbers_are_refused", "todo.tests.scenarios.unknown_numbers_are_refused",
       given_todo_tests_scenarios_unknown_numbers_are_refused,

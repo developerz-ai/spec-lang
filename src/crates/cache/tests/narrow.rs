@@ -40,9 +40,18 @@ impl Todo {
     fn new(name: &str) -> Todo {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../pocs/todo-app/src");
         let todo = Todo { libs: LibPath::for_project(&dir), dir, store: Store::On(Cache::at(&fresh(name))) };
-        assert_eq!(todo.reruns(&[], FEW).len(), 35);
+        assert_eq!(todo.reruns(&[], FEW), todo.all());
         assert_eq!(todo.reruns(&[], FEW), NONE);
         todo
+    }
+
+    /// Every check of the program.
+    fn all(&self) -> BTreeSet<String> {
+        let texts = read_project(&self.dir).unwrap();
+        let p = load_texts(&self.dir, &texts, &self.libs).unwrap_or_else(|e| panic!("{}", e.render()));
+        let all: BTreeSet<String> = checks(&p).into_iter().map(|c| c.name(&p)).collect();
+        assert!(!all.is_empty(), "a program without a check says nothing here");
+        all
     }
 
     /// The checks that run once `edits` are made: file, text, its replacement.
@@ -232,7 +241,7 @@ law grows(t: Trace[up | late]) = t.steps.all(it.after.n >= it.before.n or it.aft
 #[test]
 fn another_setting_runs_what_goes_by_it() {
     let todo = Todo::new("seed");
-    assert_eq!(todo.reruns(&[], Config { seed: 1, ..FEW }).len(), 35);
+    assert_eq!(todo.reruns(&[], Config { seed: 1, ..FEW }), todo.all());
     assert_eq!(
         named(&todo.reruns(&[], Config { runs: 4, ..FEW })),
         ["todo.tests.scenarios.unknown_numbers_are_refused"]
@@ -281,7 +290,7 @@ fn another_library_runs_everything() {
     let pretend = Path::new(&cli).join("pretend.slg");
     let text = std::fs::read_to_string(&pretend).unwrap();
     todo.libs.files.insert(pretend, format!("{text}\n// Another one."));
-    assert_eq!(todo.reruns(&[], FEW).len(), 35);
+    assert_eq!(todo.reruns(&[], FEW), todo.all());
 }
 
 /// Runs the only check of a program: how it ends, and whether it was run.

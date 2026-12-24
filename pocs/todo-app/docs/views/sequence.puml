@@ -54,6 +54,7 @@ m_todo_board -> s_tasks : write
 m_todo_board -> s_next_no : read, write
 m_todo_board -> x_out : line
 m_todo_board --> caller : 3
+note over caller : assert out.text == <U+0022>added 1<U+005C>nadded 2<U+005C>nremoved 2<U+005C>nadded 3<U+005C>n<U+0022>
 @enduml
 
 @startuml
@@ -129,6 +130,21 @@ note over caller : assert out.text == <U+0022>2 [x] plain<U+005C>n2 [ ] plain<U+
 @enduml
 
 @startuml
+title todo.tests.scenarios.add_keeps_what_was_said
+actor "add_keeps_what_was_said" as caller
+participant "todo.board" as m_todo_board
+database "tasks" as s_tasks
+database "next_no" as s_next_no
+boundary "out" as x_out
+caller -> m_todo_board : board.add(<U+0022>call the bank<U+0022>, priority: High, tags: Set(<U+0022>home<U+0022>))
+m_todo_board -> s_tasks : write
+m_todo_board -> s_next_no : read, write
+m_todo_board -> x_out : line
+m_todo_board --> caller : ok
+note over caller : assert board.tasks[1] == Task(1, title: <U+0022>call the bank<U+0022>, priority: High, tags: Set(<U+0022>home<U+0022>))
+@enduml
+
+@startuml
 title todo.tests.scenarios.rename_keeps_the_rest
 actor "rename_keeps_the_rest" as caller
 participant "todo.board" as m_todo_board
@@ -141,6 +157,7 @@ m_todo_board -> s_tasks : read, write
 m_todo_board -> x_out : line
 m_todo_board --> caller : ok
 note over caller : assert board.tasks[3] == Task(3, title: <U+0022>urgent, really<U+0022>, priority: High, tags: Set(<U+0022>work<U+0022>))
+note over caller : assert out.text == <U+0022>3 [ ] urgent, really !high #work<U+005C>n<U+0022>
 @enduml
 
 @startuml
@@ -161,6 +178,13 @@ m_todo_board -> x_out : line
 m_todo_board --> caller : ok
 note over caller : assert out.text == <U+0022>cleared 1<U+005C>n3 open, 0 done<U+005C>n<U+0022>
 note over caller : assert not (4 in board.tasks)
+@enduml
+
+@startuml
+title todo.tests.scenarios.the_shortest_and_the_longest_that_fit
+actor "the_shortest_and_the_longest_that_fit" as caller
+note over caller : assert is_title(letters(1)) and is_title(letters(200)) and not is_title(letters(201))
+note over caller : assert is_tag(letters(1)) and is_tag(letters(32)) and not is_tag(letters(33))
 @enduml
 
 @startuml

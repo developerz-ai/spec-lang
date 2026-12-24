@@ -41,7 +41,7 @@ flowchart LR
   mod_todo_laws -.->|"uses TaskNo, Status"| mod_todo_model
   mod_todo_render -.->|"uses Task, Status, Priority, Tag"| mod_todo_model
   mod_todo_tests_scenarios -.->|"uses"| mod_todo_board
-  mod_todo_tests_scenarios -.->|"uses Task, TaskNo, Priority"| mod_todo_model
+  mod_todo_tests_scenarios -.->|"uses Task, TaskNo, Priority, is_tag, is_title"| mod_todo_model
   mod_apps_bun -->|"declares"| apps_bun_TodoBun
   apps_bun_TodoBun -->|"exposes 8 rules"| mod_todo_board
   apps_bun_TodoBun -->|"targets bin todo, store file .todo.json"| target_bun

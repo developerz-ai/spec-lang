@@ -1133,10 +1133,10 @@ The leg `hunt` of the gate asks about a fixed seed. `.github/workflows/hunt.yml`
 | `rank` by number first | test `list_ranks_urgent_first` |
 | `!high` badge misspelt | case `line`, tests `list_ranks_urgent_first`, `list_all_and_by_tag` |
 | tags accept `_` instead of `-` | case `is_tag` |
-| titles up to 2000 code points | **survives**: no case or test says that a title of 201 code points is refused; a generated one is what the claim itself allows |
-| `add` stores `Normal` whatever the priority | **survives**: every scenario that reads a priority sets it through `@given`, and no law relates `add`'s arguments to the stored task |
+| titles up to 2000 code points | test `the_shortest_and_the_longest_that_fit` |
+| `add` stores `Normal` whatever the priority | test `add_keeps_what_was_said` |
 
-The test fails if a mutant's fate changes, so the two survivors stay listed until a test or law catches them.
+The test fails if a mutant's fate changes. None of these survives; one that did would stand here with the reason until a test or a law catches it.
 
 ## Agreement with the reference parser
 

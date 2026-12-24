@@ -129,18 +129,14 @@ const MUTANTS: &[Mutant] = &[
         file: "todo/model.slg",
         from: "t.size <= 200",
         to: "t.size <= 2000",
-        survives: Some(
-            "no case or test says that a title of 201 code points is refused; a generated one is what the claim itself allows",
-        ),
+        survives: None,
     },
     Mutant {
         name: "add ignores its priority",
         file: "todo/board.slg",
         from: "priority: priority, tags: tags",
         to: "priority: Normal, tags: tags",
-        survives: Some(
-            "every scenario that reads a priority sets it through @given, and no law relates add's arguments to the stored task",
-        ),
+        survives: None,
     },
 ];
 

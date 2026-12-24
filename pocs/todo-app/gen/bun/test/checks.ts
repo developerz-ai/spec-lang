@@ -89,6 +89,13 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
     given: [{ test: "todo.board.three_open_one_done" }],
     body: (w, _a) => scenariosTests.doneAndReopenMoveOnce(w),
   },
+  "todo.tests.scenarios.add_keeps_what_was_said": {
+    id: "todo.tests.scenarios.add_keeps_what_was_said",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => scenariosTests.addKeepsWhatWasSaid(w),
+  },
   "todo.tests.scenarios.rename_keeps_the_rest": {
     id: "todo.tests.scenarios.rename_keeps_the_rest",
     params: [],
@@ -102,6 +109,13 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
     result: rt.unit,
     given: [{ test: "todo.board.three_open_one_done" }],
     body: (w, _a) => scenariosTests.clearRemovesOnlyDone(w),
+  },
+  "todo.tests.scenarios.the_shortest_and_the_longest_that_fit": {
+    id: "todo.tests.scenarios.the_shortest_and_the_longest_that_fit",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => scenariosTests.theShortestAndTheLongestThatFit(w),
   },
   "todo.tests.scenarios.unknown_numbers_are_refused": {
     id: "todo.tests.scenarios.unknown_numbers_are_refused",
@@ -346,6 +360,22 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
     name: "todo.model.is_title case[6]",
     run: (r) => r.fnCase(todoModelIsTitleFn, () => ["ab"], { gives: () => false }),
   },
+  {
+    name: "todo.model.is_title case[7]",
+    run: (r) => r.fnCase(todoModelIsTitleFn, () => ["a\u2029b"], { gives: () => false }),
+  },
+  {
+    name: "todo.model.is_title case[8]",
+    run: (r) => r.fnCase(todoModelIsTitleFn, () => ["a b~"], { gives: () => true }),
+  },
+  {
+    name: "todo.model.is_title case[9]",
+    run: (r) => r.fnCase(todoModelIsTitleFn, () => ["a\u001fb"], { gives: () => false }),
+  },
+  {
+    name: "todo.model.is_title case[10]",
+    run: (r) => r.fnCase(todoModelIsTitleFn, () => ["a\u007fb"], { gives: () => false }),
+  },
   { name: "todo.model.is_tag case[0]", run: (r) => r.fnCase(todoModelIsTagFn, () => ["home"], { gives: () => true }) },
   {
     name: "todo.model.is_tag case[1]",
@@ -359,6 +389,12 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
     name: "todo.model.is_tag case[6]",
     run: (r) => r.fnCase(todoModelIsTagFn, () => ["--all"], { gives: () => false }),
   },
+  { name: "todo.model.is_tag case[7]", run: (r) => r.fnCase(todoModelIsTagFn, () => ["az-09"], { gives: () => true }) },
+  { name: "todo.model.is_tag case[8]", run: (r) => r.fnCase(todoModelIsTagFn, () => ["a`"], { gives: () => false }) },
+  { name: "todo.model.is_tag case[9]", run: (r) => r.fnCase(todoModelIsTagFn, () => ["a{"], { gives: () => false }) },
+  { name: "todo.model.is_tag case[10]", run: (r) => r.fnCase(todoModelIsTagFn, () => ["a/"], { gives: () => false }) },
+  { name: "todo.model.is_tag case[11]", run: (r) => r.fnCase(todoModelIsTagFn, () => ["a:"], { gives: () => false }) },
+  { name: "todo.model.is_tag case[12]", run: (r) => r.fnCase(todoModelIsTagFn, () => ["a,"], { gives: () => false }) },
   {
     name: "todo.render.tag_text case[0]",
     run: (r) => r.fnCase(todoRenderTagTextFn, () => [rt.OrdSet.empty(rt.text)], { gives: () => "" }),
@@ -408,12 +444,20 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
     run: (r) => r.test("todo.tests.scenarios.done_and_reopen_move_once"),
   },
   {
+    name: "todo.tests.scenarios.add_keeps_what_was_said",
+    run: (r) => r.test("todo.tests.scenarios.add_keeps_what_was_said"),
+  },
+  {
     name: "todo.tests.scenarios.rename_keeps_the_rest",
     run: (r) => r.test("todo.tests.scenarios.rename_keeps_the_rest"),
   },
   {
     name: "todo.tests.scenarios.clear_removes_only_done",
     run: (r) => r.test("todo.tests.scenarios.clear_removes_only_done"),
+  },
+  {
+    name: "todo.tests.scenarios.the_shortest_and_the_longest_that_fit",
+    run: (r) => r.test("todo.tests.scenarios.the_shortest_and_the_longest_that_fit"),
   },
   {
     name: "todo.tests.scenarios.unknown_numbers_are_refused",

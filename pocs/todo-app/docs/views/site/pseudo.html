@@ -159,6 +159,13 @@ function line(t: Task) → Text
   return &quot;{t.no} [{mark(t.status)}] {t.title}{badge(t.priority)}{tag_text(t.tags)}&quot;
 end
 </pre>
+<h2><a href="module/todo_tests_scenarios.html"><code>todo.tests.scenarios</code></a></h2>
+<pre>module todo.tests.scenarios
+
+function letters(n: 1..=201) → Text
+  return (1..=n).map(_ ↦ &quot;a&quot;).join(&quot;&quot;)
+end
+</pre>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js"></script>
 <script>if (window.mermaid) { mermaid.initialize({ startOnLoad: true, securityLevel: "strict", theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "default" }); }</script>

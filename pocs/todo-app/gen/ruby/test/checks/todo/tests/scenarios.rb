@@ -6,7 +6,7 @@ module Checks
   module TodoTestsScenariosChecks
     SUITE = Spec::Testing.suite
 
-    # test numbers_start_at_one (todo/tests/scenarios.slg:8)
+    # test numbers_start_at_one (todo/tests/scenarios.slg:10)
     def self.numbers_start_at_one
       Spec::Testing.gives(-> { Todo::Board.add("milk") }) { 1 }
       Spec::Testing.gives(-> { Todo::Board.add("bread", tags: Spec::Sets.of(["shop", "home"])) }) { 2 }
@@ -15,18 +15,19 @@ module Checks
     end
     SUITE.test("todo.tests.scenarios.numbers_start_at_one", method(:numbers_start_at_one))
 
-    # test numbers_are_never_reused (todo/tests/scenarios.slg:14)
+    # test numbers_are_never_reused (todo/tests/scenarios.slg:16)
     def self.numbers_are_never_reused
       Spec::Testing.gives(-> { Todo::Board.add("a") }) { 1 }
       Spec::Testing.gives(-> { Todo::Board.add("b") }) { 2 }
       Todo::Board.remove(2)
       Spec.assert(!Todo::Board.tasks.key?(2))
       Spec::Testing.gives(-> { Todo::Board.add("c") }) { 3 }
+      Spec.assert(Spec.effect("cli.out", :text) == "added 1\nadded 2\nremoved 2\nadded 3\n")
       nil
     end
     SUITE.test("todo.tests.scenarios.numbers_are_never_reused", method(:numbers_are_never_reused))
 
-    # test empty_board_says_so (todo/tests/scenarios.slg:22)
+    # test empty_board_says_so (todo/tests/scenarios.slg:25)
     def self.empty_board_says_so
       Todo::Board.list
       Todo::Board.stats
@@ -35,7 +36,7 @@ module Checks
     end
     SUITE.test("todo.tests.scenarios.empty_board_says_so", method(:empty_board_says_so))
 
-    # test list_ranks_urgent_first (todo/tests/scenarios.slg:28)
+    # test list_ranks_urgent_first (todo/tests/scenarios.slg:31)
     def self.list_ranks_urgent_first
       Todo::Board.list
       Spec.assert(
@@ -49,7 +50,7 @@ module Checks
       given: [SUITE.after("todo.board.three_open_one_done")]
     )
 
-    # test list_all_and_by_tag (todo/tests/scenarios.slg:34)
+    # test list_all_and_by_tag (todo/tests/scenarios.slg:37)
     def self.list_all_and_by_tag
       Todo::Board.list(all: true, tag: Spec::Some.new("work"))
       Spec.assert(
@@ -63,7 +64,7 @@ module Checks
       given: [SUITE.after("todo.board.three_open_one_done")]
     )
 
-    # test done_and_reopen_move_once (todo/tests/scenarios.slg:40)
+    # test done_and_reopen_move_once (todo/tests/scenarios.slg:43)
     def self.done_and_reopen_move_once
       Todo::Board.done(2)
       Spec::Testing.fails("AlreadyDone", -> { Todo::Board.done(2) })
@@ -78,7 +79,27 @@ module Checks
       given: [SUITE.after("todo.board.three_open_one_done")]
     )
 
-    # test rename_keeps_the_rest (todo/tests/scenarios.slg:49)
+    # test add_keeps_what_was_said (todo/tests/scenarios.slg:52)
+    # @why whoever says that it is urgent, and what it is about, finds both again
+    def self.add_keeps_what_was_said
+      Todo::Board.add(
+        "call the bank",
+        priority: Todo::Model::Priority::High,
+        tags: Spec::Sets.of(["home"])
+      )
+      Spec.assert(
+        Spec::Maps.at(Todo::Board.tasks, 1) == Todo::Model::Task.new(
+          no: 1,
+          title: "call the bank",
+          priority: Todo::Model::Priority::High,
+          tags: Spec::Sets.of(["home"])
+        )
+      )
+      nil
+    end
+    SUITE.test("todo.tests.scenarios.add_keeps_what_was_said", method(:add_keeps_what_was_said))
+
+    # test rename_keeps_the_rest (todo/tests/scenarios.slg:58)
     def self.rename_keeps_the_rest
       Todo::Board.rename(3, "urgent, really")
       Spec.assert(
@@ -89,6 +110,7 @@ module Checks
           tags: Spec::Sets.of(["work"])
         )
       )
+      Spec.assert(Spec.effect("cli.out", :text) == "3 [ ] urgent, really !high #work\n")
       nil
     end
     SUITE.test(
@@ -97,7 +119,7 @@ module Checks
       given: [SUITE.after("todo.board.three_open_one_done")]
     )
 
-    # test clear_removes_only_done (todo/tests/scenarios.slg:55)
+    # test clear_removes_only_done (todo/tests/scenarios.slg:65)
     def self.clear_removes_only_done
       Spec::Testing.gives(-> { Todo::Board.clear }) { 1 }
       Todo::Board.stats
@@ -111,7 +133,27 @@ module Checks
       given: [SUITE.after("todo.board.three_open_one_done")]
     )
 
-    # test unknown_numbers_are_refused (todo/tests/scenarios.slg:63)
+    # test the_shortest_and_the_longest_that_fit (todo/tests/scenarios.slg:75)
+    # @why one letter is a title and a tag; the longest of both still fit, and one letter more does not
+    def self.the_shortest_and_the_longest_that_fit
+      Spec.assert(
+        Todo::Model.is_title(Todo::Tests::Scenarios.letters(1)) &&
+          Todo::Model.is_title(Todo::Tests::Scenarios.letters(200)) &&
+          !Todo::Model.is_title(Todo::Tests::Scenarios.letters(201))
+      )
+      Spec.assert(
+        Todo::Model.is_tag(Todo::Tests::Scenarios.letters(1)) &&
+          Todo::Model.is_tag(Todo::Tests::Scenarios.letters(32)) &&
+          !Todo::Model.is_tag(Todo::Tests::Scenarios.letters(33))
+      )
+      nil
+    end
+    SUITE.test(
+      "todo.tests.scenarios.the_shortest_and_the_longest_that_fit",
+      method(:the_shortest_and_the_longest_that_fit)
+    )
+
+    # test unknown_numbers_are_refused (todo/tests/scenarios.slg:81)
     def self.unknown_numbers_are_refused(no)
       if no <= 4
         return
@@ -136,8 +178,10 @@ module Checks
     SUITE.scenario("todo.tests.scenarios.list_ranks_urgent_first")
     SUITE.scenario("todo.tests.scenarios.list_all_and_by_tag")
     SUITE.scenario("todo.tests.scenarios.done_and_reopen_move_once")
+    SUITE.scenario("todo.tests.scenarios.add_keeps_what_was_said")
     SUITE.scenario("todo.tests.scenarios.rename_keeps_the_rest")
     SUITE.scenario("todo.tests.scenarios.clear_removes_only_done")
+    SUITE.scenario("todo.tests.scenarios.the_shortest_and_the_longest_that_fit")
     SUITE.property(
       "todo.tests.scenarios.unknown_numbers_are_refused",
       SUITE.mentions([1, 2, 3, 4, 5, 32, 45, 48, 57, 97, 122, 127, 200], [" ", " !high", " !low", " #", " [", "-", "] ", "finished", "home", "low one", "plain", "removed ", "urgent", "work", "x", "\u{85}", "\u{2028}", "\u{2029}"])

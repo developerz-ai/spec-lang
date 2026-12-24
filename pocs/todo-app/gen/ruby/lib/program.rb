@@ -7,6 +7,7 @@ require_relative "todo/board"
 require_relative "todo/laws"
 require_relative "todo/model"
 require_relative "todo/render"
+require_relative "todo/tests/scenarios"
 
 # Every state, rule, fn, law, handler and app of the program, by name.
 PROGRAM = Spec::Program.new do |p|
@@ -143,6 +144,12 @@ PROGRAM = Spec::Program.new do |p|
     "todo.render.line",
     [p.param("t", -> { Todo::Model::Task })],
     ->(a) { Todo::Render.line(a[0]) },
+    result: -> { Spec::Type::TEXT }
+  )
+  p.fn(
+    "todo.tests.scenarios.letters",
+    [p.param("n", -> { Spec::Type.range(1, 201) })],
+    ->(a) { Todo::Tests::Scenarios.letters(a[0]) },
     result: -> { Spec::Type::TEXT }
   )
   p.law(

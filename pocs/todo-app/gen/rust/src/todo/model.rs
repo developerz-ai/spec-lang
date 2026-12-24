@@ -3,19 +3,19 @@
 use crate::rt::{self, Int, R, Show};
 use std::collections::BTreeSet;
 
-/// Type `todo.model.Title`, `todo/model.slg:36`.
+/// Type `todo.model.Title`, `todo/model.slg:46`.
 /// Checked against `Text where is_title(self)` wherever a value of it is given.
 pub type Title = String;
 
-/// Type `todo.model.Tag`, `todo/model.slg:37`.
+/// Type `todo.model.Tag`, `todo/model.slg:47`.
 /// Checked against `Text where is_tag(self)` wherever a value of it is given.
 pub type Tag = String;
 
-/// Type `todo.model.TaskNo`, `todo/model.slg:38`.
+/// Type `todo.model.TaskNo`, `todo/model.slg:48`.
 /// Checked against `Int where self >= 1` wherever a value of it is given.
 pub type TaskNo = Int;
 
-/// Sum `todo.model.Status`, `todo/model.slg:40`.
+/// Sum `todo.model.Status`, `todo/model.slg:50`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Status {
     Open,
@@ -31,7 +31,7 @@ impl Show for Status {
     }
 }
 
-/// Sum `todo.model.Priority`, `todo/model.slg:41`.
+/// Sum `todo.model.Priority`, `todo/model.slg:51`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Priority {
     Low,
@@ -49,7 +49,7 @@ impl Show for Priority {
     }
 }
 
-/// Record `todo.model.Task`, `todo/model.slg:43`.
+/// Record `todo.model.Task`, `todo/model.slg:53`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Task {
     pub no: Int,
@@ -130,7 +130,7 @@ pub fn is_title(t: &str) -> R<bool> {
 
 /// a tag is typed in a shell without quotes, and never reads as a flag
 ///
-/// Fn `todo.model.is_tag`, `todo/model.slg:21`.
+/// Fn `todo.model.is_tag`, `todo/model.slg:25`.
 pub fn is_tag(t: &str) -> R<bool> {
     let tmp1 = 1;
     Ok(

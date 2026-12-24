@@ -10,7 +10,7 @@
 <header><strong><a href="index.html">todo-app</a></strong><a href="diagrams/class.html">class</a><a href="diagrams/state.html">state</a><a href="diagrams/sequence.html">sequence</a><a href="diagrams/modules.html">modules</a><a href="diagrams/effects.html">effects</a><a href="diagrams/calls.html">calls</a><a href="pseudo.html">pseudocode</a></header>
 <main>
 <h1>todo-app</h1>
-<p>9 modules: 7 types, 2 states, 9 functions, 8 rules, 10 tests, 7 laws, 4 apps. Every page is computed from the source; only the source is edited.</p>
+<p>9 modules: 7 types, 2 states, 10 functions, 8 rules, 12 tests, 7 laws, 4 apps. Every page is computed from the source; only the source is edited.</p>
 <h2>Modules</h2>
 <pre class="mermaid">
 flowchart LR
@@ -49,7 +49,7 @@ flowchart LR
   mod_todo_laws -.-&gt;|&quot;uses TaskNo, Status&quot;| mod_todo_model
   mod_todo_render -.-&gt;|&quot;uses Task, Status, Priority, Tag&quot;| mod_todo_model
   mod_todo_tests_scenarios -.-&gt;|&quot;uses&quot;| mod_todo_board
-  mod_todo_tests_scenarios -.-&gt;|&quot;uses Task, TaskNo, Priority&quot;| mod_todo_model
+  mod_todo_tests_scenarios -.-&gt;|&quot;uses Task, TaskNo, Priority, is_tag, is_title&quot;| mod_todo_model
   mod_apps_bun --&gt;|&quot;declares&quot;| apps_bun_TodoBun
   apps_bun_TodoBun --&gt;|&quot;exposes 8 rules&quot;| mod_todo_board
   apps_bun_TodoBun --&gt;|&quot;targets bin todo, store file .todo.json&quot;| target_bun
@@ -141,8 +141,11 @@ flowchart LR
 <li><span class="kind">test</span> <a href="decl/todo_tests_scenarios_list_ranks_urgent_first.html"><code>list_ranks_urgent_first</code></a></li>
 <li><span class="kind">test</span> <a href="decl/todo_tests_scenarios_list_all_and_by_tag.html"><code>list_all_and_by_tag</code></a></li>
 <li><span class="kind">test</span> <a href="decl/todo_tests_scenarios_done_and_reopen_move_once.html"><code>done_and_reopen_move_once</code></a></li>
+<li><span class="kind">test</span> <a href="decl/todo_tests_scenarios_add_keeps_what_was_said.html"><code>add_keeps_what_was_said</code></a></li>
 <li><span class="kind">test</span> <a href="decl/todo_tests_scenarios_rename_keeps_the_rest.html"><code>rename_keeps_the_rest</code></a></li>
 <li><span class="kind">test</span> <a href="decl/todo_tests_scenarios_clear_removes_only_done.html"><code>clear_removes_only_done</code></a></li>
+<li><span class="kind">fn</span> <a href="decl/todo_tests_scenarios_letters.html"><code>letters</code></a></li>
+<li><span class="kind">test</span> <a href="decl/todo_tests_scenarios_the_shortest_and_the_longest_that_fit.html"><code>the_shortest_and_the_longest_that_fit</code></a></li>
 <li><span class="kind">test</span> <a href="decl/todo_tests_scenarios_unknown_numbers_are_refused.html"><code>unknown_numbers_are_refused</code></a></li>
 </ul>
 </main>

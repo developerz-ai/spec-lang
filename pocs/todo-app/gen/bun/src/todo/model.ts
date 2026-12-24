@@ -2,7 +2,7 @@
 
 import * as rt from "../runtime/index.ts";
 
-/** type Title (todo/model.slg:36) */
+/** type Title (todo/model.slg:46) */
 export type Title = string;
 export const Title: rt.AliasType<string> = rt.alias<string>("todo.model.Title", () =>
   rt.where(
@@ -11,7 +11,7 @@ export const Title: rt.AliasType<string> = rt.alias<string>("todo.model.Title", 
   ),
 );
 
-/** type Tag (todo/model.slg:37) */
+/** type Tag (todo/model.slg:47) */
 export type Tag = string;
 export const Tag: rt.AliasType<string> = rt.alias<string>("todo.model.Tag", () =>
   rt.where(
@@ -20,7 +20,7 @@ export const Tag: rt.AliasType<string> = rt.alias<string>("todo.model.Tag", () =
   ),
 );
 
-/** type TaskNo (todo/model.slg:38) */
+/** type TaskNo (todo/model.slg:48) */
 export type TaskNo = bigint;
 export const TaskNo: rt.AliasType<bigint> = rt.alias<bigint>("todo.model.TaskNo", () =>
   rt.where(
@@ -29,14 +29,14 @@ export const TaskNo: rt.AliasType<bigint> = rt.alias<bigint>("todo.model.TaskNo"
   ),
 );
 
-/** type Status (todo/model.slg:40) */
+/** type Status (todo/model.slg:50) */
 export type Status = { readonly kind: "Open" } | { readonly kind: "Done" };
 export const Status: rt.SumType<Status> = rt.oneOf<Status>("todo.model.Status", () => [
   rt.variant("Open"),
   rt.variant("Done"),
 ]);
 
-/** type Priority (todo/model.slg:41) */
+/** type Priority (todo/model.slg:51) */
 export type Priority = { readonly kind: "Low" } | { readonly kind: "Normal" } | { readonly kind: "High" };
 export const Priority: rt.SumType<Priority> = rt.oneOf<Priority>("todo.model.Priority", () => [
   rt.variant("Low"),
@@ -44,7 +44,7 @@ export const Priority: rt.SumType<Priority> = rt.oneOf<Priority>("todo.model.Pri
   rt.variant("High"),
 ]);
 
-/** type Task (todo/model.slg:43) */
+/** type Task (todo/model.slg:53) */
 export interface Task {
   readonly no: bigint;
   readonly title: string;
@@ -73,7 +73,7 @@ export function isTitle(t: string): boolean {
   );
 }
 
-/** fn is_tag (todo/model.slg:21): a tag is typed in a shell without quotes, and never reads as a flag */
+/** fn is_tag (todo/model.slg:25): a tag is typed in a shell without quotes, and never reads as a flag */
 export function isTag(t: string): boolean {
   return (
     ((value: bigint) => 1n <= value && value <= 32n)(rt.textSize(t)) &&

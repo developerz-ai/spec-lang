@@ -7,6 +7,7 @@
 #include "todo/laws.hpp"
 #include "todo/model.hpp"
 #include "todo/render.hpp"
+#include "todo/tests/scenarios.hpp"
 
 namespace program {
 

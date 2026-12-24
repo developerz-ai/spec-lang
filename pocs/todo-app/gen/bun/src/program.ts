@@ -6,6 +6,7 @@ import * as board from "./todo/board.ts";
 import * as laws from "./todo/laws.ts";
 import * as model from "./todo/model.ts";
 import * as render from "./todo/render.ts";
+import * as scenarios from "./todo/tests/scenarios.ts";
 
 export const todoBoardAddRule: rt.RuleInfo<World> = {
   id: "todo.board.add",
@@ -196,6 +197,15 @@ export const todoRenderLineFn: rt.FnInfo<World> = {
   params: [{ name: "t", type: model.Task, hasDefault: false }],
   result: rt.text,
   call: (_w, a) => render.line(a[0] as model.Task),
+};
+
+export const todoTestsScenariosLettersFn: rt.FnInfo<World> = {
+  id: "todo.tests.scenarios.letters",
+  name: "letters",
+  why: undefined,
+  params: [{ name: "n", type: rt.inRange(1n, 201n, true), hasDefault: false }],
+  result: rt.text,
+  call: (_w, a) => scenarios.letters(a[0] as bigint),
 };
 
 export const todoLawsNumbersBelowNextLaw: rt.LawInfo<World> = {
@@ -401,6 +411,7 @@ export const program: rt.Program<World, WorldValue> = {
     todoRenderUrgencyFn,
     todoRenderRankFn,
     todoRenderLineFn,
+    todoTestsScenariosLettersFn,
   ],
   laws: [
     todoLawsNumbersBelowNextLaw,

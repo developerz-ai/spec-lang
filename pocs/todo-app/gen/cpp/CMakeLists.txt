@@ -33,6 +33,7 @@ add_library(program STATIC
   src/todo/laws.cpp
   src/todo/model.cpp
   src/todo/render.cpp
+  src/todo/tests/scenarios.cpp
 )
 target_include_directories(program PUBLIC include ${CMAKE_CURRENT_SOURCE_DIR})
 target_precompile_headers(program PRIVATE include/rt/prelude.hpp)
