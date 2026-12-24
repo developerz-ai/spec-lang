@@ -453,20 +453,20 @@ How often it finds what somebody wrote was tried on the [corpus](corpus/README.m
 
 | Cut out of | How many | The first one offered does the same | Another one offered does | Something else passes | Nothing passes | Half of them took at most | Nine of ten at most |
 |---|---|---|---|---|---|---|---|
-| `fn`s of the corpus | 361 | 144 | 19 | 101 | 97 | 0.7 s | 2.3 s |
-| `fn`s of the proofs of concept | 82 | 5 | 0 | 7 | 70 | 1.0 s | 2.8 s |
-| `fn`s of the examples | 1 | 0 | 0 | 0 | 1 | 2.3 s | 2.3 s |
-| guards of the corpus | 214 | 66 | 17 | 68 | 63 | 1.7 s | 3.4 s |
-| guards of the proofs of concept | 33 | 9 | 1 | 18 | 5 | 3.6 s | 6.5 s |
-| guards of the examples | 20 | 1 | 0 | 10 | 9 | 2.3 s | 3.3 s |
+| `fn`s of the corpus | 362 | 146 | 18 | 101 | 97 | 1.1 s | 3.7 s |
+| `fn`s of the proofs of concept | 82 | 5 | 0 | 7 | 70 | 1.5 s | 3.8 s |
+| `fn`s of the examples | 1 | 0 | 0 | 0 | 1 | 2.8 s | 2.8 s |
+| guards of the corpus | 218 | 68 | 19 | 70 | 61 | 2.7 s | 5.9 s |
+| guards of the proofs of concept | 33 | 9 | 1 | 19 | 4 | 5.7 s | 11.8 s |
+| guards of the examples | 20 | 1 | 0 | 9 | 10 | 2.5 s | 4.4 s |
 
-So it writes the small helpers and not yet the program: of what the corpus tries one form at a time it finds 163 of 361, of the bodies of real programs 5 of 82, `"{letters(at.col)}{at.row}"` and `n * (wood.b + 4)` among them. Of the 70 where nothing passes 43 have a `let`, a loop or a call of themselves, which it does not write; 27 are one expression that it does not come to within the budget. Where the first body is the one that was cut, it took 0.5 s and 300,499 steps in half the cases, and 1.6 s and 471,425 steps for a guard.
+So it writes the small helpers and not yet the program: of what the corpus tries one form at a time it finds 164 of 362, of the bodies of real programs 5 of 82, `"{letters(at.col)}{at.row}"` and `n * (wood.b + 4)` among them. Of the 70 where nothing passes 43 have a `let`, a loop or a call of themselves, which it does not write; 27 are one expression that it does not come to within the budget. Where the first body is the one that was cut, it took 0.8 s and 300,550 steps in half the cases, and 2.5 s and 435,564 steps for a guard. For one version of a program the steps are the same on every machine and the seconds are not: a count an hour before took about two thirds of these.
 
-Where something else passes the program says too little. For a `fn` there was a question too 92 of 108 times, for a guard 57 of 96. **The other 55 times nothing was asked, and what was offered was not what was cut**: then only a reader can tell. `is_tag(t.take(2))` passes for `todo.model.is_title`, and `(n - (t - n).abs()).abs()` for `hop.geom.triangle`, which is right from `-n` to `3 * n` and wrong beyond.
+Where something else passes the program says too little. For a `fn` there was a question too 92 of 108 times, for a guard 58 of 98. **The other 56 times nothing was asked, and what was offered was not what was cut**: then only a reader can tell. `is_tag(t.take(2))` passes for `todo.model.is_title`, and `(n - (t - n).abs()).abs()` for `hop.geom.triangle`, which is right from `-n` to `3 * n` and wrong beyond.
 
-Guards are where it shows most. For 42 of those 96 `true` or `false` passes: no check notices that the clause is gone, or that it refuses every call. `false` passes for `buy` of the example `seats`, where no test buys a seat. `true` does for nine guards of the proofs of concept: `edit`, `undo`, `redo`, `bring` and `bring_again` of `together.room`, `together.page.pointed`, `shop.place`, `sheet.book.redo` and the `step` of a test of `chess`.
+Guards are where it shows most. For 44 of those 98 `true` or `false` passes: no check notices that the clause is gone, or that it refuses every call. `false` passes for `buy` of the example `seats`, where no test buys a seat. `true` does for ten guards of the proofs of concept: `edit`, `undo`, `redo`, `bring` and `bring_again` of `together.room`, `together.page.pointed`, `shop.place`, `sheet.book.redo`, and `begin` and `step` in a test of `chess`.
 
-Not in the table: five functions of a type parameter, for which `fill` refuses to look; three guards that bind a name for what stands behind them; eight in modules made from one text, where one hole is several; the example `webhooks`, which does not check by itself; and `app-store`, where a rule nests a value as deep as it is told and to compare two programs takes minutes. A body counts as the same when `diff` finds no difference in 200 drawn calls.
+Not in the table: five functions of a type parameter, for which `fill` refuses to look; four guards that bind a name for what stands behind them; eight in modules made from one text, where one hole is several; the example `webhooks`, which does not check by itself; and `app-store`, where a rule nests a value as deep as it is told and to compare two programs takes minutes. A body counts as the same when `diff` finds no difference in 200 drawn calls.
 
 `crates/verbs/tests/fill_again.rs` prints the list with `FILL_EVERY=1 FILL_ALL=1`; the gate tries one of nineteen from the corpus and two of the proofs of concept, and fails when it finds fewer than 45 of a hundred again or needs more than a million and a half steps for each on the average.
 
