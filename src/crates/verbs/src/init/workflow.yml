@@ -1,0 +1,19 @@
+name: spec-lang
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    # {place}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: developerz-ai/spec-lang/.github/actions/setup@v{version}
+      - run: spec-lang fmt --check .
+      - run: spec-lang test --deny warnings

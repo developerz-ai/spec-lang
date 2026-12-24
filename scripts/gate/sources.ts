@@ -19,6 +19,7 @@ export const COMPILER_INPUTS = [
   "!src/crates/*/README.md",
   "libs/**",
   "docs/learn/*.slg",
+  "docs/idea/01-language-card.md",
   "src/golden/**/*.slg",
   "src/golden/**/edit.json",
   "src/Cargo.toml",

@@ -1,4 +1,5 @@
-//! `init`: a new project, a small program that is green among it, and an app of it when one is asked for.
+//! `init`: what a project needs, a small program that is green among it, an app of it and its checks in CI when they are
+//! asked for.
 
 use crate::build::Target;
 use crate::{Overlay, Project};
@@ -10,60 +11,110 @@ use std::path::{Path, PathBuf};
 const PROGRAM: &str = include_str!("init/cards.slg");
 const APP: &str = include_str!("init/app.slg");
 const GUIDE: &str = include_str!("init/AGENTS.md");
+/// What starts `spec-lang mcp`, for each agent that reads its servers from the project.
+const SERVERS: [(&str, &str, &str); 4] = [
+    (".mcp.json", include_str!("init/mcp.json"), "starts `spec-lang mcp` in Claude Code and Copilot"),
+    (".cursor/mcp.json", include_str!("init/cursor.json"), "starts it in Cursor"),
+    (".codex/config.toml", include_str!("init/codex.toml"), "starts it in Codex"),
+    (".gemini/settings.json", include_str!("init/mcp.json"), "starts it in Gemini CLI"),
+];
+const WORKFLOW: &str = include_str!("init/workflow.yml");
+/// Where GitHub looks for it, from the root of the repository.
+const WORKFLOW_AT: &str = ".github/workflows/spec-lang.yml";
 /// Where `build` prints when nobody says where; it is no source.
 const PRINTED: &str = "out/";
+
+/// What somebody asked `init` for beside the project.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Asked {
+    /// The example has an app that a shell starts, printed in this language.
+    pub app: Option<Target>,
+    /// A workflow of GitHub that runs the checks.
+    pub ci: bool,
+}
+
+/// One file of a project.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct File {
+    pub path: PathBuf,
+    /// What it is for.
+    pub is: &'static str,
+    /// It was there, and stays as it is.
+    pub kept: bool,
+}
 
 /// What `init` did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Made {
-    pub written: Vec<PathBuf>,
-    /// What it would have written, and was there.
-    pub kept: Vec<PathBuf>,
+    pub files: Vec<File>,
     /// The program is the example.
     pub example: bool,
     /// The name of the example's app.
     pub app: Option<String>,
 }
 
-/// Make `dir` a project. A file that is there already stays as it is, but for a line more in `.gitignore`; a directory
-/// with a program gets no example. With `target` the example has an app that a shell starts, printed in that language.
-pub fn init(dir: &Path, target: Option<Target>) -> Result<Made, String> {
-    let lock = dir.join(Lock::FILE);
-    if lock.exists() {
-        let is = format!("{} is a project already: it has a {}", dir.display(), Lock::FILE);
-        return Err(format!("{is}. `spec-lang test` runs what is there, `spec-lang view` lists it"));
-    }
+/// Make `dir` a project. A file that is there already stays as it is, but for a line more in `.gitignore`, so a project
+/// gets what it lacks; a directory with a program gets no example.
+pub fn init(dir: &Path, asked: Asked) -> Result<Made, String> {
     let failed = |path: &Path, e: io::Error| format!("{}: {e}", path.display());
     std::fs::create_dir_all(dir).map_err(|e| failed(dir, e))?;
     let example = !has_program(dir).map_err(|e| failed(dir, e))?;
-    if target.is_some() && !example {
+    if asked.app.is_some() && !example {
         return Err(format!("{} has a program, and an app is of its rules: write one", dir.display()));
     }
-    let app = target.map(|target| (target, bin_of(dir)));
-    let mut made =
-        Made { written: Vec::new(), kept: Vec::new(), example, app: app.as_ref().map(|(_, bin)| app_of(bin)) };
-    let mut add = |name: &str, text: &str| -> Result<(), String> {
-        let path = dir.join(name);
-        match std::fs::File::create_new(&path).and_then(|mut f| f.write_all(text.as_bytes())) {
-            Ok(()) => made.written.push(path),
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => made.kept.push(path),
+    let app = asked.app.map(|target| (target, bin_of(dir)));
+    let mut made = Made { files: Vec::new(), example, app: app.as_ref().map(|(_, bin)| app_of(bin)) };
+    let mut add = |path: PathBuf, text: &str, is: &'static str| -> Result<(), String> {
+        path.parent().map_or(Ok(()), std::fs::create_dir_all).map_err(|e| failed(&path, e))?;
+        let kept = match std::fs::File::create_new(&path).and_then(|mut f| f.write_all(text.as_bytes())) {
+            Ok(()) => false,
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => true,
             Err(e) => return Err(failed(&path, e)),
-        }
+        };
+        made.files.push(File { path, is, kept });
         Ok(())
     };
     if example {
-        add("cards.slg", PROGRAM)?;
+        add(dir.join("cards.slg"), PROGRAM, "a program: two rules, a law, a test")?;
     }
     if let Some((target, bin)) = &app {
-        add("app.slg", &app_for(target.name, bin))?;
+        add(dir.join("app.slg"), &app_for(target.name, bin), "its app: which rules a shell can call")?;
     }
     let (decl, other) = if example { ("cards.join".into(), "merge".into()) } else { named_in(dir) };
-    add("AGENTS.md", &GUIDE.replace("{decl}", &decl).replace("{other}", &other))?;
-    add(".gitignore", &format!("{PRINTED}\n"))?;
-    ignore(&dir.join(".gitignore")).map_err(|e| failed(&dir.join(".gitignore"), e))?;
-    // Last: until it is there, the same command can be given again.
-    add(Lock::FILE, &Lock::default().to_string())?;
+    let guide = GUIDE.replace("{decl}", &decl).replace("{other}", &other);
+    add(dir.join("AGENTS.md"), &guide, "how a model works on it")?;
+    for (file, text, is) in SERVERS {
+        add(dir.join(file), text, is)?;
+    }
+    if asked.ci {
+        let (root, below) = repository_of(dir);
+        add(root.join(WORKFLOW_AT), &workflow(&below), "every check, on each pull request")?;
+    }
+    let ignored = dir.join(".gitignore");
+    add(ignored.clone(), &format!("{PRINTED}\n"), "leaves out/ out, where `build` prints")?;
+    ignore(&ignored).map_err(|e| failed(&ignored, e))?;
+    add(dir.join(Lock::FILE), &Lock::default().to_string(), "the mark of a project, written by the tool alone")?;
     Ok(made)
+}
+
+/// The root of the repository that `dir` lies in, and the way from there; without one, `dir` itself.
+fn repository_of(dir: &Path) -> (PathBuf, String) {
+    let whole = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let Some((up, root)) = whole.ancestors().enumerate().find(|(_, at)| at.join(".git").exists()) else {
+        return (dir.to_path_buf(), String::new());
+    };
+    let way = whole.strip_prefix(root).unwrap_or(Path::new(""));
+    let below = way.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
+    // As it was asked for, so that what is said of the file is short.
+    (if up == 0 { dir.to_path_buf() } else { root.to_path_buf() }, below)
+}
+
+/// The workflow for a project that lies in `below`, with the release that this binary is of.
+fn workflow(below: &str) -> String {
+    let place = format!("    defaults:\n      run:\n        working-directory: {below:?}\n");
+    WORKFLOW
+        .replace("{version}", env!("CARGO_PKG_VERSION"))
+        .replace("    # {place}\n", if below.is_empty() { "" } else { &place })
 }
 
 /// The command of an app in `dir`: the directory's name, as far as a shell takes it without quotes.

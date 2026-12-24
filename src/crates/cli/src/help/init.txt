@@ -1,13 +1,15 @@
-Make a directory a project: a lock file, a small green program, a guide for agents.
+Make a directory a project: a lock file, a small green program, and what coding agents need.
 
-usage: spec-lang init [<dir>] [--app cli [--target <target>]]
+usage: spec-lang init [<dir>] [--app cli [--target <target>]] [--ci github]
 
-What is there already stays as it is, and a directory with a program gets no example.
+What is there already stays as it is, so a project gets what it lacks. A directory with a program gets no example.
 
   --app cli           the example is also an app: a command that a shell starts
   --target <target>   the language it is printed in: ts (the default), rust, ruby or cpp
+  --ci github         a workflow that runs every check on each pull request
 
 Examples
   spec-lang init hello                  a new project in `hello/`
   spec-lang init coffee --app cli --target ruby
                                         one whose rules are the subcommands of `coffee`
+  spec-lang init --ci github            what this project lacks, and its checks in CI

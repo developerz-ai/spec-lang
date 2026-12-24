@@ -36,7 +36,9 @@ fn a_new_project_is_green_and_its_guide_is_true() {
     let (code, said) = run(&dir, &["init", "game"]);
     assert_eq!(code, 0, "{said}");
     let files: Vec<&str> = said.lines().map_while(|l| l.split_whitespace().next()).collect();
-    assert_eq!(files, ["game/cards.slg", "game/AGENTS.md", "game/.gitignore", "game/spec-lang.lock"]);
+    let source = ["game/cards.slg", "game/AGENTS.md"];
+    let servers = ["game/.mcp.json", "game/.cursor/mcp.json", "game/.codex/config.toml", "game/.gemini/settings.json"];
+    assert_eq!(files, [&source[..], &servers[..], &["game/.gitignore", "game/spec-lang.lock"]].concat());
     assert!(said.contains("\n  cd game\n") && !said.contains("spec-lang build"), "{said}");
     let game = dir.join("game");
     let (code, report) = run(&game, &["test", "--no-cache", "--deny", "warnings"]);
@@ -45,7 +47,7 @@ fn a_new_project_is_green_and_its_guide_is_true() {
     let mut commands = commands(&read(&game, "AGENTS.md"));
     // After it the others would speak of another name.
     commands.sort_by_key(|c| c.contains(&"--rename".to_string()));
-    assert_eq!(commands.len(), 9, "{commands:?}");
+    assert_eq!(commands.len(), 11, "{commands:?}");
     for command in commands.iter().filter(|c| c[0] != "mcp") {
         let args: Vec<&str> = command.iter().map(String::as_str).collect();
         // `build` has no app to print yet.
@@ -89,16 +91,61 @@ fn an_app_is_checked_and_printed() {
     }
 }
 
+/// Given again it adds what the project lacks, and takes nothing back.
 #[test]
-fn a_project_is_made_once() {
+fn a_project_gets_what_it_lacks() {
     let dir = empty("twice");
+    std::fs::create_dir(dir.join(".git")).unwrap();
     assert_eq!(run(&dir, &["init"]).0, 0);
     std::fs::write(dir.join("cards.slg"), "fn mine() -> Int = 1;\n").unwrap();
-    let (code, why) = run(&dir, &["init"]);
-    let said = "error: . is a project already: it has a spec-lang.lock. `spec-lang test` runs what is there, `spec-lang \
-                view` lists it\n";
-    assert_eq!((code, why.as_str()), (1, said));
-    assert_eq!(read(&dir, "cards.slg"), "fn mine() -> Int = 1;\n");
+    std::fs::write(dir.join(".mcp.json"), "{}\n").unwrap();
+    std::fs::remove_file(dir.join("AGENTS.md")).unwrap();
+    let (code, said) = run(&dir, &["init", "--ci", "github"]);
+    assert_eq!(code, 0, "{said}");
+    let new: Vec<&str> = said.lines().take_while(|l| !l.is_empty() && !l.contains("kept as it is")).collect();
+    assert_eq!(new.len(), 2, "{said}");
+    assert!(new[0].starts_with("./AGENTS.md") && new[1].starts_with("./.github/workflows/spec-lang.yml"), "{said}");
+    assert!(!said.contains("cards.slg"), "{said}");
+    assert_eq!(
+        (read(&dir, "cards.slg").as_str(), read(&dir, ".mcp.json").as_str()),
+        ("fn mine() -> Int = 1;\n", "{}\n")
+    );
+}
+
+/// GitHub reads workflows at the root of a repository alone.
+#[test]
+fn the_workflow_is_of_the_repository() {
+    let dir = empty("ci");
+    std::fs::create_dir(dir.join(".git")).unwrap();
+    assert_eq!(run(&dir, &["init", "rules/shop", "--ci", "github"]).0, 0);
+    let workflow = read(&dir, ".github/workflows/spec-lang.yml");
+    assert!(workflow.contains("\n        working-directory: \"rules/shop\"\n"), "{workflow}");
+    assert!(workflow.contains(&format!("/.github/actions/setup@v{}\n", env!("CARGO_PKG_VERSION"))), "{workflow}");
+    for line in workflow.lines().filter_map(|l| l.split_once("run: spec-lang ")) {
+        let args: Vec<&str> = line.1.split(' ').collect();
+        let (code, said) = run(&dir.join("rules/shop"), &args);
+        assert_eq!(code, 0, "{args:?}: {said}");
+    }
+    let alone = empty("ci-root");
+    std::fs::create_dir(alone.join(".git")).unwrap();
+    assert_eq!(run(&alone, &["init", "--ci", "github"]).0, 0);
+    let workflow = read(&alone, ".github/workflows/spec-lang.yml");
+    assert!(!workflow.contains("working-directory") && !workflow.contains("# {"), "{workflow}");
+    let (code, why) = run(&alone, &["init", "--ci", "jenkins"]);
+    assert_eq!((code, why.contains("one of github")), (2, true), "{why}");
+}
+
+/// What the files of the agents start is there and answers.
+#[test]
+fn an_agent_can_start_what_it_is_told_to() {
+    let dir = empty("agents");
+    assert_eq!(run(&dir, &["init"]).0, 0);
+    for file in [".mcp.json", ".cursor/mcp.json", ".gemini/settings.json"] {
+        let text = read(&dir, file);
+        assert!(text.contains("\"command\": \"spec-lang\"") && text.contains("[\"mcp\""), "{file}: {text}");
+    }
+    assert!(read(&dir, ".codex/config.toml").starts_with("[mcp_servers.spec-lang]\ncommand = \"spec-lang\"\n"));
+    assert_eq!(run(&dir, &["mcp"]), (0, String::new()), "a client that goes away at once");
 }
 
 /// The guide speaks of the program that is there, and what was written by hand is kept and said to be.

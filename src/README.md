@@ -463,7 +463,7 @@ No printed app writes a log yet: `<BIN>_LOG` is to say where, beside `<BIN>_STOR
 
 Of a library nothing is written down for this: its `vocab.slg` and `contract.slg` are read, and its suite in `tests/` for the program. So a library in the `libs/` of a project is explained like one of the toolchain.
 
-The answers are made by checking the programs when they are asked for, so none can be out of date: `crates/cli/tests/explain.rs` asks for each code, each word and each word of every library, `crates/cli/tests/learn.rs` runs each lesson against its marks. The tool `view` of `spec-lang mcp` takes the same topics as `explain`.
+The answers are made by checking the programs when they are asked for, so none can be out of date: `crates/cli/tests/explain.rs` asks for each code, each word and each word of every library, `crates/cli/tests/learn.rs` runs each lesson against its marks. The tool `explain` of `spec-lang mcp` takes the same topics.
 
 ## `doctor`
 
@@ -635,20 +635,38 @@ echo '{"edits": [{"op": "replace", "target": "board.done", "with": "@why(\"once 
 
 ### Tools for an agent
 
-`spec-lang mcp [<project>]` serves `view`, `edit`, `test`, `build`, `diff`, `land`, `story`, `edges` and `ask` as tools of the [Model Context Protocol](https://modelcontextprotocol.io/specification/2026-07-28) over standard input and output, until the input ends. A client is told `{"command": "spec-lang", "args": ["mcp", "<project>"]}`.
+`spec-lang mcp [<project>]` serves the verbs as tools of the [Model Context Protocol](https://modelcontextprotocol.io/specification/2026-07-28) over standard input and output, until the input ends. `spec-lang init` writes what makes the common agents start it; another client is told `{"command": "spec-lang", "args": ["mcp", "<project>"]}`.
+
+| Tool | When |
+|---|---|
+| `explain` | before the first line, `topic: "language"`; then for a word or a code that is not known |
+| `view` | instead of reading files |
+| `edit` | to change declarations by name, or to take the `fix` of a reply |
+| `test` | after a file was written |
+| `edges`, `ask` | when a rule works: the rows at its limits, and what nobody has decided |
+| `diff`, `story` | to review a change, and to show a check to somebody who does not read code |
+| `land` | before saying that it is done: whether the change may go into `base`, and what it guarantees less |
+| `build` | to print the software |
+
+| Beside the tools | Are |
+|---|---|
+| Resources | `spec-lang://card`, `spec-lang://explain/language`, `spec-lang://program`; and as templates `spec-lang://explain/{topic}` and `spec-lang://program/{name}` |
+| Prompts | `write` a program that does `what`; make `law` `hold`; `review` what changed `since` a commit |
 
 | It | Does |
 |---|---|
 | Protocol | `2026-07-28`, in which each request says its version, and `2025-11-25`, which begins with `initialize`. A request that is taken back has no answer; one that is worked on is finished first |
-| A result | the reply above, as `structuredContent` and as text. `isError` is a call that could not be carried out: wrong arguments, a refused edit, a name the program does not have. A red check is a result |
-| Shorter than the reply | a `test` lists only the checks that did not pass, as `red`, unless `all` is asked for; a diagnostic has no empty members; a text over 16 KiB is `{"handle": "o:..", "bytes": n}`, which `view` gives in pieces; diagnostics over 24 KiB are counted in `diagnosticsLeftOut` |
-| `test` with `only` or `since` | the names and the commit of the [command](#run-it): a list, and a text |
-| `edit` with `session` | the edits of all calls under one name build on each other and wait: `undo: n` takes back the last calls, `write: true` puts everything on disk once it checks. One that brings an error stays too, so the next call can mend a part of it. `view`, `test` and `build` with the same `session` see its edits |
+| A result | text for a model, once: no `structuredContent`, which many clients would show beside it. A program that wants the parts asks a command with [`--json`](#the-reply). `isError` is a call that could not be carried out: wrong arguments, a refused edit, a name the program does not have. A red check is a result |
+| Its order | what came of it in a line; the errors, each cause once with every place that has it; the warnings; the rest. A check that passed is counted and not named |
+| A fix | is a call: `edit {"fix":"o:.."}`. The handle stands for the texts before and after, so it is refused when somebody wrote the file since, and it means nothing in another process. What leaves something to write, a `@why`, is said and has none |
+| A long text | ends after 8 KiB with the call that gives the next page: `view {"more":"o:..@8192"}` |
+| `edit` with `session` | the edits of all calls under one name build on each other and wait: `undo: n` takes back the last calls, `write: true` puts everything on disk once it checks. One that brings an error stays too, so the next call can mend a part of it. Every tool with the same `session` sees its edits |
 | What a session remembers | what it has shown of each declaration, which is the `base` of an edit that names none; which lessons it gave; how many edits in a row ended with the same error, which it says from the second on |
-| Somebody else writes a file the session changed | its edits are made again on the file as it is (`rebased`) when each declaration they change still says what it said; else every call is `E-STALE` with the text as it is, until `undo` takes the edit back |
+| Somebody else writes a file the session changed | its edits are made again on the file as it is when each declaration they change still says what it said; else every call is `E-STALE` with the text as it is, until `undo` takes the edit back |
 | Its end | sessions live in the process. What was not written ends with it |
+| What did not change | is not checked again: a call reads and checks the forms and types of the program, and takes the outcome of every check that reads nothing new from the [cache](#what-is-not-run-again). One session over the platformer, 986 lines: an unchanged `test` answered after 0.1 to 0.2 s and an `edit` of a session after 0.3 s, with a debug build on a loaded laptop (2026-12-23, one run) |
 
-`spec-lang init [<dir>]` makes a directory a project: `spec-lang.lock`, a small program `cards.slg` unless there is a source file, `AGENTS.md` for a model, with the names of the program that is there, and `out/` in `.gitignore`. What is there stays, and is said to; a directory with a lock file is refused. `--app cli --target ts|rust|ruby|cpp` adds an app whose commands a shell starts, called after the directory. `build` says how the printed app is built and started.
+`spec-lang init [<dir>]` makes a directory a project: `spec-lang.lock`, a small program `cards.slg` unless there is a source file, `AGENTS.md` for a model, with the loop and the names of the program that is there, the files from which Claude Code, Copilot, Cursor, Codex and Gemini CLI start `spec-lang mcp`, and `out/` in `.gitignore`. What is there stays, and is said to, so given again it adds what a project lacks. `--app cli --target ts|rust|ruby|cpp` adds an app whose commands a shell starts, called after the directory. `build` says how the printed app is built and started. `--ci github` adds a workflow at the root of the repository that installs the release of this binary with [the setup action](../scripts/release/README.md#in-somebody-elses-workflow) and runs `fmt --check` and `test`.
 
 What `init` prints as the next step is true: without the guard it names, the law of `cards.slg` turns red and the test stays green (`crates/cli/tests/init.rs`).
 

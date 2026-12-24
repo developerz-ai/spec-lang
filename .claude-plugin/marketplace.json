@@ -1,0 +1,13 @@
+{
+  "name": "spec-lang",
+  "description": "spec-lang for coding agents",
+  "owner": { "name": "developerz.ai", "url": "https://github.com/developerz-ai" },
+  "plugins": [
+    {
+      "name": "spec-lang",
+      "source": "./plugins/spec-lang",
+      "category": "development",
+      "tags": ["language", "testing"]
+    }
+  ]
+}

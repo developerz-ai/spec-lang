@@ -39,6 +39,7 @@ const EMBEDDED: Record<string, string[]> = {
   ir: ["libs/*/*.slg"],
   emit: ["libs/*/real/**"],
   verbs: ["src/golden/**", "src/corpus/**/*.slg", "libs/*/tests/**", "docs/learn/*.slg"],
+  mcp: ["docs/idea/01-language-card.md"],
 };
 
 /** What building the tests of `names` reads: all of those crates, and of the others below them what a build takes. */

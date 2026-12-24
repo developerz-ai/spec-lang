@@ -122,7 +122,7 @@ spec-lang test                                   # green
 spec-lang build && out/Coffee/bin/build && out/Coffee/dist/coffee buy ana
 ```
 
-`init` says which line to take out next: the test still passes, and the law breaks. From there, [ten short lessons](docs/learn/README.md) (`spec-lang explain 1`) lead from a function to an app. The playground in the picture needs a checkout and no server: `play/bin/build`, then open `play/dist/index.html`.
+`init` says which line to take out next: the test still passes, and the law breaks. From there, [ten short lessons](docs/learn/README.md) (`spec-lang explain 1`) lead from a function to an app. A coding agent gets the language, the tools and a test after each change from [the plugin](plugins/spec-lang/README.md): `/plugin install spec-lang --marketplace developerz-ai/spec-lang` in Claude Code, a skill for the others. The playground in the picture needs a checkout and no server: `play/bin/build`, then open `play/dist/index.html`.
 
 ## One rule, four languages
 
@@ -244,7 +244,7 @@ Early. What is written here runs; what the design wants beyond it is in [the doc
 | **Proof** | `prove`: the claims of types, operations and indexes in one body at a time, and `@post` from `@pre` and the guards, checked by a small kernel | laws |
 | **Backends** | Rust, TypeScript on Bun, Ruby and C++: command-line apps and a game on raylib | a web server, SQL, phones |
 | **For people** | `run`, `repl`, `view`, `story`, `diff`, `explain`, `fmt`; a [language server and grammars](editors/README.md) for editors; the [playground](play/README.md) | |
-| **For models** | `edit` by name with the checks it broke, `ask`, `edges`, `mcp`; replies as `--json` | a trial that measures whether it helps |
+| **For models** | `edit` by name with the checks it broke, `ask`, `edges`, `mcp`, with [a skill and a plugin](plugins/spec-lang/README.md); replies as `--json` | a trial that measures whether it helps; the [harness](scripts/trials/README.md) for it is there |
 | **Packages** | the [libraries](libs/README.md) of this repository | a way to add one of somebody else |
 | **Speed of the loop** | nothing is claimed until it is measured beside hand-written projects | |
 

@@ -4,10 +4,16 @@
 //! * `protocol`: the messages of both eras of the protocol, checked against the published schemas of the versions
 //!   `2026-07-28` (each request says its version) and `2025-11-25` (a handshake says it once);
 //! * `tools`: what each tool takes and does; the sessions, which live as long as the process;
-//! * `brief`: a reply for a model: nothing it can do without, and never more than it can take in.
+//! * `say`, `lay`: a reply as a text for a model: nothing it can do without, and the call that mends what is wrong;
+//! * `kept`: what a reply speaks of by a handle: the next page, a fix;
+//! * `resources`, `prompts`: what a client reads by an address, and what a person begins with.
 
-mod brief;
+mod kept;
+mod lay;
+mod prompts;
 mod protocol;
+mod resources;
+mod say;
 mod schema;
 mod tools;
 

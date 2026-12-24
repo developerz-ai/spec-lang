@@ -32,9 +32,10 @@ Execute, no preamble. Read before speculating. Disagree when wrong. Terse. End s
 | `pocs/` | runnable proofs: spec-lang source, hand-projected backends, their gate; each has its own `CLAUDE.md` |
 | `libs/` | libraries a program `use`s: `vocab.slg`, `contract.slg`, `pretend.slg`, `real/<lang>/` runtimes ([009](docs/decisions/009-one-compiler-any-language.md)) |
 | `editors/` | a VS Code extension with test explorer and diagrams, a tree-sitter grammar, and what Neovim, Helix and Zed need for it |
+| `plugins/spec-lang/` | the Claude Code plugin; its skill is the one source, `.claude/skills/slg` and `.agents/skills/slg` are links to it |
 | `play/` | the playground: the interpreter as WebAssembly in one page, laws breaking as you type; `play/bin/build` writes it |
 
-Markdown only, except `src/`, `pocs/`, `libs/`, `editors/`, `play/` and the repo tooling in `bin/` and `scripts/`: one gate, `bin/check`, runs all of it.
+Markdown only, except `src/`, `pocs/`, `libs/`, `editors/`, `plugins/`, `play/` and the repo tooling in `bin/` and `scripts/`: one gate, `bin/check`, runs all of it.
 
 ## Commands
 ```bash

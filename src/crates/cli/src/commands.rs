@@ -28,7 +28,7 @@ pub static GROUPS: [(&str, &[Command]); 6] = [
                 name: "init",
                 help: include_str!("help/init.txt"),
                 switches: &[],
-                options: &[&["--app", "--target"]],
+                options: &[&["--app", "--target", "--ci"]],
                 run: init_cmd::run,
             },
             Command {

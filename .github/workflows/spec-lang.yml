@@ -1,0 +1,21 @@
+name: spec-lang
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: "src/target/tmp/help-init-2"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: developerz-ai/spec-lang/.github/actions/setup@v0.1.0
+      - run: spec-lang fmt --check .
+      - run: spec-lang test --deny warnings

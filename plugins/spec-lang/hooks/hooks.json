@@ -1,0 +1,26 @@
+{
+  "description": "Tests the program after each change of a .slg file",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Write(*.slg)",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/test-on-save.sh\"",
+            "timeout": 60,
+            "statusMessage": "spec-lang test"
+          },
+          {
+            "type": "command",
+            "if": "Edit(*.slg)",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/test-on-save.sh\"",
+            "timeout": 60,
+            "statusMessage": "spec-lang test"
+          }
+        ]
+      }
+    ]
+  }
+}
