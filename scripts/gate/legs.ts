@@ -117,7 +117,8 @@ const RUNTIMES = ["emit-rust", "emit-cpp"];
 
 /** The tests of a printer, but for those of its runtime. What only the other languages' projects get is nothing to them. */
 function printer(target: Language, crates: string[], tools: Tool[], seconds: number, shards?: number): Leg {
-  const others = crates.includes("emit") ? [] : compilerWithout(othersThan(target)).filter((glob) => /^!(libs|src.crates)/.test(glob));
+  // Only what leaving the others out adds: what no compiler reads, the tests of a crate, is what this leg is about.
+  const others = crates.includes("emit") ? [] : compilerWithout(othersThan(target)).filter((glob) => !compilerWithout([]).includes(glob));
   return {
     ...tests(`emit-${target}`, crates, [...PROGRAMS, ...others], tools, seconds, shards),
     tests: { crates, runtime: false },

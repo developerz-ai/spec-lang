@@ -283,6 +283,16 @@ describe("the crates", () => {
     expect([...below(["wire"], true)].sort()).toEqual(["wire", "world"]);
   });
 
+  it("whose tests a leg runs are read by it whole: a test that changes is run", () => {
+    const files = treeFiles();
+    const unread = LEGS.flatMap(({ name, inputs, tests }) => {
+      const read = new Set(matching(inputs, files));
+      const own = files.filter((f) => tests?.crates.some((crate) => f.startsWith(`src/crates/${crate}/`)));
+      return own.filter((f) => !read.has(f)).map((f) => `${name}: ${f}`);
+    });
+    expect(unread).toEqual([]);
+  });
+
   it("whose tests a leg runs name every program and text that they open by its path", () => {
     const files = treeFiles();
     const texts = files.filter((f) => /\.(slg|json|md)$/.test(f) && !f.startsWith("src/crates/") && !f.endsWith("README.md"));
