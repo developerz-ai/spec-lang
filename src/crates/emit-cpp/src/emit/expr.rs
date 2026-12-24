@@ -442,6 +442,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             })
             .collect();
         let outer_ctx = std::mem::replace(&mut self.ctx_used, false);
+        let outer_members = std::mem::take(&mut self.members);
         let (body, explicit) = match &l.body {
             LambdaBody::Expr(x) if !needs_statements(x) => {
                 (format!("return {};", self.expr(x).at(2)), x.ty != l.result || matches!(x.ty, LTy::Unit))
@@ -459,17 +460,20 @@ impl<'g, 'a> Fx<'g, 'a> {
         };
         self.pop_scope();
         let writes_capture = !walk::locals(&l.body).written.is_empty();
-        let capture = if immediate && !writes_capture {
-            "&"
-        } else if self.ctx_used {
-            "=, &ctx"
+        let by_reference = immediate && !writes_capture;
+        let capture = if by_reference {
+            "&".to_string()
         } else {
-            "="
+            // `=` copies the locals. Of a member it would copy `this`, and what is kept may outlive the object.
+            let machine = self.ctx_used.then(|| "&ctx".to_string());
+            let members = self.members.iter().map(|m| format!("{m} = {m}"));
+            std::iter::once("=".to_string()).chain(machine).chain(members).collect::<Vec<_>>().join(", ")
         };
-        if capture != "&" && self.ctx_used && self.ctx.as_deref() != Some("ctx") {
+        if !by_reference && self.ctx_used && self.ctx.as_deref() != Some("ctx") {
             self.g.unsupported(self.span, "a lambda that keeps a machine of another name");
         }
         self.ctx_used |= outer_ctx;
+        self.members.extend(outer_members);
         let ret = if explicit { format!(" -> {}", self.g.ty(&l.result)) } else { String::new() };
         let mutable = if writes_capture { " mutable" } else { "" };
         Code::atom(format!("[{capture}]({}){mutable}{ret} {{\n{body}\n}}", params.join(", ")))

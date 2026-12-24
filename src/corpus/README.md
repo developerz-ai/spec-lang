@@ -141,7 +141,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `state-undeclared-writes` | 3 | a rule that writes without saying so is undone like any other when it ends without a value |
 | `overflow-everywhere` | 26 | an `Int` that passes 128 bits stops where it is computed, in every position a value can stand, before what follows it can refuse |
 | `claims-that-loop` | 4 | an initial value, a constant and the claim of a type run a loop or a recursion: before any world is there, and again at every write |
-| `functions-that-are-kept` | 8 | a function in a list, a tuple or an option, given back by a call it was handed to, made of another by a fold, one for each item: it has what its locals were when it was made, also when they are gone |
+| `functions-that-are-kept` | 9 | a function in a list, a tuple or an option, given back by a call it was handed to, made of another by a fold, one for each item, one in an answer of a handler: it has what its locals were when it was made, also when they are gone |
 | `counts-past-a-word` | 9 | a count or an index wider than a machine's sizes: `take` and `drop` give what there is, `get`, `[i]`, `insert` and `remove` find nothing there, a shift leaves 0, below zero stops |
 | `narrowed-comparisons` | 8 | comparisons that a guard, a `match` or an `if` has already decided, and a state that a call changed since |
 | `evaluation-order` | 52 | in every position, which of two ends comes first: one that stops the check, or a refusal that `else` handles |

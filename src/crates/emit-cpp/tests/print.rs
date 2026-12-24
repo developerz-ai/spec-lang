@@ -166,6 +166,40 @@ fn only_called(xs: List[Int], n: Int) -> List[Int] = { let m = n * 2; return xs.
     assert!(body(source, "fn m.only_called").contains("[&](rt::Int x)"), "{source}");
 }
 
+/// What a handler was told is a member of its object: `[=]` would copy `this`, not the member.
+#[test]
+fn a_function_that_is_kept_has_copies_of_the_members_it_reads() {
+    let program = r#"
+fn lends(n: Int, f: Int -> Int) -> Int = f(n);
+handler scale {
+  fn kept(n: Int) -> Int;
+  fn in_another(ns: List[Int]) -> List[Int];
+  fn only_called(ns: List[Int]) -> List[Int];
+  fn of_no_member(n: Int) -> Int;
+}
+handler Told(by: Int = 3, more: Int = 4) = {
+  scale.kept(n) -> lends(n, f: x => x * by + more);
+  scale.in_another(ns) -> ns.map(n => (x => x * by + n)).map(f => f(1));
+  scale.only_called(ns) -> ns.map(x => x * by);
+  scale.of_no_member(n) -> lends(n, f: x => x + n);
+}
+rule asks(n: Int) -> Int = {
+  return scale.kept(n);
+}
+"#;
+    let files = printed(PRINTER.tests(&module(program), &TestsMode::default()));
+    let source = text(&files, "src/program/machine.cpp");
+    let arm = |name: &str| {
+        let (_, rest) = source.split_once(&format!(" Told::{name}(")).unwrap_or_else(|| panic!("no {name}: {source}"));
+        rest.split_once("\n}\n").map_or(rest, |(arm, _)| arm)
+    };
+    assert!(arm("kept").contains("[=, by_ = by_, more_ = more_](rt::Int x)"), "{source}");
+    let in_another = arm("in_another");
+    assert!(in_another.contains("[&](rt::Int n)") && in_another.contains("[=, by_ = by_](rt::Int x)"), "{source}");
+    assert!(arm("only_called").contains("[&](rt::Int x)"), "{source}");
+    assert!(arm("of_no_member").contains("[=](rt::Int x)"), "{source}");
+}
+
 /// The runtime and the libraries go into a project as they are written, and the gate of a printed project asks
 /// `clang-format` about every file.
 #[test]

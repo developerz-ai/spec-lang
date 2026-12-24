@@ -128,7 +128,7 @@ fn told(g: &Gen<'_>, p: &Pretend, names: &PretendNames, out: &mut String) {
         let _ = writeln!(body, "{name} = {};", fx.local(&c.name));
     }
     for (s, name) in p.state.iter().zip(&names.state) {
-        fx.bind(&s.name, name);
+        fx.bind_member(&s.name, name);
         if let Some(d) = &s.default {
             let _ = writeln!(body, "{name} = {};", fx.expr_typed(d));
         }
@@ -184,7 +184,7 @@ fn pretend_impl(
         let mut fx = Fx::new(g, has_ctx.then_some("ctx"), arm.body.span);
         // What the pretend was told and its state are the object's: an arm reads and changes its members.
         let members = p.config.iter().zip(&names.told).chain(p.state.iter().zip(&names.state));
-        members.for_each(|(s, member)| fx.bind(&s.name, member));
+        members.for_each(|(s, member)| fx.bind_member(&s.name, member));
         let mut params: Vec<String> = has_ctx.then(machine_param).into_iter().collect();
         let mut body = String::new();
         let locals: Vec<Declared> = arm.params.iter().map(|(source, _)| fx.declare(source)).collect();

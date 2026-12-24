@@ -13,6 +13,27 @@ test in_what_a_call_gives = {
   assert (adds(1)(5), adds(2)(5)) == (25, 45);
 }
 
+// In an answer of a handler it has what the handler was told.
+@uses(scale.read)
+handler scale {
+  @uses(scale.read)
+  fn twice_by(n: Int) -> Int;
+
+  @uses(scale.read)
+  fn told(ns: List[Int]) -> List[Text];
+}
+
+handler Told(by: Int, name: Text = "{by} is what this handler was told, a long text") = {
+  scale.twice_by(n) -> twice(x => x * by + 1)(n);
+  scale.told(ns) -> ns.map(n => (x => "{n * by + x}: {name}")).map(f => f(1));
+}
+
+@given(Told(3))
+test in_an_answer_of_a_handler = {
+  let name = "3 is what this handler was told, a long text";
+  assert (scale.twice_by(2), scale.told([1, 2])) == (22, ["4: {name}", "7: {name}"]);
+}
+
 fn squares() -> List[Int -> Int] = {
   var fs: List[Int -> Int] = [];
   for n in 1..=3 {

@@ -536,12 +536,17 @@ pub struct Fx<'g, 'a> {
     declared: u32,
     /// The declarations the printed body reads.
     read: BTreeSet<u32>,
+    /// The members of its object that the printed body names.
+    members: BTreeSet<String>,
     /// Where the body is declared, for a diagnostic.
     pub span: Span,
 }
 
 /// The number of the machine's mark: it is a parameter like any other.
 const MACHINE: &str = "ctx";
+
+/// The number of every member of an object: none is declared here.
+const MEMBER: u32 = u32::MAX;
 
 /// The machine as a function's first parameter.
 pub fn machine_param() -> String {
@@ -566,6 +571,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             ctx_used: false,
             declared: 0,
             read: BTreeSet::new(),
+            members: BTreeSet::new(),
             span,
         }
     }
@@ -612,9 +618,14 @@ impl<'g, 'a> Fx<'g, 'a> {
         local.name.clone()
     }
 
-    /// A source local that is some C++ expression (a claim's `self`, a pretend's state).
+    /// A source local that is some C++ expression (a claim's `self`).
     pub fn bind(&mut self, name: &str, text: &str) {
         self.locals.bind_as(name, text, 0);
+    }
+
+    /// A source local that is a member of the object whose body this is: a pretend's configuration, its state.
+    pub fn bind_member(&mut self, name: &str, member: &str) {
+        self.locals.bind_as(name, member, MEMBER);
     }
 
     /// A name of the printer's own.
@@ -626,6 +637,9 @@ impl<'g, 'a> Fx<'g, 'a> {
         match self.locals.lookup(name) {
             Some(l) => {
                 self.read.insert(l.data);
+                if l.data == MEMBER {
+                    self.members.insert(l.text.clone());
+                }
                 l.text.clone()
             }
             None => {

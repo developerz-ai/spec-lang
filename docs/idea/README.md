@@ -68,7 +68,7 @@ A fence in the colours of the language is a program in every page here: it check
 | a bound on a type parameter, one on a `rule`, a function type outside a `fn`, a recursion at ever other types | refused | E-KIND-FORM/generic-bound, E-TYPE-MISMATCH/type-function-stored, E-DECL-CYCLE/generic-growing |
 | `fn` `rule` `law` `test` in the braces of a type: `s.end()`, `Span.until(3)` | yes | types-members |
 | `Atomic[T]`: `load` `store` `replace_if` `fetch_add` with their orders; every check runs them one after the other, Rust and C++ print the orders, TypeScript and Ruby the value | yes | machine-ring |
-| `[n: Int]` on a `type` and a `fn`, `Array[T, n]`, `Array(fill: x)`, `fn` and `rule` in the braces of a generic type | yes | machine-arrays |
+| `[n: Int]` on a `type` and a `fn`, `Array[T, n]`, `Array(fill: x)`, `fn` and `rule` in the braces of a generic type; Rust and C++ refuse an array of more than 64 KiB, which would lie on the stack | yes | machine-arrays |
 | `const` `state` `fn` `rule` | yes | f33-modules-consts, f26-state-ownership, f19-loops-var-return, f24-rule-atomic |
 | `test`, and `law` over one `Trace` or over values alone | yes | f28-scenarios, f29-properties, f30-laws-traces, laws-over-values, traces-in-vain |
 | `app` | yes | pocs/todo-app, pocs/platformer |
