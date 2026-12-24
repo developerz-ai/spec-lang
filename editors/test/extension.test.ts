@@ -110,7 +110,9 @@ describe("the problem matcher", () => {
   it("reads the place below it: the file, where it begins and where it ends", () => {
     const places = kept.flatMap((lines) => lines.filter((_, i) => head.test(lines[i - 1] ?? "") && /^ *--> /.test(lines[i] as string)));
     expect(places.length).toBeGreaterThan(0);
-    expect(places.filter((l) => !place.test(l))).toEqual([]);
+    // Also one below a note or an empty line, which no head stands above.
+    const all = kept.flat().filter((l) => /^ *--> /.test(l));
+    expect([...places, ...all].filter((l) => !place.test(l))).toEqual([]);
     expect(place.exec("  --> todo/board.slg:11:15-11:19  in todo.board.add body")?.slice(1)).toEqual([
       "todo/board.slg",
       "11",
