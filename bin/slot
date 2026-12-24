@@ -19,8 +19,9 @@ esac
 export CARGO_BUILD_JOBS=2 NEXTEST_TEST_THREADS=2 CMAKE_BUILD_PARALLEL_LEVEL=2
 # What is started here is ended before the session that started it when memory runs out: scripts/lib/memory.ts.
 { echo 500 > "/proc/$$/oom_score_adj"; } 2> /dev/null
-# The check of a landing gets the cores before it: scripts/lib/share.ts. Not at a terminal, whose session holds more than this.
-[ -t 2 ] || { echo 10 > "/proc/$$/autogroup"; } 2> /dev/null
+# The check of a landing gets the cores before it: scripts/lib/share.ts. Not at a terminal, whose session holds more than
+# this, and not inside of that check, whose tests start this too.
+[ -t 2 ] || [ -n "${FULL_SHARE:-}" ] || { echo 10 > "/proc/$$/autogroup"; } 2> /dev/null
 [ -n "${SLOT_HELD:-}" ] && exec "$@"
 export SLOT_HELD=1
 

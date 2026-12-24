@@ -14,8 +14,9 @@ export function sessionNice(): number | undefined {
   return nice === undefined ? undefined : Number(nice);
 }
 
-/** For what everybody waits for, the check of a landing: this session takes its full share again. */
+/** For what everybody waits for, the check of a landing: this session takes its full share again, and no bin/slot in it gives it up. */
 export async function fullShare(): Promise<void> {
+  process.env.FULL_SHARE = "1";
   // The kernel takes one such change in a tenth of a second, from anybody: another may have been first.
   for (let tries = 0; tries < 20 && (sessionNice() ?? 0) > 0; tries++) {
     try {
