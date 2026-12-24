@@ -159,7 +159,7 @@ Outcome run(const Game& game, const Invocation& invocation, std::string_view inp
   program::Machine machine = fresh_machine();
   game.start->call(machine, invocation.start);
   replay(game, machine, *script, std::nullopt);
-  std::string out = lib::cli::take_lines(machine);
+  std::string out = lib::cli::text_of(lib::cli::take_lines(machine));
   out += lines_of(*game.report, machine);
   return {0, std::move(out), {}};
 }
@@ -212,12 +212,12 @@ int play(const Game& game, const Invocation& invocation, const std::string& asse
   }
   program::Machine machine = fresh_machine();
   game.start->call(machine, invocation.start);
-  bool written = write_stdout(lib::cli::take_lines(machine));
+  bool written = write_stdout(lib::cli::text_of(lib::cli::take_lines(machine)));
   bool over = false;
   while (!display->should_close()) {
     if (!over) {
       over = !tick_once(game, machine, game.input->call(machine, {}));
-      if (const std::string lines = lib::cli::take_lines(machine); !lines.empty()) {
+      if (const std::string lines = lib::cli::text_of(lib::cli::take_lines(machine)); !lines.empty()) {
         written = write_stdout(lines) && written;
       }
     }
