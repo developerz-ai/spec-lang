@@ -102,6 +102,8 @@ pub struct Interp<'p> {
     pub(crate) stopped: usize,
     /// The last `c[k]` that failed and whose failure nothing has handled since.
     pub missed: Option<Missed>,
+    /// Everything is run, also what was run before and is known to end the same; a fork does so too.
+    pub runs_all: bool,
     /// Who notes which way each choice goes; a fork tells the same one.
     pub watch: Option<Rc<Watch>>,
     /// What stands at the holes, while somebody looks for what could; a fork has the same.
@@ -146,6 +148,7 @@ impl<'p> Interp<'p> {
             record: None,
             stopped: 0,
             missed: None,
+            runs_all: self.runs_all,
             watch: self.watch.clone(),
             fills: self.fills.clone(),
             names: None,

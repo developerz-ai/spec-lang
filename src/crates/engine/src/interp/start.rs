@@ -85,6 +85,7 @@ impl<'p> Interp<'p> {
             record: None,
             stopped: 0,
             missed: None,
+            runs_all: false,
             watch: None,
             fills,
             names: None,

@@ -176,7 +176,8 @@ impl<'p> Interp<'p> {
         let mut key = None;
         let mut around = Vec::new();
         for (depth, k) in keys.iter().enumerate() {
-            let (inner, claims) = value.map_or((None, Vec::new()), |t| {
+            let known = value.or_else(|| self.layout_at(root, &keys[..depth]).map(Cow::Owned));
+            let (inner, claims) = known.map_or((None, Vec::new()), |t| {
                 let (inner, claims) = open(prog, t);
                 (Some(inner), claims)
             });
@@ -192,6 +193,18 @@ impl<'p> Interp<'p> {
             };
         }
         PlaceTypes { value, key, around: around.into_iter().rev().flatten().collect() }
+    }
+
+    /// The type of what `keys` lead to in `root`, if that is a record of a layout: what its parts come to is asked
+    /// wherever it stands, also where no type is written.
+    fn layout_at(&self, root: &Value, keys: &[Key]) -> Option<Ty> {
+        if self.prog.layouts.is_empty() {
+            return None;
+        }
+        match keys.iter().try_fold(root.clone(), |v, k| part(self.prog, &v, k))? {
+            Value::Record(t, _) => self.prog.layout_of(t).map(|_| Ty::Named(t, Vec::new())),
+            _ => None,
+        }
     }
 }
 

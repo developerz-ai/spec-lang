@@ -164,6 +164,14 @@ impl<'p> Code<'_, 'p> {
         })
     }
 
+    /// The declared type of a record of a layout. What its parts come to is asked wherever it stands, also where no type
+    /// is written.
+    fn layout(&self, ty: &LTy) -> Option<Ty> {
+        let LTy::Named(t) = ty else { return None };
+        let (of, _) = self.low.declared(*t);
+        self.low.prog.layout_of(of).map(|_| Ty::Named(of, Vec::new()))
+    }
+
     /// The place a statement writes, with every declared type and claim on
     /// the way to it. A record's field has the field's type wherever the
     /// record is; the root has the one its `state` or `var` writes.
@@ -188,7 +196,8 @@ impl<'p> Code<'_, 'p> {
         let mut key = None;
         let mut around: Vec<Vec<(u32, ClaimId)>> = Vec::new();
         for (depth, step) in p.path.iter().enumerate() {
-            let (inner, claims) = decl.map_or((None, Vec::new()), |d| {
+            let known = decl.or_else(|| self.layout(&ty).map(Cow::Owned));
+            let (inner, claims) = known.map_or((None, Vec::new()), |d| {
                 let (inner, claims) = self.low.open(d);
                 (Some(inner), claims)
             });

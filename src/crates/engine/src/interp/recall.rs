@@ -159,7 +159,7 @@ impl<'p> Interp<'p> {
     /// Whether nobody hears of it when something is not run whose end is known.
     pub(crate) fn may_leave_out(&self) -> bool {
         let is_told = self.watch.as_ref().is_some_and(|w| w.is_told_all() || w.is_told_calls());
-        !is_told && !self.constants.is_making()
+        !is_told && !self.runs_all && !self.constants.is_making()
     }
 
     /// What `run` gives, and what it took.

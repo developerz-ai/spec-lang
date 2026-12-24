@@ -1,7 +1,8 @@
 //! An answer never hangs on how it was worked out: by closures, from a call that was made before, or by going through the
 //! tree. Every program of the corpus, of golden/ and every proof of concept is asked twice, once with closures and memory
-//! from the first call and once by the tree alone, and the whole reports have to be equal: how each check ended and why,
-//! the digest of what it saw, the evaluation steps it took. A closure that says something else than the tree is a wrong
+//! from the first call and once by the tree alone, which runs everything each time, a timer that finds nothing to do too.
+//! The whole reports have to be equal: how each check ended and why, the digest of what it saw, the evaluation steps it
+//! took. A closure that says something else than the tree is a wrong
 //! answer, green for red as easily as red for green.
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]

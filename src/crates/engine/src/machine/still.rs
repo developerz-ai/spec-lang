@@ -282,6 +282,16 @@ mod tests {
         }
     }
 
+    #[test]
+    fn where_everything_is_run_every_ring_is() {
+        let p = program("open <= now()");
+        let mut it = start(&p, false, ENOUGH);
+        it.runs_all = true;
+        seen(&mut it);
+        let [due, ran] = it.rings.rang.get();
+        assert!(due > 0 && ran == due, "{ran} of {due} rings");
+    }
+
     /// Each answer of a hole is for one ring, and each ring that comes to it is told.
     #[test]
     fn every_ring_comes_to_a_hole() {

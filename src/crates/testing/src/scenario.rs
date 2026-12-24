@@ -180,7 +180,10 @@ impl<'p> Ctx<'p> {
                 None => Interp::new(self.program),
             };
             let mut base = made.map_err(|h| halt_diag(self.prog, h, None));
-            base.iter_mut().for_each(|it| it.watch = Some(self.watched.by.clone()));
+            base.iter_mut().for_each(|it| {
+                it.watch = Some(self.watched.by.clone());
+                it.runs_all = self.cfg.closures_after.is_none();
+            });
             base
         })
     }

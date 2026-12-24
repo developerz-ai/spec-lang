@@ -202,6 +202,7 @@ laws-with-a-premise-that-fails/premises.false_for_a_name_it_binds	refuted
 layouts-that-do-not-fit/cells.placed_late	unknown
 layouts-that-do-not-fit/cells.named_late	unknown
 layouts-that-do-not-fit/cells.changed_late	unknown
+layouts-that-do-not-fit/cells.written_late	unknown
 ledger/ledger.money_is_conserved	proven by steps
 limits-no-end/ends.none_is_lost	unknown
 list-of-bools/flags.a_turn_says_what_was	proven by steps
