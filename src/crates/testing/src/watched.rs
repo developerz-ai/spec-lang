@@ -60,9 +60,9 @@ impl Together {
         Together { hole: Some((place(hole), most)), meter, ..Together::default() }
     }
 
-    /// With these at the holes of the program.
-    pub(crate) fn filled(meter: Meter, fills: Arc<Fills>) -> Self {
-        Together { fills: Some(fills), meter, ..Together::default() }
+    /// With these at the holes of the program. Where the runs were that came to `hole` is kept, up to `most` of them.
+    pub(crate) fn filled(meter: Meter, fills: Arc<Fills>, (hole, most): (Span, usize)) -> Self {
+        Together { fills: Some(fills), ..Together::at_hole(hole, most, meter) }
     }
 
     pub(crate) fn watch(&self) -> Watched {

@@ -106,6 +106,11 @@ const AGAIN: u64 = 300_000;
 const PATIENCE: u64 = 500_000;
 /// After so many bodies that were not taken no other is looked for.
 const REFUSED: usize = 8;
+/// So often all is asked again with more examples, and so many come from the runs of refused bodies each time.
+const ROUNDS: u32 = 3;
+const FURTHER: usize = 8;
+/// What was looked at is looked at again then, so it happens only until this part of the budget is spent.
+const EARLY: u64 = 8;
 /// Nor after so many that are nothing new or cannot stand there.
 const ASIDE: usize = 24;
 /// What gives the one answer of the examples whatever it is given has learnt it by heart, and comes behind what reads
@@ -131,9 +136,9 @@ pub fn search(
     let p = &program.prog;
     let fills = Arc::new(Fills::default());
     let mut examples = Examples::of(program, &hole, config, budget.steps, &fills)?;
-    let judge = Judge::new(program, (config, budget.steps), hole.at, fills.clone(), &examples.leaning);
+    let mut judge = Judge::new(program, (config, budget.steps), hole.at, fills.clone(), &examples.leaning);
     let names = |checks: &[Check]| checks.iter().map(|c| c.name(p)).collect::<Vec<_>>();
-    let found = Found {
+    let mut found = Found {
         bodies: Vec::new(),
         ended: Ended::Budget,
         whole: 0,
@@ -148,25 +153,41 @@ pub fn search(
     if examples.all.is_empty() {
         return Some(found);
     }
-    let interps = std::mem::take(&mut examples.interps);
-    let shared = Shared::new(&ready, scratch.ops.types.len(), scratch.item(), interps, fills);
-    let bank = Bank::new(&shared, std::mem::take(&mut examples.all), None);
-    let wants: Vec<Wanted> = examples.wants.iter().map(|w| Wanted::of(w, &mut shared.values.borrow_mut())).collect();
-    let known = wants.iter().map(|w| if let Wanted::Is(n) = w { *n } else { STOPS }).collect();
-    let search = Search {
-        p,
-        scratch,
-        hole: &hole,
-        asked: &examples.asked,
-        wants,
-        shared: &shared,
-        bank,
-        split: Split::new(scratch.ops.goal, known),
-        judge,
-        judged: 0,
-        nearest: None,
-    };
-    Some(search.run(found, budget, stops, takes))
+    let (mut tried, mut near, mut before) = (BTreeSet::new(), None, 0);
+    for round in 0..=ROUNDS {
+        let interps = examples.interps.iter().map(|it| it.aside()).collect();
+        let shared = Shared::new(&ready, scratch.ops.types.len(), scratch.item(), interps, fills.clone());
+        let bank = Bank::new(&shared, examples.all.clone(), None);
+        let wants: Vec<Wanted> =
+            examples.wants.iter().map(|w| Wanted::of(w, &mut shared.values.borrow_mut())).collect();
+        let known = wants.iter().map(|w| if let Wanted::Is(n) = w { *n } else { STOPS }).collect();
+        let search = Search {
+            p,
+            scratch,
+            hole: &hole,
+            asked: &examples.asked,
+            wants,
+            shared: &shared,
+            bank,
+            split: Split::new(scratch.ops.goal, known),
+            judge: &mut judge,
+            judged: 0,
+            nearest: None,
+            before,
+            tried: &mut tried,
+            near: &mut near,
+            is_last: round == ROUNDS,
+        };
+        match search.run(&mut found, budget, stops, takes) {
+            Some(steps) => before = steps,
+            None => break,
+        }
+        // Terms that were the same wherever a run came to the hole differ there, and were one term until now.
+        for there in judge.further().into_iter().take(FURTHER) {
+            examples.add(examples.base.standing(&there), there.env);
+        }
+    }
+    Some(found)
 }
 
 /// What the hole itself has to give in an example.
@@ -205,15 +226,24 @@ struct Search<'x, 's, 'a, 'p> {
     shared: &'s Shared<'a, 'p>,
     bank: Bank<'s, 'a, 'p>,
     split: Split,
-    judge: Judge<'p>,
+    judge: &'x mut Judge<'p>,
     judged: usize,
     /// How many examples the term is right for that is right for the most.
     nearest: Option<(usize, u16, TermNo)>,
+    /// The steps of the rounds before, without those of the judge.
+    before: u64,
+    /// The bodies that were held against the checks.
+    tried: &'x mut BTreeSet<String>,
+    /// The first that was right in every example, and that another check refused.
+    near: &'x mut Option<Missed>,
+    is_last: bool,
 }
 
 impl<'s, 'a, 'p> Search<'_, 's, 'a, 'p> {
-    fn run(mut self, mut found: Found, budget: Budget, stops: Stops<'_>, takes: &mut Takes<'_>) -> Found {
-        let mut tried: BTreeSet<String> = BTreeSet::new();
+    /// The steps that were spent, when a run was brought further by a body that is refused and nothing was found yet: then
+    /// all is asked again with what is there.
+    fn run(mut self, found: &mut Found, budget: Budget, stops: Stops<'_>, takes: &mut Takes<'_>) -> Option<u64> {
+        let mut offered: BTreeSet<String> = BTreeSet::new();
         // What is right in every example and weighs more than what was looked at: something lighter may come yet.
         let mut waiting: Vec<(Weighed, Body)> = Vec::new();
         let (mut patience, mut wrong) = (None, 0);
@@ -227,7 +257,7 @@ impl<'s, 'a, 'p> Search<'_, 's, 'a, 'p> {
             if !is_over && !is_closed {
                 for w in self.look(weight, most.saturating_sub(self.spent())) {
                     let body = self.writer().written(&w);
-                    if tried.insert(body.text.clone()) {
+                    if !self.tried.contains(&body.text) && offered.insert(body.text.clone()) {
                         waiting.push((w, body));
                     }
                 }
@@ -237,14 +267,18 @@ impl<'s, 'a, 'p> Search<'_, 's, 'a, 'p> {
                 patience.get_or_insert(self.spent() * 4 + PATIENCE);
             }
             let is_due = !is_whole || patience.is_some_and(|p| self.spent() >= p);
-            while let Some((w, _)) = waiting.first() {
+            while let Some((w, _)) = waiting.first().filter(|_| !stops()) {
                 let is_near = found.bodies.first().is_none_or(|first: &Body| w.weight <= first.weight + BEYOND);
                 let is_full = found.bodies.len() >= budget.bodies || self.spent() >= budget.steps;
                 if !is_near || is_full || !(is_due || w.weight <= weight) {
                     break;
                 }
                 let (w, body) = waiting.remove(0);
-                if !self.writer().whole(&w.plan).is_some_and(|whole| self.judge.accepts(&whole)) {
+                let Some(whole) = self.writer().whole(&w.plan) else { continue };
+                self.tried.insert(body.text.clone());
+                if let Some(check) = self.judge.refuses(&whole) {
+                    let (n, fails) = (self.asked.len(), Some(check.name(self.p)));
+                    self.near.get_or_insert(Missed { body, passes: n, of: n, fails });
                     continue;
                 }
                 match takes(&body) {
@@ -263,6 +297,10 @@ impl<'s, 'a, 'p> Search<'_, 's, 'a, 'p> {
                     break;
                 }
             }
+            let is_early = !self.is_last && self.spent() < budget.steps / EARLY;
+            if is_early && is_whole && found.bodies.is_empty() && self.judge.is_further() {
+                return Some(self.before + self.bank.spent + self.split.spent);
+            }
             let is_enough = found.bodies.len() >= budget.bodies || found.alike + wrong >= ASIDE;
             if !is_whole || is_enough || found.refused.len() >= REFUSED {
                 break;
@@ -276,13 +314,13 @@ impl<'s, 'a, 'p> Search<'_, 's, 'a, 'p> {
         };
         (found.whole, found.terms, found.steps) = (self.bank.whole, self.bank.terms.len(), self.spent());
         if found.bodies.is_empty() {
-            found.nearest = self.missed();
+            found.nearest = self.near.take().or_else(|| self.missed());
         }
-        found
+        None
     }
 
     fn spent(&self) -> u64 {
-        self.bank.spent + self.split.spent + self.judge.steps()
+        self.before + self.bank.spent + self.split.spent + self.judge.steps()
     }
 
     fn writer(&self) -> Writer<'_, 's, 'a, 'p> {

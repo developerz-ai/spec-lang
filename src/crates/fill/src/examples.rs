@@ -4,19 +4,19 @@
 use crate::bank::Example;
 use crate::hole::{Hole, Stands};
 use crate::judge::{EACH, is_quick};
+use crate::said::Teller;
 use spec_lang_engine::fill::{Fills, Reached};
 use spec_lang_engine::watch::Allowance;
 use spec_lang_engine::{Env, Interp, Value};
 use spec_lang_ir::refs::decl_refs;
-use spec_lang_ir::visit::walk_stmt;
 use spec_lang_ir::*;
 use spec_lang_testing::{Check, Config, Sampler, Table, checks, reaching};
 use spec_lang_types::Checked;
 use spec_lang_world::Rng;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
-/// Runs of one check up to the hole that count as examples.
+/// Runs of one check up to the hole that count as examples where nothing says what they want.
 const RUNS: usize = 4;
 /// Examples whose answer is asked for: a set of them is a number of 64 bits.
 const ASKED: usize = 32;
@@ -32,6 +32,8 @@ pub(crate) enum Want {
 }
 
 pub(crate) struct Examples<'p> {
+    /// The program before anything has run.
+    pub(crate) base: Interp<'p>,
     /// One interpreter for each example, where it stands.
     pub(crate) interps: Vec<Interp<'p>>,
     /// Those of the short checks first, one for each.
@@ -57,10 +59,13 @@ impl<'p> Examples<'p> {
         let Ok(base) = Interp::with_fills(program, fills.clone()) else {
             return Some(Examples::of_rows(program, hole, config, fills));
         };
-        let reached = reaching(program, config, Allowance { together: steps, each: EACH }, hole.at, RUNS);
         let leaning = leaning_on(p, hole.decl);
         let is_leaning = |d: DeclRef| leaning.contains(&d);
+        let teller = Teller { program, hole, base: &base, leans: &is_leaning };
+        let steps = Allowance { together: steps, each: EACH };
+        let reached = reaching(program, config, steps, hole.at, ASKED, &|check| teller.said(check).answers(hole));
         let mut out = Examples {
+            base: base.aside(),
             interps: Vec::new(),
             all: Vec::new(),
             asked: Vec::new(),
@@ -69,21 +74,33 @@ impl<'p> Examples<'p> {
             reached: reached.iter().map(|(c, _)| *c).collect(),
         };
         out.leaning.sort_by_key(|c| c.kind());
-        let quick = reached.iter().filter(|(c, at)| is_quick(c) && !at.is_empty());
-        let says = |(c, _): &&(Check, Vec<Reached>)| Some((*c, want(p, hole, *c, &base, &is_leaning)?));
-        let mut wants: BTreeMap<Check, Want> = quick.clone().filter_map(|one| says(&one)).take(ASKED).collect();
-        // Where some checks say what they want, only those are asked: the judge runs the others.
-        let is_known = !wants.is_empty();
-        let is_asked = |c: &Check| if is_known { wants.contains_key(c) } else { is_quick(c) };
-        for (check, at) in reached.iter().filter(|(c, _)| is_asked(c)).take(ASKED) {
-            let Some(first) = at.first() else { continue };
-            out.asked.push(*check);
-            out.add(base.standing(first), first.env.clone());
+        let quick = || reached.iter().filter(|(c, _)| is_quick(c));
+        let mut others: Vec<&Reached> = Vec::new();
+        for (check, at) in quick() {
+            let said = teller.said(*check);
+            for (n, there) in at.iter().enumerate().skip(said.before) {
+                match said.wants.get(n) {
+                    Some(want) if out.asked.len() < ASKED => {
+                        out.asked.push(*check);
+                        out.wants.push(want.clone());
+                        out.add(base.standing(there), there.env.clone());
+                    }
+                    _ => others.push(there),
+                }
+            }
         }
-        let others = reached.iter().flat_map(|(c, at)| at.iter().skip(usize::from(out.asked.contains(c))));
-        let others: Vec<&Reached> = others.collect();
+        // Where some checks say what they want, only those are asked: the judge runs the others.
+        if out.asked.is_empty() {
+            others.clear();
+            for (check, at) in quick().take(ASKED) {
+                let Some(first) = at.first() else { continue };
+                out.asked.push(*check);
+                out.add(base.standing(first), first.env.clone());
+                others.extend(&at[1..]);
+            }
+        }
+        others.extend(reached.iter().filter(|(c, _)| !is_quick(c)).flat_map(|(_, at)| at.iter().take(RUNS)));
         others.into_iter().take(OTHERS).for_each(|r| out.add(base.standing(r), r.env.clone()));
-        out.wants.extend(out.asked.iter().filter_map(|c| wants.remove(c)));
         for env in drawn(program, hole, config) {
             out.add(base.aside(), env);
         }
@@ -96,19 +113,22 @@ impl<'p> Examples<'p> {
         let p = &program.prog;
         let base = Interp::without_a_world(program, fills.clone());
         let leaning = leaning_on(p, hole.decl);
+        let is_leaning = |d: DeclRef| leaning.contains(&d);
+        let teller = Teller { program, hole, base: &base, leans: &is_leaning };
         let mut out = Examples {
+            base: base.aside(),
             interps: Vec::new(),
             all: Vec::new(),
             asked: Vec::new(),
             wants: Vec::new(),
-            leaning: checks(p).into_iter().filter(|c| leaning.contains(&c.decl())).collect(),
+            leaning: checks(p).into_iter().filter(|c| is_leaning(c.decl())).collect(),
             reached: Vec::new(),
         };
         out.leaning.sort_by_key(|c| c.kind());
         if let DeclRef::Fn(f) = hole.decl {
             for i in 0..p.func(f).cases.len().min(ASKED) {
                 let check = Check::Row(Table::Fn(f), i);
-                let says = want(p, hole, check, &base, &|d| leaning.contains(&d));
+                let says = teller.said(check).wants.into_iter().next();
                 let (Some(want), Some(env)) = (says, row(p, f, i, &base)) else { continue };
                 out.asked.push(check);
                 out.wants.push(want);
@@ -122,7 +142,7 @@ impl<'p> Examples<'p> {
         out
     }
 
-    fn add(&mut self, it: Interp<'p>, env: Env) {
+    pub(crate) fn add(&mut self, it: Interp<'p>, env: Env) {
         self.all.push(Example { at: self.interps.len(), env });
         self.interps.push(it);
     }
@@ -175,60 +195,4 @@ fn drawn(program: &Checked, hole: &Hole, config: Config) -> Vec<Env> {
         Some(env)
     };
     (0..OTHERS).filter_map(one).collect()
-}
-
-/// What `check` asks of the hole at the first call that comes to it: a row of the table of its own `fn`, or the first
-/// step of a test that calls it. Of a hole inside something larger only a run tells, and of a clause that a call which
-/// is refused may have passed.
-fn want(p: &Program, hole: &Hole, check: Check, base: &Interp<'_>, leans: &dyn Fn(DeclRef) -> bool) -> Option<Want> {
-    let expect = match check {
-        Check::Row(Table::Fn(f), i) if DeclRef::Fn(f) == hole.decl => Some(&p.func(f).cases.get(i)?.expect),
-        Check::Test(t) => first_step(p, t, hole.decl, leans)?,
-        _ => return None,
-    };
-    let passes = || Some(Want::Gives(Value::Bool(true)));
-    match hole.stands {
-        Stands::Inside => return None,
-        Stands::Guard if matches!(expect, Some(Expect::Fail(_))) => return None,
-        Stands::Guard => return passes(),
-        Stands::Body => {}
-    }
-    let mut it = base.aside();
-    match expect? {
-        Expect::Value(e) => it.eval_closed(e).ok().map(Want::Gives),
-        Expect::Fail(f) => it.failure(&mut Env::default(), f).ok().map(|f| Want::Fails(f.name.clone(), f.data.clone())),
-    }
-}
-
-/// The step of a test that is the first to come to `d`, when it is a call of `d` itself: what it expects, or that it
-/// expects nothing.
-fn first_step<'p>(
-    p: &'p Program,
-    t: TestId,
-    d: DeclRef,
-    leans: &dyn Fn(DeclRef) -> bool,
-) -> Option<Option<&'p Expect>> {
-    let test = p.test(t);
-    // The world it begins in may have been there before.
-    if test.given.iter().any(|g| matches!(g, Given::Test { test, .. } if leans(DeclRef::Test(*test)))) {
-        return None;
-    }
-    let called = |e: &Expr| match &e.kind {
-        ExprKind::Call { callee: Callee::Fn(f), .. } => Some(DeclRef::Fn(*f)),
-        ExprKind::Call { callee: Callee::Rule(r), .. } => Some(DeclRef::Rule(*r)),
-        _ => None,
-    };
-    for s in &test.body.stmts {
-        let mut comes = 0;
-        walk_stmt(p, s, &mut |e| comes += usize::from(called(e).is_some_and(leans)));
-        if comes == 0 {
-            continue;
-        }
-        return match &s.kind {
-            StmtKind::Expect { subject, expect } if comes == 1 && called(subject) == Some(d) => Some(Some(expect)),
-            StmtKind::Expr(e) if comes == 1 && called(e) == Some(d) => Some(None),
-            _ => None,
-        };
-    }
-    None
 }

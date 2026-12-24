@@ -69,10 +69,14 @@ pub fn reaching(
     steps: Allowance,
     hole: Span,
     most: usize,
+    answers: &dyn Fn(Check) -> Vec<Value>,
 ) -> Vec<(Check, Vec<Reached>)> {
     let mut ctx = Ctx::watching(program, cfg, &Together::at_hole(hole, most, Meter::of(steps)));
     let mut found = Vec::new();
     for check in checks(ctx.prog) {
+        // The test that another begins in comes to the hole for each of them.
+        ctx.forget();
+        ctx.watched.by.answers(answers(check));
         run_some(&mut ctx, check);
         let reached = ctx.watched.by.reached();
         if !reached.is_empty() {

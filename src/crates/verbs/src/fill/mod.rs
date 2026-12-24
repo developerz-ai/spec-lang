@@ -15,7 +15,7 @@ mod around;
 mod tell;
 
 use crate::edit::{Change, Edit, Request, accept};
-use crate::test::{all as checks_of, is_red};
+use crate::test::all as checks_of;
 use crate::{Loaded, Overlay, Project};
 use apart::Asker;
 pub use apart::{Choice, Question};
@@ -24,9 +24,10 @@ use spec_lang_cache::{Runs, Store};
 use spec_lang_fill::{Body, Budget, Ended, Found, Hole, Missed, Scratch, Stands, Taken, Takes, holes, search};
 use spec_lang_ir::{DeclRef, Program};
 use spec_lang_syntax::{FileId, Span};
-use spec_lang_testing::{Check, Config, Evidence, Stops};
+use spec_lang_testing::{Check, Config, Evidence, Status, Stops};
 use spec_lang_types::Checked;
 use spec_lang_world::stack::with_stack;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 pub use tell::{listed, reply_of};
 
 /// So many bodies are offered at most.
@@ -35,8 +36,13 @@ pub const MOST: usize = 5;
 /// Evaluation steps a search may take, unless somebody says otherwise.
 pub const STEPS: u64 = 5_000_000;
 
-/// The operations that are wrong are left out, and what is left is asked again, so many times at most.
-const TRIES: usize = 4;
+/// The operations that are wrong are left out, and what is left is asked again, so many times at most: some errors are
+/// told only when there are no others.
+const TRIES: usize = 16;
+
+/// The whole checks of the bodies may take so many times the steps of the search together: then no other is looked at.
+/// The one that runs is run to its end, as `test` would.
+const WHOLE: u64 = 10;
 
 /// How much is tried.
 #[derive(Clone, Copy)]
@@ -183,16 +189,20 @@ fn filled(
     let (program, p) = (&loaded.program, &loaded.program.prog);
     let all = own_holes(program);
     let hole = meant(p, &all, name)?;
-    let judge = Judge { project, unwritten, p, hole: &hole, config: tries.config, store };
+    // With more jobs what the checks took is counted otherwise, and that says when it is enough.
+    let judge = Judge { project, unwritten, p, hole: &hole, config: Config { jobs: 1, ..tries.config }, store };
     let asker = Asker { project, p, asked: asked(loaded, hole.decl), config: tries.config, store };
     let (mut taken, mut killers): (Vec<(u16, Standing)>, Vec<String>) = (Vec::new(), Vec::new());
+    let whole = AtomicU64::new(0);
     let mut takes = |body: &Body| {
         let Some(there) = judge.there(body) else { return Taken::Wrong };
         // What answers like another passes what that passes, as far as was looked, and is no choice.
         if taken.iter().any(|(_, known)| asker.are_alike(&known.there, &there.program)) {
             return Taken::Alike;
         }
-        match judge.held(body, there, &mut killers) {
+        let (held, steps) = judge.held(body, there, &mut killers);
+        whole.fetch_add(steps, Relaxed);
+        match held {
             Ok(held) => {
                 taken.push((body.weight, held));
                 Taken::New
@@ -200,7 +210,9 @@ fn filled(
             Err(check) => Taken::Refused(check),
         }
     };
-    let found = look(project, unwritten, program, &hole, tries, &mut takes)?;
+    let most = tries.steps.saturating_mul(WHOLE);
+    let stops = || (tries.stops)() || whole.load(Relaxed) >= most;
+    let found = look(project, unwritten, program, &hole, Tries { stops: &stops, ..tries }, &mut takes)?;
     // One that was put together may have come before a lighter one.
     taken.sort_by_key(|(weight, _)| *weight);
     let taken: Vec<Standing> = taken.into_iter().map(|(_, held)| held).collect();
@@ -246,6 +258,7 @@ fn look(
     let file = p.sources.get(hole.at.file).ok_or("the hole is in no file")?;
     let path = project.path_of(&file.path).ok_or("the hole is in no file of the project")?;
     let budget = Budget { steps: tries.steps, bodies: MOST };
+    let mut last = "there is always one more that is wrong".to_string();
     for _ in 0..TRIES {
         let mut edits = unwritten.clone();
         edits.insert(path.clone(), Some(format!("{}{}", file.text, scratch.text())));
@@ -254,13 +267,14 @@ fn look(
                 return search(&there.program, &scratch, tries.config, budget, tries.stops, takes).ok_or_else(nothing);
             }
             Err(stopped) => {
-                if !scratch.without(stopped.errors()) {
+                if let Err(why) = scratch.without(stopped.errors()) {
+                    last = why;
                     break;
                 }
             }
         }
     }
-    Err("the names of the program leave no room to look for a body: this is a bug of `fill`".into())
+    Err(format!("the operations to look with do not check beside this program: {last}. This is a bug of `fill`"))
 }
 
 /// The declaration with `body` in the place of its hole, as an edit.
@@ -303,30 +317,33 @@ impl Judge<'_> {
     }
 
     /// The body, if every check that reads it passes with all of its samples; else the first that does not. A check that
-    /// comes to another hole says nothing. `killers` are the names of the checks that refused others: they are asked
-    /// first.
-    fn held(&self, body: &Body, there: There, killers: &mut Vec<String>) -> Result<Standing, String> {
+    /// comes to another hole, or to a `foreign` body, says nothing. `killers` are the names of the checks that refused
+    /// others: they are asked first. The number is of the steps that all of them took.
+    fn held(&self, body: &Body, there: There, killers: &mut Vec<String>) -> (Result<Standing, String>, u64) {
         let There { edit, program: there, overlay } = there;
         let q = &there.program.prog;
         let d = q.find_decl(&self.p.qualified(self.p.info(self.hole.decl)));
         let leaning = d.map(|d| there.index().leaning_on(d)).unwrap_or_default();
         let mut runs = Runs::new(&there.program, there.index(), self.config, self.store);
-        let mut checks = Vec::new();
+        let (mut checks, mut steps) = (Vec::new(), 0);
         let mut asked: Vec<Check> = checks_of(&there);
         asked.retain(|c| leaning.contains(&c.decl()));
         asked.sort_by_cached_key(|c| !killers.contains(&c.name(q)));
         for check in asked {
             let result = runs.check(check);
-            if !is_red(&result) {
-                checks.push((result.name, result.evidence));
-            } else if result.diag.is_none_or(|d| d.code != "F-BLOCKED") {
-                killers.push(result.name.clone());
-                return Err(result.name);
+            steps += result.took.steps;
+            match result.status {
+                Status::Pass => checks.push((result.name, result.evidence)),
+                Status::Blocked => {}
+                Status::Fail => {
+                    killers.push(result.name.clone());
+                    return (Err(result.name), steps);
+                }
             }
         }
         checks.sort_by(|(a, _), (b, _)| a.cmp(b));
         drop(runs);
         let candidate = Candidate { body: body.text.clone(), edit, checks, special: body.special };
-        Ok(Standing { candidate, there, overlay })
+        (Ok(Standing { candidate, there, overlay }), steps)
     }
 }

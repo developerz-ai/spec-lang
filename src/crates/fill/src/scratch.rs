@@ -109,21 +109,20 @@ impl Scratch {
         (self.text, self.parts) = (text, parts);
     }
 
-    /// Leaves out the operations that these errors are of. `false` when there is none among them, or an error is of
-    /// something else: then the program itself is wrong.
-    pub fn without(&mut self, errors: &[Diag]) -> bool {
+    /// Leaves out the operations that these errors are of. What else is wrong goes with them, for the program was right
+    /// without them; where nothing can be left out the first error is given back.
+    pub fn without(&mut self, errors: &[Diag]) -> Result<(), String> {
         let is_in = |d: &Diag, (lo, hi): (u32, u32)| {
             d.span.is_some_and(|s| s.file == self.hole.at.file && lo <= s.lo && s.lo < hi)
         };
         let is_wrong = |part: &Option<(u32, u32)>| part.is_some_and(|part| errors.iter().any(|d| is_in(d, part)));
         let wrong: Vec<bool> = self.parts.iter().map(is_wrong).collect();
-        let is_known = |d: &Diag| self.parts.iter().flatten().any(|part| is_in(d, *part));
-        if !wrong.contains(&true) || !errors.iter().all(is_known) {
-            return false;
+        if !wrong.contains(&true) {
+            return Err(errors.first().map_or_else(String::new, |d| format!("{} {}", d.code, d.message)));
         }
         let there: Vec<bool> = self.parts.iter().map(Option::is_some).collect();
         self.write(|i| there[i] && !wrong[i]);
-        true
+        Ok(())
     }
 
     /// The hole in the program that has this text, and its operations there.

@@ -280,7 +280,18 @@ impl Watch {
 
     /// One that keeps where the first `most` runs were that came to `hole`.
     pub fn at_hole(hole: Place, meter: Meter, most: usize) -> Watch {
-        Watch { meter, at_hole: Some(AtHole { hole, most, reached: RefCell::default() }), ..Watch::default() }
+        Watch {
+            meter,
+            at_hole: Some(AtHole { hole, most, reached: RefCell::default(), answers: RefCell::default() }),
+            ..Watch::default()
+        }
+    }
+
+    /// From here on the hole gives these, one each time that a run comes to it.
+    pub fn answers(&self, all: Vec<Value>) {
+        if let Some(at) = &self.at_hole {
+            at.answers.replace(all);
+        }
     }
 
     /// Take the runs that came to the hole since somebody last asked.

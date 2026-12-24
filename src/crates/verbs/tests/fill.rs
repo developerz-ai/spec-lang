@@ -126,6 +126,34 @@ test many = { take(4) -> fail Empty; }
     is_sound(&p, &f);
 }
 
+/// A check that comes to something else that nobody has written here speaks neither for a body nor against it.
+#[test]
+fn a_check_that_is_blocked_says_nothing() {
+    let text = "\
+state left: Int = 5;
+fn crc(n: Int) -> Int = foreign c \"zlib#crc32\";
+@guard(?open else Empty)
+rule take(n: 1..=9) = { left = left - n; }
+rule give(n: 1..=9) = { left = ?next; }
+test some = { take(2); left -> 3; }
+test all = { take(5); left -> 0; }
+test many = { take(6) -> fail Empty; left -> 5; }
+test back = { give(4); left -> 9; give(1); left -> 10; }
+test both = { take(3); give(2); left -> 4; }
+test outside = { take(1); give(1); assert crc(left) == 7; }
+test abroad = { give(1); assert crc(left) == 7; }
+";
+    let p = Program::new("blocked", text);
+    for (name, body, said) in
+        [("open", "n <= left", vec!["m.all", "m.many", "m.some"]), ("next", "n + left", vec!["m.back"])]
+    {
+        let f = p.try_fill(Some(name), Config::default()).unwrap();
+        assert_eq!(bodies(&f).first(), Some(&body), "{}", f.text());
+        let passed: Vec<&str> = f.bodies[0].checks.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(passed, said, "{name}");
+    }
+}
+
 /// What nobody asks for is no answer.
 #[test]
 fn without_a_check_nothing_is_said_to_be_right() {

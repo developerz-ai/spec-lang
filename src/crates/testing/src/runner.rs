@@ -14,9 +14,10 @@ use crate::trace::Start;
 use crate::watched::Together;
 use spec_lang_diag::Diag;
 use spec_lang_engine::Interp;
-use spec_lang_engine::fill::Fills;
+use spec_lang_engine::fill::{Fills, Reached};
 use spec_lang_engine::watch::{Allowance, Came, Meter, Took};
 use spec_lang_ir::*;
+use spec_lang_syntax::Span;
 use spec_lang_types::Checked;
 use spec_lang_world::stack::with_stack;
 use spec_lang_world::{Config, Digest, Stopwatch};
@@ -73,8 +74,14 @@ impl<'p> Runner<'p> {
 
     /// [`Runner::allowed`], where `fills` stand at the holes of the program. Whoever puts another expression there says so
     /// ([`Runner::refilled`]).
-    pub fn filled(program: &'p Checked, cfg: Config, steps: Allowance, fills: Arc<Fills>) -> Self {
-        Runner { prog: &program.prog, ctx: Ctx::watching(program, cfg, &Together::filled(Meter::of(steps), fills)) }
+    pub fn filled(program: &'p Checked, cfg: Config, steps: Allowance, fills: Arc<Fills>, hole: (Span, usize)) -> Self {
+        let together = Together::filled(Meter::of(steps), fills, hole);
+        Runner { prog: &program.prog, ctx: Ctx::watching(program, cfg, &together) }
+    }
+
+    /// Where the runs were that came to the hole since somebody last asked, up to so many.
+    pub fn reached(&self) -> Vec<Reached> {
+        self.ctx.watched.by.reached()
     }
 
     /// Something else stands at the holes than before: what is known of runs is known no more.

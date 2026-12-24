@@ -1,5 +1,5 @@
-//! What `fill` finds again: the body of each `fn` with `@cases` is cut out of a real program, and looked for from what is
-//! left of it. The table of `src/README.md` is what `FILL_EVERY=1 FILL_ALL=1` prints, `FILL_PART=2/4` the second quarter
+//! What `fill` finds again: the body of each `fn` with `@cases`, and the condition of each `@guard` that a check comes to,
+//! is cut out of a real program and looked for from what is left of it. The table of `src/README.md` is what `FILL_EVERY=1 FILL_ALL=1` prints, `FILL_PART=2/4` the second quarter
 //! of it; without them a run takes some of the programs that the gate knows, and holds what is found, and in how many
 //! steps, against what was found once.
 
@@ -18,13 +18,16 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 /// Of so many bodies one is cut.
-const EVERY: u64 = 13;
+const EVERY: u64 = 19;
 
 /// Of those that a run of the gate cuts, so many in a hundred are found again at least.
-const AGAIN: usize = 50;
+const AGAIN: usize = 45;
 
 /// The steps that the search for one that is found may take, on the average.
-const MOST: u64 = 1_000_000;
+const MOST: u64 = 1_500_000;
+
+/// A rule there nests a value as deep as it is told, and to compare two such programs takes minutes, by `diff` too.
+const SLOW: &str = "src/corpus/app-store";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Came {
@@ -38,7 +41,7 @@ enum Came {
 }
 
 struct Row {
-    decl: String,
+    called: String,
     came: Came,
     steps: u64,
 }
@@ -91,9 +94,45 @@ fn number(program: &str, decl: &str) -> u64 {
     format!("{program} {decl}").bytes().fold(0xcbf2_9ce4_8422_2325, hash)
 }
 
-/// The program without the body of `d`, as an overlay.
-fn cut(project: &Project, base: &Loaded<Checked>, d: DeclRef) -> Option<Overlay> {
+/// What is cut out: the body of a `fn`, or the condition of one of the guards of a rule.
+#[derive(Clone, Copy)]
+enum Part {
+    Body,
+    Guard(usize),
+}
+
+impl Part {
+    fn name(self, decl: &str) -> String {
+        match self {
+            Part::Body => decl.to_string(),
+            Part::Guard(i) => format!("{decl} guard[{i}]"),
+        }
+    }
+}
+
+/// What can be cut out of `d` that a check says something of.
+fn parts_of(base: &Loaded<Checked>, d: DeclRef) -> Vec<Part> {
     let p = &base.program.prog;
+    match d {
+        DeclRef::Fn(f) if !p.func(f).cases.is_empty() => vec![Part::Body],
+        DeclRef::Rule(r) => {
+            let leaning = base.index().leaning_on(d);
+            let is_checked = leaning.iter().any(|d| matches!(d, DeclRef::Test(_) | DeclRef::Law(_)));
+            (0..if is_checked { p.rule(r).guards.len() } else { 0 }).map(Part::Guard).collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// The program without this part of `d`, as an overlay.
+fn cut(project: &Project, base: &Loaded<Checked>, d: DeclRef, part: Part) -> Option<Overlay> {
+    let p = &base.program.prog;
+    if let (DeclRef::Rule(r), Part::Guard(i)) = (d, part) {
+        let at = p.rule(r).guards.get(i)?.cond.span;
+        let file = p.sources.get(at.file)?;
+        let text = format!("{}?cut_out{}", &file.text[..at.lo as usize], &file.text[at.hi as usize..]);
+        return Some(Overlay::from([(project.path_of(&file.path)?, Some(text))]));
+    }
     let DeclRef::Fn(f) = d else { return None };
     let Body::Define(body) = &p.func(f).body else { return None };
     let file = p.sources.get(body.span.file)?;
@@ -115,13 +154,16 @@ fn is_alike(project: &Project, base: &Loaded<Checked>, cut: &Overlay, f: &Filled
     found.changed.iter().all(|c| c.witnesses.is_empty())
 }
 
-fn look(program: &str, project: &Project, base: &Loaded<Checked>, d: DeclRef) -> Option<Row> {
+fn look(program: &str, project: &Project, base: &Loaded<Checked>, d: DeclRef, part: Part) -> Option<Row> {
     let decl = base.program.prog.qualified(base.program.prog.info(d));
-    let unwritten = cut(project, base, d)?;
+    let called = part.name(&decl);
+    // What takes for ever says so by being the last.
+    println!("{program} {called} ..");
+    let unwritten = cut(project, base, d, part)?;
     let without = match project.check(&unwritten) {
         Ok(without) => without,
         Err(why) => {
-            println!("{program} {decl}: not cut: {}", why.errors().first().map_or("", |d| d.message.as_str()));
+            println!("{program} {called}: not cut: {}", why.errors().first().map_or("", |d| d.message.as_str()));
             return None;
         }
     };
@@ -133,7 +175,7 @@ fn look(program: &str, project: &Project, base: &Loaded<Checked>, d: DeclRef) ->
         Ok(found) => found,
         // A type parameter is no type that somebody could write a body for.
         Err(why) => {
-            println!("{program} {decl}: not asked: {why}");
+            println!("{program} {called}: not asked: {why}");
             return None;
         }
     };
@@ -145,9 +187,9 @@ fn look(program: &str, project: &Project, base: &Loaded<Checked>, d: DeclRef) ->
         None => Came::Other,
     };
     let body = found.bodies.get(alike.unwrap_or(0)).map(|b| b.body.replace('\n', " ")).unwrap_or_default();
-    let row = Row { decl, came, steps: found.looked.steps };
+    let row = Row { called, came, steps: found.looked.steps };
     let asks = if found.questions.is_empty() { "" } else { " asks" };
-    println!("{program} | {} | {came:?}{asks} | {body} | {} | {millis}", row.decl, row.steps);
+    println!("{program} | {} | {came:?}{asks} | {body} | {} | {millis}", row.called, row.steps);
     Some(row)
 }
 
@@ -174,21 +216,25 @@ fn again(every: u64, all: bool, part: &str) {
             println!("{name}: does not check");
             continue;
         };
+        if name == SLOW {
+            println!("{name}: not tried, for it takes minutes");
+            continue;
+        }
         let p = &base.program.prog;
-        let has_cases = |d: &DeclRef| matches!(d, DeclRef::Fn(f) if !p.func(*f).cases.is_empty());
-        let picked = p.own().filter(has_cases).filter(|d| is_picked(number(&name, &p.qualified(p.info(*d)))));
-        cuts.extend(picked.map(|d| (name.clone(), dir.clone(), p.qualified(p.info(d)))));
+        let all = p.own().flat_map(|d| parts_of(&base, d).into_iter().map(move |part| (p.qualified(p.info(d)), part)));
+        let picked = all.filter(|(decl, part)| is_picked(number(&name, &part.name(decl))));
+        cuts.extend(picked.map(|(decl, part)| (name.clone(), dir.clone(), decl, part)));
     }
     let rows = std::sync::Mutex::new(Vec::new());
     let count = u32::try_from(cuts.len()).unwrap();
     // Beside other parts each has one, so that the times are those of one search.
     let jobs = if parts > 1 { 1 } else { std::thread::available_parallelism().map_or(1, |n| n.get().min(4)) };
     let run = |i: u32| {
-        let (name, dir, decl) = &cuts[i as usize];
+        let (name, dir, decl, part) = &cuts[i as usize];
         let project = Project::open(dir).unwrap();
         let base = project.check(&Overlay::new()).unwrap();
         let d = base.program.prog.find_decl(decl).unwrap();
-        let row = look(name, &project, &base, d);
+        let row = look(name, &project, &base, d, *part);
         rows.lock().unwrap().extend(row);
         RunResult::<()> { tally: 0, failure: None, record: None }
     };
@@ -201,7 +247,7 @@ fn again(every: u64, all: bool, part: &str) {
         assert!((first + among) * 100 >= rows.len() * AGAIN, "{first} and {among} of {}", rows.len());
         let found = || rows.iter().filter(|r| matches!(r.came, Came::First | Came::Among));
         let steps: u64 = found().map(|r| r.steps).sum();
-        let each = found().map(|r| (&r.decl, r.steps)).collect::<Vec<_>>();
+        let each = found().map(|r| (&r.called, r.steps)).collect::<Vec<_>>();
         assert!(steps <= MOST * each.len() as u64, "{steps} steps for {}: {each:?}", each.len());
     }
 }

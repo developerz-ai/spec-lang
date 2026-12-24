@@ -13,6 +13,7 @@
 //! | `bank` | the terms, and what each gives in every example |
 //! | `hash` | a quick hash for the tables of terms |
 //! | `examples` | where the checks come to the hole, and what has to come of it |
+//! | `said` | what a check says of the hole each time that it comes there |
 //! | `split` | `if` and `match`: a body for some of the examples and another for the rest |
 //! | `weave` | a text from the values that it shows |
 //! | `plan` | what was put together, as an expression and as text |
@@ -28,6 +29,7 @@ mod judge;
 mod literals;
 mod ops;
 mod plan;
+mod said;
 mod scratch;
 mod search;
 mod split;

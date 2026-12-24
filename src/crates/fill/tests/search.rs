@@ -35,7 +35,7 @@ fn fill(text: &str, steps: u64) -> Found {
                         eprintln!("{}: {} | {}", e.code, e.message, all[line..].lines().next().unwrap_or(""));
                     }
                 }
-                assert!(scratch.without(&errors), "{errors:#?}");
+                scratch.without(&errors).unwrap_or_else(|why| panic!("{why}: {errors:#?}"));
             }
         }
     }
@@ -105,6 +105,51 @@ fn a_sum_with_a_heavy_term() {
     let text = "@cases((1, 2, 3, 4) -> 14, (2, 5, 7, 1) -> 17, (0, 9, 3, 3) -> 9, (4, 4, 0, 5) -> 16, (3, 1, 2, 2) -> 7)\n\
         fn f(a: Int, b: Int, c: Int, d: Int) -> Int = ?f;\n";
     finds(text, "a * b + c * d");
+}
+
+/// A refusal says of a guard that it did not hold, or with the error of a later one that it did.
+#[test]
+fn a_guard_from_what_was_refused() {
+    let text = "state left: Int = 3;\n\
+        state open: Bool = true;\n\
+        @guard(?open_enough else Closed)\n@guard(n <= left else Empty)\n\
+        rule take(n: 1..=9) = { left = left - n; }\n\
+        rule close() = { open = false; }\n\
+        test empty = { take(4) -> fail Empty; }\n\
+        test shut = { close(); take(1) -> fail Closed; }\n";
+    finds(text, "open");
+}
+
+/// A step that an earlier clause refuses never comes to the hole, so it says nothing of what stands there.
+#[test]
+fn a_step_that_is_refused_before_the_hole() {
+    let text = "state left: Int = 3;\n\
+        @guard(n > 0 else NotPositive)\n@guard(?enough else Short)\n\
+        rule take(n: Int) = { left = left - n; }\n\
+        test short = { take(0) -> fail NotPositive; take(4) -> fail Short; }\n\
+        test none = { take(-1) -> fail NotPositive; take(3); take(1) -> fail Short; }\n\
+        test some = { take(2); left -> 1; }\n";
+    finds(text, "n <= left");
+}
+
+/// Each step of a test is an example, in the world that the steps before it have left: in the first one every guard over
+/// an empty set is the same as `true`.
+#[test]
+fn a_guard_over_what_a_test_has_done() {
+    let text = "state over: Set[Int];\n\
+        @guard(?free else Ended)\nrule put(tx: Int) = { over = over + Set(tx); }\n\
+        test one = { put(1); put(1) -> fail Ended; put(2); }\n\
+        @given(one)\ntest two = { put(2) -> fail Ended; put(0); put(3); put(1) -> fail Ended; put(0) -> fail Ended; }\n";
+    finds(text, "not over.contains(tx)");
+}
+
+/// At the first call `9` is as good as the sum. It brings the run to a second one, and there they differ.
+#[test]
+fn a_write_that_a_later_step_tells_apart() {
+    let text = "state left: Int = 5;\n\
+        rule give(n: 1..=9) = { left = ?next; }\n\
+        test back = { give(4); left -> 9; give(1); left -> 10; }\n";
+    finds(text, "n + left");
 }
 
 /// A constant is worked out when the program is checked, and this one needs the hole.

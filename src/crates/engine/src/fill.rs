@@ -49,11 +49,24 @@ pub(crate) struct AtHole {
     pub(crate) hole: Place,
     pub(crate) most: usize,
     pub(crate) reached: RefCell<Vec<Reached>>,
+    /// What the hole gives the first time, the second and so on. Where nothing is said any more a run ends there.
+    pub(crate) answers: RefCell<Vec<Value>>,
 }
 
 impl<'p> Interp<'p> {
-    /// What the hole gives here: what somebody put there, else the end of the run.
+    /// What the hole gives here: what somebody put there, else what it was told to answer, else the end of the run.
     pub(crate) fn at_hole(&mut self, env: &mut Env, hole: &str, span: Span) -> Halted<Value> {
+        let mut answer = None;
+        if let Some(at) = self.watch.as_ref().and_then(|w| w.at_hole.as_ref()).filter(|at| at.hole == place(span)) {
+            let mut reached = at.reached.borrow_mut();
+            answer = at.answers.borrow().get(reached.len()).cloned();
+            if reached.len() < at.most {
+                let frame = self.machine.frame.clone();
+                let machine = Machine { frame, caller: self.machine.caller.clone(), ..self.machine.fork() };
+                let (world, handlers) = (self.world.clone(), self.handlers.clone());
+                reached.push(Reached { env: env.clone(), world, handlers, machine });
+            }
+        }
         if let Some(body) = self.fills.as_ref().and_then(|f| f.at(span)) {
             let mark = env.mark();
             // Not `eval_often`: bodies put together from the same operation have the same number, and it goes by that.
@@ -61,14 +74,8 @@ impl<'p> Interp<'p> {
             env.truncate(mark);
             return gives;
         }
-        if let Some(at) = self.watch.as_ref().and_then(|w| w.at_hole.as_ref()).filter(|at| at.hole == place(span)) {
-            let mut reached = at.reached.borrow_mut();
-            if reached.len() < at.most {
-                let frame = self.machine.frame.clone();
-                let machine = Machine { frame, caller: self.machine.caller.clone(), ..self.machine.fork() };
-                let (world, handlers) = (self.world.clone(), self.handlers.clone());
-                reached.push(Reached { env: env.clone(), world, handlers, machine });
-            }
+        if let Some(v) = answer {
+            return Ok(v);
         }
         Err(Halt::hole(hole, span))
     }
