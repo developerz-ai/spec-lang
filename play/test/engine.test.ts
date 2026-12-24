@@ -1,11 +1,14 @@
 // The threads: which question goes when, and what a new program does to the ones before it.
 
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import { Checker, FIRST_TRACES, type Listener } from "../src/engine/checker.ts";
 import { Pool, type Program, Stopped, type Thread } from "../src/engine/pool.ts";
-import type { Opened, Ran, Source, Unit } from "../src/engine/protocol.ts";
+import type { Fix, Opened, Ran, Source, Unit } from "../src/engine/protocol.ts";
 import { type Answer, type Ask, serve, type ToWorker } from "../src/engine/worker.ts";
+import { LESSONS } from "../src/page/lessons.ts";
 import { wasm } from "./wasm.ts";
+
+const SLOW = 120_000;
 
 /** A worker the test answers for. */
 class FakeThread implements Thread {
@@ -88,6 +91,7 @@ describe("the pool", () => {
 });
 
 const unit = (name: string, kind: Unit["kind"]): Unit => ({ decl: `m.${name}`, name, kind, place: { file: "m.slg", from: 0, to: 0 } });
+const mend: Fix = { does: "`>=` for `>`", edits: [] };
 const ran = (status: "pass" | "fail"): Ran => ({ checks: [{ kind: "law", decl: "m.x", label: "", status, evidence: "" }] });
 
 function listener(heard: string[]): Listener {
@@ -95,30 +99,72 @@ function listener(heard: string[]): Listener {
     opened: (o) => heard.push(`opened ${o.stage}`),
     judged: (i, r, final) => heard.push(`${i} ${r.checks[0]?.status} ${final ? "final" : "so far"}`),
     finished: () => heard.push("finished"),
+    mended: (i, mends) => heard.push(`${i} mended by ${mends.map((m) => m.does)}`),
     stopped: () => heard.push("stopped"),
   };
 }
 
 describe("the checker", () => {
-  test("asks tests first, then laws on a few traces, then the laws that held on all of them", async () => {
+  test("asks tests first, then laws on a few traces, then the laws that held on all of them, then what mends the others", async () => {
     const { threads, pool } = fakes(1);
     const [thread] = threads;
     const heard: string[] = [];
     const done = new Checker(pool).check([], listener(heard));
     const opened: Opened = { stage: "ready", diagnostics: [], units: [unit("holds", "law"), unit("breaks", "law"), unit("t", "test")] };
-    for (const answer of [opened, ran("pass"), ran("pass"), ran("fail"), ran("pass")]) {
+    for (const answer of [opened, ran("pass"), ran("pass"), ran("fail"), ran("pass"), [mend]]) {
       thread?.answer(answer);
       await settle();
     }
     await done;
     const asked = thread?.asked.slice(1).map(({ ask }) => (ask.do === "run" ? [ask.unit, ask.traces] : ask.do));
-    expect(asked).toEqual([
-      [2, 0],
-      [0, FIRST_TRACES],
-      [1, FIRST_TRACES],
-      [0, 0],
+    expect(asked).toEqual([[2, 0], [0, FIRST_TRACES], [1, FIRST_TRACES], [0, 0], "mends"]);
+    const known = ["opened ready", "2 pass final", "0 pass so far", "1 fail final", "0 pass final", "finished"];
+    expect(heard).toEqual([...known, "1 mended by `>=` for `>`"]);
+  });
+
+  test("a key that comes while mends are looked for ends the search, and waits for one check alone", async () => {
+    const { threads, pool } = fakes(1);
+    const checker = new Checker(pool);
+    const opened: Opened = { stage: "ready", diagnostics: [], units: [unit("a", "law"), unit("b", "law")] };
+    const one = [opened, ran("fail"), ran("fail")];
+    const [first, second]: [string[], string[]] = [[], []];
+    const tell = async (thread: number, answers: unknown[]) => {
+      for (const answer of answers) {
+        threads[thread]?.answer(answer);
+        await settle();
+      }
+    };
+    const old = checker.check([], listener(first));
+    await tell(0, one);
+    expect(threads[0]?.asked.at(-1)?.ask).toEqual({ do: "mends", unit: 0 });
+    void checker.check([], listener(second));
+    expect(threads[0]?.ended).toBe(true);
+    await tell(1, one);
+    await old;
+    // As many answers as a check has questions, and it is over: nothing of the search came between them.
+    expect(second).toEqual(first);
+    expect(second.at(-1)).toBe("finished");
+    expect(threads[1]?.asked.map(({ program, ask }) => [program, ask.do])).toEqual([
+      [2, "open"],
+      [2, "run"],
+      [2, "run"],
+      [2, "mends"],
     ]);
-    expect(heard).toEqual(["opened ready", "2 pass final", "0 pass so far", "1 fail final", "0 pass final", "finished"]);
+  });
+
+  test("an interpreter that stops while it looks for mends takes nothing back, and the next is looked for", async () => {
+    const { threads, pool } = fakes(1);
+    const heard: string[] = [];
+    const done = new Checker(pool).check([], listener(heard));
+    for (const answer of [{ stage: "ready", diagnostics: [], units: [unit("a", "test"), unit("b", "test")] }, ran("fail"), ran("fail")]) {
+      threads[0]?.answer(answer);
+      await settle();
+    }
+    threads[0]?.stop();
+    await settle();
+    threads[1]?.answer([mend]);
+    await done;
+    expect(heard).toEqual(["opened ready", "0 fail final", "1 fail final", "finished", "1 mended by `>=` for `>`"]);
   });
 
   test("says nothing more of a program once a newer one came", async () => {
@@ -142,6 +188,58 @@ describe("the checker", () => {
     await done;
     expect(heard).toEqual(["stopped"]);
   });
+});
+
+describe("real workers", () => {
+  const threads: Worker[] = [];
+  afterAll(() => {
+    for (const thread of threads) thread.terminate();
+  });
+
+  // Two laws that a missing guard breaks: the search for what mends the one ends and that for the other would begin.
+  const LAW = "law no_stamp_is_lost";
+  const RED = (LESSONS.find((l) => l.id === "lesson-9")?.files ?? []).map(({ path, text }) => ({
+    path,
+    text: `${text}\n${text.slice(text.indexOf(LAW), text.indexOf("@given")).replace(LAW, "law nor_the_second_time")}`,
+  }));
+
+  /** The milliseconds from a check to where all of its units are known, and to where the search for mends is over. */
+  function timed(checker: Checker): { known: Promise<number>; over: Promise<number> } {
+    const known = Promise.withResolvers<number>();
+    const start = performance.now();
+    const over = checker.check(RED, {
+      opened: (opened) => expect(opened.units.filter((u) => u.kind === "law").length).toBe(2),
+      judged: () => {},
+      finished: () => known.resolve(performance.now() - start),
+      mended: () => {},
+      stopped: (message) => known.reject(new Error(message)),
+    });
+    return { known: known.promise, over: over.then(() => performance.now() - start) };
+  }
+
+  test(
+    "with one of them, a key after a red run is answered in about the time of one check",
+    async () => {
+      const boot = await wasm();
+      const spawn = () => {
+        const thread = new Worker(new URL("../src/engine/worker-entry.ts", import.meta.url).href);
+        thread.postMessage({ boot });
+        threads.push(thread);
+        return thread as unknown as Thread;
+      };
+      const checker = new Checker(new Pool(spawn, 1));
+      const first = timed(checker);
+      const one = await first.known;
+      await first.over;
+      const warm = timed(checker);
+      const search = ((await warm.over) - (await warm.known)) / 2;
+      // Each key comes when the search of the one before has begun. The machine does other things too: the best of three.
+      await timed(checker).known;
+      const next = [await timed(checker).known, await timed(checker).known, await timed(checker).known];
+      expect(Math.min(...next)).toBeLessThan(one + search / 2);
+    },
+    SLOW,
+  );
 });
 
 describe("a worker", () => {

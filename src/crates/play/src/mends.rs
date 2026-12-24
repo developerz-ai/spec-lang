@@ -6,6 +6,8 @@
 
 use crate::session::{Session, Source, config, edited};
 use crate::shape::{arr, place};
+use spec_lang_cache::{Key, Keys};
+use spec_lang_ident::{Index, Moves};
 use spec_lang_ir::{DeclRef, Program, RuleId};
 use spec_lang_mutate::{Mutant, repairs};
 use spec_lang_testing::{Allowance, Check, Config, Found, Judged, Runner, Since, Status, checks};
@@ -31,12 +33,7 @@ pub fn mends(sources: &[Source], session: &Session, unit: usize) -> Json {
         (judged.check.status == Status::Fail).then_some((check, judged))
     });
     let Some((check, judged)) = red else { return Json::Arr(Vec::new()) };
-    let red = Red {
-        name: check.name(p),
-        judged,
-        accepted: accepted(&session.program, check),
-        green: green(&session.program),
-    };
+    let red = Red { check, judged, accepted: accepted(&session.program, check), green: green(&session.program) };
     let edits = red.judged.came.reached(p).into_iter().flat_map(|d: DeclRef| repairs(p, d)).take(EDITS);
     let found: Vec<Mutant> = edits.filter(|m| red.is_mended(p, sources, m)).take(MENDS).collect();
     arr(&found, |m| {
@@ -45,20 +42,21 @@ pub fn mends(sources: &[Source], session: &Session, unit: usize) -> Json {
     })
 }
 
-/// A red check, what it came to, the rules its trace called without a refusal, and the names of the green checks.
+/// A red check, what it came to, the rules its trace called without a refusal, and the green checks. The numbers of
+/// declarations and checks are the same in a program with an edit: it is inside one declaration.
 struct Red {
-    name: String,
+    check: Check,
     judged: Judged,
     accepted: BTreeSet<RuleId>,
-    green: Vec<String>,
+    green: Vec<(Check, Key)>,
 }
 
 impl Red {
     fn is_mended(&self, p: &Program, sources: &[Source], m: &Mutant) -> bool {
         edited(p, sources, m.span, &m.text).is_some_and(|mended| {
             self.passes(p, &mended) && {
-                let green = green(&mended);
-                self.green.iter().all(|name| green.contains(name))
+                let mut runner = Runner::allowed(&mended, few(), STEPS);
+                at_stake(&self.green, &mended.prog).all(|check| runner.check(check).check.status == Status::Pass)
             }
         })
     }
@@ -66,10 +64,9 @@ impl Red {
     /// The case that broke it is asked before the hundreds of others. A law that holds because a rule which let
     /// somebody call it refuses everybody now is not mended.
     fn passes(&self, p: &Program, mended: &Checked) -> bool {
-        let q = &mended.prog;
-        let Some(check) = checks(q).into_iter().find(|c| c.name(q) == self.name) else { return false };
+        let check = self.check;
         let mut runner = Runner::allowed(mended, config(), STEPS);
-        let found = self.judged.found.as_ref().and_then(|found| Found::read(q, check, &found.json(p)?));
+        let found = self.judged.found.as_ref().and_then(|found| Found::read(&mended.prog, check, &found.json(p)?));
         let is_broken = found.is_some_and(|found| runner.again(check, found, Since::Nothing).is_some());
         !is_broken
             && runner.check(check).check.status == Status::Pass
@@ -77,18 +74,66 @@ impl Red {
     }
 }
 
-/// The rules that the traces of a law call and that do not refuse every call. The numbers of the declarations are the
-/// same in a program with an edit: it is inside one of them.
+/// The rules that the traces of a law call and that do not refuse every call.
 fn accepted(program: &Checked, check: Check) -> BTreeSet<RuleId> {
     let Check::Law(law) = check else { return BTreeSet::new() };
     Runner::allowed(program, config(), STEPS).accepts(law)
 }
 
-/// The checks that pass, on a few of their samples.
-fn green(program: &Checked) -> Vec<String> {
-    let few = Config { runs: FEW, traces: FEW, ..config() };
-    let mut runner = Runner::allowed(program, few, STEPS);
+/// The checks that pass on a few of their samples, each with the key of all it could read.
+fn green(program: &Checked) -> Vec<(Check, Key)> {
+    let mut runner = Runner::allowed(program, few(), STEPS);
     let p = &program.prog;
-    let passing = checks(p).into_iter().filter(|c| runner.check(*c).check.status == Status::Pass);
-    passing.map(|c| c.name(p)).collect()
+    let passing: Vec<Check> =
+        checks(p).into_iter().filter(|check| runner.check(*check).check.status == Status::Pass).collect();
+    keyed(p, passing)
+}
+
+/// Those of the green checks that could say something else in a program with an edit: the others read what they did.
+fn at_stake(green: &[(Check, Key)], mended: &Program) -> impl Iterator<Item = Check> {
+    let now = keyed(mended, green.iter().map(|(check, _)| *check).collect());
+    let differs = green.iter().zip(now).filter(|((_, before), (_, now))| before != now);
+    differs.map(|(_, (check, _))| check)
+}
+
+fn keyed(p: &Program, checks: Vec<Check>) -> Vec<(Check, Key)> {
+    let index = Index::of(p, &Moves::default());
+    let config = few();
+    let keys = Keys::of(p, &index, &config);
+    checks.into_iter().map(|check| (check, keys.key(check))).collect()
+}
+
+fn few() -> Config {
+    Config { runs: FEW, traces: FEW, ..config() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TWO: &str = "\
+fn next(n: Int) -> Int = n + 1;
+fn twice(n: Int) -> Int = n * 2;
+fn after(n: Int) -> Int = next(n);
+test steps = { assert after(1) == 2; }
+test doubles = { assert twice(2) == 4; }
+test all(n: 0..=9) = { assert twice(n) < after(2 * n); }
+";
+
+    fn program(text: &str) -> Checked {
+        let prog = crate::session::load(&[("two.slg".to_string(), text.to_string())]).unwrap();
+        spec_lang_check::check(prog).unwrap()
+    }
+
+    #[test]
+    fn an_edit_is_held_against_the_checks_that_read_it() {
+        let green = green(&program(TWO));
+        let touched = |from: &str, to: &str| {
+            let mended = program(&TWO.replace(from, to)).prog;
+            at_stake(&green, &mended).map(|check| check.name(&mended)).collect::<Vec<_>>()
+        };
+        assert_eq!(touched("n + 1", "n + 2"), ["two.steps", "two.all"]);
+        assert_eq!(touched("n * 2", "n * 3"), ["two.doubles", "two.all"]);
+        assert_eq!(touched("n + 1", "n + 1"), [""; 0]);
+    }
 }

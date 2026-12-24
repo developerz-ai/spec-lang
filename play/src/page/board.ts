@@ -171,7 +171,12 @@ export class Board {
         if (!results) return;
         results.finished = true;
         known("finished");
-        void this.#seekMends(results);
+      },
+      mended: (index, mends) => {
+        const verdict = results?.verdicts[index];
+        if (!verdict) return;
+        verdict.mends = mends;
+        this.#draw();
       },
       stopped: (message) => this.fail(`It ran out of room on this program and was started again. ${message}`),
     });
@@ -208,17 +213,6 @@ export class Board {
       performance.measure("play:first-broken", { start: since });
       answered("broken");
     } else if (reads && !bad && results.finished) answered("held");
-  }
-
-  /** What mends the broken checks is looked for when all of them are known: the workers are free, and nobody waits. */
-  async #seekMends(results: Results): Promise<void> {
-    for (const verdict of results.verdicts.filter(broken)) {
-      const mends = await this.#checker?.mends(verdict.index);
-      if (this.#view?.results !== results) return;
-      if (!mends || mends.length === 0) continue;
-      verdict.mends = mends;
-      this.#draw();
-    }
   }
 
   // The stage.
