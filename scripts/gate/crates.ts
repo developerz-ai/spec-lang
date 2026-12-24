@@ -36,6 +36,7 @@ export function below(names: string[], tests = false): Set<string> {
 
 /** What a build script puts into its crate from elsewhere. */
 const EMBEDDED: Record<string, string[]> = {
+  cache: ["libs/core/**"],
   ir: ["libs/*/*.slg"],
   emit: ["libs/*/real/**"],
   verbs: ["src/golden/**", "src/corpus/**/*.slg", "libs/*/tests/**", "docs/learn/*.slg"],

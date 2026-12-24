@@ -8,8 +8,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ROOT, treeFiles } from "../lib/files.ts";
-import { matching, reads, shardOf } from "./inputs.ts";
+import { matching, reads, shardOf, Tree } from "./inputs.ts";
 import { type Leg, select, UsageError } from "./legs.ts";
+import { COMPILER_INPUTS } from "./sources.ts";
+import { toolchain } from "./toolchain.ts";
 
 /** The files a trace says were opened, by the name the system gives the descriptor: `openat(...) = 3</a/b>`. */
 export function opened(trace: string, root: string): Set<string> {
@@ -18,6 +20,44 @@ export function opened(trace: string, root: string): Set<string> {
     if (path.startsWith(`${root}/`)) files.add(path.slice(root.length + 1));
   return files;
 }
+
+/**
+ * What a leg opens and rightly does not name, with the reason: a change of it cannot turn this leg red, or another leg says so.
+ * Whoever adds one says why.
+ */
+const KNOWN: { legs: RegExp; files: string[]; why: string }[] = [
+  {
+    legs: /^rust-(emit-(rust|ruby|cpp)|runtimes)$/,
+    files: ["libs/*/real/**"],
+    why: "the library holds the runtimes of every language, and the tests of a printer ask for those of their own",
+  },
+  {
+    legs: /^rust-lint$/,
+    files: ["libs/**", "docs/**", "src/{golden,corpus}/**", "src/README.md", "README.md"],
+    why: "build scripts and tests put these texts into the code, and no lint reads them",
+  },
+  {
+    legs: /^rust-cache$/,
+    files: ["src/crates/**", "libs/**"],
+    why: "a test copies the workspace whole, to build in the copy the one crate that it asks",
+  },
+  {
+    legs: /^(corpus-.*|one-store)$/,
+    files: COMPILER_INPUTS.filter((glob) => !glob.startsWith("!")),
+    why: "the judge hashes what a compiler is built from, to know which answers of before still count",
+  },
+  { legs: /^one-store$/, files: ["src/corpus/**"], why: "the marks of every program say which are apps, and only those are run" },
+  {
+    legs: /^site$/,
+    files: ["scripts/gate/{legs,crates}.ts", "scripts/lib/pocs.ts", "scripts/corpus/refused.ts"],
+    why: "the compiler follows types to them, and scripts-lint asks them",
+  },
+];
+
+/** The name of a leg without its part. */
+const whole = (name: string): string => name.replace(/\.\d+of\d+$/, "");
+const isKnown = (leg: string, file: string): boolean =>
+  KNOWN.some(({ legs, files }) => legs.test(whole(leg)) && files.some((glob) => new Bun.Glob(glob).match(file)));
 
 /** What is opened to find files and settings, and decides nothing itself: git's, bun's and the gate's own reading. */
 const FINDING = /(^|\/)\.gitignore$|^scripts\/(package|tsconfig)\.json$|^src\/crates\/[^/]+\/Cargo\.toml$|^pocs\/[^/]+\/poc\.json$/;
@@ -28,12 +68,14 @@ async function audit(leg: Leg, command: string | undefined, files: string[]): Pr
     const trace = join(dir, "trace");
     const script = `set -euo pipefail; ${command ?? leg.run.map((command) => `(${command})`).join("\n")}`;
     const strace = ["strace", "-f", "-qq", "-y", "-e", "trace=open,openat", "-e", "signal=none", "-o", trace];
-    const env = { ...process.env, SHARD: shardOf(leg) };
+    // The binary is there before the trace begins: finding out whether it is the one of these sources reads them all.
+    const binary = leg.tools.includes("compiler") ? { SPEC_LANG: await toolchain(new Tree()) } : {};
+    const env = { ...process.env, SHARD: shardOf(leg), ...binary };
     const child = Bun.spawn([...strace, "bash", "-c", script], { cwd: ROOT, env, stdout: "ignore", stderr: "inherit" });
     if ((await child.exited) !== 0) console.error(`${leg.name}: its commands failed, so what they read may be less than usual`);
     const named = new Set(matching(reads(leg), files));
     const seen = opened(await Bun.file(trace).text(), ROOT);
-    return files.filter((f) => seen.has(f) && !named.has(f) && !FINDING.test(f));
+    return files.filter((f) => seen.has(f) && !named.has(f) && !FINDING.test(f) && !isKnown(leg.name, f));
   } finally {
     rmSync(dir, { recursive: true });
   }

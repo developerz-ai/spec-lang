@@ -98,7 +98,7 @@ describe("a leg's inputs", () => {
     follow("scripts/gate/run.ts");
     const outside = [...seen].filter((f) => matching(COMMON_INPUTS, [f]).length === 0);
     // The table and what it is made from are in every hash as the rows that come out of them.
-    const table = ["scripts/gate/crates.ts", "scripts/gate/legs.ts", "scripts/lib/pocs.ts"];
+    const table = ["scripts/corpus/refused.ts", "scripts/gate/crates.ts", "scripts/gate/legs.ts", "scripts/lib/pocs.ts"];
     const shown = ["scripts/gate/annotation.ts", "scripts/gate/progress.ts", "scripts/gate/verdicts.ts", "scripts/lib/front.ts"];
     expect(outside.sort()).toEqual([...table, ...shown].sort());
   });

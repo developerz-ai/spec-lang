@@ -3,7 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from "bun:test";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { LEGS } from "../gate/legs.ts";
+import { WITHOUT_EMPTY_REFUSED } from "../corpus/refused.ts";
 import { ROOT } from "../lib/files.ts";
 import { readCopy } from "./copy.ts";
 import { withoutGit } from "./git.ts";
@@ -40,7 +40,7 @@ if (values.fix) {
   if (existsSync("src")) {
     const refused = () => list("src/corpus").map((p) => "src/corpus/" + p + "/refused").filter((f) => existsSync(f));
     const had = refused();
-    Bun.spawnSync(["bash", "-c", ${JSON.stringify(LEGS.find((l) => l.name === "corpus-ts")?.fix?.[0])}]);
+    Bun.spawnSync(["bash", "-c", ${JSON.stringify(WITHOUT_EMPTY_REFUSED)}]);
     mended.push(...had.filter((f) => !refused().includes(f)));
   }
 }

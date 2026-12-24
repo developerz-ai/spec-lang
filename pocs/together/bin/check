@@ -13,4 +13,6 @@ parity() {
 }
 
 gate "$@"
-[ "${1:-}" = apps ] || step "prove: no call breaks what an edit promises" "$(../../bin/toolchain)" prove src together.desk.edit
+case "${1:-all}" in
+  spec | checks | all) step "prove: no call breaks what an edit promises" "$(../../bin/toolchain)" prove src together.desk.edit ;;
+esac
