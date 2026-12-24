@@ -233,8 +233,9 @@ E-Kind    fn    ε ⊆ { s.read }                     "pure" for @memo and the b
           task  any ε
           law:  ε = ∅: a state is read through the trace, `t.states`, `t.steps`, or not at all  E-EFFECT-KIND
           @access, @guard, @pre, @post:  ε ⊆ { s.read, h.read, clock.read }, h a handler     E-EFFECT-KIND
-          const values, initial state values, `where` claims and defaults that name no
-          parameter:  ε = ∅, through every fn they call                                       E-EFFECT-KIND
+          const values, initial state values, `where` claims, defaults that name no
+          parameter, the arguments of a timer and the fn behind it:  ε = ∅, through every fn
+          they call                                                                           E-EFFECT-KIND
           a fn takes the time as a parameter: now() is not in { s.read }
 E-Call    a rule calls fn and rule; a task calls fn, rule, task; t.start(args) is legal in both
 E-Entry   @uses(s[k].write): a write to s[k'] has k' = k once lets are put in, or is a claim

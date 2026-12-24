@@ -396,7 +396,7 @@ fn is_read_of_a_state(p: &Program, label: &str) -> bool {
 }
 
 /// Whether `label` is an effect of core: `clock.read`, `random.read`.
-fn of_core(p: &Program, label: &str) -> bool {
+pub(crate) fn of_core(p: &Program, label: &str) -> bool {
     let has = |h: &&Handler| h.labels.iter().any(|l| l == label);
     p.handlers.iter().filter(|h| p.is_core(&h.info)).any(|h| has(&h)) && !p.world_labels().contains(label)
 }

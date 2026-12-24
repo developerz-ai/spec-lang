@@ -1,0 +1,31 @@
+state hours: 1..=3 = 2;
+state n: Int = 0;
+
+const STEP: Time = 1h;
+
+fn step() -> Time = hours * STEP;
+
+@uses(hours.write)
+rule set(to: 1..=3) = { hours = to; }
+
+@uses(n.write)
+@on(every(hours * STEP)) //~ E-EFFECT-KIND
+rule direct() = { n = n + 1; }
+
+@uses(n.write)
+@on(every(step())) //~ E-EFFECT-KIND
+rule through_a_fn() = { n = n + 1; }
+
+@uses(n.write)
+@on(every(now() + STEP)) //~ E-EFFECT-KIND
+rule by_the_clock() = { n = n + 1; }
+
+@uses(n.write)
+@on(every(STEP * 2))
+rule by_a_constant() = { n = n + 1; }
+
+test rings = {
+  set(1);
+  clock.advance(6h);
+  assert n > 0;
+}

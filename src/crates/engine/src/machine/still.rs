@@ -72,7 +72,8 @@ pub(crate) struct Still {
 }
 
 impl<'p> Interp<'p> {
-    /// The time that `find` gives, which hangs on its key alone.
+    /// The time that `find` gives, which hangs on its key alone: the check refuses a timer whose `fn` or arguments read a
+    /// state or anything else outside (`check/src/closed.rs`).
     pub(super) fn next_ring(&mut self, key: After, find: impl FnOnce(&mut Self) -> Halted<i128>) -> Halted<i128> {
         if !self.may_leave_out() || self.is_at_the_holes() {
             return find(self);

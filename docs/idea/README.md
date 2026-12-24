@@ -115,6 +115,7 @@ A fence in the colours of the language is a program in every page here: it check
 | `@on` an event, its parameters by name | yes | world-events |
 | `@on(every(..))`, `@on(tick(..))` without a library | yes | world-timers |
 | `@on` a trigger of a library that says when it is due, `daily(3h)`, `cron("0 9 * * 1")` | yes | vocab-jobs-calendar |
+| a timer whose next time hangs on a state, `every(hours * 1h)`: it rings as often as it ever may, and its rule asks the state | refused | E-EFFECT-KIND/timer-reads-state, E-EFFECT-KIND/timer-argument-reads-state |
 | `{name}` inside a `@why` | refused | E-NOTE-ARG/why-interpolated |
 | `@pre` `@post`, `result`, `old(..)` | yes | contracts |
 | `@pre` `@post` of a `task` | refused | E-RESERVED/contract-on-a-task |

@@ -1,12 +1,13 @@
 //! What is computed outside a world reads none: a constant, a state's initial value, a default that names no
-//! parameter, and a `where` claim, which holds of a value in every world. A state or a world effect there is
-//! `E-EFFECT-KIND`, written in the expression itself or reached through a `fn`. So is one in the body of a law: it would
-//! read the initial world, whatever its trace does.
+//! parameter, when a timer rings next, and a `where` claim, which holds of a value in every world. A state or a world
+//! effect there is `E-EFFECT-KIND`, written in the expression itself or reached through a `fn`. So is one in the body of
+//! a law: it would read the initial world, whatever its trace does.
 
-use crate::effects::{Effects, direct, does, of_fn};
+use crate::effects::{Effects, direct, does, of_core, of_fn};
 use spec_lang_diag::Diag;
 use spec_lang_ir::visit::{claims_in, types_of, walk_expr};
 use spec_lang_ir::*;
+use spec_lang_syntax::Span;
 use std::collections::{BTreeMap, VecDeque};
 
 /// `fns`: what every `fn` does, through what it calls.
@@ -15,10 +16,15 @@ pub(crate) fn check_closed(p: &Program, fns: &[Effects]) -> Vec<Diag> {
     p.own().flat_map(|d| closed.decl(d)).collect()
 }
 
+const TIMER: &str = "a timer";
+const INSTEAD: &str = "a ring that is set stays where it is, whatever changes: let it ring as often as it ever may, `@on(every(1h))`, and let its rule ask the state whether it is time";
+
 struct Closed<'p> {
     p: &'p Program,
     fns: &'p [Effects],
 }
+
+const STATE: &str = "state";
 
 /// A state or a world effect some expression reads.
 struct Read {
@@ -47,7 +53,21 @@ impl Closed<'_> {
                 _ => Vec::new(),
             },
             DeclRef::Fn(f) => defaults(&p.func(f).params),
-            DeclRef::Rule(r) => defaults(&p.rule(r).params),
+            DeclRef::Rule(r) => {
+                let mut out = defaults(&p.rule(r).params);
+                let args = p.rule(r).triggers.iter().filter_map(Trigger::timer).flat_map(|t| &t.args);
+                out.extend(args.filter_map(|e| self.reads(TIMER, e)).map(|d| d.with_note(INSTEAD)));
+                out
+            }
+            DeclRef::Note(n) => match p.note(n).meaning {
+                // A `fn` that reads the clock or draws is refused itself, whoever calls it.
+                Meaning::Timer(next) => {
+                    let read = self.through(next).filter(|r| r.kind == STATE || !of_core(p, &r.name));
+                    let at = p.info(d).name_span;
+                    read.map(|r| self.says(TIMER, at, r).with_note(INSTEAD)).into_iter().collect()
+                }
+                _ => Vec::new(),
+            },
             DeclRef::Test(t) => defaults(&p.test(t).params),
             DeclRef::Law(l) => {
                 let mut out = defaults(&p.law(l).params);
@@ -59,12 +79,9 @@ impl Closed<'_> {
             DeclRef::Pretend(h) => {
                 defaults(&p.pretend(h).config).into_iter().chain(defaults(&p.pretend(h).state)).collect()
             }
-            DeclRef::App(_)
-            | DeclRef::Flow(_)
-            | DeclRef::Handler(_)
-            | DeclRef::Note(_)
-            | DeclRef::Kind(_)
-            | DeclRef::Device(_) => Vec::new(),
+            DeclRef::App(_) | DeclRef::Flow(_) | DeclRef::Handler(_) | DeclRef::Kind(_) | DeclRef::Device(_) => {
+                Vec::new()
+            }
         };
         let mut claims = Vec::new();
         types_of(p, d).into_iter().for_each(|t| claims_in(t, &mut claims));
@@ -80,13 +97,16 @@ impl Closed<'_> {
                 first = self.read(x).map(|r| (x.span, r));
             }
         });
-        let (span, Read { kind, name, through }) = first?;
+        first.map(|(span, read)| self.says(what, span, read))
+    }
+
+    fn says(&self, what: &str, span: Span, Read { kind, name, through }: Read) -> Diag {
         let fns: Vec<String> = through.iter().map(|f| format!("`{}`", self.p.func(*f).info.name)).collect();
-        Some(match fns.first() {
+        match fns.first() {
             None => Diag::error("E-EFFECT-KIND", span, format!("{what} reads no {kind}, and `{name}` is one")),
             Some(f) => Diag::error("E-EFFECT-KIND", span, format!("{what} reads no {kind}, and {f} does"))
                 .with_note(format!("{} reads `{name}`", fns.join(" calls "))),
-        })
+        }
     }
 
     fn read(&self, x: &Expr) -> Option<Read> {
@@ -101,7 +121,7 @@ impl Closed<'_> {
 
     /// The first state or world effect `e` itself reads.
     fn own(&self, e: &Effects, through: Vec<FnId>) -> Option<Read> {
-        let state = e.reads.iter().next().map(|s| ("state", self.p.qualified(&self.p.state(*s).info)));
+        let state = e.reads.iter().next().map(|s| (STATE, self.p.qualified(&self.p.state(*s).info)));
         let world = || e.world.iter().next().map(|w| ("world effect", w.clone()));
         state.or_else(world).map(|(kind, name)| Read { kind, name, through })
     }
