@@ -778,6 +778,31 @@ fn inside(xs: List[Int], b: Bool) -> Bool = if b then ((xs[0] else 3) in Set(3, 
 fn plus(a: 0..=9, b: Bool) -> Int = if b then ((if a > 4 then a else 1) + a) else 0;
 "#;
 
+/// A question in an arm or in a branch, with a value of either side and with nothing on the other.
+const ARMS: &str = r#"type Move = Up(by: Int) | Down(by: Int) | Stay;
+state at: Int = 0;
+
+fn far(m: Move, wide: Bool) -> Int = match m { Up(by) => if wide then by else 0; Down(by) => if by > 3 then 1 else 2; Stay => 0; }
+fn first(xs: Option[Int]) -> Int = match xs { Some(n) => if n > 3 then n else 0; none => 0; }
+fn named(m: Move) -> Text = match m { Up(by) => if by > 9 then "high" else ""; _ => ""; }
+fn found(x: Option[Int], least: Int) -> Int = if x.is(Some(n)) and n > least then n else least;
+fn told(x: Option[Int], b: Bool) -> Text = if x.is(Some(n)) and n > 3 and b then "{n}" else "few";
+fn both(a: Bool, b: Bool, n: Int) -> Int = if a then (if b then n else 0) else 0;
+fn either(a: Bool, b: Bool, n: Int) -> Int = if a then n else (if b then 1 else 2);
+
+rule go(m: Move, x: Option[Int]) = {
+  match m {
+    Up(by) => { if by > at { at = by; } }
+    Down(by) => { if by < at { at = by; } else { at = 0; } }
+    Stay => {}
+  }
+  match x {
+    Some(n) => { if n > 3 { at = n; } }
+    none => {}
+  }
+}
+"#;
+
 #[test]
 fn what_is_printed_passes_the_linter() {
     let programs = [
@@ -795,6 +820,7 @@ fn what_is_printed_passes_the_linter() {
         ("called", CALLED),
         ("picked", PICKED),
         ("blocks", BLOCKS),
+        ("arms", ARMS),
     ];
     let programs = programs.map(|(name, text)| (name, source("demo", text)));
     let programs = programs.each_ref().map(|(name, lir)| (*name, lir));
