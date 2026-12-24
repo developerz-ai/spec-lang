@@ -1,5 +1,6 @@
 // What is known about the program at this moment: how far it got, and what each of its units came to.
 
+import { isRed } from "../engine/checker.ts";
 import type { Diagnostic, Fix, Opened, Ran, Replay, Unit } from "../engine/protocol.ts";
 
 export type Verdict = {
@@ -20,7 +21,7 @@ export function begin(opened: Opened): Results {
 }
 
 export function broken(verdict: Verdict): boolean {
-  return verdict.ran?.checks.some((c) => c.status !== "pass") ?? false;
+  return verdict.ran !== null && isRed(verdict.ran);
 }
 
 /** Laws first: a law speaks of every run, a test of one. */

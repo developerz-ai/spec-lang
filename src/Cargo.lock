@@ -451,9 +451,11 @@ dependencies = [
 name = "spec-lang-play"
 version = "0.1.0"
 dependencies = [
+ "spec-lang-cache",
  "spec-lang-check",
  "spec-lang-diag",
  "spec-lang-engine",
+ "spec-lang-ident",
  "spec-lang-ir",
  "spec-lang-mutate",
  "spec-lang-syntax",

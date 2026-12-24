@@ -8,13 +8,6 @@ const SURFACES = ["board", "sheet", "now", "changed", "wrong"];
 /** Only the ink stands on what is marked as changed. */
 const ON_CHANGED = ["ink"];
 
-const css = await Bun.file(sheet("base")).text();
-const blocks = [...css.matchAll(/:root[^{]*\{([^}]*)\}/g)].map((m) => colours(m[1] ?? "")).filter((c) => c.size > 0);
-
-function colours(block: string): Map<string, string> {
-  return new Map([...block.matchAll(/--(\w+): (#[0-9a-f]{6});/g)].map(([, name = "", value = ""]) => [name, value]));
-}
-
 function luminance(hex: string): number {
   const part = (at: number) => {
     const c = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
@@ -28,16 +21,36 @@ function contrast(a: string, b: string): number {
   return (x + 0.05) / (y + 0.05);
 }
 
-test("text can be read on every surface, by day and by night", () => {
-  expect(blocks.length).toBe(3); // light, dark by the system, dark by choice
-  const poor: string[] = [];
-  for (const [i, block] of blocks.entries()) {
-    for (const surface of SURFACES) {
-      for (const text of surface === "changed" ? ON_CHANGED : TEXT) {
+/** What is wrong with a sheet: a colour of text that is hard to read, or one that this cannot judge. */
+function poor(css: string): string[] {
+  const blocks = [...css.matchAll(/:root[^{]*\{([^}]*)\}/g)].map(([, block = ""]) => tokens(block)).filter((t) => t.size > 0);
+  if (blocks.length !== 3) return [`${blocks.length} blocks have colours: light, dark by the system and dark by choice are 3`];
+  return blocks.flatMap((block, i) => {
+    const unread = [...TEXT, ...SURFACES].filter((name) => !/^#[0-9a-f]{6}$/i.test(block.get(name) ?? ""));
+    if (unread.length > 0) return unread.map((name) => `${i}: --${name} is ${block.get(name) ?? "not there"}, no #rrggbb`);
+    return SURFACES.flatMap((surface) =>
+      (surface === "changed" ? ON_CHANGED : TEXT).flatMap((text) => {
         const found = contrast(block.get(text) ?? "", block.get(surface) ?? "");
-        if (found < 4.5) poor.push(`${i}: ${text} on ${surface} is ${found.toFixed(2)}`);
-      }
-    }
-  }
-  expect(poor).toEqual([]);
+        return found >= 4.5 ? [] : [`${i}: ${text} on ${surface} is ${found.toFixed(2)}`];
+      }),
+    );
+  });
+}
+
+/** Every `--name: value` of a block, whatever the value is. */
+function tokens(block: string): Map<string, string> {
+  return new Map([...block.matchAll(/--([\w-]+):\s*([^;]+)/g)].map(([, name = "", value = ""]) => [name, value.trim()]));
+}
+
+const css = await Bun.file(sheet("base")).text();
+
+test("text can be read on every surface, by day and by night", () => {
+  expect(poor(css)).toEqual([]);
+});
+
+test("a colour that is too weak, missing or written in another way does not pass", () => {
+  const ink = /--ink: #[0-9a-f]{6};/;
+  expect(poor(css.replace(ink, "--ink: #aaaaaa;"))).toContain("0: ink on board is 2.18");
+  expect(poor(css.replace(ink, "--ink: #fff;"))).toEqual(["0: --ink is #fff, no #rrggbb"]);
+  expect(poor(css.replace(ink, ""))).toEqual(["0: --ink is not there, no #rrggbb"]);
 });

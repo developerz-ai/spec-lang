@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { EXAMPLES } from "../../play/src/page/examples.ts";
 import { toFragment } from "../../play/src/page/share.ts";
 import { serve } from "../scripts/serve.ts";
+import { descendants, ended } from "./processes.ts";
 
 const WIDTHS = [1440, 768, 390];
 /** One page of each kind. */
@@ -46,25 +47,9 @@ afterEach(() => view.close());
 afterAll(async () => {
   const helpers = descendants(process.pid);
   Bun.WebView.closeAll();
-  while (helpers.some(isAlive)) await Bun.sleep(20);
   server.stop(true);
+  await ended(helpers, 30_000);
 });
-
-/** Every process that comes from one, at any depth. */
-function descendants(of: number): number[] {
-  const rows = Bun.spawnSync(["ps", "-eo", "pid=,ppid="]).stdout.toString().trim().split("\n");
-  const parents = rows.map((row) => row.trim().split(/\s+/).map(Number));
-  const below = (pid: number): number[] => parents.flatMap(([own = 0, parent]) => (parent === pid ? [own, ...below(own)] : []));
-  return below(of);
-}
-
-function isAlive(pid: number): boolean {
-  try {
-    return process.kill(pid, 0);
-  } catch {
-    return false;
-  }
-}
 
 const run = <T>(script: string): Promise<T> => view.evaluate<T>(script);
 const text = (selector: string) => run<string>(`document.querySelector(${JSON.stringify(selector)})?.textContent ?? ""`);

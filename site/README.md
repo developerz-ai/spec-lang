@@ -51,7 +51,7 @@ Under a program of the docs stands what the interpreter said of it when the site
 
 - Tried in Chrome alone. The pages use nothing newer than what [the playground](../play/README.md#limits) needs.
 - "Refused" and "runs" under a program are of the interpreter; what the printers take is in [the status](../docs/idea/README.md#what-runs).
-- A page with a board weighs about 1.5 MB, gzipped, and 1.4 of them are the interpreter. The page is there to read before it arrives; a press on a button waits for it. `scripts/check.ts` holds the budgets.
+- A page with a board weighs about 1.7 MB, gzipped, and 1.6 of them are the interpreter. The page is there to read before it arrives; a press on a button waits for it. `scripts/check.ts` holds the budgets.
 - The search looks for words as they are written, in the text and not in the programs, and fetches the text of all pages when somebody first turns to it.
 - Diagrams in Mermaid are not drawn; links to them lead to GitHub, which does.
 - Addresses follow file names: a document that is renamed has a new one, and the old one is not kept.
