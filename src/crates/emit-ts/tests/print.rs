@@ -211,6 +211,25 @@ return 0n;
     assert!(look.contains("case \"Flat\":\nreturn null;\n}\nw.seen = "), "{look}");
 }
 
+/// Also of a value whose kind TypeScript knows in part, which is matched as its whole type: no function is made for it.
+#[test]
+fn a_match_that_a_local_holds_is_statements() {
+    let (m, _) = module(
+        r"
+type Kind = Pawn | Knight | Rook;
+fn worth(k: Kind) -> Int = {
+  if k == Pawn { return 1; }
+  let more = match k { Pawn => 0; Knight => 3; Rook => 5; }
+  return more + 1;
+}
+",
+    );
+    assert!(
+        body(&m, "worth").contains("let more: bigint;\nconst subject = k as Kind;\nswitch (subject.kind) {"),
+        "{m}"
+    );
+}
+
 /// The linter reads a `switch` without a `default` as one that may be left, and what comes after a call that never comes
 /// back as reached. And what a variant holds is another question than which one it is.
 #[test]
@@ -321,6 +340,25 @@ fn as_said(xs: List[Int], n: Int) -> Bool = xs.size == n;
     assert_eq!(body(&m, "more"), "return xs.length > ys.length;");
     assert_eq!(body(&m, "twice"), "return xs.length === 0 && BigInt(xs.length) === 1n;");
     assert_eq!(body(&m, "asSaid"), "return BigInt(xs.length) === n;");
+}
+
+/// The values of `Page[Score]` are those of `Page[Int]`, so it is no type of TypeScript, only what is asked of them.
+#[test]
+fn an_argument_with_a_claim_asks_more_of_the_same_values() {
+    let (m, _) = module(
+        r"
+type Score = 0..=100;
+type Page[T](items: List[T]);
+type Way[T] = Nowhere | To(of: T);
+state board: Page[Score] = Page([]);
+state way: Way[Score] = Nowhere;
+rule put(items: List[Int]) = { board = Page(items); }
+",
+    );
+    assert!(m.contains("export const PageInt2: rt.RecordType<PageInt> = rt.record<PageInt>("), "{m}");
+    assert!(m.contains("export const WayInt2: rt.SumType<WayInt> = rt.oneOf<WayInt>("), "{m}");
+    assert!(!m.contains("interface PageInt2") && !m.contains("type WayInt2 ="), "{m}");
+    assert!(body(&m, "put").contains("w.board = rt.check(PageInt2, PageInt.make([items]));"), "{m}");
 }
 
 /// `@pre` and `@post` are conditions around the body, and `old(..)` a name for what was there before it.

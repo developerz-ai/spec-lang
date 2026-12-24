@@ -56,7 +56,7 @@ Two kinds of type. `LTy` is every expression's: claims erased (an alias is its b
 
 A generic declaration, a type, a `fn` or a rule, is `TypeDef::Template` or `Body::Template` under its id, and holds nothing. Each list of arguments it is used with gives a declaration of its own, behind those of the program, in the order they are first named; `Lir` holds no parameter anywhere else. `Info.name` is what a printer calls it, one name in its module: the generic's and a word for each argument, `PairIntText`, `swap_int_text`, with a number where the module has that name (`names.rs`). `Info.qualified` is unique too, `shop.Pair[Int, Text]`; `Info.args` are the arguments, types and the numbers of value parameters: `Bitmap[70]` is `Bitmap70`, and what reads `n` in it reads the literal 70; `Lir::written` is the name in the source, `Pair`, which `show` writes. A printer has nothing to do for generics but print these, and pass over what is a `Template`. The typer refuses the recursion that would need instances without end.
 
-**An argument with a claim** gives an instance of its own: `first[Score](xs)` with `type Score = 0..=100` is another `fn` than `first[Int](xs)`, whose parameters and result are checked for being scores. A record or a sum has one type of values for both, so `Page[Score]` is a **view**: a `TypeDecl` with `view_of` the id of `Page[Int]`, the same fields under the same numbers, and the claims in their `check`. An `LTy` never names a view, a `DTy` does, wherever `Page[Score]` is written. `conform` against it, and a draw of it, go by the fields of the view and by the constructor and the type of `view_of` (`Lir::values_of`); so a printer declares no type for one, and where it has a function per declared type for the two, prints one more. An alias needs none of this: `Row[Score]` is an alias of `List[Score]`. The printers refuse a view by the form `views`.
+**An argument with a claim** gives an instance of its own: `first[Score](xs)` with `type Score = 0..=100` is another `fn` than `first[Int](xs)`, whose parameters and result are checked for being scores. A record or a sum has one type of values for both, so `Page[Score]` is a **view**: a `TypeDecl` with `view_of` the id of `Page[Int]`, the same fields under the same numbers, and the claims in their `check`. An `LTy` never names a view, a `DTy` does, wherever `Page[Score]` is written. `conform` against it, and a draw of it, go by the fields of the view and by the constructor and the type of `view_of` (`Lir::values_of`); so a printer declares no type for one, and where it has a function per declared type for the two, prints one more. An alias needs none of this: `Row[Score]` is an alias of `List[Score]`. A printer that has not refuses a view by the form `views`.
 
 ### Places that are lent, values that are owned
 
@@ -923,7 +923,7 @@ A **turn** is a choice of the first run with what the second does there, or one 
 
 The digest has the steps of the first run and its last world, those of the second, then the sets.
 
-A law over two traces has no planned faults. `src/eval/pair.rs` is all of this; the printers refuse one in which more happens than calls (`Law::only_calls`), by the form `compared_worlds`.
+A law over two traces has no planned faults. `src/eval/pair.rs` is all of this; a printer that has not refuses one in which more happens than calls (`Law::only_calls`), by the form `compared_worlds`.
 
 ## The manifest
 

@@ -65,6 +65,7 @@ impl Out<'_, '_> {
         let mut all = self.callable(&r.info, &r.params, &r.result, true);
         all.push(format!("module: {}", string_literal(module)));
         all.push(format!("triggers: [{}]", triggers.join(", ")));
+        all.extend(r.on_behalf.map(|of| format!("onBehalf: {}", plan.rule_info(of))));
         all.push(format!("reads: {}", plan.facts.rules[id.index()].writes.is_empty()));
         self.info(plan.rule_info(id), "RuleInfo", &all);
     }

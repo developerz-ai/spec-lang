@@ -177,8 +177,13 @@ impl Out<'_, '_> {
         for (name, rule) in rules {
             fields.push(format!("{name}: {}", self.decl(&lir.rule(rule).info)));
         }
-        let noted = self.decl(&lir.func(r.noted).info);
-        fields.push(format!("noted: {noted}"));
+        let more = [("ended", r.called.map(|c| c.ended)), ("hold", r.hold)];
+        for (name, rule) in more.into_iter().filter_map(|(name, rule)| Some((name, rule?))) {
+            fields.push(format!("{name}: {}", self.decl(&lir.rule(rule).info)));
+        }
+        for (name, f) in [("noted", Some(r.noted)), ("facts", r.facts)] {
+            fields.extend(f.map(|f| format!("{name}: {}", self.decl(&lir.func(f).info))));
+        }
         fields.push(format!("within: {}", within(task)));
         let (class, world) = (self.rt_type("TaskRuns"), self.machine_type("World"));
         let name = plan.runs(r.task).to_string();

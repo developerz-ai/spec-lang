@@ -60,7 +60,7 @@ impl Code<'_, '_, '_> {
         Text::new(text, prec::CALL)
     }
 
-    /// `Step`, `Look`, `All` and `Race`.
+    /// `Step`, `Await`, `Look`, `All` and `Race`.
     pub(super) fn task_node(&mut self, e: &Expr) -> Text {
         let w = self.world(e.span);
         let mut args = Vec::new();
@@ -79,6 +79,10 @@ impl Code<'_, '_, '_> {
                     }
                 }
             }
+            ExprKind::Await { site, task, start } => {
+                args.extend([self.site(*site), self.apart(|c| c.thunk(start)), self.waits(*site, *task)]);
+                "wait"
+            }
             ExprKind::Look { site, value } => {
                 args.push(self.site(*site));
                 args.push(self.apart(|c| c.thunk(value)));
@@ -96,7 +100,7 @@ impl Code<'_, '_, '_> {
             _ => return Text::atom(UNPRINTED),
         };
         let ty = match method {
-            "all" => format!("<{}>", self.out.type_text(&e.ty)),
+            "all" | "wait" => format!("<{}>", self.out.type_text(&e.ty)),
             _ => String::new(),
         };
         Text::new(format!("{w}.engine.{method}{ty}({})", args.join(", ")), prec::CALL)
@@ -108,6 +112,15 @@ impl Code<'_, '_, '_> {
         lir.kernel.as_ref().map_or_else(String::new, |k| string_literal(super::expr::variant_name(lir, k.entry, site)))
     }
 
+    /// `(key) => kernel.shipWaits(2n, key as string)`: what a journal has at this site until the run of that key has ended.
+    fn waits(&mut self, site: u32, task: RuleId) -> String {
+        let lir = self.out.plan.lir;
+        let runs = lir.kernel.iter().flat_map(|k| &k.runs).find(|r| r.task == task);
+        let Some(waits) = runs.and_then(|r| r.called).map(|c| lir.func(c.waits)) else { return UNPRINTED.into() };
+        let key = waits.params.last().map(|p| self.out.type_text(&p.ty)).unwrap_or_default();
+        format!("(key) => {}({site}n, key as {key})", self.out.decl(&waits.info))
+    }
+
     fn thunks(&mut self, branches: &[Expr]) -> String {
         let all: Vec<String> = branches.iter().map(|b| self.apart(|c| c.thunk(b))).collect();
         format!("[{}]", all.join(", "))
@@ -115,6 +128,15 @@ impl Code<'_, '_, '_> {
 
     /// An operation of core that no state answers.
     pub(super) fn engine_op(&mut self, op: EngineOp, args: &[Expr], e: &Expr) -> Text {
+        let fact = match op {
+            EngineOp::RunAttempt => Some("attempt"),
+            EngineOp::RunDue => Some("due"),
+            EngineOp::RunKey => Some("key"),
+            _ => None,
+        };
+        if let Some(fact) = fact {
+            return Text::new(format!("{}.engine.facts().{fact}", self.world(e.span)), prec::CALL);
+        }
         let method = match op {
             EngineOp::IdFresh => "freshId",
             EngineOp::RandomInt => "randomInt",

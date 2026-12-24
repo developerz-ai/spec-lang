@@ -118,10 +118,12 @@ impl Code<'_, '_, '_> {
     }
 
     /// Whether the value is a choice that as one expression would need a function called where it stands.
-    fn needs_statements(&self, e: &Expr) -> bool {
+    fn needs_statements(&mut self, e: &Expr) -> bool {
         match &e.kind {
             ExprKind::Match { scrutinee, arms } => {
-                !self.stays(scrutinee, arms) || arms.iter().any(|arm| self.needs_statements(&arm.value))
+                !self.stays(scrutinee, arms)
+                    || self.settled(scrutinee).is_none()
+                    || arms.iter().any(|arm| self.needs_statements(&arm.value))
             }
             ExprKind::If { then, els, .. } => self.needs_statements(then) || self.needs_statements(els),
             ExprKind::Block(b) => !matches!(b.stmts.as_slice(), [] | [Stmt { kind: StmtKind::Return(Some(_)), .. }]),

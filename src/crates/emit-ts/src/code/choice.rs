@@ -74,7 +74,7 @@ impl Code<'_, '_, '_> {
     }
 
     /// The text of a value that can be read again for nothing: a local, a state, or a field of one.
-    fn settled(&mut self, e: &Expr) -> Option<String> {
+    pub(super) fn settled(&mut self, e: &Expr) -> Option<String> {
         root_of(e).map(|_| self.expr(e).s).filter(|text| !self.is_narrowed(text))
     }
 

@@ -109,7 +109,7 @@ impl Out<'_, '_> {
         if id == plan.lir.option_type {
             return self.rt_type("Option") + "<unknown>";
         }
-        let decl = plan.lir.ty(id);
+        let decl = plan.lir.ty(plan.lir.values_of(id));
         match &decl.def {
             TypeDef::RuleSet { .. } => self.rt_type("Event"),
             TypeDef::Alias { .. } | TypeDef::Record { .. } | TypeDef::Sum { .. } | TypeDef::Template => {

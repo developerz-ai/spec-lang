@@ -120,9 +120,11 @@ impl Code<'_, '_, '_> {
                 let x = self.expr(x);
                 self.held(x, &e.ty)
             }
-            ExprKind::Step { .. } | ExprKind::Look { .. } | ExprKind::All { .. } | ExprKind::Race { .. } => {
-                self.task_node(e)
-            }
+            ExprKind::Step { .. }
+            | ExprKind::Await { .. }
+            | ExprKind::Look { .. }
+            | ExprKind::All { .. }
+            | ExprKind::Race { .. } => self.task_node(e),
             ExprKind::Engine { op, args } => self.engine_op(*op, args, e),
             ExprKind::Liveness { trace, here, within, pred } => {
                 let mut args = vec![self.expr(trace).s];
@@ -133,7 +135,6 @@ impl Code<'_, '_, '_> {
             }
             ExprKind::Emit { .. }
             | ExprKind::Start { .. }
-            | ExprKind::Await { .. }
             | ExprKind::ToData(_)
             | ExprKind::FromData { .. }
             | ExprKind::Iter { .. } => {

@@ -47,6 +47,7 @@ impl Worlds {
                 | ExprKind::Emit { .. }
                 | ExprKind::Start { .. }
                 | ExprKind::Step { .. }
+                | ExprKind::Await { .. }
                 | ExprKind::Look { .. }
                 | ExprKind::All { .. }
                 | ExprKind::Race { .. }
