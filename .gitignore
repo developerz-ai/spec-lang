@@ -20,8 +20,11 @@ dist/
 # Test and run leftovers
 coverage/
 *.profraw
+# The store of an app, and what it locks, wherever somebody runs it.
 .todo.json
-.todo.json.lock
+.chess.json
+.together.json
+.*.json.lock
 *.tmp
 # What patch and a merge leave beside a file.
 *.orig
