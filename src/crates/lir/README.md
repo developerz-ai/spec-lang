@@ -965,7 +965,7 @@ Neither is proved, both are tried: `src/facts/{bounds/tests,last}.rs` run every 
 
 ## Not lowered
 
-Each is an error at its span, never a silent answer: everything the engine refuses (`src/README.md`); building `Ok(..)` or `Err(..)` as a value, and `Some` or `none` used without their form (`E-UNSUPPORTED`; the engine refuses `Ok(1)` with `E-CLAIM`, see `src/corpus/README.md`); data of an expected error that calls a rule and that the LIR would compute in another order; a library of nothing but words whose types or functions the program names, when a module of the program has the library's name; of a `machine` body layouts, devices and atomic places. An ill-typed program never gets here: `lower` takes a `Checked`.
+Each is an error at its span, never a silent answer: everything the engine refuses (`src/README.md`); building `Ok(..)` or `Err(..)` as a value, and `Some` or `none` used without their form (`E-UNSUPPORTED`; the engine refuses `Ok(1)` with `E-CLAIM`, see `src/corpus/README.md`); data of an expected error that calls a rule and that the LIR would compute in another order; the text of a list or an Option that holds an `all(a: .., b: ..)`, whose parts have names and which is a tuple here (its own text is made of its parts); a library of nothing but words whose types or functions the program names, when a module of the program has the library's name; of a `machine` body layouts, devices and atomic places. An ill-typed program never gets here: `lower` takes a `Checked`.
 
 ## Where the LIR differs from the engine
 

@@ -17,6 +17,7 @@ mod number;
 mod owned;
 mod pattern;
 mod refuse;
+mod shown;
 mod stmt;
 mod worlds;
 

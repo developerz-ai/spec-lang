@@ -145,7 +145,7 @@ impl<'p> Code<'_, 'p> {
 }
 
 /// `value` behind `stmts`.
-fn gives(value: Expr, mut stmts: Vec<Stmt>) -> Expr {
+pub(super) fn gives(value: Expr, mut stmts: Vec<Stmt>) -> Expr {
     let (ty, span) = (value.ty.clone(), value.span);
     stmts.push(Stmt::new(StmtKind::Return(Some(value)), span));
     Expr::new(ExprKind::Block(Block { stmts, ty: ty.clone(), span }), ty, span)

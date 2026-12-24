@@ -12,7 +12,7 @@ use spec_lang_ir as ir;
 use spec_lang_ir::num::Num;
 use spec_lang_ir::{BinOp, Callee, CmpOp, EngineOp, ExprKind as K, InterpPart, LambdaBody as IrBody, UnOp};
 use spec_lang_syntax::Span;
-use spec_lang_types::{ElseKind, Type};
+use spec_lang_types::ElseKind;
 
 /// How a piece of the data of an error is lowered.
 type InPlace<'a, 'p, C> = &'a dyn Fn(&mut C, &'p ir::Expr) -> R<Expr>;
@@ -178,10 +178,7 @@ impl<'p> Code<'_, 'p> {
                 for p in parts {
                     out.push(match p {
                         InterpPart::Lit(s) => Part::Lit(s.clone()),
-                        InterpPart::Expr(x) if self.low.typed.ty(x).is_some_and(Type::names_parts) => {
-                            return Err(self.unsupported(x.span, "the text of a tuple whose parts have names"));
-                        }
-                        InterpPart::Expr(x) => Part::Show(self.expr(x)?),
+                        InterpPart::Expr(x) => self.shown(x)?,
                     });
                 }
                 ExprKind::Interp(out)

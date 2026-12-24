@@ -325,6 +325,18 @@ test t = { put(3); assert same[List[1..=3]]([1]) == [1] and same([4]) == [4] and
     assert_eq!(l.fns.iter().filter(|f| f.info.args.len() == 1).count(), 2, "one `same` for each claim");
 }
 
+/// The tuple that `all(a: ..)` is here has no names: its text is made of its parts, and in a list there is none to make.
+#[test]
+fn the_text_of_an_all_has_its_names() {
+    let rules = "rule one() -> Int = { return 1; }\nrule word() -> Text = { return \"w\"; }\n";
+    let deep = "task deep() -> Text = \"{all(x: all(a: one(), b: word()), y: word())}\";
+test t = { deep() -> \"all(x: all(a: 1, b: \\\"w\\\"), y: \\\"w\\\")\"; }";
+    green(&lir(&format!("{rules}{deep}")).1);
+    let listed = "task listed() -> Text = {\n  let r = all(a: one(), b: word());\n  return \"{[r]}\";\n}";
+    let errors = spec_lang_lir::lower(&program(&format!("{rules}{listed}"))).unwrap_err();
+    assert!(errors.iter().all(|d| d.code == "E-UNSUPPORTED" && d.message.contains("holds an `all(..)`")), "{errors:?}");
+}
+
 #[test]
 fn a_foreign_body_is_an_extern_and_blocks_its_check() {
     let (_, l) = lir("@cases(1 -> 2)\nfn f(n: Int) -> Int = foreign c \"lib#twice\";");
