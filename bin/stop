@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# one-command stop, run by developerz.ai when a session ends — established by the developerz.ai maintainer agent for the maintainers of this repository. One command; adjust as the repo grows.
+# Stops the dev services started by bin/dev, idempotently, without removing any data.
 set -euo pipefail
+# shellcheck source=scripts/lib/help.sh
+source "$(dirname "$0")/../scripts/lib/help.sh"
 cd "$(dirname "$0")/.."
 # Nothing detected to stop (no compose file at the repo root). Replace with the command
 # that stops what bin/dev starts: idempotent, exit 0 when nothing runs, never remove data.
