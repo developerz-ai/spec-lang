@@ -36,6 +36,11 @@ impl Env {
         Env { targs, vars: room, ..Env::default() }
     }
 
+    /// The locals that were bound here.
+    pub(crate) fn into_vars(self) -> Room {
+        self.vars
+    }
+
     /// The call has ended, and its locals with it.
     pub(crate) fn into_room(mut self) -> Room {
         self.vars.clear();

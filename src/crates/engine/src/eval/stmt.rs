@@ -44,7 +44,7 @@ impl Interp<'_> {
     fn exec_kind(&mut self, env: &mut Env, s: &Stmt) -> Halted<Flow> {
         match &s.kind {
             StmtKind::Let { name, ty, value, .. } => {
-                let v = self.eval(env, value)?;
+                let v = self.eval_often(env, value)?;
                 if let Some(ty) = ty.as_ref().map(|t| env.ty(t))
                     && let Some(reason) = self.conform(&v, &ty, self.labels.at(s.span))?
                 {
@@ -58,7 +58,7 @@ impl Interp<'_> {
                 env.push(*name, v);
             }
             StmtKind::Assign { place, value } => {
-                let v = self.eval(env, value)?;
+                let v = self.eval_often(env, value)?;
                 let keys = self.keys(env, place)?;
                 self.ask_write(place, &keys, None)?;
                 self.may_write(place, &keys, Some(&v), None)?;
@@ -80,11 +80,11 @@ impl Interp<'_> {
             StmtKind::MemberCall { .. } => return Err(Halt::unsupported(s.span, s.kind.form())),
             StmtKind::Match { scrutinee, arms } => return self.match_stmt(env, scrutinee, arms),
             StmtKind::Expr(e) => {
-                self.eval(env, e)?;
+                self.eval_often(env, e)?;
             }
             StmtKind::Return(v) => {
                 let v = match v {
-                    Some(e) => self.eval(env, e)?,
+                    Some(e) => self.eval_often(env, e)?,
                     None => Value::Unit,
                 };
                 return Ok(Flow::Return(v));
@@ -98,7 +98,7 @@ impl Interp<'_> {
                 }
             }
             StmtKind::For { var, iter, body } => {
-                let it = self.eval(env, iter)?;
+                let it = self.eval_often(env, iter)?;
                 let items = self.items(it, iter.span)?;
                 for x in items {
                     let mark = env.mark();
@@ -128,7 +128,7 @@ impl Interp<'_> {
             },
             StmtKind::If { cond, then, els } => {
                 let mark = env.mark();
-                let holds = self.eval(env, cond)?;
+                let holds = self.eval_often(env, cond)?;
                 self.went(cond.span, &holds);
                 self.decides("if", cond.span, &holds);
                 let flow = match holds {

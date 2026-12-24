@@ -184,7 +184,7 @@ impl Interp<'_> {
         Ok(holds)
     }
 
-    fn compare_one(&self, op: CmpOp, a: &Value, b: &Value, span: Span) -> Halted<bool> {
+    pub(crate) fn compare_one(&self, op: CmpOp, a: &Value, b: &Value, span: Span) -> Halted<bool> {
         match op {
             CmpOp::Eq | CmpOp::Ne => {
                 self.need_comparable(a, span)?;

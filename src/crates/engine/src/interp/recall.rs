@@ -8,12 +8,16 @@
 //! where it reads a constant that this run has not read yet, and for whoever is told of every step, it is made.
 
 use super::Interp;
+use super::code::Codes;
+use super::shared::Lookers;
 use crate::error::Halted;
 use crate::eval::Env;
 use crate::value::Value;
 use spec_lang_ir::refs::{Phase, Target, refs_of};
-use spec_lang_ir::visit::{claims_in, exprs_of, types_of, walk_expr};
-use spec_lang_ir::{Body, Callee, ConstId, DeclRef, Expr, ExprKind, FnId, Mode, Program, Ty, TypeId};
+use spec_lang_ir::visit::{claims_in, exprs_of, inside, types_of, walk_expr, walk_stmts_in_expr};
+use spec_lang_ir::{
+    BinOp, Body, Callee, ConstId, DeclRef, Expr, ExprKind, FnId, Mode, PlaceRoot, Program, StmtKind, Ty, TypeId,
+};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -114,25 +118,28 @@ impl Recall {
     }
 }
 
-impl Interp<'_> {
+impl<'p> Interp<'p> {
     /// From here on this one and its forks look up whether a call was made before. Not for a check of a `fn` itself, whose
     /// premises are told where they are met.
     pub fn recalls(&mut self) {
-        self.recall = Some(Rc::new(Recall::new(self.constants.shared.closed(self.prog))));
+        let Lookers { closed, quiet } = self.constants.shared.lookers(self.prog);
+        self.codes = Some(Rc::new(Codes::new(self.prog, quiet)));
+        self.recall = Some(Rc::new(Recall::new(closed)));
     }
 
     /// The same, and what `other` has looked up is known here.
-    pub fn recalls_with(&mut self, other: &Interp<'_>) {
+    pub fn recalls_with(&mut self, other: &Interp<'p>) {
         self.recall = other.recall.clone();
+        self.codes = other.codes.clone();
     }
 
     /// A call of `f` whose arguments are all that `env` has, and nobody has looked at them yet.
     pub(crate) fn call_bound(&mut self, f: FnId, env: Env) -> Halted<Value> {
         let is_told = self.watch.as_ref().is_some_and(|w| w.is_told_all() || w.is_told_calls());
-        let asks = self.recall.as_ref().filter(|_| !is_told && !self.constants.is_making());
-        let Some((recall, place)) = asks.and_then(|r| Some((r.clone(), r.place(f, &env)?))) else {
+        let Some(recall) = self.recall.clone().filter(|_| !is_told && !self.constants.is_making()) else {
             return self.call_anew(f, env);
         };
+        let Some(place) = recall.place(f, &env) else { return self.call_now(f, env) };
         let known = recall.known(place, f, &env, |answer| {
             let is_read = |c: &ConstId| self.constants.read[c.index()];
             let fits = self.depth_left >= answer.depth_left && answer.reads.iter().all(is_read);
@@ -145,7 +152,7 @@ impl Interp<'_> {
         let (args, depth_left) = (env.values(), self.depth_left);
         let (before, paid, from) = (self.steps_left(), self.constants.paid, self.constants.heard.len());
         self.constants.listens += 1;
-        let gave = self.call_anew(f, env);
+        let gave = self.call_now(f, env);
         self.constants.listens -= 1;
         let mut reads = self.constants.heard[from..].to_vec();
         if self.constants.listens == 0 {
@@ -157,6 +164,11 @@ impl Interp<'_> {
         let steps = before - self.steps_left() - (self.constants.paid - paid);
         recall.keep(place, Answer { of: f, args, gave: gave.clone(), steps, depth_left, reads });
         Ok(gave)
+    }
+
+    /// The same, made in any case: by closures if there are some, else by the tree.
+    fn call_now(&mut self, f: FnId, env: Env) -> Halted<Value> {
+        self.enter(f, env).unwrap_or_else(|env| self.call_anew(f, env))
     }
 }
 
@@ -235,13 +247,27 @@ impl Hash {
 /// Which functions look at nothing but their arguments, by [`FnId`]: neither they nor what they lean on names a state, a
 /// rule or anything outside, makes an identity, or is given a function, which may look at anything.
 pub(super) fn closed(p: &Program) -> Vec<bool> {
+    lookers(p, false)
+}
+
+/// Which functions only look, at states too.
+pub(super) fn quiet(p: &Program) -> Vec<bool> {
+    lookers(p, true)
+}
+
+/// `states`: they may look at those.
+fn lookers(p: &Program, states: bool) -> Vec<bool> {
     let fns = (0u32..).zip(&p.fns).map(|(i, _)| DeclRef::Fn(FnId(i)));
     let types = (0u32..).zip(&p.types).map(|(i, _)| DeclRef::Type(TypeId(i)));
     let mut leans: BTreeMap<DeclRef, BTreeSet<DeclRef>> =
-        fns.chain(types).filter_map(|d| Some((d, leans_on(p, d)?))).collect();
+        fns.chain(types).filter_map(|d| Some((d, leans_on(p, d, states)?))).collect();
     loop {
-        let is_closed = |d: &DeclRef| matches!(d, DeclRef::Const(_)) || leans.contains_key(d);
-        let open: Vec<DeclRef> = leans.iter().filter(|(_, to)| !to.iter().all(is_closed)).map(|(d, _)| *d).collect();
+        let may = |d: &DeclRef| match d {
+            DeclRef::Const(_) => true,
+            DeclRef::State(_) => states,
+            _ => leans.contains_key(d),
+        };
+        let open: Vec<DeclRef> = leans.iter().filter(|(_, to)| !to.iter().all(may)).map(|(d, _)| *d).collect();
         if open.is_empty() {
             return (0u32..).zip(&p.fns).map(|(i, _)| leans.contains_key(&DeclRef::Fn(FnId(i)))).collect();
         }
@@ -249,8 +275,53 @@ pub(super) fn closed(p: &Program) -> Vec<bool> {
     }
 }
 
-/// What `d` names. `None` where it is not closed, whatever that is.
-fn leans_on(p: &Program, d: DeclRef) -> Option<BTreeSet<DeclRef>> {
+/// Whether `e`, an expression of a rule or a law, only looks: `quiet` says which functions do.
+pub(super) fn is_quiet(p: &Program, quiet: &[bool], e: &Expr) -> bool {
+    let mut is_quiet = !writes_states(p, e);
+    walk_expr(p, e, &mut |x| {
+        is_quiet &= stays_inside(x, true);
+        if let ExprKind::Call { callee: Callee::Fn(f), .. } = &x.kind {
+            is_quiet &= quiet[f.index()];
+        }
+    });
+    is_quiet
+}
+
+fn writes_states(p: &Program, e: &Expr) -> bool {
+    writes(p, e, |root| !matches!(root, PlaceRoot::Local { .. }))
+}
+
+/// Whether a statement in `e` writes such a place.
+pub(super) fn writes(p: &Program, e: &Expr, is_such: impl Fn(&PlaceRoot) -> bool) -> bool {
+    let mut writes = false;
+    walk_stmts_in_expr(p, e, &mut |s| {
+        writes |= match &s.kind {
+            StmtKind::Assign { place, .. } | StmtKind::Mutate { place, .. } | StmtKind::MemberCall { place, .. } => {
+                is_such(&place.root)
+            }
+            _ => false,
+        };
+    });
+    writes
+}
+
+/// Whether `e` binds a local that whoever stands behind it can read, as `x.is(Some(y))` does.
+pub(super) fn binds(p: &Program, e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Is { binds: names, value, .. } => !names.is_empty() || binds(p, value),
+        // What stands inside of these is over with them.
+        ExprKind::If { .. } | ExprKind::Match { .. } | ExprKind::Block(_) | ExprKind::Lambda(_) => false,
+        ExprKind::Binary(BinOp::Implies, ..) => false,
+        _ => {
+            let mut found = false;
+            inside(p, e, &mut |x| found |= binds(p, x));
+            found
+        }
+    }
+}
+
+/// What `d` names. `None` where it does more than look, whatever that is.
+fn leans_on(p: &Program, d: DeclRef, states: bool) -> Option<BTreeSet<DeclRef>> {
     if let DeclRef::Fn(f) = d {
         let f = p.func(f);
         let is_plain = f.generics.is_empty() && f.access.is_empty() && f.memo.is_none() && !f.result_own;
@@ -262,11 +333,11 @@ fn leans_on(p: &Program, d: DeclRef) -> Option<BTreeSet<DeclRef>> {
     let types = types_of(p, d);
     let mut claims = Vec::new();
     types.iter().for_each(|t| claims_in(t, &mut claims));
-    let mut is_closed = !types.into_iter().any(takes_a_function);
-    let mut look = |e: &Expr| is_closed &= stays_inside(e);
+    let mut only_looks = !types.into_iter().any(takes_a_function);
+    let mut look = |e: &Expr| only_looks &= stays_inside(e, states);
     exprs_of(p, d).into_iter().for_each(|e| walk_expr(p, e, &mut look));
     claims.into_iter().for_each(|c| walk_expr(p, &p.claim(c).expr, &mut look));
-    if !is_closed {
+    if !only_looks || exprs_of(p, d).into_iter().any(|e| writes_states(p, e)) {
         return None;
     }
     // A row of `@cases` is a check of its own.
@@ -279,8 +350,9 @@ fn takes_a_function(t: &Ty) -> bool {
     matches!(t, Ty::Func(..)) || t.inside().into_iter().any(takes_a_function)
 }
 
-/// Whether `e`, but for its parts and what it names, is worked out from the locals alone and leaves nothing behind.
-fn stays_inside(e: &Expr) -> bool {
+/// Whether `e`, but for its parts and what it names, is worked out from the locals alone, or from `states` too, and leaves
+/// nothing behind.
+fn stays_inside(e: &Expr, states: bool) -> bool {
     match &e.kind {
         ExprKind::Call { callee, .. } => match callee {
             Callee::Fn(_) | Callee::Record(_) | Callee::Variant(..) | Callee::Word(_) | Callee::OnType(..) => true,
@@ -324,8 +396,8 @@ fn stays_inside(e: &Expr) -> bool {
         | ExprKind::Match { .. }
         | ExprKind::Block(_)
         | ExprKind::Old(_) => true,
-        ExprKind::State(_)
-        | ExprKind::EffectRead(_)
+        ExprKind::State(_) => states,
+        ExprKind::EffectRead(_)
         | ExprKind::Emit { .. }
         | ExprKind::Start { .. }
         | ExprKind::All { .. }
@@ -378,12 +450,14 @@ fn picks[T](xs: List[T]) -> Int = xs.size;
     }
 
     #[test]
-    fn only_a_function_of_its_arguments_is_closed() {
+    fn only_a_function_of_its_arguments_is_closed_and_one_that_reads_states_only_looks() {
         let p = program();
-        let closed = closed(&p.prog);
         let names = ["total", "within", "near", "far", "worst", "reads", "reads_too", "asks", "picks"];
-        let found: Vec<&str> = names.into_iter().filter(|n| closed[named(&p.prog, n).index()]).collect();
-        assert_eq!(found, ["total", "within", "near", "far", "worst"]);
+        let found = |which: Vec<bool>| -> Vec<&str> {
+            names.into_iter().filter(|n| which[named(&p.prog, n).index()]).collect()
+        };
+        assert_eq!(found(closed(&p.prog)), ["total", "within", "near", "far", "worst"]);
+        assert_eq!(found(quiet(&p.prog)), ["total", "within", "near", "far", "worst", "reads", "reads_too"]);
     }
 
     fn call(it: &mut Interp<'_>, f: FnId, args: &[Value]) -> Halted<Value> {

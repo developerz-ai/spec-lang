@@ -44,9 +44,19 @@ pub(super) struct Constants {
     making: Option<Making>,
     /// The steps that reading them for the first time has taken.
     pub(super) paid: u64,
+    /// In the order in which they were read for the first time, but for those that this one began with.
+    news: Vec<ConstId>,
     /// Those that were read while so many calls listen ([`super::recall`]).
     pub(super) heard: Vec<ConstId>,
     pub(super) listens: u32,
+}
+
+/// How far a run has read constants.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Read {
+    news: usize,
+    paid: u64,
+    heard: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -62,7 +72,22 @@ struct Making {
 impl Constants {
     pub(super) fn none_of(all: usize, shared: Shared) -> Constants {
         let made = Rc::new(RefCell::new(vec![None; all]));
-        Constants { made, read: vec![false; all], shared, making: None, paid: 0, heard: Vec::new(), listens: 0 }
+        Constants {
+            made,
+            read: vec![false; all],
+            shared,
+            making: None,
+            paid: 0,
+            news: Vec::new(),
+            heard: Vec::new(),
+            listens: 0,
+        }
+    }
+
+    fn is_new(&mut self, c: ConstId) {
+        if !std::mem::replace(&mut self.read[c.index()], true) {
+            self.news.push(c);
+        }
     }
 
     /// Whether one is evaluated now.
@@ -133,13 +158,13 @@ impl Interp<'_> {
             Some((new, steps, depth))
                 if !self.watch.as_ref().is_some_and(|w| w.is_told_all()) && self.spend(steps, depth) =>
             {
-                new.iter().for_each(|c| self.constants.read[c.index()] = true);
+                new.iter().for_each(|c| self.constants.is_new(*c));
                 self.constants.value(c)
             }
             _ => None,
         };
         let value = value.map_or_else(|| self.make(c), Ok)?;
-        self.constants.read[c.index()] = true;
+        self.constants.is_new(c);
         let took = before - self.steps_left();
         match &mut self.constants.making {
             Some(making) => making.theirs += took,
@@ -163,6 +188,24 @@ impl Interp<'_> {
             self.constants.made.borrow_mut()[c.index()] = Some(constant);
         }
         Ok(value)
+    }
+
+    /// Whether `c` has been read, and nobody asks who reads it.
+    pub(super) fn is_read(&self, c: ConstId) -> bool {
+        self.constants.read[c.index()] && self.constants.listens == 0 && !self.constants.is_making()
+    }
+
+    pub(super) fn read_so_far(&self) -> Read {
+        Read { news: self.constants.news.len(), paid: self.constants.paid, heard: self.constants.heard.len() }
+    }
+
+    /// As if nothing had been read since.
+    pub(super) fn unread(&mut self, since: &Read) {
+        for c in self.constants.news.drain(since.news..) {
+            self.constants.read[c.index()] = false;
+        }
+        self.constants.paid = since.paid;
+        self.constants.heard.truncate(since.heard);
     }
 
     /// Spend so many steps, as if they were done here, so deep; `false`, and nothing is spent, where they would not come

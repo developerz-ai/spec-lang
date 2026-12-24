@@ -6,7 +6,7 @@
 
 use super::Interp;
 use super::constants::Constant;
-use super::recall::closed;
+use super::recall::{closed, quiet};
 use crate::machine::Installed;
 use crate::value::{RangeValue, Value};
 use spec_lang_ir::{ConstId, HandlerId, PretendId, Program};
@@ -31,7 +31,14 @@ struct Known {
     begins: Option<bool>,
     start: Option<Arc<Start>>,
     constants: BTreeMap<ConstId, Arc<Again<Constant>>>,
-    closed: Option<Arc<[bool]>>,
+    lookers: Option<Lookers>,
+}
+
+/// Which functions look at nothing but their arguments, and which at states too, by [`spec_lang_ir::FnId`].
+#[derive(Clone)]
+pub(super) struct Lookers {
+    pub(super) closed: Arc<[bool]>,
+    pub(super) quiet: Arc<[bool]>,
 }
 
 struct Start {
@@ -63,9 +70,9 @@ impl Shared {
         self.known().begins = Some(begins);
     }
 
-    /// Which functions look at nothing but their arguments, by [`spec_lang_ir::FnId`].
-    pub(super) fn closed(&self, p: &Program) -> Arc<[bool]> {
-        self.known().closed.get_or_insert_with(|| closed(p).into()).clone()
+    pub(super) fn lookers(&self, p: &Program) -> Lookers {
+        let find = || Lookers { closed: closed(p).into(), quiet: quiet(p).into() };
+        self.known().lookers.get_or_insert_with(find).clone()
     }
 
     pub(super) fn constant(&self, c: ConstId) -> Option<Constant> {

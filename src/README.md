@@ -806,8 +806,9 @@ In each part the check nearest to the change comes first: the one from which the
 | in the runs of a property or a law, a call of a `fn` that looks at nothing but its arguments gets the answer of the last call with the same ones (`engine/src/interp/recall.rs`): a law asks one thing of every world of a trace, and most differ in little from the one before | the call |
 | a record, a variant or a tuple is one piece of memory, and the locals of a call stand where an earlier call had its own | two pieces for each of them, and one for each call |
 | values that share what they hold are equal (`engine/src/value.rs`) | a comparison of all of it |
+| in the runs of a property or a law, the body of a `fn` that only looks, a claim and an expression of a rule are made into closures once they were evaluated twelve times (`engine/src/interp/code/`): a local is a place, a whole number stays one, and the steps are spent many at a time | a walk of the tree, with a look at each name. Where the closures come to anything but a value or a failure of the language, all is put back and the tree says what is wrong |
 
-Measured on 2026-12-23, processor seconds of `spec-lang test pocs/<name>/src --no-cache --jobs 2`, development build, before all of it and after: sheet 26.6 and 20.5, platformer 16.6 and 10.4, chess 5.1 and 2.7. One run each on a busy machine; `src/bin/same` shows that the replies are the same.
+Measured on 2026-12-24, processor seconds of `spec-lang test pocs/<name>/src --no-cache --jobs 1`, development build, before all of it and after: sheet 26.8 and 14.4, platformer 15.9 and 6.5, chess 4.6 and 2.4. One run each on a busy machine; `src/bin/same` shows that the replies are the same.
 
 ## `spec-lang prove`
 

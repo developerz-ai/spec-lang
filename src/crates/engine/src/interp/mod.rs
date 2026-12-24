@@ -1,6 +1,7 @@
 //! The interpreter: one program, one world, and what evaluation may still spend.
 
 mod call;
+mod code;
 mod constants;
 mod effect;
 mod install;
@@ -19,6 +20,7 @@ use crate::memo::Memos;
 use crate::value::{Failure, Snapshot, Value};
 use crate::watch::{Fuel, Watch};
 use crate::world::World;
+use code::Codes;
 use constants::Constants;
 use recall::Recall;
 use shared::Shared;
@@ -72,6 +74,15 @@ pub struct Interp<'p> {
     pub(crate) runs_in_place: Rc<[OnceCell<bool>]>,
     /// The calls whose answer is known, where somebody asks for that ([`Interp::recalls`]).
     pub(crate) recall: Option<Rc<Recall>>,
+    /// The bodies that are run often, as closures, for the same calls ([`code`]).
+    codes: Option<Rc<Codes>>,
+    /// How many calls the tree is running because the closures came to trouble in them: everything in them is its own.
+    trees: u32,
+    /// The locals of the closures that run, and where those of the innermost begin.
+    slots: Vec<Value>,
+    base: usize,
+    /// What a `return` in closures gives, until the body around it takes it.
+    gave: Value,
     /// Where the records stand that flows are about.
     pub(crate) stands: Rc<[Stand]>,
     /// What the caller is called, where some state asks who they are.
@@ -111,6 +122,11 @@ impl<'p> Interp<'p> {
             operands: Vec::new(),
             runs_in_place: self.runs_in_place.clone(),
             recall: self.recall.clone(),
+            codes: self.codes.clone(),
+            trees: 0,
+            slots: Vec::new(),
+            base: 0,
+            gave: Value::Unit,
             stands: self.stands.clone(),
             caller: self.caller,
             queries: self.queries.clone(),
@@ -205,7 +221,7 @@ impl<'p> Interp<'p> {
 
     /// Evaluate an expression with locals: a law body with its parameters.
     pub fn eval_in(&mut self, env: &mut Env, e: &Expr) -> Halted<Value> {
-        self.eval(env, e)
+        self.eval_often(env, e)
     }
 
     /// The world as it is now, as the `index`-th of a trace.

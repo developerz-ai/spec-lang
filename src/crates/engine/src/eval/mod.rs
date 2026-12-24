@@ -29,7 +29,7 @@ pub use env::Env;
 pub(crate) use env::Room;
 pub(crate) use number::{decimal, exact, with_unit};
 pub use place::Key;
-pub(crate) use place::part;
+pub(crate) use place::{mutated, part, part_mut, put, within_type};
 pub use stmt::Flow;
 
 pub(crate) fn runtime(span: spec_lang_syntax::Span, msg: impl Into<String>) -> Halt {
