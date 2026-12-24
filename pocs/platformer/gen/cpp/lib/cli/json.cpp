@@ -13,7 +13,9 @@ namespace {
 // How many arrays and objects may stand one in another. It bounds the reader's recursion, so the writer keeps to it.
 constexpr int kMaxDepth = 64;
 
-struct Malformed {};
+struct Malformed {
+  Problem why = Problem::syntax;
+};
 
 class Reader {
  public:
@@ -50,7 +52,8 @@ class Reader {
   }
 
   Json value(int depth) {
-    if (depth > kMaxDepth || done()) throw Malformed{};
+    if (depth > kMaxDepth) throw Malformed{Problem::deep};
+    if (done()) throw Malformed{};
     switch (peek()) {
       case '{':
         return object(depth);
@@ -92,7 +95,7 @@ class Reader {
     for (;;) {
       space();
       std::string key = string();
-      if (j.get(key) != nullptr) throw Malformed{};
+      if (j.get(key) != nullptr) throw Malformed{Problem::twice};
       space();
       expect(':');
       space();
@@ -157,6 +160,7 @@ class Reader {
       whole = false;
     }
     Json j = Json::of(Json::Kind::Number);
+    j.is_whole = whole;
     if (!whole) return j;
     // Exact, or absent when it is past what an Int holds: a reader of the store refuses it either way.
     try {
@@ -286,11 +290,11 @@ bool is_readable(std::string_view document) {
   return true;
 }
 
-std::optional<Json> read_json(std::string_view text) {
+std::expected<Json, Problem> read_json(std::string_view text) {
   try {
     return Reader{text}.document();
-  } catch (const Malformed&) {
-    return std::nullopt;
+  } catch (const Malformed& malformed) {
+    return std::unexpected(malformed.why);
   }
 }
 

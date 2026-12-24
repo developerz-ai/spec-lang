@@ -8,6 +8,7 @@
 // A value is parsed by its base type, then checked against its declared type: outside it is a usage error.
 
 import * as rt from "../../runtime/index.ts";
+import { baseOf, wanted } from "./store/codec.ts";
 
 /** How one argument becomes a value; `undefined` means "not a <name>". */
 interface ArgType {
@@ -48,19 +49,13 @@ function typeName(t: rt.Type): string {
   if (t instanceof rt.IntType) return "Int";
   if (t instanceof rt.TextType) return "Text";
   if (t instanceof rt.BoolType) return "Bool";
-  return t.key;
-}
-
-function base(t: rt.Type): rt.Type {
-  if (t instanceof rt.AliasType) return base(t.of);
-  if (t instanceof rt.WhereType) return base(t.base);
-  return t;
+  return wanted(t);
 }
 
 /** The argument form of a declared type: parsed by its base, then checked whole. */
 function argType(t: rt.Type): ArgType {
   const name = typeName(t);
-  const b = base(t);
+  const b = baseOf(t);
   const checked = (v: unknown): unknown => (v !== undefined && t.conform(v) === undefined ? v : undefined);
   if (b instanceof rt.SumType && b.variants.every((v) => v.fields.length === 0)) {
     const byName = new Map(b.variants.map((v) => [v.name.toLowerCase(), v.name]));
@@ -74,7 +69,7 @@ function argType(t: rt.Type): ArgType {
     };
   }
   const hint = `<${name.toLowerCase()}>`;
-  if (b instanceof rt.IntType)
+  if (b instanceof rt.WholeType && !rt.isWorded(b))
     return { name, hint, parse: (text) => checked(DIGITS.test(text) ? BigInt(text) : undefined) };
   if (b instanceof rt.BoolType) {
     return { name, hint, parse: (text) => checked(text === "true" ? true : text === "false" ? false : undefined) };
@@ -85,7 +80,7 @@ function argType(t: rt.Type): ArgType {
 }
 
 function param(p: rt.ParamInfo): Param {
-  const b = base(p.type);
+  const b = baseOf(p.type);
   if (!p.hasDefault) {
     return {
       name: p.name,
@@ -126,14 +121,14 @@ export function commands<W>(app: rt.App<W>): readonly Command<W>[] {
   return out;
 }
 
-/** What `--help` prints; `own` are the commands that no rule of the program is. */
+/** What `--help` prints; `own` are the commands that no rule of the program is, each with its arguments. */
 export function helpText<W>(bin: string, commands: readonly Command<W>[], own: readonly string[] = []): string {
   return [
     `usage: ${bin} <command> [args]`,
     "",
     "commands:",
     ...commands.map((c) => ["  ", c.name, ...c.params.map((p) => ` ${p.usage}`)].join("")),
-    ...own.map((name) => `  ${name}`),
+    ...own.map((usage) => `  ${usage}`),
     "",
   ].join("\n");
 }

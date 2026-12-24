@@ -420,8 +420,9 @@ export function remark(w: World, by: bigint, id: bigint, note: rt.Option<string>
 export function orderANewRowIsOneMore(t: rt.Trace<WorldValue>): boolean {
   return t.steps.every(
     (s: rt.Step<WorldValue>) =>
-      s.after.order.size === s.before.order.size + 1n &&
-      s.before.order.keys().every((k: bigint) => rt.equal(s.after.order.at(k), s.before.order.at(k))),
+      s.event.rule.id !== "shop.Order.add" ||
+      (s.after.order.size === s.before.order.size + 1n &&
+        s.before.order.keys().every((k: bigint) => rt.equal(s.after.order.at(k), s.before.order.at(k)))),
   );
 }
 

@@ -382,6 +382,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "done",
             qualified: "raft.node.done",
+            why: None,
             params: &[
                 Param {
                     name: "turn",
@@ -398,6 +399,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "start",
             qualified: "raft.node.start",
+            why: Some(
+                "a process that starts has what was stored, and nothing else (§5.5)",
+            ),
             params: &[
                 Param {
                     name: "no",
@@ -425,6 +429,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "time_out",
             qualified: "raft.node.time_out",
+            why: Some(
+                "the clock says that no word came from a leader for too long (§5.2)",
+            ),
             params: &[],
             result: &TY_UNIT,
             triggers: &[
@@ -446,6 +453,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "beat",
             qualified: "raft.node.beat",
+            why: Some("the clock says that it is time to tell the others (§5.2)"),
             params: &[],
             result: &TY_UNIT,
             triggers: &[
@@ -467,6 +475,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "hear",
             qualified: "raft.node.hear",
+            why: Some("a line of another server"),
             params: &[
                 Param {
                     name: "line",
@@ -494,6 +503,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "ask",
             qualified: "raft.node.ask",
+            why: Some(
+                "a client asks for a value to be appended; whoever does not lead sends it on (§5.1)",
+            ),
             params: &[
                 Param {
                     name: "value",
@@ -521,6 +533,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "change",
             qualified: "raft.node.change",
+            why: Some("somebody asks for one server more, or one less (D§4.1)"),
             params: &[
                 Param {
                     name: "who",
@@ -548,6 +561,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "show",
             qualified: "raft.node.show",
+            why: Some(
+                "what this server is, for whoever looks on: its role, its term, how much is committed, and its log",
+            ),
             params: &[],
             result: &TY_UNIT,
             triggers: &[
@@ -589,6 +605,7 @@ pub static APP: App<Machine> = App {
             read: |m| Ok(crate::machine::out_text(m)?.to_data()),
         },
     ],
+    answers: None,
     world_data,
     data_world,
 };
@@ -596,6 +613,7 @@ pub static APP: App<Machine> = App {
 /// `Turn`.
 pub static TY_TURN: Ty = Ty {
     name: "Turn",
+    wanted: "Turn",
     shape: Shape::Record(&[("now", &TY_SERVER), ("says", &TY_LIST_MESSAGE)]),
     range: None,
     admits: |d| rt::data::admits::<crate::raft::server::Turn>(d, |_| true),
@@ -604,6 +622,7 @@ pub static TY_TURN: Ty = Ty {
 /// `Server`.
 pub static TY_SERVER: Ty = Ty {
     name: "Server",
+    wanted: "Server",
     shape: Shape::Record(
         &[("kept", &TY_KEPT), ("role", &TY_ROLE), ("commit", &TY_INDEX)],
     ),
@@ -614,6 +633,7 @@ pub static TY_SERVER: Ty = Ty {
 /// `Kept`.
 pub static TY_KEPT: Ty = Ty {
     name: "Kept",
+    wanted: "Kept",
     shape: Shape::Record(
         &[("term", &TY_TERM), ("vote", &TY_OPTION_SERVER_NO), ("log", &TY_LIST_ENTRY)],
     ),
@@ -624,6 +644,7 @@ pub static TY_KEPT: Ty = Ty {
 /// `Term`.
 pub static TY_TERM: Ty = Ty {
     name: "Term",
+    wanted: "Int where self >= 0",
     shape: Shape::Int,
     range: None,
     admits: |d| rt::data::admits::<Int>(d, |v| crate::conform::term(v).unwrap_or(false)),
@@ -632,6 +653,7 @@ pub static TY_TERM: Ty = Ty {
 /// `Option[ServerNo]`.
 pub static TY_OPTION_SERVER_NO: Ty = Ty {
     name: "Option[ServerNo]",
+    wanted: "Option[1..=5]",
     shape: Shape::Option(&TY_SERVER_NO),
     range: None,
     admits: |d| rt::data::admits::<
@@ -642,6 +664,7 @@ pub static TY_OPTION_SERVER_NO: Ty = Ty {
 /// `ServerNo`.
 pub static TY_SERVER_NO: Ty = Ty {
     name: "ServerNo",
+    wanted: "1..=5",
     shape: Shape::Int,
     range: Some((1, 5)),
     admits: |d| rt::data::admits::<
@@ -652,6 +675,7 @@ pub static TY_SERVER_NO: Ty = Ty {
 /// `List[Entry]`.
 pub static TY_LIST_ENTRY: Ty = Ty {
     name: "List[Entry]",
+    wanted: "List[Entry]",
     shape: Shape::List(&TY_ENTRY),
     range: None,
     admits: |d| rt::data::admits::<Vec<crate::raft::model::Entry>>(d, |_| true),
@@ -660,6 +684,7 @@ pub static TY_LIST_ENTRY: Ty = Ty {
 /// `Entry`.
 pub static TY_ENTRY: Ty = Ty {
     name: "Entry",
+    wanted: "Entry",
     shape: Shape::Record(&[("term", &TY_TERM), ("what", &TY_WHAT)]),
     range: None,
     admits: |d| rt::data::admits::<crate::raft::model::Entry>(d, |_| true),
@@ -668,6 +693,7 @@ pub static TY_ENTRY: Ty = Ty {
 /// `What`.
 pub static TY_WHAT: Ty = Ty {
     name: "What",
+    wanted: "What",
     shape: Shape::Sum(
         &[("Put", &[("value", &TY_VALUE)]), ("Cluster", &[("of", &TY_MEMBERS)])],
     ),
@@ -678,6 +704,7 @@ pub static TY_WHAT: Ty = Ty {
 /// `Value`.
 pub static TY_VALUE: Ty = Ty {
     name: "Value",
+    wanted: "0..=9",
     shape: Shape::Int,
     range: Some((0, 9)),
     admits: |d| rt::data::admits::<Int>(d, |v| crate::conform::value(v).unwrap_or(false)),
@@ -686,6 +713,7 @@ pub static TY_VALUE: Ty = Ty {
 /// `Members`.
 pub static TY_MEMBERS: Ty = Ty {
     name: "Members",
+    wanted: "Set[1..=5] where self.size > 0",
     shape: Shape::Set(&TY_SERVER_NO),
     range: None,
     admits: |d| rt::data::admits::<
@@ -696,6 +724,7 @@ pub static TY_MEMBERS: Ty = Ty {
 /// `Role`.
 pub static TY_ROLE: Ty = Ty {
     name: "Role",
+    wanted: "Role",
     shape: Shape::Sum(
         &[
             ("Follower", &[]),
@@ -713,6 +742,7 @@ pub static TY_ROLE: Ty = Ty {
 /// `Set[ServerNo]`.
 pub static TY_SET_SERVER_NO: Ty = Ty {
     name: "Set[ServerNo]",
+    wanted: "Set[1..=5]",
     shape: Shape::Set(&TY_SERVER_NO),
     range: None,
     admits: |d| rt::data::admits::<
@@ -723,6 +753,7 @@ pub static TY_SET_SERVER_NO: Ty = Ty {
 /// `Map[ServerNo, Index]`.
 pub static TY_MAP_SERVER_NO_INDEX: Ty = Ty {
     name: "Map[ServerNo, Index]",
+    wanted: "Map[1..=5, Int where self >= 0]",
     shape: Shape::Map(&TY_SERVER_NO, &TY_INDEX),
     range: None,
     admits: |d| rt::data::admits::<
@@ -733,6 +764,7 @@ pub static TY_MAP_SERVER_NO_INDEX: Ty = Ty {
 /// `Index`.
 pub static TY_INDEX: Ty = Ty {
     name: "Index",
+    wanted: "Int where self >= 0",
     shape: Shape::Int,
     range: None,
     admits: |d| rt::data::admits::<Int>(d, |v| crate::conform::index(v).unwrap_or(false)),
@@ -741,6 +773,7 @@ pub static TY_INDEX: Ty = Ty {
 /// `List[Message]`.
 pub static TY_LIST_MESSAGE: Ty = Ty {
     name: "List[Message]",
+    wanted: "List[Message]",
     shape: Shape::List(&TY_MESSAGE),
     range: None,
     admits: |d| rt::data::admits::<Vec<crate::raft::model::Message>>(d, |_| true),
@@ -749,6 +782,7 @@ pub static TY_LIST_MESSAGE: Ty = Ty {
 /// `Message`.
 pub static TY_MESSAGE: Ty = Ty {
     name: "Message",
+    wanted: "Message",
     shape: Shape::Record(
         &[
             ("from", &TY_SERVER_NO),
@@ -764,6 +798,7 @@ pub static TY_MESSAGE: Ty = Ty {
 /// `Says`.
 pub static TY_SAYS: Ty = Ty {
     name: "Says",
+    wanted: "Says",
     shape: Shape::Sum(
         &[
             ("AskVote", &[("last", &TY_PLACE)]),
@@ -786,6 +821,7 @@ pub static TY_SAYS: Ty = Ty {
 /// `Place`.
 pub static TY_PLACE: Ty = Ty {
     name: "Place",
+    wanted: "Place",
     shape: Shape::Record(&[("term", &TY_TERM), ("index", &TY_INDEX)]),
     range: None,
     admits: |d| rt::data::admits::<crate::raft::model::Place>(d, |_| true),
@@ -794,6 +830,7 @@ pub static TY_PLACE: Ty = Ty {
 /// `Bool`.
 pub static TY_BOOL: Ty = Ty {
     name: "Bool",
+    wanted: "Bool",
     shape: Shape::Bool,
     range: None,
     admits: |d| rt::data::admits::<bool>(d, |_| true),
@@ -802,6 +839,7 @@ pub static TY_BOOL: Ty = Ty {
 /// `Option[Index]`.
 pub static TY_OPTION_INDEX: Ty = Ty {
     name: "Option[Index]",
+    wanted: "Option[Int where self >= 0]",
     shape: Shape::Option(&TY_INDEX),
     range: None,
     admits: |d| rt::data::admits::<
@@ -812,6 +850,7 @@ pub static TY_OPTION_INDEX: Ty = Ty {
 /// `()`.
 pub static TY_UNIT: Ty = Ty {
     name: "()",
+    wanted: "()",
     shape: Shape::Unit,
     range: None,
     admits: |d| rt::data::admits::<()>(d, |_| true),
@@ -820,6 +859,7 @@ pub static TY_UNIT: Ty = Ty {
 /// `Text`.
 pub static TY_TEXT: Ty = Ty {
     name: "Text",
+    wanted: "Text",
     shape: Shape::Text,
     range: None,
     admits: |d| rt::data::admits::<String>(d, |_| true),

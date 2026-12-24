@@ -13,4 +13,5 @@ export * from "./time.ts";
 export * from "./types.ts";
 export * from "./unit.ts";
 export * from "./values.ts";
+export * from "./word.ts";
 export * from "./world.ts";

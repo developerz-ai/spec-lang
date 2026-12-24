@@ -51,6 +51,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "fly",
             qualified: "drone.log.fly",
+            why: Some(
+                "hovers at the first point, flies through the others in their order, and says ten times a second where it is",
+            ),
             params: &[
                 Param {
                     name: "points",
@@ -92,6 +95,7 @@ pub static APP: App<Machine> = App {
             read: |m| Ok(crate::machine::out_text(m)?.to_data()),
         },
     ],
+    answers: None,
     world_data,
     data_world,
 };
@@ -99,6 +103,7 @@ pub static APP: App<Machine> = App {
 /// `Text`.
 pub static TY_TEXT: Ty = Ty {
     name: "Text",
+    wanted: "Text",
     shape: Shape::Text,
     range: None,
     admits: |d| rt::data::admits::<String>(d, |_| true),
@@ -107,6 +112,7 @@ pub static TY_TEXT: Ty = Ty {
 /// `Option[Seed]`.
 pub static TY_OPTION_SEED: Ty = Ty {
     name: "Option[Seed]",
+    wanted: "Option[1..=2147483646]",
     shape: Shape::Option(&TY_SEED),
     range: None,
     admits: |d| rt::data::admits::<
@@ -117,6 +123,7 @@ pub static TY_OPTION_SEED: Ty = Ty {
 /// `Seed`.
 pub static TY_SEED: Ty = Ty {
     name: "Seed",
+    wanted: "1..=2147483646",
     shape: Shape::Int,
     range: Some((1, 2147483646)),
     admits: |d| rt::data::admits::<Int>(d, |v| crate::conform::seed(v).unwrap_or(false)),
@@ -125,6 +132,7 @@ pub static TY_SEED: Ty = Ty {
 /// `()`.
 pub static TY_UNIT: Ty = Ty {
     name: "()",
+    wanted: "()",
     shape: Shape::Unit,
     range: None,
     admits: |d| rt::data::admits::<()>(d, |_| true),

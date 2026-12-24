@@ -2,6 +2,9 @@
 #include "lib/cli/codec.hpp"
 
 #include <algorithm>
+#include <optional>
+#include <set>
+#include <utility>
 
 namespace lib::cli {
 
@@ -14,6 +17,10 @@ using rt::meta::Type;
 // The largest magnitude of a stored Int: a store constraint, not a language rule.
 const rt::Int kMaxInt{9007199254740992LL};
 
+bool is_beyond(const rt::Int& number) {
+  return number > kMaxInt || number < -kMaxInt;
+}
+
 // Whether a value of the type can be `null`, so that `Some` of it has to say that it is there.
 bool nullable(const Type& type) {
   return type.kind == Kind::Option || type.kind == Kind::Unit;
@@ -25,13 +32,14 @@ bool keyed_records(const Type& map) {
   return value.kind == Kind::Record && !value.fields.empty() && value.fields.front().type == map.args.at(0);
 }
 
-void encode_fields(std::string& out, const std::vector<rt::meta::Field>& fields, const std::vector<Data>& values) {
+void encode_fields(std::string& out, const std::vector<rt::meta::Field>& fields, const std::vector<Data>& values,
+                   Digits digits) {
   out.push_back('{');
   for (std::size_t i = 0; i < fields.size(); ++i) {
     if (i > 0) out.push_back(',');
     quote(out, fields[i].name);
     out.push_back(':');
-    encode(out, (*fields[i].type)(), values.at(i));
+    encode(out, (*fields[i].type)(), values.at(i), digits);
   }
   out.push_back('}');
 }
@@ -44,13 +52,13 @@ std::string quoted(std::string_view text) {
 
 std::string encoded(const Type& type, const Data& data) {
   std::string out;
-  encode(out, type, data);
+  encode(out, type, data, Digits::all);
   return out;
 }
 
 }  // namespace
 
-void encode(std::string& out, const Type& type, const Data& data) {
+void encode(std::string& out, const Type& type, const Data& data, Digits digits) {
   switch (type.kind) {
     case Kind::Unit:
       out += "null";
@@ -59,7 +67,7 @@ void encode(std::string& out, const Type& type, const Data& data) {
       out += data.boolean() ? "true" : "false";
       return;
     case Kind::Int:
-      if (data.integer() > kMaxInt || data.integer() < -kMaxInt) throw Full{};
+      if (digits == Digits::stored && is_beyond(data.integer())) throw Full{};
       out += rt::to_string(data.integer());
       return;
     case Kind::Text:
@@ -74,10 +82,10 @@ void encode(std::string& out, const Type& type, const Data& data) {
         out += "null";
       } else if (const Type& of = (*type.args.at(0))(); nullable(of)) {
         out += "{\"some\":";
-        encode(out, of, data.some());
+        encode(out, of, data.some(), digits);
         out.push_back('}');
       } else {
-        encode(out, of, data.some());
+        encode(out, of, data.some(), digits);
       }
       return;
     case Kind::List:
@@ -87,7 +95,7 @@ void encode(std::string& out, const Type& type, const Data& data) {
       const auto& items = data.items();
       for (std::size_t i = 0; i < items.size(); ++i) {
         if (i > 0) out.push_back(',');
-        encode(out, (*type.args.at(type.kind == Kind::Tuple ? i : 0))(), items[i]);
+        encode(out, (*type.args.at(type.kind == Kind::Tuple ? i : 0))(), items[i], digits);
       }
       out.push_back(']');
       return;
@@ -103,12 +111,12 @@ void encode(std::string& out, const Type& type, const Data& data) {
       for (std::size_t i = 0; i < entries.size(); ++i) {
         if (i > 0) out.push_back(',');
         if (keyed) {
-          encode(out, value, entries[i].second);
+          encode(out, value, entries[i].second, digits);
         } else {
           out.push_back('[');
-          encode(out, key, entries[i].first);
+          encode(out, key, entries[i].first, digits);
           out.push_back(',');
-          encode(out, value, entries[i].second);
+          encode(out, value, entries[i].second, digits);
           out.push_back(']');
         }
       }
@@ -116,7 +124,7 @@ void encode(std::string& out, const Type& type, const Data& data) {
       return;
     }
     case Kind::Record:
-      encode_fields(out, type.fields, data.values());
+      encode_fields(out, type.fields, data.values(), digits);
       return;
     case Kind::Sum: {
       const auto& variant = type.variants.at(data.variant());
@@ -126,7 +134,7 @@ void encode(std::string& out, const Type& type, const Data& data) {
         out.push_back('{');
         quote(out, variant.name);
         out.push_back(':');
-        encode_fields(out, variant.fields, data.values());
+        encode_fields(out, variant.fields, data.values(), digits);
         out.push_back('}');
       }
       return;
@@ -138,129 +146,186 @@ void encode(std::string& out, const Type& type, const Data& data) {
 
 namespace {
 
-Data decode_shape(const Type& type, const Json& json);
+// Where the reader stands in what it reads: a chain to its root, on the stack.
+struct Place {
+  const Place* in = nullptr;
+  std::string_view name = {};
+  std::optional<std::size_t> index = {};
 
-// A string with a whole number as it is written: no `+`, no zero before it, no `-0`.
-rt::Int whole(const Json& json) {
-  if (json.kind != Json::Kind::String) throw Unfit{};
-  const auto number = read_json(json.string);
-  if (!number || !number->integer || rt::to_string(*number->integer) != json.string) throw Unfit{};
-  return *number->integer;
-}
-
-std::vector<Data> decode_fields(const std::vector<rt::meta::Field>& fields, const Json& json) {
-  if (json.kind != Json::Kind::Object || json.entries.size() != fields.size()) throw Unfit{};
-  std::vector<Data> values;
-  for (const auto& f : fields) {
-    const Json* item = json.get(f.name);
-    if (item == nullptr) throw Unfit{};
-    values.push_back(decode_shape((*f.type)(), *item));
+  std::string text() const {
+    const std::string before = in == nullptr ? std::string{} : in->text();
+    if (index) return before + "[" + std::to_string(*index) + "]";
+    return before.empty() || name.empty() ? before + std::string{name} : before + "." + std::string{name};
   }
-  return values;
+};
+
+[[noreturn]] void refuse(const Place& at, std::string why) {
+  throw Unfit{at.text(), std::move(why)};
 }
 
-Data decode_map(const Type& type, const Json& json) {
-  const Type& key = (*type.args.at(0))();
-  const Type& value = (*type.args.at(1))();
-  const bool records = keyed_records(type);
-  std::vector<std::pair<Data, Data>> entries;
-  std::vector<std::string> keys;
-  for (const Json& item : json.items) {
-    if (item.kind == Json::Kind::Object && records) {
-      Data v = decode_shape(value, item);
-      Data k = v.values().at(0);
-      entries.emplace_back(std::move(k), std::move(v));
-    } else if (item.kind == Json::Kind::Array && item.items.size() == 2) {
-      entries.emplace_back(decode_shape(key, item.items[0]), decode_shape(value, item.items[1]));
-    } else {
-      throw Unfit{};
-    }
-    keys.push_back(encoded(key, entries.back().first));
-  }
-  std::ranges::sort(keys);
-  if (std::ranges::adjacent_find(keys) != keys.end()) throw Unfit{};
-  return Data::entries(std::move(entries));
+[[noreturn]] void other(const Type& type, const Place& at) {
+  refuse(at, "expected " + type.wanted);
 }
 
-Data decode_shape(const Type& type, const Json& json) {
-  const bool array = json.kind == Json::Kind::Array;
-  switch (type.kind) {
-    case Kind::Unit:
-      if (json.kind != Json::Kind::Null) throw Unfit{};
-      return Data{rt::unit};
-    case Kind::Bool:
-      if (json.kind != Json::Kind::Bool) throw Unfit{};
-      return Data{json.boolean};
-    case Kind::Int:
-      if (json.kind != Json::Kind::Number || !json.integer) throw Unfit{};
-      if (*json.integer > kMaxInt || *json.integer < -kMaxInt) throw Unfit{};
-      return Data{*json.integer};
-    case Kind::Text:
-      if (json.kind != Json::Kind::String) throw Unfit{};
-      if (type.read == nullptr) return Data{json.string};
-      if (auto value = type.read(json.string)) return *std::move(value);
-      throw Unfit{};
-    case Kind::Time:
-      return Data{whole(json)};
-    case Kind::Option: {
-      if (json.kind == Json::Kind::Null) return Data::none();
-      const Type& of = (*type.args.at(0))();
-      if (!nullable(of)) return Data::some(decode_shape(of, json));
-      const Json* some = json.entries.size() == 1 ? json.get("some") : nullptr;
-      if (some == nullptr) throw Unfit{};
-      return Data::some(decode_shape(of, *some));
-    }
-    case Kind::List:
-    case Kind::Set: {
-      if (!array) throw Unfit{};
-      const Type& of = (*type.args.at(0))();
-      std::vector<Data> items;
-      std::vector<std::string> seen;
-      for (const Json& item : json.items) {
-        items.push_back(decode_shape(of, item));
-        if (type.kind == Kind::Set) seen.push_back(encoded(of, items.back()));
-      }
-      std::ranges::sort(seen);
-      if (std::ranges::adjacent_find(seen) != seen.end()) throw Unfit{};
-      return Data::items(std::move(items));
-    }
-    case Kind::Tuple: {
-      if (!array || json.items.size() != type.args.size()) throw Unfit{};
-      std::vector<Data> items;
-      for (std::size_t i = 0; i < json.items.size(); ++i)
-        items.push_back(decode_shape((*type.args[i])(), json.items[i]));
-      return Data::items(std::move(items));
-    }
-    case Kind::Map:
-      if (!array) throw Unfit{};
-      return decode_map(type, json);
-    case Kind::Record:
-      return Data::fields(0, decode_fields(type.fields, json));
-    case Kind::Sum: {
-      const auto variant = [&](std::string_view name) {
-        const auto found = std::ranges::find_if(type.variants, [&](const auto& v) { return v.name == name; });
-        if (found == type.variants.end()) throw Unfit{};
-        return static_cast<std::size_t>(found - type.variants.begin());
-      };
-      if (json.kind == Json::Kind::String) {
-        const std::size_t at = variant(json.string);
-        if (!type.variants[at].fields.empty()) throw Unfit{};
-        return Data::fields(at, {});
-      }
-      if (json.kind == Json::Kind::Object && json.entries.size() == 1) {
-        const std::size_t at = variant(json.entries.front().key);
-        if (type.variants[at].fields.empty()) throw Unfit{};
-        return Data::fields(at, decode_fields(type.variants[at].fields, json.entries.front().value));
-      }
-      throw Unfit{};
-    }
-    case Kind::Opaque:
-      throw Unfit{};
-  }
-  throw Unfit{};
+const Json& expect(Json::Kind kind, const Type& type, const Json& json, const Place& at) {
+  if (json.kind != kind) other(type, at);
+  return json;
 }
+
+// Whether two of these values are the same.
+bool has_two(std::vector<std::string> written) {
+  std::ranges::sort(written);
+  return std::ranges::adjacent_find(written) != written.end();
+}
+
+class Reader {
+ public:
+  // `asked`: from somebody who asks, and may leave out an Option. A store has every field.
+  explicit Reader(bool asked) : asked_(asked) {}
+
+  Data value(const Type& type, const Json& json, const Place& at) const {
+    Data value = shape(type, json, at);
+    // Whoever asks is told of the innermost value that is wrong; a store is right or it is not.
+    const bool is_checked = asked_ || at.in == nullptr || type.kind == Kind::Int;
+    if (is_checked && type.conforms && !type.conforms(value)) other(type, at);
+    return value;
+  }
+
+ private:
+  Data shape(const Type& type, const Json& json, const Place& at) const {
+    switch (type.kind) {
+      case Kind::Unit:
+        expect(Json::Kind::Null, type, json, at);
+        return Data{rt::unit};
+      case Kind::Bool:
+        return Data{expect(Json::Kind::Bool, type, json, at).boolean};
+      case Kind::Int:
+        if (!expect(Json::Kind::Number, type, json, at).is_whole) other(type, at);
+        if (!json.integer || is_beyond(*json.integer)) refuse(at, "an integer beyond 2^53");
+        return Data{*json.integer};
+      case Kind::Text: {
+        const std::string& text = expect(Json::Kind::String, type, json, at).string;
+        if (type.read == nullptr) return Data{text};
+        if (auto value = type.read(text)) return *std::move(value);
+        other(type, at);
+      }
+      case Kind::Time:
+        return Data{whole(type, json, at)};
+      case Kind::Option: {
+        if (json.kind == Json::Kind::Null) return Data::none();
+        const Type& of = (*type.args.at(0))();
+        if (!nullable(of)) return Data::some(value(of, json, at));
+        const Json* some = json.entries.size() == 1 ? json.get("some") : nullptr;
+        if (some == nullptr) other(type, at);
+        return Data::some(value(of, *some, at));
+      }
+      case Kind::List:
+      case Kind::Set:
+        return items(type, expect(Json::Kind::Array, type, json, at), at);
+      case Kind::Tuple: {
+        if (expect(Json::Kind::Array, type, json, at).items.size() != type.args.size()) other(type, at);
+        std::vector<Data> all;
+        for (std::size_t i = 0; i < json.items.size(); ++i) {
+          all.push_back(value((*type.args[i])(), json.items[i], {.in = &at, .index = i}));
+        }
+        return Data::items(std::move(all));
+      }
+      case Kind::Map:
+        return entries(type, expect(Json::Kind::Array, type, json, at), at);
+      case Kind::Record:
+        return Data::fields(0, fields(type.fields, expect(Json::Kind::Object, type, json, at), at));
+      case Kind::Sum:
+        return variant(type, json, at);
+      case Kind::Opaque:
+        break;
+    }
+    refuse(at, "a journal");
+  }
+
+  // A string with a whole number as it is written: no `+`, no zero before it, no `-0`.
+  static rt::Int whole(const Type& type, const Json& json, const Place& at) {
+    const auto number = read_json(expect(Json::Kind::String, type, json, at).string);
+    if (!number || !number->integer || rt::to_string(*number->integer) != json.string) other(type, at);
+    return *number->integer;
+  }
+
+  Data items(const Type& type, const Json& json, const Place& at) const {
+    const Type& of = (*type.args.at(0))();
+    std::vector<Data> all;
+    std::vector<std::string> seen;
+    for (std::size_t i = 0; i < json.items.size(); ++i) {
+      all.push_back(value(of, json.items[i], {.in = &at, .index = i}));
+      if (type.kind == Kind::Set) seen.push_back(encoded(of, all.back()));
+    }
+    if (has_two(std::move(seen))) refuse(at, "an element twice");
+    return Data::items(std::move(all));
+  }
+
+  Data entries(const Type& type, const Json& json, const Place& at) const {
+    const Type& key = (*type.args.at(0))();
+    std::vector<std::pair<Data, Data>> all;
+    std::set<std::string> keys;
+    for (std::size_t i = 0; i < json.items.size(); ++i) {
+      const Place here{.in = &at, .index = i};
+      all.push_back(entry(type, json.items[i], here));
+      if (!keys.insert(encoded(key, all.back().first)).second) refuse(here, "a key twice");
+    }
+    return Data::entries(std::move(all));
+  }
+
+  std::pair<Data, Data> entry(const Type& map, const Json& json, const Place& at) const {
+    const Type& of = (*map.args.at(1))();
+    if (json.kind == Json::Kind::Object && keyed_records(map)) {
+      Data record = value(of, json, at);
+      Data key = record.values().at(0);
+      return {std::move(key), std::move(record)};
+    }
+    if (json.kind != Json::Kind::Array || json.items.size() != 2) refuse(at, "not an entry");
+    Data key = value((*map.args.at(0))(), json.items[0], {.in = &at, .index = 0});
+    return {std::move(key), value(of, json.items[1], {.in = &at, .index = 1})};
+  }
+
+  std::vector<Data> fields(const std::vector<rt::meta::Field>& fields, const Json& json, const Place& at) const {
+    for (const auto& [name, item] : json.entries) {
+      const bool is_known = std::ranges::find(fields, name, &rt::meta::Field::name) != fields.end();
+      if (!is_known) refuse({.in = &at, .name = name}, "no field of this record");
+    }
+    std::vector<Data> all;
+    for (const auto& field : fields) {
+      const Type& type = (*field.type)();
+      const Place here{.in = &at, .name = field.name};
+      if (const Json* item = json.get(field.name)) {
+        all.push_back(value(type, *item, here));
+      } else if (asked_ && type.kind == Kind::Option) {
+        all.push_back(Data::none());
+      } else {
+        refuse(here, missing(type));
+      }
+    }
+    return all;
+  }
+
+  Data variant(const Type& type, const Json& json, const Place& at) const {
+    const bool has_fields = json.kind == Json::Kind::Object && json.entries.size() == 1;
+    if (!has_fields) expect(Json::Kind::String, type, json, at);
+    const std::string& name = has_fields ? json.entries.front().key : json.string;
+    const auto found = std::ranges::find(type.variants, name, &rt::meta::Variant::name);
+    if (found == type.variants.end() || found->fields.empty() == has_fields) other(type, at);
+    const auto number = static_cast<std::size_t>(found - type.variants.begin());
+    if (!has_fields) return Data::fields(number, {});
+    const Place here{.in = &at, .name = name};
+    const Json& inner = expect(Json::Kind::Object, type, json.entries.front().value, at);
+    return Data::fields(number, fields(found->fields, inner, here));
+  }
+
+  bool asked_;
+};
 
 }  // namespace
+
+std::string missing(const Type& type) {
+  return "missing: " + type.wanted;
+}
 
 void quote(std::string& out, std::string_view text) {
   static const char* const hex = "0123456789abcdef";
@@ -282,9 +347,11 @@ void quote(std::string& out, std::string_view text) {
 }
 
 Data decode(const Type& type, const Json& json) {
-  Data value = decode_shape(type, json);
-  if (type.conforms && !type.conforms(value)) throw Unfit{};
-  return value;
+  return Reader{false}.value(type, json, {});
+}
+
+Data decode_asked(const Type& type, const Json& json, std::string_view name) {
+  return Reader{true}.value(type, json, {.name = name});
 }
 
 std::vector<std::size_t> layout(const std::vector<rt::meta::State>& states) {

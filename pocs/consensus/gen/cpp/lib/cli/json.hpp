@@ -4,6 +4,7 @@
 #ifndef LIB_CLI_JSON_HPP
 #define LIB_CLI_JSON_HPP
 
+#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -18,7 +19,9 @@ struct JsonEntry;
 struct Json {
   enum class Kind { Null, Bool, Number, String, Array, Object } kind = Kind::Null;
   bool boolean = false;
-  // Set when the number is an integer literal that the runtime's Int holds.
+  // The number has no fraction and no exponent.
+  bool is_whole = false;
+  // Set when it is whole and the runtime's Int holds it.
   std::optional<rt::Int> integer = {};
   std::string string = {};
   // Lists of what holds a Json again: no default is written, since not every compiler makes one of an open type.
@@ -35,8 +38,11 @@ struct JsonEntry {
   Json value;
 };
 
-// The document, or nothing when the text is not one JSON value. The text must be valid UTF-8.
-std::optional<Json> read_json(std::string_view text);
+// Why a text is no document: it is not JSON, an object in it has a key twice, or it is nested deeper than the reader goes.
+enum class Problem { syntax, twice, deep };
+
+// The document. The text must be valid UTF-8.
+std::expected<Json, Problem> read_json(std::string_view text);
 // Whether the reader comes to the end of a document: false when it is nested too deep.
 bool is_readable(std::string_view document);
 

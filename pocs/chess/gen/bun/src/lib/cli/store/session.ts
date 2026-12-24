@@ -51,8 +51,8 @@ export function load<W extends rt.Machine, V>(
   return { ok: true, value: bytes };
 }
 
-/** Replaces the store by the world as it is now, unless it holds that already: `old` is what was read. */
-export function save<W>(form: Form<W>, w: W, path: string, old: Uint8Array | undefined): Session<undefined> {
+/** Replaces the store by the world as it is now, unless it holds that already: `old` is what was read. What it holds. */
+export function save<W>(form: Form<W>, w: W, path: string, old: Uint8Array | undefined): Session<Uint8Array> {
   let text: string;
   try {
     text = form.encode(w);
@@ -62,10 +62,8 @@ export function save<W>(form: Form<W>, w: W, path: string, old: Uint8Array | und
   }
   const bytes = Buffer.from(text, "utf8");
   // Byte-identical: the commit is already on disk, so the replace is skipped.
-  if (old !== undefined && bytes.equals(old)) return { ok: true, value: undefined };
-  return replaceAtomically(path, bytes, process.pid)
-    ? { ok: true, value: undefined }
-    : { ok: false, error: "unwritable" };
+  if (old !== undefined && bytes.equals(old)) return { ok: true, value: bytes };
+  return replaceAtomically(path, bytes, process.pid) ? { ok: true, value: bytes } : { ok: false, error: "unwritable" };
 }
 
 /**

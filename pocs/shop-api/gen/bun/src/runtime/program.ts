@@ -8,7 +8,8 @@ import type { Handler, Machine, Note, ParamInfo, RuleInfo, Trace } from "./world
 
 /** A state, with how to set it on a live world. */
 export interface StateInfo<W> extends Field {
-  /** It holds the owned values of a type: a part of the world, and nothing that a check says or draws from. */
+  /** The owned values of a type, or the registers of a device: a part of the world, and nothing that a check says or
+   * draws from. */
   readonly ledger?: true;
   readonly set: (w: W, v: unknown) => void;
 }

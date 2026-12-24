@@ -21,6 +21,8 @@ export interface FnInfo<W> {
   readonly why: string | undefined;
   readonly params: readonly ParamInfo[];
   readonly result: Type;
+  /** How somebody outside asks it. */
+  readonly triggers?: readonly Note[];
   readonly call: (w: W, args: readonly unknown[]) => unknown;
 }
 
@@ -117,6 +119,35 @@ export interface App<W> {
   readonly rules: readonly RuleInfo<W>[];
   /** The states it stores between its runs, in declared order: each by its name in the program, and its key in a store. */
   readonly stored: readonly { readonly state: string; readonly key: string }[];
+  /** For a library that answers whoever asks from outside. */
+  readonly answers?: Answers;
+}
+
+/** What somebody outside can be told of an app. Each schema is a JSON Schema, written, of what a store writes. */
+export interface Answers {
+  /** The errors that a call can end with and that say more than their name, by that. */
+  readonly errors: Readonly<Record<string, ErrorInfo>>;
+  /** What the app names, by its id. */
+  readonly calls: Readonly<Record<string, Asked>>;
+  /** One object of those that others refer to, `#/components/schemas/Order`. */
+  readonly schemas: string;
+}
+
+export interface ErrorInfo {
+  /** The constant `status` of the kind that declares it. */
+  readonly status?: number;
+  /** What `fail` gives it, in order, and the schema of an object with that. */
+  readonly data: readonly { readonly name: string; readonly type: Type }[];
+  readonly schema: string;
+}
+
+/** A rule or a `fn` for whoever may call it. */
+export interface Asked {
+  /** The names of the errors that a call can end with. */
+  readonly fails: readonly string[];
+  /** The schemas of its parameters and of what it gives. */
+  readonly params: readonly string[];
+  readonly result: string;
 }
 
 /** Whether a stored world meets the laws that bind one, each on a trace of no steps. */

@@ -714,6 +714,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "settle",
             qualified: "sheet.book.settle",
+            why: Some(
+                "works out the changed cells and everything that reads them, however far, each after all it reads; what is left then goes in a circle, and what only reads a circle comes after it",
+            ),
             params: &[
                 Param {
                     name: "changed",
@@ -730,6 +733,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "go",
             qualified: "sheet.book.go",
+            why: Some(
+                "the one place where a cell changes. A step says what it finds, so one made for another sheet is refused. A formula is found by each block it reads, one cell or many: a block is kept whole, with its empty cells, because one of those may be filled later",
+            ),
             params: &[
                 Param {
                     name: "move",
@@ -752,6 +758,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "put",
             qualified: "sheet.book.put",
+            why: Some("one cell is typed into; typing nothing empties it"),
             params: &[
                 Param {
                     name: "at",
@@ -779,6 +786,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "open",
             qualified: "sheet.book.open",
+            why: Some(
+                "everything goes and a table comes, from A1 on, in one step: a file is opened",
+            ),
             params: &[
                 Param {
                     name: "rows",
@@ -801,6 +811,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "insert",
             qualified: "sheet.book.insert",
+            why: Some(
+                "an empty line comes before this one, and formulas go on reading the cells they read",
+            ),
             params: &[
                 Param {
                     name: "line",
@@ -823,6 +836,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "delete",
             qualified: "sheet.book.delete",
+            why: Some(
+                "a line goes with what is in it; a formula that read a cell of it says so",
+            ),
             params: &[
                 Param {
                     name: "line",
@@ -845,6 +861,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "undo",
             qualified: "sheet.book.undo",
+            why: Some(
+                "the last edit is taken back; what it changed is worked out like any other edit",
+            ),
             params: &[],
             result: &TY_UNIT,
             triggers: &[],
@@ -861,6 +880,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "redo",
             qualified: "sheet.book.redo",
+            why: Some("the last edit that was taken back is done again"),
             params: &[],
             result: &TY_UNIT,
             triggers: &[],
@@ -877,6 +897,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "run",
             qualified: "sheet.command.run",
+            why: Some(
+                "a CSV file in, a word for each edit, a CSV file out: what the cells show, or with `typed` as the last word what was typed into them. A formula as a word asks what it is worth then and there, and when one is asked only the answers come out, a line each",
+            ),
             params: &[
                 Param {
                     name: "input",
@@ -946,6 +969,7 @@ pub static APP: App<Machine> = App {
             read: |m| Ok(crate::machine::out_text(m)?.to_data()),
         },
     ],
+    answers: None,
     world_data,
     data_world,
 };
@@ -953,6 +977,7 @@ pub static APP: App<Machine> = App {
 /// `Set[Cell]`.
 pub static TY_SET_CELL: Ty = Ty {
     name: "Set[Cell]",
+    wanted: "Set[Cell]",
     shape: Shape::Set(&TY_CELL),
     range: None,
     admits: |d| rt::data::admits::<BTreeSet<crate::sheet::cell::Cell>>(d, |_| true),
@@ -961,6 +986,7 @@ pub static TY_SET_CELL: Ty = Ty {
 /// `Cell`.
 pub static TY_CELL: Ty = Ty {
     name: "Cell",
+    wanted: "Cell",
     shape: Shape::Record(&[("row", &TY_ROW_NO), ("col", &TY_COL_NO)]),
     range: None,
     admits: |d| rt::data::admits::<crate::sheet::cell::Cell>(d, |_| true),
@@ -969,6 +995,7 @@ pub static TY_CELL: Ty = Ty {
 /// `RowNo`.
 pub static TY_ROW_NO: Ty = Ty {
     name: "RowNo",
+    wanted: "1..=10000",
     shape: Shape::Int,
     range: Some((1, 10000)),
     admits: |d| rt::data::admits::<
@@ -979,6 +1006,7 @@ pub static TY_ROW_NO: Ty = Ty {
 /// `ColNo`.
 pub static TY_COL_NO: Ty = Ty {
     name: "ColNo",
+    wanted: "1..=702",
     shape: Shape::Int,
     range: Some((1, 702)),
     admits: |d| rt::data::admits::<
@@ -989,6 +1017,7 @@ pub static TY_COL_NO: Ty = Ty {
 /// `()`.
 pub static TY_UNIT: Ty = Ty {
     name: "()",
+    wanted: "()",
     shape: Shape::Unit,
     range: None,
     admits: |d| rt::data::admits::<()>(d, |_| true),
@@ -997,6 +1026,7 @@ pub static TY_UNIT: Ty = Ty {
 /// `Move`.
 pub static TY_MOVE: Ty = Ty {
     name: "Move",
+    wanted: "Move",
     shape: Shape::Sum(&[("Do", &[("step", &TY_EDIT)]), ("Back", &[]), ("Again", &[])]),
     range: None,
     admits: |d| rt::data::admits::<crate::sheet::book::Move>(d, |_| true),
@@ -1005,6 +1035,7 @@ pub static TY_MOVE: Ty = Ty {
 /// `Edit`.
 pub static TY_EDIT: Ty = Ty {
     name: "Edit",
+    wanted: "Map[Cell, Change]",
     shape: Shape::Map(&TY_CELL, &TY_CHANGE),
     range: None,
     admits: |d| rt::data::admits::<
@@ -1015,6 +1046,7 @@ pub static TY_EDIT: Ty = Ty {
 /// `Change`.
 pub static TY_CHANGE: Ty = Ty {
     name: "Change",
+    wanted: "Change",
     shape: Shape::Record(&[("was", &TY_OPTION_CONTENT), ("now", &TY_OPTION_CONTENT)]),
     range: None,
     admits: |d| rt::data::admits::<crate::sheet::book::Change>(d, |_| true),
@@ -1023,6 +1055,7 @@ pub static TY_CHANGE: Ty = Ty {
 /// `Option[Content]`.
 pub static TY_OPTION_CONTENT: Ty = Ty {
     name: "Option[Content]",
+    wanted: "Option[Content]",
     shape: Shape::Option(&TY_CONTENT),
     range: None,
     admits: |d| rt::data::admits::<Opt<crate::sheet::content::Content>>(d, |_| true),
@@ -1031,6 +1064,7 @@ pub static TY_OPTION_CONTENT: Ty = Ty {
 /// `Content`.
 pub static TY_CONTENT: Ty = Ty {
     name: "Content",
+    wanted: "Content",
     shape: Shape::Sum(
         &[
             ("Figure", &[("is", &TY_LITERAL)]),
@@ -1047,6 +1081,7 @@ pub static TY_CONTENT: Ty = Ty {
 /// `Literal`.
 pub static TY_LITERAL: Ty = Ty {
     name: "Literal",
+    wanted: "Literal",
     shape: Shape::Record(
         &[
             ("digits", &TY_RANGE_MINUS999999999999999999_999999999999999999),
@@ -1060,6 +1095,7 @@ pub static TY_LITERAL: Ty = Ty {
 /// `-999999999999999999..=999999999999999999`.
 pub static TY_RANGE_MINUS999999999999999999_999999999999999999: Ty = Ty {
     name: "-999999999999999999..=999999999999999999",
+    wanted: "-999999999999999999..=999999999999999999",
     shape: Shape::Int,
     range: Some((-999999999999999999_i128, 999999999999999999_i128)),
     admits: |d| rt::data::admits::<
@@ -1076,6 +1112,7 @@ pub static TY_RANGE_MINUS999999999999999999_999999999999999999: Ty = Ty {
 /// `0..=18`.
 pub static TY_RANGE_0_18: Ty = Ty {
     name: "0..=18",
+    wanted: "0..=18",
     shape: Shape::Int,
     range: Some((0, 18)),
     admits: |d| rt::data::admits::<
@@ -1086,6 +1123,7 @@ pub static TY_RANGE_0_18: Ty = Ty {
 /// `Text`.
 pub static TY_TEXT: Ty = Ty {
     name: "Text",
+    wanted: "Text",
     shape: Shape::Text,
     range: None,
     admits: |d| rt::data::admits::<String>(d, |_| true),
@@ -1094,6 +1132,7 @@ pub static TY_TEXT: Ty = Ty {
 /// `Bool`.
 pub static TY_BOOL: Ty = Ty {
     name: "Bool",
+    wanted: "Bool",
     shape: Shape::Bool,
     range: None,
     admits: |d| rt::data::admits::<bool>(d, |_| true),
@@ -1102,6 +1141,7 @@ pub static TY_BOOL: Ty = Ty {
 /// `Expr`.
 pub static TY_EXPR: Ty = Ty {
     name: "Expr",
+    wanted: "Expr",
     shape: Shape::Sum(
         &[
             ("Amount", &[("is", &TY_UNSIGNED)]),
@@ -1125,6 +1165,7 @@ pub static TY_EXPR: Ty = Ty {
 /// `Unsigned`.
 pub static TY_UNSIGNED: Ty = Ty {
     name: "Unsigned",
+    wanted: "Literal where self.digits >= 0",
     shape: Shape::Record(
         &[
             ("digits", &TY_RANGE_MINUS999999999999999999_999999999999999999),
@@ -1140,6 +1181,7 @@ pub static TY_UNSIGNED: Ty = Ty {
 /// `Code`.
 pub static TY_CODE: Ty = Ty {
     name: "Code",
+    wanted: "DivZero | NoValue | NoRef | NoName | NoNumber | NotThere",
     shape: Shape::Sum(
         &[
             ("DivZero", &[]),
@@ -1157,6 +1199,7 @@ pub static TY_CODE: Ty = Ty {
 /// `Ref`.
 pub static TY_REF: Ty = Ty {
     name: "Ref",
+    wanted: "Ref",
     shape: Shape::Record(
         &[
             ("row", &TY_ROW_NO),
@@ -1172,6 +1215,7 @@ pub static TY_REF: Ty = Ty {
 /// `Area`.
 pub static TY_AREA: Ty = Ty {
     name: "Area",
+    wanted: "Corners where in_order(self)",
     shape: Shape::Record(&[("from", &TY_REF), ("to", &TY_REF)]),
     range: None,
     admits: |d| rt::data::admits::<
@@ -1182,6 +1226,7 @@ pub static TY_AREA: Ty = Ty {
 /// `Op`.
 pub static TY_OP: Ty = Ty {
     name: "Op",
+    wanted: "Op",
     shape: Shape::Sum(
         &[
             ("Reckon", &[("by", &TY_RECKONING)]),
@@ -1196,6 +1241,7 @@ pub static TY_OP: Ty = Ty {
 /// `Reckoning`.
 pub static TY_RECKONING: Ty = Ty {
     name: "Reckoning",
+    wanted: "Power | Times | Over | Plus | Minus",
     shape: Shape::Sum(
         &[("Power", &[]), ("Times", &[]), ("Over", &[]), ("Plus", &[]), ("Minus", &[])],
     ),
@@ -1206,6 +1252,7 @@ pub static TY_RECKONING: Ty = Ty {
 /// `Comparing`.
 pub static TY_COMPARING: Ty = Ty {
     name: "Comparing",
+    wanted: "Same | Differs | Less | AtMost | More | AtLeast",
     shape: Shape::Sum(
         &[
             ("Same", &[]),
@@ -1223,6 +1270,7 @@ pub static TY_COMPARING: Ty = Ty {
 /// `Func`.
 pub static TY_FUNC: Ty = Ty {
     name: "Func",
+    wanted: "Sum | Min | Max | Count | Average | Round | If",
     shape: Shape::Sum(
         &[
             ("Sum", &[]),
@@ -1241,6 +1289,7 @@ pub static TY_FUNC: Ty = Ty {
 /// `List[Expr]`.
 pub static TY_LIST_EXPR: Ty = Ty {
     name: "List[Expr]",
+    wanted: "List[Expr]",
     shape: Shape::List(&TY_EXPR),
     range: None,
     admits: |d| rt::data::admits::<Vec<crate::sheet::formula::Expr>>(d, |_| true),
@@ -1249,6 +1298,7 @@ pub static TY_LIST_EXPR: Ty = Ty {
 /// `Stranger`.
 pub static TY_STRANGER: Ty = Ty {
     name: "Stranger",
+    wanted: "Text where is_stranger(self)",
     shape: Shape::Text,
     range: None,
     admits: |d| rt::data::admits::<
@@ -1259,6 +1309,7 @@ pub static TY_STRANGER: Ty = Ty {
 /// `Name`.
 pub static TY_NAME: Ty = Ty {
     name: "Name",
+    wanted: "Text where is_name(self)",
     shape: Shape::Text,
     range: None,
     admits: |d| rt::data::admits::<
@@ -1269,6 +1320,7 @@ pub static TY_NAME: Ty = Ty {
 /// `List[List[Text]]`.
 pub static TY_LIST_LIST_TEXT: Ty = Ty {
     name: "List[List[Text]]",
+    wanted: "List[List[Text]]",
     shape: Shape::List(&TY_LIST_TEXT),
     range: None,
     admits: |d| rt::data::admits::<Vec<Vec<String>>>(d, |_| true),
@@ -1277,6 +1329,7 @@ pub static TY_LIST_LIST_TEXT: Ty = Ty {
 /// `List[Text]`.
 pub static TY_LIST_TEXT: Ty = Ty {
     name: "List[Text]",
+    wanted: "List[Text]",
     shape: Shape::List(&TY_TEXT),
     range: None,
     admits: |d| rt::data::admits::<Vec<String>>(d, |_| true),
@@ -1285,6 +1338,7 @@ pub static TY_LIST_TEXT: Ty = Ty {
 /// `Line`.
 pub static TY_LINE: Ty = Ty {
     name: "Line",
+    wanted: "Line",
     shape: Shape::Sum(
         &[("Row", &[("row", &TY_ROW_NO)]), ("Col", &[("col", &TY_COL_NO)])],
     ),
@@ -1295,6 +1349,7 @@ pub static TY_LINE: Ty = Ty {
 /// `Map[Cell, Content]`.
 pub static TY_MAP_CELL_CONTENT: Ty = Ty {
     name: "Map[Cell, Content]",
+    wanted: "Map[Cell, Content]",
     shape: Shape::Map(&TY_CELL, &TY_CONTENT),
     range: None,
     admits: |d| rt::data::admits::<
@@ -1305,6 +1360,7 @@ pub static TY_MAP_CELL_CONTENT: Ty = Ty {
 /// `Map[Cell, Value]`.
 pub static TY_MAP_CELL_VALUE: Ty = Ty {
     name: "Map[Cell, Value]",
+    wanted: "Map[Cell, Value]",
     shape: Shape::Map(&TY_CELL, &TY_VALUE),
     range: None,
     admits: |d| rt::data::admits::<
@@ -1315,6 +1371,7 @@ pub static TY_MAP_CELL_VALUE: Ty = Ty {
 /// `Value`.
 pub static TY_VALUE: Ty = Ty {
     name: "Value",
+    wanted: "Value",
     shape: Shape::Sum(
         &[
             ("Empty", &[]),
@@ -1331,6 +1388,7 @@ pub static TY_VALUE: Ty = Ty {
 /// `Number`.
 pub static TY_NUMBER: Ty = Ty {
     name: "Number",
+    wanted: "Number",
     shape: Shape::Record(&[("top", &TY_TOP), ("under", &TY_UNDER)]),
     range: None,
     admits: |d| rt::data::admits::<crate::sheet::number::Number>(d, |_| true),
@@ -1339,6 +1397,7 @@ pub static TY_NUMBER: Ty = Ty {
 /// `Top`.
 pub static TY_TOP: Ty = Ty {
     name: "Top",
+    wanted: "-1000000000000000000..=1000000000000000000",
     shape: Shape::Int,
     range: Some((-1000000000000000000_i128, 1000000000000000000_i128)),
     admits: |d| rt::data::admits::<Int>(d, |v| crate::conform::top(v).unwrap_or(false)),
@@ -1347,6 +1406,7 @@ pub static TY_TOP: Ty = Ty {
 /// `Under`.
 pub static TY_UNDER: Ty = Ty {
     name: "Under",
+    wanted: "1..=1000000000000000000",
     shape: Shape::Int,
     range: Some((1, 1000000000000000000_i128)),
     admits: |d| rt::data::admits::<Int>(d, |v| crate::conform::under(v).unwrap_or(false)),
@@ -1355,6 +1415,7 @@ pub static TY_UNDER: Ty = Ty {
 /// `Trouble`.
 pub static TY_TROUBLE: Ty = Ty {
     name: "Trouble",
+    wanted: "Trouble",
     shape: Shape::Sum(
         &[
             ("Known", &[("code", &TY_CODE)]),
@@ -1369,6 +1430,7 @@ pub static TY_TROUBLE: Ty = Ty {
 /// `List[Cell]`.
 pub static TY_LIST_CELL: Ty = Ty {
     name: "List[Cell]",
+    wanted: "List[Cell]",
     shape: Shape::List(&TY_CELL),
     range: None,
     admits: |d| rt::data::admits::<Vec<crate::sheet::cell::Cell>>(d, |_| true),
@@ -1377,6 +1439,7 @@ pub static TY_LIST_CELL: Ty = Ty {
 /// `Map[Block, Set[Cell]]`.
 pub static TY_MAP_BLOCK_SET_CELL: Ty = Ty {
     name: "Map[Block, Set[Cell]]",
+    wanted: "Map[Block, Set[Cell]]",
     shape: Shape::Map(&TY_BLOCK, &TY_SET_CELL),
     range: None,
     admits: |d| rt::data::admits::<
@@ -1387,6 +1450,7 @@ pub static TY_MAP_BLOCK_SET_CELL: Ty = Ty {
 /// `Block`.
 pub static TY_BLOCK: Ty = Ty {
     name: "Block",
+    wanted: "Block",
     shape: Shape::Record(
         &[
             ("top", &TY_ROW_NO),
@@ -1402,6 +1466,7 @@ pub static TY_BLOCK: Ty = Ty {
 /// `List[Edit]`.
 pub static TY_LIST_EDIT: Ty = Ty {
     name: "List[Edit]",
+    wanted: "List[Map[Cell, Change]]",
     shape: Shape::List(&TY_EDIT),
     range: None,
     admits: |d| rt::data::admits::<

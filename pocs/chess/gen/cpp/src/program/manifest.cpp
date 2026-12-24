@@ -59,6 +59,7 @@ const rt::meta::Type& type_option_claim();    // rt::Option<slg_program::chess::
 const rt::meta::Type& type_lawful() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
                                    .name = "Lawful",
+                                   .wanted = "Position where lawful(self)",
                                    .fields = {{"board", &type_board},
                                               {"turn", &type_side},
                                               {"rights", &type_set_right},
@@ -75,6 +76,7 @@ const rt::meta::Type& type_lawful() {
 const rt::meta::Type& type_board() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Map,
                                    .name = "Board",
+                                   .wanted = "Map[0..=63, Piece]",
                                    .args = {&type_square, &type_piece},
                                    .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::chess::board::Board>(data);
@@ -84,7 +86,8 @@ const rt::meta::Type& type_board() {
 }
 
 const rt::meta::Type& type_square() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .name = "Square", .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Int, .name = "Square", .wanted = "0..=63", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::chess::board::Square>(data);
     return slg_program::chess::board::valid_square(value);
   }};
@@ -92,14 +95,18 @@ const rt::meta::Type& type_square() {
 }
 
 const rt::meta::Type& type_piece() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Record, .name = "Piece", .fields = {{"side", &type_side}, {"kind", &type_kind}}};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
+                                   .name = "Piece",
+                                   .wanted = "Piece",
+                                   .fields = {{"side", &type_side}, {"kind", &type_kind}}};
   return type;
 }
 
 const rt::meta::Type& type_side() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Sum, .name = "Side", .variants = {{"White", {}}, {"Black", {}}}};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Sum,
+                                   .name = "Side",
+                                   .wanted = "White | Black",
+                                   .variants = {{"White", {}}, {"Black", {}}}};
   return type;
 }
 
@@ -107,12 +114,15 @@ const rt::meta::Type& type_kind() {
   static const rt::meta::Type type{
       .kind = rt::meta::Kind::Sum,
       .name = "Kind",
+      .wanted = "Pawn | Knight | Bishop | Rook | Queen | King",
       .variants = {{"Pawn", {}}, {"Knight", {}}, {"Bishop", {}}, {"Rook", {}}, {"Queen", {}}, {"King", {}}}};
   return type;
 }
 
 const rt::meta::Type& type_set_right() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Set, .args = {&type_right}};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Set,
+                                   .wanted = "Set[WhiteShort | WhiteLong | BlackShort | BlackLong]",
+                                   .args = {&type_right}};
   return type;
 }
 
@@ -120,13 +130,16 @@ const rt::meta::Type& type_right() {
   static const rt::meta::Type type{
       .kind = rt::meta::Kind::Sum,
       .name = "Right",
+      .wanted = "WhiteShort | WhiteLong | BlackShort | BlackLong",
       .variants = {{"WhiteShort", {}}, {"WhiteLong", {}}, {"BlackShort", {}}, {"BlackLong", {}}}};
   return type;
 }
 
 const rt::meta::Type& type_option_square() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Option, .args = {&type_square}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Option,
+                                   .wanted = "Option[0..=63]",
+                                   .args = {&type_square},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Option<slg_program::chess::board::Square>>(data);
     return (!value.has_value() || slg_program::chess::board::valid_square((*value)));
   }};
@@ -134,7 +147,8 @@ const rt::meta::Type& type_option_square() {
 }
 
 const rt::meta::Type& type_int_where2() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Int, .wanted = "Int where self >= 0", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Int>(data);
     return value >= 0_i;
   }};
@@ -142,7 +156,8 @@ const rt::meta::Type& type_int_where2() {
 }
 
 const rt::meta::Type& type_int_where3() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Int, .wanted = "Int where self >= 1", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Int>(data);
     return value >= 1_i;
   }};
@@ -150,7 +165,7 @@ const rt::meta::Type& type_int_where3() {
 }
 
 const rt::meta::Type& type_unit() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Unit};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Unit, .wanted = "()"};
   return type;
 }
 
@@ -158,6 +173,7 @@ const rt::meta::Type& type_move() {
   static const rt::meta::Type type{
       .kind = rt::meta::Kind::Record,
       .name = "Move",
+      .wanted = "Move",
       .fields = {{"from", &type_square}, {"to", &type_square}, {"promotion", &type_option_officer}},
       .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::chess::moves::Move>(data);
@@ -168,7 +184,10 @@ const rt::meta::Type& type_move() {
 
 const rt::meta::Type& type_option_officer() {
   static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Option, .args = {&type_officer}, .conforms = [](const rt::Data& data) {
+      .kind = rt::meta::Kind::Option,
+      .wanted = "Option[Pawn | Knight | Bishop | Rook | Queen | King where self != Pawn and self != King]",
+      .args = {&type_officer},
+      .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Option<slg_program::chess::moves::Officer>>(data);
     return (!value.has_value() || slg_program::chess::moves::valid_officer((*value)));
   }};
@@ -179,6 +198,7 @@ const rt::meta::Type& type_officer() {
   static const rt::meta::Type type{
       .kind = rt::meta::Kind::Sum,
       .name = "Officer",
+      .wanted = "Pawn | Knight | Bishop | Rook | Queen | King where self != Pawn and self != King",
       .variants = {{"Pawn", {}}, {"Knight", {}}, {"Bishop", {}}, {"Rook", {}}, {"Queen", {}}, {"King", {}}},
       .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::chess::moves::Officer>(data);
@@ -188,8 +208,10 @@ const rt::meta::Type& type_officer() {
 }
 
 const rt::meta::Type& type_option_move() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Option, .args = {&type_move}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Option,
+                                   .wanted = "Option[Move]",
+                                   .args = {&type_move},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Option<slg_program::chess::moves::Move>>(data);
     return (!value.has_value() || valid((*value)));
   }};
@@ -197,15 +219,18 @@ const rt::meta::Type& type_option_move() {
 }
 
 const rt::meta::Type& type_claim() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Sum,
-                                   .name = "Claim",
-                                   .variants = {{"Stalemate", {}},
-                                                {"DeadPosition", {}},
-                                                {"Threefold", {}},
-                                                {"FiftyMoves", {}},
-                                                {"Fivefold", {}},
-                                                {"SeventyFiveMoves", {}}},
-                                   .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Sum,
+      .name = "Claim",
+      .wanted =
+          "Stalemate | DeadPosition | Threefold | FiftyMoves | Fivefold | SeventyFiveMoves where self in [Threefold, FiftyMoves]",
+      .variants = {{"Stalemate", {}},
+                   {"DeadPosition", {}},
+                   {"Threefold", {}},
+                   {"FiftyMoves", {}},
+                   {"Fivefold", {}},
+                   {"SeventyFiveMoves", {}}},
+      .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::chess::ending::Claim>(data);
     return slg_program::chess::ending::valid_claim(value);
   }};
@@ -213,7 +238,8 @@ const rt::meta::Type& type_claim() {
 }
 
 const rt::meta::Type& type_depth() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .name = "Depth", .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Int, .name = "Depth", .wanted = "1..=6", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::chess::search::Depth>(data);
     return slg_program::chess::search::valid_depth(value);
   }};
@@ -221,17 +247,18 @@ const rt::meta::Type& type_depth() {
 }
 
 const rt::meta::Type& type_text() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Text};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Text, .wanted = "Text"};
   return type;
 }
 
 const rt::meta::Type& type_option_text() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Option, .args = {&type_text}};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Option, .wanted = "Option[Text]", .args = {&type_text}};
   return type;
 }
 
 const rt::meta::Type& type_range_0_9() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Int, .wanted = "0..=9", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Int>(data);
     return (value >= 0_i && value <= 9_i);
   }};
@@ -240,7 +267,7 @@ const rt::meta::Type& type_range_0_9() {
 
 const rt::meta::Type& type_list_ply() {
   static const rt::meta::Type type{
-      .kind = rt::meta::Kind::List, .args = {&type_ply}, .conforms = [](const rt::Data& data) {
+      .kind = rt::meta::Kind::List, .wanted = "List[Ply]", .args = {&type_ply}, .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::List<slg_program::chess::game::Ply>>(data);
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }};
@@ -250,6 +277,7 @@ const rt::meta::Type& type_list_ply() {
 const rt::meta::Type& type_ply() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
                                    .name = "Ply",
+                                   .wanted = "Ply",
                                    .fields = {{"before", &type_lawful}, {"move", &type_move}},
                                    .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::chess::game::Ply>(data);
@@ -260,7 +288,11 @@ const rt::meta::Type& type_ply() {
 
 const rt::meta::Type& type_option_claim() {
   static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Option, .args = {&type_claim}, .conforms = [](const rt::Data& data) {
+      .kind = rt::meta::Kind::Option,
+      .wanted =
+          "Option[Stalemate | DeadPosition | Threefold | FiftyMoves | Fivefold | SeventyFiveMoves where self in [Threefold, FiftyMoves]]",
+      .args = {&type_claim},
+      .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Option<slg_program::chess::ending::Claim>>(data);
     return (!value.has_value() || slg_program::chess::ending::valid_claim((*value)));
   }};

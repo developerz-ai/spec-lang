@@ -87,9 +87,9 @@
 {"file":"src/shop.rs","start":747,"end":766,"level":"decl","kind":"test","decl":"shop.an_order_is_its_owners","origin":"shop.slg:235"},
 {"file":"src/shop.rs","start":768,"end":784,"level":"decl","kind":"test","decl":"shop.a_card_that_has_too_little","origin":"shop.slg:247"},
 {"file":"src/shop.rs","start":786,"end":819,"level":"decl","kind":"test","decl":"shop.the_last_one","origin":"shop.slg:257"},
-{"file":"src/shop.rs","start":821,"end":846,"level":"decl","kind":"law","decl":"shop.Order.a_new_row_is_one_more","origin":"shop.slg:24"},
-{"file":"src/shop.rs","start":848,"end":864,"level":"decl","kind":"law","decl":"shop.Order.a_row_has_the_id_it_stands_under","origin":"shop.slg:24"},
-{"file":"src/shop.rs","start":866,"end":884,"level":"decl","kind":"law","decl":"shop.goods_are_on_the_shelf_or_in_an_order","origin":"shop.slg:211"},
-{"file":"src/shop.rs","start":886,"end":916,"level":"decl","kind":"law","decl":"shop.an_order_is_paid_once","origin":"shop.slg:216"},
-{"file":"src/shop.rs","start":918,"end":944,"level":"decl","kind":"law","decl":"shop.money_is_paid_or_on_a_card","origin":"shop.slg:222"}
+{"file":"src/shop.rs","start":821,"end":847,"level":"decl","kind":"law","decl":"shop.Order.a_new_row_is_one_more","origin":"shop.slg:24"},
+{"file":"src/shop.rs","start":849,"end":865,"level":"decl","kind":"law","decl":"shop.Order.a_row_has_the_id_it_stands_under","origin":"shop.slg:24"},
+{"file":"src/shop.rs","start":867,"end":885,"level":"decl","kind":"law","decl":"shop.goods_are_on_the_shelf_or_in_an_order","origin":"shop.slg:211"},
+{"file":"src/shop.rs","start":887,"end":917,"level":"decl","kind":"law","decl":"shop.an_order_is_paid_once","origin":"shop.slg:216"},
+{"file":"src/shop.rs","start":919,"end":945,"level":"decl","kind":"law","decl":"shop.money_is_paid_or_on_a_card","origin":"shop.slg:222"}
 ]}

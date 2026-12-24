@@ -140,7 +140,7 @@
 {"file":"src/drone/world.cpp","start":31,"end":46,"level":"decl","kind":"fn","decl":"drone.world.asked","origin":"drone/world.slg:26"},
 {"file":"src/drone/world.cpp","start":48,"end":52,"level":"decl","kind":"fn","decl":"drone.world.sloped","origin":"drone/world.slg:30"},
 {"file":"src/drone/world.cpp","start":54,"end":64,"level":"decl","kind":"fn","decl":"drone.world.carried","origin":"drone/world.slg:32"},
-{"file":"src/program/manifest.cpp","start":75,"end":91,"level":"decl","kind":"rule","decl":"drone.log.fly","origin":"drone/log.slg:18"},
+{"file":"src/program/manifest.cpp","start":78,"end":94,"level":"decl","kind":"rule","decl":"drone.log.fly","origin":"drone/log.slg:18"},
 {"file":"src/science.cpp","start":9,"end":11,"level":"decl","kind":"type","decl":"science.Step","origin":"science/contract.slg:4"},
 {"file":"src/science.cpp","start":13,"end":16,"level":"decl","kind":"fn","decl":"science.seconds","origin":"science/contract.slg:37"},
 {"file":"src/science.cpp","start":18,"end":22,"level":"decl","kind":"fn","decl":"science.sin","origin":"science/contract.slg:39"},

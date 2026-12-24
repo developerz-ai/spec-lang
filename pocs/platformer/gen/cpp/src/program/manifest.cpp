@@ -61,6 +61,7 @@ const rt::meta::Type& type_rgb() {
   static const rt::meta::Type type{
       .kind = rt::meta::Kind::Record,
       .name = "Rgb",
+      .wanted = "Rgb",
       .fields = {{"r", &type_range_0_255}, {"g", &type_range_0_255}, {"b", &type_range_0_255}},
       .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::hop::model::Rgb>(data);
@@ -70,7 +71,8 @@ const rt::meta::Type& type_rgb() {
 }
 
 const rt::meta::Type& type_range_0_255() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Int, .wanted = "0..=255", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Int>(data);
     return (value >= 0_i && value <= 255_i);
   }};
@@ -78,13 +80,14 @@ const rt::meta::Type& type_range_0_255() {
 }
 
 const rt::meta::Type& type_unit() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Unit};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Unit, .wanted = "()"};
   return type;
 }
 
 const rt::meta::Type& type_vec3() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
                                    .name = "Vec3",
+                                   .wanted = "Vec3",
                                    .fields = {{"x", &type_sub}, {"y", &type_sub}, {"z", &type_sub}},
                                    .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::hop::geom::Vec3>(data);
@@ -94,7 +97,8 @@ const rt::meta::Type& type_vec3() {
 }
 
 const rt::meta::Type& type_sub() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .name = "Sub", .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Int, .name = "Sub", .wanted = "-1048576..=1048576", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::hop::geom::Sub>(data);
     return slg_program::hop::geom::valid_sub(value);
   }};
@@ -102,13 +106,14 @@ const rt::meta::Type& type_sub() {
 }
 
 const rt::meta::Type& type_int() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .wanted = "Int"};
   return type;
 }
 
 const rt::meta::Type& type_box() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
                                    .name = "Box",
+                                   .wanted = "Box",
                                    .fields = {{"lo", &type_vec3}, {"hi", &type_vec3}},
                                    .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::hop::geom::Box>(data);
@@ -121,12 +126,14 @@ const rt::meta::Type& type_asset() {
   static const rt::meta::Type type{
       .kind = rt::meta::Kind::Sum,
       .name = "Asset",
+      .wanted = "PipMesh | CrawlerMesh | GemMesh | FlagMesh",
       .variants = {{"PipMesh", {}}, {"CrawlerMesh", {}}, {"GemMesh", {}}, {"FlagMesh", {}}}};
   return type;
 }
 
 const rt::meta::Type& type_range_0_359() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Int, .wanted = "0..=359", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Int>(data);
     return (value >= 0_i && value <= 359_i);
   }};
@@ -134,13 +141,13 @@ const rt::meta::Type& type_range_0_359() {
 }
 
 const rt::meta::Type& type_text() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Text};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Text, .wanted = "Text"};
   return type;
 }
 
 const rt::meta::Type& type_level_no() {
   static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Int, .name = "LevelNo", .conforms = [](const rt::Data& data) {
+      .kind = rt::meta::Kind::Int, .name = "LevelNo", .wanted = "1..=2", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::hop::levels::LevelNo>(data);
     return slg_program::hop::levels::valid_level_no(value);
   }};
@@ -150,6 +157,7 @@ const rt::meta::Type& type_level_no() {
 const rt::meta::Type& type_pad() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
                                    .name = "Pad",
+                                   .wanted = "Pad",
                                    .fields = {{"left", &type_bool},
                                               {"right", &type_bool},
                                               {"forward", &type_bool},
@@ -159,18 +167,19 @@ const rt::meta::Type& type_pad() {
 }
 
 const rt::meta::Type& type_bool() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Bool};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Bool, .wanted = "Bool"};
   return type;
 }
 
 const rt::meta::Type& type_list_text() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::List, .args = {&type_text}};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::List, .wanted = "List[Text]", .args = {&type_text}};
   return type;
 }
 
 const rt::meta::Type& type_level() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
                                    .name = "Level",
+                                   .wanted = "Level",
                                    .fields = {{"name", &type_text},
                                               {"start", &type_vec3},
                                               {"solids", &type_list_solid},
@@ -186,8 +195,10 @@ const rt::meta::Type& type_level() {
 }
 
 const rt::meta::Type& type_list_solid() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::List, .args = {&type_solid}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::List,
+                                   .wanted = "List[Solid]",
+                                   .args = {&type_solid},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::List<slg_program::hop::model::Solid>>(data);
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }};
@@ -197,6 +208,7 @@ const rt::meta::Type& type_list_solid() {
 const rt::meta::Type& type_solid() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
                                    .name = "Solid",
+                                   .wanted = "Solid",
                                    .fields = {{"box", &type_box}, {"color", &type_rgb}},
                                    .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::hop::model::Solid>(data);
@@ -206,8 +218,10 @@ const rt::meta::Type& type_solid() {
 }
 
 const rt::meta::Type& type_list_mover() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::List, .args = {&type_mover}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::List,
+                                   .wanted = "List[Mover]",
+                                   .args = {&type_mover},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::List<slg_program::hop::model::Mover>>(data);
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }};
@@ -217,6 +231,7 @@ const rt::meta::Type& type_list_mover() {
 const rt::meta::Type& type_mover() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
                                    .name = "Mover",
+                                   .wanted = "Mover",
                                    .fields = {{"no", &type_int},
                                               {"home", &type_box},
                                               {"step", &type_vec3},
@@ -230,7 +245,8 @@ const rt::meta::Type& type_mover() {
 }
 
 const rt::meta::Type& type_range_1_1024() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Int, .wanted = "1..=1024", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Int>(data);
     return (value >= 1_i && value <= 1024_i);
   }};
@@ -239,7 +255,7 @@ const rt::meta::Type& type_range_1_1024() {
 
 const rt::meta::Type& type_list_gem() {
   static const rt::meta::Type type{
-      .kind = rt::meta::Kind::List, .args = {&type_gem}, .conforms = [](const rt::Data& data) {
+      .kind = rt::meta::Kind::List, .wanted = "List[Gem]", .args = {&type_gem}, .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::List<slg_program::hop::model::Gem>>(data);
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }};
@@ -249,6 +265,7 @@ const rt::meta::Type& type_list_gem() {
 const rt::meta::Type& type_gem() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
                                    .name = "Gem",
+                                   .wanted = "Gem",
                                    .fields = {{"no", &type_int}, {"at", &type_vec3}},
                                    .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::hop::model::Gem>(data);
@@ -258,8 +275,10 @@ const rt::meta::Type& type_gem() {
 }
 
 const rt::meta::Type& type_list_crawler() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::List, .args = {&type_crawler}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::List,
+                                   .wanted = "List[Crawler]",
+                                   .args = {&type_crawler},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::List<slg_program::hop::model::Crawler>>(data);
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }};
@@ -269,6 +288,7 @@ const rt::meta::Type& type_list_crawler() {
 const rt::meta::Type& type_crawler() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
                                    .name = "Crawler",
+                                   .wanted = "Crawler",
                                    .fields = {{"no", &type_int},
                                               {"at", &type_vec3},
                                               {"lo", &type_sub},
@@ -283,7 +303,8 @@ const rt::meta::Type& type_crawler() {
 }
 
 const rt::meta::Type& type_range_minus1_1() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Int, .wanted = "-1..=1", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Int>(data);
     return (value >= -1_i && value <= 1_i);
   }};
@@ -291,7 +312,8 @@ const rt::meta::Type& type_range_minus1_1() {
 }
 
 const rt::meta::Type& type_range_1_8() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Int, .wanted = "1..=8", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Int>(data);
     return (value >= 1_i && value <= 8_i);
   }};
@@ -301,6 +323,7 @@ const rt::meta::Type& type_range_1_8() {
 const rt::meta::Type& type_player() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
                                    .name = "Player",
+                                   .wanted = "Player",
                                    .fields = {{"at", &type_vec3},
                                               {"vel", &type_vec3},
                                               {"grounded", &type_bool},
@@ -316,7 +339,8 @@ const rt::meta::Type& type_player() {
 }
 
 const rt::meta::Type& type_range_0_6() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Int, .wanted = "0..=6", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Int>(data);
     return (value >= 0_i && value <= 6_i);
   }};
@@ -324,18 +348,20 @@ const rt::meta::Type& type_range_0_6() {
 }
 
 const rt::meta::Type& type_option_int() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Option, .args = {&type_int}};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Option, .wanted = "Option[Int]", .args = {&type_int}};
   return type;
 }
 
 const rt::meta::Type& type_set_int() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Set, .args = {&type_int}};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Set, .wanted = "Set[Int]", .args = {&type_int}};
   return type;
 }
 
 const rt::meta::Type& type_map_int_crawler() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Map, .args = {&type_int, &type_crawler}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Map,
+                                   .wanted = "Map[Int, Crawler]",
+                                   .args = {&type_int, &type_crawler},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Map<rt::Int, slg_program::hop::model::Crawler>>(data);
     return (std::ranges::all_of(value, [](const auto& entry) { return valid(entry.second); }));
   }};
@@ -343,7 +369,8 @@ const rt::meta::Type& type_map_int_crawler() {
 }
 
 const rt::meta::Type& type_range_0_3() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Int, .wanted = "0..=3", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Int>(data);
     return (value >= 0_i && value <= 3_i);
   }};
@@ -351,8 +378,10 @@ const rt::meta::Type& type_range_0_3() {
 }
 
 const rt::meta::Type& type_mode() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Sum, .name = "Mode", .variants = {{"Playing", {}}, {"Won", {}}, {"Lost", {}}}};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Sum,
+                                   .name = "Mode",
+                                   .wanted = "Playing | Won | Lost",
+                                   .variants = {{"Playing", {}}, {"Won", {}}, {"Lost", {}}}};
   return type;
 }
 

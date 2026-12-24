@@ -50,7 +50,10 @@ const rt::meta::Type& type_list_key();     // rt::List<slg_program::together::mo
 const rt::meta::Type& type_list_change();  // rt::List<slg_program::together::model::Change>
 
 const rt::meta::Type& type_site() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .name = "Site", .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Int,
+                                   .name = "Site",
+                                   .wanted = "Int where self >= 1",
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::together::model::Site>(data);
     return slg_program::together::model::valid_site(value);
   }};
@@ -58,12 +61,15 @@ const rt::meta::Type& type_site() {
 }
 
 const rt::meta::Type& type_unit() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Unit};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Unit, .wanted = "()"};
   return type;
 }
 
 const rt::meta::Type& type_count() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .name = "Count", .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Int,
+                                   .name = "Count",
+                                   .wanted = "Int where self >= 0",
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::together::shared::Count>(data);
     return slg_program::together::shared::valid_count(value);
   }};
@@ -71,13 +77,15 @@ const rt::meta::Type& type_count() {
 }
 
 const rt::meta::Type& type_text() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Text};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Text, .wanted = "Text"};
   return type;
 }
 
 const rt::meta::Type& type_option_desk() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Option, .args = {&type_desk}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Option,
+                                   .wanted = "Option[Desk]",
+                                   .args = {&type_desk},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Option<slg_program::together::desk::Desk>>(data);
     return (!value.has_value() || valid((*value)));
   }};
@@ -88,6 +96,7 @@ const rt::meta::Type& type_desk() {
   static const rt::meta::Type type{
       .kind = rt::meta::Kind::Record,
       .name = "Desk",
+      .wanted = "Desk",
       .fields = {{"site", &type_site}, {"done", &type_list_no}, {"undone", &type_list_no}, {"text", &type_shared}},
       .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::together::desk::Desk>(data);
@@ -97,8 +106,10 @@ const rt::meta::Type& type_desk() {
 }
 
 const rt::meta::Type& type_list_no() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::List, .args = {&type_no}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::List,
+                                   .wanted = "List[Int where self >= 1]",
+                                   .args = {&type_no},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::List<slg_program::together::model::No>>(data);
     return std::ranges::all_of(value, [](const auto& item) { return slg_program::together::model::valid_no(item); });
   }};
@@ -106,7 +117,8 @@ const rt::meta::Type& type_list_no() {
 }
 
 const rt::meta::Type& type_no() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .name = "No", .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Int, .name = "No", .wanted = "Int where self >= 1", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::together::model::No>(data);
     return slg_program::together::model::valid_no(value);
   }};
@@ -116,6 +128,7 @@ const rt::meta::Type& type_no() {
 const rt::meta::Type& type_shared() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
                                    .name = "Shared",
+                                   .wanted = "Shared",
                                    .fields = {{"line", &type_list_cell},
                                               {"taken_back", &type_set_name},
                                               {"heard", &type_map_site_no},
@@ -129,7 +142,7 @@ const rt::meta::Type& type_shared() {
 
 const rt::meta::Type& type_list_cell() {
   static const rt::meta::Type type{
-      .kind = rt::meta::Kind::List, .args = {&type_cell}, .conforms = [](const rt::Data& data) {
+      .kind = rt::meta::Kind::List, .wanted = "List[Cell]", .args = {&type_cell}, .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::List<slg_program::together::model::Cell>>(data);
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }};
@@ -139,6 +152,7 @@ const rt::meta::Type& type_list_cell() {
 const rt::meta::Type& type_cell() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
                                    .name = "Cell",
+                                   .wanted = "Cell",
                                    .fields = {{"key", &type_key},
                                               {"char", &type_text_where3},
                                               {"after", &type_option_key},
@@ -154,6 +168,7 @@ const rt::meta::Type& type_cell() {
 const rt::meta::Type& type_key() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
                                    .name = "Key",
+                                   .wanted = "Key",
                                    .fields = {{"of", &type_name}, {"nth", &type_int_where2}},
                                    .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::together::model::Key>(data);
@@ -165,6 +180,7 @@ const rt::meta::Type& type_key() {
 const rt::meta::Type& type_name() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
                                    .name = "Name",
+                                   .wanted = "Name",
                                    .fields = {{"by", &type_site}, {"no", &type_no}},
                                    .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::together::model::Name>(data);
@@ -174,7 +190,8 @@ const rt::meta::Type& type_name() {
 }
 
 const rt::meta::Type& type_int_where2() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Int, .wanted = "Int where self >= 0", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Int>(data);
     return value >= 0_i;
   }};
@@ -182,7 +199,8 @@ const rt::meta::Type& type_int_where2() {
 }
 
 const rt::meta::Type& type_text_where3() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Text, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Text, .wanted = "Text where self.size == 1", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Text>(data);
     return rt::size(value) == 1_i;
   }};
@@ -190,8 +208,10 @@ const rt::meta::Type& type_text_where3() {
 }
 
 const rt::meta::Type& type_option_key() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Option, .args = {&type_key}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Option,
+                                   .wanted = "Option[Key]",
+                                   .args = {&type_key},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Option<slg_program::together::model::Key>>(data);
     return (!value.has_value() || valid((*value)));
   }};
@@ -200,7 +220,7 @@ const rt::meta::Type& type_option_key() {
 
 const rt::meta::Type& type_set_name() {
   static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Set, .args = {&type_name}, .conforms = [](const rt::Data& data) {
+      .kind = rt::meta::Kind::Set, .wanted = "Set[Name]", .args = {&type_name}, .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Set<slg_program::together::model::Name>>(data);
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }};
@@ -208,8 +228,10 @@ const rt::meta::Type& type_set_name() {
 }
 
 const rt::meta::Type& type_map_site_no() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Map, .args = {&type_site, &type_no}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Map,
+                                   .wanted = "Map[Int where self >= 1, Int where self >= 1]",
+                                   .args = {&type_site, &type_no},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Map<slg_program::together::model::Site, slg_program::together::model::No>>(data);
     return (std::ranges::all_of(value, [](const auto& entry) {
       return slg_program::together::model::valid_site(entry.first);
@@ -221,8 +243,10 @@ const rt::meta::Type& type_map_site_no() {
 }
 
 const rt::meta::Type& type_set_change() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Set, .args = {&type_change}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Set,
+                                   .wanted = "Set[Change]",
+                                   .args = {&type_change},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Set<slg_program::together::model::Change>>(data);
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }};
@@ -232,6 +256,7 @@ const rt::meta::Type& type_set_change() {
 const rt::meta::Type& type_change() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
                                    .name = "Change",
+                                   .wanted = "Change",
                                    .fields = {{"name", &type_name}, {"act", &type_act}},
                                    .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::together::model::Change>(data);
@@ -243,6 +268,7 @@ const rt::meta::Type& type_change() {
 const rt::meta::Type& type_act() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Sum,
                                    .name = "Act",
+                                   .wanted = "Act",
                                    .variants = {{"Edit",
                                                  {{"erased", &type_list_key},
                                                   {"typed", &type_text},
@@ -259,7 +285,7 @@ const rt::meta::Type& type_act() {
 
 const rt::meta::Type& type_list_key() {
   static const rt::meta::Type type{
-      .kind = rt::meta::Kind::List, .args = {&type_key}, .conforms = [](const rt::Data& data) {
+      .kind = rt::meta::Kind::List, .wanted = "List[Key]", .args = {&type_key}, .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::List<slg_program::together::model::Key>>(data);
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }};
@@ -267,8 +293,10 @@ const rt::meta::Type& type_list_key() {
 }
 
 const rt::meta::Type& type_list_change() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::List, .args = {&type_change}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::List,
+                                   .wanted = "List[Change]",
+                                   .args = {&type_change},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::List<slg_program::together::model::Change>>(data);
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }};

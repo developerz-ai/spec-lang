@@ -499,6 +499,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "clear_background",
             qualified: "hop.screen.clear_background",
+            why: None,
             params: &[
                 Param {
                     name: "color",
@@ -515,6 +516,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "begin_mode_3d",
             qualified: "hop.screen.begin_mode_3d",
+            why: Some("a perspective camera, y up, 45 degrees of vertical view"),
             params: &[
                 Param {
                     name: "eye",
@@ -536,6 +538,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "end_mode_3d",
             qualified: "hop.screen.end_mode_3d",
+            why: None,
             params: &[],
             result: &TY_UNIT,
             triggers: &[],
@@ -546,6 +549,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "begin_lit",
             qualified: "hop.screen.begin_lit",
+            why: Some(
+                "the lit shader for the whole 3D pass; its one uniform is the tick count",
+            ),
             params: &[
                 Param {
                     name: "time",
@@ -562,6 +568,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "end_lit",
             qualified: "hop.screen.end_lit",
+            why: None,
             params: &[],
             result: &TY_UNIT,
             triggers: &[],
@@ -572,6 +579,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "draw_cube",
             qualified: "hop.screen.draw_cube",
+            why: None,
             params: &[
                 Param {
                     name: "box",
@@ -593,6 +601,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "draw_cube_wires",
             qualified: "hop.screen.draw_cube_wires",
+            why: None,
             params: &[
                 Param {
                     name: "box",
@@ -614,6 +623,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "draw_model",
             qualified: "hop.screen.draw_model",
+            why: None,
             params: &[
                 Param {
                     name: "asset",
@@ -640,6 +650,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "draw_text",
             qualified: "hop.screen.draw_text",
+            why: None,
             params: &[
                 Param {
                     name: "text",
@@ -676,6 +687,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "present",
             qualified: "hop.screen.present",
+            why: Some(
+                "the frame as data goes to raylib in its own order: background, 3D pass under the lit shader, then the HUD",
+            ),
             params: &[],
             result: &TY_UNIT,
             triggers: &[],
@@ -695,6 +709,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "start",
             qualified: "hop.world.start",
+            why: Some(
+                "every level starts the same way: three lives, nothing taken, every crawler home",
+            ),
             params: &[
                 Param {
                     name: "level",
@@ -720,6 +737,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "lose",
             qualified: "hop.world.lose",
+            why: Some(
+                "a hit or a fall costs a life and sends the hero back to the start; the last one ends the game",
+            ),
             params: &[
                 Param {
                     name: "why",
@@ -736,6 +756,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "step",
             qualified: "hop.world.step",
+            why: Some(
+                "one tick of play: carry, steer, jump, fall, then everything the hero touches",
+            ),
             params: &[
                 Param {
                     name: "pad",
@@ -777,6 +800,7 @@ pub static APP: App<Machine> = App {
             why: Some("arrows or WASD to run, space to jump"),
             params: &[],
             result: &TY_PAD,
+            triggers: &[],
             call: fn_read_pad_0,
         },
         Func {
@@ -785,6 +809,7 @@ pub static APP: App<Machine> = App {
             why: None,
             params: &[],
             result: &TY_LIST_TEXT,
+            triggers: &[],
             call: fn_dump_1,
         },
         Func {
@@ -793,6 +818,7 @@ pub static APP: App<Machine> = App {
             why: Some("one line that sums up a run, printed after the last tick"),
             params: &[],
             result: &TY_TEXT,
+            triggers: &[],
             call: fn_summary_2,
         },
         Func {
@@ -807,6 +833,7 @@ pub static APP: App<Machine> = App {
                 },
             ],
             result: &TY_TEXT,
+            triggers: &[],
             call: fn_vec_text_3,
         },
         Func {
@@ -821,6 +848,7 @@ pub static APP: App<Machine> = App {
                 },
             ],
             result: &TY_BOX,
+            triggers: &[],
             call: fn_body_4,
         },
         Func {
@@ -835,6 +863,7 @@ pub static APP: App<Machine> = App {
                 },
             ],
             result: &TY_TEXT,
+            triggers: &[],
             call: fn_asset_name_5,
         },
         Func {
@@ -849,6 +878,7 @@ pub static APP: App<Machine> = App {
                 },
             ],
             result: &TY_TEXT,
+            triggers: &[],
             call: fn_rgb_text_6,
         },
         Func {
@@ -863,6 +893,7 @@ pub static APP: App<Machine> = App {
                 },
             ],
             result: &TY_INT,
+            triggers: &[],
             call: fn_far_7,
         },
     ],
@@ -1072,6 +1103,7 @@ pub static APP: App<Machine> = App {
             read: |m| Ok(crate::machine::out_text(m)?.to_data()),
         },
     ],
+    answers: None,
     world_data,
     data_world,
 };
@@ -1079,6 +1111,7 @@ pub static APP: App<Machine> = App {
 /// `Rgb`.
 pub static TY_RGB: Ty = Ty {
     name: "Rgb",
+    wanted: "Rgb",
     shape: Shape::Record(
         &[("r", &TY_RANGE_0_255), ("g", &TY_RANGE_0_255), ("b", &TY_RANGE_0_255)],
     ),
@@ -1089,6 +1122,7 @@ pub static TY_RGB: Ty = Ty {
 /// `0..=255`.
 pub static TY_RANGE_0_255: Ty = Ty {
     name: "0..=255",
+    wanted: "0..=255",
     shape: Shape::Int,
     range: Some((0, 255)),
     admits: |d| rt::data::admits::<
@@ -1099,6 +1133,7 @@ pub static TY_RANGE_0_255: Ty = Ty {
 /// `()`.
 pub static TY_UNIT: Ty = Ty {
     name: "()",
+    wanted: "()",
     shape: Shape::Unit,
     range: None,
     admits: |d| rt::data::admits::<()>(d, |_| true),
@@ -1107,6 +1142,7 @@ pub static TY_UNIT: Ty = Ty {
 /// `Vec3`.
 pub static TY_VEC3: Ty = Ty {
     name: "Vec3",
+    wanted: "Vec3",
     shape: Shape::Record(&[("x", &TY_SUB), ("y", &TY_SUB), ("z", &TY_SUB)]),
     range: None,
     admits: |d| rt::data::admits::<crate::hop::geom::Vec3>(d, |_| true),
@@ -1115,6 +1151,7 @@ pub static TY_VEC3: Ty = Ty {
 /// `Sub`.
 pub static TY_SUB: Ty = Ty {
     name: "Sub",
+    wanted: "-1048576..=1048576",
     shape: Shape::Int,
     range: Some((-1048576, 1048576)),
     admits: |d| rt::data::admits::<Int>(d, |v| crate::conform::sub(v).unwrap_or(false)),
@@ -1123,6 +1160,7 @@ pub static TY_SUB: Ty = Ty {
 /// `Int`.
 pub static TY_INT: Ty = Ty {
     name: "Int",
+    wanted: "Int",
     shape: Shape::Int,
     range: None,
     admits: |d| rt::data::admits::<Int>(d, |_| true),
@@ -1131,6 +1169,7 @@ pub static TY_INT: Ty = Ty {
 /// `Box`.
 pub static TY_BOX: Ty = Ty {
     name: "Box",
+    wanted: "Box",
     shape: Shape::Record(&[("lo", &TY_VEC3), ("hi", &TY_VEC3)]),
     range: None,
     admits: |d| rt::data::admits::<crate::hop::geom::Box_>(d, |_| true),
@@ -1139,6 +1178,7 @@ pub static TY_BOX: Ty = Ty {
 /// `Asset`.
 pub static TY_ASSET: Ty = Ty {
     name: "Asset",
+    wanted: "PipMesh | CrawlerMesh | GemMesh | FlagMesh",
     shape: Shape::Sum(
         &[("PipMesh", &[]), ("CrawlerMesh", &[]), ("GemMesh", &[]), ("FlagMesh", &[])],
     ),
@@ -1149,6 +1189,7 @@ pub static TY_ASSET: Ty = Ty {
 /// `0..=359`.
 pub static TY_RANGE_0_359: Ty = Ty {
     name: "0..=359",
+    wanted: "0..=359",
     shape: Shape::Int,
     range: Some((0, 359)),
     admits: |d| rt::data::admits::<
@@ -1159,6 +1200,7 @@ pub static TY_RANGE_0_359: Ty = Ty {
 /// `Text`.
 pub static TY_TEXT: Ty = Ty {
     name: "Text",
+    wanted: "Text",
     shape: Shape::Text,
     range: None,
     admits: |d| rt::data::admits::<String>(d, |_| true),
@@ -1167,6 +1209,7 @@ pub static TY_TEXT: Ty = Ty {
 /// `LevelNo`.
 pub static TY_LEVEL_NO: Ty = Ty {
     name: "LevelNo",
+    wanted: "1..=2",
     shape: Shape::Int,
     range: Some((1, 2)),
     admits: |d| rt::data::admits::<
@@ -1177,6 +1220,7 @@ pub static TY_LEVEL_NO: Ty = Ty {
 /// `Pad`.
 pub static TY_PAD: Ty = Ty {
     name: "Pad",
+    wanted: "Pad",
     shape: Shape::Record(
         &[
             ("left", &TY_BOOL),
@@ -1193,6 +1237,7 @@ pub static TY_PAD: Ty = Ty {
 /// `Bool`.
 pub static TY_BOOL: Ty = Ty {
     name: "Bool",
+    wanted: "Bool",
     shape: Shape::Bool,
     range: None,
     admits: |d| rt::data::admits::<bool>(d, |_| true),
@@ -1201,6 +1246,7 @@ pub static TY_BOOL: Ty = Ty {
 /// `List[Text]`.
 pub static TY_LIST_TEXT: Ty = Ty {
     name: "List[Text]",
+    wanted: "List[Text]",
     shape: Shape::List(&TY_TEXT),
     range: None,
     admits: |d| rt::data::admits::<Vec<String>>(d, |_| true),
@@ -1209,6 +1255,7 @@ pub static TY_LIST_TEXT: Ty = Ty {
 /// `Level`.
 pub static TY_LEVEL: Ty = Ty {
     name: "Level",
+    wanted: "Level",
     shape: Shape::Record(
         &[
             ("name", &TY_TEXT),
@@ -1227,6 +1274,7 @@ pub static TY_LEVEL: Ty = Ty {
 /// `List[Solid]`.
 pub static TY_LIST_SOLID: Ty = Ty {
     name: "List[Solid]",
+    wanted: "List[Solid]",
     shape: Shape::List(&TY_SOLID),
     range: None,
     admits: |d| rt::data::admits::<Vec<crate::hop::model::Solid>>(d, |_| true),
@@ -1235,6 +1283,7 @@ pub static TY_LIST_SOLID: Ty = Ty {
 /// `Solid`.
 pub static TY_SOLID: Ty = Ty {
     name: "Solid",
+    wanted: "Solid",
     shape: Shape::Record(&[("box", &TY_BOX), ("color", &TY_RGB)]),
     range: None,
     admits: |d| rt::data::admits::<crate::hop::model::Solid>(d, |_| true),
@@ -1243,6 +1292,7 @@ pub static TY_SOLID: Ty = Ty {
 /// `List[Mover]`.
 pub static TY_LIST_MOVER: Ty = Ty {
     name: "List[Mover]",
+    wanted: "List[Mover]",
     shape: Shape::List(&TY_MOVER),
     range: None,
     admits: |d| rt::data::admits::<Vec<crate::hop::model::Mover>>(d, |_| true),
@@ -1251,6 +1301,7 @@ pub static TY_LIST_MOVER: Ty = Ty {
 /// `Mover`.
 pub static TY_MOVER: Ty = Ty {
     name: "Mover",
+    wanted: "Mover",
     shape: Shape::Record(
         &[
             ("no", &TY_INT),
@@ -1267,6 +1318,7 @@ pub static TY_MOVER: Ty = Ty {
 /// `1..=1024`.
 pub static TY_RANGE_1_1024: Ty = Ty {
     name: "1..=1024",
+    wanted: "1..=1024",
     shape: Shape::Int,
     range: Some((1, 1024)),
     admits: |d| rt::data::admits::<
@@ -1277,6 +1329,7 @@ pub static TY_RANGE_1_1024: Ty = Ty {
 /// `List[Gem]`.
 pub static TY_LIST_GEM: Ty = Ty {
     name: "List[Gem]",
+    wanted: "List[Gem]",
     shape: Shape::List(&TY_GEM),
     range: None,
     admits: |d| rt::data::admits::<Vec<crate::hop::model::Gem>>(d, |_| true),
@@ -1285,6 +1338,7 @@ pub static TY_LIST_GEM: Ty = Ty {
 /// `Gem`.
 pub static TY_GEM: Ty = Ty {
     name: "Gem",
+    wanted: "Gem",
     shape: Shape::Record(&[("no", &TY_INT), ("at", &TY_VEC3)]),
     range: None,
     admits: |d| rt::data::admits::<crate::hop::model::Gem>(d, |_| true),
@@ -1293,6 +1347,7 @@ pub static TY_GEM: Ty = Ty {
 /// `List[Crawler]`.
 pub static TY_LIST_CRAWLER: Ty = Ty {
     name: "List[Crawler]",
+    wanted: "List[Crawler]",
     shape: Shape::List(&TY_CRAWLER),
     range: None,
     admits: |d| rt::data::admits::<Vec<crate::hop::model::Crawler>>(d, |_| true),
@@ -1301,6 +1356,7 @@ pub static TY_LIST_CRAWLER: Ty = Ty {
 /// `Crawler`.
 pub static TY_CRAWLER: Ty = Ty {
     name: "Crawler",
+    wanted: "Crawler",
     shape: Shape::Record(
         &[
             ("no", &TY_INT),
@@ -1318,6 +1374,7 @@ pub static TY_CRAWLER: Ty = Ty {
 /// `-1..=1`.
 pub static TY_RANGE_MINUS1_1: Ty = Ty {
     name: "-1..=1",
+    wanted: "-1..=1",
     shape: Shape::Int,
     range: Some((-1, 1)),
     admits: |d| rt::data::admits::<
@@ -1328,6 +1385,7 @@ pub static TY_RANGE_MINUS1_1: Ty = Ty {
 /// `1..=8`.
 pub static TY_RANGE_1_8: Ty = Ty {
     name: "1..=8",
+    wanted: "1..=8",
     shape: Shape::Int,
     range: Some((1, 8)),
     admits: |d| rt::data::admits::<
@@ -1338,6 +1396,7 @@ pub static TY_RANGE_1_8: Ty = Ty {
 /// `Player`.
 pub static TY_PLAYER: Ty = Ty {
     name: "Player",
+    wanted: "Player",
     shape: Shape::Record(
         &[
             ("at", &TY_VEC3),
@@ -1356,6 +1415,7 @@ pub static TY_PLAYER: Ty = Ty {
 /// `0..=6`.
 pub static TY_RANGE_0_6: Ty = Ty {
     name: "0..=6",
+    wanted: "0..=6",
     shape: Shape::Int,
     range: Some((0, 6)),
     admits: |d| rt::data::admits::<
@@ -1366,6 +1426,7 @@ pub static TY_RANGE_0_6: Ty = Ty {
 /// `Option[Int]`.
 pub static TY_OPTION_INT: Ty = Ty {
     name: "Option[Int]",
+    wanted: "Option[Int]",
     shape: Shape::Option(&TY_INT),
     range: None,
     admits: |d| rt::data::admits::<Opt<Int>>(d, |_| true),
@@ -1374,6 +1435,7 @@ pub static TY_OPTION_INT: Ty = Ty {
 /// `Set[Int]`.
 pub static TY_SET_INT: Ty = Ty {
     name: "Set[Int]",
+    wanted: "Set[Int]",
     shape: Shape::Set(&TY_INT),
     range: None,
     admits: |d| rt::data::admits::<BTreeSet<Int>>(d, |_| true),
@@ -1382,6 +1444,7 @@ pub static TY_SET_INT: Ty = Ty {
 /// `Map[Int, Crawler]`.
 pub static TY_MAP_INT_CRAWLER: Ty = Ty {
     name: "Map[Int, Crawler]",
+    wanted: "Map[Int, Crawler]",
     shape: Shape::Map(&TY_INT, &TY_CRAWLER),
     range: None,
     admits: |d| rt::data::admits::<
@@ -1392,6 +1455,7 @@ pub static TY_MAP_INT_CRAWLER: Ty = Ty {
 /// `0..=3`.
 pub static TY_RANGE_0_3: Ty = Ty {
     name: "0..=3",
+    wanted: "0..=3",
     shape: Shape::Int,
     range: Some((0, 3)),
     admits: |d| rt::data::admits::<
@@ -1402,6 +1466,7 @@ pub static TY_RANGE_0_3: Ty = Ty {
 /// `Mode`.
 pub static TY_MODE: Ty = Ty {
     name: "Mode",
+    wanted: "Playing | Won | Lost",
     shape: Shape::Sum(&[("Playing", &[]), ("Won", &[]), ("Lost", &[])]),
     range: None,
     admits: |d| rt::data::admits::<crate::hop::model::Mode>(d, |_| true),

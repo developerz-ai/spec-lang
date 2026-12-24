@@ -44,14 +44,14 @@ pub fn undone<P: Program, T>(m: &mut P, step: impl FnOnce(&mut P) -> R<T>) -> R<
 }
 
 /// Begins a step: where its writes begin.
-fn open<P: Program>(m: &mut P) -> usize {
+pub fn open<P: Program>(m: &mut P) -> usize {
     let log = m.undo_log();
     log.open += 1;
     log.writes.len()
 }
 
-/// Ends the step whose writes begin at `mark`.
-fn close<P: Program>(m: &mut P, mark: usize, stands: bool) -> R<()> {
+/// Ends the step whose writes begin at `mark`: they stand, or are put back.
+pub fn close<P: Program>(m: &mut P, mark: usize, stands: bool) -> R<()> {
     let log = m.undo_log();
     log.open -= 1;
     if !stands {

@@ -4,7 +4,7 @@
 
 use super::data::{Data, Ty};
 use super::program::Program;
-use super::{Int, R};
+use super::{Failure, Int, R};
 
 #[derive(Debug)]
 pub struct App<P: Program> {
@@ -28,6 +28,8 @@ pub struct App<P: Program> {
     pub states: &'static [State],
     /// Operations of handlers read as values (`out.text`).
     pub reads: &'static [Read<P>],
+    /// For a library that answers whoever asks from outside.
+    pub answers: Option<&'static Answers>,
     /// Those states of a world as data; and a world with them from data, `None` when the data is not of their types.
     pub world_data: fn(&P::World) -> Data,
     pub data_world: fn(P::World, &Data) -> Option<P::World>,
@@ -88,10 +90,46 @@ pub struct Param {
     pub has_default: bool,
 }
 
+/// What somebody outside can be told of an app. Each schema is a JSON Schema, written, of what a store writes.
+#[derive(Debug)]
+pub struct Answers {
+    /// The errors that a call can end with and that say more than their name.
+    pub errors: &'static [ErrorInfo],
+    /// What the app names.
+    pub calls: &'static [Asked],
+    /// One object of those that others refer to, `#/components/schemas/Order`.
+    pub schemas: &'static str,
+}
+
+#[derive(Debug)]
+pub struct ErrorInfo {
+    pub name: &'static str,
+    /// The constant `status` of the kind that declares it.
+    pub status: Option<Int>,
+    /// What `fail` gives it, in order, and the schema of an object with that.
+    pub fields: &'static [(&'static str, &'static Ty)],
+    pub schema: &'static str,
+    /// The values of a failure of this name, `None` for one of another error.
+    pub data: fn(&Failure) -> Option<Vec<Data>>,
+}
+
+/// A rule or a `fn` for whoever may call it.
+#[derive(Debug)]
+pub struct Asked {
+    pub qualified: &'static str,
+    /// The names of the errors that a call can end with.
+    pub fails: &'static [&'static str],
+    /// The schemas of its parameters and of what it gives.
+    pub params: &'static [&'static str],
+    pub result: &'static str,
+}
+
 #[derive(Debug)]
 pub struct Rule<P> {
     pub name: &'static str,
     pub qualified: &'static str,
+    /// `@why`.
+    pub why: Option<&'static str>,
     pub params: &'static [Param],
     pub result: &'static Ty,
     pub triggers: &'static [Note],
@@ -119,6 +157,8 @@ pub struct Func<P> {
     pub why: Option<&'static str>,
     pub params: &'static [Param],
     pub result: &'static Ty,
+    /// How somebody outside asks it.
+    pub triggers: &'static [Note],
     pub call: fn(&mut P, &[Option<&Data>]) -> R<Data>,
 }
 

@@ -855,9 +855,10 @@ void run(const rt::test::Config& config) {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
-        return rt::size(s.after.Order) == rt::size(s.before.Order) + 1_i &&
-               rt::all(rt::keys(s.before.Order),
-                       [&](rt::Id k) { return rt::at(s.after.Order, k) == rt::at(s.before.Order, k); });
+        return !(s.event.rule == program::rule::shop_Order_add) ||
+               (rt::size(s.after.Order) == rt::size(s.before.Order) + 1_i &&
+                rt::all(rt::keys(s.before.Order),
+                        [&](rt::Id k) { return rt::at(s.after.Order, k) == rt::at(s.before.Order, k); }));
       });
     }};
   },

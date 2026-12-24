@@ -81,9 +81,9 @@ impl Store {
     }
 
     /// The lock beside the store, created if missing and never deleted.
-    pub fn lock(&self, exclusive: bool) -> Result<lock::Lock, StoreError> {
+    pub fn lock(&self, exclusive: bool, patience: Duration) -> Result<lock::Lock, StoreError> {
         let mode = if exclusive { lock::Mode::Exclusive } else { lock::Mode::Shared };
-        self.locked(".lock", mode, lock::PATIENCE)
+        self.locked(".lock", mode, patience)
     }
 
     /// The place of whoever sends the lines of what waits: `<path>.out.lock`.
@@ -132,7 +132,7 @@ pub fn entries(document: &json::Json) -> Result<&json::Members, StoreError> {
     if version == Some(Data::Int(1)) { Ok(members) } else { Err(StoreError::Unreadable) }
 }
 
-static VERSION: Ty = Ty { name: "version", shape: Shape::Int, range: None, admits: |_| true };
+static VERSION: Ty = Ty { name: "version", shape: Shape::Int, range: None, wanted: "", admits: |_| true };
 
 /// Whether an object has these states and no others, beside what is there for the store itself: `own`.
 pub fn named(layout: &[&'static State], members: &json::Members, own: &[&str]) -> Result<(), StoreError> {
@@ -163,7 +163,7 @@ pub fn world_of<P: Program>(app: &App<P>, initial: P::World, states: &Data) -> R
 /// `initial` with the states of the store's bytes: exactly `version` (the integer 1) and those the app stores, each of
 /// its type.
 pub fn load<P: Program>(app: &App<P>, initial: P::World, bytes: &[u8]) -> Result<P::World, StoreError> {
-    let document = json::parse(bytes).ok_or(StoreError::Unreadable)?;
+    let document = json::parse(bytes).map_err(|_| StoreError::Unreadable)?;
     let (layout, members) = (layout(app.states), entries(&document)?);
     named(&layout, members, &["version"])?;
     world_of(app, initial, &values(&layout, members)?)
@@ -203,13 +203,20 @@ mod tests {
     use std::path::PathBuf;
     use std::time::Duration;
 
-    static INT: Ty = Ty { name: "Int", shape: Shape::Int, range: None, admits: |_| true };
-    static TIME: Ty = Ty { name: "Time", shape: Shape::Time(|_| None), range: None, admits: |_| true };
-    static TEXT: Ty = Ty { name: "Text", shape: Shape::Text, range: None, admits: |_| true };
-    static ROW: Ty =
-        Ty { name: "Row", shape: Shape::Record(&[("no", &INT), ("t", &TEXT)]), range: None, admits: |_| true };
-    static ROWS: Ty = Ty { name: "Map[Int, Row]", shape: Shape::Map(&INT, &ROW), range: None, admits: |_| true };
-    static WORDS: Ty = Ty { name: "Map[Text, Int]", shape: Shape::Map(&TEXT, &INT), range: None, admits: |_| true };
+    static INT: Ty = Ty { name: "Int", shape: Shape::Int, range: None, wanted: "", admits: |_| true };
+    static TIME: Ty = Ty { name: "Time", shape: Shape::Time(|_| None), range: None, wanted: "", admits: |_| true };
+    static TEXT: Ty = Ty { name: "Text", shape: Shape::Text, range: None, wanted: "", admits: |_| true };
+    static ROW: Ty = Ty {
+        name: "Row",
+        shape: Shape::Record(&[("no", &INT), ("t", &TEXT)]),
+        range: None,
+        wanted: "",
+        admits: |_| true,
+    };
+    static ROWS: Ty =
+        Ty { name: "Map[Int, Row]", shape: Shape::Map(&INT, &ROW), range: None, wanted: "", admits: |_| true };
+    static WORDS: Ty =
+        Ty { name: "Map[Text, Int]", shape: Shape::Map(&TEXT, &INT), range: None, wanted: "", admits: |_| true };
 
     /// A directory of this test's own, removed when it ends.
     struct Dir(PathBuf);
@@ -229,7 +236,7 @@ mod tests {
     }
 
     fn read(text: &str, ty: &'static Ty) -> Option<Data> {
-        let document = parse(format!("{{\"x\":{text}}}").as_bytes())?;
+        let document = parse(format!("{{\"x\":{text}}}").as_bytes()).ok()?;
         decode(member(document.members()?, "x")?, ty)
     }
 

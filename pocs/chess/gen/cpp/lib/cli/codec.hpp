@@ -15,8 +15,12 @@ namespace lib::cli {
 
 // A value the store cannot hold: an Int past 2^53, or one nested too deep.
 struct Full {};
-// Valid JSON that is not a world of this program.
-struct Unfit {};
+// Valid JSON that is not a world of this program, or not the value that somebody was asked for: where in it, `lines[2].sku`,
+// and why.
+struct Unfit {
+  std::string at = {};
+  std::string why = {};
+};
 // A state the app does not store, or none for one it does: another app wrote it, or another version of this one.
 struct OtherStates {
   std::string why;
@@ -25,10 +29,17 @@ struct OtherStates {
 // Appends the text as a JSON string.
 void quote(std::string& out, std::string_view text);
 
+// How many digits an Int may have: a store takes none that a reader of JSON may round.
+enum class Digits { stored, all };
+
 // A value of a type, canonically. Throws Full.
-void encode(std::string& out, const rt::meta::Type& type, const rt::Data& data);
+void encode(std::string& out, const rt::meta::Type& type, const rt::Data& data, Digits digits = Digits::stored);
 // The value of the type that it is written as, checked against the declared type. Throws Unfit.
 rt::Data decode(const rt::meta::Type& type, const Json& json);
+// The same from somebody who was asked for it by this name, and may leave out an Option. Throws Unfit.
+rt::Data decode_asked(const rt::meta::Type& type, const Json& json, std::string_view name);
+// What whoever left out a value of this type is told.
+std::string missing(const rt::meta::Type& type);
 
 // The states' places in their list, in file order: every one that is not a collection, then the collections.
 std::vector<std::size_t> layout(const std::vector<rt::meta::State>& states);

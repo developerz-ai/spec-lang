@@ -83,7 +83,7 @@ fn what_tools_write_and_what_is_hidden_is_no_module() {
 fn texts_load_as_the_files_they_are() {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("load-texts");
     let _ = std::fs::remove_dir_all(&dir);
-    for file in ["a-b.slg", "a.slg", "a/b.slg"] {
+    for file in ["a_b.slg", "a.slg", "a/b.slg"] {
         let path = dir.join(file);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, "const n: Int = 1;\r\n").unwrap();
@@ -94,12 +94,12 @@ fn texts_load_as_the_files_they_are() {
     let libs = LibPath::default();
     let from_disk = modules(&load_project_with(&dir, &libs).unwrap());
     let name = |m: &(String, String)| m.0.clone();
-    assert_eq!(from_disk.iter().map(name).collect::<Vec<_>>(), ["a.b", "a-b", "a"]);
+    assert_eq!(from_disk.iter().map(name).collect::<Vec<_>>(), ["a.b", "a", "a_b"]);
     assert!(from_disk[0].1.ends_with("load-texts/a/b.slg"));
     texts.insert("c.slg".into(), "const m: Int = 2;\n".into());
     texts.remove(Path::new("a.slg"));
     let edited = load_texts(&dir, &texts, &libs).unwrap();
-    assert_eq!(modules(&edited).iter().map(name).collect::<Vec<_>>(), ["a.b", "a-b", "c"]);
+    assert_eq!(modules(&edited).iter().map(name).collect::<Vec<_>>(), ["a.b", "a_b", "c"]);
     // One file is a project of one text.
     let file = dir.join("a.slg");
     assert_eq!(read_project(&file).unwrap().keys().collect::<Vec<_>>(), [Path::new("a.slg")]);

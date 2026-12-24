@@ -47,7 +47,7 @@ fn run<P: Program>(
     store: Option<&store::Store>,
 ) -> Result<String, Failure> {
     let mut m = P::start()?;
-    let lock = store.map(|s| s.lock(rule.writes)).transpose()?;
+    let lock = store.map(|s| s.lock(rule.writes, store::lock::PATIENCE)).transpose()?;
     let before = store.map(store::Store::bytes).transpose()?.flatten();
     if let Some(bytes) = &before {
         let world = store::load(app, m.world().clone(), bytes)?;

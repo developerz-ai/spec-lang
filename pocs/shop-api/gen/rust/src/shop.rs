@@ -829,17 +829,18 @@ pub fn order_a_new_row_is_one_more(
         &t.steps,
         |s: &crate::machine::Step| -> R<bool> {
             Ok(
-                rt::int::count(s.after.order.len())
-                    == (rt::int::count(s.before.order.len()) + 1)
-                    && rt::list::all(
-                        &s.before.order.keys().cloned().collect::<Vec<_>>(),
-                        |&k: &Id| -> R<bool> {
-                            Ok(
-                                *rt::list::map_at(&s.after.order, &k)?
-                                    == *rt::list::map_at(&s.before.order, &k)?,
-                            )
-                        },
-                    )?,
+                (!(matches!(&s.event, crate::machine::Event::OrderAdd { .. })))
+                    || (rt::int::count(s.after.order.len())
+                        == (rt::int::count(s.before.order.len()) + 1)
+                        && rt::list::all(
+                            &s.before.order.keys().cloned().collect::<Vec<_>>(),
+                            |&k: &Id| -> R<bool> {
+                                Ok(
+                                    *rt::list::map_at(&s.after.order, &k)?
+                                        == *rt::list::map_at(&s.before.order, &k)?,
+                                )
+                            },
+                        )?),
             )
         },
     )

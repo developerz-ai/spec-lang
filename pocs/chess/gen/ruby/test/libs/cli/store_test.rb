@@ -45,8 +45,8 @@ module Libs
         end
 
         def test_an_int_past_two_to_the_53_is_too_large_to_keep
-          assert_equal "9007199254740992", Codec.integer(2**53)
-          assert_raises(TooLarge) { Codec.integer((2**53) + 1) }
+          assert_equal "9007199254740992", Codec.encode(Spec::Type::INT, 2**53, +"")
+          assert_raises(TooLarge) { Codec.encode(Spec::Type::INT, (2**53) + 1, +"") }
           assert_raises(Malformed) { Codec.decode(Spec::Type::INT, (2**53) + 1) }
           assert_raises(Malformed) { Codec.decode(Spec::Type::INT, JsonReader.parse("1e0")) }
         end

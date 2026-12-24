@@ -23,12 +23,15 @@ module Libs
 
         # Runs the block on the world that was read, under the lock; the block gives the world to keep, or nil to
         # leave the file as it is. A writer holds the lock exclusively and commits that world; a reader shares it and
-        # never writes. `last` runs before the lock is let go.
+        # never writes. `last` runs before the lock is let go. The world is read again when the file is another one.
         def transact(writes, last: nil)
+          # The file is replaced whole, so whoever only reads needs nobody to wait while it is the same.
+          return yield(@known) if !writes && @known && mark == @mark
+
           Lock.hold("#{@path}.lock", exclusive: writes, timeout: @lock_timeout) do
-            bytes = read
-            world = yield decode(bytes)
-            commit(world, bytes) if writes && world
+            load unless @known && mark == @mark
+            world = yield @known
+            commit(world) if writes && world
             last&.call
           end
         rescue Lock::Unavailable
@@ -46,6 +49,13 @@ module Libs
         end
 
         private
+
+        def load
+          @known = nil
+          @mark = mark
+          @bytes = read
+          @known = decode(@bytes)
+        end
 
         # The store's bytes, tagged UTF-8 and not yet checked, or nil when there is no store yet.
         def read
@@ -68,13 +78,12 @@ module Libs
         end
 
         # The writer is loaded here, so a rule that only reads never loads it.
-        def commit(world, bytes_read)
+        def commit(world)
           require_relative "atomic_file"
           bytes = @schema.encode(world)
           # Bytes equal to those read are not written again: the replace would change nothing a reader can see.
-          return if bytes == bytes_read
-
-          AtomicFile.replace(@path, bytes)
+          AtomicFile.replace(@path, bytes) unless bytes == @bytes
+          @known, @bytes, @mark = world, bytes, mark
         rescue TooLarge
           raise Full, @path
         rescue SystemCallError, IOError

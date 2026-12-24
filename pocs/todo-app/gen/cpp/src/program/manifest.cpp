@@ -32,7 +32,10 @@ const rt::meta::Type& type_task();    // slg_program::todo::model::Task
 const rt::meta::Type& type_status();  // slg_program::todo::model::Status
 
 const rt::meta::Type& type_title() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Text, .name = "Title", .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Text,
+                                   .name = "Title",
+                                   .wanted = "Text where is_title(self)",
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::todo::model::Title>(data);
     return slg_program::todo::model::valid_title(value);
   }};
@@ -40,14 +43,18 @@ const rt::meta::Type& type_title() {
 }
 
 const rt::meta::Type& type_priority() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Sum, .name = "Priority", .variants = {{"Low", {}}, {"Normal", {}}, {"High", {}}}};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Sum,
+                                   .name = "Priority",
+                                   .wanted = "Low | Normal | High",
+                                   .variants = {{"Low", {}}, {"Normal", {}}, {"High", {}}}};
   return type;
 }
 
 const rt::meta::Type& type_set_tag() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Set, .args = {&type_tag}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Set,
+                                   .wanted = "Set[Text where is_tag(self)]",
+                                   .args = {&type_tag},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Set<slg_program::todo::model::Tag>>(data);
     return std::ranges::all_of(value, [](const auto& item) { return slg_program::todo::model::valid_tag(item); });
   }};
@@ -55,7 +62,10 @@ const rt::meta::Type& type_set_tag() {
 }
 
 const rt::meta::Type& type_tag() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Text, .name = "Tag", .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Text,
+                                   .name = "Tag",
+                                   .wanted = "Text where is_tag(self)",
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::todo::model::Tag>(data);
     return slg_program::todo::model::valid_tag(value);
   }};
@@ -63,7 +73,10 @@ const rt::meta::Type& type_tag() {
 }
 
 const rt::meta::Type& type_task_no() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .name = "TaskNo", .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Int,
+                                   .name = "TaskNo",
+                                   .wanted = "Int where self >= 1",
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::todo::model::TaskNo>(data);
     return slg_program::todo::model::valid_task_no(value);
   }};
@@ -71,13 +84,15 @@ const rt::meta::Type& type_task_no() {
 }
 
 const rt::meta::Type& type_bool() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Bool};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Bool, .wanted = "Bool"};
   return type;
 }
 
 const rt::meta::Type& type_option_tag() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Option, .args = {&type_tag}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Option,
+                                   .wanted = "Option[Text where is_tag(self)]",
+                                   .args = {&type_tag},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Option<slg_program::todo::model::Tag>>(data);
     return (!value.has_value() || slg_program::todo::model::valid_tag((*value)));
   }};
@@ -85,18 +100,20 @@ const rt::meta::Type& type_option_tag() {
 }
 
 const rt::meta::Type& type_unit() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Unit};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Unit, .wanted = "()"};
   return type;
 }
 
 const rt::meta::Type& type_int() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .wanted = "Int"};
   return type;
 }
 
 const rt::meta::Type& type_map_task_no_task() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Map, .args = {&type_task_no, &type_task}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Map,
+                                   .wanted = "Map[Int where self >= 1, Task]",
+                                   .args = {&type_task_no, &type_task},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Map<slg_program::todo::model::TaskNo, slg_program::todo::model::Task>>(data);
     return (std::ranges::all_of(value, [](const auto& entry) {
       return slg_program::todo::model::valid_task_no(entry.first);
@@ -108,6 +125,7 @@ const rt::meta::Type& type_map_task_no_task() {
 const rt::meta::Type& type_task() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
                                    .name = "Task",
+                                   .wanted = "Task",
                                    .fields = {{"no", &type_task_no},
                                               {"title", &type_title},
                                               {"status", &type_status},
@@ -122,7 +140,7 @@ const rt::meta::Type& type_task() {
 
 const rt::meta::Type& type_status() {
   static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Sum, .name = "Status", .variants = {{"Open", {}}, {"Done", {}}}};
+      .kind = rt::meta::Kind::Sum, .name = "Status", .wanted = "Open | Done", .variants = {{"Open", {}}, {"Done", {}}}};
   return type;
 }
 

@@ -8,7 +8,7 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 |---|---|---|
 | `E-PARSE` | the text is not in the grammar | `docs/idea/25-grammar.md` |
 | `E-PARSE-LEX` | a character or text literal no terminal matches | `25`, terminals |
-| `E-LOAD` | a file or directory cannot be read, or two files make one module | card, Names: the path is the module |
+| `E-LOAD` | a file or directory cannot be read, its path is no name for a module, as that of `a-list.slg`, or two files make one module | card, Names: the path is the module |
 
 ## Check
 

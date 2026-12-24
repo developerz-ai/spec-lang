@@ -50,6 +50,7 @@ const rt::meta::Type& type_text();          // rt::Text
 const rt::meta::Type& type_turn() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
                                    .name = "Turn",
+                                   .wanted = "Turn",
                                    .fields = {{"now", &type_server}, {"says", &type_list_message}},
                                    .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::raft::server::Turn>(data);
@@ -61,6 +62,7 @@ const rt::meta::Type& type_turn() {
 const rt::meta::Type& type_server() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
                                    .name = "Server",
+                                   .wanted = "Server",
                                    .fields = {{"kept", &type_kept}, {"role", &type_role}, {"commit", &type_index}},
                                    .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::raft::model::Server>(data);
@@ -73,6 +75,7 @@ const rt::meta::Type& type_kept() {
   static const rt::meta::Type type{
       .kind = rt::meta::Kind::Record,
       .name = "Kept",
+      .wanted = "Kept",
       .fields = {{"term", &type_term}, {"vote", &type_option_server_no}, {"log", &type_list_entry}},
       .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::raft::model::Kept>(data);
@@ -82,7 +85,10 @@ const rt::meta::Type& type_kept() {
 }
 
 const rt::meta::Type& type_term() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .name = "Term", .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Int,
+                                   .name = "Term",
+                                   .wanted = "Int where self >= 0",
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::raft::model::Term>(data);
     return slg_program::raft::model::valid_term(value);
   }};
@@ -90,8 +96,10 @@ const rt::meta::Type& type_term() {
 }
 
 const rt::meta::Type& type_option_server_no() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Option, .args = {&type_server_no}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Option,
+                                   .wanted = "Option[1..=5]",
+                                   .args = {&type_server_no},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Option<slg_program::raft::model::ServerNo>>(data);
     return (!value.has_value() || slg_program::raft::model::valid_server_no((*value)));
   }};
@@ -100,7 +108,7 @@ const rt::meta::Type& type_option_server_no() {
 
 const rt::meta::Type& type_server_no() {
   static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Int, .name = "ServerNo", .conforms = [](const rt::Data& data) {
+      .kind = rt::meta::Kind::Int, .name = "ServerNo", .wanted = "1..=5", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::raft::model::ServerNo>(data);
     return slg_program::raft::model::valid_server_no(value);
   }};
@@ -108,8 +116,10 @@ const rt::meta::Type& type_server_no() {
 }
 
 const rt::meta::Type& type_list_entry() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::List, .args = {&type_entry}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::List,
+                                   .wanted = "List[Entry]",
+                                   .args = {&type_entry},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::List<slg_program::raft::model::Entry>>(data);
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }};
@@ -119,6 +129,7 @@ const rt::meta::Type& type_list_entry() {
 const rt::meta::Type& type_entry() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
                                    .name = "Entry",
+                                   .wanted = "Entry",
                                    .fields = {{"term", &type_term}, {"what", &type_what}},
                                    .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::raft::model::Entry>(data);
@@ -131,6 +142,7 @@ const rt::meta::Type& type_what() {
   static const rt::meta::Type type{
       .kind = rt::meta::Kind::Sum,
       .name = "What",
+      .wanted = "What",
       .variants = {{"Put", {{"value", &type_value}}}, {"Cluster", {{"of", &type_members}}}},
       .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::raft::model::What>(data);
@@ -140,7 +152,8 @@ const rt::meta::Type& type_what() {
 }
 
 const rt::meta::Type& type_value() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .name = "Value", .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Int, .name = "Value", .wanted = "0..=9", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::raft::model::Value>(data);
     return slg_program::raft::model::valid_value(value);
   }};
@@ -148,8 +161,11 @@ const rt::meta::Type& type_value() {
 }
 
 const rt::meta::Type& type_members() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Set, .name = "Members", .args = {&type_server_no}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Set,
+                                   .name = "Members",
+                                   .wanted = "Set[1..=5] where self.size > 0",
+                                   .args = {&type_server_no},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::raft::model::Members>(data);
     return slg_program::raft::model::valid_members(value);
   }};
@@ -160,6 +176,7 @@ const rt::meta::Type& type_role() {
   static const rt::meta::Type type{
       .kind = rt::meta::Kind::Sum,
       .name = "Role",
+      .wanted = "Role",
       .variants = {{"Follower", {}},
                    {"Candidate", {{"votes", &type_set_server_no}}},
                    {"Leader", {{"next", &type_map_server_no_index}, {"held", &type_map_server_no_index}}}},
@@ -171,8 +188,10 @@ const rt::meta::Type& type_role() {
 }
 
 const rt::meta::Type& type_set_server_no() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Set, .args = {&type_server_no}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Set,
+                                   .wanted = "Set[1..=5]",
+                                   .args = {&type_server_no},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Set<slg_program::raft::model::ServerNo>>(data);
     return std::ranges::all_of(value, [](const auto& item) { return slg_program::raft::model::valid_server_no(item); });
   }};
@@ -180,8 +199,10 @@ const rt::meta::Type& type_set_server_no() {
 }
 
 const rt::meta::Type& type_map_server_no_index() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Map, .args = {&type_server_no, &type_index}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Map,
+                                   .wanted = "Map[1..=5, Int where self >= 0]",
+                                   .args = {&type_server_no, &type_index},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Map<slg_program::raft::model::ServerNo, slg_program::raft::model::Index>>(data);
     return (std::ranges::all_of(value, [](const auto& entry) {
       return slg_program::raft::model::valid_server_no(entry.first);
@@ -193,7 +214,10 @@ const rt::meta::Type& type_map_server_no_index() {
 }
 
 const rt::meta::Type& type_index() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .name = "Index", .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Int,
+                                   .name = "Index",
+                                   .wanted = "Int where self >= 0",
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::raft::model::Index>(data);
     return slg_program::raft::model::valid_index(value);
   }};
@@ -201,8 +225,10 @@ const rt::meta::Type& type_index() {
 }
 
 const rt::meta::Type& type_list_message() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::List, .args = {&type_message}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::List,
+                                   .wanted = "List[Message]",
+                                   .args = {&type_message},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::List<slg_program::raft::model::Message>>(data);
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }};
@@ -213,6 +239,7 @@ const rt::meta::Type& type_message() {
   static const rt::meta::Type type{
       .kind = rt::meta::Kind::Record,
       .name = "Message",
+      .wanted = "Message",
       .fields = {{"from", &type_server_no}, {"to", &type_server_no}, {"term", &type_term}, {"says", &type_says}},
       .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::raft::model::Message>(data);
@@ -225,6 +252,7 @@ const rt::meta::Type& type_says() {
   static const rt::meta::Type type{
       .kind = rt::meta::Kind::Sum,
       .name = "Says",
+      .wanted = "Says",
       .variants = {{"AskVote", {{"last", &type_place}}},
                    {"Vote", {{"yes", &type_bool}}},
                    {"Append", {{"after", &type_place}, {"entries", &type_list_entry}, {"commit", &type_index}}},
@@ -239,6 +267,7 @@ const rt::meta::Type& type_says() {
 const rt::meta::Type& type_place() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
                                    .name = "Place",
+                                   .wanted = "Place",
                                    .fields = {{"term", &type_term}, {"index", &type_index}},
                                    .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::raft::model::Place>(data);
@@ -248,13 +277,15 @@ const rt::meta::Type& type_place() {
 }
 
 const rt::meta::Type& type_bool() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Bool};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Bool, .wanted = "Bool"};
   return type;
 }
 
 const rt::meta::Type& type_option_index() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Option, .args = {&type_index}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Option,
+                                   .wanted = "Option[Int where self >= 0]",
+                                   .args = {&type_index},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Option<slg_program::raft::model::Index>>(data);
     return (!value.has_value() || slg_program::raft::model::valid_index((*value)));
   }};
@@ -262,12 +293,12 @@ const rt::meta::Type& type_option_index() {
 }
 
 const rt::meta::Type& type_unit() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Unit};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Unit, .wanted = "()"};
   return type;
 }
 
 const rt::meta::Type& type_text() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Text};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Text, .wanted = "Text"};
   return type;
 }
 

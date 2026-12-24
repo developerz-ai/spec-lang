@@ -13,7 +13,12 @@ export type Json =
   | { readonly kind: "array"; readonly items: readonly Json[] }
   | { readonly kind: "object"; readonly entries: ReadonlyMap<string, Json> };
 
-export type JsonResult = { readonly ok: true; readonly value: Json } | { readonly ok: false; readonly reason: string };
+/** What is wrong with a text that is no document: it is none of JSON, one object has a key twice, or it nests too deep. */
+export type Problem = "syntax" | "duplicate" | "deep";
+
+export type JsonResult =
+  | { readonly ok: true; readonly value: Json }
+  | { readonly ok: false; readonly problem: Problem; readonly reason: string };
 
 /** How many arrays and objects may stand one in another. It bounds the reader's recursion, so the writer keeps to it. */
 const MAX_DEPTH = 64;
@@ -47,7 +52,14 @@ const SIMPLE_ESCAPES: Readonly<Record<string, string>> = Object.freeze({
   t: "\t",
 });
 
-class Malformed extends Error {}
+class Malformed extends Error {
+  constructor(
+    why: string,
+    readonly problem: Problem,
+  ) {
+    super(why);
+  }
+}
 
 export function readJson(text: string): JsonResult {
   const r = new Reader(text);
@@ -58,7 +70,7 @@ export function readJson(text: string): JsonResult {
     if (!r.atEnd()) r.fail("trailing characters");
     return { ok: true, value };
   } catch (e) {
-    if (e instanceof Malformed) return { ok: false, reason: e.message };
+    if (e instanceof Malformed) return { ok: false, problem: e.problem, reason: e.message };
     throw e;
   }
 }
@@ -71,8 +83,8 @@ class Reader {
     return this.at >= this.s.length;
   }
 
-  fail(why: string): never {
-    throw new Malformed(`${why} at offset ${this.at}`);
+  fail(why: string, problem: Problem = "syntax"): never {
+    throw new Malformed(`${why} at offset ${this.at}`, problem);
   }
 
   space(): void {
@@ -92,7 +104,7 @@ class Reader {
   }
 
   value(depth: number): Json {
-    if (depth > MAX_DEPTH) this.fail("nested too deep");
+    if (depth > MAX_DEPTH) this.fail("nested too deep", "deep");
     const c = this.s[this.at];
     switch (c) {
       case "{":
@@ -127,7 +139,7 @@ class Reader {
       this.space();
       if (this.s[this.at] !== '"') this.fail("expected a key");
       const key = this.string();
-      if (entries.has(key)) this.fail(`duplicate key ${JSON.stringify(key)}`);
+      if (entries.has(key)) this.fail(`duplicate key ${JSON.stringify(key)}`, "duplicate");
       this.space();
       this.expect(":");
       this.space();

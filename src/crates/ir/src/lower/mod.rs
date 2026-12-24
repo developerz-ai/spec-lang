@@ -65,7 +65,7 @@ use crate::native::Native;
 use crate::program::*;
 use crate::ty::Generic;
 use scope::Scopes;
-use spec_lang_syntax::{FileId, SourceFile, SourceMap, Span, ast, parse_all};
+use spec_lang_syntax::{FileId, SourceFile, SourceMap, Span, ast, is_name, parse_all};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -105,6 +105,15 @@ pub(crate) struct Entry<'t> {
     pub(crate) decl: &'t ast::Decl,
     /// It is what a use of a kind stands for: the file of the use. Its other files are those of the kind.
     pub(crate) of_use: Option<FileId>,
+}
+
+/// The error of a file whose path `use` cannot say: no other module could, and Rust and C++ have no name for it either.
+fn no_module(path: &str, part: &str) -> IrError {
+    let word = |c: char| if is_name(&format!("_{c}")) { c } else { '_' };
+    let name: String = part.chars().map(word).collect();
+    let name = if is_name(&name) { name } else { format!("_{name}") };
+    IrError::load(format!("{path}: the path of a file is the name of its module, and `{part}` is no name"))
+        .with_note(format!("call it `{name}`"))
 }
 
 pub(crate) fn lower_program(sources: Vec<(String, String, String)>, libs: &LibPath) -> Result<Program, LoadFailure> {
@@ -238,6 +247,10 @@ impl Lowerer {
 
     fn run(&mut self, files: Vec<(String, String, ast::File)>, libraries: Vec<library::LibSource>, core: &CoreSource) {
         for (name, path, file) in files {
+            if let Some(part) = name.split('.').find(|part| !is_name(part)) {
+                self.errors.push(no_module(&path, part));
+                continue;
+            }
             if self.prog.modules.iter().any(|m| m.name == name) {
                 self.errors.push(IrError::load(format!("two files make module {name}")));
                 continue;

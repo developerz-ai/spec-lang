@@ -3,6 +3,8 @@
 # The Ruby runtime of the `cli` library (libs/cli/real/ruby): an argument's text to a value of a declared type.
 # The same in every app that uses `cli`; change the library, not this file.
 
+require_relative "types"
+
 module Libs
   module Cli
     # The arguments are not a call of any rule. The message is the line after "error: ".
@@ -29,12 +31,12 @@ module Libs
 
       def read(type, text)
         case type.kind
-        when :alias then read(type.of, text)
+        when :alias, :sized then read(type.of, text)
         when :where then read(type.base, text)
-        when :int, :range then text.match?(DIGITS) ? [Integer(text, 10)] : nil
-        when :text then [text.frozen? ? text : text.dup.freeze]
+        when :int, :range, :id, :word then text.match?(DIGITS) ? [Integer(text, 10)] : nil
+        when :text, :token then [text.frozen? ? text : text.dup.freeze]
         when :bool then %w[true false].include?(text) ? [text == "true"] : nil
-        when :time, :date, :url
+        when :time, :date, :url, :decimal, :measured
           value = type.words.read(text)
           value.nil? ? nil : [value]
         when :sum
@@ -57,17 +59,15 @@ module Libs
         when :alias then type.name
         when :where then name(type.base)
         when :sum, :record then type.spec_name
-        when :option, :set, :list then name(type.of)
+        when :option, :set then name(type.of)
         when :int, :range then "Int"
-        when :text then "Text"
-        else type.kind.to_s.capitalize
+        else Types.wanted(type)
         end
       end
 
       # What stands for a value in the help: `low|normal|high` for a sum, else `<tag>`.
       def placeholder(type)
-        base = type
-        base = base.kind == :alias ? base.of : base.base while %i[alias where].include?(base.kind)
+        base = Types.base(type)
         base.kind == :sum ? words(base).keys.join("|") : "<#{name(type).downcase}>"
       end
     end

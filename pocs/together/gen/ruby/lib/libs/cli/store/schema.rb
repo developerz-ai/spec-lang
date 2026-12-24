@@ -13,7 +13,7 @@ module Libs
       # collections, each in declared order.
       class Layout
         def initialize(states)
-          collections, values = states.partition { |_, state| %i[map set list].include?(Codec.base(state.type).kind) }
+          collections, values = states.partition { |_, state| %i[map set list].include?(Types.base(state.type).kind) }
           @fields = (values + collections).to_h
         end
 

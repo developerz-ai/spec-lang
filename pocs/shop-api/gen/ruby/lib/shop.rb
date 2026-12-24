@@ -117,10 +117,11 @@ module Shop
   # @why whoever comes takes nobody's place
   def self.order_a_new_row_is_one_more_(t)
     t.steps.all? do |s|
-      s.after.order_.size == s.before.order_.size + 1 &&
-        s.before.order_.keys.all? do |k|
-          Spec::Maps.at(s.after.order_, k) == Spec::Maps.at(s.before.order_, k)
-        end
+      !s.event.call_of?("shop.Order.add") ||
+        s.after.order_.size == s.before.order_.size + 1 &&
+          s.before.order_.keys.all? do |k|
+            Spec::Maps.at(s.after.order_, k) == Spec::Maps.at(s.before.order_, k)
+          end
     end
   end
 
