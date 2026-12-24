@@ -123,11 +123,67 @@ fn named(p: &Program, t: TypeId, args: &[TyArg], json: &Json) -> Result<Value, S
     }
 }
 
-/// `v` as the store writes it; `None` for what it does not hold.
+/// An entry of a list, a set or a map: where it stands, which is its key in a map, itself in a set, and `None` in a list,
+/// and its value.
+pub(super) type Entry<'v> = (Option<&'v Value>, &'v Value);
+
+/// What stands between the brackets of a list, a set or a map.
+pub(super) struct Entries<'v> {
+    /// The type of the keys of a map, where they are written.
+    key: Option<Ty>,
+    value: Ty,
+    pub all: Vec<Entry<'v>>,
+}
+
+impl<'v> Entries<'v> {
+    /// `None` for a value that is written without brackets.
+    pub fn of(p: &Program, ty: &Ty, v: &'v Value) -> Option<Entries<'v>> {
+        Some(match (base(p, ty), v) {
+            (Ty::List(of), Value::List(xs)) => {
+                Entries { key: None, value: *of, all: xs.iter().map(|x| (None, x)).collect() }
+            }
+            (Ty::Set(of), Value::Set(xs)) => {
+                Entries { key: None, value: *of, all: xs.iter().map(|x| (Some(x), x)).collect() }
+            }
+            (Ty::Map(k, of), Value::Map(m)) => {
+                let own = |(k, v): (&Value, &Value)| matches!(v, Value::Record(_, xs) if xs.first() == Some(k));
+                let is_own = keyed(p, &k, &of) && m.iter().all(own);
+                Entries { key: (!is_own).then_some(*k), value: *of, all: m.iter().map(|(k, v)| (Some(k), v)).collect() }
+            }
+            _ => return None,
+        })
+    }
+
+    pub fn has_keys(&self) -> bool {
+        self.key.is_some()
+    }
+
+    /// One of them as the store writes it.
+    pub fn write(&self, p: &Program, (at, v): Entry) -> Option<String> {
+        let v = encode(p, &self.value, v)?;
+        match &self.key {
+            Some(ty) => Some(format!("[{},{v}]", encode(p, ty, at?)?)),
+            None => Some(v),
+        }
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many values this thread has written.
+    pub(super) static ENCODED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// `v` as the store writes it; `None` for what it does not hold. Equal values are written alike: `kept` goes by that.
 pub(super) fn encode(p: &Program, ty: &Ty, v: &Value) -> Option<String> {
+    #[cfg(test)]
+    ENCODED.set(ENCODED.get() + 1);
     let list = |all: &mut dyn Iterator<Item = Option<String>>| {
         all.collect::<Option<Vec<_>>>().map(|all| format!("[{}]", all.join(",")))
     };
+    if let Some(entries) = Entries::of(p, ty, v) {
+        return list(&mut entries.all.iter().map(|x| entries.write(p, *x)));
+    }
     let fields = |of: &[Field], args: &[TyArg], xs: &[Value]| {
         let one = |(f, x): (&Field, &Value)| Some(format!("{}:{}", quote(&f.name), encode(p, &f.ty.subst(args), x)?));
         of.iter().zip(xs).map(one).collect::<Option<Vec<_>>>().map(|all| format!("{{{}}}", all.join(",")))
@@ -143,16 +199,7 @@ pub(super) fn encode(p: &Program, ty: &Ty, v: &Value) -> Option<String> {
             let x = encode(p, &of, some.first()?)?;
             Some(if is_nullable(p, &of) { format!("{{\"some\":{x}}}") } else { x })
         }
-        (Ty::List(of), Value::List(xs)) => list(&mut xs.iter().map(|x| encode(p, &of, x))),
-        (Ty::Set(of), Value::Set(xs)) => list(&mut xs.iter().map(|x| encode(p, &of, x))),
         (Ty::Tuple(of), Value::Tuple(xs)) => list(&mut of.iter().zip(xs.iter()).map(|(ty, x)| encode(p, ty, x))),
-        (Ty::Map(k, of), Value::Map(m)) => {
-            let own = |(k, v): (&Value, &Value)| matches!(v, Value::Record(_, xs) if xs.first() == Some(k));
-            if keyed(p, &k, &of) && m.iter().all(own) {
-                return list(&mut m.values().map(|v| encode(p, &of, v)));
-            }
-            list(&mut m.iter().map(|(x, v)| Some(format!("[{},{}]", encode(p, &k, x)?, encode(p, &of, v)?))))
-        }
         (Ty::Named(t, args), Value::Record(_, xs)) => match &p.ty(t).def {
             TypeDef::Record(of) => fields(of, &args, xs),
             _ => None,
