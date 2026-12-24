@@ -71,11 +71,12 @@ const TESTING: &[Family] = &[
 ];
 
 /// What the declaration of a law or a state says, and the file of the tests' runtime that goes with it: a law over two
-/// traces, one whose tasks call the outside, values that somebody owns.
+/// traces, one whose tasks call the outside, values that somebody owns, the registers of a device.
 const DECLARED: &[(&str, (&str, &str))] = &[
     ("beside:", file!("testing/pair.rb")),
     ("calls_out:", file!("testing/faults.rb")),
     ("ledger:", file!("testing/owned.rb")),
+    ("device:", file!("testing/devices.rb")),
 ];
 
 /// Adds the files of the runtime that the project's other files need: the last step before it is finished.

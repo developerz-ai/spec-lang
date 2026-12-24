@@ -8,11 +8,11 @@ use crate::gen_::{Fx, Gen, R};
 use crate::names;
 use crate::schedule;
 use spec_lang_emit::model::stored;
-use spec_lang_ir::{PretendId, RuleId};
+use spec_lang_ir::{PretendId, RuleId, StateId};
 use spec_lang_lir::manifest::{Named, Note, NoteArg, NoteValue};
 use spec_lang_lir::pending::UNPRINTED;
-use spec_lang_lir::program::StateRole;
-use spec_lang_lir::{DTy, Handler, Info, LabelKind, Lir, Manifest, OpKind, Param, Pretend, set_of};
+use spec_lang_lir::program::{State, StateRole};
+use spec_lang_lir::{DTy, Handler, Info, LTy, LabelKind, Lir, Manifest, OpKind, Param, Pretend, set_of};
 
 pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
     let lir = g.lir;
@@ -34,7 +34,8 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
             vec![code::string(&s.info.qualified), format!(":{}", g.names.world[i]), thunk(&ty), thunk(&init)];
         match s.role {
             StateRole::Program => {}
-            StateRole::Kernel | StateRole::Device => args.push("hidden: true".into()),
+            StateRole::Kernel => args.push("hidden: true".into()),
+            StateRole::Device => args.push(format!("device: {}", readable(g, StateId(i as u32), s))),
             StateRole::Ledger(_) => args.push("ledger: true".into()),
         }
         args.extend(labels(&s.info.labels));
@@ -328,4 +329,13 @@ fn app(g: &Gen<'_>, a: &Manifest) -> String {
         format!("stored: {}", code::list("", "{", &states, "}")),
     ];
     code::call("p.app", &args).s
+}
+
+/// `%i[rbr lsr]`: the members of the registers of a device that can be read.
+fn readable(g: &Gen<'_>, id: StateId, s: &State) -> String {
+    let registers = g.lir.devices.iter().find(|d| d.registers == id).map_or(&[][..], |d| &d.readable);
+    let LTy::Named(ty) = s.ty else { return "[]".into() };
+    let members = g.names.members(ty, None);
+    let names: Vec<&str> = registers.iter().map(|i| members[*i as usize].as_str()).collect();
+    format!("%i[{}]", names.join(" "))
 }

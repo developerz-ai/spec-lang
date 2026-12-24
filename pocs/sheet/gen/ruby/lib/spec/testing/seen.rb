@@ -36,10 +36,11 @@ module Spec
         end
       end
 
-      # The places of a world: the value of every state of the program at the state's type. What the kernel keeps is none.
+      # The places of a world: the value of every state that the program has written down, at the state's type. Who owns
+      # what, and what a device says, are no values that a program has.
       def self.places(program, world)
-        program.states.zip(world.deconstruct).reject { |state, _| state.hidden? }
-               .map { |state, value| [state.type, value, state.labels] }
+        states = program.states.zip(world.deconstruct).select { |state, _| state.declared? }
+        states.map { |state, value| [state.type, value, state.labels] }
       end
 
       # `under` are the labels of the place that they are for.

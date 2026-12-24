@@ -163,10 +163,11 @@ module Spec
         nil
       end
 
-      # Every state drawn, or some of them as they are in the initial world. Nobody owns anything where no call has led.
+      # Every state drawn, or some of them as they are in the initial world. Nobody owns anything where no
+      # call has led, and a device is as it begins.
       def draw_world(generator, initial, whole:)
         states = @program.states.zip(initial.deconstruct).map do |state, at_first|
-          state.hidden? || state.ledger? || (!whole && generator.keeps?) ? at_first : generator.draw(state.type, state.labels)
+          !state.declared? || (!whole && generator.keeps?) ? at_first : generator.draw(state.type, state.labels)
         end
         @program.world_class.new(*states)
       end

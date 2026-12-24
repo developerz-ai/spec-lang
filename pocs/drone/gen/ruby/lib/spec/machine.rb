@@ -31,8 +31,11 @@ module Spec
       @taken = 0
     end
 
-    # The world as the program sees it.
-    def seen = @world
+    # The world as the program sees it: without what is hidden.
+    def seen
+      @unseen ||= @program.states.select(&:hidden?).to_h { |state| [state.member, nil] }
+      @unseen.empty? ? @world : @world.with(**@unseen)
+    end
 
     # The time. Without a schedule nothing moves it.
     def now = 0

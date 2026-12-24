@@ -102,12 +102,14 @@ module Spec
   end
 
   # One state: its place in the world, declared type and initial value. The program itself does not see a hidden one.
+  # `device` names the registers of a device that can be read.
   class State
-    attr_reader :name, :member, :labels
+    attr_reader :name, :member, :labels, :device
 
-    def initialize(name, member, type, init, hidden: false, ledger: false, labels: 0)
+    def initialize(name, member, type, init, hidden: false, ledger: false, device: nil, labels: 0)
       @name = name
       @ledger = ledger
+      @device = device
       @labels = labels
       @member = member
       @type_of = type
@@ -119,6 +121,9 @@ module Spec
 
     # It holds the values of a type that somebody owns. A law asks for them, and the program says nothing of them.
     def ledger? = @ledger
+
+    # The program has written it down. Only such a one is drawn, or shown by a check.
+    def declared? = !(@hidden || @ledger || @device)
 
     def type = @type ||= @type_of.call
 

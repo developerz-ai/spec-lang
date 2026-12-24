@@ -316,9 +316,6 @@ module Spec
 
       # ---- worlds ----
 
-      # The world as the program sees it: without what is the schedule's own.
-      def seen = @world.with(**(@own ||= @program.states.select(&:hidden?).to_h { |state| [state.member, nil] }))
-
       # A drawn world: the schedule begins with it.
       def stand(world)
         @program.states.reject(&:hidden?).each do |state|

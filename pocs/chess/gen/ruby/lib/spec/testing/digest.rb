@@ -46,7 +46,7 @@ module Spec
 
       # Every state that the program has written down.
       def world(program, world)
-        states = program.states.reject { |state| state.hidden? || state.ledger? }
+        states = program.states.select(&:declared?)
         values(states, states.map { |state| world.public_send(state.member) })
       end
 

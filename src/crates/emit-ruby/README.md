@@ -57,6 +57,7 @@ Everything is evaluated in the LIR's order, whether its value is read or not. Wh
 | a step for whoever called the task | a call of the rule that does it for them, `on_behalf: "shop.note"` in `lib/program.rb`: a trace shows that one |
 | `t.eventually(p)`, `t.within(5s, p)` | `Spec.eventually(t, from: s) { .. }`, `Spec.within(5_000_000_000, t, from: s) { .. }`. The worlds of a trace know their time and their number (`Spec::Program#moment`); what comes after the last one is `Spec::Testing::FairEnd`; a law that is neither shown nor ruled out ends in `Spec::Open` |
 | `@given` | items in order: `SUITE.set("shop.open") { true }`, `SUITE.put("shop.seats") { .. }` for a place inside a state, `SUITE.does { .. }` for a call, `SUITE.after("shop.sells")` for the end of a test, `SUITE.join("shop.pays") { \|ended\| .. }` for one behind another item. On a law too, whose traces all start from a copy of that machine |
+| a device | its registers are a state, a record, and what was written to them is another. `Spec::Testing::Played` changes what can be read before each call that a trace draws |
 | what comes next | `Spec::Testing::Scheduler`, a `Spec::Machine`: commits and lost races, the queue, what falls due, chance, lost calls (`scheduler.rb`), runs of tasks (`passes.rb`), the choices of a trace (`choices.rb`), a second run beside it (`pair.rb`), the faults that nobody lists (`faults.rb`), the values that somebody owns (`owned.rb`). Which state and rule is what is `p.schedule` in `lib/program.rb` |
 | failure, stop, blocked | exceptions `Spec::Failure`, `Spec::Stop(code)`, `Spec::Blocked(code)` |
 
@@ -70,8 +71,8 @@ Method: `wc -l`; `time` of one `spec-lang build`, release build, one loaded mach
 
 | | Lines |
 |---|---|
-| this printer, `src/*.rs` | 4335 |
-| its runtime, `prelude/` | 5917 |
+| this printer, `src/*.rs` | 4384 |
+| its runtime, `prelude/` | 6027 |
 | `libs/cli/real/ruby` (lib, tests) | 999, 181 |
 | `libs/game/real/ruby` | 479, 93 |
 | `libs/raylib/real/ruby` | 431, 85 |
@@ -95,6 +96,7 @@ Judging 70 programs costs 154 CPU seconds in Ruby, 52 of them the platformer (`s
 - A property or a law that draws a pattern where the program has none, data or a function is refused by name (`src/drawn.rs`).
 - An app that stores a decimal, a `Float` or a machine word, or takes one from the command line, is refused by name.
 - Agreement is of statuses and digests on the programs of the corpus; messages differ.
+- No address is read or written: in the tests a device is played, and an app that comes to a `machine` body is refused.
 - The budget counts turns of loops and calls that recurse, not every evaluation as the engine does, so the two stop at different points of a program that does not end. A recursion too deep for Ruby's own stack ends its check with a failure before the budget is spent.
 - Lines are broken at lists, chains of `and`/`or` and blocks only; a long interpolated string stays long. No rubocop in the gate: `ruby -wc` on every file, the program's checks, the runtimes' minitest.
 - The whole program and its type table load on every run of an app; no lazy loading, no fast store reader.

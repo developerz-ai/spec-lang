@@ -221,6 +221,7 @@ module Spec
         run.extend(Paired) if law.beside
         run.extend(Planned) if law.calls_out.any?
         run.extend(Owned) if @program.states.any?(&:ledger?)
+        run.extend(Played) if @program.states.any?(&:device)
         run
       end
 
