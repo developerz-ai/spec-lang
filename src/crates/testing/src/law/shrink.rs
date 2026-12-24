@@ -155,7 +155,7 @@ impl Shrinker<'_, '_, '_> {
         let script = self.best.script();
         let Start::Drawn(start) = &script.start else { return false };
         for (i, state) in self.ctx.prog.states.iter().enumerate() {
-            for c in candidates(&start.states[i], self.ctx.fits.patterns()) {
+            for c in candidates(&start.states[i], self.ctx.fits.tables()) {
                 if !self.spend() {
                     return false;
                 }
@@ -206,7 +206,7 @@ impl Shrinker<'_, '_, '_> {
         let (mut changed, mut at) = (false, 0);
         while let Some((_, _, v)) = self.best.script().at(slot).and_then(|c| c.registers.get(at)).cloned() {
             let fewer = self.spend() && self.change(slot, |c| _ = c.registers.remove(at));
-            let smaller = candidates(&v, self.ctx.fits.patterns());
+            let smaller = candidates(&v, self.ctx.fits.tables());
             let mut set = |v| self.spend() && self.change(slot, |c| c.registers[at].2 = v);
             let made = fewer || smaller.into_iter().any(&mut set);
             changed |= made;
@@ -234,7 +234,7 @@ impl Shrinker<'_, '_, '_> {
         let Some(event) = self.best.script().at(slot).and_then(|c| c.call().cloned()) else { return false };
         // What stands there now may be another call.
         let Some(arg) = event.args.get(a) else { return false };
-        for c in candidates(arg, self.ctx.fits.patterns()) {
+        for c in candidates(arg, self.ctx.fits.tables()) {
             if !self.spend() {
                 return false;
             }

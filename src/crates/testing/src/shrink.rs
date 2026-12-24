@@ -4,26 +4,25 @@
 use spec_lang_engine::{Dec, Value};
 use spec_lang_ir::num::{F64, Ratio, Rounding};
 use spec_lang_ir::url::Path;
-use spec_lang_ir::{Address, Date, Regex};
+use spec_lang_ir::{Address, Date};
 use spec_lang_world::Automaton;
 use spec_lang_world::draw::UNITS;
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
 use std::rc::Rc;
-use std::sync::Arc;
 
 /// How many items of an array are made smaller one by one.
 const SHRUNK_ITEMS: usize = 64;
 
-/// [`candidates`], of a value that no pattern says anything of.
+/// [`candidates`], of a value of which no pattern says anything.
 pub fn smaller(v: &Value) -> Vec<Value> {
     candidates(v, &[])
 }
 
 /// Candidates smaller than `v`, smallest first. The caller keeps only those
-/// that still meet the type. `patterns`: those that a type of the program asks a text for.
-pub(crate) fn candidates(v: &Value, patterns: &[Arc<Regex>]) -> Vec<Value> {
-    let candidates = |v: &Value| candidates(v, patterns);
+/// that still meet the type. `tables`: of the texts that the types of the program leave.
+pub(crate) fn candidates(v: &Value, tables: &[Automaton]) -> Vec<Value> {
+    let candidates = |v: &Value| candidates(v, tables);
     match v {
         // As it plays no part: what it is where it does, stays.
         Value::Bool(true) => vec![Value::Bool(false)],
@@ -49,7 +48,7 @@ pub(crate) fn candidates(v: &Value, patterns: &[Arc<Regex>]) -> Vec<Value> {
                 c.push(chars[..chars.len() - 1].iter().collect());
                 c.push(chars[1..].iter().collect());
             }
-            c.extend(patterns.iter().flat_map(|p| of_pattern(&chars, &p.automaton)));
+            c.extend(tables.iter().flat_map(|table| of_pattern(&chars, table)));
             c.into_iter().map(|s| Value::text(&s)).collect()
         }
         Value::List(xs) => (0..xs.len())

@@ -25,7 +25,7 @@ fn is_urgent(line: Text) -> Bool = line.matches(re".*URGENT.*");
 
 **Rejected.** To hand the pattern to the host's engine, with the dialect cut down to what all of them share: they still differ on the time a text takes, and none of them can draw. To search instead of asking the whole text, as most libraries do by default: a claim `matches(re"[a-z]+")` that lets `"; DROP"` through because it holds a letter is the mistake this language is made to prevent. To give what a group took: a second result with rules of its own (which of several ways?), where `split` and `position` do.
 
-**Cost accepted.** A pattern that nearly every dialect takes, `^a+$`, is refused here once. A table of many states is long in the printed code. What a type says through a function (`where is_slug(self)`) or with a size compared by hand is no table: its values are drawn and thrown away as before.
+**Cost accepted.** A pattern that nearly every dialect takes, `^a+$`, is refused here once. A table of many states is long in the printed code. What a type says of a text without a pattern, `self.size > 3` or `self != "admin"`, is in no table: it is asked of each text that is drawn.
 
 **Revisit when** programs come to need the parts of a text and take it apart by hand, or a class of Unicode.
 

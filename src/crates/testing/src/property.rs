@@ -182,7 +182,7 @@ fn shrink(ctx: &mut Ctx<'_>, subject: Subject, mut args: Vec<Value>, mut d: Diag
     let tys: Vec<Ty> = subject.params(ctx.prog).iter().map(|p| p.ty.clone()).collect();
     'outer: loop {
         for i in 0..args.len() {
-            for c in candidates(&args[i], ctx.fits.patterns()) {
+            for c in candidates(&args[i], ctx.fits.tables()) {
                 if budget == 0 || steps == 0 {
                     break 'outer;
                 }

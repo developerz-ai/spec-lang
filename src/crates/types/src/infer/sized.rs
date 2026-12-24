@@ -7,14 +7,13 @@ use super::Body;
 use crate::text::written;
 use spec_lang_diag::Diag;
 use spec_lang_ir::shape::open;
-use spec_lang_ir::{Expr, ExprKind, Lit, Patterned, Place, PlaceRoot, PlaceStep, Program, Ty, TypeDef};
+use spec_lang_ir::{Expr, ExprKind, Lit, Place, PlaceRoot, PlaceStep, Program, Ty, TypeDef};
 
 impl<'p> Body<'_, 'p> {
     /// `x` stands where `ty` is written.
     pub(super) fn fits(&mut self, x: &'p Expr, ty: &Ty) {
         if let ExprKind::Text(text) = &x.kind
-            && let Some(Patterned::Texts(fitting)) = self.p.fitting(ty)
-            && !fitting.table.matches(text)
+            && self.p.is_taken(ty, text) == Some(false)
         {
             let what = format!("a text that is no `{}`: its pattern does not take it", written(self.p, ty));
             self.wrong(Diag::error("E-CLAIM", x.span, what));

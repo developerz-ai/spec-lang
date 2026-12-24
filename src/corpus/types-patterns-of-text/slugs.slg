@@ -6,6 +6,7 @@
 type Slug = Text[1..=24] where self.matches(slug);
 type Email = Text[3..=254] where self.matches(re"[^@ ]+@[^@ ]+");
 type Code = Text where self.matches(re"[A-Z]{2}\d{4}") and not self.matches(re"XX.*");
+type Handle = Text where is_handle(self);
 type Page(at: Slug, by: Email, code: Option[Code] = none);
 
 const slug: Regex = re"[a-z0-9]+(-[a-z0-9]+)*";
@@ -204,6 +205,8 @@ pub fn taken(r: Regex, t: Text) -> Bool = t.matches(r);
 )
 pub fn is_address(t: Text) -> Bool = t.matches(re"[^@ ]+@[^@ ]+");
 
+fn is_handle(t: Text) -> Bool = t.matches(re"@\w+") and not t.matches(re"@\d.*");
+
 // Somewhere in it, at its start, at its end: the pattern says what may stand around.
 @cases(
   ("a needle") -> (true, true, false),
@@ -262,10 +265,11 @@ test a_page_has_an_address = {
   assert pages["on-the-way"].by == "ada@example.com" and not home in pages;
 }
 
-test what_is_drawn_has_its_pattern(s: Slug, e: Email, c: Code) = {
+test what_is_drawn_has_its_pattern(s: Slug, e: Email, c: Code, h: Handle) = {
   assert not s.starts_with("-") and s.size in 1..=24;
   assert e.split("@").size == 2 and e.contains("@");
   assert c.size == 6 and not c.starts_with("XX");
+  assert is_handle(h) and h.starts_with("@") and h.size >= 2;
 }
 
 law each_page_has_an_address_and_an_author(t: Trace[publish]) =
