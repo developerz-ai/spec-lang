@@ -1,0 +1,16 @@
+parse   ok       
+check   error    2 errors
+  error[E-NAME-KIND]: `double` is called, not used as a value: write `double(...)`
+    --> <dir>/main.slg:2:43-2:49  in main.f
+    |
+  2 | fn f(xs: List[Int]) -> List[Int] = xs.map(double); //~ E-NAME-KIND
+    |                                           ^^^^^^
+     = edit: replace `double` with `double(it)`
+     = a function is handed over as what is done with each item: `it` is the item
+  error[E-NAME-KIND]: `is_late` is called, not used as a value: write `is_late(...)`
+    --> <dir>/main.slg:5:47-5:54  in main.any_late
+    |
+  5 | fn any_late(all: List[Int]) -> Bool = all.any(is_late); //~ E-NAME-KIND
+    |                                               ^^^^^^^
+     = edit: replace `is_late` with `is_late(it)`
+     = a function is handed over as what is done with each item: `it` is the item

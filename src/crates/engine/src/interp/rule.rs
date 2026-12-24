@@ -88,7 +88,8 @@ impl Interp<'_> {
             Ok(Value::Bool(false)) | Err(Halt::Fail(_)) => {
                 let failure = self.failure(env, &g.error)?;
                 let by = RefusedBy::Clause { note, at: g.span };
-                self.machine.refusal = Some(Refusal { failure: failure.clone(), of, by });
+                let failed = holds.err().and_then(|h| if let Halt::Fail(f) = h { Some(f) } else { None });
+                self.machine.refusal = Some(Refusal { failure: failure.clone(), of, by, failed });
                 Err(Halt::Fail(failure))
             }
             Ok(other) => Err(Diag::error("E-TYPE-MISMATCH", g.cond.span, "the condition of a clause is a Bool")

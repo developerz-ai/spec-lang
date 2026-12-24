@@ -1,0 +1,21 @@
+parse   ok       1 file
+check   ok       names, types, notes, effects
+lint    ok       0 warnings
+  main
+    FAIL    law      a_title_stays (t: Trace[restock])      sampled(0 traces of up to 0 steps, 0 from lawful worlds)
+        error[E-CLAIM]: a write to main.books breaks its type 0..=100: 101 is not in 0..=100
+          --> <dir>/main.slg:10:3-10:19  in main.a_title_stays
+           |
+        10 |   books[no].copies = copies; //~ E-CLAIM
+           |   ^^^^^^^^^^^^^^^^
+           = expected 0..=100, found 101
+           = while running main.restock(0, copies: 101)
+           = the shortest run found that stops here: `main.restock(0, copies: 101);`
+           = a call brings any value of its parameters' types: a narrower one, `n: 1..=9`, or a `@guard` keeps out what the rule cannot take
+           = trace 0, seed 8965728656578125827
+mends
+  main.a_title_stays
+    --> <dir>/main.slg:10:3-10:19
+     = no small change mends it: 2 were tried
+test    failure  seed 0; 200 traces of up to 40 calls a law
+1 check: 0 passed, 1 failed, 0 blocked

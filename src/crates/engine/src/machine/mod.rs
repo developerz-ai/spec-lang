@@ -102,6 +102,8 @@ pub(crate) struct Refusal {
     /// The rule that refused, or the `fn`.
     pub(crate) of: DeclRef,
     pub(crate) by: RefusedBy,
+    /// What the condition of the clause failed with: it did not come to be false.
+    pub(crate) failed: Option<Rc<Failure>>,
 }
 
 #[derive(Clone, Copy, Debug)]

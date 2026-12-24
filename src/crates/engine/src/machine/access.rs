@@ -25,7 +25,10 @@ impl Interp<'_> {
         let rule = self.prog.qualified(self.prog.info(last.of));
         d.with_note(match last.by {
             RefusedBy::Clause { note, at } => {
-                format!("`{rule}` refused it: `@{note}({})` does not hold", self.source(at))
+                let why = last.failed.as_ref().map_or(String::new(), |f| {
+                    format!(": its condition fails with `{}`, which refuses as `false` does", f.name)
+                });
+                format!("`{rule}` refused it: `@{note}({})` does not hold{why}", self.source(at))
             }
             RefusedBy::Edge { flow, edge } => {
                 let flow = self.prog.flow(flow);

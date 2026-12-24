@@ -18,13 +18,13 @@ use crate::plan::Check;
 use crate::premises::premises;
 use crate::report::{Begun, Calls, Pairs, Traces};
 use crate::scenario::{Ctx, Run};
-use crate::trace::{Choice, Moves, Pair, Start, generate};
+use crate::trace::{Choice, Moves, Next, Pair, Start, generate, stops_on_the_way};
 use crate::watched::Together;
 pub(crate) use again::again;
 pub use retold::{Retold, RetoldStep, retold};
 use runs::{Places, Runs};
 pub(crate) use says::{says, says_of_values};
-use shrink::shrink;
+use shrink::{shrink, shrink_stopped};
 use spec_lang_diag::{Diag, Edit, Severity};
 use spec_lang_engine::display::exact;
 use spec_lang_engine::watch::{Came, Place, place};
@@ -93,6 +93,9 @@ impl<'p> Law<'p> {
 
 /// The law's other parameters, by name.
 type Others = Vec<(String, Value)>;
+
+const ANY_VALUE: &str = "a call brings any value of its parameters' types: a narrower one, `n: 1..=9`, or a `@guard` \
+                         keeps out what the rule cannot take";
 
 /// The world of a law's `@given`, for its traces to start from: it can be built, and no law that speaks of it is false
 /// of it.
@@ -208,7 +211,13 @@ pub(crate) fn run_law(ctx: &mut Ctx<'_>, l: LawId, counted: &mut Traces) -> Ende
     *counted = merged.tally;
     match merged.first {
         None => Ended::pass(merged.digest),
-        Some((_, Failure::Stopped(d))) => Ended::stopped(d.in_decl(&prog.qualified(&law.decl.info))),
+        Some((i, Failure::Stopped(d))) => {
+            // What is only blocked is no smaller for being shorter.
+            let small =
+                (d.severity == Severity::Error && !cfg.verdict_only).then(|| stops_sooner(ctx, &law, &points, i));
+            let d = small.flatten().unwrap_or(d);
+            Ended::stopped(d.in_decl(&prog.qualified(&law.decl.info)))
+        }
         // Run that trace again here, where its values can live, and shrink it.
         Some((i, Failure::Law(set, _))) => match trace_of(ctx, &law, &points, i) {
             Ok(mut t) => {
@@ -391,6 +400,32 @@ impl OneTrace {
             None => format!("trace {}, seed {}", self.index, self.seed),
         }
     }
+}
+
+/// Why trace number `i` stops, on the smallest run that does: a program that is wrong by itself is so without the law.
+fn stops_sooner(ctx: &Ctx<'_>, law: &Law<'_>, points: &[Point], i: u32) -> Option<Diag> {
+    let (run, at) = match trace_of(ctx, law, points, i) {
+        Ok(t) => {
+            let at = t.at();
+            (if let Runs::One(run) = t.runs { run } else { return None }, at)
+        }
+        // A world that is drawn is where its trace starts: no call leads there.
+        Err(_) if law.decl.given.is_empty() && (i.is_multiple_of(2) || ctx.cfg.reached_only) => {
+            let decl = ctx.prog.qualified(&law.decl.info);
+            let seed = seed_for(ctx.cfg.seed, &decl, u64::from(i));
+            let world = seed_for(ctx.cfg.seed, &format!("{decl}#world"), u64::from(i));
+            (stops_on_the_way(ctx, &mut Rng::new(seed), &law.moves, world)?, format!("trace {i}, seed {seed}"))
+        }
+        Err(_) => return None,
+    };
+    run.halted.as_ref()?;
+    let d = run.stopped.clone()?;
+    let (run, d) = shrink_stopped(ctx, law, run, d);
+    let halted = run.halted.as_ref()?;
+    let d = d.with_note(render::way_to_the_stop(ctx, &run, halted));
+    let from_a_call = d.code == "E-CLAIM" && matches!(halted.next, Next::Call(_));
+    let d = if from_a_call { d.with_note(ANY_VALUE) } else { d };
+    Some(d.with_note(at))
 }
 
 /// Trace number `i` of the check of a law: the drawn ones, then those of `points`.

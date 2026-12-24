@@ -1,0 +1,12 @@
+state loans: Map[Int, Text];
+
+// `m[k]`, `xs[i]` and `first` are values, or a failure; who asks whether there is one asks another word.
+fn of(book: Int) -> Option[Text] = loans[book]; //~ E-TYPE-MISMATCH
+
+fn front(queue: List[Text]) -> Option[Text] = queue.first; //~ E-TYPE-MISMATCH
+
+fn second(queue: List[Text]) -> Option[Text] = queue[1]; //~ E-TYPE-MISMATCH
+
+fn long(queue: List[Text]) -> Option[Text] = queue.filter(it.size > 9).first; //~ E-TYPE-MISMATCH
+
+fn letters(queue: List[Text]) -> Set[Text] = queue.to_set(); //~ E-TYPE-MISMATCH

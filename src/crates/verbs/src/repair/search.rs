@@ -8,7 +8,7 @@ use super::{Among, LOT, OTHERS};
 use crate::test::{Trial, is_red};
 use spec_lang_diag::Edit;
 use spec_lang_diag::contract::{Checked as Counted, Cost, Effect, Fix};
-use spec_lang_mutate::Mutant;
+use spec_lang_mutate::{Mutant, Op};
 use spec_lang_testing::Config;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -157,8 +157,12 @@ impl<'a> Search<'a> {
         }
         spent.add(&Spent { undecided: breaks && runs.ran_out(), ..Spent::of(&runs) });
         let p = &self.trial.base.program.prog;
+        let decl = q.qualified(q.info(m.decl));
         let fix = Fix {
-            does: format!("`{}` for `{}` in {}", m.text, m.was(p), q.qualified(q.info(m.decl))),
+            does: match m.op {
+                Op::GuardNew => format!("`{}`, a new clause of {decl}", m.text.trim()),
+                _ => format!("`{}` for `{}` in {decl}", m.text, m.was(p)),
+            },
             edits: vec![Edit { span: m.span, text: m.text.clone() }],
             effect: Effect::Unknown,
             checked,

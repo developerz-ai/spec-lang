@@ -265,6 +265,11 @@ impl Project {
         if is_lock(path) { Some(self.lock.to_string()) } else { self.on_disk(path).cloned() }
     }
 
+    /// What a file is with `edits`.
+    pub(crate) fn as_it_is(&self, edits: &Overlay, path: &Path) -> Option<String> {
+        edits.get(path).map_or_else(|| self.disk(path), Clone::clone)
+    }
+
     /// The directory of its files.
     pub fn dir(&self) -> &Path {
         &self.dir

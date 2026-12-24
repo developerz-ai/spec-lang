@@ -1,0 +1,14 @@
+type Book(title: Text, copies: 0..=100);
+state books: Map[Int, Book];
+
+rule add(no: Int, title: Text) = {
+  books[no] = Book(title, copies: 1);
+}
+
+// Any number comes in, and a book has none of -1 copies.
+rule restock(no: Int, copies: Int) = {
+  books[no].copies = copies; //~ E-CLAIM
+}
+
+law a_title_stays(t: Trace[restock]) =
+  t.steps.all(s => s.before.books.keys == s.after.books.keys);

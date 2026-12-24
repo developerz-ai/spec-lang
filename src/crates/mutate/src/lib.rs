@@ -55,6 +55,9 @@ pub enum Op {
     GuardGone,
     /// Two of its clauses in the other order: another refusal when both refuse.
     GuardOrder,
+    /// A clause of `@guard` that is not there yet. Only a mend: whoever left it out made no mistake that can be made
+    /// again.
+    GuardNew,
     /// A statement that is not there.
     StatementGone,
     /// An `@edge` that is not there: a move less that is legal.
@@ -83,6 +86,7 @@ impl Op {
             Op::Arguments => "arguments",
             Op::GuardGone => "guard gone",
             Op::GuardOrder => "guard order",
+            Op::GuardNew => "guard new",
             Op::StatementGone => "statement gone",
             Op::EdgeGone => "edge gone",
             Op::Grant => "grant",

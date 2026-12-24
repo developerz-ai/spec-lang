@@ -1,0 +1,9 @@
+parse   ok       
+check   error    1 error
+  error[E-NAME-KIND]: a value that may be missing has a type of its own
+    --> <dir>/main.slg:1:40-1:44  in main.Book
+    |
+  1 | type Book(title: Text, lent_to: Text | none = none); //~ E-NAME-KIND
+    |                                        ^^^^
+     = edit: replace `Text | none` with `Option[Text]`
+     = `Option[T]` is `Some(v)` or `none`

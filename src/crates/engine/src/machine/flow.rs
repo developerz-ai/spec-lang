@@ -282,7 +282,8 @@ impl<'p> Interp<'p> {
     /// `h`, a failure, and what refused it.
     pub(super) fn refused(&mut self, h: Halt, by: RefusedBy) -> Halt {
         if let (Halt::Fail(failure), Some(rule)) = (&h, self.mover()) {
-            self.machine.refusal = Some(Refusal { failure: failure.clone(), of: DeclRef::Rule(rule), by });
+            self.machine.refusal =
+                Some(Refusal { failure: failure.clone(), of: DeclRef::Rule(rule), by, failed: None });
         }
         h
     }

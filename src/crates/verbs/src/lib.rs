@@ -18,6 +18,7 @@ pub mod edges;
 pub mod edit;
 pub mod explain;
 mod files;
+pub mod fix;
 mod gave;
 mod git;
 pub mod init;

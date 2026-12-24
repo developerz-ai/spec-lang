@@ -155,6 +155,29 @@ rule r(by: Int, n: Int) = { boss = n; }";
     }
 }
 
+/// A rule about two things of one type may lack that they are two. Two numbers are often the same.
+#[test]
+fn a_clause_that_keeps_two_apart() {
+    let text = "type Who = A | B;
+state has: Map[Who, Int];
+rule one(from: Who, to: Who, n: Int) = { has[to] = n; }
+@why(\"x\")
+rule two(from: Who, to: Who) = { has.remove(from); }
+@why(\"x\")
+@guard(from in has else No)
+rule three(from: Who, to: Who) = { has.remove(from); }
+@guard(to != from else Same)
+rule four(from: Who, to: Who) = { has.remove(from); }
+rule five(a: Int, b: Int) = { has.remove(A); }";
+    let clause = "@guard(from != to else SameWho)";
+    let new = |name: &str| said(text, name, repairs).into_iter().find(|m| m.starts_with("guard new: "));
+    assert_eq!(new("m.one"), Some(format!("guard new:  | {clause}\n")));
+    assert_eq!(new("m.two"), Some(format!("guard new:  | \n{clause}")));
+    assert_eq!(new("m.three"), Some(format!("guard new:  | {clause}\n")));
+    assert_eq!((new("m.four"), new("m.five")), (None, None));
+    assert!(!said(text, "m.one", changes).iter().any(|m| m.starts_with("guard new")));
+}
+
 #[test]
 fn what_is_no_value_stays() {
     let text = "type T = A | B(n: Int);\nfn f(t: T) -> Bool = t.is(B(1));\nfn g(t: T) -> Int = match t { A => -t.n; B(5) => -t.n; }\nfn h(x: 0..=9 = 3) -> Int = x;";

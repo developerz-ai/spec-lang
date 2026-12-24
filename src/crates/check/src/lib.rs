@@ -17,6 +17,7 @@
 
 mod access;
 mod budget;
+mod clock;
 mod closed;
 mod defaults;
 mod devices;

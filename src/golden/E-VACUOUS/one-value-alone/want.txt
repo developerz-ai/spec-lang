@@ -1,0 +1,15 @@
+parse   ok       1 file
+check   ok       names, types, notes, effects
+lint    ok       0 warnings
+  main
+    pass    law      nothing_is_taken_back (t: Trace[add | pay])      sampled(200 traces of up to 40 steps, 100 from lawful worlds)
+test    ok       seed 0; 200 traces of up to 40 calls a law
+1 check: 1 passed, 0 failed, 0 blocked
+warning[E-VACUOUS]: no call of `pay` was accepted: all 3947 were refused in sampled(200 traces of up to 40 steps, 100 from lawful worlds)
+  --> <dir>/main.slg:14:27-14:46  in main.nothing_is_taken_back
+   |
+14 | law nothing_is_taken_back(t: Trace[add | pay]) = //~ E-VACUOUS
+   |                           ^^^^^^^^^^^^^^^^^^^
+   = 3947 by `amount == (cups + 5) * 137` else WrongAmount
+   = the law was never asked what holds after `pay` did something
+   = values are drawn, and `amount` has to equal one: trace a rule that looks the right one up and calls `pay`

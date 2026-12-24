@@ -56,6 +56,16 @@ test finishes = {
 }
 ```
 
+## `@memo`
+
+> the last results are kept, so a recurrence takes each step once
+
+```slg
+@memo(size: 100)
+@cases(1 -> 1, 10 -> 55, 90 -> 2880067194370816120)
+fn fib(n: 0..=180) -> Int = if n < 2 then n else fib(n - 1) + fib(n - 2);
+```
+
 ## `const`
 
 > a fixed value · a place that rules change
@@ -347,7 +357,7 @@ test asks_each = {
 
 ## `List` `Set` `[]`
 
-> `1..=n` iterates; `[]`, `[1, 2]`, `Map()`, `Map(a -> 1)`, `Set(1, 2)`
+> Collections: `size filter map flat_map fold sum min max all any find position distinct sort(key) reversed take drop zip group_by first last get contains push insert remove keys values entries`.
 
 ```slg
 state queue: List[Text] = [];
@@ -417,7 +427,7 @@ test has_an_owner_or_none = {
 
 ## `Text` `{}` `interpolation`
 
-> No overloading, shadowing, wildcard import, user operator, implicit conversion, null, exception, `+=` or `? :`.
+> Text: `size split join trim lower starts_with replace bytes`.
 
 ```slg
 fn greet(name: Text, visits: Int) -> Text = "Hello {name.trim()}, visit {visits + 1}";
@@ -895,21 +905,29 @@ law a_crash_undoes_nothing(t: Trace[walk | crash]) =
 > a state machine every writer of that place must obey
 
 ```slg
-type Status = Open | Done;
+type Status = Open | Done | Late;
 type Task(status: Status = Open);
 state tasks: Map[Int, Task];
 
 @edge(Open -> Done, via: close)
+@edge(Open -> Late, after: 1d)
 flow Life(at: Task.status);
+
+rule add(id: Int) = {
+  tasks[id] = Task();
+}
 
 rule close(id: Int) = {
   tasks[id].status = Done;
 }
 
-@given(tasks -> Map(1 -> Task()))
-test what_is_done_stays_done = {
+test in_time_or_late = {
+  add(1);
+  add(2);
   close(1);
   close(1) -> fail IllegalMove;
+  clock.advance(1d);
+  assert tasks[1].status == Done and tasks[2].status == Late;
 }
 ```
 

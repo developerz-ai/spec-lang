@@ -153,7 +153,9 @@ impl Lowerer {
         match variants.get(to as usize) {
             Some(v) if !v.fields.is_empty() => {
                 let what = format!("`{}` holds data, and nobody is there to say it when the time is over", v.name);
-                Err(wrong(e.span, what))
+                let sum = &self.prog.ty(sum).info.name;
+                Err(wrong(e.span, what)
+                    .with_note(format!("give `{sum}` a variant without data for it, as `Expired`, and move there")))
             }
             _ => Ok(after),
         }
@@ -196,7 +198,13 @@ impl Lowerer {
             let has: Vec<&str> = variants.iter().map(|v| v.name.as_str()).collect();
             let found = self.prog.snippet(e.span);
             let what = format!("`{found}` is no variant of `{}`", decl.info.name);
-            return Err(wrong(e.span, what).with_expected(has.join(", "), found));
+            let d = wrong(e.span, what).with_expected(has.join(", "), found);
+            return Err(match &e.kind {
+                AK::Call(variant, _) if variant.as_name().is_some_and(|n| has.contains(&n)) => d
+                    .with_edit(e.span, self.prog.snippet(variant.span))
+                    .with_note("an edge names a variant without its data: it is for any"),
+                _ => d,
+            });
         };
         let tag = next_id(tag);
         self.record(e.span, NameTarget::Variant(sum, tag));

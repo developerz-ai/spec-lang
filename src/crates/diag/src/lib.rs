@@ -16,11 +16,13 @@
 //! [`Diag::json`] renders one JSON object, same content.
 
 pub mod contract;
+mod elsewhere;
 mod render;
 mod saw;
 mod teach;
 
 use contract::{Cost, Counterexample, Evidence, Fix, Hole, Suspect};
+pub use elsewhere::{Elsewhere, all_elsewhere, idea_elsewhere, member_elsewhere, name_elsewhere};
 pub use saw::{Saw, Seen, Was};
 use spec_lang_syntax::{Diagnostic, Span};
 pub use teach::{Lesson, family, lesson, word, words};

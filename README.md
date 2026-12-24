@@ -92,14 +92,14 @@ lint    ok       0 warnings
 mends
   ledger.money_is_conserved
     --> play/examples/ledger.slg:26:3-26:79
-     = no small change mends it: 13 were tried
+     = fix: `@guard(from != to else SamePerson)`, a new clause of ledger.transfer: insert `@guard(from != to else SamePerson)` at 15:1 (unknown; 4 checks green)
 test    failure  seed 0; 200 traces of up to 40 calls a law
 4 checks: 3 passed, 1 failed, 0 blocked in 0.04s
 ```
 
 </details>
 
-The line `@guard(from != to else SameAccount)` mends it: [the program with it](play/examples/ledger-guarded.slg) is green.
+The report offers the line that mends it, tried on every check: `@guard(from != to else SamePerson)`. [The program with it](play/examples/ledger-guarded.slg), under a better name, is green.
 
 No database, container, network or target compiler took part. The interpreter holds the world in memory; time, chance, faults and everybody outside are inputs it controls. So a mistake in the logic has four places to stop before the first build:
 

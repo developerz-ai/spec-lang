@@ -108,7 +108,7 @@ rule pay(id: Id[Account], n: Cents) = {
 | Errors | a name after `fail` or `else` declares itself; give it data with `type Held(by: Id[User]);` |
 | Integers | `Int` is exact and unbounded; `u8 ... u64`, `i8 ... i64` wrap and belong to layouts. `.round(half_even)` is how `Decimal` and `Money` come back to their scale |
 
-**Core library.** Collections: `size filter map flat_map fold sum min max all any find position distinct sort(key) reversed take drop zip group_by first last contains push insert remove keys values entries`. Text: `size split join trim lower starts_with replace bytes`. Numbers: `abs min max clamp div round`. Option: `Some none else is`. A name that changes a place (`push insert remove`) is a statement and returns nothing; every other name returns a new value. Signatures: [28](28-standard-library.md). Anything not listed comes from a `use`d vocabulary.
+**Core library.** Collections: `size filter map flat_map fold sum min max all any find position distinct sort(key) reversed take drop zip group_by first last get contains push insert remove keys values entries`. Where nothing is there, `first last min max xs[i]` fail with `Missing` and `get find position` give `none`; a `Map` goes over its values. Text: `size split join trim lower starts_with replace bytes`. Numbers: `abs min max clamp div round`. Option: `Some none else is`. A name that changes a place (`push insert remove`) is a statement and returns nothing; every other name returns a new value. Signatures: [28](28-standard-library.md). Anything not listed comes from a `use`d vocabulary.
 
 ## How it runs
 

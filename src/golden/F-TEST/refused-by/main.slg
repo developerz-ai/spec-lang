@@ -24,5 +24,11 @@ test not_access_at_all = {
   close(1, id: 1) -> fail Closed; //~ F-TEST
 }
 
+// A condition that fails refuses as one that is false.
+@given(not_the_owner_starts)
+test no_such_doc = {
+  close(1, id: 7) -> (); //~ F-TEST
+}
+
 @given(docs -> Map(1 -> Doc(owner: 1, open: false), 2 -> Doc(owner: 3)))
 test not_the_owner_starts = {}

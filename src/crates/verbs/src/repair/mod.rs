@@ -5,6 +5,7 @@
 //! `rule` the check reaches. What they do to the promises of the program nobody has asked, so each is `unknown`.
 
 mod asked;
+mod call;
 mod examples;
 mod library;
 mod local;

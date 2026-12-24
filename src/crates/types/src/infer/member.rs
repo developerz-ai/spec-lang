@@ -8,59 +8,13 @@ use crate::Member;
 use crate::dim;
 use crate::offer::members_of;
 use crate::ty::{Type, TypeArg, erase};
-use spec_lang_diag::{Diag, Edit};
+use spec_lang_diag::{Diag, Edit, member_elsewhere};
 use spec_lang_ir::num::Dim;
 use spec_lang_ir::{
     Arg, Bound, CoreHead, CoreSig, Expr, ExprKind, LambdaBody, ModuleId, OpKind, Param, RuleId, Scale, StateId, Ty,
     TypeDef, TypeId, nearest, slots_of,
 };
 use spec_lang_syntax::Span;
-
-/// What other languages call a member, and what this one does (`docs/idea/28-standard-library.md`, The trial's
-/// questions).
-const OTHER_NAMES: &[(&str, &str)] = &[
-    ("len", "size"),
-    ("length", "size"),
-    ("count", "size"),
-    ("add", "insert"),
-    ("append", "push"),
-    ("sort_by", "sort"),
-    ("skip", "drop"),
-    ("reverse", "reversed"),
-    ("includes", "contains"),
-    ("has", "contains"),
-    ("reduce", "fold"),
-    ("index_of", "position"),
-    ("indexOf", "position"),
-    ("toLowerCase", "lower"),
-    ("to_lowercase", "lower"),
-    ("downcase", "lower"),
-    ("strip", "trim"),
-    ("startsWith", "starts_with"),
-    ("is_match", "matches"),
-    ("fullmatch", "matches"),
-    ("start_with", "starts_with"),
-    ("some", "any"),
-    ("exists", "any"),
-    ("every", "all"),
-    ("select", "filter"),
-    ("detect", "find"),
-    ("collect", "map"),
-    ("flatMap", "flat_map"),
-    ("groupBy", "group_by"),
-    ("inject", "fold"),
-    ("uniq", "distinct"),
-    ("unique", "distinct"),
-    ("delete", "remove"),
-    ("sortBy", "sort"),
-    ("sort_by_key", "sort"),
-    ("sorted", "sort"),
-    ("orderBy", "sort"),
-    ("order_by", "sort"),
-    ("push_back", "push"),
-    ("toList", "list"),
-    ("to_list", "list"),
-];
 
 /// What other languages take the value out of an Option with.
 const OUT_OF_AN_OPTION: &[&str] =
@@ -459,11 +413,13 @@ impl<'p> Body<'_, 'p> {
         let src = self.p.snippet(recv.span);
         let before = receiver(recv, src);
         let whole = |text: String| Edit { span: e.span, text };
+        let left_out = |why: &str| {
+            let member = Span { lo: recv.span.hi, ..e.span };
+            (Edit { span: member, text: String::new() }, format!("{why}: `{name}` is left out"))
+        };
         Some(match (name, args) {
             ("iter" | "into_iter" | "iter_mut" | "collect" | "to_vec" | "clone" | "cloned" | "copied" | "copy", []) => {
-                let member = Span { lo: recv.span.hi, ..e.span };
-                let says = format!("nobody walks or copies a value by hand here: `{name}` is left out");
-                (Edit { span: member, text: String::new() }, says)
+                left_out("nobody walks or copies a value by hand here")
             }
             ("has" | "contains" | "includes" | "has_key" | "hasKey" | "contains_key" | "containsKey", [key])
                 if matches!(t, Type::Map(..)) =>
@@ -498,6 +454,11 @@ impl<'p> Body<'_, 'p> {
                     format!("the {most} by something is the {end} in its order"),
                 )
             }
+            ("ceil" | "floor" | "trunc", []) if matches!(t, Type::Float(_) | Type::Decimal(..)) => {
+                (whole(format!("{before}.round({name})")), "one member rounds, and is told which way".into())
+            }
+            ("int" | "to_int" | "toInt", _) if matches!(t, Type::Int(_)) => left_out("it is an `Int`"),
+            ("list" | "to_list" | "toList" | "to_a", _) if matches!(t, Type::List(_)) => left_out("it is a `List`"),
             ("is_some" | "isSome", []) if matches!(t, Type::Option(_)) => {
                 (whole(format!("{before}.is(Some(_))")), "a variant is asked for by its form".into())
             }
@@ -531,7 +492,7 @@ impl<'p> Body<'_, 'p> {
         }
         // `s.card` of a world with the one state `cards`, which also stands for that state.
         let state = self.it.typed.only_state.get(recv.id).map(|s| self.p.state(*s).info.name.clone());
-        let other = OTHER_NAMES.iter().find(|(theirs, _)| *theirs == name).map(|(_, ours)| (*ours).to_string());
+        let other = member_elsewhere(name).map(str::to_string);
         let alike = |n: &String| n.chars().next() == name.chars().next();
         let state = state.filter(|state| nearest(name, std::iter::once(state)).is_some());
         let meant =
@@ -546,6 +507,9 @@ impl<'p> Body<'_, 'p> {
                 self.blame(recv);
                 d
             }
+            None if matches!(t, Type::List(_)) && ["to_set", "toSet", "set"].contains(&name) => d.with_note(
+                "`distinct` leaves each value once and is a list; a `Set` begins as `Set()` and is filled with `insert`",
+            ),
             // What a List has, the `values` and the `keys` of a Map have.
             None if matches!(t, Type::Map(..)) && self.p.core.members.get(CoreHead::List, name).is_some() => {
                 self.blame(recv);

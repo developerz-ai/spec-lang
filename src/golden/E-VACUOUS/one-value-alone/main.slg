@@ -1,0 +1,15 @@
+state cups: 1..=99 = 7;
+state paid: Int = 0;
+
+rule add(more: 1..=9) = {
+  cups = (cups + more).min(99);
+}
+
+@guard(amount == (cups + 5) * 137 else WrongAmount)
+rule pay(amount: Int) = {
+  paid = paid + amount;
+}
+
+// The amount is drawn, and is never the one that is owed.
+law nothing_is_taken_back(t: Trace[add | pay]) = //~ E-VACUOUS
+  t.steps.all(s => s.after.paid >= s.before.paid);

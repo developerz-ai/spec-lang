@@ -3,11 +3,12 @@
 
 use super::runs::{Runs, Script};
 use super::start::{Admitted, admits};
-use super::verdict::{Break, judge};
+use super::verdict::{Break, How, judge};
 use super::{Law, Others, never_allowed};
 use crate::scenario::Ctx;
 use crate::shrink::candidates;
-use crate::trace::{Choice, Next, Start, Turn};
+use crate::trace::{Choice, Next, Start, TraceRun, Turn};
+use spec_lang_diag::Diag;
 use spec_lang_engine::machine::faults::Planned;
 use spec_lang_engine::{Event, Value};
 use spec_lang_ir::{Mode, Ty};
@@ -19,14 +20,18 @@ const BUDGET: u32 = 400;
 
 /// The smallest case found that breaks the law as `runs` do, cut where it breaks it.
 pub(super) fn shrink(ctx: &Ctx<'_>, law: &Law<'_>, runs: Runs, others: &Others, broke: Break) -> (Runs, Break) {
-    let mut s = Shrinker { ctx, law, others, best: runs.cut(broke.at), broke, budget: BUDGET };
-    while s.budget > 0 {
-        let smaller = [s.fewer_faults(), s.drop_calls(), s.join(), s.shrink_start(), s.shrink_arguments()];
-        if !smaller.contains(&true) {
-            break;
-        }
-    }
+    let mut s = Shrinker { ctx, law, others, best: runs.cut(broke.at), broke, stops: false, budget: BUDGET };
+    s.shrink();
     (s.best, s.broke)
+}
+
+/// The smallest run found that stops with the same error at the same place as `run`, which `d` stopped.
+pub(super) fn shrink_stopped(ctx: &Ctx<'_>, law: &Law<'_>, run: TraceRun, d: Diag) -> (TraceRun, Diag) {
+    let (others, broke) = (Others::new(), Break { at: run.steps.len(), how: How::Stopped(d.clone()) });
+    let mut s = Shrinker { ctx, law, others: &others, best: Runs::One(run), broke, stops: true, budget: BUDGET };
+    s.shrink();
+    let d = s.broke.how.stopped().unwrap_or(d);
+    (s.best.first().clone(), d)
 }
 
 struct Shrinker<'a, 'c, 'p> {
@@ -35,6 +40,8 @@ struct Shrinker<'a, 'c, 'p> {
     others: &'a Others,
     best: Runs,
     broke: Break,
+    /// It is no law that breaks: the run stops on its way.
+    stops: bool,
     budget: u32,
 }
 
@@ -78,8 +85,41 @@ impl Script {
 }
 
 impl Shrinker<'_, '_, '_> {
+    fn shrink(&mut self) {
+        while self.budget > 0 {
+            let smaller =
+                [self.fewer_faults(), self.drop_calls(), self.join(), self.shrink_start(), self.shrink_arguments()];
+            if !smaller.contains(&true) {
+                break;
+            }
+        }
+    }
+
+    /// What makes the best case so far, with what stops it.
+    fn script(&self) -> Script {
+        let mut script = self.best.script();
+        let halted = self.best.first().halted.iter().filter(|_| self.stops);
+        script.turns.extend(halted.map(|c| Turn { first: Some(c.clone()), second: None }));
+        script
+    }
+
+    /// Makes this case and keeps it when it stops as the one before does.
+    fn keep_stopped(&mut self, script: &Script) -> bool {
+        let Ok(run) = script.as_far_as_it_goes(self.ctx, self.law) else { return false };
+        let (Some(d), How::Stopped(before)) = (&run.stopped, &self.broke.how) else { return false };
+        if (d.code, d.span) != (before.code, before.span) || run.halted.is_none() {
+            return false;
+        }
+        self.broke.how = How::Stopped(d.clone());
+        self.best = Runs::One(run);
+        true
+    }
+
     /// Makes this case and keeps it, up to where it breaks the law, when it does so the same way.
     fn keep(&mut self, script: &Script) -> bool {
+        if self.stops {
+            return self.keep_stopped(script);
+        }
         let Ok(runs) = Runs::replay(self.ctx, self.law, script) else { return false };
         let Some(found) = judge(self.ctx, self.law, &runs.places(), self.others) else { return false };
         if !found.how.is_like(&self.broke.how) || never_allowed(self.law, &runs, &found) {
@@ -97,7 +137,7 @@ impl Shrinker<'_, '_, '_> {
 
     /// Where faults are planned: none of them, then one call less, then only the first.
     fn fewer_faults(&mut self) -> bool {
-        let script = self.best.script();
+        let script = self.script();
         let Some(plan) = script.faults.filter(|plan| *plan != Planned::NOTHING) else { return false };
         let sooner = plan.from.checked_sub(1).map(|from| Planned { from, ..plan });
         let one = plan.on.then_some(Planned { on: false, ..plan });
@@ -109,14 +149,14 @@ impl Shrinker<'_, '_, '_> {
     fn drop_calls(&mut self) -> bool {
         let mut changed = false;
         let mut i = 0;
-        while i < self.best.script().turns.len() && self.spend() {
-            let mut script = self.best.script();
+        while i < self.script().turns.len() && self.spend() {
+            let mut script = self.script();
             script.turns.remove(i);
             if self.keep(&script) { changed = true } else { i += 1 }
         }
         i = 0;
-        while i < self.best.script().prefix.len() && self.spend() {
-            let mut script = self.best.script();
+        while i < self.script().prefix.len() && self.spend() {
+            let mut script = self.script();
             script.prefix.remove(i);
             if self.keep(&script) { changed = true } else { i += 1 }
         }
@@ -126,15 +166,15 @@ impl Shrinker<'_, '_, '_> {
     /// Where both runs make a choice: the same one in both, else one of them alone.
     fn join(&mut self) -> bool {
         let mut changed = false;
-        for i in 0..self.best.script().turns.len() {
+        for i in 0..self.script().turns.len() {
             // One that got shorter no longer has the turn.
-            let Some(Turn { first: Some(a), second: Some(b) }) = self.best.script().turns.get(i).cloned() else {
+            let Some(Turn { first: Some(a), second: Some(b) }) = self.script().turns.get(i).cloned() else {
                 continue;
             };
             let alike = if a == b { vec![] } else { vec![Turn::both(a.clone()), Turn::both(b.clone())] };
             let alone = [Turn { first: Some(a), second: None }, Turn { first: None, second: Some(b) }];
             changed |= alike.into_iter().chain(alone).any(|turn| {
-                let mut script = self.best.script();
+                let mut script = self.script();
                 script.turns[i] = turn;
                 self.spend() && self.keep(&script)
             });
@@ -152,7 +192,7 @@ impl Shrinker<'_, '_, '_> {
     }
 
     fn shrink_state(&mut self) -> bool {
-        let script = self.best.script();
+        let script = self.script();
         let Start::Drawn(start) = &script.start else { return false };
         for (i, state) in self.ctx.prog.states.iter().enumerate() {
             for c in candidates(&start.states[i], self.ctx.fits.tables()) {
@@ -179,9 +219,9 @@ impl Shrinker<'_, '_, '_> {
         let mut changed = false;
         let mut i = 0;
         // Each time as many as there are by now: a run that got shorter has fewer.
-        while let Some(slot) = self.best.script().slots().get(i).copied() {
+        while let Some(slot) = self.script().slots().get(i).copied() {
             i += 1;
-            let Some(choice) = self.best.script().at(slot).cloned() else { continue };
+            let Some(choice) = self.script().at(slot).cloned() else { continue };
             changed |= self.shrink_registers(slot);
             match choice.next {
                 Next::Call(event) => {
@@ -204,7 +244,7 @@ impl Shrinker<'_, '_, '_> {
     /// Fewer registers that a device changed before it, and smaller values in them.
     fn shrink_registers(&mut self, slot: Slot) -> bool {
         let (mut changed, mut at) = (false, 0);
-        while let Some((_, _, v)) = self.best.script().at(slot).and_then(|c| c.registers.get(at)).cloned() {
+        while let Some((_, _, v)) = self.script().at(slot).and_then(|c| c.registers.get(at)).cloned() {
             let fewer = self.spend() && self.change(slot, |c| _ = c.registers.remove(at));
             let smaller = candidates(&v, self.ctx.fits.tables());
             let mut set = |v| self.spend() && self.change(slot, |c| c.registers[at].2 = v);
@@ -231,7 +271,7 @@ impl Shrinker<'_, '_, '_> {
 
     fn shrink_argument(&mut self, slot: Slot, a: usize, ty: &Ty) -> bool {
         // A run that got shorter no longer has the call.
-        let Some(event) = self.best.script().at(slot).and_then(|c| c.call().cloned()) else { return false };
+        let Some(event) = self.script().at(slot).and_then(|c| c.call().cloned()) else { return false };
         // What stands there now may be another call.
         let Some(arg) = event.args.get(a) else { return false };
         for c in candidates(arg, self.ctx.fits.tables()) {
@@ -255,7 +295,7 @@ impl Shrinker<'_, '_, '_> {
     }
 
     fn change(&mut self, slot: Slot, change: impl FnOnce(&mut Choice)) -> bool {
-        self.best.script().with(slot, change).is_some_and(|script| self.keep(&script))
+        self.script().with(slot, change).is_some_and(|script| self.keep(&script))
     }
 
     /// Whether the value is one of the type.

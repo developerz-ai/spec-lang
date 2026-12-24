@@ -1,0 +1,2 @@
+// A library has it, as a function.
+fn is_question(line: Text) -> Bool = line.ends_with("?"); //~ E-TYPE-MISMATCH

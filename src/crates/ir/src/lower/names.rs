@@ -15,7 +15,7 @@ use crate::names::{NameTarget, NameUse};
 use crate::num::Word;
 use crate::program::{ERR_TAG, OK_TAG, SOME_TAG, TypeDef};
 use crate::ty::{Bound, Ty};
-use spec_lang_diag::Edit;
+use spec_lang_diag::{Edit, idea_elsewhere};
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 
@@ -223,6 +223,8 @@ impl Lowerer {
         }
         if let Some(best) = self.nearest_name(cx, name) {
             d = d.with_edit(span, best.clone()).with_note(format!("did you mean `{best}`?"));
+        } else if let Some(idea) = idea_elsewhere(name) {
+            d = d.with_note(idea.says);
         }
         d
     }

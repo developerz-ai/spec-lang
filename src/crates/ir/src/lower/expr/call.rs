@@ -214,7 +214,7 @@ impl Lowerer {
                         self.lower_arg(cx, &a.value)
                     };
                     cx.visits.truncate(around);
-                    let value = value?;
+                    let value = value.map_err(|d| if takes_fn { self.as_lambda(cx, &a.value, d) } else { d })?;
                     out.push(Arg { name: a.name.as_ref().map(|n| n.name.clone()), value, span: a.span });
                 }
                 Ok(Expr::new(ExprKind::Method { recv, name: Name::new(m), args: out }, span))
@@ -387,6 +387,22 @@ impl Lowerer {
             }
         }
         Ok(slots)
+    }
+}
+
+impl Lowerer {
+    /// `d` of `xs.any(late)`, with the function of that name as a lambda: `late(it)`, `(a, b) => add(a, b)`.
+    fn as_lambda(&self, cx: &Cx, e: &ast::Expr, d: IrError) -> IrError {
+        let AK::Name(name) = &e.kind else { return d };
+        let Ok(Named::Bind(Binding::Decl(f @ DeclRef::Fn(_)))) = self.resolve(cx, name, e.span) else { return d };
+        let takes = match self.prog.ast_of(f).map(|decl| decl.params.iter().flatten().count()) {
+            Some(1) => format!("{name}(it)"),
+            Some(2) => format!("(a, b) => {name}(a, b)"),
+            _ => return d,
+        };
+        IrError::error(d.code, d.span.unwrap_or(e.span), d.message)
+            .with_edit(e.span, takes)
+            .with_note("a function is handed over as what is done with each item: `it` is the item")
     }
 }
 

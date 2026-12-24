@@ -45,3 +45,54 @@ test an_edit_can_be_undone(t: Text, at: Count, cut: Count, add: Text) = {
 test a_slice_fits(t: Text, at: Count, size: Count) = {
   assert text.slice(t, at: at, size: size).size == size.min((t.size - at).max(0));
 }
+
+@cases(("smö") -> ["s", "m", "ö"], ("👍!") -> ["👍", "!"], ("") -> [])
+test letters(t: Text) = {
+  return text.chars(t);
+}
+
+@why("letters put together are the text again")
+test nothing_is_lost(t: Text) = {
+  assert text.chars(t).join("") == t and text.chars(t).size == t.size;
+}
+
+@cases(
+  ("main.slg", ".slg") -> true,
+  ("slg", ".slg") -> false,
+  ("a", "") -> true,
+  ("", "") -> true,
+  ("aba", "ab") -> false,
+)
+test ends(t: Text, end: Text) = {
+  return text.ends_with(t, end: end);
+}
+
+@cases(
+  ("a\nb") -> ["a", "b"],
+  ("a\n") -> ["a"],
+  ("a\n\n") -> ["a", ""],
+  ("a\u{D}\nb") -> ["a", "b"],
+  ("") -> [],
+)
+test line_by_line(t: Text) = {
+  return text.lines(t);
+}
+
+@cases(
+  ("42") -> Some(42),
+  ("-7") -> Some(-7),
+  ("007") -> Some(7),
+  ("") -> none,
+  ("-") -> none,
+  ("+1") -> none,
+  ("1.5") -> none,
+  ("4٢") -> none,
+)
+test numbers(t: Text) = {
+  return text.int(t);
+}
+
+@why("a number that is written is the number that is read")
+test what_is_written_is_read(n: Int) = {
+  assert text.int("{n}") == Some(n);
+}

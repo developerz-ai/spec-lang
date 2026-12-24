@@ -10,6 +10,8 @@
 //! A state of the rule's own module is named bare (`tasks`), another's with
 //! its module's last segment (`board.tasks`).
 
+use crate::clock::as_an_argument;
+use crate::entries::entries_written;
 use spec_lang_diag::{Diag, Edit};
 use spec_lang_ir::visit::{walk_expr, walk_stmts_in_expr};
 use spec_lang_ir::*;
@@ -280,6 +282,10 @@ pub fn infer(p: &Program) -> (Vec<Effects>, Vec<Effects>) {
 pub(crate) fn check_uses(p: &Program, all_fns: &[Effects], all_rules: &[Effects]) -> Vec<Diag> {
     let mut out = Vec::new();
     let fns = || p.fns.iter().zip(all_fns).filter(|(f, _)| !p.is_core(&f.info));
+    let clock = |f: &FnDecl| match p.find_decl(&p.qualified(&f.info)) {
+        Ok(DeclRef::Fn(f)) => as_an_argument(p, f),
+        _ => None,
+    };
     let rules = || p.rules.iter().zip(all_rules).filter(|(r, _)| !p.is_core(&r.info));
     out.extend(fns().filter_map(|(f, _)| foreign_uses(p, &f.info, f.body.foreign().is_some(), &f.uses)));
     out.extend(rules().filter_map(|(r, _)| foreign_uses(p, &r.info, r.body.foreign().is_some(), &r.uses)));
@@ -299,11 +305,11 @@ pub(crate) fn check_uses(p: &Program, all_fns: &[Effects], all_rules: &[Effects]
         // The same state and arguments give the same: the time and chance come in as arguments.
         if let Some(w) = eff.world.iter().find(|w| of_core(p, w)) {
             let what = format!("a fn cannot have the effect `{w}`: take the value as a parameter");
-            out.push(
-                Diag::error("E-EFFECT-KIND", f.info.name_span, what)
-                    .with_decl(p.qualified(&f.info))
-                    .with_expected("a fn: state and what a library's handler reads", w.clone()),
-            );
+            let d = Diag::error("E-EFFECT-KIND", f.info.name_span, what)
+                .with_decl(p.qualified(&f.info))
+                .with_expected("a fn: state and what a library's handler reads", w.clone());
+            let edits = if w == "clock.read" { clock(f) } else { None };
+            out.push(edits.into_iter().flatten().fold(d, |d, edit| d.with_edit(edit.span, edit.text)));
             continue;
         }
         let writes = f.uses.iter().find(|u| u.ends_with(".write")).filter(|_| f.body.foreign().is_none());
@@ -320,7 +326,7 @@ pub(crate) fn check_uses(p: &Program, all_fns: &[Effects], all_rules: &[Effects]
         } else {
             BTreeSet::new()
         };
-        out.extend(undeclared(p, &f.info, "fn", &f.uses, &required));
+        out.extend(undeclared(p, &f.info, "fn", &f.uses, &required, Vec::new));
     }
     let closed = |e: &Expr| {
         let mut out = direct(p, &[e]);
@@ -341,7 +347,8 @@ pub(crate) fn check_uses(p: &Program, all_fns: &[Effects], all_rules: &[Effects]
         // The effects of a part of a use of a kind are those of its template, where nobody writes them for this use.
         let part = r.info.origin.as_ref().is_some_and(|o| !o.role.is_empty());
         if r.info.is_pub && !part || r.info.uses_span.is_some() {
-            out.extend(undeclared(p, &r.info, "rule", &r.uses, &unnamed(p, r, eff)));
+            let entries = || entries_written(p, r);
+            out.extend(undeclared(p, &r.info, "rule", &r.uses, &unnamed(p, r, eff), entries));
         }
     }
     out
@@ -425,8 +432,16 @@ fn unnamed(p: &Program, r: &RuleDecl, effects: &Effects) -> BTreeSet<String> {
     labels
 }
 
-/// The labels of `inferred` that `uses` does not cover, as one diagnostic.
-fn undeclared(p: &Program, info: &DeclInfo, kind: &str, uses: &[String], inferred: &BTreeSet<String>) -> Option<Diag> {
+/// The labels of `inferred` that `uses` does not cover, as one diagnostic. What it offers names the `entries` that are
+/// written, where the body says which, in the place of their whole state.
+fn undeclared(
+    p: &Program,
+    info: &DeclInfo,
+    kind: &str,
+    uses: &[String],
+    inferred: &BTreeSet<String>,
+    entries: impl FnOnce() -> Vec<(String, Vec<String>)>,
+) -> Option<Diag> {
     let declared: BTreeSet<String> = uses.iter().cloned().collect();
     let covered = |l: &String| {
         declared.contains(l) || l.strip_suffix(".read").is_some_and(|s| declared.contains(&format!("{s}.write")))
@@ -435,13 +450,13 @@ fn undeclared(p: &Program, info: &DeclInfo, kind: &str, uses: &[String], inferre
     if missing.is_empty() {
         return None;
     }
-    let all: Vec<String> = declared
-        .iter()
-        .cloned()
-        .chain(missing.iter().map(|s| s.to_string()))
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
+    let entries = entries();
+    let named = |label: &&String| match entries.iter().find(|(all, _)| all == *label) {
+        Some((_, names)) => names.clone(),
+        None => vec![(*label).clone()],
+    };
+    let all: BTreeSet<String> = declared.iter().cloned().chain(missing.iter().flat_map(named)).collect();
+    let all: Vec<String> = all.into_iter().collect();
     let msg = if info.uses_span.is_none() {
         format!("a pub {kind} writes its effects in `@uses`")
     } else {

@@ -175,6 +175,38 @@ fn calls(n: usize) -> String {
     format!("{n} {}", if n == 1 { "call" } else { "calls" })
 }
 
+/// Writes one step; what is owned has the names that `names` gave it so far.
+fn step<'a>(program: &'a Checked, names: &'a mut Names) -> impl FnMut(&str, &Event, &Value) -> String + 'a {
+    let prog = &program.prog;
+    move |what, e, r| {
+        let labels = reply_labels(program, e);
+        let call = |named: Named<'_>| match what {
+            "" => made(prog, e, named),
+            _ => call_with(prog, e, named),
+        };
+        format!("{what}{}", step_line(prog, (e, r), names, call, |v| show_as(prog, labels, v)))
+    }
+}
+
+/// The calls after which a run stopped, the last of them the one that did it, and the world they start in when it was
+/// drawn.
+pub(super) fn way_to_the_stop(ctx: &Ctx<'_>, run: &TraceRun, halted: &Choice) -> String {
+    let (prog, mut names) = (ctx.prog, Names::default());
+    let (mut calls, _) = lines(prog, &run.before, &run.prefix, step(ctx.program, &mut names));
+    calls.extend(lines(prog, &run.after, &run.steps, step(ctx.program, &mut names)).0);
+    calls.push(match &halted.next {
+        Next::Call(e) => format!("{};", made(prog, e, &mut |i, v| names.hand_on(prog, e.rule()?, i, v))),
+        Next::Advance(by) => format!("clock.advance({});", show(prog, &Value::Time(*by))),
+        Next::Crash => "crash();".into(),
+        Next::Ready(_) | Next::Again(_) | Next::Due(_) => "// what waits runs".into(),
+    });
+    let world = run.worlds.first().filter(|_| matches!(run.start, From::Drawn(_)));
+    let states = world.iter().flat_map(|w| prog.states.iter().zip(&w.states));
+    let states: Vec<_> = states.map(|(s, v)| format!("`{} = {}`", s.info.name, show_state(prog, s, v))).collect();
+    let from = if states.is_empty() { String::new() } else { format!(", from {}", states.join(", ")) };
+    format!("the shortest run found that stops here: `{}`{from}", calls.join(" "))
+}
+
 /// What breaks the law, with the runs that show it. They end where the law breaks; they had `from` calls when they were
 /// found.
 pub(super) fn counterexample(
@@ -190,18 +222,6 @@ pub(super) fn counterexample(
         let states = prog.states.iter().zip(&w.states).map(|(s, v)| (prog.qualified(&s.info), show_state(prog, s, v)));
         states.chain(w.live.iter().map(|(ty, live)| (owned_as(prog, *ty), listed(prog, *ty, live)))).collect()
     };
-    // What is owned has the names that `names` gave it so far.
-    fn step<'a>(program: &'a Checked, names: &'a mut Names) -> impl FnMut(&str, &Event, &Value) -> String + 'a {
-        let prog = &program.prog;
-        move |what, e, r| {
-            let labels = reply_labels(program, e);
-            let call = |named: Named<'_>| match what {
-                "" => made(prog, e, named),
-                _ => call_with(prog, e, named),
-            };
-            format!("{what}{}", step_line(prog, (e, r), names, call, |v| show_as(prog, labels, v)))
-        }
-    }
     let mut names = Names::default();
     let (prefix, _) = lines(prog, &run.before, &run.prefix, step(ctx.program, &mut names));
     // The line of the step it broke at, counted from 1; 0 is the start.

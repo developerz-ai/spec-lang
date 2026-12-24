@@ -1,0 +1,12 @@
+type Loan(who: Text, due: Time);
+state loans: Map[Int, Loan];
+
+fn is_late(loan: Loan) -> Bool = loan.due < now(); //~ E-EFFECT-KIND
+
+fn is_day() -> Bool = 8h <= now() < 20h; //~ E-EFFECT-KIND
+
+@guard(is_day() else Closed)
+@guard(not loans.values.any(it.who == who and is_late(it)) else Overdue)
+rule lend(book: Int, who: Text) = {
+  loans[book] = Loan(who, due: now() + 14d);
+}

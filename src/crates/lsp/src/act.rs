@@ -205,7 +205,7 @@ pub(crate) fn moved(w: &Workspace, uri: &str, decl: &str, to: &str) -> Result<Js
 /// What `spec-lang edit` makes of the texts that the editor has.
 fn write(w: &Workspace, state: &State, edits: Vec<Edit>) -> Result<Json, String> {
     let (project, unwritten) = state.read.as_ref().ok_or("the project cannot be read")?;
-    let made = propose(project, unwritten, &Request { edits, reads: BTreeMap::new() }).map_err(|refused| {
+    let made = propose(project, unwritten, &Request { edits, ..Request::default() }).map_err(|refused| {
         let errors: Vec<&str> = refused.errors.iter().map(|d| d.message.as_str()).collect();
         errors.join("\n")
     })?;

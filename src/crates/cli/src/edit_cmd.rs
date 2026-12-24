@@ -85,7 +85,7 @@ fn request(args: &Args<'_>) -> Result<Request, String> {
     };
     let reads = args.values("--reads").into_iter().map(read).collect::<Result<BTreeMap<_, _>, _>>()?;
     let target = args.value(flag).unwrap_or_default().to_string();
-    Ok(Request { edits: vec![Edit { target, base: given("--base"), change }], reads })
+    Ok(Request { edits: vec![Edit { target, base: given("--base"), change }], reads, ..Request::default() })
 }
 
 fn errors(edited: &Edited) -> String {

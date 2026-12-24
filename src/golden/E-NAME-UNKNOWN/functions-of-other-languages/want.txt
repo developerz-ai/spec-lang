@@ -53,4 +53,4 @@ check   error    8 errors
      |
   23 |     if xs.size > 3 { break; } //~ E-NAME-UNKNOWN
      |                      ^^^^^
-     = a loop ends when what it asks no longer holds, or with the body, by `return`
+     = no word leaves a loop or skips a turn: go over less, `for x in xs.filter(x => x > 0) { .. }`, ask in `while c { .. }`, or put the loop in a `fn` and `return`

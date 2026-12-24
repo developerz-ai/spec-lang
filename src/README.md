@@ -131,7 +131,7 @@ A test may end while a task it started waits for its next try. When it neither c
 
 ### What mends it
 
-For the first three red checks with causes of their own, `test` looks for a mend: it makes one small edit at a time (`mutate::repairs`: one sign, number, name or order for another) in the `fn`s and rules they came to, and runs them. First come the edits that could change all of them, and of these the ones in what the first check came to last. An `edit` that leaves a check red is looked at only in the declarations it changed, up to the first fix that holds; when the next one ends with the same error, everywhere. What costs less is asked first:
+For the first three red checks with causes of their own, `test` looks for a mend: it makes one small edit at a time (`mutate::repairs`: one sign, number, name or order for another, or a clause of `@guard` that keeps two arguments of one type apart) in the `fn`s and rules they came to, and runs them. First come the edits that could change all of them, and of these the ones in what the first check came to last. An `edit` that leaves a check red is looked at only in the declarations it changed, up to the first fix that holds; when the next one ends with the same error, everywhere. What costs less is asked first:
 
 1. An edit that could not change the run is left out: one in a branch or an arm that no run took, and `<=` for `<` where no two equal numbers were compared.
 2. When the check is a long one, the `@cases` rows and tests that pass and are short, those that come to the place of the edit: one that turns red ends it.
@@ -389,9 +389,13 @@ A [session](#editing) counts how many edits in a row ended with one error: the s
 
 `xs.length()`, `t.strip()`: when this is the one mistake of a program, `test` and `edit` put each member of the type in its place, with the arguments as they stand and, where there are none, with and without the parentheses. What does not check is out. Of the rest those are offered with which the `@cases` rows and tests that reach the declaration pass: one is an edit, several are options, none is said to be none. Without such a check the types alone speak, and the message says that nothing says which. With a second mistake the edit goes by spelling. The checks have a million evaluation steps for each member, and a run a hundred thousand.
 
+What a library has as a function is offered too, with the `use` that brings it: `t.ends_with("?")` becomes `text.ends_with(t, end: "?")`. The functions are those the libraries' `contract.slg` declare, and one is offered when the program checks with it (`crates/verbs/src/repair/call.rs`).
+
+`m[k]`, `xs[i]` and `xs.first` where an `Option` is wanted are answered with the member that gives one: `m.get(k)`, `xs.get(i)`, `xs.find(p)`.
+
 ### A word that is not of this language, or not here
 
-`def`, `String`, `null`, `!done`, `{}` for an empty map: what other languages call it is answered with what it is here, as an edit where one word stands for the other. A name that a used module or a library almost has is offered by its spelling. A word of a library that no `use` of the module names, `out.line` or `@bin`, comes with the line that brings it: each library is put in, and those with which the error is gone are offered (`crates/verbs/tests/offered.rs` makes every edit of every golden program and looks whether the error is gone).
+`def`, `String`, `null`, `!done`, `{}` for an empty map: what other languages call it is answered with what it is here, as an edit where one word stands for the other. One table has these words, [`elsewhere.rs`](crates/diag/src/elsewhere.rs), for the compiler and for `explain`. A name that a used module or a library almost has is offered by its spelling. A word of a library that no `use` of the module names, `out.line` or `@bin`, comes with the line that brings it: each library is put in, and those with which the error is gone are offered (`crates/verbs/tests/offered.rs` makes every edit of every golden program and looks whether the error is gone).
 
 ## What a call does: `run` and `repl`
 
@@ -452,6 +456,7 @@ No printed app writes a log yet: `<BIN>_LOG` is to say where, beside `<BIN>_STOR
 | `E-NAME-PRIVATE`, `E-NAME-PRIVATE/<case>` | what the code means, a program of [`golden/`](golden/README.md) that gets it, what the toolchain says of that program now, and a right one from [`lessons.md`](crates/diag/lessons.md) |
 | `law`, `@guard`, `..=` | a program that uses the word, from [`words.md`](crates/diag/words.md), the lines of the card about it, and the lessons that have it. A form this toolchain refuses is said to be missing |
 | `errors` | a library: what its first comment says, and its words, each with its `@why` |
+| `class`, `try`, `deadline`, `toLowerCase` | a word of another language: what it is here, and the page of that |
 | `error`, `@status`, `cli.out`, `slice` | a word of a library: its `@why`, its declaration without what is behind it, the smallest program that uses it, and the `use` that brings it. A word that two libraries have is answered for both |
 
 Of a library nothing is written down for this: its `vocab.slg` and `contract.slg` are read, and its suite in `tests/` for the program. So a library in the `libs/` of a project is explained like one of the toolchain.
@@ -522,7 +527,7 @@ One read of a diagnostic says where, what and what to do:
 | `counterexample` | of a law: `start` and the calls that lead there, `trace`, the call it broke at, the state entries that call changed, `shrunk` from how many calls to how many, a `test` to paste, and the handle `replay`, or `kept` that is false where a value in it is not shown |
 | `fixes`, `refused`, `related`, `cost` | what was tried to mend it: [above](#what-mends-it) |
 | `whole`, `steps` | what an error says when it comes [again](#the-same-error-again) |
-| `notes` | the arguments that break a property, the run and its seed |
+| `notes` | the arguments that break a property, the run and its seed; of a program that stops in a trace of a law, the shortest calls found that stop it at the same place |
 
 Human output is rustc-style with the source line and carets; an edit says what it replaces, and where only when that is not the line shown. `spec-lang view` lists what the program declares, a line each, `spec-lang view <module>` what a module does. `spec-lang view <decl>` prints a declaration, what it names, what names it, and every case, test and law that reaches it; it runs none of them. `view --as pseudo|diagram` forwards to `crates/view`.
 
@@ -955,7 +960,7 @@ Each is a place where the docs allow two behaviours, or decide one the engine do
 - A mutant tells what the drawn runs notice, not what is right: an unnoticed one can be the same program in other words.
 - `--find` answers from sampled traces: none among them is not none at all. It searches from the initial world on, with one module's rules.
 - `--coverage` sees no choice in an `and` or `or`, in a loop over nothing or in a lambda nobody calls, and does not list what stands behind one. It lists an edge only where both sides of the comparison are `Int`. An edge that no value can come nearer to is listed all the same.
-- A mend is one edit of a known kind in one place. What needs two, or a new clause, is not found. With all its samples a check can still break a mend that held with a tenth of them.
+- A mend is one edit of a known kind in one place. What needs two, or a new clause, is not found, but for `@guard(a != b else ..)` of two parameters of one type. With all its samples a check can still break a mend that held with a tenth of them.
 - The note that says where a wrong value is made tries only the constants that the check spells out and a few common ones, so a value that is neither is not found.
 - `--watch` looks at the files of the project, not at those of its libraries.
 - Numbers about speed come from one machine and one program.

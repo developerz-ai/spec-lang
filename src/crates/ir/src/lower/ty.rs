@@ -11,6 +11,7 @@ use crate::ids::*;
 use crate::names::NameTarget;
 use crate::num::{Currency, Num, Ratio, Suffix, Word};
 use crate::ty::{Bound, Brand, Claim, ClaimUse, Generic, MOST_ITEMS, RangeTy, Scale, Size, Ty, TyArg, dim_text};
+use spec_lang_diag::name_elsewhere;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK};
 
@@ -159,6 +160,12 @@ impl Lowerer {
                 let of = self.prog.snippet(items[0].value.span);
                 let d = IrError::unsupported(e.span, format!("the type `{}`", self.prog.snippet(e.span)));
                 Err(d.with_edit(e.span, format!("List[{of}]")).with_note("a list of them is `List[Int]`"))
+            }
+            // `Text | none` of TypeScript and Python.
+            AK::Binary(AB::Bar, of, none) if none.as_name().is_some_and(is_nothing) => {
+                let d = IrError::error("E-NAME-KIND", none.span, "a value that may be missing has a type of its own");
+                let of = self.prog.snippet(of.span);
+                Err(d.with_edit(e.span, format!("Option[{of}]")).with_note("`Option[T]` is `Some(v)` or `none`"))
             }
             _ => Err(IrError::unsupported(e.span, format!("the type `{}`", self.prog.snippet(e.span)))),
         }
@@ -425,4 +432,9 @@ fn bound_of(n: &Num) -> Option<(Ty, Ratio)> {
         Suffix::Word(_) => return None,
     };
     Some((base, n.ratio().ok()?))
+}
+
+/// What languages call the value that is not there.
+fn is_nothing(name: &str) -> bool {
+    name == "none" || name_elsewhere(name).is_some_and(|row| row.word == Some("none"))
 }
