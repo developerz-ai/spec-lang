@@ -34,19 +34,19 @@ export const Value: rt.SumType<Value> = rt.oneOf<Value>("sheet.value.Value", () 
 /** fn trouble_text (sheet/value.slg:15): a circle is told from the cell that is asked: each one reads the next, and the last reads the first */
 export function troubleText(t: Trouble): string {
   rt.check(Trouble, t, "argument `t`");
-  if (t.kind === "Known") {
-    const code = t.code;
-    return sheetFormula.codeText(code);
+  switch (t.kind) {
+    case "Known": {
+      const code = t.code;
+      return sheetFormula.codeText(code);
+    }
+    case "Unreadable":
+      return "#ERROR!";
+    case "Circle": {
+      const cells = t.through;
+      const way = [...cells, ...rt.take(cells, 1n)].map((it: cell.Cell) => cell.name(it)).join(" > ");
+      return `#CIRC! ${way}`;
+    }
   }
-  if (t.kind === "Unreadable") {
-    return "#ERROR!";
-  }
-  if (t.kind === "Circle") {
-    const cells = t.through;
-    const way = [...cells, ...rt.take(cells, 1n)].map((it: cell.Cell) => cell.name(it)).join(" > ");
-    return `#CIRC! ${way}`;
-  }
-  return rt.noMatch();
 }
 
 /** fn flag_text (sheet/value.slg:29) */
@@ -56,24 +56,24 @@ export function flagText(on: boolean): string {
 
 /** fn text (sheet/value.slg:31): what a person sees in the cell, and what `&` joins */
 export function text(v: Value): string {
-  if (v.kind === "Empty") {
-    return "";
+  switch (v.kind) {
+    case "Empty":
+      return "";
+    case "Num": {
+      const n = v.is;
+      return number_.text(n);
+    }
+    case "Str": {
+      const t = v.is;
+      return t;
+    }
+    case "Flag": {
+      const on = v.is;
+      return flagText(on);
+    }
+    case "Bad": {
+      const t = v.is;
+      return troubleText(t);
+    }
   }
-  if (v.kind === "Num") {
-    const n = v.is;
-    return number_.text(n);
-  }
-  if (v.kind === "Str") {
-    const t = v.is;
-    return t;
-  }
-  if (v.kind === "Flag") {
-    const on = v.is;
-    return flagText(on);
-  }
-  if (v.kind === "Bad") {
-    const t = v.is;
-    return troubleText(t);
-  }
-  return rt.noMatch();
 }

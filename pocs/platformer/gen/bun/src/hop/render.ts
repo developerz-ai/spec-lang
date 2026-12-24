@@ -88,19 +88,16 @@ export const lookHeight: bigint = 192n;
 
 /** fn asset_name (hop/render.slg:41) */
 export function assetName(a: Asset): string {
-  if (a.kind === "PipMesh") {
-    return "pip";
+  switch (a.kind) {
+    case "PipMesh":
+      return "pip";
+    case "CrawlerMesh":
+      return "crawler";
+    case "GemMesh":
+      return "gem";
+    case "FlagMesh":
+      return "flag";
   }
-  if (a.kind === "CrawlerMesh") {
-    return "crawler";
-  }
-  if (a.kind === "GemMesh") {
-    return "gem";
-  }
-  if (a.kind === "FlagMesh") {
-    return "flag";
-  }
-  return rt.noMatch();
 }
 
 /** fn bob (hop/render.slg:49): a gem bobs a quarter of a metre and turns three degrees a tick */
@@ -115,22 +112,20 @@ export function block(box: geom.Box, color: model.Rgb): readonly Draw[] {
 
 /** fn banner (hop/render.slg:56) */
 export function banner(m: model.Mode): readonly Label[] {
-  if (m.kind === "Playing") {
-    return [];
+  switch (m.kind) {
+    case "Playing":
+      return [];
+    case "Won":
+      return [Label.make([380n, 250n, 40n, "level clear", ink()])];
+    case "Lost":
+      return [Label.make([400n, 250n, 40n, "game over", ink()])];
   }
-  if (m.kind === "Won") {
-    return [Label.make([380n, 250n, 40n, "level clear", ink()])];
-  }
-  if (m.kind === "Lost") {
-    return [Label.make([400n, 250n, 40n, "game over", ink()])];
-  }
-  return rt.noMatch();
 }
 
 /** fn scene (hop/render.slg:62): solids, then movers, gems, crawlers, the flag and last the hero, so the order of the frame is fixed */
 export function scene(v: world.View): Frame {
   const target = geom.plus(v.player.at, geom.Vec3.make([0n, lookHeight, 0n]));
-  let draws: readonly Draw[] = rt.check(rt.list(Draw), []);
+  let draws: readonly Draw[] = [];
   for (const s of v.stage.solids) {
     draws = [...draws, ...block(s.box, s.color)];
   }
@@ -167,32 +162,29 @@ export function rgbText(c: model.Rgb): string {
 /** fn draw_text (hop/render.slg:95) */
 export function drawText(d: Draw): string {
   rt.check(Draw, d, "argument `d`");
-  if (d.kind === "Cube") {
-    const b = d.box;
-    const color = d.color;
-    return `cube ${geom.vecText(b.lo)} ${geom.vecText(b.hi)} ${rgbText(color)}`;
+  switch (d.kind) {
+    case "Cube": {
+      const { box: b, color } = d;
+      return `cube ${geom.vecText(b.lo)} ${geom.vecText(b.hi)} ${rgbText(color)}`;
+    }
+    case "Wires": {
+      const { box: b, color } = d;
+      return `wires ${geom.vecText(b.lo)} ${geom.vecText(b.hi)} ${rgbText(color)}`;
+    }
+    case "Mesh": {
+      const { asset, at, yaw } = d;
+      return `mesh ${assetName(asset)} ${geom.vecText(at)} ${yaw}`;
+    }
   }
-  if (d.kind === "Wires") {
-    const b = d.box;
-    const color = d.color;
-    return `wires ${geom.vecText(b.lo)} ${geom.vecText(b.hi)} ${rgbText(color)}`;
-  }
-  if (d.kind === "Mesh") {
-    const asset = d.asset;
-    const at = d.at;
-    const yaw = d.yaw;
-    return `mesh ${assetName(asset)} ${geom.vecText(at)} ${yaw}`;
-  }
-  return rt.noMatch();
 }
 
 /** fn frame_lines (hop/render.slg:106): a frame as text, one line per call the screen will make, so four backends can be compared without a GPU */
 export function frameLines(f: Frame): readonly string[] {
   return [
-    ...[
-      ...[`sky ${rgbText(f.sky)}`, `camera ${geom.vecText(f.eye)} ${geom.vecText(f.target)}`, `time ${f.time}`],
-      ...f.world.map((d: Draw) => drawText(d)),
-    ],
+    `sky ${rgbText(f.sky)}`,
+    `camera ${geom.vecText(f.eye)} ${geom.vecText(f.target)}`,
+    `time ${f.time}`,
+    ...f.world.map((d: Draw) => drawText(d)),
     ...f.labels.map((l: Label) => `label ${l.x} ${l.y} ${l.size} ${rgbText(l.color)} ${l.text}`),
   ];
 }

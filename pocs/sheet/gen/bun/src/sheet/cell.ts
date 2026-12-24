@@ -75,7 +75,7 @@ export function colNamed(typed: string): rt.Option<bigint> {
       codes.every((it: bigint) => 97n <= it && it <= 122n)
     )
   ) {
-    return rt.check(rt.option(ColNo), rt.none);
+    return rt.none;
   }
   return rt.check(
     rt.option(ColNo),
@@ -93,7 +93,7 @@ export function rowNamed(typed: string): rt.Option<bigint> {
     ) ||
     typed.startsWith("0")
   ) {
-    return rt.check(rt.option(RowNo), rt.none);
+    return rt.none;
   }
   const no = rt.fold(codes, 0n, (n: bigint, code: bigint) => rt.sub(rt.add(rt.mul(n, 10n), code), 48n));
   return rt.check(rt.option(RowNo), no > lastRow ? rt.none : rt.some(no));

@@ -32,7 +32,7 @@ export function logsMatch(w2: cluster.World2): boolean {
         .range(0n, rt.minInt(BigInt(one.length), BigInt(two.length)), false)
         .list()
         .filter((i: bigint) => rt.at(one, i).term === rt.at(two, i).term);
-      return BigInt(same.length) === 0n || rt.equal(rt.take(one, rt.last(same) + 1n), rt.take(two, rt.last(same) + 1n));
+      return same.length === 0 || rt.equal(rt.take(one, rt.last(same) + 1n), rt.take(two, rt.last(same) + 1n));
     }),
   );
 }
@@ -46,7 +46,7 @@ export function leadersAreComplete(w2: cluster.World2): boolean {
       w2.applied
         .list()
         .every(
-          (a: cluster.Applied) => !(s.kept.term > a.inTerm) || rt.equal(rt.get(s.kept.log, a.index), rt.some(a.entry)),
+          (a: cluster.Applied) => s.kept.term <= a.inTerm || rt.equal(rt.get(s.kept.log, a.index), rt.some(a.entry)),
         ),
     );
 }
@@ -56,7 +56,7 @@ export function machinesAgree(w2: cluster.World2): boolean {
   return w2.applied
     .list()
     .every((a: cluster.Applied) =>
-      w2.applied.list().every((b: cluster.Applied) => !(a.index === b.index) || rt.equal(a.entry, b.entry)),
+      w2.applied.list().every((b: cluster.Applied) => a.index !== b.index || rt.equal(a.entry, b.entry)),
     );
 }
 

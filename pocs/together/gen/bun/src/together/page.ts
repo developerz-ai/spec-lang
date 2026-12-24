@@ -109,7 +109,7 @@ export function settled(t: Table): Table {
 
 /** fn sends (together/page.slg:82) */
 export function sends(p: Pane, c: model.Change): Pane {
-  return Pane.with(p, { coming: [...p.coming, ...[c]] });
+  return Pane.with(p, { coming: [...p.coming, c] });
 }
 
 /** fn told (together/page.slg:84): one person did something: it shows on their side, and is on its way to the other */
@@ -139,20 +139,17 @@ export function caretAt(w: World, side: bigint): bigint {
   if (subject.kind === "none") {
     return rt.check(shared.Count, 0n);
   }
-  if (subject.kind === "Some") {
-    const k = subject.value;
-    const line = pane(w, side).desk.text.line;
-    const upto = rt.someOr(
-      rt.position(line, (it: model.Cell) => rt.equal(it.key, k)),
-      () => rt.fail("NotThere"),
-    );
-    const takenBack = pane(w, side).desk.text.takenBack;
-    return rt.check(
-      shared.Count,
-      BigInt(rt.take(line, upto + 1n).filter((it: model.Cell) => shared.isShown(takenBack, it)).length),
-    );
-  }
-  return rt.noMatch();
+  const k = subject.value;
+  const line = pane(w, side).desk.text.line;
+  const upto = rt.someOr(
+    rt.position(line, (it: model.Cell) => rt.equal(it.key, k)),
+    () => rt.fail("NotThere"),
+  );
+  const takenBack = pane(w, side).desk.text.takenBack;
+  return rt.check(
+    shared.Count,
+    BigInt(rt.take(line, upto + 1n).filter((it: model.Cell) => shared.isShown(takenBack, it)).length),
+  );
 }
 
 /** fn is_apart (together/page.slg:152) */
@@ -168,7 +165,7 @@ export function heldBack(w: World, side: bigint): readonly string[] {
 /** fn pieces (together/page.slg:160): who typed what, and what was erased and still marks its place */
 export function pieces(w: World, side: bigint): readonly Piece[] {
   const all = pane(w, side).desk.text;
-  return rt.fold(all.line, [], (done: readonly Piece[], c: model.Cell) =>
+  return rt.fold(all.line, [] as readonly Piece[], (done: readonly Piece[], c: model.Cell) =>
     joined(done, Piece.make([c.char, c.key.of_.by, !shared.isShown(all.takenBack, c)])),
   );
 }
@@ -176,14 +173,14 @@ export function pieces(w: World, side: bigint): readonly Piece[] {
 /** fn joined (together/page.slg:172) */
 export function joined(done: readonly Piece[], p: Piece): readonly Piece[] {
   rt.check(rt.list(Piece), done, "argument `done`");
-  if (BigInt(done.length) === 0n) {
+  if (done.length === 0) {
     return [p];
   }
   const last = rt.last(done);
   if (last.by !== p.by || last.gone !== p.gone) {
-    return [...done, ...[p]];
+    return [...done, p];
   }
-  return [...rt.take(done, BigInt(done.length) - 1n), ...[Piece.with(last, { text: `${last.text}${p.text}` })]];
+  return [...rt.take(done, BigInt(done.length) - 1n), Piece.with(last, { text: `${last.text}${p.text}` })];
 }
 
 /** rule typed (together/page.slg:96): a keystroke, a paste, a word deleted: whatever it was, the box holds this now and its caret is there */
@@ -201,7 +198,7 @@ export function typed(w: World, side: bigint, now: string, caret: bigint): null 
 export function pointed(w: World, side: bigint, at: bigint): null {
   rt.check(Side, side, "argument `side`");
   rt.check(shared.Count, at, "argument `at`");
-  if (!(at <= BigInt(shared.shown(pane(w, side).desk.text).length))) rt.fail("PastTheEnd");
+  if (at > BigInt(shared.shown(pane(w, side).desk.text).length)) rt.fail("PastTheEnd");
   const here = Pane.with(pane(w, side), { caret: keyBefore(pane(w, side).desk, at) });
   w.table = side === 1n ? Table.with(w.table, { left: here }) : Table.with(w.table, { right: here });
   return null;

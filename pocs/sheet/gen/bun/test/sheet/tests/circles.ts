@@ -15,7 +15,7 @@ export function aNamedCircleIsOne(_w: World, who: rt.OrdMap<corner.Spot, rt.OrdS
   for (const s of who.keys()) {
     const start = corner.at(s);
     const way = circle.through(start, reads);
-    check.assert(BigInt(way.length) > 0n === testsCircles.needs(start, reads).has(start));
+    check.assert(way.length > 0 === testsCircles.needs(start, reads).has(start));
     check.assert(rt.equal(way, []) || rt.equal(rt.first(way), start));
     check.assert(
       rt

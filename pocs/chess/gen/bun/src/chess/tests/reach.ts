@@ -22,23 +22,18 @@ export function takesOn(b: rt.OrdMap<bigint, board.Piece>, from: bigint, to: big
   const ranks = rt.abs(rt.sub(board.rankOf(to), board.rankOf(from)));
   const ahead = rt.sub(board.rankOf(to), board.rankOf(from)) === board.ahead(b.at(from).side);
   const subject = b.at(from).kind;
-  if (subject.kind === "Pawn") {
-    return files === 1n && ahead;
+  switch (subject.kind) {
+    case "Pawn":
+      return files === 1n && ahead;
+    case "Knight":
+      return rt.mul(files, ranks) === 2n;
+    case "Bishop":
+      return files === ranks && clear(b, from, to);
+    case "Rook":
+      return rt.mul(files, ranks) === 0n && clear(b, from, to);
+    case "Queen":
+      return (files === ranks || rt.mul(files, ranks) === 0n) && clear(b, from, to);
+    case "King":
+      return rt.maxInt(files, ranks) === 1n;
   }
-  if (subject.kind === "Knight") {
-    return rt.mul(files, ranks) === 2n;
-  }
-  if (subject.kind === "Bishop") {
-    return files === ranks && clear(b, from, to);
-  }
-  if (subject.kind === "Rook") {
-    return rt.mul(files, ranks) === 0n && clear(b, from, to);
-  }
-  if (subject.kind === "Queen") {
-    return (files === ranks || rt.mul(files, ranks) === 0n) && clear(b, from, to);
-  }
-  if (subject.kind === "King") {
-    return rt.maxInt(files, ranks) === 1n;
-  }
-  return rt.noMatch();
 }

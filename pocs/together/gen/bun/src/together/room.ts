@@ -32,10 +32,7 @@ export const enough: bigint = 7n;
 
 /** fn desk_of (together/room.slg:29): somebody who has done nothing and heard nothing yet */
 export function deskOf(w: World, who: bigint): desk.Desk {
-  return rt.orElse(
-    () => w.desks.at(who),
-    () => desk.Desk.make([who]),
-  );
+  return rt.someOr(w.desks.get(who), () => desk.Desk.make([who]));
 }
 
 /** fn coming (together/room.slg:32): on their way to somebody: made by others, and not there yet */
@@ -56,7 +53,7 @@ export function edit(w: World, who: bigint, at: bigint, cut: bigint, add: string
     rt.check(Place, at, "argument `at`");
     rt.check(Cut, cut, "argument `cut`");
     rt.check(Few, add, "argument `add`");
-    if (!(BigInt(w.sent.length) < enough)) rt.fail("Enough");
+    if (BigInt(w.sent.length) >= enough) rt.fail("Enough");
     const d = deskOf(w, who);
     const size = BigInt(shared.shown(d.text).length);
     const from = rt.mod(at, size + 1n);
@@ -71,7 +68,7 @@ export function edit(w: World, who: bigint, at: bigint, cut: bigint, add: string
 export function undo(w: World, who: bigint): null {
   return rt.atomic(w, () => {
     rt.check(Seat, who, "argument `who`");
-    if (!(BigInt(w.sent.length) < enough)) rt.fail("Enough");
+    if (BigInt(w.sent.length) >= enough) rt.fail("Enough");
     const did = desk.undo(deskOf(w, who));
     w.desks = w.desks.set(rt.check(Seat, who), did.desk);
     w.sent = [...w.sent, rt.check(model.Change, did.change)];
@@ -83,7 +80,7 @@ export function undo(w: World, who: bigint): null {
 export function redo(w: World, who: bigint): null {
   return rt.atomic(w, () => {
     rt.check(Seat, who, "argument `who`");
-    if (!(BigInt(w.sent.length) < enough)) rt.fail("Enough");
+    if (BigInt(w.sent.length) >= enough) rt.fail("Enough");
     const did = desk.redo(deskOf(w, who));
     w.desks = w.desks.set(rt.check(Seat, who), did.desk);
     w.sent = [...w.sent, rt.check(model.Change, did.change)];
@@ -95,7 +92,7 @@ export function redo(w: World, who: bigint): null {
 export function bring(w: World, to: bigint, nth: bigint): null {
   rt.check(Seat, to, "argument `to`");
   rt.check(Place, nth, "argument `nth`");
-  if (!(BigInt(coming(w, to).length) > 0n)) rt.fail("NothingComes");
+  if (coming(w, to).length <= 0) rt.fail("NothingComes");
   const some = coming(w, to);
   const value: desk.Desk = desk.hear(deskOf(w, to), rt.at(some, rt.mod(nth, BigInt(some.length))));
   w.desks = w.desks.set(rt.check(Seat, to), value);
@@ -106,7 +103,7 @@ export function bring(w: World, to: bigint, nth: bigint): null {
 export function bringAgain(w: World, to: bigint, nth: bigint): null {
   rt.check(Seat, to, "argument `to`");
   rt.check(Place, nth, "argument `nth`");
-  if (!(BigInt(come(w, to).length) > 0n)) rt.fail("NothingCame");
+  if (come(w, to).length <= 0) rt.fail("NothingCame");
   const some = come(w, to);
   const value: desk.Desk = desk.hear(deskOf(w, to), rt.at(some, rt.mod(nth, BigInt(some.length))));
   w.desks = w.desks.set(rt.check(Seat, to), value);

@@ -3,10 +3,9 @@
 // must hold of every prefix with each.
 
 import * as rt from "../../src/runtime/index.ts";
-import type { Runner, Runs, Traced } from "./checks.ts";
+import type { Begun, Planned, Runner, Runs, Traced } from "./checks.ts";
 import { record } from "./digest.ts";
 import { CheckFailed, type End, heaviest } from "./ends.ts";
-import { Exhausted } from "./generate.ts";
 import { Rng, seedFor } from "./rng.ts";
 import type { Place } from "./seen.ts";
 
@@ -19,16 +18,58 @@ const SETS = 8;
 /** The law is false of a trace. */
 class LawFalse extends CheckFailed {}
 
-/** The law on its trace number `index`: throws what breaks it, or what stopped the trace. */
-export function judgeTrace<W extends rt.Machine, V>(r: Runner<W, V>, law: rt.LawInfo<W>, index: number): void {
-  const rng = new Rng(seedFor(r.config.seed, law.id, index));
-  const start = index % 2 === 1 ? lawfulWorld(r, rng, law) : undefined;
-  const runs = law.beside === undefined ? undefined : r.program.pairs?.(r, rng, law, index, start?.world);
-  const { all, ends } = runs ?? oneRun(r, rng, law, index, start?.world);
-  const sets = start?.brokeWith
-    ? [start.brokeWith]
-    : Array.from({ length: setsOf(law) }, () => drawOthers(r, rng, law, law.id, (all[0] as Traced<V>).trace));
+/** Where a trace starts. */
+export type Start<W, V> =
+  /** The initial world. */
+  | { readonly from: "beginning" }
+  /** The same, and the calls of the law's start rules that lead on from it. */
+  | { readonly from: "calls" }
+  /** A world that the laws allow, and the parameters, if any, with which the law itself stops on it. */
+  | { readonly from: "drawn"; readonly world: V; readonly brokeWith: Others | undefined }
+  /** The world of the law's `@given`: one for each trace. `seeded`: a `random.seed(n)` in it holds for all of them. */
+  | { readonly from: "given"; readonly begin: () => W; readonly seeded: boolean };
 
+const CALLS = { from: "calls" } as const;
+
+/** The law on its trace number `index`: throws what breaks it, or what stopped the trace. */
+export function judgeTrace<W extends rt.Machine, V>(
+  r: Runner<W, V>,
+  law: rt.LawInfo<W>,
+  index: number,
+  given: Start<W, V> | undefined,
+): void {
+  const rng = new Rng(seedFor(r.config.seed, law.id, index));
+  const start = given ?? (index % 2 === 1 ? lawfulWorld(r, rng, law) : undefined) ?? CALLS;
+  const pair = law.beside === undefined ? undefined : r.program.pairs?.(r, rng, law, index, start);
+  const runs =
+    pair ?? onEachPrefix(r.program.waiting?.trace(r, rng, law, index, start) ?? traceFrom(r, rng, law, start));
+  const { trace } = runs.all[0] as Traced<V>;
+  const broken = start.from === "drawn" ? start.brokeWith : undefined;
+  judge(r, law, runs, broken ? [broken] : drawSets(r, rng, law, trace), start.from === "drawn");
+}
+
+/** The law on a trace in which it is planned what goes wrong, the one with this number. */
+export function judgePlanned<W extends rt.Machine, V>(
+  r: Runner<W, V>,
+  law: rt.LawInfo<W>,
+  index: number,
+  { traced, call }: Planned<V>,
+): void {
+  // Not from the seed of the scene, which drew the arguments of the call: these would be the same again.
+  const rng = new Rng(seedFor(r.config.seed, `${law.id}#asked`, index));
+  const sets = drawSets(r, rng, law, traced.trace);
+  const first = call && sets[0] && withArguments(sets[0], call);
+  judge(r, law, onEachPrefix(traced), first ? sets.with(0, first) : sets, false);
+}
+
+/** `drawn`: they start in a world that was drawn before the sets were. */
+function judge<W extends rt.Machine, V>(
+  r: Runner<W, V>,
+  law: rt.LawInfo<W>,
+  { all, ends }: Runs<V>,
+  sets: readonly Others[],
+  drawn: boolean,
+): void {
   for (const { trace } of all) {
     for (const s of trace.steps) record(() => stepType.show(s));
     r.recordWorld(trace.states.at(-1) as V);
@@ -39,23 +80,23 @@ export function judgeTrace<W extends rt.Machine, V>(r: Runner<W, V>, law: rt.Law
   // The start was drawn before the other parameters. Where one set of them refutes a law that is assumed there, that
   // world was never allowed, and nothing that came of it counts.
   const refuted = broke.some((b) => b?.at === 0 && b.end instanceof LawFalse);
-  if (start !== undefined && refuted && law.startsUnder.includes(law.id)) return;
-  const worst = heaviest(broke.length, (i) => broke[i]);
+  if (drawn && refuted && law.startsUnder.includes(law.id)) return;
+  const worst = heaviest(broke.length, (i) => (isOpen(broke[i]) ? undefined : broke[i]));
   if (worst !== undefined) throw worst.end;
   // Of a trace that stopped nothing more is known.
   const stopped = all.find((run) => run.stopped !== undefined)?.stopped;
   if (stopped !== undefined) throw stopped.end;
+  // It is not broken, and nobody can say that it holds.
+  const open = broke.find(isOpen);
+  if (open !== undefined) throw new rt.Blocked("F-BLOCKED", `${law.id}: ${(open.end as rt.Open).message}`);
+}
+
+function isOpen(broke: End | undefined): boolean {
+  return broke?.end instanceof rt.Open;
 }
 
 /** A trace, asked about on every prefix. */
-function oneRun<W extends rt.Machine, V>(
-  r: Runner<W, V>,
-  rng: Rng,
-  law: rt.LawInfo<W>,
-  index: number,
-  start: V | undefined,
-): Runs<V> {
-  const run = r.program.waiting?.trace(r, rng, law, index, start) ?? traceFrom(r, rng, law, start);
+function onEachPrefix<V>(run: Traced<V>): Runs<V> {
   return { all: [run], ends: Array.from({ length: run.trace.steps.length + 1 }, (_, at) => [at]) };
 }
 
@@ -71,6 +112,57 @@ function besidesTraces<W extends rt.Machine>(law: rt.LawInfo<W>): readonly rt.Pa
 /** With how many sets a law is asked. Without other parameters there is one way to ask. */
 function setsOf<W extends rt.Machine>(law: rt.LawInfo<W>): number {
   return besidesTraces(law).length === 0 ? 1 : SETS;
+}
+
+/** Those a law is asked with of a trace. */
+function drawSets<W extends rt.Machine, V>(
+  r: Runner<W, V>,
+  rng: Rng,
+  law: rt.LawInfo<W>,
+  trace: rt.Trace<V>,
+): readonly Others[] {
+  return Array.from({ length: setsOf(law) }, () => drawOthers(r, rng, law, law.id, trace));
+}
+
+/** The set with the arguments of a call in it, each for the first parameter that is left and that it is a value of. */
+function withArguments(others: Others, { rule, args }: rt.Event): Others {
+  const left = args.map((value, i) => ({ value, type: rule.params[i]?.type ?? rt.anyType }));
+  return others.map(([p, drawn]) => {
+    const at = left.findIndex(({ value, type }) => isOne(p.type, value, type));
+    return [p, at < 0 ? drawn : left.splice(at, 1)[0]?.value] as const;
+  });
+}
+
+/** Whether `v`, a value of the type `from`, is one of `type` too. */
+function isOne(type: rt.Type, v: unknown, from: rt.Type): boolean {
+  if (!isAlike(type.bare(), v, from.bare())) return false;
+  try {
+    return type.conform(v) === undefined;
+  } catch {
+    return false;
+  }
+}
+
+/** The same but for what the types claim. Of two that differ only what is empty is one of both. */
+function isAlike(type: rt.Type, v: unknown, from: rt.Type): boolean {
+  if (type.key === from.key) return true;
+  const each = (to: rt.Type, xs: readonly unknown[], of: rt.Type) => xs.every((x) => isAlike(to.bare(), x, of.bare()));
+  if (type instanceof rt.OptionType && from instanceof rt.OptionType) {
+    const option = v as rt.Option<unknown>;
+    return option.kind === "none" || each(type.of, [option.value], from.of);
+  }
+  if (type instanceof rt.ListType && from instanceof rt.ListType) return each(type.of, v as unknown[], from.of);
+  if (type instanceof rt.SetType && from instanceof rt.SetType) {
+    return each(type.of, (v as rt.OrdSet<unknown>).list(), from.of);
+  }
+  if (type instanceof rt.MapType && from instanceof rt.MapType) {
+    const map = v as rt.OrdMap<unknown, unknown>;
+    return each(type.keys, map.keys(), from.keys) && each(type.values, map.values(), from.values);
+  }
+  if (type instanceof rt.TupleType && from instanceof rt.TupleType && type.items.length === from.items.length) {
+    return type.items.every((t, i) => each(t, [(v as unknown[])[i]], from.items[i] ?? rt.anyType));
+  }
+  return false;
 }
 
 /**
@@ -127,6 +219,11 @@ function shortestBreak<W extends rt.Machine, V>(
   others: Others,
 ): Break | undefined {
   const whole = all.map((run) => run.trace);
+  // What comes after a prefix was not watched, and such traces are drawn short and long.
+  if (law.ahead) {
+    const broke = ask(r, law, whole, others);
+    return broke && { ...broke, at: ends.length - 1 };
+  }
   if (law.wholeDecides && ask(r, law, whole, others) === undefined) return undefined;
   return heaviest(ends.length, (at) => {
     const prefixes = whole.map(({ steps, states }, i) => {
@@ -142,91 +239,157 @@ function shortestBreak<W extends rt.Machine, V>(
  * A world drawn from the states' declared types on which none of the laws the starts are under is false. Only a clean
  * `false` says no: where the law itself stops, it is judged on that world with those parameters.
  */
-function lawfulWorld<W extends rt.Machine, V>(
-  r: Runner<W, V>,
-  rng: Rng,
-  law: rt.LawInfo<W>,
-): { readonly world: V; readonly brokeWith: Others | undefined } | undefined {
+function lawfulWorld<W extends rt.Machine, V>(r: Runner<W, V>, rng: Rng, law: rt.LawInfo<W>): Start<W, V> | undefined {
   const initial = r.seen(r.places(r.program.value(r.fresh())));
-  worlds: for (let i = 0; i < WORLDS; i++) {
+  for (let i = 0; i < WORLDS; i++) {
     const own = new Rng(rng.next());
     const w = r.fresh();
     const draw = r.draw(own, law.id, initial);
     // `w` is the initial world: from the second attempt on some states stay as they are there.
-    for (const s of r.program.states) if (i === 0 || !draw.keeps()) s.set(w, draw.at(s.type, s.labels));
-    const world = r.program.value(w);
-    let brokeWith: Others | undefined;
-    for (const id of law.startsUnder) {
-      const under = r.lawNamed(id);
-      const alone = rt.still(world);
-      for (let set = 0; set < setsOf(under); set++) {
-        const others = drawOthers(r, own, under, law.id, alone);
-        const broke = ask(r, under, [alone], others);
-        if (broke?.end instanceof LawFalse) continue worlds;
-        if (broke !== undefined && under === law) brokeWith ??= others;
-      }
+    for (const s of r.program.states) {
+      // Nobody owns anything in a world that no call has led to.
+      if (!s.ledger && (i === 0 || !draw.keeps())) s.set(w, draw.at(s.type, s.labels));
     }
-    return { world, brokeWith };
+    const world = r.program.value(w);
+    const said = admits(r, own, law, world);
+    if (!("no" in said)) return { from: "drawn", world, brokeWith: said.brokeWith };
   }
   return undefined;
 }
 
-/** Where a trace of a program starts in which nothing waits: in `start`, or where random calls of its start rules lead. */
-export function startOf<W extends rt.Machine, V>(
+/**
+ * What the laws that narrow the starts of `law` say of a world: the name of one that is false of it, or the parameters, if
+ * any, with which `law` itself stops on it.
+ */
+function admits<W extends rt.Machine, V>(
   r: Runner<W, V>,
   rng: Rng,
   law: rt.LawInfo<W>,
-  start: V | undefined,
-): W {
+  world: V,
+): { readonly no: string } | { readonly brokeWith: Others | undefined } {
+  const alone = rt.still(world);
+  let brokeWith: Others | undefined;
+  for (const id of law.startsUnder) {
+    const under = r.lawNamed(id);
+    for (let set = 0; set < setsOf(under); set++) {
+      const others = drawOthers(r, rng, under, law.id, alone);
+      const broke = ask(r, under, [alone], others);
+      if (broke?.end instanceof LawFalse) return { no: id };
+      if (broke !== undefined && !isOpen(broke) && under === law) brokeWith ??= others;
+    }
+  }
+  return { brokeWith };
+}
+
+/** The start in the world of a law's `@given`, which is built once and asked whether a trace may start there. */
+export function fromGiven<W extends rt.Machine, V>(
+  r: Runner<W, V>,
+  law: rt.LawInfo<W>,
+  { given, goesOn, seeded = false }: Begun<W>,
+): Start<W, V> {
+  const built = r.given(given);
+  const said = admits(r, new Rng(0n), law, r.program.value(built));
+  if ("no" in said) rt.stop("E-WORLD", `law ${said.no} is false of the world this \`@given\` makes`);
+  const strange = r.program.waiting?.underWay(built).find((task) => !goesOn.includes(task));
+  if (strange !== undefined) rt.stop("E-OPEN", `${strange.id} waits in this world, and ${law.id} does not trace it`);
+  const saved = built.save();
+  const begin = () => {
+    const w = r.fresh();
+    r.install(w, given);
+    w.restore(saved);
+    return w;
+  };
+  return { from: "given", begin, seeded };
+}
+
+/** Where a trace of a program starts in which nothing waits. */
+export function startOf<W extends rt.Machine, V>(r: Runner<W, V>, rng: Rng, law: rt.LawInfo<W>, start: Start<W, V>): W {
+  if (start.from === "given") return start.begin();
   const w = r.fresh();
-  if (start !== undefined) {
-    r.enter(w, start);
+  if (start.from === "drawn") {
+    r.enter(w, start.world);
     return w;
   }
+  if (start.from === "beginning") return w;
   const calls = rng.below(r.config.prefix + 1);
-  // Where every rule of the modules reaches a foreign body, only the initial world is known to be reached.
-  for (let i = 0; i < calls && law.start.length > 0; i++) reply(w, randomEvent(r, w, rng, law, law.start));
+  for (let i = 0; i < calls; i++) {
+    const event = randomEvent(r, w, rng, law, law.start);
+    // Where every rule of the modules reaches a foreign body, only the initial world is known to be reached.
+    if (event === undefined) break;
+    made(event, () => reply(w, event));
+  }
   return w;
 }
+
+/** How many choices a trace has at most: what a law asks of the time after a trace is asked of a short one too. */
+export function stepsOf<W extends rt.Machine, V>(r: Runner<W, V>, rng: Rng, law: rt.LawInfo<W>): number {
+  return law.ahead ? rng.below(r.config.steps + 1) : r.config.steps;
+}
+
+/** What comes after a trace of a program in which nothing waits. */
+const NOTHING: rt.Tail<never> = { states: [], rest: true, end: 0n };
 
 /** A trace of a program in which nothing waits. */
 function traceFrom<W extends rt.Machine, V>(
   r: Runner<W, V>,
   rng: Rng,
   law: rt.LawInfo<W>,
-  start: V | undefined,
+  start: Start<W, V>,
 ): Traced<V> {
   const w = startOf(r, rng, law, start);
   const states: V[] = [r.program.value(w)];
   const steps: rt.Step<V>[] = [];
-  for (let i = 0; i < r.config.steps; i++) {
-    const before = states[i] as V;
+  for (let i = stepsOf(r, rng, law); i > 0; i--) {
+    const before = states.at(-1) as V;
     const event = randomEvent(r, w, rng, law, law.traced);
-    let replied: rt.Reply;
+    if (event === undefined) break;
+    let replied: rt.Reply | undefined;
     try {
-      replied = reply(w, event);
+      replied = made(event, () => reply(w, event));
     } catch (e) {
       return { trace: { steps, states }, stopped: { end: e } };
     }
+    if (replied === undefined) continue;
     const after = r.program.value(w);
     steps.push({ event, reply: replied, before, after, at: 0n });
     states.push(after);
   }
-  return { trace: { steps, states }, stopped: undefined };
+  return { trace: { steps, states, tail: NOTHING }, stopped: undefined };
 }
 
-/** A random call of one of the rules, its arguments drawn with the world it is made in in reach. */
+/** Those of `rules` that a trace can call in the world `w`. */
+export function callable<W extends rt.Machine, V>(
+  r: Runner<W, V>,
+  w: W,
+  rules: readonly rt.RuleInfo<W>[],
+): readonly rt.RuleInfo<W>[] {
+  return r.program.owners?.callable(rules, r.program.value(w) as object) ?? rules;
+}
+
+/** A random call of one of those, its arguments drawn with the world it is made in in reach; none where none can be. */
 export function randomEvent<W extends rt.Machine, V>(
   r: Runner<W, V>,
   w: W,
   rng: Rng,
   law: rt.LawInfo<W>,
   rules: readonly rt.RuleInfo<W>[],
-): rt.Event {
-  const rule = rng.pick(rules);
-  if (rule === undefined) throw new Exhausted("a trace with no rules");
-  const draw = r.draw(rng, law.id, r.seen(r.places(r.program.value(w))));
-  return { rule: rule as rt.RuleInfo<never>, args: rule.params.map((p) => draw.at(p.type, p.labels)) };
+): rt.Event | undefined {
+  const rule = rng.pick(callable(r, w, rules)) as rt.RuleInfo<never> | undefined;
+  if (rule === undefined) return undefined;
+  const world = r.program.value(w);
+  const owned = r.program.owners?.draw(rule, world as object, rng);
+  const draw = r.draw(rng, law.id, r.seen(r.places(world)));
+  return { rule, args: rule.params.map((p, i) => (owned?.has(i) ? owned.get(i) : draw.at(p.type, p.labels))) };
+}
+
+/** What a drawn call came to. Whoever draws one is its caller, and does not make one that the rule's own `@pre` rules out. */
+export function made<T>(event: rt.Event, call: () => T): T | undefined {
+  try {
+    return call();
+  } catch (e) {
+    if (e instanceof rt.Stop && e.code === "E-CLAIM-PRE" && e.of === event.rule.id) return undefined;
+    throw e;
+  }
 }
 
 function reply<W extends rt.Machine>(w: W, event: rt.Event): rt.Reply {

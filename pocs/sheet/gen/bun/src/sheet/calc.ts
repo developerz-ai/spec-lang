@@ -33,92 +33,74 @@ export function exact(n: rt.Option<number_.Number_>): value.Value {
     const x = n.value;
     return value.Value.make("Num", [x]);
   }
-  if (n.kind === "none") {
-    return bad(sheetFormula.Code.make("NoNumber"));
-  }
-  return rt.noMatch();
+  return bad(sheetFormula.Code.make("NoNumber"));
 }
 
 /** fn as_number (sheet/calc.slg:29): a value where a number is wanted: a text counts when it reads as one, nothing counts as 0 */
 export function asNumber(v: value.Value): value.Value {
   rt.check(value.Value, v, "argument `v`");
-  if (v.kind === "Empty") {
-    return value.Value.make("Num", [number_.zero()]);
-  }
-  if (v.kind === "Num") {
-    return v;
-  }
-  if (v.kind === "Str") {
-    const typed = v.is;
-    const subject = number_.read(typed);
-    if (subject.kind === "Some") {
-      const n = subject.value;
-      return value.Value.make("Num", [number_.worth(n)]);
-    }
-    if (subject.kind === "none") {
+  switch (v.kind) {
+    case "Empty":
+      return value.Value.make("Num", [number_.zero()]);
+    case "Num":
+      return v;
+    case "Str": {
+      const typed = v.is;
+      const subject = number_.read(typed);
+      if (subject.kind === "Some") {
+        const n = subject.value;
+        return value.Value.make("Num", [number_.worth(n)]);
+      }
       return bad(sheetFormula.Code.make("NoValue"));
     }
-    return rt.noMatch();
+    case "Flag": {
+      const on = v.is;
+      return value.Value.make("Num", [on ? number_.one() : number_.zero()]);
+    }
+    case "Bad":
+      return v;
   }
-  if (v.kind === "Flag") {
-    const on = v.is;
-    return value.Value.make("Num", [on ? number_.one() : number_.zero()]);
-  }
-  if (v.kind === "Bad") {
-    return v;
-  }
-  return rt.noMatch();
 }
 
 /** fn as_flag (sheet/calc.slg:48): a value where a choice is wanted: any number but 0 says yes */
 export function asFlag(v: value.Value): value.Value {
   rt.check(value.Value, v, "argument `v`");
-  if (v.kind === "Empty") {
-    return value.Value.make("Flag", [false]);
-  }
-  if (v.kind === "Num") {
-    const n = v.is;
-    return value.Value.make("Flag", [!rt.equal(n, number_.zero())]);
-  }
-  if (v.kind === "Str") {
-    const typed = v.is;
-    const subject = sheetFormula.truthNamed(typed);
-    if (subject.kind === "Some") {
-      const on = subject.value;
-      return value.Value.make("Flag", [on]);
+  switch (v.kind) {
+    case "Empty":
+      return value.Value.make("Flag", [false]);
+    case "Num": {
+      const n = v.is;
+      return value.Value.make("Flag", [!rt.equal(n, number_.zero())]);
     }
-    if (subject.kind === "none") {
+    case "Str": {
+      const typed = v.is;
+      const subject = sheetFormula.truthNamed(typed);
+      if (subject.kind === "Some") {
+        const on = subject.value;
+        return value.Value.make("Flag", [on]);
+      }
       return bad(sheetFormula.Code.make("NoValue"));
     }
-    return rt.noMatch();
+    case "Flag":
+    case "Bad":
+      return v;
   }
-  if (v.kind === "Flag") {
-    return v;
-  }
-  if (v.kind === "Bad") {
-    return v;
-  }
-  return rt.noMatch();
 }
 
 /** fn arithmetic (sheet/calc.slg:66) */
 export function arithmetic(op: sheetFormula.Reckoning, a: number_.Number_, b: number_.Number_): value.Value {
-  if (op.kind === "Plus") {
-    return exact(number_.add(a, b));
+  switch (op.kind) {
+    case "Plus":
+      return exact(number_.add(a, b));
+    case "Minus":
+      return exact(number_.subtract(a, b));
+    case "Times":
+      return exact(number_.multiply(a, b));
+    case "Over":
+      return b.top === 0n ? bad(sheetFormula.Code.make("DivZero")) : exact(number_.divide(a, b));
+    case "Power":
+      return power(a, b);
   }
-  if (op.kind === "Minus") {
-    return exact(number_.subtract(a, b));
-  }
-  if (op.kind === "Times") {
-    return exact(number_.multiply(a, b));
-  }
-  if (op.kind === "Over") {
-    return b.top === 0n ? bad(sheetFormula.Code.make("DivZero")) : exact(number_.divide(a, b));
-  }
-  if (op.kind === "Power") {
-    return power(a, b);
-  }
-  return rt.noMatch();
 }
 
 /** fn power (sheet/calc.slg:74): whole powers only: any other has no exact answer. `0^0` has none that all agree on, so it is an error */
@@ -137,30 +119,22 @@ export function power(a: number_.Number_, b: number_.Number_): value.Value {
     const turned = subject.value;
     return exact(number_.raise(turned, -b.top));
   }
-  if (subject.kind === "none") {
-    return bad(sheetFormula.Code.make("NoNumber"));
-  }
-  return rt.noMatch();
+  return bad(sheetFormula.Code.make("NoNumber"));
 }
 
 /** fn place (sheet/calc.slg:85): numbers before texts before FALSE before TRUE */
 export function place(v: value.Value): bigint {
-  if (v.kind === "Empty") {
-    return 0n;
+  switch (v.kind) {
+    case "Empty":
+    case "Num":
+      return 0n;
+    case "Str":
+      return 1n;
+    case "Flag":
+      return 2n;
+    case "Bad":
+      return 3n;
   }
-  if (v.kind === "Num") {
-    return 0n;
-  }
-  if (v.kind === "Str") {
-    return 1n;
-  }
-  if (v.kind === "Flag") {
-    return 2n;
-  }
-  if (v.kind === "Bad") {
-    return 3n;
-  }
-  return rt.noMatch();
 }
 
 /** fn beside (sheet/calc.slg:94): an empty cell beside another value is the nothing of its kind */
@@ -208,25 +182,20 @@ export function sides(less: boolean, same: boolean): bigint {
 
 /** fn compared (sheet/calc.slg:124) */
 export function compared(op: sheetFormula.Comparing, a: value.Value, b: value.Value): boolean {
-  if (op.kind === "Same") {
-    return order(a, b) === 0n;
+  switch (op.kind) {
+    case "Same":
+      return order(a, b) === 0n;
+    case "Differs":
+      return order(a, b) !== 0n;
+    case "Less":
+      return order(a, b) < 0n;
+    case "AtMost":
+      return order(a, b) <= 0n;
+    case "More":
+      return order(a, b) > 0n;
+    case "AtLeast":
+      return order(a, b) >= 0n;
   }
-  if (op.kind === "Differs") {
-    return order(a, b) !== 0n;
-  }
-  if (op.kind === "Less") {
-    return order(a, b) < 0n;
-  }
-  if (op.kind === "AtMost") {
-    return order(a, b) <= 0n;
-  }
-  if (op.kind === "More") {
-    return order(a, b) > 0n;
-  }
-  if (op.kind === "AtLeast") {
-    return order(a, b) >= 0n;
-  }
-  return rt.noMatch();
 }
 
 /** fn reckoned (sheet/calc.slg:133): the left number is asked for first, so its error is the answer when both are wrong */
@@ -312,10 +281,7 @@ export function numbers(args: readonly sheetFormula.Expr[], sight: rt.OrdMap<cel
     const error = subject.value;
     return Given.make("Wrong", [error]);
   }
-  if (subject.kind === "none") {
-    return Given.make("Numbers", [found.flatMap((it: value.Value) => numberIn(it))]);
-  }
-  return rt.noMatch();
+  return Given.make("Numbers", [found.flatMap((it: value.Value) => numberIn(it))]);
 }
 
 /** fn total (sheet/calc.slg:177) */
@@ -324,7 +290,7 @@ export function total(ns: readonly number_.Number_[]): rt.Option<number_.Number_
   for (const n of ns) {
     const next = number_.add(sum, n);
     if (next.kind === "none") {
-      return rt.check(rt.option(number_.Number_), rt.none);
+      return rt.none;
     }
     sum = rt.someOr(next, () => number_.zero());
   }
@@ -338,10 +304,7 @@ export function mean(ns: readonly number_.Number_[]): value.Value {
     const sum = subject.value;
     return exact(number_.divide(sum, number_.Number_.make([BigInt(ns.length)])));
   }
-  if (subject.kind === "none") {
-    return bad(sheetFormula.Code.make("NoNumber"));
-  }
-  return rt.noMatch();
+  return bad(sheetFormula.Code.make("NoNumber"));
 }
 
 /** fn least (sheet/calc.slg:192) */
@@ -397,13 +360,13 @@ export function rounded(a: value.Value, b: value.Value): value.Value {
 /** fn chosen (sheet/calc.slg:209): only the branch taken is worked out, so `IF(B1=0,0,A1/B1)` never divides by zero */
 export function chosen(args: readonly sheetFormula.Expr[], sight: rt.OrdMap<cell.Cell, value.Value>): value.Value {
   const subject = asFlag(answer(rt.at(args, 0n), sight));
-  if (subject.kind === "Flag" && subject.is === true) {
+  if (subject.kind === "Flag" && subject.is) {
     return rt.check(value.Value, answer(rt.at(args, 1n), sight));
   }
-  if (subject.kind === "Flag" && subject.is === false) {
+  if (subject.kind === "Flag" && !subject.is) {
     return rt.check(
       value.Value,
-      BigInt(args.length) === 3n ? answer(rt.at(args, 2n), sight) : value.Value.make("Flag", [false]),
+      args.length === 3 ? answer(rt.at(args, 2n), sight) : value.Value.make("Flag", [false]),
     );
   }
   const wrong = subject;
@@ -416,138 +379,118 @@ export function called(
   args: readonly sheetFormula.Expr[],
   sight: rt.OrdMap<cell.Cell, value.Value>,
 ): value.Value {
-  if (f.kind === "Sum") {
-    const subject = numbers(args, sight);
-    if (subject.kind === "Numbers") {
-      const ns = subject.are;
-      return exact(total(ns));
-    }
-    if (subject.kind === "Wrong") {
+  switch (f.kind) {
+    case "Sum": {
+      const subject = numbers(args, sight);
+      if (subject.kind === "Numbers") {
+        const ns = subject.are;
+        return exact(total(ns));
+      }
       const v = subject.is;
       return v;
     }
-    return rt.noMatch();
-  }
-  if (f.kind === "Min") {
-    const subject = numbers(args, sight);
-    if (subject.kind === "Numbers") {
-      const ns = subject.are;
-      return value.Value.make("Num", [least(ns)]);
-    }
-    if (subject.kind === "Wrong") {
+    case "Min": {
+      const subject = numbers(args, sight);
+      if (subject.kind === "Numbers") {
+        const ns = subject.are;
+        return value.Value.make("Num", [least(ns)]);
+      }
       const v = subject.is;
       return v;
     }
-    return rt.noMatch();
-  }
-  if (f.kind === "Max") {
-    const subject = numbers(args, sight);
-    if (subject.kind === "Numbers") {
-      const ns = subject.are;
-      return value.Value.make("Num", [most(ns)]);
-    }
-    if (subject.kind === "Wrong") {
+    case "Max": {
+      const subject = numbers(args, sight);
+      if (subject.kind === "Numbers") {
+        const ns = subject.are;
+        return value.Value.make("Num", [most(ns)]);
+      }
       const v = subject.is;
       return v;
     }
-    return rt.noMatch();
-  }
-  if (f.kind === "Average") {
-    const subject = numbers(args, sight);
-    if (subject.kind === "Numbers") {
-      const ns = subject.are;
-      return BigInt(ns.length) === 0n ? bad(sheetFormula.Code.make("DivZero")) : mean(ns);
-    }
-    if (subject.kind === "Wrong") {
+    case "Average": {
+      const subject = numbers(args, sight);
+      if (subject.kind === "Numbers") {
+        const ns = subject.are;
+        return ns.length === 0 ? bad(sheetFormula.Code.make("DivZero")) : mean(ns);
+      }
       const v = subject.is;
       return v;
     }
-    return rt.noMatch();
+    case "Count":
+      return value.Value.make("Num", [
+        number_.Number_.make([BigInt(given(args, sight).flatMap((it: value.Value) => numberIn(it)).length)]),
+      ]);
+    case "Round":
+      return args.length === 2
+        ? rounded(answer(rt.at(args, 0n), sight), answer(rt.at(args, 1n), sight))
+        : bad(sheetFormula.Code.make("NotThere"));
+    case "If":
+      return ((value2: bigint) => 2n <= value2 && value2 <= 3n)(BigInt(args.length))
+        ? chosen(args, sight)
+        : bad(sheetFormula.Code.make("NotThere"));
   }
-  if (f.kind === "Count") {
-    return value.Value.make("Num", [
-      number_.Number_.make([BigInt(given(args, sight).flatMap((it: value.Value) => numberIn(it)).length)]),
-    ]);
-  }
-  if (f.kind === "Round") {
-    return BigInt(args.length) === 2n
-      ? rounded(answer(rt.at(args, 0n), sight), answer(rt.at(args, 1n), sight))
-      : bad(sheetFormula.Code.make("NotThere"));
-  }
-  if (f.kind === "If") {
-    return ((value2: bigint) => 2n <= value2 && value2 <= 3n)(BigInt(args.length))
-      ? chosen(args, sight)
-      : bad(sheetFormula.Code.make("NotThere"));
-  }
-  return rt.noMatch();
 }
 
 /** fn answer (sheet/calc.slg:241): a block of cells where one value is wanted has no answer: which of them would it be? */
 export function answer(e: sheetFormula.Expr, sight: rt.OrdMap<cell.Cell, value.Value>): value.Value {
-  if (e.kind === "Amount") {
-    const n = e.is;
-    return value.Value.make("Num", [number_.worth(n)]);
-  }
-  if (e.kind === "Quote") {
-    const t = e.text;
-    return value.Value.make("Str", [t]);
-  }
-  if (e.kind === "Truth") {
-    const on = e.on;
-    return value.Value.make("Flag", [on]);
-  }
-  if (e.kind === "Fault") {
-    const code = e.code;
-    return rt.check(value.Value, bad(code));
-  }
-  if (e.kind === "At") {
-    const r = e.cell;
-    return rt.check(
-      value.Value,
-      rt.someOr(sight.get(sheetFormula.cellOf(r)), () => value.Value.make("Empty")),
-    );
-  }
-  if (e.kind === "Many") {
-    return rt.check(value.Value, bad(sheetFormula.Code.make("NoValue")));
-  }
-  if (e.kind === "Negated") {
-    const x = e.of_;
-    const subject = asNumber(answer(x, sight));
-    if (subject.kind === "Num") {
-      const n = subject.is;
-      return value.Value.make("Num", [number_.opposite(n)]);
+  switch (e.kind) {
+    case "Amount": {
+      const n = e.is;
+      return value.Value.make("Num", [number_.worth(n)]);
     }
-    const wrong = subject;
-    return rt.check(value.Value, wrong);
-  }
-  if (e.kind === "Percent") {
-    const x = e.of_;
-    const subject = asNumber(answer(x, sight));
-    if (subject.kind === "Num") {
-      const n = subject.is;
-      return rt.check(value.Value, exact(number_.percent(n)));
+    case "Quote": {
+      const t = e.text;
+      return value.Value.make("Str", [t]);
     }
-    const wrong = subject;
-    return rt.check(value.Value, wrong);
+    case "Truth": {
+      const on = e.on;
+      return value.Value.make("Flag", [on]);
+    }
+    case "Fault": {
+      const code = e.code;
+      return rt.check(value.Value, bad(code));
+    }
+    case "At": {
+      const r = e.cell;
+      return rt.check(
+        value.Value,
+        rt.someOr(sight.get(sheetFormula.cellOf(r)), () => value.Value.make("Empty")),
+      );
+    }
+    case "Many":
+      return rt.check(value.Value, bad(sheetFormula.Code.make("NoValue")));
+    case "Negated": {
+      const x = e.of_;
+      const subject = asNumber(answer(x, sight));
+      if (subject.kind === "Num") {
+        const n = subject.is;
+        return value.Value.make("Num", [number_.opposite(n)]);
+      }
+      const wrong = subject;
+      return rt.check(value.Value, wrong);
+    }
+    case "Percent": {
+      const x = e.of_;
+      const subject = asNumber(answer(x, sight));
+      if (subject.kind === "Num") {
+        const n = subject.is;
+        return rt.check(value.Value, exact(number_.percent(n)));
+      }
+      const wrong = subject;
+      return rt.check(value.Value, wrong);
+    }
+    case "Two": {
+      const { op, left: a, right: b } = e;
+      return rt.check(value.Value, combined(op, answer(a, sight), answer(b, sight)));
+    }
+    case "Call": {
+      const { func: f, args } = e;
+      return rt.check(value.Value, called(f, args, sight));
+    }
+    case "Unknown":
+    case "Named":
+      return rt.check(value.Value, bad(sheetFormula.Code.make("NoName")));
   }
-  if (e.kind === "Two") {
-    const op = e.op;
-    const a = e.left;
-    const b = e.right;
-    return rt.check(value.Value, combined(op, answer(a, sight), answer(b, sight)));
-  }
-  if (e.kind === "Call") {
-    const f = e.func;
-    const args = e.args;
-    return rt.check(value.Value, called(f, args, sight));
-  }
-  if (e.kind === "Unknown") {
-    return rt.check(value.Value, bad(sheetFormula.Code.make("NoName")));
-  }
-  if (e.kind === "Named") {
-    return rt.check(value.Value, bad(sheetFormula.Code.make("NoName")));
-  }
-  return rt.noMatch();
 }
 
 /** fn worth (sheet/calc.slg:263): a formula always shows something: of an empty cell, 0 */

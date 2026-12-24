@@ -33,12 +33,15 @@ pub fn pretend_file(plan: &Plan<'_>) -> Result<Printed, Vec<Diag>> {
                 class
             }
         };
-        made.push(format!("{}: new {class}()", plan.handler(id)));
+        let world = if plan.lir.pretend_of(h).is_some_and(|p| reads_world(plan, p)) { "world" } else { "" };
+        made.push(format!("{}: new {class}({world})", plan.handler(id)));
     }
     let handlers = out.machine_type("Handlers");
+    let given =
+        if unasked_read_world(plan) { format!("world: () => {}", out.machine_type("World")) } else { String::new() };
     out.file.blank();
     out.file.line("/** Fresh handlers: each check starts with none of their state. */");
-    out.file.line(format!("export function pretend(): {handlers} {{\nreturn {{ {} }};\n}}", made.join(", ")));
+    out.file.line(format!("export function pretend({given}): {handlers} {{\nreturn {{ {} }};\n}}", made.join(", ")));
     if !named.is_empty() {
         let world = out.machine_type("World");
         out.file.blank();
@@ -52,8 +55,18 @@ pub fn pretend_file(plan: &Plan<'_>) -> Result<Printed, Vec<Diag>> {
 
 /// The pretends that a test names, each once.
 fn named(lir: &Lir) -> BTreeSet<PretendId> {
-    let given = lir.tests.iter().flat_map(|t| &t.given);
+    let given = lir.tests.iter().flat_map(|t| &t.given).chain(lir.laws.iter().flat_map(|l| &l.given));
     given.filter_map(|g| if let Given::Install { pretend, .. } = g { Some(*pretend) } else { None }).collect()
+}
+
+/// Whether what it answers is read in the world that asks: the clock, where nothing else is a pretend's to read.
+pub fn reads_world(plan: &Plan<'_>, p: &Pretend) -> bool {
+    p.arms.iter().flatten().any(|arm| plan.worlds.is_read_by(&arm.body))
+}
+
+/// The same of one that answers where a test names nobody.
+pub fn unasked_read_world(plan: &Plan<'_>) -> bool {
+    plan.lir.handlers.iter().filter_map(|h| plan.lir.pretend_of(h)).any(|p| reads_world(plan, p))
 }
 
 /// The class of what answers for a handler where a test names nobody: `PostPretend`.
@@ -78,6 +91,12 @@ impl Out<'_, '_> {
         let export = if named { "export " } else { "" };
         self.file.line(format!("{export}class {class} implements {interface} {{"));
         let mut taken = Unique::new("");
+        taken.reserve("world");
+        let reads_world = pretend.is_some_and(|p| reads_world(self.plan, p));
+        if reads_world {
+            let world = self.machine_type("World");
+            self.file.line(format!("#world: () => {world};"));
+        }
         let mut field = |param| Kept { param, field: format!("#{}", taken.take(&camel(&param.name))) };
         let kept: Vec<Kept<'_>> = pretend.into_iter().flat_map(|p| &p.state).map(&mut field).collect();
         // What no arm reads is asked for once, where it starts.
@@ -91,8 +110,12 @@ impl Out<'_, '_> {
                     let first = k.param.default.as_ref().map(|d| Code::new(self, false).expr(d).s);
                     self.file.line(format!("{}: {ty} = {};", k.field, first.unwrap_or_else(|| "undefined".into())));
                 }
+                if reads_world {
+                    let world = self.machine_type("World");
+                    self.file.line(format!("\nconstructor(world: () => {world}) {{\nthis.#world = world;\n}}"));
+                }
             }
-            Some(p) => self.told(p, &told, &kept),
+            Some(p) => self.told(p, &told, &kept, reads_world),
         }
         for (i, op) in h.ops.iter().enumerate() {
             let arm = pretend.and_then(|p| p.arms.get(i)).and_then(Option::as_ref);
@@ -116,12 +139,17 @@ impl Out<'_, '_> {
 
     /// The constructor of a pretend with a configuration: what it is told is checked as the arguments of a call are, and
     /// its state starts from it.
-    fn told(&mut self, p: &Pretend, told: &[Kept<'_>], kept: &[Kept<'_>]) {
+    fn told(&mut self, p: &Pretend, told: &[Kept<'_>], kept: &[Kept<'_>], reads_world: bool) {
         for k in told.iter().chain(kept) {
             let ty = self.type_text(&k.param.ty);
             self.file.line(format!("{}: {ty};", k.field));
         }
+        let world = reads_world.then(|| format!("world: () => {}", self.machine_type("World")));
         let mut code = Code::new(self, false);
+        if reads_world {
+            code.reserve("world");
+            code.line("this.#world = world;");
+        }
         let (mut names, mut declared) = (Vec::new(), Vec::new());
         for x in &p.config {
             let default = x.default.as_ref().map(|d| format!(" = {}", code.default(d))).unwrap_or_default();
@@ -145,7 +173,7 @@ impl Out<'_, '_> {
         }
         let (body, read) = code.finish();
         let param = |(name, rest)| format!("{}{name}{rest}", if read.contains(name) { "" } else { "_" });
-        let params: Vec<String> = names.iter().zip(declared).map(param).collect();
+        let params: Vec<String> = world.into_iter().chain(names.iter().zip(declared).map(param)).collect();
         self.file.line(format!("\nconstructor({}) {{\n{}\n}}", params.join(", "), body.join("\n")));
     }
 
@@ -160,7 +188,7 @@ impl Out<'_, '_> {
         (told, kept): (&[Kept<'_>], &[Kept<'_>]),
     ) {
         let result = self.type_text(&op.result);
-        let mut code = Code::new(self, false);
+        let mut code = Code::new(self, true);
         let mut params = Vec::new();
         for (i, p) in op.params.iter().flatten().enumerate() {
             let read = arm.ok().and_then(|a| Some((a, &a.params.get(i)?.0)));
@@ -182,8 +210,9 @@ impl Out<'_, '_> {
                 code.line(format!("{stop}({}, {});", string_literal(stops), string_literal(&why)));
             }
         }
+        let world = if code.world_used { "const w = this.#world();\n" } else { "" };
         let body = code.finish().0.join("\n");
-        self.file.line(format!("{name}({}): {result} {{\n{body}\n}}", params.join(", ")));
+        self.file.line(format!("{name}({}): {result} {{\n{world}{body}\n}}", params.join(", ")));
     }
 }
 

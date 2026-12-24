@@ -5,3 +5,4 @@ lending.both_are_asked	fail	E-CLAIM-POST
 lending.nothing_is_lent_for_nothing	fail	E-CLAIM-PRE
 owing.a_body_that_owes	fail	E-CLAIM-PRE
 serving.a_first_call_is_asked	fail	E-CLAIM-PRE
+too_far.it_goes_too_far	fail	E-CLAIM-PRE

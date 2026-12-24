@@ -35,10 +35,7 @@ export function count(heard: rt.OrdMap<bigint, bigint>, by: bigint): bigint {
     const no = subject.value;
     return no;
   }
-  if (subject.kind === "none") {
-    return 0n;
-  }
-  return rt.noMatch();
+  return 0n;
 }
 
 /** fn has (together/shared.slg:29) */
@@ -53,27 +50,20 @@ export function listed(key: rt.Option<model.Key>): readonly model.Key[] {
     const k = key.value;
     return rt.check(rt.list(model.Key), [k]);
   }
-  if (key.kind === "none") {
-    return rt.check(rt.list(model.Key), []);
-  }
-  return rt.noMatch();
+  return [];
 }
 
 /** fn names (together/shared.slg:37): the characters a change speaks of */
 export function names(a: model.Act): readonly model.Key[] {
-  if (a.kind === "Edit") {
-    const erased = a.erased;
-    const after = a.after;
-    const before = a.before;
-    return [...[...erased, ...listed(after)], ...listed(before)];
+  switch (a.kind) {
+    case "Edit": {
+      const { erased, after, before } = a;
+      return [...erased, ...listed(after), ...listed(before)];
+    }
+    case "Undo":
+    case "Redo":
+      return [];
   }
-  if (a.kind === "Undo") {
-    return [];
-  }
-  if (a.kind === "Redo") {
-    return [];
-  }
-  return rt.noMatch();
 }
 
 /** fn is_next (together/shared.slg:44): a change can be taken in when what it speaks of is there, and the change before it by the same hand */
@@ -131,16 +121,16 @@ export function cells(
 
 /** fn insert (together/shared.slg:75): nobody can have typed inside a run before it came, so it goes in as one piece */
 export function insert(line: readonly model.Cell[], run: readonly model.Cell[]): readonly model.Cell[] {
-  if (BigInt(run.length) === 0n) {
+  if (run.length === 0) {
     return line;
   }
   const at = togetherPlace.place(line, rt.first(run));
-  return [...[...rt.take(line, at), ...run], ...rt.drop(line, at)];
+  return [...rt.take(line, at), ...run, ...rt.drop(line, at)];
 }
 
 /** fn erase (together/shared.slg:82) */
 export function erase(line: readonly model.Cell[], keys: readonly model.Key[], by: model.Name): readonly model.Cell[] {
-  return BigInt(keys.length) === 0n
+  return keys.length === 0
     ? line
     : line.map((c: model.Cell) =>
         rt.contains(keys, c.key)
@@ -157,26 +147,24 @@ export function takeIn(s: Shared, c: model.Change): Shared {
   heard = heard.set(c.name.by, c.name.no);
   const next = Shared.with(s, { heard });
   const subject = c.act;
-  if (subject.kind === "Edit") {
-    const erased = subject.erased;
-    const typed = subject.typed;
-    const after = subject.after;
-    const before = subject.before;
-    return Shared.with(next, { line: insert(erase(s.line, erased, c.name), cells(c.name, typed, after, before)) });
+  switch (subject.kind) {
+    case "Edit": {
+      const { erased, typed, after, before } = subject;
+      return Shared.with(next, { line: insert(erase(s.line, erased, c.name), cells(c.name, typed, after, before)) });
+    }
+    case "Undo": {
+      const no = subject.no;
+      return Shared.with(next, {
+        takenBack: s.takenBack.union(rt.OrdSet.of(model.Name, [model.Name.make([c.name.by, no])])),
+      });
+    }
+    case "Redo": {
+      const no = subject.no;
+      return Shared.with(next, {
+        takenBack: s.takenBack.difference(rt.OrdSet.of(model.Name, [model.Name.make([c.name.by, no])])),
+      });
+    }
   }
-  if (subject.kind === "Undo") {
-    const no = subject.no;
-    return Shared.with(next, {
-      takenBack: s.takenBack.union(rt.OrdSet.of(model.Name, [model.Name.make([c.name.by, no])])),
-    });
-  }
-  if (subject.kind === "Redo") {
-    const no = subject.no;
-    return Shared.with(next, {
-      takenBack: s.takenBack.difference(rt.OrdSet.of(model.Name, [model.Name.make([c.name.by, no])])),
-    });
-  }
-  return rt.noMatch();
 }
 
 /** fn hear (together/shared.slg:100): a change may come twice, and before what it needs: then it waits, and every change that comes may let others in */

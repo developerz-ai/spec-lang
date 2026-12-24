@@ -43,7 +43,13 @@ export interface Queued {
 
 /** Something that falls due. */
 export type Fall<W> =
-  | { readonly kind: "timer"; readonly rule: RuleInfo<W>; fired(w: W): unknown }
+  | {
+      readonly kind: "timer";
+      readonly rule: RuleInfo<W>;
+      fired(w: W): unknown;
+      /** What changes nothing now changes nothing at a later time either, in the same states. */
+      readonly timeless: boolean;
+    }
   | { readonly kind: "deadline"; readonly rule: RuleInfo<W>; readonly args: readonly string[] }
   | { readonly kind: "wake"; readonly runs: TaskRuns<W> };
 

@@ -214,21 +214,22 @@ export function present(w: World): null {
   beginMode3d(w, f.eye, f.target);
   beginLit(w, f.time);
   for (const d of f.world) {
-    if (d.kind === "Cube") {
-      const b = d.box;
-      const color = d.color;
-      drawCube(w, b, color);
-    } else if (d.kind === "Wires") {
-      const b = d.box;
-      const color = d.color;
-      drawCubeWires(w, b, color);
-    } else if (d.kind === "Mesh") {
-      const asset = d.asset;
-      const at = d.at;
-      const yaw = d.yaw;
-      drawModel(w, asset, at, yaw);
-    } else {
-      rt.noMatch();
+    switch (d.kind) {
+      case "Cube": {
+        const { box: b, color } = d;
+        drawCube(w, b, color);
+        break;
+      }
+      case "Wires": {
+        const { box: b, color } = d;
+        drawCubeWires(w, b, color);
+        break;
+      }
+      case "Mesh": {
+        const { asset, at, yaw } = d;
+        drawModel(w, asset, at, yaw);
+        break;
+      }
     }
   }
   endLit(w);

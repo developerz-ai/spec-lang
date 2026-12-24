@@ -20,6 +20,10 @@ export abstract class Type<T = unknown> {
   conform(_v: T): string | undefined {
     return undefined;
   }
+  /** The type of its values without what it claims of them: of `1..=3` it is `Int`. */
+  bare(): Type {
+    return this as unknown as Type;
+  }
 }
 
 /** A type whose values a shell has as one word, as a literal writes them without its frame: `90s`, `2026-12-23`. */
@@ -100,6 +104,9 @@ export class RangeType extends IntType {
     const inside = v >= this.lo && (this.inclusive ? v <= this.hi : v < this.hi);
     return inside ? undefined : `${v} is not in ${this.lo}${this.inclusive ? "..=" : "..<"}${this.hi}`;
   }
+  override bare(): Type {
+    return int as unknown as Type;
+  }
 }
 
 /** What a `where` says of `self`. */
@@ -140,6 +147,9 @@ export class WhereType<T> extends Type<T> {
   }
   override conform(v: T): string | undefined {
     return this.base.conform(v) ?? this.claim.broken(v, this.base);
+  }
+  override bare(): Type {
+    return this.base.bare();
   }
 }
 
@@ -501,6 +511,9 @@ export class AliasType<T> extends Named<T> {
   }
   override conform(v: T): string | undefined {
     return this.of.conform(v);
+  }
+  override bare(): Type {
+    return this.of.bare();
   }
 }
 

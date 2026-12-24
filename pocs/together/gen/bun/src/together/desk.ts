@@ -49,8 +49,7 @@ export function seenBefore(d: Desk, at: bigint): rt.Option<model.Key> {
 
 /** fn next_in_line (together/desk.slg:33): the character a new one is typed before: the next in the line, erased or not */
 export function nextInLine(d: Desk, after: rt.Option<model.Key>): rt.Option<model.Key> {
-  const at =
-    after.kind === "Some" ? togetherPlace.index(d.text.line, after.value) : after.kind === "none" ? -1n : rt.noMatch();
+  const at = after.kind === "Some" ? togetherPlace.index(d.text.line, after.value) : -1n;
   return rt.add(at, 1n) < BigInt(d.text.line.length) ? rt.some(rt.at(d.text.line, rt.add(at, 1n)).key) : rt.none;
 }
 
@@ -69,7 +68,7 @@ export function edit(d: Desk, at: bigint, cut: bigint, add: string): Did {
   const before = add === "" ? rt.none : nextInLine(d, after);
   const erased = rt.take(rt.drop(shared.shown(d.text), at), cut).map((it: model.Cell) => it.key);
   const did = act(d, model.Act.make("Edit", [erased, add, add === "" ? rt.none : after, before]));
-  return Did.with(did, { desk: Desk.with(did.desk, { done: [...d.done, ...[did.change.name.no]], undone: [] }) });
+  return Did.with(did, { desk: Desk.with(did.desk, { done: [...d.done, did.change.name.no], undone: [] }) });
 }
 
 /** fn undo (together/desk.slg:60): takes back the last thing this person did that still holds, whatever others did since */
@@ -80,7 +79,7 @@ export function undo(d: Desk): Did {
   );
   const did = act(d, model.Act.make("Undo", [no]));
   return Did.with(did, {
-    desk: Desk.with(did.desk, { done: rt.take(d.done, BigInt(d.done.length) - 1n), undone: [...d.undone, ...[no]] }),
+    desk: Desk.with(did.desk, { done: rt.take(d.done, BigInt(d.done.length) - 1n), undone: [...d.undone, no] }),
   });
 }
 
@@ -92,7 +91,7 @@ export function redo(d: Desk): Did {
   );
   const did = act(d, model.Act.make("Redo", [no]));
   return Did.with(did, {
-    desk: Desk.with(did.desk, { done: [...d.done, ...[no]], undone: rt.take(d.undone, BigInt(d.undone.length) - 1n) }),
+    desk: Desk.with(did.desk, { done: [...d.done, no], undone: rt.take(d.undone, BigInt(d.undone.length) - 1n) }),
   });
 }
 

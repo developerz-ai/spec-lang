@@ -24,7 +24,7 @@ export function full(p: chessPosition.Position, depth: bigint): bigint {
       (most: bigint, m: moves.Move) => rt.maxInt(most, rt.neg(full(moves.after(p, m), 0n))),
     );
   }
-  if (BigInt(may.length) === 0n) {
+  if (may.length === 0) {
     return chessPosition.inCheck(p.board, p.turn) ? rt.sub(search.lost, depth) : 0n;
   }
   return rt.fold(may, 3n * search.lost, (most: bigint, m: moves.Move) =>

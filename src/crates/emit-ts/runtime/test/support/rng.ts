@@ -54,6 +54,11 @@ export class Rng {
     this.high = (this.high ^ (this.high >>> 31)) >>> 0;
   }
 
+  /** From here on another `Rng` of this seed draws the same. */
+  state(): bigint {
+    return (BigInt(this.stateHigh) << 32n) | BigInt(this.stateLow);
+  }
+
   next(): bigint {
     this.step();
     return (BigInt(this.high) << 32n) | BigInt(this.low);

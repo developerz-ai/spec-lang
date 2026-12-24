@@ -179,12 +179,43 @@ impl<'t> Parser<'t> {
                 self.expect(")")?;
                 Ok(Stmt::While { test, body: self.block()? })
             }
+            "switch" => {
+                self.next();
+                self.expect("(")?;
+                let of = self.expr()?;
+                self.expect(")")?;
+                self.expect("{")?;
+                let mut cases = Vec::new();
+                while !self.eat("}") {
+                    cases.push(self.case()?);
+                }
+                Ok(Stmt::Switch { of, cases })
+            }
             _ => {
                 let e = self.expr()?;
                 self.expect(";")?;
                 Ok(Stmt::Expr(e))
             }
         }
+    }
+
+    fn case(&mut self) -> Parsed<Case<'t>> {
+        let value = if self.eat("default") {
+            None
+        } else {
+            self.expect("case")?;
+            Some(self.expr()?)
+        };
+        self.expect(":")?;
+        if self.is("{") {
+            return Ok(Case { value, braced: true, body: self.block()? });
+        }
+        let mut body = Vec::new();
+        while !["case", "default", "}"].contains(&self.token().text) {
+            let (blank, comments) = self.comments();
+            body.push(Item { blank, comments, node: self.stmt()? });
+        }
+        Ok(Case { value, braced: false, body })
     }
 
     fn import(&mut self) -> Parsed<Stmt<'t>> {

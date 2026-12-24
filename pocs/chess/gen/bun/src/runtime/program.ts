@@ -8,6 +8,8 @@ import type { Handler, Machine, Note, ParamInfo, RuleInfo, Trace } from "./world
 
 /** A state, with how to set it on a live world. */
 export interface StateInfo<W> extends Field {
+  /** It holds the owned values of a type: a part of the world, and nothing that a check says or draws from. */
+  readonly ledger?: true;
   readonly set: (w: W, v: unknown) => void;
 }
 
@@ -40,7 +42,15 @@ export interface LawInfo<W> {
   readonly startsUnder: readonly string[];
   readonly bindsStored: boolean;
   /** Of a program in which something waits or falls due: the timers that fire in its trace, and what else happens. */
-  readonly waits?: { readonly fires: readonly RuleInfo<W>[]; readonly timed: boolean; readonly crash: boolean };
+  readonly waits?: {
+    readonly fires: readonly RuleInfo<W>[];
+    readonly timed: boolean;
+    readonly crash: boolean;
+    /** Of what it traces, what leads to a call to the outside: it is asked of traces with planned faults too. */
+    readonly callsOut?: readonly RuleInfo<W>[];
+  };
+  /** It asks what comes after its trace, no later than `horizon` after the last step when that is there. */
+  readonly ahead?: { readonly horizon?: bigint };
   readonly body: (w: W, args: readonly unknown[]) => boolean;
 }
 

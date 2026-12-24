@@ -58,12 +58,9 @@ export function turned(a: Air): Air {
   if (subject.kind === "none") {
     return Air.with(a, { left: second, toward: a.steady });
   }
-  if (subject.kind === "Some") {
-    const s = subject.value;
-    const along = drawn(s);
-    const up = drawn(along);
-    const toward = body.Wind.make([6 * swing(along), 2 * swing(up)]);
-    return Air.with(a, { seed: rt.some(up), left: second, toward });
-  }
-  return rt.noMatch();
+  const s = subject.value;
+  const along = drawn(s);
+  const up = drawn(along);
+  const toward = body.Wind.make([6 * swing(along), 2 * swing(up)]);
+  return Air.with(a, { seed: rt.some(up), left: second, toward });
 }

@@ -10,44 +10,26 @@ export const leafStrength: bigint = 8n;
 
 /** fn strength (sheet/writer.slg:15) */
 export function strength(e: sheetFormula.Expr): bigint {
-  if (e.kind === "Two") {
-    const op = e.op;
-    return sheetFormula.strength(op);
+  switch (e.kind) {
+    case "Two": {
+      const op = e.op;
+      return sheetFormula.strength(op);
+    }
+    case "Percent":
+      return sheetFormula.percentStrength;
+    case "Negated":
+      return sheetFormula.negationStrength;
+    case "Amount":
+    case "Quote":
+    case "Truth":
+    case "Fault":
+    case "At":
+    case "Many":
+    case "Call":
+    case "Unknown":
+    case "Named":
+      return leafStrength;
   }
-  if (e.kind === "Percent") {
-    return sheetFormula.percentStrength;
-  }
-  if (e.kind === "Negated") {
-    return sheetFormula.negationStrength;
-  }
-  if (e.kind === "Amount") {
-    return leafStrength;
-  }
-  if (e.kind === "Quote") {
-    return leafStrength;
-  }
-  if (e.kind === "Truth") {
-    return leafStrength;
-  }
-  if (e.kind === "Fault") {
-    return leafStrength;
-  }
-  if (e.kind === "At") {
-    return leafStrength;
-  }
-  if (e.kind === "Many") {
-    return leafStrength;
-  }
-  if (e.kind === "Call") {
-    return leafStrength;
-  }
-  if (e.kind === "Unknown") {
-    return leafStrength;
-  }
-  if (e.kind === "Named") {
-    return leafStrength;
-  }
-  return rt.noMatch();
 }
 
 /** fn ref_text (sheet/writer.slg:30) */
@@ -85,58 +67,55 @@ export function within(e: sheetFormula.Expr, least: bigint): string {
 /** fn text (sheet/writer.slg:53) */
 export function text(e: sheetFormula.Expr): string {
   rt.check(sheetFormula.Expr, e, "argument `e`");
-  if (e.kind === "Amount") {
-    const n = e.is;
-    return number_.spelled(n);
+  switch (e.kind) {
+    case "Amount": {
+      const n = e.is;
+      return number_.spelled(n);
+    }
+    case "Quote": {
+      const t = e.text;
+      return quoted(t);
+    }
+    case "Truth": {
+      const on = e.on;
+      return on ? "TRUE" : "FALSE";
+    }
+    case "Fault": {
+      const code = e.code;
+      return sheetFormula.codeText(code);
+    }
+    case "At": {
+      const r = e.cell;
+      return refText(r);
+    }
+    case "Many": {
+      const a = e.area;
+      return areaText(a);
+    }
+    case "Negated": {
+      const x = e.of_;
+      return `-${within(x, sheetFormula.negationStrength)}`;
+    }
+    case "Percent": {
+      const x = e.of_;
+      return `${within(x, sheetFormula.percentStrength)}%`;
+    }
+    case "Two": {
+      const { op, left: a, right: b } = e;
+      const mine = sheetFormula.strength(op);
+      return `${within(a, mine)}${sheetFormula.sign(op)}${within(b, rt.add(mine, 1n))}`;
+    }
+    case "Call": {
+      const { func: f, args } = e;
+      return callText(sheetFormula.funcText(f), args);
+    }
+    case "Unknown": {
+      const { name, args } = e;
+      return callText(name, args);
+    }
+    case "Named": {
+      const name = e.name;
+      return name;
+    }
   }
-  if (e.kind === "Quote") {
-    const t = e.text;
-    return quoted(t);
-  }
-  if (e.kind === "Truth") {
-    const on = e.on;
-    return on ? "TRUE" : "FALSE";
-  }
-  if (e.kind === "Fault") {
-    const code = e.code;
-    return sheetFormula.codeText(code);
-  }
-  if (e.kind === "At") {
-    const r = e.cell;
-    return refText(r);
-  }
-  if (e.kind === "Many") {
-    const a = e.area;
-    return areaText(a);
-  }
-  if (e.kind === "Negated") {
-    const x = e.of_;
-    return `-${within(x, sheetFormula.negationStrength)}`;
-  }
-  if (e.kind === "Percent") {
-    const x = e.of_;
-    return `${within(x, sheetFormula.percentStrength)}%`;
-  }
-  if (e.kind === "Two") {
-    const op = e.op;
-    const a = e.left;
-    const b = e.right;
-    const mine = sheetFormula.strength(op);
-    return `${within(a, mine)}${sheetFormula.sign(op)}${within(b, rt.add(mine, 1n))}`;
-  }
-  if (e.kind === "Call") {
-    const f = e.func;
-    const args = e.args;
-    return callText(sheetFormula.funcText(f), args);
-  }
-  if (e.kind === "Unknown") {
-    const name = e.name;
-    const args = e.args;
-    return callText(name, args);
-  }
-  if (e.kind === "Named") {
-    const name = e.name;
-    return name;
-  }
-  return rt.noMatch();
 }

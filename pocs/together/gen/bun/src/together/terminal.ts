@@ -15,10 +15,7 @@ export function here(w: World): desk.Desk {
     const d = subject.value;
     return rt.check(desk.Desk, d);
   }
-  if (subject.kind === "none") {
-    return rt.fail("NotOpen");
-  }
-  return rt.noMatch();
+  return rt.fail("NotOpen");
 }
 
 /** rule open (together/terminal.slg:23): two people with one number would name two characters alike, so everybody takes their own before they type */
@@ -70,7 +67,7 @@ export function hear(w: World, lines: string): null {
     for (const line of rt.split(lines, "\n")) {
       if (line !== "") {
         const c = wire.heard(line);
-        if (BigInt(desk.lacks(here(w), [c]).length) > 0n) {
+        if (desk.lacks(here(w), [c]).length > 0) {
           w.log = [...w.log, rt.check(model.Change, c)];
         }
         w.mine = rt.some(desk.hear(here(w), c));

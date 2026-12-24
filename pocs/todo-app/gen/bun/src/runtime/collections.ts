@@ -17,18 +17,6 @@ interface Place {
   readonly found: boolean;
 }
 
-/** The first index in `0..size` where `order` is not negative. */
-function lowest(size: number, order: (i: number) => number): number {
-  let lo = 0;
-  let hi = size;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (order(mid) < 0) lo = mid + 1;
-    else hi = mid;
-  }
-  return lo;
-}
-
 /**
  * Items in ascending order, without repeats, kept in runs of at most `RUN`: a change copies one run and the list of
  * runs, never every item.
@@ -57,12 +45,23 @@ class Items<T> {
 
   /** Where the item is for which `order` gives 0; it is negative for the items before it. */
   find(order: (item: T) => number): Place {
-    const last = (i: number): T => (this.runs[i] as readonly T[]).at(-1) as T;
     // In the last run, unless one before it ends at the item or after it.
-    const run = lowest(this.runs.length - 1, (i) => order(last(i)));
+    let run = 0;
+    for (let end = this.runs.length - 1; run < end; ) {
+      const mid = (run + end) >> 1;
+      if (order((this.runs[mid] as readonly T[]).at(-1) as T) < 0) run = mid + 1;
+      else end = mid;
+    }
     const items = this.runs[run] ?? [];
-    const at = lowest(items.length, (i) => order(items[i] as T));
-    return { run, at, found: at < items.length && order(items[at] as T) === 0 };
+    let at = 0;
+    for (let end = items.length; at < end; ) {
+      const mid = (at + end) >> 1;
+      const d = order(items[mid] as T);
+      if (d === 0) return { run, at: mid, found: true };
+      if (d < 0) at = mid + 1;
+      else end = mid;
+    }
+    return { run, at, found: false };
   }
 
   at(p: Place): T {

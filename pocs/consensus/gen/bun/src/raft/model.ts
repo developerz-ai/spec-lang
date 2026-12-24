@@ -159,23 +159,18 @@ export function agrees(log: readonly Entry[], at: Place): boolean {
     const e = subject.value;
     return e.term === at.term;
   }
-  if (subject.kind === "none") {
-    return false;
-  }
-  return rt.noMatch();
+  return false;
 }
 
 /** fn members (raft/model.slg:61): the latest configuration in the log counts, committed or not (D§4.1) */
 export function members(log: readonly Entry[]): rt.OrdSet<bigint> {
-  let latest: rt.OrdSet<bigint> = rt.check(rt.set(ServerNo), rt.OrdSet.empty(rt.int));
+  let latest: rt.OrdSet<bigint> = rt.OrdSet.empty(rt.int);
   for (const e of log) {
     const subject = e.what;
     if (subject.kind === "Cluster") {
       const of_ = subject.of_;
       latest = of_;
-    } else if (subject.kind === "Put") {
     } else {
-      rt.noMatch();
     }
   }
   return latest;

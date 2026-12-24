@@ -63,7 +63,7 @@ export type Arrivals = readonly Pick[];
 export const Arrivals: rt.AliasType<readonly Pick[]> = rt.alias<readonly Pick[]>("raft.cluster.Arrivals", () =>
   rt.where(
     rt.list(Pick),
-    rt.claim(0, "self.size <= 3", (self: readonly bigint[]) => BigInt(self.length) <= 3n),
+    rt.claim(0, "self.size <= 3", (self: readonly bigint[]) => self.length <= 3),
   ),
 );
 
@@ -73,10 +73,7 @@ export const start = rt.lazy((): World2 => founded(server.founders()));
 /** fn founded (raft/cluster.slg:40) */
 export function founded(by: rt.OrdSet<bigint>): World2 {
   rt.check(model.Members, by, "argument `by`");
-  let servers: rt.OrdMap<bigint, model.Server> = rt.check(
-    rt.map(model.ServerNo, model.Server),
-    rt.OrdMap.empty<bigint, model.Server>(rt.int),
-  );
+  let servers: rt.OrdMap<bigint, model.Server> = rt.OrdMap.empty<bigint, model.Server>(rt.int);
   for (const n of rt.range(1n, 5n, true).list()) {
     servers = servers.set(rt.check(model.ServerNo, n), server.fresh(by));
   }
@@ -89,48 +86,58 @@ export function after(w2: World2, move: Move): World2 {
   let net: readonly model.Message[] = w2.net;
   let no: bigint = rt.check(model.ServerNo, 1n);
   let turn: server.Turn = server.Turn.make([w2.servers.at(no)]);
-  if (move.kind === "TimeOut") {
-    const n = move.no;
-    no = n;
-    turn = server.timeOut(no, w2.servers.at(no));
-  } else if (move.kind === "Ask") {
-    const at = move.at;
-    const value = move.value;
-    no = led(w2.servers, at);
-    turn = server.append(no, w2.servers.at(no), model.What.make("Put", [value]));
-  } else if (move.kind === "Change") {
-    const at = move.at;
-    const who = move.who;
-    no = led(w2.servers, at);
-    turn = server.change(no, w2.servers.at(no), who);
-  } else if (move.kind === "Beat") {
-    const at = move.at;
-    no = led(w2.servers, at);
-    turn = server.Turn.make([w2.servers.at(no), server.beat(no, w2.servers.at(no))]);
-  } else if (move.kind === "Deliver") {
-    const n = move.n;
-    const keep = move.keep;
-    if (BigInt(net.length) > 0n) {
-      const m = rt.at(net, rt.mod(n, BigInt(net.length)));
-      if (!keep) {
+  switch (move.kind) {
+    case "TimeOut": {
+      const n = move.no;
+      no = n;
+      turn = server.timeOut(no, w2.servers.at(no));
+      break;
+    }
+    case "Ask": {
+      const { at, value } = move;
+      no = led(w2.servers, at);
+      turn = server.append(no, w2.servers.at(no), model.What.make("Put", [value]));
+      break;
+    }
+    case "Change": {
+      const { at, who } = move;
+      no = led(w2.servers, at);
+      turn = server.change(no, w2.servers.at(no), who);
+      break;
+    }
+    case "Beat": {
+      const at = move.at;
+      no = led(w2.servers, at);
+      turn = server.Turn.make([w2.servers.at(no), server.beat(no, w2.servers.at(no))]);
+      break;
+    }
+    case "Deliver": {
+      const { n, keep } = move;
+      if (net.length > 0) {
+        const m = rt.at(net, rt.mod(n, BigInt(net.length)));
+        if (!keep) {
+          const item: bigint = rt.mod(n, BigInt(net.length));
+          net = rt.removeAt(net, item);
+        }
+        no = m.to;
+        turn = server.hear(no, w2.servers.at(no), m);
+      }
+      break;
+    }
+    case "Lose": {
+      const n = move.n;
+      if (net.length > 0) {
         const item: bigint = rt.mod(n, BigInt(net.length));
         net = rt.removeAt(net, item);
       }
-      no = m.to;
-      turn = server.hear(no, w2.servers.at(no), m);
+      break;
     }
-  } else if (move.kind === "Lose") {
-    const n = move.n;
-    if (BigInt(net.length) > 0n) {
-      const item: bigint = rt.mod(n, BigInt(net.length));
-      net = rt.removeAt(net, item);
+    case "Restart": {
+      const n = move.no;
+      no = n;
+      turn = server.Turn.make([server.restart(w2.servers.at(no))]);
+      break;
     }
-  } else if (move.kind === "Restart") {
-    const n = move.no;
-    no = n;
-    turn = server.Turn.make([server.restart(w2.servers.at(no))]);
-  } else {
-    rt.noMatch();
   }
   const now = turn.now;
   const term = now.kept.term;
@@ -140,12 +147,7 @@ export function after(w2: World2, move: Move): World2 {
   if (server.leads(now)) {
     elected = elected.set(
       term,
-      rt
-        .orElse(
-          () => elected.at(term),
-          () => rt.OrdSet.empty(rt.int),
-        )
-        .union(rt.OrdSet.of(rt.int, [no])),
+      rt.someOr(elected.get(term), () => rt.OrdSet.empty(rt.int)).union(rt.OrdSet.of(rt.int, [no])),
     );
   }
   let applied: rt.OrdSet<Applied> = w2.applied;
@@ -175,10 +177,10 @@ export function happens(w: World, what: Move, arrivals: readonly bigint[]): read
   return rt.atomic(w, () => {
     rt.check(Move, what, "argument `what`");
     rt.check(Arrivals, arrivals, "argument `arrivals`");
-    let heard: readonly model.Message[] = rt.check(rt.list(model.Message), []);
+    let heard: readonly model.Message[] = [];
     let now: World2 = after(w.world, what);
     for (const n of arrivals) {
-      if (BigInt(now.net.length) > 0n) {
+      if (now.net.length > 0) {
         heard = [...heard, rt.at(now.net, rt.mod(n, BigInt(now.net.length)))];
         now = after(now, Move.make("Deliver", [n, false]));
       }

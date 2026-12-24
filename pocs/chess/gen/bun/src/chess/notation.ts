@@ -9,12 +9,7 @@ import * as chessPosition from "./position.ts";
 /** fn by_squares (chess/notation.slg:11): e2e4, e7e8q; castling is the king's move */
 export function bySquares(m: moves.Move): string {
   rt.check(moves.Move, m, "argument `m`");
-  const last =
-    m.promotion.kind === "none"
-      ? ""
-      : m.promotion.kind === "Some"
-        ? fen.kindLetter(m.promotion.value).toLowerCase()
-        : rt.noMatch();
+  const last = m.promotion.kind === "none" ? "" : fen.kindLetter(m.promotion.value).toLowerCase();
   return `${fen.squareName(m.from)}${fen.squareName(m.to)}${last}`;
 }
 
@@ -24,10 +19,10 @@ export function which(p: chessPosition.Position, may: readonly moves.Move[], m: 
   const others = may
     .filter(
       (it: moves.Move) =>
-        it.to === m.to && it.from !== m.from && rt.equal(p.board.at(it.from).kind, p.board.at(m.from).kind),
+        it.to === m.to && it.from !== m.from && p.board.at(it.from).kind.kind === p.board.at(m.from).kind.kind,
     )
     .map((it: moves.Move) => it.from);
-  if (BigInt(others.length) === 0n) {
+  if (others.length === 0) {
     return "";
   }
   if (!others.some((it: bigint) => board.fileOf(it) === board.fileOf(m.from))) {
@@ -57,12 +52,7 @@ export function said(p: chessPosition.Position, may: readonly moves.Move[], m: m
       : takes
         ? rt.takeText(fen.squareName(m.from), 1n)
         : "";
-  const last =
-    m.promotion.kind === "none"
-      ? ""
-      : m.promotion.kind === "Some"
-        ? `=${fen.kindLetter(m.promotion.value)}`
-        : rt.noMatch();
+  const last = m.promotion.kind === "none" ? "" : `=${fen.kindLetter(m.promotion.value)}`;
   const x = takes ? "x" : "";
   return `${who}${x}${fen.squareName(m.to)}${last}${sign}`;
 }

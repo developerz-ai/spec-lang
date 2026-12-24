@@ -183,7 +183,7 @@ export function raise(a: Number_, times: bigint): rt.Option<Number_> {
     const soFar = rt.someOr(found, () => zero());
     found = multiply(soFar, a);
     if (found.kind === "none") {
-      return rt.check(rt.option(Number_), rt.none);
+      return rt.none;
     }
   }
   return rt.check(rt.option(Number_), found);
@@ -249,20 +249,16 @@ export function text(a: Number_): string {
 export function unsigned(typed: string): rt.Option<Literal> {
   const parts = rt.split(typed, ".");
   const codes = rt.byteList(rt.utf8(parts.join("")));
-  if (
-    BigInt(parts.length) > 2n ||
-    BigInt(codes.length) === 0n ||
-    !codes.every((it: bigint) => 48n <= it && it <= 57n)
-  ) {
-    return rt.check(rt.option(Unsigned), rt.none);
+  if (parts.length > 2 || codes.length === 0 || !codes.every((it: bigint) => 48n <= it && it <= 57n)) {
+    return rt.none;
   }
-  const places = BigInt(parts.length) === 2n ? rt.textSize(rt.at(parts, 1n)) : 0n;
+  const places = parts.length === 2 ? rt.textSize(rt.at(parts, 1n)) : 0n;
   const zeros = rt.someOr(
     rt.position(codes, (it: bigint) => it !== 48n),
     () => BigInt(codes.length),
   );
   if (BigInt(codes.length) - zeros > 18n || places > 18n) {
-    return rt.check(rt.option(Unsigned), rt.none);
+    return rt.none;
   }
   return rt.check(
     rt.option(Unsigned),
@@ -286,11 +282,8 @@ export function read(typed: string): rt.Option<Literal> {
   if (subject.kind === "none") {
     return rt.none;
   }
-  if (subject.kind === "Some") {
-    const itIs = subject.value;
-    const digits = bare.startsWith("-") ? -itIs.digits : itIs.digits;
-    const places = hundredths ? itIs.places + 2n : itIs.places;
-    return places > 18n ? rt.none : rt.some(Literal.make([digits, places]));
-  }
-  return rt.noMatch();
+  const itIs = subject.value;
+  const digits = bare.startsWith("-") ? -itIs.digits : itIs.digits;
+  const places = hundredths ? itIs.places + 2n : itIs.places;
+  return places > 18n ? rt.none : rt.some(Literal.make([digits, places]));
 }

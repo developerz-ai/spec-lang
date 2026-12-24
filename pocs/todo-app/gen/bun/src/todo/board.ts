@@ -10,11 +10,8 @@ export function hasTag(t: model.Task, tag: rt.Option<string>): boolean {
   if (tag.kind === "none") {
     return true;
   }
-  if (tag.kind === "Some") {
-    const x = tag.value;
-    return t.tags.has(x);
-  }
-  return rt.noMatch();
+  const x = tag.value;
+  return t.tags.has(x);
 }
 
 /** rule add (todo/board.slg:21): a number is never reused, so an old note that says 'task 3' never names a new task */
@@ -44,7 +41,7 @@ export function list(w: World, all: boolean = false, tag: rt.Option<string> = rt
       (t: model.Task) => render.rank(t),
       rt.tuple(rt.int, rt.int),
     );
-    if (BigInt(shown.length) === 0n) {
+    if (shown.length === 0) {
       w.fx.out.line("nothing to do");
       return null;
     }

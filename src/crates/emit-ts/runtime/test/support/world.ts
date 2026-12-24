@@ -152,10 +152,10 @@ export class TestEngine<W extends rt.Machine> extends rt.Engine<W> {
 
   // ---- chance ----
 
-  /** The seed of the world, unless it goes on from another's. */
-  from(seed: bigint): void {
+  /** The seed of the world, unless it goes on from another's; `seeded` where a `random.seed(n)` stands for its words. */
+  from(seed: bigint, seeded = this.seeded): void {
     this.count("seed", () => seed);
-    if (!this.seeded) this.count("words", () => seed);
+    if (!seeded) this.count("words", () => seed);
   }
 
   /** `random.seed(n)`. */

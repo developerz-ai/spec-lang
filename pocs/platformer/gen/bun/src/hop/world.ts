@@ -51,16 +51,14 @@ export function onBeat(c: model.Crawler, home: model.Crawler): boolean {
 
 /** fn mode_text (hop/world.slg:201) */
 export function modeText(m: model.Mode): string {
-  if (m.kind === "Playing") {
-    return "playing";
+  switch (m.kind) {
+    case "Playing":
+      return "playing";
+    case "Won":
+      return "won";
+    case "Lost":
+      return "lost";
   }
-  if (m.kind === "Won") {
-    return "won";
-  }
-  if (m.kind === "Lost") {
-    return "lost";
-  }
-  return rt.noMatch();
 }
 
 /** fn summary (hop/world.slg:207): one line that sums up a run, printed after the last tick */

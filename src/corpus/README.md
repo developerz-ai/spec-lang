@@ -37,7 +37,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `f10-text-ops` | 72 | `split join lower starts_with contains replace`, empty pieces, final sigma, a `lower` that grows |
 | `f11-list-access` | 55 | `size first last get [i] contains find position take drop reversed +`, `push insert remove`, `Missing` |
 | `f12-list-transform` | 50 | `filter map flat_map fold sum min max all any`, order kept, ties to the earliest, empty lists |
-| `f13-list-order` | 34 | stable `sort`, `desc: true` against `.reversed()`, `distinct`, `zip` and `Uneven`, `group_by` |
+| `f13-list-order` | 36 | stable `sort`, `desc: true` against `.reversed()`, `distinct`, `zip` and `Uneven`, `group_by` |
 | `f14-set` | 30 | one of each, ascending iteration, `+ -`, `insert` and `remove` quiet, the function names on a Set |
 | `f15-map` | 30 | ascending keys, `filter` and `sort` over the values, `Missing` and `else`, `m[k] = v`, `m[k].f = v`, record and tuple keys, maps in maps |
 | `f16-option-else` | 34 | `Some` and `none`, `x else v` on a failure and on an Option, `else fail E`, the right side run only when needed |
@@ -47,7 +47,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `f20-conditions-logic` | 58 | `if then else` as a value, `and or not implies` precedence and short circuit, chained comparisons, `in` |
 | `f21-tuples` | 30 | tuples as values, keys and sort keys, `match` on a tuple, nested tuples, `()` |
 | `f22-range-values` | 52 | `a..=b`, `a..<b`, empty when reversed, `size list map filter all any sum fold`, bounds past a word |
-| `contracts` | 24 (7 fail) | `@pre` before the guards and behind a kept reply, `@post` with `result` and `old(..)`, both of a place that is lent; a broken one stops, a drawn call that owes one is not made |
+| `contracts` | 26 (8 fail) | `@pre` before the guards and behind a kept reply, `@post` with `result` and `old(..)`, both of a place that is lent; a broken one stops, a drawn call that owes one is not made |
 | `errors-with-data` | 8 (3 fail) | a guard's error with data, asked for with its data and by its name alone, in the scope of the clauses before it; data that fails, data that breaks what the error's type claims |
 | `f23-rule-guards` | 10 | guards in written order across and inside notes, a failing condition gives its guard's error, replies |
 | `f24-rule-atomic` | 11 | a failure mid-body undoes every write and drops the buffered `out.line` lines; earlier calls stay |
@@ -102,7 +102,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `draws-of-urls` | 3 | what a seed draws of a `Url`; its digests are worked out by `urls.py` beside it |
 | `draws-of-dates` | 3 | what a seed draws of a `Date`; its digests are worked out by `dates.py` beside it |
 | `draws-of-tokens` | 3 | what a seed draws of a `Token`; its digests are worked out by `tokens.py` beside it |
-| `draws-from-a-given` | 4 | what a seed draws of a law with a `@given`: nothing for the start, every trace is in that world, and what the law mentions leaves the start rules out; its digests are worked out by `given.py` beside it. The engine and the LIR evaluator alone run it |
+| `draws-from-a-given` | 4 | what a seed draws of a law with a `@given`: nothing for the start, every trace is in that world, and what the law mentions leaves the start rules out; its digests are worked out by `given.py` beside it |
 | `draws-of-labels` | 7 | what a seed draws where values have labels: one under `@pii` or `@secret` comes again, or has another drawn near it, only for a place that is under its label too; its digests are worked out by `labels.py` beside it |
 | `num-money` | 51 | `Money` and `Decimal`: digits and text by currency, products and quotients that keep every digit until they are rounded, the six roundings, `split`, percents, a price as a range, a pattern, a key and state, and a law that no cent is lost |
 | `num-float` | 43 | `Float`: its text, arithmetic to the last bit, NaN and the infinities in one order, `round`, `sqrt`, the tree a sum is added up in, a range and a law |
@@ -114,7 +114,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `machine-members` | 6 | `machine` bodies and `mut` parameters: a local, a field, an item is changed where it stands, lent on from rule to rule, as it was when the call fails; members that change their value |
 | `machine-lent` | 11 (2 fail) | when a call that changes places does what: arguments as they are written, a key worked out once, the writes behind the call, a reply from the middle of a loop, `ref`; a claim of the place and an entry that `@uses` does not name stop the run |
 | `machine-arrays` | 8 | `Array[T, n]` and value parameters: zeros at the start, items as places, read as a list, sizes computed in the type of a field, a bitmap whose rules and functions stand in the braces of its type |
-| `machine-own` | 12 | owned values: handed on, given back, read to their end, given back by a refused call; `s.live(T)` in laws whose traces call with what somebody owns, two runs side by side and two given worlds among them; the printers refuse it |
+| `machine-own` | 12 | owned values: handed on, given back, read to their end, given back by a refused call; `s.live(T)` in laws whose traces call with what somebody owns, two runs side by side and two given worlds among them |
 | `notes-budgets` | 3 | `@alloc(none)` on a `fn` and a rule that look at collections, write places and read the clock, and keep nothing of unknown size; `@within` of both, of one call and of many together, stated; the printers refuse it |
 | `notes-memo` | 17 | `@memo(size: n)`: recurrences that would never end without it, a size of one, a failure that is worked out again, records, texts, a type parameter and a default as arguments |
 | `machine-pages` | 5 | the page allocator of a kernel, on `kernel.Bitmap`: a page has one owner from `alloc` to `release`, and no two owners ever hold one; the printers refuse it |
@@ -172,7 +172,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `access-rows-steps` | 2 | a task writes rows for whoever called it, also in a step that names no caller; a place in a row is lent by who may write it; only the engine has it |
 | `access-flow-edges` | 11 | a `flow`: a move that no `@edge` allows is `IllegalMove`, one to the same variant needs an edge too, a whole record moves where its variant differs, one that appears has not moved; `by:` is asked before the guards; the rule that writes is the one that moves |
 | `access-flow-asked` | 10 | `by:` where only the run knows what moves, in a loop, behind a `return`, in a whole record: asked at each write, of the record and the world as they were before it; one no undoes all; also behind two keys, in an `Option`, and of several that one write moves, up to the first that no edge allows |
-| `access-flow-deadline` | 9 | `after:` on an `@edge`: a record takes it by itself, at the nanosecond, counted from when it took its variant; a move to the same variant, a new record and a `@given` begin the time anew, a refusal does not; what the clock was put past happens as soon as time passes; in a trace between the calls; C++ refuses it |
+| `access-flow-deadline` | 9 | `after:` on an `@edge`: a record takes it by itself, at the nanosecond, counted from when it took its variant; a move to the same variant, a new record and a `@given` begin the time anew, a refusal does not; what the clock was put past happens as soon as time passes; in a trace between the calls |
 | `access-flow-keys` | 3 | the deadline of a place that is found by an `Id`, a `Date` or a tuple with a `Time`: a step of a trace that shows its key as a value of that type |
 | `access-flow-lent` | 2 | a move that a call makes in a place it is lent, `mut gate.door`, is one of the rule that lent it, and what a `machine` body writes is asked as any other write |
 | `world-random` | 14 (1 fails) | `random.int` under a seed as a model of SplitMix64 gives it, a failed rule that gives back what it drew, a child that goes on; `store.conflict`: a lost commit runs again, the fifth is `Contended`, two of them add up |
@@ -202,7 +202,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `vocab-locals` | 4 | a template and a use that call their locals alike, `sum`, `x`, `value`: a `var`, a `for`, a lambda, a pattern and a `let` each read their own |
 | `vocab-remembers` | 4 | a rule of a kind that takes some of the fields as its parameters, and a state for each of the others, which it reads by the name of the field |
 | `vocab-systems` | 3 | a kind whose use is a rule, which calls a part of its own for each key that all of the named states have; a note on the use stands for a rule that calls it |
-| `vocab-lent` | 4 (1 fails) | the same, and the rows that the use says are `mut` are lent to that part, whose contract is the one that the use states, for which the printers refuse it |
+| `vocab-lent` | 4 (1 fails) | the same, and the rows that the use says are `mut` are lent to that part, whose contract is the one that the use states |
 | `vocab-table` | 4 | a kind whose laws ask of every rule that writes its rows: each under its own number, and no two alike in what `@unique` names |
 | `vocab-lists` | 6 | what a template makes of the lists of a use: a part for each field and each note, a condition over them, their names and types, a note that stands on a use more than once |
 | `vocab-errors` | 4 | `error` of `libs/errors`: raised by a guard and by `fail` with data, its code, cause, fix and status, the default status by where it is raised |

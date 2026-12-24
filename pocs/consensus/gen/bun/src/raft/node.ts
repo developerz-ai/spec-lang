@@ -69,14 +69,7 @@ export function change(w: World, who: bigint): null {
 
 /** rule show (raft/node.slg:73): what this server is, for whoever looks on: its role, its term, how much is committed, and its log */
 export function show(w: World): null {
-  const role =
-    w.here.role.kind === "Follower"
-      ? "follower"
-      : w.here.role.kind === "Candidate"
-        ? "candidate"
-        : w.here.role.kind === "Leader"
-          ? "leader"
-          : rt.noMatch();
+  const role = w.here.role.kind === "Follower" ? "follower" : w.here.role.kind === "Candidate" ? "candidate" : "leader";
   const log = w.here.kept.log.map((e: model.Entry) => ` ${wire.entry(e)}`).join("");
   w.fx.out.line(`${role} ${w.here.kept.term} ${w.here.commit}${log}`);
   return null;

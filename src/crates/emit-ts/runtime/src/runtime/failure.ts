@@ -21,6 +21,8 @@ export class Stop extends Error {
   constructor(
     readonly code: string,
     message: string,
+    /** The rule or `fn` whose `@pre` the call breaks. */
+    readonly of?: string,
   ) {
     super(`${code}: ${message}`);
   }
@@ -33,6 +35,16 @@ export class Blocked extends Error {
     message: string,
   ) {
     super(`${code}: ${message}`);
+  }
+}
+
+/**
+ * A trace neither shows nor rules out what is asked of the time after it. No `else` and no `or` sees that: only whoever
+ * asks a law handles it.
+ */
+export class Open extends Error {
+  constructor() {
+    super("what is asked of the time after a trace is neither shown nor ruled out");
   }
 }
 

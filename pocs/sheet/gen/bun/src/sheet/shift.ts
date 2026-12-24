@@ -56,10 +56,7 @@ export function withRow(at: cell.Cell, row: rt.Option<bigint>): rt.Option<cell.C
     const n = row.value;
     return rt.some(cell.Cell.with(at, { row: n }));
   }
-  if (row.kind === "none") {
-    return rt.none;
-  }
-  return rt.noMatch();
+  return rt.none;
 }
 
 /** fn with_col (sheet/shift.slg:57) */
@@ -68,10 +65,7 @@ export function withCol(at: cell.Cell, col: rt.Option<bigint>): rt.Option<cell.C
     const n = col.value;
     return rt.some(cell.Cell.with(at, { col: n }));
   }
-  if (col.kind === "none") {
-    return rt.none;
-  }
-  return rt.noMatch();
+  return rt.none;
 }
 
 /** fn ref_after (sheet/shift.slg:62) */
@@ -81,10 +75,7 @@ export function refAfter(r: sheetFormula.Ref, how: Shift): sheetFormula.Expr {
     const to = subject.value;
     return sheetFormula.Expr.make("At", [sheetFormula.Ref.with(r, { row: to.row, col: to.col })]);
   }
-  if (subject.kind === "none") {
-    return sheetFormula.Expr.make("Fault", [sheetFormula.Code.make("NoRef")]);
-  }
-  return rt.noMatch();
+  return sheetFormula.Expr.make("Fault", [sheetFormula.Code.make("NoRef")]);
 }
 
 /** fn area_after (sheet/shift.slg:67) */
@@ -121,10 +112,7 @@ export function withRows(a: sheetFormula.Corners, rows: rt.Option<readonly [bigi
       ]),
     ]);
   }
-  if (rows.kind === "none") {
-    return sheetFormula.Expr.make("Fault", [sheetFormula.Code.make("NoRef")]);
-  }
-  return rt.noMatch();
+  return sheetFormula.Expr.make("Fault", [sheetFormula.Code.make("NoRef")]);
 }
 
 /** fn with_cols (sheet/shift.slg:79) */
@@ -139,62 +127,47 @@ export function withCols(a: sheetFormula.Corners, cols: rt.Option<readonly [bigi
       ]),
     ]);
   }
-  if (cols.kind === "none") {
-    return sheetFormula.Expr.make("Fault", [sheetFormula.Code.make("NoRef")]);
-  }
-  return rt.noMatch();
+  return sheetFormula.Expr.make("Fault", [sheetFormula.Code.make("NoRef")]);
 }
 
 /** fn after (sheet/shift.slg:84): a reference to a cell that is gone says `#REF!` from then on, `$` or not, and so does a block of which nothing is left */
 export function after(e: sheetFormula.Expr, how: Shift): sheetFormula.Expr {
   rt.check(sheetFormula.Expr, e, "argument `e`");
   rt.check(Shift, how, "argument `how`");
-  if (e.kind === "At") {
-    const r = e.cell;
-    return refAfter(r, how);
+  switch (e.kind) {
+    case "At": {
+      const r = e.cell;
+      return refAfter(r, how);
+    }
+    case "Many": {
+      const a = e.area;
+      return areaAfter(a, how);
+    }
+    case "Negated": {
+      const x = e.of_;
+      return sheetFormula.Expr.make("Negated", [after(x, how)]);
+    }
+    case "Percent": {
+      const x = e.of_;
+      return sheetFormula.Expr.make("Percent", [after(x, how)]);
+    }
+    case "Two": {
+      const { op, left: a, right: b } = e;
+      return sheetFormula.Expr.make("Two", [op, after(a, how), after(b, how)]);
+    }
+    case "Call": {
+      const { func: f, args } = e;
+      return sheetFormula.Expr.make("Call", [f, args.map((it: sheetFormula.Expr) => after(it, how))]);
+    }
+    case "Unknown": {
+      const { name, args } = e;
+      return sheetFormula.Expr.make("Unknown", [name, args.map((it: sheetFormula.Expr) => after(it, how))]);
+    }
+    case "Amount":
+    case "Quote":
+    case "Truth":
+    case "Fault":
+    case "Named":
+      return e;
   }
-  if (e.kind === "Many") {
-    const a = e.area;
-    return areaAfter(a, how);
-  }
-  if (e.kind === "Negated") {
-    const x = e.of_;
-    return sheetFormula.Expr.make("Negated", [after(x, how)]);
-  }
-  if (e.kind === "Percent") {
-    const x = e.of_;
-    return sheetFormula.Expr.make("Percent", [after(x, how)]);
-  }
-  if (e.kind === "Two") {
-    const op = e.op;
-    const a = e.left;
-    const b = e.right;
-    return sheetFormula.Expr.make("Two", [op, after(a, how), after(b, how)]);
-  }
-  if (e.kind === "Call") {
-    const f = e.func;
-    const args = e.args;
-    return sheetFormula.Expr.make("Call", [f, args.map((it: sheetFormula.Expr) => after(it, how))]);
-  }
-  if (e.kind === "Unknown") {
-    const name = e.name;
-    const args = e.args;
-    return sheetFormula.Expr.make("Unknown", [name, args.map((it: sheetFormula.Expr) => after(it, how))]);
-  }
-  if (e.kind === "Amount") {
-    return e;
-  }
-  if (e.kind === "Quote") {
-    return e;
-  }
-  if (e.kind === "Truth") {
-    return e;
-  }
-  if (e.kind === "Fault") {
-    return e;
-  }
-  if (e.kind === "Named") {
-    return e;
-  }
-  return rt.noMatch();
 }

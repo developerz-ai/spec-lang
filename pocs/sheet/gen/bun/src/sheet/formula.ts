@@ -210,25 +210,20 @@ export const allFuncs = rt.lazy((): readonly Func[] => [
 
 /** fn code_text (sheet/formula.slg:16) */
 export function codeText(c: Code): string {
-  if (c.kind === "DivZero") {
-    return "#DIV/0!";
+  switch (c.kind) {
+    case "DivZero":
+      return "#DIV/0!";
+    case "NoValue":
+      return "#VALUE!";
+    case "NoRef":
+      return "#REF!";
+    case "NoName":
+      return "#NAME?";
+    case "NoNumber":
+      return "#NUM!";
+    case "NotThere":
+      return "#N/A";
   }
-  if (c.kind === "NoValue") {
-    return "#VALUE!";
-  }
-  if (c.kind === "NoRef") {
-    return "#REF!";
-  }
-  if (c.kind === "NoName") {
-    return "#NAME?";
-  }
-  if (c.kind === "NoNumber") {
-    return "#NUM!";
-  }
-  if (c.kind === "NotThere") {
-    return "#N/A";
-  }
-  return rt.noMatch();
 }
 
 /** fn sign (sheet/formula.slg:36) */
@@ -300,28 +295,22 @@ export function strength(op: Op): bigint {
 
 /** fn func_text (sheet/formula.slg:69) */
 export function funcText(f: Func): string {
-  if (f.kind === "Sum") {
-    return "SUM";
+  switch (f.kind) {
+    case "Sum":
+      return "SUM";
+    case "Min":
+      return "MIN";
+    case "Max":
+      return "MAX";
+    case "Count":
+      return "COUNT";
+    case "Average":
+      return "AVERAGE";
+    case "Round":
+      return "ROUND";
+    case "If":
+      return "IF";
   }
-  if (f.kind === "Min") {
-    return "MIN";
-  }
-  if (f.kind === "Max") {
-    return "MAX";
-  }
-  if (f.kind === "Count") {
-    return "COUNT";
-  }
-  if (f.kind === "Average") {
-    return "AVERAGE";
-  }
-  if (f.kind === "Round") {
-    return "ROUND";
-  }
-  if (f.kind === "If") {
-    return "IF";
-  }
-  return rt.noMatch();
 }
 
 /** fn func_named (sheet/formula.slg:79) */
@@ -405,49 +394,40 @@ export function blockOf(a: Corners): cell.Block {
 /** fn reads (sheet/formula.slg:154): the blocks a formula reads, the ones in a branch it does not take as well: what a cell depends on is seen from its text alone, never from what the cells hold today */
 export function reads(e: Expr): readonly cell.Block[] {
   rt.check(Expr, e, "argument `e`");
-  if (e.kind === "At") {
-    const r = e.cell;
-    return [just(r)];
+  switch (e.kind) {
+    case "At": {
+      const r = e.cell;
+      return [just(r)];
+    }
+    case "Many": {
+      const a = e.area;
+      return [blockOf(a)];
+    }
+    case "Negated": {
+      const x = e.of_;
+      return reads(x);
+    }
+    case "Percent": {
+      const x = e.of_;
+      return reads(x);
+    }
+    case "Two": {
+      const { left: a, right: b } = e;
+      return [...reads(a), ...reads(b)];
+    }
+    case "Call": {
+      const xs = e.args;
+      return xs.flatMap((it: Expr) => reads(it));
+    }
+    case "Unknown": {
+      const xs = e.args;
+      return xs.flatMap((it: Expr) => reads(it));
+    }
+    case "Amount":
+    case "Quote":
+    case "Truth":
+    case "Fault":
+    case "Named":
+      return [];
   }
-  if (e.kind === "Many") {
-    const a = e.area;
-    return [blockOf(a)];
-  }
-  if (e.kind === "Negated") {
-    const x = e.of_;
-    return reads(x);
-  }
-  if (e.kind === "Percent") {
-    const x = e.of_;
-    return reads(x);
-  }
-  if (e.kind === "Two") {
-    const a = e.left;
-    const b = e.right;
-    return [...reads(a), ...reads(b)];
-  }
-  if (e.kind === "Call") {
-    const xs = e.args;
-    return xs.flatMap((it: Expr) => reads(it));
-  }
-  if (e.kind === "Unknown") {
-    const xs = e.args;
-    return xs.flatMap((it: Expr) => reads(it));
-  }
-  if (e.kind === "Amount") {
-    return [];
-  }
-  if (e.kind === "Quote") {
-    return [];
-  }
-  if (e.kind === "Truth") {
-    return [];
-  }
-  if (e.kind === "Fault") {
-    return [];
-  }
-  if (e.kind === "Named") {
-    return [];
-  }
-  return rt.noMatch();
 }

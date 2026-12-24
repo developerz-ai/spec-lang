@@ -15,7 +15,7 @@ export const mostPoints: bigint = 20n;
 /** fn read (drone/plan.slg:12) */
 export function read(plan2: string): readonly dronePilot.Point[] {
   const words = rt.split(plan2, " ").filter((it: string) => it !== "");
-  if (BigInt(words.length) < 2n || BigInt(words.length) > mostPoints) {
+  if (words.length < 2 || BigInt(words.length) > mostPoints) {
     rt.fail("NoPlan");
   }
   return words.map((w2: string) => point(w2));
@@ -24,7 +24,7 @@ export function read(plan2: string): readonly dronePilot.Point[] {
 /** fn point (drone/plan.slg:33) */
 export function point(w2: string): dronePilot.Point {
   const parts = rt.split(w2, ",");
-  if (BigInt(parts.length) !== 2n) {
+  if (parts.length !== 2) {
     rt.fail("NoPlan");
   }
   return dronePilot.Point.make([metres(rt.at(parts, 0n)), metres(rt.at(parts, 1n))]);
@@ -34,7 +34,7 @@ export function point(w2: string): dronePilot.Point {
 export function metres(t: string): number {
   const below = t.startsWith("-");
   const parts = rt.split(below ? rt.dropText(t, 1n) : t, ".");
-  if (BigInt(parts.length) > 2n) {
+  if (parts.length > 2) {
     rt.fail("NoPlan");
   }
   const places = rt.someOr(rt.get(parts, 1n), () => "000");

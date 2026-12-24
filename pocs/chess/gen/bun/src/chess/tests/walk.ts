@@ -39,17 +39,14 @@ export function wander(n: bigint, pick: bigint): chessPosition.Position {
   if (subject.kind === "none") {
     return p;
   }
-  if (subject.kind === "Some") {
-    const m = subject.value;
-    return moves.after(p, m);
-  }
-  return rt.noMatch();
+  const m = subject.value;
+  return moves.after(p, m);
 }
 
 /** rule begin (chess/tests/walk.slg:40): another game, from one of these positions, as long as this one has not moved: a beginning and a move are a trace's worth, there are two hundred traces */
 export function begin(w: World, n: bigint): null {
   rt.check(Near, n, "argument `n`");
-  if (BigInt(w.past.length) !== 0n) rt.fail("FarEnough");
+  if (w.past.length !== 0) rt.fail("FarEnough");
   game.setUp(w, rt.at(near(), n));
   return null;
 }
@@ -57,9 +54,9 @@ export function begin(w: World, n: bigint): null {
 /** rule step (chess/tests/walk.slg:47): a move as the men go. `play` is to refuse it when the king would be taken, and when the game is over */
 export function step(w: World, n: bigint): null {
   rt.check(Pick, n, "argument `n`");
-  if (BigInt(w.past.length) !== 0n) rt.fail("FarEnough");
+  if (w.past.length !== 0) rt.fail("FarEnough");
   const goes = moves.tries(w.current);
-  if (BigInt(goes.length) === 0n) {
+  if (goes.length === 0) {
     rt.fail("Stuck");
   }
   game.play(w, rt.at(goes, rt.mod(n, BigInt(goes.length))));

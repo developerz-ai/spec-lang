@@ -13,41 +13,36 @@ export function sideName(s: board.Side): string {
 
 /** fn reason_name (chess/render.slg:13) */
 export function reasonName(r: ending.Reason): string {
-  if (r.kind === "Stalemate") {
-    return "stalemate";
+  switch (r.kind) {
+    case "Stalemate":
+      return "stalemate";
+    case "DeadPosition":
+      return "neither side can mate";
+    case "Threefold":
+      return "the third time this position is on the board";
+    case "FiftyMoves":
+      return "fifty moves without a pawn move or a capture";
+    case "Fivefold":
+      return "the fifth time this position is on the board";
+    case "SeventyFiveMoves":
+      return "seventy-five moves without a pawn move or a capture";
   }
-  if (r.kind === "DeadPosition") {
-    return "neither side can mate";
-  }
-  if (r.kind === "Threefold") {
-    return "the third time this position is on the board";
-  }
-  if (r.kind === "FiftyMoves") {
-    return "fifty moves without a pawn move or a capture";
-  }
-  if (r.kind === "Fivefold") {
-    return "the fifth time this position is on the board";
-  }
-  if (r.kind === "SeventyFiveMoves") {
-    return "seventy-five moves without a pawn move or a capture";
-  }
-  return rt.noMatch();
 }
 
 /** fn sentence (chess/render.slg:22): one sentence for whoever looks at the board */
 export function sentence(p: chessPosition.Position, v: ending.Verdict): string {
-  if (v.kind === "Open") {
-    return chessPosition.inCheck(p.board, p.turn) ? `${sideName(p.turn)} is in check` : `${sideName(p.turn)} to move`;
+  switch (v.kind) {
+    case "Open":
+      return chessPosition.inCheck(p.board, p.turn) ? `${sideName(p.turn)} is in check` : `${sideName(p.turn)} to move`;
+    case "Mate": {
+      const winner = v.winner;
+      return `checkmate, ${sideName(winner)} wins`;
+    }
+    case "Draw": {
+      const by = v.by;
+      return `draw: ${reasonName(by)}`;
+    }
   }
-  if (v.kind === "Mate") {
-    const winner = v.winner;
-    return `checkmate, ${sideName(winner)} wins`;
-  }
-  if (v.kind === "Draw") {
-    const by = v.by;
-    return `draw: ${reasonName(by)}`;
-  }
-  return rt.noMatch();
 }
 
 /** fn row (chess/render.slg:31) */
@@ -60,11 +55,8 @@ export function row(p: chessPosition.Position, rank: bigint): string {
       if (subject.kind === "none") {
         return " .";
       }
-      if (subject.kind === "Some") {
-        const piece = subject.value;
-        return ` ${fen.pieceLetter(piece)}`;
-      }
-      return rt.noMatch();
+      const piece = subject.value;
+      return ` ${fen.pieceLetter(piece)}`;
     })
     .join("");
 }
@@ -73,6 +65,6 @@ export function row(p: chessPosition.Position, rank: bigint): string {
 export function lines(p: chessPosition.Position): readonly string[] {
   return [
     ...[7n, 6n, 5n, 4n, 3n, 2n, 1n, 0n].map((rank: bigint) => `${rank + 1n} ${row(p, rank)}`),
-    ...["   a b c d e f g h"],
+    "   a b c d e f g h",
   ];
 }

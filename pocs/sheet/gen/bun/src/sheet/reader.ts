@@ -98,7 +98,7 @@ export function words(typed: string): readonly Word[] {
     .range(0n, rt.textSize(typed), false)
     .list()
     .map((i: bigint) => rt.takeText(rt.dropText(typed, i), 1n));
-  let found: readonly Word[] = rt.check(rt.list(Word), []);
+  let found: readonly Word[] = [];
   let i: bigint = 0n;
   while (i < BigInt(cs.length)) {
     rt.turn();
@@ -242,13 +242,10 @@ export function call(ws: readonly Word[], at: bigint, word: string): Read {
     const f = subject.value;
     return Read.make([sheetFormula.Expr.make("Call", [f, args.exprs]), args.next]);
   }
-  if (subject.kind === "none") {
-    if (!sheetFormula.isStranger(word)) {
-      rt.fail("Unreadable");
-    }
-    return Read.make([sheetFormula.Expr.make("Unknown", [word, args.exprs]), args.next]);
+  if (!sheetFormula.isStranger(word)) {
+    rt.fail("Unreadable");
   }
-  return rt.noMatch();
+  return Read.make([sheetFormula.Expr.make("Unknown", [word, args.exprs]), args.next]);
 }
 
 /** fn listed (sheet/reader.slg:157): what stands between the parentheses of a call, up to and with the one that closes it */
@@ -256,7 +253,7 @@ export function listed(ws: readonly Word[], at: bigint): ReadList {
   if (marked(ws, at, ")")) {
     return ReadList.make([[], rt.add(at, 1n)]);
   }
-  let found: readonly sheetFormula.Expr[] = rt.check(rt.list(sheetFormula.Expr), []);
+  let found: readonly sheetFormula.Expr[] = [];
   let next: bigint = at;
   while (true) {
     rt.turn();

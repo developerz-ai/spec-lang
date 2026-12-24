@@ -114,19 +114,14 @@ export function inCheck(b: rt.OrdMap<bigint, board.Piece>, side: board.Side): bo
   if (subject.kind === "none") {
     return false;
   }
-  if (subject.kind === "Some") {
-    const s = subject.value;
-    return board.attacked(b, s, board.other(side));
-  }
-  return rt.noMatch();
+  const s = subject.value;
+  return board.attacked(b, s, board.other(side));
 }
 
 /** fn one_king (chess/position.slg:88) */
 export function oneKing(b: rt.OrdMap<bigint, board.Piece>, side: board.Side): boolean {
   return (
-    BigInt(
-      b.values().filter((it: board.Piece) => rt.equal(it, board.Piece.make([side, board.Kind.make("King")]))).length,
-    ) === 1n
+    b.values().filter((it: board.Piece) => rt.equal(it, board.Piece.make([side, board.Kind.make("King")]))).length === 1
   );
 }
 

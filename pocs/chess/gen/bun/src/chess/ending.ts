@@ -52,7 +52,10 @@ export function passing(p: chessPosition.Position): boolean {
 /** fn same (chess/ending.slg:25): 9.2.2: the same player to move, the same men on the same squares, and the same moves open to both */
 export function same(a: chessPosition.Position, b: chessPosition.Position): boolean {
   return (
-    rt.equal(a.turn, b.turn) && rt.equal(a.board, b.board) && rt.equal(a.rights, b.rights) && passing(a) === passing(b)
+    a.turn.kind === b.turn.kind &&
+    rt.equal(a.board, b.board) &&
+    rt.equal(a.rights, b.rights) &&
+    passing(a) === passing(b)
   );
 }
 
@@ -66,14 +69,12 @@ export function dead(b: rt.OrdMap<bigint, board.Piece>): boolean {
   const men = b.keys().filter((it: bigint) => b.at(it).kind.kind !== "King");
   return (
     men.every((it: bigint) => rt.contains([board.Kind.make("Knight"), board.Kind.make("Bishop")], b.at(it).kind)) &&
-    (BigInt(men.length) <= 1n ||
+    (men.length <= 1 ||
       (men.every((it: bigint) => b.at(it).kind.kind === "Bishop") &&
-        BigInt(
-          rt.distinct(
-            men.map((it: bigint) => rt.mod(rt.add(board.fileOf(it), board.rankOf(it)), 2n)),
-            rt.int,
-          ).length,
-        ) === 1n))
+        rt.distinct(
+          men.map((it: bigint) => rt.mod(rt.add(board.fileOf(it), board.rankOf(it)), 2n)),
+          rt.int,
+        ).length === 1))
   );
 }
 

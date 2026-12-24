@@ -148,11 +148,9 @@ export function best(w: World, depth: bigint, from: string = fen.openingText): n
   const subject = search.best(p, depth);
   if (subject.kind === "none") {
     w.fx.out.line("no move");
-  } else if (subject.kind === "Some") {
+  } else {
     const m = subject.value;
     w.fx.out.line(`${notation.bySquares(m)} ${search.worth(p, depth)}`);
-  } else {
-    rt.noMatch();
   }
   return null;
 }

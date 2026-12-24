@@ -6,6 +6,7 @@
 mod call;
 mod choice;
 mod compare;
+mod contract;
 mod expr;
 mod known;
 mod number;
@@ -18,6 +19,7 @@ mod stmt;
 mod value;
 mod world;
 
+pub use contract::Contracts;
 pub use stmt::{Sink, thunk};
 pub use world::Caller;
 
@@ -95,9 +97,9 @@ impl<'o, 'a, 'l> Code<'o, 'a, 'l> {
         self.lines.len()
     }
 
-    /// The lines so far as one text, which the caller puts into a function of its own.
-    pub fn take(&mut self) -> String {
-        std::mem::take(&mut self.lines).join("\n")
+    /// The lines since `from` as one text, which the caller puts into a function of its own.
+    pub fn take_since(&mut self, from: usize) -> String {
+        self.lines.split_off(from).join("\n")
     }
 
     /// The lines, and the locals they read.
@@ -192,15 +194,25 @@ impl<'o, 'a, 'l> Code<'o, 'a, 'l> {
 
     // ---- checks ----
 
-    /// The value, checked against `check` where something in the type can say no. `made` is what the value is: a
-    /// constructor of that very type has checked it.
+    /// The value, checked against `check` where something in the type can say no. `made` is what the value is.
     pub fn checked(&mut self, check: &DTy, made: Option<&ExprKind>, value: String) -> String {
-        let built = matches!((check, made), (DTy::Named(t), Some(ExprKind::Construct { ty, .. })) if t == ty);
-        if built || self.out.plan.facts.check_is_trivial(check) {
+        if made.is_some_and(|made| is_so_by_making(check, made)) || self.out.plan.facts.check_is_trivial(check) {
             return value;
         }
         let check = self.out.declared_value(check);
         format!("{}({check}, {value})", self.out.rt("check"))
+    }
+}
+
+/// Whether what `made` gives is of the type for how it is made: a constructor of that very type has checked it, or it
+/// holds nothing.
+fn is_so_by_making(check: &DTy, made: &ExprKind) -> bool {
+    match (check, made) {
+        (DTy::Named(t), ExprKind::Construct { ty, .. }) => t == ty,
+        (DTy::Option(_), ExprKind::None) => true,
+        (DTy::List(_), ExprKind::List(xs)) | (DTy::Set(_), ExprKind::SetOf(xs)) => xs.is_empty(),
+        (DTy::Map(..), ExprKind::MapOf(xs)) => xs.is_empty(),
+        _ => false,
     }
 }
 

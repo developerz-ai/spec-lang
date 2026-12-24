@@ -2,7 +2,7 @@
 //! the checks read.
 
 use crate::file::Printed;
-use crate::names::string_literal;
+use crate::names::{int_literal, string_literal};
 use crate::out::Out;
 use crate::plan::Plan;
 use spec_lang_diag::Diag;
@@ -71,7 +71,7 @@ impl Out<'_, '_> {
 
     fn fn_info(&mut self, id: FnId, f: &Func) {
         let plan = self.plan;
-        let all = self.callable(&f.info, &f.params, &f.result, plan.facts.fns[id.index()].needs_machine());
+        let all = self.callable(&f.info, &f.params, &f.result, plan.worlds.is_given_to(id));
         self.info(plan.fn_info(id), "FnInfo", &all);
     }
 
@@ -94,7 +94,7 @@ impl Out<'_, '_> {
     fn law_info(&mut self, id: LawId, l: &Law) {
         let plan = self.plan;
         let callee = self.decl(&l.info);
-        let body = self.applied(&callee, plan.facts.expr(&l.body).needs_machine(), &l.params, false);
+        let body = self.applied(&callee, plan.worlds.is_read_by(&l.body), &l.params, false);
         let params = self.param_infos(&l.params);
         let rules = |ids: &[RuleId]| names(ids.iter().map(|r| plan.rule_info(*r)));
         let lir = plan.lir;
@@ -112,8 +112,13 @@ impl Out<'_, '_> {
         ];
         all.extend(l.beside.map(|i| format!("beside: {i}")));
         if lir.kernel.is_some() {
-            let fires = rules(&l.fires);
-            all.push(format!("waits: {{ fires: [{fires}], timed: {}, crash: {} }}", l.timed, l.crash));
+            let (fires, calls_out) = (rules(&l.fires), rules(&l.calls_out));
+            let calls_out = if calls_out.is_empty() { calls_out } else { format!(", callsOut: [{calls_out}]") };
+            all.push(format!("waits: {{ fires: [{fires}], timed: {}, crash: {}{calls_out} }}", l.timed, l.crash));
+        }
+        if l.ahead {
+            let horizon = l.horizon.map(|d| format!("horizon: {}", int_literal(d, &LTy::Time)));
+            all.push(format!("ahead: {{ {} }}", horizon.unwrap_or_default()));
         }
         self.info(plan.law_info(id), "LawInfo", &all);
     }

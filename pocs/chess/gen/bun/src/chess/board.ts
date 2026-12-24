@@ -169,9 +169,7 @@ export function lines(steps: readonly Step[], most: bigint): readonly (readonly 
   return rt
     .range(0n, 63n, true)
     .list()
-    .map((s: bigint) =>
-      steps.map((it: Step) => line(s, it, most)).filter((it: readonly bigint[]) => BigInt(it.length) > 0n),
-    );
+    .map((s: bigint) => steps.map((it: Step) => line(s, it, most)).filter((it: readonly bigint[]) => it.length > 0));
 }
 
 /** fn ahead (chess/board.slg:73): up the board for white, down for black */
@@ -196,11 +194,8 @@ export function seen(b: rt.OrdMap<bigint, Piece>, way: readonly bigint[]): reado
   if (subject.kind === "none") {
     return way;
   }
-  if (subject.kind === "Some") {
-    const i = subject.value;
-    return rt.take(way, i + 1n);
-  }
-  return rt.noMatch();
+  const i = subject.value;
+  return rt.take(way, i + 1n);
 }
 
 /** fn meets (chess/board.slg:95) */
@@ -210,11 +205,8 @@ export function meets(b: rt.OrdMap<bigint, Piece>, way: readonly bigint[], side:
   if (subject.kind === "none") {
     return false;
   }
-  if (subject.kind === "Some") {
-    const s = subject.value;
-    return rt.equal(b.at(s), Piece.make([side, kind])) || rt.equal(b.at(s), Piece.make([side, Kind.make("Queen")]));
-  }
-  return rt.noMatch();
+  const s = subject.value;
+  return rt.equal(b.at(s), Piece.make([side, kind])) || rt.equal(b.at(s), Piece.make([side, Kind.make("Queen")]));
 }
 
 /** fn attacked (chess/board.slg:100): looks from the square outwards, as a piece standing there would: what it meets that moves the same way meets it */

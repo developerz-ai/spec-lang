@@ -146,6 +146,8 @@ fn short(t: Text) -> Bool = 1 <= t.size <= 8;
 fn next(a: Int, b: Int) -> Bool = a < b + 1 < b * 2;
 fn apart(a: Int, b: Int) -> Bool = not (a == b);
 fn late(a: Int, b: Int) -> Bool = a < b < b * 2 < 8;
+fn sign(up: Bool) -> Int = match up { true => 1; false => -1; }
+fn around(xs: List[Int], n: Int) -> List[Int] = [n, 0] + xs + [n];
 ",
     );
     let chosen = "\
@@ -154,10 +156,8 @@ const subject = even(n);
 if (subject.kind === \"Some\") {
 const x = subject.value;
 h = x;
-} else if (subject.kind === \"none\") {
-h = 0n;
 } else {
-rt.noMatch();
+h = 0n;
 }
 return rt.add(h, n);";
     assert_eq!(body(&m, "chosen"), chosen);
@@ -165,11 +165,214 @@ return rt.add(h, n);";
     let next = "return ((value: bigint) => a < value && value < rt.mul(b, 2n))(rt.add(b, 1n));";
     assert_eq!(body(&m, "next"), next);
     assert_eq!(body(&m, "apart"), "return a !== b;");
+    // The last variant is what is left.
+    assert_eq!(body(&m, "sign"), "if (up) {\nreturn 1n;\n}\nreturn -1n;");
+    assert_eq!(body(&m, "around"), "return [n, 0n, ...xs, n];");
     // `b * 2` may overflow, and is not evaluated when `a < b` is false.
     assert!(
         body(&m, "late").contains("if (!(left < right)) return false;\nconst right2: bigint = rt.mul(b, 2n);"),
         "{m}"
     );
+}
+
+#[test]
+fn a_match_over_many_variants_is_a_switch() {
+    let (m, _) = module(
+        r"
+type Shape = Round(r: Int) | Square(side: Int) | Flat | Gone;
+state seen: Int = 0;
+fn size(s: Shape) -> Int = match s { Round(r) => r * 3; Square(_) => 1; Flat => 0; Gone => 0; }
+rule look(s: Shape) = {
+  match s {
+    Round(r) => { seen = r; }
+    Square(side) => { if side > 1 { seen = side; } }
+    Flat => { return; }
+    _ => {}
+  }
+  seen = seen + 1;
+}
+",
+    );
+    let size = "\
+switch (s.kind) {
+case \"Round\": {
+const r = s.r;
+return rt.mul(r, 3n);
+}
+case \"Square\":
+return 1n;
+case \"Flat\":
+case \"Gone\":
+return 0n;
+}";
+    assert_eq!(body(&m, "size"), size);
+    let look = body(&m, "look");
+    assert!(look.contains("w.seen = r;\nbreak;\n}\ncase \"Square\": {"), "{look}");
+    assert!(look.contains("case \"Flat\":\nreturn null;\n}\nw.seen = "), "{look}");
+}
+
+/// The linter reads a `switch` without a `default` as one that may be left, and what comes after a call that never comes
+/// back as reached. And what a variant holds is another question than which one it is.
+#[test]
+fn a_match_whose_cases_would_run_on_is_no_switch() {
+    let (m, _) = module(
+        r"
+type Shape = Round(r: Int) | Flat | Gone;
+state seen: Int = 0;
+fn both(s: Shape, t: Shape) -> Int =
+  match s { Round(_) => match t { Round(_) => 1; Flat => 2; Gone => 3; } Flat => 4; Gone => 5; }
+fn last(s: Shape, t: Shape) -> Int =
+  match s { Flat => 4; Gone => 5; Round(_) => match t { Round(_) => 1; Flat => 2; Gone => 3; } }
+fn held(s: Shape) -> Int = match s { Round(1) => 1; Round(_) => 2; Flat => 3; Gone => 4; }
+rule look(s: Shape) = {
+  match s {
+    Round(r) => { seen = r; }
+    Flat => { fail Odd; }
+    Gone => { seen = 0; }
+  }
+}
+",
+    );
+    assert_eq!(body(&m, "both").matches("switch").count(), 1, "{m}");
+    assert!(body(&m, "both").starts_with("if (s.kind === \"Round\") {\nswitch (t.kind) {"), "{m}");
+    assert_eq!(body(&m, "last").matches("switch").count(), 2, "{m}");
+    assert!(!body(&m, "held").contains("switch"), "{m}");
+    assert!(!body(&m, "look").contains("switch"), "{m}");
+}
+
+#[test]
+fn fields_that_are_read_together_are_read_at_once() {
+    let (m, _) = module(
+        r"
+type Role = Follower | Leader(next: Int, held: Int);
+fn told(r: Role) -> Int = match r { Leader(next, known) => next * 100 + known * 10 + next; Follower => 0; }
+",
+    );
+    assert!(body(&m, "told").contains("const { next, held: known } = r;\n"), "{m}");
+}
+
+/// Only the key can be missing, so nothing is thrown and caught; where more can fail, all of it is tried.
+#[test]
+fn a_key_that_may_be_missing_is_asked_for() {
+    let (m, _) = module(
+        r"
+fn seen(all: Map[Int, Int], k: Int) -> Int = all[k] else 0;
+fn deep(all: Map[Int, Map[Int, Int]], k: Int) -> Int = all[k][k] else 0;
+",
+    );
+    assert_eq!(body(&m, "seen"), "return rt.someOr(all.get(k), () => 0n);");
+    assert_eq!(body(&m, "deep"), "return rt.orElse(\n() => all.at(k).at(k),\n() => 0n,\n);");
+}
+
+/// Nothing else can differ. A side of which TypeScript knows the kind is compared whole: it refuses what it can answer.
+#[test]
+fn variants_without_data_are_compared_by_kind() {
+    let (m, _) = module(
+        r"
+type Side = White | Black;
+type Kind = Pawn | Queen(late: Bool);
+fn same(a: Side, b: Side) -> Bool = a == b;
+fn others(a: Side, b: Side) -> Bool = a != b;
+fn known(a: Side, b: Side) -> Bool = a == White and b != White and a == b;
+fn alike(a: Kind, b: Kind) -> Bool = a == b;
+rule paint(by: Side) = {}
+law all_by(t: Trace[paint], who: Side) = t.steps.all(s => s.event.is(paint(who)));
+",
+    );
+    assert_eq!(body(&m, "same"), "return a.kind === b.kind;");
+    assert_eq!(body(&m, "others"), "return a.kind !== b.kind;");
+    assert!(body(&m, "known").ends_with("&& rt.equal(a, b);"), "{m}");
+    assert_eq!(body(&m, "alike"), "return rt.equal(a, b);");
+    // An argument of a traced call has no type of its own.
+    assert!(m.contains("rt.equal(subject.args[0], who)"), "{m}");
+}
+
+#[test]
+fn what_does_not_hold_is_said_the_other_way_round() {
+    let (m, _) = module(
+        r"
+fn later(a: Int, b: Int) -> Bool = not (a < b);
+fn kept(a: Int, b: Int) -> Bool = a == b implies a > 0;
+fn there(a: Option[Int]) -> Bool = not a.is(Some(_));
+fn floats(a: Float, b: Float) -> Bool = not (a < b);
+",
+    );
+    assert_eq!(body(&m, "later"), "return a >= b;");
+    assert_eq!(body(&m, "kept"), "return a !== b || a > 0n;");
+    assert_eq!(body(&m, "there"), "return a.kind !== \"Some\";");
+    // Neither holds next to a NaN.
+    assert_eq!(body(&m, "floats"), "return !(rt.float.compare(a, b) < 0);");
+}
+
+/// Next to a literal or another size, a size is a number of JavaScript. TypeScript remembers which one it was.
+#[test]
+fn sizes_are_compared_as_numbers() {
+    let (m, _) = module(
+        r"
+fn none(xs: List[Int]) -> Bool = xs.size == 0;
+fn few(xs: List[Int]) -> Bool = 1 <= xs.size and xs.size < 3;
+fn more(xs: List[Int], ys: List[Int]) -> Bool = xs.size > ys.size;
+fn twice(xs: List[Int]) -> Bool = xs.size == 0 and xs.size == 1;
+fn as_said(xs: List[Int], n: Int) -> Bool = xs.size == n;
+",
+    );
+    assert_eq!(body(&m, "none"), "return xs.length === 0;");
+    assert_eq!(body(&m, "few"), "return 1 <= xs.length && xs.length < 3;");
+    assert_eq!(body(&m, "more"), "return xs.length > ys.length;");
+    assert_eq!(body(&m, "twice"), "return xs.length === 0 && BigInt(xs.length) === 1n;");
+    assert_eq!(body(&m, "asSaid"), "return BigInt(xs.length) === n;");
+}
+
+/// `@pre` and `@post` are conditions around the body, and `old(..)` a name for what was there before it.
+#[test]
+fn a_contract_reads_as_it_would_be_written_by_hand() {
+    let (m, _) = module(
+        r#"
+state moves: Int = 0;
+@pre(by > 0)
+@guard(by < 9 else TooFar)
+@post(result == old(moves), moves > old(moves))
+rule go(by: Int) -> Int = {
+  let was = moves;
+  moves = moves + by;
+  return was;
+}
+@post(xs == [] or xs[0] <= old(xs[0]))
+fn shown(xs: List[Int]) -> Text = xs.map(x => "{x}").join(", ");
+@post(n > 0)
+fn unmade(n: Int) -> Int = ?unmade;
+"#,
+    );
+    let go = "\
+if (by <= 0n) rt.unowed(\"m.go\", \"by > 0\");
+if (by >= 9n) rt.fail(\"TooFar\");
+const oldMoves = w.moves;
+const was = w.moves;
+w.moves = rt.add(w.moves, by);
+const result = was;
+if (result !== oldMoves) rt.unkept(\"m.go\", \"result == old(moves)\");
+if (w.moves <= oldMoves) rt.unkept(\"m.go\", \"moves > old(moves)\");
+return result;";
+    assert!(m.contains("return rt.atomic(w, () => {"), "{m}");
+    assert_eq!(body(&m, "go").replace("return rt.atomic(w, () => {\n", "").replace("\n});", ""), go);
+    assert!(body(&m, "shown").starts_with("const before = rt.before(\"m.shown\", () => rt.at(xs, 0n));"), "{m}");
+    assert_eq!(body(&m, "unmade"), "return rt.hole(\"unmade\");");
+}
+
+/// A function is given the world where its own text reads it: in a lambda that it makes, not in one that it is handed.
+#[test]
+fn a_function_is_given_the_world_that_its_text_reads() {
+    let (m, _) = module(
+        r"
+state sold: Int = 0;
+fn later(by: Int) -> ((Int) -> Int) = n => sold * n + by;
+fn asked(of: (Int) -> Int) -> Int = of(1);
+rule sell() -> Int = asked(later(2));
+",
+    );
+    assert!(m.contains("export function later(w: World, by: bigint)"), "{m}");
+    assert!(m.contains("export function asked(of_: "), "{m}");
+    assert_eq!(body(&m, "sell"), "return asked(later(w, 2n));");
 }
 
 #[test]
@@ -292,7 +495,7 @@ type Any = Int where 1 < 2;
 fn head(xs: List[Int]) -> Int = xs[0];
 fn asked(xs: List[Int]) -> Int = match head(xs) { _ => 1; }
 fn written(k: Int) -> Int = { var x = 1; x = k; return k; }
-fn lit(xs: List[Light]) -> List[Int] = xs.map(l => { return match l { Red => 1; Green => 2; } });
+fn lit(xs: List[Option[Light]]) -> List[Int] = xs.map(l => { return match l { Some(Red) => 1; Some(Green) => 2; none => 3; } });
 ",
     );
     assert_eq!(body(&m, "asked"), "head(xs);\nreturn 1n;");

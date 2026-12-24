@@ -11,33 +11,29 @@ export function written(m: model.Message): string {
 
 /** fn said (raft/wire.slg:32) */
 export function said(says: model.Says): string {
-  if (says.kind === "AskVote") {
-    const last = says.last;
-    return `ask ${last.term} ${last.index}`;
-  }
-  if (says.kind === "Vote") {
-    const yes = says.yes;
-    return yes ? "yes" : "no";
-  }
-  if (says.kind === "Append") {
-    const after = says.after;
-    const entries = says.entries;
-    const commit = says.commit;
-    const shown = entries.map((e: model.Entry) => ` ${entry(e)}`).join("");
-    return `append ${after.term} ${after.index} ${commit}${shown}`;
-  }
-  if (says.kind === "Appended") {
-    const upto = says.upto;
-    if (upto.kind === "Some") {
-      const i = upto.value;
-      return `upto ${i}`;
+  switch (says.kind) {
+    case "AskVote": {
+      const last = says.last;
+      return `ask ${last.term} ${last.index}`;
     }
-    if (upto.kind === "none") {
+    case "Vote": {
+      const yes = says.yes;
+      return yes ? "yes" : "no";
+    }
+    case "Append": {
+      const { after, entries, commit } = says;
+      const shown = entries.map((e: model.Entry) => ` ${entry(e)}`).join("");
+      return `append ${after.term} ${after.index} ${commit}${shown}`;
+    }
+    case "Appended": {
+      const upto = says.upto;
+      if (upto.kind === "Some") {
+        const i = upto.value;
+        return `upto ${i}`;
+      }
       return "lacks";
     }
-    return rt.noMatch();
   }
-  return rt.noMatch();
 }
 
 /** fn entry (raft/wire.slg:45) */
@@ -47,15 +43,12 @@ export function entry(e: model.Entry): string {
     const value = subject.value;
     return `${e.term}:${value}`;
   }
-  if (subject.kind === "Cluster") {
-    const of_ = subject.of_;
-    const all = of_
-      .list()
-      .map((n: bigint) => `${n}`)
-      .join(",");
-    return `${e.term}=${all}`;
-  }
-  return rt.noMatch();
+  const of_ = subject.of_;
+  const all = of_
+    .list()
+    .map((n: bigint) => `${n}`)
+    .join(",");
+  return `${e.term}=${all}`;
 }
 
 /** fn read (raft/wire.slg:53): only a line that `written` makes is a message: whatever else is read here would be written another way */
@@ -115,11 +108,11 @@ export function placeOf(words: readonly string[]): model.Place {
 /** fn entry_of (raft/wire.slg:94) */
 export function entryOf(word: string): model.Entry {
   const put = rt.split(word, ":");
-  if (BigInt(put.length) === 2n) {
+  if (put.length === 2) {
     return model.Entry.make([numberOf(rt.at(put, 0n)), model.What.make("Put", [valueIn(rt.at(put, 1n))])]);
   }
   const parts = rt.split(word, "=");
-  let of_: rt.OrdSet<bigint> = rt.check(rt.set(model.ServerNo), rt.OrdSet.empty(rt.int));
+  let of_: rt.OrdSet<bigint> = rt.OrdSet.empty(rt.int);
   for (const one of rt.split(rt.at(parts, 1n), ",")) {
     of_ = of_.insert(rt.check(model.ServerNo, serverOf(one)));
   }

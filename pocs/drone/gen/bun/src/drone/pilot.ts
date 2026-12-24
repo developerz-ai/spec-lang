@@ -81,13 +81,9 @@ export function pilot(
   if (seen.kind === "none") {
     return [m.ask, m] as const;
   }
-  if (seen.kind === "Some") {
-    const r = seen.value;
-    const next =
-      rt.add(m.next, 1n) < BigInt(plan2.length) && isNear(r, aim(plan2, m.next)) ? rt.add(m.next, 1n) : m.next;
-    return steer(r, aim(plan2, next), Memory.with(m, { next }));
-  }
-  return rt.noMatch();
+  const r = seen.value;
+  const next = rt.add(m.next, 1n) < BigInt(plan2.length) && isNear(r, aim(plan2, m.next)) ? rt.add(m.next, 1n) : m.next;
+  return steer(r, aim(plan2, next), Memory.with(m, { next }));
 }
 
 /** fn aim (drone/pilot.slg:61): the point of the plan, no lower and no higher than it may fly */

@@ -1,7 +1,7 @@
 //! One spec-lang module as one TypeScript file: its types, each a TypeScript type and a runtime `Type` of the same
 //! name, its constants, functions, rules and laws, in the order they are declared within each kind.
 
-use crate::code::{Caller, Code, prec, thunk};
+use crate::code::{Caller, Code, Contracts, prec, thunk};
 use crate::decl::{Body, Function, labels};
 use crate::file::Printed;
 use crate::names::string_literal;
@@ -9,8 +9,8 @@ use crate::out::Out;
 use crate::plan::{Plan, is_literal, of_runtime};
 use spec_lang_diag::Diag;
 use spec_lang_emit::Text;
-use spec_lang_ir::{ModuleId, RuleKind, TypeId};
-use spec_lang_lir::facts::Commit;
+use spec_lang_ir::{FnId, ModuleId, RuleId, RuleKind, TypeId};
+use spec_lang_lir::facts::{Callee, Commit};
 use spec_lang_lir::program::{self, Const, Extern, Field, Func, Law, Rule, TypeDef, Variant};
 use spec_lang_lir::{ClaimId, DTy, Info, LTy, Param};
 
@@ -29,14 +29,12 @@ pub fn module_file(plan: &Plan<'_>, m: ModuleId) -> Result<Printed, Vec<Diag>> {
     }
     (0..).map(ClaimId).zip(&lir.claims).filter(|(_, c)| c.module == m).for_each(|(id, _)| out.named_claim_decl(id));
     lir.consts.iter().filter(|c| here(&c.info)).for_each(|c| out.constant(c));
-    for (f, does) in lir.fns.iter().zip(&plan.facts.fns).filter(|(f, _)| here(&f.info) && !f.is_generic()) {
-        out.func(f, does.needs_machine());
+    for (id, f) in (0..).map(FnId).zip(&lir.fns).filter(|(_, f)| here(&f.info) && !f.is_generic()) {
+        out.func(f, plan.worlds.is_given_to(id));
     }
-    for (r, id) in
-        lir.rules.iter().zip((0..).map(spec_lang_ir::RuleId)).filter(|(r, _)| here(&r.info) && !r.is_generic())
-    {
+    for (r, id) in lir.rules.iter().zip((0..).map(RuleId)).filter(|(r, _)| here(&r.info) && !r.is_generic()) {
         // The steps of a task are commits of their own: what they did stays when it fails.
-        out.rule(r, if r.kind == RuleKind::Task { Commit::NoUndo } else { plan.facts.commit(id) });
+        out.rule(id, r, if r.kind == RuleKind::Task { Commit::NoUndo } else { plan.facts.commit(id) });
     }
     lir.laws.iter().filter(|l| here(&l.info)).for_each(|l| out.law(l));
     out.finish()
@@ -155,7 +153,8 @@ impl<'l> Out<'_, 'l> {
                 params: &f.params,
                 fills: true,
                 world,
-                guards: &f.guards,
+                guards: (&f.guards, &[]),
+                contracts: Contracts { of: &f.info.qualified, pre: &f.pre, olds: &f.olds, post: &f.post, again: false },
                 kept,
                 caller: Caller::Rule,
                 commit: Commit::ReadOnly,
@@ -188,8 +187,12 @@ impl<'l> Out<'_, 'l> {
         Some(name.to_string())
     }
 
-    fn rule(&mut self, r: &'l Rule, commit: Commit) {
+    fn rule(&mut self, id: RuleId, r: &'l Rule, commit: Commit) {
         let task = r.kind == RuleKind::Task;
+        let plan = self.plan;
+        let again = !r.pre.is_empty() && plan.facts.rules[id.index()].calls.contains(&Callee::Rule(id));
+        let of = &r.first_of.map_or(r, |of| plan.lir.rule(of)).info.qualified;
+        let contracts = Contracts { of, pre: &r.pre, olds: &r.olds, post: &r.post, again };
         self.declaration(if task { "task" } else { "rule" }, &r.info, |out| {
             let body = out.body(&r.body, &r.info, &r.params, &r.result);
             out.function(&Function {
@@ -197,7 +200,8 @@ impl<'l> Out<'_, 'l> {
                 params: &r.params,
                 fills: true,
                 world: true,
-                guards: &r.guards,
+                guards: r.around_pre(),
+                contracts,
                 kept: None,
                 caller: if task { Caller::Task } else { Caller::Rule },
                 commit,
@@ -209,14 +213,15 @@ impl<'l> Out<'_, 'l> {
     }
 
     fn law(&mut self, l: &'l Law) {
-        let world = self.plan.facts.expr(&l.body).needs_machine();
+        let world = self.plan.worlds.is_read_by(&l.body);
         self.declaration("law", &l.info, |out| {
             out.function(&Function {
                 info: &l.info,
                 params: &l.params,
                 fills: false,
                 world,
-                guards: &[],
+                guards: (&[], &[]),
+                contracts: Contracts::default(),
                 kept: None,
                 caller: Caller::Rule,
                 commit: Commit::ReadOnly,

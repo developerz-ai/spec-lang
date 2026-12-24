@@ -13,7 +13,7 @@ import * as check from "../support/checks.ts";
 export function whatAFlightSays(w: World): null {
   log.fly(w, "0,10 5,10");
   const lines = rt.split(w.fx.out.text(), "\n");
-  check.assert(BigInt(lines.length) === 64n && rt.at(lines, 0n).startsWith("# seconds"));
+  check.assert(lines.length === 64 && rt.at(lines, 0n).startsWith("# seconds"));
   check.assert(rt.at(lines, 1n) === "0.0 0.0 10.0 0.0 2.4525 2.4525 0.0 0.0");
   check.assert(rt.at(lines, 61n).startsWith("6.0 4.875019178083") && rt.at(lines, 62n) === "# 2 of 2 points");
   check.fails(rt.unit, () => log.fly(w, "nowhere"), "NoPlan");

@@ -45,6 +45,10 @@ pub fn unique(xs: List[Int]) -> List[Int] = xs.distinct();
 @fails(Uneven)
 pub fn paired(xs: List[Int], ys: List[Text]) -> List[(Int, Text)] = xs.zip(ys);
 
+// What the empty list is a list of, only its place says.
+@cases([] -> [], [1] -> [(0, 1s)])
+pub fn beside_none(xs: List[Int]) -> List[(Int, Time)] = xs.zip([]) else [(0, 1s)];
+
 @cases(
   [] -> Map(),
   [1, 2, 3, 4, 5] -> Map(0 -> [3], 1 -> [1, 4], 2 -> [2, 5]),

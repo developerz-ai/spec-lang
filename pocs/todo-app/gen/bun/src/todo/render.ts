@@ -8,24 +8,19 @@ export function mark(s: model.Status): string {
   if (s.kind === "Open") {
     return " ";
   }
-  if (s.kind === "Done") {
-    return "x";
-  }
-  return rt.noMatch();
+  return "x";
 }
 
 /** fn badge (todo/render.slg:13) */
 export function badge(p: model.Priority): string {
-  if (p.kind === "Low") {
-    return " !low";
+  switch (p.kind) {
+    case "Low":
+      return " !low";
+    case "Normal":
+      return "";
+    case "High":
+      return " !high";
   }
-  if (p.kind === "Normal") {
-    return "";
-  }
-  if (p.kind === "High") {
-    return " !high";
-  }
-  return rt.noMatch();
 }
 
 /** fn tag_text (todo/render.slg:19) */
@@ -39,16 +34,14 @@ export function tagText(tags: rt.OrdSet<string>): string {
 
 /** fn urgency (todo/render.slg:22) */
 export function urgency(p: model.Priority): bigint {
-  if (p.kind === "High") {
-    return 0n;
+  switch (p.kind) {
+    case "High":
+      return 0n;
+    case "Normal":
+      return 1n;
+    case "Low":
+      return 2n;
   }
-  if (p.kind === "Normal") {
-    return 1n;
-  }
-  if (p.kind === "Low") {
-    return 2n;
-  }
-  return rt.noMatch();
 }
 
 /** fn rank (todo/render.slg:28): most urgent first, then oldest first */

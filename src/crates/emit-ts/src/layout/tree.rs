@@ -51,6 +51,10 @@ pub enum Stmt<'t> {
         test: Expr<'t>,
         body: Block<'t>,
     },
+    Switch {
+        of: Expr<'t>,
+        cases: Vec<Case<'t>>,
+    },
     Function {
         export: bool,
         name: &'t str,
@@ -96,6 +100,15 @@ pub enum Body<'t> {
 pub enum Else<'t> {
     If(Stmt<'t>),
     Block(Block<'t>),
+}
+
+/// `case "Red":`, or `default:` without a value, and what stands behind it: nothing where it shares the next one's.
+#[derive(Debug)]
+pub struct Case<'t> {
+    pub value: Option<Expr<'t>>,
+    /// Between braces.
+    pub braced: bool,
+    pub body: Block<'t>,
 }
 
 #[derive(Debug)]

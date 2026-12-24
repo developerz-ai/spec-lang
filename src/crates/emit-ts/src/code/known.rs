@@ -74,6 +74,13 @@ impl Code<'_, '_, '_> {
     }
 
     fn assume_equal(&mut self, subject: &Expr, value: &Expr, is: bool) {
+        if let ExprKind::Prim { op: Prim::ListSize | Prim::BytesSize, args, .. } = &subject.kind
+            && let ([list], ExprKind::Int(n)) = (args.as_slice(), &value.kind)
+            && is_read(list)
+        {
+            let list = self.expr(list).at(prec::CALL);
+            return self.learn(format!("{list}.length"), n.to_string(), is);
+        }
         if !is_read(subject) {
             return;
         }
@@ -122,7 +129,7 @@ impl Code<'_, '_, '_> {
     }
 
     /// Whether TypeScript may know that `subject` is not `value`.
-    fn is_excluded(&self, subject: &str, value: &str) -> bool {
+    pub(super) fn is_excluded(&self, subject: &str, value: &str) -> bool {
         self.known.iter().any(|k| k.subject == subject && k.is != (k.value == value))
     }
 

@@ -25,7 +25,7 @@ export function aMajorityMakesALeader(_w: World): null {
   const agreed = histories.talk(cluster.after(won, cluster.Move.make("Ask", [1n, 7n])), 1n, 2n);
   check.assert(agreed.servers.at(1n).commit === 1n && agreed.servers.at(2n).commit === 0n);
   const known = histories.talk(cluster.after(agreed, cluster.Move.make("Beat", [1n])), 1n, 2n);
-  check.assert(known.servers.at(2n).commit === 1n && BigInt(known.servers.at(3n).kept.log.length) === 1n);
+  check.assert(known.servers.at(2n).commit === 1n && known.servers.at(3n).kept.log.length === 1);
   return null;
 }
 

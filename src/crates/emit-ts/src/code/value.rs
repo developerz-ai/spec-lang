@@ -18,6 +18,13 @@ enum Made<'e> {
     Unread,
 }
 
+/// What becomes of a local after its declaration.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Later {
+    pub(super) read: bool,
+    pub(super) assigned: bool,
+}
+
 impl Code<'_, '_, '_> {
     /// `let name = value;`; `later` are the statements after it in its block.
     pub(super) fn let_stmt(
@@ -30,8 +37,12 @@ impl Code<'_, '_, '_> {
         later: &[Stmt],
     ) {
         let after = walk::locals(later);
-        let assigned = mutable && after.written.contains(name);
-        let read = after.read.contains(name);
+        let later = Later { read: after.read.contains(name), assigned: mutable && after.written.contains(name) };
+        self.let_value(name, ty, check, value, later);
+    }
+
+    pub(super) fn let_value(&mut self, name: &str, ty: &LTy, check: Option<&DTy>, value: &Expr, later: Later) {
+        let Later { read, assigned } = later;
         let made = self.opened(value, |c, last| match last {
             None => Made::Text("null".into(), None),
             Some(e) if check.is_some() || !c.needs_statements(e) => {
