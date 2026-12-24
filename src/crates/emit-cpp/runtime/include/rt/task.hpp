@@ -31,7 +31,7 @@ struct Within {
 struct Started {
   enum class Kind { began, joined, known };
   Kind kind;
-  // The key, nothing, or the reply.
+  // The key, or the reply.
   Dyn of;
 };
 
@@ -63,6 +63,14 @@ class Task {
   virtual void note(Tasks& ctx, const Dyn& key, const List<Int>& path, const Dyn& entry) const = 0;
   // It ended well.
   virtual void well(Tasks& ctx, const Dyn& key, const Dyn& reply) const = 0;
+  // What a journal has at the call with this number for as long as the run it waits for has not ended.
+  virtual Dyn waits(Tasks& ctx, Int site, const Dyn& key) const = 0;
+  // A pass came to where it can only wait for these runs, and until then at most. True: nothing could end one of them.
+  virtual bool hold(Tasks& ctx, const Dyn& key, const PassEnd& end) const = 0;
+  // The run has ended so: who waited for it goes on.
+  virtual void ended(Tasks& ctx, const Dyn& key, const Reply& reply) const = 0;
+  // What a body may ask of the run that it is in.
+  virtual Dyn facts(Tasks& ctx, const Dyn& key) const = 0;
   // An attempt failed with this error, as it is shown after `fail`; true when the run did, too.
   virtual bool failed(Tasks& ctx, const Dyn& key, const Text& error, const Text& shown, bool direct) const = 0;
 };
@@ -119,6 +127,11 @@ class Tasks : public Waiting {
     return strand_ != nullptr;
   }
   Strand& here();
+  // What `run.attempt`, `run.due` and `run.key` are here, by the record that the program has them in.
+  template <class Facts>
+  Facts facts() {
+    return here().task.facts(*this, here().key).template as<Facts>();
+  }
   // Takes one of the new steps that the pass may make, or ends it.
   void may_step();
   // `body` in a branch: what it throws goes through.
@@ -148,7 +161,23 @@ class Tasks : public Waiting {
   bool over(const Task& task, const Dyn& key, const Reply& reply, bool direct);
   Dyn attempt(const Task& task, const Task::Args& args);
 
+  // The run whose end a call of a test waits for.
+  struct Awaited {
+    const Task& task;
+    Dyn key;
+    // The call began it: it is one attempt.
+    bool direct;
+    std::optional<Reply> end = {};
+
+    bool is(const Task& other, const Dyn& that) const {
+      return task.rule == other.rule && key == that;
+    }
+  };
+  // Everything that waits runs, and then what is due happens, until that run has ended.
+  Dyn await_end(Awaited run);
+
   Strand* strand_ = nullptr;
+  std::optional<Awaited> awaited_ = {};
 };
 
 // ---- a task of a program ----
@@ -162,6 +191,8 @@ struct Signature<T (*)(M&, Ps...)> {
   using Machine = M;
   using Result = T;
   static constexpr std::size_t arity = sizeof...(Ps);
+  template <std::size_t I>
+  using Param = std::decay_t<std::tuple_element_t<I, std::tuple<Ps...>>>;
 };
 
 template <class F>
@@ -175,8 +206,10 @@ struct TableOf<Map<Key_, Run_> Kernel::*> {
 }  // namespace detail
 
 // A task by the parts of it that the program has: the states with its runs, the rules that begin and end them, and its
-// own rule. `Access` asks what a call from outside has to pass, or is null.
-template <auto Runs, auto Start, auto Began, auto Note, auto Well, auto Failed, auto Body, auto Access = nullptr>
+// own rule. Null where the program needs none: `Access` asks what a call from outside has to pass, `Facts` gives what a
+// body asks of its run, `Hold` lets a run wait for others, and `Waits` and `Ended` are of a task that others wait for.
+template <auto Runs, auto Start, auto Began, auto Note, auto Well, auto Failed, auto Body, auto Access = nullptr,
+          auto Facts = nullptr, auto Hold = nullptr, auto Waits = nullptr, auto Ended = nullptr>
 class TaskOf final : public Task {
   using M = typename detail::Signature<decltype(Body)>::Machine;
   using Entry = typename M::Entry;
@@ -196,7 +229,7 @@ class TaskOf final : public Task {
     const auto did = rt::run(Start, of(ctx), args).template as<typename detail::Signature<decltype(Start)>::Result>();
     if (const auto* began = std::get_if<0>(&did.alt)) return {Started::Kind::began, Dyn{began->key}};
     if (const auto* known = std::get_if<2>(&did.alt)) return {Started::Kind::known, Dyn{known->reply}};
-    return {Started::Kind::joined, Dyn{unit}};
+    return {Started::Kind::joined, Dyn{std::get<1>(did.alt).key}};
   }
   std::optional<Args> args(const Tasks& ctx, const Dyn& key) const override {
     const Run* found = run(ctx, key);
@@ -232,6 +265,37 @@ class TaskOf final : public Task {
   void well(Tasks& ctx, const Dyn& key, const Dyn& reply) const override {
     rt::run(Well, of(ctx), {key, reply});
   }
+  Dyn waits(Tasks& ctx, Int site, const Dyn& key) const override {
+    if constexpr (std::is_null_pointer_v<decltype(Waits)>) {
+      stop("E-RUNTIME", "a run that nobody was to wait for");
+    } else {
+      return Dyn{asked<Waits>(ctx, site, key.as<Key>())};
+    }
+  }
+  bool hold(Tasks& ctx, const Dyn& key, const PassEnd& end) const override {
+    if constexpr (std::is_null_pointer_v<decltype(Hold)>) {
+      stop("E-RUNTIME", "a run that nobody thought could wait");
+    } else {
+      typename detail::Signature<decltype(Hold)>::template Param<1> on;
+      for (const Dyn& run : end.on) on.push_back(run.as<typename decltype(on)::value_type>());
+      return Hold(of(ctx), key.as<Key>(), on, end.until ? some(*end.until) : Option<Time>{});
+    }
+  }
+  void ended(Tasks& ctx, const Dyn& key, const Reply& reply) const override {
+    if constexpr (!std::is_null_pointer_v<decltype(Ended)>) {
+      using Gave = typename detail::Signature<decltype(Ended)>::template Param<1>;
+      const Gave gave =
+          reply.ok() ? Gave::of(reply.value().as<typename Gave::Value>()) : Gave::refused(reply.failure());
+      Ended(of(ctx), key.as<Key>(), gave);
+    }
+  }
+  Dyn facts(Tasks& ctx, const Dyn& key) const override {
+    if constexpr (std::is_null_pointer_v<decltype(Facts)>) {
+      stop("E-RUNTIME", "a fact of a run that no kernel keeps");
+    } else {
+      return Dyn{asked<Facts>(ctx, key.as<Key>())};
+    }
+  }
   bool failed(Tasks& ctx, const Dyn& key, const Text& error, const Text& shown, bool direct) const override {
     return Failed(of(ctx), key.as<Key>(), error, shown, direct);
   }
@@ -239,6 +303,15 @@ class TaskOf final : public Task {
  private:
   static M& of(Tasks& ctx) {
     return static_cast<M&>(ctx);
+  }
+  // A function of the program, which has the machine as its first parameter where it reads one.
+  template <auto F, class... Args>
+  static auto asked(Tasks& ctx, const Args&... args) {
+    if constexpr (std::is_invocable_v<decltype(F), M&, const Args&...>) {
+      return F(of(ctx), args...);
+    } else {
+      return F(args...);
+    }
   }
   static const Run* run(const Tasks& ctx, const Dyn& key) {
     const auto& runs = static_cast<const M&>(ctx).kernel.*Runs;
@@ -292,6 +365,39 @@ detail::Gave<M, Site> step(M& ctx, int rule, const Args&... args) {
   return step<Site>(ctx, [&] { return ctx.template asked<T>([&] { return Event{rule, {Dyn{args}...}}; }); });
 }
 
+// A call of a task that has a run of its own, by its number: what that came to, or the pass ends here for as long as it
+// has not ended. `start` is the start of that run.
+template <std::size_t Site, class M, class F>
+detail::Gave<M, Site> await(M& ctx, int called, const F& start) {
+  using Entry = typename M::Entry;
+  using Made = detail::Made<M, Site>;
+  using Gave = decltype(Made::gave);
+  // The last but one: behind the steps, before the time at which a block began.
+  constexpr std::size_t waits = std::variant_size_v<decltype(Entry::alt)> - 2;
+  const List<Int> path = ctx.here().at(ctx.here().next());
+  const Task& task = ctx.here().task;
+  const Dyn& key = ctx.here().key;
+  std::optional<Dyn> noted = task.noted(ctx, key, path);
+  if (!noted) {
+    ctx.may_step();
+    const auto entry = [&]() -> Entry {
+      const auto did = try_call(start);
+      if (!did.ok()) return Entry{Made{Gave::refused(did.failure())}};
+      const auto& alt = did.value().alt;
+      if (const auto* known = std::get_if<2>(&alt)) return Entry{Made{Gave::of(known->reply)}};
+      const auto* began = std::get_if<0>(&alt);
+      const Dyn of{began != nullptr ? began->key : std::get<1>(alt).key};
+      return ctx.task(called)->waits(ctx, Int::of_size(Site), of).template as<Entry>();
+    };
+    noted = Dyn{entry()};
+    task.note(ctx, key, path, *noted);
+  }
+  const auto& alt = noted->as<Entry>().alt;
+  if (const auto* made = std::get_if<Site>(&alt)) return made->gave.get();
+  if (const auto* waiting = std::get_if<waits>(&alt)) throw PassEnd{PassEnd::How::held, {Dyn{waiting->on}}, {}};
+  stop("E-RUNTIME", "a journal that another program wrote");
+}
+
 // A read of the world by the task itself, the same in every pass over it. The access of a task is asked before a call by
 // a test has a run.
 template <std::size_t Site, class M, class F>
@@ -319,11 +425,15 @@ class Round {
 
   // The branches that want a new step.
   std::vector<std::size_t> live = {};
+  // What those wait for that can only wait, and until when at most; nothing when there is none.
+  std::optional<PassEnd> held = {};
   // Why the first of those that failed did.
   std::optional<Failure> failed = {};
 
  private:
   void look_into(Thunk<void> body);
+  // More to wait for.
+  void join(const PassEnd& more);
 
   Tasks& ctx_;
   Int block_;
@@ -358,6 +468,7 @@ Gave<M, Site> block(M& ctx, const F& decide) {
     while (true) {
       Round all{ctx, number, std::nullopt};
       if (auto end = decide(all, since)) return std::move(*end).get();
+      if (all.live.empty()) throw *std::move(all.held);
       ctx.may_step();
       Round one{ctx, number, all.live.at(ctx.pick(all.live.size()))};
       decide(one, since);
@@ -396,8 +507,10 @@ detail::Gave<M, Site> race(M& ctx, std::optional<Time> timeout, const Fs&... bra
     };
     (run(branches), ...);
     if (won) return Outcome<T>::of(*std::move(won));
-    if (round.live.empty() && round.failed) return Outcome<T>::refused(*std::move(round.failed));
-    if (timeout && ctx.now() >= since + *timeout) return Outcome<T>::refused(Failure{"Timeout"});
+    if (round.live.empty() && !round.held && round.failed) return Outcome<T>::refused(*std::move(round.failed));
+    if (!timeout) return std::nullopt;
+    if (ctx.now() >= since + *timeout) return Outcome<T>::refused(Failure{"Timeout"});
+    if (round.held) round.held->until = std::min(round.held->until.value_or(since + *timeout), since + *timeout);
     return std::nullopt;
   });
 }

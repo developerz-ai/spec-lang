@@ -295,7 +295,7 @@ pub fn machine(g: &Gen<'_>) -> Vec<Unit> {
     for (_, _, names) in &hs {
         let _ = writeln!(h, "std::unique_ptr<{}> {};", names.class, names.field);
     }
-    h.extend(lir.kernel.as_ref().map(members));
+    h.extend(lir.kernel.as_ref().map(|k| members(lir, k)));
     h.push_str("};\n\n}  // namespace program\n");
 
     let mut c = banner("the program's states, rules and handlers");

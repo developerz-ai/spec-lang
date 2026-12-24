@@ -1,6 +1,5 @@
 // A law over two traces: a run, and one beside it. The second begins in the same world and is the first with a few of its
-// calls left out, changed, or others added between them, drawn as the engine draws them. In neither does anything happen
-// but calls.
+// choices left out, changed, or others added between them, drawn as the engine draws them.
 #ifndef RT_PAIR_HPP
 #define RT_PAIR_HPP
 
@@ -20,25 +19,25 @@ namespace rt::test {
 
 // How often the second run goes its own way, at most.
 inline constexpr std::uint64_t kEdits = 4;
-// How many identities one call can make here.
+// How many identities one choice can make here.
 inline constexpr std::uint64_t kIds = std::uint64_t{1} << 20;
 
-// What the second run does where the first makes a call, and behind the last.
+// What the second run does where the first makes a choice, and behind the last.
 struct Turn {
-  // How many calls of its own it makes first.
+  // How many choices of its own it makes first.
   std::uint64_t own = 0;
-  // It does not make the call of the first.
+  // It does not make that of the first.
   bool without = false;
   // It makes it with another argument.
   bool changed = false;
 };
 
-inline std::vector<Turn> turns(Rng& rng, std::size_t calls) {
-  std::vector<Turn> found(calls + 1);
+inline std::vector<Turn> turns(Rng& rng, std::size_t choices) {
+  std::vector<Turn> found(choices + 1);
   for (std::uint64_t edits = rng.below(kEdits) + 1; edits > 0; --edits) {
-    const auto at = static_cast<std::size_t>(rng.below(calls + 1));
+    const auto at = static_cast<std::size_t>(rng.below(choices + 1));
     const std::uint64_t how = rng.below(4);
-    if (how == 3 || at == calls) {
+    if (how == 3 || at == choices) {
       ++found[at].own;
     } else if (how < 2) {
       found[at].without = true;
@@ -74,95 +73,121 @@ class PairSuite : public Base {
     this->to_start(one.machine, rng, law, i, start);
     one.walk.reach(one.machine.world, Base::when(one.machine));
     Chances chances{seed_for(this->config_.seed, def.name + "#world", i), made(one.machine) / kIds + 1, {}};
-    for (std::uint64_t step = 0; step < this->config_.steps; ++step) {
-      const auto event = this->random_event(one.machine, rng, def, def.traced);
-      if (!event || !make(one, chances, *event)) break;
+    std::vector<Made> first;
+    {
+      const auto watched = this->watching(one.machine, one.walk, law);
+      for (std::uint64_t step = 0; step < this->config_.steps && !one.walk.stopped; ++step) {
+        std::optional<Choice> choice = drawn(one, rng, law);
+        if (!choice) break;
+        choice->order = rng.state();
+        if (make(one, chances, *choice, rng)) first.push_back({*std::move(choice), one.walk.steps.size()});
+      }
     }
     Side two;
     this->to_start(two.machine, same, law, i, start);
     two.walk.reach(two.machine.world, Base::when(two.machine));
-    auto ends = beside(one.walk, two, chances, rng, def);
+    const auto watched = this->watching(two.machine, two.walk, law);
+    auto ends = beside(first, two, chances, rng, law);
     return Runs{std::move(one.walk), std::move(two.walk), std::move(ends)};
   }
 
  private:
-  // One of the two, and how often each call was made in it.
+  // One of the two, and how often each choice was made in it: a call as it is shown, any other by its order.
   struct Side {
     Machine machine;
     Walk walk;
     std::map<std::string, std::uint64_t> likes;
   };
+  // A choice of the first that was possible, and how many steps there were after it.
+  struct Made {
+    Choice choice;
+    std::size_t steps;
+  };
   // The chance of the two. A call draws from a row of its own, which is given by the call and by how many like it came
   // before: so what one caller is answered does not hang on what the others did.
   struct Chances {
     std::uint64_t seed;
-    // The number of the first call; the identities of a call are counted from its number.
+    // The number of the first choice; the identities of a choice are counted from its number.
     std::uint64_t from;
-    // The number of each call of either run, in the order they were made, those of the first run first.
+    // The number of each choice of either run, in the order they were made, those of the first run first.
     std::map<std::pair<std::string, std::uint64_t>, std::uint64_t> numbers;
   };
 
-  // Makes the second run beside the steps of the first, and says how many steps the two have wherever the law is asked: at
-  // the start, then after each turn.
-  std::vector<std::pair<std::size_t, std::size_t>> beside(const Walk& first, Side& two, Chances& chances, Rng& rng,
-                                                          const LawDef& def) {
+  // What happens next on one side; empty when nothing can, or when drawing it stopped the run.
+  std::optional<Choice> drawn(Side& side, Rng& rng, std::size_t law) {
+    try {
+      return this->next(side.machine, rng, law);
+    } catch (...) {
+      side.walk.stopped = current_diag();
+      return std::nullopt;
+    }
+  }
+
+  // Makes the second run beside the choices of the first, and says how many steps the two have wherever the law is asked:
+  // at the start, then after each turn.
+  std::vector<std::pair<std::size_t, std::size_t>> beside(const std::vector<Made>& first, Side& two, Chances& chances,
+                                                          Rng& rng, std::size_t law) {
     std::vector<std::pair<std::size_t, std::size_t>> ends{{0, 0}};
-    const auto goes_on = [&](const Event& event, std::size_t done) {
-      const bool well = make(two, chances, event);
+    const auto turn = [&](std::size_t done, const std::optional<Choice>& choice) {
+      if (choice) {
+        Rng orders{choice->order};
+        make(two, chances, *choice, orders);
+      }
       ends.emplace_back(done, two.walk.steps.size());
-      return well;
     };
-    const std::vector<Turn> all = turns(rng, first.steps.size());
+    std::size_t done = 0;
+    const std::vector<Turn> all = turns(rng, first.size());
     for (std::size_t at = 0; at < all.size(); ++at) {
       for (std::uint64_t own = all[at].own; own > 0; --own) {
-        const auto event = this->random_event(two.machine, rng, def, def.traced);
-        if (!event) continue;
-        // The order in which what a call causes would come.
-        rng.next();
-        if (!goes_on(*event, at)) return ends;
+        std::optional<Choice> choice = drawn(two, rng, law);
+        if (two.walk.stopped) return ends;
+        if (!choice) continue;
+        choice->order = rng.next();
+        turn(done, choice);
+        if (two.walk.stopped) return ends;
       }
-      if (at == first.steps.size()) break;
-      std::optional<Event> event;
-      if (!all[at].without) event = first.steps[at].event;
-      if (event && all[at].changed) event = changed(*event, two, rng, def);
-      if (!event) {
-        ends.emplace_back(at + 1, two.walk.steps.size());
-      } else if (!goes_on(*event, at + 1)) {
-        break;
-      }
+      if (at == first.size()) break;
+      std::optional<Choice> choice;
+      if (!all[at].without) choice = first[at].choice;
+      if (choice && all[at].changed) choice = changed(*choice, two, rng, this->laws[law]);
+      done = first[at].steps;
+      turn(done, choice);
+      if (two.walk.stopped) break;
     }
     return ends;
   }
 
   // The call with one of its arguments taken from another call of its rule, drawn where the second run is; empty when it
-  // has none.
-  std::optional<Event> changed(Event event, Side& two, Rng& rng, const LawDef& def) {
-    if (event.args.empty()) return std::nullopt;
+  // has none, and for what is no call.
+  std::optional<Choice> changed(Choice choice, Side& two, Rng& rng, const LawDef& def) {
+    Event& event = choice.event;
+    if (choice.kind != Choice::Kind::call || event.args.empty()) return std::nullopt;
     const auto other = this->random_event(two.machine, rng, def, {event.rule});
     if (!other) return std::nullopt;
     const auto at = static_cast<std::size_t>(rng.below(event.args.size()));
     event.args[at] = other->args.at(at);
-    return event;
+    return choice;
   }
 
-  // The event as the next call of a run; false when it stopped.
-  bool make(Side& side, Chances& chances, const Event& event) {
-    const std::string call = show(event);
-    const std::uint64_t like = side.likes[call]++;
+  // The next choice of a run. False when it was not possible there, or stopped it.
+  bool make(Side& side, Chances& chances, const Choice& choice, Rng& rng) {
+    const bool is_call = choice.kind == Choice::Kind::call;
+    const std::string what = is_call ? show(choice.event) : std::to_string(choice.order);
+    const std::uint64_t like = side.likes[what]++;
     const std::uint64_t next = chances.from + chances.numbers.size();
-    const std::uint64_t ids = chances.numbers.try_emplace({call, like}, next).first->second * kIds;
-    chance_from(side.machine, seed_for(chances.seed, call, like), ids);
+    const std::uint64_t ids = chances.numbers.try_emplace({what, like}, next).first->second * kIds;
+    chance_from(side.machine, is_call ? seed_for(chances.seed, what, like) : choice.order, ids);
     try {
-      this->step(side.machine, side.walk, event);
+      const bool done = this->does(side.machine, side.walk, choice, rng);
       if (made(side.machine) > ids + kIds) {
         stop("E-RUNTIME",
              "one call took more than " + std::to_string(kIds) + " fresh ids, where two runs are compared");
       }
+      return done;
     } catch (...) {
       side.walk.stopped = current_diag();
       return false;
     }
-    return true;
   }
 
   // What is drawn from here on begins at `seed`, and identities are counted from `ids`. Only a machine with counters draws

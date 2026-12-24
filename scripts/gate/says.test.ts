@@ -3,7 +3,7 @@ import { afterAll, describe, expect, it } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { again, failures, gateOf, secondTry } from "./again.ts";
+import { again, failures, gateOf, triedTwice } from "./again.ts";
 import { annotation, placeIn } from "./annotation.ts";
 import { each } from "./each.ts";
 import { lastLine, Progress } from "./progress.ts";
@@ -44,7 +44,8 @@ describe("the command that repeats a failure", () => {
       `  TRY 2 FAIL [   0.011s] (164/168) ${last}`,
     ].join("\n");
     expect(failures(log)).toEqual(["ident::closure planted"]);
-    expect(secondTry(log)).toEqual(["emit-cpp::values a_text"]);
+    expect(triedTwice(log)).toEqual(["emit-cpp::values a_text (FAIL after 32.243s)"]);
+    expect(triedTwice(log.replace("TRY 1 FAIL", "TRY 1 TIMEOUT"))).toEqual(["emit-cpp::values a_text (TIMEOUT after 32.243s)"]);
     expect(again("rust-ir", "x", log)).toBe("bin/test ident planted");
   });
 

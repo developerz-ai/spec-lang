@@ -62,6 +62,9 @@ What an expression can do (fail, stop, read or write a state) comes from `lir::f
 | `@memo(size: n)` | `static thread_local rt::Memo<Result, Args...>`: the last n results computed, by their arguments; a failure is not kept |
 | what waits | a program with a `kernel` (an event, a task, a timer, a deadline, a clock) has it as states, functions and rules like its own, in a namespace `kernel`; those states are `Machine::kernel`, apart from the `World` that a law sees. `Machine` is an `rt::Waiting`, or an `rt::Tasks` where there is a task: those say what is one commit and what comes next, and ask the program through virtual members |
 | a task | a pass goes through the body from its beginning: `rt::step<3>(ctx, program::rule::shop_pays, n)` gives what the journal has, or makes the step and keeps it. A pass that must wait ends by the exception `rt::PassEnd`, which no `else` handles. `rt::all`, `rt::race` and `rt::look` are such steps. An argument that can end without a value is inside the step |
+| a step done for who called the task | the rule that `expand` made for it is called by its number like any other; `Machine::on_behalf` says which rule it stands for, and a trace has the call of that one, without the caller |
+| `run.attempt`, `run.due`, `run.key` | `ctx.facts<kernel::Facts>().attempt`: of the run whose pass this is |
+| a task that a task calls and that has a run of its own | `rt::await<2>(ctx, program::rule::shop_pay, start)`: starts that run, or gives what its journal has of it. For as long as the run lives the pass ends by an `rt::PassEnd` that is `held` and says for which runs; a block waits for those of all its branches when none of them can go on. A call by a test of a run that has to wait lets everything else happen until it has ended |
 | a call from outside | by a test `ctx.call(..)`, a commit and then all that it causes; by a task `ctx.asked<T>(..)`, a step of a trace. A default is evaluated in the commit, so it reads what the rule sees |
 | a call that can be lost | `ctx.send("Unreachable", ..)`: the request or the reply may be lost, or it comes twice |
 | a run of a check | from one seed: `rt::Between` has the order in which things overtake each other, the faults a test asked for, and what a trace has seen. A trace of a program in which something waits draws each step among calls, passing time, faults and crashes |
@@ -70,6 +73,8 @@ What an expression can do (fail, stop, read or write a state) comes from `lir::f
 | `@given(a, b)` | `suite.starts_from(ctx, ..)` for the first test, `suite.joins(..)` for one behind another item: what it changed is put over the world that stands by a rule of the kernel, whose refusal is `E-WORLD`. Of a law it is the `.given` of its `LawDef`: it is built again for each trace, from the ends of tests that are kept |
 | `t.eventually(p)`, `t.within(d, p)` | `rt::comes(t, s.after.moment, d, p)`: each world has an `rt::Moment`, when it was and which one it is, that `==` and `show` pass over. Behind its last step `AheadSuite` watches what still happens and keeps it as `t.tail`; what neither shows is thrown as `rt::Open`, which only the judge of the law catches |
 | planned faults | `PlannedSuite`: after the drawn traces of a law, those of an `rt::Plan`, which says for each call to the outside how it ends |
+| a law over two traces | `PairSuite`: what happens in a trace is an `rt::test::Choice`, which `next` draws and `does` makes; the second run makes those of the first by their number among what is possible there, but for the few that are left out, changed or added |
+| `Page[Score]`, a view of `Page[Int]` | another name, `using Page_Score_ = Page_Int_;`, with a function of its own that asks its claims, `valid_page_score`, and a draw of its own |
 | an owned value | its type's ledger is a state of `World`, `live_slot`, in no digest. `.draw` of a rule takes such an argument from there, and `.callable` says whether there are enough |
 | a header | read once by a macro of its own, `SLG_todo_board_HPP`, and never by `#pragma once`: after a change of a comment ccache can answer with the old precompiled header, and GCC, which knows a once-only file by its bytes, then reads it twice |
 | a pretend that reads the clock | its operation has the machine as its first parameter, in every class of that handler |
@@ -115,9 +120,9 @@ The ticks gain little from the undo log: the platformer's world is one small lev
 
 | What | Lines (`wc -l`) |
 |---|---|
-| this printer, `src/` | 8,706 |
-| runtime (`runtime/include`, `runtime/src`) | 5,869 |
-| test runner (`runtime/tests`) | 2,903 |
+| this printer, `src/` | 8,792 |
+| runtime (`runtime/include`, `runtime/src`) | 6,035 |
+| test runner (`runtime/tests`) | 2,973 |
 
 `bin/corpus --target cpp`, the leg `corpus-cpp` of the gate: each program of the corpus, the libraries and the POCs agrees with the engine, digests included, or has a line `cpp` in its `refused`.
 

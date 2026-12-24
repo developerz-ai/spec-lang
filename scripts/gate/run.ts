@@ -4,7 +4,7 @@ import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { ROOT } from "../lib/files.ts";
 import { inFront } from "../lib/front.ts";
-import { again, redIn, secondTry } from "./again.ts";
+import { again, redIn, triedTwice } from "./again.ts";
 import { annotation } from "./annotation.ts";
 import { each } from "./each.ts";
 import { shardOf, Tree } from "./inputs.ts";
@@ -226,7 +226,7 @@ async function main(): Promise<number> {
     if (values.verbose && !streams) progress.say(readFileSync(r.log, "utf8"));
     progress.end(item.name, report(r, values.verbose));
     const log = plain(r.log);
-    flaky.push(...secondTry(log));
+    flaky.push(...triedTwice(log));
     const wrong = r.failed === undefined ? [] : redOf(item, log);
     if (wrong.length > 0) {
       reds.push(r);

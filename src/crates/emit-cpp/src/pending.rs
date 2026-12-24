@@ -6,8 +6,6 @@ use spec_lang_lir::pending::*;
 /// One name a line, also where they would fit on one: teams that each print another form do not meet there.
 #[rustfmt::skip]
 pub const PENDING: &[Form] = &[
-    awaits,
-    compared_worlds,
     conversions,
     data,
     data_field,
@@ -19,7 +17,4 @@ pub const PENDING: &[Form] = &[
     passes,
     places,
     replicated,
-    run_facts,
-    steps_on_behalf,
-    views,
 ];

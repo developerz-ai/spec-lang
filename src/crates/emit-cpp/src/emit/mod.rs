@@ -12,7 +12,7 @@ pub mod value;
 use crate::contracts::Contracts;
 use crate::family::Family;
 use crate::headers::{Apart, Headers};
-use crate::names::{Names, ident, namespace};
+use crate::names::{Names, ident, is_another_name, namespace};
 use crate::reach::Reach;
 use spec_lang_diag::Diag;
 use spec_lang_emit::Scopes;
@@ -293,7 +293,7 @@ impl<'a> Gen<'a> {
     /// found by the type of its argument; an alias has no type of its own, so its function has a name.
     pub fn valid_name(&self, t: TypeId) -> String {
         let d = self.lir.ty(t);
-        if !matches!(d.def, TypeDef::Alias { .. }) {
+        if !is_another_name(d) {
             return "valid".into();
         }
         format!("{}::{}", self.module_ns(d.info.module), self.names.valid[t.index()])

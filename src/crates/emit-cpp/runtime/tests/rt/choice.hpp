@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <initializer_list>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -51,22 +52,14 @@ struct Passing {
   std::vector<int> elsewhere = {};
 };
 
-// What there is to choose from in the traces of a law.
-struct Choices {
-  const Passing& passing;
-  // Every length of time that the program names, ascending.
-  const std::vector<Time>& lengths;
-  // The call that a crash is.
-  std::optional<int> crash;
-  // Whether something can be called now, and a drawn call.
-  Thunk<bool> can_call;
-  Thunk<Event> call;
-};
-
 // One of the calls that lead to the start of a trace, and some of what it causes.
 void lead(Waiting& ctx, Rng& rng, const Event& event);
-// One choice. False when nothing can happen.
-bool choose(Waiting& ctx, Rng& rng, const Choices& from);
+// What happens next in a trace, a call only where one `can` be made, which is still to be drawn; `lengths` are all that
+// the program names, ascending. Empty when nothing can happen.
+std::optional<Choice> draw_choice(Waiting& ctx, Rng& rng, const Passing& passing, const std::vector<Time>& lengths,
+                                  bool can_call);
+// It happens, in the orders of `ctx`; `crash` is the call that a crash is. False when there is no such thing here.
+bool happens(Waiting& ctx, const Choice& choice, const std::optional<int>& crash);
 
 // The suite of a program in which something waits, on top of the one that every program has.
 template <class Base>
@@ -128,30 +121,21 @@ class WaitingSuite : public Base {
     m.forget();
   }
 
-  void step(Machine& m, Walk& walk, const Event& event) override {
-    Keeps keeps{m, walk};
-    m.between.traced = Traced{&keeps, {}, true, false};
-    if (this->has_owned(m.world, event)) make(event, [&] { m.begin(event); });
-    m.between.traced.reset();
-  }
-
-  void choose(Machine& m, Walk& walk, Rng& rng, std::size_t law, std::uint64_t most) override {
+  std::optional<Choice> next(Machine& m, Rng& rng, std::size_t law) override {
     const typename Base::LawDef& def = this->laws[law];
-    Keeps keeps{m, walk};
-    m.between.traced = Traced{&keeps, passing[law].fires, true, passing[law].crashes};
-    const auto can_call = [&] {
-      return !this->callable(m.world, def.traced).empty();
-    };
-    const auto call = [&] {
-      return this->random_event(m, rng, def, def.traced).value();
-    };
-    const Choices from{passing[law], lengths, crash, can_call, call};
-    try {
-      while (most > 0 && test::choose(m, rng, from)) --most;
-    } catch (...) {
-      walk.stopped = current_diag();
-    }
-    m.between.traced.reset();
+    const bool can_call = !this->callable(m.world, def.traced).empty();
+    std::optional<Choice> choice = draw_choice(m, rng, passing[law], lengths, can_call);
+    if (choice && choice->kind == Choice::Kind::call)
+      choice->event = this->random_event(m, rng, def, def.traced).value();
+    return choice;
+  }
+  bool does(Machine& m, Walk&, const Choice& choice, Rng& rng) override {
+    const Drawing drawing{m, rng};
+    if (choice.kind != Choice::Kind::call) return happens(m, choice, crash);
+    return this->has_owned(m.world, choice.event) && make(choice.event, [&] { m.begin(choice.event); });
+  }
+  std::unique_ptr<typename Base::Watching> watching(Machine& m, Walk& walk, std::size_t law) const override {
+    return std::make_unique<Traces>(m, walk, passing[law]);
   }
 
   // Keeps each step of a trace with the world after it.
@@ -169,6 +153,22 @@ class WaitingSuite : public Base {
    private:
     const Machine& machine_;
     Walk& walk_;
+  };
+
+ private:
+  // A machine whose steps are those of a walk, while the outside may fail.
+  class Traces final : public Base::Watching {
+   public:
+    Traces(Machine& machine, Walk& walk, const Passing& passing) : machine_(machine), keeps_(machine, walk) {
+      machine_.between.traced = Traced{&keeps_, passing.fires, true, passing.crashes};
+    }
+    ~Traces() override {
+      machine_.between.traced.reset();
+    }
+
+   private:
+    Machine& machine_;
+    Keeps keeps_;
   };
 };
 

@@ -112,8 +112,19 @@ void argument(const char* name, const T& value) {
   record(line(name, value));
 }
 
-// Makes a call that a trace draws, unless the rule's own `@pre` rules it out: then nothing happens.
-void make(const Event& event, Thunk<void> call);
+// Makes a call that a trace draws, unless the rule's own `@pre` rules it out: then nothing happens, and it is false.
+bool make(const Event& event, Thunk<void> call);
+
+// One thing that happens in a trace. Where nothing waits there are calls alone.
+struct Choice {
+  // A call; the n-th of what is `ready`, comes `again` or is `due` next; so many nanoseconds that pass; the process stops.
+  enum class Kind { call, ready, again, due, advance, crash };
+  Kind kind = Kind::call;
+  Event event = {};
+  Int n = {};
+  // Where the numbers begin that say which of several comes first while it happens.
+  std::uint64_t order = 0;
+};
 
 // What a call was given stands in for what was drawn: the first of `given` that is a value of the parameter leaves it.
 template <class T, class Ok>
@@ -427,30 +438,46 @@ class Suite {
       }
     }
   }
-  // A call from outside is the next step, unless it hands on what nobody owns here.
-  virtual void step(Machine& m, Walk& walk, const Event& event) {
-    if (!has_owned(m.world, event)) return;
-    make(event, [&] {
+  // What happens next in a trace of a law; empty when nothing can.
+  virtual std::optional<Choice> next(Machine& m, Rng& rng, std::size_t law) {
+    std::optional<Event> event = random_event(m, rng, laws[law], laws[law].traced);
+    return event ? std::optional{Choice{.event = *std::move(event)}} : std::nullopt;
+  }
+  // It happens, and `rng` gives the orders. False when it is not possible here.
+  virtual bool does(Machine& m, Walk& walk, const Choice& choice, [[maybe_unused]] Rng& rng) {
+    const Event& event = choice.event;
+    if (!has_owned(m.world, event)) return false;
+    return make(event, [&] {
       walk.steps.push_back({event, rules.at(event.rule).call(m, event)});
       walk.reach(m.world, {});
     });
+  }
+  // For as long as it lives, what happens in a machine that has more than calls is a step of the trace.
+  struct Watching {
+    Watching() = default;
+    virtual ~Watching() = default;
+    Watching(const Watching&) = delete;
+    Watching& operator=(const Watching&) = delete;
+  };
+  virtual std::unique_ptr<Watching> watching(Machine&, Walk&, std::size_t /*law*/) const {
+    return nullptr;
   }
   // Whether somebody owns each value that a call hands on.
   bool has_owned(const World& world, const Event& event) const {
     const auto& owned = rules.at(event.rule).owned;
     return !owned || owned(world, event);
   }
-  // What a trace of a law has behind its start: so many choices at most, and none where nothing can be called.
-  virtual void choose(Machine& m, Walk& walk, Rng& rng, std::size_t law, std::uint64_t most) {
-    const LawDef& def = laws[law];
-    for (; most > 0 && !walk.stopped; --most) {
-      const auto e = random_event(m, rng, def, def.traced);
-      if (!e) return;
-      try {
-        step(m, walk, *e);
-      } catch (...) {
-        walk.stopped = current_diag();
+  // What a trace of a law has behind its start: so many choices at most, and none where nothing can happen.
+  void choose(Machine& m, Walk& walk, Rng& rng, std::size_t law, std::uint64_t most) {
+    const auto watched = watching(m, walk, law);
+    try {
+      for (; most > 0; --most) {
+        const std::optional<Choice> choice = next(m, rng, law);
+        if (!choice) return;
+        does(m, walk, *choice, rng);
       }
+    } catch (...) {
+      walk.stopped = current_diag();
     }
   }
   // What comes after the last step. Here nothing does.

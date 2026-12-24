@@ -191,9 +191,11 @@ impl<'g, 'a> Fx<'g, 'a> {
             }
             ExprKind::TryCall(call) => Code::atom(format!("rt::try_call({})", self.thunk(call))),
             ExprKind::Project { value, path } => self.project(value, path),
-            ExprKind::Step { .. } | ExprKind::Look { .. } | ExprKind::All { .. } | ExprKind::Race { .. } => {
-                self.of_task(e)
-            }
+            ExprKind::Step { .. }
+            | ExprKind::Await { .. }
+            | ExprKind::Look { .. }
+            | ExprKind::All { .. }
+            | ExprKind::Race { .. } => self.of_task(e),
             ExprKind::Engine { op, args } => self.engine(*op, args, e),
             ExprKind::Liveness { trace, here, within, pred } => {
                 self.liveness(trace, here.as_deref(), within.as_deref(), pred)
@@ -201,7 +203,6 @@ impl<'g, 'a> Fx<'g, 'a> {
             // What `expand` has made calls of rules.
             ExprKind::Emit { .. }
             | ExprKind::Start { .. }
-            | ExprKind::Await { .. }
             | ExprKind::ToData(_)
             | ExprKind::FromData { .. }
             | ExprKind::Iter { .. } => {

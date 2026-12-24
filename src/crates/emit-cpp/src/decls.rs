@@ -188,6 +188,9 @@ fn type_decl(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut S
     let of_variant = &g.names.variants[t.index()];
     out.push_str(&origin(g, "type", &d.info));
     match &d.def {
+        _ if d.view_of.is_some() => {
+            let _ = writeln!(out, "using {name} = {};", g.names.types[g.lir.values_of(t).index()]);
+        }
         // The types of a generic declaration are its instances.
         TypeDef::Template => {}
         TypeDef::Alias { of } => {
@@ -258,7 +261,8 @@ fn type_impl(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut S
     let valid = format!("bool {}(const {name}& value)", bare(&g.valid_name(t)));
     let checks = g.checks(&DTy::Named(t));
     let conform = |of: &DTy, value: &str| g.conform(of, value, d.info.span);
-    if d.recursive {
+    let is_view = d.view_of.is_some();
+    if d.recursive && !is_view {
         let fields = &g.names.fields[t.index()];
         for (vn, fields) in of_variant.iter().zip(fields) {
             out.push_str(&order_impl(&format!("{name}::{vn}"), fields));
@@ -275,12 +279,14 @@ fn type_impl(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut S
             }
         }
         TypeDef::Record { fields } => {
-            let unused = if fields.is_empty() { "[[maybe_unused]] " } else { "" };
-            let _ = writeln!(
-                out,
-                "rt::Text show({unused}const {name}& value) {{\nreturn {};\n}}\n",
-                shown(g, t, None, g.lir.written(&d.info), "value.")
-            );
+            if !is_view {
+                let unused = if fields.is_empty() { "[[maybe_unused]] " } else { "" };
+                let _ = writeln!(
+                    out,
+                    "rt::Text show({unused}const {name}& value) {{\nreturn {};\n}}\n",
+                    shown(g, t, None, g.lir.written(&d.info), "value.")
+                );
+            }
             if checks {
                 let parts: Vec<String> = fields
                     .iter()
@@ -290,6 +296,7 @@ fn type_impl(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut S
                 let _ = writeln!(out, "{valid} {{\nreturn {};\n}}\n", parts.join(" && "));
             }
         }
+        TypeDef::Sum { .. } if is_view && !checks => {}
         TypeDef::Sum { variants } if g.is_enum(t) => {
             let _ = writeln!(out, "rt::Text show({name} value) {{\nswitch (value) {{");
             for (v, vn) in variants.iter().zip(of_variant) {
@@ -298,16 +305,18 @@ fn type_impl(g: &Gen<'_>, t: TypeId, used: &BTreeSet<(u32, String)>, out: &mut S
             out.push_str("}\nreturn \"?\";\n}\n\n");
         }
         TypeDef::Sum { variants } => {
-            let _ = writeln!(out, "rt::Text show(const {name}& value) {{");
-            for ((tag, v), vn) in (0..).zip(variants).zip(of_variant) {
-                let _ = writeln!(
-                    out,
-                    "if ({}const auto* v = std::get_if<{name}::{vn}>(&value.alt)) {{\nreturn {};\n}}",
-                    if v.fields.is_empty() { "[[maybe_unused]] " } else { "" },
-                    shown(g, t, Some(tag), &v.name, "v->")
-                );
+            if !is_view {
+                let _ = writeln!(out, "rt::Text show(const {name}& value) {{");
+                for ((tag, v), vn) in (0..).zip(variants).zip(of_variant) {
+                    let _ = writeln!(
+                        out,
+                        "if ({}const auto* v = std::get_if<{name}::{vn}>(&value.alt)) {{\nreturn {};\n}}",
+                        if v.fields.is_empty() { "[[maybe_unused]] " } else { "" },
+                        shown(g, t, Some(tag), &v.name, "v->")
+                    );
+                }
+                out.push_str("return \"?\";\n}\n\n");
             }
-            out.push_str("return \"?\";\n}\n\n");
             for Accessor { field, function, ty } in accessors(g, t, used) {
                 let _ = writeln!(out, "const {ty}& {name}::{function}() const {{");
                 for ((tag, v), vn) in (0..).zip(variants).zip(of_variant) {

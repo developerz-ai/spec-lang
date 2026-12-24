@@ -10,7 +10,7 @@ namespace {
 // How much of what waits runs after each call that leads to a start.
 constexpr int kSettled = 100;
 
-enum class Kind { call, ready, advance, again, crash };
+using Kind = Choice::Kind;
 
 // A kind of what may come next, and how often it does beside the others.
 struct Way {
@@ -46,6 +46,17 @@ Time draw_length(Rng& rng, const std::vector<Time>& named) {
   return std::max(near + std::array<Time, 3>{0_ns, least, -least}.at(how), least);
 }
 
+// Of so many, one.
+Int one_of(Rng& rng, std::size_t n) {
+  return Int{n > 1 ? rng.below(n) : 0};
+}
+
+// How many things are due next, all at one time.
+std::size_t tied(const std::vector<Due>& due) {
+  const auto later = std::ranges::find_if(due, [&](const Due& x) { return x.at != due.front().at; });
+  return static_cast<std::size_t>(later - due.begin());
+}
+
 }  // namespace
 
 std::string named(const char* test, std::initializer_list<Text> args) {
@@ -74,54 +85,59 @@ void lead(Waiting& ctx, Rng& rng, const Event& event) {
   }
 }
 
-bool choose(Waiting& ctx, Rng& rng, const Choices& from) {
-  const std::vector<Dyn> turns = ctx.ready();
-  std::vector<Dyn>& again = ctx.between.traced->again;
-  const std::optional<Kind> kind = draw_kind(rng, {{{Kind::call, 4, from.can_call()},
-                                                    {Kind::ready, 4, !turns.empty()},
-                                                    {Kind::advance, 2, from.passing.timed},
-                                                    {Kind::again, 1, !again.empty()},
-                                                    {Kind::crash, 1, from.passing.crashes}}});
-  if (!kind) return false;
-  switch (*kind) {
-    case Kind::call: {
-      const Event event = from.call();
-      const Drawing drawing{ctx, rng};
-      make(event, [&] { ctx.begin(event); });
+std::optional<Choice> draw_choice(Waiting& ctx, Rng& rng, const Passing& passing, const std::vector<Time>& lengths,
+                                  bool can_call) {
+  const std::size_t ready = ctx.ready().size();
+  const std::size_t again = ctx.between.traced->again.size();
+  const std::optional<Kind> kind = draw_kind(rng, {{{Kind::call, 4, can_call},
+                                                    {Kind::ready, 4, ready > 0},
+                                                    {Kind::advance, 2, passing.timed},
+                                                    {Kind::again, 1, again > 0},
+                                                    {Kind::crash, 1, passing.crashes}}});
+  if (!kind) return std::nullopt;
+  if (*kind == Kind::ready) return Choice{.kind = *kind, .n = one_of(rng, ready)};
+  if (*kind == Kind::again) return Choice{.kind = *kind, .n = one_of(rng, again)};
+  if (*kind != Kind::advance) return Choice{.kind = *kind};
+  // Nothing settles after the one thing that is due, so a call can come between two that were due together.
+  const std::vector<Due> due = ctx.what_is_due();
+  if (!due.empty() && rng.below(2) == 0) return Choice{.kind = Kind::due, .n = one_of(rng, tied(due))};
+  return Choice{.kind = *kind, .n = draw_length(rng, lengths).n};
+}
+
+bool happens(Waiting& ctx, const Choice& choice, const std::optional<int>& crash) {
+  const auto n = static_cast<std::size_t>(choice.n.value());
+  switch (choice.kind) {
+    case Kind::call:
       break;
-    }
     case Kind::ready: {
-      const Drawing drawing{ctx, rng};
-      ctx.perform(turns[ctx.pick(turns.size())]);
-      break;
-    }
-    case Kind::advance: {
-      // Nothing settles after the one thing that is due, so a call can come between two that were due together.
-      const std::vector<Due> due = ctx.what_is_due();
-      if (!due.empty() && rng.below(2) == 0) {
-        const Drawing drawing{ctx, rng};
-        ctx.do_first(due);
-        break;
-      }
-      const Time length = draw_length(rng, from.lengths);
-      const Drawing drawing{ctx, rng};
-      ctx.advance(length);
-      break;
+      const std::vector<Dyn> turns = ctx.ready();
+      if (n >= turns.size()) return false;
+      ctx.perform(turns[n]);
+      return true;
     }
     case Kind::again: {
-      const Drawing drawing{ctx, rng};
-      const auto n = again.begin() + static_cast<std::ptrdiff_t>(ctx.pick(again.size()));
-      const Dyn queued = *n;
-      again.erase(n);
+      std::vector<Dyn>& again = ctx.between.traced->again;
+      if (n >= again.size()) return false;
+      const Dyn queued = again[n];
+      again.erase(again.begin() + static_cast<std::ptrdiff_t>(n));
       ctx.deliver(queued);
-      break;
+      return true;
     }
+    case Kind::due: {
+      const std::vector<Due> due = ctx.what_is_due();
+      if (n >= tied(due)) return false;
+      ctx.comes_due(due[n]);
+      return true;
+    }
+    case Kind::advance:
+      ctx.advance(Time{choice.n});
+      return true;
     case Kind::crash:
       // What had stopped half way is no more than its journal.
-      if (from.crash) ctx.between.traced->watcher->happened(Event{*from.crash}, Reply{Dyn{unit}}, ctx.now());
-      break;
+      if (crash) ctx.between.traced->watcher->happened(Event{*crash}, Reply{Dyn{unit}}, ctx.now());
+      return true;
   }
-  return true;
+  stop("E-RUNTIME", "a call is made by its suite");
 }
 
 }  // namespace rt::test
