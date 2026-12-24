@@ -1,0 +1,3 @@
+use shop;
+
+pub shelf Book(title: Text);

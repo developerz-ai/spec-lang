@@ -6,7 +6,7 @@ use crate::drawn::Many;
 use crate::found::{Found, Since};
 use crate::law::{self, run_law};
 use crate::plan::{Check, checks, checks_of};
-use crate::premises::Asked;
+use crate::premises::{Asked, text};
 use crate::property::{self, run_property};
 use crate::report::{Begun, CheckResult, Evidence, Report, Status, Traces};
 use crate::scenario::{Ctx, Ran, run_case};
@@ -138,7 +138,7 @@ impl<'p> Runner<'p> {
     pub fn check(&mut self, check: Check) -> Judged {
         let start = Stopwatch::start();
         self.ctx.begin();
-        self.ctx.watched.by.reads(Some(self.prog.info(check.decl()).span));
+        self.ctx.watched.by.reads(Some(text(self.prog, check)));
         let mut traces = Traces::default();
         let meter = self.ctx.watched.by.meter.clone();
         let (ended, took) = meter.during(|| self.end(check, &mut traces));
@@ -149,7 +149,7 @@ impl<'p> Runner<'p> {
     /// How a check ends whose `runs` others have made.
     pub(crate) fn end_of(&mut self, check: Check, runs: &dyn Many<'p>, by: &Together, clock: Stopwatch) -> Judged {
         self.ctx.begin();
-        self.ctx.watched.by.reads(Some(self.prog.info(check.decl()).span));
+        self.ctx.watched.by.reads(Some(text(self.prog, check)));
         let mut traces = Traces::default();
         let ended = runs.end(&mut self.ctx, &mut traces);
         self.judged(check, ended, traces, by.take(), by.took(), &clock)
@@ -165,7 +165,7 @@ impl<'p> Runner<'p> {
     pub fn again(&mut self, check: Check, found: Found, since: Since) -> Option<Judged> {
         let start = Stopwatch::start();
         self.ctx.begin();
-        self.ctx.watched.by.reads(Some(self.prog.info(check.decl()).span));
+        self.ctx.watched.by.reads(Some(text(self.prog, check)));
         let (ended, traces) = match (check.of_values(self.prog), check) {
             (Some(subject), _) => (property::again(&mut self.ctx, subject, found, since)?, Traces::default()),
             (None, Check::Law(l)) => law::again(&mut self.ctx, l, found, since)?,

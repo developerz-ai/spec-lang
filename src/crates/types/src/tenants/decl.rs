@@ -7,9 +7,10 @@ use super::Pass;
 use super::body::Walk;
 use super::branch::{Log, Stand};
 use super::call::Known;
+use super::caller::all_theirs;
 use super::flow::{Flow, Val};
 use super::place::Sink;
-use super::term::Facts;
+use super::term::{Facts, Naming};
 use crate::ty::{Type, erase};
 use spec_lang_ir::entries::Named;
 use spec_lang_ir::visit::walk_expr;
@@ -19,15 +20,17 @@ use spec_lang_ir::{
 };
 use spec_lang_syntax::Span;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 impl<'a, 'p> Walk<'a, 'p> {
     /// What is known of a call of `d` after one more reading. The last one says what is wrong, too.
     pub(super) fn read(pass: &'a mut Pass<'p>, d: DeclRef) -> Known {
         let Some((params, is_task)) = Self::parts(pass, d) else { return Known::default() };
         let env = params.iter().enumerate().map(|(i, x)| (x.name.as_str(), Val::param(i))).collect();
+        let naming = Naming { by_name: pass.by_name.clone(), theirs: all_theirs(pass, params) };
         let stand = Stand {
             env,
-            facts: Facts::default(),
+            facts: Facts::called(Rc::new(naming)),
             log: Log::default(),
             hang: Flow::default(),
             left: Flow::default(),
@@ -49,6 +52,7 @@ impl<'a, 'p> Walk<'a, 'p> {
             maps: BTreeSet::new(),
             is_unasked: true,
             asks: &[],
+            unused: BTreeSet::new(),
             known: Known::default(),
             offered: Vec::new(),
             said: Vec::new(),

@@ -12,6 +12,7 @@ use crate::counterexample::Judged;
 use crate::drawn::{Drawn, Many};
 use crate::law::OverTraces;
 use crate::plan::{Check, Table};
+use crate::premises::text;
 use crate::property::OverValues;
 use crate::report::CheckResult;
 use crate::runner::Runner;
@@ -199,7 +200,7 @@ impl<'p> Runner<'p> {
         let sampled = checks.iter().enumerate().filter(|(_, c)| c.is_sampled()).map(|(at, check)| Sampled {
             at,
             check: *check,
-            together: Together::asking(program.prog.info(check.decl()).span, Meter::default()),
+            together: Together::asking(text(&program.prog, *check), Meter::default()),
             clock: Stopwatch::start(),
             runs: OnceLock::new(),
         });

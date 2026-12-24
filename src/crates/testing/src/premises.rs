@@ -51,6 +51,22 @@ pub(crate) fn premises(p: &Program, check: Check) -> Vec<Premise> {
     found
 }
 
+/// The text in which the premises of a check stand. What a kind gives is written in its library, and the declaration is the
+/// word of the program that asked for it.
+pub(crate) fn text(p: &Program, check: Check) -> Span {
+    let declared = p.info(check.decl()).span;
+    let body = match check {
+        Check::Row(..) => return declared,
+        Check::Test(t) | Check::Property(t) => p.test(t).body.span,
+        Check::Law(l) => p.law(l).body.span,
+    };
+    if is_inside(body, declared) { declared } else { body }
+}
+
+fn is_inside(a: Span, b: Span) -> bool {
+    b.file == a.file && b.lo <= a.lo && a.hi <= b.hi
+}
+
 /// What the runs of a check came to of its premises.
 pub(crate) struct Asked<'a> {
     p: &'a Program,
@@ -72,8 +88,7 @@ impl<'a> Asked<'a> {
     pub(crate) fn unmet(&self) -> Vec<u32> {
         let all = premises(self.p, self.check);
         let never: Vec<(u32, Premise)> = (0u32..).zip(all).filter(|(_, q)| !self.is_met(q.at)).collect();
-        let inside = |a: Span, b: Span| b.file == a.file && b.lo <= a.lo && a.hi <= b.hi;
-        let behind = |i: u32, q: &Premise| never.iter().any(|(j, other)| *j != i && inside(q.at, other.then));
+        let behind = |i: u32, q: &Premise| never.iter().any(|(j, other)| *j != i && is_inside(q.at, other.then));
         never.iter().filter(|(i, q)| !behind(*i, q)).map(|(i, _)| *i).collect()
     }
 

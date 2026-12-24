@@ -1,0 +1,38 @@
+// The rows of a caller are those of their organisation, which a row of another state says: wherever that is declared.
+type Org(name: Text);
+
+@tenant(org)
+type Doc(org: Id[Org], owner: Id[User], done: Bool = false);
+
+state docs: Map[Int, Doc];
+
+@access(docs[id].org == users[by].org and docs[id].owner == by)
+@uses(docs.write)
+rule publish(by: Id[User], id: Int) = {
+  docs[id].done = true;
+}
+
+@access(docs[id].owner == by) //~ E-LABEL-FLOW
+@uses(docs.write)
+rule take(by: Id[User], id: Int) = {
+  docs[id].done = true;
+}
+
+fn is_done(id: Int, who: Id[User]) -> Bool = {
+  let org = users[who].org;
+  if id in docs and docs[id].org == org { return docs[id].done; }
+  return false;
+}
+
+@access(by in users)
+fn asks(by: Id[User], id: Int) -> Bool = is_done(id, who: by);
+
+// Whether there is one is told: a row that is not there fails, and one of another organisation does not.
+fn is_theirs(id: Int, who: Id[User]) -> Bool = docs[id].org == users[who].org;
+
+@access(by in users)
+fn guesses(by: Id[User], id: Int) -> Bool = is_theirs(id, who: by); //~ E-LABEL-FLOW
+
+type User(org: Id[Org]);
+
+state users: Map[Id[User], User];

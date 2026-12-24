@@ -57,6 +57,7 @@ use spec_lang_ir::refs::{RefKind, Target, refs_of};
 use spec_lang_ir::{DeclRef, FnId, Program, RuleId, StateId, Subject, TypeDef, TypeId, Who, next_id};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
+use term::ByName;
 
 /// The records whose field says the same of the same callers: a row of one may be made of a row of another.
 pub(super) type Group = usize;
@@ -110,6 +111,7 @@ struct Pass<'p> {
     p: &'p Program,
     typed: &'p Typed,
     groups: Vec<Tenancy>,
+    by_name: Rc<ByName>,
     /// The group of each record that has one, and the field that says whose it is.
     of: BTreeMap<TypeId, (Group, u32)>,
     states: Vec<Holds>,
@@ -136,6 +138,7 @@ impl<'p> Pass<'p> {
             p,
             typed,
             groups: Vec::new(),
+            by_name: Rc::new(ByName::of(p)),
             of: BTreeMap::new(),
             states: Vec::new(),
             held: p.states.iter().map(|s| held_in(p, &erase(p, &s.ty, &[]))).collect(),
@@ -149,7 +152,10 @@ impl<'p> Pass<'p> {
             last: false,
             errors: Vec::new(),
         };
-        for (i, t) in p.types.iter().enumerate() {
+        // By name, for the first of a group is the one that messages name.
+        let mut types: Vec<_> = p.types.iter().enumerate().collect();
+        types.sort_by_key(|(i, _)| pass.by_name.types[*i]);
+        for (i, t) in types {
             let (Some(tenant), TypeDef::Record(fields)) = (t.tenant, &t.def) else { continue };
             let Some(field) = fields.get(tenant.field as usize) else { continue };
             let (ty, of) = (TypeId(next_id(i)), erase(p, &field.ty, &[]));
