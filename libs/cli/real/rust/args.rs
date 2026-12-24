@@ -222,18 +222,23 @@ pub fn parse<P>(arguments: Vec<OsString>, commands: &[Command<P>]) -> Result<Inv
     }
     for (i, mut r) in repeats.into_iter().enumerate() {
         if seen[i] && command.args[i].kind == Kind::Repeat {
-            r.sort_by(order);
+            r.sort_by(|a, b| order(command.args[i].ty, a, b));
             values[i] = Some(Data::Set(r));
         }
     }
     Ok(Invocation::Run(command, values))
 }
 
-/// The order of the values a command line gives: numbers by value, text by code point.
-fn order(a: &Data, b: &Data) -> std::cmp::Ordering {
+/// The order of a set's items, of what a word can be: numbers by value, text by code point, a sum as it is declared.
+fn order(ty: &Ty, a: &Data, b: &Data) -> std::cmp::Ordering {
+    let place = |d: &Data| match (d, &ty.shape) {
+        (Data::Variant(name, _), Shape::Sum(variants)) => variants.iter().position(|(n, _)| n == name),
+        _ => None,
+    };
     match (a, b) {
-        (Data::Int(x), Data::Int(y)) => x.cmp(y),
+        (Data::Int(x), Data::Int(y)) | (Data::Time(x), Data::Time(y)) => x.cmp(y),
+        (Data::Bool(x), Data::Bool(y)) => x.cmp(y),
         (Data::Text(x), Data::Text(y)) => x.cmp(y),
-        _ => std::cmp::Ordering::Equal,
+        _ => place(a).cmp(&place(b)),
     }
 }

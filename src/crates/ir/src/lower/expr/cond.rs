@@ -75,11 +75,7 @@ impl Lowerer {
 
     pub(super) fn lower_else(&mut self, cx: &mut Cx, v: &ast::Expr, f: &ast::Expr) -> R<ExprKind> {
         self.one_reading(v, f)?;
-        Ok(ExprKind::Else {
-            unwrap_option: !matches!(v.kind, AK::Index(..)),
-            value: Box::new(self.lower_expr(cx, v)?),
-            fallback: Box::new(self.lower_expr(cx, f)?),
-        })
+        Ok(ExprKind::Else { value: Box::new(self.lower_expr(cx, v)?), fallback: Box::new(self.lower_expr(cx, f)?) })
     }
 
     pub(super) fn lower_cond(&mut self, cx: &mut Cx, c: &ast::Expr, a: &ast::Expr, b: &ast::Expr) -> R<ExprKind> {
@@ -121,7 +117,10 @@ impl Lowerer {
             return self.lower_is_one_of(cx, value, &sides, span);
         }
         let mut binds = Vec::new();
-        let pattern = self.lower_pattern(cx, &arg.value, &mut binds)?;
+        cx.asks = Some(span);
+        let pattern = self.lower_pattern(cx, &arg.value, &mut binds);
+        cx.asks = None;
+        let pattern = pattern?;
         Ok(Expr::new(ExprKind::Is { value, pattern: Box::new(pattern), binds }, span))
     }
 }

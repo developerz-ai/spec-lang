@@ -1,9 +1,9 @@
 //! The world of an app in which something waits. The time is the system's, chance too, and of what may run next the first
 //! does.
 
-use super::app::{Rule, State};
+use super::app::{Param, Rule, State};
 use super::chance::system_word;
-use super::data::Data;
+use super::data::{Data, Ty};
 use super::program::Program;
 use super::time::Time;
 use super::world::{Counters, Waits as Between, commit, first_due, what_is_due};
@@ -23,6 +23,29 @@ pub struct Waits<P: Program> {
     pub kernel_data: fn(&P) -> Data,
     pub data_kernel: fn(&mut P, &Data) -> Option<()>,
     pub kept: &'static [Kept<P>],
+    /// What its tasks ask of the outside. With any, `calls` has those that are out, and `key` says that of a run.
+    pub asks: &'static [Ask],
+    pub calls: Option<Outside<P>>,
+}
+
+/// An operation that a library makes: `make` is given the name, the key and the arguments, and gives the answer, or nothing
+/// where the call was lost. It may take its time, and is asked on a thread of its own.
+#[derive(Debug)]
+pub struct Ask {
+    /// `http.call`.
+    pub name: &'static str,
+    pub params: &'static [Param],
+    pub result: &'static Ty,
+    pub make: fn(&str, &str, Vec<Data>) -> Came,
+}
+
+#[derive(Debug)]
+pub struct Outside<P> {
+    pub calls: fn(&P) -> &Calls,
+    pub calls_mut: fn(&mut P) -> &mut Calls,
+    pub key: fn(&mut P, Run) -> R<Option<String>>,
+    /// A reply has come for the run: it sleeps no more.
+    pub rouse: fn(&mut P, Run) -> R<()>,
 }
 
 /// A task: a run finishes on the body it began with.
@@ -93,7 +116,7 @@ fn start<P: Between>(m: &mut P, now: Time) -> R<()> {
     m.stand(world)
 }
 
-fn next<P: Between>(m: &mut P) -> R<Option<Time>> {
+pub(super) fn next<P: Between>(m: &mut P) -> R<Option<Time>> {
     Ok(what_is_due(m)?.first().map(|(at, _)| *at))
 }
 
@@ -117,4 +140,49 @@ fn advance<P: Between>(m: &mut P, until: Time) -> R<Option<Did>> {
 
 fn call<P: Between>(m: &mut P, rule: &Rule<P>, args: &[Option<&Data>]) -> R<Data> {
     commit(m, |m| (rule.call)(m, args))
+}
+
+// ---- calls to the outside ----
+
+/// A run, by its task's place in `Waits::tasks` and its number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Run {
+    pub task: usize,
+    pub number: Int,
+}
+
+/// A call that is out, or that nobody makes yet.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Outgoing {
+    pub run: Run,
+    pub step: Vec<Int>,
+    /// Its operation, by the place in `Waits::asks`.
+    pub ask: usize,
+    pub args: Vec<Data>,
+    /// The number of the process that makes it.
+    pub by: Option<Int>,
+    /// The reply, until the run has taken it.
+    pub came: Option<Came>,
+}
+
+/// What came back: the value, or nothing where the call was lost.
+pub type Came = Option<Data>;
+
+/// The calls of a world.
+#[derive(Clone, Debug, Default)]
+pub struct Calls {
+    /// In the order in which the runs came to them.
+    pub out: Vec<Outgoing>,
+    /// The run whose pass it is.
+    pub run: Option<Run>,
+    /// How many calls there were when the pass began.
+    pub old: usize,
+}
+
+impl Calls {
+    /// Whether a pass over the run would come to nothing new: calls of it are out, and none has a reply.
+    pub fn holds(&self, run: Run) -> bool {
+        let mut own = self.out.iter().filter(|c| c.run == run).peekable();
+        own.peek().is_some() && own.all(|c| c.came.is_none())
+    }
 }

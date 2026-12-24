@@ -8,6 +8,7 @@
 //! or a library.
 
 mod app;
+mod atomic;
 mod batch;
 mod checks;
 mod code;
@@ -25,6 +26,7 @@ mod moves;
 mod names;
 mod pat;
 mod pending;
+mod picks;
 mod pretend;
 mod prim;
 mod project;

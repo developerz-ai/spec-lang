@@ -13,14 +13,23 @@ rt::List<slg_program::control::SampleWorld> flight(const slg_program::drone::wor
   rt::claim(valid(from), "argument `from`");
   return slg_program::control::simulate_world_memory_motors_slope(
       from, rt::checked(slg_program::drone::pilot::Memory{}),
-      [&](const slg_program::drone::world::World& w, const slg_program::drone::pilot::Memory& m) {
+      std::function<std::tuple<slg_program::drone::body::Motors, slg_program::drone::pilot::Memory>(
+          const slg_program::drone::world::World&, const slg_program::drone::pilot::Memory&)>{
+          [=](const slg_program::drone::world::World& w, const slg_program::drone::pilot::Memory& m) {
     return slg_program::drone::pilot::Pilot(plan, slg_program::drone::world::seen(w), m);
-  },
-      [&](const slg_program::drone::world::World& w, const slg_program::drone::body::Motors& ask) {
+  }},
+      std::function<slg_program::drone::world::World(const slg_program::drone::world::World&,
+                                                     const slg_program::drone::body::Motors&)>{
+          [=](const slg_program::drone::world::World& w, const slg_program::drone::body::Motors& ask) {
     return slg_program::drone::world::asked(w, ask);
-  }, [&](const slg_program::drone::world::World& w) { return slg_program::drone::world::sloped(w); },
-      [&](const slg_program::drone::world::World& w, const slg_program::drone::body::Slope& d,
-          rt::Quantity<rt::Float, "s"> dt) { return slg_program::drone::world::carried(w, d, dt); },
+  }},
+      std::function<slg_program::drone::body::Slope(const slg_program::drone::world::World&)>{
+          [=](const slg_program::drone::world::World& w) { return slg_program::drone::world::sloped(w); }},
+      std::function<slg_program::drone::world::World(const slg_program::drone::world::World&,
+                                                     const slg_program::drone::body::Slope&,
+                                                     rt::Quantity<rt::Float, "s">)>{
+          [=](const slg_program::drone::world::World& w, const slg_program::drone::body::Slope& d,
+              rt::Quantity<rt::Float, "s"> dt) { return slg_program::drone::world::carried(w, d, dt); }},
       slg_program::drone::pilot::Pilot_period, span);
 }
 

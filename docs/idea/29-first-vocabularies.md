@@ -2,7 +2,7 @@
 
 > **Design.** What of it runs: [status](README.md#what-runs). The exact kinds and notes of the first five vocabularies, what each expands to, its default, what it derives and what it leaves outside.
 
-These vocabularies exist as files and load today: [`libs/errors`](../../libs/errors/README.md), as below, [`libs/ml`](../../libs/ml/README.md), the data a model learns from and is judged on, [`libs/control`](../../libs/control/README.md), a controller and the run of a plant under it, [`libs/jobs`](../../libs/jobs/README.md), of the design below its triggers `daily` and `cron`, [`libs/infra`](../../libs/infra/README.md), a database whose backups can be rehearsed, [`libs/storage`](../../libs/storage/README.md), of the design below the log, as a kind, [`libs/web`](../../libs/web/README.md), of the design below `entity`, `query` and `page`, with [`libs/http`](../../libs/http/README.md) and [`libs/payments`](../../libs/payments/README.md), and [`libs/cli`](../../libs/cli/README.md) and [`libs/game`](../../libs/game/README.md), written for the todo and platformer POCs with notes, triggers, handlers and an app shape. The other designs below are larger.
+These vocabularies exist as files and load today: [`libs/errors`](../../libs/errors/README.md), as below, [`libs/ml`](../../libs/ml/README.md), the data a model learns from and is judged on, [`libs/control`](../../libs/control/README.md), a controller and the run of a plant under it, [`libs/jobs`](../../libs/jobs/README.md), of the design below its triggers `daily` and `cron`, [`libs/infra`](../../libs/infra/README.md), a database whose backups can be rehearsed, [`libs/storage`](../../libs/storage/README.md), of the design below the log, as a kind, [`libs/web`](../../libs/web/README.md), of the design below `entity`, `query` and `page`, with [`libs/http`](../../libs/http/README.md), whose apps listen, and [`libs/payments`](../../libs/payments/README.md), and [`libs/cli`](../../libs/cli/README.md) and [`libs/game`](../../libs/game/README.md), written for the todo and platformer POCs with notes, triggers, handlers and an app shape. The other designs below are larger.
 
 **Rule: a word earns its place only if it expands to core declarations, has one default, and comes with a law a backend can be tested against.** The machinery is in [09-vocabularies](09-vocabularies.md). The order is the corpus ranking in [16-corpus](16-corpus.md): `web`, `errors`, `jobs`, then `game` and `storage` from the roadmap. A module below in the colours of the language is one that runs. Those of `jobs`, `game` and `storage` use words that are not built, so they stand as plain text.
 
@@ -22,7 +22,7 @@ These vocabularies exist as files and load today: [`libs/errors`](../../libs/err
 | `@page(size, by: keyset)` on a query or rule returning a `List` | a cursor parameter and a page type at every surface; a direct call, in a test or a rule, gives the plain list | every exposed list is paged at 50 by keyset | concatenated pages equal the whole answer when it is stable |
 | `page Name(params) -> View[Act] = view` with `@at(path)` | a pure `fn` from its parameters to a value, plus a route; `Act` is what can be pressed, a type of the program, and one rule does it ([015](../decisions/015-a-page-is-a-value.md)). A parameter's default is the query that feeds it | none; `@access` is required | every failing or pending parameter has a rendered state |
 | `@reveals(field)` on a rule | lets one `@secret` field leave in that rule's reply | a `@secret` in a reply is a type error | the field appears in no other reply, log or task journal |
-| surfaces: `http:`, `tools:`, `pages:` lists on `app` | which exposed rules and queries each door offers | a `pub` rule listed nowhere is callable only from other modules | a rule behaves the same through every door |
+| surfaces: `http:`, `tools:`, `pages:` lists on `app` | which exposed rules and queries each door offers. [`libs/http`](../../libs/http/README.md) takes `rules:` and `queries:`, each asked for at the path of its `@on` | a `pub` rule listed nowhere is callable only from other modules | a rule behaves the same through every door |
 
 Derived: schema and migrations, parsing at the edge, routes, the typed client, the OpenAPI document, the agent tool schema, loading, empty and error states, cache invalidation.
 
@@ -87,7 +87,7 @@ app Site(pages: [Notes]);
 | Word, and where | Expands to | Default | Law |
 |---|---|---|---|
 | `error Name(data) = "cause {data}"` in a module | `type Name(data)`; `Name.code`, the module and the name; `Name.status`; `Name.retryable`; `Name.cause(data)`, the text with the data in it | a name after `fail` with no declaration is an error with no data, cause equal to its name | every `fail` reachable from an exposed rule is in that rule's computed error set |
-| `@status(n)` on an error | the wire status | by where it is raised: denied `@access` and `Missing` 404, a failed `@guard` 409, a refused parameter type 422, anything unlisted 500 | one error has one status on every surface |
+| `@status(n)` on an error | the wire status | by where it is raised: denied `@access` and `Missing` 404, a failed `@guard` or a `fail` 409; a parameter that is not of its type 400, a stop 500 | one error has one status on every surface |
 | `@fix("...")` on an error | `Name.fix(data)`, the instruction shown to the caller; may interpolate the data | absent on an exposed error: allowed in `sketch`, `E-OPEN` in `release` | the fix names something that exists: a rule, a parameter, a command |
 | `@retryable` on an error | callers and `@retry` may try again unchanged | not retryable | a retryable error left the world unchanged |
 
@@ -228,8 +228,8 @@ law same_commands_same_world(t: Trace[steer | move]) =
 
 | Word, and where | Expands to | Default | Law |
 |---|---|---|---|
-| `layout Name(fields) { laws }` in a module | a record `type` plus `encode` and `decode` between it and exactly `@size` bytes | no implicit padding: every byte is a named field | `decode(encode(x)) == x`, and `encode` fills the size exactly |
-| `@size(n)`, `@endian(little)` on a layout; `@at(offset)` on a field; field types `Bytes[n]`, `Array[T, n]`, `Rest` | the byte picture | little endian, fields in order | fields do not overlap and fit |
+| `layout Name(fields) { laws }` in a module | a record `type`, `x.encode()` and `Name.decode(b)`, which fails `BadLayout` on another length and on a part that is no value of its type | no implicit padding: a field whose name begins with `_` takes room, is written as 0 and not looked at | `Name.decode(x.encode()) == x`, and `encode` fills the size exactly |
+| `@size(n)`, `@endian(little)` on a layout; `@at(offset)` on a field; field types `u8` to `i64`, `Bool`, `Bit`, `Bits[n]`, `Bytes[n]`, `Array[T, n]`, another layout, `Rest` | the byte picture. `n` may be a field before: `slots: Array[u16, nslots]` | little endian, fields in order; as long as the parts | fields do not overlap and fit |
 | `Log[T]` as a state type | an append-only sequence with `push`, `sync`, and the reads `size`, `durable`, `disk` | a `push` is not durable until `sync` | after `sync` returns, `durable == size`; the durable prefix survives a crash |
 | `Pages[P]` as a state type | fixed-size slots with `read(id)`, `write(id, p)`, `sync()` | a write is not durable until `sync` | a torn write is seen as a failed check, never as a valid page |
 | `crash` in a `Trace[...]` | an event that drops everything not yet durable | absent from traces unless listed | |
@@ -243,7 +243,7 @@ use storage;
 @size(64B)
 @endian(little)
 layout Slot(crc: u32, lsn: u64, len: u16, _pad: Bytes[2], data: Bytes[48]) {
-  law codec(s: Slot) = decode(encode(s)) == s;
+  law codec(s: Slot) = Slot.decode(s.encode()) == s;
   law honest(s: Slot) = s.crc == crc32(s.data.take(s.len.int));
 }
 

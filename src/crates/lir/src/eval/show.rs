@@ -10,6 +10,7 @@ use super::value::Value;
 use crate::program::{Field, LabelKind, Lir, StateRole, TypeDef, hole};
 use spec_lang_ir::num::{Dim, date_text, time_text};
 use spec_lang_ir::{LabelSet, dim_text};
+use spec_lang_world::room::LONGEST;
 
 /// For a reader: a value with a label is the hole `?pii` or `?secret`.
 pub fn show(lir: &Lir, v: &Value<'_>) -> String {
@@ -35,9 +36,24 @@ pub fn interpolate(lir: &Lir, v: &Value<'_>) -> String {
     }
 }
 
-fn list(items: impl Iterator<Item = String>, open: &str, close: &str, out: &mut String) {
+/// Items between `open` and `close`, each written by `each`. A value that holds another one twice, and that one the next,
+/// has a text that no memory holds: past the longest text that a program makes nothing more is written, and whoever makes a
+/// value of it says so.
+fn list<T>(
+    items: impl IntoIterator<Item = T>,
+    open: &str,
+    close: &str,
+    out: &mut String,
+    each: impl Fn(T, &mut String),
+) {
     out.push_str(open);
-    out.push_str(&items.collect::<Vec<_>>().join(", "));
+    for (i, item) in items.into_iter().enumerate() {
+        if out.len() > LONGEST {
+            break;
+        }
+        out.push_str(if i == 0 { "" } else { ", " });
+        each(item, out);
+    }
     out.push_str(close);
 }
 
@@ -67,17 +83,26 @@ impl Shown<'_> {
         hole(labels).filter(|_| self.hides)
     }
 
-    /// The parts of a record, a variant or a call, all but the first with their names.
-    fn parts(self, places: &[(&str, &[LabelKind])], xs: &[Value<'_>]) -> Vec<String> {
-        let one = |(i, x): (usize, &Value<'_>)| {
-            let place = places.get(i);
-            let text = place.and_then(|(_, labels)| self.hole(labels)).map_or_else(|| self.text(x), str::to_string);
-            match place {
-                Some((name, _)) if i > 0 => format!("{name}: {text}"),
-                _ => text,
+    /// A value in a place with these labels.
+    fn labelled(self, labels: &[LabelKind], v: &Value<'_>, out: &mut String) {
+        match self.hole(labels) {
+            Some(hole) => out.push_str(hole),
+            None => self.write(v, out),
+        }
+    }
+
+    /// The parts of a record, a variant or a call behind its name, all but the first with their names.
+    fn parts(self, places: &[(&str, &[LabelKind])], xs: &[Value<'_>], out: &mut String) {
+        list(xs.iter().enumerate(), "(", ")", out, |(i, x), out| match places.get(i) {
+            Some((name, labels)) => {
+                if i > 0 {
+                    out.push_str(name);
+                    out.push_str(": ");
+                }
+                self.labelled(labels, x, out);
             }
-        };
-        xs.iter().enumerate().map(one).collect()
+            None => self.write(x, out),
+        });
     }
 
     fn write(self, v: &Value<'_>, out: &mut String) {
@@ -106,14 +131,16 @@ impl Shown<'_> {
             }
             Value::Bytes(b) => out.push_str(&bytes(b)),
             Value::Regex(pattern) => out.push_str(&format!("re\"{}\"", pattern.text)),
-            Value::List(xs) => list(xs.iter().map(|x| self.text(x)), "[", "]", out),
-            Value::Set(xs) => list(xs.iter().map(|x| self.text(x)), "Set(", ")", out),
-            Value::Map(m) => {
-                list(m.iter().map(|(k, x)| format!("{} -> {}", self.text(k), self.text(x))), "Map(", ")", out)
-            }
+            Value::List(xs) => list(xs.iter(), "[", "]", out, |x, out| self.write(x, out)),
+            Value::Set(xs) => list(xs.iter(), "Set(", ")", out, |x, out| self.write(x, out)),
+            Value::Map(m) => list(m.iter(), "Map(", ")", out, |(k, x), out| {
+                self.write(k, out);
+                out.push_str(" -> ");
+                self.write(x, out);
+            }),
             // `(2)` would read back as `2`, so a tuple of one keeps its comma.
             Value::Tuple(xs) => {
-                list(xs.iter().map(|x| self.text(x)), "(", if xs.len() == 1 { ",)" } else { ")" }, out);
+                list(xs.iter(), "(", if xs.len() == 1 { ",)" } else { ")" }, out, |x, out| self.write(x, out));
             }
             Value::Record(t, xs) => {
                 let d = lir.ty(*t);
@@ -121,7 +148,8 @@ impl Shown<'_> {
                     return out.push_str(hole);
                 }
                 let places = if let TypeDef::Record { fields } = &d.def { places(fields) } else { Vec::new() };
-                list(self.parts(&places, xs).into_iter(), &format!("{}(", lir.written(&d.info)), ")", out);
+                out.push_str(lir.written(&d.info));
+                self.parts(&places, xs, out);
             }
             Value::Variant(t, tag, xs) => {
                 let d = lir.ty(*t);
@@ -132,7 +160,7 @@ impl Shown<'_> {
                 out.push_str(variant.map_or("?", |v| &v.name));
                 if !xs.is_empty() {
                     let places = variant.map_or_else(Vec::new, |v| places(&v.fields));
-                    list(self.parts(&places, xs).into_iter(), "(", ")", out);
+                    self.parts(&places, xs, out);
                 }
             }
             Value::Range(of) => {
@@ -150,28 +178,28 @@ impl Shown<'_> {
                         _ => None,
                     });
                     let errors: Vec<_> = errors.collect();
-                    let one = |(i, x): (usize, &Value<'_>)| {
-                        let hole = errors.iter().filter_map(|fields| self.hole(&fields.get(i)?.labels)).max();
-                        hole.map_or_else(|| self.text(x), str::to_string)
-                    };
-                    list(f.data.iter().enumerate().map(one), "(", ")", out);
+                    list(f.data.iter().enumerate(), "(", ")", out, |(i, x), out| {
+                        match errors.iter().filter_map(|fields| self.hole(&fields.get(i)?.labels)).max() {
+                            Some(hole) => out.push_str(hole),
+                            None => self.write(x, out),
+                        }
+                    });
                 }
             }
             Value::Event(e) => {
                 let r = lir.rule(e.rule);
                 let places: Vec<_> = r.params.iter().map(|p| (p.name.as_str(), p.labels.as_slice())).collect();
-                let args = self.parts(&places, &e.args);
-                out.push_str(&format!("{}({})", lir.called(e.rule), args.join(", ")));
+                out.push_str(&lir.called(e.rule));
+                self.parts(&places, &e.args, out);
             }
             Value::World(w) => {
                 // A kernel's states are no part of it.
                 let own = lir.states.iter().zip(&w.states).filter(|(s, _)| s.role != StateRole::Kernel);
-                let items = own.map(|(s, x)| {
-                    let info = &s.info;
-                    let text = self.hole(&info.labels).map_or_else(|| self.text(x), str::to_string);
-                    format!("{}: {text}", info.qualified)
+                list(own, "World(", ")", out, |(s, x), out| {
+                    out.push_str(&s.info.qualified);
+                    out.push_str(": ");
+                    self.labelled(&s.info.labels, x, out);
                 });
-                list(items, "World(", ")", out);
             }
             Value::Step(s) => out.push_str(&format!("{} -> {}", self.text(&s.event), self.text(&s.reply))),
             Value::Trace(t) => out.push_str(&format!("<trace of {} steps>", t.steps.len())),

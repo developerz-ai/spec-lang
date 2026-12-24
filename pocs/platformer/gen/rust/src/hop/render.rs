@@ -241,9 +241,9 @@ pub fn scene(v: &crate::hop::world::View) -> R<Frame> {
         |g: &crate::hop::model::Gem| -> R<bool> { Ok(!v.taken.contains(&g.no)) },
     )? {
         let mut tmp1 = g.at.clone();
-        let tmp2 = rt::int::add(g.at.y, bob(v.ticks)?)?;
+        let tmp2 = rt::int::add(Int::from(g.at.y), bob(v.ticks)?)?;
         rt::claim(crate::conform::sub(&tmp2)?, "field `y`")?;
-        tmp1.y = tmp2;
+        tmp1.y = rt::word::fit::<i64>(tmp2)?;
         draws
             .push(
                 Draw::new_mesh(
@@ -264,7 +264,10 @@ pub fn scene(v: &crate::hop::world::View) -> R<Frame> {
             );
     }
     draws.push(Draw::new_mesh(Asset::FlagMesh, v.stage.goal.clone(), 0)?);
-    draws.push(Draw::new_mesh(Asset::PipMesh, v.player.at.clone(), v.player.yaw)?);
+    draws
+        .push(
+            Draw::new_mesh(Asset::PipMesh, v.player.at.clone(), Int::from(v.player.yaw))?,
+        );
     let hud: Vec<Label> = vec![
         Label {
             x: 16,
@@ -297,7 +300,14 @@ pub fn scene(v: &crate::hop::world::View) -> R<Frame> {
 
 /// Fn `hop.render.rgb_text`, `hop/render.slg:93`.
 pub fn rgb_text(c: &crate::hop::model::Rgb) -> R<String> {
-    Ok(format!("{},{},{}", c.r.show(), c.g.show(), c.b.show()))
+    Ok(
+        format!(
+            "{},{},{}",
+            Int::from(c.r).show(),
+            Int::from(c.g).show(),
+            Int::from(c.b).show(),
+        ),
+    )
 }
 
 /// Fn `hop.render.draw_text`, `hop/render.slg:95`.

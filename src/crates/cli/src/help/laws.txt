@@ -1,0 +1,20 @@
+Say what was always true of a program and stands nowhere, as questions with a law.
+
+usage: spec-lang laws [<project>] [<name>]... [options]
+       spec-lang laws <file.slg> [options]
+
+The types of the states and functions give the guesses: a sum that never changes, a variant that is never left, a
+number that never falls, a key that is always in another state, what an answer has to do with its arguments. Those that
+no trace and no draw makes false are held against small mistakes, and the five that catch most are offered: in words,
+as source, with how hard they were tried and a mistake that each would catch. A law that held may be false all the same.
+Names are modules, states, functions and rules; without any, the whole program is looked at.
+
+  --write <n>         put the n-th law into the program
+  --why <text>        with --write: the reason, for its `@why`
+  --json              one JSON object on one line: `yes` and `no` are requests that `spec-lang edit -` takes
+  --no-cache          every check, and keep no result
+  --seed, --runs, --traces, --steps, --jobs: as `spec-lang test` takes them
+
+Examples
+  spec-lang laws                        the project here
+  spec-lang laws cards.cards            what is so of one state

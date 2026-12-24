@@ -66,11 +66,22 @@ fn every_law_holds_in_many_traces() {
 #[test]
 fn every_check_ends_as_the_model_says() {
     let (dir, digests) = world();
-    let mut wanted = wanted(&digests);
+    ends_as_the_model_says(&dir, &digests);
+}
+
+/// The programs that not every printer takes.
+#[test]
+fn a_call_of_a_task_ends_as_its_run_does() {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../lir/vectors/ahead");
+    ends_as_the_model_says(&dir, &dir.join("digests.tsv"));
+}
+
+fn ends_as_the_model_says(dir: &Path, digests: &Path) {
+    let mut wanted = wanted(digests);
     let mut seeds: Vec<String> = wanted.keys().map(|(seed, _)| seed.clone()).collect();
     seeds.dedup();
     let mut wrong = Vec::new();
-    for (name, lir) in programs(&dir) {
+    for (name, lir) in programs(dir) {
         let project = project(&format!("world-{name}"), &lir);
         for seed in &seeds {
             let out = bun(&project, &["test/run.ts", "--traces", "1", "--seed", seed]);
@@ -89,6 +100,7 @@ fn every_check_ends_as_the_model_says() {
                 }
                 // The runner says that a check failed, not with which code.
                 let agrees = match want.strip_prefix("fail ") {
+                    Some("F-BLOCKED") => field("status") == "blocked",
                     Some(_) => field("status") == "fail",
                     None => field("digest") == want,
                 };
@@ -193,7 +205,7 @@ fn own() -> Lir {
     // `@given(random.seed(7))`. From there `vectors/world/chance.slg` rolls a 1.
     let seed = node(ExprKind::Engine { op: EngineOp::RandomSeed, args: vec![int(7, LTy::Int)] }, LTy::Unit);
     lir.tests[1].given.push(Given::Do(seed));
-    expand::expand(&mut lir, ticks).unwrap_or_else(|d| panic!("{d:?}"));
+    expand::expand(&mut lir, ticks, false).unwrap_or_else(|d| panic!("{d:?}"));
     lir
 }
 

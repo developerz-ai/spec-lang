@@ -1,0 +1,3 @@
+use storage.layout;
+
+layout Row(id: u32, name: Text); //~ E-LAYOUT

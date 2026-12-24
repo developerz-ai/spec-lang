@@ -4,7 +4,7 @@
 
 use spec_lang_ir::DeclRef;
 use spec_lang_syntax::FileId;
-use spec_lang_testing::{Check, Config, Runner, Status, checks};
+use spec_lang_testing::{Check, Config, Runner, Status, checks, run_all};
 use spec_lang_types::Checked;
 use spec_lang_verbs::edges::{Choice, Edges, edges, of};
 use spec_lang_verbs::{Loaded, Overlay, Project};
@@ -108,8 +108,33 @@ fn a_fn_has_rows_for_its_own_table() {
     let more = found("rows", &had, "m.fee");
     assert_eq!(more.table, ["@cases(\n  7 -> 0,\n  99 -> 198,\n)\n"]);
     assert_eq!(more.rows, ["7 -> 0", "99 -> 198"]);
+    // As text they say whose they are: no declaration stands behind them.
+    assert!(
+        more.text().contains("\n// rows of `fn fee`: add them to its `@cases(..)`, or put this before it\n@cases(")
+    );
     // What decides nothing but the answer has an edge too.
     assert_eq!(sides(&found("late", SHOP, "m.late").choices[0]), ("late(31) -> true | late(30) -> false".into(), true));
+}
+
+/// An infinity, a third and the least `Int` have a text and no literal: a row works them out.
+#[test]
+fn a_number_without_a_literal_is_worked_out() {
+    let rows = [
+        ("far", "fn far(n: Int) -> Float = if n > 5 then -1.0 / 0.0 else 0.5;\n", "6 -> (-1.0 / 0.0)"),
+        ("third", "fn third(n: Int) -> Decimal = if n > 5 then 2.0 / 3.0 else 0.5;\n", "6 -> (2.0 / 3.0)"),
+        (
+            "least",
+            "fn least(n: Int) -> Int = if n > 5 then -170141183460469231731687303715884105727 - 1 else 0;\n",
+            "6 -> (-170141183460469231731687303715884105727 - 1)",
+        ),
+    ];
+    for (name, text, row) in rows {
+        let e = found(name, text, &format!("m.{name}"));
+        assert!(e.rows.iter().any(|r| r == row), "{:?}", e.rows);
+        let with_rows = load(name, &format!("{}{text}", e.table[0]));
+        let all = run_all(&with_rows.program, Config::default()).checks;
+        assert!(all.len() == e.rows.len() && all.iter().all(|c| c.status == Status::Pass), "{all:?}");
+    }
 }
 
 #[test]
@@ -153,6 +178,20 @@ fn a_part_of_a_use_has_edges_and_no_table() {
 }
 
 /// `Bits.has` is no name for a test, and its table calls it by that name.
+/// The calls with one are shown, and no row can say which it is.
+#[test]
+fn a_function_stands_in_no_table() {
+    let text = "fn apply(f: Int -> Int, to: Int) -> Int = if to > 3 then f(to) else 0;
+fn of_the_first(by: List[(Int -> Int, 1..=9)]) -> Bool = by.size > 0;
+test t = { assert apply(x => x + 1, to: 5) == 6 and of_the_first([(x => x, 2)]); }
+";
+    let apply = found("function", text, "apply");
+    assert!(apply.choices[0].is_edge);
+    assert!(apply.table.is_empty() && apply.hidden == 2, "{:?}", apply.table);
+    // An empty list has none in it.
+    assert_eq!(found("function", text, "of_the_first").table, ["@cases(\n  [] -> false,\n)\n"]);
+}
+
 #[test]
 fn a_member_has_a_table_of_its_own() {
     let text = "type Bits(low: Int) { fn is_low(b: Bits) -> Bool = b.low < 5; }\n\
@@ -199,6 +238,15 @@ fn small(xs: List[Int]) -> Bool = xs.all(x => x < 5);
     let two = all("m.between");
     assert_eq!(two.iter().map(|x| (x.0.as_str(), x.2)).collect::<Vec<_>>(), [("2 < a", true), ("a <= b", true)]);
     assert_eq!(all("m.small").len(), 1);
+}
+
+/// A text that a pattern takes is made smaller, and is one still.
+#[test]
+fn a_text_with_a_pattern_is_as_small_as_that_lets_it_be() {
+    let text = "type Slug = Text where self.matches(re\"[a-z]+-[0-9]{2}\");\n\
+                fn fee(of: Slug, days: Int) -> Int = if days > 30 then 5 else 0;\n";
+    let all: Vec<_> = found("pattern", text, "m.fee").choices.iter().map(sides).collect();
+    assert_eq!(all, [("fee(\"a-00\", days: 31) -> 5 | fee(\"a-00\", days: 30) -> 0".to_string(), true)]);
 }
 
 /// The time is a number like the others.

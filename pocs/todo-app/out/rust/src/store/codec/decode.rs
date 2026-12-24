@@ -26,7 +26,7 @@ pub fn scan(
     bytes: &[u8],
     visit: impl FnMut(TaskView<'_>) -> Result<(), Unreadable>,
 ) -> Result<TaskNo, Unreadable> {
-    read(bytes, visit).map_err(|why| states::other(bytes).map_or(why, Unreadable::States))
+    read(bytes, visit).map_err(|why| states::other(bytes).unwrap_or(why))
 }
 
 fn read(

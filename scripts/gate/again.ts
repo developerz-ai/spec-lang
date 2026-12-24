@@ -26,9 +26,20 @@ export const redIn = ({ leg, failed }: { leg: string; failed: string[] }): strin
   failed.length > 0 ? failed.map((f) => `${leg}: ${f}`) : [leg];
 
 /** Tests that were red and then green, where nextest was told to try again (NEXTEST_RETRIES). */
-export const secondTry = (log: string): string[] => [
+const secondTry = (log: string): string[] => [
   ...new Set([...log.matchAll(/^\s*FLAKY \S+ \[[^\]]*\] (?:\([^)]*\) )?spec-lang-(.+)$/gm)].map(([, test = ""]) => test)),
 ];
+
+/** The same, each with what its first try was: a limit of time says another thing than a failure. */
+export const triedTwice = (log: string): string[] => {
+  const first = new Map(
+    [...log.matchAll(/^\s*TRY 1 (\S+) \[ *([\d.]+s)\] (?:\([^)]*\) )?spec-lang-(.+)$/gm)].map(([, how, after, test = ""]) => [
+      test,
+      `${how} after ${after}`,
+    ]),
+  );
+  return secondTry(log).map((test) => `${test} (${first.get(test) ?? "red"})`);
+};
 
 export function again(leg: string, command: string, log: string): string {
   const second = secondTry(log);

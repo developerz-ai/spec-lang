@@ -1,0 +1,145 @@
+// types-generics-claimed pins: an argument of a generic type or function keeps its claim. `Page[Score]` has the values of
+// `Page[Int]`, and asks more of them wherever it is written.
+
+type Score = 0..=100;
+type Name = Text where self.size > 0;
+type Page[T](items: List[T], best: Option[T] = none);
+type Chain[T] = End | Link(of: T, more: Chain[T]);
+type Row[T] = List[T];
+
+state board: Page[Score] = Page([]);
+state names: Map[1..=3, Page[Name]];
+state chain: Chain[Score] = End;
+state row: Row[Score];
+
+rule put(items: List[Int]) = {
+  board = Page(items);
+}
+
+rule raise(by: Int) = {
+  board.items = board.items.map(it + by);
+}
+
+rule call(n: 1..=3, name: Text) = {
+  names[n] = Page([name], best: Some(name));
+}
+
+rule link(n: Int) = {
+  chain = Link(n, more: chain);
+}
+
+rule add(n: Int) = {
+  row.push(n);
+}
+
+rule show(page: Page[Score]) = {
+  board = page;
+}
+
+fn first[T](page: Page[T]) -> T = page.items[0];
+
+fn top(page: Page[Score]) -> Score = first(page);
+
+test what_the_claim_allows = {
+  put([1, 100]);
+  raise(0);
+  call(1, name: "ana");
+  link(5);
+  link(100);
+  add(7);
+  show(Page([3], best: Some(4)));
+  assert board == Page([3], best: Some(4)) and row == [7];
+  assert chain == Link(100, more: Link(5, more: End));
+  assert top(board) == 3 and first[Score](board) == 3;
+  assert Page[Score]([1]) == Page([1]);
+}
+
+test a_write_of_the_whole = {
+  put([1, 101]);
+  assert board.items.size == 2;
+}
+
+test a_write_inside = {
+  put([99]);
+  raise(2);
+  assert board.items == [101];
+}
+
+test under_a_key = {
+  call(2, name: "");
+  assert names[2].items == [""];
+}
+
+test one_inside_another = {
+  link(1);
+  link(-1);
+  assert chain == Link(-1, more: Link(1, more: End));
+}
+
+test by_another_name = {
+  add(101);
+  assert row == [101];
+}
+
+test an_argument = {
+  show(Page([], best: Some(101)));
+  assert board.best == Some(101);
+}
+
+test an_argument_of_a_function = {
+  let page = Page([101]);
+  assert first(page) == 101;
+  assert first[Score](page) == 101;
+}
+
+test one_that_is_built = {
+  assert Page[Score]([101]).items.size == 1;
+}
+
+fn kept(n: Int) -> Int = {
+  var page: Page[Score] = Page([1]);
+  page.items.push(n);
+  page.best = Some(n);
+  return page.items.size;
+}
+
+test a_local = {
+  kept(100) -> 2;
+  assert kept(-1) == 2;
+}
+
+type Pair[A, B](a: A, b: B);
+
+state pairs: List[Pair[Score, Name]];
+state shelf: Page[Pair[Score, Name]] = Page([]);
+
+rule pair(a: Int, b: Text) = {
+  pairs.push(Pair(a, b: b));
+}
+
+rule shelve(a: Int, b: Text) = {
+  shelf.items.push(Pair(a, b: b));
+}
+
+test one_that_is_added = {
+  pair(1, b: "x");
+  pair(2, b: "");
+  assert pairs.size == 2;
+}
+
+test one_that_is_added_inside = {
+  shelve(1, b: "x");
+  shelve(101, b: "y");
+  assert shelf.items.size == 2;
+}
+
+fn swapped(n: Int) -> Int = {
+  var page: Page[Score] = Page([1]);
+  page = Page([n]);
+  return page.items.size;
+}
+
+test a_local_whole = {
+  swapped(100) -> 1;
+  assert swapped(-1) == 1;
+}

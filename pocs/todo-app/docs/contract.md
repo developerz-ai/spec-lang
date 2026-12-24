@@ -63,6 +63,7 @@ Every usage error is one line on standard error, exit 2. `X` is printed as given
 | the store cannot be read or does not meet section 3 | `error: store <path>: unreadable` | 3 |
 | … since it holds a state the app does not store, the first such | `error: store <path>: unreadable: unknown state "x"` | 3 |
 | … since it lacks a state the app stores, the first in the order of "Bytes written" | `error: store <path>: unreadable: no state "tasks"` | 3 |
+| … since its `version` is a whole number from 2 to 2^53 | `error: store <path>: format 2, and this program knows 1: build it with a later spec-lang` | 3 |
 | the store or its lock cannot be created or written | `error: store <path>: unwritable` | 3 |
 | `add` when `next_no` is 2^53 | `error: store <path>: full` | 3 |
 

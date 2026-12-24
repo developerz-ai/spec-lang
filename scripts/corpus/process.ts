@@ -67,8 +67,14 @@ function why(ended: Ended, w: Watch): string {
   return `the machine was busy: ${w.cpu.toFixed(1)} s of processor time in ${clock} s by the clock, which ended it`;
 }
 
-/** Run a command to its end, or until it reaches a limit. */
-export async function capture(command: string[], limits: Limits = RUN_LIMITS, env: Record<string, string> = {}, cwd = ROOT): Promise<Ran> {
+/** Run a command to its end, or until it reaches a limit, or is to die: then its exit code is 137. */
+export async function capture(
+  command: string[],
+  limits: Limits = RUN_LIMITS,
+  env: Record<string, string> = {},
+  cwd = ROOT,
+  dies?: () => boolean,
+): Promise<Ran> {
   const began = now();
   // Its own process group, so that a limit counts and ends the workers and the shells a runner starts as well.
   const child = Bun.spawn(command, {
@@ -82,7 +88,9 @@ export async function capture(command: string[], limits: Limits = RUN_LIMITS, en
   const watch: Watch = { limits, began, cpu: 0, moved: { at: began, cpu: 0 } };
   running.set(child.pid, watch);
   sampler ??= setInterval(sample, SAMPLE_MS);
+  const killer = dies && setInterval(() => dies() && end(child.pid), 5);
   const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
+  clearInterval(killer);
   running.delete(child.pid);
   if (running.size === 0) {
     clearInterval(sampler);

@@ -79,7 +79,7 @@ const rt::meta::Type& type_list_edit();  // rt::List<slg_program::sheet::book::E
 
 const rt::meta::Type& type_set_cell() {
   static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Set, .args = {&type_cell}, .conforms = [](const rt::Data& data) {
+      .kind = rt::meta::Kind::Set, .wanted = "Set[Cell]", .args = {&type_cell}, .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Set<slg_program::sheet::cell::Cell>>(data);
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }};
@@ -89,6 +89,7 @@ const rt::meta::Type& type_set_cell() {
 const rt::meta::Type& type_cell() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
                                    .name = "Cell",
+                                   .wanted = "Cell",
                                    .fields = {{"row", &type_row_no}, {"col", &type_col_no}},
                                    .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::sheet::cell::Cell>(data);
@@ -98,7 +99,8 @@ const rt::meta::Type& type_cell() {
 }
 
 const rt::meta::Type& type_row_no() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .name = "RowNo", .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Int, .name = "RowNo", .wanted = "1..=10000", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::sheet::cell::RowNo>(data);
     return slg_program::sheet::cell::valid_row_no(value);
   }};
@@ -106,7 +108,8 @@ const rt::meta::Type& type_row_no() {
 }
 
 const rt::meta::Type& type_col_no() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .name = "ColNo", .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Int, .name = "ColNo", .wanted = "1..=702", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::sheet::cell::ColNo>(data);
     return slg_program::sheet::cell::valid_col_no(value);
   }};
@@ -114,13 +117,14 @@ const rt::meta::Type& type_col_no() {
 }
 
 const rt::meta::Type& type_unit() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Unit};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Unit, .wanted = "()"};
   return type;
 }
 
 const rt::meta::Type& type_move() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Sum,
                                    .name = "Move",
+                                   .wanted = "Move",
                                    .variants = {{"Do", {{"step", &type_edit}}}, {"Back", {}}, {"Again", {}}},
                                    .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::sheet::book::Move>(data);
@@ -132,6 +136,7 @@ const rt::meta::Type& type_move() {
 const rt::meta::Type& type_edit() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Map,
                                    .name = "Edit",
+                                   .wanted = "Map[Cell, Change]",
                                    .args = {&type_cell, &type_change},
                                    .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::sheet::book::Edit>(data);
@@ -143,6 +148,7 @@ const rt::meta::Type& type_edit() {
 const rt::meta::Type& type_change() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
                                    .name = "Change",
+                                   .wanted = "Change",
                                    .fields = {{"was", &type_option_content}, {"now", &type_option_content}},
                                    .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::sheet::book::Change>(data);
@@ -152,8 +158,10 @@ const rt::meta::Type& type_change() {
 }
 
 const rt::meta::Type& type_option_content() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Option, .args = {&type_content}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Option,
+                                   .wanted = "Option[Content]",
+                                   .args = {&type_content},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Option<slg_program::sheet::content::Content>>(data);
     return (!value.has_value() || valid((*value)));
   }};
@@ -163,6 +171,7 @@ const rt::meta::Type& type_option_content() {
 const rt::meta::Type& type_content() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Sum,
                                    .name = "Content",
+                                   .wanted = "Content",
                                    .variants = {{"Figure", {{"is", &type_literal}}},
                                                 {"Words", {{"is", &type_text}}},
                                                 {"Answer", {{"is", &type_bool}}},
@@ -179,6 +188,7 @@ const rt::meta::Type& type_literal() {
   static const rt::meta::Type type{
       .kind = rt::meta::Kind::Record,
       .name = "Literal",
+      .wanted = "Literal",
       .fields = {{"digits", &type_range_minus999999999999999999_999999999999999999}, {"places", &type_range_0_18}},
       .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::sheet::number::Literal>(data);
@@ -188,7 +198,9 @@ const rt::meta::Type& type_literal() {
 }
 
 const rt::meta::Type& type_range_minus999999999999999999_999999999999999999() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Int,
+                                   .wanted = "-999999999999999999..=999999999999999999",
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Int>(data);
     return (value >= -999999999999999999_i && value <= 999999999999999999_i);
   }};
@@ -196,7 +208,8 @@ const rt::meta::Type& type_range_minus999999999999999999_999999999999999999() {
 }
 
 const rt::meta::Type& type_range_0_18() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Int, .wanted = "0..=18", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Int>(data);
     return (value >= 0_i && value <= 18_i);
   }};
@@ -204,12 +217,12 @@ const rt::meta::Type& type_range_0_18() {
 }
 
 const rt::meta::Type& type_text() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Text};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Text, .wanted = "Text"};
   return type;
 }
 
 const rt::meta::Type& type_bool() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Bool};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Bool, .wanted = "Bool"};
   return type;
 }
 
@@ -217,6 +230,7 @@ const rt::meta::Type& type_expr() {
   static const rt::meta::Type type{
       .kind = rt::meta::Kind::Sum,
       .name = "Expr",
+      .wanted = "Expr",
       .variants = {{"Amount", {{"is", &type_unsigned}}},
                    {"Quote", {{"text", &type_text}}},
                    {"Truth", {{"on", &type_bool}}},
@@ -240,6 +254,7 @@ const rt::meta::Type& type_unsigned() {
   static const rt::meta::Type type{
       .kind = rt::meta::Kind::Record,
       .name = "Unsigned",
+      .wanted = "Literal where self.digits >= 0",
       .fields = {{"digits", &type_range_minus999999999999999999_999999999999999999}, {"places", &type_range_0_18}},
       .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::sheet::number::Unsigned>(data);
@@ -252,6 +267,7 @@ const rt::meta::Type& type_code() {
   static const rt::meta::Type type{
       .kind = rt::meta::Kind::Sum,
       .name = "Code",
+      .wanted = "DivZero | NoValue | NoRef | NoName | NoNumber | NotThere",
       .variants = {
           {"DivZero", {}}, {"NoValue", {}}, {"NoRef", {}}, {"NoName", {}}, {"NoNumber", {}}, {"NotThere", {}}}};
   return type;
@@ -261,6 +277,7 @@ const rt::meta::Type& type_ref() {
   static const rt::meta::Type type{
       .kind = rt::meta::Kind::Record,
       .name = "Ref",
+      .wanted = "Ref",
       .fields = {{"row", &type_row_no}, {"col", &type_col_no}, {"row_fixed", &type_bool}, {"col_fixed", &type_bool}},
       .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::sheet::formula::Ref>(data);
@@ -272,6 +289,7 @@ const rt::meta::Type& type_ref() {
 const rt::meta::Type& type_area() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
                                    .name = "Area",
+                                   .wanted = "Corners where in_order(self)",
                                    .fields = {{"from", &type_ref}, {"to", &type_ref}},
                                    .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::sheet::formula::Area>(data);
@@ -284,6 +302,7 @@ const rt::meta::Type& type_op() {
   static const rt::meta::Type type{
       .kind = rt::meta::Kind::Sum,
       .name = "Op",
+      .wanted = "Op",
       .variants = {{"Reckon", {{"by", &type_reckoning}}}, {"Join", {}}, {"Compare", {{"by", &type_comparing}}}}};
   return type;
 }
@@ -292,6 +311,7 @@ const rt::meta::Type& type_reckoning() {
   static const rt::meta::Type type{
       .kind = rt::meta::Kind::Sum,
       .name = "Reckoning",
+      .wanted = "Power | Times | Over | Plus | Minus",
       .variants = {{"Power", {}}, {"Times", {}}, {"Over", {}}, {"Plus", {}}, {"Minus", {}}}};
   return type;
 }
@@ -300,6 +320,7 @@ const rt::meta::Type& type_comparing() {
   static const rt::meta::Type type{
       .kind = rt::meta::Kind::Sum,
       .name = "Comparing",
+      .wanted = "Same | Differs | Less | AtMost | More | AtLeast",
       .variants = {{"Same", {}}, {"Differs", {}}, {"Less", {}}, {"AtMost", {}}, {"More", {}}, {"AtLeast", {}}}};
   return type;
 }
@@ -308,13 +329,14 @@ const rt::meta::Type& type_func() {
   static const rt::meta::Type type{
       .kind = rt::meta::Kind::Sum,
       .name = "Func",
+      .wanted = "Sum | Min | Max | Count | Average | Round | If",
       .variants = {{"Sum", {}}, {"Min", {}}, {"Max", {}}, {"Count", {}}, {"Average", {}}, {"Round", {}}, {"If", {}}}};
   return type;
 }
 
 const rt::meta::Type& type_list_expr() {
   static const rt::meta::Type type{
-      .kind = rt::meta::Kind::List, .args = {&type_expr}, .conforms = [](const rt::Data& data) {
+      .kind = rt::meta::Kind::List, .wanted = "List[Expr]", .args = {&type_expr}, .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::List<slg_program::sheet::formula::Expr>>(data);
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }};
@@ -322,8 +344,10 @@ const rt::meta::Type& type_list_expr() {
 }
 
 const rt::meta::Type& type_stranger() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Text, .name = "Stranger", .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Text,
+                                   .name = "Stranger",
+                                   .wanted = "Text where is_stranger(self)",
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::sheet::formula::Stranger>(data);
     return slg_program::sheet::formula::valid_stranger(value);
   }};
@@ -331,7 +355,10 @@ const rt::meta::Type& type_stranger() {
 }
 
 const rt::meta::Type& type_name() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Text, .name = "Name", .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Text,
+                                   .name = "Name",
+                                   .wanted = "Text where is_name(self)",
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::sheet::formula::Name>(data);
     return slg_program::sheet::formula::valid_name(value);
   }};
@@ -339,18 +366,20 @@ const rt::meta::Type& type_name() {
 }
 
 const rt::meta::Type& type_list_list_text() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::List, .args = {&type_list_text}};
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::List, .wanted = "List[List[Text]]", .args = {&type_list_text}};
   return type;
 }
 
 const rt::meta::Type& type_list_text() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::List, .args = {&type_text}};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::List, .wanted = "List[Text]", .args = {&type_text}};
   return type;
 }
 
 const rt::meta::Type& type_line() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Sum,
                                    .name = "Line",
+                                   .wanted = "Line",
                                    .variants = {{"Row", {{"row", &type_row_no}}}, {"Col", {{"col", &type_col_no}}}},
                                    .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::sheet::cell::Line>(data);
@@ -360,8 +389,10 @@ const rt::meta::Type& type_line() {
 }
 
 const rt::meta::Type& type_map_cell_content() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Map, .args = {&type_cell, &type_content}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Map,
+                                   .wanted = "Map[Cell, Content]",
+                                   .args = {&type_cell, &type_content},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::content::Content>>(data);
     return (std::ranges::all_of(value, [](const auto& entry) { return valid(entry.first); }) &&
             std::ranges::all_of(value, [](const auto& entry) { return valid(entry.second); }));
@@ -370,8 +401,10 @@ const rt::meta::Type& type_map_cell_content() {
 }
 
 const rt::meta::Type& type_map_cell_value() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Map, .args = {&type_cell, &type_value}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Map,
+                                   .wanted = "Map[Cell, Value]",
+                                   .args = {&type_cell, &type_value},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value>>(data);
     return (std::ranges::all_of(value, [](const auto& entry) { return valid(entry.first); }) &&
             std::ranges::all_of(value, [](const auto& entry) { return valid(entry.second); }));
@@ -382,6 +415,7 @@ const rt::meta::Type& type_map_cell_value() {
 const rt::meta::Type& type_value() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Sum,
                                    .name = "Value",
+                                   .wanted = "Value",
                                    .variants = {{"Empty", {}},
                                                 {"Num", {{"is", &type_number}}},
                                                 {"Str", {{"is", &type_text}}},
@@ -397,6 +431,7 @@ const rt::meta::Type& type_value() {
 const rt::meta::Type& type_number() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
                                    .name = "Number",
+                                   .wanted = "Number",
                                    .fields = {{"top", &type_top}, {"under", &type_under}},
                                    .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::sheet::number::Number>(data);
@@ -406,7 +441,10 @@ const rt::meta::Type& type_number() {
 }
 
 const rt::meta::Type& type_top() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .name = "Top", .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Int,
+                                   .name = "Top",
+                                   .wanted = "-1000000000000000000..=1000000000000000000",
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::sheet::number::Top>(data);
     return slg_program::sheet::number::valid_top(value);
   }};
@@ -414,7 +452,10 @@ const rt::meta::Type& type_top() {
 }
 
 const rt::meta::Type& type_under() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .name = "Under", .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Int,
+                                   .name = "Under",
+                                   .wanted = "1..=1000000000000000000",
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::sheet::number::Under>(data);
     return slg_program::sheet::number::valid_under(value);
   }};
@@ -425,6 +466,7 @@ const rt::meta::Type& type_trouble() {
   static const rt::meta::Type type{
       .kind = rt::meta::Kind::Sum,
       .name = "Trouble",
+      .wanted = "Trouble",
       .variants = {{"Known", {{"code", &type_code}}}, {"Unreadable", {}}, {"Circle", {{"through", &type_list_cell}}}},
       .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::sheet::value_::Trouble>(data);
@@ -435,7 +477,7 @@ const rt::meta::Type& type_trouble() {
 
 const rt::meta::Type& type_list_cell() {
   static const rt::meta::Type type{
-      .kind = rt::meta::Kind::List, .args = {&type_cell}, .conforms = [](const rt::Data& data) {
+      .kind = rt::meta::Kind::List, .wanted = "List[Cell]", .args = {&type_cell}, .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::List<slg_program::sheet::cell::Cell>>(data);
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }};
@@ -443,8 +485,10 @@ const rt::meta::Type& type_list_cell() {
 }
 
 const rt::meta::Type& type_map_block_set_cell() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Map, .args = {&type_block, &type_set_cell}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Map,
+                                   .wanted = "Map[Block, Set[Cell]]",
+                                   .args = {&type_block, &type_set_cell},
+                                   .conforms = [](const rt::Data& data) {
     const auto value =
         rt::from<rt::Map<slg_program::sheet::cell::Block, rt::Set<slg_program::sheet::cell::Cell>>>(data);
     return (std::ranges::all_of(value, [](const auto& entry) { return valid(entry.first); }) &&
@@ -459,6 +503,7 @@ const rt::meta::Type& type_block() {
   static const rt::meta::Type type{
       .kind = rt::meta::Kind::Record,
       .name = "Block",
+      .wanted = "Block",
       .fields = {{"top", &type_row_no}, {"left", &type_col_no}, {"bottom", &type_row_no}, {"right", &type_col_no}},
       .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::sheet::cell::Block>(data);
@@ -468,8 +513,10 @@ const rt::meta::Type& type_block() {
 }
 
 const rt::meta::Type& type_list_edit() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::List, .args = {&type_edit}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::List,
+                                   .wanted = "List[Map[Cell, Change]]",
+                                   .args = {&type_edit},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::List<slg_program::sheet::book::Edit>>(data);
     return std::ranges::all_of(value, [](const auto& item) { return slg_program::sheet::book::valid_edit(item); });
   }};
@@ -509,48 +556,48 @@ const rt::meta::App& app() {
 .params = {{"rules", {"sheet.command.run"}}},
 .rules = {
 // rule sheet.book.settle (sheet/book.slg:135)
-{.qualified = "sheet.book.settle", .name = "settle", .why = "works out the changed cells and everything that reads them, however far, each after all it reads; what is left then goes in a circle, and what only reads a circle comes after it", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"changed", &type_set_cell, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::sheet::book::settle(ctx, rt::from<rt::Set<slg_program::sheet::cell::Cell>>(args.at(0)));
+{.qualified = "sheet.book.settle", .name = "settle", .why = "works out the changed cells and everything that reads them, however far, each after all it reads; what is left then goes in a circle, and what only reads a circle comes after it", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"changed", &type_set_cell, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::sheet::book::settle(ctx, rt::from<rt::Set<slg_program::sheet::cell::Cell>>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule sheet.book.go (sheet/book.slg:190)
-{.qualified = "sheet.book.go", .name = "go", .why = "the one place where a cell changes. A step says what it finds, so one made for another sheet is refused. A formula is found by each block it reads, one cell or many: a block is kept whole, with its empty cells, because one of those may be filled later", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"move", &type_move, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::sheet::book::go(ctx, rt::from<slg_program::sheet::book::Move>(args.at(0)));
+{.qualified = "sheet.book.go", .name = "go", .why = "the one place where a cell changes. A step says what it finds, so one made for another sheet is refused. A formula is found by each block it reads, one cell or many: a block is kept whole, with its empty cells, because one of those may be filled later", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"move", &type_move, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::sheet::book::go(ctx, rt::from<slg_program::sheet::book::Move>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule sheet.book.put (sheet/book.slg:236)
-{.qualified = "sheet.book.put", .name = "put", .why = "one cell is typed into; typing nothing empties it", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"at", &type_cell, false}, {"typed", &type_text, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::sheet::book::put(ctx, rt::from<slg_program::sheet::cell::Cell>(args.at(0)), rt::from<rt::Text>(args.at(1)));
+{.qualified = "sheet.book.put", .name = "put", .why = "one cell is typed into; typing nothing empties it", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"at", &type_cell, false}, {"typed", &type_text, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::sheet::book::put(ctx, rt::from<slg_program::sheet::cell::Cell>(args.at(0).value()), rt::from<rt::Text>(args.at(1).value()));
 return rt::Data{rt::unit};
 }},
 // rule sheet.book.open (sheet/book.slg:243)
-{.qualified = "sheet.book.open", .name = "open", .why = "everything goes and a table comes, from A1 on, in one step: a file is opened", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"rows", &type_list_list_text, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::sheet::book::open(ctx, rt::from<rt::List<rt::List<rt::Text>>>(args.at(0)));
+{.qualified = "sheet.book.open", .name = "open", .why = "everything goes and a table comes, from A1 on, in one step: a file is opened", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"rows", &type_list_list_text, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::sheet::book::open(ctx, rt::from<rt::List<rt::List<rt::Text>>>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule sheet.book.insert (sheet/book.slg:284)
-{.qualified = "sheet.book.insert", .name = "insert", .why = "an empty line comes before this one, and formulas go on reading the cells they read", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"line", &type_line, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::sheet::book::insert(ctx, rt::from<slg_program::sheet::cell::Line>(args.at(0)));
+{.qualified = "sheet.book.insert", .name = "insert", .why = "an empty line comes before this one, and formulas go on reading the cells they read", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"line", &type_line, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::sheet::book::insert(ctx, rt::from<slg_program::sheet::cell::Line>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule sheet.book.delete (sheet/book.slg:292)
-{.qualified = "sheet.book.delete", .name = "delete", .why = "a line goes with what is in it; a formula that read a cell of it says so", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"line", &type_line, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::sheet::book::delete_(ctx, rt::from<slg_program::sheet::cell::Line>(args.at(0)));
+{.qualified = "sheet.book.delete", .name = "delete", .why = "a line goes with what is in it; a formula that read a cell of it says so", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"line", &type_line, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::sheet::book::delete_(ctx, rt::from<slg_program::sheet::cell::Line>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule sheet.book.undo (sheet/book.slg:299)
-{.qualified = "sheet.book.undo", .name = "undo", .why = "the last edit is taken back; what it changed is worked out like any other edit", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "sheet.book.undo", .name = "undo", .why = "the last edit is taken back; what it changed is worked out like any other edit", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 slg_program::sheet::book::undo(ctx);
 return rt::Data{rt::unit};
 }},
 // rule sheet.book.redo (sheet/book.slg:307)
-{.qualified = "sheet.book.redo", .name = "redo", .why = "the last edit that was taken back is done again", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "sheet.book.redo", .name = "redo", .why = "the last edit that was taken back is done again", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 slg_program::sheet::book::redo(ctx);
 return rt::Data{rt::unit};
 }},
 // rule sheet.command.run (sheet/command.slg:61)
-{.qualified = "sheet.command.run", .name = "run", .why = "a CSV file in, a word for each edit, a CSV file out: what the cells show, or with `typed` as the last word what was typed into them. A formula as a word asks what it is worth then and there, and when one is asked only the answers come out, a line each", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"pipe", "piped", {}}}, .params = {{"input", &type_text, false}, {"words", &type_list_text, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::sheet::command::run(ctx, rt::from<rt::Text>(args.at(0)), rt::from<rt::List<rt::Text>>(args.at(1)));
+{.qualified = "sheet.command.run", .name = "run", .why = "a CSV file in, a word for each edit, a CSV file out: what the cells show, or with `typed` as the last word what was typed into them. A formula as a word asks what it is worth then and there, and when one is asked only the answers come out, a line each", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"pipe", "piped", {}}}, .params = {{"input", &type_text, false}, {"words", &type_list_text, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::sheet::command::run(ctx, rt::from<rt::Text>(args.at(0).value()), rt::from<rt::List<rt::Text>>(args.at(1).value()));
 return rt::Data{rt::unit};
 }},
 },

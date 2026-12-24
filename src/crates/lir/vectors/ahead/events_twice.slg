@@ -1,0 +1,121 @@
+// The declarations of `events`, and laws that compare two traces of one world.
+// Written by `../write.py`. Every value here is what `../model.py` says, not what the toolchain does.
+
+state log: List[Text];
+
+event placed(n: Int, by: Int);
+
+event noted(n: Int);
+
+event asked(n: Int);
+
+rule place(n: 0..=9) -> Int = {
+  log.push("place {n}");
+  placed.emit(n, by: 7);
+  log.push("placed {n}");
+  return n + 1;
+}
+
+@on(placed)
+rule reserve(n: 0..=1000000000000000000) = {
+  log.push("reserve {n}");
+  noted.emit(n);
+}
+
+@on(placed)
+rule audit(by: 0..=1000000000000000000, n: 0..=1000000000000000000) = {
+  log.push("audit {n} by {by}");
+  if n == 3 {
+    fail Unlucky;
+  }
+}
+
+@on(noted)
+rule write(n: 0..=1000000000000000000) = {
+  log.push("write {n}");
+}
+
+rule ask(n: 0..=9) = {
+  asked.emit(n);
+  log.push("ask {n}");
+  asked.emit(n);
+}
+
+@on(asked)
+rule counted(n: 0..=1000000000000000000, more: 0..=1000000000000000000 = n + 5) = {
+  log.push("counted {n} {more}");
+}
+
+rule both(n: 0..=9) = {
+  placed.emit(n, by: 1);
+  placed.emit(n + 1, by: 2);
+  noted.emit(n);
+}
+
+rule refused(n: 0..=9) = {
+  log.push("never");
+  placed.emit(n, by: 1);
+  fail No;
+}
+
+rule handled(n: 0..=9) = {
+  let a = place_or_fail(n) else 0;
+  log.push("got {a}");
+  noted.emit(a);
+}
+
+rule place_or_fail(n: 0..=9) -> Int = {
+  let a = place(n);
+  if n < 5 {
+    fail Small;
+  }
+  return a;
+}
+
+law two_w1a(t: Trace[place], u: Trace[place]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_w2a(t: Trace[place], u: Trace[place]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_w3a(t: Trace[place], u: Trace[place]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_w4a(t: Trace[place], u: Trace[place]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_w5a(t: Trace[place], u: Trace[place]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_w6a(t: Trace[place], u: Trace[place]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_o1a(t: Trace[both | handled], u: Trace[both | handled]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_o2a(t: Trace[both | handled], u: Trace[both | handled]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_o3a(t: Trace[both | handled], u: Trace[both | handled]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_o4a(t: Trace[both | handled], u: Trace[both | handled]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_hearda(t: Trace[place | reserve | write], u: Trace[place | reserve | write]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_defaultsa(t: Trace[ask | counted], u: Trace[ask | counted]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;

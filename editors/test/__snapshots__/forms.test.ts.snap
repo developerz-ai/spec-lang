@@ -959,7 +959,7 @@ const day: Date = date"2026-11-24";
     2026-11-24  string.quoted.double.slg
     "  string.quoted.double.slg punctuation.definition.string.end.slg
     ;  punctuation.terminator.statement.slg
-const shape: Pattern = re"^a+\\d{2}$";
+const shape: Pattern = re"a+\\d{2}";
     const  storage.type.kind.slg
     shape  variable.other.constant.slg constant.other.slg
     :  punctuation.separator.type.slg
@@ -967,9 +967,9 @@ const shape: Pattern = re"^a+\\d{2}$";
     =  keyword.operator.assignment.slg
     re  string.regexp.slg storage.type.string.slg
     "  string.regexp.slg punctuation.definition.string.begin.slg
-    ^a+  string.regexp.slg
+    a+  string.regexp.slg
     \\d  string.regexp.slg constant.character.escape.slg
-    {2}$  string.regexp.slg
+    {2}  string.regexp.slg
     "  string.regexp.slg punctuation.definition.string.end.slg
     ;  punctuation.terminator.statement.slg
 const hook: Url = url"https://example.com/{id}";
@@ -2655,7 +2655,7 @@ const day: Date = date"2026-11-24";
     2026-11-24  string
     "  string
     ;  punctuation.delimiter
-const shape: Pattern = re"^a+\\d{2}$";
+const shape: Pattern = re"a+\\d{2}";
     const  keyword
     const  keyword
     shape  constant
@@ -2663,7 +2663,7 @@ const shape: Pattern = re"^a+\\d{2}$";
     Pattern  type
     =  operator
     re"  string.special
-    ^a+\\d{2}$  string
+    a+\\d{2}  string
     "  string
     ;  punctuation.delimiter
 const hook: Url = url"https://example.com/{id}";

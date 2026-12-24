@@ -2,6 +2,7 @@
 
 export * from "./ahead.ts";
 export * from "./array.ts";
+export * from "./atomic.ts";
 export * from "./attempt.ts";
 export * from "./bounds.ts";
 export * from "./bytes.ts";

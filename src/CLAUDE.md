@@ -53,6 +53,7 @@ bin/lark-diff <seed> <count>                      # parser against Lark on mutat
 | rule atomicity, claims | `crates/engine/src/interp/rule.rs`, `conform.rs`; a write to a place: `eval/place.rs` |
 | generation, traces, laws | `crates/testing/src/generate.rs`, `trace.rs`, `law/` |
 | what a check reads that it does not name (a new kind of declaration, a new thing laws draw) | `crates/testing/src/reads.rs`: what it leaves out is a stale pass |
+| which bodies `fill` can find | an operation: `crates/fill/src/ops.rs`; a constant: `literals.rs`; what is made of several terms: `split.rs`; what is offered and asked: `crates/verbs/src/fill/` |
 | which run decides when runs end differently | `crates/world/src/outcome.rs` |
 | a lint | `crates/check/src/lint.rs` |
 | a node, type or primitive of the LIR | `crates/lir/src/{node,ty,prim,program}.rs`; what a printer does not have yet: its `src/pending.rs`, forms in `crates/lir/src/pending.rs` |

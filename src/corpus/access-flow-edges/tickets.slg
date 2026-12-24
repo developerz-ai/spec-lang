@@ -17,6 +17,7 @@ fn works_on(by: Person, t: Ticket) -> Bool = match t.status {
   _ => false;
 }
 
+@why("a ticket is in the hands of one person, and only the boss shuts it")
 @edge(Open -> Doing, via: take)
 @edge(Doing -> Doing, via: hand_over, by: works_on)
 @edge(Doing -> Open, via: put_back, by: works_on)

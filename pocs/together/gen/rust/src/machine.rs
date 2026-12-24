@@ -66,7 +66,7 @@ pub enum Undo {
     PushSent,
     SetMine(Box<Opt<crate::together::desk::Desk>>),
     PushLog,
-    SetOutSent(Vec<String>),
+    PushOutSent,
 }
 
 impl Machine {
@@ -95,10 +95,10 @@ impl Machine {
         self.world.log.push(value);
         self.log.push(Undo::PushLog);
     }
-    /// `out.sent = value`
-    pub fn set_out_sent(&mut self, value: Vec<String>) {
-        let old = std::mem::replace(&mut self.handlers.out.sent, value);
-        self.log.push(Undo::SetOutSent(old));
+    /// `out.sent.push(value)`
+    pub fn push_out_sent(&mut self, value: String) {
+        self.handlers.out.sent.push(value);
+        self.log.push(Undo::PushOutSent);
     }
 }
 
@@ -163,8 +163,8 @@ impl Program for Machine {
             Undo::PushLog => {
                 self.world.log.pop();
             }
-            Undo::SetOutSent(old) => {
-                self.handlers.out.sent = old;
+            Undo::PushOutSent => {
+                self.handlers.out.sent.pop();
             }
         }
         Ok(())
@@ -262,6 +262,29 @@ impl Program for Machine {
             _ => Err(rt::stop("E-GEN", "no law draws a call of this rule")),
         }
     }
+    fn rule_of(event: &Event) -> usize {
+        match event {
+            Event::Typed { .. } => 0,
+            Event::Pointed { .. } => 1,
+            Event::TogetherPageUndo { .. } => 2,
+            Event::TogetherPageRedo { .. } => 3,
+            Event::Flip { .. } => 4,
+            Event::TogetherRoomEdit { .. } => 5,
+            Event::TogetherRoomUndo { .. } => 6,
+            Event::TogetherRoomRedo { .. } => 7,
+            Event::Bring { .. } => 8,
+            Event::BringAgain { .. } => 9,
+            Event::BringAll { .. } => 10,
+            Event::Open { .. } => 11,
+            Event::TogetherTerminalEdit { .. } => 12,
+            Event::TogetherTerminalUndo { .. } => 13,
+            Event::TogetherTerminalRedo { .. } => 14,
+            Event::Hear { .. } => 15,
+            Event::Say { .. } => 16,
+            Event::Show_ { .. } => 17,
+            Event::Play { .. } => 18,
+        }
+    }
     fn call(&mut self, event: &Event) -> R<Result<Out, Failure>> {
         Ok(
             match event {
@@ -339,9 +362,7 @@ impl Program for Machine {
 
 /// `out.line` of library `cli`: in checks, its pretend runs.
 pub fn out_line(m: &mut Machine, text: String) -> R<()> {
-    let mut sent = m.handlers.out.sent.clone();
-    sent.push(text.clone());
-    m.set_out_sent(sent);
+    m.push_out_sent(text.clone());
     Ok(())
 }
 

@@ -72,6 +72,8 @@ export interface RuleInfo<W = never> {
   readonly params: readonly ParamInfo<W>[];
   readonly result: Type;
   readonly triggers: readonly Note[];
+  /** The rule that this one calls for whoever its first argument is: in a trace a call of this is one of that. */
+  readonly onBehalf?: RuleInfo<W>;
   /** The rule's write set is empty: it reads the world and changes nothing in it. */
   readonly reads: boolean;
   /** Calls the rule; `undefined` in `args` takes the parameter's default. */

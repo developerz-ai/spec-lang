@@ -1,0 +1,95 @@
+// machine-measured pins: a layout some of whose parts say how large others are: `Array[T, n]` and `Bytes[n]` of a field
+// `n`, and `Rest`, what is left of `@size` or, without one, of the bytes. A record of it always comes to what it says, and
+// `decode` never reads past the end.
+
+use storage.layout;
+
+@size(32B)
+layout Page(
+  kind: u8 where self in [1, 2],
+  nslots: u8,
+  sum: u16 = 0,
+  slots: Array[u16, nslots],
+  heap: Rest,
+) {
+  law it_fits(p: Page) =
+    4 + p.nslots.int * 2 + p.heap.size == 32 and p.slots.size == p.nslots.int;
+
+  law comes_back(p: Page) =
+    Page.decode(p.encode()) == p;
+
+  law its_size(p: Page) =
+    p.encode().size == 32;
+}
+
+// A key and a value with their lengths before them, and what stands behind both.
+layout Cell(klen: u8, vlen: u16, key: Bytes[klen], value: Bytes[vlen], rest: Rest);
+
+// Numbers of bits beside a part that a field measures.
+layout Packet(version: Bits[4], words: Bits[4], size: u8, body: Bytes[size]);
+
+layout Path(count: u8 where self <= 4, steps: Array[Step, count]);
+
+layout Step(dx: i8, dy: i8);
+
+state page: Page = Page(1, nslots: 0, slots: [], heap: zeros(28));
+
+fn zeros(n: 0..=32) -> Bytes = {
+  var out = b"\x00";
+  while out.size < n { out = out + out; }
+  return out.take(n);
+}
+
+@guard(page.heap.size >= 2 else PageFull)
+rule grow(slot: u16) = {
+  let more = page.slots + [slot];
+  page = page.with(nslots: u8(more.size), slots: more, heap: page.heap.drop(2));
+}
+
+test a_page_in_its_bytes = {
+  let p = Page(2, nslots: 2, slots: [7, 0x0102], heap: zeros(24));
+  assert p.encode() == b"\x02\x02\x00\x00\x07\x00\x02\x01" + zeros(24);
+  assert Page.decode(p.encode()) == p;
+}
+
+test more_than_there_are = {
+  Page.decode(b"\x01\x0f\x00\x00" + zeros(28)) -> fail BadLayout;
+  Page.decode(b"\x01\x0e\x00\x00" + zeros(28)).heap -> b"";
+  Page.decode(b"\x03\x00\x00\x00" + zeros(28)) -> fail BadLayout;
+  Page.decode(zeros(31)) -> fail BadLayout;
+}
+
+test one_cell_behind_another = {
+  let a = Cell(1, vlen: 2, key: b"k", value: b"vw", rest: b"");
+  let both = a.encode() + Cell(0, vlen: 0, key: b"", value: b"", rest: b"").encode();
+  assert both == b"\x01\x02\x00kvw\x00\x00\x00";
+  assert Cell.decode(both) == a.with(rest: b"\x00\x00\x00");
+  Cell.decode(b"\x01\x02\x00kv") -> fail BadLayout;
+  Cell.decode(b"\x01\x02") -> fail BadLayout;
+}
+
+test as_long_as_it_says = {
+  assert Path.decode(b"\x02\x01\xff\x00\x02") == Path(2, steps: [Step(1, dy: -1), Step(0, dy: 2)]);
+  Path.decode(b"\x02\x01\xff\x00") -> fail BadLayout;
+  Path.decode(b"\x02\x01\xff\x00\x02\x00") -> fail BadLayout;
+  Path.decode(b"\x05\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00") -> fail BadLayout;
+}
+
+test a_page_grows_until_it_is_full = {
+  for n in 0..<14 { grow(u16(n)); }
+  assert page.slots.size == 14 and page.heap == b"";
+  grow(14) -> fail PageFull;
+}
+
+law a_cell_comes_back(c: Cell) =
+  Cell.decode(c.encode()) == c;
+
+law a_packet_comes_back(p: Packet) =
+  Packet.decode(p.encode()) == p;
+
+law a_path_comes_back(p: Path) =
+  Path.decode(p.encode()) == p;
+
+@why("the size of a page is a part of its type, so no run of rules leaves it")
+law a_page_stays_one(t: Trace[grow]) =
+  t.states.all(s => s.page.encode().size == 32);

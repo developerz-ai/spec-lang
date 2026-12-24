@@ -1,0 +1,170 @@
+# What an app does that takes and stores ids, tokens, decimals, money, words of a machine and texts of a size, in every
+# target the same (scripts/corpus/README.md: what an app does).
+bin bills
+store .bills.json
+app rust BillsRust
+app ts BillsBun
+app ruby BillsRuby
+app cpp BillsCpp
+
+# case: each has its type's name in the help
+$ ["--help"]
+> usage: bills <command> [args]
+> 
+> commands:
+>   add <id> <amount> <key> [--tax <share>] [--note <text[1..=5]>] [--tip <money[jpy]>]
+>   weigh <more> [--down <i8>] [--wide <u64>]
+>   list [--of <id[bill]>]...
+
+# case: an argument is a literal without its frame, and so is an amount in the file
+$ ["add","7","19.9EUR","a \"key\"","--tip","500JPY"]
+> Id(7): 19.90EUR at 0.19, -
+$ ["add","3","-20EUR","","--tax","0.5","--note","äöüß€"]
+> Id(3): -20.00EUR at 0.50, äöüß€
+$ ["add","0012","0.10EUR","k","--tax","0.19"]
+> Id(12): 0.10EUR at 0.19, -
+$ ["weigh","4294967295","--down","-128","--wide","9007199254740992"]
+> 6u32 -128i8 9007199254740992u64
+= {"version":1,"sum":6,"shift":-128,"widest":9007199254740992,"last":12,"bills":[{"id":3,"amount":"-20.00EUR","tax":"0.50","note":"äöüß€","key":"","tip":null},{"id":7,"amount":"19.90EUR","tax":"0.19","note":"-","key":"a \"key\"","tip":"500JPY"},{"id":12,"amount":"0.10EUR","tax":"0.19","note":"-","key":"k","tip":null}],"taken":[["0.19","20.00EUR"],["0.50","-20.00EUR"]],"amounts":["-20.00EUR","0.10EUR","19.90EUR"],"keys":["a \"key\"","","k"]}
+$ ["add","7","1EUR","k"]
+! error: Taken
+? 1
+$ ["list","--of","7","--of","3","--of","7"]
+> last Some(Id(12)), Map(0.19 -> 20.00EUR, 0.50 -> -20.00EUR), Set(-20.00EUR, 0.10EUR, 19.90EUR)
+> Id(3): -20.00EUR none äöüß€
+> Id(7): 19.90EUR Some(500JPY) -
+
+# case: what no number of a file can hold is not written
+$ ["weigh","1","--wide","9007199254740993"]
+! error: store .bills.json: full
+? 3
+= absent
+
+# case: an amount of money says its currency, and no digit has no place
+$ ["add","1","19.90","k"]
+! error: <amount>: not a Money[EUR]
+? 2
+$ ["add","1","19.90USD","k"]
+! error: <amount>: not a Money[EUR]
+? 2
+$ ["add","1","19.90 EUR","k"]
+! error: <amount>: not a Money[EUR]
+? 2
+$ ["add","1","19.901EUR","k"]
+! error: <amount>: not a Money[EUR]
+? 2
+$ ["add","1","19.EUR","k"]
+! error: <amount>: not a Money[EUR]
+? 2
+$ ["add","1",".5EUR","k"]
+! error: <amount>: not a Money[EUR]
+? 2
+$ ["add","1","+1EUR","k"]
+! error: <amount>: not a Money[EUR]
+? 2
+$ ["add","1","01EUR","k"]
+! error: <amount>: not a Money[EUR]
+? 2
+$ ["add","1","1e3EUR","k"]
+! error: <amount>: not a Money[EUR]
+? 2
+$ ["add","1","1_000EUR","k"]
+! error: <amount>: not a Money[EUR]
+? 2
+$ ["add","1","1eur","k"]
+! error: <amount>: not a Money[EUR]
+? 2
+$ ["add","1","1EUR","k","--tip","1.5JPY"]
+! error: --tip: not a Money[JPY]
+? 2
+$ ["add","1","1000000000000000000000000000000000000EUR","k"]
+! error: <amount>: not a Money[EUR]
+? 2
+$ ["add","1","-0EUR","k"]
+> Id(1): 0.00EUR at 0.19, -
+$ ["add","2","999999999999999999999999999999999999.99EUR","k","--tax","1"]
+> Id(2): 999999999999999999999999999999999999.99EUR at 1.00, -
+
+# case: a decimal has the digits of its type at most, and its claim holds
+$ ["add","1","1EUR","k","--tax","0.195"]
+! error: --tax: not a Share
+? 2
+$ ["add","1","1EUR","k","--tax","1.01"]
+! error: --tax: not a Share
+? 2
+$ ["add","1","1EUR","k","--tax","-0.01"]
+! error: --tax: not a Share
+? 2
+$ ["add","1","1EUR","k","--tax","19%"]
+! error: --tax: not a Share
+? 2
+$ ["add","1","1EUR","k","--tax",""]
+! error: --tax: not a Share
+? 2
+$ ["add","1","1EUR","k","--tax","0"]
+> Id(1): 1.00EUR at 0.00, -
+
+# case: a word has its width, an id is a number, a text has its size
+$ ["weigh","4294967296"]
+! error: <more>: not a u32
+? 2
+$ ["weigh","-1"]
+! error: <more>: not a u32
+? 2
+$ ["weigh","1u32"]
+! error: <more>: not a u32
+? 2
+$ ["weigh","1","--down","128"]
+! error: --down: not a i8
+? 2
+$ ["add","x","1EUR","k"]
+! error: <id>: not a Id[Bill]
+? 2
+$ ["add","Id(1)","1EUR","k"]
+! error: <id>: not a Id[Bill]
+? 2
+$ ["add","1","1EUR","k","--note",""]
+! error: --note: not a Text[1..=5]
+? 2
+$ ["add","1","1EUR","k","--note","äöüß€!"]
+! error: --note: not a Text[1..=5]
+? 2
+= absent
+
+# case: a file is read as strictly as an argument is
+< {"version":1,"sum":4294967296,"shift":0,"widest":0,"last":null,"bills":[],"taken":[],"amounts":[],"keys":[]}
+$ ["list"]
+! error: store .bills.json: unreadable
+? 3
+< {"version":1,"sum":7,"shift":0,"widest":0,"last":"1","bills":[],"taken":[],"amounts":[],"keys":[]}
+$ ["list"]
+! error: store .bills.json: unreadable
+? 3
+< {"version":1,"sum":7,"shift":0,"widest":0,"last":null,"bills":[],"taken":[],"amounts":[19.90],"keys":[]}
+$ ["list"]
+! error: store .bills.json: unreadable
+? 3
+< {"version":1,"sum":7,"shift":0,"widest":0,"last":null,"bills":[],"taken":[],"amounts":["19.90USD"],"keys":[]}
+$ ["list"]
+! error: store .bills.json: unreadable
+? 3
+< {"version":1,"sum":7,"shift":0,"widest":0,"last":null,"bills":[],"taken":[],"amounts":["19.90EUR","19.9EUR"],"keys":[]}
+$ ["list"]
+! error: store .bills.json: unreadable
+? 3
+< {"version":1,"sum":7,"shift":0,"widest":0,"last":null,"bills":[],"taken":[["1.01","1EUR"]],"amounts":[],"keys":[]}
+$ ["list"]
+! error: store .bills.json: unreadable
+? 3
+< {"version":1,"sum":7,"shift":0,"widest":0,"last":null,"bills":[{"id":1,"amount":"1EUR","tax":"0","note":"123456","key":"k","tip":null}],"taken":[],"amounts":[],"keys":[]}
+$ ["list"]
+! error: store .bills.json: unreadable
+? 3
+< {"version":1,"sum":7,"shift":0,"widest":0,"last":null,"bills":[{"id":1,"amount":"1EUR","tax":"0","note":"1","key":7,"tip":null}],"taken":[],"amounts":[],"keys":[]}
+$ ["list"]
+! error: store .bills.json: unreadable
+? 3
+< {"version":1,"sum":7,"shift":0,"widest":0,"last":2,"bills":[{"id":2,"amount":"1EUR","tax":"0","note":"1","key":"","tip":"3JPY"}],"taken":[["0.1","2.5EUR"]],"amounts":["3EUR","-1EUR"],"keys":[]}
+$ ["list","--of","2"]
+> last Some(Id(2)), Map(0.10 -> 2.50EUR), Set(-1.00EUR, 3.00EUR)
+> Id(2): 1.00EUR Some(3JPY) 1

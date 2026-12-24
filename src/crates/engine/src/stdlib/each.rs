@@ -14,12 +14,13 @@ use spec_lang_diag::Diag;
 use spec_lang_ir::visit::{walk_block, walk_expr, walk_stmts_in_block, walk_stmts_in_expr};
 use spec_lang_ir::{Arg, Expr, ExprKind, LambdaBody, LambdaId, PlaceRoot, Program, Stmt, StmtKind};
 use spec_lang_syntax::Span;
+use spec_lang_world::room;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
 /// What becomes of what the function gives.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Way {
+pub(crate) enum Way {
     Filter,
     Map,
     FlatMap,
@@ -34,7 +35,7 @@ pub(super) enum Way {
 }
 
 impl Way {
-    pub(super) fn of(method: &str) -> Option<Way> {
+    pub(crate) fn of(method: &str) -> Option<Way> {
         Some(match method {
             "filter" => Way::Filter,
             "map" => Way::Map,
@@ -81,7 +82,7 @@ impl<'p> Interp<'p> {
             }
             Value::Range(_) => self.in_place(env, id, value.span, |it, f| {
                 let items = it.items(of.clone(), call.span)?;
-                it.of_each(Seq::Range, items.into_iter(), way, call, f)
+                it.of_each(Seq::Range, items, way, call, f)
             }),
             _ => return None,
         };
@@ -124,7 +125,7 @@ impl<'p> Interp<'p> {
     }
 
     /// What `way` makes of `items`, `f` being asked of each. `call` is where that is written.
-    pub(super) fn of_each(
+    pub(crate) fn of_each(
         &mut self,
         kind: Seq,
         items: impl ExactSizeIterator<Item = Value>,
@@ -155,7 +156,10 @@ impl<'p> Interp<'p> {
                 let mut out = Vec::new();
                 for x in items {
                     match f(self, x)? {
-                        Value::List(ys) => out.extend(ys.iter().cloned()),
+                        Value::List(ys) => {
+                            room::cost(out.len() + ys.len(), false).map_err(|why| runtime(span, why))?;
+                            out.extend(ys.iter().cloned());
+                        }
                         other => {
                             return Err(Diag::error(
                                 "E-TYPE-MISMATCH",
@@ -215,7 +219,7 @@ impl<'p> Interp<'p> {
 }
 
 /// Whether running `body` can change a local. A function that was made changes a copy of what it saw, each call its own.
-fn writes_locals(p: &Program, body: &LambdaBody) -> bool {
+pub(crate) fn writes_locals(p: &Program, body: &LambdaBody) -> bool {
     let is_local = |root: &PlaceRoot| matches!(root, PlaceRoot::Local { .. });
     let mut found = false;
     let mut stmt = |s: &Stmt| {

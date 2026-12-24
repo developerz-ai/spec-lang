@@ -1,0 +1,14 @@
+type Note(owner: Int, text: Text = "");
+
+@access(owner -> all)
+state notes: Map[Int, Note];
+state counted: Int = 0;
+
+@access(true)
+fn count(by: Int) -> Int = notes.size;
+fn doubled(by: Int) -> Int = count(by) + count(by);
+
+rule keep(n: Int) = { counted = n; }
+
+@access(true)
+task tally(by: Int) = { keep(doubled(by)); } //~ E-ACCESS-ORPHAN

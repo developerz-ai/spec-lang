@@ -128,7 +128,7 @@ rows += [
     ("f3 * 1s + f3", "", "E-UNIT-MISMATCH"),
     ("7.sqrt()", "", "E-TYPE-MISMATCH"),
     ("2.5e0", "Float", "2.5"),
-    ("1e400", "Float", "E-UNSUPPORTED"),
+    ("1e400", "Float", "E-CLAIM"),
 ]
 for expression, place, wanted in rows:
     print(f"{expression}\t{place}\t{wanted}")

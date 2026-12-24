@@ -31,8 +31,8 @@ pub fn right(r: &crate::chess::position::Right) -> R<crate::chess::position::Rig
 /// Fn `chess.tests.mirror.move`, `chess/tests/mirror.slg:20`.
 pub fn r#move(m_: &crate::chess::moves::Move) -> R<crate::chess::moves::Move> {
     crate::chess::moves::Move::new(
-        square(m_.from)?,
-        square(m_.to)?,
+        square(Int::from(m_.from))?,
+        square(Int::from(m_.to))?,
         Some(m_.promotion.clone()),
     )
 }

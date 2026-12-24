@@ -1,0 +1,35 @@
+// The show begins when every seat is sold. No trace sells forty, and no drawn world has them all: the law is asked
+// nothing about `begin`, until it starts where a test ends that has sold them.
+type SeatNo = 1..=40;
+state sold: Map[SeatNo, Text];
+state shows: Int = 0;
+
+@guard(not (n in sold) else Taken)
+rule sell(n: SeatNo, to: Text) = {
+  sold[n] = to;
+}
+
+@guard(sold.size == 40 else NotFull)
+rule begin() = {
+  shows = shows + 1;
+  sold = Map();
+}
+
+law no_show_is_taken_back(t: Trace[sell | begin]) = //~ E-VACUOUS
+  t.steps.all(s => s.after.shows >= s.before.shows);
+
+// This one is wrong, and green for as long as `begin` is refused.
+law nobody_ever_begins(t: Trace[sell | begin]) = //~ E-VACUOUS
+  t.states.all(w => w.shows == 0);
+
+test one_seat = {
+  sell(1, to: "ana");
+  begin() -> fail NotFull;
+}
+
+test full_house = {
+  for n in 1..=40 {
+    sell(n, to: "guest {n}");
+  }
+  assert sold.size == 40;
+}

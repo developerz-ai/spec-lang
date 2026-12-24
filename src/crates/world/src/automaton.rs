@@ -46,13 +46,11 @@ pub struct PatternError {
     pub instead: Option<(Range<usize>, String)>,
     /// What it takes to say the same.
     pub note: Option<&'static str>,
-    /// Whether it is a set of texts like others, and only this toolchain does not know which.
-    pub unknown: bool,
 }
 
 impl PatternError {
     fn new(at: Range<usize>, what: impl Into<String>) -> PatternError {
-        PatternError { at, what: what.into(), instead: None, note: None, unknown: false }
+        PatternError { at, what: what.into(), instead: None, note: None }
     }
 
     fn instead(self, by: impl Into<String>) -> PatternError {

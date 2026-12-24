@@ -1,0 +1,178 @@
+// The declarations of `called`, and laws that compare two traces of one world.
+// Written by `../write.py`. Every value here is what `../model.py` says, not what the toolchain does.
+
+state log: List[Text];
+
+rule tell() = {
+  log.push("now {now().div(1ns, floor)}");
+}
+
+rule mark(n: 0..=9) = {
+  log.push("mark {n} {now().div(1ns, floor)}");
+}
+
+rule until(n: 0..=9) = {
+  if log.size < n {
+    fail Early;
+  }
+  log.push("enough {n}");
+}
+
+rule give_up(n: 0..=9) = {
+  log.push("give up {n} {now().div(1ns, floor)}");
+}
+
+rule got(a: 0..=1000000000000000000, b: 0..=1000000000000000000) = {
+  log.push("got {a} {b} {now().div(1ns, floor)}");
+}
+
+@on(every(3000000000ns))
+rule beat() = {
+  log.push("beat {now().div(1ns, floor)}");
+}
+
+@assume("every try leaves its lines")
+@idempotent(n)
+@retry(3, backoff: 1000000000ns, exhausted: give_up)
+task keyed(n: 0..=9) -> Int = {
+  mark(n);
+  until(n);
+  return n + 10;
+}
+
+@assume("every try leaves its lines")
+@retry(2)
+task twice(n: 0..=9) = {
+  mark(n);
+  until(n);
+}
+
+task steps(n: 0..=9) -> Int = {
+  mark(n);
+  mark(n);
+  return n;
+}
+
+task one_call(n: 0..=9) = {
+  let a = keyed(n);
+  got(a, b: n);
+}
+
+task caught(n: 0..=9) = {
+  let a = keyed(n) else 0;
+  got(a, b: 1);
+}
+
+task through(n: 0..=9) = {
+  one_call(n);
+  mark(n);
+}
+
+task asks_twice(n: 0..=9) = {
+  let a = keyed(n);
+  let b = keyed(n);
+  got(a, b: b);
+}
+
+task no_key(n: 0..=9) = {
+  twice(n);
+  twice(n);
+}
+
+task both(n: 0..=9) = {
+  let all_a_b = all(a: keyed(n), b: keyed(4));
+  got(all_a_b.a, b: all_a_b.b);
+}
+
+task mixed(n: 0..=9) = {
+  let all_a_b = all(a: keyed(n), b: steps(5));
+  got(all_a_b.a, b: all_a_b.b);
+}
+
+task raced(n: 0..=9) = {
+  let a = race(keyed(n), timeout(1500000000ns)) else 7;
+  got(a, b: 2);
+}
+
+task either(n: 0..=9) = {
+  let a = race(keyed(n), steps(5));
+  got(a, b: 3);
+}
+
+@assume("every try leaves its lines")
+@retry(2, backoff: 1000000000ns)
+task again(n: 0..=9) = {
+  let a = keyed(n);
+  got(a, b: 4);
+  fail Late;
+}
+
+@within(500000000ns, over: refuse)
+task brief(n: 0..=9) -> Int = {
+  let a = keyed(n);
+  mark(n);
+  return a;
+}
+
+task patient(n: 0..=9) = {
+  let a = brief(n) else 0;
+  got(a, b: 5);
+}
+
+@idempotent(n)
+task there(n: 0..=9) = {
+  back(n + 1);
+}
+
+@idempotent(n)
+task back(n: 0..=9) = {
+  there(n + (-1));
+}
+
+law two_w1a(t: Trace[one_call | both | mixed], u: Trace[one_call | both | mixed]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_w2a(t: Trace[one_call | both | mixed], u: Trace[one_call | both | mixed]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_w3a(t: Trace[one_call | both | mixed], u: Trace[one_call | both | mixed]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_w4a(t: Trace[one_call | both | mixed], u: Trace[one_call | both | mixed]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_c1a(t: Trace[one_call | raced | either | crash], u: Trace[one_call | raced | either | crash]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_c2a(t: Trace[one_call | raced | either | crash], u: Trace[one_call | raced | either | crash]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_c3a(t: Trace[one_call | raced | either | crash], u: Trace[one_call | raced | either | crash]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_c4a(t: Trace[one_call | raced | either | crash], u: Trace[one_call | raced | either | crash]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_b1a(t: Trace[patient | again | keyed], u: Trace[patient | again | keyed]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_b2a(t: Trace[patient | again | keyed], u: Trace[patient | again | keyed]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_n1a(t: Trace[no_key | crash], u: Trace[no_key | crash]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_n2a(t: Trace[no_key | crash], u: Trace[no_key | crash]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;

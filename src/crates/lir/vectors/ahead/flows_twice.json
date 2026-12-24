@@ -1,0 +1,35 @@
+{
+ "name": "flows_twice",
+ "about": "The declarations of `flows`, and laws that compare two traces of one world.",
+ "flow": [
+  {"from": "A", "to": "B", "via": "open"},
+  {"from": "A", "to": "B", "via": "twice"},
+  {"from": "B", "to": "B", "via": "again"},
+  {"from": "B", "to": "C", "after": 172800000000000},
+  {"from": "A", "to": "C", "after": 604800000000000},
+  {"from": "A", "to": "C", "via": "close"},
+  {"from": "B", "to": "A", "via": "whole"}
+ ],
+ "decls": [
+  {"kind": "rule", "name": "tell", "params": [], "body": [["log", "now {now}"]]},
+  {"kind": "rule", "name": "put", "params": [["n", [0, 3]]], "body": [["put", "n", "A"], ["log", "put {n}"]]},
+  {"kind": "rule", "name": "whole", "params": [["n", [0, 3]]], "body": [["put", "n", "A"], ["log", "whole {n}"]]},
+  {"kind": "rule", "name": "appear", "params": [["n", [0, 3]]], "body": [["put", "n", "C"], ["log", "appear {n}"]]},
+  {"kind": "rule", "name": "open", "params": [["n", [0, 3]]], "body": [["log", "open {n}"], ["move", "n", "B"]]},
+  {"kind": "rule", "name": "again", "params": [["n", [0, 3]]], "body": [["move", "n", "B"], ["log", "again {n}"]]},
+  {"kind": "rule", "name": "close", "params": [["n", [0, 3]]], "body": [["move", "n", "C"], ["log", "close {n}"]]},
+  {"kind": "rule", "name": "remove", "params": [["n", [0, 3]]], "body": [["drop", "n"], ["log", "remove {n}"]]},
+  {"kind": "rule", "name": "twice", "params": [["n", [0, 3]]], "body": [["move", "n", "B"], ["move", "n", "B"]]},
+  {"kind": "rule", "name": "outer", "params": [["n", [0, 3]]], "body": [["do", ["call", "open", ["n"]]], ["log", "outer {n}"]]},
+  {"kind": "rule", "name": "daily", "params": [], "body": [["log", "daily {now}"]], "on": [["every", 172800000000000]]}
+ ],
+ "durations": [0, 1, 172800000000000, 604800000000000],
+ "laws": [
+  {"name": "two_w1a", "trace": ["put", "open", "again", "whole", "remove"], "says": "counts", "beside": true, "timed": true, "starts": ["tell", "put", "whole", "appear", "open", "again", "close", "remove", "twice", "outer"], "mentions": [0, 1, 3]},
+  {"name": "two_w2a", "trace": ["put", "open", "again", "whole", "remove"], "says": "counts", "beside": true, "timed": true, "starts": ["tell", "put", "whole", "appear", "open", "again", "close", "remove", "twice", "outer"], "mentions": [0, 1, 3]},
+  {"name": "two_w3a", "trace": ["put", "open", "again", "whole", "remove"], "says": "counts", "beside": true, "timed": true, "starts": ["tell", "put", "whole", "appear", "open", "again", "close", "remove", "twice", "outer"], "mentions": [0, 1, 3]},
+  {"name": "two_w4a", "trace": ["put", "open", "again", "whole", "remove"], "says": "counts", "beside": true, "timed": true, "starts": ["tell", "put", "whole", "appear", "open", "again", "close", "remove", "twice", "outer"], "mentions": [0, 1, 3]},
+  {"name": "two_the_first_rows_are_placeda", "trace": ["tell"], "says": "counts", "beside": true, "timed": true, "starts": ["tell", "put", "whole", "appear", "again", "close", "remove", "twice", "outer"], "mentions": [0, 1, 3]}
+ ],
+ "tests": []
+}

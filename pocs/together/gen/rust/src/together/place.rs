@@ -10,14 +10,12 @@ pub fn index(
     key: &crate::together::model::Key,
 ) -> R<Int> {
     Ok(
-        match rt::handled(
-            rt::list::position(
-                line,
-                |it: &crate::together::model::Cell| -> R<bool> { Ok(it.key == *key) },
-            ),
+        match rt::list::position(
+            line,
+            |it: &crate::together::model::Cell| -> R<bool> { Ok(it.key == *key) },
         )? {
-            Some(Opt::Some(x)) => x,
-            _ => return Err(rt::fail("NotThere", vec![])),
+            Opt::Some(x) => x,
+            Opt::None => return Err(rt::fail("NotThere", vec![])),
         },
     )
 }

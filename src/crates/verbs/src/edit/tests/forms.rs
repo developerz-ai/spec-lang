@@ -483,6 +483,22 @@ shop/math.slg
     assert!(got.contains("\n+use shop.math.size;\n"), "{got}");
 }
 
+#[test]
+fn a_type_takes_its_members_along() {
+    let text = "\
+pub type Pack(n: Int) {
+  pub fn twice(p: Pack) -> Int = p.n * 2;
+  pub fn four(p: Pack) -> Int = p.twice() * 2;
+}
+
+pub fn eight(p: Pack) -> Int = p.four() * 2;
+";
+    let project = project_of("members", &[("packs", text)]);
+    let got = change(&project, r#"{"edits":[{"op":"move","target":"Pack","to":"shop.math"}]}"#).unwrap();
+    assert!(got.starts_with("shop/math.slg\n+pub type Pack(n: Int) {\n"), "{got}");
+    assert!(got.contains("\n+use shop.math.Pack;\n"), "{got}");
+}
+
 /// Which pretend answers hangs on what stands beside its handler, so a move that would change it is none.
 #[test]
 fn a_handler_and_the_pretend_that_answers_for_it_go_together() {

@@ -208,7 +208,10 @@ pub fn of_items(op: Prim, args: Vec<Known>) -> Known {
         | Prim::MapRemove
         // A range is known by what is in it, and so is its list.
         | Prim::RangeList
-        | Prim::ArrayList => first,
+        | Prim::ArrayList
+        | Prim::AtomicNew
+        | Prim::AtomicValue
+        | Prim::AtomicLoad => first,
         Prim::ListConcat | Prim::SetUnion => first.or(second),
         Prim::ListPush | Prim::SetInsert => Known::items(first.item().or(second)),
         Prim::ListMap => Known::items(second),

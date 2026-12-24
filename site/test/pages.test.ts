@@ -8,7 +8,7 @@ import { codesOf, linked } from "../scripts/errors.ts";
 import { install } from "../scripts/front.ts";
 import { textOf } from "../scripts/html.ts";
 import { lesson, lessons } from "../scripts/lessons.ts";
-import { type Around, render, target } from "../scripts/markdown.ts";
+import { type Around, type Known, render, target } from "../scripts/markdown.ts";
 import { printed, written } from "../scripts/printed.ts";
 
 const none: Around = { pages: new Set(), programs: new Map() };
@@ -92,6 +92,34 @@ describe("a page from Markdown", () => {
     expect(textOf(html)).toContain("<!-- kept -->");
     expect(textOf(html)).toContain("After <!--.");
     expect(JSON.stringify(sections)).not.toMatch(/F-LAW|Hidden/);
+  });
+
+  describe("says under a program what became of it", () => {
+    const under = (known: Known) => {
+      const programs = new Map([["let a = 1;", known]]);
+      return render("docs/x.md", "# T\n\n```slg\nlet a = 1;\n```\n", { ...none, programs }).html.split("<figcaption>")[1] ?? "";
+    };
+
+    test("that runs, and that more of it is in the playground when lines are left out", () => {
+      const verdict = { is: "runs", checks: 2 } as const;
+      const whole = under({ verdict, isCut: false, fragment: "#p1=a" });
+      expect(textOf(whole)).toStartWith("✓ Runs. Its 2 checks pass. Open it in the playground");
+      expect(whole).toContain('href="../play/#p1=a"');
+      expect(textOf(under({ verdict, isCut: true, fragment: "#p1=a" }))).toStartWith(
+        "✓ Runs, with lines around it that are not shown here.",
+      );
+    });
+
+    test("that is there to show a mistake, with a link to what it is", () => {
+      const html = under({
+        verdict: { is: "wrong", code: "E-OPEN", why: "`/` on Int: say how to round" },
+        isCut: false,
+        fragment: "#p1=a",
+      });
+      expect(textOf(html)).toStartWith("✗ Here to show a mistake, E-OPEN: / on Int: say how to round.");
+      expect(html).toContain("<code>/</code> on Int");
+      expect(html).toContain('href="../errors/E-OPEN"');
+    });
   });
 
   test("is searched by its sections", () => {

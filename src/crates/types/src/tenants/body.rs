@@ -48,6 +48,8 @@ pub(super) struct Walk<'a, 'p> {
     pub(super) kinds: BTreeMap<Moment, Cow<'p, Ty>>,
     /// The names of the `Map`s: a key that is not there is no mistake in a write.
     pub(super) maps: BTreeSet<&'p str>,
+    /// The names of ids that were made here: no state has a row under one but for what was written since.
+    pub(super) unused: BTreeSet<Moment>,
     /// Whether it comes to `@access` later: that is no way to keep a caller from what is read before.
     pub(super) is_unasked: bool,
     /// The writes that stop the run unless its `@uses` names the entry.

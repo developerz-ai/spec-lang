@@ -167,12 +167,14 @@ pub fn power(
         );
     }
     if b.top >= 0 {
-        return exact(&crate::sheet::number::raise(a, b.top)?);
+        return exact(&crate::sheet::number::raise(a, Int::from(b.top))?);
     }
     let tmp1 = crate::sheet::number::divide(crate::sheet::number::one()?, a)?;
     Ok(
         match &tmp1 {
-            Opt::Some(turned) => exact(&crate::sheet::number::raise(turned, -b.top)?)?,
+            Opt::Some(turned) => {
+                exact(&crate::sheet::number::raise(turned, -Int::from(b.top))?)?
+            }
             Opt::None => bad(&crate::sheet::formula::Code::NoNumber)?,
         },
     )
@@ -363,7 +365,7 @@ pub fn seen(
 ) -> R<Vec<crate::sheet::value::Value>> {
     rt::list::filter(
         &rt::list::map(
-            &rt::list::filter(
+            &rt::list::those(
                 &sight.keys().cloned().collect::<Vec<_>>(),
                 |it: &crate::sheet::cell::Cell| -> R<bool> {
                     crate::sheet::cell::holds(b, it)
@@ -520,8 +522,8 @@ pub fn rounded(
         {
             'b1: {
                 let size: Int = crate::sheet::number::quotient(
-                    rt::int::abs(y.top)?,
-                    y.under,
+                    rt::int::abs(Int::from(y.top))?,
+                    Int::from(y.under),
                 )?;
                 if size > 18 {
                     break 'b1 bad(&crate::sheet::formula::Code::NoNumber)?;
@@ -686,13 +688,9 @@ pub fn answer(
             }
             crate::sheet::formula::Expr::Fault { code, .. } => bad(code)?,
             crate::sheet::formula::Expr::At { cell: r, .. } => {
-                match rt::handled(
-                    rt::catch(|| Ok(
-                        rt::list::map_get(sight, &crate::sheet::formula::cell_of(r)?),
-                    )),
-                )? {
-                    Some(Opt::Some(x)) => x,
-                    _ => crate::sheet::value::Value::Empty,
+                match rt::list::map_get(sight, &crate::sheet::formula::cell_of(r)?) {
+                    Opt::Some(x) => x,
+                    Opt::None => crate::sheet::value::Value::Empty,
                 }
             }
             crate::sheet::formula::Expr::Many { .. } => {

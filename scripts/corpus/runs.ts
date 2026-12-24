@@ -6,7 +6,17 @@ import { join } from "node:path";
 import type { Ran } from "./process.ts";
 
 /** One call of the executable, and what a user sees of it. */
-export type Call = { kind: "call"; args: string[]; out: string; err: string; code: number; stops?: string };
+export type Call = {
+  kind: "call";
+  args: string[];
+  out: string;
+  err: string;
+  log: string;
+  code: number;
+  stops?: string;
+  /** It is killed as soon as this file of its directory has a line that begins so. */
+  dies?: { file: string; line: string };
+};
 /** `seed` writes the store, `store` says what it holds; `null` is no file. */
 export type Step =
   | Call
@@ -26,6 +36,9 @@ export type Runs = {
   refused: Map<string, string>;
   cases: Case[];
 };
+
+/** What a shell says of a command that was killed. */
+const KILLED = 137;
 
 /** The text of a line: as it stands, or a JSON string literal after `j`. */
 function textOf(sigil: string, rest: string): string {
@@ -52,9 +65,9 @@ export function parseRuns(text: string, targets: string[]): Runs {
     } else throw new Error("not `bin <name>`, `store <path>` or `app <target> <App> [<code>]`, each once");
   };
   const step = (steps: Step[], line: string): void => {
-    const [, sigil = "", rest = ""] = /^([$><=!?&@~]j?)(?: (.*))?$/.exec(line) ?? [];
+    const [, sigil = "", rest = ""] = /^([$><=!?&@~+^]j?)(?: (.*))?$/.exec(line) ?? [];
     if (sigil === "$") {
-      call = { kind: "call", args: argsOf(rest), out: "", err: "", code: 0 };
+      call = { kind: "call", args: argsOf(rest), out: "", err: "", log: "", code: 0 };
       steps.push(call);
     } else if (sigil[0] === "<") steps.push({ kind: "seed", text: `${textOf(sigil, rest)}\n` });
     else if (sigil[0] === "=") steps.push({ kind: "store", text: rest === "absent" ? null : `${textOf(sigil, rest)}\n` });
@@ -66,9 +79,13 @@ export function parseRuns(text: string, targets: string[]): Runs {
     else if (call === undefined || steps.at(-1) !== call) throw new Error("no step, and no call before it to say more of");
     else if (sigil[0] === ">") call.out += `${textOf(sigil, rest)}\n`;
     else if (sigil[0] === "!") call.err += `${textOf(sigil, rest)}\n`;
+    else if (sigil === "+") call.log += `${rest}\n`;
     else if (sigil === "?" && /^\d+$/.test(rest)) call.code = Number(rest);
     else if (sigil === "~" && /^[A-Z]-[A-Z-]+$/.test(rest)) call.stops = rest;
-    else throw new Error("not a step");
+    else if (sigil === "^" && / ./.test(rest)) {
+      call.dies = { file: rest.slice(0, rest.indexOf(" ")), line: rest.slice(rest.indexOf(" ") + 1) };
+      call.code = KILLED;
+    } else throw new Error("not a step");
   };
   for (const [i, line] of text.split("\n").entries()) {
     try {
@@ -91,8 +108,8 @@ export function parseRuns(text: string, targets: string[]): Runs {
 /** The variable by which an app is told something: `BOOK_SHELF_STORE`. */
 export const variableOf = (bin: string, name: string): string => `${bin.toUpperCase().replaceAll("-", "_")}_${name}`;
 
-/** Runs the executable with these arguments in a directory, with these variables. */
-export type Shell = (args: string[], cwd: string, env: Record<string, string>) => Promise<Ran>;
+/** Runs the executable with these arguments in a directory, with these variables, and kills it once it is to die. */
+export type Shell = (args: string[], cwd: string, env: Record<string, string>, dies?: () => boolean) => Promise<Ran>;
 
 const quoted = (text: string | null): string => (text === null ? "no file" : JSON.stringify(text));
 
@@ -102,6 +119,10 @@ async function play(c: Case, { bin, store }: Runs, shell: Shell): Promise<string
   const path = join(dir, store);
   const clock = join(dir, ".clock");
   const env: Record<string, string> = {};
+  const logged = (): string => {
+    const log = join(dir, env[variableOf(bin, "LOG")] ?? "");
+    return log !== dir && existsSync(log) ? readFileSync(log, "utf8") : "";
+  };
   try {
     for (const s of c.steps) {
       if (s.kind === "seed") {
@@ -115,13 +136,19 @@ async function play(c: Case, { bin, store }: Runs, shell: Shell): Promise<string
         writeFileSync(clock, s.ms);
         env[variableOf(bin, "CLOCK")] = clock;
       } else {
-        const ran = await shell(s.args, dir, env);
+        const before = logged();
+        const { dies } = s;
+        const has = ({ file, line }: NonNullable<typeof dies>): boolean =>
+          existsSync(join(dir, file)) && `\n${readFileSync(join(dir, file), "utf8")}`.includes(`\n${line}`);
+        const ran = await shell(s.args, dir, env, dies && (() => has(dies)));
         const call = JSON.stringify(s.args);
         if (ran.out !== s.out) return `${call} prints ${quoted(ran.out)}, not ${quoted(s.out)}`;
         // What it says of a stop is each language's own, but for the code.
         if (s.stops !== undefined && new RegExp(`^error: ${s.stops}: .+\n$`).test(ran.err)) ran.err = s.err;
         if (ran.err !== s.err) return `${call} says ${quoted(ran.err)} on standard error, not ${quoted(s.err)}`;
         if (ran.code !== s.code) return `${call} ends with ${ran.code}, not ${s.code}`;
+        const log = logged();
+        if (log !== before + s.log) return `the log is ${quoted(log)}, not ${quoted(before + s.log)}`;
       }
     }
     return undefined;
@@ -132,10 +159,7 @@ async function play(c: Case, { bin, store }: Runs, shell: Shell): Promise<string
 
 /** Every case in which the app does something else, a line each. */
 export async function playAll(runs: Runs, shell: Shell): Promise<string[]> {
-  const said: string[] = [];
-  for (const c of runs.cases) {
-    const wrong = await play(c, runs, shell);
-    if (wrong !== undefined) said.push(`runs.txt, ${c.name}: ${wrong}`);
-  }
-  return said;
+  // At once: each has a directory of its own, and most of one that calls the outside is waiting.
+  const played = runs.cases.map(async (c) => ({ name: c.name, wrong: await play(c, runs, shell) }));
+  return (await Promise.all(played)).flatMap(({ name, wrong }) => (wrong === undefined ? [] : [`runs.txt, ${name}: ${wrong}`]));
 }

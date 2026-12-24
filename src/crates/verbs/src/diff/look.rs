@@ -253,7 +253,7 @@ fn beside(duo: &Duo<'_>, side: Which, ground: &Ground, rng: &mut Rng) -> Result<
             };
         } else if let Some(slot) = made.world.states.get_mut(at - params.len()) {
             let other = rng.pick(all).and_then(|other| other.world.states.get(at - params.len()));
-            let smaller = less(slot);
+            let smaller = less(&duo.samplers[side.i()], slot);
             *slot = match (rng.pick(&smaller), other) {
                 (Some(v), _) if rng.chance(1, 2) => v.clone(),
                 (_, Some(v)) => v.clone(),

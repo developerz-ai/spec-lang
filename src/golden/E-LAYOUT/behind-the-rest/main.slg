@@ -1,0 +1,4 @@
+use storage.layout;
+
+@size(8B)
+layout Row(id: u32, body: Rest, end: u8); //~ E-LAYOUT

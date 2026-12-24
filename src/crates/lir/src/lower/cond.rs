@@ -6,6 +6,7 @@
 use super::{Code, R, id32};
 use crate::node::*;
 use crate::ty::LTy;
+use crate::walk;
 use spec_lang_ir as ir;
 use spec_lang_ir::{BinOp, Callee, ExprKind as K};
 use spec_lang_syntax::Span;
@@ -59,7 +60,7 @@ impl<'l, 'p> Code<'l, 'p> {
             K::Is { value, pattern, .. } if binds(c) => {
                 let (scrutinee, pat, value) = self.matched(value, pattern, c.span, then)?;
                 let mut arms = vec![Arm { pat, value }];
-                if !matches_all(&arms[0].pat) {
+                if !arms[0].pat.takes_all() {
                     arms.push(Arm { pat: Pat::default(), value: els.clone() });
                 }
                 ExprKind::Match { scrutinee: Box::new(scrutinee), arms }
@@ -139,6 +140,7 @@ impl<'l, 'p> Code<'l, 'p> {
                     ir::Body::Define(_) => {}
                     _ => found = true,
                 },
+                K::Call { callee: Callee::Rule(_) | Callee::Effect(_), .. } => found = true,
                 K::Lambda(l) => found |= matches!(p.lambda(*l).body, ir::LambdaBody::Block(_)),
                 _ => {}
             });
@@ -293,7 +295,7 @@ impl<'l, 'p> Code<'l, 'p> {
 
     /// `match value { pat => { then }; _ => { els } }` as a statement. Its arms are values unless a `return` leaves one.
     fn arms(&self, value: Expr, pat: Pat, then: Vec<Stmt>, els: Vec<Stmt>, span: Span) -> Stmt {
-        let all = matches_all(&pat);
+        let all = pat.takes_all();
         let kind = if returns(&then) || returns(&els) {
             let mut arms = vec![StmtArm { pat, body: self.of(then, span) }];
             if !all {
@@ -301,12 +303,17 @@ impl<'l, 'p> Code<'l, 'p> {
             }
             StmtKind::Match { scrutinee: value, arms }
         } else {
-            let unit = |stmts| Expr::new(ExprKind::Block(Block { stmts, ty: LTy::Unit, span }), LTy::Unit, span);
-            let mut arms = vec![Arm { pat, value: unit(then) }];
+            let ends = |never| if never { LTy::Never } else { LTy::Unit };
+            let block = |stmts: Vec<Stmt>| {
+                let ty = ends(walk::diverges(&stmts));
+                Expr::new(ExprKind::Block(Block { stmts, ty: ty.clone(), span }), ty, span)
+            };
+            let mut arms = vec![Arm { pat, value: block(then) }];
             if !all {
-                arms.push(Arm { pat: Pat::default(), value: unit(els) });
+                arms.push(Arm { pat: Pat::default(), value: block(els) });
             }
-            StmtKind::Expr(Expr::new(ExprKind::Match { scrutinee: Box::new(value), arms }, LTy::Unit, span))
+            let ty = ends(arms.iter().all(|a| a.value.ty == LTy::Never));
+            StmtKind::Expr(Expr::new(ExprKind::Match { scrutinee: Box::new(value), arms }, ty, span))
         };
         Stmt::new(kind, span)
     }
@@ -333,11 +340,6 @@ impl<'l, 'p> Code<'l, 'p> {
         };
         Stmt::new(StmtKind::Assign { place, value: Expr::new(ExprKind::Bool(value), LTy::Bool, span) }, span)
     }
-}
-
-/// It tests nothing.
-fn matches_all(p: &Pat) -> bool {
-    p.steps.iter().all(|s| matches!(s, PatStep::Bind { .. }))
 }
 
 /// Whether a `return` leaves the statements: one in a value of its own, or in a lambda, leaves only that.

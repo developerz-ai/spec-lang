@@ -393,16 +393,12 @@ pub fn start_of(
     Ok(
         match key {
             Opt::Some(k) => {
-                match rt::handled(
-                    rt::list::position(
-                        line,
-                        |it: &crate::together::model::Cell| -> R<bool> {
-                            Ok(it.key == *k)
-                        },
-                    ),
+                match rt::list::position(
+                    line,
+                    |it: &crate::together::model::Cell| -> R<bool> { Ok(it.key == *k) },
                 )? {
-                    Some(Opt::Some(x)) => x,
-                    _ => -1,
+                    Opt::Some(x) => x,
+                    Opt::None => -1,
                 }
             }
             Opt::None => -1,
@@ -492,7 +488,7 @@ pub fn a_desk_is_what_its_person_did(
                         ((d.site == k
                             && (d.done
                                 == rt::list::map(
-                                    &rt::list::filter(
+                                    &rt::list::those(
                                         &mine,
                                         |it: &crate::together::model::Change| -> R<bool> {
                                             Ok(!gone.contains(&it.name))
@@ -688,15 +684,8 @@ pub fn nothing_waits_for_ever(_m: &mut Machine, t: crate::machine::Trace) -> R<b
                 &w.desks.values().cloned().collect::<Vec<_>>(),
                 |d: &crate::together::desk::Desk| -> R<bool> {
                     Ok(
-                        !rt::handled(
-                                rt::catch(|| Ok(
-                                    rt::int::count(
-                                        crate::together::desk::lacks(d, &w.sent)?.len(),
-                                    ) == 0,
-                                )),
-                            )?
-                            .unwrap_or_default()
-                            || rt::int::count(d.text.waiting.len()) == 0,
+                        rt::int::count(crate::together::desk::lacks(d, &w.sent)?.len())
+                            != 0 || rt::int::count(d.text.waiting.len()) == 0,
                     )
                 },
             )
@@ -810,7 +799,7 @@ pub fn nothing_typed_is_lost(_m: &mut Machine, t: crate::machine::Trace) -> R<bo
                         },
                     )?;
                     let gone: BTreeSet<crate::together::model::Name> = undone(&log)?;
-                    let hold: Vec<crate::together::model::Change> = rt::list::filter(
+                    let hold: Vec<&crate::together::model::Change> = rt::list::those(
                         &log,
                         |it: &crate::together::model::Change| -> R<bool> {
                             Ok(!gone.contains(&it.name))

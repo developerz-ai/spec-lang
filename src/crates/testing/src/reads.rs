@@ -9,8 +9,8 @@ use crate::plan::Check;
 use spec_lang_ir::laws::{Narrowing, beside, start_rules};
 use spec_lang_ir::*;
 use spec_lang_world::Config;
-use std::cell::OnceCell;
 use std::collections::BTreeSet;
+use std::sync::OnceLock;
 
 /// Where the reading of the checks of one program starts.
 #[derive(Debug)]
@@ -20,9 +20,9 @@ pub struct Reads<'p> {
     always: BTreeSet<DeclRef>,
     narrowing: Narrowing,
     /// Whether time passes in the traces of a law, once a check asks. By law.
-    timed: Vec<OnceCell<bool>>,
+    timed: Vec<OnceLock<bool>>,
     /// The lengths of time that the program names, once a check asks.
-    lengths: OnceCell<Vec<i128>>,
+    lengths: OnceLock<Vec<i128>>,
 }
 
 impl<'p> Reads<'p> {
@@ -32,8 +32,8 @@ impl<'p> Reads<'p> {
             prog,
             always: declared(prog).filter(is_seen).collect(),
             narrowing: Narrowing::of(prog),
-            timed: vec![OnceCell::new(); prog.laws.len()],
-            lengths: OnceCell::new(),
+            timed: vec![OnceLock::new(); prog.laws.len()],
+            lengths: OnceLock::new(),
         }
     }
 

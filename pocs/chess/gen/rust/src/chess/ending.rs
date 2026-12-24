@@ -93,7 +93,7 @@ pub fn times(
 ) -> R<Int> {
     Ok(
         rt::int::count(
-            rt::list::filter(
+            rt::list::those(
                     line,
                     |it: &crate::chess::position::Position| -> R<bool> { same(it, p) },
                 )?

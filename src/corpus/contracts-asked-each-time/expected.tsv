@@ -1,0 +1,3 @@
+scale.a_price_of_each	fail	E-CLAIM-PRE
+scale.a_total_of_all	fail	E-CLAIM-PRE
+scale.rounding_in_a_trace	fail	E-CLAIM-POST

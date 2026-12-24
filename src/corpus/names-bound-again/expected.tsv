@@ -1,0 +1,7 @@
+names.of_values	fail	F-LAW
+names.of_a_let	fail	F-LAW
+names.of_an_else	fail	F-LAW
+names.of_a_function	fail	F-LAW
+names.of_a_text	fail	F-LAW
+names.of_a_premise	fail	F-LAW
+names.of_an_event_that_is_wrong	fail	F-LAW

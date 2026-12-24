@@ -142,6 +142,10 @@ impl At {
         let ty = LTy::option(x.ty.clone());
         self.e(ExprKind::Some(Box::new(x)), ty)
     }
+    /// `[]` of a list type.
+    pub(super) fn nothing(self, list: LTy) -> Expr {
+        self.e(ExprKind::List(Vec::new()), list)
+    }
     pub(super) fn none(self, of: LTy) -> Expr {
         self.e(ExprKind::None, LTy::option(of))
     }
@@ -226,7 +230,7 @@ impl At {
         self.s(StmtKind::Assign { place, value })
     }
     pub(super) fn mutate(self, place: Place, op: Prim, args: Vec<Expr>) -> Stmt {
-        self.s(StmtKind::Mutate { place, op, args })
+        self.s(StmtKind::Mutate { place, op, args, was: None })
     }
 }
 
@@ -252,6 +256,7 @@ pub(super) fn step(of: &Shape, name: &str) -> PlaceStep {
 pub(super) struct Making<'a> {
     pub(super) lir: &'a mut Lir,
     pub(super) module: ModuleId,
+    pub(super) has_app: bool,
     /// Every name the program gives to a local.
     locals: BTreeSet<String>,
     /// Every name given in the module: `a.b.Life` and `a_b.Life` are one word as a function is written.
@@ -259,9 +264,9 @@ pub(super) struct Making<'a> {
 }
 
 impl<'a> Making<'a> {
-    pub(super) fn new(lir: &'a mut Lir, module: ModuleId) -> Making<'a> {
+    pub(super) fn new(lir: &'a mut Lir, module: ModuleId, has_app: bool) -> Making<'a> {
         let locals = super::local_names(lir);
-        Making { lir, module, locals, names: BTreeSet::new() }
+        Making { lir, module, has_app, locals, names: BTreeSet::new() }
     }
 }
 
@@ -346,7 +351,7 @@ impl Making<'_> {
     fn add_type(&mut self, at: At, name: &str, def: TypeDef) -> TypeId {
         let id = TypeId(id32(self.lir.types.len()));
         let info = self.info(at, name);
-        self.lir.types.push(TypeDecl { info, builtin: false, recursive: false, def });
+        self.lir.types.push(TypeDecl { info, builtin: false, recursive: false, layout: None, view_of: None, def });
         id
     }
 
@@ -385,6 +390,7 @@ impl Making<'_> {
             post: Vec::new(),
             olds: Vec::new(),
             uses: Vec::new(),
+            triggers: Vec::new(),
             budget: Budget::default(),
             memo: None,
         });
@@ -412,6 +418,8 @@ impl Making<'_> {
             budget: Budget::default(),
             task: None,
             first_of: None,
+            on_behalf: None,
+            asked: Vec::new(),
         });
         id
     }

@@ -149,7 +149,7 @@ impl Fx<'_> {
             (IntMax, [x, y]) => Text::atom(format!("[{}, {}].max", x.s, y.s)),
             (IntClamp, [x, lo, hi]) => send(x, "clamp", &[lo, hi]),
             (TextSize | ListSize | SetSize | MapSize, [x]) => method(x, "size"),
-            (TextBytes, [x]) => method(x, "bytes"),
+            (TextBytes, [x]) => method(x, "b"),
             (TextTrim, _) => helper("Spec::Texts.trim", &a),
             (TextLower, _) => helper("Spec::Texts.lower", &a),
             (TextStartsWith, [x, y]) => send(x, "start_with?", &[y]),
@@ -192,6 +192,7 @@ impl Fx<'_> {
             (MapIndex, _) => helper("Spec::Maps.at", &a),
             (MapHas, [x, y]) => send(x, "key?", &[y]),
             (MapRemove, [x, y]) => send(x, "except", &[y]),
+            (RangeSize, _) => helper("Spec::Ranges.size", &a),
             (RangeList, _) => helper("Spec::Ranges.list", &a),
             (RangeHas, [x, y]) => send(x, "cover?", &[y]),
             (TraceSteps, [x]) => method(x, "steps"),
@@ -273,6 +274,13 @@ impl Fx<'_> {
             (ArrayFill, _) => helper("Spec::Arrays.fill", &a),
             // Both are Ruby's Array, and nobody changes one.
             (ArrayList, [x]) => (*x).clone(),
+            (AtomicNew | AtomicValue, [x]) | (AtomicLoad, [x, _]) | (AtomicStore, [_, x, _]) => (*x).clone(),
+            (AtomicAdd, [was, n, bits, signed, _]) => {
+                helper("Spec::Words.wrap", &[binary("+", ADD, was, n), (*bits).clone(), (*signed).clone()])
+            }
+            (AtomicReplaceIf, [was, old, new, _]) => {
+                helper("Spec::Words.replace_if", &[(*was).clone(), (*old).clone(), (*new).clone()])
+            }
             (RangeHasOf, _) => helper("Spec::Intervals.has?", &a),
             _ => return Err(wrong(op)),
         })

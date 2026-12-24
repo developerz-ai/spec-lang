@@ -24,6 +24,9 @@ impl<'p> Code<'_, 'p> {
             v.push(s);
             v
         };
+        if matches!(ty, LTy::Atomic(_)) && !matches!(p, P::Wild) {
+            return Err(self.unsupported(span, "a pattern over an `Atomic`: read it by its name"));
+        }
         match p {
             P::Wild => Ok(()),
             P::Bind(n, _) => {

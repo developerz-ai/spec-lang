@@ -1,11 +1,11 @@
-//! The evaluator says of every program of `vectors/world` what the model says of it (`README.md`, The world): each step
+//! The evaluator says of every program of `vectors/world` and `ahead` what the model says of it (`README.md`, The world): each step
 //! of each test, and by its digest the whole of each test and the first trace of each law.
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
 use spec_lang_ir::{LibPath, load_sources_with};
 use spec_lang_lir::eval::{Config, run_all};
-use spec_lang_lir::{CheckKind, Lir, lower, vectors};
+use spec_lang_lir::{CheckKind, Lir, lower, pending, vectors};
 use spec_lang_types::Checked;
 use spec_lang_wire::Json;
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,24 +15,22 @@ fn vectors() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("vectors")
 }
 
-/// `vectors/world`, or a directory that `vectors/wild.py` wrote.
-fn world() -> (PathBuf, PathBuf) {
+/// Every folder of programs with the digests of its checks: those of `vectors`, or one that `vectors/wild.py` wrote.
+fn worlds() -> Vec<(PathBuf, PathBuf)> {
     match std::env::var_os("LIR_WORLD") {
-        Some(dir) => (PathBuf::from(&dir), PathBuf::from(dir).join("digests.tsv")),
-        None => (vectors().join("world"), vectors().join("digests.tsv")),
+        Some(dir) => vec![(PathBuf::from(&dir), PathBuf::from(dir).join("digests.tsv"))],
+        None => {
+            let ahead = vectors().join("ahead");
+            vec![(vectors().join("world"), vectors().join("digests.tsv")), (ahead.clone(), ahead.join("digests.tsv"))]
+        }
     }
 }
 
 fn programs(dir: &Path) -> Vec<Lir> {
-    made(dir).into_iter().map(|lir| lir.unwrap_or_else(|e| panic!("{e}"))).collect()
-}
-
-/// The LIR of each program, or why there is none.
-fn made(dir: &Path) -> Vec<Result<Lir, String>> {
     let paths = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path());
     let paths = paths.filter(|p| p.extension().is_some_and(|e| e == "json"));
     let json = |p: PathBuf| Json::parse(&std::fs::read_to_string(p).unwrap()).unwrap();
-    paths.map(|p| vectors::world(&json(p))).collect()
+    paths.map(|p| vectors::world(&json(p)).unwrap_or_else(|e| panic!("{e}"))).collect()
 }
 
 /// By seed and name.
@@ -51,7 +49,8 @@ fn digests(file: &Path) -> BTreeMap<(u64, String), String> {
 #[test]
 fn every_law_holds_in_many_traces() {
     let config = Config { traces: 50, ..Config::default() };
-    let ended = programs(&vectors().join("world")).into_iter().flat_map(|lir| run_all(&lir, config));
+    let all = ["world", "ahead"].into_iter().flat_map(|dir| programs(&vectors().join(dir)));
+    let ended = all.flat_map(|lir| run_all(&lir, config));
     let (broken, held): (Vec<_>, Vec<_>) = ended.filter(|c| c.kind == CheckKind::Law).partition(|c| c.diag.is_some());
     let broken: Vec<_> = broken.iter().map(|c| format!("{}: {:?}", c.name, c.diag)).collect();
     assert!(broken.is_empty(), "{}", broken.join("\n"));
@@ -86,36 +85,37 @@ fn judged(lir: &Lir, wanted: &BTreeMap<(u64, String), String>) -> (Vec<String>, 
 
 #[test]
 fn every_check_ends_as_the_model_says() {
-    let (dir, file) = world();
-    let wanted = digests(&file);
-    let (mut wrong, mut asked) = (Vec::new(), 0);
-    for lir in programs(&dir) {
-        let (more, checks) = judged(&lir, &wanted);
-        wrong.extend(more);
-        asked += checks;
+    for (dir, file) in worlds() {
+        let wanted = digests(&file);
+        let (mut wrong, mut asked) = (Vec::new(), 0);
+        for lir in programs(&dir) {
+            let (more, checks) = judged(&lir, &wanted);
+            wrong.extend(more);
+            asked += checks;
+        }
+        assert!(wrong.is_empty(), "{} of {asked}\n{}", wrong.len(), wrong.join("\n"));
+        assert!(wanted.keys().any(|(seed, _)| *seed > 0) || asked == wanted.len(), "{asked} of {}", wanted.len());
     }
-    assert!(wrong.is_empty(), "{} of {asked}\n{}", wrong.len(), wrong.join("\n"));
-    assert!(wanted.keys().any(|(seed, _)| *seed > 0) || asked == wanted.len(), "{asked} of {}", wanted.len());
 }
 
-/// What the model and the engine do and `expand` has not learned. One that it takes belongs into `vectors/world`.
+/// `ahead` holds what not every printer prints. A program without a form that one refuses belongs into `vectors/world`.
 #[test]
-fn what_is_ahead_is_refused_by_name() {
-    let ahead = made(&vectors().join("ahead"));
-    assert!(!ahead.is_empty());
-    for lir in ahead {
-        let why = lir.map(|_| ()).unwrap_err();
-        assert!(why.contains("E-UNSUPPORTED") && why.contains("a task that has a run of its own"), "{why}");
+fn what_is_ahead_has_a_form_that_a_printer_may_lack() {
+    for lir in programs(&vectors().join("ahead")) {
+        let found = [pending::awaits(&lir), pending::compared_worlds(&lir)].concat();
+        assert!(!found.is_empty(), "{}", lir.modules[1].name);
     }
 }
 
 /// The same programs as source: the front end and the lowering make of them what the model says.
 #[test]
 fn every_program_ends_the_same_from_its_source() {
-    let wanted = digests(&vectors().join("digests.tsv"));
+    let mut wanted = digests(&vectors().join("digests.tsv"));
+    wanted.extend(digests(&vectors().join("ahead/digests.tsv")));
     let libs = LibPath { dirs: vec![vectors().join("libs")], ..LibPath::default() };
     let (mut wrong, mut asked) = (Vec::new(), 0);
-    let paths = std::fs::read_dir(vectors().join("world")).unwrap().map(|e| e.unwrap().path());
+    let dirs = ["world", "ahead"].into_iter().flat_map(|dir| std::fs::read_dir(vectors().join(dir)).unwrap());
+    let paths = dirs.map(|e| e.unwrap().path());
     let mut paths: Vec<PathBuf> = paths.filter(|p| p.extension().is_some_and(|e| e == "slg")).collect();
     paths.sort();
     for path in paths {

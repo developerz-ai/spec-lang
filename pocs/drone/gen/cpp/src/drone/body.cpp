@@ -112,16 +112,24 @@ slg_program::drone::body::Body left_alone(const slg_program::drone::body::Body& 
                                           rt::Time span) {
   rt::claim(valid(b), "argument `b`");
   return rt::or_else([&] {
-    return rt::last(slg_program::science::solve_body(b, [&](const slg_program::drone::body::Body& s, rt::Time dt) {
+    return rt::last(slg_program::science::solve_body(
+        b,
+        std::function<slg_program::drone::body::Body(const slg_program::drone::body::Body&, rt::Time)>{
+            [=](const slg_program::drone::body::Body& s, rt::Time dt) {
       return slg_program::science::rk4_body_slope(
           s,
-          [&](const slg_program::drone::body::Body& a) {
+          std::function<slg_program::drone::body::Slope(const slg_program::drone::body::Body&)>{
+              [=](const slg_program::drone::body::Body& a) {
         return slg_program::drone::body::slope(a, b.push, rt::checked(slg_program::drone::body::Wind{}), drag);
-      },
-          [&](const slg_program::drone::body::Body& a, const slg_program::drone::body::Slope& d,
-              rt::Quantity<rt::Float, "s"> t) { return slg_program::drone::body::along(a, d, t); },
+      }},
+          std::function<slg_program::drone::body::Body(const slg_program::drone::body::Body&,
+                                                       const slg_program::drone::body::Slope&,
+                                                       rt::Quantity<rt::Float, "s">)>{
+              [=](const slg_program::drone::body::Body& a, const slg_program::drone::body::Slope& d,
+                  rt::Quantity<rt::Float, "s"> t) { return slg_program::drone::body::along(a, d, t); }},
           dt);
-    }, 20_ms, span));
+    }},
+        20_ms, span));
   }, [&] { return b; });
 }
 

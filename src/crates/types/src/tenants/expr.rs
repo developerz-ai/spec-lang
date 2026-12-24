@@ -94,7 +94,7 @@ impl<'p> Walk<'_, 'p> {
             }
             // What it was before the body is known by now.
             ExprKind::Old(x) => self.olds.get(&x.id).cloned().unwrap_or_else(|| self.expr(x)),
-            ExprKind::ArrayFill(x) | ExprKind::Premise(x) | ExprKind::Quant(x, _) => Val::of(self.expr(x).all()),
+            ExprKind::ArrayFill(x) | ExprKind::Premise(x) => Val::of(self.expr(x).all()),
             ExprKind::Mint { value, .. } => self.expr(value),
             ExprKind::Binary(op, l, r) => self.binary(e, *op, l, r),
             ExprKind::Around { x: l, by: r } => {

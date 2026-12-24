@@ -284,7 +284,10 @@ impl<'a> Asked<'a> {
             tested.report.checks.iter().for_each(say);
         }
         let (list, said) = list.into_inner().unwrap_or_else(PoisonError::into_inner);
-        suite.explain(project, &mut tested, self.config, &self.store, self.mends);
+        suite.explain(project, &mut tested, self.config, &self.store, self.mends.then_some(stops));
+        if stops() {
+            return None;
+        }
         let mends = list.since(&tested.report.checks, &suite.loaded.program.prog.sources);
         let on = self.on.map(|target| (target, test::on(project, suite, &tested, target)));
         // Where a check is red without a change, red says nothing of one.
@@ -341,6 +344,9 @@ impl<'a> Asked<'a> {
         match suite.not_chosen(tested) {
             0 => {}
             n => emit(&format!("{n} more checks were not asked for\n")),
+        }
+        for line in [suite.without_a_law(tested), suite.seldom_accepted(tested)].into_iter().flatten() {
+            emit(&format!("{line}\n"));
         }
     }
 }

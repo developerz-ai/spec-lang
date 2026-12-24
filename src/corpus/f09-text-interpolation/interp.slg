@@ -63,11 +63,11 @@ pub fn pair_source(t: Text, n: Int) -> Text = "{(t, n)} {t} {n}";
 pub fn texts_inside_data_are_quoted(xs: List[Text]) -> Text = "{xs} {xs.join(comma)}";
 
 test escapes_are_one_code_point_each = {
-  assert "\n".size == 1 and "\n".bytes == [10];
-  assert "\t".size == 1 and "\t".bytes == [9];
-  assert "\\".size == 1 and "\\".bytes == [92];
-  assert "\"".size == 1 and "\"".bytes == [34];
-  assert "\{".size == 1 and "\{".bytes == [123];
+  assert "\n".size == 1 and "\n".bytes.list == [10];
+  assert "\t".size == 1 and "\t".bytes.list == [9];
+  assert "\\".size == 1 and "\\".bytes.list == [92];
+  assert "\"".size == 1 and "\"".bytes.list == [34];
+  assert "\{".size == 1 and "\{".bytes.list == [123];
   assert "\u{41}" == "A";
   assert "\u{e9}" == "é" and "\u{00E9}" == "é";
   assert "\u{1F600}" == "😀";
@@ -79,7 +79,7 @@ test a_brace_is_text_only_when_escaped = {
   let x = 5;
   assert "{x}" == "5";
   assert "\{x}" != "5";
-  assert "\{x}".bytes == [123, 120, 125];
+  assert "\{x}".bytes.list == [123, 120, 125];
   assert "\{{x}}" == "\{5}";
   assert "{x}{x}" == "55";
   assert "{ x }" == "5";
@@ -102,4 +102,10 @@ test text_prints_raw_and_data_prints_as_source(t: Text, n: Int) = {
   assert "{n}:{t}".starts_with("{n}:");
   assert "{[n]}" == "[{n}]";
   assert "{Some(n)}" == "Some({n})";
+}
+
+test a_nul_is_a_character_beside_a_hole = {
+  let x = 5;
+  assert "\u{0}{x}".size == 2 and "{x}\u{0}b".bytes.list == [53, 0, 98];
+  assert "\u{0}{x}" != "{x}" and "a\u{0}{x}\u{0}".size == 4;
 }

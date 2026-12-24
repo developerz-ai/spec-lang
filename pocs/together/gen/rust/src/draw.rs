@@ -253,8 +253,8 @@ pub fn stroke(
     let v = match draw.again(m, |of| &of.stroke)? {
         Some(mut v) => {
             match draw.other_field(4) {
-                Some(0) => v.side = crate::draw::side(m, draw)?,
-                Some(1) => v.at = crate::draw::range_0_5(m, draw)?,
+                Some(0) => v.side = rt::word::fit::<i64>(crate::draw::side(m, draw)?)?,
+                Some(1) => v.at = rt::word::fit::<i64>(crate::draw::range_0_5(m, draw)?)?,
                 Some(2) => v.add = crate::draw::few(m, draw)?,
                 Some(3) => v.plug = crate::draw::bool(m, draw)?,
                 _ => {}
@@ -263,8 +263,8 @@ pub fn stroke(
         }
         None => {
             crate::together::tests::page::Stroke {
-                side: crate::draw::side(m, draw)?,
-                at: crate::draw::range_0_5(m, draw)?,
+                side: rt::word::fit::<i64>(crate::draw::side(m, draw)?)?,
+                at: rt::word::fit::<i64>(crate::draw::range_0_5(m, draw)?)?,
                 add: crate::draw::few(m, draw)?,
                 plug: crate::draw::bool(m, draw)?,
             }

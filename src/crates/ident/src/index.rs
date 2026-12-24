@@ -8,9 +8,12 @@ use crate::{Handle, HandleError, Hash, Moves, Prefix, Space, iface};
 use spec_lang_check::effects;
 use spec_lang_ir::refs::decl_refs;
 use spec_lang_ir::*;
+use spec_lang_world::parallel::each;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
+/// So many declarations take about as long as it takes to begin a thread.
+const LOT: usize = 16;
 /// How the part of a hash begins that says which declaration is named.
 const NAMED: &[u8] = b"@";
 
@@ -78,19 +81,18 @@ impl Index {
     pub fn of(p: &Program, moves: &Moves) -> Index {
         let ids = Identities::of(p, moves);
         let (fns, rules) = effects::infer(p);
-        let mut decls = Vec::new();
-        for m in p.modules.iter().skip(1) {
-            let scope = Scope::of(p, m);
-            let cx = Context { names: &p.names, scope: &scope };
-            for &d in &m.decls {
-                let inferred = match d {
-                    DeclRef::Fn(f) => fns.get(f.index()),
-                    DeclRef::Rule(r) => rules.get(r.index()),
-                    _ => None,
-                };
-                decls.push(ids.entry(p, &cx, d, inferred));
-            }
-        }
+        let scopes: Vec<Scope<'_>> = p.modules.iter().skip(1).map(|m| Scope::of(p, m)).collect();
+        let in_scopes = p.modules.iter().skip(1).zip(&scopes);
+        let all: Vec<(&Scope<'_>, DeclRef)> =
+            in_scopes.flat_map(|(m, scope)| m.decls.iter().map(move |d| (scope, *d))).collect();
+        let decls = each(&all, LOT, |(scope, d)| {
+            let inferred = match d {
+                DeclRef::Fn(f) => fns.get(f.index()),
+                DeclRef::Rule(r) => rules.get(r.index()),
+                _ => None,
+            };
+            ids.entry(p, &Context { names: &p.names, scope }, *d, inferred)
+        });
         let mut refs = decl_refs(p);
         let by_ref: BTreeMap<DeclRef, usize> = decls.iter().enumerate().map(|(i, d)| (d.r, i)).collect();
         let reach = decls.iter().map(|d| {

@@ -32,40 +32,25 @@ module Spec
       # The machine where a trace starts, whose world has this seed: in the world of the `@given`, or where the block leads.
       # `outside` says from there on what becomes of the calls to the outside.
       def machine_at(seed, outside)
-        @machine = @begin ? @begin.dup : @suite.machine
-        Spec.on(@machine) do
-          @machine.seed(seed)
-          @machine.trail = Trail.begin
-          yield @machine unless @begin
-          @machine.trail = Trail.begin(fires: @law.fires, outside:)
+        machine = @begin ? @begin.dup : @suite.machine
+        Spec.on(machine) do
+          machine.seed(seed)
+          machine.trail = Trail.begin
+          yield machine unless @begin
+          machine.trail = Trail.begin(fires: @law.fires, outside:)
         end
-        @machine
+        machine
       end
 
+      def rows_of(machine) = machine.trail.steps
+
+      def tail_of(machine, steps) = FairEnd.new(machine, @law, steps).tail
+
+      # A call of a trace; nil when it was not made.
       def made(machine, event)
         machine.drawn(event.rule) do
           machine.happens(event.rule, event.args)
-          machine.trail.steps.last
-        end
-      end
-
-      def walk_from(start)
-        begun(start)
-        followed do
-          choices.times { break unless choose }
-        end
-      end
-
-      # The trace of what the block makes happen, and what comes after it where the law asks for that.
-      def followed(&)
-        first = @machine.seen
-        begins = @machine.now
-        Spec.on(@machine) do
-          stopped = Testing.stopped(&)
-          rows = @machine.trail.steps
-          tail = nil
-          stopped ||= Testing.stopped { tail = FairEnd.new(@machine, @law, rows.size).tail } if @law.ahead
-          walked(first, begins, rows, stopped:, tail:)
+          true
         end
       end
 
@@ -75,55 +60,66 @@ module Spec
       end
 
       # A call that leads to a start, and what it caused.
-      def lead(_machine, event)
-        in_order do
-          happens(event)
+      def lead(machine, event)
+        in_order(machine, @rng) do
+          made(machine, event)
           SETTLED.times do
-            waiting = @machine.ready
+            waiting = machine.ready
             break if waiting.empty?
 
-            @machine.perform(waiting[@machine.pick(waiting.size)])
+            machine.perform(waiting[machine.pick(waiting.size)])
           end
         end
       end
 
-      # The trace's own numbers say what comes first.
-      def in_order
-        @machine.order = @rng
+      # The numbers of `rng` say what comes first.
+      def in_order(machine, rng)
+        machine.order = rng
         yield
       ensure
-        @machine.order = nil
+        machine.order = nil
       end
 
-      def happens(event) = @machine.drawn(event.rule) { @machine.happens(event.rule, event.args) }
+      def next_choice(machine)
+        ready = machine.ready
+        rules = callable(machine, @law.traced)
+        case kind = next_kind(machine, rules, ready)
+        when :call then choice(kind, random_event(machine, rules))
+        when :ready then choice(kind, one_of(ready.size))
+        when :again then choice(kind, one_of(machine.trail.again.size))
+        when :advance then next_time(machine)
+        when :crash then choice(kind)
+        end
+      end
 
-      # One choice. False when nothing can happen.
-      def choose
-        waiting = @machine.ready
-        rules = callable(@machine, @law.traced)
-        case kind(rules, waiting)
-        when nil then return false
-        when :call
-          event = random_event(@machine, rules)
-          in_order { happens(event) }
-        when :ready
-          turn = waiting[one_of(waiting.size)]
-          in_order { @machine.perform(turn) }
-        when :advance then pass_time
-        when :again
-          again = @machine.trail.again
-          index = one_of(again.size)
-          in_order { @machine.deliver(again.delete_at(index)) }
-        when :crash then @machine.crashed
+      def does(machine, choice, _rows, rng)
+        of = choice.of
+        in_order(machine, rng) do
+          case choice.kind
+          when :call then return !made(machine, of).nil?
+          when :ready then return among(machine.ready, of) { |turn| machine.perform(turn) }
+          when :again then return among(machine.trail.again, of) { machine.deliver(machine.trail.again.delete_at(of)) }
+          when :due then return among(machine.due_next, of) { |due| machine.fall(due) }
+          when :advance then machine.advance(of)
+          when :crash then machine.crashed
+          end
         end
         true
       end
 
+      # The block takes the item with this number. False when there are fewer.
+      def among(items, number)
+        return false if number >= items.size
+
+        yield items[number]
+        true
+      end
+
       # Which kind of choice, by weight among those that are possible. Where only a call is, nothing is drawn.
-      def kind(rules, waiting)
+      def next_kind(machine, rules, waiting)
         possible = [
           [:call, 4, rules.any?], [:ready, 4, waiting.any?], [:advance, 2, @law.timed],
-          [:again, 1, @machine.trail.again.any?], [:crash, 1, @law.crash]
+          [:again, 1, machine.trail.again.any?], [:crash, 1, @law.crash]
         ].select(&:last)
         return possible.first&.first if possible.empty? || possible.map(&:first) == [:call]
 
@@ -133,14 +129,13 @@ module Spec
 
       def one_of(count) = count > 1 ? @rng.below(count) : 0
 
-      # One thing that is due, or a length of time and all that falls due in it.
-      def pass_time
-        if @machine.due.any? && @rng.below(2).zero?
-          in_order { @machine.first_due(@machine.due) }
-        else
-          length = [a_length, 1].max
-          in_order { @machine.advance(length) }
-        end
+      # One thing that is due, alone so that a call may come before the next, or a length of time and all that falls due
+      # in it.
+      def next_time(machine)
+        due = machine.due_next
+        return choice(:due, one_of(due.size)) if due.any? && @rng.below(2).zero?
+
+        choice(:advance, [a_length, 1].max)
       end
 
       # One of the lengths the program is written with, one more, one less, or any up to twice the longest.

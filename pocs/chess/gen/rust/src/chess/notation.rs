@@ -13,8 +13,8 @@ pub fn by_squares(m_: &crate::chess::moves::Move) -> R<String> {
     Ok(
         format!(
             "{}{}{}",
-            crate::chess::fen::square_name(m_.from)?,
-            crate::chess::fen::square_name(m_.to)?,
+            crate::chess::fen::square_name(Int::from(m_.from))?,
+            crate::chess::fen::square_name(Int::from(m_.to))?,
             last,
         ),
     )
@@ -28,19 +28,19 @@ pub fn which(
     may: &[crate::chess::moves::Move],
     m_: &crate::chess::moves::Move,
 ) -> R<String> {
-    let from: String = crate::chess::fen::square_name(m_.from)?;
+    let from: String = crate::chess::fen::square_name(Int::from(m_.from))?;
     let others: Vec<Int> = rt::list::map(
-        &rt::list::filter(
+        &rt::list::those(
             may,
             |it: &crate::chess::moves::Move| -> R<bool> {
                 Ok(
                     it.to == m_.to && it.from != m_.from
-                        && rt::list::map_at(&p.board, &it.from)?.kind
-                            == rt::list::map_at(&p.board, &m_.from)?.kind,
+                        && rt::list::map_at(&p.board, &Int::from(it.from))?.kind
+                            == rt::list::map_at(&p.board, &Int::from(m_.from))?.kind,
                 )
             },
         )?,
-        |it: &crate::chess::moves::Move| -> R<Int> { Ok(it.from) },
+        |it: &crate::chess::moves::Move| -> R<Int> { Ok(Int::from(it.from)) },
     )?;
     if rt::int::count(others.len()) == 0 {
         return Ok(String::from(""));
@@ -50,7 +50,7 @@ pub fn which(
         |&it: &Int| -> R<bool> {
             Ok(
                 crate::chess::board::file_of(it)?
-                    == crate::chess::board::file_of(m_.from)?,
+                    == crate::chess::board::file_of(Int::from(m_.from))?,
             )
         },
     )? {
@@ -61,7 +61,7 @@ pub fn which(
         |&it: &Int| -> R<bool> {
             Ok(
                 crate::chess::board::rank_of(it)?
-                    == crate::chess::board::rank_of(m_.from)?,
+                    == crate::chess::board::rank_of(Int::from(m_.from))?,
             )
         },
     )? {
@@ -78,7 +78,10 @@ pub fn said(
     may: &[crate::chess::moves::Move],
     m_: &crate::chess::moves::Move,
 ) -> R<String> {
-    let kind: crate::chess::board::Kind = rt::list::map_at(&p.board, &m_.from)?
+    let kind: crate::chess::board::Kind = rt::list::map_at(
+            &p.board,
+            &Int::from(m_.from),
+        )?
         .kind
         .clone();
     let next: crate::chess::position::Position = crate::chess::moves::after(p, m_)?;
@@ -91,7 +94,9 @@ pub fn said(
             String::from("+")
         }
     };
-    if kind == crate::chess::board::Kind::King && rt::int::abs(m_.to - m_.from)? == 2 {
+    if kind == crate::chess::board::Kind::King
+        && rt::int::abs(Int::from(m_.to) - Int::from(m_.from))? == 2
+    {
         return Ok(
             if m_.to > m_.from {
                 format!("O-O{}", sign)
@@ -100,13 +105,13 @@ pub fn said(
             },
         );
     }
-    let takes: bool = p.board.contains_key(&m_.to)
+    let takes: bool = p.board.contains_key(&Int::from(m_.to))
         || crate::chess::moves::in_passing(p, m_)?;
     let who: String = if kind != crate::chess::board::Kind::Pawn {
         format!("{}{}", crate::chess::fen::kind_letter(&kind)?, which(p, may, m_)?)
     } else {
         if takes {
-            rt::text::take(&crate::chess::fen::square_name(m_.from)?, 1)
+            rt::text::take(&crate::chess::fen::square_name(Int::from(m_.from))?, 1)
         } else {
             String::from("")
         }
@@ -116,7 +121,16 @@ pub fn said(
         Opt::Some(officer) => format!("={}", crate::chess::fen::kind_letter(officer)?),
     };
     let x: String = if takes { String::from("x") } else { String::from("") };
-    Ok(format!("{}{}{}{}{}", who, x, crate::chess::fen::square_name(m_.to)?, last, sign))
+    Ok(
+        format!(
+            "{}{}{}{}{}",
+            who,
+            x,
+            crate::chess::fen::square_name(Int::from(m_.to))?,
+            last,
+            sign,
+        ),
+    )
 }
 
 /// either way of writing a move names one of those that may be played, or none. Castling apart, both name the square it goes to
@@ -128,12 +142,14 @@ pub fn meant(
     t: &str,
 ) -> R<Opt<crate::chess::moves::Move>> {
     rt::list::find(
-        &rt::list::filter(
+        &rt::list::those(
             may,
             |it: &crate::chess::moves::Move| -> R<bool> {
                 Ok(
-                    t.contains(crate::chess::fen::square_name(it.to)?.as_str())
-                        || t.starts_with("O-O"),
+                    t
+                        .contains(
+                            crate::chess::fen::square_name(Int::from(it.to))?.as_str(),
+                        ) || t.starts_with("O-O"),
                 )
             },
         )?,

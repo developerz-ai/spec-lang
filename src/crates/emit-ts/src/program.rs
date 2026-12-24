@@ -65,13 +65,17 @@ impl Out<'_, '_> {
         let mut all = self.callable(&r.info, &r.params, &r.result, true);
         all.push(format!("module: {}", string_literal(module)));
         all.push(format!("triggers: [{}]", triggers.join(", ")));
+        all.extend(r.on_behalf.map(|of| format!("onBehalf: {}", plan.rule_info(of))));
         all.push(format!("reads: {}", plan.facts.rules[id.index()].writes.is_empty()));
         self.info(plan.rule_info(id), "RuleInfo", &all);
     }
 
     fn fn_info(&mut self, id: FnId, f: &Func) {
         let plan = self.plan;
-        let all = self.callable(&f.info, &f.params, &f.result, plan.worlds.is_given_to(id));
+        let mut all = self.callable(&f.info, &f.params, &f.result, plan.worlds.is_given_to(id));
+        if !f.triggers.is_empty() {
+            all.push(format!("triggers: [{}]", f.triggers.iter().map(note).collect::<Vec<_>>().join(", ")));
+        }
         self.info(plan.fn_info(id), "FnInfo", &all);
     }
 

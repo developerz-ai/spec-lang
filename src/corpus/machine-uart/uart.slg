@@ -3,6 +3,7 @@
 
 use kernel;
 
+@why("the port has two registers at one address: what is read is not what was written")
 @mmio(0x1000_0000)
 pub layout Uart(
   @ro rbr: u8,

@@ -2,7 +2,7 @@
 
 use super::{Env, runtime};
 use crate::display::show;
-use crate::error::{Halt, Halted};
+use crate::error::{Halt, Halted, Missed};
 use crate::interp::Interp;
 use crate::value::Value;
 use spec_lang_diag::Diag;
@@ -19,7 +19,7 @@ fn date(days: Option<i128>, span: Span) -> Halted<Value> {
     day.ok_or_else(|| no_day().into())
 }
 
-fn overflow(span: Span) -> Halt {
+pub(crate) fn overflow(span: Span) -> Halt {
     runtime(span, "an Int beyond the engine's 128-bit range (the language's Int is unbounded; this engine is not)")
 }
 
@@ -132,7 +132,7 @@ impl Interp<'_> {
 
     pub(super) fn does_not_apply(&self, op: BinOp, a: &Value, b: &Value, span: Span) -> Halt {
         let what = format!("`{op:?}` does not apply to {} and {}", show(self.prog, a), show(self.prog, b));
-        Diag::error("E-TYPE-MISMATCH", span, what).into()
+        Diag::error("E-CLAIM", span, what).into()
     }
 
     pub(super) fn not_one_kind(&self, a: &Value, b: &Value, span: Span) -> Halt {
@@ -150,6 +150,7 @@ impl Interp<'_> {
         rest: &[(CmpOp, Expr)],
         mut see: impl FnMut(CmpOp, (Span, &Value), (Span, &Value), bool),
     ) -> Halted<Value> {
+        let open = self.open_readings();
         let mut left = match self.glance(env, first) {
             Some(left) => {
                 // Most are of two sides, both to be looked at.
@@ -168,6 +169,9 @@ impl Interp<'_> {
         for (op, e) in rest {
             let right = self.eval(env, e)?;
             let holds = self.link(*op, &left, &right, e.span)?;
+            if let (Some(open), [_]) = (open, rest) {
+                self.compares_with_the_clock((first, &left), (e, &right), open);
+            }
             see(*op, (at, &left), (e.span, &right), holds);
             if !holds {
                 return Ok(Value::Bool(false));
@@ -184,7 +188,7 @@ impl Interp<'_> {
         Ok(holds)
     }
 
-    fn compare_one(&self, op: CmpOp, a: &Value, b: &Value, span: Span) -> Halted<bool> {
+    pub(crate) fn compare_one(&self, op: CmpOp, a: &Value, b: &Value, span: Span) -> Halted<bool> {
         match op {
             CmpOp::Eq | CmpOp::Ne => {
                 self.need_comparable(a, span)?;
@@ -236,6 +240,14 @@ impl Interp<'_> {
 
     /// `c[k]`: fails `Missing` when absent.
     pub(crate) fn index(&mut self, c: &Value, k: &Value, span: Span) -> Halted<Value> {
+        let found = self.entry(c, k, span);
+        if let Err(Halt::Fail(_)) = &found {
+            self.missed = Some(Missed { at: span, key: k.clone() });
+        }
+        found
+    }
+
+    fn entry(&mut self, c: &Value, k: &Value, span: Span) -> Halted<Value> {
         match (c, k) {
             (Value::Map(m), _) => m.get(k).cloned().ok_or_else(Halt::missing),
             (Value::List(xs), Value::Int(i) | Value::Word(_, i)) => {

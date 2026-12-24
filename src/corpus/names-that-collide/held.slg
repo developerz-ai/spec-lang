@@ -1,0 +1,38 @@
+// States called what a printer calls a value it holds for a moment: each is read in the statement that needs the moment.
+
+type Pair(a: Int, b: Int);
+
+state value: Pair = Pair(1, b: 2);
+state link: Int = 3;
+state subject: List[Int] = [4, 5];
+state written: Map[Int, Int] = Map(1 -> 1);
+state item: List[Int] = [7];
+
+rule turn() = {
+  value.a = random.int(0..=0) + value.a + value.b;
+}
+
+rule between() -> Bool = 1 < link + random.int(0..=0) < 4 <= subject[random.int(0..=0)];
+
+rule matched() -> Int = {
+  match subject[random.int(0..=0)] + subject.size {
+    0 => { return 0; }
+    n => { return n; }
+  }
+}
+
+rule wrote() = {
+  written[random.int(1..=1)] = written[1] + random.int(1..=1);
+  item[random.int(0..=0)] = item[0] + item.size + random.int(1..=1);
+}
+
+test what_is_held_hides_no_state = {
+  turn();
+  turn();
+  assert value == Pair(5, b: 2);
+  between() -> true;
+  matched() -> 6;
+  wrote();
+  wrote();
+  assert written == Map(1 -> 3) and item == [11];
+}

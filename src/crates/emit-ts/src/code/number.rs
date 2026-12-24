@@ -30,7 +30,8 @@ impl Code<'_, '_, '_> {
                 | Prim::BytesOfInt
                 | Prim::ArrayFill,
                 1,
-            ) => self.small(e),
+            )
+            | (Prim::AtomicAdd, 2) => self.small(e),
             _ => self.operand(op, e),
         }
     }
@@ -77,14 +78,18 @@ impl Code<'_, '_, '_> {
         use Form::{Call, Compared, Method, Ordered, Runtime, Whole};
         let arg = |i: usize| a.get(i).cloned().unwrap_or_else(|| Text::atom("undefined"));
         let literal = |i: usize| written.get(i).is_some_and(|e| is_literal(e));
+        let signed = |i: usize| match written.get(i)?.kind {
+            ExprKind::Bool(signed) => Some(signed),
+            _ => None,
+        };
         Some(match op {
             Prim::IntDivRound => Runtime("divRound"),
             Prim::IntSplit => Runtime("shares"),
-            Prim::IntWrap => Whole(wrapped(&arg(0).s, &arg(1), written.get(2).copied())?),
-            Prim::IntWrapMul => Whole(wrapped(&arithmetic(&arg(0), '*', &arg(1)).s, &arg(2), written.get(3).copied())?),
+            Prim::IntWrap => Whole(wrapped(&arg(0).s, &arg(1), signed(2)?)),
+            Prim::IntWrapMul => Whole(wrapped(&arithmetic(&arg(0), '*', &arg(1)).s, &arg(2), signed(3)?)),
             Prim::IntWrapPow => Runtime("wrapPow"),
             Prim::IntWrapShl if one_of_the_bits(written) => {
-                Whole(wrapped(&shift(&arg(0), "<<", &arg(1)).s, &arg(2), written.get(3).copied())?)
+                Whole(wrapped(&shift(&arg(0), "<<", &arg(1)).s, &arg(2), signed(3)?))
             }
             Prim::IntWrapShl => Runtime("wrapShl"),
             Prim::IntWrapShr if one_of_the_bits(written) => Whole(shift(&arg(0), ">>", &arg(1))),
@@ -166,6 +171,10 @@ impl Code<'_, '_, '_> {
 
             Prim::ArrayIndex => Runtime("item"),
             Prim::ArrayFill => Runtime("fill"),
+            Prim::AtomicNew | Prim::AtomicValue | Prim::AtomicLoad => Whole(arg(0)),
+            Prim::AtomicStore => Whole(arg(1)),
+            Prim::AtomicAdd => Whole(wrapped(&arithmetic(&arg(0), '+', &arg(1)).s, &arg(2), arg(3).s == "true")),
+            Prim::AtomicReplaceIf => Whole(self.runtime("replaceIf", &[arg(0).s, arg(1).s, arg(2).s])),
             Prim::RangeHasOf => Method("has"),
             _ => return None,
         })
@@ -188,13 +197,9 @@ fn shift(a: &Text, sign: &str, b: &Text) -> Text {
 }
 
 /// `BigInt.asUintN(8, x)`: the low bits of a whole number of any size.
-fn wrapped(value: &str, bits: &Text, signed: Option<&Expr>) -> Option<Text> {
-    let f = match signed?.kind {
-        ExprKind::Bool(true) => "asIntN",
-        ExprKind::Bool(false) => "asUintN",
-        _ => return None,
-    };
-    Some(Text::new(format!("BigInt.{f}({}, {value})", bits.s), prec::CALL))
+fn wrapped(value: &str, bits: &Text, signed: bool) -> Text {
+    let f = if signed { "asIntN" } else { "asUintN" };
+    Text::new(format!("BigInt.{f}({}, {value})", bits.s), prec::CALL)
 }
 
 /// `a + b`, `a - b` or `a * b`.

@@ -18,6 +18,10 @@ const FLOOR = "scripts/programs/green.txt";
 export const isLarger = (path: string): boolean => TOURS.includes(path) || new Bun.Glob(POCS).match(path);
 const WORK = join(ROOT, "tmp/programs");
 
+/** Seconds a program may take. Only a hang needs that many, also on a machine that is busy with something else. */
+export const LIMIT = 300;
+export const NO_ANSWER = `the tool gave no whole answer, or took more than ${LIMIT} s`;
+
 /** A check that passed and had nothing to ask: no call of a traced rule was accepted, no left side ever held. */
 const VACUOUS = "E-VACUOUS";
 
@@ -96,7 +100,7 @@ export type Result = {
 /** What `spec-lang test --json` said: the last stage it reached, and what stopped it there. */
 export function read(output: string): Result {
   const reply = replyOf(output);
-  if (!reply) return { stage: "crashed", passed: 0, checks: 0, codes: [] };
+  if (!reply) return { stage: "crashed", passed: 0, checks: 0, codes: [], first: NO_ANSWER };
   const { stage, checks = [], counts } = reply.result;
   const problems = reply.diagnostics.filter((d) => d.severity !== "warning" || d.code === VACUOUS);
   const count = new Map<string, number>();
@@ -132,7 +136,7 @@ async function test(binary: string, name: string, files: Map<string, string>): P
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), source);
   }
-  const child = Bun.spawn(["timeout", "60", binary, "test", dir, "--json"], { stdout: "pipe", stderr: "ignore" });
+  const child = Bun.spawn(["timeout", `${LIMIT}`, binary, "test", dir, "--json"], { stdout: "pipe", stderr: "ignore" });
   return new Response(child.stdout).text();
 }
 

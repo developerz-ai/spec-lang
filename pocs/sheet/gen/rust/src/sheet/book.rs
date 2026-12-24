@@ -119,12 +119,14 @@ pub fn extent(m: &mut Machine) -> R<crate::sheet::cell::Block> {
     crate::sheet::cell::Block::new(
         1,
         1,
-        rt::list::last(&there)?.row,
-        rt::list::max_by(
-                &there,
-                |it: &crate::sheet::cell::Cell| -> R<Int> { Ok(it.col) },
-            )?
-            .col,
+        Int::from(rt::list::last(&there)?.row),
+        Int::from(
+            rt::list::max_by(
+                    &there,
+                    |it: &crate::sheet::cell::Cell| -> R<Int> { Ok(Int::from(it.col)) },
+                )?
+                .col,
+        ),
     )
 }
 
@@ -136,12 +138,12 @@ pub fn within(
     used: &crate::sheet::cell::Block,
 ) -> R<crate::sheet::cell::Block> {
     let mut tmp1 = b.to_owned();
-    let tmp2 = b.bottom.min(used.bottom).max(b.top);
+    let tmp2 = Int::from(b.bottom).min(Int::from(used.bottom)).max(Int::from(b.top));
     rt::claim(crate::conform::row_no(&tmp2)?, "field `bottom`")?;
-    tmp1.bottom = tmp2;
-    let tmp3 = b.right.min(used.right).max(b.left);
+    tmp1.bottom = rt::word::fit::<i64>(tmp2)?;
+    let tmp3 = Int::from(b.right).min(Int::from(used.right)).max(Int::from(b.left));
     rt::claim(crate::conform::col_no(&tmp3)?, "field `right`")?;
-    tmp1.right = tmp3;
+    tmp1.right = rt::word::fit::<i64>(tmp3)?;
     Ok(tmp1)
 }
 
@@ -213,13 +215,12 @@ pub fn read_by(
     at: &crate::sheet::cell::Cell,
     wide: &[crate::sheet::cell::Block],
 ) -> R<BTreeSet<crate::sheet::cell::Cell>> {
-    let mut found: BTreeSet<crate::sheet::cell::Cell> = match rt::handled(
-        rt::catch(|| Ok(
-            rt::list::map_get(&m.world.readers, &crate::sheet::cell::just(at)?),
-        )),
-    )? {
-        Some(Opt::Some(x)) => x,
-        _ => BTreeSet::<crate::sheet::cell::Cell>::new(),
+    let mut found: BTreeSet<crate::sheet::cell::Cell> = match rt::list::map_get(
+        &m.world.readers,
+        &crate::sheet::cell::just(at)?,
+    ) {
+        Opt::Some(x) => x,
+        Opt::None => BTreeSet::<crate::sheet::cell::Cell>::new(),
     };
     for b in rt::list::filter(
         wide,
@@ -483,13 +484,13 @@ pub fn has_room(m: &mut Machine, line: &crate::sheet::cell::Line) -> R<bool> {
                 rt::list::all(
                     &m.world.cells.keys().cloned().collect::<Vec<_>>(),
                     |it: &crate::sheet::cell::Cell| -> R<bool> {
-                        Ok(it.row < crate::sheet::cell::LAST_ROW)
+                        Ok(Int::from(it.row) < crate::sheet::cell::LAST_ROW)
                     },
                 )?
                     && rt::list::all(
                         &m.world.readers.keys().cloned().collect::<Vec<_>>(),
                         |it: &crate::sheet::cell::Block| -> R<bool> {
-                            Ok(it.bottom < crate::sheet::cell::LAST_ROW)
+                            Ok(Int::from(it.bottom) < crate::sheet::cell::LAST_ROW)
                         },
                     )?
             }
@@ -497,13 +498,13 @@ pub fn has_room(m: &mut Machine, line: &crate::sheet::cell::Line) -> R<bool> {
                 rt::list::all(
                     &m.world.cells.keys().cloned().collect::<Vec<_>>(),
                     |it: &crate::sheet::cell::Cell| -> R<bool> {
-                        Ok(it.col < crate::sheet::cell::LAST_COL)
+                        Ok(Int::from(it.col) < crate::sheet::cell::LAST_COL)
                     },
                 )?
                     && rt::list::all(
                         &m.world.readers.keys().cloned().collect::<Vec<_>>(),
                         |it: &crate::sheet::cell::Block| -> R<bool> {
-                            Ok(it.right < crate::sheet::cell::LAST_COL)
+                            Ok(Int::from(it.right) < crate::sheet::cell::LAST_COL)
                         },
                     )?
             }
@@ -577,7 +578,7 @@ pub fn table(m: &mut Machine, as_typed: bool) -> R<Vec<Vec<String>>> {
     let used: crate::sheet::cell::Block = extent(m)?;
     let tmp2 = (Range {
         lo: 1,
-        hi: used.bottom,
+        hi: Int::from(used.bottom),
         inclusive: true,
     })
         .list()?;
@@ -586,7 +587,7 @@ pub fn table(m: &mut Machine, as_typed: bool) -> R<Vec<Vec<String>>> {
         |&row: &Int| -> R<Vec<String>> {
             let tmp1 = (Range {
                 lo: 1,
-                hi: used.right,
+                hi: Int::from(used.right),
                 inclusive: true,
             })
                 .list()?;
@@ -709,10 +710,10 @@ pub fn go(m: &mut Machine, r#move: &Move) -> R<()> {
         m,
         |m| {
             rt::guard(
-                rt::catch(|| Ok({
+                rt::catch(|| {
                     let tmp1 = step_of(m, r#move)?;
-                    fits(m, &tmp1)?
-                })),
+                    fits(m, &tmp1)
+                }),
                 "DoesNotFit",
             )?;
             let step: BTreeMap<crate::sheet::cell::Cell, Change> = step_of(m, r#move)?;

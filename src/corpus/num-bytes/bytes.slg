@@ -115,3 +115,12 @@ test bytes_are_keys = {
   assert files == Map(b"a" -> b"\x00", b"b" -> b"2");
   assert files.keys == [b"a", b"b"];
 }
+
+@cases("" -> b"", "aé" -> b"a\xc3\xa9", "\u{0}😀" -> b"\x00\xf0\x9f\x98\x80")
+pub fn written(t: Text) -> Bytes = t.bytes;
+
+test a_text_and_its_bytes(t: Text, u: Text) = {
+  assert t.bytes.text() == t and t.bytes.size >= t.size;
+  assert (t.bytes + u.bytes).text() == "{t}{u}";
+  assert (t.bytes == u.bytes) == (t == u) and (t.bytes < u.bytes) == (t < u);
+}

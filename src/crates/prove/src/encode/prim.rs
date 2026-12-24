@@ -34,6 +34,15 @@ impl<'l> Encoder<'l> {
         if fl.live == Terms::FALSE {
             return Ok(Sv::Dead);
         }
+        // One step after the other, as the evaluator has them: an atomic place is what it holds.
+        let same = match op {
+            Prim::AtomicNew | Prim::AtomicValue | Prim::AtomicLoad => args.first(),
+            Prim::AtomicStore => args.get(1),
+            _ => None,
+        };
+        if let Some(same) = same {
+            return Ok(same.clone());
+        }
         if is_word(ty) {
             return lost(
                 span,
@@ -158,7 +167,17 @@ impl<'l> Encoder<'l> {
                 let args = self.terms_of(&args)?;
                 self.set_or_map(fl, op, &args, ty, span)
             }
-            Prim::RangeList | Prim::RangeHas => {
+            Prim::BytesList => {
+                // The same sequence, of which each is a byte.
+                let bytes = self.terms_of(&args)?[0];
+                self.each_of(bytes, |s, x| Ok(s.terms.between(0, x, 255)?))?;
+                Ok(Sv::T(bytes))
+            }
+            Prim::BytesSize => {
+                let bytes = self.terms_of(&args)?[0];
+                Ok(Sv::T(self.size(bytes)?))
+            }
+            Prim::RangeSize | Prim::RangeList | Prim::RangeHas => {
                 let args = self.terms_of(&args)?;
                 self.range_prim(fl, op, &args, span)
             }
@@ -217,7 +236,6 @@ impl<'l> Encoder<'l> {
             | Prim::FloatClamp
             | Prim::FloatExact
             | Prim::FloatSum
-            | Prim::BytesSize
             | Prim::DateYear
             | Prim::DateMonth
             | Prim::DateDay
@@ -233,7 +251,6 @@ impl<'l> Encoder<'l> {
             | Prim::BytesDrop
             | Prim::BytesConcat
             | Prim::BytesText
-            | Prim::BytesList
             | Prim::BytesOfList
             | Prim::BytesOfInt
             | Prim::BytesInt
@@ -243,6 +260,12 @@ impl<'l> Encoder<'l> {
             | Prim::BytesGe
             | Prim::ArrayIndex
             | Prim::ArrayFill
+            | Prim::AtomicNew
+            | Prim::AtomicValue
+            | Prim::AtomicLoad
+            | Prim::AtomicStore
+            | Prim::AtomicAdd
+            | Prim::AtomicReplaceIf
             | Prim::TextMatches
             | Prim::RangeHasOf
             | Prim::DataField => lost(span, format!("`{}`", op.name())),
@@ -286,7 +309,7 @@ impl<'l> Encoder<'l> {
             let empty = self.sorts.literal(&mut self.terms, "")?;
             let same = self.terms.eq(args[1], empty)?;
             let some = self.terms.not(same)?;
-            let end = End::Stop { code: "E-TYPE-ARITY", span, says: String::new() };
+            let end = End::Stop { code: "E-CLAIM", span, says: String::new() };
             self.claim(fl, some, Kind::Need, span, end, op.name())?;
         }
         let made = self.primitive(op, args, types, ty)?;
@@ -307,9 +330,6 @@ impl<'l> Encoder<'l> {
             }
         } else if sort != Bank::BOOL {
             self.size(made)?;
-        }
-        if op == Prim::TextBytes {
-            self.each_of(made, |s, x| Ok(s.terms.between(0, x, 255)?))?;
         }
         Ok(made)
     }

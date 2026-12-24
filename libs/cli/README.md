@@ -14,12 +14,14 @@ A program its user runs from a shell: one command per rule, its parameters the a
 
 ## What a user writes
 
-An argument is a literal of the parameter's type without its frame, no quotes, no `date".."`. It is the same in every language, and a `Date` and a `Url` have the same text in the file.
+An argument is a literal of the parameter's type without its frame, no quotes, no `date".."`. It is the same in every language, and a `Date`, a `Url`, a `Decimal` and an amount of money have the same text in the file.
 
 | Type | Argument | None of it |
 |---|---|---|
-| `Int`, a range | `12`, `-3`, `007`: digits, and a `-` before them | `+1`, `1e3`, what is beyond an `Int` |
-| `Text` | as it is given | what is not UTF-8 |
+| `Int`, a range, `u8` to `i64`, `Id[Order]` | `12`, `-3`, `007`: digits, and a `-` before them | `+1`, `1e3`, what is beyond an `Int` or the word |
+| `Text`, one of a size, `Token` | as it is given | what is not UTF-8, or has another size |
+| `Decimal[2]` | `19.90`, `19.9`, `-20` | `1.234`, whose last digit has no place; `.5`, `+1`, `01`; more than 38 digits, zeros at the end counted |
+| `Money[EUR]` | `19.90EUR`, `20EUR` | `20`, `20USD`, `20 EUR` |
 | `Bool` | `true`, `false`; one with a default is a flag, `--early` | `yes`, `True` |
 | `Time` | `90s`, `-1500ms`: one whole number and one unit of `d h min s ms us ns` | `90`, `1.5h`, `1h30min` |
 | `Date` | `2026-12-23`, from `0001-01-01` to `9999-12-31` | `2026-2-3`, `2026-02-29`, which no calendar has |
@@ -43,6 +45,30 @@ The file of `@store` holds the states of the modules that have a rule the app ca
 - **Several at once.** Commands on one store wait for each other, 30 s at most; then one ends with `Contended`, exit code 1, and has changed nothing. What a command has answered is in the file.
 
 The whole format is in [`real/README.md`](real/README.md#the-store).
+
+## A log of its calls
+
+While the variable `<BIN>_LOG` names a file, an app writes each call of a rule there, one line of JSON a call, in the order in which the store saw them: `BOOK_SHELF_LOG=calls.log book-shelf add Emma`. `spec-lang retrace calls.log` makes these calls again in the interpreter and says where the app did something else than its source.
+
+```text
+{"world":{"version":1,"visits":[]}}
+{"rule":"visits.add","args":{"day":"2026-12-23","at":"https://a.example/"},"ok":null,"from":"6b1f290f977361c6"}
+{"rule":"visits.move","args":{"no":7,"days":1},"fails":"NoVisit","from":"541f57630afa0f9c"}
+```
+
+| Key | Holds |
+|---|---|
+| `rule` | the whole name of the rule |
+| `args` | the arguments by the names of the parameters, as the file has a value of the type. One that the user left out is not there: it is the default of the rule |
+| `ok`, or `fails` | what the rule gave, `null` for nothing; or the name of the error it failed with |
+| `from` | the hash of the store that the call read: FNV-1a, 64 bits, over its bytes, as 16 digits, `cbf29ce484222325` where there was none |
+| `hidden` | the names of the arguments that are not shown, and `reply` where what it gave is not. It is there when there is one: a value with a [label](../../docs/idea/01-language-card.md), or with one in a part of it, and an `Int` beyond 2^53, which the file cannot hold either |
+| `world` | on a line of its own, before the first call into an empty log: the store it begins with, `null` when a state in it has a label. There is none where there was no store |
+
+- **When.** After the store is written and before its lock is let go, all lines of a call in one write at the end of the file. An app that is killed in between leaves that one call out, and `from` of the next line says so. The log is opened before anything else is done: one that cannot be is `error: log <path>: unwritable`, exit code 3, and the rule is not called.
+- **What is no line.** A usage error, a store that cannot be read or written, `Contended`, and a call at which the program stops (`E-CLAIM`): nothing was done.
+- **Two readers at once** hold the lock together, so their lines may stand in either order, and each may begin an empty log.
+- **An app without a log.** One without `@store`, or in which something waits: a call there is not all that happens. It says so on standard error, `no log: ..`, and does what it is asked.
 
 ## An app in which something waits
 

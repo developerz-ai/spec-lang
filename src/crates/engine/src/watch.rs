@@ -10,6 +10,7 @@
 //! | an arm of a `match` | it is taken | |
 //! | two `Int`s compared by `<` `<=` `>` `>=` | nearest on the side that holds | nearest on the side that does not |
 
+use crate::fill::{AtHole, Reached};
 use crate::interp::DEFAULT_BUDGET;
 use crate::machine::Installed;
 use crate::value::Value;
@@ -41,6 +42,7 @@ pub struct Watch {
     /// The run in words, when somebody wants to read it.
     pub(crate) log: Option<RefCell<Log>>,
     calls: Option<RefCell<Calls>>,
+    pub(crate) at_hole: Option<AtHole>,
 }
 
 /// One call as it was made: its arguments, those it left to their defaults too, the world it was made in, the time it was
@@ -102,17 +104,20 @@ pub struct Took {
     pub steps: u64,
     /// Those of the longest run.
     pub longest: u64,
+    /// Those of the longest run that was not [`Watch::metered`] apart.
+    pub rest: u64,
 }
 
 impl Took {
     /// These runs and the others.
     pub fn and(self, others: Took) -> Took {
-        Took { steps: self.steps + others.steps, longest: self.longest.max(others.longest) }
+        let steps = self.steps + others.steps;
+        Took { steps, longest: self.longest.max(others.longest), rest: self.rest.max(others.rest) }
     }
 
-    /// These runs without `some` of them. `None` when one of those was the longest: how long the others were is not known.
-    pub fn without(self, some: Took) -> Option<Took> {
-        (some.longest < self.longest).then(|| Took { steps: self.steps - some.steps, ..self })
+    /// These runs without those of them that were metered apart, which took `apart`.
+    pub fn without(self, apart: Took) -> Took {
+        Took { steps: self.steps - apart.steps, longest: self.rest, rest: self.rest }
     }
 }
 
@@ -122,6 +127,8 @@ pub struct Meter {
     allowed: Allowance,
     spent: Arc<AtomicU64>,
     most: Arc<AtomicU64>,
+    /// The most of a run that no other meter counts too.
+    rest: Arc<AtomicU64>,
 }
 
 impl Meter {
@@ -143,6 +150,10 @@ impl Meter {
         self.spent.load(Ordering::Relaxed)
     }
 
+    pub fn took(&self) -> Took {
+        Took { steps: self.spent(), longest: self.most(), rest: self.rest.load(Ordering::Relaxed) }
+    }
+
     pub fn left(&self) -> u64 {
         self.allowed.together.saturating_sub(self.spent())
     }
@@ -156,14 +167,17 @@ impl Meter {
     pub fn charge(&self, took: Took) {
         self.spent.fetch_add(took.steps, Ordering::Relaxed);
         self.most.fetch_max(took.longest, Ordering::Relaxed);
+        self.rest.fetch_max(took.rest, Ordering::Relaxed);
     }
 
     /// What the runs of `work` take, which are the only ones while it works.
     pub fn during<T>(&self, work: impl FnOnce() -> T) -> (T, Took) {
-        let before = Took { steps: self.spent(), longest: self.most.swap(0, Ordering::Relaxed) };
+        let before = self.took();
+        self.most.store(0, Ordering::Relaxed);
+        self.rest.store(0, Ordering::Relaxed);
         let done = work();
-        let took = Took { steps: self.spent() - before.steps, longest: self.most() };
-        self.most.fetch_max(before.longest, Ordering::Relaxed);
+        let took = Took { steps: self.spent() - before.steps, ..self.took() };
+        self.charge(Took { steps: 0, ..before });
         (done, took)
     }
 }
@@ -173,15 +187,21 @@ impl Meter {
 pub(crate) struct Fuel {
     pub(crate) left: Cell<u64>,
     pub(crate) full: u64,
-    meters: [Option<Meter>; 2],
+    meter: Option<Meter>,
+    beside: Option<Meter>,
 }
 
 impl Fuel {
     /// What one run may spend, or what the runs it is one of may still spend together, whichever is less.
     pub(crate) fn of(watch: Option<&Watch>) -> Fuel {
         let full = watch.map_or(DEFAULT_BUDGET, |w| w.meter.left().min(w.meter.allowed.each).min(DEFAULT_BUDGET));
-        let meters = [watch.map(|w| w.meter.clone()), watch.and_then(|w| w.beside.borrow().clone())];
-        Fuel { left: Cell::new(full), full, meters }
+        let (meter, beside) = (watch.map(|w| w.meter.clone()), watch.and_then(|w| w.beside.borrow().clone()));
+        Fuel { left: Cell::new(full), full, meter, beside }
+    }
+
+    /// So many steps, which nobody counts.
+    pub(crate) fn no_more_than(steps: u64) -> Fuel {
+        Fuel { left: Cell::new(steps), full: steps, meter: None, beside: None }
     }
 
     /// `false`, and nothing is spent, where there is not so much.
@@ -197,10 +217,10 @@ impl Fuel {
 
 impl Drop for Fuel {
     fn drop(&mut self) {
-        let took = self.full - self.left.get();
-        for meter in self.meters.iter().flatten() {
-            meter.spent.fetch_add(took, Ordering::Relaxed);
-            meter.most.fetch_max(took, Ordering::Relaxed);
+        let steps = self.full - self.left.get();
+        let rest = if self.beside.is_none() { steps } else { 0 };
+        for meter in [&self.meter, &self.beside].into_iter().flatten() {
+            meter.charge(Took { steps, longest: steps, rest });
         }
     }
 }
@@ -212,6 +232,36 @@ pub struct Came {
     pub edges: BTreeMap<Place, Edge>,
     /// What choices are made of: each operand of an `and` or an `or`, and each link of a comparison, by its right side.
     pub parts: BTreeMap<Place, Ways>,
+    pub largest: Largest,
+}
+
+/// How large the values were that runs were asked of: those that were drawn, and what a trace left in the states.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Largest {
+    /// The characters of a text.
+    pub text: usize,
+    /// The items of a list, a set or a map.
+    pub items: usize,
+}
+
+impl Largest {
+    #[must_use]
+    pub fn and(self, other: Largest) -> Largest {
+        Largest { text: self.text.max(other.text), items: self.items.max(other.items) }
+    }
+
+    fn of(v: &Value) -> Largest {
+        let all = |of: &mut dyn Iterator<Item = &Value>| of.map(Largest::of).fold(Largest::default(), Largest::and);
+        let many = |n: usize, of: Largest| of.and(Largest { items: n, ..Largest::default() });
+        match v {
+            Value::Text(t) => Largest { text: t.chars().count(), items: 0 },
+            Value::List(xs) | Value::Array(xs) => many(xs.len(), all(&mut xs.iter())),
+            Value::Set(xs) => many(xs.len(), all(&mut xs.iter())),
+            Value::Map(m) => many(m.len(), all(&mut m.iter().flat_map(|(k, v)| [k, v]))),
+            Value::Tuple(of) | Value::Record(_, of) | Value::Variant(_, _, of) => all(&mut of.iter()),
+            _ => Largest::default(),
+        }
+    }
 }
 
 /// Whether a choice went the one way, and the other.
@@ -248,6 +298,37 @@ impl Watch {
         Watch { meter, calls: Some(RefCell::new(Calls { of, most, ..Calls::default() })), ..Watch::default() }
     }
 
+    /// Whether it wants to hear of every step, so that none may be left out.
+    pub(crate) fn is_told_all(&self) -> bool {
+        self.all || self.log.is_some()
+    }
+
+    /// Whether it wants to hear of calls.
+    pub(crate) fn is_told_calls(&self) -> bool {
+        self.calls.is_some()
+    }
+
+    /// One that keeps where the first `most` runs were that came to `hole`.
+    pub fn at_hole(hole: Place, meter: Meter, most: usize) -> Watch {
+        Watch {
+            meter,
+            at_hole: Some(AtHole { hole, most, reached: RefCell::default(), answers: RefCell::default() }),
+            ..Watch::default()
+        }
+    }
+
+    /// From here on the hole gives these, one each time that a run comes to it.
+    pub fn answers(&self, all: Vec<Value>) {
+        if let Some(at) = &self.at_hole {
+            at.answers.replace(all);
+        }
+    }
+
+    /// Take the runs that came to the hole since somebody last asked.
+    pub fn reached(&self) -> Vec<Reached> {
+        self.at_hole.as_ref().map(|at| at.reached.take()).unwrap_or_default()
+    }
+
     /// The calls that were made so far.
     pub fn made(&self) -> Vec<Made> {
         self.calls.as_ref().map(|calls| calls.borrow().made.iter().cloned().collect()).unwrap_or_default()
@@ -271,6 +352,14 @@ impl Watch {
     /// The lines there are so far, and how many more there would be.
     pub fn lines(&self) -> (Vec<String>, usize) {
         self.log.as_ref().map(|log| (log.borrow().lines.clone(), log.borrow().left_out)).unwrap_or_default()
+    }
+
+    /// A run is asked of these values, or came to them.
+    pub fn held(&self, values: &[Value]) {
+        if self.all {
+            let mut came = self.came.borrow_mut();
+            came.largest = values.iter().map(Largest::of).fold(came.largest, Largest::and);
+        }
     }
 
     /// Take what has been seen so far.
@@ -301,7 +390,7 @@ impl Watch {
         let outer = self.beside.replace(Some(own.clone()));
         let given = run();
         self.beside.replace(outer);
-        (given, Took { steps: own.spent(), longest: own.most() })
+        (given, own.took())
     }
 
     /// What `run` gives, and what that alone came to, the premises those in `text`. Whoever wants it counted adds it.
@@ -399,6 +488,7 @@ impl Came {
 
     /// This and what another run came to.
     pub fn add(&mut self, other: Came) {
+        self.largest = self.largest.and(other.largest);
         for (mine, more) in [(&mut self.choices, other.choices), (&mut self.parts, other.parts)] {
             for (at, ways) in more {
                 let mine = mine.entry(at).or_default();

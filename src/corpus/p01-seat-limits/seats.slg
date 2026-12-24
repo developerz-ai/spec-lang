@@ -1,30 +1,26 @@
-// seats: port of docs/pocs/01-seat-limits. Pins a record used as a map key, `@access` before the guards,
-// those in written order over two notes, a ranged field with a default written through
-// `orgs[org].limit = ..`, and two laws that need every guard to hold from any lawful world.
-// See README.md for every cut.
-
-pub type OrgId = 1..=4;
-pub type UserId = 1..=4;
+// seats: docs/pocs/01-seat-limits in three modules. Pins a record of two ids used as a map key, `@access` before the guards,
+// those in written order over two notes, the entries of a map, a ranged field with a default written through
+// `orgs[org].limit = ..`, single entries in a `@given`, and two laws that need every guard to hold from any lawful world.
 
 pub type Role = Owner | Member;
-pub type Seat(org: OrgId, user: UserId);
+pub type Seat(org: Id[Org], user: Id[User]);
 pub type Org(limit: 1..=500 = 3);
 
-state orgs: Map[OrgId, Org];
+state orgs: Map[Id[Org], Org];
 state seats: Map[Seat, Role];
 
-pub fn taken(org: OrgId) -> Int = seats.keys.filter(it.org == org).size;
+pub fn taken(org: Id[Org]) -> Int = seats.keys.filter(it.org == org).size;
 
-fn owners(org: OrgId) -> Int = seats.keys.filter(k => k.org == org and seats[k] == Owner).size;
+fn owners(org: Id[Org]) -> Int = seats.entries.filter(it.key.org == org and it.value == Owner).size;
 
-fn owns(by: UserId, org: OrgId) -> Bool = seats.get(Seat(org, user: by)) == Some(Owner);
+fn owns(by: Id[User], org: Id[Org]) -> Bool = seats.get(Seat(org, user: by)) == Some(Owner);
 
 @why("a plan sells a number of seats")
 @access(owns(by, org: org))
 @uses(seats[Seat(org, user: user)].write, orgs.read)
 @guard(not (Seat(org, user: user) in seats) else AlreadyIn)
 @guard(taken(org) < orgs[org].limit else Full)
-pub rule add(by: UserId, org: OrgId, user: UserId) = {
+pub rule add(by: Id[User], org: Id[Org], user: Id[User]) = {
   seats[Seat(org, user: user)] = Member;
 }
 
@@ -33,7 +29,7 @@ pub rule add(by: UserId, org: OrgId, user: UserId) = {
 @uses(seats[Seat(org, user: user)].write)
 @guard(Seat(org, user: user) in seats else NotIn)
 @guard(seats[Seat(org, user: user)] == Member or owners(org) > 1 else LastOwner)
-pub rule remove(by: UserId, org: OrgId, user: UserId) = {
+pub rule remove(by: Id[User], org: Id[Org], user: Id[User]) = {
   seats.remove(Seat(org, user: user));
 }
 
@@ -41,7 +37,7 @@ pub rule remove(by: UserId, org: OrgId, user: UserId) = {
 @access(owns(by, org: org))
 @uses(seats[Seat(org, user: user)].write)
 @guard(Seat(org, user: user) in seats else NotIn)
-pub rule promote(by: UserId, org: OrgId, user: UserId) = {
+pub rule promote(by: Id[User], org: Id[Org], user: Id[User]) = {
   seats[Seat(org, user: user)] = Owner;
 }
 
@@ -49,12 +45,15 @@ pub rule promote(by: UserId, org: OrgId, user: UserId) = {
 @access(owns(by, org: org))
 @uses(orgs[org].write, seats.read)
 @guard(taken(org) <= limit else TooMany)
-pub rule set_limit(by: UserId, org: OrgId, limit: 1..=500) = {
+pub rule set_limit(by: Id[User], org: Id[Org], limit: 1..=500) = {
   orgs[org].limit = limit;
 }
 
-@why("a named start world: one organisation of three seats, owned by user 1")
-@given(orgs -> Map(1 -> Org(limit: 3)), seats -> Map(Seat(1, user: 1) -> Owner))
+const acme: Id[Org] = Id(1);
+const ana: Id[User] = Id(1);
+
+@why("a named start world: one organisation of three seats, owned by ana")
+@given(orgs[acme] -> Org(limit: 3), seats[Seat(acme, user: ana)] -> Owner)
 test one_owner = {
-  assert taken(1) == 1;
+  assert taken(acme) == 1;
 }

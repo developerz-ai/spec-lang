@@ -118,14 +118,12 @@ pub fn whole_number(t: &str) -> R<Int> {
         |n: Int, c: &String| -> R<Int> {
             rt::int::add(
                 rt::int::mul(10, n)?,
-                match rt::handled(
-                    rt::catch(|| rt::list::position(
-                        digits()?,
-                        |it: &String| -> R<bool> { Ok(*it == *c) },
-                    )),
+                match rt::list::position(
+                    digits()?,
+                    |it: &String| -> R<bool> { Ok(*it == *c) },
                 )? {
-                    Some(Opt::Some(x)) => x,
-                    _ => return Err(rt::fail("NoPlan", vec![])),
+                    Opt::Some(x) => x,
+                    Opt::None => return Err(rt::fail("NoPlan", vec![])),
                 },
             )
         },

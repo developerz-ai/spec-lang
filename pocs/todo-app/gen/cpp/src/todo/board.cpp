@@ -71,7 +71,7 @@ void done(program::Machine& ctx, slg_program::todo::model::TaskNo no) {
             "AlreadyDone");
   const auto rule = ctx.atomic();
   ctx.assign(
-      rt::Place{ctx.world.tasks, [key = no](auto& state) -> decltype(auto) { return (rt::at(state, key).status); }},
+      rt::Place{ctx.world.tasks, [key = no](auto& state) -> decltype(auto) { return (rt::slot(state, key).status); }},
       slg_program::todo::model::Status::Done);
   ctx.use(ctx.out).line(slg_program::todo::render::line(rt::at(ctx.world.tasks, no)));
 }
@@ -85,7 +85,7 @@ void reopen(program::Machine& ctx, slg_program::todo::model::TaskNo no) {
   rt::guard([&] { return rt::at(ctx.world.tasks, no).status == slg_program::todo::model::Status::Done; }, "NotDone");
   const auto rule = ctx.atomic();
   ctx.assign(
-      rt::Place{ctx.world.tasks, [key = no](auto& state) -> decltype(auto) { return (rt::at(state, key).status); }},
+      rt::Place{ctx.world.tasks, [key = no](auto& state) -> decltype(auto) { return (rt::slot(state, key).status); }},
       slg_program::todo::model::Status::Open);
   ctx.use(ctx.out).line(slg_program::todo::render::line(rt::at(ctx.world.tasks, no)));
 }
@@ -99,7 +99,7 @@ void rename(program::Machine& ctx, slg_program::todo::model::TaskNo no, const sl
   rt::guard(rt::contains(ctx.world.tasks, no), "NoTask");
   const auto rule = ctx.atomic();
   ctx.assign(
-      rt::Place{ctx.world.tasks, [key = no](auto& state) -> decltype(auto) { return (rt::at(state, key).title); }},
+      rt::Place{ctx.world.tasks, [key = no](auto& state) -> decltype(auto) { return (rt::slot(state, key).title); }},
       title);
   ctx.use(ctx.out).line(slg_program::todo::render::line(rt::at(ctx.world.tasks, no)));
 }

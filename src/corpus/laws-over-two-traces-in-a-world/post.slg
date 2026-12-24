@@ -1,0 +1,86 @@
+// laws-over-two-traces-in-a-world pins: two runs are compared where more happens than calls. The second does what the
+// first does, or leaves it out, or has something of its own between: a call, a delivery, one that comes again, a crash,
+// time that passes. What is not there to happen in the second run does not.
+
+type Who = 1..=3;
+type Stage = Asked | Granted | Lapsed;
+type Seat(by: Who, stage: Stage = Asked, luck: 1..=6);
+
+state seats: Map[Who, Seat];
+state told: Map[Who, Int];
+state rings: Int = 0;
+state is_down: Bool = false;
+
+event Sat(by: Who);
+
+@edge(Asked -> Granted, via: grant)
+@edge(Asked -> Lapsed, after: 20s)
+flow Life(at: Seat.stage);
+
+@guard(not (by in seats) else Taken)
+rule ask(by: Who) = {
+  seats[by] = Seat(by, luck: random.int(1..=6));
+  Sat.emit(by);
+  see_to.start(by);
+}
+
+rule grant(by: Who) = {
+  if seats[by].stage == Asked { seats[by].stage = Granted; }
+}
+
+@on(Sat)
+rule tell(by: Who) = {
+  told[by] = (told.get(by) else 0) + 1;
+}
+
+@guard(not is_down else Down)
+rule reach() = {}
+
+rule turn(down: Bool) = {
+  is_down = down;
+}
+
+@assume("a seat that is granted stays as it is")
+@idempotent(by)
+@retry(3, on: Down, backoff: 5s)
+task see_to(by: Who) = {
+  reach();
+  grant(by);
+}
+
+@on(every(7s))
+rule ring() = {
+  rings = rings + 1;
+}
+
+law seats_stay(a: Trace[ask], b: Trace[ask], w: Who) =
+  w in a.states.last.seats and w in b.states.last.seats implies
+  a.states.last.seats[w].luck == b.states.last.seats[w].luck;
+
+// False: what one run delivers twice the other delivers once.
+law told_alike(a: Trace[ask], b: Trace[ask], w: Who) =
+  w in a.states.last.told and w in b.states.last.told implies
+  a.states.last.told[w] == b.states.last.told[w];
+
+// False: in one of them it may be down for longer.
+law granted_alike(a: Trace[ask | turn], b: Trace[ask | turn], w: Who) =
+  w in a.states.last.seats and w in b.states.last.seats implies
+  a.states.last.seats[w].stage == b.states.last.seats[w].stage;
+
+law nobody_is_asked_again(a: Trace[ask | turn | crash], b: Trace[ask | turn | crash]) =
+  a.steps.all(s => s.event.is(ask(w)) and s.reply.is(Ok(_)) implies w in s.after.seats)
+  and b.steps.all(s => s.event.is(ask(w)) and s.reply.is(Ok(_)) implies w in s.after.seats);
+
+law it_rings_as_often(a: Trace[ring], b: Trace[ring]) =
+  a.steps.map(it.event) == b.steps.map(it.event) implies a.states.last.rings == b.states.last.rings;
+
+// False: time passes in each as it was drawn.
+law they_ring_alike(a: Trace[ring], b: Trace[ring]) =
+  a.states.last.rings == b.states.last.rings;
+
+test it_lapses = {
+  turn(true);
+  ask(1);
+  clock.advance(20s);
+  assert seats[1].stage == Lapsed and told[1] == 1;
+}

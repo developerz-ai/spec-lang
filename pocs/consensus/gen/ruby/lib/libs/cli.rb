@@ -25,17 +25,15 @@ module Libs
       end
     end
 
-    # The block runs a command. `stays` is one that no rule of the program is: it takes no arguments, and the block is
-    # given nil for it.
-    def self.answer(table, argv, out:, err:, stays: nil)
+    # The block runs a command. `own` are those that no rule of the program is: for one of them the block is given its name
+    # and its arguments.
+    def self.answer(table, argv, out:, err:, own: [])
       args = argv.map { |arg| arg.dup.force_encoding(Encoding::UTF_8) }
       return say(err, table.help, USAGE) if args.empty?
       return say(out, table.help, OK) if Parser.help?(args)
-      return yield(Parser.parse(table, args)) unless stays && args.first == stays
+      return yield(args.first, args.drop(1)) if own.include?(args.first)
 
-      raise UsageError, "unexpected argument \"#{args[1]}\"" if args.size > 1
-
-      yield nil
+      yield(Parser.parse(table, args))
     rescue UsageError => e
       say(err, "error: #{e.message}\n", USAGE)
     end

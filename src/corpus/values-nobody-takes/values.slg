@@ -1,0 +1,52 @@
+/// What a member or an operator of the core library does not take stops the run, and no `else` handles it.
+
+fn between(x: Int, lo: Int, hi: Int) -> Int = x.clamp(lo, hi);
+
+fn parts(t: Text, by: Text) -> List[Text] = t.split(by);
+
+test an_int_between_ends_the_wrong_way_round = {
+  assert between(5, lo: 7, hi: 3) == 3;
+}
+
+test a_decimal_between_ends_the_wrong_way_round = {
+  let x: Decimal = 0.5;
+  assert x.clamp(0.75, 0.25) == 0.25;
+}
+
+test a_float_between_ends_the_wrong_way_round = {
+  let x: Float = 0.5;
+  assert x.clamp(0.75, 0.25) == 0.25;
+}
+
+test a_word_between_ends_the_wrong_way_round = {
+  assert 5u8.clamp(7, 3) == 3;
+}
+
+test a_power_below_zero(n: 1..=3) = {
+  assert 2 ^ -n == 0;
+}
+
+test bits_of_a_number_below_zero(n: 1..=3) = {
+  assert -n band 3 == 0;
+}
+
+test a_shift_below_zero(n: 1..=3) = {
+  assert 1 shl -n == 0;
+}
+
+test split_by_nothing = {
+  assert parts("ab", by: "") == ["a", "b"];
+}
+
+test nothing_replaced = {
+  assert "ab".replace("", "-") == "-a-b-";
+}
+
+test an_else_does_not_handle_it = {
+  assert ([between(1, lo: 2, hi: 1)].first else 0) == 0;
+}
+
+test at_the_ends = {
+  assert between(5, lo: 3, hi: 3) == 3 and 2 ^ 0 == 1 and 0 band 3 == 0 and 1 shl 0 == 1;
+  assert parts("", by: "a") == [""] and [1, 2].take(0) == [] and "ab".take(-1) == "";
+}

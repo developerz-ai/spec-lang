@@ -112,13 +112,6 @@ Int size(const Text& text) {
   return Int::of_size(count);
 }
 
-List<Int> bytes(const Text& text) {
-  List<Int> out;
-  out.reserve(text.size());
-  for (const char byte : text) out.emplace_back(static_cast<unsigned char>(byte));
-  return out;
-}
-
 Text trim(const Text& text) {
   std::size_t from = 0;
   while (from < text.size()) {
@@ -141,7 +134,7 @@ bool contains(const Text& text, const Text& part) {
 }
 
 List<Text> split(const Text& text, const Text& separator) {
-  if (separator.empty()) stop("E-TYPE-ARITY", "`text.split` takes one non-empty Text");
+  if (separator.empty()) stop("E-CLAIM", "`text.split` takes one non-empty Text");
   List<Text> out;
   std::size_t from = 0;
   for (std::size_t hit = text.find(separator); hit != Text::npos; hit = text.find(separator, from)) {
@@ -153,7 +146,7 @@ List<Text> split(const Text& text, const Text& separator) {
 }
 
 Text replace(const Text& text, const Text& old, const Text& with) {
-  if (old.empty()) stop("E-TYPE-ARITY", "`text.replace` takes two Text, the first not empty");
+  if (old.empty()) stop("E-CLAIM", "`text.replace` takes two Text, the first not empty");
   Text out;
   std::size_t from = 0;
   for (std::size_t hit = text.find(old); hit != Text::npos; hit = text.find(old, from)) {

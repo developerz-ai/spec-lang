@@ -51,9 +51,10 @@ pub fn between(w: &crate::raft::cluster::World, a: Int, b: Int) -> R<Vec<Int>> {
             .list()?,
         |&i: &Int| -> R<bool> {
             Ok(
-                (rt::list::at(&w.net, i)?.from == a && rt::list::at(&w.net, i)?.to == b)
-                    || (rt::list::at(&w.net, i)?.from == b
-                        && rt::list::at(&w.net, i)?.to == a),
+                (Int::from(rt::list::at(&w.net, i)?.from) == a
+                    && Int::from(rt::list::at(&w.net, i)?.to) == b)
+                    || (Int::from(rt::list::at(&w.net, i)?.from) == b
+                        && Int::from(rt::list::at(&w.net, i)?.to) == a),
             )
         },
     )
@@ -196,7 +197,7 @@ pub fn a_majority_makes_a_leader(_m: &mut Machine) -> R<()> {
     rt::assert(
         (rt::list::map(
             &asked.net,
-            |m_: &crate::raft::model::Message| -> R<Int> { Ok(m_.to) },
+            |m_: &crate::raft::model::Message| -> R<Int> { Ok(Int::from(m_.to)) },
         )? == vec![2, 3])
             && !crate::raft::server::leads(rt::list::map_at(&asked.servers, &1)?)?,
     )?;

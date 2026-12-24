@@ -95,7 +95,7 @@ fn with_places(it: &mut Interp<'_>, reply: Value) -> Value {
         return reply;
     }
     let mut all: Vec<Value> = Some(reply).filter(|v| *v != Value::Unit).into_iter().chain(left).collect();
-    if all.len() == 1 { all.remove(0) } else { Value::Tuple(Rc::new(all)) }
+    if all.len() == 1 { all.remove(0) } else { Value::Tuple(Rc::from(all)) }
 }
 
 /// Make the call, `None` for a parameter that takes its default, and let everything it causes happen: a test goes on

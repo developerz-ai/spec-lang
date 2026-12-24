@@ -1,0 +1,7 @@
+use http;
+
+state seats: Set[1..=40];
+
+@on(http.put("/rows/{no}/seats/{no}")) //~ E-NOTE-ARG
+@uses(seats.write)
+pub rule take(no: 1..=40) = { seats.insert(no); }

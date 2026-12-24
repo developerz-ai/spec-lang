@@ -84,10 +84,14 @@ pub fn player(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::hop::model::Play
                 Some(0) => v.at = crate::draw::vec3(m, draw)?,
                 Some(1) => v.vel = crate::draw::vec3(m, draw)?,
                 Some(2) => v.grounded = crate::draw::bool(m, draw)?,
-                Some(3) => v.coyote = crate::draw::range_0_6(m, draw)?,
+                Some(3) => {
+                    v.coyote = rt::word::fit::<i64>(crate::draw::range_0_6(m, draw)?)?;
+                }
                 Some(4) => v.jump_held = crate::draw::bool(m, draw)?,
                 Some(5) => v.riding = crate::draw::option_int(m, draw)?,
-                Some(6) => v.yaw = crate::draw::range_0_359(m, draw)?,
+                Some(6) => {
+                    v.yaw = rt::word::fit::<i64>(crate::draw::range_0_359(m, draw)?)?;
+                }
                 _ => {}
             }
             v
@@ -97,10 +101,10 @@ pub fn player(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::hop::model::Play
                 at: crate::draw::vec3(m, draw)?,
                 vel: crate::draw::vec3(m, draw)?,
                 grounded: crate::draw::bool(m, draw)?,
-                coyote: crate::draw::range_0_6(m, draw)?,
+                coyote: rt::word::fit::<i64>(crate::draw::range_0_6(m, draw)?)?,
                 jump_held: crate::draw::bool(m, draw)?,
                 riding: crate::draw::option_int(m, draw)?,
-                yaw: crate::draw::range_0_359(m, draw)?,
+                yaw: rt::word::fit::<i64>(crate::draw::range_0_359(m, draw)?)?,
             }
         }
     };
@@ -237,18 +241,18 @@ pub fn vec3(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::hop::geom::Vec3> {
     let v = match draw.again(m, |of| &of.vec3)? {
         Some(mut v) => {
             match draw.other_field(3) {
-                Some(0) => v.x = crate::draw::sub(m, draw)?,
-                Some(1) => v.y = crate::draw::sub(m, draw)?,
-                Some(2) => v.z = crate::draw::sub(m, draw)?,
+                Some(0) => v.x = rt::word::fit::<i64>(crate::draw::sub(m, draw)?)?,
+                Some(1) => v.y = rt::word::fit::<i64>(crate::draw::sub(m, draw)?)?,
+                Some(2) => v.z = rt::word::fit::<i64>(crate::draw::sub(m, draw)?)?,
                 _ => {}
             }
             v
         }
         None => {
             crate::hop::geom::Vec3 {
-                x: crate::draw::sub(m, draw)?,
-                y: crate::draw::sub(m, draw)?,
-                z: crate::draw::sub(m, draw)?,
+                x: rt::word::fit::<i64>(crate::draw::sub(m, draw)?)?,
+                y: rt::word::fit::<i64>(crate::draw::sub(m, draw)?)?,
+                z: rt::word::fit::<i64>(crate::draw::sub(m, draw)?)?,
             }
         }
     };
@@ -382,10 +386,14 @@ pub fn crawler(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::hop::model::Cra
             match draw.other_field(6) {
                 Some(0) => v.no = crate::draw::int(m, draw)?,
                 Some(1) => v.at = crate::draw::vec3(m, draw)?,
-                Some(2) => v.lo = crate::draw::sub(m, draw)?,
-                Some(3) => v.hi = crate::draw::sub(m, draw)?,
-                Some(4) => v.dir = crate::draw::range_minus1_1(m, draw)?,
-                Some(5) => v.speed = crate::draw::range_1_8(m, draw)?,
+                Some(2) => v.lo = rt::word::fit::<i64>(crate::draw::sub(m, draw)?)?,
+                Some(3) => v.hi = rt::word::fit::<i64>(crate::draw::sub(m, draw)?)?,
+                Some(4) => {
+                    v.dir = rt::word::fit::<i64>(crate::draw::range_minus1_1(m, draw)?)?;
+                }
+                Some(5) => {
+                    v.speed = rt::word::fit::<i64>(crate::draw::range_1_8(m, draw)?)?;
+                }
                 _ => {}
             }
             v
@@ -394,10 +402,10 @@ pub fn crawler(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::hop::model::Cra
             crate::hop::model::Crawler {
                 no: crate::draw::int(m, draw)?,
                 at: crate::draw::vec3(m, draw)?,
-                lo: crate::draw::sub(m, draw)?,
-                hi: crate::draw::sub(m, draw)?,
-                dir: crate::draw::range_minus1_1(m, draw)?,
-                speed: crate::draw::range_1_8(m, draw)?,
+                lo: rt::word::fit::<i64>(crate::draw::sub(m, draw)?)?,
+                hi: rt::word::fit::<i64>(crate::draw::sub(m, draw)?)?,
+                dir: rt::word::fit::<i64>(crate::draw::range_minus1_1(m, draw)?)?,
+                speed: rt::word::fit::<i64>(crate::draw::range_1_8(m, draw)?)?,
             }
         }
     };
@@ -474,7 +482,9 @@ pub fn mover(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::hop::model::Mover
                 Some(0) => v.no = crate::draw::int(m, draw)?,
                 Some(1) => v.home = crate::draw::r#box(m, draw)?,
                 Some(2) => v.step = crate::draw::vec3(m, draw)?,
-                Some(3) => v.span = crate::draw::range_1_1024(m, draw)?,
+                Some(3) => {
+                    v.span = rt::word::fit::<i64>(crate::draw::range_1_1024(m, draw)?)?;
+                }
                 Some(4) => v.color = crate::draw::rgb(m, draw)?,
                 _ => {}
             }
@@ -485,7 +495,7 @@ pub fn mover(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::hop::model::Mover
                 no: crate::draw::int(m, draw)?,
                 home: crate::draw::r#box(m, draw)?,
                 step: crate::draw::vec3(m, draw)?,
-                span: crate::draw::range_1_1024(m, draw)?,
+                span: rt::word::fit::<i64>(crate::draw::range_1_1024(m, draw)?)?,
                 color: crate::draw::rgb(m, draw)?,
             }
         }
@@ -579,18 +589,24 @@ pub fn rgb(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::hop::model::Rgb> {
     let v = match draw.again(m, |of| &of.rgb)? {
         Some(mut v) => {
             match draw.other_field(3) {
-                Some(0) => v.r = crate::draw::range_0_255(m, draw)?,
-                Some(1) => v.g = crate::draw::range_0_255(m, draw)?,
-                Some(2) => v.b = crate::draw::range_0_255(m, draw)?,
+                Some(0) => {
+                    v.r = rt::word::fit::<i64>(crate::draw::range_0_255(m, draw)?)?;
+                }
+                Some(1) => {
+                    v.g = rt::word::fit::<i64>(crate::draw::range_0_255(m, draw)?)?;
+                }
+                Some(2) => {
+                    v.b = rt::word::fit::<i64>(crate::draw::range_0_255(m, draw)?)?;
+                }
                 _ => {}
             }
             v
         }
         None => {
             crate::hop::model::Rgb {
-                r: crate::draw::range_0_255(m, draw)?,
-                g: crate::draw::range_0_255(m, draw)?,
-                b: crate::draw::range_0_255(m, draw)?,
+                r: rt::word::fit::<i64>(crate::draw::range_0_255(m, draw)?)?,
+                g: rt::word::fit::<i64>(crate::draw::range_0_255(m, draw)?)?,
+                b: rt::word::fit::<i64>(crate::draw::range_0_255(m, draw)?)?,
             }
         }
     };

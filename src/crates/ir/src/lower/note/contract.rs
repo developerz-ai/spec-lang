@@ -157,13 +157,14 @@ impl Lowerer {
         let cx = Cx::new(m, BodyKind::Value);
         let mut out: Vec<ErrorRef> = Vec::new();
         for e in clauses(notes, "fails") {
-            let Some(name) = e.as_name() else {
+            let Some(error) = self.error_at(&cx, e) else {
                 return Err(IrError::error("E-NOTE-ARG", e.span, "`@fails` lists errors by name: `@fails(Late)`"));
             };
-            if out.iter().any(|x| x.name == name) {
-                return Err(IrError::error("E-NOTE-ARG", e.span, format!("`{name}` is given twice")));
+            let error = error?;
+            if out.iter().any(|x| x.name == error.name) {
+                return Err(IrError::error("E-NOTE-ARG", e.span, format!("`{}` is given twice", error.name)));
             }
-            out.push(self.error_named(&cx, name, e.span)?);
+            out.push(error);
         }
         Ok(out)
     }

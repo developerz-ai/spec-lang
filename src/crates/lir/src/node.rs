@@ -229,6 +229,13 @@ pub enum ExprKind {
         site: u32,
         call: Box<Expr>,
     },
+    /// A call of a task that has a run of its own: a step that ends when that run does. `start` calls the rule that starts
+    /// it, or finds it; the journal has what the end of the run gave, and until then for which run this one waits.
+    Await {
+        site: u32,
+        task: RuleId,
+        start: Box<Expr>,
+    },
     /// A read of state in the body of a task: journalled, so that a replay takes the same branches. Not a step.
     Look {
         site: u32,
@@ -393,6 +400,8 @@ pub enum StmtKind {
         place: Place,
         op: Prim,
         args: Vec<Expr>,
+        /// Of an `atomic.add`: what the place held before, for the statements behind it.
+        was: Option<Box<Was>>,
     },
     Expr(Expr),
     Return(Option<Expr>),
@@ -424,6 +433,14 @@ pub enum StmtKind {
         subject: Expr,
         expect: Expected,
     },
+}
+
+/// What was in a place before a change of it, found in the same step.
+#[derive(Clone, Debug)]
+pub struct Was {
+    pub name: String,
+    /// The place, read by itself: the same value to a printer whose language has one thread.
+    pub read: Expr,
 }
 
 #[derive(Clone, Debug)]
@@ -491,6 +508,13 @@ pub enum PlaceStep {
 #[derive(Clone, Debug, Default)]
 pub struct Pat {
     pub steps: Vec<PatStep>,
+}
+
+impl Pat {
+    /// Whether it asks nothing: every value is of it.
+    pub fn takes_all(&self) -> bool {
+        self.steps.iter().all(|s| matches!(s, PatStep::Bind { .. }))
+    }
 }
 
 #[derive(Clone, Debug)]

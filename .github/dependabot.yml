@@ -28,15 +28,21 @@ updates:
         patterns: ["*"]
         update-types: [minor, patch]
   - package-ecosystem: bun
-    directories: [/scripts, /editors, /play]
+    directories: [/scripts, /editors, /play, /site]
     schedule:
       interval: monthly
     cooldown:
       default-days: 14
+    ignore:
+      # The types say what an extension may call: they stay at the version `engines.vscode` promises.
+      - dependency-name: "@types/vscode"
+    # The folders hold one version of each tool, so one pull request moves all of them.
     groups:
-      scripts:
+      bun:
         patterns: ["*"]
         update-types: [minor, patch]
+      typescript:
+        patterns: ["typescript"]
   - package-ecosystem: docker
     directory: /.devcontainer
     schedule:

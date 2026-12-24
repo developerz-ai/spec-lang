@@ -74,6 +74,14 @@ test a_lost_answer = {
   assert 1 in noted and begun[1] == 1;
 }
 
+test a_crash_is_no_commit = {
+  store.conflict(5);
+  crash();
+  note(1) -> fail Contended;
+  note(1);
+  assert noted == Set(1);
+}
+
 test a_lost_request = {
   net.drop(1, leg: request);
   deliver(1) -> fail Lost;

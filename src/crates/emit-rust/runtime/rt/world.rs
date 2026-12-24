@@ -7,8 +7,10 @@ use super::rng::{Rng, seed_for};
 use super::time::Time;
 use super::trace::Reply;
 use super::{Int, R, Show, fail, overflow, settle, stop, undo};
+use std::any::{Any, TypeId};
 use std::cell::Cell;
 use std::fmt::Debug;
+use std::rc::Rc;
 
 /// How many commits of one call may lose a race.
 const CONFLICTS: u32 = 5;
@@ -46,6 +48,10 @@ pub trait Waits: Program {
     /// A call from outside of a rule, or the start of a task.
     fn begin(&mut self, event: Self::Event) -> R<()> {
         called(self, event).map(|_| ())
+    }
+    /// The call that a trace has: of the rule itself, where a task calls it for somebody through another.
+    fn stands_for(event: Self::Event) -> Self::Event {
+        event
     }
 }
 
@@ -154,6 +160,28 @@ impl<P: Waits> Default for Traced<P> {
     }
 }
 
+/// The run whose end a call of a test waits for, of whichever task.
+#[derive(Clone, Debug)]
+pub struct Awaited {
+    task: TypeId,
+    key: Rc<dyn Any>,
+    /// The call began it: it is one attempt.
+    pub is_direct: bool,
+    /// How it ended, a `Reply`.
+    pub end: Option<Rc<dyn Any>>,
+}
+
+impl Awaited {
+    pub fn new<T: 'static, K: 'static>(key: K, is_direct: bool) -> Self {
+        Awaited { task: TypeId::of::<T>(), key: Rc::new(key), is_direct, end: None }
+    }
+
+    /// Whether it is the run of the task `T` with this key.
+    pub fn is<T: 'static, K: PartialEq + 'static>(&self, key: &K) -> bool {
+        self.task == TypeId::of::<T>() && self.key.downcast_ref::<K>() == Some(key)
+    }
+}
+
 /// What a run of a check knows beside its world.
 #[derive(Clone, Debug)]
 pub struct Between<P: Waits> {
@@ -161,6 +189,7 @@ pub struct Between<P: Waits> {
     /// Where an order is drawn from; without it nothing overtakes.
     pub order: Option<Rng>,
     pub traced: Option<Traced<P>>,
+    pub awaited: Option<Awaited>,
     /// The seed of the checks: every run of one has its own from it.
     pub base: u64,
     /// A test set the seed that words are drawn from.
@@ -169,6 +198,8 @@ pub struct Between<P: Waits> {
     pub goes_on: bool,
     /// It is no check but an app: chance is the system's.
     pub is_app: bool,
+    /// What the pass over a run waits for from the outside.
+    pub away: Away,
 }
 
 impl<P: Waits> Default for Between<P> {
@@ -177,12 +208,23 @@ impl<P: Waits> Default for Between<P> {
             faults: Faults::default(),
             order: None,
             traced: None,
+            awaited: None,
             base: 0,
             seeded: false,
             goes_on: false,
             is_app: false,
+            away: Away::default(),
         }
     }
+}
+
+/// What a pass waits for so far.
+#[derive(Clone, Debug, Default)]
+pub struct Away {
+    /// Calls to the outside, by their places among those that are out.
+    pub calls: Vec<usize>,
+    /// When the first `race` is over in which a branch waits.
+    pub until: Option<Time>,
 }
 
 // ---- calls ----
@@ -238,6 +280,7 @@ pub fn called_with<P: Waits>(m: &mut P, event: impl Fn(&mut P) -> R<P::Event>) -
 
 /// The step of a trace that something was.
 pub fn happened<P: Waits>(m: &mut P, event: P::Event, reply: Reply<P::Out>) {
+    let event = P::stands_for(event);
     let at = m.now();
     let world = m.between().traced.is_some().then(|| m.world().clone());
     if let (Some(traced), Some(world)) = (&mut m.between().traced, world) {
@@ -249,10 +292,12 @@ pub fn happened<P: Waits>(m: &mut P, event: P::Event, reply: Reply<P::Out>) {
 
 /// One of `n`: the first, unless an order is drawn.
 pub fn pick<P: Waits>(m: &mut P, n: usize) -> usize {
-    match &mut m.between().order {
-        Some(rng) if n > 1 => rng.count(n as u64),
-        _ => 0,
-    }
+    m.between().order.as_mut().map_or(0, |rng| one_of(rng, n))
+}
+
+/// One of `0..n`: nothing is drawn of one.
+pub fn one_of(rng: &mut Rng, n: usize) -> usize {
+    if n > 1 { rng.count(n as u64) } else { 0 }
 }
 
 /// Runs what waits, and what that causes, until nothing does.
@@ -337,10 +382,25 @@ pub fn what_is_due<P: Waits>(m: &mut P) -> R<Vec<(Time, P::Falling)>> {
 /// Does the first thing that is due. Of several at one time a test does the first in the source: it has one story. A
 /// trace has all of them.
 pub fn first_due<P: Waits>(m: &mut P, mut due: Vec<(Time, P::Falling)>) -> R<()> {
-    let Some((first, _)) = due.first() else { return Ok(()) };
-    let tied = due.iter().take_while(|(at, _)| at == first).count();
-    let n = if m.between().traced.is_some() { pick(m, tied) } else { 0 };
+    if due.is_empty() {
+        return Ok(());
+    }
+    let n = if m.between().traced.is_some() { pick(m, tied(&due)) } else { 0 };
     comes_due(m, due.swap_remove(n))
+}
+
+/// How many of these, the first first, are due when the first is.
+pub fn tied<T>(due: &[(Time, T)]) -> usize {
+    due.iter().take_while(|(at, _)| Some(at) == due.first().map(|(first, _)| first)).count()
+}
+
+/// The n-th of them happens: what else is due waits, and so does what this one causes. False: it is not there.
+pub fn falls_due<P: Waits>(m: &mut P, n: usize) -> R<bool> {
+    let mut due = what_is_due(m)?;
+    if n >= tied(&due) {
+        return Ok(false);
+    }
+    comes_due(m, due.swap_remove(n)).map(|()| true)
 }
 
 /// The same, of several at one time the first in the source: nothing is drawn.

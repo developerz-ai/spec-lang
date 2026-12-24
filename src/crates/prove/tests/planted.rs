@@ -198,7 +198,7 @@ fn an_item_taken_from_nowhere() {
 /// The audit knows that a condition within another is false of a member it has not looked for.
 #[test]
 fn a_condition_within_a_condition() {
-    let text = "fn plain(t: Text) -> Bool = t.bytes.all(it < 100 or it == 120);\n\
+    let text = "fn plain(t: Text) -> Bool = t.bytes.list.all(it < 100 or it == 120);\n\
                 pub fn f(ts: List[Text]) -> Int = ts.position(not plain(it)) else ts.size;\n\
                 pub fn g(ts: List[Text]) -> 0..=9 = if ts.all(plain(it)) then 1 else 2;";
     reports(text);
@@ -278,7 +278,7 @@ fn a_type_without_a_value() {
     let mut lir = spec_lang_lir::lower(&checked).unwrap();
     let none = spec_lang_ir::TypeId(u32::try_from(lir.types.len()).unwrap());
     let (info, def) = (lir.fns[0].info.clone(), TypeDef::Sum { variants: Vec::new() });
-    lir.types.push(TypeDecl { info, builtin: false, recursive: false, def });
+    lir.types.push(TypeDecl { info, builtin: false, recursive: false, layout: None, view_of: None, def });
     lir.states[0].ty = LTy::list(LTy::Named(none));
     lir.states[0].check = DTy::List(Box::new(DTy::Named(none)));
     let done = prove(&checked.prog, &lir, &declarations(&checked.prog, &lir), Options::default()).unwrap();
@@ -543,4 +543,29 @@ fn a_body_that_nobody_wrote_yet() {
     };
     assert_eq!(pieces("7"), Vec::<String>::new());
     assert_eq!(pieces("?rest"), ["a `?hole`"]);
+}
+
+/// The body of a rule with `@idempotent` is looked at like any other, and whoever calls it owes its `@pre`.
+#[test]
+fn a_rule_that_answers_twice() {
+    let pay = |least: u32, calls: u32| {
+        format!(
+            "state n: Int = 0;\n@why(\"w\")\n@idempotent(key)\n@uses(n.write)\n@pre(by > 0)\n@post(result > {least})\n\
+             rule pay(key: Int, by: Int) -> Int = {{ n = by; return by; }}\n\
+             @why(\"w\")\n@uses(n.write)\npub rule both(key: Int) -> Int = pay(key, by: {calls}) else 0;"
+        )
+    };
+    proven(&pay(0, 1), "pay#post");
+    open(&pay(1, 1), "pay#post");
+    proven(&pay(0, 1), "both#pre:pay");
+    refuted(&pay(0, 0), "both#pre:pay");
+}
+
+/// The one number of 128 bits whose opposite is none.
+#[test]
+fn the_least_number() {
+    let least = "(-170141183460469231731687303715884105727 - 1)";
+    open(&format!("@post(result == 0)\npub fn f(p: 0..=9) -> Int = p mod {least};"), "f#post");
+    open(&format!("@post(result)\npub fn f(p: 0..=9) -> Bool = p * {least} != {least};"), "f#post");
+    open(&format!("@post(result)\npub fn f(p: 0..=9) -> Bool = p * {least} <= {least};"), "f#post");
 }

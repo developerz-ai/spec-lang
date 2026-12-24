@@ -1,0 +1,2 @@
+fn next(n: Int) -> Int; //~ E-RESERVED
+rule up(n: Int); //~ E-RESERVED

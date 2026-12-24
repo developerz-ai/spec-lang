@@ -1,0 +1,43 @@
+// types-errors-by-path pins: the error that another module declares is named behind it, `desk.Held`, wherever an error is
+// named: after `fail`, in a guard, in `@fails`, in a pattern and in what a test expects. It is the same error as the bare
+// name of a `use desk.Held;`.
+
+use desk;
+
+state held: Map[Int, Int];
+
+@why("one seat, one person")
+@fails(desk.Held)
+@uses(held[seat].write)
+@guard(seat <= 9 else desk.NoSeat(seat))
+pub rule hold(by: Int, seat: Int) = {
+  if held.get(seat).is(Some(who)) and who != by { fail desk.Held(who); }
+  held[seat] = by;
+}
+
+@guard(not (seat in held) else desk.Held(held[seat]))
+rule free(seat: Int) -> Int = {
+  return seat;
+}
+
+rule who_has(by: Int, seat: Int) -> Int = {
+  return match try_call(hold(by, seat: seat)) {
+    Ok(_) => by;
+    Err(desk.Held(who)) => who;
+    Err(desk.NoSeat) => 0;
+    Err(_) => -1;
+  }
+}
+
+test an_error_by_its_path = {
+  hold(1, seat: 4);
+  hold(2, seat: 4) -> fail desk.Held(1);
+  hold(2, seat: 10) -> fail desk.NoSeat(10);
+  hold(2, seat: 11) -> fail desk.NoSeat;
+  free(4) -> fail desk.Held(1);
+  free(5) -> 5;
+  who_has(2, seat: 4) -> 1;
+  who_has(2, seat: 5) -> 2;
+  who_has(2, seat: 10) -> 0;
+  assert try_call(hold(3, seat: 4)).is(Err(desk.Held(1)));
+}

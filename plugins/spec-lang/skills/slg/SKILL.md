@@ -18,9 +18,11 @@ A step names a tool of the server `spec-lang`, a command for whoever has only a 
 | 3. Check and test, after every change | `test` | `spec-lang test` |
 | 4. Read the first thing that is wrong: the input, what came, what was wanted, the fix | `edit` with `fix` | |
 | 5. The next rule, the same way | `edit` | `spec-lang help edit` |
+| A small `fn` whose types and `@cases` stand, `= ?name` for its body | `fill` | `spec-lang fill <name>` |
 | 6. The rows at the limits of a rule | `edges` | `spec-lang edges <rule>` |
 | 7. What nobody has decided, for the person you work for | `ask` | `spec-lang ask` |
-| 8. Whether the change may go into its branch, before you say it is done | `land` | `spec-lang land main` |
+| 8. What was always so and stands nowhere: the law that is missing | `laws` | `spec-lang laws` |
+| 9. Whether the change may go into its branch, before you say it is done | `land` | `spec-lang land main` |
 
 A red check says that the rule or the check is wrong, not which. Decide by what was asked for. A test or a law that asks for less, so that it is green, is the one wrong answer. Two possible behaviours is a question, never a guess.
 

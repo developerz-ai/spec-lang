@@ -21,6 +21,7 @@ const CONFIG: Config = Config {
     reached_only: false,
     verdict_only: false,
     jobs: 4,
+    closures_after: Some(12),
     digests: false,
 };
 
@@ -37,7 +38,7 @@ fn repaired(dir: &Path) -> (Loaded<Checked>, Tested) {
     let loaded = project.check(&Overlay::new()).unwrap_or_else(|e| panic!("{:?}", e.errors()));
     let suite = Suite::of(loaded, false);
     let mut tested = suite.run(CONFIG, &Store::Off);
-    repair(&project, &suite.loaded, &mut tested.report.checks, Among::All, CONFIG, &Store::Off);
+    repair(&project, &suite.loaded, &mut tested.report.checks, Among::All, CONFIG, &Store::Off, &|| false);
     (suite.loaded, tested)
 }
 
@@ -49,6 +50,23 @@ fn program(name: &str, text: &str) -> (Loaded<Checked>, Tested) {
 
 fn does(fixes: &[Fix]) -> Vec<&str> {
     fixes.iter().map(|f| f.does.as_str()).collect()
+}
+
+/// The search ends between two lots of edits once somebody has saved another program.
+#[test]
+fn nobody_mends_what_nobody_waits_for() {
+    let dir = place("unwanted");
+    fs::write(dir.join("m.slg"), "fn twice(n: Int) -> Int = n * 3;\ntest two = { assert twice(2) == 4; }\n").unwrap();
+    let project = Project::open(&dir).unwrap();
+    let suite = Suite::of(project.check(&Overlay::new()).unwrap_or_else(|e| panic!("{:?}", e.errors())), false);
+    let red = suite.run(CONFIG, &Store::Off).report.checks;
+    let mends = |is_over: bool| {
+        let mut checks = red.clone();
+        repair(&project, &suite.loaded, &mut checks, Among::All, CONFIG, &Store::Off, &|| is_over);
+        checks[0].diag.as_ref().unwrap().fixes.len()
+    };
+    assert!(mends(false) > 0);
+    assert_eq!(mends(true), 0);
 }
 
 /// The invitation of docs/idea/07-agent-loop.md: the guard lets one day too many in.
@@ -210,4 +228,87 @@ test b = { assert double(10) == 20; }
     );
     let fixes = |i: usize| does(&tested.report.checks[i].diag.as_ref().unwrap().fixes);
     assert_eq!((fixes(0), fixes(1)), (vec!["`+` for `-` in m.more"], vec!["`*` for `+` in m.double"]));
+}
+
+/// Two states name what may not be there: each law that is offered rules out a start, and both are one fix, tried.
+#[test]
+fn the_laws_that_a_drawn_start_lacks_are_a_fix() {
+    let text = "type Book(title: Text);
+state books: Map[Id[Book], Book];
+state loans: Map[Int, Id[Book]];
+state held: Set[Id[Book]];
+rule add(book: Id[Book]) = { books[book] = Book(\"a\"); }
+@guard(book in books else NoBook)
+rule lend(no: Int, book: Id[Book]) = { loans[no] = book; }
+@guard(book in books else NoBook)
+rule hold(book: Id[Book]) = { held.insert(book); }
+law all_there(t: Trace[lend | hold]) =
+  t.states.all(w => w.loans.values.all(l => w.books[l].title.size >= 0) and w.held.all(b => w.books[b].title.size >= 0));
+";
+    let (_, tested) = program("lacks", text);
+    let d = tested.report.checks[0].diag.as_ref().unwrap();
+    let [fix] = &d.fixes[..] else { panic!("{d:?}") };
+    assert_eq!((fix.effect, fix.checked.red), (Effect::Strengthens, 0));
+    // What is a fix is no longer an edit that nobody tried.
+    assert!(d.alternatives.iter().all(|a| a.edits.is_empty()), "{d:?}");
+    let [edit] = &fix.edits[..] else { panic!("{fix:?}") };
+    assert_eq!(edit.text.matches("\nlaw ").count(), 2, "{}", edit.text);
+    let (_, green) = program("lacks-none", &format!("{text}{}", edit.text));
+    assert!(green.report.checks.iter().all(|c| c.status == Status::Pass), "{:?}", green.report.checks);
+}
+
+/// A law that is offered and does not mend is said to be none.
+#[test]
+fn a_law_that_is_offered_and_does_not_mend_is_no_fix() {
+    let (_, tested) = program(
+        "lacks-more",
+        "state stock: Map[Int, Int] = Map(1 -> 5);
+rule sell(k: Int) = { stock[k] = stock[k] - 1; }
+law keeps(t: Trace[sell]) = t.states.all(w => w.stock[1] == 5);
+",
+    );
+    let d = tested.report.checks[0].diag.as_ref().unwrap();
+    assert!(d.fixes.iter().all(|f| f.effect == Effect::Unknown), "{:?}", d.fixes);
+    let kept = d.alternatives.iter().all(|a| a.edits.is_empty()) && !d.alternatives.is_empty();
+    assert!(kept || d.counterexample.as_ref().unwrap().broke_at > 0, "{d:?}");
+}
+
+/// That a fix mends another red check too is said of all its draws: a tenth of them do not come to the one that is red.
+#[test]
+fn what_is_mended_too_is_asked_with_all_its_samples() {
+    let (_, tested) = program(
+        "too",
+        "fn twice(n: Int) -> Int = n * 3;
+test two = { assert twice(2) == 4; }
+test rare(n: 0..=100) = { assert n != 13 or twice(n) == 0; }
+",
+    );
+    let [two, rare] = &tested.report.checks[..] else { panic!("two checks") };
+    assert_eq!((two.status, rare.status), (Status::Fail, Status::Fail));
+    let d = two.diag.as_ref().unwrap();
+    assert!(!d.fixes.is_empty() && d.related.is_empty(), "{d:?}");
+    assert!(!rare.diag.as_ref().unwrap().notes.iter().any(|n| n.contains("mends this too")), "{rare:?}");
+}
+
+/// The law that is offered may itself need one: what is handed on was waited for, by somebody who has a name.
+#[test]
+fn what_an_offered_law_lacks_is_offered_with_it() {
+    let (_, tested) = program(
+        "lacks-two",
+        "type Id = 0..=9;
+state names: Map[Id, 0..=9];
+state waits: Set[Id];
+state holds: Set[Id];
+rule join(who: Id) = { names[who] = 0; }
+@guard(who in names else Unknown)
+rule wait_for(who: Id) = { waits.insert(who); }
+@guard(who in waits else Nobody)
+rule hand_on(who: Id) = { waits.remove(who); holds.insert(who); }
+law all_have_a_name(t: Trace[join | wait_for | hand_on]) = t.states.all(w => w.holds.all(who => w.names[who] <= 9));
+",
+    );
+    let d = tested.report.checks[0].diag.as_ref().unwrap();
+    let [fix] = &d.fixes[..] else { panic!("{d:?}") };
+    assert!(fix.does.starts_with("with 2 more laws `all_have_a_name` is green"), "{}", fix.does);
+    assert_eq!((fix.effect, fix.edits[0].text.matches("\nlaw ").count()), (Effect::Strengthens, 2));
 }

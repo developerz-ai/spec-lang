@@ -147,7 +147,9 @@ pub fn say(m: &mut Machine) -> R<()> {
             if m.world.mine == Opt::None {
                 return Err(rt::fail("NotOpen", vec![]));
             }
-            for c in m.world.log.clone() {
+            let mut tmp1 = 0;
+            while let Some(c) = m.world.log.get(tmp1).cloned() {
+                tmp1 += 1;
                 crate::machine::out_line(m, crate::together::wire::say(&c)?)?;
             }
             Ok(())

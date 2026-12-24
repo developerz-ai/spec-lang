@@ -297,6 +297,9 @@ fn the_nearest_legal_form_is_offered_with_the_edit_that_makes_it() {
         ),
         ("fn f() = n as f64;", "by a member, `n.float`", "fn f() = n.float;"),
         ("test \"Adds one!\" = { a(); }", "are called by a name", "test adds_one = { a(); }"),
+        ("test_adds_up = { a(); }", "its kind, then its name: `test adds_up`", "test adds_up = { a(); }"),
+        ("@why(\"a\") law_b(t: Trace[c]) = d;", "then its name: `law b`", "@why(\"a\") law b(t: Trace[c]) = d;"),
+        ("pub fn_b(c: Int) -> Int = c;", "then its name: `fn b`", "pub fn b(c: Int) -> Int = c;"),
         ("static mut CUPS: Int = 0;", "`state cups: Int = 0;`", "state CUPS: Int = 0;"),
         (
             "fn f() = { match a { B => return 1; } }",

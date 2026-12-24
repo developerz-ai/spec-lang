@@ -1,0 +1,8 @@
+// A question is asked from outside too, and who may ask it is said in words.
+use web;
+use http;
+
+entity Note(owner: Id[User], text: Text);
+
+@on(http.get("/notes"))
+pub query mine(by: Id[User]) -> List[Note] = Note.values.filter(it.owner == by); //~ E-ACCESS-MISSING

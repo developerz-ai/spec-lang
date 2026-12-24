@@ -1,5 +1,6 @@
 //! What is said of a row that goes too far, and the edit that leaves the rows of others out.
 
+use super::Group;
 use super::body::Walk;
 use super::caller::{Theirs, said};
 use super::flow::{Flow, Items, Whose, Why};
@@ -54,7 +55,7 @@ impl Mend {
 impl<'p> Walk<'_, 'p> {
     /// Rows of others are told to whoever called, by `what`.
     pub(super) fn leaked(&mut self, wrong: &Flow, at: Span, what: &str) {
-        let Some((group, whose, why)) = wrong.rows().next() else { return };
+        let Some((group, whose, why)) = self.first_of(wrong) else { return };
         let (p, answers) = (self.pass.p, self.pass.answers.get(&self.decl).cloned());
         let theirs = answers.as_ref().and_then(|a| a.theirs(group));
         if let Some(Theirs::Unsaid(found)) = theirs {
@@ -86,9 +87,22 @@ impl<'p> Walk<'_, 'p> {
         self.report(d);
     }
 
+    /// The rows of `wrong` that are spoken of: the same ones wherever in the text each declaration stands.
+    fn first_of<'f>(&self, wrong: &'f Flow) -> Option<(Group, &'f Whose, &'f Why)> {
+        let by_name = &self.pass.by_name;
+        wrong.rows().min_by_key(|(group, whose, _)| {
+            let whose = match whose {
+                Whose::Any => (0, None),
+                Whose::One(t) => (1, Some(t.place(by_name))),
+                Whose::In(t) => (2, Some(t.place(by_name))),
+            };
+            (*group, whose)
+        })
+    }
+
     /// Rows go to a place that does not say so.
     pub(super) fn misplaced(&mut self, wrong: &Flow, sink: &Sink, at: Span, what: &str) {
-        let Some((_, whose, why)) = wrong.rows().next() else { return };
+        let Some((_, whose, why)) = self.first_of(wrong) else { return };
         // That the row there is not known to be the caller's was said.
         if let Sink::Tenant(of, Some(t)) = sink
             && self.said.contains(&(*of, self.stand.facts.whose(t)))

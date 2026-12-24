@@ -23,6 +23,7 @@ mod defaults;
 mod devices;
 mod dropped;
 pub mod effects;
+mod either;
 mod entries;
 mod fails;
 mod flows;
@@ -76,6 +77,7 @@ pub fn check_forms(mut prog: Program, types: (Typed, Vec<Diag>)) -> Result<Check
     let fails = fails::Fails::of(&prog, &typed);
     errors.extend(fails.undeclared());
     errors.extend(fails.pretended());
+    errors.extend(either::check_either(&prog, &typed, &fails));
     let acts = Acts { p: &prog, typed: &typed, fns: &fns, rules: &rules, fails: &fails };
     errors.extend(devices::check_devices(&acts));
     errors.extend(dropped::check_dropped(&acts, &errors));

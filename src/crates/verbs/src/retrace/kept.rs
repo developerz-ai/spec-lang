@@ -65,7 +65,7 @@ impl Kept {
         let mut is_kept = true;
         for state in &mut self.states {
             let value = values.get(state.id.index())?;
-            if !is_same(&state.value, value) {
+            if !is_untouched(&state.value, value) {
                 state.write(p, value);
                 is_kept = false;
             }
@@ -143,47 +143,27 @@ impl Text {
     }
 }
 
-/// Whether two values are equal. What no call has touched is still the one that it was, which is seen at once.
-fn is_same(a: &Value, b: &Value) -> bool {
-    let is_one = match (a, b) {
+/// Whether no call has touched the value of a state. Of one with entries, which are compared one by one, that is seen at
+/// once: it is still the one that it was.
+fn is_untouched(a: &Value, b: &Value) -> bool {
+    match (a, b) {
         (Value::Map(a), Value::Map(b)) => Rc::ptr_eq(a, b),
         (Value::Set(a), Value::Set(b)) => Rc::ptr_eq(a, b),
-        (Value::List(a), Value::List(b)) | (Value::Record(_, a), Value::Record(_, b)) => Rc::ptr_eq(a, b),
-        _ => false,
-    };
-    is_one || a == b
+        (Value::List(a), Value::List(b)) => Rc::ptr_eq(a, b),
+        _ => is_same(a, b),
+    }
+}
+
+/// Whether two values are equal.
+fn is_same(a: &Value, b: &Value) -> bool {
+    matches!((a, b), (Value::Record(_, a), Value::Record(_, b)) if Rc::ptr_eq(a, b)) || a == b
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::retrace::{Retraced, retrace};
-    use crate::{Loaded, Overlay, Project};
-    use spec_lang_testing::Config;
-    use spec_lang_types::Checked;
-    use spec_lang_wire::{Json, Scratch};
-
-    fn loaded(program: &str) -> (Scratch, Project, Loaded<Checked>) {
-        let dir = Scratch::new("kept").unwrap();
-        std::fs::write(dir.join("m.slg"), program).unwrap();
-        let project = Project::open(&dir).unwrap();
-        let loaded = project.check(&Overlay::new()).unwrap();
-        (dir, project, loaded)
-    }
-
-    /// What `f` gives, and how many values were written for it.
-    fn counted<T>(f: impl FnOnce() -> T) -> (T, usize) {
-        let before = stored::ENCODED.get();
-        let gave = f();
-        (gave, stored::ENCODED.get() - before)
-    }
-
-    fn hash_of(text: &str) -> Digest {
-        let mut hash = Digest::default();
-        hash.part(text);
-        hash.part("\n");
-        hash
-    }
+    use crate::retrace::tests::{counted, hash_of, loaded};
+    use spec_lang_wire::Json;
 
     /// Each row is what a state holds after the one before it, and how many values are written for that: a task is 3, and
     /// 4 with its key.
@@ -248,51 +228,5 @@ mod tests {
         assert_eq!(kept.hash(p, &of(&[1, 1 << 60])), None);
         assert_eq!(kept.hash(p, &of(&[1, 1 << 60])), None);
         assert_eq!(kept.hash(p, &of(&[1, 2])), Some(hash_of(r#"{"version":1,"all":[1,2]}"#)));
-    }
-
-    /// A log of `calls` over a store that grows with them: of four calls two add a task, one changes an old one, one
-    /// changes nothing.
-    fn growing(calls: usize) -> String {
-        let mut done: Vec<bool> = Vec::new();
-        let store = |done: &[bool]| {
-            let task = |(n, done): (usize, &bool)| format!("{{\"no\":{},\"done\":{done}}}", n + 1);
-            let tasks: Vec<String> = done.iter().enumerate().map(task).collect();
-            format!("{{\"version\":1,\"tasks\":[{}]}}", tasks.join(","))
-        };
-        let mut log = format!("{{\"world\":{}}}\n", store(&done));
-        for n in 0..calls {
-            let from = hash_of(&store(&done));
-            let (rule, args, gave) = match n % 4 {
-                0 | 1 => {
-                    done.push(false);
-                    ("add", String::new(), done.len().to_string())
-                }
-                2 => {
-                    let old = done.len() / 2;
-                    done[old] = true;
-                    ("finish", format!("\"no\":{}", old + 1), "null".into())
-                }
-                _ => ("count", String::new(), done.len().to_string()),
-            };
-            log += &format!("{{\"rule\":\"m.{rule}\",\"args\":{{{args}}},\"ok\":{gave},\"from\":\"{from}\"}}\n");
-        }
-        log
-    }
-
-    #[test]
-    fn a_log_writes_as_many_values_as_its_calls_change() {
-        let program = "type Task(no: Int, done: Bool);\nstate tasks: Map[Int, Task];\n\
-                       rule add() -> Int = {\n  let no = tasks.size + 1;\n  tasks[no] = Task(no, done: false);\n  \
-                       return no;\n}\n@guard(no in tasks else Unknown)\nrule finish(no: Int) = { tasks[no].done = true; }\n\
-                       rule count() -> Int = tasks.size;\n";
-        let (_dir, project, loaded) = loaded(program);
-        let config = Config::default();
-        for calls in [100, 400] {
-            let (gave, written) = counted(|| retrace(&project, &loaded, &growing(calls), config).unwrap());
-            let agrees = Retraced { calls, made: calls, ..Retraced::default() };
-            assert_eq!(gave, agrees);
-            // Three values for each task that is new or changed. The last call reads the store after the last change.
-            assert_eq!(written, calls / 4 * 3 * 3, "{calls} calls");
-        }
     }
 }

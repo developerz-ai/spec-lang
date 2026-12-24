@@ -5,7 +5,7 @@ order.neg_first	fail	E-RUNTIME
 order.pow_first	fail	E-RUNTIME
 order.huge_pow_first	fail	E-RUNTIME
 order.shl_first	fail	E-RUNTIME
-order.abs_first	fail	E-TYPE-MISMATCH
+order.abs_first	fail	E-RUNTIME
 order.mod_first	fail	E-RUNTIME
 order.sum_first	fail	E-RUNTIME
 order.a_sum_that_comes_back	fail	E-RUNTIME

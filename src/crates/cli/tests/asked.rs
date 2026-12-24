@@ -65,6 +65,72 @@ fn some_checks() {
     assert_eq!(at(&none, "result.why").as_str(), Some("`nope` names nothing in this program"));
 }
 
+/// A rule that no law runs is named, once all is green: also one that a timer calls and a trace leaves out.
+#[test]
+fn a_rule_that_no_law_runs() {
+    let program = |traced: &str| {
+        format!(
+            "state n: Int = 0;\nstate seen: Int = 0;\nrule add(k: Int) = {{ n = n + k; }}\n\
+             @uses(n.write)\npub rule up() = {{ add(1); }}\n@on(every(1h))\nrule tick() = {{ n = 0; }}\n@uses(n.read)\npub rule read() -> Int = n;\n\
+             test ups = {{ up(); assert read() == 1; }}\nlaw kept(t: Trace[{traced}]) = t.states.all(w => w.seen == 0);\n"
+        )
+    };
+    let place = Place::new("no-law", &program("up"));
+    let said = |args: &[&str]| {
+        let (_, reply) = place.reply(args);
+        at(&reply, "result").get("noLawRuns").map(Json::to_string)
+    };
+    // What a traced rule calls runs with it, and what writes nothing has nothing to lose.
+    assert_eq!(said(&[]).as_deref(), Some(r#"["main.tick"]"#));
+    assert_eq!(said(&["ups"]), None, "the law was not asked");
+    let text = String::from_utf8(place.test(&["--deny", "warnings"]).output().unwrap().stdout).unwrap();
+    let line = "no law runs `main.tick`: only a test can turn red for it. A law over `Trace[n]` runs every rule that writes `n`";
+    assert!(text.ends_with(&format!("{line}\n")), "{text}");
+    for traced in ["up | tick", "n"] {
+        place.write(&program(traced));
+        assert_eq!(said(&[]), None, "{traced}");
+    }
+    place.write(&program("up").replace("w.seen == 0", "w.seen == 1"));
+    assert_eq!(said(&[]), None, "what is red comes first");
+}
+
+/// A rule whose guard refuses nearly every call that a law makes is named, with how often it was accepted: the law is
+/// green, and hardly saw it do anything.
+#[test]
+fn a_rule_that_is_seldom_accepted() {
+    let program = |guard: &str| {
+        format!(
+            "state n: 0..=9 = 0;\nrule up() = {{ n = (n + 1).min(9); }}\n{guard}rule clear(code: 0..=9999) = {{ n = 0; }}\n\
+             test clears = {{ up(); clear(4007); assert n == 0; }}\nlaw kept(t: Trace[n]) = t.states.all(w => w.n <= 9);\n"
+        )
+    };
+    let place = Place::new("seldom", &program("@guard(code mod 1000 == 7 else Wrong)\n"));
+    let said = |args: &[&str]| at(&place.reply(args).1, "result").get("seldomAccepted").cloned();
+    let rows = said(&[]).unwrap();
+    let [row] = rows.as_arr().unwrap() else { panic!("{rows}") };
+    assert_eq!(at(row, "rule").as_str(), Some("main.clear"));
+    let count = |key: &str| at(row, key).as_int().unwrap();
+    assert!(0 < count("accepted") && count("accepted") < count("traces"), "{row}");
+    assert_eq!(said(&["clears"]), None, "the law was not asked");
+    let text = String::from_utf8(place.test(&["--deny", "warnings"]).output().unwrap().stdout).unwrap();
+    let line = text.lines().last().unwrap();
+    assert!(line.starts_with("accepted less than once a trace: `main.clear` "), "{text}");
+    place.write(&program(""));
+    assert_eq!(said(&[]), None);
+}
+
+/// `--find` calls what somebody outside may call: a helper gets from its callers what it is called with.
+#[test]
+fn a_search_begins_at_what_can_be_called() {
+    let place = Place::new(
+        "callable",
+        "state n: 0..=9 = 0;\nrule set(k: Int) = { n = k; }\n@guard(k < 9 else Big)\n@uses(n.write)\npub rule put(k: 0..=99) = { set(k); }\n",
+    );
+    let (code, reply) = place.reply(&["--find", "t.states.any(w => w.n == 7)"]);
+    assert_eq!(code, Some(0), "{reply}");
+    assert_eq!(at(&reply, "result.run.trace").to_string(), r#"["main.put(7);"]"#);
+}
+
 /// Whether only an example needs a branch is known when every check that comes to it was asked.
 #[test]
 fn a_branch_for_an_example_among_some_checks() {
@@ -147,7 +213,7 @@ fn more_seeds_find_what_one_may_miss() {
     fs::remove_file(place.0.join("src/main.slg")).unwrap();
     for file in ["seats.slg", "laws.slg"] {
         let text = fs::read_to_string(corpus.join(file)).unwrap();
-        let broken = text.replace("k.org == org and seats[k] == Owner", "k.org == org");
+        let broken = text.replace("it.key.org == org and it.value == Owner", "it.key.org == org");
         fs::write(place.0.join("src").join(file), broken).unwrap();
     }
     let (code, red) = place.reply(&["always_owned", "--seeds", "0..=19"]);
@@ -332,4 +398,34 @@ fn what_one_test_alone_came_to() {
     assert_eq!(missing(), ["edge level + by <= MOST: last that holds"]);
     place.write(&without("a_closed_room_stays_closed").replace("@given(room -> Closed)\n", ""));
     assert_eq!(missing(), ["arm Closed => Closed;: taken"]);
+}
+
+/// What `src/README.md` quotes is what is said. The law that somebody says yes to stands in the file, with their reason, and
+/// is not offered again.
+#[test]
+fn what_was_always_so_is_offered_and_written() {
+    let laws = |dir: &Path, args: &[&str]| {
+        let mut laws = Command::new(env!("CARGO_BIN_EXE_spec-lang"));
+        let out = laws.arg("laws").args(args).arg("--no-cache").current_dir(dir).output().unwrap();
+        (out.status.code(), String::from_utf8(out.stdout).unwrap() + &String::from_utf8(out.stderr).unwrap())
+    };
+    let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("quoted");
+    let (code, said) = laws(&here, &["balance.slg"]);
+    assert_eq!((code, said.as_str()), (Some(0), include_str!("../quoted/laws.txt")), "{said}");
+
+    let program = include_str!("../quoted/balance.slg");
+    let place = Place::new("laws", &format!("{program}\ntest nobody_moves = {{ assert balance[Ana] == 9; }}\n"));
+    let there = place.0.join("src");
+    let (code, said) = laws(&there, &["main.slg"]);
+    assert!(code == Some(1) && said.contains("main.nobody_moves is red"), "a red check comes first: {said}");
+    place.write(program);
+    let (code, said) = laws(&there, &["main.slg", "--write", "9"]);
+    assert!(code == Some(1) && said.contains("--write 9: there are"), "{said}");
+    let why = ["main.slg", "--write", "1", "--why", "no money comes or goes"];
+    let (code, said) = laws(&there, &why);
+    assert_eq!((code, said.as_str()), (Some(0), "main.balance_is_conserved is written\n"));
+    let whole = fs::read_to_string(there.join("main.slg")).unwrap();
+    assert!(whole.contains("@why(\"no money comes or goes\")\nlaw balance_is_conserved("), "{whole}");
+    assert_eq!(place.reply(&[]).0, Some(0));
+    assert!(!laws(&there, &["main.slg"]).1.contains("never changes"));
 }

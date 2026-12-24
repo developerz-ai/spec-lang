@@ -166,6 +166,24 @@ fn the_edges_of_a_choice_are_pinned() {
     assert!(text(&said, "params/message").contains("no rows for `cards.buy`"), "{said}");
 }
 
+/// At a hole there is a command that looks, and then what it found: nothing is written before somebody picks one.
+#[test]
+fn a_hole_is_offered_the_bodies_that_pass() {
+    let hole = "@cases((2) -> 5, (3) -> 7, (0) -> 1, (-4) -> -7)\nfn odd(n: Int) -> Int = ?odd;\n";
+    let mut e = whole("hole", hole);
+    let all = actions(&mut e, "= ?o|dd", None);
+    let look = titled(&all, "Look for bodies for `odd`");
+    assert_eq!(carry_out(&mut e, look), Json::Null);
+    let said = wait(&mut e, |said| is_method(said, "window/showMessage"));
+    assert!(text(&said, "params/message").contains("for ?odd"), "{said}");
+    let all = actions(&mut e, "= ?o|dd", None);
+    let first = all.iter().find(|a| text(a, "title").starts_with("Write `n + n + 1`: 4 checks pass")).unwrap();
+    assert_eq!(e.applied(get(first, "edit"))[AT], hole.replace("?odd", "n + n + 1"));
+    // Another text is another program: what was found is of the one before.
+    e.change(AT, &hole.replace("-7", "-6"));
+    titled(&actions(&mut e, "= ?o|dd", None), "Look for bodies for `odd`");
+}
+
 /// A declaration goes to another module, and every word that names it follows.
 #[test]
 fn a_declaration_moves_to_another_module() {

@@ -281,9 +281,9 @@ fn time_stands_still_once_enough_has_fallen_due() {
     let mut it = Interp::new(&p).unwrap();
     it.machine.policy.most_due = Some(3);
     it.advance(3 * S + 1).unwrap();
-    assert_eq!((state(&it, "n").as_str(), it.world.now), ("3", 3 * S + 1), "three are not too many");
+    assert_eq!((state(&it, "n").as_str(), it.world.now), ("3", 3 * S), "at the last of three");
     it.advance(9 * S).unwrap();
-    assert_eq!((state(&it, "n").as_str(), it.world.now), ("6", 6 * S), "at the last of them");
+    assert_eq!((state(&it, "n").as_str(), it.world.now), ("6", 6 * S), "and of three more");
     it.advance(S).unwrap();
     assert_eq!((state(&it, "n").as_str(), it.world.now), ("7", 7 * S));
 }

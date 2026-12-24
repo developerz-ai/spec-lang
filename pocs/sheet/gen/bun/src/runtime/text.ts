@@ -47,13 +47,13 @@ export function dropText(t: string, n: Int): string {
 }
 
 export function split(t: string, sep: string): readonly string[] {
-  if (sep === "") stop("E-TYPE-ARITY", "`split` takes one non-empty Text");
+  if (sep === "") stop("E-CLAIM", "`split` takes one non-empty Text");
   return t.split(sep);
 }
 
 /** Every non-overlapping match, left to right. */
 export function replace(t: string, old: string, by: string): string {
-  if (old === "") stop("E-TYPE-ARITY", "`replace` takes two Text, the first not empty");
+  if (old === "") stop("E-CLAIM", "`replace` takes two Text, the first not empty");
   return t.split(old).join(by);
 }
 

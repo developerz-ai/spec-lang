@@ -24,15 +24,32 @@ module Spec
       digits = number.abs.to_s.rjust(scale + 1, "0")
       "#{"-" if number.negative?}#{digits[...-scale]}.#{digits[-scale..]}"
     end
+
+    # So many have room in the numbers of every language that is printed.
+    DIGITS = 38
+
+    # `19.9` and `20` are what `19.90` and `20.00` are; a digit that has no place is none.
+    def self.read(text, scale)
+      match = /\A(-?(?:0|[1-9][0-9]*))(?:\.([0-9]+))?\z/.match(text) or return
+      part = match[2] || ""
+      part.size > scale || match[1].delete("-").size + scale > DIGITS ? nil : Integer(match[1] + part.ljust(scale, "0"), 10)
+    end
   end
 
   class Type
     # A decimal with so many digits.
     class Fixed < Scalar
+      # A decimal as one word, `19.90`.
+      Words = Struct.new(:scale) do
+        def text(value) = Decimals.text(value, scale)
+
+        def read(text) = Decimals.read(text, scale)
+      end
+
       attr_reader :scale
 
       def initialize(scale)
-        super(:decimal, "a Decimal[#{scale}]", Integer) { |value| Decimals.text(value, scale) }
+        super(:decimal, "a Decimal[#{scale}]", Integer, words: Words.new(scale)) { |value| Decimals.text(value, scale) }
         @scale = scale
       end
     end

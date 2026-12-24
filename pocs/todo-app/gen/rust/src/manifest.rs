@@ -5,7 +5,7 @@ use crate::machine::Machine;
 use crate::machine::World;
 use crate::rt::data::{AsData, Data, Shape, Ty};
 use crate::rt::app::{
-    App, AppParam, Decl, Note, NoteArg, NoteValue, Param, Read, Rule, State,
+    App, AppParam, Decl, Hidden, Note, NoteArg, NoteValue, Param, Read, Rule, State,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -107,13 +107,13 @@ impl AsData for crate::todo::model::Task {
             return None;
         }
         Some(crate::todo::model::Task {
-            no: AsData::from_data(d.field("no")?)
+            no: AsData::from_data(d.field_at(0, "no")?)
                 .filter(|v: &Int| crate::conform::task_no(v).unwrap_or(false))?,
-            title: AsData::from_data(d.field("title")?)
+            title: AsData::from_data(d.field_at(1, "title")?)
                 .filter(|v: &String| crate::conform::title(v).unwrap_or(false))?,
-            status: AsData::from_data(d.field("status")?)?,
-            priority: AsData::from_data(d.field("priority")?)?,
-            tags: AsData::from_data(d.field("tags")?)
+            status: AsData::from_data(d.field_at(2, "status")?)?,
+            priority: AsData::from_data(d.field_at(3, "priority")?)?,
+            tags: AsData::from_data(d.field_at(4, "tags")?)
                 .filter(|v: &BTreeSet<String>| {
                     crate::conform::set_tag(v).unwrap_or(false)
                 })?,
@@ -190,6 +190,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "add",
             qualified: "todo.board.add",
+            why: Some(
+                "a number is never reused, so an old note that says 'task 3' never names a new task",
+            ),
             params: &[
                 Param {
                     name: "title",
@@ -227,6 +230,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "list",
             qualified: "todo.board.list",
+            why: Some("open work first; finished work only when asked for"),
             params: &[
                 Param {
                     name: "all",
@@ -259,6 +263,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "done",
             qualified: "todo.board.done",
+            why: Some("finishing is one step, and only open work can finish"),
             params: &[
                 Param {
                     name: "no",
@@ -286,6 +291,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "reopen",
             qualified: "todo.board.reopen",
+            why: Some("a mistaken done is undone, not re-added under a new number"),
             params: &[
                 Param {
                     name: "no",
@@ -313,6 +319,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "rename",
             qualified: "todo.board.rename",
+            why: Some("a title changes without losing its number, status or tags"),
             params: &[
                 Param {
                     name: "no",
@@ -345,6 +352,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "remove",
             qualified: "todo.board.remove",
+            why: Some("removing frees nothing: the number stays used"),
             params: &[
                 Param {
                     name: "no",
@@ -372,6 +380,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "clear",
             qualified: "todo.board.clear",
+            why: Some("finished work leaves the list in one step"),
             params: &[],
             result: &TY_INT,
             triggers: &[
@@ -393,6 +402,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "stats",
             qualified: "todo.board.stats",
+            why: Some("a count at a glance, without listing"),
             params: &[],
             result: &TY_UNIT,
             triggers: &[
@@ -426,6 +436,7 @@ pub static APP: App<Machine> = App {
             ty: &TY_TASK_NO,
         },
     ],
+    hidden: Hidden { world: false, calls: &[] },
     reads: &[
         Read {
             library: "cli",
@@ -434,6 +445,7 @@ pub static APP: App<Machine> = App {
             read: |m| Ok(crate::machine::out_text(m)?.to_data()),
         },
     ],
+    answers: None,
     world_data,
     data_world,
 };
@@ -441,6 +453,7 @@ pub static APP: App<Machine> = App {
 /// `Title`.
 pub static TY_TITLE: Ty = Ty {
     name: "Title",
+    wanted: "Text where is_title(self)",
     shape: Shape::Text,
     range: None,
     admits: |d| rt::data::admits::<
@@ -451,6 +464,7 @@ pub static TY_TITLE: Ty = Ty {
 /// `Priority`.
 pub static TY_PRIORITY: Ty = Ty {
     name: "Priority",
+    wanted: "Low | Normal | High",
     shape: Shape::Sum(&[("Low", &[]), ("Normal", &[]), ("High", &[])]),
     range: None,
     admits: |d| rt::data::admits::<crate::todo::model::Priority>(d, |_| true),
@@ -459,6 +473,7 @@ pub static TY_PRIORITY: Ty = Ty {
 /// `Set[Tag]`.
 pub static TY_SET_TAG: Ty = Ty {
     name: "Set[Tag]",
+    wanted: "Set[Text where is_tag(self)]",
     shape: Shape::Set(&TY_TAG),
     range: None,
     admits: |d| rt::data::admits::<
@@ -469,6 +484,7 @@ pub static TY_SET_TAG: Ty = Ty {
 /// `Tag`.
 pub static TY_TAG: Ty = Ty {
     name: "Tag",
+    wanted: "Text where is_tag(self)",
     shape: Shape::Text,
     range: None,
     admits: |d| rt::data::admits::<
@@ -479,6 +495,7 @@ pub static TY_TAG: Ty = Ty {
 /// `TaskNo`.
 pub static TY_TASK_NO: Ty = Ty {
     name: "TaskNo",
+    wanted: "Int where self >= 1",
     shape: Shape::Int,
     range: None,
     admits: |d| rt::data::admits::<
@@ -489,6 +506,7 @@ pub static TY_TASK_NO: Ty = Ty {
 /// `Bool`.
 pub static TY_BOOL: Ty = Ty {
     name: "Bool",
+    wanted: "Bool",
     shape: Shape::Bool,
     range: None,
     admits: |d| rt::data::admits::<bool>(d, |_| true),
@@ -497,6 +515,7 @@ pub static TY_BOOL: Ty = Ty {
 /// `Option[Tag]`.
 pub static TY_OPTION_TAG: Ty = Ty {
     name: "Option[Tag]",
+    wanted: "Option[Text where is_tag(self)]",
     shape: Shape::Option(&TY_TAG),
     range: None,
     admits: |d| rt::data::admits::<
@@ -507,6 +526,7 @@ pub static TY_OPTION_TAG: Ty = Ty {
 /// `()`.
 pub static TY_UNIT: Ty = Ty {
     name: "()",
+    wanted: "()",
     shape: Shape::Unit,
     range: None,
     admits: |d| rt::data::admits::<()>(d, |_| true),
@@ -515,6 +535,7 @@ pub static TY_UNIT: Ty = Ty {
 /// `Int`.
 pub static TY_INT: Ty = Ty {
     name: "Int",
+    wanted: "Int",
     shape: Shape::Int,
     range: None,
     admits: |d| rt::data::admits::<Int>(d, |_| true),
@@ -523,6 +544,7 @@ pub static TY_INT: Ty = Ty {
 /// `Map[TaskNo, Task]`.
 pub static TY_MAP_TASK_NO_TASK: Ty = Ty {
     name: "Map[TaskNo, Task]",
+    wanted: "Map[Int where self >= 1, Task]",
     shape: Shape::Map(&TY_TASK_NO, &TY_TASK),
     range: None,
     admits: |d| rt::data::admits::<
@@ -533,6 +555,7 @@ pub static TY_MAP_TASK_NO_TASK: Ty = Ty {
 /// `Task`.
 pub static TY_TASK: Ty = Ty {
     name: "Task",
+    wanted: "Task",
     shape: Shape::Record(
         &[
             ("no", &TY_TASK_NO),
@@ -549,6 +572,7 @@ pub static TY_TASK: Ty = Ty {
 /// `Status`.
 pub static TY_STATUS: Ty = Ty {
     name: "Status",
+    wanted: "Open | Done",
     shape: Shape::Sum(&[("Open", &[]), ("Done", &[])]),
     range: None,
     admits: |d| rt::data::admits::<crate::todo::model::Status>(d, |_| true),

@@ -1,1 +1,0 @@
-fn f(n: Int) -> Int = (x: n, y: n).x; //~ E-UNSUPPORTED

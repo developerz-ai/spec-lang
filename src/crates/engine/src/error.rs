@@ -1,8 +1,11 @@
 //! Why evaluation stopped.
 
-use crate::value::Failure;
+use crate::display::show_as;
+use crate::interp::Interp;
+use crate::value::{Failure, Value};
 use crate::world::Held;
 use spec_lang_diag::Diag;
+use spec_lang_syntax::Span;
 use std::rc::Rc;
 
 /// Evaluation did not produce a value.
@@ -29,6 +32,23 @@ pub enum Halt {
     Unknown,
 }
 
+/// The failure of `m[k]`, `xs.first` and whatever else asks for what is not there.
+pub const MISSING: &str = "Missing";
+
+/// A `c[k]` that had no entry.
+#[derive(Clone, Debug)]
+pub struct Missed {
+    pub at: Span,
+    pub key: Value,
+}
+
+impl Missed {
+    /// `` `stock[a]` has no entry for `Pen` ``.
+    pub fn says(&self, it: &Interp<'_>) -> String {
+        format!("`{}` has no entry for `{}`", it.source(self.at), show_as(it.prog, it.labels.at(self.at), &self.key))
+    }
+}
+
 pub type Halted<T> = Result<T, Halt>;
 
 impl Halt {
@@ -37,7 +57,7 @@ impl Halt {
     }
 
     pub fn missing() -> Halt {
-        Halt::fail("Missing")
+        Halt::fail(MISSING)
     }
 
     /// A form the engine does not run.

@@ -5,7 +5,6 @@
 //!
 //! [`crate::batch`] prints the checks of many programs, for many languages.
 
-use crate::batch::parallel;
 use crate::reply::{Diagnostics, Reply};
 use crate::{Loaded, files};
 use spec_lang_cache::Store;
@@ -14,6 +13,7 @@ use spec_lang_ir::{AppDecl, Program};
 use spec_lang_lir::{Keeps, Lir, OutFile, Printer, TestsMode, lower, plan};
 use spec_lang_types::Checked;
 use spec_lang_wire::{Json, Object};
+use spec_lang_world::parallel::each;
 use std::path::{Path, PathBuf};
 
 pub use crate::files::Written;
@@ -126,7 +126,7 @@ pub fn apps(loaded: &Loaded<Checked>, wanted: Option<&str>, out: &Path, store: &
         Ok(lir) => lir,
         Err(errors) => return Ok(Built { errors, ..Built::default() }),
     };
-    let printed = parallel(&apps, |app| print_app(&lir, app, p.qualified(&app.info), store));
+    let printed = each(&apps, 1, |app| print_app(&lir, app, p.qualified(&app.info), store));
     let mut built = Built::default();
     for (app, files) in apps.iter().zip(printed) {
         let dir = if wanted.is_some() { out.to_path_buf() } else { out.join(&app.info.name) };

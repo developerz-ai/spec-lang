@@ -21,9 +21,10 @@ It needs Bun, and Rust for the interpreter ([`play/bin/build`](../play/README.md
 | `/docs/idea/01-language-card` | a document: the path in the repository without its ending, a `README.md` is its folder | every Markdown file [`scripts/book.ts`](scripts/book.ts) names |
 | `/errors/E-OPEN` | a code: what it means, programs that get it with what is said there, the lesson | `src/crates/diag/{codes,lessons}.md`, `src/golden/` |
 | the same with `.md`, of a lesson `.slg` | the text a page is made from, for whoever reads text | |
+| `/LICENSES.txt` | what the pages hold of others, with its notices: Rust's standard library in the interpreter, the fonts. Every page links it | the compiler that builds the interpreter, `play/fonts/OFL.txt` |
 | `/llms.txt`, `/sitemap.xml`, `/404.html` | | |
 
-Under a program of the docs stands what the interpreter said of it when the site was built: it runs, a check of it does not hold, the toolchain refuses a form of it. A program that needs what is not in its fence has no such line.
+Under a program of the docs stands what the interpreter said of it when the site was built: it runs, a check of it does not hold, it is there to show a mistake, the toolchain refuses a form of it. It is asked, and opened in the playground, with [the lines that the comment above its fence holds](../scripts/docs/fences.ts). A program that needs more than those has no such line.
 
 ## Rules
 
@@ -50,7 +51,7 @@ Under a program of the docs stands what the interpreter said of it when the site
 
 - Tried in Chrome alone. The pages use nothing newer than what [the playground](../play/README.md#limits) needs.
 - "Refused" and "runs" under a program are of the interpreter; what the printers take is in [the status](../docs/idea/README.md#what-runs).
-- A page with a board weighs about 1.7 MB, gzipped, and 1.6 of them are the interpreter. The page is there to read before it arrives; a press on a button waits for it. `scripts/check.ts` holds the budgets.
+- A page with a board weighs about 1.8 MB, gzipped, and 1.7 of them are the interpreter. The page is there to read before it arrives; a press on a button waits for it. `scripts/check.ts` holds the budgets.
 - The search looks for words as they are written, in the text and not in the programs, and fetches the text of all pages when somebody first turns to it.
 - Diagrams in Mermaid are not drawn; links to them lead to GitHub, which does.
 - Addresses follow file names: a document that is renamed has a new one, and the old one is not kept.

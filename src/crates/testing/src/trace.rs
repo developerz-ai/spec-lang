@@ -284,11 +284,12 @@ impl TraceRun {
     /// [`Self::step`] with `next`. What it draws on its way comes from `rng`, which goes on after it.
     fn draw(&mut self, ctx: &Ctx<'_>, it: &mut Interp<'_>, next: Next, rng: &mut Rng) -> Result<bool, Diag> {
         let registers = registers(ctx, it, rng, &next)?;
-        let done = self.step(ctx, it, Choice { registers, next, order: rng.state() })?;
+        let done = self.step(ctx, it, Choice { registers, next, order: rng.state() });
+        // What a step that stops has drawn is drawn: the law's other parameters come after it.
         if let Picks::Drawn(after) = std::mem::take(&mut it.machine.picks) {
             *rng = after;
         }
-        Ok(done)
+        done
     }
 
     /// [`Self::draw`]. `false`: the trace ends there, since that is not possible or stopped on the way.
@@ -317,8 +318,9 @@ impl TraceRun {
             if prefix.is_empty() {
                 break;
             }
-            let e = random_event(ctx, it, rng, &prefix)?;
-            self.step(ctx, it, Choice::calls(e))?;
+            let next = Next::Call(random_event(ctx, it, rng, &prefix)?);
+            let registers = registers(ctx, it, rng, &next)?;
+            self.step(ctx, it, Choice { registers, next, order: 0 })?;
             self.settle(ctx, it, rng)?;
         }
         self.starts(it, moves);
@@ -387,9 +389,9 @@ fn perform(ctx: &Ctx<'_>, it: &mut Interp<'_>, choice: &Choice) -> Result<bool, 
     }
     match &choice.next {
         Next::Call(e) => {
-            let call = spec_lang_engine::display::call(ctx.prog, e);
+            let call = || spec_lang_engine::display::call(ctx.prog, e);
             let Some(rule) = e.rule() else {
-                return Err(Diag::new(Severity::Error, "E-UNSUPPORTED", format!("unsupported: {call}")));
+                return Err(Diag::new(Severity::Error, "E-UNSUPPORTED", format!("unsupported: {}", call())));
             };
             if !owned::are_owned(ctx.prog, rule, &e.args, &it.world) {
                 return Ok(false);
@@ -400,7 +402,7 @@ fn perform(ctx: &Ctx<'_>, it: &mut Interp<'_>, choice: &Choice) -> Result<bool, 
                 Err(_) if it.machine.unowed => Ok(false),
                 made => made.map(|_| true),
             };
-            done.map_err(|h| halt_diag(ctx.prog, h, Some(span)).with_note(format!("while running {call}")))
+            done.map_err(|h| halt_diag(ctx.prog, h, Some(span)).with_note(format!("while running {}", call())))
         }
         Next::Ready(n) => ran(it.run_ready(*n as usize)),
         Next::Again(n) => ran(it.run_again(*n as usize)),
@@ -487,7 +489,7 @@ pub(crate) fn random_event(
     };
     let (world, known) = (it.world.clone(), ctx.known()?);
     let mut owned = owned::draw(ctx.prog, rule, &world, rng);
-    let mut draw = Draw::new(rng, Around::world(&world), &ctx.fits, ctx.marks, &known);
+    let mut draw = Draw::new(rng, Around::world(&world), &ctx.fits, ctx.marks, &known).growing(ctx.growth);
     let mut args = Vec::new();
     for (i, p) in ctx.prog.rule(rule).params.iter().enumerate() {
         args.push(match owned.remove(&i) {

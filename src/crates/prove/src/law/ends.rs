@@ -47,6 +47,8 @@ impl<'a> Ends<'a> {
         if let Some(d) = decls.iter().find(|d| self.may_go_on(**d)) {
             return Some(format!("nothing shows that `{}` ends", self.name(*d)));
         }
+        // What such a rule does the first time is looked at in the rule itself.
+        decls.retain(|d| !matches!(d, Decl::Rule(r) if self.lir.rule(*r).first_of.is_some()));
         let new: Vec<Decl> = decls.iter().filter(|d| !self.open.contains_key(d)).copied().collect();
         if !new.is_empty() {
             match run::prove(self.prog, self.lir, &new, self.options) {
@@ -83,6 +85,6 @@ fn promise_open(r: &Report) -> Option<String> {
     if let Some(piece) = r.not_seen.first() {
         return Some(format!("a piece of `{}` is not looked into: {}", r.name, piece.what));
     }
-    let open = r.claims.iter().find(|c| c.kind.promised() && !matches!(c.level, Level::Proven { .. }));
+    let open = r.claims.iter().find(|c| c.kind.stops_a_call() && !matches!(c.level, Level::Proven { .. }));
     open.map(|c| format!("`{}` is not proven", c.key))
 }

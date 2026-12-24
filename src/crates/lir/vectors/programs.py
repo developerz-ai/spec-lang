@@ -666,6 +666,16 @@ CALLED = {
     + laws(["n1", "n2"], ["no_key", "crash"]),
 }
 
-PROGRAMS = [CLOCK, STILL, STARTS, OFTEN, TIMERS, TICKS, TIES, EVENTS, CHAINS, ACCESS, IDEMPOTENT, FLOWS, CHANCE, FAULTS, TASKS, RETRY, OUTSIDE, BLOCKS, BUDGET]
-# What the LIR and the printers refuse as yet.
-AHEAD = [CALLED]
+
+def compared(prog, times=1):
+    """The same program without its tests, and with its laws over two traces of one world, each so many times."""
+    both = [{**law, "name": f"two_{law['name']}{'abcd'[i]}", "says": "counts", "beside": True}
+            for law in prog["laws"] for i in range(times)]
+    about = f"The declarations of `{prog['name']}`, and laws that compare two traces of one world."
+    return {**prog, "name": f"{prog['name']}_twice", "about": about, "tests": [], "laws": both}
+
+
+PROGRAMS = [CLOCK, STILL, STARTS, OFTEN, TIMERS, TICKS, TIES, EVENTS, CHAINS, ACCESS, IDEMPOTENT, FLOWS, CHANCE, FAULTS, TASKS, RETRY, OUTSIDE, BLOCKS, BUDGET,
+            compared(CHANCE, 4)]
+# What not every printer prints.
+AHEAD = [CALLED, *map(compared, [EVENTS, TIMERS, FLOWS, RETRY, OUTSIDE, CALLED])]

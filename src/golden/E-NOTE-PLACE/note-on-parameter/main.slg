@@ -1,0 +1,2 @@
+rule open() = { }
+app Door(@secret rules: [open]); //~ E-NOTE-PLACE

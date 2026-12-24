@@ -54,9 +54,9 @@ describe("a file that was just saved", () => {
     expect(saved(ROOT, "pocs/todo-app/gen/bun/package.json")).toBeUndefined();
   });
 
-  it("belongs to the copy that it lies in", () => {
-    const copy = join(ROOT, "tmp/copies/ana");
-    expect(placeOf(join(copy, "src/a.rs"))).toEqual({ root: copy, path: "src/a.rs" });
+  it("belongs to the worktree that it lies in", () => {
+    const ana = join(ROOT, ".claude/worktrees/ana");
+    expect(placeOf(join(ana, "src/a.rs"))).toEqual({ root: ana, path: "src/a.rs" });
     expect(placeOf(join(ROOT, "src/a.rs"))).toEqual({ root: ROOT, path: "src/a.rs" });
   });
 });

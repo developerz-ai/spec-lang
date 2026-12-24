@@ -207,7 +207,6 @@ impl<'p> Walk<'p> {
                 let of = std::iter::once(&**recv).chain(fields.iter().map(|(_, x)| x));
                 self.made(Head::With(fields.iter().map(|(name, _)| *name).collect()), of)
             }
-            ExprKind::Quant(x, dim) => self.made(Head::Quant(dim.clone()), [&**x]),
             ExprKind::Interp(parts) => {
                 let texts = parts.iter().map(|x| if let InterpPart::Lit(t) = x { t.clone() } else { String::new() });
                 let head = Head::Interp(texts.collect());

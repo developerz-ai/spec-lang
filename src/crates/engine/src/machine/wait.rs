@@ -67,7 +67,7 @@ impl Interp<'_> {
             values.map(|vs| {
                 Ok(match names() {
                     Some(names) => Value::Group(Rc::new(names.into_iter().zip(vs).collect())),
-                    None => Value::Tuple(Rc::new(vs)),
+                    None => Value::Tuple(Rc::from(vs)),
                 })
             })
         })

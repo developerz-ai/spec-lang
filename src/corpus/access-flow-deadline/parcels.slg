@@ -1,0 +1,75 @@
+// A flow of a type with a type parameter: it is one flow, whatever the parcels hold.
+type Person = Ann | Bob;
+type Stage = Packed | Sent | Lost;
+type Parcel[T](what: T, stage: Stage = Packed);
+
+state letters: Map[1..=3, Parcel[Text]];
+state counts: Map[1..=3, Parcel[Int]];
+
+fn is_ann(by: Person) -> Bool = by == Ann;
+
+@edge(Packed -> Sent, via: send_letter, by: is_ann)
+@edge(Packed -> Sent, via: send_count)
+@edge(Sent -> Lost, after: 10s)
+flow Way(at: Parcel.stage);
+
+rule pack(id: 1..=3) = {
+  letters[id] = Parcel("hello");
+  counts[id] = Parcel(4);
+}
+
+@access(true)
+rule send_letter(by: Person, id: 1..=3) = {
+  letters[id].stage = Sent;
+}
+
+rule send_count(id: 1..=3) = {
+  counts[id].stage = Sent;
+}
+
+test each_goes_its_way = {
+  pack(1);
+  send_letter(Bob, id: 1) -> fail Forbidden;
+  send_letter(Ann, id: 1);
+  clock.advance(4s);
+  send_count(1);
+  clock.advance(6s);
+  assert letters[1].stage == Lost and counts[1].stage == Sent;
+  clock.advance(4s);
+  assert counts[1] == Parcel(4, stage: Lost);
+  send_count(1) -> fail IllegalMove;
+}
+
+law nobody_else_sends_a_letter(t: Trace[pack | send_letter]) =
+  t.steps.all(s => s.event.is(send_letter(who, id: _)) and s.reply.is(Ok(_)) implies who == Ann);
+
+// ---- a record that no key leads to ----
+
+type Lamp(stage: Glow = Dark);
+type Glow = Dark | Lit;
+
+state lamp: Lamp = Lamp();
+
+@edge(Dark -> Lit, via: light)
+@edge(Lit -> Lit, via: light)
+@edge(Lit -> Dark, after: 30s)
+flow Glows(at: Lamp.stage);
+
+rule light() = {
+  lamp.stage = Lit;
+}
+
+law it_is_lit_for_a_while(t: Trace[light]) =
+  t.steps.all(s => s.before.lamp.stage == Lit and s.after.lamp.stage == Dark implies s.at >= 30s);
+
+test it_goes_out = {
+  light();
+  clock.advance(20s);
+  light();
+  clock.advance(29s);
+  assert lamp.stage == Lit;
+  clock.advance(1s);
+  assert lamp.stage == Dark;
+  clock.advance(1h);
+  assert lamp.stage == Dark;
+}

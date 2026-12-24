@@ -12,8 +12,6 @@
 | a `rule` (atomic, never waits) | a transaction, a single-writer queue, a lock, an interrupt handler with interrupts off |
 | a `task` (waits, many commits) | a thread, a coroutine, a durable workflow, a job queue |
 | `@mmio(addr)` | volatile access, exact width, no merging |
-| `@place(x)` | a network call, serialisation, a generated client |
-| `Replicated[T, c]` | a merge function, a log, a consensus round |
 
 ## Mutability
 
@@ -189,7 +187,9 @@ A rule is atomic and rules interleave: the whole concurrency model above machine
 
 ## Place
 
-```slg
+**Not part of 1.0.** `@place` and `Replicated` are names kept for a later version, and what follows, up to the sagas, is their design ([020](../decisions/020-the-language-of-1-0-is-closed.md)). In 1.0 a state is one place, and a network stands in a library.
+
+```text
 @place(client)
 fn preview(cart: Cart) -> Money[USD] = cart.lines.map(it.price * it.count).sum();
 
@@ -208,7 +208,7 @@ pub rule place_order(by: Id[User], cart: Cart) -> Id[Order] = ?place_order;
 
 ## Replicated state and invariant confluence
 
-```slg
+```text
 state likes: Replicated[Map[Id[Post], Set[Id[User]]], causal];
 state stock: Replicated[Map[Sku, Int where self >= 0], linear];
 

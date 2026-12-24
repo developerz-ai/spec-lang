@@ -1,5 +1,0 @@
-// Nobody draws bytes yet: a row or a scenario gives them.
-test any(b: Bytes) = { assert b.take(1).size <= 1; } //~ E-UNSUPPORTED
-law of_a_size(key: Bytes[16]) = key.size == 16; //~ E-UNSUPPORTED
-@cases(b"ab" -> 2)
-pub fn size_of(b: Bytes) -> Int = b.size;

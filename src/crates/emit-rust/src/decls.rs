@@ -1,9 +1,9 @@
 //! One module's file: its types, claims, constants, fns, rules, tests and laws, each with its origin.
 
-use crate::code::{As, Fx};
+use crate::code::{As, Fx, of_word, word};
 use crate::cx::{Cx, Mode, doc};
 use crate::kernel::Caller;
-use crate::names::{self, bare, ident, is_literal, of_core};
+use crate::names::{self, bare, ident, is_literal, member, of_core};
 use spec_lang_emit::model::shown;
 use spec_lang_emit::names::snake;
 use spec_lang_ir::{ConstId, FnId, ModuleId, RuleId, RuleKind, TypeId};
@@ -196,7 +196,9 @@ fn type_items(cx: &mut Cx<'_>, module: ModuleId) -> Vec<String> {
     let lir = cx.lir;
     let mut out = Vec::new();
     for (i, decl) in lir.types.iter().enumerate() {
-        if decl.builtin || of_core(decl).is_some() || decl.info.module != module || decl.is_generic() {
+        // A view has the values of another type, whose declaration is theirs.
+        let is_elsewhere = decl.builtin || decl.view_of.is_some() || of_core(decl).is_some();
+        if is_elsewhere || decl.info.module != module || decl.is_generic() {
             continue;
         }
         let id = TypeId(i as u32);
@@ -229,7 +231,11 @@ fn type_items(cx: &mut Cx<'_>, module: ModuleId) -> Vec<String> {
 /// A field as it is declared, without `pub`: its name and type, behind a pointer where the type holds itself.
 fn field_decl(cx: &Cx<'_>, module: ModuleId, id: TypeId, tag: Option<u32>, index: usize, f: &Field) -> String {
     let t = cx.ty(&f.ty, Some(module));
-    let t = if cx.is_boxed(id, tag, index as u32) { format!("Box<{t}>") } else { t };
+    let t = match tag {
+        _ if cx.is_boxed(id, tag, index as u32) => format!("Box<{t}>"),
+        None if cx.is_word(id, index as u32) => "i64".into(),
+        _ => t,
+    };
     format!("{}: {t},", ident(&f.name))
 }
 
@@ -238,7 +244,11 @@ fn record(cx: &mut Cx<'_>, module: ModuleId, id: TypeId, fields: &[Field], shows
     let name = cx.names.ty(id).to_string();
     let decls = fields.iter().enumerate().map(|(i, f)| format!("pub {}", field_decl(cx, module, id, None, i, f)));
     let decls: Vec<String> = decls.collect();
-    let shown: Vec<String> = fields.iter().map(|f| format!("({:?}, self.{}.show())", f.name, ident(&f.name))).collect();
+    let shown = |(i, f): (u32, &Field)| {
+        let field = format!("self.{}", ident(&f.name));
+        format!("({:?}, {}.show())", f.name, if cx.is_word(id, i) { of_word(&field) } else { field })
+    };
+    let shown: Vec<String> = (0..).zip(fields).map(shown).collect();
     let mut out = vec![format!("{}{VALUE}\npub struct {name} {{ {} }}", heading(cx, info, "Record"), decls.join(" "))];
     if shows {
         out.push(format!(
@@ -335,7 +345,11 @@ fn constructor(
         .enumerate()
         .map(|(fi, f)| {
             let n = ident(&f.name);
-            if fx.cx.is_boxed(id, variant, fi as u32) { format!("{n}: Box::new({n})") } else { n }
+            match variant {
+                _ if fx.cx.is_boxed(id, variant, fi as u32) => format!("{n}: Box::new({n})"),
+                None if fx.cx.is_word(id, fi as u32) => format!("{n}: {}", word(&n)),
+                _ => n,
+            }
         })
         .collect();
     format!(
@@ -571,7 +585,7 @@ fn test_item(cx: &mut Cx<'_>, module: ModuleId, t: &Test) -> String {
     lines.extend(named.map(|(p, name)| format!("rt::digest::value({:?}, &{name});", p.name)));
     let gives = Gives { ty: &t.result, check: t.result_check.as_ref(), post: &[] };
     lines.extend(body(&mut fx, &t.info, &t.params, &steps, gives));
-    function(&head, &ident(&t.info.name), &params, &ret, &lines.join(" "))
+    function(&head, &member(&t.info.name), &params, &ret, &lines.join(" "))
 }
 
 fn law_item(cx: &mut Cx<'_>, module: ModuleId, l: &Law) -> String {
@@ -579,7 +593,7 @@ fn law_item(cx: &mut Cx<'_>, module: ModuleId, l: &Law) -> String {
     let params = with_machine(true, sig(cx, &l.params, &[], Some(module)));
     let v = fx_for(cx, module, true, &l.params, &[&l.body]).value(&l.body);
     let body = format!("{} {}", v.pre.join(" "), crate::code::ok(&v.text));
-    function(&head, &ident(&l.info.name), &params, "bool", &body)
+    function(&head, &member(&l.info.name), &params, "bool", &body)
 }
 
 /// Every declaration of a module, in the LIR's order, each marked as the lines printed for it.

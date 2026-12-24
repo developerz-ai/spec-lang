@@ -4,7 +4,9 @@ add_library(lib_cli STATIC
   lib/cli/args.cpp
   lib/cli/codec.cpp
   lib/cli/file.cpp
+  lib/cli/journal.cpp
   lib/cli/json.cpp
+  lib/cli/log.cpp
   lib/cli/out.cpp
   lib/cli/run.cpp
   lib/cli/shell.cpp
@@ -12,11 +14,13 @@ add_library(lib_cli STATIC
 # What only an app has in which something waits.
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/lib/cli/waits)
   target_sources(lib_cli PRIVATE
+    lib/cli/waits/calls.cpp
     lib/cli/waits/clock.cpp
     lib/cli/waits/form.cpp
     lib/cli/waits/main.cpp
     lib/cli/waits/sender.cpp
     lib/cli/waits/signals.cpp
+    lib/cli/waits/threads.cpp
     lib/cli/waits/turn.cpp
   )
 endif()

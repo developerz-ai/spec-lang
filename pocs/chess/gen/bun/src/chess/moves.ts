@@ -95,23 +95,28 @@ export function triesOf(p: chessPosition.Position, from: bigint): readonly Move[
   if (kind.kind === "Pawn") {
     return pawnTargets(p, from).flatMap((it: bigint) => promoted(from, it));
   }
-  const to = ((): readonly bigint[] => {
-    const subject = kind as board.Kind;
-    switch (subject.kind) {
-      case "Pawn":
-        return [];
-      case "Knight":
-        return rt.at(board.knights(), from);
-      case "Bishop":
-        return along(p, rt.at(board.diagonals(), from));
-      case "Rook":
-        return along(p, rt.at(board.straights(), from));
-      case "Queen":
-        return [...along(p, rt.at(board.straights(), from)), ...along(p, rt.at(board.diagonals(), from))];
-      case "King":
-        return rt.at(board.kings(), from);
-    }
-  })();
+  let to: readonly bigint[];
+  const subject = kind as board.Kind;
+  switch (subject.kind) {
+    case "Pawn":
+      to = [];
+      break;
+    case "Knight":
+      to = rt.at(board.knights(), from);
+      break;
+    case "Bishop":
+      to = along(p, rt.at(board.diagonals(), from));
+      break;
+    case "Rook":
+      to = along(p, rt.at(board.straights(), from));
+      break;
+    case "Queen":
+      to = [...along(p, rt.at(board.straights(), from)), ...along(p, rt.at(board.diagonals(), from))];
+      break;
+    case "King":
+      to = rt.at(board.kings(), from);
+      break;
+  }
   const goes = to.filter((it: bigint) => freeOrTaken(p, it)).map((it: bigint) => Move.make([from, it]));
   return kind.kind === "King" ? [...goes, ...castlings(p)] : goes;
 }

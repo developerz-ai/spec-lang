@@ -1,0 +1,117 @@
+// The declarations of `outside`, and laws that compare two traces of one world.
+// Written by `../write.py`. Every value here is what `../model.py` says, not what the toolchain does.
+
+use wire;
+
+state log: List[Text];
+
+rule mark(n: 0..=1000000000000000000) = {
+  log.push("mark {n}");
+}
+
+task asks(n: 0..=9) -> Int = {
+  wire.send(n);
+  let a = wire.ask(n);
+  got(a);
+  return a;
+}
+
+rule got(a: 0..=1000000000000000000) = {
+  log.push("got {a}");
+}
+
+task asks_twice(n: 0..=9) = {
+  let a = wire.ask(n) else 0;
+  wire.send(n);
+  got(a);
+  wire.send(n + 1);
+}
+
+@assume("every try leaves its lines")
+@idempotent(n)
+@retry(3, on: Unreachable, backoff: 1000000000ns)
+task insists(n: 0..=9) = {
+  wire.send(n);
+  let a = wire.ask(n);
+  got(a);
+}
+
+task asks_surely(n: 0..=9) = {
+  let a = wire.sure(n);
+  got(a);
+  let b = wire.ask(a);
+  got(b);
+}
+
+rule jots(n: 0..=9) = {
+  wire.jot(n);
+  if n < 5 {
+    fail Small;
+  }
+}
+
+rule jots_two(n: 0..=9) = {
+  let a = jots_well(n) else 0;
+  wire.jot(a);
+}
+
+rule jots_well(n: 0..=9) -> Int = {
+  jots(n);
+  return 1;
+}
+
+law two_w1a(t: Trace[asks | asks_twice], u: Trace[asks | asks_twice]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_w2a(t: Trace[asks | asks_twice], u: Trace[asks | asks_twice]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_w3a(t: Trace[asks | asks_twice], u: Trace[asks | asks_twice]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_w4a(t: Trace[asks | asks_twice], u: Trace[asks | asks_twice]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_c1a(t: Trace[asks | insists | crash], u: Trace[asks | insists | crash]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_c2a(t: Trace[asks | insists | crash], u: Trace[asks | insists | crash]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_c3a(t: Trace[asks | insists | crash], u: Trace[asks | insists | crash]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_c4a(t: Trace[asks | insists | crash], u: Trace[asks | insists | crash]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_s1a(t: Trace[asks_surely], u: Trace[asks_surely]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_s2a(t: Trace[asks_surely], u: Trace[asks_surely]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_s3a(t: Trace[asks_surely], u: Trace[asks_surely]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_s4a(t: Trace[asks_surely], u: Trace[asks_surely]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_s5a(t: Trace[asks_surely | crash], u: Trace[asks_surely | crash]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;
+
+law two_s6a(t: Trace[asks_surely | crash], u: Trace[asks_surely | crash]) =
+  t.states.size == t.steps.size + 1 and
+  u.states.size == u.steps.size + 1;

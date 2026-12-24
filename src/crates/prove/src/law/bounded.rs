@@ -7,7 +7,7 @@ use super::values::{all, each};
 use super::{Break, parts};
 use crate::draw::{self, Decl, Start};
 use crate::run::{LOOKS, Options};
-use spec_lang_ir::{LawId, RuleId, StateId};
+use spec_lang_ir::{LawId, Program, RuleId, StateId};
 use spec_lang_lir::eval::show::said;
 use spec_lang_lir::eval::value::Value;
 use spec_lang_lir::eval::{Machine, at_the_given};
@@ -68,7 +68,8 @@ struct Node<'l> {
     from: Option<usize>,
     /// The world its steps start from: the start, or the one before the last step where a law asks of each step alone.
     base: Rc<Vec<Value<'l>>>,
-    steps: Vec<Made<'l>>,
+    /// Its last step. Those before it are the last steps of what it goes on from.
+    made: Option<Made<'l>>,
     world: Rc<Vec<Value<'l>>>,
 }
 
@@ -84,11 +85,14 @@ struct Search<'l> {
     law: LawId,
     looks: u64,
     others: Vec<Vec<Value<'l>>>,
+    /// The law asks of each state and each step alone, so it says the same of a step wherever that stands in a trace.
+    alone: bool,
     nodes: Vec<Node<'l>>,
 }
 
-/// Every trace of a law up to a length; `None` where the world is not small, or not all of it can be seen.
-pub fn search(lir: &Lir, facts: &Facts, l: LawId, options: Options) -> Option<Searched> {
+/// Every trace of a law up to a length; `None` where the world is not small, or not all of it can be seen, and where a
+/// type has no value, so that there is nothing to run.
+pub fn search(prog: &Program, lir: &Lir, facts: &Facts, l: LawId, options: Options) -> Option<Searched> {
     let law = lir.law(l);
     if !law.only_calls() || law.beside.is_some() || law.ahead {
         return None;
@@ -106,9 +110,12 @@ pub fn search(lir: &Lir, facts: &Facts, l: LawId, options: Options) -> Option<Se
     let mut m = at.fork();
     let others = sets(&mut m, law.others())?;
     let calls = calls(&mut m, &law.traced)?;
+    if others.is_empty() || !law.traced.iter().all(|r| calls.iter().any(|(of, _)| of == r)) {
+        return None;
+    }
     let looks = u64::from(options.steps) * LOOKS;
-    let mut search = Search { at, law: l, looks, others, nodes: Vec::new() };
-    let starts = search.starts(facts, &states)?;
+    let mut search = Search { at, law: l, looks, others, alone: parts(law).is_some(), nodes: Vec::new() };
+    let starts = search.starts(prog, facts, &states)?;
     let runs = starts.len().checked_mul(search.others.len())?.checked_mul(calls.len().max(1))?;
     if u64::try_from(runs).ok()?.checked_mul(COST)? > search.looks {
         return None;
@@ -131,7 +138,7 @@ fn of_calls_alone(lir: &Lir, facts: &Facts, law: &Law, rules: &[RuleId]) -> Opti
 }
 
 /// The states that a law names in the worlds of its trace. Of any other it can only ask whether it changed.
-fn named(law: &Law) -> BTreeSet<StateId> {
+pub(super) fn named(law: &Law) -> BTreeSet<StateId> {
     let mut out = BTreeSet::new();
     walk::exprs(&law.body, &mut |e| {
         if let ExprKind::WorldState { state, .. } = &e.kind {
@@ -172,7 +179,7 @@ fn few(n: usize) -> Option<()> {
 impl<'l> Search<'l> {
     /// The worlds a trace may start from: those that no law rules out, and those that calls lead to. That of the program
     /// comes first.
-    fn starts(&mut self, facts: &Facts, states: &BTreeSet<StateId>) -> Option<Vec<Begin<'l>>> {
+    fn starts(&mut self, prog: &Program, facts: &Facts, states: &BTreeSet<StateId>) -> Option<Vec<Begin<'l>>> {
         let lir = self.at.lir;
         let law = lir.law(self.law);
         let first = self.at.world.clone();
@@ -186,8 +193,10 @@ impl<'l> Search<'l> {
             parts.push(if matters(i) { all(&mut m, &s.check, MOST)? } else { vec![first[i].clone()] });
         }
         let worlds = each(&parts, MOST)?;
-        let (mut allowed, mut sure) = (worlds.clone(), true);
-        for &k in &law.starts_under {
+        let leaned = super::leaned_on(lir, self.law);
+        // Of one that is not looked into nobody knows what breaks it: it rules nothing out here either.
+        let (mut allowed, mut sure) = (worlds.clone(), leaned.len() == law.starts_under.len());
+        for &k in &leaned {
             let asked = lir.law(k);
             // One that cannot be asked in full rules nothing out here: more starts are tried than there are.
             let others = if named(asked).is_subset(states) { sets(&mut m, asked.others()) } else { None };
@@ -199,7 +208,7 @@ impl<'l> Search<'l> {
             for w in allowed {
                 let mut no = false;
                 for with in &others {
-                    no = no || self.ask(k, &w, &[], with)? == Verdict::False;
+                    no = no || self.ask(k, &w, with)? == Verdict::False;
                 }
                 if !no {
                     kept.push(w);
@@ -210,7 +219,8 @@ impl<'l> Search<'l> {
         // Where every world is allowed, those that calls lead to are among them.
         let mut reached = BTreeSet::from([first.clone()]);
         if allowed.len() < worlds.len() {
-            let rules: Vec<RuleId> = law.start_rules.iter().chain(&law.traced).copied().collect();
+            // Also those that may break a law that was asked: it rules out no world that a call leads to.
+            let rules: Vec<RuleId> = super::made_by(prog, lir, self.law, &leaned).into_iter().collect();
             of_calls_alone(lir, facts, law, &rules)?;
             let all = self.reached(&calls(&mut m, &rules)?)?;
             // What no call of the law reads, and it does not name, is one and the same for it.
@@ -261,24 +271,22 @@ impl<'l> Search<'l> {
         Some(())
     }
 
-    /// What the law says; `None` when nobody can say.
-    fn ask(&mut self, l: LawId, base: &[Value<'l>], steps: &[Made<'l>], with: &[Value<'l>]) -> Option<Verdict> {
-        let (said, took) = verdict(&self.at, l, base, steps, with);
+    /// What the law says of a trace without steps; `None` when nobody can say.
+    fn ask(&mut self, l: LawId, world: &[Value<'l>], with: &[Value<'l>]) -> Option<Verdict> {
+        let (said, took) = verdict(&self.at, l, world, &[], with);
         self.spend(took)?;
         (said != Verdict::None).then_some(said)
     }
 
     fn run(mut self, starts: Vec<Begin<'l>>, calls: &[Calling<'l>]) -> Option<Searched> {
         let law = self.at.lir.law(self.law);
-        // A law of each state and each step alone says the same of a step wherever it stands in a trace.
-        let alone = parts(law).is_some();
         let mut bound = Bound { steps: 0, values: 0, closed: false };
         let mut seen: BTreeSet<Rc<Vec<Value<'l>>>> = BTreeSet::new();
         let mut level = Vec::new();
         for b in &starts {
             let w = Rc::new(b.world.clone());
             seen.insert(w.clone());
-            self.nodes.push(Node { from: None, base: w.clone(), steps: Vec::new(), world: w });
+            self.nodes.push(Node { from: None, base: w.clone(), made: None, world: w });
             level.push(self.nodes.len() - 1);
         }
         for &n in &level {
@@ -290,7 +298,7 @@ impl<'l> Search<'l> {
             }
         }
         while bound.steps < LONGEST && !level.is_empty() && law.trace.is_some() {
-            let Some(next) = self.longer(&level, calls, alone.then_some(&mut seen)) else { break };
+            let Some(next) = self.longer(&level, calls, self.alone.then_some(&mut seen)) else { break };
             match next {
                 Ok(next) => level = next,
                 Err(broken) => return self.broken(broken, &starts),
@@ -316,14 +324,8 @@ impl<'l> Search<'l> {
                 let made = self.call(&before, call)?;
                 let world = Rc::new(made.after.clone());
                 let new = seen.as_mut().is_none_or(|seen| seen.insert(world.clone()));
-                let node = if seen.is_some() {
-                    Node { from: Some(n), base: before, steps: vec![made], world }
-                } else {
-                    let of = &self.nodes[n];
-                    let steps = of.steps.iter().cloned().chain([made]).collect();
-                    Node { from: Some(n), base: of.base.clone(), steps, world }
-                };
-                self.nodes.push(node);
+                let base = if self.alone { before } else { self.nodes[n].base.clone() };
+                self.nodes.push(Node { from: Some(n), base, made: Some(made), world });
                 let id = self.nodes.len() - 1;
                 for i in 0..self.others.len() {
                     if let Some(broken) = self.breaks(id, i)? {
@@ -340,10 +342,21 @@ impl<'l> Search<'l> {
         Some(Ok(next))
     }
 
+    /// The steps from its base on.
+    fn steps(&self, n: usize) -> Vec<&Made<'l>> {
+        let mut steps: Vec<&Made<'l>> = Vec::new();
+        let mut at = Some(n);
+        while let Some(node) = at.map(|n| &self.nodes[n]) {
+            steps.extend(&node.made);
+            at = node.from.filter(|_| !self.alone);
+        }
+        steps.reverse();
+        steps
+    }
+
     /// The trace and the values with which the law does not hold of it, if it does not.
     fn breaks(&mut self, n: usize, i: usize) -> Option<Option<Found>> {
-        let node = &self.nodes[n];
-        let (said, took) = verdict(&self.at, self.law, &node.base, &node.steps, &self.others[i]);
+        let (said, took) = verdict(&self.at, self.law, &self.nodes[n].base, &self.steps(n), &self.others[i]);
         self.spend(took)?;
         match said {
             Verdict::True => Some(None),
@@ -359,7 +372,7 @@ impl<'l> Search<'l> {
         // The starts are the first nodes, in their order.
         let mut n = found.node;
         while let (node, Some(from)) = (&self.nodes[n], self.nodes[n].from) {
-            if let Some(made) = node.steps.last() {
+            if let Some(made) = &node.made {
                 let start = Start { world: Vec::new(), args: made.args.clone() };
                 calls.push(draw::call(lir, Decl::Rule(made.rule), &start));
             }

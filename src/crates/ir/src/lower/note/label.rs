@@ -39,7 +39,7 @@ pub(super) fn labels(notes: &[ast::Note]) -> Vec<Label> {
 impl Lowerer {
     /// The labels on `p`, a `field` or a `parameter`. No other note means anything there.
     pub(crate) fn labels_on(&mut self, module: ModuleId, kind: &str, p: &ast::Param) -> R<Vec<Label>> {
-        self.notes(NoteScope { module, decl: None }, kind, &p.notes)?;
+        self.notes(NoteScope { module, decl: None, is_matched: false }, kind, &p.notes)?;
         Ok(labels(&p.notes))
     }
 

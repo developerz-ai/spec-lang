@@ -591,7 +591,11 @@ fn a_pub_declaration_names_what_the_facts_say_it_fails_with() {
                 _ => continue,
             };
             // What nobody can know is not asked: a function that is handed in, the template of a generic one.
-            let is_template = matches!(d, DeclRef::Fn(f) if !p.func(f).generics.is_empty());
+            let is_template = match d {
+                DeclRef::Fn(f) => !p.func(f).generics.is_empty(),
+                DeclRef::Rule(r) => !p.rule(r).generics.is_empty(),
+                _ => false,
+            };
             if !info.is_pub || is_template || can.fails.contains("any failure") {
                 continue;
             }

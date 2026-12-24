@@ -12,7 +12,7 @@ pub mod value;
 use crate::contracts::Contracts;
 use crate::family::Family;
 use crate::headers::{Apart, Headers};
-use crate::names::{Names, ident, namespace};
+use crate::names::{Names, ident, is_another_name, namespace};
 use crate::reach::Reach;
 use spec_lang_diag::Diag;
 use spec_lang_emit::Scopes;
@@ -293,7 +293,7 @@ impl<'a> Gen<'a> {
     /// found by the type of its argument; an alias has no type of its own, so its function has a name.
     pub fn valid_name(&self, t: TypeId) -> String {
         let d = self.lir.ty(t);
-        if !matches!(d.def, TypeDef::Alias { .. }) {
+        if !is_another_name(d) {
             return "valid".into();
         }
         format!("{}::{}", self.module_ns(d.info.module), self.names.valid[t.index()])
@@ -381,6 +381,7 @@ impl<'a> Gen<'a> {
             LTy::Option(t) => format!("rt::Option<{}>", self.ty(t)),
             LTy::List(t) => format!("rt::List<{}>", self.ty(t)),
             LTy::Array(t, n) => format!("rt::Array<{}, {n}>", self.ty(t)),
+            LTy::Atomic(t) => format!("rt::Shared<{}>", self.ty(t)),
             LTy::Set(t) => format!("rt::Set<{}>", self.ty(t)),
             LTy::Map(k, v) => format!("rt::Map<{}, {}>", self.ty(k), self.ty(v)),
             LTy::Tuple(ts) => format!("std::tuple<{}>", ts.iter().map(|t| self.ty(t)).collect::<Vec<_>>().join(", ")),
@@ -431,6 +432,7 @@ impl<'a> Gen<'a> {
             DTy::Option(t) => format!("rt::Option<{}>", self.dty(t)),
             DTy::List(t) => format!("rt::List<{}>", self.dty(t)),
             DTy::Array(t, n) => format!("rt::Array<{}, {n}>", self.dty(t)),
+            DTy::Atomic(t) => format!("rt::Shared<{}>", self.dty(t)),
             DTy::Set(t) => format!("rt::Set<{}>", self.dty(t)),
             DTy::Map(k, v) => format!("rt::Map<{}, {}>", self.dty(k), self.dty(v)),
             DTy::Tuple(ts) => format!("std::tuple<{}>", ts.iter().map(|t| self.dty(t)).collect::<Vec<_>>().join(", ")),
@@ -534,12 +536,17 @@ pub struct Fx<'g, 'a> {
     declared: u32,
     /// The declarations the printed body reads.
     read: BTreeSet<u32>,
+    /// The members of its object that the printed body names.
+    members: BTreeSet<String>,
     /// Where the body is declared, for a diagnostic.
     pub span: Span,
 }
 
 /// The number of the machine's mark: it is a parameter like any other.
 const MACHINE: &str = "ctx";
+
+/// The number of every member of an object: none is declared here.
+const MEMBER: u32 = u32::MAX;
 
 /// The machine as a function's first parameter.
 pub fn machine_param() -> String {
@@ -564,6 +571,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             ctx_used: false,
             declared: 0,
             read: BTreeSet::new(),
+            members: BTreeSet::new(),
             span,
         }
     }
@@ -610,9 +618,14 @@ impl<'g, 'a> Fx<'g, 'a> {
         local.name.clone()
     }
 
-    /// A source local that is some C++ expression (a claim's `self`, a pretend's state).
+    /// A source local that is some C++ expression (a claim's `self`).
     pub fn bind(&mut self, name: &str, text: &str) {
         self.locals.bind_as(name, text, 0);
+    }
+
+    /// A source local that is a member of the object whose body this is: a pretend's configuration, its state.
+    pub fn bind_member(&mut self, name: &str, member: &str) {
+        self.locals.bind_as(name, member, MEMBER);
     }
 
     /// A name of the printer's own.
@@ -624,6 +637,9 @@ impl<'g, 'a> Fx<'g, 'a> {
         match self.locals.lookup(name) {
             Some(l) => {
                 self.read.insert(l.data);
+                if l.data == MEMBER {
+                    self.members.insert(l.text.clone());
+                }
                 l.text.clone()
             }
             None => {

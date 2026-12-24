@@ -28,7 +28,7 @@ fn search(name: &str, program: &str, edits: u64) -> Told {
     let red_before = names.iter().map(String::as_str).collect();
     let reds = red.into_iter().map(|c| Red::of(&trial, c)).collect();
     let search = Search::of(&trial, reds, &red_before);
-    let Searched { fixes, cost, .. } = search.run(Among::All, edits * trial.loading, 2);
+    let Searched { fixes, cost, .. } = search.run(Among::All, edits * trial.loading, 2, &|| false);
     let alone = search.reds[0].steps;
     Told { fixes: fixes.into_iter().flatten().map(|f| f.fix.does).collect(), cost, alone }
 }

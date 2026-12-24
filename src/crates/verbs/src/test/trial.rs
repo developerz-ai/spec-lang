@@ -3,6 +3,7 @@
 use super::choice::{all, keys};
 use crate::{Loaded, Overlay, Project};
 use spec_lang_cache::{Runs, Store};
+use spec_lang_diag::Edit;
 use spec_lang_ident::Hash;
 use spec_lang_mutate::Mutant;
 use spec_lang_testing::{Allowance, Check, CheckResult, Config, Status};
@@ -33,6 +34,9 @@ pub(crate) struct Trial<'a> {
     /// The evaluation steps in whose time a program of this size is loaded, more or less: a budget that counts steps
     /// alone would let a search of many short runs load programs for as long as it likes.
     pub(crate) loading: u64,
+    /// How often the checks of a program were begun.
+    #[cfg(test)]
+    pub(crate) begun: std::sync::atomic::AtomicUsize,
 }
 
 impl<'a> Trial<'a> {
@@ -50,12 +54,22 @@ impl<'a> Trial<'a> {
             store: store.trials(),
             keys: keys(base, &config),
             loading: 20_000 + 4 * bytes,
+            #[cfg(test)]
+            begun: std::sync::atomic::AtomicUsize::default(),
         }
     }
 
     /// `None` when what comes out is no program.
     pub(crate) fn load(&self, m: &Mutant) -> Option<Loaded<Checked>> {
         self.project.check_known(&self.overlay(m)?, &self.store).ok()
+    }
+
+    /// The program with an edit, `None` when that is none.
+    pub(crate) fn with(&self, e: &Edit) -> Option<Loaded<Checked>> {
+        let file = self.base.program.prog.sources.get(e.span.file)?;
+        let (before, after) = (file.text.get(..e.span.lo as usize)?, file.text.get(e.span.hi as usize..)?);
+        let edited = Overlay::from([(self.project.path_of(&file.path)?, Some([before, &e.text, after].concat()))]);
+        self.project.check_known(&edited, &self.store).ok()
     }
 
     /// The change as an unwritten edit.
@@ -85,6 +99,8 @@ impl<'a> Trial<'a> {
     }
 
     pub(crate) fn runs<'p>(&'p self, changed: &'p Loaded<Checked>, config: Config, steps: Allowance) -> Runs<'p> {
+        #[cfg(test)]
+        self.begun.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         Runs::allowed(&changed.program, changed.index(), config, &self.store, steps)
     }
 }

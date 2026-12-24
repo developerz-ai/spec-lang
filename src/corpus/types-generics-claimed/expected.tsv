@@ -1,0 +1,12 @@
+pages.a_write_of_the_whole	fail	E-CLAIM
+pages.a_write_inside	fail	E-CLAIM
+pages.under_a_key	fail	E-CLAIM
+pages.one_inside_another	fail	E-CLAIM
+pages.by_another_name	fail	E-CLAIM
+pages.an_argument	fail	E-CLAIM
+pages.an_argument_of_a_function	fail	E-CLAIM
+pages.one_that_is_built	fail	E-CLAIM
+pages.a_local	fail	E-CLAIM
+pages.one_that_is_added	fail	E-CLAIM
+pages.one_that_is_added_inside	fail	E-CLAIM
+pages.a_local_whole	fail	E-CLAIM

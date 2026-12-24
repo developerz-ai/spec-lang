@@ -81,7 +81,10 @@ fn fits(ctx: &Ctx<'_>, law: &Law<'_>, case: &Case) -> Option<bool> {
         Start::Drawn(w) => {
             let tys: Vec<&Ty> = p.states.iter().map(|s| &s.ty).collect();
             conform(&w.states.iter().collect::<Vec<_>>(), &tys)
-                && !matches!(admits(ctx, law, w, &mut Rng::new(0)), Ok(Admitted::No(_)) | Err(_))
+                && !matches!(
+                    admits(ctx, &law.starts_under, Some(law.id), w, &mut Rng::new(0)),
+                    Ok(Admitted::No(_)) | Err(_)
+                )
         }
     };
     Some(called && starts && conform(&others, &asked))

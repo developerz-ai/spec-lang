@@ -14,6 +14,7 @@
 //! | `random` | fresh identities, tokens and numbers |
 //! | `replay` | `@idempotent` |
 //! | `rows` | `@access` on a state |
+//! | `still` | timers that find nothing to do |
 //! | `task` | tasks |
 //! | `wait` | `all` and `race` |
 
@@ -29,6 +30,7 @@ mod queue;
 mod random;
 mod replay;
 mod rows;
+pub(crate) mod still;
 mod task;
 mod wait;
 
@@ -43,6 +45,7 @@ use spec_lang_syntax::Span;
 use spec_lang_world::choice::Picks;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
+use still::{Readings, Still};
 pub use task::TaskFrame;
 
 /// What an interpreter knows of the run beside its world: none of it is committed or rolled back.
@@ -86,6 +89,10 @@ pub struct Machine {
     pub(crate) caller: Option<Value>,
     /// Of each state that the `fn` under way sees a part of, for whom it answers, the whole.
     pub(crate) whole: Vec<(StateId, Value)>,
+    /// How the rule of a timer reads the clock, while it runs.
+    pub(crate) readings: Option<Readings>,
+    /// The rules of timers that found nothing to do when they last rang.
+    pub(crate) still: BTreeMap<RuleId, Still>,
 }
 
 impl Machine {

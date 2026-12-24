@@ -1,0 +1,2 @@
+@place(client) //~ E-RESERVED
+state draft: Text = "";

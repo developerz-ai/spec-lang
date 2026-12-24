@@ -3,7 +3,7 @@ import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
 export const ROOT = join(import.meta.dir, "../..");
-const SKIP = new Set([".git", "node_modules", "target", "build", "dist", "vendor", ".bundle", ".codegraph", "tmp"]);
+const SKIP = new Set([".git", "node_modules", "target", "build", "dist", "vendor", ".bundle", ".codegraph", "tmp", "worktrees"]);
 
 /** Every tracked or new file that is not ignored, sorted by path; a deleted one is left out. */
 export function treeFiles(root = ROOT): string[] {

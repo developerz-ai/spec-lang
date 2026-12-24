@@ -8,6 +8,9 @@ import { LOCK_WAIT_MS, lock } from "../store/lock.ts";
 import type { Session } from "../store/session.ts";
 import type { Call, Left, Turns } from "./turn.ts";
 
+/** How long it tries for the place before it looks whether it is told to end. */
+const TRY_MS = 200;
+
 export class Sender<W extends rt.Machine, V> {
   /** Lets go of `<path>.out.lock`; undefined while another process has it. */
   private release: (() => void) | undefined;
@@ -18,19 +21,23 @@ export class Sender<W extends rt.Machine, V> {
     private readonly turns: Turns<W, V>,
   ) {}
 
-  /** For as long as the process lives. */
-  stay(): Session<undefined> {
+  /** For as long as the process lives. Whoever is told to end while it waits for the place goes without it. */
+  async stay(isTold: () => boolean): Promise<Session<undefined>> {
     this.stays = true;
-    if (this.path === undefined) return { ok: true, value: undefined };
-    const held = lock(`${this.path}.out`, "exclusive", LOCK_WAIT_MS);
-    if (!held.ok) return held;
-    this.release = held.release;
+    const end = performance.now() + LOCK_WAIT_MS;
+    while (this.path !== undefined && this.release === undefined && !isTold()) {
+      const held = lock(`${this.path}.out`, "exclusive", TRY_MS);
+      if (held.ok) this.release = held.release;
+      else if (held.error !== "contended" || performance.now() >= end) return held;
+      // A signal is heard between two tries.
+      await Bun.sleep(0);
+    }
     return { ok: true, value: undefined };
   }
 
   /** A turn of the app; it is the sender after it when there is something to send and nobody else is. */
-  turn(call: Call<W> | undefined): Session<Left> {
-    return this.turns.take(call, 0, ({ lines }) => {
+  turn(calls: readonly Call<W>[]): Session<Left> {
+    return this.turns.take(calls, 0, ({ lines }) => {
       if (this.path === undefined || this.release !== undefined || lines.length === 0) return;
       const held = lock(`${this.path}.out`, "exclusive", 0);
       if (held.ok) this.release = held.release;
@@ -52,7 +59,7 @@ export class Sender<W extends rt.Machine, V> {
   /** Takes the lines out that were sent; those that are left. */
   private sent(count: number): Session<readonly string[]> {
     while (true) {
-      const left = this.turns.take(undefined, count, ({ lines }) => {
+      const left = this.turns.take([], count, ({ lines }) => {
         // Under the store's lock: whoever leaves a line after this finds the place free.
         if (lines.length > 0 || this.stays) return;
         this.release?.();

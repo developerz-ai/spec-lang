@@ -5,11 +5,11 @@ use super::machine::{Halt, Machine};
 use super::numbers::{Day, Nanos, Number, Steps, Whole, is_number, of_units};
 use super::reach::{Around, each};
 use super::value::{Value, new_type};
-use crate::program::{Field, LabelKind, Lir, TypeDecl, TypeDef, Variant, set_of};
+use crate::program::{Field, LabelKind, Layout, Lir, TypeDecl, TypeDef, Variant, set_of};
 use crate::ty::DTy;
 use spec_lang_diag::Diag;
 use spec_lang_ir::num::{F64, Ratio, Rounding};
-use spec_lang_ir::{Date, LabelSet, Mentions};
+use spec_lang_ir::{Date, LabelSet, Mentions, Open, TypeId};
 use spec_lang_syntax::Span;
 use spec_lang_world::{Rng, Walk, draw};
 use std::collections::{BTreeMap, BTreeSet};
@@ -156,6 +156,12 @@ impl<'a, 'l> Draw<'a, 'l> {
             5 => n.less(step),
             _ => n.more(step),
         }
+    }
+
+    /// How many a collection holds here.
+    fn size(&mut self) -> u64 {
+        let levels = usize::try_from(NESTED - self.left).unwrap_or(0);
+        draw::size(self.rng, &self.mentions.ints, self.inside + levels)
     }
 
     fn near_whole(&mut self, lir: &Lir) -> Option<i128> {
@@ -341,7 +347,7 @@ fn part<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
 /// without data every value comes soon anyway.
 fn repeats(lir: &Lir, ty: &DTy) -> bool {
     match ty {
-        DTy::Text | DTy::Token | DTy::Url | DTy::Where(..) | DTy::Len { .. } => true,
+        DTy::Text | DTy::Bytes | DTy::Token | DTy::Url | DTy::Id(_) | DTy::Where(..) | DTy::Len { .. } => true,
         _ if is_number(ty) => true,
         DTy::Named(t) => match &lir.ty(*t).def {
             TypeDef::Alias { of } => repeats(lir, of),
@@ -362,13 +368,14 @@ fn other_field<'l>(
 ) -> Result<Value<'l>, GenError<'l>> {
     let (lir, DTy::Named(t), Value::Record(_, xs)) = (m.lir, ty, &v) else { return Ok(v) };
     let TypeDef::Record { fields } = &lir.ty(*t).def else { return Ok(v) };
-    if fields.is_empty() || draw.rng.chance(1, 2) {
+    // Where the parts of a layout say how large others are, one alone cannot change.
+    if fields.is_empty() || lir.ty(*t).layout.is_some() || draw.rng.chance(1, 2) {
         return Ok(v);
     }
     let i = usize::try_from(draw.rng.below(fields.len() as u64)).unwrap_or(0);
     let mut xs = xs.to_vec();
     xs[i] = parts(m, draw, lir.ty(*t), &fields[i..=i])?.swap_remove(0);
-    Ok(Value::Record(*t, Rc::new(xs)))
+    Ok(Value::Record(lir.values_of(*t), Rc::new(xs)))
 }
 
 /// The items of a collection, as many as its size says; none where what they hold may not nest any more.
@@ -376,10 +383,18 @@ fn items<'l, T>(
     m: &mut Machine<'l>,
     draw: &mut Draw<'_, 'l>,
     end: bool,
+    one: impl FnMut(&mut Machine<'l>, &mut Draw<'_, 'l>) -> Result<T, GenError<'l>>,
+) -> Result<Vec<T>, GenError<'l>> {
+    let n = if end { 0 } else { draw.size() };
+    items_of(m, draw, n, one)
+}
+
+fn items_of<'l, T>(
+    m: &mut Machine<'l>,
+    draw: &mut Draw<'_, 'l>,
+    n: u64,
     mut one: impl FnMut(&mut Machine<'l>, &mut Draw<'_, 'l>) -> Result<T, GenError<'l>>,
 ) -> Result<Vec<T>, GenError<'l>> {
-    let levels = usize::try_from(NESTED - draw.left).unwrap_or(0);
-    let n = if end { 0 } else { draw::size(draw.rng, &draw.mentions.ints, draw.inside + levels) };
     draw.inside += 1;
     let out = (0..n).map(|_| one(m, draw)).collect();
     draw.inside -= 1;
@@ -395,6 +410,10 @@ fn base<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
         DTy::Bool => Value::Bool(draw.rng.chance(1, 2)),
         DTy::Int => Value::Int(draw.int(lir)),
         DTy::Text => Value::text(&draw.text(lir)),
+        DTy::Bytes => {
+            let size = draw.size();
+            Value::Bytes(draw::bytes(draw.rng, size).into())
+        }
         DTy::Regex => Value::Regex(draw.rng.pick(&lir.patterns).ok_or_else(|| GenError::Exhausted("Regex".into()))?),
         DTy::Url => Value::Url(draw::url(draw.rng, &draw.mentions.urls).as_str().into()),
         DTy::Token => Value::Token(draw.text(lir).as_str().into()),
@@ -442,15 +461,20 @@ fn base<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
             Some(walk) => fitting(m, draw, &walk),
             None => part(m, draw, b)?,
         },
+        DTy::Atomic(b) => part(m, draw, b)?,
         DTy::Len { of, lo, hi } => match part(m, draw, of)? {
             Value::Text(t) => Value::text(&draw::sized(draw.rng, &t, *lo, *hi)),
+            Value::Bytes(b) => Value::Bytes(draw::sized_bytes(draw.rng, &b, *lo, *hi).into()),
             _ => return Err(new_type(ty).into()),
         },
         DTy::Named(t) => {
             let decl = lir.ty(*t);
             match &decl.def {
                 TypeDef::Alias { of } => part(m, draw, of)?,
-                TypeDef::Record { fields } => Value::Record(*t, Rc::new(parts(m, draw, decl, fields)?)),
+                TypeDef::Record { fields } => match &decl.layout {
+                    Some(layout) => measured(m, draw, *t, layout, fields)?,
+                    None => Value::Record(lir.values_of(*t), Rc::new(parts(m, draw, decl, fields)?)),
+                },
                 TypeDef::Sum { variants } if !decl.builtin => {
                     let least = variants.iter().map(|v| v.height).min();
                     let ends = |v: &Variant| !(end && decl.recursive) || Some(v.height) == least;
@@ -458,7 +482,7 @@ fn base<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
                     let Some((tag, v)) = draw.rng.pick(&open).copied() else {
                         return Err(GenError::Exhausted("a sum without variants".into()));
                     };
-                    Value::Variant(*t, tag, Rc::new(parts(m, draw, decl, &v.fields)?))
+                    Value::Variant(lir.values_of(*t), tag, Rc::new(parts(m, draw, decl, &v.fields)?))
                 }
                 TypeDef::Sum { .. } => return Err(GenError::Exhausted("a built-in sum".into())),
                 TypeDef::RuleSet { .. } => return Err(GenError::Exhausted("a rule set".into())),
@@ -467,9 +491,65 @@ fn base<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, ty: &'l DTy) -> Result
         }
         // Few, so that two are often one.
         DTy::Id(_) => Value::Id(draw.rng.between(1, 9)),
-        DTy::Bytes | DTy::Data | DTy::Func(..) | DTy::Unchecked(_) => return Err(new_type(ty).into()),
+        DTy::Data | DTy::Func(..) | DTy::Unchecked(_) => return Err(new_type(ty).into()),
         DTy::Trace(_) => return Err(GenError::Exhausted("Trace".into())),
     })
+}
+
+/// A record of a layout some of whose parts say how large others are: how many there are is drawn as the size of a
+/// collection, as far as there is room; then so many, and what is left.
+fn measured<'l>(
+    m: &mut Machine<'l>,
+    draw: &mut Draw<'_, 'l>,
+    t: TypeId,
+    layout: &Layout,
+    fields: &'l [Field],
+) -> Result<Value<'l>, GenError<'l>> {
+    let lir = m.lir;
+    let exhausted = || GenError::Exhausted(lir.ty(t).info.qualified.clone());
+    let under = draw.under;
+    'tries: for _ in 0..TRIES {
+        let mut left = layout.room;
+        let mut out: Vec<Value<'l>> = Vec::with_capacity(fields.len());
+        for (i, f) in (0..).zip(fields) {
+            let (own, each) = (layout.of(i), layout.counts(i));
+            draw.under = under.join(set_of(&f.labels));
+            let v = match (own, each) {
+                (Some(Open::Counted { count, .. }), _) => {
+                    let n = if let Some(Value::Word(_, n)) = out.get(count as usize) { *n } else { 0 };
+                    let n = u64::try_from(n).unwrap_or(0);
+                    match lir.unclaimed(&f.check) {
+                        DTy::List(of) => Value::list(items_of(m, draw, n, |m, draw| part(m, draw, of))?),
+                        _ => exactly(m, draw, n)?,
+                    }
+                }
+                (Some(Open::Rest), _) if let Some(left) = left => exactly(m, draw, left)?,
+                (None, Some(each)) => {
+                    let DTy::Word(w) = lir.unclaimed(&f.check) else { return Err(exhausted()) };
+                    let room = left.map_or(u64::MAX, |left| left.checked_div(each).unwrap_or(u64::MAX));
+                    let n = draw.size().min(room).min(u64::try_from((*w).max()).unwrap_or(u64::MAX));
+                    left = left.map(|left| left.saturating_sub(n.saturating_mul(each)));
+                    Value::Word(*w, i128::from(n))
+                }
+                _ => part(m, draw, &f.check)?,
+            };
+            draw.under = under;
+            if (own.is_some() || each.is_some()) && m.conform(&v, &f.check, LabelSet::NONE)?.is_some() {
+                continue 'tries;
+            }
+            out.push(v);
+        }
+        return Ok(Value::Record(t, Rc::new(out)));
+    }
+    Err(exhausted())
+}
+
+/// So many bytes: one that is there is brought to that size.
+fn exactly<'l>(m: &mut Machine<'l>, draw: &mut Draw<'_, 'l>, n: u64) -> Result<Value<'l>, GenError<'l>> {
+    match part(m, draw, &DTy::Bytes)? {
+        Value::Bytes(b) => Ok(Value::Bytes(draw::sized_bytes(draw.rng, &b, n, n).into())),
+        _ => Err(new_type(&DTy::Bytes).into()),
+    }
 }
 
 /// The last whole number of a range that ends at `hi`.

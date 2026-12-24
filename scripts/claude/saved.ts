@@ -14,7 +14,7 @@ function complaint(command: string[], cwd: string): string | undefined {
   return exitCode === 0 || exitCode === null ? undefined : `${stdout}${stderr}`.trim();
 }
 
-/** The binary of the newest state of src/ that was built, in the folder or in the repository that it is a copy of. */
+/** The binary of the newest state of src/ that was built, in the folder or in the repository that it is a worktree of. */
 function specLang(root: string): string | undefined {
   if (process.env.SPEC_LANG) return process.env.SPEC_LANG;
   const stores = [root, ROOT].map((folder) => join(folder, "tmp/toolchain")).filter((store) => existsSync(store));
@@ -49,11 +49,11 @@ function script(root: string, path: string): string | undefined {
   return complaint([biome, "check", "--write", "--colors=off", relative(folder, path)], join(root, folder));
 }
 
-/** The folder the file belongs to, this repository or a copy of it that bin/take made, and its path in there. */
+/** The folder the file belongs to, this checkout or a worktree of an agent below it, and its path in there. */
 export function placeOf(file: string): { root: string; path: string } {
   const path = relative(ROOT, file);
-  const [copy] = /^tmp\/copies\/[^/]+/.exec(path) ?? [];
-  const root = copy === undefined ? ROOT : join(ROOT, copy);
+  const [worktree] = /^\.claude\/worktrees\/[^/]+/.exec(path) ?? [];
+  const root = worktree === undefined ? ROOT : join(ROOT, worktree);
   return { root, path: relative(root, file) };
 }
 

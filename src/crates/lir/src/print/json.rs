@@ -6,7 +6,7 @@ use crate::manifest::{KindUse, Manifest, Named, Note, NoteArg, NoteValue};
 use crate::node::*;
 use crate::program::*;
 use crate::ty::{DTy, GenericArg, LTy};
-use spec_lang_ir::{Backoff, Brand, Level, Listener, Mentions, Over, RowOp, RowOps, Who, dim_text};
+use spec_lang_ir::{Backoff, Brand, Level, Listener, Mentions, Open, Over, RowOp, RowOps, Who, dim_text};
 use spec_lang_wire::{Json, Object};
 use spec_lang_world::{Automaton, Fitting};
 
@@ -24,6 +24,15 @@ fn mentions(m: &Mentions) -> Object {
         .set("decimals", arr(decimals, |n| n.text(None)))
         .set("texts", arr(texts, |t| t.clone()))
         .set("consts", arr(consts, |c| c.0))
+}
+
+/// The parts of a layout that share a room.
+fn layout(l: &Layout) -> Object {
+    let open = arr(&l.open, |(field, open)| match open {
+        Open::Counted { count, each } => node("counted").set("field", *field).set("count", *count).set("each", *each),
+        Open::Rest => node("rest").set("field", *field),
+    });
+    Object::new().set("room", l.room).set("open", open)
 }
 
 fn node(kind: &str) -> Object {
@@ -67,6 +76,7 @@ pub fn lty(t: &LTy) -> Object {
         LTy::Option(x) => k("Option").set("of", lty(x)),
         LTy::List(x) => k("List").set("of", lty(x)),
         LTy::Array(x, n) => k("Array").set("of", lty(x)).set("size", *n),
+        LTy::Atomic(x) => k("Atomic").set("of", lty(x)),
         LTy::Set(x) => k("Set").set("of", lty(x)),
         LTy::Map(a, b) => k("Map").set("key", lty(a)).set("value", lty(b)),
         LTy::Tuple(ts) => k("Tuple").set("items", arr(ts, lty)),
@@ -109,6 +119,7 @@ pub fn dty(t: &DTy) -> Object {
         DTy::Option(x) => k("Option").set("of", dty(x)),
         DTy::List(x) => k("List").set("of", dty(x)),
         DTy::Array(x, n) => k("Array").set("of", dty(x)).set("size", *n),
+        DTy::Atomic(x) => k("Atomic").set("of", dty(x)),
         DTy::Set(x) => k("Set").set("of", dty(x)),
         DTy::Map(a, b) => k("Map").set("key", dty(a)).set("value", dty(b)),
         DTy::Tuple(ts) => k("Tuple").set("items", arr(ts, dty)),
@@ -266,6 +277,9 @@ pub fn expr(e: &Expr) -> Object {
         ExprKind::Emit { event, args } => node("emit").set("event", event.0).set("args", arr(args, opt)),
         ExprKind::Start { task, args } => node("start").set("task", task.0).set("args", arr(args, opt)),
         ExprKind::Step { site, call } => node("step").set("site", *site).set("call", expr(call)),
+        ExprKind::Await { site, task, start } => {
+            node("await").set("site", *site).set("task", task.0).set("start", expr(start))
+        }
         ExprKind::Look { site, value } => node("look").set("site", *site).set("value", expr(value)),
         ExprKind::All { site, branches } => node("all").set("site", *site).set("branches", arr(branches, expr)),
         ExprKind::Race { site, branches, timeout } => node("race")
@@ -362,8 +376,9 @@ fn stmt_kind(kind: &StmtKind) -> Object {
             .set("check", check.as_ref().map(dty))
             .set("value", expr(value)),
         StmtKind::Assign { place: p, value } => node("assign").set("place", place(p)).set("value", expr(value)),
-        StmtKind::Mutate { place: p, op, args } => {
-            node("mutate").set("place", place(p)).set("op", op.name()).set("args", arr(args, expr))
+        StmtKind::Mutate { place: p, op, args, was } => {
+            let of = node("mutate").set("place", place(p)).set("op", op.name()).set("args", arr(args, expr));
+            of.set("was", was.as_ref().map(|x| x.name.as_str()))
         }
         StmtKind::Expr(e) => node("expr").set("value", expr(e)),
         StmtKind::Return(v) => node("return").set("value", opt(v)),
@@ -522,7 +537,7 @@ fn flow(f: &Flow) -> Object {
     };
     Object::new()
         .set("info", info(&f.info))
-        .set("record", f.record.0)
+        .set("records", arr(&f.records, |t| t.0))
         .set("field", f.field)
         .set("edges", arr(&f.edges, edge))
 }
@@ -547,6 +562,10 @@ fn kernel(k: &Kernel) -> Object {
             .set("wake", t.wake.0)
             .set("well", t.well.0)
             .set("failed", t.failed.0)
+            .set_opt("facts", t.facts.map(|f| f.0))
+            .set_opt("called", t.called.map(|c| Object::new().set("waits", c.waits.0).set("ended", c.ended.0)))
+            .set_opt("hold", t.hold.map(|h| h.0))
+            .set("asks", t.asks.map(|a| Object::new().set("said", a.said.0).set("sleep", a.sleep.map(|r| r.0))))
     };
     let since = |s: &Since| Object::new().set("state", s.state.0).set("since", s.since.0).set("stays", s.stays.0);
     Object::new()
@@ -558,6 +577,7 @@ fn kernel(k: &Kernel) -> Object {
         .set("ready", k.ready.0)
         .set("take", k.take.0)
         .set("due", k.due.0)
+        .set("sites", arr(&k.sites, |(r, n)| Object::new().set("task", r.0).set("number", *n)))
         .set("falls", arr(&k.falls, fall))
         .set(
             "timers",
@@ -713,6 +733,8 @@ pub fn program(lir: &Lir) -> Object {
                     .set("info", info(&t.info))
                     .set("builtin", t.builtin)
                     .set("recursive", t.recursive)
+                    .set("layout", t.layout.as_ref().map(layout))
+                    .set("view_of", t.view_of.map(|of| of.0))
                     .set("def", def)
             }),
         )
@@ -781,6 +803,7 @@ pub fn program(lir: &Lir) -> Object {
                     .set_opt("olds", olds(&f.olds))
                     .set_opt("budget", budget(&f.budget))
                     .set_opt("memo", f.memo)
+                    .set_opt("triggers", some(&f.triggers, note))
             }),
         )
         .set(
@@ -870,6 +893,15 @@ pub fn program(lir: &Lir) -> Object {
             }),
         )
         .set("apps", arr(&lir.apps, |m| manifest(lir, m)))
+        .set_opt(
+            "devices",
+            some(&lir.devices, |d| {
+                Object::new()
+                    .set("registers", d.registers.0)
+                    .set("writes", d.writes.0)
+                    .set("readable", d.readable.clone())
+            }),
+        )
         .set_opt("events", some(&lir.events, event))
         .set_opt("flows", some(&lir.flows, flow))
         .set_opt("rows", some(&lir.rows, rows))

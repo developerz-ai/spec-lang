@@ -2,9 +2,9 @@
 
 use crate::args::{Args, SAMPLING, Wrong};
 use crate::{
-    bench_cmd, build_cmd, completions_cmd, diff_cmd, doctor_cmd, edges_cmd, edit_cmd, explain_cmd, fmt_cmd, init_cmd,
-    land_cmd, lir_cmd, lsp_cmd, mcp_cmd, parse_cmd, prove_cmd, questions_cmd, repl_cmd, retrace_cmd, run_cmd,
-    story_cmd, test_cmd, view_cmd,
+    bench_cmd, build_cmd, completions_cmd, diff_cmd, doctor_cmd, edges_cmd, edit_cmd, explain_cmd, fill_cmd, fmt_cmd,
+    init_cmd, land_cmd, laws_cmd, lir_cmd, lsp_cmd, mcp_cmd, parse_cmd, prove_cmd, questions_cmd, repl_cmd,
+    retrace_cmd, run_cmd, story_cmd, test_cmd, view_cmd,
 };
 use spec_lang_ir::nearest;
 
@@ -67,6 +67,13 @@ pub static GROUPS: [(&str, &[Command]); 6] = [
                 switches: &["--json", "--dry-run", "--no-cache"],
                 options: &[&SAMPLING, &edit_cmd::DO, &edit_cmd::HOW],
                 run: edit_cmd::run,
+            },
+            Command {
+                name: "fill",
+                help: include_str!("help/fill.txt"),
+                switches: &["--json", "--no-cache"],
+                options: &[&SAMPLING, &["--write", "--budget"]],
+                run: fill_cmd::run,
             },
             Command {
                 name: "fmt",
@@ -133,6 +140,13 @@ pub static GROUPS: [(&str, &[Command]); 6] = [
                 switches: &["--json", "--no-cache"],
                 options: &[&SAMPLING],
                 run: questions_cmd::run,
+            },
+            Command {
+                name: "laws",
+                help: include_str!("help/laws.txt"),
+                switches: &["--json", "--no-cache"],
+                options: &[&SAMPLING, &["--write", "--why"]],
+                run: laws_cmd::run,
             },
             Command {
                 name: "retrace",

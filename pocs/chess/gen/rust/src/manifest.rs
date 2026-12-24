@@ -5,7 +5,7 @@ use crate::machine::Machine;
 use crate::machine::World;
 use crate::rt::data::{AsData, Data, Shape, Ty};
 use crate::rt::app::{
-    App, AppParam, Decl, Note, NoteArg, NoteValue, Param, Read, Rule, State,
+    App, AppParam, Decl, Hidden, Note, NoteArg, NoteValue, Param, Read, Rule, State,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -140,8 +140,8 @@ impl AsData for crate::chess::board::Piece {
             return None;
         }
         Some(crate::chess::board::Piece {
-            side: AsData::from_data(d.field("side")?)?,
-            kind: AsData::from_data(d.field("kind")?)?,
+            side: AsData::from_data(d.field_at(0, "side")?)?,
+            kind: AsData::from_data(d.field_at(1, "kind")?)?,
         })
     }
 }
@@ -194,11 +194,11 @@ impl AsData for crate::chess::game::Ply {
             return None;
         }
         Some(crate::chess::game::Ply {
-            before: AsData::from_data(d.field("before")?)
+            before: AsData::from_data(d.field_at(0, "before")?)
                 .filter(|v: &crate::chess::position::Position| {
                     crate::conform::lawful(v).unwrap_or(false)
                 })?,
-            r#move: AsData::from_data(d.field("move")?)?,
+            r#move: AsData::from_data(d.field_at(1, "move")?)?,
         })
     }
 }
@@ -207,8 +207,8 @@ impl AsData for crate::chess::moves::Move {
     fn to_data(&self) -> Data {
         Data::Record(
             vec![
-                ("from", self.from.to_data()),
-                ("to", self.to.to_data()),
+                ("from", Int::from(self.from).to_data()),
+                ("to", Int::from(self.to).to_data()),
                 ("promotion", self.promotion.to_data()),
             ],
         )
@@ -218,11 +218,13 @@ impl AsData for crate::chess::moves::Move {
             return None;
         }
         Some(crate::chess::moves::Move {
-            from: AsData::from_data(d.field("from")?)
-                .filter(|v: &Int| crate::conform::square(v).unwrap_or(false))?,
-            to: AsData::from_data(d.field("to")?)
-                .filter(|v: &Int| crate::conform::square(v).unwrap_or(false))?,
-            promotion: AsData::from_data(d.field("promotion")?)
+            from: AsData::from_data(d.field_at(0, "from")?)
+                .filter(|v: &Int| crate::conform::square(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            to: AsData::from_data(d.field_at(1, "to")?)
+                .filter(|v: &Int| crate::conform::square(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            promotion: AsData::from_data(d.field_at(2, "promotion")?)
                 .filter(|v: &Opt<crate::chess::board::Kind>| {
                     crate::conform::option_officer(v).unwrap_or(false)
                 })?,
@@ -277,19 +279,19 @@ impl AsData for crate::chess::position::Position {
             return None;
         }
         Some(crate::chess::position::Position {
-            board: AsData::from_data(d.field("board")?)
+            board: AsData::from_data(d.field_at(0, "board")?)
                 .filter(|v: &BTreeMap<Int, crate::chess::board::Piece>| {
                     crate::conform::board(v).unwrap_or(false)
                 })?,
-            turn: AsData::from_data(d.field("turn")?)?,
-            rights: AsData::from_data(d.field("rights")?)?,
-            passed: AsData::from_data(d.field("passed")?)
+            turn: AsData::from_data(d.field_at(1, "turn")?)?,
+            rights: AsData::from_data(d.field_at(2, "rights")?)?,
+            passed: AsData::from_data(d.field_at(3, "passed")?)
                 .filter(|v: &Opt<Int>| {
                     crate::conform::option_square(v).unwrap_or(false)
                 })?,
-            quiet: AsData::from_data(d.field("quiet")?)
+            quiet: AsData::from_data(d.field_at(4, "quiet")?)
                 .filter(|v: &Int| crate::conform::int_where2(v).unwrap_or(false))?,
-            round: AsData::from_data(d.field("round")?)
+            round: AsData::from_data(d.field_at(5, "round")?)
                 .filter(|v: &Int| crate::conform::int_where3(v).unwrap_or(false))?,
         })
     }
@@ -373,6 +375,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "set_up",
             qualified: "chess.game.set_up",
+            why: Some("a game may start anywhere the rules make sense"),
             params: &[
                 Param {
                     name: "p",
@@ -389,6 +392,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "play",
             qualified: "chess.game.play",
+            why: Some("one move by the side to move; the other side is next"),
             params: &[
                 Param {
                     name: "move",
@@ -405,6 +409,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "take_back",
             qualified: "chess.game.take_back",
+            why: Some(
+                "the last move never happened; what it ended is open again, a claimed draw too",
+            ),
             params: &[],
             result: &TY_UNIT,
             triggers: &[],
@@ -415,6 +422,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "claim_draw",
             qualified: "chess.game.claim_draw",
+            why: Some(
+                "9.2.1 and 9.3: a third repetition or fifty quiet moves end nothing by themselves, the player to move must say so: of the position on the board, or of the one a move would lead to, which then is not played",
+            ),
             params: &[
                 Param {
                     name: "before",
@@ -431,6 +441,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "answer",
             qualified: "chess.opponent.answer",
+            why: Some("the machine's move, under the same rule as everybody's"),
             params: &[
                 Param {
                     name: "depth",
@@ -447,6 +458,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "show_board",
             qualified: "chess.table.show_board",
+            why: None,
             params: &[],
             result: &TY_UNIT,
             triggers: &[],
@@ -462,6 +474,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "new",
             qualified: "chess.table.new",
+            why: Some(
+                "a new game, from the opening or from a position in Forsyth-Edwards Notation",
+            ),
             params: &[
                 Param {
                     name: "from",
@@ -494,6 +509,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "show",
             qualified: "chess.table.show",
+            why: Some(
+                "the board, whose turn it is, and the position as text to take elsewhere",
+            ),
             params: &[],
             result: &TY_UNIT,
             triggers: &[
@@ -520,6 +538,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "moves_of",
             qualified: "chess.table.moves_of",
+            why: Some(
+                "how a game stands and what may be played, each move both ways it can be written; of the game here, or of any position",
+            ),
             params: &[
                 Param {
                     name: "from",
@@ -552,6 +573,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "play",
             qualified: "chess.table.play",
+            why: Some(
+                "a move by its squares, e2e4 and e7e8q, or as players write it, Nf3 and e8=Q",
+            ),
             params: &[
                 Param {
                     name: "move",
@@ -584,6 +608,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "answer",
             qualified: "chess.table.answer",
+            why: Some("the machine moves for the side to move"),
             params: &[
                 Param {
                     name: "depth",
@@ -616,6 +641,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "back",
             qualified: "chess.table.back",
+            why: Some("the last move is taken back"),
             params: &[],
             result: &TY_UNIT,
             triggers: &[
@@ -642,6 +668,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "claim",
             qualified: "chess.table.claim",
+            why: Some(
+                "the player to move claims a draw, for the board as it is or as a move would make it",
+            ),
             params: &[
                 Param {
                     name: "before",
@@ -674,6 +703,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "score",
             qualified: "chess.table.score",
+            why: Some("the game so far as players write it down"),
             params: &[],
             result: &TY_UNIT,
             triggers: &[
@@ -695,6 +725,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "count",
             qualified: "chess.table.count",
+            why: Some(
+                "how many ways there are to make so many moves: a number the world agrees on, so any backend can be asked for it",
+            ),
             params: &[
                 Param {
                     name: "depth",
@@ -727,6 +760,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "best",
             qualified: "chess.table.best",
+            why: Some(
+                "what the machine would play, and what it thinks that is worth to the side to move",
+            ),
             params: &[
                 Param {
                     name: "depth",
@@ -776,6 +812,7 @@ pub static APP: App<Machine> = App {
             ty: &TY_OPTION_CLAIM,
         },
     ],
+    hidden: Hidden { world: false, calls: &[] },
     reads: &[
         Read {
             library: "cli",
@@ -784,6 +821,7 @@ pub static APP: App<Machine> = App {
             read: |m| Ok(crate::machine::out_text(m)?.to_data()),
         },
     ],
+    answers: None,
     world_data,
     data_world,
 };
@@ -791,6 +829,7 @@ pub static APP: App<Machine> = App {
 /// `Lawful`.
 pub static TY_LAWFUL: Ty = Ty {
     name: "Lawful",
+    wanted: "Position where lawful(self)",
     shape: Shape::Record(
         &[
             ("board", &TY_BOARD),
@@ -810,6 +849,7 @@ pub static TY_LAWFUL: Ty = Ty {
 /// `Board`.
 pub static TY_BOARD: Ty = Ty {
     name: "Board",
+    wanted: "Map[0..=63, Piece]",
     shape: Shape::Map(&TY_SQUARE, &TY_PIECE),
     range: None,
     admits: |d| rt::data::admits::<
@@ -820,6 +860,7 @@ pub static TY_BOARD: Ty = Ty {
 /// `Square`.
 pub static TY_SQUARE: Ty = Ty {
     name: "Square",
+    wanted: "0..=63",
     shape: Shape::Int,
     range: Some((0, 63)),
     admits: |d| rt::data::admits::<
@@ -830,6 +871,7 @@ pub static TY_SQUARE: Ty = Ty {
 /// `Piece`.
 pub static TY_PIECE: Ty = Ty {
     name: "Piece",
+    wanted: "Piece",
     shape: Shape::Record(&[("side", &TY_SIDE), ("kind", &TY_KIND)]),
     range: None,
     admits: |d| rt::data::admits::<crate::chess::board::Piece>(d, |_| true),
@@ -838,6 +880,7 @@ pub static TY_PIECE: Ty = Ty {
 /// `Side`.
 pub static TY_SIDE: Ty = Ty {
     name: "Side",
+    wanted: "White | Black",
     shape: Shape::Sum(&[("White", &[]), ("Black", &[])]),
     range: None,
     admits: |d| rt::data::admits::<crate::chess::board::Side>(d, |_| true),
@@ -846,6 +889,7 @@ pub static TY_SIDE: Ty = Ty {
 /// `Kind`.
 pub static TY_KIND: Ty = Ty {
     name: "Kind",
+    wanted: "Pawn | Knight | Bishop | Rook | Queen | King",
     shape: Shape::Sum(
         &[
             ("Pawn", &[]),
@@ -863,6 +907,7 @@ pub static TY_KIND: Ty = Ty {
 /// `Set[Right]`.
 pub static TY_SET_RIGHT: Ty = Ty {
     name: "Set[Right]",
+    wanted: "Set[WhiteShort | WhiteLong | BlackShort | BlackLong]",
     shape: Shape::Set(&TY_RIGHT),
     range: None,
     admits: |d| rt::data::admits::<BTreeSet<crate::chess::position::Right>>(d, |_| true),
@@ -871,6 +916,7 @@ pub static TY_SET_RIGHT: Ty = Ty {
 /// `Right`.
 pub static TY_RIGHT: Ty = Ty {
     name: "Right",
+    wanted: "WhiteShort | WhiteLong | BlackShort | BlackLong",
     shape: Shape::Sum(
         &[
             ("WhiteShort", &[]),
@@ -886,6 +932,7 @@ pub static TY_RIGHT: Ty = Ty {
 /// `Option[Square]`.
 pub static TY_OPTION_SQUARE: Ty = Ty {
     name: "Option[Square]",
+    wanted: "Option[0..=63]",
     shape: Shape::Option(&TY_SQUARE),
     range: None,
     admits: |d| rt::data::admits::<
@@ -896,6 +943,7 @@ pub static TY_OPTION_SQUARE: Ty = Ty {
 /// `Int where self >= 0`.
 pub static TY_INT_WHERE2: Ty = Ty {
     name: "Int where self >= 0",
+    wanted: "Int where self >= 0",
     shape: Shape::Int,
     range: None,
     admits: |d| rt::data::admits::<
@@ -906,6 +954,7 @@ pub static TY_INT_WHERE2: Ty = Ty {
 /// `Int where self >= 1`.
 pub static TY_INT_WHERE3: Ty = Ty {
     name: "Int where self >= 1",
+    wanted: "Int where self >= 1",
     shape: Shape::Int,
     range: None,
     admits: |d| rt::data::admits::<
@@ -916,6 +965,7 @@ pub static TY_INT_WHERE3: Ty = Ty {
 /// `()`.
 pub static TY_UNIT: Ty = Ty {
     name: "()",
+    wanted: "()",
     shape: Shape::Unit,
     range: None,
     admits: |d| rt::data::admits::<()>(d, |_| true),
@@ -924,6 +974,7 @@ pub static TY_UNIT: Ty = Ty {
 /// `Move`.
 pub static TY_MOVE: Ty = Ty {
     name: "Move",
+    wanted: "Move",
     shape: Shape::Record(
         &[("from", &TY_SQUARE), ("to", &TY_SQUARE), ("promotion", &TY_OPTION_OFFICER)],
     ),
@@ -934,6 +985,7 @@ pub static TY_MOVE: Ty = Ty {
 /// `Option[Officer]`.
 pub static TY_OPTION_OFFICER: Ty = Ty {
     name: "Option[Officer]",
+    wanted: "Option[Pawn | Knight | Bishop | Rook | Queen | King where self != Pawn and self != King]",
     shape: Shape::Option(&TY_OFFICER),
     range: None,
     admits: |d| rt::data::admits::<
@@ -944,6 +996,7 @@ pub static TY_OPTION_OFFICER: Ty = Ty {
 /// `Officer`.
 pub static TY_OFFICER: Ty = Ty {
     name: "Officer",
+    wanted: "Pawn | Knight | Bishop | Rook | Queen | King where self != Pawn and self != King",
     shape: Shape::Sum(
         &[
             ("Pawn", &[]),
@@ -963,6 +1016,7 @@ pub static TY_OFFICER: Ty = Ty {
 /// `Option[Move]`.
 pub static TY_OPTION_MOVE: Ty = Ty {
     name: "Option[Move]",
+    wanted: "Option[Move]",
     shape: Shape::Option(&TY_MOVE),
     range: None,
     admits: |d| rt::data::admits::<Opt<crate::chess::moves::Move>>(d, |_| true),
@@ -971,6 +1025,7 @@ pub static TY_OPTION_MOVE: Ty = Ty {
 /// `Claim`.
 pub static TY_CLAIM: Ty = Ty {
     name: "Claim",
+    wanted: "Stalemate | DeadPosition | Threefold | FiftyMoves | Fivefold | SeventyFiveMoves where self in [Threefold, FiftyMoves]",
     shape: Shape::Sum(
         &[
             ("Stalemate", &[]),
@@ -990,6 +1045,7 @@ pub static TY_CLAIM: Ty = Ty {
 /// `Depth`.
 pub static TY_DEPTH: Ty = Ty {
     name: "Depth",
+    wanted: "1..=6",
     shape: Shape::Int,
     range: Some((1, 6)),
     admits: |d| rt::data::admits::<Int>(d, |v| crate::conform::depth(v).unwrap_or(false)),
@@ -998,6 +1054,7 @@ pub static TY_DEPTH: Ty = Ty {
 /// `Text`.
 pub static TY_TEXT: Ty = Ty {
     name: "Text",
+    wanted: "Text",
     shape: Shape::Text,
     range: None,
     admits: |d| rt::data::admits::<String>(d, |_| true),
@@ -1006,6 +1063,7 @@ pub static TY_TEXT: Ty = Ty {
 /// `Option[Text]`.
 pub static TY_OPTION_TEXT: Ty = Ty {
     name: "Option[Text]",
+    wanted: "Option[Text]",
     shape: Shape::Option(&TY_TEXT),
     range: None,
     admits: |d| rt::data::admits::<Opt<String>>(d, |_| true),
@@ -1014,6 +1072,7 @@ pub static TY_OPTION_TEXT: Ty = Ty {
 /// `0..=9`.
 pub static TY_RANGE_0_9: Ty = Ty {
     name: "0..=9",
+    wanted: "0..=9",
     shape: Shape::Int,
     range: Some((0, 9)),
     admits: |d| rt::data::admits::<
@@ -1024,6 +1083,7 @@ pub static TY_RANGE_0_9: Ty = Ty {
 /// `List[Ply]`.
 pub static TY_LIST_PLY: Ty = Ty {
     name: "List[Ply]",
+    wanted: "List[Ply]",
     shape: Shape::List(&TY_PLY),
     range: None,
     admits: |d| rt::data::admits::<Vec<crate::chess::game::Ply>>(d, |_| true),
@@ -1032,6 +1092,7 @@ pub static TY_LIST_PLY: Ty = Ty {
 /// `Ply`.
 pub static TY_PLY: Ty = Ty {
     name: "Ply",
+    wanted: "Ply",
     shape: Shape::Record(&[("before", &TY_LAWFUL), ("move", &TY_MOVE)]),
     range: None,
     admits: |d| rt::data::admits::<crate::chess::game::Ply>(d, |_| true),
@@ -1040,6 +1101,7 @@ pub static TY_PLY: Ty = Ty {
 /// `Option[Claim]`.
 pub static TY_OPTION_CLAIM: Ty = Ty {
     name: "Option[Claim]",
+    wanted: "Option[Stalemate | DeadPosition | Threefold | FiftyMoves | Fivefold | SeventyFiveMoves where self in [Threefold, FiftyMoves]]",
     shape: Shape::Option(&TY_CLAIM),
     range: None,
     admits: |d| rt::data::admits::<

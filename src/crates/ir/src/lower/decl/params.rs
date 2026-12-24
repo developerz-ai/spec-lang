@@ -1,11 +1,13 @@
 //! What declarations of several kinds share: fields, parameters, a result, a body.
 
+use super::type_::snake;
 use crate::error::IrError;
 use crate::expr::{Expr, ExprKind};
 use crate::ids::ModuleId;
 use crate::lower::Lowerer;
 use crate::lower::cx::{BodyKind, Cx, R};
 use crate::lower::library::form;
+use crate::lower::reserved::reserved;
 use crate::name::Name;
 use crate::native::Native;
 use crate::program::*;
@@ -143,8 +145,11 @@ impl Lowerer {
             }
             Tail::Body(ast::Body::Value(v)) => self.lower_value(cx, v).map(Body::Define),
             _ => {
-                let what = format!("a `{}` without a body", decl.kind.dotted());
-                return Err(IrError::unsupported(decl.span, what));
+                let kind = decl.kind.dotted();
+                let now = "a hole stands where the body will: it runs until it is reached";
+                let d = reserved(decl.span, format!("a `{kind}` without a body, for a prover to find one,"), now);
+                let end = Span { lo: decl.span.hi.saturating_sub(1), ..decl.span };
+                return Err(d.with_edit(end, format!(" = ?{};", snake(&decl.name.name))));
             }
         };
         lowered.map_err(|e| if e.at.is_none() { e } else { prefix_at(e, "body") })
@@ -154,7 +159,8 @@ impl Lowerer {
     fn foreign(&self, lang: &ast::Ident, symbol: &ast::TextLit) -> R<Foreign> {
         let span = lang.span.to(symbol.span);
         if symbol.prefix.is_some() || symbol.raw.contains(['\\', '{']) {
-            return Err(IrError::unsupported(span, "a foreign symbol with a prefix, an escape or interpolation"));
+            let what = "a foreign symbol is written as it is: no prefix, no escape, no value in it";
+            return Err(IrError::error("E-KIND-FORM", span, what));
         }
         Ok(Foreign { lang: lang.name.clone(), symbol: symbol.raw.clone(), span })
     }
@@ -188,7 +194,11 @@ fn altitude(span: Span, does: &str) -> IrError {
 fn ownable(ty: &Ty, span: Span) -> R<()> {
     match ty {
         Ty::Named(_, args) if args.is_empty() => Ok(()),
-        Ty::Named(..) => Err(IrError::unsupported(span, "`own` of a type with type arguments")),
+        Ty::Named(..) => Err(IrError::error(
+            "E-TYPE-MISMATCH",
+            span,
+            "`own` is of a type without type arguments: what is owned is counted by its name",
+        )),
         _ => Err(IrError::error("E-TYPE-MISMATCH", span, "`own` is of a type that a `type` declares")
             .with_note("name it: `type Frame = u64;`")),
     }

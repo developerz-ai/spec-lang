@@ -79,7 +79,7 @@ pub fn land(root: &Path, base: &str, unwritten: &Overlay, config: Config) -> Res
     let store = Store::Off;
     let mut suite = Suite::of(new, false);
     let mut tested = suite.run(config, &store);
-    suite.explain(&project, &mut tested, config, &store, false);
+    suite.explain(&project, &mut tested, config, &store, None);
     let mut landing = Landing {
         base: named(base, &commit),
         before: None,

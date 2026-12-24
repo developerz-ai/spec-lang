@@ -64,7 +64,7 @@ pub fn repairs(p: &Program, d: DeclRef) -> Vec<Mutant> {
         }
         let keeps = match m.op {
             Op::GuardGone | Op::StatementGone | Op::EdgeGone | Op::Grant => false,
-            Op::Text | Op::Denial | Op::Constant => false,
+            Op::Text | Op::Denial | Op::Constant | Op::Function => false,
             // `a and b` for `a or b`, not one side alone.
             Op::Logic => matches!(m.text.as_str(), "and" | "or"),
             _ => true,
@@ -342,6 +342,35 @@ impl<'p> Changes<'p> {
         }
     }
 
+    /// The next function of the same module that takes and gives the same: `subtract` for `add`.
+    fn function(&mut self, callee: &Expr) {
+        let word = match &callee.kind {
+            ExprKind::Name(_) => callee.span,
+            ExprKind::Field(_, name) => name.span,
+            _ => return,
+        };
+        let to = self.p.name_at(word.file, word.lo).map(|n| n.to);
+        let Some(NameTarget::Decl(DeclRef::Fn(f))) = to else { return };
+        let (p, was) = (self.p, self.p.func(f));
+        let is_like = |g: &FnId| {
+            let other = p.func(*g);
+            // Another one here would call itself for ever, or be what is written; from outside only a `pub` one is seen.
+            let is_seen = other.info.is_pub || p.info(self.d).module == other.info.module;
+            let can_stand = *g != f && DeclRef::Fn(*g) != self.d && is_seen;
+            let params = |of: &ir::FnDecl| of.params.iter().map(|x| (x.name, x.ty.clone())).collect::<Vec<_>>();
+            can_stand && other.generics.is_empty() && other.result == was.result && params(other) == params(was)
+        };
+        let own =
+            p.module(was.info.module).decls.iter().filter_map(|d| if let DeclRef::Fn(g) = d { Some(*g) } else { None });
+        let own: Vec<FnId> = own.filter(is_like).collect();
+        // By a name that a `use` brings alone, no other can be called.
+        let is_near = |g: &&FnId| p.name_in(p.info(self.d).module, DeclRef::Fn(**g)).is_some();
+        let next = own.iter().filter(is_near).find(|g| **g > f).or_else(|| own.iter().find(is_near));
+        if let Some(next) = next {
+            self.put(Op::Function, word, &p.func(*next).info.name);
+        }
+    }
+
     fn call(&mut self, callee: &Expr, args: &[Arg]) {
         if let ExprKind::Field(_, method) = &callee.kind {
             let like = LIKE.iter().find_map(|(a, b)| match method.name.as_str() {
@@ -353,6 +382,7 @@ impl<'p> Changes<'p> {
                 self.put(Op::Method, method.span, like);
             }
         }
+        self.function(callee);
         if let [a, b] = args
             && a.name.is_none()
             && b.name.is_none()

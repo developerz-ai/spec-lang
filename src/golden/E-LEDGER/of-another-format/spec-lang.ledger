@@ -1,0 +1,2 @@
+{"ledger":1,"kernel":2,"encode":1,"steps":4000,"runs":100,"seed":0}
+{"claim":"main.next#result","kind":"type","static":"sampled","runs":100,"hash":"p:000000000000","trusts":[]}

@@ -11,8 +11,7 @@ const ASKED: usize = 3;
 /// Give the words that no module and no used library has the line that brings them.
 pub(super) fn advise(project: &Project, edits: &Overlay, stopped: &mut Stopped) {
     let Stopped::Loading { errors, sources, .. } = stopped else { return };
-    // A trigger that nobody declares, `@on(cli("buy"))`, is refused as a form.
-    let codes = ["E-NAME-UNKNOWN", "E-NOTE-UNKNOWN", "E-KIND-UNKNOWN", "E-UNSUPPORTED"];
+    let codes = ["E-NAME-UNKNOWN", "E-NOTE-UNKNOWN", "E-KIND-UNKNOWN"];
     let is_word = |d: &&mut Diag| codes.contains(&d.code) && d.edits.is_empty();
     for error in errors.iter_mut().filter(is_word).take(ASKED) {
         let Some(file) = error.span.and_then(|at| sources.get(at.file)) else { continue };
@@ -42,11 +41,12 @@ fn brings(project: &Project, edits: &Overlay, file: &SourceFile, error: &Diag, n
     text.insert_str(first as usize, &line);
     let mut changed = edits.clone();
     changed.insert(project.path_of(&file.path)?, Some(text));
-    let moved = Span::new(at.file, at.lo + u32::try_from(line.len()).ok()?, at.hi + u32::try_from(line.len()).ok()?);
+    // A library that has a neighbour of the word is refused for more of the line: where it begins is what stays.
+    let moved = at.lo + u32::try_from(line.len()).ok()?;
     let is_there = match project.load(&changed) {
         Ok(_) => false,
         Err(stopped) => {
-            let same = |d: &Diag| d.code == error.code && d.span.is_some_and(|s| (s.lo, s.hi) == (moved.lo, moved.hi));
+            let same = |d: &Diag| d.code == error.code && d.span.is_some_and(|s| s.file == at.file && s.lo == moved);
             // Without a place in the file nobody can see which error it is.
             stopped.errors().iter().any(|d| same(d) || d.span.is_none())
         }

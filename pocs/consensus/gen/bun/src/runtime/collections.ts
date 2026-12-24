@@ -3,7 +3,7 @@
 // two equal ones list equal items. Every change gives a new one.
 
 import { missing, stop } from "./failure.ts";
-import type { Int } from "./int.ts";
+import { type Int, sub } from "./int.ts";
 import type { Type } from "./types.ts";
 import { none, type Option, some } from "./values.ts";
 
@@ -243,6 +243,11 @@ export class Range {
 
   has(n: Int): boolean {
     return n >= this.lo && (this.inclusive ? n <= this.hi : n < this.hi);
+  }
+
+  /** How many numbers there are in it. */
+  get size(): Int {
+    return this.hi < this.lo ? 0n : sub(this.hi, this.lo - (this.inclusive ? 1n : 0n));
   }
 
   /** The numbers ascending; more than ten million stops. */

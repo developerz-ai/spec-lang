@@ -20,7 +20,7 @@ use std::collections::BTreeSet;
 /// The program of a file, expanded. The error names what this reader does not know.
 pub fn world(json: &Json) -> Result<Lir, String> {
     let (mut lir, ticks) = unexpanded(json)?;
-    expand(&mut lir, ticks).map_err(|d| format!("{d:?}"))?;
+    expand(&mut lir, ticks, false).map_err(|d| format!("{d:?}"))?;
     Ok(lir)
 }
 
@@ -181,7 +181,7 @@ impl<'j> Reader<'j> {
 
     fn add_type(&mut self, module: u32, name: &str, def: TypeDef) -> TypeId {
         let info = self.info(module, name);
-        self.lir.types.push(TypeDecl { info, builtin: false, recursive: false, def });
+        self.lir.types.push(TypeDecl { info, builtin: false, recursive: false, layout: None, view_of: None, def });
         TypeId(id32(self.lir.types.len() - 1))
     }
 
@@ -247,7 +247,7 @@ impl<'j> Reader<'j> {
             let at = place(2 * at.unwrap_or(self.lir.rules.len()));
             let edges = all(edges.as_arr()?, |x| self.edge(x, at))?;
             let info = self.info(1, "Life");
-            self.lir.flows.push(Flow { info, record: self.types.row, field: 0, edges });
+            self.lir.flows.push(Flow { info, records: vec![self.types.row], field: 0, edges });
         }
         for (i, d) in self.decls()?.iter().enumerate() {
             for on in d.get("on").and_then(Json::as_arr).unwrap_or_default() {
@@ -295,7 +295,7 @@ impl<'j> Reader<'j> {
             around: Vec::new(),
         };
         let given = || local("n", LTy::Int);
-        let keep = s(StmtKind::Mutate { place: keep, op: Prim::ListPush, args: vec![given()] });
+        let keep = s(StmtKind::Mutate { place: keep, op: Prim::ListPush, args: vec![given()], was: None });
         let keep = || e(ExprKind::Block(block(vec![keep.clone()])), LTy::Unit);
         let arm = |params: Vec<(String, LTy)>, body| Some(PretendArm { params, body });
         let one = || vec![("n".to_string(), LTy::Int)];
@@ -528,7 +528,7 @@ impl<'j> Reader<'j> {
                     key,
                     around: Vec::new(),
                 };
-                out.push(s(StmtKind::Mutate { place, op: Prim::ListPush, args: vec![line] }));
+                out.push(s(StmtKind::Mutate { place, op: Prim::ListPush, args: vec![line], was: None }));
             }
             "fail" => {
                 let fail = ExprKind::Fail { name: args.first()?.as_str()?.into(), ty: None, args: Vec::new() };
@@ -570,7 +570,7 @@ impl<'j> Reader<'j> {
             }
             "drop" => {
                 let args = vec![self.value(args.first()?)?];
-                out.push(s(StmtKind::Mutate { place: self.place(Vec::new()), op: Prim::MapRemove, args }));
+                out.push(s(StmtKind::Mutate { place: self.place(Vec::new()), op: Prim::MapRemove, args, was: None }));
             }
             "let" => {
                 let [name, call] = args else { return None };
@@ -883,19 +883,27 @@ impl<'j> Reader<'j> {
             let starts = all(l.get("starts")?.as_arr()?, Json::as_str)?;
             let start_rules = starts.into_iter().map(|n| self.named_rule(n)).collect::<Option<_>>()?;
             let ints = all(l.get("mentions")?.as_arr()?, Json::as_int)?;
-            let body = self.law_body(l.get("says")?.as_str()?, &caused)?;
+            let is_beside = l.get("beside").is_some();
+            let says = l.get("says")?.as_str()?;
+            let trace = |name| param(name, LTy::Trace(caused.clone()), DTy::Trace(traced.clone()));
+            let (mut params, mut body) = (vec![trace("t")], self.law_body("t", says, &caused)?);
+            if is_beside {
+                params.push(trace("u"));
+                let (left, right) = (Box::new(body), Box::new(self.law_body("u", says, &caused)?));
+                body = e(ExprKind::Logic { op: Logic::And, left, right }, LTy::Bool);
+            }
             let edges = self.lir.flows.iter().flat_map(|f| (0..).zip(&f.edges)).filter(|(_, x)| x.after.is_some());
             let deadlines = edges.filter(|_| timed).map(|(i, _)| (FlowId(0), i)).collect();
             self.lir.laws.push(Law {
                 info: self.info(1, name),
-                params: vec![param("t", LTy::Trace(caused.clone()), DTy::Trace(traced.clone()))],
+                params,
                 trace: Some(0),
-                beside: None,
+                beside: is_beside.then_some(1),
                 given: Vec::new(),
                 traced,
                 fires: Vec::new(),
                 start_rules,
-                whole_decides: true,
+                whole_decides: !is_beside,
                 starts_under: Vec::new(),
                 binds_stored: false,
                 caused,
@@ -913,9 +921,9 @@ impl<'j> Reader<'j> {
         Some(())
     }
 
-    /// What a law says of its trace `t`, whose rules are `caused`.
-    fn law_body(&self, says: &str, caused: &[RuleId]) -> Option<Expr> {
-        let trace = local("t", LTy::Trace(caused.to_vec()));
+    /// What a law says of its trace of this name, whose rules are `caused`.
+    fn law_body(&self, trace: &str, says: &str, caused: &[RuleId]) -> Option<Expr> {
+        let trace = local(trace, LTy::Trace(caused.to_vec()));
         let step = LTy::Step(caused.to_vec());
         let steps = prim(Prim::TraceSteps, vec![trace.clone()], LTy::list(step.clone()));
         let at = prim(Prim::StepAt, vec![local("s", step.clone())], LTy::Time);

@@ -198,7 +198,7 @@ impl Session {
             let checks = &mut made.rerun.affected;
             // The edit itself was looked at only where it changed something.
             if checks.iter().filter_map(|c| c.diag.as_ref()).any(|d| times(d) >= SAME && d.fixes.is_empty()) {
-                repair(&project, &made.loaded, checks, Among::All, config, store);
+                repair(&project, &made.loaded, checks, Among::All, config, store, &|| false);
             }
             for red in checks {
                 if let Some(times) = red.diag.as_ref().map(times).filter(|n| *n >= SAME) {

@@ -1,10 +1,11 @@
 //! `list.*`.
 
-use super::{arity, no_fit, overflow};
-use crate::eval::machine::{Halt, Halted, Machine, mismatch};
+use super::{no_fit, overflow, takes};
+use crate::eval::machine::{Halt, Halted, Machine, mismatch, runtime};
 use crate::eval::value::Value;
 use crate::prim::Prim;
 use spec_lang_syntax::Span;
+use spec_lang_world::room;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -41,7 +42,10 @@ impl<'l> Machine<'l> {
                 let mut out = Vec::new();
                 for x in xs.iter() {
                     match self.apply(f, vec![x.clone()], span)? {
-                        V::List(ys) => out.extend(ys.iter().cloned()),
+                        V::List(ys) => {
+                            room::cost(out.len() + ys.len(), false).map_err(|why| runtime(span, why))?;
+                            out.extend(ys.iter().cloned());
+                        }
                         _ => return Err(mismatch(span, "`flat_map` needs a function giving a List")),
                     }
                 }
@@ -118,7 +122,7 @@ impl<'l> Machine<'l> {
                 let (key, desc) = match rest {
                     [V::Bool(d)] => (None, *d),
                     [f, V::Bool(d)] => (Some(f), *d),
-                    _ => return Err(arity(span, op, "a key function and `desc: Bool`")),
+                    _ => return Err(takes(span, op, "a key function and `desc: Bool`")),
                 };
                 let mut keyed = Vec::with_capacity(xs.len());
                 for x in xs.iter() {
@@ -140,7 +144,7 @@ impl<'l> Machine<'l> {
                     V::list(xs.iter().skip(n).cloned().collect())
                 }
             }
-            (Prim::ListTake | Prim::ListDrop, _) => return Err(arity(span, op, "one Int, at least 0")),
+            (Prim::ListTake | Prim::ListDrop, _) => return Err(takes(span, op, "one Int, at least 0")),
             (Prim::ListZip, [V::List(xs), V::List(ys)]) => {
                 if xs.len() != ys.len() {
                     return Err(Halt::fail("Uneven"));
@@ -159,9 +163,11 @@ impl<'l> Machine<'l> {
                 let mut parts = Vec::with_capacity(xs.len());
                 for x in xs.iter() {
                     let V::Text(t) = x else { return Err(mismatch(span, "`join` is on List[Text]")) };
-                    parts.push(t.to_string());
+                    parts.push(&**t);
                 }
-                V::text(&parts.join(sep))
+                let size = room::joined(parts.len(), parts.iter().map(|t| t.len()).sum(), sep);
+                room::cost(size, true).map_err(|why| runtime(span, why))?;
+                V::text(&parts.join(&**sep))
             }
             (Prim::ListConcat, [V::List(x), V::List(y)]) => {
                 let mut v = (**x).clone();

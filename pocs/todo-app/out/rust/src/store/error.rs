@@ -21,6 +21,7 @@ impl fmt::Display for StoreError {
         match self {
             Self::Contended => f.write_str("Contended"),
             Self::Unreadable(why @ Unreadable::States(_)) => write!(f, "unreadable: {why}"),
+            Self::Unreadable(why @ Unreadable::Later(_)) => write!(f, "{why}"),
             Self::Unreadable(_) => f.write_str("unreadable"),
             Self::Unwritable(_) => f.write_str("unwritable"),
         }

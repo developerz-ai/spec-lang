@@ -138,6 +138,7 @@ impl Interp<'_> {
         if n > 10_000_000 {
             return Err(runtime(span, "more than ten million parts"));
         }
+        self.pays_for(u64::try_from(n).unwrap_or(u64::MAX), span)?;
         let units = exact(x.exactly(scale), span)?;
         let each = exact(Rounding::Trunc.div(units, n), span)?;
         let left = units - each * n;

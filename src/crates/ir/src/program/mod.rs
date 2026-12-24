@@ -11,6 +11,7 @@ mod flow;
 mod handler;
 mod kind;
 mod label;
+mod layout;
 mod note;
 mod rows;
 
@@ -24,6 +25,7 @@ pub use flow::*;
 pub use handler::*;
 pub use kind::*;
 pub use label::*;
+pub use layout::*;
 pub use note::*;
 pub use rows::*;
 
@@ -64,6 +66,8 @@ pub struct Program {
     pub notes: Vec<NoteSig>,
     pub kinds: Vec<KindSig>,
     pub devices: Vec<DeviceDecl>,
+    /// The layouts that are no device.
+    pub layouts: Vec<LayoutDecl>,
     /// Every `where` claim, in the order it was read.
     pub claims: Vec<Claim>,
     pub lambdas: Vec<Lambda>,
@@ -200,11 +204,19 @@ impl Program {
         }
     }
 
+    /// `@on(...)` of `d`, in written order.
+    pub fn triggers(&self, d: DeclRef) -> &[Trigger] {
+        match d {
+            DeclRef::Rule(r) => &self.rule(r).triggers,
+            DeclRef::Fn(f) => &self.func(f).triggers,
+            _ => &[],
+        }
+    }
+
     /// Every note of a library or a program on `d`, in written order: what calls it (`@on`), then the others.
     pub fn note_uses(&self, d: DeclRef) -> Vec<&NoteUse> {
-        let triggers = if let DeclRef::Rule(r) = d { self.rule(r).triggers.as_slice() } else { &[] };
         let app = if let DeclRef::App(a) = d { self.app(a).notes.as_slice() } else { &[] };
-        triggers.iter().filter_map(Trigger::word).chain(app).chain(&self.info(d).words).collect()
+        self.triggers(d).iter().filter_map(Trigger::word).chain(app).chain(&self.info(d).words).collect()
     }
 
     /// The kind a source declares it with: `rule`, `task`, `layout`.
@@ -318,7 +330,7 @@ impl Program {
         let holds = |of: Span| of.file == at.file && of.lo <= at.lo && at.hi <= of.hi;
         let DeclRef::Type(t) = d else { return holds(self.info(d).span) };
         let mut members = self.members.range((t, String::new())..).take_while(|((of, _), _)| *of == t);
-        holds(self.info(d).span) && !members.any(|(_, m)| holds(self.info(*m).span))
+        holds(self.info(d).span) && !members.any(|(_, m)| !self.is_part(*m) && holds(self.info(*m).span))
     }
 
     /// Every declaration `name` in the braces of some type: what `x.name(..)` may be while nobody knows the type of `x`.

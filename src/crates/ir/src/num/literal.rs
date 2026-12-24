@@ -104,6 +104,15 @@ impl Num {
     /// is whole. Anything else is [`ArithError::Inexact`]: money, a percent, and a number with digits after the point,
     /// also `5.0`. Only a `Time` may be written in parts: `1.5h`.
     pub fn whole(&self) -> Result<i128, ArithError> {
+        // `48h`, `7`: a count of something whole needs no fraction. A rule that runs asks for the same ones again and again.
+        let one = match self.suffix {
+            Suffix::None | Suffix::Word(_) => Some(1),
+            Suffix::Time(nanos) => Some(nanos),
+            Suffix::Percent | Suffix::Money(_) | Suffix::Bytes(_) | Suffix::Unit(_) => None,
+        };
+        if let Some(n) = one.filter(|_| self.scale == 0).and_then(|one| self.mant.checked_mul(one)) {
+            return Ok(n);
+        }
         let whole = match &self.suffix {
             Suffix::Time(_) => true,
             Suffix::None | Suffix::Bytes(_) | Suffix::Word(_) => self.scale <= 0,

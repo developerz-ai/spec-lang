@@ -75,7 +75,7 @@ fn the_pasted_test_does_not_ask_what_only_a_law_can() {
     let text = "state n: Int = 0; rule up() = { n = n + 1; }
         law down(t: Trace[up]) = t.steps.all(s => s.event.is(up()) implies t.within(5s, it.n < s.after.n));";
     let test = all(text, Config::default())[0].diag.clone().unwrap().counterexample.unwrap().test;
-    assert!(!test.contains("assert"), "{test}");
+    assert!(!test.contains("  assert ") && test.contains("one line of a test cannot say"), "{test}");
 }
 
 /// Such a law is not asked of each prefix, so its traces are drawn with any length.
@@ -124,6 +124,20 @@ fn a_timer_that_does_nothing_lets_the_world_rest() {
         law law_(t: Trace[tidy]) = t.eventually(it.n > 5);";
     let found = all(text, Config { reached_only: true, ..Config::default() })[0].diag.clone().unwrap();
     assert_eq!(found.code, "F-LAW", "{found:?}");
+}
+
+/// The rings that find nothing to do before are not run (`still.rs` of the engine), and the one that does is, at its time.
+#[test]
+fn a_timer_that_waits_for_two_days_rings_when_they_are_over() {
+    let text = "state since: Time = 0s; state open: Bool = false; type Error = IsOpen | IsShut;
+        @guard(not open else IsOpen) rule begin() = { since = now(); open = true; }
+        @on(every(1h)) rule close() = { if open and now() - since >= 48h { open = false; } }
+        law closed(t: Trace[begin | close]) = t.steps.all(s =>
+          not s.before.open and s.after.open implies t.within(49h, not it.open));
+        law too_early(t: Trace[begin | close]) = t.steps.all(s =>
+          not s.before.open and s.after.open implies t.within(48h - 1ns, not it.open));";
+    let status: Vec<Status> = all(text, Config::default()).iter().map(|c| c.status).collect();
+    assert_eq!(status, [Status::Pass, Status::Fail]);
 }
 
 /// Also when a trace is run again to make it smaller: one call is enough, whatever was drawn on the way. Were the order

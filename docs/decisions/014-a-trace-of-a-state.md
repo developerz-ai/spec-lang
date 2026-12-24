@@ -29,7 +29,7 @@ This law asks of `add` and `clear`. A rule `edit` added tomorrow is asked too, w
 | a part of a use of a kind | a rule like any other: in a template, `Trace[this]` is every rule of the program that writes the rows of this use |
 | what a new rule does to the law | the law asks of every way to the state that the program has, before and after. A private rule that gets its first caller is asked through that caller from then on |
 | no rule writes the state | `E-VACUOUS`, an error of the check: no trace has a step |
-| where it may stand | in a parameter of a `law` or a `fn`; anywhere else, and in a named set `type Change = add \| lines;`, it is `E-UNSUPPORTED` |
+| where it may stand | in a parameter of a `law` or a `fn`; anywhere else it is `E-TYPE-MISMATCH`, and in a named set `type Change = add \| lines;` it is `E-NAME-KIND` |
 | beside rules, `Trace[lines \| tick]` | the union, each rule once |
 
 **Why.** A law that names its rules is true of those, and silent about the one that is written next month: the author of that rule has to know the law and add a name to it, and nothing says so. What `entity` promises of its rows cannot be written at all with names, since the kind does not know the rules of the program that uses it.

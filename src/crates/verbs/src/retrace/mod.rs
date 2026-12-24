@@ -6,6 +6,7 @@
 //! | `log` | the lines of a log |
 //! | `stored` | a value as an app writes it |
 //! | `kept` | the store as an app writes it, and its hash, call after call |
+//! | `step` | a call that was made, and made once more |
 //! | `laws` | the laws, asked of what was called |
 //! | `tell` | the answer as text and JSON |
 //!
@@ -15,8 +16,11 @@
 mod kept;
 mod laws;
 mod log;
+mod step;
 mod stored;
 mod tell;
+#[cfg(test)]
+mod tests;
 
 pub use tell::Verdict;
 
@@ -36,6 +40,7 @@ use spec_lang_types::{Checked, Type};
 use spec_lang_wire::{Json, Object};
 use spec_lang_world::Digest;
 use std::collections::BTreeMap;
+use step::Step;
 
 /// The most calls before one that are told with it, and tried without.
 const LED: usize = 100;
@@ -97,19 +102,9 @@ struct Stretch {
     line: Option<usize>,
     /// They begin where the program does.
     at_first: bool,
-    start: World,
+    /// `None`: they begin where the stretch before this one ended.
+    start: Option<World>,
     steps: Vec<Step>,
-}
-
-/// One of them.
-struct Step {
-    line: usize,
-    /// `board.done(7)`.
-    call: String,
-    rule: RuleId,
-    args: Vec<Value>,
-    /// The world that it was made in, at its time.
-    before: World,
 }
 
 /// As few of `all`, in their order, as are `enough`: all of them are.
@@ -136,6 +131,7 @@ pub fn retrace(project: &Project, loaded: &Loaded<Checked>, text: &str, config: 
     let calls = lines.iter().filter(|(_, line)| matches!(line, Line::Call(_))).count();
     let store = Store::Off;
     let teller = Teller { project, program: &loaded.program.prog, config: Config { jobs: 1, ..config }, store: &store };
+    let fresh = it.fork();
     let mut walk = Walk {
         loaded,
         p: &loaded.program.prog,
@@ -146,13 +142,14 @@ pub fn retrace(project: &Project, loaded: &Loaded<Checked>, text: &str, config: 
         store: None,
         lost: false,
         stretches: Vec::new(),
+        marks: Vec::new(),
         out: Retraced { calls, cut, ..Retraced::default() },
     };
     for (n, line) in &lines {
         walk.follow(*n, line);
     }
     let Walk { stretches, out, .. } = walk;
-    let laws::Asked { asked, unasked, broken, ran_out } = laws::ask(loaded, &sampler, &stretches, config);
+    let laws::Asked { asked, unasked, broken, ran_out } = laws::ask(loaded, &sampler, fresh, &stretches, config);
     Ok(Retraced { laws: asked, unasked, broken, ran_out, ..out })
 }
 
@@ -169,6 +166,8 @@ struct Walk<'p> {
     /// Nobody knows what the store holds.
     lost: bool,
     stretches: Vec<Stretch>,
+    /// Worlds of the last stretch in which the test of a call can begin, each behind so many calls of it.
+    marks: Vec<(usize, World)>,
     out: Retraced,
 }
 
@@ -224,8 +223,21 @@ impl<'p> Walk<'p> {
 
     /// One that begins now.
     fn stretch(&self, line: Option<usize>) -> Stretch {
-        let start = self.it.world.clone();
-        Stretch { line, at_first: start.states == self.initial.states, start, steps: Vec::new() }
+        let world = &self.it.world;
+        let start = (line.is_some() || self.stretches.is_empty()).then(|| world.clone());
+        Stretch { line, at_first: world.states == self.initial.states, start, steps: Vec::new() }
+    }
+
+    /// Keeps the world for the calls to come, and lets go of what is too far behind the next one.
+    fn mark(&mut self) {
+        let calls = self.stretches.last().map_or(0, |stretch| stretch.steps.len());
+        if calls == 0 {
+            self.marks.clear();
+        }
+        if calls.is_multiple_of(LED / 2) {
+            self.marks.push((calls, self.it.world.clone()));
+        }
+        self.marks.retain(|(behind, _)| behind + LED >= calls);
     }
 
     /// The state with this key: its name where no other has it, else its whole one.
@@ -278,28 +290,24 @@ impl<'p> Walk<'p> {
         if let Some(at) = call.at {
             self.it.world.now = at.max(self.it.world.now);
         }
-        let before = self.it.world.clone();
+        self.mark();
         // One that was left out is what its default gives here and now.
         let bound = self.it.bind(p.info(to), &decl.params, given).map_err(|halt| match halt {
             Halt::Fatal(d) => format!("the program does not take this: {}", d.message),
             _ => "the program does not take this".to_string(),
         })?;
         let args: Vec<Value> = decl.params.iter().filter_map(|x| bound.get(x.name).cloned()).collect();
-        let gave = made(&mut self.it, to, args.iter().cloned().map(Some).collect())
-            .ok_or_else(|| format!("nobody calls `{}`", call.rule))?;
-        self.out.made += 1;
         let shown = rows::args(p, decl.info.module, &decl.params, args.iter().map(Some));
         let shown = format!("{}({shown})", decl.info.name);
+        let step = Step::here(&self.it.world, line, shown, rule, args);
+        let gave = step.again(&mut self.it).ok_or_else(|| format!("nobody calls `{}`", call.rule))?;
+        self.out.made += 1;
         if let Some((app, program)) = self.apart(rule, &result, call, &gave) {
-            let test = self.test(rule, &args, &before, &gave);
-            self.out.differs.push(Differs { line, call: shown.clone(), app, program, test });
+            let test = self.test(&step, &gave);
+            self.out.differs.push(Differs { line, call: step.call.clone(), app, program, test });
         }
         if let Some(stretch) = self.stretches.last_mut() {
-            stretch.steps.push(Step { line, call: shown, rule, args, before: before.clone() });
-        }
-        if gave.is_silent() {
-            // It changed nothing.
-            self.it.world = before;
+            stretch.steps.push(step);
         }
         match gave {
             Gave::Stopped(d) => Err(format!("the program stops here: {}", d.message)),
@@ -336,25 +344,24 @@ impl<'p> Walk<'p> {
 
     /// The test that says what the program gives, with as few of the calls before it as lead there. One for each rule:
     /// what is wrong with one is often wrong in every call of it.
-    fn test(&mut self, rule: RuleId, args: &[Value], before: &World, gave: &Gave) -> Option<Request> {
+    fn test(&mut self, made_now: &Step, gave: &Gave) -> Option<Request> {
+        let (rule, now) = (made_now.rule, made_now.now);
         if self.told.contains_key(&rule) {
             return None;
         }
-        let stretch = self.stretches.last()?;
+        let (behind, start) = self.marks.first()?;
         let labels = crate::gave::labels(&self.loaded.program, DeclRef::Rule(rule));
         let wanted = gave.text(self.p, labels);
-        let from = stretch.steps.len().saturating_sub(LED);
-        let start = stretch.steps.get(from).filter(|_| from > 0).map_or(&stretch.start, |step| &step.before);
-        let led: Vec<&Step> = stretch.steps.iter().skip(from).collect();
+        let led: Vec<&Step> = self.stretches.last()?.steps.iter().skip(*behind).collect();
         let gives = |led: &[&Step]| {
             let mut it = self.it.fork();
             it.world = start.clone();
             for step in led {
-                it.world.now = step.before.now;
+                it.world.now = step.now;
                 made(&mut it, DeclRef::Rule(step.rule), step.args.iter().cloned().map(Some).collect())?;
             }
-            it.world.now = before.now;
-            let gave = made(&mut it, DeclRef::Rule(rule), args.iter().cloned().map(Some).collect())?;
+            it.world.now = now;
+            let gave = made(&mut it, DeclRef::Rule(rule), made_now.args.iter().cloned().map(Some).collect())?;
             Some(gave.text(self.p, labels))
         };
         let led = fewest(led, |led| gives(led).as_ref() == Some(&wanted));
@@ -367,8 +374,8 @@ impl<'p> Walk<'p> {
             initial: self.initial.clone(),
             world: (start.states != self.initial.states).then(|| start.clone()),
             before: led.iter().map(|step| of(step.rule, &step.args)).collect(),
-            now: before.now,
-            call: of(rule, args),
+            now,
+            call: of(rule, &made_now.args),
             gave: gave.clone(),
             is_alike: false,
             left: Vec::new(),

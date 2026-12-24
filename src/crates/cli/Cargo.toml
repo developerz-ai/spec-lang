@@ -18,6 +18,14 @@ pkg-url = "{ repo }/releases/download/v{ version }/spec-lang-{ target }.tar.gz"
 pkg-fmt = "tgz"
 bin-dir = "{ bin }{ binary-ext }"
 
+[features]
+# The allocator of the released binary for Linux, which is static: that of musl has one lock for all threads. It is C, so what is
+# built from the source goes without it, and needs no C compiler.
+mimalloc = ["dep:mimalloc"]
+
+[target.'cfg(target_env = "musl")'.dependencies]
+mimalloc = { version = "=0.1.52", default-features = false, features = ["no_thp", "v2"], optional = true }
+
 [dependencies]
 spec-lang-wire.workspace = true
 spec-lang-syntax.workspace = true

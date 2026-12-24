@@ -167,7 +167,7 @@ export function joined(ws: readonly Word[], at: bigint, least: bigint): Read {
   let op: rt.Option<sheetFormula.Op> = operator(ws, left.next);
   while (op.kind !== "none") {
     rt.turn();
-    const sign = rt.someOr(op, () => rt.fail("Unreadable"));
+    const sign: sheetFormula.Op = rt.someOr(op, () => rt.fail("Unreadable"));
     const mine = sheetFormula.strength(sign);
     if (mine < least) {
       return rt.check(Read, left);

@@ -77,7 +77,7 @@ fn literal(e: &Expr) -> bool {
         | ExprKind::Text(_)
         | ExprKind::Lit(_)
         | ExprKind::Variant { .. } => true,
-        ExprKind::Quant(x, _) | ExprKind::Unary(_, x) => literal(x),
+        ExprKind::Unary(_, x) => literal(x),
         ExprKind::Call { callee: Callee::Record(_) | Callee::Variant(..), args, .. } => {
             args.iter().flatten().all(literal)
         }

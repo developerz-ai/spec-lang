@@ -20,7 +20,7 @@ Lir      modules · types · claims · consts · states · fns · rules · handl
          flows · kernel · patterns (one per different text of a `re".."`, ascending by it: a `Regex` is its number, so that
          two compare as their texts)
          (ids are the IR's: a TypeId, FnId, RuleId ... names the same declaration in both)
-TypeDecl Alias{of: DTy} | Record{fields} | Sum{variants: name, fields, height} | RuleSet{rules}, and recursive: Bool
+TypeDecl Alias{of: DTy} | Record{fields} | Sum{variants: name, fields, height} | RuleSet{rules}, recursive: Bool, and view_of: Option[TypeId]
          field = name, LTy, check DTy, default Expr?
 Claim    self: LTy -> Bool body (`T where p`, one per written claim; DTy::Where points at it); of a text the table of its patterns
 State    LTy, check DTy, init Expr? (absent: empty Map/Set/List/none), role: of the program, the kernel's, a ledger
@@ -41,8 +41,9 @@ Expr     every node has its LTy
   Field{index} · VariantField{by_tag} · WorldState{state} · EventArg{by_rule} · With{changes}
   Is{value, Pat} · If · Logic{and|or|implies} · Compare{first, links} · Else{unwrap} · TryCall · Fail{name, args}
   Match{arms: (Pat, Expr)} · Block · Hole · Tuple · List · SetOf · MapOf · Range · Project{value, path} · Cast
-  Emit{event} · Start{task} (gone after `expand`) · Step{site} · Look{site} · All · Race · Engine{op}
-Stmt     Let{check?} · Assign{Place} · Mutate{Place, Prim} · Expr · Return · Assert · For(over a List) · While · If · Expect
+  Emit{event} · Start{task} (gone after `expand`) · Step{site} · Await{site, task} · Look{site} · All · Race ·
+        Engine{op}
+Stmt     Let{check?} · Assign{Place} · Mutate{Place, Prim, was?} · Expr · Return · Assert · For(over a List) · While · If · Expect
 Place    root State | Local, steps Field{index} | MapKey(e) | ListIndex(e), the value's LTy, check DTy?, key DTy?,
          around [(depth, claim)]
 Pat      steps run in order: Tag{path, ty, tag} | Event{path, rule} | Error{path, name} | Equals{path, e} | Within{path, lo, hi, inclusive, by} | Never | Bind{name, path, LTy}
@@ -55,7 +56,28 @@ Two kinds of type. `LTy` is every expression's: claims erased (an alias is its b
 
 A generic declaration, a type, a `fn` or a rule, is `TypeDef::Template` or `Body::Template` under its id, and holds nothing. Each list of arguments it is used with gives a declaration of its own, behind those of the program, in the order they are first named; `Lir` holds no parameter anywhere else. `Info.name` is what a printer calls it, one name in its module: the generic's and a word for each argument, `PairIntText`, `swap_int_text`, with a number where the module has that name (`names.rs`). `Info.qualified` is unique too, `shop.Pair[Int, Text]`; `Info.args` are the arguments, types and the numbers of value parameters: `Bitmap[70]` is `Bitmap70`, and what reads `n` in it reads the literal 70; `Lir::written` is the name in the source, `Pair`, which `show` writes. A printer has nothing to do for generics but print these, and pass over what is a `Template`. The typer refuses the recursion that would need instances without end.
 
-An instance is one declaration for all claims its arguments could have, so `Tree[SeatNo]` with `type SeatNo = 1..=3` is E-UNSUPPORTED here: a value of it would be checked for being an `Int` only. The engine runs it.
+**An argument with a claim** gives an instance of its own: `first[Score](xs)` with `type Score = 0..=100` is another `fn` than `first[Int](xs)`, whose parameters and result are checked for being scores. A record or a sum has one type of values for both, so `Page[Score]` is a **view**: a `TypeDecl` with `view_of` the id of `Page[Int]`, the same fields under the same numbers, and the claims in their `check`. An `LTy` never names a view, a `DTy` does, wherever `Page[Score]` is written. `conform` against it, and a draw of it, go by the fields of the view and by the constructor and the type of `view_of` (`Lir::values_of`); so a printer declares no type for one, and where it has a function per declared type for the two, prints one more. An alias needs none of this: `Row[Score]` is an alias of `List[Score]`. Another name without a claim, `Page[Title]` with `type Title = Text`, makes a view too, and no `fn` of its own: it asks nothing more, but a draw takes again what it drew where the same type is written (Generation), and a `Title` is not written as a `Text`. A printer that has not refuses a view by the form `views`.
+
+### Atomic places
+
+`Atomic[T]` is a type of its own, of a state or a field; `T` is a `Bool` or a word. The program writes a `T` where one starts, and a law or a test reads a `T` where one stands: the lowering puts `atomic.new` and `atomic.value` there. In a `machine` body a `load` is `atomic.load`, and `store`, `fetch_add` and `replace_if` are each a `Mutate`, whose keys and arguments have run before it. What `fetch_add` gives is its `was`: a name for the statements behind it, and the place read by itself for a printer whose language has one thread.
+
+Everything here runs one step after the other: the evaluator, and every check of every printed program. In TypeScript and Ruby an atomic place is the value it holds, and an order is not printed. Rust and C++ print the processor's own operation with the order that the program names. That this order is enough is shown by nothing here: no check runs two threads, and a rule has its machine for itself while it runs.
+
+### Devices
+
+A device, `@mmio(addr) layout Uart(..)`, is two states behind the ledgers, for no check reaches a chip. `Lir.devices` names them:
+
+- `registers`, `StateRole::Device`: a record, every register 0 where a program begins. `Uart.lsr.read()` reads its field, `Uart.thr.write(x)` writes it, once each and in the order of the program; so does a test that plays the device, `Uart.lsr = 0x20;`. It is a part of a world for `==`.
+- `writes`, `StateRole::Kernel`, so part of no world: a `List[(Text, Int)]`, to which each write of a rule adds the register's name and the number. `Uart.writes` reads it.
+
+Neither is in the digest, no draw leans on what they hold, and a drawn world has both as they begin. Nothing here says where a register stands; the source does. In a trace the device plays too: [a choice](#traces). So a printed test project has both states and nothing that reaches an address: that is what a check can compare. A printer that does not have them refuses a program with a device by the form `devices`, and an app that comes to a `machine` body or to a device is refused by what it asks of its target (`plan.rs`).
+
+### Layouts
+
+A `layout` in memory is a record, and two functions of it, `encode` and `decode`, that the front end writes in the language itself: `bytes.of_int`, `bytes.take`, loops over the items. So a printer has nothing to do for one whose parts have a size of their own.
+
+A **measured** one has parts that say how large others are: `slots: Array[u16, nslots]`, `body: Bytes[size]`, `heap: Rest`. An array of a field is a `List` here. That the record holds as many as it says, and comes to its `@size`, is a claim that whatever makes or changes one asks: a `Construct` and a `With` stand in a `Let` with that check, and a write to a part has it in `Place.around`. So every record there is comes to what it says, and nothing asks again. `TypeDecl.layout` is for whoever [draws one](#a-law-over-a-trace): `room`, the bytes that such parts share, and `open`, their fields, `Counted { count, each }`, as many as the field `count` says of `each` bytes, or `Rest`.
 
 ### Places that are lent, values that are owned
 
@@ -84,7 +106,7 @@ The types name forms the lowering refuses (`lower/refuse.rs`). Their doc comment
 | Where | What |
 |---|---|
 | `LTy`, `DTy` | `Id Date Url Data`. A `Len` is of `Text` or `Bytes`: `Text[1..=200]`, its size in code points, `Bytes[16]`, in bytes; the evaluator and the printers take it. `Id` and `Date` are whole numbers at run time, as `Time`, `Decimal` and `Word` are: the type is what `show`, `conform` and a draw go by |
-| `ExprKind` | `Project` · `Start`, which `expand` takes away as it does `Emit` · of a task `Step Look All Race` · `Engine` of a task, an outage, an `Id` or a token · `Liveness` · `ToData FromData` · `Iter`, one pass that a chain of `list.*` becomes |
+| `ExprKind` | `Project` · `Start`, which `expand` takes away as it does `Emit` · of a task `Step Await Look All Race` · `Engine` of a task, an outage, an `Id` or a token · `Liveness` · `ToData FromData` · `Iter`, one pass that a chain of `list.*` becomes |
 | `Func`, `Rule` | `guards` with their kind and data, `pre`, `post` and the `olds` it reads, `budget`; `memo` of a `fn`; `task` of a rule; `Body::Machine`, `Body::Template` |
 | `Info`, `Field`, `Param`, `State` | `place`, `assume`, `notes`; the `role` and `level` of a state |
 | `Lir` | `flows` · `rows`, `queries` · `kinds` · `vias`, the strategies that a `Via` names |
@@ -142,7 +164,7 @@ A unit is its powers above 0 joined by `*`, or `1`, then `/` before each one bel
 
 ## Primitives
 
-172, each with one meaning. "fails E" is a language failure; "stops CODE" halts the check.
+178, each with one meaning. "fails E" is a language failure; "stops CODE" halts the check.
 
 Where one that gives an `Int` stands at a `Word`, a result outside of the word stops `E-CLAIM`, as a `Cast` into it does; after an `int.wrap..` there is none. Where one that gives a `List[Int]` stands at a List of something else, each item is what the node says: `int.split` of an amount, `bytes.list` as `List[u8]`.
 
@@ -156,33 +178,33 @@ Where one that gives an `Int` stands at a `Word`, a result outside of the word s
 | `int.mul` | `(Int, Int) -> Int` | exact product; stops E-RUNTIME on overflow |
 | `int.neg` | `(Int) -> Int` | negation; stops E-RUNTIME on overflow |
 | `int.mod` | `(Int, Int) -> Int` | floored modulo: the result has the sign of the divisor (`-1 mod 4 == 3`, `1 mod -4 == -3`); divisor 0 fails DivByZero |
-| `int.pow` | `(Int, Int) -> Int` | exact power; a negative exponent stops E-TYPE-MISMATCH; overflow stops E-RUNTIME |
+| `int.pow` | `(Int, Int) -> Int` | exact power; a negative exponent stops E-CLAIM; overflow stops E-RUNTIME |
 | `int.div` | `(Int, Int) -> Int` | always stops E-OPEN: `/` on Int is an open choice (write `a.div(b, floor)`) |
-| `int.band` | `(Int, Int) -> Int` | bitwise and; a negative operand stops E-TYPE-MISMATCH |
-| `int.bor` | `(Int, Int) -> Int` | bitwise or; a negative operand stops E-TYPE-MISMATCH |
-| `int.bxor` | `(Int, Int) -> Int` | bitwise xor; a negative operand stops E-TYPE-MISMATCH |
-| `int.shl` | `(Int, Int) -> Int` | a * 2^b; a negative operand stops E-TYPE-MISMATCH; overflow stops E-RUNTIME |
-| `int.shr` | `(Int, Int) -> Int` | floor(a / 2^b), 0 when b >= 128; a negative operand stops E-TYPE-MISMATCH |
+| `int.band` | `(Int, Int) -> Int` | bitwise and; a negative operand stops E-CLAIM |
+| `int.bor` | `(Int, Int) -> Int` | bitwise or; a negative operand stops E-CLAIM |
+| `int.bxor` | `(Int, Int) -> Int` | bitwise xor; a negative operand stops E-CLAIM |
+| `int.shl` | `(Int, Int) -> Int` | a * 2^b; a negative operand stops E-CLAIM; overflow stops E-RUNTIME |
+| `int.shr` | `(Int, Int) -> Int` | floor(a / 2^b), 0 when b >= 128; a negative operand stops E-CLAIM |
 | `int.lt` | `(Int, Int) -> Bool` | a < b |
 | `int.le` | `(Int, Int) -> Bool` | a <= b |
 | `int.gt` | `(Int, Int) -> Bool` | a > b |
 | `int.ge` | `(Int, Int) -> Bool` | a >= b |
-| `int.abs` | `(Int) -> Int` | absolute value; stops E-TYPE-MISMATCH when it does not fit |
+| `int.abs` | `(Int) -> Int` | absolute value; stops E-RUNTIME when it does not fit |
 | `int.min` | `(Int, Int) -> Int` | the smaller |
 | `int.max` | `(Int, Int) -> Int` | the larger |
-| `int.clamp` | `(Int, lo: Int, hi: Int) -> Int` | the value pulled into lo..=hi; lo > hi stops E-TYPE-MISMATCH |
+| `int.clamp` | `(Int, lo: Int, hi: Int) -> Int` | the value pulled into lo..=hi; lo > hi stops E-CLAIM |
 | `text.lt` | `(Text, Text) -> Bool` | code point order; a prefix comes first |
 | `text.le` | `(Text, Text) -> Bool` | code point order |
 | `text.gt` | `(Text, Text) -> Bool` | code point order |
 | `text.ge` | `(Text, Text) -> Bool` | code point order |
 | `text.size` | `(Text) -> Int` | number of code points |
-| `text.bytes` | `(Text) -> List[Int]` | the UTF-8 bytes, each 0..=255 |
+| `text.bytes` | `(Text) -> Bytes` | its UTF-8 |
 | `text.trim` | `(Text) -> Text` | removes Unicode White_Space (25 code points; not U+200B, U+FEFF, U+180E) from both ends |
 | `text.lower` | `(Text) -> Text` | full Unicode lowercase mapping, no locale |
 | `text.starts_with` | `(Text, Text) -> Bool` | prefix test |
 | `text.contains` | `(Text, Text) -> Bool` | substring test (also `x in t`) |
-| `text.split` | `(Text, sep: Text) -> List[Text]` | pieces between separators, empty ones kept; an empty separator stops E-TYPE-ARITY |
-| `text.replace` | `(Text, old: Text, new: Text) -> Text` | every non-overlapping match, left to right; an empty `old` stops E-TYPE-ARITY |
+| `text.split` | `(Text, sep: Text) -> List[Text]` | pieces between separators, empty ones kept; an empty separator stops E-CLAIM |
+| `text.replace` | `(Text, old: Text, new: Text) -> Text` | every non-overlapping match, left to right; an empty `old` stops E-CLAIM |
 | `text.take` | `(Text, Int) -> Text` | the first n code points (a negative n is 0) |
 | `text.drop` | `(Text, Int) -> Text` | all but the first n code points (a negative n is 0) |
 | `list.size` | `(List[T]) -> Int` | number of items |
@@ -209,8 +231,8 @@ Where one that gives an `Int` stands at a `Word`, a result outside of the word s
 | `list.sort` | `(List[T], desc: Bool) -> List[T]` | stable sort by the value order; desc reverses the order, not the ties |
 | `list.sort_by` | `(List[T], T -> K, desc: Bool) -> List[T]` | stable sort by the key's value order; desc reverses the order, not the ties |
 | `list.reversed` | `(List[T]) -> List[T]` | the items in reverse order |
-| `list.take` | `(List[T], Int) -> List[T]` | the first n items (all when fewer); a negative n stops E-TYPE-ARITY |
-| `list.drop` | `(List[T], Int) -> List[T]` | all but the first n items; a negative n stops E-TYPE-ARITY |
+| `list.take` | `(List[T], Int) -> List[T]` | the first n items (all when fewer); a negative n stops E-CLAIM |
+| `list.drop` | `(List[T], Int) -> List[T]` | all but the first n items; a negative n stops E-CLAIM |
 | `list.zip` | `(List[T], List[U]) -> List[(T, U)]` | pairs by position; unequal sizes fail Uneven |
 | `list.group_by` | `(List[T], T -> K) -> Map[K, List[T]]` | items by key, order kept inside a group |
 | `list.join` | `(List[Text], Text) -> Text` | the texts with the separator between |
@@ -234,6 +256,7 @@ Where one that gives an `Int` stands at a `Word`, a result outside of the word s
 | `map.index` | `(Map[K, V], K) -> V` | `m[k]`: the value at k; absent fails Missing |
 | `map.has` | `(Map[K, V], K) -> Bool` | `k in m`: k is a key |
 | `map.remove` | `(Map[K, V], K) -> Map[K, V]` | the map without k; absent: unchanged |
+| `range.size` | `(Range) -> Int` | how many numbers there are from lo to hi (before hi, for lo..<hi); 0 when hi comes first; overflow stops E-RUNTIME |
 | `range.list` | `(Range) -> List[Int]` | the numbers lo..=hi (or lo..<hi) ascending; a last number more than ten million above the first stops E-RUNTIME |
 | `range.has` | `(Range, Int) -> Bool` | `x in lo..=hi` |
 | `trace.steps` | `(Trace[R]) -> List[Step[R]]` | the steps in order |
@@ -272,7 +295,7 @@ The next ones are for the numbers beyond `Int`.
 | `exact.gt` | `(Exact, Exact) -> Bool` | a > b |
 | `exact.ge` | `(Exact, Exact) -> Bool` | a >= b |
 | `exact.round` | `(Exact, scale: Int, Rounding) -> Int` | x * 10^scale, rounded: a decimal of that scale; `scale` is a literal |
-| `exact.clamp` | `(Exact, lo: Exact, hi: Exact) -> Exact` | the value pulled into lo..=hi; lo > hi stops E-TYPE-MISMATCH |
+| `exact.clamp` | `(Exact, lo: Exact, hi: Exact) -> Exact` | the value pulled into lo..=hi; lo > hi stops E-CLAIM |
 | `exact.sum` | `(List[Exact]) -> Exact` | the sum, 0 when empty |
 | `float.ratio` | `(Int, Int) -> Float` | the Float nearest to the exact a / b, ties to even; b = 0 gives inf, -inf or NaN by the sign of a |
 | `float.add` | `(Float, Float) -> Float` | binary64, nearest, ties to even; never fused, never reordered |
@@ -290,7 +313,7 @@ The next ones are for the numbers beyond `Int`.
 | `float.gt` | `(Float, Float) -> Bool` | a > b |
 | `float.ge` | `(Float, Float) -> Bool` | a >= b |
 | `float.round` | `(Float, Rounding) -> Int` | exact; NaN and the infinities fail NotFinite; past 128 bits stops E-RUNTIME |
-| `float.clamp` | `(Float, lo: Float, hi: Float) -> Float` | the value pulled into lo..=hi, NaN being the greatest number; lo > hi stops E-TYPE-MISMATCH |
+| `float.clamp` | `(Float, lo: Float, hi: Float) -> Float` | the value pulled into lo..=hi, NaN being the greatest number; lo > hi stops E-CLAIM |
 | `float.exact` | `(Float) -> Exact` | its exact value; NaN and the infinities fail NotFinite; a part past 128 bits stops E-RUNTIME |
 | `float.sum` | `(List[Float]) -> Float` | 0.0 when empty; else sum(first m) + sum(rest), m the largest power of two below the length |
 | `range.has_of` | `(Range[T], T) -> Bool` | `x in lo..=hi` over any ordered type but Int, by the value order |
@@ -327,6 +350,12 @@ The last ones are for `Bytes`, dates, addresses, patterns over text, arrays, dat
 | `array.index` | `(Array[T, n], Int) -> T` | the item at i from 0; outside stops E-CLAIM |
 | `array.fill` | `(T, n: Int) -> Array[T, n]` | n times the value; `n` is a literal |
 | `array.list` | `(Array[T, n]) -> List[T]` | its items in order; what a `list.*` reads of an array |
+| `atomic.new` | `(T) -> Atomic[T]` | a place that starts with the value |
+| `atomic.value` | `(Atomic[T]) -> T` | what it holds, in a law or a test, beside which nobody runs |
+| `atomic.load` | `(Atomic[T], order: Text) -> T` | what it holds; `order`, here and below, is the literal `relaxed`, `acquire`, `release` or `seq` |
+| `atomic.store` | `(Atomic[T], T, order: Text) -> Atomic[T]` | only in a `Mutate`, as the two below: one step on the place |
+| `atomic.add` | `(Atomic[T], T, bits: Int, signed: Bool, order: Text) -> Atomic[T]` | goes on at the smallest value past the largest; `bits` and `signed` are literals |
+| `atomic.replace_if` | `(Atomic[T], old: T, new: T, order: Text) -> Atomic[T]` | fails Changed, and changes nothing, where it does not hold `old` |
 | `data.field` | `(Data, Text) -> Data` | the field or named argument; absent fails Missing |
 | `step.at` | `(Step[R]) -> Time` | the time of the step |
 | `world.at` | `(World) -> Time` | when a world of a trace came to be |
@@ -411,7 +440,7 @@ A `fn` and a rule have `pre` and `post`, conditions in the order written, and `o
 - **`olds` are read once, all of them, before the body**, also those that `post` then does not come to. A state in `post` outside of them is as the body left it. `old(balance)[from]` reads the state before, and `from` as it is.
 - What a condition binds (`x.is(Some(v)) and v > 0`) is gone behind it.
 - Every call is asked, also one inside a rule, one inside a condition, a row of `@cases` and one that a test makes. A reply that `replay` kept asks neither. Of a `fn` with `memo`, `pre` is asked of every call, the rest only where the body runs.
-- A `fn` that sees only the rows its caller may read (Rows) has no contract here: it would be asked of all of them, so it is `E-UNSUPPORTED`.
+- A contract of a `fn` that sees only the rows its caller may read (Rows) sees those too, each read anew where the contract is asked: it stands outside of the body.
 - **A drawn call is its drawer's.** One that a `pre` of the rule itself rules out is not made: it is no step of the trace, nothing has changed, and the trace goes on with its next choice, out of the same stream. Any other broken `pre` is a fault of the program and ends the law: of a rule that a body calls, and of a `fn` that a condition calls on its way.
 
 ### Commits and conflicts
@@ -478,7 +507,7 @@ A **place** of a flow is a record of its type inside a state, under fields, map 
 - **The caller** is the parameter `by` of the rule under way; of a rule without one, that of whoever called it. A call from outside of a rule without `by`, a delivery, a timer and a deadline have none, and then nobody is asked.
 - **Before a write** to such a state, after its value, its arguments and its keys are there. A place in the row of a key updates that row, whatever it holds and whatever is written; the whole row of a key that is not there creates it; `remove(k)` of one that is there removes it. A write of the whole state does so with each row that will differ. Each is asked about the row as it is, a new one as it will be: some clause with that word has to say yes, and one that fails says no. Else the write fails `Missing`, and is not made.
 - **An answer.** A function in `Lir.queries`, one with an `@access`, sees of such a state the rows that its `by` may read, and so does every function that it calls. One of `Lir.queries` that it calls is asked in the whole state, for the `by` that it is given.
-- Refused: a task whose steps would write rows for its caller through a rule that names none.
+- **A step of a task** is done for whoever called the task. A rule without `by` that writes rows is called through one that `expand` makes, `Rule.on_behalf`, whose first parameter is the caller; in a trace that call is one of the rule it stands for, by the other arguments. A task without `by`, whose steps are the caller's, is copied the same way. One with a run of its own does its steps for its own `by`, or for nobody.
 
 ### Tasks
 
@@ -510,8 +539,6 @@ A **run** is one start of a task, with one key. An **attempt** is one pass over 
    Any other task that a task calls is no run: its body is a part of this one, a block with one branch (6).
 
    A run that waits only for runs which come to wait for it never ends. Where the text shows it, the check refuses the call, `E-DECL-CYCLE`; else a check that comes there ends `F-BLOCKED`, when the last of them begins to wait.
-
-   **Not in the LIR yet:** `expand` refuses a call of a task that has a run of its own, and the kernel a direct call of a key whose run lives (12), `E-UNSUPPORTED` each. `vectors/ahead/called.slg` is what they have to give.
 6. **`all` and `race`** are one step, number `i`, of which branch `b` has steps `[i, b, 0]`, `[i, b, 1]`, ... Look at every branch in source order, each as far as it gets without a new step. Then:
 
    | | `all` | `race` |
@@ -529,10 +556,10 @@ A **run** is one start of a task, with one key. An **attempt** is one pass over 
    | | |
    |---|---|
    | there is one, and this run made fewer attempts than its number | a new attempt: the same key, an empty journal, the attempt's number one higher. It sleeps until `now + backoff`; without a backoff it does not sleep |
-   | else | the run ends in failure. In that commit the `exhausted` rule of that clause, or else of the first clause that names one, goes to the queue; its parameters take the task's arguments of the same names |
+   | else | the run ends in failure. In that commit the `exhausted` rule of that clause, or else of the first clause that names one, goes to the queue; its parameters take the task's arguments of the same names, and a parameter without one takes its default when the rule runs |
 
    `backoff: d` is `d` each time; `exponential` is 1 s after the first attempt, then twice the one before, never above 1 h.
-9. **Attempts are numbered by key**, from 1, over all runs and direct calls of it (`run.attempt`); `@retry` counts those of the run.
+9. **Attempts are numbered by key**, from 1, over all runs and direct calls of it (`run.attempt`); `@retry` counts those of the run. `run.due` is `now` at the start or the direct call that made the run, for a timer the time at which it fell due, and the same in all its attempts; `run.key` is the key as `show` prints it, `#` and a number without `@idempotent`. In the steps of a task that a task calls they are those of the run they belong to. Asking is no step and no look: they cannot change within an attempt. In the key itself `run.due` is `now`.
 10. **What stays of a run:** with `@idempotent`, its arguments, its number of attempts and how it ended; without, nothing. `tasks.dead` lists the started runs that ended in failure: `task` by its whole name, `key` as `show` prints it, the last `attempt`, `error` as it stands after `fail`, `at`. A key is in it once, and leaves it when it ends well.
 11. A failed attempt undoes nothing: what its steps committed stays.
 12. **A direct call in a test** is one attempt: access first, then the key as in 1 (a run that ended well gives its reply), then the body. It calls no `exhausted` and is not in `tasks.dead`. Nothing else runs before it has ended, unless it waits for a run that it called. From then on, until it has ended: the test settles, with this run among those that are `ready`; then the first thing that is due happens, as in `clock.advance`, timers and deadlines too, and the test settles again. `now` stays where that ends. A call of a key whose run **lives** joins that run: it does the same until the run has ended, with all tries that run has left, and how it ended is the reply.
@@ -566,6 +593,7 @@ The items of a `@given` are put together from left to right, each into the world
 - A module that the test left other than it began is written, all its states and their `since`. When an item before it gave that module too and it stands otherwise, the rule fails.
 - The replies that rules have kept are added; two replies for one key have to be the same.
 - A ledger takes from the other what it has not as often: equal values are the same ones, as the two agree on the states that say so.
+- A device that the test left other than it began, or wrote to, has its registers set, and what was written follows what was written before. When an item before it set that device too and the two differ, the rule fails.
 - The clock is set when the test moved it. When an item before it set the clock to another time, the rule fails.
 - What waits at the end of that test stays behind; the number of the next commit is the larger of the two.
 
@@ -590,6 +618,7 @@ A trace is a list of choices from a start. Everything is drawn from the trace's 
 One `below(sum of the weights)` chooses; where only a call is possible nothing is drawn, and where nothing is, the trace ends.
 
 - **Owned arguments.** A rule whose parameters take more values of a ledger than it holds is not among those that can be called; so on the way to a start, too, which ends there when none is left. Of the one that is picked the owned parameters come first, in their order: `below(n)` of the `n` values that are left in the ledger, and none is taken twice. Then the others are drawn. A call that another run made, and that hands on what nobody owns in this one, is not made and is no step.
+- **Devices.** Before each call, on the way to a start and in a scene too, a device may have changed what can be read. When the rule and its arguments are drawn, each register of `Device.readable`, in order: by `chance(1, 2)` a drawn word of its type, else it stays.
 - **Once more.** A delivery that was made may come once more until the next one of its lane is made; then it is forgotten. Calls that a run left behind do not come again.
 - **Whether time passes.** `Law.timed`: the law traces a rule or task that a timer calls; or a rule or task of `Law.caused`, or a `fn` it reaches, reads `now()`, in a note or a default too; or a rule of `Law.caused` writes a state that holds a record of a flow with an `after`; or a task is in `Law.caused`. In any other law time would change nothing.
 - **Lengths.** `Lir.durations`, ascending, each once: 0; every `Time` literal as it is written in the program's own declarations, their notes included, but not in a `test` and not in a library; every constant of the program of type `Time`, by value. A test's lengths say nothing about the program, and what is due needs no length to be reached: the next line.
@@ -626,7 +655,7 @@ One `below(sum of the weights)` chooses; where only a call is possible nothing i
 | a call or delivery of a task was answered by a kept reply, or was refused | that call and reply |
 | a start began a run or joined one; a `t.start(..)` in a rule; the call of a task by a task | none |
 | an attempt failed and another follows | none |
-| a deadline | a call of the flow, `Ok(())`: `m.Life(1, to: Expired)`. Its first argument is the key of the place, several keys on the way are one tuple, and without a key it has none |
+| a deadline | a call of the flow, `Ok(())`: `m.Life(1, to: Expired)`. Its first argument is the key of the place, several keys on the way are one tuple; without a key it is the variant, `m.Life(Expired)` |
 | a crash | `core.crash()`, `Ok(())`, `before == after` |
 
 ### In the LIR
@@ -639,14 +668,14 @@ One `below(sum of the weights)` chooses; where only a call is possible nothing i
 | `t.start(..)` | a call of a rule that finds the run of its key, or makes one |
 | `now()`, `tasks.dead` | reads of states |
 | `@idempotent` on a rule | its access, then the key: a rule `.._first`, with everything else, is called when the key is new |
-| a flow | after each write that can move it, a call of a rule `.._moved` or `.._changed` with what the tags were before; a rule for its deadlines. In a rule that no guard of kind `Edge` asks, before the write `let no = .._forbids(by, ..)` and after it `if no { fail Forbidden }`: the answer is of the world before the write, and `Missing` comes first. One that is asked before its body about a move and makes others is refused |
-| `@access` on a state | before each write of a row a question, `<state>_may_update(by, row)`, and `fail Missing`; for a function in `Lir.queries` its rows in a local at its start, and `<fn>_seen` for each function that it calls, which takes them as its first arguments; for a rule without `by` that is called by one with it `<rule>_for`, which sets the state `called_by` while it runs |
+| a flow | after each write that can move it, a call of a rule `.._moved` or `.._changed` with what the tags were before; a rule for its deadlines. In a rule that is asked at its writes, before the write `let no = .._forbids(by, ..)` and after it `if no { fail Forbidden }`: the answer is of the world before the write, and `Missing` comes first. That is a rule without a guard of kind `Edge`, and one that can make a move which its guard did not ask about: it writes the flow twice, or a rule that it calls writes it. Such a one keeps from the start of its body which places it was asked about and out of which variant (`Rule.asked`), and asks no more about a move from there |
+| `@access` on a state | before each write of a row a question, `<state>_may_update(by, row)`, and `fail Missing`; for a function in `Lir.queries` its rows in a local at its start, and `<fn>_seen` for each function that it calls, which takes them as its first arguments; for a rule without `by` that is called by one with it, or by a task with it, `<rule>_for`, which sets the state `called_by` while it runs |
 | `@retry`, `exhausted`, the runs, the journal | tables and rules per task |
-| the body of a task | the same body, its steps in `Step`, its reads of state in `Look`, an `all` or a `race` as it is; a guard that reads anything is one `Look`. An argument of a step stands before it in a `let`, so no step is inside another |
+| the body of a task | the same body, its steps in `Step`, its reads of state in `Look`, an `all` or a `race` as it is, a call of a task with a run of its own in `Await`; a guard that reads anything is one `Look`. An argument of a step stands before it in a `let`, so no step is inside another |
 | a timer | a rule of the kernel that says when it is due next. The function its note names, `next_every` of core, is the kernel's then: no backend prints core. The rule it calls takes the default of each parameter |
 | `Law.traced`, `Law.start_rules` | only what a trace calls itself; `Law.fires` are its timers; `Law.caused` has the rules of deadlines and `core.crash` too |
 
-Not as code, for a runtime: `Step`, `Look`, `All`, `Race`; `Engine` for chance (`Id.fresh`, `random.*`) and for what only a test says (`clock.at`, `clock.advance`, `tasks.drain`, `random.seed`, `store.conflict`, `net.*`, `crash`); and what comes next.
+Not as code, for a runtime: `Step`, `Await`, `Look`, `All`, `Race`; `Engine` for chance (`Id.fresh`, `random.*`) and for what only a test says (`clock.at`, `clock.advance`, `tasks.drain`, `random.seed`, `store.conflict`, `net.*`, `crash`); and what comes next.
 
 **The kernel's states** have the role `Kernel`: they commit and roll back like any other, and no program sees them ("Its parts"). What they hold is checked nowhere, `DTy::Unchecked`, and never drawn. The passes give their declarations a `Via`, and their locals names that no local of the program begins with.
 
@@ -660,35 +689,40 @@ Not as code, for a runtime: `Step`, `Look`, `All`, `Race`; `Engine` for chance (
 | perform `Asked(at)` | join `TAKE(at)`: a `Queued(commit, item)`. Variant `i` of the item is for `WAITS[i]`: its fields are the arguments that `given` names, the others take their defaults. Begin its `rule` when that is a task, else call it. A refusal is the end of it |
 | perform `Run<Task>(number, key)` | go on with that run |
 | begin a task | call `RUNS[t].start(args)`. `Began` and `Joined`: nothing more. `Known(reply)`: the reply |
-| go on with a run | when `began` is `none`, join `RUNS[t].began(key)`. Evaluate the task's guards and body with the `args` of the run: a **pass**, next table. It ended well: join `well(key, reply)`. It failed: join `failed(key, name, shown, false)`, `shown` being the failure as `show` writes it without `fail `; false says that another attempt follows. When the run ended, count a commit |
-| a direct call of a task | join `start(args)`, which asks its access, one pass to the end, then `well`, or `failed(.., true)`. `Joined` is `E-UNSUPPORTED` |
+| `run.attempt`, `run.due`, `run.key`, an `Engine` in the body of a task | the fields of `RUNS[t].facts(key)`, `Facts(attempt, due, key)`, for the run whose pass this is; no journal |
+| go on with a run | when `began` is `none`, join `RUNS[t].began(key)`. Evaluate the task's guards and body with the `args` of the run: a **pass**, next table. It ended well: join `well(key, reply)`. It failed: join `failed(key, name, shown, false)`, `shown` being the failure as `show` writes it without `fail `; false says that another attempt follows. When the run ended, all in this one commit and in this order: `well` or `failed`, which queues what `exhausted` names; `called.ended(key, Ok(reply) or Err(failure))` where the task has a `called`, which makes those that waited `ready`; then count the commit, and only then is the end a step of a trace. Nobody goes on in it: `READY()` has the runs by their numbers, whoever was made ready first, and one is picked as ever. The pass was held: join `hold(key, on, until)`; when that is true the check ends `F-BLOCKED` |
+| a direct call of a task | join `start(args)`, which asks its access. `Began(key)`: one pass, and at its end `well`, or `failed(.., true)`, and `called.ended`; no commit and no step. A pass that was held, or `Joined(key)`: settle, and while that run has not ended do what is due first, then settle again; how it ended is the reply. A run that the call began goes on in this as the one attempt that it is: with `failed(.., true)`, without a commit or a step |
 | do what is due | the first of `DUE()`, a `Due(at, what)`: `now = max(now, at)`. Variant `i` of `what` is `FALLS[i]`. `Timer(j)`: join `TIMERS[j].fired()`, then call or begin its `rule`. `Deadline(rule)`: join `rule(fields)`, count a commit. `Wake(j)`: join `RUNS[j].wake(key)` |
 | `clock.at(t)` | join `SET(t)`; also at the end of an advance and of a drain |
 | write a state from outside every rule (`@given`, a drawn world) | then, for each of `SINCE` with that `state`: `since = stays(the value, now)` |
 | forget what is under way, where a trace begins | join `FORGET()` |
 | chance | `counters.ids`, `counters.words`, by "Chance" |
 
-A runtime may go by these names in the types above: `Asked(at)` and `(number, key)` of a turn, `Queued(commit, item)`, `Due(at, what)`, `(number, key)` of a `Wake`, `Began(key) | Joined | Known(reply)`, `Counters(commits, starts, ids, seed, words)`, `args` and `began` of a run, `gave` of an entry and its last variant `Since(at)`. The variants with a number in their name go by position. A declaration or a node with an empty span is asked for by no line of a source.
+`SITES[i]` says where site `i` is: the task that has it, and its number among those of that task. A site keeps that name when another task is edited, which its number in the program does not: an app that writes a journal down writes this.
+
+A runtime may go by these names in the types above: `Asked(at)` and `(number, key)` of a turn, `Queued(commit, item)`, `Due(at, what)`, `(number, key)` of a `Wake`, `Began(key) | Joined(key) | Known(reply)`, `Counters(commits, starts, ids, seed, words)`, `args` and `began` of a run, `gave` of an entry, its last variant `Since(at)`, and before that `Waits(site, on)` where a task can wait for a run. The variants with a number in their name go by position. A declaration or a node with an empty span is asked for by no line of a source.
 
 A pass holds a path, `[]` at first, and in it a count of steps and one of looks, 0 at first. `noted(key, path)` reads the journal, `note(key, path, entry)` writes it, both joined.
 
 | Node | In a pass |
 |---|---|
 | `Step{site, call}` | `n` is the count of steps, then one higher. `noted` at `path + [n]`: what it holds. Else make the step, unless this pass may make none: evaluate `call`, from outside; note variant `site` of `ENTRY` with `Ok(value)` or `Err(failure)`. A failure goes on as one |
+| `Await{site, task, start}` | a step too, of the task with this rule: `noted` at `path + [n]`. Else make it as a step: evaluate `start`, from outside, which gives a `Started`. `Known(reply)`: note variant `site` with `Ok(reply)`; a failure: with `Err(failure)`; `Began(key)` and `Joined(key)`: note `called.waits(site, key)` of that task, which is `Waits(site, on)`. Where the journal has that, now or before, the pass is **held** by `on` |
+| held | ends the pass, and no `else` sees it: the run waits for the end of the runs in `on`. A branch of a block can be held as one can end or need a step; a block of which every branch that is left is held is held by all of these, a `race` with a `timeout` until `start + d` at most |
 | `Look{site, value}` | the same with `-1`, `-2`, .. by the count of looks; it is no step, and always made. Where no run is, as when a direct call asks the access, it is its value |
 | `All`, `Race` | a step of its own number `n`. `path + [n, -1]` holds when it began (the last variant of `ENTRY`), noted when it is reached. Branch `b` is evaluated at `path + [n, b]`: all of them with no new step allowed, to see which ended; then "Tasks", 6 |
 | a call of a task | takes the number `n`; its body is evaluated at `path + [n, 0]` |
 | a new step not allowed | ends the pass: the run lives, and its next pass comes from the journal. No `else` sees that |
 
+**In an app** the reply to a call of the outside comes while others work, so a `Step` that calls an operation of kind `Task` ends the pass: the runtime writes the call down, and the pass after its reply takes that for what the step gave ([a call to the outside](../../../libs/cli/real/README.md#what-waits)). `RUNS[t].asks` has what it needs for that, of a task that makes such a step, in a program with an app: `said(key)`, the key as `tasks.dead` has it, and where one is in a `race` with a time limit `sleep(key, until)`, joined. It lets the run sleep until the limit while the calls are out, and wakes it at a reply.
+
 `src/eval/{kernel,task,trace}.rs` is all of this; `src/vectors.rs` makes the programs of `vectors/world` for a printer's tests (`vectors::world`), `tests/world.rs` judges the evaluator on them.
 
-**Refused by `expand`,** `E-UNSUPPORTED`, though the text above says what they mean: the `by` of an edge whose rule is not asked at entry for each of its writes of the flow, which is one, straight to the field and in no loop; `after` on a flow of a record inside `Some`, a variant or a tuple.
+**Refused by `expand`,** `E-UNSUPPORTED`, though the text above says what it means: `after` on a flow of a record inside `Some`, a variant or a tuple.
 
 ### Not settled
 
 Refused with `E-UNSUPPORTED` until somebody decides: a flow over records in a `List` or a `Set`; `@within(.., over: stop)` on a task with a result.
-
-Settled and not lowered yet, refused the same way: a call, from a task, of a task with `@retry` or `@idempotent` ([016](../../../docs/decisions/016-a-called-task-has-its-own-run.md)).
 
 ### Vectors
 
@@ -704,7 +738,7 @@ Settled and not lowered yet, refused the same way: a call, from a task, of a tas
 | `planned.tsv` | the laws that are asked of planned faults: a law, what of its trace leads there, and the digest at `--traces 1`, which is of trace 0 and then of every planned one | the engine and `lir`, from the source; a printer once it has them |
 | `wild.py <dir> <from> <to>` | makes programs that nobody thought of, in the form of `world/`, with their digests. `LIR_WORLD=<dir> cargo test -p spec-lang-lir --test world` judges the evaluator on them | whoever builds this section |
 | `libs/wire` | the library of `world/outside.slg`: `send`, kept by the pretend, and `ask`, answered `n + 1000`; a call of either may be lost; `sure`, answered `n + 2000`, which names no failure; `jot`, which a rule calls and which goes when the rule does | the same |
-| `ahead/<paragraph>.slg`, `.json`, `digests.tsv` | the same of what the LIR does not do yet: there `expand` refuses it by name | the engine; whoever teaches the LIR moves it to `world/` |
+| `ahead/<paragraph>.slg`, `.json`, `digests.tsv` | the same of what not every printer prints: one refuses it by the form of its node | the engine and `lir`; the printers' tests read `world/`, so the last printer that learns it moves it there |
 
 ## Tests as data
 
@@ -730,11 +764,13 @@ With each set the law must hold of **every prefix** of the trace, the one withou
 
 A trace that started from a drawn world, of a law that is itself in `starts_under` and false there without a step with any of the sets, is dropped whole: whatever else came of it, it is neither a failure nor one of the traces counted. A trace that stopped, and that the law holds of so far, ends as what stopped it.
 
-**The start rules** are the rules of the modules that own the traced rules and those they cause, in the order of the program, but one that can reach a `foreign` body, one that an event of the program or a timer calls, and one that the law does not trace and only rules call: it is not `pub`, has no trigger, no app names it, and another rule or task calls it or names it in `exhausted:`. What such a rule is called with is its callers' to say, so a start that a call of its own built would be a world the program never reaches. A private rule that nobody calls does build starts.
+**Going on.** Where all these passed and some rule of `traced` was called in vain, `traces` more are drawn, up to four times. *In vain*: of the traces that count, the planned ones among them, some have a call of the rule that was refused, and none has one that was accepted; asked again before each round, of all of them so far. A timer and a listener run by themselves, so how often one was refused asks for nothing. The traces go on counting behind the planned ones and are drawn as any other. What one of them comes to is what the law comes to, and none of them is in the digest.
+
+**The start rules** are the rules of the modules that own the traced rules and those they cause, in the order of the program, but one that can reach a `foreign` body, one that an event of the program or a timer calls, and one that the law does not trace and only rules call: it is not `pub`, has no trigger, no app names it, and another rule or task calls it or names it in `exhausted:`. What such a rule is called with is its callers' to say, so a start that a call of its own built would be a world the program never reaches. A private rule that nobody calls does build starts, and so does each of some that call only one another, where no other rule comes to them.
 
 `start_rules`, `starts_under`, `whole_decides` and `binds_stored` (a stored world must meet the law) are decided once, in `spec_lang_ir::laws`: a printer hands them to its runtime and works nothing out.
 
-**Generation** (`crates/world/src/{rng,draw}.rs`, `src/eval/{generate,reach}.rs`). A draw leans on what is there: a program breaks near the values it is written with, near those its world holds, and where two values are equal. Every number below is part of the contract, and so is the order of the draws; `src/corpus/draws-of-a-seed/vectors.py`, with `draws-of-time/times.py`, `draws-of-numbers/amounts.py`, `draws-of-tokens/tokens.py`, `draws-of-patterns/patterns.py`, `draws-of-labels/labels.py` and `draws-from-a-given/given.py`, is written from this section alone and gives the digests every side has to reach.
+**Generation** (`crates/world/src/{rng,draw}.rs`, `src/eval/{generate,reach}.rs`). A draw leans on what is there: a program breaks near the values it is written with, near those its world holds, and where two values are equal. Every number below is part of the contract, and so is the order of the draws; `src/corpus/draws-of-a-seed/vectors.py`, with `draws-of-time/times.py`, `draws-of-numbers/amounts.py`, `draws-of-tokens/tokens.py`, `draws-of-patterns/patterns.py`, `draws-of-labels/labels.py`, `draws-of-ids/ids.py` and `draws-from-a-given/given.py`, is written from this section alone and gives the digests every side has to reach.
 
 The numbers of a seed are SplitMix64. `seed_for` is FNV-1a of the check's path, xor the base seed rotated left by 17, xor the run number times `0x9E3779B97F4A7C15`, then one step. `below(n)` is the next number modulo `n`, and draws nothing for 0; `between(lo, hi)` takes two numbers, the high half first, modulo the count, and draws nothing when `hi <= lo`; `chance(a, b)` is `below(b) < a`; `pick` is the item at `below(length)`, and nothing, drawing nothing, of an empty list.
 
@@ -755,19 +791,19 @@ What a draw knows:
 
 **Labels.** A place has the labels that are on it: those of a state's and a constant's `info`, of a `Param` and of a `Field`; and what is in it stands under them too. Of the values in reach, of those drawn and of those in the constants a draw knows only the ones under no label that its own place is not under: a text for a place without one never repeats a text of `@secret`, nor is it drawn near one. What it does not know is in none of its lists, and the rest keep their order. The mentioned numbers and texts are in the source, and every draw knows them.
 
-**A value of a `DTy`** is, where the type repeats, one that is there already or else a fresh one; elsewhere a fresh one. One that does not conform is drawn again, 400 times at most, then `E-GEN`. A number, a `Time`, a `Date`, `Text`, a text by its size, a `Token`, a `Url`, a range, a `where`, a record, a sum with a variant that has fields, and an alias of one of these repeat. A value counts as there only where it stands at exactly the same `DTy`.
+**A value of a `DTy`** is, where the type repeats, one that is there already or else a fresh one; elsewhere a fresh one. One that does not conform is drawn again, 400 times at most, then `E-GEN`. A number, a `Time`, a `Date`, `Text`, `Bytes`, one of the two by its size, a `Token`, a `Url`, an `Id`, a range, a `where`, a record, a sum with a variant that has fields, and an alias of one of these repeat. A value counts as there only where it stands at exactly the same `DTy`.
 
 | `below(8)` | Takes |
 |---|---|
 | 0, 1 | one in reach, by `pick`; without any a fresh one |
 | 2 | one in reach, by `pick`; without any as 3 |
 | 3 | one drawn: `chance(1, 2)` the last, else by `pick`; without any a fresh one |
-| 4 | one standing in the constants of `mentions`, by `pick`; without any a fresh one |
+| 4 | one standing in the constants of `mentions`, by `pick`; without any a fresh one. A constant that has no value is not in `mentions`: it fails where it is read |
 | 5 to 7 | a fresh one |
 
-A record taken this way stays as it is by `chance(1, 2)`, or if it has no field; else the field at `below` their number is drawn anew.
+A record taken this way stays as it is by `chance(1, 2)`, or if it has no field, or if it is of a [measured layout](#layouts), for which nothing is drawn; else the field at `below` their number is drawn anew.
 
-**Fresh values.** `Bool`: `chance(1, 2)`. An `Id`: `between(1, 9)`, few, so that two are often one. `Option`: `none` by `chance(1, 3)`. Tuples and records: part by part. A sum: `below(variants)`, then the fields. An alias or a `where`: a value of what it is of, but for a text with a pattern, below. `Text[lo..=hi]`: a `Text`, which may be one that is there, brought to a size: by `below(8)` 0 is `lo`, 1 is `hi`, else its own or the end closest to that, where a `hi` above 1000 is 1000, or `lo` if this is more. A longer one is cut; a shorter one goes on with one word, over and over. `List`, `Set`, `Map`: a size, then that many items, or keys each followed by its value; of equal keys the last wins. The most items are 40; inside one collection or one value of a recursive type 8, inside two 3, further in 2.
+**Fresh values.** `Bool`: `chance(1, 2)`. An `Id`: `between(1, 9)`, few, so that two are often one; what `Id.fresh()` made is never among them, and comes only as one that is there. `Option`: `none` by `chance(1, 3)`. Tuples and records: part by part. A sum: `below(variants)`, then the fields. An alias or a `where`: a value of what it is of, but for a text with a pattern, below. `Text[lo..=hi]`: a `Text`, which may be one that is there, brought to a size: by `below(8)` 0 is `lo`, 1 is `hi`, else its own or the end closest to that, where a `hi` above 1000 is 1000, or `lo` if this is more. A longer one is cut; a shorter one goes on with one word, over and over. `Bytes`: a size as a `List` has it, then by `below(8)` 0 makes all of them 0 and 1 all 255, else each is `below(256)`. `Bytes[lo..=hi]` is brought to its size as a text is; a shorter one goes on with 1 + `below(8)` bytes, each `below(256)`, over and over. `List`, `Set`, `Map`: a size, then that many items, or keys each followed by its value; of equal keys the last wins. The most items are 40; inside one collection or one value of a recursive type 8, inside two 3, further in 2.
 
 | `below(16)` | A size |
 |---|---|
@@ -904,6 +940,8 @@ If no text has just that size, the next smaller one that a text has. Then `chanc
 
 **Recursive types** (`TypeDecl.recursive`) end by a count, `left`, 5 at the start of every draw (one parameter, one state): inside a value of a recursive type it is one less than around it, never less than 0. Where it is 0, a recursive sum is drawn among its variants of least `height`, `below` their number in declared order; and an `Option`, `List`, `Set` or `Map` that can hold a recursive type (`Lir::holds_recursive`) is empty and draws nothing. Inside a value of a recursive type a type that can hold one does not repeat: its values are fresh, for each taken again would nest what the last one nests.
 
+**A measured layout** is drawn field by field. One that says how many there are is a size as a `List` has it, at most what is left of `room`, divided by the bytes that one more takes (`each`; summed where it counts several fields), and at most the greatest of its word. One that is counted has so many items, or bytes; `Rest` has what is left, and without a `room` it is a `Bytes`. So many bytes are a `Bytes`, which may be one that is there, brought to that size as `Bytes[n]` is. The others are drawn as any field. Where one of the first three is not of its type, all is drawn again, 400 times at most.
+
 **What is reproducible.** Everything above is a pure function of the seed, so a printer that implements the generator draws the engine's inputs exactly: the same property arguments, the same traces and lawful worlds; the evaluator does, which is why a law it finds false is false on the engine's same trace number. What is not: shrinking (the engine shrinks a failure; the evaluator reports the failing run unshrunk, so messages differ, statuses do not), and the evaluation budget's count.
 
 ### A law over two traces
@@ -911,17 +949,17 @@ If no text has just that size, the next smaller one that a text has. Then `chanc
 `Law.beside` is a second trace of the same rules. Trace `i` of such a law is a pair, from the one `Rng` of its number:
 
 1. **The first run** is a trace as above, start and steps.
-2. **The second run** begins in the world where the first began, what the kernel and the pretends hold included. It is the first with a few of its calls left out, changed, or others added between them (`crates/world/src/beside.rs`). Of `n` calls of the first, `below(4) + 1` times: the place `below(n + 1)`, then `below(4)`: 0 or 1 leave out the call there, 2 changes it, 3 adds one before it. At place `n`, behind the last, it is always one more. A call that is left out is not changed as well, and to change it twice is to change it once.
-3. Then place after place, while the second run does not stop: for each call that is added, `pick` a traced rule and draw its arguments in the world of the second run, then take one number, for the order in which what a call causes would come; make it. Then the call of the first run: the same; or none; or, changed, another call of its rule drawn in the world of the second run (one number for the `pick` of the one rule, then the arguments), `below(arguments)` saying which one of them the call takes from it. A call without arguments that is changed is left out, and nothing is drawn; so is one for which nobody owns what it takes, and a call that would be added where none can be made.
+2. **The second run** begins in the world where the first began, what the kernel and the pretends hold included. It is the first with a few of its calls left out, changed, or others added between them (`crates/world/src/beside.rs`). Of `n` choices of the first, a call or whatever else a trace has to choose from (Traces), those that were possible, `below(4) + 1` times: the place `below(n + 1)`, then `below(4)`: 0 or 1 leave out the choice there, 2 changes it, 3 adds one before it. At place `n`, behind the last, it is always one more. One that is left out is not changed as well, and to change it twice is to change it once.
+3. Then place after place, while the second run does not stop: for each choice that is added, draw one in the world of the second run, as a trace does, a call with its arguments; then take one number, its **order**, from which is drawn which of several comes first while it happens; make it. Then the choice of the first run: the same, by its number among the things that are `ready`, due next or come again, and with its own order, which is the state of the `Rng` before it; or none; or, changed, another call of its rule drawn in the world of the second run (one number for the `pick` of the one rule, then the arguments), `below(arguments)` saying which one of them the call takes from it. A call without arguments that is changed is left out, and nothing is drawn; so is whatever is no call, a call for which nobody owns what it takes, and a choice that would be added where nothing can happen. What the second run has no such number of does not happen there, and it goes on.
 4. **The law's other parameters**, as above, from the worlds and the calls of the first run.
 
-A **turn** is a call of the first run with what the second does there, or a call that only the second makes. The law is asked at the start and after each turn, of the two as far as they had come: never `whole_decides`. What is asked before the turn at which the two part first counts for no premise, for a run is always like itself. A second run that stopped ends the check as a first one does.
+A **turn** is a choice of the first run with what the second does there, or one that only the second makes; each may be several steps, or none. The law is asked at the start and after each turn, of the two as far as they had come: never `whole_decides`. What is asked before the turn at which the two part first counts for no premise, for a run is always like itself. A second run that stopped ends the check as a first one does.
 
-**Chance.** From its start on, a call of either run draws from a row of its own: before it, what `random` draws from is set to `seed_for(<the seed of the world>, <the call, as `show` prints it>, k)`, where `k` counts the calls like it that the run has made. And `ids`, what `Id.fresh()` counts, is set to `(f + j) * 2^20`: `j` is the number of this pair of call and `k` among those that the first run made, in its order from 0, then those that the second run added to them; `f` is 1 more than `ids` at the start, over `2^20`, rounded down. A call that takes more than `2^20` stops `E-RUNTIME`. So the numbers and the identities of one caller do not hang on what the others did. It is so from a `given` world too, whatever row that one gives.
+**Chance.** From its start on, a call of either run draws from a row of its own: before it, what `random` draws from is set to `seed_for(<the seed of the world>, <the call, as `show` prints it>, k)`, where `k` counts the calls like it that the run has made; before any other choice it is set to its order, and `k` counts those with that order. And `ids`, what `Id.fresh()` counts, is set to `(f + j) * 2^20`: `j` is the number of this pair of choice and `k` among those that the first run made, in its order from 0, then those that the second run added to them; `f` is 1 more than `ids` at the start, over `2^20`, rounded down. A call that takes more than `2^20` stops `E-RUNTIME`. So the numbers and the identities of one caller do not hang on what the others did. It is so from a `given` world too, whatever row that one gives.
 
 The digest has the steps of the first run and its last world, those of the second, then the sets.
 
-In neither run does anything happen but calls: a law over two traces of a rule that reads the time, that is a timer's or a task, whose event is heard, or that writes a place with a deadline is refused with `E-UNSUPPORTED`. The engine runs those too.
+A law over two traces has no planned faults. `src/eval/pair.rs` is all of this; a printer that has not refuses one in which more happens than calls (`Law::only_calls`), by the form `compared_worlds`. One in a program with a device is refused with `E-UNSUPPORTED`; the engine runs it.
 
 ## The manifest
 
@@ -953,7 +991,7 @@ Neither is proved, both are tried: `src/facts/{bounds/tests,last}.rs` run every 
 
 1. Types: a record per `Record`, a tagged union per `Sum` (`Option` and trace replies included), aliases as their base with a checked constructor; `conform` per `DTy`, claims as functions of `self`.
 2. A runtime: exact `Int` that stops on overflow, Text by code point with the 25-point `trim`, ordered `Set` and `Map` with the value order, structural equality, `show`.
-3. The 172 primitives above, each once.
+3. The 178 primitives above, each once.
 4. Every `ExprKind`, `StmtKind`, `Place` and `PatStep`, in the order "What each node means" gives. What it does not print yet stands in its `PENDING` list; `build.rs` makes a program with one node, for its tests.
 5. Rules: the prologue, guards in order, the snapshot of world and handler state, restore on failure.
 6. Each library's handler: the runtime's real operation for the app, the pretend for tests; `Extern` calls bound to `library#symbol` in `libs/<library>/real/<lang>`.
@@ -963,7 +1001,7 @@ Neither is proved, both are tried: `src/facts/{bounds/tests,last}.rs` run every 
 
 ## Not lowered
 
-Each is an error at its span, never a silent answer: everything the engine refuses (`src/README.md`); building `Ok(..)` or `Err(..)` as a value, and `Some` or `none` used without their form (`E-UNSUPPORTED`; the engine refuses `Ok(1)` with `E-CLAIM`, see `src/corpus/README.md`); a type argument with a claim, since an instance is one declaration for all of them; an error whose declared data has a claim or takes a default; a library of nothing but words whose types or functions the program names, when a module of the program has the library's name; of a `machine` body layouts, devices and atomic places. An ill-typed program never gets here: `lower` takes a `Checked`.
+Each is an error at its span, never a silent answer: everything the engine refuses (`src/README.md`); building `Ok(..)` or `Err(..)` as a value, and `Some` or `none` used without their form (`E-UNSUPPORTED`; the engine refuses `Ok(1)` with `E-CLAIM`, see `src/corpus/README.md`); data of an expected error that calls a rule and that the LIR would compute in another order; the text of a list or an Option that holds an `all(a: .., b: ..)`, whose parts have names and which is a tuple here (its own text is made of its parts); a library of nothing but words whose types or functions the program names, when a module of the program has the library's name; an `Atomic` that is an item of a collection, a pattern that reads one. An ill-typed program never gets here: `lower` takes a `Checked`.
 
 ## Where the LIR differs from the engine
 
@@ -990,6 +1028,6 @@ Two mutants of the todo program (`next_no = no`, a misspelt `!high`) fail the sa
 - `Int` is `i128` in the evaluator, like the engine; the language's is unbounded.
 - The evaluation budget counts differently from the engine's.
 - A pretend arm is one expression, so an operation that a pretend must keep and answer cannot be written: `vectors/libs/wire` has one that keeps and one that answers. A library that needs both in one call waits for the grammar.
-- "The world" is judged against `vectors/model.py`, the programs built from data and, but for those with a form that is not lowered yet, from their source (`tests/world.rs` names those): on the 245 checks of `vectors/world`, and as of 2026-12-22 on 6,723 checks of 249 programs that `wild.py` drew (`7000 7300 3` and `7300 7500 3`: three seeds, one trace for each law). Programs drawn before had found two mistakes in this crate and one in the model. The model is by the author of the text, so what both misread is not found.
+- "The world" is judged against `vectors/model.py`, the programs built from data and from their source: on the checks of `vectors/world` and `ahead`, of which 65 are laws over two traces, and as of 2026-12-22 on 6,723 checks of 249 programs that `wild.py` drew (`7000 7300 3` and `7300 7500 3`: three seeds, one trace for each law). Programs drawn before had found two mistakes in this crate and one in the model. The model is by the author of the text, so what both misread is not found.
 - Only the programs of `src/corpus` and the two POCs were judged; another program may find a lowering the corpus does not.
 - The checklist above was written before the four printers and is kept true by them; no fifth language has tried it.

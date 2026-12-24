@@ -117,7 +117,7 @@ fn a_name_that_stands_twice_in_a_pattern_is_bound_once_and_then_compared() {
          fn rounds() -> List[Int] = [round(Go(4, to: 4)), round(Go(4, to: 5)), round(Stay)];",
     );
     let mut it = Interp::new(&p).unwrap();
-    let pair = |a, b| Value::Tuple(std::rc::Rc::new(vec![Value::Int(a), Value::Int(b)]));
+    let pair = |a, b| Value::Tuple(std::rc::Rc::new([Value::Int(a), Value::Int(b)]));
     assert_eq!(call(&p, &mut it, "twins", vec![pair(2, 2)]).unwrap(), Value::Bool(true));
     assert_eq!(call(&p, &mut it, "twins", vec![pair(2, 3)]).unwrap(), Value::Bool(false));
     assert_eq!(call(&p, &mut it, "rounds", vec![]).unwrap(), Value::list([4, -1, 0].map(Value::Int).to_vec()));
@@ -145,9 +145,9 @@ fn a_claim_in_a_type_argument_is_checked_where_the_type_is_written() {
 }
 
 #[test]
-fn unsupported_forms_are_errors_with_a_place() {
+fn a_form_that_there_is_none_of_is_an_error_with_a_place() {
     let f = load_sources(vec![("m".into(), "m.slg".into(), "const t = f\"3kg\";\n".into())]).unwrap_err();
-    assert_eq!(f.errors[0].code, "E-UNSUPPORTED");
+    assert_eq!(f.errors[0].code, "E-PARSE-LEX");
     assert!(f.errors[0].human(&f.sources).contains("m.slg:1:11"));
 }
 
@@ -190,7 +190,7 @@ fn a_tuple_of_one_is_not_its_item() {
          fn grouped(n: Int) -> Int = match n { (y) => y; }",
     );
     let mut it = Interp::new(&p).unwrap();
-    let tuple = |xs: &[i128]| Value::Tuple(std::rc::Rc::new(xs.iter().map(|n| Value::Int(*n)).collect()));
+    let tuple = |xs: &[i128]| Value::Tuple(xs.iter().map(|n| Value::Int(*n)).collect());
     assert_eq!(call(&p, &mut it, "one", vec![tuple(&[7])]).unwrap(), Value::Int(7));
     assert_eq!(call(&p, &mut it, "shown", vec![Value::Int(2)]).unwrap(), Value::text("(2,) (2, 2)"));
     assert_eq!(call(&p, &mut it, "grouped", vec![Value::Int(2)]).unwrap(), Value::Int(2));
@@ -200,7 +200,7 @@ fn a_tuple_of_one_is_not_its_item() {
 fn the_empty_group_is_a_pattern_of_its_one_value() {
     let p = program("fn f(o: Option[()]) -> Int = match o { Some(()) => 1; none => 2; }");
     let mut it = Interp::new(&p).unwrap();
-    let some = Value::Variant(p.prog.option_type, spec_lang_ir::SOME_TAG, std::rc::Rc::new(vec![Value::Unit]));
+    let some = Value::Variant(p.prog.option_type, spec_lang_ir::SOME_TAG, std::rc::Rc::new([Value::Unit]));
     assert_eq!(call(&p, &mut it, "f", vec![some]).unwrap(), Value::Int(1));
 }
 

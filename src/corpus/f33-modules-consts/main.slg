@@ -30,6 +30,19 @@ test an_imported_type_brings_its_variants = {
   assert units.factor(Kilo) == units.kilo;
 }
 
+fn named(p: Prefix, n: Int) -> Text = match (p, n) {
+  (units.One, units.kilo) => "one thousand";
+  (units.One, _) => "ones";
+  (units.Kilo, _) => "kilos";
+  _ => "more";
+}
+
+test a_pattern_names_them_by_their_module = {
+  assert named(One, n: 1000) == "one thousand" and named(One, n: 1) == "ones";
+  assert named(Kilo, n: 1000) == "kilos" and named(Mega, n: 1000) == "more";
+  assert Kilo.is(units.Kilo) and not Giga.is(units.Kilo);
+}
+
 test an_imported_fn_is_called_bare = {
   assert amount("3k") == 3 * units.kilo;
   assert sizes == [units.kilo, units.mega, units.giga];

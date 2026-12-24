@@ -27,8 +27,10 @@ pub fn message(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::raft::model::Me
     let v = match draw.again(m, |of| &of.message)? {
         Some(mut v) => {
             match draw.other_field(4) {
-                Some(0) => v.from = crate::draw::server_no(m, draw)?,
-                Some(1) => v.to = crate::draw::server_no(m, draw)?,
+                Some(0) => {
+                    v.from = rt::word::fit::<i64>(crate::draw::server_no(m, draw)?)?;
+                }
+                Some(1) => v.to = rt::word::fit::<i64>(crate::draw::server_no(m, draw)?)?,
                 Some(2) => v.term = crate::draw::term(m, draw)?,
                 Some(3) => v.says = crate::draw::says(m, draw)?,
                 _ => {}
@@ -37,8 +39,8 @@ pub fn message(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::raft::model::Me
         }
         None => {
             crate::raft::model::Message {
-                from: crate::draw::server_no(m, draw)?,
-                to: crate::draw::server_no(m, draw)?,
+                from: rt::word::fit::<i64>(crate::draw::server_no(m, draw)?)?,
+                to: rt::word::fit::<i64>(crate::draw::server_no(m, draw)?)?,
                 term: crate::draw::term(m, draw)?,
                 says: crate::draw::says(m, draw)?,
             }

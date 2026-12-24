@@ -33,6 +33,25 @@ fn a_false_law_gives_a_short_counterexample_as_a_test() {
     assert!(d.notes.iter().any(|n| n.starts_with("trace 0 of 50, seed ")), "{:?}", d.notes);
 }
 
+/// Of `p implies q` the test asks `q` alone only where `p` is known to hold, and an address is no comment.
+#[test]
+fn a_premise_in_which_a_law_stops_stays_in_the_test() {
+    let p = program(
+        "state n: Int = 0;\nrule up(k: Int) = { n = n + 1; }\n@pre(k < 1)\nfn low(k: Int) -> Bool = true;\n\
+         law far(t: Trace[up], u: Url) = t.states.all(w => low(w.n) and url\"http://a.b/\" != u implies true);\n\
+         law near(t: Trace[up]) = t.steps.all(s => low(s.after.n) and s.reply.is(Ok(_)) implies true);\n\
+         law held(t: Trace[up]) = t.steps.all(s => s.reply.is(Ok(_)) implies s.after.n < 1);",
+    );
+    let r = run_all(&p, small());
+    let test = |name: &str| {
+        let law = r.checks.iter().find(|c| c.name.ends_with(name)).unwrap();
+        law.diag.as_ref().unwrap().counterexample.as_ref().unwrap().test.clone()
+    };
+    assert!(test("far").contains("assert low(n) and url\"http://a.b/\" != u implies true;"), "{}", test("far"));
+    assert!(test("near").contains("which one line of a test cannot say"), "{}", test("near"));
+    assert!(test("held").contains("assert n < 1;"), "{}", test("held"));
+}
+
 #[test]
 fn a_property_failure_is_shrunk() {
     let p = program("test small(n: Int) = { assert n < 7; }");

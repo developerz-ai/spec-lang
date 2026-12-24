@@ -237,7 +237,7 @@ async function main(): Promise<number> {
     return [p.name, against(await engineOf(p), checks, "lir", answer.known ? "known" : "ran")];
   };
 
-  const run = { spec, work: WORK, force, pool, slots: jobs, times, lastTime, engine: engineOf };
+  const run = { spec, work: WORK, force, pool, slots: jobs, times, lint: true, sanitized: false, counts: [], lastTime, engine: engineOf };
   /** A target whose tools do not run is not judged, and says so of each program; the others are. */
   const side = async (t: string): Promise<Map<string, Side>> => {
     const versions = await versionsOf(t === MIXED ? MIXED_TOOLS : (TARGETS[t] ?? [])).catch((e: Error) => e);

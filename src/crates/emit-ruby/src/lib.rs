@@ -2,6 +2,7 @@
 //! LIR as a Ruby project over a small runtime (`prelude/`), and an app's libraries' runtimes from
 //! `libs/<name>/real/ruby/`. It knows Ruby and that runtime; it names no program and no library.
 
+mod answers;
 mod app;
 mod checks;
 mod code;

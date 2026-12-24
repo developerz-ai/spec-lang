@@ -2,6 +2,7 @@
 //! it leaves; the caller writes that back when the call has succeeded. `add(mut counts[i], by: 2)` is
 //! `counts[i] = add(counts[i], by: 2)`.
 
+use super::atomic::giving;
 use super::{Code, Lowerer, R, id32};
 use crate::node::*;
 use crate::prim::Prim;
@@ -118,8 +119,8 @@ fn is_settled(e: &Expr, changed: &[String]) -> bool {
 impl<'p> Code<'_, 'p> {
     /// The call that `e` is, when it changes a place.
     fn lends(&mut self, e: &'p ir::Expr) -> R<Option<Lending<'p>>> {
-        let K::Call { callee: Callee::Rule(of), args, .. } = &e.kind else { return Ok(None) };
-        let own = self.low.closed(self.low.typed.inst(e));
+        let K::Call { callee: Callee::Rule(of), targs, args } = &e.kind else { return Ok(None) };
+        let own = self.low.called(e, targs);
         let gives = self.low.with_args(own.clone(), |low| low.gives(*of))?;
         Ok(gives.map(|gives| Lending { of: *of, rule: self.low.rule_instance(*of, own), args, gives }))
     }
@@ -148,12 +149,7 @@ impl<'p> Code<'_, 'p> {
         let (mark, span, mut stmts) = (self.mark(), e.span, Vec::new());
         let reply = self.lending(call, span, &mut stmts);
         self.reset(mark);
-        let reply = reply?;
-        let ty = reply.ty.clone();
-        if ty != LTy::Unit {
-            stmts.push(Stmt::new(StmtKind::Return(Some(reply)), span));
-        }
-        Ok(Some(Expr::new(ExprKind::Block(Block { stmts, ty: ty.clone(), span }), ty, span)))
+        Ok(Some(giving(stmts, reply?, span)))
     }
 
     /// The call, and behind it the writes: each place takes what the rule left there, its claims kept, in the order of
@@ -229,7 +225,7 @@ impl<'p> Code<'_, 'p> {
     pub(super) fn read(&mut self, place: &Place, span: Span) -> R<Expr> {
         let prog = self.low.prog;
         let mut at = match &place.root {
-            PlaceRoot::State(s) => Expr::new(ExprKind::State(*s), self.low.erase(&prog.state(*s).ty), span),
+            PlaceRoot::State(s) => Expr::new(ExprKind::State(*s), self.low.held_by(*s), span),
             PlaceRoot::Local(n) => Expr::new(ExprKind::Local(n.clone()), self.local(n, span)?, span),
         };
         for step in &place.path {

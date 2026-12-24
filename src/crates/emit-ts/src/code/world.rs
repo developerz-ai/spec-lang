@@ -5,7 +5,7 @@
 use super::{Code, prec, thunk};
 use crate::names::string_literal;
 use spec_lang_emit::Text;
-use spec_lang_ir::{EngineOp, RuleId, RuleKind};
+use spec_lang_ir::{EngineOp, HandlerId, RuleId, RuleKind};
 use spec_lang_lir::node::{Expr, ExprKind};
 use spec_lang_lir::pending;
 use spec_lang_lir::pending::UNPRINTED;
@@ -60,7 +60,7 @@ impl Code<'_, '_, '_> {
         Text::new(text, prec::CALL)
     }
 
-    /// `Step`, `Look`, `All` and `Race`.
+    /// `Step`, `Await`, `Look`, `All` and `Race`.
     pub(super) fn task_node(&mut self, e: &Expr) -> Text {
         let w = self.world(e.span);
         let mut args = Vec::new();
@@ -73,11 +73,27 @@ impl Code<'_, '_, '_> {
                         args.extend(self.args(given));
                         "step"
                     }
+                    ExprKind::Effect { handler, op, args: given, .. } if self.is_asked(*handler, *op) => {
+                        let of = self.out.plan.lir.handler(*handler);
+                        let o = &of.ops[*op as usize];
+                        args.push(string_literal(&format!("{}.{}", of.name, o.name)));
+                        args.push(fails(o.fails.as_deref()));
+                        args.push(format!("[{}]", self.list(given)));
+                        args.push(self.apart(|c| {
+                            let call = c.effect(*handler, *op as usize, given, call.span);
+                            thunk(&call)
+                        }));
+                        "ask"
+                    }
                     _ => {
                         args.push(self.apart(|c| c.thunk(call)));
                         "make"
                     }
                 }
+            }
+            ExprKind::Await { site, task, start } => {
+                args.extend([self.site(*site), self.apart(|c| c.thunk(start)), self.waits(*site, *task)]);
+                "wait"
             }
             ExprKind::Look { site, value } => {
                 args.push(self.site(*site));
@@ -96,16 +112,31 @@ impl Code<'_, '_, '_> {
             _ => return Text::atom(UNPRINTED),
         };
         let ty = match method {
-            "all" => format!("<{}>", self.out.type_text(&e.ty)),
+            "all" | "wait" => format!("<{}>", self.out.type_text(&e.ty)),
             _ => String::new(),
         };
         Text::new(format!("{w}.engine.{method}{ty}({})", args.join(", ")), prec::CALL)
+    }
+
+    /// Whether a library makes this operation in the app that is printed.
+    fn is_asked(&self, handler: HandlerId, op: u32) -> bool {
+        let plan = self.out.plan;
+        plan.is_app && plan.lir.handler(handler).ops.get(op as usize).is_some_and(|o| o.kind == OpKind::Task)
     }
 
     /// The kind of a journal's entry for a step at this site.
     fn site(&self, site: u32) -> String {
         let lir = self.out.plan.lir;
         lir.kernel.as_ref().map_or_else(String::new, |k| string_literal(super::expr::variant_name(lir, k.entry, site)))
+    }
+
+    /// `(key) => kernel.shipWaits(2n, key as string)`: what a journal has at this site until the run of that key has ended.
+    fn waits(&mut self, site: u32, task: RuleId) -> String {
+        let lir = self.out.plan.lir;
+        let runs = lir.kernel.iter().flat_map(|k| &k.runs).find(|r| r.task == task);
+        let Some(waits) = runs.and_then(|r| r.called).map(|c| lir.func(c.waits)) else { return UNPRINTED.into() };
+        let key = waits.params.last().map(|p| self.out.type_text(&p.ty)).unwrap_or_default();
+        format!("(key) => {}({site}n, key as {key})", self.out.decl(&waits.info))
     }
 
     fn thunks(&mut self, branches: &[Expr]) -> String {
@@ -115,6 +146,15 @@ impl Code<'_, '_, '_> {
 
     /// An operation of core that no state answers.
     pub(super) fn engine_op(&mut self, op: EngineOp, args: &[Expr], e: &Expr) -> Text {
+        let fact = match op {
+            EngineOp::RunAttempt => Some("attempt"),
+            EngineOp::RunDue => Some("due"),
+            EngineOp::RunKey => Some("key"),
+            _ => None,
+        };
+        if let Some(fact) = fact {
+            return Text::new(format!("{}.engine.facts().{fact}", self.world(e.span)), prec::CALL);
+        }
         let method = match op {
             EngineOp::IdFresh => "freshId",
             EngineOp::RandomInt => "randomInt",
@@ -143,12 +183,16 @@ impl Code<'_, '_, '_> {
     }
 
     /// A call to the outside that a fault can hit, through the engine; any other operation is a plain call.
-    pub(super) fn sent(&mut self, kind: OpKind, fails: Option<&str>, call: Text, e: &Expr) -> Text {
+    pub(super) fn sent(&mut self, kind: OpKind, lost: Option<&str>, call: Text, e: &Expr) -> Text {
         if kind != OpKind::Task || !self.has_engine() {
             return call;
         }
-        let fails = fails.map_or_else(|| "undefined".into(), string_literal);
-        let text = format!("{}.engine.send({fails}, {})", self.world(e.span), thunk(&call));
+        let text = format!("{}.engine.send({}, {})", self.world(e.span), fails(lost), thunk(&call));
         Text::new(text, prec::CALL)
     }
+}
+
+/// What a call to the outside fails with when it is lost.
+fn fails(name: Option<&str>) -> String {
+    name.map_or_else(|| "undefined".into(), string_literal)
 }

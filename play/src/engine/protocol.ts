@@ -99,3 +99,6 @@ export type Replay = {
 
 /** A small wrong edit to the program. */
 export type Break = { decl: string; does: string; edits: Edit[] };
+
+/** What comes of one: the program does not load with it, a green check fails, or none does. */
+export type Tried = "refused" | "caught" | "unseen";

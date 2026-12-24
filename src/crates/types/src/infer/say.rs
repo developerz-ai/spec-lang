@@ -244,7 +244,8 @@ impl<'p> Body<'_, 'p> {
             ExprKind::Index { recv, key } if self.gives_or_none(recv) => {
                 Some(format!("{}.get({})", text(recv), self.p.snippet(key.span)))
             }
-            ExprKind::Prop { recv, name } if name == "first" => match &recv.kind {
+            // A record may have a field of that name.
+            ExprKind::Prop { recv, name } if name == "first" && self.is_list(recv) => match &recv.kind {
                 ExprKind::Method { recv, name, args, .. } if name == "filter" && args.len() == 1 => {
                     Some(format!("{}.find({})", text(recv), self.p.snippet(args[0].span)))
                 }
@@ -258,6 +259,10 @@ impl<'p> Body<'_, 'p> {
     fn gives_or_none(&self, recv: &Expr) -> bool {
         let of = self.it.typed.ty(recv).map(|t| self.it.solver.known(t));
         matches!(of, Some(Type::Map(..) | Type::List(_)))
+    }
+
+    fn is_list(&self, x: &Expr) -> bool {
+        matches!(self.it.typed.ty(x).map(|t| self.it.solver.known(t)), Some(Type::List(_)))
     }
 
     /// Whether nothing known speaks against `a` and `b` being one type.

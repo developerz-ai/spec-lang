@@ -2,7 +2,7 @@
 //!
 //! A literal, a constant, a value parameter of the declaration, and arithmetic on them. Nothing says of a constant
 //! that types use it, and none has to be written before it is used. Its own text is read, not what it is evaluated to:
-//! types are lowered before any body. What only running can tell, a call of a `fn` above all, is `E-UNSUPPORTED` here.
+//! types are lowered before any body. What only running can tell, a call of a `fn` above all, is a mistake here.
 
 use super::Lowerer;
 use super::cx::{BodyKind, Cx, R};
@@ -30,7 +30,9 @@ impl Lowerer {
         match self.const_size(m, e)? {
             Size::Is(n) => Ok(n),
             Size::Param(_) | Size::Op(..) => {
-                Err(IrError::unsupported(e.span, "a value parameter where the number must be known"))
+                let what = "this number is known when the program is read, and a value parameter only where it is used";
+                Err(IrError::error("E-TYPE-MISMATCH", e.span, what)
+                    .with_note("a value parameter is the size of an `Array`, or an argument of another type"))
             }
         }
     }
@@ -207,7 +209,8 @@ fn no_value(why: &ArithError, span: Span) -> IrError {
 }
 
 fn not_read(span: Span) -> IrError {
-    IrError::unsupported(span, "a number in a type that is more than literals, constants and arithmetic on them")
+    let what = "a number in a type is a literal, a constant, or arithmetic on them";
+    IrError::error("E-TYPE-MISMATCH", span, what)
 }
 
 #[cfg(test)]

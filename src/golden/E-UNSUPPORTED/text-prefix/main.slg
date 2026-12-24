@@ -1,1 +1,0 @@
-fn shown(n: Int) -> Text = f"n is {n}"; //~ E-UNSUPPORTED

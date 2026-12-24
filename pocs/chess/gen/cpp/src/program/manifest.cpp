@@ -59,6 +59,7 @@ const rt::meta::Type& type_option_claim();    // rt::Option<slg_program::chess::
 const rt::meta::Type& type_lawful() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
                                    .name = "Lawful",
+                                   .wanted = "Position where lawful(self)",
                                    .fields = {{"board", &type_board},
                                               {"turn", &type_side},
                                               {"rights", &type_set_right},
@@ -75,6 +76,7 @@ const rt::meta::Type& type_lawful() {
 const rt::meta::Type& type_board() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Map,
                                    .name = "Board",
+                                   .wanted = "Map[0..=63, Piece]",
                                    .args = {&type_square, &type_piece},
                                    .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::chess::board::Board>(data);
@@ -84,7 +86,8 @@ const rt::meta::Type& type_board() {
 }
 
 const rt::meta::Type& type_square() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .name = "Square", .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Int, .name = "Square", .wanted = "0..=63", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::chess::board::Square>(data);
     return slg_program::chess::board::valid_square(value);
   }};
@@ -92,14 +95,18 @@ const rt::meta::Type& type_square() {
 }
 
 const rt::meta::Type& type_piece() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Record, .name = "Piece", .fields = {{"side", &type_side}, {"kind", &type_kind}}};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
+                                   .name = "Piece",
+                                   .wanted = "Piece",
+                                   .fields = {{"side", &type_side}, {"kind", &type_kind}}};
   return type;
 }
 
 const rt::meta::Type& type_side() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Sum, .name = "Side", .variants = {{"White", {}}, {"Black", {}}}};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Sum,
+                                   .name = "Side",
+                                   .wanted = "White | Black",
+                                   .variants = {{"White", {}}, {"Black", {}}}};
   return type;
 }
 
@@ -107,12 +114,15 @@ const rt::meta::Type& type_kind() {
   static const rt::meta::Type type{
       .kind = rt::meta::Kind::Sum,
       .name = "Kind",
+      .wanted = "Pawn | Knight | Bishop | Rook | Queen | King",
       .variants = {{"Pawn", {}}, {"Knight", {}}, {"Bishop", {}}, {"Rook", {}}, {"Queen", {}}, {"King", {}}}};
   return type;
 }
 
 const rt::meta::Type& type_set_right() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Set, .args = {&type_right}};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Set,
+                                   .wanted = "Set[WhiteShort | WhiteLong | BlackShort | BlackLong]",
+                                   .args = {&type_right}};
   return type;
 }
 
@@ -120,13 +130,16 @@ const rt::meta::Type& type_right() {
   static const rt::meta::Type type{
       .kind = rt::meta::Kind::Sum,
       .name = "Right",
+      .wanted = "WhiteShort | WhiteLong | BlackShort | BlackLong",
       .variants = {{"WhiteShort", {}}, {"WhiteLong", {}}, {"BlackShort", {}}, {"BlackLong", {}}}};
   return type;
 }
 
 const rt::meta::Type& type_option_square() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Option, .args = {&type_square}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Option,
+                                   .wanted = "Option[0..=63]",
+                                   .args = {&type_square},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Option<slg_program::chess::board::Square>>(data);
     return (!value.has_value() || slg_program::chess::board::valid_square((*value)));
   }};
@@ -134,7 +147,8 @@ const rt::meta::Type& type_option_square() {
 }
 
 const rt::meta::Type& type_int_where2() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Int, .wanted = "Int where self >= 0", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Int>(data);
     return value >= 0_i;
   }};
@@ -142,7 +156,8 @@ const rt::meta::Type& type_int_where2() {
 }
 
 const rt::meta::Type& type_int_where3() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Int, .wanted = "Int where self >= 1", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Int>(data);
     return value >= 1_i;
   }};
@@ -150,7 +165,7 @@ const rt::meta::Type& type_int_where3() {
 }
 
 const rt::meta::Type& type_unit() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Unit};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Unit, .wanted = "()"};
   return type;
 }
 
@@ -158,6 +173,7 @@ const rt::meta::Type& type_move() {
   static const rt::meta::Type type{
       .kind = rt::meta::Kind::Record,
       .name = "Move",
+      .wanted = "Move",
       .fields = {{"from", &type_square}, {"to", &type_square}, {"promotion", &type_option_officer}},
       .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::chess::moves::Move>(data);
@@ -168,7 +184,10 @@ const rt::meta::Type& type_move() {
 
 const rt::meta::Type& type_option_officer() {
   static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Option, .args = {&type_officer}, .conforms = [](const rt::Data& data) {
+      .kind = rt::meta::Kind::Option,
+      .wanted = "Option[Pawn | Knight | Bishop | Rook | Queen | King where self != Pawn and self != King]",
+      .args = {&type_officer},
+      .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Option<slg_program::chess::moves::Officer>>(data);
     return (!value.has_value() || slg_program::chess::moves::valid_officer((*value)));
   }};
@@ -179,6 +198,7 @@ const rt::meta::Type& type_officer() {
   static const rt::meta::Type type{
       .kind = rt::meta::Kind::Sum,
       .name = "Officer",
+      .wanted = "Pawn | Knight | Bishop | Rook | Queen | King where self != Pawn and self != King",
       .variants = {{"Pawn", {}}, {"Knight", {}}, {"Bishop", {}}, {"Rook", {}}, {"Queen", {}}, {"King", {}}},
       .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::chess::moves::Officer>(data);
@@ -188,8 +208,10 @@ const rt::meta::Type& type_officer() {
 }
 
 const rt::meta::Type& type_option_move() {
-  static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Option, .args = {&type_move}, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Option,
+                                   .wanted = "Option[Move]",
+                                   .args = {&type_move},
+                                   .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Option<slg_program::chess::moves::Move>>(data);
     return (!value.has_value() || valid((*value)));
   }};
@@ -197,15 +219,18 @@ const rt::meta::Type& type_option_move() {
 }
 
 const rt::meta::Type& type_claim() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Sum,
-                                   .name = "Claim",
-                                   .variants = {{"Stalemate", {}},
-                                                {"DeadPosition", {}},
-                                                {"Threefold", {}},
-                                                {"FiftyMoves", {}},
-                                                {"Fivefold", {}},
-                                                {"SeventyFiveMoves", {}}},
-                                   .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Sum,
+      .name = "Claim",
+      .wanted =
+          "Stalemate | DeadPosition | Threefold | FiftyMoves | Fivefold | SeventyFiveMoves where self in [Threefold, FiftyMoves]",
+      .variants = {{"Stalemate", {}},
+                   {"DeadPosition", {}},
+                   {"Threefold", {}},
+                   {"FiftyMoves", {}},
+                   {"Fivefold", {}},
+                   {"SeventyFiveMoves", {}}},
+      .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::chess::ending::Claim>(data);
     return slg_program::chess::ending::valid_claim(value);
   }};
@@ -213,7 +238,8 @@ const rt::meta::Type& type_claim() {
 }
 
 const rt::meta::Type& type_depth() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .name = "Depth", .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Int, .name = "Depth", .wanted = "1..=6", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::chess::search::Depth>(data);
     return slg_program::chess::search::valid_depth(value);
   }};
@@ -221,17 +247,18 @@ const rt::meta::Type& type_depth() {
 }
 
 const rt::meta::Type& type_text() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Text};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Text, .wanted = "Text"};
   return type;
 }
 
 const rt::meta::Type& type_option_text() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Option, .args = {&type_text}};
+  static const rt::meta::Type type{.kind = rt::meta::Kind::Option, .wanted = "Option[Text]", .args = {&type_text}};
   return type;
 }
 
 const rt::meta::Type& type_range_0_9() {
-  static const rt::meta::Type type{.kind = rt::meta::Kind::Int, .conforms = [](const rt::Data& data) {
+  static const rt::meta::Type type{
+      .kind = rt::meta::Kind::Int, .wanted = "0..=9", .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Int>(data);
     return (value >= 0_i && value <= 9_i);
   }};
@@ -240,7 +267,7 @@ const rt::meta::Type& type_range_0_9() {
 
 const rt::meta::Type& type_list_ply() {
   static const rt::meta::Type type{
-      .kind = rt::meta::Kind::List, .args = {&type_ply}, .conforms = [](const rt::Data& data) {
+      .kind = rt::meta::Kind::List, .wanted = "List[Ply]", .args = {&type_ply}, .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::List<slg_program::chess::game::Ply>>(data);
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }};
@@ -250,6 +277,7 @@ const rt::meta::Type& type_list_ply() {
 const rt::meta::Type& type_ply() {
   static const rt::meta::Type type{.kind = rt::meta::Kind::Record,
                                    .name = "Ply",
+                                   .wanted = "Ply",
                                    .fields = {{"before", &type_lawful}, {"move", &type_move}},
                                    .conforms = [](const rt::Data& data) {
     const auto value = rt::from<slg_program::chess::game::Ply>(data);
@@ -260,7 +288,11 @@ const rt::meta::Type& type_ply() {
 
 const rt::meta::Type& type_option_claim() {
   static const rt::meta::Type type{
-      .kind = rt::meta::Kind::Option, .args = {&type_claim}, .conforms = [](const rt::Data& data) {
+      .kind = rt::meta::Kind::Option,
+      .wanted =
+          "Option[Stalemate | DeadPosition | Threefold | FiftyMoves | Fivefold | SeventyFiveMoves where self in [Threefold, FiftyMoves]]",
+      .args = {&type_claim},
+      .conforms = [](const rt::Data& data) {
     const auto value = rt::from<rt::Option<slg_program::chess::ending::Claim>>(data);
     return (!value.has_value() || slg_program::chess::ending::valid_claim((*value)));
   }};
@@ -285,81 +317,91 @@ const rt::meta::App& app() {
 .params = {{"rules", {"chess.table.new", "chess.table.show", "chess.table.moves_of", "chess.table.play", "chess.table.answer", "chess.table.back", "chess.table.claim", "chess.table.score", "chess.table.count", "chess.table.best"}}},
 .rules = {
 // rule chess.game.set_up (chess/game.slg:32)
-{.qualified = "chess.game.set_up", .name = "set_up", .why = "a game may start anywhere the rules make sense", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"p", &type_lawful, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::chess::game::set_up(ctx, rt::from<slg_program::chess::position::Position>(args.at(0)));
+{.qualified = "chess.game.set_up", .name = "set_up", .why = "a game may start anywhere the rules make sense", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"p", &type_lawful, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::chess::game::set_up(ctx, rt::from<slg_program::chess::position::Position>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule chess.game.play (chess/game.slg:40)
-{.qualified = "chess.game.play", .name = "play", .why = "one move by the side to move; the other side is next", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"move", &type_move, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::chess::game::play(ctx, rt::from<slg_program::chess::moves::Move>(args.at(0)));
+{.qualified = "chess.game.play", .name = "play", .why = "one move by the side to move; the other side is next", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"move", &type_move, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::chess::game::play(ctx, rt::from<slg_program::chess::moves::Move>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule chess.game.take_back (chess/game.slg:48)
-{.qualified = "chess.game.take_back", .name = "take_back", .why = "the last move never happened; what it ended is open again, a claimed draw too", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "chess.game.take_back", .name = "take_back", .why = "the last move never happened; what it ended is open again, a claimed draw too", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 slg_program::chess::game::take_back(ctx);
 return rt::Data{rt::unit};
 }},
 // rule chess.game.claim_draw (chess/game.slg:57)
-{.qualified = "chess.game.claim_draw", .name = "claim_draw", .why = "9.2.1 and 9.3: a third repetition or fifty quiet moves end nothing by themselves, the player to move must say so: of the position on the board, or of the one a move would lead to, which then is not played", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"before", &type_option_move, true, to_data(rt::Option<slg_program::chess::moves::Move>{})}}, .result = &type_claim, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-return to_data(slg_program::chess::game::claim_draw(ctx, rt::from<rt::Option<slg_program::chess::moves::Move>>(args.at(0))));
+{.qualified = "chess.game.claim_draw", .name = "claim_draw", .why = "9.2.1 and 9.3: a third repetition or fifty quiet moves end nothing by themselves, the player to move must say so: of the position on the board, or of the one a move would lead to, which then is not played", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"before", &type_option_move, true}}, .result = &type_claim, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+const rt::Option<slg_program::chess::moves::Move> before = args.at(0) ? rt::from<rt::Option<slg_program::chess::moves::Move>>(args.at(0).value()) : [&]() -> rt::Option<slg_program::chess::moves::Move> { return {}; }();
+return to_data(slg_program::chess::game::claim_draw(ctx, before));
 }},
 // rule chess.opponent.answer (chess/opponent.slg:8)
-{.qualified = "chess.opponent.answer", .name = "answer", .why = "the machine's move, under the same rule as everybody's", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"depth", &type_depth, true, to_data(2_i)}}, .result = &type_move, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-return to_data(slg_program::chess::opponent::answer(ctx, rt::from<rt::Int>(args.at(0))));
+{.qualified = "chess.opponent.answer", .name = "answer", .why = "the machine's move, under the same rule as everybody's", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"depth", &type_depth, true}}, .result = &type_move, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+const rt::Int depth = args.at(0) ? rt::from<rt::Int>(args.at(0).value()) : [&]() -> rt::Int { return 2_i; }();
+return to_data(slg_program::chess::opponent::answer(ctx, depth));
 }},
 // rule chess.table.show_board (chess/table.slg:26)
-{.qualified = "chess.table.show_board", .name = "show_board", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "chess.table.show_board", .name = "show_board", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 slg_program::chess::table::show_board(ctx);
 return rt::Data{rt::unit};
 }},
 // rule chess.table.new (chess/table.slg:32)
-{.qualified = "chess.table.new", .name = "new", .why = "a new game, from the opening or from a position in Forsyth-Edwards Notation", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("new")}}}}, .params = {{"from", &type_text, true, to_data(slg_program::chess::fen::opening_text)}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::chess::table::new_(ctx, rt::from<rt::Text>(args.at(0)));
+{.qualified = "chess.table.new", .name = "new", .why = "a new game, from the opening or from a position in Forsyth-Edwards Notation", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("new")}}}}, .params = {{"from", &type_text, true}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+const rt::Text from = args.at(0) ? rt::from<rt::Text>(args.at(0).value()) : [&]() -> rt::Text { return slg_program::chess::fen::opening_text; }();
+slg_program::chess::table::new_(ctx, from);
 return rt::Data{rt::unit};
 }},
 // rule chess.table.show (chess/table.slg:41)
-{.qualified = "chess.table.show", .name = "show", .why = "the board, whose turn it is, and the position as text to take elsewhere", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("show")}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "chess.table.show", .name = "show", .why = "the board, whose turn it is, and the position as text to take elsewhere", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("show")}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 slg_program::chess::table::show_(ctx);
 return rt::Data{rt::unit};
 }},
 // rule chess.table.moves_of (chess/table.slg:49)
-{.qualified = "chess.table.moves_of", .name = "moves_of", .why = "how a game stands and what may be played, each move both ways it can be written; of the game here, or of any position", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("moves")}}}}, .params = {{"from", &type_option_text, true, to_data(rt::Option<rt::Text>{})}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::chess::table::moves_of(ctx, rt::from<rt::Option<rt::Text>>(args.at(0)));
+{.qualified = "chess.table.moves_of", .name = "moves_of", .why = "how a game stands and what may be played, each move both ways it can be written; of the game here, or of any position", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("moves")}}}}, .params = {{"from", &type_option_text, true}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+const rt::Option<rt::Text> from = args.at(0) ? rt::from<rt::Option<rt::Text>>(args.at(0).value()) : [&]() -> rt::Option<rt::Text> { return {}; }();
+slg_program::chess::table::moves_of(ctx, from);
 return rt::Data{rt::unit};
 }},
 // rule chess.table.play (chess/table.slg:64)
-{.qualified = "chess.table.play", .name = "play", .why = "a move by its squares, e2e4 and e7e8q, or as players write it, Nf3 and e8=Q", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("play")}}}}, .params = {{"move", &type_text, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::chess::table::play(ctx, rt::from<rt::Text>(args.at(0)));
+{.qualified = "chess.table.play", .name = "play", .why = "a move by its squares, e2e4 and e7e8q, or as players write it, Nf3 and e8=Q", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("play")}}}}, .params = {{"move", &type_text, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+slg_program::chess::table::play(ctx, rt::from<rt::Text>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
 // rule chess.table.answer (chess/table.slg:74)
-{.qualified = "chess.table.answer", .name = "answer", .why = "the machine moves for the side to move", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("answer")}}}}, .params = {{"depth", &type_depth, true, to_data(2_i)}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::chess::table::answer(ctx, rt::from<rt::Int>(args.at(0)));
+{.qualified = "chess.table.answer", .name = "answer", .why = "the machine moves for the side to move", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("answer")}}}}, .params = {{"depth", &type_depth, true}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+const rt::Int depth = args.at(0) ? rt::from<rt::Int>(args.at(0).value()) : [&]() -> rt::Int { return 2_i; }();
+slg_program::chess::table::answer(ctx, depth);
 return rt::Data{rt::unit};
 }},
 // rule chess.table.back (chess/table.slg:85)
-{.qualified = "chess.table.back", .name = "back", .why = "the last move is taken back", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("back")}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "chess.table.back", .name = "back", .why = "the last move is taken back", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("back")}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 slg_program::chess::table::back(ctx);
 return rt::Data{rt::unit};
 }},
 // rule chess.table.claim (chess/table.slg:94)
-{.qualified = "chess.table.claim", .name = "claim", .why = "the player to move claims a draw, for the board as it is or as a move would make it", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("claim")}}}}, .params = {{"before", &type_option_text, true, to_data(rt::Option<rt::Text>{})}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::chess::table::claim(ctx, rt::from<rt::Option<rt::Text>>(args.at(0)));
+{.qualified = "chess.table.claim", .name = "claim", .why = "the player to move claims a draw, for the board as it is or as a move would make it", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("claim")}}}}, .params = {{"before", &type_option_text, true}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+const rt::Option<rt::Text> before = args.at(0) ? rt::from<rt::Option<rt::Text>>(args.at(0).value()) : [&]() -> rt::Option<rt::Text> { return {}; }();
+slg_program::chess::table::claim(ctx, before);
 return rt::Data{rt::unit};
 }},
 // rule chess.table.score (chess/table.slg:103)
-{.qualified = "chess.table.score", .name = "score", .why = "the game so far as players write it down", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("score")}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const std::vector<rt::Data>& args) -> rt::Data {
+{.qualified = "chess.table.score", .name = "score", .why = "the game so far as players write it down", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("score")}}}}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 slg_program::chess::table::score(ctx);
 return rt::Data{rt::unit};
 }},
 // rule chess.table.count (chess/table.slg:114)
-{.qualified = "chess.table.count", .name = "count", .why = "how many ways there are to make so many moves: a number the world agrees on, so any backend can be asked for it", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("count")}}}}, .params = {{"depth", &type_range_0_9, false}, {"from", &type_text, true, to_data(slg_program::chess::fen::opening_text)}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::chess::table::count(ctx, rt::from<rt::Int>(args.at(0)), rt::from<rt::Text>(args.at(1)));
+{.qualified = "chess.table.count", .name = "count", .why = "how many ways there are to make so many moves: a number the world agrees on, so any backend can be asked for it", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("count")}}}}, .params = {{"depth", &type_range_0_9, false}, {"from", &type_text, true}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+const rt::Int depth = rt::from<rt::Int>(args.at(0).value());
+const rt::Text from = args.at(1) ? rt::from<rt::Text>(args.at(1).value()) : [&]() -> rt::Text { return slg_program::chess::fen::opening_text; }();
+slg_program::chess::table::count(ctx, depth, from);
 return rt::Data{rt::unit};
 }},
 // rule chess.table.best (chess/table.slg:122)
-{.qualified = "chess.table.best", .name = "best", .why = "what the machine would play, and what it thinks that is worth to the side to move", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("best")}}}}, .params = {{"depth", &type_depth, false}, {"from", &type_text, true, to_data(slg_program::chess::fen::opening_text)}}, .result = &type_unit, .call = [](program::Machine& ctx, const std::vector<rt::Data>& args) -> rt::Data {
-slg_program::chess::table::best(ctx, rt::from<rt::Int>(args.at(0)), rt::from<rt::Text>(args.at(1)));
+{.qualified = "chess.table.best", .name = "best", .why = "what the machine would play, and what it thinks that is worth to the side to move", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = false, .triggers = {{"cli", "cli", {{"command", NoteValue::of_text("best")}}}}, .params = {{"depth", &type_depth, false}, {"from", &type_text, true}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
+const rt::Int depth = rt::from<rt::Int>(args.at(0).value());
+const rt::Text from = args.at(1) ? rt::from<rt::Text>(args.at(1).value()) : [&]() -> rt::Text { return slg_program::chess::fen::opening_text; }();
+slg_program::chess::table::best(ctx, depth, from);
 return rt::Data{rt::unit};
 }},
 },

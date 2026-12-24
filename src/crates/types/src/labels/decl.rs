@@ -44,6 +44,9 @@ impl<'a, 'p> Walk<'a, 'p> {
         }
         let mut walk = Walk::new(pass, Some(DeclRef::Fn(f)));
         let defaults = walk.params(&d.params);
+        d.triggers.iter().for_each(|t| {
+            walk.all(t.exprs());
+        });
         walk.guards(&d.access);
         walk.contracts(&d.pre);
         let mut result = walk.body(&d.body);

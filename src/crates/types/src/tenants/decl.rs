@@ -7,27 +7,30 @@ use super::Pass;
 use super::body::Walk;
 use super::branch::{Log, Stand};
 use super::call::Known;
+use super::caller::all_theirs;
 use super::flow::{Flow, Val};
 use super::place::Sink;
-use super::term::Facts;
+use super::term::{Facts, Naming};
 use crate::ty::{Type, erase};
 use spec_lang_ir::entries::Named;
 use spec_lang_ir::visit::walk_expr;
 use spec_lang_ir::{
     Body, Contract, DeclInfo, DeclRef, EntryMove, Exhausted, Expr, ExprKind, FnDecl, Guard, Mode, NoteUse, Param,
-    Retry, RuleDecl, RuleKind, Ty,
+    Retry, RuleDecl, RuleKind, Trigger, Ty,
 };
 use spec_lang_syntax::Span;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 impl<'a, 'p> Walk<'a, 'p> {
     /// What is known of a call of `d` after one more reading. The last one says what is wrong, too.
     pub(super) fn read(pass: &'a mut Pass<'p>, d: DeclRef) -> Known {
         let Some((params, is_task)) = Self::parts(pass, d) else { return Known::default() };
         let env = params.iter().enumerate().map(|(i, x)| (x.name.as_str(), Val::param(i))).collect();
+        let naming = Naming { by_name: pass.by_name.clone(), theirs: all_theirs(pass, params) };
         let stand = Stand {
             env,
-            facts: Facts::default(),
+            facts: Facts::called(Rc::new(naming)),
             log: Log::default(),
             hang: Flow::default(),
             left: Flow::default(),
@@ -49,6 +52,7 @@ impl<'a, 'p> Walk<'a, 'p> {
             maps: BTreeSet::new(),
             is_unasked: true,
             asks: &[],
+            unused: BTreeSet::new(),
             known: Known::default(),
             offered: Vec::new(),
             said: Vec::new(),
@@ -96,6 +100,7 @@ impl<'a, 'p> Walk<'a, 'p> {
             // The check stage has held the body to these.
             uses: _,
             fails: _,
+            triggers,
             // How long it takes is not looked at.
             budget: _,
             // It is of a `fn` that reads no state: whether a result was kept says nothing of a row.
@@ -103,11 +108,18 @@ impl<'a, 'p> Walk<'a, 'p> {
         } = d;
         self.defaults(params);
         self.notes(info);
+        self.triggers(triggers);
         self.is_unasked = false;
         self.guards(access);
         self.contracts(pre, "whether the call is refused");
         self.olds(post);
         self.answer(info, params, result.as_ref(), body, post);
+    }
+
+    fn triggers(&mut self, all: &'p [Trigger]) {
+        for x in all.iter().flat_map(Trigger::exprs) {
+            self.kept(x, "what calls it");
+        }
     }
 
     fn rule(&mut self, r: DeclRef, d: &'p RuleDecl) {
@@ -138,9 +150,7 @@ impl<'a, 'p> Walk<'a, 'p> {
         } = d;
         self.defaults(params);
         self.notes(info);
-        for x in triggers.iter().flat_map(spec_lang_ir::Trigger::exprs) {
-            self.kept(x, "what calls it");
-        }
+        self.triggers(triggers);
         self.is_unasked = false;
         self.guards(access);
         if let Some(key) = idempotent {

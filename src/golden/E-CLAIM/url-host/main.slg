@@ -1,0 +1,3 @@
+// Which names outside of ASCII are names of hosts, tables of Unicode say. They are not here, so nobody guesses.
+const umlaut: Url = url"https://bücher.example/"; //~ E-CLAIM
+const as_ascii: Url = url"https://xn--bcher-kva.example/"; //~ E-CLAIM

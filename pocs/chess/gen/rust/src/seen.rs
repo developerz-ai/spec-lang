@@ -780,8 +780,8 @@ fn see_range_0_255(v: &Int, seen: &mut Seen<Typed>) {
 
 /// A value of `Step`, and what it holds.
 fn see_step(v: &crate::chess::board::Step, seen: &mut Seen<Typed>) {
-    see_range_minus2_2(&v.files, seen);
-    see_range_minus2_2(&v.ranks, seen);
+    see_range_minus2_2(&Int::from(v.files), seen);
+    see_range_minus2_2(&Int::from(v.ranks), seen);
 }
 
 /// A value of `List[Square]`, and what it holds.
@@ -799,10 +799,10 @@ fn see_officer(v: &crate::chess::board::Kind, seen: &mut Seen<Typed>) {
 
 /// A value of `Castle`, and what it holds.
 fn see_castle(v: &crate::chess::position::Castle, seen: &mut Seen<Typed>) {
-    see_square(&v.king, seen);
-    see_square(&v.king_to, seen);
-    see_square(&v.rook, seen);
-    see_square(&v.rook_to, seen);
+    see_square(&Int::from(v.king), seen);
+    see_square(&Int::from(v.king_to), seen);
+    see_square(&Int::from(v.rook), seen);
+    see_square(&Int::from(v.rook_to), seen);
     see_list_square(&v.empty, seen);
     see_list_square(&v.safe, seen);
 }
@@ -819,8 +819,8 @@ fn see_position(v: &crate::chess::position::Position, seen: &mut Seen<Typed>) {
 /// A value of `Move`, and what it holds.
 fn see_move(v: &crate::chess::moves::Move, seen: &mut Seen<Typed>) {
     seen.of.r#move.push(v.to_owned());
-    see_square(&v.from, seen);
-    see_square(&v.to, seen);
+    see_square(&Int::from(v.from), seen);
+    see_square(&Int::from(v.to), seen);
     see_option_officer(&v.promotion, seen);
 }
 

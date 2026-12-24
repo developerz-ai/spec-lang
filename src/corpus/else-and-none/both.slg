@@ -1,0 +1,78 @@
+// else-and-none pins: what `x else v` does with a `none`. An item of a collection is a value as it stands there, a `none`
+// too, so `else` behind `m[k]`, `xs.first` and `xs.min()` is for the item that is not there. Any other `none` is no
+// value, so `else` gives one for it, and for a failure of the same expression.
+
+type Pair(first: Option[Int], last: Option[Int] = none);
+
+const NONE_FIRST: List[Option[Int]] = [none, Some(1)];
+
+@fails(Big)
+fn small(n: Int) -> Option[Int] = {
+  if n > 9 { fail Big; }
+  return if n > 0 then Some(n) else none;
+}
+
+fn first_or[T](xs: List[T], other: T) -> T = xs.first else other;
+
+fn either[T](x: Option[T], other: T) -> T = x else other;
+
+test an_item_is_what_it_is = {
+  assert (NONE_FIRST[0] else Some(5)) == none and (NONE_FIRST[9] else Some(5)) == Some(5);
+  assert (NONE_FIRST.first else Some(5)) == none;
+  assert (NONE_FIRST.reversed().last else Some(5)) == none;
+  assert (NONE_FIRST.max() else Some(5)) == none and (NONE_FIRST.min() else Some(5)) == Some(1);
+  assert (NONE_FIRST.max(it.is(none)) else Some(5)) == none;
+  assert (NONE_FIRST.drop(2).first else Some(5)) == Some(5);
+  assert (NONE_FIRST.drop(2).min() else Some(5)) == Some(5);
+}
+
+test the_same_through_a_type_parameter = {
+  assert first_or(NONE_FIRST, other: Some(5)) == none;
+  assert first_or[Option[Int]]([], other: Some(5)) == Some(5);
+  assert either(Some(none), other: Some(5)) == none;
+}
+
+// A field is no item, whatever it is called.
+test a_field_that_is_not_there = {
+  let p = Pair(none, last: Some(2));
+  assert (p.first else 7) == 7 and (p.last else 7) == 2;
+  assert (p.first else p.last) == Some(2) and (p.last else p.first) == Some(2);
+}
+
+// One value for both: nobody has to ask which of the two it was.
+test a_failure_and_a_none = {
+  assert (small(4) else 7) == 4 and (small(0) else 7) == 7 and (small(10) else 7) == 7;
+  assert (Map(4 -> "four").get([1, 4][1]) else "?") == "four";
+  assert (Map(4 -> "four").get([1, 4][0]) else "?") == "?";
+  assert (Map(4 -> "four").get([1, 4][2]) else "?") == "?";
+}
+
+// A `none` for every failure: a `none` that is there already is the same one.
+fn in_a_row(rows: Map[Int, Map[Text, Int]], at: Int, k: Text) -> Option[Int] =
+  rows[at].get(k) else none;
+
+test none_for_whatever_is_missing = {
+  let rows = Map(1 -> Map("a" -> 5));
+  assert in_a_row(rows, at: 1, k: "a") == Some(5);
+  assert in_a_row(rows, at: 1, k: "b") == none and in_a_row(rows, at: 2, k: "a") == none;
+  assert (rows[2].get("a") else none) != Some(5);
+}
+
+test an_item_that_is_none_and_then_an_other = {
+  assert ((NONE_FIRST.first else Some(5)) else 7) == 7;
+  assert ((NONE_FIRST[9] else Some(5)) else 7) == 5;
+}
+
+/// Nothing says what the items are, and nothing needs to know.
+test an_item_of_nothing = {
+  assert ([].min() else none) == none and ([].first else none) == none;
+}
+
+/// Both sides are of one type, however they are written: a list in a tuple, and nothing in one.
+fn told(n: Int, ys: List[List[Text]]) -> Bool = (n, []) in ([1, 2].zip(ys) else [(3, []), (4, [])]);
+
+test two_lists_of_tuples = {
+  assert told(3, ys: []) and not told(1, ys: []);
+  assert told(2, ys: [["a"], []]) and not told(3, ys: [["a"], []]);
+  assert (4, []) in ([1, 2].zip([["a"], [], []]) else [(3, []), (4, [])]);
+}

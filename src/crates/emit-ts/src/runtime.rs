@@ -5,7 +5,7 @@ use spec_lang_emit::Project;
 use std::collections::BTreeSet;
 
 /// The names files use the runtime's values and types under.
-const NAME: &str = "rt.";
+const NAME: &str = "rt";
 const DIR: &str = "src/runtime";
 /// Exports every other file.
 const INDEX: &str = include_str!("../runtime/src/runtime/index.ts");
@@ -13,6 +13,7 @@ const INDEX: &str = include_str!("../runtime/src/runtime/index.ts");
 const FILES: &[(&str, &str)] = &[
     ("ahead.ts", include_str!("../runtime/src/runtime/ahead.ts")),
     ("array.ts", include_str!("../runtime/src/runtime/array.ts")),
+    ("atomic.ts", include_str!("../runtime/src/runtime/atomic.ts")),
     ("attempt.ts", include_str!("../runtime/src/runtime/attempt.ts")),
     ("bounds.ts", include_str!("../runtime/src/runtime/bounds.ts")),
     ("bytes.ts", include_str!("../runtime/src/runtime/bytes.ts")),
@@ -82,10 +83,11 @@ fn exports(text: &'static str) -> impl Iterator<Item = &'static str> {
     text.lines().filter_map(declared)
 }
 
-/// Every name read from the runtime in a file: `add` of `rt.add(a, b)`.
+/// Every name read from the runtime in a file: `add` of `rt.add(a, b)`, also where the layout ends a line behind `rt`.
 fn names(text: &str) -> impl Iterator<Item = &str> {
     let own = |(at, _): &(usize, &str)| !text[..*at].ends_with(is_part);
-    text.match_indices(NAME).filter(own).map(|(at, _)| word(&text[at + NAME.len()..]))
+    let read = |(at, _): (usize, &str)| text[at + NAME.len()..].trim_start().strip_prefix('.').map(word);
+    text.match_indices(NAME).filter(own).filter_map(read)
 }
 
 fn word(text: &str) -> &str {
@@ -113,6 +115,7 @@ mod tests {
     fn a_project_has_the_files_its_names_reach() {
         assert_eq!(files_for("start.add(1n); xrt.float"), Vec::<&str>::new());
         assert_eq!(files_for("rt.stop(\"E-CLAIM\", \"\")"), ["failure.ts"]);
+        assert_eq!(files_for("rt\n    .stop(\"E-CLAIM\", \"\")\n    .x"), ["failure.ts"]);
         let base = ["collections.ts", "failure.ts", "int.ts", "text.ts", "types.ts", "values.ts"];
         assert_eq!(files_for("rt.add(1n, 2n) + rt.none"), base);
         let float = files_for("rt.float");

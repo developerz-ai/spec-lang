@@ -2,7 +2,6 @@
 //! A form leaves the list with the code that prints it.
 
 use spec_lang_diag::Diag;
-use spec_lang_ir::RuleKind;
 use spec_lang_lir::node::ExprKind;
 use spec_lang_lir::pending::*;
 use spec_lang_lir::{CheckWhat, DTy, Given, Info, Lir, TypeDef};
@@ -13,11 +12,9 @@ pub const PENDING: &[Form] = &[
     conversions,
     data,
     data_field,
-    devices,
     draws,
     given_calls_of_rules,
     large_arrays,
-    limits,
     note_values,
     notes,
     odd_operations,
@@ -25,14 +22,6 @@ pub const PENDING: &[Form] = &[
     places,
     replicated,
 ];
-
-/// A budget that the pass over a run does not watch: `@within` of what is no task, `@alloc`.
-fn limits(lir: &Lir) -> Vec<Diag> {
-    let fns = lir.fns.iter().map(|f| (&f.info, &f.budget, false));
-    let rules = lir.rules.iter().map(|r| (&r.info, &r.budget, r.kind == RuleKind::Task));
-    let unwatched = fns.chain(rules).filter(|(_, b, task)| b.no_alloc || b.within.is_some() && !task);
-    unwatched.map(|(i, ..)| said(i, "a budget")).collect()
-}
 
 fn said(i: &Info, what: &str) -> Diag {
     Diag::unsupported(i.span, format!("this printer does not print {what}")).with_decl(i.qualified.clone())
@@ -61,7 +50,7 @@ fn odd_operations(lir: &Lir) -> Vec<Diag> {
     used
 }
 
-/// A property, a law or a start world that draws bytes, a pattern, data or a function.
+/// A property, a law or a start world that draws a pattern, data or a function.
 fn draws(lir: &Lir) -> Vec<Diag> {
     let mut drawn: Vec<(&Info, &DTy)> = Vec::new();
     let properties = lir.checks.iter().filter_map(|c| if let CheckWhat::Property(t) = c.what { Some(t) } else { None });
@@ -85,7 +74,7 @@ fn draws(lir: &Lir) -> Vec<Diag> {
 fn undrawn(lir: &Lir, d: &DTy, seen: &mut BTreeSet<usize>) -> bool {
     match d {
         DTy::Regex => lir.patterns.is_empty(),
-        DTy::Bytes | DTy::Data | DTy::Func(..) => true,
+        DTy::Data | DTy::Func(..) => true,
         DTy::Named(t) if seen.insert(t.index()) => match &lir.ty(*t).def {
             TypeDef::Alias { of } => undrawn(lir, of, seen),
             TypeDef::Record { fields } => fields.iter().any(|f| undrawn(lir, &f.check, seen)),

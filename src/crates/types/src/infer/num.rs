@@ -48,10 +48,11 @@ impl<'p> Body<'_, 'p> {
     /// `-x`, `+x`.
     #[inline(never)]
     pub(super) fn signed(&mut self, op: UnOp, x: &'p Expr) -> Type {
+        let before = self.it.written.len();
         let t = self.number(x, Why::Operand(BinOp::Sub));
-        // `-128i8`: the number is the one with its sign.
+        // `-128i8`: the number is the one with its sign. A length of time is none that is written down.
         if let (UnOp::Neg, ExprKind::Int(_) | ExprKind::Num(_)) = (op, &x.kind)
-            && let Some(last) = self.it.written.last_mut()
+            && let Some(last) = self.it.written.get_mut(before..).and_then(<[Written]>::last_mut)
         {
             last.value = last.value.and_then(|x| Ratio::ZERO.sub(x).ok());
         }
@@ -473,7 +474,7 @@ impl Written<'_> {
     /// What is wrong when a value of its type cannot be this number: no digit is dropped unasked.
     pub(super) fn mistake(&self, p: &spec_lang_ir::Program) -> Option<Diag> {
         let src = p.snippet(self.span);
-        let beyond = |what| Some(Diag::unsupported(self.span, format!("the number `{src}`: {what}")));
+        let beyond = |what| Some(Diag::error("E-CLAIM", self.span, format!("the number `{src}` is {what}")));
         let value = match (&self.ty, self.value) {
             (Type::Float(_), _) => return if self.float { None } else { beyond("past the greatest Float") },
             (Type::Error, _) => return None,

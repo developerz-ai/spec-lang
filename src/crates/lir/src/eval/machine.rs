@@ -1,7 +1,7 @@
 //! One evaluator over one world: calls, atomic rules, effects.
 
 use super::asked::Notes;
-use super::conform::Found;
+use super::conform::{Found, Parts};
 use super::heard::{Callee, Heard};
 use super::kernel::Around;
 use super::value::{Failure, Value, World};
@@ -11,7 +11,7 @@ use crate::ty::{ClaimId, LTy};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::{ConstId, FnId, HandlerId, PretendId, RuleId, StateId};
 use spec_lang_syntax::Span;
-use spec_lang_world::{Memo, Record, Walk, stack};
+use spec_lang_world::{Memo, Record, Walk, room, stack};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -34,25 +34,27 @@ pub enum Halt<'l> {
     /// A `?hole` (`F-BLOCKED`) or a foreign body (`B-FOREIGN`).
     Blocked(Box<Diag>),
     /// Of the body of a task: this pass over it ends here. Never handled inside of it.
-    Pass(PassEnd),
+    Pass(PassEnd<'l>),
     /// What a law asks of the time after a trace is neither shown nor ruled out. Only the judge of the law handles it.
     Open,
 }
 
 /// Why a pass over a task ended before its body did.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PassEnd {
+#[derive(Clone, Debug)]
+pub enum PassEnd<'l> {
     /// The next step is not for this pass, or the process stopped: the run goes on from its journal.
     Paused,
+    /// Nothing is left to do before one of these runs has ended, or before `until`.
+    Held { on: Vec<Value<'l>>, until: Option<i128> },
     /// `@within(d, over: stop)`: the attempt ends well.
     Enough,
     /// `@within(d, over: refuse)`: the attempt fails.
     Overrun,
 }
 
-impl PassEnd {
+impl PassEnd<'_> {
     /// It reached somebody who runs no task.
-    pub(super) fn outside(self) -> Diag {
+    pub(super) fn outside(&self) -> Diag {
         Diag::new(Severity::Error, "E-RUNTIME", "a step of a task outside of a run")
     }
 }
@@ -184,6 +186,7 @@ pub struct Machine<'l> {
     pub(super) stopped: usize,
     /// The values that were held to their types already (`conform.rs`).
     pub(super) found: Found<'l>,
+    pub(super) parts: Parts<'l>,
     /// The results that a `fn` with `@memo` keeps; a fork has none.
     memos: BTreeMap<FnId, Memo<Vec<Value<'l>>, Value<'l>>>,
     /// Reads that take the value out of the local: how the test of [`crate::facts::LastReads`] sees one that is wrong.
@@ -211,6 +214,7 @@ impl<'l> Machine<'l> {
             past: None,
             stopped: 0,
             found: Found::default(),
+            parts: Parts::default(),
             memos: BTreeMap::new(),
             #[cfg(test)]
             last: None,
@@ -279,6 +283,7 @@ impl<'l> Machine<'l> {
             past: None,
             stopped: 0,
             found: Found::default(),
+            parts: Parts::default(),
             memos: BTreeMap::new(),
             #[cfg(test)]
             last: self.last.clone(),
@@ -344,6 +349,14 @@ impl<'l> Machine<'l> {
         Ok(())
     }
 
+    /// The steps of making a value that is whole texts and collections put together: by their size.
+    pub(crate) fn pay(&mut self, made: &Value<'l>, span: Span) -> Halted<'l, ()> {
+        let is_text = matches!(made, Value::Text(_) | Value::Bytes(_));
+        let steps = room::cost(made.size_of_copy(), is_text).map_err(|why| runtime(span, why))?;
+        self.steps_left = self.steps_left.saturating_sub(steps);
+        if steps > 0 { self.tick(span) } else { Ok(()) }
+    }
+
     /// Run `f` one evaluation deeper; past what the thread's stack holds it
     /// is `E-RUNTIME`.
     pub(crate) fn nest<T>(&mut self, span: Option<Span>, f: impl FnOnce(&mut Self) -> Halted<'l, T>) -> Halted<'l, T> {
@@ -361,7 +374,7 @@ impl<'l> Machine<'l> {
         self.world.get(s.index()).cloned().ok_or_else(|| runtime(span, "a state read before the world exists"))
     }
 
-    pub(crate) fn constant(&mut self, c: ConstId) -> Halted<'l, Value<'l>> {
+    pub fn constant(&mut self, c: ConstId) -> Halted<'l, Value<'l>> {
         if let Some(v) = &self.consts[c.index()] {
             return Ok(v.clone());
         }

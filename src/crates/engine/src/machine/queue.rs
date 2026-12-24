@@ -50,7 +50,9 @@ impl Interp<'_> {
 
     /// How many things may run now.
     pub fn waiting(&self) -> usize {
-        self.ready().len()
+        let flight = &self.world.flight;
+        // Asked after every ring of a timer, and mostly there is nothing at all.
+        if flight.queue.is_empty() && flight.runs.is_empty() { 0 } else { self.ready().len() }
     }
 
     /// How much has begun and not ended: every delivery that waits, and every run.

@@ -15,15 +15,18 @@ pub type Under = Int;
 /// Record `sheet.number.Number`, `sheet/number.slg:11`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Number {
-    pub top: Int,
-    pub under: Int,
+    pub top: i64,
+    pub under: i64,
 }
 
 impl Show for Number {
     fn show(&self) -> String {
         rt::show::record(
             "Number",
-            &[("top", self.top.show()), ("under", self.under.show())],
+            &[
+                ("top", Int::from(self.top).show()),
+                ("under", Int::from(self.under).show()),
+            ],
         )
     }
 }
@@ -34,7 +37,10 @@ impl Number {
         rt::claim(crate::conform::top(&top)?, "field `top`")?;
         let under = under.unwrap_or(1);
         rt::claim(crate::conform::under(&under)?, "field `under`")?;
-        Ok(Number { top, under })
+        Ok(Number {
+            top: rt::word::fit::<i64>(top)?,
+            under: rt::word::fit::<i64>(under)?,
+        })
     }
 }
 
@@ -55,15 +61,18 @@ pub type Divisor = Number;
 /// Record `sheet.number.Literal`, `sheet/number.slg:19`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Literal {
-    pub digits: Int,
-    pub places: Int,
+    pub digits: i64,
+    pub places: i64,
 }
 
 impl Show for Literal {
     fn show(&self) -> String {
         rt::show::record(
             "Literal",
-            &[("digits", self.digits.show()), ("places", self.places.show())],
+            &[
+                ("digits", Int::from(self.digits).show()),
+                ("places", Int::from(self.places).show()),
+            ],
         )
     }
 }
@@ -77,7 +86,10 @@ impl Literal {
         )?;
         let places = places.unwrap_or_default();
         rt::claim(crate::conform::range_0_18(&places)?, "field `places`")?;
-        Ok(Literal { digits, places })
+        Ok(Literal {
+            digits: rt::word::fit::<i64>(digits)?,
+            places: rt::word::fit::<i64>(places)?,
+        })
     }
 }
 
@@ -188,15 +200,19 @@ pub fn ratio(top: Int, under: Int) -> R<Opt<Number>> {
 
 /// Fn `sheet.number.add`, `sheet/number.slg:90`.
 pub fn add(a: &Number, b: &Number) -> R<Opt<Number>> {
-    ratio((a.top * b.under) + (b.top * a.under), a.under * b.under)
+    ratio(
+        (Int::from(a.top) * Int::from(b.under))
+            + (Int::from(b.top) * Int::from(a.under)),
+        Int::from(a.under) * Int::from(b.under),
+    )
 }
 
 /// Fn `sheet.number.opposite`, `sheet/number.slg:94`.
 pub fn opposite(a: &Number) -> R<Number> {
     let mut tmp1 = a.to_owned();
-    let tmp2 = -a.top;
+    let tmp2 = -Int::from(a.top);
     rt::claim(crate::conform::top(&tmp2)?, "field `top`")?;
-    tmp1.top = tmp2;
+    tmp1.top = rt::word::fit::<i64>(tmp2)?;
     Ok(tmp1)
 }
 
@@ -207,7 +223,7 @@ pub fn subtract(a: &Number, b: &Number) -> R<Opt<Number>> {
 
 /// Fn `sheet.number.multiply`, `sheet/number.slg:99`.
 pub fn multiply(a: &Number, b: &Number) -> R<Opt<Number>> {
-    ratio(a.top * b.top, a.under * b.under)
+    ratio(Int::from(a.top) * Int::from(b.top), Int::from(a.under) * Int::from(b.under))
 }
 
 /// Fn `sheet.number.divide`, `sheet/number.slg:103`.
@@ -215,9 +231,15 @@ pub fn divide(a: &Number, b: &Number) -> R<Opt<Number>> {
     rt::claim(crate::conform::divisor(b)?, "argument `b` of sheet.number.divide")?;
     Ok(
         if b.top < 0 {
-            ratio((-a.top) * b.under, a.under * (-b.top))?
+            ratio(
+                (-Int::from(a.top)) * Int::from(b.under),
+                Int::from(a.under) * (-Int::from(b.top)),
+            )?
         } else {
-            ratio(a.top * b.under, a.under * b.top)?
+            ratio(
+                Int::from(a.top) * Int::from(b.under),
+                Int::from(a.under) * Int::from(b.top),
+            )?
         },
     )
 }
@@ -229,14 +251,14 @@ pub fn percent(a: &Number) -> R<Opt<Number>> {
 
 /// Fn `sheet.number.less`, `sheet/number.slg:111`.
 pub fn less(a: &Number, b: &Number) -> R<bool> {
-    Ok((a.top * b.under) < (b.top * a.under))
+    Ok((Int::from(a.top) * Int::from(b.under)) < (Int::from(b.top) * Int::from(a.under)))
 }
 
 /// a power by multiplying: past 0, 1 and -1 every step at least doubles a side, so it soon does not fit
 ///
 /// Fn `sheet.number.raise`, `sheet/number.slg:113`.
 pub fn raise(a: &Number, times: Int) -> R<Opt<Number>> {
-    if rt::int::abs(a.top)? <= 1 && a.under == 1 {
+    if rt::int::abs(Int::from(a.top))? <= 1 && a.under == 1 {
         return Ok(
             Opt::Some(
                 if times == 0
@@ -276,7 +298,10 @@ pub fn round(a: &Number, places: Int) -> R<Opt<Number>> {
     let up: Int = rt::int::pow(10, places.max(0))?;
     let down: Int = rt::int::pow(10, rt::int::neg(places)?.max(0))?;
     let whole: Int = rt::int::mul(
-        rounded(rt::int::mul(rt::int::abs(a.top)?, up)?, rt::int::mul(a.under, down)?)?,
+        rounded(
+            rt::int::mul(rt::int::abs(Int::from(a.top))?, up)?,
+            rt::int::mul(Int::from(a.under), down)?,
+        )?,
         down,
     )?;
     ratio(if a.top < 0 { rt::int::neg(whole)? } else { whole }, up)
@@ -306,13 +331,18 @@ pub fn written(digits: Int, places: Int) -> R<String> {
 
 /// Fn `sheet.number.spelled`, `sheet/number.slg:169`.
 pub fn spelled(a: &Literal) -> R<String> {
-    written(a.digits, a.places)
+    written(Int::from(a.digits), Int::from(a.places))
 }
 
 /// Fn `sheet.number.worth`, `sheet/number.slg:172`.
 pub fn worth(a: &Literal) -> R<Number> {
     Ok(
-        match rt::handled(rt::catch(|| ratio(a.digits, rt::int::pow(10, a.places)?)))? {
+        match rt::handled(
+            rt::catch(|| ratio(
+                Int::from(a.digits),
+                rt::int::pow(10, Int::from(a.places))?,
+            )),
+        )? {
             Some(Opt::Some(x)) => x,
             _ => zero()?.to_owned(),
         },
@@ -324,11 +354,11 @@ pub fn worth(a: &Literal) -> R<Number> {
 /// Fn `sheet.number.text`, `sheet/number.slg:174`.
 pub fn text(a: &Number) -> R<String> {
     if a.under == 1 {
-        return Ok(a.top.show());
+        return Ok(Int::from(a.top).show());
     }
     let mut digits: Int = rounded(
-        rt::int::abs(a.top)? * rt::int::pow(10, DECIMALS_SHOWN)?,
-        a.under,
+        rt::int::abs(Int::from(a.top))? * rt::int::pow(10, DECIMALS_SHOWN)?,
+        Int::from(a.under),
     )?;
     let mut places: Int = DECIMALS_SHOWN;
     while places > 0 && rt::int::modulo(digits, 10)? == 0 {
@@ -345,11 +375,11 @@ pub fn text(a: &Number) -> R<String> {
 pub fn unsigned(typed: &str) -> R<Opt<Literal>> {
     let result: Opt<Literal> = 'b1: {
         let parts: Vec<String> = rt::text::split(typed, ".")?;
-        let codes: Vec<Int> = rt::text::bytes(&parts.join(""));
+        let codes: Vec<u8> = rt::bytes::words(&rt::bytes::of_text(&parts.join("")));
         if rt::int::count(parts.len()) > 2 || rt::int::count(codes.len()) == 0
             || (!rt::list::all(
                 &codes,
-                |&it: &Int| -> R<bool> { Ok((48..=57).contains(&it)) },
+                |&it: &u8| -> R<bool> { Ok((48_u8..=57_u8).contains(&it)) },
             )?)
         {
             break 'b1 Opt::None;
@@ -359,11 +389,12 @@ pub fn unsigned(typed: &str) -> R<Opt<Literal>> {
         } else {
             0
         };
-        let zeros: Int = match rt::handled(
-            rt::list::position(&codes, |&it: &Int| -> R<bool> { Ok(it != 48) }),
+        let zeros: Int = match rt::list::position(
+            &codes,
+            |&it: &u8| -> R<bool> { Ok(it != 48_u8) },
         )? {
-            Some(Opt::Some(x)) => x,
-            _ => rt::int::count(codes.len()),
+            Opt::Some(x) => x,
+            Opt::None => rt::int::count(codes.len()),
         };
         if (rt::int::count(codes.len()) - zeros) > 18 || places > 18 {
             break 'b1 Opt::None;
@@ -373,8 +404,11 @@ pub fn unsigned(typed: &str) -> R<Opt<Literal>> {
                 rt::list::fold(
                     &codes,
                     0,
-                    |sum: Int, &code: &Int| -> R<Int> {
-                        rt::int::sub(rt::int::add(rt::int::mul(sum, 10)?, code)?, 48)
+                    |sum: Int, &code: &u8| -> R<Int> {
+                        rt::int::sub(
+                            rt::int::add(rt::int::mul(sum, 10)?, Int::from(code))?,
+                            48,
+                        )
                     },
                 )?,
                 Some(places),
@@ -408,14 +442,14 @@ pub fn read(typed: &str) -> R<Opt<Literal>> {
             Opt::None => Opt::None,
             Opt::Some(it_is) => {
                 let digits: Int = if bare.starts_with("-") {
-                    -it_is.digits
+                    -Int::from(it_is.digits)
                 } else {
-                    it_is.digits
+                    Int::from(it_is.digits)
                 };
                 let places: Int = if hundredths {
-                    it_is.places + 2
+                    Int::from(it_is.places) + 2
                 } else {
-                    it_is.places
+                    Int::from(it_is.places)
                 };
                 if places > 18 {
                     Opt::None

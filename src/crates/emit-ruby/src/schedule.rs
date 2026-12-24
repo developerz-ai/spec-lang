@@ -8,7 +8,7 @@ use crate::names;
 use spec_lang_emit::Text;
 use spec_lang_ir::{EngineOp, FnId, Over, RuleId, RuleKind, StateId};
 use spec_lang_lir::node::{Expr, ExprKind};
-use spec_lang_lir::program::{Fall, Kernel, TaskRuns};
+use spec_lang_lir::program::{Fall, Kernel, OpKind, TaskRuns};
 use spec_lang_lir::{GuardKind, Param};
 use spec_lang_syntax::Span;
 
@@ -82,12 +82,13 @@ fn runs(g: &Gen<'_>, t: &TaskRuns) -> R<String> {
     } else {
         "nil".into()
     };
+    let func = |f: FnId| code::string(&g.lir.func(f).info.qualified);
     let args = [
         ("task", rule(t.task)),
         ("runs", format!(":{}", g.names.world[t.runs.index()])),
         ("start", rule(t.start)),
         ("began", rule(t.began)),
-        ("noted", code::string(&g.lir.func(t.noted).info.qualified)),
+        ("noted", func(t.noted)),
         ("note", rule(t.note)),
         ("wake", rule(t.wake)),
         ("well", rule(t.well)),
@@ -95,7 +96,17 @@ fn runs(g: &Gen<'_>, t: &TaskRuns) -> R<String> {
         ("within", within),
         ("access", access),
     ];
-    Ok(code::call("Spec::Schedule::Runs.new", &args.map(|(name, value)| format!("{name}: {value}"))).s)
+    let some = [
+        ("facts", t.facts.map(func)),
+        ("waits", t.called.map(|c| func(c.waits))),
+        ("ended", t.called.map(|c| rule(c.ended))),
+        ("hold", t.hold.map(rule)),
+        ("said", t.asks.map(|a| func(a.said))),
+        ("sleep", t.asks.and_then(|a| a.sleep).map(rule)),
+    ];
+    let args = args.into_iter().chain(some.into_iter().filter_map(|(name, value)| Some((name, value?))));
+    let args: Vec<String> = args.map(|(name, value)| format!("{name}: {value}")).collect();
+    Ok(code::call("Spec::Schedule::Runs.new", &args).s)
 }
 
 impl Fx<'_> {
@@ -114,11 +125,20 @@ impl Fx<'_> {
         Ok(code::call(how, &all))
     }
 
-    /// `Step`, `Look`, `All` and `Race`.
+    /// `Step`, `Await`, `Look`, `All` and `Race`.
     pub(crate) fn task_node(&mut self, e: &Expr) -> R<Text> {
         let (head, site, branches, timeout) = match &e.kind {
-            ExprKind::Step { site, call } => return self.noted("Spec.step", *site, call),
-            ExprKind::Look { site, value } => return self.noted("Spec.look", *site, value),
+            ExprKind::Step { site, call } => {
+                let is_asked = matches!(&call.kind, ExprKind::Effect { handler, op, .. }
+                    if self.g.lir.handler(*handler).ops.get(*op as usize).is_some_and(|o| o.kind == OpKind::Task));
+                let head = if is_asked { "ask" } else { "step" };
+                return self.noted(&format!("Spec.{head}({site})"), call);
+            }
+            ExprKind::Await { site, task, start } => {
+                let task = code::string(&self.g.lir.rule(*task).info.qualified);
+                return self.noted(&format!("Spec.await({site}, {task})"), start);
+            }
+            ExprKind::Look { site, value } => return self.noted(&format!("Spec.look({site})"), value),
             ExprKind::All { site, branches } => ("Spec.all", site, branches, None),
             ExprKind::Race { site, branches, timeout } => ("Spec.race", site, branches, timeout.as_deref()),
             _ => return Err(self.g.unsupported(e.span, spec_lang_lir::pending::name(&e.kind))),
@@ -134,9 +154,9 @@ impl Fx<'_> {
         Ok(code::call(head, &args))
     }
 
-    fn noted(&mut self, head: &str, site: u32, of: &Expr) -> R<Text> {
+    fn noted(&mut self, head: &str, of: &Expr) -> R<Text> {
         let lines = self.in_block(|fx| fx.value_lines(of))?;
-        Ok(code::block(&format!("{head}({site})"), &[], &lines))
+        Ok(code::block(head, &[], &lines))
     }
 
     /// An operation of core.
@@ -153,12 +173,12 @@ impl Fx<'_> {
             EngineOp::NetDuplicate => "Spec.machine.duplicate",
             EngineOp::NetDrop => "Spec.machine.drop",
             EngineOp::Crash => "Spec.machine.crash",
+            EngineOp::RunAttempt => "Spec.run.attempt",
+            EngineOp::RunDue => "Spec.run.due",
+            EngineOp::RunKey => "Spec.run.key",
             // `expand` makes ordinary code of the first two; the others tell a test what the kernel did.
             EngineOp::ClockNow
             | EngineOp::TasksDead
-            | EngineOp::RunAttempt
-            | EngineOp::RunDue
-            | EngineOp::RunKey
             | EngineOp::RunConcurrency
             | EngineOp::RunRate
             | EngineOp::HandlerCalls

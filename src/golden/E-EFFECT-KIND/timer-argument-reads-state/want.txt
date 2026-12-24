@@ -1,0 +1,22 @@
+parse   ok       1 file
+check   error    3 errors
+  error[E-EFFECT-KIND]: a timer reads no state, and `main.hours` is one
+    --> <dir>/main.slg:12:11-12:16  in main.direct
+     |
+  12 | @on(every(hours * STEP)) //~ E-EFFECT-KIND
+     |           ^^^^^
+     = a ring that is set stays where it is, whatever changes: let it ring as often as it ever may, `@on(every(1h))`, and let its rule ask the state whether it is time
+  error[E-EFFECT-KIND]: a timer reads no state, and `step` does
+    --> <dir>/main.slg:16:11-16:17  in main.through_a_fn
+     |
+  16 | @on(every(step())) //~ E-EFFECT-KIND
+     |           ^^^^^^
+     = `step` reads `main.hours`
+     = a ring that is set stays where it is, whatever changes: let it ring as often as it ever may, `@on(every(1h))`, and let its rule ask the state whether it is time
+  error[E-EFFECT-KIND]: a timer reads no world effect, and `now` does
+    --> <dir>/main.slg:20:11-20:16  in main.by_the_clock
+     |
+  20 | @on(every(now() + STEP)) //~ E-EFFECT-KIND
+     |           ^^^^^
+     = `now` reads `clock.read`
+     = a ring that is set stays where it is, whatever changes: let it ring as often as it ever may, `@on(every(1h))`, and let its rule ask the state whether it is time

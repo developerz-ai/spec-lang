@@ -1,9 +1,9 @@
 //! `src/program/waits.cpp`: what the runtime asks of a program in which something waits (`rt::Waiting`, `rt::Tasks`).
 //! The states, functions and rules are printed as any others, in the module `kernel`; here each is given its part.
 
-use crate::decls::{Unit, banner, guards, params};
+use crate::decls::{Unit, banner, guards, includes, params};
 use crate::emit::{Caller, Code, Fx, Gen, machine_param, no_span, value};
-use crate::names::{different, path, string_literal};
+use crate::names::{different, string_literal};
 use crate::reach::Reach;
 use spec_lang_ir::{EngineOp, FnId, HandlerId, Over, RuleId, RuleKind, TypeId};
 use spec_lang_lir::facts::Effects;
@@ -37,7 +37,7 @@ const ASKED: &[(&str, &str, &str)] = &[
 ];
 
 /// The members of `Machine` that this file defines, as `machine.hpp` declares them.
-pub fn members(k: &Kernel) -> String {
+pub fn members(lir: &Lir, k: &Kernel) -> String {
     let mut out = String::from(
         "\n// The world where a trace starts: whatever is in it began now.\nvoid stand(World start);\n\n// What the runtime asks of a program in which something waits.\n",
     );
@@ -47,7 +47,25 @@ pub fn members(k: &Kernel) -> String {
     if !k.runs.is_empty() {
         out.push_str("const rt::Task* task(int number) const override;\n");
     }
+    if stand_ins(lir).next().is_some() {
+        out.push_str("std::optional<int> on_behalf(int number) const override;\n");
+    }
+    if k.runs.iter().any(|t| t.asks.is_some()) {
+        out.push_str("std::optional<rt::RunId> run_of(const rt::Dyn& turn) const override;\n");
+    }
     out
+}
+
+/// The rules that a step of a task calls in place of another, each with that one.
+fn stand_ins(lir: &Lir) -> impl Iterator<Item = (RuleId, RuleId)> {
+    let steps = (0..).map(RuleId).zip(&lir.rules).filter(|(_, r)| r.kind != RuleKind::Task);
+    steps.filter_map(|(id, r)| Some((id, r.on_behalf?)))
+}
+
+/// Whether a call of it from outside is a step of a trace: it is a rule of the program, or it stands for one.
+fn is_a_step(lir: &Lir, r: RuleId) -> bool {
+    let d = lir.rule(r);
+    d.on_behalf.is_some() || !is_made(&lir.modules[d.info.module.index()])
 }
 
 /// The variants of the sum that `t` names, with its number.
@@ -149,7 +167,7 @@ fn called_by_number(lir: &Lir, k: &Kernel) -> BTreeSet<RuleId> {
             }
         });
     }
-    all.retain(|r| lir.rule(*r).kind != RuleKind::Task && !is_made(&lir.modules[lir.rule(*r).info.module.index()]));
+    all.retain(|r| lir.rule(*r).kind != RuleKind::Task && is_a_step(lir, *r));
     all
 }
 
@@ -174,9 +192,7 @@ pub fn waits(g: &Gen<'_>) -> Option<Unit> {
     }
     reach.modules.insert(lir.rule(k.take).info.module);
     text.push_str(&g.family_includes(&reach, None));
-    for m in &reach.modules {
-        let _ = writeln!(text, "#include \"{}.hpp\"", path(&lir.modules[m.index()].name));
-    }
+    text.push_str(&includes(g, &reach.modules));
     text.push_str("\nnamespace program {\n\n");
     if !k.runs.is_empty() {
         text.push_str("namespace {\n\n");
@@ -195,6 +211,27 @@ pub fn waits(g: &Gen<'_>) -> Option<Unit> {
         let _ = writeln!(
             text,
             "const rt::Task* Machine::task(int number) const {{\nswitch (number) {{\n{cases}default:\nreturn nullptr;\n}}\n}}\n"
+        );
+    }
+    if stand_ins(lir).next().is_some() {
+        let case = |(r, of)| format!("case {}:\nreturn {};\n", g.rule_const(r), g.rule_const(of));
+        let cases: String = stand_ins(lir).map(case).collect();
+        let _ = writeln!(
+            text,
+            "std::optional<int> Machine::on_behalf(int number) const {{\nswitch (number) {{\n{cases}default:\nreturn std::nullopt;\n}}\n}}\n"
+        );
+    }
+    if k.runs.iter().any(|t| t.asks.is_some()) {
+        let run = |(i, t): (usize, &TaskRuns)| {
+            let number = &roles.fields(roles.turn, i + 1, "run")[0];
+            let then = format!("return rt::RunId{{{}, {number}}};\n", g.rule_const(t.task));
+            t.asks.map(|_| roles.case(roles.turn, i + 1, "next", "run", &then))
+        };
+        let cases: String = k.runs.iter().enumerate().filter_map(run).collect();
+        let _ = writeln!(
+            text,
+            "std::optional<rt::RunId> Machine::run_of(const rt::Dyn& turn) const {{\nconst auto& next = turn.as<{}>();\n{cases}return std::nullopt;\n}}\n",
+            g.ty(roles.turn)
         );
     }
     let since: String = k.since.iter().map(|s| since(g, s, "*this", "")).collect();
@@ -355,7 +392,8 @@ fn task(g: &Gen<'_>, t: &TaskRuns, out: &mut String) {
     let name = &g.names.rule_numbers[t.task.index()];
     let mut parts = vec![format!("&Kernel::{}", g.state_field(t.runs))];
     parts.extend([t.start, t.began, t.note, t.well, t.failed, t.task].map(|r| g.rule_name(r)));
-    if rule.guards.iter().any(|x| x.kind == GuardKind::Access) {
+    let has_access = rule.guards.iter().any(|x| x.kind == GuardKind::Access);
+    if has_access {
         let mut fx = Fx::new(g, Some("ctx"), rule.info.span);
         fx.caller = Caller::Task;
         let plain = params(g, &mut fx, &rule.params, Some(&machine_param())).plain;
@@ -364,6 +402,19 @@ fn task(g: &Gen<'_>, t: &TaskRuns, out: &mut String) {
         let head = format!("// Who may call {} from outside.\nvoid {name}_access({plain})", rule.info.qualified);
         let _ = writeln!(out, "{}\n", fx.resolve(&format!("{head} {{\n{body}}}")));
         parts.push(format!("{name}_access"));
+    }
+    // Null for each that it lacks, up to the last that it has.
+    let more = [
+        t.facts.map(|f| g.fn_name(f)),
+        t.hold.map(|r| g.rule_name(r)),
+        t.called.map(|c| g.fn_name(c.waits)),
+        t.called.map(|c| g.rule_name(c.ended)),
+        t.asks.map(|a| g.fn_name(a.said)),
+        t.asks.and_then(|a| a.sleep).map(|r| g.rule_name(r)),
+    ];
+    if let Some(last) = more.iter().rposition(Option::is_some) {
+        parts.extend((!has_access).then(|| "nullptr".to_string()));
+        parts.extend(more.into_iter().take(last + 1).map(|part| part.unwrap_or_else(|| "nullptr".into())));
     }
     let within = rule.budget.within.as_ref().map_or("{}".to_string(), |w| {
         let over = match w.over {
@@ -512,7 +563,7 @@ impl Fx<'_, '_> {
         wrapped(&format!("{}.send({fails}, ", self.ctx(e.span)), &call)
     }
 
-    /// `Step`, `Look`, `All`, `Race`.
+    /// `Step`, `Await`, `Look`, `All`, `Race`.
     pub fn of_task(&mut self, e: &Expr) -> Code {
         let ctx = self.ctx(e.span);
         let made = |what: &str, site: u32, rest: Vec<String>| {
@@ -520,11 +571,22 @@ impl Fx<'_, '_> {
         };
         match &e.kind {
             ExprKind::Step { site, call } => {
+                if let ExprKind::Effect { handler, op, args, .. } = &call.kind
+                    && let of = self.g.lir.handler(*handler)
+                    && let Some(o) = of.ops.get(*op as usize).filter(|o| o.kind == OpKind::Task)
+                {
+                    let given: Vec<String> =
+                        args.iter().map(|a| format!("rt::Dyn{{{}}}", self.expr(a).at(2))).collect();
+                    let name = string_literal(&format!("{}.{}", of.name, o.name));
+                    let fails = o.fails.as_ref().map_or("nullptr".to_string(), |f| string_literal(f));
+                    let given = format!("[&] {{ return std::vector<rt::Dyn>{{{}}}; }}", given.join(", "));
+                    return made("ask", *site, vec![name, fails, given, self.thunk(call)]);
+                }
                 // An argument is a part of the step: one that ends without a value does so once, when the step is made.
                 let total = |a: &Option<Expr>| a.as_ref().is_some_and(|a| self.g.facts.expr(a).is_total());
                 if let ExprKind::CallRule { rule, args } = &call.kind
                     && args.iter().all(total)
-                    && !is_made(&self.g.lir.modules[self.g.lir.rule(*rule).info.module.index()])
+                    && is_a_step(self.g.lir, *rule)
                 {
                     let mut rest = vec![self.g.rule_const(*rule)];
                     rest.extend(args.iter().flatten().map(|a| self.expr(a).at(2)));
@@ -532,6 +594,10 @@ impl Fx<'_, '_> {
                 }
                 let call = self.thunk(call);
                 made("step", *site, vec![call])
+            }
+            ExprKind::Await { site, task, start } => {
+                let start = self.thunk(start);
+                made("await", *site, vec![self.g.rule_const(*task), start])
             }
             ExprKind::Look { site, value } => {
                 let read = self.thunk(value);
@@ -550,9 +616,25 @@ impl Fx<'_, '_> {
         }
     }
 
+    /// What a body asks of its run: the record that has it, and the field.
+    fn fact(&self, op: EngineOp) -> Option<(String, &str)> {
+        let field = match op {
+            EngineOp::RunAttempt => 0,
+            EngineOp::RunDue => 1,
+            EngineOp::RunKey => 2,
+            _ => return None,
+        };
+        let facts = &self.g.lir.func(self.g.lir.kernel.as_ref()?.runs.iter().find_map(|t| t.facts)?).result;
+        let LTy::Named(record) = facts else { return None };
+        Some((self.g.ty(facts), self.g.field_name(*record, None, field)))
+    }
+
     /// `Id.fresh()`, `random.*`, and what only a test says of its world.
     pub fn engine(&mut self, op: EngineOp, args: &[Expr], e: &Expr) -> Code {
         let ctx = self.ctx(e.span);
+        if let Some((facts, field)) = self.fact(op) {
+            return Code::atom(format!("{ctx}.facts<{facts}>().{field}"));
+        }
         let mut all: Vec<String> = args.iter().map(|a| self.expr(a).at(2)).collect();
         let (member, name) = match op {
             EngineOp::IdFresh => (false, "rt::fresh_id"),

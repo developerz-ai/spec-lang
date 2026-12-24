@@ -1,19 +1,23 @@
 //! Expressions.
 
+use super::atomic::held;
 use super::cond::binds;
-use super::instance::is_claimed;
 use super::member::items;
 use super::number::count;
+use super::owned::gives;
 use super::{Code, R, id32};
 use crate::node::*;
 use crate::prim::Prim;
 use crate::program::Refusal;
-use crate::ty::{GenericArg, LTy};
+use crate::ty::{DTy, GenericArg, LTy};
 use spec_lang_ir as ir;
 use spec_lang_ir::num::Num;
 use spec_lang_ir::{BinOp, Callee, CmpOp, EngineOp, ExprKind as K, InterpPart, LambdaBody as IrBody, UnOp};
 use spec_lang_syntax::Span;
-use spec_lang_types::{ElseKind, Type};
+use spec_lang_types::ElseKind;
+
+/// How a piece of the data of an error is lowered.
+type InPlace<'a, 'p, C> = &'a dyn Fn(&mut C, &'p ir::Expr) -> R<Expr>;
 
 impl<'p> Code<'_, 'p> {
     pub(crate) fn exprs(&mut self, xs: &'p [ir::Expr]) -> R<Vec<Expr>> {
@@ -24,60 +28,132 @@ impl<'p> Code<'_, 'p> {
         self.expr(x).map(Box::new)
     }
 
-    /// The data of a failure, every field given.
+    /// The data of a failure, every field given. What is written there is computed first, as it is written; then field by
+    /// field what stands for one that nobody gives, and what its type claims.
     pub(crate) fn failure(&mut self, f: &'p ir::Failure) -> R<Vec<Expr>> {
-        let data: Option<Vec<Expr>> = self.args(&f.args)?.into_iter().collect();
-        let data = data.ok_or_else(|| self.unsupported(f.error.span, "an error's field that takes its default"))?;
-        self.claimed(f, data)
+        let mut data = Vec::new();
+        let is_told = self.is_told(f);
+        for (i, x) in self.args(&f.args)?.into_iter().enumerate() {
+            data.push(match x {
+                None => self.expr(self.default(f, i)?)?,
+                Some(x) if is_told && !matches!(x.kind, ExprKind::Local(_)) => self.aside(x),
+                Some(x) => x,
+            });
+        }
+        Ok(self.claimed(f, data))
+    }
+
+    /// The same where it writes nothing and no statement can stand before it, each lowered by `lower`: what is written and
+    /// can fail is computed once more before the first of it, where one could tell that it was not.
+    fn failure_in_place(&mut self, f: &'p ir::Failure, lower: InPlace<'_, 'p, Self>) -> R<Vec<Expr>> {
+        let mut data = Vec::new();
+        for (i, a) in f.args.iter().enumerate() {
+            let a = a.as_ref().map_or_else(|| self.default(f, i), Ok)?;
+            data.push(lower(self, a)?);
+        }
+        let mut data = self.claimed(f, data);
+        let written = || f.args.written().iter().filter_map(|i| f.args.get(*i as usize)?.as_ref());
+        let is_turned = !f.args.written().is_sorted() && written().any(|a| self.may_end(a));
+        if let Some(first) = data.first_mut().filter(|_| is_turned || self.is_told(f)) {
+            let mut stmts = Vec::new();
+            for a in written() {
+                if self.may_end(a) {
+                    stmts.push(Stmt::new(StmtKind::Expr(lower(self, a)?), a.span));
+                }
+            }
+            let (ty, span) = (first.ty.clone(), first.span);
+            let gives = std::mem::replace(first, Expr::new(ExprKind::Unit, LTy::Unit, span));
+            stmts.push(Stmt::new(StmtKind::Return(Some(gives)), span));
+            *first = Expr::new(ExprKind::Block(Block { stmts, ty: ty.clone(), span }), ty, span);
+        }
+        Ok(data)
+    }
+
+    /// The fields that the type of an error declares.
+    fn fields_of(&self, f: &'p ir::Failure) -> &'p [ir::Field] {
+        match f.error.ty.map(|t| &self.low.prog.ty(t).def) {
+            Some(ir::TypeDef::Record(fields)) => fields,
+            _ => &[],
+        }
+    }
+
+    /// Whether data that is written can fail behind a field with a claim. A default cannot: the check has worked it out.
+    fn is_told(&self, f: &'p ir::Failure) -> bool {
+        let claimed = self.fields_of(f).iter().position(|field| !plain(&field.ty));
+        claimed.is_some_and(|i| f.args.iter().skip(i + 1).flatten().any(|a| self.may_end(a)))
+    }
+
+    /// Whether `e` can end without a value: it fails, or breaks a claim of what it calls or builds. A yes may be wrong.
+    fn may_end(&self, e: &'p ir::Expr) -> bool {
+        let option = self.low.prog.option_type;
+        let mut calls = false;
+        ir::visit::walk_expr(self.low.prog, e, &mut |x| {
+            calls |=
+                matches!(x.kind, K::Call { callee, .. } if !matches!(callee, Callee::Variant(t, _) if t == option));
+        });
+        calls || self.may_fail(e)
+    }
+
+    /// What the field number `i` of an error is where nobody gives it.
+    fn default(&self, f: &'p ir::Failure, i: usize) -> R<&'p ir::Expr> {
+        let declared = self.fields_of(f).get(i).and_then(|f| f.default.as_ref());
+        declared.ok_or_else(|| self.unsupported(f.error.span, "an error without some of its data"))
     }
 
     /// The error of a clause of `@guard`, whose data may read what the clauses `before` it bind.
     pub(super) fn refusal(&mut self, before: &[&'p ir::Guard], f: &'p ir::Failure) -> R<Refusal> {
-        let written = f.args.written();
-        let args: Option<Vec<&ir::Expr>> = f.args.iter().map(Option::as_ref).collect();
-        let args = args.ok_or_else(|| self.unsupported(f.error.span, "an error's field that takes its default"))?;
-        if !written.is_sorted() && args.iter().any(|a| self.may_fail(a)) {
-            let what = "data of an error that is written in another order than its type has it, and may fail";
-            return Err(self.unsupported(f.error.span, what));
+        let args = self.failure_in_place(f, &|t, a| t.behind(before, a, &Self::refused))?;
+        Ok(Refusal { name: f.error.name.clone(), ty: f.error.ty, args })
+    }
+
+    /// The error that a step of a test expects.
+    pub(super) fn expected_failure(&mut self, f: &'p ir::Failure) -> R<Expected> {
+        let writes = |a: &'p ir::Expr| {
+            let mut writes = false;
+            ir::visit::walk_expr(self.low.prog, a, &mut |x| {
+                writes |= matches!(x.kind, K::Call { callee: Callee::Rule(_) | Callee::Effect(_), .. });
+            });
+            writes
+        };
+        let (name, any_writes) = (f.error.name.clone(), f.args.iter().flatten().any(writes));
+        if !any_writes {
+            return Ok(Expected::Fail { name, args: self.failure_in_place(f, &|t, a| t.expr(a))? });
         }
-        let args = args.into_iter().map(|a| self.behind(before, a, &Self::refused)).collect::<R<Vec<Expr>>>()?;
-        Ok(Refusal { name: f.error.name.clone(), ty: f.error.ty, args: self.claimed(f, args)? })
+        let args = self.failure(f)?;
+        if !self.first.is_empty() {
+            return Err(self.unsupported(f.error.span, "data of an expected error that writes, out of order"));
+        }
+        Ok(Expected::Fail { name, args })
     }
 
     /// The `data` of an error, each checked against the field that its type declares.
-    fn claimed(&mut self, f: &'p ir::Failure, data: Vec<Expr>) -> R<Vec<Expr>> {
-        let prog = self.low.prog;
-        let Some(ir::TypeDef::Record(fields)) = f.error.ty.map(|t| &prog.ty(t).def) else { return Ok(data) };
-        // All of it is there before any of it is checked.
-        let claims = fields.iter().position(|field| !plain(&field.ty)).unwrap_or(fields.len());
-        if f.args.iter().skip(claims + 1).flatten().any(|a| self.may_fail(a)) {
-            let what = "data of an error that may fail, behind data that has a claim";
-            return Err(self.unsupported(f.error.span, what));
+    fn claimed(&mut self, f: &'p ir::Failure, data: Vec<Expr>) -> Vec<Expr> {
+        let (fields, span) = (self.fields_of(f), f.error.span);
+        if fields.is_empty() {
+            return data;
         }
-        let span = f.error.span;
         let checked = data.into_iter().zip(fields).map(|(value, field)| {
             if plain(&field.ty) {
                 return value;
             }
-            let (name, ty) = (self.name("data"), value.ty.clone());
-            let check = Some(self.low.dty(&field.ty));
-            let held = StmtKind::Let { name: name.clone(), mutable: false, ty: ty.clone(), check, value };
-            let gives = StmtKind::Return(Some(Expr::new(ExprKind::Local(name), ty.clone(), span)));
-            let stmts = vec![Stmt::new(held, span), Stmt::new(gives, span)];
-            Expr::new(ExprKind::Block(Block { stmts, ty: ty.clone(), span }), ty, span)
+            let check = self.low.dty(&field.ty);
+            self.held_to("data", Expr { span, ..value }, check)
         });
-        Ok(checked.collect())
+        checked.collect()
     }
 
     /// `fail` with the error of a clause, for the place where the clause has not held.
     pub(super) fn refused(&mut self, g: &'p ir::Guard) -> R<Expr> {
-        let args = self.failure(&g.error)?;
-        let kind = ExprKind::Fail { name: g.error.error.name.clone(), ty: g.error.error.ty, args };
-        Ok(Expr::new(kind, LTy::Never, g.span))
+        self.as_written(|t| {
+            let args = t.failure(&g.error)?;
+            let kind = ExprKind::Fail { name: g.error.error.name.clone(), ty: g.error.error.ty, args };
+            Ok(Expr::new(kind, LTy::Never, g.span))
+        })
     }
 
     pub(crate) fn expr(&mut self, e: &'p ir::Expr) -> R<Expr> {
-        let mut x = self.expr_here(e)?;
+        let x = self.expr_here(e)?;
+        let mut x = self.looked(x);
         if self.low.typed.divides(e) {
             mark_division(&mut x);
         }
@@ -105,10 +181,7 @@ impl<'p> Code<'_, 'p> {
                 for p in parts {
                     out.push(match p {
                         InterpPart::Lit(s) => Part::Lit(s.clone()),
-                        InterpPart::Expr(x) if self.low.typed.ty(x).is_some_and(Type::names_parts) => {
-                            return Err(self.unsupported(x.span, "the text of a tuple whose parts have names"));
-                        }
-                        InterpPart::Expr(x) => Part::Show(self.expr(x)?),
+                        InterpPart::Expr(x) => self.shown(x)?,
                     });
                 }
                 ExprKind::Interp(out)
@@ -131,14 +204,15 @@ impl<'p> Code<'_, 'p> {
                 return Err(self.unsupported(span, "`Some`, `Ok` or `Err` without its value"));
             }
             K::Variant { tag, .. } => ExprKind::Variant { ty: self.named(e)?, tag: *tag },
-            K::Call { targs, .. } if targs.iter().filter_map(ir::TyArg::ty).any(|t| is_claimed(prog, t)) => {
-                return Err(self.unsupported(span, "a type argument with a claim"));
-            }
-            K::Call { callee, args, .. } => {
+            K::Call { callee, targs, args } => {
                 if let Some(call) = self.lending_expr(e)? {
                     return Ok(call);
                 }
-                return self.as_written(|t| Ok(Expr::new(t.call(e, *callee, args)?, t.ty(e)?, span)));
+                let call = self.as_written(|t| {
+                    let made = Expr::new(t.call(e, *callee, targs, args)?, t.ty(e)?, span);
+                    Ok(t.whole(made))
+                })?;
+                return Ok(self.built(*callee, targs, call));
             }
             K::Borrow { mutable: false, place } => {
                 let place = self.place(place)?;
@@ -252,8 +326,14 @@ impl<'p> Code<'_, 'p> {
             }
             K::EffectRead(x) if let Some(op) = self.engine(*x, span)? => ExprKind::Engine { op, args: Vec::new() },
             K::EffectRead(x) => ExprKind::EffectRead { handler: x.handler, op: x.op, name: prog.effect_name(*x) },
-            K::Emit { event, args } => ExprKind::Emit { event: *event, args: self.args(args)? },
-            K::Start { task, args } => ExprKind::Start { task: *task, args: self.args(args)? },
+            K::Emit { event, args } => {
+                let of = |args| ExprKind::Emit { event: *event, args };
+                return self.as_written(|t| Ok(Expr::new(of(t.args(args)?), t.ty(e)?, span)));
+            }
+            K::Start { task, args } => {
+                let of = |args| ExprKind::Start { task: *task, args };
+                return self.as_written(|t| Ok(Expr::new(of(t.args(args)?), t.ty(e)?, span)));
+            }
             // `expand` numbers the sites.
             K::All { branches } => ExprKind::All { site: 0, branches: self.branches(branches)? },
             K::Race { branches, timeout } => ExprKind::Race {
@@ -270,7 +350,7 @@ impl<'p> Code<'_, 'p> {
                 ExprKind::Liveness { trace, here, within, pred: self.boxed(pred)? }
             }
             K::Hole { name, .. } => ExprKind::Hole(name.clone()),
-            K::Generic(i) => match self.low.targs.get(*i as usize).cloned().and_then(|a| self.low.generic_arg(&a)) {
+            K::Generic(i) => match self.low.targs.of.get(*i as usize).cloned().and_then(|a| self.low.generic_arg(&a)) {
                 Some(GenericArg::Size(n)) => ExprKind::Int(n),
                 _ => return Err(self.unsupported(span, e.kind.form())),
             },
@@ -280,11 +360,34 @@ impl<'p> Code<'_, 'p> {
                 let n = Expr::new(ExprKind::Int(i128::from(n)), LTy::Int, span);
                 return Ok(Expr::prim(Prim::ArrayFill, vec![self.expr(x)?, n], ty, span));
             }
-            K::Quant(..) | K::Borrow { .. } | K::Atomic { .. } | K::Device { .. } | K::DeviceWrites(_) => {
+            K::Atomic { .. } => return self.atomic_expr(e),
+            K::Device { device, field, value, .. } => return self.register(*device, *field, value.as_deref(), span),
+            K::DeviceWrites(d) => return Ok(self.device_writes(*d, span)),
+            K::Borrow { .. } => {
                 return Err(self.unsupported(span, e.kind.form()));
             }
         };
-        Ok(Expr::new(kind, self.ty(e)?, span))
+        let made = Expr::new(kind, self.ty(e)?, span);
+        Ok(self.whole(made))
+    }
+
+    /// `made`: of a layout some of whose parts say how large others are, a record that comes to what it says. Whatever
+    /// makes one or changes a part of one asks, so nobody asks again of one that is there.
+    fn whole(&mut self, made: Expr) -> Expr {
+        let (ExprKind::Construct { ty, tag: None, .. } | ExprKind::With { ty, .. }) = &made.kind else { return made };
+        let layout = self.low.prog.layout_of(self.low.declared(*ty).0);
+        let Some(claim) = layout.and_then(|l| l.claim.as_ref()) else { return made };
+        let base = DTy::Unchecked(Box::new(made.ty.clone()));
+        let check = Some(DTy::Where(Box::new(base), self.low.claim(claim)));
+        let (name, ty, span) = (self.name("made"), made.ty.clone(), made.span);
+        let held = StmtKind::Let { name: name.clone(), mutable: false, ty: ty.clone(), check, value: made };
+        gives(Expr::new(ExprKind::Local(name), ty, span), vec![Stmt::new(held, span)])
+    }
+
+    fn construct(&mut self, e: &ir::Expr, tag: Option<u32>, fields: &[ir::Field], args: &'p ir::Args) -> R<ExprKind> {
+        let (ty, args) = (self.named(e)?, self.args(args)?);
+        let one = |(x, field): (Option<Expr>, &ir::Field)| x.map(|x| held(&self.low.field(ty, &field.ty), x));
+        Ok(ExprKind::Construct { ty, tag, args: args.into_iter().zip(fields).map(one).collect() })
     }
 
     fn with(&mut self, recv: &'p ir::Expr, fields: &'p [(ir::Name, ir::Expr)], span: Span) -> R<ExprKind> {
@@ -301,7 +404,8 @@ impl<'p> Code<'_, 'p> {
             let Some(i) = declared.iter().position(|f| f.name == *name) else {
                 return Err(self.unsupported(span, format!("the field `{name}`")));
             };
-            changes.push((id32(i), self.expr(x)?));
+            let value = self.expr(x)?;
+            changes.push((id32(i), held(&self.low.field(ty, &declared[i].ty), value)));
         }
         Ok(ExprKind::With { recv, ty, changes })
     }
@@ -380,7 +484,10 @@ impl<'p> Code<'_, 'p> {
                 | EngineOp::NetDrop
                 | EngineOp::NetDuplicate
                 | EngineOp::TasksDrain
-                | EngineOp::TasksDead),
+                | EngineOp::TasksDead
+                | EngineOp::RunAttempt
+                | EngineOp::RunDue
+                | EngineOp::RunKey),
             ) => Ok(Some(op)),
             Some(_) => Err(self.unsupported(span, format!("`{}`", prog.effect_name(x)))),
         }
@@ -394,7 +501,27 @@ impl<'p> Code<'_, 'p> {
         }
     }
 
-    fn call(&mut self, e: &'p ir::Expr, callee: Callee, args: &'p ir::Args) -> R<ExprKind> {
+    /// `made`, a value that `callee` builds: with the claims of the arguments that are written, `Box[1..=4](n)`.
+    fn built(&mut self, callee: Callee, targs: &[ir::TyArg], made: Expr) -> Expr {
+        let (Callee::Record(of) | Callee::Variant(of, _), LTy::Named(_)) = (callee, &made.ty) else { return made };
+        let args = self.low.given(targs);
+        if args.is_plain() {
+            return made;
+        }
+        let check = DTy::Named(self.low.type_instance(of, args));
+        self.held_to("made", made, check)
+    }
+
+    /// `value`, asked whether it is one of `check`.
+    fn held_to(&mut self, name: &str, value: Expr, check: DTy) -> Expr {
+        let (name, ty, span) = (self.name(name), value.ty.clone(), value.span);
+        let held = StmtKind::Let { name: name.clone(), mutable: false, ty: ty.clone(), check: Some(check), value };
+        let gives = StmtKind::Return(Some(Expr::new(ExprKind::Local(name), ty.clone(), span)));
+        let stmts = vec![Stmt::new(held, span), Stmt::new(gives, span)];
+        Expr::new(ExprKind::Block(Block { stmts, ty: ty.clone(), span }), ty, span)
+    }
+
+    fn call(&mut self, e: &'p ir::Expr, callee: Callee, targs: &[ir::TyArg], args: &'p ir::Args) -> R<ExprKind> {
         let (prog, span) = (self.low.prog, e.span);
         let info = match callee {
             Callee::Fn(f) => Some(&prog.func(f).info),
@@ -414,17 +541,20 @@ impl<'p> Code<'_, 'p> {
         }
         Ok(match callee {
             Callee::Fn(f) => {
-                let of = self.low.closed(self.low.typed.inst(e));
+                let of = self.low.called(e, targs);
                 ExprKind::CallFn { func: self.low.fn_instance(f, of), args: self.args(args)? }
             }
             Callee::Rule(rule) => {
-                let own = self.low.closed(self.low.typed.inst(e));
+                let own = self.low.called(e, targs);
                 let result = prog.rule(rule).result.as_ref();
                 let ty = self.low.with_args(own.clone(), |low| low.result(ir::DeclRef::Rule(rule), result))?;
                 let call = ExprKind::CallRule { rule: self.low.rule_instance(rule, own), args: self.args(args)? };
                 self.ask_call(rule, call, ty, span)?
             }
-            Callee::Record(_) => ExprKind::Construct { ty: self.named(e)?, tag: None, args: self.args(args)? },
+            Callee::Record(of) => {
+                let fields = if let ir::TypeDef::Record(fields) = &prog.ty(of).def { fields } else { &[][..] };
+                self.construct(e, None, fields, args)?
+            }
             Callee::Variant(ty, tag) if ty == prog.option_type => match &**args {
                 [Some(x)] if tag == ir::SOME_TAG => ExprKind::Some(self.boxed(x)?),
                 _ => return Err(self.unsupported(span, "an Option built other than `Some(x)` or `none`")),
@@ -432,8 +562,11 @@ impl<'p> Code<'_, 'p> {
             Callee::Variant(ty, _) if ty == prog.result_type => {
                 return Err(self.unsupported(span, "building `Ok(..)` or `Err(..)` outside a pattern"));
             }
-            Callee::Variant(_, tag) => {
-                ExprKind::Construct { ty: self.named(e)?, tag: Some(tag), args: self.args(args)? }
+            Callee::Variant(of, tag) => {
+                let ir::TypeDef::Sum(variants) = &prog.ty(of).def else {
+                    return Err(self.unsupported(span, "a variant of a type that has none"));
+                };
+                self.construct(e, Some(tag), &variants[tag as usize].fields, args)?
             }
             Callee::Effect(x) => {
                 let engine = self.engine(x, span)?;

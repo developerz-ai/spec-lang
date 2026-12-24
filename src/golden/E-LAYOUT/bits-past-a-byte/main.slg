@@ -1,0 +1,3 @@
+use storage.layout;
+
+layout Flags(open: Bit, kind: Bits[3], size: u16); //~ E-LAYOUT

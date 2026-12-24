@@ -1,0 +1,28 @@
+// Whether a row may move tells where it was: a row under an id that was made just now was nowhere.
+type Status = Draft | Published;
+
+@tenant(owner)
+type Doc(owner: Id[User], status: Status = Draft);
+
+state docs: Map[Id[Doc], Doc];
+
+@edge(Draft -> Published, via: publish)
+flow Life(at: Doc.status);
+
+@uses(docs.write, random.read)
+rule add(by: Id[User]) -> Id[Doc] = {
+  let id = Id.fresh();
+  docs[id] = Doc(by);
+  return id;
+}
+
+@uses(docs.write)
+rule put(by: Id[User], id: Id[Doc]) = {
+  docs[id] = Doc(by); //~ E-LABEL-FLOW
+}
+
+@access(docs[id].owner == by)
+@uses(docs.write)
+rule publish(by: Id[User], id: Id[Doc]) = {
+  docs[id].status = Published;
+}

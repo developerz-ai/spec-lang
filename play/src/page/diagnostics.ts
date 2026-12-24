@@ -28,7 +28,7 @@ export function drawErrors({ stage, diagnostics }: Opened, mend: Mend): HTMLElem
         "div",
         { class: "error" },
         h("p", {}, ...message(d)),
-        d.code === "E-UNSUPPORTED" && h("p", { class: "code" }, "The language has this form; the interpreter does not run it yet."),
+        d.code === "E-UNSUPPORTED" && h("p", { class: "code" }, "The program is well; the interpreter cannot check this of it."),
         drawFixes(d, mend),
         h("p", { class: "code" }, d.code),
       ),

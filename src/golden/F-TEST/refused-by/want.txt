@@ -8,7 +8,7 @@ lint    ok       0 warnings
            |
         13 |   close(2, id: 1); //~ F-TEST
            |   ^^^^^^^^^^^^^^^^
-           = write `-> fail Name;` if the refusal is expected
+           = write `-> fail NotFound;` if the refusal is expected
            = `main.close` refused it: `@access(docs[id].owner == by)` does not hold
     FAIL    test     the_second_clause          example
         failure[F-TEST]: close(3, id: 2) gave fail NotFound

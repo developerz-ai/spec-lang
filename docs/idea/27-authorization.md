@@ -83,7 +83,7 @@ The caller is the `by` of the call under way, or, where that names none, of the 
 | a rule or a `fn` without a caller | nobody is asked: a timer writes every row. With an `@access` and no `by` it is `E-ACCESS-ORPHAN` |
 | a hand-written `pub` declaration | still needs its own `@access`; the entity's clauses are and-ed with it. Access narrows, never widens |
 
-**Field access is a label, not a filter.** `@access(owner -> read)` on a field gives its values a visibility label. Like `@pii` and `@secret`, it joins through expressions and is checked at every exit. A derived read returns the record without fields the caller may not see. A hand-written query that would return such a field to a caller who may not see it does not type-check; it returns a narrower type instead. A reply's shape never silently depends on who asked.
+**Field access is a label, not a filter, and nobody has built it:** today `@access` on a field is `E-NOTE-PLACE`. As designed, `@access(owner -> read)` on a field gives its values a visibility label. Like `@pii` and `@secret`, it joins through expressions and is checked at every exit. A derived read returns the record without fields the caller may not see. A hand-written query that would return such a field to a caller who may not see it does not type-check; it returns a narrower type instead. A reply's shape never silently depends on who asked.
 
 ## Tenancy is not access
 
@@ -101,6 +101,10 @@ They compose: access decides at run time who may do what with a row, and tenancy
 ## Moves: flow `by:`
 
 `@edge(Published -> Archived, via: archive, by: admin)` adds `admin(by)` to what `archive` requires **for that move**. The source state picks the edge. If one rule can make several moves from the same state with different `by`, the edge is not determined at entry and the compiler reports `E-OPEN`. Where the parameters do not say which place moves, or the body may not come to the write, `by` is asked at the write, of the record as it was. Failing an edge's `by` is `Forbidden`, not `NotFound`: the caller already passed the rule's `@access`, so existence is known to them.
+
+## Who the caller is
+
+The language does not say how somebody proves who they are; a server asks the program. In [`libs/http`](../../libs/http/README.md#who-asks) that is a `fn` with `@on(http.bearer())`, `http.cookie(..)` or `http.header(..)`: it is given a key and gives an `Option[Id[User]]`, and `none` is told as nobody. No request can say `by` itself, and an app that takes one and names no such `fn` is refused when it is built.
 
 ## Callers that are not people
 
@@ -182,7 +186,6 @@ entity Doc(
   readers: Set[Id[User]],
   title: Text[1..=200],
   @pii body: Text,
-  @access(owner -> read) notes: Text = "",
   status: Status = Draft,
 );
 
@@ -201,12 +204,12 @@ pub rule publish(by: Id[User], id: Id[Doc]) = { Doc[id].status = Published; }
 pub rule archive(by: Id[User], id: Id[Doc]) = { Doc[id].status = Archived; }
 
 @why("handing out access is done in person, never by a key or an agent")
-@uses(Doc[id].write)
+@uses(Doc[id].write, users.read)
 @access(Doc[id].org == users[by].org and Doc[id].owner == by and person(by))
 @guard(member(to) else NoSuchUser)
 pub rule share(by: Id[User], id: Id[Doc], to: Id[User]) = { Doc[id].readers.insert(to); }
 
-@uses(Doc.read)
+@uses(Doc.read, users.read)
 @access(member(by))
 pub query visible(by: Id[User]) -> List[Doc] =
   Doc.values.filter(it.org == users[by].org and it.status != Archived).sort(it.title);
@@ -232,9 +235,13 @@ test who_may = {
   visible(eve).map(it.title) -> ["Plan"];
 }
 
-law only_readers_see(t: Trace[share | publish | visible], by: Id[User]) =
-  t.steps.all(s => s.event.is(visible(by)) and s.reply.is(Ok(docs)) implies
-    docs.all(d => d.owner == by or by in d.readers or s.before.users[by].admin));
+@why("whoever asks: a page is seen by its owner, its readers and an admin")
+@given(who_may)
+test only_readers_see(by: Id[User]) = {
+  if member(by) {
+    assert visible(by).all(it.owner == by or by in it.readers or users[by].admin);
+  }
+}
 ```
 
 | Line of the test | Why |
@@ -246,7 +253,7 @@ law only_readers_see(t: Trace[share | publish | visible], by: Id[User]) =
 | `archive(ana, d1)` fails `Forbidden` | Ana passes the rule's access; the `Published -> Archived` edge needs `admin` |
 | the 365-day edge | no caller, no access; it is a deadline of the flow |
 
-What the author did not write: a route guard, the filter by readers, a serializer field list, a policy file, a tool manifest, or a test helper that logs in.
+What the author did not write: a route guard, the filter by readers, a policy file, a tool manifest, or a test helper that logs in.
 
 ## Evidence
 

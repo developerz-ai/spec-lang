@@ -15,7 +15,7 @@ use std::sync::mpsc::Sender;
 const COVER: &str = "spec-lang.cover";
 const STORY: &str = "spec-lang.story";
 const DIAGRAM: &str = "spec-lang.diagram";
-const COMMANDS: [&str; 6] = [lens::RUN, act::PIN, act::TO_MODULE, COVER, STORY, DIAGRAM];
+const COMMANDS: [&str; 7] = [lens::RUN, act::PIN, act::FILL, act::TO_MODULE, COVER, STORY, DIAGRAM];
 
 const NOT_INITIALIZED: i64 = -32002;
 const CANCELLED: i64 = -32800;
@@ -369,9 +369,10 @@ impl Server {
                 let p = state.program.as_ref()?.program();
                 Some(panel::coverage(&self.workspace, dir, p, &found))
             }
+            Answer::Filled(said) => Some(shown(&said)),
             Answer::Edges(found) => Some(match found.and_then(|found| act::pinned(&self.workspace, state, &found)) {
                 Ok(edit) => to_apply(act::PIN, edit),
-                Err(why) => notification("window/showMessage", Object::new().set("type", 3).set("message", why)),
+                Err(why) => shown(&why),
             }),
         }
     }
@@ -385,6 +386,7 @@ impl Server {
             (lens::RUN, Some([uri, decls @ ..])) => self.workspace.run_checks(uri, decls)?,
             (COVER, Some([uri])) => self.workspace.run_coverage(uri)?,
             (act::PIN, Some([uri, decl])) => self.workspace.run_edges(uri, decl)?,
+            (act::FILL, Some([uri, hole])) => self.workspace.run_fill(uri, hole)?,
             (act::TO_MODULE, Some([uri, decl, to])) => {
                 let edit = act::moved(&self.workspace, uri, decl, to)?;
                 self.unsent.push(to_apply(command, edit));
@@ -402,6 +404,11 @@ impl Server {
         }
         Ok(Json::Null)
     }
+}
+
+/// A line for whoever gave a command.
+fn shown(message: &str) -> Json {
+    notification("window/showMessage", Object::new().set("type", 3).set("message", message))
 }
 
 /// An edit that the editor is asked to make, for whoever gave the command.

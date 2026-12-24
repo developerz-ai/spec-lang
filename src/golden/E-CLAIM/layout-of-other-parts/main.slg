@@ -1,0 +1,16 @@
+use storage.layout;
+
+@size(8B)
+layout Row(size: u8, body: Bytes[size], _pad: u8, rest: Rest);
+
+const MADE: Row = Row(2, body: b"ab", rest: b"cdef");
+
+test says_two_and_has_one = {
+  let r = MADE.with(body: b"a"); //~ E-CLAIM
+  assert r.size == 1;
+}
+
+test seven_bytes_of_eight = {
+  let r = Row(1, body: b"a", rest: b"bcdef");
+  assert r.with(rest: b"") == r; //~ E-CLAIM
+}

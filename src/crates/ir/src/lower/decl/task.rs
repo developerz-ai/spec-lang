@@ -164,10 +164,8 @@ impl Lowerer {
                     })?;
                 }
                 Some("on") => {
-                    let Some(name) = a.value.as_name() else {
-                        return Err(form(a.span, "`on:` is the name of a failure"));
-                    };
-                    retry.on = Some(ErrorRef { name: name.to_string(), ty: None, span: a.value.span });
+                    let error = self.error_at(&Cx::new(m, BodyKind::Value), &a.value);
+                    retry.on = Some(error.unwrap_or_else(|| Err(form(a.span, "`on:` is the name of a failure")))?);
                 }
                 Some("backoff") => retry.backoff = self.backoff_of(m, &a.value)?,
                 Some("exhausted") => retry.exhausted = Some(self.exhausted_of(r, m, &a.value)?),

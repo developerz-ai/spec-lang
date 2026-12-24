@@ -1,0 +1,145 @@
+// functions-that-write pins: a function value that writes a state writes once for each time it is called, wherever the
+// call stands: in a condition beside a call that fails, in a list, given to a method, in a call that breaks a claim.
+// Every law starts where its `@given` says, for two of these rules have a mistake that stops whoever calls them.
+
+type Small = 0..=9;
+type Bad(y: Int);
+type Row(no: Int);
+
+state n: Int = 0;
+state calls: Int = 0;
+state log: List[Int];
+state rows: Map[Id[Row], Row];
+
+fn small(k: Small) -> Int = k;
+
+fn checked(k: Int) -> Int = {
+  if k > 5 { fail Bad(y: k); }
+  return k;
+}
+
+@uses(n.write)
+rule in_a_condition(k: 6..=9) -> Int = {
+  let next = x => {
+    n = n + x;
+    return n;
+  };
+  return if next(1) > 0 and try_call(checked(k)).is(Err(Bad(y))) then y else 0;
+}
+
+@uses(n.write)
+rule by_a_method(k: 6..=9) -> Int = {
+  let next = x => {
+    n = n + x;
+    return n;
+  };
+  return if [1].map(next).size > 0 and try_call(checked(k)).is(Err(Bad(y))) then y else 0;
+}
+
+@uses(n.write, log.write)
+rule in_a_list() = {
+  let next = x => {
+    n = n + x;
+    return n;
+  };
+  let first = [next(1), 0][0];
+  log_it(first);
+}
+
+@uses(n.write, log.write)
+rule before_a_failure() = {
+  let next = x => {
+    n = n + x;
+    return n;
+  };
+  let left = checked(next(1) * 0 + 10) else 3;
+  log_it(left);
+}
+
+@uses(log.write)
+rule log_it(k: Int) -> Int = {
+  log.push(k);
+  return log.size;
+}
+
+@uses(log.write)
+rule by_a_rule(k: 0..=9) = {
+  let put = x => log_it(x);
+  let left = if put(k) > 0 and try_call(checked(6)).is(Err(Bad(y))) then y else 0;
+  log[0] = left;
+}
+
+@uses(rows[Id.fresh()].write, log.write, random.read)
+rule with_an_id(k: 0..=9) = {
+  let make = x => {
+    rows[Id.fresh()] = Row(x);
+    return rows.size;
+  };
+  let size = if make(k) > 0 and try_call(checked(6)).is(Err(Bad(y))) then y else 0;
+  log_it(size);
+}
+
+// The thirtieth call gives 50, which is no Small: a mistake that only a long trace comes to.
+@uses(calls.write, log.write)
+rule at_the_thirtieth() = {
+  let next = x => {
+    calls = calls + 1;
+    return if calls == 30 then x else 0;
+  };
+  let got = small(next(50));
+  log_it(got);
+}
+
+// Every second call gives 50.
+@uses(n.write, log.write)
+rule at_every_second() = {
+  let next = x => {
+    n = 1 - n;
+    return n * x;
+  };
+  let got = small(next(50));
+  log_it(got);
+}
+
+@given(n -> 0)
+law a_condition(t: Trace[in_a_condition]) =
+  t.steps.all(it.after.n == it.before.n + 1);
+
+@given(n -> 0)
+law a_method(t: Trace[by_a_method]) =
+  t.steps.all(it.after.n == it.before.n + 1);
+
+@given(n -> 0)
+law a_list(t: Trace[in_a_list]) =
+  t.steps.all(it.after.n == it.before.n + 1);
+
+@given(n -> 0)
+law a_failure(t: Trace[before_a_failure]) =
+  t.steps.all(it.after.n == it.before.n + 1);
+
+@given(log -> [])
+law a_rule(t: Trace[by_a_rule]) =
+  t.steps.all(it.after.log.size == it.before.log.size + 1);
+
+@given(rows -> Map())
+law an_id(t: Trace[with_an_id]) =
+  t.steps.all(it.after.rows.size == it.before.rows.size + 1);
+
+@given(calls -> 0)
+law a_claim_late(t: Trace[at_the_thirtieth]) =
+  t.states.all(it.calls >= 0);
+
+@given(n -> 1)
+law a_claim_soon(t: Trace[at_every_second]) =
+  t.states.all(it.n in 0..=1);
+
+test by_hand(k: 6..=9) = {
+  in_a_condition(k) -> k;
+  assert n == 1;
+  by_a_method(k) -> k;
+  assert n == 2;
+  by_a_rule(k);
+  assert log == [6];
+  with_an_id(k);
+  assert rows.size == 1;
+}

@@ -1,9 +1,10 @@
 //! Statements, blocks and places.
 
+use super::atomic::held;
 use super::cond::binds;
 use super::member::items;
 use super::number::count;
-use super::{Code, R, id32, instance};
+use super::{Code, R, id32};
 use crate::node::*;
 use crate::prim::Prim;
 use crate::ty::{ClaimId, LTy};
@@ -47,8 +48,9 @@ impl<'p> Code<'_, 'p> {
             }
             S::Assign { place, value } => {
                 let v = self.value(value, out)?;
-                let write = StmtKind::Assign { place: self.place(place)?, value: v };
-                self.ask_write(place, false, write, out)
+                let to = self.place(place)?;
+                let value = held(&to.ty, v);
+                self.ask_write(place, false, StmtKind::Assign { place: to, value }, out)
             }
             S::Mutate { place, op: ir_op, args } => {
                 let args = self.exprs(args)?;
@@ -57,9 +59,16 @@ impl<'p> Code<'_, 'p> {
                     return Err(self.unsupported(span, format!("`{ir_op:?}` of this value")));
                 };
                 let is_keyed = ir::entries::is_keyed(self.low.prog, place, *ir_op);
-                self.ask_write(place, is_keyed, StmtKind::Mutate { place: p, op, args }, out)
+                self.ask_write(place, is_keyed, StmtKind::Mutate { place: p, op, args, was: None }, out)
             }
             S::MemberCall { .. } => return Err(self.unsupported(span, s.kind.form())),
+            S::Expr(e) if matches!(e.kind, ir::ExprKind::Atomic { .. }) => {
+                let gives = self.atomic(e, false, out)?;
+                if gives.ty == LTy::Unit {
+                    return Ok(());
+                }
+                StmtKind::Expr(gives)
+            }
             S::Expr(e) => match self.lending_stmt(e, out)? {
                 true => return Ok(()),
                 false => self.alone(e)?,
@@ -151,14 +160,16 @@ impl<'p> Code<'_, 'p> {
     pub(crate) fn expected(&mut self, e: &'p ir::Expect) -> R<Expected> {
         Ok(match e {
             ir::Expect::Value(x) => Expected::Value(self.expr(x)?),
-            ir::Expect::Fail(f) => {
-                let args = self.failure(f)?;
-                if !self.first.is_empty() {
-                    return Err(self.unsupported(f.error.span, "computed data of an expected error out of order"));
-                }
-                Expected::Fail { name: f.error.name.clone(), args }
-            }
+            ir::Expect::Fail(f) => self.expected_failure(f)?,
         })
+    }
+
+    /// The declared type of a record of a layout. What its parts come to is asked wherever it stands, also where no type
+    /// is written.
+    fn layout(&self, ty: &LTy) -> Option<Ty> {
+        let LTy::Named(t) = ty else { return None };
+        let (of, _) = self.low.declared(*t);
+        self.low.prog.layout_of(of).map(|_| Ty::Named(of, Vec::new()))
     }
 
     /// The place a statement writes, with every declared type and claim on
@@ -176,13 +187,17 @@ impl<'p> Code<'_, 'p> {
                 let ty = self.local(&name, p.span)?;
                 (PlaceRoot::Local(name), ty, written.as_ref().map(Cow::from))
             }
-            ir::PlaceRoot::Device(_) => return Err(self.unsupported(p.span, p.root.form())),
+            ir::PlaceRoot::Device(d) => {
+                let of = Ty::Named(prog.device(*d).ty, Vec::new());
+                (self.registers(*d), self.low.erase(&of), Some(Cow::Owned(of)))
+            }
         };
         let mut path = Vec::new();
         let mut key = None;
         let mut around: Vec<Vec<(u32, ClaimId)>> = Vec::new();
         for (depth, step) in p.path.iter().enumerate() {
-            let (inner, claims) = decl.map_or((None, Vec::new()), |d| {
+            let known = decl.or_else(|| self.layout(&ty).map(Cow::Owned));
+            let (inner, claims) = known.map_or((None, Vec::new()), |d| {
                 let (inner, claims) = self.low.open(d);
                 (Some(inner), claims)
             });
@@ -201,7 +216,11 @@ impl<'p> Code<'_, 'p> {
                         return Err(self.unsupported(p.span, format!("`.{f}` of a value that is not a record")));
                     };
                     ty = self.low.field(t, &fs[i].ty);
-                    decl = Some(fs[i].ty.subst(&instance::written(self.low.declared(t).1)));
+                    let args = match inner.as_deref() {
+                        Some(Ty::Named(_, args)) => args.clone(),
+                        _ => self.low.declared(t).1.map(|args| args.said.clone()).unwrap_or_default(),
+                    };
+                    decl = Some(fs[i].ty.subst(&args));
                     path.push(PlaceStep::Field { ty: t, index: id32(i) });
                 }
                 ir::PlaceStep::Index(k) => match ty {

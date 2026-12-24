@@ -106,8 +106,8 @@ pub fn short_marks() -> R<&'static Vec<String>> {
 /// Fn `sheet.reader.in_word`, `sheet/reader.slg:27`.
 pub fn in_word(c: &str) -> R<bool> {
     rt::list::all(
-        &rt::text::bytes(c),
-        |&it: &Int| -> R<bool> { Ok(crate::sheet::formula::in_name(it)? || it == 36) },
+        &rt::bytes::words(&rt::bytes::of_text(c)),
+        |&it: &u8| -> R<bool> { Ok(crate::sheet::formula::in_name(it)? || it == 36_u8) },
     )
 }
 
@@ -116,14 +116,9 @@ pub fn in_word(c: &str) -> R<bool> {
 /// Fn `sheet.reader.run`, `sheet/reader.slg:30`.
 pub fn run(cs: &[String]) -> R<Int> {
     Ok(
-        match rt::handled(
-            rt::catch(|| rt::list::position(
-                cs,
-                |it: &String| -> R<bool> { Ok(!in_word(it)?) },
-            )),
-        )? {
-            Some(Opt::Some(x)) => x,
-            _ => rt::int::count(cs.len()),
+        match rt::list::position(cs, |it: &String| -> R<bool> { Ok(!in_word(it)?) })? {
+            Opt::Some(x) => x,
+            Opt::None => rt::int::count(cs.len()),
         },
     )
 }
@@ -203,19 +198,14 @@ pub fn words(typed: &str) -> R<Vec<Word>> {
             i = rt::int::add(i, rt::text::size(&word))?;
         } else if c == "#" {
             let here: String = rt::text::drop(typed, i);
-            let code: crate::sheet::formula::Code = match rt::handled(
-                rt::catch(|| rt::list::find(
-                    crate::sheet::formula::all_codes()?,
-                    |it: &crate::sheet::formula::Code| -> R<bool> {
-                        Ok(
-                            here
-                                .starts_with(crate::sheet::formula::code_text(it)?.as_str()),
-                        )
-                    },
-                )),
+            let code: crate::sheet::formula::Code = match rt::list::find(
+                crate::sheet::formula::all_codes()?,
+                |it: &crate::sheet::formula::Code| -> R<bool> {
+                    Ok(here.starts_with(crate::sheet::formula::code_text(it)?.as_str()))
+                },
             )? {
-                Some(Opt::Some(x)) => x,
-                _ => return Err(rt::fail("Unreadable", vec![])),
+                Opt::Some(x) => x,
+                Opt::None => return Err(rt::fail("Unreadable", vec![])),
             };
             found.push(Word::Wrong { code: code.clone() });
             i = rt::int::add(
@@ -455,13 +445,13 @@ pub fn area(ws: &[Word], at: Int) -> R<Read> {
             && let Opt::Some(tmp6) = &tmp1.1 && let Word::Letters { is: b, .. } = tmp6
         {
             {
-                let from: crate::sheet::formula::Ref = match rt::handled(reference(a))? {
-                    Some(Opt::Some(x)) => x,
-                    _ => return Err(rt::fail("Unreadable", vec![])),
+                let from: crate::sheet::formula::Ref = match reference(a)? {
+                    Opt::Some(x) => x,
+                    Opt::None => return Err(rt::fail("Unreadable", vec![])),
                 };
-                let to: crate::sheet::formula::Ref = match rt::handled(reference(b))? {
-                    Some(Opt::Some(x)) => x,
-                    _ => return Err(rt::fail("Unreadable", vec![])),
+                let to: crate::sheet::formula::Ref = match reference(b)? {
+                    Opt::Some(x) => x,
+                    Opt::None => return Err(rt::fail("Unreadable", vec![])),
                 };
                 Read {
                     expr: crate::sheet::formula::Expr::new_many(
@@ -504,14 +494,12 @@ pub fn lone(word: &str) -> R<crate::sheet::formula::Expr> {
 pub fn reference(word: &str) -> R<Opt<crate::sheet::formula::Ref>> {
     let col_fixed: bool = word.starts_with("$");
     let bare: String = if col_fixed { rt::text::drop(word, 1) } else { word.to_owned() };
-    let split: Int = match rt::handled(
-        rt::list::position(
-            &rt::text::bytes(&bare),
-            |&it: &Int| -> R<bool> { Ok(it == 36 || (48..=57).contains(&it)) },
-        ),
+    let split: Int = match rt::list::position(
+        &rt::bytes::words(&rt::bytes::of_text(&bare)),
+        |&it: &u8| -> R<bool> { Ok(it == 36_u8 || (48_u8..=57_u8).contains(&it)) },
     )? {
-        Some(Opt::Some(x)) => x,
-        _ => rt::text::size(&bare),
+        Opt::Some(x) => x,
+        Opt::None => rt::text::size(&bare),
     };
     let digits: String = rt::text::drop(&bare, split);
     let row_fixed: bool = digits.starts_with("$");

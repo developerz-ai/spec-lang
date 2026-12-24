@@ -18,10 +18,6 @@ const RULES: Rule[] = [
     say: "a delete by wildcard or of a folder named by a variable: with an empty variable it takes everything, and in the background it can wait for an approval that nobody sees. Name each path in full; for what the project builds: bin/tidy.",
   },
   {
-    when: (_, name, args) => name === "git" && args[0] === "worktree" && args[1] === "add",
-    say: "no worktrees in this project: `bin/take <name>` makes a copy that lands through the queue (CLAUDE.md, Many agents).",
-  },
-  {
     when: (_, name, args) => name === "killall" || (name === "pkill" && flag(args, "f", "full")),
     say: "ending processes by a pattern has hit other agents' work: find the number with `pgrep -af <pattern>`, look at it, then `kill <number>`.",
   },

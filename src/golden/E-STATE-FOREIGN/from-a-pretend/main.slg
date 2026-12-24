@@ -1,0 +1,18 @@
+state heard: List[Text];
+
+@uses(bell.write)
+handler bell {
+  @uses(bell.write)
+  rule ring(text: Text);
+}
+
+handler Quiet() = {
+  bell.ring(text) -> heard.push(text); //~ E-STATE-FOREIGN
+}
+
+handler Kept(rung: mut List[Text] = []) = {
+  bell.ring(text) -> rung.push([1].map(x => {
+    heard.push(text); //~ E-STATE-FOREIGN
+    return text;
+  })[0]);
+}

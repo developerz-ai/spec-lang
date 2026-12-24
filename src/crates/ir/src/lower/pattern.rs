@@ -33,7 +33,10 @@ impl Lowerer {
                 Ok(Named::Core(Core::None)) => {
                     Ok(Pattern::Variant { ty: self.prog.option_type, tag: NONE_TAG, args: Vec::new(), span: e.span })
                 }
-                Ok(_) => Err(IrError::error("E-NAME-KIND", e.span, format!("`{n}` cannot be a pattern"))),
+                Ok(_) => {
+                    let d = IrError::error("E-NAME-KIND", e.span, format!("`{n}` cannot be a pattern"));
+                    Err(self.computed(cx, e, d))
+                }
                 Err(LookupError::Ambiguous) => Err(self.unresolved(cx, n, e.span, LookupError::Ambiguous)),
                 // Only a variant begins with a capital letter, so this is one that nobody declares.
                 Err(LookupError::Unknown) if n.starts_with(char::is_uppercase) => {
@@ -45,6 +48,15 @@ impl Lowerer {
                     let is = self.push_local(cx, n, false, e.span);
                     binds.push(is.to_string());
                     Ok(Pattern::Bind(is, e.span))
+                }
+            },
+            // `units.Kilo`, `units.kilo`: a name of another module.
+            AK::Field(..) if let Some(named) = self.binding_of(cx, e) => match named? {
+                Binding::Variant(ty, tag) => Ok(Pattern::Variant { ty, tag, args: Vec::new(), span: e.span }),
+                Binding::Decl(DeclRef::Const(_)) => Ok(Pattern::Value(self.lower_expr(cx, e)?)),
+                _ => {
+                    let what = format!("`{}` cannot be a pattern", self.prog.snippet(e.span));
+                    Err(IrError::error("E-NAME-KIND", e.span, what))
                 }
             },
             AK::Num(_) | AK::Text(_) => Ok(Pattern::Value(self.lower_expr(cx, e)?)),
@@ -97,16 +109,10 @@ impl Lowerer {
                     None if callee.as_name().is_some_and(|n| n.starts_with(char::is_uppercase)) => {
                         Err(self.no_variant(cx, callee.as_name().unwrap_or_default(), callee.span))
                     }
-                    _ => Err(IrError::unsupported(
-                        e.span,
-                        "this pattern: a variant, a rule call, `fail(...)`, a literal or a name",
-                    )),
+                    _ => Err(self.no_pattern(cx, e)),
                 }
             }
-            _ => Err(IrError::unsupported(
-                e.span,
-                "this pattern: a variant, a rule call, `fail(...)`, a literal or a name",
-            )),
+            _ => Err(self.no_pattern(cx, e)),
         }
     }
 
@@ -172,6 +178,39 @@ impl Lowerer {
         parsed.map_err(|_| IrError::error("E-CLAIM", e.span, "a number beyond 128 bits"))
     }
 
+    fn no_pattern(&self, cx: &Cx, e: &ast::Expr) -> IrError {
+        let d = IrError::error("E-TYPE-MISMATCH", e.span, format!("`{}` is no pattern", self.prog.snippet(e.span)))
+            .with_expected(
+                "a literal, a range, a name, a variant, a record, a tuple or the call of a rule",
+                "an expression",
+            );
+        self.computed(cx, e, d)
+    }
+
+    /// Where a computed value stands in a pattern: a new name takes what is there, and it is compared behind the
+    /// pattern. In an `.is(..)` that is an edit; an arm has a value of its own to ask it in.
+    fn computed(&self, cx: &Cx, e: &ast::Expr, d: IrError) -> IrError {
+        let Some(asks) = cx.asks else {
+            return d.with_note("what is computed is asked in the arm: `x => if .. then .. else ..;`");
+        };
+        let called = match &e.kind {
+            AK::Field(_, name) => name.name.as_str(),
+            _ => "x",
+        };
+        let is_free = |name: &str| matches!(self.resolve(cx, name, e.span), Err(LookupError::Unknown));
+        let numbered = (2..).map(|n| format!("{called}_{n}"));
+        let Some(name) = std::iter::once(called.to_string()).chain(numbered).find(|name| is_free(name)) else {
+            return d;
+        };
+        let (before, after) = (Span { hi: e.span.lo, ..asks }, Span { lo: e.span.hi, ..asks });
+        let [before, value, after] = [before, e.span, after].map(|at| self.prog.snippet(at));
+        if let (Some(of), ")") = (before.trim_end().strip_suffix(".is("), after.trim_start()) {
+            return d.with_edit(asks, format!("({of} == {value})")).with_note("two values are compared by `==`");
+        }
+        d.with_edit(asks, format!("({before}{name}{after} and {name} == {value})"))
+            .with_note("in a pattern a new name takes what is there, and what is computed is compared behind it")
+    }
+
     fn no_variant(&self, cx: &Cx, name: &str, at: Span) -> IrError {
         let d = IrError::error("E-NAME-UNKNOWN", at, format!("no variant `{name}` in scope"));
         match self.nearest_variant(cx, name) {
@@ -201,9 +240,15 @@ impl Lowerer {
             AK::Call(callee, args) => (&**callee, args.as_slice()),
             _ => (e, &[][..]),
         };
-        let name = word.as_name().filter(|n| n.starts_with(char::is_uppercase) && !cx.is_local(n, word.span));
-        let Some(name) = name else { return self.lower_pattern(cx, e, binds) };
-        let error = self.error_named(cx, name, word.span)?;
+        let is_error = match &word.kind {
+            AK::Name(name) => name.starts_with(char::is_uppercase) && !cx.is_local(name, word.span),
+            _ => true,
+        };
+        let Some(error) = self.error_at(cx, word).filter(|_| is_error) else {
+            return self.lower_pattern(cx, e, binds);
+        };
+        let error = error?;
+        let name = &error.name;
         let args = match error.ty {
             Some(t) => self.pat_args(Callee::Record(t), args, |it, x| it.lower_pattern(cx, x, binds))?,
             None => {

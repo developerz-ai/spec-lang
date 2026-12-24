@@ -6,6 +6,7 @@ use crate::{Loaded, Overlay, Project, Stopped};
 use spec_lang_cache::Store;
 use spec_lang_diag::Diag;
 use spec_lang_diag::contract::Counterexample;
+use spec_lang_ir::laws::from_outside;
 use spec_lang_ir::visit::reaches_foreign;
 use spec_lang_ir::{DeclRef, ModuleId, Program, RuleId};
 use spec_lang_testing::{Config, Evidence};
@@ -39,7 +40,7 @@ pub enum NoAnswer {
     Stopped(Box<(Loaded<Checked>, Diag)>),
 }
 
-/// Look for a trace `t` of any rules of `module` on which `question` is true.
+/// Look for a trace `t` of the rules of `module` that may be called from outside on which `question` is true.
 pub fn find(
     project: &Project,
     loaded: &Loaded<Checked>,
@@ -50,7 +51,10 @@ pub fn find(
     let p = &loaded.program.prog;
     let id = searched(p, module).map_err(NoAnswer::Asked)?;
     let own = p.module(id).decls.iter().filter_map(|d| if let DeclRef::Rule(r) = d { Some(*r) } else { None });
-    let (left_out, rules): (Vec<RuleId>, Vec<RuleId>) = own.partition(|r| reaches_foreign(p, *r));
+    // One that only other rules call is called by them, with what they give it.
+    let outside = from_outside(p);
+    let (left_out, rules): (Vec<RuleId>, Vec<RuleId>) =
+        own.filter(|r| outside.contains(r)).partition(|r| reaches_foreign(p, *r));
     let name = |r: &RuleId| p.rule(*r).info.name.clone();
     let Some(first) = rules.first() else {
         return Err(NoAnswer::Asked(format!("only a backend runs the rules of {}", p.module(id).name)));

@@ -59,7 +59,7 @@ pub(super) fn taken(duo: &Duo<'_>, types: [&Ty; 2], name: &str, at: Span, cfg: C
         };
         out.runs += 1;
         if tells(side, &v) {
-            let v = smallest_value(v, |v| tells(side, v));
+            let v = smallest_value(&duo.samplers[side.i()], v, |v| tells(side, v));
             let why = duo.shapes.carry(side, &v).err().map(|why| why.0);
             out.only.push(Only { side, v, why });
         }

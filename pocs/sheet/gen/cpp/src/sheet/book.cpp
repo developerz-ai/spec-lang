@@ -520,9 +520,10 @@ void go(program::Machine& ctx, const slg_program::sheet::book::Move& move) {
   }
   for (const auto& at : rt::keys(step)) {
     for (const auto& b : rt::list(slg_program::sheet::book::reads(rt::get(ctx.world.cells, at)))) {
-      ctx.erase(rt::Place{ctx.world.readers, [key = b](auto& state) -> decltype(auto) { return (rt::at(state, key)); }},
-                at);
-      const auto& place = rt::at(ctx.world.readers, b);
+      ctx.erase(
+          rt::Place{ctx.world.readers, [key = b](auto& state) -> decltype(auto) { return (rt::slot(state, key)); }},
+          at);
+      const auto& place = rt::slot(ctx.world.readers, b);
       rt::claim(std::ranges::all_of(place, [](const auto& item) { return valid(item); }),
                 "a write to sheet.book.readers");
       if (rt::size(rt::at(ctx.world.readers, b)) == 0_i) {

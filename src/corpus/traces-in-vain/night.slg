@@ -1,0 +1,22 @@
+// What a trace does not call, it cannot call in vain: a timer rings by itself, and that its guard refuses it each time is no
+// reason for more traces. The numbers that meet are about as rare as those of the door, and nobody goes on until they do.
+
+state met: Int = 0;
+
+@why("eight pairs of numbers meet")
+@uses(met.write)
+rule meet(a: 1..=200, b: 1..=200) = {
+  if a * 7 == b * 5 + 3 and a > 103 { met = met + 1; }
+}
+
+@why("nobody is awake before the first of them have met")
+@on(every(7s))
+@guard(met > 900 else Asleep)
+@uses(met.write)
+rule ring() = {
+  met = 0;
+}
+
+@why("false, and no trace that is asked shows it")
+law nobody_meets(t: Trace[meet | ring]) =
+  t.states.all(it.met == 0);

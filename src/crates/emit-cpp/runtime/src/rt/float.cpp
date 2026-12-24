@@ -90,7 +90,7 @@ Float sum(const List<Float>& xs) {
 }
 
 Float clamp(Float value, Float lo, Float hi) {
-  if (lo > hi) stop("E-TYPE-MISMATCH", "`float.clamp` does not apply when lo is above hi");
+  if (lo > hi) stop("E-CLAIM", "`float.clamp` does not apply when lo is above hi");
   return value < lo ? lo : (value > hi ? hi : value);
 }
 

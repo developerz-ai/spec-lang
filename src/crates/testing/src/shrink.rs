@@ -14,11 +14,6 @@ use std::rc::Rc;
 /// How many items of an array are made smaller one by one.
 const SHRUNK_ITEMS: usize = 64;
 
-/// [`candidates`], of a value of which no pattern says anything.
-pub fn smaller(v: &Value) -> Vec<Value> {
-    candidates(v, &[])
-}
-
 /// Candidates smaller than `v`, smallest first. The caller keeps only those
 /// that still meet the type. `tables`: of the texts that the types of the program leave.
 pub(crate) fn candidates(v: &Value, tables: &[Automaton]) -> Vec<Value> {
@@ -88,9 +83,9 @@ pub(crate) fn candidates(v: &Value, tables: &[Automaton]) -> Vec<Value> {
             let mut c = Vec::new();
             for (i, f) in fields.iter().enumerate() {
                 for s in candidates(f) {
-                    let mut fs = (**fields).clone();
-                    fs[i] = s;
-                    c.push(Value::Variant(*t, *tag, Rc::new(fs)));
+                    let mut fs = fields.clone();
+                    Rc::make_mut(&mut fs)[i] = s;
+                    c.push(Value::Variant(*t, *tag, fs));
                 }
             }
             c
@@ -114,9 +109,9 @@ pub(crate) fn candidates(v: &Value, tables: &[Automaton]) -> Vec<Value> {
             let mut c = Vec::new();
             for (i, f) in fields.iter().enumerate() {
                 for s in candidates(f) {
-                    let mut fs = (**fields).clone();
-                    fs[i] = s;
-                    c.push(Value::Record(*t, Rc::new(fs)));
+                    let mut fs = fields.clone();
+                    Rc::make_mut(&mut fs)[i] = s;
+                    c.push(Value::Record(*t, fs));
                 }
             }
             c
@@ -202,10 +197,10 @@ fn dates(d: Date) -> Vec<Date> {
 /// Whole numbers nearer to zero than `n`, and `n` without its sign.
 fn ints(n: i128) -> Vec<i128> {
     let mut c = vec![0, 1, n / 2, n - n.signum()];
-    if n < 0 {
-        c.push(-n);
-    }
-    c.into_iter().filter(|x| x.abs() < n.abs() || (x.abs() == n.abs() && *x > n)).collect()
+    // The least of all has no opposite.
+    c.extend(n.checked_neg().filter(|_| n < 0));
+    let size = i128::unsigned_abs;
+    c.into_iter().filter(|x| size(*x) < size(n) || (size(*x) == size(n) && *x > n)).collect()
 }
 
 /// Decimals nearer to zero than `x` that read better: 0, 1, `x` without its digits after the point, half of that, one
@@ -264,10 +259,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_least_int_gets_nearer_to_zero() {
+        assert_eq!(ints(i128::MIN), [0, 1, i128::MIN / 2, i128::MIN + 1]);
+        assert_eq!(ints(i128::MIN + 1), [0, 1, i128::MIN / 2 + 1, i128::MIN + 2, i128::MAX]);
+        assert_eq!(ints(-9), [0, 1, -4, -8, 9]);
+    }
+
+    #[test]
     fn an_address_loses_what_stands_behind_its_host_first() {
         let less = |t: &str| {
             let of = |v: &Value| if let Value::Url(t) = v { t.to_string() } else { String::new() };
-            smaller(&Value::Url(t.into())).iter().map(of).collect::<Vec<_>>()
+            candidates(&Value::Url(t.into()), &[]).iter().map(of).collect::<Vec<_>>()
         };
         assert_eq!(
             less("postgres://ada:pw@b.example:81/x?y#z"),

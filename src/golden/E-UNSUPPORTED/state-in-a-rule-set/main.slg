@@ -1,7 +1,0 @@
-// A named set is of rules. A state stands in `Trace[lines]` and in no set yet.
-state lines: Int = 0;
-rule add() = { lines = lines + 1; }
-
-type Change = add | lines; //~ E-UNSUPPORTED
-
-test adds = { add(); assert lines == 1; }

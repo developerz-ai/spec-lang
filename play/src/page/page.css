@@ -75,6 +75,29 @@ main {
   gap: 0.5rem;
   padding: 0.75rem 1.25rem 0;
 }
+#licenses {
+  color: var(--soft);
+  font-size: 0.87rem;
+}
+dialog {
+  width: min(52rem, 100% - 2rem);
+  max-height: 85dvh;
+  margin: auto;
+  padding: 1rem 1.25rem;
+  color: var(--ink);
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+dialog form {
+  position: sticky;
+  top: 0;
+  text-align: right;
+}
+dialog pre {
+  font: 0.8rem / 1.5 var(--mono);
+  white-space: pre-wrap;
+}
 #editor-help {
   margin-left: auto;
   color: var(--soft);

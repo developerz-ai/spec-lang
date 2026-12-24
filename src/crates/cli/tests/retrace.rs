@@ -101,6 +101,41 @@ fn an_app_that_did_what_the_program_says() {
     assert_eq!(out, "4 calls made again: every reply is the program's, 3 laws held\n");
 }
 
+/// Every type that a store holds beside the plain ones, as `libs/cli/real/README.md` writes it.
+#[test]
+fn a_store_with_ids_days_and_amounts() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("retrace").join("typed");
+    std::fs::create_dir_all(&dir).unwrap();
+    let shop = "\
+type Sold(id: Id[Order], on: Date, at: Url, sum: Money[EUR], rate: Decimal[3], seat: u8);
+state sold: Map[Id[Order], Sold];
+
+rule sell(id: Id[Order], sum: Money[EUR]) -> Sold = {
+  sold[id] = Sold(id, on: date\"2026-12-24\", at: url\"https://a.example/\", sum: sum, rate: 0.125, seat: 7);
+  return sold[id];
+}
+
+rule price(id: Id[Order]) -> Money[EUR] = sold[id].sum;
+";
+    std::fs::write(dir.join("shop.slg"), shop).unwrap();
+    let one = |id: u32, sum: &str| {
+        format!(r#"{{"id":{id},"on":"2026-12-24","at":"https://a.example/","sum":"{sum}","rate":"0.125","seat":7}}"#)
+    };
+    let calls = |sum: &str| {
+        [
+            format!(r#"{{"world":{{"version":1,"sold":[{}]}}}}"#, one(3, "-0.05EUR")),
+            r#"{"rule":"shop.price","args":{"id":3},"ok":"-0.05EUR"}"#.into(),
+            format!(r#"{{"rule":"shop.sell","args":{{"id":4,"sum":"19.90EUR"}},"ok":{}}}"#, one(4, sum)),
+        ]
+        .join("\n")
+    };
+    for (sum, code) in [("19.90EUR", 0), ("19.91EUR", 1)] {
+        std::fs::write(dir.join("calls.jsonl"), calls(sum) + "\n").unwrap();
+        let (got, out, err) = run(&dir, &["calls.jsonl"]);
+        assert_eq!((got, err.as_str()), (Some(code), ""), "{out}");
+    }
+}
+
 /// It says so with a test of what the program does, with the calls that it takes and no other.
 #[test]
 fn a_reply_that_is_not_the_program_s() {
@@ -232,4 +267,29 @@ fn what_is_no_log() {
     assert_eq!((code, err.contains("calls.jsonl: line 2: ")), (Some(1), true), "{err}");
     let (code, _, err) = run(&dir, &["none.jsonl"]);
     assert_eq!((code, err.contains("none.jsonl")), (Some(2), true), "{err}");
+}
+
+/// The lines that `src/corpus` pins of what the printed apps write, in every language the same, are a log to this command:
+/// what they replied is what the program does.
+#[test]
+fn a_printed_app_writes_what_this_reads() {
+    let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus");
+    let mut ends = Vec::new();
+    for app in ["app-visits", "app-accounts"] {
+        let runs = std::fs::read_to_string(corpus.join(app).join("runs.txt")).unwrap();
+        for case in runs.split("# case: ") {
+            let lines: Vec<&str> = case.lines().filter_map(|l| l.strip_prefix("+ ")).collect();
+            if lines.is_empty() {
+                continue;
+            }
+            let (dir, log) = log(&format!("{app}-{}", ends.len()), &lines);
+            let (code, out, err) = run(&dir, &[&log, corpus.join(app).to_str().unwrap(), "--json"]);
+            let reply = Json::parse(&out).unwrap_or_else(|_| panic!("{app}: {out}{err}"));
+            assert_eq!(all(&reply, "result.differs"), [], "{app}: {reply}");
+            ends.push((app, code));
+        }
+    }
+    // Behind a store that is not shown nobody can follow.
+    let hidden = ("app-accounts", Some(3));
+    assert_eq!(ends, [("app-visits", Some(0)), hidden, hidden, hidden]);
 }

@@ -106,15 +106,12 @@ fn is_sized_by_use(program: &Checked, e: &Expr) -> bool {
     found
 }
 
-/// A value that could not be computed; `None` when it reaches a `foreign`
-/// body, which only a backend runs: the test stage reports each use blocked.
+/// A value that could not be computed; `None` when it reaches a `foreign` body, which only a backend runs, or a hole,
+/// which nobody has filled yet: the test stage reports each use blocked.
 pub(crate) fn halt(h: Halt, code: &'static str, span: Option<spec_lang_syntax::Span>) -> Option<Diag> {
     let message = match h {
         Halt::Fatal(d) | Halt::Check(d) => return Some(*d),
-        Halt::Blocked(d) if d.code == "B-FOREIGN" => return None,
-        Halt::Blocked(d) => {
-            return Some(Diag { severity: Severity::Error, code, message: format!("it {}", d.message), ..*d });
-        }
+        Halt::Blocked(_) => return None,
         Halt::Fail(f) => format!("evaluating it failed with {}", f.name),
         Halt::Paused | Halt::Held(_) | Halt::Crashed | Halt::Unknown => return Some(Halt::escaped()),
     };

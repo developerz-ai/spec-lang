@@ -144,6 +144,9 @@ impl Ratio {
 
     /// `self * 10^scale` where that is a whole number, else [`ArithError::Inexact`].
     pub fn exactly(self, scale: u32) -> Result<i128, ArithError> {
+        if scale == 0 && self.den == 1 {
+            return Ok(self.num);
+        }
         match self.units(scale)? {
             (whole, Rest::Nothing) => signed(self.num < 0, whole),
             _ => Err(ArithError::Inexact),

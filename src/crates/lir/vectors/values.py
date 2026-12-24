@@ -496,7 +496,7 @@ for a, parts in [(7, 3), (-7, 3), (0, 4), (5, 1), (3, 5), (-3, 5), (1000, 7), (7
 
 def clamped(x, lo, hi, key=lambda x: x):
     if key(lo) > key(hi):
-        raise Stop("stop E-TYPE-MISMATCH")
+        raise Stop("stop E-CLAIM")
     return min(max(x, lo, key=key), hi, key=key)
 
 

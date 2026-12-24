@@ -17,7 +17,7 @@ use std::borrow::Cow;
 impl Interp<'_> {
     /// The value of `e`, if all that it takes is to look.
     #[inline]
-    pub(super) fn glance<'v>(&'v self, env: &'v Env, e: &Expr) -> Option<Cow<'v, Value>> {
+    pub(crate) fn glance<'v>(&'v self, env: &'v Env, e: &Expr) -> Option<Cow<'v, Value>> {
         let (found, steps) = match &e.kind {
             ExprKind::Local(_) | ExprKind::State(_) | ExprKind::Prop { .. } => {
                 let (v, steps) = self.stands(env, e)?;

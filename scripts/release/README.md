@@ -13,6 +13,7 @@ One file for each system, the editor extension, the packages for npm, the Homebr
 | `version.sh`, `bump.ts <version>` | the version of this commit, from `src/Cargo.toml`; and setting it there and where it is repeated |
 | `promises.ts`, `promised.json` | the codes and tools that programs go by, as the last release had them: a test asks that none is gone within a major version |
 | `licenses.ts`, `musl.txt` | `LICENSES.txt` in every archive and package: the crates inside, Rust's standard library and musl, each with its notices |
+| `compare.ts` | what the same work costs with several binaries: [the allocator](#the-allocator-on-linux) |
 | `platforms.ts` | the machines there is a release for, and what npm calls them |
 
 | System | Target | Built and tried on |
@@ -91,7 +92,30 @@ jobs:
 
 [The action](../../.github/actions/setup/action.yml) takes the release of the version it is used at, or `version:`, checks its sum and its attestation, and puts it on the `PATH`. Its output `version` is what `spec-lang --version` says.
 
+## The allocator on Linux
+
+The binary for Linux is static, on musl, so that it runs on every distribution. musl's own allocator has one lock for all threads, and `spec-lang test` uses every core. So the released binary holds [mimalloc](https://github.com/microsoft/mimalloc) 2: the feature `mimalloc` of `spec-lang-cli`, which `build.sh` switches on for musl alone. It is C, so what is built from the source goes without it and needs no C compiler.
+
+`test pocs/<name>/src --no-cache` with 4 jobs on 4 cores, five runs of each binary in turns: the median, and from the least to the most.
+
+| Program | Machine | glibc, s | mimalloc, s | glibc, MB | mimalloc, MB |
+|---|---|---|---|---|---|
+| `sheet` | x86-64 | 2.53 (2.52 to 2.53) | 2.39 (2.39 to 2.40) | 36 (35 to 37) | 41 (41 to 41) |
+| `platformer` | x86-64 | 1.29 (1.29 to 1.30) | 1.19 (1.19 to 1.19) | 31 (30 to 31) | 31 (30 to 31) |
+| `chess` | x86-64 | 0.59 (0.59 to 0.59) | 0.57 (0.57 to 0.57) | 33 (33 to 33) | 33 (33 to 33) |
+| `sheet` | arm64 | 2.04 (2.03 to 2.06) | 1.91 (1.90 to 1.92) | 32 (32 to 33) | 38 (38 to 40) |
+| `platformer` | arm64 | 1.08 (1.07 to 1.11) | 0.99 (0.98 to 1.01) | 25 (25 to 25) | 25 (25 to 25) |
+| `chess` | arm64 | 0.62 (0.62 to 0.62) | 0.58 (0.58 to 0.59) | 27 (26 to 27) | 27 (26 to 27) |
+
+The seconds are of the clock, the memory is what the process held at its peak: up to a fifth more than with glibc on `sheet`, the same on the other two. With musl's own allocator the same work took 3.9 to 5.4 times as long as with glibc on x86-64, and 6.4 to 11 times on arm64. That is from an earlier run with older sources, so it is no column here.
+
+- **Its settings** (`v2`, `no_thp`): of six that were measured, the one with the least memory among those that stay within 5 % of the fastest on both machines. Version 3 with huge pages held up to 98 MB on `chess`.
+- **Link-time optimisation**: released binaries are built with `lto = "fat"` and one codegen unit. On x86-64 with mimalloc that made the binary 27.9 MB instead of 40.4, the three programs 4 to 5 % faster with 4 jobs, and the build 3.6 minutes long instead of 2.2.
+- **To measure again**: `bun scripts/release/compare.ts glibc=<spec-lang> released=<spec-lang>`. A rehearsal asks with `src/bin/same` whether the released binary and one built from the source say the same of every program, and is red when the released one takes more than 1.5 times as long on `sheet`.
+
 ## Limits
+
+- The times above are of GitHub's machines, `ubuntu-24.04` (AMD EPYC) and `ubuntu-24.04-arm` (Neoverse-N2), of binaries without the link-time optimisation. The rehearsal compares x86-64 alone.
 
 - No release is out, so what needs one has run against files made here: the tests have made-up binaries, the rehearsal has real ones on each system.
 - The attestations, `publish.yml` and an install from GitHub's own addresses run for the first time with the first release.

@@ -57,7 +57,7 @@ impl Code<'_, '_, '_> {
             ExprKind::Prim { op, args, fits, .. } => {
                 let given = self.plain(*op, *fits, args).unwrap_or_else(|| {
                     let texts: Vec<Text> = args.iter().enumerate().map(|(i, a)| self.argument(*op, i, a)).collect();
-                    self.prim(*op, &texts, &args.iter().collect::<Vec<_>>(), &e.ty)
+                    self.prim(*op, &texts, &args.iter().collect::<Vec<_>>())
                 });
                 if may_leave(*op) { self.held(given, &e.ty) } else { given }
             }
@@ -90,7 +90,7 @@ impl Code<'_, '_, '_> {
                 }
                 let then = self.under(cond, true, |c| c.expr(then));
                 let els = self.under(cond, false, |c| c.expr(els));
-                conditional(&self.expr(cond), &then, &els)
+                conditional(&self.condition(cond), &then, &els)
             }
             ExprKind::Logic { op, left, right } => self.logic(*op, left, right),
             ExprKind::Compare { first, links } => self.compare(first, links),
@@ -120,9 +120,11 @@ impl Code<'_, '_, '_> {
                 let x = self.expr(x);
                 self.held(x, &e.ty)
             }
-            ExprKind::Step { .. } | ExprKind::Look { .. } | ExprKind::All { .. } | ExprKind::Race { .. } => {
-                self.task_node(e)
-            }
+            ExprKind::Step { .. }
+            | ExprKind::Await { .. }
+            | ExprKind::Look { .. }
+            | ExprKind::All { .. }
+            | ExprKind::Race { .. } => self.task_node(e),
             ExprKind::Engine { op, args } => self.engine_op(*op, args, e),
             ExprKind::Liveness { trace, here, within, pred } => {
                 let mut args = vec![self.expr(trace).s];
@@ -229,7 +231,7 @@ pub(super) fn conditional(cond: &Text, then: &Text, els: &Text) -> Text {
     Text::new(format!("{} ? {} : {}", cond.at(above), then.at(above), els.at(prec::COND)), prec::COND)
 }
 
-pub(super) fn variant_name(lir: &Lir, ty: TypeId, tag: u32) -> &str {
+pub(crate) fn variant_name(lir: &Lir, ty: TypeId, tag: u32) -> &str {
     match &lir.ty(ty).def {
         TypeDef::Sum { variants } => variants.get(tag as usize).map_or("", |v| v.name.as_str()),
         TypeDef::Alias { .. } | TypeDef::Record { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => "",

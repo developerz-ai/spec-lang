@@ -1,0 +1,94 @@
+# The site, https://developerz-ai.github.io/spec-lang/: what `site/bin/build` makes of main, on GitHub Pages. It is deployed when
+# something it is built from has changed, which the leg `site` of scripts/gate/legs.ts names, or when a release came out: the front
+# page says then how to install it. Only main is deployed, and it holds what the gate has passed.
+name: pages
+
+on:
+  push:
+    branches: [main]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false # one that deploys is let through; of those that wait only the last is wanted
+
+jobs:
+  # A release runs on its tag, and the environment takes nothing but main.
+  released:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write # starts this workflow on main
+    steps:
+      - run: gh workflow run pages.yml --ref main --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+      changed: ${{ steps.deployed.outputs.cache-hit != 'true' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+          no-cache: true
+      - id: key
+        run: |
+          release=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // ""')
+          echo "release=${release#v}" >> "$GITHUB_OUTPUT"
+          echo "key=site-$(bun scripts/gate/key.ts site)-${release:-none}" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - id: deployed
+        if: github.event_name != 'workflow_dispatch'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tmp/site
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+      - if: steps.deployed.outputs.cache-hit != 'true'
+        uses: ./.github/actions/rust
+        with:
+          target: play
+      - if: steps.deployed.outputs.cache-hit != 'true'
+        run: site/bin/build
+        env:
+          SITE_RELEASE: ${{ steps.key.outputs.release }}
+      - if: steps.deployed.outputs.cache-hit != 'true'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site/dist
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write # puts the site there
+      id-token: write # says to Pages which workflow this is
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - run: mkdir -p tmp/site && date --utc > tmp/site/deployed
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tmp/site
+          key: ${{ needs.build.outputs.key }}

@@ -16,9 +16,11 @@ mod doctor_cmd;
 mod edges_cmd;
 mod edit_cmd;
 mod explain_cmd;
+mod fill_cmd;
 mod fmt_cmd;
 mod init_cmd;
 mod land_cmd;
+mod laws_cmd;
 mod lir_cmd;
 mod lsp_cmd;
 mod mcp_cmd;
@@ -38,6 +40,10 @@ mod watch;
 
 use spec_lang_world::stack::with_stack;
 use std::process::ExitCode;
+
+#[cfg(all(target_env = "musl", feature = "mimalloc"))]
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() -> ExitCode {
     let argv: Vec<String> = std::env::args().skip(1).collect();

@@ -199,6 +199,7 @@ module Sheet
     # fn in_name (sheet/formula.slg:88)
     # @why the characters a name is made of, without the `$` that only a reference has
     def self.in_name(code)
+      Spec::Type.word("u8").check(code, "argument `code`")
       97 <= code && code <= 122 ||
         65 <= code && code <= 90 ||
         48 <= code && code <= 57 ||
@@ -210,8 +211,8 @@ module Sheet
     # @why a name nobody gave a meaning: neither a cell nor a truth value
     def self.is_name(typed)
       1 <= (link = typed.size) && link <= 100 &&
-        typed.bytes.all? { |it| in_name(it) } &&
-        !(48 <= (link2 = Spec::Lists.at(typed.bytes, 0)) && link2 <= 57) &&
+        typed.b.bytes.all? { |it| in_name(it) } &&
+        !(48 <= (link2 = Spec::Type.word("u8").check(Spec::Bytes.at(typed.b, 0), "bytes.index")) && link2 <= 57) &&
         !typed.start_with?(".") &&
         Sheet::Cell.named(typed) == Spec::NONE &&
         truth_named(typed) == Spec::NONE

@@ -61,12 +61,7 @@ export function drawStage(view: View, act: Actions): Node[] {
 function drawBroke(does: string, results: Results, act: Actions): HTMLElement {
   const caught = results.verdicts.filter(broken);
   const names = caught.flatMap((v, i) => [i === 0 ? "" : ", ", h("strong", {}, v.unit.name)]);
-  const said =
-    caught.length > 0
-      ? ["Caught by ", ...names, "."]
-      : results.finished
-        ? ["Nobody noticed. Either no check speaks about this line, or the edit changes nothing."]
-        : ["Looking for a check that notices…"];
+  const said = caught.length > 0 ? ["Caught by ", ...names, "."] : ["Looking for the check that notices…"];
   return h(
     "section",
     { class: "broken" },

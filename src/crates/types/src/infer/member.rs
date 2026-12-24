@@ -44,7 +44,13 @@ impl<'p> Body<'_, 'p> {
             Type::World(m) => match self.states_named(*m, name)[..] {
                 [s] => Some((Member::WorldState(s), erase(self.p, &self.p.state(s).ty, &[]))),
                 [] => None,
-                _ => return self.unsupported(e.span, format!("`.{name}`: several modules have such a state")),
+                [first, ..] => {
+                    let what = format!("several modules of this trace have a state `{name}`");
+                    let module = &self.p.modules[self.p.state(first).info.module.index()].name;
+                    let d = Diag::error("E-NAME-AMBIG", e.span, what);
+                    return self
+                        .wrong(d.with_note(format!("say whose: `{}.{module}.{name}`", self.p.snippet(recv.span))));
+                }
             },
             Type::Event(rules) => self.event_argument(rules, name, e.span),
             Type::Step(rules) => match name {
@@ -171,10 +177,6 @@ impl<'p> Body<'_, 'p> {
             let d = if bare { d.with_edit(call, format!(".{name}()")) } else { d };
             return Some((Member::Core(head), self.wrong(d)));
         }
-        // The numbers, until every program that reads them says `.bytes.list`.
-        if (head, name) == (CoreHead::Text, "bytes") {
-            return Some((Member::Core(head), Type::list(Type::int())));
-        }
         Some((Member::Core(head), erase(self.p, &sig.result, &arguments(t))))
     }
 
@@ -263,20 +265,29 @@ impl<'p> Body<'_, 'p> {
         }
     }
 
+    /// Whether `recv.name` is something without parentheses: a field, or a state of a world, also where the world stands
+    /// for its only one.
+    fn is_read(&self, recv: &Expr, t: &Type, name: &str) -> bool {
+        self.it.typed.only_state.get(recv.id).is_some_and(|s| self.p.state(*s).info.name == *name)
+            || crate::offer::members_of(self.p, t).iter().any(|o| o.name == name && !o.form.starts_with('('))
+    }
+
     /// A call of what `t` does not have, or has in another form.
     #[inline(never)]
     fn no_method(&mut self, e: &'p Expr, recv: &'p Expr, name: &'p str, args: &'p [Arg], t: Type) -> Type {
         args.iter().for_each(|a| self.blind(&a.value));
-        let Some((_, sig)) = self.row(&t, name) else {
-            return match &t {
-                Type::Never | Type::Error => t,
-                Type::Var(_) => self.ambiguous(recv.span, format!("`.{name}(..)`")),
-                _ => self.no_member(e, recv, &t, name),
-            };
-        };
-        if sig.kind == OpKind::Rule {
-            let text = format!("`{name}` changes a place and returns nothing: use it as a statement");
-            return self.wrong(Diag::error("E-PLACE-ASSIGN", e.span, text));
+        match self.row(&t, name) {
+            Some((_, sig)) if sig.kind == OpKind::Rule => {
+                let text = format!("`{name}` changes a place and returns nothing: use it as a statement");
+                return self.wrong(Diag::error("E-PLACE-ASSIGN", e.span, text));
+            }
+            Some(_) => {}
+            None => match &t {
+                Type::Never | Type::Error => return t,
+                Type::Var(_) => return self.ambiguous(recv.span, format!("`.{name}(..)`")),
+                _ if self.is_read(recv, &t, name) => {}
+                _ => return self.no_member(e, recv, &t, name),
+            },
         }
         let call = Span { lo: recv.span.hi, ..e.span };
         let d = Diag::error("E-TYPE-MISMATCH", call, format!("`{name}` is read without parentheses: `x.{name}`"));
@@ -531,7 +542,7 @@ impl<'p> Body<'_, 'p> {
 }
 
 /// The row group of a built-in type.
-pub(crate) fn head(t: &Type) -> Option<CoreHead> {
+pub fn head(t: &Type) -> Option<CoreHead> {
     Some(match t {
         Type::Int(_) => CoreHead::Int,
         Type::Word(_) => CoreHead::Word,
@@ -555,7 +566,7 @@ pub(crate) fn head(t: &Type) -> Option<CoreHead> {
 }
 
 /// What the type parameters of a row are for a value of type `t`: `Self`, then the arguments of the type.
-pub(crate) fn arguments(t: &Type) -> Vec<TypeArg> {
+pub fn arguments(t: &Type) -> Vec<TypeArg> {
     let inside = match t {
         Type::List(_) | Type::Set(_) | Type::Map(..) | Type::Atomic(_) => t.inside(),
         Type::Array(item, _) => vec![&**item],

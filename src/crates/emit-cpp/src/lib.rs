@@ -86,7 +86,8 @@ fn program(g: &Gen<'_>, real_foreign: bool) -> Printed {
         plain.push(project::lower_table());
     }
     plain.push(file(".clang-format", project::STYLE));
-    plain.push(file(".gitignore", "build/\nbuild.log\n"));
+    plain.push(project::build());
+    plain.push(file(".gitignore", project::IGNORED));
     Printed { units, plain }
 }
 

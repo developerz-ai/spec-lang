@@ -6,7 +6,7 @@ use crate::machine::Machine;
 /// Record `hop.tests.runs.Hold`, `hop/tests/runs.slg:8`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Hold {
-    pub ticks: Int,
+    pub ticks: i64,
     pub keys: String,
 }
 
@@ -14,7 +14,7 @@ impl Show for Hold {
     fn show(&self) -> String {
         rt::show::record(
             "Hold",
-            &[("ticks", self.ticks.show()), ("keys", self.keys.show())],
+            &[("ticks", Int::from(self.ticks).show()), ("keys", self.keys.show())],
         )
     }
 }
@@ -23,7 +23,10 @@ impl Hold {
     /// Builds one, checking every field in order; a field left out (`None`) takes its default.
     pub fn new(ticks: Int, keys: String) -> R<Self> {
         rt::claim(crate::conform::range_1_10000(&ticks)?, "field `ticks`")?;
-        Ok(Hold { ticks, keys })
+        Ok(Hold {
+            ticks: rt::word::fit::<i64>(ticks)?,
+            keys,
+        })
     }
 }
 
@@ -131,7 +134,7 @@ pub fn the_meadow_can_be_won(m: &mut Machine) -> R<()> {
     for h in meadow_win()? {
         for _i in (Range {
             lo: 1,
-            hi: h.ticks,
+            hi: Int::from(h.ticks),
             inclusive: true,
         })
             .list()?
@@ -154,7 +157,7 @@ pub fn the_ridge_can_be_won(m: &mut Machine) -> R<()> {
     for h in ridge_win()? {
         for _i in (Range {
             lo: 1,
-            hi: h.ticks,
+            hi: Int::from(h.ticks),
             inclusive: true,
         })
             .list()?

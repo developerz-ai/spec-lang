@@ -1,0 +1,3 @@
+type Cup(size: Int);
+fn either(x: Int | Text) -> Int = 1; //~ E-TYPE-UNION
+fn maybe(x: Cup | none) -> Bool = x == none; //~ E-NAME-KIND

@@ -1,0 +1,7 @@
+// What is sent changes something, and a `fn` cannot.
+use http;
+
+state seats: Set[1..=40];
+
+@on(http.post("/seats/free")) //~ E-NOTE-PLACE
+pub fn free() -> Int = 40 - seats.size;

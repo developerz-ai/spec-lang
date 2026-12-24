@@ -6,10 +6,6 @@ pub fn size(t: &str) -> Int {
     count(t.chars().count())
 }
 
-pub fn bytes(t: &str) -> Vec<Int> {
-    t.bytes().map(Int::from).collect()
-}
-
 /// Removes the 25 `White_Space` code points from both ends (`char::is_whitespace` is exactly them).
 pub fn trim(t: &str) -> String {
     t.trim_matches(char::is_whitespace).to_string()
@@ -34,14 +30,14 @@ pub fn drop(t: &str, n: Int) -> String {
 
 pub fn split(t: &str, sep: &str) -> R<Vec<String>> {
     if sep.is_empty() {
-        return Err(stop("E-TYPE-ARITY", "`split` takes one non-empty Text"));
+        return Err(stop("E-CLAIM", "`split` takes one non-empty Text"));
     }
     Ok(t.split(sep).map(str::to_string).collect())
 }
 
 pub fn replace(t: &str, old: &str, new: &str) -> R<String> {
     if old.is_empty() {
-        return Err(stop("E-TYPE-ARITY", "`replace` takes two Text, the first not empty"));
+        return Err(stop("E-CLAIM", "`replace` takes two Text, the first not empty"));
     }
     Ok(t.replace(old, new))
 }

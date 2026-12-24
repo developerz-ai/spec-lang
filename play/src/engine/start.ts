@@ -21,9 +21,10 @@ export async function startChecker({ packed, worker }: Parts): Promise<Checker> 
 
 /** The parts as a page carries them: base64, and the text of the script. */
 export function carried(base64: string, script: string): Parts {
-  const packed = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-  return { packed, worker: URL.createObjectURL(new Blob([script], { type: "text/javascript" })) };
+  return { packed: decoded(base64), worker: URL.createObjectURL(new Blob([script], { type: "text/javascript" })) };
 }
+
+export const decoded = (base64: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 
 /** The parts from their addresses. */
 export async function fetched(engine: string, worker: string): Promise<Parts> {
@@ -32,9 +33,9 @@ export async function fetched(engine: string, worker: string): Promise<Parts> {
   return { packed: response.body, worker };
 }
 
-function inflate(packed: BodyInit): Promise<ArrayBuffer> {
+export function inflate(packed: BodyInit): Promise<ArrayBuffer> {
   const stream = new Response(packed).body;
-  if (!stream) throw new Error("the interpreter is empty");
+  if (!stream) throw new Error("there is nothing to unpack");
   return new Response(stream.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
 }
 

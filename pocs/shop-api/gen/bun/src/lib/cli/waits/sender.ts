@@ -1,0 +1,73 @@
+// The `cli` library's runtime for TypeScript (libs/cli/real/ts): who sends the lines of what waits. They are in the
+// store until they were sent, and one process sends at a time: none is lost, and one comes twice only when its sender
+// is killed between the two.
+
+import type * as rt from "../../../runtime/index.ts";
+import { writeAll } from "../shell.ts";
+import { LOCK_WAIT_MS, lock } from "../store/lock.ts";
+import type { Session } from "../store/session.ts";
+import type { Call, Left, Turns } from "./turn.ts";
+
+/** How long it tries for the place before it looks whether it is told to end. */
+const TRY_MS = 200;
+
+export class Sender<W extends rt.Machine, V> {
+  /** Lets go of `<path>.out.lock`; undefined while another process has it. */
+  private release: (() => void) | undefined;
+  private stays = false;
+
+  constructor(
+    private readonly path: string | undefined,
+    private readonly turns: Turns<W, V>,
+  ) {}
+
+  /** For as long as the process lives. Whoever is told to end while it waits for the place goes without it. */
+  async stay(isTold: () => boolean): Promise<Session<undefined>> {
+    this.stays = true;
+    const end = performance.now() + LOCK_WAIT_MS;
+    while (this.path !== undefined && this.release === undefined && !isTold()) {
+      const held = lock(`${this.path}.out`, "exclusive", TRY_MS);
+      if (held.ok) this.release = held.release;
+      else if (held.error !== "contended" || performance.now() >= end) return held;
+      // A signal is heard between two tries.
+      await Bun.sleep(0);
+    }
+    return { ok: true, value: undefined };
+  }
+
+  /** A turn of the app; it is the sender after it when there is something to send and nobody else is. */
+  turn(calls: readonly Call<W>[]): Session<Left> {
+    return this.turns.take(calls, 0, ({ lines }) => {
+      if (this.path === undefined || this.release !== undefined || lines.length === 0) return;
+      const held = lock(`${this.path}.out`, "exclusive", 0);
+      if (held.ok) this.release = held.release;
+    });
+  }
+
+  /** Sends what the last turn left, and what others left meanwhile, unless another process does. */
+  send(lines: readonly string[]): Session<undefined> {
+    if (this.path !== undefined && this.release === undefined) return { ok: true, value: undefined };
+    for (let rest = lines; rest.length > 0; ) {
+      writeAll(1, rest.map((l) => `${l}\n`).join(""));
+      const left = this.sent(rest.length);
+      if (!left.ok) return left;
+      rest = left.value;
+    }
+    return { ok: true, value: undefined };
+  }
+
+  /** Takes the lines out that were sent; those that are left. */
+  private sent(count: number): Session<readonly string[]> {
+    while (true) {
+      const left = this.turns.take([], count, ({ lines }) => {
+        // Under the store's lock: whoever leaves a line after this finds the place free.
+        if (lines.length > 0 || this.stays) return;
+        this.release?.();
+        this.release = undefined;
+      });
+      if (left.ok) return { ok: true, value: left.value.lines };
+      // They were sent, so they have to go, however long others are at the store.
+      if (left.error !== "contended") return left;
+    }
+  }
+}

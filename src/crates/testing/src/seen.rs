@@ -29,9 +29,9 @@ impl Seen {
         Seen { traces, digest: result.digest, unmet, vacuous, pending, took }
     }
 
-    /// The same of a law, but for the runs that drew its starts; `None` when that is not known ([`Took::without`]).
-    pub fn without(&self, starts: Took) -> Option<Seen> {
-        Some(Seen { took: self.took.without(starts)?, ..self.clone() })
+    /// The same of a law, but for the runs that drew its starts.
+    pub fn without(self, starts: Took) -> Seen {
+        Seen { took: self.took.without(starts), ..self }
     }
 
     /// The same with other runs that draw the same starts.
@@ -69,7 +69,7 @@ impl Seen {
         let counted = counted.set_opt("given", given.as_deref()).set("refusedBy", refused_by).set("calls", calls);
         let counted = counted.set_opt("pairs", pairs.map(|pairs| Object::new().set_opt("met", pairs.met)));
         let unmet: Vec<Json> = self.unmet.iter().map(|i| Json::from(*i)).collect();
-        let took = vec![self.took.steps, self.took.longest];
+        let took = vec![self.took.steps, self.took.longest, self.took.rest];
         let seen = Object::new().set("traces", counted).set("unmet", unmet).set("vacuous", self.vacuous);
         let seen = seen.set("pending", self.pending.iter().map(pending_json).collect::<Json>()).set("took", took);
         seen.set_opt("digest", self.digest.map(|d| d.to_string()))
@@ -115,7 +115,7 @@ impl Seen {
         let pending = json.get("pending")?.as_arr()?.iter().map(read_pending).collect::<Option<_>>()?;
         let took = json.get("took")?.as_arr()?;
         let took = |i: usize| took.get(i)?.as_int()?.try_into().ok();
-        let took = Took { steps: took(0)?, longest: took(1)? };
+        let took = Took { steps: took(0)?, longest: took(1)?, rest: took(2)? };
         Some(Seen { traces, digest, unmet: unmet.collect::<Option<_>>()?, vacuous, pending, took })
     }
 }

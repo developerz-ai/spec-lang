@@ -2,7 +2,9 @@
 
 use super::Lowerer;
 use super::cx::{BodyKind, Cx, R};
+use super::decl::flatten_bar;
 use super::pattern::no_item_names;
+use super::reserved::{REPLICATED, reserved};
 use super::scope::Binding;
 use crate::core::CoreHead;
 use crate::error::IrError;
@@ -18,6 +20,30 @@ use spec_lang_syntax::ast::{self, BinOp as AB, ExprKind as AK};
 /// More digits after the point than this leave no room before it: `10^38` is the last power of ten in 128 bits.
 const MOST_DIGITS: u32 = 38;
 
+/// Whether a number of a type can be written so: literals, constants, and arithmetic on them. `1..=top()` is none.
+fn is_number(e: &ast::Expr) -> bool {
+    match &e.kind {
+        AK::Num(_) | AK::Name(_) | AK::Field(..) => true,
+        AK::Unary(UnOp::Neg | UnOp::Pos, x) | AK::Sup(x, _) => is_number(x),
+        AK::Index(x, _) => is_number(x),
+        AK::Binary(_, l, r) => is_number(l) && is_number(r),
+        AK::Group { args, .. } => matches!(args.as_slice(), [one] if is_number(&one.value)),
+        // `BLOCK.div(8, ceil)`.
+        AK::Call(callee, _) => matches!(&callee.kind, AK::Field(of, _) if is_number(of)),
+        _ => false,
+    }
+}
+
+/// `"in progress"` as `InProgress`; `None` where it holds no words.
+fn variant_of(text: &str) -> Option<String> {
+    let is_plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, ' ' | '-' | '_');
+    if !text.starts_with(|c: char| c.is_ascii_alphabetic()) || !text.chars().all(is_plain) {
+        return None;
+    }
+    let words = text.split([' ', '-', '_']).filter(|w| !w.is_empty());
+    Some(words.map(|w| w[..1].to_uppercase() + &w[1..]).collect())
+}
+
 impl Lowerer {
     pub(crate) fn lower_ty(&mut self, m: ModuleId, e: &ast::Expr) -> R<Ty> {
         if let AK::Name(n) = &e.kind
@@ -31,6 +57,16 @@ impl Lowerer {
         {
             return Ok(ty);
         }
+        if let AK::Name(_) = &e.kind
+            && self.is_type(m, e)
+        {
+            return self.whole_ty(m, e);
+        }
+        if let AK::Index(base, args) = &e.kind
+            && self.is_type(m, base)
+        {
+            return self.applied_ty(m, e, base, args);
+        }
         match &e.kind {
             AK::Name(n) => match n.as_str() {
                 "Int" => Ok(Ty::Int),
@@ -40,8 +76,18 @@ impl Lowerer {
             },
             AK::Field(..) => self.whole_ty(m, e),
             AK::Index(base, args) if base.as_name() == Some("Float") => self.float_ty(e, args),
-            AK::Index(base, _) if base.as_name() == Some("Int") => {
-                Err(IrError::unsupported(e.span, "a unit on an Int: a quantity is a Float"))
+            AK::Index(base, _) if base.as_name() == Some("Int") => Err(IrError::error(
+                "E-TYPE-MISMATCH",
+                e.span,
+                "an `Int` counts and has no unit: a quantity is a `Float`",
+            )
+            .with_edit(base.span, "Float")),
+            AK::Index(base, args) if base.as_name() == Some(REPLICATED) && !self.is_type(m, base) => {
+                let d = reserved(e.span, "a state with copies in several places", "in 1.0 a state is one place");
+                Err(match args.as_slice() {
+                    [of, ..] => d.with_edit(e.span, self.prog.snippet(of.value.span)),
+                    [] => d,
+                })
             }
             AK::Index(base, args) if matches!(base.as_name(), Some("Decimal" | "Money")) => {
                 self.decimal_ty(e, base, args)
@@ -53,35 +99,27 @@ impl Lowerer {
                 if name == "Trace" {
                     let set = self.trace_set(m, e, args)?;
                     if !set.writers.is_empty() {
-                        let what = "a trace of a state that is no parameter of a law or a `fn`";
-                        return Err(IrError::unsupported(e.span, what));
+                        let what =
+                            "a trace of a state is the type of a parameter of a `law` or a `fn`, and of nothing else";
+                        return Err(IrError::error("E-TYPE-MISMATCH", e.span, what)
+                            .with_note("elsewhere it is a trace of the rules by their names: `Trace[add | remove]`"));
                     }
                     return Ok(Ty::Trace(set));
                 }
-                if name == "Id" && !self.is_declared(m, base) {
+                if name == "Id" {
                     let [ast::Arg { name: None, value, .. }] = args.as_slice() else {
                         return Err(IrError::error("E-TYPE-ARITY", e.span, "`Id[...]` takes what it is an id of"));
                     };
                     return Ok(Ty::Id(self.brand(m, value)?));
                 }
-                if let Some(n) = args.iter().find_map(|a| a.name.as_ref()) {
-                    let what = format!("the arguments of `{name}` have no names: `{name}[...]` takes them by position");
-                    return Err(IrError::error("E-TYPE-ARITY", n.span, what));
-                }
+                by_position(name, args)?;
                 match name {
                     "Array" => return self.array_ty(m, e, args),
                     "Atomic" => return self.atomic_ty(m, e, args),
                     _ => {}
                 }
                 if CoreHead::named(name).is_none() && name != "Option" {
-                    return match self.named_ty(m, base)? {
-                        // A name for the type before it, an alias, takes arguments like any other.
-                        Ty::Named(t, _) => {
-                            let generics = self.prog.ty(t).generics.clone();
-                            Ok(Ty::Named(t, self.type_args(m, &generics, args, base, e.span)?))
-                        }
-                        _ => Err(IrError::unsupported(e.span, format!("the type `{}`", self.prog.snippet(e.span)))),
-                    };
+                    return self.applied_ty(m, e, base, args);
                 }
                 let mut tys = Vec::new();
                 for a in args {
@@ -104,12 +142,15 @@ impl Lowerer {
                         let k = next();
                         Ty::Map(k, next())
                     }),
-                    // A type the language has, with arguments that do not run: a size, a brand, the digits kept.
-                    _ => Err(IrError::unsupported(e.span, format!("the type `{}`", self.prog.snippet(e.span)))),
+                    // Any other head was taken before.
+                    _ => Err(self.no_type(e)),
                 }
             }
             AK::Arrow(..) if !(self.core || self.functions) => {
-                Err(IrError::unsupported(e.span, "the type of a function outside a `fn`"))
+                let what = "a function is no data: it is an argument or the result of a `fn`";
+                Err(IrError::error("E-TYPE-MISMATCH", e.span, what).with_note(
+                    "name the choices, `type Rule = Even | Above(n: Int);`, and say in a `fn` what each does",
+                ))
             }
             AK::Arrow(params, result) => {
                 let params = match &params.kind {
@@ -135,15 +176,18 @@ impl Lowerer {
             }
             AK::Binary(AB::Where, base, claim) => {
                 let base = self.lower_ty(m, base)?;
-                let mut cx = Cx::new(m, BodyKind::Claim);
-                cx.push_implicit("self", claim.span);
-                let expr = self.lower_expr(&mut cx, claim)?;
-                let id = ClaimId(next_id(self.prog.claims.len()));
-                self.prog.claims.push(Claim { expr, module: m, self_ty: base.clone() });
-                let args = self.generics.iter().enumerate().map(|(i, g)| g.itself(next_id(i))).collect();
-                Ok(Ty::Where(Box::new(base), ClaimUse { id, args }))
+                self.claimed(m, base, claim)
             }
             AK::Binary(op @ (AB::RangeIncl | AB::RangeExcl), lo, hi) => {
+                if let Some(end) = [lo, hi].into_iter().find(|x| !is_number(x)) {
+                    let what = "an end of a range type is a number, a constant, or computed from such";
+                    let text = |x: &ast::Expr| self.prog.snippet(x.span);
+                    let below = if *op == AB::RangeIncl { "<=" } else { "<" };
+                    let claim = format!("Int where self >= {} and self {below} {}", text(lo), text(hi));
+                    return Err(IrError::error("E-TYPE-MISMATCH", end.span, what)
+                        .with_edit(e.span, claim)
+                        .with_note("what is only known when it runs is a claim: `where`"));
+                }
                 let ((base, lo), (other, hi)) = (self.bound(m, lo)?, self.bound(m, hi)?);
                 let base = match (base, other) {
                     (Ty::Float, Ty::Int) | (Ty::Int, Ty::Float) => Ty::Float,
@@ -158,17 +202,90 @@ impl Lowerer {
             // `[Int]` of Rust, Swift and Haskell.
             AK::List(items) if items.len() == 1 => {
                 let of = self.prog.snippet(items[0].value.span);
-                let d = IrError::unsupported(e.span, format!("the type `{}`", self.prog.snippet(e.span)));
-                Err(d.with_edit(e.span, format!("List[{of}]")).with_note("a list of them is `List[Int]`"))
+                Err(self.no_type(e).with_edit(e.span, format!("List[{of}]")).with_note("a list of them is `List[Int]`"))
             }
-            // `Text | none` of TypeScript and Python.
-            AK::Binary(AB::Bar, of, none) if none.as_name().is_some_and(is_nothing) => {
-                let d = IrError::error("E-NAME-KIND", none.span, "a value that may be missing has a type of its own");
-                let of = self.prog.snippet(of.span);
-                Err(d.with_edit(e.span, format!("Option[{of}]")).with_note("`Option[T]` is `Some(v)` or `none`"))
+            AK::Binary(AB::Bar, ..) => {
+                let mut alts = Vec::new();
+                flatten_bar(e, &mut alts);
+                Err(self.no_union(m, e.span, &alts, false))
             }
-            _ => Err(IrError::unsupported(e.span, format!("the type `{}`", self.prog.snippet(e.span)))),
+            _ => Err(self.no_type(e)),
         }
+    }
+
+    fn no_type(&self, e: &ast::Expr) -> IrError {
+        IrError::error("E-TYPE-MISMATCH", e.span, format!("`{}` is no type", self.prog.snippet(e.span)))
+    }
+
+    /// `Small | Big` of two types, `"small" | "large"`, `1..=3 | 7..=9`: between the `|` of a `type` stand its variants.
+    /// `in_type` when they are all of a `type`, which can have such variants instead.
+    pub(super) fn no_union(&self, m: ModuleId, span: Span, alts: &[&ast::Expr], in_type: bool) -> IrError {
+        let d = IrError::error(
+            "E-TYPE-UNION",
+            span,
+            "a type is no union of values or of other types: `|` stands between variants",
+        );
+        let all = |of: &dyn Fn(&ast::Expr) -> Option<String>, between: &str| {
+            alts.iter().map(|a| of(a)).collect::<Option<Vec<_>>>().map(|parts| parts.join(between))
+        };
+        let text = |a: &ast::Expr| self.prog.snippet(a.span).to_string();
+        let range = |a: &ast::Expr| {
+            let is_range = matches!(a.kind, AK::Binary(AB::RangeIncl | AB::RangeExcl, ..));
+            match a.kind {
+                AK::Num(_) => Some(format!("self == {}", text(a))),
+                _ if is_range => Some(format!("self in {}", text(a))),
+                _ => None,
+            }
+        };
+        if let Some(claim) = all(&range, " or ") {
+            return d.with_edit(span, format!("Int where {claim}"));
+        }
+        // `Text | none` of TypeScript and Python.
+        if let [a, b] = alts {
+            let missing = |x: &ast::Expr| x.as_name().is_some_and(is_nothing);
+            if let Some((of, none)) = if missing(b) { Some((a, b)) } else { missing(a).then_some((b, a)) } {
+                return IrError::error("E-NAME-KIND", none.span, "a value that may be missing has a type of its own")
+                    .with_edit(span, format!("Option[{}]", text(of)))
+                    .with_note("`Option[T]` is `Some(v)` or `none`");
+            }
+        }
+        if !in_type {
+            return d.with_note("declare what it is, a `type` with a variant for each, and write its name here");
+        }
+        let is_free = |name: &str| self.scopes.lookup(m, name).is_err();
+        let word = |a: &ast::Expr| match &a.kind {
+            AK::Text(t) if t.prefix.is_none() => variant_of(&t.raw).filter(|name| is_free(name)),
+            _ => None,
+        };
+        if let Some(variants) = all(&word, " | ") {
+            return d.with_edit(span, variants).with_note("a variant is a name, and nobody misspells it unseen");
+        }
+        let holds = |a: &ast::Expr| {
+            let name = match &a.kind {
+                AK::Name(n) => n.clone(),
+                AK::Index(of, _) => of.as_name()?.to_string(),
+                _ => return None,
+            };
+            let name = format!("Of{name}");
+            is_free(&name).then(|| format!("{name}(value: {})", text(a)))
+        };
+        match all(&holds, " | ") {
+            Some(sum) => {
+                d.with_edit(span, sum).with_note("a variant holds a value of each type, and a `match` tells them apart")
+            }
+            None => d,
+        }
+    }
+
+    /// `base where claim`.
+    pub(super) fn claimed(&mut self, m: ModuleId, base: Ty, claim: &ast::Expr) -> R<Ty> {
+        let mut cx = Cx::new(m, BodyKind::Claim);
+        cx.push_implicit("self", claim.span);
+        let expr = self.lower_expr(&mut cx, claim)?;
+        let id = ClaimId(next_id(self.prog.claims.len()));
+        self.prog.claims.push(Claim { expr, module: m, self_ty: base.clone() });
+        let args = self.generics.iter().enumerate().map(|(i, g)| g.itself(next_id(i))).collect();
+        Ok(Ty::Where(Box::new(base), ClaimUse { id, args }))
     }
 
     /// A bound of a range type: a literal or a constant that is one, possibly negated, or a whole number computed from
@@ -179,8 +296,10 @@ impl Lowerer {
             let n = Ratio::ZERO.sub(n).map_err(|_| IrError::error("E-CLAIM", e.span, "a bound beyond 128 bits"))?;
             return Ok((base, n));
         }
-        let no_bound =
-            || IrError::unsupported(e.span, format!("`{}` as a bound of a range", self.prog.snippet(e.span)));
+        let no_bound = || {
+            let what = format!("`{}` is no end of a range", self.prog.snippet(e.span));
+            IrError::error("E-TYPE-MISMATCH", e.span, what)
+        };
         let literal = self.const_text(m, e, |_, e| match &e.kind {
             AK::Num(s) => Num::parse(s).ok().as_ref().and_then(bound_of).map(Some).ok_or_else(no_bound),
             AK::Index(x, args) if args.len() == 1 => match self.lower_quantity(x, &args[0].value, e.span)? {
@@ -258,7 +377,7 @@ impl Lowerer {
                     Err(IrError::error("E-CLAIM", arg.span, what))
                 }
             },
-            _ => Err(IrError::unsupported(e.span, format!("the type `{}`", self.prog.snippet(e.span)))),
+            _ => Err(self.no_type(e)),
         }
     }
 
@@ -298,7 +417,7 @@ impl Lowerer {
         match n.known() {
             Some(..0) => Err(IrError::error("E-CLAIM", size.span, "an array holds none or more, never fewer")),
             Some(n) if n > MOST_ITEMS => {
-                Err(IrError::unsupported(size.span, format!("an array of more than {MOST_ITEMS} items")))
+                Err(IrError::error("E-CLAIM", size.span, format!("an array holds at most {MOST_ITEMS} items")))
             }
             _ => Ok(Ty::Array(Box::new(item), n)),
         }
@@ -319,9 +438,27 @@ impl Lowerer {
         }
     }
 
-    /// The type called `e`, which takes no type arguments.
-    fn is_declared(&self, m: ModuleId, e: &ast::Expr) -> bool {
-        self.binding_of(&Cx::new(m, BodyKind::Value), e).is_some()
+    /// `Page[Int]`, of a type of the program.
+    fn applied_ty(&mut self, m: ModuleId, e: &ast::Expr, base: &ast::Expr, args: &[ast::Arg]) -> R<Ty> {
+        by_position(base.as_name().unwrap_or(""), args)?;
+        match self.named_ty(m, base)? {
+            // A name for the type before it, an alias, takes arguments like any other.
+            Ty::Named(t, _) => {
+                let generics = self.prog.ty(t).generics.clone();
+                Ok(Ty::Named(t, self.type_args(m, &generics, args, base, e.span)?))
+            }
+            _ => {
+                let name = self.prog.snippet(base.span);
+                let d = IrError::error("E-TYPE-ARITY", e.span, format!("`{name}` takes no type arguments"));
+                Err(d.with_edit(e.span, name))
+            }
+        }
+    }
+
+    /// Whether `e` names a type of the program, which goes before one of the language: no core name is reserved.
+    pub(super) fn is_type(&self, m: ModuleId, e: &ast::Expr) -> bool {
+        let named = self.binding_of(&Cx::new(m, BodyKind::Value), e);
+        matches!(named, Some(Ok(Binding::Decl(DeclRef::Type(_)))))
     }
 
     /// What `Id[..]` is an id of: a type parameter, a declared type, or a name that no type has.
@@ -343,6 +480,7 @@ impl Lowerer {
         }
     }
 
+    /// The type called `e`, which takes no type arguments.
     fn whole_ty(&mut self, m: ModuleId, e: &ast::Expr) -> R<Ty> {
         let ty = self.named_ty(m, e)?;
         if let Ty::Named(t, _) = &ty {
@@ -354,27 +492,27 @@ impl Lowerer {
     /// The type called `e`, without type arguments.
     fn named_ty(&mut self, m: ModuleId, e: &ast::Expr) -> R<Ty> {
         let cx = Cx::new(m, BodyKind::Value);
-        match self.binding_of(&cx, e) {
-            Some(Ok(Binding::Decl(DeclRef::Type(t)))) => Ok(Ty::Named(t, Vec::new())),
-            Some(Ok(_)) => {
+        let bound = match self.binding_of(&cx, e) {
+            Some(Ok(Binding::Decl(DeclRef::Type(t)))) => return Ok(Ty::Named(t, Vec::new())),
+            Some(Err(d)) => return Err(d),
+            other => other.is_some(),
+        };
+        match e.as_name() {
+            // A variant or a constant of the name is no type, so it does not hide this one.
+            Some("Time") => Ok(Ty::Time),
+            Some("Float") => Ok(Ty::Float),
+            Some("Bytes") => Ok(Ty::Bytes),
+            Some("Token") => Ok(Ty::Token),
+            Some("Date") => Ok(Ty::Date),
+            Some("Url") => Ok(Ty::Url),
+            Some("Regex") => Ok(Ty::Regex),
+            Some("Decimal") => Ok(Ty::Decimal(Scale::Exact)),
+            Some(n) if let Some(word) = Word::named(n) => Ok(Ty::Word(word)),
+            _ if bound => {
                 Err(IrError::error("E-NAME-KIND", e.span, format!("`{}` is not a type", self.prog.snippet(e.span))))
             }
-            Some(Err(d)) => Err(d),
-            None => match e.as_name() {
-                Some("Time") => Ok(Ty::Time),
-                Some("Float") => Ok(Ty::Float),
-                Some("Bytes") => Ok(Ty::Bytes),
-                Some("Token") => Ok(Ty::Token),
-                Some("Date") => Ok(Ty::Date),
-                Some("Url") => Ok(Ty::Url),
-                Some("Regex") => Ok(Ty::Regex),
-                Some("Decimal") => Ok(Ty::Decimal(Scale::Exact)),
-                Some(n) if let Some(word) = Word::named(n) => Ok(Ty::Word(word)),
-                Some(n) => {
-                    Err(self.without_arguments(m, n, e.span).unwrap_or_else(|| self.unknown_name(&cx, n, e.span)))
-                }
-                None => Err(IrError::unsupported(e.span, "this type")),
-            },
+            Some(n) => Err(self.without_arguments(m, n, e.span).unwrap_or_else(|| self.unknown_name(&cx, n, e.span))),
+            None => Err(self.no_type(e)),
         }
     }
 }
@@ -406,6 +544,13 @@ impl Lowerer {
     }
 }
 
+/// No argument of a type has a name.
+fn by_position(name: &str, args: &[ast::Arg]) -> R<()> {
+    let Some(n) = args.iter().find_map(|a| a.name.as_ref()) else { return Ok(()) };
+    let what = format!("the arguments of `{name}` have no names: `{name}[...]` takes them by position");
+    Err(IrError::error("E-TYPE-ARITY", n.span, what))
+}
+
 fn is_built_in(name: &str) -> bool {
     CoreHead::named(name).is_some() || matches!(name, "Bool" | "Option" | "Result" | "Trace" | "Money")
 }
@@ -435,6 +580,6 @@ fn bound_of(n: &Num) -> Option<(Ty, Ratio)> {
 }
 
 /// What languages call the value that is not there.
-fn is_nothing(name: &str) -> bool {
+pub(super) fn is_nothing(name: &str) -> bool {
     name == "none" || name_elsewhere(name).is_some_and(|row| row.word == Some("none"))
 }

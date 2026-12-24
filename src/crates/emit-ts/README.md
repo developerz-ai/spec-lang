@@ -62,6 +62,8 @@ What a declaration does (needs the world, can fail, needs an undo) is read from 
 | `Set`, `Map` | `rt.OrdSet`, `rt.OrdMap`: immutable, ascending, in runs of at most 128 items |
 | a declared type | a TypeScript type and, under the same name, an `rt.Type` value: order, show, conform, structure |
 | `T where p` | `rt.where(T, claim)`; the claim is a constant, so a write asks for it by name |
+| `Atomic[T]` | its `T`: one thread runs, so an order has nothing to say and is not printed |
+| a device, `@mmio` | in a test project two properties of the `World`: a record of what its registers hold, and the list of what was written, as [the LIR has it](../lir/README.md#devices). `registers` in `test/checks.ts` changes some of what can be read before a call that a trace draws. An app with one is refused |
 | rule | `(w: World, ...args)`; its body in `rt.atomic` only where a refusal could leave a write behind |
 | `@memo(size: n)` | `rt.memo`, the last n results by the text of the arguments. A `fn` that takes a function has none and is refused |
 | a write to a part | a new value of the root: `w.tasks = w.tasks.update(no, (task) => ({ ...task, title }))`. Each claimed value around the place is asked with `rt.keep`, innermost first |
@@ -70,6 +72,8 @@ What a declaration does (needs the world, can fail, needs an undo) is read from 
 | an owned value | the value itself; the world has a property with those that somebody owns, a list |
 | refusal, stop, blocked | exceptions `Failure`, `Stop`, `Blocked`; only `Failure` is handled |
 | `task` | a function like a rule's, never atomic. Each step goes through the engine: `w.engine.step("Site0", orders.mark, no)`, `w.engine.look(..)`, `all`, `race` |
+| a call of a task that has a run of its own | `w.engine.wait("Site2", () => .. start .., (key) => ..)`: what the run comes to; until it has ended the pass ends here |
+| `run.attempt`, `run.due`, `run.key` | `w.engine.facts().attempt` |
 | a call in a test, where something waits | `engine(w).call(() => orders.place(w, 1n))`: a commit, and then everything it causes |
 
 Values are immutable, so the undo of a rule is the references its states held; nothing is logged. A write copies one run of each map on the way, not the map.
@@ -83,7 +87,7 @@ A program without events, timers, deadlines, tasks, kept replies, clock or chanc
 | File | Holds |
 |---|---|
 | `runtime/src/runtime/kernel.ts` | `rt.Kernel<W>`, the table; `rt.Engine<W>`: what is one commit, what runs next, what falls due |
-| `runtime/src/runtime/task.ts` | a pass over a run of a task: the journal, `all`, `race`, the end of an attempt |
+| `runtime/src/runtime/task.ts` | a pass over a run of a task: the journal, `all`, `race`, a wait for another run, the end of an attempt |
 | `runtime/src/runtime/live.ts` | the engine of an app, and `rt.Waits<W>`, what the app hands its library's runtime: the first of what is ready, the time it is told, chance from the system |
 | `runtime/test/support/world.ts` | the engine of a test: `clock.advance`, `tasks.drain`, faults, chance from a seed |
 | `runtime/test/support/trace.ts` | the engine of a trace: one choice after another, every order drawn |
@@ -112,7 +116,7 @@ An app of such a program has `waits` beside its manifest in `src/app.ts`, and `s
 
 ## A library's runtime
 
-`libs/<name>/real/ts/index.ts` exports `const <name>: rt.Library`: `handlers` (real ones, by name), `foreign` (calls by symbol) and `main(app, program, libraries)` when it runs apps. It reads `rt.App` and `rt.Program` and imports nothing generated. `runtime.conf` beside it ([keys](../emit/README.md)) names the app note with the executable's name, the roles it needs and fills, and a script for `bin/build` to run first. With `waits = <dir>` an app in which something waits gets that directory too, whose `index.ts` exports `const <name>: (waits: rt.Waits<W>) => rt.Library`. The first library given to `rt.start` runs the app.
+`libs/<name>/real/ts/index.ts` exports `const <name>: rt.Library`: `handlers` (real ones, by name), `foreign` (calls by symbol), `calls` (what it asks of the outside, by operation) and `main(app, program, libraries)` when it runs apps. It reads `rt.App` and `rt.Program` and imports nothing generated. `runtime.conf` beside it ([keys](../emit/README.md)) names the app note with the executable's name, the roles it needs and fills, and a script for `bin/build` to run first. With `waits = <dir>` an app in which something waits gets that directory too, whose `index.ts` exports `const <name>: (waits: rt.Waits<W>) => rt.Library`. The first library given to `rt.start` runs the app.
 
 Printed code never waits: no `async` outside `src/lib/`.
 

@@ -1,0 +1,77 @@
+// arguments-as-written pins: arguments run in the order they are written, not in that of the parameters: of a call, of
+// what an event is told, of the start of a task and of what is built. Each one that runs leaves its mark.
+
+type Order(id: Int, size: Int, by: Int = 0);
+type Step = Went(from: Int, to: Int) | Stayed;
+
+event placed(id: Int, size: Int, by: Int = 0);
+
+state marks: List[Int];
+state told: List[Text];
+
+rule mark(n: Int) -> Int = {
+  marks.push(n);
+  return n;
+}
+
+fn twice(n: Int) -> Int = n * 2;
+
+rule tell(id: Int, size: Int, by: Int = 0) = {
+  told.push("{id} {size} {by}");
+}
+
+@on(placed)
+rule hear(id: Int, size: Int, by: Int) = {
+  tell(size: size, by: by, id: id);
+}
+
+task ship(id: Int, size: Int, by: Int = 0) = {
+  tell(by: by, id: id, size: size);
+}
+
+rule place_backwards() = {
+  placed.emit(by: mark(3), size: mark(2), id: mark(1));
+}
+
+rule place_computed(n: Int) = {
+  placed.emit(size: twice(n), id: twice(n + 1));
+}
+
+rule start_backwards() = {
+  ship.start(size: mark(2), id: mark(1));
+}
+
+rule start_computed(n: Int) = {
+  ship.start(by: twice(n), size: twice(n + 1), id: twice(n + 2));
+}
+
+rule build_backwards() -> (Order, Step) = {
+  let order = Order(size: mark(2), id: mark(1));
+  let step = Went(to: mark(4), from: mark(3));
+  return (order, step);
+}
+
+test what_an_event_is_told = {
+  place_backwards();
+  assert marks == [3, 2, 1] and told == ["1 2 3"];
+  place_computed(5);
+  assert told == ["1 2 3", "12 10 0"];
+}
+
+test what_a_task_is_started_with = {
+  start_backwards();
+  assert marks == [2, 1] and told == ["1 2 0"];
+  start_computed(5);
+  assert told == ["1 2 0", "14 12 10"];
+}
+
+test what_a_test_starts = {
+  ship.start(size: twice(2), id: twice(1));
+  ship.start(by: twice(1), id: twice(2), size: 3);
+  assert told == ["2 4 0", "4 3 2"];
+}
+
+test what_is_built = {
+  build_backwards() -> (Order(1, size: 2), Went(3, to: 4));
+  assert marks == [2, 1, 4, 3];
+}

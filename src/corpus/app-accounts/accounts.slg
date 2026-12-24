@@ -1,0 +1,59 @@
+// app-accounts: the calls of an app, written down where `<BIN>_LOG` says: what each was called with, what it gave, and
+// what of that has a label and is not shown. The app is runs.txt.
+use cli;
+
+type No = Int where self > 0;
+
+@secret
+type Pin = Text where self.size == 4;
+
+type Account(no: No, @pii owner: Text, @secret pin: Pin, cents: Int = 0);
+type Paid(no: No, cents: Int, on: Option[Date]);
+
+state accounts: Map[No, Account];
+state paid: List[Paid];
+
+@why("the first account has number 1")
+@on(cli("open"))
+@uses(accounts.write)
+pub rule open(@pii owner: Text, @secret pin: Pin = "0000") -> No = {
+  let no = accounts.size + 1;
+  accounts[no] = Account(no: no, owner: owner, pin: pin);
+  return no;
+}
+
+@why("the fee is a hundredth of what is paid, unless somebody says it")
+@on(cli("pay"))
+@guard(no in accounts else NoAccount)
+@uses(accounts[no].write, paid.write)
+pub rule pay(
+  no: No,
+  cents: 1..=1000000000000000000,
+  fee: Int = cents.div(100, floor),
+  on: Option[Date] = none,
+) -> Paid = {
+  accounts[no].cents = accounts[no].cents + cents - fee;
+  let made = Paid(no: no, cents: cents - fee, on: on);
+  if cents - fee <= 1000000 { paid.push(made); }
+  return made;
+}
+
+@why("how much is there, all accounts together")
+@on(cli("sum"))
+@uses(accounts.read)
+pub rule sum() -> Int = accounts.values.map(it.cents).sum();
+
+@why("nobody else reads a pin")
+@on(cli("pin"))
+@guard(no in accounts else NoAccount)
+@uses(accounts.read)
+pub rule pin_of(no: No) -> Pin = accounts[no].pin;
+
+test a_fee_is_a_hundredth = {
+  open("Ann", pin: "1234") -> 1;
+  pay(1, cents: 500) -> Paid(no: 1, cents: 495, on: none);
+  pay(1, cents: 500, fee: 0, on: Some(date"2026-12-23"));
+  pay(2, cents: 1) -> fail NoAccount;
+  sum() -> 995;
+  assert paid.size == 2;
+}

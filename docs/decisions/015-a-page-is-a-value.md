@@ -36,7 +36,7 @@ page Board(by: Id[User], tasks: List[Task] = mine(by)) -> View[Act] =
 | Who pressed is never part of an act: `press(by, act)` takes it from the session | an act is what a client sends, and a client would say who it is |
 | A page that hides a button protects nothing. The rule asks for itself, by `@access` | a client can send any act of the type, shown or not |
 | A press on a row that is gone fails by name and changes nothing | a page is old as soon as it is shown |
-| An act holds only what every target can write as data | it crosses the wire. An act that holds a function is refused today (`E-UNSUPPORTED`) |
+| An act holds only what every target can write as data | it crosses the wire. No value holds a function (`E-TYPE-MISMATCH`), so none does |
 
 **Why.** A `fn` calls no rule, so `toggle: complete(by, it.id)` in a page is refused (`E-EFFECT-KIND`), and what it means is a call that is not made yet. As a value of the program's own type it needs nothing new: a `match` over `Act` is checked to be complete, a test compares pages with `==`, `web.acts(page)` lists what a page offers, and a law draws presses like any other argument. In the to-do program of [24](../idea/24-examples.md#todo-a-web-feature) a law finds an empty title that way, by pressing.
 

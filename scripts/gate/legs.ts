@@ -2,6 +2,7 @@
 // `bin/check` runs these legs on a laptop, and .github/workflows/ci.yml builds its matrix from the same table,
 // so the two cannot drift. A leg is skipped when nothing it reads changed since it was last green (verdicts.ts).
 // A proof of concept is found by its folder: pocs/<name>/poc.json names its tools, and nothing here names it.
+import { WITHOUT_EMPTY_REFUSED } from "../corpus/refused.ts";
 import { type Poc, pocs } from "../lib/pocs.ts";
 import { packages, testInputs } from "./crates.ts";
 import { APART, COMPILER_INPUTS, compilerWithout, PRINTERS, READMES, SERVERS } from "./sources.ts";
@@ -17,12 +18,20 @@ export const TOOLS = [
   "clang", // Clang beside GCC, one that knows std::expected
   "raylib", // raylib in pocs/platformer/vendor, a virtual X server, software GL
   "docker",
+  "valgrind", // counts the instructions of a run (scripts/speed/)
   "chrome", // Chrome or Chromium without a screen; the image of CI has it
 ] as const;
 export type Tool = (typeof TOOLS)[number];
 
 /** What a machine has on its PATH when it has the tool. Of the others bin/setup says that there is no gate without. */
-const COMMANDS: Partial<Record<Tool, string>> = { ruby: "ruby", cpp: "cmake", raylib: "Xvfb", docker: "docker" };
+const COMMANDS: Partial<Record<Tool, string>> = {
+  ruby: "ruby",
+  cpp: "cmake",
+  raylib: "Xvfb",
+  docker: "docker",
+  strace: "strace",
+  valgrind: "valgrind",
+};
 
 /** The command that a leg asks and this machine lacks: bin/check leaves the leg to CI then, unless it is asked for by its name. */
 export const lacking = ({ tools }: Pick<Leg, "tools">, has = Bun.which as (command: string) => string | null): string | undefined =>
@@ -43,6 +52,8 @@ export type Leg = {
   run: string[];
   /** Commands that put right what the leg would refuse and a tool can mend: a layout, printed code. `bin/check --fix`. */
   fix?: string[];
+  /** The files that `run` itself mends under FIX. What else is written into the repository while legs run, the queue leaves out. */
+  mends?: string[];
   /** The queue asks this leg before a landing (scripts/queue/), or only before one that changes these files; CI asks every leg. */
   landing?: true | string[];
   /** About how long the commands take on a runner of CI: what scope.ts packs jobs by. */
@@ -53,13 +64,10 @@ export type Leg = {
   shards?: number;
 };
 
-/** The tests of crates; `runtime`: only the test program of that name, or all but it. */
-export type Tests = { crates: string[]; runtime?: boolean };
+/** The tests of crates; `only` the test program of that name, or all `but` it. */
+export type Tests = { crates: string[]; only?: string; but?: string };
 
 const GRAMMAR = "docs/idea/25-grammar.md";
-
-/** Two landings that each take their own side out of a program's `refused` leave a file that refuses nothing. */
-const WITHOUT_EMPTY_REFUSED = "find src/corpus libs -name refused ! -exec grep -q '^[a-z]' {} ';' -delete";
 
 /** Every language of the judge is cut in as many parts, by the same rule: scope.ts puts those of one number in one job. */
 const JUDGES = 12;
@@ -76,13 +84,15 @@ function corpus(target: Language, tools: Tool[], seconds: number): Leg {
       ...compilerWithout([...othersThan(target), ...APART]),
       "src/bin/corpus",
       "scripts/corpus/**",
-      "scripts/lib/lock.ts",
+      "scripts/lib/{lock,flock}.ts",
       "src/corpus/**",
-      "pocs/*/src/**",
+      "src/libs/**",
+      "pocs/*/{src,libs}/**",
     ],
     tools: ["compiler", ...tools],
     run: [`src/bin/corpus --target ${target} --times \${SHARD:+--shard "$SHARD"} \${FIX:+--fix}`],
     fix: [WITHOUT_EMPTY_REFUSED],
+    mends: ["{src/corpus,libs}/**/refused"],
     // A program whose text is printed as before is not run again, so this costs what the landing has changed.
     landing: true,
     seconds,
@@ -112,6 +122,8 @@ function tests(part: string, crates: string[], reads: string[], tools: Tool[], s
   };
 }
 
+const ENGINE = ["types", "check", "engine", "testing", "fill"];
+
 /** The tests about the files a printer carries into every app, some of them under sanitizers: a binary of its own in each crate. */
 const RUNTIMES = ["emit-rust", "emit-cpp"];
 
@@ -120,21 +132,22 @@ function printer(target: Language, crates: string[], tools: Tool[], seconds: num
   // Only what leaving the others out adds: what no compiler reads, the tests of a crate, is what this leg is about.
   const others = crates.includes("emit") ? [] : compilerWithout(othersThan(target)).filter((glob) => !compilerWithout([]).includes(glob));
   return {
-    ...tests(`emit-${target}`, crates, [...PROGRAMS, ...others], tools, seconds, shards),
-    tests: { crates, runtime: false },
+    // The lints of clippy.toml are asked of what is printed as Rust, too.
+    ...tests(`emit-${target}`, crates, [...PROGRAMS, "src/clippy.toml", ...others], tools, seconds, shards),
+    tests: { crates, but: "runtime" },
     run: [nextest(crates, ` -E 'not binary(runtime)'${shards ? PART : ""}`)],
   };
 }
 
 /** The programs that the tests of nearly every crate read; those of `src/golden/` few do. */
-const PROGRAMS = ["src/corpus/**", "libs/**/*.slg", "pocs/{todo-app,platformer}/src/**"];
+const PROGRAMS = ["src/corpus/**", "src/libs/**", "libs/**/*.slg", "pocs/{todo-app,platformer}/src/**"];
 const GOLDEN = "src/golden/**";
 
 /** What a poc.json may name: the gates of a printed program ask nothing of src/. */
-const POC_TOOLS = TOOLS.filter((t) => !["compiler", "target", "docker"].includes(t));
+const POC_TOOLS = TOOLS.filter((t) => !["compiler", "target", "docker", "valgrind"].includes(t));
 
-/** The legs of a proof of concept; `assets`: it has models, sounds or pictures, with a gate of their own. An exclusion may name nothing: not every one has docs/ or a hand-written out/. */
-export function poc({ name, tools, assets }: Poc): Leg[] {
+/** The legs of a proof of concept; `assets`: it has models, sounds or pictures, with a gate of their own; `runtimes`: it has library runtimes of its own. An exclusion may name nothing: not every one has a hand-written out/. */
+export function poc({ name, tools, assets, runtimes }: Poc): Leg[] {
   const dir = `pocs/${name}`;
   const known = POC_TOOLS.filter((t) => tools.includes(t));
   const unknown = tools.filter((t) => !(known as string[]).includes(t));
@@ -144,7 +157,15 @@ export function poc({ name, tools, assets }: Poc): Leg[] {
       name: `${name}-spec`,
       area: "pocs",
       about: `${name}: the program parses, gen/ is what it builds to, its scripts lint and pass`,
-      inputs: [...compilerWithout(SERVERS), GRAMMAR, "bin/slg-check", "scripts/slg/**", "scripts/lib/*.sh", `${dir}/**`, `!${dir}/out/**`],
+      inputs: [
+        ...compilerWithout(SERVERS),
+        GRAMMAR,
+        "bin/slg-check",
+        "scripts/slg/**",
+        "scripts/lib/{*.sh,pocs.ts}",
+        `${dir}/**`,
+        `!${dir}/out/**`,
+      ],
       tools: ["compiler"],
       run: [`${dir}/bin/check printed`],
       fix: [`${dir}/bin/regen`],
@@ -155,7 +176,7 @@ export function poc({ name, tools, assets }: Poc): Leg[] {
       name: `${name}-checks`,
       area: "pocs",
       about: `${name}: its checks are green, warn of nothing and take less than a minute of processor time`,
-      inputs: [...compilerWithout([...Object.values(PRINTERS), ...SERVERS, "view"]), `${dir}/{src,bin}/**`, "scripts/lib/*.sh"],
+      inputs: [...compilerWithout([...Object.values(PRINTERS), ...SERVERS, "view"]), `${dir}/{src,libs,bin}/**`, "scripts/lib/*.sh"],
       tools: ["compiler"],
       run: [`${dir}/bin/check checks`],
       // The judge asks every program's checks, these too, when the toolchain changes.
@@ -166,11 +187,28 @@ export function poc({ name, tools, assets }: Poc): Leg[] {
       name: `${name}-apps`,
       area: "pocs",
       about: `${name}: every backend passes its own gate, and all of them give the same answers`,
-      inputs: [`${dir}/**`, `!${dir}/docs/**`, `!${dir}/*.md`, "rust-toolchain.toml", "scripts/lib/*.sh", "scripts/poc/*.ts"],
+      inputs: [`${dir}/**`, `!${dir}/*.md`, "rust-toolchain.toml", "scripts/lib/{*.sh,pocs.ts}", "scripts/poc/*.ts"],
       tools: known,
       run: [`${dir}/bin/check apps`],
       seconds: 80,
     },
+    // Its own runtimes call those of libs/ by name, and no landing builds an app: without this, whoever changes a function
+    // there hears of it from CI. The other languages have their compiler in `-spec` or none. Half a minute of processor
+    // time for the two that have one, and only when what is printed has changed.
+    ...(runtimes
+      ? [
+          {
+            name: `${name}-types`,
+            area: "pocs" as const,
+            about: `${name}: its printed Rust and C++, with the runtimes of its own libraries, pass the type checkers`,
+            inputs: [`${dir}/gen/{rust,cpp}/**`, `${dir}/bin/check`, "rust-toolchain.toml", "scripts/lib/*.sh"],
+            tools: known.filter((t) => t === "rust" || t === "cpp"),
+            run: [`${dir}/bin/check types`],
+            landing: true as const,
+            seconds: 15,
+          },
+        ]
+      : []),
     ...(assets
       ? [
           {
@@ -187,10 +225,17 @@ export function poc({ name, tools, assets }: Poc): Leg[] {
   ];
 }
 
-const TEMPLATE = [...compilerWithout(SERVERS), GRAMMAR, "bin/{new-poc,slg-check}", "scripts/poc/**", "scripts/slg/**", "scripts/lib/*.sh"];
+const TEMPLATE = [
+  ...compilerWithout(SERVERS),
+  GRAMMAR,
+  "bin/{new-poc,slg-check}",
+  "scripts/poc/**",
+  "scripts/slg/**",
+  "scripts/lib/{*.sh,pocs.ts}",
+];
 
 /** The pages with quotes that scripts/docs/quotes.ts renews. */
-const QUOTING = ["README.md", "pocs/todo-app/README.md"];
+const QUOTING = ["README.md", "src/README.md", "pocs/todo-app/README.md", "pocs/shop-api/README.md"];
 
 /** Tests of the scripts that run whole landings and tries, and read nothing of this repository but the scripts. */
 const ON_TOYS = ["queue/", "try/"];
@@ -205,7 +250,7 @@ export const LEGS: Leg[] = [
     inputs: ["**"],
     tools: [],
     run: [
-      "bin/slg-check docs pocs libs src/corpus README.md",
+      "bin/slg-check docs pocs libs src/corpus src/libs README.md",
       "bun scripts/docs/links.ts",
       "bun scripts/docs/limits.ts",
       "bun scripts/docs/private.ts",
@@ -221,7 +266,8 @@ export const LEGS: Leg[] = [
     about: "bin/take, bin/land and bin/try, each on a repository made for the test",
     inputs: [
       "scripts/{queue,try,pr,lib}/**",
-      "scripts/{tidy.ts,package.json,bun.lock,docs/private.ts,gate/again.ts}",
+      "scripts/{tidy.ts,package.json,bun.lock,docs/private.ts,gate/again.ts,corpus/refused.ts}",
+      "src/crates/ir/vectors/urltestdata.json", // a file that names addresses and may
       "bin/{take,land,try}",
       "src/.config/nextest.toml",
     ],
@@ -342,11 +388,33 @@ export const LEGS: Leg[] = [
     seconds: 11,
   },
   {
+    name: "speed",
+    area: "src",
+    about: "what `test` costs on two proofs of concept, in instructions of the processor, is inside its budget (scripts/speed/budget.json)",
+    inputs: [
+      ...compilerWithout([...Object.values(PRINTERS), ...APART]),
+      "scripts/speed/**",
+      "scripts/corpus/process.ts",
+      "pocs/{platformer,sheet}/{src,libs}/**",
+    ],
+    tools: ["compiler", "valgrind"],
+    run: ["bun scripts/speed/run.ts"],
+    seconds: 40,
+  },
+  {
     name: "deny",
     area: "src",
     // An advisory comes without a commit: the run from scratch of every week asks again, and Dependabot does each day.
     about: "the crates of others in the toolchain: their licences, where they come from, and what is known against them",
-    inputs: ["src/deny.toml", "src/Cargo.lock", "src/Cargo.toml", "src/crates/*/Cargo.toml", "rust-toolchain.toml", "scripts/gate/deny.sh"],
+    inputs: [
+      "src/deny.toml",
+      "src/Cargo.lock",
+      "src/Cargo.toml",
+      "src/crates/*/Cargo.toml",
+      "src/.cargo/config.toml",
+      "rust-toolchain.toml",
+      "scripts/gate/deny.sh",
+    ],
     tools: ["rust"],
     run: ["scripts/gate/deny.sh"],
     // A licence comes with a crate, so it is said before the crate lands.
@@ -357,7 +425,7 @@ export const LEGS: Leg[] = [
     name: "devcontainer",
     area: "scripts",
     about: "the machine of .devcontainer/ builds, and has all that bin/setup looks for",
-    inputs: [".devcontainer/**", "bin/setup", "scripts/lib/help.sh", "**/bun.lock", "rust-toolchain.toml"],
+    inputs: [".devcontainer/**", "bin/setup", "scripts/lib/help.sh", "**/{package.json,bun.lock}", "rust-toolchain.toml"],
     tools: ["docker"],
     run: [".devcontainer/check"],
     seconds: 100,
@@ -380,13 +448,24 @@ export const LEGS: Leg[] = [
   tests(
     "ir",
     ["wire", "world", "ir", "ident", "ledger", "mutate", "view"],
-    [...PROGRAMS, GOLDEN, GRAMMAR, "pocs/todo-app/docs/views/**"],
+    [...PROGRAMS, GOLDEN, GRAMMAR, "pocs/todo-app/docs/views/**", "pocs/todo-app/gen/*/provenance.json"],
     [],
     60,
   ),
-  tests("engine", ["types", "check", "engine", "testing"], PROGRAMS, [], 60),
-  tests("lir", ["lir"], [...PROGRAMS, GOLDEN, "pocs/*/src/**"], [], 200, 2),
-  { ...tests("proof", ["proof", "prove"], PROGRAMS, [], 45), landing: ["src/crates/{proof,prove,wire}/**"] },
+  {
+    ...tests("engine", ENGINE, PROGRAMS, [], 60),
+    tests: { crates: ENGINE, but: "closures" },
+    run: [nextest(ENGINE, " -E 'not binary(closures)'")],
+  },
+  {
+    ...tests("closures", ["testing"], [...PROGRAMS, GOLDEN, "pocs/*/{src,libs}/**"], [], 120),
+    about: "the interpreter answers the same by closures and from memory as by the tree, on every program",
+    tests: { crates: ["testing"], only: "closures" },
+    run: [nextest(["testing"], " --test closures")],
+  },
+  tests("lir", ["lir"], [...PROGRAMS, GOLDEN, "pocs/*/{src,libs}/**"], [], 200, 2),
+  // Its tables have a row for every program of the corpus.
+  { ...tests("proof", ["proof", "prove"], PROGRAMS, [], 45), landing: ["src/crates/{proof,prove,wire}/**", "src/corpus/**"] },
   // `emit` is what the printers share: with one of them, for its own tests take no second.
   printer("rust", ["emit-rust"], [], 80),
   printer("ts", ["emit", "emit-ts"], [], 65),
@@ -398,7 +477,7 @@ export const LEGS: Leg[] = [
   {
     ...tests("runtimes", RUNTIMES, ["!libs/*/real/{ts,ruby}/**"], ["cpp"], 60),
     about: `what the printers of ${RUNTIMES.join(" and ")} carry into every app, by itself`,
-    tests: { crates: RUNTIMES, runtime: true },
+    tests: { crates: RUNTIMES, only: "runtime" },
     run: [nextest(RUNTIMES, " --test runtime")],
     landing: RUNTIMES.map((crate) => `src/crates/${crate}/**`),
   },
@@ -406,7 +485,7 @@ export const LEGS: Leg[] = [
     ...tests("cache", ["cache"], [...PROGRAMS, "src/crates/cli/tests/support/**"], [], 240, 3),
     landing: ["src/crates/{cache,ident,verbs}/**"],
   },
-  tests("verbs", ["verbs"], [...PROGRAMS, GOLDEN, "src/README.md"], ["ruby"], 200, 2),
+  tests("verbs", ["verbs"], [...PROGRAMS, GOLDEN, "src/README.md", "docs/idea/24-examples.md"], ["ruby"], 200, 2),
   tests("cli", ["cli", "mcp", "lsp", "play"], [...PROGRAMS, GOLDEN, "docs/learn/**", "pocs/chess/src/**", "src/README.md"], ["ruby"], 95),
   {
     name: "parser-diff",
@@ -418,24 +497,43 @@ export const LEGS: Leg[] = [
       GRAMMAR,
       "scripts/slg/**",
       "src/bin/lark-diff",
-      "{libs,src/corpus,pocs/*/src}/**/*.slg",
+      "scripts/lib/help.sh",
+      "{docs,libs,src/libs,src/corpus,pocs/*/src,pocs/*/libs}/**/*.slg",
     ],
-    fences: ["README.md", "{docs,libs,src/corpus}/**/*.md"],
+    fences: ["README.md", "{docs,libs,src/libs,src/corpus}/**/*.md"],
     tools: ["compiler"],
-    run: ['"$(bin/toolchain)" parse README.md docs libs src/corpus pocs/*/src', "src/bin/lark-diff"],
+    run: ['"$(bin/toolchain)" parse README.md docs libs src/corpus src/libs pocs/*/{src,libs}', "src/bin/lark-diff"],
     seconds: 10,
   },
   {
     name: "slg-fmt",
     area: "src",
     about: "every program of the repository is in the one layout; `spec-lang fmt <path>` puts it there",
-    inputs: ["src/crates/{syntax,diag,cli}/src/**", "{libs,docs/learn,src/corpus,play/examples,pocs/*/src}/**/*.{slg,md}"],
+    inputs: [
+      "src/crates/{syntax,diag,cli}/src/**",
+      "{libs,docs/learn,src/corpus,src/libs,play/examples,pocs/*/src,pocs/*/libs}/**/*.{slg,md}",
+      "scripts/lib/help.sh",
+    ],
     tools: ["compiler"],
     // Not src/golden, whose marks belong to a line, nor editors/fixtures, which hold odd layouts on purpose.
-    run: ['"$(bin/toolchain)" fmt --check libs docs/learn pocs/*/src src/corpus play/examples'],
-    fix: ['"$(bin/toolchain)" fmt libs docs/learn pocs/*/src src/corpus play/examples'],
+    run: ['"$(bin/toolchain)" fmt --check libs docs/learn pocs/*/{src,libs} src/corpus src/libs play/examples'],
+    fix: ['"$(bin/toolchain)" fmt libs docs/learn pocs/*/{src,libs} src/corpus src/libs play/examples'],
     landing: true,
     seconds: 1,
+  },
+  {
+    name: "hunt",
+    area: "src",
+    about: "programs and texts made from a fixed seed: engine, LIR and layout agree on each, and no command dies of one",
+    inputs: [
+      ...compilerWithout(Object.values(PRINTERS)),
+      "src/bin/hunt",
+      "scripts/{hunt,corpus}/**",
+      "{src/corpus,src/golden,docs/learn,libs,pocs/*/src}/**/*.slg",
+    ],
+    tools: ["compiler"],
+    run: ["src/bin/hunt --programs 250 --texts 60 --jobs 4"],
+    seconds: 60,
   },
   corpus("rust", ["rust"], 160),
   corpus("ts", [], 80),
@@ -445,7 +543,14 @@ export const LEGS: Leg[] = [
     name: "one-store",
     area: "src",
     about: "the apps in which something waits: every language in turn on one store, each killed before each of its writes",
-    inputs: [...compilerWithout(SERVERS), "src/bin/corpus", "scripts/corpus/**", "src/corpus/app-*/**"],
+    inputs: [
+      ...compilerWithout(SERVERS),
+      "src/bin/corpus",
+      "scripts/corpus/**",
+      "src/corpus/app-*/**",
+      "src/libs/**",
+      "scripts/lib/{lock,flock}.ts",
+    ],
     tools: ["compiler", "rust", "ruby", "cpp", "strace"],
     run: ["src/bin/corpus --target mixed --times"],
     seconds: 200,
@@ -461,7 +566,7 @@ export const LEGS: Leg[] = [
       ...QUOTING,
       "scripts/docs/{quotes,whole}.ts",
       "play/examples/*.slg",
-      "pocs/todo-app/{src,gen}/**",
+      "pocs/{todo-app,shop-api}/{src,gen}/**",
     ],
     tools: ["compiler"],
     run: [`bun scripts/docs/quotes.ts ${QUOTING.join(" ")}`, "bun scripts/docs/whole.ts libs/*/README.md"],
@@ -473,7 +578,13 @@ export const LEGS: Leg[] = [
     name: "try-it",
     area: "src",
     about: 'what README.md says under "Try it" works, down to the printed app that is built and started',
-    inputs: [...compilerWithout([...othersThan("ts"), ...APART]), "libs/cli/**", "README.md", "scripts/docs/try-it.sh"],
+    inputs: [
+      ...compilerWithout([...othersThan("ts"), ...APART]),
+      "libs/cli/**",
+      "README.md",
+      "scripts/docs/try-it.sh",
+      "scripts/lib/help.sh",
+    ],
     tools: ["compiler"],
     run: ["scripts/docs/try-it.sh"],
     seconds: 5,
@@ -512,6 +623,7 @@ export const LEGS: Leg[] = [
       "src/crates/lsp/src/*.rs",
       "src/golden/**/*.txt",
       "pocs/todo-app/docs/views/*.json",
+      "LICENSE", // goes into the extension
     ],
     fences: ["**/*.md"],
     tools: [],
@@ -529,6 +641,8 @@ export const LEGS: Leg[] = [
       "pocs/todo-app/src/**",
       "src/corpus/ledger/**",
       "scripts/lib/*.sh",
+      "scripts/release/licenses.ts",
+      "LICENSE",
     ],
     tools: ["rust", "target", "compiler"],
     run: ["play/bin/check"],
@@ -554,6 +668,10 @@ export const LEGS: Leg[] = [
       "**/*.md",
       "pocs/**/*.{png,svg}",
       "scripts/lib/markdown.ts",
+      "scripts/docs/{fences.ts,around/**}",
+      "scripts/{programs/board,corpus/reply,release/licenses}.ts",
+      "scripts/lib/{help,steps}.sh",
+      "LICENSE",
     ],
     tools: ["rust", "target", "chrome"],
     run: ["site/bin/check"],
@@ -563,7 +681,14 @@ export const LEGS: Leg[] = [
     name: "site-printed",
     area: "src",
     about: "the ledger on the front page is what the toolchain prints it as, in every language",
-    inputs: [...compilerWithout(SERVERS), "src/corpus/ledger/**", "site/bin/print", "site/printed/**", "scripts/lib/help.sh"],
+    inputs: [
+      ...compilerWithout(SERVERS),
+      "src/corpus/ledger/**",
+      "site/bin/print",
+      "site/printed/**",
+      "site/{package,tsconfig}.json",
+      "scripts/lib/help.sh",
+    ],
     tools: ["compiler"],
     run: ["site/bin/print --check"],
     fix: ["site/bin/print"],

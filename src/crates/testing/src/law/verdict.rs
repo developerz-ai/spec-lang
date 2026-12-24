@@ -5,7 +5,7 @@ use super::{Law, Others};
 use crate::scenario::{Ctx, halt_diag};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::show;
-use spec_lang_engine::{Env, Halt, Halted, Interp, Value};
+use spec_lang_engine::{Env, Halt, Halted, Interp, MISSING, Value};
 use spec_lang_ir::{LawDecl, Ty};
 use spec_lang_world::Weight;
 
@@ -102,13 +102,19 @@ pub(super) fn is_open(ctx: &Ctx<'_>, law: &Law<'_>, places: &Places, others: &Ot
 /// Why the law does not hold of its traces, the other parameters fixed.
 pub(super) fn ask(ctx: &Ctx<'_>, law: &LawDecl, traces: &[Value], others: &Others) -> Option<How> {
     match answer(ctx, law, traces, others) {
-        Ok(answer) => how(ctx, law, answer?),
+        Ok(answer) => {
+            let (answer, missed) = answer?;
+            how(ctx, law, answer, missed)
+        }
         Err(d) => Some(How::Stopped(d)),
     }
 }
 
+/// What a law says, and what it last asked for in vain.
+type Answer = (Halted<Value>, Option<String>);
+
 /// What the law says of its traces; `None` where they leave it open.
-fn answer(ctx: &Ctx<'_>, law: &LawDecl, traces: &[Value], others: &Others) -> Result<Option<Halted<Value>>, Diag> {
+fn answer(ctx: &Ctx<'_>, law: &LawDecl, traces: &[Value], others: &Others) -> Result<Option<Answer>, Diag> {
     let mut it = ctx.interp()?;
     let mut env = Env::default();
     let (mut traces, mut others) = (traces.iter(), others.iter());
@@ -118,16 +124,18 @@ fn answer(ctx: &Ctx<'_>, law: &LawDecl, traces: &[Value], others: &Others) -> Re
     }
     Ok(match it.eval_in(&mut env, &law.body) {
         Err(Halt::Unknown) => None,
-        answer => Some(answer),
+        answer => Some((answer, it.missed.as_ref().map(|m| m.says(&it)))),
     })
 }
 
 /// Why the claim of a law does not hold where its parameters are bound.
 pub(crate) fn claim(ctx: &Ctx<'_>, law: &LawDecl, it: &mut Interp<'_>, env: &mut Env) -> Option<How> {
-    how(ctx, law, it.eval_in(env, &law.body))
+    let answer = it.eval_in(env, &law.body);
+    how(ctx, law, answer, it.missed.as_ref().map(|m| m.says(it)))
 }
 
-fn how(ctx: &Ctx<'_>, law: &LawDecl, answer: Halted<Value>) -> Option<How> {
+/// `missed` is what the law last asked for in vain.
+fn how(ctx: &Ctx<'_>, law: &LawDecl, answer: Halted<Value>, missed: Option<String>) -> Option<How> {
     let body = &law.body;
     match answer {
         Ok(Value::Bool(true)) => None,
@@ -135,10 +143,11 @@ fn how(ctx: &Ctx<'_>, law: &LawDecl, answer: Halted<Value>) -> Option<How> {
         Ok(v) => Some(How::Stopped(
             Diag::error("E-TYPE-MISMATCH", body.span, "a law is a Bool").with_expected("Bool", show(ctx.prog, &v)),
         )),
-        Err(Halt::Fail(f)) => Some(How::Stopped(
-            Diag::new(Severity::Failure, "F-LAW", format!("the law failed with {} instead of giving a Bool", f.name))
-                .with_span(body.span),
-        )),
+        Err(Halt::Fail(f)) => {
+            let what = format!("the law failed with {} instead of giving a Bool", f.name);
+            let d = Diag::new(Severity::Failure, "F-LAW", what).with_span(body.span);
+            Some(How::Stopped(missed.filter(|_| f.name == MISSING).into_iter().fold(d, Diag::with_note)))
+        }
         Err(h) => Some(How::Stopped(halt_diag(ctx.prog, h, Some(body.span)))),
     }
 }

@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
-pub use spec_lang_prove::law::{Bound, Break, LawReport, Open, Standing, Where};
+pub use spec_lang_prove::law::{Beside, Bound, Break, LawReport, Open, Standing, Where};
 pub use spec_lang_prove::run::{Counter, Level, Options, Report, Ruling};
 pub use spec_lang_prove::{ENCODE, KERNEL};
 
@@ -76,9 +76,17 @@ fn wanted(prog: &Program, lir: &Lir, named: &[&str]) -> Result<(Vec<Decl>, Vec<L
     Ok((some.into_iter().collect(), some_laws.into_iter().collect()))
 }
 
+/// What a proof leans on, each with its level; one of a law on `room` too: a call that makes a number, a text or a
+/// collection too large for the machine is stopped and is no step, and nothing here says that none does.
+pub fn trusted(of_a_law: bool) -> Vec<String> {
+    let mut out = vec![format!("kernel@{KERNEL}:assumed"), format!("encode@{ENCODE}:sampled")];
+    out.extend(of_a_law.then(|| "room:assumed".to_string()));
+    out
+}
+
 fn ledger(loaded: &Loaded<Checked>, lir: &Lir, (reports, laws): (&[Report], &[LawReport]), options: Options) -> Ledger {
     let with = With { kernel: KERNEL, encode: ENCODE, steps: options.steps, runs: options.runs, seed: options.seed };
-    let trusts: BTreeSet<String> = [format!("kernel@{KERNEL}:assumed"), format!("encode@{ENCODE}:sampled")].into();
+    let trusts: BTreeSet<String> = trusted(false).into_iter().collect();
     let mut rows = BTreeMap::new();
     for r in reports {
         let hash = hash(loaded, &said(loaded, lir, r.decl));
@@ -102,8 +110,10 @@ fn ledger(loaded: &Loaded<Checked>, lir: &Lir, (reports, laws): (&[Report], &[La
     }
     for l in laws {
         // With the rules a caller may have called before, and the laws it leans on: what they say is a part of the proof.
-        let (level, leans, trusts) = match &l.standing {
-            Standing::Proven { leans, .. } => (Known::Proven { count: 1 }, &leans[..], trusts.clone()),
+        let (level, leans, trusts): (_, _, BTreeSet<String>) = match &l.standing {
+            Standing::Proven { leans, .. } => {
+                (Known::Proven { count: 1 }, &leans[..], trusted(true).into_iter().collect())
+            }
             Standing::Bounded { bound: Bound { steps, values, .. }, .. } => {
                 (Known::Bounded { steps: *steps, values: *values }, &[][..], BTreeSet::new())
             }
@@ -154,11 +164,12 @@ pub enum Kept {
 /// Writes the evidence beside the source.
 pub fn keep(project: &Project, ledger: &Ledger) -> Result<Kept, Diag> {
     let path = project.dir().join(Ledger::FILE);
-    let text = ledger.to_string();
-    if fs::read_to_string(&path).is_ok_and(|old| old == text) {
+    // One that another version wrote stays as it is while it says the same.
+    let old = fs::read_to_string(&path).ok().and_then(|old| Ledger::read(&old).ok());
+    if old.is_some_and(|old| old == *ledger) {
         return Ok(Kept::Unchanged);
     }
-    match fs::write(&path, text) {
+    match fs::write(&path, ledger.to_string()) {
         Ok(()) => Ok(Kept::Written),
         Err(e) => Err(Diag::load(format!("{}: {e}", path.display()))),
     }
@@ -183,6 +194,11 @@ pub(crate) fn differs(kept: &str, ledger: &Ledger) -> Option<String> {
     };
     if old == *ledger {
         return None;
+    }
+    let trusted = |with: With| format!("kernel@{} and encode@{}", with.kernel, with.encode);
+    if trusted(old.with) != trusted(ledger.with) {
+        let (then, now) = (trusted(old.with), trusted(ledger.with));
+        return Some(format!("its proofs are of {then}, and none counts for {now}: `spec-lang prove` writes it anew"));
     }
     let names: BTreeSet<&String> = old.rows.keys().chain(ledger.rows.keys()).collect();
     let changed: Vec<&str> =
@@ -257,16 +273,22 @@ impl Proved {
             let to = Object::new().set("at", at).set_opt("rule", rule).set("ways", o.ways.clone()).set("why", &o.why);
             to.set("without", o.without.clone())
         };
+        let beside = |all: &[Beside]| {
+            let writers = all.iter().map(|b| Object::new().set("name", &b.name).set("writes", b.writes.clone()));
+            Some(Object::new().set("says", Beside::says(all)?).set("writers", writers.collect::<Json>()))
+        };
         let law = |l: &LawReport| {
             let o = Object::new()
                 .set("name", &l.name)
                 .set("at", sources.location(l.span).to_string())
                 .set("level", l.standing.as_str())
                 .set("rules", l.rules.clone())
+                .set_opt("beside", beside(&l.beside))
                 .set("held", l.held);
             match &l.standing {
                 Standing::Proven { by, steps, leans } => {
-                    o.set("by", by.as_str()).set("certificate", *steps).set("leans", leans.clone())
+                    let o = o.set("by", by.as_str()).set("certificate", *steps).set("leans", leans.clone());
+                    o.set("trusts", trusted(true))
                 }
                 Standing::Refuted(b) => o.set("run", broken(b)),
                 Standing::Bounded { bound, why, open: all } => {
@@ -282,7 +304,7 @@ impl Proved {
         let counts = ["proven", "refuted", "unknown"].iter().fold(Object::new(), |o, l| o.set(*l, self.count(l)));
         let result = Object::new()
             .set("counts", counts)
-            .set("trusts", vec![format!("kernel@{KERNEL}:assumed"), format!("encode@{ENCODE}:sampled")])
+            .set("trusts", trusted(false))
             .set("declarations", self.reports.iter().map(report).collect::<Json>())
             .set("laws", self.laws.iter().map(law).collect::<Json>())
             .set("ledger", kept.map(|k| if k == Kept::Written { "written" } else { "unchanged" }));

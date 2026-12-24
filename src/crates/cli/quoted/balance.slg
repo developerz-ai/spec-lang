@@ -1,0 +1,8 @@
+type Person = Ana | Bob;
+
+state balance: Map[Person, Int] = Map(Ana -> 10, Bob -> 5);
+
+rule transfer(from: Person, to: Person, amount: 1..=20) = {
+  balance[from] = balance[from] - amount;
+  balance[to] = balance[to] + amount;
+}

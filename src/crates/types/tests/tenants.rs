@@ -257,6 +257,45 @@ fn a_block_goes_on_from_each_return_in_it() {
     }
 }
 
+/// Of two names for one value a flow keeps one: the one that the caller is known by, wherever that is declared.
+#[test]
+fn a_caller_is_known_wherever_what_says_so_stands() {
+    let users = "type Org(name: Text); type User(org: Id[Org]); state users: Map[Id[User], User];";
+    let docs =
+        "@tenant(org) type Doc(org: Id[Org], owner: Id[User], done: Bool = false); state docs: Map[Id[Doc], Doc];";
+    let asked = "@access(docs[id].org == users[by].org and docs[id].owner == by)
+        rule publish(by: Id[User], id: Id[Doc]) = { docs[id].done = true; }";
+    // Neither where it stands among the parameters of what is called.
+    let through = "fn is_done(id: Id[Doc], who: Id[User]) -> Bool = {
+            let org = users[who].org;
+            if id in docs and docs[id].org == org { return docs[id].done; }
+            return false;
+        }
+        @access(by in users) fn asks(by: Id[User], id: Id[Doc]) -> Bool = is_done(id, who: by);";
+    let forgets = "@access(docs[id].owner == by) rule take(by: Id[User], id: Id[Doc]) = { docs[id].done = true; }";
+    for decls in [[users, docs], [docs, users]].map(|d| d.join("\n")) {
+        fine(&format!("{decls}{asked}"));
+        fine(&format!("{decls}{through}"));
+        refused(&format!("{decls}{forgets}"), "docs[id].owner == by");
+    }
+}
+
+/// Whether a row may move tells where it was: only one under an id that was made just now was nowhere.
+#[test]
+fn a_new_row_of_a_flow_moves_nothing() {
+    let flow = "type Status = Draft | Published; @tenant(owner) type Doc(owner: Id[User], status: Status = Draft);
+        state docs: Map[Id[Doc], Doc]; @edge(Draft -> Published, via: publish) flow Life(at: Doc.status);
+        @access(docs[id].owner == by) rule publish(by: Id[User], id: Id[Doc]) = { docs[id].status = Published; }";
+    fine(&format!(
+        "{flow} rule add(by: Id[User]) -> Id[Doc] = {{ let id = Id.fresh(); docs[id] = Doc(by); return id; }}"
+    ));
+    refused(&format!("{flow} rule put(by: Id[User], id: Id[Doc]) = {{ docs[id] = Doc(by); }}"), "docs[id]");
+    // What was written since may be there: the same id twice, or the entries of a state that another rule writes.
+    let twice =
+        "rule add(by: Id[User], to: Id[User]) = { let id = Id.fresh(); docs[id] = Doc(to); docs[id] = Doc(by); }";
+    assert!(!of(&format!("{flow} {twice}")).is_empty());
+}
+
 #[test]
 fn a_row_by_its_key_is_asked_whose_it_is() {
     let title = "fn title(by: Id[User], id: Id[Task]) -> Text = tasks[id].title;";

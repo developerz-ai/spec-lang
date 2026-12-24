@@ -3,8 +3,8 @@
 use std::fmt;
 use std::io;
 
-/// Why the store's bytes are not a world. The user is told which state only one of the store and the app has, else only
-/// "unreadable"; any other reason is for tests and debugging.
+/// Why the store's bytes are not a world. The user is told which state only one of the store and the app has, or which
+/// format this app does not know, else only "unreadable"; any other reason is for tests and debugging.
 #[derive(Debug)]
 pub enum Unreadable {
     /// The file exists and could not be read.
@@ -16,10 +16,12 @@ pub enum Unreadable {
     Escape(usize),
     /// The store of another app, or of another version of this one: which state only one of the two has.
     States(String),
+    /// The store of a later spec-lang: its format.
+    Later(u64),
     UnknownKey,
     DuplicateKey,
     MissingKey,
-    /// `version` is not the integer 1.
+    /// `version` is no format.
     Version,
     /// Not an integer from 1 to 2^53: a fraction, an exponent, zero, too large.
     Integer,
@@ -44,7 +46,11 @@ impl fmt::Display for Unreadable {
             Self::UnknownKey => f.write_str("a key the store does not have"),
             Self::DuplicateKey => f.write_str("a key twice in one object"),
             Self::MissingKey => f.write_str("a key is missing"),
-            Self::Version => f.write_str("version is not 1"),
+            Self::Later(format) => write!(
+                f,
+                "format {format}, and this program knows 1: build it with a later spec-lang"
+            ),
+            Self::Version => f.write_str("version is no format"),
             Self::Integer => f.write_str("not an integer from 1 to 2^53"),
             Self::Title => f.write_str("a title that is not a Title"),
             Self::Status => f.write_str("a status that is not a Status"),

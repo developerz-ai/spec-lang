@@ -1,0 +1,352 @@
+// A shop: goods on a shelf, orders that take from it, and a card that may not have enough. A customer asks over the
+// web; whoever runs the shop has a shell.
+
+use web;
+use http;
+use cli;
+use errors;
+
+pub type Sku = Text[1..=20];
+
+pub type Good(
+  sku: Sku,
+  name: Text[1..=80],
+  price: Money[EUR] where self > 0EUR,
+  stock: Int where self >= 0,
+);
+
+pub type Line(sku: Sku, count: 1..=99);
+
+pub type Status = Open | Paid | Cancelled | Expired;
+
+pub type Payment(order: Id[Order], amount: Money[EUR]);
+
+pub entity Order(
+  owner: Id[User],
+  lines: List[Line],
+  total: Money[EUR],
+  until: Time,
+  status: Status = Open,
+  @pii note: Option[Text[1..=200]] = none,
+);
+
+pub state goods: Map[Sku, Good];
+
+pub state cards: Map[Id[User], Money[EUR] where self >= 0EUR];
+
+pub state payments: List[Payment];
+
+@secret
+state keys: Map[Text, Id[User]];
+
+type Short(sku: Sku, left: Int);
+
+@status(402)
+error Declined(missing: Money[EUR]) = "{missing} are missing on the card";
+
+@edge(Open -> Paid, via: pay)
+@edge(Open -> Cancelled, via: cancel)
+@edge(Open -> Expired, via: expire)
+flow OrderLife(at: Order.status);
+
+// ---- behind the counter ----
+
+@why("a customer with money on a card, and the key that says who they are")
+@on(cli("invite"))
+@uses(cards[Id.fresh()].write, keys.write, random.read, out.write)
+pub rule invite(money: Money[EUR] where self >= 0EUR = 100EUR) -> Id[User] = {
+  let user = Id.fresh();
+  let key = "{random.token()}";
+  keys[key] = user;
+  cards[user] = money;
+  out.line(key);
+  return user;
+}
+
+@why("more of a good, or a new one")
+@on(cli("supply"))
+@uses(goods[sku].write)
+pub rule supply(
+  sku: Sku,
+  name: Text[1..=80],
+  price: Money[EUR] where self > 0EUR,
+  count: 1..=1000,
+) = {
+  let left = (goods[sku].stock) else 0;
+  goods[sku] = Good(sku, name: name, price: price, stock: left + count);
+}
+
+// ---- over the web ----
+
+@why("whoever holds a key is its customer")
+@on(http.bearer())
+@on(http.cookie("shop"))
+pub fn who(key: Text) -> Option[Id[User]] = keys.get(key);
+
+@why("what is on the shelf, for everybody")
+@on(http.get("/goods"))
+@access(true)
+pub query shelf(under: Option[Money[EUR]] = none) -> List[Good] =
+  goods.values.filter(under == none or it.price < (under else it.price));
+
+@why("the goods are taken from the shelf at once, and wait fifteen minutes for the money")
+@on(http.post("/orders"))
+@access(true)
+@uses(goods.write, Order[Id.fresh()].write, clock.read, random.read)
+@guard(lines.map(it.sku).distinct().size == lines.size else Twice)
+@fails(NoSuchGood, Short)
+pub rule place(
+  by: Id[User],
+  lines: List[Line] where 1 <= self.size <= 10,
+  @pii note: Option[Text[1..=200]] = none,
+) -> Order = {
+  var total = 0EUR;
+  for line in lines {
+    let good = goods[line.sku] else fail NoSuchGood;
+    if good.stock < line.count { fail Short(line.sku, left: good.stock); }
+    goods[line.sku].stock = good.stock - line.count;
+    total = total + good.price * line.count;
+  }
+  let id = Id.fresh();
+  Order[id] = Order(id, owner: by, lines: lines, total: total, until: now() + 15min, note: note);
+  return Order[id];
+}
+
+@why("the whole sum leaves the card, or nothing does")
+@on(http.post("/orders/{id}/pay"))
+@access(Order[id].owner == by)
+@uses(Order[id].write, cards[by].write, payments.write, clock.read)
+@guard(Order[id].status == Open and now() < Order[id].until else Closed)
+@fails(Declined)
+pub rule pay(by: Id[User], id: Id[Order]) -> Order = {
+  let total = Order[id].total;
+  let left = cards[by] - total;
+  if left < 0EUR { fail Declined(-left); }
+  cards[by] = left;
+  payments.push(Payment(id, amount: total));
+  Order[id].status = Paid;
+  return Order[id];
+}
+
+@why("an order that is not paid can be given up, and its goods are for sale again")
+@on(http.delete("/orders/{id}"))
+@access(Order[id].owner == by)
+@uses(Order[id].write, goods.write)
+@guard(Order[id].status == Open else Closed)
+pub rule cancel(by: Id[User], id: Id[Order]) = {
+  back_on_the_shelf(Order[id].lines);
+  Order[id].status = Cancelled;
+}
+
+@why("goods that nobody pays for are for sale again")
+@on(every(1min))
+@uses(Order.write, goods.write, clock.read)
+pub rule expire() = {
+  for late in Order.values.filter(it.status == Open and it.until <= now()) {
+    back_on_the_shelf(late.lines);
+    Order[late.id].status = Expired;
+  }
+}
+
+@uses(goods.write)
+rule back_on_the_shelf(lines: List[Line]) = {
+  for line in lines { goods[line.sku].stock = goods[line.sku].stock + line.count; }
+}
+
+@why("a word to whoever packs it, or none")
+@on(http.put("/orders/{id}/note"))
+@access(Order[id].owner == by)
+@uses(Order[id].write)
+pub rule remark(by: Id[User], id: Id[Order], @pii note: Option[Text[1..=200]]) = {
+  Order[id].note = note;
+}
+
+@on(http.get("/orders/{id}"))
+@access(Order[id].owner == by)
+pub query order(by: Id[User], id: Id[Order]) -> Order = Order[id];
+
+@why("the newest last; `status` may stand several times")
+@on(http.get("/orders"))
+@access(true)
+pub query mine(by: Id[User], status: Set[Status] = Set()) -> List[Order] =
+  Order.values.filter(it.owner == by and (status.size == 0 or it.status in status)).sort(it.until);
+
+@on(http.get("/card"))
+@access(true)
+pub query card(by: Id[User]) -> Money[EUR] = cards[by];
+
+// ---- what always holds ----
+
+type Change = place | pay | cancel | expire;
+
+const ana: Id[User] = Id(1);
+
+const bob: Id[User] = Id(2);
+
+@why("nine packets of tea came in: three wait for the money of ana, one is paid for")
+@given(
+  goods -> Map("tea" -> Good("tea", name: "Tea", price: 3EUR, stock: 5)),
+  cards -> Map(ana -> 20EUR, bob -> 0EUR),
+  Order -> Map(
+    Id(1) -> Order(Id(1), owner: ana, lines: [Line("tea", count: 3)], total: 9EUR, until: 15min),
+    Id(2) -> Order(
+      Id(2),
+      owner: bob,
+      lines: [Line("tea", count: 1)],
+      total: 3EUR,
+      until: 15min,
+      status: Paid,
+    ),
+  ),
+  payments -> [Payment(Id(2), amount: 3EUR)],
+)
+test nine_packets = {}
+
+fn held(orders: Map[Id[Order], Order], sku: Sku) -> Int = orders.values
+  .filter(it.status in [Open, Paid])
+  .flat_map(it.lines)
+  .filter(it.sku == sku)
+  .sum(it.count);
+
+@why("what left the shelf is in an order that is open or paid, and nowhere else")
+@given(nine_packets)
+law goods_are_on_the_shelf_or_in_an_order(t: Trace[Change]) =
+  t.states.all(w => w.goods["tea"].stock + held(w.Order, sku: "tea") == 9);
+
+@why("nobody pays twice: a paid order has one payment, of its sum, and any other has none")
+@given(nine_packets)
+law an_order_is_paid_once(t: Trace[Change]) =
+  t.states.all(w => w.Order.values.all(o => w.payments.filter(it.order == o.id)
+    == (if o.status == Paid then [Payment(o.id, amount: o.total)] else [])));
+
+@why("money leaves a card by a payment only")
+@given(nine_packets)
+law money_is_paid_or_on_a_card(t: Trace[Change]) =
+  t.states.all(w => w.cards.values.sum() + w.payments.sum(it.amount) == 23EUR);
+
+@why("one line for each good, so that whoever packs an order reads one number for it")
+@given(nine_packets)
+law an_order_names_a_good_once(t: Trace[Change]) =
+  t.states.all(w => w.Order.values.all(o => o.lines.map(it.sku).distinct().size == o.lines.size));
+
+@why("whoever knows the number of an order can do nothing with it: only its owner pays it, gives it up or writes on it")
+@given(nine_packets)
+law only_its_owner_changes_an_order(t: Trace[place | pay | cancel | remark]) =
+  t.steps.all(s => s.before.Order.values.all(o => s.event.by == o.owner
+    or o.status == Open and s.after.Order[o.id].status == Expired
+    or s.after.Order[o.id] == o));
+
+@why("fifteen minutes are fifteen minutes: no order runs out before, and none holds its goods for a round longer")
+@given(nine_packets)
+law an_order_waits_its_time(t: Trace[Change]) =
+  t.states.all(w => w.Order.values.all(o => (o.status == Expired implies o.until <= w.at)
+    and (o.status == Open implies w.at < o.until + 1min)));
+
+// ---- examples ----
+
+@given(cards -> Map(ana -> 100EUR, bob -> 5EUR))
+test a_shop_with_customers = {
+  supply("tea", name: "Tea", price: 3.50EUR, count: 5);
+  supply("cup", name: "Cup", price: 40EUR, count: 9);
+}
+
+@why("each customer has a key of their own, which says who they are and nothing else")
+test two_customers_are_invited = {
+  let one = invite(20EUR);
+  let other = invite();
+  let keys_shown = out.text.split("\n");
+  assert who(keys_shown[0]) == Some(one) and who(keys_shown[1]) == Some(other);
+  assert card(one) == 20EUR and card(other) == 100EUR;
+}
+
+@given(a_shop_with_customers)
+test what_is_on_the_shelf = {
+  assert shelf().map(it.sku) == ["cup", "tea"];
+  assert shelf(under: Some(40EUR)).map(it.sku) == ["tea"];
+}
+
+@why("an order is seen by its owner and by nobody else")
+@given(a_shop_with_customers)
+test an_order_is_its_owners(by: Id[User]) = {
+  let sold = place(ana, lines: [Line("tea", count: 2)]);
+  assert order(ana, id: sold.id) == sold and mine(ana) == [sold];
+  if by != ana {
+    order(by, id: sold.id) -> fail NotFound;
+    pay(by, id: sold.id) -> fail NotFound;
+    cancel(by, id: sold.id) -> fail NotFound;
+    remark(by, id: sold.id, note: Some("mine now")) -> fail NotFound;
+    assert mine(by) == [];
+  }
+}
+
+@given(a_shop_with_customers)
+test a_word_for_whoever_packs_it = {
+  let sold = place(ana, lines: [Line("tea", count: 1)]);
+  remark(ana, id: sold.id, note: Some("a gift"));
+  assert order(ana, id: sold.id) == sold.with(note: Some("a gift"));
+}
+
+@given(a_shop_with_customers)
+test orders_are_found_by_how_they_stand = {
+  let paid = place(ana, lines: [Line("tea", count: 1)]).id;
+  let open = place(ana, lines: [Line("cup", count: 1)]).id;
+  pay(ana, id: paid);
+  assert mine(ana, status: Set(Paid)).map(it.id) == [paid];
+  assert mine(ana, status: Set(Open)).map(it.id) == [open];
+  assert mine(ana, status: Set(Paid, Open)) == mine(ana) and mine(ana).size == 2;
+}
+
+@why("ids are drawn and say nothing of when an order came: the one that waits longest for its money is the newest, and of two that came at once the lower id is first")
+@given(
+  Order -> Map(
+    Id(1) -> Order(Id(1), owner: ana, lines: [], total: 3EUR, until: 17min),
+    Id(2) -> Order(Id(2), owner: ana, lines: [], total: 3EUR, until: 15min),
+    Id(3) -> Order(Id(3), owner: ana, lines: [], total: 3EUR, until: 16min),
+    Id(4) -> Order(Id(4), owner: ana, lines: [], total: 3EUR, until: 15min),
+  ),
+)
+test the_newest_is_last = {
+  assert mine(ana).map(it.id) == [Id(2), Id(4), Id(3), Id(1)];
+}
+
+@why("the shelf is cleared once a minute, and an order that ran out in between is over all the same")
+@given(a_shop_with_customers)
+test the_last_second = {
+  clock.advance(30s);
+  let first = place(ana, lines: [Line("tea", count: 1)]).id;
+  let second = place(ana, lines: [Line("tea", count: 1)]).id;
+  clock.advance(899s);
+  pay(ana, id: first);
+  clock.advance(1s);
+  pay(ana, id: second) -> fail Closed;
+}
+
+@why("whoever has the price to the cent can pay it")
+@given(a_shop_with_customers)
+test the_last_cent = {
+  supply("pot", name: "Pot", price: 5EUR, count: 1);
+  pay(bob, id: place(bob, lines: [Line("pot", count: 1)]).id);
+  assert card(bob) == 0EUR;
+}
+
+@given(a_shop_with_customers)
+test a_card_that_has_too_little = {
+  let much = place(ana, lines: [Line("cup", count: 3)]);
+  pay(ana, id: much.id) -> fail Declined(20EUR);
+  assert goods["cup"].stock == 6 and card(ana) == 100EUR;
+  cancel(ana, id: much.id);
+  cancel(ana, id: much.id) -> fail Closed;
+  assert goods["cup"].stock == 9;
+}
+
+@given(a_shop_with_customers)
+test the_last_one = {
+  place(ana, lines: [Line("tea", count: 5)]);
+  place(bob, lines: [Line("tea", count: 1)]) -> fail Short(sku: "tea", left: 0);
+  clock.advance(15min);
+  let cup = place(bob, lines: [Line("tea", count: 1)]);
+  assert goods["tea"].stock == 4;
+  pay(bob, id: cup.id);
+  pay(bob, id: cup.id) -> fail Closed;
+  assert card(bob) == 1.50EUR;
+}

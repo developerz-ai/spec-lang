@@ -11,6 +11,7 @@ mod func;
 mod handler;
 mod kind;
 mod law;
+mod layout;
 mod note;
 mod params;
 mod parts;
@@ -46,7 +47,7 @@ impl Lowerer {
         let mut declared = Vec::new();
         for (decl, origin) in tree.decls() {
             let of_use = origin.is_some().then_some(tree.file.span.file);
-            let Some(d) = self.declare_in(m, decl, origin) else { continue };
+            let Some(d) = self.declare_in(m, decl, origin.clone()) else { continue };
             if !self.prog.is_word(d) {
                 self.prog.modules[m.index()].decls.push(d);
             }
@@ -54,6 +55,13 @@ impl Lowerer {
             if let (DeclRef::Type(t), Tail::Children(members)) = (d, &decl.tail) {
                 for member in members {
                     let Some(d) = self.declare_member(t, decl, member) else { continue };
+                    // One that the use does not write has its span and is a part of it.
+                    match &origin {
+                        Some(o) if member.span == decl.span => {
+                            self.add_part(d, Origin { role: member.name.name.clone(), ..o.clone() });
+                        }
+                        _ => self.record(member.name.span, NameTarget::Decl(d)),
+                    }
                     self.prog.modules[m.index()].decls.push(d);
                     declared.push(Entry { d, decl: member, of_use });
                 }
@@ -68,11 +76,21 @@ impl Lowerer {
         let m = self.prog.ty(t).info.module;
         let (kind, own) = (decl.kind.dotted(), &decl.name);
         if !matches!(kind.as_str(), "fn" | "rule" | "law" | "test") {
-            self.err(IrError::unsupported(decl.span, format!("a {kind} inside a type")));
+            let what = format!("a `{kind}` does not stand inside a type: its braces hold what is done with its values");
+            self.err(
+                IrError::error("E-KIND-FORM", decl.span, what)
+                    .with_expected("`fn`, `rule`, `law` or `test`", &kind)
+                    .with_note(format!("put the `{kind}` beside the type")),
+            );
             return None;
         }
         if of.generics.is_some() && !matches!(kind.as_str(), "fn" | "rule") {
-            self.err(IrError::unsupported(decl.span, format!("a {kind} inside a type with type parameters")));
+            let what = format!("nobody says here what `{}` is of: a `{kind}` runs at one type", of.name.name);
+            self.err(
+                IrError::error("E-KIND-FORM", decl.span, what)
+                    .with_expected("`fn` or `rule`", &kind)
+                    .with_note(format!("put the `{kind}` beside the type, and write the type arguments there")),
+            );
             return None;
         }
         let taken = if of.params.iter().flatten().any(|p| p.name.name == own.name) {
@@ -100,7 +118,6 @@ impl Lowerer {
             self.err(IrError::error("E-NAME-AMBIG", own.span, format!("{name} is declared twice")));
         }
         self.prog.members.insert((t, own.name.clone()), d);
-        self.record(own.span, NameTarget::Decl(d));
         Some(d)
     }
 
@@ -122,16 +139,21 @@ impl Lowerer {
             self.err(IrError::error("E-NAME-AMBIG", name.span, what).with_note(before));
         }
         if let Some(o) = origin {
-            let x = &mut self.prog.expansions[o.expansion.index()];
-            x.parts.push((o.role.clone(), d));
+            let (of, is_named) = (o.expansion, o.role.is_empty());
+            self.add_part(d, o);
             // The word of the use names the part that is called so, not those that have a role.
-            let named = x.decl().filter(|_| o.role.is_empty());
+            let named = self.prog.expansions[of.index()].decl().filter(|_| is_named);
             named.into_iter().for_each(|d| self.record(name.span, NameTarget::Decl(d)));
-            self.prog.info_mut(d).origin = Some(o);
         } else {
             self.record(name.span, NameTarget::Decl(d));
         }
         Some(d)
+    }
+
+    /// Makes `d` a part of the use that `origin` names.
+    fn add_part(&mut self, d: DeclRef, origin: Origin) {
+        self.prog.expansions[origin.expansion.index()].parts.push((origin.role.clone(), d));
+        self.prog.info_mut(d).origin = Some(origin);
     }
 
     /// Whether `old` and `new`, both called alike in `m`, are the type and the state of one use of a kind. The name is
@@ -178,7 +200,8 @@ impl Lowerer {
         if let Tail::Children(_) = decl.tail
             && !matches!(kind.as_str(), "type" | "layout" | "note" | "handler" | "kind")
         {
-            self.err(IrError::unsupported(decl.span, format!("a {kind} with nested declarations")));
+            let what = format!("no declarations stand inside a `{kind}`: its body is behind `=`");
+            self.err(IrError::error("E-KIND-FORM", decl.span, what));
             return None;
         }
         parts::surplus(&kind, decl).into_iter().for_each(|e| self.err(e));
@@ -192,8 +215,6 @@ impl Lowerer {
                 return None;
             }
         };
-        let sig: Vec<(String, bool)> =
-            decl.params.iter().flatten().map(|p| (p.name.name.clone(), p.default.is_some())).collect();
         let r = match kind.as_str() {
             "type" => self.declare_type(info),
             "layout" => match self.declare_layout(info, decl) {
@@ -235,8 +256,11 @@ impl Lowerer {
             _ => None,
         };
         if let Some(c) = callee {
-            self.sigs.insert(c, sig);
-            self.written.insert(c, decl.params.iter().flatten().map(|p| p.span).collect());
+            // What only takes room in a layout is no field of its record.
+            let named = |p: &&ast::Param| kind != "layout" || !p.name.name.starts_with('_');
+            let params: Vec<&ast::Param> = decl.params.iter().flatten().filter(named).collect();
+            self.sigs.insert(c, params.iter().map(|p| (p.name.name.clone(), p.default.is_some())).collect());
+            self.written.insert(c, params.iter().map(|p| p.span).collect());
         }
         Some(r)
     }
@@ -334,5 +358,5 @@ impl Lowerer {
 
 /// A kind of the language that is not built.
 fn no_kind(decl: &ast::Decl) -> IrError {
-    IrError::unsupported(decl.kind.span, format!("kind `{}`", decl.kind.dotted()))
+    IrError::error("E-KIND-UNKNOWN", decl.kind.span, format!("no kind `{}`", decl.kind.dotted()))
 }

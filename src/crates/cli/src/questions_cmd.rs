@@ -33,7 +33,7 @@ pub fn run(args: &Args<'_>) -> Result<u8, String> {
 }
 
 /// A file of a project means that file, one of none is a program of its own.
-fn of_a_project(root: PathBuf) -> (PathBuf, Option<PathBuf>) {
+pub fn of_a_project(root: PathBuf) -> (PathBuf, Option<PathBuf>) {
     let is_file = root.extension().is_some_and(|x| x == "slg");
     let whole = Project::nearest(root.parent().unwrap_or(&root));
     match root.strip_prefix(whole) {

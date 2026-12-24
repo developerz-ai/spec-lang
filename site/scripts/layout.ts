@@ -4,6 +4,9 @@ import { link, REPOSITORY, ROOT_PATH, SITE } from "./address.ts";
 import type { Assets } from "./assets.ts";
 import { toHtml } from "./html.ts";
 
+/** What the pages hold of others, with the notices that go with it. */
+export const LICENSES = "LICENSES.txt";
+
 export type Page = {
   /** From the root of the site: `docs/idea/`, `errors/E-OPEN`. */
   address: string;
@@ -115,7 +118,7 @@ ${body}
 <footer class="foot">
 <p>spec-lang ${toHtml(version)} · <a href="${REPOSITORY}/blob/main/LICENSE">MIT</a> · <a href="${REPOSITORY}">source</a>${
     page.source ? ` · <a href="${to(page.source.address)}">this page as text</a>` : ""
-  } · <a href="${to("llms.txt")}">llms.txt</a></p>
+  } · <a href="${to(LICENSES)}">licences of what is in it</a> · <a href="${to("llms.txt")}">llms.txt</a></p>
 <p>This site asks no other server for anything and sets no cookies.</p>
 </footer>
 </body>

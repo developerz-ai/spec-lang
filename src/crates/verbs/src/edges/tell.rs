@@ -73,7 +73,14 @@ impl Edges {
         if self.hidden > 0 {
             out += &format!("  not in the table: {} with a value that is not shown\n", calls(self.hidden));
         }
-        out.extend(self.table.iter().map(|text| format!("\n{text}")));
+        let name = self.decl.rsplit('.').next().unwrap_or(&self.decl);
+        for text in &self.table {
+            // No declaration stands behind them, and what follows has a `@cases` of its own.
+            if !text.contains("\ntest ") {
+                out += &format!("\n// rows of `fn {name}`: add them to its `@cases(..)`, or put this before it");
+            }
+            out += &format!("\n{text}");
+        }
         out
     }
 

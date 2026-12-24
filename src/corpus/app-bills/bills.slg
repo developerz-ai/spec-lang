@@ -1,0 +1,71 @@
+// app-bills: what a shell and a store have as one word, the rest of it: an id, a token, a decimal, an amount of money, a
+// word of a fixed width, a text of a size. app-visits has the others.
+use cli;
+
+pub type Share = Decimal[2] where self >= 0 and self <= 1;
+
+type Bill(
+  id: Id[Bill],
+  amount: Money[EUR],
+  tax: Share,
+  note: Text[1..=5],
+  key: Token,
+  tip: Option[Money[JPY]] = none,
+);
+
+state bills: Map[Id[Bill], Bill];
+/// What came in at each share of tax.
+state taken: Map[Share, Money[EUR]];
+state amounts: Set[Money[EUR]];
+pub state keys: List[Token];
+state sum: u32 = 7;
+state shift: i8 = 0;
+state widest: u64 = 0;
+state last: Option[Id[Bill]];
+
+@why("a bill, once")
+@on(cli("add"))
+@guard(not (id in bills) else Taken)
+@uses(
+  bills[id].write,
+  taken[tax].write,
+  amounts[amount].write,
+  keys.write,
+  last.write,
+  out.write,
+)
+pub rule add(
+  id: Id[Bill],
+  amount: Money[EUR],
+  key: Token,
+  tax: Share = 0.19,
+  note: Text[1..=5] = "-",
+  tip: Option[Money[JPY]] = none,
+) = {
+  bills[id] = Bill(id, amount: amount, tax: tax, note: note, key: key, tip: tip);
+  taken[tax] = (taken.get(tax) else 0EUR) + amount;
+  amounts.insert(amount);
+  keys.push(key);
+  last = Some(id);
+  out.line("{id}: {amount} at {tax}, {note}");
+}
+
+@why("three words of a machine")
+@on(cli("weigh"))
+@uses(sum.write, shift.write, widest.write, out.write)
+pub rule weigh(more: u32, down: i8 = 0, wide: u64 = 0) = {
+  sum = sum + more;
+  shift = down;
+  widest = wide;
+  out.line("{sum} {shift} {widest}");
+}
+
+@why("what came in, by the share of tax, and the amounts there were")
+@on(cli("list"))
+@uses(bills.read, taken.read, amounts.read, last.read, out.write)
+pub rule list(of: Set[Id[Bill]] = Set()) = {
+  out.line("last {last}, {taken}, {amounts}");
+  for b in bills.values {
+    if b.id in of { out.line("{b.id}: {b.amount} {b.tip} {b.note}"); }
+  }
+}

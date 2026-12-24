@@ -14,5 +14,9 @@ page() {
 }
 
 gate "$@"
-[ "${1:-}" = apps ] || step "prove: no call breaks what a fraction promises" "$(../../bin/toolchain)" prove src sheet.number.ratio sheet.number.divide
-[ "${1:-}" = spec ] || page
+case "${1:-all}" in
+  spec | checks | all) step "prove: no call breaks what a fraction promises" "$(../../bin/toolchain)" prove src sheet.number.ratio sheet.number.divide ;;
+esac
+case "${1:-all}" in
+  apps | all) page ;;
+esac

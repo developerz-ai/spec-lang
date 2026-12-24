@@ -63,10 +63,10 @@ impl Code<'_, '_, '_> {
                 format!("{name}: {}", self.out.type_text(t))
             })
             .collect();
-        let body = match &l.body {
-            LambdaBody::Expr(x) => super::guarded(&self.expr(x).at(prec::ARROW)),
-            LambdaBody::Block(b) => format!("{{\n{}\n}}", self.inside(|c| c.tail_block(b))),
-        };
+        let body = self.called_later(|c| match &l.body {
+            LambdaBody::Expr(x) => super::guarded(&c.expr(x).at(prec::ARROW)),
+            LambdaBody::Block(b) => format!("{{\n{}\n}}", c.inside(|c| c.tail_block(b))),
+        });
         self.locals.pop();
         let made = format!("({}) => {body}", params.join(", "));
         if copies.is_empty() {

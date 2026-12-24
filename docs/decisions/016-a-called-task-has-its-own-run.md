@@ -1,6 +1,6 @@
 # 016 A called task has its own run
 
-**Status:** accepted, 2026-12-23. The engine does it. The LIR refuses such a call by name (`E-UNSUPPORTED`), and with it every printer.
+**Status:** accepted, 2026-12-23. The engine and the LIR do it. A printer that has not learned it refuses such a call by name (`E-UNSUPPORTED`).
 
 **Decision.** `@idempotent`, `@retry`, and a `@within` that ends the task are promises of the task that carries them. They hold whoever calls it: a trigger, a rule that starts it, a test, or another task.
 

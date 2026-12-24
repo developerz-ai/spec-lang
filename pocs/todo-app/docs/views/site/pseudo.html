@@ -112,12 +112,12 @@ end
 
 function is_title(t: Text) → Bool
   because: a title fits on one line of a terminal list
-  return t.trim().size ≥ 1 and t.size ≤ 200 and t.bytes.all(it ↦ it ≥ 32 and it ≠ 127) and not t.contains(&quot;&quot;) and not t.contains(&quot; &quot;) and not t.contains(&quot; &quot;)
+  return t.trim().size ≥ 1 and t.size ≤ 200 and t.bytes.list.all(it ↦ it ≥ 32 and it ≠ 127) and not t.contains(&quot;&quot;) and not t.contains(&quot; &quot;) and not t.contains(&quot; &quot;)
 end
 
 function is_tag(t: Text) → Bool
   because: a tag is typed in a shell without quotes, and never reads as a flag
-  return 1 ≤ t.size ≤ 32 and t.bytes.all(it ↦ 97 ≤ it ≤ 122 or 48 ≤ it ≤ 57 or it = 45) and not t.starts_with(&quot;-&quot;)
+  return 1 ≤ t.size ≤ 32 and t.bytes.list.all(it ↦ 97 ≤ it ≤ 122 or 48 ≤ it ≤ 57 or it = 45) and not t.starts_with(&quot;-&quot;)
 end
 </pre>
 <h2><a href="module/todo_render.html"><code>todo.render</code></a></h2>

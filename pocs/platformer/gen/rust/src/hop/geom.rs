@@ -11,16 +11,20 @@ pub type Sub = Int;
 /// Record `hop.geom.Vec3`, `hop/geom.slg:9`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Vec3 {
-    pub x: Int,
-    pub y: Int,
-    pub z: Int,
+    pub x: i64,
+    pub y: i64,
+    pub z: i64,
 }
 
 impl Show for Vec3 {
     fn show(&self) -> String {
         rt::show::record(
             "Vec3",
-            &[("x", self.x.show()), ("y", self.y.show()), ("z", self.z.show())],
+            &[
+                ("x", Int::from(self.x).show()),
+                ("y", Int::from(self.y).show()),
+                ("z", Int::from(self.z).show()),
+            ],
         )
     }
 }
@@ -31,7 +35,11 @@ impl Vec3 {
         rt::claim(crate::conform::sub(&x)?, "field `x`")?;
         rt::claim(crate::conform::sub(&y)?, "field `y`")?;
         rt::claim(crate::conform::sub(&z)?, "field `z`")?;
-        Ok(Vec3 { x, y, z })
+        Ok(Vec3 {
+            x: rt::word::fit::<i64>(x)?,
+            y: rt::word::fit::<i64>(y)?,
+            z: rt::word::fit::<i64>(z)?,
+        })
     }
 }
 
@@ -57,17 +65,29 @@ pub const UNIT: Int = 256;
 
 /// Fn `hop.geom.plus`, `hop/geom.slg:14`.
 pub fn plus(a: &Vec3, b: &Vec3) -> R<Vec3> {
-    Vec3::new(a.x + b.x, a.y + b.y, a.z + b.z)
+    Vec3::new(
+        Int::from(a.x) + Int::from(b.x),
+        Int::from(a.y) + Int::from(b.y),
+        Int::from(a.z) + Int::from(b.z),
+    )
 }
 
 /// Fn `hop.geom.minus`, `hop/geom.slg:17`.
 pub fn minus(a: &Vec3, b: &Vec3) -> R<Vec3> {
-    Vec3::new(a.x - b.x, a.y - b.y, a.z - b.z)
+    Vec3::new(
+        Int::from(a.x) - Int::from(b.x),
+        Int::from(a.y) - Int::from(b.y),
+        Int::from(a.z) - Int::from(b.z),
+    )
 }
 
 /// Fn `hop.geom.scaled`, `hop/geom.slg:19`.
 pub fn scaled(v: &Vec3, k: Int) -> R<Vec3> {
-    Vec3::new(rt::int::mul(v.x, k)?, rt::int::mul(v.y, k)?, rt::int::mul(v.z, k)?)
+    Vec3::new(
+        rt::int::mul(Int::from(v.x), k)?,
+        rt::int::mul(Int::from(v.y), k)?,
+        rt::int::mul(Int::from(v.z), k)?,
+    )
 }
 
 /// Fn `hop.geom.shifted`, `hop/geom.slg:21`.
@@ -83,8 +103,16 @@ pub fn shifted(b: &Box_, by: &Vec3) -> R<Box_> {
 /// Fn `hop.geom.around_feet`, `hop/geom.slg:23`.
 pub fn around_feet(feet: &Vec3, half: &Vec3) -> R<Box_> {
     Ok(Box_ {
-        lo: Vec3::new(feet.x - half.x, feet.y, feet.z - half.z)?,
-        hi: Vec3::new(feet.x + half.x, feet.y + half.y, feet.z + half.z)?,
+        lo: Vec3::new(
+            Int::from(feet.x) - Int::from(half.x),
+            Int::from(feet.y),
+            Int::from(feet.z) - Int::from(half.z),
+        )?,
+        hi: Vec3::new(
+            Int::from(feet.x) + Int::from(half.x),
+            Int::from(feet.y) + Int::from(half.y),
+            Int::from(feet.z) + Int::from(half.z),
+        )?,
     })
 }
 
@@ -94,14 +122,14 @@ pub fn around_feet(feet: &Vec3, half: &Vec3) -> R<Box_> {
 pub fn around_centre(c: &Vec3, half: Int) -> R<Box_> {
     Ok(Box_ {
         lo: Vec3::new(
-            rt::int::sub(c.x, half)?,
-            rt::int::sub(c.y, half)?,
-            rt::int::sub(c.z, half)?,
+            rt::int::sub(Int::from(c.x), half)?,
+            rt::int::sub(Int::from(c.y), half)?,
+            rt::int::sub(Int::from(c.z), half)?,
         )?,
         hi: Vec3::new(
-            rt::int::add(c.x, half)?,
-            rt::int::add(c.y, half)?,
-            rt::int::add(c.z, half)?,
+            rt::int::add(Int::from(c.x), half)?,
+            rt::int::add(Int::from(c.y), half)?,
+            rt::int::add(Int::from(c.z), half)?,
         )?,
     })
 }
@@ -154,5 +182,12 @@ pub fn approach(v: Int, target: Int, step: Int) -> R<Int> {
 
 /// Fn `hop.geom.vec_text`, `hop/geom.slg:78`.
 pub fn vec_text(v: &Vec3) -> R<String> {
-    Ok(format!("{},{},{}", v.x.show(), v.y.show(), v.z.show()))
+    Ok(
+        format!(
+            "{},{},{}",
+            Int::from(v.x).show(),
+            Int::from(v.y).show(),
+            Int::from(v.z).show(),
+        ),
+    )
 }

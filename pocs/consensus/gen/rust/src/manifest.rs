@@ -5,7 +5,7 @@ use crate::machine::Machine;
 use crate::machine::World;
 use crate::rt::data::{AsData, Data, Shape, Ty};
 use crate::rt::app::{
-    App, AppParam, Decl, Note, NoteArg, NoteValue, Param, Read, Rule, State,
+    App, AppParam, Decl, Hidden, Note, NoteArg, NoteValue, Param, Read, Rule, State,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -63,13 +63,13 @@ impl AsData for crate::raft::model::What {
         match *name {
             "Put" => {
                 Some(crate::raft::model::What::Put {
-                    value: AsData::from_data(d.field("value")?)
+                    value: AsData::from_data(d.field_at(0, "value")?)
                         .filter(|v: &Int| crate::conform::value(v).unwrap_or(false))?,
                 })
             }
             "Cluster" => {
                 Some(crate::raft::model::What::Cluster {
-                    of: AsData::from_data(d.field("of")?)
+                    of: AsData::from_data(d.field_at(0, "of")?)
                         .filter(|v: &BTreeSet<Int>| {
                             crate::conform::members(v).unwrap_or(false)
                         })?,
@@ -89,9 +89,9 @@ impl AsData for crate::raft::model::Entry {
             return None;
         }
         Some(crate::raft::model::Entry {
-            term: AsData::from_data(d.field("term")?)
+            term: AsData::from_data(d.field_at(0, "term")?)
                 .filter(|v: &Int| crate::conform::term(v).unwrap_or(false))?,
-            what: AsData::from_data(d.field("what")?)?,
+            what: AsData::from_data(d.field_at(1, "what")?)?,
         })
     }
 }
@@ -107,9 +107,9 @@ impl AsData for crate::raft::model::Place {
             return None;
         }
         Some(crate::raft::model::Place {
-            term: AsData::from_data(d.field("term")?)
+            term: AsData::from_data(d.field_at(0, "term")?)
                 .filter(|v: &Int| crate::conform::term(v).unwrap_or(false))?,
-            index: AsData::from_data(d.field("index")?)
+            index: AsData::from_data(d.field_at(1, "index")?)
                 .filter(|v: &Int| crate::conform::index(v).unwrap_or(false))?,
         })
     }
@@ -130,13 +130,13 @@ impl AsData for crate::raft::model::Kept {
             return None;
         }
         Some(crate::raft::model::Kept {
-            term: AsData::from_data(d.field("term")?)
+            term: AsData::from_data(d.field_at(0, "term")?)
                 .filter(|v: &Int| crate::conform::term(v).unwrap_or(false))?,
-            vote: AsData::from_data(d.field("vote")?)
+            vote: AsData::from_data(d.field_at(1, "vote")?)
                 .filter(|v: &Opt<Int>| {
                     crate::conform::option_server_no(v).unwrap_or(false)
                 })?,
-            log: AsData::from_data(d.field("log")?)?,
+            log: AsData::from_data(d.field_at(2, "log")?)?,
         })
     }
 }
@@ -162,7 +162,7 @@ impl AsData for crate::raft::model::Role {
             "Follower" => Some(crate::raft::model::Role::Follower),
             "Candidate" => {
                 Some(crate::raft::model::Role::Candidate {
-                    votes: AsData::from_data(d.field("votes")?)
+                    votes: AsData::from_data(d.field_at(0, "votes")?)
                         .filter(|v: &BTreeSet<Int>| {
                             crate::conform::set_server_no(v).unwrap_or(false)
                         })?,
@@ -170,11 +170,11 @@ impl AsData for crate::raft::model::Role {
             }
             "Leader" => {
                 Some(crate::raft::model::Role::Leader {
-                    next: AsData::from_data(d.field("next")?)
+                    next: AsData::from_data(d.field_at(0, "next")?)
                         .filter(|v: &BTreeMap<Int, Int>| {
                             crate::conform::map_server_no_index(v).unwrap_or(false)
                         })?,
-                    held: AsData::from_data(d.field("held")?)
+                    held: AsData::from_data(d.field_at(1, "held")?)
                         .filter(|v: &BTreeMap<Int, Int>| {
                             crate::conform::map_server_no_index(v).unwrap_or(false)
                         })?,
@@ -200,9 +200,9 @@ impl AsData for crate::raft::model::Server {
             return None;
         }
         Some(crate::raft::model::Server {
-            kept: AsData::from_data(d.field("kept")?)?,
-            role: AsData::from_data(d.field("role")?)?,
-            commit: AsData::from_data(d.field("commit")?)
+            kept: AsData::from_data(d.field_at(0, "kept")?)?,
+            role: AsData::from_data(d.field_at(1, "role")?)?,
+            commit: AsData::from_data(d.field_at(2, "commit")?)
                 .filter(|v: &Int| crate::conform::index(v).unwrap_or(false))?,
         })
     }
@@ -237,25 +237,25 @@ impl AsData for crate::raft::model::Says {
         match *name {
             "AskVote" => {
                 Some(crate::raft::model::Says::AskVote {
-                    last: AsData::from_data(d.field("last")?)?,
+                    last: AsData::from_data(d.field_at(0, "last")?)?,
                 })
             }
             "Vote" => {
                 Some(crate::raft::model::Says::Vote {
-                    yes: AsData::from_data(d.field("yes")?)?,
+                    yes: AsData::from_data(d.field_at(0, "yes")?)?,
                 })
             }
             "Append" => {
                 Some(crate::raft::model::Says::Append {
-                    after: AsData::from_data(d.field("after")?)?,
-                    entries: AsData::from_data(d.field("entries")?)?,
-                    commit: AsData::from_data(d.field("commit")?)
+                    after: AsData::from_data(d.field_at(0, "after")?)?,
+                    entries: AsData::from_data(d.field_at(1, "entries")?)?,
+                    commit: AsData::from_data(d.field_at(2, "commit")?)
                         .filter(|v: &Int| crate::conform::index(v).unwrap_or(false))?,
                 })
             }
             "Appended" => {
                 Some(crate::raft::model::Says::Appended {
-                    upto: AsData::from_data(d.field("upto")?)
+                    upto: AsData::from_data(d.field_at(0, "upto")?)
                         .filter(|v: &Opt<Int>| {
                             crate::conform::option_index(v).unwrap_or(false)
                         })?,
@@ -270,8 +270,8 @@ impl AsData for crate::raft::model::Message {
     fn to_data(&self) -> Data {
         Data::Record(
             vec![
-                ("from", self.from.to_data()),
-                ("to", self.to.to_data()),
+                ("from", Int::from(self.from).to_data()),
+                ("to", Int::from(self.to).to_data()),
                 ("term", self.term.to_data()),
                 ("says", self.says.to_data()),
             ],
@@ -282,13 +282,15 @@ impl AsData for crate::raft::model::Message {
             return None;
         }
         Some(crate::raft::model::Message {
-            from: AsData::from_data(d.field("from")?)
-                .filter(|v: &Int| crate::conform::server_no(v).unwrap_or(false))?,
-            to: AsData::from_data(d.field("to")?)
-                .filter(|v: &Int| crate::conform::server_no(v).unwrap_or(false))?,
-            term: AsData::from_data(d.field("term")?)
+            from: AsData::from_data(d.field_at(0, "from")?)
+                .filter(|v: &Int| crate::conform::server_no(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            to: AsData::from_data(d.field_at(1, "to")?)
+                .filter(|v: &Int| crate::conform::server_no(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            term: AsData::from_data(d.field_at(2, "term")?)
                 .filter(|v: &Int| crate::conform::term(v).unwrap_or(false))?,
-            says: AsData::from_data(d.field("says")?)?,
+            says: AsData::from_data(d.field_at(3, "says")?)?,
         })
     }
 }
@@ -302,8 +304,8 @@ impl AsData for crate::raft::server::Turn {
             return None;
         }
         Some(crate::raft::server::Turn {
-            now: AsData::from_data(d.field("now")?)?,
-            says: AsData::from_data(d.field("says")?)?,
+            now: AsData::from_data(d.field_at(0, "now")?)?,
+            says: AsData::from_data(d.field_at(1, "says")?)?,
         })
     }
 }
@@ -382,6 +384,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "done",
             qualified: "raft.node.done",
+            why: None,
             params: &[
                 Param {
                     name: "turn",
@@ -398,6 +401,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "start",
             qualified: "raft.node.start",
+            why: Some(
+                "a process that starts has what was stored, and nothing else (§5.5)",
+            ),
             params: &[
                 Param {
                     name: "no",
@@ -425,6 +431,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "time_out",
             qualified: "raft.node.time_out",
+            why: Some(
+                "the clock says that no word came from a leader for too long (§5.2)",
+            ),
             params: &[],
             result: &TY_UNIT,
             triggers: &[
@@ -446,6 +455,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "beat",
             qualified: "raft.node.beat",
+            why: Some("the clock says that it is time to tell the others (§5.2)"),
             params: &[],
             result: &TY_UNIT,
             triggers: &[
@@ -467,6 +477,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "hear",
             qualified: "raft.node.hear",
+            why: Some("a line of another server"),
             params: &[
                 Param {
                     name: "line",
@@ -494,6 +505,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "ask",
             qualified: "raft.node.ask",
+            why: Some(
+                "a client asks for a value to be appended; whoever does not lead sends it on (§5.1)",
+            ),
             params: &[
                 Param {
                     name: "value",
@@ -521,6 +535,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "change",
             qualified: "raft.node.change",
+            why: Some("somebody asks for one server more, or one less (D§4.1)"),
             params: &[
                 Param {
                     name: "who",
@@ -548,6 +563,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "show",
             qualified: "raft.node.show",
+            why: Some(
+                "what this server is, for whoever looks on: its role, its term, how much is committed, and its log",
+            ),
             params: &[],
             result: &TY_UNIT,
             triggers: &[
@@ -581,6 +599,7 @@ pub static APP: App<Machine> = App {
             ty: &TY_SERVER,
         },
     ],
+    hidden: Hidden { world: false, calls: &[] },
     reads: &[
         Read {
             library: "cli",
@@ -589,6 +608,7 @@ pub static APP: App<Machine> = App {
             read: |m| Ok(crate::machine::out_text(m)?.to_data()),
         },
     ],
+    answers: None,
     world_data,
     data_world,
 };
@@ -596,6 +616,7 @@ pub static APP: App<Machine> = App {
 /// `Turn`.
 pub static TY_TURN: Ty = Ty {
     name: "Turn",
+    wanted: "Turn",
     shape: Shape::Record(&[("now", &TY_SERVER), ("says", &TY_LIST_MESSAGE)]),
     range: None,
     admits: |d| rt::data::admits::<crate::raft::server::Turn>(d, |_| true),
@@ -604,6 +625,7 @@ pub static TY_TURN: Ty = Ty {
 /// `Server`.
 pub static TY_SERVER: Ty = Ty {
     name: "Server",
+    wanted: "Server",
     shape: Shape::Record(
         &[("kept", &TY_KEPT), ("role", &TY_ROLE), ("commit", &TY_INDEX)],
     ),
@@ -614,6 +636,7 @@ pub static TY_SERVER: Ty = Ty {
 /// `Kept`.
 pub static TY_KEPT: Ty = Ty {
     name: "Kept",
+    wanted: "Kept",
     shape: Shape::Record(
         &[("term", &TY_TERM), ("vote", &TY_OPTION_SERVER_NO), ("log", &TY_LIST_ENTRY)],
     ),
@@ -624,6 +647,7 @@ pub static TY_KEPT: Ty = Ty {
 /// `Term`.
 pub static TY_TERM: Ty = Ty {
     name: "Term",
+    wanted: "Int where self >= 0",
     shape: Shape::Int,
     range: None,
     admits: |d| rt::data::admits::<Int>(d, |v| crate::conform::term(v).unwrap_or(false)),
@@ -632,6 +656,7 @@ pub static TY_TERM: Ty = Ty {
 /// `Option[ServerNo]`.
 pub static TY_OPTION_SERVER_NO: Ty = Ty {
     name: "Option[ServerNo]",
+    wanted: "Option[1..=5]",
     shape: Shape::Option(&TY_SERVER_NO),
     range: None,
     admits: |d| rt::data::admits::<
@@ -642,6 +667,7 @@ pub static TY_OPTION_SERVER_NO: Ty = Ty {
 /// `ServerNo`.
 pub static TY_SERVER_NO: Ty = Ty {
     name: "ServerNo",
+    wanted: "1..=5",
     shape: Shape::Int,
     range: Some((1, 5)),
     admits: |d| rt::data::admits::<
@@ -652,6 +678,7 @@ pub static TY_SERVER_NO: Ty = Ty {
 /// `List[Entry]`.
 pub static TY_LIST_ENTRY: Ty = Ty {
     name: "List[Entry]",
+    wanted: "List[Entry]",
     shape: Shape::List(&TY_ENTRY),
     range: None,
     admits: |d| rt::data::admits::<Vec<crate::raft::model::Entry>>(d, |_| true),
@@ -660,6 +687,7 @@ pub static TY_LIST_ENTRY: Ty = Ty {
 /// `Entry`.
 pub static TY_ENTRY: Ty = Ty {
     name: "Entry",
+    wanted: "Entry",
     shape: Shape::Record(&[("term", &TY_TERM), ("what", &TY_WHAT)]),
     range: None,
     admits: |d| rt::data::admits::<crate::raft::model::Entry>(d, |_| true),
@@ -668,6 +696,7 @@ pub static TY_ENTRY: Ty = Ty {
 /// `What`.
 pub static TY_WHAT: Ty = Ty {
     name: "What",
+    wanted: "What",
     shape: Shape::Sum(
         &[("Put", &[("value", &TY_VALUE)]), ("Cluster", &[("of", &TY_MEMBERS)])],
     ),
@@ -678,6 +707,7 @@ pub static TY_WHAT: Ty = Ty {
 /// `Value`.
 pub static TY_VALUE: Ty = Ty {
     name: "Value",
+    wanted: "0..=9",
     shape: Shape::Int,
     range: Some((0, 9)),
     admits: |d| rt::data::admits::<Int>(d, |v| crate::conform::value(v).unwrap_or(false)),
@@ -686,6 +716,7 @@ pub static TY_VALUE: Ty = Ty {
 /// `Members`.
 pub static TY_MEMBERS: Ty = Ty {
     name: "Members",
+    wanted: "Set[1..=5] where self.size > 0",
     shape: Shape::Set(&TY_SERVER_NO),
     range: None,
     admits: |d| rt::data::admits::<
@@ -696,6 +727,7 @@ pub static TY_MEMBERS: Ty = Ty {
 /// `Role`.
 pub static TY_ROLE: Ty = Ty {
     name: "Role",
+    wanted: "Role",
     shape: Shape::Sum(
         &[
             ("Follower", &[]),
@@ -713,6 +745,7 @@ pub static TY_ROLE: Ty = Ty {
 /// `Set[ServerNo]`.
 pub static TY_SET_SERVER_NO: Ty = Ty {
     name: "Set[ServerNo]",
+    wanted: "Set[1..=5]",
     shape: Shape::Set(&TY_SERVER_NO),
     range: None,
     admits: |d| rt::data::admits::<
@@ -723,6 +756,7 @@ pub static TY_SET_SERVER_NO: Ty = Ty {
 /// `Map[ServerNo, Index]`.
 pub static TY_MAP_SERVER_NO_INDEX: Ty = Ty {
     name: "Map[ServerNo, Index]",
+    wanted: "Map[1..=5, Int where self >= 0]",
     shape: Shape::Map(&TY_SERVER_NO, &TY_INDEX),
     range: None,
     admits: |d| rt::data::admits::<
@@ -733,6 +767,7 @@ pub static TY_MAP_SERVER_NO_INDEX: Ty = Ty {
 /// `Index`.
 pub static TY_INDEX: Ty = Ty {
     name: "Index",
+    wanted: "Int where self >= 0",
     shape: Shape::Int,
     range: None,
     admits: |d| rt::data::admits::<Int>(d, |v| crate::conform::index(v).unwrap_or(false)),
@@ -741,6 +776,7 @@ pub static TY_INDEX: Ty = Ty {
 /// `List[Message]`.
 pub static TY_LIST_MESSAGE: Ty = Ty {
     name: "List[Message]",
+    wanted: "List[Message]",
     shape: Shape::List(&TY_MESSAGE),
     range: None,
     admits: |d| rt::data::admits::<Vec<crate::raft::model::Message>>(d, |_| true),
@@ -749,6 +785,7 @@ pub static TY_LIST_MESSAGE: Ty = Ty {
 /// `Message`.
 pub static TY_MESSAGE: Ty = Ty {
     name: "Message",
+    wanted: "Message",
     shape: Shape::Record(
         &[
             ("from", &TY_SERVER_NO),
@@ -764,6 +801,7 @@ pub static TY_MESSAGE: Ty = Ty {
 /// `Says`.
 pub static TY_SAYS: Ty = Ty {
     name: "Says",
+    wanted: "Says",
     shape: Shape::Sum(
         &[
             ("AskVote", &[("last", &TY_PLACE)]),
@@ -786,6 +824,7 @@ pub static TY_SAYS: Ty = Ty {
 /// `Place`.
 pub static TY_PLACE: Ty = Ty {
     name: "Place",
+    wanted: "Place",
     shape: Shape::Record(&[("term", &TY_TERM), ("index", &TY_INDEX)]),
     range: None,
     admits: |d| rt::data::admits::<crate::raft::model::Place>(d, |_| true),
@@ -794,6 +833,7 @@ pub static TY_PLACE: Ty = Ty {
 /// `Bool`.
 pub static TY_BOOL: Ty = Ty {
     name: "Bool",
+    wanted: "Bool",
     shape: Shape::Bool,
     range: None,
     admits: |d| rt::data::admits::<bool>(d, |_| true),
@@ -802,6 +842,7 @@ pub static TY_BOOL: Ty = Ty {
 /// `Option[Index]`.
 pub static TY_OPTION_INDEX: Ty = Ty {
     name: "Option[Index]",
+    wanted: "Option[Int where self >= 0]",
     shape: Shape::Option(&TY_INDEX),
     range: None,
     admits: |d| rt::data::admits::<
@@ -812,6 +853,7 @@ pub static TY_OPTION_INDEX: Ty = Ty {
 /// `()`.
 pub static TY_UNIT: Ty = Ty {
     name: "()",
+    wanted: "()",
     shape: Shape::Unit,
     range: None,
     admits: |d| rt::data::admits::<()>(d, |_| true),
@@ -820,6 +862,7 @@ pub static TY_UNIT: Ty = Ty {
 /// `Text`.
 pub static TY_TEXT: Ty = Ty {
     name: "Text",
+    wanted: "Text",
     shape: Shape::Text,
     range: None,
     admits: |d| rt::data::admits::<String>(d, |_| true),

@@ -8,6 +8,11 @@ module Spec
     # One thing that happened in a trace, and the world after it.
     Happened = Data.define(:event, :reply, :at, :world)
 
+    # What happens next in a trace: a :call, whose Event is `of`; number `of` of what is :ready, of the deliveries that can
+    # come :again or of what is :due next; :advance, so many nanoseconds pass; or a :crash. The numbers that say which of
+    # several things comes first meanwhile begin at `order`.
+    Choice = Data.define(:kind, :of, :order)
+
     # What comes after the last step of a trace when nobody calls any more and nothing goes wrong: the world after each
     # thing that happens, the time before which `worlds` has them all, and whether nothing would change any more.
     Tail = Data.define(:worlds, :until, :rest)
@@ -18,6 +23,8 @@ module Spec
     # several sets of the law's other parameters. The engine draws the same from the same seed.
     class LawRun
       WORLD_TRIES = 200
+      # How often there are as many traces again, as long as a rule was called in vain.
+      ROUNDS = 4
       # With how many sets of its other parameters a law is asked.
       SETS = 8
 
@@ -64,15 +71,30 @@ module Spec
         @mentions = mentions
         @given = given
         @digest = Digest.new
+        # What came of the calls in the traces that count: the name of the rule, and whether one was accepted.
+        @calls = ::Set.new
       end
 
       def outcome
         @begin = given_machine if @given.any?
-        broken = Testing.heaviest(count) { |index| Testing.stopped { judge(index) } }
-        broken ? Outcome.of(broken) : Outcome.pass(@digest)
+        broken = heaviest(0, count)
+        # Where every call of a rule was refused, the law was not asked what it is for. The digest is without what comes now.
+        seen = @digest
+        @digest = Digest.new
+        ROUNDS.times do |round|
+          break if broken || !in_vain?
+
+          broken = heaviest(count + (round * @config.traces), @config.traces)
+        end
+        broken ? Outcome.of(broken) : Outcome.pass(seen)
       end
 
       private
+
+      # What speaks for so many traces from the one with this number on, or nil when the law holds of each.
+      def heaviest(from, traces) = Testing.heaviest(traces) { |index| Testing.stopped { judge(from + index) } }
+
+      def in_vain? = @law.traced.any? { |rule| @calls.include?([rule, false]) && !@calls.include?([rule, true]) }
 
       # How many traces the law is asked of.
       def count = @config.traces
@@ -97,6 +119,8 @@ module Spec
         open, broke = broke.partition { |error| error.is_a?(Open) }
         worst = Testing.heaviest(broke.size) { |set| broke[set] }
         raise worst if worst
+
+        runs.walks.flat_map(&:steps).each { |step| @calls << [step.event.rule.name, step.reply.is_a?(Ok)] }
         # Of a trace that stopped nothing more is known.
         stopped = runs.walks.filter_map(&:stopped).first
         raise stopped if stopped
@@ -158,10 +182,11 @@ module Spec
         nil
       end
 
-      # Every state drawn, or some of them as they are in the initial world. Nobody owns anything where no call has led.
+      # Every state drawn, or some of them as they are in the initial world. Nobody owns anything where no
+      # call has led, and a device is as it begins.
       def draw_world(generator, initial, whole:)
         states = @program.states.zip(initial.deconstruct).map do |state, at_first|
-          state.hidden? || state.ledger? || (!whole && generator.keeps?) ? at_first : generator.draw(state.type, state.labels)
+          !state.declared? || (!whole && generator.keeps?) ? at_first : generator.draw(state.type, state.labels)
         end
         @program.world_class.new(*states)
       end
@@ -219,20 +244,48 @@ module Spec
 
       def walk_from(start)
         machine = begun(start)
-        first = machine.seen
-        begins = machine.now
-        rows = []
-        stopped = nil
-        Spec.on(machine) do
+        followed(machine) do |rows|
           choices.times do
-            rules = callable(machine, @law.traced)
-            break if stopped || rules.empty?
+            choice = next_choice(machine)
+            break if choice.nil?
 
-            stopped = Testing.stopped { rows.concat([made(machine, random_event(machine, rules))].compact) }
+            does(machine, choice, rows, @rng)
           end
         end
-        # Nothing happens here but calls.
-        walked(first, begins, rows, stopped:, tail: @law.ahead ? Tail.new(worlds: [], until: 0, rest: true) : nil)
+      end
+
+      # The trace of what the block makes happen, and what comes after it where the law asks for that.
+      def followed(machine)
+        first = machine.seen
+        begins = machine.now
+        rows = rows_of(machine)
+        Spec.on(machine) do
+          stopped = Testing.stopped { yield rows }
+          tail = nil
+          stopped ||= Testing.stopped { tail = tail_of(machine, rows.size) } if @law.ahead
+          walked(first, begins, rows, stopped:, tail:)
+        end
+      end
+
+      # Where what happens on the machine is written down.
+      def rows_of(_machine) = []
+
+      # Nothing happens here but calls.
+      def tail_of(_machine, _steps) = Tail.new(worlds: [], until: 0, rest: true)
+
+      # What a trace does next, nil when nothing can happen.
+      def next_choice(machine)
+        rules = callable(machine, @law.traced)
+        choice(:call, random_event(machine, rules)) if rules.any?
+      end
+
+      def choice(kind, of = nil) = Choice.new(kind:, of:, order: @rng.state)
+
+      # Makes it happen; `rng` says what comes first. False when it is not possible here.
+      def does(machine, choice, rows, _rng)
+        row = made(machine, choice.of)
+        rows << row if row
+        !row.nil?
       end
 
       # The trace of what happened since `begins`, when the world was `first`.

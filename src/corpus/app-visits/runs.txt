@@ -417,3 +417,27 @@ $ ["list"]
 $ ["list"]
 > open since 2026-12-23, closed on Set(date"2026-12-24", date"2026-12-25"), home is Some(url"x://h")
 > 1: 2026-12-26, day 6 of the week, x://h for 0s
+
+# case: the log has an argument as the file has it, and begins with the store that was there
+$ ["add","2026-12-23","https://a.example/"]
+> 1: 2026-12-23 a.example 1h
+= {"version":1,"opened":"2026-01-01","home":null,"visits":[{"no":1,"day":"2026-12-23","at":"https://a.example/","lasts":"3600000000000"}],"closed":[],"seen":[["https://a.example/","2026-12-23"]]}
+& VISITS_LOG=calls.log
+$ ["close","--on","2026-12-25","--on","2026-12-24"]
++ {"world":{"version":1,"opened":"2026-01-01","home":null,"visits":[{"no":1,"day":"2026-12-23","at":"https://a.example/","lasts":"3600000000000"}],"closed":[],"seen":[["https://a.example/","2026-12-23"]]}}
++ {"rule":"visits.close","args":{"on":["2026-12-24","2026-12-25"]},"ok":null,"from":"54bd6052c51704cb"}
+$ ["add","2026-12-24","https://b.example/","--lasts","-90min"]
+! error: Closed
+? 1
++ {"rule":"visits.add","args":{"day":"2026-12-24","at":"https://b.example/","lasts":"-5400000000000"},"fails":"Closed","from":"4f5c2830079703ce"}
+$ ["home","--to","https://b.example/"]
++ {"rule":"visits.go_home","args":{"to":"https://b.example/"},"ok":null,"from":"4f5c2830079703ce"}
+$ ["home"]
++ {"rule":"visits.go_home","args":{},"ok":null,"from":"9f2a5fddfdfbc9f5"}
+= {"version":1,"opened":"2026-01-01","home":null,"visits":[{"no":1,"day":"2026-12-23","at":"https://a.example/","lasts":"3600000000000"}],"closed":["2026-12-24","2026-12-25"],"seen":[["https://a.example/","2026-12-23"]]}
+$ ["count"]
+> 0
++ {"rule":"visits.count","args":{},"ok":null,"from":"4f5c2830079703ce"}
+$ ["open","true","--on","0001-01-01"]
+~ E-CLAIM
+? 1

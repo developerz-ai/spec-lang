@@ -62,6 +62,23 @@ export class Git {
     return out.trim();
   }
 
+  /** Makes the folder a worktree with the files of a commit, on no branch: git lets nobody else have one that is checked out. */
+  worktree(folder: string, commit: string): void {
+    // Forced: a worktree whose folder somebody deleted is still on git's list.
+    this.run(["worktree", "add", "--quiet", "--force", "--detach", folder, commit]);
+  }
+
+  /** Puts a worktree on a commit and leaves its files alone: what `git status` says there is what its agent has changed. */
+  stand(folder: string, commit: string): void {
+    for (let left = 20; ; left--) {
+      const r = Bun.spawnSync(["git", "reset", "--quiet", "--mixed", commit], { cwd: folder, env: withoutGit() });
+      if (r.exitCode === 0) return;
+      const err = r.stderr.toString().trim();
+      if (left === 0 || !err.includes("index.lock")) throw new Error(`git reset in ${folder}: ${err}`);
+      Bun.sleepSync(100); // its agent asks git something at this moment
+    }
+  }
+
   commit(tree: string, parent: string, message: string): string {
     return this.run(["commit-tree", tree, "-p", parent], { input: message });
   }
@@ -79,6 +96,13 @@ export class Git {
   /** What a folder holds that git does not ignore, as a tree. */
   read(folder: string, index: string): string {
     this.run(["add", "-A", "."], { cwd: folder, index });
+    return this.run(["write-tree"], { cwd: folder, index });
+  }
+
+  /** `tree` with these files as the folder holds them; one that is not there any more is not in it either. */
+  mended(tree: string, folder: string, index: string, files: string[]): string {
+    this.run(["read-tree", tree], { cwd: folder, index });
+    this.run(["update-index", "--add", "--remove", "-z", "--stdin"], { cwd: folder, index, input: files.map((f) => `${f}\0`).join("") });
     return this.run(["write-tree"], { cwd: folder, index });
   }
 

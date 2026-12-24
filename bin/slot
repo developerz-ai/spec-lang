@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs a build or a test when a place on this machine is free, so that many agents do not all build at once: bin/slot <command>...
-# First come, first served over all copies. A machine has a place for every four cores, and each command gets two jobs.
+# First come, first served over all worktrees. A machine has a place for every four cores, and each command gets two jobs.
 # `cargo check`, `cargo clippy` and `cargo fmt` have as many places of their own, for ten minutes at most, so that a quick
 # answer does not wait behind a long build; `--long` before one of them puts it with the others. One build or test a call:
 # a script of many steps keeps everybody waiting. What needs no edit in between, a whole leg, ends sooner with bin/try.
@@ -16,11 +16,15 @@ case "${1:-} ${2:-}" in
 esac
 [ $# -gt 0 ] || { echo "usage: bin/slot [--long] <command>..." >&2; exit 2; }
 
-export CARGO_BUILD_JOBS=2 NEXTEST_TEST_THREADS=2
+export CARGO_BUILD_JOBS=2 NEXTEST_TEST_THREADS=2 CMAKE_BUILD_PARALLEL_LEVEL=2
+# What is started here is ended before the session that started it when memory runs out: scripts/lib/memory.ts.
+{ echo 500 > "/proc/$$/oom_score_adj"; } 2> /dev/null
+# The check of a landing gets the cores before it: scripts/lib/share.ts. Not at a terminal, whose session holds more than this.
+[ -t 2 ] || { echo 10 > "/proc/$$/autogroup"; } 2> /dev/null
 [ -n "${SLOT_HELD:-}" ] && exec "$@"
 export SLOT_HELD=1
 
-# Not in a copy: all of them share the machine.
+# Not in a worktree: all of them share the machine.
 here="${SLOT_DIR:-${XDG_RUNTIME_DIR:-/tmp}/spec-lang-slots-$(id -u)}"
 mkdir -p "$here" || exit 1
 places=${SLOT_PLACES:-$(($(getconf _NPROCESSORS_ONLN) / 4))}

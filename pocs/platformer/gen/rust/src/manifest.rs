@@ -5,7 +5,8 @@ use crate::machine::Machine;
 use crate::machine::World;
 use crate::rt::data::{AsData, Data, Shape, Ty};
 use crate::rt::app::{
-    App, AppParam, Decl, Extern, Func, Note, NoteArg, NoteValue, Param, Read, Rule, State,
+    App, AppParam, Decl, Extern, Func, Hidden, Note, NoteArg, NoteValue, Param, Read,
+    Rule, State,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -122,9 +123,9 @@ impl AsData for crate::hop::geom::Vec3 {
     fn to_data(&self) -> Data {
         Data::Record(
             vec![
-                ("x", self.x.to_data()),
-                ("y", self.y.to_data()),
-                ("z", self.z.to_data()),
+                ("x", Int::from(self.x).to_data()),
+                ("y", Int::from(self.y).to_data()),
+                ("z", Int::from(self.z).to_data()),
             ],
         )
     }
@@ -133,12 +134,15 @@ impl AsData for crate::hop::geom::Vec3 {
             return None;
         }
         Some(crate::hop::geom::Vec3 {
-            x: AsData::from_data(d.field("x")?)
-                .filter(|v: &Int| crate::conform::sub(v).unwrap_or(false))?,
-            y: AsData::from_data(d.field("y")?)
-                .filter(|v: &Int| crate::conform::sub(v).unwrap_or(false))?,
-            z: AsData::from_data(d.field("z")?)
-                .filter(|v: &Int| crate::conform::sub(v).unwrap_or(false))?,
+            x: AsData::from_data(d.field_at(0, "x")?)
+                .filter(|v: &Int| crate::conform::sub(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            y: AsData::from_data(d.field_at(1, "y")?)
+                .filter(|v: &Int| crate::conform::sub(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            z: AsData::from_data(d.field_at(2, "z")?)
+                .filter(|v: &Int| crate::conform::sub(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
         })
     }
 }
@@ -152,8 +156,8 @@ impl AsData for crate::hop::geom::Box_ {
             return None;
         }
         Some(crate::hop::geom::Box_ {
-            lo: AsData::from_data(d.field("lo")?)?,
-            hi: AsData::from_data(d.field("hi")?)?,
+            lo: AsData::from_data(d.field_at(0, "lo")?)?,
+            hi: AsData::from_data(d.field_at(1, "hi")?)?,
         })
     }
 }
@@ -175,11 +179,11 @@ impl AsData for crate::hop::model::Pad {
             return None;
         }
         Some(crate::hop::model::Pad {
-            left: AsData::from_data(d.field("left")?)?,
-            right: AsData::from_data(d.field("right")?)?,
-            forward: AsData::from_data(d.field("forward")?)?,
-            back: AsData::from_data(d.field("back")?)?,
-            jump: AsData::from_data(d.field("jump")?)?,
+            left: AsData::from_data(d.field_at(0, "left")?)?,
+            right: AsData::from_data(d.field_at(1, "right")?)?,
+            forward: AsData::from_data(d.field_at(2, "forward")?)?,
+            back: AsData::from_data(d.field_at(3, "back")?)?,
+            jump: AsData::from_data(d.field_at(4, "jump")?)?,
         })
     }
 }
@@ -188,9 +192,9 @@ impl AsData for crate::hop::model::Rgb {
     fn to_data(&self) -> Data {
         Data::Record(
             vec![
-                ("r", self.r.to_data()),
-                ("g", self.g.to_data()),
-                ("b", self.b.to_data()),
+                ("r", Int::from(self.r).to_data()),
+                ("g", Int::from(self.g).to_data()),
+                ("b", Int::from(self.b).to_data()),
             ],
         )
     }
@@ -199,12 +203,15 @@ impl AsData for crate::hop::model::Rgb {
             return None;
         }
         Some(crate::hop::model::Rgb {
-            r: AsData::from_data(d.field("r")?)
-                .filter(|v: &Int| crate::conform::range_0_255(v).unwrap_or(false))?,
-            g: AsData::from_data(d.field("g")?)
-                .filter(|v: &Int| crate::conform::range_0_255(v).unwrap_or(false))?,
-            b: AsData::from_data(d.field("b")?)
-                .filter(|v: &Int| crate::conform::range_0_255(v).unwrap_or(false))?,
+            r: AsData::from_data(d.field_at(0, "r")?)
+                .filter(|v: &Int| crate::conform::range_0_255(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            g: AsData::from_data(d.field_at(1, "g")?)
+                .filter(|v: &Int| crate::conform::range_0_255(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            b: AsData::from_data(d.field_at(2, "b")?)
+                .filter(|v: &Int| crate::conform::range_0_255(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
         })
     }
 }
@@ -220,8 +227,8 @@ impl AsData for crate::hop::model::Solid {
             return None;
         }
         Some(crate::hop::model::Solid {
-            r#box: AsData::from_data(d.field("box")?)?,
-            color: AsData::from_data(d.field("color")?)?,
+            r#box: AsData::from_data(d.field_at(0, "box")?)?,
+            color: AsData::from_data(d.field_at(1, "color")?)?,
         })
     }
 }
@@ -233,7 +240,7 @@ impl AsData for crate::hop::model::Mover {
                 ("no", self.no.to_data()),
                 ("home", self.home.to_data()),
                 ("step", self.step.to_data()),
-                ("span", self.span.to_data()),
+                ("span", Int::from(self.span).to_data()),
                 ("color", self.color.to_data()),
             ],
         )
@@ -243,12 +250,13 @@ impl AsData for crate::hop::model::Mover {
             return None;
         }
         Some(crate::hop::model::Mover {
-            no: AsData::from_data(d.field("no")?)?,
-            home: AsData::from_data(d.field("home")?)?,
-            step: AsData::from_data(d.field("step")?)?,
-            span: AsData::from_data(d.field("span")?)
-                .filter(|v: &Int| crate::conform::range_1_1024(v).unwrap_or(false))?,
-            color: AsData::from_data(d.field("color")?)?,
+            no: AsData::from_data(d.field_at(0, "no")?)?,
+            home: AsData::from_data(d.field_at(1, "home")?)?,
+            step: AsData::from_data(d.field_at(2, "step")?)?,
+            span: AsData::from_data(d.field_at(3, "span")?)
+                .filter(|v: &Int| crate::conform::range_1_1024(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            color: AsData::from_data(d.field_at(4, "color")?)?,
         })
     }
 }
@@ -262,8 +270,8 @@ impl AsData for crate::hop::model::Gem {
             return None;
         }
         Some(crate::hop::model::Gem {
-            no: AsData::from_data(d.field("no")?)?,
-            at: AsData::from_data(d.field("at")?)?,
+            no: AsData::from_data(d.field_at(0, "no")?)?,
+            at: AsData::from_data(d.field_at(1, "at")?)?,
         })
     }
 }
@@ -274,10 +282,10 @@ impl AsData for crate::hop::model::Crawler {
             vec![
                 ("no", self.no.to_data()),
                 ("at", self.at.to_data()),
-                ("lo", self.lo.to_data()),
-                ("hi", self.hi.to_data()),
-                ("dir", self.dir.to_data()),
-                ("speed", self.speed.to_data()),
+                ("lo", Int::from(self.lo).to_data()),
+                ("hi", Int::from(self.hi).to_data()),
+                ("dir", Int::from(self.dir).to_data()),
+                ("speed", Int::from(self.speed).to_data()),
             ],
         )
     }
@@ -286,16 +294,20 @@ impl AsData for crate::hop::model::Crawler {
             return None;
         }
         Some(crate::hop::model::Crawler {
-            no: AsData::from_data(d.field("no")?)?,
-            at: AsData::from_data(d.field("at")?)?,
-            lo: AsData::from_data(d.field("lo")?)
-                .filter(|v: &Int| crate::conform::sub(v).unwrap_or(false))?,
-            hi: AsData::from_data(d.field("hi")?)
-                .filter(|v: &Int| crate::conform::sub(v).unwrap_or(false))?,
-            dir: AsData::from_data(d.field("dir")?)
-                .filter(|v: &Int| crate::conform::range_minus1_1(v).unwrap_or(false))?,
-            speed: AsData::from_data(d.field("speed")?)
-                .filter(|v: &Int| crate::conform::range_1_8(v).unwrap_or(false))?,
+            no: AsData::from_data(d.field_at(0, "no")?)?,
+            at: AsData::from_data(d.field_at(1, "at")?)?,
+            lo: AsData::from_data(d.field_at(2, "lo")?)
+                .filter(|v: &Int| crate::conform::sub(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            hi: AsData::from_data(d.field_at(3, "hi")?)
+                .filter(|v: &Int| crate::conform::sub(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            dir: AsData::from_data(d.field_at(4, "dir")?)
+                .filter(|v: &Int| crate::conform::range_minus1_1(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            speed: AsData::from_data(d.field_at(5, "speed")?)
+                .filter(|v: &Int| crate::conform::range_1_8(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
         })
     }
 }
@@ -319,13 +331,13 @@ impl AsData for crate::hop::model::Level {
             return None;
         }
         Some(crate::hop::model::Level {
-            name: AsData::from_data(d.field("name")?)?,
-            start: AsData::from_data(d.field("start")?)?,
-            solids: AsData::from_data(d.field("solids")?)?,
-            movers: AsData::from_data(d.field("movers")?)?,
-            gems: AsData::from_data(d.field("gems")?)?,
-            crawlers: AsData::from_data(d.field("crawlers")?)?,
-            goal: AsData::from_data(d.field("goal")?)?,
+            name: AsData::from_data(d.field_at(0, "name")?)?,
+            start: AsData::from_data(d.field_at(1, "start")?)?,
+            solids: AsData::from_data(d.field_at(2, "solids")?)?,
+            movers: AsData::from_data(d.field_at(3, "movers")?)?,
+            gems: AsData::from_data(d.field_at(4, "gems")?)?,
+            crawlers: AsData::from_data(d.field_at(5, "crawlers")?)?,
+            goal: AsData::from_data(d.field_at(6, "goal")?)?,
         })
     }
 }
@@ -356,10 +368,10 @@ impl AsData for crate::hop::model::Player {
                 ("at", self.at.to_data()),
                 ("vel", self.vel.to_data()),
                 ("grounded", self.grounded.to_data()),
-                ("coyote", self.coyote.to_data()),
+                ("coyote", Int::from(self.coyote).to_data()),
                 ("jump_held", self.jump_held.to_data()),
                 ("riding", self.riding.to_data()),
-                ("yaw", self.yaw.to_data()),
+                ("yaw", Int::from(self.yaw).to_data()),
             ],
         )
     }
@@ -368,15 +380,17 @@ impl AsData for crate::hop::model::Player {
             return None;
         }
         Some(crate::hop::model::Player {
-            at: AsData::from_data(d.field("at")?)?,
-            vel: AsData::from_data(d.field("vel")?)?,
-            grounded: AsData::from_data(d.field("grounded")?)?,
-            coyote: AsData::from_data(d.field("coyote")?)
-                .filter(|v: &Int| crate::conform::range_0_6(v).unwrap_or(false))?,
-            jump_held: AsData::from_data(d.field("jump_held")?)?,
-            riding: AsData::from_data(d.field("riding")?)?,
-            yaw: AsData::from_data(d.field("yaw")?)
-                .filter(|v: &Int| crate::conform::range_0_359(v).unwrap_or(false))?,
+            at: AsData::from_data(d.field_at(0, "at")?)?,
+            vel: AsData::from_data(d.field_at(1, "vel")?)?,
+            grounded: AsData::from_data(d.field_at(2, "grounded")?)?,
+            coyote: AsData::from_data(d.field_at(3, "coyote")?)
+                .filter(|v: &Int| crate::conform::range_0_6(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
+            jump_held: AsData::from_data(d.field_at(4, "jump_held")?)?,
+            riding: AsData::from_data(d.field_at(5, "riding")?)?,
+            yaw: AsData::from_data(d.field_at(6, "yaw")?)
+                .filter(|v: &Int| crate::conform::range_0_359(v).unwrap_or(false))
+                .and_then(|v| i64::try_from(v).ok())?,
         })
     }
 }
@@ -499,6 +513,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "clear_background",
             qualified: "hop.screen.clear_background",
+            why: None,
             params: &[
                 Param {
                     name: "color",
@@ -515,6 +530,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "begin_mode_3d",
             qualified: "hop.screen.begin_mode_3d",
+            why: Some("a perspective camera, y up, 45 degrees of vertical view"),
             params: &[
                 Param {
                     name: "eye",
@@ -536,6 +552,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "end_mode_3d",
             qualified: "hop.screen.end_mode_3d",
+            why: None,
             params: &[],
             result: &TY_UNIT,
             triggers: &[],
@@ -546,6 +563,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "begin_lit",
             qualified: "hop.screen.begin_lit",
+            why: Some(
+                "the lit shader for the whole 3D pass; its one uniform is the tick count",
+            ),
             params: &[
                 Param {
                     name: "time",
@@ -562,6 +582,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "end_lit",
             qualified: "hop.screen.end_lit",
+            why: None,
             params: &[],
             result: &TY_UNIT,
             triggers: &[],
@@ -572,6 +593,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "draw_cube",
             qualified: "hop.screen.draw_cube",
+            why: None,
             params: &[
                 Param {
                     name: "box",
@@ -593,6 +615,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "draw_cube_wires",
             qualified: "hop.screen.draw_cube_wires",
+            why: None,
             params: &[
                 Param {
                     name: "box",
@@ -614,6 +637,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "draw_model",
             qualified: "hop.screen.draw_model",
+            why: None,
             params: &[
                 Param {
                     name: "asset",
@@ -640,6 +664,7 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "draw_text",
             qualified: "hop.screen.draw_text",
+            why: None,
             params: &[
                 Param {
                     name: "text",
@@ -676,6 +701,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "present",
             qualified: "hop.screen.present",
+            why: Some(
+                "the frame as data goes to raylib in its own order: background, 3D pass under the lit shader, then the HUD",
+            ),
             params: &[],
             result: &TY_UNIT,
             triggers: &[],
@@ -695,6 +723,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "start",
             qualified: "hop.world.start",
+            why: Some(
+                "every level starts the same way: three lives, nothing taken, every crawler home",
+            ),
             params: &[
                 Param {
                     name: "level",
@@ -720,6 +751,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "lose",
             qualified: "hop.world.lose",
+            why: Some(
+                "a hit or a fall costs a life and sends the hero back to the start; the last one ends the game",
+            ),
             params: &[
                 Param {
                     name: "why",
@@ -736,6 +770,9 @@ pub static APP: App<Machine> = App {
         Rule {
             name: "step",
             qualified: "hop.world.step",
+            why: Some(
+                "one tick of play: carry, steer, jump, fall, then everything the hero touches",
+            ),
             params: &[
                 Param {
                     name: "pad",
@@ -777,6 +814,7 @@ pub static APP: App<Machine> = App {
             why: Some("arrows or WASD to run, space to jump"),
             params: &[],
             result: &TY_PAD,
+            triggers: &[],
             call: fn_read_pad_0,
         },
         Func {
@@ -785,6 +823,7 @@ pub static APP: App<Machine> = App {
             why: None,
             params: &[],
             result: &TY_LIST_TEXT,
+            triggers: &[],
             call: fn_dump_1,
         },
         Func {
@@ -793,6 +832,7 @@ pub static APP: App<Machine> = App {
             why: Some("one line that sums up a run, printed after the last tick"),
             params: &[],
             result: &TY_TEXT,
+            triggers: &[],
             call: fn_summary_2,
         },
         Func {
@@ -807,6 +847,7 @@ pub static APP: App<Machine> = App {
                 },
             ],
             result: &TY_TEXT,
+            triggers: &[],
             call: fn_vec_text_3,
         },
         Func {
@@ -821,6 +862,7 @@ pub static APP: App<Machine> = App {
                 },
             ],
             result: &TY_BOX,
+            triggers: &[],
             call: fn_body_4,
         },
         Func {
@@ -835,6 +877,7 @@ pub static APP: App<Machine> = App {
                 },
             ],
             result: &TY_TEXT,
+            triggers: &[],
             call: fn_asset_name_5,
         },
         Func {
@@ -849,6 +892,7 @@ pub static APP: App<Machine> = App {
                 },
             ],
             result: &TY_TEXT,
+            triggers: &[],
             call: fn_rgb_text_6,
         },
         Func {
@@ -863,6 +907,7 @@ pub static APP: App<Machine> = App {
                 },
             ],
             result: &TY_INT,
+            triggers: &[],
             call: fn_far_7,
         },
     ],
@@ -1064,6 +1109,7 @@ pub static APP: App<Machine> = App {
             ty: &TY_MODE,
         },
     ],
+    hidden: Hidden { world: false, calls: &[] },
     reads: &[
         Read {
             library: "cli",
@@ -1072,6 +1118,7 @@ pub static APP: App<Machine> = App {
             read: |m| Ok(crate::machine::out_text(m)?.to_data()),
         },
     ],
+    answers: None,
     world_data,
     data_world,
 };
@@ -1079,6 +1126,7 @@ pub static APP: App<Machine> = App {
 /// `Rgb`.
 pub static TY_RGB: Ty = Ty {
     name: "Rgb",
+    wanted: "Rgb",
     shape: Shape::Record(
         &[("r", &TY_RANGE_0_255), ("g", &TY_RANGE_0_255), ("b", &TY_RANGE_0_255)],
     ),
@@ -1089,6 +1137,7 @@ pub static TY_RGB: Ty = Ty {
 /// `0..=255`.
 pub static TY_RANGE_0_255: Ty = Ty {
     name: "0..=255",
+    wanted: "0..=255",
     shape: Shape::Int,
     range: Some((0, 255)),
     admits: |d| rt::data::admits::<
@@ -1099,6 +1148,7 @@ pub static TY_RANGE_0_255: Ty = Ty {
 /// `()`.
 pub static TY_UNIT: Ty = Ty {
     name: "()",
+    wanted: "()",
     shape: Shape::Unit,
     range: None,
     admits: |d| rt::data::admits::<()>(d, |_| true),
@@ -1107,6 +1157,7 @@ pub static TY_UNIT: Ty = Ty {
 /// `Vec3`.
 pub static TY_VEC3: Ty = Ty {
     name: "Vec3",
+    wanted: "Vec3",
     shape: Shape::Record(&[("x", &TY_SUB), ("y", &TY_SUB), ("z", &TY_SUB)]),
     range: None,
     admits: |d| rt::data::admits::<crate::hop::geom::Vec3>(d, |_| true),
@@ -1115,6 +1166,7 @@ pub static TY_VEC3: Ty = Ty {
 /// `Sub`.
 pub static TY_SUB: Ty = Ty {
     name: "Sub",
+    wanted: "-1048576..=1048576",
     shape: Shape::Int,
     range: Some((-1048576, 1048576)),
     admits: |d| rt::data::admits::<Int>(d, |v| crate::conform::sub(v).unwrap_or(false)),
@@ -1123,6 +1175,7 @@ pub static TY_SUB: Ty = Ty {
 /// `Int`.
 pub static TY_INT: Ty = Ty {
     name: "Int",
+    wanted: "Int",
     shape: Shape::Int,
     range: None,
     admits: |d| rt::data::admits::<Int>(d, |_| true),
@@ -1131,6 +1184,7 @@ pub static TY_INT: Ty = Ty {
 /// `Box`.
 pub static TY_BOX: Ty = Ty {
     name: "Box",
+    wanted: "Box",
     shape: Shape::Record(&[("lo", &TY_VEC3), ("hi", &TY_VEC3)]),
     range: None,
     admits: |d| rt::data::admits::<crate::hop::geom::Box_>(d, |_| true),
@@ -1139,6 +1193,7 @@ pub static TY_BOX: Ty = Ty {
 /// `Asset`.
 pub static TY_ASSET: Ty = Ty {
     name: "Asset",
+    wanted: "PipMesh | CrawlerMesh | GemMesh | FlagMesh",
     shape: Shape::Sum(
         &[("PipMesh", &[]), ("CrawlerMesh", &[]), ("GemMesh", &[]), ("FlagMesh", &[])],
     ),
@@ -1149,6 +1204,7 @@ pub static TY_ASSET: Ty = Ty {
 /// `0..=359`.
 pub static TY_RANGE_0_359: Ty = Ty {
     name: "0..=359",
+    wanted: "0..=359",
     shape: Shape::Int,
     range: Some((0, 359)),
     admits: |d| rt::data::admits::<
@@ -1159,6 +1215,7 @@ pub static TY_RANGE_0_359: Ty = Ty {
 /// `Text`.
 pub static TY_TEXT: Ty = Ty {
     name: "Text",
+    wanted: "Text",
     shape: Shape::Text,
     range: None,
     admits: |d| rt::data::admits::<String>(d, |_| true),
@@ -1167,6 +1224,7 @@ pub static TY_TEXT: Ty = Ty {
 /// `LevelNo`.
 pub static TY_LEVEL_NO: Ty = Ty {
     name: "LevelNo",
+    wanted: "1..=2",
     shape: Shape::Int,
     range: Some((1, 2)),
     admits: |d| rt::data::admits::<
@@ -1177,6 +1235,7 @@ pub static TY_LEVEL_NO: Ty = Ty {
 /// `Pad`.
 pub static TY_PAD: Ty = Ty {
     name: "Pad",
+    wanted: "Pad",
     shape: Shape::Record(
         &[
             ("left", &TY_BOOL),
@@ -1193,6 +1252,7 @@ pub static TY_PAD: Ty = Ty {
 /// `Bool`.
 pub static TY_BOOL: Ty = Ty {
     name: "Bool",
+    wanted: "Bool",
     shape: Shape::Bool,
     range: None,
     admits: |d| rt::data::admits::<bool>(d, |_| true),
@@ -1201,6 +1261,7 @@ pub static TY_BOOL: Ty = Ty {
 /// `List[Text]`.
 pub static TY_LIST_TEXT: Ty = Ty {
     name: "List[Text]",
+    wanted: "List[Text]",
     shape: Shape::List(&TY_TEXT),
     range: None,
     admits: |d| rt::data::admits::<Vec<String>>(d, |_| true),
@@ -1209,6 +1270,7 @@ pub static TY_LIST_TEXT: Ty = Ty {
 /// `Level`.
 pub static TY_LEVEL: Ty = Ty {
     name: "Level",
+    wanted: "Level",
     shape: Shape::Record(
         &[
             ("name", &TY_TEXT),
@@ -1227,6 +1289,7 @@ pub static TY_LEVEL: Ty = Ty {
 /// `List[Solid]`.
 pub static TY_LIST_SOLID: Ty = Ty {
     name: "List[Solid]",
+    wanted: "List[Solid]",
     shape: Shape::List(&TY_SOLID),
     range: None,
     admits: |d| rt::data::admits::<Vec<crate::hop::model::Solid>>(d, |_| true),
@@ -1235,6 +1298,7 @@ pub static TY_LIST_SOLID: Ty = Ty {
 /// `Solid`.
 pub static TY_SOLID: Ty = Ty {
     name: "Solid",
+    wanted: "Solid",
     shape: Shape::Record(&[("box", &TY_BOX), ("color", &TY_RGB)]),
     range: None,
     admits: |d| rt::data::admits::<crate::hop::model::Solid>(d, |_| true),
@@ -1243,6 +1307,7 @@ pub static TY_SOLID: Ty = Ty {
 /// `List[Mover]`.
 pub static TY_LIST_MOVER: Ty = Ty {
     name: "List[Mover]",
+    wanted: "List[Mover]",
     shape: Shape::List(&TY_MOVER),
     range: None,
     admits: |d| rt::data::admits::<Vec<crate::hop::model::Mover>>(d, |_| true),
@@ -1251,6 +1316,7 @@ pub static TY_LIST_MOVER: Ty = Ty {
 /// `Mover`.
 pub static TY_MOVER: Ty = Ty {
     name: "Mover",
+    wanted: "Mover",
     shape: Shape::Record(
         &[
             ("no", &TY_INT),
@@ -1267,6 +1333,7 @@ pub static TY_MOVER: Ty = Ty {
 /// `1..=1024`.
 pub static TY_RANGE_1_1024: Ty = Ty {
     name: "1..=1024",
+    wanted: "1..=1024",
     shape: Shape::Int,
     range: Some((1, 1024)),
     admits: |d| rt::data::admits::<
@@ -1277,6 +1344,7 @@ pub static TY_RANGE_1_1024: Ty = Ty {
 /// `List[Gem]`.
 pub static TY_LIST_GEM: Ty = Ty {
     name: "List[Gem]",
+    wanted: "List[Gem]",
     shape: Shape::List(&TY_GEM),
     range: None,
     admits: |d| rt::data::admits::<Vec<crate::hop::model::Gem>>(d, |_| true),
@@ -1285,6 +1353,7 @@ pub static TY_LIST_GEM: Ty = Ty {
 /// `Gem`.
 pub static TY_GEM: Ty = Ty {
     name: "Gem",
+    wanted: "Gem",
     shape: Shape::Record(&[("no", &TY_INT), ("at", &TY_VEC3)]),
     range: None,
     admits: |d| rt::data::admits::<crate::hop::model::Gem>(d, |_| true),
@@ -1293,6 +1362,7 @@ pub static TY_GEM: Ty = Ty {
 /// `List[Crawler]`.
 pub static TY_LIST_CRAWLER: Ty = Ty {
     name: "List[Crawler]",
+    wanted: "List[Crawler]",
     shape: Shape::List(&TY_CRAWLER),
     range: None,
     admits: |d| rt::data::admits::<Vec<crate::hop::model::Crawler>>(d, |_| true),
@@ -1301,6 +1371,7 @@ pub static TY_LIST_CRAWLER: Ty = Ty {
 /// `Crawler`.
 pub static TY_CRAWLER: Ty = Ty {
     name: "Crawler",
+    wanted: "Crawler",
     shape: Shape::Record(
         &[
             ("no", &TY_INT),
@@ -1318,6 +1389,7 @@ pub static TY_CRAWLER: Ty = Ty {
 /// `-1..=1`.
 pub static TY_RANGE_MINUS1_1: Ty = Ty {
     name: "-1..=1",
+    wanted: "-1..=1",
     shape: Shape::Int,
     range: Some((-1, 1)),
     admits: |d| rt::data::admits::<
@@ -1328,6 +1400,7 @@ pub static TY_RANGE_MINUS1_1: Ty = Ty {
 /// `1..=8`.
 pub static TY_RANGE_1_8: Ty = Ty {
     name: "1..=8",
+    wanted: "1..=8",
     shape: Shape::Int,
     range: Some((1, 8)),
     admits: |d| rt::data::admits::<
@@ -1338,6 +1411,7 @@ pub static TY_RANGE_1_8: Ty = Ty {
 /// `Player`.
 pub static TY_PLAYER: Ty = Ty {
     name: "Player",
+    wanted: "Player",
     shape: Shape::Record(
         &[
             ("at", &TY_VEC3),
@@ -1356,6 +1430,7 @@ pub static TY_PLAYER: Ty = Ty {
 /// `0..=6`.
 pub static TY_RANGE_0_6: Ty = Ty {
     name: "0..=6",
+    wanted: "0..=6",
     shape: Shape::Int,
     range: Some((0, 6)),
     admits: |d| rt::data::admits::<
@@ -1366,6 +1441,7 @@ pub static TY_RANGE_0_6: Ty = Ty {
 /// `Option[Int]`.
 pub static TY_OPTION_INT: Ty = Ty {
     name: "Option[Int]",
+    wanted: "Option[Int]",
     shape: Shape::Option(&TY_INT),
     range: None,
     admits: |d| rt::data::admits::<Opt<Int>>(d, |_| true),
@@ -1374,6 +1450,7 @@ pub static TY_OPTION_INT: Ty = Ty {
 /// `Set[Int]`.
 pub static TY_SET_INT: Ty = Ty {
     name: "Set[Int]",
+    wanted: "Set[Int]",
     shape: Shape::Set(&TY_INT),
     range: None,
     admits: |d| rt::data::admits::<BTreeSet<Int>>(d, |_| true),
@@ -1382,6 +1459,7 @@ pub static TY_SET_INT: Ty = Ty {
 /// `Map[Int, Crawler]`.
 pub static TY_MAP_INT_CRAWLER: Ty = Ty {
     name: "Map[Int, Crawler]",
+    wanted: "Map[Int, Crawler]",
     shape: Shape::Map(&TY_INT, &TY_CRAWLER),
     range: None,
     admits: |d| rt::data::admits::<
@@ -1392,6 +1470,7 @@ pub static TY_MAP_INT_CRAWLER: Ty = Ty {
 /// `0..=3`.
 pub static TY_RANGE_0_3: Ty = Ty {
     name: "0..=3",
+    wanted: "0..=3",
     shape: Shape::Int,
     range: Some((0, 3)),
     admits: |d| rt::data::admits::<
@@ -1402,6 +1481,7 @@ pub static TY_RANGE_0_3: Ty = Ty {
 /// `Mode`.
 pub static TY_MODE: Ty = Ty {
     name: "Mode",
+    wanted: "Playing | Won | Lost",
     shape: Shape::Sum(&[("Playing", &[]), ("Won", &[]), ("Lost", &[])]),
     range: None,
     admits: |d| rt::data::admits::<crate::hop::model::Mode>(d, |_| true),

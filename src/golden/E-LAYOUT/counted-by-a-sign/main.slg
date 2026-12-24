@@ -1,0 +1,3 @@
+use storage.layout;
+
+layout Row(size: i8, body: Bytes[size]); //~ E-LAYOUT

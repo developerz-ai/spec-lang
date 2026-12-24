@@ -12,8 +12,13 @@ use spec_lang_testing::{
 use spec_lang_types::Checked;
 use spec_lang_wire::{Json, Object, sha256};
 use spec_lang_world::Stopwatch;
+use spec_lang_world::parallel::each;
 use spec_lang_world::stack::with_stack;
 use std::collections::BTreeMap;
+use std::ops::Range;
+
+/// To look up so many checks takes about as long as to begin a thread.
+const LOT: usize = 16;
 
 /// Whether a run may lean on earlier ones. Without a cache every check runs and nothing is kept.
 #[derive(Debug)]
@@ -135,9 +140,8 @@ pub fn run(program: &Checked, index: &Index, checks: &[Check], config: Config, s
 
 /// [`run`], and `hears` is told of each check, in the order in which they are worth knowing.
 ///
-/// What is red is told the moment it is known. First come the checks that a kept case broke, which may be mended or not.
-/// The others share the threads ([`Runner::many`]), those nearest to what was changed before the rest. What is green is
-/// told when all have ended, in the order they are given, and so has the report them.
+/// What is red is told the moment it is known, in the order of [`Runs::each`]. What is green is told when all have ended,
+/// in the order they are given, and so has the report them.
 ///
 /// Where `stops` says that nobody wants the answers any more, no other run is begun and [`Tested::stopped`] says so: the
 /// report has the checks that had ended.
@@ -153,35 +157,16 @@ pub fn run_heard(
     with_stack(|| {
         let clock = Stopwatch::start();
         let mut runs = Runs::new(program, index, config, store);
-        let mut results: Vec<Option<CheckResult>> = checks.iter().map(|c| runs.known(*c)).collect();
-        let mut open: Vec<usize> = (0..checks.len()).filter(|at| results[*at].is_none()).collect();
-        runs.cost.cached += u32::try_from(checks.len() - open.len()).unwrap_or(u32::MAX);
-        let near = Near::of(&program.prog, index, runs.kept.cache.filter(|_| runs.kept.tries_again));
-        open.sort_by_cached_key(|at| near.steps(&runs.kept.keys, checks[*at]));
-        let mut tell = |at: usize, result: CheckResult| {
+        let mut results: Vec<Option<CheckResult>> = checks.iter().map(|_| None).collect();
+        runs.each(checks, stops, &mut |at, result| {
             if is_red(&result) {
                 hears(&result);
             }
             results[at] = Some(result);
-        };
-        let (tried, mut open): (Vec<usize>, Vec<usize>) = open.into_iter().partition(|at| runs.was_red(checks[*at]));
-        let mut mended = Vec::new();
-        for at in tried {
-            match if stops() { None } else { runs.tried(checks[at]) } {
-                Some(result) => tell(at, result),
-                None => mended.push(at),
-            }
-        }
-        open.splice(..0, mended);
-        let left: Vec<Check> = open.iter().map(|at| checks[*at]).collect();
-        runs.many(&left, stops, &mut |i, result| tell(open[i], result));
+        });
         let stopped = results.iter().any(Option::is_none);
         let checks: Vec<CheckResult> = results.into_iter().flatten().collect();
         checks.iter().filter(|c| !is_red(c)).for_each(hears);
-        let all = spec_lang_testing::checks(&program.prog).len();
-        if checks.len() == all && !checks.iter().any(is_red) {
-            near.was_green();
-        }
         let report = Report { config, checks, micros: clock.elapsed().as_micros() };
         Tested { report, cost: runs.cost, cache: store.state(), stopped }
     })
@@ -203,9 +188,11 @@ pub fn watched(program: &Checked, checks: &[Check], config: Config) -> (Tested, 
 #[derive(Debug)]
 pub struct Runs<'a> {
     kept: Kept<'a>,
+    index: &'a Index,
     runner: Runner<'a>,
-    /// What the laws that narrow the starts of a law make of them, once it was asked for. By law.
-    begun: BTreeMap<LawId, Option<Begun>>,
+    /// What the laws that narrow the starts of a law make of them, once it was asked for. By law, and the first and the
+    /// end of the traces it went on with.
+    begun: BTreeMap<(LawId, u32, u32), Option<Begun>>,
     pub cost: Cost,
 }
 
@@ -239,7 +226,7 @@ impl<'a> Runs<'a> {
         let tries_again = matches!(store, Store::On(_));
         let keys = Keys::of(&program.prog, index, &config);
         let kept = Kept { program, keys, config, cache, tries_again };
-        Runs { kept, runner, begun: BTreeMap::new(), cost: Cost::default() }
+        Runs { kept, index, runner, begun: BTreeMap::new(), cost: Cost::default() }
     }
 
     /// The evaluation steps of the checks, also of those whose pass is known ([`Runner::steps`]).
@@ -262,7 +249,7 @@ impl<'a> Runs<'a> {
     pub fn known(&mut self, check: Check) -> Option<CheckResult> {
         let (cache, key) = self.kept.place(check)?;
         let passed = self.passed(cache, check, &key)?;
-        (passed.tried == self.kept.open(cache, check).stamp()).then(|| self.kept.report(check, &passed.seen))?
+        self.kept.holds(cache, check, &passed)
     }
 
     /// Whether a kept case broke the check, of this program or of an earlier state of it.
@@ -279,14 +266,49 @@ impl<'a> Runs<'a> {
         })
     }
 
-    /// These checks, each run, on the threads that the settings give. `hears` is told of each with its place, when it has
-    /// ended ([`Runner::many`]).
-    fn many(&mut self, checks: &[Check], stops: Stops<'_>, hears: &mut dyn FnMut(usize, CheckResult)) {
+    /// These checks, on the threads that the settings give. `hears` is told of each with its place, the moment it has ended.
+    ///
+    /// First comes what is known to pass, then what a kept case broke: it may be mended or not. The others share the
+    /// threads ([`Runner::many`]), those nearest to what was changed before the rest. Where `stops` says so no other run is
+    /// begun, and nobody hears of a check that has not ended.
+    pub fn each(&mut self, checks: &[Check], stops: Stops<'_>, hears: &mut dyn FnMut(usize, CheckResult)) {
+        let mut green = 0;
+        let mut hears = |at: usize, result: CheckResult| {
+            green += usize::from(!is_red(&result));
+            hears(at, result);
+        };
+        let mut open = Vec::new();
+        let plain = each(checks, LOT, |check| self.kept.known(*check));
+        for ((at, check), plain) in checks.iter().enumerate().zip(plain) {
+            match plain.or_else(|| self.known(*check)) {
+                Some(result) => {
+                    self.cost.cached += 1;
+                    hears(at, result);
+                }
+                None => open.push(at),
+            }
+        }
+        let prog = &self.kept.program.prog;
+        let near = Near::of(prog, self.index, self.kept.cache.filter(|_| self.kept.tries_again));
+        open.sort_by_cached_key(|at| near.steps(&self.kept.keys, checks[*at]));
+        let (tried, mut open): (Vec<usize>, Vec<usize>) = open.into_iter().partition(|at| self.was_red(checks[*at]));
+        let mut mended = Vec::new();
+        for at in tried {
+            match if stops() { None } else { self.tried(checks[at]) } {
+                Some(result) => hears(at, result),
+                None => mended.push(at),
+            }
+        }
+        open.splice(..0, mended);
+        let left: Vec<Check> = open.iter().map(|at| checks[*at]).collect();
         let Runs { kept, runner, cost, .. } = self;
-        runner.many(checks, stops, &mut |at, now| {
+        runner.many(&left, stops, &mut |i, now| {
             cost.ran += 1;
-            hears(at, kept.keep_run(checks[at], now));
+            hears(open[i], kept.keep_run(left[i], now));
         });
+        if green == spec_lang_testing::checks(prog).len() {
+            near.was_green();
+        }
     }
 
     /// What a check gives, where that takes no new run: what broke it before does so still, or it is known to pass.
@@ -323,8 +345,10 @@ impl<'a> Runs<'a> {
         }
         let Check::Law(l) = check else { return None };
         // Where the law itself is another, or what it traces, nothing is kept of it, and its starts are not drawn.
-        let apart = self.kept.apart(cache, check).filter(|apart| cache.get(Shelf::Passes, &apart.any).is_some())?;
-        let begun = self.begun.entry(l).or_insert_with(|| self.runner.begun(l)).as_ref()?;
+        let apart = self.kept.apart(cache, check)?;
+        let more = apart.more(cache)?;
+        let begun =
+            self.begun.entry((l, more.start, more.end)).or_insert_with(|| self.runner.begun(l, more)).as_ref()?;
         let own = Passed::of(cache, &apart.of(&begun.says))?;
         let passed = Passed { seen: own.seen.and(begun.took), ..own };
         passed.keep(cache, key);
@@ -345,6 +369,17 @@ impl<'a> Runs<'a> {
 }
 
 impl<'a> Kept<'a> {
+    /// [`Runs::known`], where the pass was kept of all that the check reads.
+    fn known(&self, check: Check) -> Option<CheckResult> {
+        let (cache, key) = self.place(check)?;
+        self.holds(cache, check, &Passed::of(cache, &key)?)
+    }
+
+    /// What a pass says of the check, unless a case has been found since that it was not tried on.
+    fn holds(&self, cache: &Cache, check: Check, passed: &Passed) -> Option<CheckResult> {
+        (passed.tried == self.open(cache, check).stamp()).then(|| self.report(check, &passed.seen))?
+    }
+
     /// Keep what a run gave, where there is a place for it.
     fn keep_run(&self, check: Check, now: Judged) -> CheckResult {
         match self.place(check) {
@@ -367,11 +402,9 @@ impl<'a> Kept<'a> {
         if result.status == Status::Pass {
             let passed = Passed { seen: Seen::of(&result), tried: open.stamp() };
             passed.keep(cache, key);
-            if let (Some(apart), Some(begun)) = (self.apart(cache, check), begun)
-                && let Some(seen) = passed.seen.without(begun.took)
-            {
-                cache.put(Shelf::Passes, &apart.any, true);
-                Passed { seen, ..passed }.keep(cache, &apart.of(&begun.says));
+            if let (Some(apart), Some(begun)) = (self.apart(cache, check), begun) {
+                cache.put(Shelf::Passes, &apart.any, vec![begun.more.start, begun.more.end]);
+                Passed { seen: passed.seen.without(begun.took), ..passed }.keep(cache, &apart.of(&begun.says));
             }
         }
         if let Some(found) = found.filter(|_| self.tries_again) {
@@ -418,12 +451,20 @@ impl<'a> Kept<'a> {
 
 /// The places of a law whose starts other laws narrow.
 struct Apart {
-    /// Says that a pass is kept under some starts.
+    /// Says that a pass is kept under some starts, and which traces the law went on with in the last one. Under other
+    /// starts it may go on with others: then nothing is found, for the place says all the starts.
     any: Hash,
     own: Hash,
 }
 
 impl Apart {
+    /// The traces that the law went on with. `None`: no pass is kept.
+    fn more(&self, cache: &Cache) -> Option<Range<u32>> {
+        let kept = cache.get(Shelf::Passes, &self.any)?;
+        let end = |i: usize| u32::try_from(kept.as_arr()?.get(i)?.as_int()?).ok();
+        Some(end(0)?..end(1)?)
+    }
+
     /// Where the pass is that began so.
     fn of(&self, begun: &[String]) -> Hash {
         let parts: Vec<&[u8]> =

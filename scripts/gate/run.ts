@@ -4,7 +4,8 @@ import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { ROOT } from "../lib/files.ts";
 import { inFront } from "../lib/front.ts";
-import { again, redIn, secondTry } from "./again.ts";
+import { goesFirst } from "../lib/memory.ts";
+import { again, redIn, triedTwice } from "./again.ts";
 import { annotation } from "./annotation.ts";
 import { each } from "./each.ts";
 import { shardOf, Tree } from "./inputs.ts";
@@ -102,6 +103,12 @@ function mend(legs: Leg[]): void {
   }
 }
 
+/** The files that were changed, made or taken away since. */
+function since(before: Record<string, string>, globs?: string[]): string[] {
+  const now = new Tree().hashes(globs);
+  return Object.keys({ ...before, ...now }).filter((file) => before[file] !== now[file]);
+}
+
 function report({ item, failed, ms, log }: Result, verbose: boolean): string {
   const names = ({ legs }: Pick<Item, "legs">): string => legs.map((l) => l.name).join(" ");
   if (failed === undefined) return `✔ ${bold(names(item))} ${seconds(ms)}`;
@@ -160,7 +167,10 @@ async function main(): Promise<number> {
   const [legs, left] = [wanted.filter((l) => !isLeft(l)), wanted.filter(isLeft)];
   if (left.length > 0)
     console.log(`left to CI, for what is not on this machine: ${left.map((l) => `${l.name} (${lacking(l)})`).join(", ")}`);
-  if (values.fix) mend(legs);
+  const before = values.fix ? new Tree() : undefined;
+  const start = before?.hashes() ?? {};
+  if (before) mend(legs);
+  const mended = before ? since(start) : [];
   const tree = new Tree();
   const hashes = new Map(legs.map((l) => [l, tree.leg(l)]));
   const hashOf = (l: Leg) => hashes.get(l) as string;
@@ -181,7 +191,9 @@ async function main(): Promise<number> {
   const finish = (): number => {
     // Whoever reads the end of the log, a person or bin/try, finds there what is red, not what was green after it.
     if (values.verbose) for (const r of reds.filter((r) => r.item.name !== latest)) console.log(report(r, false));
-    if (values.result) writeFileSync(values.result, JSON.stringify({ asked: [...answered], red, flaky }));
+    const mends = legs.flatMap((l) => l.mends ?? []);
+    if (before && mends.length > 0) mended.push(...since(before.hashes(mends), mends).filter((file) => !mended.includes(file)));
+    if (values.result) writeFileSync(values.result, JSON.stringify({ asked: [...answered], red, flaky, mended }));
     if (red.length > 0) console.log(bold(`red: ${red.map((r) => r.leg).join(", ")}`));
     return red.length > 0 ? 1 : 0;
   };
@@ -215,7 +227,7 @@ async function main(): Promise<number> {
     if (values.verbose && !streams) progress.say(readFileSync(r.log, "utf8"));
     progress.end(item.name, report(r, values.verbose));
     const log = plain(r.log);
-    flaky.push(...secondTry(log));
+    flaky.push(...triedTwice(log));
     const wrong = r.failed === undefined ? [] : redOf(item, log);
     if (wrong.length > 0) {
       reds.push(r);
@@ -240,6 +252,7 @@ async function main(): Promise<number> {
 }
 
 if (import.meta.main) {
+  goesFirst();
   try {
     process.exit(await main());
   } catch (e) {

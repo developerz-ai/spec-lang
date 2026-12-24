@@ -1,0 +1,19 @@
+// A given world has no chance of its own: every trace draws from its own seed, also where a test is its start. A side
+// that goes on from the seed of the test hands out the same tickets in every trace.
+state tickets: List[Id[Ticket]];
+
+@uses(tickets.write, random.read)
+rule take() -> Id[Ticket] = {
+  let no = Id.fresh();
+  tickets.push(no);
+  return no;
+}
+
+@given(tickets -> [Id(7)])
+test one_is_taken = {
+  assert tickets.size == 1;
+}
+
+@given(one_is_taken)
+law every_ticket_is_kept(t: Trace[take]) =
+  t.states.all(w => w.tickets.size > 0) and t.states.last.tickets.size == t.steps.size + 1;

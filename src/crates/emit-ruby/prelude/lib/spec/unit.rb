@@ -9,13 +9,21 @@ module Spec
   class Type
     # A number of the type `of`, whose unit shows behind it.
     class Measured < Type
-      attr_reader :of, :unit
+      # An amount of one currency as one word, `19.90USD`.
+      Words = Struct.new(:amount, :currency) do
+        def text(value) = "#{amount.text(value)}#{currency}"
+
+        def read(text) = text.end_with?(currency) ? amount.read(text.delete_suffix(currency)) : nil
+      end
+
+      attr_reader :of, :unit, :words
 
       def initialize(of, unit, currency)
         super(:measured)
         @of = of
         @unit = unit
         @currency = currency
+        @words = Words.new(of.words, unit) if currency && of.kind == :decimal
       end
 
       def shown = self

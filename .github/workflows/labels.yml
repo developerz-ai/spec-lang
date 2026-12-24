@@ -2,9 +2,9 @@
 name: labels
 
 on:
-  # The only event whose token may label the pull request of a fork. It reads the list of changed files and the rules on main,
-  # and takes nothing of the pull request onto the runner.
-  pull_request_target: # zizmor: ignore[dangerous-triggers]
+  # Branches of this repository only: the token of a fork's or Dependabot's pull request may not write, and
+  # `pull_request_target`, whose token may, is blocked by GitHub on public repositories.
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions: {}
@@ -15,6 +15,7 @@ concurrency:
 
 jobs:
   label:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

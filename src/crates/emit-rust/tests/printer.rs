@@ -235,6 +235,23 @@ fn nothing_follows_statements_that_always_return() {
     assert!(!printed.contains("ended without a value"), "{printed}");
 }
 
+const REFUSED: &str = "\
+state notes: Map[Int, Text];
+rule remark(n: Int, note: Option[Text]) = { if not (n in notes) { fail Unknown; } notes[n] = note else \"\"; }
+@on(every(1min))
+rule forget() = { notes = Map(); }
+test nobody_writes_on_what_is_not_there = { remark(1, note: Some(\"mine\")) -> fail Unknown; }
+";
+
+/// What gives nothing is no argument of `Ok`: clippy refuses `Ok({ let a = ..; remark(&a)? })`. With a timer in the program
+/// a call goes through its world, and what it borrows has a name before it.
+#[test]
+fn a_refused_call_that_needs_a_name_first_is_asked_as_it_is() {
+    let printed = module(&source("demo", REFUSED), "demo");
+    assert!(printed.contains("Opt::Some(String::from(\"mine\"))"), "{printed}");
+    assert!(!printed.contains("Ok({"), "{printed}");
+}
+
 const STEPS: &str = "\
 state n: Int = 0;
 rule reads() -> Int = n;
@@ -346,6 +363,7 @@ fn first(of: List[Text]) -> Text = of[0];
 fn is_first(t: Text) -> Bool = DIGITS.sort()[0] == t;
 fn joined(t: Text, by: Text) -> Text = [t, first(DIGITS)].join(by);
 fn has(n: Int) -> Bool = [1, 2].contains(n);
+fn first_or_none(of: List[Text]) -> Text = of.first else \"\";
 
 fn named(t: Text) -> Int = match t {
   \"one\" => 1;
@@ -394,8 +412,14 @@ fn act(word: Text, rest: Text) -> Act = {
 }
 ";
 
-/// Questions in every form Rust has a word of its own for, `else` with each kind of value, a last statement that gives.
+/// Questions in every form Rust has a word of its own for, `else` with each kind of value, a last statement that gives,
+/// an arm and a block whose value only begins with a block.
 const ASKED: &str = r#"pub type No = 1..=5;
+
+fn is_big(n: Option[Int]) -> Bool = match n {
+  Some(big) => (if big > 5 then big else 0) == 6;
+  none => false;
+}
 
 pub const FIRST: Set[No] = Set(1, 2);
 
@@ -405,6 +429,9 @@ pub fn low(n: Int) -> Int = {
 }
 
 pub fn inside(n: Int, t: Bool) -> Bool = t and n >= 1 and n < 5;
+
+pub fn only(n: Option[Int], of: List[Int]) -> Bool =
+  n.is(Some(x)) and of.any(it == x) and not of.any(it > x);
 
 pub fn asks(verb: Text) -> Bool = {
   if verb == "ask" { return true; }
@@ -630,6 +657,63 @@ law of_two_runs(a: Trace[claim | release], b: Trace[claim | release]) =
   a.states.first == b.states.first and b.states.all(s => s.free.size + s.live(Slot).size == 4);
 "#;
 
+/// Tasks that a task calls and what they ask of their runs, a step done for whoever called, and two runs of them.
+const CALLED: &str = r#"use jobs;
+
+type Who = Ann | Bob;
+type Note(owner: Who, tries: Int, key: Text, due: Time);
+
+@access(owner -> all)
+state notes: Map[0..=3, Note];
+state opens: Time = 0s;
+
+@access(true)
+rule write(by: Who, id: 0..=3, tries: Int, key: Text, due: Time) = {
+  notes[id] = Note(by, tries: tries, key: key, due: due);
+}
+
+rule wipe(id: 0..=3, key: Text = "none") = {
+  notes[id].key = key;
+}
+
+rule close(until: Time) = {
+  opens = until;
+}
+
+rule look() = {
+  if now() < opens { fail Closed; }
+}
+
+@idempotent(id)
+@retry(3, backoff: 5s)
+task fill(id: 0..=3, by: Who, times: Int = 1) -> Text = {
+  look();
+  write(by, id: id, tries: run.attempt + times, key: run.key, due: run.due);
+  return "{id}";
+}
+
+@access(true)
+task wipe_both(by: Who, a: 0..=3, b: 0..=3) = {
+  let told = fill(a, by: by);
+  wipe(a, key: told);
+  let first = race(fill(b, by: by, times: 2), timeout(7s)) else "late";
+  wipe(b, key: first);
+}
+
+test it_waits = {
+  close(5s);
+  wipe_both(Ann, a: 0, b: 1);
+  assert now() == 5s and notes[0].tries == 3;
+}
+
+law whoever_wrote(t: Trace[wipe_both | close], who: Who) =
+  t.steps.all(s => s.event.is(wipe_both(who, a, b)) and s.reply.is(Ok(_)) implies a in s.after.notes or b in s.after.notes);
+
+law told_alike(a: Trace[close | fill], b: Trace[close | fill], id: 0..=3) =
+  id in a.states.last.notes and id in b.states.last.notes implies
+  a.states.last.notes[id].key == b.states.last.notes[id].key;
+"#;
+
 /// Writes a printed workspace over the one of an earlier run, whose build it goes on with. The workspace takes every folder
 /// in it as a member, so a program that is not printed any more has to go: it would be linted beside a runtime of today.
 fn write_workspace(dir: &Path, files: Vec<OutFile>) {
@@ -663,6 +747,79 @@ fn a_program_that_is_not_printed_any_more_leaves_the_workspace() {
     assert!(!dir.join("first").exists() && dir.join("second").is_dir() && built.is_dir());
 }
 
+/// What filters pick out: looked at, kept, given back, and picked from once more.
+const PICKED: &str = r#"type Row(no: Int, name: Text, at: Option[Int] = none);
+type Table(rows: List[Row], limit: Int);
+
+state table: Table = Table([], limit: 3);
+state seen: Set[Int];
+
+fn low(rows: List[Row], under: Int) -> Int = {
+  let hits = rows.filter(it.no < under);
+  if hits.size == 0 { return 0; }
+  var sum = 0;
+  for r in hits { sum = sum + r.no; }
+  return hits.map(it.no).min() + sum;
+}
+
+fn names(t: Table) -> List[Text] = {
+  let named = t.rows.filter(r => r.name != "");
+  let first = named.find(it.at != none);
+  let late = named.filter(it.no > t.limit);
+  return late.map(it.name) + [(first else Row(0, name: "nobody")).name];
+}
+
+fn kept(rows: List[Row]) -> List[Row] = {
+  let all = rows.filter(it.no > 0);
+  return all;
+}
+
+rule add(no: Int, name: Text) = {
+  table.rows.push(Row(no, name: name));
+}
+
+rule look() = {
+  for r in table.rows {
+    if r.no in seen { fail Seen(r.name); }
+    seen.insert(r.no);
+  }
+}
+"#;
+
+/// Numbers of literals alone, and values that end in a block before an operator.
+const BLOCKS: &str = r#"fn odd(n: Int) -> Int = if n == 0 then (fail Held(9 + 3)) else n;
+fn told(b: Bool) -> Text = "{1 + 2} {(if b then 2 else 3) * 2} {2000000000 * 2 > 1}";
+fn less(xs: List[Time], b: Bool) -> Bool = if b then ((xs.max() else 40h) < 0s) else false;
+fn minus(x: Option[Float], b: Bool) -> Float = if b then ((x else 1.5) - 2.0) else 0.0;
+fn inside(xs: List[Int], b: Bool) -> Bool = if b then ((xs[0] else 3) in Set(3, 4)) and b else false;
+fn plus(a: 0..=9, b: Bool) -> Int = if b then ((if a > 4 then a else 1) + a) else 0;
+"#;
+
+/// A question in an arm or in a branch, with a value of either side and with nothing on the other.
+const ARMS: &str = r#"type Move = Up(by: Int) | Down(by: Int) | Stay;
+state at: Int = 0;
+
+fn far(m: Move, wide: Bool) -> Int = match m { Up(by) => if wide then by else 0; Down(by) => if by > 3 then 1 else 2; Stay => 0; }
+fn first(xs: Option[Int]) -> Int = match xs { Some(n) => if n > 3 then n else 0; none => 0; }
+fn named(m: Move) -> Text = match m { Up(by) => if by > 9 then "high" else ""; _ => ""; }
+fn found(x: Option[Int], least: Int) -> Int = if x.is(Some(n)) and n > least then n else least;
+fn told(x: Option[Int], b: Bool) -> Text = if x.is(Some(n)) and n > 3 and b then "{n}" else "few";
+fn both(a: Bool, b: Bool, n: Int) -> Int = if a then (if b then n else 0) else 0;
+fn either(a: Bool, b: Bool, n: Int) -> Int = if a then n else (if b then 1 else 2);
+
+rule go(m: Move, x: Option[Int]) = {
+  match m {
+    Up(by) => { if by > at { at = by; } }
+    Down(by) => { if by < at { at = by; } else { at = 0; } }
+    Stay => {}
+  }
+  match x {
+    Some(n) => { if n > 3 { at = n; } }
+    none => {}
+  }
+}
+"#;
+
 #[test]
 fn what_is_printed_passes_the_linter() {
     let programs = [
@@ -677,17 +834,34 @@ fn what_is_printed_passes_the_linter() {
         ("owed", OWED),
         ("ahead", AHEAD),
         ("held", HELD),
+        ("called", CALLED),
+        ("picked", PICKED),
+        ("blocks", BLOCKS),
+        ("arms", ARMS),
     ];
     let programs = programs.map(|(name, text)| (name, source("demo", text)));
     let programs = programs.each_ref().map(|(name, lir)| (*name, lir));
     let files = PRINTER.batch(&programs).unwrap_or_else(|ds| panic!("{ds:?}"));
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("emit-rust-linted");
+    passes_the_linter("emit-rust-linted", files);
+}
+
+/// Of such an app the printer writes one part and the runtime of `cli` another: nothing of either may be left over.
+#[test]
+fn an_app_in_which_something_waits_passes_the_linter() {
+    for (program, app) in [("app-calls", "CallsRust"), ("app-remind", "RemindRust")] {
+        let lir = lowered(&root().join("src/corpus").join(program)).unwrap_or_else(|why| panic!("{program}: {why}"));
+        passes_the_linter(app, PRINTER.app(&lir, app).unwrap_or_else(|ds| panic!("{ds:?}")));
+    }
+}
+
+fn passes_the_linter(name: &str, files: Vec<OutFile>) {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     write_workspace(&dir, files);
     let mut run = Command::new(env!("CARGO"));
     run.args(["clippy", "--quiet", "--offline", "--workspace", "--all-targets", "--", "-D", "warnings"]);
     let out = run.current_dir(&dir).env("CARGO_TARGET_DIR", dir.join("target")).output();
     let out = out.unwrap_or_else(|e| panic!("{e}"));
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(out.status.success(), "{name}: {}", String::from_utf8_lossy(&out.stderr));
 }
 
 #[test]
@@ -1042,7 +1216,7 @@ fn a_last_read_gives_the_value_and_no_other_does() {
         // A function that runs later has read it before.
         ("changed", "Ok(vec![tmp1, row])"),
         // The fallback comes when the value is known not to be there.
-        ("or_else", "_ => row,"),
+        ("or_else", "Opt::None => row,"),
     ];
     for (name, text) in shown {
         assert!(function(&printed, name).contains(text), "{name}: no `{text}` in\n{}", function(&printed, name));
@@ -1057,6 +1231,9 @@ type Few = 0..=100;
 fn third(_: Few, _: Few, n: Int) -> Int = n;
 
 fn skipped(xs: List[Int]) -> Int = xs.fold(0, (_, _) => 1) + thrice((a, _, _) => a);
+
+// What a fold begins with is a function, and the one that it goes on with is another.
+fn begun(xs: List[Int]) -> List[Int] = xs.filter([7, 8].fold(n => n > 1, (f, _) => f));
 
 state sold: Int = 0;
 

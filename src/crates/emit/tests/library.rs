@@ -6,7 +6,7 @@ mod support;
 
 use spec_lang_diag::Diag;
 use spec_lang_emit::library::Runtimes;
-use spec_lang_emit::model::{AppModel, Waits};
+use spec_lang_emit::model::{AppModel, Journal, Waits};
 use spec_lang_emit::project::location;
 use support::{Program, SHELL, directory, program};
 
@@ -58,7 +58,8 @@ fn a_runtime_is_copied_without_what_is_the_directorys_own() {
 /// The app's model, as if something waited in it.
 fn waiting(p: &Program, falls: bool) -> AppModel {
     let mut model = AppModel::of(&p.lir, &p.facts, p.app()).unwrap();
-    model.waits = Some(Waits { states: Vec::new(), falls, tasks: Vec::new() });
+    model.waits =
+        Some(Waits { states: Vec::new(), falls, tasks: Vec::new(), asks: Vec::new(), journal: Journal::default() });
     model
 }
 
@@ -147,6 +148,30 @@ fn a_task_needs_an_app_that_keeps_its_states() {
     let lost = asked(&app("unkept", "")).expect_err("a kill would lose the journal");
     assert_eq!(lost.iter().map(|d| d.decl.as_deref()).collect::<Vec<_>>(), [Some("m.work")]);
     assert!(asked(&app("kept", "@held(\"here\")\n")).is_ok());
+}
+
+#[test]
+fn a_call_to_the_outside_needs_a_runtime_that_makes_it() {
+    let far = "@uses(far.call)\nhandler far {\n  @uses(far.call)\n  task ask(n: Int) -> Int;\n}\n";
+    let vocab = format!("{SHELL}@allows(app)\nnote held(at: Text);\n");
+    let asked = |test: &str, conf: &str| {
+        let runner = "executable = bin.name\nkeeps = held\nwaits = later\n";
+        let files = [
+            ("shell/vocab.slg", vocab.as_str()),
+            ("shell/real/lang/runtime.conf", runner),
+            ("far/vocab.slg", far),
+            ("far/real/lang/runtime.conf", conf),
+        ];
+        let body = "use far;\nstate n: Int = 0;\nrule add(by: Int) = { n = n + by; }
+task work() = { let got = far.ask(n); add(got); }\nrule go() = { work.start(); }\n@held(\"here\")\n";
+        let p = program(directory(test, &files), &[("m", &format!("{body}{APP}"))]);
+        let model = AppModel::of(&p.lir, &p.facts, p.app()).unwrap();
+        of(&p).unwrap().takes(&p.lir, &p.facts, p.app(), &model)
+    };
+    let silent = asked("unserved", "module = far\n").expect_err("nobody makes the call");
+    let why = "unsupported: `far.ask` in an app: the runtime of `far` makes no call to the outside";
+    assert_eq!(silent.iter().map(|d| d.message.as_str()).collect::<Vec<_>>(), [why]);
+    assert!(asked("served", "module = far\nserves = far\n").is_ok());
 }
 
 #[test]

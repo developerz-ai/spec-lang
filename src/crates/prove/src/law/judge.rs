@@ -17,8 +17,8 @@ pub(super) enum Verdict {
     None,
 }
 
-/// A step: a call that ended.
-#[derive(Clone, Debug)]
+/// A step: a call that ended. Nothing copies one: the traces of a small world share all they have in common.
+#[derive(Debug)]
 pub(super) struct Made<'l> {
     pub rule: RuleId,
     pub args: Vec<Value<'l>>,
@@ -45,7 +45,7 @@ pub(super) fn verdict<'l>(
     at: &Machine<'l>,
     l: LawId,
     start: &[Value<'l>],
-    steps: &[Made<'l>],
+    steps: &[&Made<'l>],
     others: &[Value<'l>],
 ) -> (Verdict, u64) {
     let law = at.lir.law(l);
@@ -65,7 +65,7 @@ pub(super) fn verdict<'l>(
     (given, STEPS - m.steps_left())
 }
 
-fn trace<'l>(at: &Machine<'l>, start: &[Value<'l>], steps: &[Made<'l>]) -> Value<'l> {
+fn trace<'l>(at: &Machine<'l>, start: &[Value<'l>], steps: &[&Made<'l>]) -> Value<'l> {
     let mut m = at.fork();
     // With the time of its clock, at which the call behind it is made.
     let mut world = |states: &[Value<'l>], index| {

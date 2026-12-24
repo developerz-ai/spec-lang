@@ -1,15 +1,14 @@
-//! The second run of a law over two traces (`README.md`, A law over two traces). In both nothing happens but calls: a law
-//! in whose traces something happens by itself is refused when it is lowered.
+//! The second run of a law over two traces (`README.md`, A law over two traces).
 
-use super::kernel::Traced;
-use super::machine::Machine;
+use super::machine::{Halted, Machine};
 use super::owned;
 use super::run::{Ctx, halt_diag};
 use super::show::show;
-use super::trace::{TraceRun, random_event};
+use super::trace::{Choice, Next, TraceRun, drawing, next, random_event};
 use super::value::{Event, Value};
 use crate::program::Law;
 use spec_lang_diag::{Diag, Severity};
+use spec_lang_syntax::Span;
 use spec_lang_world::beside::{Beside, places};
 use spec_lang_world::{Rng, seed_for};
 use std::collections::BTreeMap;
@@ -21,16 +20,16 @@ use std::rc::Rc;
 pub(super) struct Chances {
     /// Of the world of both.
     seed: u64,
-    /// How often each call was made, as text.
+    /// How often each choice was made, as text: a call as it is shown, any other by its order.
     made: BTreeMap<String, u64>,
-    /// The number of each call of either run, in the order they were made, those of the first run first. Its identities
+    /// The number of each choice of either run, in the order they were made, those of the first run first. Its identities
     /// are counted from there.
     numbers: BTreeMap<(String, u64), u64>,
     /// The number of the first.
     from: u64,
 }
 
-/// How many identities one call can make here.
+/// How many identities one choice can make here.
 const IDS: u64 = 1 << 20;
 
 impl Chances {
@@ -39,26 +38,27 @@ impl Chances {
         Chances { seed, made: BTreeMap::new(), numbers: BTreeMap::new(), from: m.ids() / IDS + 1 }
     }
 
-    /// Of the run beside this one, which is over: a call that both make has one number.
+    /// Of the run beside this one, which is over: what both do has one number.
     fn beside(self) -> Self {
         Chances { made: BTreeMap::new(), ..self }
     }
 
-    /// `event` in `m`, as a step from outside.
-    pub(super) fn call<'l>(&mut self, m: &mut Machine<'l>, event: &Event<'l>) -> Result<(), Diag> {
-        let call = show(m.lir, &Value::Event(Rc::new(event.clone())));
-        let before = self.made.entry(call.clone()).or_default();
-        let entropy = seed_for(self.seed, &call, *before);
+    /// `choice` in `m`. `false`: it is not possible there.
+    pub(super) fn step<'l>(&mut self, m: &mut Machine<'l>, choice: &Choice<'l>, span: Span) -> Halted<'l, bool> {
+        let call = if let Next::Call(event) = &choice.next { Some(event) } else { None };
+        let what = call.map_or_else(|| choice.order.to_string(), |e| show(m.lir, &Value::Event(Rc::new(e.clone()))));
+        let before = self.made.entry(what.clone()).or_default();
+        let entropy = if call.is_some() { seed_for(self.seed, &what, *before) } else { choice.order };
         let next = self.from + self.numbers.len() as u64;
-        let ids = *self.numbers.entry((call, *before)).or_insert(next) * IDS;
+        let ids = *self.numbers.entry((what, *before)).or_insert(next) * IDS;
         *before += 1;
         m.chance_from(entropy, ids);
-        m.happens(event).map_err(|h| halt_diag(h, m.lir))?;
+        let done = m.does(&choice.next, span)?;
         if m.ids() > ids + IDS {
             let what = format!("one call took more than {IDS} fresh ids, where two runs are compared");
-            return Err(Diag::new(Severity::Error, "E-RUNTIME", what));
+            return Err(Diag::new(Severity::Error, "E-RUNTIME", what).into());
         }
-        Ok(())
+        Ok(done)
     }
 }
 
@@ -74,6 +74,7 @@ pub(super) struct Pair<'l> {
 /// The second run while it goes on.
 struct Second<'l> {
     m: Machine<'l>,
+    law: &'l Law,
     chances: Chances,
     stopped: Option<Diag>,
     ends: Vec<[usize; 2]>,
@@ -82,15 +83,16 @@ struct Second<'l> {
 
 impl<'l> Second<'l> {
     /// The next turn: `first` is what the first run does in it, after which it has `done` steps, `second` what this one does.
-    fn turn(&mut self, first: Option<&Event<'l>>, done: usize, second: Option<Event<'l>>) {
+    fn turn(&mut self, first: Option<&Choice<'l>>, done: usize, second: Option<Choice<'l>>) {
         if first != second.as_ref() {
             self.parted.get_or_insert(self.ends.len());
         }
-        if let Some(event) = &second {
-            self.stopped = self.chances.call(&mut self.m, event).err();
+        if let Some(choice) = &second {
+            let (chances, span) = (&mut self.chances, self.law.info.span);
+            let done = drawing(&mut self.m, &mut Rng::new(choice.order), |m| chances.step(m, choice, span));
+            self.stopped = done.map_err(|h| halt_diag(h, self.m.lir)).err();
         }
-        let steps = self.m.around.traced.as_ref().map_or(0, |t| t.log.len());
-        self.ends.push([done, steps]);
+        self.ends.push([done, self.m.steps_made()]);
     }
 }
 
@@ -104,29 +106,25 @@ impl<'l> Pair<'l> {
         mut m: Machine<'l>,
         chances: Chances,
     ) -> Result<Self, Diag> {
-        m.around.traced = Some(Traced::default());
-        let mut run = Second { m, chances: chances.beside(), stopped: None, ends: vec![[0, 0]], parted: None };
-        'run: for (at, place) in places(rng, first.steps.len()).into_iter().enumerate() {
+        m.watches(law);
+        let mut run = Second { m, law, chances: chances.beside(), stopped: None, ends: vec![[0, 0]], parted: None };
+        let mut done = 0;
+        'run: for (at, place) in places(rng, first.choices.len()).into_iter().enumerate() {
             for _ in 0..place.own {
-                let rules = owned::callable(ctx.lir, &law.traced, &run.m.world);
-                if rules.is_empty() {
-                    continue;
-                }
-                let own = random_event(ctx, &mut run.m, rng, &rules, &law.mentions)?;
-                // The order in which what a call causes would come.
-                rng.next_u64();
-                run.turn(None, at, Some(own));
+                let Some(next) = next(ctx, &mut run.m, rng, law)? else { continue };
+                run.turn(None, done, Some(Choice { next, order: rng.next_u64() }));
                 if run.stopped.is_some() {
                     break 'run;
                 }
             }
-            let Some(step) = first.steps.get(at) else { break };
+            let Some((choice, steps)) = first.choices.get(at) else { break };
             let second = match place.then {
-                Beside::Same => Some((*step.event).clone()),
+                Beside::Same => Some(choice.clone()),
                 Beside::Without => None,
-                Beside::Changed => changed(ctx, &mut run.m, rng, law, &step.event)?,
+                Beside::Changed => changed(ctx, &mut run.m, rng, law, choice)?,
             };
-            run.turn(Some(&step.event), at + 1, second);
+            done = *steps;
+            run.turn(Some(choice), done, second);
             if run.stopped.is_some() {
                 break;
             }
@@ -139,15 +137,16 @@ impl<'l> Pair<'l> {
     }
 }
 
-/// `event` with one of its arguments taken from another call of the rule, drawn in the world of `m`; `None` when it has
+/// `choice` with one of its arguments taken from another call of the rule, drawn in the world of `m`; `None` when it has
 /// none.
 fn changed<'l>(
     ctx: &Ctx<'l>,
     m: &mut Machine<'l>,
     rng: &mut Rng,
     law: &'l Law,
-    event: &Event<'l>,
-) -> Result<Option<Event<'l>>, Diag> {
+    choice: &Choice<'l>,
+) -> Result<Option<Choice<'l>>, Diag> {
+    let Next::Call(event) = &choice.next else { return Ok(None) };
     if event.args.is_empty() || owned::callable(ctx.lir, &[event.rule], &m.world).is_empty() {
         return Ok(None);
     }
@@ -155,5 +154,5 @@ fn changed<'l>(
     let at = usize::try_from(rng.below(event.args.len() as u64)).unwrap_or(0);
     let mut args = event.args.clone();
     args[at] = other.args.swap_remove(at);
-    Ok(Some(Event { rule: event.rule, args }))
+    Ok(Some(Choice { next: Next::Call(Event { rule: event.rule, args }), order: choice.order }))
 }

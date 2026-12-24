@@ -3,12 +3,14 @@
 // the generated modules by name.
 
 import { Blocked } from "./failure.ts";
+import type { Came } from "./live.ts";
 import { type Field, lazy, type Type } from "./types.ts";
 import type { Handler, Machine, Note, ParamInfo, RuleInfo, Trace } from "./world.ts";
 
 /** A state, with how to set it on a live world. */
 export interface StateInfo<W> extends Field {
-  /** It holds the owned values of a type: a part of the world, and nothing that a check says or draws from. */
+  /** The owned values of a type, or the registers of a device: a part of the world, and nothing that a check says or
+   * draws from. */
   readonly ledger?: true;
   readonly set: (w: W, v: unknown) => void;
 }
@@ -20,6 +22,8 @@ export interface FnInfo<W> {
   readonly why: string | undefined;
   readonly params: readonly ParamInfo[];
   readonly result: Type;
+  /** How somebody outside asks it. */
+  readonly triggers?: readonly Note[];
   readonly call: (w: W, args: readonly unknown[]) => unknown;
 }
 
@@ -116,6 +120,44 @@ export interface App<W> {
   readonly rules: readonly RuleInfo<W>[];
   /** The states it stores between its runs, in declared order: each by its name in the program, and its key in a store. */
   readonly stored: readonly { readonly state: string; readonly key: string }[];
+  readonly hidden?: Hidden;
+  /** For a library that answers whoever asks from outside. */
+  readonly answers?: Answers;
+}
+
+/** What somebody outside can be told of an app. Each schema is a JSON Schema, written, of what a store writes. */
+export interface Answers {
+  /** The errors that a call can end with and that say more than their name, by that. */
+  readonly errors: Readonly<Record<string, ErrorInfo>>;
+  /** What the app names, by its id. */
+  readonly calls: Readonly<Record<string, Asked>>;
+  /** One object of those that others refer to, `#/components/schemas/Order`. */
+  readonly schemas: string;
+}
+
+export interface ErrorInfo {
+  /** The constant `status` of the kind that declares it. */
+  readonly status?: number;
+  /** What `fail` gives it, in order, and the schema of an object with that. */
+  readonly data: readonly { readonly name: string; readonly type: Type }[];
+  readonly schema: string;
+}
+
+/** A rule or a `fn` for whoever may call it. */
+export interface Asked {
+  /** The names of the errors that a call can end with. */
+  readonly fails: readonly string[];
+  /** The schemas of its parameters and of what it gives. */
+  readonly params: readonly string[];
+  readonly result: string;
+}
+
+/** What has a label, itself or in a part of it: a library writes it into the store and nowhere else. */
+export interface Hidden {
+  /** A state that it stores. */
+  readonly world: boolean;
+  /** Of a rule, by its id: the parameters, and `reply` for what it gives. */
+  readonly calls: Readonly<Record<string, readonly string[]>>;
 }
 
 /** Whether a stored world meets the laws that bind one, each on a trace of no steps. */
@@ -154,6 +196,8 @@ export interface Library {
   readonly name: string;
   /** The real effect handlers it implements, by handler name. */
   readonly handlers?: Readonly<Record<string, (program: ProgramView) => Handler>>;
+  /** The calls to the outside it makes, by operation: given the key and the arguments, nothing for a call that was lost. */
+  readonly calls?: Readonly<Record<string, (key: string, args: readonly unknown[]) => Promise<Came>>>;
   /** The foreign calls it performs, by symbol. */
   readonly foreign?: Readonly<Record<string, Implementation>>;
   /** Runs the app, when this library gives the app its shape or its commands. */

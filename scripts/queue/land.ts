@@ -1,31 +1,33 @@
-// Hands a copy in and waits until it has landed. Usage: bin/land --help
+// Hands a worktree in and waits until it has landed. Usage: bin/land --help
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { ROOT } from "../lib/files.ts";
+import { goesFirst } from "../lib/memory.ts";
+import { fullShare } from "../lib/share.ts";
 import { home } from "./home.ts";
 import { clock, RESERVED_MIN } from "./queue.ts";
 import { take } from "./take.ts";
 
-const HELP = `Usage: bin/land "<message>"      in a copy that bin/take made
+const HELP = `Usage: bin/land "<message>"      in a worktree that bin/take made
        bin/land -F <file>        the message from a file
        bin/land --undo ..        it means to take back what others landed, or hundreds of files away: refused without
        bin/land --status         who is being checked, who waits, who has a reservation, and what was dropped
-       bin/land --reserve        until this copy has landed or was refused, for ${RESERVED_MIN} minutes at most, nobody lands
+       bin/land --reserve        until this one has landed or was refused, for ${RESERVED_MIN} minutes at most, nobody lands
                                  what would conflict with it; everybody else goes on
        bin/land --release        gives that back
-       bin/land --withdraw       takes back what this copy handed in, also while it is checked; \`--withdraw <name>\` another's
+       bin/land --withdraw       takes back what this one handed in, also while it is checked; \`--withdraw <name>\` another's
 
-Hands in the copy as it is now: go on working in it while this waits. It is merged with what others landed, the tools
+Hands in the files as they are now, committed or not: go on working in it while this waits. It is merged with what others landed, the tools
 mend what they can (layouts, printed code), and \`bin/check --landing\` is asked of the result, with up to seven others
 that wait along. When nothing is red that was not red before, the branch of the queue takes it as one commit with this message,
-and the copy is brought up to date. Else it says what is red or which files conflict, and nothing has changed.
+and the worktree is brought up to date. Else it says what is red or which files conflict, and nothing has changed.
 It waits as long as this command runs: end that, and the landing is dropped, which \`--status\` says until you hand in again or withdraw.
 
-What git does not ignore in the copy is handed in: keep notes and logs under tmp/.
+What git does not ignore there is handed in: keep notes and logs under tmp/.
 
-Reserve when a large copy conflicts again because others landed while you merged: then bin/take, solve, bin/land.
+Reserve when a large change conflicts again because others landed while you merged: then bin/take, solve, bin/land.
 
-Exit 0 when it has landed and the copy is up to date, 1 when not, 2 on usage.`;
+Exit 0 when it has landed and the worktree is up to date, 1 when not, 2 on usage.`;
 
 async function main(): Promise<number> {
   const { values, positionals } = parseArgs({
@@ -54,9 +56,10 @@ async function main(): Promise<number> {
     console.log(await queue.withdraw(back));
     return 0;
   }
-  if (copy === undefined) throw new Error("this folder is no copy: bin/take <name>, in the repository, makes a copy to work and land in");
+  if (copy === undefined)
+    throw new Error("this folder is no worktree of bin/take: bin/take <name>, in the repository, makes one to work and land in");
   if (values.release) {
-    console.log(queue.release(copy) ? "given back" : "it was not reserved for this copy");
+    console.log(queue.release(copy) ? "given back" : "it was not reserved for this one");
     return 0;
   }
   if (values.reserve) {
@@ -71,6 +74,8 @@ async function main(): Promise<number> {
     console.error(HELP);
     return 2;
   }
+  goesFirst();
+  await fullShare();
   process.chdir(ROOT); // the folder this was started in may go while it waits
   const { landed, says } = await queue.land(
     copy,

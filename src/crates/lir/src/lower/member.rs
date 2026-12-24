@@ -1,6 +1,6 @@
 //! `x.name` and `x.name(args)`: a field, a world's state, an event's argument, or a primitive, as the types say.
 
-use super::{Code, R};
+use super::{Code, R, atomic};
 use crate::node::*;
 use crate::prim::Prim;
 use crate::ty::LTy;
@@ -27,9 +27,6 @@ impl<'p> Code<'_, 'p> {
                 ExprKind::EventArg { recv: value, name: name.into(), by_rule: by_rule.clone() }
             }
             Some(Member::GroupItem(i)) => ExprKind::Project { value, path: vec![PathStep::TupleItem(*i)] },
-            Some(Member::Core(CoreHead::Range)) if name == "size" => {
-                return Ok(Expr::prim(Prim::ListSize, vec![items(*value)], ty, span));
-            }
             _ => {
                 let value = match self.number_prop(*value, name, ty.clone(), span) {
                     Ok(number) => return Ok(number),
@@ -54,7 +51,7 @@ impl<'p> Code<'_, 'p> {
         let value = self.expr(recv)?;
         let Some(state) = self.low.typed.only_state(recv) else { return Ok(value) };
         let ty = self.low.erase(&self.low.prog.state(state).ty);
-        Ok(Expr::new(ExprKind::WorldState { recv: Box::new(value), state }, ty, recv.span))
+        Ok(atomic::value(Expr::new(ExprKind::WorldState { recv: Box::new(value), state }, ty, recv.span)))
     }
 
     pub(super) fn method(&mut self, e: &'p ir::Expr, recv: &'p ir::Expr, name: &str, args: &'p [ir::Arg]) -> R<Expr> {
@@ -166,6 +163,7 @@ fn property(of: &LTy, name: &str) -> Option<Prim> {
         (LTy::Map(..), "keys") => Prim::MapKeys,
         (LTy::Map(..), "values") => Prim::MapValues,
         (LTy::Map(..), "entries") => Prim::MapEntries,
+        (LTy::Range(_), "size") => Prim::RangeSize,
         (LTy::Range(_), "list") => Prim::RangeList,
         _ => return None,
     })

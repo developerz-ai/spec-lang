@@ -1,0 +1,21 @@
+// The laws of a kind stand here, and their premises too: the first is met whenever a row is added, the second never is.
+@allows(module)
+kind shelf(data: List[Field]) {
+  pub type this(data);
+
+  state this: Map[Int, this];
+
+  rule add(id: Int, data) = {
+    this[id] = this(data);
+  }
+
+  rule clear() = {
+    this = Map();
+  }
+
+  law what_is_added_is_there(t: Trace[this.add | this.clear]) =
+    t.steps.all(s => s.event.is(this.add()) implies s.after.this.size > 0);
+
+  law none_is_below(t: Trace[this.add | this.clear]) =
+    t.steps.all(s => s.after.this.size < 0 implies s.before.this.size < 0); //~ E-VACUOUS
+}

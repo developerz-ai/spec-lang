@@ -69,6 +69,11 @@ pub(crate) struct Traced<'l> {
     pub(crate) again: Vec<Value<'l>>,
 }
 
+/// How many of these, the first first, are due when the first is.
+fn tied(due: &[Due<'_>]) -> usize {
+    due.iter().take_while(|(at, _, _)| Some(at) == due.first().map(|(first, _, _)| first)).count()
+}
+
 /// What the evaluator knows of a run beside its world.
 #[derive(Debug, Default)]
 pub(super) struct Around<'l> {
@@ -83,6 +88,8 @@ pub(super) struct Around<'l> {
     pub(super) owing: Option<RuleId>,
     /// That call stopped at a `@pre` of its own: one that its caller may not make.
     pub(super) unowed: bool,
+    /// The run that a call of the test waits for.
+    pub(super) awaited: Option<super::task::Awaited<'l>>,
     /// `random.seed(n)` was called.
     pub(super) seeded: bool,
     /// The world is the end of another test's: its seed too.
@@ -214,7 +221,11 @@ impl<'l> Machine<'l> {
     pub(super) fn outcome(&mut self, r: RuleId, args: Vec<Option<Value<'l>>>) -> Halted<'l, Reply<'l>> {
         let given = self.outside(r, args);
         let given = self.while_running(r, given)?;
-        let bound = self.around.bound.take().unwrap_or_default();
+        let mut bound = self.around.bound.take().unwrap_or_default();
+        let r = self.lir.rule(r).on_behalf.map_or(r, |of| {
+            bound.drain(..bound.len().min(1));
+            of
+        });
         self.happened(r, bound, &given);
         Ok(given)
     }
@@ -398,9 +409,10 @@ impl<'l> Machine<'l> {
     /// Does the first thing that is due. Of several at one time a test takes the first in the source: it has one story.
     /// A trace has all of them.
     fn first_due(&mut self, k: &'l Kernel, mut due: Vec<Due<'l>>) -> Halted<'l, ()> {
-        let Some((first, _, _)) = due.first() else { return Ok(()) };
-        let tied = due.iter().take_while(|(at, _, _)| at == first).count();
-        let n = if self.around.traced.is_some() { self.pick(tied) } else { 0 };
+        if due.is_empty() {
+            return Ok(());
+        }
+        let n = if self.around.traced.is_some() { self.pick(tied(&due)) } else { 0 };
         self.fall(k, due.swap_remove(n))
     }
 
@@ -417,11 +429,20 @@ impl<'l> Machine<'l> {
         Ok(self.due(k)?.iter().any(|(_, fall, _)| matches!(fall, Fall::Wake(_))))
     }
 
-    /// The same as a choice of a trace: what else is due waits, and so does what this one causes.
-    pub(super) fn once_due(&mut self) -> Halted<'l, ()> {
-        let Some(k) = self.kernel() else { return Ok(()) };
-        let due = self.due(k)?;
-        self.first_due(k, due)
+    /// How many things are due next, all at one time.
+    pub(super) fn due_next(&mut self) -> Halted<'l, usize> {
+        let Some(k) = self.kernel() else { return Ok(0) };
+        Ok(tied(&self.due(k)?))
+    }
+
+    /// The n-th of them happens: what else is due waits, and so does what this one causes. `false`: it is not there.
+    pub(super) fn falls_due(&mut self, n: usize) -> Halted<'l, bool> {
+        let Some(k) = self.kernel() else { return Ok(false) };
+        let mut due = self.due(k)?;
+        if n >= tied(&due) {
+            return Ok(false);
+        }
+        self.fall(k, due.swap_remove(n)).map(|()| true)
     }
 
     /// The rule of a timer. It is no step of a trace when it changed nothing, refused nothing and made nothing run.
@@ -560,6 +581,9 @@ impl<'l> Machine<'l> {
             (EngineOp::IdFresh | EngineOp::RandomInt | EngineOp::RandomToken, _) => {
                 return self.chance(*op, &args, e.span);
             }
+            (EngineOp::RunAttempt, _) => return self.fact_of_the_run(0, e.span),
+            (EngineOp::RunDue, _) => return self.fact_of_the_run(1, e.span),
+            (EngineOp::RunKey, _) => return self.fact_of_the_run(2, e.span),
             (EngineOp::ClockAt, [Value::Time(t)]) => {
                 let k = self.kernel_at(e.span)?;
                 if *t < 0 {

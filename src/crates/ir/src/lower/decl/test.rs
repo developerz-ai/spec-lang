@@ -85,8 +85,9 @@ impl Lowerer {
         match &a.kind {
             AK::Arrow(place, value) => {
                 let Some(place) = self.given_place(&mut Cx::new(m, BodyKind::Value), place)? else {
-                    let what = format!("the `@given` item `{}`", self.prog.snippet(a.span));
-                    return Err(IrError::unsupported(a.span, what));
+                    let what = "an item of `@given` is a test, a place of a state with its value, or a pretend";
+                    return Err(IrError::error("E-NOTE-ARG", a.span, what)
+                        .with_expected("`stock -> 3`, `an_earlier_test` or `Late(by: 3)`", self.prog.snippet(a.span)));
                 };
                 // A part of a state may refine what an item before it gave; the whole of it would undo that.
                 let state = place.state();

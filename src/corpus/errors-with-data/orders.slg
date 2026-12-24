@@ -1,0 +1,45 @@
+// What is written there is computed first, as it is written. Then, field by field, what nobody gives and the claims.
+type Off(at: 0..=9, by: Int);
+type Two(a: Int, b: Int);
+type Said(a: 0..=9 = low(2), b: Int, c: 0..=9 = low(1));
+type Low(n: Int);
+type High(n: Int);
+
+fn low(n: Int) -> Int = if n > 0 then n else fail Low(n);
+fn high(n: Int) -> Int = if n < 9 then n else fail High(n);
+
+fn off(n: Int) -> Int = fail Off(n, by: high(n));
+fn two(n: Int) -> Int = fail Two(b: high(n), a: low(-n));
+fn said(n: Int) -> Int = fail Said(b: high(n));
+
+@guard(n < 5 else Off(n, by: high(n)))
+rule stay(n: Int) = {}
+
+@guard(n < 5 else Two(b: high(n), a: low(-n)))
+rule go(n: Int) = {}
+
+@guard(n < 5 else Said(b: high(n), a: 4))
+rule say(n: Int) = {}
+
+test a_function_fails = {
+  off(8) -> fail Off(8, by: 8);
+  off(12) -> fail High(12);
+  two(9) -> fail High(9);
+  two(8) -> fail Low(-8);
+  said(9) -> fail High(9);
+  said(1) -> fail Said(2, b: 1, c: 1);
+}
+
+test a_guard_refuses = {
+  stay(8) -> fail Off(8, by: 8);
+  stay(12) -> fail High(12);
+  go(9) -> fail High(9);
+  go(8) -> fail Low(-8);
+  say(9) -> fail High(9);
+  say(8) -> fail Said(4, b: 8, c: 1);
+}
+
+// So is what a test expects, and here there is none.
+test a_test_expects = {
+  off(8) -> fail Off(80, by: high(9));
+}

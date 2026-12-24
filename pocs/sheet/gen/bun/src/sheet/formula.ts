@@ -325,6 +325,7 @@ export function truthNamed(typed: string): rt.Option<boolean> {
 
 /** fn in_name (sheet/formula.slg:88): the characters a name is made of, without the `$` that only a reference has */
 export function inName(code: bigint): boolean {
+  rt.check(rt.u8, code, "argument `code`");
   return (
     (97n <= code && code <= 122n) ||
     (65n <= code && code <= 90n) ||
@@ -339,7 +340,7 @@ export function isName(typed: string): boolean {
   return (
     ((value2: bigint) => 1n <= value2 && value2 <= 100n)(rt.textSize(typed)) &&
     rt.byteList(rt.utf8(typed)).every((it: bigint) => inName(it)) &&
-    !((value2: bigint) => 48n <= value2 && value2 <= 57n)(rt.at(rt.byteList(rt.utf8(typed)), 0n)) &&
+    !((value2: bigint) => 48n <= value2 && value2 <= 57n)(rt.check(rt.u8, rt.byteAt(rt.utf8(typed), 0n))) &&
     !typed.startsWith(".") &&
     cell.named(typed).kind === "none" &&
     truthNamed(typed).kind === "none"

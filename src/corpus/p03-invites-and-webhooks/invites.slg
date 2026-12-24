@@ -1,20 +1,17 @@
-// invites: port of docs/pocs/03-invites-and-webhooks (invites only, as the design says).
-// Pins an `@access` that fails while it is evaluated, a guard that does (`invites[id]` on a missing id gives that
-// guard's error), a flow whose edges ask `by` and one that a record takes by itself after a week, a resend that begins
-// the week again, two maps and a set written by four rules, and laws over `t.states` and `t.steps` in which time passes.
-// The labels `@pii` and `@secret`, `Token` and `random.token()` are cut; see README.md.
-
-type InviteId = 1..=4;
-type UserId = 1..=4;
+// invites: docs/pocs/03-invites-and-webhooks with a rule that makes invites. Pins an `@access` that fails while it is
+// evaluated, a guard that does (`invites[id]` on a missing id gives that guard's error), a flow whose edges ask `by` and one
+// that a record takes by itself after a week, a resend that begins the week again with a token the engine draws, labels on
+// fields and parameters, an event, two maps and a set written by four rules, and laws over `t.states` and `t.steps` in which
+// time passes and the program stops anywhere.
 
 type Status = Pending | Accepted | Revoked | Expired;
-type Invite(email: Text, token: Text, status: Status = Pending);
+type Invite(@pii email: Text, @secret token: Token, status: Status = Pending);
 
-state invites: Map[InviteId, Invite];
-state members: Map[InviteId, UserId];
-state admins: Set[UserId];
+state invites: Map[Id[Invite], Invite];
+state members: Map[Id[Invite], Id[User]];
+state admins: Set[Id[User]];
 
-fn admin(by: UserId) -> Bool = by in admins;
+fn admin(by: Id[User]) -> Bool = by in admins;
 
 @edge(Pending -> Accepted, via: accept)
 @edge(Pending -> Revoked, via: revoke, by: admin)
@@ -22,58 +19,65 @@ fn admin(by: UserId) -> Bool = by in admins;
 @edge(Pending -> Expired, after: 7d)
 flow InviteLife(at: Invite.status);
 
+@why("whoever wants to know that somebody came in listens to this")
+pub event accepted(id: Id[Invite], user: Id[User]);
+
 @why("someone is asked in by an admin, once for each number")
 @access(admin(by))
 @uses(invites[id].write)
 @guard(not (id in invites) else Taken)
-pub rule invite(by: UserId, id: InviteId, email: Text, token: Text) = {
+pub rule invite(by: Id[User], id: Id[Invite], @pii email: Text, @secret token: Token) = {
   invites[id] = Invite(email, token: token);
 }
 
 @why("a wrong token and a missing invite give the same answer")
 @access(id in invites and invites[id].token == token)
-@uses(invites[id].write, members[id].write)
+@uses(invites[id].write, members[id].write, accepted.emit)
 @guard(invites[id].status == Pending else Gone)
-pub rule accept(by: UserId, id: InviteId, token: Text) = {
+pub rule accept(by: Id[User], id: Id[Invite], @secret token: Token) = {
   invites[id].status = Accepted;
   members[id] = by;
+  accepted.emit(id, user: by);
 }
 
 @why("an admin takes back an invite nobody has used")
 @access(admin(by))
 @uses(invites[id].write)
 @guard(invites[id].status == Pending else Gone)
-pub rule revoke(by: UserId, id: InviteId) = {
+pub rule revoke(by: Id[User], id: Id[Invite]) = {
   invites[id].status = Revoked;
 }
 
 @why("a resent invite has a new link, a new week, and a dead old link")
 @access(admin(by))
-@uses(invites[id].write)
+@uses(invites[id].write, random.read)
 @guard(invites[id].status == Pending else Gone)
-pub rule resend(by: UserId, id: InviteId, fresh: Text) = {
-  invites[id].token = fresh;
+pub rule resend(by: Id[User], id: Id[Invite]) = {
+  invites[id].token = random.token();
   invites[id].status = Pending;
 }
 
-@why("membership exists only through an accepted invite")
-law member_means_accepted(t: Trace[invite | accept | revoke | resend | crash]) =
-  t.states.all(s => s.members.keys.all(i => i in s.invites and s.invites[i].status == Accepted));
+@why("membership exists only through an accepted invite: asked from where one waits, for a drawn token seldom fits")
+@given(invited)
+law member_means_accepted(t: Trace[invite | accept | revoke | resend | crash], i: Id[Invite]) =
+  t.states.all(s => i in s.members implies i in s.invites and s.invites[i].status == Accepted);
 
 @why("an invite that left Pending never moves again")
-law closed_stays_closed(t: Trace[invite | accept | revoke | resend | crash], i: InviteId) =
+law closed_stays_closed(t: Trace[invite | accept | revoke | resend | crash], i: Id[Invite]) =
   t.steps.all(s => i in s.before.invites and s.before.invites[i].status != Pending implies
     s.after.invites[i].status == s.before.invites[i].status);
 
-const boss: UserId = 1;
-const ana: UserId = 2;
-const eve: UserId = 3;
-const i1: InviteId = 1;
+const boss: Id[User] = Id(1);
+const ana: Id[User] = Id(2);
+const eve: Id[User] = Id(3);
+const i1: Id[Invite] = Id(1);
+const link: Token = Token("t1");
+const other: Token = Token("t2");
 
 @given(
   clock.at(0s),
   admins -> Set(boss),
-  invites -> Map(i1 -> Invite("ana@example.com", token: "t1")),
+  invites[i1] -> Invite("ana@example.com", token: link),
 )
 test invited = {
   assert invites[i1].status == Pending;
@@ -81,51 +85,51 @@ test invited = {
 
 @given(invited)
 test accepted_once = {
-  accept(ana, id: i1, token: "t1");
-  accept(eve, id: i1, token: "t1") -> fail Gone;
+  accept(ana, id: i1, token: link);
+  accept(eve, id: i1, token: link) -> fail Gone;
   revoke(boss, id: i1) -> fail Gone;
   assert members == Map(i1 -> ana);
 }
 
 @given(invited)
 test wrong_token_looks_like_no_invite = {
-  accept(eve, id: i1, token: "guess") -> fail NotFound;
-  accept(eve, id: 4, token: "t1") -> fail NotFound;
+  accept(eve, id: i1, token: Token("guess")) -> fail NotFound;
+  accept(eve, id: Id(4), token: link) -> fail NotFound;
 }
 
 @given(invited)
 test an_admin_invites = {
-  invite(eve, id: 2, email: "eve@example.com", token: "t2") -> fail NotFound;
-  invite(boss, id: i1, email: "eve@example.com", token: "t2") -> fail Taken;
-  invite(boss, id: 2, email: "eve@example.com", token: "t2");
-  accept(eve, id: 2, token: "t2");
+  invite(eve, id: Id(2), email: "eve@example.com", token: other) -> fail NotFound;
+  invite(boss, id: i1, email: "eve@example.com", token: other) -> fail Taken;
+  invite(boss, id: Id(2), email: "eve@example.com", token: other);
+  accept(eve, id: Id(2), token: other);
 }
 
 @given(invited)
 test a_week_passes = {
   clock.advance(7d);
-  accept(ana, id: i1, token: "t1") -> fail Gone;
+  accept(ana, id: i1, token: link) -> fail Gone;
   assert invites[i1].status == Expired;
 }
 
 @given(invited)
 test resending_restarts_the_week = {
   clock.advance(6d);
-  resend(boss, id: i1, fresh: "t2");
+  resend(boss, id: i1);
   clock.advance(6d);
   assert invites[i1].status == Pending;
-  accept(ana, id: i1, token: "t1") -> fail NotFound;
-  accept(ana, id: i1, token: "t2");
-  resend(boss, id: i1, fresh: "t3") -> fail Gone;
+  accept(ana, id: i1, token: link) -> fail NotFound;
+  accept(ana, id: i1, token: invites[i1].token);
+  resend(boss, id: i1) -> fail Gone;
 }
 
 @given(invited)
 test only_admins = {
   revoke(eve, id: i1) -> fail NotFound;
-  resend(eve, id: i1, fresh: "t2") -> fail NotFound;
+  resend(eve, id: i1) -> fail NotFound;
 }
 
 @given(invited)
 test a_missing_invite_is_gone_to_an_admin = {
-  revoke(boss, id: 4) -> fail Gone;
+  revoke(boss, id: Id(4)) -> fail Gone;
 }

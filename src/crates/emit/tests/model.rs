@@ -172,6 +172,86 @@ task work() = { one(); }
     assert_eq!(said, [(Some("m.work"), "unsupported: a task that a command calls: let a rule start it")]);
 }
 
+/// A handler whose replies come from outside.
+const FAR: &str = "@uses(far.call)
+handler far {
+  @uses(far.call)
+  @fails(Lost)
+  task ask(n: Int) -> Int;
+}
+";
+
+/// An app whose task asks `far`, and then does `step`, which fails with one of `errors`.
+fn over_far(test: &str, before: &str, step: &str, errors: &str) -> Result<AppModel, Vec<String>> {
+    let libs = directory(test, &[("shell/vocab.slg", SHELL), ("far/vocab.slg", FAR)]);
+    let text = format!(
+        "use far;\nstate n: Int = 0;\n{before}
+rule add(by: Int) = {{ n = n + by; }}
+@fails(Lost{errors})\ntask work() = {{\n  let got = far.ask(1);\n  {step}\n  add(got);\n}}
+rule go() = {{ work.start(); }}\n@bin(\"a\") app A(rules: [go]);"
+    );
+    let p = program(libs, &[("m", &text)]);
+    AppModel::of(&p.lir, &p.facts, p.app()).map_err(|ds| ds.into_iter().map(|d| d.message).collect())
+}
+
+#[test]
+fn a_task_that_asks_the_outside_has_its_journal_in_the_store() {
+    let late = "type Late(by: Int);\n@fails(Late)\nrule late(by: Int) = { fail Late(by); }";
+    let waits = over_far("journal", late, "late(2);", ", Late").unwrap().waits.expect("a run waits");
+    assert_eq!(
+        waits.asks.iter().map(|a| (a.name.as_str(), a.fails.as_deref())).collect::<Vec<_>>(),
+        [("far.ask", Some("Lost"))]
+    );
+    let sites: Vec<_> = waits.journal.sites.iter().flatten().map(|s| s.name.as_str()).collect();
+    assert_eq!(sites, ["m.work#0", "m.work#1", "m.work#2"]);
+    let errors: Vec<_> = waits.journal.errors.iter().map(|e| (e.name.as_str(), e.is_named, e.fields.len())).collect();
+    assert_eq!(errors, [("Late", true, 1)]);
+}
+
+#[test]
+fn what_no_rule_of_the_app_comes_to_is_no_call_of_it() {
+    let libs = directory("unreached", &[("shell/vocab.slg", SHELL), ("far/vocab.slg", FAR)]);
+    let text = "use far;\nstate n: Int = 0;\n@fails(Lost)\ntask work() = { let got = far.ask(1); add(got); }
+task calm() = { add(2); }
+rule add(by: Int) = { n = n + by; }\nrule go() = { work.start(); }\nrule stay() = { calm.start(); }
+@bin(\"a\") app A(rules: [go]);\n@bin(\"b\") app B(rules: [stay]);";
+    let p = program(libs, &[("m", text)]);
+    let asks = |i: usize| {
+        let waits = AppModel::of(&p.lir, &p.facts, &p.lir.apps[i]).unwrap().waits.expect("a run waits");
+        (waits.asks.len(), waits.journal.sites.iter().flatten().count())
+    };
+    assert_eq!([asks(0), asks(1)], [(1, 2), (0, 0)]);
+}
+
+#[test]
+fn a_journal_keeps_what_has_one_form_only() {
+    let refused = |test: &str, before: &str, step: &str, errors: &str| {
+        over_far(test, before, step, errors).expect_err("a refusal")
+    };
+    let two = "@fails(Late)\nrule one() = { fail Late(1); }\n@fails(Late)\nrule two() = { fail Late(\"a\"); }";
+    let elsewhere = "unsupported: the error `Late` in an app whose tasks call the outside: it has other data elsewhere, so declare it";
+    assert_eq!(refused("two_errors", two, "one();\n  two();", ", Late"), [elsewhere]);
+    let raw = "rule raw() -> Bytes = { return b\"a\"; }";
+    let value = "unsupported: a step whose value is not plain data, in a task of an app that calls the outside";
+    assert_eq!(refused("no_data", raw, "let _ = raw();", ""), [value]);
+}
+
+#[test]
+fn no_task_of_an_app_waits_for_the_run_of_another() {
+    let text = "state n: Int = 0;
+rule one() -> Int = { n = n + 1; return n; }
+@idempotent(key)
+task paid(key: Text) -> Int = { return one(); }
+task ship(key: Text) = { paid(key); }
+rule ask(key: Text) = { ship.start(key); }
+@bin(\"a\") app A(rules: [ask]);";
+    let p = over_shell("task_waits", &[("m", text)]);
+    let refused = AppModel::of(&p.lir, &p.facts, p.app()).expect_err("a refusal");
+    let said: Vec<_> = refused.iter().map(|d| (d.decl.as_deref(), d.message.as_str())).collect();
+    let why = "unsupported: a task that waits for the run of another: a store has no form for it";
+    assert_eq!(said, [(Some("m.ship"), why)]);
+}
+
 #[test]
 fn a_reply_that_is_kept_is_kept_between_two_runs() {
     let kept = "state n: Int = 0;

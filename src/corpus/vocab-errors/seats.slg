@@ -51,5 +51,5 @@ test what_a_surface_answers = {
 // Without `@status`, by where the program raises it.
 test a_default_status = {
   assert Closed.status == 409;
-  assert NoSuchSeat.status == 500 and Never.status == 500;
+  assert NoSuchSeat.status == 409 and Never.status == 409;
 }

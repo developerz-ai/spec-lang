@@ -49,8 +49,9 @@ Item<T> at(const List<T>& xs, Int index) {
   if (i == xs.size()) missing();
   return xs[i];
 }
+// The same as a place to write: of a `std::vector<bool>` it is a stand-in that changes with the list.
 template <class T>
-typename List<T>::reference at(List<T>& xs, Int index) {
+typename List<T>::reference slot(List<T>& xs, Int index) {
   const auto i = index.index(xs.size());
   if (i == xs.size()) missing();
   return xs[i];
@@ -200,16 +201,16 @@ template <class T>
 List<T> reversed(const List<T>& xs) {
   return List<T>(xs.rbegin(), xs.rend());
 }
-// The first `count` items; a negative count stops E-TYPE-ARITY.
+// The first `count` items; a negative count stops E-CLAIM.
 template <class T>
 List<T> take(const List<T>& xs, Int count) {
-  if (count < Int{0}) stop("E-TYPE-ARITY", "`list.take` takes one Int, at least 0");
+  if (count < Int{0}) stop("E-CLAIM", "`list.take` takes one Int, at least 0");
   const auto n = std::min(count.index(xs.size()), xs.size());
   return List<T>(xs.begin(), xs.begin() + static_cast<std::ptrdiff_t>(n));
 }
 template <class T>
 List<T> drop(const List<T>& xs, Int count) {
-  if (count < Int{0}) stop("E-TYPE-ARITY", "`list.drop` takes one Int, at least 0");
+  if (count < Int{0}) stop("E-CLAIM", "`list.drop` takes one Int, at least 0");
   const auto n = std::min(count.index(xs.size()), xs.size());
   return List<T>(xs.begin() + static_cast<std::ptrdiff_t>(n), xs.end());
 }
@@ -348,7 +349,7 @@ const V& at(const Map<K, V>& m, const std::type_identity_t<K>& key) {
   return it->second;
 }
 template <class K, class V>
-V& at(Map<K, V>& m, const std::type_identity_t<K>& key) {
+V& slot(Map<K, V>& m, const std::type_identity_t<K>& key) {
   const auto it = m.find(key);
   if (it == m.end()) missing();
   return it->second;
@@ -374,6 +375,7 @@ M map_of(std::initializer_list<typename M::value_type> entries) {
 // ---- ranges ----
 
 // The numbers of the range ascending; more than ten million stops E-RUNTIME.
+Int size(const Range& range);
 List<Int> list(const Range& range);
 inline bool contains(const Range& range, Int n) {
   return range.has(n);

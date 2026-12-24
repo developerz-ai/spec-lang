@@ -1,0 +1,1 @@
+fn f(grid: Map[(Int, Int), Int]) -> Int = grid[1, 2]; //~ E-TYPE-ARITY

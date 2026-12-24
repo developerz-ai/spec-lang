@@ -4,8 +4,8 @@
 //! 1. `play_input(n)` makes room for `n` bytes and gives their address; the host
 //!    writes the program there, `path NUL text NUL path NUL text`, in UTF-8.
 //! 2. `play_open()`, then `play_run(unit, traces)`, `play_replay(unit)`,
-//!    `play_mends(unit)` or `play_breaks()`: each gives the length of its
-//!    answer, JSON in UTF-8.
+//!    `play_mends(unit)`, `play_breaks()` or `play_try(edit)`: each gives the
+//!    length of its answer, JSON in UTF-8.
 //! 3. `play_output()` gives the address of the answer, valid until the next call.
 //!
 //! The prefix keeps a native build from replacing a symbol of its C library,
@@ -88,10 +88,16 @@ extern "C" fn play_mends(unit: usize) -> usize {
     answer(|h| h.session.as_ref().map_or(Json::Arr(Vec::new()), |s| crate::mends::mends(&h.sources, s, unit)))
 }
 
-/// [`crate::breaks::breaks`] of the program last opened.
+/// [`crate::breaks::breaks`] of the program last opened; none when it has errors.
 #[unsafe(no_mangle)]
 extern "C" fn play_breaks() -> usize {
-    answer(|h| crate::breaks::breaks(&h.sources))
+    answer(|h| h.session.as_ref().map_or(Json::Arr(Vec::new()), crate::breaks::breaks))
+}
+
+/// [`crate::breaks::tried`]; `null` when there is no such edit.
+#[unsafe(no_mangle)]
+extern "C" fn play_try(edit: usize) -> usize {
+    answer(|h| h.session.as_ref().map_or(Json::Null, |s| crate::breaks::tried(&h.sources, s, edit)))
 }
 
 #[cfg(test)]

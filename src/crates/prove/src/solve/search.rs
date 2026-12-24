@@ -612,7 +612,7 @@ impl Search<'_> {
             let fact = self.term(self.fact(st, f.0)?)?;
             let [a, b] = fact.args[..] else { return Err(Fault::DoesNotFollow) };
             self.atoms(&mut said, a, *c)?;
-            self.atoms(&mut said, b, -*c)?;
+            self.atoms(&mut said, b, c.checked_neg().ok_or(Fault::Overflow)?)?;
         }
         let mut uses: BTreeMap<Name, i128> = uses.into_iter().map(|(f, c)| (f.0, c)).collect();
         for (t, c) in said.into_iter().filter(|(_, c)| *c != 0) {
@@ -1066,7 +1066,8 @@ impl Search<'_> {
                     *hi = Some(hi.map_or(end, |h| h.min(end)));
                 } else {
                     // At least `constant / -c`, and the next whole number up from there.
-                    let end = -end.div_euclid(-c);
+                    let up = c.checked_neg().and_then(|c| end.checked_div_euclid(c)?.checked_neg());
+                    let Some(end) = up else { continue };
                     *lo = Some(lo.map_or(end, |l| l.max(end)));
                 }
             }

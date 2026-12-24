@@ -503,8 +503,9 @@ impl Terms {
         let Some(most) = d.constant.checked_neg().map(|n| n.div_euclid(step)) else { return self.bank.le(a, b) };
         let first = d.atoms.values().next().copied().unwrap_or(1);
         let sign = if first > 0 { 1 } else { -1 };
-        let left = Sum { atoms: d.atoms.iter().map(|(&t, &c)| (t, c / step * sign)).collect(), constant: 0 };
-        let left = self.sum(&left)?;
+        let atoms = d.atoms.iter().map(|(&t, &c)| Some((t, (c / step).checked_mul(sign)?)));
+        let Some(atoms) = atoms.collect() else { return self.bank.le(a, b) };
+        let left = self.sum(&Sum { atoms, constant: 0 })?;
         if sign == 1 {
             let most = self.int(most)?;
             return self.bank.le(left, most);
@@ -544,7 +545,7 @@ impl Terms {
         }
         let d = Sum { atoms: d.atoms.iter().map(|(&t, &c)| (t, c / step)).collect(), constant: d.constant / step };
         // One atom alone, equal to the rest: or the atoms, equal to a number.
-        let (left, right) = match d.atoms.iter().find(|(_, c)| c.abs() == 1) {
+        let (left, right) = match d.atoms.iter().find(|(_, c)| matches!(c, 1 | -1)) {
             Some((&atom, &c)) => {
                 let left = Sum { atoms: BTreeMap::from([(atom, 1)]), constant: 0 };
                 // `c * atom + rest = 0`, so `atom = -c * rest`.
@@ -604,7 +605,7 @@ impl Terms {
         {
             return self.int(r);
         }
-        if m.abs() == 1 {
+        if matches!(m, 1 | -1) {
             return self.int(0);
         }
         // Whole multiples of `m` change nothing.

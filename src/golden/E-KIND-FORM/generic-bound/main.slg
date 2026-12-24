@@ -1,0 +1,2 @@
+type Bits[K: Key](set: List[K]); //~ E-KIND-FORM
+rule swap[T](a: T, b: T) = { return; } //~ E-KIND-FORM

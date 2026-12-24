@@ -86,7 +86,13 @@ Reply Waiting::called(Thunk<Event> event) {
 }
 
 void Waiting::happened(const Event& event, const Reply& reply) {
-  if (between.traced && between.traced->watcher != nullptr) between.traced->watcher->happened(event, reply, now());
+  if (!between.traced || between.traced->watcher == nullptr) return;
+  Watcher& watcher = *between.traced->watcher;
+  if (const std::optional<int> rule = on_behalf(event.rule)) {
+    watcher.happened(Event{*rule, {event.args.begin() + 1, event.args.end()}}, reply, now());
+  } else {
+    watcher.happened(event, reply, now());
+  }
 }
 
 // ---- the outside ----
@@ -195,10 +201,6 @@ void Waiting::do_first(const std::vector<Due>& due) {
   const Time first = due.front().at;
   const auto later = std::ranges::find_if(due, [&](const Due& x) { return x.at != first; });
   comes_due(due[between.traced ? pick(static_cast<std::size_t>(later - due.begin())) : 0]);
-}
-
-void Waiting::do_next(const std::vector<Due>& due) {
-  if (!due.empty()) comes_due(due.front());
 }
 
 void Waiting::comes_due(const Due& what) {

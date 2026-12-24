@@ -43,7 +43,6 @@ fn checks(params: &[Param]) -> Vec<&DTy> {
 fn undrawn(lir: &Lir, t: &DTy, seen: &mut BTreeSet<TypeId>) -> Option<&'static str> {
     match t {
         DTy::Regex if lir.patterns.is_empty() => Some("Regex"),
-        DTy::Bytes => Some("Bytes"),
         DTy::Data => Some("Data"),
         DTy::Func(..) => Some("function"),
         DTy::Named(id) if seen.insert(*id) => match &lir.ty(*id).def {

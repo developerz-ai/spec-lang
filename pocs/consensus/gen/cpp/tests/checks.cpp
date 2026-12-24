@@ -10,7 +10,9 @@
 #include "raft/tests/middle.hpp"
 #include "raft/tests/turns.hpp"
 #include "raft/wire.hpp"
+#include "rt/bytes.hpp"
 #include "rt/suite.hpp"
+#include "rt/word.hpp"
 
 namespace {
 
@@ -1453,7 +1455,7 @@ void run(const rt::test::Config& config) {
       {.name = "raft.cluster.every_world_was_come_to",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
-                const rt::Trace<World>&) -> bool {
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) { return w.seen == rt::concat({rt::str(w.world)}); });
     }};
   },
@@ -1472,7 +1474,7 @@ void run(const rt::test::Config& config) {
       {.name = "raft.laws.election_safety",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
-                const rt::Trace<World>&) -> bool {
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
       return rt::all(t.states,
                      [&](const program::World& w) { return slg_program::raft::laws::one_leader_a_term(w.world); });
     }};
@@ -1492,7 +1494,7 @@ void run(const rt::test::Config& config) {
       {.name = "raft.laws.leader_append_only",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
-                const rt::Trace<World>&) -> bool {
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
         return slg_program::raft::laws::leaders_only_append(s.before.world, s.after.world);
       });
@@ -1513,7 +1515,7 @@ void run(const rt::test::Config& config) {
       {.name = "raft.laws.log_matching",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
-                const rt::Trace<World>&) -> bool {
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
       return rt::all(t.states, [&](const program::World& w) { return slg_program::raft::laws::logs_match(w.world); });
     }};
   },
@@ -1532,7 +1534,7 @@ void run(const rt::test::Config& config) {
       {.name = "raft.laws.leader_completeness",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
-                const rt::Trace<World>&) -> bool {
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
       return rt::all(t.states,
                      [&](const program::World& w) { return slg_program::raft::laws::leaders_are_complete(w.world); });
     }};
@@ -1552,7 +1554,7 @@ void run(const rt::test::Config& config) {
       {.name = "raft.laws.state_machine_safety",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
-                const rt::Trace<World>&) -> bool {
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
       return rt::all(t.states,
                      [&](const program::World& w) { return slg_program::raft::laws::machines_agree(w.world); });
     }};

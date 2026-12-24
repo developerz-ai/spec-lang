@@ -2,8 +2,8 @@
 
 use super::{Halt, Int, R, fail, overflow, stop};
 
-fn mismatch(msg: &str) -> Halt {
-    stop("E-TYPE-MISMATCH", msg)
+fn claim(msg: &str) -> Halt {
+    stop("E-CLAIM", msg)
 }
 
 /// The number that a shell writes in digits, and a `-` before them.
@@ -37,7 +37,7 @@ pub fn modulo(a: Int, b: Int) -> R<Int> {
 
 pub fn pow(a: Int, b: Int) -> R<Int> {
     if b < 0 {
-        return Err(mismatch("`pow` with a negative exponent"));
+        return Err(claim("`pow` with a negative exponent"));
     }
     u32::try_from(b).ok().and_then(|e| a.checked_pow(e)).ok_or_else(overflow)
 }
@@ -48,7 +48,7 @@ pub fn div(_: Int, _: Int) -> R<Int> {
 }
 
 fn naturals(a: Int, b: Int, op: &str) -> R<()> {
-    if a < 0 || b < 0 { Err(mismatch(&format!("`{op}` on a negative Int"))) } else { Ok(()) }
+    if a < 0 || b < 0 { Err(claim(&format!("`{op}` on a negative Int"))) } else { Ok(()) }
 }
 
 pub fn band(a: Int, b: Int) -> R<Int> {
@@ -79,7 +79,7 @@ pub fn shr(a: Int, b: Int) -> R<Int> {
 }
 
 pub fn abs(a: Int) -> R<Int> {
-    a.checked_abs().ok_or_else(|| mismatch("no `abs` of this Int"))
+    a.checked_abs().ok_or_else(overflow)
 }
 
 /// `b` numbers that sum to `a`: where it does not divide, the first ones are one further from 0. `b == 0` fails

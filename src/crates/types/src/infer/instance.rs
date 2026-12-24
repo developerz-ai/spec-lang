@@ -139,7 +139,10 @@ impl Instance<'_> {
                 return None;
             }
             let text = format!("`{}` at another type each time it comes back to itself", info.name);
-            Some(Diag::unsupported(self.span, text).with_note("hand its own type parameters on as they are"))
+            Some(
+                Diag::error("E-DECL-CYCLE", self.span, text)
+                    .with_note("so it needs ever more types: hand its own type parameters on as they are"),
+            )
         })?;
         let mut d = d.with_decl(p.qualified(self.decl));
         d.at.clone_from(&self.at);

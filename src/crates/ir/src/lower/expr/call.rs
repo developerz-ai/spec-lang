@@ -370,7 +370,16 @@ impl Lowerer {
         };
         let mut slots = Args::none(sig.len());
         let names: Vec<&str> = sig.iter().map(|(name, _)| name.as_str()).collect();
-        for (a, idx) in args.iter().zip(slots_of(&names, written(args)).map_err(|d| takes(&self.prog, d))?) {
+        let slots_given = match slots_of(&names, written(args)) {
+            Ok(given) => given,
+            Err(d) => {
+                // `f("all: {xs.join(", ")}")` is two texts: that the first ends inside its braces is the mistake.
+                let texts = args.iter().filter_map(|a| if let AK::Text(t) = &a.value.kind { Some(t) } else { None });
+                texts.filter(|t| t.prefix.is_none()).try_for_each(|t| self.pieces(t).map(|_| ()))?;
+                return Err(takes(&self.prog, d));
+            }
+        };
+        for (a, idx) in args.iter().zip(slots_given) {
             let ty = asked.get(idx);
             let is_fn = ty.is_some_and(|ty| matches!(&*open(&self.prog, ty).0, Ty::Func(of, _) if of.len() == 1));
             let value = match ty.and_then(|ty| self.core_choice(ty, &a.value)) {

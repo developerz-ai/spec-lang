@@ -19,13 +19,13 @@ std::optional<Time> next(Waiting& world) {
 }
 
 bool is_busy(Waiting& world, Time until) {
-  if (!world.ready().empty()) return true;
+  if (!world.runnable().empty()) return true;
   const auto at = next(world);
   return at && *at <= until;
 }
 
 Did advance(Waiting& world, Time until) {
-  if (const auto turns = world.ready(); !turns.empty()) {
+  if (const auto turns = world.runnable(); !turns.empty()) {
     world.perform(turns.front());
     return Did::ran;
   }

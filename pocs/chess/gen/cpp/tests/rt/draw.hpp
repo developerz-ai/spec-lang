@@ -143,6 +143,8 @@ class Draws {
   // The text with a size in lo..=hi: the least or the most now and then, else its own or the end closest to that. It is
   // cut, or goes on with a word over and over. Of kLongest at most, unless the least is more.
   Text sized(const Text& text, std::uint64_t lo, std::uint64_t hi);
+  // What a size of `has` becomes in lo..=hi, as `sized` says.
+  std::uint64_t fitted(std::uint64_t has, std::uint64_t lo, std::uint64_t hi);
 
   // How many characters or items; few most of the time, sometimes near a number the program mentions; at most `most`.
   std::uint64_t size(std::uint64_t most);
@@ -151,6 +153,10 @@ class Draws {
 
   // Goes into a collection and gives how many items it has; `close` leaves it.
   std::uint64_t open();
+  // Goes into one whose size is known; `close` leaves it too.
+  void enclose() {
+    ++inside_;
+  }
   void close() {
     --inside_;
   }

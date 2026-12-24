@@ -54,16 +54,24 @@ A library's runtime is `real/<lang>/` in the library's directory, and has a `run
 | `package` | a package of the language's registry and its version, `ffi 1.17.4`; may repeat |
 | `build` | a file the build runs or includes |
 | `commands` | the trigger whose rules a shell calls, each by the text of its first argument, `cli` |
-| `waits` | the directory of what only an app needs in which something waits. The project loads it by `index.ts`, `mod.rs`, `main.rb` or the `entry` in it |
-| `stays` | `trigger.text`, `cli.serve`: the command that such an app has itself |
+| `waits` | the directory of what only an app needs in which something waits. The project loads it by `index.ts`, `mod.rs`, `main.rb` or the `entry` in it. `.`: every app of this runtime stays, and all of it is for that |
+| `stays` | `trigger.text`, `cli.serve`: a command that an app has itself which stays; may repeat |
+| `paths` | the triggers whose first argument is a path from outside, `http.get http.post`. A declaration that the app names is then asked for, and `answers` says what of |
+| `words` | those of them whose other parameters stand behind the path in words, `http.get` |
+| `callers` | the triggers of a `fn` that is given a key and says whose it is, `http.bearer` |
 | `keeps` | the app note without which nothing is kept between two runs, `store` |
+| `serves` | a handler of the library whose operations of kind `task` this runtime makes in an app, `http` ([how](../../../libs/cli/real/README.md#a-library-that-calls-the-outside)); may repeat |
+
+An app without a shape is run by the library with an `executable` that no other such library `requires`: `http`, which builds on `cli`.
 
 A line that starts with `#` is a comment. Any other key is `E-UNSUPPORTED`. So are a missing runtime, a role nobody provides, an app no library runs, a foreign symbol without `<library>#`, and an executable that is not a plain file name. Without the note, the executable is the app's name in kebab case.
 
 `files(into)` leaves out `runtime.conf`, dotfiles, every `README.md` and the directory `waits`, and keeps the executable bit. `files_waiting(into)` has that directory too. `takes` refuses two rules with one command, and a parameter of a command that no word says: a record, a list, a sum with data. An app in which something waits it refuses where the runtime that runs it has no `waits`, a rule has the command of `stays`, or a task has no note of `keeps`.
 
+With `paths` (`paths.rs`) it refuses a second declaration at one path and method, one path with two names for a part, a parameter in a path or behind it that is no word, a `by` that a path has or that no caller says, and a `fn` that the app names and nothing asks for.
+
 ### The app as data
-`AppModel::of` has `waits` for an app in which something waits, falls due, reads the clock, takes from chance or keeps a reply: the kernel's states, which a store keeps beside the app's, `falls`, whether the app can stay, and for each task the hash of what a pass evaluates by itself ([what waits](../../../libs/cli/real/README.md#what-waits)). It refuses a task that a command calls, and a timer that the app does not name.
+`AppModel::of` has `waits` for an app in which something waits, falls due, reads the clock, takes from chance or keeps a reply: the kernel's states, which a store keeps beside the app's, `falls`, whether the app can stay, and for each task the hash of what a pass evaluates by itself ([what waits](../../../libs/cli/real/README.md#what-waits)). `asks` are the operations that its tasks ask of the outside, each made by a runtime that `serves` its handler, and `journal` says by which types a store reads what the steps of a run gave. It refuses a task that a command calls, one that waits for the run of another, and a timer that the app does not name.
 
 `AppModel` holds only plain data: no event and no trace. A rule the app names, or one with a trigger, must take and give plain data, and so must every state: otherwise `E-UNSUPPORTED` at the declaration. A rule that only other rules call is left out instead.
 
@@ -71,6 +79,8 @@ A line that starts with `#` is a comment. Any other key is `E-UNSUPPORTED`. So a
 - `TypeShape.word` is different for each type of the model; `shown` is for messages.
 - `fns` holds the `fn`s the app names, and those of one parameter whose type a foreign declaration takes: a library calls such a `fn` to name an asset.
 - A note's text is the text itself. The escapes are read when the program is lowered; escape it again for the language it is printed in. `spec_lang_lir::print::text::note` gives a note as it is written.
+
+`AppModel::answers`, where a runtime has `paths`: for each declaration that the app names, the errors that a call can end with and the schemas of its parameters and its result, and for each error with a status or data what they are (`errors.rs`). A schema is JSON Schema of what [the store](../../../libs/cli/real/README.md#the-store) writes (`schema.rs`), so whoever answers in JSON hands it on.
 
 ### Provenance
 ```rust

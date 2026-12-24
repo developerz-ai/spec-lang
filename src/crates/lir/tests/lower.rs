@@ -3,7 +3,7 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
-use spec_lang_ir::{Brand, LibPath, RuleId};
+use spec_lang_ir::{Brand, LibPath, RuleId, TypeId};
 use spec_lang_lir::eval::{self, Config, Status};
 use spec_lang_lir::manifest::NoteValue;
 use spec_lang_lir::node::{ExprKind, PatStep};
@@ -164,9 +164,13 @@ test same = { assert there_and_back(3) == Pair(3, \"a\") and again(1, []).second
             "m.Pair[Int, Text]",
             "m.Pair[Text, Int]",
             "m.Pair[List[Text], Int]",
+            "m.Pair[m.Names, Int]",
             "m.Pair[Int, List[Text]]"
         ]
     );
+    // The same values under another name: what a draw tells apart, and a `fn` does not.
+    let views: Vec<usize> = (0..).zip(&l.types).filter(|(_, t)| t.view_of.is_some()).map(|(i, _)| i).collect();
+    assert_eq!((views, l.types[7].view_of), (vec![7], Some(TypeId(6))));
     let fns: Vec<&str> = l.fns.iter().map(|f| f.info.qualified.as_str()).collect();
     let own = ["m.swap", "m.never_called", "m.there_and_back", "m.again"];
     assert_eq!(fns[..4], own);
@@ -241,39 +245,48 @@ test grows = { raise(3); let t = Node(1, Pair(Leaf, second: Leaf)); assert first
     green(&l);
 }
 
-/// The body of a `fn` with an `@access` sees the rows that its caller may read, and so does a contract around it: where the
-/// LIR would ask it of all the rows, it says so.
+/// A contract is asked of the rows that the caller may read, like the body: of a `fn` that has an `@access`, and of one
+/// that it calls.
 #[test]
-fn a_contract_of_what_a_caller_may_read_is_refused() {
-    let rows = "type Note(owner: Text, text: Text);
+fn a_contract_is_asked_of_what_a_caller_may_read() {
+    let (_, l) = lir("type Note(owner: Text, text: Text);
 @access(owner -> all) state notes: Map[Int, Note];
-@access(true) fn mine(by: Text) -> Int = count(1);";
-    for count in [
-        "fn count(more: Int) -> Int = notes.size + more;",
-        "@pre(more > 0) fn count(more: Int) -> Int = notes.size + more;",
-    ] {
-        let made = spec_lang_lir::lower(&program(&format!("{rows}\n{count}")));
-        let refused =
-            made.err().is_some_and(|errors| errors.iter().all(|d| d.message.contains("the rows its caller may read")));
-        assert_eq!(refused, count.starts_with("@pre"), "{count}");
-    }
+@access(true) rule add(by: Text, id: Int) = { notes[id] = Note(by, text: \"\"); }
+@access(true) @post(result == notes.size + 1) fn mine(by: Text) -> Int = count(1);
+@pre(notes.size < 2) fn count(more: Int) -> Int = notes.size + more;
+test each_has_one = { add(\"ana\", id: 1); add(\"bob\", id: 2); mine(\"ana\") -> 2; mine(\"bob\") -> 2; }");
+    green(&l);
 }
 
-/// All the data of an error is there before any of it is checked, and it is computed in the order written. Where the LIR
-/// has another order and it can be told, it says so.
+/// All the data that is written there before any of it is checked, computed in the order written; then the fields in
+/// the order of the type, each with its default and its claim.
 #[test]
-fn data_of_an_error_whose_order_can_be_told_is_refused() {
-    let claimed = "data of an error that may fail, behind data that has a claim";
-    let turned = "data of an error that is written in another order than its type has it, and may fail";
-    for (text, what) in [
-        ("fn f(xs: List[Int], n: Int) -> Int = if n > 0 then n else fail Off(n, by: xs[0]);", claimed),
-        ("@guard(n > 0 else Off(n, by: xs[0]))\nrule f(xs: List[Int], n: Int) -> Int = n;", claimed),
-        ("@guard(n > 0 else Two(b: xs[0], a: xs[1]))\nrule f(xs: List[Int], n: Int) -> Int = n;", turned),
-    ] {
-        let src = format!("type Off(at: 0..=9, by: Int);\ntype Two(a: Int, b: Int);\n{text}");
-        let errors = spec_lang_lir::lower(&program(&src)).unwrap_err();
-        assert!(errors.iter().all(|d| d.code == "E-UNSUPPORTED" && d.message.contains(what)), "{text}: {errors:?}");
-    }
+fn data_of_an_error_is_computed_as_the_engine_does() {
+    let (_, l) = lir("type Off(at: 0..=9, by: Int);
+type Two(a: Int, b: Int);
+type Said(a: 0..=9 = low(2), b: Int, c: 0..=9 = low(1));
+type Low(n: Int);
+type High(n: Int);
+fn low(n: Int) -> Int = if n > 0 then n else fail Low(n);
+fn high(n: Int) -> Int = if n < 9 then n else fail High(n);
+fn off(n: Int) -> Int = fail Off(n, by: high(n));
+fn two(n: Int) -> Int = fail Two(b: high(n), a: low(-n));
+fn said(n: Int) -> Int = fail Said(b: high(n));
+@guard(n < 5 else Off(n, by: high(n)))
+rule stay(n: Int) = { }
+@guard(n < 5 else Two(b: high(n), a: low(-n)))
+rule go(n: Int) = { }
+@guard(n < 5 else Said(b: high(n), a: 4))
+rule say(n: Int) = { }
+test t = {
+  off(8) -> fail Off(8, by: 8); off(12) -> fail High(12);
+  two(9) -> fail High(9); two(8) -> fail Low(-8);
+  said(9) -> fail High(9); said(1) -> fail Said(2, b: 1, c: 1);
+  stay(8) -> fail Off(8, by: 8); stay(12) -> fail High(12);
+  go(9) -> fail High(9); go(8) -> fail Low(-8);
+  say(9) -> fail High(9); say(8) -> fail Said(4, b: 8, c: 1);
+}");
+    green(&l);
 }
 
 /// A broken contract says which call broke it, and in that call no value that has a label.
@@ -294,18 +307,38 @@ test post = { assert echo(7, key: mark()) == \"\"; }");
     );
 }
 
-/// A value of `Pair[Seat]` is made as a `Pair[Int]`, so nothing would check it for being a seat.
+/// A value of `Pair[Seat]` is made as a `Pair[Int]`, and asked for more where the first is written.
 #[test]
-fn a_claim_inside_a_type_argument_is_refused() {
-    for (text, what) in [
-        ("state best: Pair[Seat] = Pair(1);", "the type `Pair[Seat]`"),
-        ("fn made(n: Int) -> Int = Pair[Seat](n).first;", "a type argument with a claim"),
-        ("fn made(n: Int) -> Int = same[List[1..=3]]([n]).size;", "a type argument with a claim"),
-    ] {
-        let src = format!("type Seat = 1..=3;\ntype Pair[T](first: T);\nfn same[T](x: T) -> T = x;\n{text}");
-        let errors = spec_lang_lir::lower(&program(&src)).unwrap_err();
-        assert!(errors.iter().all(|d| d.code == "E-UNSUPPORTED" && d.message.contains(what)), "{text}: {errors:?}");
-    }
+fn an_argument_with_a_claim_makes_a_view() {
+    let (_, l) = lir("type Seat = 1..=3;
+type Pair[T](first: T, more: Option[Pair[T]] = none);
+state best: Pair[Seat] = Pair(1);
+state some: Pair[Int] = Pair(9);
+fn same[T](x: T) -> T = x;
+rule put(n: Int) = { best = Pair(n); some = best; }
+test t = { put(3); assert same[List[1..=3]]([1]) == [1] and same([4]) == [4] and some == Pair(3); }");
+    green(&l);
+    let views: Vec<(&str, &str)> = l
+        .types
+        .iter()
+        .filter_map(|t| Some((t.info.qualified.as_str(), l.ty(t.view_of?).info.qualified.as_str())))
+        .collect();
+    assert_eq!(views, [("m.Pair[m.Seat]", "m.Pair[Int]")]);
+    let values = |ty: &LTy| if let LTy::Named(t) = ty { l.ty(*t).view_of } else { panic!("{ty:?}") };
+    assert!(l.states.iter().all(|s| values(&s.ty).is_none()) && l.states[0].ty == l.states[1].ty);
+    assert_eq!(l.fns.iter().filter(|f| f.info.args.len() == 1).count(), 2, "one `same` for each claim");
+}
+
+/// The tuple that `all(a: ..)` is here has no names: its text is made of its parts, and in a list there is none to make.
+#[test]
+fn the_text_of_an_all_has_its_names() {
+    let rules = "rule one() -> Int = { return 1; }\nrule word() -> Text = { return \"w\"; }\n";
+    let deep = "task deep() -> Text = \"{all(x: all(a: one(), b: word()), y: word())}\";
+test t = { deep() -> \"all(x: all(a: 1, b: \\\"w\\\"), y: \\\"w\\\")\"; }";
+    green(&lir(&format!("{rules}{deep}")).1);
+    let listed = "task listed() -> Text = {\n  let r = all(a: one(), b: word());\n  return \"{[r]}\";\n}";
+    let errors = spec_lang_lir::lower(&program(&format!("{rules}{listed}"))).unwrap_err();
+    assert!(errors.iter().all(|d| d.code == "E-UNSUPPORTED" && d.message.contains("holds an `all(..)`")), "{errors:?}");
 }
 
 #[test]
@@ -429,26 +462,23 @@ test one_is_too_few = { assert not full(pot, from: 2); pour(4); assert full(pot,
     assert_eq!(modules("use made;\ntest t = { assert 1 < 2; }"), ["core", "m"]);
 }
 
-/// The pairs of the evaluator are pairs of calls.
+/// The printers name one in which more happens than calls by a form of its own.
 #[test]
-fn a_law_over_two_traces_is_refused_where_more_happens_than_calls() {
-    let law = |rules: &str| {
+fn a_law_over_two_traces_says_whether_more_happens_than_calls() {
+    let named = |rules: &str| {
         let head = "state n: Int = 0;\nstate at: Time = 0s;\nevent moved();\n";
-        format!("{head}{rules}\nlaw two(a: Trace[up], b: Trace[up]) = a.steps.size >= 0 or b.steps.size > 9;")
+        let law = "law two(a: Trace[up], b: Trace[up]) = a.steps.size >= 0 or b.steps.size > 9;";
+        let (_, l) = lir(&format!("{head}{rules}\n{law}"));
+        assert_eq!(l.laws[0].beside, Some(1));
+        !spec_lang_lir::pending::compared_worlds(&l).is_empty()
     };
-    let calls = law("rule up() = { n = n + 1; }");
-    assert!(spec_lang_lir::lower(&program(&calls)).is_ok_and(|l| l.laws[0].beside == Some(1)));
-    let more = [
+    assert!(!named("rule up() = { n = n + 1; }"));
+    for rules in [
         "@uses(at.write, clock.read)\nrule up() = { at = now(); }",
         "@on(every(1s))\nrule up() = { n = n + 1; }",
         "@uses(moved.emit)\nrule up() = { moved.emit(); }\n@on(moved)\nrule hear() = { n = n + 1; }",
-    ];
-    for rules in more {
-        let said = refusals(&law(rules));
-        assert!(
-            said.iter().any(|(d, _)| d.contains("a law over two traces in which more happens")),
-            "{rules}: {said:?}"
-        );
+    ] {
+        assert!(named(rules), "{rules}");
     }
 }
 

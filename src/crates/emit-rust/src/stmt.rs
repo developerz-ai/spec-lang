@@ -1,12 +1,14 @@
 //! Statements, blocks, places. A `return` leaves the innermost block expression: the Rust function or closure
 //! when that block is its body (`return Ok(v)`), else a labelled block (`break 'b v`).
 
-use crate::code::{As, Code, Fx, Target, declared, uses};
-use crate::cx::given_anew;
+use crate::atomic::Access;
+use crate::code::{As, Code, Fx, Target, declared, of_word, uses, word};
+use crate::cx::{Cx, given_anew};
 use crate::names::{bare, ident};
 use crate::pat::Does;
-use crate::undo::{Change, Root, Step, Writes, assignable, field_name, walk_into};
-use spec_lang_lir::node::{Block, Expected, Expr, ExprKind, Logic, Place, PlaceRoot, PlaceStep, Stmt, StmtKind};
+use crate::undo::{Change, Root, Step, Writes, assignable, ends_in_word, field_name, walk_into};
+use spec_lang_ir::StateId;
+use spec_lang_lir::node::{Block, Expected, Expr, ExprKind, Place, PlaceRoot, PlaceStep, Stmt, StmtKind};
 use spec_lang_lir::{DTy, LTy, Prim, TypeDef, walk};
 
 impl Fx<'_, '_> {
@@ -58,6 +60,13 @@ impl Fx<'_, '_> {
 
     /// Prints statements up to the first top-level `return`, whose value it gives back.
     fn stmts(&mut self, stmts: &[Stmt], out: &mut Vec<String>) -> Option<Code> {
+        let picks = self.picks.clone();
+        let tail = self.in_scope(stmts, out);
+        self.picks = picks;
+        tail
+    }
+
+    fn in_scope(&mut self, stmts: &[Stmt], out: &mut Vec<String>) -> Option<Code> {
         let ends = std::mem::take(&mut self.ends);
         let mut lets = Vec::new();
         let mut tail = None;
@@ -126,7 +135,15 @@ impl Fx<'_, '_> {
     fn stmt(&mut self, s: &Stmt, rest: &[Stmt], out: &mut Vec<String>) {
         let ends = std::mem::take(&mut self.ends);
         match &s.kind {
+            StmtKind::Let { name, value, .. } if self.is_picked(name, value, rest) => {
+                let c = self.picked(value);
+                out.extend(c.pre.iter().cloned());
+                let LTy::List(item) = &value.ty else { return };
+                out.push(format!("let {}: Vec<&{}> = {};", ident(name), self.ty(item), c.text));
+                self.picks.insert(ident(name));
+            }
             StmtKind::Let { name, ty, check, value, .. } => {
+                self.picks.remove(&ident(name));
                 let c = self.value(value);
                 out.extend(c.pre.iter().cloned());
                 if matches!(ty, LTy::Never) {
@@ -144,7 +161,10 @@ impl Fx<'_, '_> {
                 let v = self.value(value);
                 self.assign(place, v, out);
             }
-            StmtKind::Mutate { place, op, args } => self.mutate(place, *op, args, out),
+            StmtKind::Mutate { place, op, args, was } => match Access::of(*op) {
+                Some(access) => self.step(place, access, args, was.as_deref(), out),
+                None => self.mutate(place, *op, args, out),
+            },
             StmtKind::Expr(e) => {
                 let c = self.expr(e);
                 out.extend(c.pre.iter().cloned());
@@ -173,6 +193,7 @@ impl Fx<'_, '_> {
                 out.push(format!("rt::assert({})?;", c.text));
             }
             StmtKind::For { var, iter, body, .. } => {
+                let is_picked = self.holds_picks(iter);
                 let c = self.expr(iter);
                 out.extend(c.pre.iter().cloned());
                 let n = ident(var);
@@ -197,7 +218,21 @@ impl Fx<'_, '_> {
                         (_, true) => (format!("&{one}"), String::new()),
                         _ => (one, format!("let {n} = {n}.to_owned();")),
                     };
-                    out.push(format!("for {one} in {} {{ {own} {body} }}", c.reference()));
+                    let items = if is_picked { format!("{}.iter().copied()", c.receiver()) } else { c.reference() };
+                    out.push(format!("for {one} in {items} {{ {own} {body} }}"));
+                    return;
+                }
+                // A state's list that the body leaves as it is: each item is copied in its turn, and never the list.
+                if let LTy::List(item) = &iter.ty
+                    && self.is_left_alone(iter, body)
+                {
+                    let body = self.nested(body);
+                    let at = self.tmp();
+                    let own = if self.cx.copy(item) { "copied" } else { "cloned" };
+                    let one = declared(&n, &body);
+                    out.push(format!("let mut {at} = 0;"));
+                    let next = format!("{}.get({at}).{own}()", c.receiver());
+                    out.push(format!("while let Some({one}) = {next} {{ {at} += 1; {body} }}"));
                     return;
                 }
                 let body = self.nested(body);
@@ -213,12 +248,17 @@ impl Fx<'_, '_> {
                 out.push(format!("{head} {{ rt::budget::turn()?; {body} }}"));
             }
             StmtKind::If { cond, then, els } => {
-                // `if a { if b { .. } }` is one question.
-                if let (None, [Stmt { kind: StmtKind::If { cond: inner, then, els: None }, .. }]) =
+                // `if a { if b { .. } }` is one question, and so is a third in it.
+                let (mut asked, mut then) = (vec![cond], then);
+                while let (None, [Stmt { kind: StmtKind::If { cond, then: inner, els: None }, .. }]) =
                     (els, &then.stmts[..])
-                    && self.value(inner).pre.is_empty()
+                    && self.value(cond).pre.is_empty()
                 {
-                    let c = self.logic(Logic::And, cond, inner);
+                    asked.push(cond);
+                    then = inner;
+                }
+                if asked.len() > 1 {
+                    let c = self.all(&asked);
                     out.extend(c.pre.iter().cloned());
                     out.push(format!("if {} {{ {} }}", c.text, self.nested(then)));
                     return;
@@ -271,7 +311,7 @@ impl Fx<'_, '_> {
     }
 
     /// A value bound to a temporary unless simple.
-    fn bind(&mut self, c: Code, out: &mut Vec<String>) -> String {
+    pub fn bind(&mut self, c: Code, out: &mut Vec<String>) -> String {
         out.extend(c.pre.iter().cloned());
         if c.simple && !c.m {
             return c.text;
@@ -281,7 +321,7 @@ impl Fx<'_, '_> {
         t
     }
 
-    fn keys(&mut self, place: &Place, out: &mut Vec<String>) -> Vec<String> {
+    pub fn keys(&mut self, place: &Place, out: &mut Vec<String>) -> Vec<String> {
         walk::keys(place)
             .map(|e| {
                 let c = self.value(e);
@@ -296,7 +336,7 @@ impl Fx<'_, '_> {
         let keys: Vec<Code> = walk::keys(place).map(|e| self.value(e)).collect();
         let plain = keys.iter().all(|k| k.simple && !k.m && k.pre.is_empty()) && self.unchecked(place.key.as_ref());
         // `m.set_x(..)` has the machine: its arguments may read it, not change it.
-        let free = matches!(place.root, PlaceRoot::Local(_)) || !borrows_machine(&v.text);
+        let free = self.root_of(place).is_err() || !borrows_machine(&v.text);
         let value = if alone && plain && free {
             out.extend(v.pre.iter().cloned());
             v.text
@@ -358,7 +398,7 @@ impl Fx<'_, '_> {
     /// The change `op` makes at the place without looking at the rest of the collection. The items already there are
     /// of their type, unless a claim says more of the whole or reads what may have changed since. An added item is
     /// checked before a lookup on the way could fail, so such a place has none.
-    fn in_place(&self, place: &Place, op: Prim) -> Option<Change> {
+    pub fn in_place(&self, place: &Place, op: Prim) -> Option<Change> {
         let change = Change::of(op)?;
         let alone = match &place.check {
             Some(d) if !self.cx.trivial(d) => {
@@ -438,14 +478,31 @@ impl Fx<'_, '_> {
     /// The write itself: the machine's method for it, or the local's place.
     fn write(&mut self, place: &Place, keys: &[String], change: Change, value: &str, out: &mut Vec<String>) {
         let path: Vec<Step> = place.path.iter().map(Step::of).collect();
-        out.push(match &place.root {
-            PlaceRoot::Local(n) => self.write_local(&ident(n), &path, keys, change, value),
-            PlaceRoot::State(s) => {
-                let (method, fails) = Writes::method(self.cx, Root::State(*s), path, change);
-                let args: Vec<&str> = keys.iter().map(String::as_str).chain([value]).collect();
+        out.push(match self.root_of(place) {
+            Err(local) => self.write_local(&ident(local), &path, keys, change, value),
+            Ok(root) => {
+                let kept = as_kept(self.cx, &path, value);
+                let (method, fails) = Writes::method(self.cx, root, path, change);
+                let args: Vec<&str> = keys.iter().map(String::as_str).chain([kept.as_str()]).collect();
                 format!("m.{method}({}){};", args.join(", "), if fails { "?" } else { "" })
             }
         });
+    }
+
+    /// What a write to the place changes: a part of the machine, or a local.
+    fn root_of<'p>(&self, place: &'p Place) -> Result<Root, &'p str> {
+        match &place.root {
+            PlaceRoot::State(s) => Ok(Root::State(*s)),
+            PlaceRoot::Local(n) => {
+                let kept = self.kept.as_ref().filter(|(local, _)| local == n);
+                kept.map(|(_, root)| root.clone()).ok_or(n.as_str())
+            }
+        }
+    }
+
+    /// Whether the value is a state, or a part of one, that nothing in the loop's body can write.
+    fn is_left_alone(&self, iter: &Expr, body: &Block) -> bool {
+        state_of(iter).is_some_and(|s| !self.cx.facts.block(body).writes.contains(&s))
     }
 
     fn write_local(&self, root: &str, path: &[Step], keys: &[String], change: Change, value: &str) -> String {
@@ -458,12 +515,15 @@ impl Fx<'_, '_> {
             (Change::Set, last) => {
                 let boxed = matches!(last, Some((Step::Field(ty, i), _)) if self.cx.is_boxed(*ty, None, *i));
                 let place = assignable(self.cx, root, path, keys);
+                let value = as_kept(self.cx, path, value);
                 // A local record moved out of cannot be written behind its pointer: the pointer is made again.
                 if boxed { format!("{at} = Box::new({value});") } else { format!("{place} = {value};") }
             }
             (Change::Push, _) => format!("{at}.push({value});"),
             (Change::Insert, _) => format!("{at}.insert({value});"),
             (Change::Take | Change::Remove, _) => format!("{at}.remove(&{value});"),
+            // A step of its own: `Fx::step`.
+            (Change::Atomic(_), _) => String::new(),
         }
     }
 
@@ -484,6 +544,10 @@ impl Fx<'_, '_> {
             let (atomic, text) = match step {
                 PlaceStep::Field { ty, index } => {
                     let field = format!("{}.{}", cur.receiver(), field_name(self.cx, *ty, *index));
+                    if self.cx.is_word(*ty, *index) {
+                        cur = Code { copy: true, ..Code::val(of_word(&field)) };
+                        continue;
+                    }
                     (true, if self.cx.is_boxed(*ty, None, *index) { format!("(*{field})") } else { field })
                 }
                 PlaceStep::MapKey(_) => {
@@ -509,6 +573,20 @@ fn stays(iter: &Expr, body: &Block) -> bool {
         ExprKind::Local(n) => !walk::assigned(body).contains(n),
         ExprKind::Const(_) => true,
         _ => false,
+    }
+}
+
+/// The value as the place at the end of the path keeps it.
+fn as_kept(cx: &Cx<'_>, path: &[Step], value: &str) -> String {
+    if ends_in_word(cx, path) { word(value) } else { value.to_string() }
+}
+
+/// The state that the value is, or is a part of.
+fn state_of(e: &Expr) -> Option<StateId> {
+    match &e.kind {
+        ExprKind::State(s) => Some(*s),
+        ExprKind::Field { recv, .. } => state_of(recv),
+        _ => None,
     }
 }
 

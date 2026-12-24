@@ -3,11 +3,12 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
-use spec_lang_ir::{FnId, Over, RuleId, Subject, TypeId};
+use spec_lang_ir::{FnId, Over, RuleId, StateId, Subject, TypeId};
 use spec_lang_lir::eval::{CheckOutcome, Config, run_all};
-use spec_lang_lir::node::{Expr, ExprKind, Via};
+use spec_lang_lir::node::PlaceStep;
 use spec_lang_lir::print::text;
-use spec_lang_lir::{Edge, Flow, Guard, GuardKind, Info, LTy, Lir, Refusal, StateRole, Within, expand, vectors};
+use spec_lang_lir::program::{Asked, TaskRuns, TypeDef};
+use spec_lang_lir::{Edge, Flow, Info, Lir, StateRole, Within, expand, vectors};
 use spec_lang_syntax::Span;
 use spec_lang_types::Checked;
 use spec_lang_wire::Json;
@@ -28,7 +29,7 @@ fn flow(lir: &mut Lir, edges: &[(u32, u32, &str)], deadlines: &[(u32, u32, i128)
     let by_rule = edges.iter().map(|(a, b, r)| edge(*a, *b, Some(rule(r)), None));
     let edges = by_rule.chain(deadlines.iter().map(|(a, b, d)| edge(*a, *b, None, Some(*d)))).collect();
     let info = Info { name: "Life".into(), qualified: "m.Life".into(), ..lir.types[record].info.clone() };
-    lir.flows.push(Flow { info, record: TypeId(u32::try_from(record).unwrap()), field: 0, edges });
+    lir.flows.push(Flow { info, records: vec![TypeId(u32::try_from(record).unwrap())], field: 0, edges });
 }
 
 /// What each test of the program ends with: nothing, or its code and what it says.
@@ -111,7 +112,7 @@ test a_state_that_is_the_record = {{
     // A -> A: a write of the field itself is a move also to where it stands; around it, only a difference is one.
     let edges = [(0, 1, "field"), (0, 1, "record"), (0, 1, "fill"), (0, 1, "all"), (0, 1, "state_field")];
     flow(&mut lir, &[&edges[..], &[(1, 2, "state_whole")]].concat(), &[]);
-    expand(&mut lir, Vec::new()).unwrap();
+    expand(&mut lir, Vec::new(), false).unwrap();
     assert_eq!(failures(&lir), [""; 0]);
     assert!(lir.kernel.is_none(), "nothing here waits");
 }
@@ -121,7 +122,7 @@ fn a_deadline_is_named_by_the_way_to_its_place() {
     let names = |src: &str| {
         let mut lir = lowered(&format!("{ROWS}{src}"));
         flow(&mut lir, &[], &[(0, 1, 5)]);
-        expand(&mut lir, Vec::new()).unwrap();
+        expand(&mut lir, Vec::new(), false).unwrap();
         let rules = &lir.kernel.as_ref().unwrap().falls;
         assert!(!rules.is_empty());
         lir.rules.iter().filter(|r| r.info.name.starts_with("Life")).map(|r| r.info.name.clone()).collect::<Vec<_>>()
@@ -138,7 +139,7 @@ fn what_no_side_has_a_meaning_for_is_refused() {
     let refused = |src: &str, deadlines: &[(u32, u32, i128)], word: &str| {
         let mut lir = lowered(&format!("{ROWS}{src}"));
         flow(&mut lir, &[], deadlines);
-        let ds = expand(&mut lir, Vec::new()).unwrap_err();
+        let ds = expand(&mut lir, Vec::new(), false).unwrap_err();
         assert!(ds.iter().all(|d| d.code == "E-UNSUPPORTED"), "{ds:?}");
         assert!(ds.iter().any(|d| d.message.contains(word)), "{ds:?}");
     };
@@ -161,29 +162,79 @@ fn a_task_that_stops_has_no_result() {
         let (mut lir, ticks) = vectors::unexpanded(&world("tasks", |s| s)).unwrap();
         let task = lir.rules.iter_mut().find(|r| r.info.name == task).unwrap();
         task.budget.within = Some(Within { limit: 5, per: None, over });
-        expand(&mut lir, ticks).map_err(|ds| ds.iter().map(|d| (d.code, d.message.clone())).collect::<Vec<_>>())
+        expand(&mut lir, ticks, false).map_err(|ds| ds.iter().map(|d| (d.code, d.message.clone())).collect::<Vec<_>>())
     };
     assert!(budget("goes_on", Over::Stop).is_ok());
-    // Three tasks call `walk`. With a budget that ends it, it has a run of its own, and they are refused too.
     let refused = budget("walk", Over::Stop).unwrap_err();
-    assert!(refused.iter().all(|(code, _)| *code == "E-UNSUPPORTED"), "{refused:?}");
-    let (calls, own): (Vec<_>, Vec<_>) = refused.iter().partition(|(_, why)| why.contains("a run of its own"));
-    assert_eq!((calls.len(), own.len()), (3, 1), "{refused:?}");
-    assert!(own[0].1.contains("a task with a result"), "{refused:?}");
+    assert!(matches!(&refused[..], [("E-UNSUPPORTED", said)] if said.contains("a task with a result")), "{refused:?}");
 }
 
+/// Who waits for a run, and for whose, is made for the tasks that it can happen to, and for no other program.
 #[test]
-fn a_rule_left_behind_is_told_all_it_asks_for() {
-    let told = |forget: bool| {
-        let (mut lir, ticks) = vectors::unexpanded(&world("retry", |s| s)).unwrap();
-        let retries = lir.rules.iter_mut().filter_map(|r| r.task.as_mut()).flat_map(|t| &mut t.retry);
-        let args = retries.filter_map(|r| r.exhausted.as_mut()).flat_map(|x| &mut x.args);
-        args.for_each(|a| *a = a.filter(|_| !forget));
-        expand(&mut lir, ticks).map_err(|ds| ds.into_iter().map(|d| d.message).collect::<Vec<_>>())
+fn only_a_task_that_calls_one_with_a_run_can_wait_for_it() {
+    let made = |folder: &str, name: &str| {
+        let path = format!("{}/vectors/{folder}/{name}.json", env!("CARGO_MANIFEST_DIR"));
+        let lir = vectors::world(&Json::parse(&std::fs::read_to_string(path).unwrap()).unwrap()).unwrap();
+        let kernel = lir.kernel.as_ref().unwrap();
+        let of = |is: &dyn Fn(&TaskRuns) -> bool| {
+            let runs = kernel.runs.iter().filter(|t| is(t));
+            runs.map(|t| lir.rule(t.task).info.name.clone()).collect::<Vec<_>>().join(" ")
+        };
+        let TypeDef::Sum { variants } = &lir.ty(kernel.entry).def else { panic!("a journal is a sum") };
+        let waits = variants.iter().any(|v| v.name == "Waits");
+        (of(&|t| t.called.is_some()), of(&|t| t.hold.is_some()), waits)
     };
-    assert!(told(false).is_ok());
-    let refused = told(true).unwrap_err();
-    assert!(refused.iter().all(|d| d.contains("takes its default")), "{refused:?}");
+    assert_eq!(made("world", "tasks"), (String::new(), String::new(), false));
+    let called = "keyed twice brief there back".to_string();
+    // `through` waits in the steps of `one_call`, which are its own.
+    let waiting = "one_call caught through asks_twice no_key both mixed raced either again brief patient there back";
+    assert_eq!(made("ahead", "called"), (called, waiting.to_string(), true));
+}
+
+/// Two tasks that leave one rule behind, and one of them gives it less: each has a turn of its own in the queue.
+#[test]
+fn a_rule_left_behind_takes_defaults_for_what_it_is_not_told() {
+    let lir = lowered(
+        "state given_up: List[Text];
+rule bad() = { fail No; }
+rule give_up(n: Int, why: Text = \"tired\") = { given_up.push(\"{n} {why}\"); }
+@retry(2, exhausted: give_up)
+task go(n: Int) = { bad(); }
+@retry(2, exhausted: give_up)
+task say(why: Text, n: Int) = { bad(); }
+test both = {
+  go.start(1);
+  say.start(\"late\", n: 2);
+  tasks.drain();
+  assert given_up.size == 2 and \"1 tired\" in given_up and \"2 late\" in given_up;
+}",
+    );
+    let waits = &lir.kernel.as_ref().unwrap().waits;
+    assert_eq!(waits.iter().map(|w| &w.given[..]).collect::<Vec<_>>(), [[true, false], [true, true]]);
+    assert_eq!(failures(&lir), Vec::<String>::new());
+}
+
+/// What a journal calls a site by stays when another task changes.
+#[test]
+fn a_site_goes_by_its_task_and_its_number_there() {
+    let sites = |more: &str| {
+        let src = format!(
+            "state log: List[Int];
+rule note(n: Int) = {{ log.push(n); }}
+task first() = {{ note(1);{more} }}
+@guard(log.size < 9 else Full)
+task second() = {{ note(2); all(note(3), note(4)); }}"
+        );
+        let lir = lowered(&src);
+        let of = |(r, n): &(RuleId, u32)| (lir.rule(*r).info.name.clone(), *n);
+        lir.kernel.as_ref().unwrap().sites.iter().map(of).collect::<Vec<_>>()
+    };
+    let second = |all: Vec<(String, u32)>| all.into_iter().filter(|(task, _)| task == "second").collect::<Vec<_>>();
+    let (few, more) = (sites(""), sites(" note(7);"));
+    assert_eq!((few.len(), more.len()), (6, 7));
+    // The guard, a step, the block, and its two steps.
+    assert_eq!(second(few.clone()), (0..5).map(|n| ("second".to_string(), n)).collect::<Vec<_>>());
+    assert_eq!(second(few), second(more));
 }
 
 /// No program of `vectors/world` says `over: report`.
@@ -208,31 +259,36 @@ fn a_program_may_have_a_module_named_kernel() {
     assert_eq!(lir.state(lir.kernel.as_ref().unwrap().now).info.qualified, "kernel_.now");
 }
 
-/// One question before the body is about one write, straight to the field.
+/// One question before the body is about one write, straight to the field: each other is asked where it is made.
 #[test]
-fn a_guard_of_an_edge_is_asked_for_each_write_or_refused() {
-    let refused = |body: &str, guarded: bool| {
-        let mut lir = lowered(&format!("{ROWS}state one: Row = Row(A, n: 0);\nrule go() = {{ {body} }}"));
-        flow(&mut lir, &[(0, 1, "go"), (1, 2, "go")], &[]);
-        lir.flows[0].edges[0].by = Some(Subject { f: FnId(0), takes_row: false });
-        let rule = lir.rules.iter_mut().find(|r| r.info.name == "go").unwrap();
-        let cond = Expr::new(ExprKind::Bool(true), LTy::Bool, NOWHERE);
-        let error = Refusal { name: "Forbidden".into(), ty: None, args: Vec::new() };
-        let guard = Guard { cond, error, kind: GuardKind::Edge, span: NOWHERE, via: Via::default() };
-        rule.guards.extend(guarded.then_some(guard));
-        expand(&mut lir, Vec::new()).err().map(|ds| {
-            assert_eq!((ds.len(), ds[0].code), (1, "E-UNSUPPORTED"), "{body}");
-            assert!(ds[0].message.contains("`by`"), "{}", ds[0].message);
+fn a_move_that_the_guard_does_not_speak_for_is_asked_at_its_write() {
+    let asks = |body: &str, guarded: bool, by: bool| {
+        let by = if by { "by: Int" } else { "" };
+        let rules = format!(
+            "fn may(by: Int) -> Bool = by == 1;\nrule set() = {{ one.status = A; }}\nrule go({by}) = {{ {body} }}"
+        );
+        let mut lir = lowered(&format!("{ROWS}state one: Row = Row(A, n: 0);\n{rules}"));
+        flow(&mut lir, &[(0, 1, "go"), (1, 2, "go"), (1, 0, "set")], &[]);
+        let may = lir.fns.iter().position(|f| f.info.name == "may").unwrap();
+        lir.flows[0].edges[0].by = Some(Subject { f: FnId(u32::try_from(may).unwrap()), takes_row: false });
+        let field = PlaceStep::Field { ty: lir.flows[0].records[0], index: lir.flows[0].field };
+        let asked = Asked { state: StateId(0), path: vec![field], from: vec![0] };
+        lir.rules.iter_mut().find(|r| r.info.name == "go").unwrap().asked.extend(guarded.then_some(asked));
+        let ends = expand(&mut lir, Vec::new(), false);
+        ends.map(|()| lir.fns.iter().any(|f| f.info.name.ends_with("_forbids"))).map_err(|ds| {
+            assert!(ds.len() == 1 && ds[0].code == "E-UNSUPPORTED" && ds[0].message.contains("`by`"), "{ds:?}");
         })
     };
-    assert_eq!(refused("one.n = 1; one.status = B;", true), None);
+    assert_eq!(asks("one.n = 1; one.status = B;", true, false), Ok(false));
     for (body, guarded) in [
         ("one.status = B;", false),
         ("one.status = B; one.status = C;", true),
         ("for i in 0..<2 { one.status = B; }", true),
         ("one = Row(B, n: 1);", true),
+        ("set(); one.status = B;", true),
     ] {
-        assert_eq!(refused(body, guarded), Some(()), "{body}");
+        assert_eq!(asks(body, guarded, true), Ok(true), "{body}");
+        assert_eq!(asks(body, guarded, false), Err(()), "{body}");
     }
 }
 
@@ -240,7 +296,7 @@ fn a_guard_of_an_edge_is_asked_for_each_write_or_refused() {
 fn a_program_with_none_of_the_forms_is_left_as_it_is() {
     let mut lir = lowered("state n: Int = 0;\nrule add(k: Int) = { n = n + k; }\ntest t = { add(2); n -> 2; }");
     let before = text::program(&lir);
-    expand(&mut lir, Vec::new()).unwrap();
+    expand(&mut lir, Vec::new(), false).unwrap();
     assert_eq!(text::program(&lir), before);
 }
 
@@ -257,7 +313,7 @@ fn what_is_added_has_names_of_its_own() {
         let json = Json::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
         let (mut lir, ticks) = vectors::unexpanded(&json).unwrap();
         let states = lir.states.len();
-        expand(&mut lir, ticks).unwrap();
+        expand(&mut lir, ticks, false).unwrap();
         kernels += usize::from(lir.kernel.is_some());
         assert!(lir.states[states..].iter().all(|s| s.role == StateRole::Kernel), "{path:?}");
         assert_eq!(given_twice(&lir), [""; 0], "{path:?}");
@@ -270,7 +326,7 @@ fn what_is_added_has_names_of_its_own() {
     flow(&mut lir, &[], &[(1, 2, 5)]);
     lir.flows[1].info.name = "life".into();
     lir.flows[1].info.qualified = "m.life".into();
-    expand(&mut lir, Vec::new()).unwrap();
+    expand(&mut lir, Vec::new(), false).unwrap();
     assert_eq!(given_twice(&lir), [""; 0]);
 }
 

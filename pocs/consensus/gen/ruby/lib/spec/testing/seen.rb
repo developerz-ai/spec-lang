@@ -9,14 +9,14 @@ module Spec
     # `decimals` are its other numbers, each a Rational.
     Mentions = Struct.new(:ints, :texts, :times, :dates, :urls, :decimals, :consts, keyword_init: true)
 
-    # Whether a value of the type may be drawn again: a number, a text, a record, a sum with data, under any name and
-    # claim. Of the others every value comes soon, or what they hold is drawn again.
+    # Whether a value of the type may be drawn again: a number, a text, an id, a record, a sum with data, under any
+    # name and claim. Of the others every value comes soon, or what they hold is drawn again.
     def self.repeats?(type)
       case type.kind
       when :int, :range, :time, :date, :word, :decimal, :exact, :float,
-           :text, :sized, :token, :url, :where, :record then true
+           :text, :bytes, :sized, :token, :url, :id, :where, :record then true
       when :alias, :between, :measured then repeats?(type.of)
-      when :sum then type.variants.any?(Class)
+      when :sum then type.data?
       else false
       end
     end
@@ -36,10 +36,11 @@ module Spec
         end
       end
 
-      # The places of a world: the value of every state of the program at the state's type. What the kernel keeps is none.
+      # The places of a world: the value of every state that the program has written down, at the state's type. Who owns
+      # what, and what a device says, are no values that a program has.
       def self.places(program, world)
-        program.states.zip(world.deconstruct).reject { |state, _| state.hidden? }
-               .map { |state, value| [state.type, value, state.labels] }
+        states = program.states.zip(world.deconstruct).select { |state, _| state.declared? }
+        states.map { |state, value| [state.type, value, state.labels] }
       end
 
       # `under` are the labels of the place that they are for.
@@ -77,7 +78,7 @@ module Spec
         when :map then value.each { |key, item| parts([type.key, type.of], [key, item]) }
         when :tuple then parts(type.items, value)
         when :record then fields(type, value.deconstruct)
-        when :sum then fields(value.class, value.spec_fields) unless value.is_a?(Sum::Constant)
+        when :sum then fields(type.variants[value.spec_tag], value.spec_fields) unless value.is_a?(Sum::Constant)
         end
       end
 

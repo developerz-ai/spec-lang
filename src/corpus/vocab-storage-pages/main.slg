@@ -1,0 +1,245 @@
+// vocab-storage-pages pins: the vocabulary `storage` as one program, a page that `layout` lays out, behind a log. A page is
+// changed where it lies in a state and through a `mut` parameter, stands on the disk as its bytes, and after a power cut is
+// what the log says.
+
+use storage;
+
+type TxId = u64;
+type PageId = u64;
+type Lsn = u64;
+
+// A key and a value with their sizes before them, and what stands behind them.
+layout Cell(klen: u16, vlen: u16, key: Bytes[klen], value: Bytes[vlen], rest: Rest);
+
+@size(512B)
+@endian(little)
+layout Page(
+  crc: u32,
+  kind: u8 where self in [1, 2],
+  _: u8,
+  nslots: u16,
+  lsn: Lsn,
+  slots: Array[u16, nslots],
+  heap: Rest,
+) {
+  law fits(p: Page) =
+    16B + p.nslots.int * 2B + p.heap.size == 512B;
+
+  law codec(p: Page) =
+    Page.decode(p.encode()) == p;
+
+  @why("a slot says how far before the end of the page its cell begins, so a new slot moves none of them")
+  fn cell(p: Page, slot: u16) -> Cell = Cell.decode(p.heap.drop(p.heap.size - slot.int));
+
+  fn cells(p: Page) -> List[Cell] = p.slots.map(s => p.cell(s));
+  fn keys(p: Page) -> List[Bytes] = p.cells().map(it.key);
+
+  fn get(p: Page, key: Bytes) -> Option[Bytes] = match p.cells().find(it.key == key) {
+    Some(c) => Some(c.value);
+    none => none;
+  }
+
+  fn used(p: Page) -> Int = p.slots.map(it.int).max() else 0;
+
+  fn has_room(p: Page, key: Bytes, value: Bytes) -> Bool =
+    p.used() + 4B + key.size + value.size + 2B <= p.heap.size;
+
+  @guard(p.has_room(key, value) else PageFull)
+  rule insert(p: mut Page, key: Bytes, value: Bytes) = {
+    let new =
+      Cell(u16(key.size), vlen: u16(value.size), key: key, value: value, rest: b"").encode();
+    let had = p.used();
+    let at = u16(had + new.size);
+    let slots = p.slots.filter(p.cell(it).key < key) + [at] + p.slots.filter(p.cell(it).key > key);
+    let free = p.heap.size + (p.slots.size - slots.size) * 2B - at.int;
+    let heap = p.heap.take(free) + new + p.heap.drop(p.heap.size - had);
+    p = p.with(nslots: u16(slots.size), slots: slots, heap: heap);
+  }
+}
+
+type Entry = Put(tx: TxId, page: PageId, key: Bytes, value: Bytes) | Commit(tx: TxId);
+log Wal(entry: Entry);
+
+state cache: Map[PageId, Page];
+state disk: Map[PageId, Bytes];
+state writers: Map[PageId, Set[TxId]]; // since the page was last on disk
+state acked: Set[TxId];
+state lost: Set[TxId]; // whoever was under way when the power went
+
+const BLANK: Page = Page(0, kind: 1, nslots: 0, lsn: 0, slots: [], heap: zeros(512B - 16B));
+
+fn zeros(n: 0..=512) -> Bytes = {
+  var out = b"\x00";
+  while out.size < n { out = out + out; }
+  return out.take(n);
+}
+
+// A page has the number of the last entry that changed it: what the log says up to that one, it has.
+rule write(id: PageId, key: Bytes, value: Bytes, lsn: Lsn) = {
+  if not (id in cache) { cache[id] = if id in disk then Page.decode(disk[id]) else BLANK; }
+  if cache[id].lsn < lsn {
+    cache[id].insert(key, value);
+    cache[id].lsn = lsn;
+  }
+}
+
+fn is_over(tx: TxId) -> Bool = tx in acked or tx in lost;
+
+@why("what is written is on its way to the log before a page has it")
+@uses(
+  Wal.synced.read,
+  Wal.tail.write,
+  acked.read,
+  lost.read,
+  cache[id].write,
+  disk.read,
+  writers[id].write,
+)
+@guard(not is_over(tx) else Ended)
+@fails(PageFull, BadLayout)
+pub rule put(tx: TxId, id: PageId, key: Bytes, value: Bytes) -> Lsn = {
+  let lsn = u64(Wal.push(Put(tx, page: id, key: key, value: value)));
+  write(id, key: key, value: value, lsn: lsn);
+  writers[id] = (writers[id] else Set()) + Set(tx);
+  return lsn;
+}
+
+@why("whoever is told that it is done has it on the disk")
+@uses(Wal.synced.write, Wal.tail.write, acked[tx].write, lost.read)
+@guard(not is_over(tx) else Ended)
+pub rule commit(tx: TxId) = {
+  Wal.push(Commit(tx));
+  Wal.sync();
+  acked.insert(tx);
+}
+
+@why("no page on the disk is ahead of the log, and none has what may still be undone")
+@uses(Wal.synced.read, acked.read, cache[id].write, disk[id].write, writers[id].write)
+@guard(
+  cache[id].lsn.int <= Wal.synced.size else WalFirst,
+  (writers[id] else Set()).all(it in acked) else Pinned,
+)
+pub rule evict(id: PageId) = {
+  disk[id] = cache[id].encode();
+  cache.remove(id);
+  writers.remove(id);
+}
+
+@why("the power goes: what was only in memory is lost, and what was committed is done again unless its page has it")
+rule restart(more: 0..=9) = {
+  Wal.power_off(more);
+  for open in writers.values { lost = lost + open.filter(not (it in acked)); }
+  cache = Map();
+  writers = Map();
+  var lsn = 0;
+  for row in Wal.synced {
+    lsn = lsn + 1;
+    if row.entry.is(Put(tx, page, key, value)) and is_done(tx) {
+      write(page, key: key, value: value, lsn: u64(lsn));
+    }
+  }
+}
+
+fn is_done(tx: TxId) -> Bool = Wal.synced.any(it.entry == Commit(tx));
+
+// What the log says of a key: the last value that a transaction which is done has written.
+fn last(log: List[Entry], id: PageId, key: Bytes) -> Option[Bytes] = {
+  var found: Option[Bytes] = none;
+  for e in log {
+    if e.is(Put(tx, page, k, value)) and page == id and k == key and Commit(tx) in log {
+      found = Some(value);
+    }
+  }
+  return found;
+}
+
+fn agree(log: List[Entry], on: Map[PageId, Page]) -> Bool =
+  on.entries.all(p => p.value.cells().all(c => last(log, id: p.key, key: c.key) == Some(c.value)))
+  and log.all(e => e.is(Put(_, page, key, _)) implies
+    (on[page].get(key) else none) == last(log, id: page, key: key));
+
+@given(acked -> Set())
+@why("whoever was told that a transaction is done finds it in the log, whatever happened since")
+law durable(t: Trace[put | commit | evict | restart]) =
+  t.states.all(s => s.acked.all(tx => s.Wal.synced.any(it.entry == Commit(tx))));
+
+@given(acked -> Set())
+@why("who is told that a transaction is done has all of it, also where the power went while it was under way")
+law whole(t: Trace[put | commit | evict | restart]) =
+  t.steps.all(s =>
+    s.event.is(put(tx, id, key, value)) and s.reply.is(Ok(_)) and tx in t.states.last.acked implies
+    t.states.last.Wal.synced.any(it.entry == Put(tx, page: id, key: key, value: value)));
+
+@given(acked -> Set())
+@why("after a power cut the pages are what the log says: all that was done, and nothing that was not")
+law restored(t: Trace[put | commit | evict | restart]) =
+  t.steps.all(s => s.event.is(restart(_)) implies
+    agree(s.after.Wal.synced.map(it.entry), on: pages(s.after.disk, kept: s.after.cache)));
+
+fn pages(written: Map[PageId, Bytes], kept: Map[PageId, Page]) -> Map[PageId, Page] = {
+  var all: Map[PageId, Page] = Map();
+  for p in written.entries { all[p.key] = Page.decode(p.value); }
+  for p in kept.entries { all[p.key] = p.value; }
+  return all;
+}
+
+@given(acked -> Set())
+law sorted(t: Trace[put | commit | evict | restart]) =
+  t.states.all(s => s.cache.values.all(p => p.keys() == p.keys().sort(it)));
+
+test a_cell_behind_the_others = {
+  put(1, id: 7, key: b"b", value: b"22") -> 1;
+  put(1, id: 7, key: b"a", value: b"1") -> 2;
+  assert cache[7].slots == [13, 7] and cache[7].keys() == [b"a", b"b"] and cache[7].lsn == 2;
+  assert cache[7].heap.drop(479) == b"\x01\x00\x01\x00a1\x01\x00\x02\x00b22";
+}
+
+test a_page_on_the_disk = {
+  put(1, id: 7, key: b"a", value: b"1");
+  evict(7) -> fail WalFirst;
+  Wal.sync();
+  evict(7) -> fail Pinned;
+  commit(1);
+  evict(7);
+  assert not (7 in cache) and disk[7].size == 512;
+  assert disk[7].take(18)
+    == b"\x00\x00\x00\x00\x01\x00\x01\x00\x01\x00\x00\x00\x00\x00\x00\x00\x06\x00";
+  assert Page.decode(disk[7]).get(b"a") == Some(b"1");
+}
+
+test a_full_page_stays_as_it_is = {
+  put(1, id: 7, key: b"a", value: zeros(300));
+  put(1, id: 7, key: b"b", value: zeros(200)) -> fail PageFull;
+  assert cache[7].keys() == [b"a"] and Wal.tail.size == 1;
+}
+
+test the_power_goes = {
+  put(1, id: 7, key: b"a", value: b"1");
+  commit(1);
+  put(2, id: 7, key: b"a", value: b"2");
+  restart(1);
+  assert Wal.synced.size == 3 and cache[7].get(b"a") == Some(b"1");
+}
+
+test what_was_under_way_is_over = {
+  put(1, id: 7, key: b"a", value: b"1");
+  restart(0);
+  commit(1) -> fail Ended;
+  put(1, id: 7, key: b"a", value: b"1") -> fail Ended;
+  put(2, id: 7, key: b"a", value: b"2") -> 1;
+}
+
+test what_a_page_has_is_not_done_again = {
+  put(1, id: 7, key: b"a", value: zeros(300));
+  commit(1);
+  evict(7);
+  restart(0);
+  put(2, id: 7, key: b"b", value: b"2") -> 3;
+  assert cache[7].keys() == [b"a", b"b"] and cache[7].slots == [305, 311];
+}
+
+@given(disk -> Map(7 -> zeros(511)))
+test half_a_page = {
+  put(1, id: 7, key: b"a", value: b"1") -> fail BadLayout;
+  assert not (7 in cache);
+}

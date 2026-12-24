@@ -32,7 +32,7 @@ impl Code<'_, '_, '_> {
             let right = (x, name);
             let sides = if op.is_containment() { [&right, &left] } else { [&left, &right] };
             let texts = sides.map(|(x, name)| name.clone().unwrap_or_else(|| self.operand(*op, x)));
-            parts.push(self.prim(*op, &texts, &sides.map(|(x, _)| *x), &LTy::Bool));
+            parts.push(self.prim(*op, &texts, &sides.map(|(x, _)| *x)));
             left = right;
         }
         self.locals.pop();
@@ -78,7 +78,7 @@ impl Code<'_, '_, '_> {
                 let right = (c.hold("right", &value, Some(&right.ty)), right);
                 let sides = if op.is_containment() { [&right, &left] } else { [&left, &right] };
                 let texts = sides.map(|(name, _)| Text::atom(name.clone()));
-                let held = c.prim(*op, &texts, &sides.map(|(_, x)| *x), &LTy::Bool).at(prec::UNARY);
+                let held = c.prim(*op, &texts, &sides.map(|(_, x)| *x)).at(prec::UNARY);
                 c.line(format!("if (!{held}) return false;"));
                 left = right;
             }
@@ -88,6 +88,9 @@ impl Code<'_, '_, '_> {
 
     /// `not e`: the opposite of a comparison is another one.
     pub fn negation(&mut self, e: &Expr) -> Text {
+        if let ExprKind::Bool(b) = e.kind {
+            return Text::atom((!b).to_string());
+        }
         let comparison = match &e.kind {
             ExprKind::Prim { op, args, .. } => args.as_slice().split_first().map(|(a, rest)| (*op, a, rest.first())),
             ExprKind::Compare { first, links } => match links.as_slice() {
@@ -100,13 +103,15 @@ impl Code<'_, '_, '_> {
             && let Some(opposite) = opposite(op)
         {
             let texts = [a, b].map(|x| self.operand(opposite, x));
-            return self.prim(opposite, &texts, &[a, b], &LTy::Bool);
+            return self.prim(opposite, &texts, &[a, b]);
         }
         let text = self.expr(e);
         if let (ExprKind::Is { .. }, Some(other)) = (&e.kind, is_no_more(&text)) {
             return other;
         }
         match text.s.strip_prefix('!') {
+            _ if text.s == "false" => Text::atom("true"),
+            _ if text.s == "true" => Text::atom("false"),
             Some(said) if text.prec == prec::UNARY => Text::new(said, prec::UNARY),
             _ => Text::new(format!("!{}", text.at(prec::UNARY)), prec::UNARY),
         }

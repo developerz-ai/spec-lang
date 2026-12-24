@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 name=spec-lang-devcontainer-check
 docker build --quiet --tag "$name" .devcontainer
 # Of the repository only what bin/setup reads, as a copy of that machine's own user.
-said=$(git ls-files -z --cached --others --exclude-standard -- .bun-version rust-toolchain.toml bin scripts editors play site/bun.lock site/package.json 'pocs/*/*/bun.lock' 'pocs/*/*/package.json' |
+said=$(git ls-files -z --cached --others --exclude-standard -- .bun-version rust-toolchain.toml bin/setup scripts/lib/help.sh ':(glob)**/bun.lock' ':(glob)**/package.json' |
   tar --null --files-from=- --create |
   docker run --rm --interactive "$name" bash -c '
     mkdir ~/repo && cd ~/repo && tar -x && git init -q && bin/setup

@@ -17,7 +17,7 @@ fn is_urgent(line: Text) -> Bool = line.matches(re".*URGENT.*");
 | "Somewhere in it" is written, `.*x.*`; for a plain text there is `contains` | one question, whose answer the pattern alone decides |
 | What another dialect has is refused by the name it has there | a model has read patterns of ten dialects, and "syntax error" would not say which one this is not |
 | At most 10,000 states, before equal ones are joined, on every side and in every version; the message names the repetition that takes them | `(a\|b)*a(a\|b){20}` remembers its last twenty characters. A limit that hung on the memory of a machine would refuse a program on one side only |
-| Characters are code points; `\d \w \s` are ASCII | as `size` counts. A class of Unicode, `\p{L}`, is a table with a version, and is not here (`E-UNSUPPORTED`) |
+| Characters are code points; `\d \w \s` are ASCII | as `size` counts. A class of Unicode, `\p{L}`, is a table with a version, and is not here (`E-CLAIM`) |
 | Two patterns are equal when they are written alike | whether two are the same set could be told from the tables, but a report could not show why `[0-9]` and `\d` are one |
 | A type that claims a pattern is drawn by a walk along the table that takes only what can still end | trying texts until one fits finds no address in 400 tries |
 

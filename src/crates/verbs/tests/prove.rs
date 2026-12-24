@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use spec_lang_verbs::prove::{Options, prove};
+use spec_lang_verbs::prove::{ENCODE, Kept, Options, compare, keep, prove};
 use spec_lang_verbs::{Overlay, Project};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -60,4 +60,57 @@ fn a_line_about_a_law_changes_with_its_rules_and_the_laws_it_leans_on() {
     let law = hashes("law-law", &of(9, 10, "a"));
     assert!(first["m.low"] != law["m.low"] && first["m.near"] != law["m.near"]);
     assert_eq!(first, hashes("law-other", &of(9, 9, "a + 1")));
+}
+
+/// Another version of the toolchain wrote the same evidence: the file stays as it is, and `--check` passes.
+#[test]
+fn a_new_version_leaves_a_ledger_that_says_the_same() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("prove-by");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("m.slg"), "pub fn next(n: 0..=8) -> 0..=9 = n + 1;\n").unwrap();
+    let project = Project::open(&dir).unwrap();
+    let loaded = project.check(&Overlay::new()).unwrap();
+    let ledger = prove(&loaded, &[], Options::default()).unwrap().ledger.unwrap();
+    let file = dir.join("spec-lang.ledger");
+    let own = format!("\"by\":\"{}\"", env!("CARGO_PKG_VERSION"));
+    let by_another = ledger.to_string().replace(&own, "\"by\":\"0.0.1\"");
+    assert_ne!(by_another, ledger.to_string());
+    std::fs::write(&file, &by_another).unwrap();
+    assert_eq!(keep(&project, &ledger).unwrap(), Kept::Unchanged);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), by_another);
+    compare(&project, &ledger).unwrap();
+    // What an earlier encoder proved is no proof: its terms may not have been what the program does.
+    let (now, before) = (format!("encode@{ENCODE}:"), format!("encode@{}:", ENCODE - 1));
+    let of_before = ledger.to_string().replace(&now, &before);
+    assert_ne!(of_before, ledger.to_string());
+    std::fs::write(&file, &of_before).unwrap();
+    assert_eq!(compare(&project, &ledger).unwrap_err().code, "E-LEDGER");
+    // Also where every row says the same.
+    let first_line = ledger.to_string().replace(&format!("\"encode\":{ENCODE}"), &format!("\"encode\":{}", ENCODE - 1));
+    assert_ne!(first_line, ledger.to_string());
+    std::fs::write(&file, &first_line).unwrap();
+    let refused = compare(&project, &ledger).unwrap_err();
+    assert_eq!(refused.code, "E-LEDGER");
+    assert!(refused.message.to_string().contains(&format!("encode@{}, and none counts", ENCODE - 1)), "{refused:?}");
+    std::fs::write(&file, by_another.replace("\"proven\"", "\"stated\"")).unwrap();
+    assert_eq!(keep(&project, &ledger).unwrap(), Kept::Written);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), ledger.to_string());
+}
+
+/// A call that makes something too large to hold is stopped, and `test` is red there. No proof of a law says that none
+/// does, so each names what it trusts: in the report, in the reply and in the ledger.
+#[test]
+fn a_proven_law_trusts_that_there_is_room() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("prove-room");
+    std::fs::create_dir_all(&dir).unwrap();
+    let text = "state n: 0..=9 = 0;\nstate s: Text = \"a\";\n@uses(n.write, s.write)\n\
+                rule r(k: 0..=9) = { n = k; s = \"{s}{s}\"; }\nlaw ends(t: Trace[r]) = t.steps.all(it.reply.is(Ok(_)));\n";
+    std::fs::write(dir.join("m.slg"), text).unwrap();
+    let project = Project::open(&dir).unwrap();
+    let loaded = project.check(&Overlay::new()).unwrap();
+    let proved = prove(&loaded, &[], Options::default()).unwrap();
+    let ledger = proved.ledger.as_ref().unwrap();
+    let trusts = |claim: &str| ledger.rows[claim].trusts.contains("room:assumed");
+    assert!(trusts("m.ends") && !trusts("m.r#claims"), "{ledger}");
+    assert!(proved.reply(&loaded, None).json().to_string().contains("\"room:assumed\""));
 }

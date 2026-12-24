@@ -28,8 +28,10 @@ struct Case {
     dir: PathBuf,
 }
 
-/// Defects of the toolchain: a program that shows one is no case but a reason to mend it.
-const NO_CASE: [&str; 2] = ["E-PROVE-AUDIT", "E-PROVE-UNSOUND"];
+/// Codes that no program gets here. Two are defects of the toolchain: a program that shows one is a reason to mend it.
+/// `E-UNSUPPORTED` is what a target lacks, and a file `refused` in `src/corpus/` names it: a form of the language runs, or
+/// is a mistake with a code that says what to write (`docs/decisions/020-the-language-of-1-0-is-closed.md`).
+const NO_CASE: [&str; 3] = ["E-PROVE-AUDIT", "E-PROVE-UNSOUND", "E-UNSUPPORTED"];
 
 /// A line of a case: the file, from the case's directory, and the line's number.
 type Place = (String, u32);
@@ -245,14 +247,17 @@ fn every_case_reports_exactly_what_it_marks() {
 fn every_registered_code_has_a_case_and_every_case_a_registered_code() {
     let cases = cases();
     let shown: BTreeSet<&str> = cases.iter().map(|c| c.code.as_str()).collect();
+    let marked: BTreeSet<String> = cases.iter().flat_map(|c| c.marks().into_values().flatten()).collect();
     let (raised, reserved) =
         spec_lang_diag::CODES.split_once("\n## Reserved\n").expect("codes.md has a section Reserved");
     let (raised, reserved) = (codes(raised), codes(reserved));
     let no_case: Vec<_> = raised.difference(&shown).filter(|c| !NO_CASE.contains(*c)).collect();
     let too_early: Vec<_> = shown.intersection(&reserved).collect();
+    let not_here: Vec<_> = NO_CASE.iter().filter(|c| shown.contains(*c) || marked.contains(**c)).collect();
     let no_code: Vec<_> = shown.iter().filter(|c| !raised.contains(*c) && !reserved.contains(*c)).collect();
     assert!(no_case.is_empty(), "codes of diag/codes.md without a case in src/golden/: {no_case:?}");
     assert!(too_early.is_empty(), "reserved codes with a case: move their rows in diag/codes.md up: {too_early:?}");
+    assert!(not_here.is_empty(), "no program gets these: {not_here:?}");
     assert!(no_code.is_empty(), "directories of src/golden/ that name no code of diag/codes.md: {no_code:?}");
 }
 

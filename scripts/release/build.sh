@@ -11,9 +11,13 @@ flags=("--remap-path-prefix=$PWD=." "--remap-path-prefix=${CARGO_HOME:-$HOME/.ca
 export CARGO_ENCODED_RUSTFLAGS
 CARGO_ENCODED_RUSTFLAGS=$(IFS=$'\x1f' && echo "${flags[*]}")
 export CARGO_PROFILE_RELEASE_STRIP=symbols
+# A third smaller and some percent faster, for a minute or two more: README.md, The allocator on Linux.
+export CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
 SPEC_LANG_COMMIT=${SPEC_LANG_COMMIT:-$(git rev-parse HEAD)}
 export SPEC_LANG_COMMIT
-(cd src && cargo build --release --locked -p spec-lang-cli --target "$target")
+features=
+[[ $target != *musl* ]] || features=mimalloc # README.md, The allocator on Linux
+(cd src && cargo build --release --locked -p spec-lang-cli --target "$target" ${features:+--features "$features"})
 
 file=spec-lang
 [[ $target != *windows* ]] || file=spec-lang.exe

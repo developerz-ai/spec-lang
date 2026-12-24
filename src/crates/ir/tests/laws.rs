@@ -344,6 +344,18 @@ fn a_rule_that_only_rules_call_builds_no_start() {
         // Nobody calls it, or only itself.
         ("rule add(k: Int) = { n = n + k; } pub rule up() = { n = n + 1; }", "up", vec!["add", "up"]),
         ("rule add(k: 0..=9) = { if k > 0 { add(k - 1); } } pub rule up() = { n = n + 1; }", "up", vec!["add", "up"]),
+        // Two that nobody else calls, and what one of them calls.
+        (
+            "rule c(k: 0..=9) = { if k > 0 { d(k - 1); } } rule d(k: 0..=9) = { c(k); set(k); } \
+             rule set(k: Int) = { n = k; } pub rule up() = { n = n + 1; }",
+            "up",
+            vec!["c", "d", "up"],
+        ),
+        (
+            "rule c(k: 0..=9) = { if k > 0 { d(k - 1); } } rule d(k: 0..=9) = { n = k; c(k); } pub rule up() = { c(3); }",
+            "up",
+            vec!["up"],
+        ),
         // A caller outside has it too.
         (
             "@why(\"adds\") @uses(n.write) pub rule add(k: Int) = { n = n + k; } rule up() = { add(1); }",
@@ -389,7 +401,8 @@ fn a_trace_of_a_state_is_every_rule_from_outside_that_writes_it() {
     let both = "state n: Int = 0; state k: Int = 0; rule a() = { n = 1; } rule b() = { k = 1; } rule c() = { k = n; }";
     let p = program(&[("m", &format!("{both} law l(t: Trace[k | n]) = t.steps.size >= 0;"))]);
     assert_eq!(traced(&p).len(), 3);
-    // Rules that call each other end, and a circle that nobody enters has no step.
+    // Rules that call each other end. Of a circle that nobody enters each may be the first that somebody calls, as one
+    // that calls itself; what is behind the circle is not.
     let circle =
         "state n: Int = 0; rule a(k: Int) = { n = k; if k > 0 { b(k - 1); } } rule b(k: Int) = { n = n + 1; a(k); }";
     let asks = "law l(t: Trace[n]) = t.states.all(it.n < 9);";
@@ -397,9 +410,10 @@ fn a_trace_of_a_state_is_every_rule_from_outside_that_writes_it() {
     assert_eq!(traced(&p), ["c"]);
     assert_eq!(names(&p, narrowing(&p, law(&p, "m.l"))), ["m.l"]);
     assert!(!mentions(&p, DeclRef::Law(law(&p, "m.l"))).ints.is_empty());
-    let texts = vec![("m".to_string(), "m.slg".to_string(), format!("{circle} {asks}"))];
-    let e = load_sources(texts).unwrap_err();
-    assert!(e.render().contains("E-VACUOUS"), "{}", e.render());
+    assert_eq!(traced(&program(&[("m", &format!("{circle} {asks}"))])), ["a", "b"]);
+    let behind = circle.replace("n = k;", "n = k; last();");
+    let p = program(&[("m", &format!("{behind} rule last() = {{ n = 0; }} {asks}"))]);
+    assert_eq!(traced(&p), ["a", "b"]);
     // Beside rules each is there once, and a state may be of another module.
     let away = "use m; law l(t: Trace[m.add | m.n]) = t.steps.size >= 0;";
     let add = "@why(\"-\") @uses(n.write) pub rule add() = { n = 1; } rule less() = { n = 0; }";

@@ -1,6 +1,6 @@
 # Words
 
-What `spec-lang explain <word>` says of a word of the language: the line of the [card](../../../docs/idea/01-language-card.md) that says it, word for word, and one small program that uses it. A section names every word it is for. `tests/lessons.rs` holds this file to what it holds [`lessons.md`](lessons.md) to, and each form to its words.
+What `spec-lang explain <word>` says of a word of the language: the line of the [card](../../../docs/idea/01-language-card.md) that says it, word for word, and one small program that uses it. A section names every word it is for; what a program cannot show stands between the two, a line that begins with `- ` for each. `tests/lessons.rs` holds this file to what it holds [`lessons.md`](lessons.md) to, and each form to its words.
 
 ## `fn` `->` `=` `@cases`
 
@@ -14,6 +14,8 @@ fn price(cups: Int) -> Int = cups * 3;
 ## `type` `|` `..=` `..<` `range` `record` `sum`
 
 > a set of values: range, record, sum (`A \| B(x: T)`), or `T where claim`
+
+- nothing lists the values of a sum: say them once, `const sizes: List[Size] = [Small, Large];`. A `match` without one of them is an error, a list is not
 
 ```slg
 type Size = Small | Large;
@@ -246,6 +248,8 @@ test is_one_of_them(a: Int, b: Int) = {
 
 > starting world of a test or a law; a test name starts from its end state
 
+- before a law it is for a world that calls hardly come to. All traces start there, so nothing is found that begins elsewhere: a start that cannot be is better ruled out by one more law, `t.states.all(w => ..)`
+
 ```slg
 state stamps: 0..=10 = 0;
 
@@ -266,9 +270,15 @@ test ten = {
 }
 ```
 
-## `law` `Trace` `steps` `states` `before` `after` `reply` `implies` `Ok` `Err`
+## `law` `Trace` `steps` `states` `before` `after` `at` `reply` `implies` `Ok` `Err`
 
 > a claim that must always hold; part of the interface
+
+- `Trace[up | reset]` makes calls of these rules alone; `Trace[n]`, of a state, of every rule that writes it
+- a trace starts where the program begins, after some calls, or in any drawn world that the types allow and no law of the form `t.states.all(w => ..)` says cannot be; `@given(<a test>)` before a law starts them all where that test ends, and what goes wrong from any other start is not found
+- time passes in a trace where it traces the rule of a timer, or a rule in it reads the clock: by a length that the program writes, a little less or more, or any up to twice the longest. A timer that is not in the `Trace[..]` never goes off there
+- of a step `s`: `s.event` is the call, `s.reply` is `Ok(value)` or `Err(error)`, `s.before` and `s.after` are the worlds around it, `s.at` is its time; a world `w` has `w.at`
+- `after: 30min` in `@edge(Open -> Late, after: 30min)` is how long a value may stay as it is: `spec-lang explain @edge`
 
 ```slg
 state n: Int = 0;
@@ -290,6 +300,16 @@ law up_adds_one(t: Trace[up | reset]) =
 
 law only_the_last_is_refused(t: Trace[up | reset]) =
   t.steps.all(s => s.reply.is(Err(_)) implies s.before.n == 5);
+
+test two = {
+  up();
+  up();
+  assert n == 2;
+}
+
+@given(two)
+law two_stay(t: Trace[up]) =
+  t.states.all(w => w.n >= 2);
 ```
 
 ## `match` `=>` `_` `is`
@@ -401,6 +421,7 @@ test opens_and_closes = {
   open(7, name: "blue");
   widen(7);
   assert 7 in rooms and rooms[7].seats == 6 and rooms.values.map(it.name) == ["blue"];
+  assert rooms.entries.filter(e => e.value.seats > 4).map(e => e.key) == [7];
   close(7);
   widen(7) -> fail Missing;
   assert rooms == Map();
@@ -480,6 +501,8 @@ test counts = {
 
 > one type, `Time`; `now()` is time since the world began, `10min` is the same unit
 
+- a test begins at `0s`, where `now() - placed` and `now() + placed` are the same for what is placed at once: `@given(clock.at(9h))` begins it later
+
 ```slg
 state until: Time = 0s;
 
@@ -499,7 +522,7 @@ test a_hold_ends = {
 }
 ```
 
-## `Money` `Decimal` `split` `round` `half_even`
+## `Money` `Decimal` `EUR` `split` `round` `half_even`
 
 > `.round(half_even)` is how `Decimal` and `Money` come back to their scale
 
@@ -705,6 +728,9 @@ test a_sale_is_heard = {
 
 > `now()` is time since the world began
 
+- in a test time passes by `clock.advance(20min);` alone, and what falls due on the way happens at its time; in the trace of a law it passes by itself: `spec-lang explain Trace`
+- a test begins at `0s`; `@given(clock.at(9h))` begins it later
+
 ```slg
 state rang: List[Time];
 
@@ -785,7 +811,7 @@ test each_step_commits = {
 
 ## `@retry` `backoff` `exhausted`
 
-> delivery policy; `exhausted` runs when the last try fails
+> delivery policy, `@retry` of a `task` alone; `exhausted` runs when the last try fails
 
 ```slg
 state given_up: Bool = false;
@@ -903,6 +929,9 @@ law a_crash_undoes_nothing(t: Trace[walk | crash]) =
 ## `flow` `@edge` `via`
 
 > a state machine every writer of that place must obey
+
+- `flow Life(at: Task.status)`: `at` names the field that the flow is about
+- `after: 1d` makes the move when the value has stayed so long: in a test by `clock.advance(1d);`, in the trace of a law by itself
 
 ```slg
 type Status = Open | Done | Late;
@@ -1079,6 +1108,26 @@ test there_and_back = {
   give_back(first);
   assert second.no == 2 and back == [1];
 }
+```
+
+## `laws` `conserved`
+
+> a claim that must always hold; part of the interface
+
+```slg
+type Person = Ana | Bob;
+
+state balance: Map[Person, Int] = Map(Ana -> 10, Bob -> 5);
+
+rule transfer(from: Person, to: Person, amount: 1..=20) = {
+  balance[from] = balance[from] - amount;
+  balance[to] = balance[to] + amount;
+}
+
+// Nobody has to think of this one: `spec-lang laws` watches the traces of a program and offers what was always true of
+// them and stands nowhere, each with a small mistake that it would catch.
+law balance_is_conserved(t: Trace[transfer]) =
+  t.steps.all(s => s.after.balance.values.sum() == s.before.balance.values.sum());
 ```
 
 ## `proven` `sampled` `prove`

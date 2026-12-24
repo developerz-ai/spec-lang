@@ -1,0 +1,43 @@
+parse   ok       1 file
+check   ok       names, types, notes, effects
+lint    ok       0 warnings
+  main
+    FAIL    law      nothing_is_lost (t: Trace[sell])      sampled(2 traces of up to 40 steps, 1 from lawful worlds)
+        failure[F-LAW]: the law failed with Missing instead of giving a Bool
+          --> <dir>/main.slg:19:3-19:87  in main.nothing_is_lost
+           |
+        19 |   t.states.all(w => [Pen, Mug].all(a => w.stock[a] + (w.sold[a] else 0) == supply(a))); //~ F-LAW
+           |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+           = counterexample, shrunk from 40 calls to 0 calls
+               start    main.stock = Map(), main.sold = Map()
+               reached  not searched
+               broke    already at the start
+               as a test:
+                 @given(
+                   stock -> Map(),
+                 )
+                 test nothing_is_lost_counterexample = {
+                   // the trace starts here
+                   assert [Pen, Mug].all(a => stock[a] + (sold[a] else 0) == supply(a));
+                 }
+           = option: this start cannot be: say so with one more law, and no trace starts there; `nothing_is_lost` stays as it is: insert this at 19:88:
+               @why("what stock begins with stays there, whatever becomes of its value")
+               law stock_keeps_its_entries(t: Trace[stock]) =
+                 t.states.all(w => [Pen, Mug].all(k => k in w.stock));
+           = option: this start can be: then `nothing_is_lost` or a rule is wrong about it, and that is to be mended
+           = `w.stock[a]` has no entry for `Pen`
+           = law nothing_is_lost has no answer after 0 calls from a random lawful world
+           = this start is drawn, no call led to it: traces start from any world that the types and laws allow, and nothing in the program says that `stock = Map()` cannot be; it begins with `stock = Map(Pen -> 10, Mug -> 5)`
+           = `stock_keeps_its_entries` is false of this start and held of all 1640 worlds that 40 traces from the beginning came to (sampled, not proven)
+           = `@given(<a test>)` on `nothing_is_lost` would hide this and mend nothing: no trace has a drawn start then, so the law finds less
+           = trace 1 of 200, seed 4601786309138666627 (base seed 0)
+    pass    test     three_pens                            example
+mends
+  main.nothing_is_lost
+    --> <dir>/main.slg:19:3-19:87
+     = fix: with one more law `nothing_is_lost` is green as it stands; tried: insert this at 19:88:
+         @why("what stock begins with stays there, whatever becomes of its value")
+         law stock_keeps_its_entries(t: Trace[stock]) =
+           t.states.all(w => [Pen, Mug].all(k => k in w.stock)); (strengthens; 2 checks green)
+test    failure  seed 0; 200 traces of up to 40 calls a law
+2 checks: 1 passed, 1 failed, 0 blocked

@@ -102,6 +102,7 @@ impl<'a> Args<'a> {
             reached_only: d.reached_only,
             verdict_only: d.verdict_only,
             jobs: self.number("--jobs", d.jobs)?.max(1),
+            closures_after: d.closures_after,
             digests,
         })
     }

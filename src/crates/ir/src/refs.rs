@@ -191,6 +191,7 @@ impl Collector<'_> {
                 let f = p.func(id);
                 self.params(&f.params);
                 f.result.iter().for_each(|t| self.ty(t));
+                f.triggers.iter().for_each(|t| self.trigger(t));
                 self.phase = Phase::Guard;
                 self.guards(&f.access);
                 self.contracts(&f.pre);
@@ -629,7 +630,6 @@ impl Collector<'_> {
                 self.pattern(pattern);
             }
             ExprKind::Unary(_, x)
-            | ExprKind::Quant(x, _)
             | ExprKind::TryCall(x)
             | ExprKind::Premise(x)
             | ExprKind::ArrayFill(x)

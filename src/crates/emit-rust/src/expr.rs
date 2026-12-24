@@ -1,6 +1,6 @@
 //! Expressions: every `ExprKind` as Rust, in the evaluation order `src/crates/lir/README.md` gives.
 
-use crate::code::{As, Code, Fx, Target};
+use crate::code::{As, Code, Fx, Target, of_word, word};
 use crate::kernel::Caller;
 use crate::names::{ident, is_literal};
 use spec_lang_lir::node::{Expr, ExprKind, Lambda, LambdaBody, Part};
@@ -90,7 +90,8 @@ impl Fx<'_, '_> {
 
     pub fn expr(&mut self, e: &Expr) -> Code {
         let around = self.spells_ints;
-        self.spells_ints &= is_made_of_parts(&e.kind);
+        self.spells_ints &= is_made_of_parts(&e.kind) || is_of_literals(e);
+        self.spells_ints |= compares_literals(e);
         let c = self.printed(e);
         self.spells_ints = around;
         c
@@ -205,6 +206,10 @@ impl Fx<'_, '_> {
                 let r = self.expr(recv);
                 let boxed = self.cx.is_boxed(*ty, None, *index);
                 let f = ident(name);
+                if self.cx.is_word(*ty, *index) {
+                    let text = of_word(&format!("{}.{f}", r.receiver()));
+                    return Code { text, atomic: true, simple: r.simple && r.place, copy: true, place: false, ..r };
+                }
                 let text = if boxed { format!("(*{}.{f})", r.receiver()) } else { format!("{}.{f}", r.receiver()) };
                 Code { text, atomic: true, simple: r.simple && r.place, copy: self.cx.copy(&e.ty), ..r }
             }
@@ -349,9 +354,11 @@ impl Fx<'_, '_> {
                 }
                 self.named(c, &e.ty)
             }
-            ExprKind::Step { .. } | ExprKind::Look { .. } | ExprKind::All { .. } | ExprKind::Race { .. } => {
-                self.of_task(e)
-            }
+            ExprKind::Step { .. }
+            | ExprKind::Await { .. }
+            | ExprKind::Look { .. }
+            | ExprKind::All { .. }
+            | ExprKind::Race { .. } => self.of_task(e),
             ExprKind::Engine { op, args } => self.engine(*op, args, e),
             ExprKind::Liveness { trace, here, within, pred } => {
                 self.liveness(trace, here.as_deref(), within.as_deref(), pred)
@@ -551,7 +558,11 @@ impl Fx<'_, '_> {
                 m |= self.cx.dty_m(&f.check);
             }
             let boxed = self.cx.is_boxed(ty, None, *i);
-            let v = if boxed { format!("Box::new({v})") } else { v };
+            let v = match () {
+                () if boxed => format!("Box::new({v})"),
+                () if self.cx.is_word(ty, *i) => word(&v),
+                () => v,
+            };
             body.push(format!("{t}.{} = {v};", ident(&f.name)));
         }
         pre.append(&mut body);
@@ -716,8 +727,27 @@ fn is_made_of_parts(kind: &ExprKind) -> bool {
     }
 }
 
+/// Whether the number is worked out of literals alone, so that nothing in it has a type.
+fn is_of_literals(e: &Expr) -> bool {
+    e.ty == LTy::Int
+        && match &e.kind {
+            ExprKind::Int(_) => true,
+            ExprKind::Prim { args, .. } => !args.is_empty() && args.iter().all(is_of_literals),
+            ExprKind::If { then, els, .. } => is_of_literals(then) && is_of_literals(els),
+            ExprKind::Match { arms, .. } => arms.iter().all(|a| is_of_literals(&a.value)),
+            _ => false,
+        }
+}
+
+/// Whether it compares numbers that nothing gives a type, `2000000000 * 2 > 1`: too much for an `i32`.
+fn compares_literals(e: &Expr) -> bool {
+    let ExprKind::Compare { first, links } = &e.kind else { return false };
+    let sides = || std::iter::once(&**first).chain(links.iter().map(|(_, right)| right));
+    sides().all(is_of_literals) && sides().any(|x| !matches!(x.kind, ExprKind::Int(_)))
+}
+
 /// `n` with its type.
-fn spelled_int(n: i128) -> Code {
+pub fn spelled_int(n: i128) -> Code {
     let c = int_lit(n);
     Code { text: spelled(&c.text), ..c }
 }

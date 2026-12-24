@@ -74,7 +74,7 @@ pub fn logs_match(w: &crate::raft::cluster::World) -> R<bool> {
 /// Fn `raft.laws.leaders_are_complete`, `raft/laws.slg:42`.
 pub fn leaders_are_complete(w: &crate::raft::cluster::World) -> R<bool> {
     rt::list::all(
-        &rt::list::filter(
+        &rt::list::those(
             &w.servers.values().cloned().collect::<Vec<_>>(),
             |s: &crate::raft::model::Server| -> R<bool> {
                 Ok(matches!(&s.role, crate::raft::model::Role::Leader { .. }))

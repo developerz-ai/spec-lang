@@ -13,8 +13,10 @@
 | `test` | run, replay, explore seeds, mutate; `--watch`: again at every save, what is red first |
 | `diff` | what two programs do differently: for each declaration that changed the smallest input on which they answer differently, or how many runs saw none ([08](08-approval-and-anti-cheating.md)) |
 | `story` | a check as given, when, then in plain words and as a sequence diagram, for whoever approves and does not read code; of a law that breaks, the run that breaks it |
+| `fill` | the short bodies that the types, the cases and the laws leave for a hole, and where two of them differ the smallest input on which they do, with a row for each answer |
 | `edges` | of each guard and branch the last call that holds and the first that does not, with the rows of a `@cases` table to paste |
 | `ask` | what the program does that no check says, as questions to whoever approves: the smallest input, what happens there today, and each answer as an edit ([08](08-approval-and-anti-cheating.md#approving)) |
+| `laws` | what was always true and stands nowhere: a sum, a final state, what an answer has to do with its arguments; each as a question with its law, and a mistake that it would catch |
 | `prove` | climb the evidence ladder under a deterministic step budget |
 | `build` | generate the software and migrations |
 | `retrace` | the calls that an app wrote down, made again: which reply is not the program's, which law they break ([22](22-lifecycle.md#production-feeds-the-next-test)) |
@@ -52,7 +54,7 @@ A full one is in [06](06-logic-and-tests.md). When no edit preserves the promise
 
 ### Codes
 
-The families, which is what a model learns. Each fine code belongs to one: `E-LAW` holds `F-LAW`, `E-CASE` holds `F-CASE` and `F-TEST` ([30](30-type-rules.md#12-error-codes)); [`codes.md`](../../src/crates/diag/codes.md) registers every fine code the toolchain raises. A code no row holds, such as `E-UNSUPPORTED` or `E-RUNTIME`, is its own family. A vocabulary may add codes under its own name.
+The families, which is what a model learns. Each fine code belongs to one: `E-LAW` holds `F-LAW`, `E-CASE` holds `F-CASE` and `F-TEST` ([30](30-type-rules.md#12-error-codes)); [`codes.md`](../../src/crates/diag/codes.md) registers every fine code the toolchain raises. A code no row holds, such as `E-UNSUPPORTED`, `E-RESERVED` or `E-RUNTIME`, is its own family. A vocabulary may add codes under its own name.
 
 | Code | Raised when | The fix it carries |
 |---|---|---|
@@ -69,7 +71,7 @@ The families, which is what a model learns. Each fine code belongs to one: `E-LA
 | `E-LAW` | a law is refuted | trace, start, edit or missing law |
 | `E-HOLE` | a hole blocks a build | type, needs, live values |
 | `B-FOREIGN` | a check reached a `foreign` body: blocked, not failed | the backend that would run it |
-| `E-VACUOUS` | a claim holds of nothing | the premise nothing satisfies |
+| `E-VACUOUS` | a claim holds of nothing | the premise nothing satisfies, the test to start from |
 | `E-SPECIAL` | a branch matches only a test's literal | perturbed inputs |
 | `E-PENDING` | a test ends before a task it started, and does not ask about it | the task, the step that started it, when its next try comes |
 | `E-WORLD` | a `@given` world breaks a law or flow | the law, and the nearest legal world |
@@ -77,7 +79,7 @@ The families, which is what a model learns. Each fine code belongs to one: `E-LA
 | `E-WEAKER` | `land`, once a policy names owners: weaker, newly assumed or unanswered, without its owner. Today `land` ends with 3 and lists what is weaker | who may sign ([08](08-approval-and-anti-cheating.md)) |
 | `E-DATA` | stored values do not fit | repair hole and plan ([22](22-lifecycle.md)) |
 | `E-VOCAB-OVERLAP` | two vocabularies govern one thing | the bridge to declare ([09](09-vocabularies.md)) |
-| `E-NO-STRATEGY` | nothing implements a declared body or policy | which claim excluded each candidate ([10](10-compiler-and-ir.md)) |
+| `E-NO-STRATEGY` | nothing implements a policy | which claim excluded each candidate ([10](10-compiler-and-ir.md)) |
 | `E-PLAN-REFUSED` | no target keeps a guarantee | the claim, and targets that would ([11](11-backends-and-parity.md)) |
 | `BACKEND.BUG` | target toolchain or parity fails | none: a backend defect, never author work |
 
@@ -164,7 +166,7 @@ card     on Int use a.div(b, floor), because / on Int is an open choice
 who      the owner of `share`, or a person, by adding a case such as (7, 2) -> 3
 ```
 
-A case is the better answer: it outlives the body. The compiler knows a **closed list** of choice points: `/` on `Int`, derived bodies with several solutions, ties in an observed order, same-instant rules whose order shows, a retried step that is not safe to repeat, overlapping policies, a missing default, a lossy migration. Choices outside the list are found only by search ([08](08-approval-and-anti-cheating.md)).
+A case is the better answer: it outlives the body. The compiler knows a **closed list** of choice points: `/` on `Int`, ties in an observed order, same-instant rules whose order shows, a retried step that is not safe to repeat, overlapping policies, a missing default, a lossy migration. Choices outside the list are found only by search ([08](08-approval-and-anti-cheating.md)).
 
 ### The same error again
 

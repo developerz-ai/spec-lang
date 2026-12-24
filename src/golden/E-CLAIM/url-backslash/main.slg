@@ -1,0 +1,2 @@
+// The standard leaves a backslash in a query as it is. As source it begins an escape, and a literal with a prefix has none.
+const as_it_is: Url = url"https://a.example/?a\b"; //~ E-CLAIM

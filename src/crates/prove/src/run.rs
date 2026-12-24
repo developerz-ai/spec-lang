@@ -225,12 +225,7 @@ pub fn written(prog: &Program, lir: &Lir, d: Decl) -> Option<DeclRef> {
 /// The body that is not where the declaration is: the LIR has it in a rule of its own, and no claim of it is asked for.
 fn elsewhere(prog: &Program, d: DeclRef) -> Option<&'static str> {
     let DeclRef::Rule(r) = d else { return None };
-    let r = prog.rule(r);
-    if r.kind == RuleKind::Task {
-        Some("the body of a `task`")
-    } else {
-        r.idempotent.is_some().then_some("the body of a rule with `@idempotent`")
-    }
+    (prog.rule(r).kind == RuleKind::Task).then_some("the body of a `task`")
 }
 
 /// Rules on every claim of these declarations.
@@ -435,7 +430,7 @@ fn asked(enc: &mut Encoder<'_>, before: &[Entry], c: &Claim, steps: u32, looks: 
     for entry in before {
         match entry {
             Entry::Fact { term, since, .. } => {
-                if *since != Since::Machine || c.kind == Kind::Fits {
+                if *since != Since::Machine || matches!(c.kind, Kind::Fits | Kind::Room) {
                     known.push(*term);
                 }
             }
