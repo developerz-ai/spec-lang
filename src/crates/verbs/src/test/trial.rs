@@ -34,6 +34,9 @@ pub(crate) struct Trial<'a> {
     /// The evaluation steps in whose time a program of this size is loaded, more or less: a budget that counts steps
     /// alone would let a search of many short runs load programs for as long as it likes.
     pub(crate) loading: u64,
+    /// How often the checks of a program were begun.
+    #[cfg(test)]
+    pub(crate) begun: std::sync::atomic::AtomicUsize,
 }
 
 impl<'a> Trial<'a> {
@@ -51,6 +54,8 @@ impl<'a> Trial<'a> {
             store: store.trials(),
             keys: keys(base, &config),
             loading: 20_000 + 4 * bytes,
+            #[cfg(test)]
+            begun: std::sync::atomic::AtomicUsize::default(),
         }
     }
 
@@ -94,6 +99,8 @@ impl<'a> Trial<'a> {
     }
 
     pub(crate) fn runs<'p>(&'p self, changed: &'p Loaded<Checked>, config: Config, steps: Allowance) -> Runs<'p> {
+        #[cfg(test)]
+        self.begun.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         Runs::allowed(&changed.program, changed.index(), config, &self.store, steps)
     }
 }

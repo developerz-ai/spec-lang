@@ -106,8 +106,8 @@ pub fn edges(loaded: &Loaded<Checked>, d: DeclRef, config: Config) -> Result<Edg
         return Err(format!("`{name}` hands on what somebody owns: a row owns nothing"));
     }
     let points = points(p, d);
-    let look = Look::of(program, d, params, config).map_err(|d| d.message)?;
-    let (sides, runs) = look.sides(program, &points, config);
+    let look = Look::of(program, d, params, &points, config).map_err(|d| d.message)?;
+    let (sides, runs) = look.sides(program, config);
     let shown = told(&points, &sides);
     let reply = gave::labels(program, d);
     let call = |s: &Shown| Call {

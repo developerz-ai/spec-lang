@@ -11,7 +11,7 @@ use crate::shrink::candidates;
 use crate::watched::Together;
 use spec_lang_diag::Diag;
 use spec_lang_engine::fill::Reached;
-use spec_lang_engine::watch::{Allowance, Came, Made, Meter};
+use spec_lang_engine::watch::{Allowance, Came, Made, Meter, Took};
 use spec_lang_engine::{Event, Interp, Value, World};
 use spec_lang_ir::laws::of_every_world;
 use spec_lang_ir::*;
@@ -36,6 +36,8 @@ pub struct Sampler<'p> {
     laws: BTreeMap<LawId, Law<'p>>,
     /// Those that say what every world the program reaches is.
     of_worlds: Vec<LawId>,
+    /// For what those say: nobody asks which way their choices went, and they are asked of thousands of worlds.
+    quiet: Ctx<'p>,
 }
 
 impl std::fmt::Debug for Sampler<'_> {
@@ -125,16 +127,21 @@ pub struct Said {
 impl<'p> Sampler<'p> {
     /// No run may take more evaluation steps than `steps` allows.
     pub fn new(program: &'p Checked, cfg: Config, steps: Allowance) -> Self {
-        let ctx = Ctx::watching(program, cfg, &Together::of(false, Meter::of(steps)));
+        Sampler::with(program, cfg, false, Meter::of(steps))
+    }
+
+    fn with(program: &'p Checked, cfg: Config, all: bool, meter: Meter) -> Self {
+        let mut quiet = Ctx::watching(program, cfg, &Together::of(false, meter.clone()));
+        quiet.recalls();
+        let ctx = Ctx::watching(program, cfg, &Together::of(all, meter));
         let laws = checks(&program.prog).into_iter().filter_map(|c| if let Check::Law(l) = c { Some(l) } else { None });
         let laws = laws.filter_map(|l| Some((l, Law::new(&program.prog, l)?))).collect();
-        Sampler { ctx, laws, of_worlds: of_every_world(&program.prog) }
+        Sampler { ctx, laws, of_worlds: of_every_world(&program.prog), quiet }
     }
 
     /// One that also says which way each choice of a run went, by [`Self::came`].
     pub fn watching(program: &'p Checked, cfg: Config, steps: Allowance) -> Self {
-        let ctx = Ctx::watching(program, cfg, &Together::of(true, Meter::of(steps)));
-        Sampler { ctx, ..Sampler::new(program, cfg, steps) }
+        Sampler::with(program, cfg, true, Meter::of(steps))
     }
 
     /// What its runs came to since somebody last asked.
@@ -145,6 +152,11 @@ impl<'p> Sampler<'p> {
     /// The evaluation steps of everything it ran and is done with.
     pub fn spent(&self) -> u64 {
         self.ctx.watched.by.meter.spent()
+    }
+
+    /// Count so many evaluation steps, of something that is known and not run again.
+    pub fn charge(&self, steps: u64) {
+        self.ctx.watched.by.meter.charge(Took { steps, ..Took::default() });
     }
 
     /// Lean the draws from here on on what these mention.
@@ -210,7 +222,8 @@ impl<'p> Sampler<'p> {
     pub fn allows(&self, world: &World, rng: &mut Rng) -> Result<bool, Diag> {
         for l in &self.of_worlds {
             let others = self.others(*l, world, rng)?;
-            if self.says(*l, world, &[], &others)?.broke.is_some_and(|(_, stopped)| stopped.is_none()) {
+            let said = self.says_in(&self.quiet, *l, world, &[], &others)?;
+            if said.broke.is_some_and(|(_, stopped)| stopped.is_none()) {
                 return Ok(false);
             }
         }
@@ -229,9 +242,20 @@ impl<'p> Sampler<'p> {
     /// What `l` says of the trace that these calls make from `start`, with these other parameters in their order. A law
     /// over values is asked with them alone.
     pub fn says(&self, l: LawId, start: &World, calls: &[Rc<Event>], others: &[Value]) -> Result<Said, Diag> {
+        self.says_in(&self.ctx, l, start, calls, others)
+    }
+
+    fn says_in(
+        &self,
+        ctx: &Ctx<'p>,
+        l: LawId,
+        start: &World,
+        calls: &[Rc<Event>],
+        others: &[Value],
+    ) -> Result<Said, Diag> {
         match self.laws.get(&l) {
-            Some(law) => says(&self.ctx, law, start, calls, others),
-            None => says_of_values(&self.ctx, self.ctx.prog.law(l), start, others),
+            Some(law) => says(ctx, law, start, calls, others),
+            None => says_of_values(ctx, ctx.prog.law(l), start, others),
         }
     }
 

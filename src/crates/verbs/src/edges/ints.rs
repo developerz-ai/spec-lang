@@ -2,6 +2,7 @@
 
 use crate::numbers::{of_steps, steps};
 use spec_lang_engine::{Value, World};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 
 /// One call: its arguments, the world where it is not the initial one, and the time when a rule that reads the clock is
@@ -77,6 +78,70 @@ impl Case {
             (Of::State(_), None) => {}
         }
         out
+    }
+}
+
+/// A question with a number that is the same for equal ones.
+pub(super) trait Numbered: Clone {
+    fn number(&self) -> u64;
+    fn is(&self, other: &Self) -> bool;
+}
+
+impl Numbered for World {
+    /// A law may ask for the time of a world, which is no part of what makes two of them equal.
+    fn is(&self, other: &World) -> bool {
+        self.now == other.now && self == other
+    }
+
+    fn number(&self) -> u64 {
+        let mut all = DefaultHasher::new();
+        self.states.iter().for_each(|v| add(v, &mut all));
+        all.finish()
+    }
+}
+
+impl Numbered for Case {
+    fn is(&self, other: &Case) -> bool {
+        let is_there = match (&self.world, &other.world) {
+            (Some(a), Some(b)) => a.is(b),
+            (a, b) => a.is_none() && b.is_none(),
+        };
+        is_there && self.now == other.now && self.args == other.args
+    }
+
+    fn number(&self) -> u64 {
+        let mut all = DefaultHasher::new();
+        self.args.iter().chain(&self.now).for_each(|v| add(v, &mut all));
+        self.world.as_ref().map(World::number).hash(&mut all);
+        all.finish()
+    }
+}
+
+/// Numbers and texts, and what holds them. Of anything else nothing is told: two that differ in it have one number.
+fn add(v: &Value, all: &mut DefaultHasher) {
+    if let Some(n) = steps(v) {
+        return n.hash(all);
+    }
+    let mut each = |xs: &[Value]| {
+        xs.len().hash(all);
+        xs.iter().for_each(|x| add(x, all));
+    };
+    match v {
+        Value::List(xs) => each(xs),
+        Value::Tuple(xs) | Value::Record(_, xs) => each(xs),
+        Value::Variant(_, tag, xs) => {
+            each(xs);
+            tag.hash(all);
+        }
+        Value::Set(xs) => xs.iter().for_each(|x| add(x, all)),
+        Value::Map(m) => m.iter().for_each(|(k, x)| {
+            add(k, all);
+            add(x, all);
+        }),
+        Value::Id(n) => n.hash(all),
+        Value::Bool(b) => b.hash(all),
+        Value::Text(t) => t.hash(all),
+        _ => {}
     }
 }
 
