@@ -11,26 +11,125 @@ export function ninePackets(_w: World): null {
   return null;
 }
 
-/** test a_shop_with_customers (shop.slg:229) */
+/** test a_shop_with_customers (shop.slg:247) */
 export function aShopWithCustomers(w: World): null {
   engine(w).call(() => shop.supply(w, "tea", "Tea", 350n, 5n));
   engine(w).call(() => shop.supply(w, "cup", "Cup", 4000n, 9n));
   return null;
 }
 
-/** test an_order_is_its_owners (shop.slg:235): an order is seen by its owner and by nobody else */
+/** test two_customers_are_invited (shop.slg:253): each customer has a key of their own, which says who they are and nothing else */
+export function twoCustomersAreInvited(w: World): null {
+  const one = engine(w).call(() => shop.invite(w, 2000n));
+  const other = engine(w).call(() => shop.invite(w));
+  const keysShown = rt.split(w.fx.out.text(), "\n");
+  check.assert(
+    rt.equal(shop.who(w, rt.at(keysShown, 0n)), rt.some(one)) &&
+      rt.equal(shop.who(w, rt.at(keysShown, 1n)), rt.some(other)),
+  );
+  check.assert(shop.card(w, one) === 2000n && shop.card(w, other) === 10000n);
+  return null;
+}
+
+/** test what_is_on_the_shelf (shop.slg:262) */
+export function whatIsOnTheShelf(w: World): null {
+  check.assert(
+    rt.equal(
+      shop.shelf(w).map((it: shop.Good) => it.sku),
+      ["cup", "tea"],
+    ),
+  );
+  check.assert(
+    rt.equal(
+      shop.shelf(w, rt.some(4000n)).map((it: shop.Good) => it.sku),
+      ["tea"],
+    ),
+  );
+  return null;
+}
+
+/** test an_order_is_its_owners (shop.slg:268): an order is seen by its owner and by nobody else */
 export function anOrderIsItsOwners(w: World, by: bigint): null {
   const sold = engine(w).call(() => shop.place(w, shop.ana, [shop.Line.make(["tea", 2n])]));
   check.assert(rt.equal(shop.order(w, shop.ana, sold.id), sold) && rt.equal(shop.mine(w, shop.ana), [sold]));
   if (by !== shop.ana) {
     check.fails(shop.Order, () => shop.order(w, by, sold.id), "NotFound");
     check.fails(shop.Order, () => engine(w).call(() => shop.pay(w, by, sold.id)), "NotFound");
+    check.fails(rt.unit, () => engine(w).call(() => shop.cancel(w, by, sold.id)), "NotFound");
+    check.fails(rt.unit, () => engine(w).call(() => shop.remark(w, by, sold.id, rt.some("mine now"))), "NotFound");
     check.assert(rt.equal(shop.mine(w, by), []));
   }
   return null;
 }
 
-/** test a_card_that_has_too_little (shop.slg:247) */
+/** test a_word_for_whoever_packs_it (shop.slg:282) */
+export function aWordForWhoeverPacksIt(w: World): null {
+  const sold = engine(w).call(() => shop.place(w, shop.ana, [shop.Line.make(["tea", 1n])]));
+  engine(w).call(() => shop.remark(w, shop.ana, sold.id, rt.some("a gift")));
+  check.assert(rt.equal(shop.order(w, shop.ana, sold.id), shop.Order.with(sold, { note: rt.some("a gift") })));
+  return null;
+}
+
+/** test orders_are_found_by_how_they_stand (shop.slg:289) */
+export function ordersAreFoundByHowTheyStand(w: World): null {
+  const paid = engine(w).call(() => shop.place(w, shop.ana, [shop.Line.make(["tea", 1n])])).id;
+  const open = engine(w).call(() => shop.place(w, shop.ana, [shop.Line.make(["cup", 1n])])).id;
+  engine(w).call(() => shop.pay(w, shop.ana, paid));
+  check.assert(
+    rt.equal(
+      shop.mine(w, shop.ana, rt.OrdSet.of(shop.Status, [shop.Status.make("Paid")])).map((it: shop.Order) => it.id),
+      [paid],
+    ),
+  );
+  check.assert(
+    rt.equal(
+      shop.mine(w, shop.ana, rt.OrdSet.of(shop.Status, [shop.Status.make("Open")])).map((it: shop.Order) => it.id),
+      [open],
+    ),
+  );
+  check.assert(
+    rt.equal(
+      shop.mine(w, shop.ana, rt.OrdSet.of(shop.Status, [shop.Status.make("Paid"), shop.Status.make("Open")])),
+      shop.mine(w, shop.ana),
+    ) && shop.mine(w, shop.ana).length === 2,
+  );
+  return null;
+}
+
+/** test the_newest_is_last (shop.slg:299): ids are drawn and say nothing of when an order came: the one that waits longest for its money is the newest, and of two that came at once the lower id is first */
+export function theNewestIsLast(w: World): null {
+  check.assert(
+    rt.equal(
+      shop.mine(w, shop.ana).map((it: shop.Order) => it.id),
+      [2n, 4n, 3n, 1n],
+    ),
+  );
+  return null;
+}
+
+/** test the_last_second (shop.slg:312): the shelf is cleared once a minute, and an order that ran out in between is over all the same */
+export function theLastSecond(w: World): null {
+  engine(w).advance(30_000_000_000n);
+  const first = engine(w).call(() => shop.place(w, shop.ana, [shop.Line.make(["tea", 1n])])).id;
+  const second = engine(w).call(() => shop.place(w, shop.ana, [shop.Line.make(["tea", 1n])])).id;
+  engine(w).advance(899_000_000_000n);
+  engine(w).call(() => shop.pay(w, shop.ana, first));
+  engine(w).advance(1_000_000_000n);
+  check.fails(shop.Order, () => engine(w).call(() => shop.pay(w, shop.ana, second)), "Closed");
+  return null;
+}
+
+/** test the_last_cent (shop.slg:324): whoever has the price to the cent can pay it */
+export function theLastCent(w: World): null {
+  engine(w).call(() => shop.supply(w, "pot", "Pot", 500n, 1n));
+  engine(w).call(() =>
+    shop.pay(w, shop.bob, engine(w).call(() => shop.place(w, shop.bob, [shop.Line.make(["pot", 1n])])).id),
+  );
+  check.assert(shop.card(w, shop.bob) === 0n);
+  return null;
+}
+
+/** test a_card_that_has_too_little (shop.slg:332) */
 export function aCardThatHasTooLittle(w: World): null {
   const much = engine(w).call(() => shop.place(w, shop.ana, [shop.Line.make(["cup", 3n])]));
   check.fails(
@@ -46,7 +145,7 @@ export function aCardThatHasTooLittle(w: World): null {
   return null;
 }
 
-/** test the_last_one (shop.slg:257) */
+/** test the_last_one (shop.slg:342) */
 export function theLastOne(w: World): null {
   engine(w).call(() => shop.place(w, shop.ana, [shop.Line.make(["tea", 5n])]));
   check.fails(
@@ -61,7 +160,7 @@ export function theLastOne(w: World): null {
       0n,
     ],
   );
-  engine(w).advance(960_000_000_000n);
+  engine(w).advance(900_000_000_000n);
   const cup = engine(w).call(() => shop.place(w, shop.bob, [shop.Line.make(["tea", 1n])]));
   check.assert(w.goods.at("tea").stock === 4n);
   engine(w).call(() => shop.pay(w, shop.bob, cup.id));

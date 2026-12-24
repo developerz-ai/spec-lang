@@ -621,6 +621,48 @@ PROGRAM = Spec::Program.new do |p|
     timed: true,
     caused: %w[shop.place shop.pay shop.cancel shop.expire]
   )
+  p.law(
+    "shop.an_order_names_a_good_once",
+    [p.param("t", -> { Spec::Type::TRACE })],
+    ->(t) { Shop.an_order_names_a_good_once(t) },
+    trace: 0,
+    traced: %w[shop.place shop.pay shop.cancel],
+    start: [],
+    whole_decides: true,
+    starts_under: [],
+    binds_stored: false,
+    fires: %w[shop.expire],
+    timed: true,
+    caused: %w[shop.place shop.pay shop.cancel shop.expire]
+  )
+  p.law(
+    "shop.only_its_owner_changes_an_order",
+    [p.param("t", -> { Spec::Type::TRACE })],
+    ->(t) { Shop.only_its_owner_changes_an_order(t) },
+    trace: 0,
+    traced: %w[shop.place shop.pay shop.cancel shop.remark],
+    start: [],
+    whole_decides: true,
+    starts_under: [],
+    binds_stored: false,
+    fires: [],
+    timed: true,
+    caused: %w[shop.place shop.pay shop.cancel shop.remark]
+  )
+  p.law(
+    "shop.an_order_waits_its_time",
+    [p.param("t", -> { Spec::Type::TRACE })],
+    ->(t) { Shop.an_order_waits_its_time(t) },
+    trace: 0,
+    traced: %w[shop.place shop.pay shop.cancel],
+    start: [],
+    whole_decides: true,
+    starts_under: [],
+    binds_stored: false,
+    fires: %w[shop.expire],
+    timed: true,
+    caused: %w[shop.place shop.pay shop.cancel shop.expire]
+  )
   p.handler(
     "cli.out",
     pretend: "cli.out/PretendOut",

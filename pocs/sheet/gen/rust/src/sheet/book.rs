@@ -710,10 +710,10 @@ pub fn go(m: &mut Machine, r#move: &Move) -> R<()> {
         m,
         |m| {
             rt::guard(
-                rt::catch(|| Ok({
+                rt::catch(|| {
                     let tmp1 = step_of(m, r#move)?;
-                    fits(m, &tmp1)?
-                })),
+                    fits(m, &tmp1)
+                }),
                 "DoesNotFit",
             )?;
             let step: BTreeMap<crate::sheet::cell::Cell, Change> = step_of(m, r#move)?;

@@ -301,14 +301,19 @@ pub fn order(m: &mut Machine, by: Id, id: Id) -> R<Order> {
 /// Fn `shop.mine`, `shop.slg:168`.
 pub fn mine(m: &mut Machine, by: Id, status: Option<BTreeSet<Status>>) -> R<Vec<Order>> {
     let status = status.unwrap_or_default();
-    rt::list::filter(
-        &m.world.order.values().cloned().collect::<Vec<_>>(),
-        |it: &Order| -> R<bool> {
-            Ok(
-                it.owner == by
-                    && (rt::int::count(status.len()) == 0 || status.contains(&it.status)),
-            )
-        },
+    rt::list::sort_by(
+        &rt::list::filter(
+            &m.world.order.values().cloned().collect::<Vec<_>>(),
+            |it: &Order| -> R<bool> {
+                Ok(
+                    it.owner == by
+                        && (rt::int::count(status.len()) == 0
+                            || status.contains(&it.status)),
+                )
+            },
+        )?,
+        |it: &Order| -> R<Time> { Ok(it.until) },
+        false,
     )
 }
 
@@ -742,7 +747,7 @@ pub fn nine_packets(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `shop.a_shop_with_customers`, `shop.slg:229`.
+/// Test `shop.a_shop_with_customers`, `shop.slg:247`.
 pub fn a_shop_with_customers(m: &mut Machine) -> R<()> {
     rt::world::test(m, "shop.a_shop_with_customers()");
     rt::world::call(m, |m| supply(m, "tea", "Tea", crate::units::Eur(350), 5))?;
@@ -750,9 +755,44 @@ pub fn a_shop_with_customers(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
+/// each customer has a key of their own, which says who they are and nothing else
+///
+/// Test `shop.two_customers_are_invited`, `shop.slg:253`.
+pub fn two_customers_are_invited(m: &mut Machine) -> R<()> {
+    rt::world::test(m, "shop.two_customers_are_invited()");
+    let one: Id = rt::world::call(m, |m| invite(m, Some(crate::units::Eur(2000))))?;
+    let other: Id = rt::world::call(m, |m| invite(m, None))?;
+    let keys_shown: Vec<String> = rt::text::split(&crate::machine::out_text(m)?, "\n")?;
+    rt::assert(
+        who(m, rt::list::at(&keys_shown, 0)?)? == Opt::Some(one)
+            && who(m, rt::list::at(&keys_shown, 1)?)? == Opt::Some(other),
+    )?;
+    rt::assert(
+        card(m, one)? == crate::units::Eur(2000)
+            && card(m, other)? == crate::units::Eur(10000),
+    )?;
+    Ok(())
+}
+
+/// Test `shop.what_is_on_the_shelf`, `shop.slg:262`.
+pub fn what_is_on_the_shelf(m: &mut Machine) -> R<()> {
+    rt::world::test(m, "shop.what_is_on_the_shelf()");
+    rt::assert(
+        rt::list::map(&shelf(m, None)?, |it: &Good| -> R<String> { Ok(it.sku.clone()) })?
+            == vec![String::from("cup"), String::from("tea")],
+    )?;
+    rt::assert(
+        rt::list::map(
+            &shelf(m, Some(Opt::Some(crate::units::Eur(4000))))?,
+            |it: &Good| -> R<String> { Ok(it.sku.clone()) },
+        )? == vec![String::from("tea")],
+    )?;
+    Ok(())
+}
+
 /// an order is seen by its owner and by nobody else
 ///
-/// Test `shop.an_order_is_its_owners`, `shop.slg:235`.
+/// Test `shop.an_order_is_its_owners`, `shop.slg:268`.
 pub fn an_order_is_its_owners(m: &mut Machine, by: Id) -> R<()> {
     rt::world::test(m, &format!("shop.an_order_is_its_owners({})", by.show()));
     rt::digest::value("by", &by);
@@ -766,12 +806,105 @@ pub fn an_order_is_its_owners(m: &mut Machine, by: Id) -> R<()> {
         rt::expect_fail(tmp2, "NotFound", vec![])?;
         let tmp3 = rt::settle(rt::world::call(m, |m| pay(m, by, sold.id)))?;
         rt::expect_fail(tmp3, "NotFound", vec![])?;
+        let tmp4 = rt::settle(rt::world::call(m, |m| cancel(m, by, sold.id)))?;
+        rt::expect_fail(tmp4, "NotFound", vec![])?;
+        let tmp6 = rt::settle({
+            let tmp5 = Opt::Some(String::from("mine now"));
+            rt::world::call(m, |m| remark(m, by, sold.id, &tmp5))
+        })?;
+        rt::expect_fail(tmp6, "NotFound", vec![])?;
         rt::assert(mine(m, by, None)? == Vec::<Order>::new())?;
     }
     Ok(())
 }
 
-/// Test `shop.a_card_that_has_too_little`, `shop.slg:247`.
+/// Test `shop.a_word_for_whoever_packs_it`, `shop.slg:282`.
+pub fn a_word_for_whoever_packs_it(m: &mut Machine) -> R<()> {
+    rt::world::test(m, "shop.a_word_for_whoever_packs_it()");
+    let tmp1 = vec![Line::new(String::from("tea"), 1)?];
+    let sold: Order = rt::world::call(m, |m| place(m, ANA, &tmp1, None))?;
+    let tmp2 = Opt::Some(String::from("a gift"));
+    rt::world::call(m, |m| remark(m, ANA, sold.id, &tmp2))?;
+    let tmp5 = order(m, ANA, sold.id)?;
+    let mut tmp3 = sold.clone();
+    let tmp4 = Opt::Some(String::from("a gift"));
+    rt::claim(crate::conform::option_text_of_1_to_200(&tmp4)?, "field `note`")?;
+    tmp3.note = tmp4;
+    rt::assert(tmp5 == tmp3)?;
+    Ok(())
+}
+
+/// Test `shop.orders_are_found_by_how_they_stand`, `shop.slg:289`.
+pub fn orders_are_found_by_how_they_stand(m: &mut Machine) -> R<()> {
+    rt::world::test(m, "shop.orders_are_found_by_how_they_stand()");
+    let tmp1 = vec![Line::new(String::from("tea"), 1)?];
+    let paid: Id = rt::world::call(m, |m| place(m, ANA, &tmp1, None))?.id;
+    let tmp2 = vec![Line::new(String::from("cup"), 1)?];
+    let open: Id = rt::world::call(m, |m| place(m, ANA, &tmp2, None))?.id;
+    rt::world::call(m, |m| pay(m, ANA, paid))?;
+    rt::assert(
+        rt::list::map(
+            &mine(m, ANA, Some(BTreeSet::from([Status::Paid])))?,
+            |it: &Order| -> R<Id> { Ok(it.id) },
+        )? == vec![paid],
+    )?;
+    rt::assert(
+        rt::list::map(
+            &mine(m, ANA, Some(BTreeSet::from([Status::Open])))?,
+            |it: &Order| -> R<Id> { Ok(it.id) },
+        )? == vec![open],
+    )?;
+    let tmp3 = mine(m, ANA, Some(BTreeSet::from([Status::Paid, Status::Open])))?;
+    rt::assert(
+        tmp3 == mine(m, ANA, None)? && rt::int::count(mine(m, ANA, None)?.len()) == 2,
+    )?;
+    Ok(())
+}
+
+/// ids are drawn and say nothing of when an order came: the one that waits longest for its money is the newest, and of two that came at once the lower id is first
+///
+/// Test `shop.the_newest_is_last`, `shop.slg:299`.
+pub fn the_newest_is_last(m: &mut Machine) -> R<()> {
+    rt::world::test(m, "shop.the_newest_is_last()");
+    rt::assert(
+        rt::list::map(&mine(m, ANA, None)?, |it: &Order| -> R<Id> { Ok(it.id) })?
+            == vec![Id(2), Id(4), Id(3), Id(1)],
+    )?;
+    Ok(())
+}
+
+/// the shelf is cleared once a minute, and an order that ran out in between is over all the same
+///
+/// Test `shop.the_last_second`, `shop.slg:312`.
+pub fn the_last_second(m: &mut Machine) -> R<()> {
+    rt::world::test(m, "shop.the_last_second()");
+    rt::world::advance(m, Time(30000000000_i128))?;
+    let tmp1 = vec![Line::new(String::from("tea"), 1)?];
+    let first: Id = rt::world::call(m, |m| place(m, ANA, &tmp1, None))?.id;
+    let tmp2 = vec![Line::new(String::from("tea"), 1)?];
+    let second: Id = rt::world::call(m, |m| place(m, ANA, &tmp2, None))?.id;
+    rt::world::advance(m, Time(899000000000_i128))?;
+    rt::world::call(m, |m| pay(m, ANA, first))?;
+    rt::world::advance(m, Time(1000000000))?;
+    let tmp3 = rt::settle(rt::world::call(m, |m| pay(m, ANA, second)))?;
+    rt::expect_fail(tmp3, "Closed", vec![])?;
+    Ok(())
+}
+
+/// whoever has the price to the cent can pay it
+///
+/// Test `shop.the_last_cent`, `shop.slg:324`.
+pub fn the_last_cent(m: &mut Machine) -> R<()> {
+    rt::world::test(m, "shop.the_last_cent()");
+    rt::world::call(m, |m| supply(m, "pot", "Pot", crate::units::Eur(500), 1))?;
+    let tmp1 = vec![Line::new(String::from("pot"), 1)?];
+    let tmp2 = rt::world::call(m, |m| place(m, BOB, &tmp1, None))?.id;
+    rt::world::call(m, |m| pay(m, BOB, tmp2))?;
+    rt::assert(card(m, BOB)? == crate::units::Eur(0))?;
+    Ok(())
+}
+
+/// Test `shop.a_card_that_has_too_little`, `shop.slg:332`.
 pub fn a_card_that_has_too_little(m: &mut Machine) -> R<()> {
     rt::world::test(m, "shop.a_card_that_has_too_little()");
     let tmp1 = vec![Line::new(String::from("cup"), 3)?];
@@ -789,16 +922,16 @@ pub fn a_card_that_has_too_little(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `shop.the_last_one`, `shop.slg:257`.
+/// Test `shop.the_last_one`, `shop.slg:342`.
 pub fn the_last_one(m: &mut Machine) -> R<()> {
     rt::world::test(m, "shop.the_last_one()");
     let tmp1 = vec![Line::new(String::from("tea"), 5)?];
     rt::world::call(m, |m| place(m, ANA, &tmp1, None))?;
     let tmp3 = rt::settle(
-        rt::catch(|| Ok({
+        rt::catch(|| {
             let tmp2 = vec![Line::new(String::from("tea"), 1)?];
-            rt::world::call(m, |m| place(m, BOB, &tmp2, None))?
-        })),
+            rt::world::call(m, |m| place(m, BOB, &tmp2, None))
+        }),
     )?;
     rt::expect_fail(
         tmp3,
@@ -813,7 +946,7 @@ pub fn the_last_one(m: &mut Machine) -> R<()> {
             0_i128.show(),
         ],
     )?;
-    rt::world::advance(m, Time(960000000000_i128))?;
+    rt::world::advance(m, Time(900000000000_i128))?;
     let tmp4 = vec![Line::new(String::from("tea"), 1)?];
     let cup: Order = rt::world::call(m, |m| place(m, BOB, &tmp4, None))?;
     rt::assert(rt::list::map_at(&m.world.goods, "tea")?.stock == 4)?;
@@ -945,6 +1078,99 @@ pub fn money_is_paid_or_on_a_card(
                         )?,
                     )?,
                 ) == crate::units::Eur(2300),
+            )
+        },
+    )
+}
+
+/// one line for each good, so that whoever packs an order reads one number for it
+///
+/// Law `shop.an_order_names_a_good_once`, `shop.slg:227`.
+pub fn an_order_names_a_good_once(
+    _m: &mut Machine,
+    t: crate::machine::Trace,
+) -> R<bool> {
+    rt::list::all(
+        &t.states,
+        |w: &crate::machine::Moment| -> R<bool> {
+            rt::list::all(
+                &w.order.values().cloned().collect::<Vec<_>>(),
+                |o: &Order| -> R<bool> {
+                    Ok(
+                        rt::int::count(
+                            rt::list::distinct(
+                                    &rt::list::map(
+                                        &o.lines,
+                                        |it: &Line| -> R<String> { Ok(it.sku.clone()) },
+                                    )?,
+                                )
+                                .len(),
+                        ) == rt::int::count(o.lines.len()),
+                    )
+                },
+            )
+        },
+    )
+}
+
+/// whoever knows the number of an order can do nothing with it: only its owner pays it, gives it up or writes on it
+///
+/// Law `shop.only_its_owner_changes_an_order`, `shop.slg:232`.
+pub fn only_its_owner_changes_an_order(
+    _m: &mut Machine,
+    t: crate::machine::Trace,
+) -> R<bool> {
+    rt::list::all(
+        &t.steps,
+        |s: &crate::machine::Step| -> R<bool> {
+            rt::list::all(
+                &s.before.order.values().cloned().collect::<Vec<_>>(),
+                |o: &Order| -> R<bool> {
+                    Ok(
+                        (((match &s.event {
+                            crate::machine::Event::Place { by: x, .. } => *x,
+                            crate::machine::Event::Pay { by: x, .. } => *x,
+                            crate::machine::Event::Cancel { by: x, .. } => *x,
+                            crate::machine::Event::Remark { by: x, .. } => *x,
+                            #[allow(unreachable_patterns)]
+                            _ => {
+                                return Err(
+                                    rt::stop(
+                                        "E-TYPE-MISMATCH",
+                                        "the event has no argument `by`",
+                                    ),
+                                );
+                            }
+                        }) == o.owner)
+                            || (o.status == Status::Open
+                                && rt::list::map_at(&s.after.order, &o.id)?.status
+                                    == Status::Expired))
+                            || *rt::list::map_at(&s.after.order, &o.id)? == *o,
+                    )
+                },
+            )
+        },
+    )
+}
+
+/// fifteen minutes are fifteen minutes: no order runs out before, and none holds its goods for a round longer
+///
+/// Law `shop.an_order_waits_its_time`, `shop.slg:239`.
+pub fn an_order_waits_its_time(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
+    rt::list::all(
+        &t.states,
+        |w: &crate::machine::Moment| -> R<bool> {
+            rt::list::all(
+                &w.order.values().cloned().collect::<Vec<_>>(),
+                |o: &Order| -> R<bool> {
+                    Ok(
+                        (o.status != Status::Expired
+                            || o.until <= Time(rt::trace::Moment::at(w)))
+                            && (o.status != Status::Open
+                                || Time(rt::trace::Moment::at(w))
+                                    < Time(rt::int::add(o.until.0, 60000000000_i128)?)),
+                    )
+                },
             )
         },
     )

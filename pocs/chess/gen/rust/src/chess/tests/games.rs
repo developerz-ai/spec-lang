@@ -7,14 +7,10 @@ use crate::machine::Machine;
 pub fn move_of(m: &mut Machine, t: &str) -> R<crate::chess::moves::Move> {
     Ok(
         match rt::handled(
-            rt::catch(|| Ok({
+            rt::catch(|| {
                 let tmp1 = m.world.current.clone();
-                crate::chess::notation::meant(
-                    &tmp1,
-                    &crate::chess::game::choices(m)?,
-                    t,
-                )?
-            })),
+                crate::chess::notation::meant(&tmp1, &crate::chess::game::choices(m)?, t)
+            }),
         )? {
             Some(Opt::Some(x)) => x,
             _ => return Err(rt::fail("Illegal", vec![])),
@@ -72,10 +68,10 @@ pub fn the_same_position_again(m: &mut Machine) -> R<()> {
     let tmp1 = rt::settle(crate::chess::game::claim_draw(m, None))?;
     rt::expect_fail(tmp1, "NothingToClaim", vec![])?;
     let tmp3 = rt::settle(
-        rt::catch(|| Ok({
+        rt::catch(|| {
             let tmp2 = Some(Opt::Some(move_of(m, "Nd5")?));
-            crate::chess::game::claim_draw(m, tmp2)?
-        })),
+            crate::chess::game::claim_draw(m, tmp2)
+        }),
     )?;
     rt::expect_fail(tmp3, "NothingToClaim", vec![])?;
     let back: crate::chess::moves::Move = move_of(m, "Ng8")?;

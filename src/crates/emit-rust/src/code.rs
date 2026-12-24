@@ -304,7 +304,8 @@ pub fn as_words(a: &str, b: &str) -> Option<(String, String)> {
     }
 }
 
-/// `Ok(text)`, or what is asked when `text` is `x?`: `Ok(f(x)?)` is `f(x)`. Of a failure or a hole, what it returns.
+/// `Ok(text)`, or what is asked when `text` is `x?` or a block that ends with it: `Ok(f(x)?)` is `f(x)`. Of a failure or
+/// a hole, what it returns.
 pub fn ok(text: &str) -> String {
     if let Some(outcome) = text.strip_prefix("return ") {
         return outcome.to_string();
@@ -314,10 +315,20 @@ pub fn ok(text: &str) -> String {
     {
         return format!("{statements} Ok(()) }}");
     }
+    if let Some(asked) = text.trim_end().strip_suffix('}').and_then(|t| t.trim_end().strip_suffix('?'))
+        && matches!(syn::parse_str(text), Ok(syn::Expr::Block(b)) if b.label.is_none() && ends_asked(&b.block))
+    {
+        return format!("{asked} }}");
+    }
     match text.strip_suffix('?') {
         Some(asked) if matches!(syn::parse_str(text), Ok(syn::Expr::Try(_))) => asked.to_string(),
         _ => format!("Ok({text})"),
     }
+}
+
+/// Whether the block gives what is asked: `{ let a = f(); g(&a)? }`.
+fn ends_asked(b: &syn::Block) -> bool {
+    matches!(b.stmts.last(), Some(syn::Stmt::Expr(syn::Expr::Try(_), None)))
 }
 
 /// What a function ends with that gives `text`, of this type. An `if` or a `match` that gives nothing is a statement.

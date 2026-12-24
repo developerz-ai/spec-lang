@@ -42,7 +42,7 @@ module Checks
       ]
     )
 
-    # test a_shop_with_customers (shop.slg:229)
+    # test a_shop_with_customers (shop.slg:247)
     def self.a_shop_with_customers
       Spec.call("shop.supply", "tea", "Tea", 350, 5)
       Spec.call("shop.supply", "cup", "Cup", 4000, 9)
@@ -54,7 +54,34 @@ module Checks
       given: [SUITE.set("shop.cards") { Spec::Maps.of([[Shop.ana, 10_000], [Shop.bob, 500]]) }]
     )
 
-    # test an_order_is_its_owners (shop.slg:235)
+    # test two_customers_are_invited (shop.slg:253)
+    # @why each customer has a key of their own, which says who they are and nothing else
+    def self.two_customers_are_invited
+      one = Spec.call("shop.invite", 2000)
+      other = Spec.call("shop.invite", Spec::ABSENT)
+      keys_shown = Spec::Texts.split(Spec.effect("cli.out", :text), "\n")
+      Spec.assert(
+        Shop.who(Spec::Lists.at(keys_shown, 0)) == Spec::Some.new(one) &&
+          Shop.who(Spec::Lists.at(keys_shown, 1)) == Spec::Some.new(other)
+      )
+      Spec.assert(Shop.card(one) == 2000 && Shop.card(other) == 10_000)
+      nil
+    end
+    SUITE.test("shop.two_customers_are_invited", method(:two_customers_are_invited))
+
+    # test what_is_on_the_shelf (shop.slg:262)
+    def self.what_is_on_the_shelf
+      Spec.assert(Shop.shelf.map { |it| it.sku } == ["cup", "tea"])
+      Spec.assert(Shop.shelf(under: Spec::Some.new(4000)).map { |it| it.sku } == ["tea"])
+      nil
+    end
+    SUITE.test(
+      "shop.what_is_on_the_shelf",
+      method(:what_is_on_the_shelf),
+      given: [SUITE.after("shop.a_shop_with_customers")]
+    )
+
+    # test an_order_is_its_owners (shop.slg:268)
     # @why an order is seen by its owner and by nobody else
     def self.an_order_is_its_owners(by)
       sold = Spec.call("shop.place", Shop.ana, [Shop::Line.new(sku: "tea", count: 2)], Spec::ABSENT)
@@ -62,6 +89,8 @@ module Checks
       if by != Shop.ana
         Spec::Testing.fails("NotFound", -> { Shop.order(by, sold.id) })
         Spec::Testing.fails("NotFound", -> { Spec.call("shop.pay", by, sold.id) })
+        Spec::Testing.fails("NotFound", -> { Spec.call("shop.cancel", by, sold.id) })
+        Spec::Testing.fails("NotFound", -> { Spec.call("shop.remark", by, sold.id, Spec::Some.new("mine now")) })
         Spec.assert(Shop.mine(by) == [])
       end
       nil
@@ -73,7 +102,102 @@ module Checks
       given: [SUITE.after("shop.a_shop_with_customers")]
     )
 
-    # test a_card_that_has_too_little (shop.slg:247)
+    # test a_word_for_whoever_packs_it (shop.slg:282)
+    def self.a_word_for_whoever_packs_it
+      sold = Spec.call("shop.place", Shop.ana, [Shop::Line.new(sku: "tea", count: 1)], Spec::ABSENT)
+      Spec.call("shop.remark", Shop.ana, sold.id, Spec::Some.new("a gift"))
+      Spec.assert(Shop.order(Shop.ana, sold.id) == sold.with(note: Spec::Some.new("a gift")))
+      nil
+    end
+    SUITE.test(
+      "shop.a_word_for_whoever_packs_it",
+      method(:a_word_for_whoever_packs_it),
+      given: [SUITE.after("shop.a_shop_with_customers")]
+    )
+
+    # test orders_are_found_by_how_they_stand (shop.slg:289)
+    def self.orders_are_found_by_how_they_stand
+      paid = Spec.call("shop.place", Shop.ana, [Shop::Line.new(sku: "tea", count: 1)], Spec::ABSENT).id
+      open = Spec.call("shop.place", Shop.ana, [Shop::Line.new(sku: "cup", count: 1)], Spec::ABSENT).id
+      Spec.call("shop.pay", Shop.ana, paid)
+      Spec.assert(
+        Shop.mine(Shop.ana, status: Spec::Sets.of([Shop::Status::Paid])).map { |it| it.id } == [paid]
+      )
+      Spec.assert(
+        Shop.mine(Shop.ana, status: Spec::Sets.of([Shop::Status::Open])).map { |it| it.id } == [open]
+      )
+      Spec.assert(
+        Shop.mine(Shop.ana, status: Spec::Sets.of([Shop::Status::Paid, Shop::Status::Open])) == Shop.mine(Shop.ana) &&
+          Shop.mine(Shop.ana).size == 2
+      )
+      nil
+    end
+    SUITE.test(
+      "shop.orders_are_found_by_how_they_stand",
+      method(:orders_are_found_by_how_they_stand),
+      given: [SUITE.after("shop.a_shop_with_customers")]
+    )
+
+    # test the_newest_is_last (shop.slg:299)
+    # @why ids are drawn and say nothing of when an order came: the one that waits longest for its money is the newest, and of two that came at once the lower id is first
+    def self.the_newest_is_last
+      Spec.assert(Shop.mine(Shop.ana).map { |it| it.id } == [2, 4, 3, 1])
+      nil
+    end
+    SUITE.test(
+      "shop.the_newest_is_last",
+      method(:the_newest_is_last),
+      given: [
+        SUITE.set("shop.Order") do
+          Spec::Maps.of(
+            [
+              [1, Shop::Order.new(id: 1, owner: Shop.ana, lines: [], total: 300, until_: 1_020_000_000_000)],
+              [2, Shop::Order.new(id: 2, owner: Shop.ana, lines: [], total: 300, until_: 900_000_000_000)],
+              [3, Shop::Order.new(id: 3, owner: Shop.ana, lines: [], total: 300, until_: 960_000_000_000)],
+              [4, Shop::Order.new(id: 4, owner: Shop.ana, lines: [], total: 300, until_: 900_000_000_000)]
+            ]
+          )
+        end
+      ]
+    )
+
+    # test the_last_second (shop.slg:312)
+    # @why the shelf is cleared once a minute, and an order that ran out in between is over all the same
+    def self.the_last_second
+      Spec.machine.advance(30_000_000_000)
+      first = Spec.call("shop.place", Shop.ana, [Shop::Line.new(sku: "tea", count: 1)], Spec::ABSENT).id
+      second = Spec.call("shop.place", Shop.ana, [Shop::Line.new(sku: "tea", count: 1)], Spec::ABSENT).id
+      Spec.machine.advance(899_000_000_000)
+      Spec.call("shop.pay", Shop.ana, first)
+      Spec.machine.advance(1_000_000_000)
+      Spec::Testing.fails("Closed", -> { Spec.call("shop.pay", Shop.ana, second) })
+      nil
+    end
+    SUITE.test(
+      "shop.the_last_second",
+      method(:the_last_second),
+      given: [SUITE.after("shop.a_shop_with_customers")]
+    )
+
+    # test the_last_cent (shop.slg:324)
+    # @why whoever has the price to the cent can pay it
+    def self.the_last_cent
+      Spec.call("shop.supply", "pot", "Pot", 500, 1)
+      Spec.call(
+        "shop.pay",
+        Shop.bob,
+        Spec.call("shop.place", Shop.bob, [Shop::Line.new(sku: "pot", count: 1)], Spec::ABSENT).id
+      )
+      Spec.assert(Shop.card(Shop.bob) == 0)
+      nil
+    end
+    SUITE.test(
+      "shop.the_last_cent",
+      method(:the_last_cent),
+      given: [SUITE.after("shop.a_shop_with_customers")]
+    )
+
+    # test a_card_that_has_too_little (shop.slg:332)
     def self.a_card_that_has_too_little
       much = Spec.call("shop.place", Shop.ana, [Shop::Line.new(sku: "cup", count: 3)], Spec::ABSENT)
       Spec::Testing.fails("Declined", -> { Spec.call("shop.pay", Shop.ana, much.id) }) { [2000] }
@@ -89,7 +213,7 @@ module Checks
       given: [SUITE.after("shop.a_shop_with_customers")]
     )
 
-    # test the_last_one (shop.slg:257)
+    # test the_last_one (shop.slg:342)
     def self.the_last_one
       Spec.call("shop.place", Shop.ana, [Shop::Line.new(sku: "tea", count: 5)], Spec::ABSENT)
       Spec::Testing.fails("Short", -> { Spec.call("shop.place", Shop.bob, [Shop::Line.new(sku: "tea", count: 1)], Spec::ABSENT) }) do
@@ -101,7 +225,7 @@ module Checks
           0
         ]
       end
-      Spec.machine.advance(960_000_000_000)
+      Spec.machine.advance(900_000_000_000)
       cup = Spec.call("shop.place", Shop.bob, [Shop::Line.new(sku: "tea", count: 1)], Spec::ABSENT)
       Spec.assert(Spec::Maps.at(Shop.goods, "tea").stock == 4)
       Spec.call("shop.pay", Shop.bob, cup.id)
@@ -145,13 +269,41 @@ module Checks
       end,
       given: [SUITE.after("shop.nine_packets")]
     )
+    SUITE.law(
+      "shop.an_order_names_a_good_once",
+      SUITE.mentions([0, 1, 2, 3, 5, 10, 99], ["/orders", "/orders/{id}", "/orders/{id}/pay", "Tea", "tea"], times: [60000000000, 900000000000], decimals: [0r, 3r, 9r, 20r]) do
+        [[Spec::Type.id("User"), Shop.ana], [Spec::Type.id("User"), Shop.bob]]
+      end,
+      given: [SUITE.after("shop.nine_packets")]
+    )
+    SUITE.law(
+      "shop.only_its_owner_changes_an_order",
+      SUITE.mentions([0, 1, 2, 3, 5, 10, 99], ["/orders", "/orders/{id}", "/orders/{id}/note", "/orders/{id}/pay", "Tea", "tea"], times: [900000000000], decimals: [0r, 3r, 9r, 20r]) do
+        [[Spec::Type.id("User"), Shop.ana], [Spec::Type.id("User"), Shop.bob]]
+      end,
+      given: [SUITE.after("shop.nine_packets")]
+    )
+    SUITE.law(
+      "shop.an_order_waits_its_time",
+      SUITE.mentions([0, 1, 2, 3, 5, 10, 99], ["/orders", "/orders/{id}", "/orders/{id}/pay", "Tea", "tea"], times: [60000000000, 900000000000], decimals: [0r, 3r, 9r, 20r]) do
+        [[Spec::Type.id("User"), Shop.ana], [Spec::Type.id("User"), Shop.bob]]
+      end,
+      given: [SUITE.after("shop.nine_packets")]
+    )
     SUITE.scenario("shop.a_shop_with_customers")
+    SUITE.scenario("shop.two_customers_are_invited")
+    SUITE.scenario("shop.what_is_on_the_shelf")
     SUITE.property(
       "shop.an_order_is_its_owners",
-      SUITE.mentions([0, 1, 2, 5, 9, 10, 99, 1000], ["/orders", "/orders/{id}", "/orders/{id}/pay", "Cup", "Tea", "cup", "tea"], times: [900000000000], decimals: [0r, 7/2r, 5r, 40r, 100r]) do
+      SUITE.mentions([0, 1, 2, 5, 9, 10, 99, 1000], ["/orders", "/orders/{id}", "/orders/{id}/note", "/orders/{id}/pay", "Cup", "Tea", "cup", "mine now", "tea"], times: [900000000000], decimals: [0r, 7/2r, 5r, 40r, 100r]) do
         [[Spec::Type.id("User"), Shop.ana], [Spec::Type.id("User"), Shop.bob]]
       end
     )
+    SUITE.scenario("shop.a_word_for_whoever_packs_it")
+    SUITE.scenario("shop.orders_are_found_by_how_they_stand")
+    SUITE.scenario("shop.the_newest_is_last")
+    SUITE.scenario("shop.the_last_second")
+    SUITE.scenario("shop.the_last_cent")
     SUITE.scenario("shop.a_card_that_has_too_little")
     SUITE.scenario("shop.the_last_one")
   end

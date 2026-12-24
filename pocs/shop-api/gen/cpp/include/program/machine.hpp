@@ -6,6 +6,7 @@
 #include "kernel.hpp"
 #include "rt/decimal.hpp"
 #include "rt/id.hpp"
+#include "rt/moment.hpp"
 #include "rt/prelude.hpp"
 #include "rt/quantity.hpp"
 #include "rt/task.hpp"
@@ -52,6 +53,8 @@ struct World {
   rt::List<slg_program::shop::Payment> payments;
   // state shop.keys (shop.slg:39)
   rt::Map<rt::Text, rt::Id> keys;
+  // When it was in its trace.
+  rt::Moment moment = {};
   friend std::strong_ordering operator<=>(const World&, const World&) = default;
   friend bool operator==(const World&, const World&) = default;
   friend rt::Text show(const World& value);

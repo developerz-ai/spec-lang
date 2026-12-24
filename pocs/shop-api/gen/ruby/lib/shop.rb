@@ -444,7 +444,9 @@ module Shop
   # fn mine (shop.slg:168)
   # @why the newest last; `status` may stand several times
   def self.mine(by, status: Spec::Sets::EMPTY)
-    order_.values.select { |it| it.owner == by && (status.size == 0 || status.include?(it.status)) }
+    Spec::Lists.sort_by(order_.values.select { |it| it.owner == by && (status.size == 0 || status.include?(it.status)) }) do |it|
+      it.until_
+    end
   end
 
   # fn card (shop.slg:174)
@@ -492,6 +494,37 @@ module Shop
   def self.money_is_paid_or_on_a_card(t)
     t.states.all? do |w|
       Spec.int(Spec::Lists.sum(w.cards.values) + Spec::Lists.sum_by(w.payments) { |it| it.amount }) == 2300
+    end
+  end
+
+  # law an_order_names_a_good_once (shop.slg:227)
+  # @why one line for each good, so that whoever packs an order reads one number for it
+  def self.an_order_names_a_good_once(t)
+    t.states.all? do |w|
+      w.order_.values.all? { |o| o.lines.map { |it| it.sku }.uniq.size == o.lines.size }
+    end
+  end
+
+  # law only_its_owner_changes_an_order (shop.slg:232)
+  # @why whoever knows the number of an order can do nothing with it: only its owner pays it, gives it up or writes on it
+  def self.only_its_owner_changes_an_order(t)
+    t.steps.all? do |s|
+      s.before.order_.values.all? do |o|
+        s.event.arg("by") == o.owner ||
+          o.status == Status::Open && Spec::Maps.at(s.after.order_, o.id).status == Status::Expired ||
+          Spec::Maps.at(s.after.order_, o.id) == o
+      end
+    end
+  end
+
+  # law an_order_waits_its_time (shop.slg:239)
+  # @why fifteen minutes are fifteen minutes: no order runs out before, and none holds its goods for a round longer
+  def self.an_order_waits_its_time(t)
+    t.states.all? do |w|
+      w.order_.values.all? do |o|
+        (!(o.status == Status::Expired) || o.until_ <= w.spec_at) &&
+          (!(o.status == Status::Open) || w.spec_at < Spec.int(o.until_ + 60_000_000_000))
+      end
     end
   end
 end

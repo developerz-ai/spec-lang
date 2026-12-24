@@ -151,7 +151,11 @@ export function order(w: World, by: bigint, id: bigint): Order {
 
 /** fn mine (shop.slg:168): the newest last; `status` may stand several times */
 export function mine(w: World, by: bigint, status: rt.OrdSet<Status> = rt.OrdSet.empty(Status)): readonly Order[] {
-  return w.order.values().filter((it: Order) => it.owner === by && (status.size === 0n || status.has(it.status)));
+  return rt.sortBy(
+    w.order.values().filter((it: Order) => it.owner === by && (status.size === 0n || status.has(it.status))),
+    (it: Order) => it.until,
+    rt.time,
+  );
 }
 
 /** fn card (shop.slg:174) */
@@ -456,5 +460,48 @@ export function moneyIsPaidOrOnACard(t: rt.Trace<WorldValue>): boolean {
         rt.sum(w2.cards.values()),
         rt.sumBy(w2.payments, (it: Payment) => it.amount),
       ) === 2300n,
+  );
+}
+
+/** law an_order_names_a_good_once (shop.slg:227): one line for each good, so that whoever packs an order reads one number for it */
+export function anOrderNamesAGoodOnce(t: rt.Trace<WorldValue>): boolean {
+  return t.states.every((w2: WorldValue) =>
+    w2.order.values().every(
+      (o: Order) =>
+        rt.distinct(
+          o.lines.map((it: Line) => it.sku),
+          rt.text,
+        ).length === o.lines.length,
+    ),
+  );
+}
+
+/** law only_its_owner_changes_an_order (shop.slg:232): whoever knows the number of an order can do nothing with it: only its owner pays it, gives it up or writes on it */
+export function onlyItsOwnerChangesAnOrder(t: rt.Trace<WorldValue>): boolean {
+  return t.steps.every((s: rt.Step<WorldValue>) =>
+    s.before.order.values().every(
+      (o: Order) =>
+        (rt.eventArg(s.event, "by", {
+          "shop.place": 0,
+          "shop.pay": 0,
+          "shop.cancel": 0,
+          "shop.remark": 0,
+        }) as bigint) === o.owner ||
+        (o.status.kind === "Open" && s.after.order.at(o.id).status.kind === "Expired") ||
+        rt.equal(s.after.order.at(o.id), o),
+    ),
+  );
+}
+
+/** law an_order_waits_its_time (shop.slg:239): fifteen minutes are fifteen minutes: no order runs out before, and none holds its goods for a round longer */
+export function anOrderWaitsItsTime(t: rt.Trace<WorldValue>): boolean {
+  return t.states.every((w2: WorldValue) =>
+    w2.order
+      .values()
+      .every(
+        (o: Order) =>
+          (o.status.kind !== "Expired" || o.until <= rt.timeOf(w2)) &&
+          (o.status.kind !== "Open" || rt.timeOf(w2) < rt.add(o.until, 60_000_000_000n)),
+      ),
   );
 }

@@ -25,14 +25,14 @@ pub fn position_of(t: &str) -> R<crate::chess::position::Position> {
 pub fn move_of(m: &mut Machine, t: &str) -> R<crate::chess::moves::Move> {
     Ok(
         match rt::handled(
-            rt::catch(|| Ok({
+            rt::catch(|| {
                 let tmp1 = m.world.current.clone();
                 crate::chess::notation::meant(
                     &tmp1,
                     &crate::chess::moves::legal(&m.world.current)?,
                     t,
-                )?
-            })),
+                )
+            }),
         )? {
             Some(Opt::Some(x)) => x,
             _ => return Err(rt::fail("Illegal", vec![])),

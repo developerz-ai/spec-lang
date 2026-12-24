@@ -11,6 +11,7 @@
 #include "rt/draw_amount.hpp"
 #include "rt/draw_time.hpp"
 #include "rt/id.hpp"
+#include "rt/moment.hpp"
 #include "rt/quantity.hpp"
 #include "rt/rounding.hpp"
 #include "rt/suite.hpp"
@@ -581,8 +582,21 @@ void given_shop_nine_packets(Checks& suite, Machine& ctx);
 void steps_shop_nine_packets(program::Machine& ctx);
 void given_shop_a_shop_with_customers(Checks& suite, Machine& ctx);
 void steps_shop_a_shop_with_customers(program::Machine& ctx);
+void steps_shop_two_customers_are_invited(program::Machine& ctx);
+void given_shop_what_is_on_the_shelf(Checks& suite, Machine& ctx);
+void steps_shop_what_is_on_the_shelf(program::Machine& ctx);
 void given_shop_an_order_is_its_owners(Checks& suite, Machine& ctx);
 void steps_shop_an_order_is_its_owners(program::Machine& ctx, rt::Id by);
+void given_shop_a_word_for_whoever_packs_it(Checks& suite, Machine& ctx);
+void steps_shop_a_word_for_whoever_packs_it(program::Machine& ctx);
+void given_shop_orders_are_found_by_how_they_stand(Checks& suite, Machine& ctx);
+void steps_shop_orders_are_found_by_how_they_stand(program::Machine& ctx);
+void given_shop_the_newest_is_last(Checks& suite, Machine& ctx);
+void steps_shop_the_newest_is_last(program::Machine& ctx);
+void given_shop_the_last_second(Checks& suite, Machine& ctx);
+void steps_shop_the_last_second(program::Machine& ctx);
+void given_shop_the_last_cent(Checks& suite, Machine& ctx);
+void steps_shop_the_last_cent(program::Machine& ctx);
 void given_shop_a_card_that_has_too_little(Checks& suite, Machine& ctx);
 void steps_shop_a_card_that_has_too_little(program::Machine& ctx);
 void given_shop_the_last_one(Checks& suite, Machine& ctx);
@@ -631,7 +645,7 @@ void steps_shop_nine_packets(program::Machine& ctx) {
   rt::test::begins(ctx, "shop.nine_packets()");
 }
 
-// test shop.a_shop_with_customers (shop.slg:229)
+// test shop.a_shop_with_customers (shop.slg:247)
 void given_shop_a_shop_with_customers([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   rt::Map<rt::Id, rt::Quantity<rt::Decimal<2>, "EUR">> value =
       rt::map_of<rt::Map<rt::Id, rt::Quantity<rt::Decimal<2>, "EUR">>>(
@@ -648,8 +662,34 @@ void steps_shop_a_shop_with_customers(program::Machine& ctx) {
   ctx.call([&] { slg_program::shop::supply(ctx, "cup"s, "Cup"s, rt::quantity<"EUR">(40.00_dec), 9_i); });
 }
 
+// each customer has a key of their own, which says who they are and nothing else
+// test shop.two_customers_are_invited (shop.slg:253)
+void steps_shop_two_customers_are_invited(program::Machine& ctx) {
+  rt::test::begins(ctx, "shop.two_customers_are_invited()");
+  const auto one = ctx.call([&] { return slg_program::shop::invite(ctx, rt::quantity<"EUR">(20.00_dec)); });
+  const auto other = ctx.call([&] { return slg_program::shop::invite(ctx); });
+  const auto keys_shown = rt::split(ctx.use(ctx.out).text(), "\n"s);
+  rt::check(slg_program::shop::who(ctx, rt::at(keys_shown, 0_i)) == rt::some(one) &&
+            slg_program::shop::who(ctx, rt::at(keys_shown, 1_i)) == rt::some(other));
+  rt::check(slg_program::shop::card(ctx, one) == rt::quantity<"EUR">(20.00_dec) &&
+            slg_program::shop::card(ctx, other) == rt::quantity<"EUR">(100.00_dec));
+}
+
+// test shop.what_is_on_the_shelf (shop.slg:262)
+void given_shop_what_is_on_the_shelf([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
+  suite.starts_from(ctx, 1, "shop.a_shop_with_customers", given_shop_a_shop_with_customers,
+                    steps_shop_a_shop_with_customers);
+}
+void steps_shop_what_is_on_the_shelf(program::Machine& ctx) {
+  rt::test::begins(ctx, "shop.what_is_on_the_shelf()");
+  rt::check(rt::map(slg_program::shop::shelf(ctx), [&](const slg_program::shop::Good& it) { return it.sku; }) ==
+            rt::List<rt::Text>{"cup"s, "tea"s});
+  rt::check(rt::map(slg_program::shop::shelf(ctx, rt::some(rt::quantity<"EUR">(40.00_dec))),
+                    [&](const slg_program::shop::Good& it) { return it.sku; }) == rt::List<rt::Text>{"tea"s});
+}
+
 // an order is seen by its owner and by nobody else
-// test shop.an_order_is_its_owners (shop.slg:235)
+// test shop.an_order_is_its_owners (shop.slg:268)
 void given_shop_an_order_is_its_owners([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 1, "shop.a_shop_with_customers", given_shop_a_shop_with_customers,
                     steps_shop_a_shop_with_customers);
@@ -668,11 +708,154 @@ void steps_shop_an_order_is_its_owners(program::Machine& ctx, rt::Id by) {
                                      [&] { return rt::Failure{"NotFound"}; }));
     rt::test::step(rt::test::refuses([&] { ctx.call([&] { return slg_program::shop::pay(ctx, by, sold.id); }); },
                                      [&] { return rt::Failure{"NotFound"}; }));
+    rt::test::step(rt::test::refuses([&] { ctx.call([&] { slg_program::shop::cancel(ctx, by, sold.id); }); },
+                                     [&] { return rt::Failure{"NotFound"}; }));
+    rt::test::step(rt::test::refuses([&] {
+      ctx.call([&] { slg_program::shop::remark(ctx, by, sold.id, rt::some("mine now"s)); });
+    }, [&] { return rt::Failure{"NotFound"}; }));
     rt::check(slg_program::shop::mine(ctx, by) == rt::List<slg_program::shop::Order>{});
   }
 }
 
-// test shop.a_card_that_has_too_little (shop.slg:247)
+// test shop.a_word_for_whoever_packs_it (shop.slg:282)
+void given_shop_a_word_for_whoever_packs_it([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
+  suite.starts_from(ctx, 1, "shop.a_shop_with_customers", given_shop_a_shop_with_customers,
+                    steps_shop_a_shop_with_customers);
+}
+void steps_shop_a_word_for_whoever_packs_it(program::Machine& ctx) {
+  rt::test::begins(ctx, "shop.a_word_for_whoever_packs_it()");
+  const auto sold = ctx.call([&] {
+    return slg_program::shop::place(
+        ctx, slg_program::shop::ana,
+        rt::List<slg_program::shop::Line>{rt::checked(slg_program::shop::Line{.sku = "tea"s, .count = 1_i})});
+  });
+  ctx.call([&] { slg_program::shop::remark(ctx, slg_program::shop::ana, sold.id, rt::some("a gift"s)); });
+  rt::check([&]() -> bool {
+    const auto arg = slg_program::shop::order(ctx, slg_program::shop::ana, sold.id);
+    return arg == [&] {
+      auto changed = sold;
+      changed.note = rt::some("a gift"s);
+      rt::claim((!changed.note.has_value() || rt::Range{1_i, 200_i}.has(rt::size((*changed.note)))), "field `note`");
+      return changed;
+    }();
+  }());
+}
+
+// test shop.orders_are_found_by_how_they_stand (shop.slg:289)
+void given_shop_orders_are_found_by_how_they_stand([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
+  suite.starts_from(ctx, 1, "shop.a_shop_with_customers", given_shop_a_shop_with_customers,
+                    steps_shop_a_shop_with_customers);
+}
+void steps_shop_orders_are_found_by_how_they_stand(program::Machine& ctx) {
+  rt::test::begins(ctx, "shop.orders_are_found_by_how_they_stand()");
+  const auto paid = ctx.call([&] {
+    return slg_program::shop::place(
+        ctx, slg_program::shop::ana,
+        rt::List<slg_program::shop::Line>{rt::checked(slg_program::shop::Line{.sku = "tea"s, .count = 1_i})});
+  }).id;
+  const auto open = ctx.call([&] {
+    return slg_program::shop::place(
+        ctx, slg_program::shop::ana,
+        rt::List<slg_program::shop::Line>{rt::checked(slg_program::shop::Line{.sku = "cup"s, .count = 1_i})});
+  }).id;
+  ctx.call([&] { return slg_program::shop::pay(ctx, slg_program::shop::ana, paid); });
+  rt::check(rt::map(slg_program::shop::mine(ctx, slg_program::shop::ana,
+                                            rt::Set<slg_program::shop::Status>{slg_program::shop::Status::Paid}),
+                    [&](const slg_program::shop::Order& it) { return it.id; }) == rt::List<rt::Id>{paid});
+  rt::check(rt::map(slg_program::shop::mine(ctx, slg_program::shop::ana,
+                                            rt::Set<slg_program::shop::Status>{slg_program::shop::Status::Open}),
+                    [&](const slg_program::shop::Order& it) { return it.id; }) == rt::List<rt::Id>{open});
+  rt::check(slg_program::shop::mine(
+                ctx, slg_program::shop::ana,
+                rt::Set<slg_program::shop::Status>{slg_program::shop::Status::Paid, slg_program::shop::Status::Open}) ==
+                slg_program::shop::mine(ctx, slg_program::shop::ana) &&
+            rt::size(slg_program::shop::mine(ctx, slg_program::shop::ana)) == 2_i);
+}
+
+// ids are drawn and say nothing of when an order came: the one that waits longest for its money is the newest, and of two that came at once the lower id is first
+// test shop.the_newest_is_last (shop.slg:299)
+void given_shop_the_newest_is_last([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
+  rt::Map<rt::Id, slg_program::shop::Order> value = rt::Map<rt::Id, slg_program::shop::Order>{
+      {rt::Id{1_i}, rt::checked(slg_program::shop::Order{.id = rt::Id{1_i},
+                                                         .owner = slg_program::shop::ana,
+                                                         .lines = {},
+                                                         .total = rt::quantity<"EUR">(3.00_dec),
+                                                         .until = 17_min})},
+      {rt::Id{2_i}, rt::checked(slg_program::shop::Order{.id = rt::Id{2_i},
+                                                         .owner = slg_program::shop::ana,
+                                                         .lines = {},
+                                                         .total = rt::quantity<"EUR">(3.00_dec),
+                                                         .until = 15_min})},
+      {rt::Id{3_i}, rt::checked(slg_program::shop::Order{.id = rt::Id{3_i},
+                                                         .owner = slg_program::shop::ana,
+                                                         .lines = {},
+                                                         .total = rt::quantity<"EUR">(3.00_dec),
+                                                         .until = 16_min})},
+      {rt::Id{4_i}, rt::checked(slg_program::shop::Order{.id = rt::Id{4_i},
+                                                         .owner = slg_program::shop::ana,
+                                                         .lines = {},
+                                                         .total = rt::quantity<"EUR">(3.00_dec),
+                                                         .until = 15_min})}};
+  rt::claim((std::ranges::all_of(value, [](const auto& entry) { return valid(entry.second); })),
+            "this `@given` value of shop.Order");
+  ctx.world.Order = std::move(value);
+}
+void steps_shop_the_newest_is_last(program::Machine& ctx) {
+  rt::test::begins(ctx, "shop.the_newest_is_last()");
+  rt::check(rt::map(slg_program::shop::mine(ctx, slg_program::shop::ana), [&](const slg_program::shop::Order& it) {
+    return it.id;
+  }) == rt::List<rt::Id>{rt::Id{2_i}, rt::Id{4_i}, rt::Id{3_i}, rt::Id{1_i}});
+}
+
+// the shelf is cleared once a minute, and an order that ran out in between is over all the same
+// test shop.the_last_second (shop.slg:312)
+void given_shop_the_last_second([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
+  suite.starts_from(ctx, 1, "shop.a_shop_with_customers", given_shop_a_shop_with_customers,
+                    steps_shop_a_shop_with_customers);
+}
+void steps_shop_the_last_second(program::Machine& ctx) {
+  rt::test::begins(ctx, "shop.the_last_second()");
+  ctx.advance(30_s);
+  const auto first = ctx.call([&] {
+    return slg_program::shop::place(
+        ctx, slg_program::shop::ana,
+        rt::List<slg_program::shop::Line>{rt::checked(slg_program::shop::Line{.sku = "tea"s, .count = 1_i})});
+  }).id;
+  const auto second = ctx.call([&] {
+    return slg_program::shop::place(
+        ctx, slg_program::shop::ana,
+        rt::List<slg_program::shop::Line>{rt::checked(slg_program::shop::Line{.sku = "tea"s, .count = 1_i})});
+  }).id;
+  ctx.advance(899_s);
+  ctx.call([&] { return slg_program::shop::pay(ctx, slg_program::shop::ana, first); });
+  ctx.advance(1_s);
+  rt::test::step(rt::test::refuses([&] {
+    ctx.call([&] { return slg_program::shop::pay(ctx, slg_program::shop::ana, second); });
+  }, [&] { return rt::Failure{"Closed"}; }));
+}
+
+// whoever has the price to the cent can pay it
+// test shop.the_last_cent (shop.slg:324)
+void given_shop_the_last_cent([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
+  suite.starts_from(ctx, 1, "shop.a_shop_with_customers", given_shop_a_shop_with_customers,
+                    steps_shop_a_shop_with_customers);
+}
+void steps_shop_the_last_cent(program::Machine& ctx) {
+  rt::test::begins(ctx, "shop.the_last_cent()");
+  ctx.call([&] { slg_program::shop::supply(ctx, "pot"s, "Pot"s, rt::quantity<"EUR">(5.00_dec), 1_i); });
+  [&]() -> slg_program::shop::Order {
+    const rt::Id arg = slg_program::shop::bob;
+    const rt::Id arg_2 = ctx.call([&] {
+      return slg_program::shop::place(
+          ctx, slg_program::shop::bob,
+          rt::List<slg_program::shop::Line>{rt::checked(slg_program::shop::Line{.sku = "pot"s, .count = 1_i})});
+    }).id;
+    return ctx.call([&] { return slg_program::shop::pay(ctx, arg, arg_2); });
+  }();
+  rt::check(slg_program::shop::card(ctx, slg_program::shop::bob) == rt::quantity<"EUR">(0.00_dec));
+}
+
+// test shop.a_card_that_has_too_little (shop.slg:332)
 void given_shop_a_card_that_has_too_little([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 1, "shop.a_shop_with_customers", given_shop_a_shop_with_customers,
                     steps_shop_a_shop_with_customers);
@@ -696,7 +879,7 @@ void steps_shop_a_card_that_has_too_little(program::Machine& ctx) {
   rt::check(rt::at(ctx.world.goods, "cup"s).stock == 9_i);
 }
 
-// test shop.the_last_one (shop.slg:257)
+// test shop.the_last_one (shop.slg:342)
 void given_shop_the_last_one([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 1, "shop.a_shop_with_customers", given_shop_a_shop_with_customers,
                     steps_shop_a_shop_with_customers);
@@ -723,7 +906,7 @@ void steps_shop_the_last_one(program::Machine& ctx) {
     }()},
                         rt::Dyn{0_i}}};
   }));
-  ctx.advance(16_min);
+  ctx.advance(15_min);
   const auto cup = ctx.call([&] {
     return slg_program::shop::place(
         ctx, slg_program::shop::bob,
@@ -792,6 +975,9 @@ void run(const rt::test::Config& config) {
                    {false, false, {}},
                    {true, false, {program::rule::shop_expire}, {program::rule::http_call}},
                    {true, false, {program::rule::shop_expire}, {program::rule::http_call}},
+                   {true, false, {program::rule::shop_expire}, {program::rule::http_call}},
+                   {true, false, {program::rule::shop_expire}, {program::rule::http_call}},
+                   {true, false, {}, {program::rule::http_call}},
                    {true, false, {program::rule::shop_expire}, {program::rule::http_call}}};
   suite.lengths = {0_s, 1_min, 15_min};
   suite.rules[program::rule::shop_Order_add] = {
@@ -1004,6 +1190,114 @@ void run(const rt::test::Config& config) {
        .given = []([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
     suite.starts_from(ctx, 0, "shop.nine_packets", given_shop_nine_packets, steps_shop_nine_packets);
   }});
+  // one line for each good, so that whoever packs an order reads one number for it
+  // law shop.an_order_names_a_good_once (shop.slg:227)
+  suite.laws.push_back(
+      {.name = "shop.an_order_names_a_good_once",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
+      return rt::all(t.states, [&](const program::World& w) {
+        return rt::all(rt::values(w.Order), [&](const slg_program::shop::Order& o) {
+          return rt::size(rt::distinct(rt::map(o.lines, [&](const slg_program::shop::Line& it) { return it.sku; }))) ==
+                 rt::size(o.lines);
+        });
+      });
+    }};
+  },
+       .traced = {program::rule::shop_place, program::rule::shop_pay, program::rule::shop_cancel},
+       .start = {},
+       .whole_decides = true,
+       .starts_under = {},
+       .has_params = false,
+       .mentions =
+           Mentions{{{0_i, 1_i, 2_i, 3_i, 5_i, 10_i, 99_i},
+                     {"/orders"s, "/orders/{id}"s, "/orders/{id}/pay"s, "Tea"s, "tea"s}},
+                    [](Seen& seen) {
+    see_0(slg_program::shop::ana, seen);
+    see_0(slg_program::shop::bob, seen);
+  },
+                    {.lengths = {60000000000_i, 900000000000_i},
+                     .amounts = {rt::Exact::of(0_i), rt::Exact::of(3_i), rt::Exact::of(9_i), rt::Exact::of(20_i),
+                                 rt::Exact::of(0_i), rt::Exact::of(1_i), rt::Exact::of(2_i), rt::Exact::of(3_i),
+                                 rt::Exact::of(5_i), rt::Exact::of(10_i), rt::Exact::of(99_i)}}},
+       .given = []([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
+    suite.starts_from(ctx, 0, "shop.nine_packets", given_shop_nine_packets, steps_shop_nine_packets);
+  }});
+  // whoever knows the number of an order can do nothing with it: only its owner pays it, gives it up or writes on it
+  // law shop.only_its_owner_changes_an_order (shop.slg:232)
+  suite.laws.push_back(
+      {.name = "shop.only_its_owner_changes_an_order",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
+      return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
+        return rt::all(rt::values(s.before.Order), [&](const slg_program::shop::Order& o) {
+          return (s.event.arg<rt::Id>("by", {{program::rule::shop_place, 0},
+                                             {program::rule::shop_pay, 0},
+                                             {program::rule::shop_cancel, 0},
+                                             {program::rule::shop_remark, 0}}) == o.owner ||
+                  (o.status == slg_program::shop::Status::Open &&
+                   rt::at(s.after.Order, o.id).status == slg_program::shop::Status::Expired)) ||
+                 rt::at(s.after.Order, o.id) == o;
+        });
+      });
+    }};
+  },
+       .traced = {program::rule::shop_place, program::rule::shop_pay, program::rule::shop_cancel,
+                  program::rule::shop_remark},
+       .start = {},
+       .whole_decides = true,
+       .starts_under = {},
+       .has_params = false,
+       .mentions =
+           Mentions{{{0_i, 1_i, 2_i, 3_i, 5_i, 10_i, 99_i},
+                     {"/orders"s, "/orders/{id}"s, "/orders/{id}/note"s, "/orders/{id}/pay"s, "Tea"s, "tea"s}},
+                    [](Seen& seen) {
+    see_0(slg_program::shop::ana, seen);
+    see_0(slg_program::shop::bob, seen);
+  },
+                    {.lengths = {900000000000_i},
+                     .amounts = {rt::Exact::of(0_i), rt::Exact::of(3_i), rt::Exact::of(9_i), rt::Exact::of(20_i),
+                                 rt::Exact::of(0_i), rt::Exact::of(1_i), rt::Exact::of(2_i), rt::Exact::of(3_i),
+                                 rt::Exact::of(5_i), rt::Exact::of(10_i), rt::Exact::of(99_i)}}},
+       .given = []([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
+    suite.starts_from(ctx, 0, "shop.nine_packets", given_shop_nine_packets, steps_shop_nine_packets);
+  }});
+  // fifteen minutes are fifteen minutes: no order runs out before, and none holds its goods for a round longer
+  // law shop.an_order_waits_its_time (shop.slg:239)
+  suite.laws.push_back(
+      {.name = "shop.an_order_waits_its_time",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
+      return rt::all(t.states, [&](const program::World& w) {
+        return rt::all(rt::values(w.Order), [&](const slg_program::shop::Order& o) {
+          return (!(o.status == slg_program::shop::Status::Expired) || o.until <= rt::Time{w.moment.at}) &&
+                 (!(o.status == slg_program::shop::Status::Open) || rt::Time{w.moment.at} < o.until + 1_min);
+        });
+      });
+    }};
+  },
+       .traced = {program::rule::shop_place, program::rule::shop_pay, program::rule::shop_cancel},
+       .start = {},
+       .whole_decides = true,
+       .starts_under = {},
+       .has_params = false,
+       .mentions =
+           Mentions{{{0_i, 1_i, 2_i, 3_i, 5_i, 10_i, 99_i},
+                     {"/orders"s, "/orders/{id}"s, "/orders/{id}/pay"s, "Tea"s, "tea"s}},
+                    [](Seen& seen) {
+    see_0(slg_program::shop::ana, seen);
+    see_0(slg_program::shop::bob, seen);
+  },
+                    {.lengths = {60000000000_i, 900000000000_i},
+                     .amounts = {rt::Exact::of(0_i), rt::Exact::of(3_i), rt::Exact::of(9_i), rt::Exact::of(20_i),
+                                 rt::Exact::of(0_i), rt::Exact::of(1_i), rt::Exact::of(2_i), rt::Exact::of(3_i),
+                                 rt::Exact::of(5_i), rt::Exact::of(10_i), rt::Exact::of(99_i)}}},
+       .given = []([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
+    suite.starts_from(ctx, 0, "shop.nine_packets", given_shop_nine_packets, steps_shop_nine_packets);
+  }});
 
   suite.law(0);
   suite.law(1);
@@ -1011,10 +1305,16 @@ void run(const rt::test::Config& config) {
   suite.law(2);
   suite.law(3);
   suite.law(4);
+  suite.law(5);
+  suite.law(6);
+  suite.law(7);
   suite.test("shop.a_shop_with_customers", 1, given_shop_a_shop_with_customers, steps_shop_a_shop_with_customers);
+  suite.test("shop.two_customers_are_invited", 2, {}, steps_shop_two_customers_are_invited);
+  suite.test("shop.what_is_on_the_shelf", 3, given_shop_what_is_on_the_shelf, steps_shop_what_is_on_the_shelf);
   suite.property("shop.an_order_is_its_owners", "shop.an_order_is_its_owners", given_shop_an_order_is_its_owners,
                  Mentions{{{0_i, 1_i, 2_i, 5_i, 9_i, 10_i, 99_i, 1000_i},
-                           {"/orders"s, "/orders/{id}"s, "/orders/{id}/pay"s, "Cup"s, "Tea"s, "cup"s, "tea"s}},
+                           {"/orders"s, "/orders/{id}"s, "/orders/{id}/note"s, "/orders/{id}/pay"s, "Cup"s, "Tea"s,
+                            "cup"s, "mine now"s, "tea"s}},
                           [](Seen& seen) {
     see_0(slg_program::shop::ana, seen);
     see_0(slg_program::shop::bob, seen);
@@ -1031,9 +1331,16 @@ void run(const rt::test::Config& config) {
       steps_shop_an_order_is_its_owners(ctx, arg_0);
     };
   });
-  suite.test("shop.a_card_that_has_too_little", 3, given_shop_a_card_that_has_too_little,
+  suite.test("shop.a_word_for_whoever_packs_it", 5, given_shop_a_word_for_whoever_packs_it,
+             steps_shop_a_word_for_whoever_packs_it);
+  suite.test("shop.orders_are_found_by_how_they_stand", 6, given_shop_orders_are_found_by_how_they_stand,
+             steps_shop_orders_are_found_by_how_they_stand);
+  suite.test("shop.the_newest_is_last", 7, given_shop_the_newest_is_last, steps_shop_the_newest_is_last);
+  suite.test("shop.the_last_second", 8, given_shop_the_last_second, steps_shop_the_last_second);
+  suite.test("shop.the_last_cent", 9, given_shop_the_last_cent, steps_shop_the_last_cent);
+  suite.test("shop.a_card_that_has_too_little", 10, given_shop_a_card_that_has_too_little,
              steps_shop_a_card_that_has_too_little);
-  suite.test("shop.the_last_one", 4, given_shop_the_last_one, steps_shop_the_last_one);
+  suite.test("shop.the_last_one", 11, given_shop_the_last_one, steps_shop_the_last_one);
 }
 
 }  // namespace

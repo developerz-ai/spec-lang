@@ -137,6 +137,30 @@ impl rt::choice::Passes for Machine {
                 calls_out: &[],
                 horizon: None,
             },
+            rt::choice::Passing {
+                timed: true,
+                crash: false,
+                fires: &[6],
+                caused: &[3, 4, 5, 6],
+                calls_out: &[],
+                horizon: None,
+            },
+            rt::choice::Passing {
+                timed: true,
+                crash: false,
+                fires: &[],
+                caused: &[3, 4, 5, 8],
+                calls_out: &[],
+                horizon: None,
+            },
+            rt::choice::Passing {
+                timed: true,
+                crash: false,
+                fires: &[6],
+                caused: &[3, 4, 5, 6],
+                calls_out: &[],
+                horizon: None,
+            },
         ]
     }
     fn lengths() -> &'static [Time] {

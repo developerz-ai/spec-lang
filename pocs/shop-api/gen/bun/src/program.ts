@@ -749,6 +749,45 @@ export const shopMoneyIsPaidOrOnACardLaw: rt.LawInfo<World> = {
   waits: { fires: [shopExpireRule], timed: true, crash: false },
 };
 
+export const shopAnOrderNamesAGoodOnceLaw: rt.LawInfo<World> = {
+  id: "shop.an_order_names_a_good_once",
+  params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
+  trace: 0,
+  traced: [shopPlaceRule, shopPayRule, shopCancelRule],
+  start: [],
+  wholeDecides: true,
+  startsUnder: [],
+  bindsStored: false,
+  body: (_w, a) => shop.anOrderNamesAGoodOnce(a[0] as rt.Trace<WorldValue>),
+  waits: { fires: [shopExpireRule], timed: true, crash: false },
+};
+
+export const shopOnlyItsOwnerChangesAnOrderLaw: rt.LawInfo<World> = {
+  id: "shop.only_its_owner_changes_an_order",
+  params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
+  trace: 0,
+  traced: [shopPlaceRule, shopPayRule, shopCancelRule, shopRemarkRule],
+  start: [],
+  wholeDecides: true,
+  startsUnder: [],
+  bindsStored: false,
+  body: (_w, a) => shop.onlyItsOwnerChangesAnOrder(a[0] as rt.Trace<WorldValue>),
+  waits: { fires: [], timed: true, crash: false },
+};
+
+export const shopAnOrderWaitsItsTimeLaw: rt.LawInfo<World> = {
+  id: "shop.an_order_waits_its_time",
+  params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
+  trace: 0,
+  traced: [shopPlaceRule, shopPayRule, shopCancelRule],
+  start: [],
+  wholeDecides: true,
+  startsUnder: [],
+  bindsStored: false,
+  body: (_w, a) => shop.anOrderWaitsItsTime(a[0] as rt.Trace<WorldValue>),
+  waits: { fires: [shopExpireRule], timed: true, crash: false },
+};
+
 const httpCallRuns: rt.TaskRuns<World> = {
   task: httpCallRule,
   access: undefined,
@@ -861,6 +900,9 @@ export const program: rt.Program<World, WorldValue> = {
     shopGoodsAreOnTheShelfOrInAnOrderLaw,
     shopAnOrderIsPaidOnceLaw,
     shopMoneyIsPaidOrOnACardLaw,
+    shopAnOrderNamesAGoodOnceLaw,
+    shopOnlyItsOwnerChangesAnOrderLaw,
+    shopAnOrderWaitsItsTimeLaw,
   ],
   externs: [],
   handlers: ["out", "http"],

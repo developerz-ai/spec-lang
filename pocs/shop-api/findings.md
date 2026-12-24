@@ -2,7 +2,7 @@
 
 ## Result
 
-- **Green:** `bin/check spec`: 10 checks, three laws of the shop among them, each from a world with goods, cards and two orders; `gen/` is what the source prints.
+- **Green:** `bin/check spec`: 20 checks, six laws of the shop among them, each from a world with goods, cards and two orders; `gen/` is what the source prints.
 - **Green:** `bin/check apps`: the four servers give the engine's answers to 400 steps, alone and in turns on one store; 53 attacks; fifty customers at once; eight kills.
 
 ## Spec errors
@@ -21,7 +21,7 @@ What the docs or the toolchain had wrong, found by this program.
 ## Surprises
 
 - **A guard that nobody missed.** With `status == Open` taken out of `pay`, every law held: the `flow` has no edge from `Paid`, so a second payment was refused all the same, by another name. The laws were right and the answer was wrong: a customer who had paid was told that their card had too little. It took a test that says `Closed`.
-- **An id is not an order.** `mine` gives the orders by their ids, ids are drawn, and so a list has another order in each run. The comparison sorts them. A customer who wants the newest first has to be given a query that says so.
+- **An id is not an order.** `mine` said "the newest last" and gave the orders by their ids, which are drawn, and no check asked. It sorts by the time now, and `the_newest_is_last` has ids that run against it. The comparison still sorts what it gets: the clock of the engine stands still between two orders, that of a server does not.
 - **What has a label is compared less.** The engine shows a note as `?pii`, rightly. So the judge holds the servers against each other for it and not against the engine.
 - **What I would have written.** `lines.total(it.count * price)`, with the price looked up once: `place` goes through the lines in a loop, because a line that fails has to say how many are left.
 

@@ -235,6 +235,23 @@ fn nothing_follows_statements_that_always_return() {
     assert!(!printed.contains("ended without a value"), "{printed}");
 }
 
+const REFUSED: &str = "\
+state notes: Map[Int, Text];
+rule remark(n: Int, note: Option[Text]) = { if not (n in notes) { fail Unknown; } notes[n] = note else \"\"; }
+@on(every(1min))
+rule forget() = { notes = Map(); }
+test nobody_writes_on_what_is_not_there = { remark(1, note: Some(\"mine\")) -> fail Unknown; }
+";
+
+/// What gives nothing is no argument of `Ok`: clippy refuses `Ok({ let a = ..; remark(&a)? })`. With a timer in the program
+/// a call goes through its world, and what it borrows has a name before it.
+#[test]
+fn a_refused_call_that_needs_a_name_first_is_asked_as_it_is() {
+    let printed = module(&source("demo", REFUSED), "demo");
+    assert!(printed.contains("Opt::Some(String::from(\"mine\"))"), "{printed}");
+    assert!(!printed.contains("Ok({"), "{printed}");
+}
+
 const STEPS: &str = "\
 state n: Int = 0;
 rule reads() -> Int = n;

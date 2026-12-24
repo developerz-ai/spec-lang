@@ -102,6 +102,13 @@ pub fn event(event: &Event, seen: &mut Seen<Typed>) {
             see_id_user(x0, seen);
             see_id_order(x1, seen);
         }
+        Event::Remark { by: x0, id: x1, note: x2 } => {
+            see_id_user(x0, seen);
+            see_id_order(x1, seen);
+            if seen.knows(1) {
+                see_option_text_of_1_to_200(x2, seen);
+            }
+        }
         _ => {}
     }
 }
@@ -133,8 +140,35 @@ pub fn law_4(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     Ok(())
 }
 
+/// Every value the constants of `shop.an_order_names_a_good_once` hold.
+pub fn law_5(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+    let c0 = crate::shop::ANA;
+    see_id_user(&c0, seen);
+    let c1 = crate::shop::BOB;
+    see_id_user(&c1, seen);
+    Ok(())
+}
+
+/// Every value the constants of `shop.only_its_owner_changes_an_order` hold.
+pub fn law_6(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+    let c0 = crate::shop::ANA;
+    see_id_user(&c0, seen);
+    let c1 = crate::shop::BOB;
+    see_id_user(&c1, seen);
+    Ok(())
+}
+
+/// Every value the constants of `shop.an_order_waits_its_time` hold.
+pub fn law_7(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+    let c0 = crate::shop::ANA;
+    see_id_user(&c0, seen);
+    let c1 = crate::shop::BOB;
+    see_id_user(&c1, seen);
+    Ok(())
+}
+
 /// Every value the constants of `shop.an_order_is_its_owners` hold.
-pub fn test_2(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+pub fn test_4(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::shop::ANA;
     see_id_user(&c0, seen);
     let c1 = crate::shop::BOB;

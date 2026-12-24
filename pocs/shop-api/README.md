@@ -68,7 +68,11 @@ $ kill %1
 | the same | `expire` forgets the shelf | false after the timer has run, three calls in |
 | `stock: Int where self >= 0`, a claim | `place` does not look at the stock | `a write to shop.goods breaks its type`: `self >= 0` is false for -91 |
 | `money_is_paid_or_on_a_card` | a payment leaves the card as it is | false after 1 call: `pay(Id(1), id: Id(1))` |
+| `an_order_names_a_good_once` | `place` takes a good on two lines | false after 1 call: `place(Id(7), lines: [Line("tea", count: 2), Line("tea", count: 2)])` |
+| `only_its_owner_changes_an_order` | anybody may give up an order, or write on it | false after 1 call: `cancel(Id(2), id: Id(1))`; `remark(Id(9), id: Id(2), note: ?pii)` |
+| `an_order_waits_its_time` | `expire` ends every order that is open | false after 1 call: `clock.advance(1min)`, on which `expire` falls due |
 | `an_order_is_its_owners` | anybody may ask for an order, or pay it; `mine` gives all of them | `order(by, id: sold.id) gave Order(..)`, `gave fail Missing`, `mine(by) == [] is false` |
+| `the_newest_is_last` | `mine` gives the orders by their ids | `mine(ana).map(it.id) == [Id(2), Id(4), Id(3), Id(1)]` is false |
 | `the_last_one` | `pay` does not ask whether the order is open | `pay(bob, id: cup.id)` gave `fail Declined(2.00EUR)`. No law sees it: the `flow` refuses the payment too, so nobody pays twice, but the customer is told something else |
 
 ## Limits

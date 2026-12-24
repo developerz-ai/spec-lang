@@ -112,9 +112,11 @@ slg_program::shop::Order order(program::Machine& ctx, rt::Id by, rt::Id id) {
 // fn shop.mine (shop.slg:168)
 rt::List<slg_program::shop::Order> mine(program::Machine& ctx, rt::Id by,
                                         const rt::Set<slg_program::shop::Status>& status) {
-  return rt::filter(rt::values(ctx.world.Order), [&](const slg_program::shop::Order& it) {
+  return rt::sort_by(rt::filter(rt::values(ctx.world.Order),
+                                [&](const slg_program::shop::Order& it) {
     return it.owner == by && (rt::size(status) == 0_i || rt::contains(status, it.status));
-  });
+  }),
+                     [&](const slg_program::shop::Order& it) { return it.until; });
 }
 
 // fn shop.card (shop.slg:174)
