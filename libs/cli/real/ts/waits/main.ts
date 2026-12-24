@@ -69,7 +69,7 @@ function command<W extends rt.Machine, V>(app: App<W, V>, call: Call<W>): Output
   const sender = new Sender(app.path, turns);
   const late = new Late();
   let answered = false;
-  for (let more = true; more; ) {
+  for (let more = true; more || call.reply === undefined; ) {
     const left = sender.turn(call);
     if (!left.ok) return storeFailure(left.error, app.path ?? "");
     more = left.value.more;

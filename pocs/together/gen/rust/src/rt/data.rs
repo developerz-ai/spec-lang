@@ -214,7 +214,8 @@ pub enum Shape {
     Bool,
     Int,
     Text,
-    Time,
+    /// What a word says is one, as in a literal: `90s`.
+    Time(fn(&str) -> Option<Data>),
     Option(&'static Ty),
     List(&'static Ty),
     Set(&'static Ty),

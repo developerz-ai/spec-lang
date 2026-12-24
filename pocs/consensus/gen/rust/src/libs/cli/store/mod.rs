@@ -204,7 +204,7 @@ mod tests {
     use std::time::Duration;
 
     static INT: Ty = Ty { name: "Int", shape: Shape::Int, range: None, admits: |_| true };
-    static TIME: Ty = Ty { name: "Time", shape: Shape::Time, range: None, admits: |_| true };
+    static TIME: Ty = Ty { name: "Time", shape: Shape::Time(|_| None), range: None, admits: |_| true };
     static TEXT: Ty = Ty { name: "Text", shape: Shape::Text, range: None, admits: |_| true };
     static ROW: Ty =
         Ty { name: "Row", shape: Shape::Record(&[("no", &INT), ("t", &TEXT)]), range: None, admits: |_| true };

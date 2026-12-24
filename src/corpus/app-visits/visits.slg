@@ -71,3 +71,10 @@ pub rule list(since: Date = date"0001-01-01") = {
 pub rule count(at: Set[Url] = Set()) = {
   out.line("{at.size}");
 }
+
+@why("the different lengths among some, the shortest first")
+@on(cli("lengths"))
+@uses(out.write)
+pub rule lengths(of: Set[Time] = Set()) = {
+  out.line("{of}");
+}

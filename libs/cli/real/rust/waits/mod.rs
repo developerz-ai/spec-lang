@@ -82,7 +82,7 @@ fn call<P: Program>(app: &App<P>, mut call: Call<P>) -> Result<(), Failure> {
         }
         let more = left.more;
         sender.send(left.lines)?;
-        if !more {
+        if !more && answered.is_some() {
             break;
         }
     }

@@ -238,14 +238,14 @@ async function main(): Promise<number> {
   };
 
   const run = { spec, work: WORK, force, pool, slots: jobs, times, lastTime, engine: engineOf };
-  const sides = await Promise.all([
-    Promise.all(wanted.map(lir)).then((rows) => new Map(rows)),
-    ...targets.map(async (t) =>
-      t === MIXED
-        ? judgeMixed(run, wanted, await versionsOf(MIXED_TOOLS))
-        : judgeTarget(run, t, wanted, await versionsOf(TARGETS[t] ?? [])),
-    ),
-  ]);
+  /** A target whose tools do not run is not judged, and says so of each program; the others are. */
+  const side = async (t: string): Promise<Map<string, Side>> => {
+    const versions = await versionsOf(t === MIXED ? MIXED_TOOLS : (TARGETS[t] ?? [])).catch((e: Error) => e);
+    if (typeof versions === "string") return t === MIXED ? judgeMixed(run, wanted, versions) : judgeTarget(run, t, wanted, versions);
+    const its = t === MIXED ? wanted.filter((p) => p.kills !== undefined) : wanted;
+    return new Map(its.map((p) => [p.name, unjudged(t, [versions.message])]));
+  };
+  const sides = await Promise.all([Promise.all(wanted.map(lir)).then((rows) => new Map(rows)), ...targets.map(side)]);
   const verdicts: Verdict[] = [];
   for (const p of wanted) {
     const { checks, red } = (await engines.get(p.name)) ?? { checks: undefined, red: [] };

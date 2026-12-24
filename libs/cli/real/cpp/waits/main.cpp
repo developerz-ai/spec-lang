@@ -57,7 +57,7 @@ Output call(const App& app, const Call& call) {
   }
   Late late;
   bool is_answered = false;
-  for (bool more = true; more;) {
+  for (bool more = true; more || !request.reply;) {
     const Left left = sender.turn(&request);
     late.say(left);
     if (request.reply && !is_answered) {

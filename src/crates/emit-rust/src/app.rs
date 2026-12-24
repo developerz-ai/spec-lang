@@ -109,7 +109,7 @@ fn shape_text(app: &AppModel, shape: &Shape) -> String {
         Shape::Int => "Shape::Int".into(),
         // One of the texts: `admits` knows which.
         Shape::Text | Shape::Word => "Shape::Text".into(),
-        Shape::Time => "Shape::Time".into(),
+        Shape::Time => "Shape::Time(|word| Time::read(word).map(|t| t.to_data()))".into(),
         // No store has one: its journal ends with the turn.
         Shape::Outcome => "Shape::Opaque".into(),
         Shape::Option(x) => format!("Shape::Option({})", of(x)),

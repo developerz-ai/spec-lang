@@ -80,7 +80,7 @@ module Libs
               @sender.say(call.answer)
             end
             @sender.send_all(left.lines)
-            break unless left.more
+            break unless left.more || call.answer.nil?
           end
         end
 
