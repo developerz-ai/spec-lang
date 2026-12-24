@@ -33,6 +33,6 @@ lint    ok       0 warnings
 mends
   main.isolated
     --> <dir>/main.slg:11:3-12:109
-     = no small change mends it: 3 were tried
+     = no small change mends it: 2 were tried
 test    failure  seed 0; 200 traces of up to 40 calls a law
 2 checks: 1 passed, 1 failed, 0 blocked

@@ -1,7 +1,7 @@
 //! Run the checks of a program, in module order then declaration order: all
 //! of them ([`run_all`]), or one declaration or check at a time ([`Runner`]).
 
-use crate::counterexample::{BrokenTrace, Ended, Judged};
+use crate::counterexample::{BrokenTrace, Counterexample, Ended, Judged};
 use crate::drawn::Many;
 use crate::found::{Found, Since};
 use crate::law::{self, run_law};
@@ -189,6 +189,21 @@ impl<'p> Runner<'p> {
         Some(self.judged(check, ended, traces, came, Took::default(), &start))
     }
 
+    /// What `check` comes to on the case that `found` shows, and on no other: a change of anything else leaves it broken.
+    /// `None` as of [`Runner::again`]. To hear of the world that it is given too, ask a runner that has run nothing.
+    pub fn came_of(&mut self, check: Check, found: &Found) -> Option<Came> {
+        self.ctx.begin();
+        self.ctx.watched.by.reads(Some(self.prog.info(check.decl()).span));
+        match (check.of_values(self.prog), check, &found.case) {
+            (Some(subject), _, Counterexample::Args(args)) => {
+                property::run_with(&mut self.ctx, subject, args)?;
+            }
+            (None, Check::Law(l), case) => law::run_with(&mut self.ctx, l, case.clone())?,
+            _ => return None,
+        }
+        Some(self.ctx.watched.take())
+    }
+
     /// All that the traces of `l` take from the laws that narrow their starts, without running them: the worlds that
     /// those laws let in are drawn and asked, no rule is called, and it counts for no check. `more` are the numbers of the
     /// traces that `l` went on with when it ran ([`Begun::more`]). Where this and what `l` itself reads are the same in
@@ -215,6 +230,7 @@ impl<'p> Runner<'p> {
             None => Evidence::of(self.prog, check, &self.ctx.cfg, traces),
         };
         let digest = digest.filter(|_| self.ctx.cfg.digests);
+        let case = found.as_ref().and_then(|found| found.json(self.prog));
         let micros = start.elapsed().as_micros();
         let (unmet, vacuous) = if status == Status::Pass {
             let asked = Asked::of(self.prog, check, &came);
@@ -225,7 +241,7 @@ impl<'p> Runner<'p> {
             (Vec::new(), false)
         };
         let passed = CheckResult::passed(self.prog, check, evidence);
-        let check = CheckResult { status, diag, digest, unmet, vacuous, pending, took, micros, ..passed };
+        let check = CheckResult { status, diag, digest, unmet, vacuous, took, case, pending, micros, ..passed };
         Judged { check, found, came, begun }
     }
 

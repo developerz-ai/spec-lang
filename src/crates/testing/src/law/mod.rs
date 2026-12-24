@@ -22,7 +22,7 @@ use crate::report::{Begun, Calls, Pairs, Traces};
 use crate::scenario::{Ctx, Run};
 use crate::trace::{Choice, Moves, Next, Pair, Start, generate, stops_on_the_way};
 use crate::watched::Together;
-pub(crate) use again::again;
+pub(crate) use again::{again, run_with};
 pub use retold::{Retold, RetoldStep, retold};
 use runs::{Places, Runs};
 pub(crate) use says::{says, says_of_values};

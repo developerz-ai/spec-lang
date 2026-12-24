@@ -172,8 +172,7 @@ pub(crate) fn again(ctx: &mut Ctx<'_>, subject: Subject, found: Found, since: Si
     if !fits {
         return None;
     }
-    let failure = subject.with(ctx, args.clone()).failure;
-    let d = failure.filter(|d| Status::of(d) == Status::Fail)?;
+    let d = run_with(ctx, subject, &args)?;
     let (args, d) = match since {
         Since::Nothing => (args, d),
         Since::Edits => shrink(ctx, subject, args, d),
@@ -181,9 +180,9 @@ pub(crate) fn again(ctx: &mut Ctx<'_>, subject: Subject, found: Found, since: Si
     Some(broken(ctx, subject, args, d, found.how))
 }
 
-/// Runs it with these values, for whoever watches.
-pub(crate) fn run_with(ctx: &mut Ctx<'_>, subject: Subject, args: &[Value]) {
-    subject.with(ctx, args.to_vec());
+/// Runs it with these values, for whoever watches; the diagnostic when it fails.
+pub(crate) fn run_with(ctx: &mut Ctx<'_>, subject: Subject, args: &[Value]) -> Option<Diag> {
+    subject.with(ctx, args.to_vec()).failure.filter(|d| Status::of(d) == Status::Fail)
 }
 
 fn broken(ctx: &Ctx<'_>, subject: Subject, args: Vec<Value>, d: Diag, how: String) -> Ended {

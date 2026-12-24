@@ -8,6 +8,7 @@ use spec_lang_engine::watch::Took;
 use spec_lang_ir::Program;
 use spec_lang_ir::laws::looks_ahead;
 use spec_lang_syntax::SourceMap;
+use spec_lang_wire::Json;
 use spec_lang_world::parallel::Tally;
 use spec_lang_world::{Config, Digest, Weight};
 use std::collections::BTreeSet;
@@ -251,9 +252,12 @@ pub struct CheckResult {
     pub unmet: Vec<u32>,
     /// It passed and nothing was asked: every call it traces was refused, or no premise was met.
     pub vacuous: bool,
-    /// The evaluation steps of a check that was run or passed before; with `jobs` above 1 a test that it starts from can
-    /// count more than once.
+    /// The evaluation steps of a check that was run or passed before. They hang on `jobs`: each thread works out a constant
+    /// for itself, and the end of a test that the check starts from. So no answer may hang on them.
     pub took: Took,
+    /// What broke it, of a check that draws its cases: to run that alone ([`Found::read`]). For no file, since it may hold a
+    /// value that nobody is to read.
+    pub case: Option<Json>,
     /// The started tasks that still waited when a test ended, and that it does not ask about. Of a property those of the
     /// first run that left any.
     pub pending: Vec<Pending>,
@@ -278,6 +282,7 @@ impl CheckResult {
             unmet: Vec::new(),
             vacuous: false,
             took: Took::default(),
+            case: None,
             pending: Vec::new(),
             micros: 0,
         }

@@ -115,7 +115,10 @@ failure[F-LAW]: law conserved is false
 fn a_search_that_found_nothing_says_how_hard_it_looked() {
     let (map, mut d) = conserved();
     d.fixes.clear();
-    assert!(d.human(&map).contains("   = no small change mends it: 2 were tried; 5 more were not tried\n"));
+    let cut = "   = no small change mends it so far: 2 were tried; 5 more were not, to keep the search short\n";
+    assert!(d.human(&map).contains(cut));
+    d.cost = Some(Cost { untried: 0, ..d.cost.unwrap() });
+    assert!(d.human(&map).contains("   = no small change mends it: 2 were tried\n"));
     d.cost = Some(Cost { dropped: 0, ..d.cost.unwrap() });
     assert!(!d.human(&map).contains("no small change"));
 }

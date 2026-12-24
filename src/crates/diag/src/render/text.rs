@@ -237,9 +237,13 @@ fn hole(h: &Hole) -> String {
 
 /// What came of looking for a fix, when none was found. What it cost is for tools.
 fn searched(c: Cost) -> Option<String> {
-    let left = if c.untried == 0 { String::new() } else { format!("; {} more were not tried", c.untried) };
     let tried = if c.dropped == 1 { "1 was".to_string() } else { format!("{} were", c.dropped) };
-    (c.dropped > 0).then(|| format!("no small change mends it: {tried} tried{left}"))
+    (c.dropped > 0).then(|| match c.untried {
+        0 => format!("no small change mends it: {tried} tried"),
+        left => {
+            format!("no small change mends it so far: {tried} tried; {left} more were not, to keep the search short")
+        }
+    })
 }
 
 /// The first line of the span with carets under it.
