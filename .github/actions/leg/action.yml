@@ -39,7 +39,7 @@ runs:
       uses: ./.github/actions/rust
       with:
         target: ${{ (contains(inputs.tools, ',target,') && inputs.name) || (contains(inputs.tools, ',compiler,') && steps.compiler.outputs.cache-hit != 'true' && 'rust-cli') || '' }}
-    - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+    - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
       if: contains(inputs.tools, ',target,')
       with:
         tool: nextest@0.9.152
