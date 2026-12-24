@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { ROOT } from "../lib/files.ts";
 import { readJson } from "../lib/json.ts";
 import { FIRST } from "../lib/memory.ts";
+import { BACK } from "../lib/share.ts";
 import { readCopy } from "../queue/copy.ts";
 
 const names = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir) : []);
@@ -44,9 +45,10 @@ export function standing(root = ROOT): string[] {
 
 /**
  * What every command of the session runs first: when memory runs out, the commands are ended and not the session with all
- * its agents (scripts/lib/memory.ts). `$$` is the shell of that command.
+ * its agents (scripts/lib/memory.ts), and the check of a landing gets the cores before them (scripts/lib/share.ts). `$$` is
+ * the shell of that command.
  */
-export const BEFORE_EACH = `{ echo ${FIRST} > /proc/$$/oom_score_adj; } 2> /dev/null || true\n`;
+export const BEFORE_EACH = `{ echo ${FIRST} > /proc/$$/oom_score_adj; echo ${BACK} > /proc/$$/autogroup; } 2> /dev/null || true\n`;
 
 if (import.meta.main) {
   const file = process.env.CLAUDE_ENV_FILE;

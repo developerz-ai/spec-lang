@@ -25,7 +25,7 @@ Watch, and act when one of these shows:
 | Red for something that no member of the run contains | a leftover in `tmp/queue/ground`: a test that keeps a folder between runs, a cache that answers for an old state. Search the worktrees for the name in the error; when nobody has it, move the leftover aside and mend the test |
 | Two rows, two numbers or two names for one thing | two landings worded one line anew; the merge or a check should refuse it |
 | An agent is silent for 20 minutes | its last command: a delete by wildcard, a command that reads the keyboard, a build in line |
-| Load far above the cores | fewer builds at once, not fewer checks |
+| Load far above the cores | fewer builds at once, not fewer checks. The check of a landing gets the cores first: `cat /proc/<pid>/autogroup` says `nice 10` for a command of an agent and `nice 0` for `bin/land` |
 | A session that ended with all its agents | memory: `journalctl -k -g "Out of memory"`. Everything started through `bin/slot`, `bin/check` or a hooked session is ended before the session is |
 | A file on `queue` that nobody handed in | a test that writes into the repository it runs in: mend the test and delete the file in one landing, or the next run brings it back |
 

@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { ROOT } from "../lib/files.ts";
 import { goesFirst } from "../lib/memory.ts";
+import { fullShare } from "../lib/share.ts";
 import { home } from "./home.ts";
 import { clock, RESERVED_MIN } from "./queue.ts";
 import { take } from "./take.ts";
@@ -74,6 +75,7 @@ async function main(): Promise<number> {
     return 2;
   }
   goesFirst();
+  await fullShare();
   process.chdir(ROOT); // the folder this was started in may go while it waits
   const { landed, says } = await queue.land(
     copy,

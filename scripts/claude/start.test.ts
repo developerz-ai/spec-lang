@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FIRST } from "../lib/memory.ts";
+import { BACK, sessionNice } from "../lib/share.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "start-"));
 afterEach(() => rmSync(folder, { recursive: true, force: true }));
@@ -17,5 +18,17 @@ describe("the start of a session", () => {
     const { exitCode, stdout } = Bun.spawnSync(["bash", "-euc", `. '${file}'; cat /proc/self/oom_score_adj 2> /dev/null || true`]);
     expect(exitCode).toBe(0);
     if (existsSync("/proc/self/oom_score_adj")) expect(Number(stdout.toString())).toBeGreaterThanOrEqual(FIRST);
+    if (sessionNice() === undefined) return;
+    // A session of its own, as each command of an agent has one. The kernel takes one change in a tenth of a second, from anybody.
+    const own = `for i in {1..30}; do . '${file}'; grep -q 'nice ${BACK}$' /proc/self/autogroup && exit 0; sleep 0.13; done; exit 1`;
+    expect(Bun.spawnSync(["setsid", "--wait", "bash", "-uc", own]).exitCode).toBe(0);
+  });
+
+  it("and a landing takes its full share again, for everybody waits for it", () => {
+    if (sessionNice() === undefined) return;
+    const share = JSON.stringify(join(import.meta.dir, "../lib/share.ts"));
+    const back = `import { fullShare, sessionNice } from ${share}; await fullShare(); process.exit(sessionNice() === 0 ? 0 : 1)`;
+    const own = `for i in {1..30}; do { echo ${BACK} > /proc/$$/autogroup; } 2> /dev/null && break; sleep 0.13; done; grep -q 'nice ${BACK}$' /proc/self/autogroup && '${process.execPath}' -e '${back}'`;
+    expect(Bun.spawnSync(["setsid", "--wait", "bash", "-uc", own]).exitCode).toBe(0);
   });
 });
