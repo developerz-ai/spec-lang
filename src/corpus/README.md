@@ -123,7 +123,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `notes-memo` | 17 | `@memo(size: n)`: recurrences that would never end without it, a size of one, a failure that is worked out again, records, texts, a type parameter and a default as arguments |
 | `machine-pages` | 5 | the page allocator of a kernel, on `kernel.Bitmap`: a page has one owner from `alloc` to `release`, and no two owners ever hold one |
 | `machine-ring` | 7 | `Atomic[T]` in a state, in a record and lent: `load` `store` `replace_if` `fetch_add` in their orders, past the largest number, a queue between a writer and a reader, `s.head` in laws |
-| `machine-uart` | 8 | a device: registers at their places, each access once and in order, a test that plays the device, a trace in which it changes what can be read; TypeScript and C++ refuse it |
+| `machine-uart` | 9 | a device: registers at their places, each access once and in order, a test that plays the device, a trace in which it changes what can be read, and a law that breaks for it; C++ refuses it |
 | `machine-layouts` | 13 | `layout` in memory: words in both byte orders, bits that share bytes, `Bytes[n]`, arrays, one layout inside another, `@size` and `@at`; the bytes of each written out, `decode` takes back what `encode` gives, and fails on another length and on a part that is no value of its type |
 | `machine-measured` | 11 | a `layout` whose parts say how large others are: `Array[T, n]` and `Bytes[n]` of a field before them, `Rest`; a page drawn as large as it says, cells one behind the other, a page that grows until it is full |
 | `types-in-circles` | 3 | types that reach themselves through a default: built, compared, drawn |

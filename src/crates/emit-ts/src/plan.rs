@@ -127,9 +127,11 @@ impl<'l> Plan<'l> {
             laws: Vec::new(),
         };
         let asked = claims_asked(lir);
+        // `ab_c` and `abC` are two modules, and spelled alike as a file.
+        let mut paths = Unique::new("-");
         for m in &lir.modules {
             let names = plan.name_module(m.id, &asked);
-            let path = module_path(&m.name);
+            let path = paths.take(&module_path(&m.name));
             plan.modules.push(ModuleFile {
                 path: format!("src/{path}.ts"),
                 tests: format!("test/{path}.ts"),

@@ -28,6 +28,12 @@ rule receive() = machine {
   if Uart.has_byte(Uart.lsr.read()) { arrived.push(Uart.rbr.read()); }
 }
 
+@why("reading clears nothing and changes no state")
+@uses(uart.Uart.read)
+rule look() -> u8 = machine {
+  return Uart.lsr.read();
+}
+
 @why("whatever can be missing is asked before the device is, which nobody takes back")
 @guard(waiting != [] else Idle)
 rule send() -> Bool = machine {
@@ -87,3 +93,7 @@ law nothing_is_lost(t: Trace[ask | send]) =
 
 law only_what_the_status_says(t: Trace[receive]) =
   t.steps.all(s => s.after.arrived.size <= s.before.arrived.size + 1);
+
+// It breaks: `look` changes nothing, and the device does between two calls.
+law nothing_moves(t: Trace[look]) =
+  t.steps.all(s => s.before == s.after);

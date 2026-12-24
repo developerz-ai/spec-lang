@@ -573,3 +573,21 @@ fn a_pattern_into_an_error_says_the_types_of_the_record_it_fits() {
         assert!(text.contains(&format!("rt.isError<readonly {types}>(")), "{text}");
     }
 }
+
+/// Two modules have two files, also where their names are spelled alike as one: `kernel` of a library, and the module that
+/// the compiler makes for what waits.
+#[test]
+fn modules_that_are_spelled_alike() {
+    let source = |m: &str, text: &str| (m.to_string(), format!("{m}.slg"), text.to_string());
+    let lir = lower(spec_lang_ir::load_sources(vec![
+        source("far_away", "pub fn one() -> Int = 1;\ntest here = { assert one() == 1; }"),
+        source("farAway", "use far_away.one;\npub fn two() -> Int = one() + 1;\ntest there = { assert two() == 2; }"),
+    ]));
+    let files = printed(PRINTER.tests(&lir, &TestsMode::default()));
+    let mut declared = ["src/far-away.ts", "src/far-away-2.ts"].map(|path| {
+        let file = text(&files, path);
+        ["one", "two"].into_iter().filter(|f| file.contains(&format!("export function {f}("))).collect::<Vec<_>>()
+    });
+    declared.sort();
+    assert_eq!(declared, [["one"], ["two"]]);
+}

@@ -13,6 +13,7 @@ use crate::pretend::{reads_world, unasked_read_world};
 use spec_lang_diag::Diag;
 use spec_lang_ir::num::{F64, Ratio};
 use spec_lang_ir::{EngineOp, Mentions, ModuleId, Open, RuleKind};
+use spec_lang_lir::LTy;
 use spec_lang_lir::facts::Commit;
 use spec_lang_lir::node::{Expected, Expr, ExprKind, PlaceRoot};
 use spec_lang_lir::program::{CaseTarget, CheckWhat, Given, Law, StateRole, Test, TypeDecl, TypeDef, set_of};
@@ -111,6 +112,9 @@ pub fn checks_file(plan: &Plan<'_>) -> Result<Printed, Vec<Diag>> {
         out.file.value("test/support/owned.ts", "owners");
         out.file.line("owners,");
     }
+    if !lir.devices.is_empty() {
+        out.registers();
+    }
     if lir.laws.iter().any(|l| l.beside.is_some()) {
         out.file.value("test/support/pair.ts", "pairs");
         if plan.lir.kernel.is_some() {
@@ -208,6 +212,26 @@ impl Out<'_, '_> {
             rows.push(format!("{i}: {{ table: {table}, least: {}{most} }}", texts.least));
         }
         format!("{PATTERNED}({{ {} }})", rows.join(", "))
+    }
+
+    /// What the devices change before a call that a trace draws: `registers: (w, draw) => { .. },`.
+    fn registers(&mut self) {
+        let plan = self.plan;
+        self.file.line("registers: (w, draw) => {");
+        for d in &plan.lir.devices {
+            let LTy::Named(ty) = plan.lir.state(d.registers).ty else { continue };
+            let TypeDef::Record { fields } = &plan.lir.ty(ty).def else { continue };
+            let device = plan.state(d.registers);
+            for i in &d.readable {
+                let f = &fields[*i as usize];
+                let (property, ty) = (plan.field(ty, 0, *i as usize).to_string(), self.type_text(&f.ty));
+                let (of, labels) = (self.declared_value(&f.check), set_of(&f.labels).bits());
+                self.file.line(format!(
+                    "if (draw.keeps()) w.{device} = {{ ...w.{device}, {property}: draw.at({of}, {labels}) as {ty} }};"
+                ));
+            }
+        }
+        self.file.line("},");
     }
 
     /// A test as the runner reads it: `"todo.scenarios.adds": { ... },`.

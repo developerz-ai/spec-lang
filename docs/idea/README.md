@@ -86,7 +86,7 @@ A fence in the colours of the language is a program in every page here: it check
 | in the template of a `kind`: a `handler`, type parameters, copies of copies | refused | E-UNSUPPORTED/template, E-UNSUPPORTED/copies |
 | a `by:` that only the write can ask about, also in a rule that is asked about one move at its start and makes others | yes | access-flow-asked |
 | in the template of a `kind`: `@each` on a parameter, `this.kept.f`, `f.lent`; `@requires` on a kind | yes | vocab-remembers, vocab-systems, vocab-lent |
-| `@mmio(addr) layout` of `use kernel;`, a kind that the toolchain opens (`foreign expand "layout"`): registers, `.read()`, `.write(x)`, `@ro` `@wo` `@at`, `Uart.writes` in a test; no check reaches an address, so in the tests of a printed program a device is what its registers hold and what was written; TypeScript and C++ refuse it, and so does every app | yes | machine-uart |
+| `@mmio(addr) layout` of `use kernel;`, a kind that the toolchain opens (`foreign expand "layout"`): registers, `.read()`, `.write(x)`, `@ro` `@wo` `@at`, `Uart.writes` in a test; no check reaches an address, so in the tests of a printed program a device is what its registers hold and what was written; C++ refuses it, and so does every app | yes | machine-uart |
 | a `layout` in memory, `use storage.layout;`: `x.encode()`, `Page.decode(b)`, words by `@endian`, `Bit` `Bits[n]` `Bytes[n]` `Array[T, n]`, `@size` `@at` | yes | machine-layouts |
 | in a `layout`: `Bytes[n]` and `Array[T, n]` of a field `n` before them, `Rest` | yes | machine-measured |
 | a note that stands for declarations beside the one it is on, a use of a kind too | yes | vocab-notes, vocab-systems |
