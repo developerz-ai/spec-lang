@@ -60,15 +60,18 @@ module Spec
       def keeps? = @rng.chance(1, 2)
 
       # A value of the type, for a place with these labels beside those around it.
-      def draw(type, labels = 0)
+      def draw(type, labels = 0) = under(labels) { value(type) }
+
+      private
+
+      # What the block draws for a place with these labels beside those around it.
+      def under(labels)
         around = @labels
         @labels |= labels
-        made = value(type)
+        made = yield
         @labels = around
         made
       end
-
-      private
 
       # No value: nil is one, `()`.
       NOTHING = Object.new.freeze
@@ -109,9 +112,10 @@ module Spec
 
       def one_of(values) = values.empty? ? NOTHING : @rng.pick(values)
 
-      # A record that is there already, half of the time with one field drawn anew; any other value as it is.
+      # A record that is there already, half of the time with one field drawn anew; any other value as it is. So is one
+      # of a layout whose parts say how large others are: one of them alone cannot change.
       def other_field(type, value)
-        return value if type.kind != :record || type.field_types.empty? || @rng.chance(1, 2)
+        return value if type.kind != :record || type.field_types.empty? || type.layout || @rng.chance(1, 2)
 
         index = @rng.below(type.field_types.size)
         parts = value.deconstruct.dup
@@ -121,7 +125,7 @@ module Spec
 
       def fresh(type)
         case type.kind
-        when :record then inside(type) { type.new(*fields(type)) }
+        when :record then type.layout ? laid_out(type) : inside(type) { type.new(*fields(type)) }
         when :range then in_range(type.lo, type.last) { near(:ints) }
         when :int then int
         when :time then time
@@ -135,7 +139,8 @@ module Spec
         when :regex then @rng.pick(Patterns.all)
         when :alias then draw(type.of)
         when :where then Testing.walks.key?(type.id) ? fitting(Testing.walks[type.id]) : draw(type.base)
-        when :sized then sized(draw(type.of), type.lo, type.hi)
+        when :bytes then bytes
+        when :sized then sized(type.of, draw(type.of), type.lo, type.hi)
         when :sum then variant(type)
         when :option then ends?(type) || @rng.chance(1, 3) ? NONE : Some.new(draw(type.of))
         when :list then items(type) { draw(type.of) }
@@ -149,6 +154,53 @@ module Spec
       end
 
       def fields(of) = of.field_types.zip(of.field_labels).map { |type, labels| draw(type, labels) }
+
+      # A record of a layout some of whose parts say how large others are; all of it again where one of these is not of
+      # its type.
+      def laid_out(type)
+        TRIES.times do
+          parts = shared(type)
+          return type.new(*parts) if parts
+        end
+        Spec.stop!("E-GEN", "no value of the type found in #{TRIES} tries")
+      end
+
+      # Field by field: how many there are as a collection has items, as far as there is room; then so many, and what is
+      # left. nil where one is not of its type.
+      def shared(type)
+        counted = type.layout.fetch(:counted)
+        left = room = type.layout[:room]
+        type.field_types.zip(type.field_labels).each_with_index.with_object([]) do |((of, labels), index), parts|
+          each = counted.each_value.sum { |count, bytes| count == index ? bytes : 0 }
+          sized = counted.key?(index) || (index == type.layout[:rest] && room)
+          part =
+            under(labels) do
+              if counted.key?(index) then exactly(unclaimed(of), parts[counted[index].first])
+              elsif sized then exactly(Type::BYTES, left)
+              elsif each.zero? then value(of)
+              else [collection_size, left && (left / each), unclaimed(of).hi].compact.min
+              end
+            end
+          return nil if (sized || each.positive?) && !of.conforms?(part)
+
+          left -= part * each if left && each.positive?
+          parts << part
+        end
+      end
+
+      # So many items, or bytes.
+      def exactly(type, count)
+        type.kind == :bytes ? sized(type, draw(type), count, count) : enclosed(count) { draw(type.of) }
+      end
+
+      # The type without its names and the claims on all of it.
+      def unclaimed(type)
+        case type.kind
+        when :where then unclaimed(type.base)
+        when :alias then unclaimed(type.of)
+        else type
+        end
+      end
 
       # The parts of a value of a recursive type are one level deeper than it.
       def inside(type)
@@ -165,15 +217,26 @@ module Spec
       def ends?(type) = @left.zero? && type.holds_recursive?
 
       # The items of one collection.
-      def items(type, &one)
-        return [] if ends?(type)
+      def items(type, &) = ends?(type) ? [] : enclosed(collection_size, &)
 
-        count = size(MOST[@inside + DEPTH - @left] || MOST.last)
+      def enclosed(count, &one)
         @inside += 1
         made = Array.new(count, &one)
         @inside -= 1
         made
       end
+
+      # How many items a collection has here.
+      def collection_size = size(MOST[@inside + DEPTH - @left] || MOST.last)
+
+      # As many bytes as a collection has items: all 0, all 255, or any.
+      def bytes
+        count = collection_size
+        alike = [0, 255][@rng.below(8)]
+        packed(count) { alike || @rng.below(256) }
+      end
+
+      def packed(count, &) = Array.new(count, &).pack("C*")
 
       # Few most of the time, sometimes near a number the program mentions; at most `most`.
       def size(most)
@@ -337,9 +400,10 @@ module Spec
         end
       end
 
-      # The text with a size in lo..hi: the least or the most now and then, else its own or the end closest to that. It is
-      # cut, or goes on with a word over and over. Of LONGEST at most, unless the least is more.
-      def sized(text, least, most)
+      # The text or the bytes with a size in lo..hi: the least or the most now and then, else its own or the end closest to
+      # that. It is cut, or goes on with a word, or one to eight bytes, over and over. Of LONGEST at most, unless the least
+      # is more.
+      def sized(of, text, least, most)
         most = [most, [least, LONGEST].max].min
         size =
           case @rng.below(8)
@@ -350,7 +414,7 @@ module Spec
         return text[0, size] if size <= text.size
 
         more = size - text.size
-        text + (word * more)[0, more]
+        text + ((of.kind == :bytes ? packed(1 + @rng.below(8)) { @rng.below(256) } : word) * more)[0, more]
       end
 
       # A text that a pattern leaves: one that the program mentions, one of the world or one drawn a moment ago, else one

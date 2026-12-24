@@ -473,7 +473,7 @@ pub(super) fn random_event<P: Program>(
     rule.map(|rule| random_call(m, rng, mentions, rule)).transpose()
 }
 
-/// A call of this rule, by its number.
+/// A call of this rule, by its number, and what the devices have changed by then.
 pub(super) fn random_call<P: Program>(
     m: &mut P,
     rng: &mut Rng,
@@ -481,5 +481,10 @@ pub(super) fn random_call<P: Program>(
     rule: usize,
 ) -> Result<P::Event, Note> {
     let there = sights::<P>(|seen| P::see_world(m.world(), seen));
-    m.random_event(&mut Draw::new(rng, mentions, there), rule).map_err(|h| Note::of_gen(&h))
+    let event = m.random_event(&mut Draw::new(rng, mentions, there), rule).map_err(|h| Note::of_gen(&h))?;
+    if P::DEVICES {
+        let there = sights::<P>(|seen| P::see_world(m.world(), seen));
+        m.registers(&mut Draw::new(rng, mentions, there)).map_err(|h| Note::of_gen(&h))?;
+    }
+    Ok(event)
 }

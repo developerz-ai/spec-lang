@@ -1,0 +1,347 @@
+// The suite of `http.is_public`. A spelling of an address is put together here from its number, in every way that
+// `inet_aton` and `inet_pton` read, and the networks stand here as numbers, made from the registries of IANA (2026-12-24)
+// and not from the texts of the library: one is held against the other.
+use http;
+
+type Byte = 0..=255;
+type Group = 0..=0xFFFF;
+type Base = Dec | Oct | Hex;
+
+// Addresses whose first `bits` are those of `at`.
+type Block(at: Int, bits: 0..=64);
+
+// Of 32 bits: what is special, with what is for many at once.
+const KEPT_4: List[Block] = [
+  Block(0x00000000, 8),
+  Block(0x0A000000, 8),
+  Block(0x64400000, 10),
+  Block(0x7F000000, 8),
+  Block(0xA9FE0000, 16),
+  Block(0xAC100000, 12),
+  Block(0xC0000000, 24),
+  Block(0xC0000200, 24),
+  Block(0xC01FC400, 24),
+  Block(0xC034C100, 24),
+  Block(0xC0586300, 24),
+  Block(0xC0A80000, 16),
+  Block(0xC0AF3000, 24),
+  Block(0xC6120000, 15),
+  Block(0xC6336400, 24),
+  Block(0xCB007100, 24),
+  Block(0xE0000000, 3),
+];
+
+// The first 64 bits of 128: what is special, a network of more bits as the one around it.
+const KEPT_6: List[Block] = [
+  Block(0x0000000000000000, 64),
+  Block(0x0064FF9B00000000, 64),
+  Block(0x0064FF9B00010000, 48),
+  Block(0x0100000000000000, 63),
+  Block(0x2001000000000000, 23),
+  Block(0x20010DB800000000, 32),
+  Block(0x2002000000000000, 16),
+  Block(0x2620004F80000000, 48),
+  Block(0x3FFF000000000000, 20),
+  Block(0x5F00000000000000, 16),
+  Block(0xFC00000000000000, 7),
+  Block(0xFE80000000000000, 10),
+];
+
+// The same of what is given out.
+const GIVEN_6: List[Block] = [
+  Block(0x2001020000000000, 23),
+  Block(0x2001040000000000, 23),
+  Block(0x2001060000000000, 23),
+  Block(0x2001080000000000, 22),
+  Block(0x20010C0000000000, 23),
+  Block(0x20010E0000000000, 23),
+  Block(0x2001120000000000, 23),
+  Block(0x2001140000000000, 22),
+  Block(0x2001180000000000, 23),
+  Block(0x20011A0000000000, 23),
+  Block(0x20011C0000000000, 22),
+  Block(0x2001200000000000, 19),
+  Block(0x2001400000000000, 23),
+  Block(0x2001420000000000, 23),
+  Block(0x2001440000000000, 23),
+  Block(0x2001460000000000, 23),
+  Block(0x2001480000000000, 23),
+  Block(0x20014A0000000000, 23),
+  Block(0x20014C0000000000, 23),
+  Block(0x2001500000000000, 20),
+  Block(0x2001800000000000, 19),
+  Block(0x2001A00000000000, 20),
+  Block(0x2001B00000000000, 20),
+  Block(0x2003000000000000, 18),
+  Block(0x2400000000000000, 12),
+  Block(0x2410000000000000, 12),
+  Block(0x2600000000000000, 12),
+  Block(0x2610000000000000, 23),
+  Block(0x2620000000000000, 23),
+  Block(0x2630000000000000, 12),
+  Block(0x2800000000000000, 12),
+  Block(0x2A00000000000000, 12),
+  Block(0x2A10000000000000, 12),
+  Block(0x2C00000000000000, 12),
+];
+
+fn is_in(address: Int, block: Block, size: Int) -> Bool =
+  address shr (size - block.bits) == block.at shr (size - block.bits);
+
+fn written(n: Int, base: 2..=16) -> Text = {
+  let before = if n < base then "" else written(n.div(base, floor), base: base);
+  return "{before}{DIGITS[n mod base]}";
+}
+
+const DIGITS: List[Text] = [
+  "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f",
+];
+
+fn number(n: Int, base: Base) -> Text = match base {
+  Dec => "{n}";
+  Oct => "0{written(n, base: 8)}";
+  Hex => "0x{written(n, base: 16)}";
+}
+
+fn byte(address: Int, at: 0..=3) -> Byte = (address shr (24 - 8 * at)) band 255;
+
+fn plain(address: Int) -> Text = (0..<4).map(i => "{byte(address, at: i)}").join(".");
+
+@why("the last of fewer than four parts stands for all bytes that are left: `127.1` is 127.0.0.1")
+fn spelled(address: Int, parts: 1..=4, base: List[Base]) -> Text = {
+  let before = (0..<parts - 1).map(i => byte(address, at: i));
+  let numbers = before + [address band (2 ^ (8 * (5 - parts)) - 1)];
+  return (0..<parts).map(i => number(numbers[i], base: base.get(i) else Dec)).join(".");
+}
+
+test no_spelling_of_a_kept_address_is_public = {
+  for block in KEPT_4 {
+    let size = 2 ^ (32 - block.bits);
+    for offset in [0, 1, size.div(2, floor), size - 1] {
+      for parts in 1..=4 {
+        for base in [Dec, Oct, Hex] {
+          assert not http.is_public(spelled(
+            block.at + offset,
+            parts: parts,
+            base: [base, base, base, base],
+          ));
+        }
+      }
+    }
+  }
+}
+
+@why("the other way round: whatever is public of all spellings of all addresses is the plain one, outside of what is kept")
+test only_a_plain_address_is_public(address: 0..=0xFFFF_FFFF, parts: 1..=4, base: List[Base]) = {
+  let host = spelled(address, parts: parts, base: base);
+  let is_kept = KEPT_4.any(is_in(address, it, size: 32));
+  assert http.is_public(plain(address)) == (not is_kept);
+  assert http.is_public(host) == (host == plain(address) and not is_kept);
+}
+
+test no_number_has_a_zero_before_it_or_is_past_a_byte(a: Byte, b: Byte, c: Byte, at: 0..=3) = {
+  for wrong in [
+    "0{a}", "00", "{a + 256}", "", "+{a}", "-{a}", " {a}", "{a} ", "0x{a}", "{a}.", "٣",
+  ] {
+    let parts = ["{b}", "{c}", "{a}"];
+    assert not http.is_public((parts.take(at) + [wrong] + parts.drop(at)).join("."));
+  }
+}
+
+type Gap(from: 0..=7, size: 1..=8);
+
+// Eight groups as a text: `wide` with their zeros, `gap` with `::` for the groups that it names.
+fn written_6(groups: List[Group], wide: Bool, gap: Option[Gap]) -> Text = {
+  let each =
+    groups.map(g => if wide then written(g + 0x10000, base: 16).drop(1) else written(g, base: 16));
+  let colon = ":";
+  match gap {
+    Some(g) => {
+      let before = each.take(g.from).join(colon);
+      let behind = each.drop(g.from + g.size).join(colon);
+      return "[{before}::{behind}]";
+    }
+    none => { return "[{each.join(colon)}]"; }
+  }
+}
+
+const HIGH: List[Text] = ["A", "B", "C", "D", "E", "F"];
+
+fn raised(t: Text) -> Text = (0..<6).fold(t, (all, i) => all.replace(DIGITS[10 + i], HIGH[i]));
+
+@why("the first 64 bits of an address that IANA has given to somebody")
+fn is_given(first: Int) -> Bool =
+  GIVEN_6.any(is_in(first, it, size: 64)) and not KEPT_6.any(is_in(first, it, size: 64));
+
+fn halved(first: Int) -> List[Group] = [48, 32, 16, 0].map(by => (first shr by) band 0xFFFF);
+
+test every_ipv6_network_ends_where_the_registry_says = {
+  for block in GIVEN_6 + KEPT_6 {
+    let size = 2 ^ (64 - block.bits);
+    for first in [
+      block.at - 1,
+      block.at,
+      block.at + size.div(2, floor),
+      block.at + size - 1,
+      block.at + size,
+    ] {
+      if 0 <= first < 2 ^ 64 {
+        assert http.is_public(written_6(halved(first) + [0, 0, 0, 1], wide: false, gap: none))
+          == is_given(first);
+      }
+    }
+  }
+}
+
+@why("what is given out begins with 2 or 3: all beginnings of 12 bits there, and all of 4 bits elsewhere")
+test what_nobody_was_given_is_not_public = {
+  let there = (0x200..=0x3FF).map(i => i shl 52) + (0..=0xF).map(i => i shl 60);
+  for first in there {
+    assert http.is_public("[{written(first shr 48, base: 16)}::1]") == is_given(first);
+  }
+}
+
+@why("all that the ways to write one address have in common is its number, and that decides")
+test every_spelling_of_an_ipv6_address_says_the_same(
+  known: 0..=50,
+  inside: 0..=0xFFFF_FFFF,
+  e: Group,
+  f: Group,
+  g: Group,
+  h: Group,
+  from: 0..=7,
+  long: 1..=8,
+) = {
+  let all = KEPT_6 + GIVEN_6;
+  let first =
+    if known < all.size then all[known].at + (inside mod 2 ^ (64 - all[known].bits))
+    else inside * 0x8000_0001;
+  let size = long.min(8 - from);
+  let numbers = halved(first) + [e, f, g, h];
+  let groups = numbers.take(from) + (0..<size).map(i => 0) + numbers.drop(from + size);
+  let is_public = is_given(groups.take(4).fold(0, (n, group) => n * 0x10000 + group));
+  for wide in [true, false] {
+    for host in [
+      written_6(groups, wide: wide, gap: none),
+      written_6(groups, wide: wide, gap: Some(Gap(from, size))),
+    ] {
+      assert http.is_public(host) == is_public and http.is_public(raised(host)) == is_public;
+    }
+  }
+}
+
+@why("an IPv4 address at the end of an IPv6 one, `::ffff:127.0.0.1`: nobody needs it for a public host")
+test no_ipv6_address_ends_in_an_ipv4_one(before: Text, a: Byte, b: Byte) = {
+  for front in [
+    before, "", "::", "::ffff:", "::ffff:0:", "64:ff9b::", "64:ff9b:1::", "2002::", "2600::",
+    "2600:1:2:3:4:5:",
+  ] {
+    assert not http.is_public("[{front}{a}.0.0.{b}]")
+      and not http.is_public("[{front}{a}.0.0.{b}%1]");
+  }
+}
+
+// A host that somebody can have.
+type Name = Text[4..=60]
+  where self.matches(re"([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+(com|ORG|Example|xn--p1ai)");
+
+// Names that lead to no server of the world, in any case.
+const KEPT_NAMES: List[Text] = [
+  "localhost", "LOCALHOST", "LocalHost", "local", "Local", "internal", "INTERNAL", "localdomain",
+  "home", "Lan", "corp", "mail", "intranet", "private", "test", "invalid", "onion", "alt", "arpa",
+  "home.arpa", "svc", "consul",
+];
+
+test the_case_of_a_name_says_nothing(name: Name) = {
+  assert http.is_public(name) and http.is_public(name.lower());
+}
+
+test a_name_under_a_kept_one_is_not_public(name: Name) = {
+  for kept in KEPT_NAMES {
+    assert not http.is_public(kept)
+      and not http.is_public("{name}.{kept}")
+      and http.is_public("{kept}.{name}");
+  }
+}
+
+test every_part_of_a_name_is_there(name: Name, at: 0..=60) = {
+  for wrong in [
+    "{name}.", ".{name}", "{name}..com", "{name}.-a.com", "{name}.a-.com", "{name}.1",
+    "{name}.0x1", "{name}.c",
+  ] {
+    assert not http.is_public(wrong);
+  }
+  assert not http.is_public("{name.take(at)}..{name.drop(at)}");
+}
+
+@why("a resolver, a browser or a proxy may read what stands beside a letter, a digit, `-` and `.` in ways of their own")
+test nothing_else_stands_in_a_name(name: Name, at: 0..=60, what: Text) = {
+  let host = "{name.take(at)}{what}{name.drop(at)}";
+  assert not http.is_public(host) or host.matches(re"[A-Za-z0-9.-]+");
+}
+
+@cases(
+  ("LOCALHOST") -> false,
+  ("[2001:DB8::1]") -> false,
+  ("0177.0.0.1") -> false,
+  ("0x7f.0.0.1") -> false,
+  ("0X7F.1") -> false,
+  ("127.1") -> false,
+  ("10.1") -> false,
+  ("2130706433") -> false,
+  ("0x7f000001") -> false,
+  ("8.8.8.010") -> false,
+  ("8.8.2056") -> false,
+  ("127.0.0.1 ") -> false,
+  ("127.0.0.1.") -> false,
+  ("127.0.0.1\n") -> false,
+  ("127.0.0.1\u{0}.example") -> false,
+  ("127%2e0.0.1") -> false,
+  ("127。0。0。1") -> false,
+  ("１２７.0.0.1") -> false,
+  ("٨.٨.٨.٨") -> false,
+  ("ⓛⓞⓒⓐⓛⓗⓞⓢⓣ") -> false,
+  ("LocalHoſt.Example") -> false,
+  ("\u{212A}.example") -> false,
+  ("a.example:80") -> false,
+  ("a.example@127.0.0.1") -> false,
+  ("a.example/x") -> false,
+  ("a_b.example") -> false,
+  ("::1") -> false,
+  ("2600::1") -> false,
+  ("[2600::1") -> false,
+  ("2600::1]") -> false,
+  ("[[2600::1]]") -> false,
+  ("[2600::1]:80") -> false,
+  ("[2600::1%25eth0]") -> false,
+  ("[2600:::1]") -> false,
+  ("[2600::1::2]") -> false,
+  ("[2600:1:2:3:4:5:6:7:8]") -> false,
+  ("[2600:1:2:3:4:5:6]") -> false,
+  ("[2600:1:2:3::4:5:6:7]") -> false,
+  ("[2600::12345]") -> false,
+  ("[:2600::1]") -> false,
+  ("[2600::1:]") -> false,
+  ("[2600::g]") -> false,
+  ("[]") -> false,
+  ("[v1.a]") -> false,
+  ("") -> false,
+  (".") -> false,
+  ("[2600:0000:0000:0000:0000:0000:0000:0001]") -> true,
+  ("[2600:1:2:3:4:5:6::]") -> true,
+  ("9.255.255.255") -> true,
+  ("128.0.0.1") -> true,
+  ("xn--e1afmkfd.xn--p1ai") -> true,
+  ("127.0.0.1.example") -> true,
+)
+test what_others_read_in_it(host: Text) -> Bool = {
+  return http.is_public(host);
+}
+
+test a_name_is_as_long_as_dns_can_ask = {
+  let label = (0..<63).map(i => "a").join("");
+  assert http.is_public("{label}.example") and not http.is_public("a{label}.example");
+  let long = [label, label, label].join(".");
+  assert http.is_public("{long}.{label.take(57)}.com")
+    and not http.is_public("{long}.{label.take(58)}.com");
+}

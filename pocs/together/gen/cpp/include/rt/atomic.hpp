@@ -6,6 +6,7 @@
 #define RT_ATOMIC_HPP
 
 #include <algorithm>
+#include <atomic>
 #include <concepts>
 #include <cstddef>
 #include <exception>
@@ -156,6 +157,20 @@ class Atomic {
     rt::remove_at(list, index);
   }
 
+  // One step on a `Shared`; what it held before is put back as any other value is.
+  template <class At, class T>
+  void store(At&& at, T value, std::memory_order order) {
+    held(place_of(at)).store(value, order);
+  }
+  template <class At, class T>
+  auto fetch_add(At&& at, T n, std::memory_order order) {
+    return held(place_of(at)).fetch_add(n, order);
+  }
+  template <class At, class T>
+  void replace_if(At&& at, T old, T value, std::memory_order order) {
+    held(place_of(at)).replace_if(old, value, order);
+  }
+
   // A handler about to do something: what it was before the rule used it is kept once per rule.
   template <class H>
   H& use(std::unique_ptr<H>& handler) {
@@ -228,6 +243,17 @@ class Atomic {
   template <class S>
   static Place<S, std::identity> place_of(S& at) {
     return {at, {}};
+  }
+
+  // The `Shared` at the place, once what it holds is kept.
+  template <class S, class Path>
+  decltype(auto) held(Place<S, Path> place) {
+    if (may_add_part(place.state)) {
+      add_part(place.state, [path = place.path, old = place.path(place.state).get()](S& state) {
+        path(state).store(old, std::memory_order_relaxed);
+      });
+    }
+    return place.path(place.state);
   }
 
   // Whether a write of `state` can still need its old value: inside a rule that does not keep it whole yet.

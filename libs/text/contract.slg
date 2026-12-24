@@ -25,11 +25,18 @@ pub fn lines(t: Text) -> List[Text] = {
 
 const digits: List[Text] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
-@why("a whole number as it is written, digits and at most a `-` before them; `none` is what is no number")
+@why("a whole number as it is written, digits and at most a `-` before them; `none` is what is no number, and what is past the ends of an `Int`")
 pub fn int(t: Text) -> Option[Int] = {
   let is_less = t.starts_with("-");
-  let read = chars(if is_less then t.drop(1) else t).map(c => digits.position(d => d == c));
-  if read.size == 0 or read.any(d => d == none) { return none; }
-  let size = read.fold(0, (all, d) => all * 10 + (d else 0));
-  return Some(if is_less then 0 - size else size);
+  let written = if is_less then t.drop(1) else t;
+  if not written.matches(re"\d+") { return none; }
+  let zeros = chars(written).position(c => c != "0") else written.size;
+  let number = written.drop(zeros);
+  let end =
+    if is_less then "170141183460469231731687303715884105728"
+    else "170141183460469231731687303715884105727";
+  if number.size > end.size or number.size == end.size and number > end { return none; }
+  // Added up on its own side of zero, for the least `Int` has no opposite.
+  let read = chars(number).map(c => digits.position(d => d == c) else 0);
+  return Some(read.fold(0, (all, d) => all * 10 + (if is_less then 0 - d else d)));
 }

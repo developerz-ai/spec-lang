@@ -23,6 +23,8 @@ pub trait Program: Clone + Debug + 'static {
     type Typed: Clone + Debug + Default + 'static;
     /// How many sets of labels a place may have: 1 where nothing has one, else 4 (`draw.rs`).
     const SETS: usize = 1;
+    /// Whether it has a device (`registers`).
+    const DEVICES: bool = false;
     /// What puts one write back, one variant per way the program writes (`undo.rs`).
     type Undo: Clone + Debug;
 
@@ -52,6 +54,11 @@ pub trait Program: Clone + Debug + 'static {
     fn random_world(&mut self, draw: &mut Draw<'_, Self>, whole: bool) -> R<Self::World>;
     /// A call of rule number `rule` with arguments drawn from its parameters' types.
     fn random_event(&mut self, draw: &mut Draw<'_, Self>, rule: usize) -> R<Self::Event>;
+    /// What the devices have changed by the time of a drawn call: of each register that can be read, every other time, any
+    /// word.
+    fn registers(&mut self, _draw: &mut Draw<'_, Self>) -> R<()> {
+        Ok(())
+    }
     /// Whether there is a call of rule number `rule` here: one that hands on owned values wants as many.
     fn may_call(&self, _rule: usize) -> bool {
         true

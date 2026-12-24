@@ -14,7 +14,7 @@ module Spec
     def self.repeats?(type)
       case type.kind
       when :int, :range, :time, :date, :word, :decimal, :exact, :float,
-           :text, :sized, :token, :url, :where, :record then true
+           :text, :bytes, :sized, :token, :url, :where, :record then true
       when :alias, :between, :measured then repeats?(type.of)
       when :sum then type.variants.any?(Class)
       else false

@@ -67,11 +67,19 @@ export interface Digits {
   range(of: Whole, near: () => bigint | undefined): bigint;
   magnitude(): bigint;
   value(type: rt.Type): unknown;
+  /** What `one` draws for a place with these labels beside those around it. */
+  under<T>(labels: number, one: () => T): T;
+  /** So many items of one collection. */
+  enclosed<T>(size: number, one: () => T): T[];
   word(): string;
   /** How many items a collection has, or characters a text; at most `most`. */
   size(most: number): number;
   /** Now and then a text the check mentions, one of the world or one drawn a moment ago, of those that fit. */
   knownText(fits: (text: string) => boolean): string | undefined;
+  /** How many items a collection has here. */
+  count(): number;
+  /** What a size becomes in `least..=most`: one of the two now and then, else itself or the end closest to it. */
+  fitted(size: number, least: number, most: number): number;
 }
 
 /** The whole numbers of a range. */

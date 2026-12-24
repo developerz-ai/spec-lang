@@ -32,47 +32,92 @@ pub task call(
   return http.answer(request);
 }
 
-@why("whether everybody reaches this host. Who calls where somebody else says must not be led to their own machine, or to what stands beside it")
+@why("whether everybody reaches this host, as far as its spelling says. Who calls where somebody else says must not be led to their own machine, or to what stands beside it. Public is only what is written in one of three ways, for a resolver reads more: `0x7f.1` is 127.0.0.1 to it. A name that is public can lead inside all the same: whoever connects asks that of the address")
 pub fn is_public(host: Text) -> Bool = {
-  if host.starts_with("[") { return is_public_6(host.drop(1).split(":")); }
-  let parts = host.split(".");
-  let numbers = parts.map(number(it) else -1);
-  if parts.size == 4 and not (-1 in numbers) {
-    return is_public_4(numbers[0], b: numbers[1], c: numbers[2]);
+  if host.matches(ADDRESS_4) { return not KEPT_4.any(it.holds(read_4(host))); }
+  if host.matches(ADDRESS_6) {
+    let at = read_6(host.drop(1).take(host.size - 2).lower());
+    return at.is(Some(a)) and GIVEN_6.any(it.holds(a)) and not KEPT_6.any(it.holds(a));
   }
-  return parts.size > 1 and not (parts.last in ["", "localhost", "local", "internal"]);
+  let labels = host.lower().split(".");
+  return host.matches(NAME)
+    and host.size <= 253
+    and labels.all(it.size <= 63)
+    and not (labels.last in KEPT_NAMES);
 }
 
-@why("the networks that IANA keeps for a machine itself, for what stands beside it, for tests and for many at once")
-fn is_public_4(a: Int, b: Int, c: Int) -> Bool =
-  a < 224
-  and not (a in [0, 10, 127])
-  and not (a == 100 and 64 <= b <= 127)
-  and not (a == 169 and b == 254)
-  and not (a == 172 and 16 <= b <= 31)
-  and not (a == 192 and (b == 168 or b == 0 and c in [0, 2]))
-  and not (a == 198 and (b in [18, 19] or b == 51 and c == 100))
-  and not (a == 203 and b == 0 and c == 113);
+// Letters, digits and `-`, at least two labels, and the last one no number: a resolver takes `10.1` for an address.
+const NAME: Regex =
+  re"([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+([A-Za-z]{2,}|[Xx][Nn]--[A-Za-z0-9-]*[A-Za-z0-9])";
 
-@why("only what begins with 2 or 3 is given out, and some of that carries an address of the old kind")
-fn is_public_6(groups: List[Text]) -> Bool = {
-  let first = groups.first else "";
-  let second = groups.get(1) else "";
-  return first.size == 4
-    and first.take(1) in ["2", "3"]
-    and first != "2002"
-    and not (first == "2001" and second in ["", "0", "db8"]);
+// Four numbers up to 255 without a zero before them, which would make them octal.
+const ADDRESS_4: Regex =
+  re"((\d|[1-9]\d|1\d{2}|2[0-4]\d|25[0-5])\.){3}(\d|[1-9]\d|1\d{2}|2[0-4]\d|25[0-5])";
+
+const ADDRESS_6: Regex = re"\[[0-9A-Fa-f:]+\]";
+const GROUP: Regex = re"[0-9a-f]{1,4}";
+
+// The names that nobody can register: those of IANA's registry of special names but `example`, which leads nowhere;
+// `internal`, `corp`, `home` and `mail`, which ICANN keeps; what networks call themselves (RFC 6762, appendix G); and
+// what the resolvers of Linux, Kubernetes and Consul answer.
+const KEPT_NAMES: List[Text] = [
+  "alt", "arpa", "invalid", "local", "localhost", "onion", "test", "internal", "corp", "home",
+  "mail", "intranet", "lan", "private", "localdomain", "svc", "consul",
+];
+
+// IANA's registry of special IPv4 addresses, also those in it that everybody reaches, for none is somebody's server;
+// and those for many at once.
+const KEPT_4: List[Net] = [
+  "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12",
+  "192.0.0.0/24", "192.0.2.0/24", "192.31.196.0/24", "192.52.193.0/24", "192.88.99.0/24",
+  "192.168.0.0/16", "192.175.48.0/24", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24",
+  "224.0.0.0/4", "240.0.0.0/4",
+].map(t => net(t, size: 32));
+
+// What IANA has given out of IPv6. All else is not public: this machine, its neighbours, and every way to put an IPv4
+// address into one, `::ffff:7f00:1`, `64:ff9b::7f00:1` and `2002:7f00:1::`.
+const GIVEN_6: List[Net] = [
+  "2001:200::/23", "2001:400::/22", "2001:800::/21", "2001:1200::/23", "2001:1400::/22",
+  "2001:1800::/21", "2001:2000::/19", "2001:4000::/21", "2001:4800::/22", "2001:4c00::/23",
+  "2001:5000::/20", "2001:8000::/18", "2003::/18", "2400::/11", "2600::/12", "2610::/23",
+  "2620::/23", "2630::/12", "2800::/12", "2a00::/11", "2c00::/12",
+].map(t => net(t, size: 64));
+
+// Of these IANA's registry of special IPv6 addresses keeps two.
+const KEPT_6: List[Net] = ["2001:db8::/32", "2620:4f:8000::/48"].map(t => net(t, size: 64));
+
+@why("addresses that begin alike: of IPv6 only the first half counts, for a network ends there")
+type Net(first: Int, last: Int) {
+  fn holds(n: Net, address: Int) -> Bool = n.first <= address <= n.last;
 }
 
-const DIGITS: List[Text] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
-
-fn number(t: Text) -> Option[Int] = {
-  var n: Int = 0;
-  for i in 0..<t.size {
-    match DIGITS.position(it == t.drop(i).take(1)) {
-      Some(d) => { n = n * 10 + d; }
-      none => { return none; }
-    }
-  }
-  return if t.size == 0 then none else Some(n);
+@why("one as the registries write it, `10.0.0.0/8`; `size` is how many bits an address has here")
+fn net(t: Text, size: Int) -> Net = {
+  let parts = t.split("/");
+  let first = if size == 32 then read_4(parts[0]) else (read_6(parts[0]) else fail Missing);
+  return Net(first, last: first + 2 ^ (size - number(parts[1], base: 10)) - 1);
 }
+
+fn read_4(t: Text) -> Int = t.split(".").fold(0, (all, part) => all * 256 + number(part, base: 10));
+
+@why("the first half of an IPv6 address; `none` is what is not one")
+fn read_6(t: Text) -> Option[Int] = {
+  let halves = t.split("::");
+  let first = groups(halves[0]);
+  let last = if halves.size == 2 then groups(halves[1]) else [];
+  let left_out = 8 - first.size - last.size;
+  let all = first + (0..<left_out).map(i => "0") + last;
+  let is_whole = halves.size == 1 and left_out == 0 or halves.size == 2 and left_out > 0;
+  if not is_whole or not all.all(it.matches(GROUP)) { return none; }
+  return Some(all.take(4).fold(0, (n, group) => n * 0x10000 + number(group, base: 16)));
+}
+
+fn groups(t: Text) -> List[Text] = if t == "" then [] else t.split(":");
+
+const DIGITS: List[Text] = [
+  "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f",
+];
+
+fn number(t: Text, base: Int) -> Int = (0..<t.size)
+  .map(at => DIGITS.position(d => d == t.drop(at).take(1)) else 0)
+  .fold(0, (n, digit) => n * base + digit);
