@@ -59,6 +59,23 @@ test more_than_there_are = {
   Page.decode(zeros(31)) -> fail BadLayout;
 }
 
+@why("a part that takes no bytes: as many as anybody says fit")
+layout Mark();
+
+layout Marks(n: u8, all: Array[Mark, n]);
+
+@size(1B)
+layout Full(n: u8, all: Array[Mark, n], rest: Rest);
+
+law marks_come_back(m: Marks, f: Full) =
+  Marks.decode(m.encode()) == m and Full.decode(f.encode()) == f and m.all.size == m.n.int;
+
+test what_takes_no_bytes = {
+  assert Marks(3, all: [Mark(), Mark(), Mark()]).encode() == b"\x03";
+  assert Full.decode(b"\x02").all == [Mark(), Mark()] and Mark().encode() == b"";
+  Mark.decode(b"\x00") -> fail BadLayout;
+}
+
 test one_cell_behind_another = {
   let a = Cell(1, vlen: 2, key: b"k", value: b"vw", rest: b"");
   let both = a.encode() + Cell(0, vlen: 0, key: b"", value: b"", rest: b"").encode();

@@ -50,13 +50,13 @@ rt::Text show(const Dead& value) {
 
 rt::Text show(const HttpCallEnd& value) {
   if ([[maybe_unused]] const auto* v = std::get_if<HttpCallEnd::Live>(&value.alt)) {
-    return rt::Shown("Live").done();
+    return "Live";
   }
   if (const auto* v = std::get_if<HttpCallEnd::Well>(&value.alt)) {
     return rt::Shown("Well").field("reply", v->reply).done();
   }
   if ([[maybe_unused]] const auto* v = std::get_if<HttpCallEnd::Failed>(&value.alt)) {
-    return rt::Shown("Failed").done();
+    return "Failed";
   }
   return "?";
 }

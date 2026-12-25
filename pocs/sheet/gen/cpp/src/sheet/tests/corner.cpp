@@ -16,7 +16,7 @@ bool valid(const Spot& value) {
 
 rt::Text show(const Typed& value) {
   if ([[maybe_unused]] const auto* v = std::get_if<Typed::Nothing>(&value.alt)) {
-    return rt::Shown("Nothing").done();
+    return "Nothing";
   }
   if (const auto* v = std::get_if<Typed::Small>(&value.alt)) {
     return rt::Shown("Small").field("n", v->n).done();

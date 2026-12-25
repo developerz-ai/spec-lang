@@ -111,12 +111,13 @@ literals-and-blocks	4	0	0	5
 machine-arrays	9	0	6	9
 machine-layouts	27	0	9	105
 machine-lent	9	0	14	0
-machine-measured	12	0	36	80
+machine-measured	24	0	40	105
 machine-members	17	0	8	4
 machine-own	3	0	0	0
 machine-pages	0	0	1	3
 machine-ring	8	0	2	2
 machine-uart	0	0	0	2
+machine-widths	0	0	0	0
 map-entries	2	0	0	4
 names-bound-again	2	0	2	7
 names-left-out	5	0	2	2
@@ -124,7 +125,7 @@ names-of-a-runtime	0	0	4	0
 names-of-rust	6	1	10	2
 names-of-the-core	2	0	0	1
 names-that-collide	1	0	22	8
-narrowed-comparisons	2	0	1	1
+narrowed-comparisons	2	0	2	1
 notes-budgets	9	0	3	1
 notes-memo	15	0	4	3
 num-bytes	1	0	2	20
@@ -185,6 +186,7 @@ types-token	2	0	0	0
 types-try-call	1	0	4	2
 types-url	1	0	1	11
 types-values	3	0	0	1
+types-without-fields	1	0	1	0
 unread-names	9	0	6	2
 unused-values	1	0	3	0
 values-lent	15	14	4	1

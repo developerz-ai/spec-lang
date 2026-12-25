@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { fewNames, renamed, without } from "./again.ts";
-import { inOtherOrder, renamer } from "./change.ts";
+import { changed, inOtherOrder, renamer } from "./change.ts";
 import { mended } from "./mend.ts";
 import { filesOf, parted } from "./modules.ts";
 import { program } from "./program.ts";
@@ -25,6 +25,26 @@ describe("a generated program", () => {
   it("has checks and types in nearly every one", () => {
     const texts = Array.from({ length: 20 }, (_, i) => render(program(1, i)));
     expect(texts.filter((t) => /^test /m.test(t) && /^type /m.test(t)).length).toBeGreaterThan(15);
+  });
+});
+
+describe("a change that is noticed", () => {
+  // The engine says what the world is once, and refuses every program after it.
+  const found = { check: "m.t1", status: "fail", diagnostic: 0 };
+  const reply = { ok: false, result: { stage: "test", checks: [found] }, diagnostics: [{ code: "F-TEST", found: '"1"' }] };
+  const sides = {
+    written: (_: string, ask: (path: string) => Promise<unknown>) => ask("m.slg"),
+    run: async () => ({ code: 1, out: JSON.stringify(reply), err: "" }),
+    engine: async () => ({ refused: [{ message: "no" }] }),
+  } as never;
+  const root = list("decl", "\n", ["state told: List[Text];", "test t1 = {\n}"]);
+
+  it("is asked for again by its name, whatever stands in that", async () => {
+    const lets = "with a `let` for each result";
+    const finding = await changed(sides, root, 1, lets);
+    expect(finding?.change).toBe(lets);
+    expect(finding?.kind).toStartWith("with a `..` for each result");
+    expect((await changed(sides, root, 1))?.change).toBe("with its values written into it");
   });
 });
 

@@ -171,19 +171,20 @@ module Spec
         counted = type.layout.fetch(:counted)
         left = room = type.layout[:room]
         type.field_types.zip(type.field_labels).each_with_index.with_object([]) do |((of, labels), index), parts|
-          each = counted.each_value.sum { |count, bytes| count == index ? bytes : 0 }
+          # What one more of what it counts takes, which may be nothing; nil where it counts nothing.
+          each = counted.each_value.filter_map { |count, bytes| bytes if count == index }.reduce(:+)
           sized = counted.key?(index) || (index == type.layout[:rest] && room)
           part =
             under(labels) do
               if counted.key?(index) then exactly(unclaimed(of), parts[counted[index].first])
               elsif sized then exactly(Type::BYTES, left)
-              elsif each.zero? then value(of)
-              else [collection_size, left && (left / each), unclaimed(of).hi].compact.min
+              elsif each.nil? then value(of)
+              else [collection_size, (left / each if left && each.positive?), unclaimed(of).hi].compact.min
               end
             end
-          return nil if (sized || each.positive?) && !of.conforms?(part)
+          return nil if (sized || each) && !of.conforms?(part)
 
-          left -= part * each if left && each.positive?
+          left -= part * each if left && each
           parts << part
         end
       end

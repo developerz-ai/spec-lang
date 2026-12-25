@@ -166,7 +166,7 @@ export async function changed(sides: Sides, root: Node, seed: number, only?: str
   const pins = await pinned(sides, root);
   if (pins === undefined) return undefined;
   for (const [name, change] of Object.entries(CHANGES)) {
-    if (only !== undefined && !only.startsWith(`${name} it `)) continue;
+    if (only !== undefined && only !== name) continue;
     const finding = await sides.written(change(pins, seed), async (path) => {
       const now = await sides.engine(path);
       if (now.refused !== undefined)
@@ -185,7 +185,7 @@ export async function changed(sides: Sides, root: Node, seed: number, only?: str
         finding.kind,
       )
     )
-      return finding;
+      return { ...finding, change: name };
   }
   return undefined;
 }

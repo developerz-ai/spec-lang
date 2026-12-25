@@ -109,7 +109,7 @@ impl Code<'_, '_, '_> {
                 let subject = self.expr(cond).s;
                 self.learn(subject, holds.to_string(), true);
                 if let ExprKind::Local(name) = &cond.kind
-                    && let Some((_, said)) = self.conditions.iter().rfind(|(of, _)| of == name).cloned()
+                    && let Some(said) = self.locals.lookup(name).and_then(|l| l.data.holds.clone())
                 {
                     self.assume(&said, holds);
                 }

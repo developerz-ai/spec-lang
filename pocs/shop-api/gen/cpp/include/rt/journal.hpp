@@ -46,6 +46,7 @@ Entry variant_of(const Data& data, Read read) {
 template <class Entry>
 Entry read(const Data& data, Read failure) {
   constexpr std::size_t count = std::variant_size_v<decltype(Entry::alt)>;
+  if (data.variant() >= count) mismatch("an entry of a journal");
   return [&]<std::size_t... I>(std::index_sequence<I...>) {
     using Make = Entry (*)(const Data&, Read);
     static constexpr Make makes[] = {&variant_of<Entry, I>...};

@@ -13,6 +13,7 @@
 #include "rt/draw_time.hpp"
 #include "rt/exact.hpp"
 #include "rt/float.hpp"
+#include "rt/journal.hpp"
 #include "rt/memo.hpp"
 #include "rt/prelude.hpp"
 #include "rt/quantity.hpp"
@@ -350,6 +351,26 @@ void a_memo_keeps_the_results_computed_last() {
   expect(square(5) == Int{25}, "a failure is computed again");
 }
 
+// ---- the journal of a run ----
+
+struct Entry {
+  struct Began {
+    Int at;
+  };
+  std::variant<Began> alt;
+};
+
+void an_entry_of_a_journal_is_one_of_the_program() {
+  const auto refused = [](const rt::Data&) -> rt::Failure {
+    return rt::Failure{"Lost"};
+  };
+  const auto entry = [&](std::size_t variant) {
+    return rt::journal::read<Entry>(rt::Data::fields(variant, {rt::to_data(Int{3})}), refused);
+  };
+  expect(std::get<0>(entry(0).alt).at == Int{3}, "an entry reads back");
+  expect(stop_of([&] { entry(1); }) == "E-TYPE-MISMATCH", "one that the program does not have stops");
+}
+
 }  // namespace
 
 int main() {
@@ -366,5 +387,6 @@ int main() {
   a_clamp_has_its_ends_in_order();
   a_draw_stays_in_its_range();
   a_memo_keeps_the_results_computed_last();
+  an_entry_of_a_journal_is_one_of_the_program();
   return failures == 0 ? 0 : 1;
 }

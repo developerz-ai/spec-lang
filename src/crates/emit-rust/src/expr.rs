@@ -521,11 +521,12 @@ impl Fx<'_, '_> {
                 if v == n { n } else { format!("{n}: {v}") }
             })
             .collect();
+        // A record is a struct with braces also where it has no fields; a variant without them has none.
+        let literal = variant.is_none() || !inits.is_empty();
         let head = match variant {
             Some(v) => format!("{path}::{v}"),
             None => path,
         };
-        let literal = !inits.is_empty();
         let text = if literal { format!("{head} {{ {} }}", inits.join(", ")) } else { head };
         // A struct literal is not an operand where a block may follow (`for`, `match`, `if`).
         Code { pre, text, atomic: !literal, ..Code::default() }.with(&items.iter().collect::<Vec<_>>())

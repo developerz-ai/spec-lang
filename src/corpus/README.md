@@ -138,10 +138,11 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `notes-memo` | 18 | `@memo(size: n)`: recurrences that would never end without it, a size of one, a failure that is worked out again, records, texts, a type parameter and a default as arguments, a body that hands a function on |
 | `machine-pages` | 5 | the page allocator of a kernel, on `kernel.Bitmap`: a page has one owner from `alloc` to `release`, and no two owners ever hold one |
 | `machine-ring` | 7 | `Atomic[T]` in a state, in a record and lent: `load` `store` `replace_if` `fetch_add` in their orders, past the largest number, a queue between a writer and a reader, `s.head` in laws |
+| `machine-widths` | 3 | `fetch_add` on `i8` to `u64`, past the largest number of each; an argument that fails beside a place that is not there |
 | `machine-uart` | 9 | a device: registers at their places, each access once and in order, a test that plays the device, a trace in which it changes what can be read, and a law that breaks for it |
 | `machine-layouts` | 13 | `layout` in memory: words in both byte orders, bits that share bytes, `Bytes[n]`, arrays, one layout inside another, `@size` and `@at`; the bytes of each written out, `decode` takes back what `encode` gives, and fails on another length and on a part that is no value of its type |
 | `layouts-that-do-not-fit` | 17 (15 fail) | a record of a layout whose parts say how large others are comes to what it says, or is `E-CLAIM`: made by place, by name, changed with `.with`, and by a write to a part of a `var` with or without a type, of one in a list, in a map or lent to a rule |
-| `machine-measured` | 12 | a `layout` whose parts say how large others are: `Array[T, n]` and `Bytes[n]` of a field before them, `Rest`; a page drawn as large as it says, cells one behind the other, numbers of bits beside a part of any size, a page that grows until it is full |
+| `machine-measured` | 14 | a `layout` whose parts say how large others are: `Array[T, n]` and `Bytes[n]` of a field before them, `Rest`; a page drawn as large as it says, cells one behind the other, numbers of bits beside a part of any size, a page that grows until it is full; as many as anybody says of a part that takes no bytes |
 | `types-in-circles` | 3 | types that reach themselves through a default: built, compared, drawn |
 | `defaults-that-end` | 9 | a default or a constant that is refused or passes 128 bits, and what `else` can handle of it |
 | `names-of-a-runtime` | 1 | names C++ or a printed runtime owns, beside the names they become |
@@ -159,7 +160,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `claims-that-loop` | 4 | an initial value, a constant and the claim of a type run a loop or a recursion: before any world is there, and again at every write |
 | `functions-that-are-kept` | 13 | a function in a list, a tuple or an option, also beside a value that is asked whether it is of its type, given back by a call it was handed to, made of another by a fold, one for each item, one in an answer of a handler: it has what its locals were when it was made, also when they are gone; one that nobody calls, and one that writes a state each time it is called |
 | `counts-past-a-word` | 9 | a count or an index wider than a machine's sizes: `take` and `drop` give what there is, `get`, `[i]`, `insert` and `remove` find nothing there, a shift leaves 0, below zero stops |
-| `narrowed-comparisons` | 11 | comparisons that a guard, a `match` or an `if` has already decided, and a state that a call changed since; a choice that a literal has made |
+| `narrowed-comparisons` | 14 | comparisons that a guard, a `match` or an `if` has already decided, and a state that a call changed since; a choice that a literal has made; two names in two blocks, each made of the other |
 | `evaluation-order` | 52 | in every position, which of two ends comes first: one that stops the check, or a refusal that `else` handles |
 | `contracts-asked-each-time` | 5 (3 fail) | `@pre` and `@post` of a `fn` that is called often: asked at the hundredth call as at the first, in a property, in a trace and in a fold |
 | `arguments-as-written` | 4 | arguments run in the order they are written, not in that of the parameters: of a call, an event, the start of a task, a constructor |
@@ -181,6 +182,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `types-fails` | 4 | `@fails` of a `pub` declaration: its own errors, those of what it calls, not `Missing`, not what `else` handles |
 | `types-is-bindings` | 13 | names that `.is(..)` binds: in scope of the rest of an `and`, of what an `implies`, an `if` or a `while` decides, of later guards and the body; they keep their value when the place they came from is written; the left side runs once |
 | `types-match-arms` | 3 | the arms of a statement `match` give values of several types, or none |
+| `types-without-fields` | 2 | a record that has nothing in it: made, compared, matched, a key, a default, a constant, in a sum and in a list; an error without data that is declared |
 | `types-members` | 9 | `fn` `rule` `law` `test` in the braces of a type: called on a value, by the name of the type, beside each other; named and absent arguments; a member rule in a trace |
 | `types-match-return` | 6 | a `return` in an arm of a statement `match`, and in an `if` or a `while` whose condition binds, leaves the function, the rule or the loop |
 | `types-labels` | 11 | `@pii` and `@secret` on fields, parameters, states and types change no value: kept, compared, sorted, put into a text, drawn; checks that fail on one fail everywhere |

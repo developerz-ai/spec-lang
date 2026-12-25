@@ -251,10 +251,14 @@ fn bare(qualified: &str) -> &str {
     qualified.rsplit("::").next().unwrap_or(qualified)
 }
 
-/// `show` of a record or a variant: its name, then each field.
+/// `show` of a record or a variant: its name, then each field. A variant without fields is its name alone.
 fn shown(g: &Gen<'_>, t: TypeId, tag: Option<u32>, name: &str, from: &str) -> String {
+    let fields = g.fields(t, tag);
+    if fields.is_empty() {
+        return string_literal(&if tag.is_some() { name.to_string() } else { format!("{name}()") });
+    }
     let mut s = format!("rt::Shown({})", string_literal(name));
-    for (i, f) in (0..).zip(g.fields(t, tag)) {
+    for (i, f) in (0..).zip(fields) {
         let _ = write!(s, ".field({}, {from}{})", string_literal(&f.name), g.field_name(t, tag, i));
     }
     s + ".done()"

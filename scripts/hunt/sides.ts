@@ -13,8 +13,9 @@ import { ROOT } from "../lib/files.ts";
 import type { Placed } from "./mend.ts";
 import { filesOf } from "./modules.ts";
 
-/** What is wrong with a program: `kind` says it without names and numbers, so that two of one kind are one finding. */
-export type Finding = { side: string; kind: string; said: string };
+/** What is wrong with a program: `kind` says it without names and numbers, so that two of one kind are one finding.
+ *  `change`: which one of those that must not matter showed it. */
+export type Finding = { side: string; kind: string; said: string; change?: string };
 /** A side that was asked and came to no answer: out of time or memory, or without a form for something in the program. */
 export const SILENT = "silent";
 /** What a side says of a program: something wrong, nothing, or no answer at all. */

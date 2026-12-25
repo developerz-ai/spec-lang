@@ -109,7 +109,7 @@ async function look(sides: Sides, tree: Node, { seed, index, changes, reads }: A
   if (!changes) return answer;
   const more: [string, () => Promise<Finding | undefined>][] = [
     [JOBS, async () => heard(JOBS, await sides.written(render(tree), (path) => sides.atOnce(path, answer.checks ?? new Map())))],
-    [CHANGED, () => changed(sides, tree, seed, known?.kind)],
+    [CHANGED, () => changed(sides, tree, seed, known?.change)],
     [EDIT, () => edits(sides, tree, seed)],
     [CACHE, () => kept(sides, tree, seed)],
   ];

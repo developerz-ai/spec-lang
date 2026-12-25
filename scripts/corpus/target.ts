@@ -3,7 +3,7 @@
 //
 // What a printed program reports is a function of its files, of what the batch shares and of the target's toolchain,
 // so a result is kept under the hash of the three and an unchanged program is not built again.
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { lock } from "../lib/lock.ts";
 import { filesHash, filesUnder, keep, sync } from "./files.ts";
@@ -198,8 +198,11 @@ async function check(run: Run, target: string, project: string, p: Program, chec
 /** Where a printed app's `bin/build` puts its executable. */
 const EXECUTABLES: Record<string, string> = { rust: "target/release", ts: "dist", ruby: "exe", cpp: "build" };
 
-/** How an app is played: another way of it is asked again. */
-const PLAY = ["runs.ts", "kills.ts", "every-kill.ts"].map((f) => readFileSync(join(import.meta.dir, f), "utf8"));
+/** How an app is built, played and judged, all of this directory: a verdict that another judge gave is asked for again. */
+export const JUDGE = readdirSync(import.meta.dir)
+  .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
+  .sort()
+  .map((f) => readFileSync(join(import.meta.dir, f), "utf8"));
 
 /** Where a target's printed app of a program is, and where it is built. */
 export const appOf = (run: Run, target: string, p: Program): { printed: string; built: string } => ({
@@ -223,7 +226,7 @@ export async function printApp(run: Run, target: string, p: Program, runs: Runs)
   return filesHash(
     dir,
     filesUnder(dir),
-    JSON.stringify([runs, p.kills, PLAY], (_, v) => (v instanceof Map ? [...v] : v)),
+    JSON.stringify([runs, p.kills, JUDGE], (_, v) => (v instanceof Map ? [...v] : v)),
   );
 }
 

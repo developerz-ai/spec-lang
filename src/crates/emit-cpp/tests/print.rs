@@ -369,6 +369,30 @@ fn an_app_that_cannot_be_bound_is_refused() {
     assert!(refused.iter().any(|d| d.code == "E-UNSUPPORTED" && d.message.contains("inc")), "{refused:?}");
 }
 
+/// A library that makes a call to the outside says where: the manifest names it.
+#[test]
+fn a_call_that_a_library_makes_nowhere_is_refused() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("emit-cpp/libs");
+    let far = dir.join("far/real/cpp");
+    std::fs::create_dir_all(&far).expect("mkdir");
+    let vocab = "@uses(far.call)\nhandler far {\n  @uses(far.call)\n  task ask(n: Int) -> Int;\n}\n";
+    std::fs::write(dir.join("far/vocab.slg"), vocab).expect("write");
+    let program = "use cli;\nuse far;\nstate n: Int = 0;\nrule add(by: Int) = { n = n + by; }
+task work() = { let got = far.ask(1); add(got); }\n@on(cli(\"go\"))\nrule go() = { work.start(); }
+@bin(\"up\")\n@store(file(\".up.json\"))\n@target(cpp)\napp Up(rules: [go]);\n";
+    let refused = |conf: &str| {
+        std::fs::write(far.join("runtime.conf"), conf).expect("write");
+        let libs = LibPath { dirs: vec![repo().join("libs"), dir.clone()], ..LibPath::default() };
+        let sources = vec![("m".to_string(), "spec/m.slg".to_string(), program.to_string())];
+        let refused =
+            PRINTER.app(&lowered(spec_lang_ir::load_sources_with(sources, &libs)), "Up").expect_err("a refusal");
+        refused.into_iter().map(|d| d.message).collect::<Vec<_>>()
+    };
+    let why = |key: &str| format!("unsupported: app Up: `{key}` is missing in the runtime.conf of `far` for cpp");
+    assert_eq!(refused("serves = far\nmodule = lib::far\n"), [why("entry")]);
+    assert_eq!(refused("serves = far\nentry = far.hpp\n"), [why("module")]);
+}
+
 #[test]
 fn an_escape_in_a_note_is_read_once() {
     let lir = module(

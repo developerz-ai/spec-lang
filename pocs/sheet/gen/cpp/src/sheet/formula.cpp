@@ -63,7 +63,7 @@ rt::Text show(const Op& value) {
     return rt::Shown("Reckon").field("by", v->by).done();
   }
   if ([[maybe_unused]] const auto* v = std::get_if<Op::Join>(&value.alt)) {
-    return rt::Shown("Join").done();
+    return "Join";
   }
   if (const auto* v = std::get_if<Op::Compare>(&value.alt)) {
     return rt::Shown("Compare").field("by", v->by).done();

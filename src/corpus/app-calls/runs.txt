@@ -150,6 +150,14 @@ $ ["ask","inturn","2000"]
 ^ slow ask slow.say calls.in_turn/#1/1
 = {"version":1,"steps":2,"asked":2,"words":[],"kernel":{"code":{"calls.in_turn":["b4566865c86f07fb",0]},"calls":[{"run":["calls.in_turn",0],"step":[2],"call":"slow.count","args":{"words":["w1!","two"],"ms":2000},"by":1},{"run":["calls.in_turn",1],"step":[1],"call":"slow.say","args":{"word":"w2","ms":2000},"by":1}],"lines":[],"now":"1766448000000000000","counters":{"commits":4,"starts":2,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"calls_gather_runs":[],"calls_together_runs":[],"calls_in_turn_runs":[{"number":0,"key":0,"args":2000,"attempt":1,"tries":1,"began":"1766448000000000000","sleeps":null,"journal":[{"step":[0],"site":"calls.in_turn#0","ok":1},{"step":[1],"site":"calls.in_turn#1","ok":"w1!"}],"end":"Live"},{"number":1,"key":1,"args":2000,"attempt":1,"tries":1,"began":"1766448000000000000","sleeps":null,"journal":[{"step":[0],"site":"calls.in_turn#0","ok":2}],"end":"Live"}],"calls_fastest_runs":[],"calls_in_time_runs":[],"calls_again_runs":[],"calls_one_refuses_runs":[],"due_next":[]}}
 
+# case: an empty word is one of those that are asked, with the space behind it
+@ 1766448000000
+& SLOW_LOG=slow
+< {"version":1,"steps":1,"asked":1,"words":[],"kernel":{"code":{"calls.in_turn":["b4566865c86f07fb",0]},"calls":[{"run":["calls.in_turn",0],"step":[2],"call":"slow.count","args":{"words":["","two"],"ms":2000},"by":7}],"lines":[],"now":"1766448000000000000","counters":{"commits":2,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"calls_gather_runs":[],"calls_together_runs":[],"calls_in_turn_runs":[{"number":0,"key":0,"args":2000,"attempt":1,"tries":1,"began":"1766448000000000000","sleeps":null,"journal":[{"step":[0],"site":"calls.in_turn#0","ok":1},{ "ok": "", "site": "calls.in_turn#1", "step": [ 1 ] }],"end":"Live"}],"calls_fastest_runs":[],"calls_in_time_runs":[],"calls_again_runs":[],"calls_one_refuses_runs":[],"due_next":[]}}
+$ ["ask","inturn","2000"]
+> asked
+^ slow ask slow.count calls.in_turn/#0/2 2000  two
+
 # case: a call that nobody makes yet is made before anybody only reads
 @ 1766448000000
 < {"version":1,"steps":1,"asked":1,"words":[],"kernel":{"code":{"calls.in_turn":["b4566865c86f07fb",0]},"calls":[{"run":["calls.in_turn",0],"step":[2],"call":"slow.count","args":{"words":["w1!","two"],"ms":300},"by":null}],"lines":[],"now":"1766448000000000000","counters":{"commits":2,"starts":1,"ids":0,"seed":7,"words":0},"queue":[],"dead":[],"calls_gather_runs":[],"calls_together_runs":[],"calls_in_turn_runs":[{"number":0,"key":0,"args":300,"attempt":1,"tries":1,"began":"1766448000000000000","sleeps":null,"journal":[{"step":[0],"site":"calls.in_turn#0","ok":1},{"step":[1],"site":"calls.in_turn#1","ok":"w1!"}],"end":"Live"}],"calls_fastest_runs":[],"calls_in_time_runs":[],"calls_again_runs":[],"calls_one_refuses_runs":[],"due_next":[]}}

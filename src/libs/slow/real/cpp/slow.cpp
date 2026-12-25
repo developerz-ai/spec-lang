@@ -22,7 +22,12 @@ void log(const std::string& line) {
 std::string said(const rt::Data& asked, bool is_word) {
   if (is_word) return asked.text();
   std::string all;
-  for (const auto& word : asked.items()) all += (all.empty() ? "" : " ") + word.text();
+  bool is_first = true;
+  for (const auto& word : asked.items()) {
+    if (!is_first) all += " ";
+    all += word.text();
+    is_first = false;
+  }
   return all;
 }
 

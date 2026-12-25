@@ -226,6 +226,7 @@ machine-layouts/main.any_other_length_is_refused	unknown
 machine-measured/main.Page.it_fits	unknown
 machine-measured/main.Page.comes_back	unknown
 machine-measured/main.Page.its_size	unknown
+machine-measured/main.marks_come_back	unknown
 machine-measured/main.a_cell_comes_back	unknown
 machine-measured/main.a_packet_comes_back	unknown
 machine-measured/main.a_path_comes_back	unknown

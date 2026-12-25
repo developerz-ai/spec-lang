@@ -32,7 +32,7 @@ bool valid_claim(const Claim& value) {
 
 rt::Text show(const Verdict& value) {
   if ([[maybe_unused]] const auto* v = std::get_if<Verdict::Open>(&value.alt)) {
-    return rt::Shown("Open").done();
+    return "Open";
   }
   if (const auto* v = std::get_if<Verdict::Mate>(&value.alt)) {
     return rt::Shown("Mate").field("winner", v->winner).done();

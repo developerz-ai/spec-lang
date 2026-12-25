@@ -217,7 +217,7 @@ class Shown {
     return *this;
   }
   Text done() {
-    return count_ == 0 ? text_ : text_ + ")";
+    return text_ + ")";
   }
 
  private:

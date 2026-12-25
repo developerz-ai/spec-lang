@@ -35,10 +35,10 @@ rt::Text show(const Move& value) {
     return rt::Shown("Do").field("step", v->step).done();
   }
   if ([[maybe_unused]] const auto* v = std::get_if<Move::Back>(&value.alt)) {
-    return rt::Shown("Back").done();
+    return "Back";
   }
   if ([[maybe_unused]] const auto* v = std::get_if<Move::Again>(&value.alt)) {
-    return rt::Shown("Again").done();
+    return "Again";
   }
   return "?";
 }

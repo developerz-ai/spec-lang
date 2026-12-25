@@ -47,7 +47,8 @@ function shared(fields: readonly rt.Field[], layout: Layout, draw: Digits): Reco
       if (i === layout.rest && layout.room !== undefined) return exactly(left, draw);
       if (counts.length === 0) return draw.value(f.type);
       const each = counts.reduce((sum, [, bytes]) => sum + bytes, 0);
-      const n = Math.min(draw.count(), Math.floor(left / each), Number((plain as rt.WordType).hi));
+      const fits = each === 0 ? Number.POSITIVE_INFINITY : Math.floor(left / each);
+      const n = Math.min(draw.count(), fits, Number((plain as rt.WordType).hi));
       left -= n * each;
       return BigInt(n);
     });

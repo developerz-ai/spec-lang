@@ -492,6 +492,7 @@ impl Kept {
 
 /// What the manifest says of an operation that a library makes.
 fn ask(g: &Gen<'_>, model: &AppModel, libs: &Runtimes, a: &Ask) -> String {
+    // [`app`] has refused a library that makes it and does not say where.
     let made_by = libs.maker(g.lir, a).and_then(|r| r.get("module")).unwrap_or(UNPRINTED);
     let ty = |t: TypeIndex| g.dty(&model.types[t].declared);
     let each = |one: &dyn Fn((usize, &ParamShape)) -> String| {
@@ -683,10 +684,10 @@ else
 fi
 ";
 
-/// A key the runner's `runtime.conf` must have.
-fn needed<'r>(app: &Manifest, runner: &'r Runtime, key: &str) -> Result<&'r str, Vec<Diag>> {
-    runner.get(key).ok_or_else(|| {
-        let what = format!("app {}: `{key}` is missing in the runtime.conf of `{}` for cpp", app.name, runner.library);
+/// A key that the `runtime.conf` of a library must have for what the app asks of it.
+fn needed<'r>(app: &Manifest, runtime: &'r Runtime, key: &str) -> Result<&'r str, Vec<Diag>> {
+    runtime.get(key).ok_or_else(|| {
+        let what = format!("app {}: `{key}` is missing in the runtime.conf of `{}` for cpp", app.name, runtime.library);
         vec![Diag::unsupported(app.span, what).with_decl(app.qualified.clone())]
     })
 }
@@ -786,6 +787,10 @@ pub fn app(lir: &Lir, name: &str, keeps: Option<&dyn Keeps>) -> Result<Vec<OutFi
             entry = format!("{dir}/{entry}");
             module += "::waits";
         }
+    }
+    for maker in model.waits.iter().flat_map(|w| &w.asks).filter_map(|a| libs.maker(lir, a)) {
+        needed(app, maker, "entry")?;
+        needed(app, maker, "module")?;
     }
     let mut copied = Vec::new();
     for r in libs.all() {
