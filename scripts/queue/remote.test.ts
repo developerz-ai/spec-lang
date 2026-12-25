@@ -114,14 +114,14 @@ describe("a landing that GitHub checks", () => {
     const { a, b } = await together({ a: { "a.txt": "a  a\n" }, b: { "b.txt": "FLAKY\n" } });
     expect([a?.code, b?.code, titles()]).toEqual([0, 0, ["from b", "from a", "start"]]);
     const [run, ...more] = ran();
-    expect([run?.legs, more, wasAskedHere()]).toEqual([["early", "toy", "corpus"], [], false]);
+    expect([run?.legs, more, wasAskedHere()]).toEqual([["early", "toy", "corpus", "printed"], [], false]);
     expect(git("rev-parse", `${run?.head_sha}^{tree}`)).toBe(git("rev-parse", "queue^{tree}"));
     expect([onBranch("a.txt"), git("rev-parse", `${run?.head_sha}^`)]).toEqual(["a a", git("rev-parse", "main")]);
-    expect([branches(), read(join(home, "tmp/queue/remembered"))]).toEqual([["main"], "early toy corpus\n"]);
+    expect([branches(), read(join(home, "tmp/queue/remembered"))]).toEqual([["main"], "early toy corpus printed\n"]);
     expect(`${a?.out}${b?.out}`).toContain("a, b on GitHub: https://ci/100\n");
     expect(b?.out).toContain("green only when repeated: x::y a_test\n");
     expect(asked()).toContain(
-      "ref=try/queue -f inputs[scratch]=false -f inputs[legs]=early toy corpus -f inputs[verdicts]=refs/pull/7/merge",
+      "ref=try/queue -f inputs[scratch]=false -f inputs[legs]=early toy corpus printed -f inputs[verdicts]=refs/pull/7/merge",
     );
   }, 60_000);
 
@@ -132,9 +132,31 @@ describe("a landing that GitHub checks", () => {
     expect([code, titles(), branches()]).toEqual([1, ["start"], ["main"]]);
     expect(out).toContain("red with your change and green without it:\n  toy: bad a.txt\n  toy: bad b.txt\n");
     expect(out).toContain("wrong: bad a.txt");
-    expect(ran().map((r) => r.legs.join(" "))).toEqual(["early toy corpus", "toy"]);
+    expect(ran().map((r) => r.legs.join(" "))).toEqual(["early toy corpus printed", "toy"]);
     expect((await land("a")).code).toBe(1);
     expect(ran()).toHaveLength(3);
+  }, 60_000);
+
+  it("builds nothing here as long as nothing is red there that a built toolchain mends, and then lands what was asked again", async () => {
+    const built = () => (existsSync(join(home, "tmp/queue/built")) ? read(join(home, "tmp/queue/built")).length : 0);
+    await take("a");
+    write("a", { "a.src": "a\n", "a.gen": "A\n" });
+    expect([(await land("a")).code, ran().length, built()]).toEqual([0, 1, 0]);
+    write("a", { "a.src": "b\n" });
+    expect([(await land("a")).code, ran().length, built(), onBranch("a.gen")]).toEqual([0, 3, 1, "B"]);
+    expect(git("rev-parse", `${ran().at(-1)?.head_sha}^{tree}`)).toBe(git("rev-parse", "queue^{tree}"));
+    // Red beside it, and what is red is not what was mended.
+    const { good, bad } = await together({ good: { "b.src": "b\n" }, bad: { "bad.txt": "BAD\n" } });
+    expect([good?.code, bad?.code, onBranch("b.gen")]).toEqual([0, 1, "B"]);
+    expect(bad?.out).toContain("green without it:\n  toy: bad bad.txt\n---");
+    expect(wasAskedHere()).toBe(false);
+  }, 60_000);
+
+  it("goes there under the name of its queue, where that has another", async () => {
+    git("config", "queue.branch", "road/two");
+    await take("a");
+    write("a", { "a.txt": "a\n" });
+    expect([(await land("a")).code, ran()[0]?.head_branch, branches()]).toEqual([0, "try/queue-road-two", ["main"]]);
   }, 60_000);
 
   it("is not blamed for what is red there on the branch itself, though it is green here", async () => {
@@ -157,12 +179,12 @@ describe("a landing that GitHub checks", () => {
     expect(titles().sort()).toEqual(["from a", "from c", "start"]);
     // All; the branch, which nobody has asked yet; each of the three left out, the one that the failure names first; the others.
     expect(ran().map((r) => `${r.head_branch} ${r.legs.join(" ")}`)).toEqual([
-      "try/queue early toy corpus",
+      "try/queue early toy corpus printed",
       "try/queue toy",
       "try/queue-1 toy",
       "try/queue-2 toy",
       "try/queue-3 toy",
-      "try/queue early toy corpus",
+      "try/queue early toy corpus printed",
     ]);
     expect([branches(), wasAskedHere()]).toEqual([["main"], false]);
   }, 60_000);

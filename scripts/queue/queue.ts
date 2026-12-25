@@ -8,7 +8,7 @@
 // one that is killed leaves nothing that would hold the others up.
 //
 // Where the merged tree is checked says `git config queue.where`: here, or `github`, whose machines are many. The tools mend it
-// here in any case, and here it is checked when GitHub gives no answer.
+// here in any case, and here it is checked when GitHub gives no answer. README.md has the steps, and what they take.
 import {
   appendFileSync,
   closeSync,
@@ -22,6 +22,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import type { Mends } from "../gate/mends.ts";
 import { readJson, writeJson } from "../lib/json.ts";
 import { alive, lock, nameOf, tryLock } from "../lib/lock.ts";
 import { tidy } from "../tidy.ts";
@@ -89,6 +90,11 @@ export class Queue {
 
   private path = (kind: "tickets" | "verdicts" | "copies" | "index", name: string): string =>
     join(this.state, kind, kind === "index" ? name : `${name}.json`);
+
+  /** What its runs on GitHub are called under try/, of which ci.yml knows the first word: two queues do not end each other's. */
+  private get published(): string {
+    return this.branch === "queue" ? "queue" : `queue-${this.branch.replaceAll("/", "-")}`;
+  }
 
   head(): string {
     return this.git.run(["rev-parse", "--verify", `refs/heads/${this.branch}`]);
@@ -424,7 +430,7 @@ export class Queue {
   /** Every leg a landing asks. Of several one may have to go, and then all is asked again: here the first new red is enough. */
   private async whole(head: string, members: Member[]): Promise<Result> {
     for (;;) {
-      const result: Asked = await this.check(members, head, ["--landing", "--fix", ...(members.length > 1 ? ["--known", KNOWN] : [])]);
+      const result: Asked = await this.check(members, head, ["--landing", "--fix", ...(members.length > 1 ? [`--known=${KNOWN}`] : [])]);
       const freed = Object.entries(result.freed ?? {});
       const last = members.at(-1);
       if (freed.length === 0 || last === undefined || this.newly(result).length > 0) return result;
@@ -542,16 +548,32 @@ export class Queue {
   /** What is red with these members: on GitHub's machines, or here when they give no answer. `there`: more to ask by for them. */
   private async check(members: Member[], head: string, args: string[], there: string[] = []): Promise<Asked> {
     this.links = [];
-    if (this.remote === undefined) return this.gate(members, head, args);
-    const pause = this.remote.paused();
+    const { remote } = this;
+    if (remote === undefined) return this.gate(members, head, args);
+    const pause = remote.paused();
     if (pause) return this.gate(members, head, args, `checked here, for GitHub gave no answer: ${pause.why}`);
-    const { due = [], ...planned } = await this.gate(members, head, [...args, "--list", ...there]);
-    if (due.length === 0) return planned;
     try {
-      const base = await this.remote.ready(head, () => this.isWanted(members));
-      const answer = await this.elsewhere(this.remote, base, members, head, { ...planned, due }, "queue");
-      if (answer.red.some((r) => r.leg === STOPPED)) throw new Error("it builds here, and not there");
-      const green = due.filter((leg) => !answer.red.some((r) => r.leg === leg));
+      const planned = await this.plan(members, head, [...args, ...there]);
+      if (!planned.due?.length) return planned;
+      const ask = async (plan: Result) => {
+        const base = await remote.ready(head, () => this.isWanted(members));
+        return this.elsewhere(remote, base, members, head, plan, this.published);
+      };
+      let answer: Result & Answer = await ask(planned);
+      const stops = () => answer.red.some((r) => r.leg === STOPPED);
+      if (stops() || (args.includes("--fix") && answer.red.some((r) => planned.later.includes(r.leg)))) {
+        // Now it is worth building the toolchain here: it mends what is red there, or does not build here either.
+        const mended = await this.gate(members, head, [...args, ...there, "--list"]);
+        if (mended.due === undefined) return mended;
+        if (stops()) throw new Error("it builds here, and not there");
+        const last = members.at(-1);
+        if (last && this.mended(last, mended.mended) !== answer.tree) {
+          this.say("the tools have mended what was red: asked again as it will land");
+          answer = { ...(await ask(mended)), built: true };
+          if (stops()) throw new Error("it builds here, and not there");
+        }
+      }
+      const green = (answer.there ?? []).filter((leg) => !answer.red.some((r) => r.leg === leg));
       if (Object.keys(answer.freed).length === 0 && green.length > 0) this.remember(green);
       return answer;
     } catch (e) {
@@ -559,6 +581,31 @@ export class Queue {
       if (e instanceof Unwanted) return { asked: [], red: [{ leg: STOPPED, failed: [], log: "" }], mended: [] };
       return this.gate(members, head, args, this.alone(e as Error));
     }
+  }
+
+  /**
+   * What is due with these members, once the tools have mended what they can in seconds. `later`: legs that only a built
+   * toolchain mends. That takes minutes of this machine, and most landings need none of it: their legs say so when they are red.
+   */
+  private async plan(members: Member[], head: string, args: string[]): Promise<Result & { later: string[] }> {
+    this.lay(members, head);
+    const { exitCode, stdout, stderr } = Bun.spawnSync(["bun", "scripts/gate/mends.ts"], { cwd: this.ground, env: ofGround() });
+    if (exitCode !== 0) throw new Error(`scripts/gate/mends.ts: ${stderr.toString().trim()}`);
+    const { now, built } = JSON.parse(stdout.toString()) as Mends;
+    const flags = args.filter((a) => a.startsWith("-"));
+    const named = args.filter((a) => !a.startsWith("-"));
+    const of = (legs: string[]) => (named.length > 0 ? legs.filter((leg) => named.includes(leg)) : legs);
+    const lost = named.filter((leg) => !now.includes(leg) && !built.includes(leg));
+    if (lost.length > 0) throw new Error(`scripts/gate/mends.ts knows no leg ${lost.join(", ")}`);
+    const none: Result = { asked: [], red: [], mended: [], due: [] };
+    const first = of(now).length > 0 ? await this.run(members, head, [...of(now), ...flags, "--list"]) : none;
+    if (first.due === undefined) return { ...first, later: [] };
+    const second =
+      of(built).length > 0 ? await this.run(members, head, [...of(built), ...flags.filter((f) => f !== "--fix"), "--list"]) : none;
+    if (second.due === undefined) return { ...second, later: [] };
+    const both = { asked: [...first.asked, ...second.asked], red: [], mended: first.mended, due: [...first.due, ...second.due] };
+    if (both.asked.length + both.due.length === 0) throw new Error("no leg was found to ask: that is no green");
+    return { ...both, later: built };
   }
 
   /** GitHub gave no answer: it is left alone for a while, and why is said. */
@@ -610,7 +657,12 @@ export class Queue {
     members.length > 0 ? members.map((m) => m.ticket.name).join("+") : this.branch.replaceAll("/", "-");
 
   /** Puts the last member's tree into the ground and asks `bin/check` there what is red. `why`: the first line of its log. */
-  private async gate(members: Member[], head: string, args: string[], why = ""): Promise<Result> {
+  private gate(members: Member[], head: string, args: string[], why = ""): Promise<Result> {
+    this.lay(members, head);
+    return this.run(members, head, args, why);
+  }
+
+  private lay(members: Member[], head: string): void {
     const index = this.path("index", "ground");
     const top = members.at(-1)?.commit ?? head;
     mkdirSync(this.ground, { recursive: true });
@@ -619,7 +671,11 @@ export class Queue {
     this.git.read(this.ground, index); // what the run before left there must not look unchanged to git
     this.git.write(this.ground, index, this.git.treeOf(top));
     for (const dir of this.git.leftOver(this.ground, index, "pocs")) rmSync(join(this.ground, dir), { recursive: true });
+  }
 
+  /** Asks `bin/check` in the ground, with what lies there. */
+  private async run(members: Member[], head: string, args: string[], why = ""): Promise<Result> {
+    const top = members.at(-1)?.commit ?? head;
     const run = crypto.randomUUID();
     const of = members.length > 0 ? members.map((m) => m.ticket.name) : [this.branch.replaceAll("/", "-")];
     writeJson(join(this.state, "run.json"), { id: run, of, since: clock(), at: this.links } satisfies Run);
@@ -672,7 +728,7 @@ export class Queue {
   private async withoutCulprits(
     head: string,
     members: Member[],
-    { red }: Result,
+    { red, built }: Result,
     added: string[],
   ): Promise<{ members: Member[]; result: Result } | undefined> {
     const far = farness(added, red);
@@ -681,7 +737,7 @@ export class Queue {
     // What does not build is found out here, a minute each.
     if (this.remote && !this.remote.paused() && legs.length === new Set(red.map((r) => r.leg)).size) {
       try {
-        return await this.sideBySide(this.remote, head, members, suspects, legs, red, added);
+        return await this.sideBySide(this.remote, head, members, suspects, legs, red, added, built);
       } catch (e) {
         if (e instanceof Unwanted) return { members: [], result: { asked: [], red: [], mended: [] } };
         this.alone(e as Error);
@@ -722,6 +778,8 @@ export class Queue {
     for (const suspect of suspects) {
       const rest = await this.without(suspect, members, head);
       if (rest === undefined) continue;
+      // One that does not build either says so sooner here than there.
+      if (this.remote && legs.length === 0 && !(await this.gate(rest, head, [...again, "--fix", "--list"])).due) continue;
       const now = await this.check(rest, head, [...again, "--fix"]);
       if (now.red.some((r) => r.leg === STOPPED)) continue;
       const its = added.filter((name) => name === STOPPED || isGreenIn(now, name));
@@ -741,6 +799,7 @@ export class Queue {
     legs: string[],
     red: Result["red"],
     added: string[],
+    built?: true,
   ): Promise<{ members: Member[]; result: Result } | undefined> {
     let open = added;
     const culprits: Member[] = [];
@@ -754,11 +813,12 @@ export class Queue {
         for (const [n, suspect] of suspects.slice(i, i + atOnce).entries()) {
           const rest = await this.without(suspect, members, head);
           if (rest === undefined) continue;
-          // Asked there also what is green here: it is held against what was red there.
-          const planned = await this.gate(rest, head, [...legs, "--fix", "--list", "--force"]);
+          // Asked there also what is green here: it is held against what was red there. As far as that was mended, so is this.
+          const how = [...legs, "--fix", "--force"];
+          const planned = built ? await this.gate(rest, head, [...how, "--list"]) : await this.plan(rest, head, how);
           if (planned.red.length > 0) continue; // it does not build
           const wanted = () => goesOn && this.isWanted(rest);
-          const now = this.elsewhere(remote, base, rest, head, planned, `queue-${n + 1}`, wanted);
+          const now = this.elsewhere(remote, base, rest, head, planned, `${this.published}-${n + 1}`, wanted);
           now.catch(() => {}); // it is heard below, when its turn comes
           runs.push({ suspect, now });
         }

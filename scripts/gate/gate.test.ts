@@ -9,6 +9,7 @@ import { pocs, readPoc } from "../lib/pocs.ts";
 import { below, CRATES } from "./crates.ts";
 import { matching, reads, shardOf, Tree } from "./inputs.ts";
 import { asked, LEGS, type Leg, lacking, parts, poc, select } from "./legs.ts";
+import { mends } from "./mends.ts";
 import { compilerKey, counts, type Job, pack, scope } from "./scope.ts";
 import { COMMON_INPUTS, COMPILER_INPUTS } from "./sources.ts";
 import { keep, reuse, withoutTests } from "./target.ts";
@@ -241,10 +242,9 @@ describe("what CI runs", () => {
 
   it("the judge's languages share a job for each part, and nothing else does with them", () => {
     const judge = (name: string) => leg({ name, shards: 2, seconds: 4 });
-    const jobs = names(
-      pack([...["corpus-ts", "corpus-cpp"].flatMap((name) => parts(judge(name))), leg({ name: "short", seconds: 1 })], 60),
-    );
-    expect(jobs).toEqual(["short", "corpus-ts.1of2 corpus-cpp.1of2", "corpus-ts.2of2 corpus-cpp.2of2"]);
+    const others = [leg({ name: "short", seconds: 1 }), leg({ name: "long", seconds: 200 })];
+    const jobs = names(pack([...["corpus-ts", "corpus-cpp"].flatMap((name) => parts(judge(name))), ...others], 60));
+    expect(jobs).toEqual(["long", "corpus-ts.1of2 corpus-cpp.1of2", "corpus-ts.2of2 corpus-cpp.2of2", "short"]);
     expect(new Set(LEGS.filter((l) => l.name.startsWith("corpus-")).map((l) => l.shards)).size).toBe(1);
   });
 
@@ -442,6 +442,13 @@ describe("a leg before a landing", () => {
     for (const l of LEGS)
       for (const g of Array.isArray(l.landing) ? l.landing : [])
         expect(`${l.name} ${g} ${matching([g], files).length > 0}`).toBe(`${l.name} ${g} true`);
+  });
+
+  it("is mended with a built toolchain or without, and none is left out of the two", () => {
+    const { now, built } = mends(LEGS);
+    expect([...now, ...built].sort()).toEqual(LEGS.map((l) => l.name).sort());
+    expect(built).toEqual(expect.arrayContaining(["slg-fmt", "todo-app-spec", "quotes", "site-printed"]));
+    expect(built.filter((name) => /^(docs|scripts-|rust-|corpus-)/.test(name))).toEqual([]);
   });
 
   it("the runtimes of the printers are tested by one of the two legs that share their crates", () => {

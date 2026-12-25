@@ -247,6 +247,29 @@ describe("a try", () => {
     expect(out).toContain("waiting: try/x, try/y have the machines\nwaiting: jobs of feat wait for a machine\n");
   }, 60_000);
 
+  it("gives way to a landing without machines, and not to a try whose jobs are held back", async () => {
+    others(run(1, "try/queue", { queued: true }), run(2, "try/x", { queued: true }));
+    const { done } = start("docs", "--name", "ana");
+    await until(() => asked().split("/runs?").length > 4);
+    expect(branches()).toEqual(["feat"]);
+    others(run(1, "try/queue", { takes: 5 }), run(2, "try/x", { queued: true }));
+    const { code, out } = await done;
+    expect([code, out.split("waiting: ").length]).toEqual([0, 2]);
+    expect(out).toContain("waiting: a landing goes first, and jobs of try/queue wait for a machine\n");
+  }, 60_000);
+
+  it("gives way to landings for a while and not for ever, and ends nobody's run", async () => {
+    for (const [landing, says] of [
+      [{ queued: true }, "a landing goes first, and jobs of try/queue-2 wait for a machine"],
+      [{ takes: 30 }, "a landing goes first: try/queue-2 has the machines"],
+    ] as const) {
+      others(run(1, "try/queue-2", landing));
+      const { code, out } = await start("docs", "--name", "ana").done;
+      expect([code, out]).toEqual([0, expect.stringContaining(`waiting: ${says}\nno longer waiting for landings, after `)]);
+    }
+    expect(asked()).not.toContain("/cancel");
+  }, 60_000);
+
   it("of a few legs starts beside a whole gate, and a second whole gate does not", async () => {
     others(run(1, "try/x", { starting: true }), run(2, "try/y", { takes: 3 }));
     expect((await start("docs", "rust-ir", "--name", "ana").done).out).not.toContain("waiting");

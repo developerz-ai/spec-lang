@@ -160,6 +160,9 @@ describe("a landing", () => {
     });
     const says = refusal(["new: x"], red);
     expect([says.includes("why new is red"), says.includes("why old is red")]).toEqual([true, false]);
+    // Of a job on GitHub, where bun names every file and every test: what passed would push out what is wrong.
+    writeFileSync(join(home, "new.log"), `error: 1 is not 2\n${"::group::a.test.ts:\n(pass) one\n::endgroup::\n".repeat(40)}`);
+    expect(refusal(["new: x"], red)).toEndWith("error: 1 is not 2");
   });
 
   it("whose gate stops without an answer is not called red", async () => {

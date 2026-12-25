@@ -20,7 +20,7 @@ reads. The files are PUBLIC from then on: they are scanned for anything private 
 the branch try/<name>, and the branch is deleted at the end. In a worktree of bin/take they are merged with what others have
 landed first, and the name is the worktree's. A red job is shown at once, with the end of its log.
 Tries share ${MACHINES} machines and stand in line for them, so name the legs you need: a whole gate takes ${WHOLE}. None starts while
-jobs of a pull request wait for one. Where GitHub's limit of questions an hour is used up, it says so and waits for the
+jobs of a pull request wait for one, or, for a quarter of an hour, while those of a landing do. Where GitHub's limit of questions an hour is used up, it says so and waits for the
 next hour's.
 
   --release      rehearses a release instead (.github/workflows/release.yml): built, packed and installed on every system,

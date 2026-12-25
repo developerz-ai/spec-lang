@@ -15,7 +15,8 @@ export const all = mkdtempSync(join(tmpdir(), "queue-"));
  * ends without an answer, as LEFT and RIGHT do together, which do not compile. Leg far reads near.txt too, and a landing asks
  * it for changes of far.txt only, or when nobody says what changes. A number in the queue's file `hold` keeps that run, counted from 1, and all after it
  * from going on. LITTER is a test that writes into the repository, a new file and one that is there. ODD is red on GitHub
- * alone. A program that says `RUNS ts` is run by that side, whatever its `refused` says.
+ * alone. A program that says `RUNS ts` is run by that side, whatever its `refused` says. Leg printed wants every `x.src` in
+ * capitals in `x.gen`; what mends that has to be built, and does so in the queue's file `built`.
  */
 const CHECK = `
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -23,9 +24,19 @@ import { parseArgs } from "node:util";
 const flags = Object.fromEntries(["landing", "fix", "quick", "front", "list", "force", "green"].map((f) => [f, { type: "boolean" }]));
 const files = Object.fromEntries(["changed", "known", "result"].map((f) => [f, { type: "string" }]));
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { ...flags, ...files } });
+const gen = (f) => f.replace(".src", ".gen");
 const list = (dir) => (existsSync(dir) ? readdirSync(dir) : []);
 const texts = list(".").filter((f) => f.endsWith(".txt"));
 const mended = [];
+const sources = list(".").filter((f) => f.endsWith(".src"));
+const stale = sources.filter((f) => !existsSync(gen(f)) || readFileSync(gen(f), "utf8") !== readFileSync(f, "utf8").toUpperCase());
+if (values.fix && !values.quick && (positionals.length === 0 || positionals.includes("printed"))) {
+  appendFileSync("../built", "x");
+  for (const f of stale.splice(0)) {
+    writeFileSync(gen(f), readFileSync(f, "utf8").toUpperCase());
+    mended.push(gen(f));
+  }
+}
 if (values.fix) {
   for (const f of texts) {
     const text = readFileSync(f, "utf8");
@@ -84,9 +95,10 @@ const legs = {
   early: () => ({ red: word("EARLY").length > 0, failed: [], says: word("EARLY").map((f) => f + ":1: a layout") }),
   toy: () => ({ failed: [...word("BAD").map((f) => "bad " + f), ...odd, ...together, ...ugly] }),
   corpus: () => ({ failed: [...wrong.map((p) => p + " on cpp"), ...overtaken()], says: ["longest runs: every program there is"] }),
+  printed: () => ({ failed: stale }),
   far: () => ({ red: word("FAR").some((f) => ["far.txt", "near.txt"].includes(f)), failed: [] }),
 };
-if (values.quick) for (const l of ["early", "corpus", "far"]) delete legs[l];
+if (values.quick) for (const l of ["early", "corpus", "printed", "far"]) delete legs[l];
 if (values.quick) legs.toy = () => ({ failed: ugly });
 if (values.landing && changed && !changed.includes("far.txt")) delete legs.far;
 if (values.list) {
@@ -221,6 +233,11 @@ export function toys(): void {
     writeFileSync(join(home, "bin/check.ts"), CHECK);
     writeFileSync(join(home, "bin/check"), '#!/bin/sh\ncd "$(dirname "$0")/.." && exec bun bin/check.ts "$@"\n');
     chmodSync(join(home, "bin/check"), 0o755);
+    mkdirSync(join(home, "scripts/gate"), { recursive: true });
+    writeFileSync(
+      join(home, "scripts/gate/mends.ts"),
+      'console.log(JSON.stringify({ now: ["early", "toy", "corpus", "far"], built: ["printed"] }));\n',
+    );
     writeFileSync(join(home, ".gitignore"), "tmp/\n.claude/worktrees/\n");
     writeFileSync(join(home, "base.txt"), "1\n2\n3\n4\n5\n");
     git("init", "-q", "-b", "main");
