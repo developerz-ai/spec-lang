@@ -46,7 +46,7 @@ fn lowered(dir: &Path) -> Option<(Checked, Lir)> {
 /// The reports of a program; `None` for one that never starts.
 fn reports(dir: &Path, jobs: usize) -> Option<Vec<Report>> {
     let (checked, lir) = lowered(dir)?;
-    let options = Options { jobs, ..Options::default() };
+    let options = Options { jobs, stops: true, ..Options::default() };
     prove(&checked.prog, &lir, &declarations(&checked.prog, &lir), options).ok()
 }
 
@@ -57,7 +57,7 @@ const LAW_STEPS: u32 = 1_000;
 fn law_reports(dir: &Path, jobs: usize) -> Option<Vec<LawReport>> {
     let (checked, lir) = lowered(dir)?;
     let claims = reports(dir, jobs)?;
-    let options = Options { jobs, steps: LAW_STEPS, ..Options::default() };
+    let options = Options { jobs, steps: LAW_STEPS, stops: true, ..Options::default() };
     Some(law::prove(&checked.prog, &lir, &law::laws(&checked.prog, &lir), &claims, options))
 }
 

@@ -427,11 +427,18 @@ impl<'l> Encoder<'l> {
             return lost(span, "a call of a task");
         }
         let callee = Callee::Rule(r);
-        let own = self.own;
+        let outer = self.own;
+        // One that is made for somebody (`Rule.on_behalf`) is made by whoever called what makes it.
+        let (span, own) = match (self.calls.last(), self.caller) {
+            (Some(Callee::Rule(by)), Some(caller)) if self.lir.rule(*by).on_behalf == Some(r) => {
+                (caller.span, caller.own)
+            }
+            _ => (span, outer),
+        };
         // The arguments are those that the rule in the text was called with, and were looked at there.
         self.own = own && d.first_of.is_none();
         let params = self.prologue(fl, callee, args, span);
-        self.own = own;
+        self.own = outer;
         let Some(params) = params? else { return Ok(Sv::Dead) };
         let by = By { span, own };
         self.own = own && d.first_of.is_some();
@@ -443,12 +450,14 @@ impl<'l> Encoder<'l> {
             self.before_rule(&mut entry, r, owes.filter(|_| says))?;
         }
         let mut unfolded = None;
+        // Nobody rules on it alone: the second part of a rule, or the call of one for somebody.
+        let is_a_part = d.first_of.is_some() || d.on_behalf.is_some();
         if d.replay.is_none() && self.unfolds(callee) {
             let (path, handled, calls, under) = (self.path.len(), self.handled, self.calls.len(), self.under.len());
             self.calls.push(callee);
             let mut inner = entry.place();
             let v = self.run(&mut inner, &d.info, &d.body, d.result_check.as_ref());
-            self.own = own && d.first_of.is_some();
+            self.own = own && is_a_part;
             self.calls.truncate(calls);
             self.path.truncate(path);
             self.under.truncate(under);
@@ -456,12 +465,18 @@ impl<'l> Encoder<'l> {
             unfolded = match v {
                 Ok(v) => Some((inner, v)),
                 Err(super::Gone::Lost { span: at, what }) => {
-                    // Listed here for a rule in two parts; for any other where the callee itself is looked at.
+                    // Listed here for what nobody looks at alone; for any other where the callee itself is looked at.
                     self.not_seen(at.or(Some(span)), what);
                     None
                 }
                 Err(fault) => return Err(fault),
             };
+        } else if is_a_part {
+            self.own = own;
+            self.not_seen(
+                Some(span),
+                format!("`{}`, behind so many calls", self.lir.rule(d.on_behalf.unwrap_or(r)).info.name),
+            );
         }
         self.caller = around;
         let v = match unfolded {
@@ -474,8 +489,13 @@ impl<'l> Encoder<'l> {
                 self.hidden += 1;
                 let (fine, failure) = (self.unknown(Bank::BOOL)?, self.unknown(self.sorts.failure)?);
                 self.leave_unless(&mut entry, fine, failure, self.facts.rules[r.index()].can_fail())?;
-                let written = self.written_by_rule(r);
+                let (written, mark) = (self.written_by_rule(r), self.log.len());
                 self.forget(&mut entry, &written)?;
+                for entry in &mut self.log[mark..] {
+                    if let Entry::Fact { owed, .. } = entry {
+                        *owed = Some(Owed { at: Some(d.info.span), end: End::Body });
+                    }
+                }
                 let value = self.unknown_of(&d.result)?;
                 if let Some(t) = &d.result_check {
                     self.gave(&entry, value, t, d.info.span)?;
@@ -486,7 +506,7 @@ impl<'l> Encoder<'l> {
         if says {
             self.promised(&mut entry, callee, &d.info, &d.post, &v)?;
         }
-        self.own = by.own;
+        self.own = outer;
         self.back_out(&mut entry, 0, fl.locals.clone());
         all_or_nothing(&mut entry, 0, &fl.world);
         fl.go_on(entry);

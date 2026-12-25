@@ -88,6 +88,13 @@ impl Ledger {
     /// The file, in the directory that is the project.
     pub const FILE: &str = "spec-lang.ledger";
 
+    /// Whether a later version wrote it, in a format that this one does not know: nothing of it can be told, and it is not
+    /// this version's to write over.
+    pub fn is_later(text: &str) -> bool {
+        let first = text.lines().next().and_then(|line| object(line).ok());
+        first.is_some_and(|of| number::<i128>(&of, "ledger").is_ok_and(|n| n > FORMAT))
+    }
+
     /// Read the file's text. The error says what is wrong with it, and in which line.
     pub fn read(text: &str) -> Result<Ledger, String> {
         let mut lines = (1..).zip(text.lines());
@@ -107,6 +114,12 @@ impl Ledger {
 fn object(line: &str) -> Result<Object, String> {
     let json = Json::parse(line).map_err(|e| e.to_string())?;
     json.as_obj().cloned().ok_or_else(|| "not an object".to_string())
+}
+
+/// A key that nobody knows was not written by `prove`: what it says would stand there as if somebody had looked.
+fn only(of: &Object, known: &[&str]) -> Result<(), String> {
+    let other = of.iter().map(|(key, _)| key).find(|key| !known.contains(key));
+    other.map_or(Ok(()), |key| Err(format!("nobody knows `{key}`")))
 }
 
 fn text(of: &Object, key: &str) -> Result<String, String> {
@@ -142,6 +155,7 @@ impl With {
                 ));
             }
         }
+        only(&of, &["ledger", "by", "kernel", "encode", "steps", "runs", "seed"])?;
         Ok(With {
             kernel: number(&of, "kernel")?,
             encode: number(&of, "encode")?,
@@ -173,6 +187,13 @@ impl Row {
             "stated" => Level::Stated,
             other => return Err(format!("`{other}` is no level")),
         };
+        let counted: &[&str] = match level {
+            Level::Proven { .. } => &["count"],
+            Level::Bounded { .. } => &["steps", "values"],
+            Level::Sampled { .. } => &["runs"],
+            Level::Stated => &[],
+        };
+        only(&of, &[&["claim", "kind", "static", "hash", "trusts", "beside"], counted].concat())?;
         let trusts = texts(of.get("trusts"), "trusts")?;
         let beside = match of.get("beside") {
             None => BTreeMap::new(),

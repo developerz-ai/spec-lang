@@ -4,8 +4,8 @@ use crate::args::Args;
 use crate::render::{self, count, emit};
 use spec_lang_syntax::{SourceMap, Span};
 use spec_lang_verbs::prove::{
-    self, Beside, Branches, Counter, Kept, LawReport, Level, Open, Options, Proved, Report, Ruling, Side, Standing,
-    Where,
+    self, Beside, Branches, Counter, Kept, LawReport, Level, NotSeen, Open, Options, Proved, Report, Ruling, Side,
+    Standing, Where,
 };
 use spec_lang_verbs::{Overlay, Project};
 
@@ -18,6 +18,7 @@ pub fn run(args: &Args<'_>) -> Result<u8, String> {
         runs: config.runs,
         seed: config.seed,
         jobs: config.jobs,
+        stops: args.has("--self-check"),
     };
     let (project, named) = args.project_and_names()?;
     if check && !named.is_empty() {
@@ -37,7 +38,7 @@ pub fn run(args: &Args<'_>) -> Result<u8, String> {
         let done = if check {
             prove::compare(&project, ledger).map(|()| None)
         } else {
-            prove::keep(&project, ledger).map(Some)
+            prove::keep(&project, &proved, ledger).map(Some)
         };
         match done {
             Ok(k) => kept = k,
@@ -50,7 +51,7 @@ pub fn run(args: &Args<'_>) -> Result<u8, String> {
     } else {
         emit(&told(&proved, sources, args.has("--all")));
         render::complain(&render::diags(&proved.errors, sources));
-        emit(&ending(&proved, kept));
+        emit(&ending(&proved, kept.as_ref()));
     }
     Ok(u8::from(!proved.errors.is_empty()))
 }
@@ -58,7 +59,7 @@ pub fn run(args: &Args<'_>) -> Result<u8, String> {
 /// Each declaration that claims something, what is not proven of it, and with `all` what is.
 fn told(proved: &Proved, sources: &SourceMap, all: bool) -> String {
     let mut out = String::new();
-    for r in proved.reports.iter().filter(|r| !r.claims.is_empty() || !r.not_seen.is_empty()) {
+    for r in proved.reports.iter().filter(|r| !r.claims.is_empty() || r.open().next().is_some()) {
         let counts = ["proven", "refuted", "unknown"].map(|l| (r.count(l), l));
         let counts: Vec<String> = counts.iter().filter(|(n, _)| *n > 0).map(|(n, l)| format!("{n} {l}")).collect();
         let counts = if counts.is_empty() { "nothing claimed".to_string() } else { counts.join(", ") };
@@ -66,7 +67,7 @@ fn told(proved: &Proved, sources: &SourceMap, all: bool) -> String {
         // What a proof rests on in the declaration itself is listed there anyway.
         let own = |claim: &str| claim.strip_prefix(&r.name).is_some_and(|rest| rest.starts_with(['#', '?']));
         let is_told = |c: &&Ruling| {
-            all || !matches!(c.level, Level::Proven { .. }) || c.rests.iter().any(|rest| !own(&rest.claim))
+            all || c.denied || !matches!(c.level, Level::Proven { .. }) || c.rests.iter().any(|rest| !own(&rest.claim))
         };
         for c in r.claims.iter().filter(is_told) {
             out += &claim(r, c, sources);
@@ -74,10 +75,12 @@ fn told(proved: &Proved, sources: &SourceMap, all: bool) -> String {
         if all {
             out += &missed(&r.audit.branches, sources);
         }
-        for n in &r.not_seen {
-            let at = n.span.map(|s| format!("  {}", sources.location(s))).unwrap_or_default();
-            out += &format!("  not looked into: {}{at}\n", n.what);
+        for n in r.open() {
+            out += &format!("  not looked into: {}\n", piece(n, sources));
         }
+    }
+    for (_, n) in &proved.not_seen {
+        out += &format!("not looked into: {}\n", piece(n, sources));
     }
     let is_told = |l: &&LawReport| all || !matches!(l.standing, Standing::Proven { .. }) || !l.beside.is_empty();
     let laws = proved.laws.iter().filter(is_told);
@@ -88,6 +91,11 @@ fn told(proved: &Proved, sources: &SourceMap, all: bool) -> String {
         }
     }
     out
+}
+
+fn piece(n: &NotSeen, sources: &SourceMap) -> String {
+    let at = n.span.map(|s| format!("  {}", sources.location(s))).unwrap_or_default();
+    format!("{}{at}", n.what)
 }
 
 fn law(l: &LawReport, sources: &SourceMap) -> String {
@@ -144,6 +152,9 @@ fn open(why: &str, all: &[Open]) -> String {
 fn claim(r: &Report, c: &Ruling, sources: &SourceMap) -> String {
     let name = c.key.strip_prefix(&format!("{}#", r.name)).unwrap_or(&c.key);
     let mut head = format!("  {:<8} {:<7} {name}  {}\n", c.level.as_str(), c.kind.as_str(), sources.location(c.span));
+    if c.denied {
+        head += "           the row is there; who may not write it is refused (Missing)\n";
+    }
     if let Some(over) = &c.over {
         head += &format!("           {over}\n");
     }
@@ -196,9 +207,9 @@ fn trusts() -> String {
     prove::trusted(false).iter().map(shown).collect::<Vec<_>>().join(", ")
 }
 
-fn ending(proved: &Proved, kept: Option<Kept>) -> String {
+fn ending(proved: &Proved, kept: Option<&Kept>) -> String {
     let claims: usize = proved.reports.iter().map(|r| r.claims.len()).sum();
-    let not_seen: usize = proved.reports.iter().map(|r| r.not_seen.len()).sum();
+    let not_seen = proved.reports.iter().map(|r| r.open().count()).sum::<usize>() + proved.not_seen.len();
     let [proven, refuted, unknown] = ["proven", "refuted", "unknown"].map(|l| proved.count(l));
     let [law, broken, bounded, open] = ["proven", "refuted", "bounded", "unknown"]
         .map(|l| proved.laws.iter().filter(|r| r.standing.as_str() == l).count());
@@ -227,7 +238,15 @@ fn ending(proved: &Proved, kept: Option<Kept>) -> String {
                 items\n";
     }
     match kept {
-        Some(Kept::Written) => out += "ledger: spec-lang.ledger written\n",
+        Some(Kept::Written { lost, unread }) => {
+            for l in lost {
+                out += &format!("no longer proven: {}: {}\n", l.claim, l.why);
+            }
+            if let Some(why) = unread {
+                out += &format!("what the ledger said before is not known, for {why}\n");
+            }
+            out += "ledger: spec-lang.ledger written\n";
+        }
         Some(Kept::Unchanged) => out += "ledger: spec-lang.ledger unchanged\n",
         None => {}
     }

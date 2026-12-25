@@ -372,6 +372,11 @@ pub fn program_exprs<'a>(lir: &'a Lir, f: &mut dyn FnMut(&'a Expr)) {
         param_exprs(&p.state, f);
         p.arms.iter().flatten().for_each(|a| exprs(&a.body, f));
     }
+    check_exprs(lir, f);
+}
+
+/// Those of its tests, laws and rows of examples.
+pub fn check_exprs<'a>(lir: &'a Lir, f: &mut dyn FnMut(&'a Expr)) {
     for t in &lir.tests {
         param_exprs(&t.params, f);
         given_exprs(&t.given, f);

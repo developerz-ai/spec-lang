@@ -78,6 +78,9 @@ pub enum End {
     Stop { code: &'static str, span: Span, says: String },
     /// The operation fails with this error, which a caller may handle.
     Fail(&'static str),
+    /// Of a whole declaration that is not followed where it is called: something in it stops the run, or each place that it
+    /// writes has a value of its type when it is done.
+    Body,
 }
 
 /// A claim that somebody else answers for: which one, by where it is owed and how a run that breaks it ends.

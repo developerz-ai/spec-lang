@@ -23,7 +23,7 @@ fn ruled(text: &str, options: Options) -> Vec<Report> {
     let checked = Checked::typed(loaded.unwrap_or_else(|f| panic!("{text}\n{}", f.render()))).unwrap();
     let lir = spec_lang_lir::lower(&checked).unwrap();
     let decls = declarations(&checked.prog, &lir);
-    let done = prove(&checked.prog, &lir, &decls, options).unwrap();
+    let done = prove(&checked.prog, &lir, &decls, Options { stops: true, ..options }).unwrap();
     for r in &done {
         assert_eq!(r.audit.wrong, Vec::<String>::new(), "{text}");
         assert_eq!(r.unsound, vec![], "{text}");
@@ -580,22 +580,30 @@ fn the_least_number() {
 }
 
 /// A proof is of the runs that get past what it leans on: it names each promise that nobody has shown, also by way of
-/// another proof, and none that is proven.
+/// another proof, and none that is proven. Of one that a call breaks it is what never happens there: that is no proof.
 #[test]
 fn a_proof_names_the_promises_it_rests_on() {
-    let rests = |text: &str, name: &str| -> Vec<(String, &str, &str)> {
-        let claims = ruled(text, Options::default()).into_iter().flat_map(|r| r.claims);
-        let c =
-            claims.into_iter().find(|c| c.key == format!("m.{name}")).unwrap_or_else(|| panic!("no {name}: {text}"));
+    let of = |text: &str, name: &str| {
+        let mut claims = ruled(text, Options::default()).into_iter().flat_map(|r| r.claims);
+        claims.find(|c| c.key == format!("m.{name}")).unwrap_or_else(|| panic!("no {name}: {text}"))
+    };
+    let rests = |text: &str, name: &str| -> Vec<(String, &str, String)> {
+        let c = of(text, name);
         assert!(matches!(c.level, Level::Proven { .. }), "{c:?}: {text}");
         c.rests.into_iter().map(|r| (r.claim, r.level, r.why)).collect()
     };
+    let broken = |text: &str, name: &str, by: &str| {
+        let c = of(text, name);
+        let says = format!("leans on `m.{by}`, which a call breaks: ");
+        assert!(matches!(&c.level, Level::Unknown { why, counter: None } if why.starts_with(&says)), "{c:?}: {text}");
+        assert!(c.rests.iter().any(|r| r.claim == format!("m.{by}") && r.call.is_some()), "{c:?}: {text}");
+    };
     let on =
         |callee: &str| format!("{callee}\n@post(result > x)\npub fn f(x: Int) -> Int = if x > 5 then g(x) else x + 1;");
-    let g = |level, why| vec![("m.g#post".to_string(), level, why)];
+    let g = |level, why: &str| vec![("m.g#post".to_string(), level, why.to_string())];
     let foreign = on("@post(result > x)\nfn g(x: Int) -> Int = foreign c \"g\";");
     assert_eq!(rests(&foreign, "f#post"), g("assumed", "a foreign body"));
-    let hole = vec![("m.g?later".to_string(), "stated", "a hole")];
+    let hole = vec![("m.g?later".to_string(), "stated", "a hole".to_string())];
     assert_eq!(rests(&on("@post(result > x)\nfn g(x: Int) -> Int = ?later;"), "f#post"), hole);
     // Also where the program has states that this has nothing to do with.
     let states = "state a: 0..=9 = 0;\nstate b: 0..=9 = 0;\n@post(result > x)\nfn g(x: Int) -> Int = ?later;";
@@ -608,10 +616,13 @@ fn a_proof_names_the_promises_it_rests_on() {
     let open = "@post(result > x)\nfn g(x: Int) -> Int = { var y = x; for i in 1..=3 { y = y + 1; } return y; }";
     assert_eq!(rests(&on(open), "f#post"), g("sampled", "not proven"));
     let far = open.replace("fn g", "fn h") + "\n@post(result > x)\nfn g(x: Int) -> Int = h(x);";
-    assert_eq!(rests(&on(&far), "f#post"), vec![("m.h#post".to_string(), "sampled", "not proven")]);
+    assert_eq!(rests(&on(&far), "f#post"), vec![("m.h#post".to_string(), "sampled", "not proven".to_string())]);
     // It is wrong for one number, which no draw gives.
     let wrong = "@post(result > x)\nfn g(x: Int) -> Int = if x * 7 + 1000 == 5719691354 then x else x + 1;";
-    assert_eq!(rests(&on(wrong), "f#post"), g("stated", "a call breaks it"));
+    broken(&on(wrong), "f#post", "g#post");
+    let chain = wrong.replace("fn g", "fn h") + "\n@post(result > x)\nfn g(x: Int) -> Int = h(x);";
+    broken(&chain, "g#post", "h#post");
+    broken(&on(&chain), "f#post", "h#post");
     assert_eq!(rests(&on("@post(result > x)\nfn g(x: Int) -> Int = x + 1;"), "f#post"), vec![]);
     // It leans on the promise, and not on the body: that calls a promise of its own, which is no part of this.
     let beside = "@post(result > 0)\nfn h(x: Int) -> Int = if x * 7 + 1000 == 5719691354 then 0 else 1;\n\
@@ -619,7 +630,7 @@ fn a_proof_names_the_promises_it_rests_on() {
     assert_eq!(rests(&on(beside), "f#post"), vec![]);
     // Of its own, one that a run gets past first. A key that is not there is an answer of the call, and no promise.
     let own = "pub fn f(x: Int) -> 0..=9 = { let y: 0..=9 = if x * 7 + 1000 == 5719691354 then 10 else 9; return y; }";
-    assert_eq!(rests(own, "f#result"), vec![("m.f#y".to_string(), "stated", "a call breaks it")]);
+    broken(own, "f#result", "f#y");
     let key = "@post(result == m[1])\npub fn f(m: Map[1..=2, Int]) -> Int = m[1];";
     assert_eq!(rests(key, "f#post"), vec![]);
     // Whoever calls it answers for `@pre`, and a call of itself within the proof is a part of it.

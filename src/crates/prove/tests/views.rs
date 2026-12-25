@@ -28,8 +28,8 @@ fn ruled(text: &str, knows: bool) -> (Vec<Report>, Vec<LawReport>) {
     }
     let prog = &checked.prog;
     with_stack(|| {
-        let reports = prove(prog, &lir, &declarations(prog, &lir), Options::default()).unwrap();
-        let laws = law::prove(prog, &lir, &law::laws(prog, &lir), &reports, Options::default());
+        let reports = prove(prog, &lir, &declarations(prog, &lir), alarmed()).unwrap();
+        let laws = law::prove(prog, &lir, &law::laws(prog, &lir), &reports, alarmed());
         (reports, laws)
     })
 }
@@ -37,6 +37,11 @@ fn ruled(text: &str, knows: bool) -> (Vec<Report>, Vec<LawReport>) {
 fn level<'a>(of: &'a [Report], key: &str) -> &'a Level {
     let mut all = of.iter().flat_map(|r| &r.claims).filter(|c| c.key == key);
     &all.next().unwrap_or_else(|| panic!("no claim {key}")).level
+}
+
+/// With the alarm that only the toolchain's own tests ask for.
+fn alarmed() -> Options {
+    Options { stops: true, ..Options::default() }
 }
 
 const COUNT: &str = "@post(result >= 1)\nfn count() -> Int = notes.size;\n";
@@ -194,9 +199,9 @@ fn a_call_for_a_law_that_a_proven_promise_stops_is_a_defect() {
         let prog = &checked.prog;
         let count = declarations(prog, &lir).into_iter().filter(|d| d.info(&lir).name == "count").collect::<Vec<_>>();
         with_stack(|| {
-            let reports = prove(prog, &lir, &count, Options::default()).unwrap();
+            let reports = prove(prog, &lir, &count, alarmed()).unwrap();
             assert_eq!(matches!(level(&reports, key), Level::Proven { .. }), !knows);
-            law::prove(prog, &lir, &law::laws(prog, &lir), &reports, Options::default())
+            law::prove(prog, &lir, &law::laws(prog, &lir), &reports, alarmed())
         })
     };
     for l in broke(false) {
@@ -308,7 +313,7 @@ fn a_lambda_that_is_handed_on_is_no_defect() {
         let checked = Checked::typed(loaded.unwrap_or_else(|f| panic!("{}", f.render()))).unwrap();
         let lir = spec_lang_lir::lower(&checked).unwrap();
         let prog = &checked.prog;
-        with_stack(|| prove(prog, &lir, &declarations(prog, &lir), Options::default()).unwrap())
+        with_stack(|| prove(prog, &lir, &declarations(prog, &lir), alarmed()).unwrap())
     };
     let reports = of("r(77777) + k");
     let y = level(&reports, "m.r#y");

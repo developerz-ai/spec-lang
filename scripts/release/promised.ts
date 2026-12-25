@@ -40,6 +40,8 @@ const NOT_SHOWN: Record<string, string> = {
     ["not", "wrong"].map((key) => [key, "of a language that does not build, or is a mistake of its printer: verbs/src/bench.rs"]),
   ),
   ...Object.fromEntries(["neverReached", "over", "private"].map((key) => [key, "not promised, and in few answers: verbs/tests"])),
+  ...Object.fromEntries(["lost", "unread"].map((key) => [key, "of a ledger that another text or version wrote: verbs/tests/prove.rs"])),
+  refused: "of a write that an `@access` may refuse: verbs/tests/prove.rs",
   number: "where a run of --watch begins: cli/tests/watch.rs",
   steps: "of a diagnostic in a session of `mcp`: verbs/tests/again.rs",
   whole: "of a diagnostic in a session of `mcp`: verbs/tests/again.rs",

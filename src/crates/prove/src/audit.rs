@@ -51,6 +51,8 @@ pub struct Audit {
     pub stopped: Vec<Stopped>,
     /// A piece of it is not followed step by step, as a call of a function that somebody hands on.
     pub hides: bool,
+    /// Where an `@access` may refuse a write: the kernel accepted no proof that it never does.
+    pub refuses: Vec<Span>,
     pub branches: Branches,
 }
 
@@ -355,6 +357,8 @@ impl<'a, 'l> Auditor<'a, 'l> {
         audit.untried = u32::try_from(facts.filter(|(n, _)| !tried.contains(n)).count()).unwrap_or(u32::MAX);
         audit.hides = self.enc.hidden > 0;
         audit.branches = Branches::of(&self.enc.ways, &self.ways);
+        let refused = self.enc.ways.iter().zip(&self.ways).filter(|(way, went)| way.own && way.refuses && !went.never);
+        audit.refuses = refused.filter_map(|(way, _)| way.runs).collect();
         (audit, seen)
     }
 
@@ -524,10 +528,10 @@ impl<'a, 'l> Auditor<'a, 'l> {
         if look.stopped.as_ref().is_some_and(|d| self.enc.elsewhere.iter().any(|end| ends_so(end, d))) {
             return true;
         }
-        self.enc.log.iter().enumerate().any(|(n, e)| match (e, &look.stopped) {
+        self.enc.log.iter().enumerate().skip(self.enc.of_inputs).any(|(n, e)| match (e, &look.stopped) {
             (Entry::Fact { owed: Some(o), .. }, Some(d)) => ends_so(&o.end, d) && look.facts.get(&n) != Some(&true),
             // A failure of what is called is no entry.
-            (Entry::Fact { owed: Some(_), .. }, None) => true,
+            (Entry::Fact { owed: Some(o), .. }, None) => o.end != End::Body,
             _ => false,
         })
     }

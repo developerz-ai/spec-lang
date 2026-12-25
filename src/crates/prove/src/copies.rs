@@ -110,18 +110,20 @@ fn add(own: &mut Report, copy: Report, over: &str) {
             own.not_seen.push(n);
         }
     }
+    own.unasked.extend(copy.unasked);
     own.unsound.extend(copy.unsound.into_iter().map(|mut u| {
         u.by = format!("{} {over}", u.by);
         u
     }));
     own.refused.extend(copy.refused.into_iter().map(|r| format!("{r}, {over}")));
     own.took += copy.took;
-    let Audit { runs, undecided, entered, untried, wrong, one_of: _, stopped, hides, branches } = copy.audit;
+    let Audit { runs, undecided, entered, untried, wrong, one_of: _, stopped, hides, branches, refuses } = copy.audit;
     let all = &mut own.audit;
     (all.runs, all.undecided) = (all.runs + runs, all.undecided + undecided);
     (all.entered, all.untried) = (all.entered + entered, all.untried + untried);
     all.wrong.extend(wrong);
     all.stopped.extend(stopped);
     all.hides |= hides;
+    all.refuses.extend(refuses);
     all.branches.add(&branches);
 }

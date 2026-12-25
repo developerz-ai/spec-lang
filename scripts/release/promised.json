@@ -774,6 +774,7 @@
       "--json": "nothing",
       "--runs": "a value",
       "--seed": "a value",
+      "--self-check": "nothing",
       "-h": "nothing"
     },
     "repl": {
@@ -1427,6 +1428,10 @@
       "laws[].trusts[]": "text",
       "laws[].why?": "text",
       "ledger": "null",
+      "notSeen": "list",
+      "notSeen[]": "object",
+      "notSeen[].at": "text",
+      "notSeen[].what": "text",
       "trusts": "list",
       "trusts[]": "text"
     },

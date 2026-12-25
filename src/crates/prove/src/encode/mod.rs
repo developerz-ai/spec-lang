@@ -195,6 +195,8 @@ pub struct Way {
     pub fails: bool,
     /// It is in the text of the declaration that is looked at, and not in what that calls.
     pub own: bool,
+    /// It is a refusal that no text says: of an `@access`, to a write.
+    pub refuses: bool,
 }
 
 /// From when on a fact holds.
@@ -209,7 +211,7 @@ pub enum Since {
 }
 
 /// A piece that was not looked into, with the claims in it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotSeen {
     pub span: Option<Span>,
     pub what: String,
@@ -258,6 +260,8 @@ pub struct Encoder<'l> {
     unfolded: u32,
     /// How many entries of the log are what is known of the states at the start.
     of_states: usize,
+    /// And of all inputs.
+    pub(crate) of_inputs: usize,
     /// Whether what is claimed here is claimed by the declaration that is looked at.
     own: bool,
     /// How many handlers of failures stand around here.
@@ -337,6 +341,7 @@ impl<'l> Encoder<'l> {
             asking: Vec::new(),
             unfolded: 0,
             of_states: 0,
+            of_inputs: 0,
             own: true,
             handled: 0,
             asked: None,
@@ -362,7 +367,7 @@ impl<'l> Encoder<'l> {
     /// The claims of a function, for any arguments of its types in any world of its types.
     pub fn function(&mut self, f: FnId) -> R<(Inputs, Outcome)> {
         let d = self.lir.func(f);
-        let (mut fl, inputs) = self.start(&d.params, d.copy_of.as_ref())?;
+        let (mut fl, inputs) = self.start(Some(d.info.span), &d.params, d.copy_of.as_ref())?;
         fl.locals = locals(&d.params, &inputs.args);
         self.calls.push(Callee::Fn(f));
         let value = self.body_of_fn(&mut fl, f)?;
@@ -373,7 +378,7 @@ impl<'l> Encoder<'l> {
     /// The same of a rule.
     pub fn rule(&mut self, r: RuleId) -> R<(Inputs, Outcome)> {
         let d = self.lir.rule(r);
-        let (mut fl, inputs) = self.start(&d.params, None)?;
+        let (mut fl, inputs) = self.start(Some(d.info.span), &d.params, None)?;
         fl.locals = locals(&d.params, &inputs.args);
         self.calls.push(Callee::Rule(r));
         let value = self.body_of_rule(&mut fl, r)?;
@@ -381,7 +386,8 @@ impl<'l> Encoder<'l> {
         Ok((inputs, self.outcome(fl, value)?))
     }
 
-    fn start(&mut self, params: &'l [Param], copy: Option<&'l CopyOf>) -> R<(Flow<'l>, Inputs)> {
+    /// `of`: the declaration that begins, which those who call it owe values of its types.
+    fn start(&mut self, of: Option<Span>, params: &'l [Param], copy: Option<&'l CopyOf>) -> R<(Flow<'l>, Inputs)> {
         let lir = self.lir;
         let mut inputs = Inputs::default();
         for s in &lir.states {
@@ -392,9 +398,15 @@ impl<'l> Encoder<'l> {
         self.of_states = self.log.len();
         for p in params {
             let v = self.input(&p.ty)?;
-            self.typed(v, &p.check)?;
+            let term = self.conform(v, &p.check)?;
+            if term != Terms::TRUE {
+                let says = format!("argument `{}`: ", p.name);
+                let owed = of.map(|span| Owed { at: None, end: End::Stop { code: "E-CLAIM", span, says } });
+                self.log.push(Entry::Fact { term, since: Since::Always, each: Vec::new(), owed });
+            }
             inputs.args.push(v);
         }
+        self.of_inputs = self.log.len();
         for ((state, _), &seen) in copy.iter().flat_map(|c| &c.views).zip(&inputs.args) {
             self.some_rows_of(seen, inputs.world[state.index()], &lir.state(*state).check)?;
         }
@@ -471,6 +483,7 @@ impl<'l> Encoder<'l> {
         let (mut facts, before) = (facts.into_iter(), self.log.len());
         self.log.retain(|_| facts.next().is_none_or(|vars| vars.is_empty() || !vars.is_disjoint(&spoken)));
         let gone = before - self.log.len();
+        self.of_inputs -= gone;
         self.holes.iter_mut().for_each(|(at, _)| *at -= gone);
         self.ways.iter_mut().for_each(|w| w.at -= gone);
         self.of_states = 0;
@@ -697,7 +710,7 @@ impl<'l> Encoder<'l> {
     /// The one that is on the path now.
     fn way(&mut self, fails: bool) {
         let (at, when) = (self.log.len(), self.path.clone());
-        self.ways.push(Way { at, when, runs: None, from: self.now, fails, own: self.own });
+        self.ways.push(Way { at, when, runs: None, from: self.now, fails, own: self.own, refuses: false });
     }
 
     /// The flow inside a branch that is taken when `when` holds.

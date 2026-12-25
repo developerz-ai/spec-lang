@@ -63,6 +63,27 @@ fn what_is_no_ledger_is_refused_with_its_line() {
     refused(&format!("{TEXT}<<<<<<< ours\n"), "line 6");
 }
 
+/// What nobody knows was not written by `prove`, and would stand there as if somebody had looked.
+#[test]
+fn a_key_that_nobody_knows_is_refused_with_its_line() {
+    let refused = |from: &str, to: &str, why: &str| {
+        assert!(TEXT.contains(from), "{from}");
+        assert_eq!(Ledger::read(&TEXT.replacen(from, to, 1)), Err(why.to_string()));
+    };
+    refused("\"seed\":", "\"checked\":true,\"seed\":", "line 1: nobody knows `checked`");
+    refused("\"count\":3", "\"count\":3,\"by\":\"hand\"", "line 2: nobody knows `by`");
+    refused("\"runs\":55", "\"runs\":55,\"runz\":60", "line 3: nobody knows `runz`");
+    // Known, and nothing that this level has.
+    refused("\"static\":\"stated\"", "\"static\":\"stated\",\"count\":3", "line 4: nobody knows `count`");
+}
+
+#[test]
+fn only_a_later_format_is_later() {
+    let of = |n: i32| format!("{{\"ledger\":{n},\"more\":true}}\n");
+    assert!(Ledger::is_later(&of(4)));
+    assert!(![of(3), of(1), TEXT.into(), String::new(), "<<<<<<< ours\n".into()].iter().any(|t| Ledger::is_later(t)));
+}
+
 /// Whoever cannot read a file learns who wrote it and what to do.
 #[test]
 fn a_file_of_another_format_says_who_wrote_it() {

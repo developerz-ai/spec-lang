@@ -21,6 +21,9 @@ impl<'l> Encoder<'l> {
         self.room(e.span)?;
         for way in self.entered.drain(..) {
             self.ways[way].runs = Some(e.span);
+            let made_for = self.lir.vias.get(usize::from(e.via.0)).and_then(|all| all.last());
+            self.ways[way].refuses =
+                matches!(e.kind, ExprKind::Fail { .. }) && made_for.is_some_and(|name| name == "access");
         }
         let around = self.now.replace(e.span);
         let (path, under, calls) = (self.path.len(), self.under.len(), self.calls.len());

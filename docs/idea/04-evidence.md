@@ -172,7 +172,7 @@ policy release
 
 `prove` writes the achieved evidence of every claim to a committed, content-hashed ledger, `spec-lang.ledger`; `test` prints what it ran and writes no evidence. The lock file, `spec-lang.lock`, holds pins and no evidence of claims. Three consequences:
 
-- **A drop is a diff.** Evidence for an unchanged claim cannot fall without a visible ledger change, which is what a human approves ([08-approval-and-anti-cheating](08-approval-and-anti-cheating.md)).
+- **A drop is a diff.** Evidence for an unchanged claim cannot fall without a visible ledger change, which is what a human approves ([08-approval-and-anti-cheating](08-approval-and-anti-cheating.md)). `prove` names each claim that the ledger loses, and why.
 - **Invalidation is exact.** A new prover, backend, model or eval set invalidates the entries whose trust set names it, and no others.
 - **Policy reads the leaves.** The ledger stores the derivation's leaves, not only the summary triple.
 

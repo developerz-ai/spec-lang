@@ -8,7 +8,7 @@ use spec_lang_lir::CheckKind;
 use spec_lang_lir::eval::{Config, Status, run_all};
 use spec_lang_lir::facts::Facts;
 use spec_lang_prove::law::{Searched, Standing, laws, prove, search};
-use spec_lang_prove::run::Options;
+use spec_lang_prove::run::{self, Options, declarations};
 use spec_lang_world::Rng;
 use spec_lang_world::stack::with_stack;
 use std::collections::BTreeMap;
@@ -145,14 +145,15 @@ fn levels(n: u64) -> Vec<&'static str> {
     let config = Config { seed: n + 1, steps: STEPS, jobs: 1, ..Config::default() };
     let tested = run_all(&lir, config).into_iter().filter(|o| o.kind == CheckKind::Law);
     let tested: BTreeMap<String, _> = tested.map(|o| (o.name.clone(), o)).collect();
-    let options = Options { steps: 400, ..Options::default() };
+    let options = Options { steps: 400, stops: true, ..Options::default() };
     let facts = Facts::of(&lir);
     let mut out = Vec::new();
-    for r in prove(&checked.prog, &lir, &laws(&checked.prog, &lir), &[], options) {
+    let claims = run::prove(&checked.prog, &lir, &declarations(&checked.prog, &lir), options).unwrap();
+    for r in prove(&checked.prog, &lir, &laws(&checked.prog, &lir), &claims, options) {
         let what = format!("{n}: law {}: {:?}\n{text}", r.name, r.standing);
         assert_eq!(r.wrong, Vec::<String>::new(), "{what}");
         assert_eq!(r.refused, Vec::<String>::new(), "{what}");
-        assert!(!r.unsound, "{what}");
+        assert!(!r.unsound && r.broke.is_empty(), "{:?}: {what}", r.broke);
         let holds = match &r.standing {
             Standing::Proven { .. } => true,
             Standing::Bounded { bound, .. } => bound.closed || bound.steps >= STEPS,

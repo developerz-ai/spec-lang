@@ -10,6 +10,7 @@ use crate::draw::{self, Decl};
 use crate::encode::{Encoder, Entry, Gone, NotSeen};
 use crate::rests::{self, Rest};
 use crate::solve::{Asked, Case, Found, Stop, Why, solve};
+use crate::unasked::{self, Unasked};
 use crate::{copies, stops};
 use spec_lang_diag::Diag;
 use spec_lang_ir::{DeclRef, Mentions, Program, mentions};
@@ -34,6 +35,10 @@ pub struct Options {
     pub seed: u64,
     /// Threads. No answer depends on it.
     pub jobs: usize,
+    /// Whether a run that a promise of another declaration stops is held against the ruling on it (`stops.rs`). For the
+    /// toolchain's own tests: it goes by the place in the text, which may stand for more than one claim, so what it says
+    /// may be no defect.
+    pub stops: bool,
 }
 
 /// How many looks a declaration has for each step of [`Options::steps`]: once for the search, once for the audit. A look
@@ -51,7 +56,7 @@ impl Options {
 
 impl Default for Options {
     fn default() -> Options {
-        Options { steps: 4_000, runs: 100, seed: 0, jobs: 1 }
+        Options { steps: 4_000, runs: 100, seed: 0, jobs: 1, stops: false }
     }
 }
 
@@ -130,6 +135,8 @@ pub struct Ruling {
     pub rests: BTreeSet<Rest>,
     /// Where the ruling is on the copy of a `fn`: `over the rows that `mine` may read`.
     pub over: Option<String>,
+    /// Of a proof that a row is there: a call by who may not write it is refused all the same, and nothing shows that none is.
+    pub denied: bool,
     pub(crate) end: End,
     /// What its proof leans on of what others answer for, and of the claims before it.
     pub(crate) leans: Vec<Owed>,
@@ -160,6 +167,8 @@ pub struct Report {
     pub claims: Vec<Ruling>,
     /// Pieces nothing was said about; claims in them are not listed.
     pub not_seen: Vec<NotSeen>,
+    /// What others owe it, and nobody rules on them: a run may be stopped there.
+    pub(crate) unasked: Vec<Unasked>,
     pub audit: Audit,
     /// Claims with a certificate that a run breaks all the same. None of them is proven.
     pub unsound: Vec<Unsound>,
@@ -170,6 +179,11 @@ pub struct Report {
 }
 
 impl Report {
+    /// Everything of it that nobody ruled on: pieces of its text, and what is owed to it where nobody answers for that.
+    pub fn open(&self) -> impl Iterator<Item = &NotSeen> {
+        self.not_seen.iter().chain(self.unasked.iter().map(|u| &u.piece))
+    }
+
     pub fn count(&self, level: &str) -> usize {
         self.claims.iter().filter(|c| c.level.as_str() == level).count()
     }
@@ -227,15 +241,17 @@ impl Tally for Reports {
     }
 }
 
-/// Every function and rule of the program with a body of its own, functions first, each in the order written, an instance
-/// of a generic one behind them. Not those of a library, nor what the LIR adds for a program that waits.
+/// Every function and rule of the program, functions first, each in the order written, an instance of a generic one behind
+/// them, and a generic one itself only when it has none. Not those of a library, nor what the LIR adds.
 pub fn declarations(prog: &Program, lir: &Lir) -> Vec<Decl> {
     let own = |d: Decl| written(prog, lir, d).is_some_and(|d| prog.module(prog.info(d).module).library.is_none());
-    let has_body = |b: &Body| matches!(b, Body::Expr(_));
-    let fns = (0..).map(FnId).zip(&lir.fns).filter(|(_, f)| has_body(&f.body)).map(|(f, _)| Decl::Fn(f));
-    let rules = (0..).map(RuleId).zip(&lir.rules);
-    let rules = rules.filter(|(_, r)| has_body(&r.body) || r.kind == RuleKind::Task).map(|(r, _)| Decl::Rule(r));
-    fns.chain(rules).filter(|d| own(*d)).collect()
+    let fns = (0..).map(FnId).take(lir.fns.len()).map(Decl::Fn);
+    let rules = (0..).map(RuleId).take(lir.rules.len()).map(Decl::Rule);
+    let all: Vec<Decl> = fns.chain(rules).filter(|d| own(*d)).collect();
+    let is_template = |d: &Decl| matches!(d.body(lir), Body::Template);
+    let made: BTreeSet<DeclRef> =
+        all.iter().filter(|d| !is_template(d)).filter_map(|d| written(prog, lir, *d)).collect();
+    all.into_iter().filter(|d| !is_template(d) || written(prog, lir, *d).is_some_and(|d| !made.contains(&d))).collect()
 }
 
 /// The declaration in the text: of an instance the generic one, of what the LIR adds none.
@@ -258,6 +274,18 @@ fn elsewhere(prog: &Program, d: DeclRef) -> Option<&'static str> {
     let DeclRef::Rule(r) = d else { return None };
     (prog.rule(r).kind == RuleKind::Task).then_some("the body of a `task`")
 }
+
+/// A body that nothing here follows, and what it is: whoever leans on the declaration leans on that.
+pub(crate) fn hidden_body(b: &Body) -> Option<(&'static str, &'static str)> {
+    match b {
+        Body::Expr(_) => None,
+        Body::Machine(_) => Some(("stated", "a `machine` body")),
+        Body::Extern(_) => Some(("assumed", "a foreign body")),
+        Body::Template => Some(("stated", "a generic declaration that nothing calls, so nobody says of which types")),
+    }
+}
+
+pub use crate::unasked::arms;
 
 /// Rules on every claim of these declarations.
 pub fn prove(prog: &Program, lir: &Lir, decls: &[Decl], options: Options) -> Result<Vec<Report>, Diag> {
@@ -288,7 +316,16 @@ pub fn prove(prog: &Program, lir: &Lir, decls: &[Decl], options: Options) -> Res
     let (own, copied) = reports.drain(..).partition(|r| r.decl.copy_of(lir).is_none());
     reports = own;
     copies::join(lir, &facts, &mut reports, copied);
-    stops::hold(lir, &facts, &mut reports);
+    if options.stops {
+        stops::hold(lir, &facts, &mut reports);
+    }
+    for owes in unasked::all(prog, lir, &facts) {
+        if let Some(r) = reports.iter_mut().find(|r| r.decl == owes.of)
+            && !r.unasked.iter().any(|u| u.piece == owes.piece)
+        {
+            r.unasked.push(owes);
+        }
+    }
     rests::settle(lir, &mut reports);
     Ok(reports)
 }
@@ -330,6 +367,7 @@ fn report<'l>(
         span: info.span,
         claims: Vec::new(),
         not_seen: Vec::new(),
+        unasked: Vec::new(),
         audit: Audit::default(),
         unsound: Vec::new(),
         refused: Vec::new(),
@@ -340,6 +378,11 @@ fn report<'l>(
         if matches!(decl, Decl::Rule(r) if lir.rule(r).kind == RuleKind::Task) {
             return report;
         }
+    }
+    if let Body::Template = decl.body(lir) {
+        let what = hidden_body(decl.body(lir)).map(|(_, what)| what.to_string()).unwrap_or_default();
+        report.not_seen.push(NotSeen { span: Some(info.span), what });
+        return report;
     }
     let (Ok(at), Some(mut enc)) = (Machine::new(lir), Encoder::new(lir, facts, &info.qualified)) else {
         report.not_seen.push(NotSeen { span: Some(info.span), what: "a program that does not start".into() });
@@ -410,8 +453,11 @@ fn report<'l>(
             continue;
         }
         let level = level(&enc, &at, (decl, &text.caller), &audit, c, found, &seen);
+        let denied = c.kind == Kind::Key && matches!(level, Level::Proven { .. }) && audit.refuses.contains(&c.span);
         let holes = enc.holes.iter().filter(|(at, _)| *at <= n && matches!(level, Level::Proven { .. }));
-        let rests = holes.map(|(_, hole)| Rest { claim: hole.clone(), level: "stated", why: "a hole" }).collect();
+        let rests = holes
+            .map(|(_, hole)| Rest { claim: hole.clone(), level: "stated", why: "a hole".into(), call: None })
+            .collect();
         report.claims.push(Ruling {
             key: c.key.clone(),
             kind: c.kind,
@@ -420,6 +466,7 @@ fn report<'l>(
             reached: seen.reached,
             rests,
             over: None,
+            denied,
             end: c.end.clone(),
             leans: leans.remove(&n).unwrap_or_default(),
         });

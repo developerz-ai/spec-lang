@@ -159,7 +159,7 @@ pub static GROUPS: [(&str, &[Command]); 6] = [
             Command {
                 name: "prove",
                 help: include_str!("help/prove.txt"),
-                switches: &["--json", "--check", "--all"],
+                switches: &["--json", "--check", "--all", "--self-check"],
                 options: &[&["--budget", "--runs", "--seed", "--jobs"]],
                 run: prove_cmd::run,
             },

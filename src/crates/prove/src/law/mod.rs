@@ -492,7 +492,7 @@ pub fn prove(prog: &Program, lir: &Lir, laws: &[LawId], claims: &[Report], optio
         known.add(decide(n, options.jobs.max(1), |()| Weight::Failed, || (), one).tally);
     }
     let name = |l: LawId| lir.law(l).info.qualified.clone();
-    for (stage, looked) in &known.looked {
+    for (stage, looked) in known.looked.iter().filter(|_| options.stops) {
         let stopped = looked.stopped.iter().flat_map(|(r, all)| all.iter().map(|s| (Decl::Rule(*r), s)));
         let broke = stopped.flat_map(|(r, s)| {
             stops::broken(lir, &facts, claims, r, s).into_iter().map(|claim| (claim, s.call.clone()))

@@ -29,6 +29,7 @@ pub mod solve;
 pub mod sorts;
 mod stops;
 pub mod term;
+mod unasked;
 pub mod value;
 
 /// The version of the checker of certificates, and of the terms it is asked about.

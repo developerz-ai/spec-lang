@@ -75,7 +75,8 @@ export type Told = { partly: (claims: Partly[]) => void; refused: () => void };
 
 /** What `prove` proves no run breaks, neither one that is drawn nor the call made for it; and its terms are what runs do. */
 export async function proofs(sides: Sides, path: string, text: string, answer: Answer, tell: Told): Promise<Said> {
-  const ran = await sides.run(["prove", path, "--json", "--jobs", "1", "--runs", "10", "--budget", "500"]);
+  const how = ["--jobs", "1", "--runs", "10", "--budget", "500", "--self-check"];
+  const ran = await sides.run(["prove", path, "--json", ...how]);
   if (isSpent(ran)) return SILENT;
   const reply = replyOf(ran);
   if (ran.code === 1 && reply?.why !== undefined) return SILENT;
