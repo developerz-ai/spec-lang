@@ -91,20 +91,32 @@ export function counts(key: string, ref: string, own: string, verdicts: string):
 }
 const TRY = "refs/heads/try/";
 
-/** The newest entries are enough, 40 to a run: a leg whose verdict is older runs once more and is among them again. */
+/** So many pages of 100 are read at most, the newest first: of other tries that is a few hours, of one ref all there is. */
 const PAGES = 12;
 
-async function cachedKeys(verdicts: string): Promise<Set<string>> {
-  const { GITHUB_REPOSITORY: repo, GITHUB_TOKEN: token, GITHUB_REF: own, GITHUB_API_URL: api } = process.env;
+/**
+ * The keys a run may go by. Main's, its own and those of `verdicts` are asked for by the ref: among the newest of all refs a
+ * few hours of tries leave none of main's, and then every pull request ran every leg.
+ */
+export async function cachedKeys(verdicts: string, env: Record<string, string | undefined> = process.env): Promise<Set<string>> {
+  const { GITHUB_REPOSITORY: repo, GITHUB_TOKEN: token, GITHUB_REF: own, GITHUB_API_URL: api } = env;
   if (!repo || !token || !own) throw new Error("not in GitHub Actions: GITHUB_REPOSITORY, GITHUB_TOKEN and GITHUB_REF are unset");
-  const page = async (prefix: string, page: number): Promise<{ key: string; ref: string }[]> => {
-    const query = new URLSearchParams({ key: prefix, sort: "created_at", direction: "desc", per_page: "100", page: String(page) });
+  type Cache = { key: string; ref: string };
+  const page = async (prefix: string, page: number, of: { ref?: string } = {}): Promise<Cache[]> => {
+    const query = new URLSearchParams({ key: prefix, sort: "created_at", direction: "desc", per_page: "100", page: String(page), ...of });
     const reply = await fetch(`${api}/repos/${repo}/actions/caches?${query}`, { headers: { authorization: `Bearer ${token}` } });
     if (!reply.ok) throw new Error(`the caches API answered ${reply.status}`);
-    return ((await reply.json()) as { actions_caches: { key: string; ref: string }[] }).actions_caches;
+    return ((await reply.json()) as { actions_caches: Cache[] }).actions_caches;
   };
-  const pages = Array.from({ length: PAGES }, (_, i) => page("green-", i + 1));
-  const caches = (await Promise.all([page("spec-lang-", 1), ...pages])).flat();
+  const whole = async (prefix: string, ref: string): Promise<Cache[]> => {
+    const all: Cache[] = [];
+    for (let n = 1; n <= PAGES && all.length === (n - 1) * 100; n++) all.push(...(await page(prefix, n, { ref })));
+    return all;
+  };
+  const refs = new Set(["refs/heads/main", own, verdicts].filter(Boolean));
+  const ofRefs = [...refs].flatMap((ref) => [whole("spec-lang-", ref), whole("green-", ref)]);
+  const ofTries = own.startsWith(TRY) ? Array.from({ length: PAGES }, (_, i) => page("green-", i + 1)) : [];
+  const caches = (await Promise.all([...ofRefs, ...ofTries])).flat();
   return new Set(caches.filter(({ key, ref }) => counts(key, ref, own, verdicts)).map(({ key }) => key));
 }
 

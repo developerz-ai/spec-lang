@@ -1,6 +1,6 @@
 // What a run of CI built is kept for the next one, 50 megabytes a job, and the next one keeps its own. This takes the older
-// ones of a branch away. Else GitHub does at 10 gigabytes, the longest unread first: those are the green verdicts, which
-// are only ever looked up by name. Usage, in GitHub Actions: bun scripts/gate/tidy.ts
+// ones of a branch away, and the toolchains that tries have left. Else GitHub does at 10 gigabytes, the longest unread
+// first: those are the green verdicts, which are only ever looked up by name. Usage, in GitHub Actions: bun scripts/gate/tidy.ts
 export type Cache = { id: number; key: string; ref: string; created_at: string };
 
 /** The caches of built sources on the ref that a newer one of the same job has followed. */
@@ -12,6 +12,21 @@ export function superseded(caches: Cache[], ref: string): Cache[] {
   return built.filter((c) => newest.get(jobOf(c) as string) !== c);
 }
 
+/** So long, two hours, a try may still hand its toolchain from one job to the next: four times what a job may take. */
+const TRY_MS = 2 * 60 * 60 * 1000;
+/** A run has a thousand questions an hour, with all others of the repository. */
+const AT_ONCE = 100;
+
+/**
+ * The toolchains of tries that are over, the oldest first. Their branches are gone and no other may restore them, 22
+ * megabytes each: on 2026-12-25 they held 4.6 of the 10 gigabytes.
+ */
+export const left = (caches: Cache[], now: number): Cache[] =>
+  caches
+    .filter((c) => c.ref.startsWith("refs/heads/try/") && c.key.startsWith("spec-lang-") && now - Date.parse(c.created_at) > TRY_MS)
+    .toSorted((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
+    .slice(0, AT_ONCE);
+
 if (import.meta.main) {
   const { GITHUB_REPOSITORY: repo, GITHUB_TOKEN: token, GITHUB_REF: ref = "", GITHUB_API_URL: api } = process.env;
   const ask = async (path: string, method = "GET"): Promise<Response> => {
@@ -20,14 +35,17 @@ if (import.meta.main) {
     if (!reply.ok && !(method === "DELETE" && reply.status === 404)) throw new Error(`the caches API answered ${reply.status}`);
     return reply;
   };
-  const caches: Cache[] = [];
-  for (let page = 1; ; page++) {
-    const query = new URLSearchParams({ key: "target-", ref, per_page: "100", page: String(page) });
-    const { actions_caches } = (await (await ask(`?${query}`)).json()) as { actions_caches: Cache[] };
-    caches.push(...actions_caches);
-    if (actions_caches.length < 100) break;
-  }
-  const old = superseded(caches, ref);
+  const all = async (what: Record<string, string>): Promise<Cache[]> => {
+    const caches: Cache[] = [];
+    for (let page = 1; ; page++) {
+      const query = new URLSearchParams({ ...what, per_page: "100", page: String(page) });
+      const { actions_caches } = (await (await ask(`?${query}`)).json()) as { actions_caches: Cache[] };
+      caches.push(...actions_caches);
+      if (actions_caches.length < 100) return caches;
+    }
+  };
+  const caches = [...(await all({ key: "target-", ref })), ...(await all({ key: "spec-lang-" }))];
+  const old = [...superseded(caches, ref), ...left(caches, Date.now())];
   for (const { id } of old) await ask(`/${id}`, "DELETE");
   console.log(`${old.length} of ${caches.length} taken away`);
 }

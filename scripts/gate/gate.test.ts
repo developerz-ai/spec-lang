@@ -11,10 +11,10 @@ import { matching, reads, shardOf, Tree } from "./inputs.ts";
 import { asked, COMMANDS, isLong, LEGS, type Leg, lacking, parts, poc, select } from "./legs.ts";
 import { changedSince, sinceMain } from "./main.ts";
 import { mends } from "./mends.ts";
-import { compilerKey, counts, type Job, pack, scope } from "./scope.ts";
+import { cachedKeys, compilerKey, counts, type Job, pack, scope } from "./scope.ts";
 import { COMMON_INPUTS, COMPILER_INPUTS } from "./sources.ts";
 import { keep, reuse, withoutTests } from "./target.ts";
-import { type Cache, superseded } from "./tidy.ts";
+import { type Cache, left, superseded } from "./tidy.ts";
 import { greenKey, isGreen, keptIn, markGreen } from "./verdicts.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "gate-"));
@@ -441,6 +441,28 @@ describe("a cache made elsewhere", () => {
     expect(from("green-a-1")).toEqual([main, pull, mine, "refs/heads/try/bo"]);
     expect(from("spec-lang-1")).toEqual([main, mine]);
   });
+
+  it("is found when it is main's, however many tries came after it", async () => {
+    const tries = Array.from({ length: 1300 }, (_, i) => ({ key: `green-try-${i}`, ref: "refs/heads/try/bo" }));
+    const all = [...tries, ...["green-docs-1", "spec-lang-1"].map((key) => ({ key, ref: main }))]; // the newest first
+    const server = Bun.serve({
+      port: 0,
+      fetch(request) {
+        const { key = "", ref, page } = Object.fromEntries(new URL(request.url).searchParams);
+        const hits = all.filter((c) => c.key.startsWith(key) && (ref === undefined || c.ref === ref));
+        return Response.json({ actions_caches: hits.slice((Number(page) - 1) * 100, Number(page) * 100) });
+      },
+    });
+    const as = (own: string) =>
+      cachedKeys("", { GITHUB_REPOSITORY: "ana/toy", GITHUB_TOKEN: "t", GITHUB_REF: own, GITHUB_API_URL: server.url.origin });
+    try {
+      expect([...(await as(pull))]).toEqual(["spec-lang-1", "green-docs-1"]);
+      const ofTry = await as(mine);
+      expect([ofTry.size, ofTry.has("green-docs-1"), ofTry.has("green-try-0")]).toEqual([1202, true, true]);
+    } finally {
+      await server.stop(true);
+    }
+  });
 });
 
 describe("what earlier runs built", () => {
@@ -452,6 +474,18 @@ describe("what earlier runs built", () => {
     all.push(cache(4, "target-play", 1), cache(5, "green-rust-ir", 1), cache(6, "green-rust-ir", 2), cache(7, "target-rust-ir+rust-x", 1));
     expect(superseded(all, "a").map((c) => c.id)).toEqual([2]);
     expect(superseded(all, "b")).toEqual([]);
+  });
+
+  it("goes when it is the toolchain of a try that is over, and main's stays", () => {
+    const at = (hour: number, ref: string, key = "spec-lang-1"): Cache => ({
+      id: hour,
+      key,
+      ref,
+      created_at: `2026-01-01T0${hour}:00:00Z`,
+    });
+    const all = [at(3, "refs/heads/try/bo"), at(1, "refs/heads/try/ana"), at(2, "refs/heads/main"), at(4, "refs/heads/try/queue")];
+    all.push(at(0, "refs/heads/try/ana", "green-docs-1"));
+    expect(left(all, Date.parse("2026-01-01T05:30:00Z")).map((c) => c.id)).toEqual([1, 3]);
   });
 });
 
