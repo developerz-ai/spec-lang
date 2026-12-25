@@ -100,7 +100,7 @@ An app is printed with a `bin/check`, and whoever takes the code over has it as 
 
 | Language | Style and lint | Types and warnings | Not in it |
 |---|---|---|---|
-| TypeScript | `biome check`, its recommended rules but those that judge the program and not how it is printed | `tsc`, strict | |
+| TypeScript | `biome check`, its recommended rules but those that judge the program and not how it is printed; a warning is an error | `tsc`, strict | |
 | Rust | `clippy` on all targets: everything of the runtimes, and of the program what says how it is printed (`src/lints.rs` of the printer) | the compiler's; any warning of either is an error | `cargo fmt --check`: the printer lays out with `prettyplease`, which `rustfmt` would change |
 | C++ | `clang-format --Werror` | `-Wall -Wextra -Wpedantic -Werror`, but for what a program may mean: a value compared with itself, a comparison that is always so, a call without end | `clang-tidy` |
 | Ruby | | `ruby -wc` on every file, and no warning while the checks and the tests run | a linter: no `rubocop` |

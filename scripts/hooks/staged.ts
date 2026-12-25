@@ -32,7 +32,7 @@ export function asks(files: string[], has: (path: string) => boolean, slg?: stri
     const inside = some.map((f) => f.slice(dir.length + 1));
     all.push({
       what: `biome in ${dir}`,
-      command: [process.execPath, "node_modules/.bin/biome", "check", "--no-errors-on-unmatched", ...inside],
+      command: [process.execPath, "node_modules/.bin/biome", "check", "--error-on-warnings", "--no-errors-on-unmatched", ...inside],
       cwd: dir,
     });
   }

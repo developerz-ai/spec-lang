@@ -226,6 +226,8 @@ describe("the wrong edits", () => {
     expect(await edits.next("edit 1")).toEqual(wrong(1));
     expect(await edits.next()).toEqual(wrong(2));
     expect(tried).toEqual([1, 2]);
+    // Wherever the draw has put it.
+    for (const n of [0, 1, 2, 3]) expect(await drawn(["caught", "caught", "caught", "caught"]).edits.next(`edit ${n}`)).toEqual(wrong(n));
   });
 
   test("say that no check sees any, and nothing when a newer program came", async () => {

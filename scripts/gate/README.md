@@ -35,5 +35,4 @@ On 2026-12-25 the legs were asked on two states of the repository that nobody wo
 - The floors in the Rust tests are written by hand, near what was there on 2026-12-25. They do not grow by themselves.
 - Nobody on CI has Neovim, so its plugin (`editors/neovim/`) is asked only where somebody has it: `editors/test/others.test.ts` skips it elsewhere.
 - The tests of the raylib runtimes that open a window skip themselves without a display. The legs that have them start one where `xvfb-run` is installed, as on CI.
-- The gate that a printed C++ app brings along ends with `ctest`, which is green when it finds no test.
-- `spec-lang test` ends with 0 on a program without a check, for somebody who has just written the first type is not to be stopped. It warns, and so it does of a module that no check runs anything of (`W-LINT-NO-CHECK`): `--deny warnings`, which the gate and the workflow of `init --ci` have, makes it red. A module whose rules only hear events or timers is not named.
+- `spec-lang test` ends with 0 on a program without a check, for somebody who has just written the first type is not to be stopped. It warns, and so it does of a module that no check runs anything of (`W-LINT-NO-CHECK`): `--deny warnings`, which the gate and the workflow of `init --ci` have, makes it red. What ends in a `foreign` body is not named, as only a backend can run it.

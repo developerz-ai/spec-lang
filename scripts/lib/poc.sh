@@ -43,10 +43,10 @@ poc_printed() {
   [ ! -x bin/regen ] || step "generated code is current" bin/regen --check
   # Two seconds, and most of what a change of the printer gets wrong; the other languages wait for `apps`.
   [ ! -f gen/bun/package.json ] || step "generated TypeScript passes its linter and its compiler" \
-    bash -c 'cd gen/bun && bun install --frozen-lockfile --silent && bunx biome check . && bunx tsc --noEmit -p .'
+    bash -c 'cd gen/bun && bun install --frozen-lockfile --silent && bunx biome check --error-on-warnings . && bunx tsc --noEmit -p .'
   [ -f scripts/package.json ] || return 0
   step "scripts: deps" bash -c 'cd scripts && bun install --frozen-lockfile --silent'
-  together "scripts" "cd scripts && bunx biome check ." "cd scripts && bunx tsc -p ." "cd scripts && bun test --timeout 60000"
+  together "scripts" "cd scripts && bunx biome check --error-on-warnings ." "cd scripts && bunx tsc -p ." "cd scripts && bun test --timeout 60000"
 }
 
 poc_checks() {

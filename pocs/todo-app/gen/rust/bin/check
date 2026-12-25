@@ -6,5 +6,6 @@ cd "$(dirname "$0")/.."
 export CARGO_TARGET_DIR=target
 cargo clippy --release --all-targets --quiet -- -D warnings
 cargo test --release --quiet
-bin/test >/dev/null
+# What did not pass is shown; the exit code is that of the checks.
+bash bin/test | { grep -v '"status": "pass"' || true; }
 bin/build

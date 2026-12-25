@@ -9,6 +9,6 @@ source ../scripts/lib/steps.sh
 
 step "deps" bun install --frozen-lockfile --silent
 step "the fixtures parse" ../bin/slg-check fixtures
-step "lint" bunx biome check .
+step "lint" bunx biome check --error-on-warnings .
 step "types" bunx tsc -p .
 step "tests" bun test --parallel=4 --timeout 60000 # ends a hang, judges no speed

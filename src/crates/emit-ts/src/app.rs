@@ -263,7 +263,7 @@ fn scripts(files: &mut Project, app: &AppModel, runtimes: &Runtimes) {
     files.script(
         "bin/check",
         format!(
-            "#!/usr/bin/env bash\n{from}\n# The whole gate: lint and format, types, the program's checks, build.\nset -euo pipefail\ncd \"$(dirname \"$0\")/..\"\nbun install --frozen-lockfile\nbunx biome check .\nbunx tsc --noEmit -p .\nbin/build\n# The limit ends a hang; it does not judge speed.\nbun test --timeout 60000\n"
+            "#!/usr/bin/env bash\n{from}\n# The whole gate: lint and format, types, the program's checks, build.\nset -euo pipefail\ncd \"$(dirname \"$0\")/..\"\nbun install --frozen-lockfile\nbunx biome check --error-on-warnings .\nbunx tsc --noEmit -p .\nbin/build\n# The limit ends a hang; it does not judge speed.\nbun test --timeout 60000\n"
         ),
     );
 }

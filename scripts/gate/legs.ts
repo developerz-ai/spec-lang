@@ -349,7 +349,7 @@ export const LEGS: Leg[] = [
     tools: [],
     calls: ["shellcheck"],
     run: [
-      "cd scripts && bun install --frozen-lockfile --silent && bunx biome check . && bunx tsc -p .",
+      "cd scripts && bun install --frozen-lockfile --silent && bunx biome check --error-on-warnings . && bunx tsc -p .",
       "shellcheck -x bin/* src/bin/* pocs/*/bin/* editors/bin/* play/bin/* scripts/{lib,release,docs,gate,setup}/*.sh scripts/setup/bun plugins/*/scripts/*.sh scripts/poc/template/bin/* scripts/hooks/pre-commit .devcontainer/check",
     ],
     fix: ["cd scripts && bun install --frozen-lockfile --silent && bunx biome check --write ."],

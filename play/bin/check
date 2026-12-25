@@ -10,7 +10,7 @@ source ../scripts/lib/steps.sh
 step "deps" bun install --frozen-lockfile --silent
 step "build" bin/build
 step "types" bunx tsc -p .
-step "lint" bunx biome check .
+step "lint" bunx biome check --error-on-warnings .
 SPEC_LANG=${SPEC_LANG:-$(../bin/toolchain)}
 export SPEC_LANG
 step "tests, and every example against $(basename "$SPEC_LANG")" bun test --timeout 60000 # ends a hang, judges no speed
