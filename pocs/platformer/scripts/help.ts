@@ -7,5 +7,6 @@ bin/check                          the gate: spec, scripts, assets, every backen
 bin/skyhop <backend> <cmd> [args]  run one backend's binary, e.g. bin/skyhop cpp play
 
 bun scripts/parity/run.ts [--only rust,bun]   parity transcripts and pixel agreement (parity/README.md)
+bun scripts/parity/keys.ts [--only rust,bun]  press every key in the window of play (parity/README.md)
 bun scripts/stats/loc.ts                       spec lines against projected lines
 ../../bin/slg-check <path>...                  parse .slg files and slg fences (repo root tool)`);

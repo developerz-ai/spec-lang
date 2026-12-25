@@ -576,22 +576,22 @@ return rt::Data{rt::unit};
 slg_program::sheet::book::open(ctx, rt::from<rt::List<rt::List<rt::Text>>>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
-// rule sheet.book.insert (sheet/book.slg:284)
+// rule sheet.book.insert (sheet/book.slg:287)
 {.qualified = "sheet.book.insert", .name = "insert", .why = "an empty line comes before this one, and formulas go on reading the cells they read", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"line", &type_line, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
 slg_program::sheet::book::insert(ctx, rt::from<slg_program::sheet::cell::Line>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
-// rule sheet.book.delete (sheet/book.slg:292)
+// rule sheet.book.delete (sheet/book.slg:295)
 {.qualified = "sheet.book.delete", .name = "delete", .why = "a line goes with what is in it; a formula that read a cell of it says so", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {{"line", &type_line, false}}, .result = &type_unit, .call = [](program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
 slg_program::sheet::book::delete_(ctx, rt::from<slg_program::sheet::cell::Line>(args.at(0).value()));
 return rt::Data{rt::unit};
 }},
-// rule sheet.book.undo (sheet/book.slg:299)
+// rule sheet.book.undo (sheet/book.slg:302)
 {.qualified = "sheet.book.undo", .name = "undo", .why = "the last edit is taken back; what it changed is worked out like any other edit", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 slg_program::sheet::book::undo(ctx);
 return rt::Data{rt::unit};
 }},
-// rule sheet.book.redo (sheet/book.slg:307)
+// rule sheet.book.redo (sheet/book.slg:310)
 {.qualified = "sheet.book.redo", .name = "redo", .why = "the last edit that was taken back is done again", .foreign_library = "", .foreign_symbol = "", .rule = true, .writes = true, .triggers = {}, .params = {}, .result = &type_unit, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 slg_program::sheet::book::redo(ctx);
 return rt::Data{rt::unit};

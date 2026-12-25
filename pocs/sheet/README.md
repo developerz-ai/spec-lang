@@ -107,6 +107,7 @@ The sources stand in [`vectors/formulas.txt`](vectors/formulas.txt), a line abov
 ## Limits
 
 - 10,000 rows and 702 columns; one sheet; no dates, no formats, no names for blocks, no functions beside the seven.
+- Every line of a CSV file has as many fields as the widest, so one cell in ZZ10000 makes a file of seven million bytes.
 - A number has eighteen digits above and below the line at most. One that needs more is `#NUM!`, never rounded, so a long chain of divisions ends there, where a program with binary fractions goes on with an error of its own. Powers are whole.
 - A formula keeps its meaning and not its typing: spaces and parentheses that change nothing are gone when it is shown again. OpenFormula says a program should keep them.
 - `1e3`, `$5`, `1,000` and dates are texts here. A formula longer than 1,000 characters is not read.

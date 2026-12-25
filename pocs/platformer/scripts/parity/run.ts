@@ -1,21 +1,10 @@
 // Run the parity transcripts against every built backend. Usage: parity/README.md.
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { type Backend, backends, baseEnv, ROOT } from "../lib/backends.ts";
 import { type Case, parseCases } from "../lib/cases.ts";
 import { startDisplay } from "./display.ts";
-
-const ROOT = resolve(import.meta.dir, "../..");
-type Backend = { name: string; exe: string };
-
-function backends(only: string | undefined): Backend[] {
-  const { programs }: { programs: Record<string, string> } = JSON.parse(readFileSync(join(ROOT, "poc.json"), "utf8"));
-  const all = Object.entries(programs).map(([name, exe]) => ({ name, exe: join(ROOT, exe) }));
-  const wanted = only ? all.filter((b) => only.split(",").includes(b.name)) : all;
-  const missing = wanted.filter((b) => !existsSync(b.exe));
-  for (const b of missing) console.error(`skip ${b.name}: ${b.exe} not built (run its bin/build)`);
-  return wanted.filter((b) => !missing.includes(b));
-}
 
 const timings = new Map<string, number[]>();
 
@@ -26,18 +15,6 @@ function invoke(b: Backend, args: string[], stdin: string, env: Record<string, s
   list.push(performance.now() - started);
   timings.set(b.name, list);
   return { out: r.stdout.toString(), err: r.stderr.toString(), code: r.exitCode ?? -1 };
-}
-
-function baseEnv(display: string | null): Record<string, string> {
-  const env: Record<string, string> = {
-    PATH: process.env.PATH ?? "/usr/bin:/bin",
-    HOME: process.env.HOME ?? "/tmp",
-    LANG: "C.UTF-8",
-    SKYHOP_RAYLIB: join(ROOT, "vendor/raylib/lib/libraylib.so"),
-    SKYHOP_ASSETS: join(ROOT, "assets"),
-  };
-  if (display) env.DISPLAY = display;
-  return env;
 }
 
 /** Lines that every backend must print alike, keyed by case, run and line number. */
@@ -114,9 +91,7 @@ function loadCases(): Case[] {
 }
 
 async function main(): Promise<number> {
-  const argv = process.argv.slice(2);
-  const i = argv.indexOf("--only");
-  const list = backends(i >= 0 ? argv[i + 1] : undefined);
+  const list = backends(process.argv.slice(2));
   if (list.length === 0) {
     console.error("no backend built");
     return 1;

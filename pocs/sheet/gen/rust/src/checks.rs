@@ -1098,8 +1098,42 @@ fn case_99(_: &mut Machine) -> R<()> {
     rt::row_value(got, want)
 }
 
-/// `sheet.csv.read case[0]`.
+/// `sheet.csv.write case[0]`.
 fn case_100(_: &mut Machine) -> R<()> {
+    let got = rt::settle(
+        crate::sheet::csv::write(
+            &[
+                vec![String::from("a"), String::from("b")],
+                vec![String::from("c")],
+                Vec::<String>::new(),
+            ],
+        ),
+    )?;
+    rt::digest::reply(&got);
+    let want: String = String::from("a,b\r\nc,\r\n,\r\n");
+    rt::row_value(got, want)
+}
+
+/// `sheet.csv.write case[1]`.
+fn case_101(_: &mut Machine) -> R<()> {
+    let got = rt::settle(
+        crate::sheet::csv::write(&[vec![String::from("")], Vec::<String>::new()]),
+    )?;
+    rt::digest::reply(&got);
+    let want: String = String::from("\r\n\r\n");
+    rt::row_value(got, want)
+}
+
+/// `sheet.csv.write case[2]`.
+fn case_102(_: &mut Machine) -> R<()> {
+    let got = rt::settle(crate::sheet::csv::write(&Vec::<Vec<String>>::new()))?;
+    rt::digest::reply(&got);
+    let want: String = String::from("");
+    rt::row_value(got, want)
+}
+
+/// `sheet.csv.read case[0]`.
+fn case_103(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::csv::read("a,b\r\nc,d\r\n"))?;
     rt::digest::reply(&got);
     let want: Vec<Vec<String>> = vec![
@@ -1110,7 +1144,7 @@ fn case_100(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.csv.read case[1]`.
-fn case_101(_: &mut Machine) -> R<()> {
+fn case_104(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::csv::read("a,b\nc,d"))?;
     rt::digest::reply(&got);
     let want: Vec<Vec<String>> = vec![
@@ -1121,7 +1155,7 @@ fn case_101(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.csv.read case[2]`.
-fn case_102(_: &mut Machine) -> R<()> {
+fn case_105(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::csv::read("\"a,\"\"b\"\"\nc\",d"))?;
     rt::digest::reply(&got);
     let want: Vec<Vec<String>> = vec![
@@ -1131,7 +1165,7 @@ fn case_102(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.csv.read case[3]`.
-fn case_103(_: &mut Machine) -> R<()> {
+fn case_106(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::csv::read("\"\",\"x\""))?;
     rt::digest::reply(&got);
     let want: Vec<Vec<String>> = vec![vec![String::from(""), String::from("x")]];
@@ -1139,7 +1173,7 @@ fn case_103(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.csv.read case[4]`.
-fn case_104(_: &mut Machine) -> R<()> {
+fn case_107(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::csv::read("\"\""))?;
     rt::digest::reply(&got);
     let want: Vec<Vec<String>> = vec![vec![String::from("")]];
@@ -1147,7 +1181,7 @@ fn case_104(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.csv.read case[5]`.
-fn case_105(_: &mut Machine) -> R<()> {
+fn case_108(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::csv::read("\"\"\"\""))?;
     rt::digest::reply(&got);
     let want: Vec<Vec<String>> = vec![vec![String::from("\"")]];
@@ -1155,7 +1189,7 @@ fn case_105(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.csv.read case[6]`.
-fn case_106(_: &mut Machine) -> R<()> {
+fn case_109(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::csv::read(" a , b "))?;
     rt::digest::reply(&got);
     let want: Vec<Vec<String>> = vec![vec![String::from(" a "), String::from(" b ")]];
@@ -1163,7 +1197,7 @@ fn case_106(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.csv.read case[7]`.
-fn case_107(_: &mut Machine) -> R<()> {
+fn case_110(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::csv::read("a,\n\n,b"))?;
     rt::digest::reply(&got);
     let want: Vec<Vec<String>> = vec![
@@ -1175,7 +1209,7 @@ fn case_107(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.csv.read case[8]`.
-fn case_108(_: &mut Machine) -> R<()> {
+fn case_111(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::csv::read("\n"))?;
     rt::digest::reply(&got);
     let want: Vec<Vec<String>> = vec![vec![String::from("")]];
@@ -1183,7 +1217,7 @@ fn case_108(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.csv.read case[9]`.
-fn case_109(_: &mut Machine) -> R<()> {
+fn case_112(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::csv::read(""))?;
     rt::digest::reply(&got);
     let want: Vec<Vec<String>> = Vec::<Vec<String>>::new();
@@ -1191,7 +1225,7 @@ fn case_109(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.csv.read case[10]`.
-fn case_110(_: &mut Machine) -> R<()> {
+fn case_113(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::csv::read("a"))?;
     rt::digest::reply(&got);
     let want: Vec<Vec<String>> = vec![vec![String::from("a")]];
@@ -1199,7 +1233,7 @@ fn case_110(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.csv.read case[11]`.
-fn case_111(_: &mut Machine) -> R<()> {
+fn case_114(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::csv::read("a,"))?;
     rt::digest::reply(&got);
     let want: Vec<Vec<String>> = vec![vec![String::from("a"), String::from("")]];
@@ -1207,28 +1241,28 @@ fn case_111(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.csv.read case[12]`.
-fn case_112(_: &mut Machine) -> R<()> {
+fn case_115(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::csv::read("a\"b\""))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "BadCsv", vec![1_i128.show()])
 }
 
 /// `sheet.csv.read case[13]`.
-fn case_113(_: &mut Machine) -> R<()> {
+fn case_116(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::csv::read("a\n\"b\"c"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "BadCsv", vec![2_i128.show()])
 }
 
 /// `sheet.csv.read case[14]`.
-fn case_114(_: &mut Machine) -> R<()> {
+fn case_117(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::csv::read("a\n\"b"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "BadCsv", vec![2_i128.show()])
 }
 
 /// `sheet.formula.func_named case[0]`.
-fn case_115(_: &mut Machine) -> R<()> {
+fn case_118(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::formula::func_named("sum"))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::formula::Func> = Opt::Some(
@@ -1238,7 +1272,7 @@ fn case_115(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.formula.func_named case[1]`.
-fn case_116(_: &mut Machine) -> R<()> {
+fn case_119(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::formula::func_named("Average"))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::formula::Func> = Opt::Some(
@@ -1248,7 +1282,7 @@ fn case_116(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.formula.func_named case[2]`.
-fn case_117(_: &mut Machine) -> R<()> {
+fn case_120(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::formula::func_named("SUMS"))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::formula::Func> = Opt::None;
@@ -1256,7 +1290,7 @@ fn case_117(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.formula.is_name case[0]`.
-fn case_118(_: &mut Machine) -> R<()> {
+fn case_121(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::formula::is_name("tax"))?;
     rt::digest::reply(&got);
     let want: bool = true;
@@ -1264,7 +1298,7 @@ fn case_118(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.formula.is_name case[1]`.
-fn case_119(_: &mut Machine) -> R<()> {
+fn case_122(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::formula::is_name("x"))?;
     rt::digest::reply(&got);
     let want: bool = true;
@@ -1272,7 +1306,7 @@ fn case_119(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.formula.is_name case[2]`.
-fn case_120(_: &mut Machine) -> R<()> {
+fn case_123(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::formula::is_name("azAZ_.09"))?;
     rt::digest::reply(&got);
     let want: bool = true;
@@ -1280,7 +1314,7 @@ fn case_120(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.formula.is_name case[3]`.
-fn case_121(_: &mut Machine) -> R<()> {
+fn case_124(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::formula::is_name("A1"))?;
     rt::digest::reply(&got);
     let want: bool = false;
@@ -1288,7 +1322,7 @@ fn case_121(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.formula.is_name case[4]`.
-fn case_122(_: &mut Machine) -> R<()> {
+fn case_125(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::formula::is_name("TRUE"))?;
     rt::digest::reply(&got);
     let want: bool = false;
@@ -1296,7 +1330,7 @@ fn case_122(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.formula.is_name case[5]`.
-fn case_123(_: &mut Machine) -> R<()> {
+fn case_126(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::formula::is_name("1st"))?;
     rt::digest::reply(&got);
     let want: bool = false;
@@ -1304,7 +1338,7 @@ fn case_123(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.formula.is_name case[6]`.
-fn case_124(_: &mut Machine) -> R<()> {
+fn case_127(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::formula::is_name("9th"))?;
     rt::digest::reply(&got);
     let want: bool = false;
@@ -1312,7 +1346,7 @@ fn case_124(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.formula.is_name case[7]`.
-fn case_125(_: &mut Machine) -> R<()> {
+fn case_128(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::formula::is_name(""))?;
     rt::digest::reply(&got);
     let want: bool = false;
@@ -1320,7 +1354,7 @@ fn case_125(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.formula.is_name case[8]`.
-fn case_126(_: &mut Machine) -> R<()> {
+fn case_129(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::formula::is_name("é"))?;
     rt::digest::reply(&got);
     let want: bool = false;
@@ -1328,7 +1362,7 @@ fn case_126(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.formula.is_name case[9]`.
-fn case_127(_: &mut Machine) -> R<()> {
+fn case_130(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::formula::is_name("a`"))?;
     rt::digest::reply(&got);
     let want: bool = false;
@@ -1336,7 +1370,7 @@ fn case_127(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.formula.is_name case[10]`.
-fn case_128(_: &mut Machine) -> R<()> {
+fn case_131(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::formula::is_name("a{"))?;
     rt::digest::reply(&got);
     let want: bool = false;
@@ -1344,7 +1378,7 @@ fn case_128(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.formula.is_name case[11]`.
-fn case_129(_: &mut Machine) -> R<()> {
+fn case_132(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::formula::is_name("a["))?;
     rt::digest::reply(&got);
     let want: bool = false;
@@ -1352,7 +1386,7 @@ fn case_129(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.formula.is_name case[12]`.
-fn case_130(_: &mut Machine) -> R<()> {
+fn case_133(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::formula::is_name("a:"))?;
     rt::digest::reply(&got);
     let want: bool = false;
@@ -1360,7 +1394,7 @@ fn case_130(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.formula.between case[0]`.
-fn case_131(_: &mut Machine) -> R<()> {
+fn case_134(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::formula::between(
             &crate::sheet::formula::Ref::new(2, 2, Some(true), None)?,
@@ -1376,7 +1410,7 @@ fn case_131(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.formula.between case[1]`.
-fn case_132(_: &mut Machine) -> R<()> {
+fn case_135(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::formula::between(
             &crate::sheet::formula::Ref::new(1, 2, None, Some(true))?,
@@ -1392,13 +1426,13 @@ fn case_132(_: &mut Machine) -> R<()> {
 }
 
 /// Arguments of `sheet.laws.filled_in_any_order` drawn from its parameters' types.
-fn draw_137(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+fn draw_140(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
     let a0 = crate::draw::map_spot_typed(m, draw)?;
     Ok(Box::new(move |m: &mut Machine| crate::sheet::laws::filled_in_any_order(m, a0)))
 }
 
 /// Arguments of `sheet.laws.saved_and_opened_again` drawn from its parameters' types.
-fn draw_138(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+fn draw_141(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
     let a0 = crate::draw::map_spot_typed(m, draw)?;
     Ok(
         Box::new(move |m: &mut Machine| crate::sheet::laws::saved_and_opened_again(
@@ -1409,7 +1443,7 @@ fn draw_138(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
 }
 
 /// `sheet.number.quotient case[0]`.
-fn case_139(_: &mut Machine) -> R<()> {
+fn case_142(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::quotient(0, 7))?;
     rt::digest::reply(&got);
     let want: Int = 0;
@@ -1417,7 +1451,7 @@ fn case_139(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.quotient case[1]`.
-fn case_140(_: &mut Machine) -> R<()> {
+fn case_143(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::quotient(6, 7))?;
     rt::digest::reply(&got);
     let want: Int = 0;
@@ -1425,7 +1459,7 @@ fn case_140(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.quotient case[2]`.
-fn case_141(_: &mut Machine) -> R<()> {
+fn case_144(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::quotient(7, 7))?;
     rt::digest::reply(&got);
     let want: Int = 1;
@@ -1433,7 +1467,7 @@ fn case_141(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.quotient case[3]`.
-fn case_142(_: &mut Machine) -> R<()> {
+fn case_145(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::quotient(100, 7))?;
     rt::digest::reply(&got);
     let want: Int = 14;
@@ -1441,7 +1475,7 @@ fn case_142(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.quotient case[4]`.
-fn case_143(_: &mut Machine) -> R<()> {
+fn case_146(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::quotient(1000000000000000000_i128, 3))?;
     rt::digest::reply(&got);
     let want: Int = 333333333333333333_i128;
@@ -1449,7 +1483,7 @@ fn case_143(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.quotient case[5]`.
-fn case_144(_: &mut Machine) -> R<()> {
+fn case_147(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::number::quotient(
             1000000000000000000000000000000000000_i128,
@@ -1462,7 +1496,7 @@ fn case_144(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.common case[0]`.
-fn case_145(_: &mut Machine) -> R<()> {
+fn case_148(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::common(12, 18))?;
     rt::digest::reply(&got);
     let want: Int = 6;
@@ -1470,7 +1504,7 @@ fn case_145(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.common case[1]`.
-fn case_146(_: &mut Machine) -> R<()> {
+fn case_149(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::common(0, 5))?;
     rt::digest::reply(&got);
     let want: Int = 5;
@@ -1478,7 +1512,7 @@ fn case_146(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.common case[2]`.
-fn case_147(_: &mut Machine) -> R<()> {
+fn case_150(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::common(7, 1))?;
     rt::digest::reply(&got);
     let want: Int = 1;
@@ -1486,7 +1520,7 @@ fn case_147(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.ratio case[0]`.
-fn case_148(_: &mut Machine) -> R<()> {
+fn case_151(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::ratio(6, 4))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::number::Number> = Opt::Some(
@@ -1496,7 +1530,7 @@ fn case_148(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.ratio case[1]`.
-fn case_149(_: &mut Machine) -> R<()> {
+fn case_152(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::ratio(-6, 3))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::number::Number> = Opt::Some(
@@ -1506,7 +1540,7 @@ fn case_149(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.ratio case[2]`.
-fn case_150(_: &mut Machine) -> R<()> {
+fn case_153(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::ratio(0, 9))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::number::Number> = Opt::Some(
@@ -1516,7 +1550,7 @@ fn case_150(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.ratio case[3]`.
-fn case_151(_: &mut Machine) -> R<()> {
+fn case_154(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::ratio(1000000000000000001_i128, 1))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::number::Number> = Opt::None;
@@ -1524,7 +1558,7 @@ fn case_151(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.ratio case[4]`.
-fn case_152(_: &mut Machine) -> R<()> {
+fn case_155(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::ratio(2000000000000000000_i128, 2))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::number::Number> = Opt::Some(
@@ -1534,7 +1568,7 @@ fn case_152(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.ratio case[5]`.
-fn case_153(_: &mut Machine) -> R<()> {
+fn case_156(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::ratio(1, 1000000000000000000_i128))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::number::Number> = Opt::Some(
@@ -1544,7 +1578,7 @@ fn case_153(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.ratio case[6]`.
-fn case_154(_: &mut Machine) -> R<()> {
+fn case_157(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::ratio(1, 1000000000000000001_i128))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::number::Number> = Opt::None;
@@ -1552,7 +1586,7 @@ fn case_154(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.raise case[0]`.
-fn case_155(_: &mut Machine) -> R<()> {
+fn case_158(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::number::raise(&crate::sheet::number::Number::new(2, None)?, 10),
     )?;
@@ -1564,7 +1598,7 @@ fn case_155(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.raise case[1]`.
-fn case_156(_: &mut Machine) -> R<()> {
+fn case_159(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::number::raise(&crate::sheet::number::Number::new(2, Some(3))?, 3),
     )?;
@@ -1576,7 +1610,7 @@ fn case_156(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.raise case[2]`.
-fn case_157(_: &mut Machine) -> R<()> {
+fn case_160(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::number::raise(
             &crate::sheet::number::Number::new(-1, None)?,
@@ -1591,7 +1625,7 @@ fn case_157(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.raise case[3]`.
-fn case_158(_: &mut Machine) -> R<()> {
+fn case_161(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::number::raise(
             &crate::sheet::number::Number::new(1, None)?,
@@ -1606,7 +1640,7 @@ fn case_158(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.raise case[4]`.
-fn case_159(_: &mut Machine) -> R<()> {
+fn case_162(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::number::raise(&crate::sheet::number::Number::new(10, None)?, 19),
     )?;
@@ -1616,7 +1650,7 @@ fn case_159(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.raise case[5]`.
-fn case_160(_: &mut Machine) -> R<()> {
+fn case_163(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::number::raise(&crate::sheet::number::Number::new(10, None)?, 40),
     )?;
@@ -1626,7 +1660,7 @@ fn case_160(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.raise case[6]`.
-fn case_161(_: &mut Machine) -> R<()> {
+fn case_164(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::number::raise(&crate::sheet::number::Number::new(0, None)?, 0),
     )?;
@@ -1638,7 +1672,7 @@ fn case_161(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.raise case[7]`.
-fn case_162(_: &mut Machine) -> R<()> {
+fn case_165(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::number::raise(&crate::sheet::number::Number::new(5, None)?, 0),
     )?;
@@ -1650,7 +1684,7 @@ fn case_162(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.round case[0]`.
-fn case_163(_: &mut Machine) -> R<()> {
+fn case_166(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::number::round(&crate::sheet::number::Number::new(5, Some(2))?, 0),
     )?;
@@ -1662,7 +1696,7 @@ fn case_163(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.round case[1]`.
-fn case_164(_: &mut Machine) -> R<()> {
+fn case_167(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::number::round(&crate::sheet::number::Number::new(-5, Some(2))?, 0),
     )?;
@@ -1674,7 +1708,7 @@ fn case_164(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.round case[2]`.
-fn case_165(_: &mut Machine) -> R<()> {
+fn case_168(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::number::round(&crate::sheet::number::Number::new(1, Some(3))?, 2),
     )?;
@@ -1686,7 +1720,7 @@ fn case_165(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.round case[3]`.
-fn case_166(_: &mut Machine) -> R<()> {
+fn case_169(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::number::round(
             &crate::sheet::number::Number::new(6263, Some(10))?,
@@ -1701,7 +1735,7 @@ fn case_166(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.written case[0]`.
-fn case_167(_: &mut Machine) -> R<()> {
+fn case_170(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::written(150, 2))?;
     rt::digest::reply(&got);
     let want: String = String::from("1.50");
@@ -1709,7 +1743,7 @@ fn case_167(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.written case[1]`.
-fn case_168(_: &mut Machine) -> R<()> {
+fn case_171(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::written(-5, 1))?;
     rt::digest::reply(&got);
     let want: String = String::from("-0.5");
@@ -1717,7 +1751,7 @@ fn case_168(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.written case[2]`.
-fn case_169(_: &mut Machine) -> R<()> {
+fn case_172(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::written(7, 0))?;
     rt::digest::reply(&got);
     let want: String = String::from("7");
@@ -1725,7 +1759,7 @@ fn case_169(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.written case[3]`.
-fn case_170(_: &mut Machine) -> R<()> {
+fn case_173(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::written(0, 3))?;
     rt::digest::reply(&got);
     let want: String = String::from("0.000");
@@ -1733,7 +1767,7 @@ fn case_170(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.text case[0]`.
-fn case_171(_: &mut Machine) -> R<()> {
+fn case_174(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::number::text(&crate::sheet::number::Number::new(3, Some(2))?),
     )?;
@@ -1743,7 +1777,7 @@ fn case_171(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.text case[1]`.
-fn case_172(_: &mut Machine) -> R<()> {
+fn case_175(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::number::text(&crate::sheet::number::Number::new(1, Some(3))?),
     )?;
@@ -1753,7 +1787,7 @@ fn case_172(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.text case[2]`.
-fn case_173(_: &mut Machine) -> R<()> {
+fn case_176(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::number::text(&crate::sheet::number::Number::new(-2, Some(3))?),
     )?;
@@ -1763,7 +1797,7 @@ fn case_173(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.text case[3]`.
-fn case_174(_: &mut Machine) -> R<()> {
+fn case_177(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::number::text(&crate::sheet::number::Number::new(-7, None)?),
     )?;
@@ -1773,7 +1807,7 @@ fn case_174(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.text case[4]`.
-fn case_175(_: &mut Machine) -> R<()> {
+fn case_178(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::number::text(
             &crate::sheet::number::Number::new(1, Some(1000000000000_i128))?,
@@ -1785,7 +1819,7 @@ fn case_175(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.unsigned case[0]`.
-fn case_176(_: &mut Machine) -> R<()> {
+fn case_179(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::unsigned("12"))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::number::Literal> = Opt::Some(
@@ -1795,7 +1829,7 @@ fn case_176(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.unsigned case[1]`.
-fn case_177(_: &mut Machine) -> R<()> {
+fn case_180(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::unsigned("1.50"))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::number::Literal> = Opt::Some(
@@ -1805,7 +1839,7 @@ fn case_177(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.unsigned case[2]`.
-fn case_178(_: &mut Machine) -> R<()> {
+fn case_181(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::unsigned(".5"))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::number::Literal> = Opt::Some(
@@ -1815,7 +1849,7 @@ fn case_178(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.unsigned case[3]`.
-fn case_179(_: &mut Machine) -> R<()> {
+fn case_182(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::unsigned("1."))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::number::Literal> = Opt::Some(
@@ -1825,7 +1859,7 @@ fn case_179(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.unsigned case[4]`.
-fn case_180(_: &mut Machine) -> R<()> {
+fn case_183(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::unsigned("007"))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::number::Literal> = Opt::Some(
@@ -1835,7 +1869,7 @@ fn case_180(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.unsigned case[5]`.
-fn case_181(_: &mut Machine) -> R<()> {
+fn case_184(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::unsigned("0.000000000000000001"))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::number::Literal> = Opt::Some(
@@ -1845,7 +1879,7 @@ fn case_181(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.unsigned case[6]`.
-fn case_182(_: &mut Machine) -> R<()> {
+fn case_185(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::unsigned("."))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::number::Literal> = Opt::None;
@@ -1853,7 +1887,7 @@ fn case_182(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.unsigned case[7]`.
-fn case_183(_: &mut Machine) -> R<()> {
+fn case_186(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::unsigned(""))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::number::Literal> = Opt::None;
@@ -1861,7 +1895,7 @@ fn case_183(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.unsigned case[8]`.
-fn case_184(_: &mut Machine) -> R<()> {
+fn case_187(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::unsigned("1.2.3"))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::number::Literal> = Opt::None;
@@ -1869,7 +1903,7 @@ fn case_184(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.unsigned case[9]`.
-fn case_185(_: &mut Machine) -> R<()> {
+fn case_188(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::unsigned("1e3"))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::number::Literal> = Opt::None;
@@ -1877,7 +1911,7 @@ fn case_185(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.unsigned case[10]`.
-fn case_186(_: &mut Machine) -> R<()> {
+fn case_189(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::unsigned("1:"))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::number::Literal> = Opt::None;
@@ -1885,7 +1919,7 @@ fn case_186(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.unsigned case[11]`.
-fn case_187(_: &mut Machine) -> R<()> {
+fn case_190(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::unsigned("0.0000000000000000001"))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::number::Literal> = Opt::None;
@@ -1893,7 +1927,7 @@ fn case_187(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.unsigned case[12]`.
-fn case_188(_: &mut Machine) -> R<()> {
+fn case_191(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::unsigned("1234567890123456789"))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::number::Literal> = Opt::None;
@@ -1901,7 +1935,7 @@ fn case_188(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.read case[0]`.
-fn case_189(_: &mut Machine) -> R<()> {
+fn case_192(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::read("-3.5"))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::number::Literal> = Opt::Some(
@@ -1911,7 +1945,7 @@ fn case_189(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.read case[1]`.
-fn case_190(_: &mut Machine) -> R<()> {
+fn case_193(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::read("+3"))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::number::Literal> = Opt::Some(
@@ -1921,7 +1955,7 @@ fn case_190(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.read case[2]`.
-fn case_191(_: &mut Machine) -> R<()> {
+fn case_194(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::read(" 12% "))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::number::Literal> = Opt::Some(
@@ -1931,7 +1965,7 @@ fn case_191(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.read case[3]`.
-fn case_192(_: &mut Machine) -> R<()> {
+fn case_195(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::read("-"))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::number::Literal> = Opt::None;
@@ -1939,7 +1973,7 @@ fn case_192(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.read case[4]`.
-fn case_193(_: &mut Machine) -> R<()> {
+fn case_196(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::read("--3"))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::number::Literal> = Opt::None;
@@ -1947,7 +1981,7 @@ fn case_193(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.read case[5]`.
-fn case_194(_: &mut Machine) -> R<()> {
+fn case_197(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::read("%"))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::number::Literal> = Opt::None;
@@ -1955,7 +1989,7 @@ fn case_194(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.number.read case[6]`.
-fn case_195(_: &mut Machine) -> R<()> {
+fn case_198(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::number::read("0.00000000000000001%"))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::number::Literal> = Opt::None;
@@ -1963,7 +1997,7 @@ fn case_195(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.reader.words case[0]`.
-fn case_196(_: &mut Machine) -> R<()> {
+fn case_199(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::words("1.5+a1"))?;
     rt::digest::reply(&got);
     let want: Vec<crate::sheet::reader::Word> = vec![
@@ -1981,7 +2015,7 @@ fn case_196(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.reader.words case[1]`.
-fn case_197(_: &mut Machine) -> R<()> {
+fn case_200(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::words("\"a \"\"b\"\"\"&\"\""))?;
     rt::digest::reply(&got);
     let want: Vec<crate::sheet::reader::Word> = vec![
@@ -1999,7 +2033,7 @@ fn case_197(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.reader.words case[2]`.
-fn case_198(_: &mut Machine) -> R<()> {
+fn case_201(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::words("#REF! <> 2"))?;
     rt::digest::reply(&got);
     let want: Vec<crate::sheet::reader::Word> = vec![
@@ -2017,7 +2051,7 @@ fn case_198(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.reader.words case[3]`.
-fn case_199(_: &mut Machine) -> R<()> {
+fn case_202(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::words(""))?;
     rt::digest::reply(&got);
     let want: Vec<crate::sheet::reader::Word> = Vec::<crate::sheet::reader::Word>::new();
@@ -2025,7 +2059,7 @@ fn case_199(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.reader.reference case[0]`.
-fn case_200(_: &mut Machine) -> R<()> {
+fn case_203(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::reference("b3"))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::formula::Ref> = Opt::Some(
@@ -2035,7 +2069,7 @@ fn case_200(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.reader.reference case[1]`.
-fn case_201(_: &mut Machine) -> R<()> {
+fn case_204(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::reference("$B$3"))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::formula::Ref> = Opt::Some(
@@ -2045,7 +2079,7 @@ fn case_201(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.reader.reference case[2]`.
-fn case_202(_: &mut Machine) -> R<()> {
+fn case_205(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::reference("B$3"))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::formula::Ref> = Opt::Some(
@@ -2055,7 +2089,7 @@ fn case_202(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.reader.reference case[3]`.
-fn case_203(_: &mut Machine) -> R<()> {
+fn case_206(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::reference("$B3"))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::formula::Ref> = Opt::Some(
@@ -2065,7 +2099,7 @@ fn case_203(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.reader.reference case[4]`.
-fn case_204(_: &mut Machine) -> R<()> {
+fn case_207(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::reference("$$B3"))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::formula::Ref> = Opt::None;
@@ -2073,7 +2107,7 @@ fn case_204(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.reader.reference case[5]`.
-fn case_205(_: &mut Machine) -> R<()> {
+fn case_208(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::reference("B3$"))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::formula::Ref> = Opt::None;
@@ -2081,7 +2115,7 @@ fn case_205(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.reader.reference case[6]`.
-fn case_206(_: &mut Machine) -> R<()> {
+fn case_209(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::reference("B"))?;
     rt::digest::reply(&got);
     let want: Opt<crate::sheet::formula::Ref> = Opt::None;
@@ -2089,7 +2123,7 @@ fn case_206(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.reader.read case[0]`.
-fn case_207(_: &mut Machine) -> R<()> {
+fn case_210(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::read("1 + 2*3"))?;
     rt::digest::reply(&got);
     let want: crate::sheet::formula::Expr = crate::sheet::formula::Expr::Two {
@@ -2121,7 +2155,7 @@ fn case_207(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.reader.read case[1]`.
-fn case_208(_: &mut Machine) -> R<()> {
+fn case_211(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::read("-2^2"))?;
     rt::digest::reply(&got);
     let want: crate::sheet::formula::Expr = crate::sheet::formula::Expr::Two {
@@ -2145,7 +2179,7 @@ fn case_208(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.reader.read case[2]`.
-fn case_209(_: &mut Machine) -> R<()> {
+fn case_212(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::read("sum(b2:a1, tax)"))?;
     rt::digest::reply(&got);
     let want: crate::sheet::formula::Expr = crate::sheet::formula::Expr::Call {
@@ -2164,7 +2198,7 @@ fn case_209(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.reader.read case[3]`.
-fn case_210(_: &mut Machine) -> R<()> {
+fn case_213(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::read("SUM()"))?;
     rt::digest::reply(&got);
     let want: crate::sheet::formula::Expr = crate::sheet::formula::Expr::Call {
@@ -2175,7 +2209,7 @@ fn case_210(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.reader.read case[4]`.
-fn case_211(_: &mut Machine) -> R<()> {
+fn case_214(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::read("\n.5\t%\r"))?;
     rt::digest::reply(&got);
     let want: crate::sheet::formula::Expr = crate::sheet::formula::Expr::Percent {
@@ -2189,7 +2223,7 @@ fn case_211(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.reader.read case[5]`.
-fn case_212(_: &mut Machine) -> R<()> {
+fn case_215(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::read("+1"))?;
     rt::digest::reply(&got);
     let want: crate::sheet::formula::Expr = crate::sheet::formula::Expr::new_amount(
@@ -2199,7 +2233,7 @@ fn case_212(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.reader.read case[6]`.
-fn case_213(_: &mut Machine) -> R<()> {
+fn case_216(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::read("-++1"))?;
     rt::digest::reply(&got);
     let want: crate::sheet::formula::Expr = crate::sheet::formula::Expr::Negated {
@@ -2213,7 +2247,7 @@ fn case_213(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.reader.read case[7]`.
-fn case_214(_: &mut Machine) -> R<()> {
+fn case_217(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::read("sum"))?;
     rt::digest::reply(&got);
     let want: crate::sheet::formula::Expr = crate::sheet::formula::Expr::new_named(
@@ -2223,14 +2257,14 @@ fn case_214(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.reader.read case[8]`.
-fn case_215(_: &mut Machine) -> R<()> {
+fn case_218(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::read("(1 2"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "Unreadable", vec![])
 }
 
 /// `sheet.reader.read case[9]`.
-fn case_216(_: &mut Machine) -> R<()> {
+fn case_219(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::read("foo(true)"))?;
     rt::digest::reply(&got);
     let want: crate::sheet::formula::Expr = crate::sheet::formula::Expr::new_unknown(
@@ -2245,91 +2279,91 @@ fn case_216(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.reader.read case[10]`.
-fn case_217(_: &mut Machine) -> R<()> {
+fn case_220(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::read(""))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "Unreadable", vec![])
 }
 
 /// `sheet.reader.read case[11]`.
-fn case_218(_: &mut Machine) -> R<()> {
+fn case_221(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::read("1 2"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "Unreadable", vec![])
 }
 
 /// `sheet.reader.read case[12]`.
-fn case_219(_: &mut Machine) -> R<()> {
+fn case_222(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::read("(1"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "Unreadable", vec![])
 }
 
 /// `sheet.reader.read case[13]`.
-fn case_220(_: &mut Machine) -> R<()> {
+fn case_223(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::read("1)"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "Unreadable", vec![])
 }
 
 /// `sheet.reader.read case[14]`.
-fn case_221(_: &mut Machine) -> R<()> {
+fn case_224(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::read("SUM(1,)"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "Unreadable", vec![])
 }
 
 /// `sheet.reader.read case[15]`.
-fn case_222(_: &mut Machine) -> R<()> {
+fn case_225(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::read("SUM(,1)"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "Unreadable", vec![])
 }
 
 /// `sheet.reader.read case[16]`.
-fn case_223(_: &mut Machine) -> R<()> {
+fn case_226(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::read("A1:"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "Unreadable", vec![])
 }
 
 /// `sheet.reader.read case[17]`.
-fn case_224(_: &mut Machine) -> R<()> {
+fn case_227(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::read("A1:tax"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "Unreadable", vec![])
 }
 
 /// `sheet.reader.read case[18]`.
-fn case_225(_: &mut Machine) -> R<()> {
+fn case_228(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::read("\"open"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "Unreadable", vec![])
 }
 
 /// `sheet.reader.read case[19]`.
-fn case_226(_: &mut Machine) -> R<()> {
+fn case_229(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::read("1 # 2"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "Unreadable", vec![])
 }
 
 /// `sheet.reader.read case[20]`.
-fn case_227(_: &mut Machine) -> R<()> {
+fn case_230(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::read("1+é"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "Unreadable", vec![])
 }
 
 /// `sheet.reader.read case[21]`.
-fn case_228(_: &mut Machine) -> R<()> {
+fn case_231(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::reader::read("a1(2)"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "Unreadable", vec![])
 }
 
 /// `sheet.shift.moved case[0]`.
-fn case_229(_: &mut Machine) -> R<()> {
+fn case_232(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::shift::moved(4, 5, true))?;
     rt::digest::reply(&got);
     let want: Opt<Int> = Opt::Some(4);
@@ -2337,7 +2371,7 @@ fn case_229(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.shift.moved case[1]`.
-fn case_230(_: &mut Machine) -> R<()> {
+fn case_233(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::shift::moved(5, 5, true))?;
     rt::digest::reply(&got);
     let want: Opt<Int> = Opt::Some(6);
@@ -2345,7 +2379,7 @@ fn case_230(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.shift.moved case[2]`.
-fn case_231(_: &mut Machine) -> R<()> {
+fn case_234(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::shift::moved(4, 5, false))?;
     rt::digest::reply(&got);
     let want: Opt<Int> = Opt::Some(4);
@@ -2353,7 +2387,7 @@ fn case_231(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.shift.moved case[3]`.
-fn case_232(_: &mut Machine) -> R<()> {
+fn case_235(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::shift::moved(5, 5, false))?;
     rt::digest::reply(&got);
     let want: Opt<Int> = Opt::None;
@@ -2361,7 +2395,7 @@ fn case_232(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.shift.moved case[4]`.
-fn case_233(_: &mut Machine) -> R<()> {
+fn case_236(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::shift::moved(6, 5, false))?;
     rt::digest::reply(&got);
     let want: Opt<Int> = Opt::Some(5);
@@ -2369,7 +2403,7 @@ fn case_233(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.shift.stretched case[0]`.
-fn case_234(_: &mut Machine) -> R<()> {
+fn case_237(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::shift::stretched(2, 4, 2, true))?;
     rt::digest::reply(&got);
     let want: Opt<(Int, Int)> = Opt::Some((3, 5));
@@ -2377,7 +2411,7 @@ fn case_234(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.shift.stretched case[1]`.
-fn case_235(_: &mut Machine) -> R<()> {
+fn case_238(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::shift::stretched(2, 4, 3, true))?;
     rt::digest::reply(&got);
     let want: Opt<(Int, Int)> = Opt::Some((2, 5));
@@ -2385,7 +2419,7 @@ fn case_235(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.shift.stretched case[2]`.
-fn case_236(_: &mut Machine) -> R<()> {
+fn case_239(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::shift::stretched(2, 4, 5, true))?;
     rt::digest::reply(&got);
     let want: Opt<(Int, Int)> = Opt::Some((2, 4));
@@ -2393,7 +2427,7 @@ fn case_236(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.shift.stretched case[3]`.
-fn case_237(_: &mut Machine) -> R<()> {
+fn case_240(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::shift::stretched(2, 4, 2, false))?;
     rt::digest::reply(&got);
     let want: Opt<(Int, Int)> = Opt::Some((2, 3));
@@ -2401,7 +2435,7 @@ fn case_237(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.shift.stretched case[4]`.
-fn case_238(_: &mut Machine) -> R<()> {
+fn case_241(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::shift::stretched(2, 4, 4, false))?;
     rt::digest::reply(&got);
     let want: Opt<(Int, Int)> = Opt::Some((2, 3));
@@ -2409,7 +2443,7 @@ fn case_238(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.shift.stretched case[5]`.
-fn case_239(_: &mut Machine) -> R<()> {
+fn case_242(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::shift::stretched(2, 4, 1, false))?;
     rt::digest::reply(&got);
     let want: Opt<(Int, Int)> = Opt::Some((1, 3));
@@ -2417,7 +2451,7 @@ fn case_239(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.shift.stretched case[6]`.
-fn case_240(_: &mut Machine) -> R<()> {
+fn case_243(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::sheet::shift::stretched(2, 2, 2, false))?;
     rt::digest::reply(&got);
     let want: Opt<(Int, Int)> = Opt::None;
@@ -2425,7 +2459,7 @@ fn case_240(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.shift.after case[0]`.
-fn case_241(_: &mut Machine) -> R<()> {
+fn case_244(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::shift::after(
             &(crate::sheet::formula::Expr::At {
@@ -2444,7 +2478,7 @@ fn case_241(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.shift.after case[1]`.
-fn case_242(_: &mut Machine) -> R<()> {
+fn case_245(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::shift::after(
             &(crate::sheet::formula::Expr::At {
@@ -2463,7 +2497,7 @@ fn case_242(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.shift.after case[2]`.
-fn case_243(_: &mut Machine) -> R<()> {
+fn case_246(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::shift::after(
             &(crate::sheet::formula::Expr::At {
@@ -2482,7 +2516,7 @@ fn case_243(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.shift.after case[3]`.
-fn case_244(_: &mut Machine) -> R<()> {
+fn case_247(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::shift::after(
             &(crate::sheet::formula::Expr::At {
@@ -2501,7 +2535,7 @@ fn case_244(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.shift.after case[4]`.
-fn case_245(_: &mut Machine) -> R<()> {
+fn case_248(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::shift::after(
             &crate::sheet::formula::Expr::new_many(crate::sheet::formula::Corners {
@@ -2521,7 +2555,7 @@ fn case_245(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.shift.after case[5]`.
-fn case_246(_: &mut Machine) -> R<()> {
+fn case_249(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::shift::after(
             &crate::sheet::formula::Expr::new_many(crate::sheet::formula::Corners {
@@ -2541,7 +2575,7 @@ fn case_246(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.shift.after case[6]`.
-fn case_247(_: &mut Machine) -> R<()> {
+fn case_250(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::shift::after(
             &(crate::sheet::formula::Expr::Negated {
@@ -2568,7 +2602,7 @@ fn case_247(_: &mut Machine) -> R<()> {
 }
 
 /// Arguments of `sheet.tests.circles.a_named_circle_is_one` drawn from its parameters' types.
-fn draw_248(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+fn draw_251(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
     let a0 = crate::draw::map_spot_set_spot(m, draw)?;
     Ok(
         Box::new(move |m: &mut Machine| crate::sheet::tests::circles::a_named_circle_is_one(
@@ -2579,7 +2613,7 @@ fn draw_248(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
 }
 
 /// Arguments of `sheet.tests.circles.in_a_circle_when_it_needs_itself` drawn from its parameters' types.
-fn draw_249(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+fn draw_252(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
     let a0 = crate::draw::list_typing(m, draw)?;
     Ok(
         Box::new(move |m: &mut Machine| crate::sheet::tests::circles::in_a_circle_when_it_needs_itself(
@@ -2590,7 +2624,7 @@ fn draw_249(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
 }
 
 /// Arguments of `sheet.tests.contents.shown_and_typed_again` drawn from its parameters' types.
-fn draw_250(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+fn draw_253(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
     let a0 = crate::draw::text(m, draw)?;
     Ok(
         Box::new(move |m: &mut Machine| crate::sheet::tests::contents::shown_and_typed_again(
@@ -2601,7 +2635,7 @@ fn draw_250(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
 }
 
 /// Arguments of `sheet.tests.contents.shown_and_typed_again_in_pieces` drawn from its parameters' types.
-fn draw_251(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+fn draw_254(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
     let a0 = crate::draw::list_range_0_24_open(m, draw)?;
     Ok(
         Box::new(move |m: &mut Machine| crate::sheet::tests::contents::shown_and_typed_again_in_pieces(
@@ -2612,7 +2646,7 @@ fn draw_251(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
 }
 
 /// Arguments of `sheet.tests.contents.a_formula_shown_and_typed_again` drawn from its parameters' types.
-fn draw_252(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+fn draw_255(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
     let a0 = crate::draw::content(m, draw)?;
     Ok(
         Box::new(move |m: &mut Machine| crate::sheet::tests::contents::a_formula_shown_and_typed_again(
@@ -2623,7 +2657,7 @@ fn draw_252(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.corner.typed case[0]`.
-fn case_253(_: &mut Machine) -> R<()> {
+fn case_256(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::tests::corner::typed(
             &crate::sheet::tests::corner::Typed::new_said(2)?,
@@ -2635,7 +2669,7 @@ fn case_253(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.tests.corner.typed case[1]`.
-fn case_254(_: &mut Machine) -> R<()> {
+fn case_257(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::tests::corner::typed(
             &(crate::sheet::tests::corner::Typed::Pair {
@@ -2653,7 +2687,7 @@ fn case_254(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.tests.corner.typed case[2]`.
-fn case_255(_: &mut Machine) -> R<()> {
+fn case_258(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::tests::corner::typed(
             &(crate::sheet::tests::corner::Typed::Fold {
@@ -2669,7 +2703,7 @@ fn case_255(_: &mut Machine) -> R<()> {
 }
 
 /// Arguments of `sheet.tests.formulas.written_and_read_again` drawn from its parameters' types.
-fn draw_256(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+fn draw_259(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
     let a0 = crate::draw::expr(m, draw)?;
     Ok(
         Box::new(move |m: &mut Machine| crate::sheet::tests::formulas::written_and_read_again(
@@ -2692,7 +2726,7 @@ fn law_4(m: &mut Machine, draw: &mut Draw<'_>) -> R<Claim<Machine>> {
 }
 
 /// `sheet.tests.functions.what_goes_first case[0]`: the row's values.
-fn case_258(_: &mut Machine) -> R<Body<Machine>> {
+fn case_261(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=10-3-2");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -2707,7 +2741,7 @@ fn case_258(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_goes_first case[1]`: the row's values.
-fn case_259(_: &mut Machine) -> R<Body<Machine>> {
+fn case_262(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=16/4/2");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -2722,7 +2756,7 @@ fn case_259(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_goes_first case[2]`: the row's values.
-fn case_260(_: &mut Machine) -> R<Body<Machine>> {
+fn case_263(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=2^3^2");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -2737,7 +2771,7 @@ fn case_260(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_goes_first case[3]`: the row's values.
-fn case_261(_: &mut Machine) -> R<Body<Machine>> {
+fn case_264(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=2*3^2");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -2752,7 +2786,7 @@ fn case_261(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_goes_first case[4]`: the row's values.
-fn case_262(_: &mut Machine) -> R<Body<Machine>> {
+fn case_265(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=12/2^2");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -2767,7 +2801,7 @@ fn case_262(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_goes_first case[5]`: the row's values.
-fn case_263(_: &mut Machine) -> R<Body<Machine>> {
+fn case_266(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=2+3*4");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -2782,7 +2816,7 @@ fn case_263(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_goes_first case[6]`: the row's values.
-fn case_264(_: &mut Machine) -> R<Body<Machine>> {
+fn case_267(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=2-6/3");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -2797,7 +2831,7 @@ fn case_264(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_goes_first case[7]`: the row's values.
-fn case_265(_: &mut Machine) -> R<Body<Machine>> {
+fn case_268(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=1&2-3");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -2812,7 +2846,7 @@ fn case_265(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_goes_first case[8]`: the row's values.
-fn case_266(_: &mut Machine) -> R<Body<Machine>> {
+fn case_269(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=11=1&1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -2827,7 +2861,7 @@ fn case_266(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_goes_first case[9]`: the row's values.
-fn case_267(_: &mut Machine) -> R<Body<Machine>> {
+fn case_270(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=\"1\"&1=\"11\"");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -2842,7 +2876,7 @@ fn case_267(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_goes_first case[10]`: the row's values.
-fn case_268(_: &mut Machine) -> R<Body<Machine>> {
+fn case_271(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=2^50%*2");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -2857,7 +2891,7 @@ fn case_268(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_goes_first case[11]`: the row's values.
-fn case_269(_: &mut Machine) -> R<Body<Machine>> {
+fn case_272(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=200%^2");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -2872,7 +2906,7 @@ fn case_269(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_goes_first case[12]`: the row's values.
-fn case_270(_: &mut Machine) -> R<Body<Machine>> {
+fn case_273(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=-2^2");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -2887,7 +2921,7 @@ fn case_270(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[0]`: the row's values.
-fn case_271(_: &mut Machine) -> R<Body<Machine>> {
+fn case_274(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=2-5");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -2902,7 +2936,7 @@ fn case_271(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[1]`: the row's values.
-fn case_272(_: &mut Machine) -> R<Body<Machine>> {
+fn case_275(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=2*5");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -2917,7 +2951,7 @@ fn case_272(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[2]`: the row's values.
-fn case_273(_: &mut Machine) -> R<Body<Machine>> {
+fn case_276(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=7/2");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -2932,7 +2966,7 @@ fn case_273(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[3]`: the row's values.
-fn case_274(_: &mut Machine) -> R<Body<Machine>> {
+fn case_277(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=1/2/(3/4)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -2947,7 +2981,7 @@ fn case_274(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[4]`: the row's values.
-fn case_275(_: &mut Machine) -> R<Body<Machine>> {
+fn case_278(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=1/2/(-3/4)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -2962,7 +2996,7 @@ fn case_275(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[5]`: the row's values.
-fn case_276(_: &mut Machine) -> R<Body<Machine>> {
+fn case_279(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=1/0");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -2977,7 +3011,7 @@ fn case_276(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[6]`: the row's values.
-fn case_277(_: &mut Machine) -> R<Body<Machine>> {
+fn case_280(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=-3+50%");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -2992,7 +3026,7 @@ fn case_277(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[7]`: the row's values.
-fn case_278(_: &mut Machine) -> R<Body<Machine>> {
+fn case_281(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=2^10");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3007,7 +3041,7 @@ fn case_278(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[8]`: the row's values.
-fn case_279(_: &mut Machine) -> R<Body<Machine>> {
+fn case_282(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=5^0");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3022,7 +3056,7 @@ fn case_279(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[9]`: the row's values.
-fn case_280(_: &mut Machine) -> R<Body<Machine>> {
+fn case_283(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=(1/2)^3");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3037,7 +3071,7 @@ fn case_280(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[10]`: the row's values.
-fn case_281(_: &mut Machine) -> R<Body<Machine>> {
+fn case_284(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=(1/2)^0");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3052,7 +3086,7 @@ fn case_281(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[11]`: the row's values.
-fn case_282(_: &mut Machine) -> R<Body<Machine>> {
+fn case_285(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=2^-2");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3067,7 +3101,7 @@ fn case_282(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[12]`: the row's values.
-fn case_283(_: &mut Machine) -> R<Body<Machine>> {
+fn case_286(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=(-1)^3");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3082,7 +3116,7 @@ fn case_283(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[13]`: the row's values.
-fn case_284(_: &mut Machine) -> R<Body<Machine>> {
+fn case_287(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=(-1)^4");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3097,7 +3131,7 @@ fn case_284(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[14]`: the row's values.
-fn case_285(_: &mut Machine) -> R<Body<Machine>> {
+fn case_288(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=0^2");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3112,7 +3146,7 @@ fn case_285(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[15]`: the row's values.
-fn case_286(_: &mut Machine) -> R<Body<Machine>> {
+fn case_289(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=0^1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3127,7 +3161,7 @@ fn case_286(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[16]`: the row's values.
-fn case_287(_: &mut Machine) -> R<Body<Machine>> {
+fn case_290(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=0^0");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3142,7 +3176,7 @@ fn case_287(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[17]`: the row's values.
-fn case_288(_: &mut Machine) -> R<Body<Machine>> {
+fn case_291(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=0^-1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3157,7 +3191,7 @@ fn case_288(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[18]`: the row's values.
-fn case_289(_: &mut Machine) -> R<Body<Machine>> {
+fn case_292(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=4^0.5");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3172,7 +3206,7 @@ fn case_289(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[19]`: the row's values.
-fn case_290(_: &mut Machine) -> R<Body<Machine>> {
+fn case_293(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=10^40");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3187,7 +3221,7 @@ fn case_290(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[20]`: the row's values.
-fn case_291(_: &mut Machine) -> R<Body<Machine>> {
+fn case_294(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=1<2");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3202,7 +3236,7 @@ fn case_291(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[21]`: the row's values.
-fn case_292(_: &mut Machine) -> R<Body<Machine>> {
+fn case_295(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=1<1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3217,7 +3251,7 @@ fn case_292(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[22]`: the row's values.
-fn case_293(_: &mut Machine) -> R<Body<Machine>> {
+fn case_296(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=2<1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3232,7 +3266,7 @@ fn case_293(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[23]`: the row's values.
-fn case_294(_: &mut Machine) -> R<Body<Machine>> {
+fn case_297(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=1<=1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3247,7 +3281,7 @@ fn case_294(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[24]`: the row's values.
-fn case_295(_: &mut Machine) -> R<Body<Machine>> {
+fn case_298(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=2<=1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3262,7 +3296,7 @@ fn case_295(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[25]`: the row's values.
-fn case_296(_: &mut Machine) -> R<Body<Machine>> {
+fn case_299(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=2>1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3277,7 +3311,7 @@ fn case_296(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[26]`: the row's values.
-fn case_297(_: &mut Machine) -> R<Body<Machine>> {
+fn case_300(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=1>1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3292,7 +3326,7 @@ fn case_297(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[27]`: the row's values.
-fn case_298(_: &mut Machine) -> R<Body<Machine>> {
+fn case_301(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=1>=1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3307,7 +3341,7 @@ fn case_298(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[28]`: the row's values.
-fn case_299(_: &mut Machine) -> R<Body<Machine>> {
+fn case_302(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=1>=2");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3322,7 +3356,7 @@ fn case_299(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[29]`: the row's values.
-fn case_300(_: &mut Machine) -> R<Body<Machine>> {
+fn case_303(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=1=1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3337,7 +3371,7 @@ fn case_300(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[30]`: the row's values.
-fn case_301(_: &mut Machine) -> R<Body<Machine>> {
+fn case_304(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=1=2");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3352,7 +3386,7 @@ fn case_301(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[31]`: the row's values.
-fn case_302(_: &mut Machine) -> R<Body<Machine>> {
+fn case_305(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=1<>2");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3367,7 +3401,7 @@ fn case_302(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[32]`: the row's values.
-fn case_303(_: &mut Machine) -> R<Body<Machine>> {
+fn case_306(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=1<>1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3382,7 +3416,7 @@ fn case_303(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[33]`: the row's values.
-fn case_304(_: &mut Machine) -> R<Body<Machine>> {
+fn case_307(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=\"z\"<FALSE");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3397,7 +3431,7 @@ fn case_304(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[34]`: the row's values.
-fn case_305(_: &mut Machine) -> R<Body<Machine>> {
+fn case_308(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=FALSE=FALSE");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3412,7 +3446,7 @@ fn case_305(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[35]`: the row's values.
-fn case_306(_: &mut Machine) -> R<Body<Machine>> {
+fn case_309(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=TRUE=TRUE");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3427,7 +3461,7 @@ fn case_306(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[36]`: the row's values.
-fn case_307(_: &mut Machine) -> R<Body<Machine>> {
+fn case_310(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=TRUE<=FALSE");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3442,7 +3476,7 @@ fn case_307(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[37]`: the row's values.
-fn case_308(_: &mut Machine) -> R<Body<Machine>> {
+fn case_311(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=\"a\"&Z9&1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3457,7 +3491,7 @@ fn case_308(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[38]`: the row's values.
-fn case_309(_: &mut Machine) -> R<Body<Machine>> {
+fn case_312(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=Z9&\"a\"");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3472,7 +3506,7 @@ fn case_309(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[39]`: the row's values.
-fn case_310(_: &mut Machine) -> R<Body<Machine>> {
+fn case_313(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=SUM(\"5\",15,TRUE)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3487,7 +3521,7 @@ fn case_310(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[40]`: the row's values.
-fn case_311(_: &mut Machine) -> R<Body<Machine>> {
+fn case_314(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=SUM(tax,1/0)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3502,7 +3536,7 @@ fn case_311(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[41]`: the row's values.
-fn case_312(_: &mut Machine) -> R<Body<Machine>> {
+fn case_315(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=SUM(999999999999999999,999999999999999999,5)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3517,7 +3551,7 @@ fn case_312(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[42]`: the row's values.
-fn case_313(_: &mut Machine) -> R<Body<Machine>> {
+fn case_316(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=MIN(3,1,2)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3532,7 +3566,7 @@ fn case_313(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[43]`: the row's values.
-fn case_314(_: &mut Machine) -> R<Body<Machine>> {
+fn case_317(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=MAX(1,3,2)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3547,7 +3581,7 @@ fn case_314(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[44]`: the row's values.
-fn case_315(_: &mut Machine) -> R<Body<Machine>> {
+fn case_318(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=AVERAGE(1,2,6)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3562,7 +3596,7 @@ fn case_315(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[45]`: the row's values.
-fn case_316(_: &mut Machine) -> R<Body<Machine>> {
+fn case_319(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=AVERAGE(999999999999999999,999999999999999999)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3577,7 +3611,7 @@ fn case_316(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[46]`: the row's values.
-fn case_317(_: &mut Machine) -> R<Body<Machine>> {
+fn case_320(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=ROUND(2.567,2)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3592,7 +3626,7 @@ fn case_317(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[47]`: the row's values.
-fn case_318(_: &mut Machine) -> R<Body<Machine>> {
+fn case_321(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=ROUND(\"1250\",-2)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3607,7 +3641,7 @@ fn case_318(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[48]`: the row's values.
-fn case_319(_: &mut Machine) -> R<Body<Machine>> {
+fn case_322(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=ROUND(1,18)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3622,7 +3656,7 @@ fn case_319(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[49]`: the row's values.
-fn case_320(_: &mut Machine) -> R<Body<Machine>> {
+fn case_323(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=ROUND(1,19)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3637,7 +3671,7 @@ fn case_320(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[50]`: the row's values.
-fn case_321(_: &mut Machine) -> R<Body<Machine>> {
+fn case_324(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=ROUND(1,-19)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3652,7 +3686,7 @@ fn case_321(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[51]`: the row's values.
-fn case_322(_: &mut Machine) -> R<Body<Machine>> {
+fn case_325(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=ROUND(1)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3667,7 +3701,7 @@ fn case_322(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[52]`: the row's values.
-fn case_323(_: &mut Machine) -> R<Body<Machine>> {
+fn case_326(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=ROUND(1,2,3)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3682,7 +3716,7 @@ fn case_323(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[53]`: the row's values.
-fn case_324(_: &mut Machine) -> R<Body<Machine>> {
+fn case_327(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=IF(1,2,3)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3697,7 +3731,7 @@ fn case_324(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[54]`: the row's values.
-fn case_325(_: &mut Machine) -> R<Body<Machine>> {
+fn case_328(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=IF(0,2,3)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3712,7 +3746,7 @@ fn case_325(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[55]`: the row's values.
-fn case_326(_: &mut Machine) -> R<Body<Machine>> {
+fn case_329(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=IF(\"true\",2)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3727,7 +3761,7 @@ fn case_326(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[56]`: the row's values.
-fn case_327(_: &mut Machine) -> R<Body<Machine>> {
+fn case_330(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=IF(0,2)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3742,7 +3776,7 @@ fn case_327(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[57]`: the row's values.
-fn case_328(_: &mut Machine) -> R<Body<Machine>> {
+fn case_331(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=IF(1)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3757,7 +3791,7 @@ fn case_328(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[58]`: the row's values.
-fn case_329(_: &mut Machine) -> R<Body<Machine>> {
+fn case_332(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=IF(1,2,3,4)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3772,7 +3806,7 @@ fn case_329(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[59]`: the row's values.
-fn case_330(_: &mut Machine) -> R<Body<Machine>> {
+fn case_333(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=IF(TRUE,Z9)=\"\"");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3787,7 +3821,7 @@ fn case_330(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[60]`: the row's values.
-fn case_331(_: &mut Machine) -> R<Body<Machine>> {
+fn case_334(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=IF(FALSE,1,Z9)=\"\"");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3802,7 +3836,7 @@ fn case_331(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[61]`: the row's values.
-fn case_332(_: &mut Machine) -> R<Body<Machine>> {
+fn case_335(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=tax");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3817,7 +3851,7 @@ fn case_332(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[62]`: the row's values.
-fn case_333(_: &mut Machine) -> R<Body<Machine>> {
+fn case_336(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=foo(1)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3832,7 +3866,7 @@ fn case_333(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_a_formula_is_worth case[63]`: the row's values.
-fn case_334(_: &mut Machine) -> R<Body<Machine>> {
+fn case_337(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=#REF!");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3847,7 +3881,7 @@ fn case_334(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_cells_are_worth case[0]`: the row's values.
-fn case_335(_: &mut Machine) -> R<Body<Machine>> {
+fn case_338(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=SUM(A1:E1)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3862,7 +3896,7 @@ fn case_335(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_cells_are_worth case[1]`: the row's values.
-fn case_336(_: &mut Machine) -> R<Body<Machine>> {
+fn case_339(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=SUM(A1:F1)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3877,7 +3911,7 @@ fn case_336(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_cells_are_worth case[2]`: the row's values.
-fn case_337(_: &mut Machine) -> R<Body<Machine>> {
+fn case_340(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=COUNT(A1:F1)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3892,7 +3926,7 @@ fn case_337(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_cells_are_worth case[3]`: the row's values.
-fn case_338(_: &mut Machine) -> R<Body<Machine>> {
+fn case_341(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=AVERAGE(B1:C1)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3907,7 +3941,7 @@ fn case_338(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_cells_are_worth case[4]`: the row's values.
-fn case_339(_: &mut Machine) -> R<Body<Machine>> {
+fn case_342(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=IF(D1=0,0,A1/D1)");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3922,7 +3956,7 @@ fn case_339(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_cells_are_worth case[5]`: the row's values.
-fn case_340(_: &mut Machine) -> R<Body<Machine>> {
+fn case_343(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=A1+E1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3937,7 +3971,7 @@ fn case_340(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_cells_are_worth case[6]`: the row's values.
-fn case_341(_: &mut Machine) -> R<Body<Machine>> {
+fn case_344(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=A1+B1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3952,7 +3986,7 @@ fn case_341(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_cells_are_worth case[7]`: the row's values.
-fn case_342(_: &mut Machine) -> R<Body<Machine>> {
+fn case_345(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=-B1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3967,7 +4001,7 @@ fn case_342(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_cells_are_worth case[8]`: the row's values.
-fn case_343(_: &mut Machine) -> R<Body<Machine>> {
+fn case_346(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=C1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3982,7 +4016,7 @@ fn case_343(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `sheet.tests.functions.what_cells_are_worth case[9]`: the row's values.
-fn case_344(_: &mut Machine) -> R<Body<Machine>> {
+fn case_347(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("=A1:B1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -3997,7 +4031,7 @@ fn case_344(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// Arguments of `sheet.tests.lines.a_line_in_and_out_changes_nothing` drawn from its parameters' types.
-fn draw_351(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+fn draw_355(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
     let a0 = crate::draw::map_spot_typed(m, draw)?;
     let a1 = crate::draw::near(m, draw)?;
     Ok(
@@ -4010,7 +4044,7 @@ fn draw_351(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
 }
 
 /// Arguments of `sheet.tests.tables.written_and_read_again` drawn from its parameters' types.
-fn draw_352(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+fn draw_356(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
     let a0 = crate::draw::list_row(m, draw)?;
     Ok(
         Box::new(move |m: &mut Machine| crate::sheet::tests::tables::written_and_read_again(
@@ -4021,7 +4055,7 @@ fn draw_352(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
 }
 
 /// `sheet.value.trouble_text case[0]`.
-fn case_353(_: &mut Machine) -> R<()> {
+fn case_357(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::value::trouble_text(
             &(crate::sheet::value::Trouble::Known {
@@ -4035,7 +4069,7 @@ fn case_353(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.value.trouble_text case[1]`.
-fn case_354(_: &mut Machine) -> R<()> {
+fn case_358(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::value::trouble_text(
             &(crate::sheet::value::Trouble::Circle {
@@ -4052,7 +4086,7 @@ fn case_354(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.writer.ref_text case[0]`.
-fn case_355(_: &mut Machine) -> R<()> {
+fn case_359(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::writer::ref_text(
             &crate::sheet::formula::Ref::new(1, 1, None, None)?,
@@ -4064,7 +4098,7 @@ fn case_355(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.writer.ref_text case[1]`.
-fn case_356(_: &mut Machine) -> R<()> {
+fn case_360(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::writer::ref_text(
             &crate::sheet::formula::Ref::new(12, 28, Some(true), Some(true))?,
@@ -4076,7 +4110,7 @@ fn case_356(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.writer.text case[0]`.
-fn case_357(_: &mut Machine) -> R<()> {
+fn case_361(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::writer::text(
             &(crate::sheet::formula::Expr::Two {
@@ -4112,7 +4146,7 @@ fn case_357(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.writer.text case[1]`.
-fn case_358(_: &mut Machine) -> R<()> {
+fn case_362(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::writer::text(
             &(crate::sheet::formula::Expr::Two {
@@ -4148,7 +4182,7 @@ fn case_358(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.writer.text case[2]`.
-fn case_359(_: &mut Machine) -> R<()> {
+fn case_363(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::writer::text(
             &(crate::sheet::formula::Expr::Negated {
@@ -4176,7 +4210,7 @@ fn case_359(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.writer.text case[3]`.
-fn case_360(_: &mut Machine) -> R<()> {
+fn case_364(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::writer::text(
             &(crate::sheet::formula::Expr::Two {
@@ -4204,7 +4238,7 @@ fn case_360(_: &mut Machine) -> R<()> {
 }
 
 /// `sheet.writer.text case[4]`.
-fn case_361(_: &mut Machine) -> R<()> {
+fn case_365(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::sheet::writer::text(
             &(crate::sheet::formula::Expr::Quote {
@@ -4380,6 +4414,12 @@ pub static TESTS: &[TestDecl<Machine>] = &[
         has_params: false,
         given: &[],
         run: crate::sheet::tests::limits::nothing_asked_is_nothing_answered,
+    },
+    TestDecl {
+        name: "sheet.tests.limits.the_far_corner_is_a_table",
+        has_params: false,
+        given: &[],
+        run: crate::sheet::tests::limits::the_far_corner_is_a_table,
     },
     TestDecl {
         name: "sheet.tests.lines.a_line_in_and_out_changes_nothing",
@@ -5255,136 +5295,148 @@ pub static CHECKS: &[Check<Machine>] = &[
         what: What::Case(case_99),
     },
     Check {
-        name: "sheet.csv.read case[0]",
+        name: "sheet.csv.write case[0]",
         what: What::Case(case_100),
     },
     Check {
-        name: "sheet.csv.read case[1]",
+        name: "sheet.csv.write case[1]",
         what: What::Case(case_101),
     },
     Check {
-        name: "sheet.csv.read case[2]",
+        name: "sheet.csv.write case[2]",
         what: What::Case(case_102),
     },
     Check {
-        name: "sheet.csv.read case[3]",
+        name: "sheet.csv.read case[0]",
         what: What::Case(case_103),
     },
     Check {
-        name: "sheet.csv.read case[4]",
+        name: "sheet.csv.read case[1]",
         what: What::Case(case_104),
     },
     Check {
-        name: "sheet.csv.read case[5]",
+        name: "sheet.csv.read case[2]",
         what: What::Case(case_105),
     },
     Check {
-        name: "sheet.csv.read case[6]",
+        name: "sheet.csv.read case[3]",
         what: What::Case(case_106),
     },
     Check {
-        name: "sheet.csv.read case[7]",
+        name: "sheet.csv.read case[4]",
         what: What::Case(case_107),
     },
     Check {
-        name: "sheet.csv.read case[8]",
+        name: "sheet.csv.read case[5]",
         what: What::Case(case_108),
     },
     Check {
-        name: "sheet.csv.read case[9]",
+        name: "sheet.csv.read case[6]",
         what: What::Case(case_109),
     },
     Check {
-        name: "sheet.csv.read case[10]",
+        name: "sheet.csv.read case[7]",
         what: What::Case(case_110),
     },
     Check {
-        name: "sheet.csv.read case[11]",
+        name: "sheet.csv.read case[8]",
         what: What::Case(case_111),
     },
     Check {
-        name: "sheet.csv.read case[12]",
+        name: "sheet.csv.read case[9]",
         what: What::Case(case_112),
     },
     Check {
-        name: "sheet.csv.read case[13]",
+        name: "sheet.csv.read case[10]",
         what: What::Case(case_113),
     },
     Check {
-        name: "sheet.csv.read case[14]",
+        name: "sheet.csv.read case[11]",
         what: What::Case(case_114),
     },
     Check {
-        name: "sheet.formula.func_named case[0]",
+        name: "sheet.csv.read case[12]",
         what: What::Case(case_115),
     },
     Check {
-        name: "sheet.formula.func_named case[1]",
+        name: "sheet.csv.read case[13]",
         what: What::Case(case_116),
     },
     Check {
-        name: "sheet.formula.func_named case[2]",
+        name: "sheet.csv.read case[14]",
         what: What::Case(case_117),
     },
     Check {
-        name: "sheet.formula.is_name case[0]",
+        name: "sheet.formula.func_named case[0]",
         what: What::Case(case_118),
     },
     Check {
-        name: "sheet.formula.is_name case[1]",
+        name: "sheet.formula.func_named case[1]",
         what: What::Case(case_119),
     },
     Check {
-        name: "sheet.formula.is_name case[2]",
+        name: "sheet.formula.func_named case[2]",
         what: What::Case(case_120),
     },
     Check {
-        name: "sheet.formula.is_name case[3]",
+        name: "sheet.formula.is_name case[0]",
         what: What::Case(case_121),
     },
     Check {
-        name: "sheet.formula.is_name case[4]",
+        name: "sheet.formula.is_name case[1]",
         what: What::Case(case_122),
     },
     Check {
-        name: "sheet.formula.is_name case[5]",
+        name: "sheet.formula.is_name case[2]",
         what: What::Case(case_123),
     },
     Check {
-        name: "sheet.formula.is_name case[6]",
+        name: "sheet.formula.is_name case[3]",
         what: What::Case(case_124),
     },
     Check {
-        name: "sheet.formula.is_name case[7]",
+        name: "sheet.formula.is_name case[4]",
         what: What::Case(case_125),
     },
     Check {
-        name: "sheet.formula.is_name case[8]",
+        name: "sheet.formula.is_name case[5]",
         what: What::Case(case_126),
     },
     Check {
-        name: "sheet.formula.is_name case[9]",
+        name: "sheet.formula.is_name case[6]",
         what: What::Case(case_127),
     },
     Check {
-        name: "sheet.formula.is_name case[10]",
+        name: "sheet.formula.is_name case[7]",
         what: What::Case(case_128),
     },
     Check {
-        name: "sheet.formula.is_name case[11]",
+        name: "sheet.formula.is_name case[8]",
         what: What::Case(case_129),
     },
     Check {
-        name: "sheet.formula.is_name case[12]",
+        name: "sheet.formula.is_name case[9]",
         what: What::Case(case_130),
     },
     Check {
-        name: "sheet.formula.between case[0]",
+        name: "sheet.formula.is_name case[10]",
         what: What::Case(case_131),
     },
     Check {
-        name: "sheet.formula.between case[1]",
+        name: "sheet.formula.is_name case[11]",
         what: What::Case(case_132),
+    },
+    Check {
+        name: "sheet.formula.is_name case[12]",
+        what: What::Case(case_133),
+    },
+    Check {
+        name: "sheet.formula.between case[0]",
+        what: What::Case(case_134),
+    },
+    Check {
+        name: "sheet.formula.between case[1]",
+        what: What::Case(case_135),
     },
     Check {
         name: "sheet.laws.readers_and_history_fit_the_cells",
@@ -5496,7 +5548,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                 consts: crate::seen::test_6,
                 ..Mentions::NONE
             },
-            draw: draw_137,
+            draw: draw_140,
         },
     },
     Check {
@@ -5597,444 +5649,444 @@ pub static CHECKS: &[Check<Machine>] = &[
                 consts: crate::seen::test_7,
                 ..Mentions::NONE
             },
-            draw: draw_138,
+            draw: draw_141,
         },
     },
     Check {
         name: "sheet.number.quotient case[0]",
-        what: What::Case(case_139),
-    },
-    Check {
-        name: "sheet.number.quotient case[1]",
-        what: What::Case(case_140),
-    },
-    Check {
-        name: "sheet.number.quotient case[2]",
-        what: What::Case(case_141),
-    },
-    Check {
-        name: "sheet.number.quotient case[3]",
         what: What::Case(case_142),
     },
     Check {
-        name: "sheet.number.quotient case[4]",
+        name: "sheet.number.quotient case[1]",
         what: What::Case(case_143),
     },
     Check {
-        name: "sheet.number.quotient case[5]",
+        name: "sheet.number.quotient case[2]",
         what: What::Case(case_144),
     },
     Check {
-        name: "sheet.number.common case[0]",
+        name: "sheet.number.quotient case[3]",
         what: What::Case(case_145),
     },
     Check {
-        name: "sheet.number.common case[1]",
+        name: "sheet.number.quotient case[4]",
         what: What::Case(case_146),
     },
     Check {
-        name: "sheet.number.common case[2]",
+        name: "sheet.number.quotient case[5]",
         what: What::Case(case_147),
     },
     Check {
-        name: "sheet.number.ratio case[0]",
+        name: "sheet.number.common case[0]",
         what: What::Case(case_148),
     },
     Check {
-        name: "sheet.number.ratio case[1]",
+        name: "sheet.number.common case[1]",
         what: What::Case(case_149),
     },
     Check {
-        name: "sheet.number.ratio case[2]",
+        name: "sheet.number.common case[2]",
         what: What::Case(case_150),
     },
     Check {
-        name: "sheet.number.ratio case[3]",
+        name: "sheet.number.ratio case[0]",
         what: What::Case(case_151),
     },
     Check {
-        name: "sheet.number.ratio case[4]",
+        name: "sheet.number.ratio case[1]",
         what: What::Case(case_152),
     },
     Check {
-        name: "sheet.number.ratio case[5]",
+        name: "sheet.number.ratio case[2]",
         what: What::Case(case_153),
     },
     Check {
-        name: "sheet.number.ratio case[6]",
+        name: "sheet.number.ratio case[3]",
         what: What::Case(case_154),
     },
     Check {
-        name: "sheet.number.raise case[0]",
+        name: "sheet.number.ratio case[4]",
         what: What::Case(case_155),
     },
     Check {
-        name: "sheet.number.raise case[1]",
+        name: "sheet.number.ratio case[5]",
         what: What::Case(case_156),
     },
     Check {
-        name: "sheet.number.raise case[2]",
+        name: "sheet.number.ratio case[6]",
         what: What::Case(case_157),
     },
     Check {
-        name: "sheet.number.raise case[3]",
+        name: "sheet.number.raise case[0]",
         what: What::Case(case_158),
     },
     Check {
-        name: "sheet.number.raise case[4]",
+        name: "sheet.number.raise case[1]",
         what: What::Case(case_159),
     },
     Check {
-        name: "sheet.number.raise case[5]",
+        name: "sheet.number.raise case[2]",
         what: What::Case(case_160),
     },
     Check {
-        name: "sheet.number.raise case[6]",
+        name: "sheet.number.raise case[3]",
         what: What::Case(case_161),
     },
     Check {
-        name: "sheet.number.raise case[7]",
+        name: "sheet.number.raise case[4]",
         what: What::Case(case_162),
     },
     Check {
-        name: "sheet.number.round case[0]",
+        name: "sheet.number.raise case[5]",
         what: What::Case(case_163),
     },
     Check {
-        name: "sheet.number.round case[1]",
+        name: "sheet.number.raise case[6]",
         what: What::Case(case_164),
     },
     Check {
-        name: "sheet.number.round case[2]",
+        name: "sheet.number.raise case[7]",
         what: What::Case(case_165),
     },
     Check {
-        name: "sheet.number.round case[3]",
+        name: "sheet.number.round case[0]",
         what: What::Case(case_166),
     },
     Check {
-        name: "sheet.number.written case[0]",
+        name: "sheet.number.round case[1]",
         what: What::Case(case_167),
     },
     Check {
-        name: "sheet.number.written case[1]",
+        name: "sheet.number.round case[2]",
         what: What::Case(case_168),
     },
     Check {
-        name: "sheet.number.written case[2]",
+        name: "sheet.number.round case[3]",
         what: What::Case(case_169),
     },
     Check {
-        name: "sheet.number.written case[3]",
+        name: "sheet.number.written case[0]",
         what: What::Case(case_170),
     },
     Check {
-        name: "sheet.number.text case[0]",
+        name: "sheet.number.written case[1]",
         what: What::Case(case_171),
     },
     Check {
-        name: "sheet.number.text case[1]",
+        name: "sheet.number.written case[2]",
         what: What::Case(case_172),
     },
     Check {
-        name: "sheet.number.text case[2]",
+        name: "sheet.number.written case[3]",
         what: What::Case(case_173),
     },
     Check {
-        name: "sheet.number.text case[3]",
+        name: "sheet.number.text case[0]",
         what: What::Case(case_174),
     },
     Check {
-        name: "sheet.number.text case[4]",
+        name: "sheet.number.text case[1]",
         what: What::Case(case_175),
     },
     Check {
-        name: "sheet.number.unsigned case[0]",
+        name: "sheet.number.text case[2]",
         what: What::Case(case_176),
     },
     Check {
-        name: "sheet.number.unsigned case[1]",
+        name: "sheet.number.text case[3]",
         what: What::Case(case_177),
     },
     Check {
-        name: "sheet.number.unsigned case[2]",
+        name: "sheet.number.text case[4]",
         what: What::Case(case_178),
     },
     Check {
-        name: "sheet.number.unsigned case[3]",
+        name: "sheet.number.unsigned case[0]",
         what: What::Case(case_179),
     },
     Check {
-        name: "sheet.number.unsigned case[4]",
+        name: "sheet.number.unsigned case[1]",
         what: What::Case(case_180),
     },
     Check {
-        name: "sheet.number.unsigned case[5]",
+        name: "sheet.number.unsigned case[2]",
         what: What::Case(case_181),
     },
     Check {
-        name: "sheet.number.unsigned case[6]",
+        name: "sheet.number.unsigned case[3]",
         what: What::Case(case_182),
     },
     Check {
-        name: "sheet.number.unsigned case[7]",
+        name: "sheet.number.unsigned case[4]",
         what: What::Case(case_183),
     },
     Check {
-        name: "sheet.number.unsigned case[8]",
+        name: "sheet.number.unsigned case[5]",
         what: What::Case(case_184),
     },
     Check {
-        name: "sheet.number.unsigned case[9]",
+        name: "sheet.number.unsigned case[6]",
         what: What::Case(case_185),
     },
     Check {
-        name: "sheet.number.unsigned case[10]",
+        name: "sheet.number.unsigned case[7]",
         what: What::Case(case_186),
     },
     Check {
-        name: "sheet.number.unsigned case[11]",
+        name: "sheet.number.unsigned case[8]",
         what: What::Case(case_187),
     },
     Check {
-        name: "sheet.number.unsigned case[12]",
+        name: "sheet.number.unsigned case[9]",
         what: What::Case(case_188),
     },
     Check {
-        name: "sheet.number.read case[0]",
+        name: "sheet.number.unsigned case[10]",
         what: What::Case(case_189),
     },
     Check {
-        name: "sheet.number.read case[1]",
+        name: "sheet.number.unsigned case[11]",
         what: What::Case(case_190),
     },
     Check {
-        name: "sheet.number.read case[2]",
+        name: "sheet.number.unsigned case[12]",
         what: What::Case(case_191),
     },
     Check {
-        name: "sheet.number.read case[3]",
+        name: "sheet.number.read case[0]",
         what: What::Case(case_192),
     },
     Check {
-        name: "sheet.number.read case[4]",
+        name: "sheet.number.read case[1]",
         what: What::Case(case_193),
     },
     Check {
-        name: "sheet.number.read case[5]",
+        name: "sheet.number.read case[2]",
         what: What::Case(case_194),
     },
     Check {
-        name: "sheet.number.read case[6]",
+        name: "sheet.number.read case[3]",
         what: What::Case(case_195),
     },
     Check {
-        name: "sheet.reader.words case[0]",
+        name: "sheet.number.read case[4]",
         what: What::Case(case_196),
     },
     Check {
-        name: "sheet.reader.words case[1]",
+        name: "sheet.number.read case[5]",
         what: What::Case(case_197),
     },
     Check {
-        name: "sheet.reader.words case[2]",
+        name: "sheet.number.read case[6]",
         what: What::Case(case_198),
     },
     Check {
-        name: "sheet.reader.words case[3]",
+        name: "sheet.reader.words case[0]",
         what: What::Case(case_199),
     },
     Check {
-        name: "sheet.reader.reference case[0]",
+        name: "sheet.reader.words case[1]",
         what: What::Case(case_200),
     },
     Check {
-        name: "sheet.reader.reference case[1]",
+        name: "sheet.reader.words case[2]",
         what: What::Case(case_201),
     },
     Check {
-        name: "sheet.reader.reference case[2]",
+        name: "sheet.reader.words case[3]",
         what: What::Case(case_202),
     },
     Check {
-        name: "sheet.reader.reference case[3]",
+        name: "sheet.reader.reference case[0]",
         what: What::Case(case_203),
     },
     Check {
-        name: "sheet.reader.reference case[4]",
+        name: "sheet.reader.reference case[1]",
         what: What::Case(case_204),
     },
     Check {
-        name: "sheet.reader.reference case[5]",
+        name: "sheet.reader.reference case[2]",
         what: What::Case(case_205),
     },
     Check {
-        name: "sheet.reader.reference case[6]",
+        name: "sheet.reader.reference case[3]",
         what: What::Case(case_206),
     },
     Check {
-        name: "sheet.reader.read case[0]",
+        name: "sheet.reader.reference case[4]",
         what: What::Case(case_207),
     },
     Check {
-        name: "sheet.reader.read case[1]",
+        name: "sheet.reader.reference case[5]",
         what: What::Case(case_208),
     },
     Check {
-        name: "sheet.reader.read case[2]",
+        name: "sheet.reader.reference case[6]",
         what: What::Case(case_209),
     },
     Check {
-        name: "sheet.reader.read case[3]",
+        name: "sheet.reader.read case[0]",
         what: What::Case(case_210),
     },
     Check {
-        name: "sheet.reader.read case[4]",
+        name: "sheet.reader.read case[1]",
         what: What::Case(case_211),
     },
     Check {
-        name: "sheet.reader.read case[5]",
+        name: "sheet.reader.read case[2]",
         what: What::Case(case_212),
     },
     Check {
-        name: "sheet.reader.read case[6]",
+        name: "sheet.reader.read case[3]",
         what: What::Case(case_213),
     },
     Check {
-        name: "sheet.reader.read case[7]",
+        name: "sheet.reader.read case[4]",
         what: What::Case(case_214),
     },
     Check {
-        name: "sheet.reader.read case[8]",
+        name: "sheet.reader.read case[5]",
         what: What::Case(case_215),
     },
     Check {
-        name: "sheet.reader.read case[9]",
+        name: "sheet.reader.read case[6]",
         what: What::Case(case_216),
     },
     Check {
-        name: "sheet.reader.read case[10]",
+        name: "sheet.reader.read case[7]",
         what: What::Case(case_217),
     },
     Check {
-        name: "sheet.reader.read case[11]",
+        name: "sheet.reader.read case[8]",
         what: What::Case(case_218),
     },
     Check {
-        name: "sheet.reader.read case[12]",
+        name: "sheet.reader.read case[9]",
         what: What::Case(case_219),
     },
     Check {
-        name: "sheet.reader.read case[13]",
+        name: "sheet.reader.read case[10]",
         what: What::Case(case_220),
     },
     Check {
-        name: "sheet.reader.read case[14]",
+        name: "sheet.reader.read case[11]",
         what: What::Case(case_221),
     },
     Check {
-        name: "sheet.reader.read case[15]",
+        name: "sheet.reader.read case[12]",
         what: What::Case(case_222),
     },
     Check {
-        name: "sheet.reader.read case[16]",
+        name: "sheet.reader.read case[13]",
         what: What::Case(case_223),
     },
     Check {
-        name: "sheet.reader.read case[17]",
+        name: "sheet.reader.read case[14]",
         what: What::Case(case_224),
     },
     Check {
-        name: "sheet.reader.read case[18]",
+        name: "sheet.reader.read case[15]",
         what: What::Case(case_225),
     },
     Check {
-        name: "sheet.reader.read case[19]",
+        name: "sheet.reader.read case[16]",
         what: What::Case(case_226),
     },
     Check {
-        name: "sheet.reader.read case[20]",
+        name: "sheet.reader.read case[17]",
         what: What::Case(case_227),
     },
     Check {
-        name: "sheet.reader.read case[21]",
+        name: "sheet.reader.read case[18]",
         what: What::Case(case_228),
     },
     Check {
-        name: "sheet.shift.moved case[0]",
+        name: "sheet.reader.read case[19]",
         what: What::Case(case_229),
     },
     Check {
-        name: "sheet.shift.moved case[1]",
+        name: "sheet.reader.read case[20]",
         what: What::Case(case_230),
     },
     Check {
-        name: "sheet.shift.moved case[2]",
+        name: "sheet.reader.read case[21]",
         what: What::Case(case_231),
     },
     Check {
-        name: "sheet.shift.moved case[3]",
+        name: "sheet.shift.moved case[0]",
         what: What::Case(case_232),
     },
     Check {
-        name: "sheet.shift.moved case[4]",
+        name: "sheet.shift.moved case[1]",
         what: What::Case(case_233),
     },
     Check {
-        name: "sheet.shift.stretched case[0]",
+        name: "sheet.shift.moved case[2]",
         what: What::Case(case_234),
     },
     Check {
-        name: "sheet.shift.stretched case[1]",
+        name: "sheet.shift.moved case[3]",
         what: What::Case(case_235),
     },
     Check {
-        name: "sheet.shift.stretched case[2]",
+        name: "sheet.shift.moved case[4]",
         what: What::Case(case_236),
     },
     Check {
-        name: "sheet.shift.stretched case[3]",
+        name: "sheet.shift.stretched case[0]",
         what: What::Case(case_237),
     },
     Check {
-        name: "sheet.shift.stretched case[4]",
+        name: "sheet.shift.stretched case[1]",
         what: What::Case(case_238),
     },
     Check {
-        name: "sheet.shift.stretched case[5]",
+        name: "sheet.shift.stretched case[2]",
         what: What::Case(case_239),
     },
     Check {
-        name: "sheet.shift.stretched case[6]",
+        name: "sheet.shift.stretched case[3]",
         what: What::Case(case_240),
     },
     Check {
-        name: "sheet.shift.after case[0]",
+        name: "sheet.shift.stretched case[4]",
         what: What::Case(case_241),
     },
     Check {
-        name: "sheet.shift.after case[1]",
+        name: "sheet.shift.stretched case[5]",
         what: What::Case(case_242),
     },
     Check {
-        name: "sheet.shift.after case[2]",
+        name: "sheet.shift.stretched case[6]",
         what: What::Case(case_243),
     },
     Check {
-        name: "sheet.shift.after case[3]",
+        name: "sheet.shift.after case[0]",
         what: What::Case(case_244),
     },
     Check {
-        name: "sheet.shift.after case[4]",
+        name: "sheet.shift.after case[1]",
         what: What::Case(case_245),
     },
     Check {
-        name: "sheet.shift.after case[5]",
+        name: "sheet.shift.after case[2]",
         what: What::Case(case_246),
     },
     Check {
-        name: "sheet.shift.after case[6]",
+        name: "sheet.shift.after case[3]",
         what: What::Case(case_247),
+    },
+    Check {
+        name: "sheet.shift.after case[4]",
+        what: What::Case(case_248),
+    },
+    Check {
+        name: "sheet.shift.after case[5]",
+        what: What::Case(case_249),
+    },
+    Check {
+        name: "sheet.shift.after case[6]",
+        what: What::Case(case_250),
     },
     Check {
         name: "sheet.tests.circles.a_named_circle_is_one",
@@ -6044,7 +6096,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                 ints: &[0, 1, 3, 4, 702, 10000],
                 ..Mentions::NONE
             },
-            draw: draw_248,
+            draw: draw_251,
         },
     },
     Check {
@@ -6141,7 +6193,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                 consts: crate::seen::test_9,
                 ..Mentions::NONE
             },
-            draw: draw_249,
+            draw: draw_252,
         },
     },
     Check {
@@ -6230,7 +6282,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                 consts: crate::seen::test_10,
                 ..Mentions::NONE
             },
-            draw: draw_250,
+            draw: draw_253,
         },
     },
     Check {
@@ -6327,7 +6379,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                 consts: crate::seen::test_11,
                 ..Mentions::NONE
             },
-            draw: draw_251,
+            draw: draw_254,
         },
     },
     Check {
@@ -6416,20 +6468,20 @@ pub static CHECKS: &[Check<Machine>] = &[
                 consts: crate::seen::test_12,
                 ..Mentions::NONE
             },
-            draw: draw_252,
+            draw: draw_255,
         },
     },
     Check {
         name: "sheet.tests.corner.typed case[0]",
-        what: What::Case(case_253),
+        what: What::Case(case_256),
     },
     Check {
         name: "sheet.tests.corner.typed case[1]",
-        what: What::Case(case_254),
+        what: What::Case(case_257),
     },
     Check {
         name: "sheet.tests.corner.typed case[2]",
-        what: What::Case(case_255),
+        what: What::Case(case_258),
     },
     Check {
         name: "sheet.tests.formulas.written_and_read_again",
@@ -6515,7 +6567,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                 consts: crate::seen::test_13,
                 ..Mentions::NONE
             },
-            draw: draw_256,
+            draw: draw_259,
         },
     },
     Check {
@@ -6589,609 +6641,609 @@ pub static CHECKS: &[Check<Machine>] = &[
         name: "sheet.tests.functions.what_goes_first case[0]",
         what: What::TestCase {
             test: 14,
-            args: case_258,
+            args: case_261,
         },
     },
     Check {
         name: "sheet.tests.functions.what_goes_first case[1]",
         what: What::TestCase {
             test: 14,
-            args: case_259,
+            args: case_262,
         },
     },
     Check {
         name: "sheet.tests.functions.what_goes_first case[2]",
         what: What::TestCase {
             test: 14,
-            args: case_260,
+            args: case_263,
         },
     },
     Check {
         name: "sheet.tests.functions.what_goes_first case[3]",
         what: What::TestCase {
             test: 14,
-            args: case_261,
+            args: case_264,
         },
     },
     Check {
         name: "sheet.tests.functions.what_goes_first case[4]",
         what: What::TestCase {
             test: 14,
-            args: case_262,
+            args: case_265,
         },
     },
     Check {
         name: "sheet.tests.functions.what_goes_first case[5]",
         what: What::TestCase {
             test: 14,
-            args: case_263,
+            args: case_266,
         },
     },
     Check {
         name: "sheet.tests.functions.what_goes_first case[6]",
         what: What::TestCase {
             test: 14,
-            args: case_264,
+            args: case_267,
         },
     },
     Check {
         name: "sheet.tests.functions.what_goes_first case[7]",
         what: What::TestCase {
             test: 14,
-            args: case_265,
+            args: case_268,
         },
     },
     Check {
         name: "sheet.tests.functions.what_goes_first case[8]",
         what: What::TestCase {
             test: 14,
-            args: case_266,
+            args: case_269,
         },
     },
     Check {
         name: "sheet.tests.functions.what_goes_first case[9]",
         what: What::TestCase {
             test: 14,
-            args: case_267,
+            args: case_270,
         },
     },
     Check {
         name: "sheet.tests.functions.what_goes_first case[10]",
         what: What::TestCase {
             test: 14,
-            args: case_268,
+            args: case_271,
         },
     },
     Check {
         name: "sheet.tests.functions.what_goes_first case[11]",
         what: What::TestCase {
             test: 14,
-            args: case_269,
+            args: case_272,
         },
     },
     Check {
         name: "sheet.tests.functions.what_goes_first case[12]",
         what: What::TestCase {
             test: 14,
-            args: case_270,
+            args: case_273,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[0]",
         what: What::TestCase {
             test: 15,
-            args: case_271,
+            args: case_274,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[1]",
         what: What::TestCase {
             test: 15,
-            args: case_272,
+            args: case_275,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[2]",
         what: What::TestCase {
             test: 15,
-            args: case_273,
+            args: case_276,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[3]",
         what: What::TestCase {
             test: 15,
-            args: case_274,
+            args: case_277,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[4]",
         what: What::TestCase {
             test: 15,
-            args: case_275,
+            args: case_278,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[5]",
         what: What::TestCase {
             test: 15,
-            args: case_276,
+            args: case_279,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[6]",
         what: What::TestCase {
             test: 15,
-            args: case_277,
+            args: case_280,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[7]",
         what: What::TestCase {
             test: 15,
-            args: case_278,
+            args: case_281,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[8]",
         what: What::TestCase {
             test: 15,
-            args: case_279,
+            args: case_282,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[9]",
         what: What::TestCase {
             test: 15,
-            args: case_280,
+            args: case_283,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[10]",
         what: What::TestCase {
             test: 15,
-            args: case_281,
+            args: case_284,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[11]",
         what: What::TestCase {
             test: 15,
-            args: case_282,
+            args: case_285,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[12]",
         what: What::TestCase {
             test: 15,
-            args: case_283,
+            args: case_286,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[13]",
         what: What::TestCase {
             test: 15,
-            args: case_284,
+            args: case_287,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[14]",
         what: What::TestCase {
             test: 15,
-            args: case_285,
+            args: case_288,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[15]",
         what: What::TestCase {
             test: 15,
-            args: case_286,
+            args: case_289,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[16]",
         what: What::TestCase {
             test: 15,
-            args: case_287,
+            args: case_290,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[17]",
         what: What::TestCase {
             test: 15,
-            args: case_288,
+            args: case_291,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[18]",
         what: What::TestCase {
             test: 15,
-            args: case_289,
+            args: case_292,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[19]",
         what: What::TestCase {
             test: 15,
-            args: case_290,
+            args: case_293,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[20]",
         what: What::TestCase {
             test: 15,
-            args: case_291,
+            args: case_294,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[21]",
         what: What::TestCase {
             test: 15,
-            args: case_292,
+            args: case_295,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[22]",
         what: What::TestCase {
             test: 15,
-            args: case_293,
+            args: case_296,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[23]",
         what: What::TestCase {
             test: 15,
-            args: case_294,
+            args: case_297,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[24]",
         what: What::TestCase {
             test: 15,
-            args: case_295,
+            args: case_298,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[25]",
         what: What::TestCase {
             test: 15,
-            args: case_296,
+            args: case_299,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[26]",
         what: What::TestCase {
             test: 15,
-            args: case_297,
+            args: case_300,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[27]",
         what: What::TestCase {
             test: 15,
-            args: case_298,
+            args: case_301,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[28]",
         what: What::TestCase {
             test: 15,
-            args: case_299,
+            args: case_302,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[29]",
         what: What::TestCase {
             test: 15,
-            args: case_300,
+            args: case_303,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[30]",
         what: What::TestCase {
             test: 15,
-            args: case_301,
+            args: case_304,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[31]",
         what: What::TestCase {
             test: 15,
-            args: case_302,
+            args: case_305,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[32]",
         what: What::TestCase {
             test: 15,
-            args: case_303,
+            args: case_306,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[33]",
         what: What::TestCase {
             test: 15,
-            args: case_304,
+            args: case_307,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[34]",
         what: What::TestCase {
             test: 15,
-            args: case_305,
+            args: case_308,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[35]",
         what: What::TestCase {
             test: 15,
-            args: case_306,
+            args: case_309,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[36]",
         what: What::TestCase {
             test: 15,
-            args: case_307,
+            args: case_310,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[37]",
         what: What::TestCase {
             test: 15,
-            args: case_308,
+            args: case_311,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[38]",
         what: What::TestCase {
             test: 15,
-            args: case_309,
+            args: case_312,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[39]",
         what: What::TestCase {
             test: 15,
-            args: case_310,
+            args: case_313,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[40]",
         what: What::TestCase {
             test: 15,
-            args: case_311,
+            args: case_314,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[41]",
         what: What::TestCase {
             test: 15,
-            args: case_312,
+            args: case_315,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[42]",
         what: What::TestCase {
             test: 15,
-            args: case_313,
+            args: case_316,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[43]",
         what: What::TestCase {
             test: 15,
-            args: case_314,
+            args: case_317,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[44]",
         what: What::TestCase {
             test: 15,
-            args: case_315,
+            args: case_318,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[45]",
         what: What::TestCase {
             test: 15,
-            args: case_316,
+            args: case_319,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[46]",
         what: What::TestCase {
             test: 15,
-            args: case_317,
+            args: case_320,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[47]",
         what: What::TestCase {
             test: 15,
-            args: case_318,
+            args: case_321,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[48]",
         what: What::TestCase {
             test: 15,
-            args: case_319,
+            args: case_322,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[49]",
         what: What::TestCase {
             test: 15,
-            args: case_320,
+            args: case_323,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[50]",
         what: What::TestCase {
             test: 15,
-            args: case_321,
+            args: case_324,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[51]",
         what: What::TestCase {
             test: 15,
-            args: case_322,
+            args: case_325,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[52]",
         what: What::TestCase {
             test: 15,
-            args: case_323,
+            args: case_326,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[53]",
         what: What::TestCase {
             test: 15,
-            args: case_324,
+            args: case_327,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[54]",
         what: What::TestCase {
             test: 15,
-            args: case_325,
+            args: case_328,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[55]",
         what: What::TestCase {
             test: 15,
-            args: case_326,
+            args: case_329,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[56]",
         what: What::TestCase {
             test: 15,
-            args: case_327,
+            args: case_330,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[57]",
         what: What::TestCase {
             test: 15,
-            args: case_328,
+            args: case_331,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[58]",
         what: What::TestCase {
             test: 15,
-            args: case_329,
+            args: case_332,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[59]",
         what: What::TestCase {
             test: 15,
-            args: case_330,
+            args: case_333,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[60]",
         what: What::TestCase {
             test: 15,
-            args: case_331,
+            args: case_334,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[61]",
         what: What::TestCase {
             test: 15,
-            args: case_332,
+            args: case_335,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[62]",
         what: What::TestCase {
             test: 15,
-            args: case_333,
+            args: case_336,
         },
     },
     Check {
         name: "sheet.tests.functions.what_a_formula_is_worth case[63]",
         what: What::TestCase {
             test: 15,
-            args: case_334,
+            args: case_337,
         },
     },
     Check {
         name: "sheet.tests.functions.what_cells_are_worth case[0]",
         what: What::TestCase {
             test: 16,
-            args: case_335,
+            args: case_338,
         },
     },
     Check {
         name: "sheet.tests.functions.what_cells_are_worth case[1]",
         what: What::TestCase {
             test: 16,
-            args: case_336,
+            args: case_339,
         },
     },
     Check {
         name: "sheet.tests.functions.what_cells_are_worth case[2]",
         what: What::TestCase {
             test: 16,
-            args: case_337,
+            args: case_340,
         },
     },
     Check {
         name: "sheet.tests.functions.what_cells_are_worth case[3]",
         what: What::TestCase {
             test: 16,
-            args: case_338,
+            args: case_341,
         },
     },
     Check {
         name: "sheet.tests.functions.what_cells_are_worth case[4]",
         what: What::TestCase {
             test: 16,
-            args: case_339,
+            args: case_342,
         },
     },
     Check {
         name: "sheet.tests.functions.what_cells_are_worth case[5]",
         what: What::TestCase {
             test: 16,
-            args: case_340,
+            args: case_343,
         },
     },
     Check {
         name: "sheet.tests.functions.what_cells_are_worth case[6]",
         what: What::TestCase {
             test: 16,
-            args: case_341,
+            args: case_344,
         },
     },
     Check {
         name: "sheet.tests.functions.what_cells_are_worth case[7]",
         what: What::TestCase {
             test: 16,
-            args: case_342,
+            args: case_345,
         },
     },
     Check {
         name: "sheet.tests.functions.what_cells_are_worth case[8]",
         what: What::TestCase {
             test: 16,
-            args: case_343,
+            args: case_346,
         },
     },
     Check {
         name: "sheet.tests.functions.what_cells_are_worth case[9]",
         what: What::TestCase {
             test: 16,
-            args: case_344,
+            args: case_347,
         },
     },
     Check {
@@ -7219,9 +7271,13 @@ pub static CHECKS: &[Check<Machine>] = &[
         what: What::Test(22),
     },
     Check {
+        name: "sheet.tests.limits.the_far_corner_is_a_table",
+        what: What::Test(23),
+    },
+    Check {
         name: "sheet.tests.lines.a_line_in_and_out_changes_nothing",
         what: What::Property {
-            test: 23,
+            test: 24,
             mentions: Mentions {
                 ints: &[
                     -1000000000000000000_i128,
@@ -7309,58 +7365,58 @@ pub static CHECKS: &[Check<Machine>] = &[
                     "true",
                     "yes",
                 ],
-                consts: crate::seen::test_23,
+                consts: crate::seen::test_24,
                 ..Mentions::NONE
             },
-            draw: draw_351,
+            draw: draw_355,
         },
     },
     Check {
         name: "sheet.tests.tables.written_and_read_again",
         what: What::Property {
-            test: 24,
+            test: 25,
             mentions: Mentions {
                 ints: &[0, 1, 2],
                 texts: &["\n", "\r", "\r\n", "\"", "\"\"", ","],
                 ..Mentions::NONE
             },
-            draw: draw_352,
+            draw: draw_356,
         },
     },
     Check {
         name: "sheet.value.trouble_text case[0]",
-        what: What::Case(case_353),
-    },
-    Check {
-        name: "sheet.value.trouble_text case[1]",
-        what: What::Case(case_354),
-    },
-    Check {
-        name: "sheet.writer.ref_text case[0]",
-        what: What::Case(case_355),
-    },
-    Check {
-        name: "sheet.writer.ref_text case[1]",
-        what: What::Case(case_356),
-    },
-    Check {
-        name: "sheet.writer.text case[0]",
         what: What::Case(case_357),
     },
     Check {
-        name: "sheet.writer.text case[1]",
+        name: "sheet.value.trouble_text case[1]",
         what: What::Case(case_358),
     },
     Check {
-        name: "sheet.writer.text case[2]",
+        name: "sheet.writer.ref_text case[0]",
         what: What::Case(case_359),
     },
     Check {
-        name: "sheet.writer.text case[3]",
+        name: "sheet.writer.ref_text case[1]",
         what: What::Case(case_360),
     },
     Check {
-        name: "sheet.writer.text case[4]",
+        name: "sheet.writer.text case[0]",
         what: What::Case(case_361),
+    },
+    Check {
+        name: "sheet.writer.text case[1]",
+        what: What::Case(case_362),
+    },
+    Check {
+        name: "sheet.writer.text case[2]",
+        what: What::Case(case_363),
+    },
+    Check {
+        name: "sheet.writer.text case[3]",
+        what: What::Case(case_364),
+    },
+    Check {
+        name: "sheet.writer.text case[4]",
+        what: What::Case(case_365),
     },
 ];

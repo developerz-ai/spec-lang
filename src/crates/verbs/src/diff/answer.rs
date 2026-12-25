@@ -56,6 +56,15 @@ pub(crate) enum Place {
     Shown(Effect),
 }
 
+impl Place {
+    pub(crate) fn name(self, p: &Program) -> String {
+        match self {
+            Place::State(s) => p.qualified(&p.state(s).info),
+            Place::Shown(e) => p.effect_name(e),
+        }
+    }
+}
+
 /// What each program does; `None` where that is nothing a test could ask: a trace of a law, or a value that one of them
 /// has no place for.
 pub(super) fn answers(duo: &Duo<'_>, f: &Found) -> Option<[Answer; 2]> {

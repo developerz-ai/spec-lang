@@ -4,6 +4,7 @@
 
 use spec_lang_cache::Store;
 use spec_lang_ir::DeclRef;
+use spec_lang_mutate::Op;
 use spec_lang_testing::{Config, Runner, Status, checks};
 use spec_lang_types::Checked;
 use spec_lang_verbs::ask::{Asked, Cost, ask, in_file};
@@ -218,7 +219,8 @@ rule take() -> own Page = machine { let n = free[0]; free.remove(0); return Page
     assert_eq!(program.red_with(&[&q.no]).len(), 1);
 }
 
-/// The value that tells the two apart is a token: that there is something to ask is said, the token is not.
+/// The value that tells the two apart is a token: that there is something to ask is said, with the rule, the change and
+/// what to look at. The token is not.
 #[test]
 fn a_secret_is_in_no_question() {
     let text = "\
@@ -232,9 +234,40 @@ test one_is_burnt = { burn(\"tok-7\"); }
 ";
     let program = Program::new("secret", text);
     let asked = program.ask(&[]);
-    assert!(asked.hidden > 0, "{}", asked.text());
+    let guard = asked.hidden.iter().find(|h| h.op == Op::GuardGone).unwrap_or_else(|| panic!("{}", asked.text()));
+    assert_eq!(
+        (&*guard.decl, &*guard.today, &*guard.otherwise),
+        ("m.burn", "it is refused: unknown", "it goes through")
+    );
+    assert_eq!(guard.private, ["token of m.burn"]);
+    let gone = asked.hidden.iter().find(|h| h.op == Op::StatementGone).unwrap_or_else(|| panic!("{}", asked.text()));
+    assert_eq!((&*gone.reads, &*gone.today), (&["m.uses".to_string()][..], &*gone.otherwise));
     let said = asked.text() + &asked.reply(&program.loaded).json().to_string();
     assert!(!said.contains("tok-7"), "{said}");
+}
+
+/// The note of an order is private and nobody wrote one. A question leaves it out, as the program that has the order does.
+#[test]
+fn a_private_field_that_nobody_filled_hides_nothing() {
+    let text = "\
+type User = 1..=5;
+type Order(owner: User, paid: Bool = false, @pii note: Option[Text] = none);
+state orders: Map[1..=3, Order];
+rule pay(by: User, id: 1..=3) = { orders[id].paid = true; }
+@guard(orders[id].owner == by else NotYours)
+rule cancel(by: User, id: 1..=3) = { orders.remove(id); }
+@given(orders -> Map(1 -> Order(2, note: Some(\"for Ana\"))))
+test its_owner_cancels = { cancel(2, id: 1); assert orders.size == 0; }
+@given(orders -> Map(1 -> Order(2)))
+test it_is_paid = { pay(2, id: 1); assert orders[1].paid; }
+";
+    let program = Program::new("unfilled", text);
+    let asked = program.ask(&["m.cancel"]);
+    let first = &asked.questions[0];
+    assert_eq!((first.about, first.decl.as_str(), asked.hidden.len()), (Cost::Who, "m.cancel", 0), "{}", asked.text());
+    assert!(!asked.text().contains("for Ana"), "{}", asked.text());
+    assert_eq!(program.red_with(&[&first.yes]), [""; 0]);
+    assert_eq!(program.red_with(&[&first.no]).len(), 1);
 }
 
 /// `Flag.up` is a name to call and none for a test, and what a use of a kind stands for has no table.

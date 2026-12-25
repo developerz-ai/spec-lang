@@ -290,7 +290,7 @@ PROGRAM = Spec::Program.new do |p|
     [p.param("as_typed", -> { Spec::Type::BOOL })],
     ->(a) { Sheet::Book.table(a[0]) },
     result: -> { Spec::Type.list(Spec::Type.list(Spec::Type::TEXT)) },
-    why: "the cells in use as rows of texts: what they show, or what was typed"
+    why: "the rows down to the last one in use, as texts: what the cells show, or what was typed. A row ends with its last cell in use, so one cell in the far corner is ten thousand rows and not seven million fields"
   )
   p.fn(
     "sheet.calc.bad",
@@ -616,13 +616,18 @@ PROGRAM = Spec::Program.new do |p|
     "sheet.csv.write",
     [p.param("rows", -> { Spec::Type.list(Spec::Type.list(Spec::Type::TEXT)) })],
     ->(a) { Sheet::Csv.write(a[0]) },
-    result: -> { Spec::Type::TEXT }
+    result: -> { Spec::Type::TEXT },
+    why: "every line has as many fields as the longest row, as the RFC asks: a row that ends sooner is filled up with empty ones"
   )
   p.fn(
     "sheet.csv.record",
-    [p.param("fields", -> { Spec::Type.list(Spec::Type::TEXT) })],
-    ->(a) { Sheet::Csv.record(a[0]) },
-    result: -> { Spec::Type::TEXT }
+    [
+      p.param("fields", -> { Spec::Type.list(Spec::Type::TEXT) }),
+      p.param("commas", -> { Spec::Type::TEXT })
+    ],
+    ->(a) { Sheet::Csv.record(a[0], a[1]) },
+    result: -> { Spec::Type::TEXT },
+    why: "`commas` are those of the widest line"
   )
   p.fn(
     "sheet.csv.read",

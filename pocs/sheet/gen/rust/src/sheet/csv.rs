@@ -30,21 +30,51 @@ pub fn field(t: &str) -> R<String> {
     Ok(format!("\"{}\"", doubled))
 }
 
+/// every line has as many fields as the longest row, as the RFC asks: a row that ends sooner is filled up with empty ones
+///
 /// Fn `sheet.csv.write`, `sheet/csv.slg:21`.
 pub fn write(rows: &[Vec<String>]) -> R<String> {
-    Ok(rt::list::map(rows, |it: &Vec<String>| -> R<String> { record(it) })?.join(""))
+    let widest: Int = rt::handled(
+            rt::list::greatest_of(
+                rows,
+                |it: &Vec<String>| -> R<Int> { Ok(rt::int::count(it.len())) },
+            ),
+        )?
+        .unwrap_or_default();
+    let commas: String = rt::list::map(
+            &(Range {
+                lo: 2,
+                hi: widest,
+                inclusive: true,
+            })
+                .list()?,
+            |_: &Int| -> R<String> { Ok(String::from(",")) },
+        )?
+        .join("");
+    Ok(
+        rt::list::map(rows, |it: &Vec<String>| -> R<String> { record(it, &commas) })?
+            .join(""),
+    )
 }
 
-/// Fn `sheet.csv.record`, `sheet/csv.slg:23`.
-pub fn record(fields: &[String]) -> R<String> {
+/// `commas` are those of the widest line
+///
+/// Fn `sheet.csv.record`, `sheet/csv.slg:33`.
+pub fn record(fields: &[String], commas: &str) -> R<String> {
     let line: String = rt::list::map(fields, |it: &String| -> R<String> { field(it) })?
         .join(",");
-    Ok(format!("{}\r\n", line))
+    Ok(
+        format!(
+            "{}{}\r\n",
+            line,
+            rt::text::drop(commas, (rt::int::count(fields.len()) - 1).max(0)),
+        ),
+    )
 }
 
 /// cut at its quote marks, a text is outside of quotes and inside by turns, and only what is outside has lines and commas. Two marks with nothing between them inside a field are one mark of it
 ///
-/// Fn `sheet.csv.read`, `sheet/csv.slg:28`.
+/// Fn `sheet.csv.read`, `sheet/csv.slg:39`.
 pub fn read(typed: &str) -> R<Vec<Vec<String>>> {
     let pieces: Vec<String> = rt::text::split(typed, "\"")?;
     let last: Int = rt::int::count(pieces.len()) - 1;

@@ -1410,6 +1410,7 @@ void steps_sheet_tests_limits_nothing_that_is_read_falls_off(program::Machine& c
 void steps_sheet_tests_limits_the_longest_formula(program::Machine& ctx);
 void steps_sheet_tests_limits_the_longest_name(program::Machine& ctx);
 void steps_sheet_tests_limits_nothing_asked_is_nothing_answered(program::Machine& ctx);
+void steps_sheet_tests_limits_the_far_corner_is_a_table(program::Machine& ctx);
 void steps_sheet_tests_lines_a_line_in_and_out_changes_nothing(
     program::Machine& ctx,
     const rt::Map<slg_program::sheet::tests::corner::Spot, slg_program::sheet::tests::corner::Typed>& what,
@@ -1751,6 +1752,18 @@ void steps_sheet_tests_limits_nothing_asked_is_nothing_answered(program::Machine
   rt::check(slg_program::sheet::book::asked(ctx, ""s) == ""s);
 }
 
+// one cell in the far corner is a table of ten thousand rows, and whoever saves it does not wait for the seven million cells between
+// test sheet.tests.limits.the_far_corner_is_a_table (sheet/tests/limits.slg:49)
+void steps_sheet_tests_limits_the_far_corner_is_a_table(program::Machine& ctx) {
+  slg_program::sheet::book::put(ctx,
+                                rt::checked(slg_program::sheet::cell::Cell{.row = slg_program::sheet::cell::last_row,
+                                                                           .col = slg_program::sheet::cell::last_col}),
+                                "=1+1"s);
+  const auto shown = slg_program::sheet::book::table(ctx, false);
+  rt::check(rt::size(shown) == slg_program::sheet::cell::last_row && rt::first(shown) == rt::List<rt::Text>{});
+  rt::check(rt::size(rt::last(shown)) == slg_program::sheet::cell::last_col && rt::last(rt::last(shown)) == "2"s);
+}
+
 // a line that comes and goes again leaves everything as it was
 // test sheet.tests.lines.a_line_in_and_out_changes_nothing (sheet/tests/lines.slg:9)
 void steps_sheet_tests_lines_a_line_in_and_out_changes_nothing(
@@ -1774,7 +1787,7 @@ void steps_sheet_tests_lines_a_line_in_and_out_changes_nothing(
   rt::check(ctx.world.values == worth);
 }
 
-// what is written is read back, whatever is in the fields; a record has a field at least, for a line has
+// what is written is read back, whatever is in the fields, with every row as long as the longest; a record has a field at least, for a line has
 // test sheet.tests.tables.written_and_read_again (sheet/tests/tables.slg:7)
 void steps_sheet_tests_tables_written_and_read_again([[maybe_unused]] program::Machine& ctx,
                                                      const rt::List<slg_program::sheet::tests::tables::Row>& rows) {
@@ -1782,7 +1795,16 @@ void steps_sheet_tests_tables_written_and_read_again([[maybe_unused]] program::M
       std::ranges::all_of(rows, [](const auto& item) { return slg_program::sheet::tests::tables::valid_row(item); }),
       "argument `rows`");
   rt::test::argument("rows", rows);
-  rt::check(slg_program::sheet::csv::read(slg_program::sheet::csv::write(rows)) == rows);
+  const auto widest = rt::or_else([&] {
+    return rt::max(rt::map(rows, [&](const rt::List<rt::Text>& it) { return rt::size(it); }));
+  }, [&] { return 0_i; });
+  rt::check([&]() -> bool {
+    const auto arg = slg_program::sheet::csv::read(slg_program::sheet::csv::write(rows));
+    return arg == rt::map(rows, [&](const rt::List<rt::Text>& it) {
+      return rt::concat(it, rt::map(rt::list(rt::Range{rt::size(it) + 1_i, widest, true}),
+                                    [&]([[maybe_unused]] rt::Int _) { return ""s; }));
+    });
+  }());
 }
 
 void run(const rt::test::Config& config) {
@@ -2958,6 +2980,20 @@ void run(const rt::test::Config& config) {
   suite.case_fn("sheet.csv.field case[5]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = ""s;
     return rt::test::gives([&] { return slg_program::sheet::csv::field(arg_0); }, [&] { return ""s; });
+  });
+  suite.case_fn("sheet.csv.write case[0]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 =
+        rt::List<rt::List<rt::Text>>{rt::List<rt::Text>{"a"s, "b"s}, rt::List<rt::Text>{"c"s}, rt::List<rt::Text>{}};
+    return rt::test::gives([&] { return slg_program::sheet::csv::write(arg_0); },
+                           [&] { return "a,b\r\nc,\r\n,\r\n"s; });
+  });
+  suite.case_fn("sheet.csv.write case[1]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = rt::List<rt::List<rt::Text>>{rt::List<rt::Text>{""s}, rt::List<rt::Text>{}};
+    return rt::test::gives([&] { return slg_program::sheet::csv::write(arg_0); }, [&] { return "\r\n\r\n"s; });
+  });
+  suite.case_fn("sheet.csv.write case[2]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = rt::List<rt::List<rt::Text>>{};
+    return rt::test::gives([&] { return slg_program::sheet::csv::write(arg_0); }, [&] { return ""s; });
   });
   suite.case_fn("sheet.csv.read case[0]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "a,b\r\nc,d\r\n"s;
@@ -4764,6 +4800,8 @@ void run(const rt::test::Config& config) {
   suite.test("sheet.tests.limits.the_longest_name", 21, {}, steps_sheet_tests_limits_the_longest_name);
   suite.test("sheet.tests.limits.nothing_asked_is_nothing_answered", 22, {},
              steps_sheet_tests_limits_nothing_asked_is_nothing_answered);
+  suite.test("sheet.tests.limits.the_far_corner_is_a_table", 23, {},
+             steps_sheet_tests_limits_the_far_corner_is_a_table);
   suite.property(
       "sheet.tests.lines.a_line_in_and_out_changes_nothing", "sheet.tests.lines.a_line_in_and_out_changes_nothing", {},
       Mentions{{{-1000000000000000000_i,

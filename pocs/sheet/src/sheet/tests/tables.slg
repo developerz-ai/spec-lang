@@ -4,7 +4,8 @@ use sheet.csv;
 
 type Row = List[Text] where self.size >= 1;
 
-@why("what is written is read back, whatever is in the fields; a record has a field at least, for a line has")
+@why("what is written is read back, whatever is in the fields, with every row as long as the longest; a record has a field at least, for a line has")
 test written_and_read_again(rows: List[Row]) = {
-  assert csv.read(csv.write(rows)) == rows;
+  let widest = rows.map(it.size).max() else 0;
+  assert csv.read(csv.write(rows)) == rows.map(it + (it.size + 1..=widest).map(_ => ""));
 }

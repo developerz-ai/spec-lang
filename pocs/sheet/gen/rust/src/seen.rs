@@ -577,7 +577,7 @@ pub fn test_16(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
 }
 
 /// Every value the constants of `sheet.tests.lines.a_line_in_and_out_changes_nothing` hold.
-pub fn test_23(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+pub fn test_24(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::sheet::cell::LAST_ROW;
     see_row_no(&c0, seen);
     let c1 = crate::sheet::cell::LAST_COL;

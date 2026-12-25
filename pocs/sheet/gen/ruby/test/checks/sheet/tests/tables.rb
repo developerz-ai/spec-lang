@@ -7,9 +7,17 @@ module Checks
     SUITE = Spec::Testing.suite
 
     # test written_and_read_again (sheet/tests/tables.slg:7)
-    # @why what is written is read back, whatever is in the fields; a record has a field at least, for a line has
+    # @why what is written is read back, whatever is in the fields, with every row as long as the longest; a record has a field at least, for a line has
     def self.written_and_read_again(rows)
-      Spec.assert(Sheet::Csv.read(Sheet::Csv.write(rows)) == rows)
+      widest =
+        begin
+          Spec::Lists.max(rows.map { |it| it.size })
+        rescue Spec::Failure
+          0
+        end
+      Spec.assert(
+        Sheet::Csv.read(Sheet::Csv.write(rows)) == rows.map { |it| it + Spec::Ranges.list(((it.size + 1)..widest)).map { |_| "" } }
+      )
       nil
     end
     SUITE.test(

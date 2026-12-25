@@ -9,6 +9,12 @@ bun scripts/parity/run.ts --only cpp      # one backend (agreement is then check
 
 The runner starts one `Xvfb` for the whole run when a case calls `shot`, and passes `DISPLAY`, `SKYHOP_RAYLIB` and `SKYHOP_ASSETS` to every program. Programs run in the POC folder.
 
+```text
+bun scripts/parity/keys.ts                # every key, in the window of every built backend
+```
+
+`keys.ts` plays: it opens the window of `play`, waits for the first tick, holds a key or two of the X server's keyboard, presses Esc and reads where the hero went and whether he jumped. So it says which button the game saw, `a: the game saw right, not left`, through raylib and every line between it and the rule. Each key is pressed alone and once more beside another. Each backend has an X server of its own, for a key goes to one window.
+
 ## Case files
 
 `cases/*.txt`; inputs shared by several cases in `inputs/`.
@@ -35,4 +41,5 @@ Hand-written for `args.txt` and `input.txt`. For `run.txt` and `draw.txt`, from 
 
 - Transcripts check what a program prints. The laws and spec tests run inside each backend, and this runner does not read them.
 - `shot` hashes agree only on one machine and one GL driver; they show the four bindings make the same calls, not that the picture is right. `assets/out/preview*.png` and a person's eyes do that.
-- `play` is not covered.
+- Of `play` the keys, Esc and the lines it prints at the end are covered; what its window shows is not, only the same frame drawn off screen by `shot`.
+- `keys.ts` presses keys through the test extension of an X server. A window under Wayland, macOS or Windows gets its keys from raylib another way.

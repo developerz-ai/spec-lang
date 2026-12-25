@@ -384,7 +384,7 @@ export const sheetBookReadFromFn: rt.FnInfo<World> = {
 export const sheetBookTableFn: rt.FnInfo<World> = {
   id: "sheet.book.table",
   name: "table",
-  why: "the cells in use as rows of texts: what they show, or what was typed",
+  why: "the rows down to the last one in use, as texts: what the cells show, or what was typed. A row ends with its last cell in use, so one cell in the far corner is ten thousand rows and not seven million fields",
   params: [{ name: "as_typed", type: rt.bool, hasDefault: false }],
   result: rt.list(rt.list(rt.text)),
   call: (w, a) => book.table(w, a[0] as boolean),
@@ -853,7 +853,7 @@ export const sheetCsvFieldFn: rt.FnInfo<World> = {
 export const sheetCsvWriteFn: rt.FnInfo<World> = {
   id: "sheet.csv.write",
   name: "write",
-  why: undefined,
+  why: "every line has as many fields as the longest row, as the RFC asks: a row that ends sooner is filled up with empty ones",
   params: [{ name: "rows", type: rt.list(rt.list(rt.text)), hasDefault: false }],
   result: rt.text,
   call: (_w, a) => csv.write(a[0] as readonly (readonly string[])[]),
@@ -862,10 +862,13 @@ export const sheetCsvWriteFn: rt.FnInfo<World> = {
 export const sheetCsvRecordFn: rt.FnInfo<World> = {
   id: "sheet.csv.record",
   name: "record",
-  why: undefined,
-  params: [{ name: "fields", type: rt.list(rt.text), hasDefault: false }],
+  why: "`commas` are those of the widest line",
+  params: [
+    { name: "fields", type: rt.list(rt.text), hasDefault: false },
+    { name: "commas", type: rt.text, hasDefault: false },
+  ],
   result: rt.text,
-  call: (_w, a) => csv.record(a[0] as readonly string[]),
+  call: (_w, a) => csv.record(a[0] as readonly string[], a[1] as string),
 };
 
 export const sheetCsvReadFn: rt.FnInfo<World> = {

@@ -249,7 +249,10 @@ pub rule open(rows: List[List[Text]]) = {
   for at in cells.keys { now[at] = none; }
   for row in 1..=rows.size {
     for col in 1..=rows[row - 1].size {
-      now[Cell(row, col: col)] = content.read(rows[row - 1][col - 1]);
+      match content.read(rows[row - 1][col - 1]) {
+        Some(c) => { now[Cell(row, col: col)] = Some(c); }
+        none => {}
+      }
     }
   }
   go(Do(change(now)));
@@ -337,14 +340,18 @@ pub fn asked(typed: Text) -> Text = match content.read(typed) {
 @uses(cells.read)
 pub fn read_from(at: Cell) -> List[Block] = reads(cells.get(at)).list;
 
-@why("the cells in use as rows of texts: what they show, or what was typed")
+@why("the rows down to the last one in use, as texts: what the cells show, or what was typed. A row ends with its last cell in use, so one cell in the far corner is ten thousand rows and not seven million fields")
 @fails(DivByZero)
 @uses(cells.read, values.read)
 pub fn table(as_typed: Bool) -> List[List[Text]] = {
   if cells.size == 0 { return []; }
-  let used = extent();
-  return (1..=used.bottom).map(row => (1..=used.right).map(col => {
-    let at = Cell(row, col: col);
-    return if as_typed then entry(at) else shown(at);
-  }));
+  let lines = cells.keys.group_by(it.row);
+  return (1..=extent().bottom).map(row => {
+    let there = lines.get(row) else [];
+    let width = if there.size == 0 then 0 else there.last.col;
+    return (1..=width).map(col => {
+      let at = Cell(row, col: col);
+      return if as_typed then entry(at) else shown(at);
+    });
+  });
 }

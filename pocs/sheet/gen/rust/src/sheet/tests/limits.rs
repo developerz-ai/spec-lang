@@ -156,3 +156,27 @@ pub fn nothing_asked_is_nothing_answered(m: &mut Machine) -> R<()> {
     rt::assert(crate::sheet::book::asked(m, "")?.is_empty())?;
     Ok(())
 }
+
+/// one cell in the far corner is a table of ten thousand rows, and whoever saves it does not wait for the seven million cells between
+///
+/// Test `sheet.tests.limits.the_far_corner_is_a_table`, `sheet/tests/limits.slg:49`.
+pub fn the_far_corner_is_a_table(m: &mut Machine) -> R<()> {
+    crate::sheet::book::put(
+        m,
+        &crate::sheet::cell::Cell::new(
+            crate::sheet::cell::LAST_ROW,
+            crate::sheet::cell::LAST_COL,
+        )?,
+        "=1+1",
+    )?;
+    let shown: Vec<Vec<String>> = crate::sheet::book::table(m, false)?;
+    rt::assert(
+        rt::int::count(shown.len()) == crate::sheet::cell::LAST_ROW
+            && *rt::list::first(&shown)? == Vec::<String>::new(),
+    )?;
+    rt::assert(
+        rt::int::count(rt::list::last(&shown)?.len()) == crate::sheet::cell::LAST_COL
+            && rt::list::last(rt::list::last(&shown)?)? == "2",
+    )?;
+    Ok(())
+}

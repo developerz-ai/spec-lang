@@ -13,6 +13,17 @@ module Checks
     SUITE.case("sheet.csv.field case[4]", -> { Sheet::Csv.field("a\r") }, SUITE.gives { "\"a\r\"" })
     SUITE.case("sheet.csv.field case[5]", -> { Sheet::Csv.field("") }, SUITE.gives { "" })
     SUITE.case(
+      "sheet.csv.write case[0]",
+      -> { Sheet::Csv.write([["a", "b"], ["c"], []]) },
+      SUITE.gives { "a,b\r\nc,\r\n,\r\n" }
+    )
+    SUITE.case(
+      "sheet.csv.write case[1]",
+      -> { Sheet::Csv.write([[""], []]) },
+      SUITE.gives { "\r\n\r\n" }
+    )
+    SUITE.case("sheet.csv.write case[2]", -> { Sheet::Csv.write([]) }, SUITE.gives { "" })
+    SUITE.case(
       "sheet.csv.read case[0]",
       -> { Sheet::Csv.read("a,b\r\nc,d\r\n") },
       SUITE.gives { [["a", "b"], ["c", "d"]] }

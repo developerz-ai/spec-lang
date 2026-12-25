@@ -377,7 +377,7 @@ spec-lang ask seats.remove
 | Rule | Means |
 |---|---|
 | Nothing is asked that was not run | the check for yes passes on the program and fails on the changed one, the check for no the other way round. The question is the [story](#a-check-in-plain-words) of the first, so its words are names of the program and values that were there. A change that shows in no way a test can say is counted, not asked |
-| No secret is shown | a change that shows only with a `@pii` or a `@secret` value is counted too: `show with a private or a secret value, which is not shown` |
+| No secret is shown | what shows only with a `@pii` or a `@secret` value is named without it, behind the questions and in their order: the rule, how it ends today and how otherwise, the change, what a check has to look at and which values are private. Whoever knows the program writes that check. A private field or argument that has its default hides nothing, for the text of the program says what it is, and the question leaves it out |
 | An answer is an edit | yes is a row or a test that is green now; no is a test that is red until the program does the other. With `--json` both are requests that `spec-lang edit -` takes, and so is `mend`, the change with which no is green. Nothing is written by `ask` |
 | Asked once | a change that the answer to an earlier question would notice is no question of its own: `settles` counts them. What a check answers is not asked again |
 | What a wrong answer costs says the order | who may (a guard that names `by`, `@access`, the `by:` of an `@edge`, or a `fn` one of them calls), money, what is kept, what is sent, any other answer; last, which of two refusals somebody gets |

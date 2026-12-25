@@ -45,3 +45,11 @@ test the_longest_name = {
 test nothing_asked_is_nothing_answered = {
   assert book.asked("") == "";
 }
+
+@why("one cell in the far corner is a table of ten thousand rows, and whoever saves it does not wait for the seven million cells between")
+test the_far_corner_is_a_table = {
+  book.put(Cell(cell.last_row, col: cell.last_col), typed: "=1+1");
+  let shown = book.table(false);
+  assert shown.size == cell.last_row and shown.first == [];
+  assert shown.last.size == cell.last_col and shown.last.last == "2";
+}

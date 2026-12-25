@@ -122,7 +122,7 @@ runs:
       shell: bash
       run: |
         sudo apt-get update -qq
-        sudo apt-get install -y -qq --no-install-recommends libxinerama-dev libxcursor-dev libxrandr-dev libxi-dev libgl-dev libgl1-mesa-dri xvfb
+        sudo apt-get install -y -qq --no-install-recommends libxinerama-dev libxcursor-dev libxrandr-dev libxi-dev libgl-dev libgl1-mesa-dri libxtst6 xvfb
 
     - name: Chrome, as the image has it
       if: contains(inputs.tools, ',chrome,')

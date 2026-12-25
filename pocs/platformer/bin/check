@@ -2,7 +2,7 @@
 # The gate: bin/check [spec|assets|apps], all when none is named. The repository's bin/check and CI run these parts.
 #   spec   the program parses, checks and tests green, gen/ is what it builds to, the scripts lint and pass
 #   assets the models are what their recipes make, and load in raylib
-#   apps   every backend, by hand (out/) and generated (gen/), passes its own gate, and the parity suite holds
+#   apps   every backend, by hand (out/) and generated (gen/), passes its own gate, the parity suite holds, and every key is its button
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/lib/poc.sh
@@ -21,6 +21,7 @@ apps_need() {
 
 parity() {
   step "parity: every backend, fixed bytes and pixel agreement" bun scripts/parity/run.ts
+  step "keys: every key pressed in the window of every backend, alone and beside another" bun scripts/parity/keys.ts
 }
 
 gate "$@"

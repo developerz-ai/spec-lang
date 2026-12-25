@@ -3,11 +3,11 @@
 
 use crate::gave::Gave;
 use spec_lang_engine::Value;
-use spec_lang_engine::display::show_in;
+use spec_lang_engine::display::{goes_without_saying, show_in};
 use spec_lang_ir::*;
 use std::borrow::Cow;
 
-/// `31, today: 2`: the first without its name, and nothing of one that takes its default.
+/// `31, today: 2`: the first without its name, and nothing of one that takes its default, nor of a private one that has it.
 pub(crate) fn args<'v>(
     p: &Program,
     home: ModuleId,
@@ -15,7 +15,9 @@ pub(crate) fn args<'v>(
     values: impl Iterator<Item = Option<&'v Value>>,
 ) -> String {
     let one = |(i, (x, v)): (usize, (&Param, Option<&Value>))| {
-        let v = show_in(p, p.labels_of(&x.labels, &x.ty), v?, home);
+        let labels = p.labels_of(&x.labels, &x.ty);
+        let v = v.filter(|v| !goes_without_saying(labels, x.default.as_ref(), v))?;
+        let v = show_in(p, labels, v, home);
         Some(if i == 0 { v } else { format!("{}: {v}", x.name) })
     };
     params.iter().zip(values).enumerate().filter_map(one).collect::<Vec<_>>().join(", ")

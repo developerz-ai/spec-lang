@@ -18,11 +18,22 @@ fn field(t: Text) -> Text = {
   return "\"{doubled}\"";
 }
 
-pub fn write(rows: List[List[Text]]) -> Text = rows.map(record(it)).join("");
+@why("every line has as many fields as the longest row, as the RFC asks: a row that ends sooner is filled up with empty ones")
+@cases(
+  [["a", "b"], ["c"], []] -> "a,b\u{d}\nc,\u{d}\n,\u{d}\n",
+  [[""], []] -> "\u{d}\n\u{d}\n",
+  [] -> "",
+)
+pub fn write(rows: List[List[Text]]) -> Text = {
+  let widest = rows.map(it.size).max() else 0;
+  let commas = (2..=widest).map(_ => ",").join("");
+  return rows.map(record(it, commas: commas)).join("");
+}
 
-fn record(fields: List[Text]) -> Text = {
+@why("`commas` are those of the widest line")
+fn record(fields: List[Text], commas: Text) -> Text = {
   let line = fields.map(field(it)).join(",");
-  return "{line}\u{d}\n";
+  return "{line}{commas.drop((fields.size - 1).max(0))}\u{d}\n";
 }
 
 @why("cut at its quote marks, a text is outside of quotes and inside by turns, and only what is outside has lines and commas. Two marks with nothing between them inside a field are one mark of it")

@@ -20,21 +20,28 @@ rt::Text field(const rt::Text& t) {
   return rt::concat({"\"", doubled, "\""});
 }
 
+// every line has as many fields as the longest row, as the RFC asks: a row that ends sooner is filled up with empty ones
 // fn sheet.csv.write (sheet/csv.slg:21)
 rt::Text write(const rt::List<rt::List<rt::Text>>& rows) {
-  return rt::join(rt::map(rows, [&](const rt::List<rt::Text>& it) { return slg_program::sheet::csv::record(it); }),
-                  ""s);
+  const auto widest = rt::or_else([&] {
+    return rt::max(rt::map(rows, [&](const rt::List<rt::Text>& it) { return rt::size(it); }));
+  }, [&] { return 0_i; });
+  const auto commas =
+      rt::join(rt::map(rt::list(rt::Range{2_i, widest, true}), [&]([[maybe_unused]] rt::Int _) { return ","s; }), ""s);
+  return rt::join(
+      rt::map(rows, [&](const rt::List<rt::Text>& it) { return slg_program::sheet::csv::record(it, commas); }), ""s);
 }
 
-// fn sheet.csv.record (sheet/csv.slg:23)
-rt::Text record(const rt::List<rt::Text>& fields) {
+// `commas` are those of the widest line
+// fn sheet.csv.record (sheet/csv.slg:33)
+rt::Text record(const rt::List<rt::Text>& fields, const rt::Text& commas) {
   const auto line =
       rt::join(rt::map(fields, [&](const rt::Text& it) { return slg_program::sheet::csv::field(it); }), ","s);
-  return rt::concat({line, "\r\n"});
+  return rt::concat({line, rt::drop(commas, rt::max(rt::size(fields) - 1_i, 0_i)), "\r\n"});
 }
 
 // cut at its quote marks, a text is outside of quotes and inside by turns, and only what is outside has lines and commas. Two marks with nothing between them inside a field are one mark of it
-// fn sheet.csv.read (sheet/csv.slg:28)
+// fn sheet.csv.read (sheet/csv.slg:39)
 rt::List<rt::List<rt::Text>> read(const rt::Text& typed) {
   const auto pieces = rt::split(typed, "\""s);
   const auto last = rt::size(pieces) - 1_i;

@@ -20,6 +20,7 @@ import {
   sheetContentTextFn,
   sheetCsvFieldFn,
   sheetCsvReadFn,
+  sheetCsvWriteFn,
   sheetFormulaBetweenFn,
   sheetFormulaFuncNamedFn,
   sheetFormulaIsNameFn,
@@ -231,6 +232,13 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
     result: rt.unit,
     given: [],
     body: (w, _a) => limitsTests.nothingAskedIsNothingAnswered(w),
+  },
+  "sheet.tests.limits.the_far_corner_is_a_table": {
+    id: "sheet.tests.limits.the_far_corner_is_a_table",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => limitsTests.theFarCornerIsATable(w),
   },
   "sheet.tests.lines.a_line_in_and_out_changes_nothing": {
     id: "sheet.tests.lines.a_line_in_and_out_changes_nothing",
@@ -2072,6 +2080,15 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   { name: "sheet.csv.field case[4]", run: (r) => r.fnCase(sheetCsvFieldFn, () => ["a\r"], { gives: () => '"a\r"' }) },
   { name: "sheet.csv.field case[5]", run: (r) => r.fnCase(sheetCsvFieldFn, () => [""], { gives: () => "" }) },
   {
+    name: "sheet.csv.write case[0]",
+    run: (r) => r.fnCase(sheetCsvWriteFn, () => [[["a", "b"], ["c"], []]], { gives: () => "a,b\r\nc,\r\n,\r\n" }),
+  },
+  {
+    name: "sheet.csv.write case[1]",
+    run: (r) => r.fnCase(sheetCsvWriteFn, () => [[[""], []]], { gives: () => "\r\n\r\n" }),
+  },
+  { name: "sheet.csv.write case[2]", run: (r) => r.fnCase(sheetCsvWriteFn, () => [[]], { gives: () => "" }) },
+  {
     name: "sheet.csv.read case[0]",
     run: (r) =>
       r.fnCase(sheetCsvReadFn, () => ["a,b\r\nc,d\r\n"], {
@@ -3303,6 +3320,10 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   {
     name: "sheet.tests.limits.nothing_asked_is_nothing_answered",
     run: (r) => r.test("sheet.tests.limits.nothing_asked_is_nothing_answered"),
+  },
+  {
+    name: "sheet.tests.limits.the_far_corner_is_a_table",
+    run: (r) => r.test("sheet.tests.limits.the_far_corner_is_a_table"),
   },
   {
     name: "sheet.tests.lines.a_line_in_and_out_changes_nothing",

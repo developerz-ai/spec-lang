@@ -70,10 +70,25 @@ module Checks
       method(:nothing_asked_is_nothing_answered)
     )
 
+    # test the_far_corner_is_a_table (sheet/tests/limits.slg:49)
+    # @why one cell in the far corner is a table of ten thousand rows, and whoever saves it does not wait for the seven million cells between
+    def self.the_far_corner_is_a_table
+      Sheet::Book.put(Sheet::Cell::Cell.new(row: Sheet::Cell.last_row, col: Sheet::Cell.last_col), "=1+1")
+      shown = Sheet::Book.table(false)
+      Spec.assert(shown.size == Sheet::Cell.last_row && Spec::Lists.first(shown) == [])
+      Spec.assert(
+        Spec::Lists.last(shown).size == Sheet::Cell.last_col &&
+          Spec::Lists.last(Spec::Lists.last(shown)) == "2"
+      )
+      nil
+    end
+    SUITE.test("sheet.tests.limits.the_far_corner_is_a_table", method(:the_far_corner_is_a_table))
+
     SUITE.scenario("sheet.tests.limits.a_file_that_is_too_large")
     SUITE.scenario("sheet.tests.limits.nothing_that_is_read_falls_off")
     SUITE.scenario("sheet.tests.limits.the_longest_formula")
     SUITE.scenario("sheet.tests.limits.the_longest_name")
     SUITE.scenario("sheet.tests.limits.nothing_asked_is_nothing_answered")
+    SUITE.scenario("sheet.tests.limits.the_far_corner_is_a_table")
   end
 end

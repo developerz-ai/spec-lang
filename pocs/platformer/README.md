@@ -109,12 +109,12 @@ bin/check                                       # the gate: spec, gen/ current, 
 bin/regen                                       # rebuild gen/ from src/ with spec-lang build
 ```
 
-`bin/setup` builds raylib from source and needs the X11 and GL headers (`libxinerama-dev libxcursor-dev libxrandr-dev libxi-dev libgl-dev`) and `xvfb`. For agents: [CLAUDE.md](CLAUDE.md) and the `projector` agent.
+`bin/setup` builds raylib from source and needs the X11 and GL headers (`libxinerama-dev libxcursor-dev libxrandr-dev libxi-dev libgl-dev`) and `xvfb`; pressing the keys needs `libxtst6`. For agents: [CLAUDE.md](CLAUDE.md) and the `projector` agent.
 
 ## Limits
 
 - Models wrote every file under `out/`, and the runtimes in `libs/{game,raylib}/real/` were lifted from them, so generated and hand-written code can share a bug. The contract and the vocabulary card are hand-written. The raylib runtimes load this game's asset layout.
-- `play` was opened under a virtual display by the agents; nobody has played it for feel.
+- `play` is opened under a virtual display, where the gate presses its keys; nobody has played it for feel.
 - Pixel hashes compare backends on one machine and one driver. They do not say the picture is good; the previews and a person's eyes do.
 - Two small levels, one player, no sound. A second game will find what the `game` vocabulary lacks.
 - Times are one machine under load from other builds, one run of each command.

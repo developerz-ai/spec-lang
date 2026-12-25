@@ -96,3 +96,12 @@ export function nothingAskedIsNothingAnswered(w: World): null {
   check.assert(book.asked(w, "") === "");
   return null;
 }
+
+/** test the_far_corner_is_a_table (sheet/tests/limits.slg:49): one cell in the far corner is a table of ten thousand rows, and whoever saves it does not wait for the seven million cells between */
+export function theFarCornerIsATable(w: World): null {
+  book.put(w, cell.Cell.make([cell.lastRow, cell.lastCol]), "=1+1");
+  const shown = book.table(w, false);
+  check.assert(BigInt(shown.length) === cell.lastRow && rt.equal(rt.first(shown), []));
+  check.assert(BigInt(rt.last(shown).length) === cell.lastCol && rt.last(rt.last(shown)) === "2");
+  return null;
+}
