@@ -36,7 +36,7 @@ counts-past-a-word	0	2	0	0
 defaults-in-circles	2	0	4	1
 defaults-that-end	0	0	5	1
 defaults-that-map	0	0	4	0
-defaults-that-read	0	0	2	1
+defaults-that-read	0	0	6	1
 draws-from-a-given	3	0	1	0
 draws-in-named-collections	7	0	0	0
 draws-of-a-seed	11	0	0	0
@@ -194,7 +194,7 @@ types-try-call	1	0	4	2
 types-url	1	0	1	11
 types-values	3	0	0	1
 types-without-fields	1	0	1	0
-unread-names	9	0	6	2
+unread-names	9	0	7	2
 unused-values	1	0	3	0
 values-lent	14	14	5	2
 values-nobody-takes	0	0	2	0

@@ -61,6 +61,32 @@ fn second(t: (Int, Text)) -> Int = match t {
 
 fn asks(t: Tok, o: Option[Int]) -> Bool = t.is(_) and o.is(Some(_)) and not o.is(none);
 
+// A name for the whole of a local: nothing looks at the local then.
+fn whole(k: Int) -> Int = {
+  let v = k + 1;
+  var w = k;
+  let s: Text = match v {
+    _ => "a";
+  }
+  if w.is(any) { return s.size; }
+  let gone = 5;
+  return gone;
+}
+
+fn in_part(k: Int) -> Int = {
+  if k > 3 {
+    if k.is(any) { return 1; }
+    let x = k * 5;
+    return x;
+  }
+  return 2;
+}
+
+fn twice_the_same(t: (Int, Int, Int)) -> Int = match t {
+  (a, a, c) => 1;
+  _ => 2;
+}
+
 fn called(t: Tok) -> Int = {
   match first(t) {
     _ => {}
@@ -118,6 +144,8 @@ test all = {
     and second((1, "a")) == 1
     and asks(End, o: Some(1));
   assert handled([]) == 3 and many([1], f: 2) == [1];
+  assert whole(1) == 1 and in_part(4) == 1 and in_part(3) == 2;
+  assert twice_the_same((1, 1, 2)) == 1 and twice_the_same((1, 2, 2)) == 2;
   twice(1) -> 5;
 }
 

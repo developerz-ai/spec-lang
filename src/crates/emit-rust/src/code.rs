@@ -230,12 +230,14 @@ impl<'c, 'a> Fx<'c, 'a> {
         // A part of the world that is only looked at is in nobody's way, unless the callee may write to it.
         let looks = |c: &Code| c.place && c.pre.is_empty() && !c.fail && !c.text.contains('(') && !callee_m;
         let last = items.iter().rposition(|c| !c.pre.is_empty() || c.m && !looks(c));
+        let gone: Vec<bool> = (0..items.len()).map(|i| given_away(&items[i], &items[i + 1..])).collect();
         let mut pre = Vec::new();
         let mut out = Vec::with_capacity(items.len());
         for (i, mut c) in items.into_iter().enumerate() {
             let before_last = last.is_some_and(|l| i < l);
-            let hoist =
-                (before_last && !(c.simple && c.pre.is_empty() && !c.m)) || (last == Some(i) && callee_m && c.m);
+            let hoist = (before_last && !(c.simple && c.pre.is_empty() && !c.m))
+                || (last == Some(i) && callee_m && c.m)
+                || gone[i];
             pre.append(&mut c.pre);
             if hoist {
                 let t = self.tmp();
@@ -309,6 +311,16 @@ pub fn as_words(a: &str, b: &str) -> Option<(String, String)> {
         (None, Some(b)) => Some((literal(a)?, b)),
         (None, None) => None,
     }
+}
+
+/// Whether `c` stands for a part of a local, as `x.no` does, that the statements of a later argument read: they run first
+/// and may give all of it away.
+fn given_away(c: &Code, later: &[Code]) -> bool {
+    let Some((local, _)) = c.text.trim_start_matches(['&', '*', '(']).split_once('.') else {
+        return false;
+    };
+    let is_name = local.starts_with(|c: char| c.is_alphabetic() || c == '_');
+    c.simple && is_name && later.iter().flat_map(|c| &c.pre).any(|s| uses(s, local))
 }
 
 /// A condition without the parentheses around all of it: behind `if` nothing is on either side.

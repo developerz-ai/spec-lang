@@ -49,6 +49,31 @@ fn green(l: &Lir) {
     }
 }
 
+/// What stands behind a name for all of a local goes in the place of the `match`, and what nobody comes to goes too: a
+/// printer would else write a local that nothing reads, and statements that are not reached.
+#[test]
+fn a_name_for_all_of_a_local_is_no_match() {
+    let (_, l) = lir("fn ends(k: Int) -> Int = { let v = k + 1; if v.is(w) { return 7; } let x = v * 2; return x; }
+fn stands(k: Int) -> Int = match k { _ => 2; }
+fn named(k: Int) -> Int = match k { j => j + 1; }
+fn beside(k: Int) -> Int = { var n = k; if n.is(m) { let q = 1; n = n + q; if q > 5 { return 0; } } let q = 2; return n + q; }
+fn asked(k: Int) -> Int = match k + 1 { _ => 2; }
+test t = { assert ends(1) == 7 and stands(1) == 2 and named(1) == 2 and beside(1) == 4 and asked(1) == 2; }");
+    green(&l);
+    let statements = |name: &str| match &body(&l, name).kind {
+        ExprKind::Block(b) => b.stmts.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert!(matches!(statements("ends").as_slice(), [a, b]
+        if matches!(a.kind, StmtKind::Let { .. }) && matches!(b.kind, StmtKind::Return(Some(_)))));
+    assert!(matches!(body(&l, "stands").kind, ExprKind::Int(_)), "{:?}", body(&l, "stands"));
+    // The name is read; what is matched may fail; a `q` of its own would meet the one behind it.
+    for name in ["named", "asked"] {
+        assert!(matches!(body(&l, name).kind, ExprKind::Match { .. }), "{name}: {:?}", body(&l, name));
+    }
+    assert!(statements("beside").iter().any(|s| matches!(s.kind, StmtKind::Match { .. })));
+}
+
 #[test]
 fn a_member_is_resolved_by_the_receivers_type() {
     let (_, l) = lir("fn a(t: Text, xs: List[Int], s: Set[Int]) -> Int = t.size + xs.size + s.size;");

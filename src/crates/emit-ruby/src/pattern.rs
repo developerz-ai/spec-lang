@@ -66,16 +66,13 @@ impl Fx<'_> {
             .filter_map(|s| if let PatStep::Bind { name, .. } = s { Some(name.as_str()) } else { None })
             .collect();
         // A value compared against may name an earlier binding of the same pattern: then they bind on the way.
-        let entangled = pat.steps.iter().any(|s| match s {
-            PatStep::Equals { value, .. } => {
-                let mut found = false;
-                walk::exprs(value, &mut |x| {
-                    found |= matches!(&x.kind, ExprKind::Local(n) if bound.contains(&n.as_str()))
-                });
-                found
+        let mut compared = BTreeSet::new();
+        for step in &pat.steps {
+            if let PatStep::Equals { value, .. } = step {
+                compared.extend(walk::locals(value).read.into_iter().filter(|n| bound.contains(&n.as_str())));
             }
-            _ => false,
-        });
+        }
+        let entangled = !compared.is_empty();
         let mut conds = Vec::new();
         let mut binds = Vec::new();
         for step in &pat.steps {
@@ -98,7 +95,7 @@ impl Fx<'_> {
                     conds.push(self.prim_of(*by, vec![range, item], false)?.at(code::AND));
                 }
                 PatStep::Never => conds.push("false".into()),
-                PatStep::Bind { name, .. } if !entangled && !read.contains(name) => {}
+                PatStep::Bind { name, .. } if !compared.contains(name) && !read.contains(name) => {}
                 PatStep::Bind { name, path, .. } => {
                     let at = self.access(subject, path);
                     let ruby = self.bind(name, false, true);
@@ -243,9 +240,12 @@ impl Fx<'_> {
         if !closed {
             branches.push((None, vec![none]));
         }
-        // A scrutinee no arm looks at is evaluated all the same: it may end first.
-        let name = if looked_at { &subject } else { "_" };
-        let mut lines: Vec<String> = held.iter().map(|v| assign(name, v)).collect();
+        // A scrutinee no arm looks at is evaluated all the same: it may end first. Of a local that says that it is read.
+        let mut lines: Vec<String> = match &held {
+            Some(v) => vec![assign(if looked_at { &subject } else { "_" }, v)],
+            None if looked_at => Vec::new(),
+            None => vec![assign("_", &subject)],
+        };
         if let [(None, body)] = branches.as_slice() {
             lines.extend(body.iter().cloned());
             return Ok(lines);

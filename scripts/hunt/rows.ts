@@ -237,8 +237,10 @@ function reader({ r, x, decl }: Kit, rows: string, where: string, number: string
       return { name, call: `${name}(${r.one(['"a"', "7", "[true]"])}).size`, params: undefined };
     },
     () => {
-      decl(`@post(result >= 1)\nfn ${name}(${n}: Int = ${number}) -> Int = ${n};`);
-      return { ...plain, params: undefined };
+      // A default that names a parameter may read a state.
+      const by = x.fresh("n");
+      decl(`@post(result >= 1)\nfn ${name}(${by}: 0..=5, ${n}: Int = ${number} + ${by}) -> Int = ${n};`);
+      return { name, call: `${name}(${r.int(0, 5)})`, params: undefined };
     },
     () => {
       decl(`@post(result >= 1)\nfn ${name}(${n}: 0..=5) -> Int = if ${n} == 0 then ${number} else ${name}(${n} - 1);`);

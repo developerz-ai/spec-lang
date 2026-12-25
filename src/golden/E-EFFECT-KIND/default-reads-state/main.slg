@@ -1,0 +1,21 @@
+// A default stands for a value that is left out, and what it is must not hang on when the call is made. One that names
+// another parameter is computed with the call, and a function runs when somebody calls it.
+state sold: List[Int];
+
+fn first(n: Int = sold.size) -> Int = n;                             //~ E-EFFECT-KIND
+fn kept(xs: List[Int] = sold.filter(it > 0)) -> Int = xs.size;       //~ E-EFFECT-KIND
+fn summed(n: Int = [1, 2].map(k => k + sold.size).sum()) -> Int = n; //~ E-EFFECT-KIND
+
+rule sell(n: Int, any: Bool = sold.any(x => x > 3)) = { //~ E-EFFECT-KIND
+  sold.push(n);
+}
+
+event told(n: Int = sold.fold(0, (a, b) => a + b)); //~ E-EFFECT-KIND
+
+fn left(of: Int, n: Int = of - sold.size) -> Int = n;
+fn asked(by: (Int) -> Int = n => sold.size + n) -> Int = by(1);
+fn plain(n: Int = [1, 2].filter(it > 1).size) -> Int = n;
+
+test t = {
+  assert first() + left(1) + asked() + plain() + kept() + summed() == 6;
+}

@@ -197,10 +197,10 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `types-sized-bytes` | 10 (3 fail) | `Bytes[4]`, `Bytes[1..=8]`, `Bytes[0..<3]`: a size in bytes, with ends that are constants; asked of an argument, a field, a result, a key and a write |
 | `types-try-call` | 9 | `try_call`: the writes of the call that failed are undone and the caller's stay; an error by its name and with its data in `Err(..)`, of a call and of a step's reply |
 | `unused-values` | 9 | a `let`, a parameter, a loop variable or a `match` subject nobody reads is still evaluated |
-| `values-lent` | 36 | what a function gives another, what a loop or a library function is asked about, and a constant stay what they are, whatever is done to a copy: items of items, a part given while the world changes, texts in order beside an item, another name for the whole of a parameter |
+| `values-lent` | 37 | what a function gives another, what a loop or a library function is asked about, and a constant stay what they are, whatever is done to a copy: items of items, a part given while the world changes, texts in order beside an item, another name for the whole of a parameter, a part of what the next argument takes |
 | `defaults-that-map` | 3 | a constant and a default that take a function of their own: read by another constant, last among the parameters, before others, in a field |
 | `defaults-in-circles` | 7 | a default that leans on what leans on it: through another function, through its own with itself left out, through a value of its field's type |
-| `defaults-that-read` | 1 | a default that is a function which reads a state |
+| `defaults-that-read` | 4 | a default that reads a state, as one may that is a function or names another parameter: what the state is at each call, also where something waits and a trace fills the defaults of a rule |
 | `world-given-away` | 13 | what a rule is given out of the world is what stood there when it was called, whatever it writes; the same of a function, a loop, a tuple, a map and a text that read the world before a rule beside them writes it; a loop over an item of a value that has no place |
 | `verbs-edges` | 7 | every body, both sides of every guard and of its edges, every branch and arm is gone by an example, so `test --coverage` lists nothing |
 | `verbs-premises` | 9 | what a check waits for and seldom gets, but does get, so `E-VACUOUS` is not said: the left of an `implies`, an `assert` behind an `if`, a test that was run for its child |

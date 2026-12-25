@@ -33,11 +33,15 @@ fn bound(c: &ir::Expr) -> Vec<&str> {
     }
 }
 
-/// Whether the pattern takes every value of a local, and nothing behind it reads what it names: no answer needs the local.
-fn is_idle(value: &Expr, pat: &Pat, then: &Expr) -> bool {
+/// Whether the pattern takes every value of a local, and `then`, which stands behind it, reads nothing that it names: no
+/// answer needs the local.
+pub(super) fn is_idle<'a>(value: &Expr, pat: &Pat, then: impl Into<walk::Piece<'a>>) -> bool {
+    if !matches!(value.kind, ExprKind::Local(_)) || !pat.takes_all() {
+        return false;
+    }
     let read = walk::locals(then).read;
     let is_unread = |step: &PatStep| !matches!(step, PatStep::Bind { name, .. } if read.contains(name));
-    matches!(value.kind, ExprKind::Local(_)) && pat.takes_all() && pat.steps.iter().all(is_unread)
+    pat.steps.iter().all(is_unread)
 }
 
 /// The locals `e` reads.

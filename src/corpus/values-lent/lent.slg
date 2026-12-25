@@ -167,3 +167,16 @@ test another_name_for_it(t: Text, xs: List[Text]) = {
   assert named_part(("b", 2)) == "b" and named_part(("d", 2)) == "none";
   assert named_part((t, 9)) == (if t >= "m" then t else "less");
 }
+
+type Tag(name: Text, no: Int, on: Bool);
+type Label(no: Int, tag: Tag);
+
+// The second argument takes the tag whose number is the first.
+fn relabelled(name: Text) -> Label = {
+  let tag = Tag(name, no: 7, on: true);
+  return Label(tag.no, tag: tag.with(on: false));
+}
+
+test a_part_of_what_the_next_one_takes = {
+  assert relabelled("a") == Label(7, tag: Tag("a", no: 7, on: false));
+}

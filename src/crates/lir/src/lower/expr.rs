@@ -1,7 +1,7 @@
 //! Expressions.
 
 use super::atomic::held;
-use super::cond::binds;
+use super::cond::{binds, is_idle};
 use super::member::items;
 use super::number::count;
 use super::owned::gives;
@@ -317,6 +317,11 @@ impl<'p> Code<'_, 'p> {
                     let value = self.expr(&a.value)?;
                     self.reset(mark);
                     out.push(Arm { pat, value });
+                }
+                if let [Arm { pat, value }] = out.as_slice()
+                    && is_idle(&scrutinee, pat, value)
+                {
+                    return Ok(value.clone());
                 }
                 ExprKind::Match { scrutinee, arms: out }
             }

@@ -20,7 +20,7 @@ export interface FnInfo<W> {
   readonly id: string;
   readonly name: string;
   readonly why: string | undefined;
-  readonly params: readonly ParamInfo[];
+  readonly params: readonly ParamInfo<W>[];
   readonly result: Type;
   /** How somebody outside asks it. */
   readonly triggers?: readonly Note[];
