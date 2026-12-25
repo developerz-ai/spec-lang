@@ -444,7 +444,8 @@ describe("a cache made elsewhere", () => {
 
   it("is found when it is main's, however many tries came after it", async () => {
     const tries = Array.from({ length: 1300 }, (_, i) => ({ key: `green-try-${i}`, ref: "refs/heads/try/bo" }));
-    const all = [...tries, ...["green-docs-1", "spec-lang-1"].map((key) => ({ key, ref: main }))]; // the newest first
+    const mains = Array.from({ length: 101 }, (_, i) => ({ key: `green-main-${i}`, ref: main }));
+    const all = [...tries, ...mains, { key: "spec-lang-1", ref: main }, { key: "green-pull-1", ref: other }]; // the newest first
     const server = Bun.serve({
       port: 0,
       fetch(request) {
@@ -453,12 +454,12 @@ describe("a cache made elsewhere", () => {
         return Response.json({ actions_caches: hits.slice((Number(page) - 1) * 100, Number(page) * 100) });
       },
     });
-    const as = (own: string) =>
-      cachedKeys("", { GITHUB_REPOSITORY: "ana/toy", GITHUB_TOKEN: "t", GITHUB_REF: own, GITHUB_API_URL: server.url.origin });
+    const as = (own: string, verdicts = "") =>
+      cachedKeys(verdicts, { GITHUB_REPOSITORY: "ana/toy", GITHUB_TOKEN: "t", GITHUB_REF: own, GITHUB_API_URL: server.url.origin });
     try {
-      expect([...(await as(pull))]).toEqual(["spec-lang-1", "green-docs-1"]);
-      const ofTry = await as(mine);
-      expect([ofTry.size, ofTry.has("green-docs-1"), ofTry.has("green-try-0")]).toEqual([1202, true, true]);
+      expect([...(await as(pull))]).toEqual(["spec-lang-1", ...mains.map((c) => c.key)]);
+      const ofTry = await as(mine, other);
+      expect([ofTry.size, ofTry.has("green-main-100"), ofTry.has("green-pull-1")]).toEqual([1200 + 101 + 2, true, true]);
     } finally {
       await server.stop(true);
     }
@@ -485,7 +486,9 @@ describe("what earlier runs built", () => {
     });
     const all = [at(3, "refs/heads/try/bo"), at(1, "refs/heads/try/ana"), at(2, "refs/heads/main"), at(4, "refs/heads/try/queue")];
     all.push(at(0, "refs/heads/try/ana", "green-docs-1"));
-    expect(left(all, Date.parse("2026-01-01T05:30:00Z")).map((c) => c.id)).toEqual([1, 3]);
+    const old = (...branches: string[]) => left(all, new Set(branches), Date.parse("2026-01-01T05:30:00Z")).map((c) => c.id);
+    expect(old()).toEqual([1, 3]);
+    expect(old("refs/heads/try/ana")).toEqual([3]); // it runs again under the same name
   });
 });
 

@@ -18,34 +18,38 @@ const TRY_MS = 2 * 60 * 60 * 1000;
 const AT_ONCE = 100;
 
 /**
- * The toolchains of tries that are over, the oldest first. Their branches are gone and no other may restore them, 22
- * megabytes each: on 2026-12-25 they held 4.6 of the 10 gigabytes.
+ * The toolchains of tries that are over, the oldest first. No other ref may restore them, 22 megabytes each: on 2026-12-25
+ * they held 4.6 of the 10 gigabytes. A try whose branch is there keeps its own, however old: a name like `try/queue` comes
+ * again, and its run goes by what it finds.
  */
-export const left = (caches: Cache[], now: number): Cache[] =>
+export const left = (caches: Cache[], branches: Set<string>, now: number): Cache[] =>
   caches
-    .filter((c) => c.ref.startsWith("refs/heads/try/") && c.key.startsWith("spec-lang-") && now - Date.parse(c.created_at) > TRY_MS)
+    .filter((c) => c.ref.startsWith("refs/heads/try/") && c.key.startsWith("spec-lang-") && !branches.has(c.ref))
+    .filter((c) => now - Date.parse(c.created_at) > TRY_MS)
     .toSorted((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
     .slice(0, AT_ONCE);
 
 if (import.meta.main) {
   const { GITHUB_REPOSITORY: repo, GITHUB_TOKEN: token, GITHUB_REF: ref = "", GITHUB_API_URL: api } = process.env;
   const ask = async (path: string, method = "GET"): Promise<Response> => {
-    const reply = await fetch(`${api}/repos/${repo}/actions/caches${path}`, { method, headers: { authorization: `Bearer ${token}` } });
+    const reply = await fetch(`${api}/repos/${repo}/${path}`, { method, headers: { authorization: `Bearer ${token}` } });
     // Two runs may take the same one away.
-    if (!reply.ok && !(method === "DELETE" && reply.status === 404)) throw new Error(`the caches API answered ${reply.status}`);
+    if (!reply.ok && !(method === "DELETE" && reply.status === 404)) throw new Error(`GitHub answered ${reply.status} to ${path}`);
     return reply;
   };
   const all = async (what: Record<string, string>): Promise<Cache[]> => {
     const caches: Cache[] = [];
     for (let page = 1; ; page++) {
       const query = new URLSearchParams({ ...what, per_page: "100", page: String(page) });
-      const { actions_caches } = (await (await ask(`?${query}`)).json()) as { actions_caches: Cache[] };
+      const { actions_caches } = (await (await ask(`actions/caches?${query}`)).json()) as { actions_caches: Cache[] };
       caches.push(...actions_caches);
       if (actions_caches.length < 100) return caches;
     }
   };
   const caches = [...(await all({ key: "target-", ref })), ...(await all({ key: "spec-lang-" }))];
-  const old = [...superseded(caches, ref), ...left(caches, Date.now())];
-  for (const { id } of old) await ask(`/${id}`, "DELETE");
+  // Asked after the caches: a try that has come in between is among them.
+  const tries = (await (await ask("git/matching-refs/heads/try/")).json()) as { ref: string }[];
+  const old = [...superseded(caches, ref), ...left(caches, new Set(tries.map((t) => t.ref)), Date.now())];
+  for (const { id } of old) await ask(`actions/caches/${id}`, "DELETE");
   console.log(`${old.length} of ${caches.length} taken away`);
 }
