@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { golden, parting, shard } from "./same.ts";
-import { asked, calls, changed, questions, theEnd } from "./verbs.ts";
+import { askable, calls, changed, questions, theEnd } from "./verbs.ts";
 
 test("a program of golden/ is a directory with a source, however deep that lies", () => {
   const files = [
@@ -47,8 +47,8 @@ test("a program differs from its neighbour in one place, and not in a comment", 
 
 test("a question is left out by its name, and a name that no question has is said", () => {
   const all = questions("p", [{ decl: "m.f", kind: "fn" }], [], { changed: "tmp/p" });
-  const verbs = (leftOut: string[]) => asked("p", all, { p: leftOut }).map((q) => q.args.join(" "));
-  expect(asked("other", all, { p: ["ask"] })).toEqual(all);
+  const verbs = (leftOut: string[]) => askable("p", all, { p: leftOut }).map((q) => q.args.join(" "));
+  expect(askable("other", all, { p: ["ask"] })).toEqual(all);
   expect(all.length - verbs(["ask", "test --mutate", "diff"]).length).toBe(3);
   expect(verbs(["test --mutate"]).filter((q) => q.startsWith("test")).length).toBe(3);
   expect(() => verbs(["asks"])).toThrow("which nobody asks");

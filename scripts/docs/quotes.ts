@@ -12,11 +12,13 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { Tree } from "../gate/inputs.ts";
 import { toolchain } from "../gate/toolchain.ts";
+import { asked } from "../lib/asked.ts";
 import { ROOT } from "../lib/files.ts";
 
 /** Where the text of a quote comes from: `run` the tool with these arguments, `read` a file. */
 export type Source = { run: (args: string[]) => string; read: (file: string) => string };
-export type Renewed = { text: string; stale: { line: number; what: string }[] };
+/** `quotes`: how many the page has. */
+export type Renewed = { text: string; stale: { line: number; what: string }[]; quotes: number };
 
 const FENCE = /^```(\S*)\n([\s\S]*?)^```$/gm;
 const QUOTE = /<!-- quote (\S+) "(.+)" "(.+)" -->\n+$/;
@@ -27,15 +29,17 @@ const VERBS = ["ask", "edges", "explain", "prove", "run", "story", "test", "view
 /** The page with every quote as its source has it now, and which ones were not. */
 export function renew(page: string, from: Source): Renewed {
   const stale: Renewed["stale"] = [];
+  let quotes = 0;
   const text = page.replace(FENCE, (fence, language: string, body: string, at: number) => {
     const quote = QUOTE.exec(page.slice(0, at));
+    if (language === "console" || quote) quotes++;
     const now = language === "console" ? said(body, from) : quote ? piece(quote, from) : body;
     if (untimed(now) === untimed(body)) return fence;
     const line = page.slice(0, at).split("\n").length;
     stale.push({ line, what: quote ? (quote[1] as string) : (body.split("\n", 1)[0] as string) });
     return `\`\`\`${language}\n${now}\`\`\``;
   });
-  return { text, stale };
+  return { text, stale, quotes };
 }
 
 /** The files a page quotes. */
@@ -102,15 +106,19 @@ if (import.meta.main) {
     console.error("Usage: bun scripts/docs/quotes.ts [--write] <page>...");
     process.exit(2);
   }
+  let all = 0;
   const red = await withTool((source) =>
     positionals.flatMap((page) => {
-      const { text, stale } = renew(readFileSync(join(ROOT, page), "utf8"), source);
+      const { text, stale, quotes } = renew(readFileSync(join(ROOT, page), "utf8"), source);
+      if (quotes === 0) throw new Error(`${page} quotes nothing`);
+      all += quotes;
       if (values.write) writeFileSync(join(ROOT, page), text);
       return stale.map(({ line, what }) => `${page}:${line}: ${values.write ? "renewed" : "not what is there now"}: ${what}`);
     }),
   );
   for (const r of red) console.error(r);
   if (red.length > 0 && !values.write) console.error(`mend: bun scripts/docs/quotes.ts --write ${positionals.join(" ")}`);
+  asked(all, "quotes");
   console.log(`quotes: ${positionals.length} pages, ${red.length} ${values.write ? "renewed" : "stale"}`);
   process.exit(red.length > 0 && !values.write ? 1 : 0);
 }

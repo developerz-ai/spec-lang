@@ -30,7 +30,9 @@ fn programs(dir: &Path) -> Vec<Lir> {
     let paths = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path());
     let paths = paths.filter(|p| p.extension().is_some_and(|e| e == "json"));
     let json = |p: PathBuf| Json::parse(&std::fs::read_to_string(p).unwrap()).unwrap();
-    paths.map(|p| vectors::world(&json(p)).unwrap_or_else(|e| panic!("{e}"))).collect()
+    let all: Vec<_> = paths.map(|p| vectors::world(&json(p)).unwrap_or_else(|e| panic!("{e}"))).collect();
+    assert!(!all.is_empty(), "no program in {}", dir.display());
+    all
 }
 
 /// By seed and name.

@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { asked } from "../lib/asked.ts";
 import { readPoc } from "../lib/pocs.ts";
 import { type Case, parseTranscript, type Run } from "./transcript.ts";
 
@@ -82,6 +83,7 @@ async function main(): Promise<number> {
     for (const c of cases) bad.push(...[await judge(join(dir, programs[name] as string), c)].filter((b) => b !== null));
     return { name, bad, ms: performance.now() - started };
   });
+  asked(cases.length * names.length, "cases with known answers");
   let red = false;
   for (const { name, bad, ms } of await Promise.all(reports)) {
     red ||= bad.length > 0;

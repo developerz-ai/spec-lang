@@ -107,7 +107,7 @@ export const LEFT_OUT: Record<string, string[]> = {
 };
 
 /** `questions` of this program without those left out. A line of the list that names none of them is an error. */
-export function asked(program: string, questions: Question[], leftOut = LEFT_OUT): Question[] {
+export function askable(program: string, questions: Question[], leftOut = LEFT_OUT): Question[] {
   const out = new Set<Question>();
   for (const line of leftOut[program] ?? []) {
     const [verb, ...options] = line.split(" ");

@@ -82,7 +82,9 @@ describe("bin/new-poc", () => {
 
 describe("the proofs of concept", () => {
   it("name a program for every backend they print", () => {
-    for (const { name, programs } of pocs()) {
+    const all = pocs();
+    expect(all.length).toBeGreaterThan(0);
+    for (const { name, programs } of all) {
       const gen = join(ROOT, "pocs", name, "gen");
       const printed = existsSync(gen) ? readdirSync(gen).filter((b) => existsSync(join(gen, b, "bin/check"))) : [];
       const named = Object.values(programs).flatMap((p) => /^gen\/([^/]+)\//.exec(p)?.[1] ?? []);

@@ -20,6 +20,7 @@ import { parseArgs } from "node:util";
 import { type Reply, replyOf } from "../corpus/reply.ts";
 import { Tree } from "../gate/inputs.ts";
 import { toolchain } from "../gate/toolchain.ts";
+import { asked } from "../lib/asked.ts";
 import { ROOT } from "../lib/files.ts";
 import { isLarger, LIMIT, NO_ANSWER } from "../programs/board.ts";
 
@@ -124,7 +125,6 @@ async function main(args: string[]): Promise<number> {
   const unknown = positionals.find((path) => !all.includes(path));
   if (unknown) throw new Error(`${unknown}: README.md, or a document of docs/ that bin/programs does not run`);
   const paths = positionals.length ? positionals : all;
-  const binary = await toolchain(new Tree());
   const todo = paths.flatMap((path) => {
     try {
       return fences(readFileSync(join(ROOT, path), "utf8")).map((fence) => ({ path, fence, said: [] as string[] }));
@@ -132,6 +132,8 @@ async function main(args: string[]): Promise<number> {
       throw new Error(`${path}: ${(e as Error).message}`);
     }
   });
+  asked(todo.length, "slg fences");
+  const binary = await toolchain(new Tree());
   const waiting = [...todo];
   const work = async () => {
     for (let next = waiting.shift(); next; next = waiting.shift()) next.said = await ask(binary, next.path, next.fence);

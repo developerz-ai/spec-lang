@@ -7,6 +7,7 @@ import { parseArgs } from "node:util";
 import { replyOf } from "../corpus/reply.ts";
 import { Tree } from "../gate/inputs.ts";
 import { toolchain } from "../gate/toolchain.ts";
+import { asked } from "../lib/asked.ts";
 import { ROOT } from "../lib/files.ts";
 import { anchor } from "../lib/markdown.ts";
 
@@ -205,10 +206,12 @@ async function main(args: string[]): Promise<number> {
     console.log(row(e, r));
     if (names.length && r.first) console.log(`  ${e.from}: ${r.first}`);
   }
+  asked(chosen.length, "example programs");
   const green = results.filter(({ r }) => r.stage === "green").map(({ e }) => e.name);
   console.log(`\n${green.length} of ${chosen.length} green`);
   const file = join(ROOT, FLOOR);
   const kept = readFileSync(file, "utf8").split("\n").filter(Boolean);
+  if (values.floor && kept.length === 0) throw new Error(`${FLOOR} names no program: there is no floor`);
   const {
     lost,
     won,

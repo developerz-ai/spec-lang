@@ -213,7 +213,9 @@ fn projects() -> Vec<PathBuf> {
         all
     };
     let golden = inside(&root.join("golden")).into_iter().flat_map(|code| inside(&code));
-    inside(&root.join("corpus")).into_iter().chain(golden).collect()
+    let all: Vec<PathBuf> = inside(&root.join("corpus")).into_iter().chain(golden).collect();
+    assert!(all.len() > 400, "found only {} programs", all.len());
+    all
 }
 
 /// What `tests/agree.rs` runs has parameters to be wrong about.

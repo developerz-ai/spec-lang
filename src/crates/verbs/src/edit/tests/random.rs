@@ -34,6 +34,7 @@ fn programs() -> Vec<PathBuf> {
         std::fs::read_dir(repo.join("src/corpus")).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_dir()).collect();
     all.extend(["pocs/todo-app/src", "pocs/platformer/src"].map(|p| repo.join(p)));
     all.sort();
+    assert!(all.len() > 200, "found only {} programs", all.len());
     all
 }
 

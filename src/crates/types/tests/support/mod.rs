@@ -12,7 +12,7 @@ pub fn projects() -> Vec<PathBuf> {
     let corpus = std::fs::read_dir(repo.join("src/corpus")).unwrap().map(|e| e.unwrap().path());
     let mut dirs: Vec<PathBuf> = corpus.filter(|d| d.is_dir()).collect();
     dirs.sort();
-    assert!(dirs.len() > 40, "found only {} programs", dirs.len());
+    assert!(dirs.len() > 200, "found only {} programs", dirs.len());
     dirs.extend(["pocs/todo-app/src", "pocs/platformer/src"].map(|d| repo.join(d)));
     dirs
 }

@@ -24,6 +24,7 @@ fn programs() -> Vec<PathBuf> {
     let entries = std::fs::read_dir(corpus).unwrap().map(|e| e.unwrap().path());
     let mut out: Vec<PathBuf> = entries.filter(|e| e.is_dir()).collect();
     out.sort();
+    assert!(out.len() > 200, "found only {} programs", out.len());
     out
 }
 

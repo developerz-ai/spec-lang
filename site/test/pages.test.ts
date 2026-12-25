@@ -161,6 +161,7 @@ describe("the messages", () => {
   test("are all that a program of src/golden gets, each once", async () => {
     const codes = codesOf(await read("src/crates/diag/codes.md")).map((c) => c.code);
     const golden = treeFiles().flatMap((f) => /^src\/golden\/([A-Z-]+)\//.exec(f)?.[1] ?? []);
+    expect(golden.length).toBeGreaterThan(0);
     expect([...new Set(golden)].filter((c) => !codes.includes(c))).toEqual([]);
     expect(new Set(codes).size).toBe(codes.length);
   });

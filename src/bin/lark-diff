@@ -3,10 +3,12 @@
 # Mutates every slg fence and .slg file by token deletions, insertions, replacements, swaps and duplications,
 # then compares which mutants each parser rejects.
 # Usage: src/bin/lark-diff [seed] [count]   (default: 1 2000; needs uv)
-# Exit codes: 0 the same set, 1 they disagree, 2 the comparison did not run.
+# Exit codes: 0 the same set, 1 they disagree or there was nothing to tell apart, 2 the comparison did not run.
 set -euo pipefail
 # shellcheck source=scripts/lib/help.sh
 source "$(dirname "$0")/../../scripts/lib/help.sh"
+# shellcheck source=scripts/lib/asked.sh
+source "$(dirname "$0")/../../scripts/lib/asked.sh"
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 fail() { echo "lark-diff: $1" >&2; exit 2; }
 
@@ -82,7 +84,10 @@ grep -q "^slg: $count blocks, " "$work/out.txt" || fail "spec-lang parse did not
 { grep -oE '[0-9]{6}\.slg' "$work/errors.txt" || true; } | sort -u >"$work/ours.txt"
 
 if differ=$(diff "$work/lark.txt" "$work/ours.txt"); then
-  echo "seed $seed: $count mutants, both parsers reject the same $(wc -l <"$work/lark.txt")"
+  rejected=$(wc -l <"$work/lark.txt")
+  echo "seed $seed: $count mutants, both parsers reject the same $rejected"
+  # Of two parsers that agree on everything, or on nothing, one that is broken would say the same.
+  [ "$count" -lt 100 ] || { asked "$rejected" "mutants that no parser takes" && asked "$((count - rejected))" "mutants that both take"; } || exit 1
   exit 0
 fi
 kept=$(mktemp -d "${TMPDIR:-/tmp}/lark-diff.XXXXXX")

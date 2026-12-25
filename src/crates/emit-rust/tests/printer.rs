@@ -27,6 +27,7 @@ fn programs() -> Vec<PathBuf> {
         std::fs::read_dir(root().join("src/corpus")).into_iter().flatten().flatten().map(|e| e.path()).collect();
     out.retain(|p| p.is_dir());
     out.sort();
+    assert!(out.len() > 200, "found only {} programs", out.len());
     out.extend(["todo-app", "platformer"].map(|p| root().join("pocs").join(p).join("src")));
     out
 }
@@ -80,9 +81,7 @@ fn text<'f>(files: &'f [OutFile], path: &str) -> Option<&'f str> {
 
 #[test]
 fn every_program_prints_the_same_bytes_twice_and_allows_no_lint() {
-    let programs = programs();
-    assert!(programs.len() >= 40, "{} programs", programs.len());
-    for p in programs {
+    for p in programs() {
         let lir = lowered(&p);
         if refused(&p) {
             let taken = lir.is_ok_and(|lir| PRINTER.tests(&lir, &TestsMode::default()).is_ok());

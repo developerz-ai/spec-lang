@@ -23,8 +23,12 @@ def grammar() -> str:
 
 
 def sources(paths):
-    for p in paths:
-        for f in sorted(pathlib.Path(p).rglob("*")) if pathlib.Path(p).is_dir() else [pathlib.Path(p)]:
+    """Name, text and first line of each program. A folder without a text would be green whatever is wrong."""
+    for p in map(pathlib.Path, paths):
+        files = sorted(p.rglob("*")) if p.is_dir() else [p]
+        if not any(f.suffix in (".slg", ".md") and f.is_file() for f in files):
+            sys.exit(f"{p}: no .slg and no .md file")
+        for f in files:
             if f.suffix == ".slg":
                 yield str(f), f.read_text(), 1
             elif f.suffix == ".md":
@@ -43,8 +47,11 @@ def main() -> int:
         except LarkError as e:
             failed += 1
             print(f"{name}:{line}: does not parse\n{e}", file=sys.stderr)
+    if not checked:
+        sys.exit("nothing asked: there were no slg blocks")
+    print(f"asked: {checked} slg blocks")
     print(f"slg: {checked} blocks, {failed} failed")
-    return 1 if failed or not checked else 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

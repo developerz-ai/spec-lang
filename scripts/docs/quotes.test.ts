@@ -15,15 +15,16 @@ describe("a quoted command", () => {
   const page = fence("console", "$ spec-lang test a", "said by spec-lang test a", "ok in 0.02s", "$ spec-lang ask", "old");
 
   it("is followed by what it prints now", () => {
-    const { text, stale } = renew(`Text.\n${page}\nText.\n`, from);
+    const { text, stale, quotes } = renew(`Text.\n${page}\nText.\n`, from);
+    expect(quotes).toBe(1);
     expect(stale).toEqual([{ line: 2, what: "$ spec-lang test a" }]);
     expect(text).toContain("$ spec-lang ask\nsaid by spec-lang ask\nok in 0.31s\n```\nText.\n");
-    expect(renew(text, from)).toEqual({ text, stale: [] });
+    expect(renew(text, from)).toEqual({ text, stale: [], quotes });
   });
 
   it("may take another time", () => {
     const timed = fence("console", "$ spec-lang test a", "said by spec-lang test a", "ok in 0.02s");
-    expect(renew(timed, from)).toEqual({ text: timed, stale: [] });
+    expect(renew(timed, from)).toEqual({ text: timed, stale: [], quotes: 1 });
   });
 
   it("is one of the tool", () => {
@@ -63,7 +64,7 @@ describe("a quoted piece of a file", () => {
 
   it("and any other fence is left alone", () => {
     const page = `${fence("ruby", "x")}\n${fence("", "y")}\n`;
-    expect(renew(page, from)).toEqual({ text: page, stale: [] });
+    expect(renew(page, from)).toEqual({ text: page, stale: [], quotes: 0 });
   });
 });
 

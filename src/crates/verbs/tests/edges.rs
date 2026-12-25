@@ -337,6 +337,7 @@ fn every_table_of_the_corpus_holds_as_it_is_pasted() {
     let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus");
     let config = Config { runs: 20, jobs: 1, ..Config::default() };
     let dirs: Vec<_> = std::fs::read_dir(corpus).unwrap().map(|e| e.unwrap().path()).filter(|d| d.is_dir()).collect();
+    assert!(dirs.len() > 200, "found only {} programs", dirs.len());
     let counts = Mutex::new(Vec::new());
     first_failure(
         u32::try_from(dirs.len()).unwrap(),

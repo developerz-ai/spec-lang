@@ -10,12 +10,13 @@ import { parseArgs } from "node:util";
 import { Tree } from "../gate/inputs.ts";
 import { PRINTERS } from "../gate/sources.ts";
 import { toolchain } from "../gate/toolchain.ts";
+import { asked } from "../lib/asked.ts";
 import { ROOT, treeFiles } from "../lib/files.ts";
 import { beside } from "./beside.ts";
 import { Pool } from "./pool.ts";
 import { BUILD_LIMITS, capture, endAll, RUN_LIMITS } from "./process.ts";
 import { type Program, programs } from "./programs.ts";
-import { asked, changed, type Decl, declares, LEFT_OUT, type Question, questions, tested, theEnd, written } from "./verbs.ts";
+import { askable, changed, type Decl, declares, LEFT_OUT, type Question, questions, tested, theEnd, written } from "./verbs.ts";
 
 const HELP = `Usage: src/bin/same <binary>|itself [program]... [--verbs] [--threads N]... [--full] [--shard I/N] [--jobs N]
 
@@ -151,16 +152,17 @@ async function main(): Promise<number> {
     console.log(HELP);
     return values.help ? 0 : 2;
   }
-  const now = await toolchain(new Tree());
   const isAlone = given === "itself";
-  const before = isAlone ? now : resolve(given);
   const files = treeFiles();
   const checked = programs(["lir", ...Object.keys(PRINTERS)]);
   const all = [...checked.map((p) => p.path), ...golden(files)];
   const named = names.length === 0 ? all : all.filter((p) => names.some((n) => p.endsWith(n)));
   if (named.length === 0) throw new Error(`no program is called ${names.join(" or ")}`);
   const chosen = shard(named, values.shard);
+  if (chosen.length === 0) throw new Error(`nothing asked: part ${values.shard} of ${named.length} programs is empty`);
   const threads = (values.threads ?? (isAlone ? ["4"] : ["1", "4"])).map(Number);
+  const now = await toolchain(new Tree());
+  const before = isAlone ? now : resolve(given);
   const kept = isAlone ? undefined : join(ROOT, "tmp/same", Bun.hash(readFileSync(before)).toString(16));
   const gone = Object.keys(LEFT_OUT).filter((p) => !all.includes(p));
   if (gone.length > 0) throw new Error(`LEFT_OUT names ${gone.join(", ")}, and there is no such program`);
@@ -183,7 +185,7 @@ async function main(): Promise<number> {
         beside("tmp/same/beside", program, files, decls),
         await other(program, decls, (question) => ask(question, of)),
       );
-      const rest = asked(program, every);
+      const rest = askable(program, every);
       leftOut += every.length - rest.length;
       await Promise.all([first, ...rest.map((question) => ask(question, of))]);
     }),
@@ -197,6 +199,7 @@ async function main(): Promise<number> {
     : [];
   for (const file of parted) console.log(`${file}: not printed the same`);
   const { replies, late } = both;
+  asked(replies, "replies given twice");
   const differ = both.differ + parted.length;
   const others = `${late === 0 ? "" : `, ${late} without an answer`}${leftOut === 0 ? "" : `, ${leftOut} left out by name`}`;
   console.log(

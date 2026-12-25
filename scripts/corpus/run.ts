@@ -8,6 +8,7 @@ import { parseArgs } from "node:util";
 import { Tree } from "../gate/inputs.ts";
 import { APART, compilerWithout, PRINTERS } from "../gate/sources.ts";
 import { binaryPath, toolchain } from "../gate/toolchain.ts";
+import { asked } from "../lib/asked.ts";
 import { ROOT } from "../lib/files.ts";
 import { lock } from "../lib/lock.ts";
 import { keep } from "./files.ts";
@@ -165,9 +166,13 @@ async function main(): Promise<number> {
   }
   const targets = [...new Set(values.target)];
   // Of a program without a kills.txt the apps have nothing to say.
-  const asked = targets.every((t) => t === MIXED) ? all.filter((p) => p.kills !== undefined) : all;
-  const named = positionals.length > 0 ? asked.filter((p) => positionals.includes(p.name)) : asked;
+  const able = targets.every((t) => t === MIXED) ? all.filter((p) => p.kills !== undefined) : all;
+  const named = positionals.length > 0 ? able.filter((p) => positionals.includes(p.name)) : able;
   const wanted = part(named, i, n);
+  if (wanted.length === 0) {
+    const why = targets.every((t) => t === MIXED) ? "none of them has a kills.txt" : `part ${values.shard} of ${named.length} is empty`;
+    throw new Error(`nothing asked: there were no programs, ${why}`);
+  }
   const { force } = values;
 
   const tree = new Tree();
@@ -277,6 +282,12 @@ async function main(): Promise<number> {
   }
   if (values.table) console.log(table(verdicts));
   console.log(report(verdicts, names));
+  asked(
+    verdicts.reduce((n, v) => n + (v.engine?.size ?? 0), 0),
+    "checks on the engine",
+  );
+  for (const name of names)
+    asked(verdicts.filter((v) => v.sides.some((s) => s.name === name && s.outcome !== "unjudged")).length, `programs on ${name}`);
   if (values.times) console.log(`\n${times.report(["engine", ...names], (performance.now() - began) / 1000)}`);
   return verdicts.some((v) => v.red.length > 0 || v.sides.some((s) => s.problems.length > 0)) ? 1 : 0;
 }

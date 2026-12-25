@@ -8,6 +8,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { asked } from "../lib/asked.ts";
 import { ROOT, treeFiles } from "../lib/files.ts";
 import { matching, reads, shardOf, Tree } from "./inputs.ts";
 import { type Leg, select, UsageError } from "./legs.ts";
@@ -77,9 +78,10 @@ async function audit(leg: Leg, command: string | undefined, files: string[]): Pr
     const binary = leg.tools.includes("compiler") ? { SPEC_LANG: await toolchain(new Tree()) } : {};
     const env = { ...process.env, SHARD: shardOf(leg), ...binary };
     const child = Bun.spawn([...strace, "bash", "-c", script], { cwd: ROOT, env, stdout: "ignore", stderr: "inherit" });
-    if ((await child.exited) !== 0) console.error(`${leg.name}: its commands failed, so what they read may be less than usual`);
+    if ((await child.exited) !== 0) throw new Error(`${leg.name}: its commands failed, so what they read is not all`);
     const named = new Set(matching(reads(leg), files));
     const seen = opened(await Bun.file(trace).text(), ROOT);
+    asked(files.filter((f) => seen.has(f)).length, "files that were opened");
     return files.filter((f) => seen.has(f) && !named.has(f) && !FINDING.test(f) && !isKnown(leg.name, f));
   } finally {
     rmSync(dir, { recursive: true });

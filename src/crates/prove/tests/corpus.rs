@@ -29,6 +29,7 @@ fn programs() -> Vec<(String, PathBuf)> {
     let read = std::fs::read_dir(here("../../corpus")).unwrap().map(|e| e.unwrap());
     let mut all: Vec<_> = read.map(|e| (e.file_name().into_string().unwrap(), e.path())).collect();
     all.retain(|(_, path)| path.is_dir());
+    assert!(all.len() > 200, "found only {} programs", all.len());
     all.sort();
     all.push(("todo-app".into(), here("../../../pocs/todo-app/src")));
     all

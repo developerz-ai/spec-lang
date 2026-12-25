@@ -26,6 +26,7 @@ fn programs(dir: &Path) -> BTreeMap<String, Lir> {
             found.insert(path.file_stem().and_then(|s| s.to_str()).unwrap_or_default().to_string(), lir);
         }
     }
+    assert!(!found.is_empty(), "no program in {}", dir.display());
     found
 }
 
