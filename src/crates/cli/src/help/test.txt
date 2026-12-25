@@ -37,6 +37,8 @@ For tools
   --stream            with --json: before it one object for each check, a red one as soon as it is known, and
                       before that that it is red, where it takes long to find the smallest case;
                       with --watch one reply a run, and before each what changed
+
+For the toolchain's own tests: no shell completes these, and they may go in any version
   --digests           with --json: each passing check has a hash of what it saw
 
 Examples

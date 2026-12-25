@@ -1,0 +1,7 @@
+state owed: Int = 0;
+
+@why("A book came back late.")
+@uses(owed.write)
+pub rule late(days: 1..=60) = { //~ W-LINT-NO-CHECK
+  owed = owed + days;
+}

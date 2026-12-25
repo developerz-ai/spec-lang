@@ -6,6 +6,7 @@ mod find;
 mod given;
 mod mutants;
 mod no_law;
+mod nothing;
 mod on;
 mod pending;
 mod seldom;
@@ -19,6 +20,7 @@ pub use coverage::with_coverage;
 pub use find::{Answer, NoAnswer, Search, find};
 pub(crate) use mutants::{Fate, Judge};
 pub use mutants::{Fates, Mutants, Unnoticed, mutants};
+use nothing::nothing_asked;
 pub use on::{Divergence, NoParity, Parity, agree, on, with_parity};
 use pending::{pending, pending_json};
 use special::special;
@@ -50,14 +52,8 @@ pub struct Suite {
 
 impl Suite {
     pub fn of(loaded: Loaded<Checked>, deny_warnings: bool) -> Suite {
-        let p = &loaded.program.prog;
-        let mut warnings = spec_lang_check::lint(p, &loaded.program.typed);
-        if let (true, Some(first)) =
-            (checks(p).is_empty(), p.own().find(|d| p.module(p.info(*d).module).library.is_none()))
-        {
-            let nothing = "no `@cases` row, no test and no law: nothing the program says is tried";
-            warnings.push(Diag::warning("W-LINT-NO-CHECK", p.info(first).span, nothing));
-        }
+        let mut warnings = spec_lang_check::lint(&loaded.program.prog, &loaded.program.typed);
+        warnings.extend(nothing_asked(&loaded));
         Suite { loaded, warnings, deny_warnings }
     }
 

@@ -8,7 +8,7 @@ import { Pool } from "../corpus/pool.ts";
 import { capture, RUN_LIMITS } from "../corpus/process.ts";
 import { type Decl, declares, written as inFull, questions } from "../corpus/verbs.ts";
 import { ROOT, treeFiles } from "../lib/files.ts";
-import { options, type Promises, sorted, written } from "./promises.ts";
+import { options, ownCommands, ownFlags, type Promises, sorted, written } from "./promises.ts";
 import { formOf, forms, isObject, type Json, type Seen, see, shown } from "./replies.ts";
 
 /** Asked all that src/bin/same asks. The fewest that show what every program of the corpus and of golden/ shows together. */
@@ -190,10 +190,15 @@ export async function promises(binary: string, version: string): Promise<{ now: 
     return replies.at(-1);
   };
   const pool = new Pool(availableParallelism());
+  const print = async (...args: string[]) => (await capture([binary, ...args], RUN_LIMITS, ALONE)).out;
+  const commands = options(await print("completions", "fish"), ownCommands(await print("--help")));
+  const helps = await Promise.all(Object.keys(commands).map((command) => pool.run(0, () => print("help", command))));
+  // `say` sets the first; the others are no part of what is promised, nor is what an answer has for them.
+  const left = ["--json", ...helps.flatMap(ownFlags)];
   const ask: Ask = (args, env = ALONE) =>
     pool.run(0, () =>
       say(
-        args.filter((a) => a !== "--json"),
+        args.filter((a) => !left.includes(a)),
         env,
       ),
     );
@@ -232,13 +237,11 @@ export async function promises(binary: string, version: string): Promise<{ now: 
     // Where there is no compiler it says what is lacking.
     ask(["doctor"], { ...ALONE, PATH: "" }),
   ]);
-  const fish = await capture([binary, "completions", "fish"], RUN_LIMITS, ALONE);
-  const all = options(fish.out);
   // No shell completes these, so each is tried: one that is not known ends with 2.
   const known = async (...args: string[]) => (await capture([binary, ...args], RUN_LIMITS, ALONE)).code === 0;
   const tried = [
     ...["--help", "-h", "--version", "-V"].map((flag) => [flag]),
-    ...Object.keys(all).flatMap((of) => [
+    ...Object.keys(commands).flatMap((of) => [
       [of, "--help"],
       [of, "-h"],
     ]),
@@ -246,14 +249,14 @@ export async function promises(binary: string, version: string): Promise<{ now: 
   await Promise.all(
     tried.map(async (args) => {
       const [flag = "", of = "spec-lang"] = args.toReversed();
-      if (await pool.run(0, () => known(...args))) all[of] = { ...all[of], [flag]: "nothing" };
+      if (await pool.run(0, () => known(...args))) commands[of] = { ...commands[of], [flag]: "nothing" };
     }),
   );
   return {
     now: {
       version,
       ...written(),
-      options: sorted(Object.entries(all).map(([of, own]) => [of, sorted(Object.entries(own))])),
+      options: sorted(Object.entries(commands).map(([of, own]) => [of, sorted(Object.entries(own))])),
       replies: forms(seen),
     },
     keys: shown(seen),

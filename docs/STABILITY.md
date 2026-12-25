@@ -13,7 +13,7 @@ A program that one 1.x version checks without an error is checked without one by
 | **[The core library](idea/28-standard-library.md)**, the notes of the card | no name goes or changes its signature, and none gives another answer. A note stands where it stood |
 | **[The diagnostic codes](../src/crates/diag/codes.md)** | a code keeps its meaning. One that nothing reports any more is not used again for something else |
 | **[The reply of `--json`](../src/README.md#the-reply)** | no key goes, changes its type or is left out where it was there each time. What is not promised of it is named there |
-| **The commands and their options** | none goes, and none takes less than it did. `parse` and `lir` are for work on the toolchain itself and may go |
+| **The commands and their options** | none goes, and none takes less than it did. For work on the toolchain itself are `parse` and `lir`, and for its own tests `build --batch`, `prove --self-check` and `test --digests`: their help says so, and they may go |
 | **The exit codes** | 0 is well, 1 is red, 2 is a question that was asked wrongly. 3 is of `land` and `retrace`: nothing is red, and somebody has to look. A change makes something weaker and no commit says a word of it; some calls of the log could not be made again |
 | **The tools of `spec-lang mcp`** | no tool and no argument goes or takes less, and none that could be left out is asked for |
 | **What a project keeps** | `spec-lang.lock` and `spec-lang.ledger` of an earlier 1.x are read. The ledger may lose a claim to a new prover, and says so |
@@ -31,7 +31,7 @@ A program that one 1.x version checks without an error is checked without one by
 
 | Moves in | What |
 |---|---|
-| any version | the words of a message, the layout of a report for people, the speed, the text of printed code and how it is split into files, where the cache is and what is in it |
+| any version | the words of a message, the layout of a report for people, the graph that `view --format json` prints, the speed, what one step of a `--budget` is, the text of printed code and how it is split into files, where the cache is and what is in it |
 | any version | an answer that was wrong: one that disagrees with the card, or one language that disagreed with the interpreter. The changelog names it, with a program that shows both answers |
 | a minor version | the random values that a seed draws. So a law that was green can turn red on a mistake that was always there; the counterexample is a run of the program and stays one |
 | a minor version | what a target refused as `E-UNSUPPORTED` may run there, and what is kept as `E-RESERVED` may get its meaning. New forms, codes, keys, tools and options come; a reader of `--json` passes over a key it does not know |

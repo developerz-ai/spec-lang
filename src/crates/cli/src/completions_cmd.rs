@@ -22,13 +22,13 @@ fn names() -> String {
 }
 
 fn flags(c: &Command) -> String {
-    c.flags().chain(["--help"]).collect::<Vec<_>>().join(" ")
+    c.offered().chain(["--help"]).collect::<Vec<_>>().join(" ")
 }
 
 /// Each flag that takes one of a few words, once, with these words.
 fn chosen() -> Vec<(&'static str, String)> {
     let mut out: Vec<(&str, String)> = Vec::new();
-    for flag in all().flat_map(Command::flags) {
+    for flag in all().flat_map(Command::offered) {
         if let Some(words) = values(flag).filter(|_| !out.iter().any(|(f, _)| *f == flag)) {
             out.push((flag, words.join(" ")));
         }
@@ -71,7 +71,7 @@ fn fish() -> String {
     for c in all() {
         out +=
             &format!("complete -c spec-lang -n '__fish_use_subcommand' -f -a {} -d '{}'\n", c.name, quoted(c.does()));
-        for flag in c.flags() {
+        for flag in c.offered() {
             let takes = match values(flag) {
                 Some(words) => format!(" -x -a '{}'", words.join(" ")),
                 None if c.switches.contains(&flag) => String::new(),

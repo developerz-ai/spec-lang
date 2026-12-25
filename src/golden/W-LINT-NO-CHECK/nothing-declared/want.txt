@@ -1,0 +1,7 @@
+parse   ok       1 file
+check   ok       names, types, notes, effects
+lint    warning  1 warning
+  warning[W-LINT-NO-CHECK]: 0 checks: nothing was asked, for there is no `@cases` row, no test and no law
+     = `spec-lang explain test` shows how to write the first one
+test    ok       seed 0
+0 checks: 0 passed, 0 failed, 0 blocked

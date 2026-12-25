@@ -48,7 +48,7 @@ On a terminal reports have colours; with `NO_COLOR` set, with `TERM=dumb` and in
 | `--deny warnings` | lint warnings fail the run |
 | `--json` | the answer as [one object](#the-reply) |
 | `--stream` | with `--json`: before the reply one object for each check, `{event: "check", check, kind, status, vacuous?, diagnostic?}`, a red one the moment it is known, [the nearest to what was changed first](#which-check-runs-first), and the green ones at the end. Before one that takes long to make small stands `{event: "red", check, kind, on, calls?}`: which run broke it, and how many calls that had. A line with `verb` is a reply, any other has `event`. A diagnostic has no mends yet, the reply has them. As text the lines always come so, and what mends the red ones stands under `mends` after them |
-| `--digests` | with `--json`: a passing check also gives `digest`, a hash of the arguments, replies and worlds it saw, which `src/bin/corpus` compares ([definition](../scripts/corpus/README.md#the-digest)); nothing is kept |
+| `--digests` | for our own tests, and not promised. With `--json`: a passing check also gives `digest`, a hash of the arguments, replies and worlds it saw, which `src/bin/corpus` compares ([definition](../scripts/corpus/README.md#the-digest)); nothing is kept |
 
 Exit 0 when every stage is green and nothing diverges, 1 when a check fails or a stage has errors, 2 on usage. A check blocked by a `foreign` body (`B-FOREIGN`) is counted and listed as `blocked` and does not make the run red; one blocked by a `?hole` or a failing `@given` parent does.
 
@@ -818,9 +818,9 @@ What several answers have:
 
 With `--stream`, an object has its `event`: `check`, `red`, or `run` with its `number` and the files that `changed`. `doctor` and `explain` say nothing of a program, so their answer is one object of its own: `ok`, the `tools`, each `tool` with its `target`, `ok`, and its `version` or what it `lacks`, and the `apps`, each with its `target`; and `topic`, what it `says`, the `programs`, each with `title`, `source` and `answer`, and `more`.
 
-**What is promised** of all this is [the list](../scripts/release/promised.json) that a release keeps ([stability](../docs/STABILITY.md)). Not promised is how hard something was looked for and by which way it was found, for the next search or proof goes another: `cost` of a diagnostic; of `ask` `alike`, `unsaid`, `hidden`, `undecided`; of `fill` `alike` and `looked`; of `laws` `guesses`, `held`, `said`, `idle`, `beside`, `broke`; of `prove` the `runs`, `untried`, `notSeen` and `branches` of a declaration, the `reached`, `certificate`, `neverReached`, `over` and `run.own` of a claim, and `by`, `certificate`, `held`, `branches`, `bound`, `leans` and `open` of a law.
+**What is promised** of all this is [the list](../scripts/release/promised.json) that a release keeps ([stability](../docs/STABILITY.md)). Not promised is what the toolchain's own tests compare: the `digest` of a check, which `test` has with `--digests` and `--on`. Nor is how hard something was looked for and by which way it was found, for the next search or proof goes another: `cost` of a diagnostic; of `ask` `alike`, `unsaid`, `hidden`, `undecided`; of `fill` `alike` and `looked`; of `laws` `guesses`, `held`, `said`, `idle`, `beside`, `broke`; of `prove` the `runs`, `untried`, `notSeen` and `branches` of a declaration, the `reached`, `certificate`, `neverReached`, `over` and `run.own` of a claim, and `by`, `certificate`, `held`, `branches`, `bound`, `leans` and `open` of a law.
 
-`lir --eval --json` and `build --batch` print one object per check and per program instead: they are sides of [the judge](../scripts/corpus/README.md#what-a-side-reports).
+`lir --eval --json` and `build --batch` print one object per check and per program instead, not promised either: they are sides of [the judge](../scripts/corpus/README.md#what-a-side-reports).
 
 ### Editing
 

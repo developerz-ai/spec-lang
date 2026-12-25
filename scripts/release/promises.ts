@@ -139,19 +139,29 @@ export function tools(json: string): Record<string, Tool> {
   );
 }
 
-/** For work on the toolchain itself, as its help says: they may go. */
-const OWN = ["lir", "parse"];
+/** The commands for work on the toolchain itself, as `spec-lang --help` names them: they may go. */
+export function ownCommands(help: string): string[] {
+  const [, names] = /For work on the toolchain\s+itself: ([\w, ]+)\./.exec(help) ?? [];
+  if (names === undefined) throw new Error("`spec-lang --help` does not say which commands are for work on the toolchain itself");
+  return names.split(", ");
+}
 
-/** The options of each command as `completions fish` has them. */
-export function options(fish: string): Promises["options"] {
+/** The flags for the toolchain's own tests, as the help of a command lists them: no shell completes them, and they may go. */
+export function ownFlags(help: string): string[] {
+  const [, below = ""] = /^For the toolchain's own tests: .*\n((?: {2}.*\n)*)/m.exec(help) ?? [];
+  return [...below.matchAll(/^ {2}(--[\w-]+)/gm)].map(([, flag = ""]) => flag);
+}
+
+/** The options of each command but `own` as `completions fish` has them. */
+export function options(fish: string, own: string[]): Promises["options"] {
   const of: Promises["options"] = {};
   for (const line of fish.split("\n")) {
     const command = / '__fish_use_subcommand' -f -a (\S+)/.exec(line)?.[1];
-    if (command !== undefined && !OWN.includes(command)) of[command] = {};
+    if (command !== undefined && !own.includes(command)) of[command] = {};
     const [, by = "", flag = "", takes, words] =
       /-n '__fish_seen_subcommand_from (\S+)' -l (\S+)(?: -([rx]))?(?: -a '([^']*)')?$/.exec(line) ?? [];
-    const own = of[by];
-    if (own !== undefined) own[`--${flag}`] = words?.split(" ") ?? (takes === undefined ? "nothing" : "a value");
+    const its = of[by];
+    if (its !== undefined) its[`--${flag}`] = words?.split(" ") ?? (takes === undefined ? "nothing" : "a value");
   }
   return sorted(Object.entries(of).map(([command, own]) => [command, sorted(Object.entries(own))] as const));
 }

@@ -623,7 +623,6 @@
     },
     "build": {
       "--app": "a value",
-      "--batch": "nothing",
       "--help": "nothing",
       "--json": "nothing",
       "--out": "a value",
@@ -774,7 +773,6 @@
       "--json": "nothing",
       "--runs": "a value",
       "--seed": "a value",
-      "--self-check": "nothing",
       "-h": "nothing"
     },
     "repl": {
@@ -816,7 +814,6 @@
       "--deny": [
         "warnings"
       ],
-      "--digests": "nothing",
       "--fail-fast": "nothing",
       "--find": "a value",
       "--help": "nothing",
@@ -1505,7 +1502,6 @@
       "checks[].check": "text",
       "checks[].decl": "text",
       "checks[].diagnostic?": "int",
-      "checks[].digest?": "text",
       "checks[].earlier?": "bool",
       "checks[].evidence": "text",
       "checks[].kind": "text",

@@ -1,7 +1,10 @@
 // The lists of what a release promises: how they are read, and what breaks them.
 import { describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { ROOT } from "../lib/files.ts";
 import { undescribed, unshown } from "./promised.ts";
-import { added, broken, options, type Promises, signatures, tools, written } from "./promises.ts";
+import { added, broken, options, ownCommands, ownFlags, type Promises, signatures, tools, written } from "./promises.ts";
 import { forms, type Seen, see } from "./replies.ts";
 
 const none: Promises = { version: "1.0.0", codes: [], reserved: [], names: {}, notes: {}, options: {}, tools: {}, replies: {} };
@@ -67,7 +70,20 @@ it("the options of a command are those a shell completes; what is for the toolch
     "complete -c spec-lang -n '__fish_use_subcommand' -f -a lir -d 'The LIR.'",
     `${by} lir' -l eval`,
   ];
-  expect(options(lines.join("\n"))).toEqual({ test: { "--json": "nothing", "--on": ["rust", "ts"], "--seed": "a value" } });
+  expect(options(lines.join("\n"), ["lir"])).toEqual({
+    test: { "--json": "nothing", "--on": ["rust", "ts"], "--seed": "a value" },
+  });
+});
+
+it("what is for the toolchain itself is what its help says, and docs/STABILITY.md names it", () => {
+  expect(ownCommands("Begin.\n\nFor work on the toolchain\nitself: parse, lir.\n")).toEqual(["parse", "lir"]);
+  expect(() => ownCommands("Begin.")).toThrow("does not say which");
+  const help = (command: string) => readFileSync(join(ROOT, `src/crates/cli/src/help/${command}.txt`), "utf8");
+  const commands = [...new Bun.Glob("*.txt").scanSync(join(ROOT, "src/crates/cli/src/help"))].map((f) => f.replace(".txt", ""));
+  const own = commands.flatMap((command) => ownFlags(help(command)).map((flag) => `\`${command} ${flag}\``));
+  expect(own).toContain("`build --batch`");
+  const [row = ""] = /^\| \*\*The commands and their options\*\* \|.*$/m.exec(readFileSync(join(ROOT, "docs/STABILITY.md"), "utf8")) ?? [];
+  expect([...row.matchAll(/`\w+ --[\w-]+`/g)].map(([named]) => named).sort()).toEqual(own.sort());
 });
 
 describe("the form of an answer", () => {

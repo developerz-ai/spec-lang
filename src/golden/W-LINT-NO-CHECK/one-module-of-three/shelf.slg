@@ -1,0 +1,8 @@
+state left: Int = 3;
+
+@why("A book goes, while there is one.")
+@guard(left > 0 else Empty)
+@uses(left.write)
+pub rule lend() = {
+  left = left - 1;
+}

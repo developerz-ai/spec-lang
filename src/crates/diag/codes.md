@@ -81,7 +81,7 @@ One line per code: what it means and the rule it enforces. A code is stable: too
 | `W-LINT-DEAD-ELSE` | an `else` behind what cannot fail and is no `Option` | `30` T-Else |
 | `W-LINT-DEAD-GUARD` | a guard that the written types settle: it refuses nobody, or everybody | `30` section 8 |
 | `W-LINT-NO-EXPECT` | a test with no `assert` and no `->` step (and not used by `@given`) | card, Tests |
-| `W-LINT-NO-CHECK` | a program without a `@cases` row, a test or a law; only `spec-lang test` says it | card, Tests |
+| `W-LINT-NO-CHECK` | a program without a `@cases` row, a test or a law, also one that declares nothing yet; or modules of which no check runs a `fn` or a rule, all in one warning. What only a backend can run is not asked for. Only `spec-lang test` says it, and stays green | card, Tests |
 | `W-LINT-LAW-INERT` | a law's trace names a rule that writes no state the law reads | `06-logic-and-tests.md`: a law checks what rules change |
 
 ## Test

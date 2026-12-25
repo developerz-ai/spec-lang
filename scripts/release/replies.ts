@@ -26,13 +26,15 @@ const SHARED: Record<string, string> = {
 
 /**
  * Not promised, by form: how hard something was looked for and by which way it was found. The next search or proof goes another,
- * and has other numbers. "The reply" in src/README.md says so too. A path stands for all below it.
+ * and has other numbers. Nor is what the toolchain's own tests compare. "The reply" in src/README.md says so too. A path stands
+ * for all below it.
  */
 export const OPEN: Record<string, string[]> = {
   "a diagnostic": ["cost"],
   ask: ["alike", "hidden", "undecided", "unsaid"],
   "fill <hole>": ["alike", "looked"],
   laws: ["beside", "broke", "guesses", "held", "idle", "said"],
+  test: ["checks[].digest"],
   prove: [
     ...["branches", "notSeen", "runs", "untried"].map((key) => `declarations[].${key}`),
     ...["certificate", "neverReached", "over", "reached", "run.own"].map((key) => `declarations[].claims[].${key}`),

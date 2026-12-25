@@ -36,4 +36,4 @@ On 2026-12-25 the legs were asked on two states of the repository that nobody wo
 - Nobody on CI has Neovim, so its plugin (`editors/neovim/`) is asked only where somebody has it: `editors/test/others.test.ts` skips it elsewhere.
 - The tests of the raylib runtimes that open a window skip themselves without a display. The legs that have them start one where `xvfb-run` is installed, as on CI.
 - The gate that a printed C++ app brings along ends with `ctest`, which is green when it finds no test.
-- `spec-lang test` is green on a program without a check. It says `0 checks` and warns that nothing the program says is tried, which `--deny warnings` makes red; of a file without a declaration it does not warn.
+- `spec-lang test` ends with 0 on a program without a check, for somebody who has just written the first type is not to be stopped. It warns, and so it does of a module that no check runs anything of (`W-LINT-NO-CHECK`): `--deny warnings`, which the gate and the workflow of `init --ci` have, makes it red. A module whose rules only hear events or timers is not named.

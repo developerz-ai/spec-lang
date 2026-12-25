@@ -1,0 +1,14 @@
+parse   ok       3 files
+check   ok       names, types, notes, effects
+lint    warning  1 warning
+  warning[W-LINT-NO-CHECK]: no check runs anything of `fines`: whatever is wrong there, this stays green
+    --> <dir>/fines.slg:5:10-5:14
+    |
+  5 | pub rule late(days: 1..=60) = { //~ W-LINT-NO-CHECK
+    |          ^^^^
+     = `spec-lang laws` offers the first ones, `spec-lang explain test` shows how to write one
+  laws
+    pass    law      nobody_lends_what_is_gone (t: Trace[lend])      sampled(200 traces of up to 40 steps, 100 from lawful worlds)
+test    ok       seed 0; 200 traces of up to 40 calls a law
+1 check: 1 passed, 0 failed, 0 blocked
+no law runs `fines.late`: only a test can turn red for it. A law over `Trace[owed]` runs every rule that writes `owed`

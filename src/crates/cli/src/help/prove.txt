@@ -9,8 +9,10 @@ usage: spec-lang prove [<project>] [<declaration or law>...] [options]
   --all          list what is proven too
   --check        for CI: write nothing; an error when the committed ledger says something else
   --json         one JSON object on one line
-  --self-check   for the toolchain's own tests: hold each stopped run against what is proven where it stopped. It may
-                 call the proof of a correct program a defect
+
+For the toolchain's own tests: no shell completes these, and they may go in any version
+  --self-check   hold each stopped run against what is proven where it stopped. It may call the proof of a correct
+                 program a defect
 
 A claim is a place where a type, an operation, an index or a contract asks for something: an argument in 0..=100, a
 field with a `where`, the item xs[3], a divisor that is not 0, a sum that fits 128 bits, the `@pre` of what is called,
