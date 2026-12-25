@@ -1,0 +1,7 @@
+// A check that meets a hole beside one that does not.
+
+fn known() -> Int = 1;
+fn later() -> Int = ?later;
+
+test holds = { known() -> 1; }
+test waits = { later() -> 1; }

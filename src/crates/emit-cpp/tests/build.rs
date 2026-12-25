@@ -5,7 +5,7 @@
 #![allow(clippy::panic, clippy::expect_used)]
 
 use spec_lang_emit_cpp::PRINTER;
-use spec_lang_lir::{OutFile, Printer};
+use spec_lang_lir::{Lir, OutFile, Printer, TestsMode};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -30,13 +30,16 @@ fn batch() -> Vec<OutFile> {
     PRINTER.batch(&[]).unwrap_or_else(|ds| panic!("{ds:?}"))
 }
 
-/// What an app is built by.
-fn app() -> Vec<OutFile> {
+fn todo() -> Lir {
     let program = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../pocs/todo-app/src");
     let program = spec_lang_ir::load_project(&program).unwrap_or_else(|f| panic!("{}", f.render()));
     let program = spec_lang_check::check(program).unwrap_or_else(|f| panic!("{:?}", f.errors));
-    let lir = spec_lang_lir::lower(&program).unwrap_or_else(|ds| panic!("{ds:?}"));
-    PRINTER.app(&lir, "TodoCpp").unwrap_or_else(|ds| panic!("{ds:?}"))
+    spec_lang_lir::lower(&program).unwrap_or_else(|ds| panic!("{ds:?}"))
+}
+
+/// What an app is built by.
+fn app() -> Vec<OutFile> {
+    PRINTER.app(&todo(), "TodoCpp").unwrap_or_else(|ds| panic!("{ds:?}"))
 }
 
 impl Folder {
@@ -188,6 +191,26 @@ fn a_build_that_fails_says_why_and_no_more() {
             left.flatten().all(|f| !f.file_name().to_string_lossy().starts_with("built")),
             "{name}: a file is left"
         );
+    }
+}
+
+/// `bin/test` ends as the checks do that it runs: whoever has it in a CI reads nothing else.
+#[test]
+fn the_end_of_the_checks_is_the_end_of_the_script() {
+    let alone = PRINTER.tests(&todo(), &TestsMode::default()).unwrap_or_else(|ds| panic!("{ds:?}"));
+    for (name, printed, checks, args) in
+        [("ends-alone", alone, "build/checks", ""), ("ends-batch", batch(), "build/bin/one", "one")]
+    {
+        let folder = Folder::new(name, &printed, 1);
+        let checks = folder.0.join(checks);
+        std::fs::create_dir_all(checks.parent().expect("a folder")).expect("mkdir");
+        std::fs::copy("/bin/sh", &checks).expect("a program that ends as it is told");
+        for code in [0, 1, 2, 86] {
+            let mut c = Command::new("bash");
+            c.arg(folder.0.join("bin/test")).args(args.split_whitespace()).args(["-c", &format!("exit {code}")]);
+            let out = c.output().expect("bash");
+            assert_eq!(out.status.code(), Some(code), "{name}: {}", String::from_utf8_lossy(&out.stderr));
+        }
     }
 }
 

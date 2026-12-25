@@ -185,12 +185,12 @@ fn agrees(name: &str) {
         return;
     }
     let project = programs().join(name);
-    let expected: Vec<(String, &str)> = spec_lang_lir::eval::run_all(&lower(&project), Config::default())
-        .into_iter()
-        .map(|c| (c.name, c.status.as_str()))
-        .collect();
+    let all = spec_lang_lir::eval::run_all(&lower(&project), Config::default());
+    let green = all.iter().all(|c| c.diag.as_ref().is_none_or(|d| d.code == "B-FOREIGN"));
+    let expected: Vec<(String, &str)> = all.into_iter().map(|c| (c.name, c.status.as_str())).collect();
     let dir = printed(name, &project);
-    let (lines, _) = run(&dir, &["--jobs", "2"]);
+    let (lines, code) = run(&dir, &["--jobs", "2"]);
+    assert_eq!(code, Some(i32::from(!green)), "{lines:#?}");
     let got: Vec<(String, &str)> = lines
         .iter()
         .map(|l| (field(l, "check").expect("a name").to_string(), field(l, "status").expect("a status")))
@@ -201,6 +201,12 @@ fn agrees(name: &str) {
 #[test]
 fn a_row_on_a_test_is_a_run_of_it() {
     agrees("rows");
+}
+
+/// Work that is left is as red as a mistake, though the check is only blocked.
+#[test]
+fn a_hole_ends_with_one() {
+    agrees("hole");
 }
 
 #[test]

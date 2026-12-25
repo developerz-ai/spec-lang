@@ -39,9 +39,60 @@ fn a_shard_runs_its_checks_and_the_shards_together_run_all() {
     assert!(all[2].contains("\"status\":\"fail\"") && !all[2].contains("digest"), "{all:?}");
     assert_eq!(all.iter().filter(|l| l.contains("\"status\":\"pass\",\"digest\":\"")).count(), 5, "{all:?}");
 
-    let shards = ["0/2", "1/2"].map(|s| lines(&bun(&dir, &["test/run.ts", "--shard", s])));
+    let shards = ["0/2", "1/2", "6/7"].map(|s| bun(&dir, &["test/run.ts", "--shard", s]));
     let expected = [0, 1].map(|i| all.iter().skip(i).step_by(2).cloned().collect::<Vec<_>>());
-    assert_eq!(shards, expected);
+    assert_eq!([lines(&shards[0]), lines(&shards[1])], expected);
+    // The third row is wrong, and nobody has a seventh check: a part is as red as what it ran.
+    assert!(shards[2].stdout.is_empty());
+    assert_eq!(shards.map(|out| out.status.code()), [Some(1), Some(0), Some(0)]);
+}
+
+#[test]
+fn a_mistake_in_the_printed_code_is_a_red_line_and_the_exit_code() {
+    let dir = project(
+        "planted",
+        "fn twice(x: Int) -> Int = x * 2;\ntest four = { twice(2) -> 4; }\ntest six = { twice(3) -> 6; }",
+    );
+    assert_eq!(bun(&dir, &["test/run.ts"]).status.code(), Some(0));
+    let module = dir.join("src/m.ts");
+    let printed = std::fs::read_to_string(&module).expect("the module");
+    assert_eq!(printed.matches("rt.mul(x, 2n)").count(), 1, "{printed}");
+    std::fs::write(&module, printed.replace("rt.mul(x, 2n)", "rt.add(x, 2n)")).expect("write");
+
+    let out = bun(&dir, &["test/run.ts"]);
+    assert_eq!(out.status.code(), Some(1));
+    let said = lines(&out);
+    assert!(said[0].starts_with(r#"{"check":"m.four","status":"pass","digest":""#), "{said:?}");
+    assert_eq!(said[1..], [r#"{"check":"m.six","status":"fail","why":"the step gave 5"}"#]);
+    let gate = String::from_utf8_lossy(&bun(&dir, &["test"]).stderr).into_owned();
+    assert!(gate.contains("the step gave 5") && gate.contains("1 fail"), "{gate}");
+}
+
+/// A hole is work that is left. A foreign body runs in the app alone, so nothing is wrong with a check that needs one.
+#[test]
+fn a_hole_is_red_and_a_foreign_body_is_not() {
+    let code = |test: &str, source: &str, why: &str| {
+        let out = bun(&project(test, source), &["test/run.ts"]);
+        let said = lines(&out);
+        assert!(said[0].starts_with(&format!(r#"{{"check":"m.t","status":"blocked","why":"{why}"#)), "{said:?}");
+        out.status.code()
+    };
+    let hole = "fn f() -> Int = ?later;\ntest t = { f() -> 1; }";
+    assert_eq!(code("hole", hole, "F-BLOCKED: reached ?later"), Some(1));
+    let foreign = "fn f() -> Int = foreign c \"f\";\ntest t = { f() -> 1; }";
+    assert_eq!(code("foreign", foreign, "B-FOREIGN: reached m.f"), Some(0));
+}
+
+#[test]
+fn a_reason_says_no_value_where_one_has_a_label() {
+    let source = r#"
+type User(@pii mail: Text);
+state users: List[User] = [];
+rule add(@pii mail: Text) = { users.push(User(mail)); }
+test t = { add("ana at home"); users[0].mail -> "bo"; }
+"#;
+    let said = lines(&bun(&project("hidden", source), &["test/run.ts"]));
+    assert_eq!(said, [r#"{"check":"m.t","status":"fail","why":"not said, for the program has values with a label"}"#]);
 }
 
 #[test]

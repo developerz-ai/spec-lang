@@ -109,7 +109,7 @@ What a passing check saw, so that two sides agree on values and not only on verd
 
 | Command | Does |
 |---|---|
-| `bin/test [option]...` of a program's own project | compiles what it must, runs the checks, prints the lines above |
+| `bin/test [option]...` of a program's own project | compiles what it must, runs the checks, prints the lines above; exit 1 when a check fails |
 | `bin/build [<name>]...` of a batch project | compiles the named programs, or all; goes on past one that fails; exit 0 only when each built |
 | `bin/test <name> [option]...` of a batch project | runs one program that `bin/build` built, as its own `bin/test` would |
 

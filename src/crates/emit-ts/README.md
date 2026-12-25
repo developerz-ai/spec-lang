@@ -114,7 +114,7 @@ A project names TypeScript 7.0.2 and Biome 2.6.10. The largest of `pocs/`, sheet
 
 ## The checks' runner
 
-`bin/test [--shard i/n] [--seed n] [--runs n] [--traces n] [--steps n] [--prefix n]` follows [the judge's contract](../../../scripts/corpus/README.md): a `"digest"` on every passing check, exit 2 on a usage error. `bun test` runs the same checks without digests, 60 seconds each at most. With `SPEC_CHECKS_WHY=1` in the environment, `bin/test` says on standard error why a check did not pass.
+`bin/test [--shard i/n] [--seed n] [--runs n] [--traces n] [--steps n] [--prefix n]` follows [the judge's contract](../../../scripts/corpus/README.md): a `"digest"` on every passing check, `"why"` on every other, exit 1 when a check fails or is blocked by anything but a foreign body, 2 on a usage error. `bun test` runs the same checks without digests, 60 seconds each at most. With `SPEC_CHECKS_WHY=1` in the environment, `bin/test` says on standard error where in the code it was.
 
 ## A library's runtime
 

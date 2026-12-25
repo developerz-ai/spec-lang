@@ -4,7 +4,7 @@
 import * as rt from "../../src/runtime/index.ts";
 import { judgeClaim } from "./claims.ts";
 import { record, recording } from "./digest.ts";
-import { CheckFailed, type End, heaviest } from "./ends.ts";
+import { CheckFailed, type End, heaviest, reason } from "./ends.ts";
 import { Draw, Recursion, type Source } from "./generate.ts";
 import { Calls, fromGiven, judgePlanned, judgeTrace, type Start } from "./laws.ts";
 import { Rng, seedFor } from "./rng.ts";
@@ -13,6 +13,14 @@ import { type Drawing, type Mentions, type Place, Repeats, Sights } from "./seen
 export type { Mentions } from "./seen.ts";
 
 export type Status = "pass" | "fail" | "blocked";
+
+export interface Verdict {
+  readonly status: Status;
+  /** Passed, or blocked by a foreign body, which only the app runs. */
+  readonly green: boolean;
+  /** Why it did not pass. */
+  readonly why?: string;
+}
 
 // ---- the steps of a printed test ----
 
@@ -195,10 +203,11 @@ const TURNS = 3_000_000;
 
 // ---- running ----
 
-/** Why a check did not pass; with `SPEC_CHECKS_WHY` set, it goes to standard error. */
-export function verdictOf(e: unknown): "fail" | "blocked" {
+/** What the end of a check that did not pass says of it; with `SPEC_CHECKS_WHY` set, where it was goes to standard error. */
+export function verdictOf(e: unknown): Verdict {
   if (process.env.SPEC_CHECKS_WHY) console.error(e);
-  return e instanceof rt.Blocked ? "blocked" : "fail";
+  if (e instanceof rt.Blocked) return { status: "blocked", green: e.code === "B-FOREIGN", why: e.message };
+  return { status: "fail", green: false, why: reason(e) };
 }
 
 /** How often there are as many traces again, as long as a rule was called in vain. */
@@ -247,9 +256,9 @@ export class Runner<W extends rt.Machine, V> {
   }
 
   /** One check's verdict: a stop nothing else caught is a verdict too, never the end of the run. */
-  verdict(check: Check<W, V>): Status {
+  verdict(check: Check<W, V>): Verdict {
     try {
-      return check.run(this);
+      return { status: check.run(this), green: true };
     } catch (e) {
       return verdictOf(e);
     }
