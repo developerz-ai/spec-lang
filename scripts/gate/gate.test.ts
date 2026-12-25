@@ -2,6 +2,8 @@ import { afterAll, describe, expect, it } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, normalize } from "node:path";
+import { programs } from "../corpus/programs.ts";
+import { TARGETS } from "../corpus/target.ts";
 import { ROOT, treeFiles } from "../lib/files.ts";
 import { pocs, readPoc } from "../lib/pocs.ts";
 import { below, CRATES } from "./crates.ts";
@@ -115,6 +117,14 @@ describe("a leg's inputs", () => {
     const taken = files.filter((f) => /^src\/crates\/[^/]+\/src\/.*(?<!\/tests)\.rs$/.test(f)).flatMap((f) => embedded(f, false));
     expect(taken.length).toBeGreaterThan(50);
     expect(taken.filter((f) => !key.has(f))).toEqual([]);
+  });
+
+  it("of the judge hold every mark that it looks for in a program, also one that is not there yet", () => {
+    const marks = ["main.slg", "expected.tsv", "refused", "warns", "runs.txt", "kills.txt"];
+    const files = programs(["lir", ...Object.keys(TARGETS)]).flatMap(({ path }) => marks.map((mark) => `${path}/${mark}`));
+    const judges = LEGS.filter((l) => l.run.some((command) => command.startsWith("src/bin/corpus")));
+    expect(judges.map((l) => l.name)).toContain("one-store");
+    for (const l of judges) expect([l.name, files.filter((f) => !matching(reads(l), [f]).length)]).toEqual([l.name, []]);
   });
 
   it("every glob of every leg names something", () => {

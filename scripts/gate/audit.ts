@@ -2,8 +2,9 @@
 // red. This runs a leg under strace and lists every file of the repository that any of its processes opened and that is
 // not among the inputs. Linux only. Usage: bun scripts/gate/audit.ts <leg>... [-- <command>]
 //
-// It sees what is opened, not what is only asked for (a folder's listing, whether a file is there). Files that a cache
-// kept from being opened, cargo's or the gate's own, are not seen either: audit a leg in a fresh checkout to know all.
+// It sees what is opened, not what is only asked for: a folder's listing, or whether a file is there, which may be there
+// tomorrow. For the marks of a program, which the judge looks for in every one, gate.test.ts holds the inputs. Files that a
+// cache kept from being opened, cargo's or the gate's own, are not seen either: audit a leg in a fresh checkout to know all.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -46,7 +47,6 @@ const KNOWN: { legs: RegExp; files: string[]; why: string }[] = [
     files: COMPILER_INPUTS.filter((glob) => !glob.startsWith("!")),
     why: "the judge hashes what a compiler is built from, to know which answers of before still count",
   },
-  { legs: /^one-store$/, files: ["src/corpus/**"], why: "the marks of every program say which are apps, and only those are run" },
   {
     legs: /^site$/,
     files: ["scripts/gate/{legs,crates}.ts", "scripts/lib/pocs.ts", "scripts/corpus/refused.ts"],

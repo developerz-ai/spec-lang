@@ -266,7 +266,7 @@ export const LEGS: Leg[] = [
     about: "bin/take, bin/land and bin/try, each on a repository made for the test",
     inputs: [
       "scripts/{queue,try,pr,lib}/**",
-      "scripts/{tidy.ts,package.json,bun.lock,docs/private.ts,gate/again.ts,corpus/refused.ts}",
+      "scripts/{tidy.ts,package.json,bun.lock,docs/private.ts,gate/{again,told}.ts,corpus/refused.ts}",
       "src/crates/ir/vectors/urltestdata.json", // a file that names addresses and may
       "bin/{take,land,try}",
       "src/.config/nextest.toml",
@@ -547,8 +547,10 @@ export const LEGS: Leg[] = [
       ...compilerWithout(SERVERS),
       "src/bin/corpus",
       "scripts/corpus/**",
-      "src/corpus/app-*/**",
+      // An app that says how it is killed may lie in any program.
+      "src/corpus/**",
       "src/libs/**",
+      "pocs/*/{src,libs}/**",
       "scripts/lib/{lock,flock}.ts",
     ],
     tools: ["compiler", "rust", "ruby", "cpp", "strace"],

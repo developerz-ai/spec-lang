@@ -46,7 +46,9 @@ export const runOf = async (id: number): Promise<Run> =>
 export async function jobs(run: number, repo = "{owner}/{repo}"): Promise<Job[]> {
   type Raw = { id: number; name: string; status: string; conclusion: string | null; created_at: string; html_url: string };
   const answer = await read<{ jobs: Raw[] }>(`repos/${repo}/actions/runs/${run}/jobs?per_page=100`, PASSING_OF_RUN);
-  return answer.jobs.map((j) => ({ ...j, since: Date.parse(j.created_at), url: j.html_url }));
+  // GitHub has been seen to call a job `in_progress` for good that had ended with a conclusion, in a run that was over.
+  const status = (j: Raw): string => (j.conclusion === null ? j.status : "completed");
+  return answer.jobs.map((j) => ({ ...j, status: status(j), since: Date.parse(j.created_at), url: j.html_url }));
 }
 
 /** Whether a job has waited so long for a machine. */
@@ -92,6 +94,20 @@ export async function dispatch(workflow: Workflow, ref: string, inputs: Record<s
       await Bun.sleep(POLL_MS / 5);
     }
   }
+}
+
+/** The run that a dispatch has started on this commit. */
+export async function found(workflow: Workflow, sha: string): Promise<Run> {
+  for (let left = 15; left > 0; left--, await Bun.sleep(POLL_MS / 5)) {
+    const run = (await runs(workflow)).find((r) => r.sha === sha);
+    if (run) return run;
+  }
+  throw new Error("GitHub started no run within 90 seconds");
+}
+
+/** How many files the jobs of a run have uploaded. */
+export async function artifacts(run: number): Promise<number> {
+  return (await read<{ total_count: number }>(`repos/{owner}/{repo}/actions/runs/${run}/artifacts?per_page=1`, PASSING_OF_RUN)).total_count;
 }
 
 export const cancel = (run: number): string => gh("api", "--method", "POST", `repos/{owner}/{repo}/actions/runs/${run}/cancel`);

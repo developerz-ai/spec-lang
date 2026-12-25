@@ -78,9 +78,10 @@ bin/land --reserve              # others land faster than you can merge: for 15 
 
 - Every build and test goes through `bin/slot`, one command a call; whole legs go to GitHub with `bin/try`.
 - Land whole: a step with its tests and docs, and what was tested together in one landing. Go on working in the worktree while it waits; what you write then stays yours.
-- `git status` and `git diff` in a worktree show what its agent has changed since it last took. Never bring files over from an older one by hand: that takes back what others landed, and is refused. When all of it has landed: `git worktree remove .claude/worktrees/ana`, which refuses while something has not.
+- `git status` and `git diff` in a worktree show what its agent has changed since it last took. Never bring files over from an older one by hand: that takes back what others landed, and is refused. Done with it: `bin/take` there once more, then `git worktree remove .claude/worktrees/ana` refuses while something has not landed; without the first it takes along what was committed there.
 - What waits together is checked in one run, with the legs that have `landing` in `legs.ts`; layouts and printed code (`fix`) the queue mends itself. Whoever makes the run red is told, the others land. CI asks the rest.
-- Nobody commits to `queue` by hand (`git config queue.branch` names another), and nobody has it checked out. Whoever leads merges it and pushes: the queue never touches the checkout or a remote.
+- With `git config queue.where github` the merged tree is checked on GitHub's machines, in public: scanned first, one commit on the branch `try/queue`, deleted at the end. What the tools mend and what takes seconds stays here, and so does everything for a quarter of an hour after GitHub gave no answer; `bin/land --status` has the link or the reason. Unset, or `here`: all of it on this machine.
+- Nobody commits to `queue` by hand (`git config queue.branch` names another), and nobody has it checked out. Whoever leads merges it and pushes: the queue never touches the checkout, and of the remote only branches under `try/`.
 - What git does not ignore is handed in: notes and logs go under `tmp/`.
 
 Conventions: the `gold-standards-in-ai` repo.

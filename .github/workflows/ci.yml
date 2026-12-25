@@ -43,6 +43,8 @@ env:
   SCRATCH: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.scratch) }}
   # A branch of bin/try may read the caches of main and its own, no other branch may read its: only small ones are kept.
   TRY: ${{ startsWith(github.ref, 'refs/heads/try/') }}
+  # Of the queue (scripts/queue/remote.ts), which reads what the jobs tell (scripts/gate/told.ts).
+  QUEUE: ${{ startsWith(github.ref, 'refs/heads/try/queue') }}
 
 jobs:
   scope:

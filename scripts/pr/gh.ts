@@ -5,14 +5,22 @@ import { type Check, type Pull, type Review, severity, type Thread } from "./sta
 /** How often GitHub is asked while something is waited for, one question each time; the tests have no time to lose. */
 export const POLL_MS = Number(process.env.GH_POLL_MS ?? 30_000);
 
+/** So long one question may take: with no way to GitHub `gh` waits for ever. */
+const ANSWER_MS = 60_000;
+
 // Without `env` Bun gives a child the environment it was started with, not what this process has set since: GH_REPO.
-const spawn = (args: string[]) => Bun.spawnSync(["gh", ...args], { cwd: ROOT, env: process.env, stdout: "pipe", stderr: "pipe" });
+const spawn = (args: string[]) =>
+  Bun.spawnSync(["gh", ...args], { cwd: ROOT, env: process.env, stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: ANSWER_MS });
 
 export function gh(...args: string[]): string {
   const r = spawn(args);
-  if (r.exitCode !== 0) throw new Error(`gh ${args.slice(0, 2).join(" ")}: ${r.stderr.toString().trim()}`);
+  const why = r.exitedDueToTimeout ? `timed out after ${ANSWER_MS / 1000} s` : r.stderr.toString().trim();
+  if (r.exitCode !== 0) throw new Error(`gh ${args.slice(0, 2).join(" ")}: ${why}`);
   return r.stdout.toString();
 }
+
+/** `waits`: for the next hour's questions where this hour's are used up. The queue, which can do without GitHub, does not. */
+export const patience = { waits: true };
 
 /**
  * Asks GitHub. The questions of an hour are counted for everybody who has this login. Where they are used up, that is no
@@ -24,7 +32,7 @@ export async function ask(...args: string[]): Promise<string> {
       return gh(...args);
     } catch (e) {
       const { message } = e as Error;
-      if (!/rate limit/i.test(message)) throw e;
+      if (!/rate limit/i.test(message) || !patience.waits) throw e;
       // Too many at once is another limit, which has no end to ask for.
       const until = Math.max(/secondary/i.test(message) ? 0 : renewed(args), Date.now() + 2 * POLL_MS);
       const clock = new Date(until).toTimeString().slice(0, 8);

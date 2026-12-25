@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { Pool } from "./pool.ts";
 import { parseRuns, playAll } from "./runs.ts";
 
 const HEAD = "bin shop\nstore .shop.json\napp ts ShopTs\n";
@@ -95,6 +96,20 @@ describe("a case", () => {
     };
     expect(await playAll(parse('# case: killed\n$ ["a"]\n^ asked ask a\n'), asks)).toEqual([]);
     expect(await playAll(parse('# case: not killed\n$ ["a"]\n^ asked ask b\n'), asks)).toHaveLength(1);
+  });
+
+  it("is played beside others, but never beside more than there are places", async () => {
+    let [now, most] = [0, 0];
+    const counts = async () => {
+      most = Math.max(most, ++now);
+      await Bun.sleep(5);
+      now--;
+      return { code: 0, out: "", err: "", cost: { wall: 0, cpu: 0 } };
+    };
+    const file = parse(Array.from({ length: 9 }, (_, i) => `# case: ${i}\n$ ["a"]\n`).join(""));
+    const pool = new Pool(3);
+    expect(await Promise.all([playAll(file, counts, pool), playAll(file, counts, pool)])).toEqual([[], []]);
+    expect(most).toBe(3);
   });
 
   it("says the first thing that is not as written", async () => {

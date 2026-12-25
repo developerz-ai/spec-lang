@@ -3,6 +3,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Pool } from "./pool.ts";
 import type { Ran } from "./process.ts";
 
 /** One call of the executable, and what a user sees of it. */
@@ -157,9 +158,15 @@ async function play(c: Case, { bin, store }: Runs, shell: Shell): Promise<string
   }
 }
 
+/**
+ * So many cases of all apps are played at once, each a process of the app in a directory of its own: more than a machine has
+ * cores, for most of one that calls the outside is waiting.
+ */
+const AT_ONCE = 16;
+const cases = new Pool(AT_ONCE);
+
 /** Every case in which the app does something else, a line each. */
-export async function playAll(runs: Runs, shell: Shell): Promise<string[]> {
-  // At once: each has a directory of its own, and most of one that calls the outside is waiting.
-  const played = runs.cases.map(async (c) => ({ name: c.name, wrong: await play(c, runs, shell) }));
+export async function playAll(runs: Runs, shell: Shell, pool = cases): Promise<string[]> {
+  const played = runs.cases.map(async (c) => ({ name: c.name, wrong: await pool.run(0, () => play(c, runs, shell)) }));
   return (await Promise.all(played)).flatMap(({ name, wrong }) => (wrong === undefined ? [] : [`runs.txt, ${name}: ${wrong}`]));
 }

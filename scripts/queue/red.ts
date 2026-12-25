@@ -3,11 +3,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import { redIn, tells } from "../gate/again.ts";
 
-/** As `bin/check --result` writes it; `mended`: the files that its tools changed, made or took away before the legs ran. */
+/**
+ * As `bin/check --result` writes it; `mended`: the files that its tools changed, made or took away before the legs ran; `due`:
+ * with `--list`, the legs that would run. `tree`: what was asked of GitHub, and so what lands; `there`: the legs it was asked.
+ */
 export type Red = { leg: string; failed: string[]; log: string };
-export type Result = { asked: string[]; red: Red[]; mended: string[]; flaky?: string[] };
-/** What is red on the branch, until a run says that it is green; `legs`: those that were asked at the commit `on`. */
-export type Known = { on?: string; red: string[]; legs: string[] };
+export type Result = { asked: string[]; red: Red[]; mended: string[]; flaky?: string[]; due?: string[]; tree?: string; there?: string[] };
+/** What is red on the branch, until a run says that it is green; `legs`: those that were asked at the commit `on`, here and on GitHub. */
+export type Known = { on?: string; red: string[]; legs: string[]; there?: string[] };
 
 /** bin/check ended before it could say what is red: the toolchain does not build, or the machine has no room left. */
 export const STOPPED = "bin/check";
@@ -26,9 +29,9 @@ export const legOf = (name: string): string => name.split(": ")[0] as string;
 export function isGreenIn({ asked, red }: Result, name: string): boolean {
   const leg = legOf(name);
   const test = name === leg ? undefined : name.slice(leg.length + 2);
-  const now = red.find((r) => r.leg === leg);
-  if (now === undefined) return asked.includes(leg);
-  return now.failed.length > 0 && (test === undefined || !now.failed.includes(test));
+  const now = red.filter((r) => r.leg === leg); // GitHub asks a leg in parts, each with a word of its own
+  if (now.length === 0) return asked.includes(leg);
+  return now.every(({ failed }) => failed.length > 0 && (test === undefined || !failed.includes(test)));
 }
 
 /** What a failure would call a change to this file: the program it is of, as the judge and the golden tests say it, or the file. */

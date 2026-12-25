@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { privateIn } from "../docs/private.ts";
 import { ROOT } from "../lib/files.ts";
-import { machinesFor, tryRef } from "./run.ts";
+import { tryRef } from "./git.ts";
+import { machinesFor } from "./turn.ts";
 
 const all = mkdtempSync(join(tmpdir(), "try-test-"));
 afterAll(() => rmSync(all, { recursive: true, force: true }));
@@ -59,7 +60,7 @@ else if (url.endsWith("/cancel")) { runs.find((r) => url.includes("/" + r.id + "
 else if (url.includes("/jobs?")) {
   const r = runs.find((r) => url.includes("/" + r.id + "/"));
   const job = (id, name, conclusion, status = conclusion ? "completed" : "in_progress") => ({ id, name, status, conclusion, created_at: "2026-01-01T00:00:00Z", html_url: "https://ci/job/" + id });
-  const scope = job(0, "scope", "success");
+  const scope = job(0, "scope", "success", "in_progress"); // as GitHub has said it of a job that was over
   let all;
   if (r.queued) all = [scope, job(1, "a", null, "queued")];
   else if (r.starting) all = [job(0, "scope", null)];

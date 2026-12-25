@@ -163,12 +163,20 @@ export class Shell {
     return existsSync(this.store) ? readFileSync(this.store, "utf8") : "";
   }
 
-  /** The keys of the calls to the outside that are out in the store. Its tasks have no key of their own. */
+  /**
+   * The keys of the calls to the outside that are out in the store. Its tasks have no key of their own. None are in a store
+   * that a kill left half written: what the app makes of that one is what it is judged by.
+   */
   calls(): string[] {
-    const text = this.file();
     type Out = { run: [task: string, number: number]; step: number[] };
-    const { kernel } = (text === "" ? {} : JSON.parse(text)) as { kernel?: { calls?: Out[] } };
-    return (kernel?.calls ?? []).map(({ run: [task, number], step }) => `${task}/#${number}/${step.join(".")}`);
+    const text = this.file();
+    let store: { kernel?: { calls?: Out[] } } = {};
+    try {
+      if (text !== "") store = JSON.parse(text);
+    } catch {
+      return [];
+    }
+    return (store.kernel?.calls ?? []).map(({ run: [task, number], step }) => `${task}/#${number}/${step.join(".")}`);
   }
 
   /** How many calls to the outside have no answer. */

@@ -25,7 +25,9 @@ CI runs the same legs from the same table (scripts/gate/legs.ts); one that needs
 unless it is named.
 
   --fix       first let the tools mend what they can of the legs that will run: layouts, printed code
-  --list      every leg: what it proves, and whether and why it would run now
+  --list      every leg: what it proves, and whether and why it would run now; with --fix it mends first, and the toolchain
+              is built when that is what mends; with --result those that would run are in F as \`due\`
+  --green     runs nothing: the legs named are green for the files as they are, somebody else has run them on the same ones
   --force     run the legs even when they are known green
   --front     ahead of what else the machine does: in a systemd group with six times the weight of the others
   --jobs N    legs at once (default 2, and 1 with --verbose; each leg already uses every core)
@@ -35,7 +37,7 @@ unless it is named.
   --quick     those that take seconds and build nothing, of those named
   --known F   stop at the first leg with something red that F, a list in JSON, does not name
   --result F  also write to F, as JSON, which legs came to their end and what is red:
-              {"asked": [leg..], "red": [{"leg": .., "failed": [..], "log": ..}]}
+              {"asked": [leg..], "red": [{"leg": .., "failed": [..], "log": ..}], "mended": [file..]}
 
 Exit 0 when every leg is green, 1 when one is red, 2 on usage.`;
 
@@ -137,6 +139,7 @@ async function main(): Promise<number> {
       help: { type: "boolean", short: "h" },
       list: { type: "boolean" },
       force: { type: "boolean" },
+      green: { type: "boolean" },
       verbose: { type: "boolean", default: false },
       jobs: { type: "string" },
       fix: { type: "boolean" },
@@ -176,12 +179,25 @@ async function main(): Promise<number> {
   const hashOf = (l: Leg) => hashes.get(l) as string;
   const due = legs.filter((l) => values.force || !isGreen(l.name, hashOf(l)));
   const reason = (l: Leg) => (isGreen(l.name, hashOf(l)) ? "--force" : why(lastGreen(l.name), tree.of(l)));
+  const unchanged = legs.filter((l) => !due.includes(l));
   if (values.list) {
+    // One that does not build has mended nothing, and says so here rather than wherever these legs will run.
+    if (values.fix && due.some((l) => l.fix && l.tools.includes("compiler") && !isGreen(l.name, hashOf(l)))) await toolchain(tree);
     list(legs, new Set(due), reason);
+    if (values.result) {
+      const known = { asked: unchanged.map((l) => l.name), red: [], flaky: [], mended, due: due.map((l) => l.name) };
+      writeFileSync(values.result, JSON.stringify(known));
+    }
+    return 0;
+  }
+  if (values.green) {
+    for (const l of due) {
+      markGreen(l.name, hashOf(l));
+      noteGreen(l.name, { files: tree.of(l), ms: lastGreen(l.name)?.ms ?? l.seconds * 1000 });
+    }
     return 0;
   }
 
-  const unchanged = legs.filter((l) => !due.includes(l));
   if (unchanged.length > 0) console.log(`✔ unchanged since green: ${unchanged.map((l) => l.name).join(", ")}`);
   const red: Red[] = [];
   const reds: Result[] = [];
