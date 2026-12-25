@@ -39,6 +39,7 @@ fn acts_for(by: Id[User], u: Id[User]) -> Bool =
 | a subject is total: inside `@access`, a `Missing` makes the predicate false | an absent row and a denied row must look the same |
 | a subject may be `foreign` | existing permission code can be reused; its evidence starts at `assumed` and the access matrix says so |
 | subjects compose with `and`, `or`, `not` | no second policy language |
+| a subject reads every row, unless it has an `@access` of its own: then it sees what its caller may read, and it cannot say so of the same rows (`E-DECL-CYCLE`) | its answer would hang on itself |
 | there is no superuser | every "may" is a subject somebody wrote and a test can call |
 
 ## Access on rules, queries and tasks

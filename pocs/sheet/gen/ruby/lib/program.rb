@@ -19,6 +19,7 @@ require_relative "sheet/shift"
 require_relative "sheet/tests/circles"
 require_relative "sheet/tests/contents"
 require_relative "sheet/tests/corner"
+require_relative "sheet/tests/functions"
 require_relative "sheet/tests/tables"
 require_relative "sheet/value"
 require_relative "sheet/writer"
@@ -1379,6 +1380,17 @@ PROGRAM = Spec::Program.new do |p|
     ],
     whole_decides: true,
     starts_under: %w[sheet.laws.readers_and_history_fit_the_cells sheet.laws.worth_what_it_should_be],
+    binds_stored: false
+  )
+  p.law(
+    "sheet.tests.functions.a_sum_is_its_plus_signs",
+    [p.param("ns", -> { Spec::Type.list(Sheet::Number::Unsigned) })],
+    ->(ns) { Sheet::Tests::Functions.a_sum_is_its_plus_signs(ns) },
+    trace: nil,
+    traced: [],
+    start: [],
+    whole_decides: false,
+    starts_under: [],
     binds_stored: false
   )
   p.handler(

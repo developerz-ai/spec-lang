@@ -4,23 +4,36 @@
 
 module Hop
   module Laws
-    # law the_stage_is_a_level (hop/laws.slg:7)
+    # law the_stage_is_a_level (hop/laws.slg:8)
     # @why the hero plays the levels there are: nothing else is ever the stage, so every other law starts in one
     def self.the_stage_is_a_level(t)
       t.states.all? { |w| Spec::Ranges.list((1..2)).any? { |n| w.stage == Hop::Levels.level(n) } }
     end
 
-    # law taken_only_grows (hop/laws.slg:11)
+    # law every_start_is_alike (hop/laws.slg:12)
+    # @why whatever was played before, a level begins with three lives, nothing taken and every crawler at home
+    def self.every_start_is_alike(t)
+      t.steps.map { |it| it.after }.all? do |w|
+        w.mode == Hop::Model::Mode::Playing &&
+          w.lives == 3 &&
+          w.ticks == 0 &&
+          w.taken.size == 0 &&
+          w.player == Hop::Model::Player.new(at: w.stage.start) &&
+          w.crawlers.values == w.stage.crawlers
+      end
+    end
+
+    # law taken_only_grows (hop/laws.slg:23)
     # @why a gem once taken stays taken until the level starts again
     def self.taken_only_grows(t)
       t.steps.all? { |s| s.before.taken.to_a.all? { |g| s.after.taken.include?(g) } }
     end
 
-    # law lives_never_rise (hop/laws.slg:15)
+    # law lives_never_rise (hop/laws.slg:27)
     # @why lives only go down during play
     def self.lives_never_rise(t) = t.steps.all? { |it| it.after.lives <= it.before.lives }
 
-    # law over_is_final (hop/laws.slg:19)
+    # law over_is_final (hop/laws.slg:31)
     # @why a finished game is final: a step is refused and nothing moves
     def self.over_is_final(t)
       t.steps.all? do |s|
@@ -28,7 +41,7 @@ module Hop
       end
     end
 
-    # law one_tick_per_step (hop/laws.slg:23)
+    # law one_tick_per_step (hop/laws.slg:35)
     # @why time moves one tick per accepted step
     def self.one_tick_per_step(t)
       t.steps.all? { |s| !s.reply.is_a?(Spec::Ok) || s.after.ticks == Spec.int(s.before.ticks + 1) }

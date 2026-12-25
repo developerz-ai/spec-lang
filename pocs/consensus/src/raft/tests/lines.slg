@@ -23,6 +23,20 @@ test it_changes_the_cluster_once_at_a_time = {
   assert out.text.contains("leader 1 1 0=1,2,3 1:7 1=1,2,3,4\n");
 }
 
+@given(a_server_leads_and_agrees)
+test it_tells_the_others_that_it_leads = {
+  node.beat();
+  assert out.text == "2 1 1 append 0 0 1 1:7\n2 3 1 append 1 1 1\n";
+}
+
+test a_server_that_stands_for_election_changes_nothing = {
+  node.start(2);
+  node.time_out();
+  node.change(4) -> fail NotLeader;
+  node.show();
+  assert out.text.contains("candidate 1 0 0=1,2,3\n");
+}
+
 @why("what it knows of the others and of what is committed is gone; its term, its vote and its log are not")
 @given(a_server_leads_and_agrees)
 test it_comes_back_with_what_it_stored = {

@@ -329,6 +329,24 @@ test t = { put(3); assert same[List[1..=3]]([1]) == [1] and same([4]) == [4] and
     assert_eq!(l.fns.iter().filter(|f| f.info.args.len() == 1).count(), 2, "one `same` for each claim");
 }
 
+/// What a view asks for more is asked wherever the value is written, however deep it stands.
+#[test]
+fn a_view_is_asked_for_its_claim() {
+    let (_, l) = lir("type Seat = 1..=3;
+type Pair[T](first: T, more: Option[Pair[T]] = none);
+state best: Pair[Seat] = Pair(1);
+rule put(n: Int) = { best = Pair(n); }
+rule deep(n: Int) = { best = Pair(1, more: Some(Pair(n))); }
+test first = { put(4); }
+test further = { deep(4); }");
+    let ran = eval::run_all(&l, Config { jobs: 1, ..Config::default() });
+    let said: Vec<(&str, String)> = ran.into_iter().map(|c| c.diag.unwrap()).map(|d| (d.code, d.message)).collect();
+    let broken = |place: &str| {
+        ("E-CLAIM", format!("a write to m.best breaks its type: {place}field `first`: 4 is not in 1..=3"))
+    };
+    assert_eq!(said, [broken(""), broken("field `more`: ")]);
+}
+
 /// The tuple that `all(a: ..)` is here has no names: its text is made of its parts, and in a list there is none to make.
 #[test]
 fn the_text_of_an_all_has_its_names() {

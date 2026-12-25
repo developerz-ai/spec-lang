@@ -31,3 +31,14 @@ pub fn sloped(w: World) -> Slope = slope(w.body, ask: w.ask, wind: w.air.now);
 
 pub fn carried(w: World, d: Slope, dt: Float[s]) -> World =
   w.with(body: along(w.body, d: d, dt: dt));
+
+@why("the reading that is lost is the one named, and no other: a law about a lost reading says nothing when none is")
+test one_reading_is_lost = {
+  var w = World(Body(z: 10m), lost: Some(2));
+  var there: List[Bool] = [];
+  for _ in 0..=4 {
+    there.push(seen(w) != none);
+    w = asked(w, ask: HOVER);
+  }
+  assert there == [true, true, false, true, true];
+}

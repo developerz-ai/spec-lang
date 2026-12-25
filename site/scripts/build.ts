@@ -17,7 +17,7 @@ import { Judge, verdictOf } from "./judge.ts";
 import { head, LICENSES, layout, linksFrom, type Page, PICTURE } from "./layout.ts";
 import { lessonPage, lessons } from "./lessons.ts";
 import { index, LESSONS, library } from "./library.ts";
-import { type Around, type Known, type Rendered, render, withoutMarks } from "./markdown.ts";
+import { type Around, type Known, keyOf, type Rendered, render, withoutMarks } from "./markdown.ts";
 
 const DIST = join(import.meta.dir, "../dist");
 
@@ -96,9 +96,10 @@ async function programs(markdown: string[]): Promise<Around["programs"]> {
   for (const fence of markdown.flatMap((text) => fences(text))) {
     const source = withoutMarks(fence.source).trim();
     const files = [...program({ ...fence, source })].map(([path, text]) => ({ path, text }));
-    if (out.has(source) || files.some((f) => f.path.startsWith("../"))) continue;
+    const key = keyOf(source, fence.around);
+    if (out.has(key) || files.some((f) => f.path.startsWith("../"))) continue;
     const verdict = verdictOf(await judge.judge(files), fence.shows);
-    if (verdict.is !== "part") out.set(source, { verdict, isCut: fence.around !== "", fragment: await toFragment(files) });
+    if (verdict.is !== "part") out.set(key, { verdict, isCut: fence.around !== "", fragment: await toFragment(files) });
   }
   return out;
 }

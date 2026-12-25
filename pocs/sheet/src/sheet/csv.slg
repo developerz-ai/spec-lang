@@ -37,6 +37,8 @@ fn record(fields: List[Text]) -> Text = {
   "a,\n\n,b" -> [["a", ""], [""], ["", "b"]],
   "\n" -> [[""]],
   "" -> [],
+  "a" -> [["a"]],
+  "a," -> [["a", ""]],
   "a\"b\"" -> fail BadCsv(1),
   "a\n\"b\"c" -> fail BadCsv(2),
   "a\n\"b" -> fail BadCsv(2),

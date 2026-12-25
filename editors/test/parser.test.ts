@@ -54,7 +54,9 @@ describe("the parser", () => {
     const cases = programs().filter((s) => s.name.startsWith("src/golden/E-PARSE"));
     const broken = cases.filter((s) => !inLiterals.includes(s.name));
     expect(broken.length).toBeGreaterThan(0);
-    expect(refused(broken)).toEqual(broken.map((s) => s.name));
+    // README.md, Limits, names these four and no others.
+    expect(refused(cases)).toEqual(broken.map((s) => s.name));
+    expect(cases.length - broken.length).toBe(inLiterals.length);
   });
 });
 

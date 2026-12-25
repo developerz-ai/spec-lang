@@ -81,27 +81,27 @@ rt::Text letters(slg_program::sheet::cell::ColNo col);
 // fn sheet.cell.col_named (sheet/cell.slg:32)
 rt::Option<slg_program::sheet::cell::ColNo> col_named(const rt::Text& typed);
 
-// fn sheet.cell.row_named (sheet/cell.slg:47)
+// fn sheet.cell.row_named (sheet/cell.slg:48)
 rt::Option<slg_program::sheet::cell::RowNo> row_named(const rt::Text& typed);
 
-// fn sheet.cell.name (sheet/cell.slg:64)
+// fn sheet.cell.name (sheet/cell.slg:66)
 rt::Text name(const slg_program::sheet::cell::Cell& at);
 
 // the letters end where the digits begin
-// fn sheet.cell.named (sheet/cell.slg:67)
+// fn sheet.cell.named (sheet/cell.slg:69)
 rt::Option<slg_program::sheet::cell::Cell> named(const rt::Text& typed);
 
-// fn sheet.cell.just (sheet/cell.slg:85)
+// fn sheet.cell.just (sheet/cell.slg:87)
 slg_program::sheet::cell::Block just(const slg_program::sheet::cell::Cell& at);
 
-// fn sheet.cell.holds (sheet/cell.slg:87)
+// fn sheet.cell.holds (sheet/cell.slg:89)
 bool holds(const slg_program::sheet::cell::Block& b, const slg_program::sheet::cell::Cell& at);
 
-// fn sheet.cell.size_of (sheet/cell.slg:90)
+// fn sheet.cell.size_of (sheet/cell.slg:92)
 rt::Int size_of(const slg_program::sheet::cell::Block& b);
 
 // row by row, as a person reads
-// fn sheet.cell.cells_of (sheet/cell.slg:92)
+// fn sheet.cell.cells_of (sheet/cell.slg:95)
 rt::List<slg_program::sheet::cell::Cell> cells_of(const slg_program::sheet::cell::Block& b);
 
 }  // namespace slg_program::sheet::cell

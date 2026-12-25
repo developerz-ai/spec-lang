@@ -82,6 +82,13 @@ The mistakes stand in [`mistakes/table.json`](mistakes/table.json), each a chang
 | a text that looks like a number or a formula is shown without its apostrophe | `tests.contents.a_formula_shown_and_typed_again`, `tests.contents.shown_and_typed_again`, `saved_and_opened_again` | `shown_and_typed_again(typed: "")` |
 | a quote mark inside a field is written once | `tests.tables.written_and_read_again` | `written_and_read_again(rows: [["\"e5s8\"\"qhd90", ""]])` |
 
+| `SUM` takes each number away instead of adding it | `tests.functions.a_sum_is_its_plus_signs` | `a_sum_is_its_plus_signs(ns: [Literal(2, places: 9)])` |
+| signs of the same strength are grouped from the right: `10-3-2` is read as `10-(3-2)` | `tests.functions.two_signs_are_read_back` | an example |
+| an edit that is taken back is not kept, so it can never be done again | `command.every_edit_has_its_words` | an example: `redo` was refused with `NothingToRedo` |
+| the last line of a file is dropped when no line break ends it | `command.a_file_comes_out_as_it_was_typed` | an example |
+
+What a formula is worth stands as a table of examples in [`tests/functions.slg`](src/sheet/tests/functions.slg): two ways to one answer say nothing of a sign that both work out wrongly. `tests/limits.slg` asks the last row, the last column and the longest formula, on both sides of where they end.
+
 ## Where spreadsheets differ
 
 The sources stand in [`vectors/formulas.txt`](vectors/formulas.txt), a line above each case. Where they disagree this sheet follows Excel: one had to be chosen, and only one, so that the rules fit each other.

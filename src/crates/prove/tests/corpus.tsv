@@ -1,4 +1,5 @@
 program	proven	refuted	unknown	not looked into
+access-asks-rows	2	0	0	0
 access-by-a-pattern	0	0	0	0
 access-flow-asked	3	0	20	28
 access-flow-deadline	0	0	6	10

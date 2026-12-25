@@ -2,7 +2,7 @@
 
 ## Result
 
-**Done**, as of 2026-12-22. `spec-lang test src --deny warnings`: 243 checks pass. The printed Rust, TypeScript, Ruby and C++ pass their own gates, those 243 checks among them, and each gives the 35 cases of `vectors/`. The page runs on the printed TypeScript.
+**Done**, as of 2026-12-24. `spec-lang test src --deny warnings`: 362 checks pass. The printed Rust, TypeScript, Ruby and C++ pass their own gates, those 362 checks among them, and each gives the 35 cases of `vectors/`. The page runs on the printed TypeScript.
 
 ## Spec errors
 

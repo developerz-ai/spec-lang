@@ -10,7 +10,7 @@ A name neither here nor on the [card](01-language-card.md) comes from a vocabula
 2. **No parentheses in the signature, none in the call**: `xs.size`, but `xs.reversed()`.
 3. Names belong to types, so `Text.size` and `List.size` are two functions, not an overload. `min(a, b)` is an error whose edit is `a.min(b)`. The only free names are `now`, `try_call`, `all`, `race`, `timeout` and, in `@post`, `old`. A `use`d name wins over a core one.
 4. Everything is pure unless a row gives an effect. Pure names never change their receiver.
-5. **Three verbs change a place**: `push`, `insert`, `remove`. Each is a statement on a `var`, `state` or `mut` place, returns nothing, and has the effect `place.write`. Machine altitude adds `store`, `replace_if` and `write`, under the same rule.
+5. **Three verbs change a place**: `push`, `insert`, `remove`. Each is a statement on a `var`, `state` or `mut` place, returns nothing, and has the effect `place.write`. A library's own word may answer: `Wal.push(..)` of [`storage`](../../libs/storage/README.md) says how many entries there are then. Machine altitude adds `store`, `replace_if` and `write`, under the same rule.
 6. **Fails** is the complete list. A dash means total.
 
 ## One rule for absence
@@ -20,7 +20,7 @@ A name neither here nor on the [card](01-language-card.md) comes from a vocabula
 | "give me the thing that should be there" | fails `Missing` | `m[k]` `xs[i]` `first` `last` `min()` `max()` |
 | "is there one?" | `none` | `get` `find` `position` |
 
-`x else v` handles both: any failure of `x`, not only `Missing`, and the `none` of an `x` that is an `Option`, of which it gives what is inside: `m.get(xs[0]) else 0` is one number, whatever is missing. An item is a value as it stands in its collection, so behind the names of the first row `else` is for the failure alone: on `m: Map[K, Option[V]]`, `m[k] else v` handles a missing key and leaves a stored `none` alone, and so does `xs.first else v`. Where `v` is an `Option` too, `a.get(k) else b.get(k)` gives the first that is there; an `x` that can fail besides is `E-OPEN`, since the text does not say whether its `none` is an answer. A failure neither excluded by a claim nor handled fails the rule with that error ([03](03-types-and-claims.md)).
+`x else v` handles both: any failure of `x`, not only `Missing`, and the `none` of an `x` that is an `Option`, of which it gives what is inside: `m.get(xs[0]) else 0` is one number, whatever is missing. An item is a value as it stands in its collection, so behind the names of the first row `else` is for the failure alone: on `m: Map[K, Option[V]]`, `m[k] else v` handles a missing key and leaves a stored `none` alone, and so does `xs.first else v`. Where `v` is an `Option` too, `a.get(k) else b.get(k)` gives the first that is there; an `x` that can fail besides is `E-OPEN`, since the text does not say whether its `none` is an answer; `x else none` is `none` for every failure, for there both readings are one. A failure neither excluded by a claim nor handled fails the rule with that error ([03](03-types-and-claims.md)).
 
 **In `@access`, `Missing` counts as denied.** `@access(Task[id].owner == by)` on an id that does not exist gives the denial error, `NotFound` by default, in a direct test call too; so a missing row and somebody else's row answer alike.
 

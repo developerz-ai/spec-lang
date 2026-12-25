@@ -1,0 +1,88 @@
+// raft.tests.moves: what each move does to the world. The laws only say what never happens, so a move that does nothing,
+// or a history that nobody writes down, breaks none of them, and they would hold of a cluster in which nothing goes on.
+
+use raft.cluster;
+use raft.cluster.Applied;
+use raft.cluster.Move;
+use raft.cluster.START;
+use raft.cluster.World;
+use raft.cluster.after;
+use raft.model.Entry;
+use raft.model.ServerNo;
+use raft.model.What;
+use raft.server;
+use raft.tests.histories;
+
+@why("`no` leads in term 1, and all that was said is heard")
+fn led_by(no: ServerNo) -> World = {
+  let asked = after(START, move: TimeOut(no));
+  return [1, 2, 3].filter(it != no).fold(asked, (w, n) => histories.talk(w, a: no, b: n));
+}
+
+test a_message_arrives_once_or_twice_or_never = {
+  let asked = after(START, move: TimeOut(1));
+  assert asked.net.map(it.to) == [2, 3];
+  assert after(asked, move: Lose(0)).net.map(it.to) == [3];
+  assert after(asked, move: Lose(3)).net.map(it.to) == [2];
+  assert after(after(asked, move: Lose(0)), move: Lose(0)).net == [];
+  assert after(asked, move: Deliver(0, keep: false)).net.map(it.to) == [3, 1];
+  assert after(asked, move: Deliver(0, keep: true)).net.map(it.to) == [2, 3, 1];
+  assert after(START, move: Lose(7)) == START
+    and after(START, move: Deliver(7, keep: true)) == START;
+}
+
+@why("a client that comes to any server comes to the one that leads (§5.1)")
+test whoever_leads_is_found = {
+  for no in 1..=3 {
+    let w = led_by(no);
+    for near in 1..=5 {
+      let asked = after(w, move: Ask(near, value: 7));
+      assert asked.servers[no].kept.log.size == 2;
+      assert after(w, move: Beat(near)).net.size == 2;
+      let settled = histories.talk(asked, a: no, b: no mod 3 + 1);
+      let more = after(settled, move: Change(near, who: 4)).servers[no].kept.log;
+      assert more.size == 3;
+    }
+  }
+}
+
+fn longer_at(w: World, near: ServerNo) -> List[ServerNo] = {
+  let next = after(w, move: Ask(near, value: 7));
+  return w.servers.keys.filter(n => next.servers[n].kept.log.size > w.servers[n].kept.log.size);
+}
+
+@why("of two that lead, a client may be sent to either: to the next one, from where it asks")
+test of_two_leaders_the_next_is_found = {
+  let two = histories.two_leaders_apart();
+  assert (1..=5).map(near => longer_at(two, near: near)) == [[1], [2], [1], [1], [1]];
+}
+
+test a_server_that_stops_is_the_one_named = {
+  let w = after(led_by(2), move: Restart(2));
+  assert not server.leads(w.servers[2]) and w.servers[2].kept == led_by(2).servers[2].kept;
+}
+
+@why("what is committed is applied, by each server when it hears of it: without this the last two laws of figure 3 speak of nothing")
+test what_is_committed_is_applied = {
+  let w = led_by(1);
+  assert w.applied.size == 0;
+  let two = after(after(w, move: Ask(1, value: 7)), move: Ask(1, value: 8));
+  let known = histories.talk(two, a: 1, b: 2);
+  let first = Applied(1, entry: Entry(1, what: Put(7)), in_term: 1);
+  let second = Applied(2, entry: Entry(1, what: Put(8)), in_term: 1);
+  assert known.applied == Set(first, second);
+}
+
+@why("one thing happens and then the messages named arrive; when none is under way, none does")
+test what_arrives_is_heard = {
+  let heard = cluster.happens(TimeOut(1), arrivals: [0, 0]);
+  assert heard.map(it.to) == [2, 3];
+  assert cluster.world
+    == histories.play(START, moves: [TimeOut(1), Deliver(0, keep: false), Deliver(0, keep: false)]);
+  cluster.happens(Restart(4), arrivals: []) -> [];
+  cluster.happens(Lose(0), arrivals: [5]).size -> 1;
+}
+
+test nothing_arrives_where_nothing_was_sent = {
+  cluster.happens(Restart(1), arrivals: [98]) -> [];
+}

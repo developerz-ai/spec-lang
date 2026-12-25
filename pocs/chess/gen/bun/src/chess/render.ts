@@ -63,6 +63,7 @@ export function row(p: chessPosition.Position, rank: bigint): string {
 
 /** fn lines (chess/render.slg:40): white below, capital letters white, as a FEN writes them */
 export function lines(p: chessPosition.Position): readonly string[] {
+  rt.check(chessPosition.Position, p, "argument `p`");
   return [
     ...[7n, 6n, 5n, 4n, 3n, 2n, 1n, 0n].map((rank: bigint) => `${rank + 1n} ${row(p, rank)}`),
     "   a b c d e f g h",

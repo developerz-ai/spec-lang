@@ -5,7 +5,7 @@ use crate::machine::Machine;
 
 /// the hero plays the levels there are: nothing else is ever the stage, so every other law starts in one
 ///
-/// Law `hop.laws.the_stage_is_a_level`, `hop/laws.slg:7`.
+/// Law `hop.laws.the_stage_is_a_level`, `hop/laws.slg:8`.
 pub fn the_stage_is_a_level(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
@@ -23,9 +23,41 @@ pub fn the_stage_is_a_level(_m: &mut Machine, t: crate::machine::Trace) -> R<boo
     )
 }
 
+/// whatever was played before, a level begins with three lives, nothing taken and every crawler at home
+///
+/// Law `hop.laws.every_start_is_alike`, `hop/laws.slg:12`.
+pub fn every_start_is_alike(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
+    rt::list::all(
+        &rt::list::map(
+            &t.steps,
+            |it: &crate::machine::Step| -> R<crate::machine::Moment> {
+                Ok(it.after.clone())
+            },
+        )?,
+        |w: &crate::machine::Moment| -> R<bool> {
+            Ok(
+                w.mode == crate::hop::model::Mode::Playing && w.lives == 3
+                    && w.ticks == 0 && rt::int::count(w.taken.len()) == 0
+                    && w.player
+                        == crate::hop::model::Player::new(
+                            w.stage.start.clone(),
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                        )?
+                    && w.crawlers.values().cloned().collect::<Vec<_>>()
+                        == w.stage.crawlers,
+            )
+        },
+    )
+}
+
 /// a gem once taken stays taken until the level starts again
 ///
-/// Law `hop.laws.taken_only_grows`, `hop/laws.slg:11`.
+/// Law `hop.laws.taken_only_grows`, `hop/laws.slg:23`.
 pub fn taken_only_grows(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.steps,
@@ -40,7 +72,7 @@ pub fn taken_only_grows(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
 
 /// lives only go down during play
 ///
-/// Law `hop.laws.lives_never_rise`, `hop/laws.slg:15`.
+/// Law `hop.laws.lives_never_rise`, `hop/laws.slg:27`.
 pub fn lives_never_rise(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.steps,
@@ -50,7 +82,7 @@ pub fn lives_never_rise(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
 
 /// a finished game is final: a step is refused and nothing moves
 ///
-/// Law `hop.laws.over_is_final`, `hop/laws.slg:19`.
+/// Law `hop.laws.over_is_final`, `hop/laws.slg:31`.
 pub fn over_is_final(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.steps,
@@ -65,7 +97,7 @@ pub fn over_is_final(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
 
 /// time moves one tick per accepted step
 ///
-/// Law `hop.laws.one_tick_per_step`, `hop/laws.slg:23`.
+/// Law `hop.laws.one_tick_per_step`, `hop/laws.slg:35`.
 pub fn one_tick_per_step(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.steps,

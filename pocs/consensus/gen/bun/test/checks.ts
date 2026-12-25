@@ -5,6 +5,7 @@ import {
   program,
   raftModelMajorityFn,
   raftModelUpToDateFn,
+  raftWireNumberOfFn,
   raftWireReadFn,
   raftWireWrittenFn,
 } from "../src/program.ts";
@@ -17,6 +18,7 @@ import { pretend } from "./pretend.ts";
 import * as historiesTests from "./raft/tests/histories.ts";
 import * as linesTests from "./raft/tests/lines.ts";
 import * as middleTests from "./raft/tests/middle.ts";
+import * as testsMovesTests from "./raft/tests/moves.ts";
 import * as turnsTests from "./raft/tests/turns.ts";
 import * as wireTests from "./raft/wire.ts";
 import type * as check from "./support/checks.ts";
@@ -64,6 +66,20 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
     given: [{ test: "raft.tests.lines.a_server_leads_and_agrees" }],
     body: (w, _a) => linesTests.itChangesTheClusterOnceAtATime(w),
   },
+  "raft.tests.lines.it_tells_the_others_that_it_leads": {
+    id: "raft.tests.lines.it_tells_the_others_that_it_leads",
+    params: [],
+    result: rt.unit,
+    given: [{ test: "raft.tests.lines.a_server_leads_and_agrees" }],
+    body: (w, _a) => linesTests.itTellsTheOthersThatItLeads(w),
+  },
+  "raft.tests.lines.a_server_that_stands_for_election_changes_nothing": {
+    id: "raft.tests.lines.a_server_that_stands_for_election_changes_nothing",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => linesTests.aServerThatStandsForElectionChangesNothing(w),
+  },
   "raft.tests.lines.it_comes_back_with_what_it_stored": {
     id: "raft.tests.lines.it_comes_back_with_what_it_stored",
     params: [],
@@ -91,6 +107,55 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
     result: rt.unit,
     given: [],
     body: (w, a) => middleTests.figure3FromTwoLeadersApart(w, a[0] as readonly (readonly middle.Step[])[]),
+  },
+  "raft.tests.moves.a_message_arrives_once_or_twice_or_never": {
+    id: "raft.tests.moves.a_message_arrives_once_or_twice_or_never",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => testsMovesTests.aMessageArrivesOnceOrTwiceOrNever(w),
+  },
+  "raft.tests.moves.whoever_leads_is_found": {
+    id: "raft.tests.moves.whoever_leads_is_found",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => testsMovesTests.whoeverLeadsIsFound(w),
+  },
+  "raft.tests.moves.of_two_leaders_the_next_is_found": {
+    id: "raft.tests.moves.of_two_leaders_the_next_is_found",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => testsMovesTests.ofTwoLeadersTheNextIsFound(w),
+  },
+  "raft.tests.moves.a_server_that_stops_is_the_one_named": {
+    id: "raft.tests.moves.a_server_that_stops_is_the_one_named",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => testsMovesTests.aServerThatStopsIsTheOneNamed(w),
+  },
+  "raft.tests.moves.what_is_committed_is_applied": {
+    id: "raft.tests.moves.what_is_committed_is_applied",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => testsMovesTests.whatIsCommittedIsApplied(w),
+  },
+  "raft.tests.moves.what_arrives_is_heard": {
+    id: "raft.tests.moves.what_arrives_is_heard",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => testsMovesTests.whatArrivesIsHeard(w),
+  },
+  "raft.tests.moves.nothing_arrives_where_nothing_was_sent": {
+    id: "raft.tests.moves.nothing_arrives_where_nothing_was_sent",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => testsMovesTests.nothingArrivesWhereNothingWasSent(w),
   },
   "raft.tests.turns.one_vote_in_a_term": {
     id: "raft.tests.turns.one_vote_in_a_term",
@@ -362,6 +427,14 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
     run: (r) => r.test("raft.tests.lines.it_changes_the_cluster_once_at_a_time"),
   },
   {
+    name: "raft.tests.lines.it_tells_the_others_that_it_leads",
+    run: (r) => r.test("raft.tests.lines.it_tells_the_others_that_it_leads"),
+  },
+  {
+    name: "raft.tests.lines.a_server_that_stands_for_election_changes_nothing",
+    run: (r) => r.test("raft.tests.lines.a_server_that_stands_for_election_changes_nothing"),
+  },
+  {
     name: "raft.tests.lines.it_comes_back_with_what_it_stored",
     run: (r) => r.test("raft.tests.lines.it_comes_back_with_what_it_stored"),
   },
@@ -376,6 +449,28 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   {
     name: "raft.tests.middle.figure_3_from_two_leaders_apart",
     run: (r) => r.property("raft.tests.middle.figure_3_from_two_leaders_apart"),
+  },
+  {
+    name: "raft.tests.moves.a_message_arrives_once_or_twice_or_never",
+    run: (r) => r.test("raft.tests.moves.a_message_arrives_once_or_twice_or_never"),
+  },
+  { name: "raft.tests.moves.whoever_leads_is_found", run: (r) => r.test("raft.tests.moves.whoever_leads_is_found") },
+  {
+    name: "raft.tests.moves.of_two_leaders_the_next_is_found",
+    run: (r) => r.test("raft.tests.moves.of_two_leaders_the_next_is_found"),
+  },
+  {
+    name: "raft.tests.moves.a_server_that_stops_is_the_one_named",
+    run: (r) => r.test("raft.tests.moves.a_server_that_stops_is_the_one_named"),
+  },
+  {
+    name: "raft.tests.moves.what_is_committed_is_applied",
+    run: (r) => r.test("raft.tests.moves.what_is_committed_is_applied"),
+  },
+  { name: "raft.tests.moves.what_arrives_is_heard", run: (r) => r.test("raft.tests.moves.what_arrives_is_heard") },
+  {
+    name: "raft.tests.moves.nothing_arrives_where_nothing_was_sent",
+    run: (r) => r.test("raft.tests.moves.nothing_arrives_where_nothing_was_sent"),
   },
   { name: "raft.tests.turns.one_vote_in_a_term", run: (r) => r.test("raft.tests.turns.one_vote_in_a_term") },
   {
@@ -527,6 +622,34 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
     name: "raft.wire.read case[10]",
     run: (r) =>
       r.fnCase(raftWireReadFn, () => ["1 2 99999999999999999999999999999999999999999 yes"], { fails: "NotAMessage" }),
+  },
+  { name: "raft.wire.number_of case[0]", run: (r) => r.fnCase(raftWireNumberOfFn, () => ["0"], { gives: () => 0n }) },
+  {
+    name: "raft.wire.number_of case[1]",
+    run: (r) => r.fnCase(raftWireNumberOfFn, () => ["907"], { gives: () => 907n }),
+  },
+  {
+    name: "raft.wire.number_of case[2]",
+    run: (r) => r.fnCase(raftWireNumberOfFn, () => ["k"], { fails: "NotAMessage" }),
+  },
+  {
+    name: "raft.wire.number_of case[3]",
+    run: (r) => r.fnCase(raftWireNumberOfFn, () => ["1:"], { fails: "NotAMessage" }),
+  },
+  {
+    name: "raft.wire.number_of case[4]",
+    run: (r) => r.fnCase(raftWireNumberOfFn, () => ["1/"], { fails: "NotAMessage" }),
+  },
+  {
+    name: "raft.wire.number_of case[5]",
+    run: (r) =>
+      r.fnCase(raftWireNumberOfFn, () => ["100000000000000000000000000000"], {
+        gives: () => 100000000000000000000000000000n,
+      }),
+  },
+  {
+    name: "raft.wire.number_of case[6]",
+    run: (r) => r.fnCase(raftWireNumberOfFn, () => ["1000000000000000000000000000000"], { fails: "NotAMessage" }),
   },
   { name: "raft.wire.every_message_comes_back", run: (r) => r.property("raft.wire.every_message_comes_back") },
   { name: "raft.wire.any_line_is_answered", run: (r) => r.property("raft.wire.any_line_is_answered") },

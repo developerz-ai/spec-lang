@@ -22,7 +22,7 @@ module Checks
       params: [SUITE.argument("t", -> { Spec::Type::TEXT }), SUITE.argument("depth", -> { Chess::Search::Depth })]
     )
 
-    # test leaving_moves_out_changes_nothing (chess/tests/opponent.slg:52)
+    # test leaving_moves_out_changes_nothing (chess/tests/opponent.slg:54)
     def self.leaving_moves_out_changes_nothing
       Chess::Tests::Opponent.thin.each do |p|
         Spec.assert(Chess::Search.worth(p, 1) == Chess::Tests::Opponent.full(p, 1))
@@ -35,7 +35,7 @@ module Checks
       method(:leaving_moves_out_changes_nothing)
     )
 
-    # test the_first_capture_is_not_the_last_word (chess/tests/opponent.slg:59)
+    # test the_first_capture_is_not_the_last_word (chess/tests/opponent.slg:61)
     # @why the dearest prize is looked at first and is defended here: the free knight is the better one
     def self.the_first_capture_is_not_the_last_word
       p = Chess::Fen.read("7k/8/4p3/3r4/n7/8/8/K2Q4 w - - 0 1")
@@ -47,7 +47,7 @@ module Checks
       method(:the_first_capture_is_not_the_last_word)
     )
 
-    # test the_machine_plays (chess/tests/opponent.slg:65)
+    # test the_machine_plays (chess/tests/opponent.slg:67)
     # @why the machine's move is a move of the game: it can end it, and there is none after that
     def self.the_machine_plays
       Chess::Game.set_up(Chess::Fen.read("6k1/5ppp/8/8/8/8/8/K3R3 w - - 0 1"))

@@ -12,6 +12,7 @@ import {
   sheetCellNamedFn,
   sheetCellNameFn,
   sheetCellRowNamedFn,
+  sheetCellSizeOfFn,
   sheetCircleThroughFn,
   sheetCommandCommandFn,
   sheetCommandLineNamedFn,
@@ -63,6 +64,8 @@ import * as lawsTests from "./sheet/laws.ts";
 import * as testsCirclesTests from "./sheet/tests/circles.ts";
 import * as contentsTests from "./sheet/tests/contents.ts";
 import * as formulasTests from "./sheet/tests/formulas.ts";
+import * as functionsTests from "./sheet/tests/functions.ts";
+import * as limitsTests from "./sheet/tests/limits.ts";
 import * as linesTests from "./sheet/tests/lines.ts";
 import * as tablesTests from "./sheet/tests/tables.ts";
 import type * as check from "./support/checks.ts";
@@ -81,6 +84,13 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
     result: rt.unit,
     given: [],
     body: (w, _a) => sheetCommandTests.editsComeAfterTheFile(w),
+  },
+  "sheet.command.a_file_comes_out_as_it_was_typed": {
+    id: "sheet.command.a_file_comes_out_as_it_was_typed",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => sheetCommandTests.aFileComesOutAsItWasTyped(w),
   },
   "sheet.command.every_edit_has_its_words": {
     id: "sheet.command.every_edit_has_its_words",
@@ -158,6 +168,69 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
     result: rt.unit,
     given: [],
     body: (w, a) => formulasTests.writtenAndReadAgain(w, a[0] as sheetFormula.Expr),
+  },
+  "sheet.tests.functions.what_goes_first": {
+    id: "sheet.tests.functions.what_goes_first",
+    params: [{ name: "typed", type: rt.text }],
+    result: rt.text,
+    given: [],
+    body: (w, a) => functionsTests.whatGoesFirst(w, a[0] as string),
+  },
+  "sheet.tests.functions.what_a_formula_is_worth": {
+    id: "sheet.tests.functions.what_a_formula_is_worth",
+    params: [{ name: "typed", type: rt.text }],
+    result: rt.text,
+    given: [],
+    body: (w, a) => functionsTests.whatAFormulaIsWorth(w, a[0] as string),
+  },
+  "sheet.tests.functions.what_cells_are_worth": {
+    id: "sheet.tests.functions.what_cells_are_worth",
+    params: [{ name: "typed", type: rt.text }],
+    result: rt.text,
+    given: [],
+    body: (w, a) => functionsTests.whatCellsAreWorth(w, a[0] as string),
+  },
+  "sheet.tests.functions.two_signs_are_read_back": {
+    id: "sheet.tests.functions.two_signs_are_read_back",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => functionsTests.twoSignsAreReadBack(w),
+  },
+  "sheet.tests.limits.a_file_that_is_too_large": {
+    id: "sheet.tests.limits.a_file_that_is_too_large",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => limitsTests.aFileThatIsTooLarge(w),
+  },
+  "sheet.tests.limits.nothing_that_is_read_falls_off": {
+    id: "sheet.tests.limits.nothing_that_is_read_falls_off",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => limitsTests.nothingThatIsReadFallsOff(w),
+  },
+  "sheet.tests.limits.the_longest_formula": {
+    id: "sheet.tests.limits.the_longest_formula",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => limitsTests.theLongestFormula(w),
+  },
+  "sheet.tests.limits.the_longest_name": {
+    id: "sheet.tests.limits.the_longest_name",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => limitsTests.theLongestName(w),
+  },
+  "sheet.tests.limits.nothing_asked_is_nothing_answered": {
+    id: "sheet.tests.limits.nothing_asked_is_nothing_answered",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => limitsTests.nothingAskedIsNothingAnswered(w),
   },
   "sheet.tests.lines.a_line_in_and_out_changes_nothing": {
     id: "sheet.tests.lines.a_line_in_and_out_changes_nothing",
@@ -1330,6 +1403,73 @@ const mentions: Readonly<Record<string, check.Mentions<World>>> = {
       [rt.int, writer.leafStrength],
     ],
   },
+  "sheet.tests.functions.a_sum_is_its_plus_signs": {
+    ints: [
+      -1000000000000000000n,
+      -999999999999999999n,
+      -1n,
+      0n,
+      1n,
+      2n,
+      3n,
+      5n,
+      10n,
+      18n,
+      26n,
+      46n,
+      48n,
+      57n,
+      64n,
+      65n,
+      90n,
+      95n,
+      96n,
+      97n,
+      100n,
+      122n,
+      702n,
+      10000n,
+      999999999999999999n,
+      1000000000000000000n,
+    ],
+    texts: [
+      " > ",
+      "#CIRC! ",
+      "#DIV/0!",
+      "#ERROR!",
+      "#N/A",
+      "#NAME?",
+      "#NUM!",
+      "#REF!",
+      "#VALUE!",
+      "%",
+      "+",
+      "-",
+      ".",
+      "0",
+      "AVERAGE",
+      "COUNT",
+      "FALSE",
+      "IF",
+      "MAX",
+      "MIN",
+      "ROUND",
+      "SUM",
+      "TRUE",
+      "false",
+      "true",
+    ],
+    consts: () => [
+      [cell.RowNo, cell.lastRow],
+      [rt.text, cell.alphabet],
+      [rt.list(sheetFormula.Func), sheetFormula.allFuncs()],
+      [rt.int, number_.limit],
+      [number_.Number_, number_.zero()],
+      [number_.Number_, number_.one()],
+      [number_.Number_, number_.hundred()],
+      [rt.int, number_.decimalsShown],
+    ],
+  },
   "sheet.tests.lines.a_line_in_and_out_changes_nothing": {
     ints: [
       -1000000000000000000n,
@@ -1617,26 +1757,30 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   },
   {
     name: "sheet.cell.col_named case[1]",
-    run: (r) => r.fnCase(sheetCellColNamedFn, () => ["Z"], { gives: () => rt.some(26n) }),
+    run: (r) => r.fnCase(sheetCellColNamedFn, () => ["{"], { gives: () => rt.none }),
   },
   {
     name: "sheet.cell.col_named case[2]",
-    run: (r) => r.fnCase(sheetCellColNamedFn, () => ["aB"], { gives: () => rt.some(28n) }),
+    run: (r) => r.fnCase(sheetCellColNamedFn, () => ["Z"], { gives: () => rt.some(26n) }),
   },
   {
     name: "sheet.cell.col_named case[3]",
-    run: (r) => r.fnCase(sheetCellColNamedFn, () => ["zz"], { gives: () => rt.some(702n) }),
+    run: (r) => r.fnCase(sheetCellColNamedFn, () => ["aB"], { gives: () => rt.some(28n) }),
   },
   {
     name: "sheet.cell.col_named case[4]",
-    run: (r) => r.fnCase(sheetCellColNamedFn, () => ["AAA"], { gives: () => rt.none }),
+    run: (r) => r.fnCase(sheetCellColNamedFn, () => ["zz"], { gives: () => rt.some(702n) }),
   },
   {
     name: "sheet.cell.col_named case[5]",
-    run: (r) => r.fnCase(sheetCellColNamedFn, () => [""], { gives: () => rt.none }),
+    run: (r) => r.fnCase(sheetCellColNamedFn, () => ["AAA"], { gives: () => rt.none }),
   },
   {
     name: "sheet.cell.col_named case[6]",
+    run: (r) => r.fnCase(sheetCellColNamedFn, () => [""], { gives: () => rt.none }),
+  },
+  {
+    name: "sheet.cell.col_named case[7]",
     run: (r) => r.fnCase(sheetCellColNamedFn, () => ["A1"], { gives: () => rt.none }),
   },
   {
@@ -1657,10 +1801,14 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   },
   {
     name: "sheet.cell.row_named case[4]",
-    run: (r) => r.fnCase(sheetCellRowNamedFn, () => ["01"], { gives: () => rt.none }),
+    run: (r) => r.fnCase(sheetCellRowNamedFn, () => ["1:"], { gives: () => rt.none }),
   },
   {
     name: "sheet.cell.row_named case[5]",
+    run: (r) => r.fnCase(sheetCellRowNamedFn, () => ["01"], { gives: () => rt.none }),
+  },
+  {
+    name: "sheet.cell.row_named case[6]",
     run: (r) => r.fnCase(sheetCellRowNamedFn, () => [""], { gives: () => rt.none }),
   },
   {
@@ -1684,6 +1832,10 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   { name: "sheet.cell.named case[4]", run: (r) => r.fnCase(sheetCellNamedFn, () => ["A1B"], { gives: () => rt.none }) },
   { name: "sheet.cell.named case[5]", run: (r) => r.fnCase(sheetCellNamedFn, () => ["SUM"], { gives: () => rt.none }) },
   { name: "sheet.cell.named case[6]", run: (r) => r.fnCase(sheetCellNamedFn, () => [""], { gives: () => rt.none }) },
+  {
+    name: "sheet.cell.size_of case[0]",
+    run: (r) => r.fnCase(sheetCellSizeOfFn, () => [cell.Block.make([2n, 3n, 4n, 4n])], { gives: () => 6n }),
+  },
   { name: "sheet.cell.a_name_is_read_as_its_cell", run: (r) => r.property("sheet.cell.a_name_is_read_as_its_cell") },
   {
     name: "sheet.circle.through case[0]",
@@ -1819,6 +1971,10 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
     run: (r) => r.fnCase(sheetCommandCommandFn, () => [""], { fails: "NotAnEdit", data: () => [""] }),
   },
   { name: "sheet.command.edits_come_after_the_file", run: (r) => r.test("sheet.command.edits_come_after_the_file") },
+  {
+    name: "sheet.command.a_file_comes_out_as_it_was_typed",
+    run: (r) => r.test("sheet.command.a_file_comes_out_as_it_was_typed"),
+  },
   { name: "sheet.command.every_edit_has_its_words", run: (r) => r.test("sheet.command.every_edit_has_its_words") },
   {
     name: "sheet.command.a_formula_is_answered_where_it_stands",
@@ -1955,16 +2111,18 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   },
   { name: "sheet.csv.read case[8]", run: (r) => r.fnCase(sheetCsvReadFn, () => ["\n"], { gives: () => [[""]] }) },
   { name: "sheet.csv.read case[9]", run: (r) => r.fnCase(sheetCsvReadFn, () => [""], { gives: () => [] }) },
+  { name: "sheet.csv.read case[10]", run: (r) => r.fnCase(sheetCsvReadFn, () => ["a"], { gives: () => [["a"]] }) },
+  { name: "sheet.csv.read case[11]", run: (r) => r.fnCase(sheetCsvReadFn, () => ["a,"], { gives: () => [["a", ""]] }) },
   {
-    name: "sheet.csv.read case[10]",
+    name: "sheet.csv.read case[12]",
     run: (r) => r.fnCase(sheetCsvReadFn, () => ['a"b"'], { fails: "BadCsv", data: () => [1n] }),
   },
   {
-    name: "sheet.csv.read case[11]",
+    name: "sheet.csv.read case[13]",
     run: (r) => r.fnCase(sheetCsvReadFn, () => ['a\n"b"c'], { fails: "BadCsv", data: () => [2n] }),
   },
   {
-    name: "sheet.csv.read case[12]",
+    name: "sheet.csv.read case[14]",
     run: (r) => r.fnCase(sheetCsvReadFn, () => ['a\n"b'], { fails: "BadCsv", data: () => [2n] }),
   },
   {
@@ -1987,23 +2145,51 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   },
   {
     name: "sheet.formula.is_name case[1]",
-    run: (r) => r.fnCase(sheetFormulaIsNameFn, () => ["A1"], { gives: () => false }),
+    run: (r) => r.fnCase(sheetFormulaIsNameFn, () => ["x"], { gives: () => true }),
   },
   {
     name: "sheet.formula.is_name case[2]",
-    run: (r) => r.fnCase(sheetFormulaIsNameFn, () => ["TRUE"], { gives: () => false }),
+    run: (r) => r.fnCase(sheetFormulaIsNameFn, () => ["azAZ_.09"], { gives: () => true }),
   },
   {
     name: "sheet.formula.is_name case[3]",
-    run: (r) => r.fnCase(sheetFormulaIsNameFn, () => ["1st"], { gives: () => false }),
+    run: (r) => r.fnCase(sheetFormulaIsNameFn, () => ["A1"], { gives: () => false }),
   },
   {
     name: "sheet.formula.is_name case[4]",
-    run: (r) => r.fnCase(sheetFormulaIsNameFn, () => [""], { gives: () => false }),
+    run: (r) => r.fnCase(sheetFormulaIsNameFn, () => ["TRUE"], { gives: () => false }),
   },
   {
     name: "sheet.formula.is_name case[5]",
+    run: (r) => r.fnCase(sheetFormulaIsNameFn, () => ["1st"], { gives: () => false }),
+  },
+  {
+    name: "sheet.formula.is_name case[6]",
+    run: (r) => r.fnCase(sheetFormulaIsNameFn, () => ["9th"], { gives: () => false }),
+  },
+  {
+    name: "sheet.formula.is_name case[7]",
+    run: (r) => r.fnCase(sheetFormulaIsNameFn, () => [""], { gives: () => false }),
+  },
+  {
+    name: "sheet.formula.is_name case[8]",
     run: (r) => r.fnCase(sheetFormulaIsNameFn, () => ["é"], { gives: () => false }),
+  },
+  {
+    name: "sheet.formula.is_name case[9]",
+    run: (r) => r.fnCase(sheetFormulaIsNameFn, () => ["a`"], { gives: () => false }),
+  },
+  {
+    name: "sheet.formula.is_name case[10]",
+    run: (r) => r.fnCase(sheetFormulaIsNameFn, () => ["a{"], { gives: () => false }),
+  },
+  {
+    name: "sheet.formula.is_name case[11]",
+    run: (r) => r.fnCase(sheetFormulaIsNameFn, () => ["a["], { gives: () => false }),
+  },
+  {
+    name: "sheet.formula.is_name case[12]",
+    run: (r) => r.fnCase(sheetFormulaIsNameFn, () => ["a:"], { gives: () => false }),
   },
   {
     name: "sheet.formula.between case[0]",
@@ -2100,6 +2286,17 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
       }),
   },
   {
+    name: "sheet.number.ratio case[5]",
+    run: (r) =>
+      r.fnCase(sheetNumberRatioFn, () => [1n, 1000000000000000000n], {
+        gives: () => rt.some(number_.Number_.make([1n, 1000000000000000000n])),
+      }),
+  },
+  {
+    name: "sheet.number.ratio case[6]",
+    run: (r) => r.fnCase(sheetNumberRatioFn, () => [1n, 1000000000000000001n], { gives: () => rt.none }),
+  },
+  {
     name: "sheet.number.raise case[0]",
     run: (r) =>
       r.fnCase(sheetNumberRaiseFn, () => [number_.Number_.make([2n]), 10n], {
@@ -2133,6 +2330,17 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   },
   {
     name: "sheet.number.raise case[5]",
+    run: (r) => r.fnCase(sheetNumberRaiseFn, () => [number_.Number_.make([10n]), 40n], { gives: () => rt.none }),
+  },
+  {
+    name: "sheet.number.raise case[6]",
+    run: (r) =>
+      r.fnCase(sheetNumberRaiseFn, () => [number_.Number_.make([0n]), 0n], {
+        gives: () => rt.some(number_.Number_.make([1n])),
+      }),
+  },
+  {
+    name: "sheet.number.raise case[7]",
     run: (r) =>
       r.fnCase(sheetNumberRaiseFn, () => [number_.Number_.make([5n]), 0n], {
         gives: () => rt.some(number_.Number_.make([1n])),
@@ -2248,6 +2456,14 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   },
   {
     name: "sheet.number.unsigned case[10]",
+    run: (r) => r.fnCase(sheetNumberUnsignedFn, () => ["1:"], { gives: () => rt.none }),
+  },
+  {
+    name: "sheet.number.unsigned case[11]",
+    run: (r) => r.fnCase(sheetNumberUnsignedFn, () => ["0.0000000000000000001"], { gives: () => rt.none }),
+  },
+  {
+    name: "sheet.number.unsigned case[12]",
     run: (r) => r.fnCase(sheetNumberUnsignedFn, () => ["1234567890123456789"], { gives: () => rt.none }),
   },
   {
@@ -2268,6 +2484,10 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
     run: (r) => r.fnCase(sheetNumberReadFn, () => ["--3"], { gives: () => rt.none }),
   },
   { name: "sheet.number.read case[5]", run: (r) => r.fnCase(sheetNumberReadFn, () => ["%"], { gives: () => rt.none }) },
+  {
+    name: "sheet.number.read case[6]",
+    run: (r) => r.fnCase(sheetNumberReadFn, () => ["0.00000000000000001%"], { gives: () => rt.none }),
+  },
   {
     name: "sheet.reader.words case[0]",
     run: (r) =>
@@ -2392,47 +2612,84 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   {
     name: "sheet.reader.read case[4]",
     run: (r) =>
+      r.fnCase(sheetReaderReadFn, () => ["\n.5\t%\r"], {
+        gives: () =>
+          sheetFormula.Expr.make("Percent", [sheetFormula.Expr.make("Amount", [number_.Literal.make([5n, 1n])])]),
+      }),
+  },
+  {
+    name: "sheet.reader.read case[5]",
+    run: (r) =>
+      r.fnCase(sheetReaderReadFn, () => ["+1"], {
+        gives: () => sheetFormula.Expr.make("Amount", [number_.Literal.make([1n])]),
+      }),
+  },
+  {
+    name: "sheet.reader.read case[6]",
+    run: (r) =>
+      r.fnCase(sheetReaderReadFn, () => ["-++1"], {
+        gives: () =>
+          sheetFormula.Expr.make("Negated", [sheetFormula.Expr.make("Amount", [number_.Literal.make([1n])])]),
+      }),
+  },
+  {
+    name: "sheet.reader.read case[7]",
+    run: (r) => r.fnCase(sheetReaderReadFn, () => ["sum"], { gives: () => sheetFormula.Expr.make("Named", ["sum"]) }),
+  },
+  {
+    name: "sheet.reader.read case[8]",
+    run: (r) => r.fnCase(sheetReaderReadFn, () => ["(1 2"], { fails: "Unreadable" }),
+  },
+  {
+    name: "sheet.reader.read case[9]",
+    run: (r) =>
       r.fnCase(sheetReaderReadFn, () => ["foo(true)"], {
         gives: () => sheetFormula.Expr.make("Unknown", ["foo", [sheetFormula.Expr.make("Truth", [true])]]),
       }),
   },
-  { name: "sheet.reader.read case[5]", run: (r) => r.fnCase(sheetReaderReadFn, () => [""], { fails: "Unreadable" }) },
-  {
-    name: "sheet.reader.read case[6]",
-    run: (r) => r.fnCase(sheetReaderReadFn, () => ["1 2"], { fails: "Unreadable" }),
-  },
-  { name: "sheet.reader.read case[7]", run: (r) => r.fnCase(sheetReaderReadFn, () => ["(1"], { fails: "Unreadable" }) },
-  { name: "sheet.reader.read case[8]", run: (r) => r.fnCase(sheetReaderReadFn, () => ["1)"], { fails: "Unreadable" }) },
-  {
-    name: "sheet.reader.read case[9]",
-    run: (r) => r.fnCase(sheetReaderReadFn, () => ["SUM(1,)"], { fails: "Unreadable" }),
-  },
-  {
-    name: "sheet.reader.read case[10]",
-    run: (r) => r.fnCase(sheetReaderReadFn, () => ["SUM(,1)"], { fails: "Unreadable" }),
-  },
+  { name: "sheet.reader.read case[10]", run: (r) => r.fnCase(sheetReaderReadFn, () => [""], { fails: "Unreadable" }) },
   {
     name: "sheet.reader.read case[11]",
-    run: (r) => r.fnCase(sheetReaderReadFn, () => ["A1:"], { fails: "Unreadable" }),
+    run: (r) => r.fnCase(sheetReaderReadFn, () => ["1 2"], { fails: "Unreadable" }),
   },
   {
     name: "sheet.reader.read case[12]",
-    run: (r) => r.fnCase(sheetReaderReadFn, () => ["A1:tax"], { fails: "Unreadable" }),
+    run: (r) => r.fnCase(sheetReaderReadFn, () => ["(1"], { fails: "Unreadable" }),
   },
   {
     name: "sheet.reader.read case[13]",
-    run: (r) => r.fnCase(sheetReaderReadFn, () => ['"open'], { fails: "Unreadable" }),
+    run: (r) => r.fnCase(sheetReaderReadFn, () => ["1)"], { fails: "Unreadable" }),
   },
   {
     name: "sheet.reader.read case[14]",
-    run: (r) => r.fnCase(sheetReaderReadFn, () => ["1 # 2"], { fails: "Unreadable" }),
+    run: (r) => r.fnCase(sheetReaderReadFn, () => ["SUM(1,)"], { fails: "Unreadable" }),
   },
   {
     name: "sheet.reader.read case[15]",
-    run: (r) => r.fnCase(sheetReaderReadFn, () => ["1+é"], { fails: "Unreadable" }),
+    run: (r) => r.fnCase(sheetReaderReadFn, () => ["SUM(,1)"], { fails: "Unreadable" }),
   },
   {
     name: "sheet.reader.read case[16]",
+    run: (r) => r.fnCase(sheetReaderReadFn, () => ["A1:"], { fails: "Unreadable" }),
+  },
+  {
+    name: "sheet.reader.read case[17]",
+    run: (r) => r.fnCase(sheetReaderReadFn, () => ["A1:tax"], { fails: "Unreadable" }),
+  },
+  {
+    name: "sheet.reader.read case[18]",
+    run: (r) => r.fnCase(sheetReaderReadFn, () => ['"open'], { fails: "Unreadable" }),
+  },
+  {
+    name: "sheet.reader.read case[19]",
+    run: (r) => r.fnCase(sheetReaderReadFn, () => ["1 # 2"], { fails: "Unreadable" }),
+  },
+  {
+    name: "sheet.reader.read case[20]",
+    run: (r) => r.fnCase(sheetReaderReadFn, () => ["1+é"], { fails: "Unreadable" }),
+  },
+  {
+    name: "sheet.reader.read case[21]",
     run: (r) => r.fnCase(sheetReaderReadFn, () => ["a1(2)"], { fails: "Unreadable" }),
   },
   {
@@ -2631,6 +2888,421 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   {
     name: "sheet.tests.formulas.written_and_read_again",
     run: (r) => r.property("sheet.tests.formulas.written_and_read_again"),
+  },
+  {
+    name: "sheet.tests.functions.a_sum_is_its_plus_signs",
+    run: (r) => r.law("sheet.tests.functions.a_sum_is_its_plus_signs"),
+  },
+  {
+    name: "sheet.tests.functions.what_goes_first case[0]",
+    run: (r) => r.testCase("sheet.tests.functions.what_goes_first", () => ["=10-3-2"], { gives: () => "5" }),
+  },
+  {
+    name: "sheet.tests.functions.what_goes_first case[1]",
+    run: (r) => r.testCase("sheet.tests.functions.what_goes_first", () => ["=16/4/2"], { gives: () => "2" }),
+  },
+  {
+    name: "sheet.tests.functions.what_goes_first case[2]",
+    run: (r) => r.testCase("sheet.tests.functions.what_goes_first", () => ["=2^3^2"], { gives: () => "64" }),
+  },
+  {
+    name: "sheet.tests.functions.what_goes_first case[3]",
+    run: (r) => r.testCase("sheet.tests.functions.what_goes_first", () => ["=2*3^2"], { gives: () => "18" }),
+  },
+  {
+    name: "sheet.tests.functions.what_goes_first case[4]",
+    run: (r) => r.testCase("sheet.tests.functions.what_goes_first", () => ["=12/2^2"], { gives: () => "3" }),
+  },
+  {
+    name: "sheet.tests.functions.what_goes_first case[5]",
+    run: (r) => r.testCase("sheet.tests.functions.what_goes_first", () => ["=2+3*4"], { gives: () => "14" }),
+  },
+  {
+    name: "sheet.tests.functions.what_goes_first case[6]",
+    run: (r) => r.testCase("sheet.tests.functions.what_goes_first", () => ["=2-6/3"], { gives: () => "0" }),
+  },
+  {
+    name: "sheet.tests.functions.what_goes_first case[7]",
+    run: (r) => r.testCase("sheet.tests.functions.what_goes_first", () => ["=1&2-3"], { gives: () => "1-1" }),
+  },
+  {
+    name: "sheet.tests.functions.what_goes_first case[8]",
+    run: (r) => r.testCase("sheet.tests.functions.what_goes_first", () => ["=11=1&1"], { gives: () => "FALSE" }),
+  },
+  {
+    name: "sheet.tests.functions.what_goes_first case[9]",
+    run: (r) => r.testCase("sheet.tests.functions.what_goes_first", () => ['="1"&1="11"'], { gives: () => "TRUE" }),
+  },
+  {
+    name: "sheet.tests.functions.what_goes_first case[10]",
+    run: (r) => r.testCase("sheet.tests.functions.what_goes_first", () => ["=2^50%*2"], { gives: () => "#NUM!" }),
+  },
+  {
+    name: "sheet.tests.functions.what_goes_first case[11]",
+    run: (r) => r.testCase("sheet.tests.functions.what_goes_first", () => ["=200%^2"], { gives: () => "4" }),
+  },
+  {
+    name: "sheet.tests.functions.what_goes_first case[12]",
+    run: (r) => r.testCase("sheet.tests.functions.what_goes_first", () => ["=-2^2"], { gives: () => "4" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[0]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=2-5"], { gives: () => "-3" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[1]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=2*5"], { gives: () => "10" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[2]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=7/2"], { gives: () => "3.5" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[3]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=1/2/(3/4)"], {
+        gives: () => "0.6666666667",
+      }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[4]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=1/2/(-3/4)"], {
+        gives: () => "-0.6666666667",
+      }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[5]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=1/0"], { gives: () => "#DIV/0!" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[6]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=-3+50%"], { gives: () => "-2.5" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[7]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=2^10"], { gives: () => "1024" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[8]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=5^0"], { gives: () => "1" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[9]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=(1/2)^3"], { gives: () => "0.125" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[10]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=(1/2)^0"], { gives: () => "1" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[11]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=2^-2"], { gives: () => "0.25" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[12]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=(-1)^3"], { gives: () => "-1" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[13]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=(-1)^4"], { gives: () => "1" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[14]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=0^2"], { gives: () => "0" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[15]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=0^1"], { gives: () => "0" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[16]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=0^0"], { gives: () => "#NUM!" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[17]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=0^-1"], { gives: () => "#DIV/0!" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[18]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=4^0.5"], { gives: () => "#NUM!" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[19]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=10^40"], { gives: () => "#NUM!" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[20]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=1<2"], { gives: () => "TRUE" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[21]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=1<1"], { gives: () => "FALSE" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[22]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=2<1"], { gives: () => "FALSE" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[23]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=1<=1"], { gives: () => "TRUE" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[24]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=2<=1"], { gives: () => "FALSE" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[25]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=2>1"], { gives: () => "TRUE" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[26]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=1>1"], { gives: () => "FALSE" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[27]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=1>=1"], { gives: () => "TRUE" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[28]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=1>=2"], { gives: () => "FALSE" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[29]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=1=1"], { gives: () => "TRUE" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[30]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=1=2"], { gives: () => "FALSE" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[31]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=1<>2"], { gives: () => "TRUE" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[32]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=1<>1"], { gives: () => "FALSE" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[33]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ['="z"<FALSE'], { gives: () => "TRUE" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[34]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=FALSE=FALSE"], { gives: () => "TRUE" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[35]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=TRUE=TRUE"], { gives: () => "TRUE" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[36]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=TRUE<=FALSE"], { gives: () => "FALSE" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[37]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ['="a"&Z9&1'], { gives: () => "a1" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[38]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ['=Z9&"a"'], { gives: () => "a" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[39]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ['=SUM("5",15,TRUE)'], { gives: () => "21" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[40]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=SUM(tax,1/0)"], { gives: () => "#NAME?" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[41]",
+    run: (r) =>
+      r.testCase(
+        "sheet.tests.functions.what_a_formula_is_worth",
+        () => ["=SUM(999999999999999999,999999999999999999,5)"],
+        { gives: () => "#NUM!" },
+      ),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[42]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=MIN(3,1,2)"], { gives: () => "1" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[43]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=MAX(1,3,2)"], { gives: () => "3" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[44]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=AVERAGE(1,2,6)"], { gives: () => "3" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[45]",
+    run: (r) =>
+      r.testCase(
+        "sheet.tests.functions.what_a_formula_is_worth",
+        () => ["=AVERAGE(999999999999999999,999999999999999999)"],
+        { gives: () => "#NUM!" },
+      ),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[46]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=ROUND(2.567,2)"], { gives: () => "2.57" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[47]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ['=ROUND("1250",-2)'], { gives: () => "1300" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[48]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=ROUND(1,18)"], { gives: () => "1" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[49]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=ROUND(1,19)"], { gives: () => "#NUM!" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[50]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=ROUND(1,-19)"], { gives: () => "#NUM!" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[51]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=ROUND(1)"], { gives: () => "#N/A" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[52]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=ROUND(1,2,3)"], { gives: () => "#N/A" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[53]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=IF(1,2,3)"], { gives: () => "2" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[54]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=IF(0,2,3)"], { gives: () => "3" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[55]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ['=IF("true",2)'], { gives: () => "2" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[56]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=IF(0,2)"], { gives: () => "FALSE" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[57]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=IF(1)"], { gives: () => "#N/A" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[58]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=IF(1,2,3,4)"], { gives: () => "#N/A" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[59]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ['=IF(TRUE,Z9)=""'], { gives: () => "TRUE" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[60]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ['=IF(FALSE,1,Z9)=""'], {
+        gives: () => "TRUE",
+      }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[61]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=tax"], { gives: () => "#NAME?" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[62]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=foo(1)"], { gives: () => "#NAME?" }),
+  },
+  {
+    name: "sheet.tests.functions.what_a_formula_is_worth case[63]",
+    run: (r) => r.testCase("sheet.tests.functions.what_a_formula_is_worth", () => ["=#REF!"], { gives: () => "#REF!" }),
+  },
+  {
+    name: "sheet.tests.functions.what_cells_are_worth case[0]",
+    run: (r) => r.testCase("sheet.tests.functions.what_cells_are_worth", () => ["=SUM(A1:E1)"], { gives: () => "-1" }),
+  },
+  {
+    name: "sheet.tests.functions.what_cells_are_worth case[1]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_cells_are_worth", () => ["=SUM(A1:F1)"], { gives: () => "#DIV/0!" }),
+  },
+  {
+    name: "sheet.tests.functions.what_cells_are_worth case[2]",
+    run: (r) => r.testCase("sheet.tests.functions.what_cells_are_worth", () => ["=COUNT(A1:F1)"], { gives: () => "2" }),
+  },
+  {
+    name: "sheet.tests.functions.what_cells_are_worth case[3]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_cells_are_worth", () => ["=AVERAGE(B1:C1)"], { gives: () => "#DIV/0!" }),
+  },
+  {
+    name: "sheet.tests.functions.what_cells_are_worth case[4]",
+    run: (r) =>
+      r.testCase("sheet.tests.functions.what_cells_are_worth", () => ["=IF(D1=0,0,A1/D1)"], { gives: () => "-0.75" }),
+  },
+  {
+    name: "sheet.tests.functions.what_cells_are_worth case[5]",
+    run: (r) => r.testCase("sheet.tests.functions.what_cells_are_worth", () => ["=A1+E1"], { gives: () => "4" }),
+  },
+  {
+    name: "sheet.tests.functions.what_cells_are_worth case[6]",
+    run: (r) => r.testCase("sheet.tests.functions.what_cells_are_worth", () => ["=A1+B1"], { gives: () => "#VALUE!" }),
+  },
+  {
+    name: "sheet.tests.functions.what_cells_are_worth case[7]",
+    run: (r) => r.testCase("sheet.tests.functions.what_cells_are_worth", () => ["=-B1"], { gives: () => "#VALUE!" }),
+  },
+  {
+    name: "sheet.tests.functions.what_cells_are_worth case[8]",
+    run: (r) => r.testCase("sheet.tests.functions.what_cells_are_worth", () => ["=C1"], { gives: () => "0" }),
+  },
+  {
+    name: "sheet.tests.functions.what_cells_are_worth case[9]",
+    run: (r) => r.testCase("sheet.tests.functions.what_cells_are_worth", () => ["=A1:B1"], { gives: () => "#VALUE!" }),
+  },
+  {
+    name: "sheet.tests.functions.two_signs_are_read_back",
+    run: (r) => r.test("sheet.tests.functions.two_signs_are_read_back"),
+  },
+  {
+    name: "sheet.tests.limits.a_file_that_is_too_large",
+    run: (r) => r.test("sheet.tests.limits.a_file_that_is_too_large"),
+  },
+  {
+    name: "sheet.tests.limits.nothing_that_is_read_falls_off",
+    run: (r) => r.test("sheet.tests.limits.nothing_that_is_read_falls_off"),
+  },
+  { name: "sheet.tests.limits.the_longest_formula", run: (r) => r.test("sheet.tests.limits.the_longest_formula") },
+  { name: "sheet.tests.limits.the_longest_name", run: (r) => r.test("sheet.tests.limits.the_longest_name") },
+  {
+    name: "sheet.tests.limits.nothing_asked_is_nothing_answered",
+    run: (r) => r.test("sheet.tests.limits.nothing_asked_is_nothing_answered"),
   },
   {
     name: "sheet.tests.lines.a_line_in_and_out_changes_nothing",

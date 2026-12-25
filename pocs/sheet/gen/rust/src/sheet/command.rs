@@ -188,7 +188,18 @@ pub fn edits_come_after_the_file(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `sheet.command.every_edit_has_its_words`, `sheet/command.slg:90`.
+/// a file is saved as it was typed, or its formulas would be gone, with its last line, whether or not a line break ends it; and one that is empty stays so
+///
+/// Test `sheet.command.a_file_comes_out_as_it_was_typed`, `sheet/command.slg:90`.
+pub fn a_file_comes_out_as_it_was_typed(m: &mut Machine) -> R<()> {
+    run(m, "1,=A1", &[String::from("typed")])?;
+    rt::assert(crate::machine::out_text(m)? == "1,=A1\r\n")?;
+    run(m, "", &Vec::<String>::new())?;
+    rt::assert(crate::machine::out_text(m)? == "1,=A1\r\n")?;
+    Ok(())
+}
+
+/// Test `sheet.command.every_edit_has_its_words`, `sheet/command.slg:98`.
 pub fn every_edit_has_its_words(m: &mut Machine) -> R<()> {
     run(
         m,
@@ -199,6 +210,8 @@ pub fn every_edit_has_its_words(m: &mut Machine) -> R<()> {
             String::from("insert A"),
             String::from("delete B"),
             String::from("undo"),
+            String::from("redo"),
+            String::from("undo"),
             String::from("typed"),
         ],
     )?;
@@ -206,7 +219,7 @@ pub fn every_edit_has_its_words(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `sheet.command.a_formula_is_answered_where_it_stands`, `sheet/command.slg:98`.
+/// Test `sheet.command.a_formula_is_answered_where_it_stands`, `sheet/command.slg:108`.
 pub fn a_formula_is_answered_where_it_stands(m: &mut Machine) -> R<()> {
     run(
         m,
@@ -220,17 +233,27 @@ pub fn a_formula_is_answered_where_it_stands(m: &mut Machine) -> R<()> {
         ],
     )?;
     rt::assert(crate::machine::out_text(m)? == "#ERROR!\n3\n7\n0\n")?;
+    run(m, "1,2\n", &[String::from("=A1-B1")])?;
+    rt::assert(crate::machine::out_text(m)? == "#ERROR!\n3\n7\n0\n-1\n")?;
     Ok(())
 }
 
-/// Test `sheet.command.what_is_no_edit_is_refused`, `sheet/command.slg:103`.
+/// Test `sheet.command.what_is_no_edit_is_refused`, `sheet/command.slg:115`.
 pub fn what_is_no_edit_is_refused(m: &mut Machine) -> R<()> {
     let tmp1 = rt::settle(run(m, "1\n", &[String::from("sort")]))?;
     rt::expect_fail(tmp1, "NotAnEdit", vec![String::from("sort").show()])?;
     let tmp2 = rt::settle(run(m, "1\n", &[String::from("undo"), String::from("undo")]))?;
     rt::expect_fail(tmp2, "NothingToUndo", vec![])?;
-    let tmp3 = rt::settle(run(m, "1\"\n", &Vec::<String>::new()))?;
-    rt::expect_fail(tmp3, "BadCsv", vec![1_i128.show()])?;
+    let tmp3 = rt::settle(
+        run(
+            m,
+            "1\n",
+            &[String::from("undo"), String::from("redo"), String::from("redo")],
+        ),
+    )?;
+    rt::expect_fail(tmp3, "NothingToRedo", vec![])?;
+    let tmp4 = rt::settle(run(m, "1\"\n", &Vec::<String>::new()))?;
+    rt::expect_fail(tmp4, "BadCsv", vec![1_i128.show()])?;
     rt::assert(
         crate::machine::out_text(m)?.is_empty()
             && rt::int::count(m.world.cells.len()) == 0,

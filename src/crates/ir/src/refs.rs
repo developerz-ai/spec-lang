@@ -61,7 +61,9 @@ impl RefKind {
 pub enum Phase {
     /// Parameters, result, fields, a `type` body, `@on`, `@given`.
     Signature,
-    /// A `@guard` or an `@access` clause, a `@pre` condition: runs before the body, and is all a refused call runs.
+    /// An `@access` clause of a call: asked before everything else, and of all the rows there are.
+    Access,
+    /// A `@guard`, a `@pre` condition: runs before the body, and is with the `@access` all a refused call runs.
     Guard,
     Body,
     /// A `@cases` row: a test of the declaration, not part of what it does.
@@ -192,8 +194,9 @@ impl Collector<'_> {
                 self.params(&f.params);
                 f.result.iter().for_each(|t| self.ty(t));
                 f.triggers.iter().for_each(|t| self.trigger(t));
-                self.phase = Phase::Guard;
+                self.phase = Phase::Access;
                 self.guards(&f.access);
+                self.phase = Phase::Guard;
                 self.contracts(&f.pre);
                 self.phase = Phase::Body;
                 f.body.expr().into_iter().for_each(|e| self.expr(e));
@@ -206,8 +209,9 @@ impl Collector<'_> {
                 self.params(&rule.params);
                 rule.result.iter().for_each(|t| self.ty(t));
                 rule.triggers.iter().for_each(|t| self.trigger(t));
-                self.phase = Phase::Guard;
+                self.phase = Phase::Access;
                 self.guards(&rule.access);
+                self.phase = Phase::Guard;
                 rule.idempotent.iter().for_each(|e| self.expr(e));
                 self.contracts(&rule.pre);
                 self.guards(&rule.guards);

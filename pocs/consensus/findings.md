@@ -2,7 +2,7 @@
 
 ## Result
 
-**Done.** One source of Raft, checked against the five guarantees of the paper's figure 3, printed as four programs that elect a leader and agree on a log over pipes. `spec-lang test src --deny warnings` passes all 55 checks. At default settings the laws alone find eleven of thirteen planted mistakes on at least one of five seeds, and six of them on every one. On no seed do they find the other two, the paper's figure 8 and the mistake of 2015: those need a start in the middle of their story.
+**Done.** One source of Raft, checked against the five guarantees of the paper's figure 3, printed as four programs that elect a leader and agree on a log over pipes. `spec-lang test src --deny warnings` passes all 71 checks. At default settings the laws alone find eleven of thirteen planted mistakes on at least one of five seeds, and six of them on every one. On no seed do they find the other two, the paper's figure 8 and the mistake of 2015: those need a start in the middle of their story.
 
 ## Spec errors
 

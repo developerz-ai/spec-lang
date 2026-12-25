@@ -18,6 +18,8 @@
   {"name": "a line ends before the man it meets", "in": "board", "edits": [["way.take(i + 1)", "way.take(i)"]], "seenBy": ["laws.a_man_takes_what_it_attacks"]},
   {"name": "`play` does not ask whether the game is over", "in": "game", "edits": [["verdict() == Open else GameOver, moves.allowed", "moves.allowed"]], "seenBy": ["laws.an_ended_game_takes_no_move", "tests.games"]},
   {"name": "`play` does not ask whether the move is legal", "in": "game", "edits": [[", moves.allowed(current, m: move) else Illegal", ""]], "seenBy": ["laws.an_ended_game_takes_no_move", "laws.a_move_and_its_taking_back_is_nothing"]},
+  {"name": "a walk goes on after its move", "in": "tests/walk", "edits": [["@guard(game.past.size == 0 else FarEnough)\n@fails", "@guard(game.past.size <= 1 else FarEnough)\n@fails"]], "seenBy": ["laws.a_walk_ends_with_its_move"]},
+  {"name": "a walk begins again after its move", "in": "tests/walk", "edits": [["@guard(game.past.size == 0 else FarEnough)\npub rule begin", "@guard(game.past.size <= 1 else FarEnough)\npub rule begin"]], "seenBy": ["laws.a_walk_ends_with_its_move"]},
   {"name": "a capture counts as a quiet move", "in": "moves", "edits": [["if pawn or m.to in p.board then 0", "if pawn then 0"]], "seenBy": ["laws.what_a_move_leaves_behind"]},
   {"name": "one of a knight's eight steps is missing", "in": "board", "edits": [["Step(1, ranks: 2), Step(2, ranks: 1)", "Step(1, ranks: 2)"]], "seenBy": ["tests.reach"]},
   {"name": "the square a pawn passed is not read", "in": "fen", "edits": [["if parts[3] == \"-\" then none", "if parts[3] != \"\" then none"]], "seenBy": ["laws.texts_say_one_thing"]},

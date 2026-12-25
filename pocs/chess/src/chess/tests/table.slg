@@ -1,0 +1,118 @@
+// chess.tests.table: what somebody at a shell sees: the board, one sentence, and what each command answers.
+
+use chess.ending;
+use chess.ending.Reason;
+use chess.ending.Verdict;
+use chess.fen;
+use chess.game;
+use chess.render;
+use chess.table;
+
+test a_board_is_drawn_with_white_below = {
+  let p = fen.read("k6r/7p/8/8/8/8/P7/K6R w - - 0 1");
+  assert render.lines(p) == [
+    "8  k . . . . . . r", "7  . . . . . . . p", "6  . . . . . . . .", "5  . . . . . . . .",
+    "4  . . . . . . . .", "3  . . . . . . . .", "2  P . . . . . . .", "1  K . . . . . . R",
+    "   a b c d e f g h",
+  ];
+}
+
+fn said(t: Text) -> Text = {
+  let p = fen.read(t);
+  return render.sentence(p, v: ending.judge([p]));
+}
+
+@cases(
+  "4k3/7p/8/8/8/8/P7/4K3 w - - 0 1" -> "white to move",
+  "4k3/7p/8/8/8/8/P7/4K3 b - - 0 1" -> "black to move",
+  "4k3/7p/8/8/8/8/P3r3/4K3 w - - 0 1" -> "white is in check",
+  "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3" -> "checkmate, black wins",
+  "R5k1/5ppp/8/8/8/8/8/K7 b - - 0 1" -> "checkmate, white wins",
+  "k7/2Q5/8/8/8/8/8/K7 b - - 0 1" -> "draw: stalemate",
+  "4k3/8/8/8/8/8/8/4K3 w - - 0 1" -> "draw: neither side can mate",
+  "4k3/8/8/8/8/8/4R3/4K3 b - - 150 120"
+    -> "draw: seventy-five moves without a pawn move or a capture",
+)
+test how_a_position_stands(t: Text) -> Text = {
+  return said(t);
+}
+
+@cases(
+  Threefold -> "draw: the third time this position is on the board",
+  Fivefold -> "draw: the fifth time this position is on the board",
+  FiftyMoves -> "draw: fifty moves without a pawn move or a capture",
+)
+test how_a_game_ended(by: Reason) -> Text = {
+  return render.sentence(game.opening, v: Draw(by));
+}
+
+@why("what a command shows: the board as the position has it, and how it stands")
+fn shown(t: Text) -> Text =
+  (render.lines(fen.read(t)) + [said(t)]).map(line => "{line}\n").join("");
+
+@why("each command shows the board that it leaves, and `show` the position as well")
+test every_command_shows_the_board = {
+  let start = "7k/8/8/8/8/8/P7/K7 w - - 0 1";
+  let one = "7k/8/8/8/P7/8/8/K7 b - a3 0 1";
+  let two = "8/6k1/8/8/P7/8/8/K7 w - - 1 2";
+  table.new(start);
+  table.play("a2a4");
+  table.play("Kg7");
+  table.back();
+  table.show();
+  assert out.text == "{shown(start)}{shown(one)}{shown(two)}{shown(one)}{shown(one)}{one}\n";
+}
+
+@why("a position that no game can stand in is not set up, and the game that was there goes on")
+test no_game_begins_anywhere = {
+  table.play("e4");
+  table.new("4k3/8/8/8/8/8/8/8 w - - 0 1") -> fail NotLawful;
+  table.new("hello") -> fail NotAPosition;
+  assert game.past.size == 1;
+}
+
+test a_game_is_written_down = {
+  for m in ["f3", "e5", "g4", "Qh4#"] { table.play(m); }
+  let before = out.text.size;
+  table.score();
+  table.moves_of();
+  assert out.text.drop(before) == "1. f3\n1... e5\n2. g4\n2... Qh4#\ncheckmate, black wins\n";
+  table.play("e4") -> fail GameOver;
+}
+
+@why("what may be played, and not what the king could step into; of the position asked for, however the game here stands")
+test the_moves_of_any_position = {
+  for m in ["f3", "e5", "g4", "Qh4#"] { table.play(m); }
+  let before = out.text.size;
+  table.moves_of(Some("7k/8/8/8/8/8/1r5P/K7 w - - 0 1"));
+  assert out.text.drop(before).split("\n").sort()
+    == ["", "a1b2 Kxb2", "h2h3 h3", "h2h4 h4", "white to move"];
+}
+
+test a_draw_is_claimed_at_the_table = {
+  let still = "3k4/8/8/8/8/8/4R3/4K3 w - - 99 80";
+  table.new(still);
+  table.claim() -> fail NothingToClaim;
+  table.claim(Some("Kd1"));
+  assert out.text.split("\n").reversed()[1] == "draw: fifty moves without a pawn move or a capture";
+  let before = out.text.size;
+  table.moves_of();
+  assert out.text.drop(before) == "draw: fifty moves without a pawn move or a capture\n";
+}
+
+test the_machine_at_the_table = {
+  table.new("6k1/5ppp/8/8/8/8/8/K3R3 w - - 0 1");
+  let before = out.text.size;
+  let mate = shown("4R1k1/5ppp/8/8/8/8/8/K7 b - - 1 1");
+  table.answer();
+  assert out.text.drop(before) == "Re8#\n{mate}";
+}
+
+@why("the count is the one the world agrees on")
+test what_may_be_asked_of_any_position = {
+  table.count(2);
+  table.best(1, from: "k7/2Q5/8/8/8/8/8/K7 b - - 0 1");
+  table.best(1, from: "4k3/8/8/3q4/4P3/8/8/4K3 w - - 0 1");
+  let lines = out.text.split("\n");
+  assert lines[0] == "400" and lines[1] == "no move" and lines[2].starts_with("e4d5 ");
+}

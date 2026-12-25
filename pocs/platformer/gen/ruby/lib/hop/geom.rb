@@ -62,7 +62,7 @@ module Hop
       )
     end
 
-    # fn overlaps (hop/geom.slg:36)
+    # fn overlaps (hop/geom.slg:37)
     # @why solids block only when they share volume: a body standing on a floor touches it and is not inside it
     def self.overlaps(a, b)
       a.lo.x < b.hi.x &&
@@ -73,7 +73,7 @@ module Hop
         b.lo.z < a.hi.z
     end
 
-    # fn touches (hop/geom.slg:49)
+    # fn touches (hop/geom.slg:50)
     # @why pickups and hits count a touch, faces included: the same test raylib's CheckCollisionBoxes makes
     def self.touches(a, b)
       a.lo.x <= b.hi.x &&
@@ -84,23 +84,23 @@ module Hop
         b.lo.z <= a.hi.z
     end
 
-    # fn over (hop/geom.slg:62)
+    # fn over (hop/geom.slg:63)
     # @why the footprints meet strictly: standing needs some floor under the feet, not an edge
     def self.over(a, b) = a.lo.x < b.hi.x && b.lo.x < a.hi.x && a.lo.z < b.hi.z && b.lo.z < a.hi.z
 
-    # fn triangle (hop/geom.slg:66)
+    # fn triangle (hop/geom.slg:67)
     # @why back and forth along a path without division: 0 up to n, then down to 0, period 2n
     def self.triangle(t, n)
       p = Spec::Ints.mod(t, Spec.int(2 * n))
       p <= n ? p : Spec.int(Spec.int(2 * n) - p)
     end
 
-    # fn approach (hop/geom.slg:74)
+    # fn approach (hop/geom.slg:75)
     def self.approach(v, target, step)
       v < target ? [Spec.int(v + step), target].min : [Spec.int(v - step), target].max
     end
 
-    # fn vec_text (hop/geom.slg:78)
+    # fn vec_text (hop/geom.slg:79)
     def self.vec_text(v) = "#{v.x},#{v.y},#{v.z}"
   end
 end

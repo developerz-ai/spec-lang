@@ -93,6 +93,8 @@ For each the mistake it is there for was planted. `bun scripts/planted.ts` does 
 | | a capture counts as a quiet move | 5 of 5 | `8/2p5/3p4/KP5r/1R3p1k/4P3/6P1/8 b - - 0 1` |
 | `an_ended_game_takes_no_move` | `play` does not ask whether the game is over | 4 of 5 | `walk.step(0);` from a game of 150 quiet moves. `the_same_position_again` and `nothing_to_take_back` see it always |
 | | `play` does not ask whether the move is legal | 5 of 5 | `E-CLAIM`: `current` takes only a `Lawful` position |
+| `a_walk_ends_with_its_move` | a walk goes on after its move | 5 of 5 | `walk.step(0);` |
+| | a walk begins again after its move | 5 of 5 | `walk.step(0); walk.begin(0);` |
 | `texts_say_one_thing` | two men are told apart by the file only | 5 of 5 | `4k3/8/8/7N/4n3/n7/P3P3/4K2N w - - 0 1`: `Nhg3`, twice |
 | | the square a pawn passed is not read | 5 of 5 | no check runs: a constant "failed with NotAPosition" |
 | `colours_do_not_matter` | black's pawns go two squares from the sixth rank | 5 of 5 | `8/2p5/3p4/KP5r/1R3p1k/4P3/6P1/8 b - - 0 1` |
@@ -128,10 +130,12 @@ What no law here says is that something *may* happen: they speak of the moves th
 | `ending` | 70 | 0 | 0 | 68 | 2: a shortcut, and `+` against `-` where only odd or even is asked |
 | `game` | 32 | 3 | 0 | 29 | 0 |
 | `notation` | 70 | 2 | 0 | 66 | 2: `>` against `>=` between two squares that differ, and a shortcut |
-| `fen` | 120 | 105 | 0 | 9 | 6: `read` asks `write` in the end, so what is let through before is refused there; squares no pawn passes; a shortcut |
-| `search` | 100 | 3 | 7 | 41 | 49 |
+| `fen` | 121 | 106 | 0 | 9 | 6: `read` asks `write` in the end, so what is let through before is refused there; squares no pawn passes; a shortcut |
+| `render` | 32 | 1 | 0 | 31 | 0 |
+| `table` | 47 | 0 | 0 | 42 | 5: a text that nobody reads, and moves that are refused or said alike whether the list holds the legal ones or all |
+| `search` | 107 | 3 | 7 | 48 | 49 |
 
-Of `search`, most of the 49 are what a man is worth and where he stands well. That is taste: I hold no check against it, and the four programs are held to the same taste by the parity run. The others change what is left out or in which order, which costs time and no answer, or stand in the value of a stalemate and of a mate, which no check asks for. One was a hole, every second capture skipped, and has its test now. `render` and `table` were not tried.
+Of `search`, most of the 49 are what a man is worth and where he stands well. That is taste: I hold no check against it, and the four programs are held to the same taste by the parity run. The others change what is left out or in which order, which costs time and no answer. Three were holes and have their tests now: every second capture skipped, and what a stalemate and a mate further off are worth. Before `render` and `table` were tried, a command could keep the board to itself, or set up a position that no game can stand in, and no check noticed.
 
 ## Choices
 

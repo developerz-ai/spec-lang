@@ -68,7 +68,7 @@ slg_program::hop::geom::Vec3 walk_target(const slg_program::hop::model::Pad& pad
 }
 
 // the hero faces where the pad points, and keeps facing there when it lets go
-// fn hop.physics.facing (hop/physics.slg:77)
+// fn hop.physics.facing (hop/physics.slg:79)
 rt::Int facing(const slg_program::hop::model::Pad& pad, rt::Int was) {
   const auto dx = slg_program::hop::physics::axis(pad.left, pad.right);
   const auto dz = slg_program::hop::physics::axis(pad.forward, pad.back);
@@ -82,10 +82,11 @@ rt::Int facing(const slg_program::hop::model::Pad& pad, rt::Int was) {
 }
 
 // move on one axis, then stop flush against the first solid in the way
-// fn hop.physics.slide_x (hop/physics.slg:92)
+// fn hop.physics.slide_x (hop/physics.slg:99)
 slg_program::hop::physics::Axis slide_x(const slg_program::hop::geom::Vec3& at, rt::Int v,
                                         const rt::List<slg_program::hop::model::Solid>& solids) {
   rt::claim(valid(at), "argument `at`");
+  rt::claim(std::ranges::all_of(solids, [](const auto& item) { return valid(item); }), "argument `solids`");
   if (v == 0_i) {
     return slg_program::hop::physics::Axis{.pos = at.x, .vel = 0_i};
   }
@@ -112,7 +113,7 @@ slg_program::hop::physics::Axis slide_x(const slg_program::hop::geom::Vec3& at, 
   }(), .vel = 0_i};
 }
 
-// fn hop.physics.slide_z (hop/physics.slg:102)
+// fn hop.physics.slide_z (hop/physics.slg:109)
 slg_program::hop::physics::Axis slide_z(const slg_program::hop::geom::Vec3& at, rt::Int v,
                                         const rt::List<slg_program::hop::model::Solid>& solids) {
   rt::claim(valid(at), "argument `at`");
@@ -143,11 +144,13 @@ slg_program::hop::physics::Axis slide_z(const slg_program::hop::geom::Vec3& at, 
 }
 
 // solids stop the body both ways; a mover's top only catches feet that were above it
-// fn hop.physics.fall (hop/physics.slg:111)
+// fn hop.physics.fall (hop/physics.slg:118)
 slg_program::hop::physics::Fall fall(const slg_program::hop::geom::Vec3& at, rt::Int v,
                                      const rt::List<slg_program::hop::model::Solid>& solids,
                                      const rt::List<slg_program::hop::physics::Placed>& tops) {
   rt::claim(valid(at), "argument `at`");
+  rt::claim(std::ranges::all_of(solids, [](const auto& item) { return valid(item); }), "argument `solids`");
+  rt::claim(std::ranges::all_of(tops, [](const auto& item_2) { return valid(item_2); }), "argument `tops`");
   const auto next = slg_program::hop::physics::body([&] {
     auto changed = at;
     changed.y = at.y + v;
@@ -187,7 +190,7 @@ slg_program::hop::physics::Fall fall(const slg_program::hop::geom::Vec3& at, rt:
 }
 
 // a crawler walks to the end of its beat and turns
-// fn hop.physics.patrol (hop/physics.slg:135)
+// fn hop.physics.patrol (hop/physics.slg:142)
 slg_program::hop::model::Crawler patrol(const slg_program::hop::model::Crawler& c) {
   rt::claim(valid(c), "argument `c`");
   const auto x = c.at.x + c.dir * c.speed;
@@ -235,8 +238,9 @@ slg_program::hop::model::Crawler patrol(const slg_program::hop::model::Crawler& 
 }
 
 // from above and falling, on the upper half: a stomp; any other touch hurts
-// fn hop.physics.stomps (hop/physics.slg:149)
+// fn hop.physics.stomps (hop/physics.slg:156)
 bool stomps(rt::Int feet, rt::Int vy, const slg_program::hop::model::Crawler& c) {
+  rt::claim(valid(c), "argument `c`");
   return vy < 0_i && feet >= c.at.y + slg_program::hop::physics::stomp_line;
 }
 

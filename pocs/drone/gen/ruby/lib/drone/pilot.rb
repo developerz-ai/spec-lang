@@ -152,7 +152,7 @@ module Drone
       p.with(z: Spec::Floats.clamp(p.z, lOWEST_, hIGHEST_))
     end
 
-    # fn is_near (drone/pilot.slg:67)
+    # fn is_near (drone/pilot.slg:73)
     def self.is_near(r, p)
       dx = Spec.float(p.x - r.x)
       dz = Spec.float(p.z - r.z)
@@ -162,7 +162,7 @@ module Drone
       ) <= 0
     end
 
-    # fn steer (drone/pilot.slg:73)
+    # fn steer (drone/pilot.slg:85)
     def self.steer(r, to, m)
       dt = pilot_period_
       off_x = Spec.float(

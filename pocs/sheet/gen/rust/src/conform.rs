@@ -131,6 +131,16 @@ pub fn list_row(v: &[Vec<String>]) -> R<bool> {
     Ok(true)
 }
 
+/// Whether a value is of `List[Unsigned]`.
+pub fn list_unsigned(v: &[crate::sheet::number::Literal]) -> R<bool> {
+    for x in v {
+        if !unsigned(x)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 /// Whether a value is of `0..<24`.
 pub fn range_0_24_open(v: &Int) -> R<bool> {
     Ok((0..24).contains(v))

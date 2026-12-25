@@ -133,31 +133,31 @@ module Sheet
       Spec::Some.new(Number.new(top: top < 0 ? Spec.int(-above) : above, under: below))
     end
 
-    # fn add (sheet/number.slg:90)
+    # fn add (sheet/number.slg:92)
     def self.add(a, b) = ratio(a.top * b.under + b.top * a.under, a.under * b.under)
 
-    # fn opposite (sheet/number.slg:94)
+    # fn opposite (sheet/number.slg:96)
     def self.opposite(a) = a.with(top: -a.top)
 
-    # fn subtract (sheet/number.slg:96)
+    # fn subtract (sheet/number.slg:98)
     def self.subtract(a, b) = add(a, opposite(b))
 
-    # fn multiply (sheet/number.slg:99)
+    # fn multiply (sheet/number.slg:101)
     def self.multiply(a, b) = ratio(a.top * b.top, a.under * b.under)
 
-    # fn divide (sheet/number.slg:103)
+    # fn divide (sheet/number.slg:105)
     def self.divide(a, b)
       Divisor.check(b, "argument `b`")
       b.top < 0 ? ratio(-a.top * b.under, a.under * -b.top) : ratio(a.top * b.under, a.under * b.top)
     end
 
-    # fn percent (sheet/number.slg:108)
+    # fn percent (sheet/number.slg:110)
     def self.percent(a) = divide(a, hundred)
 
-    # fn less (sheet/number.slg:111)
+    # fn less (sheet/number.slg:113)
     def self.less(a, b) = a.top * b.under < b.top * a.under
 
-    # fn raise (sheet/number.slg:113)
+    # fn raise (sheet/number.slg:115)
     # @why a power by multiplying: past 0, 1 and -1 every step at least doubles a side, so it soon does not fit
     def self.raise_(a, times)
       if Spec::Ints.abs(a.top) <= 1 && a.under == 1
@@ -174,7 +174,7 @@ module Sheet
       found
     end
 
-    # fn round (sheet/number.slg:136)
+    # fn round (sheet/number.slg:140)
     # @why to so many decimals, a half away from zero; fewer than none counts tens and hundreds
     def self.round(a, places)
       up = Spec::Ints.pow(10, [places, 0].max)
@@ -183,11 +183,11 @@ module Sheet
       ratio(a.top < 0 ? Spec.int(-whole) : whole, up)
     end
 
-    # fn rounded (sheet/number.slg:151)
+    # fn rounded (sheet/number.slg:155)
     # @why the nearest whole number to `a / b`, a half going up; `a >= 0`, `b >= 1`
     def self.rounded(a, b) = quotient(Spec.int(Spec.int(2 * a) + b), Spec.int(2 * b))
 
-    # fn written (sheet/number.slg:154)
+    # fn written (sheet/number.slg:158)
     def self.written(digits, places)
       if places == 0
         return "#{digits}"
@@ -199,13 +199,13 @@ module Sheet
       "#{sign}#{quotient(size, unit)}.#{decimals}"
     end
 
-    # fn spelled (sheet/number.slg:169)
+    # fn spelled (sheet/number.slg:173)
     def self.spelled(a) = written(a.digits, a.places)
 
-    # fn worth (sheet/number.slg:172)
+    # fn worth (sheet/number.slg:176)
     def self.worth(a) = Spec.try { ratio(a.digits, Spec::Ints.pow(10, a.places)) }.or { zero }
 
-    # fn text (sheet/number.slg:174)
+    # fn text (sheet/number.slg:178)
     # @why as a person reads it: whole, or with at most ten decimals and none that say nothing
     def self.text(a)
       if a.under == 1
@@ -221,7 +221,7 @@ module Sheet
       written(a.top < 0 ? Spec.int(-digits) : digits, places)
     end
 
-    # fn unsigned (sheet/number.slg:194)
+    # fn unsigned (sheet/number.slg:198)
     # @why digits, with a point somewhere if there is one; zeros in front count for nothing
     def self.unsigned(typed)
       parts = Spec::Texts.split(typed, ".")
@@ -245,7 +245,7 @@ module Sheet
       )
     end
 
-    # fn read (sheet/number.slg:218)
+    # fn read (sheet/number.slg:224)
     # @why a number typed into a cell or found in a text: a sign before it, a percent sign behind it
     def self.read(typed)
       bare = Spec::Texts.trim(typed)

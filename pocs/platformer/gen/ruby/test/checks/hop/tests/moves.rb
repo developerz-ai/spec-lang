@@ -14,7 +14,7 @@ module Checks
       end
       Spec.assert(Hop::World.player.at == Hop::Geom::Vec3.new(x: 0, y: 0, z: 0))
       Spec.assert(Hop::World.player.grounded)
-      Spec.assert(Hop::World.ticks == 30)
+      Spec.assert(Hop::World.summary == "end 30 playing gems 0/3 lives 3 at 0,0,0")
       nil
     end
     SUITE.test("hop.tests.moves.standing_still_stays_put", method(:standing_still_stays_put))
@@ -33,7 +33,20 @@ module Checks
     end
     SUITE.test("hop.tests.moves.running_reaches_full_speed", method(:running_reaches_full_speed))
 
-    # test a_held_jump_peaks_at_380 (hop/tests/moves.slg:28)
+    # test running_away_from_the_camera (hop/tests/moves.slg:28)
+    # @why the way into the picture is as fast as the way along it
+    def self.running_away_from_the_camera
+      Hop::World.start(1)
+      Spec::Ranges.list((1..10)).each do |i|
+        Hop::World.step(Hop::Model::Pad.new(forward: true))
+      end
+      Spec.assert(Hop::World.player.at == Hop::Geom::Vec3.new(x: 0, y: 0, z: -96))
+      Spec.assert(Hop::World.player.yaw == 90)
+      nil
+    end
+    SUITE.test("hop.tests.moves.running_away_from_the_camera", method(:running_away_from_the_camera))
+
+    # test a_held_jump_peaks_at_380 (hop/tests/moves.slg:36)
     # @why a held jump rises 38 + 36 + ... + 2 = 380 sub-metres
     def self.a_held_jump_peaks_at_380
       Hop::World.start(1)
@@ -49,7 +62,7 @@ module Checks
     end
     SUITE.test("hop.tests.moves.a_held_jump_peaks_at_380", method(:a_held_jump_peaks_at_380))
 
-    # test a_short_hop_peaks_at_94 (hop/tests/moves.slg:41)
+    # test a_short_hop_peaks_at_94 (hop/tests/moves.slg:49)
     # @why let go after one tick: 38, then cut to 16 and fall away: 14 + 12 + ... + 2 more
     def self.a_short_hop_peaks_at_94
       Hop::World.start(1)
@@ -61,11 +74,12 @@ module Checks
         top = [top, Hop::World.player.at.y].max
       end
       Spec.assert(top == 94)
+      Spec.assert(Spec.effect("cli.out", :text) == "0 level meadow\n1 land\n2 jump\n20 land\n")
       nil
     end
     SUITE.test("hop.tests.moves.a_short_hop_peaks_at_94", method(:a_short_hop_peaks_at_94))
 
-    # test a_jump_needs_a_fresh_press (hop/tests/moves.slg:54)
+    # test a_jump_needs_a_fresh_press (hop/tests/moves.slg:63)
     # @why holding jump through a landing does not jump again
     def self.a_jump_needs_a_fresh_press
       Hop::World.start(1)
@@ -79,7 +93,7 @@ module Checks
     end
     SUITE.test("hop.tests.moves.a_jump_needs_a_fresh_press", method(:a_jump_needs_a_fresh_press))
 
-    # test a_jump_just_after_the_edge_still_counts (hop/tests/moves.slg:63)
+    # test a_jump_just_after_the_edge_still_counts (hop/tests/moves.slg:72)
     def self.a_jump_just_after_the_edge_still_counts
       Hop::World.step(Hop::Tests::Moves.rest)
       Spec.assert(!Hop::World.player.grounded)
@@ -93,22 +107,38 @@ module Checks
       given: [SUITE.after("hop.world.past_the_first_ledge")]
     )
 
-    # test a_jump_long_after_the_edge_does_not (hop/tests/moves.slg:71)
-    def self.a_jump_long_after_the_edge_does_not
-      Spec::Ranges.list((1..7)).each do |i|
+    # test a_jump_counts_for_so_long (hop/tests/moves.slg:80)
+    # @why five ticks without a floor are forgiven, six are not
+    def self.a_jump_counts_for_so_long(late)
+      Spec::Ranges.list((1..late)).each do |i|
         Hop::World.step(Hop::Tests::Moves.rest)
       end
       Hop::World.step(Hop::Tests::Moves.jump)
-      Spec.assert(Hop::World.player.vel.y < 0)
-      nil
+      Hop::World.player.vel.y
     end
     SUITE.test(
-      "hop.tests.moves.a_jump_long_after_the_edge_does_not",
-      method(:a_jump_long_after_the_edge_does_not),
+      "hop.tests.moves.a_jump_counts_for_so_long",
+      method(:a_jump_counts_for_so_long),
+      params: [SUITE.argument("late", -> { Spec::Type::INT })],
       given: [SUITE.after("hop.world.past_the_first_ledge")]
     )
 
-    # test a_wall_stops_the_body_flush (hop/tests/moves.slg:78)
+    # test one_edge_one_jump (hop/tests/moves.slg:89)
+    # @why the ticks after an edge are for one jump, not for a second one in the air
+    def self.one_edge_one_jump
+      Hop::World.step(Hop::Tests::Moves.jump)
+      Hop::World.step(Hop::Tests::Moves.rest)
+      Hop::World.step(Hop::Tests::Moves.jump)
+      Spec.assert(Hop::World.player.vel.y < 16)
+      nil
+    end
+    SUITE.test(
+      "hop.tests.moves.one_edge_one_jump",
+      method(:one_edge_one_jump),
+      given: [SUITE.after("hop.world.past_the_first_ledge")]
+    )
+
+    # test a_wall_stops_the_body_flush (hop/tests/moves.slg:98)
     def self.a_wall_stops_the_body_flush
       Spec::Ranges.list((1..10)).each do |i|
         Hop::World.step(Hop::Tests::Moves.right)
@@ -123,7 +153,7 @@ module Checks
       given: [SUITE.after("hop.world.running_at_the_step")]
     )
 
-    # test a_ceiling_stops_a_jump (hop/tests/moves.slg:85)
+    # test a_ceiling_stops_a_jump (hop/tests/moves.slg:105)
     def self.a_ceiling_stops_a_jump
       top = 0
       Spec::Ranges.list((1..40)).each do |i|
@@ -139,7 +169,7 @@ module Checks
       given: [SUITE.after("hop.world.under_a_low_ceiling")]
     )
 
-    # test a_rider_moves_with_the_mover (hop/tests/moves.slg:95)
+    # test a_rider_moves_with_the_mover (hop/tests/moves.slg:115)
     def self.a_rider_moves_with_the_mover
       Spec::Ranges.list((1..10)).each do |i|
         Hop::World.step(Hop::Tests::Moves.rest)
@@ -154,7 +184,7 @@ module Checks
       given: [SUITE.after("hop.world.riding_the_mover")]
     )
 
-    # test a_mover_catches_a_falling_body (hop/tests/moves.slg:102)
+    # test a_mover_catches_a_falling_body (hop/tests/moves.slg:122)
     def self.a_mover_catches_a_falling_body
       Spec::Ranges.list((1..40)).each do |i|
         Hop::World.step(Hop::Tests::Moves.rest)
@@ -169,7 +199,7 @@ module Checks
       given: [SUITE.after("hop.world.above_the_mover")]
     )
 
-    # test a_mover_never_catches_from_below (hop/tests/moves.slg:109)
+    # test a_mover_never_catches_from_below (hop/tests/moves.slg:129)
     # @why a mover is one-way: a body below it keeps falling
     def self.a_mover_never_catches_from_below
       Hop::World.step(Hop::Tests::Moves.rest)
@@ -183,10 +213,12 @@ module Checks
       given: [SUITE.after("hop.world.under_the_mover")]
     )
 
-    # test a_fast_fall_lands (hop/tests/moves.slg:117)
+    # test a_fast_fall_lands (hop/tests/moves.slg:137)
     # @why the fastest fall still stops on a floor
     def self.a_fast_fall_lands
-      Spec::Ranges.list((1..12)).each do |i|
+      Hop::World.step(Hop::Tests::Moves.rest)
+      Spec.assert(Hop::World.player.vel.y == -48)
+      Spec::Ranges.list((1..11)).each do |i|
         Hop::World.step(Hop::Tests::Moves.rest)
       end
       Spec.assert(Hop::World.player.at.y == 0)
@@ -201,11 +233,24 @@ module Checks
 
     SUITE.scenario("hop.tests.moves.standing_still_stays_put")
     SUITE.scenario("hop.tests.moves.running_reaches_full_speed")
+    SUITE.scenario("hop.tests.moves.running_away_from_the_camera")
     SUITE.scenario("hop.tests.moves.a_held_jump_peaks_at_380")
     SUITE.scenario("hop.tests.moves.a_short_hop_peaks_at_94")
     SUITE.scenario("hop.tests.moves.a_jump_needs_a_fresh_press")
     SUITE.scenario("hop.tests.moves.a_jump_just_after_the_edge_still_counts")
-    SUITE.scenario("hop.tests.moves.a_jump_long_after_the_edge_does_not")
+    SUITE.case_of(
+      "hop.tests.moves.a_jump_counts_for_so_long case[0]",
+      "hop.tests.moves.a_jump_counts_for_so_long",
+      -> { [5] },
+      SUITE.gives { 38 }
+    )
+    SUITE.case_of(
+      "hop.tests.moves.a_jump_counts_for_so_long case[1]",
+      "hop.tests.moves.a_jump_counts_for_so_long",
+      -> { [6] },
+      SUITE.gives { -14 }
+    )
+    SUITE.scenario("hop.tests.moves.one_edge_one_jump")
     SUITE.scenario("hop.tests.moves.a_wall_stops_the_body_flush")
     SUITE.scenario("hop.tests.moves.a_ceiling_stops_a_jump")
     SUITE.scenario("hop.tests.moves.a_rider_moves_with_the_mover")

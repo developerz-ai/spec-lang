@@ -44,10 +44,10 @@ slg_program::drone::air::Seed drawn(slg_program::drone::air::Seed s);
 rt::Float swing(slg_program::drone::air::Seed s);
 
 // the air one period later
-// fn drone.air.blown (drone/air.slg:27)
+// fn drone.air.blown (drone/air.slg:28)
 slg_program::drone::air::Air blown(const slg_program::drone::air::Air& a);
 
-// fn drone.air.turned (drone/air.slg:39)
+// fn drone.air.turned (drone/air.slg:40)
 slg_program::drone::air::Air turned(const slg_program::drone::air::Air& a);
 
 }  // namespace slg_program::drone::air

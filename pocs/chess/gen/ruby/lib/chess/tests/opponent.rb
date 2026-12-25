@@ -24,14 +24,16 @@ module Chess
       end
 
       # const thin (chess/tests/opponent.slg:45)
-      # @why few moves and something to take, so that looking at everything ends
+      # @why few moves and something to take, so that looking at everything ends; and two where the game ends: a mate that is near is better than one that is not, and a stalemate is worth nothing
       def self.thin
         return @thin if defined?(@thin)
 
         @thin = [
           Chess::Fen.read("8/8/8/8/8/2k5/1p1r4/R1K5 w - - 0 1"),
           Chess::Fen.read("k7/2P5/K7/8/8/8/4p3/3R4 b - - 0 1"),
-          Chess::Fen.read("7k/5n1p/6P1/8/8/8/8/K6B w - - 0 1")
+          Chess::Fen.read("7k/5n1p/6P1/8/8/8/8/K6B w - - 0 1"),
+          Chess::Fen.read("7k/8/6K1/8/8/8/8/R7 w - - 0 1"),
+          Chess::Fen.read("k7/2Q5/8/8/8/8/8/K7 b - - 0 1")
         ]
       end
     end

@@ -83,7 +83,7 @@ export const Func: rt.SumType<Func> = rt.oneOf<Func>("sheet.formula.Func", () =>
   rt.variant("If"),
 ]);
 
-/** type Name (sheet/formula.slg:104) */
+/** type Name (sheet/formula.slg:118) */
 export type Name = string;
 export const Name: rt.AliasType<string> = rt.alias<string>("sheet.formula.Name", () =>
   rt.where(
@@ -92,7 +92,7 @@ export const Name: rt.AliasType<string> = rt.alias<string>("sheet.formula.Name",
   ),
 );
 
-/** type Stranger (sheet/formula.slg:105) */
+/** type Stranger (sheet/formula.slg:119) */
 export type Stranger = string;
 export const Stranger: rt.AliasType<string> = rt.alias<string>("sheet.formula.Stranger", () =>
   rt.where(
@@ -101,7 +101,7 @@ export const Stranger: rt.AliasType<string> = rt.alias<string>("sheet.formula.St
   ),
 );
 
-/** type Ref (sheet/formula.slg:107): a `$` keeps a line where it is when a formula is copied; nothing here copies, so it is only kept */
+/** type Ref (sheet/formula.slg:121): a `$` keeps a line where it is when a formula is copied; nothing here copies, so it is only kept */
 export interface Ref {
   readonly row: bigint;
   readonly col: bigint;
@@ -116,7 +116,7 @@ export const Ref: rt.RecordType<Ref> = rt.record<Ref>("sheet.formula.Ref", () =>
   rt.field("col_fixed", "colFixed", rt.bool, () => false),
 ]);
 
-/** type Corners (sheet/formula.slg:110) */
+/** type Corners (sheet/formula.slg:124) */
 export interface Corners {
   readonly from: Ref;
   readonly to: Ref;
@@ -127,7 +127,7 @@ export const Corners: rt.RecordType<Corners> = rt.record<Corners>("sheet.formula
   rt.field("to", "to", Ref),
 ]);
 
-/** type Area (sheet/formula.slg:114) */
+/** type Area (sheet/formula.slg:128) */
 export type Area = Corners;
 export const Area: rt.AliasType<Corners> = rt.alias<Corners>("sheet.formula.Area", () =>
   rt.where(
@@ -136,7 +136,7 @@ export const Area: rt.AliasType<Corners> = rt.alias<Corners>("sheet.formula.Area
   ),
 );
 
-/** type Expr (sheet/formula.slg:116) */
+/** type Expr (sheet/formula.slg:130) */
 export type Expr =
   | { readonly kind: "Amount"; readonly is: number_.Literal }
   | { readonly kind: "Quote"; readonly text: string }
@@ -347,18 +347,18 @@ export function isName(typed: string): boolean {
   );
 }
 
-/** fn is_stranger (sheet/formula.slg:102) */
+/** fn is_stranger (sheet/formula.slg:116) */
 export function isStranger(typed: string): boolean {
   return isName(typed) && funcNamed(typed).kind === "none";
 }
 
-/** fn in_order (sheet/formula.slg:112) */
+/** fn in_order (sheet/formula.slg:126) */
 export function inOrder(c: Corners): boolean {
   rt.check(Corners, c, "argument `c`");
   return c.from.row <= c.to.row && c.from.col <= c.to.col;
 }
 
-/** fn between (sheet/formula.slg:130): the corners given in any order are the same block; each `$` stays with its line */
+/** fn between (sheet/formula.slg:144): the corners given in any order are the same block; each `$` stays with its line */
 export function between(a: Ref, b: Ref): Corners {
   rt.check(Ref, a, "argument `a`");
   rt.check(Ref, b, "argument `b`");
@@ -376,23 +376,23 @@ export function between(a: Ref, b: Ref): Corners {
   );
 }
 
-/** fn cell_of (sheet/formula.slg:147) */
+/** fn cell_of (sheet/formula.slg:161) */
 export function cellOf(r: Ref): cell.Cell {
   return cell.Cell.make([r.row, r.col]);
 }
 
-/** fn just (sheet/formula.slg:149) */
+/** fn just (sheet/formula.slg:163) */
 export function just(r: Ref): cell.Block {
   return cell.Block.make([r.row, r.col, r.row, r.col]);
 }
 
-/** fn block_of (sheet/formula.slg:151) */
+/** fn block_of (sheet/formula.slg:165) */
 export function blockOf(a: Corners): cell.Block {
   rt.check(Area, a, "argument `a`");
   return cell.Block.make([a.from.row, a.from.col, a.to.row, a.to.col]);
 }
 
-/** fn reads (sheet/formula.slg:154): the blocks a formula reads, the ones in a branch it does not take as well: what a cell depends on is seen from its text alone, never from what the cells hold today */
+/** fn reads (sheet/formula.slg:168): the blocks a formula reads, the ones in a branch it does not take as well: what a cell depends on is seen from its text alone, never from what the cells hold today */
 export function reads(e: Expr): readonly cell.Block[] {
   rt.check(Expr, e, "argument `e`");
   switch (e.kind) {

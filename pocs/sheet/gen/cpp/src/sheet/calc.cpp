@@ -677,6 +677,7 @@ slg_program::sheet::value_::Value answer(const slg_program::sheet::formula::Expr
 // fn sheet.calc.worth (sheet/calc.slg:263)
 slg_program::sheet::value_::Value worth(const slg_program::sheet::formula::Expr& e,
                                         const slg_program::sheet::calc::Sight& sight) {
+  rt::claim(valid(e), "argument `e`");
   const auto found = slg_program::sheet::calc::answer(e, sight);
   return found == slg_program::sheet::value_::Value{slg_program::sheet::value_::Value::Empty{}}
              ? rt::checked(slg_program::sheet::value_::Value{

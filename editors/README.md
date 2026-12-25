@@ -159,12 +159,13 @@ Zed builds the extension itself; it needs [Rust from rustup](https://zed.dev/doc
 What the tests hold both grammars to, over every `.slg` file and every `slg` fence of this repository:
 
 - each token of the language gets a colour of its kind, and white space is all that gets none;
-- the tree-sitter parser finds no error where the reference grammar finds none, and one in each program kept to show a parse error;
+- the tree-sitter parser finds no error where the reference grammar finds none, and one in each program kept to show a parse error, but for the four [under Limits](#limits);
 - each word has, in the TextMate grammar, the role the tree-sitter parser gives it: kind, declared name, parameter, field, keyword, plain name;
 - in 19 common VS Code themes, no role has the colour of plain text.
 
 ## Limits
 
+- **Neither grammar reads what a literal stands for.** An escape or a prefix that the language does not have (`E-PARSE-LEX/bytes-escape`, `E-PARSE-LEX/theirs`), and a text inside the braces of a text (`E-PARSE/text-inside-a-text`, `E-PARSE/text-inside-an-argument`), are coloured as texts, without an error: the server says what is wrong.
 - **After a dot it can know too little.** Where the program does not load even with the line completed, because of a mistake in another place, it offers every field of the program and every member of the built-in types.
 - **A line above a check speaks of the checks that stand on the declaration below it**, not of all that reach it: hover counts those.
 - **A trace that has begun runs to its end**, also when the text changes under it: beside the server, and nobody hears of it. No other is begun, and no other edit is tried that may mend a check. The search for what no check reaches, and for the calls at the edges of a declaration, does not end early.

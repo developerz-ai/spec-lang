@@ -53,6 +53,16 @@ module Checks
       SUITE.gives { Spec::Some.new(Sheet::Number::Number.new(top: 1_000_000_000_000_000_000)) }
     )
     SUITE.case(
+      "sheet.number.ratio case[5]",
+      -> { Sheet::Number.ratio(1, 1_000_000_000_000_000_000) },
+      SUITE.gives { Spec::Some.new(Sheet::Number::Number.new(top: 1, under: 1_000_000_000_000_000_000)) }
+    )
+    SUITE.case(
+      "sheet.number.ratio case[6]",
+      -> { Sheet::Number.ratio(1, 1_000_000_000_000_000_001) },
+      SUITE.gives { Spec::NONE }
+    )
+    SUITE.case(
       "sheet.number.raise case[0]",
       -> { Sheet::Number.raise_(Sheet::Number::Number.new(top: 2), 10) },
       SUITE.gives { Spec::Some.new(Sheet::Number::Number.new(top: 1024)) }
@@ -79,6 +89,16 @@ module Checks
     )
     SUITE.case(
       "sheet.number.raise case[5]",
+      -> { Sheet::Number.raise_(Sheet::Number::Number.new(top: 10), 40) },
+      SUITE.gives { Spec::NONE }
+    )
+    SUITE.case(
+      "sheet.number.raise case[6]",
+      -> { Sheet::Number.raise_(Sheet::Number::Number.new(top: 0), 0) },
+      SUITE.gives { Spec::Some.new(Sheet::Number::Number.new(top: 1)) }
+    )
+    SUITE.case(
+      "sheet.number.raise case[7]",
       -> { Sheet::Number.raise_(Sheet::Number::Number.new(top: 5), 0) },
       SUITE.gives { Spec::Some.new(Sheet::Number::Number.new(top: 1)) }
     )
@@ -195,6 +215,16 @@ module Checks
     )
     SUITE.case(
       "sheet.number.unsigned case[10]",
+      -> { Sheet::Number.unsigned("1:") },
+      SUITE.gives { Spec::NONE }
+    )
+    SUITE.case(
+      "sheet.number.unsigned case[11]",
+      -> { Sheet::Number.unsigned("0.0000000000000000001") },
+      SUITE.gives { Spec::NONE }
+    )
+    SUITE.case(
+      "sheet.number.unsigned case[12]",
       -> { Sheet::Number.unsigned("1234567890123456789") },
       SUITE.gives { Spec::NONE }
     )
@@ -220,5 +250,10 @@ module Checks
       SUITE.gives { Spec::NONE }
     )
     SUITE.case("sheet.number.read case[5]", -> { Sheet::Number.read("%") }, SUITE.gives { Spec::NONE })
+    SUITE.case(
+      "sheet.number.read case[6]",
+      -> { Sheet::Number.read("0.00000000000000001%") },
+      SUITE.gives { Spec::NONE }
+    )
   end
 end

@@ -478,7 +478,7 @@ pub fn test_1(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
 }
 
 /// Every value the constants of `drone.laws.reaches_a_new_height` hold.
-pub fn test_3(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+pub fn test_4(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::drone::air::SECOND;
     see_int(&c0, seen);
     let c1 = crate::drone::air::SHARE;
@@ -525,7 +525,7 @@ pub fn test_3(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
 }
 
 /// Every value the constants of `drone.laws.holds_its_place` hold.
-pub fn test_4(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+pub fn test_5(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::drone::air::SECOND;
     see_int(&c0, seen);
     let c1 = crate::drone::air::SHARE;

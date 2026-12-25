@@ -562,6 +562,7 @@ void see_14([[maybe_unused]] const rt::Quantity<rt::Float, "m*kg/s^2">& value, [
 void steps_drone_air_as_published(program::Machine& ctx);
 void steps_drone_body_falls_against_the_air(program::Machine& ctx, rt::Time t, rt::Quantity<rt::Float, "m/s"> vz);
 void steps_drone_flight_as_another_program_flies_it(program::Machine& ctx);
+void steps_drone_laws_it_learns_while_a_motor_has_room(program::Machine& ctx);
 void steps_drone_laws_reaches_a_new_height(program::Machine& ctx, rt::Quantity<rt::Float, "m"> by);
 void steps_drone_laws_holds_its_place(program::Machine& ctx, rt::Quantity<rt::Float, "m/s"> along,
                                       rt::Quantity<rt::Float, "m/s"> up);
@@ -569,9 +570,10 @@ void steps_drone_log_what_a_flight_says(program::Machine& ctx);
 void steps_drone_log_how_long_it_flies(program::Machine& ctx);
 void steps_drone_log_counts_points_in_their_order(program::Machine& ctx);
 void steps_drone_plan_the_most_points(program::Machine& ctx);
+void steps_drone_world_one_reading_is_lost(program::Machine& ctx);
 
 // the check that its authors give: from 1, the 10,000th number is 1043618065
-// test drone.air.as_published (drone/air.slg:49)
+// test drone.air.as_published (drone/air.slg:50)
 void steps_drone_air_as_published([[maybe_unused]] program::Machine& ctx) {
   rt::Int s = 1_i;
   rt::claim(slg_program::drone::air::valid_seed(s), "`s`");
@@ -633,8 +635,31 @@ void steps_drone_flight_as_another_program_flies_it([[maybe_unused]] program::Ma
   }
 }
 
+// a motor that gives little is at no limit yet, so what the wind teaches there counts
+// test drone.laws.it_learns_while_a_motor_has_room (drone/laws.slg:89)
+void steps_drone_laws_it_learns_while_a_motor_has_room([[maybe_unused]] program::Machine& ctx) {
+  const auto above = rt::checked(slg_program::drone::laws::Seen{.x = rt::quantity<"m">(rt::Float{0.0}),
+                                                                .z = rt::quantity<"m">(rt::Float{14.0}),
+                                                                .lean = rt::quantity<"rad">(rt::Float{0.0}),
+                                                                .vx = rt::quantity<"m/s">(rt::Float{0.0}),
+                                                                .vz = rt::quantity<"m/s">(rt::Float{0.0}),
+                                                                .turn = rt::quantity<"rad/s">(rt::Float{0.0})});
+  const auto subject = slg_program::drone::laws::asked(
+      above, rt::checked(slg_program::drone::laws::Learned{.front = rt::quantity<"m*kg/s^2">(rt::Float{1.0}),
+                                                           .rear = rt::quantity<"m*kg/s^2">(rt::Float{1.0}),
+                                                           .along = rt::quantity<"m/s^2">(rt::Float{0.0}),
+                                                           .up = rt::quantity<"m/s^2">(rt::Float{0.0})}));
+  {
+    const auto ask = std::get<0>(subject);
+    const auto next = std::get<1>(subject);
+    rt::check(ask == rt::checked(slg_program::drone::body::Motors{.front = rt::quantity<"m*kg/s^2">(rt::Float{0.25}),
+                                                                  .rear = rt::quantity<"m*kg/s^2">(rt::Float{0.25})}));
+    rt::check(next.up < rt::quantity<"m/s^2">(rt::Float{0.0}));
+  }
+}
+
 // from rest to a height 2 m off: within 10 cm of it after a second and a half, and never past it by more than a twentieth
-// test drone.laws.reaches_a_new_height (drone/laws.slg:97)
+// test drone.laws.reaches_a_new_height (drone/laws.slg:108)
 void steps_drone_laws_reaches_a_new_height([[maybe_unused]] program::Machine& ctx, rt::Quantity<rt::Float, "m"> by) {
   rt::test::argument("by", by);
   const auto run = slg_program::drone::flight::flight(
@@ -657,7 +682,7 @@ void steps_drone_laws_reaches_a_new_height([[maybe_unused]] program::Machine& ct
 }
 
 // a steady wind is learned: after eight seconds in the strongest it stands within 15 cm of its place again
-// test drone.laws.holds_its_place (drone/laws.slg:105)
+// test drone.laws.holds_its_place (drone/laws.slg:116)
 void steps_drone_laws_holds_its_place([[maybe_unused]] program::Machine& ctx, rt::Quantity<rt::Float, "m/s"> along,
                                       rt::Quantity<rt::Float, "m/s"> up) {
   rt::test::argument("along", along);
@@ -702,10 +727,15 @@ void steps_drone_log_how_long_it_flies([[maybe_unused]] program::Machine& ctx) {
       slg_program::drone::pilot::Point{.x = -rt::quantity<"m">(rt::Float{3.5}),
                                        .z = rt::quantity<"m">(rt::Float{11.0})}};
   rt::check(slg_program::drone::log::enough(far) == 13_s);
+  rt::check(slg_program::drone::log::enough(rt::List<slg_program::drone::pilot::Point>{
+                slg_program::drone::pilot::Point{.x = rt::quantity<"m">(rt::Float{0.0}),
+                                                 .z = rt::quantity<"m">(rt::Float{10.0})},
+                slg_program::drone::pilot::Point{.x = rt::quantity<"m">(rt::Float{3.5}),
+                                                 .z = rt::quantity<"m">(rt::Float{30.0})}}) == 15_s);
 }
 
 // a point counts when those before it have been reached, and only near it
-// test drone.log.counts_points_in_their_order (drone/log.slg:83)
+// test drone.log.counts_points_in_their_order (drone/log.slg:84)
 void steps_drone_log_counts_points_in_their_order([[maybe_unused]] program::Machine& ctx) {
   const auto at =
       std::function<slg_program::control::SampleWorld(rt::Quantity<rt::Float, "m">, rt::Quantity<rt::Float, "m">)>{
@@ -734,10 +764,17 @@ void steps_drone_log_counts_points_in_their_order([[maybe_unused]] program::Mach
                 points) == 2_i);
   rt::check(slg_program::drone::log::passed(
                 rt::List<slg_program::control::SampleWorld>{
-                    at(rt::quantity<"m">(rt::Float{3.0}), rt::quantity<"m">(rt::Float{10.0})),
+                    at(rt::quantity<"m">(rt::Float{3.5}), rt::quantity<"m">(rt::Float{10.0})),
                     at(rt::quantity<"m">(rt::Float{5.0}), rt::quantity<"m">(rt::Float{10.0})),
                     at(rt::quantity<"m">(rt::Float{5.0}), rt::quantity<"m">(rt::Float{12.0})),
                     at(rt::quantity<"m">(rt::Float{5.0}), rt::quantity<"m">(rt::Float{12.0}))},
+                points) == 3_i);
+  rt::check(slg_program::drone::log::passed(
+                rt::List<slg_program::control::SampleWorld>{
+                    at(rt::quantity<"m">(rt::Float{3.0}), rt::quantity<"m">(rt::Float{10.0})),
+                    at(rt::quantity<"m">(rt::Float{5.0}), rt::quantity<"m">(rt::Float{10.0})),
+                    at(rt::quantity<"m">(rt::Float{5.0}), rt::quantity<"m">(rt::Float{12.0})),
+                    at(rt::quantity<"m">(rt::Float{0.0}), rt::quantity<"m">(rt::Float{2.0}))},
                 points) == 3_i);
 }
 
@@ -749,6 +786,20 @@ void steps_drone_plan_the_most_points([[maybe_unused]] program::Machine& ctx) {
   rt::check(rt::size(slg_program::drone::plan::read(points)) == slg_program::drone::plan::MOST_POINTS);
   rt::test::step(rt::test::refuses([&] { slg_program::drone::plan::read(rt::concat({points, " 0,10"})); },
                                    [&] { return rt::Failure{"NoPlan"}; }));
+}
+
+// the reading that is lost is the one named, and no other: a law about a lost reading says nothing when none is
+// test drone.world.one_reading_is_lost (drone/world.slg:35)
+void steps_drone_world_one_reading_is_lost([[maybe_unused]] program::Machine& ctx) {
+  slg_program::drone::world::World w = rt::checked(slg_program::drone::world::World{
+      .body = rt::checked(slg_program::drone::body::Body{.z = rt::quantity<"m">(rt::Float{10.0})}),
+      .lost = rt::some(2_i)});
+  rt::List<bool> there = rt::List<bool>{};
+  for ([[maybe_unused]] const auto& _ : rt::list(rt::Range{0_i, 4_i, true})) {
+    rt::push(there, slg_program::drone::world::seen(w) != rt::Option<slg_program::drone::pilot::Reading>{});
+    w = slg_program::drone::world::asked(w, slg_program::drone::body::HOVER);
+  }
+  rt::check(there == rt::List<bool>{true, true, false, true, true});
 }
 
 void run(const rt::test::Config& config) {
@@ -1441,7 +1492,7 @@ void run(const rt::test::Config& config) {
                                         rt::Float{240.0},
                                         rt::Float{272.0}}}}});
   // a second of the strongest gust, and two seconds later it is back: 10 cm in height, half a metre along
-  // law drone.laws.back_after_a_gust (drone/laws.slg:89)
+  // law drone.laws.back_after_a_gust (drone/laws.slg:100)
   suite.laws.push_back(
       {.name = "drone.laws.back_after_a_gust",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
@@ -1560,7 +1611,7 @@ void run(const rt::test::Config& config) {
                                 rt::Float{2147483646.0},
                                 rt::Float{2147483647.0}}}}});
   // without a reading the motors go on as asked, and the pilot is the same as before: the next period knows nothing of it
-  // law drone.laws.a_lost_reading_is_over_with_its_period (drone/laws.slg:118)
+  // law drone.laws.a_lost_reading_is_over_with_its_period (drone/laws.slg:129)
   suite.laws.push_back(
       {.name = "drone.laws.a_lost_reading_is_over_with_its_period",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
@@ -1656,7 +1707,7 @@ void run(const rt::test::Config& config) {
                                         rt::Float{240.0},
                                         rt::Float{272.0}}}}});
   // one lost reading, but for the very first, moves the path by less than 5 cm in a second of any wind
-  // law drone.laws.a_lost_reading_is_no_matter (drone/laws.slg:124)
+  // law drone.laws.a_lost_reading_is_no_matter (drone/laws.slg:135)
   suite.laws.push_back(
       {.name = "drone.laws.a_lost_reading_is_no_matter",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
@@ -1784,6 +1835,16 @@ void run(const rt::test::Config& config) {
                        rt::Float{2147483646.0},
                        rt::Float{2147483647.0}}}}});
 
+  suite.case_fn("drone.air.swing case[0]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = 1_i;
+    return rt::test::gives([&] { return slg_program::drone::air::swing(arg_0); },
+                           [&] { return -rt::Float{0.9999999990686774}; });
+  });
+  suite.case_fn("drone.air.swing case[1]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = 2147483646_i;
+    return rt::test::gives([&] { return slg_program::drone::air::swing(arg_0); },
+                           [&] { return rt::Float{0.9999999990686774}; });
+  });
   suite.test("drone.air.as_published", 0, {}, steps_drone_air_as_published);
   suite.value_law(0);
   suite.value_law(1);
@@ -1813,6 +1874,7 @@ void run(const rt::test::Config& config) {
   suite.value_law(3);
   suite.value_law(4);
   suite.value_law(5);
+  suite.test("drone.laws.it_learns_while_a_motor_has_room", 3, {}, steps_drone_laws_it_learns_while_a_motor_has_room);
   suite.value_law(6);
   suite.case_test("drone.laws.reaches_a_new_height case[0]", {}, []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = rt::quantity<"m">(rt::Float{2.0});
@@ -1847,9 +1909,66 @@ void run(const rt::test::Config& config) {
   });
   suite.value_law(7);
   suite.value_law(8);
-  suite.test("drone.log.what_a_flight_says", 5, {}, steps_drone_log_what_a_flight_says);
-  suite.test("drone.log.how_long_it_flies", 6, {}, steps_drone_log_how_long_it_flies);
-  suite.test("drone.log.counts_points_in_their_order", 7, {}, steps_drone_log_counts_points_in_their_order);
+  suite.test("drone.log.what_a_flight_says", 6, {}, steps_drone_log_what_a_flight_says);
+  suite.test("drone.log.how_long_it_flies", 7, {}, steps_drone_log_how_long_it_flies);
+  suite.test("drone.log.counts_points_in_their_order", 8, {}, steps_drone_log_counts_points_in_their_order);
+  suite.case_fn("drone.pilot.aim case[0]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = rt::List<slg_program::drone::pilot::Point>{slg_program::drone::pilot::Point{
+        .x = rt::quantity<"m">(rt::Float{5.0}), .z = rt::quantity<"m">(rt::Float{10.0})}};
+    const auto arg_1 = 0_i;
+    return rt::test::gives([&] { return slg_program::drone::pilot::aim(arg_0, arg_1); }, [&] {
+      return slg_program::drone::pilot::Point{.x = rt::quantity<"m">(rt::Float{5.0}),
+                                              .z = rt::quantity<"m">(rt::Float{10.0})};
+    });
+  });
+  suite.case_fn("drone.pilot.aim case[1]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = rt::List<slg_program::drone::pilot::Point>{slg_program::drone::pilot::Point{
+        .x = rt::quantity<"m">(rt::Float{5.0}), .z = rt::quantity<"m">(rt::Float{1.9})}};
+    const auto arg_1 = 0_i;
+    return rt::test::gives([&] { return slg_program::drone::pilot::aim(arg_0, arg_1); }, [&] {
+      return slg_program::drone::pilot::Point{.x = rt::quantity<"m">(rt::Float{5.0}),
+                                              .z = rt::quantity<"m">(rt::Float{2.0})};
+    });
+  });
+  suite.case_fn("drone.pilot.aim case[2]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = rt::List<slg_program::drone::pilot::Point>{slg_program::drone::pilot::Point{
+        .x = rt::quantity<"m">(rt::Float{5.0}), .z = rt::quantity<"m">(rt::Float{119.0})}};
+    const auto arg_1 = 0_i;
+    return rt::test::gives([&] { return slg_program::drone::pilot::aim(arg_0, arg_1); }, [&] {
+      return slg_program::drone::pilot::Point{.x = rt::quantity<"m">(rt::Float{5.0}),
+                                              .z = rt::quantity<"m">(rt::Float{118.0})};
+    });
+  });
+  suite.case_fn("drone.pilot.aim case[3]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = rt::List<slg_program::drone::pilot::Point>{};
+    const auto arg_1 = 0_i;
+    return rt::test::gives([&] { return slg_program::drone::pilot::aim(arg_0, arg_1); }, [&] {
+      return slg_program::drone::pilot::Point{.x = rt::quantity<"m">(rt::Float{0.0}),
+                                              .z = rt::quantity<"m">(rt::Float{2.0})};
+    });
+  });
+  suite.case_fn("drone.pilot.is_near case[0]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = slg_program::drone::pilot::Reading{.x = rt::quantity<"m">(rt::Float{3.5}),
+                                                          .z = rt::quantity<"m">(rt::Float{10.0}),
+                                                          .lean = rt::quantity<"rad">(rt::Float{0.0}),
+                                                          .vx = rt::quantity<"m/s">(rt::Float{0.0}),
+                                                          .vz = rt::quantity<"m/s">(rt::Float{0.0}),
+                                                          .turn = rt::quantity<"rad/s">(rt::Float{0.0})};
+    const auto arg_1 = slg_program::drone::pilot::Point{.x = rt::quantity<"m">(rt::Float{3.0}),
+                                                        .z = rt::quantity<"m">(rt::Float{10.0})};
+    return rt::test::gives([&] { return slg_program::drone::pilot::is_near(arg_0, arg_1); }, [&] { return true; });
+  });
+  suite.case_fn("drone.pilot.is_near case[1]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = slg_program::drone::pilot::Reading{.x = rt::quantity<"m">(rt::Float{3.0}),
+                                                          .z = rt::quantity<"m">(rt::Float{9.4}),
+                                                          .lean = rt::quantity<"rad">(rt::Float{0.0}),
+                                                          .vx = rt::quantity<"m/s">(rt::Float{0.0}),
+                                                          .vz = rt::quantity<"m/s">(rt::Float{0.0}),
+                                                          .turn = rt::quantity<"rad/s">(rt::Float{0.0})};
+    const auto arg_1 = slg_program::drone::pilot::Point{.x = rt::quantity<"m">(rt::Float{3.0}),
+                                                        .z = rt::quantity<"m">(rt::Float{10.0})};
+    return rt::test::gives([&] { return slg_program::drone::pilot::is_near(arg_0, arg_1); }, [&] { return false; });
+  });
   suite.case_fn("drone.plan.read case[0]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "0,10 20,10"s;
     return rt::test::gives([&] { return slg_program::drone::plan::read(arg_0); }, [&] {
@@ -1910,7 +2029,8 @@ void run(const rt::test::Config& config) {
     const auto arg_0 = "0,10 1000,10"s;
     return rt::test::refuses([&] { slg_program::drone::plan::read(arg_0); }, [&] { return rt::Failure{"NoPlan"}; });
   });
-  suite.test("drone.plan.the_most_points", 8, {}, steps_drone_plan_the_most_points);
+  suite.test("drone.plan.the_most_points", 9, {}, steps_drone_plan_the_most_points);
+  suite.test("drone.world.one_reading_is_lost", 10, {}, steps_drone_world_one_reading_is_lost);
 }
 
 }  // namespace

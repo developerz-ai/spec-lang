@@ -177,8 +177,12 @@ fn every_word_of_every_library_has_its_form_its_use_and_a_program_that_checks() 
         }
     }
     for (title, example, is_refused) in examples {
-        // A part of a long program does not run alone.
-        if title.contains("a part of ") {
+        // A part of a long program does not run alone. It stands word for word in a file of the repository, and that one
+        // is run: with its library's suite, the corpus or the lessons.
+        if let Some(from) = title.strip_prefix("for example, a part of ") {
+            let runs = ["libs/", "src/libs/", "src/corpus/", "docs/learn/"].iter().any(|dir| from.starts_with(dir));
+            let whole = std::fs::read_to_string(files::repo(from)).unwrap_or_default();
+            assert!(runs && whole.contains(&example), "{title}: {example}");
             assert!(parse_all(FileId(0), &example).1.is_empty() && example.lines().count() < 60, "{title}: {example}");
             continue;
         }

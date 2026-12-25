@@ -19,7 +19,7 @@ pub(crate) fn check_access(p: &Program, fns: &[Effects]) -> Vec<Diag> {
         }
         // What an app shows of its own accord, a page, gives what its queries give.
         DeclRef::Fn(f) => unsaid(p, d, p.pulled(d)).or_else(|| nobody(p, d, &p.func(f).access, &p.func(f).params)),
-        DeclRef::State(s) => busy_subject(p, fns, p.state(s)),
+        DeclRef::State(s) => busy_subject(p, fns, p.state(s)).or_else(|| asks_itself(p, s)),
         _ => None,
     };
     p.own().filter_map(|d| Some(own(d)?.with_decl(p.qualified(p.info(d))))).collect()
@@ -75,6 +75,49 @@ fn busy_subject(p: &Program, fns: &[Effects], s: &StateDecl) -> Option<Diag> {
     })
 }
 
+/// A `fn` with an `@access` sees the rows that its caller may read. One that says which rows of `s` those are, and sees
+/// only them itself, waits for its own answer; so does one that comes back to `s` over another state. Said once for each
+/// round, at the first of its states.
+fn asks_itself(p: &Program, s: StateId) -> Option<Diag> {
+    let readers = |s: StateId| {
+        let reads = p.state(s).access.iter().filter(|g| g.ops.read);
+        reads.filter_map(|g| if let Who::Subject(by) = g.who { Some((g, by.f)) } else { None })
+    };
+    readers(s).find_map(|(clause, first)| {
+        let (mut seen, mut todo) = (BTreeSet::new(), vec![first]);
+        while let Some(f) = todo.pop() {
+            for q in called(p, f).into_iter().filter(|q| !p.func(*q).access.is_empty()) {
+                let rows = p.rows_asked(DeclRef::Fn(q));
+                if rows.contains(&s) {
+                    let (state, subject) = (&p.state(s).info.name, &p.func(q).info.name);
+                    let what = format!(
+                        "which rows of `{state}` a caller sees is for `{subject}` to say, and it sees no others"
+                    );
+                    let without = format!("without an `@access` of its own `{subject}` reads every row");
+                    return Some(Diag::error("E-DECL-CYCLE", clause.span, what).with_note(without));
+                }
+                let further = rows.into_iter().filter(|at| *at > s && seen.insert(*at));
+                todo.extend(further.flat_map(readers).map(|(_, f)| f));
+            }
+        }
+        None
+    })
+}
+
+/// `from`, and every `fn` that a call of it comes to.
+fn called(p: &Program, from: FnId) -> BTreeSet<FnId> {
+    let (mut seen, mut todo) = (BTreeSet::from([from]), vec![from]);
+    while let Some(next) = todo.pop() {
+        for r in refs_of(p, DeclRef::Fn(next)) {
+            let Target::Decl(DeclRef::Fn(to)) = r.to else { continue };
+            if r.kind == RefKind::Calls && r.phase != Phase::Cases && seen.insert(to) {
+                todo.push(to);
+            }
+        }
+    }
+    seen
+}
+
 /// What is called from outside, through `door`, and is told by whom says who that may be. It is never open without a
 /// word.
 fn unsaid(p: &Program, d: DeclRef, door: Option<String>) -> Option<Diag> {
@@ -87,30 +130,32 @@ fn unsaid(p: &Program, d: DeclRef, door: Option<String>) -> Option<Diag> {
         return None;
     }
     let (door, info) = (door?, p.info(d));
+    let mut subjects = subjects(p, d, params);
+    subjects.sort();
     let what = format!("{door} lets the outside call this, and no `@access` says who may");
     let at = Span::new(info.span.file, info.span.lo, info.span.lo);
     let d = Diag::error("E-ACCESS-MISSING", info.name_span, what)
         .with_expected("@access(condition)", "no `@access`")
         .with_note("where someone can call in, a call without `@access` is denied; `@access(true)` lets everybody in");
-    let mut subjects = subjects(p, info.module, params);
-    subjects.sort();
     Some(subjects.into_iter().fold(d, |d, s| {
         d.with_alternative(format!("only where `{s}`"), vec![Edit { span: at, text: format!("@access({s})\n") }])
     }))
 }
 
-/// Calls of the subjects this module may name: a `fn` that is asked about `by`, the rest of what it takes being
-/// parameters of what is called.
-fn subjects(p: &Program, module: ModuleId, params: &[Param]) -> Vec<String> {
+/// Calls of the subjects that `d` may name: a `fn` of its module that is asked about `by`, the rest of what it takes being
+/// parameters of `d`. None that asks `d` in its turn: that would never answer.
+fn subjects(p: &Program, d: DeclRef, params: &[Param]) -> Vec<String> {
     let mine = |x: &Param| params.iter().any(|y| y.name == x.name && y.ty == x.ty);
-    let fns = p.own().filter_map(|d| if let DeclRef::Fn(f) = d { Some(p.func(f)) } else { None });
-    let fits = |f: &&FnDecl| {
+    let fits = |f: &FnDecl| {
         let asked = f.params.first().is_some_and(|x| x.name == CALLER) && f.result == Some(Ty::Bool);
-        f.info.module == module && asked && f.params.iter().all(mine)
+        f.info.module == p.info(d).module && asked && f.params.iter().all(mine)
     };
-    let call = |f: &FnDecl| {
+    let comes_back = |f: FnId| called(p, f).into_iter().any(|to| DeclRef::Fn(to) == d);
+    let call = |of: DeclRef| {
+        let DeclRef::Fn(id) = of else { return None };
+        let f = p.func(id);
         let rest = f.params.iter().skip(1).map(|x| format!(", {}: {}", x.name, x.name));
-        format!("{}({CALLER}{})", f.info.name, rest.collect::<String>())
+        (fits(f) && !comes_back(id)).then(|| format!("{}({CALLER}{})", f.info.name, rest.collect::<String>()))
     };
-    fns.filter(fits).map(call).collect()
+    p.own().filter_map(call).collect()
 }

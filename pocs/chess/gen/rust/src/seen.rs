@@ -104,8 +104,41 @@ pub fn law_0(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     Ok(())
 }
 
+/// Every value the constants of `chess.laws.a_walk_ends_with_its_move` hold.
+pub fn law_1(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+    let c0 = crate::chess::board::straight_steps()?.to_owned();
+    see_list_step(&c0, seen);
+    let c1 = crate::chess::board::diagonal_steps()?.to_owned();
+    see_list_step(&c1, seen);
+    let c2 = crate::chess::board::knight_steps()?.to_owned();
+    see_list_step(&c2, seen);
+    let c3 = crate::chess::board::straights()?.to_owned();
+    see_list_list_list_square(&c3, seen);
+    let c4 = crate::chess::board::diagonals()?.to_owned();
+    see_list_list_list_square(&c4, seen);
+    let c5 = crate::chess::board::knights()?.to_owned();
+    see_list_list_square(&c5, seen);
+    let c6 = crate::chess::board::kings()?.to_owned();
+    see_list_list_square(&c6, seen);
+    let c7 = crate::chess::board::white_pawns()?.to_owned();
+    see_list_list_square(&c7, seen);
+    let c8 = crate::chess::board::black_pawns()?.to_owned();
+    see_list_list_square(&c8, seen);
+    let c9 = crate::chess::fen::OPENING_TEXT.to_string();
+    see_text(&c9, seen);
+    let c12 = crate::chess::game::opening()?.to_owned();
+    see_lawful(&c12, seen);
+    let c13 = crate::chess::moves::officers()?.to_owned();
+    see_list_officer(&c13, seen);
+    let c14 = crate::chess::position::castles()?.to_owned();
+    see_list_castle(&c14, seen);
+    let c15 = crate::chess::tests::walk::near()?.to_owned();
+    see_list_lawful(&c15, seen);
+    Ok(())
+}
+
 /// Every value the constants of `chess.laws.a_move_and_its_taking_back_is_nothing` hold.
-pub fn test_0(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+pub fn test_1(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::chess::board::straight_steps()?.to_owned();
     see_list_step(&c0, seen);
     let c1 = crate::chess::board::diagonal_steps()?.to_owned();
@@ -138,35 +171,6 @@ pub fn test_0(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
 }
 
 /// Every value the constants of `chess.laws.no_legal_move_is_left_out` hold.
-pub fn test_1(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
-    let c0 = crate::chess::board::straight_steps()?.to_owned();
-    see_list_step(&c0, seen);
-    let c1 = crate::chess::board::diagonal_steps()?.to_owned();
-    see_list_step(&c1, seen);
-    let c2 = crate::chess::board::knight_steps()?.to_owned();
-    see_list_step(&c2, seen);
-    let c3 = crate::chess::board::straights()?.to_owned();
-    see_list_list_list_square(&c3, seen);
-    let c4 = crate::chess::board::diagonals()?.to_owned();
-    see_list_list_list_square(&c4, seen);
-    let c5 = crate::chess::board::knights()?.to_owned();
-    see_list_list_square(&c5, seen);
-    let c6 = crate::chess::board::kings()?.to_owned();
-    see_list_list_square(&c6, seen);
-    let c7 = crate::chess::board::white_pawns()?.to_owned();
-    see_list_list_square(&c7, seen);
-    let c8 = crate::chess::board::black_pawns()?.to_owned();
-    see_list_list_square(&c8, seen);
-    let c11 = crate::chess::moves::officers()?.to_owned();
-    see_list_officer(&c11, seen);
-    let c12 = crate::chess::position::castles()?.to_owned();
-    see_list_castle(&c12, seen);
-    let c13 = crate::chess::tests::walk::near()?.to_owned();
-    see_list_lawful(&c13, seen);
-    Ok(())
-}
-
-/// Every value the constants of `chess.laws.only_knights_jump` hold.
 pub fn test_2(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::chess::board::straight_steps()?.to_owned();
     see_list_step(&c0, seen);
@@ -195,7 +199,7 @@ pub fn test_2(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     Ok(())
 }
 
-/// Every value the constants of `chess.laws.a_man_takes_what_it_attacks` hold.
+/// Every value the constants of `chess.laws.only_knights_jump` hold.
 pub fn test_3(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::chess::board::straight_steps()?.to_owned();
     see_list_step(&c0, seen);
@@ -224,7 +228,7 @@ pub fn test_3(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     Ok(())
 }
 
-/// Every value the constants of `chess.laws.what_a_move_leaves_behind` hold.
+/// Every value the constants of `chess.laws.a_man_takes_what_it_attacks` hold.
 pub fn test_4(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::chess::board::straight_steps()?.to_owned();
     see_list_step(&c0, seen);
@@ -253,7 +257,7 @@ pub fn test_4(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     Ok(())
 }
 
-/// Every value the constants of `chess.laws.texts_say_one_thing` hold.
+/// Every value the constants of `chess.laws.what_a_move_leaves_behind` hold.
 pub fn test_5(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::chess::board::straight_steps()?.to_owned();
     see_list_step(&c0, seen);
@@ -282,7 +286,7 @@ pub fn test_5(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     Ok(())
 }
 
-/// Every value the constants of `chess.laws.colours_do_not_matter` hold.
+/// Every value the constants of `chess.laws.texts_say_one_thing` hold.
 pub fn test_6(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::chess::board::straight_steps()?.to_owned();
     see_list_step(&c0, seen);
@@ -311,8 +315,37 @@ pub fn test_6(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     Ok(())
 }
 
-/// Every value the constants of `chess.tests.games.games_of_the_books` hold.
+/// Every value the constants of `chess.laws.colours_do_not_matter` hold.
 pub fn test_7(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+    let c0 = crate::chess::board::straight_steps()?.to_owned();
+    see_list_step(&c0, seen);
+    let c1 = crate::chess::board::diagonal_steps()?.to_owned();
+    see_list_step(&c1, seen);
+    let c2 = crate::chess::board::knight_steps()?.to_owned();
+    see_list_step(&c2, seen);
+    let c3 = crate::chess::board::straights()?.to_owned();
+    see_list_list_list_square(&c3, seen);
+    let c4 = crate::chess::board::diagonals()?.to_owned();
+    see_list_list_list_square(&c4, seen);
+    let c5 = crate::chess::board::knights()?.to_owned();
+    see_list_list_square(&c5, seen);
+    let c6 = crate::chess::board::kings()?.to_owned();
+    see_list_list_square(&c6, seen);
+    let c7 = crate::chess::board::white_pawns()?.to_owned();
+    see_list_list_square(&c7, seen);
+    let c8 = crate::chess::board::black_pawns()?.to_owned();
+    see_list_list_square(&c8, seen);
+    let c11 = crate::chess::moves::officers()?.to_owned();
+    see_list_officer(&c11, seen);
+    let c12 = crate::chess::position::castles()?.to_owned();
+    see_list_castle(&c12, seen);
+    let c13 = crate::chess::tests::walk::near()?.to_owned();
+    see_list_lawful(&c13, seen);
+    Ok(())
+}
+
+/// Every value the constants of `chess.tests.games.games_of_the_books` hold.
+pub fn test_8(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::chess::board::straight_steps()?.to_owned();
     see_list_step(&c0, seen);
     let c1 = crate::chess::board::diagonal_steps()?.to_owned();
@@ -343,7 +376,7 @@ pub fn test_7(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
 }
 
 /// Every value the constants of `chess.tests.opponent.best_move` hold.
-pub fn test_14(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+pub fn test_15(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::chess::board::straight_steps()?.to_owned();
     see_list_step(&c0, seen);
     let c1 = crate::chess::board::diagonal_steps()?.to_owned();
@@ -372,7 +405,7 @@ pub fn test_14(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
 }
 
 /// Every value the constants of `chess.tests.perft.ways_to_move` hold.
-pub fn test_18(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+pub fn test_19(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::chess::board::straight_steps()?.to_owned();
     see_list_step(&c0, seen);
     let c1 = crate::chess::board::diagonal_steps()?.to_owned();
@@ -399,7 +432,7 @@ pub fn test_18(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
 }
 
 /// Every value the constants of `chess.tests.reach.an_attacked_square_is_one_a_man_takes_on` hold.
-pub fn test_19(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+pub fn test_20(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::chess::board::straight_steps()?.to_owned();
     see_list_step(&c0, seen);
     let c1 = crate::chess::board::diagonal_steps()?.to_owned();
@@ -422,33 +455,6 @@ pub fn test_19(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
 }
 
 /// Every value the constants of `chess.tests.rules.castling` hold.
-pub fn test_20(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
-    let c0 = crate::chess::board::straight_steps()?.to_owned();
-    see_list_step(&c0, seen);
-    let c1 = crate::chess::board::diagonal_steps()?.to_owned();
-    see_list_step(&c1, seen);
-    let c2 = crate::chess::board::knight_steps()?.to_owned();
-    see_list_step(&c2, seen);
-    let c3 = crate::chess::board::straights()?.to_owned();
-    see_list_list_list_square(&c3, seen);
-    let c4 = crate::chess::board::diagonals()?.to_owned();
-    see_list_list_list_square(&c4, seen);
-    let c5 = crate::chess::board::knights()?.to_owned();
-    see_list_list_square(&c5, seen);
-    let c6 = crate::chess::board::kings()?.to_owned();
-    see_list_list_square(&c6, seen);
-    let c7 = crate::chess::board::white_pawns()?.to_owned();
-    see_list_list_square(&c7, seen);
-    let c8 = crate::chess::board::black_pawns()?.to_owned();
-    see_list_list_square(&c8, seen);
-    let c11 = crate::chess::moves::officers()?.to_owned();
-    see_list_officer(&c11, seen);
-    let c12 = crate::chess::position::castles()?.to_owned();
-    see_list_castle(&c12, seen);
-    Ok(())
-}
-
-/// Every value the constants of `chess.tests.rules.leads_to` hold.
 pub fn test_21(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::chess::board::straight_steps()?.to_owned();
     see_list_step(&c0, seen);
@@ -475,7 +481,7 @@ pub fn test_21(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     Ok(())
 }
 
-/// Every value the constants of `chess.tests.rules.in_passing` hold.
+/// Every value the constants of `chess.tests.rules.leads_to` hold.
 pub fn test_22(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::chess::board::straight_steps()?.to_owned();
     see_list_step(&c0, seen);
@@ -502,7 +508,7 @@ pub fn test_22(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     Ok(())
 }
 
-/// Every value the constants of `chess.tests.rules.pins_and_checks` hold.
+/// Every value the constants of `chess.tests.rules.in_passing` hold.
 pub fn test_23(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::chess::board::straight_steps()?.to_owned();
     see_list_step(&c0, seen);
@@ -529,33 +535,8 @@ pub fn test_23(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     Ok(())
 }
 
-/// Every value the constants of `chess.tests.rules.makes_sense` hold.
+/// Every value the constants of `chess.tests.rules.pins_and_checks` hold.
 pub fn test_24(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
-    let c0 = crate::chess::board::straight_steps()?.to_owned();
-    see_list_step(&c0, seen);
-    let c1 = crate::chess::board::diagonal_steps()?.to_owned();
-    see_list_step(&c1, seen);
-    let c2 = crate::chess::board::knight_steps()?.to_owned();
-    see_list_step(&c2, seen);
-    let c3 = crate::chess::board::straights()?.to_owned();
-    see_list_list_list_square(&c3, seen);
-    let c4 = crate::chess::board::diagonals()?.to_owned();
-    see_list_list_list_square(&c4, seen);
-    let c5 = crate::chess::board::knights()?.to_owned();
-    see_list_list_square(&c5, seen);
-    let c6 = crate::chess::board::kings()?.to_owned();
-    see_list_list_square(&c6, seen);
-    let c7 = crate::chess::board::white_pawns()?.to_owned();
-    see_list_list_square(&c7, seen);
-    let c8 = crate::chess::board::black_pawns()?.to_owned();
-    see_list_list_square(&c8, seen);
-    let c11 = crate::chess::position::castles()?.to_owned();
-    see_list_castle(&c11, seen);
-    Ok(())
-}
-
-/// Every value the constants of `chess.tests.rules.same_position` hold.
-pub fn test_25(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::chess::board::straight_steps()?.to_owned();
     see_list_step(&c0, seen);
     let c1 = crate::chess::board::diagonal_steps()?.to_owned();
@@ -581,7 +562,32 @@ pub fn test_25(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     Ok(())
 }
 
-/// Every value the constants of `chess.tests.rules.said` hold.
+/// Every value the constants of `chess.tests.rules.makes_sense` hold.
+pub fn test_25(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+    let c0 = crate::chess::board::straight_steps()?.to_owned();
+    see_list_step(&c0, seen);
+    let c1 = crate::chess::board::diagonal_steps()?.to_owned();
+    see_list_step(&c1, seen);
+    let c2 = crate::chess::board::knight_steps()?.to_owned();
+    see_list_step(&c2, seen);
+    let c3 = crate::chess::board::straights()?.to_owned();
+    see_list_list_list_square(&c3, seen);
+    let c4 = crate::chess::board::diagonals()?.to_owned();
+    see_list_list_list_square(&c4, seen);
+    let c5 = crate::chess::board::knights()?.to_owned();
+    see_list_list_square(&c5, seen);
+    let c6 = crate::chess::board::kings()?.to_owned();
+    see_list_list_square(&c6, seen);
+    let c7 = crate::chess::board::white_pawns()?.to_owned();
+    see_list_list_square(&c7, seen);
+    let c8 = crate::chess::board::black_pawns()?.to_owned();
+    see_list_list_square(&c8, seen);
+    let c11 = crate::chess::position::castles()?.to_owned();
+    see_list_castle(&c11, seen);
+    Ok(())
+}
+
+/// Every value the constants of `chess.tests.rules.same_position` hold.
 pub fn test_26(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::chess::board::straight_steps()?.to_owned();
     see_list_step(&c0, seen);
@@ -608,7 +614,7 @@ pub fn test_26(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     Ok(())
 }
 
-/// Every value the constants of `chess.tests.rules.promotions` hold.
+/// Every value the constants of `chess.tests.rules.said` hold.
 pub fn test_27(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::chess::board::straight_steps()?.to_owned();
     see_list_step(&c0, seen);
@@ -635,7 +641,7 @@ pub fn test_27(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     Ok(())
 }
 
-/// Every value the constants of `chess.tests.rules.over` hold.
+/// Every value the constants of `chess.tests.rules.promotions` hold.
 pub fn test_28(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::chess::board::straight_steps()?.to_owned();
     see_list_step(&c0, seen);
@@ -659,6 +665,89 @@ pub fn test_28(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     see_list_officer(&c11, seen);
     let c12 = crate::chess::position::castles()?.to_owned();
     see_list_castle(&c12, seen);
+    Ok(())
+}
+
+/// Every value the constants of `chess.tests.rules.over` hold.
+pub fn test_29(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+    let c0 = crate::chess::board::straight_steps()?.to_owned();
+    see_list_step(&c0, seen);
+    let c1 = crate::chess::board::diagonal_steps()?.to_owned();
+    see_list_step(&c1, seen);
+    let c2 = crate::chess::board::knight_steps()?.to_owned();
+    see_list_step(&c2, seen);
+    let c3 = crate::chess::board::straights()?.to_owned();
+    see_list_list_list_square(&c3, seen);
+    let c4 = crate::chess::board::diagonals()?.to_owned();
+    see_list_list_list_square(&c4, seen);
+    let c5 = crate::chess::board::knights()?.to_owned();
+    see_list_list_square(&c5, seen);
+    let c6 = crate::chess::board::kings()?.to_owned();
+    see_list_list_square(&c6, seen);
+    let c7 = crate::chess::board::white_pawns()?.to_owned();
+    see_list_list_square(&c7, seen);
+    let c8 = crate::chess::board::black_pawns()?.to_owned();
+    see_list_list_square(&c8, seen);
+    let c11 = crate::chess::moves::officers()?.to_owned();
+    see_list_officer(&c11, seen);
+    let c12 = crate::chess::position::castles()?.to_owned();
+    see_list_castle(&c12, seen);
+    Ok(())
+}
+
+/// Every value the constants of `chess.tests.table.how_a_position_stands` hold.
+pub fn test_31(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+    let c0 = crate::chess::board::straight_steps()?.to_owned();
+    see_list_step(&c0, seen);
+    let c1 = crate::chess::board::diagonal_steps()?.to_owned();
+    see_list_step(&c1, seen);
+    let c2 = crate::chess::board::knight_steps()?.to_owned();
+    see_list_step(&c2, seen);
+    let c3 = crate::chess::board::straights()?.to_owned();
+    see_list_list_list_square(&c3, seen);
+    let c4 = crate::chess::board::diagonals()?.to_owned();
+    see_list_list_list_square(&c4, seen);
+    let c5 = crate::chess::board::knights()?.to_owned();
+    see_list_list_square(&c5, seen);
+    let c6 = crate::chess::board::kings()?.to_owned();
+    see_list_list_square(&c6, seen);
+    let c7 = crate::chess::board::white_pawns()?.to_owned();
+    see_list_list_square(&c7, seen);
+    let c8 = crate::chess::board::black_pawns()?.to_owned();
+    see_list_list_square(&c8, seen);
+    let c11 = crate::chess::moves::officers()?.to_owned();
+    see_list_officer(&c11, seen);
+    let c12 = crate::chess::position::castles()?.to_owned();
+    see_list_castle(&c12, seen);
+    Ok(())
+}
+
+/// Every value the constants of `chess.tests.table.how_a_game_ended` hold.
+pub fn test_32(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+    let c0 = crate::chess::board::straight_steps()?.to_owned();
+    see_list_step(&c0, seen);
+    let c1 = crate::chess::board::diagonal_steps()?.to_owned();
+    see_list_step(&c1, seen);
+    let c2 = crate::chess::board::knight_steps()?.to_owned();
+    see_list_step(&c2, seen);
+    let c3 = crate::chess::board::straights()?.to_owned();
+    see_list_list_list_square(&c3, seen);
+    let c4 = crate::chess::board::diagonals()?.to_owned();
+    see_list_list_list_square(&c4, seen);
+    let c5 = crate::chess::board::knights()?.to_owned();
+    see_list_list_square(&c5, seen);
+    let c6 = crate::chess::board::kings()?.to_owned();
+    see_list_list_square(&c6, seen);
+    let c7 = crate::chess::board::white_pawns()?.to_owned();
+    see_list_list_square(&c7, seen);
+    let c8 = crate::chess::board::black_pawns()?.to_owned();
+    see_list_list_square(&c8, seen);
+    let c9 = crate::chess::fen::OPENING_TEXT.to_string();
+    see_text(&c9, seen);
+    let c12 = crate::chess::game::opening()?.to_owned();
+    see_lawful(&c12, seen);
+    let c13 = crate::chess::position::castles()?.to_owned();
+    see_list_castle(&c13, seen);
     Ok(())
 }
 

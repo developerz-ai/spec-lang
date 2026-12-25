@@ -7,7 +7,7 @@
 
 namespace slg_program::chess::tests::opponent {
 
-// few moves and something to take, so that looking at everything ends
+// few moves and something to take, so that looking at everything ends; and two where the game ends: a mate that is near is better than one that is not, and a stalemate is worth nothing
 // const chess.tests.opponent.thin (chess/tests/opponent.slg:45)
 const rt::List<slg_program::chess::position::Lawful>& thin();
 

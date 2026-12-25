@@ -6,7 +6,17 @@ module Checks
   module ChessLawsChecks
     SUITE = Spec::Testing.suite
 
-    # test a_move_and_its_taking_back_is_nothing (chess/laws.slg:30)
+    # test a_walk_begins_where_it_says (chess/laws.slg:34)
+    def self.a_walk_begins_where_it_says
+      Chess::Tests::Walk.begin_(3)
+      Spec.assert(Chess::Game.current == Spec::Lists.at(Chess::Tests::Walk.near, 3))
+      Chess::Tests::Walk.step(0)
+      Spec.assert(Chess::Game.past.map { |it| it.before } == [Spec::Lists.at(Chess::Tests::Walk.near, 3)])
+      nil
+    end
+    SUITE.test("chess.laws.a_walk_begins_where_it_says", method(:a_walk_begins_where_it_says))
+
+    # test a_move_and_its_taking_back_is_nothing (chess/laws.slg:41)
     def self.a_move_and_its_taking_back_is_nothing(n, pick)
       p = Spec::Lists.at(Chess::Tests::Walk.near, n)
       Chess::Game.set_up(p)
@@ -27,7 +37,7 @@ module Checks
       ]
     )
 
-    # test no_legal_move_is_left_out (chess/laws.slg:41)
+    # test no_legal_move_is_left_out (chess/laws.slg:52)
     # @why a list that is short of a move breaks no other law: this one holds the quick way to the legal moves against the rule itself, and asks the rule about moves that are none: any two squares, and what the other side could do
     def self.no_legal_move_is_left_out(n, pick, any)
       p = Chess::Tests::Walk.wander(n, pick)
@@ -49,7 +59,7 @@ module Checks
       ]
     )
 
-    # test only_knights_jump (chess/laws.slg:52)
+    # test only_knights_jump (chess/laws.slg:63)
     # @why a pawn that goes two squares goes over nobody, nor does a king that castles, nor its rook; and through check is where the king alone could not have gone
     def self.only_knights_jump(n, pick)
       p = Chess::Tests::Walk.wander(n, pick)
@@ -76,7 +86,7 @@ module Checks
       ]
     )
 
-    # test a_man_takes_what_it_attacks (chess/laws.slg:70)
+    # test a_man_takes_what_it_attacks (chess/laws.slg:81)
     # @why where men go and what they attack are worked out apart; on a square with an enemy they must agree
     def self.a_man_takes_what_it_attacks(n, pick)
       p = Chess::Tests::Walk.wander(n, pick)
@@ -95,7 +105,7 @@ module Checks
       ]
     )
 
-    # test what_a_move_leaves_behind (chess/laws.slg:84)
+    # test what_a_move_leaves_behind (chess/laws.slg:95)
     # @why what is left is a position again, so no king can be taken: pins, checks from behind, a king that steps back on the line of its check, a pawn taken in passing that uncovers a rook. A move that takes takes one man of the other side, any other move none, and nobody comes to the board. The fifty moves are counted from the last pawn move or capture, and a king or rook that comes home again has still moved
     def self.what_a_move_leaves_behind(n, pick)
       p = Chess::Tests::Walk.wander(n, pick)
@@ -121,7 +131,7 @@ module Checks
       ]
     )
 
-    # test texts_say_one_thing (chess/laws.slg:98)
+    # test texts_say_one_thing (chess/laws.slg:109)
     # @why a position is its text. A move as it is said names one move: file, rank or both are there when they have to be; only moves to one square can be said alike
     def self.texts_say_one_thing(n, pick)
       p = Chess::Tests::Walk.wander(n, pick)
@@ -142,7 +152,7 @@ module Checks
       ]
     )
 
-    # test colours_do_not_matter (chess/laws.slg:109)
+    # test colours_do_not_matter (chess/laws.slg:120)
     # @why a rule that is right for white and wrong for black shows here
     def self.colours_do_not_matter(n, pick)
       p = Chess::Tests::Walk.wander(n, pick)
@@ -185,6 +195,30 @@ module Checks
         ]
       end
     )
+    SUITE.law(
+      "chess.laws.a_walk_ends_with_its_move",
+      SUITE.mentions([-2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 16, 56, 57, 58, 59, 60, 61, 62, 63, 64, 150, 255], [" ", "-", "/", "1", "11111111", "B", "K", "N", "P", "Q", "R", "abcdefgh", "b", "k", "q", "w"]) do
+        [
+          [Spec::Type.list(Chess::Board::Step), Chess::Board.straight_steps],
+          [Spec::Type.list(Chess::Board::Step), Chess::Board.diagonal_steps],
+          [Spec::Type.list(Chess::Board::Step), Chess::Board.knight_steps],
+          [Spec::Type.list(Spec::Type.list(Spec::Type.list(Chess::Board::Square))), Chess::Board.straights],
+          [Spec::Type.list(Spec::Type.list(Spec::Type.list(Chess::Board::Square))), Chess::Board.diagonals],
+          [Spec::Type.list(Spec::Type.list(Chess::Board::Square)), Chess::Board.knights],
+          [Spec::Type.list(Spec::Type.list(Chess::Board::Square)), Chess::Board.kings],
+          [Spec::Type.list(Spec::Type.list(Chess::Board::Square)), Chess::Board.white_pawns],
+          [Spec::Type.list(Spec::Type.list(Chess::Board::Square)), Chess::Board.black_pawns],
+          [Spec::Type::TEXT, Chess::Fen.opening_text],
+          [Spec::Type.list(Chess::Board::Kind), Chess::Fen.kinds],
+          [Spec::Type.list(Chess::Position::Right), Chess::Fen.every_right],
+          [Chess::Position::Lawful, Chess::Game.opening],
+          [Spec::Type.list(Chess::Moves::Officer), Chess::Moves.officers],
+          [Spec::Type.list(Chess::Position::Castle), Chess::Position.castles],
+          [Spec::Type.list(Chess::Position::Lawful), Chess::Tests::Walk.near]
+        ]
+      end
+    )
+    SUITE.scenario("chess.laws.a_walk_begins_where_it_says")
     SUITE.property(
       "chess.laws.a_move_and_its_taking_back_is_nothing",
       SUITE.mentions([-2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 16, 56, 57, 58, 59, 60, 61, 62, 63, 64, 150, 255], [" ", "-", "/", "1", "11111111", "B", "K", "N", "P", "Q", "R", "abcdefgh", "b", "k", "q", "w"]) do

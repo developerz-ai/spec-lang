@@ -13,7 +13,7 @@ const bob: Id[User] = Id(2);
 
 @pre(base >= 0USD)
 @post(0USD <= result <= base)
-@cases((100USD, false, 3d) -> 100USD, (100USD, false, 30d) -> 90USD, (100USD, true, 30d) -> 72USD)
+@cases((100USD, false, 13d) -> 100USD, (0.05USD, false, 14d) -> 0.04USD, (100USD, true, 30d) -> 72USD)
 fn price(base: Money[USD], vip: Bool, early: Time) -> Money[USD] =
   (base * (if vip then 80% else 100%) * (if early >= 14d then 90% else 100%)).round(half_even);
 
@@ -44,6 +44,10 @@ rule release(n: SeatNo) = { seats[n] = Free; }
 law sold_is_final(t: Trace[hold | buy | release], n: SeatNo) =
   t.steps.all(it.before[n].is(Sold(_)) implies it.after[n] == it.before[n]);
 
+@why("a seat is sold to nobody but the one it is held for")
+law only_its_holder_buys_a_seat(t: Trace[hold | buy | release]) =
+  t.steps.all(s => s.event.is(buy(by, n)) and s.reply.is(Ok(_)) implies s.before[n].is(Held(by, _)));
+
 law vip_never_pays_more(b: Money[USD] where self >= 0USD, e: Time) =
   price(b, true, e) <= price(b, false, e);
 
@@ -60,6 +64,15 @@ test unpaid_hold_lapses = {
   buy(ana, 1) -> fail NotHeld;
   hold(bob, 1) -> 20min;
   seats[1] -> Held(bob, 20min);
+}
+
+@given(ana_holds)
+test a_held_seat_is_sold_once = {
+  buy(bob, 1) -> fail NotHeld;
+  buy(ana, 1);
+  seats[1] -> Sold(ana);
+  buy(ana, 1) -> fail NotHeld;
+  hold(bob, 1) -> fail Taken;
 }
 
 @given(ana_holds)

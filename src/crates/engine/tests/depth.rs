@@ -36,6 +36,22 @@ fn a_thread_with_a_small_stack_stops_sooner() {
     assert!(count(9_000).unwrap_err().contains("nested 150 deep"));
 }
 
+/// Whose the rows are is asked before a body, so a round of such questions comes to no body that counts it. The check
+/// refuses this one; the engine ends whatever it is given.
+#[test]
+fn rows_that_ask_without_end_stop_like_a_deep_call() {
+    let src = "type Note(owner: Int);\n\
+        @access(known -> read)\nstate notes: Map[Int, Note] = Map(1 -> Note(1));\n\
+        @access(true)\nfn known(by: Int) -> Bool = notes.size > 0;";
+    let p = program(src);
+    let stopped = || match Interp::new(&p).unwrap().call_fn(FnId(0), &[], vec![Some(Value::Int(1))]) {
+        Err(Halt::Fatal(d)) => (d.code, d.message),
+        other => panic!("{other:?}"),
+    };
+    let (code, message) = with_stack(stopped);
+    assert!(code == "E-RUNTIME" && message.contains(&format!("nested {MAX_DEPTH} deep")), "{code}: {message}");
+}
+
 /// A claim holds of a record for good once it was asked: 3,000 links are 3,000 answers, not 4,500,000, for which no
 /// budget of steps is enough.
 #[test]

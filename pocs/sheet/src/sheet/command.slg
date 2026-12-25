@@ -87,10 +87,20 @@ test edits_come_after_the_file = {
   assert out.text == "1,2\u{d}\n3,\u{d}\n";
 }
 
+@why("a file is saved as it was typed, or its formulas would be gone, with its last line, whether or not a line break ends it; and one that is empty stays so")
+test a_file_comes_out_as_it_was_typed = {
+  run("1,=A1", words: ["typed"]);
+  assert out.text == "1,=A1\u{d}\n";
+  run("", words: []);
+  assert out.text == "1,=A1\u{d}\n";
+}
+
 test every_edit_has_its_words = {
   run(
     "1,2\n=A1+B1\n",
-    words: ["put A1 =B1 * 2", "insert 1", "insert A", "delete B", "undo", "typed"],
+    words: [
+      "put A1 =B1 * 2", "insert 1", "insert A", "delete B", "undo", "redo", "undo", "typed",
+    ],
   );
   assert out.text == ",,\u{d}\n,=C2*2,2\u{d}\n,=B2+C2,\u{d}\n";
 }
@@ -98,11 +108,14 @@ test every_edit_has_its_words = {
 test a_formula_is_answered_where_it_stands = {
   run("1,2\n", words: ["=SUM(1:1)", "=A1+B1", "put A1 5", "=A1+B1", "=C9"]);
   assert out.text == "#ERROR!\n3\n7\n0\n";
+  run("1,2\n", words: ["=A1-B1"]);
+  assert out.text == "#ERROR!\n3\n7\n0\n-1\n";
 }
 
 test what_is_no_edit_is_refused = {
   run("1\n", words: ["sort"]) -> fail NotAnEdit("sort");
   run("1\n", words: ["undo", "undo"]) -> fail NothingToUndo;
+  run("1\n", words: ["undo", "redo", "redo"]) -> fail NothingToRedo;
   run("1\"\n", words: []) -> fail BadCsv(1);
   assert out.text == "" and book.cells.size == 0;
 }

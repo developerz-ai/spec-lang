@@ -5,7 +5,7 @@ import * as body from "../src/drone/body.ts";
 import * as laws from "../src/drone/laws.ts";
 import * as dronePilot from "../src/drone/pilot.ts";
 import type { World, WorldValue } from "../src/machine.ts";
-import { dronePlanReadFn, program } from "../src/program.ts";
+import { droneAirSwingFn, dronePilotAimFn, dronePilotIsNearFn, dronePlanReadFn, program } from "../src/program.ts";
 import * as rt from "../src/runtime/index.ts";
 import * as science from "../src/science.ts";
 import * as airTests from "./drone/air.ts";
@@ -14,6 +14,7 @@ import * as droneFlightTests from "./drone/flight.ts";
 import * as lawsTests from "./drone/laws.ts";
 import * as logTests from "./drone/log.ts";
 import * as planTests from "./drone/plan.ts";
+import * as worldTests from "./drone/world.ts";
 import { pretend } from "./pretend.ts";
 import type * as check from "./support/checks.ts";
 import { floats } from "./support/draw-float.ts";
@@ -43,6 +44,13 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
     result: rt.unit,
     given: [],
     body: (w, _a) => droneFlightTests.asAnotherProgramFliesIt(w),
+  },
+  "drone.laws.it_learns_while_a_motor_has_room": {
+    id: "drone.laws.it_learns_while_a_motor_has_room",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => lawsTests.itLearnsWhileAMotorHasRoom(w),
   },
   "drone.laws.reaches_a_new_height": {
     id: "drone.laws.reaches_a_new_height",
@@ -88,6 +96,13 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
     result: rt.unit,
     given: [],
     body: (w, _a) => planTests.theMostPoints(w),
+  },
+  "drone.world.one_reading_is_lost": {
+    id: "drone.world.one_reading_is_lost",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => worldTests.oneReadingIsLost(w),
   },
 };
 
@@ -495,6 +510,14 @@ export const suite: check.Program<World, WorldValue> = {
 };
 
 export const checks: readonly check.Check<World, WorldValue>[] = [
+  {
+    name: "drone.air.swing case[0]",
+    run: (r) => r.fnCase(droneAirSwingFn, () => [1n], { gives: () => -0.9999999990686774 }),
+  },
+  {
+    name: "drone.air.swing case[1]",
+    run: (r) => r.fnCase(droneAirSwingFn, () => [2147483646n], { gives: () => 0.9999999990686774 }),
+  },
   { name: "drone.air.as_published", run: (r) => r.test("drone.air.as_published") },
   { name: "drone.body.a_parabola", run: (r) => r.law("drone.body.a_parabola") },
   { name: "drone.body.a_steady_twist", run: (r) => r.law("drone.body.a_steady_twist") },
@@ -520,6 +543,10 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   { name: "drone.laws.never_above_the_ceiling", run: (r) => r.law("drone.laws.never_above_the_ceiling") },
   { name: "drone.laws.within_what_the_motors_give", run: (r) => r.law("drone.laws.within_what_the_motors_give") },
   { name: "drone.laws.nothing_builds_up", run: (r) => r.law("drone.laws.nothing_builds_up") },
+  {
+    name: "drone.laws.it_learns_while_a_motor_has_room",
+    run: (r) => r.test("drone.laws.it_learns_while_a_motor_has_room"),
+  },
   { name: "drone.laws.back_after_a_gust", run: (r) => r.law("drone.laws.back_after_a_gust") },
   {
     name: "drone.laws.reaches_a_new_height case[0]",
@@ -549,6 +576,49 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   { name: "drone.log.what_a_flight_says", run: (r) => r.test("drone.log.what_a_flight_says") },
   { name: "drone.log.how_long_it_flies", run: (r) => r.test("drone.log.how_long_it_flies") },
   { name: "drone.log.counts_points_in_their_order", run: (r) => r.test("drone.log.counts_points_in_their_order") },
+  {
+    name: "drone.pilot.aim case[0]",
+    run: (r) =>
+      r.fnCase(dronePilotAimFn, () => [[dronePilot.Point.make([5, 10])], 0n], {
+        gives: () => dronePilot.Point.make([5, 10]),
+      }),
+  },
+  {
+    name: "drone.pilot.aim case[1]",
+    run: (r) =>
+      r.fnCase(dronePilotAimFn, () => [[dronePilot.Point.make([5, 1.9])], 0n], {
+        gives: () => dronePilot.Point.make([5, 2]),
+      }),
+  },
+  {
+    name: "drone.pilot.aim case[2]",
+    run: (r) =>
+      r.fnCase(dronePilotAimFn, () => [[dronePilot.Point.make([5, 119])], 0n], {
+        gives: () => dronePilot.Point.make([5, 118]),
+      }),
+  },
+  {
+    name: "drone.pilot.aim case[3]",
+    run: (r) => r.fnCase(dronePilotAimFn, () => [[], 0n], { gives: () => dronePilot.Point.make([0, 2]) }),
+  },
+  {
+    name: "drone.pilot.is_near case[0]",
+    run: (r) =>
+      r.fnCase(
+        dronePilotIsNearFn,
+        () => [dronePilot.Reading.make([3.5, 10, 0, 0, 0, 0]), dronePilot.Point.make([3, 10])],
+        { gives: () => true },
+      ),
+  },
+  {
+    name: "drone.pilot.is_near case[1]",
+    run: (r) =>
+      r.fnCase(
+        dronePilotIsNearFn,
+        () => [dronePilot.Reading.make([3, 9.4, 0, 0, 0, 0]), dronePilot.Point.make([3, 10])],
+        { gives: () => false },
+      ),
+  },
   {
     name: "drone.plan.read case[0]",
     run: (r) =>
@@ -589,4 +659,5 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
     run: (r) => r.fnCase(dronePlanReadFn, () => ["0,10 1000,10"], { fails: "NoPlan" }),
   },
   { name: "drone.plan.the_most_points", run: (r) => r.test("drone.plan.the_most_points") },
+  { name: "drone.world.one_reading_is_lost", run: (r) => r.test("drone.world.one_reading_is_lost") },
 ];

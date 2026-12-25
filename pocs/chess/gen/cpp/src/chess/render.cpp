@@ -77,6 +77,7 @@ rt::Text row(const slg_program::chess::position::Position& p, rt::Int rank) {
 // white below, capital letters white, as a FEN writes them
 // fn chess.render.lines (chess/render.slg:40)
 rt::List<rt::Text> lines(const slg_program::chess::position::Position& p) {
+  rt::claim(valid(p), "argument `p`");
   return rt::concat(rt::map(rt::List<rt::Int>{7_i, 6_i, 5_i, 4_i, 3_i, 2_i, 1_i, 0_i},
                             [&](rt::Int rank) {
     return rt::concat({rt::str(rank + 1_i), " ", slg_program::chess::render::row(p, rank)});

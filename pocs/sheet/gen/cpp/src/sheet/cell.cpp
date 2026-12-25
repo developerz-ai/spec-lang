@@ -94,7 +94,7 @@ rt::Option<slg_program::sheet::cell::ColNo> col_named(const rt::Text& typed) {
   return result;
 }
 
-// fn sheet.cell.row_named (sheet/cell.slg:47)
+// fn sheet.cell.row_named (sheet/cell.slg:48)
 rt::Option<slg_program::sheet::cell::RowNo> row_named(const rt::Text& typed) {
   const auto result = [&]() -> rt::Option<rt::Int> {
     const auto codes = rt::map(rt::list(rt::to_bytes(typed)), [](rt::Int n) { return rt::to_word<std::uint8_t>(n); });
@@ -115,14 +115,14 @@ rt::Option<slg_program::sheet::cell::RowNo> row_named(const rt::Text& typed) {
   return result;
 }
 
-// fn sheet.cell.name (sheet/cell.slg:64)
+// fn sheet.cell.name (sheet/cell.slg:66)
 rt::Text name(const slg_program::sheet::cell::Cell& at) {
   rt::claim(valid(at), "argument `at`");
   return rt::concat({slg_program::sheet::cell::letters(at.col), rt::str(at.row)});
 }
 
 // the letters end where the digits begin
-// fn sheet.cell.named (sheet/cell.slg:67)
+// fn sheet.cell.named (sheet/cell.slg:69)
 rt::Option<slg_program::sheet::cell::Cell> named(const rt::Text& typed) {
   const auto split = rt::unwrap_or([&] {
     return rt::position(rt::map(rt::list(rt::to_bytes(typed)), [](rt::Int n) { return rt::to_word<std::uint8_t>(n); }),
@@ -141,12 +141,12 @@ rt::Option<slg_program::sheet::cell::Cell> named(const rt::Text& typed) {
   }();
 }
 
-// fn sheet.cell.just (sheet/cell.slg:85)
+// fn sheet.cell.just (sheet/cell.slg:87)
 slg_program::sheet::cell::Block just(const slg_program::sheet::cell::Cell& at) {
   return rt::checked(slg_program::sheet::cell::Block{.top = at.row, .left = at.col, .bottom = at.row, .right = at.col});
 }
 
-// fn sheet.cell.holds (sheet/cell.slg:87)
+// fn sheet.cell.holds (sheet/cell.slg:89)
 bool holds(const slg_program::sheet::cell::Block& b, const slg_program::sheet::cell::Cell& at) {
   rt::claim(valid(at), "argument `at`");
   return [&]() -> bool {
@@ -166,14 +166,14 @@ bool holds(const slg_program::sheet::cell::Block& b, const slg_program::sheet::c
   }();
 }
 
-// fn sheet.cell.size_of (sheet/cell.slg:90)
+// fn sheet.cell.size_of (sheet/cell.slg:92)
 rt::Int size_of(const slg_program::sheet::cell::Block& b) {
   rt::claim(valid(b), "argument `b`");
   return (b.bottom - b.top + 1_i) * (b.right - b.left + 1_i);
 }
 
 // row by row, as a person reads
-// fn sheet.cell.cells_of (sheet/cell.slg:92)
+// fn sheet.cell.cells_of (sheet/cell.slg:95)
 rt::List<slg_program::sheet::cell::Cell> cells_of(const slg_program::sheet::cell::Block& b) {
   return rt::flat_map(rt::list(rt::Range{b.top, b.bottom, true}), [&](rt::Int row) {
     return rt::map(rt::list(rt::Range{b.left, b.right, true}),

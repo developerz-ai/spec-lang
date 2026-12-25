@@ -134,7 +134,7 @@ module Raft
       t.b.bytes.reduce(0) { |n, digit| Spec.int(Spec.int(Spec.int(n * 10) + digit) - 48) }
     end
 
-    # fn server_of (raft/wire.slg:109)
+    # fn server_of (raft/wire.slg:118)
     def self.server_of(t)
       n = number_of(t)
       if n < 1 || n > 5
@@ -143,7 +143,7 @@ module Raft
       n
     end
 
-    # fn value_in (raft/wire.slg:115)
+    # fn value_in (raft/wire.slg:124)
     def self.value_in(t)
       n = number_of(t)
       if n > 9

@@ -168,7 +168,7 @@ pub fn walk_target(pad: &crate::hop::model::Pad) -> R<crate::hop::geom::Vec3> {
 
 /// the hero faces where the pad points, and keeps facing there when it lets go
 ///
-/// Fn `hop.physics.facing`, `hop/physics.slg:77`.
+/// Fn `hop.physics.facing`, `hop/physics.slg:79`.
 pub fn facing(pad: &crate::hop::model::Pad, was: Int) -> R<Int> {
     let dx: Int = axis(pad.left, pad.right)?;
     let dz: Int = axis(pad.forward, pad.back)?;
@@ -183,7 +183,7 @@ pub fn facing(pad: &crate::hop::model::Pad, was: Int) -> R<Int> {
 
 /// move on one axis, then stop flush against the first solid in the way
 ///
-/// Fn `hop.physics.slide_x`, `hop/physics.slg:92`.
+/// Fn `hop.physics.slide_x`, `hop/physics.slg:99`.
 pub fn slide_x(
     at: &crate::hop::geom::Vec3,
     v: Int,
@@ -232,7 +232,7 @@ pub fn slide_x(
     })
 }
 
-/// Fn `hop.physics.slide_z`, `hop/physics.slg:102`.
+/// Fn `hop.physics.slide_z`, `hop/physics.slg:109`.
 pub fn slide_z(
     at: &crate::hop::geom::Vec3,
     v: Int,
@@ -283,7 +283,7 @@ pub fn slide_z(
 
 /// solids stop the body both ways; a mover's top only catches feet that were above it
 ///
-/// Fn `hop.physics.fall`, `hop/physics.slg:111`.
+/// Fn `hop.physics.fall`, `hop/physics.slg:118`.
 pub fn fall(
     at: &crate::hop::geom::Vec3,
     v: Int,
@@ -367,7 +367,7 @@ pub fn fall(
 
 /// a crawler walks to the end of its beat and turns
 ///
-/// Fn `hop.physics.patrol`, `hop/physics.slg:135`.
+/// Fn `hop.physics.patrol`, `hop/physics.slg:142`.
 pub fn patrol(c: &crate::hop::model::Crawler) -> R<crate::hop::model::Crawler> {
     let x: Int = Int::from(c.at.x) + (Int::from(c.dir) * Int::from(c.speed));
     if x >= Int::from(c.hi) {
@@ -411,7 +411,7 @@ pub fn patrol(c: &crate::hop::model::Crawler) -> R<crate::hop::model::Crawler> {
 
 /// from above and falling, on the upper half: a stomp; any other touch hurts
 ///
-/// Fn `hop.physics.stomps`, `hop/physics.slg:149`.
+/// Fn `hop.physics.stomps`, `hop/physics.slg:156`.
 pub fn stomps(feet: Int, vy: Int, c: &crate::hop::model::Crawler) -> R<bool> {
     Ok(vy < 0 && feet >= (Int::from(c.at.y) + STOMP_LINE))
 }

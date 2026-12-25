@@ -17,6 +17,7 @@ import * as reader from "./sheet/reader.ts";
 import * as shift from "./sheet/shift.ts";
 import * as testsCircles from "./sheet/tests/circles.ts";
 import * as corner from "./sheet/tests/corner.ts";
+import * as functions from "./sheet/tests/functions.ts";
 import * as value from "./sheet/value.ts";
 import * as writer from "./sheet/writer.ts";
 
@@ -1953,6 +1954,18 @@ export const sheetLawsALineMovesWhatIsThereLaw: rt.LawInfo<World> = {
   body: (_w, a) => laws.aLineMovesWhatIsThere(a[0] as rt.Trace<WorldValue>),
 };
 
+export const sheetTestsFunctionsASumIsItsPlusSignsLaw: rt.LawInfo<World> = {
+  id: "sheet.tests.functions.a_sum_is_its_plus_signs",
+  params: [{ name: "ns", type: rt.list(number_.Unsigned), hasDefault: false }],
+  trace: undefined,
+  traced: [],
+  start: [],
+  wholeDecides: false,
+  startsUnder: [],
+  bindsStored: false,
+  body: (_w, a) => functions.aSumIsItsPlusSigns(a[0] as readonly number_.Literal[]),
+};
+
 /** The program as data. */
 export const program: rt.Program<World, WorldValue> = {
   world: (handlers) => new World(handlers as unknown as Handlers),
@@ -2135,6 +2148,7 @@ export const program: rt.Program<World, WorldValue> = {
     sheetLawsWorthWhatItShouldBeLaw,
     sheetLawsTheHistoryIsWhatWasLaw,
     sheetLawsALineMovesWhatIsThereLaw,
+    sheetTestsFunctionsASumIsItsPlusSignsLaw,
   ],
   externs: [],
   handlers: ["out"],

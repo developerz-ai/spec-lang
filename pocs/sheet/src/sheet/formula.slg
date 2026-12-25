@@ -90,7 +90,21 @@ pub fn in_name(code: u8) -> Bool =
   97 <= code <= 122 or 65 <= code <= 90 or 48 <= code <= 57 or code == 95 or code == 46;
 
 @why("a name nobody gave a meaning: neither a cell nor a truth value")
-@cases("tax" -> true, "A1" -> false, "TRUE" -> false, "1st" -> false, "" -> false, "é" -> false)
+@cases(
+  "tax" -> true,
+  "x" -> true,
+  "azAZ_.09" -> true,
+  "A1" -> false,
+  "TRUE" -> false,
+  "1st" -> false,
+  "9th" -> false,
+  "" -> false,
+  "é" -> false,
+  "a`" -> false,
+  "a\{" -> false,
+  "a[" -> false,
+  "a:" -> false,
+)
 pub fn is_name(typed: Text) -> Bool =
   1 <= typed.size <= 100
   and typed.bytes.list.all(in_name(it))

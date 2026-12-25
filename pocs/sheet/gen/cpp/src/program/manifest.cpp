@@ -19,6 +19,7 @@
 #include "sheet/tests/circles.hpp"
 #include "sheet/tests/contents.hpp"
 #include "sheet/tests/corner.hpp"
+#include "sheet/tests/functions.hpp"
 #include "sheet/tests/tables.hpp"
 #include "sheet/value_.hpp"
 #include "sheet/writer.hpp"

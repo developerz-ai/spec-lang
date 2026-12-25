@@ -1,0 +1,8 @@
+parse   ok       1 file
+check   error    1 error
+  error[E-EFFECT-KIND]: what is `foreign` cannot have the effect `n.write`: it sees no state
+    --> <dir>/main.slg:5:6-5:10  in main.beep
+    |
+  5 | rule beep() = foreign c "sound#beep"; //~ E-EFFECT-KIND
+    |      ^^^^
+     = expected no `@uses`, found n.write

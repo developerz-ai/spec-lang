@@ -18,6 +18,7 @@
 #include "chess/tests/opponent.hpp"
 #include "chess/tests/reach.hpp"
 #include "chess/tests/rules.hpp"
+#include "chess/tests/table.hpp"
 #include "chess/tests/walk.hpp"
 #include "program/data.hpp"
 #include "program/machine.hpp"

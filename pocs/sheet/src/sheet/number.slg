@@ -77,6 +77,8 @@ fn common(a: Int, b: Int) -> Int = {
   (0, 9) -> Some(Number(0)),
   (1_000_000_000_000_000_001, 1) -> none,
   (2_000_000_000_000_000_000, 2) -> Some(Number(1_000_000_000_000_000_000)),
+  (1, 1_000_000_000_000_000_000) -> Some(Number(1, under: 1_000_000_000_000_000_000)),
+  (1, 1_000_000_000_000_000_001) -> none,
 )
 @fails(DivByZero)
 pub fn ratio(top: Int, under: Below) -> Option[Number] = {
@@ -117,6 +119,8 @@ pub fn less(a: Number, b: Number) -> Bool = a.top * b.under < b.top * a.under;
   (Number(-1), 1_000_000_001) -> Some(Number(-1)),
   (Number(1), 1_000_000_000) -> Some(Number(1)),
   (Number(10), 19) -> none,
+  (Number(10), 40) -> none,
+  (Number(0), 0) -> Some(Number(1)),
   (Number(5), 0) -> Some(Number(1)),
 )
 @fails(DivByZero)
@@ -203,6 +207,8 @@ pub fn text(a: Number) -> Text = {
   "" -> none,
   "1.2.3" -> none,
   "1e3" -> none,
+  "1:" -> none,
+  "0.0000000000000000001" -> none,
   "1234567890123456789" -> none,
 )
 pub fn unsigned(typed: Text) -> Option[Unsigned] = {
@@ -223,6 +229,7 @@ pub fn unsigned(typed: Text) -> Option[Unsigned] = {
   "-" -> none,
   "--3" -> none,
   "%" -> none,
+  "0.00000000000000001%" -> none,
 )
 pub fn read(typed: Text) -> Option[Literal] = {
   let bare = typed.trim();

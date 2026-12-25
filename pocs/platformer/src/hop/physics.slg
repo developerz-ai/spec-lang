@@ -64,7 +64,9 @@ fn axis(neg: Bool, pos: Bool) -> Int = (if pos then 1 else 0) - (if neg then 1 e
 @cases(
   Pad() -> Vec3(0, 0, 0),
   Pad(right: true) -> Vec3(16, 0, 0),
+  Pad(forward: true) -> Vec3(0, 0, -16),
   Pad(left: true, forward: true) -> Vec3(-11, 0, -11),
+  Pad(right: true, back: true) -> Vec3(11, 0, 11),
   Pad(left: true, right: true) -> Vec3(0, 0, 0),
 )
 pub fn walk_target(pad: Pad) -> Vec3 = {
@@ -80,6 +82,11 @@ pub fn walk_target(pad: Pad) -> Vec3 = {
   (Pad(right: true), 90) -> 0,
   (Pad(forward: true), 0) -> 90,
   (Pad(left: true, back: true), 0) -> 225,
+  (Pad(left: true, forward: true), 0) -> 135,
+  (Pad(right: true, forward: true), 0) -> 45,
+  (Pad(right: true, back: true), 0) -> 315,
+  (Pad(left: true), 0) -> 180,
+  (Pad(back: true), 0) -> 270,
 )
 pub fn facing(pad: Pad, was: Int) -> Int = {
   let dx = axis(pad.left, pos: pad.right);
@@ -147,4 +154,9 @@ pub fn patrol(c: Crawler) -> Crawler = {
 }
 
 @why("from above and falling, on the upper half: a stomp; any other touch hurts")
+@cases(
+  (164, -1, Crawler(1, at: Vec3(0, 100, 0), lo: 0, hi: 0, dir: 1, speed: 1)) -> true,
+  (163, -1, Crawler(1, at: Vec3(0, 100, 0), lo: 0, hi: 0, dir: 1, speed: 1)) -> false,
+  (164, 0, Crawler(1, at: Vec3(0, 100, 0), lo: 0, hi: 0, dir: 1, speed: 1)) -> false,
+)
 pub fn stomps(feet: Int, vy: Int, c: Crawler) -> Bool = vy < 0 and feet >= c.at.y + stomp_line;

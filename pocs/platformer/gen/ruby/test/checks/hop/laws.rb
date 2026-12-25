@@ -35,6 +35,34 @@ module Checks
       end
     )
     SUITE.law(
+      "hop.laws.every_start_is_alike",
+      SUITE.mentions([-1048576, -2048, -8, -6, -4, -2, -1, 0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 16, 20, 24, 32, 34, 40, 43, 45, 48, 52, 53, 56, 60, 62, 64, 68, 72, 74, 76, 80, 82, 84, 88, 90, 94, 96, 98, 100, 128, 135, 150, 160, 170, 180, 192, 210, 225, 255, 270, 315, 359, 768, 1024, 2048, 1048576], [" ", " gem ", " jump", " land", " lost", " stomp ", " won", "0 level ", "fall", "hit", "meadow", "ridge"]) do
+        [
+          [Hop::Model::Rgb, Hop::Levels.grass],
+          [Hop::Model::Rgb, Hop::Levels.stone],
+          [Hop::Model::Rgb, Hop::Levels.wood],
+          [Hop::Model::Level, Hop::Levels.meadow],
+          [Hop::Model::Level, Hop::Levels.ridge],
+          [Hop::Geom::Vec3, Hop::Physics.body_half],
+          [Hop::Geom::Vec3, Hop::Physics.crawler_half],
+          [Spec::Type::INT, Hop::Physics.gem_half],
+          [Hop::Geom::Vec3, Hop::Physics.goal_half],
+          [Spec::Type::INT, Hop::Physics.run_speed],
+          [Spec::Type::INT, Hop::Physics.diagonal_speed],
+          [Spec::Type::INT, Hop::Physics.ground_accel],
+          [Spec::Type::INT, Hop::Physics.air_accel],
+          [Spec::Type::INT, Hop::Physics.gravity],
+          [Spec::Type::INT, Hop::Physics.max_fall],
+          [Spec::Type::INT, Hop::Physics.jump_speed],
+          [Spec::Type::INT, Hop::Physics.hop_cut],
+          [Spec::Type::INT, Hop::Physics.coyote_ticks],
+          [Spec::Type::INT, Hop::Physics.stomp_bounce],
+          [Spec::Type::INT, Hop::Physics.stomp_line],
+          [Spec::Type::INT, Hop::Physics.kill_y]
+        ]
+      end
+    )
+    SUITE.law(
       "hop.laws.taken_only_grows",
       SUITE.mentions([-1048576, -2048, -8, -6, -4, -2, -1, 0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 16, 20, 24, 32, 34, 40, 43, 45, 48, 52, 53, 56, 60, 62, 64, 68, 72, 74, 76, 80, 82, 84, 88, 90, 94, 96, 98, 100, 128, 135, 150, 160, 170, 180, 192, 210, 225, 255, 270, 315, 359, 768, 1024, 2048, 1048576], [" ", " gem ", " jump", " land", " lost", " stomp ", " won", "0 level ", "fall", "hit", "meadow", "ridge"]) do
         [

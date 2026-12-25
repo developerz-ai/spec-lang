@@ -4,7 +4,7 @@ use crate::rt::{self, Int, Opt, R};
 use crate::machine::Machine;
 use std::collections::BTreeMap;
 
-/// Fn `chess.laws.men`, `chess/laws.slg:79`.
+/// Fn `chess.laws.men`, `chess/laws.slg:90`.
 pub fn men(
     b: &BTreeMap<Int, crate::chess::board::Piece>,
     side: &crate::chess::board::Side,
@@ -22,7 +22,7 @@ pub fn men(
 
 /// what a quiet move leaves as it was: how many men there are, and where the pawns stand
 ///
-/// Fn `chess.laws.still`, `chess/laws.slg:81`.
+/// Fn `chess.laws.still`, `chess/laws.slg:92`.
 pub fn still(b: &BTreeMap<Int, crate::chess::board::Piece>) -> R<(Int, Vec<Int>)> {
     let result: (Int, Vec<Int>) = (
         rt::int::count(b.len()),
@@ -40,7 +40,25 @@ pub fn still(b: &BTreeMap<Int, crate::chess::board::Piece>) -> R<(Int, Vec<Int>)
     Ok(result)
 }
 
-/// Test `chess.laws.a_move_and_its_taking_back_is_nothing`, `chess/laws.slg:30`.
+/// Test `chess.laws.a_walk_begins_where_it_says`, `chess/laws.slg:34`.
+pub fn a_walk_begins_where_it_says(m: &mut Machine) -> R<()> {
+    crate::chess::tests::walk::begin(m, 3)?;
+    rt::assert(
+        m.world.current == *rt::list::at(crate::chess::tests::walk::near()?, 3)?,
+    )?;
+    crate::chess::tests::walk::step(m, 0)?;
+    rt::assert(
+        rt::list::map(
+            &m.world.past,
+            |it: &crate::chess::game::Ply| -> R<crate::chess::position::Position> {
+                Ok(it.before.clone())
+            },
+        )? == vec![rt::list::at(crate::chess::tests::walk::near()?, 3)?.to_owned()],
+    )?;
+    Ok(())
+}
+
+/// Test `chess.laws.a_move_and_its_taking_back_is_nothing`, `chess/laws.slg:41`.
 pub fn a_move_and_its_taking_back_is_nothing(
     m: &mut Machine,
     n: Int,
@@ -76,7 +94,7 @@ pub fn a_move_and_its_taking_back_is_nothing(
 
 /// a list that is short of a move breaks no other law: this one holds the quick way to the legal moves against the rule itself, and asks the rule about moves that are none: any two squares, and what the other side could do
 ///
-/// Test `chess.laws.no_legal_move_is_left_out`, `chess/laws.slg:41`.
+/// Test `chess.laws.no_legal_move_is_left_out`, `chess/laws.slg:52`.
 pub fn no_legal_move_is_left_out(
     _m: &mut Machine,
     n: Int,
@@ -130,7 +148,7 @@ pub fn no_legal_move_is_left_out(
 
 /// a pawn that goes two squares goes over nobody, nor does a king that castles, nor its rook; and through check is where the king alone could not have gone
 ///
-/// Test `chess.laws.only_knights_jump`, `chess/laws.slg:52`.
+/// Test `chess.laws.only_knights_jump`, `chess/laws.slg:63`.
 pub fn only_knights_jump(_m: &mut Machine, n: Int, pick: Int) -> R<()> {
     rt::claim(
         crate::conform::near(&n)?,
@@ -196,7 +214,7 @@ pub fn only_knights_jump(_m: &mut Machine, n: Int, pick: Int) -> R<()> {
 
 /// where men go and what they attack are worked out apart; on a square with an enemy they must agree
 ///
-/// Test `chess.laws.a_man_takes_what_it_attacks`, `chess/laws.slg:70`.
+/// Test `chess.laws.a_man_takes_what_it_attacks`, `chess/laws.slg:81`.
 pub fn a_man_takes_what_it_attacks(_m: &mut Machine, n: Int, pick: Int) -> R<()> {
     rt::claim(
         crate::conform::near(&n)?,
@@ -229,7 +247,7 @@ pub fn a_man_takes_what_it_attacks(_m: &mut Machine, n: Int, pick: Int) -> R<()>
 
 /// what is left is a position again, so no king can be taken: pins, checks from behind, a king that steps back on the line of its check, a pawn taken in passing that uncovers a rook. A move that takes takes one man of the other side, any other move none, and nobody comes to the board. The fifty moves are counted from the last pawn move or capture, and a king or rook that comes home again has still moved
 ///
-/// Test `chess.laws.what_a_move_leaves_behind`, `chess/laws.slg:84`.
+/// Test `chess.laws.what_a_move_leaves_behind`, `chess/laws.slg:95`.
 pub fn what_a_move_leaves_behind(_m: &mut Machine, n: Int, pick: Int) -> R<()> {
     rt::claim(
         crate::conform::near(&n)?,
@@ -280,7 +298,7 @@ pub fn what_a_move_leaves_behind(_m: &mut Machine, n: Int, pick: Int) -> R<()> {
 
 /// a position is its text. A move as it is said names one move: file, rank or both are there when they have to be; only moves to one square can be said alike
 ///
-/// Test `chess.laws.texts_say_one_thing`, `chess/laws.slg:98`.
+/// Test `chess.laws.texts_say_one_thing`, `chess/laws.slg:109`.
 pub fn texts_say_one_thing(_m: &mut Machine, n: Int, pick: Int) -> R<()> {
     rt::claim(
         crate::conform::near(&n)?,
@@ -323,7 +341,7 @@ pub fn texts_say_one_thing(_m: &mut Machine, n: Int, pick: Int) -> R<()> {
 
 /// a rule that is right for white and wrong for black shows here
 ///
-/// Test `chess.laws.colours_do_not_matter`, `chess/laws.slg:109`.
+/// Test `chess.laws.colours_do_not_matter`, `chess/laws.slg:120`.
 pub fn colours_do_not_matter(_m: &mut Machine, n: Int, pick: Int) -> R<()> {
     rt::claim(
         crate::conform::near(&n)?,
@@ -386,6 +404,21 @@ pub fn an_ended_game_takes_no_move(
                             std::slice::from_ref(&s.before.current),
                         ),
                     )? == crate::chess::ending::Verdict::Open),
+            )
+        },
+    )
+}
+
+/// a walk is one move from one position, or the laws that walk would play whole games, a hundred times over
+///
+/// Law `chess.laws.a_walk_ends_with_its_move`, `chess/laws.slg:30`.
+pub fn a_walk_ends_with_its_move(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
+    rt::list::all(
+        &t.steps,
+        |s: &crate::machine::Step| -> R<bool> {
+            Ok(
+                rt::int::count(s.before.past.len()) <= 0
+                    || (matches!(&s.reply, Err(tmp1) if tmp1.name == "FarEnough")),
             )
         },
     )

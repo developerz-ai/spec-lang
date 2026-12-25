@@ -4,13 +4,25 @@ import type * as control from "../../src/control.ts";
 import * as air from "../../src/drone/air.ts";
 import * as body from "../../src/drone/body.ts";
 import * as droneFlight from "../../src/drone/flight.ts";
+import * as laws from "../../src/drone/laws.ts";
 import * as dronePilot from "../../src/drone/pilot.ts";
 import * as world from "../../src/drone/world.ts";
 import type { World } from "../../src/machine.ts";
 import * as rt from "../../src/runtime/index.ts";
 import * as check from "../support/checks.ts";
 
-/** test reaches_a_new_height (drone/laws.slg:97): from rest to a height 2 m off: within 10 cm of it after a second and a half, and never past it by more than a twentieth */
+/** test it_learns_while_a_motor_has_room (drone/laws.slg:89): a motor that gives little is at no limit yet, so what the wind teaches there counts */
+export function itLearnsWhileAMotorHasRoom(_w: World): null {
+  const above = laws.Seen.make([0, 14, 0, 0, 0, 0]);
+  const subject = laws.asked(above, laws.Learned.make([1, 1, 0, 0]));
+  const ask = subject[0];
+  const next = subject[1];
+  check.assert(rt.equal(ask, body.Motors.make([0.25, 0.25])));
+  check.assert(next.up < 0);
+  return null;
+}
+
+/** test reaches_a_new_height (drone/laws.slg:108): from rest to a height 2 m off: within 10 cm of it after a second and a half, and never past it by more than a twentieth */
 export function reachesANewHeight(_w: World, by: number): null {
   const run = droneFlight.flight(
     world.World2.make([body.Body.make([undefined, 10])]),
@@ -31,7 +43,7 @@ export function reachesANewHeight(_w: World, by: number): null {
   return null;
 }
 
-/** test holds_its_place (drone/laws.slg:105): a steady wind is learned: after eight seconds in the strongest it stands within 15 cm of its place again */
+/** test holds_its_place (drone/laws.slg:116): a steady wind is learned: after eight seconds in the strongest it stands within 15 cm of its place again */
 export function holdsItsPlace(_w: World, along: number, up: number): null {
   const wind = body.Wind.make([along, up]);
   const from = world.World2.make([

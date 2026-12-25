@@ -209,6 +209,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `access-by-a-pattern` | 2 | an `@access` that only a pattern on an `Option` asks, in a program where something waits |
 | `access-rules` | 11 | `@access` before every guard: a clause that is false or fails gives `NotFound` or the error it names, the first that says no; a rule inside a rule is asked too; what a clause binds is its own; a law that only who may changes a row |
 | `access-rows` | 14 | `@access(owner -> all, admin -> read)` on a state: a row that the caller may not write is `Missing`, also for a write that changes nothing, in a rule without a caller that a rule with one calls, and in one that writes the whole state; an answer of a `fn` with an `@access` has the rows that its caller may read and no others; the note on the use of a kind stands on the state that the kind makes |
+| `access-asks-rows` | 10 | an `@access` reads rows whose own `@access` asks the `fn` that is called: the clause is asked of every row, and the body sees those of its caller |
 | `access-rows-contracts` | 2 (1 fail) | `@pre` and `@post` of a `fn` with an `@access`, and of one that it calls, are asked of the rows that its caller may read |
 | `access-rows-steps` | 2 | a task writes rows for whoever called it, also in a step that names no caller; a place in a row is lent by who may write it |
 | `access-flow-edges` | 11 | a `flow`: a move that no `@edge` allows is `IllegalMove`, one to the same variant needs an edge too, a whole record moves where its variant differs, one that appears has not moved; `by:` is asked before the guards; the rule that writes is the one that moves |
@@ -280,8 +281,7 @@ The programs of `docs/pocs/01` to `05`, with what a rule or a law of theirs need
 
 ## Where the engine stops short
 
-- `0 shl 500` stops with `E-RUNTIME` (an Int beyond 128 bits) though the answer is 0; `(0..=18446744073709551616).size` stops with `E-RUNTIME` (a range of more than ten million numbers) though `x in` that range answers. Neither is a wrong answer.
-- `5.clamp(7, 3)`, the bounds the wrong way round, stops on every side with `E-TYPE-MISMATCH`, and the message says that 5 has no `clamp`.
+- `0 shl 500` stops with `E-RUNTIME` (an Int beyond 128 bits) though the answer is 0; `(0..=18446744073709551616).list` stops with `E-RUNTIME` (a range of more than ten million numbers), though `.size` of that range and `x in` it answer. Neither is a wrong answer.
 
 ## Limits
 

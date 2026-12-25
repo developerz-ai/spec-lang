@@ -318,8 +318,9 @@ R-Row      s: Map[K, R] with @access(who -> what, ..). In a call for a caller, i
            called it, a write creates, updates or removes the rows that it names, or, of all of s, those that
            will differ. Each needs a clause with that word whose who holds of the caller and the row as it is,
            a new one as it will be; else fail Missing, before the write is made and its moves are looked at.
-           A fn with @access runs in σ where s has only the rows whose `read` holds of its `by`; one that it
-           calls is asked in σ. Without a caller nobody is asked
+           A fn with @access runs in σ where s has only the rows whose `read` holds of its `by`; its @access,
+           and one that it calls, are asked in σ. Without a caller nobody is asked. A `read` whose who comes to
+           a fn that sees only the rows this `read` lets through has no answer: E-DECL-CYCLE
 step       (event = r(v...), reply, at = now, before = σ, after = σ')
 ```
 

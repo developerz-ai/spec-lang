@@ -78,6 +78,7 @@ test what_a_flight_says = {
 test how_long_it_flies = {
   let far = [Point(0m, z: 10m), Point(-7m, z: 12m), Point(-3.5m, z: 11m)];
   assert enough(far) == 13s;
+  assert enough([Point(0m, z: 10m), Point(3.5m, z: 30m)]) == 15s;
 }
 
 @why("a point counts when those before it have been reached, and only near it")
@@ -86,5 +87,7 @@ test counts_points_in_their_order = {
   let points = [Point(3m, z: 10m), Point(5m, z: 10m), Point(5m, z: 12m)];
   assert passed([at(5m, 12m), at(3.6m, 10m), at(3m, 10.6m)], points: points) == 0;
   assert passed([at(3.2m, 10.2m), at(5m, 12m), at(5m, 9.6m)], points: points) == 2;
-  assert passed([at(3m, 10m), at(5m, 10m), at(5m, 12m), at(5m, 12m)], points: points) == 3;
+  assert passed([at(3.5m, 10m), at(5m, 10m), at(5m, 12m), at(5m, 12m)], points: points) == 3;
+  // Where a plan ends the pilot is told the lowest point of all; it is none of the plan.
+  assert passed([at(3m, 10m), at(5m, 10m), at(5m, 12m), at(0m, 2m)], points: points) == 3;
 }

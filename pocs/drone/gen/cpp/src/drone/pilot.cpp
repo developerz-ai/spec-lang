@@ -73,7 +73,7 @@ slg_program::drone::pilot::Point aim(const rt::List<slg_program::drone::pilot::P
   }();
 }
 
-// fn drone.pilot.is_near (drone/pilot.slg:67)
+// fn drone.pilot.is_near (drone/pilot.slg:73)
 bool is_near(const slg_program::drone::pilot::Reading& r, const slg_program::drone::pilot::Point& p) {
   const auto dx = p.x - r.x;
   const auto dz = p.z - r.z;
@@ -81,7 +81,7 @@ bool is_near(const slg_program::drone::pilot::Reading& r, const slg_program::dro
          rt::quantity<"m^2">(slg_program::drone::pilot::NEAR.number * slg_program::drone::pilot::NEAR.number);
 }
 
-// fn drone.pilot.steer (drone/pilot.slg:73)
+// fn drone.pilot.steer (drone/pilot.slg:85)
 std::tuple<slg_program::drone::body::Motors, slg_program::drone::pilot::Memory> steer(
     const slg_program::drone::pilot::Reading& r, const slg_program::drone::pilot::Point& to,
     const slg_program::drone::pilot::Memory& m) {

@@ -16,7 +16,7 @@ src/
   hop/render.slg    the frame as data, and as text
   hop/screen.slg    every raylib call, declared `foreign c`, and the rule that draws a frame
   hop/laws.slg      what holds along any sequence of steps
-  hop/tests/        moves, touches, whole winning runs of both levels, raylib against the spec
+  hop/tests/        moves, touches, every axis on both sides of a touch, whole winning runs of both levels, raylib against the spec
   apps/{rust,bun,ruby,cpp}.slg   the only files that differ: @target(...)
 ```
 
@@ -79,7 +79,7 @@ Measured on 2026-11-24, one machine (AMD Ryzen 7 5700X3D, 16 threads, Linux 7.0,
 | Executable | 377 KB, links raylib | 111 MB, runtime included | a 744-byte launcher | 107 KB, links raylib |
 | Median per command, parity runner | 0.7 ms | 3.8 ms | 35.0 ms | 0.9 ms |
 
-Spec: 621 product lines (start worlds included), 247 test lines, 70 of them the raylib edge. `spec-lang test src --deny warnings`: 93 checks pass and 1 is blocked, `touch_matches_raylib`, which reaches `foreign c` and runs only on a backend, where all four run it against the real library.
+Spec: 879 product lines (start worlds included), 74 of them the raylib edge, and 380 test lines. `spec-lang test src --deny warnings`: 130 checks pass and 1 is blocked, `touch_matches_raylib`, which reaches `foreign c` and runs only on a backend, where all four run it against the real library.
 
 Methods: lines from `bun scripts/stats/loc.ts` (non-blank, test by path); edge lines are non-blank lines under each backend's `screen` code (Bun adds its shim). Times from `bun scripts/parity/run.ts`, wall time of each process, median over 71 runs. Sizes from `ls -l`.
 

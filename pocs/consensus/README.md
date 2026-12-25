@@ -23,7 +23,7 @@ src/raft/cluster.slg   the world: five servers, the network, and the moves that 
 src/raft/laws.slg      figure 3
 src/raft/wire.slg      a message as a line of text, and back
 src/raft/node.slg      one server as a program of its own
-src/raft/tests/        figure 8 and the published counterexample as stories, each clause of figure 2 as an example,
+src/raft/tests/        figure 8 and the published counterexample as stories, each clause of figure 2 and each move as an example,
                        and random histories that begin in the middle of those stories
 libs/peer/             a library of this proof: a program that stays and answers lines
 mistakes/              thirteen known mistakes, each a change of one line, with a history that shows it

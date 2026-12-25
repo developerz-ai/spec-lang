@@ -6,12 +6,12 @@ import * as board from "./board.ts";
 import * as ending from "./ending.ts";
 import type * as game from "./game.ts";
 
-/** fn men (chess/laws.slg:79) */
+/** fn men (chess/laws.slg:90) */
 export function men(b: rt.OrdMap<bigint, board.Piece>, side: board.Side): bigint {
   return BigInt(b.values().filter((it: board.Piece) => it.side.kind === side.kind).length);
 }
 
-/** fn still (chess/laws.slg:81): what a quiet move leaves as it was: how many men there are, and where the pawns stand */
+/** fn still (chess/laws.slg:92): what a quiet move leaves as it was: how many men there are, and where the pawns stand */
 export function still(b: rt.OrdMap<bigint, board.Piece>): readonly [bigint, readonly bigint[]] {
   return rt.check(rt.tuple(rt.int, rt.list(board.Square)), [
     b.size,
@@ -25,5 +25,14 @@ export function anEndedGameTakesNoMove(t: rt.Trace<WorldValue>): boolean {
     (s: rt.Step<WorldValue>) =>
       !(s.event.rule.id === "chess.tests.walk.step" && s.reply.kind === "Ok") ||
       ending.judge([...s.before.past.map((it: game.Ply) => it.before), s.before.current]).kind === "Open",
+  );
+}
+
+/** law a_walk_ends_with_its_move (chess/laws.slg:30): a walk is one move from one position, or the laws that walk would play whole games, a hundred times over */
+export function aWalkEndsWithItsMove(t: rt.Trace<WorldValue>): boolean {
+  return t.steps.every(
+    (s: rt.Step<WorldValue>) =>
+      s.before.past.length <= 0 ||
+      ((subject: rt.Reply) => subject.kind === "Err" && subject.error.name === "FarEnough")(s.reply),
   );
 }

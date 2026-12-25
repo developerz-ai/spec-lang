@@ -101,6 +101,15 @@ fn entry_of(word: Text) -> Entry = {
 }
 
 @why("every target counts exactly this far, and no cluster lives to see a term of more digits")
+@cases(
+  "0" -> 0,
+  "907" -> 907,
+  "k" -> fail NotAMessage,
+  "1:" -> fail NotAMessage,
+  "1/" -> fail NotAMessage,
+  "100000000000000000000000000000" -> 100_000_000_000_000_000_000_000_000_000,
+  "1000000000000000000000000000000" -> fail NotAMessage,
+)
 fn number_of(t: Text) -> Int = {
   if t.size > 30 or not t.bytes.list.all(48 <= it <= 57) { fail NotAMessage; }
   return t.bytes.list.fold(0, (n, digit) => n * 10 + digit.int - 48);

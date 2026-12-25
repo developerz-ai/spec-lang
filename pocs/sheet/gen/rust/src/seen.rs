@@ -282,6 +282,25 @@ pub fn law_3(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     Ok(())
 }
 
+/// Every value the constants of `sheet.tests.functions.a_sum_is_its_plus_signs` hold.
+pub fn law_4(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+    let c0 = crate::sheet::cell::LAST_ROW;
+    see_row_no(&c0, seen);
+    let c1 = crate::sheet::cell::ALPHABET.to_string();
+    see_text(&c1, seen);
+    let c3 = crate::sheet::number::LIMIT;
+    see_int(&c3, seen);
+    let c4 = crate::sheet::number::zero()?.to_owned();
+    see_number(&c4, seen);
+    let c5 = crate::sheet::number::one()?.to_owned();
+    see_number(&c5, seen);
+    let c6 = crate::sheet::number::hundred()?.to_owned();
+    see_number(&c6, seen);
+    let c7 = crate::sheet::number::DECIMALS_SHOWN;
+    see_int(&c7, seen);
+    Ok(())
+}
+
 /// Every value the constants of `sheet.cell.a_name_is_read_as_its_cell` hold.
 pub fn test_0(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::sheet::cell::LAST_ROW;
@@ -292,7 +311,7 @@ pub fn test_0(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
 }
 
 /// Every value the constants of `sheet.laws.filled_in_any_order` hold.
-pub fn test_5(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+pub fn test_6(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::sheet::cell::LAST_ROW;
     see_row_no(&c0, seen);
     let c1 = crate::sheet::cell::LAST_COL;
@@ -321,7 +340,7 @@ pub fn test_5(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
 }
 
 /// Every value the constants of `sheet.laws.saved_and_opened_again` hold.
-pub fn test_6(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+pub fn test_7(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::sheet::cell::LAST_ROW;
     see_row_no(&c0, seen);
     let c1 = crate::sheet::cell::LAST_COL;
@@ -356,7 +375,7 @@ pub fn test_6(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
 }
 
 /// Every value the constants of `sheet.tests.circles.in_a_circle_when_it_needs_itself` hold.
-pub fn test_8(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+pub fn test_9(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::sheet::cell::LAST_ROW;
     see_row_no(&c0, seen);
     let c1 = crate::sheet::cell::ALPHABET.to_string();
@@ -383,7 +402,7 @@ pub fn test_8(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
 }
 
 /// Every value the constants of `sheet.tests.contents.shown_and_typed_again` hold.
-pub fn test_9(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+pub fn test_10(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::sheet::cell::LAST_ROW;
     see_row_no(&c0, seen);
     let c1 = crate::sheet::cell::ALPHABET.to_string();
@@ -406,7 +425,7 @@ pub fn test_9(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
 }
 
 /// Every value the constants of `sheet.tests.contents.shown_and_typed_again_in_pieces` hold.
-pub fn test_10(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+pub fn test_11(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::sheet::cell::LAST_ROW;
     see_row_no(&c0, seen);
     let c1 = crate::sheet::cell::ALPHABET.to_string();
@@ -431,7 +450,7 @@ pub fn test_10(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
 }
 
 /// Every value the constants of `sheet.tests.contents.a_formula_shown_and_typed_again` hold.
-pub fn test_11(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+pub fn test_12(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::sheet::cell::LAST_ROW;
     see_row_no(&c0, seen);
     let c1 = crate::sheet::cell::ALPHABET.to_string();
@@ -454,7 +473,7 @@ pub fn test_11(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
 }
 
 /// Every value the constants of `sheet.tests.formulas.written_and_read_again` hold.
-pub fn test_12(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+pub fn test_13(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::sheet::cell::LAST_ROW;
     see_row_no(&c0, seen);
     let c1 = crate::sheet::cell::ALPHABET.to_string();
@@ -474,8 +493,91 @@ pub fn test_12(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     Ok(())
 }
 
+/// Every value the constants of `sheet.tests.functions.what_goes_first` hold.
+pub fn test_14(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+    let c0 = crate::sheet::cell::LAST_ROW;
+    see_row_no(&c0, seen);
+    let c1 = crate::sheet::cell::ALPHABET.to_string();
+    see_text(&c1, seen);
+    let c2 = crate::sheet::content::LONGEST;
+    see_int(&c2, seen);
+    let c4 = crate::sheet::formula::all_ops()?.to_owned();
+    see_list_op(&c4, seen);
+    let c6 = crate::sheet::number::LIMIT;
+    see_int(&c6, seen);
+    let c7 = crate::sheet::number::zero()?.to_owned();
+    see_number(&c7, seen);
+    let c8 = crate::sheet::number::one()?.to_owned();
+    see_number(&c8, seen);
+    let c9 = crate::sheet::number::hundred()?.to_owned();
+    see_number(&c9, seen);
+    let c10 = crate::sheet::number::DECIMALS_SHOWN;
+    see_int(&c10, seen);
+    let c11 = crate::sheet::reader::long_marks()?.to_owned();
+    see_list_text(&c11, seen);
+    let c12 = crate::sheet::reader::short_marks()?.to_owned();
+    see_list_text(&c12, seen);
+    Ok(())
+}
+
+/// Every value the constants of `sheet.tests.functions.what_a_formula_is_worth` hold.
+pub fn test_15(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+    let c0 = crate::sheet::cell::LAST_ROW;
+    see_row_no(&c0, seen);
+    let c1 = crate::sheet::cell::ALPHABET.to_string();
+    see_text(&c1, seen);
+    let c2 = crate::sheet::content::LONGEST;
+    see_int(&c2, seen);
+    let c4 = crate::sheet::formula::all_ops()?.to_owned();
+    see_list_op(&c4, seen);
+    let c6 = crate::sheet::number::LIMIT;
+    see_int(&c6, seen);
+    let c7 = crate::sheet::number::zero()?.to_owned();
+    see_number(&c7, seen);
+    let c8 = crate::sheet::number::one()?.to_owned();
+    see_number(&c8, seen);
+    let c9 = crate::sheet::number::hundred()?.to_owned();
+    see_number(&c9, seen);
+    let c10 = crate::sheet::number::DECIMALS_SHOWN;
+    see_int(&c10, seen);
+    let c11 = crate::sheet::reader::long_marks()?.to_owned();
+    see_list_text(&c11, seen);
+    let c12 = crate::sheet::reader::short_marks()?.to_owned();
+    see_list_text(&c12, seen);
+    Ok(())
+}
+
+/// Every value the constants of `sheet.tests.functions.what_cells_are_worth` hold.
+pub fn test_16(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+    let c0 = crate::sheet::cell::LAST_ROW;
+    see_row_no(&c0, seen);
+    let c1 = crate::sheet::cell::LAST_COL;
+    see_col_no(&c1, seen);
+    let c2 = crate::sheet::cell::ALPHABET.to_string();
+    see_text(&c2, seen);
+    let c3 = crate::sheet::content::LONGEST;
+    see_int(&c3, seen);
+    let c5 = crate::sheet::formula::all_ops()?.to_owned();
+    see_list_op(&c5, seen);
+    let c7 = crate::sheet::number::LIMIT;
+    see_int(&c7, seen);
+    let c8 = crate::sheet::number::zero()?.to_owned();
+    see_number(&c8, seen);
+    let c9 = crate::sheet::number::one()?.to_owned();
+    see_number(&c9, seen);
+    let c10 = crate::sheet::number::hundred()?.to_owned();
+    see_number(&c10, seen);
+    let c11 = crate::sheet::number::DECIMALS_SHOWN;
+    see_int(&c11, seen);
+    let c12 = crate::sheet::reader::long_marks()?.to_owned();
+    see_list_text(&c12, seen);
+    let c13 = crate::sheet::reader::short_marks()?.to_owned();
+    see_list_text(&c13, seen);
+    Ok(())
+}
+
 /// Every value the constants of `sheet.tests.lines.a_line_in_and_out_changes_nothing` hold.
-pub fn test_13(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
+pub fn test_23(_m: &mut Machine, seen: &mut Seen<Typed>) -> R<()> {
     let c0 = crate::sheet::cell::LAST_ROW;
     see_row_no(&c0, seen);
     let c1 = crate::sheet::cell::LAST_COL;

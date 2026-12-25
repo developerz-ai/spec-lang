@@ -58,7 +58,7 @@ Callers never change when the body does.
 | `@guard(p else Err)` | runtime refusal with a typed error, checked before the body; names bound by a pattern in it are usable in the body |
 | `@uses(store.write, clock.read)` | effects; inferred when private, written when `pub`. `seats[k].write` is the entry `k` alone, read before the rule: a write to another is refused, or stops where only the run can tell |
 | `@fails(Err, ...)` | errors the body can raise beyond its guards, the edges of a `flow` and `Missing` |
-| `@on(trigger)` | what calls it: an `event`, `tick(60Hz)`, `every(6h)`, or a library's trigger: `http.post("/x/{id}")`, whose `id` is a parameter, `irq(5)`. A `fn` or `query` answers what only asks: `http.get("/x")` |
+| `@on(trigger)` | what calls it: an `event`, `tick(60Hz)`, `every(6h)`, or a library's trigger: `http.post("/x/{id}")`, whose `id` is a parameter, `irq(5)`. What a timer is given reads no state and no clock: its rule asks whether it is time. A `fn` or `query` answers what only asks: `http.get("/x")` |
 | `@within(limit)` `@alloc(none)` | time and memory budgets; `@within(0.5ms, per: 10_000)`: so many calls together |
 | `@cases(args -> value, ...)` | table test on a `fn` or parameterised `test` |
 | `@given(state -> value, handler, other_test)` | starting world of a test or a law; a test name starts from its end state |

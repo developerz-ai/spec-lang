@@ -186,7 +186,7 @@ pub fn number_of(t: &str) -> R<Int> {
     )
 }
 
-/// Fn `raft.wire.server_of`, `raft/wire.slg:109`.
+/// Fn `raft.wire.server_of`, `raft/wire.slg:118`.
 pub fn server_of(t: &str) -> R<Int> {
     let n: Int = number_of(t)?;
     if !(1..=5).contains(&n) {
@@ -195,7 +195,7 @@ pub fn server_of(t: &str) -> R<Int> {
     Ok(n)
 }
 
-/// Fn `raft.wire.value_in`, `raft/wire.slg:115`.
+/// Fn `raft.wire.value_in`, `raft/wire.slg:124`.
 pub fn value_in(t: &str) -> R<Int> {
     let result: Int = {
         let n: Int = number_of(t)?;
@@ -210,7 +210,7 @@ pub fn value_in(t: &str) -> R<Int> {
 
 /// what is sent is what is heard
 ///
-/// Test `raft.wire.every_message_comes_back`, `raft/wire.slg:121`.
+/// Test `raft.wire.every_message_comes_back`, `raft/wire.slg:130`.
 pub fn every_message_comes_back(
     _m: &mut Machine,
     m_: crate::raft::model::Message,
@@ -223,7 +223,7 @@ pub fn every_message_comes_back(
 
 /// a line from anywhere is a message or is refused; it never stops a server
 ///
-/// Test `raft.wire.any_line_is_answered`, `raft/wire.slg:126`.
+/// Test `raft.wire.any_line_is_answered`, `raft/wire.slg:135`.
 pub fn any_line_is_answered(
     _m: &mut Machine,
     m_: crate::raft::model::Message,
