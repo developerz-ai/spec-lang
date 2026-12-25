@@ -38,7 +38,8 @@ impl<'a> Ends<'a> {
         let mut decls = BTreeSet::new();
         for c in calls {
             decls.insert(match c {
-                Callee::Fn(f) => Decl::Fn(f),
+                // What is ruled of a `fn` is ruled of its copies too.
+                Callee::Fn(f) => Decl::Fn(f).origin(self.lir),
                 Callee::Rule(r) => Decl::Rule(r),
                 // A constant is there before any call, and a claim that is stopped is one that does not hold.
                 Callee::Const(_) | Callee::Claim(_) => continue,

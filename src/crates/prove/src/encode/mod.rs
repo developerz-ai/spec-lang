@@ -42,14 +42,14 @@ use spec_lang_lir::eval::value::Value;
 use spec_lang_lir::eval::{Env, Machine};
 use spec_lang_lir::facts::Facts;
 use spec_lang_lir::node::Lambda;
-use spec_lang_lir::{ClaimId, DTy, LTy, Lir, Param, Prim};
+use spec_lang_lir::{ClaimId, CopyOf, DTy, LTy, Lir, Param, Prim};
 use spec_lang_proof::{Fault, Op, SortId, TermId};
 use spec_lang_syntax::Span;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 /// The version of the encoding, part of every `proven` row as `encode@VERSION`.
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 5;
 
 /// How many calls may be unfolded for one declaration.
 const UNFOLD: u32 = 400;
@@ -362,7 +362,7 @@ impl<'l> Encoder<'l> {
     /// The claims of a function, for any arguments of its types in any world of its types.
     pub fn function(&mut self, f: FnId) -> R<(Inputs, Outcome)> {
         let d = self.lir.func(f);
-        let (mut fl, inputs) = self.start(&d.params)?;
+        let (mut fl, inputs) = self.start(&d.params, d.copy_of.as_ref())?;
         fl.locals = locals(&d.params, &inputs.args);
         self.calls.push(Callee::Fn(f));
         let value = self.body_of_fn(&mut fl, f)?;
@@ -373,7 +373,7 @@ impl<'l> Encoder<'l> {
     /// The same of a rule.
     pub fn rule(&mut self, r: RuleId) -> R<(Inputs, Outcome)> {
         let d = self.lir.rule(r);
-        let (mut fl, inputs) = self.start(&d.params)?;
+        let (mut fl, inputs) = self.start(&d.params, None)?;
         fl.locals = locals(&d.params, &inputs.args);
         self.calls.push(Callee::Rule(r));
         let value = self.body_of_rule(&mut fl, r)?;
@@ -381,7 +381,7 @@ impl<'l> Encoder<'l> {
         Ok((inputs, self.outcome(fl, value)?))
     }
 
-    fn start(&mut self, params: &'l [Param]) -> R<(Flow<'l>, Inputs)> {
+    fn start(&mut self, params: &'l [Param], copy: Option<&'l CopyOf>) -> R<(Flow<'l>, Inputs)> {
         let lir = self.lir;
         let mut inputs = Inputs::default();
         for s in &lir.states {
@@ -394,6 +394,9 @@ impl<'l> Encoder<'l> {
             let v = self.input(&p.ty)?;
             self.typed(v, &p.check)?;
             inputs.args.push(v);
+        }
+        for ((state, _), &seen) in copy.iter().flat_map(|c| &c.views).zip(&inputs.args) {
+            self.some_rows_of(seen, inputs.world[state.index()], &lir.state(*state).check)?;
         }
         self.inputs = inputs.clone();
         // What the types of the inputs ask is no way that a run goes.

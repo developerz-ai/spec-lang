@@ -28,8 +28,10 @@ mod values;
 pub use bounded::{Bound, Searched, search};
 
 use crate::audit::Branches;
+use crate::draw::Decl;
 use crate::encode::law::{Each, parts};
 use crate::run::{Options, Report};
+use crate::stops;
 use bounded::named;
 use ends::Ends;
 use spec_lang_diag::Diag;
@@ -159,6 +161,8 @@ pub struct LawReport {
     pub refused: Vec<String>,
     /// It has a proof, and a run breaks it.
     pub unsound: bool,
+    /// Claims of functions and rules that are called proven, each with a call made for this law that breaks it.
+    pub broke: BTreeSet<(String, String)>,
     /// By the clock: for a person, never for a file.
     pub took: Duration,
 }
@@ -173,6 +177,13 @@ impl LawReport {
         }
         if self.unsound {
             let says = format!("`{}` has a proof that the kernel accepted, and a run breaks it", self.name);
+            out.push(error("E-PROVE-UNSOUND", says));
+        }
+        for (claim, call) in &self.broke {
+            let says = format!(
+                "`{claim}` has a proof that the kernel accepted, and {call}, called for `{}`, breaks it",
+                self.name
+            );
             out.push(error("E-PROVE-UNSOUND", says));
         }
         if let Standing::Refuted(b) = &self.standing {
@@ -314,6 +325,8 @@ fn needs(prog: &Program, lir: &Lir, l: LawId) -> Result<Needs, String> {
 struct Known {
     answers: BTreeMap<(Stage, LawId), Vec<Answer>>,
     looked: BTreeMap<Stage, Looked>,
+    /// What the runs there broke of the claims that are called proven, each with the call.
+    broke: BTreeMap<Stage, BTreeSet<(String, String)>>,
 }
 
 impl Tally for Known {
@@ -479,6 +492,13 @@ pub fn prove(prog: &Program, lir: &Lir, laws: &[LawId], claims: &[Report], optio
         known.add(decide(n, options.jobs.max(1), |()| Weight::Failed, || (), one).tally);
     }
     let name = |l: LawId| lir.law(l).info.qualified.clone();
+    for (stage, looked) in &known.looked {
+        let stopped = looked.stopped.iter().flat_map(|(r, all)| all.iter().map(|s| (Decl::Rule(*r), s)));
+        let broke = stopped.flat_map(|(r, s)| {
+            stops::broken(lir, &facts, claims, r, s).into_iter().map(|claim| (claim, s.call.clone()))
+        });
+        known.broke.insert(*stage, broke.collect());
+    }
     let mut ends = Ends::new(prog, lir, &facts, claims, options);
     ways.into_iter()
         .map(|(l, way)| {
@@ -495,6 +515,7 @@ pub fn prove(prog: &Program, lir: &Lir, laws: &[LawId], claims: &[Report], optio
                 wrong: Vec::new(),
                 refused: Vec::new(),
                 unsound: false,
+                broke: BTreeSet::new(),
                 took: from.elapsed(),
             };
             match way {
@@ -576,6 +597,7 @@ fn conclude(lir: &Lir, way: &Way, known: &Known, report: &mut LawReport) {
         for stage in way.places(l) {
             let looked = known.looked.get(&stage);
             report.wrong.extend(looked.iter().flat_map(|k| &k.wrong).cloned());
+            report.broke.extend(known.broke.get(&stage).into_iter().flatten().cloned());
             if l == way.needs.law
                 && let Some(seen) = looked.and_then(|k| k.laws.get(&l))
             {
@@ -622,7 +644,7 @@ fn conclude(lir: &Lir, way: &Way, known: &Known, report: &mut LawReport) {
         Standing::Refuted(b.clone())
     } else if !open.is_empty() {
         Standing::Unknown { why: "it does not follow that every step keeps it".into(), open }
-    } else if !report.wrong.is_empty() {
+    } else if !(report.wrong.is_empty() && report.broke.is_empty()) {
         Standing::Unknown { why: "its terms are not what the program does".into(), open }
     } else if report.held == 0 {
         Standing::Unknown { why: "proved, but no run was found to try it on".into(), open }

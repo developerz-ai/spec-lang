@@ -17,6 +17,7 @@
 
 pub mod audit;
 pub mod claim;
+mod copies;
 pub mod draw;
 pub mod encode;
 mod fill;
@@ -26,6 +27,7 @@ pub mod rests;
 pub mod run;
 pub mod solve;
 pub mod sorts;
+mod stops;
 pub mod term;
 pub mod value;
 

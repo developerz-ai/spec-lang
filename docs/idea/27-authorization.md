@@ -80,6 +80,7 @@ The caller is the `by` of the call under way, or, where that names none, of the 
 |---|---|
 | derived operations of the entity | each gets the matching `@access`; nothing is exposed that no clause allows |
 | a `fn` with an `@access`, which a `query` is | it runs as if the rows its caller may not read were not there, in what it calls too: they are **absent** from the result, and counts, pages and sort positions are computed after the filter |
+| the type of the whole state, for such a `fn` | a `where` about all the rows is true of the state and need not be of what a caller sees: with `Map[Id, Note] where self.size >= 1`, `notes.size` may be 0 there. What holds of each row, or of fewer rows too (`self.size <= 9`), still holds. So a promise of a `fn` that such a one calls is `proven` only when it is for every row and for some of them |
 | any `rule` with a caller that writes a row | a row the caller may not write behaves as `Missing`. Asked before the write, of the row as it is, and of a new one as it will be; a write that changes nothing is one too, or it would tell what the row holds |
 | a rule or a `fn` without a caller | nobody is asked: a timer writes every row. With an `@access` and no `by` it is `E-ACCESS-ORPHAN` |
 | a hand-written `pub` declaration | still needs its own `@access`; the entity's clauses are and-ed with it. Access narrows, never widens |

@@ -188,7 +188,8 @@ impl<'l> Encoder<'l> {
             if !self.says_nothing(&p.check) {
                 let v = self.term(&l.value)?;
                 let end = End::Stop { code: "E-CLAIM", span: info.span, says: format!("argument `{}`: ", p.name) };
-                self.owed(fl, v, &p.check, span, end, &format!("arg:{}.{}", info.name, p.name))?;
+                let called = self.in_text(callee).unwrap_or(&info.name);
+                self.owed(fl, v, &p.check, span, end, &format!("arg:{called}.{}", p.name))?;
             }
         }
         Ok(Some(locals))
@@ -358,10 +359,13 @@ impl<'l> Encoder<'l> {
         }
     }
 
-    /// The name of the rule that a caller knows, where `callee` is a part of it.
+    /// The name that a caller knows, where `callee` is a part of a rule, or a `fn` over some of the rows.
     fn in_text(&self, callee: Callee) -> Option<&'l str> {
-        let Callee::Rule(r) = callee else { return None };
-        self.lir.rule(r).first_of.map(|whole| self.lir.rule(whole).info.name.as_str())
+        let info = match callee {
+            Callee::Rule(r) => &self.lir.rule(self.lir.rule(r).first_of?).info,
+            Callee::Fn(f) => &self.lir.func(self.lir.func(f).copy_of.as_ref()?.func).info,
+        };
+        Some(&info.name)
     }
 
     /// Each `old(..)` as a local. One that fails before the body breaks the promise it is in.

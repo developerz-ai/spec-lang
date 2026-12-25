@@ -4,7 +4,7 @@ use crate::audit::Past;
 use crate::draw::{Ended, Ran, STEPS};
 use spec_lang_ir::{ERR_TAG, LawId, OK_TAG, RuleId};
 use spec_lang_lir::eval::value::{Event, Step, Trace, Value, World};
-use spec_lang_lir::eval::{Env, Halt, Machine};
+use spec_lang_lir::eval::{Env, Halt, Machine, Trail};
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
@@ -53,7 +53,7 @@ pub(super) fn verdict<'l>(
 ) -> (Verdict, u64) {
     let law = at.lir.law(l);
     let mut m = at.fork_within(STEPS);
-    m.past = past.is_some().then(BTreeSet::new);
+    m.trail = past.is_some().then(Trail::default);
     let mut env = Env::default();
     let mut others = others.iter();
     for (i, p) in law.params.iter().enumerate() {
@@ -66,8 +66,8 @@ pub(super) fn verdict<'l>(
         Err(Halt::Fail(_)) => Verdict::Fails,
         Ok(_) | Err(_) => Verdict::None,
     };
-    if let (Some(past), Some(new)) = (past, m.past.take()) {
-        past.extend(new);
+    if let (Some(past), Some(new)) = (past, m.trail.take()) {
+        past.extend(new.past);
     }
     (given, STEPS - m.steps_left())
 }

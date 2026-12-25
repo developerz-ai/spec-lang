@@ -247,6 +247,7 @@ impl Proved {
                 .set("promised", c.kind.promised())
                 .set("at", sources.location(c.span).to_string())
                 .set("level", c.level.as_str())
+                .set_opt("over", c.over.clone())
                 .set("reached", c.reached)
                 .set_opt("certificate", steps)
                 .set_opt("neverReached", never)

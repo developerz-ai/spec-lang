@@ -2,7 +2,7 @@
 
 use super::Break;
 use super::trial::{Trial, Written};
-use crate::audit::Branches;
+use crate::audit::{Branches, Stopped};
 use crate::encode::law::{Place, Said};
 use crate::encode::{Encoder, Entry, Gone, Since, Stated};
 use crate::run::{LOOKS, Options, SHARE};
@@ -67,6 +67,8 @@ pub struct Looked {
     pub laws: BTreeMap<LawId, LawSeen>,
     /// Differences between a run and the terms.
     pub wrong: Vec<String>,
+    /// The runs of each rule that a promise stopped, one for each promise.
+    pub stopped: BTreeMap<RuleId, Vec<Stopped>>,
 }
 
 /// What they showed of one law.
@@ -88,6 +90,9 @@ impl Looked {
             own.broken = own.broken.take().or(seen.broken);
         }
         self.wrong.extend(later.wrong);
+        for (r, stopped) in later.stopped {
+            self.stopped.entry(r).or_default().extend(stopped);
+        }
     }
 }
 

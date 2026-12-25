@@ -4,6 +4,7 @@
 //! what will stand in its place is no part of the proof.
 
 use crate::claim::End;
+use crate::copies;
 use crate::draw::Decl;
 use crate::run::{Level, Report, Ruling};
 use spec_lang_ir::{FnId, RuleId};
@@ -51,7 +52,7 @@ fn of(lir: &Lir, reports: &[Report], places: &Places, (own, c): ((usize, usize),
     while let Some(owed) = work.pop() {
         let Some(at) = owed.at else { continue };
         let here = places.get(&place(at)).into_iter().flatten();
-        let mut here = here.filter(|(i, j)| reports[*i].claims[*j].end == owed.end).peekable();
+        let mut here = here.filter(|(i, j)| same(lir, &reports[*i].claims[*j].end, &owed.end)).peekable();
         if here.peek().is_none() {
             out.insert(nobody_asked(lir, at, &owed.end));
         }
@@ -74,6 +75,16 @@ fn of(lir: &Lir, reports: &[Report], places: &Places, (own, c): ((usize, usize),
         }
     }
     out
+}
+
+/// Whether two ends are those of one promise: of a `fn` and of its copy over some of the rows.
+fn same(lir: &Lir, a: &End, b: &End) -> bool {
+    match (a, b) {
+        (End::Stop { code, span, says }, End::Stop { code: with, span: at, says: words }) => {
+            (code, span) == (with, at) && (says == words || copies::plain(lir, says) == copies::plain(lir, words))
+        }
+        _ => a == b,
+    }
 }
 
 fn is_proven(c: &Ruling) -> bool {

@@ -26,7 +26,7 @@ fn ruled(text: &str, options: Options) -> Vec<Report> {
     let done = prove(&checked.prog, &lir, &decls, options).unwrap();
     for r in &done {
         assert_eq!(r.audit.wrong, Vec::<String>::new(), "{text}");
-        assert_eq!(r.unsound, Vec::<String>::new(), "{text}");
+        assert_eq!(r.unsound, vec![], "{text}");
         assert_eq!(r.refused, Vec::<String>::new(), "{text}");
     }
     done

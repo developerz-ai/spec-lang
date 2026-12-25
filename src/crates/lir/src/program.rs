@@ -591,6 +591,18 @@ pub struct Func {
     pub budget: Budget,
     /// `@memo(n)`: how many results are kept.
     pub memo: Option<u64>,
+    /// It is a `fn` once more, over the rows that whoever asks may read.
+    pub copy_of: Option<CopyOf>,
+}
+
+/// Of a copy that `expand` makes: it promises what the `fn` in the text does, and of a state it sees some of the rows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CopyOf {
+    pub func: FnId,
+    /// Who asks: a `fn` with an `@access` that comes to it, the first where there are more.
+    pub asks: FnId,
+    /// The first parameters are the rows of these states, each as the `fn` beside it gives them to a caller.
+    pub views: Vec<(StateId, FnId)>,
 }
 
 impl Func {

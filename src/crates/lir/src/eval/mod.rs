@@ -34,7 +34,7 @@ pub use generate::{Draw, GenError, value as draw};
 pub use heard::{Call, Callee, Heard};
 #[cfg(test)]
 pub(crate) use machine::TRUSTED;
-pub use machine::{Env, Flow, Halt, Halted, Machine};
+pub use machine::{Env, Flow, Halt, Halted, Machine, Trail};
 pub use reach::Around;
 #[cfg(test)]
 pub(crate) use run::run_all_taking;

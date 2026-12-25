@@ -143,7 +143,10 @@ fn open(why: &str, all: &[Open]) -> String {
 
 fn claim(r: &Report, c: &Ruling, sources: &SourceMap) -> String {
     let name = c.key.strip_prefix(&format!("{}#", r.name)).unwrap_or(&c.key);
-    let head = format!("  {:<8} {:<7} {name}  {}\n", c.level.as_str(), c.kind.as_str(), sources.location(c.span));
+    let mut head = format!("  {:<8} {:<7} {name}  {}\n", c.level.as_str(), c.kind.as_str(), sources.location(c.span));
+    if let Some(over) = &c.over {
+        head += &format!("           {over}\n");
+    }
     let broken = |k: &Counter| {
         let world: String = k.world.iter().map(|(state, value)| format!(" with {state} = {value}")).collect();
         format!("           {}{world}: {}\n", k.call, k.says)

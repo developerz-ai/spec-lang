@@ -5,7 +5,8 @@
 //! the terms call false there. A difference is a defect of this toolchain (`E-PROVE-AUDIT`), and nothing of the
 //! declaration is proven then. The same runs try to break each claim, whoever says that it is proven.
 
-use crate::claim::{End, Kind};
+use crate::claim::End;
+use crate::copies;
 use crate::draw::{self, Decl, Ended, Ran, Start};
 use crate::encode::{Encoder, Entry, Inputs, Outcome, Since, Way};
 use crate::fill::Filler;
@@ -18,7 +19,7 @@ use spec_lang_diag::Diag;
 use spec_lang_ir::Mentions;
 use spec_lang_lir::eval::value::Value;
 use spec_lang_lir::eval::{Around, Call, Draw, Machine};
-use spec_lang_lir::{LTy, StateRole};
+use spec_lang_lir::{LTy, Lir, StateRole};
 use spec_lang_proof::{Op, Term, TermId};
 use spec_lang_syntax::{FileId, Span};
 use spec_lang_world::{Rng, seed_for};
@@ -46,7 +47,47 @@ pub struct Audit {
     /// Of each run that was stopped by a claim, and the terms do not say by which: the ones it may be, by their places in
     /// the log. They are not all true.
     pub one_of: BTreeSet<Vec<usize>>,
+    /// The runs that a promise of another declaration stopped, one for each promise.
+    pub stopped: Vec<Stopped>,
+    /// A piece of it is not followed step by step, as a call of a function that somebody hands on.
+    pub hides: bool,
     pub branches: Branches,
+}
+
+/// A run that came to an end at a promise that somebody else keeps, or to a failure there, handled or not.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stopped {
+    /// Of the message, or the error.
+    pub code: String,
+    pub at: Span,
+    pub says: String,
+    pub call: String,
+}
+
+impl Stopped {
+    /// Notes how a run was stopped, and what failed on its way, once for each place and what is said there.
+    pub(crate) fn note(
+        all: &mut Vec<Stopped>,
+        lir: &Lir,
+        by: Option<&Diag>,
+        fell: &BTreeSet<(Past, String)>,
+        call: impl Fn() -> String,
+    ) {
+        if let Some((d, at)) = by.and_then(|d| Some((d, d.span?))) {
+            // Behind it stands the value, which may be another each time.
+            let says = copies::plain(lir, &d.message);
+            let what = |says: &str| says.split(": ").next().map(str::to_string);
+            if !all.iter().any(|s| (&*s.code, s.at, what(&s.says)) == (d.code, at, what(&says))) {
+                all.push(Stopped { code: d.code.to_string(), at, says, call: call() });
+            }
+        }
+        for ((file, lo, hi), error) in fell {
+            let at = Span::new(FileId(*file), *lo, *hi);
+            if !all.iter().any(|s| (&s.code, s.at) == (error, at)) {
+                all.push(Stopped { code: error.clone(), at, says: String::new(), call: call() });
+            }
+        }
+    }
 }
 
 /// The branches of what was looked at, each a place in the text and a side there, and whether a run came to it: in one of
@@ -218,6 +259,8 @@ struct Look {
     ended: bool,
     enters: bool,
     failed: Option<String>,
+    /// What failed on the way, by its place, also where that was handled.
+    fell: BTreeSet<(Past, String)>,
     wrong: Vec<String>,
 }
 
@@ -288,8 +331,8 @@ impl<'a, 'l> Auditor<'a, 'l> {
             }
             let ran = self.run_from(&start);
             // One that is stopped may be stopped by such a claim, whatever its proof says.
-            if self.enters(&ran) && (shut || matches!(ran.ended, Ended::Stops(_)))
-                || left.values().any(|place| ran.past.contains(place))
+            if ran.enters(self.at.lir, self.decl) && (shut || matches!(ran.ended, Ended::Stops(_)))
+                || left.values().any(|place| ran.trail.past.contains(place))
             {
                 self.weigh(start, &mut into);
                 left.retain(|at, _| into.seen[at].reached == 0);
@@ -302,13 +345,15 @@ impl<'a, 'l> Auditor<'a, 'l> {
                 let ran = self.run_from(&start);
                 let ended = matches!(ran.ended, Ended::Gives(_) | Ended::Fails(_));
                 for (n, s) in &mut broken {
-                    s.own +=
-                        usize::from(ended && places(self, **n).is_some_and(|(_, place)| ran.past.contains(&place)));
+                    s.own += usize::from(
+                        ended && places(self, **n).is_some_and(|(_, place)| ran.trail.past.contains(&place)),
+                    );
                 }
             }
         }
         let facts = self.enc.log.iter().enumerate().filter(|(_, e)| matches!(e, Entry::Fact { .. }));
         audit.untried = u32::try_from(facts.filter(|(n, _)| !tried.contains(n)).count()).unwrap_or(u32::MAX);
+        audit.hides = self.enc.hidden > 0;
         audit.branches = Branches::of(&self.enc.ways, &self.ways);
         (audit, seen)
     }
@@ -378,10 +423,14 @@ impl<'a, 'l> Auditor<'a, 'l> {
         let mut machine = at.fork();
         let Encoder { terms, sorts, .. } = &mut *self.enc;
         let vars = |of: &[TermId]| -> Vec<Option<&Part>> { of.iter().map(|&v| said_of(terms, case, v)).collect() };
-        let (args, world) = (vars(&self.inputs.args), vars(&self.inputs.world));
+        let (mut args, world) = (vars(&self.inputs.args), vars(&self.inputs.world));
+        if let Some(copy) = self.decl.copy_of(lir) {
+            // The rows that somebody may read are what they are for who asks, of whom the terms say nothing.
+            args.splice(..copy.views.len().min(args.len()), [None]);
+        }
         let new = Draw::new(&mut rng, Around::world(&around), mentions);
         let mut filler = Filler { terms, sorts, machine: &mut machine, new };
-        for ((to, part), p) in start.args.iter_mut().zip(args).zip(self.decl.params(lir)) {
+        for ((to, part), p) in start.args.iter_mut().zip(args).zip(self.decl.asked(lir)) {
             filler.put(to, part, &p.ty, &p.check);
         }
         for ((to, part), s) in start.world.iter_mut().zip(world).zip(&lir.states).filter(|_| t > 0) {
@@ -389,6 +438,7 @@ impl<'a, 'l> Auditor<'a, 'l> {
                 filler.put(to, part, &s.ty, &s.check);
             }
         }
+        draw::owns(&mut machine, self.decl, &start.world, &mut start.args, &mut rng);
         Some(start)
     }
 
@@ -413,7 +463,11 @@ impl<'a, 'l> Auditor<'a, 'l> {
                 s.reached += 1;
             }
         }
-        match self.broken(&look) {
+        let broken = self.broken(&look);
+        let stopped = look.stopped.as_ref().filter(|_| broken.is_none() && look.at.is_none() && look.enters);
+        let call = || draw::call(self.at.lir, self.decl, &start);
+        Stopped::note(&mut audit.stopped, self.at.lir, stopped, &look.fell, call);
+        match broken {
             Some(at) if seen.get(&at).is_some_and(|s| s.broken.is_none()) => {
                 let broken = Broken { unseen: look.unseen, ..self.smallest(start, at) };
                 if let Some(s) = seen.get_mut(&at) {
@@ -429,17 +483,6 @@ impl<'a, 'l> Auditor<'a, 'l> {
             }
             None => {}
         }
-    }
-
-    /// Whether the declaration's own `@pre` let the run in. One that stops there is in when it had begun the body, which
-    /// called the declaration again.
-    fn enters(&self, ran: &Ran<'l>) -> bool {
-        let Ended::Stops(d) = &ran.ended else { return true };
-        let lir = self.at.lir;
-        let at_own = d.code == Kind::Pre.code() && self.decl.pre(lir).iter().any(|c| d.span == Some(c.span));
-        let body = self.decl.body(lir).expr().map(|e| e.span);
-        let within = |b: Span| ran.past.iter().any(|&(file, lo, hi)| file == b.file.0 && b.lo <= lo && hi <= b.hi);
-        !at_own || body.is_some_and(within)
     }
 
     fn run_from(&mut self, start: &Start<'l>) -> Ran<'l> {
@@ -499,8 +542,9 @@ impl<'a, 'l> Auditor<'a, 'l> {
             unseen: false,
             stopped: None,
             ended: matches!(ran.ended, Ended::Gives(_) | Ended::Fails(_)),
-            enters: self.enters(&ran),
+            enters: ran.enters(self.at.lir, self.decl),
             failed: None,
+            fell: ran.trail.failed.clone(),
             wrong: Vec::new(),
         };
         if let Ended::Undecided = ran.ended {
@@ -508,7 +552,7 @@ impl<'a, 'l> Auditor<'a, 'l> {
         }
         let lir = self.at.lir;
         let mut vars = BTreeMap::new();
-        let types = self.decl.params(lir).iter().map(|p| &p.ty).zip(&start.args).zip(&self.inputs.args);
+        let types = self.decl.params(lir).iter().map(|p| &p.ty).zip(&ran.args).zip(&self.inputs.args);
         let states = lir.states.iter().map(|s| &s.ty).zip(&start.world).zip(&self.inputs.world);
         for ((ty, v), &var) in types.chain(states) {
             if let Some(v) = self.untyped(v, ty) {
@@ -584,7 +628,7 @@ impl<'a, 'l> Auditor<'a, 'l> {
                     };
                     // What a run was stopped before it did not come to. That an arm takes the value is asked of every
                     // run that gets past the `match`; and what the terms do not say of a member, the evaluator does.
-                    let past = ran.past.contains(&(c.span.file.0, c.span.lo, c.span.hi));
+                    let past = ran.trail.past.contains(&(c.span.file.0, c.span.lo, c.span.hi));
                     let came = match path {
                         _ if c.goal == Terms::FALSE => past,
                         Some(path) => path,
@@ -607,7 +651,7 @@ impl<'a, 'l> Auditor<'a, 'l> {
         }
         for (went, way) in self.ways.iter_mut().zip(&ways).filter(|(went, _)| !went.gone) {
             let goes = goes(&mut model, way);
-            let is_past = way.runs.is_some_and(|at| ran.past.contains(&place(at)));
+            let is_past = way.runs.is_some_and(|at| ran.trail.past.contains(&place(at)));
             went.told |= goes.is_some();
             went.gone = goes != Some(false) && is_past || goes == Some(true) && look.ended;
             if went.never && goes == Some(true) && look.ended {

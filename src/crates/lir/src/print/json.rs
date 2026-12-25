@@ -7,7 +7,9 @@ use crate::node::*;
 use crate::program::*;
 use crate::ty::{DTy, GenericArg, LTy};
 use spec_lang_ir::laws::Thing;
-use spec_lang_ir::{Backoff, Brand, Level, Listener, Mentions, Open, Over, RowOp, RowOps, RuleId, Who, dim_text};
+use spec_lang_ir::{
+    Backoff, Brand, FnId, Level, Listener, Mentions, Open, Over, RowOp, RowOps, RuleId, StateId, Who, dim_text,
+};
 use spec_lang_wire::{Json, Object};
 use spec_lang_world::{Automaton, Fitting};
 
@@ -480,6 +482,11 @@ fn guard(g: &Guard) -> Object {
     via(o, g.via)
 }
 
+fn copy_of(c: &CopyOf) -> Object {
+    let view = |(state, seen): &(StateId, FnId)| Object::new().set("state", state.0).set("seen", seen.0);
+    Object::new().set("fn", c.func.0).set("asks", c.asks.0).set("views", arr(&c.views, view))
+}
+
 fn budget(b: &Budget) -> Option<Object> {
     let within = b.within.map(|w| {
         let over = match w.over {
@@ -810,6 +817,7 @@ pub fn program(lir: &Lir) -> Object {
                     .set_opt("budget", budget(&f.budget))
                     .set_opt("memo", f.memo)
                     .set_opt("triggers", some(&f.triggers, note))
+                    .set_opt("copy_of", f.copy_of.as_ref().map(copy_of))
             }),
         )
         .set(

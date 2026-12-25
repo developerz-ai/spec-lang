@@ -154,6 +154,24 @@ pub enum Flow<'l> {
 }
 
 /// The evaluator: a program, a world, the handlers' pretend state.
+/// By file, first and last byte.
+type Place = (u32, u32, u32);
+
+fn place(at: Span) -> Place {
+    (at.file.0, at.lo, at.hi)
+}
+
+/// Where a run came.
+#[derive(Debug, Default)]
+pub struct Trail {
+    /// What had a value, or was done.
+    pub past: BTreeSet<Place>,
+    /// What failed, and with what, also where that was handled.
+    pub failed: BTreeSet<(Place, String)>,
+    /// Something has just failed, and what is around it goes on failing.
+    fails: bool,
+}
+
 #[derive(Debug)]
 pub struct Machine<'l> {
     pub lir: &'l Lir,
@@ -180,8 +198,8 @@ pub struct Machine<'l> {
     walks: Rc<RefCell<BTreeMap<ClaimId, Rc<Walk>>>>,
     /// The calls of a run, kept while somebody listens (`heard.rs`); a fork has none.
     pub(super) heard: Option<Box<Heard<'l>>>,
-    /// The places a run got past, by file, first and last byte, kept while somebody asks for them; a fork has none.
-    pub past: Option<BTreeSet<(u32, u32, u32)>>,
+    /// Where a run came, kept while somebody asks for it; a fork has none.
+    pub trail: Option<Trail>,
     /// The place of the item at which the last `list.all` or `list.any` that stopped did so.
     pub(super) stopped: usize,
     /// The values that were held to their types already (`conform.rs`).
@@ -211,7 +229,7 @@ impl<'l> Machine<'l> {
             notes: Rc::default(),
             walks: Rc::default(),
             heard: None,
-            past: None,
+            trail: None,
             stopped: 0,
             found: Found::default(),
             parts: Parts::default(),
@@ -280,7 +298,7 @@ impl<'l> Machine<'l> {
             notes: self.notes.clone(),
             walks: self.walks.clone(),
             heard: None,
-            past: None,
+            trail: None,
             stopped: 0,
             found: Found::default(),
             parts: Parts::default(),
@@ -336,8 +354,18 @@ impl<'l> Machine<'l> {
 
     /// An expression has its value, a statement is done.
     pub(super) fn got_past(&mut self, at: Span) {
-        if let Some(past) = &mut self.past {
-            past.insert((at.file.0, at.lo, at.hi));
+        if let Some(trail) = &mut self.trail {
+            trail.past.insert(place(at));
+            trail.fails = false;
+        }
+    }
+
+    /// An expression has no value. It fails there, unless one inside of it has.
+    pub(super) fn ends_at(&mut self, at: Span, halt: &Halt<'l>) {
+        if let (Some(trail), Halt::Fail(f)) = (&mut self.trail, halt)
+            && !std::mem::replace(&mut trail.fails, true)
+        {
+            trail.failed.insert((place(at), f.name.clone()));
         }
     }
 

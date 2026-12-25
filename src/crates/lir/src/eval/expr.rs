@@ -38,7 +38,7 @@ impl<'l> Machine<'l> {
 
     pub fn eval(&mut self, env: &mut Env<'l>, e: &'l Expr) -> Halted<'l, Value<'l>> {
         self.tick(e.span)?;
-        let v = self.nest(Some(e.span), |m| m.eval_kind(env, e))?;
+        let v = self.nest(Some(e.span), |m| m.eval_kind(env, e)).inspect_err(|halt| self.ends_at(e.span, halt))?;
         if let ExprKind::Interp(_) | ExprKind::Prim { .. } = &e.kind {
             self.pay(&v, e.span)?;
         }

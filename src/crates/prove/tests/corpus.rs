@@ -86,7 +86,10 @@ fn each_program<T: Send>(f: impl Fn(&Path) -> Option<T> + Sync) -> Vec<(String, 
 fn defects(r: &Report) -> Vec<String> {
     let refused = r.refused.iter().map(|k| format!("the kernel did not take {k}"));
     let wrong = r.audit.wrong.iter().map(|w| format!("{}: {w}", r.name));
-    wrong.chain(r.unsound.iter().map(|k| format!("{k} is proven and broken"))).chain(refused).collect()
+    wrong
+        .chain(r.unsound.iter().map(|u| format!("{} is proven and {} breaks it", u.claim, u.by)))
+        .chain(refused)
+        .collect()
 }
 
 fn law_defects(l: &LawReport) -> Vec<String> {

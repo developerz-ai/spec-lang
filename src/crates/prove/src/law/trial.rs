@@ -4,7 +4,7 @@
 use super::Break;
 use super::judge::{Made, Verdict, verdict};
 use super::stage::{Looked, Room, Stage, starts_traces};
-use crate::audit::{Branches, Past, TRIES, Went, goes, place, said_of, same, truth_of_facts};
+use crate::audit::{Branches, Past, Stopped, TRIES, Went, goes, place, said_of, same, truth_of_facts};
 use crate::draw::{self, Decl, Ended, Ran, Start};
 use crate::encode::law::Place;
 use crate::encode::{Encoder, Entry, Since, Way};
@@ -224,6 +224,11 @@ impl<'a, 'l> Trial<'a, 'l> {
     fn ran(&mut self, r: RuleId, from: &Start<'l>) -> Ran<'l> {
         let ran = draw::run(self.at, Decl::Rule(r), from);
         self.spend(ran.steps);
+        let lir = self.at.lir;
+        let by = if let Ended::Stops(d) = &ran.ended { Some(&**d) } else { None };
+        let by = by.filter(|_| ran.enters(lir, Decl::Rule(r)));
+        let call = || draw::call(lir, Decl::Rule(r), from);
+        Stopped::note(self.looked.stopped.entry(r).or_default(), lir, by, &ran.trail.failed, call);
         ran
     }
 

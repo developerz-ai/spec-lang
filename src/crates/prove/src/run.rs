@@ -10,6 +10,7 @@ use crate::draw::{self, Decl};
 use crate::encode::{Encoder, Entry, Gone, NotSeen};
 use crate::rests::{self, Rest};
 use crate::solve::{Asked, Case, Found, Stop, Why, solve};
+use crate::{copies, stops};
 use spec_lang_diag::Diag;
 use spec_lang_ir::{DeclRef, Mentions, Program, mentions};
 use spec_lang_ir::{FnId, RuleId, RuleKind};
@@ -127,6 +128,8 @@ pub struct Ruling {
     pub reached: u32,
     /// Of a proof the promises it leans on that are not proven themselves, and the holes that a run may come to first.
     pub rests: BTreeSet<Rest>,
+    /// Where the ruling is on the copy of a `fn`: `over the rows that `mine` may read`.
+    pub over: Option<String>,
     pub(crate) end: End,
     /// What its proof leans on of what others answer for, and of the claims before it.
     pub(crate) leans: Vec<Owed>,
@@ -137,6 +140,14 @@ impl Ruling {
     pub fn sampled(&self) -> Option<u32> {
         (matches!(self.level, Level::Unknown { counter: None, .. }) && self.reached > 0).then_some(self.reached)
     }
+}
+
+/// A claim with a proof that a run breaks.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unsound {
+    pub claim: String,
+    /// `a run`, or whose.
+    pub by: String,
 }
 
 /// Everything of one declaration.
@@ -150,8 +161,8 @@ pub struct Report {
     /// Pieces nothing was said about; claims in them are not listed.
     pub not_seen: Vec<NotSeen>,
     pub audit: Audit,
-    /// Claims with a certificate that a run breaks all the same, by their keys. None of them is proven.
-    pub unsound: Vec<String>,
+    /// Claims with a certificate that a run breaks all the same. None of them is proven.
+    pub unsound: Vec<Unsound>,
     /// Claims whose certificate the kernel did not take, each with the reason.
     pub refused: Vec<String>,
     /// By the clock: for a person, never for a file.
@@ -188,8 +199,8 @@ impl Report {
             let says = format!("the terms of `{}` are not what it does, so nothing of it is proven: {w}", self.name);
             out.push(Diag::error("E-PROVE-AUDIT", self.span, says).with_decl(self.name.clone()));
         }
-        for key in &self.unsound {
-            let says = format!("`{key}` has a proof that the kernel accepted, and a run breaks it");
+        for Unsound { claim, by } in &self.unsound {
+            let says = format!("`{claim}` has a proof that the kernel accepted, and {by} breaks it");
             out.push(Diag::error("E-PROVE-UNSOUND", self.span, says).with_decl(self.name.clone()));
         }
         for c in &self.claims {
@@ -259,6 +270,7 @@ pub fn prove(prog: &Program, lir: &Lir, decls: &[Decl], options: Options) -> Res
         });
     }
     let facts = Facts::of(lir);
+    let decls: Vec<Decl> = decls.iter().copied().chain(copies::of(lir, decls)).collect();
     let texts: Vec<Written> = decls.iter().map(|d| Written::of(prog, lir, &facts, *d)).collect();
     let n = u32::try_from(decls.len()).unwrap_or(u32::MAX);
     let one = |heard: &mut Heard<'_>, i: u32| {
@@ -267,10 +279,16 @@ pub fn prove(prog: &Program, lir: &Lir, decls: &[Decl], options: Options) -> Res
             Decl::Fn(f) => eval::Callee::Fn(f),
             Decl::Rule(r) => eval::Callee::Rule(r),
         };
-        let done = Reports(vec![report((lir, &facts), decls[i], &texts[i], heard.calls(who), options)]);
+        // The tests call a copy with what somebody may read, and not with who that is.
+        let heard = if decls[i].copy_of(lir).is_some() { &[] } else { heard.calls(who) };
+        let done = Reports(vec![report((lir, &facts), decls[i], &texts[i], heard, options)]);
         RunResult::<(), Reports> { tally: done, failure: None, record: None }
     };
     let mut reports = decide(n, options.jobs.max(1), |()| Weight::Failed, || Heard::of(lir), one).tally.0;
+    let (own, copied) = reports.drain(..).partition(|r| r.decl.copy_of(lir).is_none());
+    reports = own;
+    copies::join(lir, &facts, &mut reports, copied);
+    stops::hold(lir, &facts, &mut reports);
     rests::settle(lir, &mut reports);
     Ok(reports)
 }
@@ -291,7 +309,7 @@ impl Written {
             Decl::Fn(f) => Callee::Fn(f),
             Decl::Rule(r) => Callee::Rule(r),
         });
-        let Some(d) = written(prog, lir, d) else { return Written { comes_back, ..Written::default() } };
+        let Some(d) = written(prog, lir, d.origin(lir)) else { return Written { comes_back, ..Written::default() } };
         Written { mentions: mentions(prog, d), elsewhere: elsewhere(prog, d), caller: Caller::of(prog, d), comes_back }
     }
 }
@@ -304,7 +322,7 @@ fn report<'l>(
     options: Options,
 ) -> Report {
     let from = Instant::now();
-    let info = decl.info(lir);
+    let info = decl.origin(lir).info(lir);
     let mut report = Report {
         decl,
         name: info.qualified.clone(),
@@ -375,7 +393,9 @@ fn report<'l>(
         let (Entry::Claim(c), Some(found)) = (entry, found.remove(&n)) else { continue };
         let seen = seen.get(&n).cloned().unwrap_or_default();
         match (&found, &seen.broken) {
-            (Ok(Found::Proved { .. }), Some(broken)) if !broken.unseen => report.unsound.push(c.key.clone()),
+            (Ok(Found::Proved { .. }), Some(broken)) if !broken.unseen => {
+                report.unsound.push(Unsound { claim: c.key.clone(), by: "a run".into() })
+            }
             (Ok(Found::Open(Stop { why: Why::Refused(f), .. })), _) => report.refused.push(format!("{}: {f}", c.key)),
             _ => {}
         }
@@ -399,6 +419,7 @@ fn report<'l>(
             level,
             reached: seen.reached,
             rests,
+            over: None,
             end: c.end.clone(),
             leans: leans.remove(&n).unwrap_or_default(),
         });
@@ -422,7 +443,7 @@ fn contradicted(report: &mut Report, log: &[Entry], one_of: &BTreeSet<Vec<usize>
         if rulings.iter().all(|r| matches!(r.level, Level::Proven { .. })) {
             for r in &mut rulings {
                 r.level = Level::Unknown { why: "a run is stopped here or at a claim like it".into(), counter: None };
-                report.unsound.push(r.key.clone());
+                report.unsound.push(Unsound { claim: r.key.clone(), by: "a run".into() });
             }
         }
     }
@@ -443,7 +464,7 @@ fn level<'l>(
         let run = Counter {
             call: draw::call(at.lir, decl, &broken.start),
             world: draw::world(at, &broken.start),
-            says: broken.says.clone(),
+            says: copies::plain(at.lir, &broken.says),
             own: seen.own,
         };
         return if !broken.from_the_start {

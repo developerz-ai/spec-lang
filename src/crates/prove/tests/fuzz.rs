@@ -135,7 +135,7 @@ fn what_is_proven_holds_on_inputs_nobody_saw() {
             let options = Options { steps: 100, ..Options::default() };
             for r in prove(&checked.prog, &lir, &declarations(&checked.prog, &lir), options).unwrap() {
                 assert_eq!(r.audit.wrong, Vec::<String>::new(), "{n}: {text}");
-                assert_eq!(r.unsound, Vec::<String>::new(), "{n}: {text}");
+                assert_eq!(r.unsound, vec![], "{n}: {text}");
                 assert_eq!(r.refused, Vec::<String>::new(), "{n}: {text}");
                 let promised =
                     |level| r.claims.iter().filter(|c| c.kind.promised() && c.level.as_str() == level).count();

@@ -83,6 +83,7 @@ pub fn func(name: &str, params: Vec<Param>, body: Expr) -> Func {
         triggers: Vec::new(),
         budget: Budget::default(),
         memo: None,
+        copy_of: None,
     }
 }
 

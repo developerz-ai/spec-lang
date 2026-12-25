@@ -93,6 +93,21 @@ impl End {
     pub fn of_result(span: Span) -> End {
         End::Stop { code: "E-CLAIM", span, says: "the result: ".into() }
     }
+
+    /// Whether it stops a run with this code at this place.
+    pub fn is_at(&self, with: &str, at: Span) -> bool {
+        matches!(self, End::Stop { code, span, .. } if *code == with && *span == at)
+    }
+
+    /// Whether the operation fails with this error.
+    pub fn is_failure(&self, error: &str) -> bool {
+        matches!(self, End::Fail(name) if *name == error)
+    }
+
+    /// Whether what it says of a run that it stops begins so.
+    pub fn says(&self, message: &str) -> bool {
+        matches!(self, End::Stop { says, .. } if message.starts_with(says.as_str()))
+    }
 }
 
 /// One claim, as the encoder found it.

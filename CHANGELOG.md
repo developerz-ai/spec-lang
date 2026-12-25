@@ -28,6 +28,7 @@ The first release of a programming language for AI authors: write rules, tests a
   - The law leans on another one, which a rule of another module or the deadline of a flow breaks.
   - Private rules that call only each other, and that nobody else calls yet, write what the law reads. `spec-lang test` did not begin a trace behind them either; both do now.
   - `fits` of `xs.sum()` said nothing of the sums on the way to it.
+  - A function reads a state with an `@access`, and its promise leans on a `where` about all the rows, as `self.size >= 1`: whoever asks sees only some of them. It is now proven for these too, or the report says over whose rows it is not.
 
   A call that runs out of room is no part of any proof, and the report says so now: numbers of 128 bits, 64 MiB of text, ten million items. No proof of an earlier build counts any more: `spec-lang prove --check` refuses its `spec-lang.ledger`, and `spec-lang prove` writes it anew.
 - **`spec-lang prove` names what a proof does not cover, wherever the proof stands.** One that leans on a promise which is not proven, or which a `foreign` body makes, says which, and the ledger's row of a law says who else writes the states it speaks of. The ledger is format 3 for it; `spec-lang prove` writes one of format 2 anew.
