@@ -220,6 +220,21 @@ export function ready(w: World): readonly Turn[] {
   return [...first, ...rt.sortBy(live, (turn: Turn) => (turn.kind === "Asked" ? turn.at : turn.number_), rt.int)];
 }
 
+/** fn who */
+export function who(turn: Turn): string {
+  if (turn.kind === "Asked") {
+    return "";
+  }
+  return "http.call";
+}
+
+/** fn unfinished */
+export function unfinished(w: World): bigint {
+  let count: bigint = BigInt(w.queue.length);
+  count = count + w.httpCallRuns.size;
+  return count;
+}
+
 /** fn due */
 export function due(w: World): readonly Due[] {
   return rt.sort([Due.make([rt.at(w.dueNext, 0n), What.make("Timer0")])], Due);

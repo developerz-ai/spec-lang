@@ -304,7 +304,7 @@ Usable as calls in a test, or in `@given`. Rows marked **new** are proposals ([0
 | `random.seed(n: Int)` | test | **new**; the numbers from here on; in the `@given` of a law over one trace, those of every trace |
 | `store.conflict(n: Int)` | test | **new**; the next `n` commits lose a race and rerun |
 | `crash()` | test | **new**; stop and restart here; in a `Trace`, anywhere |
-| `tasks.drain()` | test | **new**; runs started tasks and deliveries until none is left, moving the clock across backoff waits; it fires no `every` or `tick` |
+| `tasks.drain()` | test | **new**; runs started tasks and deliveries until none is left, moving the clock across backoff waits; it fires no `every` or `tick`. [100,000 turns](06-logic-and-tests.md#testing-a-task) at most |
 | `tasks.dead: List[Dead]` | test | the runs that ended in failure, in the order they ended, each `Dead(task, key, attempt, error, at)`; a run is in it once, and leaves it when it ends well under its key |
 
 `@given(place -> value)` replaces that place. Handlers apply left to right.

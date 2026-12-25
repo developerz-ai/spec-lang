@@ -18,7 +18,6 @@ use spec_lang_engine::display::show;
 use spec_lang_engine::machine::clock::Tie;
 use spec_lang_engine::machine::faults::{Planned, Wrong};
 use spec_lang_engine::machine::policy::{Outside, Policy, Timers};
-use spec_lang_engine::world::RunState;
 use spec_lang_engine::{Event, Halted, Interp, Snapshot, Step, Tail, Trace, Value, World};
 use spec_lang_ir::laws::{called, looks_ahead, start_rules};
 use spec_lang_ir::*;
@@ -363,7 +362,7 @@ impl TraceRun {
         flight.again.clear();
         if !matches!(self.start, Start::Given) {
             flight.queue.clear();
-            flight.runs.retain(|_, run| !matches!(run.state, RunState::Live));
+            flight.runs.forget();
         }
         it.machine.policy.outside = self.faults.map_or(Outside::Drawn, Outside::Planned);
         self.prefix = std::mem::take(&mut self.steps);

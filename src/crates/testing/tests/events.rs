@@ -173,7 +173,7 @@ fn events_that_cause_each_other_end_a_test_with_an_error() {
     );
     let report = run_all(&p, Config { traces: 20, ..Config::default() });
     let diag = report.checks[0].diag.clone().unwrap();
-    assert!(diag.code == "E-RUNTIME" && diag.message.contains("deliveries followed one call"), "{diag:?}");
+    assert!(diag.code == "E-RUNTIME" && diag.message.contains("`m.fro` and `m.to` start each other"), "{diag:?}");
     // Its traces end, so the law is still judged.
     assert_eq!(report.checks[1].status, Status::Pass, "{:?}", report.checks[1].diag);
 }

@@ -145,6 +145,21 @@ module Kernel_
     end
   end
 
+  # fn who (apps/bun.slg:1)
+  def self.who(turn)
+    case turn
+    when Turn::Asked then ""
+    when Turn::RunHttpCall then "http.call"
+    end
+  end
+
+  # fn unfinished (apps/bun.slg:1)
+  def self.unfinished
+    count = queue.size
+    count = count + http_call_runs.size
+    count
+  end
+
   # fn due (apps/bun.slg:1)
   def self.due = Spec::Lists.sort([Due.new(at: Spec::Lists.at(due_next, 0), what: What::Timer0)])
 

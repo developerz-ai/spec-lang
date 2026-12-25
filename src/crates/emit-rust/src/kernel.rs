@@ -294,6 +294,8 @@ fn waits(cx: &mut Cx<'_>, roles: &Roles<'_>) -> String {
         format!("fn set_now(&mut self, now: Time) {{ self.{now} = now; }}"),
         format!("fn set_time(&mut self, to: Time) -> R<()> {{ {}(self, to) }}", rule_path(cx, k.set)),
         format!("fn ready(&mut self) -> R<Vec<Self::Turn>> {{ {} }}", call_fn(cx, k.ready, "self", &[])),
+        format!("fn who(&mut self, turn: Self::Turn) -> R<String> {{ {} }}", call_fn(cx, k.who, "self", &["turn"])),
+        format!("fn unfinished(&mut self) -> R<Int> {{ {} }}", call_fn(cx, k.unfinished, "self", &[])),
         perform(cx, roles),
         deliver(cx, roles),
         lane(cx, roles),

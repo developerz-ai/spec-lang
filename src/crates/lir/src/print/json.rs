@@ -588,6 +588,8 @@ fn kernel(k: &Kernel) -> Object {
         .set("item", k.item.0)
         .set("waits", arr(&k.waits, wait))
         .set("ready", k.ready.0)
+        .set("who", k.who.0)
+        .set("unfinished", k.unfinished.0)
         .set("take", k.take.0)
         .set("due", k.due.0)
         .set("sites", arr(&k.sites, |(r, n)| Object::new().set("task", r.0).set("number", *n)))

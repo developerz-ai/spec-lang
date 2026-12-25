@@ -626,6 +626,8 @@ PROGRAM = Spec::Program.new do |p|
     ->(a) { Kernel_.shop_order_life_tags1(a[0], a[1]) }
   )
   p.fn("kernel.ready", [], ->(_a) { Kernel_.ready })
+  p.fn("kernel.who", [p.param("turn", -> { Spec::Type::PLAIN })], ->(a) { Kernel_.who(a[0]) })
+  p.fn("kernel.unfinished", [], ->(_a) { Kernel_.unfinished })
   p.fn("kernel.due", [], ->(_a) { Kernel_.due })
   p.law(
     "shop.Order.a_new_row_is_one_more",
@@ -987,6 +989,8 @@ PROGRAM = Spec::Program.new do |p|
     now: :now,
     counters: :counters,
     ready: "kernel.ready",
+    who: "kernel.who",
+    unfinished: "kernel.unfinished",
     take: "kernel.take",
     due: "kernel.due",
     set: "kernel.set",

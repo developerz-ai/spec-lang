@@ -796,6 +796,10 @@ pub struct Kernel {
     /// `fn () -> List[Turn]`: what may run now. Variant 0 is an item, `(at)` in the queue; variant `i + 1` a run of
     /// `runs[i]`, `(number, key)`.
     pub ready: FnId,
+    /// `fn (turn: Turn) -> Text`: whose turn that is, by the whole name of the rule.
+    pub who: FnId,
+    /// `fn () -> Int`: how much is under way, deliveries that wait and runs that have not ended.
+    pub unfinished: FnId,
     /// `rule (at: Int) -> Queued`: takes one out of the queue.
     pub take: RuleId,
     /// `fn () -> List[Due(at: Time, what: What)]`: what falls due, the first first.

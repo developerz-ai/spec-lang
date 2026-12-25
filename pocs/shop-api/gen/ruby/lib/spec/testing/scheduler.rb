@@ -3,6 +3,7 @@
 # The test runtime of the Ruby printer of spec-lang build: what happens between two commits.
 # The same in every generated project; change the printer, not this file.
 
+require_relative "follows"
 require_relative "passes"
 
 module Spec
@@ -32,8 +33,6 @@ module Spec
 
       # How many of the commits of one call may lose a race.
       CONFLICTS = 5
-      # How much may follow one call before it is taken for a circle.
-      SETTLE = 100_000
       # How much falls due in one length of time of a trace: with a second and a week in a program there is no end else.
       FALLEN = 100
       MOST = (1 << 32) - 1
@@ -120,16 +119,21 @@ module Spec
       # What may run now.
       def ready = fn(@plan.ready).call([])
 
-      # Runs what waits, and what that causes, until nothing does.
-      def settle
-        SETTLE.times do
-          waiting = ready
-          return if waiting.empty?
+      # Runs what waits, and what that causes, until nothing does: all that follows a call, or more of it.
+      def settle(call = Follows.new)
+        until (waiting = ready).empty?
+          turn = waiting[pick(waiting.size)]
+          next perform(turn) unless call.turn
 
-          perform(waiting[pick(waiting.size)])
+          who = fn(@plan.who).call([turn])
+          before = unfinished
+          perform(turn)
+          call.going << who if unfinished >= before
         end
-        Spec.stop!("E-RUNTIME", "#{SETTLE} deliveries followed one call: an event that causes itself?")
       end
+
+      # How much is under way: deliveries that wait, and runs that have not ended.
+      def unfinished = fn(@plan.unfinished).call([])
 
       # One of `count`: the first, unless an order is drawn.
       def pick(count) = @order && count > 1 ? @order.below(count) : 0
@@ -180,13 +184,15 @@ module Spec
 
       # `tasks.drain()`: until no run sleeps. Timers stand still.
       def drain
-        settle
+        call = Follows.new
+        settle(call)
         loop do
           falls = due
           break if falls.none? { |one| one.fall.kind == :wake }
 
+          call.turn
           first_due(falls.reject { |one| one.fall.kind == :timer })
-          settle
+          settle(call)
         end
         rule(@plan.set).call([now])
       end

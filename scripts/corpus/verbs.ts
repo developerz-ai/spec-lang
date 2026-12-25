@@ -101,9 +101,8 @@ export const LEFT_OUT: Record<string, string[]> = {
   "pocs/platformer/src": ["ask", "laws"],
   "pocs/sheet/src": ["ask", "prove", "test --mutate"],
   "pocs/together/src": ["ask", "prove", "test --mutate"],
-  // These two are hangs: what is copied is not paid for in evaluation steps, so no limit ends them in time. With the change
-  // the two tasks start each other for ever, and a loop goes on for ever that adds to a list behind a `mut` parameter.
-  "src/golden/F-BLOCKED/two-runs-that-wait": ["diff", "land"],
+  // This one is a hang: what is copied is not paid for in evaluation steps, so no limit ends it in time. With the change a
+  // loop goes on for ever that adds to a list behind a `mut` parameter.
   "src/corpus/machine-lent": ["edit --replace", "land"],
 };
 

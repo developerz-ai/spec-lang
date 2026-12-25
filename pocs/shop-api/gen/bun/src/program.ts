@@ -723,6 +723,24 @@ export const kernelReadyFn: rt.FnInfo<World> = {
   call: (w, _a) => kernel.ready(w),
 };
 
+export const kernelWhoFn: rt.FnInfo<World> = {
+  id: "kernel.who",
+  name: "who",
+  why: undefined,
+  params: [{ name: "turn", type: kernel.Turn, hasDefault: false, unseen: true }],
+  result: rt.text,
+  call: (_w, a) => kernel.who(a[0] as kernel.Turn),
+};
+
+export const kernelUnfinishedFn: rt.FnInfo<World> = {
+  id: "kernel.unfinished",
+  name: "unfinished",
+  why: undefined,
+  params: [],
+  result: rt.int,
+  call: (w, _a) => kernel.unfinished(w),
+};
+
 export const kernelDueFn: rt.FnInfo<World> = {
   id: "kernel.due",
   name: "due",
@@ -940,6 +958,8 @@ export const kernelTable: rt.Kernel<World> = {
     },
   },
   ready: kernel.ready,
+  who: (_, turn) => kernel.who(turn as kernel.Turn),
+  unfinished: kernel.unfinished,
   take: kernel.take,
   waits: {},
   due: kernel.due,
@@ -1009,6 +1029,8 @@ export const program: rt.Program<World, WorldValue> = {
     kernelShopOrderLifeLegalFn,
     kernelShopOrderLifeTags1Fn,
     kernelReadyFn,
+    kernelWhoFn,
+    kernelUnfinishedFn,
     kernelDueFn,
   ],
   laws: [

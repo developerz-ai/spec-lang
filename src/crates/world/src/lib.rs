@@ -19,6 +19,8 @@
 //! | [`room`] | how large a value gets |
 //! | [`stack`] | the thread an evaluation runs on, and how deep it may nest |
 //! | [`stopwatch`] | how long a check took, on hosts with a clock |
+//! | [`table`] | a sorted map whose copies share what they hold |
+//! | [`turns`] | how much may follow one call |
 
 pub mod automaton;
 pub mod beside;
@@ -35,6 +37,8 @@ pub mod rng;
 pub mod room;
 pub mod stack;
 pub mod stopwatch;
+pub mod table;
+pub mod turns;
 
 pub use automaton::Automaton;
 pub use config::Config;

@@ -11,6 +11,7 @@ mod conform;
 mod contract;
 mod expr;
 mod faults;
+mod follows;
 mod generate;
 mod heard;
 mod judge;

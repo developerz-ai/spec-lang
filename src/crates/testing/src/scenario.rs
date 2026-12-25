@@ -20,6 +20,9 @@ use std::cell::OnceCell;
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
+/// How many refusals that no step shows are told of a run that failed.
+const REFUSED: usize = 10;
+
 /// The `Time` literals of the program and its constants that are a `Time`, each once, with 0. A constant that has no value
 /// fails where it is read.
 fn durations(base: &Interp<'_>) -> Vec<i128> {
@@ -576,10 +579,15 @@ impl<'p> Ctx<'p> {
 
     /// `d` of a run that failed, with the deliveries that were refused in it: no step of the test shows them.
     fn refused_unseen(&self, it: &Interp<'_>, d: Diag) -> Diag {
-        it.machine.refused.iter().fold(d, |d, (e, f)| {
+        let refused = &it.machine.refused;
+        let d = refused.iter().take(REFUSED).fold(d, |d, (e, f)| {
             let f = show(self.prog, &Value::Failure(f.clone()));
             d.with_note(format!("refused in this run, after a step: {} -> {f}", display::call(self.prog, e)))
-        })
+        });
+        match refused.len().saturating_sub(REFUSED) {
+            0 => d,
+            more => d.with_note(format!("and {more} more that were refused like these")),
+        }
     }
 
     fn run_body(&self, it: &mut Interp<'p>, t: TestId, args: Vec<Option<Value>>, starts: &mut Starts) -> Run {

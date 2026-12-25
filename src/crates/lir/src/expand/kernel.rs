@@ -229,6 +229,37 @@ impl Queue {
         stmts.push(at.ret(at.prim(Prim::ListConcat, vec![at.local(&first), live], turns.clone())));
         (m.func(at, "ready", &[], at.value(stmts, turns)), turn)
     }
+
+    /// `fn (turn: Turn) -> Text`.
+    fn who(&self, m: &mut Making<'_>, at: At, runs: &[Runs], turn: &Cases) -> FnId {
+        let name = |r: RuleId| at.e(ExprKind::Text(m.lir.rule(r).info.qualified.clone()), LTy::Text);
+        let all = LTy::list(self.queued.ty());
+        let arm = |tag: usize| {
+            at.arm(turn, tag, |mut of| match tag.checked_sub(1) {
+                Some(run) => name(runs[run].task),
+                None if self.waits.is_empty() => at.e(ExprKind::Text(String::new()), LTy::Text),
+                None => {
+                    let queued = vec![at.state(self.queue, &all), of.swap_remove(0)];
+                    let queued = at.prim(Prim::ListIndex, queued, self.queued.ty());
+                    let to = |tag: usize| at.arm(&self.item, tag, |_| name(self.waits[tag].rule));
+                    at.choose(at.field(&self.queued, queued, "item"), (0..self.waits.len()).map(to).collect())
+                }
+            })
+        };
+        let param = named("turn", turn.ty());
+        let body = at.choose(at.local(&param), (0..=runs.len()).map(arm).collect());
+        m.func(at, "who", &[param], body)
+    }
+
+    /// `fn () -> Int`.
+    fn unfinished(&self, m: &mut Making<'_>, at: At, runs: &[Runs]) -> FnId {
+        let queue = at.state(self.queue, &LTy::list(self.queued.ty()));
+        let (count, start) = at.var("count", at.prim(Prim::ListSize, vec![queue], LTy::Int));
+        let mut stmts = vec![start];
+        stmts.extend(runs.iter().map(|r| r.count(at, &count)));
+        stmts.push(at.ret(at.local(&count)));
+        m.func(at, "unfinished", &[], at.value(stmts, LTy::Int))
+    }
 }
 
 /// What falls due, in the order of the source.
@@ -375,7 +406,9 @@ pub(super) fn make(
     entry: TypeId,
 ) -> Kernel {
     let (due_next, timers, set) = timers(m, at, q.clock, ticks);
-    let (ready, _) = q.ready(m, at, &runs);
+    let (ready, turn) = q.ready(m, at, &runs);
+    let who = q.who(m, at, &runs, &turn);
+    let unfinished = q.unfinished(m, at, &runs);
     let take = q.take(m, at);
     let forget = q.forget(m, at, &runs);
     let crash = crash(m, at);
@@ -387,6 +420,8 @@ pub(super) fn make(
         item: q.item.id,
         waits: q.waits.clone(),
         ready,
+        who,
+        unfinished,
         take,
         due,
         falls,

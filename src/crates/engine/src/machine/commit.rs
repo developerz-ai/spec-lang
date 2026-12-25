@@ -80,7 +80,7 @@ impl Interp<'_> {
         self.machine.unowed = false;
         let result = self.ordered(|it| it.call_rule(r, targs, args.clone()));
         self.machine.frame = frame;
-        if self.world.flight.queue.last().is_some_and(|i| i.commit == self.world.flight.commits) {
+        if self.world.flight.queue.last_commit() == Some(self.world.flight.commits) {
             Rc::make_mut(&mut self.world.flight).commits += 1;
         }
         if let Some(before) = before {

@@ -114,7 +114,7 @@ impl Interp<'_> {
             return gave;
         }
         let now = self.world.now;
-        let began = *Rc::make_mut(&mut self.run_now()?.journal).began.entry(path.clone()).or_insert(now);
+        let began = *self.journal()?.began.entry(path.clone()).or_insert(now);
         loop {
             let mut stands = Vec::with_capacity(branches.len());
             let (mut open, mut held) = (Vec::new(), Held::default());

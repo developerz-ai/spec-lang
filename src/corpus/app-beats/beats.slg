@@ -1,0 +1,39 @@
+// app-beats: a task that sleeps and starts itself again, for as long as the app lives. A test would stop it after
+// 100,000 turns ("Testing a task" in docs/idea/06); an app counts nothing, so hours in which nobody looked are made up for.
+use cli;
+use jobs;
+
+state beats: Int = 0;
+
+rule beat() = {
+  beats = beats + 1;
+  sleeps.start();
+}
+
+@assume("the first try only waits, so a run beats once")
+@retry(2, on: Early, backoff: 1s)
+task sleeps() = {
+  if run.attempt == 1 { fail Early; }
+  beat();
+}
+
+@why("from now on it beats once a second")
+@on(cli("begin"))
+@uses(out.write)
+pub rule begin() = {
+  sleeps.start();
+  out.line("it beats");
+}
+
+@why("how often it has")
+@on(cli("beats"))
+@uses(beats.read, out.write)
+pub rule count() = {
+  out.line("{beats}");
+}
+
+test it_goes_on = {
+  begin();
+  clock.advance(60s);
+  assert beats == 60 and tasks.dead == [];
+}

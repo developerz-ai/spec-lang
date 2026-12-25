@@ -2,6 +2,7 @@
 //! go wrong. The states, and most of what changes them, are the program's own, in its module `kernel`; here is what no
 //! function of it says: what is one commit, and what comes next.
 
+use super::follows::Follows;
 use super::program::Program;
 use super::rng::{Rng, seed_for};
 use super::time::Time;
@@ -14,8 +15,6 @@ use std::rc::Rc;
 
 /// How many commits of one call may lose a race.
 const CONFLICTS: u32 = 5;
-/// How much may follow one call before it is taken for a circle.
-const SETTLE: u32 = 100_000;
 
 /// What a program says of what waits and of what falls due.
 pub trait Waits: Program {
@@ -36,6 +35,10 @@ pub trait Waits: Program {
     fn set_time(&mut self, to: Time) -> R<()>;
     /// What may run now, in order.
     fn ready(&mut self) -> R<Vec<Self::Turn>>;
+    /// Whose turn it is, by the whole name of the rule.
+    fn who(&mut self, turn: Self::Turn) -> R<String>;
+    /// How much is under way: deliveries that wait, and runs that have not ended.
+    fn unfinished(&mut self) -> R<Int>;
     fn perform(&mut self, turn: Self::Turn) -> R<()>;
     /// Calls whom an item of the queue waits for.
     fn deliver(&mut self, queued: Self::Queued) -> R<()>;
@@ -302,15 +305,28 @@ pub fn one_of(rng: &mut Rng, n: usize) -> usize {
 
 /// Runs what waits, and what that causes, until nothing does.
 pub fn run_ready<P: Waits>(m: &mut P) -> R<()> {
-    for _ in 0..SETTLE {
+    run_after(m, &mut Follows::default())
+}
+
+/// The same, as more of what follows a call.
+pub fn run_after<P: Waits>(m: &mut P, call: &mut Follows) -> R<()> {
+    loop {
         let mut ready = m.ready()?;
         if ready.is_empty() {
             return Ok(());
         }
         let n = pick(m, ready.len());
-        m.perform(ready.swap_remove(n))?;
+        let turn = ready.swap_remove(n);
+        if !call.turn()? {
+            m.perform(turn)?;
+            continue;
+        }
+        let (who, before) = (m.who(turn.clone())?, m.unfinished()?);
+        m.perform(turn)?;
+        if m.unfinished()? >= before {
+            call.goes_on(who);
+        }
     }
-    Err(stop("E-RUNTIME", format!("{SETTLE} deliveries followed one call: an event that causes itself?")))
 }
 
 /// An item left the queue. In a trace a delivery may come once more, and the one of its lane before it no longer.
@@ -357,7 +373,8 @@ pub fn advance<P: Waits>(m: &mut P, d: Time) -> R<()> {
 
 /// `tasks.drain()`: time passes until no run sleeps.
 pub fn drain<P: Waits>(m: &mut P) -> R<()> {
-    run_ready(m)?;
+    let mut call = Follows::default();
+    run_after(m, &mut call)?;
     loop {
         let mut due = what_is_due(m)?;
         if !due.iter().any(|(_, what)| P::falls(what) == Falls::Wake) {
@@ -365,8 +382,9 @@ pub fn drain<P: Waits>(m: &mut P) -> R<()> {
             return m.set_time(now);
         }
         due.retain(|(_, what)| !matches!(P::falls(what), Falls::Timer(_)));
+        call.turn()?;
         first_due(m, due)?;
-        run_ready(m)?;
+        run_after(m, &mut call)?;
     }
 }
 

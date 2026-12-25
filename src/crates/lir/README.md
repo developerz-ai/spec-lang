@@ -453,8 +453,12 @@ One call from outside is one commit, however many rules it calls. `store.conflic
 2. A **lane** is a commit and a listener. Within a lane, deliveries keep their order; lanes overtake each other. What may run now, `ready`, is: the first of each lane, in queue order; then the runs that live and neither sleep nor wait for another, by number.
 3. A delivery leaves the queue and calls its listener from outside: `Listener.args` says which argument of the event each parameter takes, one without has its default. When the listener refuses, the delivery was made all the same; it is not tried again, and it fails nobody else. A stop (`E-CLAIM`, a hole, a foreign body) ends the check.
 4. A listener that is a task: the delivery starts a run ("Tasks", 1). `KeyReused` is then its refusal.
-5. To settle: while something is `ready`, `perform` number `pick(ready)`. In a test the stream is `Rng(seed_for(seed, "<check>#order", 0))`, one for the whole test, `<check>` as in the world's seed. More than 100,000 in one settle stop `E-RUNTIME`.
+5. To settle: while something is `ready`, `perform` number `pick(ready)`. In a test the stream is `Rng(seed_for(seed, "<check>#order", 0))`, one for the whole test, `<check>` as in the world's seed. The 100,001st turn that follows one call stops `E-RUNTIME` ("What follows one call", below).
 6. A test settles after each call, each `t.start(..)` and each thing that falls due, before its next step looks at anything. A listener's refusal does not fail the test. So nothing but a run that sleeps is under way between two steps, and `crash()` there changes nothing.
+
+**What follows one call** is counted in turns, 100,000 at most. Each `perform` is one. A call of a test, a `t.start(..)` and each thing that falls due in `clock.advance` begin a new count. One `tasks.drain()` is one count, however often it settles, and so is one direct call of a task that waits for its run ("Tasks", 12); there each sleep and each deadline that is over is a turn too. A timer that rings while a direct call waits is none, and what it causes has a count of its own. An app counts nothing: it does one thing after another, and no turn of it follows a call.
+
+The message is the same on every side: `` `main.back` and `main.there` start each other again and again: 100000 turns followed one call``. The names are those of whoever keeps it going: `who(turn)` of each of the last 1,000 turns after which `unfinished()` was no less than before it, each once, in the order of text. Of several all but the last stand with `, ` between them. Of one it is `` `main.there` starts again and again``, of none `what waits does not come to an end`.
 
 ### Time
 
@@ -1039,6 +1043,8 @@ Two mutants of the todo program (`next_no = no`, a misspelt `!high`) fail the sa
 - Statuses agree; diagnostics do not (messages, spans, shrunk counterexamples differ).
 - `Int` is `i128` in the evaluator, like the engine; the language's is unbounded.
 - The evaluation budget counts differently from the engine's.
+- The kernel goes through the table of all runs when one starts, ends or is looked for, so a turn costs more the more runs there were. Tasks that start each other under ever new keys come to the 100,000 turns late, and an honest chain of 1,000 runs that wait for each other, which the engine passes, ends here with "the evaluation budget ran out".
+- `clock.advance` over a long time with something due every nanosecond has no limit in a printed program: each thing that falls due begins a new count.
 - A pretend arm is one expression, so an operation that a pretend must keep and answer cannot be written: `vectors/libs/wire` has one that keeps and one that answers. A library that needs both in one call waits for the grammar.
 - "The world" is judged against `vectors/model.py`, the programs built from data and from their source: on the checks of `vectors/world` and `ahead`, of which 65 are laws over two traces, and as of 2026-12-22 on 6,723 checks of 249 programs that `wild.py` drew (`7000 7300 3` and `7300 7500 3`: three seeds, one trace for each law). Programs drawn before had found two mistakes in this crate and one in the model. The model is by the author of the text, so what both misread is not found.
 - Only the programs of `src/corpus` and the two POCs were judged; another program may find a lowering the corpus does not.

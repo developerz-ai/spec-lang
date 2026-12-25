@@ -61,6 +61,7 @@ const FAMILIES: &[(&str, &str)] = &[
     ("exact", include_str!("../runtime/rt/exact.rs")),
     ("faults", include_str!("../runtime/rt/faults.rs")),
     ("float", include_str!("../runtime/rt/float.rs")),
+    ("follows", include_str!("../runtime/rt/follows.rs")),
     ("id", include_str!("../runtime/rt/id.rs")),
     ("interval", include_str!("../runtime/rt/interval.rs")),
     ("live", include_str!("../runtime/rt/live.rs")),

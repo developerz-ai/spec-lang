@@ -206,6 +206,27 @@ rt::List<slg_program::kernel::Turn> ready(program::Machine& ctx) {
   }));
 }
 
+// fn kernel.who
+rt::Text who(const slg_program::kernel::Turn& turn) {
+  if (std::holds_alternative<slg_program::kernel::Turn::Asked>(turn.alt)) {
+    [[maybe_unused]] const auto at0 = std::get<slg_program::kernel::Turn::Asked>(turn.alt).at;
+    return ""s;
+  }
+  if (std::holds_alternative<slg_program::kernel::Turn::RunHttpCall>(turn.alt)) {
+    [[maybe_unused]] const auto number1 = std::get<slg_program::kernel::Turn::RunHttpCall>(turn.alt).number;
+    [[maybe_unused]] const auto key1 = std::get<slg_program::kernel::Turn::RunHttpCall>(turn.alt).key;
+    return "http.call"s;
+  }
+  rt::no_arm();
+}
+
+// fn kernel.unfinished
+rt::Int unfinished(program::Machine& ctx) {
+  rt::Int count = rt::size(ctx.kernel.queue);
+  count = count + rt::size(ctx.kernel.http_call_runs);
+  return count;
+}
+
 // fn kernel.due
 rt::List<slg_program::kernel::Due> due(program::Machine& ctx) {
   return rt::sort(rt::List<slg_program::kernel::Due>{

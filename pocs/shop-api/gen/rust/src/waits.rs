@@ -45,6 +45,12 @@ impl rt::world::Waits for Machine {
     fn ready(&mut self) -> R<Vec<Self::Turn>> {
         crate::kernel::ready(self)
     }
+    fn who(&mut self, turn: Self::Turn) -> R<String> {
+        crate::kernel::who(&turn)
+    }
+    fn unfinished(&mut self) -> R<Int> {
+        crate::kernel::unfinished(self)
+    }
     fn perform(&mut self, turn: Self::Turn) -> R<()> {
         match turn {
             crate::kernel::Turn::Asked { .. } => {

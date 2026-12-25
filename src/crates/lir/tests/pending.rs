@@ -445,6 +445,8 @@ fn kernel() -> Kernel {
         item: TypeId(2),
         waits: Vec::new(),
         ready: FnId(0),
+        who: FnId(0),
+        unfinished: FnId(0),
         take: RuleId(0),
         due: FnId(0),
         falls: Vec::new(),

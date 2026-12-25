@@ -204,6 +204,23 @@ pub fn ready(m: &mut Machine) -> R<Vec<Turn>> {
     )
 }
 
+/// Fn `kernel.who`, made for what waits, falls due or is under way.
+pub fn who(turn: &Turn) -> R<String> {
+    Ok(
+        match turn {
+            Turn::Asked { .. } => String::from(""),
+            Turn::RunHttpCall { .. } => String::from("http.call"),
+        },
+    )
+}
+
+/// Fn `kernel.unfinished`, made for what waits, falls due or is under way.
+pub fn unfinished(m: &mut Machine) -> R<Int> {
+    let mut count: Int = rt::int::count(m.kernel.queue.len());
+    count += rt::int::count(m.kernel.http_call_runs.len());
+    Ok(count)
+}
+
 /// Fn `kernel.due`, made for what waits, falls due or is under way.
 pub fn due(m: &mut Machine) -> R<Vec<Due>> {
     Ok(

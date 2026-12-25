@@ -140,7 +140,7 @@ impl Stated {
                 }
             }
             // The replies a rule has kept go with what its calls did.
-            for (key, kept) in &end.flight.replies {
+            for (key, kept) in end.flight.replies.iter() {
                 let rule = &prog.rule(key.0).info;
                 match flight.replies.get(key) {
                     None => drop(flight.replies.insert(key.clone(), kept.clone())),

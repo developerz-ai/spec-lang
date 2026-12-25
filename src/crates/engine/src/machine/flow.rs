@@ -14,6 +14,10 @@ use spec_lang_ir::*;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+/// The steps of an edge that is taken by itself: its flow has no expression that pays for it, and two such edges can go
+/// round for ever.
+const EDGE: u64 = 10;
+
 /// The records of one [`Stand`] below a place, by the keys on the way to each.
 type Records = BTreeMap<Vec<Value>, Value>;
 
@@ -235,6 +239,7 @@ impl<'p> Interp<'p> {
     /// The record at `place` takes the `n`-th edge of its flow by itself: a commit that nobody called.
     pub(super) fn expire(&mut self, place: &FlowPlace, n: u32) -> Halted<()> {
         let Some((flow, edge)) = self.edge_of(place, n) else { return Ok(()) };
+        self.pays_for(EDGE, edge.span)?;
         let (Some(stand), Some(sum)) = (self.stands.get(place.stand as usize).cloned(), self.prog.flow_sum(flow))
         else {
             return Ok(());

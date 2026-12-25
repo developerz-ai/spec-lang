@@ -153,6 +153,8 @@ struct Machine : rt::Tasks {
   void set_time(rt::Time to) override;
   rt::Dyn run(const rt::Event& event) override;
   std::vector<rt::Dyn> ready() override;
+  rt::Text who(const rt::Dyn& turn) override;
+  rt::Int unfinished() override;
   void perform(const rt::Dyn& turn) override;
   void deliver(const rt::Dyn& queued) override;
   std::optional<rt::Lane> lane(const rt::Dyn& queued) const override;

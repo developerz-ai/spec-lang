@@ -2,11 +2,12 @@
 //! way (card, Rules and effects).
 
 use super::StepRecord;
+use super::follows::Follows;
 use super::policy::Timers;
 use crate::error::{Halt, Halted};
 use crate::interp::Interp;
 use crate::value::Value;
-use crate::world::{FlowPlace, RunKey};
+use crate::world::{FlowPlace, Run, RunKey};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::{EngineOp, ModuleId, RuleId, RuleKind, Timer};
 use spec_lang_syntax::Span;
@@ -102,11 +103,13 @@ impl<'p> Interp<'p> {
     /// `tasks.drain()`: everything that runs goes on to its end, and the clock moves to where the next one wakes, with
     /// the deadlines on the way. The timers that it jumps over are gone.
     pub(super) fn drain(&mut self) -> Halted<()> {
-        self.settle()?;
+        let mut call = Follows::default();
+        self.settle_after(&mut call)?;
         while self.is_a_run_asleep() {
             let due = self.first_of(&[])?;
+            self.counts(&mut call)?;
             self.fall_due(&due, 0)?;
-            self.settle()?;
+            self.settle_after(&mut call)?;
         }
         self.forget_timers();
         Ok(())
@@ -120,7 +123,7 @@ impl<'p> Interp<'p> {
 
     /// Whether a run goes on at a time that is still to come.
     pub fn is_a_run_asleep(&self) -> bool {
-        self.world.flight.runs.values().any(|run| run.due.is_some())
+        self.world.flight.runs.is_one_asleep()
     }
 
     /// Whether nothing is still to come but timers, each of them one that `is_idle`, by its rule and its place there.
@@ -147,11 +150,8 @@ impl<'p> Interp<'p> {
             };
             first.push(Due { at, what: Waits::Timer(*rule, *i) });
         }
-        let asleep = self.world.flight.runs.iter().filter_map(|(key, run)| Some((run.due?, run.seq, key)));
-        let mut asleep: Vec<(u64, Due)> =
-            asleep.map(|(at, seq, key)| (seq, Due { at, what: Waits::Run(key.clone()) })).collect();
-        asleep.sort_by_key(|(seq, _)| *seq);
-        first.extend(asleep.into_iter().map(|(_, due)| due));
+        let asleep = self.world.flight.runs.first_asleep();
+        first.extend(asleep.map(|(at, key)| Due { at, what: Waits::Run(key.clone()) }));
         first.extend(self.deadlines());
         let least = first.iter().map(|d| d.at).min();
         first.retain(|d| Some(d.at) == least);
@@ -208,9 +208,7 @@ impl<'p> Interp<'p> {
         let (rule, i) = match &due.what {
             Waits::Timer(rule, i) => (*rule, *i),
             Waits::Run(key) => {
-                if let Some(run) = Rc::make_mut(&mut self.world.flight).runs.get_mut(key) {
-                    run.wake();
-                }
+                Rc::make_mut(&mut self.world.flight).runs.change(key, Run::wake);
                 return Ok(true);
             }
             Waits::Deadline(place, edge) => return self.expire(place, *edge).map(|()| true),

@@ -7,6 +7,7 @@
 //! | `commit` | a rule that was called from outside |
 //! | [`faults`] | what a test makes go wrong |
 //! | `flow` | which moves a flow allows |
+//! | `follows` | all that follows one call |
 //! | `live` | `eventually` and `within` |
 //! | [`policy`] | which of the possible next things happen |
 //! | [`preempt`] | another rule in the middle of this one |
@@ -23,6 +24,7 @@ pub mod clock;
 mod commit;
 pub mod faults;
 mod flow;
+mod follows;
 mod live;
 pub mod policy;
 pub mod preempt;

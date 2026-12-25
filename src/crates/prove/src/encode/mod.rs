@@ -49,7 +49,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 /// The version of the encoding, part of every `proven` row as `encode@VERSION`.
-pub const VERSION: u32 = 5;
+pub const VERSION: u32 = 6;
 
 /// How many calls may be unfolded for one declaration.
 const UNFOLD: u32 = 400;

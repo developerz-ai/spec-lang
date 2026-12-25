@@ -1,6 +1,7 @@
 #include "rt/world.hpp"
 
 #include <algorithm>
+#include <iterator>
 #include <limits>
 #include <string>
 
@@ -10,8 +11,10 @@ namespace {
 
 // How many commits of one call may lose a race.
 constexpr int kConflicts = 5;
-// How much may follow one call before it is taken for a circle.
-constexpr int kSettle = 100'000;
+// The most turns that may follow one call.
+constexpr int kMost = 100'000;
+// Who keeps it going is asked in so many turns at the end. A circle comes round in them.
+constexpr int kLast = 1'000;
 // How many things may fall due in one advance of a trace. A test has no such end: it says how far time goes.
 constexpr int kFallen = 100;
 
@@ -23,7 +26,23 @@ void add(std::uint32_t& fault, Int n) {
   fault = static_cast<std::uint32_t>(sum.to_long());
 }
 
+// What is said when there would be more turns. `names`: who keeps it going.
+std::string endless(const std::set<std::string>& names) {
+  if (names.empty()) return "what waits does not come to an end";
+  std::string said;
+  for (auto it = names.begin(); it != names.end(); ++it) {
+    if (it != names.begin()) said += std::next(it) == names.end() ? " and " : ", ";
+    said += "`" + *it + "`";
+  }
+  return said + (names.size() == 1 ? " starts again and again" : " start each other again and again");
+}
+
 }  // namespace
+
+bool Follows::turn() {
+  if (turns_ == kMost) stop("E-RUNTIME", endless(going_) + ": " + std::to_string(kMost) + " turns followed one call");
+  return ++turns_ > kMost - kLast;
+}
 
 Text show(Leg leg) {
   return leg == Leg::reply ? "reply" : "request";
@@ -140,12 +159,24 @@ CallEnd Waiting::answer(bool can_fail) {
 // ---- the queue ----
 
 void Waiting::settle() {
-  for (int i = 0; i < kSettle; ++i) {
+  Follows call;
+  settle(call);
+}
+
+void Waiting::settle(Follows& call) {
+  while (true) {
     const std::vector<Dyn> turns = ready();
     if (turns.empty()) return;
-    perform(turns[pick(turns.size())]);
+    const Dyn& turn = turns[pick(turns.size())];
+    if (!call.turn()) {
+      perform(turn);
+      continue;
+    }
+    const Text name = who(turn);
+    const Int before = unfinished();
+    perform(turn);
+    if (unfinished() >= before) call.goes_on(name);
   }
-  stop("E-RUNTIME", std::to_string(kSettle) + " deliveries followed one call: an event that causes itself?");
 }
 
 void Waiting::take(const Dyn& queued) {
@@ -175,13 +206,15 @@ void Waiting::advance(Time d) {
 }
 
 void Waiting::drain() {
-  settle();
+  Follows call;
+  settle(call);
   while (true) {
     std::vector<Due> due = what_is_due();
     if (std::ranges::none_of(due, [](const Due& x) { return x.kind == Due::Kind::wake; })) return set_time(now());
     std::erase_if(due, [](const Due& x) { return x.kind == Due::Kind::timer; });
+    call.turn();
     do_first(due);
-    settle();
+    settle(call);
   }
 }
 

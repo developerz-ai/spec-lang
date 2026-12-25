@@ -478,6 +478,15 @@ fn a_loop_that_no_longer_ends_is_a_difference() {
 }
 
 #[test]
+fn tasks_that_no_longer_meet_have_no_end() {
+    let old = "@idempotent(n)\ntask there(n: Int) = { back(n + 1); }\n\n@idempotent(n)\ntask back(n: Int) = { there(n - 1); }\n";
+    let d = between("meet", old, &old.replace("n + 1", "n - 1"));
+    let said = lines(of(&d, "m.there"));
+    let meets = "`m.back(1)` waits for `m.there(0)`, and nothing is left that could end one of them";
+    assert_eq!(said, [format!("there(0): stops: {meets} -> no end within 200000 steps")]);
+}
+
+#[test]
 fn the_answer_does_not_depend_on_the_threads() {
     let new = SHOP.replace("days > 30", "days > 60").replace(".day <= 30", ".day <= 20");
     let (old, new) = (load("jobs-old", &[("m.slg", SHOP)]), load("jobs-new", &[("m.slg", &new)]));

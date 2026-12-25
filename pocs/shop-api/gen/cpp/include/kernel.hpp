@@ -199,6 +199,12 @@ rt::Map<rt::Id, rt::Int> shop_order_life_tags1(const slg_program::shop::Order& v
 // fn kernel.ready
 rt::List<slg_program::kernel::Turn> ready(program::Machine& ctx);
 
+// fn kernel.who
+rt::Text who(const slg_program::kernel::Turn& turn);
+
+// fn kernel.unfinished
+rt::Int unfinished(program::Machine& ctx);
+
 // fn kernel.due
 rt::List<slg_program::kernel::Due> due(program::Machine& ctx);
 
