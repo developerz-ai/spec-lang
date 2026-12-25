@@ -296,7 +296,10 @@ end.max
 abort "the old ones changed" unless set.size == 1000 && map.size == 1000
 puts most <= 3 * 12 ? "few" : "#{most} looks"
 "##;
-    let out = Command::new("ruby").arg("-I").arg(dir.join("lib")).args(["-e", script]).output().expect("ruby runs");
+    // Ruby reads the text of `-e` by the locale, which a bare container has not set.
+    let mut ruby = Command::new("ruby");
+    ruby.env("LC_ALL", "C.UTF-8").arg("-I").arg(dir.join("lib")).args(["-e", script]);
+    let out = ruby.output().expect("ruby runs");
     assert_eq!(String::from_utf8_lossy(&out.stdout), "few\n", "{}", String::from_utf8_lossy(&out.stderr));
 }
 

@@ -97,7 +97,12 @@ fn clang_format(dir: &Path, paths: &[&str]) -> Result<(), String> {
         .arg("-i")
         .args(paths)
         .output()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => {
+                "not found: it comes with the packages of your system, or by `uv tool install clang-format`".into()
+            }
+            _ => e.to_string(),
+        })?;
     if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().to_string()) }
 }
 

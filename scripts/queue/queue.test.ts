@@ -175,21 +175,25 @@ describe("a landing", () => {
     expect(out).not.toContain("green without it");
   });
 
-  it("reads a worktree again when it could not be read, and says in the end that something writes in it", async () => {
-    await take("a");
-    const file = join(copy("a"), "a.txt");
-    writeFileSync(file, "a\n");
-    chmodSync(file, 0);
-    const { code, out } = await land("a");
-    expect([code, titles()]).toEqual([1, ["start"]]);
-    expect(out).toContain("the worktree a could not be read, 3 times over: does something write in it");
-    expect(existsSync(join(home, "tmp/queue/tickets/a.json"))).toBe(false);
-    const said = join(home, "said");
-    const child = Bun.spawn([join(copy("a"), "bin/land"), "from a"], { env, stdout: Bun.file(said) });
-    await until(() => existsSync(said) && read(said).includes("it is read again"));
-    chmodSync(file, 0o644);
-    expect(await child.exited).toBe(0);
-  });
+  // Root reads every file.
+  it.skipIf(process.getuid?.() === 0)(
+    "reads a worktree again when it could not be read, and says in the end that something writes in it",
+    async () => {
+      await take("a");
+      const file = join(copy("a"), "a.txt");
+      writeFileSync(file, "a\n");
+      chmodSync(file, 0);
+      const { code, out } = await land("a");
+      expect([code, titles()]).toEqual([1, ["start"]]);
+      expect(out).toContain("the worktree a could not be read, 3 times over: does something write in it");
+      expect(existsSync(join(home, "tmp/queue/tickets/a.json"))).toBe(false);
+      const said = join(home, "said");
+      const child = Bun.spawn([join(copy("a"), "bin/land"), "from a"], { env, stdout: Bun.file(said) });
+      await until(() => existsSync(said) && read(said).includes("it is read again"));
+      chmodSync(file, 0o644);
+      expect(await child.exited).toBe(0);
+    },
+  );
 
   it("of nothing says so", async () => {
     await take("a");

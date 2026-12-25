@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Runs a script in Bun for the commands in bin/, and says how to get Bun where there is none: scripts/setup/bun <file below scripts/> [argument]...
+here=$(dirname "$0")
+command -v bun >/dev/null || exec "$here/tools.sh" need bun
+script=$1
+shift
+exec bun "$here/../$script" "$@"

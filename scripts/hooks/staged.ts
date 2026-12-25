@@ -30,7 +30,11 @@ export function asks(files: string[], has: (path: string) => boolean, slg?: stri
   for (const [dir, some] of byFolder) {
     if (dir === undefined) continue;
     const inside = some.map((f) => f.slice(dir.length + 1));
-    all.push({ what: `biome in ${dir}`, command: ["node_modules/.bin/biome", "check", "--no-errors-on-unmatched", ...inside], cwd: dir });
+    all.push({
+      what: `biome in ${dir}`,
+      command: [process.execPath, "node_modules/.bin/biome", "check", "--no-errors-on-unmatched", ...inside],
+      cwd: dir,
+    });
   }
   const programs = of(/^(libs|docs\/learn|src\/corpus|play\/examples|pocs\/[^/]+\/src)\/.*\.slg$/);
   if (slg) add(programs, (some) => ({ what: "spec-lang fmt", command: [slg, "fmt", "--check", ...some] }));

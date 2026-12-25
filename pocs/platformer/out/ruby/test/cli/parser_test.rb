@@ -64,7 +64,7 @@ module Skyhop
       end
 
       def test_help_is_the_contract_text
-        contract = File.read(File.join(POC, "docs", "contract.md"))
+        contract = File.read(File.join(POC, "docs", "contract.md"), encoding: "UTF-8")
         text = contract[/### Help\n.*?```text\n(.*?)```/m, 1]
 
         assert_equal text, CLI::HELP

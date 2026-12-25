@@ -20,6 +20,13 @@ A program that one 1.x version checks without an error is checked without one by
 | **What a printed app keeps** | [the store file](../libs/cli/real/README.md#the-store) of an app is read by the same app printed by a later 1.x, in any of the languages |
 | **The library `cli`** | an app's commands are called as before |
 
+## Where it runs
+
+| | Linux, x86-64 and arm64 | macOS, Intel and Apple silicon | Windows, x86-64 |
+|---|---|---|---|
+| `spec-lang` itself: check, test, edit, prove, `build` | yes | yes | yes |
+| the apps that `build` prints | yes | yes | no: they are printed there, and run on the other two. In WSL nobody has tried them |
+
 ## What may move
 
 | Moves in | What |

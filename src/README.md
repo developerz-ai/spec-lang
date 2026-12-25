@@ -670,7 +670,7 @@ The answers are made by checking the programs when they are asked for, so none c
 
 ## `doctor`
 
-`spec-lang doctor` asks each compiler that printed code is built with for its version, and says whether the apps of the project can be built on this machine: exit 1 when not.
+`spec-lang doctor` asks each compiler that printed code is built with for its version, and for Rust the linker too, and says whether the apps of the project can be built on this machine: exit 1 when not. Printed apps run on Linux and macOS; on Windows it says so, and `test`, `view`, `edit` and `run` work there.
 
 ## `bench`
 

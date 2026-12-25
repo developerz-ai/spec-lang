@@ -49,12 +49,11 @@ export function noteGreen(leg: string, last: Last, dir = NOTES): void {
   writeFileSync(lastPath(leg, dir), JSON.stringify(last));
 }
 
-/** Why a leg has to run: the files that changed, came or went since it was last green. */
-export function why(last: Last | undefined, files: Record<string, string>): string {
-  if (last === undefined) return "never green here";
+/** Why a leg has to run: the files that changed, came or went since it was last green; before that, those `ofMain`, since main. */
+export function why(last: Last | undefined, files: Record<string, string>, ofMain?: string[]): string {
+  const some = (changed: string[]) => `${changed.slice(0, 2).join(", ")}${changed.length > 2 ? ` and ${changed.length - 2} more` : ""}`;
+  if (last === undefined) return ofMain ? `${some(ofMain)}, changed since main` : "never green here";
   const paths = new Set([...Object.keys(last.files), ...Object.keys(files)]);
   const changed = [...paths].filter((f) => last.files[f] !== files[f]).sort();
-  if (changed.length === 0) return "its commands changed, or it is asked for again";
-  const more = changed.length > 2 ? ` and ${changed.length - 2} more` : "";
-  return `${changed.slice(0, 2).join(", ")}${more}`;
+  return changed.length === 0 ? "its commands changed, or it is asked for again" : some(changed);
 }

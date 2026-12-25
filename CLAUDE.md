@@ -41,9 +41,9 @@ Markdown only, except `src/`, `pocs/`, `libs/`, `editors/`, `plugins/`, `play/`,
 ## Commands
 ```bash
 bin/setup                 # are the tools there, and what the scripts need; builds nothing. `--hooks`: a second of lint before each commit
-bin/check                 # the gate: every leg whose inputs changed since it was last green; CI runs the same legs
+bin/check                 # the gate: every leg whose inputs changed since it was last green, or since `main`; CI runs the same legs
 bin/check docs            # one area (docs, scripts, queue, src, pocs, editors, play, site) or leg; `--list` names them, `--force` reruns green ones
-bin/test engine atomic    # one crate's tests, filtered
+bin/test engine timer     # one crate's tests, filtered
 bin/watch                 # on every save the legs that read the file, the shortest first; or a command: bin/watch bin/test engine
 src/bin/corpus f02-sums   # engine, LIR and every printer agree on a program
 bin/programs              # how far each example program of docs/ gets: what is left to build

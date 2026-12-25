@@ -41,7 +41,7 @@ export function install(version: string, release: string): string {
   const get = release ? `curl -fsSL ${assets}/install.sh | sh` : `cargo install --locked --git ${REPOSITORY} spec-lang-cli`;
   const lines = [get, "spec-lang init coffee --app cli && cd coffee", "spec-lang test", "spec-lang build"];
   const how = release
-    ? `This gets version ${toHtml(release)} for Linux and macOS; in PowerShell it is <code>irm ${assets}/install.ps1 | iex</code>.`
+    ? `This gets version ${toHtml(release)} for Linux and macOS; in PowerShell it is <code>irm ${assets}/install.ps1 | iex</code>. On Windows the tool itself runs; the apps it prints run on Linux and macOS.`
     : `There is no release yet: this builds version ${toHtml(version)} from the source, and needs Rust.`;
   return `<pre tabindex="0"><code>${coloured(lines.join("\n"), "bash").join("\n")}</code></pre>
 <p>One binary; it needs no database, container or compiler to test a program. <code>init</code> writes a small one with a law, and says which line to take out. ${how}</p>`;

@@ -9,7 +9,8 @@ import { again, redIn, triedTwice } from "./again.ts";
 import { annotation } from "./annotation.ts";
 import { each } from "./each.ts";
 import { shardOf, Tree } from "./inputs.ts";
-import { asked, isQuick, type Leg, lacking, select, UsageError } from "./legs.ts";
+import { asked, isLong, isQuick, type Leg, lacking, select, UsageError } from "./legs.ts";
+import { changedSince, sinceMain } from "./main.ts";
 import { Progress } from "./progress.ts";
 import { leftBehind, Scratch } from "./scratch.ts";
 import { type Item, redOf, soonest, together } from "./together.ts";
@@ -19,8 +20,8 @@ import { isGreen, lastGreen, markGreen, noteGreen, why } from "./verdicts.ts";
 const HELP = `Usage: bin/check [leg|area]... [--fix] [--list] [--force] [--jobs N] [--verbose]
 
 The gate. Runs every leg, or the legs and areas (docs, scripts, queue, src, pocs, editors, play, site) named, and skips a leg whose inputs
-have not changed since it was last green. It says first what will run and which files are the reason, and at a failure
-the one command that repeats it. The shortest legs run first, beside the longest one, and the toolchain is built meanwhile.
+have not changed since it was last green; where none is named also one whose inputs are those of origin/main, for CI asks
+that. It says first what will run and which files are the reason, and at a failure the one command that repeats it. The shortest legs run first, beside the longest one, and the toolchain is built meanwhile.
 CI runs the same legs from the same table (scripts/gate/legs.ts); one that needs a tool this machine lacks is left to it,
 unless it is named.
 
@@ -28,7 +29,7 @@ unless it is named.
   --list      every leg: what it proves, and whether and why it would run now; with --fix it mends first, and the toolchain
               is built when that is what mends; with --result those that would run are in F as \`due\`
   --green     runs nothing: the legs named are green for the files as they are, somebody else has run them on the same ones
-  --force     run the legs even when they are known green
+  --force     run the legs even when they are known green, here or on main, and those that are left to CI for their length
   --front     ahead of what else the machine does: in a systemd group with six times the weight of the others
   --jobs N    legs at once (default 2, and 1 with --verbose; each leg already uses every core)
   --verbose   show all that a leg says and not only the end of what is red: as it comes, or with --jobs at the leg's end
@@ -56,6 +57,23 @@ type Result = { item: Item; failed?: string; ms: number; log: string };
 /** What a red leg is told to `--result`. */
 export type Red = { leg: string; failed: string[]; log: string };
 type Env = Record<string, string | undefined>;
+
+const named = (legs: Leg[]): string => legs.map((l) => l.name).join(", ");
+
+/** What a leg takes: here, the last time, or else on a runner of CI, which has four cores. */
+const msOf = (l: Leg): number => lastGreen(l.name)?.ms ?? l.seconds * 1000;
+const minutesOf = (legs: Leg[]): number => Math.ceil(legs.reduce((sum, l) => sum + msOf(l), 0) / 60_000);
+
+/** The legs this machine cannot run, each with the command it lacks. */
+const missing = (legs: Leg[]): Map<Leg, string> =>
+  new Map(legs.flatMap((l) => ((command) => (command === undefined ? [] : [[l, command] as const]))(lacking(l))));
+
+/** The line that brings each command to this machine. */
+function ways(commands: string[]): Map<string, string> {
+  const { stdout } = Bun.spawnSync([join(ROOT, "scripts/setup/tools.sh"), "how", ...commands]);
+  const lines = stdout.toString().trimEnd().split("\n");
+  return new Map(lines.map((line) => [line.slice(0, line.indexOf(":")), line.slice(line.indexOf(":") + 2)]));
+}
 
 const logOf = ({ name }: Item): string => join(LOGS, `${name}.log`);
 
@@ -165,11 +183,25 @@ async function main(): Promise<number> {
   if (!Number.isInteger(jobs) || jobs < 1) throw new UsageError(`--jobs ${values.jobs}: a whole number from 1`);
 
   const changed = values.changed === undefined ? undefined : readFileSync(values.changed, "utf8").split("\n").filter(Boolean);
-  const wanted = select(positionals).filter((l) => (!values.landing || asked(l, changed)) && (isQuick(l) || !values.quick));
-  const isLeft = (l: Leg) => !values.landing && !positionals.includes(l.name) && lacking(l) !== undefined;
-  const [legs, left] = [wanted.filter((l) => !isLeft(l)), wanted.filter(isLeft)];
-  if (left.length > 0)
-    console.log(`left to CI, for what is not on this machine: ${left.map((l) => `${l.name} (${lacking(l)})`).join(", ")}`);
+  const all = select(positionals).filter((l) => (!values.landing || asked(l, changed)) && (isQuick(l) || !values.quick));
+  // Nobody waits for these who only wants to know whether a change is right.
+  const long = positionals.length === 0 && !values.force && !values.landing ? all.filter(isLong) : [];
+  const wanted = all.filter((l) => !long.includes(l));
+  if (long.length > 0)
+    console.log(
+      `! left to CI for their length: ${long.map((l) => `${l.name} (${minutesOf([l])} minutes)`).join(", ")}; by name or with --force they run here`,
+    );
+  const lacks = values.landing ? new Map<Leg, string>() : missing(wanted);
+  const [legs, left] = [wanted.filter((l) => !lacks.has(l)), Map.groupBy(lacks.keys(), (l) => lacks.get(l) as string)];
+  const how = left.size > 0 ? ways([...left.keys()]) : new Map<string, string>();
+  for (const [command, of] of left)
+    console.log(`! no ${command}: CI asks ${named(of)}
+    ${how.get(command)}`);
+  const refused = [...lacks.keys()].filter((l) => positionals.includes(l.name) || legs.length === 0);
+  if (refused.length > 0) {
+    console.error(`bin/check: nothing has run, for this machine cannot run ${named(refused)}`);
+    return 1;
+  }
   const before = values.fix ? new Tree() : undefined;
   const start = before?.hashes() ?? {};
   if (before) mend(legs);
@@ -177,9 +209,12 @@ async function main(): Promise<number> {
   const tree = new Tree();
   const hashes = new Map(legs.map((l) => [l, tree.leg(l)]));
   const hashOf = (l: Leg) => hashes.get(l) as string;
-  const due = legs.filter((l) => values.force || !isGreen(l.name, hashOf(l)));
-  const reason = (l: Leg) => (isGreen(l.name, hashOf(l)) ? "--force" : why(lastGreen(l.name), tree.of(l)));
-  const unchanged = legs.filter((l) => !due.includes(l));
+  // Who names a leg wants to see it run; the queue and the jobs of CI name theirs.
+  const ofMain = sinceMain(positionals.length === 0 && !values.landing && !values.force ? changedSince() : undefined);
+  const theirs = legs.filter((l) => !isGreen(l.name, hashOf(l)) && ofMain(l)?.length === 0);
+  const due = legs.filter((l) => values.force || !(isGreen(l.name, hashOf(l)) || theirs.includes(l)));
+  const reason = (l: Leg) => (isGreen(l.name, hashOf(l)) ? "--force" : why(lastGreen(l.name), tree.of(l), ofMain(l)));
+  const unchanged = legs.filter((l) => !due.includes(l) && !theirs.includes(l));
   if (values.list) {
     // One that does not build has mended nothing, and says so here rather than wherever these legs will run.
     if (values.fix && due.some((l) => l.fix && l.tools.includes("compiler") && !isGreen(l.name, hashOf(l)))) await toolchain(tree);
@@ -198,7 +233,8 @@ async function main(): Promise<number> {
     return 0;
   }
 
-  if (unchanged.length > 0) console.log(`✔ unchanged since green: ${unchanged.map((l) => l.name).join(", ")}`);
+  if (unchanged.length > 0) console.log(`✔ unchanged since green: ${named(unchanged)}`);
+  if (theirs.length > 0) console.log(`✔ as on origin/main, where CI asks them (here too: --force, or by name): ${named(theirs)}`);
   const red: Red[] = [];
   const reds: Result[] = [];
   const flaky: string[] = [];
@@ -219,6 +255,11 @@ async function main(): Promise<number> {
     const last = lastGreen(l.name);
     console.log(`▸ ${l.name.padEnd(width)}  ${last ? `${seconds(last.ms)} last time, for ` : ""}${reason(l)}`);
   }
+  const longest = due.reduce((a, b) => (msOf(a) > msOf(b) ? a : b));
+  if (due.length > 1 && minutesOf(due) > 1)
+    console.log(
+      `${due.length} legs, about ${minutesOf(due)} minutes on four cores, the longest \`${longest.name}\` with ${minutesOf([longest])}; bin/check <leg or area> asks for fewer`,
+    );
 
   const env: Env = { ...process.env, FIX: values.fix ? "1" : undefined };
   const scratch = new Scratch();

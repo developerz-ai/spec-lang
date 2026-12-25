@@ -8,7 +8,8 @@ import { ROOT, treeFiles } from "../lib/files.ts";
 import { pocs, readPoc } from "../lib/pocs.ts";
 import { below, CRATES } from "./crates.ts";
 import { matching, reads, shardOf, Tree } from "./inputs.ts";
-import { asked, LEGS, type Leg, lacking, parts, poc, select } from "./legs.ts";
+import { asked, COMMANDS, isLong, LEGS, type Leg, lacking, parts, poc, select } from "./legs.ts";
+import { changedSince, sinceMain } from "./main.ts";
 import { mends } from "./mends.ts";
 import { compilerKey, counts, type Job, pack, scope } from "./scope.ts";
 import { COMMON_INPUTS, COMPILER_INPUTS } from "./sources.ts";
@@ -104,6 +105,7 @@ describe("a leg's inputs", () => {
     const table = ["scripts/corpus/refused.ts", "scripts/gate/crates.ts", "scripts/gate/legs.ts", "scripts/lib/pocs.ts"];
     const shown = [
       "scripts/gate/annotation.ts",
+      "scripts/gate/main.ts",
       "scripts/gate/progress.ts",
       "scripts/gate/verdicts.ts",
       "scripts/lib/front.ts",
@@ -479,15 +481,70 @@ describe("select", () => {
   });
 });
 
+it("only a leg that nobody would wait for is left to CI for its length", () => {
+  expect(LEGS.filter(isLong).map((l) => l.name)).toEqual(["same"]);
+});
+
 describe("a machine without a tool", () => {
   it("leaves the legs that ask it to CI", () => {
     const has =
       (...there: string[]) =>
       (command: string) =>
         there.includes(command) ? command : null;
-    expect(lacking(leg({ tools: ["compiler", "ruby", "cpp"] }), has("ruby", "cmake"))).toBeUndefined();
-    expect(lacking(leg({ tools: ["compiler", "ruby", "cpp"] }), has("ruby"))).toBe("cmake");
-    expect(lacking(leg({ tools: ["rust", "clang"] }), has())).toBeUndefined();
+    const rust = ["cargo", "cc"];
+    expect(lacking(leg({ tools: ["compiler", "ruby"] }), has(...rust, "ruby"))).toBeUndefined();
+    expect(lacking(leg({ tools: ["compiler", "ruby"] }), has(...rust))).toBe("ruby");
+    expect(lacking(leg({ tools: ["compiler"] }), has("cargo"))).toBe("cc");
+    expect(lacking(leg({ tools: ["clang"] }), has())).toBeUndefined();
+    expect(lacking(leg({ calls: ["uv"] }), has())).toBe("uv");
+    expect(["chromium", "google-chrome"].map((one) => lacking(leg({ tools: ["chrome"] }), has(one)))).toEqual([undefined, undefined]);
+    expect(lacking(leg({ tools: ["chrome"] }), has())).toBe("google-chrome");
+  });
+
+  it("is told of every command by bin/setup", () => {
+    const asked = readFileSync(join(ROOT, "bin/setup"), "utf8");
+    const all = [...Object.values(COMMANDS).flat(), ...LEGS.flatMap((l) => l.calls ?? [])].flatMap((c) => c.split("|"));
+    const words = new Set(asked.split(/[\s;()]+/));
+    expect(all.filter((command) => !words.has(command))).toEqual([]);
+  });
+});
+
+describe("a clone", () => {
+  const home = join(dir, "clone");
+  const git = (...args: string[]) => {
+    const { exitCode, stderr } = Bun.spawnSync(["git", "-c", "user.name=x", "-c", "user.email=x@example.com", ...args], { cwd: home });
+    if (exitCode !== 0) throw new Error(stderr.toString());
+  };
+  const write = (file: string, text: string) => {
+    mkdirSync(dirname(join(home, file)), { recursive: true });
+    writeFileSync(join(home, file), text);
+  };
+
+  it("owes the legs of what it changed, committed or not, new or gone, and not those of main", () => {
+    write("src/a.rs", "1");
+    write("docs/a.md", "1");
+    git("init", "--quiet", "--initial-branch=main");
+    git("add", ".");
+    git("commit", "--quiet", "--message", "one");
+    expect(changedSince(home)).toBeUndefined(); // no origin
+    expect(sinceMain(undefined)(leg({}))).toBeUndefined();
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    const owed = () => [["src/**"], ["docs/**"]].map((inputs) => sinceMain(changedSince(home))(leg({ inputs })));
+    expect(owed()).toEqual([[], []]);
+
+    write("docs/b.md", "1");
+    expect(owed()).toEqual([[], ["docs/b.md"]]);
+    git("add", ".");
+    git("commit", "--quiet", "--message", "two");
+    expect(owed()).toEqual([[], ["docs/b.md"]]);
+    rmSync(join(home, "src/a.rs"));
+    expect(owed()).toEqual([["src/a.rs"], ["docs/b.md"]]);
+  });
+
+  it("owes every leg after a change of the table or of how legs are run", () => {
+    for (const file of ["scripts/gate/legs.ts", "pocs/x/poc.json", "scripts/gate/run.ts"])
+      expect(sinceMain([file])(leg({}))).not.toEqual([]);
+    expect(sinceMain(["scripts/gate/scope.ts"])(leg({}))).toEqual([]);
   });
 });
 
@@ -504,7 +561,7 @@ describe("the workflows", () => {
     expect(uses.filter((u) => !/@[0-9a-f]{40}$/.test(u))).toEqual([]);
   });
 
-  type Workflow = { permissions?: object; concurrency?: object; jobs: Record<string, { "timeout-minutes"?: number }> };
+  type Workflow = { permissions?: object; concurrency?: object; jobs: Record<string, { uses?: string; "timeout-minutes"?: number }> };
   const flows = files
     .filter((f) => f.startsWith(".github/workflows/"))
     .map((f) => ({ f, flow: Bun.YAML.parse(readFileSync(join(ROOT, f), "utf8")) as Workflow }));
@@ -512,7 +569,9 @@ describe("the workflows", () => {
   it("say what they may do, which run gives way to which, and when a job has hung", () => {
     for (const { f, flow } of flows) {
       expect([f, flow.permissions === undefined, flow.concurrency === undefined]).toEqual([f, false, false]);
-      expect([f, ...Object.keys(flow.jobs).filter((job) => !flow.jobs[job]?.["timeout-minutes"])]).toEqual([f]);
+      // One that calls another workflow has the limits of that one.
+      const endless = Object.entries(flow.jobs).filter(([, job]) => !job.uses && !job["timeout-minutes"]);
+      expect([f, ...endless.map(([name]) => name)]).toEqual([f]);
     }
   });
 

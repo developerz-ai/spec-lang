@@ -78,3 +78,4 @@ A timer, a deadline, an event or a task works in an app as it does in a test, wi
 
 - One POC wrote it, for one program. How a parameter becomes a flag or a word is the runtimes' and no declaration here, so `spec-lang test` does not say that one has none; `spec-lang build` does.
 - `@store` has one variant. Another kind of store is a new variant here and a new branch in every runtime.
+- Apps run on Linux and macOS. The one in TypeScript locks its store through glibc or the library of macOS, by name: on a Linux with musl, like Alpine, there is neither, and nobody has tried it.

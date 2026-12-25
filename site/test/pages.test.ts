@@ -216,6 +216,7 @@ describe("how to get it", () => {
     const text = textOf(install("1.0.0", "1.0.0"));
     expect(text).toContain("curl -fsSL https://github.com/developerz-ai/spec-lang/releases/latest/download/install.sh | sh");
     expect(text).toContain("This gets version 1.0.0");
+    expect(text).toContain("On Windows the tool itself runs; the apps it prints run on Linux and macOS.");
     expect(text).not.toMatch(/cargo install|no release/);
   });
 });

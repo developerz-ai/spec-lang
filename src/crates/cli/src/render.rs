@@ -7,6 +7,7 @@ use spec_lang_ir::Program;
 use spec_lang_syntax::SourceMap;
 use spec_lang_testing::{Coverage, What as Way};
 use spec_lang_verbs::build::{Output, What};
+use spec_lang_verbs::doctor::APPS_RUN;
 use spec_lang_verbs::explain::Page;
 use spec_lang_verbs::run::Did;
 use spec_lang_verbs::test::{Fates, Mutants, Unnoticed};
@@ -257,10 +258,15 @@ pub fn listing(all: &[Listed]) -> String {
 }
 
 pub fn output(o: &Output) -> String {
-    let dir = o.dir.display();
+    let mut dir = o.dir.display().to_string();
+    // The lines are for a shell that runs `bin/build`: Git Bash on Windows, which takes `\` for something else.
+    if cfg!(windows) {
+        dir = dir.replace('\\', "/");
+    }
     match &o.what {
         What::App(name) => {
-            let start = o.starts.as_ref().map(|s| format!("start it: {dir}/bin/build && {dir}/{s}\n"));
+            let on = if APPS_RUN { "start it" } else { "it does not run on Windows; on Linux or macOS" };
+            let start = o.starts.as_ref().map(|s| format!("{on}: {dir}/bin/build && {dir}/{s}\n"));
             format!("{name}  {} -> {dir}\n{}", o.written, start.unwrap_or_default())
         }
         What::Tests(target) => format!("checks, {target}  {} -> {dir}\nrun them: {dir}/bin/test\n", o.written),

@@ -27,6 +27,8 @@ Real landings, from the moment one led the run to the commit on the branch, by t
 | 2026-12-25, 00:44 | here | 1 | 48 min | the same |
 | 2026-12-25, 01:33 | GitHub | 1 | 8 min 47 s | 7 min 16 s there, for all 35 legs that take longer than seconds |
 | 2026-12-25, 01:44 | GitHub | 1 | 9 min 31 s | 5 min 18 s there; 3 min 29 s went into building the toolchain here, which has been left to step 4 since |
+| 2026-12-25, 01:54 | GitHub | 2 | 8 min 46 s | 6 min 15 s there; the toolchain was built here once more, for its leader still had the old queue |
+| 2026-12-25, 02:02 | GitHub | 1 | 2 min 31 s | 1 min 21 s there, for two legs: it changed scripts alone |
 
 A red run was rehearsed once on GitHub, on a branch of its own on 2026-12-25: three members, one with a mistake planted in a test of the scripts. It took 8 min 10 s and six runs there, one leg each; the two good ones landed, and the third was told the test.
 

@@ -222,6 +222,7 @@ const NEEDS = [
   "scripts/try",
   "scripts/pr",
   "scripts/docs/private.ts",
+  "scripts/setup/bun",
 ];
 
 export function toys(): void {

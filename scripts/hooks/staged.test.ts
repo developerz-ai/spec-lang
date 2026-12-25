@@ -28,7 +28,7 @@ it("each tool gets the staged files it reads, and Biome those of its folder", ()
     all.map(({ what, command, cwd }) => [
       what,
       cwd,
-      command.filter((a) => /\.|^bin|chess$/.test(a)).slice(what.startsWith("biome") ? 1 : 0),
+      command.filter((a) => /\.|^bin|chess$/.test(a)).slice(what.startsWith("biome") ? 2 : 0),
     ]),
   ).toEqual([
     ["rustfmt", undefined, ["src/crates/ir/src/lib.rs"]],

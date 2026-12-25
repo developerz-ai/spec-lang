@@ -6,6 +6,7 @@ One file for each system, the editor extension, the packages for npm, the Homebr
 |---|---|
 | `build.sh <target> <dir>` | builds the one binary for a target, tries it, packs it |
 | `try.sh <spec-lang>` | the first five minutes with a binary: `init`, a green run, a call, an app printed, a mistake found |
+| `first.sh <url>` | the first ten minutes of a stranger, by the install line below and what each command says comes next: a mistake told, the first lesson, README.md's own first app in every language that is asked for; how long each took |
 | `editor.sh <dir>` | packs [`editors/vscode`](../../editors/README.md#vs-code) |
 | `bundle.sh <release> <packages>` | the built files become a release: the installers, `sbom.sh`, `sums.sh`, `npm.ts`, `homebrew.ts`, `changelog.ts` |
 | `install.sh`, `install.ps1` | what a user runs: the file for the machine, checked against its sum, put into place |
@@ -22,12 +23,13 @@ One file for each system, the editor extension, the packages for npm, the Homebr
 |---|---|---|
 | Linux, static | `x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl` | Ubuntu 24.04 of each; the installer on Debian 13, Ubuntu 22.04, Fedora 43 and Alpine 3.22 |
 | macOS | `x86_64-apple-darwin`, `aarch64-apple-darwin` | macOS 15 of each |
-| Windows | `x86_64-pc-windows-msvc` | Windows Server 2025, in Git Bash, PowerShell 5 and 7 |
+| Windows | `x86_64-pc-windows-msvc` | Windows Server 2025, in Git Bash, PowerShell 5 and 7: the tool itself. [Printed apps do not run there](../../docs/STABILITY.md#where-it-runs) |
 
 ## To make one
 
 1. Write in [`CHANGELOG.md`](../../CHANGELOG.md) what has changed, under `## [<version>] - unreleased`. Its section becomes the notes.
 2. `bun scripts/release/bump.ts <version>` writes the version into `src/Cargo.toml`, the lock file and the manifests of the editors, and today's date into the changelog; a test holds them together. Then it builds the toolchain, asks it for what it promises, writes `promised.json` and `src/kept/<version>/`, and says what is new, for the changelog. It ends with 1 where something is gone that this major version promised. Land it.
+   For the first release also put the install line of step 5 at the head of "Try it" in [`README.md`](../../README.md), which has the way from the source until then. The rehearsal installs by the line it finds there.
 3. Rehearse that commit, below.
 4. Tag it `v<version>` and push the tag. The workflow refuses a tag that names another version, attests every file, and leaves a draft.
 5. Read the draft, then publish it. From then on this works on Linux, macOS and in Git Bash:
@@ -122,4 +124,5 @@ The seconds are of the clock, the memory is what the process held at its peak: u
 - No release is out, so what needs one has run against files made here: the tests have made-up binaries, the rehearsal has real ones on each system.
 - The attestations, `publish.yml` and an install from GitHub's own addresses run for the first time with the first release.
 - The statement of who built a file is asked for by the action, and by `install.sh` only with `SPEC_LANG_ATTESTED=1`, which needs `gh`; `install.ps1` checks the sum alone.
+- Printed apps run on Linux and macOS. On Windows the app of `init` was tried in each of the four languages on 2026-12-25 and none ran: C++ and Rust did not compile, Ruby and TypeScript ended at the start. Their runtimes ask for `flock`, `fsync` of a folder and signals. `doctor` and `build` say so there. WSL was not tried.
 - The binaries are signed for neither macOS nor Windows. What a browser downloads is held back there; what `curl`, npm, brew or the action gets is not.

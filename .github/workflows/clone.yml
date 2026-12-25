@@ -1,0 +1,73 @@
+# From a clone, on a machine that has git and nothing else: what CONTRIBUTING.md says under "Set up", word for word, with the lines
+# that bin/setup gives for what is missing (scripts/setup/clone.sh). Every week with the whole gate, and before a release without.
+# And README.md's own first app on macOS, where every language has to give its answer (scripts/docs/try-it.sh).
+name: clone
+
+on:
+  schedule:
+    - cron: "23 5 * * 6"
+  workflow_dispatch:
+  workflow_call:
+
+permissions: {}
+
+concurrency:
+  group: clone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  clone:
+    name: from a clone, on a bare ${{ matrix.image }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ github.workflow == 'clone' && 180 || 45 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: "debian:13-slim", tools: "" }
+          - { image: "ubuntu:24.04", tools: --tools }
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          read -ra asks <<< "$ASKS"
+          docker run --rm --volume "$PWD:/here:ro" --volume "$GITHUB_STEP_SUMMARY:/summary" \
+            --env GITHUB_STEP_SUMMARY=/summary --env SPEC_LANG_COMMIT="$GITHUB_SHA" "$IMAGE" bash -c "$BARE" clone "${asks[@]}"
+        env:
+          IMAGE: ${{ matrix.image }}
+          ASKS: ${{ matrix.tools }} ${{ github.workflow == 'clone' && '--gate' || '' }}
+          # With git, and without the list of packages that came with it.
+          BARE: |
+            apt-get update -qq && apt-get install -y -qq git > /dev/null && rm -r /var/lib/apt/lists/*
+            exec /here/scripts/setup/clone.sh "$@"
+
+  # Beside the rehearsal of a release, which has macOS too: this one needs no release, so it is asked every week.
+  first-app:
+    name: README's first app, on ${{ matrix.on }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [macos-15, macos-15-intel]
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+          no-cache: true
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "4.0"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - run: uv tool install --quiet clang-format==22.1.8
+      - run: scripts/docs/try-it.sh "$GITHUB_SHA" --in "cpp ruby rust ts"

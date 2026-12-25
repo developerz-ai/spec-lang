@@ -24,20 +24,29 @@ export const TOOLS = [
 ] as const;
 export type Tool = (typeof TOOLS)[number];
 
-/** What a machine has on its PATH when it has the tool. Of the others bin/setup says that there is no gate without. */
-const COMMANDS: Partial<Record<Tool, string>> = {
-  ruby: "ruby",
-  cpp: "cmake",
-  curl: "curl-config",
-  raylib: "Xvfb",
-  docker: "docker",
-  strace: "strace",
-  valgrind: "valgrind",
+/** What a machine has on its PATH when it has the tool; of two with a bar between them, one. bin/setup looks for the same. */
+export const COMMANDS: Partial<Record<Tool, string[]>> = {
+  compiler: ["cargo", "cc"],
+  rust: ["cargo", "cc"],
+  target: ["cargo-nextest"],
+  ruby: ["ruby"],
+  cpp: ["cmake", "c++", "clang-format"],
+  raylib: ["Xvfb"],
+  docker: ["docker"],
+  strace: ["strace"],
+  valgrind: ["valgrind"],
+  chrome: ["google-chrome|chromium"],
+  curl: ["curl-config"],
 };
 
-/** The command that a leg asks and this machine lacks: bin/check leaves the leg to CI then, unless it is asked for by its name. */
-export const lacking = ({ tools }: Pick<Leg, "tools">, has = Bun.which as (command: string) => string | null): string | undefined =>
-  tools.flatMap((tool) => COMMANDS[tool] ?? []).find((command) => has(command) === null);
+/** The first command that a leg asks and this machine lacks: bin/check leaves the leg to CI then, unless it is asked for by its name. */
+export function lacking(
+  { tools, calls = [] }: Pick<Leg, "tools" | "calls">,
+  has: (command: string) => unknown = Bun.which,
+): string | undefined {
+  const wanted = [...calls, ...tools.flatMap((tool) => COMMANDS[tool] ?? [])];
+  return wanted.find((command) => !command.split("|").some(has))?.split("|")[0];
+}
 
 export type Leg = {
   name: string;
@@ -50,6 +59,8 @@ export type Leg = {
   /** Markdown files that the leg reads for their `slg` fences alone: a change of the prose around them asks nothing of it. */
   fences?: string[];
   tools: Tool[];
+  /** What it calls beside, which every runner of CI has and not every machine: `lacking` asks for it. */
+  calls?: ("uv" | "shellcheck" | "cc" | "clang-format")[];
   /** Shell commands, run in order from the repository root; the first failure ends the leg. FIX is set under `bin/check --fix`. */
   run: string[];
   /** Commands that put right what the leg would refuse and a tool can mend: a layout, printed code. `bin/check --fix`. */
@@ -173,6 +184,7 @@ export function poc({ name, tools, assets, runtimes }: Poc): Leg[] {
         `!${dir}/out/**`,
       ],
       tools: ["compiler"],
+      calls: ["uv", "clang-format"],
       run: [`${dir}/bin/check printed`],
       fix: [`${dir}/bin/regen`],
       landing: true,
@@ -275,6 +287,7 @@ export const LEGS: Leg[] = [
     about: "every slg fence parses; links, Limits, llms.txt, nothing private",
     inputs: ["**"],
     tools: [],
+    calls: ["uv"],
     run: [
       "bin/slg-check docs pocs libs src/corpus src/libs README.md",
       "bun scripts/docs/links.ts",
@@ -315,9 +328,10 @@ export const LEGS: Leg[] = [
       ".bun-version",
     ],
     tools: [],
+    calls: ["shellcheck"],
     run: [
       "cd scripts && bun install --frozen-lockfile --silent && bunx biome check . && bunx tsc -p .",
-      "shellcheck -x bin/* src/bin/* pocs/*/bin/* editors/bin/* play/bin/* scripts/{lib,release,docs,gate}/*.sh plugins/*/scripts/*.sh scripts/poc/template/bin/* scripts/hooks/pre-commit .devcontainer/check",
+      "shellcheck -x bin/* src/bin/* pocs/*/bin/* editors/bin/* play/bin/* scripts/{lib,release,docs,gate,setup}/*.sh scripts/setup/bun plugins/*/scripts/*.sh scripts/poc/template/bin/* scripts/hooks/pre-commit .devcontainer/check",
     ],
     fix: ["cd scripts && bun install --frozen-lockfile --silent && bunx biome check --write ."],
     landing: true,
@@ -358,6 +372,7 @@ export const LEGS: Leg[] = [
     about: "the workflows and actions of .github/: their syntax and shell (actionlint), and what an attacker could do with them (zizmor)",
     inputs: [".github/**"],
     tools: [],
+    calls: ["uv", "shellcheck"],
     // What uv builds of the first leaves a lock behind in TMPDIR.
     run: [
       "(unset TMPDIR && uvx -q --from actionlint-py==1.7.12.25 actionlint)",
@@ -461,7 +476,14 @@ export const LEGS: Leg[] = [
     name: "devcontainer",
     area: "scripts",
     about: "the machine of .devcontainer/ builds, and has all that bin/setup looks for",
-    inputs: [".devcontainer/**", "bin/setup", "scripts/lib/help.sh", "**/{package.json,bun.lock}", "rust-toolchain.toml"],
+    inputs: [
+      ".devcontainer/**",
+      "bin/setup",
+      "scripts/lib/help.sh",
+      "scripts/setup/tools.sh",
+      "**/{package.json,bun.lock}",
+      "rust-toolchain.toml",
+    ],
     tools: ["docker"],
     run: [".devcontainer/check"],
     seconds: 100,
@@ -538,6 +560,7 @@ export const LEGS: Leg[] = [
     ],
     fences: ["README.md", "{docs,libs,src/libs,src/corpus}/**/*.md"],
     tools: ["compiler"],
+    calls: ["uv"],
     run: ['"$(bin/toolchain)" parse README.md docs libs src/corpus src/libs pocs/*/{src,libs}', "src/bin/lark-diff"],
     seconds: 10,
   },
@@ -689,6 +712,7 @@ export const LEGS: Leg[] = [
     about: "what bin/new-poc writes checks, tests and prints before a word of it is changed",
     inputs: TEMPLATE,
     tools: ["compiler"],
+    calls: ["uv", "clang-format"],
     run: ["bin/new-poc --try spec"],
     landing: true,
     seconds: 5,
@@ -720,6 +744,7 @@ export const LEGS: Leg[] = [
     ],
     fences: ["**/*.md"],
     tools: [],
+    calls: ["uv", "cc"],
     run: ["editors/bin/check"],
     landing: true,
     seconds: 14,
@@ -734,6 +759,7 @@ export const LEGS: Leg[] = [
       "pocs/todo-app/src/**",
       "src/corpus/ledger/**",
       "scripts/lib/*.sh",
+      "scripts/setup/tools.sh",
       "scripts/release/licenses.ts",
       "LICENSE",
     ],
@@ -764,9 +790,11 @@ export const LEGS: Leg[] = [
       "scripts/docs/{fences.ts,around/**}",
       "scripts/{programs/board,corpus/reply,release/licenses}.ts",
       "scripts/lib/{help,steps}.sh",
+      "scripts/setup/tools.sh",
       "LICENSE",
     ],
     tools: ["rust", "target", "chrome"],
+    calls: ["shellcheck"],
     run: ["site/bin/check"],
     seconds: 80,
   },
@@ -783,6 +811,7 @@ export const LEGS: Leg[] = [
       "scripts/lib/help.sh",
     ],
     tools: ["compiler"],
+    calls: ["clang-format"],
     run: ["site/bin/print --check"],
     fix: ["site/bin/print"],
     landing: true,
@@ -795,6 +824,9 @@ export class UsageError extends Error {}
 
 /** A leg that takes seconds: nothing is compiled for it. */
 export const isQuick = (leg: Leg): boolean => leg.seconds <= 5 && leg.tools.length === 0;
+
+/** A leg that takes longer than a quarter of an hour: `bin/check` without a name leaves it to CI. */
+export const isLong = (leg: Leg): boolean => leg.seconds > 900;
 
 /** Whether the queue asks the leg before a landing that changes these files; not knowing them, it does. */
 export const asked = ({ landing }: Leg, changed?: string[]): boolean =>

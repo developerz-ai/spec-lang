@@ -50,18 +50,19 @@ describe("the packages for npm", () => {
       const installed = [...new Bun.Glob("node_modules/@spec-lang/*").scanSync({ cwd: app, onlyFiles: false })];
       expect(installed).toEqual([`node_modules/${nameOf(here as (typeof PLATFORMS)[number])}`]);
       expect(readFileSync(join(app, installed[0] ?? "", "LICENSES.txt"), "utf8")).toContain("notify");
-      const program = join(app, "node_modules/.bin/spec-lang");
-      const ran = Bun.spawnSync([program, "test", "a b"], { env });
+      // It is a program for Node; where there is none, Bun stands for it.
+      const program = [...(Bun.which("node") ? [] : [process.execPath]), join(app, "node_modules/.bin/spec-lang")];
+      const ran = Bun.spawnSync([...program, "test", "a b"], { env });
       expect([ran.exitCode, ran.stdout.toString()]).toEqual([0, `${here?.target}: test a b\n`]);
-      expect(Bun.spawnSync([program, "fail"], { env }).exitCode).toBe(3);
+      expect(Bun.spawnSync([...program, "fail"], { env }).exitCode).toBe(3);
 
-      const waits = Bun.spawn([program, "wait"], { env, stdout: "pipe" });
+      const waits = Bun.spawn([...program, "wait"], { env, stdout: "pipe" });
       await waits.stdout.getReader().read();
       waits.kill("SIGTERM");
       expect(await waits.exited).toBe(128 + 15);
 
       rmSync(join(app, "node_modules/@spec-lang"), { recursive: true });
-      const without = Bun.spawnSync([program], { env });
+      const without = Bun.spawnSync(program, { env });
       expect([without.exitCode, without.stderr.toString()]).toEqual([1, expect.stringContaining("--include=optional")]);
     } finally {
       await server.stop(true);
