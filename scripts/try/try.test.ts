@@ -296,11 +296,27 @@ describe("a try", () => {
     expect(branches()).toEqual(["feat", "try/ana"]);
   }, 60_000);
 
+  /** Minutes since the run of the other repository was made, and since its job was. */
+  const elsewhere = (run: number, job: number) => {
+    writeFileSync(join(dir, "next"), JSON.stringify({ run, job }));
+    renameSync(join(dir, "next"), join(dir, "elsewhere"));
+  };
+
+  it("that no longer gives way to landings still does to a pull request of another repository", async () => {
+    others(run(1, "try/queue-2", { queued: true }));
+    elsewhere(9, 5);
+    const { done } = start("docs", "--name", "ana");
+    await until(() => asked().split("orgs/").length > 40); // it gives way to landings for 30 rounds
+    expect(branches()).toEqual(["feat"]);
+    elsewhere(9, 0);
+    const { code, out } = await done;
+    expect([code, out]).toEqual([
+      0,
+      expect.stringMatching(/no longer waiting for landings, after [\s\S]*waiting: a pull request of another repository/),
+    ]);
+  }, 60_000);
+
   it("gives way to a pull request of another repository, as far as it can see", async () => {
-    const elsewhere = (run: number, job: number) => {
-      writeFileSync(join(dir, "next"), JSON.stringify({ run, job }));
-      renameSync(join(dir, "next"), join(dir, "elsewhere"));
-    };
     elsewhere(9, 5);
     const { done } = start("--name", "ana");
     await until(() => asked().split("orgs/").length > 3);
