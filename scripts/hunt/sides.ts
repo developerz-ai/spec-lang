@@ -192,6 +192,8 @@ export class Sides {
 
   /** What a target says of programs that the engine has taken, of each in turn. */
   async target(target: string, texts: string[]): Promise<Said[]> {
+    // Of no program the judge has no answer, and none has no halves.
+    if (texts.length === 0) return [];
     const dir = join(this.own, target);
     rmSync(dir, { recursive: true, force: true });
     const programs = texts.map((text, i): Program => {

@@ -175,6 +175,7 @@ What the tests hold both grammars to, over every `.slg` file and every `slg` fen
   - a form broken between its words (a kind on one line and its name on the next, a `.` at the end of a line) loses the colour of its role;
   - a parameter without a type looks like any other name after a note or at the start of a line.
 - **It knows no names.** `Int`, `List` and the other core types are a fixed list, so a type of your own with such a name looks like the core one. The brackets of `(0, 1)[m/s]` look like an index; those of `9.81[m/s²]` are a unit. A `{name}` in a `@why` is coloured, and the checker refuses it.
+- **A name that begins with a capital letter beyond `A` to `Z`** (`Şekil`) has no colour in Neovim, Helix and Zed: a query has no word for a capital letter that all of them know.
 - **Names in rare characters differ.** VS Code's regular expressions have their own idea of a letter: it takes a combining accent into a name, which the language does not, and misses `½` and letters newer than its tables.
 - **Texts with a prefix** (`url"..."`) are shown without interpolation: no document says they have any.
 - **tree-sitter accepts a little more than the language**: a quote inside `{...}` of a text, some words that touch, and a word of the grammar in the place of a name, which is no name (`fn f(in: Int)`). `bin/slg-check` is the judge of form.

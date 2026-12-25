@@ -118,6 +118,8 @@ laws-beside-claims/beats.a_claim_between	bounded(0 steps, 10 values)
 laws-beside-claims/beats.nothing_is_lost	proven by induction
 laws-given-a-world/halves.no_half	unknown
 laws-given-a-world/halves.below	unknown
+laws-given-a-world/rounds.not_with_a_round	unknown
+laws-given-a-world/rounds.not_with_a_late_one	unknown
 laws-given-a-world/tank.never_below_seven	bounded(2 steps, 1 value)
 laws-given-a-world/tank.false_at_the_beginning	refuted
 laws-given-a-world/tank.nothing_fits	refuted
@@ -264,6 +266,8 @@ names-bound-again/names.of_both_ways	bounded(16 steps, 1 value)
 names-left-out/names.drawn	proven by values
 names-left-out/names.every_sale_counts	unknown
 names-of-rust/rt.last_is_small	proven by induction
+names-that-collide/letters.ört	unknown
+names-that-collide/words._8	unknown
 notes-budgets/main.presses_stay	unknown
 num-float/float.it_stays_between	unknown
 num-float/float.it_never_passes	unknown

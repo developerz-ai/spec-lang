@@ -262,7 +262,7 @@ rt::Int start_of(const rt::List<slg_program::together::model::Cell>& line,
 bool stems(const rt::List<slg_program::together::model::Cell>& line, const slg_program::together::model::Cell& c,
            const rt::Option<slg_program::together::model::Key>& from) {
   rt::Option<slg_program::together::model::Key> at = c.after;
-  for ([[maybe_unused]] const auto& _ : line) {
+  for ([[maybe_unused]] const auto& x_ : line) {
     if (at == from) {
       return true;
     }

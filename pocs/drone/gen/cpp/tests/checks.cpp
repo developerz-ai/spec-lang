@@ -577,7 +577,7 @@ void steps_drone_world_one_reading_is_lost(program::Machine& ctx);
 void steps_drone_air_as_published([[maybe_unused]] program::Machine& ctx) {
   rt::Int s = 1_i;
   rt::claim(slg_program::drone::air::valid_seed(s), "`s`");
-  for ([[maybe_unused]] const auto& _ : rt::list(rt::Range{1_i, 10000_i, true})) {
+  for ([[maybe_unused]] const auto& x_ : rt::list(rt::Range{1_i, 10000_i, true})) {
     rt::Int value = slg_program::drone::air::drawn(s);
     rt::claim(slg_program::drone::air::valid_seed(value), "a write to s");
     s = std::move(value);
@@ -795,7 +795,7 @@ void steps_drone_world_one_reading_is_lost([[maybe_unused]] program::Machine& ct
       .body = rt::checked(slg_program::drone::body::Body{.z = rt::quantity<"m">(rt::Float{10.0})}),
       .lost = rt::some(2_i)});
   rt::List<bool> there = rt::List<bool>{};
-  for ([[maybe_unused]] const auto& _ : rt::list(rt::Range{0_i, 4_i, true})) {
+  for ([[maybe_unused]] const auto& x_ : rt::list(rt::Range{0_i, 4_i, true})) {
     rt::push(there, slg_program::drone::world::seen(w) != rt::Option<slg_program::drone::pilot::Reading>{});
     w = slg_program::drone::world::asked(w, slg_program::drone::body::HOVER);
   }

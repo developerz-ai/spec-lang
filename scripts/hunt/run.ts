@@ -8,6 +8,7 @@ import { Tree } from "../gate/inputs.ts";
 import { toolchain } from "../gate/toolchain.ts";
 import { fewNames, type Names, renamed, without } from "./again.ts";
 import { CACHE, CHANGED, changed, EDIT, edits, JOBS, kept, renamer } from "./change.ts";
+import { Forms } from "./forms.ts";
 import { front, layout } from "./front.ts";
 import { mended, type Placed } from "./mend.ts";
 import { parted } from "./modules.ts";
@@ -15,9 +16,12 @@ import { program } from "./program.ts";
 import { Rng } from "./rng.ts";
 import { shrink } from "./shrink.ts";
 import { type Answer, type Finding, type Said, SILENT, Sides, WORK } from "./sides.ts";
-import { inWords, Tally } from "./tally.ts";
+import { inWords, leastOf, quiet, Tally } from "./tally.ts";
 import { isList, type Node, render } from "./tree.ts";
-import { met, PROVE, promised, proofs, VERBS, verbs } from "./verbs.ts";
+import { met, PROVE, promised, proofs, type Told, VERBS, verbs } from "./verbs.ts";
+
+/** The sides that may be left out: without the engine there is nothing to hold them against. */
+const LEAVABLE = ["lir", "tree", "fmt", PROVE, VERBS, JOBS, CHANGED, EDIT, CACHE];
 
 const HELP = `Usage: src/bin/hunt [--seed N] [--programs N] [--texts N] [--target ${Object.keys(TARGETS).join("|")}]... [--sample N]
 
@@ -36,6 +40,11 @@ language server and the tools of a model: each answers, whatever a text holds.
   --target T    also ask this printer (repeatable; default: none)
   --sample N    how many of the programs a printer is asked about (default 50)
   --show        print the program of --only as the checker takes it, and ask nothing else
+  --without S   leave this side out: ${LEAVABLE.join(", ")} (repeatable; default: none)
+  --forms       print for every form of the language with which others it met, in how many programs and of how many of
+                these \`prove\` was asked, and with which it never did
+  --least S=N   end with 1 when side S gave fewer than N answers: engine, lir, prove, a target of this run, or texts
+                (repeatable; default: 1 of each that this run asks, with --only none of \`prove\`)
   --whole       show what was found as it was made, without cutting it down
   --json        the last line as one JSON object
   --jobs N      processes at once (default 2)
@@ -44,7 +53,7 @@ The last line says of the engine (\`test\`), the LIR, the engine without closure
 was asked about, how many got no answer, how many have a write that only a rare call meets, and in how many of these that
 call breaks a claim: how much a run without findings stands for.
 What is found is kept in tmp/hunt/found/. SPEC_LANG=<binary> asks that binary.
-Exit 0 when nothing was found, 1 otherwise, 2 on usage.`;
+Exit 0 when nothing was found and every side gave the answers that --least needs, 1 otherwise, 2 on usage.`;
 
 /** Of so many programs one is asked again after changes that must not matter, one by the other commands: ten runs each. The
  * others are asked again when their locals share a few names. */
@@ -53,8 +62,9 @@ const EVERY = 4;
 /** How long one finding is cut down at most: a small program now says more than the smallest one in an hour. */
 const CUTTING_MS = 180_000;
 
-/** Rounds of cutting out what the checker refuses, before a program is given up. */
-const MENDS = 20;
+/** Rounds of cutting out what the checker refuses, before a program is given up. It names one mistake of a body at a time:
+ * with 20 rounds 11 of the first 200 programs of seed 1902 were given up, with 60 none. */
+const MENDS = 60;
 
 type Made = { index: number; tree: Node; bounded?: boolean };
 type Found = Made & { finding: Finding };
@@ -77,12 +87,17 @@ const asks = (seed: number, index: number): Ask => ({
 
 /** Who was asked about how many programs. What is asked to cut a finding down is not in it. */
 const tally = new Tally();
+/** The sides that nobody asks: one whose fault is known says the same of a hundred programs. */
+const left = new Set<string>();
 
-/** What all sides say of a program, or the one that said `known`; `refused` when it is none. */
-async function look(sides: Sides, tree: Node, { seed, index, changes, reads }: Ask, known?: Finding): Promise<Answer> {
-  const isAsked = (side: string): boolean => known === undefined || known.side === side;
+/** To cut a finding down asks again, and counts nothing. */
+const UNTOLD: Told = { partly: () => undefined, refused: () => undefined };
+
+/** What all sides say of a program, or the one that said `sought`; `refused` when it is none. */
+async function look(sides: Sides, tree: Node, { seed, index, changes, reads }: Ask, sought?: Finding): Promise<Answer> {
+  const isAsked = (side: string): boolean => !left.has(side) && (sought === undefined || sought.side === side);
   const heard = (side: string, said: Said): Finding | undefined => {
-    if (known === undefined) tally.asked(side, index, said === SILENT);
+    if (sought === undefined) tally.asked(side, index, said === SILENT);
     return said === SILENT ? undefined : said;
   };
   const answer = await sides.written(render(tree), async (path): Promise<Answer> => {
@@ -96,14 +111,17 @@ async function look(sides: Sides, tree: Node, { seed, index, changes, reads }: A
     heard("engine", wrong);
     if (engine.checks === undefined || wrong !== undefined) return { ...engine, finding: wrong };
     const isMet = met(engine);
-    if (isMet !== undefined && known === undefined) tally.wrote(index, isMet);
+    if (isMet !== undefined && sought === undefined) tally.wrote(index, isMet);
     const ask = async (side: string, say: () => Promise<Said>) => (isAsked(side) ? heard(side, await say()) : undefined);
     const { checks } = engine;
+    const tell: Told = { partly: (claims) => tally.partly(index, claims), refused: () => tally.refused(index) };
     const finding =
       (await ask("lir", () => sides.lir(path, checks))) ??
       (await ask("tree", () => sides.byTree(path, checks))) ??
       (isAsked("fmt") ? await layout(sides, path, engine) : undefined) ??
-      (reads || isMet !== undefined ? await ask(PROVE, () => proofs(sides, path, engine)) : undefined);
+      (reads || isMet !== undefined
+        ? await ask(PROVE, () => proofs(sides, path, render(tree), engine, sought === undefined ? tell : UNTOLD))
+        : undefined);
     return { ...engine, finding };
   });
   if (answer.refused !== undefined || answer.finding !== undefined) return answer;
@@ -111,7 +129,7 @@ async function look(sides: Sides, tree: Node, { seed, index, changes, reads }: A
   if (!changes) return answer;
   const more: [string, () => Promise<Finding | undefined>][] = [
     [JOBS, async () => heard(JOBS, await sides.written(render(tree), (path) => sides.atOnce(path, answer.checks ?? new Map())))],
-    [CHANGED, () => changed(sides, tree, seed, known?.change)],
+    [CHANGED, () => changed(sides, tree, seed, sought?.change)],
     [EDIT, () => edits(sides, tree, seed)],
     [CACHE, () => kept(sides, tree, seed)],
   ];
@@ -217,6 +235,9 @@ async function main(): Promise<number> {
       show: { type: "boolean", default: false },
       whole: { type: "boolean", default: false },
       json: { type: "boolean", default: false },
+      without: { type: "string", multiple: true, default: [] },
+      least: { type: "string", multiple: true, default: [] },
+      forms: { type: "boolean", default: false },
       jobs: { type: "string", default: "2" },
     },
   });
@@ -226,10 +247,19 @@ async function main(): Promise<number> {
   }
   const numbers = [values.seed, values.programs, values.sample, values.jobs, values.texts, values.only ?? "0"].map(Number);
   const [seed = 0, count = 0, sample = 0, jobs = 0, texts = 0, only = 0] = numbers;
-  if (!numbers.every((n) => Number.isInteger(n) && n >= 0) || jobs === 0 || values.target.some((t) => !(t in TARGETS))) {
+  const { without, target: targets } = values;
+  const least = leastOf({ without, targets, texts, isOne: values.only !== undefined }, values.least);
+  if (
+    !numbers.every((n) => Number.isInteger(n) && n >= 0) ||
+    jobs === 0 ||
+    values.target.some((t) => !(t in TARGETS)) ||
+    values.without.some((s) => !LEAVABLE.includes(s)) ||
+    least === undefined
+  ) {
     console.error(HELP);
     return 2;
   }
+  for (const side of values.without) left.add(side);
   const began = performance.now();
   const spent = () => `${((performance.now() - began) / 1000).toFixed(0)} s`;
   const sides = new Sides(await toolchain(new Tree()), WORK, jobs);
@@ -270,9 +300,10 @@ async function main(): Promise<number> {
     kinds += await report(sides, seed, wrong, values.whole);
   }
 
-  if (texts > 0 && values.only === undefined) {
-    const odd = await front(sides, seed, texts, true);
-    console.log(`\nfront end: ${texts} texts asked, ${odd.length} with a finding (${spent()})`);
+  const written = values.only === undefined ? texts : 0;
+  if (written > 0) {
+    const odd = await front(sides, seed, written, true);
+    console.log(`\nfront end: ${written} texts asked, ${odd.length} with a finding (${spent()})`);
     for (const [i, { text, finding }] of odd.entries()) {
       const path = keep(`text_${seed}_${i}.slg`, text.bytes);
       console.log(`\n== ${finding.side}: ${finding.kind}\n   ${text.name} (${path})\n${indented(finding.said, 6)}`);
@@ -280,11 +311,23 @@ async function main(): Promise<number> {
     }
     kinds += odd.length;
   }
+  if (values.forms) {
+    const forms = new Forms();
+    for (const { index, tree } of [...good, ...found]) if (isList(tree)) forms.drawn(index, tree.items.map(render));
+    console.log(`\nForms that met, in so many programs/of which \`prove\` was asked:\n${forms.inWords(tally.heard(PROVE))}`);
+  }
   const counts = tally.counts();
   const seconds = Math.round((performance.now() - began) / 1000);
-  if (values.json) console.log(JSON.stringify({ seed, programs: indexes.length, taken, texts, kinds, seconds, asked: counts }));
+  const rows = tally.ofRows();
+  console.log(
+    `\nclaims of a \`fn\` over rows that are somebody's: ${rows.claims} in ${rows.programs} programs, ${rows.broken} broken by a call for a part of the rows, ${rows.proven} proven; in ${rows.refused} programs \`prove\` held a write that the caller may not make against "the row is there"`,
+  );
+  if (values.json) console.log(JSON.stringify({ seed, programs: indexes.length, taken, texts, kinds, seconds, asked: counts, rows }));
   else console.log(`\n${kinds} kinds of findings in ${seconds} s. Programs asked about: ${inWords(counts)}`);
-  return kinds === 0 ? 0 : 1;
+  // A text without an answer is a finding.
+  const missing = quiet({ ...counts, texts: { asked: written, silent: 0 } }, least);
+  for (const line of missing) console.error(`says too little: ${line}`);
+  return kinds === 0 && missing.length === 0 ? 0 : 1;
 }
 
 for (const signal of ["SIGINT", "SIGTERM"] as const)

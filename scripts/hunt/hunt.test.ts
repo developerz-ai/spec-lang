@@ -1,17 +1,21 @@
 import { describe, expect, it } from "bun:test";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fewNames, renamed, without } from "./again.ts";
-import { changed, inOtherOrder, lookingOther, renamer } from "./change.ts";
+import { changed, inOtherOrder, lookingOther, renamer, withLets } from "./change.ts";
+import { Forms, meetings } from "./forms.ts";
 import { logOf } from "./log.ts";
 import { mended } from "./mend.ts";
 import { filesOf, parted } from "./modules.ts";
 import { program } from "./program.ts";
 import { Rng } from "./rng.ts";
 import { shrink } from "./shrink.ts";
-import { inWords, Tally } from "./tally.ts";
+import { inWords, leastOf, type Partly, quiet, Tally } from "./tally.ts";
 import { mutant, shortened } from "./texts.ts";
-import { at, list, type Node, put, render, type Value, walk } from "./tree.ts";
+import { at, isList, list, type Node, put, render, type Value, walk } from "./tree.ts";
 import { INT, listOf } from "./types.ts";
-import { met, promised } from "./verbs.ts";
+import { guardedIn, met, promised, proofs } from "./verbs.ts";
 
 const int = (of: Node): Value => ({ ty: INT.name, least: "0", of });
 const ints = (...items: Node[]): Value => ({ ty: listOf(INT).name, least: "[]", of: ["[", list("item", ", ", items), "]"] });
@@ -265,6 +269,41 @@ describe("what is lent, kept and laid out", () => {
   });
 });
 
+describe("the forms that meet", () => {
+  const rows = "type C1 = Map[1..=4, P2] where self.size >= 1;";
+  const held = "@access(c3 -> all)\nstate s4: C1 = Map(1 -> P2(V5));";
+  const drawn = (...decls: string[]): string => {
+    const forms = new Forms();
+    forms.drawn(1, decls);
+    return forms.inWords(new Set([1]));
+  };
+  const of = (table: string, form: string): string[] => table.split("\n").slice(table.split("\n").findIndex((l) => l.startsWith(form)));
+
+  it("are those of one declaration, and of one that names the other", () => {
+    expect(meetings([rows, held]).size).toBeGreaterThan(meetings([rows]).size + meetings([held]).size);
+    const [head, met, never] = of(drawn(rows, held), "`@access` of a state");
+    expect(head).toBe("`@access` of a state: 1/1");
+    expect(met).toContain("a `where` about a whole collection 1/1");
+    expect(never).toContain("`@post`");
+  });
+
+  it("are none where two stand in one program and neither names the other", () => {
+    const [, , never] = of(drawn(rows, held.replace("C1", "Map[1..=4, P2]")), "`@access` of a state");
+    expect(never).toContain("a `where` about a whole collection");
+  });
+
+  it("are for rows that a state guards what the rest of a program is made of", () => {
+    const forms = new Forms();
+    for (let i = 0; i < 300; i++) {
+      const tree = program(5, i);
+      if (isList(tree)) forms.drawn(i, tree.items.map(render));
+    }
+    const [, met = ""] = of(forms.inWords(new Set()), "`@access` of a state");
+    for (const other of ["a `where` about a whole collection", "`@post`", "`@guard`", "a parameter that is lent", "a law of a run"])
+      expect(met).toContain(`${other} `);
+  }, 60_000);
+});
+
 describe("the log of a run", () => {
   const decls = [
     "type P1(@pii c2: Int, c3: Option[Option[Int]]);",
@@ -292,6 +331,13 @@ describe("the log of a run", () => {
 });
 
 describe("a program that only looks another", () => {
+  it("has a name for each result but one that holds functions", () => {
+    const [plain, holds] = ["fn f1(n2: Int) -> Int = {\nreturn n2;\n}", "fn f3() -> List[(Int -> Int)] = {\nreturn [h4 => h4];\n}"];
+    expect(withLets(`${plain}\n${holds}\n${plain}`)).toBe(
+      [plain, holds, plain].map((d) => (d === plain ? d.replace("return n2;", "let given = n2;\nreturn given;") : d)).join("\n"),
+    );
+  });
+
   it("has a name for each result of a rule, and its tests as they were", () => {
     const text = lookingOther(["rule r1() -> Int = {\nreturn 1;\n}", "test t2(n3: Int) -> Bool = {\nreturn true;\n}"]);
     expect(text).toContain("rule r1() -> Int = {\nlet given = 1;\nreturn given;\n}");
@@ -304,6 +350,46 @@ describe("a law that the checker has promised", () => {
     const answer = (code: string) => ({ checks: new Map([["m.l1_holds", { status: "fail", code }]]) as never });
     expect(promised(answer("F-LAW"))?.said).toBe("m.l1_holds");
     expect(promised(answer("E-CLAIM"))).toBeUndefined();
+  });
+});
+
+describe("a proof that a run breaks", () => {
+  const program = "@access(c1 -> all)\nstate s1: List[Int];\nstate s2: Map[Int, Int];\n";
+  const said = async (claim: string, kind: string) => {
+    const message = `\`${claim}\` has a proof that the kernel accepted, and a run breaks it`;
+    const declarations = [{ name: "m.r1", claims: [{ claim, kind, level: "proven" }] }];
+    const reply = { result: { declarations }, diagnostics: [{ code: "E-PROVE-UNSOUND", message }] };
+    let refused = 0;
+    const sides = { run: async () => ({ code: 1, out: JSON.stringify(reply), err: "" }) } as never;
+    const tell = { partly: () => undefined, refused: () => void refused++ };
+    const finding = await proofs(sides, "m.slg", program, { checks: new Map() }, tell);
+    return { finding: finding === undefined ? undefined : (finding as { kind: string }).kind, refused };
+  };
+
+  it("is a finding, but for the row of a guarded state, whose write may be refused though it is there", async () => {
+    expect(await said("m.r1#s1[].c2", "key")).toEqual({ finding: undefined, refused: 1 });
+    expect(await said("m.r1#s2[]", "key")).toEqual({ finding: "says E-PROVE-UNSOUND", refused: 0 });
+    expect(await said("m.r1#s1[].c2", "type")).toEqual({ finding: "says E-PROVE-UNSOUND", refused: 0 });
+  });
+
+  it("is held against the claim that the call is about, and not against another of the same `fn`", async () => {
+    const told: Partly[] = [];
+    const claims = [
+      { claim: "m.f1[Int]#add", kind: "fits", level: "proven" },
+      { claim: "m.f1[Int]#post", kind: "post", level: "unknown" },
+    ];
+    const reply = { result: { declarations: [{ name: "m.f1[Int]", claims }] }, diagnostics: [] };
+    const sides = { run: async () => ({ code: 0, out: JSON.stringify(reply), err: "" }) } as never;
+    const answer = { checks: new Map([["m.f1_part", { status: "fail", code: "E-CLAIM-POST" }]]) as never };
+    const tell = { partly: (all: Partly[]) => void told.push(...all), refused: () => undefined };
+    expect(await proofs(sides, "m.slg", program, answer, tell)).toBeUndefined();
+    expect(told).toEqual([{ claim: "m.f1[Int]#post", isProven: false, isBroken: true }]);
+  });
+
+  it("knows the states with an `@access`", () => {
+    expect([
+      ...guardedIn(`${program}@access(c -> read, f -> all)\n@pii\nstate s3: Int;\n@access(true)\nrule r() = {}\nstate s4: Int;`),
+    ]).toEqual(["s1", "s3"]);
   });
 });
 
@@ -324,6 +410,67 @@ describe("how much a hunt stands for", () => {
     expect(inWords(tally.counts())).toBe(
       "engine 3, 2 with a rare write, 1 of them against a claim; prove 2 (1 without an answer), 1 with a rare write, 0 of them against a claim",
     );
+  });
+
+  it("says how many claims over a part of the rows are proven, and how many cannot be", () => {
+    const tally = new Tally();
+    const claim = (isProven: boolean, isBroken: boolean) => ({ claim: "m.f1#post", isProven, isBroken });
+    tally.partly(1, [claim(true, false), claim(false, true)]);
+    tally.partly(2, [claim(false, false)]);
+    tally.partly(3, []);
+    tally.refused(3);
+    expect(tally.ofRows()).toEqual({ programs: 2, claims: 3, broken: 1, proven: 1, refused: 1 });
+  });
+
+  const run = { without: [], targets: ["rust"], texts: 5, isOne: false };
+
+  it("needs an answer of each side that is named", () => {
+    expect(leastOf(run, [])).toEqual({ engine: 1, lir: 1, prove: 1, rust: 1, texts: 1 });
+    expect(leastOf({ ...run, without: ["prove", "lir"], targets: [], texts: 0 }, [])).toEqual({ engine: 1 });
+    // One program of four is for `prove`.
+    expect(leastOf({ ...run, targets: [], texts: 0, isOne: true }, [])).toEqual({ engine: 1, lir: 1 });
+    expect(leastOf(run, ["engine=2400", "rust=125"])).toEqual({ engine: 2400, lir: 1, prove: 1, rust: 125, texts: 1 });
+  });
+
+  it("takes no number for a side that is not asked, and nothing that is no number", () => {
+    for (const wrong of ["cpp=3", "toString=1", "engine", "engine=0", "engine=many", "=3"]) expect(leastOf(run, [wrong])).toBeUndefined();
+    expect(leastOf({ ...run, without: ["prove"] }, ["prove=3"])).toBeUndefined();
+  });
+
+  it("is nothing where nobody was asked, or nobody answered", () => {
+    const answered = { asked: 9, silent: 0 };
+    const all = { engine: answered, lir: answered, prove: answered, rust: answered, texts: answered };
+    const least = leastOf(run, []) ?? {};
+    expect(quiet(all, least)).toEqual([]);
+    for (const side of ["engine", "lir", "prove", "rust", "texts"]) {
+      const { [side as "lir"]: _, ...others } = all;
+      expect(quiet(others, least)).toEqual([`${side} was asked 0 times and answered 0, at least 1 are needed`]);
+      expect(quiet({ ...all, [side]: { asked: 9, silent: 9 } }, least)).toHaveLength(1);
+      expect(quiet({ ...all, [side]: { asked: 9, silent: 8 } }, least)).toEqual([]);
+    }
+    expect(quiet(all, { engine: 10, lir: 9 })).toEqual(["engine was asked 9 times and answered 9, at least 10 are needed"]);
+  });
+
+  it("ends a run red whose checker takes no program", () => {
+    const dir = mkdtempSync(join(tmpdir(), "hunt-"));
+    const checker = join(dir, "spec-lang");
+    const refused = { ok: false, result: { stage: "check" }, diagnostics: [{ severity: "error", code: "E-NONE", message: "no" }] };
+    writeFileSync(checker, `#!/bin/sh\necho '${JSON.stringify(refused)}'\nexit 1\n`);
+    chmodSync(checker, 0o755);
+    const hunt = (...args: string[]) => {
+      const env = { ...process.env, SPEC_LANG: checker };
+      const ran = Bun.spawnSync([process.execPath, join(import.meta.dir, "run.ts"), "--programs", "2", ...args], { env });
+      return { code: ran.exitCode, said: ran.stderr.toString().trim().split("\n") };
+    };
+    const none = (side: string) => `says too little: ${side} was asked 0 times and answered 0, at least 1 are needed`;
+    try {
+      expect(hunt("--target", "rust")).toEqual({ code: 1, said: ["engine", "lir", "prove", "rust"].map(none) });
+      // Texts are not asked beside one program.
+      expect(hunt("--only", "0", "--texts", "5", "--without", "lir")).toEqual({ code: 1, said: ["engine", "texts"].map(none) });
+      expect(hunt("--least", "rust=5").code).toBe(2);
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
   });
 
   it("knows a claim that the call made for it breaks from one of what the rule calls", () => {

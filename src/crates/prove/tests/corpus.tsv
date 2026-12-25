@@ -17,6 +17,7 @@ app-beats	0	0	1	1
 app-bills	4	0	2	1
 app-calls	1	0	2	7
 app-hooks	11	0	1	1
+app-labels	4	17	7	10
 app-offers	5	0	2	4
 app-parcels	9	0	5	1
 app-remind	10	0	5	0
@@ -94,7 +95,7 @@ functions-that-are-kept	9	0	19	24
 functions-that-write	3	0	10	6
 holes-in-lambdas	0	0	0	7
 laws-beside-claims	0	0	2	0
-laws-given-a-world	3	0	1	2
+laws-given-a-world	3	0	2	5
 laws-of-a-hundred-beats	0	0	1	0
 laws-of-a-run-that-stops	0	0	2	0
 laws-of-a-state	4	0	1	0
@@ -130,7 +131,7 @@ names-left-out	5	0	2	2
 names-of-a-runtime	0	0	4	0
 names-of-rust	6	1	10	2
 names-of-the-core	2	0	0	1
-names-that-collide	1	0	22	8
+names-that-collide	5	0	31	8
 narrowed-comparisons	2	0	2	1
 notes-budgets	9	0	3	1
 notes-memo	15	0	4	3

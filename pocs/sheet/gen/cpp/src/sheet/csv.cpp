@@ -27,7 +27,7 @@ rt::Text write(const rt::List<rt::List<rt::Text>>& rows) {
     return rt::max(rt::map(rows, [&](const rt::List<rt::Text>& it) { return rt::size(it); }));
   }, [&] { return 0_i; });
   const auto commas =
-      rt::join(rt::map(rt::list(rt::Range{2_i, widest, true}), [&]([[maybe_unused]] rt::Int _) { return ","s; }), ""s);
+      rt::join(rt::map(rt::list(rt::Range{2_i, widest, true}), [&]([[maybe_unused]] rt::Int x_) { return ","s; }), ""s);
   return rt::join(
       rt::map(rows, [&](const rt::List<rt::Text>& it) { return slg_program::sheet::csv::record(it, commas); }), ""s);
 }

@@ -1,7 +1,7 @@
 // Rows that are somebody's. `@tenant` says it of a record and `@access` of the state that holds them; rules are called by
 // one of these, a flow says which moves a row makes and for whom, and laws ask of runs what the checker has promised.
 import type { Body } from "./body.ts";
-import type { Exprs, May, Scope, Var } from "./expr.ts";
+import type { Exprs, Fn, May, Scope, Var } from "./expr.ts";
 import type { Rng } from "./rng.ts";
 import { list, type Node } from "./tree.ts";
 import type { Ty } from "./types.ts";
@@ -10,8 +10,17 @@ import * as T from "./types.ts";
 /** How a law is called that holds of every program the checker takes, behind its own name. */
 export const HOLDS = "_holds";
 
+/** How the test is called that calls a `fn` for somebody who reads a part of the rows, behind the name of the `fn`: that has
+ *  one claim, which may be false of the part. */
+export const PART = "_part";
+
 /** What the parts of a program are made with. */
 export type Kit = { r: Rng; x: Exprs; body: Body; decl: (...of: Node[]) => void };
+
+/** What the rest of a program may use of these rows. */
+export type Known = { types: Ty[]; states: Var[]; fns: Fn[]; rules: Fn[] };
+/** One that reads the rows or writes them. */
+const known = (name: string, params: T.Field[], result: Ty, fails = false): Fn => ({ name, params, result, fails, reads: true });
 
 const written = (params: T.Field[]): Node[] => params.map((p): Node => [", ", `${p.name}: ${p.ty.name}`]);
 /** What a rule about one row may do: what else there is, is nobody's. */
@@ -38,7 +47,7 @@ function over({ body, x }: Kit, given: T.Field[], row: string, fields: T.Field[]
 const literals = ({ r }: Kit, fields: T.Field[]): Node[] => fields.map((p): Node => [`, ${p.name}: `, T.literal(p.ty, r, 1)]);
 
 /** Rows of several tenants, and a flow over what stage each is in. Two histories that look the same to one give it one answer. */
-export function tenants(kit: Kit): void {
+export function tenants(kit: Kit): Known {
   const { r, x, decl } = kit;
   const [org, stage, row, rows] = [x.fresh("R"), x.fresh("S"), x.fresh("P"), x.fresh("s")];
   const [of, at, one, who, id] = [x.fresh("c"), x.fresh("c"), x.fresh("n"), x.fresh("n"), x.fresh("n")];
@@ -85,7 +94,7 @@ export function tenants(kit: Kit): void {
     const [result, block] = over(kit, given, `${rows}[${id}]`, fields);
     const asks = r.one([`@access(${owns}(by, ${id}: ${id}))\n`, `@access(${owns}(by, ${id}: ${id}) else Gone)\n`]);
     decl(asks, `rule ${name}(by: ${caller}, ${id}: Id[${row}]`, written(given), `) -> ${result.name} = {\n${move}`, inner(block), "\n}");
-    return { name, given, to };
+    return { name, given, to, result };
   });
   const looks = r.many(1, 2, () => {
     const [name, f, got] = [x.fresh("r"), r.one(fields), x.fresh("v")];
@@ -94,7 +103,7 @@ export function tenants(kit: Kit): void {
     const said: Node = r.chance(0.3) ? got : x.val(result, of);
     const gives = said === got ? T.listOf(f.ty) : result;
     decl(`rule ${name}(by: ${caller}) -> ${gives.name} = {\nlet ${got} = ${mine}(by).map(it.${f.name});\nreturn `, said, ";\n}");
-    return name;
+    return { name, result: gives };
   });
   // Each rule that moves a row has an edge there, or the flow would refuse it wherever it is called from.
   const moves = changes.flatMap(({ name, to }) => (to === undefined ? [] : [{ name, to }]));
@@ -110,7 +119,7 @@ export function tenants(kit: Kit): void {
     decl([...once.values()].join("\n"), `\nflow ${x.fresh("L")}(at: ${row}.${at});`);
   }
 
-  const all = [add, ...changes.map((c) => c.name), ...looks];
+  const all = [add, ...[...changes, ...looks].map((c) => c.name)];
   const [seen, law, o] = [x.fresh("Q"), x.fresh("l"), x.fresh("n")];
   decl(`type ${seen} = ${all.join(" | ")};`);
   const told = (run: string, what: string): string => `${run}.steps.filter(it.event.by == ${o}).map(it.${what})`;
@@ -130,11 +139,42 @@ export function tenants(kit: Kit): void {
   const steps = r.many(2, 5, (): Node => {
     const c = r.one(changes);
     const by = r.int(1, 3);
-    if (r.chance(0.3)) return `let ${x.fresh("g")} = try_call(${r.one(looks)}(${by}));`;
+    if (r.chance(0.3)) return `let ${x.fresh("g")} = try_call(${r.one(looks).name}(${by}));`;
     return [`let ${x.fresh("g")} = try_call(${c.name}(${by}, ${id}: ${r.one([a, b])}`, literals(kit, c.given), "));"];
   });
   const first = (by: number): Node => [`${add}(${by}`, literals(kit, made), ")"];
   decl(`test ${x.fresh("t")} = {\nlet ${a} = `, first(1), `;\nlet ${b} = `, first(2), ";\n", list("stmt", "\n", steps), "\n}");
+
+  // Only a test and a constant may write an id out.
+  const ids = [1, 2].map((n) => {
+    const name = x.fresh("a");
+    decl(`const ${name}: Id[${row}] = Id(${n});`);
+    return name;
+  });
+  const no = T.idOf(row, ids);
+  const moment: Ty = { k: "sum", name: stage, variants: stages.map((name) => ({ name, fields: [] })) };
+  const tenant: Ty = { k: "range", name: org, lo: 1, hi: 3 };
+  const whoever: Ty = users === undefined ? tenant : { k: "range", name: caller, lo: 1, hi: 4 };
+  const whole: Ty = { k: "record", name: row, ctor: row, fields: [{ name: of, ty: tenant }, { name: at, ty: moment }, ...fields] };
+  const [by, asker, itself] = [
+    { name: "by", ty: whoever },
+    { name: who, ty: whoever },
+    { name: id, ty: no },
+  ];
+  return {
+    types: [tenant, moment, no, whole],
+    states: [],
+    fns: [
+      known(owns, [asker, itself], T.BOOL, true),
+      known(holds, [asker, { name: one, ty: whole }], T.BOOL),
+      known(mine, [asker], T.listOf(whole)),
+    ],
+    rules: [
+      known(add, [by, ...made], no, true),
+      ...changes.map((c) => known(c.name, [by, itself, ...c.given], c.result, true)),
+      ...looks.map((c) => known(c.name, [by], c.result, true)),
+    ],
+  };
 }
 
 /** The statements of a block without its braces. */
@@ -143,11 +183,123 @@ function inner(block: Node): Node {
   return block.slice(1, -1);
 }
 
+/** What a type may say of all its rows at once, and a number that is then 1 or more. The last holds of any part of them, too. */
+const ABOUT_ALL = (rows: string, count: string): [string, string][] => [
+  ["self.size >= 1", `${rows}.size`],
+  ["1 in self", `(if 1 in ${rows} then 1 else 0)`],
+  [`self.values.any(it.${count} >= 0)`, `${rows}.values.filter(it.${count} >= 0).size`],
+  ["self.size <= 4", `5 - ${rows}.size`],
+];
+
+/** A `fn` over all the rows, with the one claim that is held against a part of them, and how it is called. */
+type Reader = { name: string; call: string; params: T.Field[] | undefined };
+
+/** Each way to such a claim. `number`: at least 1 by what the type of the rows says; `some`: the type of such numbers. */
+function reader({ r, x, decl }: Kit, rows: string, where: string, number: string, count: string, some: string): Reader {
+  const [name, takes, n, v] = [x.fresh("f"), x.fresh("f"), x.fresh("n"), x.fresh("v")];
+  const given = r.chance(0.6) ? `${takes}(${number});` : `{\nlet ${v} = ${number};\nreturn ${takes}(${v});\n}`;
+  const plain: Reader = { name, call: `${name}()`, params: [] };
+  return r.one<() => Reader>([
+    () => {
+      decl(`@post(result >= 1)\nfn ${name}() -> Int = ${number};`);
+      return plain;
+    },
+    () => {
+      decl(`fn ${name}() -> ${some} = ${number};`);
+      return plain;
+    },
+    () => {
+      decl(`fn ${takes}(${n}: ${some}) -> Int = ${n};`);
+      decl(`fn ${name}() -> Int = ${given}`);
+      return plain;
+    },
+    () => {
+      decl(`@pre(${n} >= 1)\nfn ${takes}(${n}: Int) -> Int = ${n};`);
+      decl(`fn ${name}() -> Int = ${given}`);
+      return plain;
+    },
+    // Another claim follows from this one, and is asked first.
+    () => {
+      decl(`@post(result >= 1)\nfn ${name}() -> Int = ${number};`);
+      decl(`@post(result >= 1)\nfn ${takes}() -> Int = ${name}();`);
+      return { ...plain, call: `${takes}()` };
+    },
+    // Of two states, one of which everybody reads.
+    () => {
+      const [held, other] = [x.fresh("C"), x.fresh("s")];
+      decl(`type ${held} = List[Int] where self.size >= 1;`);
+      decl(`state ${other}: ${held} = [${r.int(0, 9)}];`);
+      decl(`@post(result >= 2)\nfn ${name}() -> Int = ${number} + ${other}.size;`);
+      return plain;
+    },
+    () => {
+      decl(`@post(result.size >= 1)\nfn ${name}[T](${n}: T) -> List[T] = if ${number} >= 1 then [${n}] else [];`);
+      return { name, call: `${name}(${r.one(['"a"', "7", "[true]"])}).size`, params: undefined };
+    },
+    () => {
+      decl(`@post(result >= 1)\nfn ${name}(${n}: Int = ${number}) -> Int = ${n};`);
+      return { ...plain, params: undefined };
+    },
+    () => {
+      decl(`@post(result >= 1)\nfn ${name}(${n}: 0..=5) -> Int = if ${n} == 0 then ${number} else ${name}(${n} - 1);`);
+      return { name, call: `${name}(${r.int(0, 5)})`, params: [{ name: n, ty: T.rangeOf(0, 5) }] };
+    },
+    ...(where === "1 in self"
+      ? [
+          () => {
+            decl(`fn ${name}() -> Int = ${rows}[1].${count};`);
+            return plain;
+          },
+        ]
+      : []),
+  ])();
+}
+
+/** What reads all the rows of a state that guards them, each with one claim that follows from what its type says of them. */
+function readers(kit: Kit, rows: string, [where, number]: [string, string], count: string, whoever: { name: string; of: Ty }): Known {
+  const { r, x, decl } = kit;
+  const some = x.fresh("C");
+  decl(`type ${some} = Int where self >= 1;`);
+  const all: Known = { types: [{ k: "claim", name: some, of: T.INT, some: ["1", "2", "700"] }], states: [], fns: [], rules: [] };
+  const caller = [{ name: "by", ty: whoever.of }];
+  const by = `by: ${whoever.of.name}`;
+  const asked = (claim: string, asks: string) => decl(`test ${claim}${PART} = {\nlet ${x.fresh("g")} = ${asks}(${whoever.name});\n}`);
+  for (let i = r.int(1, 3); i > 0; i--) {
+    if (r.chance(0.15)) {
+      // The caller has the claim itself.
+      const own = x.fresh("f");
+      decl(`@access(true)\n@post(result >= 1)\nfn ${own}(${by}) -> Int = ${number};`);
+      asked(own, own);
+      all.fns.push(known(own, caller, T.INT, true));
+      continue;
+    }
+    const { name, call, params } = reader(kit, rows, where, number, count, some);
+    const [between, asks, v] = [x.fresh("f"), x.fresh(r.chance(0.7) ? "f" : "r"), x.fresh("v")];
+    // Whoever asks may stand a call further away, or ask of each item of a list.
+    const body = r.weighted<() => string>([
+      [4, () => call],
+      [
+        3,
+        () => {
+          decl(`fn ${between}() -> Int = ${call} + 1;`);
+          return `${between}()`;
+        },
+      ],
+      [1, () => `[1, 2].map(${v} => ${call} + ${v}).sum()`],
+    ])();
+    decl(`@access(true)\n${asks.startsWith("f") ? "fn" : "rule"} ${asks}(${by}) -> Int = ${body};`);
+    asked(name, asks);
+    if (params !== undefined) all.fns.push(known(name, params, T.INT, true));
+    (asks.startsWith("f") ? all.fns : all.rules).push(known(asks, caller, T.INT, true));
+  }
+  return all;
+}
+
 /**
  * Rows that a state guards: `@access(owner -> all, ..)`. Nobody writes the row of another, and a claim that no row changes is
  * broken by one call alone, whose arguments solve an equation.
  */
-export function guarded(kit: Kit, met: string): void {
+export function guarded(kit: Kit, met: string): Known {
   const { r, x, decl } = kit;
   const [person, row, rows, admins] = [x.fresh("S"), x.fresh("P"), x.fresh("s"), x.fresh("s")];
   const [owner, sees, who, one, id] = [x.fresh("c"), x.fresh("c"), x.fresh("n"), x.fresh("n"), x.fresh("n")];
@@ -161,20 +313,27 @@ export function guarded(kit: Kit, met: string): void {
   decl(`type ${row}(${owner}: ${person}, ${count.name}: Int = 0, ${sees}: Set[${person}] = Set()`, parts, ");");
   decl(`state ${admins}: Set[${person}] = Set(${r.chance(0.5) ? other : ""});`);
   const more = [`, ${shown} -> read`, `, ${admin} -> ${r.one(["read", "remove", "(read, remove)"])}`].filter(() => r.chance(0.6));
-  decl(`@access(${owner} -> all${more.join("")})\nstate ${rows}: Map[1..=4, ${row}];`);
+  const all = r.chance(0.6) ? r.one(ABOUT_ALL(rows, count.name)) : undefined;
+  const held = x.fresh("C");
+  if (all !== undefined) decl(`type ${held} = Map[1..=4, ${row}] where ${all[0]};`);
+  const starts = all === undefined ? `Map[1..=4, ${row}]` : `${held} = Map(1 -> ${row}(${me}))`;
+  decl(`@access(${owner} -> all${more.join("")})\nstate ${rows}: ${starts};`);
   decl(`fn ${admin}(${who}: ${person}) -> Bool = ${who} in ${admins};`);
   decl(`fn ${shown}(${who}: ${person}, ${one}: ${row}) -> Bool = ${who} in ${one}.${sees};`);
+  const caller: Ty = { k: "sum", name: person, variants: people.map((name) => ({ name, fields: [] })) };
+  const around = all === undefined ? undefined : readers(kit, rows, all, count.name, { name: other, of: caller });
   const rule = (name: string, given: T.Field[], ...body: Node[]): void =>
     decl(`@access(true)\nrule ${name}(by: ${person}, ${id}: 1..=4`, written(given), ")", ...body);
   const [add, drop, show] = [x.fresh("r"), x.fresh("r"), x.fresh("r")];
   rule(add, [], ` = {\n${rows}[${id}] = ${row}(by);\n}`);
-  rule(drop, [], ` = {\n${rows}.remove(${id});\n}`);
-  rule(show, [{ name: one, ty: { k: "Id", name: person, some: people } }], ` = {\n${rows}[${id}].${sees}.insert(${one});\n}`);
+  // The first row stays where the type asks for one.
+  rule(drop, [], ` = {\n${all === undefined ? "" : `if ${id} == 1 { fail Gone; }\n`}${rows}.remove(${id});\n}`);
+  rule(show, [{ name: one, ty: caller }], ` = {\n${rows}[${id}].${sees}.insert(${one});\n}`);
   const changes = r.many(1, 2, () => {
     const [name, given] = [x.fresh("r"), params(kit, 2)];
     const [result, block] = over(kit, given, `${rows}[${id}]`, fields);
     rule(name, given, ` -> ${result.name} = `, block);
-    return { name, given };
+    return { name, given, result };
   });
   const [rare, a, b] = [x.fresh("r"), { name: x.fresh("n"), ty: T.INT }, { name: x.fresh("n"), ty: T.INT }];
   const [by, times, size, meets] = [r.int(2, 9), r.int(2, 9), r.int(3, 900_000), r.int(3, 900_000)];
@@ -191,7 +350,7 @@ export function guarded(kit: Kit, met: string): void {
   decl(`@access(true)\nfn ${reads}(by: ${person}) -> List[${f.ty.name}] = ${rows}.values.map(it.${f.name});`);
 
   const traced = [add, drop, show, rare, ...changes.map((c) => c.name)];
-  const change = r.one([{ name: rare, given: [a, b] }, ...changes]);
+  const change = r.one<{ name: string; given: T.Field[] }>([{ name: rare, given: [a, b] }, ...changes]);
   const any = change.given.map((p) => `, ${p.name}: _`).join("");
   const was = `z.before.${rows}`;
   decl(
@@ -217,4 +376,23 @@ export function guarded(kit: Kit, met: string): void {
   });
   const begins = `${add}(${me}, ${id}: 1);\n${add}(${other}, ${id}: 2);\n`;
   decl(`test ${x.fresh("t")} = {\n${begins}`, list("stmt", "\n", steps), "\n}");
+
+  const [asker, no] = [
+    { name: "by", ty: caller },
+    { name: id, ty: T.rangeOf(1, 4) },
+  ];
+  const has: T.Field[] = [{ name: owner, ty: caller }, count, { name: sees, ty: T.setOf(caller) }, ...fields];
+  const whole: Ty = { k: "record", name: row, ctor: row, fields: has };
+  return {
+    types: [caller, whole, ...(around?.types ?? [])],
+    // One that has to hold something is written by its own rules alone: nearly every other write would break it.
+    states: all === undefined ? [{ name: rows, ty: T.mapOf(no.ty, whole) }] : [],
+    fns: [known(admin, [{ name: who, ty: caller }], T.BOOL), known(reads, [asker], T.listOf(f.ty)), ...(around?.fns ?? [])],
+    rules: [
+      ...[add, drop].map((name) => known(name, [asker, no], T.UNIT, true)),
+      known(show, [asker, no, { name: one, ty: caller }], T.UNIT, true),
+      ...changes.map((c) => known(c.name, [asker, no, ...c.given], c.result, true)),
+      ...(around?.rules ?? []),
+    ],
+  };
 }

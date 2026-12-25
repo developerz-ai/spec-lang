@@ -27,13 +27,29 @@ jobs:
     strategy:
       # What one finds says nothing of the others.
       fail-fast: false
+      # `least` is half of the least that a side answered before, so that a hunt which hardly asked it is red. Before: three
+      # hunts on eight of these machines each, 120 to 1,300 programs a machine, December 2026. Of 100 programs drawn the
+      # engine and the LIR answered 92 to 100, `prove` 70 to 79, and a printer all of its sample but one program once.
+      # A hunt of 5,000 is reckoned from these, none has run yet.
       matrix:
         include:
-          - { of: engine, n: 1, asks: "--programs 5000 --texts 400" }
-          - { of: ts-ruby, n: 2, asks: "--programs 600 --target ts --target ruby --sample 500" }
-          - { of: rust, n: 3, asks: "--programs 300 --target rust --sample 250" }
+          - of: engine
+            n: 1
+            asks: "--programs 5000 --texts 400"
+            least: "engine=2300 lir=2300 prove=1750"
+          - of: ts-ruby
+            n: 2
+            asks: "--programs 600 --target ts --target ruby --sample 500"
+            least: "engine=275 lir=275 prove=210 ts=250 ruby=250"
+          - of: rust
+            n: 3
+            asks: "--programs 300 --target rust --sample 250"
+            least: "engine=135 lir=135 prove=105 rust=125"
           # Built with sanitizers, so a finding takes too long to cut down.
-          - { of: cpp, n: 4, asks: "--programs 240 --target cpp --sample 180 --whole" }
+          - of: cpp
+            n: 4
+            asks: "--programs 240 --target cpp --sample 180 --whole"
+            least: "engine=110 lir=110 prove=84 cpp=90"
     permissions:
       contents: read
     steps:
@@ -59,9 +75,11 @@ jobs:
       - timeout-minutes: 60
         run: |
           read -ra asks <<< "$ASKS"
+          for least in $LEAST; do asks+=(--least "$least"); done
           src/bin/hunt --seed "$((SEED + N))" --jobs 4 "${asks[@]}"
         env:
           ASKS: ${{ matrix.asks }}
+          LEAST: ${{ matrix.least }}
           SEED: ${{ inputs.seed || github.run_id }}
           N: ${{ matrix.n }}
       - if: failure()

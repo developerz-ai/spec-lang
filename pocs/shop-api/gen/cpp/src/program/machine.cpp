@@ -73,8 +73,8 @@ void Answers::send(const slg_program::http::Call& request) {
   rt::push(came, request);
 }
 
-void Answers::refuse(const slg_program::http::Call& _, [[maybe_unused]] slg_program::http::Refused __2) {
-  rt::claim(valid(_), "argument `request` of `http.refuse`");
+void Answers::refuse(const slg_program::http::Call& x_, [[maybe_unused]] slg_program::http::Refused x__2) {
+  rt::claim(valid(x_), "argument `request` of `http.refuse`");
   rt::fail("Unreachable");
 }
 

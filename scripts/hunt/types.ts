@@ -39,6 +39,8 @@ export const TIME = plain("Time");
 export const DATE = plain("Date");
 export const BYTES = plain("Bytes");
 export const URL = plain("Url");
+/** What a rule or a task gives that gives nothing. */
+export const UNIT: Ty = { k: "tuple", name: "()", items: [] };
 export const word = (bits: number, signed: boolean): Of<"word"> => ({ k: "word", name: `${signed ? "i" : "u"}${bits}`, bits, signed });
 export const decimal = (digits: number): Of<"fixed"> => ({ k: "fixed", name: `Decimal[${digits}]`, digits, unit: "" });
 export const USD: Of<"fixed"> = { k: "fixed", name: "Money[USD]", digits: 2, unit: "USD" };

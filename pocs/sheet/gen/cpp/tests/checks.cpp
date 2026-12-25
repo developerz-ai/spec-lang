@@ -1683,20 +1683,20 @@ void steps_sheet_tests_functions_two_signs_are_read_back([[maybe_unused]] progra
 void steps_sheet_tests_limits_a_file_that_is_too_large(program::Machine& ctx) {
   const auto row = rt::List<rt::Text>{};
   slg_program::sheet::book::open(ctx, rt::map(rt::list(rt::Range{1_i, slg_program::sheet::cell::last_row, true}),
-                                              [&]([[maybe_unused]] rt::Int _) { return row; }));
+                                              [&]([[maybe_unused]] rt::Int x_) { return row; }));
   slg_program::sheet::book::open(
       ctx, rt::List<rt::List<rt::Text>>{rt::map(rt::list(rt::Range{1_i, slg_program::sheet::cell::last_col, true}),
-                                                [&]([[maybe_unused]] rt::Int _) { return ""s; })});
+                                                [&]([[maybe_unused]] rt::Int x_) { return ""s; })});
   slg_program::sheet::book::put(ctx, rt::checked(slg_program::sheet::cell::Cell{.row = 1_i, .col = 1_i}), "7"s);
   rt::test::step(rt::test::refuses([&] {
     slg_program::sheet::book::open(ctx,
                                    rt::map(rt::list(rt::Range{1_i, slg_program::sheet::cell::last_row + 1_i, true}),
-                                           [&]([[maybe_unused]] rt::Int _) { return row; }));
+                                           [&]([[maybe_unused]] rt::Int x_) { return row; }));
   }, [&] { return rt::Failure{"TooLarge"}; }));
   rt::test::step(rt::test::refuses([&] {
     slg_program::sheet::book::open(ctx, rt::List<rt::List<rt::Text>>{rt::map(
                                             rt::list(rt::Range{1_i, slg_program::sheet::cell::last_col + 1_i, true}),
-                                            [&]([[maybe_unused]] rt::Int _) { return ""s; })});
+                                            [&]([[maybe_unused]] rt::Int x_) { return ""s; })});
   }, [&] { return rt::Failure{"TooLarge"}; }));
   rt::check(slg_program::sheet::book::shown(ctx, rt::checked(slg_program::sheet::cell::Cell{.row = 1_i, .col = 1_i})) ==
             "7"s);
@@ -1726,7 +1726,7 @@ void steps_sheet_tests_limits_nothing_that_is_read_falls_off(program::Machine& c
 // test sheet.tests.limits.the_longest_formula (sheet/tests/limits.slg:33)
 void steps_sheet_tests_limits_the_longest_formula([[maybe_unused]] program::Machine& ctx) {
   const auto long_ =
-      rt::join(rt::map(rt::list(rt::Range{1_i, 997_i, true}), [&]([[maybe_unused]] rt::Int _) { return "a"s; }), ""s);
+      rt::join(rt::map(rt::list(rt::Range{1_i, 997_i, true}), [&]([[maybe_unused]] rt::Int x_) { return "a"s; }), ""s);
   rt::check([&]() -> bool {
     const auto arg = slg_program::sheet::content::read(rt::concat({"=\"", long_, "\""}));
     return arg ==
@@ -1742,7 +1742,7 @@ void steps_sheet_tests_limits_the_longest_formula([[maybe_unused]] program::Mach
 // test sheet.tests.limits.the_longest_name (sheet/tests/limits.slg:40)
 void steps_sheet_tests_limits_the_longest_name([[maybe_unused]] program::Machine& ctx) {
   const auto name =
-      rt::join(rt::map(rt::list(rt::Range{1_i, 100_i, true}), [&]([[maybe_unused]] rt::Int _) { return "a"s; }), ""s);
+      rt::join(rt::map(rt::list(rt::Range{1_i, 100_i, true}), [&]([[maybe_unused]] rt::Int x_) { return "a"s; }), ""s);
   rt::check(slg_program::sheet::formula::is_name(name) &&
             !slg_program::sheet::formula::is_name(rt::concat({name, "a"})));
 }
@@ -1802,7 +1802,7 @@ void steps_sheet_tests_tables_written_and_read_again([[maybe_unused]] program::M
     const auto arg = slg_program::sheet::csv::read(slg_program::sheet::csv::write(rows));
     return arg == rt::map(rows, [&](const rt::List<rt::Text>& it) {
       return rt::concat(it, rt::map(rt::list(rt::Range{rt::size(it) + 1_i, widest, true}),
-                                    [&]([[maybe_unused]] rt::Int _) { return ""s; }));
+                                    [&]([[maybe_unused]] rt::Int x_) { return ""s; }));
     });
   }());
 }

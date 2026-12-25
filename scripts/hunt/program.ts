@@ -3,7 +3,7 @@
 import { Body } from "./body.ts";
 import { Exprs, type Fn, LENDS, type May, SAYS, type Scope, type Var, type World } from "./expr.ts";
 import { Rng } from "./rng.ts";
-import { guarded, type Kit, tenants } from "./rows.ts";
+import { guarded, type Kit, type Known, tenants } from "./rows.ts";
 import { list, type Node, render } from "./tree.ts";
 import type { Ty } from "./types.ts";
 import * as T from "./types.ts";
@@ -12,8 +12,6 @@ import * as T from "./types.ts";
 export const MET = "_met";
 
 const LOG = "told";
-/** What a rule or a task gives that gives nothing. */
-const UNIT: Ty = { k: "tuple", name: "()", items: [] };
 const ALL: May = { read: true, write: true, fail: true, emit: true };
 const NONE: May = { read: false, write: false, fail: false, emit: false };
 
@@ -82,6 +80,14 @@ class Program {
     if (r.chance(0.25)) this.handler();
     for (let i = r.int(3, 6); i > 0; i--) this.fn();
     if (r.chance(0.4)) this.descent();
+    // Rows of somebody come before all that may use them.
+    const kit: Kit = { r, x: this.x, body: this.body, decl: (...of) => this.decl(...of) };
+    if (r.chance(0.15)) {
+      // Hardly a place may have what is made of a tenant's row, so a program that hands them round loses most of itself.
+      const rows = tenants(kit);
+      if (r.chance(0.3)) this.knows(rows);
+    }
+    if (r.chance(0.2)) this.knows(guarded(kit, MET));
     // What listens is made first, so that it emits nothing itself and nobody is called for ever.
     if (r.chance(0.4)) for (let i = r.int(1, 2); i > 0; i--) this.event();
     if (r.chance(0.35)) for (let i = r.int(1, 2); i > 0; i--) this.lent();
@@ -93,14 +99,18 @@ class Program {
     if (world.clock) for (let i = r.int(1, 3); i > 0; i--) this.timers.push(this.ruled(`@on(every(${r.one(every)}))\n`, [], ALL));
     if (r.chance(0.3)) for (let i = r.int(1, 3); i > 0; i--) this.task();
     if (r.chance(0.6)) this.rarely();
-    const kit: Kit = { r, x: this.x, body: this.body, decl: (...of) => this.decl(...of) };
-    if (r.chance(0.15)) tenants(kit);
-    if (r.chance(0.2)) guarded(kit, MET);
     for (const f of world.fns) this.probe(f, false);
     for (const f of world.rules) this.probe(f, true);
     for (let i = r.int(1, 3); i > 0; i--) this.story();
     for (let i = r.int(1, 3); i > 0; i--) this.law();
     return list("decl", "\n", this.decls);
+  }
+
+  private knows({ types, states, fns, rules }: Known): void {
+    this.world.types.push(...types);
+    this.world.states.push(...states);
+    this.world.fns.push(...fns);
+    this.world.rules.push(...rules);
   }
 
   /** Now and then the label of a value about somebody. */
@@ -614,7 +624,7 @@ class Program {
       " = ",
       body,
     );
-    return { name, params, result: result ?? UNIT, fails: true, reads: true, emits: may.emit };
+    return { name, params, result: result ?? T.UNIT, fails: true, reads: true, emits: may.emit };
   }
 
   /** A rule that changes a place of whoever calls it, and may fail when it has. */
@@ -717,7 +727,7 @@ class Program {
       this.decl(`type ${row}(${part}: Atomic[${ty.name}]${start === "" ? ` = ${T.least(ty)}` : start});`);
       this.decl(`state ${states}: Map[Int, ${row}];`);
       this.decl(`rule ${opens}(${no.name}: 1..=3) = {\n${states}[${no.name}] = ${row}();\n}`);
-      world.rules.push({ name: opens, params: [no], result: UNIT, fails: false, reads: true });
+      world.rules.push({ name: opens, params: [no], result: T.UNIT, fails: false, reads: true });
       params.push(no);
       state = `${states}[${no.name}].${part}`;
     }
@@ -780,7 +790,7 @@ class Program {
           () => {
             const other = r.one(this.tasks);
             const call = x.call(other, scope);
-            if (other.result === UNIT || r.chance(0.6)) return [other.result, call];
+            if (other.result === T.UNIT || r.chance(0.6)) return [other.result, call];
             return [other.result, ["(", call, " else ", T.literal(other.result, r, 1), ")"]];
           },
         ],
@@ -794,20 +804,22 @@ class Program {
           },
         ],
       ])();
-      if (ty === UNIT) return [call, ";"];
+      if (ty === T.UNIT) return [call, ";"];
       scope.vars.push({ name: got, ty });
       return [`let ${got} = `, call, ";"];
     });
-    const result = r.chance(0.5) ? UNIT : x.any();
-    const gives = result === UNIT ? "" : ["\nreturn ", x.val(result, { ...scope, deep: 2 }), ";"];
+    const result = r.chance(0.5) ? T.UNIT : x.any();
+    const gives = result === T.UNIT ? "" : ["\nreturn ", x.val(result, { ...scope, deep: 2 }), ";"];
     // With one of these it has a run of its own, which whoever calls it starts, or joins by its key, and waits for.
     const again = r.chance(0.4)
       ? `@assume("each try is one of its own")\n@retry(${r.int(1, 4)}, backoff: ${r.one(["2s", "exponential", "0s"])})\n`
       : "";
     const key = params.find((p) => p.start === undefined && T.isKey(p.ty));
     const once = key !== undefined && r.chance(0.3) ? `@idempotent(${key.name})\n` : "";
-    const ends = r.chance(0.15) ? `@within(${r.one(["1s", "5s"])}, over: ${result === UNIT ? r.one(["stop", "refuse"]) : "refuse"})\n` : "";
-    const type = result === UNIT ? "" : ` -> ${result.name}`;
+    const ends = r.chance(0.15)
+      ? `@within(${r.one(["1s", "5s"])}, over: ${result === T.UNIT ? r.one(["stop", "refuse"]) : "refuse"})\n`
+      : "";
+    const type = result === T.UNIT ? "" : ` -> ${result.name}`;
     this.decl(once, again, ends, `task ${name}(`, written(params), `)${type} = {\n`, list("stmt", "\n", steps), gives, "\n}");
     this.tasks.push({ name, params, result, fails: true, reads: true });
   }

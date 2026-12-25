@@ -9,8 +9,9 @@ import type { Ran } from "../corpus/process.ts";
 import { inOtherOrder, lookingOther } from "./change.ts";
 import { type Did, logOf } from "./log.ts";
 import { MET } from "./program.ts";
-import { HOLDS } from "./rows.ts";
+import { HOLDS, PART } from "./rows.ts";
 import { type Answer, died, FEW, type Finding, isSpent, problem, type Said, SILENT, type Sides } from "./sides.ts";
+import type { Partly } from "./tally.ts";
 import { isList, type Node, render } from "./tree.ts";
 
 /** The side that a finding of these has. */
@@ -26,7 +27,7 @@ const WITH_EDGES = 8;
 type Reply = {
   decls?: { decl: string; kind: string }[];
   laws?: { name: string; level: string }[];
-  declarations?: { name: string; claims: { claim: string; level: string }[] }[];
+  declarations?: { name: string; claims: { claim: string; kind: string; level: string }[] }[];
   table?: string[];
   did?: Did[];
   differs?: { line: number; test?: { edits?: { with?: string }[] } }[];
@@ -68,24 +69,58 @@ export function promised({ checks }: Answer): Finding | undefined {
   return broken && problem("engine", "a law is false that holds of every program with such rows", broken[0]);
 }
 
+/** What is counted beside the findings of `prove`: what it says of each claim that a call for a part of the rows was made
+ * for, and that it takes a refused write for a missing row. */
+export type Told = { partly: (claims: Partly[]) => void; refused: () => void };
+
 /** What `prove` proves no run breaks, neither one that is drawn nor the call made for it; and its terms are what runs do. */
-export async function proofs(sides: Sides, path: string, answer: Answer): Promise<Said> {
+export async function proofs(sides: Sides, path: string, text: string, answer: Answer, tell: Told): Promise<Said> {
   const ran = await sides.run(["prove", path, "--json", "--jobs", "1", "--runs", "10", "--budget", "500"]);
   if (isSpent(ran)) return SILENT;
   const reply = replyOf(ran);
   if (ran.code === 1 && reply?.why !== undefined) return SILENT;
   if (reply === undefined || ran.code > 1) return problem(PROVE, `ends with ${ran.code}: ${died(ran)}`, ran.err || ran.out);
-  // It holds its terms against runs itself, and says where they differ.
-  const defect = reply.diagnostics?.find((d) => /^E-PROVE-(AUDIT|UNSOUND)$/.test(d.code ?? ""));
-  if (defect !== undefined) return problem(PROVE, `says ${defect.code}`, defect.message ?? "");
+  const declared = reply.declarations ?? [];
+  // The test of each comes to one claim: its `@post`, or the only one that is not about the size of a number.
+  const readers = declared.flatMap(({ name, claims }) => {
+    // `m.f1[Text]` is one of a generic `fn`.
+    const call = answer.checks?.get(name.replace(/\[.*$/, "") + PART);
+    const posts = claims.filter((c) => c.kind === "post");
+    const meant = posts.length > 0 ? posts : claims.filter((c) => c.kind !== "fits");
+    return call === undefined
+      ? []
+      : meant.map(({ claim, level }) => ({ claim, isProven: level === "proven", isBroken: call.status === "fail" }));
+  });
+  tell.partly(readers);
   const isBroken = (name: string) => answer.checks?.get(name)?.code === "F-LAW" || isMet(answer, name);
   const law = reply.laws?.find(({ name, level }) => level === "proven" && isBroken(name));
   if (law !== undefined) return problem(PROVE, "proves a law that a run breaks", law.name);
-  const kept = reply.declarations?.find(
+  const kept = declared.find(
     ({ name, claims }) => isMet(answer, name) && claims.some((c) => c.claim === `${name}#post` && c.level === "proven"),
   );
-  return kept && problem(PROVE, "proves a `@post` that a run breaks", kept.name);
+  if (kept !== undefined) return problem(PROVE, "proves a `@post` that a run breaks", kept.name);
+  const wrong = readers.find((c) => c.isProven && c.isBroken);
+  if (wrong !== undefined)
+    return problem(PROVE, "proves a claim that a call for somebody who reads a part of the rows breaks", wrong.claim);
+  // It holds its terms against runs itself, and says where they differ.
+  const defects = (reply.diagnostics ?? []).filter((d) => /^E-PROVE-(AUDIT|UNSOUND)$/.test(d.code ?? ""));
+  const kinds = new Map(declared.flatMap((d) => d.claims).map((c) => [c.claim, c.kind]));
+  const guarded = guardedIn(text);
+  const isRefusal = (d: { message?: string }) => {
+    const claim = /^`([^`]+)`/.exec(d.message ?? "")?.[1] ?? "";
+    return kinds.get(claim) === "key" && guarded.has(/#(\w+)/.exec(claim)?.[1] ?? "");
+  };
+  if (defects.some(isRefusal)) tell.refused();
+  const defect = defects.find((d) => !isRefusal(d));
+  return defect && problem(PROVE, `says ${defect.code}`, defect.message ?? "");
 }
+
+/**
+ * The states with an `@access`. That a row is there is a claim of kind `key`, and true where a write is refused to
+ * whoever may not make it; but the stop of that run does not say which claim it is of, so `prove` holds it against this one.
+ */
+export const guardedIn = (text: string): Set<string> =>
+  new Set([...text.matchAll(/^@access\([^\n]*\n(?:@[^\n]*\n)*(?:pub )?state (\w+)/gm)].map((m) => m[1] ?? ""));
 
 /** Some of them, from all over the program. */
 const some = (all: string[], most = NAMES): string[] => all.filter((_, i) => i % Math.ceil(all.length / most) === 0);

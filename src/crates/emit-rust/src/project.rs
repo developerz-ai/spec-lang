@@ -342,6 +342,17 @@ pub enum Runtime {
     Crate,
 }
 
+/// The line that declares a module where its file is looked for: Rust finds none by itself for a name beyond ASCII.
+fn declared(segs: &[String], is_leaf: bool) -> String {
+    let name = segs.last().map_or("", String::as_str);
+    let at = if name.is_ascii() {
+        String::new()
+    } else {
+        format!("#[path = \"{name}{}\"]\n", if is_leaf { ".rs" } else { "/mod.rs" })
+    };
+    format!("{at}pub mod {name};")
+}
+
 /// The program's own files: modules, checks, machine, generators, what `more` adds, checks of declared types,
 /// `lib.rs`. `more` is given the modules it adds to the crate's root.
 pub fn program(
@@ -353,17 +364,16 @@ pub fn program(
     let mut out = Printed::default();
     let mut errors = Vec::new();
     let tree = module_tree(cx);
-    let mut top = Vec::new();
+    let children_of = |segs: &[String]| -> Vec<Vec<String>> {
+        tree.keys().filter(|k| k.len() == segs.len() + 1 && k.starts_with(segs)).cloned().collect()
+    };
+    let declared = |segs: &[String]| declared(segs, children_of(segs).is_empty());
     for (segs, id) in &tree {
-        let children: Vec<&String> =
-            tree.keys().filter(|k| k.len() == segs.len() + 1 && k.starts_with(segs)).map(|k| &k[segs.len()]).collect();
+        let children = children_of(segs);
         // A raw identifier's file has the plain name.
         let dir = segs.iter().map(|s| bare(s)).collect::<Vec<_>>().join("/");
         let path = if children.is_empty() { format!("src/{dir}.rs") } else { format!("src/{dir}/mod.rs") };
-        if let [one] = segs.as_slice() {
-            top.push(one.clone());
-        }
-        let mods: Vec<String> = children.iter().map(|c| format!("pub mod {c};")).collect();
+        let mods: Vec<String> = children.iter().map(|c| declared(c)).collect();
         let (header, body) = match id {
             Some(m) => (
                 format!(
@@ -432,8 +442,8 @@ pub fn program(
         errors.extend(out.rust(cx, &format!("src/{}.rs", r.name), &header, &own, body).err());
     }
     mods.sort();
-    mods.extend(top);
     let mut lib: Vec<String> = mods.iter().map(|m| format!("pub mod {m};")).collect();
+    lib.extend(children_of(&[]).iter().map(|c| declared(c)));
     lib.push(match runtime {
         Runtime::Module => "pub mod rt;".into(),
         Runtime::Crate => "pub use rt;".into(),
@@ -730,4 +740,17 @@ pub fn app(lir: &Lir, name: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
     limits(&cx, out.complexity).into_iter().for_each(|text| project.text("clippy.toml", text));
     project.script("bin/build", BUILD_SCRIPT);
     out.finish()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_module_beyond_ascii_says_where_its_file_is() {
+        let declared = |name: &str, is_leaf| declared(&["shop".into(), name.into()], is_leaf);
+        assert_eq!(declared("cart", true), "pub mod cart;");
+        assert_eq!(declared("maße", true), "#[path = \"maße.rs\"]\npub mod maße;");
+        assert_eq!(declared("höhe", false), "#[path = \"höhe/mod.rs\"]\npub mod höhe;");
+    }
 }

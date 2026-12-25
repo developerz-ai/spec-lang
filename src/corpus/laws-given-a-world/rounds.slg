@@ -1,0 +1,51 @@
+// A run that waits where a law starts, and that the law does not trace: nobody can say how it goes on, so the law is not
+// asked, whatever else the run keeps: when it is due, or which run it calls.
+
+use jobs;
+
+state calls: Int = 0;
+
+rule count() = {
+  calls = calls + 1;
+}
+
+rule refuse() = {
+  fail Busy;
+}
+
+@idempotent(no)
+task visit(no: Int) = {
+  count();
+}
+
+@assume("each try is a round of its own")
+@retry(3, backoff: 5s)
+task round(no: Int) = {
+  visit(no);
+  refuse();
+}
+
+@assume("each try is a round of its own")
+@retry(3, backoff: 5s)
+task late() = {
+  if now() - run.due > 1h { count(); }
+  refuse();
+}
+
+test a_round_waits = {
+  round.start(1);
+  assert calls == 1 and tasks.dead == [];
+}
+
+test a_late_one_waits = {
+  late.start();
+  assert calls == 0 and tasks.dead == [];
+}
+
+@given(a_round_waits)
+law not_with_a_round(t: Trace[count]) =
+  t.states.all(w => w.calls >= 1);
+
+@given(a_late_one_waits)
+law not_with_a_late_one(t: Trace[count]) =
+  t.states.all(w => w.calls >= 0);

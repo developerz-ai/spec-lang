@@ -137,7 +137,20 @@ export const inOtherOrder = (decls: string[]): string[] =>
 /** Something that nobody uses: a state, a type and a function. */
 const UNREAD = ["state unread: Map[Int, Text];", "type Unread = Never | Ever(x: Int);", "fn unread_too(x: Int) -> Int = x + 1;"];
 const withUnread = (decls: string[]): string[] => [...decls.filter(isUse), ...UNREAD, ...decls.filter((d) => !isUse(d))];
-const withLets = (text: string): string => text.replace(/^return (.*);$/gm, "let given = $1;\nreturn given;");
+
+const HEAD = /^(?:fn|rule|task|test|law) /;
+/** A `let` without a type tells a function in it nothing of its parameters, so a result that holds one stays. */
+const GIVES_FUNCTIONS = /^\w+ .*\) -> .*->.*\{$/;
+
+/** A name for each result. */
+export function withLets(text: string): string {
+  let stays = false;
+  const lines = text.split("\n").map((line) => {
+    if (HEAD.test(line)) stays = GIVES_FUNCTIONS.test(line);
+    return stays ? line : line.replace(/^return (.*);$/, "let given = $1;\nreturn given;");
+  });
+  return lines.join("\n");
+}
 
 /** The program in another order, with more in it and a name for each result: nothing that it guarantees is another. A test
  *  with another step is another test. */

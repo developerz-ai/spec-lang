@@ -6,10 +6,10 @@ use spec_lang_emit::names::{Unique, distinct, snake, state_names};
 use spec_lang_ir::{HandlerId, ModuleId};
 use spec_lang_lir::program::StateRole;
 use spec_lang_lir::{Body, Field, Info, Lir, Pretend, TypeDecl, TypeDef};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
+use std::sync::LazyLock;
 
-/// Words a generated identifier may not be: C++ keywords, macros of the C
-/// library, and the names the printer itself uses.
+/// Words a generated identifier may not be: C++ keywords, and the names the printer itself uses.
 const RESERVED: &[&str] = &[
     "alignas",
     "alignof",
@@ -105,12 +105,6 @@ const RESERVED: &[&str] = &[
     "xor",
     "xor_eq",
     "assert",
-    "errno",
-    "stdin",
-    "stdout",
-    "stderr",
-    "NULL",
-    "EOF",
     "ctx",
     "rt",
     "std",
@@ -124,12 +118,23 @@ const RESERVED: &[&str] = &[
     "valid",
 ];
 
+/// The macros of the headers that a printed project includes: the preprocessor knows no namespaces and replaces them
+/// wherever they stand, `SIGTERM` as a variant and `offsetof` as a rule. Listed by `g++ -std=c++23 -dM -E` (16, glibc)
+/// over every `#include <..>` of the runtimes, without those that begin with `_`.
+static MACROS: LazyLock<HashSet<&str>> = LazyLock::new(|| include_str!("macros.txt").lines().collect());
+
 /// A name as a C++ identifier: itself, or with `_` after it when C++ or the printer owns the word. A name the lowering
-/// made starts with `$`, which only some compilers take.
+/// made starts with `$`, which only some compilers take. `_1` has no letter, and is `x1_`.
 pub fn ident(name: &str) -> String {
     let name = name.trim_start_matches('$');
-    if RESERVED.contains(&name) || name.is_empty() || name.contains("__") || name.starts_with('_') {
-        format!("{}_", name.trim_start_matches('_').replace("__", "_"))
+    if RESERVED.contains(&name)
+        || MACROS.contains(name)
+        || name.is_empty()
+        || name.contains("__")
+        || name.starts_with('_')
+    {
+        let bare = name.trim_start_matches('_').replace("__", "_");
+        format!("{}{bare}_", if bare.starts_with(char::is_alphabetic) { "" } else { "x" })
     } else {
         name.to_string()
     }
@@ -484,4 +489,16 @@ pub fn string_literal(text: &str) -> String {
     }
     out.push('"');
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_name_is_a_word_or_a_macro_or_begins_with_a_digit() {
+        let names = ["next", "class", "SIGTERM", "offsetof", "errno", "ctx", "_a", "a__b", "_1", "__", "$left"];
+        let taken = ["next", "class_", "SIGTERM_", "offsetof_", "errno_", "ctx_", "a_", "a_b_", "x1_", "x_", "left"];
+        assert_eq!(names.map(ident), taken);
+    }
 }

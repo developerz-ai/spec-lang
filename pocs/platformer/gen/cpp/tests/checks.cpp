@@ -1768,7 +1768,7 @@ void run(const rt::test::Config& config) {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 [[maybe_unused]] const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
-        return rt::all(rt::list(s.before.taken), [&](rt::Int g) { return rt::contains(s.after.taken, g); });
+        return rt::all(rt::list(s.before.taken), [&](rt::Int g_2) { return rt::contains(s.after.taken, g_2); });
       });
     }};
   },

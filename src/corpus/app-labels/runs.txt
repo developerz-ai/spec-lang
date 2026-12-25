@@ -1,0 +1,84 @@
+# A labelled value stands in no line of the log and in no error, in every target (scripts/corpus/README.md: what an app
+# does). `open-card` gives a value of a type that `decoded` gives under a label: nobody labelled this one, so it is shown.
+bin labels
+store .labels.json
+app rust LabelsRust
+app ts LabelsBun
+app ruby LabelsRuby
+app cpp LabelsCpp
+
+# case: each way to a reply, and what the log has of it
+& LABELS_LOG=calls.log
+$ ["add","1","Ann","ann@x.y"]
++ {"rule":"labels.add","args":{"no":1,"name":"Ann"},"ok":null,"from":"cbf29ce484222325","hidden":["mail"]}
++ {"world":null}
+$ ["alias","1"]
++ {"rule":"labels.alias","args":{"no":1},"from":"293f9617dd85b1a2","hidden":["reply"]}
+$ ["plain","1"]
++ {"rule":"labels.plain","args":{"no":1},"from":"293f9617dd85b1a2","hidden":["reply"]}
+$ ["generic","1"]
++ {"rule":"labels.generic","args":{"no":1},"from":"293f9617dd85b1a2","hidden":["reply"]}
+$ ["generic-list","1"]
++ {"rule":"labels.generic_list","args":{"no":1},"from":"293f9617dd85b1a2","hidden":["reply"]}
+$ ["generic-type","1"]
++ {"rule":"labels.generic_type","args":{"no":1},"from":"293f9617dd85b1a2","hidden":["reply"]}
+$ ["argument","1"]
++ {"rule":"labels.argument","args":{"no":1},"from":"293f9617dd85b1a2","hidden":["reply"]}
+$ ["generic-open","1"]
++ {"rule":"labels.generic_open","args":{"no":1},"ok":{"held":"Ann","more":[]},"from":"ffd281d0a3ac0b29"}
+$ ["remembered","1"]
++ {"rule":"labels.remembered","args":{"no":1},"from":"ffd281d0a3ac0b29","hidden":["reply"]}
+$ ["member","1"]
++ {"rule":"labels.member","args":{"no":1},"from":"ffd281d0a3ac0b29","hidden":["reply"]}
+$ ["function","1"]
++ {"rule":"labels.function","args":{"no":1},"from":"ffd281d0a3ac0b29","hidden":["reply"]}
+$ ["lent","1"]
++ {"rule":"labels.lent","args":{"no":1},"from":"ffd281d0a3ac0b29","hidden":["reply"]}
+$ ["sum-type","1"]
++ {"rule":"labels.sum_type","args":{"no":1},"from":"ffd281d0a3ac0b29","hidden":["reply"]}
+$ ["matched","1"]
++ {"rule":"labels.matched","args":{"no":1},"from":"ffd281d0a3ac0b29","hidden":["reply"]}
+$ ["condition","1"]
++ {"rule":"labels.condition","args":{"no":1},"from":"ffd281d0a3ac0b29","hidden":["reply"]}
+$ ["argument-made","bob@x.y"]
++ {"rule":"labels.argument_made","args":{"text":"bob@x.y"},"from":"ffd281d0a3ac0b29","hidden":["reply"]}
+$ ["together"]
++ {"rule":"labels.together","args":{},"from":"ffd281d0a3ac0b29","hidden":["reply"]}
+$ ["note","Ann","1","of Ann"]
++ {"rule":"labels.note","args":{"by":"Ann","no":1},"ok":null,"from":"ffd281d0a3ac0b29","hidden":["text"]}
++ {"world":null}
+$ ["note","Bob","2","of Bob"]
++ {"rule":"labels.note","args":{"by":"Bob","no":2},"ok":null,"from":"904f7813862613eb","hidden":["text"]}
++ {"world":null}
+$ ["view","Ann"]
++ {"rule":"labels.view","args":{"by":"Ann"},"from":"73041b6c2e282478","hidden":["reply"]}
+$ ["decoded","abcde"]
++ {"rule":"labels.decoded","args":{},"from":"73041b6c2e282478","hidden":["raw","reply"]}
+$ ["encoded","77"]
++ {"rule":"labels.encoded","args":{},"from":"73041b6c2e282478","hidden":["age","reply"]}
+$ ["open-card","5"]
++ {"rule":"labels.open_card","args":{"no":5},"ok":{"no":5,"age":30},"from":"73041b6c2e282478"}
+$ ["refused","1"]
+! error: Taken
+? 1
++ {"rule":"labels.refused","args":{"no":1},"fails":"Taken","from":"73041b6c2e282478"}
+$ ["handled","1"]
++ {"rule":"labels.handled","args":{"no":1},"from":"73041b6c2e282478","hidden":["reply"]}
+$ ["too-long","1"]
+~ E-CLAIM
+? 1
+$ ["missing","1"]
+! error: Missing
+? 1
++ {"rule":"labels.missing","args":{"no":1},"fails":"Missing","from":"73041b6c2e282478"}
+$ ["keep","a word"]
++ {"rule":"labels.keep","args":{},"ok":null,"from":"73041b6c2e282478","hidden":["text"]}
++ {"world":null}
+$ ["kept"]
++ {"rule":"labels.kept","args":{},"from":"0994a7c51e8b938d","hidden":["reply"]}
+$ ["kept-twice","1"]
++ {"rule":"labels.kept_twice","args":{"no":1},"from":"0994a7c51e8b938d","hidden":["reply"]}
+$ ["add","2","Bob","mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"]
++ {"rule":"labels.add","args":{"no":2,"name":"Bob"},"ok":null,"from":"0994a7c51e8b938d","hidden":["mail"]}
++ {"world":null}
+= {"version":1,"secret":"a word","people":[[1,{"name":"Ann","mail":"ann@x.y"}],[2,{"name":"Bob","mail":"mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"}]],"by_mail":[],"notes":[[1,{"owner":"Ann","text":"of Ann"}],[2,{"owner":"Bob","text":"of Bob"}]],"boxes":[[1,{"held":"ann@x.y","more":[]}]]}

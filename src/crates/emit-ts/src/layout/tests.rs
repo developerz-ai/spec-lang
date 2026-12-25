@@ -41,3 +41,9 @@ fn a_text_that_does_not_parse_is_refused_at_its_line() {
         assert!(why.contains(&format!("line {line}")), "{text:?}: {why}");
     }
 }
+
+#[test]
+fn a_name_may_begin_with_any_letter() {
+    let text = "const éc = ñ.größe;\n";
+    same(&typescript(text).expect("it parses"), text);
+}

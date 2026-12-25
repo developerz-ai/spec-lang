@@ -7,7 +7,7 @@ namespace slg_program::todo::tests::scenarios {
 
 // fn todo.tests.scenarios.letters (todo/tests/scenarios.slg:73)
 rt::Text letters(rt::Int n) {
-  return rt::join(rt::map(rt::list(rt::Range{1_i, n, true}), [&]([[maybe_unused]] rt::Int _) { return "a"s; }), ""s);
+  return rt::join(rt::map(rt::list(rt::Range{1_i, n, true}), [&]([[maybe_unused]] rt::Int x_) { return "a"s; }), ""s);
 }
 
 }  // namespace slg_program::todo::tests::scenarios

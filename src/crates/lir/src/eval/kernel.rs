@@ -9,9 +9,9 @@ use super::show::show;
 use super::task::Outside;
 use super::value::{Event, Failure, Value};
 use crate::node::{Expr, ExprKind};
-use crate::program::{Fall, Kernel, TaskRuns};
+use crate::program::{Fall, Kernel, TaskRuns, TypeDef};
 use spec_lang_diag::Diag;
-use spec_lang_ir::{EngineOp, RuleId, RuleKind, StateId};
+use spec_lang_ir::{EngineOp, RuleId, RuleKind, StateId, TypeId};
 use spec_lang_syntax::Span;
 use spec_lang_world::Rng;
 use std::rc::Rc;
@@ -317,7 +317,15 @@ impl<'l> Machine<'l> {
 
     /// The tasks that have a run under way: one that has not ended, whether it sleeps or not.
     pub(crate) fn under_way(&self) -> impl Iterator<Item = RuleId> {
-        let lives = |run: &Value<'l>| matches!(run, Value::Record(_, fields) if matches!(fields.last(), Some(Value::Variant(_, 0, _))));
+        // When a run is due and what it waits for may stand behind its `end`.
+        let end = |ty: TypeId| match &self.lir.ty(ty).def {
+            TypeDef::Record { fields } => fields.iter().position(|f| f.name == "end"),
+            _ => None,
+        };
+        let lives = move |run: &Value<'l>| {
+            let Value::Record(ty, fields) = run else { return false };
+            matches!(end(*ty).and_then(|at| fields.get(at)), Some(Value::Variant(_, 0, _)))
+        };
         let any = move |t: &&TaskRuns| matches!(self.world.get(t.runs.index()), Some(Value::Map(runs)) if runs.values().any(lives));
         self.kernel().into_iter().flat_map(|k| &k.runs).filter(any).map(|t| t.task)
     }
