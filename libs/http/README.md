@@ -119,7 +119,8 @@ Every body is `application/json` with `Cache-Control: no-store` and `X-Content-T
 | is no HTTP/1.1, says its length in two ways, or has a method that HTTP does not have | 400, 501 or 505, and the connection ends | no body |
 | asks for a path that nothing answers | 404 | `NotFound` |
 | asks with another method: `Allow` has those there are | 405 | `MethodNotAllowed` |
-| has a body that is not `Content-Type: application/json` | 415 | `UnsupportedMediaType` |
+| has a body that is not `Content-Type: application/json`, alone or with `charset=utf-8` | 415 | `UnsupportedMediaType` |
+| has a body and is a `GET` or `HEAD` | 400 | `BadRequest` |
 | does not say who asks where a `by` is needed, or by a key of nobody | 401, with `WWW-Authenticate` | `Unauthorized` |
 | would change something and comes from a page of another site | 403 | `CrossSite` |
 | has a parameter that is wrong, missing or too many; a body that is no JSON in UTF-8, has a key twice or more than 64 levels | 400 | `BadRequest` |
@@ -133,6 +134,7 @@ Every body is `application/json` with `Cache-Control: no-store` and `X-Content-T
 | the line of the request and its headers | 16 KiB, 100 headers | 431 |
 | the body | 1 MiB | 413 |
 | the time until a request is there, and between two on one connection | 10 s, looked at every few seconds | the connection ends |
+| the time in which nothing of an answer is taken | 10 s; whoever takes 20 kB a second has all the time they need (Limits) | the connection ends |
 | requests at once | 1,024 | 503, `Busy` with `Retry-After: 1` |
 
 ## Who asks
@@ -244,7 +246,7 @@ In an app `http.call` is one HTTP/1.1 request on a connection of its own, the sa
 | `certificate` | it is not valid now, not for this host, or not by a root that this machine trusts |
 | `time` | the whole call took more than 60 s |
 | `size` | the head has more than 16 KiB or 100 headers, the body more than 1 MiB, or what stands behind the sizes of its chunks and behind the last one more than 16 KiB in all |
-| `broken` | it ended before its end, or it is no HTTP/1.1. Over TLS also a reply that does not say how long it is, by `Content-Length` or in chunks: whoever cuts the connection would end it as well |
+| `broken` | it ended before its end, or it is no HTTP/1.1 by the letter: behind the size of a chunk stands nothing, or a `;` and a word. Over TLS also a reply that does not say how long it is, by `Content-Length` or in chunks: whoever cuts the connection would end it as well |
 | `text` | the body is no UTF-8, or compressed though nobody asked for that |
 | `proxy` | the proxy is not there, or refuses |
 
@@ -254,7 +256,7 @@ In an app `http.call` is one HTTP/1.1 request on a connection of its own, the sa
 
 - **Headers.** A name has letters, digits and ``!#$%&'*+-.^_`|~``, a value printable ASCII, and spaces and tabs inside it. In `headers` and `keys` stand none of the runtime's (`host`, `connection`, `content-length`, `transfer-encoding`, `accept-encoding`, `expect`, `te`, `trailer`, `upgrade`, `proxy-authorization`, `webhook-id`, `webhook-timestamp`, `webhook-signature`), and in `headers` neither `authorization` nor `cookie`: those are secrets, and `bearer` and `keys` have the label.
 - **No secret is written down.** The line above has the scheme, the host and the port, no path and no query, for some addresses are secrets; the task, and the key that the other machine was given, not the run's own, which can be anything; no header, no body, no answer. What a library of the language raises is said by its type or its place, never with its message, which can have any of these. An app with a task has no `<BIN>_LOG`, so `retrace` reads nothing of a call. The store has the whole call while it is out, with `bearer`, `keys` and `sign`, as it has the states that they came from: [its file](../cli/real/README.md#the-store) is readable by its owner alone.
-- **Certificates** are verified, with the name of the host, by TLS 1.2 or later. No parameter, variable or file turns that off. The roots are those of the system; the variable `SSL_CERT_FILE` names a file with others in their place.
+- **Certificates** are verified, with the name of the host among the names that they are for, by TLS 1.2 or later. No parameter, variable or file turns that off. The roots are those of the system; the variable `SSL_CERT_FILE` names a file with others in their place.
 - **Who owns a name cannot lead it inside.** It is looked up once, `is_public` is asked of the addresses it has, and the connection goes to one that was asked, not to the name a second time.
 - **A proxy** is taken from the environment alone: `https_proxy` or `HTTPS_PROXY` for `https://`, `http_proxy` for `http://`, and `no_proxy` or `NO_PROXY`, hosts with commas between them, each with all below it, or `*`. An `https://` call goes through it as a tunnel, so it sees neither a path nor a header. It looks the name up, so `is_public` is asked of the spelling alone, and where the name leads is the proxy's to say.
 - **Only an app that reaches `http.call` carries a client.** TypeScript and Ruby have all they need. Rust takes `rustls`, `aws-lc-rs` and `rustls-native-certs` with what these need, at the versions of its `Cargo.lock`, and builds them with a C compiler and nothing else beside Cargo. C++ links the libcurl of the system, 7.85 or newer, which makes the connection; without it the build ends, and names the package to install. What is said on the connection is read by the same rules everywhere, by code of this library.
@@ -264,7 +266,12 @@ In an app `http.call` is one HTTP/1.1 request on a connection of its own, the sa
 ## Limits
 
 - Strangers attack what listens, and three things are left to a proxy in front of it. It speaks no TLS: a key goes over the wire as it is. It counts nobody's requests, so whoever wants can ask, and guess keys, as fast as it answers. It does not know who is behind a proxy: `X-Forwarded-For` is a header like any other, and no line of the log has an address.
-- A body is held as it came until its call is made, and read then, one at a time: 1,024 requests of 1 MiB take 1 GiB, which a proxy that takes less can keep away.
+- A body is held as it came until its call is made, and read then, one at a time, so 1,024 requests of 1 MiB take more than 1 GiB, and as much again where each answer is as long; a proxy that takes less can keep them away. Measured on 2026-12-25 on Linux, x86-64, on a busy machine, one run of each: 1,000 connections send a body of 1 MiB but for its last byte, with its length, in one chunk or in 1,024, and the process has at most 1,061 MiB in Rust, 1,283 in C++, 1,423 in TypeScript and 1,388 in Ruby. In Ruby not every body had come within its 10 s, so all of them may take more there.
+- No check plays a reader that takes an answer slowly, for it takes half a minute. Tried on 2026-12-25 on Linux: 12 MB, taken at 400 kB a second, came whole in 31 s from the server of each language, and 5.4 MB came whole at 20 kB a second. At 10 kB a second that was cut in TypeScript and Ruby, and at 5 kB in all four, for the system says only now and then that there is room.
+- TypeScript is served by Bun, which reads HTTP before this library does, and some of it otherwise than the three others. It takes more than 100 headers when they have one name, extensions and trailers of a chunk, and a byte in a path that is no UTF-8, for which the program is given U+FFFD. It refuses an empty line before a request. What Bun refuses itself has a status and no more, no `Cache-Control` either. It holds an answer for whoever takes nothing of it: a proxy ends that. While it ends and another process has the store, for up to 30 s, whoever comes waits in line and is not refused.
+- A secret is in the memory of the process while it is used, and a dump of that memory has it: whoever runs an app where dumps are kept turns them off, `ulimit -c 0`.
+- Every file that an app makes, the store, its locks and the log of its calls, is its owner's alone, whatever the umask is. A lock or a log that was there before keeps its mode.
+- A certificate with no names in it whose common name is the host is taken by TypeScript and C++, and not by Rust and Ruby. Whether one of an authority may stand for a host, and which keys and signatures are strong enough, is for the TLS of each to say. Where `SSL_CERT_FILE` is not set, Rust reads the folder that `SSL_CERT_DIR` names, and the others do not.
 - Where nothing waits, a line that a request says is lost when the server is killed between the write and the line.
 - HTTP/1.1 without compression, files, streams and websockets. An answer is whole and in memory.
 - `@page(20)` of a `query` changes nothing here: the answer has all of it.

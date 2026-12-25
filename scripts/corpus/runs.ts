@@ -2,7 +2,8 @@
 // app is held against the same bytes, so what one of them stored each of the others reads.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { openToOthers } from "./files.ts";
 import { Pool } from "./pool.ts";
 import type { Ran } from "./process.ts";
 
@@ -128,7 +129,7 @@ async function play(c: Case, { bin, store }: Runs, shell: Shell): Promise<string
     for (const s of c.steps) {
       if (s.kind === "seed") {
         mkdirSync(join(path, ".."), { recursive: true });
-        writeFileSync(path, s.text);
+        writeFileSync(path, s.text, { mode: 0o600 });
       } else if (s.kind === "store") {
         const held = existsSync(path) ? readFileSync(path, "utf8") : null;
         if (held !== s.text) return `the store is ${quoted(held)}, not ${quoted(s.text)}`;
@@ -152,7 +153,11 @@ async function play(c: Case, { bin, store }: Runs, shell: Shell): Promise<string
         if (log !== before + s.log) return `the log is ${quoted(log)}, not ${quoted(before + s.log)}`;
       }
     }
-    return undefined;
+    // What stands beside the store and the log of its calls have what the store has.
+    const own = [basename(path), env[variableOf(bin, "LOG")]].filter((name) => name !== undefined);
+    const open = openToOthers(existsSync(dirname(path)) ? dirname(path) : dir);
+    const [first] = open.filter((said) => own.some((name) => said.startsWith(name)));
+    return first && `others than its owner may open a file: ${first}`;
   } finally {
     rmSync(dir, { recursive: true });
   }

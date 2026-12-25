@@ -221,6 +221,7 @@ Answer answered(Shared& shared, const Head& head, std::string body, Asked& asked
   }
   asked.route = one->route;
   if (method != "GET" && is_of_another_site(head)) return wrong(403, "CrossSite");
+  if (method == "GET" && (!body.empty() || head.header("transfer-encoding"))) return bad("a GET has no body");
   if (!body.empty() && !is_json(head)) {
     return wrong(415, "UnsupportedMediaType", {{"why", as_json("a body is Content-Type: application/json")}});
   }
@@ -235,48 +236,6 @@ Answer answered(Shared& shared, const Head& head, std::string body, Asked& asked
   return std::move(done.answer);
 }
 
-// The requests of one connection, one after the other. Throws Gone.
-void talk(Wire wire, Shared& shared) {
-  for (;;) {
-    const auto end = Clock::now() + kPatience;
-    std::optional<Counted> open;
-    Asked asked;
-    Answer answer;
-    bool is_head = false;
-    bool goes_on = false;
-    try {
-      const Head head = wire.head(end);
-      open.emplace(shared.open);
-      asked = Asked{.method = head.method};
-      std::string body = wire.body(head, end);
-      try {
-        answer = answered(shared, head, std::move(body), asked);
-      } catch (const std::exception& raised) {
-        asked.stop = cli::waits::stop_of(raised);
-        answer = stopped();
-      }
-      is_head = head.method == "HEAD";
-      goes_on = head.goes_on;
-    } catch (const Bad& bad) {
-      answer = Answer{.status = bad.status};
-    }
-    const bool is_last = !goes_on || shared.is_closing;
-    const auto noted = [&] {
-      note(asked, answer);
-    };
-    try {
-      wire.write(written(answer, is_head, is_last));
-    } catch (const Gone&) {
-      noted();
-      throw;
-    }
-    noted();
-    if (!is_last) continue;
-    open.reset();
-    return wire.end();
-  }
-}
-
 // Says that there is no room, when that can be said at once.
 void turn_away(const cli::UniqueFd& socket) {
   const Answer answer = wrong(503, "Busy");
@@ -289,7 +248,9 @@ void connect(cli::UniqueFd socket, const std::shared_ptr<Shared>& shared) {
   cli::waits::start_thread([socket = std::move(socket), shared]() mutable {
     const Counted one{shared->connections};
     try {
-      talk(Wire{std::move(socket)}, *shared);
+      talk(Wire{std::move(socket)}, {.answer = std::bind_front(answered, std::ref(*shared)),
+                                     .open = shared->open,
+                                     .is_closing = shared->is_closing});
     } catch (const Gone&) {
       // The connection is over.
       return;
@@ -323,6 +284,47 @@ void listen(const cli::UniqueFd& listener, const std::shared_ptr<Shared>& shared
 }
 
 }  // namespace
+
+void talk(Wire wire, const Host& host) {
+  for (;;) {
+    const auto end = Clock::now() + kPatience;
+    std::optional<Counted> open;
+    Asked asked;
+    Answer answer;
+    bool is_head = false;
+    bool goes_on = false;
+    try {
+      const Head head = wire.head(end);
+      open.emplace(host.open);
+      asked = Asked{.method = head.method};
+      std::string body = wire.body(head, end);
+      try {
+        answer = host.answer(head, std::move(body), asked);
+      } catch (const std::exception& raised) {
+        asked.stop = cli::waits::stop_of(raised);
+        answer = stopped();
+      }
+      is_head = head.method == "HEAD";
+      goes_on = head.goes_on;
+    } catch (const Bad& bad) {
+      answer = Answer{.status = bad.status};
+    }
+    const bool is_last = !goes_on || host.is_closing;
+    const auto noted = [&] {
+      note(asked, answer);
+    };
+    try {
+      wire.write(written(answer, is_head, is_last));
+    } catch (const Gone&) {
+      noted();
+      throw;
+    }
+    noted();
+    if (!is_last) continue;
+    open.reset();
+    return wire.end();
+  }
+}
 
 cli::Output serve(const cli::waits::App& app, const std::vector<std::string_view>& args) {
   const At at = place(args);
@@ -363,7 +365,10 @@ cli::Output serve(const cli::waits::App& app, const std::vector<std::string_view
       end = Clock::now() + cli::waits::kLast;
     }
     const bool is_answered = desk.is_empty() && shared->open == 0;
-    if (is_closing && is_answered && (!calls.is_out() || Clock::now() >= *end)) return {};
+    if (is_closing && is_answered && (!calls.is_out() || Clock::now() >= *end)) {
+      desk.sender().finish();
+      return {};
+    }
     if (!left.more && desk.is_empty() && !turns.changed() && !calls.is_ready()) {
       const milliseconds wait = cli::waits::until(app.clock.now(), left.next);
       shared->inbox.wait(is_closing ? std::min(wait, kClosing) : wait);

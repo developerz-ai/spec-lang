@@ -11,6 +11,7 @@ use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use std::env;
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs};
+use std::path::Path;
 use std::sync::{Arc, mpsc};
 use std::thread::Builder;
 use std::time::{Duration, Instant};
@@ -175,11 +176,20 @@ fn tunnel(plain: &mut Timed, request: &Request, proxy: &Proxy) -> Result<(), Los
     }
 }
 
-/// TLS on a connection, with whoever proves to be this host by a root that the system trusts, or by one of the file that
-/// `SSL_CERT_FILE` names.
-fn secured(mut plain: Timed, host: &str) -> Result<StreamOwned<ClientConnection, Timed>, Lost> {
+/// The certificates that are trusted: those of the file that `SSL_CERT_FILE` names, else the system's.
+fn roots() -> RootCertStore {
+    let found = match env::var_os("SSL_CERT_FILE").filter(|file| !file.is_empty()) {
+        Some(file) => rustls_native_certs::load_certs_from_paths(Some(Path::new(&file)), None),
+        None => rustls_native_certs::load_native_certs(),
+    };
     let mut roots = RootCertStore::empty();
-    roots.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
+    roots.add_parsable_certificates(found.certs);
+    roots
+}
+
+/// TLS on a connection, with whoever proves to be this host.
+fn secured(mut plain: Timed, host: &str) -> Result<StreamOwned<ClientConnection, Timed>, Lost> {
+    let roots = roots();
     if roots.is_empty() {
         return Err(Lost("certificate"));
     }

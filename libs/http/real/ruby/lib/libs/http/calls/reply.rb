@@ -10,12 +10,14 @@ module Libs
       MOST_HEAD = 16 * 1024
       # The size of a chunk, eight digits, and the end of its line.
       MOST_SIZE = 10
+      # So many are read before others have their turn: a stranger says how many there are.
+      CHUNKS_AT_ONCE = 100
       MOST_HEADERS = 100
       MOST_BODY = 1024 * 1024
 
       STATUS = %r{\AHTTP/1\.[01] ([1-5][0-9]{2})(?: [^\0\r\n]*)?\z}n
       HEADER = /\A([A-Za-z0-9!#$%&'*+\-.^_`|~]+):([^\0\r\n]*)\z/n
-      CHUNK = /\A([0-9A-Fa-f]{1,8})(?:[ \t]*;.*)?\z/n
+      CHUNK = /\A([0-9A-Fa-f]{1,8})(?:[ \t]*;[^\0\r\n]*)?\z/n
 
       def initialize(socket, until_, is_secure:)
         @socket = socket
@@ -97,7 +99,8 @@ module Libs
         # What stands behind a size and behind the last chunk is told to nobody, and has as much room as a head, all
         # together.
         left = MOST_HEAD
-        loop do
+        1.step do |number|
+          give_way if (number % CHUNKS_AT_ONCE).zero?
           line = upto("\r\n", left + MOST_SIZE)
           digits = line[CHUNK, 1] or raise Lost, "broken"
           left -= line.bytesize - digits.bytesize
@@ -112,6 +115,12 @@ module Libs
           left -= line.bytesize + 2
         end
         body
+      end
+
+      # Others have their turn, and take what they like of the time: it is over also where the next bytes are there already.
+      def give_way
+        Thread.pass
+        raise Lost, "time" if Client.now >= @until
       end
 
       def text(body, headers)

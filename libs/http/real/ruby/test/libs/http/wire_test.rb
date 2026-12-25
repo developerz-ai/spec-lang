@@ -55,15 +55,15 @@ module Libs
       def test_chunks_are_put_together_wherever_they_are_cut
         bytes = "3\r\nabc\r\n00A\r\n0123456789\r\n0\r\n\r\nGET".b
         bytes.bytesize.times do |cut|
-          body = +"".b
+          chunks = Wire::Chunks.new
           left = bytes.byteslice(0, cut)
-          is_last = Wire.chunks(left, body)
-          is_last ||= Wire.chunks(left << bytes.byteslice(cut..), body)
-          assert is_last && body == "abc0123456789", "cut at #{cut}"
+          is_last = chunks.take(left)
+          is_last ||= chunks.take(left << bytes.byteslice(cut..))
+          assert is_last && chunks.body == "abc0123456789", "cut at #{cut}"
         end
         { "3;a=b\r\nabc\r\n" => 400, "3\nabc" => 400, "3\r\nabcd\r\n" => 400, "\r\n" => 400, "-1\r\n" => 400,
           "000000000000003\r\n" => 400, "0\r\nX: y\r\n\r\n" => 400, "FFFFFFFF\r\n" => 413 }.each do |bad, status|
-          refused(status, bad) { |text| Wire.chunks(text.b, +"".b) }
+          refused(status, bad) { |text| Wire::Chunks.new.take(text.b) }
         end
       end
 
@@ -90,8 +90,8 @@ module Libs
           assert_nil Wire.head(bytes.byteslice(0, at - 1)), bytes.inspect
           assert_operator head.headers.count { |name, _| %w[content-length transfer-encoding].include?(name) }, :<=, 1
           begin
-            Wire.chunks(bytes.byteslice(at..), body = +"".b)
-            assert_operator body.bytesize, :<=, bytes.bytesize - at
+            (chunks = Wire::Chunks.new).take(bytes.byteslice(at..))
+            assert_operator chunks.body.bytesize, :<=, bytes.bytesize - at
           rescue Wire::Bad
             next
           end

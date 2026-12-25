@@ -455,6 +455,10 @@ impl Facts {
                 fx.fails.extend(self.callee(Callee::Rule(*task)).fails.iter().cloned());
                 fx.add(&self.anything);
             }
+            // It gives a value or stops, and names no error.
+            ExprKind::Engine { op: EngineOp::IdFresh | EngineOp::RandomInt | EngineOp::RandomToken, .. } => {
+                fx.add(&Effects { fails: BTreeSet::new(), fails_with_data: false, ..self.anything.clone() });
+            }
             // Not looked into: never too little.
             ExprKind::Emit { .. }
             | ExprKind::Start { .. }

@@ -134,7 +134,7 @@ export function bodyOf(bytes: Uint8Array): ReadonlyMap<string, Json> {
 }
 
 export function isJson(type: string | null): boolean {
-  return type !== null && /^application\/json\s*(;\s*charset\s*=\s*"?utf-8"?\s*)?$/i.test(type);
+  return type !== null && /^application\/json[ \t]*(;[ \t]*charset[ \t]*=[ \t]*(utf-8|"utf-8")[ \t]*)?$/i.test(type);
 }
 
 // ---- who asks ----

@@ -22,8 +22,12 @@ class Sender {
   // Takes the place, `<path>.out.lock`, for as long as the process lives. Whoever is told to end while it waits for the
   // place goes without it.
   void stay(const std::function<bool()>& is_told);
-  // A turn of the app; it is the sender after it when there is something to send and nobody else is.
+  // A turn of the app, which takes out what was said and is there still; it is the sender after it when there is something
+  // to send and nobody else is.
   Left turn(const std::vector<Request*>& requests);
+  // Whoever stayed and was told to end takes out what was said and is there still. For that it waits as long as a command
+  // does; after it, or where the store takes no write, the next one says it again.
+  void finish();
   // Sends what the last turn left, and what others left meanwhile, unless another process does. Whoever stays is given
   // what the store did not let go of, and comes with it again.
   std::vector<std::string> send(std::vector<std::string> lines);

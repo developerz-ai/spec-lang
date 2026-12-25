@@ -50,6 +50,32 @@ pub static P0: rt::pattern::Pattern = rt::pattern::Pattern {
 };
 
 pub static P1: rt::pattern::Pattern = rt::pattern::Pattern {
+    text: "(/([A-Za-z0-9._~-]+|\\{[a-z][A-Za-z0-9_]*\\}))*/?",
+    automaton: rt::pattern::Automaton {
+        classes: &[
+            (45, 46, 0),
+            (47, 47, 1),
+            (48, 57, 2),
+            (65, 90, 2),
+            (95, 95, 2),
+            (97, 122, 3),
+            (123, 123, 4),
+            (125, 125, 5),
+            (126, 126, 0),
+        ],
+        next: &[
+            &[1, 2, 1, 1, 1, 1],
+            &[1, 1, 1, 1, 1, 1],
+            &[3, 1, 3, 3, 4, 1],
+            &[3, 2, 3, 3, 1, 1],
+            &[1, 1, 1, 5, 1, 1],
+            &[1, 1, 5, 5, 1, 0],
+        ],
+        accept: &[true, false, true, true, false, false],
+    },
+};
+
+pub static P2: rt::pattern::Pattern = rt::pattern::Pattern {
     text: "([!-~]([\\t -~]*[!-~])?)?",
     automaton: rt::pattern::Automaton {
         classes: &[(9, 9, 0), (32, 32, 0), (33, 126, 1)],
@@ -58,7 +84,7 @@ pub static P1: rt::pattern::Pattern = rt::pattern::Pattern {
     },
 };
 
-pub static P2: rt::pattern::Pattern = rt::pattern::Pattern {
+pub static P3: rt::pattern::Pattern = rt::pattern::Pattern {
     text: "([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\\.)+([A-Za-z]{2,}|[Xx][Nn]--[A-Za-z0-9-]*[A-Za-z0-9])",
     automaton: rt::pattern::Automaton {
         classes: &[
@@ -97,7 +123,7 @@ pub static P2: rt::pattern::Pattern = rt::pattern::Pattern {
     },
 };
 
-pub static P3: rt::pattern::Pattern = rt::pattern::Pattern {
+pub static P4: rt::pattern::Pattern = rt::pattern::Pattern {
     text: "[0-9a-f]{1,4}",
     automaton: rt::pattern::Automaton {
         classes: &[(48, 57, 0), (97, 102, 0)],
@@ -106,7 +132,7 @@ pub static P3: rt::pattern::Pattern = rt::pattern::Pattern {
     },
 };
 
-pub static P4: rt::pattern::Pattern = rt::pattern::Pattern {
+pub static P5: rt::pattern::Pattern = rt::pattern::Pattern {
     text: "[A-Za-z0-9!#$%&'*+.^_`|~-]+",
     automaton: rt::pattern::Automaton {
         classes: &[
@@ -125,7 +151,7 @@ pub static P4: rt::pattern::Pattern = rt::pattern::Pattern {
     },
 };
 
-pub static P5: rt::pattern::Pattern = rt::pattern::Pattern {
+pub static P6: rt::pattern::Pattern = rt::pattern::Pattern {
     text: "\\[[0-9A-Fa-f:]+\\]",
     automaton: rt::pattern::Automaton {
         classes: &[(48, 58, 0), (65, 70, 0), (91, 91, 1), (93, 93, 2), (97, 102, 0)],
@@ -134,7 +160,7 @@ pub static P5: rt::pattern::Pattern = rt::pattern::Pattern {
     },
 };
 
-pub static P6: rt::pattern::Pattern = rt::pattern::Pattern {
+pub static P7: rt::pattern::Pattern = rt::pattern::Pattern {
     text: "whsec_(([A-Za-z0-9+/]{4}){8,21}([A-Za-z0-9+/]{2}==)?|([A-Za-z0-9+/]{4}){8,20}[A-Za-z0-9+/]{3}=)",
     automaton: rt::pattern::Automaton {
         classes: &[

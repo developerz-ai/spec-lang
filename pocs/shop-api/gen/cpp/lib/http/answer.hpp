@@ -30,7 +30,7 @@ std::string as_json(std::string_view text);
 // `{"error":"Taken", ..}`, with these members after the name.
 Answer wrong(int status, std::string_view error, const Members& members = {});
 // A request that cannot become a call.
-Answer bad(std::string_view why, std::string_view parameter = {});
+Answer bad(std::string_view why, std::optional<std::string_view> parameter = std::nullopt);
 // What a stop is answered with: nothing of it was done, and nobody is told more than that.
 Answer stopped();
 // The store took nothing, so nothing was done.

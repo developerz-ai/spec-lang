@@ -179,7 +179,7 @@ impl<'a, P: Program> Desk<'a, P> {
     pub fn ask(&mut self, request: Request) {
         let (routes, answers) = (self.routes, self.answers);
         let mut one = Waiting { request, routes, answers, done: None, since: Instant::now() };
-        if one.reads() && self.sender.turns.look(&mut one).is_ok_and(|looked| looked) {
+        if one.reads() && self.sender.turns.look(&mut one, true).is_ok_and(|looked| looked) {
             one.settle(None);
         } else {
             one.done = None;
@@ -298,8 +298,12 @@ mod tests {
             false
         }
 
-        fn make(&mut self, _: &mut Machine, _: Option<&Live<Machine>>) -> Result<(), Halt> {
-            assert!(!self.panics, "a test");
+        /// Before it panics it says a line.
+        fn make(&mut self, m: &mut Machine, _: Option<&Live<Machine>>) -> Result<(), Halt> {
+            if self.panics {
+                m.push_out_sent("lost".into());
+                panic!("a test");
+            }
             self.is_made = true;
             Ok(())
         }
@@ -315,7 +319,8 @@ mod tests {
         let app = App { manifest: &APP, waits: &WAITS, store: None, clock: Clock::System };
         let mut turns = Turns::of(&app, Duration::ZERO, Arc::new(|_, _| ()));
         let (mut panics, mut other) = (Asked { panics: true, ..Asked::default() }, Asked::default());
-        assert!(turns.take(&mut [&mut panics, &mut other], |_| ()).is_ok());
+        let left = turns.take(&mut [&mut panics, &mut other], 0, |_| ()).unwrap();
+        assert!(left.lines.is_empty(), "what it said is undone");
         assert_eq!((panics.code, panics.is_made), (Some("E-RUNTIME"), false));
         assert_eq!((other.code, other.is_made), (None, true));
     }

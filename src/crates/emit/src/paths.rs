@@ -63,7 +63,8 @@ fn path_of(note: &Note) -> &str {
 
 /// The names in braces of a path.
 fn names_in(path: &str) -> impl Iterator<Item = &str> {
-    path.split('/').filter_map(|part| part.strip_prefix('{')?.strip_suffix('}'))
+    let names = path.split('/').filter_map(|part| part.strip_prefix('{')?.strip_suffix('}'));
+    names.filter(|name| !name.contains(['{', '}']))
 }
 
 struct Paths<'a> {

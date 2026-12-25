@@ -1,8 +1,9 @@
 // What an app that calls strangers has to do, in every language: libs/http/README.md, "How a call leaves".
 import { createHmac } from "node:crypto";
-import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { connect, createServer } from "node:net";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
+import { connect, createServer, type Socket } from "node:net";
 import { join } from "node:path";
+import { openToOthers } from "../corpus/files.ts";
 import { App } from "./app.ts";
 import type { Certificates } from "./certificates.ts";
 import { HEAD, OK, REPLIES } from "./replies.ts";
@@ -45,15 +46,53 @@ async function replies({ app, is }: Judge): Promise<void> {
   );
 }
 
-/** What a reply may take of the machine. The most that comes for 1 MiB: a size and two ends of a line for each byte. */
-async function room({ app, is }: Judge): Promise<void> {
+/** So long a reply without an end may be read: a call has 60 s, and then a word for it. */
+const ENDLESS_MS = 90_000;
+/** What a reply may take of the machine, of which 1 MiB is kept. */
+const ROOM_MIB = 256;
+
+/** What a process has in memory now; 0 where the system has no file that says it. */
+function mibOf(pid: number): number {
+  const status = `/proc/${pid}/status`;
+  return existsSync(status) ? Number(/^VmRSS:\s+([0-9]+) kB$/m.exec(readFileSync(status, "utf8"))?.[1] ?? 0) / 1024 : 0;
+}
+
+/**
+ * What a reply may take of the machine. The most that comes for 1 MiB: a size and two ends of a line for each byte. And one
+ * that has no end is over when it has said too much, for whoever reads it has not taken what came meanwhile.
+ */
+async function room({ app, certificates, is }: Judge): Promise<void> {
   const says = `${HEAD}Transfer-Encoding: chunked\r\n\r\n${"1\r\na\r\n".repeat(1_048_576)}0\r\n\r\n`;
   const { port, close } = await stranger((socket) => socket.end(says, "latin1"));
   const one = app();
   const { code, mib } = await one.run(["get", at(port), "--inside"]);
   is("1 MiB in chunks of a byte", [code, await one.said(1)], [0, `200 ${"a".repeat(1_048_576)}`]);
-  is(`and so it takes less than 256 MiB, not ${Math.round(mib)}`, mib < 256, true);
+  is(`and so it takes less than ${ROOM_MIB} MiB, not ${Math.round(mib)}`, mib < ROOM_MIB, true);
   close();
+  const some = "1\r\na\r\n".repeat(100_000);
+  const goesOn = (socket: Socket) => {
+    if (!socket.destroyed) socket.write(some, "latin1", () => setImmediate(goesOn, socket));
+  };
+  for (const [host, shows] of [["127.0.0.1"], ["localhost", certificates.of("localhost")]] as const) {
+    const it = await stranger((socket) => {
+      socket.write(`${HEAD}Transfer-Encoding: chunked\r\n\r\n`);
+      goesOn(socket);
+    }, shows);
+    const url = `${shows ? "https" : "http"}://${host}:${it.port}/`;
+    const p = app().start(["get", url, "--inside"], { SSL_CERT_FILE: certificates.root });
+    // Ended before one that takes all that comes has the memory of this machine.
+    const until = performance.now() + ENDLESS_MS;
+    const look = setInterval(() => {
+      if (mibOf(p.pid) > ROOM_MIB || performance.now() > until) p.kill("SIGKILL");
+    }, 100);
+    const err = await new Response(p.stderr).text();
+    await p.exited;
+    clearInterval(look);
+    const mib = (p.resourceUsage()?.maxRSS ?? 0) / 1024 / 1024;
+    is(`chunks without an end, ${url.split(":")[0]}`, /"why":"(\w+)"/.exec(err)?.[1], "size");
+    is(`and they take less than ${ROOM_MIB} MiB, not ${Math.round(mib)}`, mib < ROOM_MIB, true);
+    it.close();
+  }
 }
 
 /** The bytes of a request, a signature that others can check, and a key for each call that is no other's. */
@@ -92,7 +131,7 @@ async function requests({ app, is }: Judge): Promise<void> {
   for (const path of ["/x", "/y", "/z"]) await second.call(["post", at(port, path), "", "--inside"]);
   const other = KEY.exec(heard.at(-1) ?? "")?.[1];
   is("another run and another store have other keys", new Set([key, next, other, undefined]).size, 4);
-  is("the store is its owner's alone", first.mode(), "600");
+  is("the store and its locks are their owner's alone", first.mode(), "600");
   close();
 }
 
@@ -158,6 +197,7 @@ async function identities({ app, certificates, is }: Judge): Promise<void> {
     ["address", "127.0.0.1", "200 ok"],
     ["other", "localhost", "certificate"],
     ["localhost", "127.0.0.1", "certificate"],
+    ["spelled", "127.0.0.1", "certificate"],
     ["expired", "localhost", "certificate"],
     ["self", "localhost", "certificate"],
   ] as const;
@@ -176,6 +216,12 @@ async function identities({ app, certificates, is }: Judge): Promise<void> {
   const { port, close } = await stranger((socket) => socket.end(OK), certificates.of("localhost"));
   const get = ["get", `https://localhost:${port}/`, "--inside"];
   is("a root that this machine does not trust", await app().call(get), "certificate");
+  const one = app();
+  const keys = join(one.dir, "keys");
+  is("a variable that asks for the keys of TLS", await one.call(get, { ...trust, SSLKEYLOGFILE: keys }), "200 ok");
+  is("nobody gives them away", existsSync(keys), false);
+  const elsewhere = { SSL_CERT_FILE: "/nowhere", SSL_CERT_DIR: certificates.folder };
+  is("a root in a folder that nothing here says is read", await app().call(get, elsewhere), "certificate");
   is("a file that is not there", await app().call(get, { SSL_CERT_FILE: "/nowhere" }), "certificate");
   close();
 
@@ -283,6 +329,47 @@ async function kills({ app, is }: Judge): Promise<void> {
   close();
 }
 
+/** One that stays goes on where nobody can say whether the maker of a call lives, and tries now and then to write its store. */
+async function stays({ app, is }: Judge): Promise<void> {
+  const one = app();
+  let answers = false;
+  let asked = Promise.withResolvers<void>();
+  const { port, close } = await stranger((socket) => {
+    if (answers) chmodSync(one.dir, 0o500);
+    if (answers) socket.end(OK);
+    asked.resolve();
+  });
+  const maker = one.start(["post", at(port), ...UNSIGNED, "--inside"]);
+  await Promise.race([asked.promise, maker.exited]);
+  const stays = one.start(["serve", "--port", "0"]);
+  // It looks every second.
+  await Bun.sleep(2_000);
+  const lock = join(one.dir, ".hooks.json.call.1.lock");
+  renameSync(lock, `${lock}.away`);
+  mkdirSync(lock);
+  await Bun.sleep(3_000);
+  is("the lock of a maker that nobody can look at ends nobody", stays.exitCode, null);
+  rmdirSync(lock);
+  renameSync(`${lock}.away`, lock);
+
+  answers = true;
+  asked = Promise.withResolvers();
+  maker.kill("SIGKILL");
+  await Promise.race([asked.promise, stays.exited]);
+  await Bun.sleep(5_000);
+  chmodSync(one.dir, 0o700);
+  await Bun.sleep(3_000);
+  stays.kill("SIGTERM");
+  is("the end of one whose store took nothing for a while", await stays.exited, 0);
+  is("what it was told is kept", await one.said(1), "200 ok");
+  const seconds = Number(stays.resourceUsage()?.cpuTime.total ?? 0) / 1e6;
+  is(`it did not try all the time: less than 2.5 s of a processor, not ${seconds.toFixed(1)}`, seconds < 2.5, true);
+  for (const [doing, { stderr }] of Object.entries({ "one that is killed": maker, "one that stays": stays })) {
+    one.wrote.push({ doing, on: "stderr", text: await new Response(stderr).text() });
+  }
+  close();
+}
+
 /** It fails while it holds all of a secret call: it can write its store no more, or cannot read what is there. */
 async function failures({ app, is }: Judge): Promise<void> {
   const one = app();
@@ -331,7 +418,11 @@ export async function judge(program: string, work: string, certificates: Certifi
     return one;
   };
   const by: Judge = { app, certificates, is };
-  await Promise.all([replies, room, requests, addresses, refusals, identities, proxies, times, kills, failures].map((play) => play(by)));
+  await Promise.all(
+    [replies, room, requests, addresses, refusals, identities, proxies, times, kills, stays, failures].map((play) => play(by)),
+  );
   for (const { dir, wrote } of apps) for (const leak of leaks(dir, wrote, CALLER)) is(`a secret is written down: ${leak}`, true, false);
+  const open = apps.flatMap(({ dir }) => openToOthers(dir));
+  is("every file is its owner's alone", [...new Set(open)], []);
   return { all, wrong };
 }

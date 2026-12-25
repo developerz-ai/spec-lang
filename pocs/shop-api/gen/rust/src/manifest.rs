@@ -1083,7 +1083,7 @@ pub static WAITS: rt::live::Waits<Machine> = rt::live::Waits {
     tasks: &[
         rt::live::Task {
             qualified: "http.call",
-            body: "664136cbf78ed368",
+            body: "f631c35e9359d17e",
             runs: "http_call_runs",
         },
     ],
@@ -1174,7 +1174,7 @@ pub static ANSWERS: Answers = Answers {
         },
         Asked {
             qualified: "shop.invite",
-            fails: &["any failure"],
+            fails: &[],
             params: &[
                 "{\"type\":\"string\",\"pattern\":\"^-?[0-9]+\\\\.[0-9]{2}EUR$\",\"description\":\"self >= 0EUR\"}",
             ],
@@ -1203,14 +1203,7 @@ pub static ANSWERS: Answers = Answers {
         },
         Asked {
             qualified: "shop.place",
-            fails: &[
-                "IllegalMove",
-                "Missing",
-                "NoSuchGood",
-                "Short",
-                "Twice",
-                "any failure",
-            ],
+            fails: &["IllegalMove", "Missing", "NoSuchGood", "Short", "Twice"],
             params: &[
                 "{\"type\":\"integer\"}",
                 "{\"type\":\"array\",\"items\":{\"$ref\":\"#/components/schemas/Line\"},\"description\":\"1 <= self.size <= 10\"}",

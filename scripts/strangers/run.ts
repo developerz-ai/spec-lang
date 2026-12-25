@@ -17,13 +17,14 @@ import { apart } from "./addresses.ts";
 import { type Certificates, certificates } from "./certificates.ts";
 import { doors } from "./doors.ts";
 import { judge } from "./judge.ts";
+import { readers } from "./readers.ts";
 
 const ALL = Object.keys(TARGETS);
 const HELP = `Usage: src/bin/strangers [${ALL.join("|")}]...
 
 Builds two apps in every language, or in those named. That of src/corpus/app-hooks calls machines that answer as they
 like: broken, endless, silent, with the certificate of another. That of src/corpus/app-seats is a server, and is sent what
-it should not be. Each must hear and say what libs/http/README.md says.
+it should not be. Each must hear and say what libs/http/README.md says, and all of them read what is made from a seed alike.
 C++ is built with AddressSanitizer and UndefinedBehaviorSanitizer.
 
 SPEC_LANG=<binary> prints with that binary. Exit 0 when every app does, 1 otherwise, 2 on usage.`;
@@ -38,7 +39,7 @@ async function play(
   target: string,
   name: string,
   judged: (program: string, stores: string) => Promise<Judged>,
-): Promise<boolean> {
+): Promise<{ isRight: boolean; built?: string }> {
   const program = programs(["lir", ...ALL]).find((p) => p.name === name);
   if (program?.runs === undefined) throw new Error(`src/corpus/${name} has no runs.txt`);
   const says = (what: string) => console.log(`${target}, ${name}: ${what}`);
@@ -47,7 +48,7 @@ async function play(
   const built = await buildApp(run, target, program, program.runs);
   if (typeof built !== "string") {
     says(built.problems.join("\n  "));
-    return false;
+    return { isRight: false };
   }
   // The tests that the runtimes bring along, and whatever else its language says of the project.
   const own = await capture([join(appOf(run, target, program).built, "bin/check")], BUILD_LIMITS);
@@ -58,16 +59,18 @@ async function play(
   const { all, wrong } = await judged(built, stores);
   for (const line of wrong) says(line);
   says(`${all - wrong.length} of ${all}`);
-  return own.code === 0 && wrong.length === 0;
+  return { isRight: own.code === 0 && wrong.length === 0, built };
 }
 
-/** Both apps in one language, one after the other: they are built in one place. */
-async function both(run: Run, target: string, shown: Certificates): Promise<boolean> {
+/** Both apps in one language, one after the other: they are built in one place. That of the server is put into `servers`. */
+async function both(run: Run, target: string, shown: Certificates, servers: Map<string, string>): Promise<boolean> {
   await versionsOf(TARGETS[target] ?? []);
   const release = await alone(run, target);
   try {
     const calls = await play(run, target, "app-hooks", (program, stores) => judge(program, stores, shown));
-    return (await play(run, target, "app-seats", doors)) && calls;
+    const seats = await play(run, target, "app-seats", doors);
+    if (seats.built !== undefined) servers.set(target, seats.built);
+    return seats.isRight && calls.isRight;
   } finally {
     release();
   }
@@ -102,7 +105,15 @@ async function main(): Promise<number> {
   const tables = apart();
   for (const line of tables) console.log(line);
   const shown = certificates(WORK);
-  const right = await Promise.all((positionals.length > 0 ? positionals : ALL).map((target) => both(run, target, shown)));
+  const servers = new Map<string, string>();
+  const targets = positionals.length > 0 ? positionals : ALL;
+  const right = await Promise.all(targets.map((target) => both(run, target, shown, servers)));
+  if (servers.size > 1) {
+    const { all, wrong } = await readers(servers, WORK);
+    for (const line of wrong.slice(0, 20)) console.log(`not read alike: ${line}`);
+    console.log(`${[...servers.keys()].join(", ")}: ${all - wrong.length} of ${all} requests are read alike`);
+    right.push(wrong.length === 0);
+  }
   return tables.length === 0 && right.every(Boolean) ? 0 : 1;
 }
 

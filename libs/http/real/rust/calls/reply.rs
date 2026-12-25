@@ -109,10 +109,8 @@ impl<R: Read> Reader<R> {
         let mut left = MOST_HEAD;
         loop {
             let line = self.up_to(b"\r\n", left + MOST_SIZE)?;
-            let digits = line.split(|b| *b == b';').next().unwrap_or_default().trim_ascii_end();
-            let digits = str::from_utf8(digits).ok().filter(|d| d.len() <= 8).ok_or(Lost("broken"))?;
+            let (digits, beside) = size_in(&line).ok_or(Lost("broken"))?;
             let size = number(digits, 16).ok_or(Lost("broken"))?;
-            let beside = line.len() - digits.len();
             if beside > left || size > MOST_BODY - body.len() {
                 return Err(Lost("size"));
             }
@@ -181,6 +179,15 @@ impl<R: Read> Reader<R> {
             };
         }
     }
+}
+
+/// The digits of the size of a chunk, and how much stands behind them: nothing, or a `;` and what nobody here hears.
+fn size_in(line: &[u8]) -> Option<(&str, usize)> {
+    let (digits, behind) = line.split_at(line.iter().take_while(|b| b.is_ascii_hexdigit()).count());
+    let blank = behind.iter().take_while(|b| matches!(b, b' ' | b'\t')).count();
+    let is_said = behind.get(blank) == Some(&b';') && !behind.iter().any(|b| matches!(b, 0 | b'\r' | b'\n'));
+    let digits = str::from_utf8(digits).ok().filter(|d| d.len() <= 8 && (behind.is_empty() || is_said))?;
+    Some((digits, behind.len()))
 }
 
 /// Whether the time was over: a socket says either.

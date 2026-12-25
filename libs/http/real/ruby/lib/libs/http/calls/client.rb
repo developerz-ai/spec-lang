@@ -3,6 +3,7 @@
 # The Ruby runtime of the `http` library (libs/http/real/ruby): one request to another machine and its reply.
 # The same in every app that uses `http`; change the library, not this file.
 
+require "ipaddr"
 require "openssl"
 require "socket"
 require "uri"
@@ -125,7 +126,8 @@ module Libs
         socket.sync_close = true
         socket.hostname = host unless address?(host)
         shake_hands(socket, plain, until_)
-        socket.post_connection_check(host)
+        raise Lost, "certificate" unless of?(socket.peer_cert, host)
+
         socket
       rescue OpenSSL::SSL::SSLError
         raise Lost, "certificate" if socket.nil? || socket.verify_result != OpenSSL::X509::V_OK || socket.peer_cert
@@ -133,6 +135,22 @@ module Libs
         raise Lost, "connect"
       rescue SystemCallError, IOError
         raise Lost, "connect"
+      end
+
+      # Whether the certificate is of this host: by one of the names that it is for, as others read them (RFC 9525), and
+      # Ruby's own check does not. An address is one only as an address, and a `*` is one whole label before two others.
+      def self.of?(certificate, host)
+        names = certificate.extensions.select { |one| one.oid == "subjectAltName" }.flat_map do |one|
+          OpenSSL::ASN1.decode(one.value_der).value.map { |name| [name.tag, name.value] }
+        end
+        return names.include?([7, IPAddr.new(host).hton]) if address?(host)
+
+        first, rest = host.downcase.split(".", 2)
+        wild = "*.#{rest}" if rest&.include?(".") && !first.empty?
+        names.any? { |tag, name| tag == 2 && [host.downcase, wild].include?(name.downcase) }
+      rescue OpenSSL::ASN1::ASN1Error
+        # Names that nobody can read are of no host.
+        false
       end
 
       def self.shake_hands(socket, plain, until_)
@@ -157,7 +175,7 @@ module Libs
         raise Lost, "certificate"
       end
 
-      private_class_method :bytes, :connection, :bare, :address?, :first_of, :tunnel, :secured, :shake_hands, :roots
+      private_class_method :bytes, :connection, :bare, :address?, :first_of, :tunnel, :secured, :of?, :shake_hands, :roots
 
       # The proxy that the environment names for a request, if it names one. `authorization` is what it is told of who asks.
       Proxy = Data.define(:host, :port, :authorization) do

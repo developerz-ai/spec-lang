@@ -25,7 +25,7 @@ export type Locked =
 export function lock(path: string, mode: LockMode, waitMs: number = LOCK_WAIT_MS): Locked {
   let fd: number;
   try {
-    fd = openSync(`${path}.lock`, constants.O_RDWR | constants.O_CREAT, 0o666);
+    fd = openSync(`${path}.lock`, constants.O_RDWR | constants.O_CREAT, 0o600);
   } catch (e) {
     if (!isSystemError(e)) throw e;
     return { ok: false, error: "unwritable" };

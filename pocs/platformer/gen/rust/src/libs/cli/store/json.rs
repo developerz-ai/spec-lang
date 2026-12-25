@@ -320,7 +320,7 @@ fn value(v: &Json, ty: &'static Ty, from: &Reading) -> Result<Data, Unfit> {
         (Shape::List(t), Json::Array(xs)) => Data::List(items(xs, t)?),
         (Shape::Set(t), Json::Array(xs)) => {
             let all = items(xs, t)?;
-            if from.is_asked && !is_each_once(all.iter(), t) {
+            if from.is_asked && again(all.iter(), t).is_some() {
                 return Err(from.unfit("an element twice"));
             }
             Data::Set(all)
@@ -384,19 +384,19 @@ fn map(key: &'static Ty, val: &'static Ty, xs: &[Json], from: &Reading) -> Resul
             _ => return Err(at.unfit("not an entry")),
         });
     }
-    if from.is_asked && !is_each_once(out.iter().map(|(k, _)| k), key) {
-        return Err(from.unfit("a key twice"));
+    if let Some(i) = again(out.iter().map(|(k, _)| k), key).filter(|_| from.is_asked) {
+        return Err(from.item(i).unfit("a key twice"));
     }
     Ok(Data::Map(out))
 }
 
-/// Whether no two are the same, by how they are written.
-fn is_each_once<'d>(all: impl Iterator<Item = &'d Data>, ty: &'static Ty) -> bool {
+/// The place of the first that is there before it too, by how they are written.
+fn again<'d>(mut all: impl Iterator<Item = &'d Data>, ty: &'static Ty) -> Option<usize> {
     let mut seen = HashSet::new();
-    all.into_iter().all(|d| {
+    all.position(|d| {
         let mut out = String::new();
         encode_whole(&mut out, d, ty);
-        seen.insert(out)
+        !seen.insert(out)
     })
 }
 

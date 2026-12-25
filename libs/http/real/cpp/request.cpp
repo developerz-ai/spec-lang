@@ -24,7 +24,7 @@ struct Said {
   Json body;
 };
 
-[[noreturn]] void refuse(std::string_view why, std::string_view parameter = {}) {
+[[noreturn]] void refuse(std::string_view why, std::optional<std::string_view> parameter = std::nullopt) {
   throw Refused{bad(why, parameter)};
 }
 
@@ -235,12 +235,16 @@ rt::meta::Args arguments(const Route& route, const Sent& sent, std::optional<rt:
 }
 
 bool is_json(const Head& head) {
-  const std::string kind = lower(head.header("content-type").value_or(""));
-  const std::size_t end = std::min(kind.find(';'), kind.size());
-  std::string rest = kind.substr(std::min(end + 1, kind.size()));
-  std::erase_if(rest, [](char c) { return c == ' ' || c == '\t' || c == '"'; });
-  return trimmed(std::string_view{kind}.substr(0, end)) == "application/json" &&
-         (rest.empty() || rest == "charset=utf-8");
+  const std::string said = lower(head.header("content-type").value_or(""));
+  const std::string_view kind{said};
+  const std::size_t end = kind.find(';');
+  if (trimmed(kind.substr(0, end)) != "application/json") return false;
+  if (end == std::string_view::npos) return true;
+  const std::string_view more = kind.substr(end + 1);
+  const std::size_t is = more.find('=');
+  if (is == std::string_view::npos || trimmed(more.substr(0, is)) != "charset") return false;
+  const std::string_view charset = trimmed(more.substr(is + 1));
+  return charset == "utf-8" || charset == "\"utf-8\"";
 }
 
 bool is_of_another_site(const Head& head) {
@@ -252,7 +256,7 @@ bool is_of_another_site(const Head& head) {
     site.remove_prefix(scheme.size());
     break;
   }
-  return site != head.header("host").value_or("");
+  return head.header("host") != site;
 }
 
 std::optional<std::pair<const Caller*, std::string>> key_of(const std::vector<Caller>& callers, const Head& head) {

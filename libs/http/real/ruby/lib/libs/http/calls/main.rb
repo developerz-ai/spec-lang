@@ -40,7 +40,7 @@ module Libs
         else answered(args.first, key, gives)
         end
       rescue Lost => e
-        warn(line(args.first, key, e.message, Client.now - began))
+        Cli::Waits.log(line(args.first, key, e.message, Client.now - began))
       end
 
       def self.answered(call, key, gives)

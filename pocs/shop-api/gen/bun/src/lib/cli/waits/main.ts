@@ -14,6 +14,7 @@ import {
   stopped,
   storeFailure,
   storePath,
+  toLog,
   variable,
   writeAll,
 } from "../shell.ts";
@@ -90,7 +91,7 @@ async function run<W extends rt.Machine, V>(
   }
   const other = own.find((o) => o.name === argv[0]);
   if (other === undefined && parsed.kind === "usage") return failure(parsed.message, EXIT.usage);
-  writeAll(2, unlogged(app.manifest, process.env));
+  toLog(unlogged(app.manifest, process.env));
   if (other !== undefined || parsed.kind === "usage") return (other as Own).run(app, argv.slice(1));
   return command(app, new Command(parsed.command.rule, parsed.values));
 }
@@ -196,6 +197,7 @@ async function serve<W extends rt.Machine, V>(app: App<W, V>, args: readonly str
       await desk.wait(left.value, end === undefined ? undefined : Math.max(0, end - performance.now()));
     }
   }
+  desk.sender.finish();
   return DONE;
 }
 
@@ -214,10 +216,10 @@ export class Late {
     this.fell += fell;
     if (more && !this.behind && since !== undefined && fell > 0) {
       this.behind = true;
-      writeAll(2, `catching up: due since ${new Date(Number(since / MS)).toISOString()}\n`);
+      toLog(`catching up: due since ${new Date(Number(since / MS)).toISOString()}\n`);
     }
     if (more) return;
-    if (this.behind) writeAll(2, `caught up: ${this.fell} done\n`);
+    if (this.behind) toLog(`caught up: ${this.fell} done\n`);
     this.fell = 0;
     this.behind = false;
   }

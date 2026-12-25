@@ -75,13 +75,13 @@ struct Net {
 };
 
 // const http.SECRET (http/contract.slg:9)
-inline const rt::Regex SECRET = rt::Regex{program::pattern_6};
+inline const rt::Regex SECRET = rt::Regex{program::pattern_7};
 
 // const http.HEADER (http/contract.slg:95)
-inline const rt::Regex HEADER = rt::Regex{program::pattern_4};
+inline const rt::Regex HEADER = rt::Regex{program::pattern_5};
 
 // const http.VALUE (http/contract.slg:97)
-inline const rt::Regex VALUE = rt::Regex{program::pattern_1};
+inline const rt::Regex VALUE = rt::Regex{program::pattern_2};
 
 // const http.OWN (http/contract.slg:100)
 inline const rt::List<rt::Text> OWN = rt::List<rt::Text>{"host"s,
@@ -99,16 +99,16 @@ inline const rt::List<rt::Text> OWN = rt::List<rt::Text>{"host"s,
                                                          "webhook-signature"s};
 
 // const http.NAME (http/contract.slg:131)
-inline const rt::Regex NAME = rt::Regex{program::pattern_2};
+inline const rt::Regex NAME = rt::Regex{program::pattern_3};
 
 // const http.ADDRESS_4 (http/contract.slg:135)
 inline const rt::Regex ADDRESS_4 = rt::Regex{program::pattern_0};
 
 // const http.ADDRESS_6 (http/contract.slg:138)
-inline const rt::Regex ADDRESS_6 = rt::Regex{program::pattern_5};
+inline const rt::Regex ADDRESS_6 = rt::Regex{program::pattern_6};
 
 // const http.GROUP (http/contract.slg:139)
-inline const rt::Regex GROUP = rt::Regex{program::pattern_3};
+inline const rt::Regex GROUP = rt::Regex{program::pattern_4};
 
 // const http.KEPT_NAMES (http/contract.slg:144)
 inline const rt::List<rt::Text> KEPT_NAMES = rt::List<rt::Text>{

@@ -97,6 +97,7 @@ module Libs
           left = @desk.turn
         end
         accepting.kill
+        @shell.sender.finish
       end
 
       def idle? = @lock.synchronize { @open.zero? }
@@ -197,6 +198,9 @@ module Libs
 
         asked.route = one.route
         return Answers.wrong(403, "CrossSite") if method != "GET" && Request.of_another_site?(head)
+        if method == "GET" && !(body.empty? && head["transfer-encoding"].nil?)
+          return Answers.bad("a GET has no body")
+        end
         unless body.empty? || head["content-type"].to_s.match?(Request::JSON_TYPE)
           why = Answers.quote("a body is Content-Type: application/json")
           return Answers.wrong(415, "UnsupportedMediaType", { "why" => why })
@@ -207,11 +211,7 @@ module Libs
 
       def allow(methods) = ["OPTIONS", *methods, *("HEAD" if methods.include?("GET"))].uniq.sort.join(", ")
 
-      # One write, so that no line stands in another.
-      def say(line)
-        @shell.err.write(line)
-        @shell.err.flush
-      end
+      def say(line) = Cli::Waits.log(line, @shell.err)
     end
   end
 end

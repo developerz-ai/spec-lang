@@ -1,7 +1,7 @@
 // The `http` library's runtime for TypeScript (libs/http/real/ts): tests of whom a call reaches. They ask this machine alone.
 
 import { expect, test } from "bun:test";
-import { type AddressInfo, createServer } from "node:net";
+import { type AddressInfo, createServer, type Server } from "node:net";
 import { isPublic } from "./address.ts";
 import { exchange, Lost, type Resolve } from "./client.ts";
 
@@ -14,12 +14,63 @@ test("only what everybody reaches is public", () => {
   expect(none.split(" ").filter(isPublic)).toEqual([]);
 });
 
+async function portOf(server: Server): Promise<number> {
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return (server.address() as AddressInfo).port;
+}
+
+test("a reply in chunks of one byte leaves others their turn", async () => {
+  const most = 1024 * 1024;
+  const all = `HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n${"1\r\na\r\n".repeat(most)}0\r\n\r\n`;
+  const here = createServer((socket) => socket.end(all));
+  const port = await portOf(here);
+  /** Milliseconds of a processor between two turns of somebody else, for the time of a clock is also that of other programs. */
+  let longest = 0;
+  let isOver = false;
+  const wait = async () => {
+    while (!isOver) {
+      const before = process.cpuUsage();
+      await Bun.sleep(0);
+      const { user, system } = process.cpuUsage(before);
+      longest = Math.max(longest, (user + system) / 1000);
+    }
+  };
+  const others = wait();
+  const from = { method: "GET", isSecure: false, host: "127.0.0.1", port, target: "/", headers: [] };
+  const reply = await exchange({ ...from, body: new Uint8Array(), isInside: true }, {});
+  isOver = true;
+  await others;
+  here.close();
+  expect(reply.body.length).toBe(most);
+  expect(longest).toBeLessThan(250);
+});
+
+test("the time is over also where every byte is there", async () => {
+  const now = performance.now.bind(performance);
+  const all = `HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n${"1\r\na\r\n".repeat(2_000)}0\r\n\r\n`;
+  const here = createServer((socket) => {
+    performance.now = () => now() + 61_000;
+    socket.end(all);
+  });
+  const from = {
+    method: "GET",
+    isSecure: false,
+    host: "127.0.0.1",
+    port: await portOf(here),
+    target: "/",
+    headers: [],
+  };
+  const lost = await exchange({ ...from, body: new Uint8Array(), isInside: true }, {}).catch((e: unknown) => e);
+  performance.now = now;
+  here.close();
+  expect(lost instanceof Lost ? lost.why : lost).toBe("time");
+});
+
 /** Whoever owns a name says what its addresses are, and may say otherwise each time. */
 test("a name leads nobody inside", async () => {
   let came = 0;
   const here = createServer(() => came++);
-  await new Promise<void>((resolve) => here.listen(0, "127.0.0.1", resolve));
-  const { port } = here.address() as AddressInfo;
+  const port = await portOf(here);
   /** Why a call of a name that has these addresses is lost. */
   const why = async (isInside: boolean, resolve: Resolve) => {
     const from = { method: "GET", isSecure: false, host: "a.example", port, target: "/" };

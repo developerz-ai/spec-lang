@@ -49,7 +49,7 @@ export class Desk<W extends rt.Machine, V> {
 
   ask(call: Waiting<W>): Promise<Answer> {
     if (call.reads) {
-      const looked = this.turns.look(call);
+      const looked = this.turns.look(call, true);
       // Something is due first, or another process has the store: then it waits like any other.
       if (looked.ok && looked.value !== undefined && call.answer !== undefined) return Promise.resolve(call.answer);
       call.answer = undefined;

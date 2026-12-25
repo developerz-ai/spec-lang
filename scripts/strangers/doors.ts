@@ -1,12 +1,8 @@
 // What a server owes whoever knocks: the app of src/corpus/app-seats, in which nothing waits. libs/http/README.md says it.
-import { mkdirSync, mkdtempSync, readFileSync, rmdirSync } from "node:fs";
-import { join } from "node:path";
-import { leaks, MARKS } from "./secrets.ts";
+import { MARKS } from "./secrets.ts";
+import { Server } from "./server.ts";
 
 type Is = (name: string, got: unknown, want: unknown) => void;
-
-/** What a sanitizer of C++ says when it finds something. */
-const CAUGHT = /runtime error: |ERROR: \w+Sanitizer: /;
 
 /** What is sent for a parameter of the type `Plain | Big(n: Int)`, and whether it is one. */
 const KINDS: readonly (readonly [json: string, isOne: boolean])[] = [
@@ -27,8 +23,34 @@ const KINDS: readonly (readonly [json: string, isOne: boolean])[] = [
   ["true", false],
 ];
 
+/** Other values that one language may read otherwise, and what is said of one that is none. */
+const VALUES: readonly (readonly [name: string, json: string, why: string | undefined])[] = [
+  ["byte", "0", undefined],
+  ["byte", "255", undefined],
+  ["byte", "256", "expected u8"],
+  ["byte", "true", "expected u8"],
+  ["bytes", "[0,1,255]", undefined],
+  ["at", '"170141183460469231731687303715884105727"', undefined],
+  ["at", '"170141183460469231731687303715884105728"', "expected Time"],
+  ["at", '"-170141183460469231731687303715884105728"', undefined],
+  ["at", '"-170141183460469231731687303715884105729"', "expected Time"],
+  ["at", '"01"', "expected Time"],
+];
+
+/** What a body says that it is, and whether it is taken: with spaces and tabs, and nothing else, between its parts. */
+const TYPES: readonly (readonly [type: string, isJson: boolean])[] = [
+  ["application/json", true],
+  ['Application/JSON\t; charset = "UTF-8"', true],
+  ["application/json;", false],
+  ['application/json; charset="utf-8', false],
+  ['application/json; charset=utf-8"', false],
+  ["application/json; charset=latin1", false],
+  ["application/json\xa0", false],
+];
+
 /** A secret in every place of a request, and what is answered. */
 const JSON_TYPE = { "Content-Type": "application/json" };
+const JSON_HEAD = "Content-Type: application/json\r\n";
 const { bearer, body, cookie, header, path, query } = MARKS;
 const SECRETS: readonly (readonly [name: string, path: string, asked: RequestInit, status: number])[] = [
   ["a bearer that nobody has", "/seats", { headers: { Authorization: `Bearer ${bearer}` } }, 401],
@@ -47,109 +69,97 @@ const SECRETS: readonly (readonly [name: string, path: string, asked: RequestIni
   ["a page of another site", "/echo", { method: "POST", headers: { ...JSON_TYPE, Origin: `https://${header}` }, body }, 403],
 ];
 
-/** The server of a program, with a store of its own. */
-class Server {
-  private readonly dir: string;
-  private readonly child;
-  private readonly out: Promise<string>;
-  private log = "";
-  private at = "";
-
-  constructor(program: string, work: string) {
-    this.dir = mkdtempSync(join(work, "door-"));
-    const args = [program, "serve", "--port", "0"];
-    this.child = Bun.spawn(args, { cwd: this.dir, env: { PATH: process.env.PATH }, stdout: "pipe", stderr: "pipe" });
-    this.out = new Response(this.child.stdout).text();
-  }
-
-  /** Until it says where it listens; what it says after that is its log. */
-  async opens(): Promise<this> {
-    const listens = Promise.withResolvers<void>();
-    void (async () => {
-      const text = new TextDecoder();
-      for await (const bytes of this.child.stderr) {
-        this.log += text.decode(bytes, { stream: true });
-        this.at = /^listening on (http:\/\/\S+)\n/.exec(this.log)?.[1] ?? "";
-        if (this.at !== "") listens.resolve();
-      }
-      listens.reject(new Error(`no server: ${this.log}`));
-    })();
-    await listens.promise;
-    return this;
-  }
-
-  post(path: string, json: string): Promise<string> {
-    return this.ask(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: json });
-  }
-
-  /** `<status> <body>`, or why there is no answer. */
-  async ask(path: string, asked: RequestInit): Promise<string> {
-    try {
-      const reply = await fetch(this.at + path, { ...asked, signal: AbortSignal.timeout(30_000) });
-      return `${reply.status} ${await reply.text()}`;
-    } catch (e) {
-      return `${(e as Error).name}: ${this.log.slice(-300)}`;
-    }
-  }
-
-  /** Whether its next write finds something in its way that it cannot take away: a folder by the name of its temporary file. */
-  hinder(does: boolean): void {
-    const inTheWay = join(this.dir, `.seats.json.${this.child.pid}.tmp`);
-    if (does) mkdirSync(inTheWay);
-    else rmdirSync(inTheWay);
-  }
-
-  store(): string {
-    return readFileSync(join(this.dir, ".seats.json"), "utf8");
-  }
-
-  /** Where a secret of a request is written down. No program of this app keeps one. */
-  async leaks(): Promise<string[]> {
-    const doing = "the server";
-    return leaks(
-      this.dir,
-      [
-        { doing, on: "stderr", text: this.log },
-        { doing, on: "stdout", text: await this.out },
-      ],
-      [],
-    );
-  }
-
-  /** Asks it to end: its exit code, and what it wrote on standard output. */
-  async ends(): Promise<{ code: number; out: string }> {
-    this.child.kill("SIGTERM");
-    const code = await this.child.exited;
-    if (CAUGHT.test(this.log)) throw new Error(this.log);
-    return { code, out: await this.out };
-  }
-}
-
 export async function doors(program: string, work: string): Promise<{ all: number; wrong: string[] }> {
   const wrong: string[] = [];
   let all = 0;
   const is: Is = (name, got, want) => {
     all++;
-    if (got !== want) wrong.push(`${name}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
+    if (!Bun.deepEquals(got, want)) wrong.push(`${name}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
   };
   const server = await new Server(program, work).opens();
-  const nothing = { n: null, t: null, b: null, xs: null, set: null, map: null, row: null, kind: null, at: null, small: null };
+  const nothing = {
+    n: null,
+    t: null,
+    b: null,
+    xs: null,
+    set: null,
+    map: null,
+    row: null,
+    kind: null,
+    at: null,
+    small: null,
+    byte: null,
+    bytes: null,
+  };
   for (const [json, isOne] of KINDS) {
     const said = JSON.stringify({ ...nothing, kind: JSON.parse(json) });
     const why = '400 {"error":"BadRequest","parameter":"kind","why":"expected Kind"}';
     is(`the kind ${json}`, await server.post("/echo", `{"kind":${json}}`), isOne ? `200 ${said}` : why);
   }
+  for (const [name, json, why] of VALUES) {
+    const said = JSON.stringify({ ...nothing, [name]: JSON.parse(json) });
+    const no = `400 {"error":"BadRequest","parameter":"${name}","why":"${why}"}`;
+    is(`the ${name} ${json}`, await server.post("/echo", `{"${name}":${json}}`), why === undefined ? `200 ${said}` : no);
+  }
+  for (const [type, isJson] of TYPES) {
+    const head = `POST /echo HTTP/1.1\r\nHost: a\r\nConnection: close\r\nContent-Length: 2\r\nContent-Type: ${type}\r\n\r\n`;
+    const answer = await server.hears(Buffer.from(`${head}{}`, "latin1"));
+    is(`a body of the type ${type}`, Number.parseInt(answer, 10), isJson ? 200 : 415);
+  }
   is("a text", await server.post("/texts", '{"t":"a"}'), "200 1");
   is("a line that changes nothing in the store", await server.post("/hear", '{"t":"b"}'), "204 ");
   is("its store", server.store(), '{"version":1,"seats":[],"texts":["a"],"keys":[["k1",1],["k2",2]]}\n');
   for (const [name, path, asked, status] of SECRETS) is(`${name}: its status`, Number.parseInt(await server.ask(path, asked), 10), status);
+  await server.leaves(`POST /texts HTTP/1.1\r\nHost: a\r\n${JSON_HEAD}Content-Length: 100\r\n\r\n{"t":"`);
+  is("who leaves in the middle of a body is no error of the server", /"status":500|E-RUNTIME/.test(server.said), false);
+  is("a call that stops", await server.post("/promise", '{"t":"c","most":1}'), '500 {"error":"Stopped"}');
+  is("nothing of it was", server.store(), '{"version":1,"seats":[],"texts":["a"],"keys":[["k1",1],["k2",2]]}\n');
   server.hinder(true);
   is("a text that nobody can write down", await server.post("/texts", `{"t":"${MARKS.body}"}`), '503 {"error":"Contended"}');
   server.hinder(false);
   is("the next", await server.post("/texts", '{"t":"d"}'), "200 2");
+  const other = await server.taken();
+  is("a call while another process has the store", await server.post("/texts", '{"t":"e"}'), '503 {"error":"Contended"}');
+  is("a question then", await server.ask("/texts", {}), '200 ["a","d"]');
+  await other.letGo();
   const { code, out } = await server.ends();
   is("its end", code, 0);
   is("its lines", out, "1: a\nheard b\n2: d\n");
+  is("every file is its owner's alone", server.open(), []);
   for (const leak of await server.leaks()) is(`a secret is written down: ${leak}`, true, false);
+
+  const unread = await new Server(program, work).opens(true);
+  for (const n of [1, 2]) is(`${n}, when nobody reads its log`, await unread.post("/texts", '{"t":"a"}'), `200 ${n}`);
+  is("the end of one whose log nobody reads", (await unread.ends()).code, 0);
+
+  // Some are killed after the write, or before it: then there is no half.
+  let halves: string[] = [];
+  let dir: string | undefined;
+  for (let i = 0; halves.length === 0 && i < 30; i++) {
+    const dies = await new Server(program, work, dir).opens();
+    dir = dies.dir;
+    await dies.diesWriting("/texts", `{"t":"${"a".repeat(500_000)}"}`);
+    halves = dies.halves();
+  }
+  is("one that is killed in the middle of a write leaves half a store", halves.length, 1);
+  const after = await new Server(program, work, dir).opens();
+  is("the next one writes", Number.parseInt(await after.post("/texts", '{"t":"b"}'), 10), 200);
+  is("and nothing of the half is left", after.halves(), []);
+  // Another process waits for the store while a call is written, so it is there before what was said is taken out. A store
+  // of 8 MB takes the time that it needs to come.
+  for (let i = 0; i < 8; i++) await after.post("/texts", `{"t":"${"a".repeat(1_000_000)}"}`);
+  let waited = 0;
+  for (let i = 0; i < 10; i++) {
+    const answer = after.post("/texts", '{"t":"c"}');
+    await after.writes();
+    const other = await after.taken();
+    const began = performance.now();
+    await after.ask("/say/a", {});
+    waited = Math.max(waited, performance.now() - began);
+    await other.letGo();
+    is(`a call while another process comes to the store, ${i}`, Number.parseInt(await answer, 10), 200);
+  }
+  is(`a question waits for no other process, not for ${Math.round(waited)} ms`, waited < 5_000, true);
+  is("its end", (await after.ends()).code, 0);
   return { all, wrong };
 }

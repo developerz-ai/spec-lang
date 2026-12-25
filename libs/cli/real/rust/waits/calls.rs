@@ -250,3 +250,26 @@ impl<'a> Makers<'a> {
         self.lives.into_iter().filter(|(_, lives)| *lives).map(|(n, _)| n).collect()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Calls, Store};
+    use crate::manifest::WAITS;
+    use std::fs;
+    use std::sync::Arc;
+
+    /// The maker of a call has died when its lock is free. Where nobody can look, it lives.
+    #[test]
+    fn a_maker_that_nobody_can_look_at_lives() {
+        let dir = std::env::temp_dir().join(format!("spec-lang-cli-calls-{}", std::process::id()));
+        assert!(fs::create_dir_all(&dir).is_ok());
+        let store = Store::at(dir.join("store"));
+        let mut calls = Calls::of(&WAITS, Arc::new(|_, _| ()));
+        calls.others = vec![7];
+        assert!(calls.is_ready(Some(&store)));
+        let lock = dir.join("store.call.7.lock");
+        assert!(fs::remove_file(&lock).is_ok() && fs::create_dir(&lock).is_ok());
+        assert!(!calls.is_ready(Some(&store)));
+        assert!(fs::remove_dir_all(&dir).is_ok());
+    }
+}

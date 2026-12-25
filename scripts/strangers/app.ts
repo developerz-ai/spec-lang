@@ -1,7 +1,7 @@
 // The app of src/corpus/app-hooks at a shell, with a store of its own.
-import { existsSync, mkdtempSync, statSync } from "node:fs";
+import { mkdtempSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import type { Wrote } from "./secrets.ts";
+import { UNMASKED, type Wrote } from "./secrets.ts";
 
 type Env = Record<string, string>;
 type Ran = { out: string; err: string; code: number; mib: number };
@@ -27,7 +27,7 @@ export class App {
 
   start(args: string[], env: Env = {}) {
     const clean = Object.fromEntries(Object.entries(process.env).filter(([name]) => !OURS.test(name)));
-    return Bun.spawn([this.program, ...args], { cwd: this.dir, env: { ...clean, ...env }, stdout: "pipe", stderr: "pipe" });
+    return Bun.spawn([...UNMASKED, this.program, ...args], { cwd: this.dir, env: { ...clean, ...env }, stdout: "pipe", stderr: "pipe" });
   }
 
   async run(args: string[], env: Env = {}): Promise<Ran> {
@@ -75,9 +75,12 @@ export class App {
     return lines.find((line) => line.startsWith(start))?.slice(start.length) ?? "not there";
   }
 
-  /** Who may read and write the store: `600`. */
+  /** Who may read and write what it keeps, the store and its locks: `600`, or each that others may too. */
   mode(): string {
-    const store = join(this.dir, ".hooks.json");
-    return existsSync(store) ? (statSync(store).mode & 0o777).toString(8) : "no store";
+    const files = readdirSync(this.dir).filter((name) => name.startsWith(".hooks.json"));
+    const all = files.map((name) => [name, (statSync(join(this.dir, name)).mode & 0o777).toString(8)] as const);
+    if (all.length < 3) return `no store and no locks: ${files.join(", ")}`;
+    const others = all.filter(([, mode]) => mode !== "600");
+    return others.length === 0 ? "600" : others.map((one) => one.join(" ")).join(", ");
   }
 }

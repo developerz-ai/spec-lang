@@ -35,23 +35,72 @@ module Libs
       # A request without its body. `headers`: name in lower case and value, in the order in which they came. `length`: the
       # size of the body, or :chunked.
       Head = Data.define(:method, :target, :headers, :length, :goes_on) do
-        # The header with this name; one that came several times is one, with commas.
+        # The header with this name; one that came several times is one, with commas, and cookies as they stand in one.
         def [](name)
           all = headers.filter_map { |given, value| value if given == name }
-          all.join(", ") unless all.empty?
+          all.join(name == "cookie" ? "; " : ", ") unless all.empty?
         end
       end
 
       METHODS = %w[GET HEAD POST PUT PATCH DELETE OPTIONS TRACE CONNECT].freeze
       TOKEN = /[A-Za-z0-9!#$%&'*+\-.^_`|~]+/n
-      REQUEST = %r{\A(#{TOKEN}) ([!-~]+) (HTTP/\S*)\z}n
+      REQUEST = %r{\A(#{TOKEN}) ([!-~]+) (HTTP/[!-~]*)\z}n
       NAME = /\A#{TOKEN}\z/n
       CONTROL = /[\x00-\x08\x0A-\x1F\x7F]/n
       HOST = /\A[A-Za-z0-9\-._~%!$&'()*+,;=:\[\]]*\z/n
       ELSEWHERE = %r{\Ahttps?://[^/?#]*}n
-      # What may stand behind a size says nothing that anybody here would hear.
-      CHUNK = /\A(\h{1,8})\r\n/n
-      PART_OF_CHUNK = /\A(?:\h{1,8}\r?)?\z/n
+
+      # The chunks of a body that have come.
+      class Chunks
+        # What may stand behind a size says nothing that anybody here would hear.
+        SIZE = /\A(\h{1,8})\r\n/n
+        PART_OF_SIZE = /\A(?:\h{1,8}\r?)?\z/n
+
+        attr_reader :body
+
+        def initialize
+          @body = String.new(encoding: Encoding::BINARY)
+          # So many bytes of a chunk are still to come, and then the end of its line; nil before a size.
+          @left = nil
+          @is_last = false
+        end
+
+        # Takes what `bytes` begin with, and says whether the last chunk is over.
+        def take(bytes)
+          loop do
+            if @left
+              return false unless ended?(bytes)
+              return true if @is_last
+            end
+            size = bytes[SIZE, 1]&.to_i(16)
+            return false if size.nil? && bytes.byteslice(0, 10).match?(PART_OF_SIZE)
+            raise Bad, 400 if size.nil?
+            raise Bad, 413 if size > MOST_BODY - @body.bytesize
+
+            drop(bytes, bytes.byteindex("\n") + 1)
+            @left = size
+            @is_last = size.zero?
+          end
+        end
+
+        private
+
+        # Whether the chunk is there with the end of its line. One that goes on where it should end is none.
+        def ended?(bytes)
+          some = bytes.byteslice(0, @left)
+          @body << some
+          @left -= some.bytesize
+          drop(bytes, some.bytesize)
+          return false if @left.positive? || bytes.empty? || bytes == "\r"
+          raise Bad, 400 unless bytes.start_with?("\r\n")
+
+          drop(bytes, 2)
+          @left = nil
+          true
+        end
+
+        def drop(bytes, count) = bytes.replace(bytes.byteslice(count..))
+      end
 
       REASONS = {
         200 => "OK", 204 => "No Content", 400 => "Bad Request", 401 => "Unauthorized", 402 => "Payment Required",
@@ -126,26 +175,6 @@ module Libs
       end
       private_class_method :request_line, :header, :told, :length
 
-      # Moves the whole chunks that `bytes` begin with to `body`; whether the last one is among them.
-      def self.chunks(bytes, body)
-        loop do
-          size = bytes[CHUNK, 1]&.to_i(16)
-          return false if size.nil? && bytes.byteslice(0, 10).match?(PART_OF_CHUNK)
-          raise Bad, 400 if size.nil?
-          raise Bad, 413 if size > MOST_BODY - body.bytesize
-
-          from = bytes.byteindex("\n") + 1
-          behind = bytes.byteslice(from + size, 2)
-          # A chunk that goes on where it should end is known before the rest comes.
-          raise Bad, 400 unless behind.nil? || "\r\n".start_with?(behind)
-          return false if behind != "\r\n"
-
-          body << bytes.byteslice(from, size)
-          bytes.replace(bytes.byteslice(from + size + 2..))
-          return true if size.zero?
-        end
-      end
-
       def initialize(socket)
         @socket = socket
         @socket.setsockopt(Socket::IPPROTO_TCP, Socket::TCP_NODELAY, 1)
@@ -168,12 +197,19 @@ module Libs
         write("HTTP/1.1 100 Continue\r\n\r\n") if @read.empty? && head["expect"]&.casecmp?("100-continue")
         return chunked(until_) if head.length == :chunked
 
-        more(until_) while @read.bytesize < head.length
-        body = @read.byteslice(0, head.length)
-        @read = @read.byteslice(head.length..)
-        body
+        # It is held until its call is made, with those of everybody else: so it has the room that it needs, and once.
+        body = String.new(capacity: head.length, encoding: Encoding::BINARY)
+        loop do
+          left = head.length - body.bytesize
+          body << @read.byteslice(0, left)
+          @read = @read.byteslice(left..) || "".b
+          return body if body.bytesize == head.length
+
+          more(until_)
+        end
       end
 
+      # Whoever takes nothing for so long is gone; a slow one is not.
       def write(bytes)
         ends = Wire.now + PATIENCE
         until bytes.empty?
@@ -183,6 +219,7 @@ module Libs
             raise Gone unless left.positive? && @socket.wait_writable(left)
           else
             bytes = bytes.byteslice(sent..)
+            ends = Wire.now + PATIENCE
           end
         end
       rescue SystemCallError, IOError
@@ -220,9 +257,13 @@ module Libs
       private
 
       def chunked(until_)
-        body = String.new(encoding: Encoding::BINARY)
-        more(until_) until Wire.chunks(@read, body)
-        body
+        chunks = Chunks.new
+        until chunks.take(@read)
+          more(until_)
+          # Whoever asks says how many there are, and others have their turn between.
+          Thread.pass
+        end
+        chunks.body
       end
 
       # Reads what there is, at the latest when the time is up.

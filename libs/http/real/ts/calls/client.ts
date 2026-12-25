@@ -51,6 +51,8 @@ const WHOLE_MS = 60_000;
 const MOST_HEAD = 16 * 1024;
 /** The size of a chunk, eight digits, and the end of its line. */
 const MOST_SIZE = 10;
+/** So many are read before others have their turn: a stranger says how many there are. */
+const CHUNKS_AT_ONCE = 1_000;
 const MOST_HEADERS = 100;
 const MOST_BODY = 1024 * 1024;
 
@@ -217,9 +219,10 @@ class Wire {
     let all = 0;
     // What stands behind a size and behind the last chunk is told to nobody, and has as much room as a head, all together.
     let left = MOST_HEAD;
-    for (;;) {
+    for (let number = 1; ; number++) {
+      if (number % CHUNKS_AT_ONCE === 0) await this.pause();
       const line = await this.line(left + MOST_SIZE);
-      const [, digits] = /^([0-9A-Fa-f]{1,8})(?:[ \t]*;.*)?$/.exec(line) ?? [];
+      const [, digits] = /^([0-9A-Fa-f]{1,8})(?:[ \t]*;[^\0\r\n]*)?$/.exec(line) ?? [];
       if (digits === undefined) throw new Lost("broken");
       left -= line.length - digits.length;
       const size = Number.parseInt(digits, 16);
@@ -238,6 +241,17 @@ class Wire {
     }
     for (let line = "-"; line !== ""; left -= line.length + 2) line = await this.line(left);
     return body.subarray(0, all);
+  }
+
+  /**
+   * Others have their turn, and take what they like of the time. Nothing more comes meanwhile, or a reply without an end
+   * would come faster than it is read.
+   */
+  private async pause(): Promise<void> {
+    this.socket.pause();
+    await Bun.sleep(0);
+    if (performance.now() >= this.until) throw new Lost("time");
+    this.socket.resume();
   }
 
   private async line(most: number): Promise<string> {

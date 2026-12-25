@@ -178,17 +178,17 @@ pub fn secret_holds(self_: &str) -> R<bool> {
 
 /// Constant `http.SECRET`, `http/contract.slg:9`.
 pub fn secret_2() -> R<Regex> {
-    Ok(&crate::patterns::P6)
+    Ok(&crate::patterns::P7)
 }
 
 /// Constant `http.HEADER`, `http/contract.slg:95`.
 pub fn header() -> R<Regex> {
-    Ok(&crate::patterns::P4)
+    Ok(&crate::patterns::P5)
 }
 
 /// Constant `http.VALUE`, `http/contract.slg:97`.
 pub fn value() -> R<Regex> {
-    Ok(&crate::patterns::P1)
+    Ok(&crate::patterns::P2)
 }
 
 /// Constant `http.OWN`, `http/contract.slg:100`.
@@ -220,7 +220,7 @@ pub fn own() -> R<&'static Vec<String>> {
 
 /// Constant `http.NAME`, `http/contract.slg:131`.
 pub fn name() -> R<Regex> {
-    Ok(&crate::patterns::P2)
+    Ok(&crate::patterns::P3)
 }
 
 /// Constant `http.ADDRESS_4`, `http/contract.slg:135`.
@@ -230,12 +230,12 @@ pub fn address_4() -> R<Regex> {
 
 /// Constant `http.ADDRESS_6`, `http/contract.slg:138`.
 pub fn address_6() -> R<Regex> {
-    Ok(&crate::patterns::P5)
+    Ok(&crate::patterns::P6)
 }
 
 /// Constant `http.GROUP`, `http/contract.slg:139`.
 pub fn group() -> R<Regex> {
-    Ok(&crate::patterns::P3)
+    Ok(&crate::patterns::P4)
 }
 
 /// Constant `http.KEPT_NAMES`, `http/contract.slg:144`.

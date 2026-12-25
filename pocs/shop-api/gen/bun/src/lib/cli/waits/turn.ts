@@ -5,7 +5,7 @@
 import { statSync } from "node:fs";
 import * as rt from "../../../runtime/index.ts";
 import { Out } from "../out.ts";
-import { bugOf, writeAll } from "../shell.ts";
+import { bugOf, toLog } from "../shell.ts";
 import { LOCK_WAIT_MS, type LockMode, lock } from "../store/lock.ts";
 import { load, type Session, save } from "../store/session.ts";
 import type { StoreError } from "../store/store-error.ts";
@@ -139,39 +139,56 @@ export class Turns<W extends rt.Machine, V> {
   constructor(
     private readonly app: App<W, V>,
     wake: () => void,
-    private readonly patience: number = LOCK_WAIT_MS,
+    private patience: number = LOCK_WAIT_MS,
   ) {
     this.calls = new Calls(app.path, app.waits.asks, app.libraries, wake);
   }
 
   /**
-   * Does what is due, then what the replies make ready, then each of `calls` with what that makes ready. With `sent`,
-   * takes out so many lines first, and does nothing else. `last` runs before the lock is let go, and is told what is
-   * left. What it takes of the calls to the outside is made by `calls.goOut()`.
+   * Takes out so many lines that were said, then does what is due, then what the replies make ready, then each of `calls`
+   * with what that makes ready. `last` runs before the lock is let go, and is told what is left. What it takes of the calls
+   * to the outside is made by `calls.goOut()`.
    */
-  take(calls: readonly Call<W>[], sent: number, last: (left: Left) => void): Session<Left> {
+  take(calls: readonly Call<W>[], said: number, last: (left: Left) => void): Session<Left> {
     return this.hold("exclusive", (held) => {
       const now = this.now(held);
-      held.lines = held.lines.slice(sent);
-      const left = sent > 0 ? this.left(held, now, 0, undefined) : this.perform(held, now, calls);
+      held.lines = held.lines.slice(said);
+      const left = this.perform(held, now, calls);
+      return { write: true, value: left, last: () => last(left) };
+    });
+  }
+
+  /** From here on a turn waits so many milliseconds for others that use the store. */
+  waitFor(ms: number): void {
+    this.patience = ms;
+  }
+
+  /** Takes out so many lines, for they were said, and does nothing else. */
+  sent(said: number, last: (left: Left) => void): Session<Left> {
+    return this.hold("exclusive", (held) => {
+      const now = this.now(held);
+      held.lines = held.lines.slice(said);
+      const left = this.left(held, now, 0, undefined);
       return { write: true, value: left, last: () => last(left) };
     });
   }
 
   /**
    * A call that only reads: undefined when something is due, ready or not sent, which goes first; or when it has said a
-   * line that is not its answer, for that is kept by the write of a turn.
+   * line that is not its answer, for that is kept by the write of a turn. Whoever `stays` sends in its own time what is not
+   * sent, and answers meanwhile.
    */
-  look(call: Call<W>): Session<Left | undefined> {
+  look(call: Call<W>, stays = false): Session<Left | undefined> {
     return this.hold("shared", (held) => {
       const now = this.now(held);
       const nothing = { write: false, value: undefined };
-      if (held.live?.busy(now) || held.lines.length > 0) return nothing;
+      const { lines } = held;
+      if (held.live?.busy(now) || (lines.length > 0 && !stays)) return nothing;
       if (held.live !== undefined && this.calls.isIdle(held.live.calls)) return nothing;
       held.live?.reach(now);
       attempt(held, call, () => {});
-      if (held.lines.length > 0) {
-        held.lines = [];
+      if (held.lines.length > lines.length) {
+        held.lines = lines;
         return nothing;
       }
       return { write: false, value: this.left(held, now, 0, undefined) };
@@ -351,7 +368,7 @@ function attempt<W extends rt.Machine, V>(held: Held<W, V>, call: Call<W>, goOn:
 export function stopOf(e: unknown): string {
   if (e instanceof rt.Stop || e instanceof rt.Blocked) return e.code;
   // A `RangeError` is JavaScript's own stack: a recursion that does not end.
-  if (!(e instanceof RangeError)) writeAll(2, `error: ${bugOf(e)}\n`);
+  if (!(e instanceof RangeError)) toLog(`error: ${bugOf(e)}\n`);
   return "E-RUNTIME";
 }
 

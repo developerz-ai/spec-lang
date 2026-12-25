@@ -28,8 +28,18 @@ module Libs
       def self.stop_of(error)
         return error.code if error.is_a?(Spec::Stop) || error.is_a?(Spec::Blocked)
 
-        warn("error: #{bug_of(error)}") unless error.is_a?(SystemStackError)
+        log("error: #{bug_of(error)}") unless error.is_a?(SystemStackError)
         "E-RUNTIME"
+      end
+
+      # For whoever runs an app that stays, on standard error, in one write, so that no line stands in another. What nobody
+      # takes is dropped: what was done is done.
+      def self.log(text, err = $stderr)
+        err.write("#{text}\n")
+        err.flush
+        nil
+      rescue SystemCallError, IOError
+        nil
       end
 
       # By its class and its place, for a message can have a value in it: an address, a header, a body.
@@ -110,6 +120,7 @@ module Libs
 
               rest(left.next, signals) { over?(signals) || @turns.changed? || (signals.came? && !@turns.calls.closed?) }
             end
+            @sender.finish
             OK
           end
         end
@@ -218,20 +229,13 @@ module Libs
           @fell += left.fell
           if left.more && !@is_behind && left.since && left.fell.positive?
             @is_behind = true
-            tell("catching up: due since #{Clock.moment(left.since)}")
+            Waits.log("catching up: due since #{Clock.moment(left.since)}", @err)
           end
           return if left.more
 
-          tell("caught up: #{@fell} done") if @is_behind
+          Waits.log("caught up: #{@fell} done", @err) if @is_behind
           @fell = 0
           @is_behind = false
-        end
-
-        private
-
-        def tell(line)
-          @err.write("#{line}\n")
-          @err.flush
         end
       end
     end

@@ -3,7 +3,7 @@
 
 import { createHash, createHmac } from "node:crypto";
 import type * as rt from "../../../runtime/index.ts";
-import { writeAll } from "../../cli/shell.ts";
+import { toLog } from "../../cli/shell.ts";
 import { quote } from "../../cli/store/codec.ts";
 import { exchange, Lost, type Request } from "./client.ts";
 
@@ -124,5 +124,5 @@ function tell({ url }: Call, key: rt.Key, why: string, ms: number): void {
     ["key", idOf(key)],
     ["why", why],
   ].map(([name = "", value = ""]) => `${quote(name)}:${quote(value)}`);
-  writeAll(2, `{${members.join(",")},"ms":${ms.toFixed(1)}}\n`);
+  toLog(`{${members.join(",")},"ms":${ms.toFixed(1)}}\n`);
 }

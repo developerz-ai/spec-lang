@@ -49,6 +49,9 @@ function marksIn(text: string, may: readonly Place[] = []): string[] {
 /** What a process wrote on one of its streams, and what it was doing. */
 export type Wrote = { readonly doing: string; readonly on: "stdout" | "stderr"; readonly text: string };
 
+/** Begins an app as somebody who has no umask, which would hide that it makes a file for everybody. Its number is the shell's. */
+export const UNMASKED = ["sh", "-c", 'umask 000; exec "$0" "$@"'];
+
 /** Every place where one is written down that may not be: `the path, on stderr of get http://..`. */
 export function leaks(dir: string, wrote: readonly Wrote[], kept: readonly Kept[]): string[] {
   const said = wrote.flatMap(({ doing, on, text }) => marksIn(text).map((place) => `the ${place}, on ${on} of ${doing}`));

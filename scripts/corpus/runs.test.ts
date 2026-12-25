@@ -53,7 +53,7 @@ describe("runs.txt", () => {
 describe("a case", () => {
   /** An app that keeps its last arguments. */
   const keeps = async (args: string[], cwd: string, env: Record<string, string>) => {
-    writeFileSync(join(cwd, ".shop.json"), `${[...args, ...Object.values(env)].join(" ")}\n`);
+    writeFileSync(join(cwd, ".shop.json"), `${[...args, ...Object.values(env)].join(" ")}\n`, { mode: 0o600 });
     return { code: args.length, out: `${args.length}\n`, err: "", cost: { wall: 0, cpu: 0 } };
   };
 
@@ -70,13 +70,16 @@ describe("a case", () => {
   });
 
   it("is right about the log when each call adds its lines", async () => {
-    const logs = async (args: string[], cwd: string, env: Record<string, string>) => {
-      if (env.SHOP_LOG !== undefined) appendFileSync(join(cwd, env.SHOP_LOG), `{"rule":"${args[0]}"}\n`);
+    const logs = (mode: number) => async (args: string[], cwd: string, env: Record<string, string>) => {
+      if (env.SHOP_LOG !== undefined) appendFileSync(join(cwd, env.SHOP_LOG), `{"rule":"${args[0]}"}\n`, { mode });
       return { code: 0, out: "", err: "", cost: { wall: 0, cpu: 0 } };
     };
     const calls = '$ ["a"]\n& SHOP_LOG=calls\n$ ["b"]\n+ {"rule":"b"}\n$ ["c"]\n';
-    expect(await playAll(parse(`# case: log\n${calls}+ {"rule":"c"}\n`), logs)).toEqual([]);
-    expect(await playAll(parse(`# case: log\n${calls}`), logs)).toHaveLength(1);
+    expect(await playAll(parse(`# case: log\n${calls}+ {"rule":"c"}\n`), logs(0o600))).toEqual([]);
+    expect(await playAll(parse(`# case: log\n${calls}`), logs(0o600))).toHaveLength(1);
+    // It has what the store has.
+    const [open] = await playAll(parse(`# case: log\n${calls}+ {"rule":"c"}\n`), logs(0o644));
+    expect(open).toContain("others than its owner may open a file: calls has the mode 644");
   });
 
   it("has the time in a file that a variable names", async () => {

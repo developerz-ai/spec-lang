@@ -32,6 +32,10 @@ namespace {
 constexpr std::chrono::seconds kConnect{10};
 constexpr std::chrono::seconds kWhole{60};
 
+// libcurl would write the keys of each connection where this variable says. It is gone before there is a second thread that
+// reads the environment.
+[[maybe_unused]] const int kNoKeys = ::unsetenv("SSLKEYLOGFILE");
+
 std::string env(const char* name) {
   const char* value = std::getenv(name);
   return value == nullptr ? "" : value;

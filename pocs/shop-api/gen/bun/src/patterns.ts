@@ -46,6 +46,31 @@ export const re0 = new rt.Pattern(
 
 export const re1 = new rt.Pattern(
   1,
+  "(/([A-Za-z0-9._~-]+|\\{[a-z][A-Za-z0-9_]*\\}))*/?",
+  [
+    [45, 46, 0],
+    [47, 47, 1],
+    [48, 57, 2],
+    [65, 90, 2],
+    [95, 95, 2],
+    [97, 122, 3],
+    [123, 123, 4],
+    [125, 125, 5],
+    [126, 126, 0],
+  ],
+  [
+    [1, 2, 1, 1, 1, 1],
+    [1, 1, 1, 1, 1, 1],
+    [3, 1, 3, 3, 4, 1],
+    [3, 2, 3, 3, 1, 1],
+    [1, 1, 1, 5, 1, 1],
+    [1, 1, 5, 5, 1, 0],
+  ],
+  [0, 2, 3],
+);
+
+export const re2 = new rt.Pattern(
+  2,
   "([!-~]([\\t -~]*[!-~])?)?",
   [
     [9, 9, 0],
@@ -61,8 +86,8 @@ export const re1 = new rt.Pattern(
   [0, 2],
 );
 
-export const re2 = new rt.Pattern(
-  2,
+export const re3 = new rt.Pattern(
+  3,
   "([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\\.)+([A-Za-z]{2,}|[Xx][Nn]--[A-Za-z0-9-]*[A-Za-z0-9])",
   [
     [45, 45, 0],
@@ -96,8 +121,8 @@ export const re2 = new rt.Pattern(
   [7, 8, 11],
 );
 
-export const re3 = new rt.Pattern(
-  3,
+export const re4 = new rt.Pattern(
+  4,
   "[0-9a-f]{1,4}",
   [
     [48, 57, 0],
@@ -107,8 +132,8 @@ export const re3 = new rt.Pattern(
   [1, 2, 3, 4],
 );
 
-export const re4 = new rt.Pattern(
-  4,
+export const re5 = new rt.Pattern(
+  5,
   "[A-Za-z0-9!#$%&'*+.^_`|~-]+",
   [
     [33, 33, 0],
@@ -125,8 +150,8 @@ export const re4 = new rt.Pattern(
   [1],
 );
 
-export const re5 = new rt.Pattern(
-  5,
+export const re6 = new rt.Pattern(
+  6,
   "\\[[0-9A-Fa-f:]+\\]",
   [
     [48, 58, 0],
@@ -145,8 +170,8 @@ export const re5 = new rt.Pattern(
   [4],
 );
 
-export const re6 = new rt.Pattern(
-  6,
+export const re7 = new rt.Pattern(
+  7,
   "whsec_(([A-Za-z0-9+/]{4}){8,21}([A-Za-z0-9+/]{2}==)?|([A-Za-z0-9+/]{4}){8,20}[A-Za-z0-9+/]{3}=)",
   [
     [43, 43, 0],

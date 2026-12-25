@@ -168,7 +168,7 @@ fn worded(g: &Gen<'_>, d: &DTy) -> Option<Worded> {
         DTy::Url => (&["url"], "value.text".into(), "value = Url{data.text()};".into(), Some("read_url(text)".into())),
         DTy::Id(_) => (&["id"], "value.n".into(), "value = Id{data.integer()};".into(), None),
         DTy::Token => (&["token"], "value.text".into(), "value = Token{data.text()};".into(), None),
-        DTy::Word(_) => (&["word"], "Int{value}".into(), format!("value = to_word<{ty}>(data.integer());"), None),
+        DTy::Word(_) => (&["word"], "Int{value}".into(), "value = to_word<W>(data.integer());".into(), None),
         DTy::Decimal { scale } => {
             let read = |text: &str| format!("read_decimal<{scale}>({text})");
             let back = read_or(&read("data.text()"), "*read", "a Decimal");
@@ -189,10 +189,15 @@ fn worded(g: &Gen<'_>, d: &DTy) -> Option<Worded> {
 
 fn of_runtime(g: &Gen<'_>, model: &AppModel) -> String {
     let (mut included, mut bodies) = (BTreeSet::new(), BTreeSet::new());
-    for Worded { ty, headers, data, back, .. } in model.types.iter().filter_map(|t| worded(g, &t.declared)) {
+    for t in &model.types {
+        let Some(Worded { ty, headers, data, back, .. }) = worded(g, &t.declared) else { continue };
         included.extend(headers.iter().map(|header| format!("#include \"rt/{header}.hpp\"\n")));
+        // rt/data.hpp has declared the two for every word.
+        let is_word = matches!(base(g.lir, &t.declared), DTy::Word(_));
+        let (head, by, ty) =
+            if is_word { ("template <Word W>", "W", "W") } else { ("inline", &*format!("const {ty}&"), &*ty) };
         bodies.insert(format!(
-            "inline Data to_data(const {ty}& value) {{\nreturn Data{{{data}}};\n}}\ninline void from_data(const Data& data, {ty}& value) {{\n{back}\n}}\n"
+            "{head} Data to_data({by} value) {{\nreturn Data{{{data}}};\n}}\n{head} void from_data(const Data& data, {ty}& value) {{\n{back}\n}}\n"
         ));
     }
     let (headers, bodies): (String, String) = (included.into_iter().collect(), bodies.into_iter().collect());

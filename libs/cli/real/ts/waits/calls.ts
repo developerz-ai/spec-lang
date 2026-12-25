@@ -3,7 +3,7 @@
 // says it for every language.
 
 import * as rt from "../../../runtime/index.ts";
-import { bugOf, writeAll } from "../shell.ts";
+import { bugOf, toLog } from "../shell.ts";
 import { makerLock } from "../store/lock.ts";
 import type { StoreError } from "../store/store-error.ts";
 
@@ -138,7 +138,7 @@ export class Calls {
     const make = this.libraries.find((l) => l.calls?.[name] !== undefined)?.calls?.[name];
     if (make === undefined) throw new Error(`no library here makes the call ${name}`);
     const lost = (e: unknown): undefined => {
-      writeAll(2, `error: ${name}: ${bugOf(e)}\n`);
+      toLog(`error: ${name}: ${bugOf(e)}\n`);
     };
     void make(key, args)
       .catch(lost)

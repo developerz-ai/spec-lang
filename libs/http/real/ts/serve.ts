@@ -2,7 +2,7 @@
 // what its answer is, libs/http/README.md says for every language.
 
 import * as rt from "../../runtime/index.ts";
-import { DONE, EXIT, failure, type Output, storeFailure, writeAll } from "../cli/shell.ts";
+import { DONE, EXIT, failure, type Output, storeFailure, toLog } from "../cli/shell.ts";
 import { encode, quote } from "../cli/store/codec.ts";
 import { isSystemError } from "../cli/store/system-error.ts";
 import { LAST_MS, Late, waitOf } from "../cli/waits/main.ts";
@@ -33,6 +33,19 @@ const PORT = 8080;
 const MOST_BODY = 1024 * 1024;
 const MOST_HEADERS = 100;
 const PATIENCE_S = 10;
+/** What Bun hands on and is no request: another method, and a `Host` that is none. */
+const METHODS: ReadonlySet<string> = new Set([
+  "GET",
+  "HEAD",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+  "OPTIONS",
+  "TRACE",
+  "CONNECT",
+]);
+const HOSTS = /^[A-Za-z0-9\-._~%!$&'()*+,;=:[\]]*$/;
 const MOST_AT_ONCE = 1024;
 /** While the last answers go out it looks so often whether they have. */
 const CLOSING_MS = 10;
@@ -71,7 +84,7 @@ export async function serve<W extends rt.Machine, V>(app: App<W, V>, args: reado
     if (isSystemError(e)) return failure(`cannot listen on ${at.host}:${at.port}: ${e.code}`, EXIT.refused);
     throw e;
   }
-  writeAll(2, `listening on ${server.url.origin}\n`);
+  toLog(`listening on ${server.url.origin}\n`);
 
   const late = new Late();
   let left = first.left;
@@ -94,6 +107,7 @@ export async function serve<W extends rt.Machine, V>(app: App<W, V>, args: reado
     if (!turn.ok) return storeFailure(turn.error, app.path ?? "");
     left = turn.left;
   }
+  sender.finish();
   await server.stop(false);
   return DONE;
 }
@@ -138,6 +152,9 @@ function listen<W extends rt.Machine, V>(door: Door<W, V>, { host, port }: Where
 /** What Bun takes for a request and nobody else would: a status and no more, and what comes behind it is not read. */
 const noRequest = (status: number): Answer => ({ status, headers: { Connection: "close" } });
 
+/** Whoever asked has left, or took too long, before all of the request was there. */
+class Gone extends Error {}
+
 /** `isLast`: the connection ends with it. */
 function responseOf({ status, body, headers = {} }: Answer, isLast: boolean): Response {
   const always = {
@@ -150,7 +167,7 @@ function responseOf({ status, body, headers = {} }: Answer, isLast: boolean): Re
 }
 
 /** Turns each request into a call, and what the call came to into an answer. */
-class Door<W extends rt.Machine, V> {
+export class Door<W extends rt.Machine, V> {
   /** The server ends when all that was asked is answered. */
   isClosing = false;
   private open = 0;
@@ -178,6 +195,8 @@ class Door<W extends rt.Machine, V> {
           ? wrong(503, "Busy", {}, { "Retry-After": "1" })
           : await this.answered(request, asked, read);
     } catch (e) {
+      // Nobody hears an answer, and what was not asked is no line of the log.
+      if (e instanceof Gone) return noRequest(400);
       if (e instanceof Refused) answer = e.answer;
       else {
         asked.stop = stopOf(e);
@@ -195,6 +214,9 @@ class Door<W extends rt.Machine, V> {
     // Bun takes a length that is given twice, when both say the same.
     if (/,/.test(headers.get("content-length") ?? "")) return noRequest(400);
     if ([...headers].length > MOST_HEADERS) return noRequest(431);
+    if (!METHODS.has(request.method)) return noRequest(501);
+    if (!HOSTS.test(headers.get("host") ?? "") || [...headers.values()].some((v) => v.includes("\x7f")))
+      return noRequest(400);
     const { path, query } = targetOf(request.url);
     const found = find(this.routes, path);
     if (found === undefined) return wrong(400, "BadRequest", { why: quote("the path is not UTF-8, percent-encoded") });
@@ -206,7 +228,15 @@ class Door<W extends rt.Machine, V> {
     if (one === undefined) return wrong(405, "MethodNotAllowed", {}, allowed);
     asked.route = one.route;
     if (method !== "GET" && isOfAnotherSite(headers)) return wrong(403, "CrossSite");
-    const bytes = new Uint8Array(await request.arrayBuffer());
+    // Bun gives none of it.
+    if (method === "GET" && (Number(headers.get("content-length") ?? 0) > 0 || headers.has("transfer-encoding")))
+      return wrong(400, "BadRequest", { why: quote("a GET has no body") });
+    const bytes = await request.arrayBuffer().then(
+      (body) => new Uint8Array(body),
+      () => {
+        throw new Gone();
+      },
+    );
     read();
     if (bytes.length > 0 && !isJson(headers.get("content-type")))
       return wrong(415, "UnsupportedMediaType", { why: quote("a body is Content-Type: application/json") });

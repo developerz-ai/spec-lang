@@ -43,6 +43,66 @@ module Libs
       ensure
         here&.close
       end
+
+      def test_a_reply_in_chunks_of_one_byte_leaves_others_their_turn
+        most = Reply::MOST_BODY
+        here = TCPServer.new("127.0.0.1", 0)
+        port = here.addr[1]
+        says = Thread.new do
+          socket = here.accept
+          # One that ends with something unread takes back what it said.
+          socket.readpartial(1000)
+          socket.write("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n", "1\r\na\r\n" * most, "0\r\n\r\n")
+          socket.close
+        end
+        # Seconds of a processor between two turns of somebody else, for the time of a clock is also that of other programs.
+        longest = 0
+        others = Thread.new do
+          loop do
+            before = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
+            Thread.pass
+            longest = [longest, Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - before].max
+          end
+        end
+        request = Client::Request.new(verb: "GET", is_secure: false, host: "127.0.0.1", port:, target: "/", headers: [],
+                                      body: "", is_inside: true)
+        assert_equal most, Client.exchange(request, env: {}).last.bytesize
+        # A thread that nobody asks has the processor for a tenth of a second.
+        assert_operator longest, :<, 0.05
+      ensure
+        [says, others].compact.each(&:kill)
+        here&.close
+      end
+
+      # A certificate for these names, which nobody has signed.
+      def certificate(names)
+        made = OpenSSL::X509::Certificate.new
+        made.subject = OpenSSL::X509::Name.new([%w[CN a.example]])
+        made.extensions = [OpenSSL::X509::ExtensionFactory.new.create_extension("subjectAltName", names)] if names
+        made
+      end
+
+      def test_the_time_is_over_also_where_every_byte_is_there
+        mine, other = UNIXSocket.pair
+        chunks = "1\r\na\r\n" * (2 * Reply::CHUNKS_AT_ONCE)
+        other.write("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n#{chunks}0\r\n\r\n")
+        lost = assert_raises(Lost) { Reply.new(mine, Client.now, is_secure: false).reply }
+        assert_equal "time", lost.message
+      ensure
+        [mine, other].each { |socket| socket&.close }
+      end
+
+      def test_a_certificate_is_of_the_names_in_it_and_of_no_other
+        {
+          "DNS:a.example" => %w[a.example A.Example], "DNS:*.b.example" => %w[a.b.example], "IP:127.0.0.1" => %w[127.0.0.1],
+          "IP:::1" => %w[::1], "DNS:x.example,DNS:a.example" => %w[a.example]
+        }.each { |names, hosts| hosts.each { |host| assert Client.send(:of?, certificate(names), host), "#{names} #{host}" } }
+        {
+          nil => %w[a.example 127.0.0.1], "DNS:127.0.0.1" => %w[127.0.0.1], "DNS:*.example" => %w[a.example b.a.example],
+          "DNS:a*.b.example" => %w[ab.b.example], "DNS:*.b.example" => %w[b.example a.a.b.example .b.example],
+          "IP:127.0.0.1" => %w[127.0.0.2 a.example], "DNS:*" => %w[localhost], "DNS:*.localhost" => %w[a.localhost]
+        }.each { |names, hosts| hosts.each { |host| refute Client.send(:of?, certificate(names), host), "#{names} #{host}" } }
+      end
     end
   end
 end

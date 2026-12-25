@@ -13,7 +13,7 @@ module App
   LIBRARIES = [Libs::Http, Libs::Cli].freeze
   # Whether something in it waits, and can fall due; of each task the hash of its body, for a run ends on the one it
   # began with; and what the tasks ask of the outside, with what the journal of a run is read by.
-  WAITS = { waits: true, falls: true, tasks: { "http.call" => "664136cbf78ed368" }, asks: {}, sites: [], errors: {} }.freeze
+  WAITS = { waits: true, falls: true, tasks: { "http.call" => "f631c35e9359d17e" }, asks: {}, sites: [], errors: {} }.freeze
   # What whoever asks from outside is told: errors with their status and data, and schemas in JSON.
   ANSWERS = {
     errors: {
@@ -29,7 +29,7 @@ module App
     },
     calls: {
       "shop.invite" => {
-        fails: ["any failure"],
+        fails: [],
         params: [
           "{\"type\":\"string\",\"pattern\":\"^-?[0-9]+\\\\.[0-9]{2}EUR$\",\"description\":\"self >= 0EUR\"}"
         ],
@@ -48,7 +48,7 @@ module App
         result: "{\"type\":\"null\"}"
       },
       "shop.place" => {
-        fails: ["IllegalMove", "Missing", "NoSuchGood", "Short", "Twice", "any failure"],
+        fails: %w[IllegalMove Missing NoSuchGood Short Twice],
         params: [
           "{\"type\":\"integer\"}",
           "{\"type\":\"array\",\"items\":{\"$ref\":\"#/components/schemas/Line\"},\"description\":\"1 <= self.size <= 10\"}",

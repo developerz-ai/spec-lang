@@ -119,7 +119,10 @@ Output serve(const App& app, const std::vector<std::string_view>& args) {
       turns.calls().close();
       end = steady_clock::now() + kLast;
     }
-    if (is_over()) return {};
+    if (is_over()) {
+      sender.finish();
+      return {};
+    }
     Left left;
     try {
       left = sender.turn({});

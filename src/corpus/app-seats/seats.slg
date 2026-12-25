@@ -18,6 +18,8 @@ type Echo(
   kind: Option[Kind],
   at: Option[Time],
   small: Option[1..=99],
+  byte: Option[u8],
+  bytes: Option[Set[u8]],
 );
 
 state seats: Map[Seat, Id[User]];
@@ -59,8 +61,22 @@ pub rule echo(
   kind: Option[Kind] = none,
   at: Option[Time] = none,
   small: Option[1..=99] = none,
-) -> Echo =
-  Echo(n, t: t, b: b, xs: xs, set: set, map: map, row: row, kind: kind, at: at, small: small);
+  byte: Option[u8] = none,
+  bytes: Option[Set[u8]] = none,
+) -> Echo = Echo(
+  n,
+  t: t,
+  b: b,
+  xs: xs,
+  set: set,
+  map: map,
+  row: row,
+  kind: kind,
+  at: at,
+  small: small,
+  byte: byte,
+  bytes: bytes,
+);
 
 @why("the same words back")
 @on(http.get("/say/{t}"))
@@ -73,6 +89,16 @@ pub fn say(t: Text, n: Option[Int] = none, tags: List[Text] = []) -> List[Text] 
 pub rule keep(t: Text) -> Int = {
   texts.push(t);
   out.line("{texts.size}: {t}");
+  return texts.size;
+}
+
+@why("keeps a text and says it, and promises how many there are at most: a promise that it breaks stops it")
+@on(http.post("/promise"))
+@post(result <= most)
+@uses(texts.write, out.write)
+pub rule promise(t: Text, most: Int) -> Int = {
+  texts.push(t);
+  out.line("promised {t}");
   return texts.size;
 }
 

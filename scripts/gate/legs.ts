@@ -664,6 +664,7 @@ export const LEGS: Leg[] = [
       ...compilerWithout(SERVERS),
       "src/bin/strangers",
       "scripts/{strangers,corpus}/**",
+      "scripts/hunt/rng.ts",
       "src/corpus/app-{hooks,seats}/**",
       "scripts/lib/{asked,lock,flock}.ts",
     ],

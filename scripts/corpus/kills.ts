@@ -1,6 +1,18 @@
 // `kills.txt`: an app that is killed at drawn moments, and that the engine calls the same all the same (README.md: an
 // app that is killed). The app is asked from outside only, so any target's can be, and one can go on where another was.
-import { appendFileSync, closeSync, existsSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  closeSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { takeFile } from "../lib/flock.ts";
@@ -163,6 +175,12 @@ export class Shell {
     return existsSync(this.store) ? readFileSync(this.store, "utf8") : "";
   }
 
+  /** The lines that the store keeps until somebody has sent them. */
+  kept(): string[] {
+    const text = this.file();
+    return text === "" ? [] : ((JSON.parse(text) as { kernel?: { lines?: string[] } }).kernel?.lines ?? []);
+  }
+
   /**
    * The keys of the calls to the outside that are out in the store. Its tasks have no key of their own. None are in a store
    * that a kill left half written: what the app makes of that one is what it is judged by.
@@ -214,13 +232,13 @@ export class Shell {
     return () => clearInterval(look);
   }
 
-  private spawn(args: string[], under: string[] = []): ReturnType<typeof Bun.spawn> {
-    const fd = openSync(this.log, "a");
+  private spawn(args: string[], under: string[] = [], out?: number): ReturnType<typeof Bun.spawn> {
+    const fd = out ?? openSync(this.log, "a");
     const executable = this.executables[this.next() % this.executables.length] as string;
     try {
       return Bun.spawn([...under, executable, ...args], { cwd: this.dir, env: this.env, stdin: "ignore", stdout: fd, stderr: "pipe" });
     } finally {
-      closeSync(fd);
+      if (out === undefined) closeSync(fd);
     }
   }
 
@@ -244,10 +262,10 @@ export class Shell {
     return { code, said: this.lines().slice(before), err, ms: performance.now() - began };
   }
 
-  /** Begins a `serve` in place of the one there was. */
-  async serve(): Promise<void> {
+  /** Begins a `serve` in place of the one there was, whose lines go to the file of all, or there. */
+  async serve(out?: number): Promise<void> {
     await this.end("SIGKILL");
-    this.server = this.spawn(this.kills.serve);
+    this.server = this.spawn(this.kills.serve, [], out);
     this.address = addressIn(this.server.stderr as ReadableStream<Uint8Array>);
   }
 
@@ -300,6 +318,19 @@ export class Shell {
 
   isServed(): boolean {
     return this.server?.exitCode === null && this.server.signalCode === null;
+  }
+
+  /** Whether the next write of `serve` finds something in its way that it cannot take away: a folder by the name of its file. */
+  hinder(does: boolean): void {
+    const inTheWay = `${this.store}.${this.server?.pid}.tmp`;
+    if (!does) rmdirSync(inTheWay);
+    // It may be writing one just now.
+    else while (!made(inTheWay)) Bun.sleepSync(1);
+  }
+
+  /** The seconds of a processor that a `serve` took which has ended. */
+  took(): number {
+    return Number(this.server?.resourceUsage()?.cpuTime.total ?? 0) / 1e6;
   }
 
   /** Ends `serve`; its exit code, none after a kill. */
@@ -531,5 +562,16 @@ export async function playKills(
     return again === undefined ? [] : wrong(`the outside is ${again}`);
   } finally {
     await shell.close();
+  }
+}
+
+/** Makes a folder, unless something has its name. */
+function made(folder: string): boolean {
+  try {
+    mkdirSync(folder);
+    return true;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "EEXIST") return false;
+    throw e;
   }
 }

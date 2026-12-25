@@ -37,13 +37,18 @@ export class Sender<W extends rt.Machine, V> {
     return { ok: true, value: undefined };
   }
 
-  /** A turn of the app; it is the sender after it when there is something to send and nobody else is. */
+  /**
+   * A turn of the app, which takes out what was said and is there still; it is the sender after it when there is something
+   * to send and nobody else is.
+   */
   turn(calls: readonly Call<W>[]): Session<Left> {
-    return this.turns.take(calls, 0, ({ lines }) => {
+    const left = this.turns.take(calls, this.said, ({ lines }) => {
       if (this.path === undefined || this.release !== undefined || lines.length === 0) return;
       const held = lock(`${this.path}.out`, "exclusive", 0);
       if (held.ok) this.release = held.release;
     });
+    if (left.ok) this.said = 0;
+    return left;
   }
 
   /**
@@ -58,25 +63,38 @@ export class Sender<W extends rt.Machine, V> {
       writeAll(1, text.join(""));
       this.said = rest.length;
       const left = this.sent(rest.length);
-      if (!left.ok) return left.error === "unwritable" && this.stays ? { ok: true, value: rest } : left;
+      if (!left.ok) {
+        const isLater = left.error === "unwritable" || left.error === "contended";
+        return isLater && this.stays ? { ok: true, value: rest } : left;
+      }
       this.said = 0;
       rest = left.value;
     }
     return { ok: true, value: rest };
   }
 
+  /**
+   * Whoever stayed and was told to end takes out what was said and is there still. For that it waits as long as a command
+   * does; after it, or where the store takes no write, the next one says it again.
+   */
+  finish(): void {
+    if (this.said === 0) return;
+    this.turns.waitFor(LOCK_WAIT_MS);
+    if (this.turns.sent(this.said, () => {}).ok) this.said = 0;
+  }
+
   /** Takes the lines out that were sent; those that are left. */
   private sent(count: number): Session<readonly string[]> {
     while (true) {
-      const left = this.turns.take([], count, ({ lines }) => {
+      const left = this.turns.sent(count, ({ lines }) => {
         // Under the store's lock: whoever leaves a line after this finds the place free.
         if (lines.length > 0 || this.stays) return;
         this.release?.();
         this.release = undefined;
       });
       if (left.ok) return { ok: true, value: left.value.lines };
-      // They were sent, so they have to go, however long others are at the store.
-      if (left.error !== "contended") return left;
+      // They were sent, so they have to go, however long others are at the store. Whoever stays has more to do meanwhile.
+      if (left.error !== "contended" || this.stays) return left;
     }
   }
 }

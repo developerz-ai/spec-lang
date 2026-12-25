@@ -43,14 +43,26 @@ impl<'a, P: Program> Sender<'a, P> {
         Ok(())
     }
 
-    /// A turn of the app; it is the sender after it when there is something to send and nobody else is.
+    /// A turn of the app, which takes out what was said and is there still; it is the sender after it when there is
+    /// something to send and nobody else is.
     pub fn turn(&mut self, calls: &mut [&mut dyn Call<P>]) -> Result<Left, Failure> {
         let (store, place) = (self.store, &mut self.place);
-        self.turns.take(calls, |left| {
+        let left = self.turns.take(calls, self.said, |left| {
             if let Some(store) = store.filter(|_| place.is_none() && !left.lines.is_empty()) {
                 *place = store.sender(Duration::ZERO).ok();
             }
-        })
+        })?;
+        self.said = 0;
+        Ok(left)
+    }
+
+    /// Whoever stayed and was told to end takes out what was said and is there still. For that it waits as long as a command
+    /// does; after it, or where the store takes no write, the next one says it again.
+    pub fn finish(&mut self) {
+        self.turns.wait_for(PATIENCE);
+        if self.said > 0 && self.turns.sent(self.said, |_| ()).is_ok() {
+            self.said = 0;
+        }
     }
 
     /// Sends what the last turn left, and what others left meanwhile, unless another process does. Whoever stays is given
@@ -65,7 +77,7 @@ impl<'a, P: Program> Sender<'a, P> {
             }
             self.said = lines.len();
             match self.sent(lines.len()) {
-                Err(Failure::Store(StoreError::Unwritable)) if self.stays => return Ok(lines),
+                Err(Failure::Store(StoreError::Unwritable | StoreError::Contended)) if self.stays => return Ok(lines),
                 left => lines = left?,
             }
             self.said = 0;
@@ -85,8 +97,9 @@ impl<'a, P: Program> Sender<'a, P> {
             });
             match left {
                 Ok(left) => return Ok(left.lines),
-                // They were sent, so they have to go, however long others are at the store.
-                Err(Failure::Store(StoreError::Contended)) => {}
+                // They were sent, so they have to go, however long others are at the store. Whoever stays has more to do
+                // meanwhile.
+                Err(Failure::Store(StoreError::Contended)) if !self.stays => {}
                 Err(why) => return Err(why),
             }
         }

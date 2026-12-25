@@ -96,7 +96,7 @@ rt::Data Asking::caller(Held& held, const Type& type) {
 void Desk::ask(std::unique_ptr<Asking> asking) {
   if (asking->reads()) {
     try {
-      if (sender_.turns().look(*asking)) return asking->tell();
+      if (sender_.turns().look(*asking, true)) return asking->tell();
     } catch (const Unstored&) {
       // Another process has the store: then it waits like any other.
     }

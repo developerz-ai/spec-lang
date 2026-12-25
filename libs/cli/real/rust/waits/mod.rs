@@ -157,7 +157,7 @@ impl<'a, P: Program> Desk<'a, P> {
 fn call<P: Program>(app: &App<P>, mut call: Command<P>) -> Result<(), Failure> {
     let mut desk = Desk::of(app);
     if !call.rule.writes {
-        desk.sender.turns.look(&mut call)?;
+        desk.sender.turns.look(&mut call, false)?;
         if let Some(reply) = &call.reply {
             say(&reply.answer)?;
             return reply.refused.map_or(Ok(()), |name| Err(Failure::Refused(name)));
@@ -200,6 +200,7 @@ fn serve<P: Program>(app: &App<P>, arguments: &[String]) -> Result<ExitCode, Fai
             end = Some(Instant::now() + LAST);
         }
         if end.is_some_and(|end| !desk.sender.turns.calls.is_out() || Instant::now() >= end) {
+            desk.sender.finish();
             return Ok(ExitCode::SUCCESS);
         }
         let left = match desk.turn(&mut []) {
@@ -278,7 +279,8 @@ mod tests {
     fn a_panic_says_its_place_alone() {
         let name = module_path!().split_once("::").map_or("", |(_, inside)| inside);
         let mut again = Command::new(env::current_exe().expect("this test"));
-        let ran = again.args(["--ignored", "--exact", "--nocapture", &format!("{name}::panics")]).output().expect("ran");
+        let ran =
+            again.args(["--ignored", "--exact", "--nocapture", &format!("{name}::panics")]).output().expect("ran");
         let said = [ran.stdout, ran.stderr].concat();
         let said = String::from_utf8_lossy(&said);
         assert!(said.contains("error: E-RUNTIME: a panic at "), "{said}");

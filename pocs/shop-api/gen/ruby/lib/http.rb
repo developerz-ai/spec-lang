@@ -24,7 +24,7 @@ module Http
   end
 
   # const SECRET (http/contract.slg:9)
-  def self.sECRET_ = Spec::Patterns.at(6)
+  def self.sECRET_ = Spec::Patterns.at(7)
 
   # rule secret (http/contract.slg:12)
   # @why a new one, which nobody can guess
@@ -166,10 +166,10 @@ module Http
   end
 
   # const HEADER (http/contract.slg:95)
-  def self.hEADER_ = Spec::Patterns.at(4)
+  def self.hEADER_ = Spec::Patterns.at(5)
 
   # const VALUE (http/contract.slg:97)
-  def self.vALUE_ = Spec::Patterns.at(1)
+  def self.vALUE_ = Spec::Patterns.at(2)
 
   # const OWN (http/contract.slg:100)
   def self.oWN_
@@ -216,16 +216,16 @@ module Http
   end
 
   # const NAME (http/contract.slg:131)
-  def self.nAME_ = Spec::Patterns.at(2)
+  def self.nAME_ = Spec::Patterns.at(3)
 
   # const ADDRESS_4 (http/contract.slg:135)
   def self.aDDRESS_4_ = Spec::Patterns.at(0)
 
   # const ADDRESS_6 (http/contract.slg:138)
-  def self.aDDRESS_6_ = Spec::Patterns.at(5)
+  def self.aDDRESS_6_ = Spec::Patterns.at(6)
 
   # const GROUP (http/contract.slg:139)
-  def self.gROUP_ = Spec::Patterns.at(3)
+  def self.gROUP_ = Spec::Patterns.at(4)
 
   # const KEPT_NAMES (http/contract.slg:144)
   def self.kEPT_NAMES_

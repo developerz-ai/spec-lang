@@ -1,0 +1,30 @@
+// What stands in a path of `http` is what an address may have, and a name in braces is all that stands between two slashes.
+use http;
+
+type Row(id: Int, t: Text);
+
+state rows: Map[Int, Row];
+
+@why("letters, digits and four signs, and a parameter by its name")
+@on(http.get("/a-b_c.d~/{id}/"))
+pub fn whole(id: Int) -> Option[Row] = rows.get(id);
+
+@why("a part beside the braces")
+@on(http.get("/a/{id}x")) //~ E-NOTE-ARG
+pub fn beside(id: Int) -> Option[Row] = rows.get(id);
+
+@why("two names between two slashes")
+@on(http.get("/a/{id}{n}")) //~ E-NOTE-ARG
+pub fn twice(id: Int, n: Int) -> Option[Row] = rows.get(id + n);
+
+@why("a letter that an address writes otherwise")
+@on(http.get("/größe")) //~ E-NOTE-ARG
+pub fn letter() -> Int = rows.size;
+
+@why("a sign that ends a path")
+@on(http.get("/a;b")) //~ E-NOTE-ARG
+pub fn sign() -> Int = rows.size;
+
+@why("two slashes")
+@on(http.get("/a//b")) //~ E-NOTE-ARG
+pub fn slashes() -> Int = rows.size;

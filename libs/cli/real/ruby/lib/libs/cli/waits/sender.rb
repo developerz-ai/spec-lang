@@ -43,9 +43,10 @@ module Libs
           raise Store::Unwritable, @path
         end
 
-        # A turn of the app; it is the sender after it when there is something to send and nobody else is.
+        # A turn of the app, which takes out what was said and is there still; it is the sender after it when there is
+        # something to send and nobody else is.
         def turn(calls)
-          @turns.take(calls) do |left|
+          left = @turns.take(calls, @said) do |left|
             next if @path.nil? || @place || left.lines.empty?
 
             @place = begin
@@ -54,6 +55,20 @@ module Libs
               nil
             end
           end
+          @said = 0
+          left
+        end
+
+        # Whoever stayed and was told to end takes out what was said and is there still. For that it waits as long as a
+        # command does; after it, or where the store takes no write, the next one says it again.
+        def finish
+          return if @said.zero?
+
+          @turns.wait_for(Store::Lock::TIMEOUT)
+          @turns.sent(@said)
+          @said = 0
+        rescue Store::Contended, Store::Unwritable
+          nil
         end
 
         # Sends what the last turn left, and what others left meanwhile, unless another process does. Whoever stays is given
@@ -68,7 +83,7 @@ module Libs
             @said = 0
           end
           lines
-        rescue Store::Unwritable
+        rescue Store::Unwritable, Store::Contended
           raise unless @stays
 
           lines
@@ -91,7 +106,9 @@ module Libs
             leave if left.lines.empty? && !@stays
           }.lines
         rescue Store::Contended
-          # They were sent, so they have to go, however long others are at the store.
+          # They were sent, so they have to go, however long others are at the store. Whoever stays has more to do meanwhile.
+          raise if @stays
+
           retry
         end
 

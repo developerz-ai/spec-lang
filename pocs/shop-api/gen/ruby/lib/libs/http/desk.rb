@@ -137,7 +137,7 @@ module Libs
       def looked?(asking)
         return false unless asking.reads?
 
-        is_made = @turns.look(asking)
+        is_made = @turns.look(asking, stays: true)
         # What it came to in a turn that is not made here.
         asking.answer = nil unless is_made
         asking.tell if is_made

@@ -85,13 +85,13 @@ export const Net: rt.RecordType<Net> = rt.record<Net>("http.Net", () => [
 ]);
 
 /** const SECRET (http/contract.slg:9) */
-export const httpSecret2: rt.Pattern = patterns.re6;
+export const httpSecret2: rt.Pattern = patterns.re7;
 
 /** const HEADER (http/contract.slg:95) */
-export const header: rt.Pattern = patterns.re4;
+export const header: rt.Pattern = patterns.re5;
 
 /** const VALUE (http/contract.slg:97) */
-export const value: rt.Pattern = patterns.re1;
+export const value: rt.Pattern = patterns.re2;
 
 /** const OWN (http/contract.slg:100) */
 export const own = rt.lazy((): readonly string[] => [
@@ -111,16 +111,16 @@ export const own = rt.lazy((): readonly string[] => [
 ]);
 
 /** const NAME (http/contract.slg:131) */
-export const name: rt.Pattern = patterns.re2;
+export const name: rt.Pattern = patterns.re3;
 
 /** const ADDRESS_4 (http/contract.slg:135) */
 export const address4: rt.Pattern = patterns.re0;
 
 /** const ADDRESS_6 (http/contract.slg:138) */
-export const address6: rt.Pattern = patterns.re5;
+export const address6: rt.Pattern = patterns.re6;
 
 /** const GROUP (http/contract.slg:139) */
-export const group: rt.Pattern = patterns.re3;
+export const group: rt.Pattern = patterns.re4;
 
 /** const KEPT_NAMES (http/contract.slg:144) */
 export const keptNames = rt.lazy((): readonly string[] => [

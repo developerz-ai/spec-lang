@@ -48,6 +48,16 @@ std::optional<std::size_t> number(std::string_view digits, int base) {
   return read.ec == std::errc{} ? n : SIZE_MAX;
 }
 
+// The digits of the size of a chunk. Behind them stands nothing, or a `;` and what nobody here hears.
+std::string_view size_in(std::string_view line) {
+  const std::size_t end = std::min(line.find_first_not_of("0123456789abcdefABCDEF"), line.size());
+  std::string_view behind = line.substr(end);
+  behind.remove_prefix(std::min(behind.find_first_not_of(" \t"), behind.size()));
+  const bool is_said = behind.starts_with(';') && is_line(behind);
+  if (end == 0 || end > 8 || (end != line.size() && !is_said)) throw Lost{"broken"};
+  return line.substr(0, end);
+}
+
 bool is_utf8(std::string_view text) {
   std::size_t i = 0;
   while (i < text.size()) {
@@ -144,15 +154,13 @@ std::string Reader::chunks() {
   std::size_t left = kMostHead;
   for (;;) {
     const std::string line = up_to(kLine, left + kMostSize);
-    const std::size_t end = std::min(line.find(';'), line.size());
-    const std::string_view digits = trimmed(std::string_view{line}.substr(0, end));
-    const auto size = line.starts_with(digits) && digits.size() <= 8 ? number(digits, 16) : std::nullopt;
-    if (!size) throw Lost{"broken"};
+    const std::string_view digits = size_in(line);
+    const std::size_t size = number(digits, 16).value();
     const std::size_t beside = line.size() - digits.size();
-    if (beside > left || body.size() + *size > kMostBody) throw Lost{"size"};
+    if (beside > left || body.size() + size > kMostBody) throw Lost{"size"};
     left -= beside;
-    if (*size == 0) break;
-    body += exactly(*size);
+    if (size == 0) break;
+    body += exactly(size);
     if (exactly(2) != kLine) throw Lost{"broken"};
   }
   for (;;) {

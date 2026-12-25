@@ -14,6 +14,7 @@ module Libs
       # replace after it. The schema says what a world is in the file: `initial`, `decode` and `encode`.
       class FileStore
         attr_reader :path
+        attr_writer :lock_timeout
 
         def initialize(path, schema, lock_timeout: Lock::TIMEOUT)
           @path = path

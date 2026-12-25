@@ -97,6 +97,12 @@ void attempt(Held& held, Request& request, const std::function<void()>& then) {
   }
 }
 
+// The first of the lines, which were said. Another process may have written a store that has none.
+void take_out(Held& held, std::size_t count) {
+  const auto end = held.lines.begin() + static_cast<std::ptrdiff_t>(std::min(count, held.lines.size()));
+  held.lines.erase(held.lines.begin(), end);
+}
+
 Left perform(Held& held, const std::vector<Request*>& requests, Calls& calls) {
   const rt::Time now = now_of(held);
   auto* world = held.live();
@@ -151,11 +157,15 @@ rt::Data Held::call(const rt::meta::Callable& callable, const rt::meta::Args& va
   return world->commit([&] { return callable.call(machine, values); });
 }
 
-Left Turns::take(const std::vector<Request*>& requests, const Last& last) {
+Left Turns::take(const std::vector<Request*>& requests, std::size_t said, const Last& last) {
   Left left;
   const auto before = calls_.before();
   try {
-    hold(true, [&](Held& held) { left = perform(held, requests, calls_); }, [&] { last(left); });
+    const auto body = [&](Held& held) {
+      take_out(held, said);
+      left = perform(held, requests, calls_);
+    };
+    hold(true, body, [&] { last(left); });
   } catch (...) {
     calls_.go_back(before);
     throw;
@@ -167,25 +177,27 @@ Left Turns::sent(std::size_t count, const Last& last) {
   Left left;
   const auto body = [&](Held& held) {
     const rt::Time now = now_of(held);
-    held.lines.erase(held.lines.begin(), held.lines.begin() + static_cast<std::ptrdiff_t>(count));
+    take_out(held, count);
     left = left_of(held, now);
   };
   hold(true, body, [&] { last(left); });
   return left;
 }
 
-bool Turns::look(Request& request) {
+bool Turns::look(Request& request, bool stays) {
   bool is_made = false;
   const auto body = [&](Held& held) {
     const rt::Time now = now_of(held);
-    if (!held.lines.empty()) return;
+    const std::size_t said = held.lines.size();
+    if (said > 0 && !stays) return;
     if (auto* world = held.live()) {
       if (rt::live::is_busy(*world, now)) return;
       if (const auto* tasks = held.asking(); tasks != nullptr && calls_.is_idle(*tasks)) return;
       world->set_time(now);
     }
     attempt(held, request, [] {});
-    is_made = std::exchange(held.lines, {}).empty();
+    is_made = held.lines.size() == said;
+    held.lines.resize(said);
   };
   hold(false, body, [] {});
   return is_made;

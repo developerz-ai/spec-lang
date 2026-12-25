@@ -151,10 +151,12 @@ fn body(bytes: &[u8]) -> Result<Vec<(String, Json)>, Answer> {
 }
 
 pub fn is_json(kind: Option<&str>) -> bool {
-    let Some(kind) = kind else { return false };
-    let (kind, rest) = kind.split_once(';').unwrap_or((kind, ""));
-    let rest: String = rest.to_ascii_lowercase().replace([' ', '\t', '"'], "");
-    kind.trim().eq_ignore_ascii_case("application/json") && matches!(rest.as_str(), "" | "charset=utf-8")
+    let bare = |part: &str| part.trim_matches([' ', '\t']).to_ascii_lowercase();
+    let kind = kind.unwrap_or_default();
+    let Some((kind, more)) = kind.split_once(';') else { return bare(kind) == "application/json" };
+    let Some((name, value)) = more.split_once('=') else { return false };
+    let is_utf8 = matches!(bare(value).as_str(), "utf-8" | "\"utf-8\"");
+    bare(kind) == "application/json" && bare(name) == "charset" && is_utf8
 }
 
 // ---- who asks ----
@@ -191,10 +193,10 @@ fn key_in(key: KeyIn, head: &Head) -> Option<String> {
 
 /// A browser says of which site the page is that sends it.
 pub fn is_of_another_site(head: &Head) -> bool {
-    let host = head.header("host").unwrap_or_default();
+    let host = head.header("host");
     let own = |origin: String| {
         let site = origin.strip_prefix("https://").or_else(|| origin.strip_prefix("http://")).unwrap_or(&origin);
-        site == host
+        host.as_deref() == Some(site)
     };
     head.header("origin").is_some_and(|origin| !own(origin))
 }
@@ -230,10 +232,13 @@ mod tests {
 
     #[test]
     fn a_body_says_that_it_is_json() {
-        for good in ["application/json", "Application/JSON; charset=\"UTF-8\"", "application/json;charset=utf-8"] {
+        for good in ["application/json", "Application/JSON; charset=\"UTF-8\"", "application/json ; charset = utf-8 "] {
             assert!(is_json(Some(good)), "{good}");
         }
-        for bad in ["text/plain", "application/json; charset=latin1", "application/jsonp", ""] {
+        let others = ["application/json;", "application/json; char set=utf-8", "application/json; charset=u\"tf-8"];
+        let spoilt = ["application/json\u{a0}", "application/json; charset=\"utf-8"];
+        let none = ["text/plain", "application/json; charset=latin1", "application/jsonp", ""];
+        for bad in none.into_iter().chain(others).chain(spoilt) {
             assert!(!is_json(Some(bad)), "{bad}");
         }
         assert!(!is_json(None));

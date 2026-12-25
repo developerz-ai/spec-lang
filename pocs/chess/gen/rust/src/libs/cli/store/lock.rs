@@ -3,6 +3,7 @@
 use std::fs::{File, OpenOptions, TryLockError};
 use std::hash::{BuildHasher, RandomState};
 use std::io;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -37,8 +38,10 @@ pub struct Lock {
 
 /// Creates the lock file if missing (it is never deleted) and takes the lock without ever blocking in the kernel.
 pub fn acquire(path: &Path, mode: Mode, patience: Duration) -> Result<Lock, LockError> {
-    let file =
-        OpenOptions::new().write(true).create(true).truncate(false).open(path).map_err(LockError::Unavailable)?;
+    // Its owner's alone, as the store is: whoever can open it can hold it.
+    let mut own = OpenOptions::new();
+    own.write(true).create(true).truncate(false).mode(0o600);
+    let file = own.open(path).map_err(LockError::Unavailable)?;
     let deadline = Instant::now() + patience;
     let mut pause = FIRST;
     loop {
