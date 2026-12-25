@@ -64,7 +64,13 @@ export function fiveLettersWithoutAnOrder(_w: World): null {
   return null;
 }
 
-/** test nonsense_is_no_story (together/story.slg:114) */
+/** test back_and_forward_again (together/story.slg:114): one's own step back and forward again, told with an empty line between */
+export function backAndForwardAgain(_w: World): null {
+  check.assert(rt.equal(story.play("1 edits 0 0 a\n1 undoes\n1 reads\n\n1 redoes\n1 reads"), ["", "a"]));
+  return null;
+}
+
+/** test nonsense_is_no_story (together/story.slg:119) */
 export function nonsenseIsNoStory(_w: World, tale: string): readonly string[] {
   return rt.orElse(
     () => story.play(tale),

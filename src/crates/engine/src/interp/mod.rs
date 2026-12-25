@@ -187,12 +187,12 @@ impl<'p> Interp<'p> {
     }
 
     pub(crate) fn tick(&mut self, span: spec_lang_syntax::Span) -> Halted<()> {
-        if self.fuel.spend(1) { Ok(()) } else { Err(out_of_steps(span)) }
+        if self.fuel.spend(1) { Ok(()) } else { Err(self.fuel.ran_out(span).into()) }
     }
 
     /// Pay for `n` values that are made at once, a step for each, before they are.
     pub(crate) fn pays_for(&self, n: u64, span: spec_lang_syntax::Span) -> Halted<()> {
-        if self.fuel.spend(n) { Ok(()) } else { Err(out_of_steps(span)) }
+        if self.fuel.spend(n) { Ok(()) } else { Err(self.fuel.ran_out(span).into()) }
     }
 
     /// Spend so many steps, each nested in the one before it, on what is only looked at. `false`, and nothing is spent,
@@ -210,7 +210,7 @@ impl<'p> Interp<'p> {
     pub(crate) fn pay(&mut self, made: &Value, span: spec_lang_syntax::Span) -> Halted<()> {
         let is_text = matches!(made, Value::Text(_) | Value::Bytes(_));
         let steps = room::cost(made.size_of_copy(), is_text).map_err(|why| Diag::error("E-RUNTIME", span, why))?;
-        if steps == 0 || self.fuel.spend(steps + 1) { Ok(()) } else { Err(out_of_steps(span)) }
+        if steps == 0 || self.fuel.spend(steps + 1) { Ok(()) } else { Err(self.fuel.ran_out(span).into()) }
     }
 
     /// Evaluation steps left before `E-RUNTIME`.
@@ -264,9 +264,4 @@ impl<'p> Interp<'p> {
     pub fn world_value(&self, index: u32) -> Value {
         Value::World(Rc::new(Snapshot { world: self.world.clone(), index }))
     }
-}
-
-#[cold]
-fn out_of_steps(span: spec_lang_syntax::Span) -> Halt {
-    Diag::error("E-RUNTIME", span, "the evaluation budget ran out (a loop that does not end?)").into()
 }

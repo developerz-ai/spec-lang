@@ -73,48 +73,48 @@ n = 0
 day = date"1926-01-01"
 n = 10
 # draws.of_what_is_booked, trace 2
-draws.book(date"9000-05-27", nights_booked: 0) -> Ok(())
-draws.book(date"2100-02-28", nights_booked: 129) -> Ok(())
-draws.book(date"2100-02-28", nights_booked: -8) -> Ok(())
-draws.book(date"2100-07-07", nights_booked: -7) -> Ok(())
-draws.stays = [Stay(date"2100-02-28", to: date"2100-07-07")]
-draws.nights = 129
-day = date"2100-02-28"
-n = 49
+draws.book(date"2090-12-31", nights_booked: 18446744073709551615) -> Ok(())
+draws.book(date"2100-01-19", nights_booked: 0) -> Ok(())
+draws.book(date"2100-03-01", nights_booked: 0) -> Ok(())
+draws.book(date"2072-02-29", nights_booked: 49) -> Ok(())
+draws.stays = [Stay(date"2072-02-29", to: date"2072-04-18")]
+draws.nights = 49
 day = date"2030-10-04"
 n = 1000
-day = date"2100-02-28"
-n = 129
+day = date"2100-01-19"
+n = 0
 day = date"8999-12-31"
 n = 25
 day = date"2028-05-01"
 n = 1
-day = date"2100-07-08"
-n = 129
+day = date"2072-03-01"
+n = 49
 day = date"9000-01-01"
 n = 0
 day = date"2100-02-28"
 n = 1
+day = date"2020-10-11"
+n = 7
 # draws.of_what_is_booked, trace 3
-draws.book(date"2030-09-21", nights_booked: -1) -> Ok(())
-draws.book(date"2021-10-01", nights_booked: -5) -> Ok(())
-draws.book(date"6287-06-01", nights_booked: 2147483649) -> Ok(())
-draws.book(date"2026-09-16", nights_booked: 1) -> Ok(())
-draws.stays = [Stay(date"2030-09-21", to: date"2100-06-09"), Stay(date"2029-02-06", to: date"2100-06-09"), Stay(date"2030-09-21", to: date"1979-03-01"), Stay(date"2101-03-12", to: date"2100-06-08"), Stay(date"2023-06-15", to: date"2030-09-21"), Stay(date"1905-02-27", to: date"2100-06-08"), Stay(date"2026-10-08", to: date"2021-08-31"), Stay(date"2026-02-01", to: date"2100-12-16"), Stay(date"2100-12-16", to: date"2022-02-28"), Stay(date"2029-02-06", to: date"2026-02-01"), Stay(date"2026-02-01", to: date"2023-06-15"), Stay(date"2026-02-01", to: date"2021-07-31"), Stay(date"2100-06-09", to: date"2101-03-14"), Stay(date"2101-03-14", to: date"6287-05-31"), Stay(date"2100-06-09", to: date"2021-04-22"), Stay(date"2100-02-28", to: date"2100-02-28"), Stay(date"2023-05-01", to: date"2100-02-28"), Stay(date"2059-12-31", to: date"6287-06-01"), Stay(date"2023-06-14", to: date"2023-06-14"), Stay(date"2023-06-14", to: date"2100-03-01"), Stay(date"2026-01-26", to: date"2100-03-01"), Stay(date"2026-01-26", to: date"2100-03-01"), Stay(date"2101-03-14", to: date"2021-04-22"), Stay(date"2025-11-01", to: date"2030-09-21"), Stay(date"2022-05-01", to: date"2100-06-08"), Stay(date"2021-08-31", to: date"2023-06-14"), Stay(date"2101-03-14", to: date"6287-05-31"), Stay(date"2023-06-14", to: date"2027-10-20"), Stay(date"2023-01-01", to: date"2026-10-08"), Stay(date"1890-02-27", to: date"2027-10-20"), Stay(date"2027-10-20", to: date"2021-11-13"), Stay(date"2100-02-28", to: date"2100-06-09"), Stay(date"2020-08-21", to: date"1897-02-28"), Stay(date"2020-08-21", to: date"2030-09-21"), Stay(date"2109-02-28", to: date"2029-01-16"), Stay(date"1905-02-27", to: date"1910-02-27"), Stay(date"1910-02-27", to: date"2100-12-17"), Stay(date"2109-02-28", to: date"2100-03-01"), Stay(date"2100-03-01", to: date"2100-03-01"), Stay(date"2055-12-31", to: date"2082-02-28"), Stay(date"2026-09-16", to: date"2026-09-17")]
-draws.nights = 0
-day = date"2026-01-26"
-n = 2
-day = date"7421-04-20"
-n = -51291405073448383
-day = date"2022-04-09"
+draws.book(date"2030-09-18", nights_booked: 38) -> Ok(())
+draws.book(date"2099-02-18", nights_booked: 37) -> Ok(())
+draws.book(date"1406-12-27", nights_booked: 74) -> Ok(())
+draws.book(date"3809-07-02", nights_booked: -10) -> Ok(())
+draws.stays = [Stay(date"2030-09-21", to: date"2100-06-09"), Stay(date"2029-02-06", to: date"2100-06-09"), Stay(date"2030-09-21", to: date"1979-03-01"), Stay(date"2101-03-12", to: date"2100-06-08"), Stay(date"2023-06-15", to: date"2030-09-21"), Stay(date"1905-02-27", to: date"2100-06-08"), Stay(date"2026-10-08", to: date"2021-08-31"), Stay(date"2026-02-01", to: date"2100-12-16"), Stay(date"2100-12-16", to: date"2022-02-28"), Stay(date"2029-02-06", to: date"2026-02-01"), Stay(date"2026-02-01", to: date"2023-06-15"), Stay(date"2026-02-01", to: date"2021-07-31"), Stay(date"2100-06-09", to: date"2101-03-14"), Stay(date"2101-03-14", to: date"6287-05-31"), Stay(date"2100-06-09", to: date"2021-04-22"), Stay(date"2100-02-28", to: date"2100-02-28"), Stay(date"2023-05-01", to: date"2100-02-28"), Stay(date"2059-12-31", to: date"6287-06-01"), Stay(date"2023-06-14", to: date"2023-06-14"), Stay(date"2023-06-14", to: date"2100-03-01"), Stay(date"2026-01-26", to: date"2100-03-01"), Stay(date"2026-01-26", to: date"2100-03-01"), Stay(date"2101-03-14", to: date"2021-04-22"), Stay(date"2025-11-01", to: date"2030-09-21"), Stay(date"2022-05-01", to: date"2100-06-08"), Stay(date"2021-08-31", to: date"2023-06-14"), Stay(date"2101-03-14", to: date"6287-05-31"), Stay(date"2023-06-14", to: date"2027-10-20"), Stay(date"2023-01-01", to: date"2026-10-08"), Stay(date"1890-02-27", to: date"2027-10-20"), Stay(date"2027-10-20", to: date"2021-11-13"), Stay(date"2100-02-28", to: date"2100-06-09"), Stay(date"2020-08-21", to: date"1897-02-28"), Stay(date"2020-08-21", to: date"2030-09-21"), Stay(date"2109-02-28", to: date"2029-01-16"), Stay(date"1905-02-27", to: date"1910-02-27"), Stay(date"1910-02-27", to: date"2100-12-17"), Stay(date"2109-02-28", to: date"2100-03-01"), Stay(date"2100-03-01", to: date"2100-03-01"), Stay(date"2055-12-31", to: date"2082-02-28"), Stay(date"2030-09-18", to: date"2030-10-26"), Stay(date"2099-02-18", to: date"2099-03-27"), Stay(date"1406-12-27", to: date"1407-03-11")]
+draws.nights = 148
+day = date"2027-10-20"
 n = -1
-day = date"2026-10-08"
-n = 8
-day = date"2024-07-01"
-n = 145
+day = date"2023-06-14"
+n = 74
+day = date"9000-01-01"
+n = 148
+day = date"9000-01-02"
+n = 148
+day = date"2027-10-20"
+n = 0
+day = date"2099-02-14"
+n = 148
 day = date"9000-01-02"
 n = 1
-day = date"2100-03-01"
+day = date"2022-05-01"
 n = 3
-day = date"2022-12-08"
-n = -1

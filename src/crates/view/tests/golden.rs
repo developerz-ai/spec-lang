@@ -30,8 +30,7 @@ fn generate() -> Vec<spec_lang_view::File> {
 }
 
 fn files_under(dir: &Path, base: &Path, out: &mut BTreeSet<String>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
-    for entry in entries.flatten() {
+    for entry in std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())).flatten() {
         let path = entry.path();
         if path.is_dir() {
             files_under(&path, base, out);
@@ -136,8 +135,9 @@ fn a_subject_that_names_nothing_is_an_error() {
 fn generated_projects_have_provenance_the_views_can_read() {
     let program = load();
     let facts = spec_lang_view::facts::Facts::of(&program);
-    let Ok(backends) = std::fs::read_dir(todo_app().join("gen")) else { return };
-    for dir in backends.flatten() {
+    let mut read = 0;
+    for dir in std::fs::read_dir(todo_app().join("gen")).expect("the printed apps") {
+        let dir = dir.expect("a folder");
         let Ok(text) = std::fs::read_to_string(dir.path().join("provenance.json")) else { continue };
         let name = dir.file_name().to_string_lossy().into_owned();
         let prov =
@@ -148,5 +148,7 @@ fn generated_projects_have_provenance_the_views_can_read() {
             impact.files.iter().any(|f| f.decl == "todo.board.done" && f.kind == "rule"),
             "{name}: no emitted span is the rule todo.board.done"
         );
+        read += 1;
     }
+    assert_eq!(read, 4, "a provenance.json for each language");
 }

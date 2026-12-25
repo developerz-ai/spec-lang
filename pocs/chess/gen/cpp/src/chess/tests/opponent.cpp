@@ -13,7 +13,9 @@ const rt::List<slg_program::chess::position::Lawful>& thin() {
   static const rt::List<slg_program::chess::position::Lawful> value = rt::List<slg_program::chess::position::Position>{
       slg_program::chess::fen::read("8/8/8/8/8/2k5/1p1r4/R1K5 w - - 0 1"s),
       slg_program::chess::fen::read("k7/2P5/K7/8/8/8/4p3/3R4 b - - 0 1"s),
-      slg_program::chess::fen::read("7k/5n1p/6P1/8/8/8/8/K6B w - - 0 1"s)};
+      slg_program::chess::fen::read("7k/5n1p/6P1/8/8/8/8/K6B w - - 0 1"s),
+      slg_program::chess::fen::read("7k/8/6K1/8/8/8/8/R7 w - - 0 1"s),
+      slg_program::chess::fen::read("k7/2Q5/8/8/8/8/8/K7 b - - 0 1"s)};
   return value;
 }
 

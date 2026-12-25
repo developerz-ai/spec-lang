@@ -2,6 +2,7 @@
 #ifndef LIB_CLI_SHELL_HPP
 #define LIB_CLI_SHELL_HPP
 
+#include <exception>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -24,6 +25,8 @@ inline constexpr int kUsage = 2;
 inline constexpr int kStore = 3;
 
 Output failure(std::string_view message, int code);
+// A bug of a runtime, by its type alone, for a message can have a value in it: an address, a header, a body.
+std::string bug_of(const std::exception& raised);
 Output store_failure(StoreError error, const std::string& path);
 
 // `@bin("todo")`, else the app's name.

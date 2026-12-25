@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# The gate: bin/check [spec|apps], both when none is named. The repository's bin/check and CI run these two parts.
+# The gate: bin/check [spec|planted|apps], all of it when none is named. The repository's bin/check and CI run these parts.
 #   spec   the program parses, checks and tests green, gen/ is what it builds to
+#   planted [part of a name]... [--seeds n]   each mistake of mistakes/table.json, planted, turns its checks red
 #   apps   every backend passes its own gate, and gives the known answers of vectors/
 set -euo pipefail
 cd "$(dirname "$0")/.."

@@ -6,7 +6,7 @@
 use spec_lang_ir::{Brand, LibPath, RuleId, TypeId};
 use spec_lang_lir::eval::{self, Config, Status};
 use spec_lang_lir::manifest::NoteValue;
-use spec_lang_lir::node::{ExprKind, PatStep};
+use spec_lang_lir::node::{ExprKind, PatStep, StmtKind};
 use spec_lang_lir::{Body, DTy, Given, LTy, Lir, Prim, TypeDef};
 use spec_lang_types::Checked;
 
@@ -47,6 +47,31 @@ fn green(l: &Lir) {
     for c in eval::run_all(l, cfg) {
         assert_eq!(c.status, Status::Pass, "{}: {:?}", c.name, c.diag);
     }
+}
+
+/// What stands behind a name for all of a local goes in the place of the `match`, and what nobody comes to goes too: a
+/// printer would else write a local that nothing reads, and statements that are not reached.
+#[test]
+fn a_name_for_all_of_a_local_is_no_match() {
+    let (_, l) = lir("fn ends(k: Int) -> Int = { let v = k + 1; if v.is(w) { return 7; } let x = v * 2; return x; }
+fn stands(k: Int) -> Int = match k { _ => 2; }
+fn named(k: Int) -> Int = match k { j => j + 1; }
+fn beside(k: Int) -> Int = { var n = k; if n.is(m) { let q = 1; n = n + q; if q > 5 { return 0; } } let q = 2; return n + q; }
+fn asked(k: Int) -> Int = match k + 1 { _ => 2; }
+test t = { assert ends(1) == 7 and stands(1) == 2 and named(1) == 2 and beside(1) == 4 and asked(1) == 2; }");
+    green(&l);
+    let statements = |name: &str| match &body(&l, name).kind {
+        ExprKind::Block(b) => b.stmts.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert!(matches!(statements("ends").as_slice(), [a, b]
+        if matches!(a.kind, StmtKind::Let { .. }) && matches!(b.kind, StmtKind::Return(Some(_)))));
+    assert!(matches!(body(&l, "stands").kind, ExprKind::Int(_)), "{:?}", body(&l, "stands"));
+    // The name is read; what is matched may fail; a `q` of its own would meet the one behind it.
+    for name in ["named", "asked"] {
+        assert!(matches!(body(&l, name).kind, ExprKind::Match { .. }), "{name}: {:?}", body(&l, name));
+    }
+    assert!(statements("beside").iter().any(|s| matches!(s.kind, StmtKind::Match { .. })));
 }
 
 #[test]
@@ -97,6 +122,22 @@ fn else_unwraps_an_option_and_not_an_index() {
         lir("fn a(o: Option[Int]) -> Int = o else 0;\nfn b(m: Map[Int, Option[Int]]) -> Option[Int] = m[1] else none;");
     assert!(matches!(body(&l, "a").kind, ExprKind::Else { unwrap: true, .. }));
     assert!(matches!(body(&l, "b").kind, ExprKind::Else { unwrap: false, .. }));
+}
+
+#[test]
+fn a_condition_whose_side_leaves_keeps_no_flag() {
+    let half = |other: &str| {
+        let text = format!(
+            "@cases(Some(4) -> 2, Some(1) -> 0, none -> 0)\nfn a(o: Option[Int]) -> Int = {{ if o.is(Some(n)) and n > 1 {{ return n - 2; }} else {{ {other} }} return 0; }}"
+        );
+        let (_, l) = lir(&text);
+        green(&l);
+        let ExprKind::Block(b) = &body(&l, "a").kind else { panic!("no block") };
+        b.stmts.iter().filter(|s| matches!(s.kind, StmtKind::Let { .. })).count()
+    };
+    assert_eq!(half("if o == none { return 0; }"), 0);
+    // A name stays inside its braces.
+    assert_eq!(half("let x = 0; if o == none { return x; }"), 1);
 }
 
 #[test]
@@ -327,6 +368,24 @@ test t = { put(3); assert same[List[1..=3]]([1]) == [1] and same([4]) == [4] and
     let values = |ty: &LTy| if let LTy::Named(t) = ty { l.ty(*t).view_of } else { panic!("{ty:?}") };
     assert!(l.states.iter().all(|s| values(&s.ty).is_none()) && l.states[0].ty == l.states[1].ty);
     assert_eq!(l.fns.iter().filter(|f| f.info.args.len() == 1).count(), 2, "one `same` for each claim");
+}
+
+/// What a view asks for more is asked wherever the value is written, however deep it stands.
+#[test]
+fn a_view_is_asked_for_its_claim() {
+    let (_, l) = lir("type Seat = 1..=3;
+type Pair[T](first: T, more: Option[Pair[T]] = none);
+state best: Pair[Seat] = Pair(1);
+rule put(n: Int) = { best = Pair(n); }
+rule deep(n: Int) = { best = Pair(1, more: Some(Pair(n))); }
+test first = { put(4); }
+test further = { deep(4); }");
+    let ran = eval::run_all(&l, Config { jobs: 1, ..Config::default() });
+    let said: Vec<(&str, String)> = ran.into_iter().map(|c| c.diag.unwrap()).map(|d| (d.code, d.message)).collect();
+    let broken = |place: &str| {
+        ("E-CLAIM", format!("a write to m.best breaks its type: {place}field `first`: 4 is not in 1..=3"))
+    };
+    assert_eq!(said, [broken(""), broken("field `more`: ")]);
 }
 
 /// The tuple that `all(a: ..)` is here has no names: its text is made of its parts, and in a list there is none to make.

@@ -69,9 +69,11 @@ bool read_line(std::string_view line, Head& head) {
   const std::string_view method = words[0];
   const std::string_view target = words[1];
   const std::string_view version = words[2];
-  const bool is_known = version == "HTTP/1.1" || version == "HTTP/1.0";
-  if (!is_known) throw Bad{version.starts_with("HTTP/") ? 505 : 400};
-  if (!is_token(method) || target.empty() || !std::ranges::all_of(target, is_graphic)) throw Bad{400};
+  const auto is_shown = [](std::string_view word) {
+    return !word.empty() && std::ranges::all_of(word, is_graphic);
+  };
+  if (!is_token(method) || !is_shown(target) || !is_shown(version) || !version.starts_with("HTTP/")) throw Bad{400};
+  if (version != "HTTP/1.1" && version != "HTTP/1.0") throw Bad{505};
   if (std::ranges::find(kMethods, method) == kMethods.end()) throw Bad{501};
   head.method = method;
   head.target = own_target(target);
@@ -229,15 +231,30 @@ std::optional<std::pair<Head, std::size_t>> read_head(std::string_view bytes) {
   return std::pair{std::move(head), start + end + 4};
 }
 
-bool take_chunks(std::string& bytes, std::string& body) {
-  std::size_t at = 0;
-  const auto taken = [&](bool is_last) {
-    bytes.erase(0, at);
-    return is_last;
+bool Chunks::take(std::string& bytes) {
+  std::string_view rest = bytes;
+  const auto taken = [&](bool is_over) {
+    bytes.erase(0, bytes.size() - rest.size());
+    return is_over;
   };
   for (;;) {
+    if (next_ == Next::Bytes) {
+      const std::string_view some = rest.substr(0, left_);
+      body += some;
+      rest.remove_prefix(some.size());
+      left_ -= some.size();
+      if (left_ > 0) return taken(false);
+      next_ = Next::End;
+    }
+    if (next_ == Next::End) {
+      if (rest.empty() || rest == "\r") return taken(false);
+      if (!rest.starts_with("\r\n")) throw Bad{400};
+      rest.remove_prefix(2);
+      next_ = Next::Size;
+      if (is_last_) return taken(true);
+    }
     // Eight digits are more than any chunk may have.
-    const std::string_view line = std::string_view{bytes}.substr(at, 10);
+    const std::string_view line = rest.substr(0, 10);
     std::size_t size = 0;
     std::size_t digits = 0;
     while (digits < line.size() && hex(line[digits]) >= 0)
@@ -247,14 +264,10 @@ bool take_chunks(std::string& bytes, std::string& body) {
     // What may stand behind a size says nothing that anybody here would hear.
     if (digits == 0 || !behind.starts_with("\r\n")) throw Bad{400};
     if (size > kMostBody - body.size()) throw Bad{413};
-    const std::size_t from = at + digits + 2;
-    // A chunk that goes on where it should end is known before the rest comes.
-    if (bytes.size() > from + size && bytes[from + size] != '\r') throw Bad{400};
-    if (bytes.size() < from + size + 2) return taken(false);
-    if (bytes[from + size + 1] != '\n') throw Bad{400};
-    body.append(bytes, from, size);
-    at = from + size + 2;
-    if (size == 0) return taken(true);
+    rest.remove_prefix(digits + 2);
+    left_ = size;
+    is_last_ = size == 0;
+    next_ = is_last_ ? Next::End : Next::Bytes;
   }
 }
 
@@ -314,15 +327,22 @@ std::string Wire::body(const Head& head, Clock::time_point end) {
   if (read_.empty() && lower(head.header("expect").value_or("")) == "100-continue") {
     write("HTTP/1.1 100 Continue\r\n\r\n");
   }
-  std::string body;
+  // It is held until its call is made, with those of everybody else: so it has the room that it needs, and once.
   if (!head.length) {
-    while (!take_chunks(read_, body)) more(end);
-    return body;
+    Chunks chunks;
+    while (!chunks.take(read_)) more(end);
+    chunks.body.shrink_to_fit();
+    return std::move(chunks.body);
   }
-  while (read_.size() < *head.length) more(end);
-  body = read_.substr(0, *head.length);
-  read_.erase(0, *head.length);
-  return body;
+  std::string body;
+  body.reserve(*head.length);
+  for (;;) {
+    const std::size_t some = std::min(read_.size(), *head.length - body.size());
+    body.append(read_, 0, some);
+    read_.erase(0, some);
+    if (body.size() == *head.length) return body;
+    more(end);
+  }
 }
 
 void Wire::write(std::string_view bytes) {

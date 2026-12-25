@@ -22,6 +22,7 @@ pub type Air(
 pub fn drawn(s: Seed) -> Seed = s * 16807 mod 2_147_483_647;
 
 @why("a seed as a number from -1 to 1")
+@cases(1 -> -0.9999999990686774, 2_147_483_646 -> 0.9999999990686774)
 fn swing(s: Seed) -> Float = 2 * s.float / 2_147_483_647 - 1;
 
 @why("the air one period later")

@@ -28,6 +28,15 @@ pub struct Waits<P: Program> {
     pub calls: Option<Outside<P>>,
 }
 
+/// Which call to the outside it is: the same whenever this step of this run is asked again.
+#[derive(Clone, Debug)]
+pub struct Key {
+    /// The task, the run's own key and the step: `parcels.bring/7/1.0.2`.
+    pub run: String,
+    /// The number of the store, drawn when it began: two stores may have a run of the same key.
+    pub store: Int,
+}
+
 /// An operation that a library makes: `make` is given the name, the key and the arguments, and gives the answer, or nothing
 /// where the call was lost. It may take its time, and is asked on a thread of its own.
 #[derive(Debug)]
@@ -36,7 +45,7 @@ pub struct Ask {
     pub name: &'static str,
     pub params: &'static [Param],
     pub result: &'static Ty,
-    pub make: fn(&str, &str, Vec<Data>) -> Came,
+    pub make: fn(&str, &Key, Vec<Data>) -> Came,
 }
 
 #[derive(Debug)]
@@ -44,6 +53,8 @@ pub struct Outside<P> {
     pub calls: fn(&P) -> &Calls,
     pub calls_mut: fn(&mut P) -> &mut Calls,
     pub key: fn(&mut P, Run) -> R<Option<String>>,
+    /// The number that was drawn when the world began.
+    pub store: fn(&P) -> Int,
     /// A reply has come for the run: it sleeps no more.
     pub rouse: fn(&mut P, Run) -> R<()>,
 }
@@ -108,7 +119,8 @@ fn open<P: Between>(m: &mut P) {
 }
 
 fn start<P: Between>(m: &mut P, now: Time) -> R<()> {
-    let seed = Int::from(system_word()? & u64::from(u32::MAX));
+    // As many bits as a number of any JSON has.
+    let seed = Int::from(system_word()? >> 11);
     let counters = m.counters();
     m.set_counters(Counters { seed, ..counters });
     m.set_time(now)?;

@@ -11,4 +11,4 @@ A spreadsheet in `src/`, printed by `spec-lang build` into `gen/<backend>/`, wit
 | Vectors come from outside | `vectors/*.txt` says `# from:` where its answers are known from; a backend never edits one to pass |
 | The shells decide nothing | `libs/pipe/real/` and `page/` pass input on and draw; a question of theirs is a function in `src/` |
 
-`bin/check` is the gate (`spec`, `apps` or both). `bin/sheet rust '=SUM(A1:A9)' < in.csv` runs one backend, `bin/page` serves the page, `bun mistakes/plant.ts` replays the planted mistakes.
+`bin/check` is the gate (`spec`, `planted`, `apps` or all of it). `bin/sheet rust '=SUM(A1:A9)' < in.csv` runs one backend, `bin/page` serves the page.

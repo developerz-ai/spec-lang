@@ -19,18 +19,28 @@ impl<'l> Encoder<'l> {
             return Ok(Sv::Dead);
         }
         self.room(e.span)?;
+        for way in self.entered.drain(..) {
+            self.ways[way].runs = Some(e.span);
+            let made_for = self.lir.vias.get(usize::from(e.via.0)).and_then(|all| all.last());
+            self.ways[way].refuses =
+                matches!(e.kind, ExprKind::Fail { .. }) && made_for.is_some_and(|name| name == "access");
+        }
+        let around = self.now.replace(e.span);
         let (path, under, calls) = (self.path.len(), self.under.len(), self.calls.len());
         let (handled, own, caller) = (self.handled, self.own, self.caller);
-        match self.expr_kind(fl, e) {
+        let v = match self.expr_kind(fl, e) {
             Err(Gone::Lost { span, what }) if self.asked.is_none() => {
                 (self.handled, self.own, self.caller) = (handled, own, caller);
                 self.path.truncate(path);
                 self.under.truncate(under);
                 self.calls.truncate(calls);
+                self.now = Some(e.span);
                 self.not_known(fl, e, span, what)
             }
             r => r,
-        }
+        };
+        self.now = around;
+        v
     }
 
     /// What `e` leaves behind when nobody knows what it does: any value of its type or any failure, and anything in the
@@ -40,7 +50,7 @@ impl<'l> Encoder<'l> {
         self.hidden += 1;
         let written = self.written(&[e.into()]);
         self.forget(fl, &written)?;
-        self.may_fail(fl)?;
+        self.may_fail(fl, self.facts.expr(e).can_fail())?;
         if matches!(e.ty, LTy::Func(..)) { Ok(Sv::SomeFun) } else { self.unknown_of(&e.ty).map(Sv::T) }
     }
 
@@ -50,11 +60,11 @@ impl<'l> Encoder<'l> {
         }
     }
 
-    /// Here it may have failed, with any error.
-    pub(super) fn may_fail(&mut self, fl: &mut Flow<'l>) -> R<()> {
+    /// Here it may have failed, with any error, if it `can`.
+    pub(super) fn may_fail(&mut self, fl: &mut Flow<'l>, can: bool) -> R<()> {
         let fine = self.unknown(spec_lang_proof::Bank::BOOL)?;
         let failure = self.unknown(self.sorts.failure)?;
-        self.leave_unless(fl, fine, failure)
+        self.leave_unless(fl, fine, failure, can)
     }
 
     /// The value of `e` as a term; `None` where nothing goes on after it.
@@ -193,12 +203,12 @@ impl<'l> Encoder<'l> {
                 }
                 // Whoever answers for the handler may say no.
                 self.hidden += 1;
-                self.may_fail(fl)?;
+                self.may_fail(fl, self.facts.expr(e).can_fail())?;
                 t(self.unknown_of(&e.ty)?)
             }
             ExprKind::EffectRead { .. } => {
                 self.hidden += 1;
-                self.may_fail(fl)?;
+                self.may_fail(fl, self.facts.expr(e).can_fail())?;
                 t(self.unknown_of(&e.ty)?)
             }
             ExprKind::Prim { op, args, .. } => self.prim(fl, *op, args, e),
@@ -329,7 +339,7 @@ impl<'l> Encoder<'l> {
                 let Some(data) = self.values(fl, args)? else { return Ok(Sv::Dead) };
                 let types: Vec<LTy> = args.iter().map(|a| a.ty.clone()).collect();
                 let failure = self.sorts.failure(&mut self.terms, name, &types, &data)?;
-                self.leave_unless(fl, Terms::FALSE, failure)?;
+                self.leave_unless(fl, Terms::FALSE, failure, true)?;
                 Ok(Sv::Dead)
             }
             ExprKind::TryCall(call) => {
@@ -360,8 +370,10 @@ impl<'l> Encoder<'l> {
             ExprKind::Block(b) => self.block(fl, b),
             // Who asks for an answer gets none.
             ExprKind::Hole(_) if self.asked.is_some() => lost(span, "a `?hole`"),
-            ExprKind::Hole(_) => {
+            ExprKind::Hole(name) => {
                 // A run ends here, and nobody knows what will be claimed.
+                let within = self.calls.last().map_or(&self.decl, |c| self.name_of(*c));
+                self.holes.push((self.log.len(), format!("{within}?{name}")));
                 self.not_seen(Some(span), "a `?hole`".into());
                 fl.live = Terms::FALSE;
                 Ok(Sv::Dead)
@@ -476,7 +488,7 @@ impl<'l> Encoder<'l> {
             let some = self.sorts.con(&mut self.terms, &value.ty, SOME_TAG)?;
             let missing = self.sorts.failure(&mut self.terms, "Missing", &[], &[])?;
             let there = self.terms.is(some, option)?;
-            self.leave_unless(&mut inner, there, missing)?;
+            self.leave_unless(&mut inner, there, missing, true)?;
             v = Sv::T(self.terms.sel(some, 0, option)?);
         }
         let failed = self.failed(fl, &mut inner)?;

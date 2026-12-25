@@ -1,5 +1,5 @@
 // The `cli` library's runtime for C++ (libs/cli/real/cpp): the store of an app in which something waits. The app's states as
-// in any store, then the kernel's under one key.
+// in any store, then the kernel's under one key. One that stays though nothing waits in it has a store like any other.
 #ifndef LIB_CLI_WAITS_FORM_HPP
 #define LIB_CLI_WAITS_FORM_HPP
 

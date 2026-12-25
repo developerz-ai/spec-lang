@@ -141,7 +141,7 @@ module Drone
       !at_a_limit || Spec::Floats.eq?(next_.along, l.along) && Spec::Floats.eq?(next_.up, l.up)
     end
 
-    # law back_after_a_gust (drone/laws.slg:89)
+    # law back_after_a_gust (drone/laws.slg:100)
     # @why a second of the strongest gust, and two seconds later it is back: 10 cm in height, half a metre along
     def self.back_after_a_gust(along, up)
       gust = Drone::Body::Wind.new(along:, up:)
@@ -162,14 +162,14 @@ module Drone
       end
     end
 
-    # law a_lost_reading_is_over_with_its_period (drone/laws.slg:118)
+    # law a_lost_reading_is_over_with_its_period (drone/laws.slg:129)
     # @why without a reading the motors go on as asked, and the pilot is the same as before: the next period knows nothing of it
     def self.a_lost_reading_is_over_with_its_period(l, next_)
       m = memory(l).with(next_:)
       Drone::Pilot.pilot_([Drone::Pilot::Point.new(x: 0.0, z: 10.0)], Spec::NONE, m:) == Spec::Tuple[m.ask, m]
     end
 
-    # law a_lost_reading_is_no_matter (drone/laws.slg:124)
+    # law a_lost_reading_is_no_matter (drone/laws.slg:135)
     # @why one lost reading, but for the very first, moves the path by less than 5 cm in a second of any wind
     def self.a_lost_reading_is_no_matter(lean, vx, vz, seed, when_)
       from = midway(50.0, lean, vx, vz, seed)
@@ -183,7 +183,7 @@ module Drone
       end
     end
 
-    # fn apart (drone/laws.slg:133)
+    # fn apart (drone/laws.slg:144)
     def self.apart(both)
       one = both[0]
       other = both[1]

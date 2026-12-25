@@ -1,0 +1,4 @@
+// No library has this word. With `use infra;` there would be two that are called `Plan`, and one error in place of another.
+type Plan(days: Int);
+
+fn length(p: Plan) -> Int = p.days + nothing_of_this_name; //~ E-NAME-UNKNOWN

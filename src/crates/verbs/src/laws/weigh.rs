@@ -2,7 +2,7 @@
 
 use super::forms::Asks;
 use super::scratch::Scratch;
-use super::sieve::{EACH, Held, Verdict, asks, hold};
+use super::sieve::{EACH, Held, Verdict, asks, causes, hold};
 use crate::test::{Trial, is_red};
 use crate::{Loaded, Overlay, Project};
 use spec_lang_cache::Store;
@@ -178,7 +178,7 @@ impl Scales<'_> {
         let mut laws: Vec<(LawId, &BTreeSet<RuleId>)> = here.iter().map(|(h, l)| (*l, &self.held[*h].rules)).collect();
         laws.extend(own.iter().map(|(l, rules)| (*l, rules)));
         let survey = Survey::of(&changed.program, &calls, &guesses, config, EACH);
-        let seen = survey.look(0..config.traces, &asks(p, &laws));
+        let seen = survey.look(0..config.traces, &asks(&causes(p, &calls), &laws));
         out.spent += seen.steps;
         let broken = seen.laws.iter().enumerate().filter(|(_, said)| said.is_broken());
         for (i, _) in broken {

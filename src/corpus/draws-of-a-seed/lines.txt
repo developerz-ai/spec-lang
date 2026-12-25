@@ -193,20 +193,20 @@ draws.said = Some(Word("xay"))
 draws.total = 1
 draws.level = 17
 # draws.of_every_rule, trace 2
-draws.say(Pair(Red, b: Blue), n: 0) -> Ok(0)
-draws.put(100, label: "\u{0}😀 ") -> Ok(())
-draws.move(100, to: Box(100, label: "\u{0}😀 ", tint: none)) -> Ok(())
-draws.move(100, to: Box(100, label: "\u{0}😀 ", tint: Some(Red))) -> Ok(())
-draws.rows = Map(100 -> Box(100, label: "\u{0}😀 ", tint: Some(Red)))
-draws.said = Some(Pair(Red, b: Blue))
+draws.put(31528, label: ":1At") -> Ok(())
+draws.put(31528, label: ":1At") -> Ok(())
+draws.put(31528, label: ":1At") -> Ok(())
+draws.put(31528, label: "^Y[='") -> Ok(())
+draws.rows = Map(31528 -> Box(31528, label: "^Y[='", tint: none))
+draws.said = none
 draws.total = 0
 draws.level = 12
 # draws.of_every_rule, trace 3
-draws.move(22795, to: Box(12254, label: "nb8", tint: none)) -> Ok(())
-draws.move(12254, to: Box(99998, label: "nb8", tint: Some(Green))) -> Ok(())
-draws.move(6, to: Box(99998, label: "nb8", tint: Some(Blue))) -> Ok(())
-draws.move(99999, to: Box(99998, label: "nb8", tint: Some(Blue))) -> Ok(())
-draws.rows = Map(99998 -> Box(99998, label: "nb8", tint: Some(Blue)))
+draws.move(99999, to: Box(55, label: "\u{7F}ǅ ", tint: none)) -> Ok(())
+draws.move(55, to: Box(55, label: "\u{7F}ǅ ", tint: Some(Green))) -> Ok(())
+draws.move(55, to: Box(99998, label: "\u{7F}ǅ ", tint: Some(Green))) -> Ok(())
+draws.move(55, to: Box(99998, label: "\u{7F}ǅ ", tint: Some(Green))) -> Ok(())
+draws.rows = Map(99998 -> Box(99998, label: "\u{7F}ǅ ", tint: Some(Green)))
 draws.said = Some(Pair(Red, b: Blue))
 draws.total = 0
 draws.level = 54
@@ -277,28 +277,22 @@ no = 90
 box = Box(90, label: "e😀\u{3000}\"\u{A0}", tint: Some(Red))
 name = "e😀\u{3000}\"\u{A0}"
 # draws.of_a_box, trace 2
+draws.move(29, to: Box(8350, label: "u", tint: none)) -> Ok(())
 draws.put(29, label: "u") -> Ok(())
-draws.move(8350, to: Box(29, label: "u", tint: Some(Green))) -> Ok(())
 draws.put(29, label: "u") -> Ok(())
-draws.put(29, label: "VJ|0") -> Ok(())
-draws.rows = Map(29 -> Box(29, label: "VJ|0", tint: none))
+draws.put(29, label: "u") -> Ok(())
+draws.rows = Map(29 -> Box(29, label: "u", tint: none), 8350 -> Box(8350, label: "u", tint: none))
 draws.said = none
 draws.total = 0
 draws.level = 16
-no = 4
-box = Box(29, label: "VJ|0", tint: none)
-name = "iig"
-no = 30
-box = Box(29, label: "VJ|0", tint: Some(Blue))
-name = "VJ|0"
-no = 29
-box = Box(29463, label: "VJ|0", tint: none)
-name = "VJ|0"
-no = 29
-box = Box(29, label: "0Zxd-", tint: Some(Red))
-name = "U"
-no = 29
-box = Box(3, label: "2Awol2", tint: Some(Red))
+no = 3312
+box = Box(29, label: "smvyk9", tint: Some(Green))
+name = "u"
+no = 1
+box = Box(8350, label: "u", tint: none)
+name = "u"
+no = 8350
+box = Box(8350, label: "U", tint: Some(Red))
 name = "u"
 no = 29
 box = Box(29, label: "u", tint: none)
@@ -309,39 +303,45 @@ name = "u"
 no = 62489
 box = Box(29, label: "u", tint: Some(Red))
 name = "u"
+no = 69506
+box = Box(69506, label: "u", tint: none)
+name = "u"
+no = 1131
+box = Box(8350, label: "u", tint: none)
+name = "u"
 # draws.of_a_box, trace 3
-draws.move(43096, to: Box(43096, label: "PT", tint: none)) -> Ok(())
-draws.put(152, label: "PT") -> Ok(())
-draws.move(152, to: Box(152, label: "PT", tint: Some(Green))) -> Ok(())
-draws.move(43096, to: Box(152, label: "PT", tint: Some(Green))) -> Ok(())
-draws.rows = Map(152 -> Box(152, label: "PT", tint: Some(Green)))
+draws.move(43096, to: Box(43096, label: "ji", tint: Some(Green))) -> Ok(())
+draws.move(43096, to: Box(43096, label: "ji", tint: Some(Green))) -> Ok(())
+draws.put(43096, label: "中\\#ǅ中٣") -> Ok(())
+draws.move(43096, to: Box(43096, label: "中\\#ǅ中٣", tint: none)) -> Ok(())
+draws.rows = Map(43096 -> Box(43096, label: "中\\#ǅ中٣", tint: none))
 draws.said = Some(Pair(Red, b: Blue))
 draws.total = 0
 draws.level = 73
-no = 89714
-box = Box(5829, label: "中\\#ǅ中٣", tint: none)
-name = "PT"
-no = 152
-box = Box(43096, label: "PT", tint: none)
-name = "PT"
-no = 50155
-box = Box(78973, label: "537w", tint: Some(Red))
-name = "PT"
-no = 152
-box = Box(43096, label: "PT", tint: none)
-name = "P"
 no = 43096
-box = Box(43096, label: "PT", tint: Some(Blue))
-name = "PT"
-no = 61466
-box = Box(43096, label: "PT", tint: none)
-name = "PT"
+box = Box(67500, label: "ji", tint: Some(Blue))
+name = "ji"
+no = 4271
+box = Box(43096, label: "ji", tint: none)
+name = "ji"
+no = 89
+box = Box(43096, label: "中\\#ǅ中٣", tint: Some(Blue))
+name = "中\\#ǅ中٣"
+no = 99998
+box = Box(43096, label: "a", tint: none)
+name = "中\\#ǅ中٣"
 no = 43096
-box = Box(43096, label: "PT", tint: Some(Green))
-name = "PT"
+box = Box(43096, label: "中\\#ǅ中٣", tint: Some(Blue))
+name = "中\\#ǅ中٣"
+no = 43096
+box = Box(43096, label: "中\\#ǅ中٣", tint: none)
+name = "中\\#ǅ中٣"
 no = 16317
-box = Box(55326, label: "PT", tint: none)
-name = "PT"
+box = Box(55326, label: "ji", tint: none)
+name = "ji"
+no = 43096
+box = Box(9231, label: "ji", tint: none)
+name = "ji"
 # draws.never_above_ninety, trace 0
 draws.raise(16) -> Ok(16)
 draws.raise(29) -> Ok(45)
@@ -377,39 +377,39 @@ by = 0
 by = 2
 by = 1
 # draws.never_above_ninety, trace 2
-draws.raise(2) -> Ok(2)
-draws.raise(23) -> Ok(25)
-draws.raise(3) -> Ok(28)
-draws.raise(22) -> Ok(50)
+draws.raise(4) -> Ok(4)
+draws.raise(2) -> Ok(6)
+draws.raise(30) -> Ok(36)
+draws.raise(22) -> Ok(58)
 draws.rows = Map(90 -> Box(90, label: ":", tint: Some(Green)), 153 -> Box(153, label: ":", tint: none))
 draws.said = none
 draws.total = 0
-draws.level = 50
+draws.level = 58
 by = 0
 by = 0
-by = 7
-by = 0
-by = -18446744073709551615
-by = -5
-by = 5968618065850396
-by = 949894707913845
+by = 163
+by = 2
+by = 8
+by = 24462
+by = 6
+by = -4
 # draws.never_above_ninety, trace 3
-draws.raise(7) -> Ok(62)
-draws.raise(28) -> Ok(90)
-draws.raise(16) -> Err(fail TooHigh)
-draws.raise(7) -> Err(fail TooHigh)
+draws.raise(3) -> Ok(58)
+draws.raise(21) -> Ok(79)
+draws.raise(5) -> Ok(84)
+draws.raise(17) -> Err(fail TooHigh)
 draws.rows = Map()
 draws.said = Some(Word(","))
 draws.total = 17718967816383735
-draws.level = 90
-by = 10
-by = 10
-by = 99999
+draws.level = 84
+by = 17718967816383736
+by = 3
+by = 3000
+by = 1
 by = 17718967816383735
 by = 99
 by = 17718967816383735
 by = 6
-by = 107277342436752
 # draws.each_box_under_its_number, trace 0
 draws.move(15561, to: Box(15561, label: "\u{2028}\u{0}", tint: none)) -> Ok(())
 draws.put(27, label: "\u{2028}\u{0}") -> Ok(())
@@ -445,36 +445,36 @@ no = 31448
 no = 99999
 no = 2106
 # draws.each_box_under_its_number, trace 2
-draws.move(1, to: Box(1, label: ".", tint: none)) -> Ok(())
-draws.move(1, to: Box(1, label: ".", tint: Some(Blue))) -> Ok(())
-draws.move(1, to: Box(1, label: ".", tint: none)) -> Ok(())
-draws.move(1, to: Box(1, label: ".", tint: Some(Green))) -> Ok(())
-draws.rows = Map(1 -> Box(1, label: ".", tint: Some(Green)))
+draws.move(91, to: Box(91, label: "\u{2028}ǅaß😀ǅ", tint: Some(Red))) -> Ok(())
+draws.move(91, to: Box(91, label: "\u{2028}ǅaß😀ǅ", tint: Some(Blue))) -> Ok(())
+draws.move(91, to: Box(91, label: "\u{2028}ǅaß😀ǅ", tint: none)) -> Ok(())
+draws.move(91, to: Box(99998, label: "\u{2028}ǅaß😀ǅ", tint: Some(Green))) -> Ok(())
+draws.rows = Map(99998 -> Box(99998, label: "\u{2028}ǅaß😀ǅ", tint: Some(Green)))
 draws.said = none
 draws.total = 0
 draws.level = 0
-no = 1
-no = 1
-no = 1
+no = 91
+no = 91
+no = 91
 no = 12508
-no = 1
-no = 1
-no = 1
+no = 91
+no = 91
+no = 91
 no = 2400
 # draws.each_box_under_its_number, trace 3
-draws.move(43580, to: Box(43580, label: "91f6zn", tint: none)) -> Ok(())
-draws.put(83794, label: "91f6zn") -> Ok(())
-draws.move(35014, to: Box(83794, label: "91F6ZN", tint: Some(Blue))) -> Ok(())
-draws.move(1, to: Box(1, label: "91F6ZN", tint: Some(Red))) -> Ok(())
-draws.rows = Map(1 -> Box(1, label: "91F6ZN", tint: Some(Red)), 43580 -> Box(43580, label: "91f6zn", tint: none), 83794 -> Box(83794, label: "91F6ZN", tint: Some(Blue)))
+draws.put(78271, label: "/") -> Ok(())
+draws.put(78271, label: "/") -> Ok(())
+draws.put(78271, label: "/") -> Ok(())
+draws.move(78271, to: Box(78271, label: "/", tint: none)) -> Ok(())
+draws.rows = Map(78271 -> Box(78271, label: "/", tint: none))
 draws.said = Some(Pair(Blue, b: Red))
 draws.total = 9
 draws.level = 0
-no = 43580
-no = 60
-no = 43580
+no = 99998
 no = 1
-no = 43580
-no = 83794
-no = 66194
-no = 83794
+no = 99998
+no = 78271
+no = 60
+no = 78271
+no = 78271
+no = 78271

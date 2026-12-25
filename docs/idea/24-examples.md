@@ -13,7 +13,7 @@ const bob: Id[User] = Id(2);
 
 @pre(base >= 0USD)
 @post(0USD <= result <= base)
-@cases((100USD, false, 3d) -> 100USD, (100USD, false, 30d) -> 90USD, (100USD, true, 30d) -> 72USD)
+@cases((100USD, false, 13d) -> 100USD, (0.05USD, false, 14d) -> 0.04USD, (100USD, true, 30d) -> 72USD)
 fn price(base: Money[USD], vip: Bool, early: Time) -> Money[USD] =
   (base * (if vip then 80% else 100%) * (if early >= 14d then 90% else 100%)).round(half_even);
 
@@ -44,6 +44,10 @@ rule release(n: SeatNo) = { seats[n] = Free; }
 law sold_is_final(t: Trace[hold | buy | release], n: SeatNo) =
   t.steps.all(it.before[n].is(Sold(_)) implies it.after[n] == it.before[n]);
 
+@why("a seat is sold to nobody but the one it is held for")
+law only_its_holder_buys_a_seat(t: Trace[hold | buy | release]) =
+  t.steps.all(s => s.event.is(buy(by, n)) and s.reply.is(Ok(_)) implies s.before[n].is(Held(by, _)));
+
 law vip_never_pays_more(b: Money[USD] where self >= 0USD, e: Time) =
   price(b, true, e) <= price(b, false, e);
 
@@ -60,6 +64,15 @@ test unpaid_hold_lapses = {
   buy(ana, 1) -> fail NotHeld;
   hold(bob, 1) -> 20min;
   seats[1] -> Held(bob, 20min);
+}
+
+@given(ana_holds)
+test a_held_seat_is_sold_once = {
+  buy(bob, 1) -> fail NotHeld;
+  buy(ana, 1);
+  seats[1] -> Sold(ana);
+  buy(ana, 1) -> fail NotHeld;
+  hold(bob, 1) -> fail Taken;
 }
 
 @given(ana_holds)
@@ -161,6 +174,14 @@ test nobody_presses_for_another = {
   assert not Task[milk].done;
 }
 
+@why("a session may outlive its user")
+@given(signed_up)
+test whoever_is_no_user_adds_nothing = {
+  create(Id(9), title: "milk") -> fail NotFound;
+  press(Id(9), act: Create("milk", due: none)) -> fail NotFound;
+  assert Task.size == 0;
+}
+
 @given(signed_up)
 test what_is_gone_is_refused_by_name = {
   press(ana, act: Complete(Id(9))) -> fail NotFound;
@@ -197,7 +218,7 @@ const HOOK: Url = url"https://hooks.example.com/postly/1";
 entity Endpoint(
   org: Id[orgs.Org],
   url: Url,
-  @secret secret: Token,
+  @secret secret: http.Secret,
   disabled: Option[Text] = none,
   created: Time,
 );
@@ -218,7 +239,7 @@ entity Delivery(
   streak: Int,
 );
 
-type Issued(id: Id[Endpoint], url: Url, @secret secret: Token);
+type Issued(id: Id[Endpoint], url: Url, @secret secret: http.Secret);
 
 @status(409)
 @fix("remove(org: {org}, id) as the org's owner frees a slot")
@@ -250,7 +271,7 @@ fn screen(url: Url) = {
 @fails(UrlRefused)
 pub rule add(by: Id[orgs.Member], org: Id[orgs.Org], url: Url) -> Issued = {
   screen(url);
-  let secret = random.token();
+  let secret = http.secret();
   let id = Endpoint.add(org, url: url, secret: secret, created: now());
   return Issued(id, url: url, secret: secret);
 }
@@ -332,6 +353,11 @@ law cap_holds(t: Trace[add | remove], org: Id[orgs.Org]) =
 law seq_counts_from_one(t: Trace[deliver | record], e: Id[Endpoint]) =
   t.states.all(s => s.Delivery.values.filter(it.endpoint == e).map(it.seq).sort(it)
     == (1..=s.Delivery.values.filter(it.endpoint == e).size).list);
+
+@why("a post goes to the receivers of the org that wrote it, and nobody else learns of it")
+@given(orgs.seeded)
+law an_org_hears_of_its_own_posts(t: Trace[add | posts.write | posts.publish]) =
+  t.states.all(s => s.Delivery.values.all(it.org == s.Post[it.post].org));
 
 @given(orgs.seeded)
 test refuses_what_only_we_could_reach = {
@@ -454,9 +480,15 @@ pub rule publish(id: Id[Post]) = {
   Post[id].live = true;
   published.emit(id);
 }
+
+test nobody_hears_of_it_twice = {
+  let post = write(orgs.acme, title: "hello");
+  publish(post);
+  publish(post) -> fail Published;
+}
 ```
 
-A receiver that is down costs its own deliveries and nobody else's: one delivery is one task, with its own tries. `add` hands out the secret once, `@secret` keeps it out of everything else, and `sign:` lets the receiver tell who called. `http.is_public` reads the host as it is written; a name can lead inside all the same, which only the sender's network can refuse.
+A receiver that is down costs its own deliveries and nobody else's: one delivery is one task, with its own tries. `add` hands out the secret once, `@secret` keeps it out of everything else, and `sign:` lets the receiver tell who called. `http.is_public` reads the host as it is written; a name can lead inside all the same, so an app asks once more, of the address that it connects to.
 
 ## Game movement
 
@@ -818,6 +850,31 @@ fn pages(written: Map[PageId, Bytes], kept: Map[PageId, Page]) -> Map[PageId, Pa
 @given(acked -> Set())
 law sorted(t: Trace[put | commit | evict | restart]) =
   t.states.all(s => s.cache.values.all(p => p.keys() == p.keys().sort(it)));
+
+@why("a page that left the memory is on the disk, and comes back with all that was in it")
+test a_page_goes_and_comes_back = {
+  put(1, id: 7, key: b"a", value: b"old");
+  put(1, id: 7, key: b"a", value: b"new");
+  evict(7) -> fail WalFirst;
+  commit(1);
+  put(1, id: 7, key: b"b", value: b"late") -> fail Ended;
+  evict(7);
+  assert not (7 in cache) and Page.decode(disk[7]).keys() == [b"a"];
+  put(2, id: 7, key: b"b", value: b"more");
+  assert cache[7].get(b"a") == Some(b"new") and cache[7].keys() == [b"a", b"b"];
+}
+
+test the_power_goes_while_somebody_writes = {
+  put(1, id: 7, key: b"a", value: b"done");
+  commit(1);
+  put(2, id: 7, key: b"b", value: b"half");
+  commit(3);
+  evict(7) -> fail Pinned;
+  restart(0);
+  assert cache[7].get(b"a") == Some(b"done") and cache[7].get(b"b") == none;
+  put(2, id: 7, key: b"c", value: b"half") -> fail Ended;
+  evict(7);
+}
 ```
 
 Without the line `Wal.sync();`, `durable` is false: the transaction that somebody was told is done is not on the disk. Without the second guard of `evict`, `restored` is: a page on the disk has what may still be undone. Without `lost`, `whole` is: somebody goes on behind a power cut and commits what is half gone. The same program with pages of 512 bytes, which fill, is [`vocab-storage-pages`](../../src/corpus/vocab-storage-pages/main.slg) of the corpus.
@@ -941,6 +998,7 @@ entity Booking(room: Id[Room], by: Id[User], from: Date, until: Date);
 const ana: Id[User] = Id(1);
 const bob: Id[User] = Id(2);
 const blue: Id[Room] = Id(1);
+const green: Id[Room] = Id(2);
 const JULY: Date = date"2027-07-01";
 
 fn is_in(b: Booking, room: Id[Room], from: Date, until: Date) -> Bool =
@@ -975,7 +1033,9 @@ test one_guest_leaves_as_the_next_arrives = {
   let hers = book(ana, room: blue, from: JULY, until: JULY + 3);
   book(bob, room: blue, from: JULY + 2, until: JULY + 4) -> fail Taken;
   book(bob, room: blue, from: JULY + 3, until: JULY + 4);
+  book(bob, room: green, from: JULY, until: JULY + 3);
   move(ana, id: hers, from: JULY + 1, until: JULY + 3);
+  book(bob, room: blue, from: JULY, until: JULY + 1);
   move(ana, id: hers, from: JULY + 1, until: JULY + 4) -> fail Taken;
   move(bob, id: hers, from: JULY, until: JULY + 1) -> fail NotFound;
 }
@@ -1017,9 +1077,9 @@ test a_tenth_and_then_everybody = {
   assert (1..=1000).filter(is_on("dark", user: Id(it))).size in 80..=120;
   widen("dark", to: 5) -> fail Narrower;
   widen("dark", to: 100);
-  assert (1..=1000).all(is_on("dark", user: Id(it))) and not is_on("light", user: Id(1));
+  assert (1..=1000).all(is_on("dark", user: Id(it)));
   stop("dark");
-  assert not is_on("dark", user: Id(1));
+  assert not (1..=1000).any(is_on("dark", user: Id(it)) or is_on("light", user: Id(it)));
 }
 ```
 
@@ -1130,7 +1190,9 @@ test the_next_one_waits_for_the_end = {
   clock.advance(9s);
   stand(b) -> fail Led;
   clock.advance(1s);
+  renew(a) -> fail Over;
   stand(b);
+  assert told[b] == lease;
   renew(a) -> fail Over;
   resign(b);
   stand(a);

@@ -1,13 +1,15 @@
 //! Results, and how a person reads them.
 
+use crate::counterexample::Broke;
 use crate::pending::Pending;
 use crate::plan::Check;
 use crate::premises::{Premise, premises};
 use spec_lang_diag::Diag;
-use spec_lang_engine::watch::Took;
+use spec_lang_engine::watch::{Took, is_out_of_steps};
 use spec_lang_ir::Program;
 use spec_lang_ir::laws::looks_ahead;
 use spec_lang_syntax::SourceMap;
+use spec_lang_wire::Json;
 use spec_lang_world::parallel::Tally;
 use spec_lang_world::{Config, Digest, Weight};
 use std::collections::BTreeSet;
@@ -251,9 +253,12 @@ pub struct CheckResult {
     pub unmet: Vec<u32>,
     /// It passed and nothing was asked: every call it traces was refused, or no premise was met.
     pub vacuous: bool,
-    /// The evaluation steps of a check that was run or passed before; with `jobs` above 1 a test that it starts from can
-    /// count more than once.
+    /// The evaluation steps of a check that was run or passed before. Those of a pass are the same with any `jobs`; what a
+    /// red one takes hangs on how many runs the other threads had begun.
     pub took: Took,
+    /// What broke it, of a check that draws its cases: to run that alone ([`Found::read`]). For no file, since it may hold a
+    /// value that nobody is to read.
+    pub case: Option<Json>,
     /// The started tasks that still waited when a test ended, and that it does not ask about. Of a property those of the
     /// first run that left any.
     pub pending: Vec<Pending>,
@@ -278,9 +283,16 @@ impl CheckResult {
             unmet: Vec::new(),
             vacuous: false,
             took: Took::default(),
+            case: None,
             pending: Vec::new(),
             micros: 0,
         }
+    }
+
+    /// Whether the run that speaks for it was stopped for want of steps: then it may be right all the same. On many threads
+    /// one that nobody waited for can have run out too, which [`crate::Runner::ran_out`] tells and this does not.
+    pub fn ran_out(&self) -> bool {
+        self.diag.as_ref().is_some_and(is_out_of_steps)
     }
 
     /// The premises that no run met.
@@ -406,6 +418,13 @@ impl Listing {
         }
         self.red.push((c.name.clone(), d.clone()));
         out
+    }
+
+    /// What there is to say of the check `name` before its line, which comes next and has its verdict.
+    pub fn broke(name: &str, broke: &Broke) -> String {
+        let Broke { on, calls, .. } = broke;
+        let calls = calls.map(|n| format!(", {n} call{}", if n == 1 { "" } else { "s" })).unwrap_or_default();
+        format!("  red: {name} on {on}{calls}. A smaller case is looked for, and the report of the check follows.\n")
     }
 
     /// What is known of the checks since their lines were written: of each that says more than it did, what that is.

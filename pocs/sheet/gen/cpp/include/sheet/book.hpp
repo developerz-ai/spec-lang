@@ -128,36 +128,36 @@ slg_program::sheet::book::Edit change(
     const rt::Map<slg_program::sheet::cell::Cell, rt::Option<slg_program::sheet::content::Content>>& now);
 
 // what is typed in a cell once its formula reads the lines where they are now
-// fn sheet.book.moved (sheet/book.slg:258)
+// fn sheet.book.moved (sheet/book.slg:261)
 slg_program::sheet::content::Content moved(const slg_program::sheet::content::Content& c,
                                            const slg_program::sheet::shift::Shift& how);
 
-// fn sheet.book.shifted (sheet/book.slg:264)
+// fn sheet.book.shifted (sheet/book.slg:267)
 rt::Map<slg_program::sheet::cell::Cell, rt::Option<slg_program::sheet::content::Content>> shifted(
     program::Machine& ctx, const slg_program::sheet::shift::Shift& how);
 
 // nothing is in the last line, and no formula names it, so nothing falls off the sheet and a deletion takes the insertion back
-// fn sheet.book.has_room (sheet/book.slg:277)
+// fn sheet.book.has_room (sheet/book.slg:280)
 bool has_room(program::Machine& ctx, const slg_program::sheet::cell::Line& line);
 
 // what a person sees in a cell
-// fn sheet.book.shown (sheet/book.slg:315)
+// fn sheet.book.shown (sheet/book.slg:318)
 rt::Text shown(program::Machine& ctx, const slg_program::sheet::cell::Cell& at);
 
 // what a person finds in it when they open it
-// fn sheet.book.entry (sheet/book.slg:320)
+// fn sheet.book.entry (sheet/book.slg:323)
 rt::Text entry(program::Machine& ctx, const slg_program::sheet::cell::Cell& at);
 
 // what a formula would be worth that is asked and put nowhere
-// fn sheet.book.asked (sheet/book.slg:328)
+// fn sheet.book.asked (sheet/book.slg:331)
 rt::Text asked(program::Machine& ctx, const rt::Text& typed);
 
 // the blocks an arrow comes from when a person looks at this cell
-// fn sheet.book.read_from (sheet/book.slg:336)
+// fn sheet.book.read_from (sheet/book.slg:339)
 rt::List<slg_program::sheet::cell::Block> read_from(program::Machine& ctx, const slg_program::sheet::cell::Cell& at);
 
-// the cells in use as rows of texts: what they show, or what was typed
-// fn sheet.book.table (sheet/book.slg:340)
+// the rows down to the last one in use, as texts: what the cells show, or what was typed. A row ends with its last cell in use, so one cell in the far corner is ten thousand rows and not seven million fields
+// fn sheet.book.table (sheet/book.slg:343)
 rt::List<rt::List<rt::Text>> table(program::Machine& ctx, bool as_typed);
 
 // works out the changed cells and everything that reads them, however far, each after all it reads; what is left then goes in a circle, and what only reads a circle comes after it
@@ -177,19 +177,19 @@ void put(program::Machine& ctx, const slg_program::sheet::cell::Cell& at, const 
 void open(program::Machine& ctx, const rt::List<rt::List<rt::Text>>& rows);
 
 // an empty line comes before this one, and formulas go on reading the cells they read
-// rule sheet.book.insert (sheet/book.slg:284)
+// rule sheet.book.insert (sheet/book.slg:287)
 void insert(program::Machine& ctx, const slg_program::sheet::cell::Line& line);
 
 // a line goes with what is in it; a formula that read a cell of it says so
-// rule sheet.book.delete (sheet/book.slg:292)
+// rule sheet.book.delete (sheet/book.slg:295)
 void delete_(program::Machine& ctx, const slg_program::sheet::cell::Line& line);
 
 // the last edit is taken back; what it changed is worked out like any other edit
-// rule sheet.book.undo (sheet/book.slg:299)
+// rule sheet.book.undo (sheet/book.slg:302)
 void undo(program::Machine& ctx);
 
 // the last edit that was taken back is done again
-// rule sheet.book.redo (sheet/book.slg:307)
+// rule sheet.book.redo (sheet/book.slg:310)
 void redo(program::Machine& ctx);
 
 }  // namespace slg_program::sheet::book

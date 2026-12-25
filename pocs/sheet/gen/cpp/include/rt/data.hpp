@@ -93,6 +93,10 @@ Data to_data(Unit);
 Data to_data(bool value);
 Data to_data(Int value);
 Data to_data(const Text& value);
+// Defined where a program has one. It is said here, for a word is C++'s own type: what is told behind the templates below
+// is not found by them, and `bool` is taken.
+template <Word W>
+Data to_data(W value);
 template <class T>
 Data to_data(const Option<T>& value);
 template <class T>
@@ -110,6 +114,8 @@ void from_data(const Data& data, Unit& value);
 void from_data(const Data& data, bool& value);
 void from_data(const Data& data, Int& value);
 void from_data(const Data& data, Text& value);
+template <Word W>
+void from_data(const Data& data, W& value);
 template <class T>
 void from_data(const Data& data, Option<T>& value);
 template <class T>

@@ -34,9 +34,9 @@ Answer wrong(int status, std::string_view error, const Members& members) {
   return answer;
 }
 
-Answer bad(std::string_view why, std::string_view parameter) {
+Answer bad(std::string_view why, std::optional<std::string_view> parameter) {
   Members members;
-  if (!parameter.empty()) members.emplace_back("parameter", as_json(parameter));
+  if (parameter) members.emplace_back("parameter", as_json(*parameter));
   members.emplace_back("why", as_json(why));
   return wrong(400, "BadRequest", members);
 }

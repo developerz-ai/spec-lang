@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as rt from "../../../runtime/index.ts";
-import { replaceAtomically } from "./atomic-write.ts";
+import { replaceAtomically, sweep } from "./atomic-write.ts";
 import { decode, encode, Full, MAX_INT, Unfit } from "./codec.ts";
 import { readJson } from "./json-reader.ts";
 import { lock } from "./lock.ts";
@@ -35,6 +35,16 @@ test("a replace into a missing directory fails and leaves nothing", () => {
   inTempDir((dir) => {
     expect(replaceAtomically(join(dir, "none", "store"), Buffer.from("new\n"), 7)).toBe(false);
     expect(readdirSync(dir)).toEqual([]);
+  });
+});
+
+test("what a killed process left is removed, and nothing else", () => {
+  inTempDir((dir) => {
+    const gone = Bun.spawnSync(["true"]).pid;
+    const stay = [`other.${gone}.tmp`, `store.5.${gone}.tmp`, `store.${process.pid}.tmp`];
+    for (const name of [`store.${gone}.tmp`, ...stay]) writeFileSync(join(dir, name), "half");
+    sweep(join(dir, "store"));
+    expect(readdirSync(dir).sort()).toEqual(stay.sort());
   });
 });
 

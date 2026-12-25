@@ -130,7 +130,7 @@ fn an_app_that_is_not_there_is_refused() {
 }
 
 #[test]
-fn every_printed_file_parses_without_a_warning() {
+fn every_printed_file_compiles_without_a_warning() {
     if !ruby() {
         return;
     }
@@ -151,9 +151,10 @@ fn every_printed_file_parses_without_a_warning() {
             .filter(|f| f.path.ends_with(".rb") || f.path.starts_with("exe/") || f.path == "bin/test")
             .map(|f| dir.join(&f.path))
             .collect();
-        let out = Command::new("ruby").arg("-wc").args(&ruby_files).output().expect("ruby runs");
-        let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-        assert!(out.status.success() && !said.contains("warning"), "{name}: {said}");
+        let compiles = "ARGV.each { |file| RubyVM::InstructionSequence.compile_file(file) }";
+        let out = Command::new("ruby").args(["-w", "-e", compiles]).args(&ruby_files).output().expect("ruby runs");
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success() && said.is_empty(), "{name}: {said}");
     }
 }
 
@@ -184,12 +185,12 @@ fn agrees(name: &str) {
         return;
     }
     let project = programs().join(name);
-    let expected: Vec<(String, &str)> = spec_lang_lir::eval::run_all(&lower(&project), Config::default())
-        .into_iter()
-        .map(|c| (c.name, c.status.as_str()))
-        .collect();
+    let all = spec_lang_lir::eval::run_all(&lower(&project), Config::default());
+    let green = all.iter().all(|c| c.diag.as_ref().is_none_or(|d| d.code == "B-FOREIGN"));
+    let expected: Vec<(String, &str)> = all.into_iter().map(|c| (c.name, c.status.as_str())).collect();
     let dir = printed(name, &project);
-    let (lines, _) = run(&dir, &["--jobs", "2"]);
+    let (lines, code) = run(&dir, &["--jobs", "2"]);
+    assert_eq!(code, Some(i32::from(!green)), "{lines:#?}");
     let got: Vec<(String, &str)> = lines
         .iter()
         .map(|l| (field(l, "check").expect("a name").to_string(), field(l, "status").expect("a status")))
@@ -200,6 +201,12 @@ fn agrees(name: &str) {
 #[test]
 fn a_row_on_a_test_is_a_run_of_it() {
     agrees("rows");
+}
+
+/// Work that is left is as red as a mistake, though the check is only blocked.
+#[test]
+fn a_hole_ends_with_one() {
+    agrees("hole");
 }
 
 #[test]
@@ -295,7 +302,10 @@ end.max
 abort "the old ones changed" unless set.size == 1000 && map.size == 1000
 puts most <= 3 * 12 ? "few" : "#{most} looks"
 "##;
-    let out = Command::new("ruby").arg("-I").arg(dir.join("lib")).args(["-e", script]).output().expect("ruby runs");
+    // Ruby reads the text of `-e` by the locale, which a bare container has not set.
+    let mut ruby = Command::new("ruby");
+    ruby.env("LC_ALL", "C.UTF-8").arg("-I").arg(dir.join("lib")).args(["-e", script]);
+    let out = ruby.output().expect("ruby runs");
     assert_eq!(String::from_utf8_lossy(&out.stdout), "few\n", "{}", String::from_utf8_lossy(&out.stderr));
 }
 

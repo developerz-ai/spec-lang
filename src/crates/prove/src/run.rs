@@ -5,15 +5,18 @@
 //! terms, at least one came to the claim, and none broke it.
 
 use crate::audit::{Audit, Auditor, Seen};
-use crate::claim::{Claim, Kind};
+use crate::claim::{Claim, End, Kind, Owed};
 use crate::draw::{self, Decl};
-use crate::encode::{Encoder, Entry, Gone, NotSeen, Since};
-use crate::solve::{Asked, Found, Stop, Why, solve};
-use crate::term::Terms;
+use crate::encode::{Encoder, Entry, Gone, NotSeen};
+use crate::rests::{self, Rest};
+use crate::solve::{Asked, Case, Found, Stop, Why, solve};
+use crate::unasked::{self, Unasked};
+use crate::{copies, stops};
 use spec_lang_diag::Diag;
 use spec_lang_ir::{DeclRef, Mentions, Program, mentions};
 use spec_lang_ir::{FnId, RuleId, RuleKind};
-use spec_lang_lir::eval::{Call, Callee, Halt, Heard, Machine};
+use spec_lang_lir::eval::{self, Call, Halt, Heard, Machine};
+use spec_lang_lir::facts::{Callee, Facts};
 use spec_lang_lir::{Body, Lir};
 use spec_lang_proof::{Fault, TermId};
 use spec_lang_syntax::Span;
@@ -32,6 +35,10 @@ pub struct Options {
     pub seed: u64,
     /// Threads. No answer depends on it.
     pub jobs: usize,
+    /// Whether a run that a promise of another declaration stops is held against the ruling on it (`stops.rs`). For the
+    /// toolchain's own tests: it goes by the place in the text, which may stand for more than one claim, so what it says
+    /// may be no defect.
+    pub stops: bool,
 }
 
 /// How many looks a declaration has for each step of [`Options::steps`]: once for the search, once for the audit. A look
@@ -40,9 +47,16 @@ pub const LOOKS: u64 = 5_000;
 /// The part of them that one claim may use, so that a hard one leaves enough for those behind it.
 pub(crate) const SHARE: u64 = 8;
 
+impl Options {
+    /// `; --budget 8000 gives twice as many`, for what ended before an answer. Nothing where no budget is twice as large.
+    pub(crate) fn hint(&self) -> String {
+        self.steps.checked_mul(2).map_or(String::new(), |n| format!("; `--budget {n}` gives twice as many"))
+    }
+}
+
 impl Default for Options {
     fn default() -> Options {
-        Options { steps: 4_000, runs: 100, seed: 0, jobs: 1 }
+        Options { steps: 4_000, runs: 100, seed: 0, jobs: 1, stops: false }
     }
 }
 
@@ -117,6 +131,30 @@ pub struct Ruling {
     pub level: Level,
     /// Runs of the audit that came to it.
     pub reached: u32,
+    /// Of a proof the promises it leans on that are not proven themselves, and the holes that a run may come to first.
+    pub rests: BTreeSet<Rest>,
+    /// Where the ruling is on the copy of a `fn`: `over the rows that `mine` may read`.
+    pub over: Option<String>,
+    /// Of a proof that a row is there: a call by who may not write it is refused all the same, and nothing shows that none is.
+    pub denied: bool,
+    pub(crate) end: End,
+    /// What its proof leans on of what others answer for, and of the claims before it.
+    pub(crate) leans: Vec<Owed>,
+}
+
+impl Ruling {
+    /// Of one that is neither proven nor broken: the runs on which it held.
+    pub fn sampled(&self) -> Option<u32> {
+        (matches!(self.level, Level::Unknown { counter: None, .. }) && self.reached > 0).then_some(self.reached)
+    }
+}
+
+/// A claim with a proof that a run breaks.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unsound {
+    pub claim: String,
+    /// `a run`, or whose.
+    pub by: String,
 }
 
 /// Everything of one declaration.
@@ -129,9 +167,11 @@ pub struct Report {
     pub claims: Vec<Ruling>,
     /// Pieces nothing was said about; claims in them are not listed.
     pub not_seen: Vec<NotSeen>,
+    /// What others owe it, and nobody rules on them: a run may be stopped there.
+    pub(crate) unasked: Vec<Unasked>,
     pub audit: Audit,
-    /// Claims with a certificate that a run breaks all the same, by their keys. None of them is proven.
-    pub unsound: Vec<String>,
+    /// Claims with a certificate that a run breaks all the same. None of them is proven.
+    pub unsound: Vec<Unsound>,
     /// Claims whose certificate the kernel did not take, each with the reason.
     pub refused: Vec<String>,
     /// By the clock: for a person, never for a file.
@@ -139,6 +179,11 @@ pub struct Report {
 }
 
 impl Report {
+    /// Everything of it that nobody ruled on: pieces of its text, and what is owed to it where nobody answers for that.
+    pub fn open(&self) -> impl Iterator<Item = &NotSeen> {
+        self.not_seen.iter().chain(self.unasked.iter().filter(|u| !u.is_listed).map(|u| &u.piece))
+    }
+
     pub fn count(&self, level: &str) -> usize {
         self.claims.iter().filter(|c| c.level.as_str() == level).count()
     }
@@ -168,8 +213,8 @@ impl Report {
             let says = format!("the terms of `{}` are not what it does, so nothing of it is proven: {w}", self.name);
             out.push(Diag::error("E-PROVE-AUDIT", self.span, says).with_decl(self.name.clone()));
         }
-        for key in &self.unsound {
-            let says = format!("`{key}` has a proof that the kernel accepted, and a run breaks it");
+        for Unsound { claim, by } in &self.unsound {
+            let says = format!("`{claim}` has a proof that the kernel accepted, and {by} breaks it");
             out.push(Diag::error("E-PROVE-UNSOUND", self.span, says).with_decl(self.name.clone()));
         }
         for c in &self.claims {
@@ -196,15 +241,17 @@ impl Tally for Reports {
     }
 }
 
-/// Every function and rule of the program with a body of its own, functions first, each in the order written, an instance
-/// of a generic one behind them. Not those of a library, nor what the LIR adds for a program that waits.
+/// Every function and rule of the program, functions first, each in the order written, an instance of a generic one behind
+/// them, and a generic one itself only when it has none. Not those of a library, nor what the LIR adds.
 pub fn declarations(prog: &Program, lir: &Lir) -> Vec<Decl> {
     let own = |d: Decl| written(prog, lir, d).is_some_and(|d| prog.module(prog.info(d).module).library.is_none());
-    let has_body = |b: &Body| matches!(b, Body::Expr(_));
-    let fns = (0..).map(FnId).zip(&lir.fns).filter(|(_, f)| has_body(&f.body)).map(|(f, _)| Decl::Fn(f));
-    let rules = (0..).map(RuleId).zip(&lir.rules);
-    let rules = rules.filter(|(_, r)| has_body(&r.body) || r.kind == RuleKind::Task).map(|(r, _)| Decl::Rule(r));
-    fns.chain(rules).filter(|d| own(*d)).collect()
+    let fns = (0..).map(FnId).take(lir.fns.len()).map(Decl::Fn);
+    let rules = (0..).map(RuleId).take(lir.rules.len()).map(Decl::Rule);
+    let all: Vec<Decl> = fns.chain(rules).filter(|d| own(*d)).collect();
+    let is_template = |d: &Decl| matches!(d.body(lir), Body::Template);
+    let made: BTreeSet<DeclRef> =
+        all.iter().filter(|d| !is_template(d)).filter_map(|d| written(prog, lir, *d)).collect();
+    all.into_iter().filter(|d| !is_template(d) || written(prog, lir, *d).is_some_and(|d| !made.contains(&d))).collect()
 }
 
 /// The declaration in the text: of an instance the generic one, of what the LIR adds none.
@@ -228,6 +275,18 @@ fn elsewhere(prog: &Program, d: DeclRef) -> Option<&'static str> {
     (prog.rule(r).kind == RuleKind::Task).then_some("the body of a `task`")
 }
 
+/// A body that nothing here follows, and what it is: whoever leans on the declaration leans on that.
+pub(crate) fn hidden_body(b: &Body) -> Option<(&'static str, &'static str)> {
+    match b {
+        Body::Expr(_) => None,
+        Body::Machine(_) => Some(("stated", "a `machine` body")),
+        Body::Extern(_) => Some(("assumed", "a foreign body")),
+        Body::Template => Some(("stated", "a generic declaration that nothing calls, so nobody says of which types")),
+    }
+}
+
+pub use crate::unasked::arms;
+
 /// Rules on every claim of these declarations.
 pub fn prove(prog: &Program, lir: &Lir, decls: &[Decl], options: Options) -> Result<Vec<Report>, Diag> {
     // What stops here stops every run of the program.
@@ -238,18 +297,38 @@ pub fn prove(prog: &Program, lir: &Lir, decls: &[Decl], options: Options) -> Res
             Halt::Pass(_) | Halt::Open => Diag::load("the program does not start"),
         });
     }
-    let texts: Vec<Written> = decls.iter().map(|d| Written::of(prog, lir, *d)).collect();
+    let facts = Facts::of(lir);
+    let decls: Vec<Decl> = decls.iter().copied().chain(copies::of(lir, decls)).collect();
+    let texts: Vec<Written> = decls.iter().map(|d| Written::of(prog, lir, &facts, *d)).collect();
     let n = u32::try_from(decls.len()).unwrap_or(u32::MAX);
     let one = |heard: &mut Heard<'_>, i: u32| {
         let i = i as usize;
         let who = match decls[i] {
-            Decl::Fn(f) => Callee::Fn(f),
-            Decl::Rule(r) => Callee::Rule(r),
+            Decl::Fn(f) => eval::Callee::Fn(f),
+            Decl::Rule(r) => eval::Callee::Rule(r),
         };
-        let done = Reports(vec![report(lir, decls[i], &texts[i], heard.calls(who), options)]);
+        // The tests call a copy with what somebody may read, and not with who that is.
+        let heard = if decls[i].copy_of(lir).is_some() { &[] } else { heard.calls(who) };
+        let done = Reports(vec![report((lir, &facts), decls[i], &texts[i], heard, options)]);
         RunResult::<(), Reports> { tally: done, failure: None, record: None }
     };
-    Ok(decide(n, options.jobs.max(1), |()| Weight::Failed, || Heard::of(lir), one).tally.0)
+    let mut reports = decide(n, options.jobs.max(1), |()| Weight::Failed, || Heard::of(lir), one).tally.0;
+    let (own, copied) = reports.drain(..).partition(|r| r.decl.copy_of(lir).is_none());
+    reports = own;
+    copies::join(lir, &facts, &mut reports, copied);
+    if options.stops {
+        stops::hold(lir, &facts, &mut reports);
+    }
+    let behind = unasked::behind(prog, lir, &facts, &reports);
+    for owes in unasked::all(prog, lir, &facts).into_iter().chain(behind) {
+        if let Some(r) = reports.iter_mut().find(|r| r.decl == owes.of)
+            && !r.unasked.iter().any(|u| u.is_as(&owes))
+        {
+            r.unasked.push(owes);
+        }
+    }
+    rests::settle(lir, &mut reports);
+    Ok(reports)
 }
 
 /// What the text of a declaration says beside its LIR.
@@ -258,19 +337,30 @@ struct Written {
     mentions: Mentions,
     elsewhere: Option<&'static str>,
     caller: Caller,
+    /// Whether a call of it may call it again, also through a function that it is given.
+    comes_back: bool,
 }
 
 impl Written {
-    fn of(prog: &Program, lir: &Lir, d: Decl) -> Written {
-        let of =
-            |d| Written { mentions: mentions(prog, d), elsewhere: elsewhere(prog, d), caller: Caller::of(prog, d) };
-        written(prog, lir, d).map(of).unwrap_or_default()
+    fn of(prog: &Program, lir: &Lir, facts: &Facts, d: Decl) -> Written {
+        let comes_back = facts.is_recursive(match d {
+            Decl::Fn(f) => Callee::Fn(f),
+            Decl::Rule(r) => Callee::Rule(r),
+        });
+        let Some(d) = written(prog, lir, d.origin(lir)) else { return Written { comes_back, ..Written::default() } };
+        Written { mentions: mentions(prog, d), elsewhere: elsewhere(prog, d), caller: Caller::of(prog, d), comes_back }
     }
 }
 
-fn report<'l>(lir: &'l Lir, decl: Decl, text: &'l Written, heard: &[Call<'l>], options: Options) -> Report {
+fn report<'l>(
+    (lir, facts): (&'l Lir, &'l Facts),
+    decl: Decl,
+    text: &'l Written,
+    heard: &[Call<'l>],
+    options: Options,
+) -> Report {
     let from = Instant::now();
-    let info = decl.info(lir);
+    let info = decl.origin(lir).info(lir);
     let mut report = Report {
         decl,
         name: info.qualified.clone(),
@@ -278,6 +368,7 @@ fn report<'l>(lir: &'l Lir, decl: Decl, text: &'l Written, heard: &[Call<'l>], o
         span: info.span,
         claims: Vec::new(),
         not_seen: Vec::new(),
+        unasked: Vec::new(),
         audit: Audit::default(),
         unsound: Vec::new(),
         refused: Vec::new(),
@@ -289,7 +380,12 @@ fn report<'l>(lir: &'l Lir, decl: Decl, text: &'l Written, heard: &[Call<'l>], o
             return report;
         }
     }
-    let (Ok(at), Some(mut enc)) = (Machine::new(lir), Encoder::new(lir, &info.qualified)) else {
+    if let Body::Template = decl.body(lir) {
+        let what = hidden_body(decl.body(lir)).map(|(_, what)| what.to_string()).unwrap_or_default();
+        report.not_seen.push(NotSeen { span: Some(info.span), what });
+        return report;
+    }
+    let (Ok(at), Some(mut enc)) = (Machine::new(lir), Encoder::new(lir, facts, &info.qualified)) else {
         report.not_seen.push(NotSeen { span: Some(info.span), what: "a program that does not start".into() });
         return report;
     };
@@ -313,45 +409,68 @@ fn report<'l>(lir: &'l Lir, decl: Decl, text: &'l Written, heard: &[Call<'l>], o
     if let Err(gone) = enc.forget_states(outcome.as_ref()) {
         enc.not_seen.push(NotSeen { span: Some(info.span), what: format!("a term that could not be read: {gone:?}") });
     }
-    let log = std::mem::take(&mut enc.log);
-    let claims =
-        || log.iter().enumerate().filter_map(|(n, e)| if let Entry::Claim(c) = e { Some((n, c)) } else { None });
+    let claims: Vec<(usize, Claim)> = (0..)
+        .zip(&enc.log)
+        .filter_map(|(n, e)| if let Entry::Claim(c) = e { Some((n, c.clone())) } else { None })
+        .collect();
     let looks = u64::from(options.steps) * LOOKS;
     let mut left = looks;
     let mut found: BTreeMap<usize, Result<Found, Fault>> = BTreeMap::new();
-    for (n, c) in claims() {
+    let mut leans: BTreeMap<usize, Vec<Owed>> = BTreeMap::new();
+    for &(n, ref c) in &claims {
         let share = left.min(looks / SHARE);
         let mut own = share;
-        found.insert(n, asked(&mut enc, &log[..n], c, options.steps, &mut own));
+        found.insert(n, asked(&mut enc, (n, c), options.steps, &mut own, leans.entry(n).or_default()));
         left -= share - own;
     }
     let proved = found.iter().filter(|(_, f)| matches!(f, Ok(Found::Proved { goal: true, .. }))).map(|(&n, _)| n);
     let proved: BTreeSet<usize> = proved.collect();
-    enc.log = log;
-    let mut auditor = Auditor { enc: &mut enc, at: &at, decl, inputs: &inputs, outcome: outcome.as_ref(), looks };
-    let (audit, seen) = auditor.run((&text.mentions, heard), &proved, options.seed, options.runs);
+    let cases =
+        found.values().filter_map(|f| if let Ok(Found::Open(stop)) = f { Some(stop.case.clone()) } else { None });
+    let cases: Vec<Case> = cases.filter(|case| !case.is_empty()).collect();
+    let outcome = outcome.as_ref();
+    let mut auditor = Auditor::new(&mut enc, &at, decl, (&inputs, outcome), looks);
+    auditor.comes_back = text.comes_back;
+    let (audit, seen) = auditor.run((&text.mentions, heard), &proved, &cases, options);
     let log = std::mem::take(&mut enc.log);
     for (n, entry) in log.iter().enumerate() {
         let (Entry::Claim(c), Some(found)) = (entry, found.remove(&n)) else { continue };
         let seen = seen.get(&n).cloned().unwrap_or_default();
         match (&found, &seen.broken) {
-            (Ok(Found::Proved { .. }), Some(_)) => report.unsound.push(c.key.clone()),
+            (Ok(Found::Proved { .. }), Some(broken)) if !broken.unseen => {
+                report.unsound.push(Unsound { claim: c.key.clone(), by: "a run".into() })
+            }
             (Ok(Found::Open(Stop { why: Why::Refused(f), .. })), _) => report.refused.push(format!("{}: {f}", c.key)),
             _ => {}
         }
         if matches!(found, Ok(Found::Open(Stop { why: Why::Looks, .. }))) && seen.broken.is_none() {
-            let twice = options.steps.saturating_mul(2);
             let what = format!(
-                "`{}`: the looks are used up, {looks} for a declaration and {} for a claim; `--budget {twice}` gives \
-                 twice as many",
+                "`{}`: the looks are used up, {looks} for a declaration and {} for a claim{}",
                 c.key,
-                looks / SHARE
+                looks / SHARE,
+                options.hint()
             );
             report.not_seen.push(NotSeen { span: Some(c.span), what });
             continue;
         }
         let level = level(&enc, &at, (decl, &text.caller), &audit, c, found, &seen);
-        report.claims.push(Ruling { key: c.key.clone(), kind: c.kind, span: c.span, level, reached: seen.reached });
+        let denied = c.kind == Kind::Key && matches!(level, Level::Proven { .. }) && audit.refuses.contains(&c.span);
+        let holes = enc.holes.iter().filter(|(at, _)| *at <= n && matches!(level, Level::Proven { .. }));
+        let rests = holes
+            .map(|(_, hole)| Rest { claim: hole.clone(), level: "stated", why: "a hole".into(), call: None })
+            .collect();
+        report.claims.push(Ruling {
+            key: c.key.clone(),
+            kind: c.kind,
+            span: c.span,
+            level,
+            reached: seen.reached,
+            rests,
+            over: None,
+            denied,
+            end: c.end.clone(),
+            leans: leans.remove(&n).unwrap_or_default(),
+        });
     }
     contradicted(&mut report, &log, &audit.one_of);
     report.audit = audit;
@@ -360,7 +479,8 @@ fn report<'l>(lir: &'l Lir, decl: Decl, text: &'l Written, heard: &[Call<'l>], o
     report
 }
 
-/// A run was stopped by one of these claims: if each has a proof, one of the proofs is wrong, and none counts.
+/// A run was stopped by one of these claims: if each has a proof, one of the proofs is wrong, and none counts. One without
+/// a ruling, for the looks were used up on it, may be what stopped the run.
 fn contradicted(report: &mut Report, log: &[Entry], one_of: &BTreeSet<Vec<usize>>) {
     for of in one_of {
         let keys: Vec<&str> = of
@@ -369,10 +489,10 @@ fn contradicted(report: &mut Report, log: &[Entry], one_of: &BTreeSet<Vec<usize>
             .collect();
         let mut rulings: Vec<&mut Ruling> =
             report.claims.iter_mut().filter(|r| keys.contains(&r.key.as_str())).collect();
-        if rulings.iter().all(|r| matches!(r.level, Level::Proven { .. })) {
+        if rulings.len() == of.len() && rulings.iter().all(|r| matches!(r.level, Level::Proven { .. })) {
             for r in &mut rulings {
                 r.level = Level::Unknown { why: "a run is stopped here or at a claim like it".into(), counter: None };
-                report.unsound.push(r.key.clone());
+                report.unsound.push(Unsound { claim: r.key.clone(), by: "a run".into() });
             }
         }
     }
@@ -393,7 +513,7 @@ fn level<'l>(
         let run = Counter {
             call: draw::call(at.lir, decl, &broken.start),
             world: draw::world(at, &broken.start),
-            says: broken.says.clone(),
+            says: copies::plain(at.lir, &broken.says),
             own: seen.own,
         };
         return if !broken.from_the_start {
@@ -421,29 +541,25 @@ fn level<'l>(
     }
 }
 
-/// Asks whether a claim follows from what is known when a run comes to it.
-fn asked(enc: &mut Encoder<'_>, before: &[Entry], c: &Claim, steps: u32, looks: &mut u64) -> Result<Found, Fault> {
+/// Asks whether a claim follows from what is known when a run comes to it. `leans`: the promises a proof of it used.
+fn asked(
+    enc: &mut Encoder<'_>,
+    (at, c): (usize, &Claim),
+    steps: u32,
+    looks: &mut u64,
+    leans: &mut Vec<Owed>,
+) -> Result<Found, Fault> {
     if *looks == 0 {
         return Ok(Found::Open(Why::Looks.into()));
     }
-    let mut known: Vec<TermId> = Vec::new();
-    for entry in before {
-        match entry {
-            Entry::Fact { term, since, .. } => {
-                if *since != Since::Machine || matches!(c.kind, Kind::Fits | Kind::Room) {
-                    known.push(*term);
-                }
-            }
-            // A run that broke one did not get here. Of numbers that is not so: a machine holds more than is asked for.
-            Entry::Claim(earlier) if earlier.kind != Kind::Fits => {
-                known.push(enc.terms.implies(earlier.path, earlier.goal)?);
-            }
-            Entry::Claim(_) => {}
-        }
-    }
-    known.retain(|&t| t != Terms::TRUE);
+    let (known, promised): (Vec<TermId>, Vec<Option<Owed>>) =
+        enc.known_at(at, matches!(c.kind, Kind::Fits | Kind::Room))?.into_iter().unzip();
     let goal = enc.terms.implies(c.path, c.goal)?;
-    Ok(solve(&Asked { bank: &enc.terms.bank, known: &known, goal }, steps, looks))
+    let found = solve(&Asked { bank: &enc.terms.bank, known: &known, goal }, steps, looks);
+    if let Found::Proved { known: used, .. } = &found {
+        leans.extend(used.iter().filter_map(|&n| promised[n].clone()));
+    }
+    Ok(found)
 }
 
 /// What a proof would have needed, as far as it shows.

@@ -398,8 +398,9 @@ impl Asks<'_, '_> {
 fn queries(m: &mut Making<'_>, tables: &[Table]) {
     let queries = m.lir.queries.clone();
     let (reach, made) = (BTreeMap::new(), BTreeMap::new());
-    let mut sees = Sees { m, tables, queries: &queries, reach, made, views: Vec::new() };
+    let mut sees = Sees { m, tables, queries: &queries, reach, made, views: Vec::new(), asks: FnId(0) };
     for f in queries.iter().copied() {
+        sees.asks = f;
         let views = sees.reach(f);
         let Some(by) = sees.m.lir.func(f).params.iter().find(|p| p.name == CALLER).map(|p| named(CALLER, p.ty.clone()))
         else {
@@ -487,6 +488,8 @@ struct Sees<'a, 'b> {
     made: BTreeMap<FnId, FnId>,
     /// The tables that the body under way has as locals.
     views: Vec<usize>,
+    /// The one of the queries that is looked at.
+    asks: FnId,
 }
 
 impl Sees<'_, '_> {
@@ -528,6 +531,7 @@ impl Sees<'_, '_> {
             return *made;
         }
         let views = self.reach(f);
+        let of_states = views.iter().map(|i| (self.tables[*i].state, self.tables[*i].seen)).collect();
         let d = self.m.lir.func(f);
         let (span, name) = (d.info.span, format!("{}_seen", flat(&d.info)));
         let (own, result, check) = (d.params.clone(), d.result.clone(), d.result_check.clone());
@@ -545,6 +549,7 @@ impl Sees<'_, '_> {
         let d = &mut self.m.lir.fns[made.index()];
         d.params.extend(own);
         d.result_check = check;
+        d.copy_of = Some(CopyOf { func: f, asks: self.asks, views: of_states });
         parts.give(d);
         made
     }

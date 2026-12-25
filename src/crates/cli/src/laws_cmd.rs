@@ -1,6 +1,6 @@
 //! `spec-lang laws`: what was always true and stands nowhere, as questions to a person.
 
-use crate::args::Args;
+use crate::args::{Args, SAMPLING};
 use crate::render::{self, emit};
 use spec_lang_cache::Store;
 use spec_lang_ir::quote;
@@ -63,8 +63,11 @@ impl Asked {
     fn of(args: &Args<'_>, names: &[&str]) -> Asked {
         let named = args.words.len() - names.len();
         let project: String = args.words[..named].iter().map(|word| format!("{word} ")).collect();
-        let seed = args.value("--seed").map(|seed| format!(" --seed {seed}")).unwrap_or_default();
-        let again = format!("spec-lang laws {project}{}", names.join(" ")).trim_end().to_string() + &seed;
+        // Which laws are offered, and in which order, hangs on how much is sampled; never on the number of threads.
+        let sampled = SAMPLING.iter().filter(|flag| **flag != "--jobs");
+        let sampled = sampled.filter_map(|flag| Some(format!(" {flag} {}", args.value(flag)?)));
+        let again = format!("spec-lang laws {project}{}", names.join(" ")).trim_end().to_string();
+        let again = again + &sampled.collect::<String>();
         Asked { project, again }
     }
 }

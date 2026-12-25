@@ -2,9 +2,9 @@
 
 use super::runs::{Runs, Script};
 use super::start::{Admitted, admits};
-use super::verdict::judge;
-use super::{Law, Others, broken, given, never_allowed, shown};
-use crate::counterexample::{Counterexample, Ended};
+use super::verdict::{Break, judge};
+use super::{Breaking, Law, Others, broken, given, never_allowed, shown};
+use crate::counterexample::{Counterexample, Ended, Says};
 use crate::found::{Found, Since};
 use crate::report::{Pairs, Traces};
 use crate::scenario::Ctx;
@@ -15,24 +15,50 @@ use spec_lang_world::{Rng, Weight};
 
 /// What `found` shows of the law, and the one trace or pair it was judged on. `None` when the law holds of it, or when it is
 /// no trace of this law any more: a rule that is not traced, a value of another type, a start the laws rule out.
-pub(crate) fn again(ctx: &mut Ctx<'_>, l: LawId, found: Found, since: Since) -> Option<(Ended, Traces)> {
+pub(crate) fn again(
+    ctx: &mut Ctx<'_>,
+    l: LawId,
+    found: Found,
+    since: Since,
+    says: Says<'_>,
+) -> Option<(Ended, Traces)> {
     let law = Law::new(ctx.prog, l)?;
-    let case = Case::of(&law, found.case)?;
-    if given(ctx, &law).is_err() || !fits(ctx, &law, &case)? {
-        return None;
-    }
-    let runs = Runs::replay(ctx, &law, &case.script).ok()?;
-    let broke = judge(ctx, &law, &runs.places(), &case.others)?;
-    if broke.how.weight() != Weight::Failed || never_allowed(&law, &runs, &broke) {
-        return None;
-    }
+    let Broken { runs, others, broke, steps } = is_broken(ctx, &law, found.case)?;
     let pairs = law.decl.is_of_pairs().then(Pairs::default);
     let traces = Traces { pairs, ..law.judged(ctx.prog, &runs) };
+    let case = Breaking { runs, others, how: found.how, from: found.from, steps };
     let ended = match since {
-        Since::Nothing => shown(ctx, &law, runs, case.others, &broke, found.how, found.from),
-        Since::Edits => broken(ctx, &law, runs, case.others, found.how, found.from),
+        Since::Nothing => shown(ctx, &law, case, &broke),
+        Since::Edits => broken(ctx, &law, case, says),
     };
     Some((ended, traces))
+}
+
+/// Runs the law on this case, for whoever watches. `None` as of [`again`].
+pub(crate) fn run_with(ctx: &mut Ctx<'_>, l: LawId, found: Counterexample) -> Option<()> {
+    let law = Law::new(ctx.prog, l)?;
+    is_broken(ctx, &law, found).map(drop)
+}
+
+/// A case of which the law is false, and its runs.
+struct Broken {
+    runs: Runs,
+    others: Others,
+    broke: Break,
+    /// The evaluation steps that making them took.
+    steps: u64,
+}
+
+fn is_broken(ctx: &mut Ctx<'_>, law: &Law<'_>, found: Counterexample) -> Option<Broken> {
+    let case = Case::of(law, found)?;
+    if given(ctx, law).is_err() || !fits(ctx, law, &case)? {
+        return None;
+    }
+    let (runs, made) = ctx.watched.by.metered(|| Runs::replay(ctx, law, &case.script));
+    let runs = runs.ok()?;
+    let broke = judge(ctx, law, &runs.places(), &case.others)?;
+    let is_false = broke.how.weight() == Weight::Failed && !never_allowed(law, &runs, &broke);
+    is_false.then_some(Broken { runs, others: case.others, broke, steps: made.steps })
 }
 
 /// A counterexample as its runs are made again.

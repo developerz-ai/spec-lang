@@ -94,7 +94,7 @@ On one thread the eight laws take 2 to 3 s each, and the other checks take about
 
 Read honestly, the spec loop is not faster than a warm native gate here; the laws dominate it, and their traces barely move (see Surprises). What differs is what each loop needs. `spec-lang test` needs one binary and 7 MB of memory on one thread (14 MB on sixteen, `/usr/bin/time`): no compiler, no GL driver, no display, no raylib build, no package manager. Every native gate needs its toolchain, the C library built from source with X11 and GL headers, a virtual display, and in two languages an FFI layer to be right about struct layouts. That cost is paid before the first test of the game's logic runs, on every machine and every CI job. The game's logic was finished and checked before any of it existed.
 
-> **Later, 2026-11-24.** Everything above is about the hand-written backends. The general compiler ([009](../../docs/decisions/009-one-compiler-any-language.md)) then built the game into `gen/` in four languages: 46/46 and the same pixels, 2.6 to 85 times slower than by hand ([README](README.md#generated-by-the-compiler)).
+> **Later, 2026-11-24.** Everything above is about the hand-written backends. The general compiler ([009](../../docs/decisions/009-one-compiler-any-language.md)) then built the game into `gen/` in four languages: 46/46 and the same pixels, and slower than by hand: [README](README.md#results) has by how much.
 
 ## Verdict
 

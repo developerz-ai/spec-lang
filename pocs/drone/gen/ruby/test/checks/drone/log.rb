@@ -29,11 +29,16 @@ module Checks
         Drone::Pilot::Point.new(x: Spec.float(-3.5), z: 11.0)
       ]
       Spec.assert(Drone::Log.enough(far) == 13_000_000_000)
+      Spec.assert(
+        Drone::Log.enough(
+          [Drone::Pilot::Point.new(x: 0.0, z: 10.0), Drone::Pilot::Point.new(x: 3.5, z: 30.0)]
+        ) == 15_000_000_000
+      )
       nil
     end
     SUITE.test("drone.log.how_long_it_flies", method(:how_long_it_flies))
 
-    # test counts_points_in_their_order (drone/log.slg:83)
+    # test counts_points_in_their_order (drone/log.slg:84)
     # @why a point counts when those before it have been reached, and only near it
     def self.counts_points_in_their_order
       at = lambda do |x, z|
@@ -52,7 +57,13 @@ module Checks
       )
       Spec.assert(
         Drone::Log.passed(
-          [at.call(3.0, 10.0), at.call(5.0, 10.0), at.call(5.0, 12.0), at.call(5.0, 12.0)],
+          [at.call(3.5, 10.0), at.call(5.0, 10.0), at.call(5.0, 12.0), at.call(5.0, 12.0)],
+          points
+        ) == 3
+      )
+      Spec.assert(
+        Drone::Log.passed(
+          [at.call(3.0, 10.0), at.call(5.0, 10.0), at.call(5.0, 12.0), at.call(0.0, 2.0)],
           points
         ) == 3
       )

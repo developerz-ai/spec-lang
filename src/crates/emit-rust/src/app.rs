@@ -2,7 +2,7 @@
 //! the runtimes of the libraries the app uses, copied from `libs/<name>/real/rust/` into `src/libs/<name>/`.
 //! What an app is and which runtimes it needs is `spec_lang_emit`'s to say; here it is spelled as Rust.
 
-use crate::code::{Fx, of_word, params};
+use crate::code::{Fx, of_word, params, quoted};
 use crate::cx::{Cx, doc};
 use crate::dty::conform_fn;
 use crate::expr::int_lit;
@@ -17,7 +17,7 @@ use spec_lang_emit::{Runtime, Runtimes};
 use spec_lang_ir::{HandlerId, TypeId, dim_text};
 use spec_lang_lir::manifest::{Named, Note, NoteArg, NoteValue};
 use spec_lang_lir::pending::UNPRINTED;
-use spec_lang_lir::{Extern, LTy, TypeDef};
+use spec_lang_lir::{Extern, LTy, Lir, TypeDef};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A call into a library's adapter: the statement that binds its reply, and the reply as an `R` of the result's type.
@@ -42,9 +42,9 @@ pub fn extern_call(fx: &mut Fx<'_, '_>, x: &Extern, result: &LTy, params: &[Stri
 const MODULE: &str = "mod.rs";
 
 /// `src/libs/mod.rs`: the runtimes, and under the name of a role one requires the one that fills it.
-pub fn libs_file(libs: &Runtimes, waits: bool) -> String {
+pub fn libs_file(lir: &Lir, libs: &Runtimes, app: &AppModel) -> String {
     let mut out: Vec<String> = libs.all().map(|l| format!("pub mod {};", ident(&l.library))).collect();
-    for l in libs.all().filter(|_| waits) {
+    for l in libs.all().filter(|_| app.waits.is_some()) {
         let library = ident(&l.library);
         let file = l.of_waits(MODULE).filter(|file| file != MODULE);
         out.extend(file.map(|file| {
@@ -55,6 +55,16 @@ pub fn libs_file(libs: &Runtimes, waits: bool) -> String {
                 waiting(&library)
             )
         }));
+    }
+    for by in libs.apart(lir, app) {
+        let library = ident(&by.library);
+        out.push(format!(
+            "\n/// What of `{}` only an app has that asks somebody outside.\n#[path = \"{}/{}\"]\npub mod {};",
+            by.library,
+            bare(&library),
+            by.of_calls(MODULE),
+            calling(&library)
+        ));
     }
     let mut roles: BTreeMap<&str, &Runtime> = BTreeMap::new();
     for role in libs.all().flat_map(|l| l.all("requires")) {
@@ -71,6 +81,11 @@ pub fn libs_file(libs: &Runtimes, waits: bool) -> String {
         "//! The runtimes of the libraries the app uses, copied from `libs/<name>/real/rust/`.\n\n{}\n",
         out.join("\n")
     )
+}
+
+/// The module of what only an app has of a runtime that asks somebody outside: `http_calls`.
+fn calling(library: &str) -> String {
+    format!("{}_calls", bare(library))
 }
 
 /// The module of what only an app has of a runtime in which something waits: `cli_waits`.
@@ -288,7 +303,7 @@ fn note_text(n: &Note) -> String {
 fn arg_text(a: &NoteArg) -> String {
     let v = match &a.value {
         NoteValue::Int(i) => format!("NoteValue::Int({})", int_lit(*i).text),
-        NoteValue::Text(t) => format!("NoteValue::Text({t:?})"),
+        NoteValue::Text(t) => format!("NoteValue::Text({})", quoted(t)),
         NoteValue::Quantity { value, unit } => format!("NoteValue::Quantity({}, {unit:?})", int_lit(*value).text),
         NoteValue::Variant { name, args } => {
             format!("NoteValue::Variant({name:?}, {})", slice(args.iter().map(arg_text)))
@@ -399,22 +414,29 @@ fn waits_items(cx: &mut Cx<'_>, app: &AppModel, w: &Waits) -> Vec<String> {
         let task = &cx.lir.rule(t.task).info.qualified;
         format!("rt::live::Task {{ qualified: {task:?}, body: {:?}, runs: {:?} }}", t.body, key_of(t.runs))
     });
-    let live = match (&cx.lir.kernel, w.asks.is_empty()) {
-        (Some(_), true) => "Some(rt::live::Live::of())",
-        (Some(_), false) => "Some(rt::live::Live::asking())",
-        (None, _) => "None",
+    // An app that stays though nothing waits in it has no states of the kernel, and then nobody moves them.
+    let live = match (w.states.is_empty(), w.asks.is_empty()) {
+        (true, _) => "None",
+        (false, true) => "Some(rt::live::Live::of())",
+        (false, false) => "Some(rt::live::Live::asking())",
     };
     let asks = w.asks.iter().map(|a| {
+        let library = ident(&cx.lir.handler(a.handler).library);
         format!(
             "rt::live::Ask {{ name: {:?}, params: {}, result: {}, make: crate::libs::{}::call }}",
             a.name,
             params_text(app, &a.params),
             ty_ref(app, a.result),
-            ident(&cx.lir.handler(a.handler).library)
+            if a.apart { calling(&library) } else { library }
         )
     });
     let outside = if w.asks.is_empty() { "None" } else { "Some(rt::live::Outside::of())" };
-    items.extend([
+    let kernel = if w.states.is_empty() {
+        "kernel_data: |_| Data::Record(Vec::new()), data_kernel: |_, _| Some(())"
+    } else {
+        "kernel_data, data_kernel"
+    };
+    let as_data = [
         format!(
             "/// What the store keeps for what waits: each state of the module `kernel` by its name.\nfn kernel_data(m: &Machine) -> Data {{ Data::Record(vec![{}]) }}",
             to.join(", ")
@@ -423,15 +445,16 @@ fn waits_items(cx: &mut Cx<'_>, app: &AppModel, w: &Waits) -> Vec<String> {
             "/// `m` with those states from data, when every one is of its Rust type (claims are checked apart).\nfn data_kernel(m: &mut Machine, d: &Data) -> Option<()> {{ m.kernel = crate::machine::Kernel {{ {} }}; Some(()) }}",
             from.join(", ")
         ),
-        format!(
-            "/// What waits and what falls due, and what the store keeps of it.\npub static WAITS: rt::live::Waits<Machine> = rt::live::Waits {{ live: {live}, falls: {}, tasks: {}, states: {}, kernel_data, data_kernel, kept: {}, asks: {}, calls: {outside} }};",
+    ];
+    items.extend(as_data.into_iter().filter(|_| !w.states.is_empty()));
+    items.push(format!(
+        "/// What waits and what falls due, and what the store keeps of it.\npub static WAITS: rt::live::Waits<Machine> = rt::live::Waits {{ live: {live}, falls: {}, tasks: {}, states: {}, {kernel}, kept: {}, asks: {}, calls: {outside} }};",
             w.falls,
             slice(tasks),
             states_text(app, &w.states),
             slice(crate::pretend::kept(cx)),
             slice(asks)
-        ),
-    ]);
+    ));
     items
 }
 
@@ -497,14 +520,19 @@ fn failure_items(cx: &Cx<'_>, app: &AppModel, errors: &[ErrorShape]) -> [String;
         let data: Vec<String> = fields.iter().map(one).collect();
         from.push(format!("{name:?} => Failure::with({name:?}, vec![{}]),", data.join(", ")));
     }
+    // Without an error that has values there is nothing to tell apart.
+    let of = |name: &str, arms: &[String], alone: &str, rest: &str| match arms {
+        [] => alone.to_string(),
+        _ => format!("match {name} {{ {} name => {rest} }}", arms.join(" ")),
+    };
     [
         format!(
-            "/// What a step failed with, as data.\nfn failure_data(f: &Failure) -> Data {{ match f.name {{ {} name => Data::Variant(name, Vec::new()) }} }}",
-            to.join(" ")
+            "/// What a step failed with, as data.\nfn failure_data(f: &Failure) -> Data {{ {} }}",
+            of("f.name", &to, "Data::Variant(f.name, Vec::new())", "Data::Variant(name, Vec::new())")
         ),
         format!(
-            "/// The same back.\nfn data_failure(d: &Data) -> Option<Failure> {{ let Data::Variant(name, _) = d else {{ return None }}; Some(match *name {{ {} name => Failure::new(name, Vec::new()) }}) }}",
-            from.join(" ")
+            "/// The same back.\nfn data_failure(d: &Data) -> Option<Failure> {{ let Data::Variant(name, _) = d else {{ return None }}; Some({}) }}",
+            of("*name", &from, "Failure::new(name, Vec::new())", "Failure::new(name, Vec::new())")
         ),
     ]
 }

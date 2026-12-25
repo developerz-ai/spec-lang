@@ -197,7 +197,12 @@ module Spec
         @law.starts_under.each do |name|
           law = @program.laws.find { |other| other.name == name }
           sets_of(law).times do
-            others = other_params(law, alone, rng)
+            others = nil
+            undrawn = Testing.stopped { others = other_params(law, alone, rng) }
+            raise undrawn if undrawn && law == @law
+            # Another law is red by its own check, for want of a value: it says nothing of this world.
+            break if undrawn
+
             broke = ask(law, [alone.prefix(0)], others)
             return nil if broke.is_a?(False)
 
@@ -245,8 +250,10 @@ module Spec
       def walk_from(start)
         machine = begun(start)
         followed(machine) do |rows|
-          choices.times do
-            choice = next_choice(machine)
+          most = choices
+          close = Close.draw(@rng, @law, @index)
+          most.times do
+            choice = next_choice(machine, close)
             break if choice.nil?
 
             does(machine, choice, rows, @rng)
@@ -273,10 +280,10 @@ module Spec
       # Nothing happens here but calls.
       def tail_of(_machine, _steps) = Tail.new(worlds: [], until: 0, rest: true)
 
-      # What a trace does next, nil when nothing can happen.
-      def next_choice(machine)
-        rules = callable(machine, @law.traced)
-        choice(:call, random_event(machine, rules)) if rules.any?
+      # What a trace does next, a `close` one or any other; nil when nothing can happen.
+      def next_choice(machine, close = nil)
+        rules = callable(machine, close ? close.rules : @law.traced)
+        choice(:call, random_event(machine, rules, close)) if rules.any?
       end
 
       def choice(kind, of = nil) = Choice.new(kind:, of:, order: @rng.state)
@@ -322,14 +329,21 @@ module Spec
       # Which of the rules can be called in the world as it is.
       def callable(_machine, rules) = rules
 
-      def random_event(machine, rules)
+      # In a `close` trace it is about what this one is about.
+      def random_event(machine, rules, close = nil)
         rule = @program.rules.fetch(@rng.pick(rules))
-        Event.new(rule:, args: random_args(machine, rule))
+        Event.new(rule:, args: random_args(machine, rule, close))
       end
 
-      def random_args(machine, rule)
+      def random_args(machine, rule, close)
+        close&.looks(machine.world, @rng)
         generator = Generator.new(@rng, @mentions, rule.params.empty? ? Sights.new : in_reach(machine.world))
-        rule.params.map { |param| generator.draw(param.type, param.labels) }
+        rule.params.each_index.map { |i| random_arg(generator, rule, i, close) }
+      end
+
+      def random_arg(generator, rule, at, close)
+        about = close&.argument(rule, at, generator, @rng)
+        about ? about.first : generator.draw(rule.params[at].type, rule.params[at].labels)
       end
 
       # One call from outside: its value, or the refusal it gave.

@@ -129,7 +129,7 @@ rt::List<rt::Option<slg_program::chess::board::Piece>> squares_of(const rt::Text
         rt::filter(rt::list(rt::Range{1_i, 8_i, true}), [&](rt::Int n) { return rt::concat({rt::str(n)}) == c; });
     if (rt::size(gap) == 1_i) {
       return rt::map(rt::list(rt::Range{1_i, rt::first(gap), true}),
-                     [&]([[maybe_unused]] rt::Int _) { return rt::Option<slg_program::chess::board::Piece>{}; });
+                     [&]([[maybe_unused]] rt::Int x_) { return rt::Option<slg_program::chess::board::Piece>{}; });
     }
     const auto side =
         c == rt::lower(c) ? slg_program::chess::board::Side::Black : slg_program::chess::board::Side::White;

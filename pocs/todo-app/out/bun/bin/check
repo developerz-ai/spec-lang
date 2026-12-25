@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 bun install --frozen-lockfile
-bunx biome check .
+bunx biome check --error-on-warnings .
 bunx tsc --noEmit -p .
 bun test
 bin/build

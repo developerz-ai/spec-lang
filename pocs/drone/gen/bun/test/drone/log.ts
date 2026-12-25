@@ -24,16 +24,18 @@ export function whatAFlightSays(w: World): null {
 export function howLongItFlies(_w: World): null {
   const far = [dronePilot.Point.make([0, 10]), dronePilot.Point.make([-7, 12]), dronePilot.Point.make([-3.5, 11])];
   check.assert(log.enough(far) === 13_000_000_000n);
+  check.assert(log.enough([dronePilot.Point.make([0, 10]), dronePilot.Point.make([3.5, 30])]) === 15_000_000_000n);
   return null;
 }
 
-/** test counts_points_in_their_order (drone/log.slg:83): a point counts when those before it have been reached, and only near it */
+/** test counts_points_in_their_order (drone/log.slg:84): a point counts when those before it have been reached, and only near it */
 export function countsPointsInTheirOrder(_w: World): null {
   const at: (a0: number, a1: number) => control.SampleWorld = (x: number, z: number) =>
     control.SampleWorld.make([0n, world.World2.make([body.Body.make([x, z])])]);
   const points = [dronePilot.Point.make([3, 10]), dronePilot.Point.make([5, 10]), dronePilot.Point.make([5, 12])];
   check.assert(log.passed([at(5, 12), at(3.6, 10), at(3, 10.6)], points) === 0n);
   check.assert(log.passed([at(3.2, 10.2), at(5, 12), at(5, 9.6)], points) === 2n);
-  check.assert(log.passed([at(3, 10), at(5, 10), at(5, 12), at(5, 12)], points) === 3n);
+  check.assert(log.passed([at(3.5, 10), at(5, 10), at(5, 12), at(5, 12)], points) === 3n);
+  check.assert(log.passed([at(3, 10), at(5, 10), at(5, 12), at(0, 2)], points) === 3n);
   return null;
 }

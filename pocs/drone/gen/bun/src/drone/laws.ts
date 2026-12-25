@@ -88,7 +88,7 @@ export function memory(l: Learned): dronePilot.Memory {
   return dronePilot.Memory.make([undefined, body.Motors.make([l.front, l.rear]), l.along, l.up]);
 }
 
-/** fn apart (drone/laws.slg:133) */
+/** fn apart (drone/laws.slg:144) */
 export function apart(both: readonly [control.SampleWorld, control.SampleWorld]): number {
   rt.check(rt.tuple(control.SampleWorld, control.SampleWorld), both, "argument `both`");
   const one = both[0];
@@ -147,7 +147,7 @@ export function nothingBuildsUp(s: Seen, l: Learned): boolean {
   return !atALimit || (rt.equal(next.along, l.along) && rt.equal(next.up, l.up));
 }
 
-/** law back_after_a_gust (drone/laws.slg:89): a second of the strongest gust, and two seconds later it is back: 10 cm in height, half a metre along */
+/** law back_after_a_gust (drone/laws.slg:100): a second of the strongest gust, and two seconds later it is back: 10 cm in height, half a metre along */
 export function backAfterAGust(along: number, up: number): boolean {
   const gust = body.Wind.make([along, up]);
   const from = world.World2.make([
@@ -164,13 +164,13 @@ export function backAfterAGust(along: number, up: number): boolean {
     );
 }
 
-/** law a_lost_reading_is_over_with_its_period (drone/laws.slg:118): without a reading the motors go on as asked, and the pilot is the same as before: the next period knows nothing of it */
+/** law a_lost_reading_is_over_with_its_period (drone/laws.slg:129): without a reading the motors go on as asked, and the pilot is the same as before: the next period knows nothing of it */
 export function aLostReadingIsOverWithItsPeriod(l: Learned, next: bigint): boolean {
   const m = dronePilot.Memory.with(memory(l), { next });
   return rt.equal(dronePilot.pilot([dronePilot.Point.make([0, 10])], rt.none, m), [m.ask, m] as const);
 }
 
-/** law a_lost_reading_is_no_matter (drone/laws.slg:124): one lost reading, but for the very first, moves the path by less than 5 cm in a second of any wind */
+/** law a_lost_reading_is_no_matter (drone/laws.slg:135): one lost reading, but for the very first, moves the path by less than 5 cm in a second of any wind */
 export function aLostReadingIsNoMatter(lean: number, vx: number, vz: number, seed: bigint, when: bigint): boolean {
   const from = midway(50, lean, vx, vz, seed);
   const plan2 = [dronePilot.Point.make([5, 52])];

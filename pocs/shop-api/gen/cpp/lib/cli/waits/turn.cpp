@@ -1,9 +1,13 @@
 // The `cli` library's runtime for C++ (libs/cli/real/cpp): a turn of an app in which something waits.
 #include "lib/cli/waits/turn.hpp"
 
+#include <unistd.h>
+
 #include <algorithm>
+#include <exception>
 #include <iterator>
 #include <memory>
+#include <utility>
 
 #include "lib/cli/out.hpp"
 #include "lib/cli/waits/form.hpp"
@@ -68,7 +72,8 @@ void go_on(Held& held, rt::Time now, Room& room) {
   }
 }
 
-// Makes the call, then what it makes ready. One that takes a stop as its reply is undone by it, and nothing else is.
+// Makes the call, then what it makes ready. One that takes a stop as its reply is undone by it, and nothing else is; an
+// exception of the runtime is a stop.
 void attempt(Held& held, Request& request, const std::function<void()>& then) {
   const std::size_t lines = held.lines.size();
   auto* tasks = held.asking();
@@ -87,7 +92,15 @@ void attempt(Held& held, Request& request, const std::function<void()>& then) {
     if (!undone(stopped.code)) throw;
   } catch (const rt::Blocked& blocked) {
     if (!undone(blocked.code)) throw;
+  } catch (const std::exception& raised) {
+    if (!undone(stop_of(raised))) throw;
   }
+}
+
+// The first of the lines, which were said. Another process may have written a store that has none.
+void take_out(Held& held, std::size_t count) {
+  const auto end = held.lines.begin() + static_cast<std::ptrdiff_t>(std::min(count, held.lines.size()));
+  held.lines.erase(held.lines.begin(), end);
 }
 
 Left perform(Held& held, const std::vector<Request*>& requests, Calls& calls) {
@@ -116,6 +129,11 @@ Left perform(Held& held, const std::vector<Request*>& requests, Calls& calls) {
 
 }  // namespace
 
+std::string stop_of(const std::exception& raised) {
+  write_all(STDERR_FILENO, "error: " + bug_of(raised) + "\n");
+  return "E-RUNTIME";
+}
+
 Held::Held(const App& of) : app(of) {
   machine.out = std::make_unique<BufferedOut>();
 }
@@ -139,11 +157,15 @@ rt::Data Held::call(const rt::meta::Callable& callable, const rt::meta::Args& va
   return world->commit([&] { return callable.call(machine, values); });
 }
 
-Left Turns::take(const std::vector<Request*>& requests, const Last& last) {
+Left Turns::take(const std::vector<Request*>& requests, std::size_t said, const Last& last) {
   Left left;
   const auto before = calls_.before();
   try {
-    hold(true, [&](Held& held) { left = perform(held, requests, calls_); }, [&] { last(left); });
+    const auto body = [&](Held& held) {
+      take_out(held, said);
+      left = perform(held, requests, calls_);
+    };
+    hold(true, body, [&] { last(left); });
   } catch (...) {
     calls_.go_back(before);
     throw;
@@ -155,25 +177,30 @@ Left Turns::sent(std::size_t count, const Last& last) {
   Left left;
   const auto body = [&](Held& held) {
     const rt::Time now = now_of(held);
-    held.lines.erase(held.lines.begin(), held.lines.begin() + static_cast<std::ptrdiff_t>(count));
+    take_out(held, count);
     left = left_of(held, now);
   };
   hold(true, body, [&] { last(left); });
   return left;
 }
 
-void Turns::look(Request& request) {
+bool Turns::look(Request& request, bool stays) {
+  bool is_made = false;
   const auto body = [&](Held& held) {
     const rt::Time now = now_of(held);
-    if (!held.lines.empty()) return;
+    const std::size_t said = held.lines.size();
+    if (said > 0 && !stays) return;
     if (auto* world = held.live()) {
       if (rt::live::is_busy(*world, now)) return;
       if (const auto* tasks = held.asking(); tasks != nullptr && calls_.is_idle(*tasks)) return;
       world->set_time(now);
     }
     attempt(held, request, [] {});
+    is_made = held.lines.size() == said;
+    held.lines.resize(said);
   };
   hold(false, body, [] {});
+  return is_made;
 }
 
 bool Turns::changed() const {

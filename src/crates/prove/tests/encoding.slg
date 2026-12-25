@@ -148,3 +148,16 @@ fn roll() -> 0..=9 = random.int(0..=9);
 @why("two calls of a function that asks something outside")
 @uses(random.read)
 rule rolled() -> Bool = roll() == roll();
+
+type Slip(owner: Int, size: 1..=9);
+type Slips = Map[1..=9, Slip] where self.size <= 5 and 1 in self;
+
+@why("a function over the rows that whoever asks may read")
+@access(owner -> all)
+state slips: Slips = Map(1 -> Slip(1, size: 2));
+
+@post(result <= 5)
+fn how_many() -> Int = slips.size;
+
+@access(true)
+fn mine(by: Int) -> Int = how_many();

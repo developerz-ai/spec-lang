@@ -215,7 +215,7 @@ export function invite(w: World, money: bigint = 10000n): bigint {
     rt.check(
       rt.where(
         rt.money(rt.decimal(2), "EUR"),
-        rt.claim(3, "self >= 0EUR", (self: bigint) => self >= 0n),
+        rt.claim(4, "self >= 0EUR", (self: bigint) => self >= 0n),
       ),
       money,
       "argument `money`",
@@ -228,7 +228,7 @@ export function invite(w: World, money: bigint = 10000n): bigint {
       rt.check(
         rt.where(
           rt.money(rt.decimal(2), "EUR"),
-          rt.claim(2, "self >= 0EUR", (self: bigint) => self >= 0n),
+          rt.claim(3, "self >= 0EUR", (self: bigint) => self >= 0n),
         ),
         money,
       ),
@@ -245,7 +245,7 @@ export function supply(w: World, sku: string, name: string, price: bigint, count
   rt.check(
     rt.where(
       rt.money(rt.decimal(2), "EUR"),
-      rt.claim(4, "self > 0EUR", (self: bigint) => self > 0n),
+      rt.claim(5, "self > 0EUR", (self: bigint) => self > 0n),
     ),
     price,
     "argument `price`",
@@ -265,7 +265,7 @@ export function place(w: World, by: bigint, lines: readonly Line[], note: rt.Opt
     rt.check(
       rt.where(
         rt.list(Line),
-        rt.claim(5, "1 <= self.size <= 10", (self: readonly Line[]) =>
+        rt.claim(6, "1 <= self.size <= 10", (self: readonly Line[]) =>
           ((value: bigint) => 1n <= value && value <= 10n)(BigInt(self.length)),
         ),
       ),
@@ -343,7 +343,7 @@ export function pay(w: World, by: bigint, id: bigint): Order {
       rt.check(
         rt.where(
           rt.money(rt.decimal(2), "EUR"),
-          rt.claim(2, "self >= 0EUR", (self: bigint) => self >= 0n),
+          rt.claim(3, "self >= 0EUR", (self: bigint) => self >= 0n),
         ),
         left,
       ),

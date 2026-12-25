@@ -5,7 +5,7 @@ use crate::expr::*;
 use crate::ids::*;
 use crate::program::*;
 use crate::refs::{RefKind, Refs, Target};
-use crate::ty::TraceSet;
+use crate::ty::{TraceSet, Ty};
 use crate::visit::{reaches_foreign, walk_expr};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -121,6 +121,43 @@ pub fn called(p: &Program, set: &TraceSet) -> Vec<RuleId> {
     let (heard, timed) = (heard(p, &emitted), by_time(p));
     let called = |r: &RuleId| !heard.contains(r) && !timed.contains(r) && *r != p.core.ids.crash;
     set.rules.iter().copied().filter(called).collect()
+}
+
+/// What a program is about: the values that key some of its states and that its rules are called with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Thing {
+    /// The states that are a `Map` by one, or a `Set` of them.
+    pub states: Vec<StateId>,
+    /// The parameters that take one, each by its rule and its number.
+    pub params: Vec<(RuleId, usize)>,
+}
+
+/// The things of `called`, a type after the other in the order of the parameters, where `param` and `state` say the labels
+/// of a place. One under a label holds none: no other may show what is there.
+pub fn things(
+    p: &Program,
+    called: &[RuleId],
+    param: impl Fn(&Param) -> LabelSet,
+    state: impl Fn(&StateDecl) -> LabelSet,
+) -> Vec<Thing> {
+    let mut out: Vec<(&Ty, Thing)> = Vec::new();
+    for r in called {
+        for (i, x) in p.rule(*r).params.iter().enumerate().filter(|(_, x)| param(x) == LabelSet::NONE) {
+            if let Some((_, thing)) = out.iter_mut().find(|(ty, _)| **ty == x.ty) {
+                thing.params.push((*r, i));
+                continue;
+            }
+            let by = |s: &StateDecl| {
+                matches!(&s.ty, Ty::Map(key, _) | Ty::Set(key) if **key == x.ty) && state(s) == LabelSet::NONE
+            };
+            let states: Vec<StateId> =
+                (0..).map(StateId).zip(&p.states).filter(|(_, s)| by(s)).map(|(id, _)| id).collect();
+            if !states.is_empty() {
+                out.push((&x.ty, Thing { states, params: vec![(*r, i)] }));
+            }
+        }
+    }
+    out.into_iter().map(|(_, thing)| thing).collect()
 }
 
 /// The rules that a timer calls.

@@ -1,0 +1,7 @@
+parse   ok       
+check   error    1 error
+  error[E-NAME-UNKNOWN]: no `nothing_of_this_name` in scope
+    --> <dir>/main.slg:4:38-4:58  in main.length
+    |
+  4 | fn length(p: Plan) -> Int = p.days + nothing_of_this_name; //~ E-NAME-UNKNOWN
+    |                                      ^^^^^^^^^^^^^^^^^^^^

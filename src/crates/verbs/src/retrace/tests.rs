@@ -121,3 +121,15 @@ fn a_law_is_asked_of_the_store_behind_a_gap() {
     let broken: Vec<_> = gave.broken.iter().map(|b| (b.law.as_str(), b.line, b.call.as_deref())).collect();
     assert_eq!(broken, [("m.few", line, Some("add()"))]);
 }
+
+/// No store holds an exact number or an `Array`, so whatever a log has there says nothing of the app. An error does.
+#[test]
+fn a_reply_that_no_store_holds_is_not_said_to_differ() {
+    let program = "rule half() -> Decimal = 0.5;\nrule two() -> Option[Array[Int, 2]] = Some([1, 2]);";
+    let (_dir, project, loaded) = loaded(program);
+    let log = "{\"rule\":\"m.half\",\"args\":{},\"ok\":\"0.5\"}\n{\"rule\":\"m.two\",\"args\":{},\"ok\":[1,2]}\n";
+    let gave = retrace(&project, &loaded, log, Config::default()).unwrap();
+    assert_eq!(gave, Retraced { calls: 2, made: 2, ..Retraced::default() });
+    let failed = "{\"rule\":\"m.two\",\"args\":{},\"fails\":\"Gone\"}\n";
+    assert_eq!(retrace(&project, &loaded, failed, Config::default()).unwrap().differs.len(), 1);
+}

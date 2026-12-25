@@ -45,6 +45,7 @@ slg_program::hop::geom::Vec3 scaled(const slg_program::hop::geom::Vec3& v, rt::I
 
 // fn hop.geom.shifted (hop/geom.slg:21)
 slg_program::hop::geom::Box shifted(const slg_program::hop::geom::Box& b, const slg_program::hop::geom::Vec3& by) {
+  rt::claim(valid(b), "argument `b`");
   return rt::checked(slg_program::hop::geom::Box{.lo = slg_program::hop::geom::plus(b.lo, by),
                                                  .hi = slg_program::hop::geom::plus(b.hi, by)});
 }
@@ -64,13 +65,14 @@ slg_program::hop::geom::Box around_feet(const slg_program::hop::geom::Vec3& feet
 // a gem is placed by its centre
 // fn hop.geom.around_centre (hop/geom.slg:30)
 slg_program::hop::geom::Box around_centre(const slg_program::hop::geom::Vec3& c, rt::Int half) {
+  rt::claim(valid(c), "argument `c`");
   return rt::checked(slg_program::hop::geom::Box{
       .lo = rt::checked(slg_program::hop::geom::Vec3{.x = c.x - half, .y = c.y - half, .z = c.z - half}),
       .hi = rt::checked(slg_program::hop::geom::Vec3{.x = c.x + half, .y = c.y + half, .z = c.z + half})});
 }
 
 // solids block only when they share volume: a body standing on a floor touches it and is not inside it
-// fn hop.geom.overlaps (hop/geom.slg:36)
+// fn hop.geom.overlaps (hop/geom.slg:37)
 bool overlaps(const slg_program::hop::geom::Box& a, const slg_program::hop::geom::Box& b) {
   rt::claim(valid(a), "argument `a`");
   rt::claim(valid(b), "argument `b`");
@@ -78,7 +80,7 @@ bool overlaps(const slg_program::hop::geom::Box& a, const slg_program::hop::geom
 }
 
 // pickups and hits count a touch, faces included: the same test raylib's CheckCollisionBoxes makes
-// fn hop.geom.touches (hop/geom.slg:49)
+// fn hop.geom.touches (hop/geom.slg:50)
 bool touches(const slg_program::hop::geom::Box& a, const slg_program::hop::geom::Box& b) {
   rt::claim(valid(a), "argument `a`");
   rt::claim(valid(b), "argument `b`");
@@ -87,24 +89,26 @@ bool touches(const slg_program::hop::geom::Box& a, const slg_program::hop::geom:
 }
 
 // the footprints meet strictly: standing needs some floor under the feet, not an edge
-// fn hop.geom.over (hop/geom.slg:62)
+// fn hop.geom.over (hop/geom.slg:63)
 bool over(const slg_program::hop::geom::Box& a, const slg_program::hop::geom::Box& b) {
+  rt::claim(valid(a), "argument `a`");
+  rt::claim(valid(b), "argument `b`");
   return a.lo.x < b.hi.x && b.lo.x < a.hi.x && a.lo.z < b.hi.z && b.lo.z < a.hi.z;
 }
 
 // back and forth along a path without division: 0 up to n, then down to 0, period 2n
-// fn hop.geom.triangle (hop/geom.slg:66)
+// fn hop.geom.triangle (hop/geom.slg:67)
 rt::Int triangle(rt::Int t, rt::Int n) {
   const auto p = rt::mod(t, 2_i * n);
   return p <= n ? p : 2_i * n - p;
 }
 
-// fn hop.geom.approach (hop/geom.slg:74)
+// fn hop.geom.approach (hop/geom.slg:75)
 rt::Int approach(rt::Int v, rt::Int target, rt::Int step) {
   return v < target ? rt::min(v + step, target) : rt::max(v - step, target);
 }
 
-// fn hop.geom.vec_text (hop/geom.slg:78)
+// fn hop.geom.vec_text (hop/geom.slg:79)
 rt::Text vec_text(const slg_program::hop::geom::Vec3& v) {
   rt::claim(valid(v), "argument `v`");
   return rt::concat({rt::str(v.x), ",", rt::str(v.y), ",", rt::str(v.z)});

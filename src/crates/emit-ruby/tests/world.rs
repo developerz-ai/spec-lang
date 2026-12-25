@@ -27,6 +27,7 @@ fn programs(dir: &Path) -> Vec<(String, Lir)> {
     let paths = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path());
     let mut paths: Vec<PathBuf> = paths.filter(|p| p.extension().is_some_and(|e| e == "json")).collect();
     paths.sort();
+    assert!(!paths.is_empty(), "no program in {}", dir.display());
     let json = |p: &PathBuf| Json::parse(&std::fs::read_to_string(p).unwrap()).unwrap();
     let name = |p: &PathBuf| p.file_stem().unwrap().to_string_lossy().into_owned();
     paths.iter().map(|p| (name(p), vectors::world(&json(p)).unwrap_or_else(|e| panic!("{e}")))).collect()

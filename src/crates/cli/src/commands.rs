@@ -40,6 +40,7 @@ pub static GROUPS: [(&str, &[Command]); 6] = [
                     "--digests",
                     "--no-cache",
                     "--no-mends",
+                    "--fail-fast",
                     "--watch",
                     "--mutate",
                     "--coverage",
@@ -158,7 +159,7 @@ pub static GROUPS: [(&str, &[Command]); 6] = [
             Command {
                 name: "prove",
                 help: include_str!("help/prove.txt"),
-                switches: &["--json", "--check", "--all"],
+                switches: &["--json", "--check", "--all", "--self-check"],
                 options: &[&["--budget", "--runs", "--seed", "--jobs"]],
                 run: prove_cmd::run,
             },
@@ -237,6 +238,13 @@ pub static GROUPS: [(&str, &[Command]); 6] = [
     ),
 ];
 
+/// What stands above the flags of [`OWN`] in the help of their command.
+#[cfg(test)]
+const OWN_HEAD: &str = "\nFor the toolchain's own tests: no shell completes these, and they may go in any version\n";
+
+/// Switches for the toolchain's own tests, each with its command. No version promises them (docs/STABILITY.md).
+const OWN: [(&str, &str); 3] = [("test", "--digests"), ("prove", "--self-check"), ("build", "--batch")];
+
 /// The words a flag takes, where they are few.
 const VALUES: [(&str, &[&str]); 6] = [
     ("--as", &["pseudo", "diagram"]),
@@ -314,6 +322,11 @@ impl Command {
         self.switches.iter().chain(self.options.iter().copied().flatten()).copied()
     }
 
+    /// The flags that a shell offers.
+    pub fn offered(&self) -> impl Iterator<Item = &'static str> {
+        self.flags().filter(|flag| !OWN.contains(&(self.name, flag)))
+    }
+
     /// The arguments after its name.
     pub fn read<'a>(&self, args: &'a [String]) -> Result<Args<'a>, String> {
         Args::read(args, self.switches, &self.options.concat()).map_err(|Wrong { why, unknown }| {
@@ -375,6 +388,22 @@ mod tests {
                 list.dedup();
             }
             assert_eq!(said, takes, "{}", c.name);
+        }
+    }
+
+    /// Whoever reads a help text sees which flags are not for them, and what is marked there is marked here.
+    #[test]
+    fn the_flags_for_our_own_tests_stand_under_a_heading() {
+        let mut said = Vec::new();
+        for c in all() {
+            let Some((_, below)) = c.help.split_once(OWN_HEAD) else { continue };
+            let rows = below.lines().take_while(|line| !line.is_empty());
+            said.extend(rows.filter_map(|row| Some((c.name, row.strip_prefix("  --")?.split(' ').next()?))));
+        }
+        let marked = OWN.map(|(command, flag)| (command, flag.trim_start_matches('-')));
+        assert_eq!(said, marked);
+        for (command, flag) in OWN {
+            assert!(named(command).is_ok_and(|c| c.flags().any(|f| f == flag)), "{command} {flag}");
         }
     }
 

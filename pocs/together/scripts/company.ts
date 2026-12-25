@@ -8,6 +8,7 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { asked } from "../../../scripts/lib/asked.ts";
 import { readPoc } from "../../../scripts/lib/pocs.ts";
 import { ROOT } from "./slg.ts";
 
@@ -79,6 +80,7 @@ export function perform(story: string, seating: string[]): string[] {
 
 if (import.meta.main) {
   let red = false;
+  let reads = 0;
   for (const file of readdirSync(join(ROOT, "company")).filter((f) => f.endsWith(".story"))) {
     const story = readFileSync(join(ROOT, "company", file), "utf8").trimEnd();
     const alone = names.map((b) => inScratch((dir) => run(b, ["play", story], dir).slice(0, -1).split("\n").map(unfold)));
@@ -90,7 +92,9 @@ if (import.meta.main) {
     }
     for (const turn of names.keys()) {
       const seating = names.map((_, i) => names[(i + turn) % names.length] as string);
-      const got = JSON.stringify(perform(story, seating));
+      const read = perform(story, seating);
+      reads += read.length;
+      const got = JSON.stringify(read);
       const right = got === want;
       red ||= !right;
       console.log(`  ${right ? "✔" : "✗"} ${file}, seated ${seating.join(", ")}`);
@@ -98,5 +102,6 @@ if (import.meta.main) {
     }
     if (process.argv.includes("--print")) console.log(alone[0]?.at(-1));
   }
+  asked(reads, "readings in company");
   process.exit(red ? 1 : 0);
 }

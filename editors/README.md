@@ -159,12 +159,13 @@ Zed builds the extension itself; it needs [Rust from rustup](https://zed.dev/doc
 What the tests hold both grammars to, over every `.slg` file and every `slg` fence of this repository:
 
 - each token of the language gets a colour of its kind, and white space is all that gets none;
-- the tree-sitter parser finds no error where the reference grammar finds none, and one in each program kept to show a parse error;
+- the tree-sitter parser finds no error where the reference grammar finds none, and one in each program kept to show a parse error, but for the four [under Limits](#limits);
 - each word has, in the TextMate grammar, the role the tree-sitter parser gives it: kind, declared name, parameter, field, keyword, plain name;
 - in 19 common VS Code themes, no role has the colour of plain text.
 
 ## Limits
 
+- **Neither grammar reads what a literal stands for.** An escape or a prefix that the language does not have (`E-PARSE-LEX/bytes-escape`, `E-PARSE-LEX/theirs`), and a text inside the braces of a text (`E-PARSE/text-inside-a-text`, `E-PARSE/text-inside-an-argument`), are coloured as texts, without an error: the server says what is wrong.
 - **After a dot it can know too little.** Where the program does not load even with the line completed, because of a mistake in another place, it offers every field of the program and every member of the built-in types.
 - **A line above a check speaks of the checks that stand on the declaration below it**, not of all that reach it: hover counts those.
 - **A trace that has begun runs to its end**, also when the text changes under it: beside the server, and nobody hears of it. No other is begun, and no other edit is tried that may mend a check. The search for what no check reaches, and for the calls at the edges of a declaration, does not end early.
@@ -174,6 +175,7 @@ What the tests hold both grammars to, over every `.slg` file and every `slg` fen
   - a form broken between its words (a kind on one line and its name on the next, a `.` at the end of a line) loses the colour of its role;
   - a parameter without a type looks like any other name after a note or at the start of a line.
 - **It knows no names.** `Int`, `List` and the other core types are a fixed list, so a type of your own with such a name looks like the core one. The brackets of `(0, 1)[m/s]` look like an index; those of `9.81[m/s²]` are a unit. A `{name}` in a `@why` is coloured, and the checker refuses it.
+- **A name that begins with a capital letter beyond `A` to `Z`** (`Şekil`) has no colour in Neovim, Helix and Zed: a query has no word for a capital letter that all of them know.
 - **Names in rare characters differ.** VS Code's regular expressions have their own idea of a letter: it takes a combining accent into a name, which the language does not, and misses `½` and letters newer than its tables.
 - **Texts with a prefix** (`url"..."`) are shown without interpolation: no document says they have any.
 - **tree-sitter accepts a little more than the language**: a quote inside `{...}` of a text, some words that touch, and a word of the grammar in the place of a name, which is no name (`fn f(in: Int)`). `bin/slg-check` is the judge of form.

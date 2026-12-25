@@ -1,5 +1,16 @@
 // Printed projects as directories: their files, their hash, and a copy that a target's own build keeps incremental.
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, relative } from "node:path";
 
 /** Directories a printed project builds into. */
@@ -58,4 +69,10 @@ export function keep(path: string, text: string): void {
   const partial = `${path}.${process.pid}`;
   writeFileSync(partial, text);
   renameSync(partial, path);
+}
+
+/** The files in the folder of an app that others than their owner may open. */
+export function openToOthers(dir: string): string[] {
+  const modes = readdirSync(dir).map((name) => ({ name, mode: lstatSync(join(dir, name)).mode & 0o777 }));
+  return modes.filter(({ mode }) => (mode & 0o077) !== 0).map(({ name, mode }) => `${name} has the mode ${mode.toString(8)}`);
 }

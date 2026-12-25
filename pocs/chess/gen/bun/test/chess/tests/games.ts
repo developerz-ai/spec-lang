@@ -4,25 +4,26 @@ import * as ending from "../../../src/chess/ending.ts";
 import * as fen from "../../../src/chess/fen.ts";
 import * as game from "../../../src/chess/game.ts";
 import * as moves from "../../../src/chess/moves.ts";
+import * as chessPosition from "../../../src/chess/position.ts";
 import * as games from "../../../src/chess/tests/games.ts";
 import type { World } from "../../../src/machine.ts";
 import * as rt from "../../../src/runtime/index.ts";
 import * as check from "../../support/checks.ts";
 
-/** test games_of_the_books (chess/tests/games.slg:19): the fool's mate and the scholar's; vectors/games.tsv has the longer ones, for the printed programs */
+/** test games_of_the_books (chess/tests/games.slg:20): the fool's mate and the scholar's; vectors/games.tsv has the longer ones, for the printed programs */
 export function gamesOfTheBooks(w: World, score: string): ending.Verdict {
   games.playAll(w, score);
   return game.verdict(w);
 }
 
-/** test a_move_is_understood_either_way (chess/tests/games.slg:26) */
+/** test a_move_is_understood_either_way (chess/tests/games.slg:27) */
 export function aMoveIsUnderstoodEitherWay(w: World): null {
   games.playAll(w, "e2e4 e7e5 Nf3 b8c6 f1b5 a6 O-O");
   check.assert(rt.equal(rt.last(w.past).move, moves.Move.make([4n, 6n])));
   return null;
 }
 
-/** test the_same_position_again (chess/tests/games.slg:31): what may be claimed must be claimed; at the fifth time nobody has to */
+/** test the_same_position_again (chess/tests/games.slg:32): what may be claimed must be claimed; at the fifth time nobody has to */
 export function theSamePositionAgain(w: World): null {
   game.setUp(w, fen.read("4k1n1/8/8/8/8/8/8/4K1N1 w - - 0 1"));
   games.playAll(w, "Nf3 Nf6 Ng1 Ng8 Nf3 Nf6 Ng1");
@@ -55,7 +56,7 @@ export function theSamePositionAgain(w: World): null {
   return null;
 }
 
-/** test fifty_moves (chess/tests/games.slg:52): fifty moves are claimed at the hundredth quiet move of the two sides, or with the move that makes it so; a move that is none makes nothing */
+/** test fifty_moves (chess/tests/games.slg:53): fifty moves are claimed at the hundredth quiet move of the two sides, or with the move that makes it so; a move that is none makes nothing */
 export function fiftyMoves(w: World): null {
   game.setUp(w, fen.read("4k3/8/8/8/8/8/4R3/4K3 b - - 98 80"));
   const away = games.moveOf(w, "Kd7");
@@ -79,7 +80,7 @@ export function fiftyMoves(w: World): null {
   return null;
 }
 
-/** test nothing_to_take_back (chess/tests/games.slg:67): another game has no past, and one that is over says so whatever the move */
+/** test nothing_to_take_back (chess/tests/games.slg:68): another game has no past, and one that is over says so whatever the move */
 export function nothingToTakeBack(w: World): null {
   games.playAll(w, "f3 e5 g4 Qh4#");
   check.fails(rt.unit, () => game.play(w, moves.Move.make([0n, 0n])), "GameOver");
@@ -88,7 +89,7 @@ export function nothingToTakeBack(w: World): null {
   return null;
 }
 
-/** test a_right_that_was_there_once_makes_another_position (chess/tests/games.slg:75): the first of the four times both could still castle: that is not the same position */
+/** test a_right_that_was_there_once_makes_another_position (chess/tests/games.slg:76): the first of the four times both could still castle: that is not the same position */
 export function aRightThatWasThereOnceMakesAnotherPosition(w: World): null {
   game.setUp(w, fen.read("4k2r/7p/8/8/8/8/7P/4K2R w Kk - 0 1"));
   games.playAll(w, "Rg1 Rg8 Rh1 Rh8 Rg1 Rg8 Rh1 Rh8");
@@ -102,7 +103,7 @@ export function aRightThatWasThereOnceMakesAnotherPosition(w: World): null {
   return null;
 }
 
-/** test a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken (chess/tests/games.slg:84): a passed square nobody can use is no difference; one that can be used is */
+/** test a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken (chess/tests/games.slg:85): a passed square nobody can use is no difference; one that can be used is */
 export function aPawnJustPassedMakesAnotherPositionOnlyIfItCanBeTaken(w: World): null {
   game.setUp(w, fen.read("4k1n1/8/8/8/8/8/4P3/4K1N1 w - - 0 1"));
   games.playAll(w, "e4 Nf6 Nf3 Ng8 Ng1 Nf6 Nf3 Ng8 Ng1");
@@ -120,5 +121,12 @@ export function aPawnJustPassedMakesAnotherPositionOnlyIfItCanBeTaken(w: World):
     () => game.claimDraw(w),
     () => ending.Reason.make("Threefold"),
   );
+  return null;
+}
+
+/** test a_passed_square_the_king_forbids_is_no_difference (chess/tests/games.slg:97): nor is one where taking would uncover the king: both pawns leave the rank, and the queen sees it */
+export function aPassedSquareTheKingForbidsIsNoDifference(_w: World): null {
+  const passed = fen.read("8/8/8/8/k2Pp2Q/8/8/3K4 b - d3 0 1");
+  check.assert(ending.same(passed, chessPosition.Position.with(passed, { passed: rt.none })));
   return null;
 }

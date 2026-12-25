@@ -5,7 +5,7 @@
 ![Two editors with the wire between them cut: each side shows its own text, who typed what, and the changes that wait](web/page.png)
 
 ```bash
-bin/check                                        # the gate: `spec`, `apps` or both
+bin/check                                        # the gate: `spec`, `planted`, `apps` or all of it
 bun scripts/page.ts                              # web/dist/index.html: two editors and a wire to cut
 bun scripts/company.ts --print                   # four people, four languages, one text
 bin/together ruby play "1 edits 0 0 milk
@@ -13,7 +13,7 @@ bin/together ruby play "1 edits 0 0 milk
 2 edits 4 0 , eggs
 2 reads"                                         # one program plays a whole history
 bun scripts/rivals.ts                            # asks five published algorithms the same questions
-bun scripts/planted.ts                           # plants each mistake of planted/mistakes.json
+bin/check planted                                # plants each mistake of mistakes/table.json
 ```
 
 At a shell, each person has a folder and a number, and passes on what the program prints by any way that carries text:
@@ -54,27 +54,41 @@ The paper asks the network for causal order: nobody hears a change before everyt
 
 ## Laws
 
-[`laws.slg`](src/together/laws.slg) asks each of 200 histories of up to 40 calls: three people edit, undo and redo, and a network brings any change to anybody at any time, again, or all at once with the last one first. For every law a mistake is planted ([`planted/mistakes.json`](planted/mistakes.json)); the last column is the history the toolchain gave back after shrinking it, as it printed it. Half of the histories start with nothing said and half from a world that was drawn; ◆ marks the second, whose first calls may stand on text that was there already.
+[`laws.slg`](src/together/laws.slg) asks each of 200 histories of up to 40 calls: three people edit, undo and redo, and a network brings any change to anybody at any time, again, or all at once with the last one first. Half of the histories start with nothing said and half from a world that was drawn. For every law a mistake is planted ([`mistakes/table.json`](mistakes/table.json)), and `bin/check planted`, a part of the gate, prints after what it is seen. On seeds 0 to 9 each was seen every time by the check that is asked. That is the one beside it here but for one: `undo_leaves_the_others_alone` saw its own on two of the ten, so `nothing_typed_is_lost`, which saw it on all, is asked.
 
-| Law | Planted mistake | Seen after |
-|---|---|---|
-| `same_changes_same_text`: who has heard the same reads the same | of two at one place, the one that came first stands first | `edit(1, at: 0, cut: 0, add: "\n") edit(2, at: 0, cut: 0, add: "v") bring_all(2) bring_all(1)` |
-| `one_order_for_all`: two characters stand alike for all who have both | the same | `edit(1, at: 0, cut: 0, add: "1") edit(2, at: 0, cut: 0, add: "1") bring_all(1) bring_all(2)` |
-| `twice_is_once`: a change that comes twice changes nothing | nobody looks whether it is in | `edit(3, at: 0, cut: 0, add: "1") bring_again(3, nth: 0)` |
-| `what_comes_is_kept`: what the network brings is taken, none refused, none forgotten | what comes too early is thrown away | `edit(2, at: 0, cut: 0, add: "j") edit(2, at: 0, cut: 0, add: "j") bring_all(1)` |
-| the same | a change goes in before what it speaks of | `edit(3, at: 0, cut: 0, add: "j") bring_all(2) edit(2, at: 0, cut: 0, add: "j") bring_all(1) -> fail NotThere` |
-| `nothing_waits_for_ever`: who was told everything has it all in | one look at what waits, not as many as it takes | `edit(2, at: 0, cut: 0, add: "-") bring_all(1) edit(1, at: 0, cut: 0, add: " ") bring_all(3)` |
-| `an_edit_does_what_it_says`: what a person does, they see | a place is counted in the line, erased characters too | ◆ `edit(1, at: 0, cut: 0, add: "fw") edit(1, at: 0, cut: 1, add: "") edit(1, at: 1, cut: 0, add: "F")` |
-| `nothing_typed_is_lost`: what is read is what was typed, less what was erased | undo of typing leaves the letters | `edit(2, at: 0, cut: 0, add: "3") undo(2)` |
-| `undo_leaves_the_others_alone`: what others typed stays, what others erased stays erased | undo brings back what anybody erased | ◆ `edit(3, at: 0, cut: 0, add: "8") bring(2, nth: 0) edit(2, at: 0, cut: 1, add: "") edit(3, at: 0, cut: 1, add: "") bring(2, nth: 0) undo(2)` |
-| `typed_onward_stays_together`: definition 4 (1) of the paper | the walk does not stop where its branch ends | `edit(2, at: 0, cut: 0, add: "\{") edit(2, at: 1, cut: 0, add: "\{") edit(3, at: 0, cut: 0, add: "\{") bring_all(1)` |
-| `typed_backward_stays_together`: definition 4 (2) | the walk never takes back a step | `edit(1, at: 0, cut: 0, add: "\n") edit(3, at: 0, cut: 0, add: "ß") edit(3, at: 0, cut: 0, add: "\n") bring_all(2)` |
-| `a_tie_goes_to_the_lower_number`: definition 4 (3) | first come, first served | `edit(1, at: 0, cut: 0, add: "j") edit(2, at: 0, cut: 0, add: "j") bring_all(1)` |
-| `a_change_follows_what_it_speaks_of`: a change is numbered after its author's last | it is numbered after everything heard | `edit(1, at: 0, cut: 0, add: "x") bring_all(3) edit(3, at: 0, cut: 0, add: "A")` |
-| `a_desk_is_what_its_person_did`: a step back is an edit that holds | undo leaves its edit on the stack | `edit(2, at: 0, cut: 0, add: "w") undo(2)` |
-| `a_text_holds_what_its_changes_say`: every character once, with everybody who erased it | only the last one who erased it is remembered | ◆ `edit(1, at: 0, cut: 0, add: "c") bring_all(2) edit(1, at: 0, cut: 1, add: "") edit(2, at: 0, cut: 1, add: "") bring_all(1)` |
+| Law | Planted mistake |
+|---|---|
+| `same_changes_same_text`: who has heard the same reads the same | of two at one place, the one that came first stands first |
+| `one_order_for_all`: two characters stand alike for all who have both | the same |
+| `twice_is_once`: a change that comes twice changes nothing | nobody looks whether it is in |
+| `what_comes_is_kept`: what the network brings is taken, none refused, none forgotten | what comes too early is thrown away |
+| `a_change_waits_for_what_it_speaks_of`, an example in [`terminal.slg`](src/together/terminal.slg): what is typed behind a letter shows when that letter is there | a change goes in before what it speaks of |
+| `nothing_waits_for_ever`: who was told everything has it all in | one look at what waits, not as many as it takes |
+| `an_edit_does_what_it_says`: what a person does, they see | a place is counted in the line, erased characters too |
+| `nothing_typed_is_lost`: what is read is what was typed, less what was erased | undo of typing leaves the letters |
+| `undo_leaves_the_others_alone`: what others typed stays, what others erased stays erased | undo brings back what anybody erased |
+| `typed_onward_stays_together`: definition 4 (1) of the paper | the walk does not stop where its branch ends |
+| `typed_backward_stays_together`: definition 4 (2) | the walk never takes back a step |
+| `a_tie_goes_to_the_lower_number`: definition 4 (3) | first come, first served |
+| `a_change_follows_what_it_speaks_of`: a change is numbered after its author's last | it is numbered after everything heard |
+| `a_desk_is_what_its_person_did`: a step back is an edit that holds | undo leaves its edit on the stack |
+| `a_text_holds_what_its_changes_say`: every character once, with everybody who erased it | only the last one who erased it is remembered |
+| `everybody_has_their_own`: what a person did is in their own text at once | a change is sent and not taken in |
+| `a_history_ends`: nobody is stopped before the seventh change, and everybody after it | `undo` goes on after the seventh |
+| `nothing_comes_from_nothing`: the network has nothing to bring exactly when nothing is on its way | it does not ask |
 
-Two things were learned from them. **A law was missing**: the program that throws away what comes too early, and the one that takes it in at once and fails, kept every law there was, because a text that never got a change agrees with everybody. `what_comes_is_kept` came of it. **And one is not found by these laws**: a walk that goes by the lower number wherever the right ends, which is Yjs, needs three people and seven calls in the right order, and 200 traces do not come by it. The published history does, as a test in [`story.slg`](src/together/story.slg).
+What comes back is a history, shortened to what it takes: two people type at one place, each hears of the other, and of two characters the one that came first stands first.
+
+```text
+edit(2, at: 0, cut: 0, add: "n")
+edit(1, at: 0, cut: 0, add: ".")
+bring(1, nth: 0)
+bring_all(2)
+```
+
+Two things were learned from them. **A law was missing**: the program that throws away what comes too early kept every law there was, because a text that never got a change agrees with everybody. `what_comes_is_kept` came of it. **And two mistakes need an example beside the laws**: a change that goes in before what it speaks of was seen by the laws alone on nine of those ten seeds. A walk that goes by the lower number wherever the right ends, which is Yjs, needs three people and a rare order of calls, and 200 traces do not come by it; the published history does, as a test in [`story.slg`](src/together/story.slg).
+
+`everybody_has_their_own` came of trying other seeds: with one in ten, `same_changes_same_text` was false from a world that no history leads to, where a change was on its way to the person who had made it. Nothing said that this cannot be.
 
 ## Five published algorithms
 
@@ -84,7 +98,7 @@ Two things were learned from them. **A law was missing**: the program that throw
 |---|---|---|---|
 | RGA: Roh, Jeon, Kim, Lee, JPDC 71(3), 2011 | none | none | **found**, 6 calls |
 | Kleppmann, Gomes, Mulligan, Beresford, PaPoC 2019 | **found**, 7 calls | none | **found**, 6 calls |
-| Yjs: [github.com/yjs/yjs](https://github.com/yjs/yjs) | none | none | **found**, 7 calls |
+| Yjs: [github.com/yjs/yjs](https://github.com/yjs/yjs) | none | none | **found**, 5 calls |
 | Fugue: the paper above | none | none | **found**, 7 calls |
 | FugueMax: the paper above | none | none | none |
 

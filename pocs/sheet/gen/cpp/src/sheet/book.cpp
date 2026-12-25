@@ -35,10 +35,10 @@ rt::Text show(const Move& value) {
     return rt::Shown("Do").field("step", v->step).done();
   }
   if ([[maybe_unused]] const auto* v = std::get_if<Move::Back>(&value.alt)) {
-    return rt::Shown("Back").done();
+    return "Back";
   }
   if ([[maybe_unused]] const auto* v = std::get_if<Move::Again>(&value.alt)) {
-    return rt::Shown("Again").done();
+    return "Again";
   }
   return "?";
 }
@@ -297,7 +297,7 @@ slg_program::sheet::book::Edit change(
 }
 
 // what is typed in a cell once its formula reads the lines where they are now
-// fn sheet.book.moved (sheet/book.slg:258)
+// fn sheet.book.moved (sheet/book.slg:261)
 slg_program::sheet::content::Content moved(const slg_program::sheet::content::Content& c,
                                            const slg_program::sheet::shift::Shift& how) {
   if (std::holds_alternative<slg_program::sheet::content::Content::Formula>(c.alt)) {
@@ -308,7 +308,7 @@ slg_program::sheet::content::Content moved(const slg_program::sheet::content::Co
   return c;
 }
 
-// fn sheet.book.shifted (sheet/book.slg:264)
+// fn sheet.book.shifted (sheet/book.slg:267)
 rt::Map<slg_program::sheet::cell::Cell, rt::Option<slg_program::sheet::content::Content>> shifted(
     program::Machine& ctx, const slg_program::sheet::shift::Shift& how) {
   rt::Map<slg_program::sheet::cell::Cell, rt::Option<slg_program::sheet::content::Content>> now =
@@ -335,7 +335,7 @@ rt::Map<slg_program::sheet::cell::Cell, rt::Option<slg_program::sheet::content::
 }
 
 // nothing is in the last line, and no formula names it, so nothing falls off the sheet and a deletion takes the insertion back
-// fn sheet.book.has_room (sheet/book.slg:277)
+// fn sheet.book.has_room (sheet/book.slg:280)
 bool has_room(program::Machine& ctx, const slg_program::sheet::cell::Line& line) {
   if (std::holds_alternative<slg_program::sheet::cell::Line::Row>(line.alt)) {
     return rt::all(rt::keys(ctx.world.cells), [&](const slg_program::sheet::cell::Cell& it) {
@@ -355,7 +355,7 @@ bool has_room(program::Machine& ctx, const slg_program::sheet::cell::Line& line)
 }
 
 // what a person sees in a cell
-// fn sheet.book.shown (sheet/book.slg:315)
+// fn sheet.book.shown (sheet/book.slg:318)
 rt::Text shown(program::Machine& ctx, const slg_program::sheet::cell::Cell& at) {
   return slg_program::sheet::value_::text(
       rt::get(ctx.world.values, at)
@@ -363,7 +363,7 @@ rt::Text shown(program::Machine& ctx, const slg_program::sheet::cell::Cell& at) 
 }
 
 // what a person finds in it when they open it
-// fn sheet.book.entry (sheet/book.slg:320)
+// fn sheet.book.entry (sheet/book.slg:323)
 rt::Text entry(program::Machine& ctx, const slg_program::sheet::cell::Cell& at) {
   const auto subject = rt::get(ctx.world.cells, at);
   if (subject.has_value()) {
@@ -377,7 +377,7 @@ rt::Text entry(program::Machine& ctx, const slg_program::sheet::cell::Cell& at) 
 }
 
 // what a formula would be worth that is asked and put nowhere
-// fn sheet.book.asked (sheet/book.slg:328)
+// fn sheet.book.asked (sheet/book.slg:331)
 rt::Text asked(program::Machine& ctx, const rt::Text& typed) {
   const auto subject = slg_program::sheet::content::read(typed);
   if (subject.has_value()) {
@@ -392,7 +392,7 @@ rt::Text asked(program::Machine& ctx, const rt::Text& typed) {
 }
 
 // the blocks an arrow comes from when a person looks at this cell
-// fn sheet.book.read_from (sheet/book.slg:336)
+// fn sheet.book.read_from (sheet/book.slg:339)
 rt::List<slg_program::sheet::cell::Block> read_from(program::Machine& ctx, const slg_program::sheet::cell::Cell& at) {
   rt::claim(valid(at), "argument `at`");
   const auto result = [&]() -> rt::List<slg_program::sheet::cell::Block> {
@@ -402,15 +402,20 @@ rt::List<slg_program::sheet::cell::Block> read_from(program::Machine& ctx, const
   return result;
 }
 
-// the cells in use as rows of texts: what they show, or what was typed
-// fn sheet.book.table (sheet/book.slg:340)
+// the rows down to the last one in use, as texts: what the cells show, or what was typed. A row ends with its last cell in use, so one cell in the far corner is ten thousand rows and not seven million fields
+// fn sheet.book.table (sheet/book.slg:343)
 rt::List<rt::List<rt::Text>> table(program::Machine& ctx, bool as_typed) {
   if (rt::size(ctx.world.cells) == 0_i) {
     return rt::List<rt::List<rt::Text>>{};
   }
-  const auto used = slg_program::sheet::book::extent(ctx);
-  return rt::map(rt::list(rt::Range{1_i, used.bottom, true}), [&](rt::Int row) {
-    return rt::map(rt::list(rt::Range{1_i, used.right, true}), [&](rt::Int col) -> rt::Text {
+  const auto lines =
+      rt::group_by(rt::keys(ctx.world.cells), [&](const slg_program::sheet::cell::Cell& it) { return it.row; });
+  return rt::map(rt::list(rt::Range{1_i, slg_program::sheet::book::extent(ctx).bottom, true}),
+                 [&](rt::Int row) -> rt::List<rt::Text> {
+    const auto there =
+        rt::unwrap_or([&] { return rt::get(lines, row); }, [&] { return rt::List<slg_program::sheet::cell::Cell>{}; });
+    const auto width = rt::size(there) == 0_i ? 0_i : rt::last(there).col;
+    return rt::map(rt::list(rt::Range{1_i, width, true}), [&](rt::Int col) -> rt::Text {
       const auto at = rt::checked(slg_program::sheet::cell::Cell{.row = row, .col = col});
       return as_typed ? slg_program::sheet::book::entry(ctx, at) : slg_program::sheet::book::shown(ctx, at);
     });
@@ -595,12 +600,18 @@ void open(program::Machine& ctx, const rt::List<rt::List<rt::Text>>& rows) {
   }
   for (const auto& row : rt::list(rt::Range{1_i, rt::size(rows), true})) {
     for (const auto& col : rt::list(rt::Range{1_i, rt::size(rt::at(rows, row - 1_i)), true})) {
-      const auto value = slg_program::sheet::content::read([&]() -> rt::Text {
+      const auto subject = slg_program::sheet::content::read([&]() -> rt::Text {
         const auto arg = rt::at(rows, row - 1_i);
         return rt::at(arg, col - 1_i);
       }());
-      const auto value_2 = rt::checked(slg_program::sheet::cell::Cell{.row = row, .col = col});
-      now.insert_or_assign(value_2, value);
+      if (subject.has_value()) {
+        const auto c = *subject;
+        const auto value = rt::checked(slg_program::sheet::cell::Cell{.row = row, .col = col});
+        now.insert_or_assign(value, rt::some(c));
+      } else if (!subject.has_value()) {
+      } else {
+        rt::no_arm();
+      }
     }
   }
   slg_program::sheet::book::go(ctx, rt::checked(slg_program::sheet::book::Move{slg_program::sheet::book::Move::Do{
@@ -608,7 +619,7 @@ void open(program::Machine& ctx, const rt::List<rt::List<rt::Text>>& rows) {
 }
 
 // an empty line comes before this one, and formulas go on reading the cells they read
-// rule sheet.book.insert (sheet/book.slg:284)
+// rule sheet.book.insert (sheet/book.slg:287)
 void insert(program::Machine& ctx, const slg_program::sheet::cell::Line& line) {
   rt::claim(valid(line), "argument `line`");
   rt::guard(slg_program::sheet::book::has_room(ctx, line), "NoRoom");
@@ -621,7 +632,7 @@ void insert(program::Machine& ctx, const slg_program::sheet::cell::Line& line) {
 }
 
 // a line goes with what is in it; a formula that read a cell of it says so
-// rule sheet.book.delete (sheet/book.slg:292)
+// rule sheet.book.delete (sheet/book.slg:295)
 void delete_(program::Machine& ctx, const slg_program::sheet::cell::Line& line) {
   rt::claim(valid(line), "argument `line`");
   slg_program::sheet::book::go(ctx,
@@ -633,14 +644,14 @@ void delete_(program::Machine& ctx, const slg_program::sheet::cell::Line& line) 
 }
 
 // the last edit is taken back; what it changed is worked out like any other edit
-// rule sheet.book.undo (sheet/book.slg:299)
+// rule sheet.book.undo (sheet/book.slg:302)
 void undo(program::Machine& ctx) {
   rt::guard(rt::size(ctx.world.past) > 0_i, "NothingToUndo");
   slg_program::sheet::book::go(ctx, slg_program::sheet::book::Move{slg_program::sheet::book::Move::Back{}});
 }
 
 // the last edit that was taken back is done again
-// rule sheet.book.redo (sheet/book.slg:307)
+// rule sheet.book.redo (sheet/book.slg:310)
 void redo(program::Machine& ctx) {
   rt::guard(rt::size(ctx.world.future) > 0_i, "NothingToRedo");
   slg_program::sheet::book::go(ctx, slg_program::sheet::book::Move{slg_program::sheet::book::Move::Again{}});

@@ -3,10 +3,22 @@
 use hop.world;
 use hop.levels;
 use hop.model.Mode;
+use hop.model.Player;
 
 @why("the hero plays the levels there are: nothing else is ever the stage, so every other law starts in one")
 law the_stage_is_a_level(t: Trace[world.start]) =
   t.states.all(w => (1..=2).any(n => w.stage == levels.level(n)));
+
+@why("whatever was played before, a level begins with three lives, nothing taken and every crawler at home")
+law every_start_is_alike(t: Trace[world.start]) =
+  t.steps
+    .map(it.after)
+    .all(w => w.mode == Playing
+      and w.lives == 3
+      and w.ticks == 0
+      and w.taken.size == 0
+      and w.player == Player(w.stage.start)
+      and w.crawlers.values == w.stage.crawlers);
 
 @why("a gem once taken stays taken until the level starts again")
 law taken_only_grows(t: Trace[world.step]) =

@@ -1,4 +1,5 @@
-//! The store of an app in which something waits: the app's states as in any store, then the kernel's under one key.
+//! The store of an app in which something waits: the app's states as in any store, then the kernel's under one key. One
+//! that stays though nothing waits in it has a store like any other.
 
 use super::turn::Held;
 use crate::libs::cli::store::journal::{STEP, step_of};
@@ -26,11 +27,17 @@ static MAKER: Ty = Ty { name: "Option[Int]", shape: Shape::Option(&INT), range: 
 
 /// The bytes of a world and of what waits in it.
 pub fn dump<P: Program>(app: &App<P>, waits: &Waits<P>, held: &Held<P>) -> Result<Vec<u8>, StoreError> {
+    if waits.live.is_none() {
+        return store::dump(app, held.m.world());
+    }
     write(app, waits, held, &store::layout(waits.states))
 }
 
 /// What a turn can change beside the time; `None` for what the store cannot hold.
 pub fn beside<P: Program>(app: &App<P>, waits: &Waits<P>, held: &Held<P>) -> Option<(Vec<u8>, Vec<Data>)> {
+    if waits.live.is_none() {
+        return Some((store::dump(app, held.m.world()).ok()?, Vec::new()));
+    }
     let mut resting = store::layout(waits.states);
     resting.retain(|s| !MOVING.contains(&s.key));
     let kernel = (waits.kernel_data)(&held.m);
@@ -82,6 +89,12 @@ fn write<P: Program>(
 
 /// Reads the store's bytes into a machine that is at its beginning.
 pub fn load<P: Program>(app: &App<P>, waits: &Waits<P>, held: &mut Held<P>, bytes: &[u8]) -> Result<(), StoreError> {
+    if waits.live.is_none() {
+        let world = store::load(app, held.m.world().clone(), bytes)?;
+        held.m.set_world(world);
+        held.begins = false;
+        return Ok(());
+    }
     let document = json::parse(bytes).map_err(|_| StoreError::Unreadable)?;
     let entries = store::entries(&document)?;
     let kernel = json::member(entries, "kernel").ok_or(StoreError::NoState("kernel"))?;

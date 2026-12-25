@@ -346,6 +346,9 @@ impl<'p> Body<'_, 'p> {
     #[inline(never)]
     fn not_together(&mut self, op: BinOp, a: &Type, r: &'p Expr, b: &Type) -> Type {
         self.blame(r);
+        if matches!(b, Type::Var(_)) {
+            return self.ambiguous(r.span, format!("`{}`", symbol(op)));
+        }
         let takes = match (op, a) {
             (BinOp::Mul, Type::Time) => "Int".to_string(),
             (BinOp::Mul, Type::Decimal(..)) => "an Int, a Decimal or a rate".to_string(),

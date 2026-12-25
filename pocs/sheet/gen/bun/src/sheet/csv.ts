@@ -20,18 +20,31 @@ export function field(t: string): string {
   return `"${doubled}"`;
 }
 
-/** fn write (sheet/csv.slg:21) */
+/** fn write (sheet/csv.slg:21): every line has as many fields as the longest row, as the RFC asks: a row that ends sooner is filled up with empty ones */
 export function write(rows: readonly (readonly string[])[]): string {
-  return rows.map((it: readonly string[]) => record(it)).join("");
+  const widest = rt.orElse(
+    () =>
+      rt.max(
+        rows.map((it: readonly string[]) => BigInt(it.length)),
+        rt.int,
+      ),
+    () => 0n,
+  );
+  const commas = rt
+    .range(2n, widest, true)
+    .list()
+    .map((_: bigint) => ",")
+    .join("");
+  return rows.map((it: readonly string[]) => record(it, commas)).join("");
 }
 
-/** fn record (sheet/csv.slg:23) */
-export function record(fields: readonly string[]): string {
+/** fn record (sheet/csv.slg:33): `commas` are those of the widest line */
+export function record(fields: readonly string[], commas: string): string {
   const line = fields.map((it: string) => field(it)).join(",");
-  return `${line}\r\n`;
+  return `${line}${rt.dropText(commas, rt.maxInt(BigInt(fields.length) - 1n, 0n))}\r\n`;
 }
 
-/** fn read (sheet/csv.slg:28): cut at its quote marks, a text is outside of quotes and inside by turns, and only what is outside has lines and commas. Two marks with nothing between them inside a field are one mark of it */
+/** fn read (sheet/csv.slg:39): cut at its quote marks, a text is outside of quotes and inside by turns, and only what is outside has lines and commas. Two marks with nothing between them inside a field are one mark of it */
 export function read(typed: string): readonly (readonly string[])[] {
   const pieces = rt.split(typed, '"');
   const last = BigInt(pieces.length) - 1n;

@@ -124,7 +124,7 @@ module Hop
       Hop::Geom::Vec3.new(x: Spec.int(dx * speed), y: 0, z: Spec.int(dz * speed))
     end
 
-    # fn facing (hop/physics.slg:77)
+    # fn facing (hop/physics.slg:79)
     # @why the hero faces where the pad points, and keeps facing there when it lets go
     def self.facing(pad, was)
       dx = axis(pad.left, pad.right)
@@ -150,7 +150,7 @@ module Hop
       end
     end
 
-    # fn slide_x (hop/physics.slg:92)
+    # fn slide_x (hop/physics.slg:99)
     # @why move on one axis, then stop flush against the first solid in the way
     def self.slide_x(at, v, solids)
       if v == 0
@@ -167,7 +167,7 @@ module Hop
       Axis.new(pos: Spec::Lists.max(hits.map { |it| it.box.hi.x }) + body_half.x, vel: 0)
     end
 
-    # fn slide_z (hop/physics.slg:102)
+    # fn slide_z (hop/physics.slg:109)
     def self.slide_z(at, v, solids)
       if v == 0
         return Axis.new(pos: at.z, vel: 0)
@@ -183,7 +183,7 @@ module Hop
       Axis.new(pos: Spec::Lists.max(hits.map { |it| it.box.hi.z }) + body_half.z, vel: 0)
     end
 
-    # fn fall (hop/physics.slg:111)
+    # fn fall (hop/physics.slg:118)
     # @why solids stop the body both ways; a mover's top only catches feet that were above it
     def self.fall(at, v, solids, tops)
       next_ = body(at.with(y: Spec.int(at.y + v)))
@@ -219,7 +219,7 @@ module Hop
       )
     end
 
-    # fn patrol (hop/physics.slg:135)
+    # fn patrol (hop/physics.slg:142)
     # @why a crawler walks to the end of its beat and turns
     def self.patrol(c)
       x = c.at.x + c.dir * c.speed
@@ -232,7 +232,7 @@ module Hop
       c.with(at: c.at.with(x:))
     end
 
-    # fn stomps (hop/physics.slg:149)
+    # fn stomps (hop/physics.slg:156)
     # @why from above and falling, on the upper half: a stomp; any other touch hurts
     def self.stomps(feet, vy, c) = vy < 0 && feet >= c.at.y + stomp_line
   end

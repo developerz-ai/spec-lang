@@ -61,26 +61,41 @@ src/sheet/
 
 ## Laws, and the mistakes they are there for
 
-The mistakes stand in [`mistakes/table.json`](mistakes/table.json), each a change of a line or two. `bun mistakes/plant.ts [name]` makes one in a copy of `src/` and asks the checks named, at their usual size. It takes minutes, so it is not in the gate.
+The mistakes stand in [`mistakes/table.json`](mistakes/table.json), each a change of a line or two. `bin/check planted [name]`, a part of the gate, makes one in a copy of `src/`, asks the checks named, at their usual size, and prints what they answer. On seeds 0 to 9 each turned a check red every time.
 
-| Mistake planted | Seen by | The shortest way to it, as `spec-lang test` printed it |
-|---|---|---|
-| only the cells that read the changed one are worked out again, not the ones that read those | `worth_what_it_should_be` | `corner.play(corner.Spot(2, col: 1), what: corner.Fold(Max, from: corner.Spot(1, col: 1), to: corner.Spot(2, col: 1)));`<br>`corner.play(corner.Spot(1, col: 1), what: corner.Pair(Compare(Less), a: corner.Spot(1, col: 1), b: corner.Spot(1, col: 1)));` |
-| every cell that needs working out is worked out at once, whether or not what it reads is ready | `worth_what_it_should_be`, `filled_in_any_order` | `corner.play(corner.Spot(2, col: 2), what: corner.Choice(corner.Spot(1, col: 1), yes: corner.Spot(1, col: 1), no: corner.Spot(2, col: 2)));` |
-| a formula is found only by the cells of a block that were filled when it was typed | `worth_what_it_should_be`, `readers_and_history_fit_the_cells`, `filled_in_any_order` | `filled_in_any_order(what: Map(Spot(3, col: 1) -> Fold(Average, from: Spot(1, col: 1), to: Spot(1, col: 1))))` |
-| a formula that is typed over still counts as a reader of what it read | `worth_what_it_should_be`, `readers_and_history_fit_the_cells` | `corner.play(corner.Spot(1, col: 1), what: corner.Choice(corner.Spot(1, col: 1), yes: corner.Spot(1, col: 1), no: corner.Spot(1, col: 1)));`<br>`book.insert(Row(1));` |
-| a cell that is emptied keeps its value | `worth_what_it_should_be` | `book.put(Cell(1, col: 1), typed: "l");`<br>`book.delete(Col(1));` |
-| a cell that only reads a circle, or stands between two, is said to be in one | `tests.circles.in_a_circle_when_it_needs_itself`, `worth_what_it_should_be` | `in_a_circle_when_it_needs_itself(typed: [Typing(Spot(4, col: 3), what: One(Spot(4, col: 2))), Typing(Spot(4, col: 2), what: Fold(Count, from: Spot(4, col: 1), to: Spot(2, col: 2)))])` |
-| the way round a circle is told backwards | `tests.circles.a_named_circle_is_one` | `a_named_circle_is_one(who: Map(Spot(3, col: 1) -> Set(Spot(4, col: 1)), Spot(4, col: 1) -> Set(Spot(3, col: 1))))` |
-| undo is an edit like any other, so undoing twice brings back what was undone | `the_history_is_what_was` | `corner.play(corner.Spot(1, col: 1), what: corner.Fold(Min, from: corner.Spot(1, col: 1), to: corner.Spot(1, col: 1)));`<br>`corner.play(corner.Spot(1, col: 1), what: corner.Choice(corner.Spot(1, col: 1), yes: corner.Spot(1, col: 1), no: corner.Spot(1, col: 1)));`<br>`book.undo();`<br>`book.undo();` |
-| an edit after an undo keeps the steps that were taken back | `readers_and_history_fit_the_cells` | `book.put(Cell(1, col: 1), typed: "J");`<br>`corner.insert(corner.Across(1));`<br>`book.undo();`<br>`corner.insert(corner.Down(1));` |
-| undo brings the cells back and leaves the values | `worth_what_it_should_be` | `book.put(Cell(1, col: 1), typed: "l");`<br>`book.go(book.Back);` |
-| a block whose last line goes keeps its size, and reads the line after it | `a_line_moves_what_is_there` | `corner.play(corner.Spot(1, col: 3), what: corner.Fold(Average, from: corner.Spot(1, col: 2), to: corner.Spot(1, col: 1)));`<br>`corner.delete(corner.Across(2));` |
-| a line that comes in at a reference does not move it | `a_line_moves_what_is_there` | `corner.play(corner.Spot(2, col: 1), what: corner.Fold(Count, from: corner.Spot(2, col: 1), to: corner.Spot(2, col: 1)));`<br>`corner.insert(corner.Down(1));`<br>`corner.insert(corner.Down(3));` |
-| the lines after one that goes keep their numbers | `tests.lines.a_line_in_and_out_changes_nothing` | `a_line_in_and_out_changes_nothing(what: Map(Spot(4, col: 2) -> One(Spot(1, col: 1))), near: Across(1))` |
-| no parentheses around the right side of an operator of the same strength: `1-(2-3)` is written `1-2-3` | `tests.formulas.written_and_read_again` | `written_and_read_again(e: Unknown("Z", args: [Two(Join, left: Amount(Literal(550302945922, places: 9)), right: Two(Join, left: Amount(Literal(362868845379094895, places: 1)), right: Fault(NoRef)))]))` |
-| a text that looks like a number or a formula is shown without its apostrophe | `tests.contents.a_formula_shown_and_typed_again`, `tests.contents.shown_and_typed_again`, `saved_and_opened_again` | `shown_and_typed_again(typed: "")` |
-| a quote mark inside a field is written once | `tests.tables.written_and_read_again` | `written_and_read_again(rows: [["\"e5s8\"\"qhd90", ""]])` |
+| Mistake planted | Seen by |
+|---|---|
+| only the cells that read the changed one are worked out again, not the ones that read those | `worth_what_it_should_be` |
+| every cell that needs working out is worked out at once, whether or not what it reads is ready | `worth_what_it_should_be`, `filled_in_any_order` |
+| a formula is found only by the cells of a block that were filled when it was typed | `worth_what_it_should_be`, `readers_and_history_fit_the_cells`, `filled_in_any_order` |
+| a formula that is typed over still counts as a reader of what it read | `worth_what_it_should_be`, `readers_and_history_fit_the_cells` |
+| a cell that is emptied keeps its value | `worth_what_it_should_be` |
+| a cell that only reads a circle, or stands between two, is said to be in one | `tests.circles.in_a_circle_when_it_needs_itself`, `worth_what_it_should_be` |
+| the way round a circle is told backwards | `tests.circles.a_named_circle_is_one` |
+| undo is an edit like any other, so undoing twice brings back what was undone | `the_history_is_what_was` |
+| an edit after an undo keeps the steps that were taken back | `readers_and_history_fit_the_cells` |
+| undo brings the cells back and leaves the values | `worth_what_it_should_be` |
+| a block whose last line goes keeps its size, and reads the line after it | `a_line_moves_what_is_there` |
+| a line that comes in at a reference does not move it | `a_line_moves_what_is_there` |
+| the lines after one that goes keep their numbers | `tests.lines.a_line_in_and_out_changes_nothing` |
+| no parentheses around the right side of an operator of the same strength: `1-(2-3)` is written `1-2-3` | `tests.functions.two_signs_are_read_back` |
+| a text that looks like a number or a formula is shown without its apostrophe | `tests.contents.shown_and_typed_again`, `saved_and_opened_again` |
+| a quote mark inside a field is written once | `tests.tables.written_and_read_again` |
+| `SUM` takes each number away instead of adding it | `tests.functions.a_sum_is_its_plus_signs` |
+| signs of the same strength are grouped from the right: `10-3-2` is read as `10-(3-2)` | `tests.functions.two_signs_are_read_back` |
+| an edit that is taken back is not kept, so it can never be done again | `command.every_edit_has_its_words` |
+| the last line of a file is dropped when no line break ends it | `command.a_file_comes_out_as_it_was_typed` |
+
+What comes back is a history, shortened. For the undo that is an edit like any other:
+
+```text
+corner.play(corner.Spot(1, col: 1), what: corner.Fold(Min, from: corner.Spot(1, col: 1), to: corner.Spot(1, col: 1)));
+corner.play(corner.Spot(1, col: 1), what: corner.Choice(corner.Spot(1, col: 1), yes: corner.Spot(1, col: 1), no: corner.Spot(1, col: 1)));
+book.undo();
+book.undo();
+```
+
+What a formula is worth stands as a table of examples in [`tests/functions.slg`](src/sheet/tests/functions.slg): two ways to one answer say nothing of a sign that both work out wrongly. `tests/limits.slg` asks the last row, the last column and the longest formula, on both sides of where they end.
 
 ## Where spreadsheets differ
 
@@ -100,6 +115,7 @@ The sources stand in [`vectors/formulas.txt`](vectors/formulas.txt), a line abov
 ## Limits
 
 - 10,000 rows and 702 columns; one sheet; no dates, no formats, no names for blocks, no functions beside the seven.
+- Every line of a CSV file has as many fields as the widest, so one cell in ZZ10000 makes a file of seven million bytes.
 - A number has eighteen digits above and below the line at most. One that needs more is `#NUM!`, never rounded, so a long chain of divisions ends there, where a program with binary fractions goes on with an error of its own. Powers are whole.
 - A formula keeps its meaning and not its typing: spaces and parentheses that change nothing are gone when it is shown again. OpenFormula says a program should keep them.
 - `1e3`, `$5`, `1,000` and dates are texts here. A formula longer than 1,000 characters is not read.

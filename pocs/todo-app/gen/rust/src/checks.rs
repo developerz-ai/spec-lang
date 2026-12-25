@@ -198,8 +198,40 @@ fn case_14(_: &mut Machine) -> R<()> {
     rt::row_value(got, want)
 }
 
-/// `todo.model.is_tag case[0]`.
+/// `todo.model.is_title case[7]`.
 fn case_15(_: &mut Machine) -> R<()> {
+    let got = rt::settle(crate::todo::model::is_title("a\u{2029}b"))?;
+    rt::digest::reply(&got);
+    let want: bool = false;
+    rt::row_value(got, want)
+}
+
+/// `todo.model.is_title case[8]`.
+fn case_16(_: &mut Machine) -> R<()> {
+    let got = rt::settle(crate::todo::model::is_title("a b~"))?;
+    rt::digest::reply(&got);
+    let want: bool = true;
+    rt::row_value(got, want)
+}
+
+/// `todo.model.is_title case[9]`.
+fn case_17(_: &mut Machine) -> R<()> {
+    let got = rt::settle(crate::todo::model::is_title("a\u{1f}b"))?;
+    rt::digest::reply(&got);
+    let want: bool = false;
+    rt::row_value(got, want)
+}
+
+/// `todo.model.is_title case[10]`.
+fn case_18(_: &mut Machine) -> R<()> {
+    let got = rt::settle(crate::todo::model::is_title("a\u{7f}b"))?;
+    rt::digest::reply(&got);
+    let want: bool = false;
+    rt::row_value(got, want)
+}
+
+/// `todo.model.is_tag case[0]`.
+fn case_19(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::todo::model::is_tag("home"))?;
     rt::digest::reply(&got);
     let want: bool = true;
@@ -207,7 +239,7 @@ fn case_15(_: &mut Machine) -> R<()> {
 }
 
 /// `todo.model.is_tag case[1]`.
-fn case_16(_: &mut Machine) -> R<()> {
+fn case_20(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::todo::model::is_tag("deep-work"))?;
     rt::digest::reply(&got);
     let want: bool = true;
@@ -215,7 +247,7 @@ fn case_16(_: &mut Machine) -> R<()> {
 }
 
 /// `todo.model.is_tag case[2]`.
-fn case_17(_: &mut Machine) -> R<()> {
+fn case_21(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::todo::model::is_tag("Home"))?;
     rt::digest::reply(&got);
     let want: bool = false;
@@ -223,7 +255,7 @@ fn case_17(_: &mut Machine) -> R<()> {
 }
 
 /// `todo.model.is_tag case[3]`.
-fn case_18(_: &mut Machine) -> R<()> {
+fn case_22(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::todo::model::is_tag(""))?;
     rt::digest::reply(&got);
     let want: bool = false;
@@ -231,7 +263,7 @@ fn case_18(_: &mut Machine) -> R<()> {
 }
 
 /// `todo.model.is_tag case[4]`.
-fn case_19(_: &mut Machine) -> R<()> {
+fn case_23(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::todo::model::is_tag("a b"))?;
     rt::digest::reply(&got);
     let want: bool = false;
@@ -239,7 +271,7 @@ fn case_19(_: &mut Machine) -> R<()> {
 }
 
 /// `todo.model.is_tag case[5]`.
-fn case_20(_: &mut Machine) -> R<()> {
+fn case_24(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::todo::model::is_tag("-x"))?;
     rt::digest::reply(&got);
     let want: bool = false;
@@ -247,15 +279,63 @@ fn case_20(_: &mut Machine) -> R<()> {
 }
 
 /// `todo.model.is_tag case[6]`.
-fn case_21(_: &mut Machine) -> R<()> {
+fn case_25(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::todo::model::is_tag("--all"))?;
     rt::digest::reply(&got);
     let want: bool = false;
     rt::row_value(got, want)
 }
 
+/// `todo.model.is_tag case[7]`.
+fn case_26(_: &mut Machine) -> R<()> {
+    let got = rt::settle(crate::todo::model::is_tag("az-09"))?;
+    rt::digest::reply(&got);
+    let want: bool = true;
+    rt::row_value(got, want)
+}
+
+/// `todo.model.is_tag case[8]`.
+fn case_27(_: &mut Machine) -> R<()> {
+    let got = rt::settle(crate::todo::model::is_tag("a`"))?;
+    rt::digest::reply(&got);
+    let want: bool = false;
+    rt::row_value(got, want)
+}
+
+/// `todo.model.is_tag case[9]`.
+fn case_28(_: &mut Machine) -> R<()> {
+    let got = rt::settle(crate::todo::model::is_tag("a{"))?;
+    rt::digest::reply(&got);
+    let want: bool = false;
+    rt::row_value(got, want)
+}
+
+/// `todo.model.is_tag case[10]`.
+fn case_29(_: &mut Machine) -> R<()> {
+    let got = rt::settle(crate::todo::model::is_tag("a/"))?;
+    rt::digest::reply(&got);
+    let want: bool = false;
+    rt::row_value(got, want)
+}
+
+/// `todo.model.is_tag case[11]`.
+fn case_30(_: &mut Machine) -> R<()> {
+    let got = rt::settle(crate::todo::model::is_tag("a:"))?;
+    rt::digest::reply(&got);
+    let want: bool = false;
+    rt::row_value(got, want)
+}
+
+/// `todo.model.is_tag case[12]`.
+fn case_31(_: &mut Machine) -> R<()> {
+    let got = rt::settle(crate::todo::model::is_tag("a,"))?;
+    rt::digest::reply(&got);
+    let want: bool = false;
+    rt::row_value(got, want)
+}
+
 /// `todo.render.tag_text case[0]`.
-fn case_22(_: &mut Machine) -> R<()> {
+fn case_32(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::todo::render::tag_text(&BTreeSet::<String>::new()))?;
     rt::digest::reply(&got);
     let want: String = String::from("");
@@ -263,7 +343,7 @@ fn case_22(_: &mut Machine) -> R<()> {
 }
 
 /// `todo.render.tag_text case[1]`.
-fn case_23(_: &mut Machine) -> R<()> {
+fn case_33(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::todo::render::tag_text(
             &BTreeSet::from([String::from("work"), String::from("home")]),
@@ -275,7 +355,7 @@ fn case_23(_: &mut Machine) -> R<()> {
 }
 
 /// `todo.render.line case[0]`.
-fn case_24(_: &mut Machine) -> R<()> {
+fn case_34(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::todo::render::line(
             &crate::todo::model::Task::new(1, String::from("milk"), None, None, None)?,
@@ -287,7 +367,7 @@ fn case_24(_: &mut Machine) -> R<()> {
 }
 
 /// `todo.render.line case[1]`.
-fn case_25(_: &mut Machine) -> R<()> {
+fn case_35(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::todo::render::line(
             &crate::todo::model::Task::new(
@@ -305,7 +385,7 @@ fn case_25(_: &mut Machine) -> R<()> {
 }
 
 /// Arguments of `todo.tests.scenarios.unknown_numbers_are_refused` drawn from its parameters' types.
-fn draw_34(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+fn draw_46(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
     let a0 = crate::draw::task_no(m, draw)?;
     Ok(
         Box::new(move |m: &mut Machine| crate::todo::tests::scenarios::unknown_numbers_are_refused(
@@ -360,6 +440,12 @@ pub static TESTS: &[TestDecl<Machine>] = &[
         run: crate::todo::tests::scenarios::done_and_reopen_move_once,
     },
     TestDecl {
+        name: "todo.tests.scenarios.add_keeps_what_was_said",
+        has_params: false,
+        given: &[],
+        run: crate::todo::tests::scenarios::add_keeps_what_was_said,
+    },
+    TestDecl {
         name: "todo.tests.scenarios.rename_keeps_the_rest",
         has_params: false,
         given: &[Given::Test(0)],
@@ -370,6 +456,12 @@ pub static TESTS: &[TestDecl<Machine>] = &[
         has_params: false,
         given: &[Given::Test(0)],
         run: crate::todo::tests::scenarios::clear_removes_only_done,
+    },
+    TestDecl {
+        name: "todo.tests.scenarios.the_shortest_and_the_longest_that_fit",
+        has_params: false,
+        given: &[],
+        run: crate::todo::tests::scenarios::the_shortest_and_the_longest_that_fit,
     },
     TestDecl {
         name: "todo.tests.scenarios.unknown_numbers_are_refused",
@@ -395,6 +487,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         compares: None,
         planned: None,
+        things: &[0],
         mentions: Mentions {
             ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
             texts: &[
@@ -432,6 +525,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         compares: None,
         planned: None,
+        things: &[],
         mentions: Mentions {
             ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
             texts: &[
@@ -469,6 +563,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: true,
         compares: None,
         planned: None,
+        things: &[0],
         mentions: Mentions {
             ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
             texts: &[
@@ -506,6 +601,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         compares: None,
         planned: None,
+        things: &[0],
         mentions: Mentions {
             ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
             texts: &[
@@ -543,6 +639,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         compares: None,
         planned: None,
+        things: &[],
         mentions: Mentions {
             ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
             texts: &[
@@ -580,6 +677,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         compares: None,
         planned: None,
+        things: &[0],
         mentions: Mentions {
             ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
             texts: &[
@@ -617,6 +715,7 @@ pub static LAWS: &[LawDecl<Machine>] = &[
         has_params: false,
         compares: None,
         planned: None,
+        things: &[0],
         mentions: Mentions {
             ints: &[0, 1, 2, 32, 45, 48, 57, 97, 122, 127, 200],
             texts: &[
@@ -707,48 +806,88 @@ pub static CHECKS: &[Check<Machine>] = &[
         what: What::Case(case_14),
     },
     Check {
-        name: "todo.model.is_tag case[0]",
+        name: "todo.model.is_title case[7]",
         what: What::Case(case_15),
     },
     Check {
-        name: "todo.model.is_tag case[1]",
+        name: "todo.model.is_title case[8]",
         what: What::Case(case_16),
     },
     Check {
-        name: "todo.model.is_tag case[2]",
+        name: "todo.model.is_title case[9]",
         what: What::Case(case_17),
     },
     Check {
-        name: "todo.model.is_tag case[3]",
+        name: "todo.model.is_title case[10]",
         what: What::Case(case_18),
     },
     Check {
-        name: "todo.model.is_tag case[4]",
+        name: "todo.model.is_tag case[0]",
         what: What::Case(case_19),
     },
     Check {
-        name: "todo.model.is_tag case[5]",
+        name: "todo.model.is_tag case[1]",
         what: What::Case(case_20),
     },
     Check {
-        name: "todo.model.is_tag case[6]",
+        name: "todo.model.is_tag case[2]",
         what: What::Case(case_21),
     },
     Check {
-        name: "todo.render.tag_text case[0]",
+        name: "todo.model.is_tag case[3]",
         what: What::Case(case_22),
     },
     Check {
-        name: "todo.render.tag_text case[1]",
+        name: "todo.model.is_tag case[4]",
         what: What::Case(case_23),
     },
     Check {
-        name: "todo.render.line case[0]",
+        name: "todo.model.is_tag case[5]",
         what: What::Case(case_24),
     },
     Check {
-        name: "todo.render.line case[1]",
+        name: "todo.model.is_tag case[6]",
         what: What::Case(case_25),
+    },
+    Check {
+        name: "todo.model.is_tag case[7]",
+        what: What::Case(case_26),
+    },
+    Check {
+        name: "todo.model.is_tag case[8]",
+        what: What::Case(case_27),
+    },
+    Check {
+        name: "todo.model.is_tag case[9]",
+        what: What::Case(case_28),
+    },
+    Check {
+        name: "todo.model.is_tag case[10]",
+        what: What::Case(case_29),
+    },
+    Check {
+        name: "todo.model.is_tag case[11]",
+        what: What::Case(case_30),
+    },
+    Check {
+        name: "todo.model.is_tag case[12]",
+        what: What::Case(case_31),
+    },
+    Check {
+        name: "todo.render.tag_text case[0]",
+        what: What::Case(case_32),
+    },
+    Check {
+        name: "todo.render.tag_text case[1]",
+        what: What::Case(case_33),
+    },
+    Check {
+        name: "todo.render.line case[0]",
+        what: What::Case(case_34),
+    },
+    Check {
+        name: "todo.render.line case[1]",
+        what: What::Case(case_35),
     },
     Check {
         name: "todo.tests.scenarios.numbers_start_at_one",
@@ -775,17 +914,25 @@ pub static CHECKS: &[Check<Machine>] = &[
         what: What::Test(6),
     },
     Check {
-        name: "todo.tests.scenarios.rename_keeps_the_rest",
+        name: "todo.tests.scenarios.add_keeps_what_was_said",
         what: What::Test(7),
     },
     Check {
-        name: "todo.tests.scenarios.clear_removes_only_done",
+        name: "todo.tests.scenarios.rename_keeps_the_rest",
         what: What::Test(8),
+    },
+    Check {
+        name: "todo.tests.scenarios.clear_removes_only_done",
+        what: What::Test(9),
+    },
+    Check {
+        name: "todo.tests.scenarios.the_shortest_and_the_longest_that_fit",
+        what: What::Test(10),
     },
     Check {
         name: "todo.tests.scenarios.unknown_numbers_are_refused",
         what: What::Property {
-            test: 9,
+            test: 11,
             mentions: Mentions {
                 ints: &[1, 2, 3, 4, 5, 32, 45, 48, 57, 97, 122, 127, 200],
                 texts: &[
@@ -810,7 +957,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                 ],
                 ..Mentions::NONE
             },
-            draw: draw_34,
+            draw: draw_46,
         },
     },
 ];

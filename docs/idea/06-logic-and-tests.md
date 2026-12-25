@@ -66,6 +66,12 @@ test no_self_transfer = {
 }
 ```
 
+## How a trace goes on
+
+Up to 40 choices, drawn one after another: a call of a rule that the law traces; something that waits, runs; time passes, where the law has to do with time; a delivery comes once more; the process stops, where the law names `crash`. Arguments are often values that the world holds already, and time often goes just to what is due next, or for a length that the program names.
+
+Half of the traces are **close**, two of every four: each calls some of the rules alone, is about one to three things of each type that a state is kept by, and goes mostly to the next moment that is due or that a state keeps, 1 ns before it or 1 ns after it. A mistake in a program that keeps a deadline, a hold or a window shows there. The draws are a contract of every printed runner too: [the LIR's README](../../src/crates/lir/README.md#close-traces).
+
 ## Where a trace starts
 
 From the law's `@given`: then every trace starts in that world, none is drawn, and the evidence names it, ``200 traces of up to 40 steps from three_servers``, because the law says nothing of any other start. So it narrows no other law, and binds no stored world. Several items mean what they mean on a test. A world on which another state law is false is `E-WORLD`.
@@ -278,6 +284,8 @@ A `rule` is atomic: nothing to interrupt. A `task` is a **run** with one key, ma
 | the trigger delivered twice | `@idempotent` replays a success; a failure runs again | same |
 
 A task that a task calls keeps its promises: with a key, tries or a budget that ends it, it has a run of its own. The call starts that run or joins the one with its key, and the caller waits, sees how it ended, and after a crash waits on. So `deliver` can say `let r = charge(order) else fail Unpaid;`, and `charge` is tried five times, two seconds apart, and once for each order, whoever asks. Two tasks that wait for each other would never end: `E-DECL-CYCLE` where the text shows it, `F-BLOCKED` where only a run does. In a test, a call of a key whose run waits for its next try joins that run: time passes until it has ended ([016](../decisions/016-a-called-task-has-its-own-run.md)).
+
+Two tasks, rules or tries that start each other again and again would keep a test running for ever. **At most 100,000 turns follow one call of a test**; one more stops the check with `E-RUNTIME`, which names who starts whom. A turn is one delivery to a listener, or one attempt of a run. While a call waits for its run, and during one `tasks.drain()`, each sleep and each deadline that is over is a turn too. What a timer causes is counted from its ring, and in `clock.advance` everything that falls due begins a new count. The number is a choice, and it is about tests alone: an app does one thing after another for as long as it lives, and nobody counts them.
 
 So a step under `@retry` must be safe to repeat. `record` is (an order is captured or not). A rule that is not, and has no `@idempotent`, is `E-OPEN`. Charging a card is safe only if the provider deduplicates: the call carries its key, and the report lists that as `assumed`. `@assume` says it in the author's words.
 
@@ -525,5 +533,6 @@ A test yields an observation: replies plus effects. It is generated for each tar
 - Working backwards through a hole is a proof search: expect `unknown` beyond small state.
 - A simulated service can be wrong in the same way as the author's idea of it. Assumption coverage counts faults the handlers know; an unimagined fault is not uncovered, it is absent.
 - Handler controls beyond `clock.advance`, `net.drop` and `http.reply` are proposals.
+- Two endless loops are not stopped in useful time by [the 100,000 turns](#testing-a-task) in a printed program. Tasks that start each other with a new `@idempotent` key each time: a printed program, and the evaluator of the LIR, still look through all runs at every turn, so each turn costs more than the one before; how long the whole takes is not measured. And `clock.advance` over a long time with something due every nanosecond: each thing that falls due begins a new count, so a printed program goes on to the end of that time. The interpreter ends both, the first by its count, the second by its budget of steps.
 - Generators for tight claims can find no values; that is an error, not a skip.
 - How much test mass this removes is a judgement until the corpus cases are ported.

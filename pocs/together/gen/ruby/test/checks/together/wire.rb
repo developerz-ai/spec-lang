@@ -6,7 +6,7 @@ module Checks
   module TogetherWireChecks
     SUITE = Spec::Testing.suite
 
-    # test what_is_said_is_heard (together/wire.slg:135)
+    # test what_is_said_is_heard (together/wire.slg:139)
     # @why what one program writes another reads, whatever was typed
     def self.what_is_said_is_heard(c)
       Spec.assert(Together::Wire.heard(Together::Wire.say(c)) == c)
@@ -18,7 +18,7 @@ module Checks
       params: [SUITE.argument("c", -> { Together::Model::Change })]
     )
 
-    # test a_change_is_one_line (together/wire.slg:140)
+    # test a_change_is_one_line (together/wire.slg:144)
     # @why one change is one line
     def self.a_change_is_one_line(c)
       Spec.assert(!Together::Wire.say(c).include?("\n") && !Together::Wire.say(c).include?("\r"))
@@ -217,6 +217,26 @@ module Checks
     SUITE.case(
       "together.wire.heard case[9]",
       -> { Together::Wire.heard("1.1.4 undo 1") },
+      SUITE.refuses("NotAChange")
+    )
+    SUITE.case(
+      "together.wire.heard case[10]",
+      -> { Together::Wire.heard("0.1 undo 1") },
+      SUITE.refuses("NotAChange")
+    )
+    SUITE.case(
+      "together.wire.heard case[11]",
+      -> { Together::Wire.heard("1.0 undo 1") },
+      SUITE.refuses("NotAChange")
+    )
+    SUITE.case(
+      "together.wire.heard case[12]",
+      -> { Together::Wire.heard("1.1 undo 0") },
+      SUITE.refuses("NotAChange")
+    )
+    SUITE.case(
+      "together.wire.heard case[13]",
+      -> { Together::Wire.heard("1.1 redo 0") },
       SUITE.refuses("NotAChange")
     )
     SUITE.property(

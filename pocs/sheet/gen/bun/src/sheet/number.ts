@@ -126,50 +126,50 @@ export function ratio(top: bigint, under: bigint): rt.Option<Number_> {
   return rt.some(Number_.make([top < 0n ? rt.neg(above) : above, below]));
 }
 
-/** fn add (sheet/number.slg:90) */
+/** fn add (sheet/number.slg:92) */
 export function add(a: Number_, b: Number_): rt.Option<Number_> {
   rt.check(Number_, a, "argument `a`");
   return ratio(a.top * b.under + b.top * a.under, a.under * b.under);
 }
 
-/** fn opposite (sheet/number.slg:94) */
+/** fn opposite (sheet/number.slg:96) */
 export function opposite(a: Number_): Number_ {
   rt.check(Number_, a, "argument `a`");
   return Number_.with(a, { top: -a.top });
 }
 
-/** fn subtract (sheet/number.slg:96) */
+/** fn subtract (sheet/number.slg:98) */
 export function subtract(a: Number_, b: Number_): rt.Option<Number_> {
   return add(a, opposite(b));
 }
 
-/** fn multiply (sheet/number.slg:99) */
+/** fn multiply (sheet/number.slg:101) */
 export function multiply(a: Number_, b: Number_): rt.Option<Number_> {
   rt.check(Number_, a, "argument `a`");
   return ratio(a.top * b.top, a.under * b.under);
 }
 
-/** fn divide (sheet/number.slg:103) */
+/** fn divide (sheet/number.slg:105) */
 export function divide(a: Number_, b: Number_): rt.Option<Number_> {
   rt.check(Number_, a, "argument `a`");
   rt.check(Divisor, b, "argument `b`");
   return b.top < 0n ? ratio(-a.top * b.under, a.under * -b.top) : ratio(a.top * b.under, a.under * b.top);
 }
 
-/** fn percent (sheet/number.slg:108) */
+/** fn percent (sheet/number.slg:110) */
 export function percent(a: Number_): rt.Option<Number_> {
   rt.check(Number_, a, "argument `a`");
   return divide(a, hundred());
 }
 
-/** fn less (sheet/number.slg:111) */
+/** fn less (sheet/number.slg:113) */
 export function less(a: Number_, b: Number_): boolean {
   rt.check(Number_, a, "argument `a`");
   rt.check(Number_, b, "argument `b`");
   return a.top * b.under < b.top * a.under;
 }
 
-/** fn raise (sheet/number.slg:113): a power by multiplying: past 0, 1 and -1 every step at least doubles a side, so it soon does not fit */
+/** fn raise (sheet/number.slg:115): a power by multiplying: past 0, 1 and -1 every step at least doubles a side, so it soon does not fit */
 export function raise(a: Number_, times: bigint): rt.Option<Number_> {
   rt.check(Number_, a, "argument `a`");
   if (rt.abs(a.top) <= 1n && a.under === 1n) {
@@ -189,7 +189,7 @@ export function raise(a: Number_, times: bigint): rt.Option<Number_> {
   return rt.check(rt.option(Number_), found);
 }
 
-/** fn round (sheet/number.slg:136): to so many decimals, a half away from zero; fewer than none counts tens and hundreds */
+/** fn round (sheet/number.slg:140): to so many decimals, a half away from zero; fewer than none counts tens and hundreds */
 export function round(a: Number_, places: bigint): rt.Option<Number_> {
   rt.check(Number_, a, "argument `a`");
   const up = rt.pow(10n, rt.maxInt(places, 0n));
@@ -198,12 +198,12 @@ export function round(a: Number_, places: bigint): rt.Option<Number_> {
   return ratio(a.top < 0n ? rt.neg(whole) : whole, up);
 }
 
-/** fn rounded (sheet/number.slg:151): the nearest whole number to `a / b`, a half going up; `a >= 0`, `b >= 1` */
+/** fn rounded (sheet/number.slg:155): the nearest whole number to `a / b`, a half going up; `a >= 0`, `b >= 1` */
 export function rounded(a: bigint, b: bigint): bigint {
   return quotient(rt.add(rt.mul(2n, a), b), rt.mul(2n, b));
 }
 
-/** fn written (sheet/number.slg:154) */
+/** fn written (sheet/number.slg:158) */
 export function written(digits: bigint, places: bigint): string {
   if (places === 0n) {
     return `${digits}`;
@@ -215,12 +215,12 @@ export function written(digits: bigint, places: bigint): string {
   return `${sign}${quotient(size, unit)}.${decimals}`;
 }
 
-/** fn spelled (sheet/number.slg:169) */
+/** fn spelled (sheet/number.slg:173) */
 export function spelled(a: Literal): string {
   return written(a.digits, a.places);
 }
 
-/** fn worth (sheet/number.slg:172) */
+/** fn worth (sheet/number.slg:176) */
 export function worth(a: Literal): Number_ {
   rt.check(Literal, a, "argument `a`");
   return rt.someOrElse(
@@ -229,7 +229,7 @@ export function worth(a: Literal): Number_ {
   );
 }
 
-/** fn text (sheet/number.slg:174): as a person reads it: whole, or with at most ten decimals and none that say nothing */
+/** fn text (sheet/number.slg:178): as a person reads it: whole, or with at most ten decimals and none that say nothing */
 export function text(a: Number_): string {
   rt.check(Number_, a, "argument `a`");
   if (a.under === 1n) {
@@ -245,7 +245,7 @@ export function text(a: Number_): string {
   return written(a.top < 0n ? rt.neg(digits) : digits, places);
 }
 
-/** fn unsigned (sheet/number.slg:194): digits, with a point somewhere if there is one; zeros in front count for nothing */
+/** fn unsigned (sheet/number.slg:198): digits, with a point somewhere if there is one; zeros in front count for nothing */
 export function unsigned(typed: string): rt.Option<Literal> {
   const parts = rt.split(typed, ".");
   const codes = rt.byteList(rt.utf8(parts.join("")));
@@ -271,7 +271,7 @@ export function unsigned(typed: string): rt.Option<Literal> {
   );
 }
 
-/** fn read (sheet/number.slg:218): a number typed into a cell or found in a text: a sign before it, a percent sign behind it */
+/** fn read (sheet/number.slg:224): a number typed into a cell or found in a text: a sign before it, a percent sign behind it */
 export function read(typed: string): rt.Option<Literal> {
   const bare = rt.trim(typed);
   const signed = bare.startsWith("-") || bare.startsWith("+");

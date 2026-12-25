@@ -8,7 +8,7 @@ namespace rt::test {
 
 namespace {
 
-bool any_failed = false;
+bool any_red = false;
 bool hides_values = false;
 const std::string hidden = "not said, for the program has values with a label: `spec-lang test` says it without them";
 
@@ -77,7 +77,7 @@ int run_checks(int argc, char** argv, const std::function<void(const Config&)>& 
   }
   budget::with_stack([&] { checks(config); });
   std::cout.flush();
-  return any_failed ? 1 : 0;
+  return any_red ? 1 : 0;
 }
 
 Diag current_diag() {
@@ -139,7 +139,7 @@ Weight weight(const Diag& diag) {
 void report(const std::string& check, const Diag& diag) {
   const bool failed = weight(diag) == Weight::Failed;
   const std::string& message = failed && hides_values ? hidden : diag.message;
-  any_failed = any_failed || failed;
+  any_red = any_red || weight(diag) != Weight::Foreign;
   std::cout << "{\"check\": " << json(check) << ", \"status\": \"" << (failed ? "fail" : "blocked")
             << "\", \"code\": " << json(diag.code) << ", \"diagnostic\": " << json(message) << "}\n";
 }

@@ -17,6 +17,7 @@ import * as reader from "./sheet/reader.ts";
 import * as shift from "./sheet/shift.ts";
 import * as testsCircles from "./sheet/tests/circles.ts";
 import * as corner from "./sheet/tests/corner.ts";
+import * as functions from "./sheet/tests/functions.ts";
 import * as value from "./sheet/value.ts";
 import * as writer from "./sheet/writer.ts";
 
@@ -383,7 +384,7 @@ export const sheetBookReadFromFn: rt.FnInfo<World> = {
 export const sheetBookTableFn: rt.FnInfo<World> = {
   id: "sheet.book.table",
   name: "table",
-  why: "the cells in use as rows of texts: what they show, or what was typed",
+  why: "the rows down to the last one in use, as texts: what the cells show, or what was typed. A row ends with its last cell in use, so one cell in the far corner is ten thousand rows and not seven million fields",
   params: [{ name: "as_typed", type: rt.bool, hasDefault: false }],
   result: rt.list(rt.list(rt.text)),
   call: (w, a) => book.table(w, a[0] as boolean),
@@ -852,7 +853,7 @@ export const sheetCsvFieldFn: rt.FnInfo<World> = {
 export const sheetCsvWriteFn: rt.FnInfo<World> = {
   id: "sheet.csv.write",
   name: "write",
-  why: undefined,
+  why: "every line has as many fields as the longest row, as the RFC asks: a row that ends sooner is filled up with empty ones",
   params: [{ name: "rows", type: rt.list(rt.list(rt.text)), hasDefault: false }],
   result: rt.text,
   call: (_w, a) => csv.write(a[0] as readonly (readonly string[])[]),
@@ -861,10 +862,13 @@ export const sheetCsvWriteFn: rt.FnInfo<World> = {
 export const sheetCsvRecordFn: rt.FnInfo<World> = {
   id: "sheet.csv.record",
   name: "record",
-  why: undefined,
-  params: [{ name: "fields", type: rt.list(rt.text), hasDefault: false }],
+  why: "`commas` are those of the widest line",
+  params: [
+    { name: "fields", type: rt.list(rt.text), hasDefault: false },
+    { name: "commas", type: rt.text, hasDefault: false },
+  ],
   result: rt.text,
-  call: (_w, a) => csv.record(a[0] as readonly string[]),
+  call: (_w, a) => csv.record(a[0] as readonly string[], a[1] as string),
 };
 
 export const sheetCsvReadFn: rt.FnInfo<World> = {
@@ -1851,6 +1855,7 @@ export const sheetLawsReadersAndHistoryFitTheCellsLaw: rt.LawInfo<World> = {
   startsUnder: ["sheet.laws.readers_and_history_fit_the_cells", "sheet.laws.worth_what_it_should_be"],
   bindsStored: true,
   body: (_w, a) => laws.readersAndHistoryFitTheCells(a[0] as rt.Trace<WorldValue>),
+  things: [{ states: ["cells", "values"], params: [[sheetBookPutRule, 0]] }],
 };
 
 export const sheetLawsWorthWhatItShouldBeLaw: rt.LawInfo<World> = {
@@ -1889,6 +1894,7 @@ export const sheetLawsWorthWhatItShouldBeLaw: rt.LawInfo<World> = {
   startsUnder: ["sheet.laws.readers_and_history_fit_the_cells", "sheet.laws.worth_what_it_should_be"],
   bindsStored: true,
   body: (_w, a) => laws.worthWhatItShouldBe(a[0] as rt.Trace<WorldValue>),
+  things: [{ states: ["cells", "values"], params: [[sheetBookPutRule, 0]] }],
 };
 
 export const sheetLawsTheHistoryIsWhatWasLaw: rt.LawInfo<World> = {
@@ -1949,6 +1955,18 @@ export const sheetLawsALineMovesWhatIsThereLaw: rt.LawInfo<World> = {
   startsUnder: ["sheet.laws.readers_and_history_fit_the_cells", "sheet.laws.worth_what_it_should_be"],
   bindsStored: false,
   body: (_w, a) => laws.aLineMovesWhatIsThere(a[0] as rt.Trace<WorldValue>),
+};
+
+export const sheetTestsFunctionsASumIsItsPlusSignsLaw: rt.LawInfo<World> = {
+  id: "sheet.tests.functions.a_sum_is_its_plus_signs",
+  params: [{ name: "ns", type: rt.list(number_.Unsigned), hasDefault: false }],
+  trace: undefined,
+  traced: [],
+  start: [],
+  wholeDecides: false,
+  startsUnder: [],
+  bindsStored: false,
+  body: (_w, a) => functions.aSumIsItsPlusSigns(a[0] as readonly number_.Literal[]),
 };
 
 /** The program as data. */
@@ -2133,6 +2151,7 @@ export const program: rt.Program<World, WorldValue> = {
     sheetLawsWorthWhatItShouldBeLaw,
     sheetLawsTheHistoryIsWhatWasLaw,
     sheetLawsALineMovesWhatIsThereLaw,
+    sheetTestsFunctionsASumIsItsPlusSignsLaw,
   ],
   externs: [],
   handlers: ["out"],

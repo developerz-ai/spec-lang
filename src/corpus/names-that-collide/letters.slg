@@ -1,0 +1,31 @@
+// Names with letters beyond ASCII, first, last and alone, in every place that a name has; a capital one begins in ASCII.
+
+type Größe(länge: Int, ñu: Int = 1);
+type Kişi = Dürüst(a: Int) | Daire;
+
+const éc: Int = 5;
+
+state zähler: Int = 0;
+
+fn größer(x: Int, ñ: Int = 2) -> Int = x + ñ;
+
+fn fläche(ş: Kişi) -> Int = match ş {
+  Dürüst(ä) => ä;
+  Daire => 0;
+}
+
+rule erhöhe(größe: Int) -> Int = {
+  zähler = zähler + größe;
+  return zähler;
+}
+
+test übung = {
+  let ö = Größe(3);
+  assert ö.länge == 3 and ö.ñu == 1 and éc == 5;
+  erhöhe(2) -> 2;
+  assert größer(1, ñ: 4) == 5 and fläche(Dürüst(zähler)) == 2 and fläche(Daire) == 0;
+  assert [1, 2].map(é => é + 1) == [2, 3];
+}
+
+law ört(t: Trace[erhöhe], ü: Int) =
+  t.steps.all(it.after.zähler == it.before.zähler + it.event.größe) and (ü > 0 or ü <= 0);

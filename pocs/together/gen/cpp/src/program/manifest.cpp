@@ -306,7 +306,7 @@ const rt::meta::Type& type_list_change() {
 // The laws that bind a stored world: each must hold on a world a library hands back to the program.
 const std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {
     // a change has the next number of whoever made it, and speaks of what had been typed by then
-    // law together.laws.a_change_follows_what_it_speaks_of (together/laws.slg:19)
+    // law together.laws.a_change_follows_what_it_speaks_of (together/laws.slg:24)
     []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
   return rt::all(t.states, [&](const program::World& w) {
     return rt::all(rt::list(rt::Range{0_i, rt::size(w.sent), false}), [&](rt::Int i) {
@@ -317,8 +317,18 @@ const std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {
     });
   });
 },
+    // what a person did is in their own text at once: nobody waits for the network to bring them what they typed themselves
+    // law together.laws.everybody_has_their_own (together/laws.slg:46)
+    []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
+  return rt::all(t.states, [&](const program::World& w) {
+    return rt::all(w.sent, [&](const slg_program::together::model::Change& c) {
+      return rt::contains(w.desks, c.name.by) &&
+             slg_program::together::shared::has(rt::at(w.desks, c.name.by).text.heard, c.name);
+    });
+  });
+},
     // everybody sits on their own seat; the steps back that are left are their edits that hold, the last one first; and forward are those they undid since
-    // law together.laws.a_desk_is_what_its_person_did (together/laws.slg:41)
+    // law together.laws.a_desk_is_what_its_person_did (together/laws.slg:51)
     []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
   return rt::all(t.states, [&](const program::World& w) {
     return rt::all(rt::keys(w.desks), [&](rt::Int k) -> bool {
@@ -341,7 +351,7 @@ const std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {
   });
 },
     // every character is there once, as the change that typed it says, with everybody who erased it; and nothing else is
-    // law together.laws.a_text_holds_what_its_changes_say (together/laws.slg:53)
+    // law together.laws.a_text_holds_what_its_changes_say (together/laws.slg:63)
     []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
   return rt::all(t.states, [&](const program::World& w) {
     return rt::all(rt::values(w.desks), [&](const slg_program::together::desk::Desk& d) -> bool {
@@ -365,7 +375,7 @@ const std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {
   });
 },
     // nobody decides, and still they agree: who has heard the same changes reads the same text, whatever order they came in, late and twice
-    // law together.laws.same_changes_same_text (together/laws.slg:113)
+    // law together.laws.same_changes_same_text (together/laws.slg:123)
     []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
   return rt::all(t.states, [&](const program::World& w) {
     return rt::all(rt::values(w.desks), [&](const slg_program::together::desk::Desk& a) {
@@ -377,7 +387,7 @@ const std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {
   });
 },
     // two characters stand in the same order for everybody who has both, whatever else they have
-    // law together.laws.one_order_for_all (together/laws.slg:119)
+    // law together.laws.one_order_for_all (together/laws.slg:129)
     []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
   return rt::all(t.states, [&](const program::World& w) {
     return rt::all(rt::values(w.desks), [&](const slg_program::together::desk::Desk& a) {
@@ -389,7 +399,7 @@ const std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {
   });
 },
     // who has been told everything has it all in: nothing waits for what will never come
-    // law together.laws.nothing_waits_for_ever (together/laws.slg:145)
+    // law together.laws.nothing_waits_for_ever (together/laws.slg:164)
     []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
   return rt::all(t.states, [&](const program::World& w) {
     return rt::all(rt::values(w.desks), [&](const slg_program::together::desk::Desk& d) {
@@ -398,7 +408,7 @@ const std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {
   });
 },
     // nothing typed is lost unless somebody erased it: what a person reads is what was typed by the edits that hold, less what those erased
-    // law together.laws.nothing_typed_is_lost (together/laws.slg:166)
+    // law together.laws.nothing_typed_is_lost (together/laws.slg:185)
     []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
   return rt::all(t.states, [&](const program::World& w) {
     return rt::all(rt::values(w.desks), [&](const slg_program::together::desk::Desk& d) -> bool {
@@ -423,7 +433,7 @@ const std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {
   });
 },
     // typing onward: what was typed behind a character stands right behind it; only what others typed there too may be between
-    // law together.laws.typed_onward_stays_together (together/laws.slg:193)
+    // law together.laws.typed_onward_stays_together (together/laws.slg:212)
     []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
   return rt::all(t.states, [&](const program::World& w) {
     return rt::all(rt::values(w.desks), [&](const slg_program::together::desk::Desk& d) {
@@ -432,7 +442,7 @@ const std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {
   });
 },
     // typing backward, each piece in front of the last: the same, but where typing onward says otherwise
-    // law together.laws.typed_backward_stays_together (together/laws.slg:201)
+    // law together.laws.typed_backward_stays_together (together/laws.slg:220)
     []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
   return rt::all(t.states, [&](const program::World& w) {
     return rt::all(rt::values(w.desks), [&](const slg_program::together::desk::Desk& d) {
@@ -441,7 +451,7 @@ const std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {
   });
 },
     // two characters typed at the very same place: somebody has to be first, and it is the lower number
-    // law together.laws.a_tie_goes_to_the_lower_number (together/laws.slg:233)
+    // law together.laws.a_tie_goes_to_the_lower_number (together/laws.slg:252)
     []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
   return rt::all(t.states, [&](const program::World& w) {
     return rt::all(rt::values(w.desks), [&](const slg_program::together::desk::Desk& d) {

@@ -154,7 +154,7 @@ rt::Int number_of(const rt::Text& t) {
                   [&](rt::Int n, std::uint8_t digit) { return n * 10_i + rt::Int{digit} - 48_i; });
 }
 
-// fn raft.wire.server_of (raft/wire.slg:109)
+// fn raft.wire.server_of (raft/wire.slg:118)
 slg_program::raft::model::ServerNo server_of(const rt::Text& t) {
   const auto n = slg_program::raft::wire::number_of(t);
   if (n < 1_i || n > 5_i) {
@@ -163,7 +163,7 @@ slg_program::raft::model::ServerNo server_of(const rt::Text& t) {
   return n;
 }
 
-// fn raft.wire.value_in (raft/wire.slg:115)
+// fn raft.wire.value_in (raft/wire.slg:124)
 slg_program::raft::model::Value value_in(const rt::Text& t) {
   const auto result = [&]() -> rt::Int {
     const auto n = slg_program::raft::wire::number_of(t);

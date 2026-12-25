@@ -1,0 +1,164 @@
+# draws.nobody_holds_what_is_out, trace 0
+draws.give_back(27) -> Err(fail NotOut)
+draws.join(29) -> Ok(())
+draws.give_back(29) -> Err(fail NotOut)
+draws.give_back(24) -> Err(fail NotOut)
+draws.out = Map()
+draws.held = Map()
+draws.members = Set(29)
+draws.warned = Set()
+# draws.nobody_holds_what_is_out, trace 1
+draws.join(23) -> Ok(())
+draws.give_back(7) -> Err(fail NotOut)
+draws.borrow(9, m: 23) -> Ok(())
+draws.out = Map(9 -> 23)
+draws.held = Map()
+draws.members = Set(23)
+draws.warned = Set()
+# draws.nobody_holds_what_is_out, trace 2
+draws.give_back(28) -> Err(fail NotOut)
+draws.give_back(12) -> Err(fail NotOut)
+draws.out = Map()
+draws.held = Map()
+draws.members = Set(12, 28)
+draws.warned = Set(19)
+# draws.nobody_holds_what_is_out, trace 3
+draws.give_back(2) -> Err(fail NotOut)
+draws.give_back(11) -> Ok(())
+draws.give_back(11) -> Err(fail NotOut)
+draws.join(29) -> Err(fail Known)
+draws.out = Map(1 -> 11)
+draws.held = Map(2 -> 0s, 11 -> 2d)
+draws.members = Set(1, 2, 7, 14, 17, 19, 25, 27, 29, 30)
+draws.warned = Set(1, 2, 3, 8, 17, 19, 29, 30)
+# draws.who_gives_back_had_it, trace 0
+draws.borrow(30, m: 6) -> Err(fail Stranger)
+draws.give_back(1) -> Err(fail NotOut)
+draws.out = Map()
+draws.held = Map()
+draws.members = Set()
+draws.warned = Set(4)
+b = 8
+b = 30
+b = 30
+b = 15
+b = 7
+b = 11
+b = 30
+b = 8
+# draws.who_gives_back_had_it, trace 1
+draws.warn(29) -> Ok(())
+draws.give_back(1) -> Ok(())
+draws.out = Map()
+draws.held = Map(1 -> 2d)
+draws.members = Set(1, 2, 4, 5, 6, 8, 10, 15, 16, 21, 26, 28, 29)
+draws.warned = Set(25, 29)
+b = 10
+b = 4
+b = 1
+b = 30
+b = 1
+b = 1
+b = 4
+b = 2
+# draws.who_gives_back_had_it, trace 2
+draws.give_back(2) -> Err(fail NotOut)
+draws.warn(5) -> Ok(())
+draws.give_back(12) -> Err(fail NotOut)
+draws.give_back(30) -> Ok(())
+draws.out = Map()
+draws.held = Map(30 -> 2d)
+draws.members = Set(16)
+draws.warned = Set(5)
+b = 30
+b = 30
+b = 20
+b = 12
+b = 16
+b = 30
+b = 16
+b = 2
+# draws.who_gives_back_had_it, trace 3
+draws.give_back(5) -> Ok(())
+draws.give_back(5) -> Err(fail NotOut)
+draws.give_back(5) -> Err(fail NotOut)
+draws.out = Map()
+draws.held = Map(5 -> 2d)
+draws.members = Set()
+draws.warned = Set(5)
+b = 2
+b = 5
+b = 1
+b = 5
+b = 5
+b = 5
+b = 5
+b = 5
+# draws.a_member_stays, trace 0
+draws.join(16) -> Err(fail Known)
+draws.join(21) -> Ok(())
+draws.join(30) -> Ok(())
+draws.join(16) -> Err(fail Known)
+draws.out = Map()
+draws.held = Map()
+draws.members = Set(16, 21, 30)
+draws.warned = Set()
+m = 30
+m = 30
+m = 30
+m = 21
+m = 16
+m = 1
+m = 16
+m = 6
+# draws.a_member_stays, trace 1
+draws.join(30) -> Ok(())
+draws.join(1) -> Ok(())
+draws.join(30) -> Err(fail Known)
+draws.join(1) -> Err(fail Known)
+draws.out = Map(7 -> 15)
+draws.held = Map()
+draws.members = Set(1, 30)
+draws.warned = Set(1, 2, 3, 7, 8, 10, 15, 16, 18, 23, 24, 25, 26, 29, 30)
+m = 15
+m = 17
+m = 20
+m = 7
+m = 21
+m = 15
+m = 29
+m = 15
+# draws.a_member_stays, trace 2
+draws.join(6) -> Err(fail Known)
+draws.join(1) -> Ok(())
+draws.join(11) -> Ok(())
+draws.join(1) -> Err(fail Known)
+draws.out = Map()
+draws.held = Map()
+draws.members = Set(1, 6, 11)
+draws.warned = Set()
+m = 6
+m = 1
+m = 1
+m = 30
+m = 30
+m = 1
+m = 6
+m = 6
+# draws.a_member_stays, trace 3
+draws.join(3) -> Err(fail Known)
+draws.join(8) -> Err(fail Known)
+draws.join(18) -> Err(fail Known)
+draws.join(3) -> Err(fail Known)
+draws.out = Map(1 -> 17, 2 -> 2, 5 -> 1, 6 -> 5, 28 -> 17)
+draws.held = Map()
+draws.members = Set(1, 2, 3, 5, 6, 8, 10, 12, 15, 17, 18, 28, 29)
+draws.warned = Set()
+m = 10
+m = 13
+m = 8
+m = 18
+m = 6
+m = 5
+m = 2
+m = 6

@@ -3,12 +3,19 @@
 //! meets, so no run of the audit sees it: what is said of it has to come from the terms alone.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use spec_lang_ir::{DeclRef, RuleId, mentions};
 use spec_lang_lir::Lir;
-use spec_lang_lir::eval::{Config, Status, run_all};
+use spec_lang_lir::eval::{Config, Machine, Status, run_all};
+use spec_lang_lir::facts::Facts;
+use spec_lang_prove::audit::{Audit, Auditor};
+use spec_lang_prove::draw::Decl;
+use spec_lang_prove::encode::{Encoder, Entry};
 use spec_lang_prove::law::{self, By, LawReport, Standing, laws};
-use spec_lang_prove::run::{Level, Options, Report, declarations, prove};
+use spec_lang_prove::run::{LOOKS, Level, Options, Report, declarations, prove};
+use spec_lang_prove::term::Terms;
 use spec_lang_types::Checked;
 use spec_lang_world::stack::with_stack;
+use std::collections::BTreeSet;
 
 /// Every way that a piece of a rule can write 7 into `n` without saying so where it stands.
 const WAYS: [&str; 43] = [
@@ -185,6 +192,106 @@ fn no_law_that_it_stays_is_proven() {
         let known = law_of(&[("m", &text)], "m.it_stays");
         assert!(matches!(known, Standing::Refuted(_) | Standing::Unknown { .. }), "{known:?}: {way}");
     }
+}
+
+/// What the audit says of `r` where the terms say of the state `n` what they should, or, with `forgets`, that nobody wrote it.
+fn audited(way: &str, forgets: bool, options: Options) -> Audit {
+    lowered(&[("m", &program(way, "@uses(n.write)", ""))], |checked, lir| {
+        let found = |name: &str| lir.rules.iter().position(|r| r.info.name == name).unwrap();
+        let n = lir.states.iter().position(|s| s.info.name == "n").unwrap();
+        let r = RuleId(found("r").try_into().unwrap());
+        let facts = Facts::of(lir);
+        let (at, mut enc) = (Machine::new(lir).unwrap(), Encoder::new(lir, &facts, "m.r").unwrap());
+        let (inputs, mut outcome) = enc.rule(r).unwrap();
+        enc.forget_states(Some(&outcome)).unwrap();
+        if forgets {
+            outcome.world[n] = inputs.world[n];
+        }
+        let looks = u64::from(Options::default().steps) * LOOKS;
+        let mentions = mentions(&checked.prog, DeclRef::Rule(r));
+        let mut auditor = Auditor::new(&mut enc, &at, Decl::Rule(r), (&inputs, Some(&outcome)), looks);
+        auditor.run((&mentions, &[]), &BTreeSet::new(), &[], options).0
+    })
+}
+
+/// A write that the encoder does not know of is seen by the audit alone, though it stands behind a condition that no draw
+/// meets: the search says what meets it. Without its inputs no run comes there.
+#[test]
+fn the_audit_finds_each_that_the_terms_forget() {
+    let drawn = Options { steps: 0, ..Options::default() };
+    let left = |forgets: bool, options: Options| -> Vec<&str> {
+        WAYS.into_iter().filter(|way| audited(way, forgets, options).wrong.is_empty()).collect()
+    };
+    assert_eq!(left(true, Options::default()), Vec::<&str>::new(), "nobody noticed");
+    assert_eq!(left(true, drawn).len(), WAYS.len(), "a draw comes there");
+    assert_eq!(left(false, Options::default()).len(), WAYS.len(), "a difference where there is none");
+}
+
+/// The same of a promise that the write breaks: a run that it stops never gets to its end, where the terms are held against
+/// the world. That it was stopped by a claim the terms call true is enough, whatever else nobody looked into.
+#[test]
+fn the_audit_finds_each_that_a_promise_forgets() {
+    let broken = |way: &str, options: Options| {
+        lowered(&[("m", &program(way, "@uses(n.write)\n@post(n == old(n))", ""))], |checked, lir| {
+            let r = RuleId(lir.rules.iter().position(|r| r.info.name == "r").unwrap().try_into().unwrap());
+            let facts = Facts::of(lir);
+            let (at, mut enc) = (Machine::new(lir).unwrap(), Encoder::new(lir, &facts, "m.r").unwrap());
+            let (inputs, outcome) = enc.rule(r).unwrap();
+            enc.forget_states(Some(&outcome)).unwrap();
+            let is_post = |e: &Entry| matches!(e, Entry::Claim(c) if c.key == "m.r#post");
+            let post = enc.log.iter().position(is_post).unwrap();
+            if let Entry::Claim(c) = &mut enc.log[post] {
+                c.goal = Terms::TRUE;
+            }
+            let looks = u64::from(Options::default().steps) * LOOKS;
+            let mentions = mentions(&checked.prog, DeclRef::Rule(r));
+            let mut auditor = Auditor::new(&mut enc, &at, Decl::Rule(r), (&inputs, Some(&outcome)), looks);
+            auditor.comes_back = false;
+            let (audit, seen) = auditor.run((&mentions, &[]), &BTreeSet::from([post]), &[], options);
+            // Nothing calls `r` again, so it was this call that broke it, and the terms are wrong.
+            seen[&post].broken.as_ref().is_some_and(|b| !b.unseen) || !audit.wrong.is_empty()
+        })
+    };
+    let left = |options: Options| WAYS.into_iter().filter(|way| !broken(way, options)).collect::<Vec<_>>();
+    assert_eq!(left(Options::default()), Vec::<&str>::new(), "nobody noticed");
+    assert_eq!(left(Options { steps: 0, ..Options::default() }).len(), WAYS.len(), "a draw comes there");
+}
+
+/// The types of the states are asked something too, which is no way of a run; and what nothing speaks of is dropped.
+#[test]
+fn a_state_with_a_claim_is_no_branch() {
+    let of = |states: &str| {
+        let text = format!(
+            "type Even = Int where self mod 2 == 0 or self > 9 and self < 20;\n{states}\
+             pub fn f(x: Int) -> Int = if x * 7 + 1000 == 5719691354 then 1 else 0;"
+        );
+        let audit = claims(&text).remove(0).audit;
+        (audit.branches.count(), audit.branches.missed().count())
+    };
+    assert_eq!(of("state a: Even = 0;\nstate b: Even = 0;\n"), of(""));
+    assert_eq!(of(""), (2, 0));
+}
+
+/// A call of the same function is not looked into, and the terms say of none that it does not fail. It is a branch only of
+/// one that can. The report says which side of a place no run came to, also where what stands there claims not to fail.
+#[test]
+fn a_call_that_cannot_fail_is_no_branch() {
+    let of = |text: &str| {
+        let audit = claims(text).remove(0).audit;
+        let missed = audit.branches.missed().map(|(at, side)| (&text[at.lo as usize..at.hi as usize], side));
+        (audit.branches.count(), missed.map(|(at, side)| format!("{at}: {}", side.as_str())).collect::<Vec<_>>())
+    };
+    let none: Vec<String> = Vec::new();
+    let forks = "pub fn forks(t: Tree) -> Int = match t { Leaf => 0; Fork(a, b) => 1 + forks(a) + forks(b); }\n\
+                 type Tree = Leaf | Fork(a: Tree, b: Tree);";
+    assert_eq!(of(forks), (2, none.clone()));
+    let first = "pub fn first(n: 0..=9, xs: List[Int]) -> Int = if n == 0 then xs[0] else first(n - 1, xs);";
+    assert_eq!(of(first), (4, none));
+    // The search does not look into products.
+    let fails = "pub fn f(n: Int, xs: List[Int]) -> Int = if n * n == 956662004281 then xs[7] else 0;";
+    assert_eq!(of(fails), (3, vec!["xs[7]: runs".into(), "xs[7]: fails".into()]));
+    let skips = "state m: Int = 0;\n@uses(m.write)\npub rule r(n: Int) = { if n * n != 956662004281 { m = n; } }";
+    assert_eq!(of(skips), (2, vec!["if n * n != 956662004281 { m = n; }: skips".into()]));
 }
 
 /// The function counts its calls, so what it says of the first one is not so of the last. The state is as it was behind

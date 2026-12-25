@@ -91,7 +91,7 @@ The change: `is_title` refuses Unicode line breaks, `is_tag` refuses a leading `
 
 Most of the hand cost was tests, not logic: fixtures across all four used values the new claims forbid. And one defect would have shipped silently: the hand-written Bun backend's fast store reader carried **its own copy of the tag pattern** in a regular expression and never called `is_tag`, so changing the claim alone let a store with the tag `-x` read as valid. A person optimising by hand duplicated a claim; a compiler derives the fast path from the claim, so the two cannot drift. That is the case for generated code in one example.
 
-> **Later, 2026-11-24.** The emitters measured above were replaced by general printers ([009](../../docs/decisions/009-one-compiler-any-language.md)). Parity held at 68/68; the speed did not ([README](README.md#generated-by-the-compiler)).
+> **Later, 2026-11-24.** The emitters measured above were replaced by general printers ([009](../../docs/decisions/009-one-compiler-any-language.md)). Parity held at 68/68; the speed did not ([README](README.md#results)).
 
 ## Verdict
 

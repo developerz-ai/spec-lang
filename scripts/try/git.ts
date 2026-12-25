@@ -1,0 +1,98 @@
+// The git side of a try: the files as one commit on what is published already, scanned, on a branch under try/.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { privateIn } from "../docs/private.ts";
+
+/** So long one command may take: with no way to the remote a push waits for ever. */
+const ANSWER_MS = 5 * 60_000;
+
+export class Git {
+  constructor(private readonly dir: string) {}
+  private spawn(args: string[], index?: string) {
+    const env = index ? { ...process.env, GIT_INDEX_FILE: index } : process.env;
+    return Bun.spawnSync(["git", ...args], { cwd: this.dir, env, timeout: ANSWER_MS });
+  }
+  ok(...args: string[]): boolean {
+    return this.spawn(args).exitCode === 0;
+  }
+  bytes(args: string[], index?: string): Buffer {
+    const r = this.spawn(args, index);
+    const why = r.exitedDueToTimeout ? `timed out after ${ANSWER_MS / 60_000} minutes` : r.stderr.toString().trim();
+    if (r.exitCode !== 0) throw new Error(`git ${args[0]}: ${why}`);
+    return r.stdout;
+  }
+  run(...args: string[]): string {
+    return this.bytes(args).toString().trim();
+  }
+
+  /** The files as they stand, without what is ignored, as a tree; the index stays as it is. */
+  standing(): string {
+    const dir = mkdtempSync(join(tmpdir(), "try-"));
+    try {
+      const index = join(dir, "index");
+      this.bytes(["read-tree", "HEAD"], index);
+      this.bytes(["add", "-A", ":/"], index);
+      return this.bytes(["write-tree"], index).toString().trim();
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  }
+
+  /** What GitHub calls the repository of `origin`: `owner/name`. gh runs in this folder, which may be no checkout of it. */
+  github(): string | undefined {
+    // As it is written and as git rewrites it.
+    const urls = [this.run("config", "remote.origin.url"), this.run("remote", "get-url", "origin")];
+    return urls.flatMap((url) => /github\.com[:/](.+?)(?:\.git)?$/.exec(url)?.[1] ?? [])[0];
+  }
+
+  /** The published branch that a commit has least on top of, and where that stands. */
+  nearest(commit: string): { branch: string; at: string } {
+    const all = this.run("ls-remote", "--heads", "origin")
+      .split("\n")
+      .map((line) => line.split("\trefs/heads/") as [string, string])
+      .filter(([at, branch]) => branch && !branch.startsWith("try/") && this.ok("cat-file", "-e", `${at}^{commit}`))
+      .map(([at, branch]) => ({ branch, at, ahead: Number(this.run("rev-list", "--count", `${at}..${commit}`)) }));
+    const [nearest] = all.sort((a, b) => a.ahead - b.ahead);
+    if (nearest === undefined) throw new Error("no branch of origin is known here: git fetch");
+    return nearest;
+  }
+
+  /** The files of a commit, on what is published already: no commit of this machine is published with it. */
+  onto(published: string, tree: string, ref: string): string {
+    const message = `${ref.replace("refs/heads/", "")}: not landed, deleted when its run ends`;
+    return this.run("commit-tree", tree, "-p", published, "-m", message);
+  }
+
+  /** Takes a branch away that stands at `sha`; false when it does not any more, or cannot be reached. */
+  away(ref: string, sha: string): boolean {
+    return this.ok("push", "--quiet", `--force-with-lease=${ref}:${sha}`, "origin", `:${ref}`);
+  }
+}
+
+/** The only place that names a branch to push to or to delete: nothing outside try/ can come out of it. */
+export function tryRef(name: string): string {
+  if (!/^[A-Za-z0-9][\w.-]*$/.test(name) || name.includes("..") || /\.(lock)?$/.test(name))
+    throw new Error(`--name ${name}: letters, digits, \`-\`, \`_\` and \`.\``);
+  return `refs/heads/try/${name}`;
+}
+
+const hitsIn = (git: Git, commit: string, file: string): string[] => privateIn(file, git.bytes(["cat-file", "blob", `${commit}:${file}`]));
+
+const changed = (git: Git, one: string, other: string): string[] =>
+  git.bytes(["diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", one, other]).toString().split("\0").filter(Boolean);
+
+/** What the published commit does not have yet, scanned; a line for each place that must not be published. */
+export const scan = (git: Git, published: string, commit: string): string[] =>
+  changed(git, published, commit).flatMap((file) => hitsIn(git, commit, file));
+
+/** Of those, what a commit brings that its parent has not in the same file: whose doing it is. */
+export function brought(git: Git, commit: string): string[] {
+  const what = (hit: string): string => hit.replace(/:\d+: /, ": ");
+  return changed(git, `${commit}^`, commit).flatMap((file) => {
+    const hits = hitsIn(git, commit, file);
+    if (hits.length === 0 || !git.ok("cat-file", "-e", `${commit}^:${file}`)) return hits;
+    const before = hitsIn(git, `${commit}^`, file).map(what);
+    return hits.filter((hit) => !before.includes(what(hit)));
+  });
+}

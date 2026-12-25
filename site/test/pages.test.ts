@@ -8,7 +8,7 @@ import { codesOf, linked } from "../scripts/errors.ts";
 import { install } from "../scripts/front.ts";
 import { textOf } from "../scripts/html.ts";
 import { lesson, lessons } from "../scripts/lessons.ts";
-import { type Around, type Known, render, target } from "../scripts/markdown.ts";
+import { type Around, type Known, keyOf, render, target } from "../scripts/markdown.ts";
 import { printed, written } from "../scripts/printed.ts";
 
 const none: Around = { pages: new Set(), programs: new Map() };
@@ -86,7 +86,7 @@ describe("a page from Markdown", () => {
 
   test("keeps what an author notes for the checks to itself, but not a program that has such a line", () => {
     const text =
-      "# T\n\nBefore.\n<!-- slg F-LAW -->\n```slg\nlet a = 1;\n<!-- kept -->\n```\n\n<!-- slg\ntype Hidden;\n-->\nAfter `<!--`.\n";
+      "# T\n\nBefore.\n<!-- slg F-LAW -->\n```slg\nlet a = 1;\n<!-- kept -->\n```\n\n<!-- slg\ntype Hidden;\n-->\n```slg\nlet b = 1;\n```\nAfter `<!--`.\n";
     const { html, sections } = render("docs/x.md", text, none);
     expect(textOf(html)).not.toMatch(/F-LAW|Hidden/);
     expect(textOf(html)).toContain("<!-- kept -->");
@@ -96,7 +96,7 @@ describe("a page from Markdown", () => {
 
   describe("says under a program what became of it", () => {
     const under = (known: Known) => {
-      const programs = new Map([["let a = 1;", known]]);
+      const programs = new Map([[keyOf("let a = 1;", ""), known]]);
       return render("docs/x.md", "# T\n\n```slg\nlet a = 1;\n```\n", { ...none, programs }).html.split("<figcaption>")[1] ?? "";
     };
 
@@ -108,6 +108,22 @@ describe("a page from Markdown", () => {
       expect(textOf(under({ verdict, isCut: true, fragment: "#p1=a" }))).toStartWith(
         "✓ Runs, with lines around it that are not shown here.",
       );
+    });
+
+    test("by what stands around it: the same text may be whole on one page and cut on another", () => {
+      const verdict = { is: "runs", checks: 1 } as const;
+      const programs = new Map([
+        [keyOf("let a = 1;", ""), { verdict, isCut: false, fragment: "#whole" }],
+        [keyOf("let a = 1;", "use text;"), { verdict, isCut: true, fragment: "#cut" }],
+      ]);
+      const text = "# T\n\n<!-- slg\nuse text;\n-->\n```slg\nlet a = 1;\n```\n\n```slg\nlet a = 1;\n```\n";
+      const said = render("docs/x.md", text, { ...none, programs })
+        .html.split("<figcaption>")
+        .slice(1);
+      expect(said.map((s) => [textOf(s).startsWith("✓ Runs, with lines around it"), /#(whole|cut)/.exec(s)?.[1]])).toEqual([
+        [true, "cut"],
+        [false, "whole"],
+      ]);
     });
 
     test("that is there to show a mistake, with a link to what it is", () => {
@@ -145,6 +161,7 @@ describe("the messages", () => {
   test("are all that a program of src/golden gets, each once", async () => {
     const codes = codesOf(await read("src/crates/diag/codes.md")).map((c) => c.code);
     const golden = treeFiles().flatMap((f) => /^src\/golden\/([A-Z-]+)\//.exec(f)?.[1] ?? []);
+    expect(golden.length).toBeGreaterThan(0);
     expect([...new Set(golden)].filter((c) => !codes.includes(c))).toEqual([]);
     expect(new Set(codes).size).toBe(codes.length);
   });
@@ -199,6 +216,7 @@ describe("how to get it", () => {
     const text = textOf(install("1.0.0", "1.0.0"));
     expect(text).toContain("curl -fsSL https://github.com/developerz-ai/spec-lang/releases/latest/download/install.sh | sh");
     expect(text).toContain("This gets version 1.0.0");
+    expect(text).toContain("On Windows the tool itself runs; the apps it prints run on Linux and macOS.");
     expect(text).not.toMatch(/cargo install|no release/);
   });
 });

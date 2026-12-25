@@ -280,8 +280,12 @@ impl TypeArg {
     }
 }
 
-/// Whether a value of `t` has a Float in it. `seen`: the types it was asked of already.
+/// Whether a value of `t` has a Float in it: an id has nothing of what it says which of. `seen`: the types it was asked of
+/// already.
 pub(crate) fn holds_float(p: &Program, t: &Type, seen: &mut BTreeSet<TypeId>) -> bool {
+    if let Type::Id(_) = t {
+        return false;
+    }
     if let Type::Named(id, args) = t
         && seen.insert(*id)
     {

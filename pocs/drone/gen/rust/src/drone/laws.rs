@@ -171,7 +171,7 @@ pub fn memory(l: &Learned) -> R<crate::drone::pilot::Memory> {
     )
 }
 
-/// Fn `drone.laws.apart`, `drone/laws.slg:133`.
+/// Fn `drone.laws.apart`, `drone/laws.slg:144`.
 pub fn apart(
     both: &(crate::control::SampleWorld, crate::control::SampleWorld),
 ) -> R<crate::units::FloatM> {
@@ -190,9 +190,47 @@ pub fn apart(
     })
 }
 
+/// a motor that gives little is at no limit yet, so what the wind teaches there counts
+///
+/// Test `drone.laws.it_learns_while_a_motor_has_room`, `drone/laws.slg:89`.
+pub fn it_learns_while_a_motor_has_room(_m: &mut Machine) -> R<()> {
+    let above: Seen = Seen::new(
+        crate::units::FloatM(Float::new(0.0)),
+        crate::units::FloatM(Float::new(14.0)),
+        crate::units::FloatRad(Float::new(0.0)),
+        crate::units::FloatMPerS(Float::new(0.0)),
+        crate::units::FloatMPerS(Float::new(0.0)),
+        crate::units::FloatRadPerS(Float::new(0.0)),
+    )?;
+    let tmp1 = asked(
+        &above,
+        &Learned::new(
+            crate::units::FloatMKgPerS2(Float::new(1.0)),
+            crate::units::FloatMKgPerS2(Float::new(1.0)),
+            crate::units::FloatMPerS2(Float::new(0.0)),
+            crate::units::FloatMPerS2(Float::new(0.0)),
+        )?,
+    )?;
+    {
+        let ask = &tmp1.0;
+        let next = &tmp1.1;
+        {
+            rt::assert(
+                *ask
+                    == crate::drone::body::Motors::new(
+                        crate::units::FloatMKgPerS2(Float::new(0.25)),
+                        crate::units::FloatMKgPerS2(Float::new(0.25)),
+                    )?,
+            )?;
+            rt::assert(next.up < crate::units::FloatMPerS2(Float::new(0.0)))?;
+        }
+    };
+    Ok(())
+}
+
 /// from rest to a height 2 m off: within 10 cm of it after a second and a half, and never past it by more than a twentieth
 ///
-/// Test `drone.laws.reaches_a_new_height`, `drone/laws.slg:97`.
+/// Test `drone.laws.reaches_a_new_height`, `drone/laws.slg:108`.
 pub fn reaches_a_new_height(m: &mut Machine, by: crate::units::FloatM) -> R<()> {
     rt::digest::value("by", &by);
     let run: Vec<crate::control::SampleWorld> = crate::drone::flight::flight(
@@ -245,10 +283,7 @@ pub fn reaches_a_new_height(m: &mut Machine, by: crate::units::FloatM) -> R<()> 
         rt::list::all(
             &run,
             |it: &crate::control::SampleWorld| -> R<bool> {
-                Ok(
-                    ((it.plant.body.z.0 - (Float::new(10.0))) / by.0)
-                        <= Float::new(1.05e0),
-                )
+                Ok(((it.plant.body.z.0 - (Float::new(10.0))) / by.0) <= Float::new(1.05))
             },
         )?,
     )?;
@@ -257,7 +292,7 @@ pub fn reaches_a_new_height(m: &mut Machine, by: crate::units::FloatM) -> R<()> 
 
 /// a steady wind is learned: after eight seconds in the strongest it stands within 15 cm of its place again
 ///
-/// Test `drone.laws.holds_its_place`, `drone/laws.slg:105`.
+/// Test `drone.laws.holds_its_place`, `drone/laws.slg:116`.
 pub fn holds_its_place(
     m: &mut Machine,
     along: crate::units::FloatMPerS,
@@ -416,7 +451,7 @@ pub fn nothing_builds_up(_m: &mut Machine, s: Seen, l: Learned) -> R<bool> {
 
 /// a second of the strongest gust, and two seconds later it is back: 10 cm in height, half a metre along
 ///
-/// Law `drone.laws.back_after_a_gust`, `drone/laws.slg:89`.
+/// Law `drone.laws.back_after_a_gust`, `drone/laws.slg:100`.
 pub fn back_after_a_gust(
     m: &mut Machine,
     along: crate::units::FloatMPerS,
@@ -483,7 +518,7 @@ pub fn back_after_a_gust(
 
 /// without a reading the motors go on as asked, and the pilot is the same as before: the next period knows nothing of it
 ///
-/// Law `drone.laws.a_lost_reading_is_over_with_its_period`, `drone/laws.slg:118`.
+/// Law `drone.laws.a_lost_reading_is_over_with_its_period`, `drone/laws.slg:129`.
 pub fn a_lost_reading_is_over_with_its_period(
     _m: &mut Machine,
     l: Learned,
@@ -509,7 +544,7 @@ pub fn a_lost_reading_is_over_with_its_period(
 
 /// one lost reading, but for the very first, moves the path by less than 5 cm in a second of any wind
 ///
-/// Law `drone.laws.a_lost_reading_is_no_matter`, `drone/laws.slg:124`.
+/// Law `drone.laws.a_lost_reading_is_no_matter`, `drone/laws.slg:135`.
 pub fn a_lost_reading_is_no_matter(
     m: &mut Machine,
     lean: crate::units::FloatRad,

@@ -6,12 +6,20 @@ use crate::manifest::{KindUse, Manifest, Named, Note, NoteArg, NoteValue};
 use crate::node::*;
 use crate::program::*;
 use crate::ty::{DTy, GenericArg, LTy};
-use spec_lang_ir::{Backoff, Brand, Level, Listener, Mentions, Open, Over, RowOp, RowOps, Who, dim_text};
+use spec_lang_ir::laws::Thing;
+use spec_lang_ir::{
+    Backoff, Brand, FnId, Level, Listener, Mentions, Open, Over, RowOp, RowOps, RuleId, StateId, Who, dim_text,
+};
 use spec_lang_wire::{Json, Object};
 use spec_lang_world::{Automaton, Fitting};
 
 fn arr<T, J: Into<Json>>(xs: &[T], f: impl Fn(&T) -> J) -> Json {
     xs.iter().map(f).collect()
+}
+
+fn thing(t: &Thing) -> Object {
+    let param = |(r, i): &(RuleId, usize)| Object::new().set("rule", r.0).set_opt("param", i128::try_from(*i).ok());
+    Object::new().set("states", arr(&t.states, |s| s.0)).set("params", arr(&t.params, param))
 }
 
 fn mentions(m: &Mentions) -> Object {
@@ -474,6 +482,11 @@ fn guard(g: &Guard) -> Object {
     via(o, g.via)
 }
 
+fn copy_of(c: &CopyOf) -> Object {
+    let view = |(state, seen): &(StateId, FnId)| Object::new().set("state", state.0).set("seen", seen.0);
+    Object::new().set("fn", c.func.0).set("asks", c.asks.0).set("views", arr(&c.views, view))
+}
+
 fn budget(b: &Budget) -> Option<Object> {
     let within = b.within.map(|w| {
         let over = match w.over {
@@ -575,6 +588,8 @@ fn kernel(k: &Kernel) -> Object {
         .set("item", k.item.0)
         .set("waits", arr(&k.waits, wait))
         .set("ready", k.ready.0)
+        .set("who", k.who.0)
+        .set("unfinished", k.unfinished.0)
         .set("take", k.take.0)
         .set("due", k.due.0)
         .set("sites", arr(&k.sites, |(r, n)| Object::new().set("task", r.0).set("number", *n)))
@@ -804,6 +819,7 @@ pub fn program(lir: &Lir) -> Object {
                     .set_opt("budget", budget(&f.budget))
                     .set_opt("memo", f.memo)
                     .set_opt("triggers", some(&f.triggers, note))
+                    .set_opt("copy_of", f.copy_of.as_ref().map(copy_of))
             }),
         )
         .set(
@@ -861,6 +877,7 @@ pub fn program(lir: &Lir) -> Object {
                     .set_opt("crash", l.crash.then_some(true))
                     .set_opt("calls_out", some(&l.calls_out, |r| r.0))
                     .set_opt("timed", l.timed.then_some(true))
+                    .set_opt("things", some(&l.things, thing))
                     .set_opt("horizon", l.horizon)
                     .set_opt("ahead", l.ahead.then_some(true))
                     .set("mentions", mentions(&l.mentions))

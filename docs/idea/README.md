@@ -60,7 +60,7 @@ A fence in the colours of the language is a program in every page here: it check
 | the end of a range in a type: a literal, a constant, whole numbers computed from those | yes | num-sizes |
 | `Text[1..=500]`, `Text[6]`: a text by its size in code points, `Bytes[16]` by its bytes; a literal of another size is an error before the run | yes | types-sized, types-sized-bytes |
 | `type` with a range end that a call gives, a union of types, a `state` or a `type` inside its braces, a `law` or a `test` inside those of a generic one | refused | E-TYPE-MISMATCH/type-range-bound, E-TYPE-UNION/type-union, E-TYPE-UNION/of-the-language, E-KIND-FORM/nested-declarations |
-| a value of `Bytes` or of `Bytes[16]` drawn for a parameter of a test or a law | yes | machine-layouts |
+| a value of `Bytes` or of `Bytes[16]` drawn for a parameter of a test or a law | yes | machine-layouts, draws-of-bytes |
 | type parameters of a `type` and a `fn`: `Tree[T]`, `first[Int](xs)`; a function given to a `fn`, held by its locals, or its result | yes | types-generics |
 | an argument of either that has a claim, `Page[Score]` with `type Score = 0..=100`: asked of what is written, built and drawn | yes | types-generics-claimed |
 | `@cases` of a generic `fn`: each row at the types of its own arguments | yes | types-generics-rows |
@@ -70,7 +70,7 @@ A fence in the colours of the language is a program in every page here: it check
 | `Atomic[T]`: `load` `store` `replace_if` `fetch_add` with their orders; every check runs them one after the other, Rust and C++ print the orders, TypeScript and Ruby the value | yes | machine-ring |
 | `[n: Int]` on a `type` and a `fn`, `Array[T, n]`, `Array(fill: x)`, `fn` and `rule` in the braces of a generic type; Rust and C++ refuse an array of more than 64 KiB, which would lie on the stack | yes | machine-arrays |
 | `const` `state` `fn` `rule` | yes | f33-modules-consts, f26-state-ownership, f19-loops-var-return, f24-rule-atomic |
-| `test`, and `law` over one `Trace` or over values alone | yes | f28-scenarios, f29-properties, f30-laws-traces, laws-over-values, traces-in-vain |
+| `test`, and `law` over one `Trace` or over values alone | yes | f28-scenarios, f29-properties, f30-laws-traces, laws-over-values, traces-in-vain, draws-of-close-traces |
 | `app` | yes | pocs/todo-app, pocs/platformer |
 | `task`: its steps, `start`, `all`, `race` with `timeout` | yes | world-task-steps, world-all-race |
 | a task that calls one with a key, with tries or with a budget that ends it, and waits for how that run ends; every app refuses it | yes | world-called |
@@ -94,7 +94,7 @@ A fence in the colours of the language is a program in every page here: it check
 | a `note`, a trigger, a `handler` and its pretends, declared by the program itself | yes | vocab-note-values, vocab-handler |
 | `entity`, `query` and `page` of `libs/web`, `payments.charge`; no browser shows a page | yes | vocab-web-order, vocab-web-todo |
 | `@on(http.get("/orders/{id}"))` and its like on a rule or a `fn`: an app answers there over a socket, `<bin> serve` | yes | pocs/shop-api |
-| `http.call` of `libs/http`, from a `task`, and in a test `http.reply` and `http.calls`; no runtime sends anything | yes | vocab-http-hooks |
+| `http.call` of `libs/http`, from a `task`, and in a test `http.reply` and `http.calls`; an app asks the other machine, over TLS and by a proxy where one is named | yes | vocab-http-hooks, app-hooks |
 | a kind of a library that the module does not use | refused | E-KIND-UNKNOWN/domain-kind |
 | **Bodies** | | |
 | an expression or a block | yes | f18-lambdas, f19-loops-var-return |

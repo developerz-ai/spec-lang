@@ -3,11 +3,11 @@
 
 use super::threads;
 use super::turn::Held;
-use crate::libs::cli::shell::Failure;
+use crate::libs::cli::shell::{Failure, emit};
 use crate::libs::cli::store::lock::Lock;
 use crate::libs::cli::store::{Store, StoreError};
 use crate::rt::data::Data;
-use crate::rt::live::{Ask, Came, Outgoing, Run, Waits};
+use crate::rt::live::{Ask, Came, Key, Outgoing, Run, Waits};
 use crate::rt::program::Program;
 use crate::rt::{Int, stop};
 use std::collections::BTreeMap;
@@ -57,7 +57,7 @@ pub(super) struct Before {
 struct Order {
     ticket: Ticket,
     ask: &'static Ask,
-    key: String,
+    key: Key,
     args: Vec<Data>,
 }
 
@@ -86,16 +86,11 @@ impl<P: Program> Calls<P> {
         !self.out.is_empty()
     }
 
-    /// Whether a turn has something to do: a reply is there, or the maker of a call has died.
-    pub fn is_ready(&self, store: Option<&Store>) -> Result<bool, StoreError> {
-        let came = self.out.iter().any(|f| f.came.is_some());
-        let Some(store) = store.filter(|_| !came && self.has_room()) else { return Ok(came) };
-        for other in &self.others {
-            if store.maker(*other)?.is_some() {
-                return Ok(true);
-            }
-        }
-        Ok(false)
+    /// Whether a turn has something to do: a reply is there, or the maker of a call has died. Where nobody can look, it
+    /// lives.
+    pub fn is_ready(&self, store: Option<&Store>) -> bool {
+        let has_died = |store: &Store| self.others.iter().any(|other| matches!(store.maker(*other), Ok(Some(_))));
+        self.out.iter().any(|f| f.came.is_some()) || self.has_room() && store.is_some_and(has_died)
     }
 
     /// Makes no new call from here on.
@@ -194,7 +189,7 @@ impl<P: Program> Calls<P> {
             let key = (outside.key)(&mut held.m, run)?.ok_or(StoreError::Unreadable)?;
             let place: Vec<String> = step.iter().map(Int::to_string).collect();
             self.last += 1;
-            let key = format!("{task}/{key}/{}", place.join("."));
+            let key = Key { run: format!("{task}/{key}/{}", place.join(".")), store: (outside.store)(&held.m) };
             self.taken.push(Order { ticket: self.last, ask: &self.waits.asks[ask], key, args });
             self.out.push(Flight { ticket: self.last, run, step, came: None });
         }
@@ -212,7 +207,7 @@ impl<P: Program> Calls<P> {
                 told(ticket, came);
             });
             if let Err(why) = begun {
-                eprintln!("{}: {why}", ask.name);
+                emit(&mut std::io::stderr(), &format!("error: {}: {why}\n", ask.name));
                 lost(ticket, None);
             }
         }
@@ -253,5 +248,28 @@ impl<'a> Makers<'a> {
 
     fn living(self) -> Vec<Int> {
         self.lives.into_iter().filter(|(_, lives)| *lives).map(|(n, _)| n).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Calls, Store};
+    use crate::manifest::WAITS;
+    use std::fs;
+    use std::sync::Arc;
+
+    /// The maker of a call has died when its lock is free. Where nobody can look, it lives.
+    #[test]
+    fn a_maker_that_nobody_can_look_at_lives() {
+        let dir = std::env::temp_dir().join(format!("spec-lang-cli-calls-{}", std::process::id()));
+        assert!(fs::create_dir_all(&dir).is_ok());
+        let store = Store::at(dir.join("store"));
+        let mut calls = Calls::of(&WAITS, Arc::new(|_, _| ()));
+        calls.others = vec![7];
+        assert!(calls.is_ready(Some(&store)));
+        let lock = dir.join("store.call.7.lock");
+        assert!(fs::remove_file(&lock).is_ok() && fs::create_dir(&lock).is_ok());
+        assert!(!calls.is_ready(Some(&store)));
+        assert!(fs::remove_dir_all(&dir).is_ok());
     }
 }

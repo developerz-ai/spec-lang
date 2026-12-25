@@ -3,7 +3,7 @@
 use crate::colour::written;
 use crate::place;
 use crate::state::State;
-use crate::view::Here;
+use crate::view::{Here, Places};
 use crate::workspace::Workspace;
 use spec_lang_ir::{DeclRef, NameTarget, Program};
 use spec_lang_ledger::Lock;
@@ -35,11 +35,11 @@ pub(crate) fn word<'w>(w: &'w Workspace, uri: &str, offset: u32) -> Option<Word<
 pub(crate) fn hover_type(w: &Workspace, uri: &str, offset: u32) -> Option<Json> {
     let here = w.here(uri, offset)?;
     let (ty, span) = type_at(here.p, here.file, here.offset)?;
-    let now = w.now(here.p, span)?;
+    let now = Places::of(w, here.p).now(span)?;
     let text = here.p.snippet(span);
     let shown = if text.contains('\n') { ty } else { format!("{text}: {ty}") };
     let contents = Object::new().set("kind", "markdown").set("value", format!("```slg\n{shown}\n```"));
-    Some(Object::new().set("contents", contents).set("range", place::range(&now.text, now.lo, now.hi)).into())
+    Some(Object::new().set("contents", contents).set("range", now.range).into())
 }
 
 /// What is said of a place in a red check that means nothing by itself, its `law` or a sign: how it came to be red.
@@ -58,15 +58,10 @@ pub(crate) fn stories(state: &State, decl: &str) -> Option<String> {
     (!told.is_empty()).then(|| told.join("\n"))
 }
 
-pub(crate) fn location(w: &Workspace, p: &Program, span: Span) -> Option<Object> {
-    let now = w.now(p, span)?;
-    Some(Object::new().set("uri", now.uri).set("range", place::range(&now.text, now.lo, now.hi)))
-}
-
 impl Word<'_> {
     pub(crate) fn definition(&self, w: &Workspace) -> Option<Json> {
         let p = self.here.p;
-        Some(location(w, p, declared(p, self.what)?)?.into())
+        Some(Places::of(w, p).now(declared(p, self.what)?)?.location().into())
     }
 
     /// Every use, and the declaration when it is asked for.
@@ -74,7 +69,8 @@ impl Word<'_> {
         let p = self.here.p;
         let declared = declared(p, self.what);
         let all = uses(p, self.what)?.into_iter().filter(|s| with_declaration || Some(*s) != declared);
-        Ok(all.filter_map(|s| location(w, p, s)).collect())
+        let mut places = Places::of(w, p);
+        Ok(all.filter_map(|s| Some(places.now(s)?.location())).collect())
     }
 
     /// Every use in this document: where it is written, and where it is read.
@@ -93,9 +89,9 @@ impl Word<'_> {
     }
 
     pub(crate) fn hover(&self, w: &Workspace) -> Option<Json> {
-        let now = w.now(self.here.p, self.span)?;
+        let now = Places::of(w, self.here.p).now(self.span)?;
         let contents = Object::new().set("kind", "markdown").set("value", self.said());
-        Some(Object::new().set("contents", contents).set("range", place::range(&now.text, now.lo, now.hi)).into())
+        Some(Object::new().set("contents", contents).set("range", now.range).into())
     }
 
     fn said(&self) -> String {
@@ -151,8 +147,7 @@ impl Word<'_> {
         let p = self.here.p;
         declared(p, self.what)
             .filter(|s| p.sources.get(s.file).is_some_and(|f| self.here.project.path_of(&f.path).is_some()))?;
-        let now = w.now(p, self.span)?;
-        Some(place::range(&now.text, now.lo, now.hi).into())
+        Some(Places::of(w, p).now(self.span)?.range.into())
     }
 
     /// The edits that call it `to` everywhere, when `spec-lang edit --rename` would. The lock file of a project that
@@ -168,8 +163,9 @@ impl Word<'_> {
             errors.join("\n")
         })?;
         let mut changes: BTreeMap<String, Vec<Object>> = BTreeMap::new();
-        for now in uses(p, self.what)?.into_iter().filter_map(|s| w.now(p, s)) {
-            changes.entry(now.uri).or_default().push(place::edit(&now.text, now.lo, now.hi, to));
+        let mut places = Places::of(w, p);
+        for now in uses(p, self.what)?.into_iter().filter_map(|s| places.now(s)) {
+            changes.entry(now.uri).or_default().push(place::replaced(now.range, to));
         }
         if let Some(Some(lock)) = texts.get(Path::new(Lock::FILE))
             && let Some((uri, now)) = w.text(&project.dir().join(Lock::FILE))

@@ -6,7 +6,7 @@ module Checks
   module DroneAirChecks
     SUITE = Spec::Testing.suite
 
-    # test as_published (drone/air.slg:49)
+    # test as_published (drone/air.slg:50)
     # @why the check that its authors give: from 1, the 10,000th number is 1043618065
     def self.as_published
       s = Drone::Air::Seed.check(1, "`s`")
@@ -18,6 +18,18 @@ module Checks
     end
     SUITE.test("drone.air.as_published", method(:as_published))
 
+    SUITE.case(
+      "drone.air.swing case[0]",
+      -> { Drone::Air.swing(1) },
+      SUITE.gives { Spec.float(-0.9999999990686774) },
+      type: Spec::Type::FLOAT
+    )
+    SUITE.case(
+      "drone.air.swing case[1]",
+      -> { Drone::Air.swing(2_147_483_646) },
+      SUITE.gives { 0.9999999990686774 },
+      type: Spec::Type::FLOAT
+    )
     SUITE.scenario("drone.air.as_published")
   end
 end

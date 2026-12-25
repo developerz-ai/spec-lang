@@ -33,7 +33,8 @@ pub struct Queued {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Entry {
     Site0 { gave: Result<(), Failure> },
-    Site1 { gave: Result<crate::http::Reply, Failure> },
+    Site1 { gave: Result<(), Failure> },
+    Site2 { gave: Result<crate::http::Reply, Failure> },
     Since { at: Time },
 }
 
@@ -60,7 +61,16 @@ pub enum HttpCallEnd {
 pub struct HttpCallRun {
     pub number: Int,
     pub key: Int,
-    pub args: (Url, String, BTreeMap<String, String>, Opt<Token>),
+    pub args: (
+        Url,
+        crate::http::Method,
+        String,
+        BTreeMap<String, String>,
+        Opt<Token>,
+        BTreeMap<String, Token>,
+        Opt<String>,
+        bool,
+    ),
     pub attempt: Int,
     pub tries: Int,
     pub began: Opt<Time>,
@@ -194,6 +204,23 @@ pub fn ready(m: &mut Machine) -> R<Vec<Turn>> {
     )
 }
 
+/// Fn `kernel.who`, made for what waits, falls due or is under way.
+pub fn who(turn: &Turn) -> R<String> {
+    Ok(
+        match turn {
+            Turn::Asked { .. } => String::from(""),
+            Turn::RunHttpCall { .. } => String::from("http.call"),
+        },
+    )
+}
+
+/// Fn `kernel.unfinished`, made for what waits, falls due or is under way.
+pub fn unfinished(m: &mut Machine) -> R<Int> {
+    let mut count: Int = rt::int::count(m.kernel.queue.len());
+    count += rt::int::count(m.kernel.http_call_runs.len());
+    Ok(count)
+}
+
 /// Fn `kernel.due`, made for what waits, falls due or is under way.
 pub fn due(m: &mut Machine) -> R<Vec<Due>> {
     Ok(
@@ -215,23 +242,44 @@ pub fn due(m: &mut Machine) -> R<Vec<Due>> {
 pub fn http_call_start(
     m: &mut Machine,
     url: &Url,
+    method: Option<crate::http::Method>,
     body: Option<String>,
     headers: Option<BTreeMap<String, String>>,
-    sign: Option<Opt<Token>>,
+    bearer: Option<Opt<Token>>,
+    keys: Option<BTreeMap<String, Token>>,
+    sign: Option<Opt<String>>,
+    inside: Option<bool>,
 ) -> R<HttpCallStarted> {
     rt::undo::atomic(
         m,
         |m| {
+            let method = method.unwrap_or(crate::http::Method::Post);
             let body = body.unwrap_or_default();
             let headers = headers.unwrap_or_default();
+            let bearer = bearer.unwrap_or_default();
+            let keys = keys.unwrap_or_default();
             let sign = sign.unwrap_or_default();
+            let inside = inside.unwrap_or_default();
+            rt::claim(
+                crate::conform::option_secret(&sign)?,
+                "argument `sign` of kernel.http_call_start",
+            )?;
             let run_key: Int = m.kernel.counters.starts;
             m.set_http_call_runs_at(
                 run_key,
                 HttpCallRun {
                     number: m.kernel.counters.starts,
                     key: run_key,
-                    args: (url.to_owned(), body, headers, sign),
+                    args: (
+                        url.to_owned(),
+                        method,
+                        body,
+                        headers,
+                        bearer,
+                        keys,
+                        sign,
+                        inside,
+                    ),
                     attempt: 1,
                     tries: 1,
                     began: Opt::None,

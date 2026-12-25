@@ -1,0 +1,29 @@
+# The app at a shell, the same for every target (scripts/corpus/README.md: what an app does). 1766448000000 is 2025-12-23
+# 00:00 UTC.
+bin beats
+store .beats.json
+app rust BeatsRust
+app ts BeatsBun
+app ruby BeatsRuby
+app cpp BeatsCpp
+
+# case: a minute that nobody looked is made up for
+@ 1766448000000
+$ ["begin"]
+> it beats
+@ 1766448060000
+$ ["beats"]
+> 60
+
+# case: 50,000 beats are 150,000 turns, each with the next behind it, and no reason to stop
+@ 1766448000000
+$ ["begin"]
+> it beats
+@ 1766498000000
+$ ["beats"]
+> 50000
+! catching up: due since 2025-12-23T00:00:01.000Z
+! caught up: 50000 done
+@ 1766498001000
+$ ["beats"]
+> 50001

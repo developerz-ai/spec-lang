@@ -1,0 +1,60 @@
+// world-no-end pins: what a call of a test causes ends, or the test does. After 100,000 turns it is E-RUNTIME, on every
+// side, whether tasks and listeners start each other or a run begins again once time has passed.
+
+use jobs;
+
+event served(n: Int);
+
+state heard: Int = 0;
+state arrived: Bool = false;
+
+task plays(n: Int) = {
+  serve(n + 1);
+}
+
+rule serve(n: Int) = {
+  served.emit(n);
+}
+
+@on(served)
+rule returns(n: Int) = {
+  plays.start(n + 1);
+}
+
+// It hears every ball and keeps nothing going.
+@on(served)
+rule notes(n: Int) = {
+  heard = n;
+}
+
+test a_ball_that_never_falls = {
+  plays.start(0);
+  assert heard == 0;
+}
+
+@guard(n == 0 else Down)
+rule arrive(n: Int) = {
+  arrived = n == 0;
+}
+
+@assume("the first try only waits, so a run starts one more")
+@retry(2, on: Early, backoff: 1s)
+task sleeps(n: Int) = {
+  if run.attempt == 1 { fail Early; }
+  sleeps.start(n + 1);
+}
+
+test no_rest = {
+  sleeps.start(0);
+  tasks.drain();
+  assert tasks.dead == [];
+}
+
+task steps(n: Int) = {
+  if n == 0 { arrive(n); } else { steps.start(n - 1); }
+}
+
+test a_long_way = {
+  steps.start(3_000);
+  assert arrived and tasks.dead == [];
+}

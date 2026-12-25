@@ -5,7 +5,7 @@ import * as rt from "../../src/runtime/index.ts";
 import * as cell from "../../src/sheet/cell.ts";
 import * as check from "../support/checks.ts";
 
-/** test a_name_is_read_as_its_cell (sheet/cell.slg:96) */
+/** test a_name_is_read_as_its_cell (sheet/cell.slg:99) */
 export function aNameIsReadAsItsCell(_w: World, at: cell.Cell): null {
   check.assert(rt.equal(cell.named(cell.name(at)), rt.some(at)));
   return null;

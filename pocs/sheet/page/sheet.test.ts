@@ -1,5 +1,6 @@
 // The page's bridge: what it asks of the printed program comes back as the page draws it.
 import { expect, test } from "bun:test";
+import example from "./example.csv" with { type: "text" };
 import { COLUMNS, lettersOf, nameOf, ROWS, Sheet } from "./sheet.ts";
 
 const A1 = { row: 1, col: 1 };
@@ -15,6 +16,24 @@ test("an edit shows in the cells that read it, and undo takes it back", () => {
   expect(sheet.shown(B1)).toBe("6");
   expect(sheet.redo()).toBeNull();
   expect(sheet.save(false)).toBe("5,15\r\n");
+});
+
+// Worked out apart from the sheet: price times sold, what they come to, and what each is of that.
+test("the sheet it opens with is worth what it says", () => {
+  const sheet = new Sheet();
+  expect(sheet.open(example)).toBeNull();
+  expect(sheet.save(false).split("\r\n")).toEqual([
+    "Bread,Price,Sold,Takings,Share",
+    "Rye,3.2,14,44.8,20.1%",
+    "Wheat,2.8,31,86.8,39%",
+    "Spelt,4.1,9,36.9,16.6%",
+    "Rolls,0.45,120,54,24.3%",
+    ",,,,",
+    "Total,,174,222.5,",
+    "Average price,1.2787356322,,,",
+    "Best day?,yes,,,",
+    "",
+  ]);
 });
 
 test("an arrow comes from each block a formula reads", () => {

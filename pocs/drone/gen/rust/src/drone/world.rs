@@ -1,6 +1,8 @@
 //! Module `drone.world`, printed by spec-lang. Each item names its declaration and where it is written; rebuild with `spec-lang build`, do not edit.
 
-use crate::rt::{self, Int, Opt, R, Show};
+use crate::rt::{self, Int, Opt, R, Range, Show};
+use crate::machine::Machine;
+use crate::rt::float::Float;
 
 /// Record `drone.world.World`, `drone/world.slg:12`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -99,4 +101,38 @@ pub fn carried(
     let tmp2 = crate::drone::body::along(&w.body, d, dt)?;
     tmp1.body = tmp2;
     Ok(tmp1)
+}
+
+/// the reading that is lost is the one named, and no other: a law about a lost reading says nothing when none is
+///
+/// Test `drone.world.one_reading_is_lost`, `drone/world.slg:35`.
+pub fn one_reading_is_lost(_m: &mut Machine) -> R<()> {
+    let mut w: World = World::new(
+        crate::drone::body::Body::new(
+            None,
+            crate::units::FloatM(Float::new(10.0)),
+            None,
+            None,
+            None,
+            None,
+            None,
+        )?,
+        None,
+        None,
+        None,
+        Some(Opt::Some(2)),
+    )?;
+    let mut there: Vec<bool> = Vec::<bool>::new();
+    for _ in (Range {
+        lo: 0,
+        hi: 4,
+        inclusive: true,
+    })
+        .list()?
+    {
+        there.push(seen(&w)? != Opt::None);
+        w = asked(&w, crate::drone::body::hover()?)?;
+    }
+    rt::assert(there == vec![true, true, false, true, true])?;
+    Ok(())
 }

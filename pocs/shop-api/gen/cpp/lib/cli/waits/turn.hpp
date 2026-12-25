@@ -5,6 +5,7 @@
 #define LIB_CLI_WAITS_TURN_HPP
 
 #include <chrono>
+#include <exception>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -67,7 +68,7 @@ struct Left {
 struct Held {
   explicit Held(const App& of);
 
-  // What moves the world on; null where the program only keeps replies.
+  // What moves the world on; null where nothing waits.
   rt::Waiting* live();
   // Those of its calls to the outside; null where no task makes one.
   rt::Tasks* asking();
@@ -83,6 +84,9 @@ struct Held {
   bool begins = true;
 };
 
+// The code of a stop that is an exception of the runtime, which is said on standard error.
+std::string stop_of(const std::exception& raised);
+
 class Turns {
  public:
   // Runs before the lock is let go, and is told what is left.
@@ -93,13 +97,19 @@ class Turns {
   Turns(const App& app, const Bell& bell, std::chrono::milliseconds patience)
       : app_(app), patience_(patience), calls_(app.path, app.waits, bell) {}
 
-  // Does what is due, then what the replies make ready, then each of the requests with what it makes ready. A turn may have
-  // no room for the last of them. What it takes of the calls to the outside is made by `calls().go_out()`.
-  Left take(const std::vector<Request*>& requests, const Last& last);
+  // Takes out so many lines that were said, then does what is due, then what the replies make ready, then each of the
+  // requests with what it makes ready. A turn may have no room for the last of them. What it takes of the calls to the outside is made by `calls().go_out()`.
+  Left take(const std::vector<Request*>& requests, std::size_t said, const Last& last);
+  // From here on a turn waits so long for others that use the store.
+  void wait_for(std::chrono::milliseconds patience) {
+    patience_ = patience;
+  }
   // Takes out so many lines, for they were sent, and does nothing else.
   Left sent(std::size_t count, const Last& last);
-  // A call that only reads. Without a reply something is due, ready or not sent, which goes first.
-  void look(Request& request);
+  // A call that only reads; whether it was made. It was not when something is due, ready or not sent, which goes first; or
+  // when it has said a line that is not its answer, for that is kept by the write of a turn. Whoever `stays` sends in its
+  // own time what is not sent, and answers meanwhile.
+  bool look(Request& request, bool stays = false);
   // Whether another process wrote the store since the last turn.
   bool changed() const;
 

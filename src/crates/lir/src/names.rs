@@ -34,6 +34,11 @@ fn capital(w: &str) -> String {
     cs.next().map_or_else(String::new, |c| c.to_uppercase().chain(cs).collect())
 }
 
+/// `_1` and `__` are names in spec-lang, and without their underscores in no language.
+fn started(name: String) -> String {
+    if name.starts_with(char::is_alphabetic) { name } else { format!("X{name}") }
+}
+
 /// `next_no` as `nextNo`.
 pub fn camel(name: &str) -> String {
     let ws = words(name);
@@ -45,7 +50,7 @@ pub fn pascal(name: &str) -> String {
     if name.starts_with(char::is_uppercase) && name.chars().all(char::is_alphanumeric) {
         return name.to_string();
     }
-    words(name).iter().map(|w| capital(w)).collect()
+    started(words(name).iter().map(|w| capital(w)).collect())
 }
 
 /// `TaskNo` as `task_no`.
@@ -60,7 +65,7 @@ pub fn kebab(name: &str) -> String {
 
 /// `max_seats` as `MAX_SEATS`.
 pub fn screaming(name: &str) -> String {
-    snake(name).to_uppercase()
+    started(snake(name).to_uppercase())
 }
 
 /// The name, with `_` after it when it is one of the reserved words. What it gives is a name like any other: where a
@@ -320,6 +325,7 @@ mod tests {
             ("HTTPServer2", "httpServer2 HTTPServer2 http_server2 http-server2 HTTP_SERVER2"),
             ("x", "x X x x X"),
             ("p2P", "p2P P2P p2_p p2-p P2_P"),
+            ("_1", "1 X1 1 1 X1"),
         ] {
             let got = [camel(name), pascal(name), snake(name), kebab(name), screaming(name)];
             assert_eq!(got.join(" "), all, "{name}");

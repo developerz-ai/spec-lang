@@ -47,6 +47,10 @@ end
   &quot;\u{3000}&quot; -&gt; false,
   &quot;a\u{2028}b&quot; -&gt; false,
   &quot;a\u{0085}b&quot; -&gt; false,
+  &quot;a\u{2029}b&quot; -&gt; false,
+  &quot;a b~&quot; -&gt; true,
+  &quot;a\u{1f}b&quot; -&gt; false,
+  &quot;a\u{7f}b&quot; -&gt; false,
 )
 pub fn is_title(t: Text) -&gt; Bool =
   t.trim().size &gt;= 1
@@ -65,6 +69,12 @@ pub fn is_title(t: Text) -&gt; Bool =
   &quot;a b&quot; -&gt; false,
   &quot;-x&quot; -&gt; false,
   &quot;--all&quot; -&gt; false,
+  &quot;az-09&quot; -&gt; true,
+  &quot;a`&quot; -&gt; false,
+  &quot;a\{&quot; -&gt; false,
+  &quot;a/&quot; -&gt; false,
+  &quot;a:&quot; -&gt; false,
+  &quot;a,&quot; -&gt; false,
 )
 pub fn is_tag(t: Text) -&gt; Bool =
   1 &lt;= t.size &lt;= 32

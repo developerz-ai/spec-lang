@@ -1,0 +1,226 @@
+// app-labels pins: a labelled value stands nowhere in the log that an app writes of its calls, nor in what it says of an
+// error, whichever way it came to the reply: through a function made concrete, one that is kept or remembered, one that a
+// kind makes, a view of guarded rows, the bytes of a layout. What has no label is written, also of the same types.
+// The app is runs.txt.
+use cli;
+use storage.layout;
+use keeper;
+
+@pii
+type Mail = Text where self.size <= 60;
+
+type Person(name: Text, @pii mail: Text) {
+  fn mailed(p: Person) -> Text = p.mail;
+}
+
+type Box[T](held: T, more: List[T] = []);
+type Way = Written(to: Mail) | By(hand: Text);
+type Taken(@pii mail: Text);
+type Short = Text where self.size <= 3;
+type Note(owner: Text, @pii text: Text);
+
+layout Card(no: u32, age: u8);
+
+state people: Map[Int, Person];
+state by_mail: Map[Text, Int];
+
+keeper secret = "";
+
+@access(owner -> all)
+state notes: Map[Int, Note];
+
+fn same[T](x: T) -> T = x;
+fn boxed[T](x: T) -> Box[T] = Box(x);
+fn first[T](xs: List[T], or_else: T) -> T = xs.first else or_else;
+
+@memo(size: 100)
+fn long(mail: Text) -> Text = "{mail}!";
+
+state boxes: Map[Int, Box[Mail]];
+
+fn all_notes() -> List[Text] = notes.values.map(it.text);
+
+@access(true)
+fn notes_of(by: Text) -> List[Text] = all_notes();
+
+rule put(into: mut Text, no: Int) = {
+  if into == "" { into = people[no].mail; }
+}
+
+@on(cli("add"))
+rule add(no: Int, name: Text, @pii mail: Text) = {
+  people[no] = Person(name, mail: mail);
+}
+
+@on(cli("alias"))
+rule alias(no: Int) -> Mail = people[no].mail;
+
+@on(cli("plain"))
+rule plain(no: Int) -> Text = people[no].mail;
+
+@on(cli("generic"))
+rule generic(no: Int) -> Text = same(people[no].mail);
+
+@on(cli("generic-list"))
+rule generic_list(no: Int) -> Text = first([people[no].mail], or_else: "");
+
+@on(cli("generic-type"))
+rule generic_type(no: Int) -> Box[Text] = boxed(people[no].mail);
+
+@on(cli("argument"))
+rule argument(no: Int) -> Box[Mail] = {
+  boxes[no] = Box(people[no].mail);
+  return boxes[no];
+}
+
+@on(cli("argument-made"))
+rule argument_made(text: Text) -> Box[Mail] = Box(text);
+
+@on(cli("generic-open"))
+rule generic_open(no: Int) -> Box[Text] = boxed(people[no].name);
+
+@on(cli("remembered"))
+rule remembered(no: Int) -> Text = long(people[no].mail);
+
+@on(cli("member"))
+rule member(no: Int) -> Text = people[no].mailed();
+
+@on(cli("function"))
+rule function(no: Int) -> Text = {
+  let ends = x => "{people[no].mail}{x}";
+  return ends("?");
+}
+
+@on(cli("lent"))
+rule lent(no: Int) -> Text = {
+  var text = "";
+  put(mut text, no: no);
+  return text;
+}
+
+@on(cli("sum-type"))
+rule sum_type(no: Int) -> Way = Written(people[no].mail);
+
+@on(cli("matched"))
+rule matched(no: Int) -> Text = match people[no] {
+  Person(_, mail) => mail;
+}
+
+@on(cli("condition"))
+rule condition(no: Int) -> Int = if people[no].mail.size > 9 then 1 else 0;
+
+@on(cli("together"))
+rule together() -> Text = people.values.map(it.mail).join(" ");
+
+@on(cli("note"))
+@access(true)
+rule note(by: Text, no: Int, @pii text: Text) = {
+  notes[no] = Note(by, text: text);
+}
+
+@on(cli("view"))
+@access(true)
+rule view(by: Text) -> List[Text] = notes_of(by);
+
+@on(cli("decoded"))
+rule decoded(@pii raw: Text) -> Card = {
+  let card = Card.decode(raw.bytes) else Card(0, age: 0);
+  return card;
+}
+
+@on(cli("encoded"))
+rule encoded(@pii age: u8) -> Int =
+  (Card.decode(Card(7, age: age).encode()) else Card(0, age: 0)).age.int;
+
+@on(cli("open-card"))
+rule open_card(no: u32) -> Card = Card(no, age: 30);
+
+@on(cli("refused"))
+rule refused(no: Int) = {
+  fail Taken(people[no].mail);
+}
+
+@on(cli("handled"))
+rule handled(no: Int) -> Text = match try_call(refused(no)) {
+  Err(Taken(mail)) => mail;
+  _ => "none";
+}
+
+@on(cli("too-long"))
+rule too_long(no: Int) -> Short = people[no].mail;
+
+@on(cli("missing"))
+rule missing(no: Int) -> Int = by_mail[people[no].mail];
+
+@on(cli("keep"))
+rule keep(@pii text: Text) = {
+  secret.set(text);
+}
+
+@on(cli("kept"))
+rule kept() -> Text = secret.read();
+
+@on(cli("kept-twice"))
+rule kept_twice(no: Int) -> Text = secret.twice(people[no].mail);
+
+test what_nobody_labelled_is_shown = {
+  add(1, name: "Ann", mail: "a at b");
+  generic_open(1) -> Box("Ann");
+  open_card(5) -> Card(5, age: 30);
+  decoded("abcde") -> Card(1684234849, age: 101);
+}
+
+test a_view_is_of_whoever_asks = {
+  note("Ann", no: 1, text: "of Ann");
+  note("Bob", no: 2, text: "of Bob");
+  view("Ann") -> ["of Ann"];
+}
+
+test each_way_gives_what_it_was_given(@pii mail: Mail) = {
+  add(1, name: "Ann", mail: mail);
+  keep(mail);
+  assert [
+    alias(1), plain(1), generic(1), generic_list(1), member(1), lent(1), matched(1), together(),
+    handled(1), kept(),
+  ].all(it == mail);
+}
+
+@why("the ways as one static binary")
+@target(rust)
+@bin("labels")
+@store(file(".labels.json"))
+app LabelsRust(rules: [
+  add, alias, plain, generic, generic_list, generic_type, argument, argument_made, generic_open,
+  remembered, member, function, lent, sum_type, matched, condition, together, note, view, decoded,
+  encoded, open_card, refused, handled, too_long, missing, keep, kept, kept_twice,
+]);
+
+@why("the ways as a Bun program")
+@target(bun)
+@bin("labels")
+@store(file(".labels.json"))
+app LabelsBun(rules: [
+  add, alias, plain, generic, generic_list, generic_type, argument, argument_made, generic_open,
+  remembered, member, function, lent, sum_type, matched, condition, together, note, view, decoded,
+  encoded, open_card, refused, handled, too_long, missing, keep, kept, kept_twice,
+]);
+
+@why("the ways as a Ruby program")
+@target(ruby)
+@bin("labels")
+@store(file(".labels.json"))
+app LabelsRuby(rules: [
+  add, alias, plain, generic, generic_list, generic_type, argument, argument_made, generic_open,
+  remembered, member, function, lent, sum_type, matched, condition, together, note, view, decoded,
+  encoded, open_card, refused, handled, too_long, missing, keep, kept, kept_twice,
+]);
+
+@why("the ways as one static binary")
+@target(cpp)
+@bin("labels")
+@store(file(".labels.json"))
+app LabelsCpp(rules: [
+  add, alias, plain, generic, generic_list, generic_type, argument, argument_made, generic_open,
+  remembered, member, function, lent, sum_type, matched, condition, together, note, view, decoded,
+  encoded, open_card, refused, handled, too_long, missing, keep, kept, kept_twice,
+]);

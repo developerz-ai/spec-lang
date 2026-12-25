@@ -2,7 +2,7 @@
 
 ## Result
 
-**Done**, as of 2026-12-22. `spec-lang test src --deny warnings`: 243 checks pass. The printed Rust, TypeScript, Ruby and C++ pass their own gates, those 243 checks among them, and each gives the 35 cases of `vectors/`. The page runs on the printed TypeScript.
+**Done**, as of 2026-12-24. `spec-lang test src --deny warnings`: 366 checks pass. The printed Rust, TypeScript, Ruby and C++ pass their own gates, those 366 checks among them, and each gives the 35 cases of `vectors/`. The page runs on the printed TypeScript.
 
 ## Spec errors
 
@@ -18,10 +18,11 @@ What the checks found in the first version of the source, before any backend exi
 | 6 | a planted mistake that no law saw | a block whose last line went kept its size and read the line after it. A line that comes in and goes out again never meets that case, and only an example knew | fixed: the first half of the law `a_line_moves_what_is_there` |
 | 7 | `--mutate` on `sheet.shift` | a block of which nothing is left could say `#NAME?` for `#REF!` and no check noticed; a person who deletes a column would look for a wrong name | fixed: two examples, and a case in `vectors/edits.txt` |
 | 8 | the clock | a formula over a block of 7 million cells looked at each | fixed: it goes through the block or through the filled cells, whichever are fewer |
+| 9 | `worth_what_it_should_be`, in a run that gave no answer | one cell in ZZ10000 made `table` a list of seven million texts, most of them empty, and `open` a map of as many cells, most of them with nothing in it | fixed: a row ends with its last cell in use, `csv.write` fills the lines up, `open` takes only what is typed. The file is the same, byte for byte. Printed Ruby wrote it in 25 s of processor time and does in 0.2 s; printed TypeScript did not open it again within five minutes and does in 2 s (one run each, on a machine with other builds) |
 
 ## Surprises
 
-- **A second definition is the best law.** `plain.slg` is 66 lines and says what a sheet is worth with no index, no order and no history. The one law that holds `book` against it sees 7 of the 16 planted mistakes, and every one that is about recalculating.
+- **A second definition is the best law.** `plain.slg` is 66 lines and says what a sheet is worth with no index, no order and no history. The one law that holds `book` against it sees 7 of the 20 planted mistakes, and every one that is about recalculating.
 - **Drawn starting worlds are worth their price, and the price is a rule of their own.** A law about states is an induction, so its trace must name every rule that writes, through every module. Laws of other shapes then start in sheets no example would build.
 - **The small world matters more than the number of runs.** A cell drawn from the whole sheet is nearly never one that another formula reads. In a corner of four rows and three columns they meet: of the eight mistakes whose traces were counted, each was seen within the first 21 of 200.
 - **The quiet mistakes need a check of their own.** With the way round a circle told backwards, every value is still an error of the right kind in the right cell, and the plain definition asks the same function, so it agrees. A property over nothing but who reads whom sees it in its smallest form, a circle of two.

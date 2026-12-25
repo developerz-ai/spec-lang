@@ -3,6 +3,7 @@
 
 import * as rt from "../../src/runtime/index.ts";
 import type { Runner, Runs, Traced } from "./checks.ts";
+import { Close } from "./close.ts";
 import type { End } from "./ends.ts";
 import { made, randomEvent, type Start, startOf } from "./laws.ts";
 import { Rng, seedFor } from "./rng.ts";
@@ -35,7 +36,7 @@ export interface Side<W extends rt.Machine, V> {
   readonly start: V;
   readonly steps: readonly rt.Step<V>[];
   /** What happens next, drawn in the world as it is; nothing when nothing can. */
-  drawn(rng: Rng, law: rt.LawInfo<W>): Next | undefined;
+  drawn(rng: Rng, law: rt.LawInfo<W>, close?: Close<W>): Next | undefined;
   /** Makes it, and draws from `order` which of several comes first; false when it is not possible here. */
   does(next: Next, order: Rng): boolean;
   /** What is drawn from here on begins at `seed`, and identities are counted from `ids`. */
@@ -63,8 +64,8 @@ class Plain<W extends rt.Machine, V> implements Side<W, V> {
     readonly start: V,
   ) {}
 
-  drawn(rng: Rng, law: rt.LawInfo<W>): Next | undefined {
-    const event = randomEvent(this.r, this.w, rng, law, law.traced);
+  drawn(rng: Rng, law: rt.LawInfo<W>, close?: Close<W>): Next | undefined {
+    const event = randomEvent(this.r, this.w, rng, law, close?.rules ?? law.traced, close);
     return event && { kind: "call", event };
   }
 
@@ -165,9 +166,10 @@ export function pairs<W extends rt.Machine, V>(sides: Sides<W, V>) {
     const chances = new Chances(seed, first.made() / IDS + 1n);
     // Those of the first that were possible, each with how many steps there were after it.
     const choices: (readonly [Choice, number])[] = [];
+    const close = Close.draw(rng, law, index);
     const one = ended(first, () => {
       for (let i = 0; i < r.config.steps; i++) {
-        const next = first.drawn(rng, law);
+        const next = first.drawn(rng, law, close);
         if (next === undefined) break;
         const choice = { next, order: rng.state() };
         if (chances.make(first, choice, rng)) choices.push([choice, first.steps.length]);

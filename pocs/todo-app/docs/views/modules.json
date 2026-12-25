@@ -45,7 +45,7 @@
     {"from": "mod_todo_laws", "to": "mod_todo_model", "kind": "uses", "label": "TaskNo, Status"},
     {"from": "mod_todo_render", "to": "mod_todo_model", "kind": "uses", "label": "Task, Status, Priority, Tag"},
     {"from": "mod_todo_tests_scenarios", "to": "mod_todo_board", "kind": "uses"},
-    {"from": "mod_todo_tests_scenarios", "to": "mod_todo_model", "kind": "uses", "label": "Task, TaskNo, Priority"},
+    {"from": "mod_todo_tests_scenarios", "to": "mod_todo_model", "kind": "uses", "label": "Task, TaskNo, Priority, is_tag, is_title"},
     {"from": "mod_apps_bun", "to": "apps_bun_TodoBun", "kind": "declares"},
     {"from": "apps_bun_TodoBun", "to": "mod_todo_board", "kind": "exposes", "label": "8 rules"},
     {"from": "apps_bun_TodoBun", "to": "target_bun", "kind": "targets", "label": "bin todo, store file .todo.json"},

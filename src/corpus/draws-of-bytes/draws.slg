@@ -1,0 +1,35 @@
+// draws-of-bytes pins: `Bytes` that are there come again, fresh ones have a size as a list has it and are all 0, all 255 or
+// any, and `Bytes[lo..=hi]` is brought to its size. `digests.tsv` has what each check sees from `bytes.py`, which shares no
+// code with any side.
+
+type Chunk(no: 1..=3, body: Bytes, seal: Bytes[4]);
+
+state chunks: Map[1..=3, Chunk];
+state sent: List[Bytes];
+
+@guard(not (no in chunks) else Taken)
+rule cut(no: 1..=3, body: Bytes, seal: Bytes[4]) = {
+  chunks[no] = Chunk(no, body, seal);
+}
+
+@guard(no in chunks and chunks[no].seal == seal else NotFound)
+rule send(no: 1..=3, seal: Bytes[4]) = {
+  sent.push(chunks[no].body);
+  chunks.remove(no);
+}
+
+test bytes_are_themselves(a: Bytes, b: Bytes) = {
+  assert a == a and (a == b) == ("{a}" == "{b}");
+}
+
+test of_a_size(four: Bytes[4], few: Bytes[2..=6], one: Chunk) = {
+  assert four.size == 4 and few.size >= 2 and few.size <= 6;
+  assert one.with(body: few).body == few;
+}
+
+law a_seal_has_four(t: Trace[cut | send]) =
+  t.states.all(w => w.chunks.values.all(c => c.seal.size == 4));
+
+law what_is_sent_was_there(t: Trace[send]) =
+  t.steps.all(s => s.reply.is(Ok(_)) implies
+    s.before.chunks.values.any(c => c.body == s.after.sent.last));

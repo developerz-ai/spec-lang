@@ -1,7 +1,7 @@
 //! What a text declares, and its one layout, both by the text alone; and what all the open projects declare.
 
-use crate::navigate::location;
-use crate::place;
+use crate::place::{self, Lines};
+use crate::view::Places;
 use crate::workspace::Workspace;
 use spec_lang_syntax::ast::{Decl, Tail};
 use spec_lang_syntax::{FileId, format, parse_all};
@@ -10,21 +10,22 @@ use spec_lang_wire::{Json, Object};
 /// `textDocument/documentSymbol`. A text with errors shows the declarations that can be read.
 pub(crate) fn symbols(text: &str) -> Json {
     let (tree, _) = parse_all(FileId(0), text);
-    tree.decls.iter().map(|d| symbol(text, d)).collect()
+    let lines = Lines::of(text);
+    tree.decls.iter().map(|d| symbol(&lines, d)).collect()
 }
 
-fn symbol(text: &str, d: &Decl) -> Object {
+fn symbol(lines: &Lines<'_>, d: &Decl) -> Object {
     let kind = d.kind.dotted();
     let children: Json = match &d.tail {
-        Tail::Children(children) => children.iter().map(|c| symbol(text, c)).collect(),
+        Tail::Children(children) => children.iter().map(|c| symbol(lines, c)).collect(),
         _ => Json::Arr(Vec::new()),
     };
     Object::new()
         .set("name", &d.name.name)
         .set("detail", &kind)
         .set("kind", number(&kind))
-        .set("range", place::range(text, d.span.lo, d.span.hi))
-        .set("selectionRange", place::range(text, d.name.span.lo, d.name.span.hi))
+        .set("range", lines.range(d.span.lo, d.span.hi))
+        .set("selectionRange", lines.range(d.name.span.lo, d.name.span.hi))
         .set("children", children)
 }
 
@@ -37,16 +38,17 @@ pub(crate) fn found(w: &Workspace, query: &str) -> Json {
     };
     let mut out = Vec::new();
     for (project, p) in w.programs() {
+        let mut places = Places::of(w, p);
         let own = p.own().filter(|d| !p.is_part(*d) && fits(&p.qualified(p.info(*d))));
         for d in own {
             let info = p.info(d);
             let is_here = p.sources.get(info.name_span.file).is_some_and(|f| project.path_of(&f.path).is_some());
-            if let Some(at) = is_here.then(|| location(w, p, info.name_span)).flatten() {
+            if let Some(at) = is_here.then(|| places.now(info.name_span)).flatten() {
                 let symbol = Object::new()
                     .set("name", &info.name)
                     .set("kind", number(p.kind_of(d)))
                     .set("containerName", &p.module(info.module).name);
-                out.push(symbol.set("location", at));
+                out.push(symbol.set("location", at.location()));
             }
         }
     }

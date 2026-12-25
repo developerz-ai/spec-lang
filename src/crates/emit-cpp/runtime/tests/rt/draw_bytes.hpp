@@ -44,12 +44,13 @@ inline Bytes sized_bytes(Draws& g, Bytes bytes, std::uint64_t lo, std::uint64_t 
   return bytes;
 }
 
-// How many there are of what a field of a layout counts, `each` so large, where `left` bytes have room for them. Takes
-// theirs away.
+// How many there are of what a field of a layout counts, `each` so large, where `left` bytes have room for them: for as
+// many as anybody likes of what takes none. Takes theirs away.
 inline std::uint64_t draw_count(Draws& g, std::uint64_t& left, std::uint64_t each, std::uint64_t most) {
   const std::uint64_t size = g.open();
   g.close();
-  const std::uint64_t n = std::min({size, left / each, most});
+  const std::uint64_t fits = each == 0 ? most : left / each;
+  const std::uint64_t n = std::min({size, fits, most});
   left -= n * each;
   return n;
 }

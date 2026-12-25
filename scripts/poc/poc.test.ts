@@ -1,10 +1,11 @@
 import { afterAll, describe, expect, it } from "bun:test";
-import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ROOT } from "../lib/files.ts";
 import { pocs, readPoc } from "../lib/pocs.ts";
 import { renamed, write } from "./new.ts";
+import { type Mistake, planted, type Reply, red } from "./planted.ts";
 import { parseTranscript } from "./transcript.ts";
 import { judge, readCases } from "./vectors.ts";
 
@@ -64,7 +65,17 @@ describe("bin/new-poc", () => {
   it("writes the template under the new name", () => {
     const to = join(dir, "two-words");
     write(to, "two-words");
-    expect(readdirSync(to).sort()).toEqual(["CLAUDE.md", "README.md", "bin", "findings.md", "gen", "poc.json", "src", "vectors"]);
+    expect(readdirSync(to).sort()).toEqual([
+      "CLAUDE.md",
+      "README.md",
+      "bin",
+      "findings.md",
+      "gen",
+      "mistakes",
+      "poc.json",
+      "src",
+      "vectors",
+    ]);
     expect(readdirSync(join(to, "bin")).sort()).toEqual(["check", "regen", "two-words"]);
     expect(readFileSync(join(to, "src/two_words/divisor.slg"), "utf8")).toStartWith("// two_words.divisor:");
     const app = readFileSync(join(to, "src/apps/rust.slg"), "utf8");
@@ -73,6 +84,9 @@ describe("bin/new-poc", () => {
     expect(app).toContain("app TwoWordsRust(");
     expect(readPoc(to).programs.rust).toBe("gen/rust/target/release/two-words");
     expect(readCases(to).length).toBeGreaterThan(0);
+    const mistakes: Mistake[] = JSON.parse(readFileSync(join(to, "mistakes/table.json"), "utf8"));
+    expect(mistakes[0]?.checks[0]).toBe("two_words.divisor.counted_once");
+    for (const m of mistakes) planted(m, readFileSync(join(to, "src", m.file), "utf8"));
   });
 
   it("leaves other words alone", () => {
@@ -82,11 +96,77 @@ describe("bin/new-poc", () => {
 
 describe("the proofs of concept", () => {
   it("name a program for every backend they print", () => {
-    for (const { name, programs } of pocs()) {
+    const all = pocs();
+    expect(all.length).toBeGreaterThan(0);
+    for (const { name, programs } of all) {
       const gen = join(ROOT, "pocs", name, "gen");
       const printed = existsSync(gen) ? readdirSync(gen).filter((b) => existsSync(join(gen, b, "bin/check"))) : [];
       const named = Object.values(programs).flatMap((p) => /^gen\/([^/]+)\//.exec(p)?.[1] ?? []);
       expect(`${name}: ${named.sort()}`).toBe(`${name}: ${printed.sort()}`);
     }
+  });
+});
+
+describe("a planted mistake", () => {
+  const m: Mistake = { name: "off by one", file: "m.slg", from: "< 3", to: "<= 3", checks: ["m.law"] };
+  const reply = (checks: { check: string; status: string; diagnostic?: number }[] | undefined, message = "x is false"): Reply => ({
+    result: checks ? { checks } : {},
+    diagnostics: [{ message }],
+  });
+
+  it("goes in where its text stands once", () => {
+    expect(planted(m, "a < 3;")).toBe("a <= 3;");
+    expect(() => planted(m, "a < 4;")).toThrow("stands 0 times in m.slg");
+    expect(() => planted(m, "a < 3 and b < 3;")).toThrow("stands 2 times in m.slg");
+  });
+
+  it("is seen by a check that is red, or by one row of its table", () => {
+    expect(red("m.law", reply([{ check: "m.law", status: "fail", diagnostic: 0 }]))).toBe("x is false");
+    const rows = [
+      { check: "m.law case[1]", status: "pass" },
+      { check: "m.law case[2]", status: "fail", diagnostic: 0 },
+      { check: "m.law_of_another", status: "pass" },
+    ];
+    expect(red("m.law", reply(rows))).toBe("x is false");
+    expect(red("m.law", reply([{ check: "m.law", status: "pass" }]))).toBeUndefined();
+  });
+
+  it("shows nothing when the check did not run", () => {
+    expect(() => red("m.law", reply(undefined, "no such name"))).toThrow("m.law did not run: no such name");
+    expect(() => red("m.law", reply([{ check: "m.other", status: "fail", diagnostic: 0 }]))).toThrow("m.law did not run");
+    expect(() => red("m.law", reply([{ check: "m.law", status: "blocked" }], "a hole"))).toThrow("m.law is blocked: a hole");
+  });
+
+  it("is named and red when nothing is known of it, and counted", () => {
+    const poc = join(dir, "planted");
+    mkdirSync(join(poc, "src"), { recursive: true });
+    mkdirSync(join(poc, "mistakes"));
+    writeFileSync(join(poc, "src/m.slg"), "a < 3;");
+    const slg = join(dir, "slg");
+    const table = (...mistakes: Partial<Mistake>[]) =>
+      writeFileSync(join(poc, "mistakes/table.json"), JSON.stringify(mistakes.map((other) => ({ ...m, ...other }))));
+    const says = (answer: Reply) => {
+      writeFileSync(slg, `#!/bin/sh\ncat <<'END'\n${JSON.stringify(answer)}\nEND\n`);
+      chmodSync(slg, 0o755);
+      const env = { ...process.env, SPEC_LANG: slg };
+      const run = Bun.spawnSync(["bun", join(ROOT, "scripts/poc/planted.ts")], { cwd: poc, env });
+      return { exit: run.exitCode, out: run.stdout.toString(), err: run.stderr.toString() };
+    };
+    const seen = reply([{ check: "m.law", status: "fail", diagnostic: 0 }]);
+
+    table({}, { name: "gone", from: "< 4" });
+    const half = says(seen);
+    expect([half.exit, half.err]).toEqual([1, "not seen: gone\n"]);
+    expect(half.out).toContain("✗ gone\n    SHOWS NOTHING: its text stands 0 times in m.slg, not once\n");
+    expect(half.out).toEndWith("asked: 2 planted mistakes\nseen: 1 of 2\n");
+
+    table({});
+    expect(says(seen)).toMatchObject({ exit: 0, err: "" });
+    const refused = says(reply(undefined, "it is no program"));
+    expect(refused).toMatchObject({ exit: 1, err: "not seen: off by one\n" });
+    expect(refused.out).toContain("SHOWS NOTHING: m.law did not run: it is no program");
+    expect(says(reply([{ check: "m.law", status: "pass" }]))).toMatchObject({ exit: 1, err: "not seen: off by one\n" });
+    table();
+    expect(says(seen).exit).toBe(1);
   });
 });

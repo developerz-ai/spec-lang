@@ -10,9 +10,10 @@ pub fn run(args: &Args<'_>) -> Result<u8, String> {
     let loaded = Project::open(&root).and_then(|p| p.load(&Overlay::new()));
     let apps = loaded.as_ref().map(doctor::apps).unwrap_or_default();
     let unmet: Vec<_> = doctor::unmet(&tools, &apps).collect();
+    let cannot = !unmet.is_empty() || !(doctor::APPS_RUN || apps.is_empty());
     if args.has("--json") {
         emit(&format!("{}\n", doctor::json(&tools, &apps)));
-        return Ok(u8::from(!unmet.is_empty()));
+        return Ok(u8::from(cannot));
     }
     let mut out = format!("{}\n", crate::version());
     out += "`test`, `view`, `edit` and `run` need nothing else. `build` prints source, which is built with:\n\n";
@@ -37,7 +38,9 @@ pub fn run(args: &Args<'_>) -> Result<u8, String> {
             out += "\n";
             for (app, target) in &apps {
                 let lacks: Vec<&str> = unmet.iter().filter(|(a, _)| a == app).map(|(_, f)| f.tool).collect();
-                let can = if lacks.is_empty() {
+                let can = if !doctor::APPS_RUN {
+                    "runs on Linux and macOS, not on Windows".into()
+                } else if lacks.is_empty() {
                     "can be built here".into()
                 } else {
                     format!("needs {}", lacks.join(" and "))
@@ -47,5 +50,5 @@ pub fn run(args: &Args<'_>) -> Result<u8, String> {
         }
     }
     emit(&out);
-    Ok(u8::from(!unmet.is_empty()))
+    Ok(u8::from(cannot))
 }

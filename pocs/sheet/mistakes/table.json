@@ -5,9 +5,7 @@
     "file": "sheet/book.slg",
     "from": "      feeds[at] = read_by(at, wide: wide);\n",
     "to": "      feeds[at] = if at in changed then read_by(at, wide: wide) else Set();\n",
-    "checks": [
-      "sheet.laws.worth_what_it_should_be"
-    ]
+    "checks": ["sheet.laws.worth_what_it_should_be"]
   },
   {
     "name": "no_order",
@@ -15,10 +13,7 @@
     "file": "sheet/book.slg",
     "from": "  var front = changed.filter(not (it in waits)).list;\n",
     "to": "  var front = feeds.keys;\n  waits = Map();\n",
-    "checks": [
-      "sheet.laws.worth_what_it_should_be",
-      "sheet.laws.filled_in_any_order"
-    ]
+    "checks": ["sheet.laws.worth_what_it_should_be", "sheet.laws.filled_in_any_order"]
   },
   {
     "name": "filled_only",
@@ -26,11 +21,7 @@
     "file": "sheet/book.slg",
     "from": "    for b in reads(step[at].now).list {",
     "to": "    for b in reads(step[at].now).list.filter(b => cells.keys.any(cell.holds(b, at: it))) {",
-    "checks": [
-      "sheet.laws.worth_what_it_should_be",
-      "sheet.laws.readers_and_history_fit_the_cells",
-      "sheet.laws.filled_in_any_order"
-    ]
+    "checks": ["sheet.laws.worth_what_it_should_be", "sheet.laws.readers_and_history_fit_the_cells", "sheet.laws.filled_in_any_order"]
   },
   {
     "name": "old_readers",
@@ -38,10 +29,7 @@
     "file": "sheet/book.slg",
     "from": "    for b in reads(cells.get(at)).list {",
     "to": "    for b in reads(none).list {",
-    "checks": [
-      "sheet.laws.worth_what_it_should_be",
-      "sheet.laws.readers_and_history_fit_the_cells"
-    ]
+    "checks": ["sheet.laws.worth_what_it_should_be", "sheet.laws.readers_and_history_fit_the_cells"]
   },
   {
     "name": "emptied",
@@ -49,9 +37,7 @@
     "file": "sheet/book.slg",
     "from": "        none => { values.remove(at); }\n",
     "to": "        none => {}\n",
-    "checks": [
-      "sheet.laws.worth_what_it_should_be"
-    ]
+    "checks": ["sheet.laws.worth_what_it_should_be"]
   },
   {
     "name": "leftover",
@@ -59,10 +45,7 @@
     "file": "sheet/book.slg",
     "from": "    if way.size > 0 { found[at] = way; }\n",
     "to": "    found[at] = if way.size > 0 then way else [at];\n",
-    "checks": [
-      "sheet.tests.circles.in_a_circle_when_it_needs_itself",
-      "sheet.laws.worth_what_it_should_be"
-    ]
+    "checks": ["sheet.tests.circles.in_a_circle_when_it_needs_itself", "sheet.laws.worth_what_it_should_be"]
   },
   {
     "name": "backwards",
@@ -70,9 +53,7 @@
     "file": "sheet/circle.slg",
     "from": "        if to == start { return way; }\n",
     "to": "        if to == start { return way.reversed(); }\n",
-    "checks": [
-      "sheet.tests.circles.a_named_circle_is_one"
-    ]
+    "checks": ["sheet.tests.circles.a_named_circle_is_one"]
   },
   {
     "name": "toggle",
@@ -80,9 +61,7 @@
     "file": "sheet/book.slg",
     "from": "      future.push(past.last);\n      past.remove(past.size - 1);\n",
     "to": "      past.push(step);\n",
-    "checks": [
-      "sheet.laws.the_history_is_what_was"
-    ]
+    "checks": ["sheet.laws.the_history_is_what_was"]
   },
   {
     "name": "old_future",
@@ -90,9 +69,7 @@
     "file": "sheet/book.slg",
     "from": "        future = [];\n",
     "to": "",
-    "checks": [
-      "sheet.laws.readers_and_history_fit_the_cells"
-    ]
+    "checks": ["sheet.laws.readers_and_history_fit_the_cells"]
   },
   {
     "name": "undo_values",
@@ -100,9 +77,7 @@
     "file": "sheet/book.slg",
     "from": "  settle(set_of(step.keys));\n",
     "to": "  if move != Back { settle(set_of(step.keys)); }\n",
-    "checks": [
-      "sheet.laws.worth_what_it_should_be"
-    ]
+    "checks": ["sheet.laws.worth_what_it_should_be"]
   },
   {
     "name": "shrink",
@@ -110,9 +85,7 @@
     "file": "sheet/shift.slg",
     "from": "  let last = if to >= at then to - 1 else to;",
     "to": "  let last = if to > at then to - 1 else to;",
-    "checks": [
-      "sheet.laws.a_line_moves_what_is_there"
-    ]
+    "checks": ["sheet.laws.a_line_moves_what_is_there"]
   },
   {
     "name": "move",
@@ -120,9 +93,7 @@
     "file": "sheet/shift.slg",
     "from": "  if n < at then Some(n)",
     "to": "  if n <= at then Some(n)",
-    "checks": [
-      "sheet.laws.a_line_moves_what_is_there"
-    ]
+    "checks": ["sheet.laws.a_line_moves_what_is_there"]
   },
   {
     "name": "gap",
@@ -130,9 +101,7 @@
     "file": "sheet/shift.slg",
     "from": "n == at then none else Some(n - 1);",
     "to": "n == at then none else Some(n);",
-    "checks": [
-      "sheet.tests.lines.a_line_in_and_out_changes_nothing"
-    ]
+    "checks": ["sheet.tests.lines.a_line_in_and_out_changes_nothing"]
   },
   {
     "name": "parens",
@@ -140,9 +109,7 @@
     "file": "sheet/writer.slg",
     "from": "least: mine + 1)",
     "to": "least: mine)",
-    "checks": [
-      "sheet.tests.formulas.written_and_read_again"
-    ]
+    "checks": ["sheet.tests.functions.two_signs_are_read_back"]
   },
   {
     "name": "apostrophe",
@@ -150,11 +117,7 @@
     "file": "sheet/content.slg",
     "from": "  Words(t) => if read(t) == Some(c) then t else \"'{t}\";",
     "to": "  Words(t) => t;",
-    "checks": [
-      "sheet.tests.contents.a_formula_shown_and_typed_again",
-      "sheet.tests.contents.shown_and_typed_again",
-      "sheet.laws.saved_and_opened_again"
-    ]
+    "checks": ["sheet.tests.contents.shown_and_typed_again", "sheet.laws.saved_and_opened_again"]
   },
   {
     "name": "marks",
@@ -162,8 +125,38 @@
     "file": "sheet/csv.slg",
     "from": "let doubled = t.replace(\"\\\"\", new: \"\\\"\\\"\");",
     "to": "let doubled = t;",
-    "checks": [
-      "sheet.tests.tables.written_and_read_again"
-    ]
+    "checks": ["sheet.tests.tables.written_and_read_again"]
+  },
+  {
+    "name": "sum_subtracts",
+    "about": "`SUM` takes each number away instead of adding it",
+    "file": "sheet/calc.slg",
+    "from": "    let next = number.add(sum, b: n);\n",
+    "to": "    let next = number.subtract(sum, b: n);\n",
+    "checks": ["sheet.tests.functions.a_sum_is_its_plus_signs"]
+  },
+  {
+    "name": "from_the_right",
+    "about": "signs of the same strength are grouped from the right: `10-3-2` is read as `10-(3-2)`",
+    "file": "sheet/reader.slg",
+    "from": "least: mine + 1);",
+    "to": "least: mine);",
+    "checks": ["sheet.tests.functions.two_signs_are_read_back"]
+  },
+  {
+    "name": "redo_forgotten",
+    "about": "an edit that is taken back is not kept, so it can never be done again",
+    "file": "sheet/book.slg",
+    "from": "      future.push(past.last);\n",
+    "to": "",
+    "checks": ["sheet.command.every_edit_has_its_words"]
+  },
+  {
+    "name": "last_line_lost",
+    "about": "the last line of a file is dropped when no line break ends it",
+    "file": "sheet/csv.slg",
+    "from": "return if open == \"\" and row.size == 0 and not quoted then done",
+    "to": "return if not quoted then done",
+    "checks": ["sheet.command.a_file_comes_out_as_it_was_typed"]
   }
 ]

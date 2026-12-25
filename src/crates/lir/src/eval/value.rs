@@ -6,12 +6,13 @@
 //! them is the engine's).
 
 use super::machine::Halt;
-use crate::node::Lambda;
+use crate::node::{Lambda, LambdaBody};
 use crate::program::Pattern;
 use crate::ty::{DTy, LTy};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::num::{Dim, F64, Ratio, Word};
 use spec_lang_ir::{Date, RuleId, TypeId};
+use spec_lang_syntax::Span;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -74,12 +75,43 @@ impl<'l> Bounds<'l> {
     }
 }
 
-/// A lambda and the values of the locals it captured.
+/// A lambda and the values of the locals it captured. No program compares two; where one has to come first it is by what
+/// a function is: the place it is written at, and what it holds.
 #[derive(Debug)]
 pub struct Closure<'l> {
     pub lambda: &'l Lambda,
     pub captured: Vec<(Rc<str>, Value<'l>)>,
 }
+
+impl Closure<'_> {
+    fn place(&self) -> (u32, u32, u32) {
+        let Span { file, lo, hi } = match &self.lambda.body {
+            LambdaBody::Expr(e) => e.span,
+            LambdaBody::Block(b) => b.span,
+        };
+        (file.0, lo, hi)
+    }
+}
+
+impl Ord for Closure<'_> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        (self.place(), &self.captured).cmp(&(other.place(), &other.captured))
+    }
+}
+
+impl PartialOrd for Closure<'_> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for Closure<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other) == Ordering::Equal
+    }
+}
+
+impl Eq for Closure<'_> {}
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Failure<'l> {
@@ -241,7 +273,7 @@ impl Ord for Value<'_> {
             (Record(t, a), Record(u, b)) => t.cmp(u).then_with(|| a.cmp(b)),
             (Variant(t, x, a), Variant(u, y, b)) => t.cmp(u).then(x.cmp(y)).then_with(|| a.cmp(b)),
             (Range(a), Range(b)) => a.cmp(b),
-            (Func(a), Func(b)) => (Rc::as_ptr(a) as usize).cmp(&(Rc::as_ptr(b) as usize)),
+            (Func(a), Func(b)) => a.cmp(b),
             (Failure(a), Failure(b)) => a.cmp(b),
             (Event(a), Event(b)) => a.cmp(b),
             (Step(a), Step(b)) => {

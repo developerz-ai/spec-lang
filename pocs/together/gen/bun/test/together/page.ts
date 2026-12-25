@@ -5,7 +5,7 @@ import * as rt from "../../src/runtime/index.ts";
 import * as page from "../../src/together/page.ts";
 import * as check from "../support/checks.ts";
 
-/** test a_splice_gives_what_the_box_holds (together/page.slg:68): wherever the caret is said to be, the text comes out as the box has it */
+/** test a_splice_gives_what_the_box_holds (together/page.slg:69): wherever the caret is said to be, the text comes out as the box has it */
 export function aSpliceGivesWhatTheBoxHolds(_w: World, was: string, now: string, caret: bigint): null {
   const s = page.splice(was, now, caret);
   check.assert(`${rt.takeText(was, s.at)}${s.add}${rt.dropText(was, rt.add(s.at, s.cut))}` === now);

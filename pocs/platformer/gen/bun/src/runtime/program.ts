@@ -20,7 +20,7 @@ export interface FnInfo<W> {
   readonly id: string;
   readonly name: string;
   readonly why: string | undefined;
-  readonly params: readonly ParamInfo[];
+  readonly params: readonly ParamInfo<W>[];
   readonly result: Type;
   /** How somebody outside asks it. */
   readonly triggers?: readonly Note[];
@@ -55,7 +55,15 @@ export interface LawInfo<W> {
   };
   /** It asks what comes after its trace, no later than `horizon` after the last step when that is there. */
   readonly ahead?: { readonly horizon?: bigint };
+  /** What its rules are about, by the types of their parameters that key a state. */
+  readonly things?: readonly Thing<W>[];
   readonly body: (w: W, args: readonly unknown[]) => boolean;
+}
+
+/** Things of one type: the states they key, and where a rule is given one, by the number of the parameter. */
+export interface Thing<W> {
+  readonly states: readonly string[];
+  readonly params: readonly (readonly [RuleInfo<W>, number])[];
 }
 
 /** A `foreign` declaration: a call a library's runtime performs. */
@@ -191,13 +199,21 @@ export interface ProgramView {
   readonly fns: readonly FnInfo<never>[];
 }
 
+/** Which call to the outside it is: the same whenever this step of this run is asked again. */
+export interface Key {
+  /** The task, the run's own key and the step: `parcels.bring/7/1.0.2`. */
+  readonly run: string;
+  /** The number of the store, drawn when it began: two stores may have a run of the same key. */
+  readonly store: bigint;
+}
+
 /** A library's runtime, `src/lib/<name>/index.ts`: what it adds to an app. */
 export interface Library {
   readonly name: string;
   /** The real effect handlers it implements, by handler name. */
   readonly handlers?: Readonly<Record<string, (program: ProgramView) => Handler>>;
   /** The calls to the outside it makes, by operation: given the key and the arguments, nothing for a call that was lost. */
-  readonly calls?: Readonly<Record<string, (key: string, args: readonly unknown[]) => Promise<Came>>>;
+  readonly calls?: Readonly<Record<string, (key: Key, args: readonly unknown[]) => Promise<Came>>>;
   /** The foreign calls it performs, by symbol. */
   readonly foreign?: Readonly<Record<string, Implementation>>;
   /** Runs the app, when this library gives the app its shape or its commands. */

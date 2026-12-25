@@ -1,13 +1,14 @@
 //! Runs of one declaration: where one starts, how it ends, and a smaller start that ends the same.
 
+use crate::claim::Kind;
 use spec_lang_diag::Diag;
-use spec_lang_ir::{FnId, LabelSet, Mentions, RuleId};
+use spec_lang_ir::{FnId, LabelSet, Mentions, RuleId, StateId, Who};
 use spec_lang_lir::eval::show::said;
 use spec_lang_lir::eval::value::{Failure, Value};
-use spec_lang_lir::eval::{Around, Draw, Halt, Machine, draw};
-use spec_lang_lir::{Body, Contract, Info, Lir, Param, State, set_of};
+use spec_lang_lir::eval::{Around, Draw, Halt, Machine, Trail, draw};
+use spec_lang_lir::{Body, Contract, CopyOf, Info, Lir, Param, State, set_of};
+use spec_lang_syntax::Span;
 use spec_lang_world::{Rng, seed_for};
-use std::collections::BTreeSet;
 use std::rc::Rc;
 
 /// A function or a rule.
@@ -45,9 +46,28 @@ impl Decl {
             Decl::Rule(r) => &lir.rule(r).pre,
         }
     }
+
+    /// Of a copy that sees the rows that somebody may read: of which `fn` it is one.
+    pub fn copy_of(self, lir: &Lir) -> Option<&CopyOf> {
+        if let Decl::Fn(f) = self { lir.func(f).copy_of.as_ref() } else { None }
+    }
+
+    /// The declaration that stands in the text.
+    pub fn origin(self, lir: &Lir) -> Decl {
+        self.copy_of(lir).map_or(self, |c| Decl::Fn(c.func))
+    }
+
+    /// What a run starts from beside its world: a value for each parameter. Of a copy who asks stands before them, and
+    /// what they may read is no value that anybody gives.
+    pub fn asked(self, lir: &Lir) -> Vec<&Param> {
+        let params = self.params(lir);
+        let Some(CopyOf { asks, views, .. }) = self.copy_of(lir) else { return params.iter().collect() };
+        let by = lir.func(*asks).params.iter().find(|p| p.name == "by");
+        by.into_iter().chain(&params[views.len()..]).collect()
+    }
 }
 
-/// The world and the arguments of a run.
+/// The world of a run, and a value for each of what it is [`Decl::asked`].
 #[derive(Clone, Debug)]
 pub struct Start<'l> {
     pub world: Vec<Value<'l>>,
@@ -70,11 +90,25 @@ pub enum Ended<'l> {
 #[derive(Debug)]
 pub struct Ran<'l> {
     pub ended: Ended<'l>,
+    /// What the parameters were.
+    pub args: Vec<Value<'l>>,
     /// The world it left.
     pub world: Vec<Value<'l>>,
-    /// The places it got past, by file, first and last byte.
-    pub past: BTreeSet<(u32, u32, u32)>,
+    pub trail: Trail,
     pub steps: u64,
+}
+
+impl Ran<'_> {
+    /// Whether the declaration's own `@pre` let the run in. One that stops there is in when it had begun the body, which
+    /// called the declaration again.
+    pub fn enters(&self, lir: &Lir, decl: Decl) -> bool {
+        let Ended::Stops(d) = &self.ended else { return true };
+        let at_own = d.code == Kind::Pre.code() && decl.pre(lir).iter().any(|c| d.span == Some(c.span));
+        let body = decl.body(lir).expr().map(|e| e.span);
+        let within =
+            |b: Span| self.trail.past.iter().any(|&(file, lo, hi)| file == b.file.0 && b.lo <= lo && hi <= b.hi);
+        !at_own || body.is_some_and(within)
+    }
 }
 
 /// Every other run starts from the world the program starts from. With the steps it took to draw it.
@@ -122,18 +156,62 @@ pub fn args_of<'l>(
     // Nobody makes up a value that somebody owns, and in the worlds here nobody owns one.
     let mut arg =
         |p: &'l Param| if p.owned.is_some() { None } else { draw(&mut m, &mut new, &p.labels, &p.check).ok() };
-    let args = decl.params(at.lir).iter().map(&mut arg).collect::<Option<Vec<_>>>();
+    let mut args = decl.asked(at.lir).into_iter().map(&mut arg).collect::<Option<Vec<_>>>();
+    if let Some(args) = &mut args {
+        owns(&mut m, decl, world, args, rng);
+    }
     (args, from - m.steps_left())
+}
+
+/// Every other time, whoever asks a copy is somebody a row of `world` names: of anybody else most rows are hidden.
+pub(crate) fn owns<'l>(m: &mut Machine<'l>, decl: Decl, world: &[Value<'l>], args: &mut [Value<'l>], rng: &mut Rng) {
+    let lir = m.lir;
+    let (Some(copy), Some(by), Some(asks)) = (decl.copy_of(lir), args.first_mut(), decl.asked(lir).first().copied())
+    else {
+        return;
+    };
+    let grants = |s: StateId| lir.rows.iter().filter(move |r| r.state == s).flat_map(|r| &r.grants);
+    let mut named = Vec::new();
+    for (s, _) in &copy.views {
+        let Some(Value::Map(rows)) = world.get(s.index()) else { continue };
+        for who in grants(*s).map(|g| g.who) {
+            let Who::Field(i) = who else { continue };
+            named.extend(rows.values().filter_map(|row| match row {
+                Value::Record(_, fields) => fields.get(i as usize).cloned(),
+                _ => None,
+            }));
+        }
+    }
+    if rng.chance(1, 2)
+        && let Some(one) = rng.pick(&named)
+        && matches!(m.conform(one, &asks.check, LabelSet::NONE), Ok(None))
+    {
+        *by = one.clone();
+    }
+}
+
+/// The arguments of the call: those of `from`, and of a copy, in place of who asks, the rows that they may read there.
+fn given<'l>(m: &mut Machine<'l>, decl: Decl, from: &Start<'l>) -> Option<Vec<Value<'l>>> {
+    let Some(copy) = decl.copy_of(m.lir) else { return Some(from.args.clone()) };
+    let (by, own) = from.args.split_first()?;
+    let seen = copy.views.iter().map(|(_, seen)| m.call_fn(*seen, vec![Some(by.clone())]).ok());
+    let mut args = seen.collect::<Option<Vec<_>>>()?;
+    args.extend_from_slice(own);
+    Some(args)
 }
 
 pub fn run<'l>(at: &Machine<'l>, decl: Decl, from: &Start<'l>) -> Ran<'l> {
     let mut m = at.fork_within(STEPS);
-    m.past = Some(BTreeSet::new());
     m.world.clone_from(&from.world);
-    let args = from.args.iter().cloned().map(Some).collect();
+    let Some(args) = given(&mut m, decl, from) else {
+        let steps = STEPS - m.steps_left();
+        return Ran { ended: Ended::Undecided, args: Vec::new(), world: m.world, trail: Trail::default(), steps };
+    };
+    m.trail = Some(Trail::default());
+    let of_call = args.iter().cloned().map(Some).collect();
     let ended = match decl {
-        Decl::Fn(f) => m.call_fn(f, args),
-        Decl::Rule(r) => m.run_rule(r, args),
+        Decl::Fn(f) => m.call_fn(f, of_call),
+        Decl::Rule(r) => m.run_rule(r, of_call),
     };
     let ended = match ended {
         Ok(v) => Ended::Gives(v),
@@ -142,13 +220,13 @@ pub fn run<'l>(at: &Machine<'l>, decl: Decl, from: &Start<'l>) -> Ran<'l> {
         Err(Halt::Fatal(_) | Halt::Check(_) | Halt::Blocked(_) | Halt::Pass(_) | Halt::Open) => Ended::Undecided,
     };
     let steps = STEPS - m.steps_left();
-    let mut past = m.past.unwrap_or_default();
+    let mut trail = m.trail.unwrap_or_default();
     if let Ended::Gives(_) = ended {
         // The result is owed where the declaration stands.
         let at = decl.info(at.lir).span;
-        past.insert((at.file.0, at.lo, at.hi));
+        trail.past.insert((at.file.0, at.lo, at.hi));
     }
-    Ran { ended, world: m.world, past, steps }
+    Ran { ended, args, world: m.world, trail, steps }
 }
 
 /// Not of a form that does not run, and not of a run that took too long or went too deep.
@@ -160,7 +238,7 @@ fn says_something(d: &Diag) -> bool {
 
 /// The smallest start on the way down from `from` for which `same` still says yes.
 pub fn shrink<'l>(at: &Machine<'l>, decl: Decl, from: Start<'l>, same: impl FnMut(&Start<'l>) -> bool) -> Start<'l> {
-    shrink_from(at, &decl.params(at.lir).iter().collect::<Vec<_>>(), from, true, same)
+    shrink_from(at, &decl.asked(at.lir), from, true, same)
 }
 
 /// The same with a value for each of `params`; the world only when `any_world`.
@@ -298,13 +376,17 @@ fn numbers(n: i128) -> impl Iterator<Item = i128> {
     })
 }
 
-/// The run as a call: `m.clamped(5, lo: 3, hi: 1)`.
+/// The run as a call: `m.clamped(5, lo: 3, hi: 1)`; of a copy `count() for by = 2`.
 pub fn call(lir: &Lir, decl: Decl, from: &Start<'_>) -> String {
-    let named = decl.params(lir).iter().zip(&from.args).enumerate().map(|(i, (p, v))| {
-        let v = said(lir, set_of(&p.labels), v);
+    let said = |p: &Param, v: &Value<'_>| said(lir, set_of(&p.labels), v);
+    let mut all = decl.asked(lir).into_iter().zip(&from.args);
+    let by = if decl.copy_of(lir).is_some() { all.next() } else { None };
+    let by = by.map(|(p, v)| format!(" for {} = {}", p.name, said(p, v))).unwrap_or_default();
+    let named = all.enumerate().map(|(i, (p, v))| {
+        let v = said(p, v);
         if i == 0 { v } else { format!("{}: {v}", p.name) }
     });
-    format!("{}({})", decl.info(lir).name, named.collect::<Vec<_>>().join(", "))
+    format!("{}({}){by}", decl.origin(lir).info(lir).name, named.collect::<Vec<_>>().join(", "))
 }
 
 /// The states that are not as the program starts with them.

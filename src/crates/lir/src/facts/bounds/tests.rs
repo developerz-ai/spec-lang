@@ -74,7 +74,7 @@ fn no_run_of_the_corpus_finds_a_number_outside_of_its_interval() {
         programs += 1;
     }
     println!("{programs} programs: {known} intervals; {fit} of {all} operations fit");
-    assert!(programs >= 38 && known > 1_000 && fit > 100, "{programs} programs, {known} intervals, {fit} of {all} fit");
+    assert!(programs > 200 && known > 1_000 && fit > 100, "{programs} programs, {known} intervals, {fit} of {all} fit");
 }
 
 #[test]

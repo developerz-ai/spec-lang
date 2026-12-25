@@ -2,11 +2,13 @@
 // red. This runs a leg under strace and lists every file of the repository that any of its processes opened and that is
 // not among the inputs. Linux only. Usage: bun scripts/gate/audit.ts <leg>... [-- <command>]
 //
-// It sees what is opened, not what is only asked for (a folder's listing, whether a file is there). Files that a cache
-// kept from being opened, cargo's or the gate's own, are not seen either: audit a leg in a fresh checkout to know all.
+// It sees what is opened, not what is only asked for: a folder's listing, or whether a file is there, which may be there
+// tomorrow. For the marks of a program, which the judge looks for in every one, gate.test.ts holds the inputs. Files that a
+// cache kept from being opened, cargo's or the gate's own, are not seen either: audit a leg in a fresh checkout to know all.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { asked } from "../lib/asked.ts";
 import { ROOT, treeFiles } from "../lib/files.ts";
 import { matching, reads, shardOf, Tree } from "./inputs.ts";
 import { type Leg, select, UsageError } from "./legs.ts";
@@ -42,11 +44,15 @@ const KNOWN: { legs: RegExp; files: string[]; why: string }[] = [
     why: "a test copies the workspace whole, to build in the copy the one crate that it asks",
   },
   {
-    legs: /^(corpus-.*|one-store)$/,
+    legs: /^(corpus-.*|one-store|strangers)$/,
     files: COMPILER_INPUTS.filter((glob) => !glob.startsWith("!")),
     why: "the judge hashes what a compiler is built from, to know which answers of before still count",
   },
-  { legs: /^one-store$/, files: ["src/corpus/**"], why: "the marks of every program say which are apps, and only those are run" },
+  {
+    legs: /^strangers$/,
+    files: ["src/corpus/**"],
+    why: "it finds its two programs by name among all, whose marks are read for it, and judges no other",
+  },
   {
     legs: /^site$/,
     files: ["scripts/gate/{legs,crates}.ts", "scripts/lib/pocs.ts", "scripts/corpus/refused.ts"],
@@ -72,9 +78,10 @@ async function audit(leg: Leg, command: string | undefined, files: string[]): Pr
     const binary = leg.tools.includes("compiler") ? { SPEC_LANG: await toolchain(new Tree()) } : {};
     const env = { ...process.env, SHARD: shardOf(leg), ...binary };
     const child = Bun.spawn([...strace, "bash", "-c", script], { cwd: ROOT, env, stdout: "ignore", stderr: "inherit" });
-    if ((await child.exited) !== 0) console.error(`${leg.name}: its commands failed, so what they read may be less than usual`);
+    if ((await child.exited) !== 0) throw new Error(`${leg.name}: its commands failed, so what they read is not all`);
     const named = new Set(matching(reads(leg), files));
     const seen = opened(await Bun.file(trace).text(), ROOT);
+    asked(files.filter((f) => seen.has(f)).length, "files that were opened");
     return files.filter((f) => seen.has(f) && !named.has(f) && !FINDING.test(f) && !isKnown(leg.name, f));
   } finally {
     rmSync(dir, { recursive: true });

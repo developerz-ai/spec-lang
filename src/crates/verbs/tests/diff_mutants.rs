@@ -34,6 +34,7 @@ fn programs() -> Vec<(String, PathBuf)> {
     let mut dirs: Vec<PathBuf> = corpus.filter(|d| d.is_dir()).collect();
     dirs.extend(["pocs/todo-app/src", "pocs/platformer/src"].map(|d| repo.join(d)));
     dirs.sort();
+    assert!(dirs.len() > 200, "found only {} programs", dirs.len());
     let named = |d: PathBuf| (d.strip_prefix(&repo).unwrap().display().to_string(), d);
     let only = std::env::var("DIFF_ONLY").unwrap_or_default();
     dirs.into_iter().map(named).filter(|(name, _)| name.contains(&only)).collect()

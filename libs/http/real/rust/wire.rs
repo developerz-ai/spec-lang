@@ -98,15 +98,15 @@ fn request_line(line: &[u8]) -> Result<(String, String, u8), Bad> {
     else {
         return Err(MALFORMED);
     };
+    let is_shown = |word: &[u8]| !word.is_empty() && word.iter().all(u8::is_ascii_graphic);
+    if !is_token(method) || !is_shown(target) || !is_shown(version) || !version.starts_with(b"HTTP/") {
+        return Err(MALFORMED);
+    }
     let minor = match version {
         b"HTTP/1.1" => 1,
         b"HTTP/1.0" => 0,
-        _ if version.starts_with(b"HTTP/") => return Err(OTHER_VERSION),
-        _ => return Err(MALFORMED),
+        _ => return Err(OTHER_VERSION),
     };
-    if !is_token(method) || target.is_empty() || !target.iter().all(u8::is_ascii_graphic) {
-        return Err(MALFORMED);
-    }
     if !METHODS.contains(&method) {
         return Err(NO_METHOD);
     }
@@ -166,17 +166,54 @@ fn length(head: &Head, minor: u8) -> Result<Length, Bad> {
     }
 }
 
+/// What comes next of a body in chunks.
+#[derive(Debug, Default)]
+enum Next {
+    #[default]
+    Size,
+    /// So many bytes of a chunk.
+    Bytes(usize),
+    /// The end of the line behind a chunk, which may be the last one.
+    End { is_last: bool },
+}
+
 /// The chunks of a body that have come.
 #[derive(Debug, Default)]
 pub struct Chunks {
     pub body: Vec<u8>,
+    next: Next,
 }
 
 impl Chunks {
-    /// Takes the whole chunks that `bytes` begin with: how many bytes those were, and whether the last one is among them.
+    /// Takes what `bytes` begin with: how many bytes that was, and whether the last chunk is over.
     pub fn take(&mut self, bytes: &[u8]) -> Result<(usize, bool), Bad> {
         let mut at = 0;
         loop {
+            match self.next {
+                Next::Size => {}
+                Next::Bytes(size) => {
+                    let some = &bytes[at..bytes.len().min(at + size)];
+                    self.body.extend_from_slice(some);
+                    at += some.len();
+                    if some.len() < size {
+                        self.next = Next::Bytes(size - some.len());
+                        return Ok((at, false));
+                    }
+                    self.next = Next::End { is_last: false };
+                    continue;
+                }
+                Next::End { is_last } => match &bytes[at..] {
+                    [] | [b'\r'] => return Ok((at, false)),
+                    [b'\r', b'\n', ..] => {
+                        at += 2;
+                        self.next = Next::Size;
+                        if is_last {
+                            return Ok((at, true));
+                        }
+                    }
+                    _ => return Err(MALFORMED),
+                },
+            }
             // Eight digits are more than any chunk may have.
             let line = &bytes[at..bytes.len().min(at + 10)];
             let digits = line.iter().take_while(|b| b.is_ascii_hexdigit()).count();
@@ -191,22 +228,8 @@ impl Chunks {
             if size > MOST_BODY - self.body.len() {
                 return Err(TOO_LARGE);
             }
-            let from = at + digits + 2;
-            let Some(chunk) = bytes.get(from..from + size + 2) else {
-                // A chunk that goes on where it should end is known before the rest comes.
-                return match bytes.get(from + size) {
-                    Some(b) if *b != b'\r' => Err(MALFORMED),
-                    _ => Ok((at, false)),
-                };
-            };
-            if &chunk[size..] != b"\r\n" {
-                return Err(MALFORMED);
-            }
-            self.body.extend_from_slice(&chunk[..size]);
-            at = from + size + 2;
-            if size == 0 {
-                return Ok((at, true));
-            }
+            at += digits + 2;
+            self.next = if size == 0 { Next::End { is_last: true } } else { Next::Bytes(size) };
         }
     }
 }
@@ -274,18 +297,26 @@ impl Wire {
         if self.read.is_empty() && head.header("expect").is_some_and(|e| e.eq_ignore_ascii_case("100-continue")) {
             self.stream.write_all(b"HTTP/1.1 100 Continue\r\n\r\n").map_err(|_| Ended::Gone)?;
         }
+        // It is held until its call is made, with those of everybody else: so it has the room that it needs, and once.
+        let Length::Of(size) = head.length else { return self.chunks(end) };
+        let mut body = Vec::with_capacity(size);
+        loop {
+            let some = self.read.len().min(size - body.len());
+            body.extend(self.read.drain(..some));
+            if body.len() == size {
+                return Ok(body);
+            }
+            self.more(end)?;
+        }
+    }
+
+    fn chunks(&mut self, end: Instant) -> Result<Vec<u8>, Ended> {
         let mut chunks = Chunks::default();
         loop {
-            let is_whole = match head.length {
-                Length::Of(size) if self.read.len() < size => false,
-                Length::Of(size) => return Ok(self.read.drain(..size).collect()),
-                Length::Chunked => {
-                    let (at, is_last) = chunks.take(&self.read)?;
-                    self.read.drain(..at);
-                    is_last
-                }
-            };
-            if is_whole {
+            let (at, is_last) = chunks.take(&self.read)?;
+            self.read.drain(..at);
+            if is_last {
+                chunks.body.shrink_to_fit();
                 return Ok(chunks.body);
             }
             self.more(end)?;

@@ -86,8 +86,35 @@ void lead(Waiting& ctx, Rng& rng, const Event& event) {
   }
 }
 
+namespace {
+
+// Time goes to the next moment, just before it or just after it: one at which something is due, or one that the world
+// keeps, or a length of the program after it. Empty where none is to come.
+std::optional<Choice> draw_moment(const Waiting& ctx, Rng& rng, const std::vector<Time>& lengths,
+                                  const std::vector<Int>& kept, const std::vector<Due>& due) {
+  const Int now = ctx.now().n;
+  std::optional<Int> falls;
+  if (!due.empty()) falls = std::max(due.front().at.n, now);
+  std::optional<Int> edge;
+  for (const Int& moment : kept) {
+    for (const Time& length : lengths) {
+      const Int at = moment + length.n;
+      if (at > now && (!edge || at < *edge)) edge = at;
+    }
+  }
+  const std::optional<Int> at = falls && (!edge || rng.chance(1, 2)) ? falls : edge;
+  if (!at) return std::nullopt;
+  const Int by = *at - now;
+  const auto way = rng.below(4);
+  if (way == 0 && falls == at) return Choice{.kind = Kind::due, .n = one_of(rng, tied(due))};
+  if (way == 0) return Choice{.kind = Kind::advance, .n = by};
+  return Choice{.kind = Kind::advance, .n = way == 1 ? std::max(by - 1_i, 1_i) : by + 1_i};
+}
+
+}  // namespace
+
 std::optional<Choice> draw_choice(Waiting& ctx, Rng& rng, const Passing& passing, const std::vector<Time>& lengths,
-                                  bool can_call) {
+                                  bool can_call, const std::function<std::vector<Int>()>& kept) {
   const std::size_t ready = ctx.ready().size();
   const std::size_t again = ctx.between.traced->again.size();
   const std::optional<Kind> kind = draw_kind(rng, {{{Kind::call, 4, can_call},
@@ -101,6 +128,9 @@ std::optional<Choice> draw_choice(Waiting& ctx, Rng& rng, const Passing& passing
   if (*kind != Kind::advance) return Choice{.kind = *kind};
   // Nothing settles after the one thing that is due, so a call can come between two that were due together.
   const std::vector<Due> due = ctx.what_is_due();
+  if (kept && rng.chance(3, 4)) {
+    if (const std::optional<Choice> near = draw_moment(ctx, rng, lengths, kept(), due)) return near;
+  }
   if (!due.empty() && rng.below(2) == 0) return Choice{.kind = Kind::due, .n = one_of(rng, tied(due))};
   return Choice{.kind = *kind, .n = draw_length(rng, lengths).n};
 }

@@ -21,6 +21,7 @@ mod pending;
 mod project;
 mod reach;
 mod seen;
+mod things;
 mod waits;
 
 use decls::Unit;

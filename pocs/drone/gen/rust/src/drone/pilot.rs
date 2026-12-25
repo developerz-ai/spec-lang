@@ -176,7 +176,7 @@ pub fn aim(plan: &[Point], n: Int) -> R<Point> {
     Ok(tmp1)
 }
 
-/// Fn `drone.pilot.is_near`, `drone/pilot.slg:67`.
+/// Fn `drone.pilot.is_near`, `drone/pilot.slg:73`.
 pub fn is_near(r: &Reading, p: &Point) -> R<bool> {
     let dx: crate::units::FloatM = crate::units::FloatM(p.x.0 - r.x.0);
     let dz: crate::units::FloatM = crate::units::FloatM(p.z.0 - r.z.0);
@@ -186,7 +186,7 @@ pub fn is_near(r: &Reading, p: &Point) -> R<bool> {
     )
 }
 
-/// Fn `drone.pilot.steer`, `drone/pilot.slg:73`.
+/// Fn `drone.pilot.steer`, `drone/pilot.slg:85`.
 pub fn steer(
     r: &Reading,
     to: &Point,

@@ -27,6 +27,17 @@ law an_ended_game_takes_no_move(t: Trace[walk.begin | walk.step]) =
   t.steps.all(s => s.event.is(walk.step()) and s.reply.is(Ok(_)) implies
     ending.judge(s.before.past.map(it.before) + [s.before.current]) == Open);
 
+@why("a walk is one move from one position, or the laws that walk would play whole games, a hundred times over")
+law a_walk_ends_with_its_move(t: Trace[walk.begin | walk.step]) =
+  t.steps.all(s => s.before.past.size > 0 implies s.reply.is(Err(FarEnough)));
+
+test a_walk_begins_where_it_says = {
+  walk.begin(3);
+  assert game.current == walk.near[3];
+  walk.step(0);
+  assert game.past.map(it.before) == [walk.near[3]];
+}
+
 test a_move_and_its_taking_back_is_nothing(n: Near, pick: Pick) = {
   let p = walk.near[n];
   game.set_up(p);

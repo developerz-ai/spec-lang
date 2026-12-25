@@ -1,0 +1,121 @@
+[
+  {
+    "name": "first come, first served",
+    "file": "together/place.slg",
+    "from": "if its_right == right and c.key.of.by < other.key.of.by { return at; }",
+    "to": "if its_right == right { return at; }",
+    "checks": ["together.laws.same_changes_same_text"]
+  },
+  {
+    "name": "never looks back",
+    "file": "together/place.slg",
+    "from": "certain = its_right >= right;",
+    "to": "certain = true;",
+    "checks": ["together.laws.typed_backward_stays_together"]
+  },
+  {
+    "name": "walks out of its own branch",
+    "file": "together/place.slg",
+    "from": "let its_right = right_of(line, c: other);\n    if its_left < left { return at; }",
+    "to": "let its_right = right_of(line, c: other);",
+    "checks": ["together.laws.typed_onward_stays_together"]
+  },
+  {
+    "name": "goes by the lower number, wherever the right ends (Yjs)",
+    "file": "together/place.slg",
+    "from": "if its_right == right and c.key.of.by < other.key.of.by { return at; }\n      certain = its_right >= right;",
+    "to": "if c.key.of.by < other.key.of.by {\n        if its_right == right { return at; }\n        certain = false;\n      } else {\n        certain = true;\n      }",
+    "checks": ["together.story.two_type_backward"]
+  },
+  {
+    "name": "forgets that a change may come twice",
+    "file": "together/shared.slg",
+    "from": "pub fn hear(s: Shared, c: Change) -> Shared = {\n  if has(s.heard, name: c.name) { return s; }",
+    "to": "pub fn hear(s: Shared, c: Change) -> Shared = {",
+    "checks": ["together.laws.twice_is_once"]
+  },
+  {
+    "name": "takes a change in before what it speaks of",
+    "file": "together/shared.slg",
+    "from": "fn is_next(heard: Map[Site, No], c: Change) -> Bool =\n  c.name.no == count(heard, by: c.name.by) + 1 and names(c.act).all(has(heard, name: it.of));",
+    "to": "fn is_next(heard: Map[Site, No], c: Change) -> Bool = c.name.no == count(heard, by: c.name.by) + 1;",
+    "checks": ["together.terminal.a_change_waits_for_what_it_speaks_of"]
+  },
+  {
+    "name": "throws away what comes too early",
+    "file": "together/shared.slg",
+    "from": "var now = s.with(waiting: s.waiting + Set(c));",
+    "to": "var now = if is_next(s.heard, c: c) then s.with(waiting: s.waiting + Set(c)) else s;",
+    "checks": ["together.laws.what_comes_is_kept"]
+  },
+  {
+    "name": "lets in one waiting change and stops",
+    "file": "together/shared.slg",
+    "from": "while now.waiting.any(is_next(now.heard, c: it)) {\n    for w in now.waiting.list {\n      if is_next(now.heard, c: w) { now = take_in(now, c: w).with(waiting: now.waiting - Set(w)); }\n    }",
+    "to": "for w in now.waiting.list {\n    if is_next(now.heard, c: w) { now = take_in(now, c: w).with(waiting: now.waiting - Set(w)); }",
+    "checks": ["together.laws.nothing_waits_for_ever"]
+  },
+  {
+    "name": "types behind the erased characters too",
+    "file": "together/desk.slg",
+    "from": "if at == 0 then none else Some(shared.shown(d.text)[at - 1].key);",
+    "to": "if at == 0 then none else Some(d.text.line[at - 1].key);",
+    "checks": ["together.laws.an_edit_does_what_it_says"]
+  },
+  {
+    "name": "remembers one who erased, not all",
+    "file": "together/shared.slg",
+    "from": "if keys.size == 0 then line\n  else line.map(c => if c.key in keys then c.with(erased_by: c.erased_by + Set(by)) else c);",
+    "to": "line.map(c => if c.key in keys then c.with(erased_by: Set(by)) else c);",
+    "checks": ["together.laws.a_text_holds_what_its_changes_say"]
+  },
+  {
+    "name": "undo brings back what anybody erased",
+    "file": "together/shared.slg",
+    "from": "not (c.key.of in taken_back) and c.erased_by.all(it in taken_back);",
+    "to": "not (c.key.of in taken_back) and (c.erased_by.size == 0 or c.erased_by.any(it in taken_back));",
+    "checks": ["together.laws.nothing_typed_is_lost"]
+  },
+  {
+    "name": "undo of typing leaves the letters",
+    "file": "together/shared.slg",
+    "from": "pub fn is_shown(taken_back: Set[Name], c: Cell) -> Bool =\n  not (c.key.of in taken_back) and c.erased_by.all(it in taken_back);",
+    "to": "pub fn is_shown(taken_back: Set[Name], c: Cell) -> Bool = c.erased_by.all(it in taken_back);",
+    "checks": ["together.laws.nothing_typed_is_lost"]
+  },
+  {
+    "name": "undo steps back over an undo",
+    "file": "together/desk.slg",
+    "from": "return did.with(desk: did.desk.with(done: d.done.take(d.done.size - 1), undone: d.undone + [no]));",
+    "to": "return did.with(desk: did.desk.with(undone: d.undone + [no]));",
+    "checks": ["together.laws.a_desk_is_what_its_person_did"]
+  },
+  {
+    "name": "numbers what one does by what one has heard",
+    "file": "together/desk.slg",
+    "from": "fn next_no(d: Desk) -> No = shared.count(d.text.heard, by: d.site) + 1;",
+    "to": "fn next_no(d: Desk) -> No = d.text.heard.values.sum() + 1;",
+    "checks": ["together.laws.a_change_follows_what_it_speaks_of"]
+  },
+  {
+    "name": "sends a change and does not take it in",
+    "file": "together/desk.slg",
+    "from": "return Did(d.with(text: shared.hear(d.text, c: change)), change: change);",
+    "to": "return Did(d, change: change);",
+    "checks": ["together.laws.everybody_has_their_own"]
+  },
+  {
+    "name": "takes a step back after the last change",
+    "file": "together/room.slg",
+    "from": "@why(\"one's own last step back, and nobody else's\")\n@uses(desks[who].write, sent.write)\n@guard(sent.size < ENOUGH else Enough)",
+    "to": "@why(\"one's own last step back, and nobody else's\")\n@uses(desks[who].write, sent.write)\n@guard(sent.size <= ENOUGH else Enough)",
+    "checks": ["together.laws.a_history_ends"]
+  },
+  {
+    "name": "brings without asking what is on its way",
+    "file": "together/room.slg",
+    "from": "@guard(coming(to).size > 0 else NothingComes)",
+    "to": "@guard(sent.size > 0 else NothingComes)",
+    "checks": ["together.laws.nothing_comes_from_nothing"]
+  }
+]

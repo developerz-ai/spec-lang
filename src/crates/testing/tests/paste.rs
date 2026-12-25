@@ -156,3 +156,21 @@ law short(t: Trace[up]) = t.states.all(w => w.n <= 7);",
     assert!(test.contains("assert n <= 7;"), "{test}");
     assert_eq!((ended.status, ended.diag.unwrap().code), (Status::Fail, "F-TEST"));
 }
+
+#[test]
+fn a_call_before_the_trace_lends_a_place() {
+    // Only `turn` leads to a world that breaks the law, and a value is no place to lend.
+    let text = "state on: Bool = false;
+state looks: Int = 0;
+rule turn(at: mut (Int, Bool), sure: ref Bool) -> Int = machine { at = (7, sure); on = true; return 7; }
+rule look() = { looks = looks + 1; }
+";
+    for more in ["", "const at1: Int = 0;\n"] {
+        let text = format!("{text}{more}law off(t: Trace[look]) = t.steps.all(s => not s.after.on);");
+        let (test, _) = pasted(&text);
+        let at = if more.is_empty() { "at1" } else { "at1_" };
+        assert!(test.contains(&format!("  var {at}: (Int, Bool) = (")), "{test}");
+        assert!(test.contains(&format!("  turn(mut {at}, sure: ref sure1) -> 7;")), "{test}");
+        red(&text, "not on");
+    }
+}

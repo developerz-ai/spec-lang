@@ -35,11 +35,20 @@ struct Read {
     through: Vec<FnId>,
 }
 
+/// Whether a default is computed from another argument, or is a function, whose body runs when it is called.
+fn runs_with_the_call(p: &Program, params: &[Param], default: &Expr) -> bool {
+    let mut named = false;
+    walk_expr(p, default, &mut |x| {
+        named |= matches!(&x.kind, ExprKind::Local(n) if params.iter().any(|q| q.name == *n));
+    });
+    named || matches!(default.kind, ExprKind::Lambda { .. })
+}
+
 impl Closed<'_> {
     fn decl(&self, d: DeclRef) -> Vec<Diag> {
         let p = self.p;
         let defaults = |params: &[Param]| {
-            let closed = params.iter().filter_map(|x| x.default.as_ref()).filter(|e| !crate::mentions_local(p, e));
+            let closed = params.iter().filter_map(|x| x.default.as_ref()).filter(|e| !runs_with_the_call(p, params, e));
             closed.filter_map(|e| self.reads("a default", e)).collect::<Vec<_>>()
         };
         let mut out = match d {

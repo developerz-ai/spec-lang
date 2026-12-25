@@ -28,6 +28,7 @@ add_library(program STATIC
   src/raft/server.cpp
   src/raft/tests/histories.cpp
   src/raft/tests/middle.cpp
+  src/raft/tests/moves.cpp
   src/raft/tests/turns.cpp
   src/raft/wire.cpp
   src/rt/atomic.cpp

@@ -3,6 +3,7 @@
 
 use crate::draw::Decl;
 use crate::run::{self, Level, Options, Report};
+use crate::unasked::{self, Unasked};
 use spec_lang_ir::{Program, RuleId};
 use spec_lang_lir::facts::{Callee, Facts};
 use spec_lang_lir::node::StmtKind;
@@ -14,6 +15,8 @@ pub(super) struct Ends<'a> {
     lir: &'a Lir,
     facts: &'a Facts,
     options: Options,
+    /// What callers owe that nobody rules on.
+    unasked: Vec<Unasked>,
     /// Of each declaration that was looked at the first promise that is not proven.
     open: BTreeMap<Decl, Option<String>>,
 }
@@ -22,7 +25,7 @@ impl<'a> Ends<'a> {
     /// `known`: the declarations that were ruled on before. The others are when they are needed.
     pub fn new(prog: &'a Program, lir: &'a Lir, facts: &'a Facts, known: &[Report], options: Options) -> Self {
         let open = known.iter().map(|r| (r.decl, promise_open(r))).collect();
-        Ends { prog, lir, facts, options, open }
+        Ends { prog, lir, facts, options, unasked: unasked::all(prog, lir, facts), open }
     }
 
     /// Why a call of one of these may end in no step; `None` when each ends in one.
@@ -32,13 +35,19 @@ impl<'a> Ends<'a> {
                 return Some(format!("`{}` can come to a `?hole` or a `foreign` body", self.name(Decl::Rule(r))));
             }
         }
+        for owes in &self.unasked {
+            if rules.iter().any(|r| unasked::comes_to(self.facts, *r, owes.by)) {
+                return Some(format!("nobody rules on what `{}` is owed: {}", self.name(owes.of), owes.piece.what));
+            }
+        }
         let calls = rules.iter().filter(|r| self.facts.callee(Callee::Rule(**r)).stops);
         let calls =
             calls.flat_map(|&r| self.facts.callee(Callee::Rule(r)).calls.iter().copied().chain([Callee::Rule(r)]));
         let mut decls = BTreeSet::new();
         for c in calls {
             decls.insert(match c {
-                Callee::Fn(f) => Decl::Fn(f),
+                // What is ruled of a `fn` is ruled of its copies too.
+                Callee::Fn(f) => Decl::Fn(f).origin(self.lir),
                 Callee::Rule(r) => Decl::Rule(r),
                 // A constant is there before any call, and a claim that is stopped is one that does not hold.
                 Callee::Const(_) | Callee::Claim(_) => continue,

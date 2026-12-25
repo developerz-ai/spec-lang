@@ -36,10 +36,10 @@ slg_program::raft::model::Entry entry_of(const rt::Text& word);
 // fn raft.wire.number_of (raft/wire.slg:103)
 rt::Int number_of(const rt::Text& t);
 
-// fn raft.wire.server_of (raft/wire.slg:109)
+// fn raft.wire.server_of (raft/wire.slg:118)
 slg_program::raft::model::ServerNo server_of(const rt::Text& t);
 
-// fn raft.wire.value_in (raft/wire.slg:115)
+// fn raft.wire.value_in (raft/wire.slg:124)
 slg_program::raft::model::Value value_in(const rt::Text& t);
 
 }  // namespace slg_program::raft::wire

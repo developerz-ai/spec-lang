@@ -9,7 +9,7 @@ const HELP = `Usage: bin/new-poc <name>
        bin/new-poc --try spec|apps
 
 Writes pocs/<name>/: a small program with a rule, a state, a test and a law, its four printed backends (gen/), answers
-known from outside (vectors/), poc.json, and the gate (bin/check). It is green as written; the repository's bin/check and
+known from outside (vectors/), mistakes for its checks to see (mistakes/), poc.json, and the gate (bin/check). It is green as written; the repository's bin/check and
 CI find it by its folder. <name> is lower case words with a hyphen between them.
 
 SPEC_LANG=<path> prints gen/ with that toolchain; without it bin/toolchain builds one when src/ has changed.
@@ -24,7 +24,7 @@ export function renamed(text: string, name: string): string {
   const camel = name.replace(/(^|-)([a-z0-9])/g, (_, __, first: string) => first.toUpperCase());
   const module = name.replaceAll("-", "_");
   return text
-    .replaceAll(/\bsample\b(?=\.divisor)/g, module)
+    .replaceAll(/\bsample\b(?=[./]divisor)/g, module)
     .replaceAll(/\bsample\b/g, name)
     .replaceAll("Sample", camel);
 }
@@ -69,6 +69,7 @@ function main(): number {
     write(dir, "new-poc");
     print(dir);
     run(dir, ["bin/check", values.try]);
+    if (values.try === "spec") run(dir, ["bin/check", "planted"]);
     return 0;
   }
   const [name = ""] = positionals;

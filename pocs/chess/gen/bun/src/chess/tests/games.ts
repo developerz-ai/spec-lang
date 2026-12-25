@@ -6,7 +6,7 @@ import * as game from "../game.ts";
 import type * as moves from "../moves.ts";
 import * as notation from "../notation.ts";
 
-/** fn move_of (chess/tests/games.slg:11) */
+/** fn move_of (chess/tests/games.slg:12) */
 export function moveOf(w: World, t: string): moves.Move {
   return rt.someOrElse(
     () => notation.meant(w.current, game.choices(w), t),
@@ -14,7 +14,7 @@ export function moveOf(w: World, t: string): moves.Move {
   );
 }
 
-/** rule play_all (chess/tests/games.slg:14) */
+/** rule play_all (chess/tests/games.slg:15) */
 export function playAll(w: World, score: string): null {
   return rt.atomic(w, () => {
     for (const t of rt.split(score, " ")) {

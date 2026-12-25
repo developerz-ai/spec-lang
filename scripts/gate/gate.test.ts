@@ -2,11 +2,15 @@ import { afterAll, describe, expect, it } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, normalize } from "node:path";
+import { programs } from "../corpus/programs.ts";
+import { TARGETS } from "../corpus/target.ts";
 import { ROOT, treeFiles } from "../lib/files.ts";
 import { pocs, readPoc } from "../lib/pocs.ts";
 import { below, CRATES } from "./crates.ts";
 import { matching, reads, shardOf, Tree } from "./inputs.ts";
-import { asked, LEGS, type Leg, lacking, parts, poc, select } from "./legs.ts";
+import { asked, COMMANDS, isLong, LEGS, type Leg, lacking, parts, poc, select } from "./legs.ts";
+import { changedSince, sinceMain } from "./main.ts";
+import { mends } from "./mends.ts";
 import { compilerKey, counts, type Job, pack, scope } from "./scope.ts";
 import { COMMON_INPUTS, COMPILER_INPUTS } from "./sources.ts";
 import { keep, reuse, withoutTests } from "./target.ts";
@@ -101,6 +105,7 @@ describe("a leg's inputs", () => {
     const table = ["scripts/corpus/refused.ts", "scripts/gate/crates.ts", "scripts/gate/legs.ts", "scripts/lib/pocs.ts"];
     const shown = [
       "scripts/gate/annotation.ts",
+      "scripts/gate/main.ts",
       "scripts/gate/progress.ts",
       "scripts/gate/verdicts.ts",
       "scripts/lib/front.ts",
@@ -115,6 +120,14 @@ describe("a leg's inputs", () => {
     const taken = files.filter((f) => /^src\/crates\/[^/]+\/src\/.*(?<!\/tests)\.rs$/.test(f)).flatMap((f) => embedded(f, false));
     expect(taken.length).toBeGreaterThan(50);
     expect(taken.filter((f) => !key.has(f))).toEqual([]);
+  });
+
+  it("of the judge hold every mark that it looks for in a program, also one that is not there yet", () => {
+    const marks = ["main.slg", "expected.tsv", "refused", "warns", "runs.txt", "kills.txt"];
+    const files = programs(["lir", ...Object.keys(TARGETS)]).flatMap(({ path }) => marks.map((mark) => `${path}/${mark}`));
+    const judges = LEGS.filter((l) => l.run.some((command) => command.startsWith("src/bin/corpus")));
+    expect(judges.map((l) => l.name)).toContain("one-store");
+    for (const l of judges) expect([l.name, files.filter((f) => !matching(reads(l), [f]).length)]).toEqual([l.name, []]);
   });
 
   it("every glob of every leg names something", () => {
@@ -155,18 +168,43 @@ describe("proofs of concept", () => {
   });
 
   it("one with a gate in assets/ has a leg for it, which needs what draws them", () => {
-    const assets = poc({ name: "x", tools: ["rust", "raylib"], programs: {}, assets: true, runtimes: false }).find(
+    const assets = poc({ name: "x", tools: ["rust", "raylib"], programs: {}, assets: true, runtimes: false, mistakes: false }).find(
       (l) => l.name === "x-assets",
     );
     expect([assets?.run, assets?.tools]).toEqual([["pocs/x/bin/check assets"], ["raylib"]]);
     expect(LEGS.filter((l) => l.name.endsWith("-assets")).map((l) => l.name)).toEqual(["platformer-assets"]);
   });
 
-  it("one with library runtimes of its own has its Rust and C++ type-checked before every landing that prints them anew", () => {
+  it("one with a table of mistakes has a leg that plants them, before a landing that changes the program or the engine", () => {
+    const tables = new Set(matching(["pocs/*/mistakes/table.json"], treeFiles()).map((f) => f.split("/")[1]));
+    const legs = LEGS.filter((l) => l.name.endsWith("-planted"));
+    expect(tables.size).toBeGreaterThan(1);
+    expect(legs.map((l) => l.name)).toEqual([...tables].sort().map((name) => `${name}-planted`));
+    for (const l of legs) {
+      expect([l.landing, l.run]).toEqual([true, [`pocs/${l.name.replace(/-planted$/, "")}/bin/check planted`]]);
+      expect(matching(l.inputs, ["src/crates/engine/src/lib.rs", "scripts/poc/planted.ts", "src/crates/lsp/src/lib.rs"])).toEqual([
+        "src/crates/engine/src/lib.rs",
+        "scripts/poc/planted.ts",
+      ]);
+    }
+  });
+
+  it("one with library runtimes of its own has its Rust and C++ type-checked and its Ruby called before every landing that prints them anew", () => {
     const own = new Set(matching(["pocs/*/libs/*/real/**"], treeFiles()).map((f) => f.split("/")[1]));
-    const types = LEGS.filter((l) => l.name.endsWith("-types"));
-    expect(types.map((l) => l.name)).toEqual([...own].sort().map((name) => `${name}-types`));
-    for (const l of types) expect([l.landing, l.tools]).toEqual([true, ["rust", "cpp"]]);
+    const libs = LEGS.filter((l) => l.name.endsWith("-libs"));
+    expect(libs.map((l) => l.name)).toEqual([...own].sort().map((name) => `${name}-libs`));
+    for (const l of libs) expect([l.landing, l.tools]).toEqual([true, ["rust", "ruby", "cpp"]]);
+  });
+});
+
+describe("the apps before a landing", () => {
+  it("asks for the one that draws when a printer or a library of the window has changed, and for no other", () => {
+    const apps = LEGS.filter((l) => l.area === "pocs" && l.name.endsWith("-apps"));
+    const of = (file: string) => apps.filter((l) => asked(l, [file])).map((l) => l.name);
+    for (const file of ["libs/raylib/real/rust/mod.rs", "libs/game/real/ruby/lib/libs/game.rb", "src/crates/emit-ruby/src/lib.rs"])
+      expect(of(file)).toEqual(["platformer-apps"]);
+    expect(of("libs/cli/real/rust/mod.rs")).toEqual([]);
+    expect(of("pocs/platformer/src/hop/screen.slg")).toEqual([]);
   });
 });
 
@@ -231,10 +269,9 @@ describe("what CI runs", () => {
 
   it("the judge's languages share a job for each part, and nothing else does with them", () => {
     const judge = (name: string) => leg({ name, shards: 2, seconds: 4 });
-    const jobs = names(
-      pack([...["corpus-ts", "corpus-cpp"].flatMap((name) => parts(judge(name))), leg({ name: "short", seconds: 1 })], 60),
-    );
-    expect(jobs).toEqual(["short", "corpus-ts.1of2 corpus-cpp.1of2", "corpus-ts.2of2 corpus-cpp.2of2"]);
+    const others = [leg({ name: "short", seconds: 1 }), leg({ name: "long", seconds: 200 })];
+    const jobs = names(pack([...["corpus-ts", "corpus-cpp"].flatMap((name) => parts(judge(name))), ...others], 60));
+    expect(jobs).toEqual(["long", "corpus-ts.1of2 corpus-cpp.1of2", "corpus-ts.2of2 corpus-cpp.2of2", "short"]);
     expect(new Set(LEGS.filter((l) => l.name.startsWith("corpus-")).map((l) => l.shards)).size).toBe(1);
   });
 
@@ -434,6 +471,13 @@ describe("a leg before a landing", () => {
         expect(`${l.name} ${g} ${matching([g], files).length > 0}`).toBe(`${l.name} ${g} true`);
   });
 
+  it("is mended with a built toolchain or without, and none is left out of the two", () => {
+    const { now, built } = mends(LEGS);
+    expect([...now, ...built].sort()).toEqual(LEGS.map((l) => l.name).sort());
+    expect(built).toEqual(expect.arrayContaining(["slg-fmt", "todo-app-spec", "quotes", "site-printed"]));
+    expect(built.filter((name) => /^(docs|scripts-|rust-|corpus-)/.test(name))).toEqual([]);
+  });
+
   it("the runtimes of the printers are tested by one of the two legs that share their crates", () => {
     const crates = treeFiles().flatMap((f) => /^src\/crates\/(emit[^/]*)\/tests\/runtime\.rs$/.exec(f)?.[1] ?? []);
     const [run = ""] = LEGS.find((l) => l.name === "rust-runtimes")?.run ?? [];
@@ -451,15 +495,70 @@ describe("select", () => {
   });
 });
 
+it("only a leg that nobody would wait for is left to CI for its length", () => {
+  expect(LEGS.filter(isLong).map((l) => l.name)).toEqual(["same"]);
+});
+
 describe("a machine without a tool", () => {
   it("leaves the legs that ask it to CI", () => {
     const has =
       (...there: string[]) =>
       (command: string) =>
         there.includes(command) ? command : null;
-    expect(lacking(leg({ tools: ["compiler", "ruby", "cpp"] }), has("ruby", "cmake"))).toBeUndefined();
-    expect(lacking(leg({ tools: ["compiler", "ruby", "cpp"] }), has("ruby"))).toBe("cmake");
-    expect(lacking(leg({ tools: ["rust", "clang"] }), has())).toBeUndefined();
+    const rust = ["cargo", "cc"];
+    expect(lacking(leg({ tools: ["compiler", "ruby"] }), has(...rust, "ruby"))).toBeUndefined();
+    expect(lacking(leg({ tools: ["compiler", "ruby"] }), has(...rust))).toBe("ruby");
+    expect(lacking(leg({ tools: ["compiler"] }), has("cargo"))).toBe("cc");
+    expect(lacking(leg({ tools: ["clang"] }), has())).toBeUndefined();
+    expect(lacking(leg({ calls: ["uv"] }), has())).toBe("uv");
+    expect(["chromium", "google-chrome"].map((one) => lacking(leg({ tools: ["chrome"] }), has(one)))).toEqual([undefined, undefined]);
+    expect(lacking(leg({ tools: ["chrome"] }), has())).toBe("google-chrome");
+  });
+
+  it("is told of every command by bin/setup", () => {
+    const asked = readFileSync(join(ROOT, "bin/setup"), "utf8");
+    const all = [...Object.values(COMMANDS).flat(), ...LEGS.flatMap((l) => l.calls ?? [])].flatMap((c) => c.split("|"));
+    const words = new Set(asked.split(/[\s;()]+/));
+    expect(all.filter((command) => !words.has(command))).toEqual([]);
+  });
+});
+
+describe("a clone", () => {
+  const home = join(dir, "clone");
+  const git = (...args: string[]) => {
+    const { exitCode, stderr } = Bun.spawnSync(["git", "-c", "user.name=x", "-c", "user.email=x@example.com", ...args], { cwd: home });
+    if (exitCode !== 0) throw new Error(stderr.toString());
+  };
+  const write = (file: string, text: string) => {
+    mkdirSync(dirname(join(home, file)), { recursive: true });
+    writeFileSync(join(home, file), text);
+  };
+
+  it("owes the legs of what it changed, committed or not, new or gone, and not those of main", () => {
+    write("src/a.rs", "1");
+    write("docs/a.md", "1");
+    git("init", "--quiet", "--initial-branch=main");
+    git("add", ".");
+    git("commit", "--quiet", "--message", "one");
+    expect(changedSince(home)).toBeUndefined(); // no origin
+    expect(sinceMain(undefined)(leg({}))).toBeUndefined();
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    const owed = () => [["src/**"], ["docs/**"]].map((inputs) => sinceMain(changedSince(home))(leg({ inputs })));
+    expect(owed()).toEqual([[], []]);
+
+    write("docs/b.md", "1");
+    expect(owed()).toEqual([[], ["docs/b.md"]]);
+    git("add", ".");
+    git("commit", "--quiet", "--message", "two");
+    expect(owed()).toEqual([[], ["docs/b.md"]]);
+    rmSync(join(home, "src/a.rs"));
+    expect(owed()).toEqual([["src/a.rs"], ["docs/b.md"]]);
+  });
+
+  it("owes every leg after a change of the table or of how legs are run", () => {
+    for (const file of ["scripts/gate/legs.ts", "pocs/x/poc.json", "scripts/gate/run.ts"])
+      expect(sinceMain([file])(leg({}))).not.toEqual([]);
+    expect(sinceMain(["scripts/gate/scope.ts"])(leg({}))).toEqual([]);
   });
 });
 
@@ -476,7 +575,7 @@ describe("the workflows", () => {
     expect(uses.filter((u) => !/@[0-9a-f]{40}$/.test(u))).toEqual([]);
   });
 
-  type Workflow = { permissions?: object; concurrency?: object; jobs: Record<string, { "timeout-minutes"?: number }> };
+  type Workflow = { permissions?: object; concurrency?: object; jobs: Record<string, { uses?: string; "timeout-minutes"?: number }> };
   const flows = files
     .filter((f) => f.startsWith(".github/workflows/"))
     .map((f) => ({ f, flow: Bun.YAML.parse(readFileSync(join(ROOT, f), "utf8")) as Workflow }));
@@ -484,7 +583,9 @@ describe("the workflows", () => {
   it("say what they may do, which run gives way to which, and when a job has hung", () => {
     for (const { f, flow } of flows) {
       expect([f, flow.permissions === undefined, flow.concurrency === undefined]).toEqual([f, false, false]);
-      expect([f, ...Object.keys(flow.jobs).filter((job) => !flow.jobs[job]?.["timeout-minutes"])]).toEqual([f]);
+      // One that calls another workflow has the limits of that one.
+      const endless = Object.entries(flow.jobs).filter(([, job]) => !job.uses && !job["timeout-minutes"]);
+      expect([f, ...endless.map(([name]) => name)]).toEqual([f]);
     }
   });
 

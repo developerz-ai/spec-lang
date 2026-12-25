@@ -7,4 +7,5 @@ require_relative "../lib/program"
 require_relative "../lib/spec/testing"
 
 Spec::Testing.suite(PROGRAM)
+Spec::Testing.leaves(2, Spec::Patterns.at(7), least: 38, most: 94)
 require_relative "checks/shop"

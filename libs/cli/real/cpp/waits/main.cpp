@@ -75,8 +75,7 @@ Output call(const App& app, const Call& call) {
   Sender sender{app, bell};
   Turns& turns = sender.turns();
   if (typed.reads()) {
-    turns.look(typed);
-    if (typed.is_done()) {
+    if (turns.look(typed)) {
       say(typed.answer());
       return typed.output();
     }
@@ -120,17 +119,27 @@ Output serve(const App& app, const std::vector<std::string_view>& args) {
       turns.calls().close();
       end = steady_clock::now() + kLast;
     }
-    if (is_over()) return {};
+    if (is_over()) {
+      sender.finish();
+      return {};
+    }
     Left left;
     try {
       left = sender.turn({});
     } catch (const Unstored& unstored) {
-      if (unstored.error != StoreError::Contended) throw;
+      if (unstored.error == StoreError::Unwritable) {
+        bell.wait(kPause);
+      } else if (unstored.error != StoreError::Contended) {
+        throw;
+      }
       continue;
     }
     late.say(left);
     turns.calls().go_out();
-    sender.send(left.lines);
+    if (!sender.send(left.lines).empty()) {
+      bell.wait(kPause);
+      continue;
+    }
     const auto is_told = [&] {
       return is_over() || (signals.came() && !end);
     };
@@ -199,6 +208,8 @@ int main_of(const rt::meta::App& manifest, const rt::meta::Waits& waits, const s
     return finish(failure(stopped.code + ": " + stopped.message, kRefused));
   } catch (const rt::Blocked& blocked) {
     return finish(failure(blocked.code + ": " + blocked.message, kRefused));
+  } catch (const std::exception& raised) {
+    return finish(failure(bug_of(raised), kRefused));
   }
 }
 

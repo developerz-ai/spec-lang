@@ -17,12 +17,14 @@ A vulnerability goes to [SECURITY.md](SECURITY.md), not to an issue.
 
 ```bash
 git clone https://github.com/developerz-ai/spec-lang && cd spec-lang
-bin/setup          # names each tool that is missing and how to get it; builds nothing
+bin/setup          # names each tool that is missing and the line that brings it; builds nothing
 bin/toolchain      # builds spec-lang once and prints where it is
 bin/check docs     # one area; `bin/check --list` says what each leg proves
 ```
 
-`bin/setup` asks for every tool of the whole gate: Bun, uv, Rust, Ruby, CMake, a C++ compiler, raylib's headers. It ends with an error while one is missing; go on without those that your change does not need, and CI runs the rest. Prose needs Bun and uv, the toolchain Rust as well.
+`bin/setup` ends with an error while Bun, uv, Rust, cargo-nextest, a C compiler, clang-format or ShellCheck is missing (`✗`): run the lines it gives, and it again. What only some legs need, Ruby, CMake, raylib's headers, it names too (`!`); go on without, and `bin/check` leaves those legs to CI. Prose needs Bun and uv alone.
+
+From a bare Debian 13 with git to the first test took two minutes: 17 s for the lines of `bin/setup`, 84 for `bin/toolchain`, 3 for `bin/check docs`, 13 for `bin/test engine timer`. That was once, on 2026-12-25, on a machine of GitHub with four cores and its network; [a workflow](.github/workflows/clone.yml) does it every week there and on Ubuntu 24.04. On macOS and Windows nobody has tried to work on the repository.
 
 ## Make a change
 
@@ -48,7 +50,7 @@ A new form of the grammar, or another choice that is hard to take back, needs a 
 
 ## Send it
 
-1. `bin/check` runs every leg whose inputs you changed, and `bin/check --fix` first mends layouts and printed code. Run at least the legs of what you changed.
+1. `bin/check` runs every leg that reads a file you changed since `main`, and `bin/check --fix` first mends layouts and printed code. It says before it begins how long about. After a change of the toolchain that is most of them, so name those you need meanwhile. `bin/check --force` runs all: more than an hour on four cores.
 2. Open a pull request from a branch or a fork. The title says what and why, like `fix(emit-ruby): a map keeps its order after a removal`.
 3. CI runs the same legs, those whose inputs changed. The job `check` is the one that must be green.
 4. [developerz.ai](README.md#maintained-by-developerzai) reviews it within the pull request. Mend what is right, and answer what is not with the reason; a finding is no order. `bin/pr threads` and `bin/pr failures` list what is open.

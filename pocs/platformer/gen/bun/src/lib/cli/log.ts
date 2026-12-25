@@ -29,7 +29,7 @@ export class CallLog {
     const path = variable(app, env, "LOG");
     if (path === undefined) return undefined;
     try {
-      return new CallLog(path, openSync(path, "a", 0o666));
+      return new CallLog(path, openSync(path, "a", 0o600));
     } catch (e) {
       if (!isSystemError(e)) throw e;
       return new Unwritable(path);

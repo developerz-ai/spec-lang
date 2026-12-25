@@ -23,15 +23,26 @@ module Sheet
     end
 
     # fn write (sheet/csv.slg:21)
-    def self.write(rows) = rows.map { |it| record(it) }.join
-
-    # fn record (sheet/csv.slg:23)
-    def self.record(fields)
-      line = fields.map { |it| field(it) }.join(",")
-      "#{line}\r\n"
+    # @why every line has as many fields as the longest row, as the RFC asks: a row that ends sooner is filled up with empty ones
+    def self.write(rows)
+      widest =
+        begin
+          Spec::Lists.max(rows.map { |it| it.size })
+        rescue Spec::Failure
+          0
+        end
+      commas = Spec::Ranges.list((2..widest)).map { |_| "," }.join
+      rows.map { |it| record(it, commas) }.join
     end
 
-    # fn read (sheet/csv.slg:28)
+    # fn record (sheet/csv.slg:33)
+    # @why `commas` are those of the widest line
+    def self.record(fields, commas)
+      line = fields.map { |it| field(it) }.join(",")
+      "#{line}#{Spec::Texts.drop(commas, [fields.size - 1, 0].max)}\r\n"
+    end
+
+    # fn read (sheet/csv.slg:39)
     # @why cut at its quote marks, a text is outside of quotes and inside by turns, and only what is outside has lines and commas. Two marks with nothing between them inside a field are one mark of it
     def self.read(typed)
       pieces = Spec::Texts.split(typed, "\"")

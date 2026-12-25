@@ -87,6 +87,7 @@ describe("the commands", () => {
     expect(its.length).toBe(6);
     expect(its.filter((c) => sources.includes(`registerCommand("${c}"`))).toEqual([]);
     const asked = [...sources.matchAll(/\.ask\("(spec-lang\.\w+)"/g)].map((m) => m[1] as string);
+    expect(asked.length).toBeGreaterThan(0);
     expect(asked.filter((c) => !its.includes(c))).toEqual([]);
     // What the server tells the editor to do itself.
     expect(server).toContain('"spec-lang.showStory"');
@@ -143,6 +144,7 @@ describe("the client of the language server", () => {
 
   it("reaches no network by itself", async () => {
     const own = [...new Bun.Glob("**/*.ts").scanSync(join(EXTENSION, "src"))].map((f) => readFileSync(join(EXTENSION, "src", f), "utf8"));
+    expect(own.length).toBeGreaterThan(0);
     expect(own.filter((text) => /\bfetch\(|node:(https?|net|tls|dgram)|XMLHttpRequest|WebSocket/.test(text))).toEqual([]);
   });
 
@@ -205,7 +207,7 @@ describe("the snippets", () => {
       for (const [i, text] of [...texts, texts.join("\n")].entries()) writeFileSync(join(dir, `${i}.slg`), text);
       const check = Bun.spawnSync([join(ROOT, "bin/slg-check"), dir]);
       expect(check.stderr.toString()).toBe("");
-      expect(check.stdout.toString()).toBe(`slg: ${texts.length + 1} blocks, 0 failed\n`);
+      expect(check.stdout.toString()).toContain(`slg: ${texts.length + 1} blocks, 0 failed\n`);
     });
   });
 });

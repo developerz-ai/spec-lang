@@ -2,7 +2,7 @@
 
 > **Generated.** Projection `diagram --kind sequence` of the program's IR, printed by the `view` crate. Do not edit: change the source and regenerate. Same source, same bytes.
 
-**10 tests.** One diagram per `test`, read off its body; nothing was run.
+**12 tests.** One diagram per `test`, read off its body; nothing was run.
 
 | Test | Participants | Messages |
 |---|---|---|
@@ -13,8 +13,10 @@
 | `todo.tests.scenarios.list_ranks_urgent_first` | 5 | 4 |
 | `todo.tests.scenarios.list_all_and_by_tag` | 5 | 4 |
 | `todo.tests.scenarios.done_and_reopen_move_once` | 5 | 14 |
+| `todo.tests.scenarios.add_keeps_what_was_said` | 5 | 5 |
 | `todo.tests.scenarios.rename_keeps_the_rest` | 5 | 4 |
 | `todo.tests.scenarios.clear_removes_only_done` | 5 | 8 |
+| `todo.tests.scenarios.the_shortest_and_the_longest_that_fit` | 1 | 0 |
 | `todo.tests.scenarios.unknown_numbers_are_refused` | 5 | 12 |
 
 ## `todo.board.three_open_one_done`
@@ -79,6 +81,7 @@ sequenceDiagram
   m_todo_board->>s_next_no: read, write
   m_todo_board->>x_out: line
   m_todo_board-->>caller: 3
+  Note over caller: assert out.text == #quot;added 1#92;nadded 2#92;nremoved 2#92;nadded 3#92;n#quot;
 ```
 
 ## `todo.tests.scenarios.empty_board_says_so`
@@ -161,6 +164,23 @@ sequenceDiagram
   Note over caller: assert out.text == #quot;2 [x] plain#92;n2 [ ] plain#92;n#quot;
 ```
 
+## `todo.tests.scenarios.add_keeps_what_was_said`
+
+```mermaid
+sequenceDiagram
+  actor caller as add_keeps_what_was_said
+  participant m_todo_board as todo.board
+  participant s_tasks as tasks
+  participant s_next_no as next_no
+  participant x_out as out
+  caller->>m_todo_board: board.add(#quot;call the bank#quot;, priority: High, tags: Set(#quot;home#quot;))
+  m_todo_board->>s_tasks: write
+  m_todo_board->>s_next_no: read, write
+  m_todo_board->>x_out: line
+  m_todo_board-->>caller: ok
+  Note over caller: assert board.tasks[1] == Task(1, title: #quot;call the bank#quot;, priority: High, tags: Set(#quot;home#quot;))
+```
+
 ## `todo.tests.scenarios.rename_keeps_the_rest`
 
 ```mermaid
@@ -176,6 +196,7 @@ sequenceDiagram
   m_todo_board->>x_out: line
   m_todo_board-->>caller: ok
   Note over caller: assert board.tasks[3] == Task(3, title: #quot;urgent, really#quot;, priority: High, tags: Set(#quot;work#quot;))
+  Note over caller: assert out.text == #quot;3 [ ] urgent, really !high #35;work#92;n#quot;
 ```
 
 ## `todo.tests.scenarios.clear_removes_only_done`
@@ -198,6 +219,15 @@ sequenceDiagram
   m_todo_board-->>caller: ok
   Note over caller: assert out.text == #quot;cleared 1#92;n3 open, 0 done#92;n#quot;
   Note over caller: assert not (4 in board.tasks)
+```
+
+## `todo.tests.scenarios.the_shortest_and_the_longest_that_fit`
+
+```mermaid
+sequenceDiagram
+  actor caller as the_shortest_and_the_longest_that_fit
+  Note over caller: assert is_title(letters(1)) and is_title(letters(200)) and not is_title(letters(201))
+  Note over caller: assert is_tag(letters(1)) and is_tag(letters(32)) and not is_tag(letters(33))
 ```
 
 ## `todo.tests.scenarios.unknown_numbers_are_refused`

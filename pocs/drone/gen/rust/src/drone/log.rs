@@ -190,12 +190,26 @@ pub fn how_long_it_flies(_m: &mut Machine) -> R<()> {
         },
     ];
     rt::assert(enough(&far)? == Time(13000000000_i128))?;
+    rt::assert(
+        enough(
+            &[
+                crate::drone::pilot::Point {
+                    x: crate::units::FloatM(Float::new(0.0)),
+                    z: crate::units::FloatM(Float::new(10.0)),
+                },
+                crate::drone::pilot::Point {
+                    x: crate::units::FloatM(Float::new(3.5)),
+                    z: crate::units::FloatM(Float::new(30.0)),
+                },
+            ],
+        )? == Time(15000000000_i128),
+    )?;
     Ok(())
 }
 
 /// a point counts when those before it have been reached, and only near it
 ///
-/// Test `drone.log.counts_points_in_their_order`, `drone/log.slg:83`.
+/// Test `drone.log.counts_points_in_their_order`, `drone/log.slg:84`.
 pub fn counts_points_in_their_order(m: &mut Machine) -> R<()> {
     let at: Fun<
         Machine,
@@ -300,7 +314,7 @@ pub fn counts_points_in_their_order(m: &mut Machine) -> R<()> {
         .call(
             m,
             (
-                crate::units::FloatM(Float::new(3.0)),
+                crate::units::FloatM(Float::new(3.5)),
                 crate::units::FloatM(Float::new(10.0)),
             ),
         )?;
@@ -332,6 +346,48 @@ pub fn counts_points_in_their_order(m: &mut Machine) -> R<()> {
                         (
                             crate::units::FloatM(Float::new(5.0)),
                             crate::units::FloatM(Float::new(12.0)),
+                        ),
+                    )?,
+            ],
+            &points,
+        )? == 3,
+    )?;
+    let tmp8 = at
+        .call(
+            m,
+            (
+                crate::units::FloatM(Float::new(3.0)),
+                crate::units::FloatM(Float::new(10.0)),
+            ),
+        )?;
+    let tmp9 = at
+        .call(
+            m,
+            (
+                crate::units::FloatM(Float::new(5.0)),
+                crate::units::FloatM(Float::new(10.0)),
+            ),
+        )?;
+    let tmp10 = at
+        .call(
+            m,
+            (
+                crate::units::FloatM(Float::new(5.0)),
+                crate::units::FloatM(Float::new(12.0)),
+            ),
+        )?;
+    rt::assert(
+        passed(
+            &[
+                tmp8,
+                tmp9,
+                tmp10,
+                at
+                    .call(
+                        m,
+                        (
+                            crate::units::FloatM(Float::new(0.0)),
+                            crate::units::FloatM(Float::new(2.0)),
                         ),
                     )?,
             ],

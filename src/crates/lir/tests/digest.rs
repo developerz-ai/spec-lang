@@ -55,6 +55,11 @@ fn so_do_lengths_of_time() {
 }
 
 #[test]
+fn so_do_bytes() {
+    agree(drawn!("draws-of-bytes"));
+}
+
+#[test]
 fn so_do_ids() {
     agree(drawn!("draws-of-ids"));
 }
@@ -77,6 +82,11 @@ fn so_do_values_under_labels() {
 #[test]
 fn so_does_every_other_number() {
     agree(drawn!("draws-of-numbers"));
+}
+
+#[test]
+fn so_does_a_close_trace() {
+    agree(drawn!("draws-of-close-traces"));
 }
 
 #[test]

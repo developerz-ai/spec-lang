@@ -3,10 +3,10 @@
 [profile.default]
 slow-timeout = { period = "60s", terminate-after = 20 }
 
-# They build in one folder, one at a time (emit-cpp/tests/support). Whoever waited for all others there ran into its limit,
-# on a machine with more work than cores: nextest starts it when its turn is near, and its time begins then.
+# They build in one folder, one at a time (emit-cpp/tests/support), each with all cores: nextest starts one when the last
+# has ended, so that nobody waits for another inside its own limit.
 [test-groups]
-cpp-batch = { max-threads = 2 }
+cpp-batch = { max-threads = 1 }
 
 [[profile.default.overrides]]
 filter = 'package(spec-lang-emit-cpp) & (binary(world) | binary(values) | binary(agree))'

@@ -18,15 +18,23 @@ export function aGemIsTakenOnce(w: World): null {
   return null;
 }
 
-/** test a_fall_keeps_the_gems (hop/tests/touches.slg:19): a life lost keeps the gems taken */
+/** test a_gem_is_not_taken_from_below (hop/tests/touches.slg:19): a gem hangs above the floor: whoever runs under it leaves it there */
+export function aGemIsNotTakenFromBelow(w: World): null {
+  world.step(w, testsTouches.rest());
+  check.assert(rt.equal(w.taken, rt.OrdSet.empty(rt.int)));
+  return null;
+}
+
+/** test a_fall_keeps_the_gems (hop/tests/touches.slg:26): a life lost keeps the gems taken */
 export function aFallKeepsTheGems(w: World): null {
   world.step(w, testsTouches.rest());
   check.assert(w.lives === 2n);
   check.assert(rt.equal(w.taken, rt.OrdSet.of(rt.int, [1n])));
+  check.assert(w.fx.out.text() === "1 fall\n");
   return null;
 }
 
-/** test rising_into_a_crawler_hurts (hop/tests/touches.slg:27): only a falling body stomps; rising into a crawler hurts */
+/** test rising_into_a_crawler_hurts (hop/tests/touches.slg:35): only a falling body stomps; rising into a crawler hurts */
 export function risingIntoACrawlerHurts(w: World): null {
   world.step(w, testsTouches.rest());
   check.assert(w.lives === 2n);
@@ -34,16 +42,17 @@ export function risingIntoACrawlerHurts(w: World): null {
   return null;
 }
 
-/** test a_stomp_removes_the_crawler (hop/tests/touches.slg:35): falling onto the upper half of a crawler removes it and bounces */
+/** test a_stomp_removes_the_crawler (hop/tests/touches.slg:43): falling onto the upper half of a crawler removes it and bounces */
 export function aStompRemovesTheCrawler(w: World): null {
   world.step(w, testsTouches.rest());
   check.assert(!w.crawlers.has(1n));
-  check.assert(w.player.vel.y === 24n);
+  check.assert(w.player.vel.y === 24n && !w.player.grounded);
   check.assert(w.lives === 3n);
+  check.assert(w.fx.out.text() === "1 stomp 1\n");
   return null;
 }
 
-/** test a_crawler_hurts_from_the_side (hop/tests/touches.slg:44): walking into a crawler costs a life and restarts the hero */
+/** test a_crawler_hurts_from_the_side (hop/tests/touches.slg:53): walking into a crawler costs a life and restarts the hero */
 export function aCrawlerHurtsFromTheSide(w: World): null {
   world.step(w, model.Pad.make([undefined, true]));
   check.assert(w.lives === 2n);
@@ -52,7 +61,24 @@ export function aCrawlerHurtsFromTheSide(w: World): null {
   return null;
 }
 
-/** test falling_out_costs_a_life (hop/tests/touches.slg:53) */
+/** test one_tick_costs_one_life (hop/tests/touches.slg:62): two at once cost one life, and beside the flag the hit counts and not the flag */
+export function oneTickCostsOneLife(w: World): null {
+  world.step(w, testsTouches.rest());
+  check.assert(w.lives === 2n && w.mode.kind === "Playing");
+  check.assert(w.fx.out.text() === "1 hit\n");
+  return null;
+}
+
+/** test the_line_itself_is_no_fall (hop/tests/touches.slg:70): the hero is lost below the line, not on it */
+export function theLineItselfIsNoFall(w: World): null {
+  world.step(w, testsTouches.rest());
+  check.assert(w.player.at.y === -2048n && w.lives === 3n);
+  world.step(w, testsTouches.rest());
+  check.assert(w.lives === 2n);
+  return null;
+}
+
+/** test falling_out_costs_a_life (hop/tests/touches.slg:79) */
 export function fallingOutCostsALife(w: World): null {
   world.step(w, testsTouches.rest());
   check.assert(w.lives === 2n);
@@ -60,24 +86,26 @@ export function fallingOutCostsALife(w: World): null {
   return null;
 }
 
-/** test the_last_life_ends_the_game (hop/tests/touches.slg:60) */
+/** test the_last_life_ends_the_game (hop/tests/touches.slg:86) */
 export function theLastLifeEndsTheGame(w: World): null {
   world.step(w, testsTouches.rest());
-  check.assert(w.lives === 0n);
   check.assert(w.mode.kind === "Lost");
+  check.assert(world.summary(w) === "end 1 lost gems 0/3 lives 0 at 0,0,0");
+  check.assert(w.fx.out.text() === "1 fall\n1 lost\n");
   check.fails(rt.unit, () => world.step(w, testsTouches.rest()), "Over");
   return null;
 }
 
-/** test reaching_the_flag_wins (hop/tests/touches.slg:68) */
+/** test reaching_the_flag_wins (hop/tests/touches.slg:95) */
 export function reachingTheFlagWins(w: World): null {
   world.step(w, testsTouches.rest());
   check.assert(w.mode.kind === "Won");
+  check.assert(w.fx.out.text() === "1 won\n");
   check.fails(rt.unit, () => world.step(w, testsTouches.rest()), "Over");
   return null;
 }
 
-/** test starting_again_resets_everything (hop/tests/touches.slg:75) */
+/** test starting_again_resets_everything (hop/tests/touches.slg:103) */
 export function startingAgainResetsEverything(w: World): null {
   world.start(w, 1n);
   for (const _i of rt.range(1n, 5n, true).list()) {

@@ -78,6 +78,7 @@ impl Parser<'_> {
         }
         let found = match self.nth(self.pos).kind {
             TokenKind::Punct(RBracket) => some(self.list_type(prev)),
+            TokenKind::Punct(Arrow) => some(self.function_type()),
             TokenKind::Punct(Eq) => some(self.long_comparison(prev)).or_else(|| some(self.state_without_kind())),
             TokenKind::Punct(LParen) => some(self.for_in_parentheses(prev)).or_else(|| some(self.test_as_a_call())),
             TokenKind::Punct(LBrace) => some(self.record_in_braces(prev)),
@@ -204,6 +205,19 @@ impl Parser<'_> {
         let list = format!("List[{}]", self.word_at(of));
         let at = self.nth(of).span.to(self.nth(self.pos).span);
         Some(Guess::edit(&format!("a list of them is `{list}`"), vec![(at, list.clone())]))
+    }
+
+    /// `let f: Int -> Int = ..`.
+    fn function_type(&self) -> Option<Guess> {
+        let start = self.statement_of(self.pos);
+        let first = start + 3;
+        if !["let", "var"].contains(&self.word_at(start)) || !self.is_at(start + 2, Colon) || first >= self.pos {
+            return None;
+        }
+        let end = (self.pos..self.toks.len()).find(|&i| self.is_at(i, Eq) || self.is_at(i, Semi))?;
+        let at = self.nth(first).span.to(self.nth(end - 1).span);
+        let ours = format!("({})", self.text_between(first, end - 1));
+        Some(Guess::edit("the type of a function that is kept stands in parentheses", vec![(at, ours)]))
     }
 
     /// `===` and `!==`.

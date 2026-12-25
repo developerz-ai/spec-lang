@@ -92,14 +92,14 @@ export function aim(plan2: readonly Point[], n: bigint): Point {
   return Point.with(p, { z: rt.clampFloat(p.z, lowest, highest) });
 }
 
-/** fn is_near (drone/pilot.slg:67) */
+/** fn is_near (drone/pilot.slg:73) */
 export function isNear(r: Reading, p: Point): boolean {
   const dx = p.x - r.x;
   const dz = p.z - r.z;
   return rt.float.compare(dx * dx + dz * dz, near * near) <= 0;
 }
 
-/** fn steer (drone/pilot.slg:73) */
+/** fn steer (drone/pilot.slg:85) */
 export function steer(r: Reading, to: Point, m: Memory): readonly [body.Motors, Memory] {
   const dt = pilotPeriod;
   const offX = rt.clampFloat((to.x - r.x) * 1, -fast, fast) - r.vx;

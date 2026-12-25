@@ -85,7 +85,9 @@ export function queryOf(query: string): ReadonlyMap<string, readonly string[]> {
       decoded(t.replaceAll("+", " ")),
     );
     if (name === undefined || value === undefined) bad("the query string is not UTF-8, percent-encoded");
-    all.set(name, [...(all.get(name) ?? []), value]);
+    const values = all.get(name);
+    if (values === undefined) all.set(name, [value]);
+    else values.push(value);
   }
   return all;
 }
@@ -132,7 +134,7 @@ export function bodyOf(bytes: Uint8Array): ReadonlyMap<string, Json> {
 }
 
 export function isJson(type: string | null): boolean {
-  return type !== null && /^application\/json\s*(;\s*charset\s*=\s*"?utf-8"?\s*)?$/i.test(type);
+  return type !== null && /^application\/json[ \t]*(;[ \t]*charset[ \t]*=[ \t]*(utf-8|"utf-8")[ \t]*)?$/i.test(type);
 }
 
 // ---- who asks ----

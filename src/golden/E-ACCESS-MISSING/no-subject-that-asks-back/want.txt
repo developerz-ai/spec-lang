@@ -1,0 +1,10 @@
+parse   ok       2 files
+check   error    1 error
+  error[E-ACCESS-MISSING]: `@on(http.get(<expression>))` lets the outside call this, and no `@access` says who may
+    --> <dir>/main.slg:15:8-15:16  in main.is_admin
+     |
+  15 | pub fn is_admin(by: Id[User]) -> Bool = by in admins; //~ E-ACCESS-MISSING
+     |        ^^^^^^^^
+     = expected @access(condition), found no `@access`
+     = option: only where `fine(by)`: insert `@access(fine(by))` at 13:1
+     = where someone can call in, a call without `@access` is denied; `@access(true)` lets everybody in

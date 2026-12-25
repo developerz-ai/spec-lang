@@ -183,7 +183,7 @@ pub fn col_named(typed: &str) -> R<Opt<Int>> {
     Ok(result)
 }
 
-/// Fn `sheet.cell.row_named`, `sheet/cell.slg:47`.
+/// Fn `sheet.cell.row_named`, `sheet/cell.slg:48`.
 pub fn row_named(typed: &str) -> R<Opt<Int>> {
     let result: Opt<Int> = 'b1: {
         let codes: Vec<u8> = rt::bytes::words(&rt::bytes::of_text(typed));
@@ -219,14 +219,14 @@ pub fn row_named(typed: &str) -> R<Opt<Int>> {
     Ok(result)
 }
 
-/// Fn `sheet.cell.name`, `sheet/cell.slg:64`.
+/// Fn `sheet.cell.name`, `sheet/cell.slg:66`.
 pub fn name(at: &Cell) -> R<String> {
     Ok(format!("{}{}", letters(Int::from(at.col))?, Int::from(at.row).show()))
 }
 
 /// the letters end where the digits begin
 ///
-/// Fn `sheet.cell.named`, `sheet/cell.slg:67`.
+/// Fn `sheet.cell.named`, `sheet/cell.slg:69`.
 pub fn named(typed: &str) -> R<Opt<Cell>> {
     let split: Int = match rt::list::position(
         &rt::bytes::words(&rt::bytes::of_text(typed)),
@@ -248,7 +248,7 @@ pub fn named(typed: &str) -> R<Opt<Cell>> {
     )
 }
 
-/// Fn `sheet.cell.just`, `sheet/cell.slg:85`.
+/// Fn `sheet.cell.just`, `sheet/cell.slg:87`.
 pub fn just(at: &Cell) -> R<Block> {
     Block::new(
         Int::from(at.row),
@@ -258,12 +258,12 @@ pub fn just(at: &Cell) -> R<Block> {
     )
 }
 
-/// Fn `sheet.cell.holds`, `sheet/cell.slg:87`.
+/// Fn `sheet.cell.holds`, `sheet/cell.slg:89`.
 pub fn holds(b: &Block, at: &Cell) -> R<bool> {
     Ok(b.top <= at.row && at.row <= b.bottom && b.left <= at.col && at.col <= b.right)
 }
 
-/// Fn `sheet.cell.size_of`, `sheet/cell.slg:90`.
+/// Fn `sheet.cell.size_of`, `sheet/cell.slg:92`.
 pub fn size_of(b: &Block) -> R<Int> {
     Ok(
         ((Int::from(b.bottom) - Int::from(b.top)) + 1)
@@ -273,7 +273,7 @@ pub fn size_of(b: &Block) -> R<Int> {
 
 /// row by row, as a person reads
 ///
-/// Fn `sheet.cell.cells_of`, `sheet/cell.slg:92`.
+/// Fn `sheet.cell.cells_of`, `sheet/cell.slg:95`.
 pub fn cells_of(b: &Block) -> R<Vec<Cell>> {
     rt::list::flat_map(
         &(Range {
@@ -296,7 +296,7 @@ pub fn cells_of(b: &Block) -> R<Vec<Cell>> {
     )
 }
 
-/// Test `sheet.cell.a_name_is_read_as_its_cell`, `sheet/cell.slg:96`.
+/// Test `sheet.cell.a_name_is_read_as_its_cell`, `sheet/cell.slg:99`.
 pub fn a_name_is_read_as_its_cell(_m: &mut Machine, at: Cell) -> R<()> {
     rt::digest::value("at", &at);
     rt::assert(named(&name(&at)?)? == Opt::Some(at.clone()))?;

@@ -38,7 +38,7 @@ export function optionsOf(args: readonly string[]): Options | undefined {
   return { shard, config };
 }
 
-/** Runs the checks the arguments ask for and gives the exit code: a check that fails is a line, not a code. */
+/** Runs the checks the arguments ask for and gives the exit code: 1 when one is not green, 2 on usage. */
 export function main<W extends rt.Machine, V>(
   program: Program<W, V>,
   checks: readonly Check<W, V>[],
@@ -51,12 +51,14 @@ export function main<W extends rt.Machine, V>(
   }
   const { shard, config } = options;
   const runner = new Runner(program, config);
+  let red = false;
   checks.forEach((c, k) => {
     if (k % shard.count !== shard.index) return;
     const digest = new Digest();
-    const status = recording(digest, () => runner.verdict(c));
-    const line = { check: c.name, status, ...(status === "pass" ? { digest: digest.hex() } : {}) };
+    const { status, green, why } = recording(digest, () => runner.verdict(c));
+    red ||= !green;
+    const line = { check: c.name, status, ...(status === "pass" ? { digest: digest.hex() } : { why }) };
     process.stdout.write(`${JSON.stringify(line)}\n`);
   });
-  return 0;
+  return red ? 1 : 0;
 }

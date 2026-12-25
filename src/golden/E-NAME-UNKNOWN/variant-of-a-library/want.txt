@@ -1,0 +1,9 @@
+parse   ok       
+check   error    1 error
+  error[E-NAME-UNKNOWN]: no `eu` in scope
+    --> <dir>/main.slg:2:26-2:28  in main.nearest
+    |
+  2 | fn nearest() -> Text = "{eu}"; //~ E-NAME-UNKNOWN
+    |                          ^^
+     = edit: insert `use infra;` at 2:1
+     = it comes from the library infra

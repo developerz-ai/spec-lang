@@ -4,7 +4,7 @@
 state entered: Int = 0;
 
 @why("six pairs of numbers open it")
-@guard(a * 7 == b * 5 + 3 and a > 113 else Wrong)
+@guard(a * 7 == b * 5 + 2 and a > 111 else Wrong)
 @uses(entered.write)
 pub rule enter(a: 1..=200, b: 1..=200) = {
   entered = entered + 1;

@@ -38,7 +38,9 @@ impl<'l> Machine<'l> {
 
     pub fn eval(&mut self, env: &mut Env<'l>, e: &'l Expr) -> Halted<'l, Value<'l>> {
         self.tick(e.span)?;
-        let v = self.nest(Some(e.span), |m| m.eval_kind(env, e))?;
+        let v = self
+            .nest(Some(e.span), |m| m.eval_kind(env, e))
+            .inspect_err(|halt| self.ends_at(e.span, halt, matches!(e.kind, ExprKind::Fail { .. })))?;
         if let ExprKind::Interp(_) | ExprKind::Prim { .. } = &e.kind {
             self.pay(&v, e.span)?;
         }
@@ -205,7 +207,10 @@ impl<'l> Machine<'l> {
                     }
                 }
                 Ok(v) => Ok(v),
-                Err(Halt::Fail(_)) => self.eval(env, fallback),
+                Err(Halt::Fail(_)) => {
+                    self.handled();
+                    self.eval(env, fallback)
+                }
                 Err(h) => Err(h),
             },
             ExprKind::Fail { name, args, .. } => {
@@ -257,7 +262,10 @@ impl<'l> Machine<'l> {
             ExprKind::TryCall(call) => {
                 let (tag, v) = match self.eval(env, call) {
                     Ok(v) => (spec_lang_ir::OK_TAG, v),
-                    Err(Halt::Fail(f)) => (spec_lang_ir::ERR_TAG, Value::Failure(f)),
+                    Err(Halt::Fail(f)) => {
+                        self.handled();
+                        (spec_lang_ir::ERR_TAG, Value::Failure(f))
+                    }
                     Err(stopped) => return Err(stopped),
                 };
                 Ok(Value::Variant(self.lir.result_type, tag, Rc::new(vec![v])))

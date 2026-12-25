@@ -24,6 +24,8 @@ A step names a tool of the server `spec-lang`, a command for whoever has only a 
 | 8. What was always so and stands nowhere: the law that is missing | `laws` | `spec-lang laws` |
 | 9. Whether the change may go into its branch, before you say it is done | `land` | `spec-lang land main` |
 
+While you mend, `test` with `fail_fast: true` (`spec-lang test --fail-fast`) ends at the first check that fails, the nearest to your change, and says how many it did not run. Those are not green: before step 9, and before you say that it is done, run all.
+
 A red check says that the rule or the check is wrong, not which. Decide by what was asked for. A test or a law that asks for less, so that it is green, is the one wrong answer. Two possible behaviours is a question, never a guess.
 
 A word you miss: `explain` with what you would call it (`class`, `cron`, `try`), or with an error code.

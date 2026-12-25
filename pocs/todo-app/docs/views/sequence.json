@@ -1,6 +1,6 @@
 {
   "view": "sequence",
-  "counts": {"sequences": 10, "nodes": 47, "edges": 83},
+  "counts": {"sequences": 12, "nodes": 53, "edges": 88},
   "sequences": [
     {
       "sequence": "todo.board.three_open_one_done",
@@ -85,7 +85,12 @@
         {"step": "message", "from": "m_todo_board", "to": "s_tasks", "kind": "call", "text": "write"},
         {"step": "message", "from": "m_todo_board", "to": "s_next_no", "kind": "call", "text": "read, write"},
         {"step": "message", "from": "m_todo_board", "to": "x_out", "kind": "call", "text": "line"},
-        {"step": "message", "from": "m_todo_board", "to": "caller", "kind": "reply", "text": "3"}
+        {"step": "message", "from": "m_todo_board", "to": "caller", "kind": "reply", "text": "3"},
+        {
+          "step": "note",
+          "over": ["caller"],
+          "text": "assert out.text == \"added 1\\nadded 2\\nremoved 2\\nadded 3\\n\""
+        }
       ]
     },
     {
@@ -205,6 +210,29 @@
       ]
     },
     {
+      "sequence": "todo.tests.scenarios.add_keeps_what_was_said",
+      "counts": {"nodes": 5, "edges": 5},
+      "nodes": [
+        {"id": "caller", "kind": "actor", "label": "add_keeps_what_was_said"},
+        {"id": "m_todo_board", "kind": "rules", "label": "todo.board"},
+        {"id": "s_tasks", "kind": "state", "label": "tasks"},
+        {"id": "s_next_no", "kind": "state", "label": "next_no"},
+        {"id": "x_out", "kind": "outside", "label": "out"}
+      ],
+      "steps": [
+        {"step": "message", "from": "caller", "to": "m_todo_board", "kind": "call", "text": "board.add(\"call the bank\", priority: High, tags: Set(\"home\"))"},
+        {"step": "message", "from": "m_todo_board", "to": "s_tasks", "kind": "call", "text": "write"},
+        {"step": "message", "from": "m_todo_board", "to": "s_next_no", "kind": "call", "text": "read, write"},
+        {"step": "message", "from": "m_todo_board", "to": "x_out", "kind": "call", "text": "line"},
+        {"step": "message", "from": "m_todo_board", "to": "caller", "kind": "reply", "text": "ok"},
+        {
+          "step": "note",
+          "over": ["caller"],
+          "text": "assert board.tasks[1] == Task(1, title: \"call the bank\", priority: High, tags: Set(\"home\"))"
+        }
+      ]
+    },
+    {
       "sequence": "todo.tests.scenarios.rename_keeps_the_rest",
       "counts": {"nodes": 5, "edges": 4},
       "nodes": [
@@ -228,6 +256,11 @@
           "step": "note",
           "over": ["caller"],
           "text": "assert board.tasks[3] == Task(3, title: \"urgent, really\", priority: High, tags: Set(\"work\"))"
+        },
+        {
+          "step": "note",
+          "over": ["caller"],
+          "text": "assert out.text == \"3 [ ] urgent, really !high #work\\n\""
         }
       ]
     },
@@ -264,6 +297,25 @@
           "step": "note",
           "over": ["caller"],
           "text": "assert not (4 in board.tasks)"
+        }
+      ]
+    },
+    {
+      "sequence": "todo.tests.scenarios.the_shortest_and_the_longest_that_fit",
+      "counts": {"nodes": 1, "edges": 0},
+      "nodes": [
+        {"id": "caller", "kind": "actor", "label": "the_shortest_and_the_longest_that_fit"}
+      ],
+      "steps": [
+        {
+          "step": "note",
+          "over": ["caller"],
+          "text": "assert is_title(letters(1)) and is_title(letters(200)) and not is_title(letters(201))"
+        },
+        {
+          "step": "note",
+          "over": ["caller"],
+          "text": "assert is_tag(letters(1)) and is_tag(letters(32)) and not is_tag(letters(33))"
         }
       ]
     },

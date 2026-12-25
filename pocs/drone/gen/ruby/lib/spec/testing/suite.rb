@@ -16,6 +16,9 @@ module Spec
       end
 
       def initialize(status:, code:, message:, digest: nil) = super
+
+      # Passed, or blocked by a foreign body, which only the app runs.
+      def green? = status == "pass" || code == "B-FOREIGN"
     end
 
     def self.code_of(error)

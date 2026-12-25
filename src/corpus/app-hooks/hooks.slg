@@ -1,0 +1,101 @@
+// app-hooks: an app that calls other machines over HTTP, as `http.call` of libs/http says it, and keeps what each said.
+use cli;
+use http;
+
+type Said = Answered(status: http.Status, body: Text) | Nobody;
+
+type Asked(
+  url: Url,
+  method: http.Method,
+  body: Text,
+  inside: Bool,
+  @secret bearer: Option[Token] = none,
+  @secret keys: Map[Text, Token] = Map(),
+  @secret sign: Option[http.Secret] = none,
+  said: Option[Said] = none,
+);
+
+state asked: Map[Int, Asked];
+
+@why("asks once, and keeps what came of it")
+@uses(http.call, asked[number].write)
+task ask(number: Int) = {
+  let a = asked[number];
+  let said = match try_call(http.call(
+    a.url,
+    method: a.method,
+    body: a.body,
+    headers: Map("X-Number" -> "{number}"),
+    bearer: a.bearer,
+    keys: a.keys,
+    sign: a.sign,
+    inside: a.inside,
+  )) {
+    Ok(reply) => Answered(reply.status, body: reply.body);
+    Err(_) => Nobody;
+  }
+  heard(number, said: said);
+}
+
+@uses(asked[number].write)
+rule heard(number: Int, said: Said) = {
+  asked[number].said = Some(said);
+}
+
+@why("asks this address")
+@on(cli("get"))
+@uses(asked.write)
+pub rule get(url: Url, inside: Bool = false) = {
+  let number = asked.size + 1;
+  asked[number] = Asked(url, http.Get, body: "", inside: inside);
+  ask.start(number);
+}
+
+@why("sends a text there, signed and with a key when these are given")
+@on(cli("post"))
+@uses(asked.write)
+pub rule post(
+  url: Url,
+  body: Text,
+  @secret bearer: Option[Token] = none,
+  @secret key: Option[Token] = none,
+  @secret sign: Option[http.Secret] = none,
+  inside: Bool = false,
+) = {
+  let number = asked.size + 1;
+  asked[number] = Asked(
+    url,
+    http.Post,
+    body: body,
+    inside: inside,
+    bearer: bearer,
+    keys: if key.is(Some(k)) then Map("X-Api-Key" -> k) else Map(),
+    sign: sign,
+  );
+  ask.start(number);
+}
+
+@why("what each said")
+@on(cli("list"))
+@uses(asked.read, out.write)
+pub rule list() = {
+  for number in asked.keys {
+    match asked[number].said {
+      Some(Answered(status, body)) => out.line("{number}: {status} {body}");
+      Some(Nobody) => out.line("{number}: nobody");
+      none => out.line("{number}: not yet");
+    }
+  }
+}
+
+test it_keeps_what_was_said = {
+  get(url"https://a.example/");
+  post(url"https://a.example/", body: "hi");
+  get(url"https://localhost/");
+  tasks.drain();
+  assert asked.values.map(it.said) == [
+    Some(Answered(200, body: "")),
+    Some(Answered(200, body: "")),
+    Some(Nobody),
+  ];
+}

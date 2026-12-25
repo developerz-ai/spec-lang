@@ -3,6 +3,7 @@
 
 import * as rt from "../../src/runtime/index.ts";
 import type { Runner, Traced } from "./checks.ts";
+import { Close } from "./close.ts";
 import type { End } from "./ends.ts";
 import { callable, made, randomEvent, type Start, stepsOf } from "./laws.ts";
 import type { Next, Side } from "./pair.ts";
@@ -144,12 +145,13 @@ export class TraceEngine<W extends World<W>, V> extends TestEngine<W> implements
     }
   }
 
-  /** What happens next; nothing when nothing can. */
-  drawn(rng: Rng, law: rt.LawInfo<W>): Next | undefined {
+  /** What happens next, in a `close` trace or in any other; nothing when nothing can. */
+  drawn(rng: Rng, law: rt.LawInfo<W>, close?: Close<W>): Next | undefined {
     const ready = this.waiting();
+    const rules = close?.rules ?? law.traced;
     const { timed, crash } = law.waits ?? { timed: false, crash: false };
     const weighed: readonly (readonly [Kind, number, boolean])[] = [
-      ["call", 4, callable(this.r, this.w, law.traced).length > 0],
+      ["call", 4, callable(this.r, this.w, rules).length > 0],
       ["ready", 4, ready > 0],
       ["advance", 2, timed],
       ["again", 1, this.again.length > 0],
@@ -159,7 +161,7 @@ export class TraceEngine<W extends World<W>, V> extends TestEngine<W> implements
       case undefined:
         return undefined;
       case "call":
-        return { kind: "call", event: randomEvent(this.r, this.w, rng, law, law.traced) as rt.Event };
+        return { kind: "call", event: randomEvent(this.r, this.w, rng, law, rules, close) as rt.Event };
       case "ready":
         return { kind: "ready", at: oneOf(rng, ready) };
       case "again":
@@ -167,11 +169,33 @@ export class TraceEngine<W extends World<W>, V> extends TestEngine<W> implements
       case "crash":
         return { kind: "crash" };
       case "advance": {
+        const near = close !== undefined && rng.chance(3, 4) ? this.moment(rng) : undefined;
+        if (near !== undefined) return near;
         const due = atOnce(this.due()).length;
         if (due > 0 && rng.below(2) === 0) return { kind: "due", at: oneOf(rng, due) };
         return { kind: "advance", by: length(rng, this.kernel.durations) };
       }
     }
+  }
+
+  /**
+   * Time goes to the next moment, just before it or just after it: one at which something is due, or one that the world
+   * keeps, or a length of the program after it. Nothing where none is to come.
+   */
+  private moment(rng: Rng): Next | undefined {
+    const [now, falls] = [this.now(), atOnce(this.due())];
+    const seen = this.r.seen(this.r.places(this.r.program.value(this.w)));
+    const kept = seen.from(0).numbersOf("times");
+    const edges = kept.flatMap((t) => this.kernel.durations.map((d) => t + d)).filter((t) => t > now);
+    const edge = edges.reduce<bigint | undefined>((a, b) => (a !== undefined && a < b ? a : b), undefined);
+    const due = falls[0] && (falls[0].at > now ? falls[0].at : now);
+    const next = due !== undefined && (edge === undefined || rng.chance(1, 2)) ? due : edge;
+    if (next === undefined) return undefined;
+    const by = next - now;
+    const way = rng.below(4);
+    if (way === 0) return next === due ? { kind: "due", at: oneOf(rng, falls.length) } : { kind: "advance", by };
+    if (way === 1) return { kind: "advance", by: by > 1n ? by - 1n : 1n };
+    return { kind: "advance", by: by + 1n };
   }
 
   does(next: Next, order: Rng): boolean {
@@ -320,13 +344,16 @@ export function traceOf<W extends World<W>, V>(
   r: Runner<W, V>,
   rng: Rng,
   law: rt.LawInfo<W>,
+  index: number,
   seed: bigint,
   start: Start<W, V>,
 ): Traced<V> {
   const engine = begun(kernel, r, rng, law, seed, start);
   return ended(engine, law, () => {
-    for (let i = stepsOf(r, rng, law); i > 0; i--) {
-      const next = engine.drawn(rng, law);
+    const most = stepsOf(r, rng, law);
+    const close = Close.draw(rng, law, index);
+    for (let i = most; i > 0; i--) {
+      const next = engine.drawn(rng, law, close);
       if (next === undefined) break;
       engine.does(next, rng);
     }

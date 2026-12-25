@@ -17,6 +17,7 @@
 #include "chess/tests/opponent.hpp"
 #include "chess/tests/reach.hpp"
 #include "chess/tests/rules.hpp"
+#include "chess/tests/table.hpp"
 #include "chess/tests/walk.hpp"
 #include "program/machine.hpp"
 #include "rt/suite.hpp"
@@ -609,6 +610,7 @@ void see_35([[maybe_unused]] const slg_program::chess::board::Piece& value, [[ma
   seen.of.of_21.push_back(value);
 }
 
+void steps_chess_laws_a_walk_begins_where_it_says(program::Machine& ctx);
 void steps_chess_laws_a_move_and_its_taking_back_is_nothing(program::Machine& ctx,
                                                             slg_program::chess::tests::walk::Near n,
                                                             slg_program::chess::tests::walk::Pick pick);
@@ -633,6 +635,7 @@ void steps_chess_tests_games_fifty_moves(program::Machine& ctx);
 void steps_chess_tests_games_nothing_to_take_back(program::Machine& ctx);
 void steps_chess_tests_games_a_right_that_was_there_once_makes_another_position(program::Machine& ctx);
 void steps_chess_tests_games_a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken(program::Machine& ctx);
+void steps_chess_tests_games_a_passed_square_the_king_forbids_is_no_difference(program::Machine& ctx);
 rt::Text steps_chess_tests_opponent_best_move(program::Machine& ctx, const rt::Text& t,
                                               slg_program::chess::search::Depth depth);
 void steps_chess_tests_opponent_leaving_moves_out_changes_nothing(program::Machine& ctx);
@@ -651,8 +654,27 @@ bool steps_chess_tests_rules_same_position(program::Machine& ctx, const rt::Text
 rt::Text steps_chess_tests_rules_said(program::Machine& ctx, const rt::Text& t, const rt::Text& move);
 rt::List<rt::Text> steps_chess_tests_rules_promotions(program::Machine& ctx, const rt::Text& t);
 slg_program::chess::ending::Verdict steps_chess_tests_rules_over(program::Machine& ctx, const rt::Text& t);
+void steps_chess_tests_table_a_board_is_drawn_with_white_below(program::Machine& ctx);
+rt::Text steps_chess_tests_table_how_a_position_stands(program::Machine& ctx, const rt::Text& t);
+rt::Text steps_chess_tests_table_how_a_game_ended(program::Machine& ctx, slg_program::chess::ending::Reason by);
+void steps_chess_tests_table_every_command_shows_the_board(program::Machine& ctx);
+void steps_chess_tests_table_no_game_begins_anywhere(program::Machine& ctx);
+void steps_chess_tests_table_a_game_is_written_down(program::Machine& ctx);
+void steps_chess_tests_table_the_moves_of_any_position(program::Machine& ctx);
+void steps_chess_tests_table_a_draw_is_claimed_at_the_table(program::Machine& ctx);
+void steps_chess_tests_table_the_machine_at_the_table(program::Machine& ctx);
+void steps_chess_tests_table_what_may_be_asked_of_any_position(program::Machine& ctx);
 
-// test chess.laws.a_move_and_its_taking_back_is_nothing (chess/laws.slg:30)
+// test chess.laws.a_walk_begins_where_it_says (chess/laws.slg:34)
+void steps_chess_laws_a_walk_begins_where_it_says(program::Machine& ctx) {
+  slg_program::chess::tests::walk::begin(ctx, 3_i);
+  rt::check(ctx.world.current == rt::at(slg_program::chess::tests::walk::near(), 3_i));
+  slg_program::chess::tests::walk::step(ctx, 0_i);
+  rt::check(rt::map(ctx.world.past, [&](const slg_program::chess::game::Ply& it) { return it.before; }) ==
+            rt::List<slg_program::chess::position::Position>{rt::at(slg_program::chess::tests::walk::near(), 3_i)});
+}
+
+// test chess.laws.a_move_and_its_taking_back_is_nothing (chess/laws.slg:41)
 void steps_chess_laws_a_move_and_its_taking_back_is_nothing(program::Machine& ctx,
                                                             slg_program::chess::tests::walk::Near n,
                                                             slg_program::chess::tests::walk::Pick pick) {
@@ -671,7 +693,7 @@ void steps_chess_laws_a_move_and_its_taking_back_is_nothing(program::Machine& ct
 }
 
 // a list that is short of a move breaks no other law: this one holds the quick way to the legal moves against the rule itself, and asks the rule about moves that are none: any two squares, and what the other side could do
-// test chess.laws.no_legal_move_is_left_out (chess/laws.slg:41)
+// test chess.laws.no_legal_move_is_left_out (chess/laws.slg:52)
 void steps_chess_laws_no_legal_move_is_left_out([[maybe_unused]] program::Machine& ctx,
                                                 slg_program::chess::tests::walk::Near n,
                                                 slg_program::chess::tests::walk::Pick pick,
@@ -703,7 +725,7 @@ void steps_chess_laws_no_legal_move_is_left_out([[maybe_unused]] program::Machin
 }
 
 // a pawn that goes two squares goes over nobody, nor does a king that castles, nor its rook; and through check is where the king alone could not have gone
-// test chess.laws.only_knights_jump (chess/laws.slg:52)
+// test chess.laws.only_knights_jump (chess/laws.slg:63)
 void steps_chess_laws_only_knights_jump([[maybe_unused]] program::Machine& ctx, slg_program::chess::tests::walk::Near n,
                                         slg_program::chess::tests::walk::Pick pick) {
   rt::claim(slg_program::chess::tests::walk::valid_near(n), "argument `n`");
@@ -726,7 +748,7 @@ void steps_chess_laws_only_knights_jump([[maybe_unused]] program::Machine& ctx, 
 }
 
 // where men go and what they attack are worked out apart; on a square with an enemy they must agree
-// test chess.laws.a_man_takes_what_it_attacks (chess/laws.slg:70)
+// test chess.laws.a_man_takes_what_it_attacks (chess/laws.slg:81)
 void steps_chess_laws_a_man_takes_what_it_attacks([[maybe_unused]] program::Machine& ctx,
                                                   slg_program::chess::tests::walk::Near n,
                                                   slg_program::chess::tests::walk::Pick pick) {
@@ -743,7 +765,7 @@ void steps_chess_laws_a_man_takes_what_it_attacks([[maybe_unused]] program::Mach
 }
 
 // what is left is a position again, so no king can be taken: pins, checks from behind, a king that steps back on the line of its check, a pawn taken in passing that uncovers a rook. A move that takes takes one man of the other side, any other move none, and nobody comes to the board. The fifty moves are counted from the last pawn move or capture, and a king or rook that comes home again has still moved
-// test chess.laws.what_a_move_leaves_behind (chess/laws.slg:84)
+// test chess.laws.what_a_move_leaves_behind (chess/laws.slg:95)
 void steps_chess_laws_what_a_move_leaves_behind([[maybe_unused]] program::Machine& ctx,
                                                 slg_program::chess::tests::walk::Near n,
                                                 slg_program::chess::tests::walk::Pick pick) {
@@ -768,7 +790,7 @@ void steps_chess_laws_what_a_move_leaves_behind([[maybe_unused]] program::Machin
 }
 
 // a position is its text. A move as it is said names one move: file, rank or both are there when they have to be; only moves to one square can be said alike
-// test chess.laws.texts_say_one_thing (chess/laws.slg:98)
+// test chess.laws.texts_say_one_thing (chess/laws.slg:109)
 void steps_chess_laws_texts_say_one_thing([[maybe_unused]] program::Machine& ctx,
                                           slg_program::chess::tests::walk::Near n,
                                           slg_program::chess::tests::walk::Pick pick) {
@@ -790,7 +812,7 @@ void steps_chess_laws_texts_say_one_thing([[maybe_unused]] program::Machine& ctx
 }
 
 // a rule that is right for white and wrong for black shows here
-// test chess.laws.colours_do_not_matter (chess/laws.slg:109)
+// test chess.laws.colours_do_not_matter (chess/laws.slg:120)
 void steps_chess_laws_colours_do_not_matter([[maybe_unused]] program::Machine& ctx,
                                             slg_program::chess::tests::walk::Near n,
                                             slg_program::chess::tests::walk::Pick pick) {
@@ -813,7 +835,7 @@ void steps_chess_laws_colours_do_not_matter([[maybe_unused]] program::Machine& c
 }
 
 // the fool's mate and the scholar's; vectors/games.tsv has the longer ones, for the printed programs
-// test chess.tests.games.games_of_the_books (chess/tests/games.slg:19)
+// test chess.tests.games.games_of_the_books (chess/tests/games.slg:20)
 slg_program::chess::ending::Verdict steps_chess_tests_games_games_of_the_books(program::Machine& ctx,
                                                                                const rt::Text& score) {
   rt::test::argument("score", score);
@@ -821,7 +843,7 @@ slg_program::chess::ending::Verdict steps_chess_tests_games_games_of_the_books(p
   return slg_program::chess::game::verdict(ctx);
 }
 
-// test chess.tests.games.a_move_is_understood_either_way (chess/tests/games.slg:26)
+// test chess.tests.games.a_move_is_understood_either_way (chess/tests/games.slg:27)
 void steps_chess_tests_games_a_move_is_understood_either_way(program::Machine& ctx) {
   slg_program::chess::tests::games::play_all(ctx, "e2e4 e7e5 Nf3 b8c6 f1b5 a6 O-O"s);
   rt::check([&]() -> bool {
@@ -831,7 +853,7 @@ void steps_chess_tests_games_a_move_is_understood_either_way(program::Machine& c
 }
 
 // what may be claimed must be claimed; at the fifth time nobody has to
-// test chess.tests.games.the_same_position_again (chess/tests/games.slg:31)
+// test chess.tests.games.the_same_position_again (chess/tests/games.slg:32)
 void steps_chess_tests_games_the_same_position_again(program::Machine& ctx) {
   slg_program::chess::game::set_up(ctx, slg_program::chess::fen::read("4k1n1/8/8/8/8/8/8/4K1N1 w - - 0 1"s));
   slg_program::chess::tests::games::play_all(ctx, "Nf3 Nf6 Ng1 Ng8 Nf3 Nf6 Ng1"s);
@@ -866,7 +888,7 @@ void steps_chess_tests_games_the_same_position_again(program::Machine& ctx) {
 }
 
 // fifty moves are claimed at the hundredth quiet move of the two sides, or with the move that makes it so; a move that is none makes nothing
-// test chess.tests.games.fifty_moves (chess/tests/games.slg:52)
+// test chess.tests.games.fifty_moves (chess/tests/games.slg:53)
 void steps_chess_tests_games_fifty_moves(program::Machine& ctx) {
   slg_program::chess::game::set_up(ctx, slg_program::chess::fen::read("4k3/8/8/8/8/8/4R3/4K3 b - - 98 80"s));
   const auto away = slg_program::chess::tests::games::move_of(ctx, "Kd7"s);
@@ -889,7 +911,7 @@ void steps_chess_tests_games_fifty_moves(program::Machine& ctx) {
 }
 
 // another game has no past, and one that is over says so whatever the move
-// test chess.tests.games.nothing_to_take_back (chess/tests/games.slg:67)
+// test chess.tests.games.nothing_to_take_back (chess/tests/games.slg:68)
 void steps_chess_tests_games_nothing_to_take_back(program::Machine& ctx) {
   slg_program::chess::tests::games::play_all(ctx, "f3 e5 g4 Qh4#"s);
   rt::test::step(rt::test::refuses([&] {
@@ -901,7 +923,7 @@ void steps_chess_tests_games_nothing_to_take_back(program::Machine& ctx) {
 }
 
 // the first of the four times both could still castle: that is not the same position
-// test chess.tests.games.a_right_that_was_there_once_makes_another_position (chess/tests/games.slg:75)
+// test chess.tests.games.a_right_that_was_there_once_makes_another_position (chess/tests/games.slg:76)
 void steps_chess_tests_games_a_right_that_was_there_once_makes_another_position(program::Machine& ctx) {
   slg_program::chess::game::set_up(ctx, slg_program::chess::fen::read("4k2r/7p/8/8/8/8/7P/4K2R w Kk - 0 1"s));
   slg_program::chess::tests::games::play_all(ctx, "Rg1 Rg8 Rh1 Rh8 Rg1 Rg8 Rh1 Rh8"s);
@@ -913,7 +935,7 @@ void steps_chess_tests_games_a_right_that_was_there_once_makes_another_position(
 }
 
 // a passed square nobody can use is no difference; one that can be used is
-// test chess.tests.games.a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken (chess/tests/games.slg:84)
+// test chess.tests.games.a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken (chess/tests/games.slg:85)
 void steps_chess_tests_games_a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken(program::Machine& ctx) {
   slg_program::chess::game::set_up(ctx, slg_program::chess::fen::read("4k1n1/8/8/8/8/8/4P3/4K1N1 w - - 0 1"s));
   slg_program::chess::tests::games::play_all(ctx, "e4 Nf6 Nf3 Ng8 Ng1 Nf6 Nf3 Ng8 Ng1"s);
@@ -926,6 +948,19 @@ void steps_chess_tests_games_a_pawn_just_passed_makes_another_position_only_if_i
   slg_program::chess::tests::games::play_all(ctx, "Nf3 Ne7 Ng1 Ng8"s);
   rt::test::step(rt::test::gives([&] { return slg_program::chess::game::claim_draw(ctx); },
                                  [&] { return slg_program::chess::ending::Reason::Threefold; }));
+}
+
+// nor is one where taking would uncover the king: both pawns leave the rank, and the queen sees it
+// test chess.tests.games.a_passed_square_the_king_forbids_is_no_difference (chess/tests/games.slg:97)
+void steps_chess_tests_games_a_passed_square_the_king_forbids_is_no_difference([[maybe_unused]] program::Machine& ctx) {
+  const auto passed = slg_program::chess::fen::read("8/8/8/8/k2Pp2Q/8/8/3K4 b - d3 0 1"s);
+  rt::check(slg_program::chess::ending::same(passed, [&] {
+    auto changed = passed;
+    changed.passed = {};
+    rt::claim((!changed.passed.has_value() || slg_program::chess::board::valid_square((*changed.passed))),
+              "field `passed`");
+    return changed;
+  }()));
 }
 
 // mate in one, a queen for nothing, a man won though it is taken back
@@ -947,7 +982,7 @@ rt::Text steps_chess_tests_opponent_best_move([[maybe_unused]] program::Machine&
   }();
 }
 
-// test chess.tests.opponent.leaving_moves_out_changes_nothing (chess/tests/opponent.slg:52)
+// test chess.tests.opponent.leaving_moves_out_changes_nothing (chess/tests/opponent.slg:54)
 void steps_chess_tests_opponent_leaving_moves_out_changes_nothing([[maybe_unused]] program::Machine& ctx) {
   for (const auto& p : slg_program::chess::tests::opponent::thin()) {
     rt::check([&]() -> bool {
@@ -962,7 +997,7 @@ void steps_chess_tests_opponent_leaving_moves_out_changes_nothing([[maybe_unused
 }
 
 // the dearest prize is looked at first and is defended here: the free knight is the better one
-// test chess.tests.opponent.the_first_capture_is_not_the_last_word (chess/tests/opponent.slg:59)
+// test chess.tests.opponent.the_first_capture_is_not_the_last_word (chess/tests/opponent.slg:61)
 void steps_chess_tests_opponent_the_first_capture_is_not_the_last_word([[maybe_unused]] program::Machine& ctx) {
   const auto p = slg_program::chess::fen::read("7k/8/4p3/3r4/n7/8/8/K2Q4 w - - 0 1"s);
   rt::check([&]() -> bool {
@@ -972,7 +1007,7 @@ void steps_chess_tests_opponent_the_first_capture_is_not_the_last_word([[maybe_u
 }
 
 // the machine's move is a move of the game: it can end it, and there is none after that
-// test chess.tests.opponent.the_machine_plays (chess/tests/opponent.slg:65)
+// test chess.tests.opponent.the_machine_plays (chess/tests/opponent.slg:67)
 void steps_chess_tests_opponent_the_machine_plays(program::Machine& ctx) {
   slg_program::chess::game::set_up(ctx, slg_program::chess::fen::read("6k1/5ppp/8/8/8/8/8/K3R3 w - - 0 1"s));
   slg_program::chess::opponent::answer(ctx);
@@ -1105,6 +1140,120 @@ slg_program::chess::ending::Verdict steps_chess_tests_rules_over([[maybe_unused]
       rt::List<slg_program::chess::position::Position>{slg_program::chess::fen::read(t)});
 }
 
+// test chess.tests.table.a_board_is_drawn_with_white_below (chess/tests/table.slg:11)
+void steps_chess_tests_table_a_board_is_drawn_with_white_below([[maybe_unused]] program::Machine& ctx) {
+  const auto p = slg_program::chess::fen::read("k6r/7p/8/8/8/8/P7/K6R w - - 0 1"s);
+  rt::check(slg_program::chess::render::lines(p) ==
+            rt::List<rt::Text>{"8  k . . . . . . r"s, "7  . . . . . . . p"s, "6  . . . . . . . ."s,
+                               "5  . . . . . . . ."s, "4  . . . . . . . ."s, "3  . . . . . . . ."s,
+                               "2  P . . . . . . ."s, "1  K . . . . . . R"s, "   a b c d e f g h"s});
+}
+
+// test chess.tests.table.how_a_position_stands (chess/tests/table.slg:25)
+rt::Text steps_chess_tests_table_how_a_position_stands([[maybe_unused]] program::Machine& ctx, const rt::Text& t) {
+  rt::test::argument("t", t);
+  return slg_program::chess::tests::table::said(t);
+}
+
+// test chess.tests.table.how_a_game_ended (chess/tests/table.slg:40)
+rt::Text steps_chess_tests_table_how_a_game_ended([[maybe_unused]] program::Machine& ctx,
+                                                  slg_program::chess::ending::Reason by) {
+  rt::test::argument("by", by);
+  return slg_program::chess::render::sentence(
+      slg_program::chess::game::opening(),
+      slg_program::chess::ending::Verdict{slg_program::chess::ending::Verdict::Draw{.by = by}});
+}
+
+// each command shows the board that it leaves, and `show` the position as well
+// test chess.tests.table.every_command_shows_the_board (chess/tests/table.slg:53)
+void steps_chess_tests_table_every_command_shows_the_board(program::Machine& ctx) {
+  const auto start = "7k/8/8/8/8/8/P7/K7 w - - 0 1"s;
+  const auto one = "7k/8/8/8/P7/8/8/K7 b - a3 0 1"s;
+  const auto two = "8/6k1/8/8/P7/8/8/K7 w - - 1 2"s;
+  slg_program::chess::table::new_(ctx, start);
+  slg_program::chess::table::play(ctx, "a2a4"s);
+  slg_program::chess::table::play(ctx, "Kg7"s);
+  slg_program::chess::table::back(ctx);
+  slg_program::chess::table::show_(ctx);
+  rt::check([&]() -> bool {
+    const auto arg = ctx.use(ctx.out).text();
+    return arg ==
+           rt::concat({slg_program::chess::tests::table::shown(start), slg_program::chess::tests::table::shown(one),
+                       slg_program::chess::tests::table::shown(two), slg_program::chess::tests::table::shown(one),
+                       slg_program::chess::tests::table::shown(one), one, "\n"});
+  }());
+}
+
+// a position that no game can stand in is not set up, and the game that was there goes on
+// test chess.tests.table.no_game_begins_anywhere (chess/tests/table.slg:66)
+void steps_chess_tests_table_no_game_begins_anywhere(program::Machine& ctx) {
+  slg_program::chess::table::play(ctx, "e4"s);
+  rt::test::step(rt::test::refuses([&] { slg_program::chess::table::new_(ctx, "4k3/8/8/8/8/8/8/8 w - - 0 1"s); },
+                                   [&] { return rt::Failure{"NotLawful"}; }));
+  rt::test::step(rt::test::refuses([&] { slg_program::chess::table::new_(ctx, "hello"s); },
+                                   [&] { return rt::Failure{"NotAPosition"}; }));
+  rt::check(rt::size(ctx.world.past) == 1_i);
+}
+
+// test chess.tests.table.a_game_is_written_down (chess/tests/table.slg:74)
+void steps_chess_tests_table_a_game_is_written_down(program::Machine& ctx) {
+  for (const auto& m : rt::List<rt::Text>{"f3"s, "e5"s, "g4"s, "Qh4#"s}) {
+    slg_program::chess::table::play(ctx, m);
+  }
+  const auto before = rt::size(ctx.use(ctx.out).text());
+  slg_program::chess::table::score(ctx);
+  slg_program::chess::table::moves_of(ctx);
+  rt::check(rt::drop(ctx.use(ctx.out).text(), before) == "1. f3\n1... e5\n2. g4\n2... Qh4#\ncheckmate, black wins\n"s);
+  rt::test::step(
+      rt::test::refuses([&] { slg_program::chess::table::play(ctx, "e4"s); }, [&] { return rt::Failure{"GameOver"}; }));
+}
+
+// what may be played, and not what the king could step into; of the position asked for, however the game here stands
+// test chess.tests.table.the_moves_of_any_position (chess/tests/table.slg:83)
+void steps_chess_tests_table_the_moves_of_any_position(program::Machine& ctx) {
+  for (const auto& m : rt::List<rt::Text>{"f3"s, "e5"s, "g4"s, "Qh4#"s}) {
+    slg_program::chess::table::play(ctx, m);
+  }
+  const auto before = rt::size(ctx.use(ctx.out).text());
+  slg_program::chess::table::moves_of(ctx, rt::some("7k/8/8/8/8/8/1r5P/K7 w - - 0 1"s));
+  rt::check(rt::sort(rt::split(rt::drop(ctx.use(ctx.out).text(), before), "\n"s)) ==
+            rt::List<rt::Text>{""s, "a1b2 Kxb2"s, "h2h3 h3"s, "h2h4 h4"s, "white to move"s});
+}
+
+// test chess.tests.table.a_draw_is_claimed_at_the_table (chess/tests/table.slg:92)
+void steps_chess_tests_table_a_draw_is_claimed_at_the_table(program::Machine& ctx) {
+  const auto still = "3k4/8/8/8/8/8/4R3/4K3 w - - 99 80"s;
+  slg_program::chess::table::new_(ctx, still);
+  rt::test::step(
+      rt::test::refuses([&] { slg_program::chess::table::claim(ctx); }, [&] { return rt::Failure{"NothingToClaim"}; }));
+  slg_program::chess::table::claim(ctx, rt::some("Kd1"s));
+  rt::check(rt::at(rt::reversed(rt::split(ctx.use(ctx.out).text(), "\n"s)), 1_i) ==
+            "draw: fifty moves without a pawn move or a capture"s);
+  const auto before = rt::size(ctx.use(ctx.out).text());
+  slg_program::chess::table::moves_of(ctx);
+  rt::check(rt::drop(ctx.use(ctx.out).text(), before) == "draw: fifty moves without a pawn move or a capture\n"s);
+}
+
+// test chess.tests.table.the_machine_at_the_table (chess/tests/table.slg:103)
+void steps_chess_tests_table_the_machine_at_the_table(program::Machine& ctx) {
+  slg_program::chess::table::new_(ctx, "6k1/5ppp/8/8/8/8/8/K3R3 w - - 0 1"s);
+  const auto before = rt::size(ctx.use(ctx.out).text());
+  const auto mate = slg_program::chess::tests::table::shown("4R1k1/5ppp/8/8/8/8/8/K7 b - - 1 1"s);
+  slg_program::chess::table::answer(ctx);
+  rt::check(rt::drop(ctx.use(ctx.out).text(), before) == rt::concat({"Re8#\n", mate}));
+}
+
+// the count is the one the world agrees on
+// test chess.tests.table.what_may_be_asked_of_any_position (chess/tests/table.slg:111)
+void steps_chess_tests_table_what_may_be_asked_of_any_position(program::Machine& ctx) {
+  slg_program::chess::table::count(ctx, 2_i);
+  slg_program::chess::table::best(ctx, 1_i, "k7/2Q5/8/8/8/8/8/K7 b - - 0 1"s);
+  slg_program::chess::table::best(ctx, 1_i, "4k3/8/8/3q4/4P3/8/8/4K3 w - - 0 1"s);
+  const auto lines = rt::split(ctx.use(ctx.out).text(), "\n"s);
+  rt::check(rt::at(lines, 0_i) == "400"s && rt::at(lines, 1_i) == "no move"s &&
+            rt::starts_with(rt::at(lines, 2_i), "e4d5 "s));
+}
+
 void run(const rt::test::Config& config) {
   Suite suite{config};
   rt::name_rules({
@@ -1176,6 +1325,43 @@ void run(const rt::test::Config& config) {
                    rt::map(s.before.past, [&](const slg_program::chess::game::Ply& it) { return it.before; }),
                    rt::List<slg_program::chess::position::Position>{s.before.current})) ==
                    slg_program::chess::ending::Verdict{slg_program::chess::ending::Verdict::Open{}};
+      });
+    }};
+  },
+       .traced = {program::rule::chess_tests_walk_begin, program::rule::chess_tests_walk_step},
+       .start = {program::rule::chess_tests_walk_begin, program::rule::chess_tests_walk_step},
+       .whole_decides = true,
+       .starts_under = {},
+       .has_params = false,
+       .mentions = Mentions{{{-2_i, -1_i, 0_i,  1_i,  2_i,  3_i,  4_i,  5_i,  6_i,  7_i,  8_i,  9_i,   10_i,
+                              12_i, 16_i, 56_i, 57_i, 58_i, 59_i, 60_i, 61_i, 62_i, 63_i, 64_i, 150_i, 255_i},
+                             {" "s, "-"s, "/"s, "1"s, "11111111"s, "B"s, "K"s, "N"s, "P"s, "Q"s, "R"s, "abcdefgh"s,
+                              "b"s, "k"s, "q"s, "w"s}},
+                            [](Seen& seen) {
+    see_0(slg_program::chess::board::straight_steps, seen);
+    see_0(slg_program::chess::board::diagonal_steps, seen);
+    see_0(slg_program::chess::board::knight_steps, seen);
+    see_1(slg_program::chess::board::straights(), seen);
+    see_1(slg_program::chess::board::diagonals(), seen);
+    see_2(slg_program::chess::board::knights(), seen);
+    see_2(slg_program::chess::board::kings(), seen);
+    see_2(slg_program::chess::board::white_pawns(), seen);
+    see_2(slg_program::chess::board::black_pawns(), seen);
+    see_3(slg_program::chess::fen::opening_text, seen);
+    see_4(slg_program::chess::game::opening(), seen);
+    see_5(slg_program::chess::moves::officers, seen);
+    see_6(slg_program::chess::position::castles, seen);
+    see_7(slg_program::chess::tests::walk::near(), seen);
+  }}});
+  // a walk is one move from one position, or the laws that walk would play whole games, a hundred times over
+  // law chess.laws.a_walk_ends_with_its_move (chess/laws.slg:30)
+  suite.laws.push_back(
+      {.name = "chess.laws.a_walk_ends_with_its_move",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
+      return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
+        return !(rt::size(s.before.past) > 0_i) || (!s.reply.ok() && s.reply.failure().name == "FarEnough");
       });
     }};
   },
@@ -1397,6 +1583,8 @@ void run(const rt::test::Config& config) {
                              [&] { return rt::Failure{"NotAPosition"}; });
   });
   suite.law(0);
+  suite.law(1);
+  suite.test("chess.laws.a_walk_begins_where_it_says", 0, {}, steps_chess_laws_a_walk_begins_where_it_says);
   suite.property("chess.laws.a_move_and_its_taking_back_is_nothing", "chess.laws.a_move_and_its_taking_back_is_nothing",
                  {},
                  Mentions{{{-2_i, -1_i, 0_i,  1_i,  2_i,  3_i,  4_i,  5_i,  6_i,  7_i,  8_i,  9_i,   10_i,
@@ -1631,15 +1819,17 @@ void run(const rt::test::Config& config) {
           slg_program::chess::ending::Verdict::Mate{.winner = slg_program::chess::board::Side::White}};
     });
   });
-  suite.test("chess.tests.games.a_move_is_understood_either_way", 8, {},
+  suite.test("chess.tests.games.a_move_is_understood_either_way", 9, {},
              steps_chess_tests_games_a_move_is_understood_either_way);
-  suite.test("chess.tests.games.the_same_position_again", 9, {}, steps_chess_tests_games_the_same_position_again);
-  suite.test("chess.tests.games.fifty_moves", 10, {}, steps_chess_tests_games_fifty_moves);
-  suite.test("chess.tests.games.nothing_to_take_back", 11, {}, steps_chess_tests_games_nothing_to_take_back);
-  suite.test("chess.tests.games.a_right_that_was_there_once_makes_another_position", 12, {},
+  suite.test("chess.tests.games.the_same_position_again", 10, {}, steps_chess_tests_games_the_same_position_again);
+  suite.test("chess.tests.games.fifty_moves", 11, {}, steps_chess_tests_games_fifty_moves);
+  suite.test("chess.tests.games.nothing_to_take_back", 12, {}, steps_chess_tests_games_nothing_to_take_back);
+  suite.test("chess.tests.games.a_right_that_was_there_once_makes_another_position", 13, {},
              steps_chess_tests_games_a_right_that_was_there_once_makes_another_position);
-  suite.test("chess.tests.games.a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken", 13, {},
+  suite.test("chess.tests.games.a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken", 14, {},
              steps_chess_tests_games_a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken);
+  suite.test("chess.tests.games.a_passed_square_the_king_forbids_is_no_difference", 15, {},
+             steps_chess_tests_games_a_passed_square_the_king_forbids_is_no_difference);
   suite.case_test("chess.tests.opponent.best_move case[0]", {}, []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "6k1/5ppp/8/8/8/8/8/K3R3 w - - 0 1"s;
     const auto arg_1 = 2_i;
@@ -1670,11 +1860,11 @@ void run(const rt::test::Config& config) {
     return rt::test::gives([&]() -> rt::Text { return steps_chess_tests_opponent_best_move(ctx, arg_0, arg_1); },
                            [&] { return "Rxd6"s; });
   });
-  suite.test("chess.tests.opponent.leaving_moves_out_changes_nothing", 15, {},
+  suite.test("chess.tests.opponent.leaving_moves_out_changes_nothing", 17, {},
              steps_chess_tests_opponent_leaving_moves_out_changes_nothing);
-  suite.test("chess.tests.opponent.the_first_capture_is_not_the_last_word", 16, {},
+  suite.test("chess.tests.opponent.the_first_capture_is_not_the_last_word", 18, {},
              steps_chess_tests_opponent_the_first_capture_is_not_the_last_word);
-  suite.test("chess.tests.opponent.the_machine_plays", 17, {}, steps_chess_tests_opponent_the_machine_plays);
+  suite.test("chess.tests.opponent.the_machine_plays", 19, {}, steps_chess_tests_opponent_the_machine_plays);
   suite.case_test("chess.tests.perft.ways_to_move case[0]", {}, []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "4k3/8/8/8/8/8/8/4K3 w - - 0 1"s;
     const auto arg_1 = 0_i;
@@ -2168,6 +2358,73 @@ void run(const rt::test::Config& config) {
       return steps_chess_tests_rules_over(ctx, arg_0);
     }, [&] { return slg_program::chess::ending::Verdict{slg_program::chess::ending::Verdict::Open{}}; });
   });
+  suite.test("chess.tests.table.a_board_is_drawn_with_white_below", 31, {},
+             steps_chess_tests_table_a_board_is_drawn_with_white_below);
+  suite.case_test("chess.tests.table.how_a_position_stands case[0]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "4k3/7p/8/8/8/8/P7/4K3 w - - 0 1"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_chess_tests_table_how_a_position_stands(ctx, arg_0); },
+                           [&] { return "white to move"s; });
+  });
+  suite.case_test("chess.tests.table.how_a_position_stands case[1]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "4k3/7p/8/8/8/8/P7/4K3 b - - 0 1"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_chess_tests_table_how_a_position_stands(ctx, arg_0); },
+                           [&] { return "black to move"s; });
+  });
+  suite.case_test("chess.tests.table.how_a_position_stands case[2]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "4k3/7p/8/8/8/8/P3r3/4K3 w - - 0 1"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_chess_tests_table_how_a_position_stands(ctx, arg_0); },
+                           [&] { return "white is in check"s; });
+  });
+  suite.case_test("chess.tests.table.how_a_position_stands case[3]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_chess_tests_table_how_a_position_stands(ctx, arg_0); },
+                           [&] { return "checkmate, black wins"s; });
+  });
+  suite.case_test("chess.tests.table.how_a_position_stands case[4]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "R5k1/5ppp/8/8/8/8/8/K7 b - - 0 1"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_chess_tests_table_how_a_position_stands(ctx, arg_0); },
+                           [&] { return "checkmate, white wins"s; });
+  });
+  suite.case_test("chess.tests.table.how_a_position_stands case[5]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "k7/2Q5/8/8/8/8/8/K7 b - - 0 1"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_chess_tests_table_how_a_position_stands(ctx, arg_0); },
+                           [&] { return "draw: stalemate"s; });
+  });
+  suite.case_test("chess.tests.table.how_a_position_stands case[6]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "4k3/8/8/8/8/8/8/4K3 w - - 0 1"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_chess_tests_table_how_a_position_stands(ctx, arg_0); },
+                           [&] { return "draw: neither side can mate"s; });
+  });
+  suite.case_test("chess.tests.table.how_a_position_stands case[7]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "4k3/8/8/8/8/8/4R3/4K3 b - - 150 120"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_chess_tests_table_how_a_position_stands(ctx, arg_0); },
+                           [&] { return "draw: seventy-five moves without a pawn move or a capture"s; });
+  });
+  suite.case_test("chess.tests.table.how_a_game_ended case[0]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = slg_program::chess::ending::Reason::Threefold;
+    return rt::test::gives([&]() -> rt::Text { return steps_chess_tests_table_how_a_game_ended(ctx, arg_0); },
+                           [&] { return "draw: the third time this position is on the board"s; });
+  });
+  suite.case_test("chess.tests.table.how_a_game_ended case[1]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = slg_program::chess::ending::Reason::Fivefold;
+    return rt::test::gives([&]() -> rt::Text { return steps_chess_tests_table_how_a_game_ended(ctx, arg_0); },
+                           [&] { return "draw: the fifth time this position is on the board"s; });
+  });
+  suite.case_test("chess.tests.table.how_a_game_ended case[2]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = slg_program::chess::ending::Reason::FiftyMoves;
+    return rt::test::gives([&]() -> rt::Text { return steps_chess_tests_table_how_a_game_ended(ctx, arg_0); },
+                           [&] { return "draw: fifty moves without a pawn move or a capture"s; });
+  });
+  suite.test("chess.tests.table.every_command_shows_the_board", 34, {},
+             steps_chess_tests_table_every_command_shows_the_board);
+  suite.test("chess.tests.table.no_game_begins_anywhere", 35, {}, steps_chess_tests_table_no_game_begins_anywhere);
+  suite.test("chess.tests.table.a_game_is_written_down", 36, {}, steps_chess_tests_table_a_game_is_written_down);
+  suite.test("chess.tests.table.the_moves_of_any_position", 37, {}, steps_chess_tests_table_the_moves_of_any_position);
+  suite.test("chess.tests.table.a_draw_is_claimed_at_the_table", 38, {},
+             steps_chess_tests_table_a_draw_is_claimed_at_the_table);
+  suite.test("chess.tests.table.the_machine_at_the_table", 39, {}, steps_chess_tests_table_the_machine_at_the_table);
+  suite.test("chess.tests.table.what_may_be_asked_of_any_position", 40, {},
+             steps_chess_tests_table_what_may_be_asked_of_any_position);
 }
 
 }  // namespace

@@ -5,8 +5,27 @@ import * as rt from "../../../src/runtime/index.ts";
 import * as csv from "../../../src/sheet/csv.ts";
 import * as check from "../../support/checks.ts";
 
-/** test written_and_read_again (sheet/tests/tables.slg:7): what is written is read back, whatever is in the fields; a record has a field at least, for a line has */
+/** test written_and_read_again (sheet/tests/tables.slg:7): what is written is read back, whatever is in the fields, with every row as long as the longest; a record has a field at least, for a line has */
 export function writtenAndReadAgain(_w: World, rows: readonly (readonly string[])[]): null {
-  check.assert(rt.equal(csv.read(csv.write(rows)), rows));
+  const widest = rt.orElse(
+    () =>
+      rt.max(
+        rows.map((it: readonly string[]) => BigInt(it.length)),
+        rt.int,
+      ),
+    () => 0n,
+  );
+  check.assert(
+    rt.equal(
+      csv.read(csv.write(rows)),
+      rows.map((it: readonly string[]) => [
+        ...it,
+        ...rt
+          .range(BigInt(it.length) + 1n, widest, true)
+          .list()
+          .map((_: bigint) => ""),
+      ]),
+    ),
+  );
   return null;
 }

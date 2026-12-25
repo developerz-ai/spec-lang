@@ -4,7 +4,7 @@ use crate::kept::Kept;
 use crate::lay::lay;
 use crate::say::About;
 use crate::schema::holds;
-use spec_lang_cache::Store;
+use spec_lang_cache::{Follow, Store};
 use spec_lang_testing::Config;
 use spec_lang_verbs::ask::ask;
 use spec_lang_verbs::build::{self, Target};
@@ -141,7 +141,9 @@ impl Tools {
                     match suite.chosen(&project, &args.texts("only"), args.text("since"), &config) {
                         Err(why) => Reply::unanswered(&suite.loaded, "test", &why),
                         Ok(chosen) => {
-                            let mut tested = suite.run_some(&chosen, config, &self.store);
+                            let fail_fast = args.flag("fail_fast").unwrap_or(false);
+                            let follow = Follow { fail_fast, ..Follow::default() };
+                            let mut tested = suite.run_heard(&chosen, config, &self.store, follow);
                             suite.explain(&project, &mut tested, config, &self.store, Some(&|| false));
                             suite.reply(&tested)
                         }

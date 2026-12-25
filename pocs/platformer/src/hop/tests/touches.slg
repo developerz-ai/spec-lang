@@ -16,12 +16,20 @@ test a_gem_is_taken_once = {
   assert out.text == "1 gem 3\n";
 }
 
+@why("a gem hangs above the floor: whoever runs under it leaves it there")
+@given(world.under_the_first_gem)
+test a_gem_is_not_taken_from_below = {
+  world.step(rest);
+  assert world.taken == Set();
+}
+
 @why("a life lost keeps the gems taken")
 @given(world.about_to_fall_out_holding_a_gem)
 test a_fall_keeps_the_gems = {
   world.step(rest);
   assert world.lives == 2;
   assert world.taken == Set(1);
+  assert out.text == "1 fall\n";
 }
 
 @why("only a falling body stomps; rising into a crawler hurts")
@@ -37,8 +45,9 @@ test rising_into_a_crawler_hurts = {
 test a_stomp_removes_the_crawler = {
   world.step(rest);
   assert not (1 in world.crawlers);
-  assert world.player.vel.y == 24;
+  assert world.player.vel.y == 24 and not world.player.grounded;
   assert world.lives == 3;
+  assert out.text == "1 stomp 1\n";
 }
 
 @why("walking into a crawler costs a life and restarts the hero")
@@ -48,6 +57,23 @@ test a_crawler_hurts_from_the_side = {
   assert world.lives == 2;
   assert world.player.at == levels.meadow.start;
   assert 1 in world.crawlers;
+}
+
+@why("two at once cost one life, and beside the flag the hit counts and not the flag")
+@given(world.between_two_crawlers_at_the_flag)
+test one_tick_costs_one_life = {
+  world.step(rest);
+  assert world.lives == 2 and world.mode == Playing;
+  assert out.text == "1 hit\n";
+}
+
+@why("the hero is lost below the line, not on it")
+@given(world.falling_onto_the_line)
+test the_line_itself_is_no_fall = {
+  world.step(rest);
+  assert world.player.at.y == -2048 and world.lives == 3;
+  world.step(rest);
+  assert world.lives == 2;
 }
 
 @given(world.about_to_fall_out)
@@ -60,8 +86,9 @@ test falling_out_costs_a_life = {
 @given(world.about_to_fall_out_for_the_last_time)
 test the_last_life_ends_the_game = {
   world.step(rest);
-  assert world.lives == 0;
   assert world.mode == Lost;
+  assert world.summary() == "end 1 lost gems 0/3 lives 0 at 0,0,0";
+  assert out.text == "1 fall\n1 lost\n";
   world.step(rest) -> fail Over;
 }
 
@@ -69,6 +96,7 @@ test the_last_life_ends_the_game = {
 test reaching_the_flag_wins = {
   world.step(rest);
   assert world.mode == Won;
+  assert out.text == "1 won\n";
   world.step(rest) -> fail Over;
 }
 

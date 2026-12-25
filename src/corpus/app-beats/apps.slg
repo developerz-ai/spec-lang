@@ -1,0 +1,28 @@
+// One app, once for each language.
+
+use cli;
+use beats;
+
+@why("a heart as one static binary")
+@target(rust)
+@bin("beats")
+@store(file(".beats.json"))
+app BeatsRust(rules: [beats.begin, beats.count]);
+
+@why("a heart as a Bun program")
+@target(bun)
+@bin("beats")
+@store(file(".beats.json"))
+app BeatsBun(rules: [beats.begin, beats.count]);
+
+@why("a heart as a Ruby program")
+@target(ruby)
+@bin("beats")
+@store(file(".beats.json"))
+app BeatsRuby(rules: [beats.begin, beats.count]);
+
+@why("a heart as one static binary")
+@target(cpp)
+@bin("beats")
+@store(file(".beats.json"))
+app BeatsCpp(rules: [beats.begin, beats.count]);

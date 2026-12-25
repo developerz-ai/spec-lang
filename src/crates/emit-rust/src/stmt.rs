@@ -25,6 +25,13 @@ impl Fx<'_, '_> {
             format!("{l}: {{ {} {tail} }}", out.join(" "))
         } else {
             let tail = self.stmts(&b.stmts, &mut out);
+            // Alone it needs no block; but a part of something is read there, and not lent.
+            if let (Some(alone), []) = (&tail, out.as_slice())
+                && !(alone.place && alone.text.contains('.'))
+            {
+                self.gives_stored = gives_stored;
+                return Code { place: false, ..alone.clone() };
+            }
             let tail = self.tail(tail, &b.stmts, &b.ty);
             format!("{{ {} {tail} }}", out.join(" "))
         };
@@ -521,7 +528,11 @@ impl Fx<'_, '_> {
             }
             (Change::Push, _) => format!("{at}.push({value});"),
             (Change::Insert, _) => format!("{at}.insert({value});"),
-            (Change::Take | Change::Remove, _) => format!("{at}.remove(&{value});"),
+            (Change::Take | Change::Remove, _) => {
+                // A parameter is lent already, and by nothing that is changed here.
+                let lent = value.strip_suffix(".to_owned()").filter(|n| self.lent.get(*n) == Some(&As::Slice));
+                lent.map_or_else(|| format!("{at}.remove(&{value});"), |n| format!("{at}.remove({n});"))
+            }
             // A step of its own: `Fx::step`.
             (Change::Atomic(_), _) => String::new(),
         }

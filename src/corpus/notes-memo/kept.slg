@@ -41,6 +41,16 @@ fn last_of[T](xs: List[T], other: T) -> T = xs.last else other;
 @memo(size: 4)
 fn least(n: Int, by: Int = n * 2) -> Int = n.min(by);
 
+fn the_most(xs: List[Int], by: Int -> Int) -> Int = xs.max(by) else 0;
+
+@memo(size: 2)
+fn farthest(xs: List[Int], from: Int) -> Int = the_most(xs, by: x => (x - from).abs());
+
+test one_that_hands_a_function_on = {
+  assert farthest([1, 5, 9], from: 7) == 1 and farthest([1, 5, 9], from: 2) == 9;
+  assert farthest([1, 5, 9], from: 7) == 1;
+}
+
 test the_large_ones = {
   fib(180) -> 18547707689471986212190138521399707760;
   ways(Cell(20, col: 20)) -> 137846528820;

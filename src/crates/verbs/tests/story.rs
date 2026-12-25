@@ -228,7 +228,10 @@ fn a_row_of_a_table() {
 fn every_check_of_the_corpus_is_told() {
     let few = Config { runs: 2, traces: 2, steps: 4, ..Config::default() };
     let mut told = 0;
-    for dir in std::fs::read_dir(corpus("")).unwrap().map(|e| e.unwrap().path()).filter(|d| d.is_dir()) {
+    let dirs: Vec<_> =
+        std::fs::read_dir(corpus("")).unwrap().map(|e| e.unwrap().path()).filter(|d| d.is_dir()).collect();
+    assert!(dirs.len() > 200, "found only {} programs", dirs.len());
+    for dir in dirs {
         let loaded = Project::open(&dir).and_then(|p| p.check(&Overlay::new())).unwrap();
         let checks: Vec<String> =
             spec_lang_testing::checks(&loaded.program.prog).iter().map(|c| c.name(&loaded.program.prog)).collect();

@@ -8,14 +8,15 @@ use crate::dty::draw_for;
 use crate::kernel::is_event;
 use crate::names;
 use spec_lang_ir::{HandlerId, LabelSet, RuleId, RuleKind, StateId};
-use spec_lang_lir::{LTy, State, StateRole, TypeDef};
+use spec_lang_lir::{LTy, Law, State, StateRole, TypeDef};
 use std::collections::BTreeSet;
 
-/// Types `machine.rs` names without a path: a handler's state has another name.
+/// Types `machine.rs` declares or names without a path, beside Rust's own and those of values: a handler's state has
+/// another name.
 pub const OWN: &[&str] = &[
-    "BTreeMap", "BTreeSet", "Box", "Check", "Draw", "Event", "Failure", "Fun", "Handlers", "Int", "LawDecl", "Machine",
-    "Moment", "Never", "Opt", "Out", "Program", "R", "Range", "Reply", "Seen", "Self", "Show", "Step", "String",
-    "TestDecl", "Trace", "Typed", "Undo", "Vec", "World",
+    "BTreeMap", "BTreeSet", "Check", "Draw", "Event", "Failure", "Fun", "Handlers", "Int", "Kernel", "LawDecl",
+    "Machine", "Moment", "Never", "Opt", "Out", "Program", "R", "Range", "Reply", "Seen", "Self", "Show", "Step",
+    "TestDecl", "Thing", "Trace", "Typed", "Undo", "World",
 ];
 
 /// The states of these roles, each with its field's name.
@@ -70,6 +71,8 @@ pub fn file(cx: &mut Cx<'_>) -> String {
         .collect();
     let digest = digest.join(" ");
     let registers = registers(cx);
+    let things = crate::things::all(cx.lir);
+    out.extend(crate::things::declared(cx, &things));
     let mut consts = String::new();
     if cx.lir.has_labels() {
         consts.push_str(&format!(" const SETS: usize = {};", LabelSet::ALL.len()));
@@ -79,7 +82,7 @@ pub fn file(cx: &mut Cx<'_>) -> String {
     }
     out.push(format!(
         "impl Program for Machine {{\n\
-         type World = World; type Event = Event; type Out = Out; type Typed = Typed; type Undo = Undo;{consts}\n\n\
+         type World = World; type Event = Event; type Out = Out; type Typed = Typed; type Thing = {}; type Undo = Undo;{consts}\n\n\
          {start}\n\n\
          fn world(&self) -> &World {{ &self.world }}\n\n\
          fn set_world(&mut self, world: World) {{ self.world = world; }}\n\n\
@@ -89,8 +92,10 @@ pub fn file(cx: &mut Cx<'_>) -> String {
          fn tests() -> &'static [TestDecl<Machine>] {{ crate::checks::TESTS }}\n\n\
          fn laws() -> &'static [LawDecl<Machine>] {{ crate::checks::LAWS }}\n\n\
          fn checks() -> &'static [Check<Machine>] {{ crate::checks::CHECKS }}\n\n\
-         {draws}\n\n{call}\n\n{}\n\n{} {} }}",
+         {draws}\n\n{call}\n\n{}\n\n{}\n\n{} {} }}",
+        if things.is_empty() { "()" } else { "Thing" },
         declared("world", &digest),
+        crate::things::keys(cx, &things),
         registers.unwrap_or_default(),
         crate::drawn::hooks(cx).join("\n\n"),
         crate::kernel::hooks(cx)
@@ -255,14 +260,14 @@ fn events(cx: &Cx<'_>) -> (Vec<String>, String) {
     (items, methods)
 }
 
-/// What a law over two traces asks of a call; `None` where there is no such law.
+/// What a law over two traces asks of a call; `None` where there is no such law. What falls due by itself is no call.
 fn pairs(cx: &Cx<'_>) -> Option<String> {
     let lir = cx.lir;
-    let traced: BTreeSet<RuleId> =
-        lir.laws.iter().filter(|l| l.beside.is_some()).flat_map(|l| &l.traced).copied().collect();
-    if traced.is_empty() {
+    let over_two: Vec<&Law> = lir.laws.iter().filter(|l| l.beside.is_some()).collect();
+    if over_two.is_empty() {
         return None;
     }
+    let traced: BTreeSet<RuleId> = over_two.iter().flat_map(|l| &l.traced).copied().collect();
     let (mut rules, mut takes) = (Vec::new(), Vec::new());
     for id in &traced {
         let (name, params) = (cx.names.event(*id), &lir.rule(*id).params);
@@ -288,7 +293,7 @@ fn pairs(cx: &Cx<'_>) -> Option<String> {
          fn ids(&self) -> u64 { u64::try_from(rt::world::Waits::counters(self).ids).unwrap_or(0) }
 
 \
-         fn chosen(&mut self, rng: &mut rt::rng::Rng, law: usize) -> Result<Option<rt::law::Next<Event>>, rt::runner::Note> { rt::choice::chosen(self, rng, law) }\n\n\
+         fn chosen(&mut self, rng: &mut rt::rng::Rng, law: usize, close: Option<&mut rt::close::Close<Machine>>) -> Result<Option<rt::law::Next<Event>>, rt::runner::Note> { rt::choice::chosen(self, rng, law, close) }\n\n\
          fn happens(&mut self, rng: &mut rt::rng::Rng, next: &rt::law::Next<Event>, run: &mut rt::law::Executed<Machine>) -> Result<bool, rt::runner::Note> { rt::choice::happens(self, rng, next, run) }"
     } else {
         ""
@@ -333,14 +338,26 @@ fn draws(cx: &mut Cx<'_>) -> String {
     let traced: BTreeSet<RuleId> =
         lir.laws.iter().flat_map(|l| l.traced.iter().chain(&l.start_rules)).copied().collect();
     let mut arms = Vec::new();
+    let things = crate::things::all(lir);
     for id in traced {
         let params = &lir.rule(id).params;
-        let (before, owned) = crate::drawn::owned(cx, params);
+        let (mut before, owned) = crate::drawn::owned(cx, params);
+        before.extend((!things.is_empty()).then(|| "draw.looks(&m.world);".to_string()));
         let fields: Vec<String> = params
             .iter()
             .zip(names::params(params))
             .zip(owned)
-            .map(|((p, n), owned)| format!("{n}: {}", owned.unwrap_or_else(|| draw_for(cx, &p.labels, &p.check))))
+            .enumerate()
+            .map(|(i, ((p, n), owned))| {
+                let drawn = |cx: &mut Cx<'_>| draw_for(cx, &p.labels, &p.check);
+                let value = owned.unwrap_or_else(|| match crate::things::kind(&things, id, i) {
+                    None => drawn(cx),
+                    Some(kind) => {
+                        format!("match draw.about({kind}) {{ Some(Thing::Of{kind}(v)) => v, _ => {} }}", drawn(cx))
+                    }
+                });
+                format!("{n}: {value}")
+            })
             .collect();
         let event = format!("Ok(Event::{} {{ {} }})", cx.names.event(id), fields.join(", "));
         arms.push(match before.is_empty() {
@@ -352,7 +369,7 @@ fn draws(cx: &mut Cx<'_>) -> String {
         "Err(rt::stop(\"E-GEN\", \"no law draws a call\"))".to_string()
     } else {
         let m =
-            if arms.iter().any(|a| a.contains("(m, draw)") || a.contains("m.world.")) { "let m = self; " } else { "" };
+            if arms.iter().any(|a| a.contains("(m, draw)") || a.contains("m.world")) { "let m = self; " } else { "" };
         format!(
             "{m}match rule {{ {} _ => Err(rt::stop(\"E-GEN\", \"no law draws a call of this rule\")), }}",
             arms.join(" ")

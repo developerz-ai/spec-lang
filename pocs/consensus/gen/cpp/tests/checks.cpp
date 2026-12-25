@@ -8,6 +8,7 @@
 #include "raft/server.hpp"
 #include "raft/tests/histories.hpp"
 #include "raft/tests/middle.hpp"
+#include "raft/tests/moves.hpp"
 #include "raft/tests/turns.hpp"
 #include "raft/wire.hpp"
 #include "rt/bytes.hpp"
@@ -908,6 +909,9 @@ void steps_raft_tests_histories_a_new_leader_waits_before_it_changes_the_cluster
 void steps_raft_tests_lines_a_server_leads_and_agrees(program::Machine& ctx);
 void given_raft_tests_lines_it_changes_the_cluster_once_at_a_time(Checks& suite, Machine& ctx);
 void steps_raft_tests_lines_it_changes_the_cluster_once_at_a_time(program::Machine& ctx);
+void given_raft_tests_lines_it_tells_the_others_that_it_leads(Checks& suite, Machine& ctx);
+void steps_raft_tests_lines_it_tells_the_others_that_it_leads(program::Machine& ctx);
+void steps_raft_tests_lines_a_server_that_stands_for_election_changes_nothing(program::Machine& ctx);
 void given_raft_tests_lines_it_comes_back_with_what_it_stored(Checks& suite, Machine& ctx);
 void steps_raft_tests_lines_it_comes_back_with_what_it_stored(program::Machine& ctx);
 void given_raft_tests_lines_only_a_message_to_it_is_heard(Checks& suite, Machine& ctx);
@@ -916,6 +920,13 @@ void steps_raft_tests_middle_figure_3_from_the_middle_of_figure_8(
     program::Machine& ctx, const rt::List<rt::List<slg_program::raft::tests::middle::Step>>& steps);
 void steps_raft_tests_middle_figure_3_from_two_leaders_apart(
     program::Machine& ctx, const rt::List<rt::List<slg_program::raft::tests::middle::Step>>& steps);
+void steps_raft_tests_moves_a_message_arrives_once_or_twice_or_never(program::Machine& ctx);
+void steps_raft_tests_moves_whoever_leads_is_found(program::Machine& ctx);
+void steps_raft_tests_moves_of_two_leaders_the_next_is_found(program::Machine& ctx);
+void steps_raft_tests_moves_a_server_that_stops_is_the_one_named(program::Machine& ctx);
+void steps_raft_tests_moves_what_is_committed_is_applied(program::Machine& ctx);
+void steps_raft_tests_moves_what_arrives_is_heard(program::Machine& ctx);
+void steps_raft_tests_moves_nothing_arrives_where_nothing_was_sent(program::Machine& ctx);
 void steps_raft_tests_turns_one_vote_in_a_term(program::Machine& ctx);
 void steps_raft_tests_turns_no_vote_for_the_past_nor_for_an_older_log(program::Machine& ctx);
 void steps_raft_tests_turns_a_leader_whose_term_is_over_is_refused(program::Machine& ctx);
@@ -1049,8 +1060,29 @@ void steps_raft_tests_lines_it_changes_the_cluster_once_at_a_time(program::Machi
   rt::check(rt::contains(ctx.use(ctx.out).text(), "leader 1 1 0=1,2,3 1:7 1=1,2,3,4\n"s));
 }
 
+// test raft.tests.lines.it_tells_the_others_that_it_leads (raft/tests/lines.slg:26)
+void given_raft_tests_lines_it_tells_the_others_that_it_leads([[maybe_unused]] Checks& suite,
+                                                              [[maybe_unused]] Machine& ctx) {
+  suite.starts_from(ctx, 4, "raft.tests.lines.a_server_leads_and_agrees", {},
+                    steps_raft_tests_lines_a_server_leads_and_agrees);
+}
+void steps_raft_tests_lines_it_tells_the_others_that_it_leads(program::Machine& ctx) {
+  slg_program::raft::node::beat(ctx);
+  rt::check(ctx.use(ctx.out).text() == "2 1 1 append 0 0 1 1:7\n2 3 1 append 1 1 1\n"s);
+}
+
+// test raft.tests.lines.a_server_that_stands_for_election_changes_nothing (raft/tests/lines.slg:32)
+void steps_raft_tests_lines_a_server_that_stands_for_election_changes_nothing(program::Machine& ctx) {
+  slg_program::raft::node::start(ctx, 2_i);
+  slg_program::raft::node::time_out(ctx);
+  rt::test::step(
+      rt::test::refuses([&] { slg_program::raft::node::change(ctx, 4_i); }, [&] { return rt::Failure{"NotLeader"}; }));
+  slg_program::raft::node::show_(ctx);
+  rt::check(rt::contains(ctx.use(ctx.out).text(), "candidate 1 0 0=1,2,3\n"s));
+}
+
 // what it knows of the others and of what is committed is gone; its term, its vote and its log are not
-// test raft.tests.lines.it_comes_back_with_what_it_stored (raft/tests/lines.slg:26)
+// test raft.tests.lines.it_comes_back_with_what_it_stored (raft/tests/lines.slg:40)
 void given_raft_tests_lines_it_comes_back_with_what_it_stored([[maybe_unused]] Checks& suite,
                                                               [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 4, "raft.tests.lines.a_server_leads_and_agrees", {},
@@ -1064,7 +1096,7 @@ void steps_raft_tests_lines_it_comes_back_with_what_it_stored(program::Machine& 
   rt::check(ctx.use(ctx.out).text() == "follower 1 0 0=1,2,3 1:7\n2 1 1 no\n"s);
 }
 
-// test raft.tests.lines.only_a_message_to_it_is_heard (raft/tests/lines.slg:36)
+// test raft.tests.lines.only_a_message_to_it_is_heard (raft/tests/lines.slg:50)
 void given_raft_tests_lines_only_a_message_to_it_is_heard([[maybe_unused]] Checks& suite,
                                                           [[maybe_unused]] Machine& ctx) {
   suite.starts_from(ctx, 4, "raft.tests.lines.a_server_leads_and_agrees", {},
@@ -1112,6 +1144,166 @@ void steps_raft_tests_middle_figure_3_from_two_leaders_apart(
         arg, rt::checked(slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::TimeOut{.no = 1_i}}));
   }();
   rt::check(slg_program::raft::tests::middle::holds(back, steps));
+}
+
+// test raft.tests.moves.a_message_arrives_once_or_twice_or_never (raft/tests/moves.slg:22)
+void steps_raft_tests_moves_a_message_arrives_once_or_twice_or_never([[maybe_unused]] program::Machine& ctx) {
+  const auto asked = slg_program::raft::cluster::after(
+      slg_program::raft::cluster::START(),
+      rt::checked(slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::TimeOut{.no = 1_i}}));
+  rt::check(rt::map(asked.net, [&](const slg_program::raft::model::Message& it) { return it.to; }) ==
+            rt::List<rt::Int>{2_i, 3_i});
+  rt::check(rt::map(slg_program::raft::cluster::after(asked, rt::checked(slg_program::raft::cluster::Move{
+                                                                 slg_program::raft::cluster::Move::Lose{.n = 0_i}}))
+                        .net,
+                    [&](const slg_program::raft::model::Message& it) { return it.to; }) == rt::List<rt::Int>{3_i});
+  rt::check(rt::map(slg_program::raft::cluster::after(asked, rt::checked(slg_program::raft::cluster::Move{
+                                                                 slg_program::raft::cluster::Move::Lose{.n = 3_i}}))
+                        .net,
+                    [&](const slg_program::raft::model::Message& it) { return it.to; }) == rt::List<rt::Int>{2_i});
+  rt::check([&]() -> slg_program::raft::cluster::World {
+    const auto arg = slg_program::raft::cluster::after(
+        asked, rt::checked(slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Lose{.n = 0_i}}));
+    return slg_program::raft::cluster::after(
+        arg, rt::checked(slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Lose{.n = 0_i}}));
+  }().net == rt::List<slg_program::raft::model::Message>{});
+  rt::check(rt::map(slg_program::raft::cluster::after(
+                        asked, rt::checked(slg_program::raft::cluster::Move{
+                                   slg_program::raft::cluster::Move::Deliver{.n = 0_i, .keep = false}}))
+                        .net,
+                    [&](const slg_program::raft::model::Message& it) { return it.to; }) == rt::List<rt::Int>{3_i, 1_i});
+  rt::check(rt::map(slg_program::raft::cluster::after(
+                        asked, rt::checked(slg_program::raft::cluster::Move{
+                                   slg_program::raft::cluster::Move::Deliver{.n = 0_i, .keep = true}}))
+                        .net,
+                    [&](const slg_program::raft::model::Message& it) { return it.to; }) ==
+            rt::List<rt::Int>{2_i, 3_i, 1_i});
+  rt::check([&]() -> bool {
+    const auto arg = slg_program::raft::cluster::after(
+        slg_program::raft::cluster::START(),
+        rt::checked(slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Lose{.n = 7_i}}));
+    return arg == slg_program::raft::cluster::START();
+  }() && [&]() -> bool {
+    const auto arg = slg_program::raft::cluster::after(
+        slg_program::raft::cluster::START(), rt::checked(slg_program::raft::cluster::Move{
+                                                 slg_program::raft::cluster::Move::Deliver{.n = 7_i, .keep = true}}));
+    return arg == slg_program::raft::cluster::START();
+  }());
+}
+
+// a client that comes to any server comes to the one that leads (§5.1)
+// test raft.tests.moves.whoever_leads_is_found (raft/tests/moves.slg:34)
+void steps_raft_tests_moves_whoever_leads_is_found([[maybe_unused]] program::Machine& ctx) {
+  for (const auto& no : rt::list(rt::Range{1_i, 3_i, true})) {
+    const auto w = slg_program::raft::tests::moves::led_by(no);
+    for (const auto& near : rt::list(rt::Range{1_i, 5_i, true})) {
+      const auto asked = slg_program::raft::cluster::after(
+          w, rt::checked(
+                 slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Ask{.at = near, .value_ = 7_i}}));
+      rt::check(rt::size(rt::at(asked.servers, no).kept.log) == 2_i);
+      rt::check(rt::size(slg_program::raft::cluster::after(w, rt::checked(slg_program::raft::cluster::Move{
+                                                                  slg_program::raft::cluster::Move::Beat{.at = near}}))
+                             .net) == 2_i);
+      const auto settled = slg_program::raft::tests::histories::talk(asked, no, rt::mod(no, 3_i) + 1_i);
+      const auto more = rt::at(slg_program::raft::cluster::after(
+                                   settled, rt::checked(slg_program::raft::cluster::Move{
+                                                slg_program::raft::cluster::Move::Change{.at = near, .who = 4_i}}))
+                                   .servers,
+                               no)
+                            .kept.log;
+      rt::check(rt::size(more) == 3_i);
+    }
+  }
+}
+
+// of two that lead, a client may be sent to either: to the next one, from where it asks
+// test raft.tests.moves.of_two_leaders_the_next_is_found (raft/tests/moves.slg:54)
+void steps_raft_tests_moves_of_two_leaders_the_next_is_found([[maybe_unused]] program::Machine& ctx) {
+  const auto two = slg_program::raft::tests::histories::two_leaders_apart();
+  rt::check(rt::map(rt::list(rt::Range{1_i, 5_i, true}),
+                    [&](rt::Int near) { return slg_program::raft::tests::moves::longer_at(two, near); }) ==
+            rt::List<rt::List<rt::Int>>{rt::List<rt::Int>{1_i}, rt::List<rt::Int>{2_i}, rt::List<rt::Int>{1_i},
+                                        rt::List<rt::Int>{1_i}, rt::List<rt::Int>{1_i}});
+}
+
+// test raft.tests.moves.a_server_that_stops_is_the_one_named (raft/tests/moves.slg:60)
+void steps_raft_tests_moves_a_server_that_stops_is_the_one_named([[maybe_unused]] program::Machine& ctx) {
+  const auto w = [&]() -> slg_program::raft::cluster::World {
+    const auto arg = slg_program::raft::tests::moves::led_by(2_i);
+    return slg_program::raft::cluster::after(
+        arg, rt::checked(slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Restart{.no = 2_i}}));
+  }();
+  rt::check(!slg_program::raft::server::leads(rt::at(w.servers, 2_i)) && [&]() -> bool {
+    const auto arg = rt::at(w.servers, 2_i).kept;
+    return arg == rt::at(slg_program::raft::tests::moves::led_by(2_i).servers, 2_i).kept;
+  }());
+}
+
+// what is committed is applied, by each server when it hears of it: without this the last two laws of figure 3 speak of nothing
+// test raft.tests.moves.what_is_committed_is_applied (raft/tests/moves.slg:65)
+void steps_raft_tests_moves_what_is_committed_is_applied([[maybe_unused]] program::Machine& ctx) {
+  const auto w = slg_program::raft::tests::moves::led_by(1_i);
+  rt::check(rt::size(w.applied) == 0_i);
+  const auto two = [&]() -> slg_program::raft::cluster::World {
+    const auto arg = slg_program::raft::cluster::after(
+        w,
+        rt::checked(slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Ask{.at = 1_i, .value_ = 7_i}}));
+    return slg_program::raft::cluster::after(
+        arg,
+        rt::checked(slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Ask{.at = 1_i, .value_ = 8_i}}));
+  }();
+  const auto known = slg_program::raft::tests::histories::talk(two, 1_i, 2_i);
+  const auto first = rt::checked(slg_program::raft::cluster::Applied{
+      .index = 1_i,
+      .entry = rt::checked(slg_program::raft::model::Entry{
+          .term = 1_i,
+          .what = rt::checked(slg_program::raft::model::What{slg_program::raft::model::What::Put{.value_ = 7_i}})}),
+      .in_term = 1_i});
+  const auto second = rt::checked(slg_program::raft::cluster::Applied{
+      .index = 2_i,
+      .entry = rt::checked(slg_program::raft::model::Entry{
+          .term = 1_i,
+          .what = rt::checked(slg_program::raft::model::What{slg_program::raft::model::What::Put{.value_ = 8_i}})}),
+      .in_term = 1_i});
+  rt::check(known.applied == rt::Set<slg_program::raft::cluster::Applied>{first, second});
+}
+
+// one thing happens and then the messages named arrive; when none is under way, none does
+// test raft.tests.moves.what_arrives_is_heard (raft/tests/moves.slg:76)
+void steps_raft_tests_moves_what_arrives_is_heard(program::Machine& ctx) {
+  const auto heard = slg_program::raft::cluster::happens(
+      ctx, rt::checked(slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::TimeOut{.no = 1_i}}),
+      rt::List<rt::Int>{0_i, 0_i});
+  rt::check(rt::map(heard, [&](const slg_program::raft::model::Message& it) { return it.to; }) ==
+            rt::List<rt::Int>{2_i, 3_i});
+  rt::check(ctx.world.world ==
+            slg_program::raft::tests::histories::play(
+                slg_program::raft::cluster::START(),
+                rt::List<slg_program::raft::cluster::Move>{
+                    rt::checked(slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::TimeOut{.no = 1_i}}),
+                    rt::checked(slg_program::raft::cluster::Move{
+                        slg_program::raft::cluster::Move::Deliver{.n = 0_i, .keep = false}}),
+                    rt::checked(slg_program::raft::cluster::Move{
+                        slg_program::raft::cluster::Move::Deliver{.n = 0_i, .keep = false}})}));
+  rt::test::step(rt::test::gives([&] {
+    return slg_program::raft::cluster::happens(
+        ctx, rt::checked(slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Restart{.no = 4_i}}),
+        rt::List<rt::Int>{});
+  }, [&] { return rt::List<slg_program::raft::model::Message>{}; }));
+  rt::test::step(rt::test::gives([&] {
+    return rt::size(slg_program::raft::cluster::happens(
+        ctx, rt::checked(slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Lose{.n = 0_i}}),
+        rt::List<rt::Int>{5_i}));
+  }, [&] { return 1_i; }));
+}
+
+// test raft.tests.moves.nothing_arrives_where_nothing_was_sent (raft/tests/moves.slg:86)
+void steps_raft_tests_moves_nothing_arrives_where_nothing_was_sent(program::Machine& ctx) {
+  rt::test::step(rt::test::gives([&] {
+    return slg_program::raft::cluster::happens(
+        ctx, rt::checked(slg_program::raft::cluster::Move{slg_program::raft::cluster::Move::Restart{.no = 1_i}}),
+        rt::List<rt::Int>{98_i});
+  }, [&] { return rt::List<slg_program::raft::model::Message>{}; }));
 }
 
 // test raft.tests.turns.one_vote_in_a_term (raft/tests/turns.slg:31)
@@ -1373,7 +1565,7 @@ void steps_raft_tests_turns_a_cluster_of_one([[maybe_unused]] program::Machine& 
 }
 
 // what is sent is what is heard
-// test raft.wire.every_message_comes_back (raft/wire.slg:121)
+// test raft.wire.every_message_comes_back (raft/wire.slg:130)
 void steps_raft_wire_every_message_comes_back([[maybe_unused]] program::Machine& ctx,
                                               const slg_program::raft::model::Message& m) {
   rt::claim(valid(m), "argument `m`");
@@ -1383,7 +1575,7 @@ void steps_raft_wire_every_message_comes_back([[maybe_unused]] program::Machine&
 }
 
 // a line from anywhere is a message or is refused; it never stops a server
-// test raft.wire.any_line_is_answered (raft/wire.slg:126)
+// test raft.wire.any_line_is_answered (raft/wire.slg:135)
 void steps_raft_wire_any_line_is_answered([[maybe_unused]] program::Machine& ctx,
                                           const slg_program::raft::model::Message& m, rt::Int at, rt::Int cut,
                                           const rt::Text& add) {
@@ -1627,10 +1819,15 @@ void run(const rt::test::Config& config) {
   suite.test("raft.tests.lines.it_changes_the_cluster_once_at_a_time", 5,
              given_raft_tests_lines_it_changes_the_cluster_once_at_a_time,
              steps_raft_tests_lines_it_changes_the_cluster_once_at_a_time);
-  suite.test("raft.tests.lines.it_comes_back_with_what_it_stored", 6,
+  suite.test("raft.tests.lines.it_tells_the_others_that_it_leads", 6,
+             given_raft_tests_lines_it_tells_the_others_that_it_leads,
+             steps_raft_tests_lines_it_tells_the_others_that_it_leads);
+  suite.test("raft.tests.lines.a_server_that_stands_for_election_changes_nothing", 7, {},
+             steps_raft_tests_lines_a_server_that_stands_for_election_changes_nothing);
+  suite.test("raft.tests.lines.it_comes_back_with_what_it_stored", 8,
              given_raft_tests_lines_it_comes_back_with_what_it_stored,
              steps_raft_tests_lines_it_comes_back_with_what_it_stored);
-  suite.test("raft.tests.lines.only_a_message_to_it_is_heard", 7, given_raft_tests_lines_only_a_message_to_it_is_heard,
+  suite.test("raft.tests.lines.only_a_message_to_it_is_heard", 9, given_raft_tests_lines_only_a_message_to_it_is_heard,
              steps_raft_tests_lines_only_a_message_to_it_is_heard);
   suite.property("raft.tests.middle.figure_3_from_the_middle_of_figure_8",
                  "raft.tests.middle.figure_3_from_the_middle_of_figure_8", {},
@@ -1648,26 +1845,38 @@ void run(const rt::test::Config& config) {
       steps_raft_tests_middle_figure_3_from_two_leaders_apart(ctx, arg_0);
     };
   });
-  suite.test("raft.tests.turns.one_vote_in_a_term", 10, {}, steps_raft_tests_turns_one_vote_in_a_term);
-  suite.test("raft.tests.turns.no_vote_for_the_past_nor_for_an_older_log", 11, {},
+  suite.test("raft.tests.moves.a_message_arrives_once_or_twice_or_never", 12, {},
+             steps_raft_tests_moves_a_message_arrives_once_or_twice_or_never);
+  suite.test("raft.tests.moves.whoever_leads_is_found", 13, {}, steps_raft_tests_moves_whoever_leads_is_found);
+  suite.test("raft.tests.moves.of_two_leaders_the_next_is_found", 14, {},
+             steps_raft_tests_moves_of_two_leaders_the_next_is_found);
+  suite.test("raft.tests.moves.a_server_that_stops_is_the_one_named", 15, {},
+             steps_raft_tests_moves_a_server_that_stops_is_the_one_named);
+  suite.test("raft.tests.moves.what_is_committed_is_applied", 16, {},
+             steps_raft_tests_moves_what_is_committed_is_applied);
+  suite.test("raft.tests.moves.what_arrives_is_heard", 17, {}, steps_raft_tests_moves_what_arrives_is_heard);
+  suite.test("raft.tests.moves.nothing_arrives_where_nothing_was_sent", 18, {},
+             steps_raft_tests_moves_nothing_arrives_where_nothing_was_sent);
+  suite.test("raft.tests.turns.one_vote_in_a_term", 19, {}, steps_raft_tests_turns_one_vote_in_a_term);
+  suite.test("raft.tests.turns.no_vote_for_the_past_nor_for_an_older_log", 20, {},
              steps_raft_tests_turns_no_vote_for_the_past_nor_for_an_older_log);
-  suite.test("raft.tests.turns.a_leader_whose_term_is_over_is_refused", 12, {},
+  suite.test("raft.tests.turns.a_leader_whose_term_is_over_is_refused", 21, {},
              steps_raft_tests_turns_a_leader_whose_term_is_over_is_refused);
-  suite.test("raft.tests.turns.a_message_that_shows_less_cuts_nothing_off", 13, {},
+  suite.test("raft.tests.turns.a_message_that_shows_less_cuts_nothing_off", 22, {},
              steps_raft_tests_turns_a_message_that_shows_less_cuts_nothing_off);
-  suite.test("raft.tests.turns.a_vote_that_comes_late_does_not_count", 14, {},
+  suite.test("raft.tests.turns.a_vote_that_comes_late_does_not_count", 23, {},
              steps_raft_tests_turns_a_vote_that_comes_late_does_not_count);
-  suite.test("raft.tests.turns.whoever_is_not_in_the_cluster_waits", 15, {},
+  suite.test("raft.tests.turns.whoever_is_not_in_the_cluster_waits", 24, {},
              steps_raft_tests_turns_whoever_is_not_in_the_cluster_waits);
-  suite.test("raft.tests.turns.a_leader_shows_each_server_what_it_lacks", 16, {},
+  suite.test("raft.tests.turns.a_leader_shows_each_server_what_it_lacks", 25, {},
              steps_raft_tests_turns_a_leader_shows_each_server_what_it_lacks);
-  suite.test("raft.tests.turns.what_a_majority_holds_is_committed", 17, {},
+  suite.test("raft.tests.turns.what_a_majority_holds_is_committed", 26, {},
              steps_raft_tests_turns_what_a_majority_holds_is_committed);
-  suite.test("raft.tests.turns.an_answer_that_comes_late_takes_nothing_back", 18, {},
+  suite.test("raft.tests.turns.an_answer_that_comes_late_takes_nothing_back", 27, {},
              steps_raft_tests_turns_an_answer_that_comes_late_takes_nothing_back);
-  suite.test("raft.tests.turns.one_change_of_the_cluster_at_a_time", 19, {},
+  suite.test("raft.tests.turns.one_change_of_the_cluster_at_a_time", 28, {},
              steps_raft_tests_turns_one_change_of_the_cluster_at_a_time);
-  suite.test("raft.tests.turns.a_cluster_of_one", 20, {}, steps_raft_tests_turns_a_cluster_of_one);
+  suite.test("raft.tests.turns.a_cluster_of_one", 29, {}, steps_raft_tests_turns_a_cluster_of_one);
   suite.case_fn("raft.wire.written case[0]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = rt::checked(slg_program::raft::model::Message{
         .from = 1_i,
@@ -1793,6 +2002,39 @@ void run(const rt::test::Config& config) {
   suite.case_fn("raft.wire.read case[10]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "1 2 99999999999999999999999999999999999999999 yes"s;
     return rt::test::refuses([&] { slg_program::raft::wire::read(arg_0); }, [&] { return rt::Failure{"NotAMessage"}; });
+  });
+  suite.case_fn("raft.wire.number_of case[0]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "0"s;
+    return rt::test::gives([&] { return slg_program::raft::wire::number_of(arg_0); }, [&] { return 0_i; });
+  });
+  suite.case_fn("raft.wire.number_of case[1]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "907"s;
+    return rt::test::gives([&] { return slg_program::raft::wire::number_of(arg_0); }, [&] { return 907_i; });
+  });
+  suite.case_fn("raft.wire.number_of case[2]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "k"s;
+    return rt::test::refuses([&] { slg_program::raft::wire::number_of(arg_0); },
+                             [&] { return rt::Failure{"NotAMessage"}; });
+  });
+  suite.case_fn("raft.wire.number_of case[3]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "1:"s;
+    return rt::test::refuses([&] { slg_program::raft::wire::number_of(arg_0); },
+                             [&] { return rt::Failure{"NotAMessage"}; });
+  });
+  suite.case_fn("raft.wire.number_of case[4]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "1/"s;
+    return rt::test::refuses([&] { slg_program::raft::wire::number_of(arg_0); },
+                             [&] { return rt::Failure{"NotAMessage"}; });
+  });
+  suite.case_fn("raft.wire.number_of case[5]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "100000000000000000000000000000"s;
+    return rt::test::gives([&] { return slg_program::raft::wire::number_of(arg_0); },
+                           [&] { return 100000000000000000000000000000_i; });
+  });
+  suite.case_fn("raft.wire.number_of case[6]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "1000000000000000000000000000000"s;
+    return rt::test::refuses([&] { slg_program::raft::wire::number_of(arg_0); },
+                             [&] { return rt::Failure{"NotAMessage"}; });
   });
   suite.property("raft.wire.every_message_comes_back", "raft.wire.every_message_comes_back", {},
                  Mentions{{{0_i, 1_i, 2_i, 3_i, 4_i, 5_i, 9_i, 10_i, 30_i, 48_i, 57_i},

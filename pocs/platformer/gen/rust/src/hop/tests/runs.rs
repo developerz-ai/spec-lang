@@ -2,6 +2,7 @@
 
 use crate::rt::{self, Int, R, Range, Show};
 use crate::machine::Machine;
+use std::collections::BTreeSet;
 
 /// Record `hop.tests.runs.Hold`, `hop/tests/runs.slg:8`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -143,15 +144,16 @@ pub fn the_meadow_can_be_won(m: &mut Machine) -> R<()> {
         }
     }
     rt::assert(m.world.mode == crate::hop::model::Mode::Won)?;
-    rt::assert(m.world.ticks == 316)?;
-    rt::assert(rt::int::count(m.world.taken.len()) == 3)?;
-    rt::assert(m.world.lives == 3)?;
+    rt::assert(m.world.taken == BTreeSet::from([1, 2, 3]))?;
+    rt::assert(
+        crate::hop::world::summary(m)? == "end 316 won gems 3/3 lives 3 at 4992,0,0",
+    )?;
     Ok(())
 }
 
 /// the ridge is winnable too
 ///
-/// Test `hop.tests.runs.the_ridge_can_be_won`, `hop/tests/runs.slg:58`.
+/// Test `hop.tests.runs.the_ridge_can_be_won`, `hop/tests/runs.slg:57`.
 pub fn the_ridge_can_be_won(m: &mut Machine) -> R<()> {
     crate::hop::world::start(m, 2)?;
     for h in ridge_win()? {
@@ -168,8 +170,9 @@ pub fn the_ridge_can_be_won(m: &mut Machine) -> R<()> {
         }
     }
     rt::assert(m.world.mode == crate::hop::model::Mode::Won)?;
-    rt::assert(m.world.ticks == 549)?;
-    rt::assert(rt::int::count(m.world.taken.len()) == 3)?;
-    rt::assert(m.world.lives == 3)?;
+    rt::assert(m.world.taken == BTreeSet::from([1, 2, 3]))?;
+    rt::assert(
+        crate::hop::world::summary(m)? == "end 549 won gems 3/3 lives 3 at 6018,698,0",
+    )?;
     Ok(())
 }

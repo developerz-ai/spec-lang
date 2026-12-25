@@ -44,7 +44,7 @@ export const shopInviteRule: rt.RuleInfo<World> = {
       name: "money",
       type: rt.where(
         rt.money(rt.decimal(2), "EUR"),
-        rt.claim(3, "self >= 0EUR", (self: bigint) => self >= 0n),
+        rt.claim(4, "self >= 0EUR", (self: bigint) => self >= 0n),
       ),
       hasDefault: true,
       default: () => 10000n,
@@ -68,7 +68,7 @@ export const shopSupplyRule: rt.RuleInfo<World> = {
       name: "price",
       type: rt.where(
         rt.money(rt.decimal(2), "EUR"),
-        rt.claim(4, "self > 0EUR", (self: bigint) => self > 0n),
+        rt.claim(5, "self > 0EUR", (self: bigint) => self > 0n),
       ),
       hasDefault: false,
     },
@@ -91,7 +91,7 @@ export const shopPlaceRule: rt.RuleInfo<World> = {
       name: "lines",
       type: rt.where(
         rt.list(shop.Line),
-        rt.claim(5, "1 <= self.size <= 10", (self: readonly shop.Line[]) =>
+        rt.claim(6, "1 <= self.size <= 10", (self: readonly shop.Line[]) =>
           ((value: bigint) => 1n <= value && value <= 10n)(BigInt(self.length)),
         ),
       ),
@@ -192,12 +192,25 @@ export const shopRemarkRule: rt.RuleInfo<World> = {
   reads: false,
 };
 
+export const httpSecretRule: rt.RuleInfo<World> = {
+  id: "http.secret",
+  name: "secret",
+  why: "a new one, which nobody can guess",
+  params: [],
+  result: rt.text,
+  call: (w, _a) => http.httpSecret(w),
+  module: "http",
+  triggers: [],
+  reads: false,
+};
+
 export const httpCallRule: rt.RuleInfo<World> = {
   id: "http.call",
   name: "call",
   why: "asks another machine and waits for its answer: a 503 is one, and none is `Unreachable`",
   params: [
     { name: "url", type: rt.url, hasDefault: false },
+    { name: "method", type: http.Method, hasDefault: true, default: () => http.Method.make("Post") },
     { name: "body", type: rt.text, hasDefault: true, default: () => "" },
     {
       name: "headers",
@@ -205,16 +218,29 @@ export const httpCallRule: rt.RuleInfo<World> = {
       hasDefault: true,
       default: () => rt.OrdMap.empty<string, string>(rt.text),
     },
-    { name: "sign", type: rt.option(rt.token), hasDefault: true, default: () => rt.none, labels: 2 },
+    { name: "bearer", type: rt.option(rt.token), hasDefault: true, default: () => rt.none, labels: 2 },
+    {
+      name: "keys",
+      type: rt.map(rt.text, rt.token),
+      hasDefault: true,
+      default: () => rt.OrdMap.empty<string, string>(rt.text),
+      labels: 2,
+    },
+    { name: "sign", type: rt.option(http.Secret), hasDefault: true, default: () => rt.none, labels: 2 },
+    { name: "inside", type: rt.bool, hasDefault: true, default: () => false },
   ],
   result: http.Reply,
   call: (w, a) =>
     http.call(
       w,
       a[0] as string,
-      a[1] as string | undefined,
-      a[2] as rt.OrdMap<string, string> | undefined,
-      a[3] as rt.Option<string> | undefined,
+      a[1] as http.Method | undefined,
+      a[2] as string | undefined,
+      a[3] as rt.OrdMap<string, string> | undefined,
+      a[4] as rt.Option<string> | undefined,
+      a[5] as rt.OrdMap<string, string> | undefined,
+      a[6] as rt.Option<string> | undefined,
+      a[7] as boolean | undefined,
     ),
   module: "http",
   triggers: [],
@@ -227,6 +253,7 @@ export const kernelHttpCallStartRule: rt.RuleInfo<World> = {
   why: undefined,
   params: [
     { name: "url", type: rt.url, hasDefault: false },
+    { name: "method", type: http.Method, hasDefault: true, default: () => http.Method.make("Post") },
     { name: "body", type: rt.text, hasDefault: true, default: () => "" },
     {
       name: "headers",
@@ -234,16 +261,28 @@ export const kernelHttpCallStartRule: rt.RuleInfo<World> = {
       hasDefault: true,
       default: () => rt.OrdMap.empty<string, string>(rt.text),
     },
-    { name: "sign", type: rt.option(rt.token), hasDefault: true, default: () => rt.none },
+    { name: "bearer", type: rt.option(rt.token), hasDefault: true, default: () => rt.none },
+    {
+      name: "keys",
+      type: rt.map(rt.text, rt.token),
+      hasDefault: true,
+      default: () => rt.OrdMap.empty<string, string>(rt.text),
+    },
+    { name: "sign", type: rt.option(http.Secret), hasDefault: true, default: () => rt.none },
+    { name: "inside", type: rt.bool, hasDefault: true, default: () => false },
   ],
   result: kernel.HttpCallStarted,
   call: (w, a) =>
     kernel.httpCallStart(
       w,
       a[0] as string,
-      a[1] as string | undefined,
-      a[2] as rt.OrdMap<string, string> | undefined,
-      a[3] as rt.Option<string> | undefined,
+      a[1] as http.Method | undefined,
+      a[2] as string | undefined,
+      a[3] as rt.OrdMap<string, string> | undefined,
+      a[4] as rt.Option<string> | undefined,
+      a[5] as rt.OrdMap<string, string> | undefined,
+      a[6] as rt.Option<string> | undefined,
+      a[7] as boolean | undefined,
     ),
   module: "kernel",
   triggers: [],
@@ -503,7 +542,7 @@ export const httpCallVerifiesFn: rt.FnInfo<World> = {
   why: "whether it was signed with this secret, which is all that whoever gets it can find out",
   params: [
     { name: "c", type: http.Call, hasDefault: false },
-    { name: "with", type: rt.token, hasDefault: false, labels: 2 },
+    { name: "with", type: http.Secret, hasDefault: false, labels: 2 },
   ],
   result: rt.bool,
   call: (_w, a) => http.callVerifies(a[0] as http.Call, a[1] as string),
@@ -516,6 +555,15 @@ export const httpReplyOkFn: rt.FnInfo<World> = {
   params: [{ name: "r", type: http.Reply, hasDefault: false }],
   result: rt.bool,
   call: (_w, a) => http.replyOk(a[0] as http.Reply),
+};
+
+export const httpPermitFn: rt.FnInfo<World> = {
+  id: "http.permit",
+  name: "permit",
+  why: "whether this request may leave: a `fail` says no more of a secret than that it is not as it has to be",
+  params: [{ name: "c", type: http.Call, hasDefault: false }],
+  result: rt.unit,
+  call: (_w, a) => http.permit(a[0] as http.Call),
 };
 
 export const httpIsPublicFn: rt.FnInfo<World> = {
@@ -675,6 +723,24 @@ export const kernelReadyFn: rt.FnInfo<World> = {
   call: (w, _a) => kernel.ready(w),
 };
 
+export const kernelWhoFn: rt.FnInfo<World> = {
+  id: "kernel.who",
+  name: "who",
+  why: undefined,
+  params: [{ name: "turn", type: kernel.Turn, hasDefault: false, unseen: true }],
+  result: rt.text,
+  call: (_w, a) => kernel.who(a[0] as kernel.Turn),
+};
+
+export const kernelUnfinishedFn: rt.FnInfo<World> = {
+  id: "kernel.unfinished",
+  name: "unfinished",
+  why: undefined,
+  params: [],
+  result: rt.int,
+  call: (w, _a) => kernel.unfinished(w),
+};
+
 export const kernelDueFn: rt.FnInfo<World> = {
   id: "kernel.due",
   name: "due",
@@ -694,6 +760,7 @@ export const shopOrderANewRowIsOneMoreLaw: rt.LawInfo<World> = {
   startsUnder: [],
   bindsStored: false,
   body: (_w, a) => shop.orderANewRowIsOneMore(a[0] as rt.Trace<WorldValue>),
+  things: [{ states: ["cards"], params: [[shopOrderAddRule, 0]] }],
   waits: { fires: [], timed: false, crash: false },
 };
 
@@ -707,6 +774,7 @@ export const shopOrderARowHasTheIdItStandsUnderLaw: rt.LawInfo<World> = {
   startsUnder: ["shop.Order.a_row_has_the_id_it_stands_under"],
   bindsStored: false,
   body: (_w, a) => shop.orderARowHasTheIdItStandsUnder(a[0] as rt.Trace<WorldValue>),
+  things: [{ states: ["cards"], params: [[shopOrderAddRule, 0]] }],
   waits: { fires: [], timed: false, crash: false },
 };
 
@@ -720,6 +788,16 @@ export const shopGoodsAreOnTheShelfOrInAnOrderLaw: rt.LawInfo<World> = {
   startsUnder: [],
   bindsStored: false,
   body: (_w, a) => shop.goodsAreOnTheShelfOrInAnOrder(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["cards"],
+      params: [
+        [shopPlaceRule, 0],
+        [shopPayRule, 0],
+        [shopCancelRule, 0],
+      ],
+    },
+  ],
   waits: { fires: [shopExpireRule], timed: true, crash: false },
 };
 
@@ -733,6 +811,16 @@ export const shopAnOrderIsPaidOnceLaw: rt.LawInfo<World> = {
   startsUnder: [],
   bindsStored: false,
   body: (_w, a) => shop.anOrderIsPaidOnce(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["cards"],
+      params: [
+        [shopPlaceRule, 0],
+        [shopPayRule, 0],
+        [shopCancelRule, 0],
+      ],
+    },
+  ],
   waits: { fires: [shopExpireRule], timed: true, crash: false },
 };
 
@@ -746,6 +834,16 @@ export const shopMoneyIsPaidOrOnACardLaw: rt.LawInfo<World> = {
   startsUnder: [],
   bindsStored: false,
   body: (_w, a) => shop.moneyIsPaidOrOnACard(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["cards"],
+      params: [
+        [shopPlaceRule, 0],
+        [shopPayRule, 0],
+        [shopCancelRule, 0],
+      ],
+    },
+  ],
   waits: { fires: [shopExpireRule], timed: true, crash: false },
 };
 
@@ -759,6 +857,16 @@ export const shopAnOrderNamesAGoodOnceLaw: rt.LawInfo<World> = {
   startsUnder: [],
   bindsStored: false,
   body: (_w, a) => shop.anOrderNamesAGoodOnce(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["cards"],
+      params: [
+        [shopPlaceRule, 0],
+        [shopPayRule, 0],
+        [shopCancelRule, 0],
+      ],
+    },
+  ],
   waits: { fires: [shopExpireRule], timed: true, crash: false },
 };
 
@@ -772,6 +880,17 @@ export const shopOnlyItsOwnerChangesAnOrderLaw: rt.LawInfo<World> = {
   startsUnder: [],
   bindsStored: false,
   body: (_w, a) => shop.onlyItsOwnerChangesAnOrder(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["cards"],
+      params: [
+        [shopPlaceRule, 0],
+        [shopPayRule, 0],
+        [shopCancelRule, 0],
+        [shopRemarkRule, 0],
+      ],
+    },
+  ],
   waits: { fires: [], timed: true, crash: false },
 };
 
@@ -785,6 +904,16 @@ export const shopAnOrderWaitsItsTimeLaw: rt.LawInfo<World> = {
   startsUnder: [],
   bindsStored: false,
   body: (_w, a) => shop.anOrderWaitsItsTime(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["cards"],
+      params: [
+        [shopPlaceRule, 0],
+        [shopPayRule, 0],
+        [shopCancelRule, 0],
+      ],
+    },
+  ],
   waits: { fires: [shopExpireRule], timed: true, crash: false },
 };
 
@@ -796,9 +925,13 @@ const httpCallRuns: rt.TaskRuns<World> = {
     kernel.httpCallStart(
       w,
       a[0] as string,
-      a[1] as string | undefined,
-      a[2] as rt.OrdMap<string, string> | undefined,
-      a[3] as rt.Option<string> | undefined,
+      a[1] as http.Method | undefined,
+      a[2] as string | undefined,
+      a[3] as rt.OrdMap<string, string> | undefined,
+      a[4] as rt.Option<string> | undefined,
+      a[5] as rt.OrdMap<string, string> | undefined,
+      a[6] as rt.Option<string> | undefined,
+      a[7] as boolean | undefined,
     ),
   began: kernel.httpCallBegan,
   note: kernel.httpCallNote,
@@ -825,6 +958,8 @@ export const kernelTable: rt.Kernel<World> = {
     },
   },
   ready: kernel.ready,
+  who: (_, turn) => kernel.who(turn as kernel.Turn),
+  unfinished: kernel.unfinished,
   take: kernel.take,
   waits: {},
   due: kernel.due,
@@ -853,6 +988,7 @@ export const program: rt.Program<World, WorldValue> = {
     shopExpireRule,
     shopBackOnTheShelfRule,
     shopRemarkRule,
+    httpSecretRule,
     httpCallRule,
     kernelHttpCallStartRule,
     kernelHttpCallBeganRule,
@@ -877,6 +1013,7 @@ export const program: rt.Program<World, WorldValue> = {
     shopHeldFn,
     httpCallVerifiesFn,
     httpReplyOkFn,
+    httpPermitFn,
     httpIsPublicFn,
     httpNetHoldsFn,
     httpNetFn,
@@ -892,6 +1029,8 @@ export const program: rt.Program<World, WorldValue> = {
     kernelShopOrderLifeLegalFn,
     kernelShopOrderLifeTags1Fn,
     kernelReadyFn,
+    kernelWhoFn,
+    kernelUnfinishedFn,
     kernelDueFn,
   ],
   laws: [

@@ -43,6 +43,7 @@ fn programs(dir: &Path) -> Vec<(String, Lir)> {
     let mut files: Vec<PathBuf> = std::fs::read_dir(dir).expect("vectors").map(|e| e.expect("a file").path()).collect();
     files.retain(|p| p.extension().is_some_and(|e| e == "json"));
     files.sort();
+    assert!(!files.is_empty(), "no program in {}", dir.display());
     let program = |path: PathBuf| {
         let json = Json::parse(&std::fs::read_to_string(&path).expect("a vector")).expect("JSON");
         let name = path.file_stem().and_then(|n| n.to_str()).expect("a name");

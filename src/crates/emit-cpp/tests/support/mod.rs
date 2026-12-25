@@ -51,7 +51,23 @@ impl Batch {
 }
 
 fn run(script: &Path, args: &[&str]) -> Output {
-    Command::new(script).args(args).output().unwrap_or_else(|e| panic!("{}: {e}", script.display()))
+    let mut command = Command::new(script);
+    if has_ccache() {
+        command.envs(CACHED);
+    }
+    command.args(args).output().unwrap_or_else(|e| panic!("{}: {e}", script.display()))
+}
+
+/// What is printed as it was before is not compiled again, also in a folder made anew: as the judge of the corpus has it
+/// (`scripts/corpus/target.ts`, which says why with these).
+const CACHED: [(&str, &str); 3] = [
+    ("CMAKE_CXX_COMPILER_LAUNCHER", "ccache"),
+    ("CCACHE_SLOPPINESS", "pch_defines,time_macros"),
+    ("CXXFLAGS", "-fpch-preprocess"),
+];
+
+fn has_ccache() -> bool {
+    std::env::var_os("PATH").is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join("ccache").is_file()))
 }
 
 /// The text of a field of a check's line, if it has one.

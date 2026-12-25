@@ -15,13 +15,12 @@ export function theMeadowCanBeWon(w: World): null {
     }
   }
   check.assert(w.mode.kind === "Won");
-  check.assert(w.ticks === 316n);
-  check.assert(w.taken.size === 3n);
-  check.assert(w.lives === 3n);
+  check.assert(rt.equal(w.taken, rt.OrdSet.of(rt.int, [1n, 2n, 3n])));
+  check.assert(world.summary(w) === "end 316 won gems 3/3 lives 3 at 4992,0,0");
   return null;
 }
 
-/** test the_ridge_can_be_won (hop/tests/runs.slg:58): the ridge is winnable too */
+/** test the_ridge_can_be_won (hop/tests/runs.slg:57): the ridge is winnable too */
 export function theRidgeCanBeWon(w: World): null {
   world.start(w, 2n);
   for (const h of runs.ridgeWin()) {
@@ -32,8 +31,7 @@ export function theRidgeCanBeWon(w: World): null {
     }
   }
   check.assert(w.mode.kind === "Won");
-  check.assert(w.ticks === 549n);
-  check.assert(w.taken.size === 3n);
-  check.assert(w.lives === 3n);
+  check.assert(rt.equal(w.taken, rt.OrdSet.of(rt.int, [1n, 2n, 3n])));
+  check.assert(world.summary(w) === "end 549 won gems 3/3 lives 3 at 6018,698,0");
   return null;
 }

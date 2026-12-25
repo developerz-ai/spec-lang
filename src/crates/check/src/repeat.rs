@@ -212,7 +212,6 @@ impl Twice<'_> {
             StmtKind::Mutate { place, .. } if self.may_be_a_list(place) => {
                 Some(format!("moves the items of `{}` again", state(place)?))
             }
-            StmtKind::MemberCall { place, name, .. } => Some(format!("calls `{name}` on `{}` again", state(place)?)),
             _ => None,
         }
     }

@@ -83,6 +83,8 @@ const RESERVED: &[&str] = &[
     "bigint",
     "type",
     "of",
+    // Before a `(` it begins a function, and before a `:` in a class a member.
+    "async",
     "AggregateError",
     "Array",
     "ArrayBuffer",
@@ -232,7 +234,7 @@ mod tests {
 
     #[test]
     fn a_word_of_the_language_is_no_name() {
-        assert_eq!(["next_no", "new", "class", "bigint"].map(camel), ["nextNo", "new_", "class_", "bigint_"]);
+        assert_eq!(["next_no", "new", "class", "async"].map(camel), ["nextNo", "new_", "class_", "async_"]);
         assert_eq!(["task_no", "map", "World"].map(pascal), ["TaskNo", "Map_", "World"]);
         assert_eq!(["_1", "__", "_a"].map(camel), ["x1", "x", "a"]);
         assert_eq!(["value_of", "to_string", "is_nan"].map(camel), ["valueOf_", "toString_", "isNan"]);

@@ -162,6 +162,16 @@ function line(t: Task) → Text
 end
 ```
 
+## `todo.tests.scenarios`
+
+```text
+module todo.tests.scenarios
+
+function letters(n: 1..=201) → Text
+  return (1..=n).map(_ ↦ "a").join("")
+end
+```
+
 ## Limits
 
 - Types, tests, laws and apps are not printed here.

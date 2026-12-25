@@ -5,7 +5,7 @@ import type { World } from "../../src/machine.ts";
 import * as rt from "../../src/runtime/index.ts";
 import * as check from "../support/checks.ts";
 
-/** test as_published (drone/air.slg:49): the check that its authors give: from 1, the 10,000th number is 1043618065 */
+/** test as_published (drone/air.slg:50): the check that its authors give: from 1, the 10,000th number is 1043618065 */
 export function asPublished(_w: World): null {
   let s: bigint = rt.check(air.Seed, 1n);
   for (const _ of rt.range(1n, 10000n, true).list()) {

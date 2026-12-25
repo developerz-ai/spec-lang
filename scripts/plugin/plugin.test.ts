@@ -47,7 +47,10 @@ describe("the hook", () => {
   function after(file: string, report: string, code: number) {
     const bin = join(dir, "bin");
     mkdirSync(bin, { recursive: true });
-    writeFileSync(join(bin, "spec-lang"), `#!/bin/sh\npwd > "${dir}/ran"\ncat <<'END'\n${report}\nEND\nexit ${code}\n`);
+    writeFileSync(
+      join(bin, "spec-lang"),
+      `#!/bin/sh\necho "$@" > "${dir}/asked"\npwd > "${dir}/ran"\ncat <<'END'\n${report}\nEND\nexit ${code}\n`,
+    );
     chmodSync(join(bin, "spec-lang"), 0o755);
     rmSync(join(dir, "ran"), { force: true });
     const input = JSON.stringify({ tool_name: "Write", tool_input: { file_path: file, content: '"file_path": "x.slg"' }, cwd: "/" });
@@ -67,6 +70,8 @@ describe("the hook", () => {
     mkdirSync(shop, { recursive: true });
     const red = after(join(shop, "a.slg"), "  shop\n    pass    test  one\n    FAIL    law  two", 1);
     expect(red).toEqual({ code: 2, said: "  shop\n    FAIL    law  two\n", printed: "", ran: realpathSync(shop) });
+    // The first failure is enough for whoever mends it.
+    expect(readFileSync(join(dir, "asked"), "utf8")).toBe("test --fail-fast\n");
     expect(after(join(shop, "a.slg"), "1 check: 1 passed", 0)).toMatchObject({ code: 0, said: "", printed: "" });
   });
 

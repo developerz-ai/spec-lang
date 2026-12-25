@@ -17,19 +17,20 @@ parity() {
   step "vectors: every program gives the known answers" bun ../../scripts/poc/vectors.ts
 }
 
-# gate [spec|assets|apps]: one part of the gate, or all it has. The two halves of `spec` are legs of their own: `printed`, which
-# the queue asks before every landing, and `checks`. So is `types`, what the queue asks of the apps where a proof of concept has
+# gate [spec|planted|assets|apps]: one part of the gate, or all it has. The two halves of `spec` are legs of their own: `printed`, which
+# the queue asks before every landing, and `checks`. So is `libs`, what the queue asks of the apps where a proof of concept has
 # runtimes of its own; `apps` builds the same and more.
 gate() {
   case "${1:-all}" in
     spec) poc_spec ;;
     printed) poc_printed ;;
     checks) poc_checks ;;
-    types) poc_types ;;
+    libs) poc_libs ;;
+    planted) poc_planted "${@:2}" ;;
     assets) poc_assets ;;
     apps) poc_apps ;;
-    all) poc_spec; [ ! -x assets/bin/check ] || poc_assets; poc_apps ;;
-    *) echo "usage: bin/check [spec|assets|apps]" >&2; return 2 ;;
+    all) poc_spec; [ ! -f mistakes/table.json ] || poc_planted; [ ! -x assets/bin/check ] || poc_assets; poc_apps ;;
+    *) echo "usage: bin/check [spec|planted|assets|apps]" >&2; return 2 ;;
   esac
 }
 
@@ -42,10 +43,10 @@ poc_printed() {
   [ ! -x bin/regen ] || step "generated code is current" bin/regen --check
   # Two seconds, and most of what a change of the printer gets wrong; the other languages wait for `apps`.
   [ ! -f gen/bun/package.json ] || step "generated TypeScript passes its linter and its compiler" \
-    bash -c 'cd gen/bun && bun install --frozen-lockfile --silent && bunx biome check . && bunx tsc --noEmit -p .'
+    bash -c 'cd gen/bun && bun install --frozen-lockfile --silent && bunx biome check --error-on-warnings . && bunx tsc --noEmit -p .'
   [ -f scripts/package.json ] || return 0
   step "scripts: deps" bash -c 'cd scripts && bun install --frozen-lockfile --silent'
-  together "scripts" "cd scripts && bunx biome check ." "cd scripts && bunx tsc -p ." "cd scripts && bun test --timeout 60000"
+  together "scripts" "cd scripts && bunx biome check --error-on-warnings ." "cd scripts && bunx tsc -p ." "cd scripts && bun test --timeout 60000"
 }
 
 poc_checks() {
@@ -53,6 +54,9 @@ poc_checks() {
   slg=$(../../bin/toolchain)
   step "spec checks, lints and tests, in a minute" in_a_minute "$slg" test src --deny warnings
 }
+
+# poc_planted [part of a name]... [--seeds n]: the known mistakes of mistakes/table.json, planted one by one.
+poc_planted() { step "planted: the checks that are there for a mistake see it" bun ../../scripts/poc/planted.ts "$@"; }
 
 # Somebody waits for these checks after every change, so they get a minute of processor time.
 in_a_minute() {
@@ -67,9 +71,12 @@ poc_assets() {
   step "assets: what the recipes make is what is committed, and it loads" assets/bin/check
 }
 
-poc_types() {
+poc_libs() {
   step "printed Rust passes its type checker" rust_types
   step "printed C++ of the libraries passes its type checker" cpp_types
+  # In Ruby a call that fits no longer is only seen when it is made; TypeScript, whose types `spec` has asked, costs a second.
+  step "printed TypeScript is built" gen/bun/bin/build
+  step "vectors: Ruby and TypeScript give the known answers" bun ../../scripts/poc/vectors.ts --only ruby,bun
 }
 
 rust_types() (cd gen/rust && cargo check --quiet --locked)

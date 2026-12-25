@@ -107,6 +107,24 @@ describe("the world an app is in", () => {
       '["list"] ends with 3: lost\n',
     );
   });
+  it("is none when a kill has left half a file: the app is wrong, and the judge goes on", async () => {
+    const app = join(dir, "half");
+    writeFileSync(
+      app,
+      '#!/usr/bin/env bun\nawait Bun.write("s.json", `{"kernel":{"calls":[`);\nconsole.error("no store");\nprocess.exit(1);\n',
+      {
+        mode: 0o755,
+      },
+    );
+    const shell = new Shell([app], { bin: "app", store: "s.json" }, () => 0);
+    try {
+      expect(await worldOf(kills, shell, engine, PATIENT)).toBe('["list"] ends with 1: no store\n');
+      shell.died();
+      expect(shell.calls()).toEqual([]);
+    } finally {
+      await shell.close();
+    }
+  });
   it("is not known while a call is out, or while its file changes", async () => {
     expect(await wrongOf("waits", OUT, "console.log(file.words);", { ms: 50, looks: 1_000 })).toBe(
       'no answer within 0.05 s: 1 calls are out, and the app says [["0"]]',

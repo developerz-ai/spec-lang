@@ -151,11 +151,25 @@ impl<'a, P: Program> Turns<'a, P> {
         Turns { app, patience, known: None, mark: None, calls: Calls::of(app.waits, told) }
     }
 
-    /// Does what is due, then what the replies make ready, then each of `calls` with what that makes ready. `last` runs
-    /// before the lock is let go, and is told what is left. What it takes of the calls to the outside is made by
-    /// `calls.go_out()`.
-    pub fn take(&mut self, calls: &mut [&mut dyn Call<P>], last: impl FnOnce(&Left)) -> Result<Left, Failure> {
-        self.hold(true, |app, held, outside| app.perform(held, outside, calls), last)
+    /// Takes out so many lines that were said, then does what is due, then what the replies make ready, then each of `calls`
+    /// with what that makes ready. `last` runs before the lock is let go, and is told what is left. What it takes of the
+    /// calls to the outside is made by `calls.go_out()`.
+    pub fn take(
+        &mut self,
+        calls: &mut [&mut dyn Call<P>],
+        said: usize,
+        last: impl FnOnce(&Left),
+    ) -> Result<Left, Failure> {
+        let taken = |app: &App<P>, held: &mut Held<P>, outside: &mut Calls<P>| {
+            held.lines.drain(..said.min(held.lines.len()));
+            app.perform(held, outside, calls)
+        };
+        self.hold(true, taken, last)
+    }
+
+    /// From here on a turn waits so long for others that use the store.
+    pub fn wait_for(&mut self, patience: Duration) {
+        self.patience = patience;
     }
 
     /// Takes out so many lines, for they were sent, and does nothing else.
@@ -168,11 +182,14 @@ impl<'a, P: Program> Turns<'a, P> {
         self.hold(true, taken, last)
     }
 
-    /// Makes a call that only reads. False when something is due, ready or not sent, which goes first.
-    pub fn look(&mut self, call: &mut dyn Call<P>) -> Result<bool, Failure> {
+    /// Makes a call that only reads. False when something is due, ready or not sent, which goes first; or when it has said a
+    /// line that is not its answer, for that is kept by the write of a turn. Whoever `stays` sends in its own time what is not
+    /// sent, and answers meanwhile.
+    pub fn look(&mut self, call: &mut dyn Call<P>, stays: bool) -> Result<bool, Failure> {
         let looked = |app: &App<P>, held: &mut Held<P>, outside: &mut Calls<P>| {
             let now = app.now(held)?;
-            if !held.lines.is_empty() || outside.is_idle(held, app.store.as_ref())? {
+            let said = held.lines.len();
+            if said > 0 && !stays || outside.is_idle(held, app.store.as_ref())? {
                 return Ok(false);
             }
             if let Some(live) = &app.waits.live {
@@ -182,7 +199,9 @@ impl<'a, P: Program> Turns<'a, P> {
                 (live.reach)(&mut held.m, now)?;
             }
             app.attempt(held, call, |_, _| Ok(()))?;
-            Ok(true)
+            let is_made = held.lines.len() == said;
+            held.lines.truncate(said);
+            Ok(is_made)
         };
         self.hold(false, looked, |_| {})
     }
@@ -229,7 +248,13 @@ impl<'a, P: Program> Turns<'a, P> {
         };
         // The file is replaced whole, so whoever only reads needs nobody to wait while it is the same.
         let is_known = known.is_some() && !self.is_changed();
-        let _lock = if writes || !is_known { Some(store.lock(writes, self.patience)?) } else { None };
+        let _lock = match (writes || !is_known).then(|| store.lock(writes, self.patience)).transpose() {
+            Ok(lock) => lock,
+            Err(why) => {
+                self.known = known;
+                return Err(why.into());
+            }
+        };
         if self.is_changed() {
             known = None;
         }
@@ -331,7 +356,8 @@ impl<P: Program> App<P> {
         self.left(held, now, fell, since)
     }
 
-    /// Makes the call, then what it makes ready. One that is told of a stop is undone by it, and nothing else is.
+    /// Makes the call, then what it makes ready. One that is told of a stop is undone by it, and nothing else is; a panic
+    /// is one.
     fn attempt(
         &self,
         held: &mut Held<P>,
@@ -341,7 +367,7 @@ impl<P: Program> App<P> {
         let Held { m, lines, .. } = held;
         let outside = self.waits.calls.as_ref();
         let (before, out) = (lines.len(), outside.map(|o| (o.calls)(m).clone()));
-        let made = undo::atomic(m, |m| {
+        let made = undo::caught(m, |m| {
             call.make(m, self.waits.live.as_ref())?;
             lines.extend(call.said(self.said(m)));
             go_on(m, lines)

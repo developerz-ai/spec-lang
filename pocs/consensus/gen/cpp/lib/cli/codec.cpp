@@ -161,7 +161,7 @@ struct Place {
   std::string text() const {
     const std::string before = in == nullptr ? std::string{} : in->text();
     if (index) return before + "[" + std::to_string(*index) + "]";
-    return before.empty() || name.empty() ? before + std::string{name} : before + "." + std::string{name};
+    return before.empty() ? std::string{name} : before + "." + std::string{name};
   }
 };
 

@@ -1,0 +1,87 @@
+// machine-widths pins: `fetch_add` on every width a machine has, signed or not, goes on at the smallest value past the
+// largest; its argument is asked before the place, so an argument that fails says so where the place is not there either.
+
+type Row(a: Atomic[i8] = 0, b: Atomic[u16] = 0);
+state rows: Map[Int, Row];
+state a8: Atomic[i8] = 0;
+state b8: Atomic[u8] = 0;
+state a16: Atomic[i16] = 0;
+state b16: Atomic[u16] = 0;
+state a32: Atomic[i32] = 0;
+state b32: Atomic[u32] = 0;
+state a64: Atomic[i64] = 0;
+state b64: Atomic[u64] = 0;
+
+rule open(k: Int) = {
+  rows[k] = Row();
+}
+
+fn few(n: i8) -> i8 = {
+  if n > 100 { fail Many; }
+  return n;
+}
+
+fn some(n: u16) -> u16 = {
+  if n > 65000 { fail Many; }
+  return n;
+}
+
+rule add(k: Int, n: i8) -> i8 = machine {
+  return rows[k].a.fetch_add(few(n), seq);
+}
+
+rule add_too(k: Int, n: u16) -> u16 = machine {
+  return rows[k].b.fetch_add(some(n), seq);
+}
+
+rule plain(k: Int, n: i8) = machine {
+  rows[k].a.fetch_add(few(n), seq);
+}
+
+rule all(n: i8, m: u8) -> List[Int] = machine {
+  let one = a8.fetch_add(n, seq);
+  let two = b8.fetch_add(m, seq);
+  let three = a16.fetch_add(-32768, seq);
+  let four = b16.fetch_add(65535, seq);
+  let five = a32.fetch_add(-2147483648, seq);
+  let six = b32.fetch_add(4294967295, seq);
+  let seven = a64.fetch_add(-9223372036854775808, seq);
+  let eight = b64.fetch_add(18446744073709551615, seq);
+  return [one.int, two.int, three.int, four.int, five.int, six.int, seven.int, eight.int];
+}
+
+test held = {
+  open(1);
+  add(1, n: 100) -> 0;
+  add(1, n: 100) -> 100;
+  add(1, n: 0) -> -56;
+  add(1, n: 101) -> fail Many;
+  add(2, n: 101) -> fail Many;
+  add(2, n: 1) -> fail Missing;
+  add_too(1, n: 65000) -> 0;
+  add_too(1, n: 1000) -> 65000;
+  add_too(1, n: 0) -> 464;
+  add_too(2, n: 65001) -> fail Many;
+  plain(1, n: -72);
+  assert rows[1].a == -128;
+}
+
+test each(n: i8, m: u8) = {
+  all(n, m: m);
+  all(n, m: m) -> [
+    n.int, m.int, -32768, 65535, -2147483648, 4294967295, -9223372036854775808,
+    18446744073709551615,
+  ];
+  all(n, m: m);
+}
+
+test what_is_there_then = {
+  all(-1, m: 1);
+  assert a8 == -1
+    and b8 == 1
+    and a16 == -32768
+    and b16 == 65535
+    and a32 == -2147483648
+    and b32 == 4294967295;
+  assert a64 == -9223372036854775808 and b64 == 18446744073709551615;
+}

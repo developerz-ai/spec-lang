@@ -25,7 +25,9 @@ pub fn steps(program: &Checked, config: Config, check: Check, case: Option<&Coun
             let _ = run_case(&mut ctx, table, i, &p.qualified(p.info(check.decl())));
         }
         (Check::Test(t), _) => drop(ctx.run_test(t, Vec::new())),
-        (_, Some(Counterexample::Args(args))) => run_with(&mut ctx, check.of_values(&program.prog)?, args),
+        (_, Some(Counterexample::Args(args))) => {
+            drop(run_with(&mut ctx, check.of_values(&program.prog)?, args));
+        }
         (Check::Law(l), Some(Counterexample::Trace(t))) => {
             let moves = Moves::of(ctx.prog, ctx.prog.law(l).trace()?.1);
             ctx.stand_at(l);

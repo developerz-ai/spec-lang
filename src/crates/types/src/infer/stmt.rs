@@ -185,6 +185,7 @@ impl<'p> Body<'_, 'p> {
         match expect {
             Expect::Value(x) => {
                 self.check(x, given, Why::Expected);
+                self.comparable(given, x.span);
             }
             Expect::Fail(f) => self.failure(f),
         }

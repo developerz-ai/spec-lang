@@ -24,10 +24,13 @@ describe("the start of a session", () => {
     expect(Bun.spawnSync(["setsid", "--wait", "bash", "-uc", own]).exitCode).toBe(0);
   });
 
-  it("and a landing takes its full share again, for everybody waits for it", () => {
+  it("and a landing takes its full share again, for everybody waits for it, also when its tests start bin/slot", () => {
     if (sessionNice() === undefined) return;
     const share = JSON.stringify(join(import.meta.dir, "../lib/share.ts"));
-    const back = `import { fullShare, sessionNice } from ${share}; await fullShare(); process.exit(sessionNice() === 0 ? 0 : 1)`;
+    const slot = JSON.stringify(join(import.meta.dir, "../../bin/slot"));
+    // More than once, for the kernel may refuse a change that comes right after another.
+    const slots = `for (let i = 0; i < 6; i++) { await Bun.sleep(130); Bun.spawnSync([${slot}, "true"], { env: { ...process.env, SLOT_HELD: "1" } }); }`;
+    const back = `import { fullShare, sessionNice } from ${share}; await fullShare(); ${slots} process.exit(sessionNice() === 0 ? 0 : 1)`;
     const own = `for i in {1..30}; do { echo ${BACK} > /proc/$$/autogroup; } 2> /dev/null && break; sleep 0.13; done; grep -q 'nice ${BACK}$' /proc/self/autogroup && '${process.execPath}' -e '${back}'`;
     expect(Bun.spawnSync(["setsid", "--wait", "bash", "-uc", own]).exitCode).toBe(0);
   });

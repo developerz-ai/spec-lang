@@ -11,7 +11,7 @@ The picture is drawn by [`model/picture.py`](model/picture.py) from the log that
 ```bash
 bin/check spec                                    # its laws, on the interpreter
 spec-lang run src 'fly("0,10 20,10", wind: Some(7))' --in drone.log   # a flight, without building anything
-bun mistakes/plant.ts                             # plants each known mistake and shows what notices
+bin/check planted                                 # plants each known mistake and shows what notices
 gen/rust/bin/build                                # builds one of the four printed programs: rust, bun, ruby, cpp
 bin/drone rust fly "0,10 20,10 20,20 0,12" --wind 7   # flies that plan; the same seed is the same wind
 bin/flight                                        # the flight of the picture by all four, the hash of each log and what built it
@@ -62,7 +62,7 @@ The numbers are chosen here, for a machine that could exist. None was measured o
 
 ## The laws
 
-Each was planted a mistake: [`mistakes/table.json`](mistakes/table.json) has the change, and `bun mistakes/plant.ts` makes it and shows who sees it. A counterexample is shortened to what is not nothing.
+Each was planted a mistake: [`mistakes/table.json`](mistakes/table.json) has the change, and `bin/check planted`, a part of the gate, makes it and shows who sees it. On seeds 0 to 9 each turned its check red every time. A counterexample is shortened to what is not nothing.
 
 | It must hold | Asked of | Planted mistake | What the toolchain answered |
 |---|---|---|---|

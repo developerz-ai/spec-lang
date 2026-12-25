@@ -67,7 +67,7 @@ use crate::ty::Generic;
 use scope::Scopes;
 use spec_lang_syntax::{FileId, SourceFile, SourceMap, Span, ast, is_name, parse_all};
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// One file, parsed, and the module it is of. A library is one module made of several.
@@ -144,6 +144,7 @@ pub(crate) fn lower_program(sources: Vec<(String, String, String)>, libs: &LibPa
     errors.iter_mut().for_each(|e| lw.prog.blame(e));
     lw.errors = errors;
     lw.prog.names = lw.names.into_inner().into_values().collect();
+    lw.prog.of_language = lw.of_language.into_inner();
     crate::number::number(&mut lw.prog);
     if lw.errors.is_empty() {
         let asks: Vec<_> = (0..lw.prog.rules.len()).map(|i| entries::asks(&lw.prog, RuleId(next_id(i)))).collect();
@@ -160,6 +161,7 @@ pub(crate) struct Lowerer {
     /// What each word met so far means, by where it starts. A word is asked about more than once, and by
     /// functions that only look: it means the same each time.
     names: RefCell<BTreeMap<(FileId, u32), NameUse>>,
+    of_language: RefCell<BTreeSet<(FileId, u32)>>,
     /// Parameter names, and whether each has a default, of everything that
     /// can be called: known from the syntax, before any type is lowered.
     pub(crate) sigs: std::collections::HashMap<crate::expr::Callee, Vec<(String, bool)>>,
@@ -221,6 +223,7 @@ impl Lowerer {
             result_type: TypeId(1),
             libraries: Vec::new(),
             names: Vec::new(),
+            of_language: BTreeSet::new(),
             expr_count: 0,
         };
         decl::add_core(&mut prog);
@@ -229,6 +232,7 @@ impl Lowerer {
             scopes: Scopes::default(),
             errors: Vec::new(),
             names: RefCell::default(),
+            of_language: RefCell::default(),
             sigs: Self::core_sigs(),
             written: std::collections::HashMap::new(),
             lib_path,

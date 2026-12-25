@@ -21,7 +21,8 @@ mod search;
 mod slice;
 mod write;
 
-use spec_lang_proof::{Budget, Cert, Fault, Problem, Used, check};
+use crate::run::LOOKS;
+use spec_lang_proof::{Budget, Cert, ConId, Fault, Problem, Used, check};
 use std::collections::BTreeMap;
 
 pub use slice::Asked;
@@ -45,13 +46,28 @@ pub enum Found {
 #[derive(Clone, Debug)]
 pub struct Stop {
     pub why: Why,
-    /// Of a case that nothing known rules out, the variables that are integers, each by its number with a value. It may be
-    /// one that no run comes to: what the case says of maps, of products and of what has no terms is not looked at.
+    /// Of a case that nothing known rules out, what it says of the variables. It may be one that no run comes to: what it
+    /// says of sizes, of products and of what has no terms is not looked at.
     pub case: Case,
 }
 
-/// Integer variables with a value.
-pub type Case = BTreeMap<u32, i128>;
+/// Variables by their numbers, each with what is said of it.
+pub type Case = BTreeMap<u32, Part>;
+
+/// What a case says of a value. Of the parts it does not speak of any will do.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Part {
+    Bool(bool),
+    Int(i128),
+    /// The n-th named value of its sort.
+    Lit(u32),
+    /// Built by this constructor, with what is said of each field.
+    Data(ConId, Vec<Option<Part>>),
+    /// Keys that are there, with what is said of the value, and keys that are not.
+    Map(Vec<(Part, Option<Option<Part>>)>),
+    /// Some members it has.
+    Seq(Vec<Part>),
+}
 
 impl From<Why> for Stop {
     fn from(why: Why) -> Stop {
@@ -121,6 +137,41 @@ pub fn solve(asked: &Asked<'_>, steps: u32, looks: &mut u64) -> Found {
         }
     }
     Found::Open(stop)
+}
+
+/// What the search says of a branch: whether a run can come to it.
+#[derive(Clone, Debug)]
+pub enum Reach {
+    /// The kernel accepted that none does.
+    Never,
+    /// Nothing known rules out this case.
+    By(Case),
+    /// The search ended before an answer.
+    Unknown,
+}
+
+/// Looks for a case in which all of `known` holds and `goal` does not, with every fact at once. It takes no more of `looks`
+/// than its steps are worth.
+pub fn reach(asked: &Asked<'_>, steps: u32, looks: &mut u64) -> Reach {
+    let given = (*looks).min(u64::from(steps) * LOOKS);
+    let mut left = given;
+    let found = reach_within(asked, steps, &mut left);
+    *looks -= given - left;
+    found
+}
+
+fn reach_within(asked: &Asked<'_>, steps: u32, looks: &mut u64) -> Reach {
+    let all: Vec<usize> = (0..asked.known.len()).collect();
+    let Ok((problem, _)) = asked.problem(&all) else { return Reach::Unknown };
+    *looks = looks.saturating_sub(problem.bank.size() as u64);
+    if *looks == 0 {
+        return Reach::Unknown;
+    }
+    match search::search(&problem, steps, looks) {
+        Ok(cert) if accepted(&problem, &cert).is_ok() => Reach::Never,
+        Err(Stop { why: Why::Stuck, case }) => Reach::By(case),
+        Ok(_) | Err(_) => Reach::Unknown,
+    }
 }
 
 /// The only place that says "proved".

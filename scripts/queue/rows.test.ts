@@ -55,6 +55,9 @@ describe("two sides of a table", () => {
     expect(merge([none], [ruby, a], [ts])).toBe(1);
     expect(merge([x, none, y], [x, ruby, y], [x, ruby, y, b])).toEqual([x, ruby, y, b]);
     expect(merge([x, none, y], [x, ruby, y], [x, none, "| y | 9 |"])).toEqual([x, ruby, "| y | 9 |"]);
+    // One side only took it away: there is one new name for it.
+    expect(merge([x, none, y], [x, ruby, y], [x, y])).toEqual([x, ruby, y]);
+    expect(merge([x, none, y], [x, y], [x, ts, y])).toEqual([x, ts, y]);
   });
 
   it("that change one row alike, or both take it away, agree", () => {

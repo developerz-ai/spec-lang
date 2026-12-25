@@ -144,3 +144,39 @@ test the_world_is_not_what_is_given = {
   assert names == ["r", "r", "r"];
   assert rows["a"].cells == [1, 2];
 }
+
+// A name for the whole of what is lent, and one for a part of it.
+fn named_whole(was: Text, among: List[Text]) -> Bool = match was {
+  y => "a" <= y < "c" and not (y in among);
+}
+
+fn named_list(xs: List[Text]) -> List[Text] = match xs {
+  ys => if ys == ["b"] or ys.size == 0 then ys else ys + ["b"];
+}
+
+fn named_part(was: (Text, Int)) -> Text = match was {
+  (y, 1..=3) => if "a" < y <= "c" then y else "none";
+  (z, _) => if z >= "m" then z else "less";
+}
+
+test another_name_for_it(t: Text, xs: List[Text]) = {
+  assert named_whole("b", among: ["a"]) and not named_whole("b", among: ["b"]);
+  assert not named_whole("c", among: []) and not named_whole(t, among: [t]);
+  assert named_list(["a"]) == ["a", "b"] and named_list(["b"]) == ["b"];
+  assert named_list(xs) == (if xs == ["b"] or xs.size == 0 then xs else xs + ["b"]);
+  assert named_part(("b", 2)) == "b" and named_part(("d", 2)) == "none";
+  assert named_part((t, 9)) == (if t >= "m" then t else "less");
+}
+
+type Tag(name: Text, no: Int, on: Bool);
+type Label(no: Int, tag: Tag);
+
+// The second argument takes the tag whose number is the first.
+fn relabelled(name: Text) -> Label = {
+  let tag = Tag(name, no: 7, on: true);
+  return Label(tag.no, tag: tag.with(on: false));
+}
+
+test a_part_of_what_the_next_one_takes = {
+  assert relabelled("a") == Label(7, tag: Tag("a", no: 7, on: false));
+}

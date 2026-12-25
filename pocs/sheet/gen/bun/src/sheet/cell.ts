@@ -83,7 +83,7 @@ export function colNamed(typed: string): rt.Option<bigint> {
   );
 }
 
-/** fn row_named (sheet/cell.slg:47) */
+/** fn row_named (sheet/cell.slg:48) */
 export function rowNamed(typed: string): rt.Option<bigint> {
   const codes = rt.byteList(rt.utf8(typed));
   if (
@@ -99,13 +99,13 @@ export function rowNamed(typed: string): rt.Option<bigint> {
   return rt.check(rt.option(RowNo), no > lastRow ? rt.none : rt.some(no));
 }
 
-/** fn name (sheet/cell.slg:64) */
+/** fn name (sheet/cell.slg:66) */
 export function name(at: Cell): string {
   rt.check(Cell, at, "argument `at`");
   return `${letters(at.col)}${at.row}`;
 }
 
-/** fn named (sheet/cell.slg:67): the letters end where the digits begin */
+/** fn named (sheet/cell.slg:69): the letters end where the digits begin */
 export function named(typed: string): rt.Option<Cell> {
   const split = rt.someOr(
     rt.position(rt.byteList(rt.utf8(typed)), (it: bigint) => 48n <= it && it <= 57n),
@@ -120,24 +120,24 @@ export function named(typed: string): rt.Option<Cell> {
   return rt.none;
 }
 
-/** fn just (sheet/cell.slg:85) */
+/** fn just (sheet/cell.slg:87) */
 export function just(at: Cell): Block {
   return Block.make([at.row, at.col, at.row, at.col]);
 }
 
-/** fn holds (sheet/cell.slg:87) */
+/** fn holds (sheet/cell.slg:89) */
 export function holds(b: Block, at: Cell): boolean {
   rt.check(Cell, at, "argument `at`");
   return b.top <= at.row && at.row <= b.bottom && b.left <= at.col && at.col <= b.right;
 }
 
-/** fn size_of (sheet/cell.slg:90) */
+/** fn size_of (sheet/cell.slg:92) */
 export function sizeOf(b: Block): bigint {
   rt.check(Block, b, "argument `b`");
   return (b.bottom - b.top + 1n) * (b.right - b.left + 1n);
 }
 
-/** fn cells_of (sheet/cell.slg:92): row by row, as a person reads */
+/** fn cells_of (sheet/cell.slg:95): row by row, as a person reads */
 export function cellsOf(b: Block): readonly Cell[] {
   return rt
     .range(b.top, b.bottom, true)

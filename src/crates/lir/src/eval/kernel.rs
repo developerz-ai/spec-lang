@@ -3,22 +3,21 @@
 //! a commit, and what comes next.
 
 use super::expr::unsupported;
+use super::follows::Follows;
 use super::machine::{Env, Halt, Halted, Machine, mismatch, runtime};
 use super::show::show;
 use super::task::Outside;
 use super::value::{Event, Failure, Value};
 use crate::node::{Expr, ExprKind};
-use crate::program::{Fall, Kernel, TaskRuns};
+use crate::program::{Fall, Kernel, TaskRuns, TypeDef};
 use spec_lang_diag::Diag;
-use spec_lang_ir::{EngineOp, RuleId, RuleKind, StateId};
+use spec_lang_ir::{EngineOp, RuleId, RuleKind, StateId, TypeId};
 use spec_lang_syntax::Span;
 use spec_lang_world::Rng;
 use std::rc::Rc;
 
 /// How many of the commits of one call may lose a race.
 const CONFLICTS: u32 = 5;
-/// How much may follow one call before it is taken for a circle.
-const SETTLE: u32 = 100_000;
 /// How much falls due in one advance of a trace: a second and a week in one program would be a law without an end.
 const FALLEN: u32 = 100;
 
@@ -285,20 +284,6 @@ impl<'l> Machine<'l> {
         }
     }
 
-    /// Runs what waits, and what that causes, until nothing does.
-    pub(super) fn settle(&mut self) -> Halted<'l, ()> {
-        for _ in 0..SETTLE {
-            let ready = self.ready()?;
-            if ready.is_empty() {
-                return Ok(());
-            }
-            let n = self.pick(ready.len());
-            self.perform(&ready[n])?;
-        }
-        let what = format!("{SETTLE} deliveries followed one call: an event that causes itself?");
-        Err(Diag::new(spec_lang_diag::Severity::Error, "E-RUNTIME", what).into())
-    }
-
     /// Runs one of what is [`Self::ready`].
     pub(crate) fn perform(&mut self, turn: &Value<'l>) -> Halted<'l, ()> {
         let Some(k) = self.kernel() else { return Ok(()) };
@@ -332,7 +317,15 @@ impl<'l> Machine<'l> {
 
     /// The tasks that have a run under way: one that has not ended, whether it sleeps or not.
     pub(crate) fn under_way(&self) -> impl Iterator<Item = RuleId> {
-        let lives = |run: &Value<'l>| matches!(run, Value::Record(_, fields) if matches!(fields.last(), Some(Value::Variant(_, 0, _))));
+        // When a run is due and what it waits for may stand behind its `end`.
+        let end = |ty: TypeId| match &self.lir.ty(ty).def {
+            TypeDef::Record { fields } => fields.iter().position(|f| f.name == "end"),
+            _ => None,
+        };
+        let lives = move |run: &Value<'l>| {
+            let Value::Record(ty, fields) = run else { return false };
+            matches!(end(*ty).and_then(|at| fields.get(at)), Some(Value::Variant(_, 0, _)))
+        };
         let any = move |t: &&TaskRuns| matches!(self.world.get(t.runs.index()), Some(Value::Map(runs)) if runs.values().any(lives));
         self.kernel().into_iter().flat_map(|k| &k.runs).filter(any).map(|t| t.task)
     }
@@ -373,11 +366,6 @@ impl<'l> Machine<'l> {
     pub(super) fn falls(&mut self) -> Halted<'l, Vec<(i128, Fall)>> {
         let Some(k) = self.kernel() else { return Ok(Vec::new()) };
         Ok(self.due(k)?.into_iter().map(|(at, fall, _)| (at, *fall)).collect())
-    }
-
-    pub(super) fn is_something_due(&mut self) -> Halted<'l, bool> {
-        let Some(k) = self.kernel() else { return Ok(false) };
-        Ok(!self.due(k)?.is_empty())
     }
 
     fn fall(&mut self, k: &'l Kernel, (at, fall, args): Due<'l>) -> Halted<'l, ()> {
@@ -429,10 +417,11 @@ impl<'l> Machine<'l> {
         Ok(self.due(k)?.iter().any(|(_, fall, _)| matches!(fall, Fall::Wake(_))))
     }
 
-    /// How many things are due next, all at one time.
-    pub(super) fn due_next(&mut self) -> Halted<'l, usize> {
-        let Some(k) = self.kernel() else { return Ok(0) };
-        Ok(tied(&self.due(k)?))
+    /// When things are due next, and how many, all at one time.
+    pub(super) fn due_next(&mut self) -> Halted<'l, Option<(i128, u32)>> {
+        let Some(k) = self.kernel() else { return Ok(None) };
+        let due = self.due(k)?;
+        Ok(due.first().map(|(at, ..)| (*at, u32::try_from(tied(&due)).unwrap_or(u32::MAX))))
     }
 
     /// The n-th of them happens: what else is due waits, and so does what this one causes. `false`: it is not there.
@@ -492,15 +481,17 @@ impl<'l> Machine<'l> {
 
     fn drain(&mut self, span: Span) -> Halted<'l, ()> {
         let k = self.kernel_at(span)?;
-        self.settle()?;
+        let mut call = Follows::default();
+        self.settle_after(&mut call)?;
         loop {
             let mut due = self.due(k)?;
             if !due.iter().any(|(_, f, _)| matches!(f, Fall::Wake(_))) {
                 break;
             }
             due.retain(|(_, f, _)| !matches!(f, Fall::Timer(_)));
+            self.counts(&mut call)?;
             self.first_due(k, due)?;
-            self.settle()?;
+            self.settle_after(&mut call)?;
         }
         self.set_time(k, self.now())
     }

@@ -5,21 +5,27 @@ use crate::error::{Halt, Halted};
 use crate::eval::Env;
 use crate::interp::{Interp, Outcome};
 use crate::value::{Event, Value};
-use crate::world::{Cause, Item, RunKey, RunState};
-use spec_lang_diag::{Diag, Severity};
+use crate::world::{Cause, Item, RunKey};
+use spec_lang_diag::Diag;
 use spec_lang_ir::{Args, EventId, RuleId, RuleKind};
 use spec_lang_syntax::Span;
-use std::collections::BTreeSet;
 use std::rc::Rc;
 
-/// What may follow one call before the engine takes it for a circle.
-const MOST: u32 = 100_000;
-
 /// Something that may run now.
-enum Ready {
-    /// By its place in the queue.
-    Item(usize),
+pub(super) enum Ready {
+    /// The first of this lane of the queue, and who it is for.
+    Item(usize, RuleId),
     Run(RunKey),
+}
+
+impl Ready {
+    /// Whose turn it is.
+    pub(super) fn rule(&self) -> RuleId {
+        match self {
+            Ready::Item(_, rule) => *rule,
+            Ready::Run(run) => run.task,
+        }
+    }
 }
 
 impl Interp<'_> {
@@ -34,31 +40,30 @@ impl Interp<'_> {
         }
         let flight = Rc::make_mut(&mut self.world.flight);
         let commit = flight.commits;
-        let to =
-            |l: &spec_lang_ir::Listener| Item { commit, to: l.rule, args: args.clone(), cause: Cause::Event(event) };
-        flight.queue.extend(e.listeners.iter().map(to));
+        for l in &e.listeners {
+            flight.queue.push(Item { commit, to: l.rule, args: args.clone(), cause: Cause::Event(event) });
+        }
         Ok(Value::Unit)
     }
 
-    /// What may run now: the first of each lane, in the order they were asked for, then the runs that do not sleep.
-    fn ready(&self) -> Vec<Ready> {
-        let mut lanes = BTreeSet::new();
-        let queue = self.world.flight.queue.iter().enumerate();
-        let first = queue.filter(|(_, item)| lanes.insert(item.lane())).map(|(i, _)| Ready::Item(i));
-        first.chain(self.awake().into_iter().map(Ready::Run)).collect()
+    /// The `n`-th of what may run now: the first of each lane, in the order they were asked for, then the runs that do not
+    /// sleep, by their number.
+    pub(super) fn ready(&self, n: usize) -> Option<Ready> {
+        let flight = &self.world.flight;
+        match n.checked_sub(flight.queue.lanes()) {
+            None => flight.queue.first_of(n).map(|item| Ready::Item(n, item.to)),
+            Some(n) => flight.runs.nth_awake(n).cloned().map(Ready::Run),
+        }
     }
 
     /// How many things may run now.
     pub fn waiting(&self) -> usize {
-        let flight = &self.world.flight;
-        // Asked after every ring of a timer, and mostly there is nothing at all.
-        if flight.queue.is_empty() && flight.runs.is_empty() { 0 } else { self.ready().len() }
+        self.world.flight.queue.lanes() + self.world.flight.runs.awake()
     }
 
     /// How much has begun and not ended: every delivery that waits, and every run.
     pub(super) fn under_way(&self) -> usize {
-        let flight = &self.world.flight;
-        flight.queue.len() + flight.runs.values().filter(|r| matches!(r.state, RunState::Live)).count()
+        self.world.flight.queue.len() + self.world.flight.runs.live()
     }
 
     /// How many deliveries that were made may come once more.
@@ -68,13 +73,13 @@ impl Interp<'_> {
 
     /// Run the `n`-th thing that waits. `false`: there are not that many.
     pub fn run_ready(&mut self, n: usize) -> Halted<bool> {
-        let at = match self.ready().into_iter().nth(n) {
+        let lane = match self.ready(n) {
             None => return Ok(false),
             Some(Ready::Run(key)) => return self.turn(&key).map(|()| true),
-            Some(Ready::Item(at)) => at,
+            Some(Ready::Item(lane, _)) => lane,
         };
         let flight = Rc::make_mut(&mut self.world.flight);
-        let item = flight.queue.remove(at);
+        let Some(item) = flight.queue.take(lane) else { return Ok(false) };
         // What a lane has delivered never comes again after its next one.
         flight.again.retain(|i| i.lane() != item.lane());
         if self.machine.policy.again && matches!(item.cause, Cause::Event(_)) {
@@ -125,20 +130,6 @@ impl Interp<'_> {
             }
             Cause::Exhausted(which) => which.iter().map(|i| given(*i)).collect(),
         }
-    }
-
-    /// Run everything that waits, and what that causes, until nothing does. Time does not move.
-    pub(crate) fn settle(&mut self) -> Halted<()> {
-        for _ in 0..MOST {
-            let n = u32::try_from(self.waiting()).unwrap_or(u32::MAX);
-            if n == 0 {
-                return Ok(());
-            }
-            let which = self.machine.picks.pick(n);
-            self.run_ready(which as usize)?;
-        }
-        let what = format!("{MOST} deliveries followed one call: an event that causes itself?");
-        Err(Diag::new(Severity::Error, "E-RUNTIME", what).into())
     }
 
     /// `h` with a note of what ran.

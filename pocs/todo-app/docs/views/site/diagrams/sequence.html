@@ -67,6 +67,7 @@ sequenceDiagram
   m_todo_board-&gt;&gt;s_next_no: read, write
   m_todo_board-&gt;&gt;x_out: line
   m_todo_board--&gt;&gt;caller: 3
+  Note over caller: assert out.text == #quot;added 1#92;nadded 2#92;nremoved 2#92;nadded 3#92;n#quot;
 </pre>
 <h2><a href="../decl/todo_tests_scenarios_empty_board_says_so.html"><code>todo.tests.scenarios.empty_board_says_so</code></a>: 4 participants, 8 messages</h2>
 <pre class="mermaid">
@@ -140,6 +141,21 @@ sequenceDiagram
   m_todo_board--xcaller: fail NotDone
   Note over caller: assert out.text == #quot;2 [x] plain#92;n2 [ ] plain#92;n#quot;
 </pre>
+<h2><a href="../decl/todo_tests_scenarios_add_keeps_what_was_said.html"><code>todo.tests.scenarios.add_keeps_what_was_said</code></a>: 5 participants, 5 messages</h2>
+<pre class="mermaid">
+sequenceDiagram
+  actor caller as add_keeps_what_was_said
+  participant m_todo_board as todo.board
+  participant s_tasks as tasks
+  participant s_next_no as next_no
+  participant x_out as out
+  caller-&gt;&gt;m_todo_board: board.add(#quot;call the bank#quot;, priority: High, tags: Set(#quot;home#quot;))
+  m_todo_board-&gt;&gt;s_tasks: write
+  m_todo_board-&gt;&gt;s_next_no: read, write
+  m_todo_board-&gt;&gt;x_out: line
+  m_todo_board--&gt;&gt;caller: ok
+  Note over caller: assert board.tasks[1] == Task(1, title: #quot;call the bank#quot;, priority: High, tags: Set(#quot;home#quot;))
+</pre>
 <h2><a href="../decl/todo_tests_scenarios_rename_keeps_the_rest.html"><code>todo.tests.scenarios.rename_keeps_the_rest</code></a>: 5 participants, 4 messages</h2>
 <pre class="mermaid">
 sequenceDiagram
@@ -154,6 +170,7 @@ sequenceDiagram
   m_todo_board-&gt;&gt;x_out: line
   m_todo_board--&gt;&gt;caller: ok
   Note over caller: assert board.tasks[3] == Task(3, title: #quot;urgent, really#quot;, priority: High, tags: Set(#quot;work#quot;))
+  Note over caller: assert out.text == #quot;3 [ ] urgent, really !high #35;work#92;n#quot;
 </pre>
 <h2><a href="../decl/todo_tests_scenarios_clear_removes_only_done.html"><code>todo.tests.scenarios.clear_removes_only_done</code></a>: 5 participants, 8 messages</h2>
 <pre class="mermaid">
@@ -174,6 +191,13 @@ sequenceDiagram
   m_todo_board--&gt;&gt;caller: ok
   Note over caller: assert out.text == #quot;cleared 1#92;n3 open, 0 done#92;n#quot;
   Note over caller: assert not (4 in board.tasks)
+</pre>
+<h2><a href="../decl/todo_tests_scenarios_the_shortest_and_the_longest_that_fit.html"><code>todo.tests.scenarios.the_shortest_and_the_longest_that_fit</code></a>: 1 participants, 0 messages</h2>
+<pre class="mermaid">
+sequenceDiagram
+  actor caller as the_shortest_and_the_longest_that_fit
+  Note over caller: assert is_title(letters(1)) and is_title(letters(200)) and not is_title(letters(201))
+  Note over caller: assert is_tag(letters(1)) and is_tag(letters(32)) and not is_tag(letters(33))
 </pre>
 <h2><a href="../decl/todo_tests_scenarios_unknown_numbers_are_refused.html"><code>todo.tests.scenarios.unknown_numbers_are_refused</code></a>: 5 participants, 12 messages</h2>
 <pre class="mermaid">

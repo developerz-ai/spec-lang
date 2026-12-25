@@ -6,6 +6,7 @@ mod find;
 mod given;
 mod mutants;
 mod no_law;
+mod nothing;
 mod on;
 mod pending;
 mod seldom;
@@ -19,6 +20,7 @@ pub use coverage::with_coverage;
 pub use find::{Answer, NoAnswer, Search, find};
 pub(crate) use mutants::{Fate, Judge};
 pub use mutants::{Fates, Mutants, Unnoticed, mutants};
+use nothing::nothing_asked;
 pub use on::{Divergence, NoParity, Parity, agree, on, with_parity};
 use pending::{pending, pending_json};
 use special::special;
@@ -28,12 +30,12 @@ use vacuous::vacuous;
 use crate::repair::{Among, repair};
 use crate::reply::{Diagnostics, Reply};
 use crate::{Loaded, Project, Stage};
-use spec_lang_cache::{Hears, Replayed, Stops, Store, Tested, run_heard};
+use spec_lang_cache::{Follow, Replayed, Stops, Store, Tested, run_heard};
 use spec_lang_diag::Diag;
 use spec_lang_ir::laws::Narrowing;
 use spec_lang_ir::{DeclRef, LawId, Program};
 use spec_lang_syntax::SourceMap;
-use spec_lang_testing::{Check, CheckResult, Config, Evidence, Status, checks};
+use spec_lang_testing::{Broke, Check, CheckResult, Config, Evidence, Kind, Status, checks};
 use spec_lang_types::Checked;
 use spec_lang_wire::{Json, Object};
 use std::collections::BTreeMap;
@@ -50,14 +52,8 @@ pub struct Suite {
 
 impl Suite {
     pub fn of(loaded: Loaded<Checked>, deny_warnings: bool) -> Suite {
-        let p = &loaded.program.prog;
-        let mut warnings = spec_lang_check::lint(p, &loaded.program.typed);
-        if let (true, Some(first)) =
-            (checks(p).is_empty(), p.own().find(|d| p.module(p.info(*d).module).library.is_none()))
-        {
-            let nothing = "no `@cases` row, no test and no law: nothing the program says is tried";
-            warnings.push(Diag::warning("W-LINT-NO-CHECK", p.info(first).span, nothing));
-        }
+        let mut warnings = spec_lang_check::lint(&loaded.program.prog, &loaded.program.typed);
+        warnings.extend(nothing_asked(&loaded));
         Suite { loaded, warnings, deny_warnings }
     }
 
@@ -68,33 +64,33 @@ impl Suite {
 
     /// `chosen` under one seed after another, until something is red. The report is that of the last seed, which is its
     /// [`Config::seed`].
-    pub fn run_seeds(&self, chosen: &[Check], config: Config, seeds: RangeInclusive<u64>, store: &Store) -> Tested {
-        let mut tested = self.run_some(chosen, Config { seed: *seeds.start(), ..config }, store);
+    pub fn run_seeds(
+        &self,
+        chosen: &[Check],
+        config: Config,
+        seeds: RangeInclusive<u64>,
+        store: &Store,
+        fail_fast: bool,
+    ) -> Tested {
+        let run =
+            |seed| self.run_heard(chosen, Config { seed, ..config }, store, Follow { fail_fast, ..Follow::default() });
+        let mut tested = run(*seeds.start());
         for seed in seeds.skip(1) {
             if !tested.report.green() {
                 break;
             }
-            let next = self.run_some(chosen, Config { seed, ..config }, store);
-            tested = tested.then(next);
+            tested = tested.then(run(seed));
         }
         tested
     }
 
     pub fn run_some(&self, chosen: &[Check], config: Config, store: &Store) -> Tested {
-        self.run_heard(chosen, config, store, &|_| {}, &|| false)
+        self.run_heard(chosen, config, store, Follow::default())
     }
 
-    /// [`Suite::run_some`], and `hears` is told of each check when it ends ([`spec_lang_cache::run`]).
-    /// Where `stops` says so, the run ends early.
-    pub fn run_heard(
-        &self,
-        chosen: &[Check],
-        config: Config,
-        store: &Store,
-        hears: Hears<'_>,
-        stops: Stops<'_>,
-    ) -> Tested {
-        run_heard(&self.loaded.program, self.loaded.index(), chosen, config, store, hears, stops)
+    /// [`Suite::run_some`], for somebody who follows it ([`spec_lang_cache::run_heard`]).
+    pub fn run_heard(&self, chosen: &[Check], config: Config, store: &Store, follow: Follow<'_>) -> Tested {
+        run_heard(&self.loaded.program, self.loaded.index(), chosen, config, store, follow)
     }
 
     /// The checks that `names` name, or all without any; with a commit, those of them that could read something that is
@@ -131,9 +127,9 @@ impl Suite {
         self.warnings.extend(pending(&self.loaded, tested));
     }
 
-    /// How many checks of the program are not in the report.
+    /// How many checks of the program nobody asked for.
     pub fn not_chosen(&self, tested: &Tested) -> usize {
-        checks(&self.loaded.program.prog).len().saturating_sub(tested.report.checks.len())
+        checks(&self.loaded.program.prog).len().saturating_sub(tested.report.checks.len() + tested.left)
     }
 
     /// Whether a warning fails the program.
@@ -186,6 +182,7 @@ impl Suite {
             .set_opt("vacuous", Some(report.vacuous()).filter(|n| *n > 0))
             .set("failed", report.count(Status::Fail))
             .set("blocked", report.count(Status::Blocked))
+            .set_opt("notRun", Some(tested.left).filter(|n| *n > 0))
             .set_opt("notChosen", Some(self.not_chosen(tested)).filter(|n| *n > 0));
         let assumed: Vec<Object> =
             p.assumed().map(|(decl, reason)| Object::new().set("decl", decl).set("reason", reason)).collect();
@@ -218,6 +215,12 @@ pub fn ended(c: &CheckResult, sources: &SourceMap) -> Object {
         .set("status", c.status.as_str().to_lowercase())
         .set_opt("vacuous", c.vacuous.then_some(true))
         .set_opt("diagnostic", c.diag.as_ref().map(|d| d.json(sources)))
+}
+
+/// One that is red, before it has ended: a smaller case is looked for, and [`ended`] follows.
+pub fn broke(name: &str, kind: Kind, broke: &Broke) -> Object {
+    let object = Object::new().set("event", "red").set("check", name).set("kind", kind.as_str());
+    object.set("on", &broke.on).set_opt("calls", broke.calls)
 }
 
 /// A run that begins because these files say something else than in the one before.

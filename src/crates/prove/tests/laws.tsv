@@ -37,6 +37,7 @@ contracts-asked-each-time/scale.a_price_of_each	unknown
 contracts-asked-each-time/scale.rounding_in_a_trace	unknown
 contracts-asked-each-time/scale.a_total_of_all	unknown
 contracts-asked-each-time/scale.a_wrapping_is_heavier	unknown
+defaults-that-read/till.a_sale_adds_what_it_says	unknown
 draws-from-a-given/draws.who_sits_stays	unknown
 draws-from-a-given/draws.an_empty_seat_was_released	unknown
 draws-from-a-given/draws.nobody_is_twice	unknown
@@ -46,6 +47,11 @@ draws-of-a-seed/draws.of_every_rule	proven by induction
 draws-of-a-seed/draws.of_a_box	unknown
 draws-of-a-seed/draws.never_above_ninety	proven by induction
 draws-of-a-seed/draws.each_box_under_its_number	proven by induction
+draws-of-bytes/draws.a_seal_has_four	proven by induction
+draws-of-bytes/draws.what_is_sent_was_there	unknown
+draws-of-close-traces/draws.nobody_holds_what_is_out	unknown
+draws-of-close-traces/draws.who_gives_back_had_it	proven by steps
+draws-of-close-traces/draws.a_member_stays	proven by steps
 draws-of-constants/shelf.of_an_alias	proven by values
 draws-of-constants/shelf.of_a_claim	proven by values
 draws-of-constants/shelf.of_a_record	proven by values
@@ -113,6 +119,8 @@ laws-beside-claims/beats.a_claim_between	bounded(0 steps, 10 values)
 laws-beside-claims/beats.nothing_is_lost	proven by induction
 laws-given-a-world/halves.no_half	unknown
 laws-given-a-world/halves.below	unknown
+laws-given-a-world/rounds.not_with_a_round	unknown
+laws-given-a-world/rounds.not_with_a_late_one	unknown
 laws-given-a-world/tank.never_below_seven	bounded(2 steps, 1 value)
 laws-given-a-world/tank.false_at_the_beginning	refuted
 laws-given-a-world/tank.nothing_fits	refuted
@@ -138,6 +146,8 @@ laws-on-prefixes/prefixes.ends_richer	unknown
 laws-on-prefixes/prefixes.the_first_step	refuted
 laws-on-prefixes/prefixes.on_and_off_again	refuted
 laws-on-prefixes/prefixes.each_step_is_one_of_forty	refuted
+laws-over-two-timers/lamp.each_blinks	unknown
+laws-over-two-timers/lamp.as_long_as_the_other	unknown
 laws-over-two-traces/desk.isolated	unknown
 laws-over-two-traces/desk.isolated_beside	unknown
 laws-over-two-traces/desk.one_start	unknown
@@ -176,6 +186,10 @@ laws-that-stop/bank.a_wrong_key	unknown
 laws-that-stop/bank.a_wrong_key_for_some	unknown
 laws-that-stop/bank.no_money_is_made	proven by steps
 laws-that-stop/bank.no_account_is_ever_moved_from	unknown
+laws-that-stop/lamp.nobody_can_ask	unknown
+laws-that-stop/lamp.seldom_asked	unknown
+laws-that-stop/lamp.a_lamp_that_shines_is_seen	proven by steps
+laws-that-stop/lamp.never_above_nine	refuted
 laws-where-they-start/clock.the_shop_has_stock_meanwhile	proven by induction
 laws-where-they-start/mirror.both_are_alike	proven by induction
 laws-where-they-start/mirror.again_changes_nothing	proven by steps
@@ -217,6 +231,7 @@ machine-layouts/main.any_other_length_is_refused	unknown
 machine-measured/main.Page.it_fits	unknown
 machine-measured/main.Page.comes_back	unknown
 machine-measured/main.Page.its_size	unknown
+machine-measured/main.marks_come_back	unknown
 machine-measured/main.a_cell_comes_back	unknown
 machine-measured/main.a_packet_comes_back	unknown
 machine-measured/main.a_path_comes_back	unknown
@@ -252,6 +267,8 @@ names-bound-again/names.of_both_ways	bounded(16 steps, 1 value)
 names-left-out/names.drawn	proven by values
 names-left-out/names.every_sale_counts	unknown
 names-of-rust/rt.last_is_small	proven by induction
+names-that-collide/letters.ört	unknown
+names-that-collide/words._8	unknown
 notes-budgets/main.presses_stay	unknown
 num-float/float.it_stays_between	unknown
 num-float/float.it_never_passes	unknown
@@ -436,6 +453,8 @@ world-liveness/lamp.who_asks_gets_an_answer	unknown
 world-liveness/lamp.who_asks_gets_it_done	unknown
 world-liveness/lamp.no_offer_stays_open	unknown
 world-liveness/lamp.no_offer_stays_open_for_long	unknown
+world-race-limits/limits.the_least_is_no_longer	unknown
+world-race-limits/limits.not_before_the_shortest_limit	unknown
 world-random/dice.a_die_has_six_sides	unknown
 world-random/dice.never_the_same_twice	refuted
 world-retry/mail.it_gives_up_after_four_tries	unknown

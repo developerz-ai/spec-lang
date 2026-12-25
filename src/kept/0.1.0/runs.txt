@@ -1,0 +1,309 @@
+# The app at a shell, the same for every target (scripts/corpus/README.md: what an app does). The store's lines are worked
+# out by hand from libs/cli/real/README.md.
+bin book-shelf
+store .shelf.json
+app rust ShelfRust
+app ts ShelfBun
+app ruby ShelfRuby
+app cpp ShelfCpp
+
+# case: the file holds the states of the two modules the app can reach, values before collections
+$ ["list"]
+> 0 added
+= absent
+$ ["add","Emma"]
+> 1
+= {"version":1,"shelf.books.count":1,"box":"Empty","shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[{"no":1,"title":"Emma"}],"readers":[]}
+$ ["lend","--to","Ada"]
+> 1
+= {"version":1,"shelf.books.count":1,"box":"Empty","shelf.loans.count":1,"shelf.loans.version":1,"last":{"some":"Ada"},"titles":[{"no":1,"title":"Emma"}],"readers":["Ada"]}
+$ ["list"]
+> 1: Emma
+> 1 added
+
+# case: somebody without a name is not nobody
+$ ["lend"]
+> 1
+= {"version":1,"shelf.books.count":0,"box":"Empty","shelf.loans.count":1,"shelf.loans.version":1,"last":{"some":null},"titles":[],"readers":[]}
+$ ["last"]
+> Some(none)
+$ ["clear"]
+= {"version":1,"shelf.books.count":0,"box":"Empty","shelf.loans.count":1,"shelf.loans.version":1,"last":null,"titles":[],"readers":[]}
+$ ["last"]
+> none
+
+# case: a text keeps what JSON cannot hold raw
+$ ["add","a\nb\t\"c\" \\ \u007f é😀"]
+> 1
+=j "{\"version\":1,\"shelf.books.count\":1,\"box\":\"Empty\",\"shelf.loans.count\":0,\"shelf.loans.version\":0,\"last\":null,\"titles\":[{\"no\":1,\"title\":\"a\\u000ab\\u0009\\\"c\\\" \\\\ \u007f é😀\"}],\"readers\":[]}"
+$ ["list"]
+>j "1: a\nb\t\"c\" \\ \u007f é😀"
+> 1 added
+
+# case: a map is its records while each stands under its own number, else pairs
+$ ["add","Emma"]
+> 1
+$ ["add","Ulysses"]
+> 2
+$ ["move","1","7"]
+> 1 on 7
+= {"version":1,"shelf.books.count":2,"box":"Empty","shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[[2,{"no":2,"title":"Ulysses"}],[7,{"no":1,"title":"Emma"}]],"readers":[]}
+$ ["list"]
+> 2: Ulysses
+> 7: Emma
+> 2 added
+$ ["move","7","1"]
+> 1 on 1
+= {"version":1,"shelf.books.count":2,"box":"Empty","shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[{"no":1,"title":"Emma"},{"no":2,"title":"Ulysses"}],"readers":[]}
+
+# case: a file in another order and form is read, and written in this one
+< { "readers" : [ "Eve" , "Ada" ] , "titles" : [ [ 2 , { "title" : "Ulysses" , "no" : 2 } ] , { "no" : 1 , "title" : "Emma" } ] , "last" : { "some" : "Ada" } , "shelf.loans.version" : 0 , "box" : "Empty" , "shelf.loans.count" : 0 , "shelf.books.count" : 2 , "version" : 1 }
+$ ["last"]
+> Some(Some("Ada"))
+$ ["clear"]
+= {"version":1,"shelf.books.count":2,"box":"Empty","shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[{"no":1,"title":"Emma"},{"no":2,"title":"Ulysses"}],"readers":["Ada","Eve"]}
+
+# case: another app of the program wrote it: named, and left as it is
+< {"version":1,"count":3,"titles":4}
+$ ["list"]
+! error: store .shelf.json: unreadable: unknown state "count"
+? 3
+$ ["add","x"]
+! error: store .shelf.json: unreadable: unknown state "count"
+? 3
+= {"version":1,"count":3,"titles":4}
+
+# case: it holds a state of a module that the app reads and has no rule of
+< {"version":1,"shelf.books.count":0,"box":"Empty","shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[],"shelf.room.titles":2}
+$ ["list"]
+! error: store .shelf.json: unreadable: unknown state "shelf.room.titles"
+? 3
+$ ["add","x"]
+! error: store .shelf.json: unreadable: unknown state "shelf.room.titles"
+? 3
+= {"version":1,"shelf.books.count":0,"box":"Empty","shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[],"shelf.room.titles":2}
+
+# case: it holds a state of a module that only the checks know
+< {"version":1,"shelf.books.count":0,"box":"Empty","shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[],"gone":0}
+$ ["list"]
+! error: store .shelf.json: unreadable: unknown state "gone"
+? 3
+$ ["add","x"]
+! error: store .shelf.json: unreadable: unknown state "gone"
+? 3
+= {"version":1,"shelf.books.count":0,"box":"Empty","shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[],"gone":0}
+
+# case: it lacks two states the app stores: the first is named
+< {"version":1,"shelf.books.count":0,"box":"Empty","shelf.loans.count":0,"last":null,"titles":[]}
+$ ["list"]
+! error: store .shelf.json: unreadable: no state "shelf.loans.version"
+? 3
+$ ["add","x"]
+! error: store .shelf.json: unreadable: no state "shelf.loans.version"
+? 3
+= {"version":1,"shelf.books.count":0,"box":"Empty","shelf.loans.count":0,"last":null,"titles":[]}
+
+# case: a state is named before a wrong value is
+< {"version":1,"shelf.books.count":"x","y":[{"z":1.5e3}]}
+$ ["list"]
+! error: store .shelf.json: unreadable: unknown state "y"
+? 3
+$ ["add","x"]
+! error: store .shelf.json: unreadable: unknown state "y"
+? 3
+= {"version":1,"shelf.books.count":"x","y":[{"z":1.5e3}]}
+
+# case: a name is written as the store writes a text
+< {"version":1,"a\nb\"":0}
+$ ["list"]
+! error: store .shelf.json: unreadable: unknown state "a\u000ab\""
+? 3
+$ ["add","x"]
+! error: store .shelf.json: unreadable: unknown state "a\u000ab\""
+? 3
+= {"version":1,"a\nb\"":0}
+
+# case: another version may hold anything
+< {"version":2,"count":3}
+$ ["list"]
+! error: store .shelf.json: format 2, and this program knows 1: build it with a later spec-lang
+? 3
+$ ["add","x"]
+! error: store .shelf.json: format 2, and this program knows 1: build it with a later spec-lang
+? 3
+= {"version":2,"count":3}
+
+# case: a number that no store has is no format either
+< {"version":9007199254740993,"count":3}
+$ ["list"]
+! error: store .shelf.json: unreadable
+? 3
+= {"version":9007199254740993,"count":3}
+
+# case: without a version it is no store
+< {"count":3}
+$ ["list"]
+! error: store .shelf.json: unreadable
+? 3
+$ ["add","x"]
+! error: store .shelf.json: unreadable
+? 3
+= {"count":3}
+
+# case: what is not JSON names no state
+< {"version":1,"count":03}
+$ ["list"]
+! error: store .shelf.json: unreadable
+? 3
+$ ["add","x"]
+! error: store .shelf.json: unreadable
+? 3
+= {"version":1,"count":03}
+
+# case: a law of the program does not hold of it: how many readers there may be is not in the file, so it is 3
+< {"version":1,"shelf.books.count":0,"box":"Empty","shelf.loans.count":4,"shelf.loans.version":4,"last":null,"titles":[],"readers":["a","b","c","d"]}
+$ ["list"]
+! error: store .shelf.json: unreadable
+? 3
+$ ["add","x"]
+! error: store .shelf.json: unreadable
+? 3
+= {"version":1,"shelf.books.count":0,"box":"Empty","shelf.loans.count":4,"shelf.loans.version":4,"last":null,"titles":[],"readers":["a","b","c","d"]}
+
+# case: a state that the app does not store has its first value
+< {"version":1,"shelf.books.count":0,"box":"Empty","shelf.loans.count":2,"shelf.loans.version":2,"last":null,"titles":[],"readers":["a","b"]}
+$ ["lend","--to","c"]
+> 3
+$ ["lend","--to","d"]
+! error: Full
+? 1
+= {"version":1,"shelf.books.count":0,"box":"Empty","shelf.loans.count":3,"shelf.loans.version":3,"last":{"some":"c"},"titles":[],"readers":["a","b","c"]}
+
+# case: a key twice in a map
+< {"version":1,"shelf.books.count":2,"box":"Empty","shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[[1,{"no":2,"title":"Ulysses"}],{"no":1,"title":"Emma"}],"readers":[]}
+$ ["list"]
+! error: store .shelf.json: unreadable
+? 3
+$ ["add","x"]
+! error: store .shelf.json: unreadable
+? 3
+= {"version":1,"shelf.books.count":2,"box":"Empty","shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[[1,{"no":2,"title":"Ulysses"}],{"no":1,"title":"Emma"}],"readers":[]}
+
+# case: a value twice in a set
+< {"version":1,"shelf.books.count":0,"box":"Empty","shelf.loans.count":2,"shelf.loans.version":2,"last":null,"titles":[],"readers":["a","a"]}
+$ ["list"]
+! error: store .shelf.json: unreadable
+? 3
+$ ["add","x"]
+! error: store .shelf.json: unreadable
+? 3
+= {"version":1,"shelf.books.count":0,"box":"Empty","shelf.loans.count":2,"shelf.loans.version":2,"last":null,"titles":[],"readers":["a","a"]}
+
+# case: a variant without data is a text, and no object with a number in it
+< {"version":1,"shelf.books.count":0,"box":{"Empty":1},"shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+$ ["list"]
+! error: store .shelf.json: unreadable
+? 3
+$ ["add","x"]
+! error: store .shelf.json: unreadable
+? 3
+= {"version":1,"shelf.books.count":0,"box":{"Empty":1},"shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+
+# case: nor one with a list
+< {"version":1,"shelf.books.count":0,"box":{"Empty":[]},"shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+$ ["list"]
+! error: store .shelf.json: unreadable
+? 3
+$ ["add","x"]
+! error: store .shelf.json: unreadable
+? 3
+= {"version":1,"shelf.books.count":0,"box":{"Empty":[]},"shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+
+# case: nor one with nothing
+< {"version":1,"shelf.books.count":0,"box":{"Empty":null},"shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+$ ["list"]
+! error: store .shelf.json: unreadable
+? 3
+$ ["add","x"]
+! error: store .shelf.json: unreadable
+? 3
+= {"version":1,"shelf.books.count":0,"box":{"Empty":null},"shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+
+# case: nor one with an object, also inside of another
+< {"version":1,"shelf.books.count":0,"box":{"Holds":{"box":{"Empty":{}}}},"shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+$ ["list"]
+! error: store .shelf.json: unreadable
+? 3
+$ ["add","x"]
+! error: store .shelf.json: unreadable
+? 3
+= {"version":1,"shelf.books.count":0,"box":{"Holds":{"box":{"Empty":{}}}},"shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+
+# case: a variant with data is no text
+< {"version":1,"shelf.books.count":0,"box":"Holds","shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+$ ["list"]
+! error: store .shelf.json: unreadable
+? 3
+$ ["add","x"]
+! error: store .shelf.json: unreadable
+? 3
+= {"version":1,"shelf.books.count":0,"box":"Holds","shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+
+# case: nor an object with none of its data
+< {"version":1,"shelf.books.count":0,"box":{"Holds":null},"shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+$ ["list"]
+! error: store .shelf.json: unreadable
+? 3
+$ ["add","x"]
+! error: store .shelf.json: unreadable
+? 3
+= {"version":1,"shelf.books.count":0,"box":{"Holds":null},"shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+
+# case: a variant is one
+< {"version":1,"shelf.books.count":0,"box":{"Holds":{"box":"Empty"},"Empty":{}},"shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+$ ["list"]
+! error: store .shelf.json: unreadable
+? 3
+$ ["add","x"]
+! error: store .shelf.json: unreadable
+? 3
+= {"version":1,"shelf.books.count":0,"box":{"Holds":{"box":"Empty"},"Empty":{}},"shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+
+# case: somebody without the word that says so
+< {"version":1,"shelf.books.count":0,"box":"Empty","shelf.loans.count":0,"shelf.loans.version":0,"last":"Ada","titles":[],"readers":[]}
+$ ["list"]
+! error: store .shelf.json: unreadable
+? 3
+$ ["add","x"]
+! error: store .shelf.json: unreadable
+? 3
+= {"version":1,"shelf.books.count":0,"box":"Empty","shelf.loans.count":0,"shelf.loans.version":0,"last":"Ada","titles":[],"readers":[]}
+
+# case: what the reader would not read to its end is not written: 64 arrays and objects one in another, the document one
+$ ["wrap","31"]
+= {"version":1,"shelf.books.count":0,"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":"Empty"}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}},"shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+$ ["wrap","1"]
+! error: store .shelf.json: full
+? 3
+= {"version":1,"shelf.books.count":0,"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":{"Holds":{"box":"Empty"}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}},"shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+$ ["list"]
+> 0 added
+
+# case: brackets in a text are not nested
+$ ["add","{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[\""]
+> 1
+= {"version":1,"shelf.books.count":1,"box":"Empty","shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[{"no":1,"title":"{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[\""}],"readers":[]}
+$ ["list"]
+> 1: {{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[["
+> 1 added
+
+# case: a variable says where the store is, and a message names it as it was given; an empty one says nothing
+& BOOK_SHELF_STORE=./.shelf.json
+< {"version":1}
+$ ["list"]
+! error: store ./.shelf.json: unreadable: no state "shelf.books.count"
+? 3
+& BOOK_SHELF_STORE=
+$ ["list"]
+! error: store .shelf.json: unreadable: no state "shelf.books.count"
+? 3

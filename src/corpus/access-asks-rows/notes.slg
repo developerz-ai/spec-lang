@@ -1,0 +1,50 @@
+// What an `@access` reads it reads of all the rows: which of them the caller sees is asked behind it, for the body alone.
+
+type Note(owner: Int, text: Text = "");
+
+state admins: Set[Int] = Set(9);
+
+@access(owner -> all, is_admin -> read)
+state notes: Map[1..=4, Note];
+
+fn has_written(by: Int) -> Bool = notes.values.any(it.owner == by);
+
+@why("the rows of `notes` ask it, and its own `@access` asks the rows")
+@access(has_written(by))
+fn is_admin(by: Int) -> Bool = by in admins;
+
+@access(true)
+fn count(by: Int) -> Int = notes.size;
+
+@access(notes.size > 2)
+fn many(by: Int) -> Int = notes.size;
+
+@access(has_written(by))
+rule wipe(by: Int, id: 1..=4) = {
+  notes.remove(id);
+}
+
+@given(notes -> Map(1 -> Note(1), 2 -> Note(9), 3 -> Note(3)))
+test three_notes = {}
+
+@given(three_notes)
+@cases(1 -> false, 3 -> false, 9 -> true, 5 -> fail NotFound)
+test who_is_an_admin(by: Int) -> Bool = {
+  return is_admin(by);
+}
+
+@given(three_notes)
+@cases(1 -> 1, 3 -> 1, 9 -> 3, 5 -> 0)
+test what_each_sees(by: Int) -> Int = {
+  assert many(by) == count(by);
+  return count(by);
+}
+
+@given(three_notes)
+test who_has_none_left_is_nobody = {
+  wipe(1, id: 2) -> fail Missing;
+  wipe(1, id: 1);
+  is_admin(1) -> fail NotFound;
+  many(9) -> fail NotFound;
+  assert count(9) == 2;
+}

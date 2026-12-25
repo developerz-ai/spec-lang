@@ -5,17 +5,20 @@
 The program is in `src/`; `spec-lang build` prints it as Rust, TypeScript, Ruby and C++ into `gen/`.
 
 ```bash
-bin/check                      # the gate: `spec`, `apps` or both
+bin/check                      # the gate: `spec`, `planted`, `apps` or all of it
 bin/regen                      # print gen/ again after a change of src/
 bin/sample rust gcd 1071 462   # one backend's program
 ```
 
 ## Laws
 
-| Law or test | Planted mistake | What the toolchain answered |
-|---|---|---|
-| `counted_once` | `ask` adds 2 | false after 1 call: `ask(0, b: 0)`, `asked: 0 -> 2` |
-| `divides_both` | `gcd` always gives 1 | nothing: 1 divides everything, so only the cases catch it. A law is missing here |
+[`mistakes/table.json`](mistakes/table.json) has a mistake for each. `bin/check planted` makes one at a time in a copy of the program and prints what the checks answer; every one named here has to be red.
+
+| Planted mistake | Seen by |
+|---|---|
+| a question counts twice | `counted_once`, `one_question` |
+| what does not divide both is an answer | `divides_both`, the cases of `gcd` |
+| 1 is always the answer | the cases of `gcd` alone: 1 divides everything. A law is missing here |
 
 ## Limits
 

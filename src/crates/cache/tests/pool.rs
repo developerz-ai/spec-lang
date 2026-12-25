@@ -2,10 +2,10 @@
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
-use spec_lang_cache::{Cache, Store, run_heard};
+use spec_lang_cache::{Cache, Follow, Store, run_heard};
 use spec_lang_ident::{Index, Moves};
 use spec_lang_ir::load_sources;
-use spec_lang_testing::{Check, CheckResult, Config, Runner, Status, checks};
+use spec_lang_testing::{Check, CheckResult, Config, Heard, Runner, Status, checks};
 use spec_lang_types::Checked;
 use std::path::Path;
 use std::sync::Mutex;
@@ -76,8 +76,12 @@ fn run(
 ) -> (Vec<String>, bool, Vec<String>) {
     let index = Index::of(&p.prog, &Moves::default());
     let heard = Mutex::new(Vec::new());
-    let hears = |c: &CheckResult| heard.lock().unwrap().push(c.name.clone());
-    let tested = run_heard(p, &index, chosen, Config { jobs, ..FEW }, store, &hears, stops);
+    let hears = |_: Check, now: Heard<&CheckResult>| match now {
+        Heard::Broke(broke) => panic!("no run here takes long: {broke:?}"),
+        Heard::Ended(c) => heard.lock().unwrap().push(c.name.clone()),
+    };
+    let tested =
+        run_heard(p, &index, chosen, Config { jobs, ..FEW }, store, Follow { hears: &hears, stops, fail_fast: false });
     (tested.report.checks.iter().map(said).collect(), tested.stopped, heard.into_inner().unwrap())
 }
 
@@ -130,4 +134,44 @@ fn a_run_that_is_stopped_says_so_and_keeps_only_what_had_ended() {
     let (now, stopped, _) = run(&p, &all, 2, &store, &|| false);
     assert!(!stopped);
     assert_eq!(verdicts(&now), whole);
+}
+
+#[test]
+fn a_run_that_ends_with_a_failure_has_one_and_counts_the_checks_it_did_not_run() {
+    let p = program();
+    let (all, index) = (checks(&p.prog), Index::of(&p.prog, &Moves::default()));
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("pool-fail-fast");
+    for jobs in [1, 2, 8] {
+        let _ = std::fs::remove_dir_all(&dir);
+        let (store, config) = (Store::On(Cache::at(&dir)), Config { jobs, ..FEW });
+        let heard = Mutex::new(Vec::new());
+        let hears = |check: Check, _: Heard<&CheckResult>| heard.lock().unwrap().push(check.name(&p.prog));
+        let follow = Follow { hears: &hears, fail_fast: true, ..Follow::default() };
+        let first = run_heard(&p, &index, &all, config, &store, follow);
+        let failed: Vec<&str> =
+            first.report.checks.iter().filter(|c| c.status == Status::Fail).map(|c| c.name.as_str()).collect();
+        let heard = heard.into_inner().unwrap();
+        // What is only blocked does not end it, and is told before.
+        let red = first.report.checks.iter().filter(|c| c.status != Status::Pass).count();
+        assert_eq!((failed.len(), failed[0]), (1, heard[red - 1].as_str()), "{jobs} threads: {heard:?}");
+        assert_eq!(heard.len(), first.report.checks.len(), "{jobs} threads: each that is in the report is told once");
+        assert!(!first.stopped && !first.report.green(), "{jobs} threads");
+        assert!(first.left > 0, "{jobs} threads");
+        assert_eq!(first.left + first.report.checks.len(), all.len(), "{jobs} threads");
+        // What passed is kept, and the whole run says what one says that nothing came before.
+        let whole = run_heard(&p, &index, &all, config, &store, Follow::default());
+        assert!(whole.cost.cached as usize >= first.report.checks.len() - 1, "{jobs} threads: {:?}", whole.cost);
+        let alone = run(&p, &all, jobs, &Store::Off, &|| false).0;
+        let whole: Vec<String> = whole.report.checks.iter().map(said).collect();
+        assert_eq!((whole.len(), verdicts(&whole)), (all.len(), verdicts(&alone)), "{jobs} threads");
+    }
+    // Where none fails all of them are run, also when one is blocked.
+    let named = |names: &[&str]| -> Vec<Check> {
+        all.iter().copied().filter(|c| names.contains(&c.name(&p.prog).as_str())).collect()
+    };
+    for (names, green) in [(&["m.sums"][..], true), (&["m.open", "m.sums"], false)] {
+        let follow = Follow { fail_fast: true, ..Follow::default() };
+        let ended = run_heard(&p, &index, &named(names), FEW, &Store::Off, follow);
+        assert_eq!((ended.report.green(), ended.report.checks.len(), ended.left), (green, names.len(), 0));
+    }
 }

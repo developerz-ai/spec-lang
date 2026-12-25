@@ -10,7 +10,7 @@ rt::Text show(const Trouble& value) {
     return rt::Shown("Known").field("code", v->code).done();
   }
   if ([[maybe_unused]] const auto* v = std::get_if<Trouble::Unreadable>(&value.alt)) {
-    return rt::Shown("Unreadable").done();
+    return "Unreadable";
   }
   if (const auto* v = std::get_if<Trouble::Circle>(&value.alt)) {
     return rt::Shown("Circle").field("through", v->through).done();
@@ -27,7 +27,7 @@ bool valid(const Trouble& value) {
 
 rt::Text show(const Value& value) {
   if ([[maybe_unused]] const auto* v = std::get_if<Value::Empty>(&value.alt)) {
-    return rt::Shown("Empty").done();
+    return "Empty";
   }
   if (const auto* v = std::get_if<Value::Num>(&value.alt)) {
     return rt::Shown("Num").field("is", v->is).done();

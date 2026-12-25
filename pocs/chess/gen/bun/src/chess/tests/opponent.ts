@@ -6,11 +6,13 @@ import * as moves from "../moves.ts";
 import * as chessPosition from "../position.ts";
 import * as search from "../search.ts";
 
-/** const thin (chess/tests/opponent.slg:45): few moves and something to take, so that looking at everything ends */
+/** const thin (chess/tests/opponent.slg:45): few moves and something to take, so that looking at everything ends; and two where the game ends: a mate that is near is better than one that is not, and a stalemate is worth nothing */
 export const thin = rt.lazy((): readonly chessPosition.Position[] => [
   fen.read("8/8/8/8/8/2k5/1p1r4/R1K5 w - - 0 1"),
   fen.read("k7/2P5/K7/8/8/8/4p3/3R4 b - - 0 1"),
   fen.read("7k/5n1p/6P1/8/8/8/8/K6B w - - 0 1"),
+  fen.read("7k/8/6K1/8/8/8/8/R7 w - - 0 1"),
+  fen.read("k7/2Q5/8/8/8/8/8/K7 b - - 0 1"),
 ]);
 
 /** fn full (chess/tests/opponent.slg:30): the same search with nothing left out and in no clever order: slow, and plainly right */

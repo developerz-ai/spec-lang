@@ -1,7 +1,7 @@
 //! That a value is of a declared type, as a term: what the evaluator's `conform` answers.
 
-use super::{Encoder, Flow, Gone, Local, Meaning, R, Since, Sv, lost};
-use crate::claim::{End, Kind};
+use super::{Encoder, Entry, Flow, Gone, Local, Meaning, R, Since, Sv, lost};
+use crate::claim::{End, Kind, Owed};
 use crate::term::Terms;
 use spec_lang_ir::{Date, TypeId};
 use spec_lang_lir::{ClaimId, DTy, LTy, Prim, TypeDef};
@@ -21,12 +21,26 @@ impl<'l> Encoder<'l> {
 
     /// A value that nobody worked out is of a declared type, on a run that comes here: whoever gave it was held to that.
     /// Not on any other, for a type may have no value at all, and then everything would follow.
-    pub(super) fn is_known(&mut self, fl: &Flow<'l>, v: TermId, t: &DTy, since: Since) -> R<()> {
+    pub(super) fn is_known(&mut self, fl: &Flow<'l>, v: TermId, t: &DTy) -> R<()> {
+        let is = self.of_its_type(fl, v, t)?;
+        self.fact(is, Since::Always);
+        Ok(())
+    }
+
+    /// The same of what the declaration at `span` gave, which answers for it.
+    pub(super) fn gave(&mut self, fl: &Flow<'l>, v: TermId, t: &DTy, span: Span) -> R<()> {
+        let term = self.of_its_type(fl, v, t)?;
+        if term != Terms::TRUE {
+            let owed = Some(Owed { at: Some(span), end: End::of_result(span) });
+            self.log.push(Entry::Fact { term, since: Since::Here, each: self.under.clone(), owed });
+        }
+        Ok(())
+    }
+
+    fn of_its_type(&mut self, fl: &Flow<'l>, v: TermId, t: &DTy) -> R {
         let is = self.conform(v, t)?;
         let here = self.here(fl)?;
-        let is = self.terms.implies(here, is)?;
-        self.fact(is, since);
-        Ok(())
+        Ok(self.terms.implies(here, is)?)
     }
 
     /// Whether every value conforms: no range, no date, no length and no claim anywhere inside.
@@ -82,6 +96,38 @@ impl<'l> Encoder<'l> {
             DTy::Qty(..) | DTy::Option(_) | DTy::List(_) | DTy::Set(_) | DTy::Map(..) | DTy::Tuple(_) => {
                 t.inside().into_iter().all(|t| self.trivial(t, seen))
             }
+        }
+    }
+
+    /// States of `seen` that it is some of the rows of a state: each stands in `all` under the same key, as it is there, and
+    /// they are no more. What the type of the state asks of the whole of them is known of `seen` as far as that shows it:
+    /// `self.size <= 9` of some of the rows, and not `self.size >= 1`.
+    pub(super) fn some_rows_of(&mut self, seen: TermId, all: TermId, t: &DTy) -> R<()> {
+        let (few, many) = (self.size(seen)?, self.size(all)?);
+        let no_more = self.terms.le(few, many)?;
+        self.fact(no_more, Since::Always);
+        self.each_of(seen, |s, key| {
+            let there = s.terms.has(all, key)?;
+            let (row, in_all) = (s.terms.get(seen, key)?, s.terms.get(all, key)?);
+            let same = s.terms.eq(row, in_all)?;
+            Ok(s.terms.and(&[there, same])?)
+        })?;
+        let each = self.of_each(t).clone();
+        self.typed(seen, &each)
+    }
+
+    /// What a type asks of each entry of a map, without what it asks of all of them together.
+    fn of_each<'a>(&self, t: &'a DTy) -> &'a DTy
+    where
+        'l: 'a,
+    {
+        match t {
+            DTy::Where(of, _) | DTy::Len { of, .. } => self.of_each(of),
+            DTy::Named(id) => match &self.lir.ty(*id).def {
+                TypeDef::Alias { of } => self.of_each(of),
+                _ => t,
+            },
+            _ => t,
         }
     }
 

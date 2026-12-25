@@ -10,7 +10,7 @@ source ../scripts/lib/steps.sh
 step "deps" bun install --frozen-lockfile --silent
 step "build" bin/build
 step "types" bunx tsc -p .
-step "lint" bunx biome check .
+step "lint" bunx biome check --error-on-warnings .
 step "lint of the commands" shellcheck -x -P .. bin/*
 step "links, budgets, nothing from elsewhere" bun scripts/check.ts
 # Chrome is ended with the tests and leaves its profile where temporary files go: in a folder that goes with it.

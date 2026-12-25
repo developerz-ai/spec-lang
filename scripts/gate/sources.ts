@@ -7,6 +7,7 @@
 export const COMMON_INPUTS = [
   "scripts/gate/{run,again,each,inputs,scratch,sources,target,together,toolchain}.ts",
   "bin/{check,toolchain}",
+  "scripts/setup/bun",
   "scripts/lib/files.ts",
   ".github/actions/{leg,rust}/**",
   ".bun-version",

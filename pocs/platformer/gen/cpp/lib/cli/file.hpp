@@ -43,8 +43,13 @@ class UniqueFd {
 [[nodiscard]] std::expected<std::optional<std::string>, StoreError> read_file(const std::string& path);
 
 // Writes <path>.<pid>.tmp beside path, fsyncs it, renames it over path, fsyncs the directory.
-// Any failure is Unwritable and leaves no temporary file behind.
+// Any failure is Unwritable and leaves no temporary file behind. Whoever calls has the lock of the store for itself.
 [[nodiscard]] std::expected<void, StoreError> replace_atomically(const std::string& path, std::string_view bytes);
+
+// Removes what processes that were killed while they wrote this store have left beside it: all of the store, for ever.
+// Nobody who lives is writing one while the lock is held, and one whose process lives stays all the same. The first
+// replace of a process does it.
+void sweep(const std::string& path);
 
 // Shared for a rule that only reads; exclusive for one that writes.
 enum class LockMode { Shared, Exclusive };

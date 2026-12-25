@@ -97,14 +97,15 @@ function dirs(path: string): string[] {
 }
 
 /**
- * Every directory of src/corpus/, the suite of each library that has one (`libs/text/tests` is `libs-text`) and every
- * POC, by name. `sides` are the names a `refused` file may use.
+ * Every directory of src/corpus/, what each release kept (`src/kept/1.0.0` is `kept-1-0-0`), the suite of each library that
+ * has one (`libs/text/tests` is `libs-text`) and every POC, by name. `sides` are the names a `refused` file may use.
  */
 export function programs(sides: string[]): Program[] {
   const suites = dirs("libs").filter((name) => existsSync(join(ROOT, "libs", name, "tests")));
   const pocs = dirs("pocs").filter((name) => existsSync(join(ROOT, "pocs", name, "src")));
   return [
     ...dirs("src/corpus").map((name) => read(name, `src/corpus/${name}`, sides)),
+    ...dirs("src/kept").map((name) => read(`kept-${name.replaceAll(".", "-")}`, `src/kept/${name}`, sides)),
     ...suites.map((name) => read(`libs-${name}`, `libs/${name}/tests`, sides)),
     ...pocs.map((name) => read(name, `pocs/${name}/src`, sides)),
   ].sort((a, b) => (a.name < b.name ? -1 : 1));

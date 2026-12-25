@@ -130,64 +130,97 @@ module Checks
     )
     SUITE.case(
       "sheet.reader.read case[4]",
+      -> { Sheet::Reader.read("\n.5\t%\r") },
+      SUITE.gives do
+        Sheet::Formula::Expr::Percent.new(
+          of: Sheet::Formula::Expr::Amount.new(is: Sheet::Number::Literal.new(digits: 5, places: 1))
+        )
+      end
+    )
+    SUITE.case(
+      "sheet.reader.read case[5]",
+      -> { Sheet::Reader.read("+1") },
+      SUITE.gives { Sheet::Formula::Expr::Amount.new(is: Sheet::Number::Literal.new(digits: 1)) }
+    )
+    SUITE.case(
+      "sheet.reader.read case[6]",
+      -> { Sheet::Reader.read("-++1") },
+      SUITE.gives do
+        Sheet::Formula::Expr::Negated.new(
+          of: Sheet::Formula::Expr::Amount.new(is: Sheet::Number::Literal.new(digits: 1))
+        )
+      end
+    )
+    SUITE.case(
+      "sheet.reader.read case[7]",
+      -> { Sheet::Reader.read("sum") },
+      SUITE.gives { Sheet::Formula::Expr::Named.new(name: "sum") }
+    )
+    SUITE.case(
+      "sheet.reader.read case[8]",
+      -> { Sheet::Reader.read("(1 2") },
+      SUITE.refuses("Unreadable")
+    )
+    SUITE.case(
+      "sheet.reader.read case[9]",
       -> { Sheet::Reader.read("foo(true)") },
       SUITE.gives do
         Sheet::Formula::Expr::Unknown.new(name: "foo", args: [Sheet::Formula::Expr::Truth.new(on: true)])
       end
     )
-    SUITE.case("sheet.reader.read case[5]", -> { Sheet::Reader.read("") }, SUITE.refuses("Unreadable"))
+    SUITE.case("sheet.reader.read case[10]", -> { Sheet::Reader.read("") }, SUITE.refuses("Unreadable"))
     SUITE.case(
-      "sheet.reader.read case[6]",
+      "sheet.reader.read case[11]",
       -> { Sheet::Reader.read("1 2") },
       SUITE.refuses("Unreadable")
     )
     SUITE.case(
-      "sheet.reader.read case[7]",
+      "sheet.reader.read case[12]",
       -> { Sheet::Reader.read("(1") },
       SUITE.refuses("Unreadable")
     )
     SUITE.case(
-      "sheet.reader.read case[8]",
+      "sheet.reader.read case[13]",
       -> { Sheet::Reader.read("1)") },
       SUITE.refuses("Unreadable")
     )
     SUITE.case(
-      "sheet.reader.read case[9]",
+      "sheet.reader.read case[14]",
       -> { Sheet::Reader.read("SUM(1,)") },
       SUITE.refuses("Unreadable")
     )
     SUITE.case(
-      "sheet.reader.read case[10]",
+      "sheet.reader.read case[15]",
       -> { Sheet::Reader.read("SUM(,1)") },
       SUITE.refuses("Unreadable")
     )
     SUITE.case(
-      "sheet.reader.read case[11]",
+      "sheet.reader.read case[16]",
       -> { Sheet::Reader.read("A1:") },
       SUITE.refuses("Unreadable")
     )
     SUITE.case(
-      "sheet.reader.read case[12]",
+      "sheet.reader.read case[17]",
       -> { Sheet::Reader.read("A1:tax") },
       SUITE.refuses("Unreadable")
     )
     SUITE.case(
-      "sheet.reader.read case[13]",
+      "sheet.reader.read case[18]",
       -> { Sheet::Reader.read("\"open") },
       SUITE.refuses("Unreadable")
     )
     SUITE.case(
-      "sheet.reader.read case[14]",
+      "sheet.reader.read case[19]",
       -> { Sheet::Reader.read("1 # 2") },
       SUITE.refuses("Unreadable")
     )
     SUITE.case(
-      "sheet.reader.read case[15]",
+      "sheet.reader.read case[20]",
       -> { Sheet::Reader.read("1+é") },
       SUITE.refuses("Unreadable")
     )
     SUITE.case(
-      "sheet.reader.read case[16]",
+      "sheet.reader.read case[21]",
       -> { Sheet::Reader.read("a1(2)") },
       SUITE.refuses("Unreadable")
     )

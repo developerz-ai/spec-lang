@@ -2,9 +2,9 @@
 //! of them went; the story of a red one; a diagram. No part of the Language Server Protocol, so only a client that says it hears it gets it.
 
 use crate::navigate::stories;
-use crate::place;
 use crate::state::State;
 use crate::uri;
+use crate::view::{Now, Places};
 use crate::workspace::Workspace;
 use spec_lang_ir::{DeclRef, Program};
 use spec_lang_syntax::Span;
@@ -20,7 +20,8 @@ pub(crate) fn checks(w: &Workspace, dir: &Path, state: &State) -> Option<Json> {
     let p = state.program.as_ref()?.program();
     let project = &state.read.as_ref()?.0;
     let is_its = |d: &DeclRef| p.sources.get(p.info(*d).span.file).is_some_and(|f| project.path_of(&f.path).is_some());
-    let all: Json = plan(p).into_iter().filter(is_its).filter_map(|d| checked(w, state, p, d)).collect();
+    let mut places = Places::of(w, p);
+    let all: Json = plan(p).into_iter().filter(is_its).filter_map(|d| checked(&mut places, state, p, d)).collect();
     let params = Object::new()
         .set("project", uri::uri(dir))
         .set("sound", state.sound().is_ok())
@@ -29,33 +30,26 @@ pub(crate) fn checks(w: &Workspace, dir: &Path, state: &State) -> Option<Json> {
     Some(notification("spec-lang/checks", params))
 }
 
-/// A place of the program in what the editor has now.
-fn place_of(w: &Workspace, p: &Program, span: Span) -> Option<(String, Object)> {
-    let now = w.now(p, span)?;
-    let range = place::range(&now.text, now.lo, now.hi);
-    Some((now.uri, range))
-}
-
-fn checked(w: &Workspace, state: &State, p: &Program, d: DeclRef) -> Option<Object> {
+fn checked(places: &mut Places<'_>, state: &State, p: &Program, d: DeclRef) -> Option<Object> {
     let info = p.info(d);
-    let (uri, range) = place_of(w, p, info.name_span)?;
+    let name = places.now(info.name_span)?;
     let decl = p.qualified(info);
-    let rows = rows_of(p, d);
     let kind = spec_lang_testing::checks_of(p, d).first()?.kind().as_str();
     let row = |span: &Span| {
-        let (_, range) = place_of(w, p, *span)?;
+        let range = places.now(*span)?.range;
         let label = p.snippet(*span).split_whitespace().collect::<Vec<_>>().join(" ");
         Some(Object::new().set("label", label).set("range", range))
     };
+    let rows: Json = rows_of(p, d).iter().filter_map(row).collect();
     let ended = state.ended.get(&decl).into_iter().flatten().map(|e| {
         let end = Object::new().set_opt("row", e.row).set("status", e.status.as_str().to_lowercase());
         let end = end.set("evidence", &e.evidence);
         let Some(d) = &e.diag else { return end };
-        let at = d.span.and_then(|span| place_of(w, p, span));
+        let at = d.span.and_then(|span| places.now(span));
         end.set("message", &d.message)
             .set_opt("expected", d.expected.as_ref())
             .set_opt("found", d.found.as_ref())
-            .set_opt("at", at.map(|(uri, range)| Object::new().set("uri", uri).set("range", range)))
+            .set_opt("at", at.map(Now::location))
     });
     Some(
         Object::new()
@@ -63,9 +57,9 @@ fn checked(w: &Workspace, state: &State, p: &Program, d: DeclRef) -> Option<Obje
             .set("name", &info.name)
             .set("module", &p.module(info.module).name)
             .set("kind", kind)
-            .set("uri", uri)
-            .set("range", range)
-            .set("rows", rows.iter().filter_map(row).collect::<Json>())
+            .set("uri", name.uri)
+            .set("range", name.range)
+            .set("rows", rows)
             .set("ended", ended.collect::<Json>()),
     )
 }
@@ -74,11 +68,12 @@ fn checked(w: &Workspace, state: &State, p: &Program, d: DeclRef) -> Option<Obje
 /// none did.
 pub(crate) fn coverage(w: &Workspace, dir: &Path, p: &Program, found: &Coverage) -> Json {
     let mut files: BTreeMap<String, Vec<Object>> = BTreeMap::new();
+    let mut places = Places::of(w, p);
     for x in &found.looked_at {
-        if let Some((uri, range)) = place_of(w, p, x.at) {
-            let point = Object::new().set("what", x.what.as_str()).set("range", range);
+        if let Some(now) = places.now(x.at) {
+            let point = Object::new().set("what", x.what.as_str()).set("range", now.range);
             let point = point.set("went", Json::from_iter(x.went.iter().copied()));
-            files.entry(uri).or_default().push(point.set("missing", Json::from_iter(x.missing.iter().copied())));
+            files.entry(now.uri).or_default().push(point.set("missing", Json::from_iter(x.missing.iter().copied())));
         }
     }
     let file = |(uri, points): (String, Vec<Object>)| Object::new().set("uri", uri).set("points", points);

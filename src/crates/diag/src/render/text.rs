@@ -2,7 +2,7 @@
 //! line for each thing the diagnostic knows, longer ones indented below it.
 
 use super::range;
-use crate::contract::{Cost, Counterexample, Evidence, Fix, Hole, Reached, Replay};
+use crate::contract::{Cost, Counterexample, Fix, Reached, Replay};
 use crate::{Diag, Edit, Saw};
 use spec_lang_syntax::{SourceMap, Span};
 use std::fmt;
@@ -49,10 +49,6 @@ impl Diag {
         }
         out.extend(self.saw.iter().map(Saw::line));
         out.extend(self.counterexample.as_ref().map(counterexample));
-        if !self.suspects.is_empty() {
-            let each: Vec<String> = self.suspects.iter().map(|s| format!("{} {}", s.kind.as_str(), s.decl)).collect();
-            out.push(format!("one of these is wrong: {}", each.join(", ")));
-        }
         let shown = Shown { map, span: self.span };
         out.extend(self.edits.iter().map(|e| format!("edit: {}", shown.edit(e))));
         out.extend(self.alternatives.iter().map(|a| match a.edits.is_empty() {
@@ -63,10 +59,6 @@ impl Diag {
         out.extend(self.refused.iter().map(|f| format!("not: {}", shown.fix(f))));
         out.extend(self.whole.iter().map(|text| format!("with the first fix:\n{}", indent(text))));
         out.extend(self.steps.iter().map(|run| format!("the run:\n{}", indent(run))));
-        out.extend(named("otherwise", &self.otherwise));
-        out.extend(self.evidence.as_ref().map(evidence));
-        out.extend(named("who decides", &self.owner));
-        out.extend(self.hole.as_ref().map(hole));
         out.extend(self.lesson.map(|l| format!("card: {}\n{}", l.card, indent(l.form))));
         if !self.related.is_empty() {
             out.push(format!("the same cause: {}", self.related.join(", ")));
@@ -222,24 +214,15 @@ fn steps(c: &Counterexample) -> String {
     out
 }
 
-fn evidence(e: &Evidence) -> String {
-    let trusts = if e.trusts.is_empty() { String::new() } else { format!(", trusts {}", e.trusts.join(", ")) };
-    format!("evidence: {} -> {}{trusts}", e.before, e.after)
-}
-
-fn hole(h: &Hole) -> String {
-    if h.live.is_empty() {
-        format!("hole: ?{}", h.name)
-    } else {
-        format!("hole: ?{}, where {}", h.name, values(&h.live))
-    }
-}
-
 /// What came of looking for a fix, when none was found. What it cost is for tools.
 fn searched(c: Cost) -> Option<String> {
-    let left = if c.untried == 0 { String::new() } else { format!("; {} more were not tried", c.untried) };
     let tried = if c.dropped == 1 { "1 was".to_string() } else { format!("{} were", c.dropped) };
-    (c.dropped > 0).then(|| format!("no small change mends it: {tried} tried{left}"))
+    (c.dropped > 0).then(|| match c.untried {
+        0 => format!("no small change mends it: {tried} tried"),
+        left => {
+            format!("no small change mends it so far: {tried} tried; {left} more were not, to keep the search short")
+        }
+    })
 }
 
 /// The first line of the span with carets under it.

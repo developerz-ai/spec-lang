@@ -7,11 +7,11 @@
 
 namespace slg_program::chess::laws {
 
-// fn chess.laws.men (chess/laws.slg:79)
+// fn chess.laws.men (chess/laws.slg:90)
 rt::Int men(const slg_program::chess::board::Board& b, slg_program::chess::board::Side side);
 
 // what a quiet move leaves as it was: how many men there are, and where the pawns stand
-// fn chess.laws.still (chess/laws.slg:81)
+// fn chess.laws.still (chess/laws.slg:92)
 std::tuple<rt::Int, rt::List<slg_program::chess::board::Square>> still(const slg_program::chess::board::Board& b);
 
 }  // namespace slg_program::chess::laws

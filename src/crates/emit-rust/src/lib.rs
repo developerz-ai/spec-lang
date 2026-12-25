@@ -20,6 +20,7 @@ mod dty;
 mod expr;
 mod faults;
 mod kernel;
+mod lints;
 mod logic;
 mod machine;
 mod moves;
@@ -32,6 +33,7 @@ mod prim;
 mod project;
 mod seen;
 mod stmt;
+mod things;
 mod undo;
 mod value;
 

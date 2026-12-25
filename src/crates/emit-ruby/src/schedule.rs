@@ -44,6 +44,8 @@ pub(crate) fn entry(g: &Gen<'_>, k: &Kernel) -> R<String> {
         ("now", state(k.now)),
         ("counters", state(k.counters)),
         ("ready", func(k.ready)),
+        ("who", func(k.who)),
+        ("unfinished", func(k.unfinished)),
         ("take", rule(k.take)),
         ("due", func(k.due)),
         ("set", rule(k.set)),

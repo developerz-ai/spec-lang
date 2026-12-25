@@ -27,6 +27,16 @@ module Checks
       end
     )
     SUITE.case(
+      "hop.geom.around_centre case[0]",
+      -> { Hop::Geom.around_centre(Hop::Geom::Vec3.new(x: 10, y: 20, z: 30), 2) },
+      SUITE.gives do
+        Hop::Geom::Box.new(
+          lo: Hop::Geom::Vec3.new(x: 8, y: 18, z: 28),
+          hi: Hop::Geom::Vec3.new(x: 12, y: 22, z: 32)
+        )
+      end
+    )
+    SUITE.case(
       "hop.geom.overlaps case[0]",
       lambda do
         Hop::Geom.overlaps(

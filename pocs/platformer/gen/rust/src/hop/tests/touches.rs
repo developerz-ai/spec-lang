@@ -23,19 +23,29 @@ pub fn a_gem_is_taken_once(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
+/// a gem hangs above the floor: whoever runs under it leaves it there
+///
+/// Test `hop.tests.touches.a_gem_is_not_taken_from_below`, `hop/tests/touches.slg:19`.
+pub fn a_gem_is_not_taken_from_below(m: &mut Machine) -> R<()> {
+    crate::hop::world::step(m, rest()?)?;
+    rt::assert(m.world.taken == BTreeSet::<Int>::new())?;
+    Ok(())
+}
+
 /// a life lost keeps the gems taken
 ///
-/// Test `hop.tests.touches.a_fall_keeps_the_gems`, `hop/tests/touches.slg:19`.
+/// Test `hop.tests.touches.a_fall_keeps_the_gems`, `hop/tests/touches.slg:26`.
 pub fn a_fall_keeps_the_gems(m: &mut Machine) -> R<()> {
     crate::hop::world::step(m, rest()?)?;
     rt::assert(m.world.lives == 2)?;
     rt::assert(m.world.taken == BTreeSet::from([1]))?;
+    rt::assert(crate::machine::out_text(m)? == "1 fall\n")?;
     Ok(())
 }
 
 /// only a falling body stomps; rising into a crawler hurts
 ///
-/// Test `hop.tests.touches.rising_into_a_crawler_hurts`, `hop/tests/touches.slg:27`.
+/// Test `hop.tests.touches.rising_into_a_crawler_hurts`, `hop/tests/touches.slg:35`.
 pub fn rising_into_a_crawler_hurts(m: &mut Machine) -> R<()> {
     crate::hop::world::step(m, rest()?)?;
     rt::assert(m.world.lives == 2)?;
@@ -45,18 +55,19 @@ pub fn rising_into_a_crawler_hurts(m: &mut Machine) -> R<()> {
 
 /// falling onto the upper half of a crawler removes it and bounces
 ///
-/// Test `hop.tests.touches.a_stomp_removes_the_crawler`, `hop/tests/touches.slg:35`.
+/// Test `hop.tests.touches.a_stomp_removes_the_crawler`, `hop/tests/touches.slg:43`.
 pub fn a_stomp_removes_the_crawler(m: &mut Machine) -> R<()> {
     crate::hop::world::step(m, rest()?)?;
     rt::assert(!m.world.crawlers.contains_key(&1))?;
-    rt::assert(m.world.player.vel.y == 24)?;
+    rt::assert(m.world.player.vel.y == 24 && !m.world.player.grounded)?;
     rt::assert(m.world.lives == 3)?;
+    rt::assert(crate::machine::out_text(m)? == "1 stomp 1\n")?;
     Ok(())
 }
 
 /// walking into a crawler costs a life and restarts the hero
 ///
-/// Test `hop.tests.touches.a_crawler_hurts_from_the_side`, `hop/tests/touches.slg:44`.
+/// Test `hop.tests.touches.a_crawler_hurts_from_the_side`, `hop/tests/touches.slg:53`.
 pub fn a_crawler_hurts_from_the_side(m: &mut Machine) -> R<()> {
     crate::hop::world::step(
         m,
@@ -68,7 +79,28 @@ pub fn a_crawler_hurts_from_the_side(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.tests.touches.falling_out_costs_a_life`, `hop/tests/touches.slg:53`.
+/// two at once cost one life, and beside the flag the hit counts and not the flag
+///
+/// Test `hop.tests.touches.one_tick_costs_one_life`, `hop/tests/touches.slg:62`.
+pub fn one_tick_costs_one_life(m: &mut Machine) -> R<()> {
+    crate::hop::world::step(m, rest()?)?;
+    rt::assert(m.world.lives == 2 && m.world.mode == crate::hop::model::Mode::Playing)?;
+    rt::assert(crate::machine::out_text(m)? == "1 hit\n")?;
+    Ok(())
+}
+
+/// the hero is lost below the line, not on it
+///
+/// Test `hop.tests.touches.the_line_itself_is_no_fall`, `hop/tests/touches.slg:70`.
+pub fn the_line_itself_is_no_fall(m: &mut Machine) -> R<()> {
+    crate::hop::world::step(m, rest()?)?;
+    rt::assert(m.world.player.at.y == -2048 && m.world.lives == 3)?;
+    crate::hop::world::step(m, rest()?)?;
+    rt::assert(m.world.lives == 2)?;
+    Ok(())
+}
+
+/// Test `hop.tests.touches.falling_out_costs_a_life`, `hop/tests/touches.slg:79`.
 pub fn falling_out_costs_a_life(m: &mut Machine) -> R<()> {
     crate::hop::world::step(m, rest()?)?;
     rt::assert(m.world.lives == 2)?;
@@ -76,26 +108,30 @@ pub fn falling_out_costs_a_life(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `hop.tests.touches.the_last_life_ends_the_game`, `hop/tests/touches.slg:60`.
+/// Test `hop.tests.touches.the_last_life_ends_the_game`, `hop/tests/touches.slg:86`.
 pub fn the_last_life_ends_the_game(m: &mut Machine) -> R<()> {
     crate::hop::world::step(m, rest()?)?;
-    rt::assert(m.world.lives == 0)?;
     rt::assert(m.world.mode == crate::hop::model::Mode::Lost)?;
+    rt::assert(
+        crate::hop::world::summary(m)? == "end 1 lost gems 0/3 lives 0 at 0,0,0",
+    )?;
+    rt::assert(crate::machine::out_text(m)? == "1 fall\n1 lost\n")?;
     let tmp1 = rt::settle(rt::catch(|| crate::hop::world::step(m, rest()?)))?;
     rt::expect_fail(tmp1, "Over", vec![])?;
     Ok(())
 }
 
-/// Test `hop.tests.touches.reaching_the_flag_wins`, `hop/tests/touches.slg:68`.
+/// Test `hop.tests.touches.reaching_the_flag_wins`, `hop/tests/touches.slg:95`.
 pub fn reaching_the_flag_wins(m: &mut Machine) -> R<()> {
     crate::hop::world::step(m, rest()?)?;
     rt::assert(m.world.mode == crate::hop::model::Mode::Won)?;
+    rt::assert(crate::machine::out_text(m)? == "1 won\n")?;
     let tmp1 = rt::settle(rt::catch(|| crate::hop::world::step(m, rest()?)))?;
     rt::expect_fail(tmp1, "Over", vec![])?;
     Ok(())
 }
 
-/// Test `hop.tests.touches.starting_again_resets_everything`, `hop/tests/touches.slg:75`.
+/// Test `hop.tests.touches.starting_again_resets_everything`, `hop/tests/touches.slg:103`.
 pub fn starting_again_resets_everything(m: &mut Machine) -> R<()> {
     crate::hop::world::start(m, 1)?;
     for _i in (Range {

@@ -46,7 +46,7 @@ function script(root: string, path: string): string | undefined {
   const folder = ["scripts", "editors", "play"].find((f) => path.startsWith(`${f}/`)) ?? "scripts";
   const biome = join(root, folder, "node_modules/.bin/biome");
   if (!existsSync(biome)) return;
-  return complaint([biome, "check", "--write", "--colors=off", relative(folder, path)], join(root, folder));
+  return complaint([process.execPath, biome, "check", "--write", "--colors=off", relative(folder, path)], join(root, folder));
 }
 
 /** The folder the file belongs to, this checkout or a worktree of an agent below it, and its path in there. */

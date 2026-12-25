@@ -20,6 +20,7 @@
 #include "sheet/tests/circles.hpp"
 #include "sheet/tests/contents.hpp"
 #include "sheet/tests/corner.hpp"
+#include "sheet/tests/functions.hpp"
 #include "sheet/tests/tables.hpp"
 #include "sheet/value_.hpp"
 #include "sheet/writer.hpp"
@@ -32,51 +33,51 @@ using program::World;
 // The values of each type of which one may be drawn again.
 struct Typed {
   static constexpr std::size_t kSets = 1;
-  std::vector<slg_program::sheet::book::Move> of_1 = {};
-  std::vector<slg_program::sheet::cell::Cell> of_2 = {};
-  std::vector<rt::Text> of_3 = {};
-  std::vector<slg_program::sheet::cell::Line> of_5 = {};
-  std::vector<slg_program::sheet::tests::corner::Spot> of_7 = {};
-  std::vector<slg_program::sheet::tests::corner::Typed> of_8 = {};
-  std::vector<slg_program::sheet::tests::corner::Near> of_9 = {};
-  std::vector<slg_program::sheet::content::Content> of_18 = {};
-  std::vector<slg_program::sheet::formula::Expr> of_19 = {};
-  std::vector<slg_program::sheet::cell::RowNo> of_22 = {};
-  std::vector<slg_program::sheet::cell::ColNo> of_23 = {};
-  std::vector<rt::Int> of_24 = {};
-  std::vector<rt::Int> of_25 = {};
+  std::vector<slg_program::sheet::book::Move> of_2 = {};
+  std::vector<slg_program::sheet::cell::Cell> of_3 = {};
+  std::vector<rt::Text> of_4 = {};
+  std::vector<slg_program::sheet::cell::Line> of_6 = {};
+  std::vector<slg_program::sheet::tests::corner::Spot> of_8 = {};
+  std::vector<slg_program::sheet::tests::corner::Typed> of_9 = {};
+  std::vector<slg_program::sheet::tests::corner::Near> of_10 = {};
+  std::vector<slg_program::sheet::content::Content> of_19 = {};
+  std::vector<slg_program::sheet::formula::Expr> of_20 = {};
+  std::vector<slg_program::sheet::number::Unsigned> of_22 = {};
+  std::vector<slg_program::sheet::cell::RowNo> of_24 = {};
+  std::vector<slg_program::sheet::cell::ColNo> of_25 = {};
   std::vector<rt::Int> of_26 = {};
   std::vector<rt::Int> of_27 = {};
-  std::vector<slg_program::sheet::formula::Op> of_28 = {};
-  std::vector<rt::Int> of_30 = {};
-  std::vector<slg_program::sheet::value_::Value> of_31 = {};
-  std::vector<slg_program::sheet::cell::Block> of_32 = {};
-  std::vector<slg_program::sheet::tests::circles::Typing> of_34 = {};
-  std::vector<rt::Int> of_35 = {};
-  std::vector<slg_program::sheet::number::Literal> of_36 = {};
-  std::vector<slg_program::sheet::number::Unsigned> of_38 = {};
-  std::vector<slg_program::sheet::formula::Ref> of_40 = {};
-  std::vector<slg_program::sheet::formula::Area> of_41 = {};
-  std::vector<slg_program::sheet::formula::Stranger> of_43 = {};
-  std::vector<slg_program::sheet::formula::Name> of_44 = {};
-  std::vector<slg_program::sheet::tests::tables::Row> of_45 = {};
-  std::vector<rt::Int> of_47 = {};
-  std::vector<rt::Int> of_48 = {};
-  std::vector<slg_program::sheet::number::Number> of_51 = {};
-  std::vector<slg_program::sheet::value_::Trouble> of_52 = {};
-  std::vector<rt::Int> of_53 = {};
-  std::vector<rt::Int> of_54 = {};
-  std::vector<slg_program::sheet::number::Literal> of_55 = {};
-  std::vector<slg_program::sheet::formula::Corners> of_56 = {};
-  std::vector<rt::Text> of_57 = {};
+  std::vector<rt::Int> of_28 = {};
+  std::vector<rt::Int> of_29 = {};
+  std::vector<slg_program::sheet::formula::Op> of_30 = {};
+  std::vector<rt::Int> of_32 = {};
+  std::vector<slg_program::sheet::value_::Value> of_33 = {};
+  std::vector<slg_program::sheet::cell::Block> of_34 = {};
+  std::vector<slg_program::sheet::tests::circles::Typing> of_36 = {};
+  std::vector<rt::Int> of_37 = {};
+  std::vector<slg_program::sheet::number::Literal> of_38 = {};
+  std::vector<slg_program::sheet::formula::Ref> of_41 = {};
+  std::vector<slg_program::sheet::formula::Area> of_42 = {};
+  std::vector<slg_program::sheet::formula::Stranger> of_44 = {};
+  std::vector<slg_program::sheet::formula::Name> of_45 = {};
+  std::vector<slg_program::sheet::tests::tables::Row> of_46 = {};
+  std::vector<slg_program::sheet::number::Literal> of_47 = {};
+  std::vector<rt::Int> of_49 = {};
+  std::vector<rt::Int> of_50 = {};
+  std::vector<slg_program::sheet::number::Number> of_53 = {};
+  std::vector<slg_program::sheet::value_::Trouble> of_54 = {};
+  std::vector<rt::Int> of_55 = {};
+  std::vector<rt::Int> of_56 = {};
+  std::vector<slg_program::sheet::formula::Corners> of_57 = {};
   std::vector<rt::Text> of_58 = {};
-  std::vector<rt::List<rt::Text>> of_59 = {};
-  std::vector<slg_program::sheet::book::Change> of_60 = {};
-  std::vector<slg_program::sheet::number::Top> of_61 = {};
-  std::vector<slg_program::sheet::number::Under> of_62 = {};
-  std::vector<slg_program::sheet::formula::Corners> of_64 = {};
-  std::vector<rt::Int> of_66 = {};
+  std::vector<rt::Text> of_59 = {};
+  std::vector<rt::List<rt::Text>> of_60 = {};
+  std::vector<slg_program::sheet::book::Change> of_61 = {};
+  std::vector<slg_program::sheet::number::Top> of_62 = {};
+  std::vector<slg_program::sheet::number::Under> of_63 = {};
+  std::vector<slg_program::sheet::formula::Corners> of_65 = {};
   std::vector<rt::Int> of_67 = {};
+  std::vector<rt::Int> of_68 = {};
 };
 
 // The part of the suite that every program has, and all of this one's.
@@ -87,90 +88,101 @@ using Mentions = rt::test::Mentions<Typed>;
 using Seen = rt::test::Seen<Typed>;
 
 // One generator per declared type a property or a law draws: the engine's algorithm, step for step.
-rt::Set<slg_program::sheet::cell::Cell> draw_0(Gen g);
-slg_program::sheet::book::Move draw_1(Gen g);
-slg_program::sheet::cell::Cell draw_2(Gen g);
-rt::Text draw_3(Gen g);
-rt::List<rt::List<rt::Text>> draw_4(Gen g);
-slg_program::sheet::cell::Line draw_5(Gen g);
-rt::List<rt::Text> draw_6(Gen g);
-slg_program::sheet::tests::corner::Spot draw_7(Gen g);
-slg_program::sheet::tests::corner::Typed draw_8(Gen g);
-slg_program::sheet::tests::corner::Near draw_9(Gen g);
-rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::content::Content> draw_10(Gen g);
-rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value> draw_11(Gen g);
-rt::Map<slg_program::sheet::cell::Block, rt::Set<slg_program::sheet::cell::Cell>> draw_12(Gen g);
-rt::List<slg_program::sheet::book::Edit> draw_13(Gen g);
-rt::Map<slg_program::sheet::tests::corner::Spot, slg_program::sheet::tests::corner::Typed> draw_14(Gen g);
-rt::Map<slg_program::sheet::tests::corner::Spot, rt::Set<slg_program::sheet::tests::corner::Spot>> draw_15(Gen g);
-rt::List<slg_program::sheet::tests::circles::Typing> draw_16(Gen g);
-rt::List<rt::Int> draw_17(Gen g);
-slg_program::sheet::content::Content draw_18(Gen g);
-slg_program::sheet::formula::Expr draw_19(Gen g);
-rt::List<slg_program::sheet::tests::tables::Row> draw_20(Gen g);
-slg_program::sheet::book::Edit draw_21(Gen g);
-slg_program::sheet::cell::RowNo draw_22(Gen g);
-slg_program::sheet::cell::ColNo draw_23(Gen g);
-rt::Int draw_24(Gen g);
-rt::Int draw_25(Gen g);
+rt::List<slg_program::sheet::number::Unsigned> draw_0(Gen g);
+rt::Set<slg_program::sheet::cell::Cell> draw_1(Gen g);
+slg_program::sheet::book::Move draw_2(Gen g);
+slg_program::sheet::cell::Cell draw_3(Gen g);
+rt::Text draw_4(Gen g);
+rt::List<rt::List<rt::Text>> draw_5(Gen g);
+slg_program::sheet::cell::Line draw_6(Gen g);
+rt::List<rt::Text> draw_7(Gen g);
+slg_program::sheet::tests::corner::Spot draw_8(Gen g);
+slg_program::sheet::tests::corner::Typed draw_9(Gen g);
+slg_program::sheet::tests::corner::Near draw_10(Gen g);
+rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::content::Content> draw_11(Gen g);
+rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value> draw_12(Gen g);
+rt::Map<slg_program::sheet::cell::Block, rt::Set<slg_program::sheet::cell::Cell>> draw_13(Gen g);
+rt::List<slg_program::sheet::book::Edit> draw_14(Gen g);
+rt::Map<slg_program::sheet::tests::corner::Spot, slg_program::sheet::tests::corner::Typed> draw_15(Gen g);
+rt::Map<slg_program::sheet::tests::corner::Spot, rt::Set<slg_program::sheet::tests::corner::Spot>> draw_16(Gen g);
+rt::List<slg_program::sheet::tests::circles::Typing> draw_17(Gen g);
+rt::List<rt::Int> draw_18(Gen g);
+slg_program::sheet::content::Content draw_19(Gen g);
+slg_program::sheet::formula::Expr draw_20(Gen g);
+rt::List<slg_program::sheet::tests::tables::Row> draw_21(Gen g);
+slg_program::sheet::number::Unsigned draw_22(Gen g);
+slg_program::sheet::book::Edit draw_23(Gen g);
+slg_program::sheet::cell::RowNo draw_24(Gen g);
+slg_program::sheet::cell::ColNo draw_25(Gen g);
 rt::Int draw_26(Gen g);
 rt::Int draw_27(Gen g);
-slg_program::sheet::formula::Op draw_28(Gen g);
-slg_program::sheet::formula::Func draw_29(Gen g);
-rt::Int draw_30(Gen g);
-slg_program::sheet::value_::Value draw_31(Gen g);
-slg_program::sheet::cell::Block draw_32(Gen g);
-rt::Set<slg_program::sheet::tests::corner::Spot> draw_33(Gen g);
-slg_program::sheet::tests::circles::Typing draw_34(Gen g);
-rt::Int draw_35(Gen g);
-slg_program::sheet::number::Literal draw_36(Gen g);
-bool draw_37(Gen g);
-slg_program::sheet::number::Unsigned draw_38(Gen g);
-slg_program::sheet::formula::Code draw_39(Gen g);
-slg_program::sheet::formula::Ref draw_40(Gen g);
-slg_program::sheet::formula::Area draw_41(Gen g);
-rt::List<slg_program::sheet::formula::Expr> draw_42(Gen g);
-slg_program::sheet::formula::Stranger draw_43(Gen g);
-slg_program::sheet::formula::Name draw_44(Gen g);
-slg_program::sheet::tests::tables::Row draw_45(Gen g);
-rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::book::Change> draw_46(Gen g);
-rt::Int draw_47(Gen g);
-rt::Int draw_48(Gen g);
-slg_program::sheet::formula::Reckoning draw_49(Gen g);
-slg_program::sheet::formula::Comparing draw_50(Gen g);
-slg_program::sheet::number::Number draw_51(Gen g);
-slg_program::sheet::value_::Trouble draw_52(Gen g);
-rt::Int draw_53(Gen g);
-rt::Int draw_54(Gen g);
-slg_program::sheet::number::Literal draw_55(Gen g);
-slg_program::sheet::formula::Corners draw_56(Gen g);
-rt::Text draw_57(Gen g);
+rt::Int draw_28(Gen g);
+rt::Int draw_29(Gen g);
+slg_program::sheet::formula::Op draw_30(Gen g);
+slg_program::sheet::formula::Func draw_31(Gen g);
+rt::Int draw_32(Gen g);
+slg_program::sheet::value_::Value draw_33(Gen g);
+slg_program::sheet::cell::Block draw_34(Gen g);
+rt::Set<slg_program::sheet::tests::corner::Spot> draw_35(Gen g);
+slg_program::sheet::tests::circles::Typing draw_36(Gen g);
+rt::Int draw_37(Gen g);
+slg_program::sheet::number::Literal draw_38(Gen g);
+bool draw_39(Gen g);
+slg_program::sheet::formula::Code draw_40(Gen g);
+slg_program::sheet::formula::Ref draw_41(Gen g);
+slg_program::sheet::formula::Area draw_42(Gen g);
+rt::List<slg_program::sheet::formula::Expr> draw_43(Gen g);
+slg_program::sheet::formula::Stranger draw_44(Gen g);
+slg_program::sheet::formula::Name draw_45(Gen g);
+slg_program::sheet::tests::tables::Row draw_46(Gen g);
+slg_program::sheet::number::Literal draw_47(Gen g);
+rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::book::Change> draw_48(Gen g);
+rt::Int draw_49(Gen g);
+rt::Int draw_50(Gen g);
+slg_program::sheet::formula::Reckoning draw_51(Gen g);
+slg_program::sheet::formula::Comparing draw_52(Gen g);
+slg_program::sheet::number::Number draw_53(Gen g);
+slg_program::sheet::value_::Trouble draw_54(Gen g);
+rt::Int draw_55(Gen g);
+rt::Int draw_56(Gen g);
+slg_program::sheet::formula::Corners draw_57(Gen g);
 rt::Text draw_58(Gen g);
-rt::List<rt::Text> draw_59(Gen g);
-slg_program::sheet::book::Change draw_60(Gen g);
-slg_program::sheet::number::Top draw_61(Gen g);
-slg_program::sheet::number::Under draw_62(Gen g);
-rt::List<slg_program::sheet::cell::Cell> draw_63(Gen g);
-slg_program::sheet::formula::Corners draw_64(Gen g);
-rt::Option<slg_program::sheet::content::Content> draw_65(Gen g);
-rt::Int draw_66(Gen g);
+rt::Text draw_59(Gen g);
+rt::List<rt::Text> draw_60(Gen g);
+slg_program::sheet::book::Change draw_61(Gen g);
+slg_program::sheet::number::Top draw_62(Gen g);
+slg_program::sheet::number::Under draw_63(Gen g);
+rt::List<slg_program::sheet::cell::Cell> draw_64(Gen g);
+slg_program::sheet::formula::Corners draw_65(Gen g);
+rt::Option<slg_program::sheet::content::Content> draw_66(Gen g);
 rt::Int draw_67(Gen g);
+rt::Int draw_68(Gen g);
 
-rt::Set<slg_program::sheet::cell::Cell> draw_0([[maybe_unused]] Gen g) {
+rt::List<slg_program::sheet::number::Unsigned> draw_0([[maybe_unused]] Gen g) {
+  return rt::test::keep<rt::List<slg_program::sheet::number::Unsigned>>(
+      [&]() -> rt::List<slg_program::sheet::number::Unsigned> {
+    return rt::test::draw_list<slg_program::sheet::number::Unsigned>(g, [&] { return draw_22(g); });
+  }, [&](const rt::List<slg_program::sheet::number::Unsigned>& value) {
+    return std::ranges::all_of(value,
+                               [](const auto& item) { return slg_program::sheet::number::valid_unsigned(item); });
+  }, "rt::List<slg_program::sheet::number::Unsigned>");
+}
+
+rt::Set<slg_program::sheet::cell::Cell> draw_1([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::Set<slg_program::sheet::cell::Cell>>([&]() -> rt::Set<slg_program::sheet::cell::Cell> {
-    return rt::test::draw_set<slg_program::sheet::cell::Cell>(g, [&] { return draw_2(g); });
+    return rt::test::draw_set<slg_program::sheet::cell::Cell>(g, [&] { return draw_3(g); });
   }, [&](const rt::Set<slg_program::sheet::cell::Cell>& value) {
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }, "rt::Set<slg_program::sheet::cell::Cell>");
 }
 
-slg_program::sheet::book::Move draw_1([[maybe_unused]] Gen g) {
+slg_program::sheet::book::Move draw_2([[maybe_unused]] Gen g) {
   const bool outside = g.outside();
-  return rt::test::keep_or_take<slg_program::sheet::book::Move>(g, &Typed::of_1, outside,
+  return rt::test::keep_or_take<slg_program::sheet::book::Move>(g, &Typed::of_2, outside,
                                                                 [&]() -> slg_program::sheet::book::Move {
     switch (g.rng.below(3)) {
       case 0:
-        return slg_program::sheet::book::Move{slg_program::sheet::book::Move::Do{draw_21(g)}};
+        return slg_program::sheet::book::Move{slg_program::sheet::book::Move::Do{draw_23(g)}};
       case 1:
         return slg_program::sheet::book::Move{slg_program::sheet::book::Move::Back{}};
       default:
@@ -180,57 +192,11 @@ slg_program::sheet::book::Move draw_1([[maybe_unused]] Gen g) {
                                                                 "slg_program::sheet::book::Move");
 }
 
-slg_program::sheet::cell::Cell draw_2([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::sheet::cell::Cell>(g, &Typed::of_2, true,
+slg_program::sheet::cell::Cell draw_3([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::sheet::cell::Cell>(g, &Typed::of_3, true,
                                                                 [&]() -> slg_program::sheet::cell::Cell {
-    return slg_program::sheet::cell::Cell{draw_22(g), draw_23(g)};
+    return slg_program::sheet::cell::Cell{draw_24(g), draw_25(g)};
   }, [&](slg_program::sheet::cell::Cell& value) {
-    switch (g.other_field(2)) {
-      case 0:
-        value.row = draw_22(g);
-        break;
-      case 1:
-        value.col = draw_23(g);
-        break;
-      default:
-        break;
-    }
-  }, [&](const slg_program::sheet::cell::Cell& value) { return valid(value); }, "slg_program::sheet::cell::Cell");
-}
-
-rt::Text draw_3([[maybe_unused]] Gen g) {
-  const rt::Text value = rt::test::keep_or_take<rt::Text>(g, &Typed::of_3, true, [&]() -> rt::Text { return g.text(); },
-                                                          [](auto&) {}, [](const auto&) { return true; }, "rt::Text");
-  g.keep([&](Seen& seen) { seen.texts.push_back(value); });
-  return value;
-}
-
-rt::List<rt::List<rt::Text>> draw_4([[maybe_unused]] Gen g) {
-  return rt::test::draw_list<rt::List<rt::Text>>(g, [&] { return draw_6(g); });
-}
-
-slg_program::sheet::cell::Line draw_5([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::sheet::cell::Line>(g, &Typed::of_5, true,
-                                                                [&]() -> slg_program::sheet::cell::Line {
-    switch (g.rng.below(2)) {
-      case 0:
-        return slg_program::sheet::cell::Line{slg_program::sheet::cell::Line::Row{draw_22(g)}};
-      default:
-        return slg_program::sheet::cell::Line{slg_program::sheet::cell::Line::Col{draw_23(g)}};
-    }
-  }, [](auto&) {}, [&](const slg_program::sheet::cell::Line& value) { return valid(value); },
-                                                                "slg_program::sheet::cell::Line");
-}
-
-rt::List<rt::Text> draw_6([[maybe_unused]] Gen g) {
-  return rt::test::draw_list<rt::Text>(g, [&] { return draw_3(g); });
-}
-
-slg_program::sheet::tests::corner::Spot draw_7([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::sheet::tests::corner::Spot>(
-      g, &Typed::of_7, true, [&]() -> slg_program::sheet::tests::corner::Spot {
-    return slg_program::sheet::tests::corner::Spot{draw_24(g), draw_25(g)};
-  }, [&](slg_program::sheet::tests::corner::Spot& value) {
     switch (g.other_field(2)) {
       case 0:
         value.row = draw_24(g);
@@ -241,80 +207,126 @@ slg_program::sheet::tests::corner::Spot draw_7([[maybe_unused]] Gen g) {
       default:
         break;
     }
+  }, [&](const slg_program::sheet::cell::Cell& value) { return valid(value); }, "slg_program::sheet::cell::Cell");
+}
+
+rt::Text draw_4([[maybe_unused]] Gen g) {
+  const rt::Text value = rt::test::keep_or_take<rt::Text>(g, &Typed::of_4, true, [&]() -> rt::Text { return g.text(); },
+                                                          [](auto&) {}, [](const auto&) { return true; }, "rt::Text");
+  g.keep([&](Seen& seen) { seen.texts.push_back(value); });
+  return value;
+}
+
+rt::List<rt::List<rt::Text>> draw_5([[maybe_unused]] Gen g) {
+  return rt::test::draw_list<rt::List<rt::Text>>(g, [&] { return draw_7(g); });
+}
+
+slg_program::sheet::cell::Line draw_6([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::sheet::cell::Line>(g, &Typed::of_6, true,
+                                                                [&]() -> slg_program::sheet::cell::Line {
+    switch (g.rng.below(2)) {
+      case 0:
+        return slg_program::sheet::cell::Line{slg_program::sheet::cell::Line::Row{draw_24(g)}};
+      default:
+        return slg_program::sheet::cell::Line{slg_program::sheet::cell::Line::Col{draw_25(g)}};
+    }
+  }, [](auto&) {}, [&](const slg_program::sheet::cell::Line& value) { return valid(value); },
+                                                                "slg_program::sheet::cell::Line");
+}
+
+rt::List<rt::Text> draw_7([[maybe_unused]] Gen g) {
+  return rt::test::draw_list<rt::Text>(g, [&] { return draw_4(g); });
+}
+
+slg_program::sheet::tests::corner::Spot draw_8([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::sheet::tests::corner::Spot>(
+      g, &Typed::of_8, true, [&]() -> slg_program::sheet::tests::corner::Spot {
+    return slg_program::sheet::tests::corner::Spot{draw_26(g), draw_27(g)};
+  }, [&](slg_program::sheet::tests::corner::Spot& value) {
+    switch (g.other_field(2)) {
+      case 0:
+        value.row = draw_26(g);
+        break;
+      case 1:
+        value.col = draw_27(g);
+        break;
+      default:
+        break;
+    }
   }, [&](const slg_program::sheet::tests::corner::Spot& value) {
     return valid(value);
   }, "slg_program::sheet::tests::corner::Spot");
 }
 
-slg_program::sheet::tests::corner::Typed draw_8([[maybe_unused]] Gen g) {
+slg_program::sheet::tests::corner::Typed draw_9([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::sheet::tests::corner::Typed>(
-      g, &Typed::of_8, true, [&]() -> slg_program::sheet::tests::corner::Typed {
+      g, &Typed::of_9, true, [&]() -> slg_program::sheet::tests::corner::Typed {
     switch (g.rng.below(7)) {
       case 0:
         return slg_program::sheet::tests::corner::Typed{slg_program::sheet::tests::corner::Typed::Nothing{}};
       case 1:
-        return slg_program::sheet::tests::corner::Typed{slg_program::sheet::tests::corner::Typed::Small{draw_26(g)}};
+        return slg_program::sheet::tests::corner::Typed{slg_program::sheet::tests::corner::Typed::Small{draw_28(g)}};
       case 2:
-        return slg_program::sheet::tests::corner::Typed{slg_program::sheet::tests::corner::Typed::Said{draw_27(g)}};
+        return slg_program::sheet::tests::corner::Typed{slg_program::sheet::tests::corner::Typed::Said{draw_29(g)}};
       case 3:
-        return slg_program::sheet::tests::corner::Typed{slg_program::sheet::tests::corner::Typed::One{draw_7(g)}};
+        return slg_program::sheet::tests::corner::Typed{slg_program::sheet::tests::corner::Typed::One{draw_8(g)}};
       case 4:
         return slg_program::sheet::tests::corner::Typed{
-            slg_program::sheet::tests::corner::Typed::Pair{draw_28(g), draw_7(g), draw_7(g)}};
+            slg_program::sheet::tests::corner::Typed::Pair{draw_30(g), draw_8(g), draw_8(g)}};
       case 5:
         return slg_program::sheet::tests::corner::Typed{
-            slg_program::sheet::tests::corner::Typed::Fold{draw_29(g), draw_7(g), draw_7(g)}};
+            slg_program::sheet::tests::corner::Typed::Fold{draw_31(g), draw_8(g), draw_8(g)}};
       default:
         return slg_program::sheet::tests::corner::Typed{
-            slg_program::sheet::tests::corner::Typed::Choice{draw_7(g), draw_7(g), draw_7(g)}};
+            slg_program::sheet::tests::corner::Typed::Choice{draw_8(g), draw_8(g), draw_8(g)}};
     }
   }, [](auto&) {}, [&](const slg_program::sheet::tests::corner::Typed& value) {
     return valid(value);
   }, "slg_program::sheet::tests::corner::Typed");
 }
 
-slg_program::sheet::tests::corner::Near draw_9([[maybe_unused]] Gen g) {
+slg_program::sheet::tests::corner::Near draw_10([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::sheet::tests::corner::Near>(
-      g, &Typed::of_9, true, [&]() -> slg_program::sheet::tests::corner::Near {
+      g, &Typed::of_10, true, [&]() -> slg_program::sheet::tests::corner::Near {
     switch (g.rng.below(2)) {
       case 0:
-        return slg_program::sheet::tests::corner::Near{slg_program::sheet::tests::corner::Near::Down{draw_30(g)}};
+        return slg_program::sheet::tests::corner::Near{slg_program::sheet::tests::corner::Near::Down{draw_32(g)}};
       default:
-        return slg_program::sheet::tests::corner::Near{slg_program::sheet::tests::corner::Near::Across{draw_24(g)}};
+        return slg_program::sheet::tests::corner::Near{slg_program::sheet::tests::corner::Near::Across{draw_26(g)}};
     }
   }, [](auto&) {}, [&](const slg_program::sheet::tests::corner::Near& value) {
     return valid(value);
   }, "slg_program::sheet::tests::corner::Near");
 }
 
-rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::content::Content> draw_10([[maybe_unused]] Gen g) {
+rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::content::Content> draw_11([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::content::Content>>(
       [&]() -> rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::content::Content> {
     if (g.ended()) return {};
     return rt::test::draw_map<slg_program::sheet::cell::Cell, slg_program::sheet::content::Content>(
-        g, [&] { return draw_2(g); }, [&] { return draw_18(g); });
+        g, [&] { return draw_3(g); }, [&] { return draw_19(g); });
   }, [&](const rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::content::Content>& value) {
     return (std::ranges::all_of(value, [](const auto& entry) { return valid(entry.first); }) &&
             std::ranges::all_of(value, [](const auto& entry) { return valid(entry.second); }));
   }, "rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::content::Content>");
 }
 
-rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value> draw_11([[maybe_unused]] Gen g) {
+rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value> draw_12([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value>>(
       [&]() -> rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value> {
     return rt::test::draw_map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value>(
-        g, [&] { return draw_2(g); }, [&] { return draw_31(g); });
+        g, [&] { return draw_3(g); }, [&] { return draw_33(g); });
   }, [&](const rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value>& value) {
     return (std::ranges::all_of(value, [](const auto& entry) { return valid(entry.first); }) &&
             std::ranges::all_of(value, [](const auto& entry) { return valid(entry.second); }));
   }, "rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value>");
 }
 
-rt::Map<slg_program::sheet::cell::Block, rt::Set<slg_program::sheet::cell::Cell>> draw_12([[maybe_unused]] Gen g) {
+rt::Map<slg_program::sheet::cell::Block, rt::Set<slg_program::sheet::cell::Cell>> draw_13([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::Map<slg_program::sheet::cell::Block, rt::Set<slg_program::sheet::cell::Cell>>>(
       [&]() -> rt::Map<slg_program::sheet::cell::Block, rt::Set<slg_program::sheet::cell::Cell>> {
     return rt::test::draw_map<slg_program::sheet::cell::Block, rt::Set<slg_program::sheet::cell::Cell>>(
-        g, [&] { return draw_32(g); }, [&] { return draw_0(g); });
+        g, [&] { return draw_34(g); }, [&] { return draw_1(g); });
   }, [&](const rt::Map<slg_program::sheet::cell::Block, rt::Set<slg_program::sheet::cell::Cell>>& value) {
     return (std::ranges::all_of(value, [](const auto& entry) { return valid(entry.first); }) &&
             std::ranges::all_of(value, [](const auto& entry) {
@@ -323,35 +335,35 @@ rt::Map<slg_program::sheet::cell::Block, rt::Set<slg_program::sheet::cell::Cell>
   }, "rt::Map<slg_program::sheet::cell::Block, rt::Set<slg_program::sheet::cell::Cell>>");
 }
 
-rt::List<slg_program::sheet::book::Edit> draw_13([[maybe_unused]] Gen g) {
+rt::List<slg_program::sheet::book::Edit> draw_14([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::List<slg_program::sheet::book::Edit>>([&]() -> rt::List<slg_program::sheet::book::Edit> {
     if (g.ended()) return {};
-    return rt::test::draw_list<slg_program::sheet::book::Edit>(g, [&] { return draw_21(g); });
+    return rt::test::draw_list<slg_program::sheet::book::Edit>(g, [&] { return draw_23(g); });
   }, [&](const rt::List<slg_program::sheet::book::Edit>& value) {
     return std::ranges::all_of(value, [](const auto& item) { return slg_program::sheet::book::valid_edit(item); });
   }, "rt::List<slg_program::sheet::book::Edit>");
 }
 
-rt::Map<slg_program::sheet::tests::corner::Spot, slg_program::sheet::tests::corner::Typed> draw_14(
+rt::Map<slg_program::sheet::tests::corner::Spot, slg_program::sheet::tests::corner::Typed> draw_15(
     [[maybe_unused]] Gen g) {
   return rt::test::keep<rt::Map<slg_program::sheet::tests::corner::Spot, slg_program::sheet::tests::corner::Typed>>(
       [&]() -> rt::Map<slg_program::sheet::tests::corner::Spot, slg_program::sheet::tests::corner::Typed> {
     return rt::test::draw_map<slg_program::sheet::tests::corner::Spot, slg_program::sheet::tests::corner::Typed>(
-        g, [&] { return draw_7(g); }, [&] { return draw_8(g); });
+        g, [&] { return draw_8(g); }, [&] { return draw_9(g); });
   }, [&](const rt::Map<slg_program::sheet::tests::corner::Spot, slg_program::sheet::tests::corner::Typed>& value) {
     return (std::ranges::all_of(value, [](const auto& entry) { return valid(entry.first); }) &&
             std::ranges::all_of(value, [](const auto& entry) { return valid(entry.second); }));
   }, "rt::Map<slg_program::sheet::tests::corner::Spot, slg_program::sheet::tests::corner::Typed>");
 }
 
-rt::Map<slg_program::sheet::tests::corner::Spot, rt::Set<slg_program::sheet::tests::corner::Spot>> draw_15(
+rt::Map<slg_program::sheet::tests::corner::Spot, rt::Set<slg_program::sheet::tests::corner::Spot>> draw_16(
     [[maybe_unused]] Gen g) {
   return rt::test::keep<
       rt::Map<slg_program::sheet::tests::corner::Spot, rt::Set<slg_program::sheet::tests::corner::Spot>>>(
       [&]() -> rt::Map<slg_program::sheet::tests::corner::Spot, rt::Set<slg_program::sheet::tests::corner::Spot>> {
     return rt::test::draw_map<slg_program::sheet::tests::corner::Spot,
-                              rt::Set<slg_program::sheet::tests::corner::Spot>>(g, [&] { return draw_7(g); },
-                                                                                [&] { return draw_33(g); });
+                              rt::Set<slg_program::sheet::tests::corner::Spot>>(g, [&] { return draw_8(g); },
+                                                                                [&] { return draw_35(g); });
   },
       [&](const rt::Map<slg_program::sheet::tests::corner::Spot, rt::Set<slg_program::sheet::tests::corner::Spot>>&
               value) {
@@ -363,205 +375,213 @@ rt::Map<slg_program::sheet::tests::corner::Spot, rt::Set<slg_program::sheet::tes
       "rt::Map<slg_program::sheet::tests::corner::Spot, rt::Set<slg_program::sheet::tests::corner::Spot>>");
 }
 
-rt::List<slg_program::sheet::tests::circles::Typing> draw_16([[maybe_unused]] Gen g) {
+rt::List<slg_program::sheet::tests::circles::Typing> draw_17([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::List<slg_program::sheet::tests::circles::Typing>>(
       [&]() -> rt::List<slg_program::sheet::tests::circles::Typing> {
-    return rt::test::draw_list<slg_program::sheet::tests::circles::Typing>(g, [&] { return draw_34(g); });
+    return rt::test::draw_list<slg_program::sheet::tests::circles::Typing>(g, [&] { return draw_36(g); });
   }, [&](const rt::List<slg_program::sheet::tests::circles::Typing>& value) {
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }, "rt::List<slg_program::sheet::tests::circles::Typing>");
 }
 
-rt::List<rt::Int> draw_17([[maybe_unused]] Gen g) {
+rt::List<rt::Int> draw_18([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::List<rt::Int>>([&]() -> rt::List<rt::Int> {
-    return rt::test::draw_list<rt::Int>(g, [&] { return draw_35(g); });
+    return rt::test::draw_list<rt::Int>(g, [&] { return draw_37(g); });
   }, [&](const rt::List<rt::Int>& value) {
     return std::ranges::all_of(value, [](const auto& item) { return (item >= 0_i && item < 24_i); });
   }, "rt::List<rt::Int>");
 }
 
-slg_program::sheet::content::Content draw_18([[maybe_unused]] Gen g) {
+slg_program::sheet::content::Content draw_19([[maybe_unused]] Gen g) {
   const bool outside = g.outside();
-  return rt::test::keep_or_take<slg_program::sheet::content::Content>(g, &Typed::of_18, outside,
+  return rt::test::keep_or_take<slg_program::sheet::content::Content>(g, &Typed::of_19, outside,
                                                                       [&]() -> slg_program::sheet::content::Content {
     switch (g.rng.below(5)) {
       case 0:
-        return slg_program::sheet::content::Content{slg_program::sheet::content::Content::Figure{draw_36(g)}};
+        return slg_program::sheet::content::Content{slg_program::sheet::content::Content::Figure{draw_38(g)}};
       case 1:
-        return slg_program::sheet::content::Content{slg_program::sheet::content::Content::Words{draw_3(g)}};
+        return slg_program::sheet::content::Content{slg_program::sheet::content::Content::Words{draw_4(g)}};
       case 2:
-        return slg_program::sheet::content::Content{slg_program::sheet::content::Content::Answer{draw_37(g)}};
+        return slg_program::sheet::content::Content{slg_program::sheet::content::Content::Answer{draw_39(g)}};
       case 3:
-        return slg_program::sheet::content::Content{slg_program::sheet::content::Content::Formula{draw_19(g)}};
+        return slg_program::sheet::content::Content{slg_program::sheet::content::Content::Formula{draw_20(g)}};
       default:
-        return slg_program::sheet::content::Content{slg_program::sheet::content::Content::Unread{draw_3(g)}};
+        return slg_program::sheet::content::Content{slg_program::sheet::content::Content::Unread{draw_4(g)}};
     }
   }, [](auto&) {}, [&](const slg_program::sheet::content::Content& value) { return valid(value); },
                                                                       "slg_program::sheet::content::Content");
 }
 
-slg_program::sheet::formula::Expr draw_19([[maybe_unused]] Gen g) {
+slg_program::sheet::formula::Expr draw_20([[maybe_unused]] Gen g) {
   const bool outside = g.outside();
   const bool lowest = g.ended();
   g.enter();
-  return rt::test::keep_or_take<slg_program::sheet::formula::Expr>(g, &Typed::of_19, outside,
+  return rt::test::keep_or_take<slg_program::sheet::formula::Expr>(g, &Typed::of_20, outside,
                                                                    [&]() -> slg_program::sheet::formula::Expr {
     switch (lowest ? std::array<std::uint64_t, 3>{1, 2, 11}.at(g.rng.below(3)) : g.rng.below(12)) {
       case 0:
-        return slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Amount{draw_38(g)}};
+        return slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Amount{draw_22(g)}};
       case 1:
-        return slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Quote{draw_3(g)}};
+        return slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Quote{draw_4(g)}};
       case 2:
-        return slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Truth{draw_37(g)}};
+        return slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Truth{draw_39(g)}};
       case 3:
-        return slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Fault{draw_39(g)}};
+        return slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Fault{draw_40(g)}};
       case 4:
-        return slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::At{draw_40(g)}};
+        return slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::At{draw_41(g)}};
       case 5:
-        return slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Many{draw_41(g)}};
+        return slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Many{draw_42(g)}};
       case 6:
-        return slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Negated{draw_19(g)}};
+        return slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Negated{draw_20(g)}};
       case 7:
-        return slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Percent{draw_19(g)}};
+        return slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Percent{draw_20(g)}};
       case 8:
         return slg_program::sheet::formula::Expr{
-            slg_program::sheet::formula::Expr::Two{draw_28(g), draw_19(g), draw_19(g)}};
+            slg_program::sheet::formula::Expr::Two{draw_30(g), draw_20(g), draw_20(g)}};
       case 9:
-        return slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Call{draw_29(g), draw_42(g)}};
+        return slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Call{draw_31(g), draw_43(g)}};
       case 10:
-        return slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Unknown{draw_43(g), draw_42(g)}};
+        return slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Unknown{draw_44(g), draw_43(g)}};
       default:
-        return slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Named{draw_44(g)}};
+        return slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Named{draw_45(g)}};
     }
   }, [](auto&) {}, [&](const slg_program::sheet::formula::Expr& value) { return valid(value); },
                                                                    "slg_program::sheet::formula::Expr");
 }
 
-rt::List<slg_program::sheet::tests::tables::Row> draw_20([[maybe_unused]] Gen g) {
+rt::List<slg_program::sheet::tests::tables::Row> draw_21([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::List<slg_program::sheet::tests::tables::Row>>(
       [&]() -> rt::List<slg_program::sheet::tests::tables::Row> {
-    return rt::test::draw_list<slg_program::sheet::tests::tables::Row>(g, [&] { return draw_45(g); });
+    return rt::test::draw_list<slg_program::sheet::tests::tables::Row>(g, [&] { return draw_46(g); });
   }, [&](const rt::List<slg_program::sheet::tests::tables::Row>& value) {
     return std::ranges::all_of(value,
                                [](const auto& item) { return slg_program::sheet::tests::tables::valid_row(item); });
   }, "rt::List<slg_program::sheet::tests::tables::Row>");
 }
 
-slg_program::sheet::book::Edit draw_21([[maybe_unused]] Gen g) {
-  return rt::test::keep<slg_program::sheet::book::Edit>([&]() -> slg_program::sheet::book::Edit { return draw_46(g); },
+slg_program::sheet::number::Unsigned draw_22([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::sheet::number::Unsigned>(
+      g, &Typed::of_22, true, [&]() -> slg_program::sheet::number::Unsigned { return draw_47(g); }, [](auto&) {},
+      [&](const slg_program::sheet::number::Unsigned& value) {
+    return slg_program::sheet::number::valid_unsigned(value);
+  }, "slg_program::sheet::number::Unsigned");
+}
+
+slg_program::sheet::book::Edit draw_23([[maybe_unused]] Gen g) {
+  return rt::test::keep<slg_program::sheet::book::Edit>([&]() -> slg_program::sheet::book::Edit { return draw_48(g); },
                                                         [&](const slg_program::sheet::book::Edit& value) {
     return slg_program::sheet::book::valid_edit(value);
   }, "slg_program::sheet::book::Edit");
 }
 
-slg_program::sheet::cell::RowNo draw_22([[maybe_unused]] Gen g) {
+slg_program::sheet::cell::RowNo draw_24([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::sheet::cell::RowNo>(
-      g, &Typed::of_22, true, [&]() -> slg_program::sheet::cell::RowNo { return draw_47(g); }, [](auto&) {},
+      g, &Typed::of_24, true, [&]() -> slg_program::sheet::cell::RowNo { return draw_49(g); }, [](auto&) {},
       [&](const slg_program::sheet::cell::RowNo& value) { return slg_program::sheet::cell::valid_row_no(value); },
       "slg_program::sheet::cell::RowNo");
 }
 
-slg_program::sheet::cell::ColNo draw_23([[maybe_unused]] Gen g) {
+slg_program::sheet::cell::ColNo draw_25([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::sheet::cell::ColNo>(
-      g, &Typed::of_23, true, [&]() -> slg_program::sheet::cell::ColNo { return draw_48(g); }, [](auto&) {},
+      g, &Typed::of_25, true, [&]() -> slg_program::sheet::cell::ColNo { return draw_50(g); }, [](auto&) {},
       [&](const slg_program::sheet::cell::ColNo& value) { return slg_program::sheet::cell::valid_col_no(value); },
       "slg_program::sheet::cell::ColNo");
 }
 
-rt::Int draw_24([[maybe_unused]] Gen g) {
-  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_24, true, [&]() -> rt::Int {
+rt::Int draw_26([[maybe_unused]] Gen g) {
+  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_26, true, [&]() -> rt::Int {
     return g.range(1_i, 4_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 1_i && value <= 4_i); }, "rt::Int");
   g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
-rt::Int draw_25([[maybe_unused]] Gen g) {
-  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_25, true, [&]() -> rt::Int {
+rt::Int draw_27([[maybe_unused]] Gen g) {
+  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_27, true, [&]() -> rt::Int {
     return g.range(1_i, 3_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 1_i && value <= 3_i); }, "rt::Int");
   g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
-rt::Int draw_26([[maybe_unused]] Gen g) {
-  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_26, true, [&]() -> rt::Int {
+rt::Int draw_28([[maybe_unused]] Gen g) {
+  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_28, true, [&]() -> rt::Int {
     return g.range(-2_i, 2_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= -2_i && value <= 2_i); }, "rt::Int");
   g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
-rt::Int draw_27([[maybe_unused]] Gen g) {
-  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_27, true, [&]() -> rt::Int {
+rt::Int draw_29([[maybe_unused]] Gen g) {
+  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_29, true, [&]() -> rt::Int {
     return g.range(0_i, 2_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 0_i && value < 3_i); }, "rt::Int");
   g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
-slg_program::sheet::formula::Op draw_28([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::sheet::formula::Op>(g, &Typed::of_28, true,
+slg_program::sheet::formula::Op draw_30([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::sheet::formula::Op>(g, &Typed::of_30, true,
                                                                  [&]() -> slg_program::sheet::formula::Op {
     switch (g.rng.below(3)) {
       case 0:
-        return slg_program::sheet::formula::Op{slg_program::sheet::formula::Op::Reckon{draw_49(g)}};
+        return slg_program::sheet::formula::Op{slg_program::sheet::formula::Op::Reckon{draw_51(g)}};
       case 1:
         return slg_program::sheet::formula::Op{slg_program::sheet::formula::Op::Join{}};
       default:
-        return slg_program::sheet::formula::Op{slg_program::sheet::formula::Op::Compare{draw_50(g)}};
+        return slg_program::sheet::formula::Op{slg_program::sheet::formula::Op::Compare{draw_52(g)}};
     }
   }, [](auto&) {}, [](const auto&) { return true; }, "slg_program::sheet::formula::Op");
 }
 
-slg_program::sheet::formula::Func draw_29([[maybe_unused]] Gen g) {
+slg_program::sheet::formula::Func draw_31([[maybe_unused]] Gen g) {
   return static_cast<slg_program::sheet::formula::Func>(g.rng.below(7));
 }
 
-rt::Int draw_30([[maybe_unused]] Gen g) {
-  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_30, true, [&]() -> rt::Int {
+rt::Int draw_32([[maybe_unused]] Gen g) {
+  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_32, true, [&]() -> rt::Int {
     return g.range(1_i, 5_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 1_i && value <= 5_i); }, "rt::Int");
   g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
-slg_program::sheet::value_::Value draw_31([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::sheet::value_::Value>(g, &Typed::of_31, true,
+slg_program::sheet::value_::Value draw_33([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::sheet::value_::Value>(g, &Typed::of_33, true,
                                                                    [&]() -> slg_program::sheet::value_::Value {
     switch (g.rng.below(5)) {
       case 0:
         return slg_program::sheet::value_::Value{slg_program::sheet::value_::Value::Empty{}};
       case 1:
-        return slg_program::sheet::value_::Value{slg_program::sheet::value_::Value::Num{draw_51(g)}};
+        return slg_program::sheet::value_::Value{slg_program::sheet::value_::Value::Num{draw_53(g)}};
       case 2:
-        return slg_program::sheet::value_::Value{slg_program::sheet::value_::Value::Str{draw_3(g)}};
+        return slg_program::sheet::value_::Value{slg_program::sheet::value_::Value::Str{draw_4(g)}};
       case 3:
-        return slg_program::sheet::value_::Value{slg_program::sheet::value_::Value::Flag{draw_37(g)}};
+        return slg_program::sheet::value_::Value{slg_program::sheet::value_::Value::Flag{draw_39(g)}};
       default:
-        return slg_program::sheet::value_::Value{slg_program::sheet::value_::Value::Bad{draw_52(g)}};
+        return slg_program::sheet::value_::Value{slg_program::sheet::value_::Value::Bad{draw_54(g)}};
     }
   }, [](auto&) {}, [&](const slg_program::sheet::value_::Value& value) { return valid(value); },
                                                                    "slg_program::sheet::value_::Value");
 }
 
-slg_program::sheet::cell::Block draw_32([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::sheet::cell::Block>(g, &Typed::of_32, true,
+slg_program::sheet::cell::Block draw_34([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::sheet::cell::Block>(g, &Typed::of_34, true,
                                                                  [&]() -> slg_program::sheet::cell::Block {
-    return slg_program::sheet::cell::Block{draw_22(g), draw_23(g), draw_22(g), draw_23(g)};
+    return slg_program::sheet::cell::Block{draw_24(g), draw_25(g), draw_24(g), draw_25(g)};
   }, [&](slg_program::sheet::cell::Block& value) {
     switch (g.other_field(4)) {
       case 0:
-        value.top = draw_22(g);
+        value.top = draw_24(g);
         break;
       case 1:
-        value.left = draw_23(g);
+        value.left = draw_25(g);
         break;
       case 2:
-        value.bottom = draw_22(g);
+        value.bottom = draw_24(g);
         break;
       case 3:
-        value.right = draw_23(g);
+        value.right = draw_25(g);
         break;
       default:
         break;
@@ -569,26 +589,26 @@ slg_program::sheet::cell::Block draw_32([[maybe_unused]] Gen g) {
   }, [&](const slg_program::sheet::cell::Block& value) { return valid(value); }, "slg_program::sheet::cell::Block");
 }
 
-rt::Set<slg_program::sheet::tests::corner::Spot> draw_33([[maybe_unused]] Gen g) {
+rt::Set<slg_program::sheet::tests::corner::Spot> draw_35([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::Set<slg_program::sheet::tests::corner::Spot>>(
       [&]() -> rt::Set<slg_program::sheet::tests::corner::Spot> {
-    return rt::test::draw_set<slg_program::sheet::tests::corner::Spot>(g, [&] { return draw_7(g); });
+    return rt::test::draw_set<slg_program::sheet::tests::corner::Spot>(g, [&] { return draw_8(g); });
   }, [&](const rt::Set<slg_program::sheet::tests::corner::Spot>& value) {
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }, "rt::Set<slg_program::sheet::tests::corner::Spot>");
 }
 
-slg_program::sheet::tests::circles::Typing draw_34([[maybe_unused]] Gen g) {
+slg_program::sheet::tests::circles::Typing draw_36([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::sheet::tests::circles::Typing>(
-      g, &Typed::of_34, true, [&]() -> slg_program::sheet::tests::circles::Typing {
-    return slg_program::sheet::tests::circles::Typing{draw_7(g), draw_8(g)};
+      g, &Typed::of_36, true, [&]() -> slg_program::sheet::tests::circles::Typing {
+    return slg_program::sheet::tests::circles::Typing{draw_8(g), draw_9(g)};
   }, [&](slg_program::sheet::tests::circles::Typing& value) {
     switch (g.other_field(2)) {
       case 0:
-        value.at = draw_7(g);
+        value.at = draw_8(g);
         break;
       case 1:
-        value.what = draw_8(g);
+        value.what = draw_9(g);
         break;
       default:
         break;
@@ -598,25 +618,25 @@ slg_program::sheet::tests::circles::Typing draw_34([[maybe_unused]] Gen g) {
   }, "slg_program::sheet::tests::circles::Typing");
 }
 
-rt::Int draw_35([[maybe_unused]] Gen g) {
-  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_35, true, [&]() -> rt::Int {
+rt::Int draw_37([[maybe_unused]] Gen g) {
+  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_37, true, [&]() -> rt::Int {
     return g.range(0_i, 23_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 0_i && value < 24_i); }, "rt::Int");
   g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
-slg_program::sheet::number::Literal draw_36([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::sheet::number::Literal>(g, &Typed::of_36, true,
+slg_program::sheet::number::Literal draw_38([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::sheet::number::Literal>(g, &Typed::of_38, true,
                                                                      [&]() -> slg_program::sheet::number::Literal {
-    return slg_program::sheet::number::Literal{draw_53(g), draw_54(g)};
+    return slg_program::sheet::number::Literal{draw_55(g), draw_56(g)};
   }, [&](slg_program::sheet::number::Literal& value) {
     switch (g.other_field(2)) {
       case 0:
-        value.digits = draw_53(g);
+        value.digits = draw_55(g);
         break;
       case 1:
-        value.places = draw_54(g);
+        value.places = draw_56(g);
         break;
       default:
         break;
@@ -626,39 +646,31 @@ slg_program::sheet::number::Literal draw_36([[maybe_unused]] Gen g) {
   }, "slg_program::sheet::number::Literal");
 }
 
-bool draw_37([[maybe_unused]] Gen g) {
+bool draw_39([[maybe_unused]] Gen g) {
   return g.rng.chance(1, 2);
 }
 
-slg_program::sheet::number::Unsigned draw_38([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::sheet::number::Unsigned>(
-      g, &Typed::of_38, true, [&]() -> slg_program::sheet::number::Unsigned { return draw_55(g); }, [](auto&) {},
-      [&](const slg_program::sheet::number::Unsigned& value) {
-    return slg_program::sheet::number::valid_unsigned(value);
-  }, "slg_program::sheet::number::Unsigned");
-}
-
-slg_program::sheet::formula::Code draw_39([[maybe_unused]] Gen g) {
+slg_program::sheet::formula::Code draw_40([[maybe_unused]] Gen g) {
   return static_cast<slg_program::sheet::formula::Code>(g.rng.below(6));
 }
 
-slg_program::sheet::formula::Ref draw_40([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::sheet::formula::Ref>(g, &Typed::of_40, true,
+slg_program::sheet::formula::Ref draw_41([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::sheet::formula::Ref>(g, &Typed::of_41, true,
                                                                   [&]() -> slg_program::sheet::formula::Ref {
-    return slg_program::sheet::formula::Ref{draw_22(g), draw_23(g), draw_37(g), draw_37(g)};
+    return slg_program::sheet::formula::Ref{draw_24(g), draw_25(g), draw_39(g), draw_39(g)};
   }, [&](slg_program::sheet::formula::Ref& value) {
     switch (g.other_field(4)) {
       case 0:
-        value.row = draw_22(g);
+        value.row = draw_24(g);
         break;
       case 1:
-        value.col = draw_23(g);
+        value.col = draw_25(g);
         break;
       case 2:
-        value.row_fixed = draw_37(g);
+        value.row_fixed = draw_39(g);
         break;
       case 3:
-        value.col_fixed = draw_37(g);
+        value.col_fixed = draw_39(g);
         break;
       default:
         break;
@@ -666,93 +678,100 @@ slg_program::sheet::formula::Ref draw_40([[maybe_unused]] Gen g) {
   }, [&](const slg_program::sheet::formula::Ref& value) { return valid(value); }, "slg_program::sheet::formula::Ref");
 }
 
-slg_program::sheet::formula::Area draw_41([[maybe_unused]] Gen g) {
+slg_program::sheet::formula::Area draw_42([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::sheet::formula::Area>(
-      g, &Typed::of_41, true, [&]() -> slg_program::sheet::formula::Area { return draw_56(g); }, [](auto&) {},
+      g, &Typed::of_42, true, [&]() -> slg_program::sheet::formula::Area { return draw_57(g); }, [](auto&) {},
       [&](const slg_program::sheet::formula::Area& value) { return slg_program::sheet::formula::valid_area(value); },
       "slg_program::sheet::formula::Area");
 }
 
-rt::List<slg_program::sheet::formula::Expr> draw_42([[maybe_unused]] Gen g) {
+rt::List<slg_program::sheet::formula::Expr> draw_43([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::List<slg_program::sheet::formula::Expr>>(
       [&]() -> rt::List<slg_program::sheet::formula::Expr> {
     if (g.ended()) return {};
-    return rt::test::draw_list<slg_program::sheet::formula::Expr>(g, [&] { return draw_19(g); });
+    return rt::test::draw_list<slg_program::sheet::formula::Expr>(g, [&] { return draw_20(g); });
   }, [&](const rt::List<slg_program::sheet::formula::Expr>& value) {
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }, "rt::List<slg_program::sheet::formula::Expr>");
 }
 
-slg_program::sheet::formula::Stranger draw_43([[maybe_unused]] Gen g) {
+slg_program::sheet::formula::Stranger draw_44([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::sheet::formula::Stranger>(
-      g, &Typed::of_43, true, [&]() -> slg_program::sheet::formula::Stranger { return draw_57(g); }, [](auto&) {},
+      g, &Typed::of_44, true, [&]() -> slg_program::sheet::formula::Stranger { return draw_58(g); }, [](auto&) {},
       [&](const slg_program::sheet::formula::Stranger& value) {
     return slg_program::sheet::formula::valid_stranger(value);
   }, "slg_program::sheet::formula::Stranger");
 }
 
-slg_program::sheet::formula::Name draw_44([[maybe_unused]] Gen g) {
+slg_program::sheet::formula::Name draw_45([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::sheet::formula::Name>(
-      g, &Typed::of_44, true, [&]() -> slg_program::sheet::formula::Name { return draw_58(g); }, [](auto&) {},
+      g, &Typed::of_45, true, [&]() -> slg_program::sheet::formula::Name { return draw_59(g); }, [](auto&) {},
       [&](const slg_program::sheet::formula::Name& value) { return slg_program::sheet::formula::valid_name(value); },
       "slg_program::sheet::formula::Name");
 }
 
-slg_program::sheet::tests::tables::Row draw_45([[maybe_unused]] Gen g) {
+slg_program::sheet::tests::tables::Row draw_46([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::sheet::tests::tables::Row>(
-      g, &Typed::of_45, true, [&]() -> slg_program::sheet::tests::tables::Row { return draw_59(g); }, [](auto&) {},
+      g, &Typed::of_46, true, [&]() -> slg_program::sheet::tests::tables::Row { return draw_60(g); }, [](auto&) {},
       [&](const slg_program::sheet::tests::tables::Row& value) {
     return slg_program::sheet::tests::tables::valid_row(value);
   }, "slg_program::sheet::tests::tables::Row");
 }
 
-rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::book::Change> draw_46([[maybe_unused]] Gen g) {
+slg_program::sheet::number::Literal draw_47([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::sheet::number::Literal>(
+      g, &Typed::of_47, true, [&]() -> slg_program::sheet::number::Literal { return draw_38(g); }, [](auto&) {},
+      [&](const slg_program::sheet::number::Literal& value) { return (valid(value) && value.digits >= 0_i); },
+      "slg_program::sheet::number::Literal");
+}
+
+rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::book::Change> draw_48([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::book::Change>>(
       [&]() -> rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::book::Change> {
     if (g.ended()) return {};
     return rt::test::draw_map<slg_program::sheet::cell::Cell, slg_program::sheet::book::Change>(
-        g, [&] { return draw_2(g); }, [&] { return draw_60(g); });
+        g, [&] { return draw_3(g); }, [&] { return draw_61(g); });
   }, [&](const rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::book::Change>& value) {
     return (std::ranges::all_of(value, [](const auto& entry) { return valid(entry.first); }) &&
             std::ranges::all_of(value, [](const auto& entry) { return valid(entry.second); }));
   }, "rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::book::Change>");
 }
 
-rt::Int draw_47([[maybe_unused]] Gen g) {
-  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_47, true, [&]() -> rt::Int {
+rt::Int draw_49([[maybe_unused]] Gen g) {
+  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_49, true, [&]() -> rt::Int {
     return g.range(1_i, 10000_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 1_i && value <= 10000_i); }, "rt::Int");
   g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
-rt::Int draw_48([[maybe_unused]] Gen g) {
-  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_48, true, [&]() -> rt::Int {
+rt::Int draw_50([[maybe_unused]] Gen g) {
+  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_50, true, [&]() -> rt::Int {
     return g.range(1_i, 702_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 1_i && value <= 702_i); }, "rt::Int");
   g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
-slg_program::sheet::formula::Reckoning draw_49([[maybe_unused]] Gen g) {
+slg_program::sheet::formula::Reckoning draw_51([[maybe_unused]] Gen g) {
   return static_cast<slg_program::sheet::formula::Reckoning>(g.rng.below(5));
 }
 
-slg_program::sheet::formula::Comparing draw_50([[maybe_unused]] Gen g) {
+slg_program::sheet::formula::Comparing draw_52([[maybe_unused]] Gen g) {
   return static_cast<slg_program::sheet::formula::Comparing>(g.rng.below(6));
 }
 
-slg_program::sheet::number::Number draw_51([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::sheet::number::Number>(g, &Typed::of_51, true,
+slg_program::sheet::number::Number draw_53([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::sheet::number::Number>(g, &Typed::of_53, true,
                                                                     [&]() -> slg_program::sheet::number::Number {
-    return slg_program::sheet::number::Number{draw_61(g), draw_62(g)};
+    return slg_program::sheet::number::Number{draw_62(g), draw_63(g)};
   }, [&](slg_program::sheet::number::Number& value) {
     switch (g.other_field(2)) {
       case 0:
-        value.top = draw_61(g);
+        value.top = draw_62(g);
         break;
       case 1:
-        value.under = draw_62(g);
+        value.under = draw_63(g);
         break;
       default:
         break;
@@ -762,23 +781,23 @@ slg_program::sheet::number::Number draw_51([[maybe_unused]] Gen g) {
   }, "slg_program::sheet::number::Number");
 }
 
-slg_program::sheet::value_::Trouble draw_52([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::sheet::value_::Trouble>(g, &Typed::of_52, true,
+slg_program::sheet::value_::Trouble draw_54([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::sheet::value_::Trouble>(g, &Typed::of_54, true,
                                                                      [&]() -> slg_program::sheet::value_::Trouble {
     switch (g.rng.below(3)) {
       case 0:
-        return slg_program::sheet::value_::Trouble{slg_program::sheet::value_::Trouble::Known{draw_39(g)}};
+        return slg_program::sheet::value_::Trouble{slg_program::sheet::value_::Trouble::Known{draw_40(g)}};
       case 1:
         return slg_program::sheet::value_::Trouble{slg_program::sheet::value_::Trouble::Unreadable{}};
       default:
-        return slg_program::sheet::value_::Trouble{slg_program::sheet::value_::Trouble::Circle{draw_63(g)}};
+        return slg_program::sheet::value_::Trouble{slg_program::sheet::value_::Trouble::Circle{draw_64(g)}};
     }
   }, [](auto&) {}, [&](const slg_program::sheet::value_::Trouble& value) { return valid(value); },
                                                                      "slg_program::sheet::value_::Trouble");
 }
 
-rt::Int draw_53([[maybe_unused]] Gen g) {
-  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_53, true, [&]() -> rt::Int {
+rt::Int draw_55([[maybe_unused]] Gen g) {
+  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_55, true, [&]() -> rt::Int {
     return g.range(-999999999999999999_i, 999999999999999999_i);
   }, [](auto&) {}, [&](const rt::Int& value) {
     return (value >= -999999999999999999_i && value <= 999999999999999999_i);
@@ -787,61 +806,54 @@ rt::Int draw_53([[maybe_unused]] Gen g) {
   return value;
 }
 
-rt::Int draw_54([[maybe_unused]] Gen g) {
-  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_54, true, [&]() -> rt::Int {
+rt::Int draw_56([[maybe_unused]] Gen g) {
+  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_56, true, [&]() -> rt::Int {
     return g.range(0_i, 18_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 0_i && value <= 18_i); }, "rt::Int");
   g.keep([&](Seen& seen) { seen.ints.push_back(value); });
   return value;
 }
 
-slg_program::sheet::number::Literal draw_55([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::sheet::number::Literal>(
-      g, &Typed::of_55, true, [&]() -> slg_program::sheet::number::Literal { return draw_36(g); }, [](auto&) {},
-      [&](const slg_program::sheet::number::Literal& value) { return (valid(value) && value.digits >= 0_i); },
-      "slg_program::sheet::number::Literal");
-}
-
-slg_program::sheet::formula::Corners draw_56([[maybe_unused]] Gen g) {
+slg_program::sheet::formula::Corners draw_57([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::sheet::formula::Corners>(
-      g, &Typed::of_56, true, [&]() -> slg_program::sheet::formula::Corners { return draw_64(g); }, [](auto&) {},
+      g, &Typed::of_57, true, [&]() -> slg_program::sheet::formula::Corners { return draw_65(g); }, [](auto&) {},
       [&](const slg_program::sheet::formula::Corners& value) {
     return (valid(value) && slg_program::sheet::formula::in_order(value));
   }, "slg_program::sheet::formula::Corners");
 }
 
-rt::Text draw_57([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<rt::Text>(g, &Typed::of_57, true, [&]() -> rt::Text { return draw_3(g); }, [](auto&) {},
+rt::Text draw_58([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<rt::Text>(g, &Typed::of_58, true, [&]() -> rt::Text { return draw_4(g); }, [](auto&) {},
                                           [&](const rt::Text& value) {
     return rt::holds([&] { return slg_program::sheet::formula::is_stranger(value); });
   }, "rt::Text");
 }
 
-rt::Text draw_58([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<rt::Text>(g, &Typed::of_58, true, [&]() -> rt::Text { return draw_3(g); }, [](auto&) {},
+rt::Text draw_59([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<rt::Text>(g, &Typed::of_59, true, [&]() -> rt::Text { return draw_4(g); }, [](auto&) {},
                                           [&](const rt::Text& value) {
     return rt::holds([&] { return slg_program::sheet::formula::is_name(value); });
   }, "rt::Text");
 }
 
-rt::List<rt::Text> draw_59([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<rt::List<rt::Text>>(g, &Typed::of_59, true, [&]() -> rt::List<rt::Text> {
-    return draw_6(g);
+rt::List<rt::Text> draw_60([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<rt::List<rt::Text>>(g, &Typed::of_60, true, [&]() -> rt::List<rt::Text> {
+    return draw_7(g);
   }, [](auto&) {}, [&](const rt::List<rt::Text>& value) { return rt::size(value) >= 1_i; }, "rt::List<rt::Text>");
 }
 
-slg_program::sheet::book::Change draw_60([[maybe_unused]] Gen g) {
+slg_program::sheet::book::Change draw_61([[maybe_unused]] Gen g) {
   const bool outside = g.outside();
-  return rt::test::keep_or_take<slg_program::sheet::book::Change>(g, &Typed::of_60, outside,
+  return rt::test::keep_or_take<slg_program::sheet::book::Change>(g, &Typed::of_61, outside,
                                                                   [&]() -> slg_program::sheet::book::Change {
-    return slg_program::sheet::book::Change{draw_65(g), draw_65(g)};
+    return slg_program::sheet::book::Change{draw_66(g), draw_66(g)};
   }, [&](slg_program::sheet::book::Change& value) {
     switch (g.other_field(2)) {
       case 0:
-        value.was = draw_65(g);
+        value.was = draw_66(g);
         break;
       case 1:
-        value.now = draw_65(g);
+        value.now = draw_66(g);
         break;
       default:
         break;
@@ -849,39 +861,39 @@ slg_program::sheet::book::Change draw_60([[maybe_unused]] Gen g) {
   }, [&](const slg_program::sheet::book::Change& value) { return valid(value); }, "slg_program::sheet::book::Change");
 }
 
-slg_program::sheet::number::Top draw_61([[maybe_unused]] Gen g) {
+slg_program::sheet::number::Top draw_62([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::sheet::number::Top>(
-      g, &Typed::of_61, true, [&]() -> slg_program::sheet::number::Top { return draw_66(g); }, [](auto&) {},
+      g, &Typed::of_62, true, [&]() -> slg_program::sheet::number::Top { return draw_67(g); }, [](auto&) {},
       [&](const slg_program::sheet::number::Top& value) { return slg_program::sheet::number::valid_top(value); },
       "slg_program::sheet::number::Top");
 }
 
-slg_program::sheet::number::Under draw_62([[maybe_unused]] Gen g) {
+slg_program::sheet::number::Under draw_63([[maybe_unused]] Gen g) {
   return rt::test::keep_or_take<slg_program::sheet::number::Under>(
-      g, &Typed::of_62, true, [&]() -> slg_program::sheet::number::Under { return draw_67(g); }, [](auto&) {},
+      g, &Typed::of_63, true, [&]() -> slg_program::sheet::number::Under { return draw_68(g); }, [](auto&) {},
       [&](const slg_program::sheet::number::Under& value) { return slg_program::sheet::number::valid_under(value); },
       "slg_program::sheet::number::Under");
 }
 
-rt::List<slg_program::sheet::cell::Cell> draw_63([[maybe_unused]] Gen g) {
+rt::List<slg_program::sheet::cell::Cell> draw_64([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::List<slg_program::sheet::cell::Cell>>([&]() -> rt::List<slg_program::sheet::cell::Cell> {
-    return rt::test::draw_list<slg_program::sheet::cell::Cell>(g, [&] { return draw_2(g); });
+    return rt::test::draw_list<slg_program::sheet::cell::Cell>(g, [&] { return draw_3(g); });
   }, [&](const rt::List<slg_program::sheet::cell::Cell>& value) {
     return std::ranges::all_of(value, [](const auto& item) { return valid(item); });
   }, "rt::List<slg_program::sheet::cell::Cell>");
 }
 
-slg_program::sheet::formula::Corners draw_64([[maybe_unused]] Gen g) {
-  return rt::test::keep_or_take<slg_program::sheet::formula::Corners>(g, &Typed::of_64, true,
+slg_program::sheet::formula::Corners draw_65([[maybe_unused]] Gen g) {
+  return rt::test::keep_or_take<slg_program::sheet::formula::Corners>(g, &Typed::of_65, true,
                                                                       [&]() -> slg_program::sheet::formula::Corners {
-    return slg_program::sheet::formula::Corners{draw_40(g), draw_40(g)};
+    return slg_program::sheet::formula::Corners{draw_41(g), draw_41(g)};
   }, [&](slg_program::sheet::formula::Corners& value) {
     switch (g.other_field(2)) {
       case 0:
-        value.from = draw_40(g);
+        value.from = draw_41(g);
         break;
       case 1:
-        value.to = draw_40(g);
+        value.to = draw_41(g);
         break;
       default:
         break;
@@ -891,19 +903,19 @@ slg_program::sheet::formula::Corners draw_64([[maybe_unused]] Gen g) {
   }, "slg_program::sheet::formula::Corners");
 }
 
-rt::Option<slg_program::sheet::content::Content> draw_65([[maybe_unused]] Gen g) {
+rt::Option<slg_program::sheet::content::Content> draw_66([[maybe_unused]] Gen g) {
   return rt::test::keep<rt::Option<slg_program::sheet::content::Content>>(
       [&]() -> rt::Option<slg_program::sheet::content::Content> {
     if (g.ended()) return {};
     if (g.rng.chance(1, 3)) return {};
-    return rt::Option<slg_program::sheet::content::Content>{draw_18(g)};
+    return rt::Option<slg_program::sheet::content::Content>{draw_19(g)};
   }, [&](const rt::Option<slg_program::sheet::content::Content>& value) {
     return (!value.has_value() || valid((*value)));
   }, "rt::Option<slg_program::sheet::content::Content>");
 }
 
-rt::Int draw_66([[maybe_unused]] Gen g) {
-  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_66, true, [&]() -> rt::Int {
+rt::Int draw_67([[maybe_unused]] Gen g) {
+  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_67, true, [&]() -> rt::Int {
     return g.range(-1000000000000000000_i, 1000000000000000000_i);
   }, [](auto&) {}, [&](const rt::Int& value) {
     return (value >= -1000000000000000000_i && value <= 1000000000000000000_i);
@@ -912,8 +924,8 @@ rt::Int draw_66([[maybe_unused]] Gen g) {
   return value;
 }
 
-rt::Int draw_67([[maybe_unused]] Gen g) {
-  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_67, true, [&]() -> rt::Int {
+rt::Int draw_68([[maybe_unused]] Gen g) {
+  const rt::Int value = rt::test::keep_or_take<rt::Int>(g, &Typed::of_68, true, [&]() -> rt::Int {
     return g.range(1_i, 1000000000000000000_i);
   }, [](auto&) {}, [&](const rt::Int& value) { return (value >= 1_i && value <= 1000000000000000000_i); }, "rt::Int");
   g.keep([&](Seen& seen) { seen.ints.push_back(value); });
@@ -978,17 +990,17 @@ void see_53(const rt::Text& value, Seen& seen);
 void see_54(const slg_program::sheet::formula::Corners& value, Seen& seen);
 
 void see_0([[maybe_unused]] const slg_program::sheet::cell::RowNo& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_22.push_back(value);
+  seen.of.of_24.push_back(value);
   see_19(value, seen);
 }
 
 void see_1([[maybe_unused]] const slg_program::sheet::cell::ColNo& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_23.push_back(value);
+  seen.of.of_25.push_back(value);
   see_20(value, seen);
 }
 
 void see_2([[maybe_unused]] const rt::Text& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_3.push_back(value);
+  seen.of.of_4.push_back(value);
   seen.texts.push_back(value);
 }
 
@@ -1003,7 +1015,7 @@ void see_4([[maybe_unused]] const rt::List<slg_program::sheet::formula::Op>& val
 }
 
 void see_5([[maybe_unused]] const slg_program::sheet::number::Number& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_51.push_back(value);
+  seen.of.of_53.push_back(value);
   see_22(value.top, seen);
   see_23(value.under, seen);
 }
@@ -1021,14 +1033,14 @@ void see_7([[maybe_unused]] const rt::Set<slg_program::sheet::cell::Cell>& value
 }
 
 void see_8([[maybe_unused]] const slg_program::sheet::book::Move& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_1.push_back(value);
+  seen.of.of_2.push_back(value);
   if (const auto* v = std::get_if<slg_program::sheet::book::Move::Do>(&value.alt)) {
     see_24(v->step, seen);
   }
 }
 
 void see_9([[maybe_unused]] const slg_program::sheet::cell::Cell& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_2.push_back(value);
+  seen.of.of_3.push_back(value);
   see_0(value.row, seen);
   see_1(value.col, seen);
 }
@@ -1040,7 +1052,7 @@ void see_10([[maybe_unused]] const rt::List<rt::List<rt::Text>>& value, [[maybe_
 }
 
 void see_11([[maybe_unused]] const slg_program::sheet::cell::Line& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_5.push_back(value);
+  seen.of.of_6.push_back(value);
   if (const auto* v = std::get_if<slg_program::sheet::cell::Line::Row>(&value.alt)) {
     see_0(v->row, seen);
   }
@@ -1050,13 +1062,13 @@ void see_11([[maybe_unused]] const slg_program::sheet::cell::Line& value, [[mayb
 }
 
 void see_12([[maybe_unused]] const slg_program::sheet::tests::corner::Spot& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_7.push_back(value);
+  seen.of.of_8.push_back(value);
   see_25(value.row, seen);
   see_26(value.col, seen);
 }
 
 void see_13([[maybe_unused]] const slg_program::sheet::tests::corner::Typed& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_8.push_back(value);
+  seen.of.of_9.push_back(value);
   if (const auto* v = std::get_if<slg_program::sheet::tests::corner::Typed::Small>(&value.alt)) {
     see_27(v->n, seen);
   }
@@ -1083,7 +1095,7 @@ void see_13([[maybe_unused]] const slg_program::sheet::tests::corner::Typed& val
 }
 
 void see_14([[maybe_unused]] const slg_program::sheet::tests::corner::Near& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_9.push_back(value);
+  seen.of.of_10.push_back(value);
   if (const auto* v = std::get_if<slg_program::sheet::tests::corner::Near::Down>(&value.alt)) {
     see_29(v->row, seen);
   }
@@ -1124,26 +1136,26 @@ void see_18([[maybe_unused]] const rt::List<slg_program::sheet::book::Edit>& val
 }
 
 void see_19([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_47.push_back(value);
+  seen.of.of_49.push_back(value);
   seen.ints.push_back(value);
 }
 
 void see_20([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_48.push_back(value);
+  seen.of.of_50.push_back(value);
   seen.ints.push_back(value);
 }
 
 void see_21([[maybe_unused]] const slg_program::sheet::formula::Op& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_28.push_back(value);
+  seen.of.of_30.push_back(value);
 }
 
 void see_22([[maybe_unused]] const slg_program::sheet::number::Top& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_61.push_back(value);
+  seen.of.of_62.push_back(value);
   see_33(value, seen);
 }
 
 void see_23([[maybe_unused]] const slg_program::sheet::number::Under& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_62.push_back(value);
+  seen.of.of_63.push_back(value);
   see_34(value, seen);
 }
 
@@ -1152,32 +1164,32 @@ void see_24([[maybe_unused]] const slg_program::sheet::book::Edit& value, [[mayb
 }
 
 void see_25([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_24.push_back(value);
-  seen.ints.push_back(value);
-}
-
-void see_26([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_25.push_back(value);
-  seen.ints.push_back(value);
-}
-
-void see_27([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_26.push_back(value);
   seen.ints.push_back(value);
 }
 
-void see_28([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
+void see_26([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_27.push_back(value);
   seen.ints.push_back(value);
 }
 
+void see_27([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
+  seen.of.of_28.push_back(value);
+  seen.ints.push_back(value);
+}
+
+void see_28([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
+  seen.of.of_29.push_back(value);
+  seen.ints.push_back(value);
+}
+
 void see_29([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_30.push_back(value);
+  seen.of.of_32.push_back(value);
   seen.ints.push_back(value);
 }
 
 void see_30([[maybe_unused]] const slg_program::sheet::content::Content& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_18.push_back(value);
+  seen.of.of_19.push_back(value);
   if (const auto* v = std::get_if<slg_program::sheet::content::Content::Figure>(&value.alt)) {
     see_36(v->is, seen);
   }
@@ -1193,7 +1205,7 @@ void see_30([[maybe_unused]] const slg_program::sheet::content::Content& value, 
 }
 
 void see_31([[maybe_unused]] const slg_program::sheet::value_::Value& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_31.push_back(value);
+  seen.of.of_33.push_back(value);
   if (const auto* v = std::get_if<slg_program::sheet::value_::Value::Num>(&value.alt)) {
     see_5(v->is, seen);
   }
@@ -1206,7 +1218,7 @@ void see_31([[maybe_unused]] const slg_program::sheet::value_::Value& value, [[m
 }
 
 void see_32([[maybe_unused]] const slg_program::sheet::cell::Block& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_32.push_back(value);
+  seen.of.of_34.push_back(value);
   see_0(value.top, seen);
   see_1(value.left, seen);
   see_0(value.bottom, seen);
@@ -1214,12 +1226,12 @@ void see_32([[maybe_unused]] const slg_program::sheet::cell::Block& value, [[may
 }
 
 void see_33([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_66.push_back(value);
+  seen.of.of_67.push_back(value);
   seen.ints.push_back(value);
 }
 
 void see_34([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_67.push_back(value);
+  seen.of.of_68.push_back(value);
   seen.ints.push_back(value);
 }
 
@@ -1232,13 +1244,13 @@ void see_35([[maybe_unused]] const rt::Map<slg_program::sheet::cell::Cell, slg_p
 }
 
 void see_36([[maybe_unused]] const slg_program::sheet::number::Literal& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_36.push_back(value);
+  seen.of.of_38.push_back(value);
   see_40(value.digits, seen);
   see_41(value.places, seen);
 }
 
 void see_37([[maybe_unused]] const slg_program::sheet::formula::Expr& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_19.push_back(value);
+  seen.of.of_20.push_back(value);
   if (const auto* v = std::get_if<slg_program::sheet::formula::Expr::Amount>(&value.alt)) {
     see_42(v->is, seen);
   }
@@ -1275,41 +1287,41 @@ void see_37([[maybe_unused]] const slg_program::sheet::formula::Expr& value, [[m
 }
 
 void see_38([[maybe_unused]] const slg_program::sheet::value_::Trouble& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_52.push_back(value);
+  seen.of.of_54.push_back(value);
   if (const auto* v = std::get_if<slg_program::sheet::value_::Trouble::Circle>(&value.alt)) {
     see_48(v->through, seen);
   }
 }
 
 void see_39([[maybe_unused]] const slg_program::sheet::book::Change& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_60.push_back(value);
+  seen.of.of_61.push_back(value);
   see_49(value.was, seen);
   see_49(value.now, seen);
 }
 
 void see_40([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_53.push_back(value);
+  seen.of.of_55.push_back(value);
   seen.ints.push_back(value);
 }
 
 void see_41([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_54.push_back(value);
+  seen.of.of_56.push_back(value);
   seen.ints.push_back(value);
 }
 
 void see_42([[maybe_unused]] const slg_program::sheet::number::Unsigned& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_38.push_back(value);
+  seen.of.of_22.push_back(value);
   see_50(value, seen);
 }
 
 void see_43([[maybe_unused]] const slg_program::sheet::formula::Ref& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_40.push_back(value);
+  seen.of.of_41.push_back(value);
   see_0(value.row, seen);
   see_1(value.col, seen);
 }
 
 void see_44([[maybe_unused]] const slg_program::sheet::formula::Area& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_41.push_back(value);
+  seen.of.of_42.push_back(value);
   see_51(value, seen);
 }
 
@@ -1320,12 +1332,12 @@ void see_45([[maybe_unused]] const rt::List<slg_program::sheet::formula::Expr>& 
 }
 
 void see_46([[maybe_unused]] const slg_program::sheet::formula::Stranger& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_43.push_back(value);
+  seen.of.of_44.push_back(value);
   see_52(value, seen);
 }
 
 void see_47([[maybe_unused]] const slg_program::sheet::formula::Name& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_44.push_back(value);
+  seen.of.of_45.push_back(value);
   see_53(value, seen);
 }
 
@@ -1341,33 +1353,34 @@ void see_49([[maybe_unused]] const rt::Option<slg_program::sheet::content::Conte
 }
 
 void see_50([[maybe_unused]] const slg_program::sheet::number::Literal& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_55.push_back(value);
+  seen.of.of_47.push_back(value);
   see_36(value, seen);
 }
 
 void see_51([[maybe_unused]] const slg_program::sheet::formula::Corners& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_56.push_back(value);
+  seen.of.of_57.push_back(value);
   see_54(value, seen);
 }
 
 void see_52([[maybe_unused]] const rt::Text& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_57.push_back(value);
-  see_2(value, seen);
-}
-
-void see_53([[maybe_unused]] const rt::Text& value, [[maybe_unused]] Seen& seen) {
   seen.of.of_58.push_back(value);
   see_2(value, seen);
 }
 
+void see_53([[maybe_unused]] const rt::Text& value, [[maybe_unused]] Seen& seen) {
+  seen.of.of_59.push_back(value);
+  see_2(value, seen);
+}
+
 void see_54([[maybe_unused]] const slg_program::sheet::formula::Corners& value, [[maybe_unused]] Seen& seen) {
-  seen.of.of_64.push_back(value);
+  seen.of.of_65.push_back(value);
   see_43(value.from, seen);
   see_43(value.to, seen);
 }
 
 void steps_sheet_cell_a_name_is_read_as_its_cell(program::Machine& ctx, const slg_program::sheet::cell::Cell& at);
 void steps_sheet_command_edits_come_after_the_file(program::Machine& ctx);
+void steps_sheet_command_a_file_comes_out_as_it_was_typed(program::Machine& ctx);
 void steps_sheet_command_every_edit_has_its_words(program::Machine& ctx);
 void steps_sheet_command_a_formula_is_answered_where_it_stands(program::Machine& ctx);
 void steps_sheet_command_what_is_no_edit_is_refused(program::Machine& ctx);
@@ -1388,6 +1401,16 @@ void steps_sheet_tests_contents_a_formula_shown_and_typed_again(program::Machine
                                                                 const slg_program::sheet::content::Content& kept);
 void steps_sheet_tests_formulas_written_and_read_again(program::Machine& ctx,
                                                        const slg_program::sheet::formula::Expr& e);
+rt::Text steps_sheet_tests_functions_what_goes_first(program::Machine& ctx, const rt::Text& typed);
+rt::Text steps_sheet_tests_functions_what_a_formula_is_worth(program::Machine& ctx, const rt::Text& typed);
+rt::Text steps_sheet_tests_functions_what_cells_are_worth(program::Machine& ctx, const rt::Text& typed);
+void steps_sheet_tests_functions_two_signs_are_read_back(program::Machine& ctx);
+void steps_sheet_tests_limits_a_file_that_is_too_large(program::Machine& ctx);
+void steps_sheet_tests_limits_nothing_that_is_read_falls_off(program::Machine& ctx);
+void steps_sheet_tests_limits_the_longest_formula(program::Machine& ctx);
+void steps_sheet_tests_limits_the_longest_name(program::Machine& ctx);
+void steps_sheet_tests_limits_nothing_asked_is_nothing_answered(program::Machine& ctx);
+void steps_sheet_tests_limits_the_far_corner_is_a_table(program::Machine& ctx);
 void steps_sheet_tests_lines_a_line_in_and_out_changes_nothing(
     program::Machine& ctx,
     const rt::Map<slg_program::sheet::tests::corner::Spot, slg_program::sheet::tests::corner::Typed>& what,
@@ -1395,7 +1418,7 @@ void steps_sheet_tests_lines_a_line_in_and_out_changes_nothing(
 void steps_sheet_tests_tables_written_and_read_again(program::Machine& ctx,
                                                      const rt::List<slg_program::sheet::tests::tables::Row>& rows);
 
-// test sheet.cell.a_name_is_read_as_its_cell (sheet/cell.slg:96)
+// test sheet.cell.a_name_is_read_as_its_cell (sheet/cell.slg:99)
 void steps_sheet_cell_a_name_is_read_as_its_cell([[maybe_unused]] program::Machine& ctx,
                                                  const slg_program::sheet::cell::Cell& at) {
   rt::claim(valid(at), "argument `at`");
@@ -1409,28 +1432,42 @@ void steps_sheet_command_edits_come_after_the_file(program::Machine& ctx) {
   rt::check(ctx.use(ctx.out).text() == "1,2\r\n3,\r\n"s);
 }
 
-// test sheet.command.every_edit_has_its_words (sheet/command.slg:90)
+// a file is saved as it was typed, or its formulas would be gone, with its last line, whether or not a line break ends it; and one that is empty stays so
+// test sheet.command.a_file_comes_out_as_it_was_typed (sheet/command.slg:90)
+void steps_sheet_command_a_file_comes_out_as_it_was_typed(program::Machine& ctx) {
+  slg_program::sheet::command::run(ctx, "1,=A1"s, rt::List<rt::Text>{"typed"s});
+  rt::check(ctx.use(ctx.out).text() == "1,=A1\r\n"s);
+  slg_program::sheet::command::run(ctx, ""s, rt::List<rt::Text>{});
+  rt::check(ctx.use(ctx.out).text() == "1,=A1\r\n"s);
+}
+
+// test sheet.command.every_edit_has_its_words (sheet/command.slg:98)
 void steps_sheet_command_every_edit_has_its_words(program::Machine& ctx) {
-  slg_program::sheet::command::run(
-      ctx, "1,2\n=A1+B1\n"s,
-      rt::List<rt::Text>{"put A1 =B1 * 2"s, "insert 1"s, "insert A"s, "delete B"s, "undo"s, "typed"s});
+  slg_program::sheet::command::run(ctx, "1,2\n=A1+B1\n"s,
+                                   rt::List<rt::Text>{"put A1 =B1 * 2"s, "insert 1"s, "insert A"s, "delete B"s, "undo"s,
+                                                      "redo"s, "undo"s, "typed"s});
   rt::check(ctx.use(ctx.out).text() == ",,\r\n,=C2*2,2\r\n,=B2+C2,\r\n"s);
 }
 
-// test sheet.command.a_formula_is_answered_where_it_stands (sheet/command.slg:98)
+// test sheet.command.a_formula_is_answered_where_it_stands (sheet/command.slg:108)
 void steps_sheet_command_a_formula_is_answered_where_it_stands(program::Machine& ctx) {
   slg_program::sheet::command::run(ctx, "1,2\n"s,
                                    rt::List<rt::Text>{"=SUM(1:1)"s, "=A1+B1"s, "put A1 5"s, "=A1+B1"s, "=C9"s});
   rt::check(ctx.use(ctx.out).text() == "#ERROR!\n3\n7\n0\n"s);
+  slg_program::sheet::command::run(ctx, "1,2\n"s, rt::List<rt::Text>{"=A1-B1"s});
+  rt::check(ctx.use(ctx.out).text() == "#ERROR!\n3\n7\n0\n-1\n"s);
 }
 
-// test sheet.command.what_is_no_edit_is_refused (sheet/command.slg:103)
+// test sheet.command.what_is_no_edit_is_refused (sheet/command.slg:115)
 void steps_sheet_command_what_is_no_edit_is_refused(program::Machine& ctx) {
   rt::test::step(rt::test::refuses([&] { slg_program::sheet::command::run(ctx, "1\n"s, rt::List<rt::Text>{"sort"s}); },
                                    [&] { return rt::Failure{"NotAnEdit", {rt::Dyn{"sort"s}}}; }));
   rt::test::step(rt::test::refuses([&] {
     slg_program::sheet::command::run(ctx, "1\n"s, rt::List<rt::Text>{"undo"s, "undo"s});
   }, [&] { return rt::Failure{"NothingToUndo"}; }));
+  rt::test::step(rt::test::refuses([&] {
+    slg_program::sheet::command::run(ctx, "1\n"s, rt::List<rt::Text>{"undo"s, "redo"s, "redo"s});
+  }, [&] { return rt::Failure{"NothingToRedo"}; }));
   rt::test::step(rt::test::refuses([&] { slg_program::sheet::command::run(ctx, "1\"\n"s, rt::List<rt::Text>{}); },
                                    [&] { return rt::Failure{"BadCsv", {rt::Dyn{1_i}}}; }));
   rt::check(ctx.use(ctx.out).text() == ""s && rt::size(ctx.world.cells) == 0_i);
@@ -1574,6 +1611,159 @@ void steps_sheet_tests_formulas_written_and_read_again([[maybe_unused]] program:
   rt::check(slg_program::sheet::reader::read(slg_program::sheet::writer::text(e)) == e);
 }
 
+// a sign that binds tighter goes first, and of two alike the left one
+// test sheet.tests.functions.what_goes_first (sheet/tests/functions.slg:23)
+rt::Text steps_sheet_tests_functions_what_goes_first(program::Machine& ctx, const rt::Text& typed) {
+  rt::test::argument("typed", typed);
+  return slg_program::sheet::book::asked(ctx, typed);
+}
+
+// without a cell, or with one that is empty
+// test sheet.tests.functions.what_a_formula_is_worth (sheet/tests/functions.slg:43)
+rt::Text steps_sheet_tests_functions_what_a_formula_is_worth(program::Machine& ctx, const rt::Text& typed) {
+  rt::test::argument("typed", typed);
+  return slg_program::sheet::book::asked(ctx, typed);
+}
+
+// beside a row with 3, a heading, nothing, -4, TRUE and an error in it: of cells a function takes the numbers, and a sign takes what reads as one
+// test sheet.tests.functions.what_cells_are_worth (sheet/tests/functions.slg:114)
+rt::Text steps_sheet_tests_functions_what_cells_are_worth(program::Machine& ctx, const rt::Text& typed) {
+  rt::test::argument("typed", typed);
+  slg_program::sheet::book::open(
+      ctx, rt::List<rt::List<rt::Text>>{rt::List<rt::Text>{"3"s, "tea"s, ""s, "-4"s, "TRUE"s, "=1/0"s}});
+  return slg_program::sheet::book::asked(ctx, typed);
+}
+
+// where brackets stand hangs on the strength of a sign alone: one of each beside one of each, on its left and on its right, and under a minus and a percent sign, is read as the formula it was
+// test sheet.tests.functions.two_signs_are_read_back (sheet/tests/functions.slg:136)
+void steps_sheet_tests_functions_two_signs_are_read_back([[maybe_unused]] program::Machine& ctx) {
+  for (const auto& one : slg_program::sheet::tests::functions::one_of_each_strength) {
+    for (const auto& other : slg_program::sheet::tests::functions::one_of_each_strength) {
+      const auto inner = rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Two{
+          .op = other,
+          .left = rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Amount{
+              .is = rt::checked(slg_program::sheet::number::Literal{.digits = 1_i})}}),
+          .right = rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Amount{
+              .is = rt::checked(slg_program::sheet::number::Literal{.digits = 2_i})}})}});
+      rt::claim(valid(inner), "`inner`");
+      const auto last = rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Amount{
+          .is = rt::checked(slg_program::sheet::number::Literal{.digits = 3_i})}});
+      rt::claim(valid(last), "`last`");
+      for (const auto& e : rt::List<slg_program::sheet::formula::Expr>{
+               rt::checked(slg_program::sheet::formula::Expr{
+                   slg_program::sheet::formula::Expr::Two{.op = one, .left = inner, .right = last}}),
+               rt::checked(slg_program::sheet::formula::Expr{
+                   slg_program::sheet::formula::Expr::Two{.op = one, .left = last, .right = inner}})}) {
+        rt::check(slg_program::sheet::reader::read(slg_program::sheet::writer::text(e)) == e);
+      }
+    }
+    const auto both = rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Two{
+        .op = one,
+        .left = rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Amount{
+            .is = rt::checked(slg_program::sheet::number::Literal{.digits = 1_i})}}),
+        .right = rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Amount{
+            .is = rt::checked(slg_program::sheet::number::Literal{.digits = 2_i})}})}});
+    rt::claim(valid(both), "`both`");
+    for (const auto& e : rt::List<slg_program::sheet::formula::Expr>{
+             rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Percent{.of = both}}),
+             rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Negated{.of = both}}),
+             rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Percent{
+                 .of = rt::checked(
+                     slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Negated{.of = both}})}}),
+             rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Negated{
+                 .of = rt::checked(
+                     slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Percent{.of = both}})}})}) {
+      rt::check(slg_program::sheet::reader::read(slg_program::sheet::writer::text(e)) == e);
+    }
+  }
+}
+
+// a file with one row or one column too many is refused as a whole, and what was there stays
+// test sheet.tests.limits.a_file_that_is_too_large (sheet/tests/limits.slg:12)
+void steps_sheet_tests_limits_a_file_that_is_too_large(program::Machine& ctx) {
+  const auto row = rt::List<rt::Text>{};
+  slg_program::sheet::book::open(ctx, rt::map(rt::list(rt::Range{1_i, slg_program::sheet::cell::last_row, true}),
+                                              [&]([[maybe_unused]] rt::Int x_) { return row; }));
+  slg_program::sheet::book::open(
+      ctx, rt::List<rt::List<rt::Text>>{rt::map(rt::list(rt::Range{1_i, slg_program::sheet::cell::last_col, true}),
+                                                [&]([[maybe_unused]] rt::Int x_) { return ""s; })});
+  slg_program::sheet::book::put(ctx, rt::checked(slg_program::sheet::cell::Cell{.row = 1_i, .col = 1_i}), "7"s);
+  rt::test::step(rt::test::refuses([&] {
+    slg_program::sheet::book::open(ctx,
+                                   rt::map(rt::list(rt::Range{1_i, slg_program::sheet::cell::last_row + 1_i, true}),
+                                           [&]([[maybe_unused]] rt::Int x_) { return row; }));
+  }, [&] { return rt::Failure{"TooLarge"}; }));
+  rt::test::step(rt::test::refuses([&] {
+    slg_program::sheet::book::open(ctx, rt::List<rt::List<rt::Text>>{rt::map(
+                                            rt::list(rt::Range{1_i, slg_program::sheet::cell::last_col + 1_i, true}),
+                                            [&]([[maybe_unused]] rt::Int x_) { return ""s; })});
+  }, [&] { return rt::Failure{"TooLarge"}; }));
+  rt::check(slg_program::sheet::book::shown(ctx, rt::checked(slg_program::sheet::cell::Cell{.row = 1_i, .col = 1_i})) ==
+            "7"s);
+}
+
+// a line comes as long as no formula reads the last one: that one would fall off the sheet, and the formula would read another cell
+// test sheet.tests.limits.nothing_that_is_read_falls_off (sheet/tests/limits.slg:23)
+void steps_sheet_tests_limits_nothing_that_is_read_falls_off(program::Machine& ctx) {
+  slg_program::sheet::book::put(ctx, rt::checked(slg_program::sheet::cell::Cell{.row = 1_i, .col = 1_i}), "=ZY9999"s);
+  slg_program::sheet::book::insert(
+      ctx, rt::checked(slg_program::sheet::cell::Line{slg_program::sheet::cell::Line::Row{.row = 2_i}}));
+  rt::test::step(rt::test::refuses([&] {
+    slg_program::sheet::book::insert(
+        ctx, rt::checked(slg_program::sheet::cell::Line{slg_program::sheet::cell::Line::Row{.row = 2_i}}));
+  }, [&] { return rt::Failure{"NoRoom"}; }));
+  slg_program::sheet::book::insert(
+      ctx, rt::checked(slg_program::sheet::cell::Line{slg_program::sheet::cell::Line::Col{.col = 2_i}}));
+  rt::test::step(rt::test::refuses([&] {
+    slg_program::sheet::book::insert(
+        ctx, rt::checked(slg_program::sheet::cell::Line{slg_program::sheet::cell::Line::Col{.col = 2_i}}));
+  }, [&] { return rt::Failure{"NoRoom"}; }));
+  rt::check(slg_program::sheet::book::entry(ctx, rt::checked(slg_program::sheet::cell::Cell{.row = 1_i, .col = 1_i})) ==
+            "=ZZ10000"s);
+}
+
+// a thousand characters are a formula, and one more is kept as it was typed
+// test sheet.tests.limits.the_longest_formula (sheet/tests/limits.slg:33)
+void steps_sheet_tests_limits_the_longest_formula([[maybe_unused]] program::Machine& ctx) {
+  const auto long_ =
+      rt::join(rt::map(rt::list(rt::Range{1_i, 997_i, true}), [&]([[maybe_unused]] rt::Int x_) { return "a"s; }), ""s);
+  rt::check([&]() -> bool {
+    const auto arg = slg_program::sheet::content::read(rt::concat({"=\"", long_, "\""}));
+    return arg ==
+           rt::some(rt::checked(slg_program::sheet::content::Content{slg_program::sheet::content::Content::Formula{
+               .is = rt::checked(
+                   slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Quote{.text = long_}})}}));
+  }());
+  rt::check(slg_program::sheet::content::read(rt::concat({"=\"", long_, "b\""})) ==
+            rt::some(rt::checked(slg_program::sheet::content::Content{
+                slg_program::sheet::content::Content::Unread{.typed = rt::concat({"=\"", long_, "b\""})}})));
+}
+
+// test sheet.tests.limits.the_longest_name (sheet/tests/limits.slg:40)
+void steps_sheet_tests_limits_the_longest_name([[maybe_unused]] program::Machine& ctx) {
+  const auto name =
+      rt::join(rt::map(rt::list(rt::Range{1_i, 100_i, true}), [&]([[maybe_unused]] rt::Int x_) { return "a"s; }), ""s);
+  rt::check(slg_program::sheet::formula::is_name(name) &&
+            !slg_program::sheet::formula::is_name(rt::concat({name, "a"})));
+}
+
+// test sheet.tests.limits.nothing_asked_is_nothing_answered (sheet/tests/limits.slg:45)
+void steps_sheet_tests_limits_nothing_asked_is_nothing_answered(program::Machine& ctx) {
+  rt::check(slg_program::sheet::book::asked(ctx, ""s) == ""s);
+}
+
+// one cell in the far corner is a table of ten thousand rows, and whoever saves it does not wait for the seven million cells between
+// test sheet.tests.limits.the_far_corner_is_a_table (sheet/tests/limits.slg:49)
+void steps_sheet_tests_limits_the_far_corner_is_a_table(program::Machine& ctx) {
+  slg_program::sheet::book::put(ctx,
+                                rt::checked(slg_program::sheet::cell::Cell{.row = slg_program::sheet::cell::last_row,
+                                                                           .col = slg_program::sheet::cell::last_col}),
+                                "=1+1"s);
+  const auto shown = slg_program::sheet::book::table(ctx, false);
+  rt::check(rt::size(shown) == slg_program::sheet::cell::last_row && rt::first(shown) == rt::List<rt::Text>{});
+  rt::check(rt::size(rt::last(shown)) == slg_program::sheet::cell::last_col && rt::last(rt::last(shown)) == "2"s);
+}
+
 // a line that comes and goes again leaves everything as it was
 // test sheet.tests.lines.a_line_in_and_out_changes_nothing (sheet/tests/lines.slg:9)
 void steps_sheet_tests_lines_a_line_in_and_out_changes_nothing(
@@ -1597,7 +1787,7 @@ void steps_sheet_tests_lines_a_line_in_and_out_changes_nothing(
   rt::check(ctx.world.values == worth);
 }
 
-// what is written is read back, whatever is in the fields; a record has a field at least, for a line has
+// what is written is read back, whatever is in the fields, with every row as long as the longest; a record has a field at least, for a line has
 // test sheet.tests.tables.written_and_read_again (sheet/tests/tables.slg:7)
 void steps_sheet_tests_tables_written_and_read_again([[maybe_unused]] program::Machine& ctx,
                                                      const rt::List<slg_program::sheet::tests::tables::Row>& rows) {
@@ -1605,7 +1795,16 @@ void steps_sheet_tests_tables_written_and_read_again([[maybe_unused]] program::M
       std::ranges::all_of(rows, [](const auto& item) { return slg_program::sheet::tests::tables::valid_row(item); }),
       "argument `rows`");
   rt::test::argument("rows", rows);
-  rt::check(slg_program::sheet::csv::read(slg_program::sheet::csv::write(rows)) == rows);
+  const auto widest = rt::or_else([&] {
+    return rt::max(rt::map(rows, [&](const rt::List<rt::Text>& it) { return rt::size(it); }));
+  }, [&] { return 0_i; });
+  rt::check([&]() -> bool {
+    const auto arg = slg_program::sheet::csv::read(slg_program::sheet::csv::write(rows));
+    return arg == rt::map(rows, [&](const rt::List<rt::Text>& it) {
+      return rt::concat(it, rt::map(rt::list(rt::Range{rt::size(it) + 1_i, widest, true}),
+                                    [&]([[maybe_unused]] rt::Int x_) { return ""s; }));
+    });
+  }());
 }
 
 void run(const rt::test::Config& config) {
@@ -1635,11 +1834,11 @@ void run(const rt::test::Config& config) {
   };
   suite.draw_world = []([[maybe_unused]] Gen g, [[maybe_unused]] bool whole) {
     World world = Machine{}.world;
-    if (whole || !g.keeps()) world.cells = draw_10(g);
-    if (whole || !g.keeps()) world.values = draw_11(g);
-    if (whole || !g.keeps()) world.readers = draw_12(g);
-    if (whole || !g.keeps()) world.past = draw_13(g);
-    if (whole || !g.keeps()) world.future = draw_13(g);
+    if (whole || !g.keeps()) world.cells = draw_11(g);
+    if (whole || !g.keeps()) world.values = draw_12(g);
+    if (whole || !g.keeps()) world.readers = draw_13(g);
+    if (whole || !g.keeps()) world.past = draw_14(g);
+    if (whole || !g.keeps()) world.future = draw_14(g);
     return world;
   };
   suite.see_world = []([[maybe_unused]] const World& world, [[maybe_unused]] Seen& seen) {
@@ -1649,9 +1848,22 @@ void run(const rt::test::Config& config) {
     see_18(world.past, seen);
     see_18(world.future, seen);
   };
+  suite.things = []([[maybe_unused]] const World& world, int kind) {
+    std::vector<rt::Dyn> keys;
+    switch (kind) {
+      case 0:
+        for (const auto& [key, value] : world.cells) keys.push_back(rt::Dyn{key});
+        for (const auto& [key, value] : world.values) keys.push_back(rt::Dyn{key});
+        break;
+      default:
+        break;
+    }
+    return keys;
+  };
   suite.rules[program::rule::sheet_book_settle] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
-    return rt::Event{program::rule::sheet_book_settle, {rt::Dyn{draw_0(g)}}};
+    g.looks();
+    return rt::Event{program::rule::sheet_book_settle, {rt::Dyn{draw_1(g)}}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of(
         [&] { slg_program::sheet::book::settle(ctx, e.args.at(0).as<rt::Set<slg_program::sheet::cell::Cell>>()); });
@@ -1659,7 +1871,8 @@ void run(const rt::test::Config& config) {
     see_7(e.args.at(0).as<rt::Set<slg_program::sheet::cell::Cell>>(), seen);
   }};
   suite.rules[program::rule::sheet_book_go] = {.draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
-    return rt::Event{program::rule::sheet_book_go, {rt::Dyn{draw_1(g)}}};
+    g.looks();
+    return rt::Event{program::rule::sheet_book_go, {rt::Dyn{draw_2(g)}}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::sheet::book::go(ctx, e.args.at(0).as<slg_program::sheet::book::Move>()); });
   }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
@@ -1667,7 +1880,9 @@ void run(const rt::test::Config& config) {
   }};
   suite.rules[program::rule::sheet_book_put] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
-    return rt::Event{program::rule::sheet_book_put, {rt::Dyn{draw_2(g)}, rt::Dyn{draw_3(g)}}};
+    g.looks();
+    return rt::Event{program::rule::sheet_book_put,
+                     {g.about(0, [&] { return rt::Dyn{draw_3(g)}; }), rt::Dyn{draw_4(g)}}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] {
       slg_program::sheet::book::put(ctx, e.args.at(0).as<slg_program::sheet::cell::Cell>(),
@@ -1679,7 +1894,8 @@ void run(const rt::test::Config& config) {
   }};
   suite.rules[program::rule::sheet_book_open] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
-    return rt::Event{program::rule::sheet_book_open, {rt::Dyn{draw_4(g)}}};
+    g.looks();
+    return rt::Event{program::rule::sheet_book_open, {rt::Dyn{draw_5(g)}}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::sheet::book::open(ctx, e.args.at(0).as<rt::List<rt::List<rt::Text>>>()); });
   }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {
@@ -1687,7 +1903,8 @@ void run(const rt::test::Config& config) {
   }};
   suite.rules[program::rule::sheet_book_insert] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
-    return rt::Event{program::rule::sheet_book_insert, {rt::Dyn{draw_5(g)}}};
+    g.looks();
+    return rt::Event{program::rule::sheet_book_insert, {rt::Dyn{draw_6(g)}}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of(
         [&] { slg_program::sheet::book::insert(ctx, e.args.at(0).as<slg_program::sheet::cell::Line>()); });
@@ -1696,7 +1913,8 @@ void run(const rt::test::Config& config) {
   }};
   suite.rules[program::rule::sheet_book_delete] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
-    return rt::Event{program::rule::sheet_book_delete, {rt::Dyn{draw_5(g)}}};
+    g.looks();
+    return rt::Event{program::rule::sheet_book_delete, {rt::Dyn{draw_6(g)}}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of(
         [&] { slg_program::sheet::book::delete_(ctx, e.args.at(0).as<slg_program::sheet::cell::Line>()); });
@@ -1705,19 +1923,22 @@ void run(const rt::test::Config& config) {
   }};
   suite.rules[program::rule::sheet_book_undo] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
+    g.looks();
     return rt::Event{program::rule::sheet_book_undo, {}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::sheet::book::undo(ctx); });
   }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {}};
   suite.rules[program::rule::sheet_book_redo] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
+    g.looks();
     return rt::Event{program::rule::sheet_book_redo, {}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] { slg_program::sheet::book::redo(ctx); });
   }, .see = []([[maybe_unused]] const rt::Event& e, [[maybe_unused]] Seen& seen) {}};
   suite.rules[program::rule::sheet_command_run] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
-    return rt::Event{program::rule::sheet_command_run, {rt::Dyn{draw_3(g)}, rt::Dyn{draw_6(g)}}};
+    g.looks();
+    return rt::Event{program::rule::sheet_command_run, {rt::Dyn{draw_4(g)}, rt::Dyn{draw_7(g)}}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] {
       slg_program::sheet::command::run(ctx, e.args.at(0).as<rt::Text>(), e.args.at(1).as<rt::List<rt::Text>>());
@@ -1728,7 +1949,8 @@ void run(const rt::test::Config& config) {
   }};
   suite.rules[program::rule::sheet_tests_corner_play] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
-    return rt::Event{program::rule::sheet_tests_corner_play, {rt::Dyn{draw_7(g)}, rt::Dyn{draw_8(g)}}};
+    g.looks();
+    return rt::Event{program::rule::sheet_tests_corner_play, {rt::Dyn{draw_8(g)}, rt::Dyn{draw_9(g)}}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] {
       slg_program::sheet::tests::corner::play(ctx, e.args.at(0).as<slg_program::sheet::tests::corner::Spot>(),
@@ -1740,7 +1962,8 @@ void run(const rt::test::Config& config) {
   }};
   suite.rules[program::rule::sheet_tests_corner_insert] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
-    return rt::Event{program::rule::sheet_tests_corner_insert, {rt::Dyn{draw_9(g)}}};
+    g.looks();
+    return rt::Event{program::rule::sheet_tests_corner_insert, {rt::Dyn{draw_10(g)}}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] {
       slg_program::sheet::tests::corner::insert(ctx, e.args.at(0).as<slg_program::sheet::tests::corner::Near>());
@@ -1750,7 +1973,8 @@ void run(const rt::test::Config& config) {
   }};
   suite.rules[program::rule::sheet_tests_corner_delete] = {
       .draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {
-    return rt::Event{program::rule::sheet_tests_corner_delete, {rt::Dyn{draw_9(g)}}};
+    g.looks();
+    return rt::Event{program::rule::sheet_tests_corner_delete, {rt::Dyn{draw_10(g)}}};
   }, .call = [](Machine& ctx, [[maybe_unused]] const rt::Event& e) {
     return rt::reply_of([&] {
       slg_program::sheet::tests::corner::delete_(ctx, e.args.at(0).as<slg_program::sheet::tests::corner::Near>());
@@ -1785,6 +2009,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {0, 1},
        .has_params = false,
+       .things = {0},
        .mentions =
            Mentions{{{-1000000000000000000_i,
                       -999999999999999999_i,
@@ -1868,6 +2093,7 @@ void run(const rt::test::Config& config) {
        .whole_decides = true,
        .starts_under = {0, 1},
        .has_params = false,
+       .things = {0},
        .mentions =
            Mentions{{{-1000000000000000000_i,
                       -999999999999999999_i,
@@ -2098,6 +2324,85 @@ void run(const rt::test::Config& config) {
     see_6(slg_program::sheet::reader::long_marks, seen);
     see_6(slg_program::sheet::reader::short_marks, seen);
   }}});
+  // a sum is the plus signs that nobody wants to write down a column
+  // law sheet.tests.functions.a_sum_is_its_plus_signs (sheet/tests/functions.slg:15)
+  suite.laws.push_back(
+      {.name = "sheet.tests.functions.a_sum_is_its_plus_signs",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
+    const auto ns = draw_0(g);
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& trace,
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
+      const auto first = rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Amount{
+          .is = rt::checked(slg_program::sheet::number::Literal{.digits = 0_i})}});
+      rt::claim(valid(first), "`first`");
+      const auto signs = rt::fold(
+          ns, first, [&](const slg_program::sheet::formula::Expr& sum, const slg_program::sheet::number::Literal& n) {
+        return rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Two{
+            .op = slg_program::sheet::formula::Op{slg_program::sheet::formula::Op::Reckon{
+                .by = slg_program::sheet::formula::Reckoning::Plus}},
+            .left = sum,
+            .right =
+                rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Amount{.is = n}})}});
+      });
+      return [&]() -> bool {
+        const auto arg = slg_program::sheet::calc::worth(
+            rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Call{
+                .func = slg_program::sheet::formula::Func::Sum,
+                .args = rt::map(ns,
+                                [&](const slg_program::sheet::number::Literal& it) {
+          return rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Amount{.is = it}});
+        })}}),
+            rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value>{});
+        return arg == slg_program::sheet::calc::worth(
+                          signs, rt::Map<slg_program::sheet::cell::Cell, slg_program::sheet::value_::Value>{});
+      }();
+    },
+            [=] { return rt::test::line("ns", ns); }};
+  },
+       .traced = {},
+       .start = {},
+       .whole_decides = false,
+       .starts_under = {},
+       .has_params = true,
+       .mentions =
+           Mentions{{{-1000000000000000000_i,
+                      -999999999999999999_i,
+                      -1_i,
+                      0_i,
+                      1_i,
+                      2_i,
+                      3_i,
+                      5_i,
+                      10_i,
+                      18_i,
+                      26_i,
+                      46_i,
+                      48_i,
+                      57_i,
+                      64_i,
+                      65_i,
+                      90_i,
+                      95_i,
+                      96_i,
+                      97_i,
+                      100_i,
+                      122_i,
+                      702_i,
+                      10000_i,
+                      999999999999999999_i,
+                      1000000000000000000_i},
+                     {" > "s, "#CIRC! "s, "#DIV/0!"s, "#ERROR!"s, "#N/A"s, "#NAME\?"s, "#NUM!"s, "#REF!"s, "#VALUE!"s,
+                      "%"s,   "+"s,       "-"s,       "."s,       "0"s,    "AVERAGE"s, "COUNT"s, "FALSE"s, "IF"s,
+                      "MAX"s, "MIN"s,     "ROUND"s,   "SUM"s,     "TRUE"s, "false"s,   "true"s}},
+                    [](Seen& seen) {
+    see_0(slg_program::sheet::cell::last_row, seen);
+    see_2(slg_program::sheet::cell::alphabet, seen);
+    see_3(slg_program::sheet::number::limit, seen);
+    see_5(slg_program::sheet::number::zero, seen);
+    see_5(slg_program::sheet::number::one, seen);
+    see_5(slg_program::sheet::number::hundred, seen);
+    see_3(slg_program::sheet::number::decimals_shown, seen);
+  }}});
 
   suite.case_fn("sheet.book.within case[0]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 =
@@ -2281,28 +2586,33 @@ void run(const rt::test::Config& config) {
     return rt::test::gives([&] { return slg_program::sheet::cell::col_named(arg_0); }, [&] { return rt::some(1_i); });
   });
   suite.case_fn("sheet.cell.col_named case[1]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "{"s;
+    return rt::test::gives([&] { return slg_program::sheet::cell::col_named(arg_0); },
+                           [&] { return rt::Option<rt::Int>{}; });
+  });
+  suite.case_fn("sheet.cell.col_named case[2]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "Z"s;
     return rt::test::gives([&] { return slg_program::sheet::cell::col_named(arg_0); }, [&] { return rt::some(26_i); });
   });
-  suite.case_fn("sheet.cell.col_named case[2]", []([[maybe_unused]] Machine& ctx) {
+  suite.case_fn("sheet.cell.col_named case[3]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "aB"s;
     return rt::test::gives([&] { return slg_program::sheet::cell::col_named(arg_0); }, [&] { return rt::some(28_i); });
   });
-  suite.case_fn("sheet.cell.col_named case[3]", []([[maybe_unused]] Machine& ctx) {
+  suite.case_fn("sheet.cell.col_named case[4]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "zz"s;
     return rt::test::gives([&] { return slg_program::sheet::cell::col_named(arg_0); }, [&] { return rt::some(702_i); });
   });
-  suite.case_fn("sheet.cell.col_named case[4]", []([[maybe_unused]] Machine& ctx) {
+  suite.case_fn("sheet.cell.col_named case[5]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "AAA"s;
     return rt::test::gives([&] { return slg_program::sheet::cell::col_named(arg_0); },
                            [&] { return rt::Option<rt::Int>{}; });
   });
-  suite.case_fn("sheet.cell.col_named case[5]", []([[maybe_unused]] Machine& ctx) {
+  suite.case_fn("sheet.cell.col_named case[6]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = ""s;
     return rt::test::gives([&] { return slg_program::sheet::cell::col_named(arg_0); },
                            [&] { return rt::Option<rt::Int>{}; });
   });
-  suite.case_fn("sheet.cell.col_named case[6]", []([[maybe_unused]] Machine& ctx) {
+  suite.case_fn("sheet.cell.col_named case[7]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "A1"s;
     return rt::test::gives([&] { return slg_program::sheet::cell::col_named(arg_0); },
                            [&] { return rt::Option<rt::Int>{}; });
@@ -2327,11 +2637,16 @@ void run(const rt::test::Config& config) {
                            [&] { return rt::Option<rt::Int>{}; });
   });
   suite.case_fn("sheet.cell.row_named case[4]", []([[maybe_unused]] Machine& ctx) {
-    const auto arg_0 = "01"s;
+    const auto arg_0 = "1:"s;
     return rt::test::gives([&] { return slg_program::sheet::cell::row_named(arg_0); },
                            [&] { return rt::Option<rt::Int>{}; });
   });
   suite.case_fn("sheet.cell.row_named case[5]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "01"s;
+    return rt::test::gives([&] { return slg_program::sheet::cell::row_named(arg_0); },
+                           [&] { return rt::Option<rt::Int>{}; });
+  });
+  suite.case_fn("sheet.cell.row_named case[6]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = ""s;
     return rt::test::gives([&] { return slg_program::sheet::cell::row_named(arg_0); },
                            [&] { return rt::Option<rt::Int>{}; });
@@ -2381,6 +2696,11 @@ void run(const rt::test::Config& config) {
     return rt::test::gives([&] { return slg_program::sheet::cell::named(arg_0); },
                            [&] { return rt::Option<slg_program::sheet::cell::Cell>{}; });
   });
+  suite.case_fn("sheet.cell.size_of case[0]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 =
+        rt::checked(slg_program::sheet::cell::Block{.top = 2_i, .left = 3_i, .bottom = 4_i, .right = 4_i});
+    return rt::test::gives([&] { return slg_program::sheet::cell::size_of(arg_0); }, [&] { return 6_i; });
+  });
   suite.property("sheet.cell.a_name_is_read_as_its_cell", "sheet.cell.a_name_is_read_as_its_cell", {},
                  Mentions{{{0_i, 1_i, 2_i, 5_i, 10_i, 26_i, 48_i, 57_i, 96_i, 97_i, 122_i, 702_i, 10000_i}, {"0"s}},
                           [](Seen& seen) {
@@ -2388,7 +2708,7 @@ void run(const rt::test::Config& config) {
     see_2(slg_program::sheet::cell::alphabet, seen);
   }},
                  []([[maybe_unused]] Gen g) -> Suite::Steps {
-    const auto arg_0 = draw_2(g);
+    const auto arg_0 = draw_3(g);
     return [=](Machine& ctx) {
       steps_sheet_cell_a_name_is_read_as_its_cell(ctx, arg_0);
     };
@@ -2530,10 +2850,12 @@ void run(const rt::test::Config& config) {
                              [&] { return rt::Failure{"NotAnEdit", {rt::Dyn{""s}}}; });
   });
   suite.test("sheet.command.edits_come_after_the_file", 1, {}, steps_sheet_command_edits_come_after_the_file);
-  suite.test("sheet.command.every_edit_has_its_words", 2, {}, steps_sheet_command_every_edit_has_its_words);
-  suite.test("sheet.command.a_formula_is_answered_where_it_stands", 3, {},
+  suite.test("sheet.command.a_file_comes_out_as_it_was_typed", 2, {},
+             steps_sheet_command_a_file_comes_out_as_it_was_typed);
+  suite.test("sheet.command.every_edit_has_its_words", 3, {}, steps_sheet_command_every_edit_has_its_words);
+  suite.test("sheet.command.a_formula_is_answered_where_it_stands", 4, {},
              steps_sheet_command_a_formula_is_answered_where_it_stands);
-  suite.test("sheet.command.what_is_no_edit_is_refused", 4, {}, steps_sheet_command_what_is_no_edit_is_refused);
+  suite.test("sheet.command.what_is_no_edit_is_refused", 5, {}, steps_sheet_command_what_is_no_edit_is_refused);
   suite.case_fn("sheet.content.read case[0]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = ""s;
     return rt::test::gives([&] { return slg_program::sheet::content::read(arg_0); },
@@ -2659,6 +2981,20 @@ void run(const rt::test::Config& config) {
     const auto arg_0 = ""s;
     return rt::test::gives([&] { return slg_program::sheet::csv::field(arg_0); }, [&] { return ""s; });
   });
+  suite.case_fn("sheet.csv.write case[0]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 =
+        rt::List<rt::List<rt::Text>>{rt::List<rt::Text>{"a"s, "b"s}, rt::List<rt::Text>{"c"s}, rt::List<rt::Text>{}};
+    return rt::test::gives([&] { return slg_program::sheet::csv::write(arg_0); },
+                           [&] { return "a,b\r\nc,\r\n,\r\n"s; });
+  });
+  suite.case_fn("sheet.csv.write case[1]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = rt::List<rt::List<rt::Text>>{rt::List<rt::Text>{""s}, rt::List<rt::Text>{}};
+    return rt::test::gives([&] { return slg_program::sheet::csv::write(arg_0); }, [&] { return "\r\n\r\n"s; });
+  });
+  suite.case_fn("sheet.csv.write case[2]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = rt::List<rt::List<rt::Text>>{};
+    return rt::test::gives([&] { return slg_program::sheet::csv::write(arg_0); }, [&] { return ""s; });
+  });
   suite.case_fn("sheet.csv.read case[0]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "a,b\r\nc,d\r\n"s;
     return rt::test::gives([&] { return slg_program::sheet::csv::read(arg_0); }, [&] {
@@ -2714,16 +3050,26 @@ void run(const rt::test::Config& config) {
                            [&] { return rt::List<rt::List<rt::Text>>{}; });
   });
   suite.case_fn("sheet.csv.read case[10]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "a"s;
+    return rt::test::gives([&] { return slg_program::sheet::csv::read(arg_0); },
+                           [&] { return rt::List<rt::List<rt::Text>>{rt::List<rt::Text>{"a"s}}; });
+  });
+  suite.case_fn("sheet.csv.read case[11]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "a,"s;
+    return rt::test::gives([&] { return slg_program::sheet::csv::read(arg_0); },
+                           [&] { return rt::List<rt::List<rt::Text>>{rt::List<rt::Text>{"a"s, ""s}}; });
+  });
+  suite.case_fn("sheet.csv.read case[12]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "a\"b\""s;
     return rt::test::refuses([&] { slg_program::sheet::csv::read(arg_0); },
                              [&] { return rt::Failure{"BadCsv", {rt::Dyn{1_i}}}; });
   });
-  suite.case_fn("sheet.csv.read case[11]", []([[maybe_unused]] Machine& ctx) {
+  suite.case_fn("sheet.csv.read case[13]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "a\n\"b\"c"s;
     return rt::test::refuses([&] { slg_program::sheet::csv::read(arg_0); },
                              [&] { return rt::Failure{"BadCsv", {rt::Dyn{2_i}}}; });
   });
-  suite.case_fn("sheet.csv.read case[12]", []([[maybe_unused]] Machine& ctx) {
+  suite.case_fn("sheet.csv.read case[14]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "a\n\"b"s;
     return rt::test::refuses([&] { slg_program::sheet::csv::read(arg_0); },
                              [&] { return rt::Failure{"BadCsv", {rt::Dyn{2_i}}}; });
@@ -2748,23 +3094,51 @@ void run(const rt::test::Config& config) {
     return rt::test::gives([&] { return slg_program::sheet::formula::is_name(arg_0); }, [&] { return true; });
   });
   suite.case_fn("sheet.formula.is_name case[1]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "x"s;
+    return rt::test::gives([&] { return slg_program::sheet::formula::is_name(arg_0); }, [&] { return true; });
+  });
+  suite.case_fn("sheet.formula.is_name case[2]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "azAZ_.09"s;
+    return rt::test::gives([&] { return slg_program::sheet::formula::is_name(arg_0); }, [&] { return true; });
+  });
+  suite.case_fn("sheet.formula.is_name case[3]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "A1"s;
     return rt::test::gives([&] { return slg_program::sheet::formula::is_name(arg_0); }, [&] { return false; });
   });
-  suite.case_fn("sheet.formula.is_name case[2]", []([[maybe_unused]] Machine& ctx) {
+  suite.case_fn("sheet.formula.is_name case[4]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "TRUE"s;
     return rt::test::gives([&] { return slg_program::sheet::formula::is_name(arg_0); }, [&] { return false; });
   });
-  suite.case_fn("sheet.formula.is_name case[3]", []([[maybe_unused]] Machine& ctx) {
+  suite.case_fn("sheet.formula.is_name case[5]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "1st"s;
     return rt::test::gives([&] { return slg_program::sheet::formula::is_name(arg_0); }, [&] { return false; });
   });
-  suite.case_fn("sheet.formula.is_name case[4]", []([[maybe_unused]] Machine& ctx) {
+  suite.case_fn("sheet.formula.is_name case[6]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "9th"s;
+    return rt::test::gives([&] { return slg_program::sheet::formula::is_name(arg_0); }, [&] { return false; });
+  });
+  suite.case_fn("sheet.formula.is_name case[7]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = ""s;
     return rt::test::gives([&] { return slg_program::sheet::formula::is_name(arg_0); }, [&] { return false; });
   });
-  suite.case_fn("sheet.formula.is_name case[5]", []([[maybe_unused]] Machine& ctx) {
+  suite.case_fn("sheet.formula.is_name case[8]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "é"s;
+    return rt::test::gives([&] { return slg_program::sheet::formula::is_name(arg_0); }, [&] { return false; });
+  });
+  suite.case_fn("sheet.formula.is_name case[9]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "a`"s;
+    return rt::test::gives([&] { return slg_program::sheet::formula::is_name(arg_0); }, [&] { return false; });
+  });
+  suite.case_fn("sheet.formula.is_name case[10]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "a{"s;
+    return rt::test::gives([&] { return slg_program::sheet::formula::is_name(arg_0); }, [&] { return false; });
+  });
+  suite.case_fn("sheet.formula.is_name case[11]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "a["s;
+    return rt::test::gives([&] { return slg_program::sheet::formula::is_name(arg_0); }, [&] { return false; });
+  });
+  suite.case_fn("sheet.formula.is_name case[12]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "a:"s;
     return rt::test::gives([&] { return slg_program::sheet::formula::is_name(arg_0); }, [&] { return false; });
   });
   suite.case_fn("sheet.formula.between case[0]", []([[maybe_unused]] Machine& ctx) {
@@ -2842,7 +3216,7 @@ void run(const rt::test::Config& config) {
     see_6(slg_program::sheet::reader::short_marks, seen);
   }},
       []([[maybe_unused]] Gen g) -> Suite::Steps {
-    const auto arg_0 = draw_14(g);
+    const auto arg_0 = draw_15(g);
     return [=](Machine& ctx) {
       steps_sheet_laws_filled_in_any_order(ctx, arg_0);
     };
@@ -2906,7 +3280,7 @@ void run(const rt::test::Config& config) {
     see_3(slg_program::sheet::writer::leaf_strength, seen);
   }},
       []([[maybe_unused]] Gen g) -> Suite::Steps {
-    const auto arg_0 = draw_14(g);
+    const auto arg_0 = draw_15(g);
     return [=](Machine& ctx) {
       steps_sheet_laws_saved_and_opened_again(ctx, arg_0);
     };
@@ -2990,6 +3364,19 @@ void run(const rt::test::Config& config) {
       return rt::some(rt::checked(slg_program::sheet::number::Number{.top = 1000000000000000000_i}));
     });
   });
+  suite.case_fn("sheet.number.ratio case[5]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = 1_i;
+    const auto arg_1 = 1000000000000000000_i;
+    return rt::test::gives([&] { return slg_program::sheet::number::ratio(arg_0, arg_1); }, [&] {
+      return rt::some(rt::checked(slg_program::sheet::number::Number{.top = 1_i, .under = 1000000000000000000_i}));
+    });
+  });
+  suite.case_fn("sheet.number.ratio case[6]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = 1_i;
+    const auto arg_1 = 1000000000000000001_i;
+    return rt::test::gives([&] { return slg_program::sheet::number::ratio(arg_0, arg_1); },
+                           [&] { return rt::Option<slg_program::sheet::number::Number>{}; });
+  });
   suite.case_fn("sheet.number.raise case[0]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = rt::checked(slg_program::sheet::number::Number{.top = 2_i});
     const auto arg_1 = 10_i;
@@ -3022,6 +3409,18 @@ void run(const rt::test::Config& config) {
                            [&] { return rt::Option<slg_program::sheet::number::Number>{}; });
   });
   suite.case_fn("sheet.number.raise case[5]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = rt::checked(slg_program::sheet::number::Number{.top = 10_i});
+    const auto arg_1 = 40_i;
+    return rt::test::gives([&] { return slg_program::sheet::number::raise(arg_0, arg_1); },
+                           [&] { return rt::Option<slg_program::sheet::number::Number>{}; });
+  });
+  suite.case_fn("sheet.number.raise case[6]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = rt::checked(slg_program::sheet::number::Number{.top = 0_i});
+    const auto arg_1 = 0_i;
+    return rt::test::gives([&] { return slg_program::sheet::number::raise(arg_0, arg_1); },
+                           [&] { return rt::some(rt::checked(slg_program::sheet::number::Number{.top = 1_i})); });
+  });
+  suite.case_fn("sheet.number.raise case[7]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = rt::checked(slg_program::sheet::number::Number{.top = 5_i});
     const auto arg_1 = 0_i;
     return rt::test::gives([&] { return slg_program::sheet::number::raise(arg_0, arg_1); },
@@ -3146,6 +3545,16 @@ void run(const rt::test::Config& config) {
                            [&] { return rt::Option<slg_program::sheet::number::Literal>{}; });
   });
   suite.case_fn("sheet.number.unsigned case[10]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "1:"s;
+    return rt::test::gives([&] { return slg_program::sheet::number::unsigned_(arg_0); },
+                           [&] { return rt::Option<slg_program::sheet::number::Literal>{}; });
+  });
+  suite.case_fn("sheet.number.unsigned case[11]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "0.0000000000000000001"s;
+    return rt::test::gives([&] { return slg_program::sheet::number::unsigned_(arg_0); },
+                           [&] { return rt::Option<slg_program::sheet::number::Literal>{}; });
+  });
+  suite.case_fn("sheet.number.unsigned case[12]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "1234567890123456789"s;
     return rt::test::gives([&] { return slg_program::sheet::number::unsigned_(arg_0); },
                            [&] { return rt::Option<slg_program::sheet::number::Literal>{}; });
@@ -3179,6 +3588,11 @@ void run(const rt::test::Config& config) {
   });
   suite.case_fn("sheet.number.read case[5]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "%"s;
+    return rt::test::gives([&] { return slg_program::sheet::number::read(arg_0); },
+                           [&] { return rt::Option<slg_program::sheet::number::Literal>{}; });
+  });
+  suite.case_fn("sheet.number.read case[6]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "0.00000000000000001%"s;
     return rt::test::gives([&] { return slg_program::sheet::number::read(arg_0); },
                            [&] { return rt::Option<slg_program::sheet::number::Literal>{}; });
   });
@@ -3309,6 +3723,40 @@ void run(const rt::test::Config& config) {
     });
   });
   suite.case_fn("sheet.reader.read case[4]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "\n.5\t%\r"s;
+    return rt::test::gives([&] { return slg_program::sheet::reader::read(arg_0); }, [&] {
+      return rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Percent{
+          .of = rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Amount{
+              .is = rt::checked(slg_program::sheet::number::Literal{.digits = 5_i, .places = 1_i})}})}});
+    });
+  });
+  suite.case_fn("sheet.reader.read case[5]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "+1"s;
+    return rt::test::gives([&] { return slg_program::sheet::reader::read(arg_0); }, [&] {
+      return rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Amount{
+          .is = rt::checked(slg_program::sheet::number::Literal{.digits = 1_i})}});
+    });
+  });
+  suite.case_fn("sheet.reader.read case[6]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "-++1"s;
+    return rt::test::gives([&] { return slg_program::sheet::reader::read(arg_0); }, [&] {
+      return rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Negated{
+          .of = rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Amount{
+              .is = rt::checked(slg_program::sheet::number::Literal{.digits = 1_i})}})}});
+    });
+  });
+  suite.case_fn("sheet.reader.read case[7]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "sum"s;
+    return rt::test::gives([&] { return slg_program::sheet::reader::read(arg_0); }, [&] {
+      return rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Named{.name = "sum"s}});
+    });
+  });
+  suite.case_fn("sheet.reader.read case[8]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "(1 2"s;
+    return rt::test::refuses([&] { slg_program::sheet::reader::read(arg_0); },
+                             [&] { return rt::Failure{"Unreadable"}; });
+  });
+  suite.case_fn("sheet.reader.read case[9]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "foo(true)"s;
     return rt::test::gives([&] { return slg_program::sheet::reader::read(arg_0); }, [&] {
       return rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Unknown{
@@ -3317,62 +3765,62 @@ void run(const rt::test::Config& config) {
               rt::checked(slg_program::sheet::formula::Expr{slg_program::sheet::formula::Expr::Truth{.on = true}})}}});
     });
   });
-  suite.case_fn("sheet.reader.read case[5]", []([[maybe_unused]] Machine& ctx) {
+  suite.case_fn("sheet.reader.read case[10]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = ""s;
     return rt::test::refuses([&] { slg_program::sheet::reader::read(arg_0); },
                              [&] { return rt::Failure{"Unreadable"}; });
   });
-  suite.case_fn("sheet.reader.read case[6]", []([[maybe_unused]] Machine& ctx) {
+  suite.case_fn("sheet.reader.read case[11]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "1 2"s;
     return rt::test::refuses([&] { slg_program::sheet::reader::read(arg_0); },
                              [&] { return rt::Failure{"Unreadable"}; });
   });
-  suite.case_fn("sheet.reader.read case[7]", []([[maybe_unused]] Machine& ctx) {
+  suite.case_fn("sheet.reader.read case[12]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "(1"s;
     return rt::test::refuses([&] { slg_program::sheet::reader::read(arg_0); },
                              [&] { return rt::Failure{"Unreadable"}; });
   });
-  suite.case_fn("sheet.reader.read case[8]", []([[maybe_unused]] Machine& ctx) {
+  suite.case_fn("sheet.reader.read case[13]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "1)"s;
     return rt::test::refuses([&] { slg_program::sheet::reader::read(arg_0); },
                              [&] { return rt::Failure{"Unreadable"}; });
   });
-  suite.case_fn("sheet.reader.read case[9]", []([[maybe_unused]] Machine& ctx) {
+  suite.case_fn("sheet.reader.read case[14]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "SUM(1,)"s;
     return rt::test::refuses([&] { slg_program::sheet::reader::read(arg_0); },
                              [&] { return rt::Failure{"Unreadable"}; });
   });
-  suite.case_fn("sheet.reader.read case[10]", []([[maybe_unused]] Machine& ctx) {
+  suite.case_fn("sheet.reader.read case[15]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "SUM(,1)"s;
     return rt::test::refuses([&] { slg_program::sheet::reader::read(arg_0); },
                              [&] { return rt::Failure{"Unreadable"}; });
   });
-  suite.case_fn("sheet.reader.read case[11]", []([[maybe_unused]] Machine& ctx) {
+  suite.case_fn("sheet.reader.read case[16]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "A1:"s;
     return rt::test::refuses([&] { slg_program::sheet::reader::read(arg_0); },
                              [&] { return rt::Failure{"Unreadable"}; });
   });
-  suite.case_fn("sheet.reader.read case[12]", []([[maybe_unused]] Machine& ctx) {
+  suite.case_fn("sheet.reader.read case[17]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "A1:tax"s;
     return rt::test::refuses([&] { slg_program::sheet::reader::read(arg_0); },
                              [&] { return rt::Failure{"Unreadable"}; });
   });
-  suite.case_fn("sheet.reader.read case[13]", []([[maybe_unused]] Machine& ctx) {
+  suite.case_fn("sheet.reader.read case[18]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "\"open"s;
     return rt::test::refuses([&] { slg_program::sheet::reader::read(arg_0); },
                              [&] { return rt::Failure{"Unreadable"}; });
   });
-  suite.case_fn("sheet.reader.read case[14]", []([[maybe_unused]] Machine& ctx) {
+  suite.case_fn("sheet.reader.read case[19]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "1 # 2"s;
     return rt::test::refuses([&] { slg_program::sheet::reader::read(arg_0); },
                              [&] { return rt::Failure{"Unreadable"}; });
   });
-  suite.case_fn("sheet.reader.read case[15]", []([[maybe_unused]] Machine& ctx) {
+  suite.case_fn("sheet.reader.read case[20]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "1+é"s;
     return rt::test::refuses([&] { slg_program::sheet::reader::read(arg_0); },
                              [&] { return rt::Failure{"Unreadable"}; });
   });
-  suite.case_fn("sheet.reader.read case[16]", []([[maybe_unused]] Machine& ctx) {
+  suite.case_fn("sheet.reader.read case[21]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "a1(2)"s;
     return rt::test::refuses([&] { slg_program::sheet::reader::read(arg_0); },
                              [&] { return rt::Failure{"Unreadable"}; });
@@ -3546,7 +3994,7 @@ void run(const rt::test::Config& config) {
   });
   suite.property("sheet.tests.circles.a_named_circle_is_one", "sheet.tests.circles.a_named_circle_is_one", {},
                  Mentions{{{0_i, 1_i, 3_i, 4_i, 702_i, 10000_i}, {}}}, []([[maybe_unused]] Gen g) -> Suite::Steps {
-    const auto arg_0 = draw_15(g);
+    const auto arg_0 = draw_16(g);
     return [=](Machine& ctx) {
       steps_sheet_tests_circles_a_named_circle_is_one(ctx, arg_0);
     };
@@ -3604,7 +4052,7 @@ void run(const rt::test::Config& config) {
     see_6(slg_program::sheet::reader::short_marks, seen);
   }},
       []([[maybe_unused]] Gen g) -> Suite::Steps {
-    const auto arg_0 = draw_16(g);
+    const auto arg_0 = draw_17(g);
     return [=](Machine& ctx) {
       steps_sheet_tests_circles_in_a_circle_when_it_needs_itself(ctx, arg_0);
     };
@@ -3656,7 +4104,7 @@ void run(const rt::test::Config& config) {
     see_3(slg_program::sheet::writer::leaf_strength, seen);
   }},
       []([[maybe_unused]] Gen g) -> Suite::Steps {
-    const auto arg_0 = draw_3(g);
+    const auto arg_0 = draw_4(g);
     return [=](Machine& ctx) {
       steps_sheet_tests_contents_shown_and_typed_again(ctx, arg_0);
     };
@@ -3712,7 +4160,7 @@ void run(const rt::test::Config& config) {
     see_3(slg_program::sheet::writer::leaf_strength, seen);
   }},
       []([[maybe_unused]] Gen g) -> Suite::Steps {
-    const auto arg_0 = draw_17(g);
+    const auto arg_0 = draw_18(g);
     return [=](Machine& ctx) {
       steps_sheet_tests_contents_shown_and_typed_again_in_pieces(ctx, arg_0);
     };
@@ -3765,7 +4213,7 @@ void run(const rt::test::Config& config) {
     see_3(slg_program::sheet::writer::leaf_strength, seen);
   }},
       []([[maybe_unused]] Gen g) -> Suite::Steps {
-    const auto arg_0 = draw_18(g);
+    const auto arg_0 = draw_19(g);
     return [=](Machine& ctx) {
       steps_sheet_tests_contents_a_formula_shown_and_typed_again(ctx, arg_0);
     };
@@ -3838,11 +4286,522 @@ void run(const rt::test::Config& config) {
     see_3(slg_program::sheet::writer::leaf_strength, seen);
   }},
       []([[maybe_unused]] Gen g) -> Suite::Steps {
-    const auto arg_0 = draw_19(g);
+    const auto arg_0 = draw_20(g);
     return [=](Machine& ctx) {
       steps_sheet_tests_formulas_written_and_read_again(ctx, arg_0);
     };
   });
+  suite.value_law(4);
+  suite.case_test("sheet.tests.functions.what_goes_first case[0]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=10-3-2"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_sheet_tests_functions_what_goes_first(ctx, arg_0); },
+                           [&] { return "5"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_goes_first case[1]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=16/4/2"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_sheet_tests_functions_what_goes_first(ctx, arg_0); },
+                           [&] { return "2"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_goes_first case[2]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=2^3^2"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_sheet_tests_functions_what_goes_first(ctx, arg_0); },
+                           [&] { return "64"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_goes_first case[3]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=2*3^2"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_sheet_tests_functions_what_goes_first(ctx, arg_0); },
+                           [&] { return "18"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_goes_first case[4]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=12/2^2"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_sheet_tests_functions_what_goes_first(ctx, arg_0); },
+                           [&] { return "3"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_goes_first case[5]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=2+3*4"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_sheet_tests_functions_what_goes_first(ctx, arg_0); },
+                           [&] { return "14"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_goes_first case[6]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=2-6/3"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_sheet_tests_functions_what_goes_first(ctx, arg_0); },
+                           [&] { return "0"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_goes_first case[7]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=1&2-3"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_sheet_tests_functions_what_goes_first(ctx, arg_0); },
+                           [&] { return "1-1"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_goes_first case[8]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=11=1&1"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_sheet_tests_functions_what_goes_first(ctx, arg_0); },
+                           [&] { return "FALSE"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_goes_first case[9]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=\"1\"&1=\"11\""s;
+    return rt::test::gives([&]() -> rt::Text { return steps_sheet_tests_functions_what_goes_first(ctx, arg_0); },
+                           [&] { return "TRUE"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_goes_first case[10]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=2^50%*2"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_sheet_tests_functions_what_goes_first(ctx, arg_0); },
+                           [&] { return "#NUM!"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_goes_first case[11]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=200%^2"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_sheet_tests_functions_what_goes_first(ctx, arg_0); },
+                           [&] { return "4"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_goes_first case[12]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=-2^2"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_sheet_tests_functions_what_goes_first(ctx, arg_0); },
+                           [&] { return "4"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[0]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=2-5"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "-3"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[1]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=2*5"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "10"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[2]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=7/2"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "3.5"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[3]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=1/2/(3/4)"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "0.6666666667"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[4]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=1/2/(-3/4)"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "-0.6666666667"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[5]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=1/0"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "#DIV/0!"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[6]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=-3+50%"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "-2.5"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[7]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=2^10"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "1024"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[8]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=5^0"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "1"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[9]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=(1/2)^3"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "0.125"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[10]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=(1/2)^0"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "1"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[11]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=2^-2"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "0.25"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[12]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=(-1)^3"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "-1"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[13]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=(-1)^4"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "1"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[14]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=0^2"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "0"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[15]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=0^1"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "0"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[16]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=0^0"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "#NUM!"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[17]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=0^-1"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "#DIV/0!"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[18]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=4^0.5"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "#NUM!"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[19]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=10^40"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "#NUM!"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[20]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=1<2"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "TRUE"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[21]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=1<1"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "FALSE"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[22]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=2<1"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "FALSE"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[23]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=1<=1"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "TRUE"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[24]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=2<=1"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "FALSE"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[25]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=2>1"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "TRUE"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[26]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=1>1"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "FALSE"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[27]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=1>=1"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "TRUE"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[28]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=1>=2"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "FALSE"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[29]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=1=1"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "TRUE"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[30]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=1=2"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "FALSE"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[31]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=1<>2"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "TRUE"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[32]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=1<>1"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "FALSE"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[33]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=\"z\"<FALSE"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "TRUE"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[34]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=FALSE=FALSE"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "TRUE"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[35]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=TRUE=TRUE"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "TRUE"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[36]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=TRUE<=FALSE"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "FALSE"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[37]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=\"a\"&Z9&1"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "a1"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[38]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=Z9&\"a\""s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "a"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[39]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=SUM(\"5\",15,TRUE)"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "21"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[40]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=SUM(tax,1/0)"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "#NAME\?"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[41]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=SUM(999999999999999999,999999999999999999,5)"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "#NUM!"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[42]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=MIN(3,1,2)"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "1"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[43]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=MAX(1,3,2)"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "3"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[44]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=AVERAGE(1,2,6)"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "3"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[45]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=AVERAGE(999999999999999999,999999999999999999)"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "#NUM!"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[46]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=ROUND(2.567,2)"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "2.57"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[47]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=ROUND(\"1250\",-2)"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "1300"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[48]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=ROUND(1,18)"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "1"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[49]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=ROUND(1,19)"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "#NUM!"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[50]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=ROUND(1,-19)"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "#NUM!"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[51]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=ROUND(1)"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "#N/A"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[52]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=ROUND(1,2,3)"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "#N/A"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[53]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=IF(1,2,3)"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "2"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[54]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=IF(0,2,3)"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "3"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[55]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=IF(\"true\",2)"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "2"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[56]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=IF(0,2)"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "FALSE"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[57]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=IF(1)"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "#N/A"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[58]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=IF(1,2,3,4)"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "#N/A"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[59]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=IF(TRUE,Z9)=\"\""s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "TRUE"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[60]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=IF(FALSE,1,Z9)=\"\""s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "TRUE"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[61]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=tax"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "#NAME\?"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[62]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=foo(1)"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "#NAME\?"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_a_formula_is_worth case[63]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=#REF!"s;
+    return rt::test::gives([&]() -> rt::Text {
+      return steps_sheet_tests_functions_what_a_formula_is_worth(ctx, arg_0);
+    }, [&] { return "#REF!"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_cells_are_worth case[0]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=SUM(A1:E1)"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_sheet_tests_functions_what_cells_are_worth(ctx, arg_0); },
+                           [&] { return "-1"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_cells_are_worth case[1]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=SUM(A1:F1)"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_sheet_tests_functions_what_cells_are_worth(ctx, arg_0); },
+                           [&] { return "#DIV/0!"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_cells_are_worth case[2]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=COUNT(A1:F1)"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_sheet_tests_functions_what_cells_are_worth(ctx, arg_0); },
+                           [&] { return "2"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_cells_are_worth case[3]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=AVERAGE(B1:C1)"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_sheet_tests_functions_what_cells_are_worth(ctx, arg_0); },
+                           [&] { return "#DIV/0!"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_cells_are_worth case[4]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=IF(D1=0,0,A1/D1)"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_sheet_tests_functions_what_cells_are_worth(ctx, arg_0); },
+                           [&] { return "-0.75"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_cells_are_worth case[5]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=A1+E1"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_sheet_tests_functions_what_cells_are_worth(ctx, arg_0); },
+                           [&] { return "4"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_cells_are_worth case[6]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=A1+B1"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_sheet_tests_functions_what_cells_are_worth(ctx, arg_0); },
+                           [&] { return "#VALUE!"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_cells_are_worth case[7]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=-B1"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_sheet_tests_functions_what_cells_are_worth(ctx, arg_0); },
+                           [&] { return "#VALUE!"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_cells_are_worth case[8]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=C1"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_sheet_tests_functions_what_cells_are_worth(ctx, arg_0); },
+                           [&] { return "0"s; });
+  });
+  suite.case_test("sheet.tests.functions.what_cells_are_worth case[9]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = "=A1:B1"s;
+    return rt::test::gives([&]() -> rt::Text { return steps_sheet_tests_functions_what_cells_are_worth(ctx, arg_0); },
+                           [&] { return "#VALUE!"s; });
+  });
+  suite.test("sheet.tests.functions.two_signs_are_read_back", 17, {},
+             steps_sheet_tests_functions_two_signs_are_read_back);
+  suite.test("sheet.tests.limits.a_file_that_is_too_large", 18, {}, steps_sheet_tests_limits_a_file_that_is_too_large);
+  suite.test("sheet.tests.limits.nothing_that_is_read_falls_off", 19, {},
+             steps_sheet_tests_limits_nothing_that_is_read_falls_off);
+  suite.test("sheet.tests.limits.the_longest_formula", 20, {}, steps_sheet_tests_limits_the_longest_formula);
+  suite.test("sheet.tests.limits.the_longest_name", 21, {}, steps_sheet_tests_limits_the_longest_name);
+  suite.test("sheet.tests.limits.nothing_asked_is_nothing_answered", 22, {},
+             steps_sheet_tests_limits_nothing_asked_is_nothing_answered);
+  suite.test("sheet.tests.limits.the_far_corner_is_a_table", 23, {},
+             steps_sheet_tests_limits_the_far_corner_is_a_table);
   suite.property(
       "sheet.tests.lines.a_line_in_and_out_changes_nothing", "sheet.tests.lines.a_line_in_and_out_changes_nothing", {},
       Mentions{{{-1000000000000000000_i,
@@ -3896,8 +4855,8 @@ void run(const rt::test::Config& config) {
     see_6(slg_program::sheet::reader::short_marks, seen);
   }},
       []([[maybe_unused]] Gen g) -> Suite::Steps {
-    const auto arg_0 = draw_14(g);
-    const auto arg_1 = draw_9(g);
+    const auto arg_0 = draw_15(g);
+    const auto arg_1 = draw_10(g);
     return [=](Machine& ctx) {
       steps_sheet_tests_lines_a_line_in_and_out_changes_nothing(ctx, arg_0, arg_1);
     };
@@ -3905,7 +4864,7 @@ void run(const rt::test::Config& config) {
   suite.property("sheet.tests.tables.written_and_read_again", "sheet.tests.tables.written_and_read_again", {},
                  Mentions{{{0_i, 1_i, 2_i}, {"\n"s, "\r"s, "\r\n"s, "\""s, "\"\""s, ","s}}},
                  []([[maybe_unused]] Gen g) -> Suite::Steps {
-    const auto arg_0 = draw_20(g);
+    const auto arg_0 = draw_21(g);
     return [=](Machine& ctx) {
       steps_sheet_tests_tables_written_and_read_again(ctx, arg_0);
     };

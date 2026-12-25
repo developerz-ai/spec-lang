@@ -71,7 +71,7 @@ impl Pair {
         let mut done = Reached::default();
         'run: for (at, place) in places(rng, choices.len()).into_iter().enumerate() {
             for _ in 0..place.own {
-                let Some(next) = next(ctx, &mut it, rng, moves)? else { continue };
+                let Some(next) = next(ctx, &mut it, rng, moves, None)? else { continue };
                 let own = Choice { registers: registers(ctx, &mut it, rng, &next)?, next, order: rng.next_u64() };
                 pair.turn(ctx, &mut it, Turn { first: None, second: Some(own) }, done);
                 if pair.second.stopped.is_some() {
@@ -170,7 +170,7 @@ fn changed(ctx: &Ctx<'_>, it: &mut Interp<'_>, rng: &mut Rng, choice: &Choice) -
     if owned::callable(ctx.prog, &[rule], &it.world).is_empty() {
         return Ok(None);
     }
-    let other = random_event(ctx, it, rng, &[rule])?;
+    let other = random_event(ctx, it, rng, &[rule], None)?;
     let at = usize::try_from(rng.below(event.args.len() as u64)).unwrap_or(0);
     let mut args = event.args.clone();
     args[at] = other.args[at].clone();

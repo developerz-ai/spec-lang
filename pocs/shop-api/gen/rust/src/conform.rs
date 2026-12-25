@@ -4,9 +4,22 @@ use crate::rt::{self, Int, Opt, R};
 use std::collections::BTreeMap;
 use crate::rt::id::Id;
 
+/// Whether a value is of `Option[Secret]`.
+pub fn option_secret(v: &Opt<String>) -> R<bool> {
+    if let Opt::Some(x) = v && !secret(x)? {
+        return Ok(false);
+    }
+    Ok(true)
+}
+
 /// Whether a value is of `Status`.
 pub fn status(v: &Int) -> R<bool> {
     range_100_599(v)
+}
+
+/// Whether a value is of `Secret`.
+pub fn secret(v: &str) -> R<bool> {
+    text_where2(v)
 }
 
 /// Whether a value is of `Sku`.
@@ -43,18 +56,18 @@ pub fn option_text_of_1_to_200(v: &Opt<String>) -> R<bool> {
 }
 
 /// Whether a value is of `Money[EUR] where self >= 0EUR`.
+pub fn decimal_2_with_unit_where4(v: &crate::units::Eur) -> R<bool> {
+    rt::holds(crate::shop::claim4(*v))
+}
+
+/// Whether a value is of `Money[EUR] where self >= 0EUR`.
 pub fn decimal_2_with_unit_where3(v: &crate::units::Eur) -> R<bool> {
     rt::holds(crate::shop::claim3(*v))
 }
 
-/// Whether a value is of `Money[EUR] where self >= 0EUR`.
-pub fn decimal_2_with_unit_where2(v: &crate::units::Eur) -> R<bool> {
-    rt::holds(crate::shop::claim2(*v))
-}
-
 /// Whether a value is of `Money[EUR] where self > 0EUR`.
-pub fn decimal_2_with_unit_where4(v: &crate::units::Eur) -> R<bool> {
-    rt::holds(crate::shop::claim4(*v))
+pub fn decimal_2_with_unit_where5(v: &crate::units::Eur) -> R<bool> {
+    rt::holds(crate::shop::claim5(*v))
 }
 
 /// Whether a value is of `1..=1000`.
@@ -63,8 +76,8 @@ pub fn range_1_1000(v: &Int) -> R<bool> {
 }
 
 /// Whether a value is of `List[Line] where 1 <= self.size <= 10`.
-pub fn list_line_where5(v: &[crate::shop::Line]) -> R<bool> {
-    rt::holds(crate::shop::claim5(v))
+pub fn list_line_where6(v: &[crate::shop::Line]) -> R<bool> {
+    rt::holds(crate::shop::claim6(v))
 }
 
 /// Whether a value is of `Map[Sku, Good]`.
@@ -78,11 +91,11 @@ pub fn map_sku_good(v: &BTreeMap<String, crate::shop::Good>) -> R<bool> {
 }
 
 /// Whether a value is of `Map[Id[User], Money[EUR] where self >= 0EUR]`.
-pub fn map_id_user_decimal_2_with_unit_where2(
+pub fn map_id_user_decimal_2_with_unit_where3(
     v: &BTreeMap<Id, crate::units::Eur>,
 ) -> R<bool> {
     for x in v.values() {
-        if !decimal_2_with_unit_where2(x)? {
+        if !decimal_2_with_unit_where3(x)? {
             return Ok(false);
         }
     }
@@ -102,4 +115,9 @@ pub fn text_of_1_to_20(v: &str) -> R<bool> {
 /// Whether a value is of `100..=599`.
 pub fn range_100_599(v: &Int) -> R<bool> {
     Ok((100..=599).contains(v))
+}
+
+/// Whether a value is of `Text where self.matches(SECRET)`.
+pub fn text_where2(v: &str) -> R<bool> {
+    rt::holds(crate::http::secret_holds(v))
 }

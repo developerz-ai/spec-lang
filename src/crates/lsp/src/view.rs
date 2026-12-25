@@ -2,12 +2,15 @@
 
 use crate::place::{Lines, Same};
 use crate::state::State;
-use crate::workspace::Doc;
+use crate::uri;
+use crate::workspace::{Doc, Workspace};
 use spec_lang_ir::Program;
 use spec_lang_syntax::ast::File;
 use spec_lang_syntax::{FileId, Span};
 use spec_lang_types::Typed;
 use spec_lang_verbs::Project;
+use spec_lang_wire::Object;
+use std::collections::BTreeMap;
 use std::path::Path;
 
 /// A place in the program that a document's place is.
@@ -52,12 +55,60 @@ impl<'w> View<'w> {
     }
 }
 
-/// The file and text a span of a program is in now, and the span there.
+/// Where a span of a program is now.
 pub(crate) struct Now {
     pub(crate) uri: String,
-    pub(crate) text: String,
-    pub(crate) lo: u32,
-    pub(crate) hi: u32,
+    pub(crate) range: Object,
+}
+
+impl Now {
+    pub(crate) fn location(self) -> Object {
+        Object::new().set("uri", self.uri).set("range", self.range)
+    }
+}
+
+/// Where spans of a program are in the texts of now, for one answer: a file is laid beside its document once, however
+/// many of its spans are asked for.
+pub(crate) struct Places<'w> {
+    w: &'w Workspace,
+    p: &'w Program,
+    /// `None`: nobody has a text for it.
+    files: BTreeMap<FileId, Option<Beside<'w>>>,
+}
+
+/// A file as the program has it, and its text of now.
+struct Beside<'w> {
+    uri: String,
+    old: &'w str,
+    lines: Lines<'w>,
+    same: Same,
+}
+
+impl<'w> Places<'w> {
+    pub(crate) fn of(w: &'w Workspace, p: &'w Program) -> Places<'w> {
+        Places { w, p, files: BTreeMap::new() }
+    }
+
+    /// `None` where the text has changed since, and in what has no file.
+    pub(crate) fn now(&mut self, span: Span) -> Option<Now> {
+        let (w, p) = (self.w, self.p);
+        let file = self.files.entry(span.file).or_insert_with(|| Beside::of(w, p, span.file)).as_ref()?;
+        let moved = |offset: u32| file.same.moved(offset, file.old, file.lines.text());
+        Some(Now { uri: file.uri.clone(), range: file.lines.range(moved(span.lo)?, moved(span.hi)?) })
+    }
+}
+
+impl<'w> Beside<'w> {
+    fn of(w: &'w Workspace, p: &'w Program, file: FileId) -> Option<Beside<'w>> {
+        let source = p.sources.get(file)?;
+        let path = std::path::absolute(&source.path).ok()?;
+        let old = source.text.as_str();
+        let (uri, now) = match w.doc_at(&path) {
+            Some(doc) => (doc.uri.clone(), doc.text.as_str()),
+            None => (path.is_file().then(|| uri::uri(&path))?, old),
+        };
+        Some(Beside { uri, old, lines: Lines::of(now), same: Same::of(old, now) })
+    }
 }
 
 /// The file of a program that was read from `path`.

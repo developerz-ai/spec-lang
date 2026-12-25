@@ -1,0 +1,32 @@
+// A `fn` with an `@access` sees only the rows its caller may read, so it cannot be the one that says which those are.
+type Note(owner: Int, text: Text);
+
+@access(owner -> all, is_known -> read) //~ E-DECL-CYCLE
+state notes: Map[Int, Note];
+
+@access(true)
+fn is_known(by: Int) -> Bool = notes.values.any(it.owner == by);
+
+// The same over another state, and said once.
+@access(is_member -> read) //~ E-DECL-CYCLE
+state boards: Map[Int, Note];
+
+@access(is_reader -> read)
+state members: Map[Int, Note];
+
+@access(true)
+fn is_member(by: Int) -> Bool = members.values.any(it.owner == by);
+
+@access(true)
+fn reads(by: Int) -> Int = boards.size;
+
+fn is_reader(by: Int) -> Bool = reads(by) > 0;
+
+// This one has no `@access`, so it reads every row, and what it says is one answer.
+@access(owner -> all, has_paid -> read)
+state bills: Map[Int, Note];
+
+fn has_paid(by: Int) -> Bool = bills.values.any(it.owner == by);
+
+@access(true)
+pub fn seen(by: Int) -> Int = bills.size + notes.size + boards.size + members.size;

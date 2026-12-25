@@ -1,8 +1,9 @@
-// Run the parity transcripts against every built backend. Usage: parity/README.md.
+// Run the parity transcripts against every backend. Usage: parity/README.md.
 
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { asked } from "../../../../scripts/lib/asked.ts";
 import { type Case, parseCases } from "../lib/cases.ts";
 
 const ROOT = resolve(import.meta.dir, "../..");
@@ -10,11 +11,13 @@ type Backend = { name: string; exe: string };
 
 function backends(only: string | undefined): Backend[] {
   const { programs }: { programs: Record<string, string> } = JSON.parse(readFileSync(join(ROOT, "poc.json"), "utf8"));
-  const all = Object.entries(programs).map(([name, exe]) => ({ name, exe: join(ROOT, exe) }));
-  const wanted = only ? all.filter((b) => only.split(",").includes(b.name)) : all;
-  const missing = wanted.filter((b) => !existsSync(b.exe));
-  for (const b of missing) console.error(`skip ${b.name}: ${b.exe} not built (run its bin/build)`);
-  return wanted.filter((b) => !missing.includes(b));
+  return (only?.split(",") ?? Object.keys(programs)).map((name) => {
+    const program = programs[name];
+    if (program === undefined) throw new Error(`no backend ${name}: one of ${Object.keys(programs).join(", ")}`);
+    const exe = join(ROOT, program);
+    if (!existsSync(exe)) throw new Error(`${name} is not built: run its bin/build, or name the others behind --only`);
+    return { name, exe };
+  });
 }
 
 const timings = new Map<string, number[]>();
@@ -119,15 +122,12 @@ async function main(): Promise<number> {
     return i >= 0 ? (argv[i + 1] ?? "") : undefined;
   };
   const list = backends(flag("--only"));
-  if (list.length === 0) {
-    console.error("no backend built");
-    return 1;
-  }
   const raceN = flag("--race");
   if (raceN !== undefined) {
     const n = Number.parseInt(raceN, 10);
     const bad = await race(list, n);
     console.log(bad ?? `race: ${n} concurrent adds over ${list.map((b) => b.name).join(", ")}: numbers 1..${n}, none lost`);
+    asked(n, "adds at once");
     return bad ? 1 : 0;
   }
   const dir = join(ROOT, "parity/cases");
@@ -152,6 +152,7 @@ async function main(): Promise<number> {
   for (const [name, ts] of timings) console.log(`${name.padEnd(5)} median ${median(ts).toFixed(1)} ms over ${ts.length} runs`);
   for (const f of failures.slice(0, 30)) console.error(`\nFAIL ${f}`);
   if (failures.length > 30) console.error(`\n... ${failures.length - 30} more`);
+  asked(modes.length * cases.length, "cases");
   return failures.length ? 1 : 0;
 }
 

@@ -3,7 +3,7 @@
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Rng } from "./rng.ts";
-import { type Answer, died, type Finding, problem, type Sides, sameChecks } from "./sides.ts";
+import { type Answer, died, type Finding, problem, SILENT, type Sides, sameChecks } from "./sides.ts";
 import { monsters, mutant, shortened, sources, type Text } from "./texts.ts";
 
 export type Odd = { text: Text; finding: Finding };
@@ -31,7 +31,7 @@ async function commands(sides: Sides, path: string): Promise<Finding | undefined
   if (engine.finding?.kind.startsWith("a run ends") === false) return engine.finding;
   if (engine.checks !== undefined) {
     const lir = await sides.lir(path, engine.checks);
-    if (lir !== undefined) return lir;
+    if (lir !== undefined && lir !== SILENT) return lir;
   }
   return layout(sides, path, engine);
 }

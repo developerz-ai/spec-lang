@@ -4,6 +4,7 @@
 import { writeSync } from "node:fs";
 import * as rt from "../../runtime/index.ts";
 import type { StoreError } from "./store/store-error.ts";
+import { isSystemError } from "./store/system-error.ts";
 
 export const EXIT = { ok: 0, refused: 1, usage: 2, store: 3 } as const;
 
@@ -29,7 +30,12 @@ export function storeFailure(error: StoreError, path: string): Output {
 /** What the program itself says that it cannot go on: a claim is broken, an `Int` has no room. */
 export function stopped(e: unknown): Output {
   if (e instanceof rt.Stop || e instanceof rt.Blocked) return failure(e.message, EXIT.refused);
-  throw e;
+  return failure(bugOf(e), EXIT.refused);
+}
+
+/** A bug of a runtime, by its name alone, for a message can have a value in it: an address, a header, a body. */
+export function bugOf(e: unknown): string {
+  return `E-RUNTIME: ${e instanceof Error ? e.name : typeof e}`;
 }
 
 /** `@bin("todo")`, else the app's name. */
@@ -54,4 +60,13 @@ export function writeAll(fd: number, text: string): void {
   if (text === "") return;
   const bytes = Buffer.from(text, "utf8");
   for (let done = 0; done < bytes.length; ) done += writeSync(fd, bytes, done);
+}
+
+/** For whoever runs an app that stays, on standard error. What nobody takes is dropped: what was done is done. */
+export function toLog(text: string): void {
+  try {
+    writeAll(2, text);
+  } catch (e) {
+    if (!isSystemError(e)) throw e;
+  }
 }

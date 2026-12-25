@@ -1,0 +1,10 @@
+// What stands outside of the program sees none of its states, whatever its note says.
+state n: Int;
+
+@uses(n.write)
+rule beep() = foreign c "sound#beep"; //~ E-EFFECT-KIND
+
+rule ring() = {
+  n = n + 1;
+  beep();
+}

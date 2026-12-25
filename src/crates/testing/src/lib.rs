@@ -48,10 +48,10 @@ mod tests;
 mod trace;
 mod watched;
 
-pub use counterexample::{BrokenPair, BrokenTrace, Counterexample, Judged};
+pub use counterexample::{Broke, BrokenPair, BrokenTrace, Counterexample, Heard, Judged, Says};
 pub use coverage::{Coverage, LookedAt, Uncovered, What, covered, uncovered, undecided};
 pub use found::{Found, Since};
-pub use law::{Asks, Retold, RetoldStep, Said, Seen as Surveyed, Survey, retold};
+pub use law::{Asks, Retold, RetoldStep, Said, Seen as Surveyed, Survey, UNSAID, retold};
 pub use look::{Looked, look};
 pub use pending::Pending;
 pub use plan::{Check, Table, checks, checks_of, plan, rows_of};

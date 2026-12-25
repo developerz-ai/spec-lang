@@ -91,6 +91,7 @@ pub fn drawn(s: Int) -> R<Int> {
 ///
 /// Fn `drone.air.swing`, `drone/air.slg:24`.
 pub fn swing(s: Int) -> R<Float> {
+    rt::claim(crate::conform::seed(&s)?, "argument `s` of drone.air.swing")?;
     Ok(
         ((Float::new(2.0) * Float::ratio(s, 1)) / Float::new(2147483647.0))
             - Float::new(1.0),
@@ -99,7 +100,7 @@ pub fn swing(s: Int) -> R<Float> {
 
 /// the air one period later
 ///
-/// Fn `drone.air.blown`, `drone/air.slg:27`.
+/// Fn `drone.air.blown`, `drone/air.slg:28`.
 pub fn blown(a: &Air) -> R<Air> {
     let to: Air = if a.left > 0 { a.to_owned() } else { turned(a)? };
     let mut tmp1 = to.clone();
@@ -122,7 +123,7 @@ pub fn blown(a: &Air) -> R<Air> {
     Ok(tmp1)
 }
 
-/// Fn `drone.air.turned`, `drone/air.slg:39`.
+/// Fn `drone.air.turned`, `drone/air.slg:40`.
 pub fn turned(a: &Air) -> R<Air> {
     Ok(
         match &a.seed {
@@ -159,7 +160,7 @@ pub fn turned(a: &Air) -> R<Air> {
 
 /// the check that its authors give: from 1, the 10,000th number is 1043618065
 ///
-/// Test `drone.air.as_published`, `drone/air.slg:49`.
+/// Test `drone.air.as_published`, `drone/air.slg:50`.
 pub fn as_published(_m: &mut Machine) -> R<()> {
     let mut s: Int = 1;
     rt::claim(crate::conform::seed(&s)?, "`s`")?;

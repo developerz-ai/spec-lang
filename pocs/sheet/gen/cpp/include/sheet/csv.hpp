@@ -19,14 +19,16 @@ struct BadCsv {
 // fn sheet.csv.field (sheet/csv.slg:6)
 rt::Text field(const rt::Text& t);
 
+// every line has as many fields as the longest row, as the RFC asks: a row that ends sooner is filled up with empty ones
 // fn sheet.csv.write (sheet/csv.slg:21)
 rt::Text write(const rt::List<rt::List<rt::Text>>& rows);
 
-// fn sheet.csv.record (sheet/csv.slg:23)
-rt::Text record(const rt::List<rt::Text>& fields);
+// `commas` are those of the widest line
+// fn sheet.csv.record (sheet/csv.slg:33)
+rt::Text record(const rt::List<rt::Text>& fields, const rt::Text& commas);
 
 // cut at its quote marks, a text is outside of quotes and inside by turns, and only what is outside has lines and commas. Two marks with nothing between them inside a field are one mark of it
-// fn sheet.csv.read (sheet/csv.slg:28)
+// fn sheet.csv.read (sheet/csv.slg:39)
 rt::List<rt::List<rt::Text>> read(const rt::Text& typed);
 
 }  // namespace slg_program::sheet::csv

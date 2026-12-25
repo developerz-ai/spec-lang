@@ -150,12 +150,17 @@ module Spec
       # All that waits runs, and when nothing does the first thing that is due happens, until the run has ended.
       def await_end(watched)
         @watched = watched
+        call = Follows.new
         loop do
-          settle
+          settle(call)
           break unwrap(watched.end) if watched.end
 
-          Spec.stop!("E-RUNTIME", "a run that nothing ends") if due.empty?
-          next_due
+          first = due.first || Spec.stop!("E-RUNTIME", "a run that nothing ends")
+          # What a timer causes on the way follows its ring and not the call.
+          is_ring = first.fall.kind == :timer
+          call.turn unless is_ring
+          fall(first)
+          settle if is_ring
         end
       ensure
         @watched = nil

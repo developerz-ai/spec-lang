@@ -1,0 +1,16 @@
+// shelf.tests.walk: where a law looks. The app's modules do not know this one, so its state is not in the file.
+
+use shelf.books;
+
+state gone: Int = 0;
+
+@why("one more box around the others, and one more step of the walk")
+@uses(gone.write, books.box.write)
+rule pack() = {
+  books.wrap(1);
+  gone = gone + 1;
+}
+
+@why("the walk goes one step at a time")
+law every_step_is_counted(t: Trace[pack]) =
+  t.steps.all(s => s.after.gone == s.before.gone + 1);

@@ -2,6 +2,7 @@
 // of a page must not make this file stale. Usage: bun scripts/docs/llms.ts [--write]
 import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { asked } from "../lib/asked.ts";
 import { ROOT } from "../lib/files.ts";
 
 /** `- [name](address): what it is (12 kB)`; an address that begins with SITE or with nothing is a file here. */
@@ -39,6 +40,7 @@ if (import.meta.main) {
   }
   for (const w of wrong) console.error(`llms.txt:${w}`);
   if (wrong.length > 0) console.error("mend: bun scripts/docs/llms.ts --write");
+  asked(text.split("\n").filter((line) => line.startsWith("- [")).length, "pages of llms.txt");
   console.log(`llms.txt: ${wrong.length} wrong lines`);
   process.exit(wrong.length > 0 ? 1 : 0);
 }

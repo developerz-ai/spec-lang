@@ -68,6 +68,7 @@ impl Program for Machine {
     type Event = Event;
     type Out = Out;
     type Typed = Typed;
+    type Thing = ();
     type Undo = Undo;
     fn start() -> R<Machine> {
         let pilot_kept_m = crate::drone::pilot::Memory::new(None, None, None, None)?;

@@ -4,12 +4,14 @@
 //! | Module | Holds |
 //! |---|---|
 //! | `cost` | which question comes first |
+//! | `hidden` | what shows only with a private value: the rule, the change and what to look at, without the value |
 //! | `tell` | the questions as text and JSON |
 //!
 //! Nothing is asked that was not run: the check for yes passes on the program and fails on the changed one, and the
 //! check for no the other way round. A question is the story of the first.
 
 mod cost;
+mod hidden;
 mod tell;
 
 use crate::diff::{Answer, Parted, parting};
@@ -20,7 +22,8 @@ use crate::test::{Fate, Judge, Trial, all, is_red};
 use crate::{Loaded, Overlay, Project};
 pub use cost::Cost;
 use cost::Costs;
-use spec_lang_cache::{Store, run_heard};
+pub use hidden::Hidden;
+use spec_lang_cache::{Follow, Store, run_heard};
 use spec_lang_ir::*;
 use spec_lang_mutate::{Mutant, Op, changes};
 use spec_lang_syntax::Span;
@@ -54,8 +57,8 @@ pub struct Asked {
     pub alike: usize,
     /// Those that show, but in no way that a test could say.
     pub unsaid: usize,
-    /// Those that show only with a `@pii` or a `@secret` value, which no question may hold.
-    pub hidden: usize,
+    /// Those that show only with a `@pii` or a `@secret` value, which no question may hold: what costs most comes first.
+    pub hidden: Vec<Hidden>,
     /// Changes of which the checks said nothing: they took too many steps.
     pub undecided: usize,
 }
@@ -97,7 +100,7 @@ struct Candidate {
 enum Came {
     Alike,
     Unsaid,
-    Hidden,
+    Hidden(Box<(Hidden, Overlay)>),
     Asks(Box<Candidate>),
 }
 
@@ -128,7 +131,7 @@ pub fn ask(
     config: Config,
     store: &Store,
 ) -> Result<Asked, String> {
-    let checks = run_heard(&loaded.program, loaded.index(), &all(loaded), config, store, &|_| {}, &|| false);
+    let checks = run_heard(&loaded.program, loaded.index(), &all(loaded), config, store, Follow::default());
     if let Some(red) = checks.report.checks.iter().find(|c| is_red(c)) {
         return Err(format!("{} is red: what the program should do there is said, and it does not", red.name));
     }
@@ -139,6 +142,7 @@ pub fn ask(
     let mut all: Vec<(Cost, Mutant)> = decls.iter().flat_map(|d| asker.changes(*d)).collect();
     all.sort_by_key(|(most, _)| *most);
     let (mut out, mut found, mut chosen) = (Asked::default(), Vec::<Candidate>::new(), Chosen::default());
+    let mut hidden: Vec<(Hidden, Overlay)> = Vec::new();
     let mut lots = all.chunks(LOT).peekable();
     while let Some(lot) = lots.next().filter(|_| chosen.questions.len() < TOGETHER) {
         out.tried += lot.len();
@@ -151,7 +155,7 @@ pub fn ask(
                     match came {
                         Came::Alike => out.alike += 1,
                         Came::Unsaid => out.unsaid += 1,
-                        Came::Hidden => out.hidden += 1,
+                        Came::Hidden(h) => hidden.push(*h),
                         Came::Asks(c) => found.push(*c),
                     }
                 }
@@ -169,6 +173,8 @@ pub fn ask(
         }
     }
     out.waiting += all.len() - out.tried + found.len();
+    hidden.sort_by_key(|(h, _)| h.about);
+    out.hidden = hidden.into_iter().filter(|(_, there)| !asker.settles(there, &mut chosen)).map(|(h, _)| h).collect();
     out.questions = chosen.questions;
     Ok(out)
 }
@@ -203,8 +209,9 @@ impl<'a> Asker<'a> {
             Parted::At(both) => {
                 // Every declaration of the one is in the other, under the same number and with the same types.
                 let pins = both.each_ref().map(|answer| Pin::of(&self.trial.base.program, answer));
-                if pins.iter().any(Pin::hides) {
-                    return Came::Hidden;
+                if pins.iter().any(|pin| !pin.holes().is_empty()) {
+                    let there = self.trial.overlay(m).map(|there| (self.hidden(m, &both, &pins), there));
+                    return there.map_or(Came::Unsaid, |h| Came::Hidden(Box::new(h)));
                 }
                 self.candidate(m, &both, &pins).map_or(Came::Unsaid, |c| Came::Asks(Box::new(c)))
             }
@@ -276,10 +283,15 @@ impl<'a> Asker<'a> {
         Some(only(Edit { target: p.qualified(info), base: None, change }))
     }
 
-    /// Asks `c` too, unless an answer to one before it settles it: its check notices this change as well.
+    /// Whether an answer to one that is asked settles this change too: its check notices it as well.
+    fn settles(&self, changed: &Overlay, chosen: &mut Chosen) -> bool {
+        let by = with_stack(|| self.settled(changed, &chosen.checks));
+        by.inspect(|i| chosen.questions[*i].settles += 1).is_some()
+    }
+
+    /// Asks `c` too, unless an answer to one before it settles it.
     fn choose(&self, c: Candidate, chosen: &mut Chosen) {
-        if let Some(i) = with_stack(|| self.settled(&c.changed, &chosen.checks)) {
-            chosen.questions[i].settles += 1;
+        if self.settles(&c.changed, chosen) {
             return;
         }
         let [yes, no] = [&c.yes, &c.no].map(|x| self.teller().free(x.name(), &chosen.names));

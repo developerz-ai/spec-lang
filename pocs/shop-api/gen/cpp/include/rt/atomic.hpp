@@ -212,13 +212,11 @@ class Atomic {
     S& state_;
     S old_;
   };
-  template <class S, class F>
-  class Part final : public Entry {
+  // What the writes inside one state have in common: a write has a type of its own, and little is made for each.
+  template <class S>
+  class Inside : public Entry {
    public:
-    Part(S& state, F back) : state_(state), back_(std::move(back)) {}
-    void take_back() override {
-      back_(state_);
-    }
+    explicit Inside(S& state) : state_(state) {}
     std::unique_ptr<Entry> whole() const override {
       return std::make_unique<Whole<S>>(state_, state_);
     }
@@ -226,8 +224,18 @@ class Atomic {
       return &state_;
     }
 
-   private:
+   protected:
     S& state_;
+  };
+  template <class S, class F>
+  class Part final : public Inside<S> {
+   public:
+    Part(S& state, F back) : Inside<S>(state), back_(std::move(back)) {}
+    void take_back() override {
+      back_(this->state_);
+    }
+
+   private:
     F back_;
   };
 
@@ -286,7 +294,8 @@ class Atomic {
   }
   template <class S, class F>
   void add_part(S& state, F back) {
-    entries_.push_back(std::make_unique<Part<S, F>>(state, std::move(back)));
+    // Without a `unique_ptr` of each such type, which would be most of what a compiler does for a write.
+    entries_.push_back(std::unique_ptr<Entry>(new Part<S, F>(state, std::move(back))));
   }
 
   void open() {

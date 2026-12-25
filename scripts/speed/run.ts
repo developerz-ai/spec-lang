@@ -44,7 +44,8 @@ export function judged(budget: Budget, cost: Budget): { line: string; holds: boo
 
 /** The binary that is counted, built as CI builds it. Why another build says nothing: README.md. */
 async function binary(): Promise<string> {
-  if (process.env.SPEC_LANG || process.env.CARGO_INCREMENTAL === "0") return toolchain(new Tree());
+  // Not SPEC_LANG by itself: bin/check gives every leg the incremental build of this machine.
+  if (process.env.CARGO_INCREMENTAL === "0") return toolchain(new Tree());
   // Where bin/tidy finds it.
   const target = join(ROOT, "src/target/tmp/speed/target");
   console.error("building spec-lang as CI does ...");

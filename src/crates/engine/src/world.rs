@@ -1,7 +1,13 @@
 //! The world: all that a rule commits or rolls back. Cloning shares structure.
 
+mod queue;
+mod runs;
+
 use crate::value::{Failure, Value};
+pub use queue::Queue;
+pub use runs::Runs;
 use spec_lang_ir::{DeviceId, EventId, RuleId, TypeId};
+use spec_lang_world::table::Table;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -77,26 +83,26 @@ impl PartialEq for World {
 
 impl Eq for World {}
 
-/// What is under way between two commits, and what the operations of core count on.
+/// What is under way between two commits, and what the operations of core count on. What grows with a program's calls is in
+/// tables that a copy shares, for every rule that writes to it begins with one.
 #[derive(Clone, Debug, Default)]
 pub struct Flight {
     /// Commits so far of rules that were called from outside.
     pub commits: u64,
-    /// In the order they were asked for.
-    pub queue: Vec<Item>,
+    pub queue: Queue,
     /// The last delivery of each lane, while it may come once more ([`crate::machine::policy::Policy::again`]).
     pub again: Vec<Item>,
     /// When each `@on(every(d))` is due next, by its rule and its place among the triggers of it. One that is missing:
     /// at its first time after `now`.
     pub timers: BTreeMap<(RuleId, u32), i128>,
-    pub runs: BTreeMap<RunKey, Run>,
+    pub runs: Runs,
     /// First replies of `@idempotent` rules, by rule and key.
-    pub replies: BTreeMap<(RuleId, Value), Stored>,
+    pub replies: Table<(RuleId, Value), Stored>,
     /// Since when each place has its variant, of a flow with an edge that is taken by itself. One that is missing: since
     /// the world began.
-    pub entered: BTreeMap<FlowPlace, i128>,
-    /// The runs that failed their last try, in the order they ended.
-    pub dead: Vec<Dead>,
+    pub entered: Table<FlowPlace, i128>,
+    /// The runs that failed their last try, numbered in the order they ended.
+    pub dead: Table<u64, Dead>,
     pub drawn: Drawn,
 }
 
@@ -126,7 +132,14 @@ pub struct Item {
 impl Flight {
     /// How much a test runs before its next step: every delivery that waits, and every run that does not sleep.
     pub fn ready(&self) -> usize {
-        self.queue.len() + self.runs.values().filter(|r| r.is_awake()).count()
+        self.queue.len() + self.runs.awake()
+    }
+
+    /// A run failed its last try. The number it has among the dead.
+    pub(crate) fn dies(&mut self, dead: Dead) -> u64 {
+        let number = self.dead.last().map_or(0, |(last, _)| last + 1);
+        self.dead.insert(number, dead);
+        number
     }
 }
 
@@ -179,6 +192,8 @@ pub struct Run {
     pub waits_for: Vec<RunKey>,
     /// A call of a test made it: one attempt, and nothing follows a failure.
     pub once: bool,
+    /// Its number among the dead, where an earlier run of its key is there.
+    pub died: Option<u64>,
     pub journal: Rc<Journal>,
     pub state: RunState,
 }
@@ -197,14 +212,20 @@ impl Run {
             due: None,
             waits_for: Vec::new(),
             once: false,
+            died: None,
             journal,
             state,
         }
     }
 
+    /// It has not ended.
+    pub fn lives(&self) -> bool {
+        matches!(self.state, RunState::Live)
+    }
+
     /// It may make its next step now.
     pub fn is_awake(&self) -> bool {
-        matches!(self.state, RunState::Live) && self.due.is_none() && self.waits_for.is_empty()
+        self.lives() && self.due.is_none() && self.waits_for.is_empty()
     }
 
     /// Its body is looked at again: what it waited for has come, or the time is over.

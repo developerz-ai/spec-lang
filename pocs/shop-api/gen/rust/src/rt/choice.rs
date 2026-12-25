@@ -1,6 +1,8 @@
 //! What happens in a trace of a program in which something waits: from its start, one choice after another, each drawn as
 //! the engine draws it, and then done.
 
+use super::close::Close;
+use super::draw::{Seen, sights};
 use super::law::{Executed, Next, callable, random_event};
 use super::rng::Rng;
 use super::runner::Note;
@@ -34,6 +36,10 @@ pub trait Passes: Waits {
     fn passing() -> &'static [Passing];
     /// Every length of time that the program names, ascending.
     fn lengths() -> &'static [Time];
+    /// The lengths of time that were seen.
+    fn times(_seen: &Seen<Self::Typed>) -> &[Int] {
+        &[]
+    }
     /// Whatever is still under way is gone.
     fn forget(&mut self) -> R<()>;
     /// The call that a crash is.
@@ -136,20 +142,32 @@ pub fn start<P: Passes>(m: &mut P, l: usize) -> R<()> {
 }
 
 /// One choice, and the steps that it was. False when nothing can happen.
-pub fn next<P: Passes>(m: &mut P, rng: &mut Rng, l: usize, run: &mut Executed<P>) -> Result<bool, Note> {
-    let Some(next) = chosen(m, rng, l)? else { return Ok(false) };
+pub fn next<P: Passes>(
+    m: &mut P,
+    rng: &mut Rng,
+    l: usize,
+    close: Option<&mut Close<P>>,
+    run: &mut Executed<P>,
+) -> Result<bool, Note> {
+    let Some(next) = chosen(m, rng, l, close)? else { return Ok(false) };
     happens(m, rng, &next, run)?;
     Ok(true)
 }
 
-/// What happens next; `None` when nothing can.
-pub fn chosen<P: Passes>(m: &mut P, rng: &mut Rng, l: usize) -> Result<Option<Next<P::Event>>, Note> {
+/// What happens next, in a `close` trace or in any other; `None` when nothing can.
+pub fn chosen<P: Passes>(
+    m: &mut P,
+    rng: &mut Rng,
+    l: usize,
+    close: Option<&mut Close<P>>,
+) -> Result<Option<Next<P::Event>>, Note> {
     let note = |h| Note::of(&h);
     let (law, passing) = (&P::laws()[l], &P::passing()[l]);
+    let rules = Close::rules(close.as_deref(), law);
     let ready = m.ready().map_err(note)?.len();
     let again = m.between().traced.as_ref().map_or(0, |t| t.again.len());
     let kinds = [
-        (4, !callable(m, law.traced).is_empty(), Kind::Call),
+        (4, !callable(m, &rules).is_empty(), Kind::Call),
         (4, ready > 0, Kind::Ready),
         (2, passing.timed, Kind::Advance),
         (1, again > 0, Kind::Again),
@@ -157,16 +175,36 @@ pub fn chosen<P: Passes>(m: &mut P, rng: &mut Rng, l: usize) -> Result<Option<Ne
     ];
     Ok(match kind(rng, kinds) {
         None => None,
-        Some(Kind::Call) => random_event(m, rng, &law.mentions, law.traced)?.map(Next::Call),
+        Some(Kind::Call) => random_event(m, rng, &law.mentions, &rules, close)?.map(Next::Call),
         Some(Kind::Ready) => Some(Next::Ready(one_of(rng, ready))),
         Some(Kind::Again) => Some(Next::Again(one_of(rng, again))),
         Some(Kind::Crash) => Some(Next::Crash),
-        // Until something is due, which happens alone so that a call may come before the next, or for any length.
         Some(Kind::Advance) => {
-            let due = tied(&what_is_due(m).map_err(note)?);
-            let is_next = due > 0 && rng.below(2) == 0;
-            Some(if is_next { Next::Due(one_of(rng, due)) } else { Next::Advance(length(rng, P::lengths()).0) })
+            let falls = what_is_due(m).map_err(note)?;
+            let due = (falls.first().map(|(at, _)| at.0.max(m.clock())), tied(&falls));
+            let near = if close.is_some() && rng.chance(3, 4) { moment(m, rng, due) } else { None };
+            // Until something is due, which happens alone so that a call may come before the next, or for any length.
+            let is_next = near.is_none() && due.1 > 0 && rng.below(2) == 0;
+            let any = |rng: &mut Rng| Next::Advance(length(rng, P::lengths()).0);
+            near.or_else(|| Some(if is_next { Next::Due(one_of(rng, due.1)) } else { any(rng) }))
         }
+    })
+}
+
+/// Time goes to the next moment, just before it or just after it: one at which something is `due`, and so many things, or
+/// one that the world keeps, or a length of the program after it. `None` where none is to come.
+fn moment<P: Passes>(m: &P, rng: &mut Rng, (due, n): (Option<Int>, usize)) -> Option<Next<P::Event>> {
+    let now = m.clock();
+    let seen = sights::<P>(|seen| P::see_world(m.world(), seen));
+    let kept = seen.first().map_or(&[][..], P::times);
+    let edges = kept.iter().flat_map(|t| P::lengths().iter().map(|d| t.saturating_add(d.0)));
+    let edge = edges.filter(|t| *t > now).min();
+    let at = if due.is_some() && edge.is_some() && rng.chance(1, 2) { due } else { edge.or(due) }?;
+    Some(match rng.below(4) {
+        0 if due == Some(at) => Next::Due(one_of(rng, n)),
+        0 => Next::Advance(at - now),
+        1 => Next::Advance((at - now - 1).max(1)),
+        _ => Next::Advance((at - now).saturating_add(1)),
     })
 }
 

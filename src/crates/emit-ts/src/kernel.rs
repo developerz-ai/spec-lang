@@ -117,6 +117,8 @@ impl Out<'_, '_> {
             format!("now: {}", self.cell(k.now)),
             format!("counters: {}", self.cell(k.counters)),
             format!("ready: {}", self.asked(k.ready)),
+            format!("who: {}", self.who(k)),
+            format!("unfinished: {}", self.asked(k.unfinished)),
             format!("take: {}", self.decl(&lir.rule(k.take).info)),
             format!("waits: {{ {} }}", waits.join(", ")),
             format!("due: {}", self.asked(k.due)),
@@ -158,6 +160,17 @@ impl Out<'_, '_> {
     fn asked(&mut self, f: FnId) -> String {
         let name = self.decl(&self.plan.lir.func(f).info);
         if self.plan.worlds.is_given_to(f) { name } else { format!("() => {name}()") }
+    }
+
+    /// Whose turn one of what is ready is: a function of the world and the turn, whether or not it needs the world.
+    fn who(&mut self, k: &Kernel) -> String {
+        let lir = self.plan.lir;
+        let name = self.decl(&lir.func(k.who).info);
+        if self.plan.worlds.is_given_to(k.who) {
+            return name;
+        }
+        let turn = self.decl_type(&lir.ty(variants(lir, item_type(lir, k.ready)).0).info);
+        format!("(_, turn) => {name}(turn as {turn})")
     }
 
     /// The runs of one task as data; gives the name.

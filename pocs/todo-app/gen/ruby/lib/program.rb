@@ -7,6 +7,7 @@ require_relative "todo/board"
 require_relative "todo/laws"
 require_relative "todo/model"
 require_relative "todo/render"
+require_relative "todo/tests/scenarios"
 
 # Every state, rule, fn, law, handler and app of the program, by name.
 PROGRAM = Spec::Program.new do |p|
@@ -145,6 +146,12 @@ PROGRAM = Spec::Program.new do |p|
     ->(a) { Todo::Render.line(a[0]) },
     result: -> { Spec::Type::TEXT }
   )
+  p.fn(
+    "todo.tests.scenarios.letters",
+    [p.param("n", -> { Spec::Type.range(1, 201) })],
+    ->(a) { Todo::Tests::Scenarios.letters(a[0]) },
+    result: -> { Spec::Type::TEXT }
+  )
   p.law(
     "todo.laws.numbers_below_next",
     [p.param("t", -> { Spec::Type::TRACE })],
@@ -170,7 +177,8 @@ PROGRAM = Spec::Program.new do |p|
     ],
     whole_decides: true,
     starts_under: %w[todo.laws.numbers_below_next todo.laws.stored_under_its_number],
-    binds_stored: true
+    binds_stored: true,
+    things: [Spec::Thing.new([:tasks], [["todo.board.done", 0], ["todo.board.reopen", 0], ["todo.board.rename", 0], ["todo.board.remove", 0]])]
   )
   p.law(
     "todo.laws.next_only_grows",
@@ -210,7 +218,8 @@ PROGRAM = Spec::Program.new do |p|
     ],
     whole_decides: true,
     starts_under: %w[todo.laws.numbers_below_next todo.laws.stored_under_its_number],
-    binds_stored: false
+    binds_stored: false,
+    things: [Spec::Thing.new([:tasks], [["todo.board.done", 0], ["todo.board.reopen", 0], ["todo.board.rename", 0], ["todo.board.remove", 0]])]
   )
   p.law(
     "todo.laws.clear_keeps_every_open_task",
@@ -237,7 +246,8 @@ PROGRAM = Spec::Program.new do |p|
     ],
     whole_decides: true,
     starts_under: %w[todo.laws.numbers_below_next todo.laws.stored_under_its_number],
-    binds_stored: false
+    binds_stored: false,
+    things: [Spec::Thing.new([:tasks], [["todo.board.done", 0], ["todo.board.reopen", 0], ["todo.board.rename", 0], ["todo.board.remove", 0]])]
   )
   p.law(
     "todo.laws.reads_change_nothing",
@@ -284,7 +294,8 @@ PROGRAM = Spec::Program.new do |p|
     ],
     whole_decides: true,
     starts_under: %w[todo.laws.numbers_below_next todo.laws.stored_under_its_number],
-    binds_stored: false
+    binds_stored: false,
+    things: [Spec::Thing.new([:tasks], [["todo.board.done", 0], ["todo.board.reopen", 0], ["todo.board.rename", 0], ["todo.board.remove", 0]])]
   )
   p.law(
     "todo.laws.stored_under_its_number",
@@ -311,7 +322,8 @@ PROGRAM = Spec::Program.new do |p|
     ],
     whole_decides: true,
     starts_under: %w[todo.laws.numbers_below_next todo.laws.stored_under_its_number],
-    binds_stored: true
+    binds_stored: true,
+    things: [Spec::Thing.new([:tasks], [["todo.board.done", 0], ["todo.board.reopen", 0], ["todo.board.rename", 0], ["todo.board.remove", 0]])]
   )
   p.handler(
     "cli.out",

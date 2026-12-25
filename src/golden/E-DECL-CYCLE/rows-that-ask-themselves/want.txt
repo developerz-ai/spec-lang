@@ -1,0 +1,14 @@
+parse   ok       1 file
+check   error    2 errors
+  error[E-DECL-CYCLE]: which rows of `notes` a caller sees is for `is_known` to say, and it sees no others
+    --> <dir>/main.slg:4:23-4:39  in main.notes
+    |
+  4 | @access(owner -> all, is_known -> read) //~ E-DECL-CYCLE
+    |                       ^^^^^^^^^^^^^^^^
+     = without an `@access` of its own `is_known` reads every row
+  error[E-DECL-CYCLE]: which rows of `boards` a caller sees is for `reads` to say, and it sees no others
+    --> <dir>/main.slg:11:9-11:26  in main.boards
+     |
+  11 | @access(is_member -> read) //~ E-DECL-CYCLE
+     |         ^^^^^^^^^^^^^^^^^
+     = without an `@access` of its own `reads` reads every row

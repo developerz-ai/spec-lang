@@ -63,7 +63,7 @@ rt::Text show(const Op& value) {
     return rt::Shown("Reckon").field("by", v->by).done();
   }
   if ([[maybe_unused]] const auto* v = std::get_if<Op::Join>(&value.alt)) {
-    return rt::Shown("Join").done();
+    return "Join";
   }
   if (const auto* v = std::get_if<Op::Compare>(&value.alt)) {
     return rt::Shown("Compare").field("by", v->by).done();
@@ -526,20 +526,20 @@ bool is_name(const rt::Text& typed) {
                                     slg_program::sheet::formula::truth_named(typed) == rt::Option<bool>{};
 }
 
-// fn sheet.formula.is_stranger (sheet/formula.slg:102)
+// fn sheet.formula.is_stranger (sheet/formula.slg:116)
 bool is_stranger(const rt::Text& typed) {
   return slg_program::sheet::formula::is_name(typed) &&
          slg_program::sheet::formula::func_named(typed) == rt::Option<slg_program::sheet::formula::Func>{};
 }
 
-// fn sheet.formula.in_order (sheet/formula.slg:112)
+// fn sheet.formula.in_order (sheet/formula.slg:126)
 bool in_order(const slg_program::sheet::formula::Corners& c) {
   rt::claim(valid(c), "argument `c`");
   return c.from.row <= c.to.row && c.from.col <= c.to.col;
 }
 
 // the corners given in any order are the same block; each `$` stays with its line
-// fn sheet.formula.between (sheet/formula.slg:130)
+// fn sheet.formula.between (sheet/formula.slg:144)
 slg_program::sheet::formula::Area between(const slg_program::sheet::formula::Ref& a,
                                           const slg_program::sheet::formula::Ref& b) {
   rt::claim(valid(a), "argument `a`");
@@ -568,17 +568,17 @@ slg_program::sheet::formula::Area between(const slg_program::sheet::formula::Ref
   return result;
 }
 
-// fn sheet.formula.cell_of (sheet/formula.slg:147)
+// fn sheet.formula.cell_of (sheet/formula.slg:161)
 slg_program::sheet::cell::Cell cell_of(const slg_program::sheet::formula::Ref& r) {
   return rt::checked(slg_program::sheet::cell::Cell{.row = r.row, .col = r.col});
 }
 
-// fn sheet.formula.just (sheet/formula.slg:149)
+// fn sheet.formula.just (sheet/formula.slg:163)
 slg_program::sheet::cell::Block just(const slg_program::sheet::formula::Ref& r) {
   return rt::checked(slg_program::sheet::cell::Block{.top = r.row, .left = r.col, .bottom = r.row, .right = r.col});
 }
 
-// fn sheet.formula.block_of (sheet/formula.slg:151)
+// fn sheet.formula.block_of (sheet/formula.slg:165)
 slg_program::sheet::cell::Block block_of(const slg_program::sheet::formula::Area& a) {
   rt::claim(slg_program::sheet::formula::valid_area(a), "argument `a`");
   return rt::checked(
@@ -586,7 +586,7 @@ slg_program::sheet::cell::Block block_of(const slg_program::sheet::formula::Area
 }
 
 // the blocks a formula reads, the ones in a branch it does not take as well: what a cell depends on is seen from its text alone, never from what the cells hold today
-// fn sheet.formula.reads (sheet/formula.slg:154)
+// fn sheet.formula.reads (sheet/formula.slg:168)
 rt::List<slg_program::sheet::cell::Block> reads(const slg_program::sheet::formula::Expr& e) {
   const rt::Call call;
   rt::claim(valid(e), "argument `e`");

@@ -1,25 +1,30 @@
 // What an attacker sends: requests that could be read in two ways, that never end, that are too large, and values that
 // want to be a header or a path. Each is sent as bytes to the running server.
-// Usage: bun scripts/wire.ts <backend>...
+// Usage: bun scripts/wire.ts [backend]...
 
-import { programOf, type Server, Shop } from "./lib/shop.ts";
+import { asked } from "../../../scripts/lib/asked.ts";
+import { chosen, programOf, type Server, Shop } from "./lib/shop.ts";
 
 /** What came back on one connection, and whether the server ended it. */
 interface Heard {
   readonly text: string;
   readonly ended: boolean;
   readonly ms: number;
+  /** How long it still was there behind the last that it said. */
+  readonly silent: number;
 }
 
 type Piece = string | Uint8Array;
 
 /** So long nothing more has to come after the last answer that was waited for, in ms. */
 const SILENCE = 400;
+/** A server that ends a connection for what it was sent does it now, and not when nobody has said anything for a while. */
+const AT_ONCE = 5_000;
 /** So long an answer may take on a machine that has other things to do. */
 const PATIENCE = 20_000;
 
 /** Sends the pieces, `pause` ms apart, and hears until so many answers came and nothing more, or the connection ended. */
-async function say(server: Server, pieces: Iterable<Piece>, answers: number, pause = 0): Promise<Heard> {
+async function say(server: Server, pieces: Iterable<Piece>, answers: number, pause = 0, longest = PATIENCE): Promise<Heard> {
   const began = performance.now();
   let text = "";
   let last = began;
@@ -59,22 +64,31 @@ async function say(server: Server, pieces: Iterable<Piece>, answers: number, pau
     if (pause > 0) await Promise.race([Bun.sleep(pause), over.promise]);
   }
   last = performance.now();
-  const patience = () => (statuses(text).length < answers ? PATIENCE : SILENCE);
+  const patience = () => (statuses(text).length < answers ? longest : SILENCE);
   while (!ended && performance.now() - last < patience()) await Promise.race([Bun.sleep(20), over.promise]);
-  const ms = performance.now() - began;
+  const now = performance.now();
+  // As it is before this side ends it, which calls `close` too.
+  const heard = { text, ended, ms: now - began, silent: now - last };
   if (!ended) socket.end();
-  return { text, ended, ms };
+  return heard;
 }
 
 const statuses = (text: string) => [...text.matchAll(/HTTP\/1\.1 ([0-9]{3})/g)].map((m) => Number(m[1]));
 
 /** A request that is no request: one refusal, nothing of what stands behind it is answered, and the connection ends. */
 async function refused(server: Server, pieces: Iterable<Piece>, ...as: readonly number[]): Promise<string | undefined> {
-  const { text, ended } = await say(server, pieces, Number.POSITIVE_INFINITY);
+  const { text, ended, silent } = await say(server, pieces, Number.POSITIVE_INFINITY);
   const all = statuses(text);
   if (all.length !== 1 || !as.includes(all[0] ?? 0))
     return `answered with ${all.join(", ") || "nothing"}, not once with ${as.join(" or ")}`;
-  return ended ? undefined : "the connection goes on";
+  if (!ended) return "the connection goes on";
+  return silent < AT_ONCE ? undefined : `the connection went on for ${Math.round(silent / 1000)} s`;
+}
+
+/** Whoever asked once and then keeps the connection has it for as long as anybody. */
+async function sentAway(server: Server, then: string): Promise<string | undefined> {
+  const heard = await say(server, [HIDDEN, then], Number.POSITIVE_INFINITY);
+  return is(heard, 200) ?? (heard.ended ? undefined : "the connection goes on");
 }
 
 function is(heard: Heard, ...all: readonly number[]): string | undefined {
@@ -151,6 +165,8 @@ const cases: readonly Case[] = [
       return heard.ended && heard.ms < 25_000 ? undefined : `it was heard for ${Math.round(heard.ms / 1000)} s`;
     },
   ],
+  ["a request, and nothing more", (server) => sentAway(server, "")],
+  ["a request, and the beginning of one", (server) => sentAway(server, "GET /goods HTTP/1.1\r\nHost:")],
   ["two requests at once", (server) => answered(server, [`${HIDDEN}HEAD /goods HTTP/1.1\r\nHost: a\r\n\r\n${HIDDEN}`], 200, 200, 200)],
   [
     "a body in chunks, cut anywhere",
@@ -251,6 +267,33 @@ const knocks: Case = [
   },
 ];
 
+/** By itself, for it asks what one body costs: a name is looked for among all others. */
+const names: Case = [
+  "a body of 100,000 names",
+  async (server, key) => {
+    const sent = `{${Array.from({ length: 100_000 }, (_, i) => `"${i.toString(36)}":0`).join(",")}}`;
+    const before = server.costs();
+    const heard = await say(server, [post(`Authorization: Bearer ${key}\r\nContent-Length: ${sent.length}`, sent)], 1);
+    const seconds = (server.costs()?.seconds ?? 0) - (before?.seconds ?? 0);
+    return is(heard, 400) ?? (seconds < 5 ? undefined : `it took ${seconds} s of a processor`);
+  },
+];
+
+/** By itself, for it asks what all of them take together: the bytes of each, and the values of one. Bun gives back late what
+    it no longer needs. */
+const trees = (language: string): Case => [
+  "24 bodies of 512 KiB at once, each a list of numbers",
+  async (server, key) => {
+    const sent = `{"lines":[${"0,".repeat(MIB / 4 - 10)}0]}`;
+    const one = post(`Authorization: Bearer ${key}\r\nContent-Length: ${sent.length}`, sent);
+    // The last is answered behind all others.
+    const all = await Promise.all(Array.from({ length: 24 }, () => say(server, [one], 1, 0, 3 * PATIENCE)));
+    const mib = Math.round(server.costs()?.mib ?? 0);
+    const most = language === "bun" ? 640 : 220;
+    return all.map((heard) => is(heard, 400)).find(Boolean) ?? (mib < most ? undefined : `it had ${mib} MiB`);
+  },
+];
+
 function range(n: number, of: (i: number) => string): string {
   return Array.from({ length: n }, (_, i) => of(i)).join("");
 }
@@ -280,9 +323,10 @@ function body(name: string, sent: string | Uint8Array, why: string): Case[] {
   ];
 }
 
-const alone = [knocks, silent];
-const all = cases.length + alone.length;
+/** One after the other, behind all of `cases`. */
+const alone = (language: string): readonly Case[] => [knocks, names, trees(language), silent];
 
+let attacks = 0;
 async function judge(language: string): Promise<number> {
   using shop = new Shop(programOf(language));
   const { key } = shop.invite("100EUR");
@@ -296,13 +340,17 @@ async function judge(language: string): Promise<number> {
     console.error(`${language}: ${name}: ${why}`);
   };
   await Promise.all(cases.map(attack));
-  for (const one of alone) await attack(one);
+  const last = alone(language);
+  for (const one of last) await attack(one);
   if (server.log.includes(key)) throw new Error(`${language}: the log has the key of a customer`);
   await server.end();
+  const all = cases.length + last.length;
+  attacks += all;
   console.log(`${language}: ${all - wrong} of ${all} attacks end as they should`);
   return wrong;
 }
 
 let wrong = 0;
-for (const language of process.argv.slice(2)) wrong += await judge(language);
+for (const language of chosen()) wrong += await judge(language);
+asked(attacks, "attacks");
 process.exit(wrong === 0 ? 0 : 1);

@@ -8,7 +8,8 @@ names it, and every check that reaches it.
   --as pseudo         the program, or the module <name>, in pseudocode
   --as diagram        a diagram; --kind says of what, <name> of which part
   --kind <kind>       class, state, sequence, modules, effects, calls or impact
-  --format <format>   of the diagram: markdown (the default), mermaid, plantuml or json
+  --format <format>   of the diagram: markdown (the default), mermaid, plantuml or json, the graph itself, whose keys
+                      may change in any version
   --json              one JSON object on one line
 
 Examples

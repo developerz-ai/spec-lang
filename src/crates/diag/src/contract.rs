@@ -62,32 +62,6 @@ pub enum Reached {
     Given,
 }
 
-/// One side of a contradiction. A contradiction does not say which side is wrong.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Suspect {
-    pub kind: SuspectKind,
-    pub decl: String,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SuspectKind {
-    Body,
-    Law,
-    Example,
-    Assumption,
-}
-
-impl SuspectKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            SuspectKind::Body => "body",
-            SuspectKind::Law => "law",
-            SuspectKind::Example => "example",
-            SuspectKind::Assumption => "assumption",
-        }
-    }
-}
-
 /// An answer that was tried. There is no other kind: a proposal nobody ran is
 /// an [`Alternative`](crate::Alternative).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -128,15 +102,6 @@ pub struct Checked {
     pub breaks: Vec<String>,
 }
 
-/// How a claim is known, before and after what the diagnostic reports.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Evidence {
-    pub before: String,
-    pub after: String,
-    /// What the level after rests on: `solver`, `backend:rust@...`.
-    pub trusts: Vec<String>,
-}
-
 /// What an answer took.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Cost {
@@ -149,12 +114,4 @@ pub struct Cost {
     pub dropped: u32,
     /// Edits that could be a fix and were not tried: the search has an end.
     pub untried: u32,
-}
-
-/// The hole a run reached.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Hole {
-    pub name: String,
-    /// What the names in scope held when the run stopped there.
-    pub live: Vec<(String, String)>,
 }

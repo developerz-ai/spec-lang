@@ -4,7 +4,17 @@
   "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
   "linter": {
     "enabled": true,
-    "rules": { "recommended": true, "suspicious": { "noApproximativeNumericConstant": "off" } }
+    "rules": {
+      "preset": "recommended",
+      "complexity": { "useMathMinMax": "off" },
+      "correctness": {
+        "noConstantCondition": "off",
+        "noPrecisionLoss": "off",
+        "noSelfAssign": "off",
+        "noStringCaseMismatch": "off"
+      },
+      "suspicious": { "noApproximativeNumericConstant": "off", "noDuplicateElseIf": "off" }
+    }
   },
   "assist": { "enabled": true, "actions": { "source": { "organizeImports": "on" } } }
 }

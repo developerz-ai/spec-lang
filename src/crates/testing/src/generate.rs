@@ -105,6 +105,11 @@ impl<'a> Draw<'a> {
         Draw { growth, ..self }
     }
 
+    /// One of these, by `pick`.
+    pub(crate) fn one_of(&mut self, values: &[Value]) -> Option<Value> {
+        self.rng.pick(values).cloned()
+    }
+
     /// Whether a state of a start world stays as it is in the initial one.
     pub(crate) fn keeps(&mut self) -> bool {
         self.rng.chance(1, 2)

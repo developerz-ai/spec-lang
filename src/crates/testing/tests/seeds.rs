@@ -60,6 +60,11 @@ fn so_do_those_of_patterns() {
 }
 
 #[test]
+fn so_do_those_of_bytes() {
+    agree(drawn!("draws-of-bytes"), 4);
+}
+
+#[test]
 fn so_do_those_of_tokens() {
     agree(drawn!("draws-of-tokens"), 4);
 }
@@ -67,6 +72,12 @@ fn so_do_those_of_tokens() {
 #[test]
 fn so_do_those_of_ids() {
     agree(drawn!("draws-of-ids"), 4);
+}
+
+#[test]
+fn so_do_those_of_close_traces() {
+    agree(drawn!("draws-of-close-traces"), 1);
+    agree(drawn!("draws-of-close-traces"), 4);
 }
 
 #[test]

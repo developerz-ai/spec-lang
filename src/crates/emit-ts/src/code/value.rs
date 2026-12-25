@@ -66,8 +66,10 @@ impl Code<'_, '_, '_> {
             Made::Unread => return,
         };
         let bound = if read { self.bind_var(name, assigned) } else { self.bind_unread(name, assigned) };
-        if let (LTy::Bool, false, Some(e)) = (ty, assigned, value) {
-            self.conditions.push((name.to_string(), e.clone()));
+        if let (LTy::Bool, false, Some(e)) = (ty, assigned, value)
+            && let Some(local) = self.locals.lookup_mut(name)
+        {
+            local.data.holds = Some(e.clone());
         }
         let ty = if assigned || value.is_some_and(needs_annotation) || self.is_circular(&made) {
             format!(": {}", self.out.type_text(ty))

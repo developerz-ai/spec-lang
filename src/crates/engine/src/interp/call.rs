@@ -107,7 +107,8 @@ impl<'p> Interp<'p> {
         let gave = if d.access.is_empty() {
             self.answer(&mut env, f)
         } else {
-            self.query(&mut env, f, |it, env| it.answer(env, f))
+            // Whose the rows are is asked before the body, which counts itself.
+            self.nest(d.access.first().map(|g| g.span), |it| it.query(&mut env, f, |it, env| it.answer(env, f)))
         };
         self.rooms.push(env.into_room());
         gave

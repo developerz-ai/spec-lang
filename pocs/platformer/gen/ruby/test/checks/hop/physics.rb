@@ -18,11 +18,21 @@ module Checks
     )
     SUITE.case(
       "hop.physics.walk_target case[2]",
+      -> { Hop::Physics.walk_target(Hop::Model::Pad.new(forward: true)) },
+      SUITE.gives { Hop::Geom::Vec3.new(x: 0, y: 0, z: -16) }
+    )
+    SUITE.case(
+      "hop.physics.walk_target case[3]",
       -> { Hop::Physics.walk_target(Hop::Model::Pad.new(left: true, forward: true)) },
       SUITE.gives { Hop::Geom::Vec3.new(x: -11, y: 0, z: -11) }
     )
     SUITE.case(
-      "hop.physics.walk_target case[3]",
+      "hop.physics.walk_target case[4]",
+      -> { Hop::Physics.walk_target(Hop::Model::Pad.new(right: true, back: true)) },
+      SUITE.gives { Hop::Geom::Vec3.new(x: 11, y: 0, z: 11) }
+    )
+    SUITE.case(
+      "hop.physics.walk_target case[5]",
       -> { Hop::Physics.walk_target(Hop::Model::Pad.new(left: true, right: true)) },
       SUITE.gives { Hop::Geom::Vec3.new(x: 0, y: 0, z: 0) }
     )
@@ -45,6 +55,31 @@ module Checks
       "hop.physics.facing case[3]",
       -> { Hop::Physics.facing(Hop::Model::Pad.new(left: true, back: true), 0) },
       SUITE.gives { 225 }
+    )
+    SUITE.case(
+      "hop.physics.facing case[4]",
+      -> { Hop::Physics.facing(Hop::Model::Pad.new(left: true, forward: true), 0) },
+      SUITE.gives { 135 }
+    )
+    SUITE.case(
+      "hop.physics.facing case[5]",
+      -> { Hop::Physics.facing(Hop::Model::Pad.new(right: true, forward: true), 0) },
+      SUITE.gives { 45 }
+    )
+    SUITE.case(
+      "hop.physics.facing case[6]",
+      -> { Hop::Physics.facing(Hop::Model::Pad.new(right: true, back: true), 0) },
+      SUITE.gives { 315 }
+    )
+    SUITE.case(
+      "hop.physics.facing case[7]",
+      -> { Hop::Physics.facing(Hop::Model::Pad.new(left: true), 0) },
+      SUITE.gives { 180 }
+    )
+    SUITE.case(
+      "hop.physics.facing case[8]",
+      -> { Hop::Physics.facing(Hop::Model::Pad.new(back: true), 0) },
+      SUITE.gives { 270 }
     )
     SUITE.case(
       "hop.physics.patrol case[0]",
@@ -95,6 +130,60 @@ module Checks
           speed: 4
         )
       end
+    )
+    SUITE.case(
+      "hop.physics.stomps case[0]",
+      lambda do
+        Hop::Physics.stomps(
+          164,
+          -1,
+          Hop::Model::Crawler.new(
+            no: 1,
+            at: Hop::Geom::Vec3.new(x: 0, y: 100, z: 0),
+            lo: 0,
+            hi: 0,
+            dir: 1,
+            speed: 1
+          )
+        )
+      end,
+      SUITE.gives { true }
+    )
+    SUITE.case(
+      "hop.physics.stomps case[1]",
+      lambda do
+        Hop::Physics.stomps(
+          163,
+          -1,
+          Hop::Model::Crawler.new(
+            no: 1,
+            at: Hop::Geom::Vec3.new(x: 0, y: 100, z: 0),
+            lo: 0,
+            hi: 0,
+            dir: 1,
+            speed: 1
+          )
+        )
+      end,
+      SUITE.gives { false }
+    )
+    SUITE.case(
+      "hop.physics.stomps case[2]",
+      lambda do
+        Hop::Physics.stomps(
+          164,
+          0,
+          Hop::Model::Crawler.new(
+            no: 1,
+            at: Hop::Geom::Vec3.new(x: 0, y: 100, z: 0),
+            lo: 0,
+            hi: 0,
+            dir: 1,
+            speed: 1
+          )
+        )
+      end,
+      SUITE.gives { false }
     )
   end
 end

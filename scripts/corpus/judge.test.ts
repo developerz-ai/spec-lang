@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { differences, engineChecks, refusalProblems, sideChecks, unexpected, warnsOfNothing } from "./judge.ts";
+import { differences, engineChecks, errorLines, refusalProblems, sideChecks, unexpected, warnsOfNothing } from "./judge.ts";
 import { parseExpected, parseWarns } from "./programs.ts";
 import { type Check, type Reply, replyOf, stoppedBy } from "./reply.ts";
 
@@ -111,5 +111,19 @@ describe("what a program says of itself", () => {
       "must refuse this program with E-PLAN-REFUSED, and refuses it with E-UNSUPPORTED",
       "no",
     ]);
+  });
+});
+
+describe("what a compiler said", () => {
+  it("begins with its first error", () => {
+    const warnings = Array.from({ length: 40 }, (_, i) => `warning: unused variable: \`v${i}\``);
+    const rust = ["error[E0308]: mismatched types", "  --> src/m_.rs:4:9", ...warnings];
+    expect(errorLines([...warnings, ...rust].join("\n"), 2)).toEqual(rust.slice(0, 2));
+    expect(errorLines("a.cpp:3:1: warning: w\na.cpp:9:2: error: e\nnote", 25)).toEqual(["a.cpp:9:2: error: e", "note"]);
+    expect(errorLines("m.ts(3,4): error TS2322: no\n", 25)).toEqual(["m.ts(3,4): error TS2322: no"]);
+  });
+
+  it("ends with its last words where it names no error", () => {
+    expect(errorLines("one\ntwo\nthree\n", 2)).toEqual(["two", "three"]);
   });
 });

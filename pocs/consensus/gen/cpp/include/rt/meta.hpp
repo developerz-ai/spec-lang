@@ -234,6 +234,14 @@ struct Task {
   int number;
 };
 
+// Which call to the outside it is: the same whenever this step of this run is asked again.
+struct Key {
+  // The task, the run's own key and the step: `parcels.bring/7/1.0.2`.
+  std::string run;
+  // The number of the store, drawn when it began: two stores may have a run of the same key.
+  Int store;
+};
+
 // An operation that a library makes, `http.call`.
 struct Ask {
   std::string name;
@@ -245,12 +253,12 @@ struct Ask {
   Dyn (*reply_of)(const Data& data);
   // Makes it, given the name, the key and the arguments: the answer, or nothing where the call was lost. It may take its
   // time, and is called on a thread of its own.
-  std::optional<Data> (*make)(std::string_view name, std::string_view key, const std::vector<Data>& args);
+  std::optional<Data> (*make)(std::string_view name, const Key& key, const std::vector<Data>& args);
 };
 
 // What of an app waits, and what its store keeps of that.
 struct Waits {
-  // What moves the machine's world on; unset where a program only keeps replies.
+  // What moves the machine's world on; unset where nothing waits and the app stays all the same.
   std::function<Waiting&(program::Machine&)> live = {};
   // Whatever is in the world is where it is since now.
   std::function<void(program::Machine&)> settle = {};

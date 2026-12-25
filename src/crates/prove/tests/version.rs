@@ -8,6 +8,7 @@
 
 use spec_lang_ir::{FnId, LawId, RuleId};
 use spec_lang_lir::Lir;
+use spec_lang_lir::facts::Facts;
 use spec_lang_prove::encode::law::Place;
 use spec_lang_prove::encode::{Encoder, Entry, VERSION};
 use spec_lang_types::Checked;
@@ -51,19 +52,20 @@ fn text(name: &str, enc: &Encoder<'_>) -> String {
 
 /// Every declaration of the program, and every law at the places it is asked.
 fn encoded(lir: &Lir) -> String {
+    let facts = Facts::of(lir);
     let mut out = String::new();
     for (n, d) in (0..).zip(&lir.fns) {
-        let mut enc = Encoder::new(lir, &d.info.qualified).unwrap();
+        let mut enc = Encoder::new(lir, &facts, &d.info.qualified).unwrap();
         let ended = enc.function(FnId(n)).map(|_| "").map_err(|gone| format!("{gone:?}"));
         out += &format!("{}{ended:?}\n", text(&d.info.qualified, &enc));
     }
     for (n, d) in (0..).zip(&lir.rules) {
-        let mut enc = Encoder::new(lir, &d.info.qualified).unwrap();
+        let mut enc = Encoder::new(lir, &facts, &d.info.qualified).unwrap();
         let ended = enc.rule(RuleId(n)).map(|_| "").map_err(|gone| format!("{gone:?}"));
         out += &format!("{}{ended:?}\n", text(&d.info.qualified, &enc));
     }
     for (n, law) in (0..).zip(&lir.laws) {
-        let mut enc = Encoder::new(lir, &law.info.qualified).unwrap();
+        let mut enc = Encoder::new(lir, &facts, &law.info.qualified).unwrap();
         let mut places =
             vec![if law.trace.is_none() { Place::Nowhere } else { Place::World(enc.any_world().unwrap()) }];
         for r in &law.traced {

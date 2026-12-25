@@ -117,7 +117,20 @@ module Checks
       ]
     )
 
-    # test falling_on_the_crawler (hop/world.slg:278)
+    # test under_the_first_gem (hop/world.slg:278)
+    def self.under_the_first_gem = nil
+    SUITE.test(
+      "hop.world.under_the_first_gem",
+      method(:under_the_first_gem),
+      given: [
+        SUITE.set("hop.world.stage") { Hop::Levels.meadow },
+        SUITE.set("hop.world.player") do
+          Hop::Model::Player.new(at: Hop::Geom::Vec3.new(x: 2048, y: 0, z: 0), grounded: true)
+        end
+      ]
+    )
+
+    # test falling_on_the_crawler (hop/world.slg:281)
     def self.falling_on_the_crawler = nil
     SUITE.test(
       "hop.world.falling_on_the_crawler",
@@ -147,7 +160,7 @@ module Checks
       ]
     )
 
-    # test running_at_the_crawler (hop/world.slg:286)
+    # test running_at_the_crawler (hop/world.slg:289)
     def self.running_at_the_crawler = nil
     SUITE.test(
       "hop.world.running_at_the_crawler",
@@ -178,7 +191,58 @@ module Checks
       ]
     )
 
-    # test about_to_fall_out (hop/world.slg:294)
+    # test between_two_crawlers_at_the_flag (hop/world.slg:297)
+    def self.between_two_crawlers_at_the_flag = nil
+    SUITE.test(
+      "hop.world.between_two_crawlers_at_the_flag",
+      method(:between_two_crawlers_at_the_flag),
+      given: [
+        SUITE.set("hop.world.stage") { Hop::Levels.meadow },
+        SUITE.set("hop.world.crawlers") do
+          Spec::Maps.of(
+            [
+              [1, Hop::Model::Crawler.new(
+                no: 1,
+                at: Hop::Geom::Vec3.new(x: 5000, y: 0, z: 0),
+                lo: 4900,
+                hi: 5100,
+                dir: 1,
+                speed: 1
+              )],
+              [2, Hop::Model::Crawler.new(
+                no: 2,
+                at: Hop::Geom::Vec3.new(x: 5100, y: 0, z: 0),
+                lo: 4900,
+                hi: 5100,
+                dir: 1,
+                speed: 1
+              )]
+            ]
+          )
+        end,
+        SUITE.set("hop.world.player") do
+          Hop::Model::Player.new(at: Hop::Geom::Vec3.new(x: 5050, y: 0, z: 0), grounded: true)
+        end
+      ]
+    )
+
+    # test falling_onto_the_line (hop/world.slg:307)
+    def self.falling_onto_the_line = nil
+    SUITE.test(
+      "hop.world.falling_onto_the_line",
+      method(:falling_onto_the_line),
+      given: [
+        SUITE.set("hop.world.stage") { Hop::Levels.meadow },
+        SUITE.set("hop.world.player") do
+          Hop::Model::Player.new(
+            at: Hop::Geom::Vec3.new(x: 1280, y: -2002, z: 0),
+            vel: Hop::Geom::Vec3.new(x: 0, y: -44, z: 0)
+          )
+        end
+      ]
+    )
+
+    # test about_to_fall_out (hop/world.slg:313)
     def self.about_to_fall_out = nil
     SUITE.test(
       "hop.world.about_to_fall_out",
@@ -194,7 +258,7 @@ module Checks
       ]
     )
 
-    # test about_to_fall_out_for_the_last_time (hop/world.slg:300)
+    # test about_to_fall_out_for_the_last_time (hop/world.slg:319)
     def self.about_to_fall_out_for_the_last_time = nil
     SUITE.test(
       "hop.world.about_to_fall_out_for_the_last_time",
@@ -211,7 +275,7 @@ module Checks
       ]
     )
 
-    # test beside_the_flag (hop/world.slg:307)
+    # test beside_the_flag (hop/world.slg:326)
     def self.beside_the_flag = nil
     SUITE.test(
       "hop.world.beside_the_flag",
@@ -224,7 +288,7 @@ module Checks
       ]
     )
 
-    # test about_to_fall_out_holding_a_gem (hop/world.slg:310)
+    # test about_to_fall_out_holding_a_gem (hop/world.slg:329)
     # @why a gem already taken, then a fall
     def self.about_to_fall_out_holding_a_gem = nil
     SUITE.test(
@@ -242,7 +306,7 @@ module Checks
       ]
     )
 
-    # test rising_beside_the_crawler (hop/world.slg:318)
+    # test rising_beside_the_crawler (hop/world.slg:337)
     # @why rising beside a crawler, feet above its middle
     def self.rising_beside_the_crawler = nil
     SUITE.test(
@@ -273,7 +337,7 @@ module Checks
       ]
     )
 
-    # test under_the_mover (hop/world.slg:327)
+    # test under_the_mover (hop/world.slg:346)
     # @why under the mover, inside its thickness, falling
     def self.under_the_mover = nil
     SUITE.test(
@@ -287,7 +351,7 @@ module Checks
       ]
     )
 
-    # test falling_fast_onto_the_floor (hop/world.slg:331)
+    # test falling_fast_onto_the_floor (hop/world.slg:350)
     # @why falling as fast as anything falls, onto the first floor
     def self.falling_fast_onto_the_floor = nil
     SUITE.test(
@@ -506,8 +570,11 @@ module Checks
     SUITE.scenario("hop.world.riding_the_mover")
     SUITE.scenario("hop.world.above_the_mover")
     SUITE.scenario("hop.world.at_the_third_gem")
+    SUITE.scenario("hop.world.under_the_first_gem")
     SUITE.scenario("hop.world.falling_on_the_crawler")
     SUITE.scenario("hop.world.running_at_the_crawler")
+    SUITE.scenario("hop.world.between_two_crawlers_at_the_flag")
+    SUITE.scenario("hop.world.falling_onto_the_line")
     SUITE.scenario("hop.world.about_to_fall_out")
     SUITE.scenario("hop.world.about_to_fall_out_for_the_last_time")
     SUITE.scenario("hop.world.beside_the_flag")

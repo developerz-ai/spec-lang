@@ -6,6 +6,7 @@
 #include "hop/physics.hpp"
 #include "hop/render.hpp"
 #include "hop/screen.hpp"
+#include "hop/tests/axes.hpp"
 #include "hop/tests/moves.hpp"
 #include "hop/tests/runs.hpp"
 #include "hop/tests/touches.hpp"
@@ -709,17 +710,26 @@ void see_29([[maybe_unused]] const rt::Int& value, [[maybe_unused]] Seen& seen) 
   seen.ints.push_back(value);
 }
 
+void steps_hop_tests_axes_boxes_meet_on_every_axis(program::Machine& ctx);
+slg_program::hop::physics::Axis steps_hop_tests_axes_a_wall_stops_a_run(program::Machine& ctx, rt::Int from, rt::Int v);
+slg_program::hop::physics::Fall steps_hop_tests_axes_floors_and_ceilings(program::Machine& ctx, rt::Int from,
+                                                                         rt::Int v);
+slg_program::hop::physics::Fall steps_hop_tests_axes_platforms_catch_from_above(program::Machine& ctx, rt::Int from,
+                                                                                rt::Int v);
 void steps_hop_tests_edge_touch_matches_raylib(program::Machine& ctx, const slg_program::hop::geom::Box& a,
                                                const slg_program::hop::geom::Box& b);
 void steps_hop_tests_moves_standing_still_stays_put(program::Machine& ctx);
 void steps_hop_tests_moves_running_reaches_full_speed(program::Machine& ctx);
+void steps_hop_tests_moves_running_away_from_the_camera(program::Machine& ctx);
 void steps_hop_tests_moves_a_held_jump_peaks_at_380(program::Machine& ctx);
 void steps_hop_tests_moves_a_short_hop_peaks_at_94(program::Machine& ctx);
 void steps_hop_tests_moves_a_jump_needs_a_fresh_press(program::Machine& ctx);
 void given_hop_tests_moves_a_jump_just_after_the_edge_still_counts(Checks& suite, Machine& ctx);
 void steps_hop_tests_moves_a_jump_just_after_the_edge_still_counts(program::Machine& ctx);
-void given_hop_tests_moves_a_jump_long_after_the_edge_does_not(Checks& suite, Machine& ctx);
-void steps_hop_tests_moves_a_jump_long_after_the_edge_does_not(program::Machine& ctx);
+void given_hop_tests_moves_a_jump_counts_for_so_long(Checks& suite, Machine& ctx);
+rt::Int steps_hop_tests_moves_a_jump_counts_for_so_long(program::Machine& ctx, rt::Int late);
+void given_hop_tests_moves_one_edge_one_jump(Checks& suite, Machine& ctx);
+void steps_hop_tests_moves_one_edge_one_jump(program::Machine& ctx);
 void given_hop_tests_moves_a_wall_stops_the_body_flush(Checks& suite, Machine& ctx);
 void steps_hop_tests_moves_a_wall_stops_the_body_flush(program::Machine& ctx);
 void given_hop_tests_moves_a_ceiling_stops_a_jump(Checks& suite, Machine& ctx);
@@ -736,6 +746,8 @@ void steps_hop_tests_runs_the_meadow_can_be_won(program::Machine& ctx);
 void steps_hop_tests_runs_the_ridge_can_be_won(program::Machine& ctx);
 void given_hop_tests_touches_a_gem_is_taken_once(Checks& suite, Machine& ctx);
 void steps_hop_tests_touches_a_gem_is_taken_once(program::Machine& ctx);
+void given_hop_tests_touches_a_gem_is_not_taken_from_below(Checks& suite, Machine& ctx);
+void steps_hop_tests_touches_a_gem_is_not_taken_from_below(program::Machine& ctx);
 void given_hop_tests_touches_a_fall_keeps_the_gems(Checks& suite, Machine& ctx);
 void steps_hop_tests_touches_a_fall_keeps_the_gems(program::Machine& ctx);
 void given_hop_tests_touches_rising_into_a_crawler_hurts(Checks& suite, Machine& ctx);
@@ -744,6 +756,10 @@ void given_hop_tests_touches_a_stomp_removes_the_crawler(Checks& suite, Machine&
 void steps_hop_tests_touches_a_stomp_removes_the_crawler(program::Machine& ctx);
 void given_hop_tests_touches_a_crawler_hurts_from_the_side(Checks& suite, Machine& ctx);
 void steps_hop_tests_touches_a_crawler_hurts_from_the_side(program::Machine& ctx);
+void given_hop_tests_touches_one_tick_costs_one_life(Checks& suite, Machine& ctx);
+void steps_hop_tests_touches_one_tick_costs_one_life(program::Machine& ctx);
+void given_hop_tests_touches_the_line_itself_is_no_fall(Checks& suite, Machine& ctx);
+void steps_hop_tests_touches_the_line_itself_is_no_fall(program::Machine& ctx);
 void given_hop_tests_touches_falling_out_costs_a_life(Checks& suite, Machine& ctx);
 void steps_hop_tests_touches_falling_out_costs_a_life(program::Machine& ctx);
 void given_hop_tests_touches_the_last_life_ends_the_game(Checks& suite, Machine& ctx);
@@ -763,10 +779,16 @@ void given_hop_world_above_the_mover(Checks& suite, Machine& ctx);
 void steps_hop_world_above_the_mover(program::Machine& ctx);
 void given_hop_world_at_the_third_gem(Checks& suite, Machine& ctx);
 void steps_hop_world_at_the_third_gem(program::Machine& ctx);
+void given_hop_world_under_the_first_gem(Checks& suite, Machine& ctx);
+void steps_hop_world_under_the_first_gem(program::Machine& ctx);
 void given_hop_world_falling_on_the_crawler(Checks& suite, Machine& ctx);
 void steps_hop_world_falling_on_the_crawler(program::Machine& ctx);
 void given_hop_world_running_at_the_crawler(Checks& suite, Machine& ctx);
 void steps_hop_world_running_at_the_crawler(program::Machine& ctx);
+void given_hop_world_between_two_crawlers_at_the_flag(Checks& suite, Machine& ctx);
+void steps_hop_world_between_two_crawlers_at_the_flag(program::Machine& ctx);
+void given_hop_world_falling_onto_the_line(Checks& suite, Machine& ctx);
+void steps_hop_world_falling_onto_the_line(program::Machine& ctx);
 void given_hop_world_about_to_fall_out(Checks& suite, Machine& ctx);
 void steps_hop_world_about_to_fall_out(program::Machine& ctx);
 void given_hop_world_about_to_fall_out_for_the_last_time(Checks& suite, Machine& ctx);
@@ -781,6 +803,76 @@ void given_hop_world_under_the_mover(Checks& suite, Machine& ctx);
 void steps_hop_world_under_the_mover(program::Machine& ctx);
 void given_hop_world_falling_fast_onto_the_floor(Checks& suite, Machine& ctx);
 void steps_hop_world_falling_fast_onto_the_floor(program::Machine& ctx);
+
+// two boxes, two wide, share volume when they are less than two apart, and touch when it is two: along each axis, for on the others they lie in each other
+// test hop.tests.axes.boxes_meet_on_every_axis (hop/tests/axes.slg:16)
+void steps_hop_tests_axes_boxes_meet_on_every_axis([[maybe_unused]] program::Machine& ctx) {
+  const auto one = rt::checked(
+      slg_program::hop::geom::Box{.lo = rt::checked(slg_program::hop::geom::Vec3{.x = 0_i, .y = 0_i, .z = 0_i}),
+                                  .hi = rt::checked(slg_program::hop::geom::Vec3{.x = 2_i, .y = 2_i, .z = 2_i})});
+  for (const auto& d : rt::List<rt::Int>{-3_i, -2_i, -1_i, 1_i, 2_i, 3_i}) {
+    const auto beside =
+        slg_program::hop::geom::shifted(one, rt::checked(slg_program::hop::geom::Vec3{.x = d, .y = 0_i, .z = 0_i}));
+    const auto above =
+        slg_program::hop::geom::shifted(one, rt::checked(slg_program::hop::geom::Vec3{.x = 0_i, .y = d, .z = 0_i}));
+    const auto behind =
+        slg_program::hop::geom::shifted(one, rt::checked(slg_program::hop::geom::Vec3{.x = 0_i, .y = 0_i, .z = d}));
+    for (const auto& other : rt::List<slg_program::hop::geom::Box>{beside, above, behind}) {
+      rt::check(slg_program::hop::geom::overlaps(one, other) == (rt::abs(d) < 2_i));
+      rt::check(slg_program::hop::geom::touches(one, other) == (rt::abs(d) <= 2_i));
+      rt::check(slg_program::hop::geom::over(one, other) == (other == above || rt::abs(d) < 2_i));
+    }
+  }
+}
+
+// the nearest of two walls stops the body flush, 64 before it, whichever way it runs; and depth is as width
+// test hop.tests.axes.a_wall_stops_a_run (hop/tests/axes.slg:42)
+slg_program::hop::physics::Axis steps_hop_tests_axes_a_wall_stops_a_run([[maybe_unused]] program::Machine& ctx,
+                                                                        rt::Int from, rt::Int v) {
+  rt::test::argument("from", from);
+  rt::test::argument("v", v);
+  const auto walls = rt::List<slg_program::hop::model::Solid>{
+      slg_program::hop::tests::axes::upright(100_i, 200_i), slg_program::hop::tests::axes::upright(90_i, 95_i),
+      slg_program::hop::tests::axes::upright(-200_i, -100_i), slg_program::hop::tests::axes::upright(-95_i, -90_i)};
+  const auto along = slg_program::hop::physics::slide_z(
+      rt::checked(slg_program::hop::geom::Vec3{.x = 0_i, .y = 0_i, .z = from}), v,
+      rt::map(walls,
+              [&](const slg_program::hop::model::Solid& it) { return slg_program::hop::tests::axes::turned(it); }));
+  rt::check(slg_program::hop::physics::slide_x(rt::checked(slg_program::hop::geom::Vec3{.x = from, .y = 0_i, .z = 0_i}),
+                                               v, walls) == along);
+  return along;
+}
+
+// the higher of two floors holds the feet, the lower of two ceilings stops the head, 192 above them
+// test hop.tests.axes.floors_and_ceilings (hop/tests/axes.slg:66)
+slg_program::hop::physics::Fall steps_hop_tests_axes_floors_and_ceilings([[maybe_unused]] program::Machine& ctx,
+                                                                         rt::Int from, rt::Int v) {
+  rt::test::argument("from", from);
+  rt::test::argument("v", v);
+  const auto room = rt::map(rt::List<slg_program::hop::geom::Box>{slg_program::hop::tests::axes::flat(-50_i, 0_i),
+                                                                  slg_program::hop::tests::axes::flat(-50_i, 10_i),
+                                                                  slg_program::hop::tests::axes::flat(300_i, 400_i),
+                                                                  slg_program::hop::tests::axes::flat(310_i, 400_i)},
+                            [&](const slg_program::hop::geom::Box& it) {
+    return rt::checked(slg_program::hop::model::Solid{.box = it, .color = slg_program::hop::tests::axes::grey});
+  });
+  return slg_program::hop::physics::fall(rt::checked(slg_program::hop::geom::Vec3{.x = 0_i, .y = from, .z = 0_i}), v,
+                                         room, rt::List<slg_program::hop::physics::Placed>{});
+}
+
+// of the platforms that the feet pass, the highest catches them; of two alike, the first by number
+// test hop.tests.axes.platforms_catch_from_above (hop/tests/axes.slg:81)
+slg_program::hop::physics::Fall steps_hop_tests_axes_platforms_catch_from_above([[maybe_unused]] program::Machine& ctx,
+                                                                                rt::Int from, rt::Int v) {
+  rt::test::argument("from", from);
+  rt::test::argument("v", v);
+  const auto tops = rt::List<slg_program::hop::physics::Placed>{
+      rt::checked(slg_program::hop::physics::Placed{.no = 3_i, .box = slg_program::hop::tests::axes::flat(0_i, 5_i)}),
+      rt::checked(slg_program::hop::physics::Placed{.no = 2_i, .box = slg_program::hop::tests::axes::flat(0_i, 10_i)}),
+      rt::checked(slg_program::hop::physics::Placed{.no = 1_i, .box = slg_program::hop::tests::axes::flat(0_i, 10_i)})};
+  return slg_program::hop::physics::fall(rt::checked(slg_program::hop::geom::Vec3{.x = 0_i, .y = from, .z = 0_i}), v,
+                                         rt::List<slg_program::hop::model::Solid>{}, tops);
+}
 
 // the game's touch and raylib's are one test; only a backend linked to raylib can run the right-hand side
 // test hop.tests.edge.touch_matches_raylib (hop/tests/edge.slg:7)
@@ -805,7 +897,7 @@ void steps_hop_tests_moves_standing_still_stays_put(program::Machine& ctx) {
   }
   rt::check(ctx.world.player.at == rt::checked(slg_program::hop::geom::Vec3{.x = 0_i, .y = 0_i, .z = 0_i}));
   rt::check(ctx.world.player.grounded);
-  rt::check(ctx.world.ticks == 30_i);
+  rt::check(slg_program::hop::world::summary(ctx) == "end 30 playing gems 0/3 lives 3 at 0,0,0"s);
 }
 
 // the first tick starts in the air, so it gains 1; then 2 a tick up to 16
@@ -820,8 +912,19 @@ void steps_hop_tests_moves_running_reaches_full_speed(program::Machine& ctx) {
   rt::check(ctx.world.player.yaw == 0_i);
 }
 
+// the way into the picture is as fast as the way along it
+// test hop.tests.moves.running_away_from_the_camera (hop/tests/moves.slg:28)
+void steps_hop_tests_moves_running_away_from_the_camera(program::Machine& ctx) {
+  slg_program::hop::world::start(ctx, 1_i);
+  for ([[maybe_unused]] const auto& i : rt::list(rt::Range{1_i, 10_i, true})) {
+    slg_program::hop::world::step(ctx, slg_program::hop::model::Pad{.forward = true});
+  }
+  rt::check(ctx.world.player.at == rt::checked(slg_program::hop::geom::Vec3{.x = 0_i, .y = 0_i, .z = -96_i}));
+  rt::check(ctx.world.player.yaw == 90_i);
+}
+
 // a held jump rises 38 + 36 + ... + 2 = 380 sub-metres
-// test hop.tests.moves.a_held_jump_peaks_at_380 (hop/tests/moves.slg:28)
+// test hop.tests.moves.a_held_jump_peaks_at_380 (hop/tests/moves.slg:36)
 void steps_hop_tests_moves_a_held_jump_peaks_at_380(program::Machine& ctx) {
   slg_program::hop::world::start(ctx, 1_i);
   slg_program::hop::world::step(ctx, slg_program::hop::tests::moves::rest);
@@ -835,7 +938,7 @@ void steps_hop_tests_moves_a_held_jump_peaks_at_380(program::Machine& ctx) {
 }
 
 // let go after one tick: 38, then cut to 16 and fall away: 14 + 12 + ... + 2 more
-// test hop.tests.moves.a_short_hop_peaks_at_94 (hop/tests/moves.slg:41)
+// test hop.tests.moves.a_short_hop_peaks_at_94 (hop/tests/moves.slg:49)
 void steps_hop_tests_moves_a_short_hop_peaks_at_94(program::Machine& ctx) {
   slg_program::hop::world::start(ctx, 1_i);
   slg_program::hop::world::step(ctx, slg_program::hop::tests::moves::rest);
@@ -846,10 +949,11 @@ void steps_hop_tests_moves_a_short_hop_peaks_at_94(program::Machine& ctx) {
     top = rt::max(top, ctx.world.player.at.y);
   }
   rt::check(top == 94_i);
+  rt::check(ctx.use(ctx.out).text() == "0 level meadow\n1 land\n2 jump\n20 land\n"s);
 }
 
 // holding jump through a landing does not jump again
-// test hop.tests.moves.a_jump_needs_a_fresh_press (hop/tests/moves.slg:54)
+// test hop.tests.moves.a_jump_needs_a_fresh_press (hop/tests/moves.slg:63)
 void steps_hop_tests_moves_a_jump_needs_a_fresh_press(program::Machine& ctx) {
   slg_program::hop::world::start(ctx, 1_i);
   slg_program::hop::world::step(ctx, slg_program::hop::tests::moves::rest);
@@ -860,10 +964,10 @@ void steps_hop_tests_moves_a_jump_needs_a_fresh_press(program::Machine& ctx) {
   rt::check(ctx.world.player.at.y == 0_i);
 }
 
-// test hop.tests.moves.a_jump_just_after_the_edge_still_counts (hop/tests/moves.slg:63)
+// test hop.tests.moves.a_jump_just_after_the_edge_still_counts (hop/tests/moves.slg:72)
 void given_hop_tests_moves_a_jump_just_after_the_edge_still_counts([[maybe_unused]] Checks& suite,
                                                                    [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 25, "hop.world.past_the_first_ledge", given_hop_world_past_the_first_ledge,
+  suite.starts_from(ctx, 34, "hop.world.past_the_first_ledge", given_hop_world_past_the_first_ledge,
                     steps_hop_world_past_the_first_ledge);
 }
 void steps_hop_tests_moves_a_jump_just_after_the_edge_still_counts(program::Machine& ctx) {
@@ -873,23 +977,37 @@ void steps_hop_tests_moves_a_jump_just_after_the_edge_still_counts(program::Mach
   rt::check(ctx.world.player.vel.y == 38_i);
 }
 
-// test hop.tests.moves.a_jump_long_after_the_edge_does_not (hop/tests/moves.slg:71)
-void given_hop_tests_moves_a_jump_long_after_the_edge_does_not([[maybe_unused]] Checks& suite,
-                                                               [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 25, "hop.world.past_the_first_ledge", given_hop_world_past_the_first_ledge,
+// five ticks without a floor are forgiven, six are not
+// test hop.tests.moves.a_jump_counts_for_so_long (hop/tests/moves.slg:80)
+void given_hop_tests_moves_a_jump_counts_for_so_long([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
+  suite.starts_from(ctx, 34, "hop.world.past_the_first_ledge", given_hop_world_past_the_first_ledge,
                     steps_hop_world_past_the_first_ledge);
 }
-void steps_hop_tests_moves_a_jump_long_after_the_edge_does_not(program::Machine& ctx) {
-  for ([[maybe_unused]] const auto& i : rt::list(rt::Range{1_i, 7_i, true})) {
+rt::Int steps_hop_tests_moves_a_jump_counts_for_so_long(program::Machine& ctx, rt::Int late) {
+  rt::test::argument("late", late);
+  for ([[maybe_unused]] const auto& i : rt::list(rt::Range{1_i, late, true})) {
     slg_program::hop::world::step(ctx, slg_program::hop::tests::moves::rest);
   }
   slg_program::hop::world::step(ctx, slg_program::hop::tests::moves::jump);
-  rt::check(ctx.world.player.vel.y < 0_i);
+  return ctx.world.player.vel.y;
 }
 
-// test hop.tests.moves.a_wall_stops_the_body_flush (hop/tests/moves.slg:78)
+// the ticks after an edge are for one jump, not for a second one in the air
+// test hop.tests.moves.one_edge_one_jump (hop/tests/moves.slg:89)
+void given_hop_tests_moves_one_edge_one_jump([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
+  suite.starts_from(ctx, 34, "hop.world.past_the_first_ledge", given_hop_world_past_the_first_ledge,
+                    steps_hop_world_past_the_first_ledge);
+}
+void steps_hop_tests_moves_one_edge_one_jump(program::Machine& ctx) {
+  slg_program::hop::world::step(ctx, slg_program::hop::tests::moves::jump);
+  slg_program::hop::world::step(ctx, slg_program::hop::tests::moves::rest);
+  slg_program::hop::world::step(ctx, slg_program::hop::tests::moves::jump);
+  rt::check(ctx.world.player.vel.y < 16_i);
+}
+
+// test hop.tests.moves.a_wall_stops_the_body_flush (hop/tests/moves.slg:98)
 void given_hop_tests_moves_a_wall_stops_the_body_flush([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 26, "hop.world.running_at_the_step", given_hop_world_running_at_the_step,
+  suite.starts_from(ctx, 35, "hop.world.running_at_the_step", given_hop_world_running_at_the_step,
                     steps_hop_world_running_at_the_step);
 }
 void steps_hop_tests_moves_a_wall_stops_the_body_flush(program::Machine& ctx) {
@@ -900,9 +1018,9 @@ void steps_hop_tests_moves_a_wall_stops_the_body_flush(program::Machine& ctx) {
   rt::check(ctx.world.player.vel.x == 0_i);
 }
 
-// test hop.tests.moves.a_ceiling_stops_a_jump (hop/tests/moves.slg:85)
+// test hop.tests.moves.a_ceiling_stops_a_jump (hop/tests/moves.slg:105)
 void given_hop_tests_moves_a_ceiling_stops_a_jump([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 27, "hop.world.under_a_low_ceiling", given_hop_world_under_a_low_ceiling,
+  suite.starts_from(ctx, 36, "hop.world.under_a_low_ceiling", given_hop_world_under_a_low_ceiling,
                     steps_hop_world_under_a_low_ceiling);
 }
 void steps_hop_tests_moves_a_ceiling_stops_a_jump(program::Machine& ctx) {
@@ -914,9 +1032,9 @@ void steps_hop_tests_moves_a_ceiling_stops_a_jump(program::Machine& ctx) {
   rt::check(top == 208_i);
 }
 
-// test hop.tests.moves.a_rider_moves_with_the_mover (hop/tests/moves.slg:95)
+// test hop.tests.moves.a_rider_moves_with_the_mover (hop/tests/moves.slg:115)
 void given_hop_tests_moves_a_rider_moves_with_the_mover([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 28, "hop.world.riding_the_mover", given_hop_world_riding_the_mover,
+  suite.starts_from(ctx, 37, "hop.world.riding_the_mover", given_hop_world_riding_the_mover,
                     steps_hop_world_riding_the_mover);
 }
 void steps_hop_tests_moves_a_rider_moves_with_the_mover(program::Machine& ctx) {
@@ -927,10 +1045,10 @@ void steps_hop_tests_moves_a_rider_moves_with_the_mover(program::Machine& ctx) {
   rt::check(ctx.world.player.riding == rt::some(1_i));
 }
 
-// test hop.tests.moves.a_mover_catches_a_falling_body (hop/tests/moves.slg:102)
+// test hop.tests.moves.a_mover_catches_a_falling_body (hop/tests/moves.slg:122)
 void given_hop_tests_moves_a_mover_catches_a_falling_body([[maybe_unused]] Checks& suite,
                                                           [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 29, "hop.world.above_the_mover", given_hop_world_above_the_mover,
+  suite.starts_from(ctx, 38, "hop.world.above_the_mover", given_hop_world_above_the_mover,
                     steps_hop_world_above_the_mover);
 }
 void steps_hop_tests_moves_a_mover_catches_a_falling_body(program::Machine& ctx) {
@@ -942,10 +1060,10 @@ void steps_hop_tests_moves_a_mover_catches_a_falling_body(program::Machine& ctx)
 }
 
 // a mover is one-way: a body below it keeps falling
-// test hop.tests.moves.a_mover_never_catches_from_below (hop/tests/moves.slg:109)
+// test hop.tests.moves.a_mover_never_catches_from_below (hop/tests/moves.slg:129)
 void given_hop_tests_moves_a_mover_never_catches_from_below([[maybe_unused]] Checks& suite,
                                                             [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 38, "hop.world.under_the_mover", given_hop_world_under_the_mover,
+  suite.starts_from(ctx, 50, "hop.world.under_the_mover", given_hop_world_under_the_mover,
                     steps_hop_world_under_the_mover);
 }
 void steps_hop_tests_moves_a_mover_never_catches_from_below(program::Machine& ctx) {
@@ -955,13 +1073,15 @@ void steps_hop_tests_moves_a_mover_never_catches_from_below(program::Machine& ct
 }
 
 // the fastest fall still stops on a floor
-// test hop.tests.moves.a_fast_fall_lands (hop/tests/moves.slg:117)
+// test hop.tests.moves.a_fast_fall_lands (hop/tests/moves.slg:137)
 void given_hop_tests_moves_a_fast_fall_lands([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 39, "hop.world.falling_fast_onto_the_floor", given_hop_world_falling_fast_onto_the_floor,
+  suite.starts_from(ctx, 51, "hop.world.falling_fast_onto_the_floor", given_hop_world_falling_fast_onto_the_floor,
                     steps_hop_world_falling_fast_onto_the_floor);
 }
 void steps_hop_tests_moves_a_fast_fall_lands(program::Machine& ctx) {
-  for ([[maybe_unused]] const auto& i : rt::list(rt::Range{1_i, 12_i, true})) {
+  slg_program::hop::world::step(ctx, slg_program::hop::tests::moves::rest);
+  rt::check(ctx.world.player.vel.y == -48_i);
+  for ([[maybe_unused]] const auto& i : rt::list(rt::Range{1_i, 11_i, true})) {
     slg_program::hop::world::step(ctx, slg_program::hop::tests::moves::rest);
   }
   rt::check(ctx.world.player.at.y == 0_i);
@@ -978,13 +1098,12 @@ void steps_hop_tests_runs_the_meadow_can_be_won(program::Machine& ctx) {
     }
   }
   rt::check(ctx.world.mode == slg_program::hop::model::Mode::Won);
-  rt::check(ctx.world.ticks == 316_i);
-  rt::check(rt::size(ctx.world.taken) == 3_i);
-  rt::check(ctx.world.lives == 3_i);
+  rt::check(ctx.world.taken == rt::Set<rt::Int>{1_i, 2_i, 3_i});
+  rt::check(slg_program::hop::world::summary(ctx) == "end 316 won gems 3/3 lives 3 at 4992,0,0"s);
 }
 
 // the ridge is winnable too
-// test hop.tests.runs.the_ridge_can_be_won (hop/tests/runs.slg:58)
+// test hop.tests.runs.the_ridge_can_be_won (hop/tests/runs.slg:57)
 void steps_hop_tests_runs_the_ridge_can_be_won(program::Machine& ctx) {
   slg_program::hop::world::start(ctx, 2_i);
   for (const auto& h : slg_program::hop::tests::runs::ridge_win) {
@@ -995,14 +1114,13 @@ void steps_hop_tests_runs_the_ridge_can_be_won(program::Machine& ctx) {
     }
   }
   rt::check(ctx.world.mode == slg_program::hop::model::Mode::Won);
-  rt::check(ctx.world.ticks == 549_i);
-  rt::check(rt::size(ctx.world.taken) == 3_i);
-  rt::check(ctx.world.lives == 3_i);
+  rt::check(ctx.world.taken == rt::Set<rt::Int>{1_i, 2_i, 3_i});
+  rt::check(slg_program::hop::world::summary(ctx) == "end 549 won gems 3/3 lives 3 at 6018,698,0"s);
 }
 
 // test hop.tests.touches.a_gem_is_taken_once (hop/tests/touches.slg:10)
 void given_hop_tests_touches_a_gem_is_taken_once([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 30, "hop.world.at_the_third_gem", given_hop_world_at_the_third_gem,
+  suite.starts_from(ctx, 39, "hop.world.at_the_third_gem", given_hop_world_at_the_third_gem,
                     steps_hop_world_at_the_third_gem);
 }
 void steps_hop_tests_touches_a_gem_is_taken_once(program::Machine& ctx) {
@@ -1013,23 +1131,36 @@ void steps_hop_tests_touches_a_gem_is_taken_once(program::Machine& ctx) {
   rt::check(ctx.use(ctx.out).text() == "1 gem 3\n"s);
 }
 
+// a gem hangs above the floor: whoever runs under it leaves it there
+// test hop.tests.touches.a_gem_is_not_taken_from_below (hop/tests/touches.slg:19)
+void given_hop_tests_touches_a_gem_is_not_taken_from_below([[maybe_unused]] Checks& suite,
+                                                           [[maybe_unused]] Machine& ctx) {
+  suite.starts_from(ctx, 40, "hop.world.under_the_first_gem", given_hop_world_under_the_first_gem,
+                    steps_hop_world_under_the_first_gem);
+}
+void steps_hop_tests_touches_a_gem_is_not_taken_from_below(program::Machine& ctx) {
+  slg_program::hop::world::step(ctx, slg_program::hop::tests::touches::rest);
+  rt::check(ctx.world.taken == rt::Set<rt::Int>{});
+}
+
 // a life lost keeps the gems taken
-// test hop.tests.touches.a_fall_keeps_the_gems (hop/tests/touches.slg:19)
+// test hop.tests.touches.a_fall_keeps_the_gems (hop/tests/touches.slg:26)
 void given_hop_tests_touches_a_fall_keeps_the_gems([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 36, "hop.world.about_to_fall_out_holding_a_gem",
+  suite.starts_from(ctx, 48, "hop.world.about_to_fall_out_holding_a_gem",
                     given_hop_world_about_to_fall_out_holding_a_gem, steps_hop_world_about_to_fall_out_holding_a_gem);
 }
 void steps_hop_tests_touches_a_fall_keeps_the_gems(program::Machine& ctx) {
   slg_program::hop::world::step(ctx, slg_program::hop::tests::touches::rest);
   rt::check(ctx.world.lives == 2_i);
   rt::check(ctx.world.taken == rt::Set<rt::Int>{1_i});
+  rt::check(ctx.use(ctx.out).text() == "1 fall\n"s);
 }
 
 // only a falling body stomps; rising into a crawler hurts
-// test hop.tests.touches.rising_into_a_crawler_hurts (hop/tests/touches.slg:27)
+// test hop.tests.touches.rising_into_a_crawler_hurts (hop/tests/touches.slg:35)
 void given_hop_tests_touches_rising_into_a_crawler_hurts([[maybe_unused]] Checks& suite,
                                                          [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 37, "hop.world.rising_beside_the_crawler", given_hop_world_rising_beside_the_crawler,
+  suite.starts_from(ctx, 49, "hop.world.rising_beside_the_crawler", given_hop_world_rising_beside_the_crawler,
                     steps_hop_world_rising_beside_the_crawler);
 }
 void steps_hop_tests_touches_rising_into_a_crawler_hurts(program::Machine& ctx) {
@@ -1039,24 +1170,25 @@ void steps_hop_tests_touches_rising_into_a_crawler_hurts(program::Machine& ctx) 
 }
 
 // falling onto the upper half of a crawler removes it and bounces
-// test hop.tests.touches.a_stomp_removes_the_crawler (hop/tests/touches.slg:35)
+// test hop.tests.touches.a_stomp_removes_the_crawler (hop/tests/touches.slg:43)
 void given_hop_tests_touches_a_stomp_removes_the_crawler([[maybe_unused]] Checks& suite,
                                                          [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 31, "hop.world.falling_on_the_crawler", given_hop_world_falling_on_the_crawler,
+  suite.starts_from(ctx, 41, "hop.world.falling_on_the_crawler", given_hop_world_falling_on_the_crawler,
                     steps_hop_world_falling_on_the_crawler);
 }
 void steps_hop_tests_touches_a_stomp_removes_the_crawler(program::Machine& ctx) {
   slg_program::hop::world::step(ctx, slg_program::hop::tests::touches::rest);
   rt::check(!rt::contains(ctx.world.crawlers, 1_i));
-  rt::check(ctx.world.player.vel.y == 24_i);
+  rt::check(ctx.world.player.vel.y == 24_i && !ctx.world.player.grounded);
   rt::check(ctx.world.lives == 3_i);
+  rt::check(ctx.use(ctx.out).text() == "1 stomp 1\n"s);
 }
 
 // walking into a crawler costs a life and restarts the hero
-// test hop.tests.touches.a_crawler_hurts_from_the_side (hop/tests/touches.slg:44)
+// test hop.tests.touches.a_crawler_hurts_from_the_side (hop/tests/touches.slg:53)
 void given_hop_tests_touches_a_crawler_hurts_from_the_side([[maybe_unused]] Checks& suite,
                                                            [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 32, "hop.world.running_at_the_crawler", given_hop_world_running_at_the_crawler,
+  suite.starts_from(ctx, 42, "hop.world.running_at_the_crawler", given_hop_world_running_at_the_crawler,
                     steps_hop_world_running_at_the_crawler);
 }
 void steps_hop_tests_touches_a_crawler_hurts_from_the_side(program::Machine& ctx) {
@@ -1066,9 +1198,34 @@ void steps_hop_tests_touches_a_crawler_hurts_from_the_side(program::Machine& ctx
   rt::check(rt::contains(ctx.world.crawlers, 1_i));
 }
 
-// test hop.tests.touches.falling_out_costs_a_life (hop/tests/touches.slg:53)
+// two at once cost one life, and beside the flag the hit counts and not the flag
+// test hop.tests.touches.one_tick_costs_one_life (hop/tests/touches.slg:62)
+void given_hop_tests_touches_one_tick_costs_one_life([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
+  suite.starts_from(ctx, 43, "hop.world.between_two_crawlers_at_the_flag",
+                    given_hop_world_between_two_crawlers_at_the_flag, steps_hop_world_between_two_crawlers_at_the_flag);
+}
+void steps_hop_tests_touches_one_tick_costs_one_life(program::Machine& ctx) {
+  slg_program::hop::world::step(ctx, slg_program::hop::tests::touches::rest);
+  rt::check(ctx.world.lives == 2_i && ctx.world.mode == slg_program::hop::model::Mode::Playing);
+  rt::check(ctx.use(ctx.out).text() == "1 hit\n"s);
+}
+
+// the hero is lost below the line, not on it
+// test hop.tests.touches.the_line_itself_is_no_fall (hop/tests/touches.slg:70)
+void given_hop_tests_touches_the_line_itself_is_no_fall([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
+  suite.starts_from(ctx, 44, "hop.world.falling_onto_the_line", given_hop_world_falling_onto_the_line,
+                    steps_hop_world_falling_onto_the_line);
+}
+void steps_hop_tests_touches_the_line_itself_is_no_fall(program::Machine& ctx) {
+  slg_program::hop::world::step(ctx, slg_program::hop::tests::touches::rest);
+  rt::check(ctx.world.player.at.y == -2048_i && ctx.world.lives == 3_i);
+  slg_program::hop::world::step(ctx, slg_program::hop::tests::touches::rest);
+  rt::check(ctx.world.lives == 2_i);
+}
+
+// test hop.tests.touches.falling_out_costs_a_life (hop/tests/touches.slg:79)
 void given_hop_tests_touches_falling_out_costs_a_life([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 33, "hop.world.about_to_fall_out", given_hop_world_about_to_fall_out,
+  suite.starts_from(ctx, 45, "hop.world.about_to_fall_out", given_hop_world_about_to_fall_out,
                     steps_hop_world_about_to_fall_out);
 }
 void steps_hop_tests_touches_falling_out_costs_a_life(program::Machine& ctx) {
@@ -1077,34 +1234,36 @@ void steps_hop_tests_touches_falling_out_costs_a_life(program::Machine& ctx) {
   rt::check(ctx.world.mode == slg_program::hop::model::Mode::Playing);
 }
 
-// test hop.tests.touches.the_last_life_ends_the_game (hop/tests/touches.slg:60)
+// test hop.tests.touches.the_last_life_ends_the_game (hop/tests/touches.slg:86)
 void given_hop_tests_touches_the_last_life_ends_the_game([[maybe_unused]] Checks& suite,
                                                          [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 34, "hop.world.about_to_fall_out_for_the_last_time",
+  suite.starts_from(ctx, 46, "hop.world.about_to_fall_out_for_the_last_time",
                     given_hop_world_about_to_fall_out_for_the_last_time,
                     steps_hop_world_about_to_fall_out_for_the_last_time);
 }
 void steps_hop_tests_touches_the_last_life_ends_the_game(program::Machine& ctx) {
   slg_program::hop::world::step(ctx, slg_program::hop::tests::touches::rest);
-  rt::check(ctx.world.lives == 0_i);
   rt::check(ctx.world.mode == slg_program::hop::model::Mode::Lost);
+  rt::check(slg_program::hop::world::summary(ctx) == "end 1 lost gems 0/3 lives 0 at 0,0,0"s);
+  rt::check(ctx.use(ctx.out).text() == "1 fall\n1 lost\n"s);
   rt::test::step(rt::test::refuses([&] { slg_program::hop::world::step(ctx, slg_program::hop::tests::touches::rest); },
                                    [&] { return rt::Failure{"Over"}; }));
 }
 
-// test hop.tests.touches.reaching_the_flag_wins (hop/tests/touches.slg:68)
+// test hop.tests.touches.reaching_the_flag_wins (hop/tests/touches.slg:95)
 void given_hop_tests_touches_reaching_the_flag_wins([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
-  suite.starts_from(ctx, 35, "hop.world.beside_the_flag", given_hop_world_beside_the_flag,
+  suite.starts_from(ctx, 47, "hop.world.beside_the_flag", given_hop_world_beside_the_flag,
                     steps_hop_world_beside_the_flag);
 }
 void steps_hop_tests_touches_reaching_the_flag_wins(program::Machine& ctx) {
   slg_program::hop::world::step(ctx, slg_program::hop::tests::touches::rest);
   rt::check(ctx.world.mode == slg_program::hop::model::Mode::Won);
+  rt::check(ctx.use(ctx.out).text() == "1 won\n"s);
   rt::test::step(rt::test::refuses([&] { slg_program::hop::world::step(ctx, slg_program::hop::tests::touches::rest); },
                                    [&] { return rt::Failure{"Over"}; }));
 }
 
-// test hop.tests.touches.starting_again_resets_everything (hop/tests/touches.slg:75)
+// test hop.tests.touches.starting_again_resets_everything (hop/tests/touches.slg:103)
 void steps_hop_tests_touches_starting_again_resets_everything(program::Machine& ctx) {
   slg_program::hop::world::start(ctx, 1_i);
   for ([[maybe_unused]] const auto& i : rt::list(rt::Range{1_i, 5_i, true})) {
@@ -1215,7 +1374,19 @@ void given_hop_world_at_the_third_gem([[maybe_unused]] Checks& suite, [[maybe_un
 }
 void steps_hop_world_at_the_third_gem([[maybe_unused]] program::Machine& ctx) {}
 
-// test hop.world.falling_on_the_crawler (hop/world.slg:278)
+// test hop.world.under_the_first_gem (hop/world.slg:278)
+void given_hop_world_under_the_first_gem([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
+  slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
+  rt::claim(valid(value), "this `@given` value of hop.world.stage");
+  ctx.world.stage = std::move(value);
+  slg_program::hop::model::Player value_2 = rt::checked(slg_program::hop::model::Player{
+      .at = rt::checked(slg_program::hop::geom::Vec3{.x = 2048_i, .y = 0_i, .z = 0_i}), .grounded = true});
+  rt::claim(valid(value_2), "this `@given` value of hop.world.player");
+  ctx.world.player = std::move(value_2);
+}
+void steps_hop_world_under_the_first_gem([[maybe_unused]] program::Machine& ctx) {}
+
+// test hop.world.falling_on_the_crawler (hop/world.slg:281)
 void given_hop_world_falling_on_the_crawler([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -1239,7 +1410,7 @@ void given_hop_world_falling_on_the_crawler([[maybe_unused]] Checks& suite, [[ma
 }
 void steps_hop_world_falling_on_the_crawler([[maybe_unused]] program::Machine& ctx) {}
 
-// test hop.world.running_at_the_crawler (hop/world.slg:286)
+// test hop.world.running_at_the_crawler (hop/world.slg:289)
 void given_hop_world_running_at_the_crawler([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -1264,7 +1435,50 @@ void given_hop_world_running_at_the_crawler([[maybe_unused]] Checks& suite, [[ma
 }
 void steps_hop_world_running_at_the_crawler([[maybe_unused]] program::Machine& ctx) {}
 
-// test hop.world.about_to_fall_out (hop/world.slg:294)
+// test hop.world.between_two_crawlers_at_the_flag (hop/world.slg:297)
+void given_hop_world_between_two_crawlers_at_the_flag([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
+  slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
+  rt::claim(valid(value), "this `@given` value of hop.world.stage");
+  ctx.world.stage = std::move(value);
+  rt::Map<rt::Int, slg_program::hop::model::Crawler> value_2 = rt::Map<rt::Int, slg_program::hop::model::Crawler>{
+      {1_i, rt::checked(slg_program::hop::model::Crawler{
+                .no = 1_i,
+                .at = rt::checked(slg_program::hop::geom::Vec3{.x = 5000_i, .y = 0_i, .z = 0_i}),
+                .lo = 4900_i,
+                .hi = 5100_i,
+                .dir = 1_i,
+                .speed = 1_i})},
+      {2_i, rt::checked(slg_program::hop::model::Crawler{
+                .no = 2_i,
+                .at = rt::checked(slg_program::hop::geom::Vec3{.x = 5100_i, .y = 0_i, .z = 0_i}),
+                .lo = 4900_i,
+                .hi = 5100_i,
+                .dir = 1_i,
+                .speed = 1_i})}};
+  rt::claim((std::ranges::all_of(value_2, [](const auto& entry) { return valid(entry.second); })),
+            "this `@given` value of hop.world.crawlers");
+  ctx.world.crawlers = std::move(value_2);
+  slg_program::hop::model::Player value_3 = rt::checked(slg_program::hop::model::Player{
+      .at = rt::checked(slg_program::hop::geom::Vec3{.x = 5050_i, .y = 0_i, .z = 0_i}), .grounded = true});
+  rt::claim(valid(value_3), "this `@given` value of hop.world.player");
+  ctx.world.player = std::move(value_3);
+}
+void steps_hop_world_between_two_crawlers_at_the_flag([[maybe_unused]] program::Machine& ctx) {}
+
+// test hop.world.falling_onto_the_line (hop/world.slg:307)
+void given_hop_world_falling_onto_the_line([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
+  slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
+  rt::claim(valid(value), "this `@given` value of hop.world.stage");
+  ctx.world.stage = std::move(value);
+  slg_program::hop::model::Player value_2 = rt::checked(slg_program::hop::model::Player{
+      .at = rt::checked(slg_program::hop::geom::Vec3{.x = 1280_i, .y = -2002_i, .z = 0_i}),
+      .vel = rt::checked(slg_program::hop::geom::Vec3{.x = 0_i, .y = -44_i, .z = 0_i})});
+  rt::claim(valid(value_2), "this `@given` value of hop.world.player");
+  ctx.world.player = std::move(value_2);
+}
+void steps_hop_world_falling_onto_the_line([[maybe_unused]] program::Machine& ctx) {}
+
+// test hop.world.about_to_fall_out (hop/world.slg:313)
 void given_hop_world_about_to_fall_out([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -1277,7 +1491,7 @@ void given_hop_world_about_to_fall_out([[maybe_unused]] Checks& suite, [[maybe_u
 }
 void steps_hop_world_about_to_fall_out([[maybe_unused]] program::Machine& ctx) {}
 
-// test hop.world.about_to_fall_out_for_the_last_time (hop/world.slg:300)
+// test hop.world.about_to_fall_out_for_the_last_time (hop/world.slg:319)
 void given_hop_world_about_to_fall_out_for_the_last_time([[maybe_unused]] Checks& suite,
                                                          [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
@@ -1294,7 +1508,7 @@ void given_hop_world_about_to_fall_out_for_the_last_time([[maybe_unused]] Checks
 }
 void steps_hop_world_about_to_fall_out_for_the_last_time([[maybe_unused]] program::Machine& ctx) {}
 
-// test hop.world.beside_the_flag (hop/world.slg:307)
+// test hop.world.beside_the_flag (hop/world.slg:326)
 void given_hop_world_beside_the_flag([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -1307,7 +1521,7 @@ void given_hop_world_beside_the_flag([[maybe_unused]] Checks& suite, [[maybe_unu
 void steps_hop_world_beside_the_flag([[maybe_unused]] program::Machine& ctx) {}
 
 // a gem already taken, then a fall
-// test hop.world.about_to_fall_out_holding_a_gem (hop/world.slg:310)
+// test hop.world.about_to_fall_out_holding_a_gem (hop/world.slg:329)
 void given_hop_world_about_to_fall_out_holding_a_gem([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -1323,7 +1537,7 @@ void given_hop_world_about_to_fall_out_holding_a_gem([[maybe_unused]] Checks& su
 void steps_hop_world_about_to_fall_out_holding_a_gem([[maybe_unused]] program::Machine& ctx) {}
 
 // rising beside a crawler, feet above its middle
-// test hop.world.rising_beside_the_crawler (hop/world.slg:318)
+// test hop.world.rising_beside_the_crawler (hop/world.slg:337)
 void given_hop_world_rising_beside_the_crawler([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -1348,7 +1562,7 @@ void given_hop_world_rising_beside_the_crawler([[maybe_unused]] Checks& suite, [
 void steps_hop_world_rising_beside_the_crawler([[maybe_unused]] program::Machine& ctx) {}
 
 // under the mover, inside its thickness, falling
-// test hop.world.under_the_mover (hop/world.slg:327)
+// test hop.world.under_the_mover (hop/world.slg:346)
 void given_hop_world_under_the_mover([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::ridge();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -1361,7 +1575,7 @@ void given_hop_world_under_the_mover([[maybe_unused]] Checks& suite, [[maybe_unu
 void steps_hop_world_under_the_mover([[maybe_unused]] program::Machine& ctx) {}
 
 // falling as fast as anything falls, onto the first floor
-// test hop.world.falling_fast_onto_the_floor (hop/world.slg:331)
+// test hop.world.falling_fast_onto_the_floor (hop/world.slg:350)
 void given_hop_world_falling_fast_onto_the_floor([[maybe_unused]] Checks& suite, [[maybe_unused]] Machine& ctx) {
   slg_program::hop::model::Level value = slg_program::hop::levels::meadow();
   rt::claim(valid(value), "this `@given` value of hop.world.stage");
@@ -1446,7 +1660,7 @@ void run(const rt::test::Config& config) {
     see_6(e.args.at(0).as<slg_program::hop::model::Pad>(), seen);
   }};
   // the hero plays the levels there are: nothing else is ever the stage, so every other law starts in one
-  // law hop.laws.the_stage_is_a_level (hop/laws.slg:7)
+  // law hop.laws.the_stage_is_a_level (hop/laws.slg:8)
   suite.laws.push_back(
       {.name = "hop.laws.the_stage_is_a_level",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
@@ -1461,7 +1675,59 @@ void run(const rt::test::Config& config) {
        .traced = {program::rule::hop_world_start},
        .start = {program::rule::hop_world_start, program::rule::hop_world_step},
        .whole_decides = true,
-       .starts_under = {0, 5, 6, 7, 8, 9, 10, 11},
+       .starts_under = {0, 6, 7, 8, 9, 10, 11, 12},
+       .has_params = false,
+       .mentions = Mentions{
+           {{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
+             6_i,        8_i,     9_i,   10_i,  11_i,  16_i,  20_i,  24_i,  32_i,   34_i,   40_i,     43_i,  45_i,
+             48_i,       52_i,    53_i,  56_i,  60_i,  62_i,  64_i,  68_i,  72_i,   74_i,   76_i,     80_i,  82_i,
+             84_i,       88_i,    90_i,  94_i,  96_i,  98_i,  100_i, 128_i, 135_i,  150_i,  160_i,    170_i, 180_i,
+             192_i,      210_i,   225_i, 255_i, 270_i, 315_i, 359_i, 768_i, 1024_i, 2048_i, 1048576_i},
+            {" "s, " gem "s, " jump"s, " land"s, " lost"s, " stomp "s, " won"s, "0 level "s, "fall"s, "hit"s, "meadow"s,
+             "ridge"s}},
+           [](Seen& seen) {
+    see_0(slg_program::hop::levels::grass, seen);
+    see_0(slg_program::hop::levels::stone, seen);
+    see_0(slg_program::hop::levels::wood, seen);
+    see_1(slg_program::hop::levels::meadow(), seen);
+    see_1(slg_program::hop::levels::ridge(), seen);
+    see_2(slg_program::hop::physics::body_half, seen);
+    see_2(slg_program::hop::physics::crawler_half, seen);
+    see_3(slg_program::hop::physics::gem_half, seen);
+    see_2(slg_program::hop::physics::goal_half, seen);
+    see_3(slg_program::hop::physics::run_speed, seen);
+    see_3(slg_program::hop::physics::diagonal_speed, seen);
+    see_3(slg_program::hop::physics::ground_accel, seen);
+    see_3(slg_program::hop::physics::air_accel, seen);
+    see_3(slg_program::hop::physics::gravity, seen);
+    see_3(slg_program::hop::physics::max_fall, seen);
+    see_3(slg_program::hop::physics::jump_speed, seen);
+    see_3(slg_program::hop::physics::hop_cut, seen);
+    see_3(slg_program::hop::physics::coyote_ticks, seen);
+    see_3(slg_program::hop::physics::stomp_bounce, seen);
+    see_3(slg_program::hop::physics::stomp_line, seen);
+    see_3(slg_program::hop::physics::kill_y, seen);
+  }}});
+  // whatever was played before, a level begins with three lives, nothing taken and every crawler at home
+  // law hop.laws.every_start_is_alike (hop/laws.slg:12)
+  suite.laws.push_back(
+      {.name = "hop.laws.every_start_is_alike",
+       .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
+    return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
+                [[maybe_unused]] const rt::Trace<World>&) -> bool {
+      return rt::all(rt::map(t.steps, [&](const rt::Step<program::World>& it) { return it.after; }),
+                     [&](const program::World& w) {
+        return w.mode == slg_program::hop::model::Mode::Playing && w.lives == 3_i && w.ticks == 0_i &&
+               rt::size(w.taken) == 0_i &&
+               w.player == rt::checked(slg_program::hop::model::Player{.at = w.stage.start}) &&
+               rt::values(w.crawlers) == w.stage.crawlers;
+      });
+    }};
+  },
+       .traced = {program::rule::hop_world_start},
+       .start = {program::rule::hop_world_start, program::rule::hop_world_step},
+       .whole_decides = false,
+       .starts_under = {0, 6, 7, 8, 9, 10, 11, 12},
        .has_params = false,
        .mentions = Mentions{
            {{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
@@ -1495,21 +1761,21 @@ void run(const rt::test::Config& config) {
     see_3(slg_program::hop::physics::kill_y, seen);
   }}});
   // a gem once taken stays taken until the level starts again
-  // law hop.laws.taken_only_grows (hop/laws.slg:11)
+  // law hop.laws.taken_only_grows (hop/laws.slg:23)
   suite.laws.push_back(
       {.name = "hop.laws.taken_only_grows",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
     return {[=]([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t,
                 [[maybe_unused]] const rt::Trace<World>&) -> bool {
       return rt::all(t.steps, [&](const rt::Step<program::World>& s) {
-        return rt::all(rt::list(s.before.taken), [&](rt::Int g) { return rt::contains(s.after.taken, g); });
+        return rt::all(rt::list(s.before.taken), [&](rt::Int g_2) { return rt::contains(s.after.taken, g_2); });
       });
     }};
   },
        .traced = {program::rule::hop_world_step},
        .start = {program::rule::hop_world_start, program::rule::hop_world_step},
        .whole_decides = true,
-       .starts_under = {0, 5, 6, 7, 8, 9, 10, 11},
+       .starts_under = {0, 6, 7, 8, 9, 10, 11, 12},
        .has_params = false,
        .mentions = Mentions{
            {{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
@@ -1543,7 +1809,7 @@ void run(const rt::test::Config& config) {
     see_3(slg_program::hop::physics::kill_y, seen);
   }}});
   // lives only go down during play
-  // law hop.laws.lives_never_rise (hop/laws.slg:15)
+  // law hop.laws.lives_never_rise (hop/laws.slg:27)
   suite.laws.push_back(
       {.name = "hop.laws.lives_never_rise",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
@@ -1555,7 +1821,7 @@ void run(const rt::test::Config& config) {
        .traced = {program::rule::hop_world_step},
        .start = {program::rule::hop_world_start, program::rule::hop_world_step},
        .whole_decides = true,
-       .starts_under = {0, 5, 6, 7, 8, 9, 10, 11},
+       .starts_under = {0, 6, 7, 8, 9, 10, 11, 12},
        .has_params = false,
        .mentions = Mentions{
            {{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
@@ -1589,7 +1855,7 @@ void run(const rt::test::Config& config) {
     see_3(slg_program::hop::physics::kill_y, seen);
   }}});
   // a finished game is final: a step is refused and nothing moves
-  // law hop.laws.over_is_final (hop/laws.slg:19)
+  // law hop.laws.over_is_final (hop/laws.slg:31)
   suite.laws.push_back(
       {.name = "hop.laws.over_is_final",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
@@ -1603,7 +1869,7 @@ void run(const rt::test::Config& config) {
        .traced = {program::rule::hop_world_step},
        .start = {program::rule::hop_world_start, program::rule::hop_world_step},
        .whole_decides = true,
-       .starts_under = {0, 5, 6, 7, 8, 9, 10, 11},
+       .starts_under = {0, 6, 7, 8, 9, 10, 11, 12},
        .has_params = false,
        .mentions = Mentions{
            {{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
@@ -1637,7 +1903,7 @@ void run(const rt::test::Config& config) {
     see_3(slg_program::hop::physics::kill_y, seen);
   }}});
   // time moves one tick per accepted step
-  // law hop.laws.one_tick_per_step (hop/laws.slg:23)
+  // law hop.laws.one_tick_per_step (hop/laws.slg:35)
   suite.laws.push_back(
       {.name = "hop.laws.one_tick_per_step",
        .bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {
@@ -1651,7 +1917,7 @@ void run(const rt::test::Config& config) {
        .traced = {program::rule::hop_world_step},
        .start = {program::rule::hop_world_start, program::rule::hop_world_step},
        .whole_decides = true,
-       .starts_under = {0, 5, 6, 7, 8, 9, 10, 11},
+       .starts_under = {0, 6, 7, 8, 9, 10, 11, 12},
        .has_params = false,
        .mentions = Mentions{
            {{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
@@ -1700,7 +1966,7 @@ void run(const rt::test::Config& config) {
        .traced = {program::rule::hop_world_start, program::rule::hop_world_step, program::rule::hop_world_lose},
        .start = {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
        .whole_decides = true,
-       .starts_under = {0, 5, 6, 7, 8, 9, 10, 11},
+       .starts_under = {0, 6, 7, 8, 9, 10, 11, 12},
        .has_params = false,
        .mentions = Mentions{
            {{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,     4_i,      5_i,
@@ -1751,7 +2017,7 @@ void run(const rt::test::Config& config) {
        .traced = {program::rule::hop_world_start, program::rule::hop_world_step, program::rule::hop_world_lose},
        .start = {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
        .whole_decides = true,
-       .starts_under = {0, 5, 6, 7, 8, 9, 10, 11},
+       .starts_under = {0, 6, 7, 8, 9, 10, 11, 12},
        .has_params = false,
        .mentions = Mentions{
            {{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,   2_i,    3_i,    4_i,    5_i,
@@ -1803,7 +2069,7 @@ void run(const rt::test::Config& config) {
        .traced = {program::rule::hop_world_start, program::rule::hop_world_step},
        .start = {program::rule::hop_world_start, program::rule::hop_world_step},
        .whole_decides = true,
-       .starts_under = {0, 5, 6, 7, 8, 9, 10, 11},
+       .starts_under = {0, 6, 7, 8, 9, 10, 11, 12},
        .has_params = false,
        .mentions = Mentions{
            {{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
@@ -1853,7 +2119,7 @@ void run(const rt::test::Config& config) {
        .traced = {program::rule::hop_world_start, program::rule::hop_world_step, program::rule::hop_world_lose},
        .start = {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
        .whole_decides = true,
-       .starts_under = {0, 5, 6, 7, 8, 9, 10, 11},
+       .starts_under = {0, 6, 7, 8, 9, 10, 11, 12},
        .has_params = false,
        .mentions = Mentions{
            {{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
@@ -1909,7 +2175,7 @@ void run(const rt::test::Config& config) {
        .traced = {program::rule::hop_world_start, program::rule::hop_world_step, program::rule::hop_world_lose},
        .start = {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
        .whole_decides = true,
-       .starts_under = {0, 5, 6, 7, 8, 9, 10, 11},
+       .starts_under = {0, 6, 7, 8, 9, 10, 11, 12},
        .has_params = false,
        .mentions = Mentions{
            {{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
@@ -1957,7 +2223,7 @@ void run(const rt::test::Config& config) {
        .traced = {program::rule::hop_world_start, program::rule::hop_world_step, program::rule::hop_world_lose},
        .start = {program::rule::hop_world_start, program::rule::hop_world_lose, program::rule::hop_world_step},
        .whole_decides = true,
-       .starts_under = {0, 5, 6, 7, 8, 9, 10, 11},
+       .starts_under = {0, 6, 7, 8, 9, 10, 11, 12},
        .has_params = false,
        .mentions = Mentions{
            {{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
@@ -2007,7 +2273,7 @@ void run(const rt::test::Config& config) {
        .traced = {program::rule::hop_world_start, program::rule::hop_world_step},
        .start = {program::rule::hop_world_start, program::rule::hop_world_step},
        .whole_decides = true,
-       .starts_under = {0, 5, 6, 7, 8, 9, 10, 11},
+       .starts_under = {0, 6, 7, 8, 9, 10, 11, 12},
        .has_params = false,
        .mentions = Mentions{
            {{-1048576_i, -2048_i, -8_i,  -6_i,  -4_i,  -2_i,  -1_i,  0_i,   1_i,    2_i,    3_i,      4_i,   5_i,
@@ -2054,6 +2320,15 @@ void run(const rt::test::Config& config) {
       return rt::checked(slg_program::hop::geom::Box{
           .lo = rt::checked(slg_program::hop::geom::Vec3{.x = -64_i, .y = 0_i, .z = -64_i}),
           .hi = rt::checked(slg_program::hop::geom::Vec3{.x = 64_i, .y = 192_i, .z = 64_i})});
+    });
+  });
+  suite.case_fn("hop.geom.around_centre case[0]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = rt::checked(slg_program::hop::geom::Vec3{.x = 10_i, .y = 20_i, .z = 30_i});
+    const auto arg_1 = 2_i;
+    return rt::test::gives([&] { return slg_program::hop::geom::around_centre(arg_0, arg_1); }, [&] {
+      return rt::checked(slg_program::hop::geom::Box{
+          .lo = rt::checked(slg_program::hop::geom::Vec3{.x = 8_i, .y = 18_i, .z = 28_i}),
+          .hi = rt::checked(slg_program::hop::geom::Vec3{.x = 12_i, .y = 22_i, .z = 32_i})});
     });
   });
   suite.case_fn("hop.geom.overlaps case[0]", []([[maybe_unused]] Machine& ctx) {
@@ -2155,6 +2430,7 @@ void run(const rt::test::Config& config) {
   suite.law(2);
   suite.law(3);
   suite.law(4);
+  suite.law(5);
   suite.case_fn("hop.levels.q case[0]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = 4_i;
     return rt::test::gives([&] { return slg_program::hop::levels::q(arg_0); }, [&] { return 256_i; });
@@ -2174,11 +2450,21 @@ void run(const rt::test::Config& config) {
                            [&] { return rt::checked(slg_program::hop::geom::Vec3{.x = 16_i, .y = 0_i, .z = 0_i}); });
   });
   suite.case_fn("hop.physics.walk_target case[2]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = slg_program::hop::model::Pad{.forward = true};
+    return rt::test::gives([&] { return slg_program::hop::physics::walk_target(arg_0); },
+                           [&] { return rt::checked(slg_program::hop::geom::Vec3{.x = 0_i, .y = 0_i, .z = -16_i}); });
+  });
+  suite.case_fn("hop.physics.walk_target case[3]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = slg_program::hop::model::Pad{.left = true, .forward = true};
     return rt::test::gives([&] { return slg_program::hop::physics::walk_target(arg_0); },
                            [&] { return rt::checked(slg_program::hop::geom::Vec3{.x = -11_i, .y = 0_i, .z = -11_i}); });
   });
-  suite.case_fn("hop.physics.walk_target case[3]", []([[maybe_unused]] Machine& ctx) {
+  suite.case_fn("hop.physics.walk_target case[4]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = slg_program::hop::model::Pad{.right = true, .back = true};
+    return rt::test::gives([&] { return slg_program::hop::physics::walk_target(arg_0); },
+                           [&] { return rt::checked(slg_program::hop::geom::Vec3{.x = 11_i, .y = 0_i, .z = 11_i}); });
+  });
+  suite.case_fn("hop.physics.walk_target case[5]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = slg_program::hop::model::Pad{.left = true, .right = true};
     return rt::test::gives([&] { return slg_program::hop::physics::walk_target(arg_0); },
                            [&] { return rt::checked(slg_program::hop::geom::Vec3{.x = 0_i, .y = 0_i, .z = 0_i}); });
@@ -2202,6 +2488,31 @@ void run(const rt::test::Config& config) {
     const auto arg_0 = slg_program::hop::model::Pad{.left = true, .back = true};
     const auto arg_1 = 0_i;
     return rt::test::gives([&] { return slg_program::hop::physics::facing(arg_0, arg_1); }, [&] { return 225_i; });
+  });
+  suite.case_fn("hop.physics.facing case[4]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = slg_program::hop::model::Pad{.left = true, .forward = true};
+    const auto arg_1 = 0_i;
+    return rt::test::gives([&] { return slg_program::hop::physics::facing(arg_0, arg_1); }, [&] { return 135_i; });
+  });
+  suite.case_fn("hop.physics.facing case[5]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = slg_program::hop::model::Pad{.right = true, .forward = true};
+    const auto arg_1 = 0_i;
+    return rt::test::gives([&] { return slg_program::hop::physics::facing(arg_0, arg_1); }, [&] { return 45_i; });
+  });
+  suite.case_fn("hop.physics.facing case[6]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = slg_program::hop::model::Pad{.right = true, .back = true};
+    const auto arg_1 = 0_i;
+    return rt::test::gives([&] { return slg_program::hop::physics::facing(arg_0, arg_1); }, [&] { return 315_i; });
+  });
+  suite.case_fn("hop.physics.facing case[7]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = slg_program::hop::model::Pad{.left = true};
+    const auto arg_1 = 0_i;
+    return rt::test::gives([&] { return slg_program::hop::physics::facing(arg_0, arg_1); }, [&] { return 180_i; });
+  });
+  suite.case_fn("hop.physics.facing case[8]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = slg_program::hop::model::Pad{.back = true};
+    const auto arg_1 = 0_i;
+    return rt::test::gives([&] { return slg_program::hop::physics::facing(arg_0, arg_1); }, [&] { return 270_i; });
   });
   suite.case_fn("hop.physics.patrol case[0]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = rt::checked(
@@ -2238,6 +2549,45 @@ void run(const rt::test::Config& config) {
           .dir = -1_i,
           .speed = 4_i});
     });
+  });
+  suite.case_fn("hop.physics.stomps case[0]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = 164_i;
+    const auto arg_1 = -1_i;
+    const auto arg_2 = rt::checked(slg_program::hop::model::Crawler{
+        .no = 1_i,
+        .at = rt::checked(slg_program::hop::geom::Vec3{.x = 0_i, .y = 100_i, .z = 0_i}),
+        .lo = 0_i,
+        .hi = 0_i,
+        .dir = 1_i,
+        .speed = 1_i});
+    return rt::test::gives([&] { return slg_program::hop::physics::stomps(arg_0, arg_1, arg_2); },
+                           [&] { return true; });
+  });
+  suite.case_fn("hop.physics.stomps case[1]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = 163_i;
+    const auto arg_1 = -1_i;
+    const auto arg_2 = rt::checked(slg_program::hop::model::Crawler{
+        .no = 1_i,
+        .at = rt::checked(slg_program::hop::geom::Vec3{.x = 0_i, .y = 100_i, .z = 0_i}),
+        .lo = 0_i,
+        .hi = 0_i,
+        .dir = 1_i,
+        .speed = 1_i});
+    return rt::test::gives([&] { return slg_program::hop::physics::stomps(arg_0, arg_1, arg_2); },
+                           [&] { return false; });
+  });
+  suite.case_fn("hop.physics.stomps case[2]", []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = 164_i;
+    const auto arg_1 = 0_i;
+    const auto arg_2 = rt::checked(slg_program::hop::model::Crawler{
+        .no = 1_i,
+        .at = rt::checked(slg_program::hop::geom::Vec3{.x = 0_i, .y = 100_i, .z = 0_i}),
+        .lo = 0_i,
+        .hi = 0_i,
+        .dir = 1_i,
+        .speed = 1_i});
+    return rt::test::gives([&] { return slg_program::hop::physics::stomps(arg_0, arg_1, arg_2); },
+                           [&] { return false; });
   });
   suite.case_fn("hop.render.asset_name case[0]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = slg_program::hop::render::Asset::PipMesh;
@@ -2288,6 +2638,116 @@ void run(const rt::test::Config& config) {
     return rt::test::gives([&] { return slg_program::hop::render::draw_text(arg_0); },
                            [&] { return "mesh pip 1,2,3 90"s; });
   });
+  suite.test("hop.tests.axes.boxes_meet_on_every_axis", 0, {}, steps_hop_tests_axes_boxes_meet_on_every_axis);
+  suite.case_test("hop.tests.axes.a_wall_stops_a_run case[0]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = 24_i;
+    const auto arg_1 = 16_i;
+    return rt::test::gives([&]() -> slg_program::hop::physics::Axis {
+      return steps_hop_tests_axes_a_wall_stops_a_run(ctx, arg_0, arg_1);
+    }, [&] { return slg_program::hop::physics::Axis{.pos = 26_i, .vel = 0_i}; });
+  });
+  suite.case_test("hop.tests.axes.a_wall_stops_a_run case[1]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = 26_i;
+    const auto arg_1 = 1_i;
+    return rt::test::gives([&]() -> slg_program::hop::physics::Axis {
+      return steps_hop_tests_axes_a_wall_stops_a_run(ctx, arg_0, arg_1);
+    }, [&] { return slg_program::hop::physics::Axis{.pos = 26_i, .vel = 0_i}; });
+  });
+  suite.case_test("hop.tests.axes.a_wall_stops_a_run case[2]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = -24_i;
+    const auto arg_1 = -16_i;
+    return rt::test::gives([&]() -> slg_program::hop::physics::Axis {
+      return steps_hop_tests_axes_a_wall_stops_a_run(ctx, arg_0, arg_1);
+    }, [&] { return slg_program::hop::physics::Axis{.pos = -26_i, .vel = 0_i}; });
+  });
+  suite.case_test("hop.tests.axes.a_wall_stops_a_run case[3]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = 0_i;
+    const auto arg_1 = 16_i;
+    return rt::test::gives([&]() -> slg_program::hop::physics::Axis {
+      return steps_hop_tests_axes_a_wall_stops_a_run(ctx, arg_0, arg_1);
+    }, [&] { return slg_program::hop::physics::Axis{.pos = 16_i, .vel = 16_i}; });
+  });
+  suite.case_test("hop.tests.axes.a_wall_stops_a_run case[4]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = 0_i;
+    const auto arg_1 = 1_i;
+    return rt::test::gives([&]() -> slg_program::hop::physics::Axis {
+      return steps_hop_tests_axes_a_wall_stops_a_run(ctx, arg_0, arg_1);
+    }, [&] { return slg_program::hop::physics::Axis{.pos = 1_i, .vel = 1_i}; });
+  });
+  suite.case_test("hop.tests.axes.a_wall_stops_a_run case[5]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = 7_i;
+    const auto arg_1 = 0_i;
+    return rt::test::gives([&]() -> slg_program::hop::physics::Axis {
+      return steps_hop_tests_axes_a_wall_stops_a_run(ctx, arg_0, arg_1);
+    }, [&] { return slg_program::hop::physics::Axis{.pos = 7_i, .vel = 0_i}; });
+  });
+  suite.case_test("hop.tests.axes.floors_and_ceilings case[0]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = 20_i;
+    const auto arg_1 = -48_i;
+    return rt::test::gives([&]() -> slg_program::hop::physics::Fall {
+      return steps_hop_tests_axes_floors_and_ceilings(ctx, arg_0, arg_1);
+    }, [&] { return slg_program::hop::physics::Fall{.y = 10_i, .vel = 0_i, .grounded = true, .riding = {}}; });
+  });
+  suite.case_test("hop.tests.axes.floors_and_ceilings case[1]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = 10_i;
+    const auto arg_1 = -1_i;
+    return rt::test::gives([&]() -> slg_program::hop::physics::Fall {
+      return steps_hop_tests_axes_floors_and_ceilings(ctx, arg_0, arg_1);
+    }, [&] { return slg_program::hop::physics::Fall{.y = 10_i, .vel = 0_i, .grounded = true, .riding = {}}; });
+  });
+  suite.case_test("hop.tests.axes.floors_and_ceilings case[2]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = 100_i;
+    const auto arg_1 = 20_i;
+    return rt::test::gives([&]() -> slg_program::hop::physics::Fall {
+      return steps_hop_tests_axes_floors_and_ceilings(ctx, arg_0, arg_1);
+    }, [&] { return slg_program::hop::physics::Fall{.y = 108_i, .vel = 0_i, .grounded = false, .riding = {}}; });
+  });
+  suite.case_test("hop.tests.axes.floors_and_ceilings case[3]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = 108_i;
+    const auto arg_1 = 1_i;
+    return rt::test::gives([&]() -> slg_program::hop::physics::Fall {
+      return steps_hop_tests_axes_floors_and_ceilings(ctx, arg_0, arg_1);
+    }, [&] { return slg_program::hop::physics::Fall{.y = 108_i, .vel = 0_i, .grounded = false, .riding = {}}; });
+  });
+  suite.case_test("hop.tests.axes.floors_and_ceilings case[4]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = 50_i;
+    const auto arg_1 = -2_i;
+    return rt::test::gives([&]() -> slg_program::hop::physics::Fall {
+      return steps_hop_tests_axes_floors_and_ceilings(ctx, arg_0, arg_1);
+    }, [&] { return slg_program::hop::physics::Fall{.y = 48_i, .vel = -2_i, .grounded = false, .riding = {}}; });
+  });
+  suite.case_test("hop.tests.axes.platforms_catch_from_above case[0]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = 20_i;
+    const auto arg_1 = -48_i;
+    return rt::test::gives([&]() -> slg_program::hop::physics::Fall {
+      return steps_hop_tests_axes_platforms_catch_from_above(ctx, arg_0, arg_1);
+    }, [&] {
+      return slg_program::hop::physics::Fall{.y = 10_i, .vel = 0_i, .grounded = true, .riding = rt::some(1_i)};
+    });
+  });
+  suite.case_test("hop.tests.axes.platforms_catch_from_above case[1]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = 10_i;
+    const auto arg_1 = -1_i;
+    return rt::test::gives([&]() -> slg_program::hop::physics::Fall {
+      return steps_hop_tests_axes_platforms_catch_from_above(ctx, arg_0, arg_1);
+    }, [&] {
+      return slg_program::hop::physics::Fall{.y = 10_i, .vel = 0_i, .grounded = true, .riding = rt::some(1_i)};
+    });
+  });
+  suite.case_test("hop.tests.axes.platforms_catch_from_above case[2]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = 9_i;
+    const auto arg_1 = -1_i;
+    return rt::test::gives([&]() -> slg_program::hop::physics::Fall {
+      return steps_hop_tests_axes_platforms_catch_from_above(ctx, arg_0, arg_1);
+    }, [&] { return slg_program::hop::physics::Fall{.y = 8_i, .vel = -1_i, .grounded = false, .riding = {}}; });
+  });
+  suite.case_test("hop.tests.axes.platforms_catch_from_above case[3]", {}, []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = 11_i;
+    const auto arg_1 = -1_i;
+    return rt::test::gives([&]() -> slg_program::hop::physics::Fall {
+      return steps_hop_tests_axes_platforms_catch_from_above(ctx, arg_0, arg_1);
+    }, [&] { return slg_program::hop::physics::Fall{.y = 10_i, .vel = -1_i, .grounded = false, .riding = {}}; });
+  });
   suite.property("hop.tests.edge.touch_matches_raylib", "hop.tests.edge.touch_matches_raylib", {},
                  Mentions{{{-1048576_i, 1048576_i}, {}}}, []([[maybe_unused]] Gen g) -> Suite::Steps {
     const auto arg_0 = draw_10(g);
@@ -2296,29 +2756,41 @@ void run(const rt::test::Config& config) {
       steps_hop_tests_edge_touch_matches_raylib(ctx, arg_0, arg_1);
     };
   });
-  suite.test("hop.tests.moves.standing_still_stays_put", 1, {}, steps_hop_tests_moves_standing_still_stays_put);
-  suite.test("hop.tests.moves.running_reaches_full_speed", 2, {}, steps_hop_tests_moves_running_reaches_full_speed);
-  suite.test("hop.tests.moves.a_held_jump_peaks_at_380", 3, {}, steps_hop_tests_moves_a_held_jump_peaks_at_380);
-  suite.test("hop.tests.moves.a_short_hop_peaks_at_94", 4, {}, steps_hop_tests_moves_a_short_hop_peaks_at_94);
-  suite.test("hop.tests.moves.a_jump_needs_a_fresh_press", 5, {}, steps_hop_tests_moves_a_jump_needs_a_fresh_press);
-  suite.test("hop.tests.moves.a_jump_just_after_the_edge_still_counts", 6,
+  suite.test("hop.tests.moves.standing_still_stays_put", 5, {}, steps_hop_tests_moves_standing_still_stays_put);
+  suite.test("hop.tests.moves.running_reaches_full_speed", 6, {}, steps_hop_tests_moves_running_reaches_full_speed);
+  suite.test("hop.tests.moves.running_away_from_the_camera", 7, {}, steps_hop_tests_moves_running_away_from_the_camera);
+  suite.test("hop.tests.moves.a_held_jump_peaks_at_380", 8, {}, steps_hop_tests_moves_a_held_jump_peaks_at_380);
+  suite.test("hop.tests.moves.a_short_hop_peaks_at_94", 9, {}, steps_hop_tests_moves_a_short_hop_peaks_at_94);
+  suite.test("hop.tests.moves.a_jump_needs_a_fresh_press", 10, {}, steps_hop_tests_moves_a_jump_needs_a_fresh_press);
+  suite.test("hop.tests.moves.a_jump_just_after_the_edge_still_counts", 11,
              given_hop_tests_moves_a_jump_just_after_the_edge_still_counts,
              steps_hop_tests_moves_a_jump_just_after_the_edge_still_counts);
-  suite.test("hop.tests.moves.a_jump_long_after_the_edge_does_not", 7,
-             given_hop_tests_moves_a_jump_long_after_the_edge_does_not,
-             steps_hop_tests_moves_a_jump_long_after_the_edge_does_not);
-  suite.test("hop.tests.moves.a_wall_stops_the_body_flush", 8, given_hop_tests_moves_a_wall_stops_the_body_flush,
+  suite.case_test("hop.tests.moves.a_jump_counts_for_so_long case[0]", given_hop_tests_moves_a_jump_counts_for_so_long,
+                  []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = 5_i;
+    return rt::test::gives([&]() -> rt::Int { return steps_hop_tests_moves_a_jump_counts_for_so_long(ctx, arg_0); },
+                           [&] { return 38_i; });
+  });
+  suite.case_test("hop.tests.moves.a_jump_counts_for_so_long case[1]", given_hop_tests_moves_a_jump_counts_for_so_long,
+                  []([[maybe_unused]] Machine& ctx) {
+    const auto arg_0 = 6_i;
+    return rt::test::gives([&]() -> rt::Int { return steps_hop_tests_moves_a_jump_counts_for_so_long(ctx, arg_0); },
+                           [&] { return -14_i; });
+  });
+  suite.test("hop.tests.moves.one_edge_one_jump", 13, given_hop_tests_moves_one_edge_one_jump,
+             steps_hop_tests_moves_one_edge_one_jump);
+  suite.test("hop.tests.moves.a_wall_stops_the_body_flush", 14, given_hop_tests_moves_a_wall_stops_the_body_flush,
              steps_hop_tests_moves_a_wall_stops_the_body_flush);
-  suite.test("hop.tests.moves.a_ceiling_stops_a_jump", 9, given_hop_tests_moves_a_ceiling_stops_a_jump,
+  suite.test("hop.tests.moves.a_ceiling_stops_a_jump", 15, given_hop_tests_moves_a_ceiling_stops_a_jump,
              steps_hop_tests_moves_a_ceiling_stops_a_jump);
-  suite.test("hop.tests.moves.a_rider_moves_with_the_mover", 10, given_hop_tests_moves_a_rider_moves_with_the_mover,
+  suite.test("hop.tests.moves.a_rider_moves_with_the_mover", 16, given_hop_tests_moves_a_rider_moves_with_the_mover,
              steps_hop_tests_moves_a_rider_moves_with_the_mover);
-  suite.test("hop.tests.moves.a_mover_catches_a_falling_body", 11, given_hop_tests_moves_a_mover_catches_a_falling_body,
+  suite.test("hop.tests.moves.a_mover_catches_a_falling_body", 17, given_hop_tests_moves_a_mover_catches_a_falling_body,
              steps_hop_tests_moves_a_mover_catches_a_falling_body);
-  suite.test("hop.tests.moves.a_mover_never_catches_from_below", 12,
+  suite.test("hop.tests.moves.a_mover_never_catches_from_below", 18,
              given_hop_tests_moves_a_mover_never_catches_from_below,
              steps_hop_tests_moves_a_mover_never_catches_from_below);
-  suite.test("hop.tests.moves.a_fast_fall_lands", 13, given_hop_tests_moves_a_fast_fall_lands,
+  suite.test("hop.tests.moves.a_fast_fall_lands", 19, given_hop_tests_moves_a_fast_fall_lands,
              steps_hop_tests_moves_a_fast_fall_lands);
   suite.case_fn("hop.tests.runs.pad_of case[0]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "-"s;
@@ -2335,57 +2807,70 @@ void run(const rt::test::Config& config) {
     return rt::test::gives([&] { return slg_program::hop::tests::runs::pad_of(arg_0); },
                            [&] { return slg_program::hop::model::Pad{.left = true, .forward = true, .back = true}; });
   });
-  suite.test("hop.tests.runs.the_meadow_can_be_won", 14, {}, steps_hop_tests_runs_the_meadow_can_be_won);
-  suite.test("hop.tests.runs.the_ridge_can_be_won", 15, {}, steps_hop_tests_runs_the_ridge_can_be_won);
-  suite.test("hop.tests.touches.a_gem_is_taken_once", 16, given_hop_tests_touches_a_gem_is_taken_once,
+  suite.test("hop.tests.runs.the_meadow_can_be_won", 20, {}, steps_hop_tests_runs_the_meadow_can_be_won);
+  suite.test("hop.tests.runs.the_ridge_can_be_won", 21, {}, steps_hop_tests_runs_the_ridge_can_be_won);
+  suite.test("hop.tests.touches.a_gem_is_taken_once", 22, given_hop_tests_touches_a_gem_is_taken_once,
              steps_hop_tests_touches_a_gem_is_taken_once);
-  suite.test("hop.tests.touches.a_fall_keeps_the_gems", 17, given_hop_tests_touches_a_fall_keeps_the_gems,
+  suite.test("hop.tests.touches.a_gem_is_not_taken_from_below", 23,
+             given_hop_tests_touches_a_gem_is_not_taken_from_below,
+             steps_hop_tests_touches_a_gem_is_not_taken_from_below);
+  suite.test("hop.tests.touches.a_fall_keeps_the_gems", 24, given_hop_tests_touches_a_fall_keeps_the_gems,
              steps_hop_tests_touches_a_fall_keeps_the_gems);
-  suite.test("hop.tests.touches.rising_into_a_crawler_hurts", 18, given_hop_tests_touches_rising_into_a_crawler_hurts,
+  suite.test("hop.tests.touches.rising_into_a_crawler_hurts", 25, given_hop_tests_touches_rising_into_a_crawler_hurts,
              steps_hop_tests_touches_rising_into_a_crawler_hurts);
-  suite.test("hop.tests.touches.a_stomp_removes_the_crawler", 19, given_hop_tests_touches_a_stomp_removes_the_crawler,
+  suite.test("hop.tests.touches.a_stomp_removes_the_crawler", 26, given_hop_tests_touches_a_stomp_removes_the_crawler,
              steps_hop_tests_touches_a_stomp_removes_the_crawler);
-  suite.test("hop.tests.touches.a_crawler_hurts_from_the_side", 20,
+  suite.test("hop.tests.touches.a_crawler_hurts_from_the_side", 27,
              given_hop_tests_touches_a_crawler_hurts_from_the_side,
              steps_hop_tests_touches_a_crawler_hurts_from_the_side);
-  suite.test("hop.tests.touches.falling_out_costs_a_life", 21, given_hop_tests_touches_falling_out_costs_a_life,
+  suite.test("hop.tests.touches.one_tick_costs_one_life", 28, given_hop_tests_touches_one_tick_costs_one_life,
+             steps_hop_tests_touches_one_tick_costs_one_life);
+  suite.test("hop.tests.touches.the_line_itself_is_no_fall", 29, given_hop_tests_touches_the_line_itself_is_no_fall,
+             steps_hop_tests_touches_the_line_itself_is_no_fall);
+  suite.test("hop.tests.touches.falling_out_costs_a_life", 30, given_hop_tests_touches_falling_out_costs_a_life,
              steps_hop_tests_touches_falling_out_costs_a_life);
-  suite.test("hop.tests.touches.the_last_life_ends_the_game", 22, given_hop_tests_touches_the_last_life_ends_the_game,
+  suite.test("hop.tests.touches.the_last_life_ends_the_game", 31, given_hop_tests_touches_the_last_life_ends_the_game,
              steps_hop_tests_touches_the_last_life_ends_the_game);
-  suite.test("hop.tests.touches.reaching_the_flag_wins", 23, given_hop_tests_touches_reaching_the_flag_wins,
+  suite.test("hop.tests.touches.reaching_the_flag_wins", 32, given_hop_tests_touches_reaching_the_flag_wins,
              steps_hop_tests_touches_reaching_the_flag_wins);
-  suite.test("hop.tests.touches.starting_again_resets_everything", 24, {},
+  suite.test("hop.tests.touches.starting_again_resets_everything", 33, {},
              steps_hop_tests_touches_starting_again_resets_everything);
-  suite.law(5);
   suite.law(6);
   suite.law(7);
   suite.law(8);
   suite.law(9);
   suite.law(10);
   suite.law(11);
-  suite.test("hop.world.past_the_first_ledge", 25, given_hop_world_past_the_first_ledge,
+  suite.law(12);
+  suite.test("hop.world.past_the_first_ledge", 34, given_hop_world_past_the_first_ledge,
              steps_hop_world_past_the_first_ledge);
-  suite.test("hop.world.running_at_the_step", 26, given_hop_world_running_at_the_step,
+  suite.test("hop.world.running_at_the_step", 35, given_hop_world_running_at_the_step,
              steps_hop_world_running_at_the_step);
-  suite.test("hop.world.under_a_low_ceiling", 27, given_hop_world_under_a_low_ceiling,
+  suite.test("hop.world.under_a_low_ceiling", 36, given_hop_world_under_a_low_ceiling,
              steps_hop_world_under_a_low_ceiling);
-  suite.test("hop.world.riding_the_mover", 28, given_hop_world_riding_the_mover, steps_hop_world_riding_the_mover);
-  suite.test("hop.world.above_the_mover", 29, given_hop_world_above_the_mover, steps_hop_world_above_the_mover);
-  suite.test("hop.world.at_the_third_gem", 30, given_hop_world_at_the_third_gem, steps_hop_world_at_the_third_gem);
-  suite.test("hop.world.falling_on_the_crawler", 31, given_hop_world_falling_on_the_crawler,
+  suite.test("hop.world.riding_the_mover", 37, given_hop_world_riding_the_mover, steps_hop_world_riding_the_mover);
+  suite.test("hop.world.above_the_mover", 38, given_hop_world_above_the_mover, steps_hop_world_above_the_mover);
+  suite.test("hop.world.at_the_third_gem", 39, given_hop_world_at_the_third_gem, steps_hop_world_at_the_third_gem);
+  suite.test("hop.world.under_the_first_gem", 40, given_hop_world_under_the_first_gem,
+             steps_hop_world_under_the_first_gem);
+  suite.test("hop.world.falling_on_the_crawler", 41, given_hop_world_falling_on_the_crawler,
              steps_hop_world_falling_on_the_crawler);
-  suite.test("hop.world.running_at_the_crawler", 32, given_hop_world_running_at_the_crawler,
+  suite.test("hop.world.running_at_the_crawler", 42, given_hop_world_running_at_the_crawler,
              steps_hop_world_running_at_the_crawler);
-  suite.test("hop.world.about_to_fall_out", 33, given_hop_world_about_to_fall_out, steps_hop_world_about_to_fall_out);
-  suite.test("hop.world.about_to_fall_out_for_the_last_time", 34, given_hop_world_about_to_fall_out_for_the_last_time,
+  suite.test("hop.world.between_two_crawlers_at_the_flag", 43, given_hop_world_between_two_crawlers_at_the_flag,
+             steps_hop_world_between_two_crawlers_at_the_flag);
+  suite.test("hop.world.falling_onto_the_line", 44, given_hop_world_falling_onto_the_line,
+             steps_hop_world_falling_onto_the_line);
+  suite.test("hop.world.about_to_fall_out", 45, given_hop_world_about_to_fall_out, steps_hop_world_about_to_fall_out);
+  suite.test("hop.world.about_to_fall_out_for_the_last_time", 46, given_hop_world_about_to_fall_out_for_the_last_time,
              steps_hop_world_about_to_fall_out_for_the_last_time);
-  suite.test("hop.world.beside_the_flag", 35, given_hop_world_beside_the_flag, steps_hop_world_beside_the_flag);
-  suite.test("hop.world.about_to_fall_out_holding_a_gem", 36, given_hop_world_about_to_fall_out_holding_a_gem,
+  suite.test("hop.world.beside_the_flag", 47, given_hop_world_beside_the_flag, steps_hop_world_beside_the_flag);
+  suite.test("hop.world.about_to_fall_out_holding_a_gem", 48, given_hop_world_about_to_fall_out_holding_a_gem,
              steps_hop_world_about_to_fall_out_holding_a_gem);
-  suite.test("hop.world.rising_beside_the_crawler", 37, given_hop_world_rising_beside_the_crawler,
+  suite.test("hop.world.rising_beside_the_crawler", 49, given_hop_world_rising_beside_the_crawler,
              steps_hop_world_rising_beside_the_crawler);
-  suite.test("hop.world.under_the_mover", 38, given_hop_world_under_the_mover, steps_hop_world_under_the_mover);
-  suite.test("hop.world.falling_fast_onto_the_floor", 39, given_hop_world_falling_fast_onto_the_floor,
+  suite.test("hop.world.under_the_mover", 50, given_hop_world_under_the_mover, steps_hop_world_under_the_mover);
+  suite.test("hop.world.falling_fast_onto_the_floor", 51, given_hop_world_falling_fast_onto_the_floor,
              steps_hop_world_falling_fast_onto_the_floor);
 }
 

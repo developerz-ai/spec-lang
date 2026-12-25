@@ -117,7 +117,7 @@ impl Numbered for Case {
     }
 }
 
-/// Numbers and texts, and what holds them. Of anything else nothing is told: two that differ in it have one number.
+/// What a parameter or a state holds. Of anything else nothing is told: two that differ in it have one number.
 fn add(v: &Value, all: &mut DefaultHasher) {
     if let Some(n) = steps(v) {
         return n.hash(all);
@@ -127,7 +127,7 @@ fn add(v: &Value, all: &mut DefaultHasher) {
         xs.iter().for_each(|x| add(x, all));
     };
     match v {
-        Value::List(xs) => each(xs),
+        Value::List(xs) | Value::Array(xs) => each(xs),
         Value::Tuple(xs) | Value::Record(_, xs) => each(xs),
         Value::Variant(_, tag, xs) => {
             each(xs);
@@ -140,7 +140,9 @@ fn add(v: &Value, all: &mut DefaultHasher) {
         }),
         Value::Id(n) => n.hash(all),
         Value::Bool(b) => b.hash(all),
-        Value::Text(t) => t.hash(all),
+        Value::Text(t) | Value::Url(t) | Value::Token(t) => t.hash(all),
+        Value::Bytes(b) => b.hash(all),
+        Value::Float(x) => x.hash(all),
         _ => {}
     }
 }
@@ -168,5 +170,31 @@ fn each(v: &Value, to: &mut dyn FnMut(&Value, i128) -> Option<i128>) -> Value {
         Value::Variant(t, tag, xs) => Value::Variant(*t, *tag, all(xs).into()),
         Value::Map(m) => Value::Map(Rc::new(m.iter().map(|(k, x)| (k.clone(), each(x, to))).collect())),
         v => v.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+    use spec_lang_ir::num::F64;
+
+    /// Calls with one number are compared one by one, so those that differ in one argument, of whatever type, have two.
+    #[test]
+    fn two_calls_that_differ_have_two_numbers() {
+        let of = |v: Value| Case { args: vec![v], world: None, now: None };
+        let text = |t: &str| -> [Value; 3] { [Value::Text(t.into()), Value::Url(t.into()), Value::Token(t.into())] };
+        let more = |t: &str, x: f64| {
+            let whole = Value::Int(x as i128);
+            [Value::Bytes(t.as_bytes().into()), Value::Float(F64::new(x)), Value::Array(Rc::new(vec![whole]))]
+        };
+        let (a, b) = ([text("a"), more("a", 1.0)].concat(), [text("b"), more("b", 2.0)].concat());
+        for (a, b) in a.into_iter().zip(b) {
+            let (a, b) = (of(a), of(b));
+            assert!(!a.is(&b) && a.is(&a.clone()));
+            let number = |case: &Case| Numbered::number(case);
+            assert_ne!(number(&a), number(&b), "{a:?} and {b:?}");
+            assert_eq!(number(&a), number(&a.clone()));
+        }
     }
 }

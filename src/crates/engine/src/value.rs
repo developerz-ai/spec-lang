@@ -75,8 +75,9 @@ impl RangeValue {
     }
 }
 
-/// A lambda with the locals it saw.
-#[derive(Debug)]
+/// A lambda with the locals it saw. No program compares two; the tools put calls in an order, by what a function is: the
+/// place it is written at, and what it holds.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Closure {
     pub lambda: LambdaId,
     pub captured: Rc<Vec<(Name, Value)>>,
@@ -291,7 +292,7 @@ impl Ord for Value {
             (Record(t, a), Record(u, b)) => t.cmp(u).then_with(|| shared(a, b)),
             (Variant(t, x, a), Variant(u, y, b)) => t.cmp(u).then(x.cmp(y)).then_with(|| shared(a, b)),
             (Range(a), Range(b)) => a.cmp(b),
-            (Func(a), Func(b)) => (Rc::as_ptr(a) as usize).cmp(&(Rc::as_ptr(b) as usize)),
+            (Func(a), Func(b)) => shared(a, b),
             (Failure(a), Failure(b)) => a.cmp(b),
             (Event(a), Event(b)) => a.cmp(b),
             (World(a), World(b)) => a.world.cmp(&b.world),
@@ -351,15 +352,14 @@ mod tests {
         let automaton = || Automaton { classes: Vec::new(), next: Vec::new(), accept: Vec::new() };
         let regex = |s: &str| Value::Regex(Arc::new(Regex { text: s.into(), automaton: automaton() }));
         let date = |day| Value::Date(Date::of(2026, 1, day).unwrap());
-        let closure = || {
+        let closure = |n| {
             Value::Func(Rc::new(Closure {
                 lambda: LambdaId(0),
-                captured: Rc::default(),
+                captured: Rc::new(vec![(Name::new("n"), int(n))]),
                 targs: Vec::new(),
                 olds: Vec::new(),
             }))
         };
-        let (f, g) = (closure(), closure());
         let two = |make: &dyn Fn(i128) -> Value| (make(1), make(2));
         vec![
             (Value::Bool(false), Value::Bool(true)),
@@ -385,7 +385,7 @@ mod tests {
             two(&|n| Value::Record(t, parts(n))),
             two(&|n| Value::Variant(t, 0, parts(n))),
             two(&|n| Value::Range(Rc::new(RangeValue { lo: int(0), hi: int(n), inclusive: true }))),
-            if f < g { (f, g) } else { (g, f) },
+            two(&closure),
             two(&|n| Value::Failure(Rc::new(Failure { name: "E".into(), ty: None, data: vec![int(n)] }))),
             two(&|n| Value::Event(Rc::new(Event::call(RuleId(0), vec![int(n)])))),
             two(&snapshot),

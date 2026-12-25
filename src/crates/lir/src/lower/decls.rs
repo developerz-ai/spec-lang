@@ -38,7 +38,10 @@ pub(super) fn lower_type(low: &mut Lowerer<'_>, id: TypeId) -> R<TypeDecl> {
     let prog = low.prog;
     let d = prog.ty(id);
     refuse::declaration(&d.info)?;
-    let info = low.info(&d.info);
+    let mut info = low.info(&d.info);
+    // Those written on it alone: where its name stands, what is made of it stands too, `decode` of a layout, and the labels
+    // of what that gives are not the type's.
+    info.labels = kinds(ir::LabelSet::of(&d.info.labels));
     let builtin = id == prog.option_type || id == prog.result_type;
     let def = match &d.def {
         _ if is_template(low, &d.generics) => TypeDef::Template,
@@ -272,6 +275,7 @@ pub(super) fn lower_fn(low: &mut Lowerer<'_>, id: FnId) -> R<Func> {
         triggers: d.triggers.iter().filter_map(ir::Trigger::word).map(crate::manifest_of::note).collect::<R<_>>()?,
         budget: budget(&d.budget),
         memo: d.memo.filter(|_| !template).map(|m| m.size),
+        copy_of: None,
     })
 }
 

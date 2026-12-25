@@ -1,0 +1,23 @@
+[
+  {
+    "name": "a question counts twice",
+    "file": "sample/divisor.slg",
+    "from": "asked = asked + 1;",
+    "to": "asked = asked + 2;",
+    "checks": ["sample.divisor.counted_once", "sample.divisor.one_question"]
+  },
+  {
+    "name": "what does not divide both is an answer",
+    "file": "sample/divisor.slg",
+    "from": "gcd(a: b, b: a mod b)",
+    "to": "gcd(a: b, b: (a - 1).max(0) mod b)",
+    "checks": ["sample.divisor.divides_both", "sample.divisor.gcd"]
+  },
+  {
+    "name": "1 is always the answer, and 1 divides everything",
+    "file": "sample/divisor.slg",
+    "from": "if b == 0 then a else gcd(a: b, b: a mod b)",
+    "to": "1",
+    "checks": ["sample.divisor.gcd"]
+  }
+]

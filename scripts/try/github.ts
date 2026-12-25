@@ -11,14 +11,16 @@ type Answer = { id: number; head_branch: string; head_sha: string; status: strin
 
 /** What another try may mend: GitHub or the way to it, not the question. */
 const PASSING = /HTTP (5\d\d|429)|time(d )?out|connect|reset|EOF|TLS/i;
+/** And of a run whose number GitHub has given itself: it may not find one that began a moment ago. */
+const PASSING_OF_RUN = new RegExp(`HTTP 404|${PASSING.source}`, "i");
 
 /** Reads an answer; a try lasts minutes and asks often, so one request that gets lost does not end it. */
-async function read<T>(path: string): Promise<T> {
+async function read<T>(path: string, passing = PASSING): Promise<T> {
   for (let left = 3; ; left--) {
     try {
       return JSON.parse(await ask("api", path)) as T;
     } catch (e) {
-      if (left === 0 || !PASSING.test((e as Error).message)) throw e;
+      if (left === 0 || !passing.test((e as Error).message)) throw e;
       await Bun.sleep(POLL_MS);
     }
   }
@@ -38,12 +40,15 @@ export async function runs(workflow: Workflow = "ci.yml"): Promise<Run[]> {
   return (await read<{ workflow_runs: Answer[] }>(`${at(workflow)}/runs?per_page=50`)).workflow_runs.map(asRun);
 }
 
-export const runOf = async (id: number): Promise<Run> => asRun(await read<Answer>(`repos/{owner}/{repo}/actions/runs/${id}`));
+export const runOf = async (id: number): Promise<Run> =>
+  asRun(await read<Answer>(`repos/{owner}/{repo}/actions/runs/${id}`, PASSING_OF_RUN));
 
 export async function jobs(run: number, repo = "{owner}/{repo}"): Promise<Job[]> {
   type Raw = { id: number; name: string; status: string; conclusion: string | null; created_at: string; html_url: string };
-  const answer = await read<{ jobs: Raw[] }>(`repos/${repo}/actions/runs/${run}/jobs?per_page=100`);
-  return answer.jobs.map((j) => ({ ...j, since: Date.parse(j.created_at), url: j.html_url }));
+  const answer = await read<{ jobs: Raw[] }>(`repos/${repo}/actions/runs/${run}/jobs?per_page=100`, PASSING_OF_RUN);
+  // GitHub has been seen to call a job `in_progress` for good that had ended with a conclusion, in a run that was over.
+  const status = (j: Raw): string => (j.conclusion === null ? j.status : "completed");
+  return answer.jobs.map((j) => ({ ...j, status: status(j), since: Date.parse(j.created_at), url: j.html_url }));
 }
 
 /** Whether a job has waited so long for a machine. */
@@ -89,6 +94,20 @@ export async function dispatch(workflow: Workflow, ref: string, inputs: Record<s
       await Bun.sleep(POLL_MS / 5);
     }
   }
+}
+
+/** The run that a dispatch has started on this commit. */
+export async function found(workflow: Workflow, sha: string): Promise<Run> {
+  for (let left = 15; left > 0; left--, await Bun.sleep(POLL_MS / 5)) {
+    const run = (await runs(workflow)).find((r) => r.sha === sha);
+    if (run) return run;
+  }
+  throw new Error("GitHub started no run within 90 seconds");
+}
+
+/** How many files the jobs of a run have uploaded. */
+export async function artifacts(run: number): Promise<number> {
+  return (await read<{ total_count: number }>(`repos/{owner}/{repo}/actions/runs/${run}/artifacts?per_page=1`, PASSING_OF_RUN)).total_count;
 }
 
 export const cancel = (run: number): string => gh("api", "--method", "POST", `repos/{owner}/{repo}/actions/runs/${run}/cancel`);

@@ -241,6 +241,11 @@ fn the_nearest_legal_form_is_offered_with_the_edit_that_makes_it() {
         ("fn f() = { a[b].c -= d - 1; }", "write `x = x + 1;`", "fn f() = { a[b].c = a[b].c - (d - 1); }"),
         ("fn f() = { a++; }", "write `x = x + 1;`", "fn f() = { a = a + 1; }"),
         ("fn f(a: Item[]) = 1;", "a list of them is `List[Item]`", "fn f(a: List[Item]) = 1;"),
+        (
+            "fn f() = { let g: (Int, Int) -> Int = (a, b) => a + b; }",
+            "the type of a function that is kept stands in parentheses",
+            "fn f() = { let g: ((Int, Int) -> Int) = (a, b) => a + b; }",
+        ),
         ("fn f() = g(|a, b| a.c(b));", "a small function is `x => x + 1`", "fn f() = g((a, b) => a.c(b));"),
         ("fn f() = Cup { size: 1, };", "a value of a record is", "fn f() = Cup(size: 1);"),
         ("fn f() = Size::Small;", "a variant is named alone, `Small`", "fn f() = Small;"),

@@ -4,9 +4,10 @@ import type { World } from "../../../src/machine.ts";
 import * as rt from "../../../src/runtime/index.ts";
 import * as board from "../../../src/todo/board.ts";
 import * as model from "../../../src/todo/model.ts";
+import * as scenarios from "../../../src/todo/tests/scenarios.ts";
 import * as check from "../../support/checks.ts";
 
-/** test numbers_start_at_one (todo/tests/scenarios.slg:8) */
+/** test numbers_start_at_one (todo/tests/scenarios.slg:10) */
 export function numbersStartAtOne(w: World): null {
   check.gives(
     rt.int,
@@ -22,7 +23,7 @@ export function numbersStartAtOne(w: World): null {
   return null;
 }
 
-/** test numbers_are_never_reused (todo/tests/scenarios.slg:14) */
+/** test numbers_are_never_reused (todo/tests/scenarios.slg:16) */
 export function numbersAreNeverReused(w: World): null {
   check.gives(
     rt.int,
@@ -41,10 +42,11 @@ export function numbersAreNeverReused(w: World): null {
     () => board.add(w, "c"),
     () => 3n,
   );
+  check.assert(w.fx.out.text() === "added 1\nadded 2\nremoved 2\nadded 3\n");
   return null;
 }
 
-/** test empty_board_says_so (todo/tests/scenarios.slg:22) */
+/** test empty_board_says_so (todo/tests/scenarios.slg:25) */
 export function emptyBoardSaysSo(w: World): null {
   board.list(w);
   board.stats(w);
@@ -52,21 +54,21 @@ export function emptyBoardSaysSo(w: World): null {
   return null;
 }
 
-/** test list_ranks_urgent_first (todo/tests/scenarios.slg:28) */
+/** test list_ranks_urgent_first (todo/tests/scenarios.slg:31) */
 export function listRanksUrgentFirst(w: World): null {
   board.list(w);
   check.assert(w.fx.out.text() === "3 [ ] urgent !high #work\n2 [ ] plain\n1 [ ] low one !low\n");
   return null;
 }
 
-/** test list_all_and_by_tag (todo/tests/scenarios.slg:34) */
+/** test list_all_and_by_tag (todo/tests/scenarios.slg:37) */
 export function listAllAndByTag(w: World): null {
   board.list(w, true, rt.some("work"));
   check.assert(w.fx.out.text() === "3 [ ] urgent !high #work\n4 [x] finished #home #work\n");
   return null;
 }
 
-/** test done_and_reopen_move_once (todo/tests/scenarios.slg:40) */
+/** test done_and_reopen_move_once (todo/tests/scenarios.slg:43) */
 export function doneAndReopenMoveOnce(w: World): null {
   board.done(w, 2n);
   check.fails(rt.unit, () => board.done(w, 2n), "AlreadyDone");
@@ -76,7 +78,19 @@ export function doneAndReopenMoveOnce(w: World): null {
   return null;
 }
 
-/** test rename_keeps_the_rest (todo/tests/scenarios.slg:49) */
+/** test add_keeps_what_was_said (todo/tests/scenarios.slg:52): whoever says that it is urgent, and what it is about, finds both again */
+export function addKeepsWhatWasSaid(w: World): null {
+  board.add(w, "call the bank", model.Priority.make("High"), rt.OrdSet.of(rt.text, ["home"]));
+  check.assert(
+    rt.equal(
+      w.tasks.at(1n),
+      model.Task.make([1n, "call the bank", undefined, model.Priority.make("High"), rt.OrdSet.of(rt.text, ["home"])]),
+    ),
+  );
+  return null;
+}
+
+/** test rename_keeps_the_rest (todo/tests/scenarios.slg:58) */
 export function renameKeepsTheRest(w: World): null {
   board.rename(w, 3n, "urgent, really");
   check.assert(
@@ -85,10 +99,11 @@ export function renameKeepsTheRest(w: World): null {
       model.Task.make([3n, "urgent, really", undefined, model.Priority.make("High"), rt.OrdSet.of(rt.text, ["work"])]),
     ),
   );
+  check.assert(w.fx.out.text() === "3 [ ] urgent, really !high #work\n");
   return null;
 }
 
-/** test clear_removes_only_done (todo/tests/scenarios.slg:55) */
+/** test clear_removes_only_done (todo/tests/scenarios.slg:65) */
 export function clearRemovesOnlyDone(w: World): null {
   check.gives(
     rt.int,
@@ -101,7 +116,20 @@ export function clearRemovesOnlyDone(w: World): null {
   return null;
 }
 
-/** test unknown_numbers_are_refused (todo/tests/scenarios.slg:63) */
+/** test the_shortest_and_the_longest_that_fit (todo/tests/scenarios.slg:75): one letter is a title and a tag; the longest of both still fit, and one letter more does not */
+export function theShortestAndTheLongestThatFit(_w: World): null {
+  check.assert(
+    model.isTitle(scenarios.letters(1n)) &&
+      model.isTitle(scenarios.letters(200n)) &&
+      !model.isTitle(scenarios.letters(201n)),
+  );
+  check.assert(
+    model.isTag(scenarios.letters(1n)) && model.isTag(scenarios.letters(32n)) && !model.isTag(scenarios.letters(33n)),
+  );
+  return null;
+}
+
+/** test unknown_numbers_are_refused (todo/tests/scenarios.slg:81) */
 export function unknownNumbersAreRefused(w: World, no: bigint): null {
   if (no <= 4n) {
     return null;

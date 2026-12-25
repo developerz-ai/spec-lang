@@ -3,6 +3,7 @@
 
 import type * as rt from "../../runtime/index.ts";
 import type { StoreError } from "../cli/store/store-error.ts";
+import { PAUSE_MS } from "../cli/waits/main.ts";
 import type { Sender } from "../cli/waits/sender.ts";
 import type { Call, Left, Turns } from "../cli/waits/turn.ts";
 import { type Answer, unstored, wrong } from "./answer.ts";
@@ -19,6 +20,9 @@ const PATIENCE_MS = 10_000;
 const TOGETHER = 256;
 /** The longest pause between two tries of a lock. */
 const LONGEST_MS = 50;
+
+/** After a turn that did nothing. */
+const NOTHING: Left = { more: true, next: undefined, lines: [], fell: 0, since: undefined };
 
 interface Entry<W extends rt.Machine> {
   readonly call: Waiting<W>;
@@ -45,9 +49,10 @@ export class Desk<W extends rt.Machine, V> {
 
   ask(call: Waiting<W>): Promise<Answer> {
     if (call.reads) {
-      const looked = this.turns.look(call);
+      const looked = this.turns.look(call, true);
       // Something is due first, or another process has the store: then it waits like any other.
       if (looked.ok && looked.value !== undefined && call.answer !== undefined) return Promise.resolve(call.answer);
+      call.answer = undefined;
     }
     return new Promise((answered) => {
       this.waiting.push({ call, answered, since: performance.now() });
@@ -75,7 +80,11 @@ export class Desk<W extends rt.Machine, V> {
       return { ok: true, left: left.value };
     }
     if (left.error === "contended") return this.again(entries);
-    if (entries.length === 0) return { ok: false, error: left.error };
+    if (entries.length === 0) {
+      if (left.error !== "unwritable") return { ok: false, error: left.error };
+      await Bun.sleep(PAUSE_MS);
+      return { ok: true, left: NOTHING };
+    }
     if (left.error === "full" && entries.length > 1) return this.oneByOne(entries);
     for (const { answered } of entries) answered(unstored(left.error));
     return left.error === "full" || left.error === "unwritable" ? this.turn() : { ok: false, error: left.error };
@@ -94,7 +103,7 @@ export class Desk<W extends rt.Machine, V> {
     this.waiting.unshift(...entries.filter((e) => e.since > late));
     for (const { answered } of entries.filter((e) => e.since <= late)) answered(unstored("contended"));
     await Bun.sleep(1 + Math.random() * LONGEST_MS);
-    return { ok: true, left: { more: true, next: undefined, lines: [], fell: 0, since: undefined } };
+    return { ok: true, left: NOTHING };
   }
 
   /** One of them does not fit into the store, and the others do. */
@@ -110,7 +119,7 @@ export class Desk<W extends rt.Machine, V> {
       } else if (left.error === "contended") this.waiting.push(e);
       else e.answered(unstored(left.error));
     }
-    return { ok: true, left: last ?? { more: true, next: undefined, lines: [], fell: 0, since: undefined } };
+    return { ok: true, left: last ?? NOTHING };
   }
 }
 

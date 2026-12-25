@@ -218,20 +218,20 @@ module Sheet
         truth_named(typed) == Spec::NONE
     end
 
-    # fn is_stranger (sheet/formula.slg:102)
+    # fn is_stranger (sheet/formula.slg:116)
     def self.is_stranger(typed) = is_name(typed) && func_named(typed) == Spec::NONE
 
-    # type Name (sheet/formula.slg:104)
+    # type Name (sheet/formula.slg:118)
     Name = Spec::Type.alias("Name") do
       Spec::Type.where(0, "is_name(self)", -> { Spec::Type::TEXT }) { |this| is_name(this) }
     end
 
-    # type Stranger (sheet/formula.slg:105)
+    # type Stranger (sheet/formula.slg:119)
     Stranger = Spec::Type.alias("Stranger") do
       Spec::Type.where(1, "is_stranger(self)", -> { Spec::Type::TEXT }) { |this| is_stranger(this) }
     end
 
-    # type Ref (sheet/formula.slg:107)
+    # type Ref (sheet/formula.slg:121)
     # @why a `$` keeps a line where it is when a formula is copied; nothing here copies, so it is only kept
     Ref = Data.define(:row, :col, :row_fixed, :col_fixed) do
       extend Spec::Record
@@ -244,22 +244,22 @@ module Sheet
       end
     end
 
-    # type Corners (sheet/formula.slg:110)
+    # type Corners (sheet/formula.slg:124)
     Corners = Data.define(:from, :to) do
       extend Spec::Record
 
       spec("Corners") { [Ref, Ref] }
     end
 
-    # fn in_order (sheet/formula.slg:112)
+    # fn in_order (sheet/formula.slg:126)
     def self.in_order(c) = c.from.row <= c.to.row && c.from.col <= c.to.col
 
-    # type Area (sheet/formula.slg:114)
+    # type Area (sheet/formula.slg:128)
     Area = Spec::Type.alias("Area") do
       Spec::Type.where(2, "in_order(self)", -> { Corners }) { |this| in_order(this) }
     end
 
-    # type Expr (sheet/formula.slg:116)
+    # type Expr (sheet/formula.slg:130)
     module Expr
       extend Spec::Sum
 
@@ -284,7 +284,7 @@ module Sheet
       Named = variant("Named", :name, claims: true) { [::Sheet::Formula::Name] }
     end
 
-    # fn between (sheet/formula.slg:130)
+    # fn between (sheet/formula.slg:144)
     # @why the corners given in any order are the same block; each `$` stays with its line
     def self.between(a, b)
       from = a.row <= b.row ? a : b
@@ -301,19 +301,19 @@ module Sheet
       )
     end
 
-    # fn cell_of (sheet/formula.slg:147)
+    # fn cell_of (sheet/formula.slg:161)
     def self.cell_of(r) = Sheet::Cell::Cell.new(row: r.row, col: r.col)
 
-    # fn just (sheet/formula.slg:149)
+    # fn just (sheet/formula.slg:163)
     def self.just(r) = Sheet::Cell::Block.new(top: r.row, left: r.col, bottom: r.row, right: r.col)
 
-    # fn block_of (sheet/formula.slg:151)
+    # fn block_of (sheet/formula.slg:165)
     def self.block_of(a)
       Area.check(a, "argument `a`")
       Sheet::Cell::Block.new(top: a.from.row, left: a.from.col, bottom: a.to.row, right: a.to.col)
     end
 
-    # fn reads (sheet/formula.slg:154)
+    # fn reads (sheet/formula.slg:168)
     # @why the blocks a formula reads, the ones in a branch it does not take as well: what a cell depends on is seen from its text alone, never from what the cells hold today
     def self.reads(e)
       Spec.turn

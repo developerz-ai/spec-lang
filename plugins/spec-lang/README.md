@@ -1,6 +1,6 @@
 # spec-lang for coding agents
 
-A Claude Code plugin, and the same skill for every agent that reads [Agent Skills](https://agentskills.io/specification). It needs `spec-lang` on the `PATH`: see [install](../../README.md#try-it).
+A Claude Code plugin, and the same skill for every agent that reads [Agent Skills](https://agentskills.io/specification). It needs `spec-lang` 1.0.0 or later on the `PATH`, or one built from this checkout: see [install](../../README.md#try-it).
 
 ```text
 /plugin install spec-lang --marketplace developerz-ai/spec-lang
@@ -11,7 +11,7 @@ A Claude Code plugin, and the same skill for every agent that reads [Agent Skill
 | [`skills/slg/SKILL.md`](skills/slg/SKILL.md) | the loop, and what is written otherwise than in other languages; `/spec-lang:slg`, or by itself when a `.slg` file is met |
 | `.mcp.json` | starts [`spec-lang mcp`](../../src/README.md#tools-for-an-agent) in the project |
 | `.lsp.json` | definition, references and hover of `.slg` files from [`spec-lang lsp`](../../editors/README.md) |
-| `hooks/`, `scripts/test-on-save.sh` | after `Write` or `Edit` of a `.slg` file `spec-lang test` runs; what is red goes back to the model, green says nothing |
+| `hooks/`, `scripts/test-on-save.sh` | after `Write` or `Edit` of a `.slg` file `spec-lang test --fail-fast` runs; the errors, or the first check that fails and how many were not run, go back to the model, green says nothing |
 
 ## Another agent
 
@@ -20,7 +20,7 @@ A project that `spec-lang init` made has the server set up for Claude Code, Copi
 ## Limits
 
 - It was checked with `claude plugin validate`, and its parts one by one; no session of a model has been measured with and without it.
-- The hook runs every check that a change can have broken. Where that takes longer than a minute it is ended and says nothing.
+- The hook shows one failure at a time, the nearest to the change; the next one shows after the next change. Where none fails it runs every check that the change can have broken. Where that takes longer than a minute it is ended and says nothing.
 - The hook does not see what a shell command or the tool `edit` writes. `edit` tells the outcome itself.
 - A project below the directory in which the session began is tested by the hook, and not served by the tools: start in the project.
 - The files are for a shell; on Windows the hook needs Git Bash.

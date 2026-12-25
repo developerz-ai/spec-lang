@@ -218,7 +218,7 @@ pub fn heard(line: &str) -> R<crate::together::model::Change> {
 
 /// what one program writes another reads, whatever was typed
 ///
-/// Test `together.wire.what_is_said_is_heard`, `together/wire.slg:135`.
+/// Test `together.wire.what_is_said_is_heard`, `together/wire.slg:139`.
 pub fn what_is_said_is_heard(
     _m: &mut Machine,
     c: crate::together::model::Change,
@@ -230,7 +230,7 @@ pub fn what_is_said_is_heard(
 
 /// one change is one line
 ///
-/// Test `together.wire.a_change_is_one_line`, `together/wire.slg:140`.
+/// Test `together.wire.a_change_is_one_line`, `together/wire.slg:144`.
 pub fn a_change_is_one_line(
     _m: &mut Machine,
     c: crate::together::model::Change,

@@ -50,6 +50,7 @@ fn alike(a: Text, b: Text, most: Int) -> Int = {
   ("milk", "milks", 5) -> Splice(4, cut: 0, add: "s"),
   ("aa", "aaa", 1) -> Splice(0, cut: 0, add: "a"),
   ("aa", "aaa", 2) -> Splice(1, cut: 0, add: "a"),
+  ("aa", "aaa", 3) -> Splice(2, cut: 0, add: "a"),
   ("aaa", "aa", 1) -> Splice(1, cut: 1, add: ""),
   ("two eggs", "ten eggs", 3) -> Splice(1, cut: 2, add: "en"),
   ("same", "same", 2) -> Splice(2, cut: 0, add: ""),

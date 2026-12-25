@@ -8,6 +8,7 @@ import * as render from "../src/hop/render.ts";
 import type { World, WorldValue } from "../src/machine.ts";
 import {
   hopGeomApproachFn,
+  hopGeomAroundCentreFn,
   hopGeomAroundFeetFn,
   hopGeomOverlapsFn,
   hopGeomPlusFn,
@@ -17,6 +18,7 @@ import {
   hopLevelsQFn,
   hopPhysicsFacingFn,
   hopPhysicsPatrolFn,
+  hopPhysicsStompsFn,
   hopPhysicsWalkTargetFn,
   hopRenderAssetNameFn,
   hopRenderBobFn,
@@ -25,6 +27,7 @@ import {
   program,
 } from "../src/program.ts";
 import * as rt from "../src/runtime/index.ts";
+import * as axesTests from "./hop/tests/axes.ts";
 import * as testsEdgeTests from "./hop/tests/edge.ts";
 import * as movesTests from "./hop/tests/moves.ts";
 import * as runsTests from "./hop/tests/runs.ts";
@@ -34,6 +37,43 @@ import { pretend } from "./pretend.ts";
 import type * as check from "./support/checks.ts";
 
 const tests: Readonly<Record<string, check.Test<World>>> = {
+  "hop.tests.axes.boxes_meet_on_every_axis": {
+    id: "hop.tests.axes.boxes_meet_on_every_axis",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => axesTests.boxesMeetOnEveryAxis(w),
+  },
+  "hop.tests.axes.a_wall_stops_a_run": {
+    id: "hop.tests.axes.a_wall_stops_a_run",
+    params: [
+      { name: "from", type: rt.int },
+      { name: "v", type: rt.int },
+    ],
+    result: physics.Axis,
+    given: [],
+    body: (w, a) => axesTests.aWallStopsARun(w, a[0] as bigint, a[1] as bigint),
+  },
+  "hop.tests.axes.floors_and_ceilings": {
+    id: "hop.tests.axes.floors_and_ceilings",
+    params: [
+      { name: "from", type: rt.int },
+      { name: "v", type: rt.int },
+    ],
+    result: physics.Fall,
+    given: [],
+    body: (w, a) => axesTests.floorsAndCeilings(w, a[0] as bigint, a[1] as bigint),
+  },
+  "hop.tests.axes.platforms_catch_from_above": {
+    id: "hop.tests.axes.platforms_catch_from_above",
+    params: [
+      { name: "from", type: rt.int },
+      { name: "v", type: rt.int },
+    ],
+    result: physics.Fall,
+    given: [],
+    body: (w, a) => axesTests.platformsCatchFromAbove(w, a[0] as bigint, a[1] as bigint),
+  },
   "hop.tests.edge.touch_matches_raylib": {
     id: "hop.tests.edge.touch_matches_raylib",
     params: [
@@ -57,6 +97,13 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
     result: rt.unit,
     given: [],
     body: (w, _a) => movesTests.runningReachesFullSpeed(w),
+  },
+  "hop.tests.moves.running_away_from_the_camera": {
+    id: "hop.tests.moves.running_away_from_the_camera",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => movesTests.runningAwayFromTheCamera(w),
   },
   "hop.tests.moves.a_held_jump_peaks_at_380": {
     id: "hop.tests.moves.a_held_jump_peaks_at_380",
@@ -86,12 +133,19 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
     given: [{ test: "hop.world.past_the_first_ledge" }],
     body: (w, _a) => movesTests.aJumpJustAfterTheEdgeStillCounts(w),
   },
-  "hop.tests.moves.a_jump_long_after_the_edge_does_not": {
-    id: "hop.tests.moves.a_jump_long_after_the_edge_does_not",
+  "hop.tests.moves.a_jump_counts_for_so_long": {
+    id: "hop.tests.moves.a_jump_counts_for_so_long",
+    params: [{ name: "late", type: rt.int }],
+    result: rt.int,
+    given: [{ test: "hop.world.past_the_first_ledge" }],
+    body: (w, a) => movesTests.aJumpCountsForSoLong(w, a[0] as bigint),
+  },
+  "hop.tests.moves.one_edge_one_jump": {
+    id: "hop.tests.moves.one_edge_one_jump",
     params: [],
     result: rt.unit,
     given: [{ test: "hop.world.past_the_first_ledge" }],
-    body: (w, _a) => movesTests.aJumpLongAfterTheEdgeDoesNot(w),
+    body: (w, _a) => movesTests.oneEdgeOneJump(w),
   },
   "hop.tests.moves.a_wall_stops_the_body_flush": {
     id: "hop.tests.moves.a_wall_stops_the_body_flush",
@@ -156,6 +210,13 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
     given: [{ test: "hop.world.at_the_third_gem" }],
     body: (w, _a) => testsTouchesTests.aGemIsTakenOnce(w),
   },
+  "hop.tests.touches.a_gem_is_not_taken_from_below": {
+    id: "hop.tests.touches.a_gem_is_not_taken_from_below",
+    params: [],
+    result: rt.unit,
+    given: [{ test: "hop.world.under_the_first_gem" }],
+    body: (w, _a) => testsTouchesTests.aGemIsNotTakenFromBelow(w),
+  },
   "hop.tests.touches.a_fall_keeps_the_gems": {
     id: "hop.tests.touches.a_fall_keeps_the_gems",
     params: [],
@@ -183,6 +244,20 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
     result: rt.unit,
     given: [{ test: "hop.world.running_at_the_crawler" }],
     body: (w, _a) => testsTouchesTests.aCrawlerHurtsFromTheSide(w),
+  },
+  "hop.tests.touches.one_tick_costs_one_life": {
+    id: "hop.tests.touches.one_tick_costs_one_life",
+    params: [],
+    result: rt.unit,
+    given: [{ test: "hop.world.between_two_crawlers_at_the_flag" }],
+    body: (w, _a) => testsTouchesTests.oneTickCostsOneLife(w),
+  },
+  "hop.tests.touches.the_line_itself_is_no_fall": {
+    id: "hop.tests.touches.the_line_itself_is_no_fall",
+    params: [],
+    result: rt.unit,
+    given: [{ test: "hop.world.falling_onto_the_line" }],
+    body: (w, _a) => testsTouchesTests.theLineItselfIsNoFall(w),
   },
   "hop.tests.touches.falling_out_costs_a_life": {
     id: "hop.tests.touches.falling_out_costs_a_life",
@@ -303,6 +378,16 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
     ],
     body: (w, _a) => worldTests.atTheThirdGem(w),
   },
+  "hop.world.under_the_first_gem": {
+    id: "hop.world.under_the_first_gem",
+    params: [],
+    result: rt.unit,
+    given: [
+      { state: "hop.world.stage", value: () => levels.meadow() },
+      { state: "hop.world.player", value: () => model.Player.make([geom.Vec3.make([2048n, 0n, 0n]), undefined, true]) },
+    ],
+    body: (w, _a) => worldTests.underTheFirstGem(w),
+  },
   "hop.world.falling_on_the_crawler": {
     id: "hop.world.falling_on_the_crawler",
     params: [],
@@ -342,6 +427,37 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
       },
     ],
     body: (w, _a) => worldTests.runningAtTheCrawler(w),
+  },
+  "hop.world.between_two_crawlers_at_the_flag": {
+    id: "hop.world.between_two_crawlers_at_the_flag",
+    params: [],
+    result: rt.unit,
+    given: [
+      { state: "hop.world.stage", value: () => levels.meadow() },
+      {
+        state: "hop.world.crawlers",
+        value: () =>
+          rt.OrdMap.of<bigint, model.Crawler>(rt.int, [
+            [1n, model.Crawler.make([1n, geom.Vec3.make([5000n, 0n, 0n]), 4900n, 5100n, 1n, 1n])],
+            [2n, model.Crawler.make([2n, geom.Vec3.make([5100n, 0n, 0n]), 4900n, 5100n, 1n, 1n])],
+          ]),
+      },
+      { state: "hop.world.player", value: () => model.Player.make([geom.Vec3.make([5050n, 0n, 0n]), undefined, true]) },
+    ],
+    body: (w, _a) => worldTests.betweenTwoCrawlersAtTheFlag(w),
+  },
+  "hop.world.falling_onto_the_line": {
+    id: "hop.world.falling_onto_the_line",
+    params: [],
+    result: rt.unit,
+    given: [
+      { state: "hop.world.stage", value: () => levels.meadow() },
+      {
+        state: "hop.world.player",
+        value: () => model.Player.make([geom.Vec3.make([1280n, -2002n, 0n]), geom.Vec3.make([0n, -44n, 0n])]),
+      },
+    ],
+    body: (w, _a) => worldTests.fallingOntoTheLine(w),
   },
   "hop.world.about_to_fall_out": {
     id: "hop.world.about_to_fall_out",
@@ -442,6 +558,97 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
 /** What each property and each law is written with: the draws lean on it. */
 const mentions: Readonly<Record<string, check.Mentions<World>>> = {
   "hop.laws.the_stage_is_a_level": {
+    ints: [
+      -1048576n,
+      -2048n,
+      -8n,
+      -6n,
+      -4n,
+      -2n,
+      -1n,
+      0n,
+      1n,
+      2n,
+      3n,
+      4n,
+      5n,
+      6n,
+      8n,
+      9n,
+      10n,
+      11n,
+      16n,
+      20n,
+      24n,
+      32n,
+      34n,
+      40n,
+      43n,
+      45n,
+      48n,
+      52n,
+      53n,
+      56n,
+      60n,
+      62n,
+      64n,
+      68n,
+      72n,
+      74n,
+      76n,
+      80n,
+      82n,
+      84n,
+      88n,
+      90n,
+      94n,
+      96n,
+      98n,
+      100n,
+      128n,
+      135n,
+      150n,
+      160n,
+      170n,
+      180n,
+      192n,
+      210n,
+      225n,
+      255n,
+      270n,
+      315n,
+      359n,
+      768n,
+      1024n,
+      2048n,
+      1048576n,
+    ],
+    texts: [" ", " gem ", " jump", " land", " lost", " stomp ", " won", "0 level ", "fall", "hit", "meadow", "ridge"],
+    consts: () => [
+      [model.Rgb, levels.grass()],
+      [model.Rgb, levels.stone()],
+      [model.Rgb, levels.wood()],
+      [model.Level, levels.meadow()],
+      [model.Level, levels.ridge()],
+      [geom.Vec3, physics.bodyHalf()],
+      [geom.Vec3, physics.crawlerHalf()],
+      [rt.int, physics.gemHalf],
+      [geom.Vec3, physics.goalHalf()],
+      [rt.int, physics.runSpeed],
+      [rt.int, physics.diagonalSpeed],
+      [rt.int, physics.groundAccel],
+      [rt.int, physics.airAccel],
+      [rt.int, physics.gravity],
+      [rt.int, physics.maxFall],
+      [rt.int, physics.jumpSpeed],
+      [rt.int, physics.hopCut],
+      [rt.int, physics.coyoteTicks],
+      [rt.int, physics.stompBounce],
+      [rt.int, physics.stompLine],
+      [rt.int, physics.killY],
+    ],
+  },
+  "hop.laws.every_start_is_alike": {
     ints: [
       -1048576n,
       -2048n,
@@ -1566,6 +1773,13 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
       }),
   },
   {
+    name: "hop.geom.around_centre case[0]",
+    run: (r) =>
+      r.fnCase(hopGeomAroundCentreFn, () => [geom.Vec3.make([10n, 20n, 30n]), 2n], {
+        gives: () => geom.Box.make([geom.Vec3.make([8n, 18n, 28n]), geom.Vec3.make([12n, 22n, 32n])]),
+      }),
+  },
+  {
     name: "hop.geom.overlaps case[0]",
     run: (r) =>
       r.fnCase(
@@ -1640,6 +1854,7 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
     run: (r) => r.fnCase(hopGeomVecTextFn, () => [geom.Vec3.make([1n, -2n, 3n])], { gives: () => "1,-2,3" }),
   },
   { name: "hop.laws.the_stage_is_a_level", run: (r) => r.law("hop.laws.the_stage_is_a_level") },
+  { name: "hop.laws.every_start_is_alike", run: (r) => r.law("hop.laws.every_start_is_alike") },
   { name: "hop.laws.taken_only_grows", run: (r) => r.law("hop.laws.taken_only_grows") },
   { name: "hop.laws.lives_never_rise", run: (r) => r.law("hop.laws.lives_never_rise") },
   { name: "hop.laws.over_is_final", run: (r) => r.law("hop.laws.over_is_final") },
@@ -1661,12 +1876,26 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   {
     name: "hop.physics.walk_target case[2]",
     run: (r) =>
+      r.fnCase(hopPhysicsWalkTargetFn, () => [model.Pad.make([undefined, undefined, true])], {
+        gives: () => geom.Vec3.make([0n, 0n, -16n]),
+      }),
+  },
+  {
+    name: "hop.physics.walk_target case[3]",
+    run: (r) =>
       r.fnCase(hopPhysicsWalkTargetFn, () => [model.Pad.make([true, undefined, true])], {
         gives: () => geom.Vec3.make([-11n, 0n, -11n]),
       }),
   },
   {
-    name: "hop.physics.walk_target case[3]",
+    name: "hop.physics.walk_target case[4]",
+    run: (r) =>
+      r.fnCase(hopPhysicsWalkTargetFn, () => [model.Pad.make([undefined, true, undefined, true])], {
+        gives: () => geom.Vec3.make([11n, 0n, 11n]),
+      }),
+  },
+  {
+    name: "hop.physics.walk_target case[5]",
     run: (r) =>
       r.fnCase(hopPhysicsWalkTargetFn, () => [model.Pad.make([true, true])], {
         gives: () => geom.Vec3.make([0n, 0n, 0n]),
@@ -1693,6 +1922,33 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
       }),
   },
   {
+    name: "hop.physics.facing case[4]",
+    run: (r) =>
+      r.fnCase(hopPhysicsFacingFn, () => [model.Pad.make([true, undefined, true]), 0n], { gives: () => 135n }),
+  },
+  {
+    name: "hop.physics.facing case[5]",
+    run: (r) => r.fnCase(hopPhysicsFacingFn, () => [model.Pad.make([undefined, true, true]), 0n], { gives: () => 45n }),
+  },
+  {
+    name: "hop.physics.facing case[6]",
+    run: (r) =>
+      r.fnCase(hopPhysicsFacingFn, () => [model.Pad.make([undefined, true, undefined, true]), 0n], {
+        gives: () => 315n,
+      }),
+  },
+  {
+    name: "hop.physics.facing case[7]",
+    run: (r) => r.fnCase(hopPhysicsFacingFn, () => [model.Pad.make([true]), 0n], { gives: () => 180n }),
+  },
+  {
+    name: "hop.physics.facing case[8]",
+    run: (r) =>
+      r.fnCase(hopPhysicsFacingFn, () => [model.Pad.make([undefined, undefined, undefined, true]), 0n], {
+        gives: () => 270n,
+      }),
+  },
+  {
     name: "hop.physics.patrol case[0]",
     run: (r) =>
       r.fnCase(hopPhysicsPatrolFn, () => [model.Crawler.make([1n, geom.Vec3.make([0n, 0n, 0n]), -10n, 10n, 1n, 4n])], {
@@ -1705,6 +1961,33 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
       r.fnCase(hopPhysicsPatrolFn, () => [model.Crawler.make([1n, geom.Vec3.make([8n, 0n, 0n]), -10n, 10n, 1n, 4n])], {
         gives: () => model.Crawler.make([1n, geom.Vec3.make([10n, 0n, 0n]), -10n, 10n, -1n, 4n]),
       }),
+  },
+  {
+    name: "hop.physics.stomps case[0]",
+    run: (r) =>
+      r.fnCase(
+        hopPhysicsStompsFn,
+        () => [164n, -1n, model.Crawler.make([1n, geom.Vec3.make([0n, 100n, 0n]), 0n, 0n, 1n, 1n])],
+        { gives: () => true },
+      ),
+  },
+  {
+    name: "hop.physics.stomps case[1]",
+    run: (r) =>
+      r.fnCase(
+        hopPhysicsStompsFn,
+        () => [163n, -1n, model.Crawler.make([1n, geom.Vec3.make([0n, 100n, 0n]), 0n, 0n, 1n, 1n])],
+        { gives: () => false },
+      ),
+  },
+  {
+    name: "hop.physics.stomps case[2]",
+    run: (r) =>
+      r.fnCase(
+        hopPhysicsStompsFn,
+        () => [164n, 0n, model.Crawler.make([1n, geom.Vec3.make([0n, 100n, 0n]), 0n, 0n, 1n, 1n])],
+        { gives: () => false },
+      ),
   },
   {
     name: "hop.render.asset_name case[0]",
@@ -1749,11 +2032,111 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
         { gives: () => "mesh pip 1,2,3 90" },
       ),
   },
+  { name: "hop.tests.axes.boxes_meet_on_every_axis", run: (r) => r.test("hop.tests.axes.boxes_meet_on_every_axis") },
+  {
+    name: "hop.tests.axes.a_wall_stops_a_run case[0]",
+    run: (r) =>
+      r.testCase("hop.tests.axes.a_wall_stops_a_run", () => [24n, 16n], { gives: () => physics.Axis.make([26n, 0n]) }),
+  },
+  {
+    name: "hop.tests.axes.a_wall_stops_a_run case[1]",
+    run: (r) =>
+      r.testCase("hop.tests.axes.a_wall_stops_a_run", () => [26n, 1n], { gives: () => physics.Axis.make([26n, 0n]) }),
+  },
+  {
+    name: "hop.tests.axes.a_wall_stops_a_run case[2]",
+    run: (r) =>
+      r.testCase("hop.tests.axes.a_wall_stops_a_run", () => [-24n, -16n], {
+        gives: () => physics.Axis.make([-26n, 0n]),
+      }),
+  },
+  {
+    name: "hop.tests.axes.a_wall_stops_a_run case[3]",
+    run: (r) =>
+      r.testCase("hop.tests.axes.a_wall_stops_a_run", () => [0n, 16n], { gives: () => physics.Axis.make([16n, 16n]) }),
+  },
+  {
+    name: "hop.tests.axes.a_wall_stops_a_run case[4]",
+    run: (r) =>
+      r.testCase("hop.tests.axes.a_wall_stops_a_run", () => [0n, 1n], { gives: () => physics.Axis.make([1n, 1n]) }),
+  },
+  {
+    name: "hop.tests.axes.a_wall_stops_a_run case[5]",
+    run: (r) =>
+      r.testCase("hop.tests.axes.a_wall_stops_a_run", () => [7n, 0n], { gives: () => physics.Axis.make([7n, 0n]) }),
+  },
+  {
+    name: "hop.tests.axes.floors_and_ceilings case[0]",
+    run: (r) =>
+      r.testCase("hop.tests.axes.floors_and_ceilings", () => [20n, -48n], {
+        gives: () => physics.Fall.make([10n, 0n, true, rt.none]),
+      }),
+  },
+  {
+    name: "hop.tests.axes.floors_and_ceilings case[1]",
+    run: (r) =>
+      r.testCase("hop.tests.axes.floors_and_ceilings", () => [10n, -1n], {
+        gives: () => physics.Fall.make([10n, 0n, true, rt.none]),
+      }),
+  },
+  {
+    name: "hop.tests.axes.floors_and_ceilings case[2]",
+    run: (r) =>
+      r.testCase("hop.tests.axes.floors_and_ceilings", () => [100n, 20n], {
+        gives: () => physics.Fall.make([108n, 0n, false, rt.none]),
+      }),
+  },
+  {
+    name: "hop.tests.axes.floors_and_ceilings case[3]",
+    run: (r) =>
+      r.testCase("hop.tests.axes.floors_and_ceilings", () => [108n, 1n], {
+        gives: () => physics.Fall.make([108n, 0n, false, rt.none]),
+      }),
+  },
+  {
+    name: "hop.tests.axes.floors_and_ceilings case[4]",
+    run: (r) =>
+      r.testCase("hop.tests.axes.floors_and_ceilings", () => [50n, -2n], {
+        gives: () => physics.Fall.make([48n, -2n, false, rt.none]),
+      }),
+  },
+  {
+    name: "hop.tests.axes.platforms_catch_from_above case[0]",
+    run: (r) =>
+      r.testCase("hop.tests.axes.platforms_catch_from_above", () => [20n, -48n], {
+        gives: () => physics.Fall.make([10n, 0n, true, rt.some(1n)]),
+      }),
+  },
+  {
+    name: "hop.tests.axes.platforms_catch_from_above case[1]",
+    run: (r) =>
+      r.testCase("hop.tests.axes.platforms_catch_from_above", () => [10n, -1n], {
+        gives: () => physics.Fall.make([10n, 0n, true, rt.some(1n)]),
+      }),
+  },
+  {
+    name: "hop.tests.axes.platforms_catch_from_above case[2]",
+    run: (r) =>
+      r.testCase("hop.tests.axes.platforms_catch_from_above", () => [9n, -1n], {
+        gives: () => physics.Fall.make([8n, -1n, false, rt.none]),
+      }),
+  },
+  {
+    name: "hop.tests.axes.platforms_catch_from_above case[3]",
+    run: (r) =>
+      r.testCase("hop.tests.axes.platforms_catch_from_above", () => [11n, -1n], {
+        gives: () => physics.Fall.make([10n, -1n, false, rt.none]),
+      }),
+  },
   { name: "hop.tests.edge.touch_matches_raylib", run: (r) => r.property("hop.tests.edge.touch_matches_raylib") },
   { name: "hop.tests.moves.standing_still_stays_put", run: (r) => r.test("hop.tests.moves.standing_still_stays_put") },
   {
     name: "hop.tests.moves.running_reaches_full_speed",
     run: (r) => r.test("hop.tests.moves.running_reaches_full_speed"),
+  },
+  {
+    name: "hop.tests.moves.running_away_from_the_camera",
+    run: (r) => r.test("hop.tests.moves.running_away_from_the_camera"),
   },
   { name: "hop.tests.moves.a_held_jump_peaks_at_380", run: (r) => r.test("hop.tests.moves.a_held_jump_peaks_at_380") },
   { name: "hop.tests.moves.a_short_hop_peaks_at_94", run: (r) => r.test("hop.tests.moves.a_short_hop_peaks_at_94") },
@@ -1766,9 +2149,14 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
     run: (r) => r.test("hop.tests.moves.a_jump_just_after_the_edge_still_counts"),
   },
   {
-    name: "hop.tests.moves.a_jump_long_after_the_edge_does_not",
-    run: (r) => r.test("hop.tests.moves.a_jump_long_after_the_edge_does_not"),
+    name: "hop.tests.moves.a_jump_counts_for_so_long case[0]",
+    run: (r) => r.testCase("hop.tests.moves.a_jump_counts_for_so_long", () => [5n], { gives: () => 38n }),
   },
+  {
+    name: "hop.tests.moves.a_jump_counts_for_so_long case[1]",
+    run: (r) => r.testCase("hop.tests.moves.a_jump_counts_for_so_long", () => [6n], { gives: () => -14n }),
+  },
+  { name: "hop.tests.moves.one_edge_one_jump", run: (r) => r.test("hop.tests.moves.one_edge_one_jump") },
   {
     name: "hop.tests.moves.a_wall_stops_the_body_flush",
     run: (r) => r.test("hop.tests.moves.a_wall_stops_the_body_flush"),
@@ -1806,6 +2194,10 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   { name: "hop.tests.runs.the_meadow_can_be_won", run: (r) => r.test("hop.tests.runs.the_meadow_can_be_won") },
   { name: "hop.tests.runs.the_ridge_can_be_won", run: (r) => r.test("hop.tests.runs.the_ridge_can_be_won") },
   { name: "hop.tests.touches.a_gem_is_taken_once", run: (r) => r.test("hop.tests.touches.a_gem_is_taken_once") },
+  {
+    name: "hop.tests.touches.a_gem_is_not_taken_from_below",
+    run: (r) => r.test("hop.tests.touches.a_gem_is_not_taken_from_below"),
+  },
   { name: "hop.tests.touches.a_fall_keeps_the_gems", run: (r) => r.test("hop.tests.touches.a_fall_keeps_the_gems") },
   {
     name: "hop.tests.touches.rising_into_a_crawler_hurts",
@@ -1818,6 +2210,14 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   {
     name: "hop.tests.touches.a_crawler_hurts_from_the_side",
     run: (r) => r.test("hop.tests.touches.a_crawler_hurts_from_the_side"),
+  },
+  {
+    name: "hop.tests.touches.one_tick_costs_one_life",
+    run: (r) => r.test("hop.tests.touches.one_tick_costs_one_life"),
+  },
+  {
+    name: "hop.tests.touches.the_line_itself_is_no_fall",
+    run: (r) => r.test("hop.tests.touches.the_line_itself_is_no_fall"),
   },
   {
     name: "hop.tests.touches.falling_out_costs_a_life",
@@ -1845,8 +2245,14 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   { name: "hop.world.riding_the_mover", run: (r) => r.test("hop.world.riding_the_mover") },
   { name: "hop.world.above_the_mover", run: (r) => r.test("hop.world.above_the_mover") },
   { name: "hop.world.at_the_third_gem", run: (r) => r.test("hop.world.at_the_third_gem") },
+  { name: "hop.world.under_the_first_gem", run: (r) => r.test("hop.world.under_the_first_gem") },
   { name: "hop.world.falling_on_the_crawler", run: (r) => r.test("hop.world.falling_on_the_crawler") },
   { name: "hop.world.running_at_the_crawler", run: (r) => r.test("hop.world.running_at_the_crawler") },
+  {
+    name: "hop.world.between_two_crawlers_at_the_flag",
+    run: (r) => r.test("hop.world.between_two_crawlers_at_the_flag"),
+  },
+  { name: "hop.world.falling_onto_the_line", run: (r) => r.test("hop.world.falling_onto_the_line") },
   { name: "hop.world.about_to_fall_out", run: (r) => r.test("hop.world.about_to_fall_out") },
   {
     name: "hop.world.about_to_fall_out_for_the_last_time",

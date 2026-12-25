@@ -34,7 +34,7 @@ What is none of its type, a claim included, is a usage error, `error: --due: not
 
 ## What an app keeps
 
-The file of `@store` holds the states of the modules that have a rule the app can reach; a state that is only read, or only changed by the rules of tests and laws, is not in it and has its first value in every run. The apps of one program in different languages read each other's file when they reach the same modules.
+An app without `@store` begins anew with every command. `spec-lang build` prints it all the same, and says so: `forgets when it ends: tally.marks`. The file of `@store` holds the states of the modules that have a rule the app can reach; a state that is only read, or only changed by the rules of tests and laws, is not in it and has its first value in every run. The apps of one program in different languages read each other's file when they reach the same modules.
 
 - **Not its own file.** One that holds another state, or lacks one, was written by another app or an older version of this one. The app names the state, ends with exit code 3 and leaves the file as it is. There is no migration: a program that adds a state reads no file from before.
 - **Names in the file.** A state's name, or its whole path (`shelf.books.count`) when two of them share it. So is one called `version`, since that is the file's own key.
@@ -63,9 +63,9 @@ While the variable `<BIN>_LOG` names a file, an app writes each call of a rule t
 | `ok`, or `fails` | what the rule gave, `null` for nothing; or the name of the error it failed with |
 | `from` | the hash of the store that the call read: FNV-1a, 64 bits, over its bytes, as 16 digits, `cbf29ce484222325` where there was none |
 | `hidden` | the names of the arguments that are not shown, and `reply` where what it gave is not. It is there when there is one: a value with a [label](../../docs/idea/01-language-card.md), or with one in a part of it, and an `Int` beyond 2^53, which the file cannot hold either |
-| `world` | on a line of its own, before the first call into an empty log: the store it begins with, `null` when a state in it has a label. There is none where there was no store |
+| `world` | on a line of its own: before the first call into an empty log the store that it begins with, if there is one; and behind a call that has something `hidden` and wrote the store, what is in it then, for nobody can make that call again and the next goes on from there. It is `null` when a state in it has a label |
 
-- **When.** After the store is written and before its lock is let go, all lines of a call in one write at the end of the file. An app that is killed in between leaves that one call out, and `from` of the next line says so. The log is opened before anything else is done: one that cannot be is `error: log <path>: unwritable`, exit code 3, and the rule is not called.
+- **When.** After the store is written and before its lock is let go, all lines of a call in one write at the end of the file. An app that is killed in between leaves that one call out, and `from` of the next line says so. The log is opened before anything else is done, and one that is not there is made for its owner alone, for it has what the store has: one that cannot be is `error: log <path>: unwritable`, exit code 3, and the rule is not called.
 - **What is no line.** A usage error, a store that cannot be read or written, `Contended`, and a call at which the program stops (`E-CLAIM`): nothing was done.
 - **Two readers at once** hold the lock together, so their lines may stand in either order, and each may begin an empty log.
 - **An app without a log.** One without `@store`, or in which something waits: a call there is not all that happens. It says so on standard error, `no log: ..`, and does what it is asked.
@@ -78,3 +78,4 @@ A timer, a deadline, an event or a task works in an app as it does in a test, wi
 
 - One POC wrote it, for one program. How a parameter becomes a flag or a word is the runtimes' and no declaration here, so `spec-lang test` does not say that one has none; `spec-lang build` does.
 - `@store` has one variant. Another kind of store is a new variant here and a new branch in every runtime.
+- Apps run on Linux and macOS. The one in TypeScript locks its store through glibc or the library of macOS, by name: on a Linux with musl, like Alpine, there is neither, and nobody has tried it.

@@ -1,0 +1,36 @@
+// What the engine says of the program; the app is runs.txt.
+
+use cli;
+use shelf.books;
+use shelf.loans;
+use shelf.room;
+
+test a_moved_book_keeps_its_number = {
+  books.add("Emma");
+  books.add("Ulysses");
+  books.move(1, to: 7);
+  books.move(1, to: 7) -> fail NoBook;
+  books.all();
+  out.text -> "1\n2\n1 on 7\n2: Ulysses\n7: Emma\n2 added\n";
+}
+
+test somebody_without_a_name_is_not_nobody = {
+  loans.show();
+  loans.lend();
+  loans.show();
+  loans.lend(to: Some("Ada"));
+  loans.show();
+  loans.clear();
+  loans.show();
+  out.text -> "none\n1\nSome(none)\n2\nSome(Some(\"Ada\"))\nnone\n";
+}
+
+test a_full_room_lends_nothing = {
+  loans.lend(to: Some("a"));
+  loans.lend(to: Some("b"));
+  loans.lend(to: Some("c"));
+  loans.lend(to: Some("d")) -> fail Full;
+  room.widen(found: 3);
+  loans.lend(to: Some("d"));
+  out.text -> "1\n2\n3\n4\n";
+}

@@ -1,0 +1,95 @@
+// hop.tests.axes: the levels are played from left to right, so what is wrong in depth or height shows in none of them.
+// Here every axis is asked, on both sides of where a touch begins.
+
+use hop.geom;
+use hop.geom.Box;
+use hop.geom.Vec3;
+use hop.model.Rgb;
+use hop.model.Solid;
+use hop.physics;
+use hop.physics.Axis;
+use hop.physics.Fall;
+use hop.physics.Placed;
+
+const grey: Rgb = Rgb(1, g: 1, b: 1);
+
+@why("two boxes, two wide, share volume when they are less than two apart, and touch when it is two: along each axis, for on the others they lie in each other")
+test boxes_meet_on_every_axis = {
+  let one = Box(Vec3(0, 0, 0), hi: Vec3(2, 2, 2));
+  for d in [-3, -2, -1, 1, 2, 3] {
+    let beside = geom.shifted(one, by: Vec3(d, y: 0, z: 0));
+    let above = geom.shifted(one, by: Vec3(0, y: d, z: 0));
+    let behind = geom.shifted(one, by: Vec3(0, y: 0, z: d));
+    for other in [beside, above, behind] {
+      assert geom.overlaps(one, b: other) == (d.abs() < 2);
+      assert geom.touches(one, b: other) == (d.abs() <= 2);
+      assert geom.over(one, b: other) == (other == above or d.abs() < 2);
+    }
+  }
+}
+
+fn upright(near: Int, far: Int) -> Solid =
+  Solid(Box(Vec3(near, y: 0, z: -500), hi: Vec3(far, y: 200, z: 500)), color: grey);
+
+fn turned(s: Solid) -> Solid = {
+  let b = s.box;
+  return s.with(box: Box(
+    Vec3(b.lo.z, y: b.lo.y, z: b.lo.x),
+    hi: Vec3(b.hi.z, y: b.hi.y, z: b.hi.x),
+  ));
+}
+
+@why("the nearest of two walls stops the body flush, 64 before it, whichever way it runs; and depth is as width")
+@cases(
+  (24, 16) -> Axis(26, vel: 0),
+  (26, 1) -> Axis(26, vel: 0),
+  (-24, -16) -> Axis(-26, vel: 0),
+  (0, 16) -> Axis(16, vel: 16),
+  (0, 1) -> Axis(1, vel: 1),
+  (7, 0) -> Axis(7, vel: 0),
+)
+test a_wall_stops_a_run(from: Int, v: Int) -> Axis = {
+  let walls = [
+    upright(100, far: 200),
+    upright(90, far: 95),
+    upright(-200, far: -100),
+    upright(-95, far: -90),
+  ];
+  let along = physics.slide_z(Vec3(0, y: 0, z: from), v: v, solids: walls.map(turned(it)));
+  assert physics.slide_x(Vec3(from, y: 0, z: 0), v: v, solids: walls) == along;
+  return along;
+}
+
+fn flat(low: Int, high: Int) -> Box =
+  Box(Vec3(-500, y: low, z: -500), hi: Vec3(500, y: high, z: 500));
+
+@why("the higher of two floors holds the feet, the lower of two ceilings stops the head, 192 above them")
+@cases(
+  (20, -48) -> Fall(10, vel: 0, grounded: true, riding: none),
+  (10, -1) -> Fall(10, vel: 0, grounded: true, riding: none),
+  (100, 20) -> Fall(108, vel: 0, grounded: false, riding: none),
+  (108, 1) -> Fall(108, vel: 0, grounded: false, riding: none),
+  (50, -2) -> Fall(48, vel: -2, grounded: false, riding: none),
+)
+test floors_and_ceilings(from: Int, v: Int) -> Fall = {
+  let room = [
+    flat(-50, high: 0), flat(-50, high: 10), flat(300, high: 400), flat(310, high: 400),
+  ].map(Solid(it, color: grey));
+  return physics.fall(Vec3(0, y: from, z: 0), v: v, solids: room, tops: []);
+}
+
+@why("of the platforms that the feet pass, the highest catches them; of two alike, the first by number")
+@cases(
+  (20, -48) -> Fall(10, vel: 0, grounded: true, riding: Some(1)),
+  (10, -1) -> Fall(10, vel: 0, grounded: true, riding: Some(1)),
+  (9, -1) -> Fall(8, vel: -1, grounded: false, riding: none),
+  (11, -1) -> Fall(10, vel: -1, grounded: false, riding: none),
+)
+test platforms_catch_from_above(from: Int, v: Int) -> Fall = {
+  let tops = [
+    Placed(3, box: flat(0, high: 5)),
+    Placed(2, box: flat(0, high: 10)),
+    Placed(1, box: flat(0, high: 10)),
+  ];
+  return physics.fall(Vec3(0, y: from, z: 0), v: v, solids: [], tops: tops);
+}

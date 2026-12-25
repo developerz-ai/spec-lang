@@ -72,6 +72,21 @@ pub fn length(rng: &mut Rng, named: &[i128]) -> i128 {
     near.saturating_add([0, 1, -1][how as usize]).max(0)
 }
 
+/// How many things of a type a close trace is about at most.
+pub fn few(rng: &mut Rng) -> usize {
+    1 + one_of(rng, 3) as usize
+}
+
+/// How far time goes in a close trace that stands `by` before the next moment, in nanoseconds: just before it, just after
+/// it, or to it, which is `None`.
+pub fn near(rng: &mut Rng, by: i128) -> Option<i128> {
+    match rng.below(4) {
+        0 => None,
+        1 => Some(by.saturating_sub(1).max(1)),
+        _ => Some(by.saturating_add(1)),
+    }
+}
+
 /// One of `0..n`: `below(n)`, and nothing is drawn of one.
 pub fn one_of(rng: &mut Rng, n: u32) -> u32 {
     if n > 1 { u32::try_from(rng.below(u64::from(n))).unwrap_or(0) } else { 0 }

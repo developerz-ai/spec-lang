@@ -10,6 +10,7 @@ require_relative "hop/model"
 require_relative "hop/physics"
 require_relative "hop/render"
 require_relative "hop/screen"
+require_relative "hop/tests/axes"
 require_relative "hop/tests/moves"
 require_relative "hop/tests/runs"
 require_relative "hop/tests/touches"
@@ -424,6 +425,24 @@ PROGRAM = Spec::Program.new do |p|
     why: "arrows or WASD to run, space to jump"
   )
   p.fn(
+    "hop.tests.axes.upright",
+    [p.param("near", -> { Spec::Type::INT }), p.param("far", -> { Spec::Type::INT })],
+    ->(a) { Hop::Tests::Axes.upright(a[0], a[1]) },
+    result: -> { Hop::Model::Solid }
+  )
+  p.fn(
+    "hop.tests.axes.turned",
+    [p.param("s", -> { Hop::Model::Solid })],
+    ->(a) { Hop::Tests::Axes.turned(a[0]) },
+    result: -> { Hop::Model::Solid }
+  )
+  p.fn(
+    "hop.tests.axes.flat",
+    [p.param("low", -> { Spec::Type::INT }), p.param("high", -> { Spec::Type::INT })],
+    ->(a) { Hop::Tests::Axes.flat(a[0], a[1]) },
+    result: -> { Hop::Geom::Box }
+  )
+  p.fn(
     "hop.tests.runs.pad_of",
     [p.param("keys", -> { Spec::Type::TEXT })],
     ->(a) { Hop::Tests::Runs.pad_of(a[0]) },
@@ -481,6 +500,26 @@ PROGRAM = Spec::Program.new do |p|
       hop.world.taken_are_real_gems
     ],
     binds_stored: true
+  )
+  p.law(
+    "hop.laws.every_start_is_alike",
+    [p.param("t", -> { Spec::Type::TRACE })],
+    ->(t) { Hop::Laws.every_start_is_alike(t) },
+    trace: 0,
+    traced: %w[hop.world.start],
+    start: %w[hop.world.start hop.world.step],
+    whole_decides: false,
+    starts_under: %w[
+      hop.laws.the_stage_is_a_level
+      hop.world.a_fall_ends_near
+      hop.world.a_jump_starts_near
+      hop.world.crawlers_keep_their_beat
+      hop.world.never_inside_a_solid
+      hop.world.speed_is_bounded
+      hop.world.lost_means_no_lives
+      hop.world.taken_are_real_gems
+    ],
+    binds_stored: false
   )
   p.law(
     "hop.laws.taken_only_grows",

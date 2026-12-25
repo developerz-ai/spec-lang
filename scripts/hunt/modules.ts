@@ -25,8 +25,7 @@ export const words = (text: string): Set<string> => new Set(text.match(/[A-Za-z]
 
 /** Which declarations need no state and no rule. */
 export function alone(decls: string[]): boolean[] {
-  // An error goes by its bare name, so the one with data stays with the rules.
-  const may = decls.map((d) => /^(type|layout|const|fn) (?!Held\()/m.test(d) && !d.startsWith("handler ") && !d.includes("now()"));
+  const may = decls.map((d) => /^(type|layout|const|fn) /m.test(d) && !d.startsWith("handler ") && !d.includes("now()"));
   // Whoever names what stays behind stays behind.
   for (let moved = true; moved; ) {
     const behind = new Set(decls.flatMap((d, i) => (may[i] ? [] : namesOf(d))));

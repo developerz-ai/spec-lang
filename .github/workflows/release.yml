@@ -4,7 +4,8 @@
 #   editor   the extension for VS Code, packed
 #   bundle   the files of the release with their sums, the installers and what is in them; the packages for npm and the formula
 #   install  every way to install, on each system, from these files
-#   clean    the installer on systems that have nothing else
+#   clean    the first ten minutes on systems that have nothing else, by the line of scripts/release/README.md
+#   clone    the first ten minutes from a clone, as CONTRIBUTING.md has them; every week with the whole gate (clone.yml)
 #   draft    only on a tag: attests where the files come from, and drafts the release. A person publishes it, and then
 #            publish.yml takes it to npm and Homebrew where that is switched on.
 #
@@ -160,6 +161,21 @@ jobs:
           path: packages
       - id: files
         run: echo "url=file://$([[ $RUNNER_OS == Windows ]] && echo "/$(cygpath -m "$PWD")" || echo "$PWD")/release" >> "$GITHUB_OUTPUT"
+      # What the image lacks of the four languages: its Ruby is 3, and only some have a clang-format. No printed app runs on Windows.
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        if: runner.os != 'Windows'
+        with:
+          ruby-version: "4.0"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - run: uv tool install --quiet clang-format==22.1.8
+      # First, while no other way has put a spec-lang on the PATH.
+      - name: by the line that a reader gets, and what comes next
+        run: scripts/release/first.sh "$FILES"
+        env:
+          FILES: ${{ steps.files.outputs.url }}
+          FIRST_IN: ${{ runner.os != 'Windows' && 'cpp ruby rust ts' || '' }}
       - name: by the action
         uses: ./.github/actions/setup
         with:
@@ -171,7 +187,7 @@ jobs:
         if: runner.os == 'macOS'
         run: scripts/release/try-brew.sh release
       - name: by install.ps1, in both shells of Windows
-        if: runner.os == 'Windows'
+        if: "!cancelled() && runner.os == 'Windows'" # what is wrong with the others says nothing of this one
         shell: pwsh
         env:
           SPEC_LANG_FROM: ${{ steps.files.outputs.url }}
@@ -205,10 +221,16 @@ jobs:
         with:
           name: release
           path: release
-      - run: docker run --rm --volume "$PWD:/here:ro" --env SPEC_LANG_FROM=file:///here/release "$IMAGE" sh -c "$WITH && sh /here/release/install.sh && bash /here/scripts/release/try.sh ~/.local/bin/spec-lang"
+      - run: docker run --rm --volume "$PWD:/here:ro" --volume "$GITHUB_STEP_SUMMARY:/summary" --env GITHUB_STEP_SUMMARY=/summary "$IMAGE" sh -c "$WITH && bash /here/scripts/release/first.sh file:///here/release"
         env:
           IMAGE: ${{ matrix.image }}
           WITH: ${{ matrix.with }}
+
+  clone:
+    if: github.event_name != 'pull_request' || github.event.label.name == 'release-dry-run'
+    uses: ./.github/workflows/clone.yml
+    permissions:
+      contents: read
 
   # The way without a binary that README.md names, with the Rust that the machine happens to have.
   source:
@@ -238,7 +260,7 @@ jobs:
 
   draft:
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [install, clean, source]
+    needs: [install, clean, clone, source]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

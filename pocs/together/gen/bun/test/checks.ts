@@ -17,6 +17,7 @@ import * as rt from "../src/runtime/index.ts";
 import * as desk from "../src/together/desk.ts";
 import * as model from "../src/together/model.ts";
 import * as page from "../src/together/page.ts";
+import * as room from "../src/together/room.ts";
 import * as shared from "../src/together/shared.ts";
 import * as testsPage from "../src/together/tests/page.ts";
 import { pretend } from "./pretend.ts";
@@ -81,6 +82,13 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
     given: [],
     body: (w, _a) => storyTests.fiveLettersWithoutAnOrder(w),
   },
+  "together.story.back_and_forward_again": {
+    id: "together.story.back_and_forward_again",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => storyTests.backAndForwardAgain(w),
+  },
   "together.story.nonsense_is_no_story": {
     id: "together.story.nonsense_is_no_story",
     params: [{ name: "tale", type: rt.text }],
@@ -94,6 +102,20 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
     result: rt.unit,
     given: [],
     body: (w, _a) => terminalTests.twoPeopleTypeAtOnce(w),
+  },
+  "together.terminal.what_one_did_can_be_said_again": {
+    id: "together.terminal.what_one_did_can_be_said_again",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => terminalTests.whatOneDidCanBeSaidAgain(w),
+  },
+  "together.terminal.a_history_is_told_and_read": {
+    id: "together.terminal.a_history_is_told_and_read",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => terminalTests.aHistoryIsToldAndRead(w),
   },
   "together.terminal.nobody_types_without_a_number": {
     id: "together.terminal.nobody_types_without_a_number",
@@ -116,6 +138,13 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
     given: [],
     body: (w, _a) => terminalTests.whatIsSaidCanBePassedOn(w),
   },
+  "together.terminal.a_change_waits_for_what_it_speaks_of": {
+    id: "together.terminal.a_change_waits_for_what_it_speaks_of",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => terminalTests.aChangeWaitsForWhatItSpeaksOf(w),
+  },
   "together.tests.page.joined_they_read_the_same": {
     id: "together.tests.page.joined_they_read_the_same",
     params: [{ name: "strokes", type: rt.list(testsPage.Stroke) }],
@@ -136,6 +165,16 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
     result: rt.unit,
     given: [],
     body: (w, _a) => testsPageTests.aCaretMovesWithItsCharacter(w),
+  },
+  "together.tests.page.a_caret_stands_in_the_text": {
+    id: "together.tests.page.a_caret_stands_in_the_text",
+    params: [
+      { name: "now", type: room.Few },
+      { name: "at", type: rt.inRange(0n, 3n, true) },
+    ],
+    result: rt.unit,
+    given: [],
+    body: (w, a) => testsPageTests.aCaretStandsInTheText(w, a[0] as string, a[1] as bigint),
   },
   "together.tests.page.undo_is_ones_own": {
     id: "together.tests.page.undo_is_ones_own",
@@ -169,11 +208,13 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
 
 /** What each property and each law is written with: the draws lean on it. */
 const mentions: Readonly<Record<string, check.Mentions<World>>> = {
+  "together.laws.a_history_ends": { ints: [-1n, 0n, 1n, 2n, 3n, 7n, 9n], texts: [], consts: () => [] },
   "together.laws.a_change_follows_what_it_speaks_of": {
     ints: [-1n, 0n, 1n, 2n, 3n, 7n, 9n],
     texts: [],
     consts: () => [],
   },
+  "together.laws.everybody_has_their_own": { ints: [-1n, 0n, 1n, 2n, 3n, 7n, 9n], texts: [], consts: () => [] },
   "together.laws.a_desk_is_what_its_person_did": { ints: [-1n, 0n, 1n, 2n, 3n, 7n, 9n], texts: [], consts: () => [] },
   "together.laws.a_text_holds_what_its_changes_say": {
     ints: [-1n, 0n, 1n, 2n, 3n, 7n, 9n],
@@ -184,6 +225,7 @@ const mentions: Readonly<Record<string, check.Mentions<World>>> = {
   "together.laws.one_order_for_all": { ints: [-1n, 0n, 1n, 2n, 3n, 7n, 9n], texts: [], consts: () => [] },
   "together.laws.twice_is_once": { ints: [-1n, 0n, 1n, 2n, 3n, 7n, 9n], texts: [], consts: () => [] },
   "together.laws.what_comes_is_kept": { ints: [-1n, 0n, 1n, 2n, 3n, 7n, 9n], texts: [], consts: () => [] },
+  "together.laws.nothing_comes_from_nothing": { ints: [-1n, 0n, 1n, 2n, 3n, 7n, 9n], texts: [], consts: () => [] },
   "together.laws.nothing_waits_for_ever": { ints: [-1n, 0n, 1n, 2n, 3n, 7n, 9n], texts: [], consts: () => [] },
   "together.laws.an_edit_does_what_it_says": { ints: [-1n, 0n, 1n, 2n, 3n, 7n, 9n], texts: [], consts: () => [] },
   "together.laws.nothing_typed_is_lost": { ints: [-1n, 0n, 1n, 2n, 3n, 7n, 9n], texts: [], consts: () => [] },
@@ -197,6 +239,7 @@ const mentions: Readonly<Record<string, check.Mentions<World>>> = {
     texts: ["\n", "\r", " ", " edit ", " redo ", " undo ", ",", "-", ".", "\\", "\\\\", "\\n", "\\r"],
     consts: () => [],
   },
+  "together.tests.page.a_caret_stands_in_the_text": { ints: [-1n, 0n, 1n, 2n, 3n], texts: [], consts: () => [] },
   "together.wire.what_is_said_is_heard": {
     ints: [0n, 1n, 2n, 3n, 10n],
     texts: [
@@ -260,10 +303,12 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
     name: "together.desk.edit case[2]",
     run: (r) => r.fnCase(togetherDeskEditFn, () => [desk.Desk.make([1n]), 1n, 0n, "a"], { fails: "PastTheEnd" }),
   },
+  { name: "together.laws.a_history_ends", run: (r) => r.law("together.laws.a_history_ends") },
   {
     name: "together.laws.a_change_follows_what_it_speaks_of",
     run: (r) => r.law("together.laws.a_change_follows_what_it_speaks_of"),
   },
+  { name: "together.laws.everybody_has_their_own", run: (r) => r.law("together.laws.everybody_has_their_own") },
   {
     name: "together.laws.a_desk_is_what_its_person_did",
     run: (r) => r.law("together.laws.a_desk_is_what_its_person_did"),
@@ -276,6 +321,7 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   { name: "together.laws.one_order_for_all", run: (r) => r.law("together.laws.one_order_for_all") },
   { name: "together.laws.twice_is_once", run: (r) => r.law("together.laws.twice_is_once") },
   { name: "together.laws.what_comes_is_kept", run: (r) => r.law("together.laws.what_comes_is_kept") },
+  { name: "together.laws.nothing_comes_from_nothing", run: (r) => r.law("together.laws.nothing_comes_from_nothing") },
   { name: "together.laws.nothing_waits_for_ever", run: (r) => r.law("together.laws.nothing_waits_for_ever") },
   { name: "together.laws.an_edit_does_what_it_says", run: (r) => r.law("together.laws.an_edit_does_what_it_says") },
   { name: "together.laws.nothing_typed_is_lost", run: (r) => r.law("together.laws.nothing_typed_is_lost") },
@@ -330,17 +376,22 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   {
     name: "together.page.splice case[3]",
     run: (r) =>
-      r.fnCase(togetherPageSpliceFn, () => ["aaa", "aa", 1n], { gives: () => page.Splice.make([1n, 1n, ""]) }),
+      r.fnCase(togetherPageSpliceFn, () => ["aa", "aaa", 3n], { gives: () => page.Splice.make([2n, 0n, "a"]) }),
   },
   {
     name: "together.page.splice case[4]",
+    run: (r) =>
+      r.fnCase(togetherPageSpliceFn, () => ["aaa", "aa", 1n], { gives: () => page.Splice.make([1n, 1n, ""]) }),
+  },
+  {
+    name: "together.page.splice case[5]",
     run: (r) =>
       r.fnCase(togetherPageSpliceFn, () => ["two eggs", "ten eggs", 3n], {
         gives: () => page.Splice.make([1n, 2n, "en"]),
       }),
   },
   {
-    name: "together.page.splice case[5]",
+    name: "together.page.splice case[6]",
     run: (r) =>
       r.fnCase(togetherPageSpliceFn, () => ["same", "same", 2n], { gives: () => page.Splice.make([2n, 0n, ""]) }),
   },
@@ -357,6 +408,7 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
     name: "together.story.five_letters_without_an_order",
     run: (r) => r.test("together.story.five_letters_without_an_order"),
   },
+  { name: "together.story.back_and_forward_again", run: (r) => r.test("together.story.back_and_forward_again") },
   {
     name: "together.story.nonsense_is_no_story case[0]",
     run: (r) => r.testCase("together.story.nonsense_is_no_story", () => ["1 sings"], { gives: () => [] }),
@@ -367,20 +419,40 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   },
   {
     name: "together.story.nonsense_is_no_story case[2]",
-    run: (r) => r.testCase("together.story.nonsense_is_no_story", () => ["1 edits 1 0 a"], { gives: () => [] }),
+    run: (r) =>
+      r.testCase("together.story.nonsense_is_no_story", () => ["0 edits 0 0 a\n0 reads"], { gives: () => [] }),
   },
   {
     name: "together.story.nonsense_is_no_story case[3]",
-    run: (r) => r.testCase("together.story.nonsense_is_no_story", () => ["2 reads"], { gives: () => [] }),
+    run: (r) =>
+      r.testCase("together.story.nonsense_is_no_story", () => ["1 edits 0 0 a\n1 hears 0\n1 reads"], {
+        gives: () => [],
+      }),
   },
   {
     name: "together.story.nonsense_is_no_story case[4]",
+    run: (r) => r.testCase("together.story.nonsense_is_no_story", () => ["1 edits 1 0 a"], { gives: () => [] }),
+  },
+  {
+    name: "together.story.nonsense_is_no_story case[5]",
+    run: (r) => r.testCase("together.story.nonsense_is_no_story", () => ["2 reads"], { gives: () => [] }),
+  },
+  {
+    name: "together.story.nonsense_is_no_story case[6]",
     run: (r) =>
       r.testCase("together.story.nonsense_is_no_story", () => ["1 edits 0 0 a\n1 reads"], { gives: () => ["a"] }),
   },
   {
     name: "together.terminal.two_people_type_at_once",
     run: (r) => r.test("together.terminal.two_people_type_at_once"),
+  },
+  {
+    name: "together.terminal.what_one_did_can_be_said_again",
+    run: (r) => r.test("together.terminal.what_one_did_can_be_said_again"),
+  },
+  {
+    name: "together.terminal.a_history_is_told_and_read",
+    run: (r) => r.test("together.terminal.a_history_is_told_and_read"),
   },
   {
     name: "together.terminal.nobody_types_without_a_number",
@@ -395,6 +467,10 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
     run: (r) => r.test("together.terminal.what_is_said_can_be_passed_on"),
   },
   {
+    name: "together.terminal.a_change_waits_for_what_it_speaks_of",
+    run: (r) => r.test("together.terminal.a_change_waits_for_what_it_speaks_of"),
+  },
+  {
     name: "together.tests.page.joined_they_read_the_same",
     run: (r) => r.property("together.tests.page.joined_they_read_the_same"),
   },
@@ -402,6 +478,10 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   {
     name: "together.tests.page.a_caret_moves_with_its_character",
     run: (r) => r.test("together.tests.page.a_caret_moves_with_its_character"),
+  },
+  {
+    name: "together.tests.page.a_caret_stands_in_the_text",
+    run: (r) => r.property("together.tests.page.a_caret_stands_in_the_text"),
   },
   { name: "together.tests.page.undo_is_ones_own", run: (r) => r.test("together.tests.page.undo_is_ones_own") },
   {
@@ -570,6 +650,22 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   {
     name: "together.wire.heard case[9]",
     run: (r) => r.fnCase(togetherWireHeardFn, () => ["1.1.4 undo 1"], { fails: "NotAChange" }),
+  },
+  {
+    name: "together.wire.heard case[10]",
+    run: (r) => r.fnCase(togetherWireHeardFn, () => ["0.1 undo 1"], { fails: "NotAChange" }),
+  },
+  {
+    name: "together.wire.heard case[11]",
+    run: (r) => r.fnCase(togetherWireHeardFn, () => ["1.0 undo 1"], { fails: "NotAChange" }),
+  },
+  {
+    name: "together.wire.heard case[12]",
+    run: (r) => r.fnCase(togetherWireHeardFn, () => ["1.1 undo 0"], { fails: "NotAChange" }),
+  },
+  {
+    name: "together.wire.heard case[13]",
+    run: (r) => r.fnCase(togetherWireHeardFn, () => ["1.1 redo 0"], { fails: "NotAChange" }),
   },
   { name: "together.wire.what_is_said_is_heard", run: (r) => r.property("together.wire.what_is_said_is_heard") },
   { name: "together.wire.a_change_is_one_line", run: (r) => r.property("together.wire.a_change_is_one_line") },

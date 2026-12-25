@@ -45,11 +45,22 @@ test a_caret_moves_with_its_character = {
   page.typed(1, now: "bread", caret: 5);
   page.pointed(2, at: 2);
   page.typed(1, now: "rye bread", caret: 4);
-  assert page.caret_at(2) == 6;
+  assert page.caret_at(2) == 6 and page.caret_at(1) == 4;
   page.typed(1, now: "rye ", caret: 4);
   assert page.caret_at(2) == 4 and page.caret_at(1) == 4;
   page.undo(1);
   assert page.text(2) == "rye bread" and page.caret_at(2) == 6;
+}
+
+@why("a caret goes where somebody points, up to the end of the text and no further")
+test a_caret_stands_in_the_text(now: Few, at: 0..=3) = {
+  if now != "" { page.typed(2, now: now, caret: 0); }
+  if at <= now.size {
+    page.pointed(1, at: at);
+    assert page.caret_at(1) == at;
+  } else {
+    page.pointed(1, at: at) -> fail PastTheEnd;
+  }
 }
 
 test undo_is_ones_own = {

@@ -46,6 +46,8 @@ fn refuse_likes(g: &Gen<'_>, l: &Law, p: &Param) {
 /// `suite.laws.push_back({..});`
 pub fn law(g: &Gen<'_>, l: &Law, gens: &mut Gens<'_, '_>, sees: &mut Sees<'_, '_>) -> String {
     let mut fx = Fx::new(g, Some("ctx"), l.info.span);
+    // What `bind` is given, which a parameter of the law may be called too.
+    let (drawer, given) = (fx.fresh("g"), fx.fresh("given"));
     let mut draws = String::new();
     let mut lines = Vec::new();
     // Every parameter is drawn before the first takes something else.
@@ -61,7 +63,7 @@ pub fn law(g: &Gen<'_>, l: &Law, gens: &mut Gens<'_, '_>, sees: &mut Sees<'_, '_
         } else {
             let _ = writeln!(draws, "{mark}{constant}auto {name} = {};", gens.place(&p.labels, &p.check));
             if is_planned(l) {
-                let _ = writeln!(taken, "rt::test::take(given, {name}, {});", gens.conforms(&p.check));
+                let _ = writeln!(taken, "rt::test::take({given}, {name}, {});", gens.conforms(&p.check));
                 refuse_likes(g, l, p);
             }
             lines.push(format!("rt::test::line({}, {name})", string_literal(&p.name)));
@@ -77,15 +79,16 @@ pub fn law(g: &Gen<'_>, l: &Law, gens: &mut Gens<'_, '_>, sees: &mut Sees<'_, '_
     let mut parts = vec![
         format!(".name = {}", string_literal(&l.info.qualified)),
         format!(
-            ".bind = []([[maybe_unused]] Gen g, [[maybe_unused]] std::vector<rt::Dyn>& given) -> Suite::Bound {{\n{draws}{taken}return {{{holds}{drawn}}};\n}}"
+            ".bind = []([[maybe_unused]] Gen {drawer}, [[maybe_unused]] std::vector<rt::Dyn>& {given}) -> Suite::Bound {{\n{draws}{taken}return {{{holds}{drawn}}};\n}}"
         ),
         format!(".traced = {{{}}}", numbers(g, &l.traced)),
         format!(".start = {{{}}}", numbers(g, &l.start_rules)),
         format!(".whole_decides = {}", l.whole_decides),
         format!(".starts_under = {{{}}}", under.join(", ")),
         format!(".has_params = {}", l.others().next().is_some()),
-        format!(".mentions = {}", sees.mentions(&l.mentions)),
     ];
+    parts.extend(crate::things::of(g.lir, l).map(|kinds| format!(".things = {{{kinds}}}")));
+    parts.push(format!(".mentions = {}", sees.mentions(&l.mentions)));
     if l.ahead {
         parts.push(".ahead = true".into());
         parts.extend(l.horizon.map(|d| format!(".longest = {}", int_literal(d).at(2))));
@@ -183,11 +186,18 @@ pub fn drivers(g: &Gen<'_>, gens: &mut Gens<'_, '_>, sees: &mut Sees<'_, '_>) ->
         let owned = Owned::of(g, d);
         let draw = |(i, p): (usize, &Param)| match p.owned {
             Some(_) => format!("rt::Dyn{{own_{i}}}"),
-            None => format!("rt::Dyn{{{}}}", gens.place(&p.labels, &p.check)),
+            None => {
+                let drawn = format!("rt::Dyn{{{}}}", gens.place(&p.labels, &p.check));
+                match crate::things::kind(lir, *r, i) {
+                    Some(kind) => format!("g.about({kind}, [&] {{ return {drawn}; }})"),
+                    None => drawn,
+                }
+            }
         };
         let draws: Vec<String> = d.params.iter().enumerate().map(draw).collect();
+        let looks = if lir.laws.iter().any(|l| !l.things.is_empty()) { "g.looks();\n" } else { "" };
         let mut parts = vec![format!(
-            ".draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {{\n{}return rt::Event{{{id}, {{{}}}}};\n}}",
+            ".draw = []([[maybe_unused]] Gen g, [[maybe_unused]] const World& world) {{\n{}{looks}return rt::Event{{{id}, {{{}}}}};\n}}",
             owned.drawn(),
             draws.join(", ")
         )];

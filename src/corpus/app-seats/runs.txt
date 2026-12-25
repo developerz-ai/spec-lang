@@ -1,0 +1,47 @@
+# The app at a shell, the same for every target (scripts/corpus/README.md: what an app does). Nothing waits in it, so its
+# store has no `kernel` though the app stays: libs/cli/real/README.md, "What waits".
+bin seats
+store .seats.json
+app rust SeatsRust
+app ts SeatsBun
+app ruby SeatsRuby
+app cpp SeatsCpp
+
+# case: it has a server
+$ ["--help"]
+> usage: seats <command> [args]
+> 
+> commands:
+>   keep <t>
+>   list
+>   openapi
+>   serve [--host <address>] [--port <number>]
+= absent
+
+# case: the store of an app in which nothing waits
+$ ["keep","a"]
+> 1: a
+= {"version":1,"seats":[],"texts":["a"],"keys":[["k1",1],["k2",2]]}
+$ ["keep","b"]
+> 2: b
+= {"version":1,"seats":[],"texts":["a","b"],"keys":[["k1",1],["k2",2]]}
+$ ["list"]
+> a
+> b
+
+# case: a store in which something waited is another program's
+< {"version":1,"seats":[],"texts":["a"],"keys":[],"kernel":{"lines":[]}}
+$ ["list"]
+! error: store .seats.json: unreadable: unknown state "kernel"
+? 3
+$ ["keep","b"]
+! error: store .seats.json: unreadable: unknown state "kernel"
+? 3
+= {"version":1,"seats":[],"texts":["a"],"keys":[],"kernel":{"lines":[]}}
+
+# case: what is no store is not written over
+< {"version":1,"seats":[[1,1],[1,2]],"texts":[],"keys":[]}
+$ ["keep","b"]
+! error: store .seats.json: unreadable
+? 3
+= {"version":1,"seats":[[1,1],[1,2]],"texts":[],"keys":[]}

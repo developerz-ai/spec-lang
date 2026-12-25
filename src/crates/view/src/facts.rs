@@ -249,7 +249,8 @@ impl<'p> Facts<'p> {
             return;
         }
         for r in &self.decls[i].refs {
-            if r.phase == Phase::Cases || r.phase == Phase::Signature || (guards_only && r.phase != Phase::Guard) {
+            let is_guard = matches!(r.phase, Phase::Access | Phase::Guard);
+            if r.phase == Phase::Cases || r.phase == Phase::Signature || (guards_only && !is_guard) {
                 continue;
             }
             match (r.kind, r.to) {

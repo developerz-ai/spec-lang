@@ -1,0 +1,2 @@
+// `use infra;` brings the variants of its types too.
+fn nearest() -> Text = "{eu}"; //~ E-NAME-UNKNOWN

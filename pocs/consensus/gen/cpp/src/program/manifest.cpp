@@ -10,6 +10,7 @@
 #include "raft/server.hpp"
 #include "raft/tests/histories.hpp"
 #include "raft/tests/middle.hpp"
+#include "raft/tests/moves.hpp"
 #include "raft/tests/turns.hpp"
 #include "raft/wire.hpp"
 

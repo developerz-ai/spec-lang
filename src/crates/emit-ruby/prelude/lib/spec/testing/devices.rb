@@ -10,7 +10,7 @@ module Spec
     module Played
       private
 
-      def random_event(machine, rules) = super.tap { play(machine) }
+      def random_event(machine, rules, close = nil) = super.tap { play(machine) }
 
       def play(machine)
         generator = Generator.new(@rng, @mentions, in_reach(machine.world))

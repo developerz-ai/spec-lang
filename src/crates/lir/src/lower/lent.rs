@@ -7,7 +7,7 @@ use super::{Code, Lowerer, R, id32};
 use crate::node::*;
 use crate::prim::Prim;
 use crate::ty::{DTy, LTy};
-use crate::walk::diverges;
+use crate::walk::{assigned, diverges, mentions, returns};
 use spec_lang_ir as ir;
 use spec_lang_ir::visit::walk_expr;
 use spec_lang_ir::{Args, Callee, DeclRef, ExprKind as K, Mode, Name, PlaceRoot as Root, RuleId};
@@ -284,6 +284,7 @@ impl<'p> Code<'_, 'p> {
         if !gives.has_reply() && !diverges(&stmts) {
             stmts.push(leave.with(None, span));
         }
+        leave.left.iter().for_each(|x| begin_where_written(&mut stmts, x));
         Ok(Expr::new(ExprKind::Block(Block { stmts, ty: ty.clone(), span }), ty, span))
     }
 
@@ -305,6 +306,24 @@ impl<'p> Code<'_, 'p> {
         stmts.push(Stmt::new(StmtKind::Return(Some(cond?)), span));
         Ok(Expr::new(ExprKind::Block(Block { stmts, ty: LTy::Bool, span }), LTy::Bool, span))
     }
+}
+
+/// A place that the body writes over before anything reads it begins there: what the caller has in it is not copied.
+fn begin_where_written(stmts: &mut Vec<Stmt>, left: &Expr) {
+    let ExprKind::Local(name) = &left.kind else { return };
+    let Some(copy) = stmts.iter().position(|s| matches!(&s.kind, StmtKind::Let { name: n, .. } if n == name)) else {
+        return;
+    };
+    let Some(first) = (copy + 1..stmts.len()).find(|i| mentions(&stmts[*i..=*i], name)) else { return };
+    let StmtKind::Assign { place, value } = &stmts[first].kind else { return };
+    let whole = place.path.is_empty() && place.check.is_none() && place.around.is_empty();
+    if !whole || mentions(value, name) || returns(&stmts[copy..first]) {
+        return;
+    }
+    let mutable = assigned(&stmts[first + 1..]).contains(name);
+    let (name, ty, value) = (name.clone(), place.ty.clone(), value.clone());
+    stmts[first].kind = StmtKind::Let { name, mutable, ty, check: None, value };
+    stmts.remove(copy);
 }
 
 /// What a `@post` calls what the rule gave.

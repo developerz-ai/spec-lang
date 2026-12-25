@@ -4,3 +4,5 @@ use shelf; //~ W-LINT-UNUSED-USE
   desk.twice();
   desk.twice();
 }
+
+test a_box_is_four = { four() -> (); }

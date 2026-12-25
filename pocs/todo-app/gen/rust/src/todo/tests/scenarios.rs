@@ -1,10 +1,26 @@
 //! Module `todo.tests.scenarios`, printed by spec-lang. Each item names its declaration and where it is written; rebuild with `spec-lang build`, do not edit.
 
-use crate::rt::{self, Int, Opt, R};
+use crate::rt::{self, Int, Opt, R, Range};
 use crate::machine::Machine;
 use std::collections::BTreeSet;
 
-/// Test `todo.tests.scenarios.numbers_start_at_one`, `todo/tests/scenarios.slg:8`.
+/// Fn `todo.tests.scenarios.letters`, `todo/tests/scenarios.slg:73`.
+pub fn letters(n: Int) -> R<String> {
+    Ok(
+        rt::list::map(
+                &(Range {
+                    lo: 1,
+                    hi: n,
+                    inclusive: true,
+                })
+                    .list()?,
+                |_: &Int| -> R<String> { Ok(String::from("a")) },
+            )?
+            .join(""),
+    )
+}
+
+/// Test `todo.tests.scenarios.numbers_start_at_one`, `todo/tests/scenarios.slg:10`.
 pub fn numbers_start_at_one(m: &mut Machine) -> R<()> {
     let tmp1 = rt::settle(crate::todo::board::add(m, "milk", None, None))?;
     rt::expect_value(tmp1, 1)?;
@@ -21,7 +37,7 @@ pub fn numbers_start_at_one(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `todo.tests.scenarios.numbers_are_never_reused`, `todo/tests/scenarios.slg:14`.
+/// Test `todo.tests.scenarios.numbers_are_never_reused`, `todo/tests/scenarios.slg:16`.
 pub fn numbers_are_never_reused(m: &mut Machine) -> R<()> {
     let tmp1 = rt::settle(crate::todo::board::add(m, "a", None, None))?;
     rt::expect_value(tmp1, 1)?;
@@ -31,10 +47,13 @@ pub fn numbers_are_never_reused(m: &mut Machine) -> R<()> {
     rt::assert(!m.world.tasks.contains_key(&2))?;
     let tmp3 = rt::settle(crate::todo::board::add(m, "c", None, None))?;
     rt::expect_value(tmp3, 3)?;
+    rt::assert(
+        crate::machine::out_text(m)? == "added 1\nadded 2\nremoved 2\nadded 3\n",
+    )?;
     Ok(())
 }
 
-/// Test `todo.tests.scenarios.empty_board_says_so`, `todo/tests/scenarios.slg:22`.
+/// Test `todo.tests.scenarios.empty_board_says_so`, `todo/tests/scenarios.slg:25`.
 pub fn empty_board_says_so(m: &mut Machine) -> R<()> {
     crate::todo::board::list(m, None, None)?;
     crate::todo::board::stats(m)?;
@@ -42,7 +61,7 @@ pub fn empty_board_says_so(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `todo.tests.scenarios.list_ranks_urgent_first`, `todo/tests/scenarios.slg:28`.
+/// Test `todo.tests.scenarios.list_ranks_urgent_first`, `todo/tests/scenarios.slg:31`.
 pub fn list_ranks_urgent_first(m: &mut Machine) -> R<()> {
     crate::todo::board::list(m, None, None)?;
     rt::assert(
@@ -52,7 +71,7 @@ pub fn list_ranks_urgent_first(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `todo.tests.scenarios.list_all_and_by_tag`, `todo/tests/scenarios.slg:34`.
+/// Test `todo.tests.scenarios.list_all_and_by_tag`, `todo/tests/scenarios.slg:37`.
 pub fn list_all_and_by_tag(m: &mut Machine) -> R<()> {
     crate::todo::board::list(m, Some(true), Some(Opt::Some(String::from("work"))))?;
     rt::assert(
@@ -62,7 +81,7 @@ pub fn list_all_and_by_tag(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `todo.tests.scenarios.done_and_reopen_move_once`, `todo/tests/scenarios.slg:40`.
+/// Test `todo.tests.scenarios.done_and_reopen_move_once`, `todo/tests/scenarios.slg:43`.
 pub fn done_and_reopen_move_once(m: &mut Machine) -> R<()> {
     crate::todo::board::done(m, 2)?;
     let tmp1 = rt::settle(crate::todo::board::done(m, 2))?;
@@ -74,7 +93,30 @@ pub fn done_and_reopen_move_once(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `todo.tests.scenarios.rename_keeps_the_rest`, `todo/tests/scenarios.slg:49`.
+/// whoever says that it is urgent, and what it is about, finds both again
+///
+/// Test `todo.tests.scenarios.add_keeps_what_was_said`, `todo/tests/scenarios.slg:52`.
+pub fn add_keeps_what_was_said(m: &mut Machine) -> R<()> {
+    crate::todo::board::add(
+        m,
+        "call the bank",
+        Some(crate::todo::model::Priority::High),
+        Some(BTreeSet::from([String::from("home")])),
+    )?;
+    rt::assert(
+        *rt::list::map_at(&m.world.tasks, &1)?
+            == crate::todo::model::Task::new(
+                1,
+                String::from("call the bank"),
+                None,
+                Some(crate::todo::model::Priority::High),
+                Some(BTreeSet::from([String::from("home")])),
+            )?,
+    )?;
+    Ok(())
+}
+
+/// Test `todo.tests.scenarios.rename_keeps_the_rest`, `todo/tests/scenarios.slg:58`.
 pub fn rename_keeps_the_rest(m: &mut Machine) -> R<()> {
     crate::todo::board::rename(m, 3, "urgent, really")?;
     rt::assert(
@@ -87,10 +129,11 @@ pub fn rename_keeps_the_rest(m: &mut Machine) -> R<()> {
                 Some(BTreeSet::from([String::from("work")])),
             )?,
     )?;
+    rt::assert(crate::machine::out_text(m)? == "3 [ ] urgent, really !high #work\n")?;
     Ok(())
 }
 
-/// Test `todo.tests.scenarios.clear_removes_only_done`, `todo/tests/scenarios.slg:55`.
+/// Test `todo.tests.scenarios.clear_removes_only_done`, `todo/tests/scenarios.slg:65`.
 pub fn clear_removes_only_done(m: &mut Machine) -> R<()> {
     let tmp1 = rt::settle(crate::todo::board::clear(m))?;
     rt::expect_value(tmp1, 1)?;
@@ -100,7 +143,24 @@ pub fn clear_removes_only_done(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `todo.tests.scenarios.unknown_numbers_are_refused`, `todo/tests/scenarios.slg:63`.
+/// one letter is a title and a tag; the longest of both still fit, and one letter more does not
+///
+/// Test `todo.tests.scenarios.the_shortest_and_the_longest_that_fit`, `todo/tests/scenarios.slg:75`.
+pub fn the_shortest_and_the_longest_that_fit(_m: &mut Machine) -> R<()> {
+    rt::assert(
+        crate::todo::model::is_title(&letters(1)?)?
+            && crate::todo::model::is_title(&letters(200)?)?
+            && !crate::todo::model::is_title(&letters(201)?)?,
+    )?;
+    rt::assert(
+        crate::todo::model::is_tag(&letters(1)?)?
+            && crate::todo::model::is_tag(&letters(32)?)?
+            && !crate::todo::model::is_tag(&letters(33)?)?,
+    )?;
+    Ok(())
+}
+
+/// Test `todo.tests.scenarios.unknown_numbers_are_refused`, `todo/tests/scenarios.slg:81`.
 pub fn unknown_numbers_are_refused(m: &mut Machine, no: Int) -> R<()> {
     rt::claim(
         crate::conform::task_no(&no)?,

@@ -1,0 +1,15 @@
+// A kind that keeps a labelled text: what each use declares is made of this.
+@why("a text that is somebody's own")
+@allows(module)
+kind keeper -> Text {
+  @pii
+  pub state this: Text = body;
+
+  pub rule set(@pii to: Text) = {
+    this = to;
+  }
+
+  pub rule read() -> Text = this;
+
+  pub fn twice(@pii of: Text) -> Text = "{of}{of}";
+}

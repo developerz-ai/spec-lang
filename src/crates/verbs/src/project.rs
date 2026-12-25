@@ -218,6 +218,11 @@ impl Project {
         self.load_typed(edits).map(|(loaded, _)| loaded)
     }
 
+    /// What keeps it from loading; nothing where it loads. The types are not asked.
+    pub(crate) fn unloadable(&self, edits: &Overlay) -> Vec<Diag> {
+        load_texts(&self.dir, &self.texts(edits), &self.libs).err().map_or_else(Vec::new, |failure| failure.errors)
+    }
+
     /// The same, with what the types of its expressions are and what is wrong with them.
     fn load_typed(&self, edits: &Overlay) -> Result<(Loaded, (Typed, Vec<Diag>)), Stopped> {
         let mut program = load_texts(&self.dir, &self.texts(edits), &self.libs).map_err(Stopped::loading)?;

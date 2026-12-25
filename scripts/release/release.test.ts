@@ -3,7 +3,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 const here = import.meta.dir;
 const work = mkdtempSync(join(tmpdir(), "spec-lang-release-"));
@@ -40,7 +40,7 @@ test("a release is put in place, and once more over the one before it", async ()
     const { code, said, bin } = await install(from);
     expect([code, existsSync(bin)]).toEqual([0, true]);
     expect(said).toContain(`spec-lang 9.9.9 is ${bin}`);
-    expect(said).toContain("on your PATH, then spec-lang init hello");
+    expect(said).toContain(`next: export PATH="${dirname(bin)}:$PATH"\n`);
   }
 });
 

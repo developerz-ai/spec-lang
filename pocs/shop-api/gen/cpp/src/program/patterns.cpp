@@ -19,33 +19,97 @@ constexpr std::uint16_t next_0[] = {
     23, 23, 23, 23, 1,  23, 23, 23, 23, 24, 20, 1,  20, 20, 20, 20, 20, 20, 1,  20, 20, 20, 20, 20, 1};
 constexpr bool accept_0[] = {false, false, false, false, false, false, false, false, false, false, false, false, false,
                              false, false, false, false, false, false, false, true,  true,  true,  true,  true};
+// re"(/([A-Za-z0-9._~-]+|\{[a-z][A-Za-z0-9_]*\}))*/?"
+constexpr rt::CharClass classes_1[] = {{0x2d, 0x2e, 0}, {0x2f, 0x2f, 1}, {0x30, 0x39, 2},
+                                       {0x41, 0x5a, 2}, {0x5f, 0x5f, 2}, {0x61, 0x7a, 3},
+                                       {0x7b, 0x7b, 4}, {0x7d, 0x7d, 5}, {0x7e, 0x7e, 0}};
+constexpr std::uint16_t next_1[] = {1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 1, 3, 3, 4, 1,
+                                    3, 2, 3, 3, 1, 1, 1, 1, 1, 5, 1, 1, 1, 1, 5, 5, 1, 0};
+constexpr bool accept_1[] = {true, false, true, true, false, false};
+// re"([!-~]([\t -~]*[!-~])?)?"
+constexpr rt::CharClass classes_2[] = {{0x9, 0x9, 0}, {0x20, 0x20, 0}, {0x21, 0x7e, 1}};
+constexpr std::uint16_t next_2[] = {1, 2, 1, 1, 3, 2, 3, 2};
+constexpr bool accept_2[] = {true, false, true, false};
 // re"([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+([A-Za-z]{2,}|[Xx][Nn]--[A-Za-z0-9-]*[A-Za-z0-9])"
-constexpr rt::CharClass classes_1[] = {{0x2d, 0x2d, 0}, {0x2e, 0x2e, 1}, {0x30, 0x39, 2}, {0x41, 0x4d, 3},
+constexpr rt::CharClass classes_3[] = {{0x2d, 0x2d, 0}, {0x2e, 0x2e, 1}, {0x30, 0x39, 2}, {0x41, 0x4d, 3},
                                        {0x4e, 0x4e, 4}, {0x4f, 0x57, 3}, {0x58, 0x58, 5}, {0x59, 0x5a, 3},
                                        {0x61, 0x6d, 3}, {0x6e, 0x6e, 4}, {0x6f, 0x77, 3}, {0x78, 0x78, 5},
                                        {0x79, 0x7a, 3}};
-constexpr std::uint16_t next_1[] = {1, 1, 2, 2, 2, 2, 1,  1, 1, 1, 1, 1, 3,  4, 2,  2,  2,  2,  3,  1, 2,  2,  2,  2,
+constexpr std::uint16_t next_3[] = {1, 1, 2, 2, 2, 2, 1,  1, 1, 1, 1, 1, 3,  4, 2,  2,  2,  2,  3,  1, 2,  2,  2,  2,
                                     1, 1, 2, 5, 5, 6, 3,  4, 2, 7, 7, 7, 3,  4, 2,  7,  8,  7,  3,  4, 2,  7,  7,  7,
                                     9, 4, 2, 7, 7, 7, 10, 1, 2, 2, 2, 2, 10, 1, 11, 11, 11, 11, 10, 4, 11, 11, 11, 11};
-constexpr bool accept_1[] = {false, false, false, false, false, false, false, true, true, false, false, true};
+constexpr bool accept_3[] = {false, false, false, false, false, false, false, true, true, false, false, true};
 // re"[0-9a-f]{1,4}"
-constexpr rt::CharClass classes_2[] = {{0x30, 0x39, 0}, {0x61, 0x66, 0}};
-constexpr std::uint16_t next_2[] = {1, 2, 3, 4, 5, 5};
-constexpr bool accept_2[] = {false, true, true, true, true, false};
+constexpr rt::CharClass classes_4[] = {{0x30, 0x39, 0}, {0x61, 0x66, 0}};
+constexpr std::uint16_t next_4[] = {1, 2, 3, 4, 5, 5};
+constexpr bool accept_4[] = {false, true, true, true, true, false};
+// re"[A-Za-z0-9!#$%&'*+.^_`|~-]+"
+constexpr rt::CharClass classes_5[] = {{0x21, 0x21, 0}, {0x23, 0x27, 0}, {0x2a, 0x2b, 0},
+                                       {0x2d, 0x2e, 0}, {0x30, 0x39, 0}, {0x41, 0x5a, 0},
+                                       {0x5e, 0x7a, 0}, {0x7c, 0x7c, 0}, {0x7e, 0x7e, 0}};
+constexpr std::uint16_t next_5[] = {1, 1};
+constexpr bool accept_5[] = {false, true};
 // re"\[[0-9A-Fa-f:]+\]"
-constexpr rt::CharClass classes_3[] = {
+constexpr rt::CharClass classes_6[] = {
     {0x30, 0x3a, 0}, {0x41, 0x46, 0}, {0x5b, 0x5b, 1}, {0x5d, 0x5d, 2}, {0x61, 0x66, 0}};
-constexpr std::uint16_t next_3[] = {1, 2, 1, 1, 1, 1, 3, 1, 1, 3, 1, 4, 1, 1, 1};
-constexpr bool accept_3[] = {false, false, false, false, true};
+constexpr std::uint16_t next_6[] = {1, 2, 1, 1, 1, 1, 3, 1, 1, 3, 1, 4, 1, 1, 1};
+constexpr bool accept_6[] = {false, false, false, false, true};
+// re"whsec_(([A-Za-z0-9+/]{4}){8,21}([A-Za-z0-9+/]{2}==)?|([A-Za-z0-9+/]{4}){8,20}[A-Za-z0-9+/]{3}=)"
+constexpr rt::CharClass classes_7[] = {{0x2b, 0x2b, 0}, {0x2f, 0x39, 0}, {0x3d, 0x3d, 1}, {0x41, 0x5a, 0},
+                                       {0x5f, 0x5f, 2}, {0x61, 0x62, 0}, {0x63, 0x63, 3}, {0x64, 0x64, 0},
+                                       {0x65, 0x65, 4}, {0x66, 0x67, 0}, {0x68, 0x68, 5}, {0x69, 0x72, 0},
+                                       {0x73, 0x73, 6}, {0x74, 0x76, 0}, {0x77, 0x77, 7}, {0x78, 0x7a, 0}};
+constexpr std::uint16_t next_7[] = {
+    1,  1,  1,  1,  1,  1,  1,  2,  1,  1,  1,  1,  1,  1,  1,  1,  1,  1,  1,  1,  1,  3,  1,  1,  1,  1,  1,  1,  1,
+    1,  4,  1,  1,  1,  1,  1,  5,  1,  1,  1,  1,  1,  1,  6,  1,  1,  1,  1,  1,  1,  7,  1,  1,  1,  1,  1,  8,  1,
+    1,  8,  8,  8,  8,  8,  9,  1,  1,  9,  9,  9,  9,  9,  10, 1,  1,  10, 10, 10, 10, 10, 11, 1,  1,  11, 11, 11, 11,
+    11, 12, 1,  1,  12, 12, 12, 12, 12, 13, 1,  1,  13, 13, 13, 13, 13, 14, 1,  1,  14, 14, 14, 14, 14, 15, 1,  1,  15,
+    15, 15, 15, 15, 16, 1,  1,  16, 16, 16, 16, 16, 17, 1,  1,  17, 17, 17, 17, 17, 18, 1,  1,  18, 18, 18, 18, 18, 19,
+    1,  1,  19, 19, 19, 19, 19, 20, 1,  1,  20, 20, 20, 20, 20, 21, 1,  1,  21, 21, 21, 21, 21, 22, 1,  1,  22, 22, 22,
+    22, 22, 23, 1,  1,  23, 23, 23, 23, 23, 24, 1,  1,  24, 24, 24, 24, 24, 25, 1,  1,  25, 25, 25, 25, 25, 26, 1,  1,
+    26, 26, 26, 26, 26, 27, 1,  1,  27, 27, 27, 27, 27, 28, 1,  1,  28, 28, 28, 28, 28, 29, 1,  1,  29, 29, 29, 29, 29,
+    30, 1,  1,  30, 30, 30, 30, 30, 31, 1,  1,  31, 31, 31, 31, 31, 32, 1,  1,  32, 32, 32, 32, 32, 33, 1,  1,  33, 33,
+    33, 33, 33, 34, 1,  1,  34, 34, 34, 34, 34, 35, 1,  1,  35, 35, 35, 35, 35, 36, 1,  1,  36, 36, 36, 36, 36, 37, 1,
+    1,  37, 37, 37, 37, 37, 38, 1,  1,  38, 38, 38, 38, 38, 39, 1,  1,  39, 39, 39, 39, 39, 40, 1,  1,  40, 40, 40, 40,
+    40, 41, 1,  1,  41, 41, 41, 41, 41, 42, 43, 1,  42, 42, 42, 42, 42, 44, 45, 1,  44, 44, 44, 44, 44, 1,  45, 1,  1,
+    1,  1,  1,  1,  46, 1,  1,  46, 46, 46, 46, 46, 1,  1,  1,  1,  1,  1,  1,  1,  47, 1,  1,  47, 47, 47, 47, 47, 48,
+    43, 1,  48, 48, 48, 48, 48, 49, 45, 1,  49, 49, 49, 49, 49, 50, 1,  1,  50, 50, 50, 50, 50, 51, 1,  1,  51, 51, 51,
+    51, 51, 52, 43, 1,  52, 52, 52, 52, 52, 53, 45, 1,  53, 53, 53, 53, 53, 54, 1,  1,  54, 54, 54, 54, 54, 55, 1,  1,
+    55, 55, 55, 55, 55, 56, 43, 1,  56, 56, 56, 56, 56, 57, 45, 1,  57, 57, 57, 57, 57, 58, 1,  1,  58, 58, 58, 58, 58,
+    59, 1,  1,  59, 59, 59, 59, 59, 60, 43, 1,  60, 60, 60, 60, 60, 61, 45, 1,  61, 61, 61, 61, 61, 62, 1,  1,  62, 62,
+    62, 62, 62, 63, 1,  1,  63, 63, 63, 63, 63, 64, 43, 1,  64, 64, 64, 64, 64, 65, 45, 1,  65, 65, 65, 65, 65, 66, 1,
+    1,  66, 66, 66, 66, 66, 67, 1,  1,  67, 67, 67, 67, 67, 68, 43, 1,  68, 68, 68, 68, 68, 69, 45, 1,  69, 69, 69, 69,
+    69, 70, 1,  1,  70, 70, 70, 70, 70, 71, 1,  1,  71, 71, 71, 71, 71, 72, 43, 1,  72, 72, 72, 72, 72, 73, 45, 1,  73,
+    73, 73, 73, 73, 74, 1,  1,  74, 74, 74, 74, 74, 75, 1,  1,  75, 75, 75, 75, 75, 76, 43, 1,  76, 76, 76, 76, 76, 77,
+    45, 1,  77, 77, 77, 77, 77, 78, 1,  1,  78, 78, 78, 78, 78, 79, 1,  1,  79, 79, 79, 79, 79, 80, 43, 1,  80, 80, 80,
+    80, 80, 81, 45, 1,  81, 81, 81, 81, 81, 82, 1,  1,  82, 82, 82, 82, 82, 83, 1,  1,  83, 83, 83, 83, 83, 84, 43, 1,
+    84, 84, 84, 84, 84, 85, 45, 1,  85, 85, 85, 85, 85, 86, 1,  1,  86, 86, 86, 86, 86, 87, 1,  1,  87, 87, 87, 87, 87,
+    88, 43, 1,  88, 88, 88, 88, 88, 89, 45, 1,  89, 89, 89, 89, 89, 90, 1,  1,  90, 90, 90, 90, 90, 91, 1,  1,  91, 91,
+    91, 91, 91, 92, 43, 1,  92, 92, 92, 92, 92, 93, 45, 1,  93, 93, 93, 93, 93, 94, 1,  1,  94, 94, 94, 94, 94, 95, 1,
+    1,  95, 95, 95, 95, 95, 1,  43, 1,  1,  1,  1,  1,  1};
+constexpr bool accept_7[] = {
+    false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false,
+    false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false,
+    false, false, false, false, false, false, false, true,  false, false, false, false, true,  true,  false, false,
+    false, true,  false, false, false, true,  false, false, false, true,  false, false, false, true,  false, false,
+    false, true,  false, false, false, true,  false, false, false, true,  false, false, false, true,  false, false,
+    false, true,  false, false, false, true,  false, false, false, true,  false, false, false, true,  false, false};
 }  // namespace
 
 constinit const rt::Pattern pattern_0{
     "((\\d|[1-9]\\d|1\\d{2}|2[0-4]\\d|25[0-5])\\.){3}(\\d|[1-9]\\d|1\\d{2}|2[0-4]\\d|25[0-5])"sv, classes_0, next_0,
     accept_0};
-constinit const rt::Pattern pattern_1{
-    "([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])\?\\.)+([A-Za-z]{2,}|[Xx][Nn]--[A-Za-z0-9-]*[A-Za-z0-9])"sv, classes_1,
-    next_1, accept_1};
-constinit const rt::Pattern pattern_2{"[0-9a-f]{1,4}"sv, classes_2, next_2, accept_2};
-constinit const rt::Pattern pattern_3{"\\[[0-9A-Fa-f:]+\\]"sv, classes_3, next_3, accept_3};
+constinit const rt::Pattern pattern_1{"(/([A-Za-z0-9._~-]+|\\{[a-z][A-Za-z0-9_]*\\}))*/\?"sv, classes_1, next_1,
+                                      accept_1};
+constinit const rt::Pattern pattern_2{"([!-~]([\\t -~]*[!-~])\?)\?"sv, classes_2, next_2, accept_2};
+constinit const rt::Pattern pattern_3{
+    "([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])\?\\.)+([A-Za-z]{2,}|[Xx][Nn]--[A-Za-z0-9-]*[A-Za-z0-9])"sv, classes_3,
+    next_3, accept_3};
+constinit const rt::Pattern pattern_4{"[0-9a-f]{1,4}"sv, classes_4, next_4, accept_4};
+constinit const rt::Pattern pattern_5{"[A-Za-z0-9!#$%&'*+.^_`|~-]+"sv, classes_5, next_5, accept_5};
+constinit const rt::Pattern pattern_6{"\\[[0-9A-Fa-f:]+\\]"sv, classes_6, next_6, accept_6};
+constinit const rt::Pattern pattern_7{
+    "whsec_(([A-Za-z0-9+/]{4}){8,21}([A-Za-z0-9+/]{2}==)\?|([A-Za-z0-9+/]{4}){8,20}[A-Za-z0-9+/]{3}=)"sv, classes_7,
+    next_7, accept_7};
 
 }  // namespace program

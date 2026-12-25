@@ -76,6 +76,7 @@
       "properties": {
         "only": {"type": "array", "items": {"type": "string"}, "description": "modules, declarations or checks by name"},
         "since": {"type": "string", "description": "a commit: only checks that could read something different since"},
+        "fail_fast": {"type": "boolean", "description": "end at the first check that fails, the nearest to what you changed: while you mend. Leave it out before you hand in: what is not run is not green"},
         "seed": {"type": "integer", "minimum": 0, "description": "draw other values"},
         "runs": {"type": "integer", "minimum": 1, "description": "of a property, 100 when absent"},
         "traces": {"type": "integer", "minimum": 1, "description": "of a law, 200 when absent"},

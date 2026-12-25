@@ -12,10 +12,10 @@ struct World;
 
 namespace slg_program::chess::tests::games {
 
-// fn chess.tests.games.move_of (chess/tests/games.slg:11)
+// fn chess.tests.games.move_of (chess/tests/games.slg:12)
 slg_program::chess::moves::Move move_of(program::Machine& ctx, const rt::Text& t);
 
-// rule chess.tests.games.play_all (chess/tests/games.slg:14)
+// rule chess.tests.games.play_all (chess/tests/games.slg:15)
 void play_all(program::Machine& ctx, const rt::Text& score);
 
 }  // namespace slg_program::chess::tests::games

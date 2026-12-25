@@ -1,0 +1,51 @@
+// A mistake says nothing of what stands beside it. `insert` is a member of `Bag` here and a word of the language on a Set,
+// `next` and `hit` are asked for a place, and only the types tell which is meant: also when one of them is wrong elsewhere.
+type Bag(items: List[Int] = []) {
+  rule insert(b: mut Bag, n: Int) = {
+    b.items.push(n);
+  }
+
+  fn has(b: Bag, n: Int) -> Bool = n in b.items;
+}
+
+type Box(made: Set[Int]);
+
+state bag: Bag;
+state boxes: Map[Int, Box];
+state done: Set[Int];
+state hits: Atomic[u8];
+
+fn wrong(n: Int) -> Text = n; //~ E-TYPE-MISMATCH
+
+// The entry that is named is the one that is written.
+@uses(done[order].write)
+pub rule finish(order: Int) = {
+  done.insert(order);
+}
+
+@uses(bag.write)
+pub rule put(n: Int) = {
+  if not bag.has(n) { bag.insert(n); }
+}
+
+// `hits` is a place.
+rule hit() -> u8 = machine {
+  return hits.fetch_add(1, relaxed);
+}
+
+// The same order in the same set, once or twice, is the same.
+@retry(3)
+task work(order: Int) = {
+  finish(order);
+}
+
+// Nobody knows what `sent` was to be, so nobody says which entry this writes, or what the second time does.
+@uses(boxes[no].made.write)
+pub rule send(no: Int, order: Int) = {
+  boxes[no].sent.insert(order); //~ E-TYPE-MISMATCH
+}
+
+@retry(3)
+task post(order: Int) = {
+  send(1, order: order);
+}

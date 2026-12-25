@@ -13,6 +13,17 @@ module Checks
     SUITE.case("sheet.csv.field case[4]", -> { Sheet::Csv.field("a\r") }, SUITE.gives { "\"a\r\"" })
     SUITE.case("sheet.csv.field case[5]", -> { Sheet::Csv.field("") }, SUITE.gives { "" })
     SUITE.case(
+      "sheet.csv.write case[0]",
+      -> { Sheet::Csv.write([["a", "b"], ["c"], []]) },
+      SUITE.gives { "a,b\r\nc,\r\n,\r\n" }
+    )
+    SUITE.case(
+      "sheet.csv.write case[1]",
+      -> { Sheet::Csv.write([[""], []]) },
+      SUITE.gives { "\r\n\r\n" }
+    )
+    SUITE.case("sheet.csv.write case[2]", -> { Sheet::Csv.write([]) }, SUITE.gives { "" })
+    SUITE.case(
       "sheet.csv.read case[0]",
       -> { Sheet::Csv.read("a,b\r\nc,d\r\n") },
       SUITE.gives { [["a", "b"], ["c", "d"]] }
@@ -46,18 +57,20 @@ module Checks
     )
     SUITE.case("sheet.csv.read case[8]", -> { Sheet::Csv.read("\n") }, SUITE.gives { [[""]] })
     SUITE.case("sheet.csv.read case[9]", -> { Sheet::Csv.read("") }, SUITE.gives { [] })
+    SUITE.case("sheet.csv.read case[10]", -> { Sheet::Csv.read("a") }, SUITE.gives { [["a"]] })
+    SUITE.case("sheet.csv.read case[11]", -> { Sheet::Csv.read("a,") }, SUITE.gives { [["a", ""]] })
     SUITE.case(
-      "sheet.csv.read case[10]",
+      "sheet.csv.read case[12]",
       -> { Sheet::Csv.read("a\"b\"") },
       SUITE.refuses("BadCsv") { [1] }
     )
     SUITE.case(
-      "sheet.csv.read case[11]",
+      "sheet.csv.read case[13]",
       -> { Sheet::Csv.read("a\n\"b\"c") },
       SUITE.refuses("BadCsv") { [2] }
     )
     SUITE.case(
-      "sheet.csv.read case[12]",
+      "sheet.csv.read case[14]",
       -> { Sheet::Csv.read("a\n\"b") },
       SUITE.refuses("BadCsv") { [2] }
     )

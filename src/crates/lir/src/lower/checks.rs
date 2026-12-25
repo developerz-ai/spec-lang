@@ -8,7 +8,7 @@ use crate::program::*;
 use crate::ty::LTy;
 use spec_lang_diag::Diag;
 use spec_lang_ir as ir;
-use spec_lang_ir::laws::{binds_stored, narrowing, start_rules, whole_decides};
+use spec_lang_ir::laws::{Thing, binds_stored, called, narrowing, start_rules, things, whole_decides};
 use spec_lang_ir::{DeclRef, LawId, Mentions, TestId, mentions};
 
 pub(super) fn lower_test(low: &mut Lowerer<'_>, id: TestId) -> R<Test> {
@@ -120,12 +120,20 @@ pub(super) fn lower_law(low: &mut Lowerer<'_>, id: LawId) -> R<Law> {
         // Two runs are compared as they are drawn, and no fault is planned in either.
         calls_out: called.iter().copied().filter(|r| !d.is_of_pairs() && calls_out(prog, *r)).collect(),
         timed,
+        things: traced.map(|(_, set)| things_of(low, set)).unwrap_or_default(),
         // [`super::horizons`] says how far.
         ahead: false,
         horizon: None,
         body,
         mentions: mentions(prog, DeclRef::Law(id)),
     })
+}
+
+fn things_of(low: &Lowerer<'_>, set: &ir::TraceSet) -> Vec<Thing> {
+    let prog = low.prog;
+    let param = |x: &ir::Param| prog.labels_of(&x.labels, &x.ty).join(low.labels.at(x.span));
+    let state = |s: &ir::StateDecl| prog.labels_of(&s.info.labels, &s.ty).join(low.labels.at(s.info.name_span));
+    things(prog, &called(prog, set), param, state)
 }
 
 /// Every edge that a record takes by itself: where time passes, each may fall due.

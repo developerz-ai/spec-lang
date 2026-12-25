@@ -47,7 +47,7 @@ fn a_new_project_is_green_and_its_guide_is_true() {
     let mut commands = commands(&read(&game, "AGENTS.md"));
     // After it the others would speak of another name.
     commands.sort_by_key(|c| c.contains(&"--rename".to_string()));
-    assert_eq!(commands.len(), 11, "{commands:?}");
+    assert_eq!(commands.len(), 12, "{commands:?}");
     for command in commands.iter().filter(|c| c[0] != "mcp") {
         let args: Vec<&str> = command.iter().map(String::as_str).collect();
         // `build` has no app to print yet.
@@ -88,6 +88,22 @@ fn an_app_is_checked_and_printed() {
         assert_eq!(code, 0, "{report}");
         assert!(shop.join("out/MyShop/bin/build").is_file(), "{report}");
         assert!(report.contains("start it: ./out/MyShop/bin/build && ./out/MyShop/"), "{report}");
+        assert!(!report.contains("forgets"), "{report}");
+    }
+}
+
+/// Printing C++ takes a formatter, so `doctor` names it before `build` does, and both say how to get it.
+#[test]
+fn a_machine_without_clang_format_is_told_how_to_get_it() {
+    let dir = empty("no-formatter");
+    assert_eq!(run(&dir, &["init", "--app", "cli", "--target", "cpp"]).0, 0);
+    for command in ["doctor", "build"] {
+        let mut bare = Command::new(env!("CARGO_BIN_EXE_spec-lang"));
+        let out = bare.arg(command).current_dir(&dir).env("PATH", "").output().unwrap();
+        let said = String::from_utf8([out.stdout, out.stderr].concat()).unwrap();
+        assert_eq!(out.status.code(), Some(1), "{said}");
+        let line = said.lines().find(|line| line.contains("clang-format")).unwrap_or_default();
+        assert!(line.contains("not found") && line.contains("`uv tool install clang-format`"), "{command}: {said}");
     }
 }
 

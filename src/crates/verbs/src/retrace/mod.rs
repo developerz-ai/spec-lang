@@ -334,6 +334,8 @@ impl<'p> Walk<'p> {
             (log::Gave::Ok(json), Gave::Ok(v)) => match stored::decode(self.p, result, json) {
                 Ok(app) if app == *v => None,
                 Ok(app) => Some((Gave::Ok(app).text(self.p, labels), program)),
+                // No store holds what the program gives, so no log says what the app gave.
+                Err(_) if stored::encode(self.p, result, v).is_none() => None,
                 Err(_) => Some((json.to_string(), program)),
             },
             (log::Gave::Ok(json), _) => {

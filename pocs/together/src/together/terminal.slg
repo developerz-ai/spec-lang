@@ -111,6 +111,24 @@ test two_people_type_at_once = {
   out.text -> "1.1 edit - - - milk\nmilkeggs\n1.2 undo 1\neggs\n";
 }
 
+@why("whoever missed something is told all of it, and what this person did themselves is most of it")
+test what_one_did_can_be_said_again = {
+  open(1);
+  edit(0, cut: 0, add: "ab");
+  undo();
+  redo();
+  let told = out.text;
+  assert told == "1.1 edit - - - ab\n1.2 undo 1\n1.3 redo 1\n";
+  say();
+  show();
+  out.text -> "{told}{told}ab\n";
+}
+
+test a_history_is_told_and_read = {
+  play("1 edits 0 0 milk\n2 hears 1\n2 edits 4 0 y\n2 reads");
+  out.text -> "milky\n";
+}
+
 test nobody_types_without_a_number = {
   edit(0, cut: 0, add: "a") -> fail NotOpen;
   say() -> fail NotOpen;
@@ -132,4 +150,14 @@ test what_is_said_can_be_passed_on = {
   show();
   say();
   out.text -> "abc\n1.2 edit 1.1.0 - - b\n2.1 edit - - - c\n1.1 edit - - - a\n";
+}
+
+@why("a letter that was typed behind another one shows when that one is there, whoever typed it")
+test a_change_waits_for_what_it_speaks_of = {
+  open(3);
+  hear("2.1 edit 1.1.0 - - b");
+  show();
+  hear("1.1 edit - - - a");
+  show();
+  out.text -> "\nab\n";
 }

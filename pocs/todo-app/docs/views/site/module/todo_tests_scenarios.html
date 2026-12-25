@@ -19,10 +19,20 @@
 <li><span class="kind">test</span> <a href="../decl/todo_tests_scenarios_list_ranks_urgent_first.html"><code>list_ranks_urgent_first</code></a></li>
 <li><span class="kind">test</span> <a href="../decl/todo_tests_scenarios_list_all_and_by_tag.html"><code>list_all_and_by_tag</code></a></li>
 <li><span class="kind">test</span> <a href="../decl/todo_tests_scenarios_done_and_reopen_move_once.html"><code>done_and_reopen_move_once</code></a></li>
+<li><span class="kind">test</span> <a href="../decl/todo_tests_scenarios_add_keeps_what_was_said.html"><code>add_keeps_what_was_said</code></a></li>
 <li><span class="kind">test</span> <a href="../decl/todo_tests_scenarios_rename_keeps_the_rest.html"><code>rename_keeps_the_rest</code></a></li>
 <li><span class="kind">test</span> <a href="../decl/todo_tests_scenarios_clear_removes_only_done.html"><code>clear_removes_only_done</code></a></li>
+<li><span class="kind">fn</span> <a href="../decl/todo_tests_scenarios_letters.html"><code>letters</code></a></li>
+<li><span class="kind">test</span> <a href="../decl/todo_tests_scenarios_the_shortest_and_the_longest_that_fit.html"><code>the_shortest_and_the_longest_that_fit</code></a></li>
 <li><span class="kind">test</span> <a href="../decl/todo_tests_scenarios_unknown_numbers_are_refused.html"><code>unknown_numbers_are_refused</code></a></li>
 </ul>
+<h2>Pseudocode</h2>
+<pre>module todo.tests.scenarios
+
+function letters(n: 1..=201) → Text
+  return (1..=n).map(_ ↦ &quot;a&quot;).join(&quot;&quot;)
+end
+</pre>
 <h2>Source</h2>
 <pre>// todo.tests.scenarios: examples, refusals and one property. No mocks: rules are called directly.
 
@@ -30,6 +40,8 @@ use todo.board;
 use todo.model.Task;
 use todo.model.TaskNo;
 use todo.model.Priority;
+use todo.model.is_tag;
+use todo.model.is_title;
 
 test numbers_start_at_one = {
   board.add(&quot;milk&quot;) -&gt; 1;
@@ -43,6 +55,7 @@ test numbers_are_never_reused = {
   board.remove(2);
   assert not (2 in board.tasks);
   board.add(&quot;c&quot;) -&gt; 3;
+  assert out.text == &quot;added 1\nadded 2\nremoved 2\nadded 3\n&quot;;
 }
 
 test empty_board_says_so = {
@@ -72,10 +85,17 @@ test done_and_reopen_move_once = {
   assert out.text == &quot;2 [x] plain\n2 [ ] plain\n&quot;;
 }
 
+@why(&quot;whoever says that it is urgent, and what it is about, finds both again&quot;)
+test add_keeps_what_was_said = {
+  board.add(&quot;call the bank&quot;, priority: High, tags: Set(&quot;home&quot;));
+  assert board.tasks[1] == Task(1, title: &quot;call the bank&quot;, priority: High, tags: Set(&quot;home&quot;));
+}
+
 @given(board.three_open_one_done)
 test rename_keeps_the_rest = {
   board.rename(3, title: &quot;urgent, really&quot;);
   assert board.tasks[3] == Task(3, title: &quot;urgent, really&quot;, priority: High, tags: Set(&quot;work&quot;));
+  assert out.text == &quot;3 [ ] urgent, really !high #work\n&quot;;
 }
 
 @given(board.three_open_one_done)
@@ -84,6 +104,14 @@ test clear_removes_only_done = {
   board.stats();
   assert out.text == &quot;cleared 1\n3 open, 0 done\n&quot;;
   assert not (4 in board.tasks);
+}
+
+fn letters(n: 1..=201) -&gt; Text = (1..=n).map(_ =&gt; &quot;a&quot;).join(&quot;&quot;);
+
+@why(&quot;one letter is a title and a tag; the longest of both still fit, and one letter more does not&quot;)
+test the_shortest_and_the_longest_that_fit = {
+  assert is_title(letters(1)) and is_title(letters(200)) and not is_title(letters(201));
+  assert is_tag(letters(1)) and is_tag(letters(32)) and not is_tag(letters(33));
 }
 
 @given(board.three_open_one_done)

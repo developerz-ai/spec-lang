@@ -71,7 +71,7 @@ std::tuple<slg_program::drone::body::Motors, slg_program::drone::pilot::Memory> 
 // fn drone.laws.memory (drone/laws.slg:73)
 slg_program::drone::pilot::Memory memory(const slg_program::drone::laws::Learned& l);
 
-// fn drone.laws.apart (drone/laws.slg:133)
+// fn drone.laws.apart (drone/laws.slg:144)
 rt::Quantity<rt::Float, "m"> apart(
     const std::tuple<slg_program::control::SampleWorld, slg_program::control::SampleWorld>& both);
 

@@ -85,6 +85,11 @@ impl<'a, 'l> Draw<'a, 'l> {
         Draw { rng, around, mentions, under: LabelSet::NONE, drawn: Vec::new(), left: NESTED, inside: 0 }
     }
 
+    /// One of these, by `pick`.
+    pub fn one_of(&mut self, values: &[Value<'l>]) -> Option<Value<'l>> {
+        self.rng.pick(values).cloned()
+    }
+
     /// Whether a state of a start world stays as it is in the initial one.
     pub fn keeps(&mut self) -> bool {
         self.rng.chance(1, 2)

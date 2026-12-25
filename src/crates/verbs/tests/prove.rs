@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use spec_lang_verbs::prove::{ENCODE, Kept, Options, compare, keep, prove};
+use spec_lang_verbs::prove::{ENCODE, KERNEL, Kept, Options, compare, keep, prove};
 use spec_lang_verbs::{Overlay, Project};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -70,13 +70,14 @@ fn a_new_version_leaves_a_ledger_that_says_the_same() {
     std::fs::write(dir.join("m.slg"), "pub fn next(n: 0..=8) -> 0..=9 = n + 1;\n").unwrap();
     let project = Project::open(&dir).unwrap();
     let loaded = project.check(&Overlay::new()).unwrap();
-    let ledger = prove(&loaded, &[], Options::default()).unwrap().ledger.unwrap();
+    let proved = prove(&loaded, &[], Options::default()).unwrap();
+    let ledger = proved.ledger.clone().unwrap();
     let file = dir.join("spec-lang.ledger");
     let own = format!("\"by\":\"{}\"", env!("CARGO_PKG_VERSION"));
     let by_another = ledger.to_string().replace(&own, "\"by\":\"0.0.1\"");
     assert_ne!(by_another, ledger.to_string());
     std::fs::write(&file, &by_another).unwrap();
-    assert_eq!(keep(&project, &ledger).unwrap(), Kept::Unchanged);
+    assert_eq!(keep(&project, &proved, &ledger).unwrap(), Kept::Unchanged);
     assert_eq!(std::fs::read_to_string(&file).unwrap(), by_another);
     compare(&project, &ledger).unwrap();
     // What an earlier encoder proved is no proof: its terms may not have been what the program does.
@@ -92,8 +93,10 @@ fn a_new_version_leaves_a_ledger_that_says_the_same() {
     let refused = compare(&project, &ledger).unwrap_err();
     assert_eq!(refused.code, "E-LEDGER");
     assert!(refused.message.to_string().contains(&format!("encode@{}, and none counts", ENCODE - 1)), "{refused:?}");
-    std::fs::write(&file, by_another.replace("\"proven\"", "\"stated\"")).unwrap();
-    assert_eq!(keep(&project, &ledger).unwrap(), Kept::Written);
+    let of_less = by_another.replace("\"static\":\"proven\",\"count\":1", "\"static\":\"stated\"");
+    assert_ne!(of_less, by_another);
+    std::fs::write(&file, of_less).unwrap();
+    assert_eq!(keep(&project, &proved, &ledger).unwrap(), Kept::Written { lost: vec![], unread: None });
     assert_eq!(std::fs::read_to_string(&file).unwrap(), ledger.to_string());
 }
 
@@ -113,4 +116,179 @@ fn a_proven_law_trusts_that_there_is_room() {
     let trusts = |claim: &str| ledger.rows[claim].trusts.contains("room:assumed");
     assert!(trusts("m.ends") && !trusts("m.r#claims"), "{ledger}");
     assert!(proved.reply(&loaded, None).json().to_string().contains("\"room:assumed\""));
+}
+
+/// What a proof does not cover stands in the ledger beside it: a promise it rests on, and who else writes what a law
+/// speaks of.
+#[test]
+fn the_ledger_says_what_a_proof_does_not_cover() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("prove-rests");
+    std::fs::create_dir_all(&dir).unwrap();
+    let text = "state n: 0..=9 = 0;\n\
+                @uses(n.write)\nrule up(k: 0..=3) = { n = k; }\n\
+                @uses(n.write)\nrule top() = { n = 9; }\n\
+                law low(t: Trace[up]) = t.steps.all(it.after.n <= 3 or it.after.n == it.before.n);\n\
+                @post(result > x)\nfn fast(x: Int) -> Int = foreign c \"fast\";\n\
+                @post(result > x)\npub fn f(x: Int) -> Int = if x > 5 then fast(x) else x + 1;\n";
+    std::fs::write(dir.join("m.slg"), text).unwrap();
+    let project = Project::open(&dir).unwrap();
+    let loaded = project.check(&Overlay::new()).unwrap();
+    let proved = prove(&loaded, &[], Options::default()).unwrap();
+    let ledger = proved.ledger.as_ref().unwrap();
+    assert!(ledger.rows["m.f#claims"].trusts.contains("m.fast#post:assumed"), "{ledger}");
+    assert!(!ledger.rows["m.up#claims"].trusts.iter().any(|t| t.starts_with("m.")), "{ledger}");
+    let beside = &ledger.rows["m.low"].beside;
+    assert_eq!(
+        beside.iter().map(|(who, what)| (who.as_str(), what.len())).collect::<Vec<_>>(),
+        [("m.top", 1)],
+        "{ledger}"
+    );
+    let reply = proved.reply(&loaded, None).json().to_string();
+    assert!(reply.contains(r#""rests":[{"claim":"m.fast#post","level":"assumed","why":"a foreign body"}]"#), "{reply}");
+}
+
+/// The evidence of a program that takes the place of another's: what of that was proven and is not any more is said, with
+/// the reason, and only that.
+#[test]
+fn what_a_ledger_loses_is_said() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("prove-lost");
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("spec-lang.ledger");
+    let proved = |text: &str| {
+        std::fs::write(dir.join("m.slg"), text).unwrap();
+        let project = Project::open(&dir).unwrap();
+        let loaded = project.check(&Overlay::new()).unwrap();
+        let proved = prove(&loaded, &[], Options::default()).unwrap();
+        let ledger = proved.ledger.clone().unwrap();
+        (project, proved, ledger)
+    };
+    let lost = |kept: Kept| match kept {
+        Kept::Written { lost, unread: None } => lost.into_iter().map(|l| (l.claim, l.why)).collect::<Vec<_>>(),
+        other => panic!("{other:?}"),
+    };
+    let text = "state n: Int = 0;\nfn low(k: 0..=9) -> 0..=9 = k;\nfn high(k: Int) -> Int = k;\n\
+                @uses(n.write)\nrule up() = { n = low(3); }\nlaw small(t: Trace[up]) = t.states.all(s => s.n <= 9);\n";
+    let _ = std::fs::remove_file(&file);
+    let (project, first, ledger) = proved(text);
+    assert_eq!(lost(keep(&project, &first, &ledger).unwrap()), []);
+    let kept = ledger.to_string();
+    // Another text, which a call breaks that the program does not make, and a law that nobody shows now.
+    let (project, now, ledger) = proved(
+        &text.replace("-> 0..=9 = k", "-> 0..=9 = k + 1").replace("<= 9)", "<= 9 or s.n * s.n * s.n != 1728000000)"),
+    );
+    let all = lost(keep(&project, &now, &ledger).unwrap());
+    assert_eq!(all.iter().map(|(claim, _)| claim.as_str()).collect::<Vec<_>>(), ["m.low#result", "m.small"], "{all:?}");
+    assert!(
+        all.iter().all(|(_, why)| why.starts_with("its text is another, or that of something it reaches: ")),
+        "{all:?}"
+    );
+    assert!(all[0].1.contains("a call breaks it") && all[0].1.contains("low(9)"), "{all:?}");
+    // The same again loses nothing, and says nothing.
+    assert_eq!(keep(&project, &now, &ledger).unwrap(), Kept::Unchanged);
+    // It was another encoder that proved it.
+    let of_before = kept.replace(&format!("\"encode\":{ENCODE}"), &format!("\"encode\":{}", ENCODE - 1));
+    std::fs::write(&file, &of_before).unwrap();
+    let all = lost(keep(&project, &now, &ledger).unwrap());
+    let by = format!(
+        "the file is of kernel@{KERNEL} and encode@{}, this is kernel@{KERNEL} and encode@{ENCODE}: ",
+        ENCODE - 1
+    );
+    assert!(all.len() == 2 && all.iter().all(|(_, why)| why.starts_with(&by)), "{all:?}");
+    // The file has no names. With the text and the number of claims as they were, it is this one that was proven; where a
+    // new prover asks for more of them, it may be this one, and may be new.
+    let (_, now, ledger) = proved("fn low(k: Int) -> 0..=9 = { let y: 0..=20 = k; return if k < 5 then 3 else 4; }\n");
+    let less: String =
+        ledger.to_string().lines().filter(|l| !l.contains("m.low#y")).map(|l| format!("{l}\n")).collect();
+    let less = less.replace(&format!("\"encode\":{ENCODE}"), &format!("\"encode\":{}", ENCODE - 1));
+    assert!(less != ledger.to_string() && less.contains("\"count\":1"), "{less}");
+    for (count, may_be_new) in [(2, false), (1, true)] {
+        std::fs::write(&file, less.replace("\"count\":1", &format!("\"count\":{count}"))).unwrap();
+        let Kept::Written { lost: all, .. } = keep(&project, &now, &ledger).unwrap() else { panic!("not written") };
+        assert!(matches!(&all[..], [l] if l.claim == "m.low#y" && l.may_be_new == may_be_new), "{count}: {all:?}");
+        assert_eq!(all[0].says().starts_with("no longer proven: m.low#y: "), !may_be_new, "{all:?}");
+    }
+    // An author writes one more claim, and it is open. What was proven still is: nothing reads as lost.
+    let (project, now, ledger) = proved("fn low(k: Int) -> 0..=9 = { return if k < 5 then 3 else 4; }\n");
+    std::fs::write(&file, ledger.to_string()).unwrap();
+    assert_eq!(keep(&project, &now, &ledger).unwrap(), Kept::Unchanged);
+    let (project, now, ledger) =
+        proved("fn low(k: Int) -> 0..=9 = { let y: 0..=20 = k; return if k < 5 then 3 else 4; }\n");
+    let Kept::Written { lost: all, .. } = keep(&project, &now, &ledger).unwrap() else { panic!("not written") };
+    assert!(matches!(&all[..], [l] if l.may_be_new), "{all:?}");
+    assert!(all[0].says().starts_with("not proven, perhaps only new: m.low#y: its text is another"), "{all:?}");
+    // One that has a line of its own there was not proven then, and is not named.
+    assert_eq!(keep(&project, &now, &ledger).unwrap(), Kept::Unchanged);
+    std::fs::write(&file, ledger.to_string().replace("\"runs\":100", "\"runs\":99")).unwrap();
+    assert_eq!(keep(&project, &now, &ledger).unwrap(), Kept::Written { lost: vec![], unread: None });
+    // One that is gone, by its name; and one of an earlier format, of which nothing can be told.
+    std::fs::write(&file, &kept).unwrap();
+    let (project, now, ledger) = proved(&text.replace("low", "least"));
+    let all = lost(keep(&project, &now, &ledger).unwrap());
+    assert_eq!(all, [("m.low".to_string(), "no declaration has this name any more".to_string())]);
+    std::fs::write(&file, kept.replace("\"ledger\":3", "\"ledger\":2")).unwrap();
+    let unread = keep(&project, &now, &ledger).unwrap();
+    assert!(matches!(&unread, Kept::Written { unread: Some(why), .. } if why.contains("ledger 2")), "{unread:?}");
+    let reply = now.reply(&project.check(&Overlay::new()).unwrap(), Some(unread)).json().to_string();
+    assert!(reply.contains(r#""ledger":"written","lost":[],"unread":"line 1: "#), "{reply}");
+}
+
+/// What a later version wrote is not this one's to write over: it may have proved what this one cannot.
+#[test]
+fn a_ledger_of_a_later_version_stays_as_it_is() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("prove-later");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("m.slg"), "pub fn next(n: 0..=8) -> 0..=9 = n + 1;\n").unwrap();
+    let project = Project::open(&dir).unwrap();
+    let proved = prove(&project.check(&Overlay::new()).unwrap(), &[], Options::default()).unwrap();
+    let ledger = proved.ledger.clone().unwrap();
+    let file = dir.join("spec-lang.ledger");
+    for (from, to) in [
+        ("\"ledger\":3".to_string(), "\"ledger\":4".to_string()),
+        (format!("\"encode\":{ENCODE}"), format!("\"encode\":{}", ENCODE + 1)),
+        (format!("\"kernel\":{KERNEL}"), format!("\"kernel\":{}", KERNEL + 1)),
+    ] {
+        let later = ledger.to_string().replace(&from, &to);
+        assert_ne!(later, ledger.to_string());
+        std::fs::write(&file, &later).unwrap();
+        let refused = keep(&project, &proved, &ledger).unwrap_err();
+        assert_eq!(refused.code, "E-LEDGER");
+        assert!(refused.message.ends_with("that version reads it, and it stays as it is"), "{refused:?}");
+        let refused = compare(&project, &ledger).unwrap_err();
+        assert!(refused.message.ends_with("that version reads it"), "{refused:?}");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), later);
+    }
+}
+
+/// What nobody ruled on has a line of its own in the ledger, and so has a write that an `@access` may refuse.
+#[test]
+fn the_ledger_names_what_nobody_ruled_on() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("prove-unseen");
+    std::fs::create_dir_all(&dir).unwrap();
+    let text = "type Note(owner: Int, text: Int);\n@access(owner -> all)\nstate notes: Map[1..=4, Note];\n\
+                state n: Int = 0;\n@access(true)\n@uses(notes.write)\n\
+                rule set(by: Int, id: 1..=4) = { if id in notes { notes[id].text = 3; } }\n\
+                @pre(n < 2)\n@on(every(1s))\n@uses(n.write)\nrule beat() = { n = 1; }\n\
+                @uses(scale.read)\nhandler scale {\n@uses(scale.read)\nfn by(k: Int) -> Int;\n}\n\
+                handler Real(z: Int) = {\nscale.by(k) -> k + z;\n}\n";
+    std::fs::write(dir.join("m.slg"), text).unwrap();
+    let project = Project::open(&dir).unwrap();
+    let loaded = project.check(&Overlay::new()).unwrap();
+    let proved = prove(&loaded, &[], Options::default()).unwrap();
+    let ledger = proved.ledger.as_ref().unwrap();
+    let of = |kind: &str| {
+        let all = ledger.rows.iter().filter(|(_, row)| row.kind == kind);
+        all.map(|(claim, row)| (claim.as_str(), row.level.as_str(), row.trusts.iter().cloned().collect::<Vec<_>>()))
+            .collect::<Vec<_>>()
+    };
+    let arms = "the arms of `Real`, which tests run for `scale`:stated".to_string();
+    let beat = "its `@pre`, where a timer calls it:stated".to_string();
+    assert_eq!(of("unseen"), [("m.Real#unseen", "stated", vec![arms]), ("m.beat#unseen", "stated", vec![beat])]);
+    let denied = of("access");
+    assert!(matches!(&denied[..], [(claim, "stated", _)] if claim.starts_with("m.set#notes[]")), "{denied:?}");
+    let reply = proved.reply(&loaded, None).json().to_string();
+    for part in
+        [r#""refused":"Missing""#, r#""what":"its `@pre`, where a timer calls it""#, r#""what":"the arms of `Real`"#]
+    {
+        assert!(reply.contains(part), "{part}: {reply}");
+    }
 }

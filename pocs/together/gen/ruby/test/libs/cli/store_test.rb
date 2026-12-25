@@ -77,6 +77,16 @@ module Libs
           end
         end
 
+        def test_what_a_killed_process_left_is_removed_and_nothing_else
+          Dir.mktmpdir do |dir|
+            gone = Process.wait(Process.spawn("true"))
+            stay = ["other.#{gone}.tmp", "store.5.#{gone}.tmp", "store.#{Process.pid}.tmp"]
+            ["store.#{gone}.tmp", *stay].each { |name| File.write(File.join(dir, name), "half") }
+            AtomicFile.sweep(File.join(dir, "store"))
+            assert_equal stay.sort, Dir.children(dir).sort
+          end
+        end
+
         def test_a_held_lock_is_busy_when_the_wait_is_over
           Dir.mktmpdir do |dir|
             path = File.join(dir, "store.lock")

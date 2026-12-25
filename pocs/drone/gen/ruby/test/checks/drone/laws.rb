@@ -6,7 +6,20 @@ module Checks
   module DroneLawsChecks
     SUITE = Spec::Testing.suite
 
-    # test reaches_a_new_height (drone/laws.slg:97)
+    # test it_learns_while_a_motor_has_room (drone/laws.slg:89)
+    # @why a motor that gives little is at no limit yet, so what the wind teaches there counts
+    def self.it_learns_while_a_motor_has_room
+      above = Drone::Laws::Seen.new(x: 0.0, z: 14.0, lean: 0.0, vx: 0.0, vz: 0.0, turn: 0.0)
+      subject = Drone::Laws.asked(above, Drone::Laws::Learned.new(front: 1.0, rear: 1.0, along: 0.0, up: 0.0))
+      ask = subject[0]
+      next_ = subject[1]
+      Spec.assert(ask == Drone::Body::Motors.new(front: 0.25, rear: 0.25))
+      Spec.assert(Spec.compare_floats(next_.up, 0.0) < 0)
+      nil
+    end
+    SUITE.test("drone.laws.it_learns_while_a_motor_has_room", method(:it_learns_while_a_motor_has_room))
+
+    # test reaches_a_new_height (drone/laws.slg:108)
     # @why from rest to a height 2 m off: within 10 cm of it after a second and a half, and never past it by more than a twentieth
     def self.reaches_a_new_height(by)
       run = Drone::Flight.flight(
@@ -39,7 +52,7 @@ module Checks
       params: [SUITE.argument("by", -> { Spec::Type.measured(Spec::Type::FLOAT, "m") })]
     )
 
-    # test holds_its_place (drone/laws.slg:105)
+    # test holds_its_place (drone/laws.slg:116)
     # @why a steady wind is learned: after eight seconds in the strongest it stands within 15 cm of its place again
     def self.holds_its_place(along, up)
       wind = Drone::Body::Wind.new(along:, up:)
@@ -184,6 +197,7 @@ module Checks
         ]
       end
     )
+    SUITE.scenario("drone.laws.it_learns_while_a_motor_has_room")
     SUITE.law(
       "drone.laws.back_after_a_gust",
       SUITE.mentions([0, 1, 2, 3, 4, 6, 12, 20, 30, 42, 50, 56, 72, 90, 110, 132, 156, 182, 210, 240, 272, 16807, 2147483646, 2147483647], [], times: [0, 20000000, 40000000, 1000000000, 3000000000, 3300000000], decimals: [-8r, -4r, 0r, 10111331243979753/5000000000000000000000000000000000000r, 3038550253151983/50000000000000000000000000r, 1/250r, 1/10r, 3/25r, 1/5r, 7/20r, 1/2r, 3/5r, 1r, 1963495408417657/1250000000000000r, 7853981633974483/5000000000000000r, 8/5r, 9/5r, 2r, 981/400r, 3r, 16/5r, 4r, 5r, 6r, 8r, 981/100r, 10r, 14r, 80r, 118r]) do

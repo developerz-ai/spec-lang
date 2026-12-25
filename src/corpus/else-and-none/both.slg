@@ -76,3 +76,17 @@ test two_lists_of_tuples = {
   assert told(2, ys: [["a"], []]) and not told(3, ys: [["a"], []]);
   assert (4, []) in ([1, 2].zip([["a"], [], []]) else [(3, []), (4, [])]);
 }
+
+/// Nor what an empty value might have held.
+fn size_of_nothing(n: Int) -> Int = match none {
+  _ => n;
+}
+
+fn size_of_no_items(n: Int) -> Int = match [] {
+  _ => n;
+}
+
+test a_match_on_nothing = {
+  assert size_of_nothing(4) == 4 and size_of_no_items(5) == 5;
+  assert none.is(none);
+}

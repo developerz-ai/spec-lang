@@ -27,8 +27,11 @@ mod values;
 
 pub use bounded::{Bound, Searched, search};
 
+use crate::audit::Branches;
+use crate::draw::Decl;
 use crate::encode::law::{Each, parts};
 use crate::run::{Options, Report};
+use crate::stops;
 use bounded::named;
 use ends::Ends;
 use spec_lang_diag::Diag;
@@ -150,12 +153,16 @@ pub struct LawReport {
     pub beside: Vec<Beside>,
     /// Runs in which it was asked where it may have broken, and held.
     pub held: u32,
+    /// Of what it says, wherever it was asked.
+    pub branches: Branches,
     /// Defects of this toolchain that showed: nothing the law needs is proven then.
     pub wrong: Vec<String>,
     /// Certificates the kernel did not take, each with the reason.
     pub refused: Vec<String>,
     /// It has a proof, and a run breaks it.
     pub unsound: bool,
+    /// Claims of functions and rules that are called proven, each with a call made for this law that breaks it.
+    pub broke: BTreeSet<(String, String)>,
     /// By the clock: for a person, never for a file.
     pub took: Duration,
 }
@@ -170,6 +177,13 @@ impl LawReport {
         }
         if self.unsound {
             let says = format!("`{}` has a proof that the kernel accepted, and a run breaks it", self.name);
+            out.push(error("E-PROVE-UNSOUND", says));
+        }
+        for (claim, call) in &self.broke {
+            let says = format!(
+                "`{claim}` has a proof that the kernel accepted, and {call}, called for `{}`, breaks it",
+                self.name
+            );
             out.push(error("E-PROVE-UNSOUND", says));
         }
         if let Standing::Refuted(b) = &self.standing {
@@ -311,6 +325,8 @@ fn needs(prog: &Program, lir: &Lir, l: LawId) -> Result<Needs, String> {
 struct Known {
     answers: BTreeMap<(Stage, LawId), Vec<Answer>>,
     looked: BTreeMap<Stage, Looked>,
+    /// What the runs there broke of the claims that are called proven, each with the call.
+    broke: BTreeMap<Stage, BTreeSet<(String, String)>>,
 }
 
 impl Tally for Known {
@@ -419,6 +435,7 @@ pub fn prove(prog: &Program, lir: &Lir, laws: &[LawId], claims: &[Report], optio
         let way = needs(prog, lir, l).map(|needs| Way { under: needs.together.clone(), needs });
         ways.push((l, way));
     }
+    let facts = Facts::of(lir);
     let mut known = Known::default();
     loop {
         let mut asked: BTreeMap<Stage, BTreeSet<Asked>> = BTreeMap::new();
@@ -469,13 +486,19 @@ pub fn prove(prog: &Program, lir: &Lir, laws: &[LawId], claims: &[Report], optio
                 Stage::Step(r) if r.index() < prog.rules.len() => vec![mentions(prog, DeclRef::Rule(*r))],
                 _ => Vec::new(),
             };
-            let looks = stage::Look { lir, stage: *stage, mentions: mentions.first(), options };
+            let looks = stage::Look { lir, facts: &facts, stage: *stage, mentions: mentions.first(), options };
             RunResult::<(), Known> { tally: looks.at(asked), failure: None, record: None }
         };
         known.add(decide(n, options.jobs.max(1), |()| Weight::Failed, || (), one).tally);
     }
     let name = |l: LawId| lir.law(l).info.qualified.clone();
-    let facts = Facts::of(lir);
+    for (stage, looked) in known.looked.iter().filter(|_| options.stops) {
+        let stopped = looked.stopped.iter().flat_map(|(r, all)| all.iter().map(|s| (Decl::Rule(*r), s)));
+        let broke = stopped.flat_map(|(r, s)| {
+            stops::broken(lir, &facts, claims, r, s).into_iter().map(|claim| (claim, s.call.clone()))
+        });
+        known.broke.insert(*stage, broke.collect());
+    }
     let mut ends = Ends::new(prog, lir, &facts, claims, options);
     ways.into_iter()
         .map(|(l, way)| {
@@ -488,9 +511,11 @@ pub fn prove(prog: &Program, lir: &Lir, laws: &[LawId], claims: &[Report], optio
                 rules: Vec::new(),
                 beside: Vec::new(),
                 held: 0,
+                branches: Branches::default(),
                 wrong: Vec::new(),
                 refused: Vec::new(),
                 unsound: false,
+                broke: BTreeSet::new(),
                 took: from.elapsed(),
             };
             match way {
@@ -572,9 +597,11 @@ fn conclude(lir: &Lir, way: &Way, known: &Known, report: &mut LawReport) {
         for stage in way.places(l) {
             let looked = known.looked.get(&stage);
             report.wrong.extend(looked.iter().flat_map(|k| &k.wrong).cloned());
+            report.broke.extend(known.broke.get(&stage).into_iter().flatten().cloned());
             if l == way.needs.law
                 && let Some(seen) = looked.and_then(|k| k.laws.get(&l))
             {
+                report.branches.add(&seen.branches);
                 // That it holds at the start says nothing of a step.
                 if matches!(stage, Stage::Step(_)) || steps_of.is_empty() {
                     report.held += seen.held;
@@ -617,7 +644,7 @@ fn conclude(lir: &Lir, way: &Way, known: &Known, report: &mut LawReport) {
         Standing::Refuted(b.clone())
     } else if !open.is_empty() {
         Standing::Unknown { why: "it does not follow that every step keeps it".into(), open }
-    } else if !report.wrong.is_empty() {
+    } else if !(report.wrong.is_empty() && report.broke.is_empty()) {
         Standing::Unknown { why: "its terms are not what the program does".into(), open }
     } else if report.held == 0 {
         Standing::Unknown { why: "proved, but no run was found to try it on".into(), open }

@@ -28,27 +28,62 @@ module Checks
     )
     SUITE.case(
       "sheet.formula.is_name case[1]",
+      -> { Sheet::Formula.is_name("x") },
+      SUITE.gives { true }
+    )
+    SUITE.case(
+      "sheet.formula.is_name case[2]",
+      -> { Sheet::Formula.is_name("azAZ_.09") },
+      SUITE.gives { true }
+    )
+    SUITE.case(
+      "sheet.formula.is_name case[3]",
       -> { Sheet::Formula.is_name("A1") },
       SUITE.gives { false }
     )
     SUITE.case(
-      "sheet.formula.is_name case[2]",
+      "sheet.formula.is_name case[4]",
       -> { Sheet::Formula.is_name("TRUE") },
       SUITE.gives { false }
     )
     SUITE.case(
-      "sheet.formula.is_name case[3]",
+      "sheet.formula.is_name case[5]",
       -> { Sheet::Formula.is_name("1st") },
       SUITE.gives { false }
     )
     SUITE.case(
-      "sheet.formula.is_name case[4]",
+      "sheet.formula.is_name case[6]",
+      -> { Sheet::Formula.is_name("9th") },
+      SUITE.gives { false }
+    )
+    SUITE.case(
+      "sheet.formula.is_name case[7]",
       -> { Sheet::Formula.is_name("") },
       SUITE.gives { false }
     )
     SUITE.case(
-      "sheet.formula.is_name case[5]",
+      "sheet.formula.is_name case[8]",
       -> { Sheet::Formula.is_name("é") },
+      SUITE.gives { false }
+    )
+    SUITE.case(
+      "sheet.formula.is_name case[9]",
+      -> { Sheet::Formula.is_name("a`") },
+      SUITE.gives { false }
+    )
+    SUITE.case(
+      "sheet.formula.is_name case[10]",
+      -> { Sheet::Formula.is_name("a{") },
+      SUITE.gives { false }
+    )
+    SUITE.case(
+      "sheet.formula.is_name case[11]",
+      -> { Sheet::Formula.is_name("a[") },
+      SUITE.gives { false }
+    )
+    SUITE.case(
+      "sheet.formula.is_name case[12]",
+      -> { Sheet::Formula.is_name("a:") },
       SUITE.gives { false }
     )
     SUITE.case(

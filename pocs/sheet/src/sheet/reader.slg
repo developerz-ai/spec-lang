@@ -219,6 +219,11 @@ fn reference(word: Text) -> Option[Ref] = {
   "sum(b2:a1, tax)"
     -> Call(Sum, args: [Many(between(Ref(2, col: 2), b: Ref(1, col: 1))), Named("tax")]),
   "SUM()" -> Call(Sum, args: []),
+  "\n.5\t%\u{d}" -> Percent(Amount(Literal(5, places: 1))),
+  "+1" -> Amount(Literal(1)),
+  "-++1" -> Negated(Amount(Literal(1))),
+  "sum" -> Named("sum"),
+  "(1 2" -> fail Unreadable,
   "foo(true)" -> Unknown("foo", args: [Truth(true)]),
   "" -> fail Unreadable,
   "1 2" -> fail Unreadable,

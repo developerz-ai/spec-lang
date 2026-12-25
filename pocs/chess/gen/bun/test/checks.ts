@@ -30,10 +30,18 @@ import * as testsOpponentTests from "./chess/tests/opponent.ts";
 import * as perftTests from "./chess/tests/perft.ts";
 import * as reachTests from "./chess/tests/reach.ts";
 import * as rulesTests from "./chess/tests/rules.ts";
+import * as testsTableTests from "./chess/tests/table.ts";
 import { pretend } from "./pretend.ts";
 import type * as check from "./support/checks.ts";
 
 const tests: Readonly<Record<string, check.Test<World>>> = {
+  "chess.laws.a_walk_begins_where_it_says": {
+    id: "chess.laws.a_walk_begins_where_it_says",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => lawsTests.aWalkBeginsWhereItSays(w),
+  },
   "chess.laws.a_move_and_its_taking_back_is_nothing": {
     id: "chess.laws.a_move_and_its_taking_back_is_nothing",
     params: [
@@ -153,6 +161,13 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
     result: rt.unit,
     given: [],
     body: (w, _a) => gamesTests.aPawnJustPassedMakesAnotherPositionOnlyIfItCanBeTaken(w),
+  },
+  "chess.tests.games.a_passed_square_the_king_forbids_is_no_difference": {
+    id: "chess.tests.games.a_passed_square_the_king_forbids_is_no_difference",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => gamesTests.aPassedSquareTheKingForbidsIsNoDifference(w),
   },
   "chess.tests.opponent.best_move": {
     id: "chess.tests.opponent.best_move",
@@ -293,11 +308,130 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
     given: [],
     body: (w, a) => rulesTests.over(w, a[0] as string),
   },
+  "chess.tests.table.a_board_is_drawn_with_white_below": {
+    id: "chess.tests.table.a_board_is_drawn_with_white_below",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => testsTableTests.aBoardIsDrawnWithWhiteBelow(w),
+  },
+  "chess.tests.table.how_a_position_stands": {
+    id: "chess.tests.table.how_a_position_stands",
+    params: [{ name: "t", type: rt.text }],
+    result: rt.text,
+    given: [],
+    body: (w, a) => testsTableTests.howAPositionStands(w, a[0] as string),
+  },
+  "chess.tests.table.how_a_game_ended": {
+    id: "chess.tests.table.how_a_game_ended",
+    params: [{ name: "by", type: ending.Reason }],
+    result: rt.text,
+    given: [],
+    body: (w, a) => testsTableTests.howAGameEnded(w, a[0] as ending.Reason),
+  },
+  "chess.tests.table.every_command_shows_the_board": {
+    id: "chess.tests.table.every_command_shows_the_board",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => testsTableTests.everyCommandShowsTheBoard(w),
+  },
+  "chess.tests.table.no_game_begins_anywhere": {
+    id: "chess.tests.table.no_game_begins_anywhere",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => testsTableTests.noGameBeginsAnywhere(w),
+  },
+  "chess.tests.table.a_game_is_written_down": {
+    id: "chess.tests.table.a_game_is_written_down",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => testsTableTests.aGameIsWrittenDown(w),
+  },
+  "chess.tests.table.the_moves_of_any_position": {
+    id: "chess.tests.table.the_moves_of_any_position",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => testsTableTests.theMovesOfAnyPosition(w),
+  },
+  "chess.tests.table.a_draw_is_claimed_at_the_table": {
+    id: "chess.tests.table.a_draw_is_claimed_at_the_table",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => testsTableTests.aDrawIsClaimedAtTheTable(w),
+  },
+  "chess.tests.table.the_machine_at_the_table": {
+    id: "chess.tests.table.the_machine_at_the_table",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => testsTableTests.theMachineAtTheTable(w),
+  },
+  "chess.tests.table.what_may_be_asked_of_any_position": {
+    id: "chess.tests.table.what_may_be_asked_of_any_position",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => testsTableTests.whatMayBeAskedOfAnyPosition(w),
+  },
 };
 
 /** What each property and each law is written with: the draws lean on it. */
 const mentions: Readonly<Record<string, check.Mentions<World>>> = {
   "chess.laws.an_ended_game_takes_no_move": {
+    ints: [
+      -2n,
+      -1n,
+      0n,
+      1n,
+      2n,
+      3n,
+      4n,
+      5n,
+      6n,
+      7n,
+      8n,
+      9n,
+      10n,
+      12n,
+      16n,
+      56n,
+      57n,
+      58n,
+      59n,
+      60n,
+      61n,
+      62n,
+      63n,
+      64n,
+      150n,
+      255n,
+    ],
+    texts: [" ", "-", "/", "1", "11111111", "B", "K", "N", "P", "Q", "R", "abcdefgh", "b", "k", "q", "w"],
+    consts: () => [
+      [rt.list(board.Step), board.straightSteps()],
+      [rt.list(board.Step), board.diagonalSteps()],
+      [rt.list(board.Step), board.knightSteps()],
+      [rt.list(rt.list(rt.list(board.Square))), board.straights()],
+      [rt.list(rt.list(rt.list(board.Square))), board.diagonals()],
+      [rt.list(rt.list(board.Square)), board.knights()],
+      [rt.list(rt.list(board.Square)), board.kings()],
+      [rt.list(rt.list(board.Square)), board.whitePawns()],
+      [rt.list(rt.list(board.Square)), board.blackPawns()],
+      [rt.text, fen.openingText],
+      [rt.list(board.Kind), fen.kinds()],
+      [rt.list(chessPosition.Right), fen.everyRight()],
+      [chessPosition.Lawful, game.opening()],
+      [rt.list(moves.Officer), moves.officers()],
+      [rt.list(chessPosition.Castle), chessPosition.castles()],
+      [rt.list(chessPosition.Lawful), walk.near()],
+    ],
+  },
+  "chess.laws.a_walk_ends_with_its_move": {
     ints: [
       -2n,
       -1n,
@@ -853,6 +987,8 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
     run: (r) => r.fnCase(chessFenReadFn, () => ["8/8/8/8/8/8/8/8 w -"], { fails: "NotAPosition" }),
   },
   { name: "chess.laws.an_ended_game_takes_no_move", run: (r) => r.law("chess.laws.an_ended_game_takes_no_move") },
+  { name: "chess.laws.a_walk_ends_with_its_move", run: (r) => r.law("chess.laws.a_walk_ends_with_its_move") },
+  { name: "chess.laws.a_walk_begins_where_it_says", run: (r) => r.test("chess.laws.a_walk_begins_where_it_says") },
   {
     name: "chess.laws.a_move_and_its_taking_back_is_nothing",
     run: (r) => r.property("chess.laws.a_move_and_its_taking_back_is_nothing"),
@@ -913,6 +1049,10 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   {
     name: "chess.tests.games.a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken",
     run: (r) => r.test("chess.tests.games.a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken"),
+  },
+  {
+    name: "chess.tests.games.a_passed_square_the_king_forbids_is_no_difference",
+    run: (r) => r.test("chess.tests.games.a_passed_square_the_king_forbids_is_no_difference"),
   },
   {
     name: "chess.tests.opponent.best_move case[0]",
@@ -1493,5 +1633,113 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
       r.testCase("chess.tests.rules.over", () => ["4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"], {
         gives: () => ending.Verdict.make("Open"),
       }),
+  },
+  {
+    name: "chess.tests.table.a_board_is_drawn_with_white_below",
+    run: (r) => r.test("chess.tests.table.a_board_is_drawn_with_white_below"),
+  },
+  {
+    name: "chess.tests.table.how_a_position_stands case[0]",
+    run: (r) =>
+      r.testCase("chess.tests.table.how_a_position_stands", () => ["4k3/7p/8/8/8/8/P7/4K3 w - - 0 1"], {
+        gives: () => "white to move",
+      }),
+  },
+  {
+    name: "chess.tests.table.how_a_position_stands case[1]",
+    run: (r) =>
+      r.testCase("chess.tests.table.how_a_position_stands", () => ["4k3/7p/8/8/8/8/P7/4K3 b - - 0 1"], {
+        gives: () => "black to move",
+      }),
+  },
+  {
+    name: "chess.tests.table.how_a_position_stands case[2]",
+    run: (r) =>
+      r.testCase("chess.tests.table.how_a_position_stands", () => ["4k3/7p/8/8/8/8/P3r3/4K3 w - - 0 1"], {
+        gives: () => "white is in check",
+      }),
+  },
+  {
+    name: "chess.tests.table.how_a_position_stands case[3]",
+    run: (r) =>
+      r.testCase(
+        "chess.tests.table.how_a_position_stands",
+        () => ["rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3"],
+        { gives: () => "checkmate, black wins" },
+      ),
+  },
+  {
+    name: "chess.tests.table.how_a_position_stands case[4]",
+    run: (r) =>
+      r.testCase("chess.tests.table.how_a_position_stands", () => ["R5k1/5ppp/8/8/8/8/8/K7 b - - 0 1"], {
+        gives: () => "checkmate, white wins",
+      }),
+  },
+  {
+    name: "chess.tests.table.how_a_position_stands case[5]",
+    run: (r) =>
+      r.testCase("chess.tests.table.how_a_position_stands", () => ["k7/2Q5/8/8/8/8/8/K7 b - - 0 1"], {
+        gives: () => "draw: stalemate",
+      }),
+  },
+  {
+    name: "chess.tests.table.how_a_position_stands case[6]",
+    run: (r) =>
+      r.testCase("chess.tests.table.how_a_position_stands", () => ["4k3/8/8/8/8/8/8/4K3 w - - 0 1"], {
+        gives: () => "draw: neither side can mate",
+      }),
+  },
+  {
+    name: "chess.tests.table.how_a_position_stands case[7]",
+    run: (r) =>
+      r.testCase("chess.tests.table.how_a_position_stands", () => ["4k3/8/8/8/8/8/4R3/4K3 b - - 150 120"], {
+        gives: () => "draw: seventy-five moves without a pawn move or a capture",
+      }),
+  },
+  {
+    name: "chess.tests.table.how_a_game_ended case[0]",
+    run: (r) =>
+      r.testCase("chess.tests.table.how_a_game_ended", () => [ending.Reason.make("Threefold")], {
+        gives: () => "draw: the third time this position is on the board",
+      }),
+  },
+  {
+    name: "chess.tests.table.how_a_game_ended case[1]",
+    run: (r) =>
+      r.testCase("chess.tests.table.how_a_game_ended", () => [ending.Reason.make("Fivefold")], {
+        gives: () => "draw: the fifth time this position is on the board",
+      }),
+  },
+  {
+    name: "chess.tests.table.how_a_game_ended case[2]",
+    run: (r) =>
+      r.testCase("chess.tests.table.how_a_game_ended", () => [ending.Reason.make("FiftyMoves")], {
+        gives: () => "draw: fifty moves without a pawn move or a capture",
+      }),
+  },
+  {
+    name: "chess.tests.table.every_command_shows_the_board",
+    run: (r) => r.test("chess.tests.table.every_command_shows_the_board"),
+  },
+  {
+    name: "chess.tests.table.no_game_begins_anywhere",
+    run: (r) => r.test("chess.tests.table.no_game_begins_anywhere"),
+  },
+  { name: "chess.tests.table.a_game_is_written_down", run: (r) => r.test("chess.tests.table.a_game_is_written_down") },
+  {
+    name: "chess.tests.table.the_moves_of_any_position",
+    run: (r) => r.test("chess.tests.table.the_moves_of_any_position"),
+  },
+  {
+    name: "chess.tests.table.a_draw_is_claimed_at_the_table",
+    run: (r) => r.test("chess.tests.table.a_draw_is_claimed_at_the_table"),
+  },
+  {
+    name: "chess.tests.table.the_machine_at_the_table",
+    run: (r) => r.test("chess.tests.table.the_machine_at_the_table"),
+  },
+  {
+    name: "chess.tests.table.what_may_be_asked_of_any_position",
+    run: (r) => r.test("chess.tests.table.what_may_be_asked_of_any_position"),
   },
 ];

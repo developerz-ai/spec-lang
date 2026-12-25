@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Tree } from "../gate/inputs.ts";
 import { toolchain } from "../gate/toolchain.ts";
+import { asked } from "../lib/asked.ts";
 import { ROOT } from "../lib/files.ts";
 
 export type Program = { line: number; source: string };
@@ -17,28 +18,27 @@ export const programs = (page: string): Program[] =>
 
 if (import.meta.main) {
   const pages = process.argv.slice(2);
+  const all = pages.flatMap((page) => programs(readFileSync(join(ROOT, page), "utf8")).map((program) => ({ page, ...program })));
+  asked(all.length, "programs of a README");
   const tool = await toolchain(new Tree());
   const dir = mkdtempSync(join(tmpdir(), "whole-"));
-  let [asked, red] = [0, 0];
+  let red = 0;
   try {
-    for (const page of pages) {
-      for (const { line, source } of programs(readFileSync(join(ROOT, page), "utf8"))) {
-        const file = join(dir, "main.slg");
-        writeFileSync(file, source);
-        const args = ["test", file, "--no-cache", "--no-mends", "--deny", "warnings"];
-        const { exitCode, stdout, stderr } = Bun.spawnSync([tool, ...args], {
-          cwd: ROOT,
-          env: { ...process.env, SPEC_LANG_LIBS: join(ROOT, "libs") },
-        });
-        asked++;
-        if (exitCode === 0) continue;
-        red++;
-        console.error(`${page}:${line}: this program is not green\n${stdout}${stderr}`);
-      }
+    for (const { page, line, source } of all) {
+      const file = join(dir, "main.slg");
+      writeFileSync(file, source);
+      const args = ["test", file, "--no-cache", "--no-mends", "--deny", "warnings"];
+      const { exitCode, stdout, stderr } = Bun.spawnSync([tool, ...args], {
+        cwd: ROOT,
+        env: { ...process.env, SPEC_LANG_LIBS: join(ROOT, "libs") },
+      });
+      if (exitCode === 0) continue;
+      red++;
+      console.error(`${page}:${line}: this program is not green\n${stdout}${stderr}`);
     }
   } finally {
     rmSync(dir, { recursive: true });
   }
-  console.log(`whole: ${asked} programs in ${pages.length} pages, ${red} red`);
+  console.log(`whole: ${all.length} programs in ${pages.length} pages, ${red} red`);
   process.exit(red > 0 ? 1 : 0);
 }

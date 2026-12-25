@@ -25,10 +25,10 @@ rt::Text show(const Command& value) {
     return rt::Shown("Delete").field("line", v->line).done();
   }
   if ([[maybe_unused]] const auto* v = std::get_if<Command::Undo>(&value.alt)) {
-    return rt::Shown("Undo").done();
+    return "Undo";
   }
   if ([[maybe_unused]] const auto* v = std::get_if<Command::Redo>(&value.alt)) {
-    return rt::Shown("Redo").done();
+    return "Redo";
   }
   return "?";
 }

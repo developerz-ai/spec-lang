@@ -3,5 +3,9 @@
 # Builds the app's executable and its tests into build/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-# Not by `exec`: when this script alone is ended, the build goes on and keeps its lock.
-cmake -P bin/build.cmake
+# When this script alone is ended, the build goes on and keeps its lock: so not by `exec`, and also when nobody reads
+# what it says any more.
+trap '' PIPE
+cmake "-DBUILT=build/built.$$" -P bin/build.cmake
+# Without the file it failed, and has said why.
+rm "build/built.$$" 2>/dev/null

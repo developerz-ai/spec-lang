@@ -38,6 +38,6 @@ export class Waiting<W extends World<W>, V> implements Hooks<W, V> {
 
   trace(r: Runner<W, V>, rng: Rng, law: rt.LawInfo<W>, index: number, start: Start<W, V>): Traced<V> {
     const seed = seedFor(r.config.seed, `${law.id}#world`, index);
-    return traceOf(this.kernel, r, rng, law, seed, start);
+    return traceOf(this.kernel, r, rng, law, index, seed, start);
   }
 }

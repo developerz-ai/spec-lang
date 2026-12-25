@@ -93,8 +93,11 @@ impl<'p> Walk<'p> {
             }
             StmtKind::MemberCall { place, args, .. } => {
                 args.iter().for_each(|a| drop(self.value(&a.value)));
-                let path = self.steps(place);
-                self.write(place, path);
+                self.steps(place);
+                // A mistake hides what it calls, so nobody knows which entry that writes.
+                if let PlaceRoot::State(state) = place.root {
+                    self.written.insert(state);
+                }
             }
             StmtKind::Expr(e) | StmtKind::Assert(e) => drop(self.value(e)),
             StmtKind::Return(e) => e.iter().for_each(|e| drop(self.value(e))),

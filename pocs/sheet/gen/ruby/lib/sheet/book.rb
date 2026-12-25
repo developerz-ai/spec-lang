@@ -383,15 +383,21 @@ module Sheet
       end
       Spec::Ranges.list((1..rows.size)).each do |row|
         Spec::Ranges.list((1..Spec::Lists.at(rows, row - 1).size)).each do |col|
-          value = Sheet::Content.read(Spec::Lists.at(Spec::Lists.at(rows, row - 1), col - 1))
-          now = Spec::Maps.put(now, Sheet::Cell::Cell.new(row:, col:), value)
+          subject = Sheet::Content.read(Spec::Lists.at(Spec::Lists.at(rows, row - 1), col - 1))
+          case subject
+          when Spec::Some
+            c = subject.value
+            now = Spec::Maps.put(now, Sheet::Cell::Cell.new(row:, col:), Spec::Some.new(c))
+          when Spec::NONE
+
+          end
         end
       end
       go(Move::Do.new(step: change(now)))
       nil
     end
 
-    # fn moved (sheet/book.slg:258)
+    # fn moved (sheet/book.slg:261)
     # @why what is typed in a cell once its formula reads the lines where they are now
     def self.moved(c, how)
       case c
@@ -403,7 +409,7 @@ module Sheet
       end
     end
 
-    # fn shifted (sheet/book.slg:264)
+    # fn shifted (sheet/book.slg:267)
     def self.shifted(how)
       now = Spec::Maps::EMPTY
       cells.keys.each do |at|
@@ -422,7 +428,7 @@ module Sheet
       now
     end
 
-    # fn has_room (sheet/book.slg:277)
+    # fn has_room (sheet/book.slg:280)
     # @why nothing is in the last line, and no formula names it, so nothing falls off the sheet and a deletion takes the insertion back
     def self.has_room(line)
       case line
@@ -435,7 +441,7 @@ module Sheet
       end
     end
 
-    # rule insert (sheet/book.slg:284)
+    # rule insert (sheet/book.slg:287)
     # @why an empty line comes before this one, and formulas go on reading the cells they read
     def self.insert(line)
       Spec.guard("NoRoom") { has_room(line) }
@@ -443,14 +449,14 @@ module Sheet
       nil
     end
 
-    # rule delete (sheet/book.slg:292)
+    # rule delete (sheet/book.slg:295)
     # @why a line goes with what is in it; a formula that read a cell of it says so
     def self.delete(line)
       go(Move::Do.new(step: change(shifted(Sheet::Shift::Shift::Close.new(line:)))))
       nil
     end
 
-    # rule undo (sheet/book.slg:299)
+    # rule undo (sheet/book.slg:302)
     # @why the last edit is taken back; what it changed is worked out like any other edit
     def self.undo
       Spec.guard("NothingToUndo") { past.size > 0 }
@@ -458,7 +464,7 @@ module Sheet
       nil
     end
 
-    # rule redo (sheet/book.slg:307)
+    # rule redo (sheet/book.slg:310)
     # @why the last edit that was taken back is done again
     def self.redo_
       Spec.guard("NothingToRedo") { future.size > 0 }
@@ -466,13 +472,13 @@ module Sheet
       nil
     end
 
-    # fn shown (sheet/book.slg:315)
+    # fn shown (sheet/book.slg:318)
     # @why what a person sees in a cell
     def self.shown(at)
       Sheet::Value.text(Spec.try { Spec::Maps.get(values, at) }.or { Sheet::Value::Value::Empty })
     end
 
-    # fn entry (sheet/book.slg:320)
+    # fn entry (sheet/book.slg:323)
     # @why what a person finds in it when they open it
     def self.entry(at)
       subject = Spec::Maps.get(cells, at)
@@ -485,7 +491,7 @@ module Sheet
       end
     end
 
-    # fn asked (sheet/book.slg:328)
+    # fn asked (sheet/book.slg:331)
     # @why what a formula would be worth that is asked and put nowhere
     def self.asked(typed)
       subject = Sheet::Content.read(typed)
@@ -498,19 +504,21 @@ module Sheet
       end
     end
 
-    # fn read_from (sheet/book.slg:336)
+    # fn read_from (sheet/book.slg:339)
     # @why the blocks an arrow comes from when a person looks at this cell
     def self.read_from(at) = reads(Spec::Maps.get(cells, at)).to_a
 
-    # fn table (sheet/book.slg:340)
-    # @why the cells in use as rows of texts: what they show, or what was typed
+    # fn table (sheet/book.slg:343)
+    # @why the rows down to the last one in use, as texts: what the cells show, or what was typed. A row ends with its last cell in use, so one cell in the far corner is ten thousand rows and not seven million fields
     def self.table(as_typed)
       if cells.size == 0
         return []
       end
-      used = extent
-      Spec::Ranges.list((1..used.bottom)).map do |row|
-        Spec::Ranges.list((1..used.right)).map do |col|
+      lines = Spec::Lists.group_by(cells.keys) { |it| it.row }
+      Spec::Ranges.list((1..extent.bottom)).map do |row|
+        there = Spec.try { Spec::Maps.get(lines, row) }.or { [] }
+        width = there.size == 0 ? 0 : Spec::Lists.last(there).col
+        Spec::Ranges.list((1..width)).map do |col|
           at = Sheet::Cell::Cell.new(row:, col:)
           as_typed ? entry(at) : shown(at)
         end

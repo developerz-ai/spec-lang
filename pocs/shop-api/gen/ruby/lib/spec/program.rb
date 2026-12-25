@@ -91,15 +91,21 @@ module Spec
   # `crash`, whether it names a crash; `caused`, what a step of it can be of; `calls_out`, the rules it names that lead to
   # a call to the outside.
   #
+  # `things`: what its rules are about, by the types of their parameters that key a state (Thing).
+  #
   # `ahead`: it asks what comes after the last step of its trace, no further than `horizon` when that is there.
   Law = Data.define(
     :name, :params, :trace, :traced, :start, :whole_decides, :starts_under, :binds_stored, :body, :beside, :fires, :timed,
-    :crash, :caused, :calls_out, :ahead, :horizon
+    :crash, :caused, :calls_out, :ahead, :horizon, :things
   ) do
     def initialize(
-      beside: nil, fires: [], timed: false, crash: false, caused: [], calls_out: [], ahead: false, horizon: nil, **
+      beside: nil, fires: [], timed: false, crash: false, caused: [], calls_out: [], ahead: false, horizon: nil,
+      things: [], **
     ) = super
   end
+
+  # Things of one type: the states they key, and where a rule is given one, each its name and the number of the parameter.
+  Thing = Data.define(:states, :params)
 
   # One state: its place in the world, declared type and initial value. The program itself does not see a hidden one.
   # `device` names the registers of a device that can be read.
