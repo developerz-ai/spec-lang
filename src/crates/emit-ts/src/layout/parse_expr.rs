@@ -95,7 +95,7 @@ impl<'t> Parser<'t> {
         let sig = Box::new(self.signature()?);
         self.expect("=>")?;
         let body = if self.is("{") { ArrowBody::Block(self.block()?) } else { ArrowBody::Expr(self.expr()?) };
-        Ok(Expr::Arrow { sig, body: Box::new(body) })
+        Ok(Expr::Arrow { sig, body: Box::new(body), shown: false })
     }
 
     /// Operators that bind at least as tightly as `min`, left to right.
@@ -220,7 +220,9 @@ impl<'t> Parser<'t> {
                 return Ok(Expr::Template(pieces));
             }
             self.expect("${")?;
-            pieces.push(Piece::Show(self.expr()?));
+            let mut shown = self.expr()?;
+            shown.mark_shown();
+            pieces.push(Piece::Show(shown));
             self.expect("}")?;
         }
     }

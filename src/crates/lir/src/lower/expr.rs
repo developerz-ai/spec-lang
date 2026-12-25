@@ -260,7 +260,12 @@ impl<'p> Code<'_, 'p> {
                 let mark = self.mark();
                 let pat = self.pattern(pattern, &value.ty, span)?;
                 self.reset(mark);
-                ExprKind::Is { value, pat }
+                // A local and a pattern that takes everything: no answer needs its value, so nothing reads it here.
+                if pat.takes_all() && matches!(value.kind, ExprKind::Local(_)) {
+                    ExprKind::Bool(true)
+                } else {
+                    ExprKind::Is { value, pat }
+                }
             }
             K::Unary(UnOp::Not, x) => {
                 ExprKind::Prim { op: Prim::Not, args: vec![self.expr(x)?], fits: false, divides: false }

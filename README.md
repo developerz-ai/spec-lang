@@ -131,7 +131,7 @@ How long after a save the first error shows, in seconds: the same mistake plante
 | a counter that does not move | 0.007 | 1.20 | 2.23 | 0.85 | 1.04 |
 | a rule that does nothing | 0.007 | 1.19 | 3.33 | 0.84 | 0.28 |
 
-Measured on 2026-12-24 on a runner of GitHub with four threads, `spec-lang` as it is released, medians of three. One small app: [what is run on each side, and what this does not show](scripts/loop/README.md).
+Measured on 2026-12-24 on a runner of GitHub with four threads, `spec-lang` as it is released, TypeScript 5.9.3, medians of three. One small app: [what is run on each side, and what this does not show](scripts/loop/README.md).
 
 ## Try it
 

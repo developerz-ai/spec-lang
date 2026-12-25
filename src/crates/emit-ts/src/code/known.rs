@@ -101,11 +101,11 @@ impl Code<'_, '_, '_> {
                     self.assume_equal(second, first, is);
                 }
             }
-            ExprKind::Is { value, pat } if is_read(taken(value)) && !pat.takes_all() => {
+            ExprKind::Is { value, pat } if self.can_read(taken(value)) && !pat.takes_all() => {
                 let subject = self.expr(value).s;
                 self.assume_pattern(&subject, pat, holds);
             }
-            _ if cond.ty == LTy::Bool && is_read(cond) => {
+            _ if cond.ty == LTy::Bool && self.can_read(cond) => {
                 let subject = self.expr(cond).s;
                 self.learn(subject, holds.to_string(), true);
                 if let ExprKind::Local(name) = &cond.kind
@@ -118,16 +118,21 @@ impl Code<'_, '_, '_> {
         }
     }
 
+    /// As [`is_read`], of locals in sight: a condition that a `let` holds may ask a name that only its own pattern gave.
+    fn can_read(&self, e: &Expr) -> bool {
+        is_read(e) && walk::locals(e).read.iter().all(|name| self.locals.lookup(name).is_some())
+    }
+
     fn assume_equal(&mut self, subject: &Expr, value: &Expr, is: bool) {
         let (subject, value) = (taken(subject), taken(value));
         if let ExprKind::Prim { op: Prim::ListSize | Prim::BytesSize, args, .. } = &subject.kind
             && let ([list], ExprKind::Int(n)) = (args.as_slice(), &value.kind)
-            && is_read(list)
+            && self.can_read(list)
         {
             let list = self.expr(list).at(prec::CALL);
             return self.learn(format!("{list}.length"), n.to_string(), is);
         }
-        if !is_read(subject) {
+        if !self.can_read(subject) {
             return;
         }
         if let Some(kind) = self.kind_of(value) {

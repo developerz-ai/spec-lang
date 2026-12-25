@@ -93,7 +93,7 @@ async function main(): Promise<number> {
     pool: new Pool(jobs),
     slots: jobs,
     times: new Times(),
-    lint: true,
+    warnings: true,
     sanitized: true,
     counts: [],
     lastTime: () => undefined,

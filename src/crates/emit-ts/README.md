@@ -25,7 +25,7 @@ src/bin/corpus --target ts                                  # what the printed c
 | `test/` | the tests, the pretends, every check; `test/support/` is copied from `runtime/` |
 | `provenance.json` | which lines of the files above come from which declaration (crate `emit`) |
 | `bin/test` | every check, one JSON line each; it runs without `bun install` |
-| `bin/check`, `bin/build` | app only: the gate, and the executable `dist/<bin>` |
+| `bin/check`, `bin/build` | app only: [the gate](../emit/README.md#what-a-printed-gate-asks), and the executable `dist/<bin>` |
 
 | Module | Holds |
 |---|---|
@@ -102,7 +102,9 @@ An app of such a program has `waits` beside its manifest in `src/app.ts`, and `s
 
 ## Layout
 
-`layout/` parses the printed text and lays it out in 120 columns, so what the printer writes needs no indentation, and a project passes `biome check` as built. Text it cannot parse is refused with its line: a bug of this printer. `src/layout/sample.ts` holds every form the printer writes, as Biome 2.3.8 formats it, and must come out unchanged.
+`layout/` parses the printed text and lays it out in 120 columns, so what the printer writes needs no indentation, and a project passes `biome check` as built. Text it cannot parse is refused with its line: a bug of this printer. `src/layout/sample.ts` holds every form the printer writes, as Biome 2.6.10 formats it, and must come out unchanged.
+
+A project names TypeScript 7.0.2 and Biome 2.6.10. The largest of `pocs/`, sheet with its 15,300 lines, is read by `tsc` in 0.28 s and by `biome check` in 0.14 s: medians of three on a runner of GitHub with four threads that did nothing else, on 2026-12-25.
 
 ## Numbers against vectors
 
@@ -149,7 +151,7 @@ One start of the to-do app, in CPU time (`user` and `system`, 20 starts, least o
 |---|---|
 | A loop that does not end | 3,000,000 `while` turns per check, then `E-RUNTIME`; no limit in an app |
 | `if` over a literal, `1 < 2`, `x < x` | the branch taken; a call of the runtime's comparison: the linter refuses the plain form |
-| A `Float` near π or √2 | the digits the program has: the linter's `noApproximativeNumericConstant` is off, since they are no slip |
+| A rule of the linter that judges the program and not how it is printed | off in the printed `biome.json`: a condition that is always so, an `else if` that asks the same again, a place set to itself, a text in small letters compared with a capital one, a number near π or one with many digits. What is wrong with a program `spec-lang test` says, and one that it takes passes its own `bin/check` |
 | What TypeScript knows of a value | recorded generously: a cast too many, never a program that does not type-check |
 | A name TypeScript or the output needs | a word of TypeScript gets `_` after it (`new_`); a name the output uses for itself (`w`, `rt`, `check`; `plan.rs` lists them) or one already in sight gets a number (`w2`) |
 
@@ -157,12 +159,13 @@ One start of the to-do app, in CPU time (`user` and `system`, 20 starts, least o
 
 - Judged on the corpus and the POCs, no proof.
 - A `List` is an array, so `push` copies it: a loop that builds a list of n items takes n² steps.
-- The layout is Biome's for the forms of `sample.ts`. Of 4,500 random functions in that subset, `biome format` 2.3.8 would change 4, all long operands before a field or a call inside a template or a sum.
-- Biome 2.3.8 says of a few `number` literals, `5.684341886080802e-14` among them, that they lose precision. They read back exactly.
+- The layout is Biome's for the forms of `sample.ts`; another form may come out otherwise, and then `biome check` is red. The projects of 300 random programs, `src/bin/hunt --only 0` to `299`, pass it and `tsc` (2026-12-25), and the hunt asks both of every program it prints.
+- **The budget is not the engine's.** Only the turns of `while` loops count, 3,000,000 for each machine of a check, where the engine counts every evaluation up to 20,000,000. A turn takes at least seven of those, so a loop that the engine finishes is never stopped here; one that it stops may pass. What has no such loop is bounded by its data alone.
 - A recursion that does not end stops at JavaScript's own stack, not at the engine's depth.
 - Every `+`, `-` and `*` on `Int` is a call that checks its result, unless the optimiser says that it fits (`Prim.fits`) or both sides are words.
 - The forms of `src/pending.rs` are refused by name. A check that would have to draw an `Id`, `Bytes` or another undrawn type of `src/drawn.rs` is refused at the declaration it would draw for.
 - JavaScript has a zero with a sign. No operation of the language shows it, and none is taken off a value that leaves the program for a library's runtime.
 - A parameter default that writes a state or sends an effect, and a constant or a claim that reads the world, are `E-UNSUPPORTED`.
 - The world is in memory and rules are synchronous; foreign bindings are one process-wide table.
-- Linux with glibc for the `cli` store's lock; `tsc` and `biome` need the project's dependencies installed.
+- Linux with glibc for the `cli` store's lock; `tsc` and `biome` need the project's dependencies installed. TypeScript 7 has no `tsserver`, so an editor that takes its language server from the project's packages finds none there.
+- The printed `biome.json` turns off `useMathMinMax`: it asks for `Math.max` of two `bigint`s, which throws. It is off for a `number` too.

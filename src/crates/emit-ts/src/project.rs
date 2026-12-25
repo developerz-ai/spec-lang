@@ -58,7 +58,7 @@ pub fn common(files: &mut Project, package: &str, generated_from: &str) {
     files.text(
         "package.json",
         format!(
-            "{{\n  \"name\": \"{package}\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"devDependencies\": {{\n    \"@biomejs/biome\": \"2.3.8\",\n    \"@types/bun\": \"1.5.0\",\n    \"typescript\": \"5.9.3\"\n  }}\n}}\n"
+            "{{\n  \"name\": \"{package}\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"devDependencies\": {{\n    \"@biomejs/biome\": \"2.6.10\",\n    \"@types/bun\": \"1.5.0\",\n    \"typescript\": \"7.0.2\"\n  }}\n}}\n"
         ),
     );
     files.text("bun.lock", LOCK.replacen(LOCK_NAME, package, 1));

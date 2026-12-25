@@ -246,9 +246,11 @@ pub enum Expr<'t> {
         open: bool,
         props: Vec<Prop<'t>>,
     },
+    /// `shown`: see [`Expr::mark_shown`].
     Arrow {
         sig: Box<Signature<'t>>,
         body: Box<ArrowBody<'t>>,
+        shown: bool,
     },
     Spread(Box<Expr<'t>>),
 }
@@ -257,6 +259,30 @@ pub enum Expr<'t> {
 pub enum Piece<'t> {
     Raw(&'t str),
     Show(Expr<'t>),
+}
+
+impl Expr<'_> {
+    /// A template shows this. A function that an operand of it calls where it is written, `a === (() => { ... })()`, gets
+    /// lines of its own between its parentheses there, and nowhere else.
+    pub fn mark_shown(&mut self) {
+        let operands = match self {
+            Expr::Unary { arg: e, .. }
+            | Expr::As { value: e, .. }
+            | Expr::Call { callee: e, .. }
+            | Expr::Field { object: e, .. }
+            | Expr::Index { object: e, .. } => vec![e],
+            Expr::Binary { left, right, .. } => vec![left, right],
+            Expr::Cond { test, then, els } => vec![test, then, els],
+            _ => Vec::new(),
+        };
+        for operand in operands {
+            if let Expr::Call { callee, .. } = &mut **operand
+                && let Expr::Arrow { shown, .. } = &mut **callee
+            {
+                *shown = true;
+            }
+        }
+    }
 }
 
 #[derive(Debug)]

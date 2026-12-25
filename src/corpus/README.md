@@ -37,7 +37,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `f10-text-ops` | 72 | `split join lower starts_with contains replace`, empty pieces, final sigma, a `lower` that grows |
 | `f11-list-access` | 55 | `size first last get [i] contains find position take drop reversed +`, `push insert remove`, `Missing` |
 | `f12-list-transform` | 50 | `filter map flat_map fold sum min max all any`, order kept, ties to the earliest, empty lists |
-| `f13-list-order` | 36 | stable `sort`, `desc: true` against `.reversed()`, `distinct`, `zip` and `Uneven`, `group_by` |
+| `f13-list-order` | 37 | stable `sort`, `desc: true` against `.reversed()`, `distinct`, `zip` and `Uneven`, `group_by` |
 | `f14-set` | 30 | one of each, ascending iteration, `+ -`, `insert` and `remove` quiet, the function names on a Set |
 | `f15-map` | 30 | ascending keys, `filter` and `sort` over the values, `Missing` and `else`, `m[k] = v`, `m[k].f = v`, record and tuple keys, maps in maps |
 | `f16-option-else` | 34 | `Some` and `none`, `x else v` on a failure and on an Option, `else fail E`, the right side run only when needed |
@@ -171,6 +171,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `values-nobody-takes` | 11 | what a member or an operator of the core library takes no value of stops the run, and no `else` handles it |
 | `names-of-the-core` | 2 | a type of the program goes before one of the core library: `type Text(..)`, `type Array[T](..)` |
 | `conditions-decided` | 14 | a condition whose answer is known where it stands: written out as `true` or `false`, come to one by its parts, or asked a second time, also by the name that a `let` gives it and in the next turn of a loop; a negative number and a word are as known as a number, one of several literals may be asked for another, a part of a part is known in a fallback too, and a pattern that takes everything is no question |
+| `lines-that-decide-nothing` | 5 | what an author may write and a linter of a target takes for a slip: a place set to itself, a condition on constants, an `else if` that asks the same again, a comparison that never holds, a number near π and one with many digits; the printed code passes its own gate |
 | `constants-nobody-reads` | 4 (1 fail) | a constant that has no value: only a check that reads it fails, and no draw takes it |
 | `types-generics` | 7 | types and functions with type parameters, each used at several types: a tree, a pair, claims, defaults and an alias on a parameter, functions as arguments, writes inside a generic record |
 | `types-generics-claimed` | 16 (12 fail) | `Page[Score]` with `type Score = 0..=100`: the claim is asked at a write, of a state and of a local, inside it, under a key, of a value inside another, of one that is added to a list, under an alias, of an argument and where the value is built; a law draws a box, a chain and a pair from the claims of their arguments |

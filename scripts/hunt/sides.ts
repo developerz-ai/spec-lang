@@ -207,7 +207,7 @@ export class Sides {
       pool: this.pool,
       slots: this.slots,
       times: this.times,
-      lint: false,
+      warnings: false,
       sanitized: true,
       counts: FEW,
       lastTime: () => undefined,

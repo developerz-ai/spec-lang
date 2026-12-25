@@ -2,7 +2,7 @@
 // the printed projects configure them. A program that behaves right can still be one nobody would take.
 import { copyFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { keep } from "./files.ts";
+import { filesUnder, keep } from "./files.ts";
 import { lastLines } from "./judge.ts";
 import type { Ran } from "./process.ts";
 
@@ -12,11 +12,11 @@ export type Runner = (command: string[], cwd: string) => Promise<Ran>;
 /** By program, what is wrong with it: a program without complaints is not in it. */
 export type Complaints = Map<string, string[]>;
 
-/** Asks about the programs `names` of the batch project at `project`; `lint`: the linter too, and not the types alone. */
-export type Reader = (project: string, names: string[], run: Runner, lint: boolean) => Promise<Complaints>;
+/** Asks about the programs `names` of the batch project at `project`; `warnings`: what a printed gate lets pass counts too. */
+export type Reader = (project: string, names: string[], run: Runner, warnings: boolean) => Promise<Complaints>;
 
 /** The targets whose language has such tools. */
-export const READERS: Record<string, Reader> = { ts: typescript };
+export const READERS: Record<string, Reader> = { ts: typescript, ruby };
 
 /** So many programs are in one type check. All of the corpus at once needs more memory than Node gives a process. */
 export const LOT = 60;
@@ -25,7 +25,7 @@ export const LOT = 60;
  * One type check for many programs, since they share a part that it reads once, and the linter once for each, since
  * every program brings its own configuration. The tools are the ones a printed project pins.
  */
-async function typescript(project: string, names: string[], run: Runner, linted: boolean): Promise<Complaints> {
+async function typescript(project: string, names: string[], run: Runner, warnings: boolean): Promise<Complaints> {
   const [first] = names;
   if (first === undefined) return new Map();
   for (const f of ["package.json", "bun.lock"]) copyFileSync(join(project, first, f), join(project, f));
@@ -33,7 +33,7 @@ async function typescript(project: string, names: string[], run: Runner, linted:
   if (installed.code !== 0) throw new Error(`ts: \`bun install\` failed\n${lastLines(installed.err, 15).join("\n")}`);
 
   const tool = (name: string, ...args: string[]) => ["bunx", "--no-install", name, ...args];
-  const lint = tool("biome", "check", "--colors=off", "--error-on-warnings", ".");
+  const lint = tool("biome", "check", "--colors=off", ...(warnings ? ["--error-on-warnings"] : []), ".");
   /** One lot after the other, so that no two of them are in memory. */
   const check = async (): Promise<Complaints> => {
     const all: Complaints = new Map();
@@ -47,11 +47,26 @@ async function typescript(project: string, names: string[], run: Runner, linted:
     }
     return all;
   };
-  const [complaints, ...lints] = await Promise.all([check(), ...(linted ? names.map((n) => run(lint, join(project, n))) : [])]);
+  const [complaints, ...lints] = await Promise.all([check(), ...names.map((n) => run(lint, join(project, n)))]);
   for (const [i, name] of names.entries()) {
     const said = lints[i];
     if (said !== undefined && said.code !== 0) add(complaints, name, lastLines(said.err || said.out, 25));
   }
+  return complaints;
+}
+
+/** Compiles every file it is given; `ruby -c` takes the first and says nothing of the others. */
+const COMPILES = "ARGV.each { |file| RubyVM::InstructionSequence.compile_file(file) }";
+
+/** Whether all files of a program compile without a warning. A printed gate ends at a warning as at an error. */
+async function ruby(project: string, names: string[], run: Runner): Promise<Complaints> {
+  const complaints: Complaints = new Map();
+  const ask = async (name: string): Promise<void> => {
+    const files = filesUnder(join(project, name)).filter((f) => f.endsWith(".rb"));
+    const said = await run(["ruby", "-w", "-e", COMPILES, ...files], join(project, name));
+    if (said.code !== 0 || said.err !== "") add(complaints, name, lastLines(said.err || said.out, 25));
+  };
+  await Promise.all(names.map(ask));
   return complaints;
 }
 

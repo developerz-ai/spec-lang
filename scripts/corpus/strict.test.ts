@@ -15,15 +15,15 @@ describe("a strict reader", () => {
     for (const f of ["package.json", "bun.lock"]) writeFileSync(join(project, name, f), "{}");
   }
   /** What the reader of TypeScript says when its tools answer like this. */
-  const read = (tsc: Ran, biome: (program: string) => Ran, lint = true) =>
+  const read = (tsc: Ran, biome: (program: string, command: string[]) => Ran, warnings = true) =>
     READERS.ts?.(
       project,
       ["a", "b", "c"],
       async (command, cwd) => {
         if (command.includes("tsc")) return tsc;
-        return command.includes("biome") ? biome(cwd.slice(project.length + 1)) : ran(0);
+        return command.includes("biome") ? biome(cwd.slice(project.length + 1), command) : ran(0);
       },
-      lint,
+      warnings,
     );
 
   it("gives each program its own errors, of both tools", async () => {
@@ -62,9 +62,26 @@ describe("a strict reader", () => {
     expect([...(said?.keys() ?? [])]).toEqual(lots.map((l) => l.at(-1) ?? ""));
   });
 
-  it("asks the types alone where nobody wants the linter", async () => {
-    const said = await read(ran(0), () => ran(1, "", "unused\n"), false);
-    expect(said?.size).toBe(0);
+  it("lets the linter's warnings pass where a printed gate does", async () => {
+    const warned = (_: string, command: string[]) => ran(command.includes("--error-on-warnings") ? 1 : 0, "", "unused\n");
+    expect((await read(ran(0), warned))?.size).toBe(3);
+    expect((await read(ran(0), warned, false))?.size).toBe(0);
+  });
+
+  it("takes a warning of ruby for an error, of the program that has it", async () => {
+    for (const name of ["a", "b"]) for (const f of ["m.rb", "notes.md"]) writeFileSync(join(project, name, f), "");
+    const asked: string[][] = [];
+    const said = await READERS.ruby?.(
+      project,
+      ["a", "b"],
+      async (command, cwd) => {
+        asked.push(command);
+        return cwd.endsWith("/b") ? ran(0, "Syntax OK\n", "m.rb:3: warning: unused\n") : ran(0, "Syntax OK\n");
+      },
+      false,
+    );
+    expect(asked.map((command) => command.at(-1))).toEqual(["m.rb", "m.rb"]);
+    expect(Object.fromEntries(said ?? [])).toEqual({ b: ["m.rb:3: warning: unused"] });
   });
 
   it("does not take a tool that fails for one that agrees", async () => {
@@ -79,6 +96,6 @@ describe("a strict reader", () => {
 
   it("is part of what a result depends on, where a target has one", () => {
     expect(readerKey("ts")).not.toBe("");
-    expect(readerKey("ruby")).toBe("");
+    expect(readerKey("cpp")).toBe("");
   });
 });

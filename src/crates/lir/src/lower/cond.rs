@@ -33,6 +33,13 @@ fn bound(c: &ir::Expr) -> Vec<&str> {
     }
 }
 
+/// Whether the pattern takes every value of a local, and nothing behind it reads what it names: no answer needs the local.
+fn is_idle(value: &Expr, pat: &Pat, then: &Expr) -> bool {
+    let read = walk::locals(then).read;
+    let is_unread = |step: &PatStep| !matches!(step, PatStep::Bind { name, .. } if read.contains(name));
+    matches!(value.kind, ExprKind::Local(_)) && pat.takes_all() && pat.steps.iter().all(is_unread)
+}
+
 /// The locals `e` reads.
 fn locals<'p>(p: &'p ir::Program, e: &'p ir::Expr) -> BTreeSet<&'p str> {
     let mut out = BTreeSet::new();
@@ -59,6 +66,9 @@ impl<'l, 'p> Code<'l, 'p> {
             }
             K::Is { value, pattern, .. } if binds(c) => {
                 let (scrutinee, pat, value) = self.matched(value, pattern, c.span, then)?;
+                if is_idle(&scrutinee, &pat, &value) {
+                    return Ok(value);
+                }
                 let mut arms = vec![Arm { pat, value }];
                 if !arms[0].pat.takes_all() {
                     arms.push(Arm { pat: Pat::default(), value: els.clone() });

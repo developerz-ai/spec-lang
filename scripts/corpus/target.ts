@@ -79,8 +79,8 @@ export type Run = {
   pool: Pool;
   slots: number;
   times: Times;
-  /** Whether a linter reads the printed code too: what is made from a seed is odd, and so is what it is printed as. */
-  lint: boolean;
+  /** Whether a linter's warnings count too: what is made from a seed is odd, and a printed gate ends at errors alone. */
+  warnings: boolean;
   /** Whether C++ is built with its sanitizers. One folder of `work` is always one or the other. */
   sanitized: boolean;
   /** How much a check draws, as options that `spec-lang test` and every printed runner take; none for the defaults. */
@@ -163,7 +163,7 @@ async function read(run: Run, target: string, project: string, names: string[], 
       return ran;
     });
   // A tool that the busy machine stopped has said nothing, whatever the reader made of that.
-  const said = await reader(project, built, ask, run.lint).catch((e: unknown): Complaints => {
+  const said = await reader(project, built, ask, run.warnings).catch((e: unknown): Complaints => {
     if (late === undefined) throw e;
     return new Map();
   });

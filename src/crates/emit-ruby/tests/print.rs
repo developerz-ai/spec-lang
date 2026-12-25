@@ -130,7 +130,7 @@ fn an_app_that_is_not_there_is_refused() {
 }
 
 #[test]
-fn every_printed_file_parses_without_a_warning() {
+fn every_printed_file_compiles_without_a_warning() {
     if !ruby() {
         return;
     }
@@ -151,9 +151,10 @@ fn every_printed_file_parses_without_a_warning() {
             .filter(|f| f.path.ends_with(".rb") || f.path.starts_with("exe/") || f.path == "bin/test")
             .map(|f| dir.join(&f.path))
             .collect();
-        let out = Command::new("ruby").arg("-wc").args(&ruby_files).output().expect("ruby runs");
-        let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-        assert!(out.status.success() && !said.contains("warning"), "{name}: {said}");
+        let compiles = "ARGV.each { |file| RubyVM::InstructionSequence.compile_file(file) }";
+        let out = Command::new("ruby").args(["-w", "-e", compiles]).args(&ruby_files).output().expect("ruby runs");
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success() && said.is_empty(), "{name}: {said}");
     }
 }
 

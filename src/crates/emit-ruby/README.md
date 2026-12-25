@@ -98,7 +98,7 @@ Judging 70 programs costs 154 CPU seconds in Ruby, 52 of them the platformer (`s
 - Agreement is of statuses and digests on the programs of the corpus; messages differ.
 - No address is read or written: in the tests a device is played, and an app that comes to a `machine` body is refused.
 - The budget counts turns of loops and calls that recurse, not every evaluation as the engine does, so the two stop at different points of a program that does not end. A recursion too deep for Ruby's own stack ends its check with a failure before the budget is spent.
-- Lines are broken at lists, chains of `and`/`or` and blocks only; a long interpolated string stays long. No rubocop in the gate: `ruby -wc` on every file, the program's checks, the runtimes' minitest.
+- Lines are broken at lists, chains of `and`/`or` and blocks only; a long interpolated string stays long. No linter reads it: [what the gate asks](../emit/README.md#what-a-printed-gate-asks).
 - The whole program and its type table load on every run of an app; no lazy loading, no fast store reader.
 - `libs/raylib`'s asset loading (one model per variant of the sum `raylib#DrawModelEx` takes, the `lit` shader) is the platformer's shape, written generically; a second game will find what it assumes.
 - Timings are one run on a busy machine; whether the generated app is slower than the hand-written one is not settled by them.
