@@ -7,7 +7,7 @@ use crate::claim::End;
 use crate::draw::Decl;
 use crate::encode::NotSeen;
 use crate::rests::Rest;
-use crate::run::{declarations, written};
+use crate::run::{Report, declarations, hidden_body, written};
 use spec_lang_ir::{DeclRef, FnId, PretendId, Program, RuleId, RuleKind};
 use spec_lang_lir::facts::{Callee, Facts};
 use spec_lang_lir::node::{Expr, ExprKind};
@@ -43,6 +43,8 @@ pub(crate) struct Unasked {
     /// Whoever calls, for a person.
     caller: String,
     pub piece: NotSeen,
+    /// The report of the caller names the piece that it stands in: it is not listed again.
+    pub is_listed: bool,
 }
 
 impl Owes {
@@ -59,6 +61,11 @@ impl Owes {
 }
 
 impl Unasked {
+    /// Whether the two say the same.
+    pub fn is_as(&self, other: &Unasked) -> bool {
+        (&self.owes, &self.caller) == (&other.owes, &other.caller)
+    }
+
     /// What a proof within `name` says of it that takes it as given.
     pub fn rest(&self, name: &str) -> Rest {
         let what = match &self.owes {
@@ -97,6 +104,36 @@ pub(crate) fn all(prog: &Program, lir: &Lir, facts: &Facts) -> Vec<Unasked> {
         }
     }
     out.extend(asks.woken(prog));
+    out
+}
+
+/// What a declaration owes in a piece of its own that nobody looked into: a `machine` body, a `task`, or a form without
+/// terms. Its report names the piece, and has no claim there.
+pub(crate) fn behind(prog: &Program, lir: &Lir, facts: &Facts, reports: &[Report]) -> Vec<Unasked> {
+    let own: BTreeSet<Decl> = declarations(prog, lir).into_iter().collect();
+    let asks = Asks { lir, facts, own: &own };
+    let mut out = Vec::new();
+    for r in reports.iter().filter(|r| !r.not_seen.is_empty()) {
+        let is_hidden = hidden_body(r.decl.body(lir)).is_some()
+            || matches!(r.decl, Decl::Rule(d) if lir.rule(d).kind == RuleKind::Task);
+        let within = |at: Span, piece: Span| at.file == piece.file && piece.lo <= at.lo && at.hi <= piece.hi;
+        let in_a_piece = |at: Span| r.not_seen.iter().filter_map(|n| n.span).any(|piece| within(at, piece));
+        let name = format!("all of `{}`", r.name);
+        let mut look = |e: &Expr| {
+            if is_hidden || in_a_piece(e.span) {
+                let owed = asks.owed((By::Made(r.decl), &name, &[]), r.decl.params(lir), e);
+                let is_ruled = |u: &Unasked| r.claims.iter().any(|c| c.span == e.span && u.owes.is(&c.end));
+                out.extend(owed.into_iter().filter(|u| !is_ruled(u)).map(|u| Unasked { is_listed: true, ..u }));
+            }
+        };
+        match r.decl {
+            Decl::Fn(f) => walk::fn_exprs(lir.func(f), &mut look),
+            // What the lowering made of it stands at its place.
+            Decl::Rule(_) => {
+                lir.rules.iter().filter(|d| d.info.span == r.span).for_each(|d| walk::rule_exprs(d, &mut look));
+            }
+        }
+    }
     out
 }
 
@@ -186,7 +223,7 @@ impl Asks<'_> {
                 Owes::Arg(arg) => format!("the type of its `{arg}`"),
             };
             let what = format!("{promise}, where {name} calls it");
-            Unasked { by, of, owes, caller: name.to_string(), piece: NotSeen { span, what } }
+            Unasked { by, of, owes, caller: name.to_string(), piece: NotSeen { span, what }, is_listed: false }
         };
         let mut out: Vec<Unasked> = pre.into_iter().chain(args).map(piece).collect();
         // The default is worked out by whoever leaves the argument out.

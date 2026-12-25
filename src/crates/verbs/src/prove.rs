@@ -227,7 +227,17 @@ pub fn keep(project: &Project, proved: &Proved, ledger: &Ledger) -> Result<Kept,
 pub struct Lost {
     /// The claim or the law; the declaration where no single claim can be told.
     pub claim: String,
+    /// Nobody can tell whether it stood there: the file has the number of what was proven, and no names.
+    pub may_be_new: bool,
     pub why: String,
+}
+
+impl Lost {
+    /// For a person: one that may be new does not read as lost.
+    pub fn says(&self) -> String {
+        let what = if self.may_be_new { "not proven, perhaps only new" } else { "no longer proven" };
+        format!("{what}: {}: {}", self.claim, self.why)
+    }
 }
 
 /// Whether a later version took this evidence: it may prove what this one cannot.
@@ -289,7 +299,8 @@ impl Proved {
     }
 
     /// What `old` says is proven and `new`, the evidence of these reports, does not. The old one has no names of what was
-    /// proven, but how many claims were, and each that was not: so a claim is named where it is known that it was there.
+    /// proven, but how many claims were, and each that was not: so every open claim that it does not have is named, and
+    /// said to be perhaps a new one where that cannot be told.
     fn lost(&self, old: &Ledger, new: &Ledger) -> Vec<Lost> {
         let mut out = Vec::new();
         for (key, row) in &old.rows {
@@ -297,7 +308,7 @@ impl Proved {
             let because = |hash: Option<&String>, why: &str| {
                 let (then, now) = (trusted_in(old.with), trusted_in(new.with));
                 if then != now {
-                    format!("{then} proved it, {now} does not: {why}")
+                    format!("the file is of {then}, this is {now}: {why}")
                 } else if hash != Some(&row.hash) {
                     format!("its text is another, or that of something it reaches: {why}")
                 } else if old.with != new.with {
@@ -313,12 +324,13 @@ impl Proved {
                     Standing::Bounded { why, .. } | Standing::Unknown { why, .. } => why.clone(),
                 };
                 let why = because(new.rows.get(key).map(|row| &row.hash), &why);
-                out.push(Lost { claim: key.clone(), why });
+                out.push(Lost { claim: key.clone(), may_be_new: false, why });
                 continue;
             }
             let name = key.strip_suffix("#claims").unwrap_or(key);
             let Some(r) = self.reports.iter().find(|r| r.name == name) else {
-                out.push(Lost { claim: name.into(), why: "no declaration has this name any more".into() });
+                let why = "no declaration has this name any more".into();
+                out.push(Lost { claim: name.into(), may_be_new: false, why });
                 continue;
             };
             let of_it = |all: &'_ Ledger| -> Vec<(String, Row)> {
@@ -331,11 +343,9 @@ impl Proved {
             let promised = || r.claims.iter().filter(|c| c.kind.promised());
             let is_proven = |c: &&Ruling| matches!(c.level, Level::Proven { .. });
             let (now, all) = (promised().filter(is_proven).count(), promised().count());
+            // With the same text and as many claims as there were, each that is open and was not is one of them.
             let is_same = hash.as_ref() == Some(&row.hash);
-            // With as many claims as there were, each that is open and was not is one of them.
-            if now >= was as usize && !(is_same && all == then) {
-                continue;
-            }
+            let may_be_new = !(is_same && all == then);
             let open: Vec<&Ruling> = promised().filter(|c| !is_proven(c) && !old.rows.contains_key(&c.key)).collect();
             for c in &open {
                 let why = match &c.level {
@@ -344,11 +354,11 @@ impl Proved {
                     Level::Refuted(k) => format!("a call breaks it, {}", k.call),
                     Level::Proven { .. } => continue,
                 };
-                out.push(Lost { claim: c.key.clone(), why: because(hash.as_ref(), &why) });
+                out.push(Lost { claim: c.key.clone(), may_be_new, why: because(hash.as_ref(), &why) });
             }
             if open.is_empty() && is_same && now < was as usize {
                 let why = format!("{was} claims were proven, and {now} are");
-                out.push(Lost { claim: name.into(), why: because(hash.as_ref(), &why) });
+                out.push(Lost { claim: name.into(), may_be_new: false, why: because(hash.as_ref(), &why) });
             }
         }
         out
@@ -466,7 +476,10 @@ impl Proved {
             .set("ledger", kept.as_ref().map(|k| if *k == Kept::Unchanged { "unchanged" } else { "written" }));
         let result = match &kept {
             Some(Kept::Written { lost, unread }) => {
-                let one = |l: &Lost| Object::new().set("claim", &l.claim).set("why", &l.why);
+                let one = |l: &Lost| {
+                    let o = Object::new().set("claim", &l.claim).set("why", &l.why);
+                    o.set_opt("mayBeNew", l.may_be_new.then_some(true))
+                };
                 result.set("lost", lost.iter().map(one).collect::<Json>()).set_opt("unread", unread.as_ref())
             }
             Some(Kept::Unchanged) | None => result,

@@ -240,7 +240,7 @@ fn ending(proved: &Proved, kept: Option<&Kept>) -> String {
     match kept {
         Some(Kept::Written { lost, unread }) => {
             for l in lost {
-                out += &format!("no longer proven: {}: {}\n", l.claim, l.why);
+                out += &format!("{}\n", l.says());
             }
             if let Some(why) = unread {
                 out += &format!("what the ledger said before is not known, for {why}\n");

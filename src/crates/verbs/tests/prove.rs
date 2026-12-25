@@ -189,9 +189,37 @@ fn what_a_ledger_loses_is_said() {
     let of_before = kept.replace(&format!("\"encode\":{ENCODE}"), &format!("\"encode\":{}", ENCODE - 1));
     std::fs::write(&file, &of_before).unwrap();
     let all = lost(keep(&project, &now, &ledger).unwrap());
-    let by =
-        format!("kernel@{KERNEL} and encode@{} proved it, kernel@{KERNEL} and encode@{ENCODE} does not: ", ENCODE - 1);
+    let by = format!(
+        "the file is of kernel@{KERNEL} and encode@{}, this is kernel@{KERNEL} and encode@{ENCODE}: ",
+        ENCODE - 1
+    );
     assert!(all.len() == 2 && all.iter().all(|(_, why)| why.starts_with(&by)), "{all:?}");
+    // The file has no names. With the text and the number of claims as they were, it is this one that was proven; where a
+    // new prover asks for more of them, it may be this one, and may be new.
+    let (_, now, ledger) = proved("fn low(k: Int) -> 0..=9 = { let y: 0..=20 = k; return if k < 5 then 3 else 4; }\n");
+    let less: String =
+        ledger.to_string().lines().filter(|l| !l.contains("m.low#y")).map(|l| format!("{l}\n")).collect();
+    let less = less.replace(&format!("\"encode\":{ENCODE}"), &format!("\"encode\":{}", ENCODE - 1));
+    assert!(less != ledger.to_string() && less.contains("\"count\":1"), "{less}");
+    for (count, may_be_new) in [(2, false), (1, true)] {
+        std::fs::write(&file, less.replace("\"count\":1", &format!("\"count\":{count}"))).unwrap();
+        let Kept::Written { lost: all, .. } = keep(&project, &now, &ledger).unwrap() else { panic!("not written") };
+        assert!(matches!(&all[..], [l] if l.claim == "m.low#y" && l.may_be_new == may_be_new), "{count}: {all:?}");
+        assert_eq!(all[0].says().starts_with("no longer proven: m.low#y: "), !may_be_new, "{all:?}");
+    }
+    // An author writes one more claim, and it is open. What was proven still is: nothing reads as lost.
+    let (project, now, ledger) = proved("fn low(k: Int) -> 0..=9 = { return if k < 5 then 3 else 4; }\n");
+    std::fs::write(&file, ledger.to_string()).unwrap();
+    assert_eq!(keep(&project, &now, &ledger).unwrap(), Kept::Unchanged);
+    let (project, now, ledger) =
+        proved("fn low(k: Int) -> 0..=9 = { let y: 0..=20 = k; return if k < 5 then 3 else 4; }\n");
+    let Kept::Written { lost: all, .. } = keep(&project, &now, &ledger).unwrap() else { panic!("not written") };
+    assert!(matches!(&all[..], [l] if l.may_be_new), "{all:?}");
+    assert!(all[0].says().starts_with("not proven, perhaps only new: m.low#y: its text is another"), "{all:?}");
+    // One that has a line of its own there was not proven then, and is not named.
+    assert_eq!(keep(&project, &now, &ledger).unwrap(), Kept::Unchanged);
+    std::fs::write(&file, ledger.to_string().replace("\"runs\":100", "\"runs\":99")).unwrap();
+    assert_eq!(keep(&project, &now, &ledger).unwrap(), Kept::Written { lost: vec![], unread: None });
     // One that is gone, by its name; and one of an earlier format, of which nothing can be told.
     std::fs::write(&file, &kept).unwrap();
     let (project, now, ledger) = proved(&text.replace("low", "least"));

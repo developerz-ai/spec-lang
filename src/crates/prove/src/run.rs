@@ -181,7 +181,7 @@ pub struct Report {
 impl Report {
     /// Everything of it that nobody ruled on: pieces of its text, and what is owed to it where nobody answers for that.
     pub fn open(&self) -> impl Iterator<Item = &NotSeen> {
-        self.not_seen.iter().chain(self.unasked.iter().map(|u| &u.piece))
+        self.not_seen.iter().chain(self.unasked.iter().filter(|u| !u.is_listed).map(|u| &u.piece))
     }
 
     pub fn count(&self, level: &str) -> usize {
@@ -319,9 +319,10 @@ pub fn prove(prog: &Program, lir: &Lir, decls: &[Decl], options: Options) -> Res
     if options.stops {
         stops::hold(lir, &facts, &mut reports);
     }
-    for owes in unasked::all(prog, lir, &facts) {
+    let behind = unasked::behind(prog, lir, &facts, &reports);
+    for owes in unasked::all(prog, lir, &facts).into_iter().chain(behind) {
         if let Some(r) = reports.iter_mut().find(|r| r.decl == owes.of)
-            && !r.unasked.iter().any(|u| u.piece == owes.piece)
+            && !r.unasked.iter().any(|u| u.is_as(&owes))
         {
             r.unasked.push(owes);
         }

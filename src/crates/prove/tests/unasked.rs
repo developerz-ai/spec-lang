@@ -125,6 +125,30 @@ fn a_proof_says_who_owes_it_what_it_takes_as_given() {
     assert_eq!(rests, [("m.hear#pre", "nobody looks into the event `m.rung`, which calls it")]);
 }
 
+/// So does one that is called in a piece that nobody looked into: a `machine` body, a task, or a form without terms. The
+/// report of the caller names the piece, and it is not listed twice.
+#[test]
+fn a_proof_says_that_a_piece_nobody_looked_into_owes_it_something() {
+    let of = |r: &str| {
+        format!(
+            "state n: Int = 0;\n@pre(k > 0)\n@post(n > 0)\n@uses(n.write)\nrule put(k: Int) = {{ n = k; }}\n@uses(n.write)\n{r}"
+        )
+    };
+    for (r, hidden) in [
+        ("pub rule r(k: Int) = machine { put(k); }", true),
+        ("pub task r(k: Int) = { put(k); }", true),
+        ("pub rule r(k: 1..=9) = { put(k); }", false),
+    ] {
+        let (reports, _) = ruled(&of(r));
+        let post = reports.iter().flat_map(|r| &r.claims).find(|c| c.key == "m.put#post").unwrap();
+        assert!(matches!(post.level, Level::Proven { .. }), "{r}: {post:?}");
+        let rests: Vec<_> = post.rests.iter().map(|r| (r.claim.as_str(), r.why.as_str())).collect();
+        let says = ("m.put#pre", "nobody looks into all of `m.r`, which calls it");
+        assert_eq!(rests, if hidden { vec![says] } else { vec![] }, "{r}");
+        assert!(left(&reports).iter().all(|(name, _)| *name == "m.r"), "{r}: {:?}", left(&reports));
+    }
+}
+
 /// A rule that writes rows with an `@access` and does not say who asks is called for whoever did: what it is given is
 /// ruled on where the text calls it.
 #[test]
