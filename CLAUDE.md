@@ -38,6 +38,10 @@ Execute, no preamble. Read before speculating. Disagree when wrong. Terse. End s
 
 Markdown only, except `src/`, `pocs/`, `libs/`, `editors/`, `plugins/`, `play/`, `site/` and the repo tooling in `bin/` and `scripts/`: one gate, `bin/check`, runs all of it.
 
+## Finding code: ulsp
+
+Ask the `ulsp` MCP server before a grep and read loop: `explore` for where something is and how it works, `relations` for who calls it. Before you change a symbol run `impact`, and fix the cause its callers share. Grep stays right for strings, comments and config.
+
 ## Commands
 ```bash
 bin/setup                 # are the tools there, and what the scripts need; builds nothing. `--hooks`: a second of lint before each commit
