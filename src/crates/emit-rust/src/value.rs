@@ -14,7 +14,6 @@ use spec_lang_ir::ty::dim_text;
 use spec_lang_lir::node::{Expr, ExprKind};
 use spec_lang_lir::{Automaton, DTy, Fitting, Info, LTy, Lir, Param, Pattern, Prim, TypeDef, walk};
 use std::collections::BTreeSet;
-use std::f64::consts;
 
 /// The runtime's types of values, each with its file.
 pub const TYPES: &[(&str, &str)] = &[
@@ -93,46 +92,10 @@ impl Cx<'_> {
         match x {
             _ if x.is_nan() => format!("{float}::new(f64::NAN)"),
             _ if x.is_infinite() => format!("{float}::new({}f64::INFINITY)", if x < 0.0 { "-" } else { "" }),
-            _ => format!("{float}::new({})", digits(x)),
+            _ => format!("{float}::new({x:?})"),
         }
     }
 }
-
-/// The digits that read back as `x`, or the name of the constant it is. An approximation of one is written as a power
-/// of ten, for clippy takes `3.14` for a mistake.
-fn digits(x: f64) -> String {
-    let (sign, size) = if x < 0.0 { ("-", -x) } else { ("", x) };
-    if let Some((_, name)) = CONSTANTS.iter().find(|(c, _)| c.to_bits() == size.to_bits()) {
-        return format!("{sign}std::f64::consts::{name}");
-    }
-    let text = format!("{size:?}");
-    let near = |c: f64| c.to_string().starts_with(&text) || format!("{c:.*}", text.len().saturating_sub(2)) == text;
-    let looks_meant = text.len() > 3 && CONSTANTS.iter().any(|(c, _)| near(*c));
-    format!("{sign}{text}{}", if looks_meant { "e0" } else { "" })
-}
-
-/// Those that clippy knows.
-const CONSTANTS: &[(f64, &str)] = &[
-    (consts::E, "E"),
-    (consts::FRAC_1_PI, "FRAC_1_PI"),
-    (consts::FRAC_1_SQRT_2, "FRAC_1_SQRT_2"),
-    (consts::FRAC_2_PI, "FRAC_2_PI"),
-    (consts::FRAC_2_SQRT_PI, "FRAC_2_SQRT_PI"),
-    (consts::FRAC_PI_2, "FRAC_PI_2"),
-    (consts::FRAC_PI_3, "FRAC_PI_3"),
-    (consts::FRAC_PI_4, "FRAC_PI_4"),
-    (consts::FRAC_PI_6, "FRAC_PI_6"),
-    (consts::FRAC_PI_8, "FRAC_PI_8"),
-    (consts::LN_2, "LN_2"),
-    (consts::LN_10, "LN_10"),
-    (consts::LOG10_2, "LOG10_2"),
-    (consts::LOG10_E, "LOG10_E"),
-    (consts::LOG2_10, "LOG2_10"),
-    (consts::LOG2_E, "LOG2_E"),
-    (consts::PI, "PI"),
-    (consts::SQRT_2, "SQRT_2"),
-    (consts::TAU, "TAU"),
-];
 
 impl Fx<'_, '_> {
     /// `n` stored under type `t`.

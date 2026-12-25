@@ -304,7 +304,13 @@ pub fn items(cx: &Cx<'_>) -> (String, String, String) {
             keys.iter().zip(&key_tys).map(|(k, t)| format!("{k}: {}", cx.ty(t, None))).collect();
         params.extend(value_ty.map(|t| format!("value: {t}")));
         // An entry is as large as the largest of them: a large value is behind a pointer.
-        let is_large = matches!(w.change, Change::Set | Change::Remove) && cx.size(&at) >= LARGE;
+        let size = match (w.change, &at) {
+            (Change::Set, _) => cx.size(&at),
+            (Change::Insert | Change::Take, LTy::Set(x)) => cx.size(x),
+            (Change::Remove, LTy::Map(k, v)) => cx.size(k) + cx.size(v),
+            _ => 0,
+        };
+        let is_large = size >= LARGE;
         let mut held: Vec<String> = key_tys.iter().map(|t| cx.ty(t, None)).collect();
         held.extend(old_ty.iter().map(|t| if is_large { format!("Box<{t}>") } else { t.clone() }));
         let entry = |old: &str| {

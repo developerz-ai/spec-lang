@@ -6,7 +6,7 @@
 use spec_lang_ir::{Brand, LibPath, RuleId, TypeId};
 use spec_lang_lir::eval::{self, Config, Status};
 use spec_lang_lir::manifest::NoteValue;
-use spec_lang_lir::node::{ExprKind, PatStep};
+use spec_lang_lir::node::{ExprKind, PatStep, StmtKind};
 use spec_lang_lir::{Body, DTy, Given, LTy, Lir, Prim, TypeDef};
 use spec_lang_types::Checked;
 
@@ -97,6 +97,22 @@ fn else_unwraps_an_option_and_not_an_index() {
         lir("fn a(o: Option[Int]) -> Int = o else 0;\nfn b(m: Map[Int, Option[Int]]) -> Option[Int] = m[1] else none;");
     assert!(matches!(body(&l, "a").kind, ExprKind::Else { unwrap: true, .. }));
     assert!(matches!(body(&l, "b").kind, ExprKind::Else { unwrap: false, .. }));
+}
+
+#[test]
+fn a_condition_whose_side_leaves_keeps_no_flag() {
+    let half = |other: &str| {
+        let text = format!(
+            "@cases(Some(4) -> 2, Some(1) -> 0, none -> 0)\nfn a(o: Option[Int]) -> Int = {{ if o.is(Some(n)) and n > 1 {{ return n - 2; }} else {{ {other} }} return 0; }}"
+        );
+        let (_, l) = lir(&text);
+        green(&l);
+        let ExprKind::Block(b) = &body(&l, "a").kind else { panic!("no block") };
+        b.stmts.iter().filter(|s| matches!(s.kind, StmtKind::Let { .. })).count()
+    };
+    assert_eq!(half("if o == none { return 0; }"), 0);
+    // A name stays inside its braces.
+    assert_eq!(half("let x = 0; if o == none { return x; }"), 1);
 }
 
 #[test]

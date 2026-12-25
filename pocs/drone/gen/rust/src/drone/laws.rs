@@ -283,10 +283,7 @@ pub fn reaches_a_new_height(m: &mut Machine, by: crate::units::FloatM) -> R<()> 
         rt::list::all(
             &run,
             |it: &crate::control::SampleWorld| -> R<bool> {
-                Ok(
-                    ((it.plant.body.z.0 - (Float::new(10.0))) / by.0)
-                        <= Float::new(1.05e0),
-                )
+                Ok(((it.plant.body.z.0 - (Float::new(10.0))) / by.0) <= Float::new(1.05))
             },
         )?,
     )?;

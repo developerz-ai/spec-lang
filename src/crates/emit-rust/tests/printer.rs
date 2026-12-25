@@ -1,5 +1,5 @@
 //! The printer on every program of the corpus and the two POCs: it prints, the same bytes twice, and nothing it prints
-//! switches a lint off. Whether the output means what the engine says is `src/bin/corpus`'s to judge.
+//! switches a lint off but `src/lib.rs`, once for all. Whether the output means what the engine says is `src/bin/corpus`'s to judge.
 
 #![allow(clippy::panic)]
 
@@ -80,7 +80,7 @@ fn text<'f>(files: &'f [OutFile], path: &str) -> Option<&'f str> {
 }
 
 #[test]
-fn every_program_prints_the_same_bytes_twice_and_allows_no_lint() {
+fn every_program_prints_the_same_bytes_twice_and_allows_lints_in_one_place() {
     for p in programs() {
         let lir = lowered(&p);
         if refused(&p) {
@@ -92,7 +92,7 @@ fn every_program_prints_the_same_bytes_twice_and_allows_no_lint() {
         let first = PRINTER.tests(&lir, &TestsMode::default());
         let Ok(files) = first else { panic_at(&p, first.err().map(|d| format!("{d:?}"))) };
         assert_eq!(Ok(&files), PRINTER.tests(&lir, &TestsMode::default()).as_ref().map_err(|_| ()), "{}", p.display());
-        for f in &files {
+        for f in files.iter().filter(|f| f.path != "src/lib.rs") {
             let body = String::from_utf8_lossy(&f.bytes);
             assert!(!body.contains("#![allow"), "{}: {} switches a lint off", p.display(), f.path);
         }
@@ -819,6 +819,70 @@ rule go(m: Move, x: Option[Int]) = {
 }
 "#;
 
+/// Where a printer that does not look writes more than it needs: a `String` made of a constant to show it or to compare
+/// it, a block around one value, a zero before a digit, a large value in one variant of what is written down.
+const PLAIN: &str = r#"
+const NAME = "Ada";
+type Wide(
+  a: Text, b: Text, c: Text, d: Text, e: Text, f: Text, g: Text, h: Text, i: Text, j: Text, k: Text, l: Text,
+);
+type Row(names: List[Text], at: Int);
+pub state wide: Map[Int, Wide];
+state n: Int = 0;
+fn hello(of: Text) -> Text = "{NAME}, {of}";
+fn zero_one() -> Text = "\u{0}1";
+fn is_one(row: Row, names: List[Text]) -> Bool = match row {
+  Row(names, at: 1) => true;
+  _ => false;
+}
+fn all_of(rows: List[Row]) -> Int = rows.filter(Row(_, at: _) => true).size;
+fn without(name: Text) -> Int = {
+  var left: Set[Text] = Set("a", "b");
+  left.remove(name);
+  if (left.size > 5 or left.contains("c")) { return 9; }
+  return left.size;
+}
+fn is_first(o: Option[Row]) -> Bool = match o {
+  Some(_) => (o else Row([], at: 9)).at < 1;
+  _ => true;
+}
+@guard(by < "b" else Late)
+rule early(by: Text) = { n = n + 1; }
+rule greet(into: mut Text, of: Text) = { into = "{of}, {n}"; }
+fn one_less(o: Option[Int]) -> Int = {
+  if o.is(Some(of)) and of > 1 { return of - 1; } else { return 0; }
+}
+rule forget(k: Int) = {
+  wide.remove(k);
+  n = n + 1;
+}
+test all = {
+  assert hello("Bo") == "Ada, Bo";
+  assert zero_one().size == 2;
+  assert is_one(Row(["a"], 1), ["a"]);
+  assert all_of([]) == 0;
+  assert without("a") == 1;
+  assert one_less(Some(4)) == 3 and one_less(none) == 0;
+  assert is_first(none) and is_first(Some(Row(["\u{0}7"], at: 0)));
+  early("c") -> fail Late;
+  var said = "";
+  greet(mut said, of: "Bo");
+  assert said == "Bo, 0";
+  forget(1);
+  assert n == 1;
+}
+"#;
+
+/// One variant far larger than the other, as its author made it: `clippy.toml` says so.
+const ONE_LARGE: &str = r#"
+type Wide(
+  a: Text, b: Text, c: Text, d: Text, e: Text, f: Text, g: Text, h: Text, i: Text, j: Text, k: Text, l: Text,
+);
+type Held = Nothing | Big(of: Wide);
+fn is_big(h: Held) -> Bool = h.is(Big(_));
+test small = { assert not is_big(Nothing); }
+"#;
+
 #[test]
 fn what_is_printed_passes_the_linter() {
     let programs = [
@@ -837,6 +901,8 @@ fn what_is_printed_passes_the_linter() {
         ("picked", PICKED),
         ("blocks", BLOCKS),
         ("arms", ARMS),
+        ("plain", PLAIN),
+        ("one_large", ONE_LARGE),
     ];
     let programs = programs.map(|(name, text)| (name, source("demo", text)));
     let programs = programs.each_ref().map(|(name, lir)| (*name, lir));
@@ -853,26 +919,46 @@ fn an_app_in_which_something_waits_passes_the_linter() {
     }
 }
 
+/// What nobody but an author can mend is no fault of the project: it passes its own `bin/check`.
+#[test]
+fn a_program_that_says_things_twice_passes_as_it_is_printed() {
+    let program = root().join("src/corpus/lines-that-decide-nothing");
+    let lir = lowered(&program).unwrap_or_else(|why| panic!("{why}"));
+    let files = || PRINTER.tests(&lir, &TestsMode::default()).unwrap_or_else(|ds| panic!("{ds:?}"));
+    linted("odd", files()).unwrap_or_else(|said| panic!("{said}"));
+    let said = linted("odd", with_nothing_off(files())).expect_err("clippy says so when it is asked");
+    assert!(said.contains("eq_op") && said.contains("ifs_same_cond"), "{said}");
+}
+
+/// The files of a project, or of a batch, in which a `src/lib.rs` switches nothing off but how wide a function and how
+/// deep a type may be, which its author chooses: what is asked of the printer.
+fn with_nothing_off(mut files: Vec<OutFile>) -> Vec<OutFile> {
+    let mut off = 0;
+    for f in files.iter_mut().filter(|f| f.path.ends_with("src/lib.rs")) {
+        let text = String::from_utf8_lossy(&f.bytes).into_owned();
+        let Some(from) = text.find("#![allow") else { continue };
+        let Some(to) = text.find("pub mod") else { panic!("{text}") };
+        let shape = "#![allow(clippy::too_many_arguments, clippy::type_complexity)]\n";
+        f.bytes = [&text[..from], shape, &text[to..]].concat().into_bytes();
+        off += 1;
+    }
+    assert!(off > 0, "none of these switches a lint off");
+    files
+}
+
 fn passes_the_linter(name: &str, files: Vec<OutFile>) {
+    linted(name, with_nothing_off(files)).unwrap_or_else(|said| panic!("{name}: {said}"));
+}
+
+/// Clippy of a project, every warning an error; what it says against it.
+fn linted(name: &str, files: Vec<OutFile>) -> Result<(), String> {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     write_workspace(&dir, files);
     let mut run = Command::new(env!("CARGO"));
     run.args(["clippy", "--quiet", "--offline", "--workspace", "--all-targets", "--", "-D", "warnings"]);
     let out = run.current_dir(&dir).env("CARGO_TARGET_DIR", dir.join("target")).output();
     let out = out.unwrap_or_else(|e| panic!("{e}"));
-    assert!(out.status.success(), "{name}: {}", String::from_utf8_lossy(&out.stderr));
-}
-
-#[test]
-fn a_function_as_wide_as_its_author_made_it_is_no_mistake() {
-    let of = |n: usize| {
-        let params: Vec<String> = (0..n).map(|i| format!("a{i}: Int")).collect();
-        let lir = source("demo", &format!("fn wide({}) -> Int = a0;\n", params.join(", ")));
-        let files = PRINTER.tests(&lir, &TestsMode::default()).unwrap_or_else(|ds| panic!("{ds:?}"));
-        text(&files, "clippy.toml").map(str::to_string)
-    };
-    assert_eq!(of(7), None);
-    assert!(of(8).is_some_and(|t| t.ends_with("\ntoo-many-arguments-threshold = 8\n")));
+    if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).into_owned()) }
 }
 
 #[test]

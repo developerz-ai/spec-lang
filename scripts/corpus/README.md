@@ -119,7 +119,16 @@ A batch project holds each program under `<name>/`; every other file is shared a
 
 ## What a strict reader says
 
-A program can behave right and still be one that nobody would take. So a target whose language has a type checker and a linter that a printed project brings along is read by both (`strict.ts`), and a program with an error or a warning does not agree. Ruby compiles every file with its warnings on. TypeScript is read, with the app of a program that has a `runs.txt`, by: `tsc` over the programs that are due, 60 at a time, for all at once need more memory than Node gives a process, `biome check --error-on-warnings` for each, both at the versions of the printed `bun.lock`. The first time, `bun install` fetches them. What it costs stands under `build` in `--times`.
+A program can behave right and still be one that nobody would take. So each is read as the `bin/check` of a printed project reads it (`strict.ts`), with the app of one that has a `runs.txt`, and a program with an error or a warning does not agree:
+
+| Target | Read by |
+|---|---|
+| `ts` | `tsc` over the programs that are due, 60 at a time, for all at once need more memory than Node gives a process; `biome check --error-on-warnings` for each. Both at the versions of the printed `bun.lock`; the first time `bun install` fetches them |
+| `rust` | `cargo clippy -- -D warnings`, once for all that are due |
+| `cpp` | `clang-format --dry-run --Werror`. A batch is printed without a layout, which takes longer than to compile it, so each program is printed once more, alone |
+| `ruby` | Ruby itself, which compiles every file with its warnings on |
+
+What it costs stands under `build` in `--times`.
 
 ## Time
 

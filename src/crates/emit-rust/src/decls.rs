@@ -1,6 +1,6 @@
 //! One module's file: its types, claims, constants, fns, rules, tests and laws, each with its origin.
 
-use crate::code::{As, Fx, of_word, word};
+use crate::code::{As, Fx, of_word, quoted, without_parens, word};
 use crate::cx::{Cx, Mode, doc};
 use crate::kernel::Caller;
 use crate::names::{self, bare, ident, is_literal, member, of_core};
@@ -402,7 +402,7 @@ fn const_item(cx: &mut Cx<'_>, module: ModuleId, id: ConstId) -> String {
     let (head, name) = (heading(cx, &c.info, "Constant"), cx.names.constant(id).to_string());
     if is_literal(cx.lir, id) {
         let (t, v) = match &c.value.kind {
-            ExprKind::Text(s) => ("&str".to_string(), format!("{s:?}")),
+            ExprKind::Text(s) => ("&str".to_string(), quoted(s)),
             _ => (cx.ty(&c.ty, Some(module)), Fx::new(cx, Some(module), false).expr(&c.value).text),
         };
         return format!("{head}pub const {name}: {t} = {v};");
@@ -471,7 +471,7 @@ pub fn guard(fx: &mut Fx<'_, '_>, g: &Guard) -> String {
     }
     let refused = if plain { crate::prim::not(&c).text } else { format!("!rt::holds({})?", crate::code::caught(&c)) };
     let refusal = fx.refusal(name, &g.error.args);
-    format!("if {refused} {{ {} return Err({}); }}", refusal.pre.join(" "), refusal.text)
+    format!("if {} {{ {} return Err({}); }}", without_parens(&refused), refusal.pre.join(" "), refusal.text)
 }
 
 /// `@memo(size: n)`: the body runs for arguments whose result is not kept. It reads no world, though it may be given the

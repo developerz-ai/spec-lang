@@ -98,7 +98,7 @@ pub enum Undo {
     SetHttpCallRunsAtBegan(Int, Opt<Time>),
     SetHttpCallRunsAtSleeps(Int, Opt<Time>),
     SetHttpCallRunsAtJournalAt(Int, Vec<Int>, Option<crate::kernel::Entry>),
-    RemoveHttpCallRuns((Int, crate::kernel::HttpCallRun)),
+    RemoveHttpCallRuns(Box<(Int, crate::kernel::HttpCallRun)>),
     SetDead(Vec<crate::kernel::Dead>),
     SetDueNextAt(Int, Time),
     SetNow(Time),
@@ -163,7 +163,7 @@ impl Machine {
     /// `kernel.http_call_runs.remove(value)`
     pub fn remove_http_call_runs(&mut self, value: Int) {
         let Some(old) = self.kernel.http_call_runs.remove_entry(&value) else { return };
-        self.log.push(Undo::RemoveHttpCallRuns(old));
+        self.log.push(Undo::RemoveHttpCallRuns(Box::new(old)));
     }
     /// `kernel.dead = value`
     pub fn set_dead(&mut self, value: Vec<crate::kernel::Dead>) {
@@ -367,6 +367,7 @@ impl Program for Machine {
                 );
             }
             Undo::RemoveHttpCallRuns(old) => {
+                let old = *old;
                 self.kernel.http_call_runs.insert(old.0, old.1);
             }
             Undo::SetDead(old) => {

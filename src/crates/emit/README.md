@@ -101,14 +101,14 @@ An app is printed with a `bin/check`, and whoever takes the code over has it as 
 | Language | Style and lint | Types and warnings | Not in it |
 |---|---|---|---|
 | TypeScript | `biome check`, its recommended rules but those that judge the program and not how it is printed | `tsc`, strict | |
-| Rust | `clippy` on all targets | the compiler's; any warning of either is an error | `cargo fmt --check`: the printer lays out with `prettyplease`, which `rustfmt` would change |
+| Rust | `clippy` on all targets: everything of the runtimes, and of the program what says how it is printed (`src/lints.rs` of the printer) | the compiler's; any warning of either is an error | `cargo fmt --check`: the printer lays out with `prettyplease`, which `rustfmt` would change |
 | C++ | `clang-format --Werror` | `-Wall -Wextra -Wpedantic -Werror`, but for what a program may mean: a value compared with itself, a comparison that is always so, a call without end | `clang-tidy` |
 | Ruby | | `ruby -wc` on every file, and no warning while the checks and the tests run | a linter: no `rubocop` |
 
-The checks of a program printed with `--tests` have no such gate. The judge asks both tools of TypeScript, and Ruby for its warnings, about every program of the corpus and of the hunt.
+The checks of a program printed with `--tests` have no such gate, so the judge asks these tools about every program of the corpus and of the hunt ([what a strict reader says](../../../scripts/corpus/README.md#what-a-strict-reader-says)).
 
 ## Limits
-- **A program that `spec-lang test` takes can print a project whose own gate is red.** Of 300 random programs, `src/bin/hunt --only 0` to `299`, none does in TypeScript and none in Ruby; 34 do in C++, 21 by their layout and 13 since the printer refuses its own formatter's text, and all in Rust, where clippy reads the program's odd lines too (2026-12-25). Every app of `pocs/` passes in all four.
+- **That a printed project passes its own gate is measured, not guaranteed.** Of 300 random programs, `src/bin/hunt --only 0` to `299`, every one that the checker takes does in all four languages (2026-12-25), and so does every program of the corpus and every app of `pocs/`. The hunt asks others every week.
 - A `Mark` names a declaration and a level, not the strategy that printed it.
 - `Facts` say what can happen, never that it does: `stops` is true of every `Int` addition, because a sum can leave the range.
 - A `foreign` declaration's library is found beside a library the program `use`s; a program without any has no place to look.

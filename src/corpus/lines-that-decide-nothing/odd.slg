@@ -81,7 +81,11 @@ fn knobs(p: Panel) -> Int = match p {
 
 fn turned_on(p: Panel) -> Bool = p.is(Fitted(knob)) and (knob.is(Knob(on)) and p != Bare);
 
+// Every value fits, and still the first one is asked for.
+fn fits(ks: List[Knob]) -> Int = (if (ks.first else Knob(true)).is(Knob(_)) then ks.size else 9);
+
 test a_name_nobody_needs = {
+  assert fits([]) == 0 and fits([Knob(false)]) == 1;
   assert knobs(Fitted(Knob(true))) == 1 and knobs(Bare) == 0;
   assert turned_on(Fitted(Knob(false))) and not turned_on(Bare);
 }

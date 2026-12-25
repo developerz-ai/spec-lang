@@ -222,6 +222,48 @@ fn what_a_project_carries_unchanged_has_its_format() {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
 }
 
+/// The formatter takes `"USD"` in the type a lambda gives for the end of that lambda, and its brace for the namespace's.
+const MONEY_OF_A_LAMBDA: &str = "\
+state total: Int = 0;
+rule prices(n: Int) -> Int = {
+  let priced = h => {
+    total = (if h then n else total);
+    return [12.50USD, 3.99USD] + [12.50USD];
+  };
+  if n * 6 == total * 7 { total = total + priced(true).size; }
+  return total;
+}
+";
+
+/// Its first pass breaks `{ return false; }` for the width, and the second one joins it.
+const A_LAMBDA_THAT_FITS: &str = "\
+type Point(at: Float);
+fn lends[A, B](x: A, f: A -> B) -> B = f(x);
+fn all_of(ps: List[Point]) -> List[Point] = ps;
+fn nearest(by: Map[Int, Point], is_first: Bool) -> Point = {
+  var found = (if lends(is_first, f: h => h)
+    then (all_of([Point(-2.25), Point(-6.25)]).find(Point(_) => false) else Point(0.5))
+    else (by[-6] else Point(-12.5)));
+  if by.size > 3 { found = Point(1.0); }
+  return found;
+}
+";
+
+#[test]
+fn what_is_printed_is_laid_out_as_the_gate_of_a_project_asks() {
+    for (name, source) in [("money", MONEY_OF_A_LAMBDA), ("fits", A_LAMBDA_THAT_FITS)] {
+        let files = printed(PRINTER.tests(&module(source), &TestsMode::default()));
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("emit-cpp-laid-{name}"));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        for (path, to) in [(".clang-format", ".clang-format"), ("src/m.cpp", "m.cpp")] {
+            std::fs::write(dir.join(to), text(&files, path)).expect("write");
+        }
+        let mut format = std::process::Command::new("clang-format");
+        let out = format.args(["--dry-run", "--Werror", "m.cpp"]).current_dir(&dir).output().expect("clang-format");
+        assert!(out.status.success(), "{name}: {}", String::from_utf8_lossy(&out.stderr));
+    }
+}
+
 /// What the formatter gave, and how often it was asked for something new.
 #[derive(Default)]
 struct Texts(Mutex<Kept>);

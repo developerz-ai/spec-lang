@@ -1,6 +1,6 @@
 //! Patterns: the LIR's steps become an `if let` chain over references into the scrutinee, then bindings.
 
-use crate::code::{As, Code, Fx, as_words, of_word, uses};
+use crate::code::{As, Code, Fx, as_words, of_word, stands, uses, without_parens};
 use crate::cx::given_anew;
 use crate::names::{self, ident};
 use spec_lang_lir::node::{Arm, Block, Expr, ExprKind, LambdaBody, Pat, PatStep, PathStep, Stmt, StmtKind};
@@ -149,7 +149,11 @@ fn chain_text(links: &[Link]) -> String {
             Link::Cond(c) => c,
         })
         .collect();
-    if parts.is_empty() { "true".into() } else { parts.join(" && ") }
+    match parts.as_slice() {
+        [] => "true".into(),
+        [one] => without_parens(one).to_string(),
+        _ => parts.join(" && "),
+    }
 }
 
 fn path_of(s: &PatStep) -> Option<&[PathStep]> {
@@ -449,7 +453,7 @@ impl Fx<'_, '_> {
                     ch.links.push(Link::Cond(match crate::prim::str_literal(&v.text) {
                         Some(text) => format!("{} == {text}", n.base),
                         None => {
-                            let (a, b) = (n.deref(), v.sealed().operand());
+                            let (a, b) = (n.deref(), v.sealed().compared());
                             let (a, b) = as_words(&a, &b).unwrap_or((a, b));
                             format!("{a} == {b}")
                         }
@@ -697,6 +701,12 @@ impl Fx<'_, '_> {
             && (yes.as_str(), no.as_str()) == ("true", "false")
         {
             return Code { pre, text: answered(links), atomic: false, m, fail, ..Code::default() };
+        }
+        // Every value is of the first arm.
+        if let (false, [(links, body)]) = (runs, &printed[..])
+            && let ([], [text]) = (&links[..], &body[..])
+        {
+            return Code { pre, text: text.clone(), atomic: stands(text), m, fail, ..Code::default() };
         }
         // Nothing to do for any other value.
         if let (true, [(links, body), (rest, _)]) = (alone, &printed[..])

@@ -24,6 +24,7 @@ export const TARGETS: Record<string, string[][]> = {
   cpp: [
     ["c++", "--version"],
     ["cmake", "--version"],
+    ["clang-format", "--version"],
   ],
 };
 
@@ -150,10 +151,10 @@ async function build(run: Run, target: string, project: string, names: string[])
 }
 
 /** What a strict reader of the language says of those of `names` that built, beside what the build said. */
-async function read(run: Run, target: string, project: string, names: string[], broken: Map<string, Side>): Promise<void> {
+async function read(run: Run, target: string, project: string, programs: Program[], broken: Map<string, Side>): Promise<void> {
   const reader = READERS[target];
   if (reader === undefined) return;
-  const built = names.filter((n) => !broken.has(n));
+  const built = programs.filter((p) => !broken.has(p.name));
   let late: Ran | undefined;
   const ask = (command: string[], cwd: string): Promise<Ran> =>
     run.pool.run(Number.POSITIVE_INFINITY, async () => {
@@ -163,11 +164,11 @@ async function read(run: Run, target: string, project: string, names: string[], 
       return ran;
     });
   // A tool that the busy machine stopped has said nothing, whatever the reader made of that.
-  const said = await reader(project, built, ask, run.warnings).catch((e: unknown): Complaints => {
+  const said = await reader({ project, programs: built, spec: run.spec, warnings: run.warnings }, ask).catch((e: unknown): Complaints => {
     if (late === undefined) throw e;
     return new Map();
   });
-  if (late !== undefined) for (const name of built) broken.set(name, unjudged(target, lastLines(late.err, 5)));
+  if (late !== undefined) for (const { name } of built) broken.set(name, unjudged(target, lastLines(late.err, 5)));
   else
     for (const [name, lines] of said)
       broken.set(name, { name: target, problems: ["is not taken by a strict reader", ...lines], outcome: "ran" });
@@ -309,15 +310,9 @@ export async function judgeTarget(run: Run, target: string, programs: Program[],
     };
     const names = due.map((p) => p.name);
     const broken = await build(run, target, project, names);
-    await read(run, target, project, names, broken);
+    await read(run, target, project, due, broken);
     // An app also has the runtimes of its libraries, which no check meets.
-    await read(
-      run,
-      target,
-      appDir,
-      taken.map((p) => p.name),
-      broken,
-    );
+    await read(run, target, appDir, taken, broken);
     await Promise.all(
       due.map(async (p) => {
         const unbuilt = broken.get(p.name);

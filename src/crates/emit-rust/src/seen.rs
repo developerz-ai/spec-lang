@@ -1,7 +1,7 @@
 //! `seen.rs`: every value a world, a call or a constant holds, by the type it stands at. A draw takes one of them again,
 //! or a number or a text near one (`rt::draw`).
 
-use crate::code::{Fx, match_stmt, params};
+use crate::code::{Fx, match_stmt, params, quoted};
 use crate::cx::Cx;
 use crate::dty::{Number, repeats};
 use crate::expr::int_lit;
@@ -204,9 +204,9 @@ pub fn mentions(m: &Mentions, name: &str) -> String {
         ("ints", m.ints.iter().map(|n| int(*n)).collect()),
         ("times", m.times.iter().map(|n| int(*n)).collect()),
         ("dates", m.dates.iter().map(|d| int(d.days())).collect()),
-        ("urls", m.urls.iter().map(|t| format!("{t:?}")).collect()),
+        ("urls", m.urls.iter().map(|t| quoted(t)).collect()),
         ("fractions", m.decimals.iter().map(|x| format!("({}, {})", int(x.num()), int(x.den()))).collect()),
-        ("texts", m.texts.iter().map(|t| format!("{t:?}")).collect()),
+        ("texts", m.texts.iter().map(|t| quoted(t)).collect()),
     ];
     let any = lists.iter().filter(|(_, items)| !items.is_empty());
     let mut fields: Vec<String> = any.map(|(name, items)| format!("{name}: &[{}]", items.join(", "))).collect();

@@ -240,14 +240,25 @@ impl<'l, 'p> Code<'l, 'p> {
             out.push(self.arms(value, pat, then, els, span));
             return Ok(());
         }
-        // Several conditions lead to `els`: whether one did is kept, so that it stands there once.
+        // Several conditions lead to `els`: whether one did is kept, so that it stands there once. Where `then` leaves
+        // the block nobody comes to ask; but a name of `els` stays inside it.
+        let names = els.stmts.iter().any(|s| matches!(s.kind, ir::StmtKind::Let { .. }));
         let not = self.name("not");
+        let flag = out.len();
         out.push(self.flag(&not, true, span));
+        let mut leaves = false;
         let held = self.held_block(cond, span, &mut |code| {
-            let mut stmts = vec![code.set(&not, false, span)];
-            stmts.extend(code.stmts(&then.stmts)?);
-            Ok(stmts)
+            let then = code.stmts(&then.stmts)?;
+            leaves = walk::diverges(&then) && !names;
+            let set = (!leaves).then(|| code.set(&not, false, span));
+            Ok(set.into_iter().chain(then).collect())
         })?;
+        if leaves {
+            out.remove(flag);
+            out.push(held);
+            out.extend(self.stmts(&els.stmts)?);
+            return Ok(());
+        }
         out.push(held);
         let cond = Expr::new(ExprKind::Local(not), LTy::Bool, span);
         out.push(Stmt::new(StmtKind::If { cond, then: self.block(els)?, els: None }, span));

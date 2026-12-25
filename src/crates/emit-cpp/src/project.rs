@@ -15,7 +15,8 @@ use std::process::Command;
 /// The style every generated file is formatted with; also the project's `.clang-format`.
 /// `LambdaBodyIndentation: OuterScope` is what keeps `clang-format` about linear: a body indented from where its lambda
 /// starts is laid out again for every column tried, which multiplies with each lambda inside another.
-pub const STYLE: &str = "BasedOnStyle: Google\nColumnLimit: 120\nReflowComments: false\nDerivePointerAlignment: false\nPointerAlignment: Left\nBreakStringLiterals: false\nAllowShortFunctionsOnASingleLine: Empty\nAllowShortLambdasOnASingleLine: Inline\nLambdaBodyIndentation: OuterScope\n";
+/// `FixNamespaceComments: false`: it takes the end of a deep lambda for that of the namespace, and writes so behind it.
+pub const STYLE: &str = "BasedOnStyle: Google\nColumnLimit: 120\nReflowComments: false\nDerivePointerAlignment: false\nPointerAlignment: Left\nBreakStringLiterals: false\nAllowShortFunctionsOnASingleLine: Empty\nAllowShortLambdasOnASingleLine: Inline\nLambdaBodyIndentation: OuterScope\nFixNamespaceComments: false\n";
 
 /// The runtime prelude every project carries, verbatim.
 pub const RUNTIME: &[(&str, &str)] = &[
@@ -89,8 +90,32 @@ fn runtime_file(path: &str, text: &str) -> OutFile {
     )
 }
 
-/// One `clang-format` over some files, each rewritten where it stands.
+/// `clang-format` over some files, each rewritten where it stands, until that changes none: what is broken into lines
+/// can fit on one afterwards, and then the next pass joins it. A project whose gate asks for the layout has the last one.
 fn clang_format(dir: &Path, paths: &[&str]) -> Result<(), String> {
+    let mut open = texts(dir, paths)?;
+    for _ in 0..PASSES {
+        let paths: Vec<&str> = open.iter().map(|(path, _)| *path).collect();
+        one_pass(dir, &paths)?;
+        let now = texts(dir, &paths)?;
+        open = now.into_iter().zip(open).filter(|(now, was)| now != was).map(|(now, _)| now).collect();
+        if open.is_empty() {
+            return Ok(());
+        }
+    }
+    Err(format!("after {PASSES} passes it still changes {}", open[0].0))
+}
+
+/// What stands in these files now, each with its path.
+fn texts<'p>(dir: &Path, paths: &[&'p str]) -> Result<Vec<(&'p str, Vec<u8>)>, String> {
+    let read = |path: &&'p str| std::fs::read(dir.join(path)).map(|text| (*path, text)).map_err(|e| e.to_string());
+    paths.iter().map(read).collect()
+}
+
+/// Two are what nearly every file takes, the second to see that nothing changes.
+const PASSES: usize = 8;
+
+fn one_pass(dir: &Path, paths: &[&str]) -> Result<(), String> {
     let out = Command::new("clang-format")
         .current_dir(dir)
         .arg(format!("--style={{{}}}", STYLE.trim_end().replace('\n', ", ")))

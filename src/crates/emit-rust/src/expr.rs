@@ -1,6 +1,6 @@
 //! Expressions: every `ExprKind` as Rust, in the evaluation order `src/crates/lir/README.md` gives.
 
-use crate::code::{As, Code, Fx, Target, of_word, word};
+use crate::code::{As, Code, Fx, Target, of_word, quoted, word};
 use crate::kernel::Caller;
 use crate::names::{ident, is_literal};
 use spec_lang_lir::node::{Expr, ExprKind, Lambda, LambdaBody, Part};
@@ -105,7 +105,7 @@ impl Fx<'_, '_> {
             ExprKind::Int(n) if self.spells_ints && e.ty == LTy::Int => spelled_int(*n),
             ExprKind::Int(n) => self.int(*n, &e.ty),
             ExprKind::Float(x) => self.named(Code::lit(self.cx.float(x.get())), &e.ty),
-            ExprKind::Text(t) => self.named(Code::lit(format!("String::from({t:?})")), &e.ty),
+            ExprKind::Text(t) => self.named(Code::lit(format!("String::from({})", quoted(t))), &e.ty),
             ExprKind::Bytes(b) => {
                 let text = format!("{}(b\"{}\".to_vec())", self.cx.runtime_type("Bytes"), b.escape_ascii());
                 Code { simple: b.is_empty(), ..Code::val(text) }
@@ -454,14 +454,16 @@ impl Fx<'_, '_> {
             }
         }
         if items.is_empty() {
-            return Code::lit(format!("String::from({fmt:?})"));
+            return Code::lit(format!("String::from({})", quoted(&fmt)));
         }
         let (pre, items) = self.args(items, false);
         if let ("{}", [one]) = (fmt.as_str(), items.as_slice()) {
             return Code { pre, text: one.taken(), atomic: true, ..Code::default() }.with(&[one]);
         }
-        let args: Vec<String> = items.iter().map(Code::receiver).collect();
-        Code { pre, text: format!("format!({fmt:?}, {})", args.join(", ")), atomic: true, ..Code::default() }
+        // A constant is shown as it is: no `String` is made of it first.
+        let arg = |c: &Code| crate::prim::str_literal(&c.text).map_or_else(|| c.receiver(), str::to_string);
+        let args: Vec<String> = items.iter().map(arg).collect();
+        Code { pre, text: format!("format!({}, {})", quoted(&fmt), args.join(", ")), atomic: true, ..Code::default() }
             .with(&items.iter().collect::<Vec<_>>())
     }
 

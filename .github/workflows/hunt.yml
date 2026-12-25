@@ -1,5 +1,6 @@
 # Once a week the hunt (src/README.md, "Generated programs"): programs nobody would write, others each time, asked of the
-# engine, the LIR and every printer. The leg `hunt` of bin/check asks a few of every change, always the same ones.
+# engine, the LIR and every printer, and of the gate that each printed project brings along. The leg `hunt` of bin/check
+# asks a few of every change, always the same ones.
 # With it goes what else only time finds: the prover's fuzzers on 5,000 programs each, and whether the tables of libs/http
 # are still those of IANA. Each job is red when it found something, and when it had nothing to ask.
 name: hunt

@@ -34,7 +34,7 @@ Lir ──decls.rs────> include/<module>.hpp + src/<module>.cpp   types,
 | `src/names.rs` | every C++ name once, before anything is printed: two declared names never meet, whatever C++ or the runtime keeps for itself |
 | `src/decls.rs` | a module's declarations and their definitions; a type that holds itself keeps that field in `rt::Box` |
 | `src/headers.rs` | what stands in which header, in an order C++ accepts. Modules whose headers would include each other have one for all of them: `boxes.Box[Thing]` holds what `shop` declares, and `shop` a function that gives one |
-| `src/project.rs` | the runtime's files, CMake, scripts, `clang-format`: one process per 64 KiB of C++, at most one per core, and none for a unit whose layout an earlier build kept (`Printer::keeping`) |
+| `src/project.rs` | the runtime's files, CMake, scripts, `clang-format`: one process per 64 KiB of C++, at most one per core, and none for a unit whose layout an earlier build kept (`Printer::keeping`). It runs until a pass changes nothing: of 300 random programs 21 had a line that only a second one joins |
 | `runtime/include/rt` | `Int`, `Text` by code point, `Option`, ordered `Set` and `Map` (`std::set`, `std::map` over `<=>`), `show`, failures, traces, `Atomic`, the budget |
 | `runtime/tests/rt` | the test runner, the digest, and the engine's draws that need no type of the program (`draw`; `draw_time`, `draw_date`, `draw_url`, `draw_pattern`, `draw_amount` and `draw_float` for the programs whose checks draw such values; `choice` for the traces of one in which something waits, `ahead` for what comes after them, `planned` for the faults nobody lists, `pair` for laws over two of them, `owned` for what they hand on) |
 | `runtime/test` | the runtime's own test, printed nowhere |
@@ -106,6 +106,8 @@ Method: user CPU seconds of `/usr/bin/time`, this printer against the one before
 | Five programs (`f01`, `f24`, `f30`, `p02`, `p05`) printed, built and run, no compiler cache, one run | 71 s | 34 s |
 | 1,000,000 idle ticks of `SkyhopCpp`: `run` on ten `100000 -` lines, median of seven | 2.15 s | 1.72 s |
 | 10,000 calls of a rule that writes one entry of a map of 10,000 | 4.9 s | under 0.01 s |
+
+The pass that finds nothing to change doubles a first print: `SkyhopCpp` 2.4 s and 4.4 s, the checks of `pocs/sheet` 3.8 s and 6.8 s. Method: as above, one run each with nothing kept from before, the toolchain in its development profile (2026-12-25). A later print costs 0.2 s and 0.4 s with one pass as with two.
 
 Building an app, `SkyhopCpp` with its libraries, checks and tests: everything but the program's own modules is compiled with `-O1`, and shares one precompiled header (`CMAKE_ONCE` in `src/app.rs`). Method: `cmake --build --parallel 8` into an empty folder, GCC 16, no compiler cache, user CPU seconds, both ways in turn, two runs each; the caveat above holds.
 

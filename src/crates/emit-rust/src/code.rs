@@ -77,6 +77,14 @@ impl Code {
         if self.atomic || self.behind().is_some() { self.text.clone() } else { format!("({})", self.text) }
     }
 
+    /// The text beside a `==`: what is compared is not copied for it.
+    pub fn compared(&self) -> String {
+        match self.text.strip_suffix(".to_owned()") {
+            Some(lent) if self.atomic => format!("*{lent}"),
+            _ => self.operand(),
+        }
+    }
+
     /// The text before a `.`, through which Rust looks at what is behind a reference.
     pub fn receiver(&self) -> String {
         self.behind().map_or_else(|| self.operand(), str::to_string)
@@ -101,8 +109,7 @@ impl Code {
     /// end with that block there.
     pub fn at_end(&self) -> String {
         let begins = || ["match ", "if ", "{"].iter().any(|w| self.text.starts_with(w));
-        let goes_on = |e: &syn::Expr| matches!(e, syn::Expr::Binary(_) | syn::Expr::Cast(_));
-        if !self.atomic && begins() && syn::parse_str(&self.text).is_ok_and(|e| goes_on(&e)) {
+        if !self.atomic && begins() && syn::parse_str(&self.text).is_ok_and(|e| ends_early(&e)) {
             return format!("({})", self.text);
         }
         self.text.clone()
@@ -304,9 +311,44 @@ pub fn as_words(a: &str, b: &str) -> Option<(String, String)> {
     }
 }
 
+/// A condition without the parentheses around all of it: behind `if` nothing is on either side.
+pub fn without_parens(text: &str) -> &str {
+    let inner = text.strip_prefix('(').and_then(|t| t.strip_suffix(')'));
+    inner.filter(|_| matches!(syn::parse_str(text), Ok(syn::Expr::Paren(_)))).unwrap_or(text)
+}
+
+/// Whether an operator follows a block that the expression begins with. A `.` or a `?` behind it goes on with it.
+fn ends_early(e: &syn::Expr) -> bool {
+    use syn::Expr::{Binary, Block, Cast, If, Match};
+    let (Binary(syn::ExprBinary { left: first, .. }) | Cast(syn::ExprCast { expr: first, .. })) = e else {
+        return false;
+    };
+    matches!(**first, Block(_) | If(_) | Match(_)) || ends_early(first)
+}
+
+/// Whether an operator beside this value takes all of it and no part: a name, a literal, a call.
+pub fn stands(text: &str) -> bool {
+    use syn::Expr::{Call, Lit, Macro, MethodCall, Path};
+    matches!(syn::parse_str(text), Ok(Call(_) | Lit(_) | Macro(_) | MethodCall(_) | Path(_)))
+}
+
+/// A text as Rust writes it. Before a digit a zero is `\x00`: `\01` reads like one number.
+pub fn quoted(text: &str) -> String {
+    let mut out = String::from("\"");
+    for (i, part) in text.split('\0').enumerate() {
+        if i > 0 {
+            out += if part.starts_with(|c: char| c.is_ascii_digit()) { "\\x00" } else { "\\0" };
+        }
+        let written = format!("{part:?}");
+        out += &written[1..written.len() - 1];
+    }
+    out + "\""
+}
+
 /// `Ok(text)`, or what is asked when `text` is `x?` or a block that ends with it: `Ok(f(x)?)` is `f(x)`. Of a failure or
 /// a hole, what it returns.
 pub fn ok(text: &str) -> String {
+    let text = alone(text).unwrap_or(text);
     if let Some(outcome) = text.strip_prefix("return ") {
         return outcome.to_string();
     }
@@ -324,6 +366,13 @@ pub fn ok(text: &str) -> String {
         Some(asked) if matches!(syn::parse_str(text), Ok(syn::Expr::Try(_))) => asked.to_string(),
         _ => format!("Ok({text})"),
     }
+}
+
+/// What a block holds that has no statement, `x.a` of `{ x.a }`.
+fn alone(text: &str) -> Option<&str> {
+    let inner = text.trim().strip_prefix('{')?.strip_suffix('}')?;
+    let is_alone = |b: &syn::ExprBlock| b.label.is_none() && matches!(b.block.stmts[..], [syn::Stmt::Expr(_, None)]);
+    matches!(syn::parse_str(text), Ok(syn::Expr::Block(b)) if is_alone(&b)).then(|| inner.trim())
 }
 
 /// Whether the block gives what is asked: `{ let a = f(); g(&a)? }`.

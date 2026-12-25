@@ -20,6 +20,7 @@ mod dty;
 mod expr;
 mod faults;
 mod kernel;
+mod lints;
 mod logic;
 mod machine;
 mod moves;

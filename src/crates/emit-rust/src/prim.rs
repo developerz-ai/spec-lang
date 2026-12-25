@@ -223,12 +223,10 @@ impl Fx<'_, '_> {
         let r = |i: usize| self.lend(&args[i].code);
         // Something is asked of it with a `.`, or it stands beside an operator.
         let v = |i: usize| array(&args[i].code.text).unwrap_or_else(|| args[i].code.receiver());
-        // What is compared is not copied for it.
-        let x = |i: usize| match args[i].code.text.strip_suffix(".to_owned()") {
-            Some(lent) if args[i].code.atomic => format!("*{lent}"),
+        let x = |i: usize| match &args[i].code {
             // `n != -1`: nothing beside a sign takes a number apart.
-            _ if args[i].code.simple && args[i].code.text.starts_with('-') => args[i].code.text.clone(),
-            _ => args[i].code.operand(),
+            c if c.simple && c.text.starts_with('-') => c.text.clone(),
+            c => c.compared(),
         };
         // Of the type that a collection holds, not a slice of it.
         let item = |i: usize| {

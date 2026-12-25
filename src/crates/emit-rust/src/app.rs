@@ -2,7 +2,7 @@
 //! the runtimes of the libraries the app uses, copied from `libs/<name>/real/rust/` into `src/libs/<name>/`.
 //! What an app is and which runtimes it needs is `spec_lang_emit`'s to say; here it is spelled as Rust.
 
-use crate::code::{Fx, of_word, params};
+use crate::code::{Fx, of_word, params, quoted};
 use crate::cx::{Cx, doc};
 use crate::dty::conform_fn;
 use crate::expr::int_lit;
@@ -303,7 +303,7 @@ fn note_text(n: &Note) -> String {
 fn arg_text(a: &NoteArg) -> String {
     let v = match &a.value {
         NoteValue::Int(i) => format!("NoteValue::Int({})", int_lit(*i).text),
-        NoteValue::Text(t) => format!("NoteValue::Text({t:?})"),
+        NoteValue::Text(t) => format!("NoteValue::Text({})", quoted(t)),
         NoteValue::Quantity { value, unit } => format!("NoteValue::Quantity({}, {unit:?})", int_lit(*value).text),
         NoteValue::Variant { name, args } => {
             format!("NoteValue::Variant({name:?}, {})", slice(args.iter().map(arg_text)))
