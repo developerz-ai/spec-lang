@@ -69,6 +69,10 @@ export type Tests = { crates: string[]; only?: string; but?: string };
 
 const GRAMMAR = "docs/idea/25-grammar.md";
 
+/** Before 1.0 each of these gave another answer to who asked twice: `edges` an order by address, `laws` steps that threads
+ * shared, `--coverage` runs that one thread would not have made. */
+const DIFFERED = ["functions-that-are-kept", "notes-memo", "layouts-that-do-not-fit"];
+
 /** Every language of the judge is cut in as many parts, by the same rule: scope.ts puts those of one number in one job. */
 const JUDGES = 12;
 
@@ -241,6 +245,17 @@ const QUOTING = ["README.md", "src/README.md", "pocs/todo-app/README.md", "pocs/
 const ON_TOYS = ["queue/", "try/"];
 /** Tests that ask a built compiler, or the leg would say nothing of half of them. */
 const TRIALS = "trials/";
+
+/** What src/bin/same reads, however many programs it is asked for. */
+const ASKED_TWICE = [
+  ...compilerWithout([...APART]),
+  "src/bin/same",
+  "scripts/corpus/**",
+  "scripts/lib/{lock,flock}.ts",
+  "src/{corpus,golden}/**",
+  "src/libs/**",
+  "pocs/*/{src,libs}/**",
+];
 
 export const LEGS: Leg[] = [
   {
@@ -539,19 +554,22 @@ export const LEGS: Leg[] = [
     name: "same",
     area: "src",
     about: "every verb that only looks at a program says the same to who asks twice, in two processes, on 1 thread and on 4",
-    inputs: [
-      ...compilerWithout([...APART]),
-      "src/bin/same",
-      "scripts/corpus/**",
-      "scripts/lib/{lock,flock}.ts",
-      "src/{corpus,golden}/**",
-      "src/libs/**",
-      "pocs/*/{src,libs}/**",
-    ],
+    inputs: ASKED_TWICE,
     tools: ["compiler"],
     run: [`src/bin/same itself --verbs \${SHARD:+--shard "$SHARD"}`],
     seconds: 1700,
     shards: 8,
+  },
+  {
+    name: "same-few",
+    area: "src",
+    about: "the same of the three programs that have shown such a difference, on 2, 4 and 8 threads: what a landing can wait for",
+    inputs: ASKED_TWICE,
+    tools: ["compiler"],
+    run: [`src/bin/same itself --verbs --threads 2 --threads 4 --threads 8 ${DIFFERED.map((p) => `corpus/${p}`).join(" ")}`],
+    // Where runs are made, put together and asked for.
+    landing: ["src/crates/{cache,engine,lir,testing,verbs,world}/**", "scripts/corpus/**"],
+    seconds: 30,
   },
   corpus("rust", ["rust"], 160),
   corpus("ts", [], 80),

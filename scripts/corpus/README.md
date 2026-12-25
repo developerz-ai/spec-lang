@@ -148,6 +148,8 @@ A program can behave right and still be one that nobody would take. So a target 
 | `laws`, `ask`, `prove`, `story`, `lir`, `lir --eval`, `view` with its diagrams | the whole program |
 | `build` | the checks of every program in every language: each file is compared |
 
+The leg `same-few` asks the same of three programs, on 2, 4 and 8 threads, before a landing that changes how runs are made or put together. Each of the three gave another answer once. Asked five times of the toolchain before that was mended, the three showed all three mistakes every time; what no program of them does it cannot show, and CI asks the whole.
+
 That one process says the same however it works something out is asked by the leg `rust-closures`.
 
 ## Limits
