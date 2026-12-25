@@ -63,7 +63,9 @@ async function why(own: string, machines?: number): Promise<Reason[]> {
     else if (landings.length > 0 && taken + byLandings + machines > MACHINES)
       reasons.push({ says: `a landing goes first: ${have(landings)}`, isQueue: true });
   }
-  if (await pullWaitsElsewhere(PATIENCE_MS)) reasons.push({ says: "a pull request of another repository waits for a machine" });
+  // Not when this one waits anyway: it takes some twenty of the 5,000 questions an hour that everybody with this login shares.
+  if (reasons.every((r) => r.isQueue) && (await pullWaitsElsewhere(PATIENCE_MS)))
+    reasons.push({ says: "a pull request of another repository waits for a machine" });
   return reasons;
 }
 

@@ -64,19 +64,21 @@ async function visible<T>(path: string): Promise<T | undefined> {
   }
 }
 
-const isOfToday = (at: string): boolean => Date.now() - Date.parse(at) < 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const isYounger = (at: string, than: number): boolean => Date.now() - Date.parse(at) < than;
 
 /**
  * Whether a pull request of another repository has waited so long for a machine: those of an organisation share them. It sees what
- * this login may. Of a day only: GitHub calls runs queued that nothing has come of for months.
+ * this login may. Of a day only: GitHub calls runs queued that nothing has come of for months. And only where somebody has pushed
+ * within two hours: it is a question for each of twenty repositories, 27 s together, each time anybody who waits asks again.
  */
 export async function pullWaitsElsewhere(patience: number): Promise<boolean> {
   type Repo = { full_name: string; pushed_at: string };
   const all = (await visible<Repo[]>("orgs/{owner}/repos?sort=pushed&per_page=20")) ?? [];
-  for (const { full_name: repo } of all.filter((r) => r.full_name !== process.env.GH_REPO && isOfToday(r.pushed_at))) {
+  for (const { full_name: repo } of all.filter((r) => r.full_name !== process.env.GH_REPO && isYounger(r.pushed_at, 2 * HOUR_MS))) {
     type Waiting = { workflow_runs: { id: number; created_at: string }[] };
     const waiting = await visible<Waiting>(`repos/${repo}/actions/runs?status=queued&event=pull_request&per_page=20`);
-    for (const run of waiting?.workflow_runs.filter((r) => isOfToday(r.created_at)) ?? [])
+    for (const run of waiting?.workflow_runs.filter((r) => isYounger(r.created_at, 24 * HOUR_MS)) ?? [])
       if ((await jobs(run.id, repo)).some((job) => hasWaited(job, patience))) return true;
   }
   return false;
