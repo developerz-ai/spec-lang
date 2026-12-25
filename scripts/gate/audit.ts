@@ -43,9 +43,14 @@ const KNOWN: { legs: RegExp; files: string[]; why: string }[] = [
     why: "a test copies the workspace whole, to build in the copy the one crate that it asks",
   },
   {
-    legs: /^(corpus-.*|one-store)$/,
+    legs: /^(corpus-.*|one-store|strangers)$/,
     files: COMPILER_INPUTS.filter((glob) => !glob.startsWith("!")),
     why: "the judge hashes what a compiler is built from, to know which answers of before still count",
+  },
+  {
+    legs: /^strangers$/,
+    files: ["src/corpus/**"],
+    why: "it finds its two programs by name among all, whose marks are read for it, and judges no other",
   },
   {
     legs: /^site$/,

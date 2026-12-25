@@ -63,7 +63,7 @@ While the variable `<BIN>_LOG` names a file, an app writes each call of a rule t
 | `ok`, or `fails` | what the rule gave, `null` for nothing; or the name of the error it failed with |
 | `from` | the hash of the store that the call read: FNV-1a, 64 bits, over its bytes, as 16 digits, `cbf29ce484222325` where there was none |
 | `hidden` | the names of the arguments that are not shown, and `reply` where what it gave is not. It is there when there is one: a value with a [label](../../docs/idea/01-language-card.md), or with one in a part of it, and an `Int` beyond 2^53, which the file cannot hold either |
-| `world` | on a line of its own, before the first call into an empty log: the store it begins with, `null` when a state in it has a label. There is none where there was no store |
+| `world` | on a line of its own: before the first call into an empty log the store that it begins with, if there is one; and behind a call that has something `hidden` and wrote the store, what is in it then, for nobody can make that call again and the next goes on from there. It is `null` when a state in it has a label |
 
 - **When.** After the store is written and before its lock is let go, all lines of a call in one write at the end of the file. An app that is killed in between leaves that one call out, and `from` of the next line says so. The log is opened before anything else is done: one that cannot be is `error: log <path>: unwritable`, exit code 3, and the rule is not called.
 - **What is no line.** A usage error, a store that cannot be read or written, `Contended`, and a call at which the program stops (`E-CLAIM`): nothing was done.

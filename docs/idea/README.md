@@ -94,7 +94,7 @@ A fence in the colours of the language is a program in every page here: it check
 | a `note`, a trigger, a `handler` and its pretends, declared by the program itself | yes | vocab-note-values, vocab-handler |
 | `entity`, `query` and `page` of `libs/web`, `payments.charge`; no browser shows a page | yes | vocab-web-order, vocab-web-todo |
 | `@on(http.get("/orders/{id}"))` and its like on a rule or a `fn`: an app answers there over a socket, `<bin> serve` | yes | pocs/shop-api |
-| `http.call` of `libs/http`, from a `task`, and in a test `http.reply` and `http.calls`; no runtime sends anything | yes | vocab-http-hooks |
+| `http.call` of `libs/http`, from a `task`, and in a test `http.reply` and `http.calls`; an app asks the other machine, over TLS and by a proxy where one is named | yes | vocab-http-hooks, app-hooks |
 | a kind of a library that the module does not use | refused | E-KIND-UNKNOWN/domain-kind |
 | **Bodies** | | |
 | an expression or a block | yes | f18-lambdas, f19-loops-var-return |

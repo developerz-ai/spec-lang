@@ -1,6 +1,6 @@
 # shop-api
 
-> **One source, four servers.** A shop in 230 lines of spec-lang, a third of them laws and tests, is printed as a program that listens in Rust, TypeScript, Ruby and C++. They answer 400 steps in a row as the engine does, take turns on one file, and keep every order that they said was placed when they are killed.
+> **One source, four servers.** A shop in 293 lines of spec-lang, without the empty ones and the comments, half of them laws and tests, is printed as a program that listens in Rust, TypeScript, Ruby and C++. They answer 400 steps in a row as the engine does, take turns on one file, and keep every order that they said was placed when they are killed.
 
 The program is [`src/shop.slg`](src/shop.slg): goods on a shelf, orders that wait fifteen minutes for their money, cards that may have too little. `spec-lang build` prints it into [`gen/`](gen/). Nobody wrote a router, a parser of JSON, a status, a lock or a retry: [`http`](../../libs/http/README.md) says for every program how a request becomes a call, and [`cli`](../../libs/cli/README.md) what a store is.
 

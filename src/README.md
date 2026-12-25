@@ -1136,6 +1136,8 @@ A law with a run that breaks it is `refuted`, an error, `F-LAW`. It is made as s
 
 `src/bin/corpus` is the judge, a leg of `bin/check` per target: it runs every check of those programs and of every POC on the engine, on the LIR evaluator and as each printer's code, and prints the first check that differs. [`scripts/corpus/README.md`](../scripts/corpus/README.md) holds the contract a side meets.
 
+`src/bin/strangers` has [an app that calls other machines](../scripts/strangers/README.md) meet some that answer as they like, in every language.
+
 ## Generated programs
 
 `src/bin/hunt` asks the sides about programs that nobody would write. It makes them from a seed (`scripts/hunt/program.ts`): types of types, types without fields, sums inside themselves, claims, generics, lambdas in lambdas, functions kept in lists, Options and tuples and called when what they were made of is gone, patterns in patterns, writes to parts of parts, what a part was before it was written over, rules that fail in the middle, rules that write a place they are lent, functions that are called often, with contracts that one value of many breaks, local functions that write a state, layouts in memory, with parts that another counts, places of every width read and written in one step, also in a record that is not there, events, timers, tasks that call tasks, handlers with their pretend, bodies that only a backend has, values with a label, rows of tenants and rows that a state guards, with a flow that says who moves them, and laws, with numbers near the ends of 128 bits and texts beyond the BMP. What each gives is kept in the world, so the [digest](../scripts/corpus/README.md#the-digest) of a check has it.

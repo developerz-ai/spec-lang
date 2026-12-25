@@ -81,6 +81,14 @@ void from_data(const rt::Data& data, Order& value) {
 
 namespace slg_program::http {
 
+rt::Data to_data(Method value) {
+  return rt::Data::fields(static_cast<std::size_t>(value), {});
+}
+
+void from_data(const rt::Data& data, Method& value) {
+  value = static_cast<Method>(data.variant());
+}
+
 rt::Data to_data(const Reply& value) {
   using rt::to_data;
   return rt::Data::fields(0, {to_data(value.status), to_data(value.body)});

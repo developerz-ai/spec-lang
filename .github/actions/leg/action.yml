@@ -104,6 +104,11 @@ runs:
       shell: bash
       run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends strace
 
+    - name: libcurl
+      if: contains(inputs.tools, ',curl,')
+      shell: bash
+      run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libcurl4-openssl-dev openssl
+
     - name: valgrind
       if: contains(inputs.tools, ',valgrind,')
       shell: bash

@@ -48,6 +48,11 @@ handler http {
   @fails(Unreachable)
   task send(request: Call);
 
+  @why("a request that may not leave does not: it always fails, and an app says why to whoever runs it")
+  @uses(http.call)
+  @fails(Unreachable)
+  task refuse(request: Call, why: Refused);
+
   @why("what that machine says to it")
   @uses(http.call)
   @fails(Unreachable)

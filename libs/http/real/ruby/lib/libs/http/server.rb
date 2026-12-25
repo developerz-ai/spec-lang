@@ -82,7 +82,7 @@ module Libs
         loop do
           late.say(left)
           calls.go_out
-          @shell.sender.send_all(left.lines)
+          left = left.with(lines: @shell.sender.send_all(left.lines))
           if @closing
             calls.close
             listener.close unless listener.closed?
@@ -91,8 +91,8 @@ module Libs
 
             sleep(CLOSING)
           elsif !left.more && @desk.empty? && !@shell.turns.changed? && !calls.ready?
-            left = @shell.wait(left.next)
-            @desk.wait(left / Float(Cli::Waits::SECOND)) if left.positive?
+            pause = @shell.wait(left.next)
+            @desk.wait(pause / Float(Cli::Waits::SECOND)) if pause.positive?
           end
           left = @desk.turn
         end
@@ -170,7 +170,12 @@ module Libs
       def exchange(wire, head, ends)
         at, began, asked = Time.now, Wire.now, Asked.new(head.method)
         body = wire.body(head, ends)
-        answer = answered(head, body, asked)
+        answer = begin
+          answered(head, body, asked)
+        rescue StandardError, NoMemoryError, SystemStackError => e
+          asked.stop = Cli::Waits.stop_of(e)
+          Asking::STOPPED
+        end
         is_last = !head.goes_on || @closing
         wire.reply(answer, is_head: head.method == "HEAD", is_last:)
         say(asked.line(answer, at, Wire.now - began))

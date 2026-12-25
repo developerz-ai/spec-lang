@@ -6,7 +6,8 @@ use jobs;
 
 const SHOP: Url = url"https://shop.example/orders";
 const ADMIN: Url = url"https://admin.example/";
-const KEY: Token = Token("k1");
+const KEY: http.Secret = "whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+const OTHER: http.Secret = "whsec_BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
 type Said = Took(by: Text) | Refused(status: Int) | Nobody;
 
@@ -60,7 +61,7 @@ test a_reply_that_is_no_success_is_a_reply = {
   tasks.drain();
   assert said[Id(7)] == [Refused(503), Refused(503), Refused(503)] and open == Set(Id(7));
   assert http.calls.size == 3
-    and http.calls.all(it.url == SHOP and it.verifies(KEY) and not it.verifies(Token("k2")));
+    and http.calls.all(it.url == SHOP and it.verifies(KEY) and not it.verifies(OTHER));
 }
 
 test an_answer_that_is_lost_was_asked_for = {

@@ -40,11 +40,13 @@ export const Queued: rt.RecordType<Queued> = rt.record<Queued>("kernel.Queued", 
 /** type Entry */
 export type Entry =
   | { readonly kind: "Site0"; readonly gave: rt.Attempt<null> }
-  | { readonly kind: "Site1"; readonly gave: rt.Attempt<http.Reply> }
+  | { readonly kind: "Site1"; readonly gave: rt.Attempt<null> }
+  | { readonly kind: "Site2"; readonly gave: rt.Attempt<http.Reply> }
   | { readonly kind: "Since"; readonly at: bigint };
 export const Entry: rt.SumType<Entry> = rt.oneOf<Entry>("kernel.Entry", () => [
   rt.variant("Site0", [rt.field("gave", "gave", rt.attempt(rt.unit))]),
-  rt.variant("Site1", [rt.field("gave", "gave", rt.attempt(http.Reply))]),
+  rt.variant("Site1", [rt.field("gave", "gave", rt.attempt(rt.unit))]),
+  rt.variant("Site2", [rt.field("gave", "gave", rt.attempt(http.Reply))]),
   rt.variant("Since", [rt.field("at", "at", rt.time)]),
 ]);
 
@@ -65,7 +67,7 @@ export const Dead: rt.RecordType<Dead> = rt.record<Dead>("kernel.Dead", () => [
   rt.field("at", "at", rt.time),
 ]);
 
-/** type HttpCallEnd (http/contract.slg:21) */
+/** type HttpCallEnd (http/contract.slg:41) */
 export type HttpCallEnd =
   | { readonly kind: "Live" }
   | { readonly kind: "Well"; readonly reply: http.Reply }
@@ -76,11 +78,20 @@ export const HttpCallEnd: rt.SumType<HttpCallEnd> = rt.oneOf<HttpCallEnd>("kerne
   rt.variant("Failed"),
 ]);
 
-/** type HttpCallRun (http/contract.slg:21) */
+/** type HttpCallRun (http/contract.slg:41) */
 export interface HttpCallRun {
   readonly number_: bigint;
   readonly key: bigint;
-  readonly args: readonly [string, string, rt.OrdMap<string, string>, rt.Option<string>];
+  readonly args: readonly [
+    string,
+    http.Method,
+    string,
+    rt.OrdMap<string, string>,
+    rt.Option<string>,
+    rt.OrdMap<string, string>,
+    rt.Option<string>,
+    boolean,
+  ];
   readonly attempt: bigint;
   readonly tries: bigint;
   readonly began: rt.Option<bigint>;
@@ -92,7 +103,20 @@ export interface HttpCallRun {
 export const HttpCallRun: rt.RecordType<HttpCallRun> = rt.record<HttpCallRun>("kernel.HttpCallRun", () => [
   rt.field("number", "number_", rt.int),
   rt.field("key", "key", rt.int),
-  rt.field("args", "args", rt.tuple(rt.url, rt.text, rt.map(rt.text, rt.text), rt.option(rt.token))),
+  rt.field(
+    "args",
+    "args",
+    rt.tuple(
+      rt.url,
+      http.Method,
+      rt.text,
+      rt.map(rt.text, rt.text),
+      rt.option(rt.token),
+      rt.map(rt.text, rt.token),
+      rt.option(rt.text),
+      rt.bool,
+    ),
+  ),
   rt.field("attempt", "attempt", rt.int),
   rt.field("tries", "tries", rt.int),
   rt.field("began", "began", rt.option(rt.time)),
@@ -101,7 +125,7 @@ export const HttpCallRun: rt.RecordType<HttpCallRun> = rt.record<HttpCallRun>("k
   rt.field("end", "end", HttpCallEnd),
 ]);
 
-/** type HttpCallStarted (http/contract.slg:21) */
+/** type HttpCallStarted (http/contract.slg:41) */
 export type HttpCallStarted =
   | { readonly kind: "Began"; readonly key: bigint }
   | { readonly kind: "Joined"; readonly key: bigint }
@@ -141,12 +165,12 @@ export function nextEvery(after: bigint, d: bigint): bigint {
   return rt.mul(rt.add(rt.divRound(after, d, "floor"), 1n), d);
 }
 
-/** fn http_call_said (http/contract.slg:21) */
+/** fn http_call_said (http/contract.slg:41) */
 export function httpCallSaid(key: bigint): string {
   return `#${key}`;
 }
 
-/** fn http_call_noted (http/contract.slg:21) */
+/** fn http_call_noted (http/contract.slg:41) */
 export function httpCallNoted(w: World, key: bigint, path: readonly bigint[]): rt.Option<Entry> {
   return w.httpCallRuns.at(key).journal.get(path);
 }
@@ -201,22 +225,27 @@ export function due(w: World): readonly Due[] {
   return rt.sort([Due.make([rt.at(w.dueNext, 0n), What.make("Timer0")])], Due);
 }
 
-/** rule http_call_start (http/contract.slg:21) */
+/** rule http_call_start (http/contract.slg:41) */
 export function httpCallStart(
   w: World,
   url: string,
+  method: http.Method = http.Method.make("Post"),
   body: string = "",
   headers: rt.OrdMap<string, string> = rt.OrdMap.empty<string, string>(rt.text),
+  bearer: rt.Option<string> = rt.none,
+  keys: rt.OrdMap<string, string> = rt.OrdMap.empty<string, string>(rt.text),
   sign: rt.Option<string> = rt.none,
+  inside: boolean = false,
 ): HttpCallStarted {
   return rt.atomic(w, () => {
+    rt.check(rt.option(http.Secret), sign, "argument `sign`");
     const runKey = w.counters.starts;
     w.httpCallRuns = w.httpCallRuns.set(
       runKey,
       HttpCallRun.make([
         w.counters.starts,
         runKey,
-        [url, body, headers, sign] as const,
+        [url, method, body, headers, bearer, keys, sign, inside] as const,
         1n,
         1n,
         rt.none,
@@ -230,19 +259,19 @@ export function httpCallStart(
   });
 }
 
-/** rule http_call_began (http/contract.slg:21) */
+/** rule http_call_began (http/contract.slg:41) */
 export function httpCallBegan(w: World, key: bigint): null {
   w.httpCallRuns = w.httpCallRuns.update(key, (httpCallRun) => ({ ...httpCallRun, began: rt.some(w.now) }));
   return null;
 }
 
-/** rule http_call_wake (http/contract.slg:21) */
+/** rule http_call_wake (http/contract.slg:41) */
 export function httpCallWake(w: World, key: bigint): null {
   w.httpCallRuns = w.httpCallRuns.update(key, (httpCallRun) => ({ ...httpCallRun, sleeps: rt.none }));
   return null;
 }
 
-/** rule http_call_note (http/contract.slg:21) */
+/** rule http_call_note (http/contract.slg:41) */
 export function httpCallNote(w: World, key: bigint, path: readonly bigint[], entry: Entry): null {
   w.httpCallRuns = w.httpCallRuns.update(key, (httpCallRun) => ({
     ...httpCallRun,
@@ -251,13 +280,13 @@ export function httpCallNote(w: World, key: bigint, path: readonly bigint[], ent
   return null;
 }
 
-/** rule http_call_well (http/contract.slg:21) */
+/** rule http_call_well (http/contract.slg:41) */
 export function httpCallWell(w: World, key: bigint, _reply: http.Reply): null {
   w.httpCallRuns = w.httpCallRuns.remove(key);
   return null;
 }
 
-/** rule http_call_failed (http/contract.slg:21) */
+/** rule http_call_failed (http/contract.slg:41) */
 export function httpCallFailed(w: World, key: bigint, _error: string, shown: string, direct: boolean): boolean {
   const run = w.httpCallRuns.at(key);
   if (!direct) {

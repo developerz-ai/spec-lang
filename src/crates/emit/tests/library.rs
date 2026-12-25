@@ -6,7 +6,7 @@ mod support;
 
 use spec_lang_diag::Diag;
 use spec_lang_emit::library::Runtimes;
-use spec_lang_emit::model::{AppModel, Journal, Waits};
+use spec_lang_emit::model::{AppModel, Journal, Needs, Waits};
 use spec_lang_emit::project::location;
 use support::{Program, SHELL, directory, program};
 
@@ -50,7 +50,8 @@ fn a_runtime_is_copied_without_what_is_the_directorys_own() {
     let r = of(&p).unwrap();
     assert_eq!(r.executable, "tally");
     assert_eq!(r.runner.all("package").collect::<Vec<_>>(), ["a 1", "b 2"]);
-    let paths = |into: &str| r.runner.files(into).unwrap().into_iter().map(|f| f.path).collect::<Vec<_>>();
+    let paths =
+        |into: &str| r.runner.files(into, Needs::default()).unwrap().into_iter().map(|f| f.path).collect::<Vec<_>>();
     assert_eq!(paths("lib/shell"), ["lib/shell/deep/runtime.conf", "lib/shell/main.x"]);
     assert_eq!(paths(""), ["deep/runtime.conf", "main.x"]);
 }
@@ -96,13 +97,14 @@ rule go(p: P, way: Way, xs: List[Int], maybe: Option[Int], several: Set[P] = Set
 
 #[test]
 fn what_only_an_app_that_waits_needs_is_copied_into_none_other() {
-    let conf = "executable = bin.name\nwaits = later\nstays = cmd.serve\n";
+    let conf = "executable = bin.name\nwaits = later\ncalls = ask\nstays = cmd.serve\n";
     let libs = directory(
         "later",
         &[
             ("shell/vocab.slg", SHELL),
             ("shell/real/lang/runtime.conf", conf),
             ("shell/real/lang/later/loop.x", "loop"),
+            ("shell/real/lang/ask/client.x", "client"),
             ("shell/real/lang/later.x", "main"),
         ],
     );
@@ -110,8 +112,14 @@ fn what_only_an_app_that_waits_needs_is_copied_into_none_other() {
     let p = program(libs, &[("m", &body)]);
     let r = of(&p).unwrap();
     let paths = |files: Vec<spec_lang_lir::OutFile>| files.into_iter().map(|f| f.path).collect::<Vec<_>>();
-    assert_eq!(paths(r.runner.files("lib").unwrap()), ["lib/later.x"]);
-    assert_eq!(paths(r.runner.files_waiting("lib").unwrap()), ["lib/later.x", "lib/later/loop.x"]);
+    let files = |waits: bool, calls: bool| paths(r.runner.files("lib", Needs { waits, calls }).unwrap());
+    assert_eq!(files(false, false), ["lib/later.x"]);
+    assert_eq!(files(true, false), ["lib/later.x", "lib/later/loop.x"]);
+    assert_eq!(files(true, true), ["lib/ask/client.x", "lib/later.x", "lib/later/loop.x"]);
+    assert_eq!(
+        (r.runner.of_calls("mod.x"), r.runner.of_waits("mod.x")),
+        ("ask/mod.x".into(), Some("later/mod.x".into()))
+    );
     let taken = r.takes(&p.lir, &p.facts, p.app(), &waiting(&p, true)).expect_err("the command is the app's own");
     assert_eq!(taken.iter().map(|d| d.decl.as_deref()).collect::<Vec<_>>(), [Some("m.go")]);
     assert!(

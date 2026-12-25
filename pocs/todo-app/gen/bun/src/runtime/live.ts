@@ -105,10 +105,15 @@ export class Live<W extends Machine> extends Engine<W> {
 
   /** The world begins: whatever is in it is where it is since `now`, and no timer was due before. */
   start(now: bigint): void {
-    const [seed = 0] = crypto.getRandomValues(new Uint32Array(1));
-    this.count("seed", () => BigInt(seed));
+    // As many bits as a number of any JSON has.
+    this.count("seed", () => (this.twoWords() & 0xffff_ffff_ffff_ffffn) >> 11n);
     this.reach(now);
     for (const p of this.kernel.placed) p.settle(this.w, now);
+  }
+
+  /** The number that was drawn when this world began. */
+  store(): bigint {
+    return this.kernel.counters.get(this.w).seed;
   }
 
   /** It is `now`: nothing is due before. */

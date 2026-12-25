@@ -192,7 +192,7 @@ export const waits: rt.Waits<World> = {
   tasks: [
     {
       task: "http.call",
-      body: "9d605f165a5f4d57",
+      body: "664136cbf78ed368",
       living: (w) =>
         w.httpCallRuns
           .values()

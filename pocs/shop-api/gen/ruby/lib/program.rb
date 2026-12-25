@@ -30,7 +30,7 @@ PROGRAM = Spec::Program.new do |p|
     "shop.cards",
     :cards,
     lambda do
-      Spec::Type.map(Spec::Type.id("User"), Spec::Type.where(2, "self >= 0EUR", -> { Spec::Type.money(Spec::Type.decimal(2), "EUR") }) do |this|
+      Spec::Type.map(Spec::Type.id("User"), Spec::Type.where(3, "self >= 0EUR", -> { Spec::Type.money(Spec::Type.decimal(2), "EUR") }) do |this|
         this >= 0
       end)
     end,
@@ -113,7 +113,7 @@ PROGRAM = Spec::Program.new do |p|
       p.param(
         "money",
         lambda do
-          Spec::Type.where(3, "self >= 0EUR", -> { Spec::Type.money(Spec::Type.decimal(2), "EUR") }) do |this|
+          Spec::Type.where(4, "self >= 0EUR", -> { Spec::Type.money(Spec::Type.decimal(2), "EUR") }) do |this|
             this >= 0
           end
         end,
@@ -147,7 +147,7 @@ PROGRAM = Spec::Program.new do |p|
       p.param(
         "price",
         lambda do
-          Spec::Type.where(4, "self > 0EUR", -> { Spec::Type.money(Spec::Type.decimal(2), "EUR") }) do |this|
+          Spec::Type.where(5, "self > 0EUR", -> { Spec::Type.money(Spec::Type.decimal(2), "EUR") }) do |this|
             this > 0
           end
         end
@@ -166,7 +166,7 @@ PROGRAM = Spec::Program.new do |p|
       p.param(
         "lines",
         lambda do
-          Spec::Type.where(5, "1 <= self.size <= 10", -> { Spec::Type.list(Shop::Line) }) do |this|
+          Spec::Type.where(6, "1 <= self.size <= 10", -> { Spec::Type.list(Shop::Line) }) do |this|
             1 <= (link = this.size) && link <= 10
           end
         end
@@ -240,25 +240,69 @@ PROGRAM = Spec::Program.new do |p|
     writes: %w[shop.Order]
   )
   p.rule(
+    "http.secret",
+    [],
+    ->(_a) { Http.secret },
+    result: -> { Spec::Type::TEXT },
+    why: "a new one, which nobody can guess",
+    writes: %w[
+      shop.Order
+      shop.goods
+      shop.cards
+      shop.payments
+      shop.keys
+      kernel.now
+      kernel.counters
+      kernel.queue
+      kernel.dead
+      kernel.http_call_runs
+      kernel.due_next
+    ]
+  )
+  p.rule(
     "http.call",
     [
       p.param("url", -> { Spec::Type::URL }),
-      p.param("body", -> { Spec::Type::TEXT }, optional: true, default: ->(url) { "" }),
+      p.param("method", -> { Http::Method_ }, optional: true, default: ->(url) { Http::Method_::Post }),
+      p.param("body", -> { Spec::Type::TEXT }, optional: true, default: ->(url, method) { "" }),
       p.param(
         "headers",
         -> { Spec::Type.map(Spec::Type::TEXT, Spec::Type::TEXT) },
         optional: true,
-        default: ->(url, body) { Spec::Maps::EMPTY }
+        default: ->(url, method, body) { Spec::Maps::EMPTY }
+      ),
+      p.param(
+        "bearer",
+        -> { Spec::Type.option(Spec::Type::TOKEN) },
+        optional: true,
+        default: ->(url, method, body, headers) { Spec::NONE },
+        labels: 2
+      ),
+      p.param(
+        "keys",
+        -> { Spec::Type.map(Spec::Type::TEXT, Spec::Type::TOKEN) },
+        optional: true,
+        default: ->(url, method, body, headers, bearer) { Spec::Maps::EMPTY },
+        labels: 2
       ),
       p.param(
         "sign",
-        -> { Spec::Type.option(Spec::Type::TOKEN) },
+        -> { Spec::Type.option(Http::Secret) },
         optional: true,
-        default: ->(url, body, headers) { Spec::NONE },
+        default: ->(url, method, body, headers, bearer, keys) { Spec::NONE },
         labels: 2
+      ),
+      p.param(
+        "inside",
+        -> { Spec::Type::BOOL },
+        optional: true,
+        default: ->(url, method, body, headers, bearer, keys, sign) { false }
       )
     ],
-    ->(a) { Http.call(a[0], **Spec.given(body: a[1], headers: a[2], sign: a[3])) },
+    ->(a) { Http.call(
+      a[0],
+      **Spec.given(method: a[1], body: a[2], headers: a[3], bearer: a[4], keys: a[5], sign: a[6], inside: a[7])
+    ) },
     result: -> { Http::Reply },
     why: "asks another machine and waits for its answer: a 503 is one, and none is `Unreachable`",
     writes: %w[
@@ -279,21 +323,43 @@ PROGRAM = Spec::Program.new do |p|
     "kernel.http_call_start",
     [
       p.param("url", -> { Spec::Type::URL }),
-      p.param("body", -> { Spec::Type::TEXT }, optional: true, default: ->(url) { "" }),
+      p.param("method", -> { Http::Method_ }, optional: true, default: ->(url) { Http::Method_::Post }),
+      p.param("body", -> { Spec::Type::TEXT }, optional: true, default: ->(url, method) { "" }),
       p.param(
         "headers",
         -> { Spec::Type.map(Spec::Type::TEXT, Spec::Type::TEXT) },
         optional: true,
-        default: ->(url, body) { Spec::Maps::EMPTY }
+        default: ->(url, method, body) { Spec::Maps::EMPTY }
+      ),
+      p.param(
+        "bearer",
+        -> { Spec::Type.option(Spec::Type::TOKEN) },
+        optional: true,
+        default: ->(url, method, body, headers) { Spec::NONE }
+      ),
+      p.param(
+        "keys",
+        -> { Spec::Type.map(Spec::Type::TEXT, Spec::Type::TOKEN) },
+        optional: true,
+        default: ->(url, method, body, headers, bearer) { Spec::Maps::EMPTY }
       ),
       p.param(
         "sign",
-        -> { Spec::Type.option(Spec::Type::TOKEN) },
+        -> { Spec::Type.option(Http::Secret) },
         optional: true,
-        default: ->(url, body, headers) { Spec::NONE }
+        default: ->(url, method, body, headers, bearer, keys) { Spec::NONE }
+      ),
+      p.param(
+        "inside",
+        -> { Spec::Type::BOOL },
+        optional: true,
+        default: ->(url, method, body, headers, bearer, keys, sign) { false }
       )
     ],
-    ->(a) { Kernel_.http_call_start(a[0], **Spec.given(body: a[1], headers: a[2], sign: a[3])) },
+    ->(a) { Kernel_.http_call_start(
+      a[0],
+      **Spec.given(method: a[1], body: a[2], headers: a[3], bearer: a[4], keys: a[5], sign: a[6], inside: a[7])
+    ) },
     result: -> { Kernel_::HttpCallStarted },
     writes: %w[kernel.counters kernel.http_call_runs]
   )
@@ -452,7 +518,7 @@ PROGRAM = Spec::Program.new do |p|
   )
   p.fn(
     "http.Call.verifies",
-    [p.param("c", -> { Http::Call }), p.param("with", -> { Spec::Type::TOKEN }, labels: 2)],
+    [p.param("c", -> { Http::Call }), p.param("with", -> { Http::Secret }, labels: 2)],
     ->(a) { Http.call_verifies_(a[0], a[1]) },
     result: -> { Spec::Type::BOOL },
     why: "whether it was signed with this secret, which is all that whoever gets it can find out"
@@ -462,6 +528,12 @@ PROGRAM = Spec::Program.new do |p|
     [p.param("r", -> { Http::Reply })],
     ->(a) { Http.reply_ok_(a[0]) },
     result: -> { Spec::Type::BOOL }
+  )
+  p.fn(
+    "http.permit",
+    [p.param("c", -> { Http::Call })],
+    ->(a) { Http.permit(a[0]) },
+    why: "whether this request may leave: a `fail` says no more of a secret than that it is not as it has to be"
   )
   p.fn(
     "http.is_public",
@@ -681,6 +753,11 @@ PROGRAM = Spec::Program.new do |p|
     pretend: "http.http/Answers",
     ops: {
       send: p.operation(:task, [p.param("request", -> { Http::Call })], fails: "Unreachable"),
+      refuse: p.operation(
+        :task,
+        [p.param("request", -> { Http::Call }), p.param("why", -> { Http::Refused })],
+        fails: "Unreachable"
+      ),
       answer: p.operation(:task, [p.param("request", -> { Http::Call })], fails: "Unreachable"),
       calls: p.operation(:test),
       reply: p.operation(
@@ -725,6 +802,10 @@ PROGRAM = Spec::Program.new do |p|
             came = came + [request]
             nil
           end
+        [reply, [came, said]]
+      end,
+      refuse: lambda do |came, said, _, _|
+        reply = Spec.fail!("Unreachable")
         [reply, [came, said]]
       end,
       answer: lambda do |came, said, request|

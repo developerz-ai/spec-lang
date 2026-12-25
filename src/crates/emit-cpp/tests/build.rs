@@ -11,12 +11,15 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// A step refuses when it runs already, for then two builds are in the folder. It writes how many run, and waits as long as
-/// there is a file `hold`.
+/// there is a file `hold`; those that waited end one after the other, so that some still run when the first is told of.
 const STEP: &str = "set -e
 mkdir now/$1
 ls now | wc -l >> counts
 sleep 0.05
-while [ -e hold ]; do sleep 0.05; done
+if [ -e hold ]; then
+  while [ -e hold ]; do sleep 0.05; done
+  sleep 0.$(($1 * 2))
+fi
 rmdir now/$1
 ";
 
@@ -104,9 +107,12 @@ fn until(what: &str, is_so: impl Fn() -> bool) {
     }
 }
 
-fn succeeds(build: Child) {
+/// Gives what it said on standard error.
+fn succeeds(build: Child) -> String {
     let out = build.wait_with_output().expect("a build");
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let said = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(out.status.success(), "{said}");
+    said
 }
 
 #[test]
@@ -114,7 +120,12 @@ fn a_second_build_waits_for_the_end_of_the_first() {
     for (name, printed) in [("two-batch", batch()), ("two-app", app())] {
         let folder = Folder::new(name, &printed, 6);
         let builds = [folder.build("2", &[]), folder.build("2", &[])];
-        builds.into_iter().for_each(succeeds);
+        let said: String = builds.into_iter().map(succeeds).collect();
+        assert_eq!(
+            said.lines().count(),
+            usize::from(name == "two-app"),
+            "{name}: only the one that waits says so: {said}"
+        );
         assert_eq!(folder.counts().len(), 12, "{name}: each built all");
     }
 }
@@ -133,7 +144,8 @@ fn a_build_whose_script_was_killed_is_waited_for() {
         std::thread::sleep(Duration::from_millis(500));
         assert_eq!(second.try_wait().expect("a build"), None, "{name}: the second did not wait");
         folder.let_go();
-        succeeds(second);
+        // A batch keeps what is said for a build that fails.
+        assert_eq!(succeeds(second).contains("another build"), name == "orphan-app", "{name}");
     }
 }
 
@@ -142,13 +154,41 @@ fn a_build_that_has_died_is_not_waited_for() {
     let folder = Folder::new("dead", &batch(), 1);
     folder.hold();
     let build = folder.0.join("bin/build.cmake");
-    let mut first = Command::new("cmake").arg("-P").arg(&build).stdout(Stdio::null()).spawn().expect("cmake");
+    let mut first = Command::new("cmake")
+        .args(["-DBUILT=build/built", "-P"])
+        .arg(&build)
+        .stdout(Stdio::null())
+        .spawn()
+        .expect("cmake");
     until("the first build began no step", || folder.running() == 1);
     first.kill().expect("a build that runs");
     first.wait().expect("its end");
     folder.let_go();
     until("the last step of the first build did not end", || folder.running() == 0);
-    succeeds(folder.build("1", &[]));
+    assert_eq!(succeeds(folder.build("1", &[])), "", "nobody waits");
+}
+
+#[test]
+fn a_build_that_fails_says_why_and_no_more() {
+    for (name, printed) in [("why-batch", batch()), ("why-app", app())] {
+        let folder = Folder::new(name, &printed, 1);
+        std::fs::write(folder.0.join("step"), "echo the reason >&2\nexit 7\n").expect("write");
+        let ends = |what: &str| {
+            let out = folder.build("1", &[]).wait_with_output().expect("a build");
+            let said = String::from_utf8_lossy(&out.stderr).into_owned();
+            assert_eq!(out.status.code(), Some(1), "{name}, {what}: {said}");
+            assert!(!said.contains("build.cmake"), "{name}, {what}: {said}");
+            said
+        };
+        ends("a step");
+        std::fs::write(folder.0.join("CMakeLists.txt"), "message(FATAL_ERROR \"the reason\")\n").expect("write");
+        assert!(ends("the configuration").contains("the reason"), "{name}");
+        let left = std::fs::read_dir(folder.0.join("build")).expect("a folder");
+        assert!(
+            left.flatten().all(|f| !f.file_name().to_string_lossy().starts_with("built")),
+            "{name}: a file is left"
+        );
+    }
 }
 
 #[test]

@@ -199,13 +199,21 @@ export interface ProgramView {
   readonly fns: readonly FnInfo<never>[];
 }
 
+/** Which call to the outside it is: the same whenever this step of this run is asked again. */
+export interface Key {
+  /** The task, the run's own key and the step: `parcels.bring/7/1.0.2`. */
+  readonly run: string;
+  /** The number of the store, drawn when it began: two stores may have a run of the same key. */
+  readonly store: bigint;
+}
+
 /** A library's runtime, `src/lib/<name>/index.ts`: what it adds to an app. */
 export interface Library {
   readonly name: string;
   /** The real effect handlers it implements, by handler name. */
   readonly handlers?: Readonly<Record<string, (program: ProgramView) => Handler>>;
   /** The calls to the outside it makes, by operation: given the key and the arguments, nothing for a call that was lost. */
-  readonly calls?: Readonly<Record<string, (key: string, args: readonly unknown[]) => Promise<Came>>>;
+  readonly calls?: Readonly<Record<string, (key: Key, args: readonly unknown[]) => Promise<Came>>>;
   /** The foreign calls it performs, by symbol. */
   readonly foreign?: Readonly<Record<string, Implementation>>;
   /** Runs the app, when this library gives the app its shape or its commands. */

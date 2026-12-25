@@ -1,0 +1,83 @@
+// The app of src/corpus/app-hooks at a shell, with a store of its own.
+import { existsSync, mkdtempSync, statSync } from "node:fs";
+import { join } from "node:path";
+import type { Wrote } from "./secrets.ts";
+
+type Env = Record<string, string>;
+type Ran = { out: string; err: string; code: number; mib: number };
+
+/** What an app would take from the machine that this runs on, and is not to. */
+const OURS = /_proxy$|^SSL_CERT|^HOOKS_/i;
+
+/** What a sanitizer of C++ says when it finds something. */
+const CAUGHT = /runtime error: |ERROR: \w+Sanitizer: /;
+
+export class App {
+  readonly dir: string;
+  /** All that it wrote but its own answers, which `list` gives. */
+  readonly wrote: Wrote[] = [];
+  private asked = 0;
+
+  constructor(
+    private readonly program: string,
+    work: string,
+  ) {
+    this.dir = mkdtempSync(join(work, "app-"));
+  }
+
+  start(args: string[], env: Env = {}) {
+    const clean = Object.fromEntries(Object.entries(process.env).filter(([name]) => !OURS.test(name)));
+    return Bun.spawn([this.program, ...args], { cwd: this.dir, env: { ...clean, ...env }, stdout: "pipe", stderr: "pipe" });
+  }
+
+  async run(args: string[], env: Env = {}): Promise<Ran> {
+    const p = this.start(args, env);
+    const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+    if (CAUGHT.test(err)) throw new Error(`${args.join(" ")}\n${err}`);
+    const doing = args.join(" ").slice(0, 200);
+    this.wrote.push({ doing, on: "stderr", text: err });
+    if (args[0] !== "list") this.wrote.push({ doing, on: "stdout", text: out });
+    return { out, err, code, mib: (p.resourceUsage()?.maxRSS ?? 0) / 1024 / 1024 };
+  }
+
+  /** What came of the call that this command makes: `<status> <body>`, or the word that says why there is no reply. */
+  async call(args: string[], env: Env = {}): Promise<string> {
+    return (await this.timed(args, env)).came;
+  }
+
+  /** The same, and how many seconds the app says that a call without a reply took. */
+  async timed(args: string[], env: Env = {}): Promise<{ came: string; seconds: number }> {
+    const { err, code } = await this.run(args, env);
+    const says = { came: `exit ${code}: ${err}`, seconds: 0 };
+    if (code !== 0) return says;
+    this.asked++;
+    const came = await this.said(this.asked);
+    if (came !== "nobody") return err === "" ? { came, seconds: 0 } : says;
+    // One line, and nothing in it but who was asked, by whom, and why there is no reply.
+    const line = /^(\{.*\})\n$/.exec(err)?.[1];
+    if (line === undefined) return says;
+    const { at, calls, task, key, why, ms, ...more } = JSON.parse(line) as Record<string, unknown>;
+    const whole = [
+      typeof at === "string" && Math.abs(Date.parse(at) - Date.now()) < 120_000,
+      calls === /^[a-z]+:\/\/[^/?#]*/.exec(args[1] ?? "")?.[0],
+      task === "hooks.ask",
+      typeof key === "string" && /^[0-9a-f]{32}$/.test(key),
+      Object.keys(more).length === 0,
+    ];
+    if (whole.includes(false) || typeof why !== "string" || typeof ms !== "number") return says;
+    return { came: why, seconds: ms / 1000 };
+  }
+
+  /** What `list` says of a call, by its number. */
+  async said(number: number): Promise<string> {
+    const start = `${number}: `;
+    const lines = (await this.run(["list"])).out.split("\n");
+    return lines.find((line) => line.startsWith(start))?.slice(start.length) ?? "not there";
+  }
+
+  /** Who may read and write the store: `600`. */
+  mode(): string {
+    const store = join(this.dir, ".hooks.json");
+    return existsSync(store) ? (statSync(store).mode & 0o777).toString(8) : "no store";
+  }
+}

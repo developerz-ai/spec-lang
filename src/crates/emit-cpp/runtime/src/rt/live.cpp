@@ -8,7 +8,11 @@ namespace rt::live {
 
 void start(Waiting& world, Time now) {
   Counters numbers = world.counters();
-  numbers.seed = Int{std::random_device{}() & std::numeric_limits<std::uint32_t>::max()};
+  std::random_device chance;
+  const std::uint64_t high = chance() & std::numeric_limits<std::uint32_t>::max();
+  const std::uint64_t low = chance() & std::numeric_limits<std::uint32_t>::max();
+  // As many bits as a number of any JSON has.
+  numbers.seed = Int{static_cast<std::int64_t>(((high << 32U) | low) >> 11U)};
   world.set_counters(numbers);
   world.set_time(now);
 }

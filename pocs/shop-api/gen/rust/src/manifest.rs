@@ -230,6 +230,29 @@ impl AsData for crate::shop::Order {
     }
 }
 
+impl AsData for crate::http::Method {
+    fn to_data(&self) -> Data {
+        match self {
+            crate::http::Method::Get => Data::Variant("Get", Vec::new()),
+            crate::http::Method::Post => Data::Variant("Post", Vec::new()),
+            crate::http::Method::Put => Data::Variant("Put", Vec::new()),
+            crate::http::Method::Patch => Data::Variant("Patch", Vec::new()),
+            crate::http::Method::Delete => Data::Variant("Delete", Vec::new()),
+        }
+    }
+    fn from_data(d: &Data) -> Option<Self> {
+        let Data::Variant(name, _) = d else { return None };
+        match *name {
+            "Get" => Some(crate::http::Method::Get),
+            "Post" => Some(crate::http::Method::Post),
+            "Put" => Some(crate::http::Method::Put),
+            "Patch" => Some(crate::http::Method::Patch),
+            "Delete" => Some(crate::http::Method::Delete),
+            _ => None,
+        }
+    }
+}
+
 impl AsData for crate::http::Reply {
     fn to_data(&self) -> Data {
         Data::Record(
@@ -495,7 +518,7 @@ pub static APP: App<Machine> = App {
             params: &[
                 Param {
                     name: "money",
-                    ty: &TY_DECIMAL_2_WITH_UNIT_WHERE3,
+                    ty: &TY_DECIMAL_2_WITH_UNIT_WHERE4,
                     has_default: true,
                 },
             ],
@@ -533,7 +556,7 @@ pub static APP: App<Machine> = App {
                 },
                 Param {
                     name: "price",
-                    ty: &TY_DECIMAL_2_WITH_UNIT_WHERE4,
+                    ty: &TY_DECIMAL_2_WITH_UNIT_WHERE5,
                     has_default: false,
                 },
                 Param {
@@ -573,7 +596,7 @@ pub static APP: App<Machine> = App {
                 },
                 Param {
                     name: "lines",
-                    ty: &TY_LIST_LINE_WHERE5,
+                    ty: &TY_LIST_LINE_WHERE6,
                     has_default: false,
                 },
                 Param {
@@ -965,7 +988,7 @@ pub static APP: App<Machine> = App {
         State {
             key: "cards",
             qualified: "shop.cards",
-            ty: &TY_MAP_ID_USER_DECIMAL_2_WITH_UNIT_WHERE2,
+            ty: &TY_MAP_ID_USER_DECIMAL_2_WITH_UNIT_WHERE3,
         },
         State {
             key: "payments",
@@ -1060,7 +1083,7 @@ pub static WAITS: rt::live::Waits<Machine> = rt::live::Waits {
     tasks: &[
         rt::live::Task {
             qualified: "http.call",
-            body: "9d605f165a5f4d57",
+            body: "664136cbf78ed368",
             runs: "http_call_runs",
         },
     ],
@@ -1235,14 +1258,14 @@ pub static ANSWERS: Answers = Answers {
 };
 
 /// `Money[EUR] where self >= 0EUR`.
-pub static TY_DECIMAL_2_WITH_UNIT_WHERE3: Ty = Ty {
+pub static TY_DECIMAL_2_WITH_UNIT_WHERE4: Ty = Ty {
     name: "Money[EUR] where self >= 0EUR",
     wanted: "Money[EUR] where self >= 0EUR",
     shape: Shape::Text,
     range: None,
     admits: |d| rt::data::admits::<
         crate::units::Eur,
-    >(d, |v| crate::conform::decimal_2_with_unit_where3(v).unwrap_or(false)),
+    >(d, |v| crate::conform::decimal_2_with_unit_where4(v).unwrap_or(false)),
 };
 
 /// `Id[User]`.
@@ -1277,14 +1300,14 @@ pub static TY_TEXT_OF_1_TO_80: Ty = Ty {
 };
 
 /// `Money[EUR] where self > 0EUR`.
-pub static TY_DECIMAL_2_WITH_UNIT_WHERE4: Ty = Ty {
+pub static TY_DECIMAL_2_WITH_UNIT_WHERE5: Ty = Ty {
     name: "Money[EUR] where self > 0EUR",
     wanted: "Money[EUR] where self > 0EUR",
     shape: Shape::Text,
     range: None,
     admits: |d| rt::data::admits::<
         crate::units::Eur,
-    >(d, |v| crate::conform::decimal_2_with_unit_where4(v).unwrap_or(false)),
+    >(d, |v| crate::conform::decimal_2_with_unit_where5(v).unwrap_or(false)),
 };
 
 /// `1..=1000`.
@@ -1308,14 +1331,14 @@ pub static TY_UNIT: Ty = Ty {
 };
 
 /// `List[Line] where 1 <= self.size <= 10`.
-pub static TY_LIST_LINE_WHERE5: Ty = Ty {
+pub static TY_LIST_LINE_WHERE6: Ty = Ty {
     name: "List[Line] where 1 <= self.size <= 10",
     wanted: "List[Line] where 1 <= self.size <= 10",
     shape: Shape::List(&TY_LINE),
     range: None,
     admits: |d| rt::data::admits::<
         Vec<crate::shop::Line>,
-    >(d, |v| crate::conform::list_line_where5(v).unwrap_or(false)),
+    >(d, |v| crate::conform::list_line_where6(v).unwrap_or(false)),
 };
 
 /// `Line`.
@@ -1557,25 +1580,25 @@ pub static TY_MAP_SKU_GOOD: Ty = Ty {
 };
 
 /// `Map[Id[User], Money[EUR] where self >= 0EUR]`.
-pub static TY_MAP_ID_USER_DECIMAL_2_WITH_UNIT_WHERE2: Ty = Ty {
+pub static TY_MAP_ID_USER_DECIMAL_2_WITH_UNIT_WHERE3: Ty = Ty {
     name: "Map[Id[User], Money[EUR] where self >= 0EUR]",
     wanted: "Map[Id[User], Money[EUR] where self >= 0EUR]",
-    shape: Shape::Map(&TY_ID_USER, &TY_DECIMAL_2_WITH_UNIT_WHERE2),
+    shape: Shape::Map(&TY_ID_USER, &TY_DECIMAL_2_WITH_UNIT_WHERE3),
     range: None,
     admits: |d| rt::data::admits::<
         BTreeMap<Id, crate::units::Eur>,
-    >(d, |v| crate::conform::map_id_user_decimal_2_with_unit_where2(v).unwrap_or(false)),
+    >(d, |v| crate::conform::map_id_user_decimal_2_with_unit_where3(v).unwrap_or(false)),
 };
 
 /// `Money[EUR] where self >= 0EUR`.
-pub static TY_DECIMAL_2_WITH_UNIT_WHERE2: Ty = Ty {
+pub static TY_DECIMAL_2_WITH_UNIT_WHERE3: Ty = Ty {
     name: "Money[EUR] where self >= 0EUR",
     wanted: "Money[EUR] where self >= 0EUR",
     shape: Shape::Text,
     range: None,
     admits: |d| rt::data::admits::<
         crate::units::Eur,
-    >(d, |v| crate::conform::decimal_2_with_unit_where2(v).unwrap_or(false)),
+    >(d, |v| crate::conform::decimal_2_with_unit_where3(v).unwrap_or(false)),
 };
 
 /// `List[Payment]`.
@@ -1696,7 +1719,10 @@ pub static TY_HTTP_CALL_RUN: Ty = Ty {
         &[
             ("number", &TY_INT),
             ("key", &TY_INT),
-            ("args", &TY_TUPLE_URL_TEXT_MAP_TEXT_TEXT_OPTION_TOKEN),
+            (
+                "args",
+                &TY_TUPLE_URL_METHOD_TEXT_MAP_TEXT_TEXT_OPTION_TOKEN_MAP_TEXT_TOKEN_OPTION_TEXT_BOOL,
+            ),
             ("attempt", &TY_INT),
             ("tries", &TY_INT),
             ("began", &TY_OPTION_TIME),
@@ -1709,14 +1735,34 @@ pub static TY_HTTP_CALL_RUN: Ty = Ty {
     admits: |d| rt::data::admits::<crate::kernel::HttpCallRun>(d, |_| true),
 };
 
-/// `(Url, Text, Map[Text, Text], Option[Token])`.
-pub static TY_TUPLE_URL_TEXT_MAP_TEXT_TEXT_OPTION_TOKEN: Ty = Ty {
-    name: "(Url, Text, Map[Text, Text], Option[Token])",
-    wanted: "(Url, Text, Map[Text, Text], Option[Token])",
-    shape: Shape::Tuple(&[&TY_URL, &TY_TEXT, &TY_MAP_TEXT_TEXT, &TY_OPTION_TOKEN]),
+/// `(Url, Method, Text, Map[Text, Text], Option[Token], Map[Text, Token], Option[Text], Bool)`.
+pub static TY_TUPLE_URL_METHOD_TEXT_MAP_TEXT_TEXT_OPTION_TOKEN_MAP_TEXT_TOKEN_OPTION_TEXT_BOOL: Ty = Ty {
+    name: "(Url, Method, Text, Map[Text, Text], Option[Token], Map[Text, Token], Option[Text], Bool)",
+    wanted: "(Url, Get | Post | Put | Patch | Delete, Text, Map[Text, Text], Option[Token], Map[Text, Token], Option[Text], Bool)",
+    shape: Shape::Tuple(
+        &[
+            &TY_URL,
+            &TY_METHOD,
+            &TY_TEXT,
+            &TY_MAP_TEXT_TEXT,
+            &TY_OPTION_TOKEN,
+            &TY_MAP_TEXT_TOKEN,
+            &TY_OPTION_TEXT,
+            &TY_BOOL,
+        ],
+    ),
     range: None,
     admits: |d| rt::data::admits::<
-        (Url, String, BTreeMap<String, String>, Opt<Token>),
+        (
+            Url,
+            crate::http::Method,
+            String,
+            BTreeMap<String, String>,
+            Opt<Token>,
+            BTreeMap<String, Token>,
+            Opt<String>,
+            bool,
+        ),
     >(d, |_| true),
 };
 
@@ -1727,6 +1773,17 @@ pub static TY_URL: Ty = Ty {
     shape: Shape::Text,
     range: None,
     admits: |d| rt::data::admits::<Url>(d, |_| true),
+};
+
+/// `Method`.
+pub static TY_METHOD: Ty = Ty {
+    name: "Method",
+    wanted: "Get | Post | Put | Patch | Delete",
+    shape: Shape::Sum(
+        &[("Get", &[]), ("Post", &[]), ("Put", &[]), ("Patch", &[]), ("Delete", &[])],
+    ),
+    range: None,
+    admits: |d| rt::data::admits::<crate::http::Method>(d, |_| true),
 };
 
 /// `Map[Text, Text]`.
@@ -1754,6 +1811,33 @@ pub static TY_TOKEN: Ty = Ty {
     shape: Shape::Text,
     range: None,
     admits: |d| rt::data::admits::<Token>(d, |_| true),
+};
+
+/// `Map[Text, Token]`.
+pub static TY_MAP_TEXT_TOKEN: Ty = Ty {
+    name: "Map[Text, Token]",
+    wanted: "Map[Text, Token]",
+    shape: Shape::Map(&TY_TEXT, &TY_TOKEN),
+    range: None,
+    admits: |d| rt::data::admits::<BTreeMap<String, Token>>(d, |_| true),
+};
+
+/// `Option[Text]`.
+pub static TY_OPTION_TEXT: Ty = Ty {
+    name: "Option[Text]",
+    wanted: "Option[Text]",
+    shape: Shape::Option(&TY_TEXT),
+    range: None,
+    admits: |d| rt::data::admits::<Opt<String>>(d, |_| true),
+};
+
+/// `Bool`.
+pub static TY_BOOL: Ty = Ty {
+    name: "Bool",
+    wanted: "Bool",
+    shape: Shape::Bool,
+    range: None,
+    admits: |d| rt::data::admits::<bool>(d, |_| true),
 };
 
 /// `Option[Time]`.

@@ -5,6 +5,7 @@ use super::routes::{Asked, Caller, KeyIn, Place, decoded};
 use super::wire::Head;
 use crate::libs::cli::store::json::{self, Json, Problem, Reading};
 use crate::rt::data::{Data, Shape, Ty};
+use std::collections::HashMap;
 
 /// The path of a request, and what stands behind its `?`. `.` and `..` lead where a browser takes them.
 pub fn target(target: &str) -> (String, &str) {
@@ -29,16 +30,25 @@ pub fn target(target: &str) -> (String, &str) {
     (format!("/{}", parts.join("/")), query)
 }
 
-/// What a request carries, each by its name.
-#[derive(Debug, Default)]
-pub struct Said {
+/// What a request carries, as it came: a body that is read takes many times its bytes, so it is while its call is made,
+/// and no other then.
+#[derive(Debug)]
+pub struct Sent {
     pub path: Vec<(&'static str, String)>,
-    pub query: Vec<(String, Vec<String>)>,
-    pub body: Vec<(String, Json)>,
+    pub query: String,
+    pub body: Vec<u8>,
+}
+
+/// The same, each by its name.
+struct Said<'a> {
+    path: &'a [(&'static str, String)],
+    query: Vec<(String, Vec<String>)>,
+    body: Vec<(String, Json)>,
 }
 
 /// The arguments of the call but for the caller, by their places in a list of `size`; one that takes its default is none.
-pub fn arguments(params: &[Asked], size: usize, said: &Said) -> Result<Vec<Option<Data>>, Answer> {
+pub fn arguments(params: &[Asked], size: usize, sent: &Sent) -> Result<Vec<Option<Data>>, Answer> {
+    let said = &Said { path: &sent.path, query: query(&sent.query)?, body: body(&sent.body)? };
     let is_known = |name: &str, from| params.iter().any(|p| p.param.name == name && p.from == from);
     let query = said.query.iter().map(|(name, _)| (name, Place::Query));
     let body = said.body.iter().map(|(name, _)| (name, Place::Body));
@@ -52,7 +62,7 @@ pub fn arguments(params: &[Asked], size: usize, said: &Said) -> Result<Vec<Optio
     Ok(out)
 }
 
-fn argument(asked: &Asked, said: &Said) -> Result<Option<Data>, Answer> {
+fn argument(asked: &Asked, said: &Said<'_>) -> Result<Option<Data>, Answer> {
     let (name, ty) = (asked.param.name, asked.param.ty);
     let worded;
     let given = match asked.from {
@@ -104,15 +114,18 @@ fn word_of(ty: &Ty, word: &str) -> Json {
 }
 
 /// `?tag=a&tag=b`, by name; a `+` is a space, as a form sends it.
-pub fn query(text: &str) -> Result<Vec<(String, Vec<String>)>, Answer> {
+fn query(text: &str) -> Result<Vec<(String, Vec<String>)>, Answer> {
     let mut all: Vec<(String, Vec<String>)> = Vec::new();
+    // Where each name stands: whoever asks may have thousands.
+    let mut places: HashMap<String, usize> = HashMap::new();
     for pair in text.split('&').filter(|pair| !pair.is_empty()) {
         let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
         let read = |t: &str| decoded(t.replace('+', " ").as_bytes());
         let (Some(name), Some(value)) = (read(name), read(value)) else {
             return Err(bad("the query string is not UTF-8, percent-encoded", None));
         };
-        match all.iter_mut().find(|(n, _)| *n == name) {
+        let at = *places.entry(name.clone()).or_insert(all.len());
+        match all.get_mut(at) {
             Some((_, values)) => values.push(value),
             None => all.push((name, vec![value])),
         }
@@ -121,7 +134,7 @@ pub fn query(text: &str) -> Result<Vec<(String, Vec<String>)>, Answer> {
 }
 
 /// The members of a body; one that is not there has none.
-pub fn body(bytes: &[u8]) -> Result<Vec<(String, Json)>, Answer> {
+fn body(bytes: &[u8]) -> Result<Vec<(String, Json)>, Answer> {
     if bytes.is_empty() {
         return Ok(Vec::new());
     }
@@ -188,7 +201,8 @@ pub fn is_of_another_site(head: &Head) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_json, target};
+    use super::{Sent, arguments, is_json, target};
+    use std::time::{Duration, Instant};
 
     #[test]
     fn a_path_leads_nowhere_but_down() {
@@ -201,6 +215,17 @@ mod tests {
         assert_eq!(to("/a\\..\\b#c"), "/b");
         assert_eq!(to("/"), "/");
         assert_eq!(target("/a?b=1#c"), ("/a".to_string(), "b=1"));
+    }
+
+    /// Far more than a head has room for, so that a second look at all names for each of them takes minutes.
+    #[test]
+    fn a_name_of_a_query_costs_the_same_behind_many() {
+        let names: Vec<String> = (0..200_000).map(|i| format!("n{i}")).collect();
+        let began = Instant::now();
+        for query in [names.join("&"), "n&".repeat(names.len())] {
+            assert!(arguments(&[], 0, &Sent { path: Vec::new(), query, body: Vec::new() }).is_err());
+        }
+        assert!(began.elapsed() < Duration::from_secs(10), "{:?}", began.elapsed());
     }
 
     #[test]

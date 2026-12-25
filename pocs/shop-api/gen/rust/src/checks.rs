@@ -37,7 +37,7 @@ fn given_0_1(m: &mut Machine) -> R<()> {
         ],
     );
     rt::claim(
-        crate::conform::map_id_user_decimal_2_with_unit_where2(&v)?,
+        crate::conform::map_id_user_decimal_2_with_unit_where3(&v)?,
         "the `@given` value of shop.cards",
     )?;
     m.world.cards = v;
@@ -99,7 +99,7 @@ fn given_1_0(m: &mut Machine) -> R<()> {
         ],
     );
     rt::claim(
-        crate::conform::map_id_user_decimal_2_with_unit_where2(&v)?,
+        crate::conform::map_id_user_decimal_2_with_unit_where3(&v)?,
         "the `@given` value of shop.cards",
     )?;
     m.world.cards = v;

@@ -24,8 +24,9 @@ class Sender {
   void stay(const std::function<bool()>& is_told);
   // A turn of the app; it is the sender after it when there is something to send and nobody else is.
   Left turn(const std::vector<Request*>& requests);
-  // Sends what the last turn left, and what others left meanwhile, unless another process does.
-  void send(std::vector<std::string> lines);
+  // Sends what the last turn left, and what others left meanwhile, unless another process does. Whoever stays is given
+  // what the store did not let go of, and comes with it again.
+  std::vector<std::string> send(std::vector<std::string> lines);
 
   Turns& turns() {
     return turns_;
@@ -39,6 +40,8 @@ class Sender {
   Turns turns_;
   std::optional<Lock> place_;
   bool stays_ = false;
+  // So many of the kept lines, the first, were sent and are there still, for the store took no write.
+  std::size_t said_ = 0;
 };
 
 // Lines on standard output, in one write. Throws Ended when nobody reads it any more.

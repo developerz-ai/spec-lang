@@ -5,6 +5,7 @@
 import { statSync } from "node:fs";
 import * as rt from "../../../runtime/index.ts";
 import { Out } from "../out.ts";
+import { bugOf, writeAll } from "../shell.ts";
 import { LOCK_WAIT_MS, type LockMode, lock } from "../store/lock.ts";
 import { load, type Session, save } from "../store/session.ts";
 import type { StoreError } from "../store/store-error.ts";
@@ -28,8 +29,8 @@ export interface Call<W extends rt.Machine> {
   /** The lines of its own rule. Without this they are sent like those of what waits. */
   said?(lines: string): void;
   /**
-   * The program stopped with this code, in it or in what it made ready, and the world is as before it. Without this
-   * the stop ends the app.
+   * The program stopped with this code, in it or in what it made ready, and the world is as before it. Whatever else is
+   * thrown there is a stop too, `E-RUNTIME`. Without this either ends the app.
    */
   stopped?(code: string): void;
 }
@@ -157,7 +158,10 @@ export class Turns<W extends rt.Machine, V> {
     });
   }
 
-  /** A call that only reads: undefined when something is due, ready or not sent, which goes first. */
+  /**
+   * A call that only reads: undefined when something is due, ready or not sent, which goes first; or when it has said a
+   * line that is not its answer, for that is kept by the write of a turn.
+   */
   look(call: Call<W>): Session<Left | undefined> {
     return this.hold("shared", (held) => {
       const now = this.now(held);
@@ -166,6 +170,10 @@ export class Turns<W extends rt.Machine, V> {
       if (held.live !== undefined && this.calls.isIdle(held.live.calls)) return nothing;
       held.live?.reach(now);
       attempt(held, call, () => {});
+      if (held.lines.length > 0) {
+        held.lines = [];
+        return nothing;
+      }
       return { write: false, value: this.left(held, now, 0, undefined) };
     });
   }
@@ -332,20 +340,19 @@ function attempt<W extends rt.Machine, V>(held: Held<W, V>, call: Call<W>, goOn:
   try {
     make();
   } catch (e) {
-    const code = stopOf(e);
-    if (code === undefined) throw e;
     w.restore(saved);
     if (live !== undefined) live.calls = calls;
     held.lines = lines;
-    call.stopped(code);
+    call.stopped(stopOf(e));
   }
 }
 
-/** The code of what ends the evaluation of a program; undefined for a bug of a runtime. */
-function stopOf(e: unknown): string | undefined {
+/** The code of what ended the evaluation of a program. */
+export function stopOf(e: unknown): string {
   if (e instanceof rt.Stop || e instanceof rt.Blocked) return e.code;
-  // JavaScript's own stack: a recursion that does not end.
-  return e instanceof RangeError ? "E-RUNTIME" : undefined;
+  // A `RangeError` is JavaScript's own stack: a recursion that does not end.
+  if (!(e instanceof RangeError)) writeAll(2, `error: ${bugOf(e)}\n`);
+  return "E-RUNTIME";
 }
 
 /** Which file it is, and when it was written: a replaced store is another one. */

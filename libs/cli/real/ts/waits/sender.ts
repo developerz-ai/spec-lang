@@ -15,6 +15,8 @@ export class Sender<W extends rt.Machine, V> {
   /** Lets go of `<path>.out.lock`; undefined while another process has it. */
   private release: (() => void) | undefined;
   private stays = false;
+  /** So many of the kept lines, the first, were sent and are there still, for the store took no write. */
+  private said = 0;
 
   constructor(
     private readonly path: string | undefined,
@@ -44,16 +46,23 @@ export class Sender<W extends rt.Machine, V> {
     });
   }
 
-  /** Sends what the last turn left, and what others left meanwhile, unless another process does. */
-  send(lines: readonly string[]): Session<undefined> {
-    if (this.path !== undefined && this.release === undefined) return { ok: true, value: undefined };
-    for (let rest = lines; rest.length > 0; ) {
-      writeAll(1, rest.map((l) => `${l}\n`).join(""));
+  /**
+   * Sends what the last turn left, and what others left meanwhile, unless another process does. Whoever stays is given
+   * what the store did not let go of, and comes with it again.
+   */
+  send(lines: readonly string[]): Session<readonly string[]> {
+    if (this.path !== undefined && this.release === undefined) return { ok: true, value: [] };
+    let rest = lines;
+    while (rest.length > 0) {
+      const text = rest.slice(this.said).map((l) => `${l}\n`);
+      writeAll(1, text.join(""));
+      this.said = rest.length;
       const left = this.sent(rest.length);
-      if (!left.ok) return left;
+      if (!left.ok) return left.error === "unwritable" && this.stays ? { ok: true, value: rest } : left;
+      this.said = 0;
       rest = left.value;
     }
-    return { ok: true, value: undefined };
+    return { ok: true, value: rest };
   }
 
   /** Takes the lines out that were sent; those that are left. */

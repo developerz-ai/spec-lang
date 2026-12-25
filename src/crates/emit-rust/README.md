@@ -99,6 +99,7 @@ What every printer needs is not here: names, library runtimes, the app's model, 
 | `executable = bin.name` | the note and parameter that name the binary; `main(&App)` of this library runs the app, or of the shape's library when the app has a shape |
 | `provides = x`, `requires = x` | the one that provides it is also `crate::libs::x` |
 | `serves = x` | `call` of the module makes what the handler `x` is asked in an app ([how](../../../libs/cli/real/README.md#a-library-that-calls-the-outside)) |
+| `calls = dir` | the module that makes these calls is `<dir>/mod.rs`, `crate::libs::<name>_calls`, and only an app that calls somebody has it. The dependencies of a `Cargo.toml` there become the app's; the `Cargo.lock` beside it, under the app's name, its lock; and `config.toml` its `.cargo/config.toml` |
 | `build = link.rs` | a build script with a `link()` function, copied to `link/<library>.rs` |
 
 A runtime reads `rt::app::App` (the manifest) and `rt::data` (values and types as data), so it never meets a program's Rust types.

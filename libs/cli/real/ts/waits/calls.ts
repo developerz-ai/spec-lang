@@ -3,6 +3,7 @@
 // says it for every language.
 
 import * as rt from "../../../runtime/index.ts";
+import { bugOf, writeAll } from "../shell.ts";
 import { makerLock } from "../store/lock.ts";
 import type { StoreError } from "../store/store-error.ts";
 
@@ -48,7 +49,7 @@ export class Calls {
   /** Whether a turn has something to do: a reply is there, or the maker of a call has died. */
   isReady(): boolean {
     if (this.out.some((f) => f.came !== undefined)) return true;
-    return this.hasRoom() && this.others.some((n) => !this.lives(n));
+    return this.hasRoom() && this.others.some((n) => this.hasDied(n));
   }
 
   /** Makes no new call from here on. */
@@ -117,7 +118,7 @@ export class Calls {
     this.own ??= this.newNumber();
     for (const call of free.slice(0, MOST - this.out.length)) {
       call.by = this.own;
-      const key = `${call.task}/${live.said(call)}/${call.step.join(".")}`;
+      const key = { run: `${call.task}/${live.said(call)}/${call.step.join(".")}`, store: live.store() };
       // A copy: the world of the turn is gone when the reply comes.
       const flight: Flight = { call: { ...call } };
       this.out = [...this.out, flight];
@@ -132,12 +133,12 @@ export class Calls {
     for (const make of taken) make();
   }
 
-  private make(flight: Flight, key: string): void {
+  private make(flight: Flight, key: rt.Key): void {
     const { name, args } = flight.call;
     const make = this.libraries.find((l) => l.calls?.[name] !== undefined)?.calls?.[name];
     if (make === undefined) throw new Error(`no library here makes the call ${name}`);
     const lost = (e: unknown): undefined => {
-      console.error(e);
+      writeAll(2, `error: ${name}: ${bugOf(e)}\n`);
     };
     void make(key, args)
       .catch(lost)
@@ -156,6 +157,16 @@ export class Calls {
     if (held.ok) held.release();
     else if (held.error !== "contended") throw new Unavailable(held.error);
     return !held.ok;
+  }
+
+  /** The same for whoever only looks whether there is something to do: where nobody can say, it lives. */
+  private hasDied(number: bigint): boolean {
+    try {
+      return !this.lives(number);
+    } catch (e) {
+      if (e instanceof Unavailable) return false;
+      throw e;
+    }
   }
 
   /** The lowest number that nobody has. Its lock is let go of when the process ends. */

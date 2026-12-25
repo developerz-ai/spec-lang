@@ -922,7 +922,7 @@ impl Fx<'_, '_> {
         // `expand` leaves nothing in them but locals and literals.
         let data: Vec<String> = args
             .iter()
-            .map(|a| format!("<{} as rt::data::AsData>::to_data(&{})", self.ty(&a.ty), self.expr(a).text))
+            .map(|a| format!("<{} as rt::data::AsData>::to_data({})", self.ty(&a.ty), self.expr(a).reference()))
             .collect();
         let make = self.branch(call);
         Some(format!("rt::asks::ask(m, {site}, ({at}, {fails}), vec![{}], {make})?", data.join(", ")))

@@ -1,0 +1,18 @@
+# The app at a shell, the same for every target (scripts/corpus/README.md: what an app does). What strangers say to it
+# is not said here but in scripts/strangers, for a line on standard error has a time in it.
+bin hooks
+store .hooks.json
+app rust HooksRust
+app ts HooksBun
+app ruby HooksRuby
+app cpp HooksCpp
+
+# case: nobody was asked
+$ ["list"]
+= absent
+
+# case: a secret of another form is none, and nobody is asked
+$ ["post","https://a.example/","hi","--sign","whsec_AAEC"]
+! error: --sign: not a Secret
+? 2
+= absent

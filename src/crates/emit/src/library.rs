@@ -19,13 +19,15 @@
 //! | `callers` | the triggers of a `fn` that is given what a request carries, and says who `by` is |
 //! | `waits` | the directory of what only an app needs in which something waits: a printed project has it then alone. `.`: an
 //!   app that this library runs stays, whether or not something waits in it |
+//! | `calls` | the directory of what only an app needs that asks somebody outside. It has what makes the calls that `serves`
+//!   says; without the key the runtime itself has it |
 //! | `stays` | `trigger.text`: the command of such an app that is the runtime's own, `cli.serve` |
 //! | `keeps` | the app note without which nothing is kept between two runs: `store` |
 //! | `serves` | a handler of the library whose operations of kind `task` it makes in an app: `http` |
 //!
-//! `requires`, `provides`, `package` and `serves` may stand on several lines. Any other key is an error.
+//! `requires`, `provides`, `package`, `stays`, `serves` and `calls` may stand on several lines. Any other key is an error.
 
-use crate::model::{AppModel, Ask, Callable, ParamShape, Shape, TypeIndex, Waits};
+use crate::model::{AppModel, Ask, Callable, Needs, ParamShape, Shape, TypeIndex, Waits};
 use crate::names::kebab;
 use crate::real::{CONF, Real};
 use spec_lang_diag::{Diag, Severity};
@@ -38,7 +40,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const ONCE: &[&str] =
     &["entry", "module", "executable", "link", "build", "commands", "paths", "words", "callers", "waits", "keeps"];
-const REPEATED: &[&str] = &["requires", "provides", "package", "stays", "serves"];
+const REPEATED: &[&str] = &["requires", "provides", "package", "stays", "serves", "calls"];
 
 /// A library's runtime for one language.
 #[derive(Clone, Debug)]
@@ -80,26 +82,23 @@ impl Runtime {
         self.get("waits").map(|dir| if dir == "." { file.to_string() } else { format!("{dir}/{file}") })
     }
 
+    /// The file with this name in the first directory of what makes the calls to the outside, from the root of the runtime.
+    pub fn of_calls(&self, file: &str) -> String {
+        self.get("calls").map_or_else(|| file.to_string(), |dir| format!("{dir}/{file}"))
+    }
+
     /// Where it is, for a message.
     pub fn place(&self) -> String {
         self.real.place()
     }
 
     /// Its files, under `into` (empty: the project's root), in path order. Not `runtime.conf`, a `README.md` or a
-    /// dotfile: those are the directory's own. Nor what stands in its directory `waits`.
-    pub fn files(&self, into: &str) -> Result<Vec<OutFile>, Diag> {
-        self.files_of(into, false)
-    }
-
-    /// [`Runtime::files`], and those of its directory `waits`: for an app in which something waits.
-    pub fn files_waiting(&self, into: &str) -> Result<Vec<OutFile>, Diag> {
-        self.files_of(into, true)
-    }
-
-    fn files_of(&self, into: &str, waiting: bool) -> Result<Vec<OutFile>, Diag> {
+    /// dotfile: those are the directory's own. Of its directories `waits` and `calls` those that are needed.
+    pub fn files(&self, into: &str, needs: Needs) -> Result<Vec<OutFile>, Diag> {
         let mut out = self.real.files().map_err(|e| unreadable(&self.real, &e))?;
-        if let Some(dir) = self.get("waits").filter(|_| !waiting) {
-            out.retain(|f| !f.path.strip_prefix(dir).is_some_and(|rest| rest.starts_with('/')));
+        for (key, _) in [("waits", needs.waits), ("calls", needs.calls)].into_iter().filter(|(_, has)| !has) {
+            let is_in = |f: &OutFile, dir: &str| f.path.strip_prefix(dir).is_some_and(|rest| rest.starts_with('/'));
+            out.retain(|f| !self.all(key).any(|dir| is_in(f, dir)));
         }
         if !into.is_empty() {
             out.iter_mut().for_each(|f| f.path = format!("{into}/{}", f.path));
@@ -178,6 +177,9 @@ impl Runtimes {
         if self.stays() {
             model.waits.get_or_insert_default();
         }
+        for ask in model.waits.iter_mut().flat_map(|w| &mut w.asks) {
+            ask.apart = self.maker(lir, ask).is_some_and(|r| r.get("calls").is_some());
+        }
         Ok(model)
     }
 
@@ -216,6 +218,19 @@ impl Runtimes {
     pub fn maker(&self, lir: &Lir, ask: &Ask) -> Option<&Runtime> {
         let of = lir.handler(ask.handler);
         self.all().find(|r| r.library == of.library && r.all("serves").any(|handler| handler == of.name))
+    }
+
+    /// The runtimes that make calls of this app by what stands in their directory `calls`, in the order of their names.
+    pub fn apart(&self, lir: &Lir, app: &AppModel) -> Vec<&Runtime> {
+        let asks = app.waits.iter().flat_map(|w| &w.asks).filter(|ask| ask.apart);
+        let by_name = asks.filter_map(|ask| self.maker(lir, ask)).map(|r| (r.library.as_str(), r));
+        by_name.collect::<BTreeMap<_, _>>().into_values().collect()
+    }
+
+    /// The files of one of them that this app needs, under `into`.
+    pub fn files(&self, lir: &Lir, of: &Runtime, into: &str, app: &AppModel) -> Result<Vec<OutFile>, Diag> {
+        let calls = self.apart(lir, app).iter().any(|r| r.library == of.library);
+        of.files(into, Needs { waits: app.waits.is_some(), calls })
     }
 
     /// A task of an app that keeps nothing.

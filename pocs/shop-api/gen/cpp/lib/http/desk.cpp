@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "lib/cli/codec.hpp"
+#include "lib/cli/waits/main.hpp"
 
 namespace lib::http {
 
@@ -19,9 +20,8 @@ using cli::waits::Unstored;
 using rt::meta::Kind;
 using rt::meta::Type;
 
-// The pause between two tries of a lock, and of a store that cannot be written.
+// The pause between two tries of a lock.
 constexpr std::chrono::milliseconds kPause{20};
-constexpr std::chrono::seconds kLongPause{1};
 
 // After a turn that did nothing.
 Left nothing() {
@@ -46,8 +46,8 @@ Answer unknown(const std::vector<Caller>& callers) {
 }  // namespace
 
 Asking::Asking(const Routes& routes, const rt::meta::Answers& answers, const Route& route,
-               std::optional<std::pair<const Caller*, std::string>> key, std::expected<Said, Answer> said)
-    : routes_(routes), answers_(answers), route_(route), key_(std::move(key)), said_(std::move(said)) {}
+               std::optional<std::pair<const Caller*, std::string>> key, Sent sent)
+    : routes_(routes), answers_(answers), route_(route), key_(std::move(key)), sent_(std::move(sent)) {}
 
 void Asking::make(Held& held) {
   by_.clear();
@@ -71,8 +71,7 @@ Answer Asking::made(Held& held) {
   // Who asks comes first: nobody else is told what is wrong with their request.
   std::optional<rt::Data> by;
   if (route_.by) by = caller(held, route_.by->type());
-  if (!said_) throw Refused{said_.error()};
-  const auto values = arguments(route_, *said_, std::move(by));
+  const auto values = arguments(route_, sent_, std::move(by));
   return given((*route_.called->result)(), held.call(*route_.called, values));
 }
 
@@ -97,11 +96,11 @@ rt::Data Asking::caller(Held& held, const Type& type) {
 void Desk::ask(std::unique_ptr<Asking> asking) {
   if (asking->reads()) {
     try {
-      sender_.turns().look(*asking);
+      if (sender_.turns().look(*asking)) return asking->tell();
     } catch (const Unstored&) {
-      asking->forget();
+      // Another process has the store: then it waits like any other.
     }
-    if (asking->is_done()) return asking->tell();
+    asking->forget();
   }
   waiting_.push_back(std::move(asking));
 }
@@ -166,7 +165,7 @@ Left Desk::unstored(Askings askings, StoreError error) {
       if (askings.empty()) throw Unstored{error};
       break;
     case StoreError::Unwritable:
-      if (askings.empty()) std::this_thread::sleep_for(kLongPause);
+      if (askings.empty()) std::this_thread::sleep_for(cli::waits::kPause);
       break;
     case StoreError::Unreadable:
       for (auto& asking : askings) asking->tell(http::unstored(error));

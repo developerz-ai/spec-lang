@@ -458,14 +458,50 @@ pub struct Root {
     pub body: Option<String>,
 }
 
+/// The crates of others that a runtime needs, by three files beside what needs them.
+struct Crates {
+    /// The lines below `[dependencies]` of `Cargo.toml`.
+    dependencies: String,
+    /// The package that this manifest is of, in whose place the lock gets the app's.
+    package: String,
+    /// `Cargo.lock`.
+    lock: String,
+    /// `config.toml`: how they are built, for `.cargo/config.toml`.
+    config: String,
+}
+
+impl Crates {
+    fn read(manifest: &str, lock: String, config: String) -> Option<Crates> {
+        let (head, rest) = manifest.split_once("\n[dependencies]\n")?;
+        let package = head.lines().find_map(|l| l.strip_prefix("name = \"")?.strip_suffix('"'))?;
+        let dependencies = rest.split("\n[").next()?.trim_end();
+        Some(Crates { dependencies: dependencies.into(), package: package.into(), lock, config })
+    }
+
+    /// The lock of a package of this name with the same dependencies. Cargo compares it by its bytes, so the packages stand
+    /// in the order of their names again.
+    fn lock_of(&self, package: &str) -> String {
+        let own = self.lock.replacen(&format!("name = \"{}\"\n", self.package), &format!("name = \"{package}\"\n"), 1);
+        let mut parts = own.trim_end().split("\n\n");
+        let head = parts.next().unwrap_or_default();
+        let name = |part: &&str| part.lines().nth(1).unwrap_or_default().to_string();
+        let mut packages: Vec<&str> = parts.collect();
+        packages.sort_by_cached_key(name);
+        format!("{head}\n\n{}\n", packages.join("\n\n"))
+    }
+}
+
 /// `profile`: what a release build of it takes time for.
-fn cargo_toml(package: &str, bins: &[(&str, &str)], has_build: bool, profile: &str) -> String {
+fn cargo_toml(package: &str, bins: &[(&str, &str)], has_build: bool, crates: Option<&Crates>, profile: &str) -> String {
     let build = if has_build { "build = \"build.rs\"\n" } else { "" };
     let mut s = format!(
         "[package]\nname = \"{package}\"\nversion = \"0.1.0\"\nedition = \"2024\"\npublish = false\n{build}\n[lib]\nname = \"program\"\npath = \"src/lib.rs\"\n"
     );
     for (name, path) in bins {
         s.push_str(&format!("\n[[bin]]\nname = \"{name}\"\npath = \"{path}\"\n"));
+    }
+    if let Some(crates) = crates {
+        s.push_str(&format!("\n[dependencies]\n{}\n", crates.dependencies));
     }
     s.push_str(&format!("\n[profile.release]\n{profile}\n\n# A printed project stands alone; it never joins an enclosing workspace.\n[workspace]\n"));
     s
@@ -564,8 +600,10 @@ fn limits(cx: &Cx<'_>, complexity: usize) -> Option<String> {
 pub fn tests(lir: &Lir) -> Result<Vec<OutFile>, Vec<Diag>> {
     let mut cx = Cx::new(lir, Mode::Tests);
     let mut out = program(&mut cx, Runtime::Module, |_| Vec::new())?;
-    out.project
-        .text("Cargo.toml", cargo_toml("spec-program", &[("checks", "src/bin/checks.rs")], false, "debug = false"));
+    out.project.text(
+        "Cargo.toml",
+        cargo_toml("spec-program", &[("checks", "src/bin/checks.rs")], false, None, "debug = false"),
+    );
     out.project.text("src/bin/checks.rs", checks_main("program", cx.lir.has_labels()));
     out.project.script("bin/test", TEST_SCRIPT);
     limits(&cx, out.complexity).into_iter().for_each(|text| out.project.text("clippy.toml", text));
@@ -630,12 +668,25 @@ pub fn app(lir: &Lir, name: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
     })?;
     let project = &mut out.project;
     let mut builds = Vec::new();
+    let mut crates = None;
     for l in libs.all() {
         let module = ident(&l.library);
         let into = format!("src/libs/{}", bare(&module));
         let build = l.get("build").map(|file| format!("{into}/{file}"));
-        let files = if waits { l.files_waiting(&into) } else { l.files(&into) };
-        for mut f in files.map_err(|d| vec![d])? {
+        let mut files = libs.files(lir, l, &into, &model).map_err(|d| vec![d])?;
+        let mut taken = |name: &str| {
+            let path = format!("{into}/{}", l.of_calls(name));
+            let at = files.iter().position(|f| f.path == path)?;
+            String::from_utf8(files.remove(at).bytes).ok()
+        };
+        if let Some(manifest) = taken("Cargo.toml") {
+            let read = taken("Cargo.lock").zip(taken("config.toml"));
+            let read = read.and_then(|(lock, config)| Crates::read(&manifest, lock, config));
+            let what =
+                || format!("{}: a Cargo.toml of its calls, but no Cargo.lock and config.toml with it", l.place());
+            crates = Some(read.ok_or_else(|| vec![Diag::load(what())])?);
+        }
+        for mut f in files {
             if Some(&f.path) == build.as_ref() {
                 f.path = format!("link/{}.rs", bare(&module));
             }
@@ -643,7 +694,7 @@ pub fn app(lir: &Lir, name: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
         }
         builds.extend(build.map(|_| module));
     }
-    project.text("src/libs/mod.rs", crate::app::libs_file(&libs, waits));
+    project.text("src/libs/mod.rs", crate::app::libs_file(lir, &libs, &model));
     let run = crate::app::run(&libs.runner, waits);
     let run = if recurses(&cx) { format!("program::rt::budget::with_stack(|| {run})") } else { run };
     project.text(
@@ -667,8 +718,12 @@ pub fn app(lir: &Lir, name: &str) -> Result<Vec<OutFile>, Vec<Diag>> {
         );
     }
     let bins = [(exe.as_str(), "src/main.rs"), ("checks", "src/bin/checks.rs")];
-    project
-        .text("Cargo.toml", cargo_toml(&package(exe), &bins, !builds.is_empty(), "codegen-units = 1\nlto = \"fat\""));
+    let profile = "codegen-units = 1\nlto = \"fat\"";
+    project.text("Cargo.toml", cargo_toml(&package(exe), &bins, !builds.is_empty(), crates.as_ref(), profile));
+    if let Some(crates) = &crates {
+        project.text("Cargo.lock", crates.lock_of(&package(exe)));
+        project.text(".cargo/config.toml", crates.config.clone());
+    }
     project.script("bin/test", TEST_SCRIPT);
     project.script("bin/check", CHECK_SCRIPT);
     limits(&cx, out.complexity).into_iter().for_each(|text| project.text("clippy.toml", text));

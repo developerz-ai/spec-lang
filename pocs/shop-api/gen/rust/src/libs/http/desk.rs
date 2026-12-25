@@ -2,9 +2,11 @@
 //! turn, and every call of a turn has its answer after the one write.
 
 use super::answer::{Answer, given, refused, stopped, unstored, wrong};
+use super::request::{Sent, arguments};
 use super::routes::{Called, KeyIn, Routes};
 use crate::libs::cli::shell::Failure;
 use crate::libs::cli::store::{StoreError, json};
+use crate::libs::cli_waits;
 use crate::libs::cli_waits::sender::Sender;
 use crate::libs::cli_waits::turn::{Call, Left, reply};
 use crate::rt::app::Answers;
@@ -20,9 +22,8 @@ use std::time::{Duration, Instant};
 const PATIENCE: Duration = Duration::from_secs(10);
 /// So many calls are written at once.
 pub const TOGETHER: usize = 256;
-/// The pause between two tries of a lock, and of a store that cannot be written.
+/// The pause between two tries of a lock.
 const PAUSE: Duration = Duration::from_millis(20);
-const LONG_PAUSE: Duration = Duration::from_secs(1);
 
 /// What a request came to, and what the log says of it.
 #[derive(Debug)]
@@ -41,8 +42,7 @@ pub struct Request {
     pub route: usize,
     /// Which caller's key it has, and that key.
     pub key: Option<(usize, String)>,
-    /// The arguments but for the caller, or what is wrong with them.
-    pub values: Result<Vec<Option<Data>>, Answer>,
+    pub sent: Sent,
     pub to: mpsc::SyncSender<Done>,
 }
 
@@ -74,9 +74,10 @@ impl<P: Program> Waiting<'_, P> {
             },
             None => None,
         };
-        let mut values = match &self.request.values {
-            Ok(values) => values.clone(),
-            Err(answer) => return Ok(answer.clone()),
+        let size = route.params.len() + usize::from(route.by.is_some());
+        let mut values = match arguments(&route.params, size, &self.request.sent) {
+            Ok(values) => values,
+            Err(answer) => return Ok(answer),
         };
         if let Some((asked, caller)) = caller {
             // An id says nothing of whoever has it; any other value may be one that nobody writes down.
@@ -217,7 +218,7 @@ impl<'a, P: Program> Desk<'a, P> {
             Err(Failure::Store(StoreError::Full)) if entries.len() > 1 => self.one_by_one(entries),
             Err(Failure::Store(StoreError::Unwritable)) => {
                 if entries.is_empty() {
-                    thread::sleep(LONG_PAUSE);
+                    thread::sleep(cli_waits::PAUSE);
                 }
                 tell(entries, &StoreError::Unwritable);
                 Ok(NOTHING)
@@ -271,4 +272,51 @@ impl<'a, P: Program> Desk<'a, P> {
 
 fn tell<'a, P: Program>(entries: impl IntoIterator<Item = Waiting<'a, P>>, why: &StoreError) {
     entries.into_iter().for_each(|e| e.settle(Some(unstored(why))));
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::libs::cli_waits::clock::Clock;
+    use crate::libs::cli_waits::turn::{App, Call, Turns};
+    use crate::machine::Machine;
+    use crate::manifest::{APP, WAITS};
+    use crate::rt::Halt;
+    use crate::rt::live::Live;
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    /// Somebody who has others beside them.
+    #[derive(Default)]
+    struct Asked {
+        panics: bool,
+        is_made: bool,
+        code: Option<&'static str>,
+    }
+
+    impl Call<Machine> for Asked {
+        fn reads(&self) -> bool {
+            false
+        }
+
+        fn make(&mut self, _: &mut Machine, _: Option<&Live<Machine>>) -> Result<(), Halt> {
+            assert!(!self.panics, "a test");
+            self.is_made = true;
+            Ok(())
+        }
+
+        fn stopped(&mut self, code: &'static str) -> bool {
+            self.code = Some(code);
+            true
+        }
+    }
+
+    #[test]
+    fn a_panic_costs_the_request_that_it_came_of() {
+        let app = App { manifest: &APP, waits: &WAITS, store: None, clock: Clock::System };
+        let mut turns = Turns::of(&app, Duration::ZERO, Arc::new(|_, _| ()));
+        let (mut panics, mut other) = (Asked { panics: true, ..Asked::default() }, Asked::default());
+        assert!(turns.take(&mut [&mut panics, &mut other], |_| ()).is_ok());
+        assert_eq!((panics.code, panics.is_made), (Some("E-RUNTIME"), false));
+        assert_eq!((other.code, other.is_made), (None, true));
+    }
 }

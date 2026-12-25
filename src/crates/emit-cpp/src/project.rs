@@ -318,7 +318,8 @@ const TEST_SCRIPT: &str = "#!/usr/bin/env bash
 # Usage: bin/test [--shard <i>/<n>] [--seed N] [--runs N] [--traces N] [--steps N] [--prefix N]
 set -euo pipefail
 cd \"$(dirname \"$0\")/..\"
-log=$(cmake -P bin/build.cmake 2>&1) || { printf '%s\\n' \"$log\" >&2; exit 1; }
+# When this script alone is ended nobody reads what the build says: it goes on all the same, and keeps its lock.
+log=$(trap '' PIPE; cmake \"-DBUILT=build/built.$$\" -P bin/build.cmake 2>&1 && rm \"build/built.$$\" 2>/dev/null) || { printf '%s\\n' \"$log\" >&2; exit 1; }
 # 1 says that a check failed: the lines say which.
 build/checks \"$@\" || { code=$?; [ $code -eq 1 ] || exit $code; }
 ";
@@ -335,7 +336,8 @@ set -euo pipefail
 cd \"$(dirname \"$0\")/..\"
 targets=
 for program; do targets+=\"checks-$program;\"; done
-log=$(cmake \"-DTARGETS=$targets\" -DGO_ON=ON -P bin/build.cmake 2>&1) || { printf '%s\\n' \"$log\" >&2; exit 1; }
+# When this script alone is ended nobody reads what the build says: it goes on all the same, and keeps its lock.
+log=$(trap '' PIPE; cmake \"-DBUILT=build/built.$$\" \"-DTARGETS=$targets\" -DGO_ON=ON -P bin/build.cmake 2>&1 && rm \"build/built.$$\" 2>/dev/null) || { printf '%s\\n' \"$log\" >&2; exit 1; }
 ";
 
 const BATCH_TEST: &str = "#!/usr/bin/env bash

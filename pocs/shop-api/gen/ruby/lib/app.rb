@@ -11,9 +11,9 @@ require_relative "libs/cli"
 module App
   MANIFEST = PROGRAM.apps.fetch("ShopRuby")
   LIBRARIES = [Libs::Http, Libs::Cli].freeze
-  # Whether something can fall due; of each task the hash of its body, for a run ends on the one it began with; and
-  # what the tasks ask of the outside, with what the journal of a run is read by.
-  WAITS = { falls: true, tasks: { "http.call" => "9d605f165a5f4d57" }, asks: {}, sites: [], errors: {} }.freeze
+  # Whether something in it waits, and can fall due; of each task the hash of its body, for a run ends on the one it
+  # began with; and what the tasks ask of the outside, with what the journal of a run is read by.
+  WAITS = { waits: true, falls: true, tasks: { "http.call" => "664136cbf78ed368" }, asks: {}, sites: [], errors: {} }.freeze
   # What whoever asks from outside is told: errors with their status and data, and schemas in JSON.
   ANSWERS = {
     errors: {

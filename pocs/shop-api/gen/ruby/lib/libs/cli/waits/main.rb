@@ -19,17 +19,35 @@ module Libs
       SECOND = 1_000_000_000
       # How long it waits for the calls that are out when it was told to end.
       LAST = 5 * SECOND
+      # The pause of whoever stays between two tries of a store that cannot be written, in seconds: a disk may have room
+      # again.
+      PAUSE = 1
 
-      # `falls` says whether something can fall due, `tasks` the hash of each task's body by its name; `asks` the type of
-      # what each operation gives that they ask of the outside, `sites` and `errors` what a journal is read by. One of the
-      # `libraries` makes those calls. `own`: for each command that a library brings its usage and what does it, given the
-      # shell and the arguments.
+      # The code of what ended the evaluation of a program. A bug of a runtime is said; a stack that is full is a recursion
+      # that does not end.
+      def self.stop_of(error)
+        return error.code if error.is_a?(Spec::Stop) || error.is_a?(Spec::Blocked)
+
+        warn("error: #{bug_of(error)}") unless error.is_a?(SystemStackError)
+        "E-RUNTIME"
+      end
+
+      # By its class and its place, for a message can have a value in it: an address, a header, a body.
+      def self.bug_of(error)
+        at = error.backtrace_locations&.first
+        "E-RUNTIME: #{error.class}#{" at #{File.basename(at.path)}:#{at.lineno}" if at}"
+      end
+
+      # `waits` says whether something in the app does, `falls` whether something can fall due, `tasks` the hash of each
+      # task's body by its name; `asks` the type of what each operation gives that they ask of the outside, `sites` and
+      # `errors` what a journal is read by. One of the `libraries` makes those calls. `own`: for each command that a library
+      # brings its usage and what does it, given the shell and the arguments.
       def self.run(
-        program, app, argv, falls:, tasks:, asks:, sites:, errors:, out:, err:, env:, libraries:, own: nil,
+        program, app, argv, waits:, falls:, tasks:, asks:, sites:, errors:, out:, err:, env:, libraries:, own: nil,
         patience: Store::Lock::TIMEOUT, **
       )
         path = Cli.store_path(app, env)
-        form = Form.new(program, app, tasks, asks: asks.any?, sites:, errors:)
+        form = Form.new(program, app, tasks, waits:, asks: asks.any?, sites:, errors:)
         store = path ? Store::FileStore.new(path, form, lock_timeout: patience) : Memory.new(form)
         bell = Bell.new
         make = ->(name, *asked) { libraries.find { |one| one.respond_to?(:serves?) && one.serves?(name) }.call(name, *asked) }
@@ -81,10 +99,13 @@ module Libs
                 @sender.turn([])
               rescue Store::Contended
                 next
+              rescue Store::Unwritable
+                sleep(PAUSE)
+                next
               end
               late.say(left)
               @turns.calls.go_out
-              @sender.send_all(left.lines)
+              next sleep(PAUSE) if @sender.send_all(left.lines).any?
               next if left.more
 
               rest(left.next, signals) { over?(signals) || @turns.changed? || (signals.came? && !@turns.calls.closed?) }
@@ -106,6 +127,8 @@ module Libs
           refuse("standard output is closed", REFUSED)
         rescue Spec::Stop, Spec::Blocked => e
           refuse(e.message, REFUSED)
+        rescue StandardError, NoMemoryError, SystemStackError => e
+          refuse(Waits.bug_of(e), REFUSED)
         end
 
         def refuse(message, code) = Cli.say(@err, "error: #{message}\n", code)

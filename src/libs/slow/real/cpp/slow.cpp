@@ -33,9 +33,9 @@ std::string said(const rt::Data& asked, bool is_word) {
 
 }  // namespace
 
-std::optional<rt::Data> call(std::string_view name, std::string_view key, const std::vector<rt::Data>& args) {
+std::optional<rt::Data> call(std::string_view name, const rt::meta::Key& key, const std::vector<rt::Data>& args) {
   const auto ms = static_cast<long long>(args.at(1).integer().value());
-  const std::string call = std::string{name} + " " + std::string{key};
+  const std::string call = std::string{name} + " " + key.run;
   log("ask " + call + " " + std::to_string(ms) + " " + said(args[0], name == "slow.say") + "\n");
   std::this_thread::sleep_for(std::chrono::milliseconds{ms < 0 ? -ms : ms});
   log("end " + call + "\n");

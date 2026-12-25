@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# An app that calls other machines and one that listens, in every language, and strangers who do as they like.
+# `src/bin/strangers --help`.
+exec bun "$(dirname "$0")/../../scripts/strangers/run.ts" "$@"

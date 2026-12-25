@@ -30,6 +30,9 @@ int main(const rt::meta::App& manifest, const rt::meta::Waits& waits, int argc, 
 int main_of(const rt::meta::App& manifest, const rt::meta::Waits& waits, const std::vector<Own>& own, int argc,
             char** argv);
 
+// The pause of whoever stays between two tries of a store that cannot be written: a disk may have room again.
+inline constexpr std::chrono::milliseconds kPause{1'000};
+
 // How long it waits for the calls to the outside that are out when it was told to end.
 inline constexpr std::chrono::milliseconds kLast{5'000};
 

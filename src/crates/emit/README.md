@@ -55,6 +55,7 @@ A library's runtime is `real/<lang>/` in the library's directory, and has a `run
 | `build` | a file the build runs or includes |
 | `commands` | the trigger whose rules a shell calls, each by the text of its first argument, `cli` |
 | `waits` | the directory of what only an app needs in which something waits. The project loads it by `index.ts`, `mod.rs`, `main.rb` or the `entry` in it. `.`: every app of this runtime stays, and all of it is for that |
+| `calls` | the directory of what only an app needs that asks somebody outside: what makes the calls that `serves` says. Without it the runtime itself makes them; may repeat, and then the first has the entry |
 | `stays` | `trigger.text`, `cli.serve`: a command that an app has itself which stays; may repeat |
 | `paths` | the triggers whose first argument is a path from outside, `http.get http.post`. A declaration that the app names is then asked for, and `answers` says what of |
 | `words` | those of them whose other parameters stand behind the path in words, `http.get` |
@@ -66,7 +67,7 @@ An app without a shape is run by the library with an `executable` that no other 
 
 A line that starts with `#` is a comment. Any other key is `E-UNSUPPORTED`. So are a missing runtime, a role nobody provides, an app no library runs, a foreign symbol without `<library>#`, and an executable that is not a plain file name. Without the note, the executable is the app's name in kebab case.
 
-`files(into)` leaves out `runtime.conf`, dotfiles, every `README.md` and the directory `waits`, and keeps the executable bit. `files_waiting(into)` has that directory too. `takes` refuses two rules with one command, and a parameter of a command that no word says: a record, a list, a sum with data. An app in which something waits it refuses where the runtime that runs it has no `waits`, a rule has the command of `stays`, or a task has no note of `keeps`.
+`Runtimes::files` leaves out `runtime.conf`, dotfiles and every `README.md`, `waits` when nothing waits in the app, and `calls` when this runtime makes none of its calls; it keeps the executable bit. `takes` refuses two rules with one command, and a parameter of a command that no word says: a record, a list, a sum with data. An app in which something waits it refuses where the runtime that runs it has no `waits`, a rule has the command of `stays`, or a task has no note of `keeps`.
 
 With `paths` (`paths.rs`) it refuses a second declaration at one path and method, one path with two names for a part, a parameter in a path or behind it that is no word, a `by` that a path has or that no caller says, and a `fn` that the app names and nothing asks for.
 

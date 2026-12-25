@@ -19,11 +19,13 @@ pub struct Sender<'a, P: Program> {
     /// The lock of `<path>.out.lock`; none while another process has it.
     place: Option<Lock>,
     stays: bool,
+    /// So many of the kept lines, the first, were sent and are there still, for the store took no write.
+    said: usize,
 }
 
 impl<'a, P: Program> Sender<'a, P> {
     pub fn of(turns: Turns<'a, P>, store: Option<&'a Store>) -> Self {
-        Sender { turns, store, place: None, stays: false }
+        Sender { turns, store, place: None, stays: false, said: 0 }
     }
 
     /// Takes the place for as long as the process lives. Whoever is told to end while it waits for the place goes
@@ -51,16 +53,24 @@ impl<'a, P: Program> Sender<'a, P> {
         })
     }
 
-    /// Sends what the last turn left, and what others left meanwhile, unless another process does.
-    pub fn send(&mut self, mut lines: Vec<String>) -> Result<(), Failure> {
+    /// Sends what the last turn left, and what others left meanwhile, unless another process does. Whoever stays is given
+    /// what the store did not let go of, and comes with it again.
+    pub fn send(&mut self, mut lines: Vec<String>) -> Result<Vec<String>, Failure> {
         if self.store.is_some() && self.place.is_none() {
-            return Ok(());
+            return Ok(Vec::new());
         }
         while !lines.is_empty() {
-            say(&lines)?;
-            lines = self.sent(lines.len())?;
+            if let Some(new) = lines.get(self.said..).filter(|new| !new.is_empty()) {
+                say(new)?;
+            }
+            self.said = lines.len();
+            match self.sent(lines.len()) {
+                Err(Failure::Store(StoreError::Unwritable)) if self.stays => return Ok(lines),
+                left => lines = left?,
+            }
+            self.said = 0;
         }
-        Ok(())
+        Ok(lines)
     }
 
     /// Takes the lines out that were sent; those that are left.

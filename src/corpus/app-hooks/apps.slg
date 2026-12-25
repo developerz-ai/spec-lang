@@ -1,0 +1,27 @@
+// One app, once for each language.
+use cli;
+use hooks;
+
+@why("hooks as a Bun program")
+@target(bun)
+@bin("hooks")
+@store(file(".hooks.json"))
+app HooksBun(rules: [hooks.get, hooks.post, hooks.list]);
+
+@why("hooks as a Ruby program")
+@target(ruby)
+@bin("hooks")
+@store(file(".hooks.json"))
+app HooksRuby(rules: [hooks.get, hooks.post, hooks.list]);
+
+@why("hooks as a Rust program")
+@target(rust)
+@bin("hooks")
+@store(file(".hooks.json"))
+app HooksRust(rules: [hooks.get, hooks.post, hooks.list]);
+
+@why("hooks as a C++ program")
+@target(cpp)
+@bin("hooks")
+@store(file(".hooks.json"))
+app HooksCpp(rules: [hooks.get, hooks.post, hooks.list]);

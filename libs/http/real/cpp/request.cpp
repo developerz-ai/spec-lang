@@ -3,8 +3,10 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <map>
 
 #include "lib/cli/codec.hpp"
+#include "lib/cli/json.hpp"
 #include "rt/text.hpp"
 
 namespace lib::http {
@@ -14,6 +16,13 @@ namespace {
 using cli::Json;
 using rt::meta::Kind;
 using rt::meta::Type;
+
+// What a request carries, each by its name.
+struct Said {
+  const std::vector<std::pair<std::string, std::string>>& path;
+  std::vector<std::pair<std::string, std::vector<std::string>>> query;
+  Json body;
+};
 
 [[noreturn]] void refuse(std::string_view why, std::string_view parameter = {}) {
   throw Refused{bad(why, parameter)};
@@ -144,6 +153,51 @@ std::optional<std::string> own_header(const Head& head, const std::string& name)
   return value && !value->empty() && std::ranges::all_of(*value, fits) ? value : std::nullopt;
 }
 
+// `?tag=a&tag=b`, by name.
+std::vector<std::pair<std::string, std::vector<std::string>>> read_query(std::string_view text) {
+  std::vector<std::pair<std::string, std::vector<std::string>>> all;
+  // Where each name stands: whoever asks may have thousands.
+  std::map<std::string, std::size_t> places;
+  // A `+` is a space, as a form sends it.
+  const auto read = [](std::string_view word) {
+    std::string spaced{word};
+    std::ranges::replace(spaced, '+', ' ');
+    auto said = decoded(spaced);
+    if (!said) refuse("the query string is not UTF-8, percent-encoded");
+    return *std::move(said);
+  };
+  while (!text.empty()) {
+    const std::string_view pair = text.substr(0, text.find('&'));
+    text.remove_prefix(std::min(pair.size() + 1, text.size()));
+    if (pair.empty()) continue;
+    const std::size_t end = std::min(pair.find('='), pair.size());
+    const std::string name = read(pair.substr(0, end));
+    std::string value = read(pair.substr(std::min(end + 1, pair.size())));
+    const auto [place, is_new] = places.try_emplace(name, all.size());
+    if (is_new) all.push_back({name, {}});
+    all[place->second].second.push_back(std::move(value));
+  }
+  return all;
+}
+
+// The members of a body; one that is not there has none.
+Json read_body(const std::string& bytes) {
+  if (bytes.empty()) return Json::of(Json::Kind::Object);
+  if (!rt::unicode::is_well_formed(bytes)) refuse("the body is not UTF-8");
+  auto json = cli::read_json(bytes);
+  if (json && json->kind == Json::Kind::Object) return *std::move(json);
+  if (json) refuse("the body is not a JSON object");
+  switch (json.error()) {
+    case cli::Problem::twice:
+      refuse("an object of the body has a key twice");
+    case cli::Problem::deep:
+      refuse("the body has more than 64 arrays and objects one in another");
+    case cli::Problem::syntax:
+      break;
+  }
+  refuse("the body is not JSON");
+}
+
 }  // namespace
 
 std::pair<std::string, std::string> target_of(std::string_view target) {
@@ -170,48 +224,8 @@ std::pair<std::string, std::string> target_of(std::string_view target) {
   return {own.empty() ? "/" : own, query};
 }
 
-std::vector<std::pair<std::string, std::vector<std::string>>> read_query(std::string_view text) {
-  std::vector<std::pair<std::string, std::vector<std::string>>> all;
-  // A `+` is a space, as a form sends it.
-  const auto read = [](std::string_view word) {
-    std::string spaced{word};
-    std::ranges::replace(spaced, '+', ' ');
-    auto said = decoded(spaced);
-    if (!said) refuse("the query string is not UTF-8, percent-encoded");
-    return *std::move(said);
-  };
-  while (!text.empty()) {
-    const std::string_view pair = text.substr(0, text.find('&'));
-    text.remove_prefix(std::min(pair.size() + 1, text.size()));
-    if (pair.empty()) continue;
-    const std::size_t end = std::min(pair.find('='), pair.size());
-    const std::string name = read(pair.substr(0, end));
-    std::string value = read(pair.substr(std::min(end + 1, pair.size())));
-    auto known = std::ranges::find(all, name, &std::pair<std::string, std::vector<std::string>>::first);
-    if (known == all.end()) known = all.insert(all.end(), {name, {}});
-    known->second.push_back(std::move(value));
-  }
-  return all;
-}
-
-Json read_body(const std::string& bytes) {
-  if (bytes.empty()) return Json::of(Json::Kind::Object);
-  if (!rt::unicode::is_well_formed(bytes)) refuse("the body is not UTF-8");
-  auto json = cli::read_json(bytes);
-  if (json && json->kind == Json::Kind::Object) return *std::move(json);
-  if (json) refuse("the body is not a JSON object");
-  switch (json.error()) {
-    case cli::Problem::twice:
-      refuse("an object of the body has a key twice");
-    case cli::Problem::deep:
-      refuse("the body has more than 64 arrays and objects one in another");
-    case cli::Problem::syntax:
-      break;
-  }
-  refuse("the body is not JSON");
-}
-
-rt::meta::Args arguments(const Route& route, const Said& said, std::optional<rt::Data> by) {
+rt::meta::Args arguments(const Route& route, const Sent& sent, std::optional<rt::Data> by) {
+  const Said said{.path = sent.path, .query = read_query(sent.query), .body = read_body(sent.body)};
   for (const auto& [name, words] : said.query) expect_known(route, name, From::query);
   for (const auto& [name, value] : said.body.entries) expect_known(route, name, From::body);
   rt::meta::Args all(route.called->params.size());

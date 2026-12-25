@@ -15,6 +15,7 @@ export const TOOLS = [
   "ruby",
   "cpp", // cmake, a C++23 compiler, the pinned clang-format
   "strace", // ends a program before one of its writes (scripts/corpus/every-kill.ts)
+  "curl", // the headers of libcurl, for a C++ app that calls other machines, and openssl, which makes certificates
   "clang", // Clang beside GCC, one that knows std::expected
   "raylib", // raylib in pocs/platformer/vendor, a virtual X server, software GL
   "docker",
@@ -27,6 +28,7 @@ export type Tool = (typeof TOOLS)[number];
 const COMMANDS: Partial<Record<Tool, string>> = {
   ruby: "ruby",
   cpp: "cmake",
+  curl: "curl-config",
   raylib: "Xvfb",
   docker: "docker",
   strace: "strace",
@@ -420,12 +422,14 @@ export const LEGS: Leg[] = [
     name: "deny",
     area: "src",
     // An advisory comes without a commit: the run from scratch of every week asks again, and Dependabot does each day.
-    about: "the crates of others in the toolchain: their licences, where they come from, and what is known against them",
+    about:
+      "the crates of others in the toolchain and in printed apps: their licences, where they come from, and what is known against them",
     inputs: [
       "src/deny.toml",
       "src/Cargo.lock",
       "src/Cargo.toml",
       "src/crates/*/Cargo.toml",
+      "libs/*/real/rust/*/Cargo.{toml,lock}",
       "src/.cargo/config.toml",
       "rust-toolchain.toml",
       "scripts/gate/deny.sh",
@@ -433,7 +437,14 @@ export const LEGS: Leg[] = [
     tools: ["rust"],
     run: ["scripts/gate/deny.sh"],
     // A licence comes with a crate, so it is said before the crate lands.
-    landing: ["src/deny.toml", "src/Cargo.lock", "src/Cargo.toml", "src/crates/*/Cargo.toml", "scripts/gate/deny.sh"],
+    landing: [
+      "src/deny.toml",
+      "src/Cargo.lock",
+      "src/Cargo.toml",
+      "src/crates/*/Cargo.toml",
+      "libs/*/real/rust/*/Cargo.{toml,lock}",
+      "scripts/gate/deny.sh",
+    ],
     seconds: 5,
   },
   {
@@ -574,7 +585,22 @@ export const LEGS: Leg[] = [
   corpus("rust", ["rust"], 160),
   corpus("ts", [], 80),
   corpus("ruby", ["ruby"], 80),
-  corpus("cpp", ["cpp"], 120),
+  corpus("cpp", ["cpp", "curl"], 120),
+  {
+    name: "strangers",
+    area: "src",
+    about: "an app that calls other machines and one that listens, in every language, and strangers who do as they like",
+    inputs: [
+      ...compilerWithout(SERVERS),
+      "src/bin/strangers",
+      "scripts/{strangers,corpus}/**",
+      "src/corpus/app-{hooks,seats}/**",
+      "scripts/lib/{lock,flock}.ts",
+    ],
+    tools: ["compiler", "rust", "ruby", "cpp", "curl"],
+    run: ["src/bin/strangers"],
+    seconds: 200,
+  },
   {
     name: "one-store",
     area: "src",

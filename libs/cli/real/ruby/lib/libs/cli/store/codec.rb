@@ -244,7 +244,9 @@ module Libs
         def variant(type, json)
           name, inner = json.is_a?(Hash) && json.size == 1 ? json.first : [json, nil]
           variant = type.variants.find { |v| v.variant_name == name }
-          return if variant.nil? || variant.is_a?(Spec::Sum::Constant) == inner.is_a?(Hash)
+          return if variant.nil?
+          # One without data is a text, any other an object with one in it.
+          return if variant.is_a?(Spec::Sum::Constant) ? json.is_a?(Hash) : !inner.is_a?(Hash)
 
           inner.nil? ? variant : variant.new(*under(name).send(:fields, Codec.fields_of(variant), inner))
         end

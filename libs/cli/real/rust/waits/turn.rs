@@ -168,7 +168,8 @@ impl<'a, P: Program> Turns<'a, P> {
         self.hold(true, taken, last)
     }
 
-    /// Makes a call that only reads. False when something is due, ready or not sent, which goes first.
+    /// Makes a call that only reads. False when something is due, ready or not sent, which goes first; or when it has said a
+    /// line that is not its answer, for that is kept by the write of a turn.
     pub fn look(&mut self, call: &mut dyn Call<P>) -> Result<bool, Failure> {
         let looked = |app: &App<P>, held: &mut Held<P>, outside: &mut Calls<P>| {
             let now = app.now(held)?;
@@ -182,7 +183,7 @@ impl<'a, P: Program> Turns<'a, P> {
                 (live.reach)(&mut held.m, now)?;
             }
             app.attempt(held, call, |_, _| Ok(()))?;
-            Ok(true)
+            Ok(std::mem::take(&mut held.lines).is_empty())
         };
         self.hold(false, looked, |_| {})
     }
@@ -331,7 +332,8 @@ impl<P: Program> App<P> {
         self.left(held, now, fell, since)
     }
 
-    /// Makes the call, then what it makes ready. One that is told of a stop is undone by it, and nothing else is.
+    /// Makes the call, then what it makes ready. One that is told of a stop is undone by it, and nothing else is; a panic
+    /// is one.
     fn attempt(
         &self,
         held: &mut Held<P>,
@@ -341,7 +343,7 @@ impl<P: Program> App<P> {
         let Held { m, lines, .. } = held;
         let outside = self.waits.calls.as_ref();
         let (before, out) = (lines.len(), outside.map(|o| (o.calls)(m).clone()));
-        let made = undo::atomic(m, |m| {
+        let made = undo::caught(m, |m| {
             call.make(m, self.waits.live.as_ref())?;
             lines.extend(call.said(self.said(m)));
             go_on(m, lines)

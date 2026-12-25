@@ -1,0 +1,18 @@
+# The crates with which an app calls other machines. The printer takes the dependencies into the app's own manifest, the
+# Cargo.lock beside this file as its lock and config.toml as its .cargo/config.toml; `cargo deny` reads the first two.
+[package]
+name = "http-calls"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[lib]
+path = "mod.rs"
+
+[dependencies]
+aws-lc-rs = { version = "=1.20.0", default-features = false, features = ["aws-lc-sys"] }
+rustls = { version = "=0.23.49", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
+rustls-native-certs = "=0.8.5"
+
+[workspace]

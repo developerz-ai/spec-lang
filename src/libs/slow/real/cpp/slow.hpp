@@ -7,11 +7,12 @@
 #include <vector>
 
 #include "rt/data.hpp"
+#include "rt/meta.hpp"
 
 namespace lib::slow {
 
 // The answer to a call, or nothing when it is lost.
-std::optional<rt::Data> call(std::string_view name, std::string_view key, const std::vector<rt::Data>& args);
+std::optional<rt::Data> call(std::string_view name, const rt::meta::Key& key, const std::vector<rt::Data>& args);
 
 }  // namespace lib::slow
 

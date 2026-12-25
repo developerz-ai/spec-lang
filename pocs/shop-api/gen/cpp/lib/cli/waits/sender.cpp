@@ -40,12 +40,20 @@ Left Sender::turn(const std::vector<Request*>& requests) {
   });
 }
 
-void Sender::send(std::vector<std::string> lines) {
-  if (app_.path && !place_) return;
+std::vector<std::string> Sender::send(std::vector<std::string> lines) {
+  if (app_.path && !place_) return {};
   while (!lines.empty()) {
-    say(lines);
-    lines = sent(lines.size());
+    if (said_ < lines.size()) say({lines.begin() + static_cast<std::ptrdiff_t>(said_), lines.end()});
+    said_ = lines.size();
+    try {
+      lines = sent(lines.size());
+    } catch (const Unstored& unstored) {
+      if (unstored.error != StoreError::Unwritable || !stays_) throw;
+      return lines;
+    }
+    said_ = 0;
   }
+  return lines;
 }
 
 std::vector<std::string> Sender::sent(std::size_t count) {

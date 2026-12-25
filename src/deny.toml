@@ -1,4 +1,4 @@
-# What the toolchain may take from others: `cargo deny check`, the leg `deny` of bin/check.
+# What the toolchain, and an app that it prints, may take from others: `cargo deny check`, the leg `deny` of bin/check.
 [graph]
 all-features = true
 
@@ -14,7 +14,8 @@ allow = [
   "Unicode-3.0",
   "CC0-1.0", # notify, which hears of a save for `test --watch`
   "BSL-1.0", # xxhash-rust, of notify
-  "ISC",     # inotify and inotify-sys, of notify
+  "ISC",     # inotify and inotify-sys, of notify; aws-lc-rs, untrusted and rustls-webpki, of an app that calls other machines
+  "BSD-3-Clause", # subtle, of the same
 ]
 private = { ignore = true }
 

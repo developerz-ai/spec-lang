@@ -1,9 +1,13 @@
 // The `cli` library's runtime for C++ (libs/cli/real/cpp): a turn of an app in which something waits.
 #include "lib/cli/waits/turn.hpp"
 
+#include <unistd.h>
+
 #include <algorithm>
+#include <exception>
 #include <iterator>
 #include <memory>
+#include <utility>
 
 #include "lib/cli/out.hpp"
 #include "lib/cli/waits/form.hpp"
@@ -68,7 +72,8 @@ void go_on(Held& held, rt::Time now, Room& room) {
   }
 }
 
-// Makes the call, then what it makes ready. One that takes a stop as its reply is undone by it, and nothing else is.
+// Makes the call, then what it makes ready. One that takes a stop as its reply is undone by it, and nothing else is; an
+// exception of the runtime is a stop.
 void attempt(Held& held, Request& request, const std::function<void()>& then) {
   const std::size_t lines = held.lines.size();
   auto* tasks = held.asking();
@@ -87,6 +92,8 @@ void attempt(Held& held, Request& request, const std::function<void()>& then) {
     if (!undone(stopped.code)) throw;
   } catch (const rt::Blocked& blocked) {
     if (!undone(blocked.code)) throw;
+  } catch (const std::exception& raised) {
+    if (!undone(stop_of(raised))) throw;
   }
 }
 
@@ -115,6 +122,11 @@ Left perform(Held& held, const std::vector<Request*>& requests, Calls& calls) {
 }
 
 }  // namespace
+
+std::string stop_of(const std::exception& raised) {
+  write_all(STDERR_FILENO, "error: " + bug_of(raised) + "\n");
+  return "E-RUNTIME";
+}
 
 Held::Held(const App& of) : app(of) {
   machine.out = std::make_unique<BufferedOut>();
@@ -162,7 +174,8 @@ Left Turns::sent(std::size_t count, const Last& last) {
   return left;
 }
 
-void Turns::look(Request& request) {
+bool Turns::look(Request& request) {
+  bool is_made = false;
   const auto body = [&](Held& held) {
     const rt::Time now = now_of(held);
     if (!held.lines.empty()) return;
@@ -172,8 +185,10 @@ void Turns::look(Request& request) {
       world->set_time(now);
     }
     attempt(held, request, [] {});
+    is_made = std::exchange(held.lines, {}).empty();
   };
   hold(false, body, [] {});
+  return is_made;
 }
 
 bool Turns::changed() const {

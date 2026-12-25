@@ -85,7 +85,9 @@ export function queryOf(query: string): ReadonlyMap<string, readonly string[]> {
       decoded(t.replaceAll("+", " ")),
     );
     if (name === undefined || value === undefined) bad("the query string is not UTF-8, percent-encoded");
-    all.set(name, [...(all.get(name) ?? []), value]);
+    const values = all.get(name);
+    if (values === undefined) all.set(name, [value]);
+    else values.push(value);
   }
   return all;
 }

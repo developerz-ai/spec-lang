@@ -9,17 +9,20 @@ const DEFERRED = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 function hold(): void {}
 
 /**
- * Writes `<path>.<pid>.tmp` in the same directory, fsyncs it and renames it over `<path>`.
+ * Writes `<path>.<pid>.tmp` in the same directory, which nobody but its owner may open, fsyncs it and renames it over
+ * `<path>`.
  * Returns false when any step fails. On every way out, failure, bug or signal, the store is
- * either the old bytes or the new, whole, and the tmp file is gone: a signal is deferred until
- * the rename is done, and the tmp file is removed in `finally` unless it was renamed.
+ * either the old bytes or the new, whole, and the tmp file is gone where it can be removed: a signal
+ * is deferred until the rename is done, and the tmp file is removed in `finally` unless it was renamed.
  */
 export function replaceAtomically(path: string, bytes: Uint8Array, pid: number): boolean {
   const tmp = `${path}.${pid}.tmp`;
   let renamed = false;
   for (const signal of DEFERRED) process.on(signal, hold);
   try {
-    const fd = openSync(tmp, "w", 0o666);
+    // One that a killed process has left could be open to others: this is a new one.
+    discard(tmp);
+    const fd = openSync(tmp, "wx", 0o600);
     try {
       for (let done = 0; done < bytes.length; ) done += writeSync(fd, bytes, done);
       fsyncSync(fd);
@@ -33,7 +36,16 @@ export function replaceAtomically(path: string, bytes: Uint8Array, pid: number):
     if (!isSystemError(e)) throw e;
     return false;
   } finally {
-    if (!renamed) rmSync(tmp, { force: true });
+    if (!renamed) discard(tmp);
     for (const signal of DEFERRED) process.off(signal, hold);
+  }
+}
+
+/** Best effort: what made the file useless is what counts, and not that it stays. */
+function discard(tmp: string): void {
+  try {
+    rmSync(tmp, { force: true });
+  } catch (e) {
+    if (!isSystemError(e)) throw e;
   }
 }

@@ -15,9 +15,11 @@ access-task	2	0	1	1
 app-accounts	14	0	5	0
 app-bills	4	0	2	1
 app-calls	1	0	2	7
+app-hooks	11	0	1	1
 app-offers	5	0	2	4
 app-parcels	9	0	5	1
 app-remind	10	0	5	0
+app-seats	4	0	0	0
 app-serves	0	0	1	1
 app-store	8	1	6	0
 app-visits	12	1	2	2

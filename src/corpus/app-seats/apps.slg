@@ -1,0 +1,45 @@
+// One app, once for each language.
+
+use cli;
+use http;
+use seats;
+
+@why("seats as one static binary")
+@target(rust)
+@bin("seats")
+@store(file(".seats.json"))
+app SeatsRust(
+  rules: [seats.take, seats.echo, seats.keep, seats.hear, seats.list],
+  queries: [seats.mine, seats.say, seats.kept],
+  callers: [seats.who],
+);
+
+@why("seats as a Bun program")
+@target(bun)
+@bin("seats")
+@store(file(".seats.json"))
+app SeatsBun(
+  rules: [seats.take, seats.echo, seats.keep, seats.hear, seats.list],
+  queries: [seats.mine, seats.say, seats.kept],
+  callers: [seats.who],
+);
+
+@why("seats as a Ruby program")
+@target(ruby)
+@bin("seats")
+@store(file(".seats.json"))
+app SeatsRuby(
+  rules: [seats.take, seats.echo, seats.keep, seats.hear, seats.list],
+  queries: [seats.mine, seats.say, seats.kept],
+  callers: [seats.who],
+);
+
+@why("seats as one static binary")
+@target(cpp)
+@bin("seats")
+@store(file(".seats.json"))
+app SeatsCpp(
+  rules: [seats.take, seats.echo, seats.keep, seats.hear, seats.list],
+  queries: [seats.mine, seats.say, seats.kept],
+  callers: [seats.who],
+);

@@ -521,7 +521,8 @@ fn waits(g: &Gen<'_>, model: &AppModel, libs: &Runtimes, w: &Waits) -> String {
         let (body, runs) = (string_literal(&t.body), string_literal(key_of(t.runs)));
         format!("{{{task}, {body}, {runs}, {}}}", g.rule_const(t.task))
     });
-    let live = if g.lir.kernel.is_some() {
+    // An app that stays though nothing waits in it has no states of the kernel, and then nobody moves them.
+    let live = if !w.states.is_empty() {
         ".live = [](Machine& ctx) -> rt::Waiting& { return ctx; },\n.settle = [](Machine& ctx) { ctx.stand(ctx.world); },\n"
     } else {
         ""
@@ -618,7 +619,7 @@ fn manifest(g: &Gen<'_>, model: &AppModel, libs: &Runtimes, what: &str) -> Vec<U
     c.push_str(&g.family_includes(&named(lir, model), None));
     let asks = model.waits.iter().flat_map(|w| &w.asks).filter_map(|a| libs.maker(lir, a));
     let makers: BTreeSet<String> =
-        asks.filter_map(|r| Some(format!("lib/{}/{}", r.library, r.get("entry")?))).collect();
+        asks.filter_map(|r| Some(format!("lib/{}/{}", r.library, r.of_calls(r.get("entry")?)))).collect();
     makers.iter().for_each(|header| {
         let _ = writeln!(c, "#include \"{header}\"");
     });
@@ -664,8 +665,12 @@ const BUILD_SCRIPT: &str = "#!/usr/bin/env bash
 # Builds the app's executable and its tests into build/.
 set -euo pipefail
 cd \"$(dirname \"$0\")/..\"
-# Not by `exec`: when this script alone is ended, the build goes on and keeps its lock.
-cmake -P bin/build.cmake
+# When this script alone is ended, the build goes on and keeps its lock: so not by `exec`, and also when nobody reads
+# what it says any more.
+trap '' PIPE
+cmake \"-DBUILT=build/built.$$\" -P bin/build.cmake
+# Without the file it failed, and has said why.
+rm \"build/built.$$\" 2>/dev/null
 ";
 
 const CHECK_SCRIPT: &str = "#!/usr/bin/env bash
@@ -795,8 +800,7 @@ pub fn app(lir: &Lir, name: &str, keeps: Option<&dyn Keeps>) -> Result<Vec<OutFi
     let mut copied = Vec::new();
     for r in libs.all() {
         let into = format!("lib/{}", r.library);
-        let files = if waits { r.files_waiting(&into) } else { r.files(&into) };
-        copied.extend(files.map_err(|d| vec![d])?);
+        copied.extend(libs.files(lir, r, &into, &model).map_err(|d| vec![d])?);
     }
 
     let what = format!("app {} ({}.slg)", app.qualified, app.module.replace('.', "/"));

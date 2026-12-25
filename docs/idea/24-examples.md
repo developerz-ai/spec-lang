@@ -218,7 +218,7 @@ const HOOK: Url = url"https://hooks.example.com/postly/1";
 entity Endpoint(
   org: Id[orgs.Org],
   url: Url,
-  @secret secret: Token,
+  @secret secret: http.Secret,
   disabled: Option[Text] = none,
   created: Time,
 );
@@ -239,7 +239,7 @@ entity Delivery(
   streak: Int,
 );
 
-type Issued(id: Id[Endpoint], url: Url, @secret secret: Token);
+type Issued(id: Id[Endpoint], url: Url, @secret secret: http.Secret);
 
 @status(409)
 @fix("remove(org: {org}, id) as the org's owner frees a slot")
@@ -271,7 +271,7 @@ fn screen(url: Url) = {
 @fails(UrlRefused)
 pub rule add(by: Id[orgs.Member], org: Id[orgs.Org], url: Url) -> Issued = {
   screen(url);
-  let secret = random.token();
+  let secret = http.secret();
   let id = Endpoint.add(org, url: url, secret: secret, created: now());
   return Issued(id, url: url, secret: secret);
 }
@@ -488,7 +488,7 @@ test nobody_hears_of_it_twice = {
 }
 ```
 
-A receiver that is down costs its own deliveries and nobody else's: one delivery is one task, with its own tries. `add` hands out the secret once, `@secret` keeps it out of everything else, and `sign:` lets the receiver tell who called. `http.is_public` reads the host as it is written; a name can lead inside all the same, which only the sender's network can refuse.
+A receiver that is down costs its own deliveries and nobody else's: one delivery is one task, with its own tries. `add` hands out the secret once, `@secret` keeps it out of everything else, and `sign:` lets the receiver tell who called. `http.is_public` reads the host as it is written; a name can lead inside all the same, so an app asks once more, of the address that it connects to.
 
 ## Game movement
 

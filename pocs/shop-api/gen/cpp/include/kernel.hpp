@@ -51,16 +51,21 @@ struct Entry {
     friend bool operator==(const Site0&, const Site0&) = default;
   };
   struct Site1 {
-    rt::Outcome<slg_program::http::Reply> gave;
+    rt::Outcome<rt::Unit> gave;
     friend std::strong_ordering operator<=>(const Site1&, const Site1&) = default;
     friend bool operator==(const Site1&, const Site1&) = default;
+  };
+  struct Site2 {
+    rt::Outcome<slg_program::http::Reply> gave;
+    friend std::strong_ordering operator<=>(const Site2&, const Site2&) = default;
+    friend bool operator==(const Site2&, const Site2&) = default;
   };
   struct Since {
     rt::Time at;
     friend std::strong_ordering operator<=>(const Since&, const Since&) = default;
     friend bool operator==(const Since&, const Since&) = default;
   };
-  std::variant<Site0, Site1, Since> alt;
+  std::variant<Site0, Site1, Site2, Since> alt;
   friend std::strong_ordering operator<=>(const Entry&, const Entry&) = default;
   friend bool operator==(const Entry&, const Entry&) = default;
   friend rt::Text show(const Entry& value);
@@ -103,7 +108,9 @@ struct HttpCallEnd {
 struct HttpCallRun {
   rt::Int number;
   rt::Int key;
-  std::tuple<rt::Url, rt::Text, rt::Map<rt::Text, rt::Text>, rt::Option<rt::Token>> args;
+  std::tuple<rt::Url, slg_program::http::Method, rt::Text, rt::Map<rt::Text, rt::Text>, rt::Option<rt::Token>,
+             rt::Map<rt::Text, rt::Token>, rt::Option<rt::Text>, bool>
+      args;
   rt::Int attempt;
   rt::Int tries;
   rt::Option<rt::Time> began;
@@ -196,10 +203,11 @@ rt::List<slg_program::kernel::Turn> ready(program::Machine& ctx);
 rt::List<slg_program::kernel::Due> due(program::Machine& ctx);
 
 // rule kernel.http_call_start
-slg_program::kernel::HttpCallStarted http_call_start(program::Machine& ctx, const rt::Url& url,
-                                                     const rt::Text& body = ""s,
-                                                     const rt::Map<rt::Text, rt::Text>& headers = {},
-                                                     const rt::Option<rt::Token>& sign = {});
+slg_program::kernel::HttpCallStarted http_call_start(
+    program::Machine& ctx, const rt::Url& url, slg_program::http::Method method = slg_program::http::Method::Post,
+    const rt::Text& body = ""s, const rt::Map<rt::Text, rt::Text>& headers = {},
+    const rt::Option<rt::Token>& bearer = {}, const rt::Map<rt::Text, rt::Token>& keys = {},
+    const rt::Option<slg_program::http::Secret>& sign = {}, bool inside = false);
 
 // rule kernel.http_call_began
 void http_call_began(program::Machine& ctx, rt::Int key);

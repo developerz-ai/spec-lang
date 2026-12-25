@@ -127,6 +127,9 @@ async function print(run: Run, target: string, programs: Program[], dir: string,
   return { hash: new Map([...own].map(([name, files]) => [name, filesHash(project, files, common)])), refusals, shared, own };
 }
 
+/** What a build that failed said. A compiler writes to one stream, and what started it to the other. */
+const saidOf = ({ out, err }: Ran): string[] => [out, err].flatMap((text) => (text.trim() === "" ? [] : errorLines(text, 25)));
+
 /** What became of the names that did not build. One that fails says nothing of the others. */
 async function build(run: Run, target: string, project: string, names: string[]): Promise<Map<string, Side>> {
   const failed = new Map<string, Side>();
@@ -139,7 +142,7 @@ async function build(run: Run, target: string, project: string, names: string[])
   for (const name of names) {
     const ran = await attempt([name]);
     if (ran.code === 0) continue;
-    const said = errorLines(ran.err || ran.out, 25);
+    const said = saidOf(ran);
     const side: Side = { name: target, problems: ["does not build", ...said], outcome: "ran" };
     failed.set(name, ran.ended === "clock" ? unjudged(target, said) : side);
   }
@@ -239,9 +242,9 @@ export function placeApp(run: Run, target: string, p: Program): void {
 /** Builds the app that is in its place; gives its executable, or the side of one that has none. */
 export async function buildApp(run: Run, target: string, p: Program, runs: Runs): Promise<string | Side> {
   const { built } = appOf(run, target, p);
-  const ran = await capture([join(built, "bin/build")], BUILD_LIMITS, CXX_CACHE);
+  const ran = await capture([join(built, "bin/build")], BUILD_LIMITS, buildEnv(run));
   run.times.add(target, "build", ran.cost);
-  const said = errorLines(ran.err || ran.out, 25);
+  const said = saidOf(ran);
   if (ran.ended === "clock") return unjudged(target, said);
   if (ran.code !== 0) return { name: target, problems: ["its app does not build", ...said], outcome: "ran" };
   // Its own check denies them.

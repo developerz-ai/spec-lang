@@ -9,7 +9,6 @@
 #include <utility>
 #include <vector>
 
-#include "lib/cli/json.hpp"
 #include "lib/http/routes.hpp"
 #include "lib/http/wire.hpp"
 
@@ -23,20 +22,18 @@ struct Refused {
 // The path of a request, and what stands behind its `?`. `.` and `..` lead where a browser takes them.
 std::pair<std::string, std::string> target_of(std::string_view target);
 
-// What a request carries, each by its name.
-struct Said {
+// What a request carries, as it came: a body that is read takes many times its bytes, so it is while its call is made, and
+// no other then.
+struct Sent {
+  // Each word of the path by its name.
   std::vector<std::pair<std::string, std::string>> path = {};
-  // `?tag=a&tag=b`.
-  std::vector<std::pair<std::string, std::vector<std::string>>> query = {};
-  cli::Json body = cli::Json::of(cli::Json::Kind::Object);
+  std::string query = {};
+  std::string body = {};
 };
 
-// Throws Refused, as the two below.
-std::vector<std::pair<std::string, std::vector<std::string>>> read_query(std::string_view text);
-// The members of a body; one that is not there has none.
-cli::Json read_body(const std::string& bytes);
 // The arguments of the call by their places, that of the caller as it is given; nothing for one that takes its default.
-rt::meta::Args arguments(const Route& route, const Said& said, std::optional<rt::Data> by);
+// Throws Refused.
+rt::meta::Args arguments(const Route& route, const Sent& sent, std::optional<rt::Data> by);
 
 bool is_json(const Head& head);
 // A browser says of which site the page is that sends it.

@@ -163,7 +163,9 @@ std::expected<void, StoreError> replace_atomically(const std::string& path, std:
   // Declared first, so it ends last: after the temporary file is renamed or removed on every path.
   const SignalsHeld held;
   TmpFile tmp(path + "." + std::to_string(::getpid()) + ".tmp");
-  UniqueFd fd(::open(tmp.path().c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666));
+  // Nobody but its owner may open it. One that a killed process has left could be open to others: this is a new one.
+  ::unlink(tmp.path().c_str());
+  UniqueFd fd(::open(tmp.path().c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600));
   if (!fd || !write_all(fd.get(), bytes) || ::fsync(fd.get()) != 0 || !fd.close()) {
     return std::unexpected(StoreError::Unwritable);
   }

@@ -5,6 +5,7 @@
 #define LIB_CLI_WAITS_TURN_HPP
 
 #include <chrono>
+#include <exception>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -67,7 +68,7 @@ struct Left {
 struct Held {
   explicit Held(const App& of);
 
-  // What moves the world on; null where the program only keeps replies.
+  // What moves the world on; null where nothing waits.
   rt::Waiting* live();
   // Those of its calls to the outside; null where no task makes one.
   rt::Tasks* asking();
@@ -82,6 +83,9 @@ struct Held {
   // There was no store: the world begins.
   bool begins = true;
 };
+
+// The code of a stop that is an exception of the runtime, which is said on standard error.
+std::string stop_of(const std::exception& raised);
 
 class Turns {
  public:
@@ -98,8 +102,9 @@ class Turns {
   Left take(const std::vector<Request*>& requests, const Last& last);
   // Takes out so many lines, for they were sent, and does nothing else.
   Left sent(std::size_t count, const Last& last);
-  // A call that only reads. Without a reply something is due, ready or not sent, which goes first.
-  void look(Request& request);
+  // A call that only reads; whether it was made. It was not when something is due, ready or not sent, which goes first; or
+  // when it has said a line that is not its answer, for that is kept by the write of a turn.
+  bool look(Request& request);
   // Whether another process wrote the store since the last turn.
   bool changed() const;
 

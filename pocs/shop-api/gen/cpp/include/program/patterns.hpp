@@ -8,12 +8,18 @@ namespace program {
 
 // re"((\d|[1-9]\d|1\d{2}|2[0-4]\d|25[0-5])\.){3}(\d|[1-9]\d|1\d{2}|2[0-4]\d|25[0-5])"
 extern const rt::Pattern pattern_0;
-// re"([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+([A-Za-z]{2,}|[Xx][Nn]--[A-Za-z0-9-]*[A-Za-z0-9])"
+// re"([!-~]([\t -~]*[!-~])?)?"
 extern const rt::Pattern pattern_1;
-// re"[0-9a-f]{1,4}"
+// re"([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+([A-Za-z]{2,}|[Xx][Nn]--[A-Za-z0-9-]*[A-Za-z0-9])"
 extern const rt::Pattern pattern_2;
-// re"\[[0-9A-Fa-f:]+\]"
+// re"[0-9a-f]{1,4}"
 extern const rt::Pattern pattern_3;
+// re"[A-Za-z0-9!#$%&'*+.^_`|~-]+"
+extern const rt::Pattern pattern_4;
+// re"\[[0-9A-Fa-f:]+\]"
+extern const rt::Pattern pattern_5;
+// re"whsec_(([A-Za-z0-9+/]{4}){8,21}([A-Za-z0-9+/]{2}==)?|([A-Za-z0-9+/]{4}){8,20}[A-Za-z0-9+/]{3}=)"
+extern const rt::Pattern pattern_6;
 
 }  // namespace program
 

@@ -219,22 +219,22 @@ pub fn claim1(self_: Int) -> R<bool> {
 }
 
 /// The claim `self >= 0EUR`.
-pub fn claim2(self_: crate::units::Eur) -> R<bool> {
-    Ok(self_ >= crate::units::Eur(0))
-}
-
-/// The claim `self >= 0EUR`.
 pub fn claim3(self_: crate::units::Eur) -> R<bool> {
     Ok(self_ >= crate::units::Eur(0))
 }
 
-/// The claim `self > 0EUR`.
+/// The claim `self >= 0EUR`.
 pub fn claim4(self_: crate::units::Eur) -> R<bool> {
+    Ok(self_ >= crate::units::Eur(0))
+}
+
+/// The claim `self > 0EUR`.
+pub fn claim5(self_: crate::units::Eur) -> R<bool> {
     Ok(self_ > crate::units::Eur(0))
 }
 
 /// The claim `1 <= self.size <= 10`.
-pub fn claim5(self_: &[Line]) -> R<bool> {
+pub fn claim6(self_: &[Line]) -> R<bool> {
     Ok(1 <= rt::int::count(self_.len()) && rt::int::count(self_.len()) <= 10)
 }
 
@@ -410,7 +410,7 @@ pub fn invite(m: &mut Machine, money: Option<crate::units::Eur>) -> R<Id> {
                 None => crate::units::Eur(10000),
             };
             rt::claim(
-                crate::conform::decimal_2_with_unit_where3(&money)?,
+                crate::conform::decimal_2_with_unit_where4(&money)?,
                 "argument `money` of shop.invite",
             )?;
             let user: Id = rt::chance::id(m)?;
@@ -418,7 +418,7 @@ pub fn invite(m: &mut Machine, money: Option<crate::units::Eur>) -> R<Id> {
             let tmp1 = key.clone();
             m.set_keys_at(tmp1, user);
             rt::claim(
-                crate::conform::decimal_2_with_unit_where2(&money)?,
+                crate::conform::decimal_2_with_unit_where3(&money)?,
                 "a write to shop.cards",
             )?;
             m.set_cards_at(user, money);
@@ -443,7 +443,7 @@ pub fn supply(
     rt::claim(crate::conform::sku(sku)?, "argument `sku` of shop.supply")?;
     rt::claim(crate::conform::text_of_1_to_80(name)?, "argument `name` of shop.supply")?;
     rt::claim(
-        crate::conform::decimal_2_with_unit_where4(&price)?,
+        crate::conform::decimal_2_with_unit_where5(&price)?,
         "argument `price` of shop.supply",
     )?;
     rt::claim(crate::conform::range_1_1000(&count)?, "argument `count` of shop.supply")?;
@@ -479,7 +479,7 @@ pub fn place(
         |m| {
             let note = note.unwrap_or_default();
             rt::claim(
-                crate::conform::list_line_where5(lines)?,
+                crate::conform::list_line_where6(lines)?,
                 "argument `lines` of shop.place",
             )?;
             rt::claim(
@@ -604,7 +604,7 @@ pub fn pay(m: &mut Machine, by: Id, id: Id) -> R<Order> {
                 );
             }
             rt::claim(
-                crate::conform::decimal_2_with_unit_where2(&left)?,
+                crate::conform::decimal_2_with_unit_where3(&left)?,
                 "a write to shop.cards",
             )?;
             m.set_cards_at(by, left);

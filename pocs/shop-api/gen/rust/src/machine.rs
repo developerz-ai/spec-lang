@@ -302,7 +302,7 @@ impl Program for Machine {
             "the initial value of shop.goods",
         )?;
         rt::claim(
-            crate::conform::map_id_user_decimal_2_with_unit_where2(&cards)?,
+            crate::conform::map_id_user_decimal_2_with_unit_where3(&cards)?,
             "the initial value of shop.cards",
         )?;
         Ok(Machine {
@@ -466,7 +466,7 @@ impl Program for Machine {
             cards: if !whole && draw.keeps() {
                 m.world.cards.clone()
             } else {
-                crate::draw::map_id_user_decimal_2_with_unit_where2(m, draw)?
+                crate::draw::map_id_user_decimal_2_with_unit_where3(m, draw)?
             },
             payments: if !whole && draw.keeps() {
                 m.world.payments.clone()
@@ -510,7 +510,7 @@ impl Program for Machine {
             1 => {
                 draw.looks(&m.world);
                 Ok(Event::Invite {
-                    money: crate::draw::decimal_2_with_unit_where3(m, draw)?,
+                    money: crate::draw::decimal_2_with_unit_where4(m, draw)?,
                 })
             }
             2 => {
@@ -518,7 +518,7 @@ impl Program for Machine {
                 Ok(Event::Supply {
                     sku: crate::draw::sku(m, draw)?,
                     name: crate::draw::text_of_1_to_80(m, draw)?,
-                    price: crate::draw::decimal_2_with_unit_where4(m, draw)?,
+                    price: crate::draw::decimal_2_with_unit_where5(m, draw)?,
                     count: crate::draw::range_1_1000(m, draw)?,
                 })
             }
@@ -529,7 +529,7 @@ impl Program for Machine {
                         Some(Thing::Of0(v)) => v,
                         _ => crate::draw::id_user(m, draw)?,
                     },
-                    lines: crate::draw::list_line_where5(m, draw)?,
+                    lines: crate::draw::list_line_where6(m, draw)?,
                     note: {
                         let around = draw.go_under(1);
                         let v = crate::draw::option_text_of_1_to_200(m, draw)?;
@@ -588,7 +588,8 @@ impl Program for Machine {
             Event::Expire { .. } => 6,
             Event::BackOnTheShelf { .. } => 7,
             Event::Remark { .. } => 8,
-            Event::Call { .. } => 9,
+            Event::Secret { .. } => 9,
+            Event::Call { .. } => 10,
         }
     }
     fn call(&mut self, event: &Event) -> R<Result<Out, Failure>> {
@@ -633,6 +634,7 @@ impl Program for Machine {
                 Event::Remark { by, id, note } => {
                     rt::settle(crate::shop::remark(self, *by, *id, note))?.map(Out::Unit)
                 }
+                Event::Secret {} => rt::settle(crate::http::secret(self))?.map(Out::Text),
                 Event::Call { .. } => {
                     return Err(
                         rt::stop("E-RUNTIME", "`http.call` is a task: it is started"),
@@ -706,6 +708,15 @@ pub fn http_send(m: &mut Machine, request: crate::http::Call) -> R<()> {
     Ok(())
 }
 
+/// `http.refuse` of library `http`: in checks, its pretend runs.
+pub fn http_refuse(
+    _m: &mut Machine,
+    _left_out: crate::http::Call,
+    _left_out_2: crate::http::Refused,
+) -> R<()> {
+    Err(rt::fail("Unreachable", vec![]))
+}
+
 /// `http.answer` of library `http`: in checks, its pretend runs.
 pub fn http_answer(
     m: &mut Machine,
@@ -761,8 +772,19 @@ pub enum Event {
     BackOnTheShelf { lines: Vec<crate::shop::Line> },
     /// `shop.remark`
     Remark { by: Id, id: Id, note: Opt<String> },
+    /// `http.secret`
+    Secret {},
     /// `http.call`
-    Call { url: Url, body: String, headers: BTreeMap<String, String>, sign: Opt<Token> },
+    Call {
+        url: Url,
+        method: crate::http::Method,
+        body: String,
+        headers: BTreeMap<String, String>,
+        bearer: Opt<Token>,
+        keys: BTreeMap<String, Token>,
+        sign: Opt<String>,
+        inside: bool,
+    },
 }
 
 impl Show for Event {
@@ -841,14 +863,19 @@ impl Show for Event {
                     ")",
                 )
             }
-            Event::Call { url, body, headers, sign } => {
+            Event::Secret {} => rt::show::seq("http.secret(", [].into_iter(), ")"),
+            Event::Call { url, method, body, headers, bearer, keys, sign, inside } => {
                 rt::show::seq(
                     "http.call(",
                     [
                         url.show(),
+                        format!("method: {}", method.show()),
                         format!("body: {}", body.show()),
                         format!("headers: {}", headers.show()),
+                        format!("bearer: {}", bearer.show()),
+                        format!("keys: {}", keys.show()),
                         format!("sign: {}", sign.show()),
+                        format!("inside: {}", inside.show()),
                     ]
                         .into_iter(),
                     ")",
@@ -862,6 +889,7 @@ impl Show for Event {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Out {
     Unit(()),
+    Text(String),
     IdOrder(Id),
     IdUser(Id),
     Order(crate::shop::Order),
@@ -872,6 +900,7 @@ impl Show for Out {
     fn show(&self) -> String {
         match self {
             Out::Unit(v) => v.show(),
+            Out::Text(v) => v.show(),
             Out::IdOrder(v) => v.show(),
             Out::IdUser(v) => v.show(),
             Out::Order(v) => v.show(),

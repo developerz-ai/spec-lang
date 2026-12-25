@@ -29,7 +29,12 @@ export function storeFailure(error: StoreError, path: string): Output {
 /** What the program itself says that it cannot go on: a claim is broken, an `Int` has no room. */
 export function stopped(e: unknown): Output {
   if (e instanceof rt.Stop || e instanceof rt.Blocked) return failure(e.message, EXIT.refused);
-  throw e;
+  return failure(bugOf(e), EXIT.refused);
+}
+
+/** A bug of a runtime, by its name alone, for a message can have a value in it: an address, a header, a body. */
+export function bugOf(e: unknown): string {
+  return `E-RUNTIME: ${e instanceof Error ? e.name : typeof e}`;
 }
 
 /** `@bin("todo")`, else the app's name. */

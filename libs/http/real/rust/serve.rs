@@ -1,10 +1,10 @@
 //! The server: it listens, a thread reads each connection and writes its answers, and the thread that began it has the
 //! world.
 
-use super::answer::{Answer, bad, wrong};
+use super::answer::{Answer, bad, stopped, wrong};
 use super::desk::{Desk, Done, Request};
 use super::log::{Asked, note};
-use super::request::{self, Said};
+use super::request::{self, Sent};
 use super::routes::{Found, Routes};
 use super::wire::{Bad, Ended, Head, PATIENCE, Reply, Wire, reply};
 use crate::libs::cli::shell::{Failure, emit};
@@ -18,6 +18,7 @@ use crate::rt::live::Came;
 use crate::rt::program::Program;
 use std::io::{self, ErrorKind};
 use std::net::{TcpListener, TcpStream};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -32,7 +33,7 @@ const PORT: u16 = 8080;
 
 /// Each connection has a thread.
 const MOST_AT_ONCE: usize = 1024;
-/// What reading a request needs: a body nests at most 64 deep.
+/// What reading the head of a request needs; what it carries is read where its call is made.
 const STACK: usize = 512 * 1024;
 /// While the last answers go out it looks so often whether they have.
 const CLOSING: Duration = Duration::from_millis(10);
@@ -114,7 +115,7 @@ pub fn serve<P: Program>(app: &App<P>, arguments: &[String]) -> Result<ExitCode,
     loop {
         late.say(&left);
         desk.sender.turns.calls.go_out();
-        desk.sender.send(std::mem::take(&mut left.lines))?;
+        left.lines = desk.sender.send(std::mem::take(&mut left.lines))?;
         let is_closing = shared.is_closing.load(Ordering::SeqCst);
         if is_closing {
             desk.sender.turns.calls.close();
@@ -125,7 +126,7 @@ pub fn serve<P: Program>(app: &App<P>, arguments: &[String]) -> Result<ExitCode,
             }
         }
         let store = app.store.as_ref();
-        let mut is_due = left.more || desk.sender.turns.is_changed() || desk.sender.turns.calls.is_ready(store)?;
+        let mut is_due = left.more || desk.sender.turns.is_changed() || desk.sender.turns.calls.is_ready(store);
         if !is_due && desk.is_empty() {
             let wait = app.wait(left.next)?;
             match from.recv_timeout(if is_closing { wait.min(CLOSING) } else { wait }) {
@@ -134,7 +135,7 @@ pub fn serve<P: Program>(app: &App<P>, arguments: &[String]) -> Result<ExitCode,
             }
             is_due = desk.sender.turns.is_changed()
                 || app.wait(left.next)?.is_zero()
-                || desk.sender.turns.calls.is_ready(store)?;
+                || desk.sender.turns.calls.is_ready(store);
         }
         while desk.has_room() {
             let Ok(input) = from.try_recv() else { break };
@@ -237,7 +238,12 @@ fn talk<P: Program>(mut wire: Wire, shared: &Shared<P>) {
         let said = read.and_then(|head| {
             asked.method.clone_from(&head.method);
             let body = wire.body(&head, end)?;
-            answered(shared, &head, &body, &mut asked).map(|answer| (head, answer))
+            let answer = catch_unwind(AssertUnwindSafe(|| answered(shared, &head, body, &mut asked)));
+            let answer = answer.unwrap_or_else(|_| {
+                asked.stop = Some("E-RUNTIME");
+                Ok(stopped())
+            })?;
+            Ok((head, answer))
         });
         let (answer, is_head, goes_on) = match said {
             Ok((head, answer)) => (answer, head.method == "HEAD", head.goes_on),
@@ -259,7 +265,7 @@ fn talk<P: Program>(mut wire: Wire, shared: &Shared<P>) {
     }
 }
 
-fn answered<P: Program>(shared: &Shared<P>, head: &Head, body: &[u8], asked: &mut Asked) -> Result<Answer, Ended> {
+fn answered<P: Program>(shared: &Shared<P>, head: &Head, body: Vec<u8>, asked: &mut Asked) -> Result<Answer, Ended> {
     let (path, query) = request::target(&head.target);
     let Some(found) = shared.routes.find(&path) else {
         return Ok(bad("the path is not UTF-8, percent-encoded", None));
@@ -286,15 +292,11 @@ fn answered<P: Program>(shared: &Shared<P>, head: &Head, body: &[u8], asked: &mu
         let why = super::answer::quoted("a body is Content-Type: application/json");
         return Ok(wrong(415, "UnsupportedMediaType", &[("why", why)]));
     }
-    let size = route.params.len() + usize::from(route.by.is_some());
-    let values = request::query(query).and_then(|query| {
-        let said = Said { path: words, query, body: request::body(body)? };
-        request::arguments(&route.params, size, &said)
-    });
     let number = shared.routes.all.iter().position(|r| std::ptr::eq(r, route)).unwrap_or_default();
     let (to, from) = mpsc::sync_channel(1);
     let key = request::key(&shared.routes.callers, head);
-    let request = Request { route: number, key, values, to };
+    let sent = Sent { path: words, query: query.to_string(), body };
+    let request = Request { route: number, key, sent, to };
     shared.to.send(Input::Request(request)).map_err(|_| Ended::Gone)?;
     let Done { answer, by, stop } = from.recv().map_err(|_| Ended::Gone)?;
     (asked.by, asked.stop) = (by, stop);

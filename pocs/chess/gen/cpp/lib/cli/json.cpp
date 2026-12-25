@@ -2,6 +2,7 @@
 #include "lib/cli/json.hpp"
 
 #include <algorithm>
+#include <set>
 
 #include "rt/halt.hpp"
 #include "rt/text.hpp"
@@ -12,6 +13,9 @@ namespace {
 
 // How many arrays and objects may stand one in another. It bounds the reader's recursion, so the writer keeps to it.
 constexpr int kMaxDepth = 64;
+
+// In an object of so few members a name is looked for among them.
+constexpr std::size_t kFew = 16;
 
 struct Malformed {
   Problem why = Problem::syntax;
@@ -92,10 +96,16 @@ class Reader {
       ++at_;
       return j;
     }
+    // Of more: to look through all of them for each would take the square of their number.
+    std::set<std::string> names;
     for (;;) {
       space();
       std::string key = string();
-      if (j.get(key) != nullptr) throw Malformed{Problem::twice};
+      if (j.entries.size() == kFew) {
+        for (const JsonEntry& entry : j.entries) names.insert(entry.key);
+      }
+      const bool is_new = j.entries.size() < kFew ? j.get(key) == nullptr : names.insert(key).second;
+      if (!is_new) throw Malformed{Problem::twice};
       space();
       expect(':');
       space();

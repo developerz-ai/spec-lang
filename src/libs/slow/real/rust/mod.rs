@@ -2,14 +2,16 @@
 
 use crate::rt::Int;
 use crate::rt::data::Data;
+use crate::rt::live::Key;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::thread;
 use std::time::Duration;
 
 /// The answer to a call, or nothing when it is lost.
-pub fn call(name: &str, key: &str, args: Vec<Data>) -> Option<Data> {
+pub fn call(name: &str, key: &Key, args: Vec<Data>) -> Option<Data> {
     let [asked, Data::Int(ms)] = args.as_slice() else { return None };
+    let key = &key.run;
     log(&format!("ask {name} {key} {ms} {}\n", said(asked)));
     thread::sleep(Duration::from_millis(u64::try_from(ms.unsigned_abs()).unwrap_or(u64::MAX)));
     log(&format!("end {name} {key}\n"));

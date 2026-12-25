@@ -7,7 +7,7 @@ import { encode, quote } from "../cli/store/codec.ts";
 import { isSystemError } from "../cli/store/system-error.ts";
 import { LAST_MS, Late, waitOf } from "../cli/waits/main.ts";
 import { Sender } from "../cli/waits/sender.ts";
-import { type App, Turns } from "../cli/waits/turn.ts";
+import { type App, stopOf, Turns } from "../cli/waits/turn.ts";
 import { type Answer, answersOf, type Errors, replied, wrong } from "./answer.ts";
 import { Desk, STOPPED, type Waiting } from "./desk.ts";
 import { type Asked, note } from "./log.ts";
@@ -78,7 +78,8 @@ export async function serve<W extends rt.Machine, V>(app: App<W, V>, args: reado
   while (true) {
     late.say(left);
     const sent = sender.send(left.lines);
-    if (!sent.ok && sent.error !== "contended") return storeFailure(sent.error, app.path ?? "");
+    if (!sent.ok) return storeFailure(sent.error, app.path ?? "");
+    left = { ...left, lines: sent.value };
     // The connections have their turn between two of the world's, and an answer goes before what its call asks outside.
     await Bun.sleep(0);
     calls.goOut();
@@ -127,10 +128,15 @@ function listen<W extends rt.Machine, V>(door: Door<W, V>, { host, port }: Where
     fetch: async (request, server) => {
       server.timeout(request, PATIENCE_S);
       const answer = await door.answer(request, () => server.timeout(request, 0));
+      // The time that a call takes is not its reader's. What comes behind it is again.
+      server.timeout(request, PATIENCE_S);
       return responseOf(answer, door.isClosing);
     },
   });
 }
+
+/** What Bun takes for a request and nobody else would: a status and no more, and what comes behind it is not read. */
+const noRequest = (status: number): Answer => ({ status, headers: { Connection: "close" } });
 
 /** `isLast`: the connection ends with it. */
 function responseOf({ status, body, headers = {} }: Answer, isLast: boolean): Response {
@@ -172,8 +178,11 @@ class Door<W extends rt.Machine, V> {
           ? wrong(503, "Busy", {}, { "Retry-After": "1" })
           : await this.answered(request, asked, read);
     } catch (e) {
-      if (!(e instanceof Refused)) throw e;
-      answer = e.answer;
+      if (e instanceof Refused) answer = e.answer;
+      else {
+        asked.stop = stopOf(e);
+        answer = STOPPED;
+      }
     } finally {
       this.open -= 1;
     }
@@ -184,8 +193,8 @@ class Door<W extends rt.Machine, V> {
   private async answered(request: Request, asked: Asked<W>, read: () => void): Promise<Answer> {
     const { headers } = request;
     // Bun takes a length that is given twice, when both say the same.
-    if (/,/.test(headers.get("content-length") ?? "")) return wrong(400, "BadRequest", { why: quote("two lengths") });
-    if ([...headers].length > MOST_HEADERS) return wrong(431, "TooManyHeaders");
+    if (/,/.test(headers.get("content-length") ?? "")) return noRequest(400);
+    if ([...headers].length > MOST_HEADERS) return noRequest(431);
     const { path, query } = targetOf(request.url);
     const found = find(this.routes, path);
     if (found === undefined) return wrong(400, "BadRequest", { why: quote("the path is not UTF-8, percent-encoded") });

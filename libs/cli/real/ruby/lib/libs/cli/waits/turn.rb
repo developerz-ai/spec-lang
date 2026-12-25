@@ -44,10 +44,11 @@ module Libs
         attr_accessor :lines
         attr_reader :machine, :live, :now
 
-        def initialize(program, kept, clock)
-          @machine = (program.schedule ? Spec::AppWorld : Spec::Machine).new(program)
+        # `waits`: whether something in the app does.
+        def initialize(program, waits, kept, clock)
+          @machine = (waits ? Spec::AppWorld : Spec::Machine).new(program)
           @machine.world = kept.world
-          @live = @machine if program.schedule
+          @live = @machine if waits
           @live.calls = kept.calls if @live
           @machine.serve("cli.out", @out = Output.new)
           @lines = kept.lines
@@ -71,7 +72,7 @@ module Libs
         def said = @out.take
 
         # Makes the call, then what the block does behind it. One that is told of a stop is undone by it, and nothing else
-        # is.
+        # is; whatever is raised is a stop.
         def attempt(call)
           lines, calls = @lines, @live&.calls
           @machine.atomic do
@@ -79,12 +80,12 @@ module Libs
             keep_lines
             yield
           end
-        rescue Spec::Stop, Spec::Blocked, SystemStackError => e
+        rescue StandardError, NoMemoryError, SystemStackError => e
           raise unless call.respond_to?(:stopped)
 
           @lines = lines
           @live.calls = calls if @live
-          call.stopped(e.is_a?(SystemStackError) ? "E-RUNTIME" : e.code)
+          call.stopped(Waits.stop_of(e))
         end
 
         def left(fell = 0, since = nil)
@@ -121,13 +122,15 @@ module Libs
           }, &)
         end
 
-        # A call that only reads. One that was not made is behind something that is due, ready or not sent.
+        # A call that only reads; whether it was made. It was not when something is due, ready or not sent, which goes first;
+        # or when it has said a line that is not its answer, for that is kept by the write of a turn.
         def look(call)
           hold(false, lambda { |held|
             next if held.live&.busy?(held.now) || held.lines.any? || (held.live && @calls.idle?(held.live.calls))
 
             held.live&.reach(held.now)
             held.attempt(call) {}
+            held.lines.empty?
           })
         end
 
@@ -144,7 +147,7 @@ module Libs
             yield given if block_given?
           }
           @store.transact(writes, last:) do |kept|
-            held = Held.new(@program, kept, @clock.now)
+            held = Held.new(@program, @form.waits?, kept, @clock.now)
             given = Spec.on(held.machine) { body.call(held) }
             held.kept if writes && @form.news?(kept, held.kept)
           end

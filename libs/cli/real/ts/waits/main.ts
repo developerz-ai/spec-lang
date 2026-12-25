@@ -29,6 +29,9 @@ const SECOND = 1_000_000_000n;
 /** How long it waits for the calls that are out when it was told to end. */
 export const LAST_MS = 5000;
 
+/** The pause of whoever stays between two tries of a store that cannot be written: a disk may have room again. */
+export const PAUSE_MS = 1000;
+
 /** A command that no rule of the program is. */
 export interface Own {
   readonly name: string;
@@ -177,10 +180,18 @@ async function serve<W extends rt.Machine, V>(app: App<W, V>, args: readonly str
     // A signal is heard between two turns.
     await Bun.sleep(0);
     if (!left.ok && left.error === "contended") continue;
+    if (!left.ok && left.error === "unwritable") {
+      await Bun.sleep(PAUSE_MS);
+      continue;
+    }
     if (!left.ok) return storeFailure(left.error, app.path ?? "");
     calls.goOut();
     const sent = desk.sender.send(left.value.lines);
     if (!sent.ok) return storeFailure(sent.error, app.path ?? "");
+    if (sent.value.length > 0) {
+      await Bun.sleep(PAUSE_MS);
+      continue;
+    }
     while (!left.value.more && !isOver() && !desk.turns.changed() && !desk.isDue(left.value)) {
       await desk.wait(left.value, end === undefined ? undefined : Math.max(0, end - performance.now()));
     }

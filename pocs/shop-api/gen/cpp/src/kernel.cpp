@@ -32,6 +32,9 @@ rt::Text show(const Entry& value) {
   if (const auto* v = std::get_if<Entry::Site1>(&value.alt)) {
     return rt::Shown("Site1").field("gave", v->gave).done();
   }
+  if (const auto* v = std::get_if<Entry::Site2>(&value.alt)) {
+    return rt::Shown("Site2").field("gave", v->gave).done();
+  }
   if (const auto* v = std::get_if<Entry::Since>(&value.alt)) {
     return rt::Shown("Since").field("at", v->at).done();
   }
@@ -210,17 +213,23 @@ rt::List<slg_program::kernel::Due> due(program::Machine& ctx) {
 }
 
 // rule kernel.http_call_start
-slg_program::kernel::HttpCallStarted http_call_start(program::Machine& ctx, const rt::Url& url, const rt::Text& body,
+slg_program::kernel::HttpCallStarted http_call_start(program::Machine& ctx, const rt::Url& url,
+                                                     slg_program::http::Method method, const rt::Text& body,
                                                      const rt::Map<rt::Text, rt::Text>& headers,
-                                                     const rt::Option<rt::Token>& sign) {
+                                                     const rt::Option<rt::Token>& bearer,
+                                                     const rt::Map<rt::Text, rt::Token>& keys,
+                                                     const rt::Option<slg_program::http::Secret>& sign, bool inside) {
+  rt::claim((!sign.has_value() || slg_program::http::valid_secret((*sign))), "argument `sign`");
   const auto rule = ctx.atomic();
   const auto run_key = ctx.kernel.counters.starts;
   ctx.put(ctx.kernel.http_call_runs, run_key,
           slg_program::kernel::HttpCallRun{
               .number = ctx.kernel.counters.starts,
               .key = run_key,
-              .args = std::tuple<rt::Url, rt::Text, rt::Map<rt::Text, rt::Text>, rt::Option<rt::Token>>{url, body,
-                                                                                                        headers, sign},
+              .args =
+                  std::tuple<rt::Url, slg_program::http::Method, rt::Text, rt::Map<rt::Text, rt::Text>,
+                             rt::Option<rt::Token>, rt::Map<rt::Text, rt::Token>, rt::Option<rt::Text>, bool>{
+                      url, method, body, headers, bearer, keys, sign, inside},
               .attempt = 1_i,
               .tries = 1_i,
               .began = {},

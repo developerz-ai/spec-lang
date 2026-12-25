@@ -63,7 +63,7 @@ pub fn map_sku_good(
 }
 
 /// A value of `Map[Id[User], Money[EUR] where self >= 0EUR]`.
-pub fn map_id_user_decimal_2_with_unit_where2(
+pub fn map_id_user_decimal_2_with_unit_where3(
     m: &mut Machine,
     draw: &mut Draw<'_>,
 ) -> R<BTreeMap<Id, crate::units::Eur>> {
@@ -73,13 +73,13 @@ pub fn map_id_user_decimal_2_with_unit_where2(
             let mut xs = BTreeMap::new();
             for _ in 0..n {
                 let k = crate::draw::id_user(m, draw)?;
-                let v = crate::draw::decimal_2_with_unit_where2(m, draw)?;
+                let v = crate::draw::decimal_2_with_unit_where3(m, draw)?;
                 xs.insert(k, v);
             }
             draw.close();
             xs
         };
-        if crate::conform::map_id_user_decimal_2_with_unit_where2(&v)? {
+        if crate::conform::map_id_user_decimal_2_with_unit_where3(&v)? {
             return Ok(v);
         }
     }
@@ -202,18 +202,18 @@ pub fn option_text_of_1_to_200(m: &mut Machine, draw: &mut Draw<'_>) -> R<Opt<St
 }
 
 /// A value of `Money[EUR] where self >= 0EUR`.
-pub fn decimal_2_with_unit_where3(
+pub fn decimal_2_with_unit_where4(
     m: &mut Machine,
     draw: &mut Draw<'_>,
 ) -> R<crate::units::Eur> {
     for _ in 0..rt::draw::TRIES {
-        let v = match draw.again(m, |of| &of.decimal_2_with_unit_where3)? {
+        let v = match draw.again(m, |of| &of.decimal_2_with_unit_where4)? {
             Some(v) => v,
             None => crate::draw::decimal_2_with_unit(m, draw)?,
         };
-        if crate::conform::decimal_2_with_unit_where3(&v)? {
+        if crate::conform::decimal_2_with_unit_where4(&v)? {
             draw.keep(|seen| {
-                seen.of.decimal_2_with_unit_where3.push(v);
+                seen.of.decimal_2_with_unit_where4.push(v);
             });
             return Ok(v);
         }
@@ -264,18 +264,18 @@ pub fn text_of_1_to_80(m: &mut Machine, draw: &mut Draw<'_>) -> R<String> {
 }
 
 /// A value of `Money[EUR] where self > 0EUR`.
-pub fn decimal_2_with_unit_where4(
+pub fn decimal_2_with_unit_where5(
     m: &mut Machine,
     draw: &mut Draw<'_>,
 ) -> R<crate::units::Eur> {
     for _ in 0..rt::draw::TRIES {
-        let v = match draw.again(m, |of| &of.decimal_2_with_unit_where4)? {
+        let v = match draw.again(m, |of| &of.decimal_2_with_unit_where5)? {
             Some(v) => v,
             None => crate::draw::decimal_2_with_unit(m, draw)?,
         };
-        if crate::conform::decimal_2_with_unit_where4(&v)? {
+        if crate::conform::decimal_2_with_unit_where5(&v)? {
             draw.keep(|seen| {
-                seen.of.decimal_2_with_unit_where4.push(v);
+                seen.of.decimal_2_with_unit_where5.push(v);
             });
             return Ok(v);
         }
@@ -307,18 +307,18 @@ pub fn range_1_1000(m: &mut Machine, draw: &mut Draw<'_>) -> R<Int> {
 }
 
 /// A value of `List[Line] where 1 <= self.size <= 10`.
-pub fn list_line_where5(
+pub fn list_line_where6(
     m: &mut Machine,
     draw: &mut Draw<'_>,
 ) -> R<Vec<crate::shop::Line>> {
     for _ in 0..rt::draw::TRIES {
-        let v = match draw.again(m, |of| &of.list_line_where5)? {
+        let v = match draw.again(m, |of| &of.list_line_where6)? {
             Some(v) => v,
             None => crate::draw::list_line(m, draw)?,
         };
-        if crate::conform::list_line_where5(&v)? {
+        if crate::conform::list_line_where6(&v)? {
             draw.keep(|seen| {
-                seen.of.list_line_where5.push(v.clone());
+                seen.of.list_line_where6.push(v.clone());
             });
             return Ok(v);
         }
@@ -418,18 +418,18 @@ pub fn good(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::shop::Good> {
 }
 
 /// A value of `Money[EUR] where self >= 0EUR`.
-pub fn decimal_2_with_unit_where2(
+pub fn decimal_2_with_unit_where3(
     m: &mut Machine,
     draw: &mut Draw<'_>,
 ) -> R<crate::units::Eur> {
     for _ in 0..rt::draw::TRIES {
-        let v = match draw.again(m, |of| &of.decimal_2_with_unit_where2)? {
+        let v = match draw.again(m, |of| &of.decimal_2_with_unit_where3)? {
             Some(v) => v,
             None => crate::draw::decimal_2_with_unit(m, draw)?,
         };
-        if crate::conform::decimal_2_with_unit_where2(&v)? {
+        if crate::conform::decimal_2_with_unit_where3(&v)? {
             draw.keep(|seen| {
-                seen.of.decimal_2_with_unit_where2.push(v);
+                seen.of.decimal_2_with_unit_where3.push(v);
             });
             return Ok(v);
         }

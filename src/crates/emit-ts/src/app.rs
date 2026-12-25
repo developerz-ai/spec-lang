@@ -35,7 +35,7 @@ pub fn project(plan: &Plan<'_>, name: &str, mut printed: Vec<Printed>) -> Result
     project::common(&mut files, &kebab(&app.name), &format!("app {}", app.qualified));
     for runtime in runtimes.all() {
         let into = format!("src/lib/{}", runtime.library);
-        let copied = if model.waits.is_some() { runtime.files_waiting(&into) } else { runtime.files(&into) };
+        let copied = runtimes.files(lir, runtime, &into, &model);
         files.extend(copied.map_err(|d| vec![d])?);
     }
     scripts(&mut files, &model, &runtimes);
@@ -124,7 +124,8 @@ impl Out<'_, '_> {
     /// `export const waits: rt.Waits<World> = { ... };`: what the store keeps for the kernel.
     fn waits(&mut self, app: &AppModel, w: &Waits) {
         let (class, world) = (self.rt_type("Waits"), self.machine_type("World"));
-        let kernel = if self.plan.lir.kernel.is_some() {
+        // An app that stays though nothing waits in it has no states of the kernel, and then nobody moves them.
+        let kernel = if !w.states.is_empty() {
             self.file.value("src/program.ts", "kernelTable");
             "kernelTable"
         } else {
@@ -235,6 +236,11 @@ fn main_file(plan: &Plan<'_>, app: &AppModel, runtimes: &Runtimes) -> Result<Pri
                 names.push(name);
             }
         }
+    }
+    for runtime in runtimes.apart(plan.lir, app) {
+        let name = format!("{}Calls", camel(&runtime.library));
+        out.file.value(&format!("src/lib/{}/{}", runtime.library, runtime.of_calls("index.ts")), &name);
+        names.push(name);
     }
     let start = out.rt("start");
     out.file.line(format!("{start}(app, program, [{}]);", names.join(", ")));

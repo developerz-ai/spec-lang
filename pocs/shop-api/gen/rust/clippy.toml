@@ -1,0 +1,6 @@
+# The widest function of the program, the machine it may be given among its parameters.
+too-many-arguments-threshold = 9
+# No variant of the program's types, its calls and its results takes more bytes.
+enum-variant-size-threshold = 248
+# No type that is written out in the program is more complex.
+type-complexity-threshold = 350

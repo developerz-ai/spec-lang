@@ -12,6 +12,7 @@
 #include "rt/draw_time.hpp"
 #include "rt/id.hpp"
 #include "rt/moment.hpp"
+#include "rt/outcome.hpp"
 #include "rt/quantity.hpp"
 #include "rt/rounding.hpp"
 #include "rt/suite.hpp"
@@ -932,8 +933,9 @@ void run(const rt::test::Config& config) {
       {"shop", "expire", {}},
       {"shop", "back_on_the_shelf", {"lines"}},
       {"shop", "remark", {"by", "id", "note"}},
-      {"http", "call", {"url", "body", "headers", "sign"}},
-      {"kernel", "http_call_start", {"url", "body", "headers", "sign"}},
+      {"http", "secret", {}},
+      {"http", "call", {"url", "method", "body", "headers", "bearer", "keys", "sign", "inside"}},
+      {"kernel", "http_call_start", {"url", "method", "body", "headers", "bearer", "keys", "sign", "inside"}},
       {"kernel", "http_call_began", {"key"}},
       {"kernel", "http_call_wake", {"key"}},
       {"kernel", "http_call_note", {"key", "path", "entry"}},

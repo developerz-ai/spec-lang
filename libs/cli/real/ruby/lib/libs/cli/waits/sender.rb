@@ -23,6 +23,8 @@ module Libs
           @turns = turns
           @out = out
           @stays = false
+          # So many of the kept lines, the first, were sent and are there still, for the store took no write.
+          @said = 0
         end
 
         # Takes the place, `<path>.out.lock`, for as long as the process lives. Whoever is told to end, as the block says,
@@ -54,14 +56,22 @@ module Libs
           end
         end
 
-        # Sends what the last turn left, and what others left meanwhile, unless another process does.
+        # Sends what the last turn left, and what others left meanwhile, unless another process does. Whoever stays is given
+        # what the store did not let go of, and comes with it again.
         def send_all(lines)
-          return if @path && @place.nil?
+          return [] if @path && @place.nil?
 
           until lines.empty?
-            say(lines)
-            lines = sent(lines.size)
+            say(lines.drop(@said))
+            @said = lines.size
+            lines = sent(@said)
+            @said = 0
           end
+          lines
+        rescue Store::Unwritable
+          raise unless @stays
+
+          lines
         end
 
         # In one write, and through before anything else happens.
