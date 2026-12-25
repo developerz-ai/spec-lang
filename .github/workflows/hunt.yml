@@ -1,5 +1,7 @@
 # Once a week the hunt (src/README.md, "Generated programs"): programs nobody would write, others each time, asked of the
 # engine, the LIR and every printer. The leg `hunt` of bin/check asks a few of every change, always the same ones.
+# With it goes what else only time finds: the prover's fuzzers on 5,000 programs each, and whether the tables of libs/http
+# are still those of IANA. Each job is red when it found something, and when it had nothing to ask.
 name: hunt
 
 on:
@@ -68,3 +70,47 @@ jobs:
           name: found-${{ matrix.of }}
           path: tmp/hunt/found
           if-no-files-found: ignore
+
+  prover:
+    name: prover-${{ matrix.test }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { test: fuzz, n: 5 }
+          - { test: fuzz_laws, n: 6 }
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/rust
+      - timeout-minutes: 60
+        run: scripts/weekly/fuzz.sh "$TEST" 5000 "$((SEED + N))"
+        env:
+          TEST: ${{ matrix.test }}
+          SEED: ${{ inputs.seed || github.run_id }}
+          N: ${{ matrix.n }}
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: found-prover-${{ matrix.test }}
+          path: tmp/hunt/found
+          if-no-files-found: ignore
+
+  registries:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - run: bun scripts/weekly/registries.ts
