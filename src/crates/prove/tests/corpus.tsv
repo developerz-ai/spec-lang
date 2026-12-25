@@ -36,6 +36,7 @@ draws-from-a-given	3	0	1	0
 draws-in-named-collections	7	0	0	0
 draws-of-a-seed	11	0	0	0
 draws-of-close-traces	8	0	2	0
+draws-of-bytes	6	0	0	0
 draws-of-constants	0	0	0	0
 draws-of-dates	5	0	1	0
 draws-of-ids	1	0	0	1

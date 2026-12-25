@@ -60,6 +60,11 @@ fn so_do_those_of_patterns() {
 }
 
 #[test]
+fn so_do_those_of_bytes() {
+    agree(drawn!("draws-of-bytes"), 4);
+}
+
+#[test]
 fn so_do_those_of_tokens() {
     agree(drawn!("draws-of-tokens"), 4);
 }

@@ -14,8 +14,8 @@ use spec_lang_ir::*;
 use spec_lang_mutate::Mutant;
 use spec_lang_syntax::{FileId, Span, format};
 use spec_lang_testing::{
-    Allowance, Came, Check, CheckResult, Config, Counterexample, Evidence, Judged, Runner, Sampler, Status, Uncovered,
-    What, uncovered, undecided,
+    Allowance, Came, Check, CheckResult, Config, Counterexample, Evidence, Judged, Runner, Sampler, Status, UNSAID,
+    Uncovered, What, uncovered, undecided,
 };
 use spec_lang_types::Checked;
 use spec_lang_world::{Rng, seed_for};
@@ -353,7 +353,7 @@ fn of_a_run(c: &Broken, home: &str, name: &str) -> Option<String> {
         let claim = claim.trim_end().strip_suffix('}')?.trim_end().strip_suffix(';')?;
         return Some(format!("{before}  assert not ({claim});\n}}"));
     }
-    let (calls, _) = test.rsplit_once("  // what the law asks here")?;
+    let (calls, _) = test.rsplit_once(&format!("  {UNSAID}"))?;
     let left = c.changed.iter().filter_map(|line| {
         let (place, values) = line.strip_prefix(home)?.strip_prefix('.')?.split_once(": ")?;
         let (_, after) = values.split_once(" -> ")?;

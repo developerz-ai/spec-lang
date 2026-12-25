@@ -1,5 +1,6 @@
 //! Results, and how a person reads them.
 
+use crate::counterexample::Broke;
 use crate::pending::Pending;
 use crate::plan::Check;
 use crate::premises::{Premise, premises};
@@ -411,6 +412,13 @@ impl Listing {
         }
         self.red.push((c.name.clone(), d.clone()));
         out
+    }
+
+    /// What there is to say of the check `name` before its line, which comes next and has its verdict.
+    pub fn broke(name: &str, broke: &Broke) -> String {
+        let Broke { on, calls, .. } = broke;
+        let calls = calls.map(|n| format!(", {n} call{}", if n == 1 { "" } else { "s" })).unwrap_or_default();
+        format!("  red: {name} on {on}{calls}. A smaller case is looked for, and the report of the check follows.\n")
     }
 
     /// What is known of the checks since their lines were written: of each that says more than it did, what that is.

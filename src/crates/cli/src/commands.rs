@@ -40,6 +40,7 @@ pub static GROUPS: [(&str, &[Command]); 6] = [
                     "--digests",
                     "--no-cache",
                     "--no-mends",
+                    "--fail-fast",
                     "--watch",
                     "--mutate",
                     "--coverage",

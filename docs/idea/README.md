@@ -60,7 +60,7 @@ A fence in the colours of the language is a program in every page here: it check
 | the end of a range in a type: a literal, a constant, whole numbers computed from those | yes | num-sizes |
 | `Text[1..=500]`, `Text[6]`: a text by its size in code points, `Bytes[16]` by its bytes; a literal of another size is an error before the run | yes | types-sized, types-sized-bytes |
 | `type` with a range end that a call gives, a union of types, a `state` or a `type` inside its braces, a `law` or a `test` inside those of a generic one | refused | E-TYPE-MISMATCH/type-range-bound, E-TYPE-UNION/type-union, E-TYPE-UNION/of-the-language, E-KIND-FORM/nested-declarations |
-| a value of `Bytes` or of `Bytes[16]` drawn for a parameter of a test or a law | yes | machine-layouts |
+| a value of `Bytes` or of `Bytes[16]` drawn for a parameter of a test or a law | yes | machine-layouts, draws-of-bytes |
 | type parameters of a `type` and a `fn`: `Tree[T]`, `first[Int](xs)`; a function given to a `fn`, held by its locals, or its result | yes | types-generics |
 | an argument of either that has a claim, `Page[Score]` with `type Score = 0..=100`: asked of what is written, built and drawn | yes | types-generics-claimed |
 | `@cases` of a generic `fn`: each row at the types of its own arguments | yes | types-generics-rows |

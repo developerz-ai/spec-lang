@@ -105,6 +105,12 @@ pub fn indented(text: &str) -> String {
 /// The counts of a run, what the program assumes or only states, and what was not run or went wrong with the cache.
 pub fn counts(t: &Tested, p: &Program) -> String {
     let mut out = format!("{}\n", t.report.summary());
+    if t.left > 0 {
+        let were = if t.left == 1 { "1 check was".to_string() } else { format!("{} checks were", t.left) };
+        out += &format!(
+            "{were} not run, and nothing is known of what they say: --fail-fast ends at the first that fails\n"
+        );
+    }
     out += &p.assumed().map(|(decl, reason)| format!("assumed of {decl}: {reason}\n")).collect::<String>();
     out += &p
         .stated()

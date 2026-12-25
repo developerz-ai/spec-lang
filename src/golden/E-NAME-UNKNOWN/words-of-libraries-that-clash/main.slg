@@ -1,0 +1,11 @@
+// Three words. No library has the first. `infra` is one, but with `use infra;` there would be two that are called `Plan`.
+// What `out` hides behind it is no reason to keep back the library that has it.
+type Plan(days: Int);
+
+fn length(p: Plan) -> Int = p.days + nothing_of_this_name; //~ E-NAME-UNKNOWN
+
+fn risk() -> Decimal = infra.failing; //~ E-NAME-UNKNOWN
+
+rule greet() = {
+  out.line("{no_such_name}"); //~ E-NAME-UNKNOWN
+}

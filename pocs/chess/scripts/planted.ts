@@ -19,8 +19,8 @@ type Diagnostic = {
   notes: string[];
   counterexample?: { trace: string[] };
 };
-/** A line of `--stream`: one check, or at the end the reply. */
-type Said = { check?: string; status?: string; diagnostic?: Diagnostic; diagnostics?: Diagnostic[] };
+/** A line of `--stream`: one check that has ended, or is red and will end (`red`), or at the end the reply. */
+type Said = { event?: string; check?: string; status?: string; diagnostic?: Diagnostic; diagnostics?: Diagnostic[] };
 
 const root = resolve(import.meta.dir, "..");
 const found = Bun.spawnSync([join(root, "../../bin/toolchain")]);
@@ -59,7 +59,8 @@ async function firstRed(
   try {
     let green = 0;
     for await (const line of createInterface({ input: child.stdout })) {
-      const { check, status, diagnostic, diagnostics } = JSON.parse(line) as Said;
+      const { event, check, status, diagnostic, diagnostics } = JSON.parse(line) as Said;
+      if (event === "red") continue;
       if (check === undefined) {
         // The reply, which is the last line. Without a check before it the program was refused.
         const [refused] = diagnostics ?? [];

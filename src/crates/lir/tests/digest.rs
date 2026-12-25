@@ -55,6 +55,11 @@ fn so_do_lengths_of_time() {
 }
 
 #[test]
+fn so_do_bytes() {
+    agree(drawn!("draws-of-bytes"));
+}
+
+#[test]
 fn so_do_ids() {
     agree(drawn!("draws-of-ids"));
 }

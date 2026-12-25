@@ -159,7 +159,7 @@ test abroad = { give(1); assert crc(left) == 7; }
 fn without_a_check_nothing_is_said_to_be_right() {
     let p = Program::new("unasked", "fn f(n: Int) -> Int = ?f;\n");
     let f = p.fill();
-    assert!(f.bodies.iter().all(|b| b.checks.is_empty()), "{}", f.text());
+    assert!(!f.bodies.is_empty() && f.bodies.iter().all(|b| b.checks.is_empty()), "{}", f.text());
 }
 
 /// The nearest miss says which case is in the way.

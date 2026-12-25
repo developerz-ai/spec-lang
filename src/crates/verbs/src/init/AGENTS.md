@@ -5,7 +5,7 @@ Rules, laws and tests are the source; `spec-lang build` prints the software from
 ## The loop
 
 1. **Write** one thing: a type, a rule with a test of it, a law.
-2. **Test**: `spec-lang test`. Nothing is built or started for it, so do it after every change.
+2. **Test**: `spec-lang test`. Nothing is built or started for it, so do it after every change. While you mend, `spec-lang test --fail-fast` ends at the first check that fails, the nearest to your change; what it did not run is not green, so at the end run all.
 3. **Read** the first thing that is wrong. An error says what was expected and often the edit that mends it. A broken law comes with the calls that break it.
 4. **Fix** it and go back to 2. A red check says that the rule or the check is wrong, not which: decide by what was asked for. A test or a law that asks for less, so that it is green, is the one wrong answer.
 

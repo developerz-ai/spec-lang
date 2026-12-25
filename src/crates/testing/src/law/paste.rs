@@ -19,6 +19,10 @@ use spec_lang_types::Checked;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+/// The last line of a test whose law has no short form there. Whoever writes the `assert` puts it in this place.
+pub const UNSAID: &str =
+    "// here the law is broken, which one line of a test cannot say: add an `assert` of what should be so";
+
 /// The test, or one for each of two runs. No test compares two of them, so both hold as the program is, and the law says
 /// that one of them should not.
 pub(super) fn tests(ctx: &Ctx<'_>, law: &Law<'_>, runs: &Runs, others: &Others, how: &How) -> String {
@@ -102,10 +106,7 @@ fn test(
         }
         // Of two runs none is wrong by itself, and the head of both says so.
         None if law.decl.is_of_pairs() => {}
-        None => body.push(
-            "// here the law is broken, which one line of a test cannot say: add an `assert` of what should be so"
-                .into(),
-        ),
+        None => body.push(UNSAID.into()),
     }
     let given = if given.is_empty() { String::new() } else { format!("@given(\n{}\n)\n", given.join("\n")) };
     let body: String = body.iter().map(|line| format!("  {line}\n")).collect();

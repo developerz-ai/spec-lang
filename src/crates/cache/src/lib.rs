@@ -29,7 +29,7 @@ mod values;
 
 pub use key::{Key, Keys};
 pub use replay::{Replayed, replay};
-pub use run::{Cost, Hears, Runs, State, Store, Tested, run, run_heard, watched};
+pub use run::{Cost, Follow, Hears, Runs, State, Store, Tested, run, run_heard, watched};
 pub use spec_lang_testing::Stops;
 pub use store::{Cache, Shelf, Trouble};
 pub use values::values;

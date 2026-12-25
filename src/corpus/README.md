@@ -117,6 +117,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `draws-of-constants` | 6 | a draw takes a constant again and what it holds, also where no check draws a value of the constant's type |
 | `draws-of-dates` | 3 | what a seed draws of a `Date`; its digests are worked out by `dates.py` beside it |
 | `draws-of-tokens` | 3 | what a seed draws of a `Token`; its digests are worked out by `tokens.py` beside it |
+| `draws-of-bytes` | 4 | what a seed draws of `Bytes`, of any size, of one and of one between two; its digests are worked out by `bytes.py` beside it |
 | `draws-from-a-given` | 4 | what a seed draws of a law with a `@given`: nothing for the start, every trace is in that world, and what the law mentions leaves the start rules out; its digests are worked out by `given.py` beside it |
 | `draws-of-ids` | 5 | what a seed draws of an `Id`: one that is there, of its own kind alone, and one that `Id.fresh()` made; its digests are worked out by `ids.py` beside it |
 | `traces-in-vain` | 5 (2 fail) | a law whose rule was only refused gets more traces on every side: one passes in the second round with the digest of the first, two false ones are refuted only there, one of them behind the traces with planned faults, one stays in vain and says so (`E-VACUOUS`), and a timer that is always refused asks for no more |

@@ -329,6 +329,7 @@ mod tests {
         law small(t: Trace[m]) = t.states.all(w => w.m < 12);
         law positive(t: Trace[m]) = t.states.all(w => w.m >= 0);
         law whole(t: Trace[n]) = t.steps.size < 100;
+        law inside(t: Trace[n]) = t.steps.all(s => t.steps.size < 2);
     ";
 
     fn program() -> Checked {
@@ -395,10 +396,11 @@ mod tests {
         assert_eq!(look(1).1, look(3).1);
     }
 
+    /// Nor one that asks of each step something of the whole: a step is judged by itself.
     #[test]
     fn a_law_of_a_whole_trace_is_not_taken() {
         let p = program();
-        let taken: Vec<bool> = (0..5).map(|l| Survey::takes(&p.prog, LawId(l))).collect();
-        assert_eq!(taken, [true, true, true, true, false]);
+        let taken: Vec<bool> = (0..6).map(|l| Survey::takes(&p.prog, LawId(l))).collect();
+        assert_eq!(taken, [true, true, true, true, false, false]);
     }
 }

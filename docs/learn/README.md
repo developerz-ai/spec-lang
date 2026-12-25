@@ -37,6 +37,7 @@ Each has a program that runs, and says what the lessons left out:
 | what a caller owes a rule, and what it promises | `spec-lang explain @post` |
 | a place that is lent and changed where it stands, a value with one owner, bytes | `spec-lang explain machine`, `own`, `Bytes` |
 | words of your own | `spec-lang explain kind`, `note`, `handler` |
+| the first mistake at once, while you mend a large program | `spec-lang test --fail-fast`; before you hand it in `spec-lang test`, for what was not run is not green |
 | to know what you never wrote down | `spec-lang explain laws`, then `spec-lang laws` |
 | to know more than a hundred draws can tell | `spec-lang explain proven`, then `spec-lang prove` |
 

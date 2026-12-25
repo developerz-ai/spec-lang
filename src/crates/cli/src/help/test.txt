@@ -10,6 +10,9 @@ What to run
                       has changed
   --no-mends          do not look for what mends a red check, nor for a better start of a law that asked nothing:
                       that may take longer than the checks
+  --fail-fast         end at the first check that fails, and count those that were not run. What is nearest to what
+                      changed since the program was green runs first, so that is mostly the one you want while you
+                      mend. Before you hand your work in run all: what is not run is not green
   --watch             again at every save, until you stop it: what is not green, what was red first
   --deny <warnings>   lint warnings fail the run
 
@@ -31,7 +34,8 @@ What else to ask
 
 For tools
   --json              one JSON object on one line (src/README.md, The reply)
-  --stream            with --json: before it one object for each check, a red one as soon as it is known;
+  --stream            with --json: before it one object for each check, a red one as soon as it is known, and
+                      before that that it is red, where it takes long to find the smallest case;
                       with --watch one reply a run, and before each what changed
   --digests           with --json: each passing check has a hash of what it saw
 

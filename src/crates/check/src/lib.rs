@@ -65,7 +65,7 @@ pub fn check_forms(mut prog: Program, types: (Typed, Vec<Diag>)) -> Result<Check
     errors.extend(access::check_access(&prog, &fns));
     errors.extend(flows::check_flows(&prog, &fns));
     errors.extend(entries::check_entries(&prog, &rules));
-    errors.extend(places::check_places(&prog, &rules));
+    errors.extend(places::check_places(&prog, &typed, &rules));
     let (unowned, owned) = own::check_owned(&prog);
     if is_typed {
         errors.extend(unowned);

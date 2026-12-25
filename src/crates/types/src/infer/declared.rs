@@ -80,6 +80,9 @@ impl<'p> Body<'_, 'p> {
         if let Some(n) = args.iter().find_map(|a| a.name.as_ref().map(|n| (n, a.span))) {
             self.wrong(Diag::error("E-TYPE-ARITY", n.1, format!("`{}:` names no parameter here", n.0)));
         }
+        if t != Type::Error {
+            self.it.typed.changes.insert((span.file, span.lo), op);
+        }
         self.mutate(place, &t, op, args.iter().map(|a| &a.value).collect(), span);
     }
 

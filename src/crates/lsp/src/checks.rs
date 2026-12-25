@@ -3,7 +3,8 @@
 
 use spec_lang_cache::{Runs, Store};
 use spec_lang_diag::Diag;
-use spec_lang_testing::{Check, CheckResult, Config, Coverage, Status, checks, covered};
+use spec_lang_ir::Program;
+use spec_lang_testing::{Broke, Check, CheckResult, Config, Coverage, Heard, Status, checks, covered};
 use spec_lang_types::Checked;
 use spec_lang_verbs::edges::{Edges, edges};
 use spec_lang_verbs::fill::{Filled, Tries, fill};
@@ -39,6 +40,7 @@ pub(crate) struct Ended {
 
 /// What a run has found out.
 pub(crate) enum News {
+    /// How a check ended. One that is red may be told before, and then again with a smaller case.
     Ended(Ended),
     /// Every check it was to run has ended. It goes on for those that are red.
     Checked,
@@ -113,7 +115,15 @@ impl Run {
             let mut runs = Runs::new(&program.program, program.index(), config, &store);
             let mut results: Vec<Option<CheckResult>> = chosen.iter().map(|_| None).collect();
             let mut said = Instant::now();
-            runs.each(&chosen, &|| desk.is_unwanted(), &mut |at, ended| {
+            runs.each(&chosen, &|| desk.is_unwanted(), &mut |at, heard| {
+                let ended = match heard {
+                    Heard::Broke(broke) => {
+                        desk.say(News::Ended(Ended::red(&program.program.prog, chosen[at], broke)));
+                        said = Instant::now();
+                        return;
+                    }
+                    Heard::Ended(ended) => ended,
+                };
                 desk.put(News::Ended(Ended::of(&ended)));
                 if ended.diag.is_some() || said.elapsed() > BREATH {
                     desk.ring();
@@ -190,6 +200,18 @@ impl Ended {
             status: result.status,
             evidence: result.evidence.to_string(),
             diag: result.diag.clone(),
+        }
+    }
+
+    /// Of one that is red, and has not ended: the same check again follows.
+    fn red(prog: &Program, check: Check, broke: Broke) -> Ended {
+        Ended {
+            decl: prog.qualified(prog.info(check.decl())),
+            row: None,
+            name: check.name(prog),
+            status: Status::Fail,
+            diag: Some(broke.diag.with_note(format!("{}: a smaller case is looked for", broke.on))),
+            evidence: broke.on,
         }
     }
 }

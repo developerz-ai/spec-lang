@@ -2,7 +2,7 @@
 //! can make the next one, whether the threads are there for this check alone ([`Drawn::run`]) or for all the checks of a
 //! program ([`crate::pool`]).
 
-use crate::counterexample::Ended;
+use crate::counterexample::{Ended, Says};
 use crate::report::Traces;
 use crate::scenario::Ctx;
 use crate::watched::Together;
@@ -36,8 +36,15 @@ pub(crate) trait Question<'p>: Send + Sync {
 
     fn weigh(failure: &Self::Failure) -> Weight;
 
-    /// How the check ends. A run that broke it is made again in `ctx`, where its values can live, and made smaller.
-    fn end(&self, ctx: &mut Ctx<'p>, merged: Merged<Self::Failure, Self::Tally>, counted: &mut Traces) -> Ended;
+    /// How the check ends. A run that broke it is made again in `ctx`, where its values can live, and made smaller; where
+    /// that takes long, `says` hears of it before.
+    fn end(
+        &self,
+        ctx: &mut Ctx<'p>,
+        merged: Merged<Self::Failure, Self::Tally>,
+        counted: &mut Traces,
+        says: Says<'_>,
+    ) -> Ended;
 }
 
 /// The runs of one check, and how far they are.
@@ -56,7 +63,7 @@ pub(crate) trait Many<'p>: Send + Sync {
     /// none left. `Some(true)`: it was the last that counts, so the check can end.
     fn serve(&self, hand: &mut Option<Ctx<'p>>, end: u32) -> Option<bool>;
 
-    fn end(&self, ctx: &mut Ctx<'p>, counted: &mut Traces) -> Ended;
+    fn end(&self, ctx: &mut Ctx<'p>, counted: &mut Traces, says: Says<'_>) -> Ended;
 }
 
 impl<'p, Q: Question<'p>> Drawn<'p, Q> {
@@ -104,7 +111,7 @@ impl<'p, Q: Question<'p>> Drawn<'p, Q> {
             let mut hand = None;
             while self.serve(&mut hand, u32::MAX).is_some() {}
         });
-        self.end(ctx, counted)
+        self.end(ctx, counted, &mut |_| {})
     }
 }
 
@@ -121,7 +128,7 @@ impl<'p, Q: Question<'p>> Many<'p> for Drawn<'p, Q> {
         Some(self.search.ends(i, gave, Q::weigh))
     }
 
-    fn end(&self, ctx: &mut Ctx<'p>, counted: &mut Traces) -> Ended {
-        self.asks.end(ctx, self.merged(), counted)
+    fn end(&self, ctx: &mut Ctx<'p>, counted: &mut Traces, says: Says<'_>) -> Ended {
+        self.asks.end(ctx, self.merged(), counted, says)
     }
 }

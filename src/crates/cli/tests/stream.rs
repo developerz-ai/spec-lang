@@ -106,3 +106,30 @@ fn as_text_what_mends_a_check_stands_after_the_checks() {
     let places: Vec<usize> = order.iter().map(|part| at(part)).collect();
     assert!(places.is_sorted(), "{places:?} in\n{text}");
 }
+
+/// A law whose runs take long: that it is red is said before what broke it is made small, in a line that is no verdict.
+#[test]
+fn what_takes_long_to_make_small_is_said_to_be_red_before() {
+    let dir = place("before");
+    let text = "state total: Int = 0;\nrule add(k: 1..=9) = { total = total + k; }\n\
+        fn slowly(n: Int) -> Int = {\n  var at = 0;\n  for _ in 1..=6_000 { at = n; }\n  return at;\n}\n\
+        law low(t: Trace[add]) = slowly(t.states.last.total) <= 20;\n";
+    std::fs::write(dir.join("program/main.slg"), text).unwrap();
+    let few = ["--traces", "20", "--no-cache", "--no-mends"];
+    let ask = |flags: &[&str]| test(&dir, &[&few, flags].concat());
+    let (stream, alone) = (ask(&["--json", "--stream"]), ask(&["--json"]));
+    let lines: Vec<Json> = stream.lines().map(|line| Json::parse(line).unwrap()).collect();
+    let [red, ended, _] = lines.as_slice() else { panic!("{stream}") };
+    let of = |line: &Json, key: &str| line.get(key).and_then(Json::as_str).unwrap_or_default().to_string();
+    assert_eq!(["event", "check", "kind"].map(|key| of(red, key)), ["red", "main.low", "law"]);
+    assert_eq!(["event", "check", "status"].map(|key| of(ended, key)), ["check", "main.low", "fail"]);
+    let (on, calls) = (of(red, "on"), red.get("calls").and_then(Json::as_int).unwrap());
+    assert!(on.starts_with("trace ") && on.contains(", seed ") && calls > 1, "{stream}");
+    assert!(!alone.contains("\"event\"") && alone.contains(&on), "{alone}");
+    let text = ask(&[]);
+    let said =
+        format!("  red: main.low on {on}, {calls} calls. A smaller case is looked for, and the report of the check");
+    let (at, verdict) = (text.find(&said), text.find("FAIL"));
+    assert!(at.is_some() && at < verdict, "{said:?} is not first in\n{text}");
+    assert_eq!(text.matches("FAIL").count(), 1, "{text}");
+}

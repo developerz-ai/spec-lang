@@ -324,7 +324,7 @@ fn a_call_that_cannot_be_carried_out_is_an_error_of_the_tool() {
     let dir = project("wrong", COUNT);
     let cases = [
         ("test", r#"{"runs":0}"#, "`runs` is 1 or more"),
-        ("test", r#"{"fast":true}"#, "there is no `fast`: it takes only, since, seed,"),
+        ("test", r#"{"fast":true}"#, "there is no `fast`: it takes only, since, fail_fast, seed,"),
         ("edit", r#"{"edits":[{"op":"delete","target":"more"}]}"#, "`edits[0].op` is one of replace, add,"),
         ("edit", r#"{"edits":[{"op":"remove"}]}"#, "`edits[0].target` is missing"),
         ("edit", r#"{"edits":[{"op":"replace","target":"more"}]}"#, "edits[0]: `replace` needs `with`"),
@@ -421,6 +421,18 @@ fn no_reply_is_longer_than_a_model_can_take_in() {
     let (said, _) = told(&said[0]);
     assert!(said.starts_with("the program does not check, so nothing ran: 900 errors\n"), "{said}");
     assert!(said.len() < MOST && said.matches("E-NAME-UNKNOWN").count() == 1, "{} bytes: {said}", said.len());
+}
+
+/// While something is mended the first failure is enough, and nobody takes the others for green.
+#[test]
+fn a_test_that_ends_at_the_first_failure_says_how_many_were_not_run() {
+    let source = "fn one() -> Int = 2;\ntest a = { assert one() == 1; }\ntest b = { assert one() == 1; }\n\
+        test c = { assert one() == 2; }\n";
+    let dir = project("fail-fast", source);
+    let said = exchange(&dir, &[call(1, "test", r#"{"fail_fast":true}"#), call(2, "test", "{}")]);
+    let (first, whole) = (told(&said[0]).0, told(&said[1]).0);
+    assert!(first.starts_with("1 failed; 2 not run, for it ended at the first that failed\n"), "{first}");
+    assert!(whole.starts_with("1 passed, 2 failed\n"), "{whole}");
 }
 
 /// A red check comes with the edit that mends it, in a session too, where the program is not on disk.

@@ -1,7 +1,7 @@
 //! What must hold of any values: a test with parameters, and a law without a trace. The parameters are generated from
 //! their types, failures shrunk.
 
-use crate::counterexample::{Counterexample, Ended};
+use crate::counterexample::{Broke, Counterexample, Ended, SLOW, Says};
 use crate::drawn::{Drawn, Question};
 use crate::found::{Found, Since};
 use crate::generate::{Draw, value};
@@ -142,7 +142,7 @@ impl<'p> Question<'p> for OverValues {
         Weight::of(failure.code)
     }
 
-    fn end(&self, ctx: &mut Ctx<'p>, merged: Merged<Diag, FirstPending>, _: &mut Traces) -> Ended {
+    fn end(&self, ctx: &mut Ctx<'p>, merged: Merged<Diag, FirstPending>, _: &mut Traces, says: Says<'_>) -> Ended {
         let (subject, cfg) = (self.subject, ctx.cfg);
         let Some((run, d)) = merged.first else {
             return Ended::pass(merged.digest).leaving(merged.tally.0);
@@ -158,13 +158,13 @@ impl<'p> Question<'p> for OverValues {
         };
         let seed = seed_for(cfg.seed, &self.decl, u64::from(run));
         let how = format!("run {run} of {}, seed {seed} (base seed {})", self.runs, cfg.seed);
-        let (args, d) = if cfg.verdict_only { (args, d) } else { shrink(ctx, subject, args, d) };
+        let (args, d) = if cfg.verdict_only { (args, d) } else { shrink(ctx, subject, args, d, &how, says) };
         broken(ctx, subject, args, d, how)
     }
 }
 
 /// What `found` shows of the property; `None` when it holds there, or takes no such arguments.
-pub(crate) fn again(ctx: &mut Ctx<'_>, subject: Subject, found: Found, since: Since) -> Option<Ended> {
+pub(crate) fn again(ctx: &mut Ctx<'_>, subject: Subject, found: Found, since: Since, says: Says<'_>) -> Option<Ended> {
     let Counterexample::Args(args) = found.case else { return None };
     let params = subject.params(ctx.prog);
     let mut it = ctx.interp().ok()?;
@@ -175,7 +175,7 @@ pub(crate) fn again(ctx: &mut Ctx<'_>, subject: Subject, found: Found, since: Si
     let d = run_with(ctx, subject, &args)?;
     let (args, d) = match since {
         Since::Nothing => (args, d),
-        Since::Edits => shrink(ctx, subject, args, d),
+        Since::Edits => shrink(ctx, subject, args, d, &found.how, says),
     };
     Some(broken(ctx, subject, args, d, found.how))
 }
@@ -210,8 +210,19 @@ pub(crate) fn args_of(ctx: &Ctx<'_>, subject: Subject, decl: &str, run: u32) -> 
     Ok(args)
 }
 
-fn shrink(ctx: &mut Ctx<'_>, subject: Subject, mut args: Vec<Value>, mut d: Diag) -> (Vec<Value>, Diag) {
+/// The smallest values found that fail as `args` do, `on` being the run they are of.
+fn shrink(
+    ctx: &mut Ctx<'_>,
+    subject: Subject,
+    mut args: Vec<Value>,
+    mut d: Diag,
+    on: &str,
+    says: Says<'_>,
+) -> (Vec<Value>, Diag) {
     let (mut budget, mut steps) = (SHRINK_BUDGET, SHRINK_STEPS);
+    if subject.with(ctx, args.clone()).steps >= SLOW {
+        says(Broke { on: on.into(), calls: None, diag: d.clone() });
+    }
     let tys: Vec<Ty> = subject.params(ctx.prog).iter().map(|p| p.ty.clone()).collect();
     'outer: loop {
         for i in 0..args.len() {

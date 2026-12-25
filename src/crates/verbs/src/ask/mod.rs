@@ -20,7 +20,7 @@ use crate::test::{Fate, Judge, Trial, all, is_red};
 use crate::{Loaded, Overlay, Project};
 pub use cost::Cost;
 use cost::Costs;
-use spec_lang_cache::{Store, run_heard};
+use spec_lang_cache::{Follow, Store, run_heard};
 use spec_lang_ir::*;
 use spec_lang_mutate::{Mutant, Op, changes};
 use spec_lang_syntax::Span;
@@ -128,7 +128,7 @@ pub fn ask(
     config: Config,
     store: &Store,
 ) -> Result<Asked, String> {
-    let checks = run_heard(&loaded.program, loaded.index(), &all(loaded), config, store, &|_| {}, &|| false);
+    let checks = run_heard(&loaded.program, loaded.index(), &all(loaded), config, store, Follow::default());
     if let Some(red) = checks.report.checks.iter().find(|c| is_red(c)) {
         return Err(format!("{} is red: what the program should do there is said, and it does not", red.name));
     }

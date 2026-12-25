@@ -284,10 +284,14 @@ impl State {
     fn take(&mut self, news: News) -> bool {
         match news {
             News::Ended(ended) => {
+                let name = Some(&ended.name);
+                self.found.retain(|f| f.check.as_ref() != name);
                 if let (Some(Known::Checked(loaded)), Some((project, _))) = (&self.program, &self.read) {
                     self.found.extend(found_by(project, &loaded.program.prog, &ended));
                 }
-                self.ended.entry(ended.decl.clone()).or_default().push(ended);
+                let all = self.ended.entry(ended.decl.clone()).or_default();
+                all.retain(|e| e.name != ended.name);
+                all.push(ended);
                 true
             }
             News::Checked => {

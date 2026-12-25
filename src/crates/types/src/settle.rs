@@ -5,27 +5,35 @@
 use crate::infer::signature;
 use crate::{Member, Type, Typed};
 use spec_lang_ir::{
-    Arg, Args, AtomicOp, Callee, Change, CoreHead, DeclRef, Expr, ExprId, ExprKind, MutOp, Name, NameTarget, NameUse,
-    Order, Place, PlaceRoot, PlaceStep, Program, Stmt, StmtKind, Take, TypeId, change, slots_of,
+    Arg, Args, AtomicOp, Callee, Change, CoreHead, DeclRef, Expr, ExprId, ExprKind, Name, NameTarget, NameUse, Order,
+    Place, PlaceRoot, PlaceStep, Program, Stmt, StmtKind, Take, TypeId, change, slots_of,
 };
 use spec_lang_syntax::Span;
 use spec_lang_syntax::lexer::lex_from;
 use spec_lang_syntax::token::TokenKind;
 use std::collections::BTreeMap;
 
-/// Makes the calls. `typed` is of `p`, without a mistake, and still is behind it.
-pub fn settle(p: &mut Program, typed: &mut Typed) {
+/// Makes the calls. `typed` is of `p`, and still is behind it. What a mistake hides stays as it is written. Gives the
+/// declaration that the first word behind each of these places means, for [`name`].
+pub(crate) fn settle(p: &mut Program, typed: &mut Typed) -> Vec<(Span, DeclRef)> {
     let is_atomic = |m: &Member| *m == Member::Core(CoreHead::Atomic);
     if p.members.is_empty() && !typed.members.values().any(is_atomic) {
-        return;
+        return Vec::new();
     }
     let names = |d: &DeclRef| signature(p, *d).0.iter().map(|x| x.name).collect();
     let params: BTreeMap<DeclRef, Vec<Name>> = p.members.values().map(|d| (*d, names(d))).collect();
     let mut calls = Calls { typed, params, next: p.expr_count, named: Vec::new() };
     change(p, &mut calls);
     p.expr_count = calls.next;
-    let named = calls.named;
-    let words = named.into_iter().filter_map(|(behind, d)| {
+    calls.named
+}
+
+/// Adds what [`settle`] gave to the names of the program.
+pub(crate) fn name(p: &mut Program, called: Vec<(Span, DeclRef)>) {
+    if called.is_empty() {
+        return;
+    }
+    let words = called.into_iter().filter_map(|(behind, d)| {
         let text = p.sources.get(behind.file)?.text.as_str();
         let word = lex_from(behind.file, text, behind.lo as usize).into_iter().find(|t| t.kind == TokenKind::Word)?;
         Some(NameUse { span: word.span, to: NameTarget::Decl(d) })
@@ -85,9 +93,24 @@ struct Calls<'t> {
     named: Vec<(Span, DeclRef)>,
 }
 
+/// A call of a member: which one, how many parameters it has, and where each argument behind the first one goes.
+struct Fit {
+    callee: Callee,
+    params: usize,
+    slots: Vec<usize>,
+}
+
+impl Fit {
+    fn call(self, first: Expr, args: Vec<Arg>) -> ExprKind {
+        let others = self.slots.into_iter().map(|slot| slot + 1).zip(args.into_iter().map(|a| a.value));
+        let args = Args::given(self.params, std::iter::once((0, first)).chain(others));
+        ExprKind::Call { callee: self.callee, targs: Vec::new(), args }
+    }
+}
+
 impl Calls<'_> {
-    /// `d(first, args)`.
-    fn call(&self, d: DeclRef, first: Expr, args: Vec<Arg>) -> Option<ExprKind> {
+    /// How `d` is called with `args` behind its first one. `None` where they do not fit it.
+    fn fit(&self, d: DeclRef, args: &[Arg]) -> Option<Fit> {
         let callee = match d {
             DeclRef::Fn(f) => Callee::Fn(f),
             DeclRef::Rule(r) => Callee::Rule(r),
@@ -95,9 +118,7 @@ impl Calls<'_> {
         };
         let names: Vec<&str> = self.params.get(&d)?.iter().map(|n| n.as_str()).collect();
         let slots = slots_of(names.get(1..)?, args.iter().map(|a| (a.name.as_deref(), a.span))).ok()?;
-        let others = slots.into_iter().map(|slot| slot + 1).zip(args.into_iter().map(|a| a.value));
-        let args = Args::given(names.len(), std::iter::once((0, first)).chain(others));
-        Some(ExprKind::Call { callee, targs: Vec::new(), args })
+        Some(Fit { callee, params: names.len(), slots })
     }
 
     /// `head.store(n, release)`. What is called on no place stays as it is, for `check` to refuse.
@@ -165,36 +186,31 @@ impl Change for Calls<'_> {
             _ => return,
         };
         let ExprKind::Method { recv, args, .. } = &mut e.kind else { return };
+        let Some(fit) = self.fit(d, args) else { return };
         self.named.push((Span { lo: recv.span.hi, ..e.span }, d));
         let first = std::mem::replace(&mut **recv, Expr::new(ExprKind::Unit, e.span));
-        if let Some(call) = self.call(d, first, std::mem::take(args)) {
-            e.kind = call;
-            self.typed.members.remove(e.id);
-        }
+        e.kind = fit.call(first, std::mem::take(args));
+        self.typed.members.remove(e.id);
     }
 
     fn stmt(&mut self, s: &mut Stmt) {
-        let StmtKind::MemberCall { place, name, args } = &mut s.kind else { return };
-        let (place, args) = (place.clone(), std::mem::take(args));
-        let Some(called) = self.typed.calls.remove(&(s.span.file, s.span.lo)) else {
-            // Of a collection: a place that the language itself changes.
-            let op = match name.as_str() {
-                "push" => MutOp::Push,
-                "insert" => MutOp::Insert,
-                _ => MutOp::Remove,
-            };
-            s.kind = StmtKind::Mutate { place, op, args: args.into_iter().map(|a| a.value).collect() };
+        let StmtKind::MemberCall { place, args, .. } = &mut s.kind else { return };
+        let starts = (s.span.file, s.span.lo);
+        if let Some(op) = self.typed.changes.remove(&starts) {
+            let args = std::mem::take(args).into_iter().map(|a| a.value).collect();
+            s.kind = StmtKind::Mutate { place: place.clone(), op, args };
             return;
-        };
+        }
+        let Some(fit) = self.typed.calls.get(&starts).and_then(|called| self.fit(called.decl, args)) else { return };
+        let Some(called) = self.typed.calls.remove(&starts) else { return };
+        let (place, args) = (place.clone(), std::mem::take(args));
         let at = place.span;
         self.named.push((Span { lo: at.hi, ..s.span }, called.decl));
         let first = self.made(ExprKind::Borrow { mutable: true, place }, at, called.on);
-        if let Some(call) = self.call(called.decl, first, args) {
-            let call = self.made(call, s.span, called.gives);
-            if !called.own.is_empty() {
-                self.typed.insts.insert(call.id, called.own);
-            }
-            s.kind = StmtKind::Expr(call);
+        let call = self.made(fit.call(first, args), s.span, called.gives);
+        if !called.own.is_empty() {
+            self.typed.insts.insert(call.id, called.own);
         }
+        s.kind = StmtKind::Expr(call);
     }
 }

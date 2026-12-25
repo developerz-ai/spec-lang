@@ -1,0 +1,5 @@
+// A type in a signature is asked before any body is read, so the mistake in the other body is not told yet. That it will be
+// is no reason to keep back the library that has the type.
+fn first(region: Region) -> Text = "a"; //~ E-NAME-UNKNOWN
+
+fn second() -> Int = nothing_of_this_name;

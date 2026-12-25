@@ -413,6 +413,13 @@ fn what_was_always_so_is_offered_and_written() {
     let (code, said) = laws(&here, &["balance.slg"]);
     assert_eq!((code, said.as_str()), (Some(0), include_str!("../quoted/laws.txt")), "{said}");
 
+    // Whoever says yes comes to the same offers.
+    let (_, said) = laws(&here, &["balance.slg", "--traces", "100", "--seed", "3", "--jobs", "2", "--steps", "20"]);
+    assert!(
+        said.contains("yes      spec-lang laws balance.slg --seed 3 --traces 100 --steps 20 --write 1\n"),
+        "{said}"
+    );
+
     let program = include_str!("../quoted/balance.slg");
     let place = Place::new("laws", &format!("{program}\ntest nobody_moves = {{ assert balance[Ana] == 9; }}\n"));
     let there = place.0.join("src");

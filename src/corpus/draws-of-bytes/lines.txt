@@ -1,0 +1,84 @@
+# draws.bytes_are_themselves, run 0
+a = b"\x04\xf8\xf0 \xe8"
+b = b"e)\xb5\x10\xa8\xd5"
+# draws.bytes_are_themselves, run 1
+a = b"}\x03.{\x84\xa3gq"
+b = b"}\x03.{\x84\xa3gq"
+# draws.bytes_are_themselves, run 2
+a = b"\xdd\xda\xd1\x14"
+b = b"\xc8\xe7"
+# draws.bytes_are_themselves, run 3
+a = b"\x15\xc7D;\xdf:\xf6\xb6\xfc\x01\x03((\xf46\xc4Tf\x1c>\xbe\xb5~\x92K\xdaO\x8ba\xb7\x17\x06\x8a\x88rk\xb5"
+b = b"\x80\xd0"
+# draws.of_a_size, run 0
+four = b"\x00\x00\x8d\x8d"
+few = b"\x86!"
+one = Chunk(2, body: b"", seal: b"\x00\x00\x8d\x8d")
+# draws.of_a_size, run 1
+four = b"\xa0%P\xa4"
+few = b"\xf9\x7f\xfc\x9eb\xf9"
+one = Chunk(1, body: b"\x8bu", seal: b"\xa0%P\xa4")
+# draws.of_a_size, run 2
+four = b"w\xa3\xe7\xd2"
+few = b"\xd7\xe0\xe2"
+one = Chunk(1, body: b"\xff\xff\xff\xff\xff\xff\xff\xff", seal: b"w\xa3\xe7\xd2")
+# draws.of_a_size, run 3
+four = b"-\x8e\xbe?"
+few = b"q5~\x04H\xa0"
+one = Chunk(1, body: b"\xeb\xef", seal: b"-\x8e\xbe?")
+# draws.a_seal_has_four, trace 0
+draws.send(2, seal: b"\xe9\x17\x8d\xbf") -> Err(fail NotFound)
+draws.send(2, seal: b"~\xdcu\xea") -> Ok(())
+draws.cut(3, body: b"", seal: b"O\xc5\x1f\x1f") -> Ok(())
+draws.send(2, seal: b"\x16XTh") -> Err(fail NotFound)
+draws.chunks = Map(3 -> Chunk(3, body: b"", seal: b"O\xc5\x1f\x1f"))
+draws.sent = [b"O\xc5"]
+# draws.a_seal_has_four, trace 1
+draws.send(1, seal: b"\xff\xff\xff\xff") -> Err(fail NotFound)
+draws.cut(1, body: b"\x00\x00\x00\x00\x00\x00\x00\x00", seal: b"\xff\xff\xff\xff") -> Err(fail Taken)
+draws.send(1, seal: b"\"?P\x87") -> Err(fail NotFound)
+draws.send(2, seal: b"\xff\xff\xff\xff") -> Err(fail NotFound)
+draws.chunks = Map(1 -> Chunk(2, body: b"\xdezuW\xfb\xaa\xeb\xcb", seal: b"(\nZx"), 3 -> Chunk(3, body: b"\xdezuW\xfb\xaa\xeb\xcb", seal: b"\xff\xff\xff\xff"))
+draws.sent = [b"\xff\xff\xff\xff\xff", b"\xdezuW\xfb\xaa\xeb\xcb"]
+# draws.a_seal_has_four, trace 2
+draws.cut(1, body: b"\x8c\xb4", seal: b"\xe9sv\x0d") -> Ok(())
+draws.send(1, seal: b"\xff```") -> Err(fail NotFound)
+draws.send(1, seal: b"\xe9sv\x0d") -> Ok(())
+draws.cut(2, body: b"\x8c\xb4", seal: b"\x8c\xb4\x93I") -> Ok(())
+draws.chunks = Map(2 -> Chunk(2, body: b"\x8c\xb4", seal: b"\x8c\xb4\x93I"))
+draws.sent = [b"\x8c\xb4"]
+# draws.a_seal_has_four, trace 3
+draws.cut(2, body: b"\xba", seal: b"\x00\x00\x00\x00") -> Err(fail Taken)
+draws.cut(2, body: b"", seal: b"r\x9d\x82?") -> Err(fail Taken)
+draws.cut(2, body: b"[~5v\x9d", seal: b"\xb0\xedK}") -> Err(fail Taken)
+draws.cut(2, body: b"\xbd{", seal: b"\xba\x01\xd0\xae") -> Err(fail Taken)
+draws.chunks = Map(2 -> Chunk(3, body: b"f\x82", seal: b"\xb0\xedK}"), 3 -> Chunk(3, body: b"", seal: b"\xa7l\x01\x88"))
+draws.sent = [b"f\x82", b"f\x82", b"\x0cR", b"\xb8\xfc", b"\x85>\x87\x12\xf5\xd2\xd5", b"\x0cR", b"\x0cR", b"", b"f\x82", b"f\x82", b"\xa4", b"", b"\xaac", b"E\xf2", b"\x08", b"\x7f", b"\x08\xcc", b"\xeb", b"\xd0\x1dT\x0c", b"\x8d7", b"t^\x1f", b"\xff\xff", b"\xb3\xa3\xad\xaa\xc9{(\x17", b"\xba", b"\x00", b"f\x82", b"WV", b"\x8f\xac", b"|\xf2", b"\x08~"]
+# draws.what_is_sent_was_there, trace 0
+draws.send(2, seal: b"a\xb9\x10%") -> Err(fail NotFound)
+draws.send(1, seal: b"\x8dw\xa76") -> Err(fail NotFound)
+draws.send(2, seal: b"\xff\xff\xff\x14") -> Err(fail NotFound)
+draws.send(2, seal: b"F\xcd\xb5\xb1") -> Err(fail NotFound)
+draws.chunks = Map(2 -> Chunk(2, body: b"\xfe\xe0\xdf\x17P_", seal: b"\x8dw\xa76"))
+draws.sent = []
+# draws.what_is_sent_was_there, trace 1
+draws.send(2, seal: b"\xb8g*\xc3") -> Err(fail NotFound)
+draws.send(2, seal: b"\x00\x00\x00\x00") -> Err(fail NotFound)
+draws.send(3, seal: b"\xe9\xd91\x82") -> Err(fail NotFound)
+draws.send(2, seal: b"\xe9\xd91\x82") -> Ok(())
+draws.chunks = Map(1 -> Chunk(2, body: b"\x00\x00\x00\x00\x00\x00\x00\x00", seal: b"\x00\x00\x00\x00"))
+draws.sent = [b"\xe9\xd9"]
+# draws.what_is_sent_was_there, trace 2
+draws.send(2, seal: b"=z\x0fe") -> Err(fail NotFound)
+draws.send(3, seal: b"5\xa1\xcc_") -> Err(fail NotFound)
+draws.send(2, seal: b"\x1cg\x8f`") -> Err(fail NotFound)
+draws.send(1, seal: b"\xed<\xf3\xe3") -> Err(fail NotFound)
+draws.chunks = Map()
+draws.sent = []
+# draws.what_is_sent_was_there, trace 3
+draws.send(1, seal: b"N\x024)") -> Err(fail NotFound)
+draws.send(2, seal: b"\xa1&58") -> Err(fail NotFound)
+draws.send(1, seal: b"A3P\xd6") -> Err(fail NotFound)
+draws.send(2, seal: b"\xab\xf90L") -> Err(fail NotFound)
+draws.chunks = Map(1 -> Chunk(2, body: b"\xff\xff\xff\xff\xff\xff\xff\xff", seal: b"\xff\xff\xff\xff"), 2 -> Chunk(2, body: b"\xff\xff\xff\xff\xff\xff\xff\xff", seal: b"\xff\xff\xff\xff"))
+draws.sent = [b"\xb7", b"n\x06", b"\x1b\xfc\xf2", b"~", b"\x00\x00\x00\x00\x00", b"\xcel]\xcc", b"", b"CA\xb6N", b"CA\xb6N", b"A\x80*\xf5C", b"\xff\xff", b"\x00\x00\x00", b"'t\xe3\xbb\xb5\x8et\x0e", b"J", b"\xf4\x8f\xa1\xd4", b"%", b"\x00\x00\x00\x00", b"\x89", b"\xe1\xfb\x02", b"w\x00", b"\x00\x00\x00", b"", b"", b"\x1b\xfc\xf2", b"\x1b\xfc\xf2", b"'t\xe3\xbb\xb5\x8et\x0e", b"\xf88"]

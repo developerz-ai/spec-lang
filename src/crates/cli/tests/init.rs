@@ -47,7 +47,7 @@ fn a_new_project_is_green_and_its_guide_is_true() {
     let mut commands = commands(&read(&game, "AGENTS.md"));
     // After it the others would speak of another name.
     commands.sort_by_key(|c| c.contains(&"--rename".to_string()));
-    assert_eq!(commands.len(), 11, "{commands:?}");
+    assert_eq!(commands.len(), 12, "{commands:?}");
     for command in commands.iter().filter(|c| c[0] != "mcp") {
         let args: Vec<&str> = command.iter().map(String::as_str).collect();
         // `build` has no app to print yet.

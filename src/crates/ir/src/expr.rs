@@ -480,7 +480,8 @@ pub enum StmtKind {
         op: MutOp,
         args: Vec<Expr>,
     },
-    /// `b.clear(i);` where the member's first parameter is `mut`.
+    /// `b.clear(i);` where the member's first parameter is `mut`, and `xs.push(x);` where a declared type has a `push`:
+    /// until the types say which. Behind them it is there only where a mistake hides that.
     MemberCall {
         place: Place,
         name: String,
