@@ -88,6 +88,7 @@ fn an_app_is_checked_and_printed() {
         assert_eq!(code, 0, "{report}");
         assert!(shop.join("out/MyShop/bin/build").is_file(), "{report}");
         assert!(report.contains("start it: ./out/MyShop/bin/build && ./out/MyShop/"), "{report}");
+        assert!(!report.contains("forgets"), "{report}");
     }
 }
 

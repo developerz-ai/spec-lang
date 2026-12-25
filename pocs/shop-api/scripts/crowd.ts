@@ -1,9 +1,10 @@
 // Fifty customers at once, who want more than there is; after them every law of the shop holds of what is stored. Then the
 // same with the server killed in between: what was answered is there. Then requests that come when more is due than one
 // turn does: each has its answer. Then a store that takes no write for a while.
-// Usage: bun scripts/crowd.ts <backend>...
+// Usage: bun scripts/crowd.ts [backend]...
 
-import { type Customer, cents, type Order, programOf, type Reply, type Server, Shop, type Store } from "./lib/shop.ts";
+import { asked } from "../../../scripts/lib/asked.ts";
+import { type Customer, cents, chosen, type Order, programOf, type Reply, type Server, Shop, type Store } from "./lib/shop.ts";
 
 const CUSTOMERS = 50;
 const ROUNDS = 12;
@@ -119,6 +120,8 @@ function open(language: string, size = CUSTOMERS): { shop: Shop; customers: read
   return { shop, customers };
 }
 
+let requests = 0;
+
 async function crowd(language: string): Promise<void> {
   const { shop, customers } = open(language);
   using _ = shop;
@@ -131,6 +134,7 @@ async function crowd(language: string): Promise<void> {
   lawful(shop.store());
   answeredIsStored(shop.store(), seen);
   check(shop.store().Order.length === seen.orders.size, "an order that nobody was told of");
+  requests += seen.asked;
   check(seen.refused > 0, "nobody was refused: the crowd was too small to ask anything");
   console.log(
     `${language}: ${seen.asked} requests of ${CUSTOMERS} at once, ${seen.refused} refused, in ${Math.round(ms)} ms; every law holds`,
@@ -241,9 +245,10 @@ async function full(language: string): Promise<void> {
   console.log(`${language}: a store that takes no write for a while costs nobody the server, and no line comes twice`);
 }
 
-for (const language of process.argv.slice(2)) {
+for (const language of chosen()) {
   await crowd(language);
   await kills(language);
   await late(language);
   await full(language);
 }
+asked(requests, "requests of the crowd");

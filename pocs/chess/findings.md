@@ -59,7 +59,7 @@ Method: user CPU seconds of `/usr/bin/time`, on a machine with 8 cores that did 
 
 | The checks | |
 |---|---|
-| `spec-lang test src --no-cache`, about 145 checks, two runs, the optimised development build of the toolchain | 7.4 s |
+| `spec-lang test src --no-cache`, 168 checks, three runs, the optimised development build of the toolchain | 3.1 s |
 | the 146 checks on a runner of GitHub, by the clock, one run | 0.9 s |
 | the gate on such a runner, by the clock, two runs | `spec` 10 s, `apps` 66 s and 68 s |
 
@@ -67,8 +67,8 @@ The gate was to stay under a minute on an idle machine. I had no idle machine to
 
 | The source | Lines |
 |---|---|
-| the rules, the opponent, the texts and the commands, `src/chess/*.slg` without the laws | 980 |
-| laws and tests | 579 |
+| the rules, the opponent, the texts and the commands, `src/chess/*.slg` without the laws, lines that are not blank | 854 |
+| laws and tests | 645 |
 
 ## Verdict
 

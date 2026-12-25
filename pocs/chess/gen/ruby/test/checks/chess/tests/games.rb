@@ -6,7 +6,7 @@ module Checks
   module ChessTestsGamesChecks
     SUITE = Spec::Testing.suite
 
-    # test games_of_the_books (chess/tests/games.slg:19)
+    # test games_of_the_books (chess/tests/games.slg:20)
     # @why the fool's mate and the scholar's; vectors/games.tsv has the longer ones, for the printed programs
     def self.games_of_the_books(score)
       Chess::Tests::Games.play_all(score)
@@ -18,7 +18,7 @@ module Checks
       params: [SUITE.argument("score", -> { Spec::Type::TEXT })]
     )
 
-    # test a_move_is_understood_either_way (chess/tests/games.slg:26)
+    # test a_move_is_understood_either_way (chess/tests/games.slg:27)
     def self.a_move_is_understood_either_way
       Chess::Tests::Games.play_all("e2e4 e7e5 Nf3 b8c6 f1b5 a6 O-O")
       Spec.assert(Spec::Lists.last(Chess::Game.past).move == Chess::Moves::Move.new(from: 4, to: 6))
@@ -29,7 +29,7 @@ module Checks
       method(:a_move_is_understood_either_way)
     )
 
-    # test the_same_position_again (chess/tests/games.slg:31)
+    # test the_same_position_again (chess/tests/games.slg:32)
     # @why what may be claimed must be claimed; at the fifth time nobody has to
     def self.the_same_position_again
       Chess::Game.set_up(Chess::Fen.read("4k1n1/8/8/8/8/8/8/4K1N1 w - - 0 1"))
@@ -60,7 +60,7 @@ module Checks
     end
     SUITE.test("chess.tests.games.the_same_position_again", method(:the_same_position_again))
 
-    # test fifty_moves (chess/tests/games.slg:52)
+    # test fifty_moves (chess/tests/games.slg:53)
     # @why fifty moves are claimed at the hundredth quiet move of the two sides, or with the move that makes it so; a move that is none makes nothing
     def self.fifty_moves
       Chess::Game.set_up(Chess::Fen.read("4k3/8/8/8/8/8/4R3/4K3 b - - 98 80"))
@@ -80,7 +80,7 @@ module Checks
     end
     SUITE.test("chess.tests.games.fifty_moves", method(:fifty_moves))
 
-    # test nothing_to_take_back (chess/tests/games.slg:67)
+    # test nothing_to_take_back (chess/tests/games.slg:68)
     # @why another game has no past, and one that is over says so whatever the move
     def self.nothing_to_take_back
       Chess::Tests::Games.play_all("f3 e5 g4 Qh4#")
@@ -91,7 +91,7 @@ module Checks
     end
     SUITE.test("chess.tests.games.nothing_to_take_back", method(:nothing_to_take_back))
 
-    # test a_right_that_was_there_once_makes_another_position (chess/tests/games.slg:75)
+    # test a_right_that_was_there_once_makes_another_position (chess/tests/games.slg:76)
     # @why the first of the four times both could still castle: that is not the same position
     def self.a_right_that_was_there_once_makes_another_position
       Chess::Game.set_up(Chess::Fen.read("4k2r/7p/8/8/8/8/7P/4K2R w Kk - 0 1"))
@@ -106,7 +106,7 @@ module Checks
       method(:a_right_that_was_there_once_makes_another_position)
     )
 
-    # test a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken (chess/tests/games.slg:84)
+    # test a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken (chess/tests/games.slg:85)
     # @why a passed square nobody can use is no difference; one that can be used is
     def self.a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken
       Chess::Game.set_up(Chess::Fen.read("4k1n1/8/8/8/8/8/4P3/4K1N1 w - - 0 1"))
@@ -122,6 +122,18 @@ module Checks
     SUITE.test(
       "chess.tests.games.a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken",
       method(:a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken)
+    )
+
+    # test a_passed_square_the_king_forbids_is_no_difference (chess/tests/games.slg:97)
+    # @why nor is one where taking would uncover the king: both pawns leave the rank, and the queen sees it
+    def self.a_passed_square_the_king_forbids_is_no_difference
+      passed = Chess::Fen.read("8/8/8/8/k2Pp2Q/8/8/3K4 b - d3 0 1")
+      Spec.assert(Chess::Ending.same(passed, passed.with(passed: Spec::NONE)))
+      nil
+    end
+    SUITE.test(
+      "chess.tests.games.a_passed_square_the_king_forbids_is_no_difference",
+      method(:a_passed_square_the_king_forbids_is_no_difference)
     )
 
     SUITE.case_of(
@@ -142,5 +154,6 @@ module Checks
     SUITE.scenario("chess.tests.games.nothing_to_take_back")
     SUITE.scenario("chess.tests.games.a_right_that_was_there_once_makes_another_position")
     SUITE.scenario("chess.tests.games.a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken")
+    SUITE.scenario("chess.tests.games.a_passed_square_the_king_forbids_is_no_difference")
   end
 end

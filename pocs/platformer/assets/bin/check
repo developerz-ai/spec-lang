@@ -11,7 +11,7 @@ trap 'rm -rf "$work"' EXIT
 
 step "assets: lint, types"
 bun install --frozen-lockfile >/dev/null
-bunx biome check .
+bunx biome check --error-on-warnings .
 bunx tsc -p .
 
 step "assets: recipes rebuild to the committed GLBs"

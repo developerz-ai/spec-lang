@@ -5,14 +5,14 @@
 module Chess
   module Tests
     module Games
-      # fn move_of (chess/tests/games.slg:11)
+      # fn move_of (chess/tests/games.slg:12)
       def self.move_of(t)
         Spec.try { Chess::Notation.meant(Chess::Game.current, Chess::Game.choices, t) }.or do
           Spec.fail!("Illegal")
         end
       end
 
-      # rule play_all (chess/tests/games.slg:14)
+      # rule play_all (chess/tests/games.slg:15)
       def self.play_all(score)
         Spec.rule do
           Spec::Texts.split(score, " ").each do |t|

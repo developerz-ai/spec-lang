@@ -93,11 +93,28 @@ module Checks
       method(:what_is_said_can_be_passed_on)
     )
 
+    # test a_change_waits_for_what_it_speaks_of (together/terminal.slg:155)
+    # @why a letter that was typed behind another one shows when that one is there, whoever typed it
+    def self.a_change_waits_for_what_it_speaks_of
+      Together::Terminal.open(3)
+      Together::Terminal.hear("2.1 edit 1.1.0 - - b")
+      Together::Terminal.show
+      Together::Terminal.hear("1.1 edit - - - a")
+      Together::Terminal.show
+      Spec::Testing.gives(-> { Spec.effect("cli.out", :text) }) { "\nab\n" }
+      nil
+    end
+    SUITE.test(
+      "together.terminal.a_change_waits_for_what_it_speaks_of",
+      method(:a_change_waits_for_what_it_speaks_of)
+    )
+
     SUITE.scenario("together.terminal.two_people_type_at_once")
     SUITE.scenario("together.terminal.what_one_did_can_be_said_again")
     SUITE.scenario("together.terminal.a_history_is_told_and_read")
     SUITE.scenario("together.terminal.nobody_types_without_a_number")
     SUITE.scenario("together.terminal.a_line_that_is_no_change_refuses_all")
     SUITE.scenario("together.terminal.what_is_said_can_be_passed_on")
+    SUITE.scenario("together.terminal.a_change_waits_for_what_it_speaks_of")
   end
 end

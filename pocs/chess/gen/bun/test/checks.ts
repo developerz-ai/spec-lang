@@ -162,6 +162,13 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
     given: [],
     body: (w, _a) => gamesTests.aPawnJustPassedMakesAnotherPositionOnlyIfItCanBeTaken(w),
   },
+  "chess.tests.games.a_passed_square_the_king_forbids_is_no_difference": {
+    id: "chess.tests.games.a_passed_square_the_king_forbids_is_no_difference",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => gamesTests.aPassedSquareTheKingForbidsIsNoDifference(w),
+  },
   "chess.tests.opponent.best_move": {
     id: "chess.tests.opponent.best_move",
     params: [
@@ -1042,6 +1049,10 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   {
     name: "chess.tests.games.a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken",
     run: (r) => r.test("chess.tests.games.a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken"),
+  },
+  {
+    name: "chess.tests.games.a_passed_square_the_king_forbids_is_no_difference",
+    run: (r) => r.test("chess.tests.games.a_passed_square_the_king_forbids_is_no_difference"),
   },
   {
     name: "chess.tests.opponent.best_move case[0]",

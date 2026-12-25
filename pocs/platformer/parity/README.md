@@ -3,17 +3,19 @@
 > **Design, POC-local.** One set of command-line transcripts every backend must reproduce, byte for byte where the bytes are fixed, alike where they depend on the machine. It is the outside view of [the contract](../docs/contract.md); the spec's own tests run inside each backend.
 
 ```text
-bun scripts/parity/run.ts                 # every built backend, every case
+bun scripts/parity/run.ts                 # every backend, every case
 bun scripts/parity/run.ts --only cpp      # one backend (agreement is then checked among those run)
 ```
 
 The runner starts one `Xvfb` for the whole run when a case calls `shot`, and passes `DISPLAY`, `SKYHOP_RAYLIB` and `SKYHOP_ASSETS` to every program. Programs run in the POC folder.
 
 ```text
-bun scripts/parity/keys.ts                # every key, in the window of every built backend
+bun scripts/parity/keys.ts                # every key, in the window of every backend
 ```
 
 `keys.ts` plays: it opens the window of `play`, waits for the first tick, holds a key or two of the X server's keyboard, presses Esc and reads where the hero went and whether he jumped. So it says which button the game saw, `a: the game saw right, not left`, through raylib and every line between it and the rule. Each key is pressed alone and once more beside another. Each backend has an X server of its own, for a key goes to one window.
+
+A backend that is not built is an error, and so is a case that runs nothing: nobody would miss the answers.
 
 ## Case files
 

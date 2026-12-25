@@ -138,6 +138,7 @@ function others(toy: Toy): [form: string, ...args: string[]][] {
     ["view --as", "view", shop, "--as", "pseudo"],
     ["edges", "edges", "src/corpus/vocab-own-kind", "hall.seats.up"],
     ["build", "build", "src/corpus/app-store", "--app", "ShelfBun", "--out", `${DIR}/app`],
+    ["build", "build", "src/corpus/app-without-store", "--app", "TallyBun", "--out", `${DIR}/forgets`],
     ["build", "build", SUMS, "--target", "ts", "--tests", "--out", `${DIR}/tests`],
     ["bench", "bench", SUMS, "--target", "ts", "--times", "1", "--out", `${DIR}/bench`],
     ["edit", ...edit("--remove", "shop.one")],

@@ -9,7 +9,7 @@ A check that had nothing to ask is green whatever is wrong. So each one, of a le
 - **is red when there is nothing to ask**, and says what is missing: no program, no file under a folder, a filter that leaves nothing, an empty part, no tool. A tool that is not installed leaves the leg to CI (`lacking` in `legs.ts`); a test does not skip itself.
 - **says how much it asked**, on a line of its own: `asked: 697 slg blocks`. The words are the same in every run. [`asked.ts`](../lib/asked.ts) and [`asked.sh`](../lib/asked.sh) print it, and fail when the number is 0.
 - **counts what it reads, not what it means to read**: a test over the programs of the corpus says how many it found and has a floor near that number, since one that reads 30 of 250 is as green as one that reads all.
-- **is held by one fault that it saw**: whoever writes a check plants what it is for, and sees it red.
+- **is held by one fault that it saw**: whoever writes a check plants what it is for, and sees it red. For the rules of a program in `pocs/` a leg does it again at each landing that changes them: `<name>-planted` makes every mistake of its `mistakes/table.json`, and the checks named there have to be red.
 
 `scripts/commands.test.ts` asks commands with nothing left to ask; `filters.test.ts` holds each path that a leg gives to `bun test` against the tests there are, for `bun test a/ b/` is green when only `a/` has any.
 

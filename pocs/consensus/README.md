@@ -63,30 +63,29 @@ Each mistake is one line of `src/` changed ([`mistakes/table.json`](mistakes/tab
 
 | Law | Planted mistake | Right is | Found by the law, of 5 seeds | Its history |
 |---|---|---|---|---|
-| `election_safety` | a server that stops forgets whom it voted for, and votes again in the same term (`vote_forgotten`) | §5.2, figure 2: updated on stable storage before responding | 1 | [12 calls](mistakes/vote_forgotten.txt), as printed |
-| `election_safety` | a server that stops comes back with its log alone (`term_forgotten`) | figure 2: currentTerm is stored | 5 | [5 calls](mistakes/term_forgotten.txt), as printed |
-| `election_safety` | a server votes for everybody who asks (`two_votes`) | §5.2: first come, first served | 5 | [9 calls](mistakes/two_votes.txt), as printed |
-| `election_safety` | a candidate counts the votes of an election it lost (`stale_vote`) | §5.1: an answer of a past term says nothing | 3 | [11 calls](mistakes/stale_vote.txt), as printed |
-| `leader_append_only` | a leader puts a client's value after what is committed, not at the end of its log (`overwrite`) | §5.3: a leader never overwrites its log | 5 | [7 calls](mistakes/overwrite.txt), as printed |
+| `election_safety` | a server that stops forgets whom it voted for, and votes again in the same term (`vote_forgotten`) | §5.2, figure 2: updated on stable storage before responding | 2 | [9 calls](mistakes/vote_forgotten.txt), as printed |
+| `election_safety` | a server that stops comes back with its log alone (`term_forgotten`) | figure 2: currentTerm is stored | 5 | [4 calls](mistakes/term_forgotten.txt), as printed |
+| `election_safety` | a server votes for everybody who asks (`two_votes`) | §5.2: first come, first served | 5 | [8 calls](mistakes/two_votes.txt), as printed |
+| `election_safety` | a candidate counts the votes of an election it lost (`stale_vote`) | §5.1: an answer of a past term says nothing | 2 | [11 calls](mistakes/stale_vote.txt), as printed |
+| `leader_append_only` | a leader puts a client's value after what is committed, not at the end of its log (`overwrite`) | §5.3: a leader never overwrites its log | 5 | [3 calls](mistakes/overwrite.txt), as printed |
 | `log_matching` | a follower looks whether its log is long enough, not whether it agrees (`gap`) | §5.3: the consistency check | 3 | [17 calls](mistakes/gap.txt), as printed |
 | `leader_completeness` | half of the cluster is enough (`half`) | §5.2: a majority | 5 | [7 calls](mistakes/half.txt), as printed |
-| `leader_completeness` | a vote for a candidate with an older log (`older_log`) | §5.4.1: the election restriction | 5 | [10 calls](mistakes/older_log.txt), as printed |
+| `leader_completeness` | a vote for a candidate with an older log (`older_log`) | §5.4.1: the election restriction | 5 | [5 calls](mistakes/older_log.txt), as printed |
 | `leader_completeness` | a leader commits an entry of an older term because a majority holds it (`figure_8`) | §5.4.2, figure 8 | 0 | [10 calls](mistakes/figure_8.txt), worked out from the literature |
-| `leader_completeness` | a follower takes the entries of a leader whose term is over (`stale_append`) | §5.1: a request with a stale term is refused | 1 | [11 calls](mistakes/stale_append.txt), as printed |
-| `leader_completeness` | a late message that shows less cuts off what a later one brought (`cut_always`) | figure 2, AppendEntries 3 and 4: delete only when an entry conflicts | 5 | [11 calls](mistakes/cut_always.txt), as printed |
-| `leader_completeness` | a second change of the cluster before the first is committed (`two_changes`) | D§4.1: one change at a time | 2 | [7 calls](mistakes/two_changes.txt), as printed |
+| `leader_completeness` | a follower takes the entries of a leader whose term is over (`stale_append`) | §5.1: a request with a stale term is refused | 2 | [15 calls](mistakes/stale_append.txt), as printed |
+| `leader_completeness` | a late message that shows less cuts off what a later one brought (`cut_always`) | figure 2, AppendEntries 3 and 4: delete only when an entry conflicts | 5 | [6 calls](mistakes/cut_always.txt), as printed |
+| `leader_completeness` | a second change of the cluster before the first is committed (`two_changes`) | D§4.1: one change at a time | 2 | [9 calls](mistakes/two_changes.txt), as printed |
 | `leader_completeness` | a new leader changes the cluster before it has committed anything of its own (`early_change`) | the bug its author published on raft-dev in July 2015 | 0 | [11 calls](mistakes/early_change.txt), worked out from the literature |
 
-"Found by the law" counts seeds 0 to 4 of the printed Rust checks (`gen/rust/bin/test --seed <n>`) at the default 200 traces of 40 steps. They draw the traces that `spec-lang test` draws. All five laws hold for the program as it is on each of the five seeds. "As printed" is the history `spec-lang test` prints with the mistake planted; three of them, of `vote_forgotten`, `two_changes` and `stale_append`, took more traces than the default, and the first line of the file says how many. Every mistake is also noticed by an example or a story in `src/raft/tests/`, which is how `figure_8` and `early_change` are caught.
+"Found by the law" counts seeds 0 to 4 of `spec-lang test src raft.laws.<law> --seed <n>`, at the default 200 traces of 40 steps. All five laws hold for the program as it is on each of them. "As printed" is the shortest history that one of the five prints with the mistake planted; the first line of its file is the command. Every mistake is also noticed by an example or a story in `src/raft/tests/`, which `bin/check planted` asks, and which is how `figure_8` and `early_change` are caught.
 
-The shortest that the toolchain printed, for a server that comes back without its term (`term_forgotten`): five calls, and two leaders in term 1.
+What it printed for a server that comes back without its term (`term_forgotten`): four calls, and two leaders in term 1.
 
 ```text
-TimeOut(2), arrivals: [24]
-Deliver(0, keep: false), arrivals: [41]
-Restart(2), arrivals: []
-Restart(1), arrivals: [36]
-TimeOut(1), arrivals: [14, 15]
+TimeOut(1), arrivals: [87, 28]
+Restart(2), arrivals: [74]
+Restart(1), arrivals: [42]
+TimeOut(2), arrivals: [2, 82, 82]
 ```
 
 `bin/consensus show term_forgotten` replays it with the servers and the messages under way. The gate replays all thirteen: each breaks its law in the program with the mistake, and none in the program without it.

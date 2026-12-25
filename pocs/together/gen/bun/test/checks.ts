@@ -138,6 +138,13 @@ const tests: Readonly<Record<string, check.Test<World>>> = {
     given: [],
     body: (w, _a) => terminalTests.whatIsSaidCanBePassedOn(w),
   },
+  "together.terminal.a_change_waits_for_what_it_speaks_of": {
+    id: "together.terminal.a_change_waits_for_what_it_speaks_of",
+    params: [],
+    result: rt.unit,
+    given: [],
+    body: (w, _a) => terminalTests.aChangeWaitsForWhatItSpeaksOf(w),
+  },
   "together.tests.page.joined_they_read_the_same": {
     id: "together.tests.page.joined_they_read_the_same",
     params: [{ name: "strokes", type: rt.list(testsPage.Stroke) }],
@@ -458,6 +465,10 @@ export const checks: readonly check.Check<World, WorldValue>[] = [
   {
     name: "together.terminal.what_is_said_can_be_passed_on",
     run: (r) => r.test("together.terminal.what_is_said_can_be_passed_on"),
+  },
+  {
+    name: "together.terminal.a_change_waits_for_what_it_speaks_of",
+    run: (r) => r.test("together.terminal.a_change_waits_for_what_it_speaks_of"),
   },
   {
     name: "together.tests.page.joined_they_read_the_same",

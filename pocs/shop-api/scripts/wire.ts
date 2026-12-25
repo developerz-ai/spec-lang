@@ -1,8 +1,9 @@
 // What an attacker sends: requests that could be read in two ways, that never end, that are too large, and values that
 // want to be a header or a path. Each is sent as bytes to the running server.
-// Usage: bun scripts/wire.ts <backend>...
+// Usage: bun scripts/wire.ts [backend]...
 
-import { programOf, type Server, Shop } from "./lib/shop.ts";
+import { asked } from "../../../scripts/lib/asked.ts";
+import { chosen, programOf, type Server, Shop } from "./lib/shop.ts";
 
 /** What came back on one connection, and whether the server ended it. */
 interface Heard {
@@ -325,6 +326,7 @@ function body(name: string, sent: string | Uint8Array, why: string): Case[] {
 /** One after the other, behind all of `cases`. */
 const alone = (language: string): readonly Case[] => [knocks, names, trees(language), silent];
 
+let attacks = 0;
 async function judge(language: string): Promise<number> {
   using shop = new Shop(programOf(language));
   const { key } = shop.invite("100EUR");
@@ -343,10 +345,12 @@ async function judge(language: string): Promise<number> {
   if (server.log.includes(key)) throw new Error(`${language}: the log has the key of a customer`);
   await server.end();
   const all = cases.length + last.length;
+  attacks += all;
   console.log(`${language}: ${all - wrong} of ${all} attacks end as they should`);
   return wrong;
 }
 
 let wrong = 0;
-for (const language of process.argv.slice(2)) wrong += await judge(language);
+for (const language of chosen()) wrong += await judge(language);
+asked(attacks, "attacks");
 process.exit(wrong === 0 ? 0 : 1);

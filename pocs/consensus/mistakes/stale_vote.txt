@@ -1,4 +1,4 @@
-# As `spec-lang test src raft.laws.election_safety` prints it with the mistake planted: trace 13 of seed 0.
+# As `spec-lang test src raft.laws.election_safety` prints it with the mistake planted.
 TimeOut(3), arrivals: [98, 98]
 Restart(1), arrivals: [5]
 Lose(1), arrivals: [61]

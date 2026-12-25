@@ -267,3 +267,17 @@ pub fn what_is_said_can_be_passed_on(m: &mut Machine) -> R<()> {
     )?;
     Ok(())
 }
+
+/// a letter that was typed behind another one shows when that one is there, whoever typed it
+///
+/// Test `together.terminal.a_change_waits_for_what_it_speaks_of`, `together/terminal.slg:155`.
+pub fn a_change_waits_for_what_it_speaks_of(m: &mut Machine) -> R<()> {
+    open(m, 3)?;
+    hear(m, "2.1 edit 1.1.0 - - b")?;
+    show(m)?;
+    hear(m, "1.1 edit - - - a")?;
+    show(m)?;
+    let tmp1 = rt::settle(crate::machine::out_text(m))?;
+    rt::expect_value(tmp1, String::from("\nab\n"))?;
+    Ok(())
+}

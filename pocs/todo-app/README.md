@@ -1,6 +1,6 @@
 # todo-app: one spec, four backends
 
-> **Two ways out of one source.** A program of about 260 lines of spec-lang in [`src/`](src/) becomes four production command-line programs (Rust, TypeScript on Bun, Ruby, C++) twice. In [`out/`](out/), four model sessions wrote them by hand, acting as the compiler before it existed. In [`gen/`](gen/), the real compiler wrote them: `spec-lang build`, from [`src/`](../../src/README.md) at the repository root. One suite judges all eight byte for byte, and `spec-lang test` checks the source itself.
+> **Two ways out of one source.** 250 lines of spec-lang in [`src/`](src/), and 76 of tests, become a command-line program in Rust, TypeScript on Bun, Ruby and C++, twice. In [`gen/`](gen/) `spec-lang build` prints them. In [`out/`](out/) four model sessions wrote them by hand, before there was a compiler, as the answer it is measured against. One suite judges all eight byte for byte, and `spec-lang test` checks the source itself.
 
 ## The source
 
@@ -51,9 +51,9 @@ app TodoRust(rules: [
 
 Not written anywhere in `src/`: argument parsing, `--help`, exit codes, the JSON store, file locking, atomic writes, the store's strict reader. The [`cli` vocabulary](docs/cli-vocabulary.md) derives them; the [contract](docs/contract.md) fixes their bytes.
 
-## What came out
+## Written by hand
 
-The same rule in each backend (`out/<backend>/`, file shown):
+The same rule in two of the four; [Ruby](out/ruby/lib/todo/board/done.rb) and [C++](out/cpp/src/board/done_reopen.cpp) have it too:
 
 ```rust
 // out/rust/src/board/done.rs
@@ -79,71 +79,34 @@ export function done(w: World, no: TaskNo): Outcome {
 }
 ```
 
-```ruby
-# out/ruby/lib/todo/board/done.rb
-def self.done(world, no:)
-  task = world.task(no, NoTask)
-  raise AlreadyDone unless task.status == Model::Status::OPEN
+Each is laid out as a production project: `model/ render/ board/` (pure), `cli/` (parameter table, parser, help, exit codes), `store/` (strict JSON reader, canonical writer, `flock`, atomic replace), and tests that translate every `@cases`, every `test` by name and every `law` as a seeded property test. Each folder's `NOTES.md` lists its open choices and its optimizations, with the fact of the source that licenses each one.
 
-  moved = task.with(status: Model::Status::DONE)
-  Outcome.new(world: world.put(moved), lines: [Render.line(moved)], reply: nil)
-end
-```
+## Printed by the compiler
 
-```cpp
-// out/cpp/src/board/done_reopen.cpp, condensed: done and reopen share one move
-Result<Nothing> move(const World& w, model::TaskNo no, model::Status from, model::Status to, RuleError wrong) {
-  const auto found = w.tasks.find(no);
-  if (found == w.tasks.end()) return std::unexpected(RuleError::NoTask);
-  if (found->second.status != from) return std::unexpected(wrong);
-  World next = w;
-  next.tasks.at(no).status = to;
-  return Outcome<Nothing>{std::move(next), {render::line(next.tasks.at(no))}, {}};
-}
-```
-
-Each backend has the layout of a production project: `model/ render/ board/` (pure), `cli/` (a static parameter table, parser, help, exit codes), `store/` (strict JSON reader, canonical writer, `flock`, atomic replace), and tests that translate every `@cases`, every `test` by name, and every `law` as a seeded property test. Each folder's `NOTES.md` lists its open choices and its optimizations, with the spec fact that licenses each one.
+`bin/regen` runs `spec-lang build` for each app into `gen/<backend>/`; `bin/regen --check`, part of the gate, fails when the committed output is not what the source builds. Generated files name the declarations and `.slg` lines they come from. The printers know no program and no library ([009](../../docs/decisions/009-one-compiler-any-language.md)).
 
 ## Results
 
-Measured on 2026-11-24, one machine (AMD Ryzen 7 5700X3D, 16 threads, Linux 7.0), warm cache, one run of each command below.
-
 | | Rust | TypeScript (Bun) | Ruby | C++ |
 |---|---|---|---|---|
-| Projected by | Claude Fable 5.2 | Claude Opus 5.5 | Claude Fable 5.2 | Claude Opus 5.5 |
-| Parity cases, alone | 65/65 | 65/65 | 65/65 | 65/65 |
-| Own gate (`out/<b>/bin/check`) | green | green | green | green |
-| Product / test lines | 2061 / 1536 | 1122 / 1005 | 1068 / 1041 | 1968 / 1035 |
-| Third-party libraries | none | fast-check (tests) | minitest, rubocop (dev) | none |
-| Binary | 1.3 MB static | 111 MB (runtime included) | interpreted | 0.96 MB static |
-| Median wall time per command | 0.3 ms | 4.0 ms | 34.2 ms | 0.2 ms |
+| Written by hand by | Claude Fable 5.2 | Claude Opus 5.5 | Claude Fable 5.2 | Claude Opus 5.5 |
+| Parity cases, by hand and printed | 76/76 and 76/76 | 76/76 and 76/76 | 76/76 and 76/76 | 76/76 and 76/76 |
+| Product / test lines, by hand | 2233 / 1554 | 1161 / 1038 | 1106 / 1056 | 2154 / 1051 |
+| `spec-lang build` | 103 ms | 68 ms | 26 ms | 28 ms |
+| Program, by hand and printed | 1.3 and 0.8 MB | 163 and 163 MB, runtime included | interpreted | 0.9 and 0.6 MB |
+| Median per command, by hand and printed | 0.4 and 0.7 ms | 4.7 and 6.1 ms | 12.6 and 21.8 ms | 0.3 and 1.2 ms |
+| `stats` on 100,000 tasks, by hand and printed | 16 and 349 ms | 124 and 971 ms | 968 and 4189 ms | 20 and 424 ms |
 
-The spec was 179 lines of product and 71 of tests that day; `bun scripts/stats/loc.ts` counts what is there now. All four together pass the `--mix` run, where each step of a case runs on the next backend against one shared store, and a race of 40 concurrent `add`s spread over the four, with numbers 1 to 40 and none lost.
+All eight together pass the `--mix` run, where each step of a case runs on the next program against one shared store, and a race of 80 concurrent `add`s spread over the eight, with numbers 1 to 80 and none lost.
 
-Methods: lines from `bun scripts/stats/loc.ts` (non-blank, test by path; Rust inline test modules count as product). Times from `bun scripts/parity/run.ts`: wall time of each `spawnSync`, process start included, median over 160 small runs. Ruby's figure is mostly a version-manager shim on `PATH`: its notes measure 7.8 ms for `--help` with the interpreter called directly. Projection time: 13 to 20 minutes per backend, the agent run time the harness recorded, with one later course change mid-run (optimizations, libraries); not a controlled measurement.
+Method: 2026-12-25, a runner of GitHub (`ubuntu-24.04`) with nothing else on it. Lines from `bun scripts/stats/loc.ts` (non-blank, test by path; Rust inline test modules count as product). Times per command from `bun scripts/parity/run.ts`: wall time of each process, start included, median of 189 runs on small stores. `spec-lang build` and `stats`: median wall time of 5 runs, `stats` on a store of 100,000 tasks, a third of them done. Why the printed programs are slower was not profiled. Writing by hand took 13 to 20 minutes for each backend, as the harness recorded it, with one change of course on the way; not a controlled measurement.
 
 What the projections found is in [findings.md](findings.md).
-
-## Generated by the compiler
-
-`bin/regen` runs `spec-lang build` for each app into `gen/<backend>/`; `bin/regen --check`, part of the gate, fails when the committed output is not what the current source builds. Generated files name the declarations and `.slg` lines they come from.
-
-The printers are general: they know no program and no library ([009](../../docs/decisions/009-one-compiler-any-language.md)). They replaced four emitters written for this app, and **the optimizations those emitters had are gone**.
-
-| | Rust | TypeScript (Bun) | Ruby | C++ |
-|---|---|---|---|---|
-| `spec-lang build`, one run | 39 ms | 14 ms | 4 ms | 189 ms |
-| Parity, on 2026-12-22 | 75/75 | 75/75 | 75/75 | 75/75 |
-| median per command, generated against hand-written | 0.5 against 0.3 ms | 5.0 against 4.1 ms | 39.1 against 34.2 ms | 0.8 against 0.2 ms |
-| `stats` on 100,000 tasks, generated against hand-written | 487 against 18 ms | 8,449 against 129 ms | 2,497 against 873 ms | 376 against 23 ms |
-| the same with the replaced emitters, measured earlier | 23.6 against 20.5 ms | 179 against 143 ms | 1.45 against 0.97 s | 29.3 against 27.1 ms |
-
-Method: 2026-11-24, one machine, load average about 7; `hyperfine -N -w 1 -r 5` for `stats` on a generated store of 100,000 tasks, a third done (not the same store as the last row); medians from `bun scripts/parity/run.ts`, 167 runs. The causes were not profiled.
 
 ## Run it
 
 ```bash
-bin/setup                                  # check toolchains, install deps, build all four
+bin/setup                                  # check toolchains, install deps, build all eight
 bin/todo rust add "ship the POC" --priority high --tags work
 bin/todo ruby list                         # same store, another language
 bin/check                                  # the gate: spec-lang test, gen/ current, eight backend gates, parity
@@ -154,8 +117,8 @@ For agents: [CLAUDE.md](CLAUDE.md), the commands in `.claude/commands/`, the `pr
 
 ## Limits
 
-- Models wrote every file under `out/`. The runtimes in `libs/cli/real/` (store, lock, argument engine) were lifted from those references; the compiler derives the domain, the command table, the help text and the tests. The contract itself is still written by hand.
+- Models wrote every file under `out/`, and the runtimes in `libs/cli/real/` (store, lock, argument engine) were lifted from there, so both sides can share a mistake. The compiler derives the domain, the command table, the help text and the tests. The contract is written by hand.
 - The tests of the hand-written backends were translated by the session that wrote the code.
 - Parity covers the transcripts of `parity/cases`. Behaviour no case pins can differ; [findings](findings.md) lists the known differences.
 - One small program. Size, change over time and teams are not tested.
-- Times are one machine, one run, small stores; they compare start-up more than anything else.
+- Times are of one machine. Those per command compare start-up more than anything else.

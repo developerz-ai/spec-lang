@@ -6,16 +6,18 @@ import { join, resolve } from "node:path";
 export const ROOT = resolve(import.meta.dir, "../..");
 export type Backend = { name: string; exe: string };
 
-/** Those of poc.json that are built, or the ones `--only a,b` names. */
+/** Those of poc.json, or the ones `--only a,b` names. One that is not built is an error: nobody would miss its answers. */
 export function backends(argv: string[]): Backend[] {
   const i = argv.indexOf("--only");
   const only = i >= 0 ? argv[i + 1] : undefined;
   const { programs }: { programs: Record<string, string> } = JSON.parse(readFileSync(join(ROOT, "poc.json"), "utf8"));
-  const all = Object.entries(programs).map(([name, exe]) => ({ name, exe: join(ROOT, exe) }));
-  const wanted = only ? all.filter((b) => only.split(",").includes(b.name)) : all;
-  const missing = wanted.filter((b) => !existsSync(b.exe));
-  for (const b of missing) console.error(`skip ${b.name}: ${b.exe} not built (run its bin/build)`);
-  return wanted.filter((b) => !missing.includes(b));
+  return (only?.split(",") ?? Object.keys(programs)).map((name) => {
+    const program = programs[name];
+    if (program === undefined) throw new Error(`no backend ${name}: one of ${Object.keys(programs).join(", ")}`);
+    const exe = join(ROOT, program);
+    if (!existsSync(exe)) throw new Error(`${name} is not built: run its bin/build, or name the others behind --only`);
+    return { name, exe };
+  });
 }
 
 export function baseEnv(display: string | null): Record<string, string> {

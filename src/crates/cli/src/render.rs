@@ -267,7 +267,10 @@ pub fn output(o: &Output) -> String {
         What::App(name) => {
             let on = if APPS_RUN { "start it" } else { "it does not run on Windows; on Linux or macOS" };
             let start = o.starts.as_ref().map(|s| format!("{on}: {dir}/bin/build && {dir}/{s}\n"));
-            format!("{name}  {} -> {dir}\n{}", o.written, start.unwrap_or_default())
+            let forgets = o.forgets.as_ref().map(|f| {
+                format!("forgets when it ends: {}; `{}` on the app keeps it\n", f.states.join(", "), f.kept_by)
+            });
+            format!("{name}  {} -> {dir}\n{}{}", o.written, start.unwrap_or_default(), forgets.unwrap_or_default())
         }
         What::Tests(target) => format!("checks, {target}  {} -> {dir}\nrun them: {dir}/bin/test\n", o.written),
     }

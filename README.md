@@ -255,7 +255,7 @@ void done(program::Machine& ctx, slg_program::todo::model::TaskNo no) {
 
 </details>
 
-The command line, its help, the JSON store, file locking and the tests around the rule are derived as well. The printed code is not optimised: [measured beside hand-written programs](pocs/todo-app/README.md#generated-by-the-compiler), it is slower.
+The command line, its help, the JSON store, file locking and the tests around the rule are derived as well. The printed code is not optimised: [measured beside hand-written programs](pocs/todo-app/README.md#results), it is slower.
 
 ## What runs today
 

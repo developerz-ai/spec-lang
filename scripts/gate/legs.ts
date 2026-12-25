@@ -163,8 +163,8 @@ const GOLDEN = "src/golden/**";
 /** What a poc.json may name: the gates of a printed program ask nothing of src/. */
 const POC_TOOLS = TOOLS.filter((t) => !["compiler", "target", "docker", "valgrind"].includes(t));
 
-/** The legs of a proof of concept; `assets`: it has models, sounds or pictures, with a gate of their own; `runtimes`: it has library runtimes of its own. An exclusion may name nothing: not every one has a hand-written out/. */
-export function poc({ name, tools, assets, runtimes }: Poc): Leg[] {
+/** The legs of a proof of concept; `assets`: it has models, sounds or pictures, with a gate of their own; `runtimes`: it has library runtimes of its own; `mistakes`: it has some to plant. An exclusion may name nothing: not every one has a hand-written out/. */
+export function poc({ name, tools, assets, runtimes, mistakes }: Poc): Leg[] {
   const dir = `pocs/${name}`;
   const known = POC_TOOLS.filter((t) => tools.includes(t));
   const unknown = tools.filter((t) => !(known as string[]).includes(t));
@@ -201,6 +201,25 @@ export function poc({ name, tools, assets, runtimes }: Poc): Leg[] {
       landing: [`${dir}/src/**`],
       seconds: 12,
     },
+    ...(mistakes
+      ? [
+          {
+            name: `${name}-planted`,
+            area: "pocs" as const,
+            about: `${name}: each known mistake is planted, and the checks that are there for it turn red`,
+            inputs: [
+              ...compilerWithout([...Object.values(PRINTERS), ...SERVERS, "view"]),
+              `${dir}/{src,libs,mistakes,bin}/**`,
+              "scripts/lib/*.sh",
+              "scripts/poc/planted.ts",
+            ],
+            tools: ["compiler" as const],
+            run: [`${dir}/bin/check planted`],
+            landing: true as const,
+            seconds: 10,
+          },
+        ]
+      : []),
     {
       name: `${name}-apps`,
       area: "pocs",

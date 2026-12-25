@@ -861,6 +861,7 @@ void steps_together_terminal_a_history_is_told_and_read(program::Machine& ctx);
 void steps_together_terminal_nobody_types_without_a_number(program::Machine& ctx);
 void steps_together_terminal_a_line_that_is_no_change_refuses_all(program::Machine& ctx);
 void steps_together_terminal_what_is_said_can_be_passed_on(program::Machine& ctx);
+void steps_together_terminal_a_change_waits_for_what_it_speaks_of(program::Machine& ctx);
 void steps_together_tests_page_joined_they_read_the_same(
     program::Machine& ctx, const rt::List<slg_program::together::tests::page::Stroke>& strokes);
 void steps_together_tests_page_cut_and_joined_again(program::Machine& ctx);
@@ -1017,6 +1018,17 @@ void steps_together_terminal_what_is_said_can_be_passed_on(program::Machine& ctx
   slg_program::together::terminal::say(ctx);
   rt::test::step(rt::test::gives([&] { return ctx.use(ctx.out).text(); },
                                  [&] { return "abc\n1.2 edit 1.1.0 - - b\n2.1 edit - - - c\n1.1 edit - - - a\n"s; }));
+}
+
+// a letter that was typed behind another one shows when that one is there, whoever typed it
+// test together.terminal.a_change_waits_for_what_it_speaks_of (together/terminal.slg:155)
+void steps_together_terminal_a_change_waits_for_what_it_speaks_of(program::Machine& ctx) {
+  slg_program::together::terminal::open(ctx, 3_i);
+  slg_program::together::terminal::hear(ctx, "2.1 edit 1.1.0 - - b"s);
+  slg_program::together::terminal::show_(ctx);
+  slg_program::together::terminal::hear(ctx, "1.1 edit - - - a"s);
+  slg_program::together::terminal::show_(ctx);
+  rt::test::step(rt::test::gives([&] { return ctx.use(ctx.out).text(); }, [&] { return "\nab\n"s; }));
 }
 
 // while the wire is whole, both read the same, and nothing is on its way
@@ -1979,6 +1991,8 @@ void run(const rt::test::Config& config) {
              steps_together_terminal_a_line_that_is_no_change_refuses_all);
   suite.test("together.terminal.what_is_said_can_be_passed_on", 14, {},
              steps_together_terminal_what_is_said_can_be_passed_on);
+  suite.test("together.terminal.a_change_waits_for_what_it_speaks_of", 15, {},
+             steps_together_terminal_a_change_waits_for_what_it_speaks_of);
   suite.property("together.tests.page.joined_they_read_the_same", "together.tests.page.joined_they_read_the_same", {},
                  Mentions{{{-1_i, 0_i, 1_i, 2_i, 5_i},
                            {"\n"s, "\r"s, " "s, " edit "s, " redo "s, " undo "s, ","s, "-"s, "."s, "\\"s, "\\\\"s,
@@ -1989,8 +2003,8 @@ void run(const rt::test::Config& config) {
       steps_together_tests_page_joined_they_read_the_same(ctx, arg_0);
     };
   });
-  suite.test("together.tests.page.cut_and_joined_again", 16, {}, steps_together_tests_page_cut_and_joined_again);
-  suite.test("together.tests.page.a_caret_moves_with_its_character", 17, {},
+  suite.test("together.tests.page.cut_and_joined_again", 17, {}, steps_together_tests_page_cut_and_joined_again);
+  suite.test("together.tests.page.a_caret_moves_with_its_character", 18, {},
              steps_together_tests_page_a_caret_moves_with_its_character);
   suite.property("together.tests.page.a_caret_stands_in_the_text", "together.tests.page.a_caret_stands_in_the_text", {},
                  Mentions{{{-1_i, 0_i, 1_i, 2_i, 3_i}, {}}}, []([[maybe_unused]] Gen g) -> Suite::Steps {
@@ -2000,8 +2014,8 @@ void run(const rt::test::Config& config) {
       steps_together_tests_page_a_caret_stands_in_the_text(ctx, arg_0, arg_1);
     };
   });
-  suite.test("together.tests.page.undo_is_ones_own", 19, {}, steps_together_tests_page_undo_is_ones_own);
-  suite.test("together.tests.page.what_is_erased_still_marks_its_place", 20, {},
+  suite.test("together.tests.page.undo_is_ones_own", 20, {}, steps_together_tests_page_undo_is_ones_own);
+  suite.test("together.tests.page.what_is_erased_still_marks_its_place", 21, {},
              steps_together_tests_page_what_is_erased_still_marks_its_place);
   suite.case_fn("together.wire.on_one_line case[0]", []([[maybe_unused]] Machine& ctx) {
     const auto arg_0 = "a b"s;

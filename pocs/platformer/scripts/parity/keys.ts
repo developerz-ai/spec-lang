@@ -1,5 +1,6 @@
-// Press keys in the window of every built backend and say which buttons the game saw. Usage: parity/README.md.
+// Press keys in the window of every backend and say which buttons the game saw. Usage: parity/README.md.
 
+import { asked } from "../../../../scripts/lib/asked.ts";
 import { type Backend, backends, baseEnv, ROOT } from "../lib/backends.ts";
 import { type Key, Keyboard } from "../lib/keyboard.ts";
 import { type Button, buttonsOf, named } from "../lib/pad.ts";
@@ -91,7 +92,7 @@ async function judge(b: Backend): Promise<string[]> {
 }
 
 const list = backends(process.argv.slice(2));
-if (list.length === 0) console.error("no backend built");
 const failures = (await Promise.all(list.map(judge))).flat();
 for (const f of failures) console.error(`FAIL ${f}`);
-process.exit(list.length > 0 && failures.length === 0 ? 0 : 1);
+asked(list.length * (ALONE.length + TOGETHER.length), "keys and pairs");
+process.exit(failures.length === 0 ? 0 : 1);

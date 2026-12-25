@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fresh clone to four built backends. Run once; safe to rerun.
+# Fresh clone to eight built backends. Run once; safe to rerun.
 set -euo pipefail
 # shellcheck source=scripts/lib/help.sh
 source "$(dirname "$0")/../../../scripts/lib/help.sh"

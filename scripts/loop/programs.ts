@@ -2,33 +2,16 @@
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT } from "../lib/files.ts";
+import { type Mistake, planted } from "../poc/planted.ts";
 import { COPIES, median, SAYS, seconds, type Took, watched } from "./watched.ts";
 
 const POCS = join(ROOT, "pocs");
-/** The programs that have a table of mistakes of the kind that is planted here: a text for a text. */
+/** The programs whose mistakes are planted here; others have a table too, and the numbers in README.md are of these. */
 export const TABLED = ["sheet", "chess", "consensus"] as const;
 
-export type Mistake = { name: string; file: string; edits: [string, string][] };
-
 /** The mistakes of a program, from the table that its own gate plants. */
-export function mistakesOf(poc: (typeof TABLED)[number]): Mistake[] {
-  if (poc === "chess") {
-    type Row = { name: string; in: string; edits: [string, string][] };
-    const rows: Row[] = JSON.parse(readFileSync(join(POCS, "chess/planted/mistakes.json"), "utf8"));
-    return rows.map(({ name, in: module, edits }) => ({ name, file: `chess/${module}.slg`, edits }));
-  }
-  type Row = { name: string; file: string; from: string; to: string };
-  const rows: Row[] = JSON.parse(readFileSync(join(POCS, poc, "mistakes/table.json"), "utf8"));
-  return rows.map(({ name, file, from, to }) => ({ name, file, edits: [[from, to]] }));
-}
-
-/** `text` with every edit of the mistake, each at the first place it fits, as the gates of the programs plant it. */
-export function withMistake(text: string, { name, file, edits }: Mistake): string {
-  return edits.reduce((now, [from, to]) => {
-    if (!now.includes(from)) throw new Error(`${name}: ${file} has no such text: ${from}`);
-    return now.replace(from, () => to);
-  }, text);
-}
+export const mistakesOf = (poc: (typeof TABLED)[number]): Mistake[] =>
+  JSON.parse(readFileSync(join(POCS, poc, "mistakes/table.json"), "utf8"));
 
 /** `fast`: until the end with `--fail-fast`. */
 export type Red = { program: string; mistake: string; first: number; end: number; fast: number };
@@ -74,7 +57,7 @@ export async function programs(binary: string, runs: number): Promise<Measured> 
     for (const mistake of TABLED.filter((poc) => poc === program).flatMap(mistakesOf)) {
       const path = join(dir, "src", mistake.file);
       const text = readFileSync(path, "utf8");
-      writeFileSync(path, withMistake(text, mistake));
+      writeFileSync(path, planted(mistake, text));
       const [whole, fast] = [await asked(runs), await asked(runs, "--fail-fast")];
       writeFileSync(path, text);
       out.mistakes.push({

@@ -332,7 +332,7 @@ pub fn stored(lir: &Lir, facts: &Facts, app: &Manifest) -> Vec<(StateId, String)
 }
 
 /// Every rule that runs in the app.
-fn rules_of(lir: &Lir, facts: &Facts, app: &Manifest) -> impl Iterator<Item = RuleId> {
+pub(crate) fn rules_of(lir: &Lir, facts: &Facts, app: &Manifest) -> impl Iterator<Item = RuleId> {
     plan::reached(lir, facts, app).into_iter().filter_map(|c| if let Callee::Rule(r) = c { Some(r) } else { None })
 }
 

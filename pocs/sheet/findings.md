@@ -22,7 +22,7 @@ What the checks found in the first version of the source, before any backend exi
 
 ## Surprises
 
-- **A second definition is the best law.** `plain.slg` is 66 lines and says what a sheet is worth with no index, no order and no history. The one law that holds `book` against it sees 7 of the 16 planted mistakes, and every one that is about recalculating.
+- **A second definition is the best law.** `plain.slg` is 66 lines and says what a sheet is worth with no index, no order and no history. The one law that holds `book` against it sees 7 of the 20 planted mistakes, and every one that is about recalculating.
 - **Drawn starting worlds are worth their price, and the price is a rule of their own.** A law about states is an induction, so its trace must name every rule that writes, through every module. Laws of other shapes then start in sheets no example would build.
 - **The small world matters more than the number of runs.** A cell drawn from the whole sheet is nearly never one that another formula reads. In a corner of four rows and three columns they meet: of the eight mistakes whose traces were counted, each was seen within the first 21 of 200.
 - **The quiet mistakes need a check of their own.** With the way round a circle told backwards, every value is still an error of the right kind in the right cell, and the plain definition asks the same function, so it agrees. A property over nothing but who reads whom sees it in its smallest form, a circle of two.

@@ -18,6 +18,13 @@ export function programOf(language: string): string {
   return path;
 }
 
+/** The backends that a script asks: those named behind it, or all. */
+export function chosen(): readonly string[] {
+  const languages = process.argv.slice(2);
+  languages.forEach(programOf);
+  return languages.length > 0 ? languages : [...programs.keys()];
+}
+
 export interface Reply {
   readonly status: number;
   readonly body: string;

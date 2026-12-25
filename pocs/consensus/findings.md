@@ -26,18 +26,18 @@ What finds them, and how fast. "One trace in" and the shortest history come from
 
 | Mistake | By a law, of 5 seeds | By an example | By a property from the middle, seed 0 | One trace in | Printed: calls, moves | Shortest known, moves |
 |---|---|---|---|---|---|---|
-| `vote_forgotten` | 1 | yes | yes | 702 | 12, 32 | 7 |
-| `term_forgotten` | 5 | yes | yes | 34 | 5, 10 | 7 |
-| `two_votes` | 5 | yes | yes | 23 | 9, 23 | 6 |
-| `stale_vote` | 3 | yes | no | 283 | 11, 32 | 7 |
-| `half` | 5 | yes | yes | 22 | 7, 18 | 15 |
-| `overwrite` | 5 | yes | yes | 2 | 7, 15 | 5 |
+| `vote_forgotten` | 2 | yes | yes | 702 | 9, 22 | 7 |
+| `term_forgotten` | 5 | yes | yes | 34 | 4, 11 | 7 |
+| `two_votes` | 5 | yes | yes | 23 | 8, 18 | 6 |
+| `stale_vote` | 2 | yes | no | 283 | 11, 32 | 7 |
+| `half` | 5 | yes | yes | 22 | 7, 15 | 15 |
+| `overwrite` | 5 | yes | yes | 2 | 3, 5 | 5 |
 | `gap` | 3 | yes | yes | 393 | 17, 38 | 21 |
-| `older_log` | 5 | yes | yes | 11 | 10, 22 | 10 |
+| `older_log` | 5 | yes | yes | 11 | 5, 16 | 10 |
 | `figure_8` | 0 | yes | yes | about 78,000 | not found | 21 |
-| `stale_append` | 1 | yes | no | 3,160 | 11, 20 | not searched to the end |
-| `cut_always` | 5 | yes | no | 25 | 11, 31 | 10 |
-| `two_changes` | 2 | yes | no | 582 | 7, 19 | 14 |
+| `stale_append` | 2 | yes | no | 3,160 | 15, 36 | not searched to the end |
+| `cut_always` | 5 | yes | no | 25 | 6, 14 | 10 |
+| `two_changes` | 2 | yes | no | 582 | 9, 21 | 14 |
 | `early_change` | 0 | yes | no | about 193,000 | not found | 25 |
 
 ## What would help the sampler
@@ -74,7 +74,7 @@ One machine with 8 cores, shared with other builds the whole time (load average 
 
 | What | Number | Method |
 |---|---|---|
-| source | 579 lines in `src/raft/`, 254 in its tests, 44 in `src/apps/` | lines that are not blank |
+| source | 593 lines in `src/raft/`, 350 in its tests, 44 in `src/apps/` | lines that are not blank |
 | written beside it | 732 lines of shell, 170 of the library's four runtimes | the same, without tests |
 | checks | 55 | `spec-lang test src --deny warnings` |
 | those checks, interpreted | 36 s and 46 s | two runs with two builds of the toolchain, 53 of the 55 checks |
@@ -98,5 +98,5 @@ Figure 3 alone is also not enough to keep a program right: it says nothing of a 
 - One protocol, written by one model session that knew the paper and its published mistakes. The mistakes are planted, not made.
 - Rates come from few trials, those of figure 8 and the mistake of 2015 from four. They say which way and how much, not to the digit.
 - The packed copy is no part of this repository. It was compared with the printed TypeScript on 840 random histories of 80 moves over the program and its thirteen mistakes: the same final servers, the same messages by sender, receiver and term, and the same first broken law.
-- Measured with the toolchain `As of 2026-12-22`. A seed draws other traces when the sampler changes, so the counts by seed and the trace numbers in `mistakes/` change with it; the histories themselves do not, and the gate replays them.
+- The counts by seed and the histories in `mistakes/` were asked for with the toolchain `As of 2026-12-25`. When the sampler changes a seed draws other traces, and the command in a file prints another history; the one that is kept goes on breaking its law, and the gate replays it.
 - Nobody but its author has used the page.

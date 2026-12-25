@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 bun install --frozen-lockfile
 bin/shim
-bunx biome check .
+bunx biome check --error-on-warnings .
 bunx tsc --noEmit -p .
 # A frame drawn in software takes seconds on a busy machine: the limit is there to end a hang, not to judge speed.
 if [ -z "${DISPLAY:-}" ] && command -v xvfb-run >/dev/null; then

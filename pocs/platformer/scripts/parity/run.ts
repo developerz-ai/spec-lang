@@ -1,7 +1,8 @@
-// Run the parity transcripts against every built backend. Usage: parity/README.md.
+// Run the parity transcripts against every backend. Usage: parity/README.md.
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { asked } from "../../../../scripts/lib/asked.ts";
 import { type Backend, backends, baseEnv, ROOT } from "../lib/backends.ts";
 import { type Case, parseCases } from "../lib/cases.ts";
 import { startDisplay } from "./display.ts";
@@ -92,10 +93,6 @@ function loadCases(): Case[] {
 
 async function main(): Promise<number> {
   const list = backends(process.argv.slice(2));
-  if (list.length === 0) {
-    console.error("no backend built");
-    return 1;
-  }
   const cases = loadCases();
   const needsDisplay = cases.some((c) => c.steps.some((s) => s.kind === "run" && s.args[0] === "shot"));
   const display = needsDisplay ? await startDisplay() : null;
@@ -124,6 +121,8 @@ async function main(): Promise<number> {
   for (const [name, ts] of timings) console.log(`${name.padEnd(5)} median ${median(ts).toFixed(1)} ms over ${ts.length} runs`);
   for (const f of failures.slice(0, 30)) console.error(`\nFAIL ${f}`);
   if (failures.length > 30) console.error(`\n... ${failures.length - 30} more`);
+  asked(list.length * cases.length, "cases");
+  asked(agreed.size, "lines that all print alike");
   return failures.length ? 1 : 0;
 }
 

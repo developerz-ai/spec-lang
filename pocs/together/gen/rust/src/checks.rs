@@ -449,7 +449,7 @@ fn case_46(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// Arguments of `together.tests.page.joined_they_read_the_same` drawn from its parameters' types.
-fn draw_53(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+fn draw_54(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
     let a0 = crate::draw::list_stroke(m, draw)?;
     Ok(
         Box::new(move |m: &mut Machine| crate::together::tests::page::joined_they_read_the_same(
@@ -460,7 +460,7 @@ fn draw_53(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
 }
 
 /// Arguments of `together.tests.page.a_caret_stands_in_the_text` drawn from its parameters' types.
-fn draw_56(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+fn draw_57(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
     let a0 = crate::draw::few(m, draw)?;
     let a1 = crate::draw::range_0_3(m, draw)?;
     Ok(
@@ -473,7 +473,7 @@ fn draw_56(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
 }
 
 /// `together.wire.on_one_line case[0]`.
-fn case_59(_: &mut Machine) -> R<()> {
+fn case_60(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::on_one_line("a b"))?;
     rt::digest::reply(&got);
     let want: String = String::from("a b");
@@ -481,7 +481,7 @@ fn case_59(_: &mut Machine) -> R<()> {
 }
 
 /// `together.wire.on_one_line case[1]`.
-fn case_60(_: &mut Machine) -> R<()> {
+fn case_61(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::on_one_line("a\nb"))?;
     rt::digest::reply(&got);
     let want: String = String::from("a\\nb");
@@ -489,7 +489,7 @@ fn case_60(_: &mut Machine) -> R<()> {
 }
 
 /// `together.wire.on_one_line case[2]`.
-fn case_61(_: &mut Machine) -> R<()> {
+fn case_62(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::on_one_line("\\n"))?;
     rt::digest::reply(&got);
     let want: String = String::from("\\\\n");
@@ -497,7 +497,7 @@ fn case_61(_: &mut Machine) -> R<()> {
 }
 
 /// `together.wire.on_one_line case[3]`.
-fn case_62(_: &mut Machine) -> R<()> {
+fn case_63(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::on_one_line("\r"))?;
     rt::digest::reply(&got);
     let want: String = String::from("\\r");
@@ -505,7 +505,7 @@ fn case_62(_: &mut Machine) -> R<()> {
 }
 
 /// `together.wire.on_one_line case[4]`.
-fn case_63(_: &mut Machine) -> R<()> {
+fn case_64(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::on_one_line(""))?;
     rt::digest::reply(&got);
     let want: String = String::from("");
@@ -513,7 +513,7 @@ fn case_63(_: &mut Machine) -> R<()> {
 }
 
 /// `together.wire.as_typed case[0]`.
-fn case_64(_: &mut Machine) -> R<()> {
+fn case_65(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::as_typed("a b"))?;
     rt::digest::reply(&got);
     let want: String = String::from("a b");
@@ -521,7 +521,7 @@ fn case_64(_: &mut Machine) -> R<()> {
 }
 
 /// `together.wire.as_typed case[1]`.
-fn case_65(_: &mut Machine) -> R<()> {
+fn case_66(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::as_typed("a\\nb"))?;
     rt::digest::reply(&got);
     let want: String = String::from("a\nb");
@@ -529,7 +529,7 @@ fn case_65(_: &mut Machine) -> R<()> {
 }
 
 /// `together.wire.as_typed case[2]`.
-fn case_66(_: &mut Machine) -> R<()> {
+fn case_67(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::as_typed("\\\\n"))?;
     rt::digest::reply(&got);
     let want: String = String::from("\\n");
@@ -537,7 +537,7 @@ fn case_66(_: &mut Machine) -> R<()> {
 }
 
 /// `together.wire.as_typed case[3]`.
-fn case_67(_: &mut Machine) -> R<()> {
+fn case_68(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::as_typed("\\\\\\n"))?;
     rt::digest::reply(&got);
     let want: String = String::from("\\\n");
@@ -545,7 +545,7 @@ fn case_67(_: &mut Machine) -> R<()> {
 }
 
 /// `together.wire.as_typed case[4]`.
-fn case_68(_: &mut Machine) -> R<()> {
+fn case_69(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::as_typed("\\r"))?;
     rt::digest::reply(&got);
     let want: String = String::from("\r");
@@ -553,7 +553,7 @@ fn case_68(_: &mut Machine) -> R<()> {
 }
 
 /// `together.wire.say case[0]`.
-fn case_69(_: &mut Machine) -> R<()> {
+fn case_70(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::together::wire::say(
             &(crate::together::model::Change {
@@ -568,7 +568,7 @@ fn case_69(_: &mut Machine) -> R<()> {
 }
 
 /// `together.wire.say case[1]`.
-fn case_70(_: &mut Machine) -> R<()> {
+fn case_71(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::together::wire::say(
             &(crate::together::model::Change {
@@ -583,7 +583,7 @@ fn case_70(_: &mut Machine) -> R<()> {
 }
 
 /// `together.wire.say case[2]`.
-fn case_71(_: &mut Machine) -> R<()> {
+fn case_72(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::together::wire::say(
             &(crate::together::model::Change {
@@ -603,7 +603,7 @@ fn case_71(_: &mut Machine) -> R<()> {
 }
 
 /// `together.wire.say case[3]`.
-fn case_72(_: &mut Machine) -> R<()> {
+fn case_73(_: &mut Machine) -> R<()> {
     let got = rt::settle(
         crate::together::wire::say(
             &(crate::together::model::Change {
@@ -642,7 +642,7 @@ fn case_72(_: &mut Machine) -> R<()> {
 }
 
 /// `together.wire.number case[0]`.
-fn case_73(_: &mut Machine) -> R<()> {
+fn case_74(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::number("0"))?;
     rt::digest::reply(&got);
     let want: Int = 0;
@@ -650,7 +650,7 @@ fn case_73(_: &mut Machine) -> R<()> {
 }
 
 /// `together.wire.number case[1]`.
-fn case_74(_: &mut Machine) -> R<()> {
+fn case_75(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::number("12"))?;
     rt::digest::reply(&got);
     let want: Int = 12;
@@ -658,28 +658,28 @@ fn case_74(_: &mut Machine) -> R<()> {
 }
 
 /// `together.wire.number case[2]`.
-fn case_75(_: &mut Machine) -> R<()> {
+fn case_76(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::number(""))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAChange", vec![])
 }
 
 /// `together.wire.number case[3]`.
-fn case_76(_: &mut Machine) -> R<()> {
+fn case_77(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::number("1a"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAChange", vec![])
 }
 
 /// `together.wire.number case[4]`.
-fn case_77(_: &mut Machine) -> R<()> {
+fn case_78(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::number("-1"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAChange", vec![])
 }
 
 /// `together.wire.counted case[0]`.
-fn case_78(_: &mut Machine) -> R<()> {
+fn case_79(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::counted("1"))?;
     rt::digest::reply(&got);
     let want: Int = 1;
@@ -687,14 +687,14 @@ fn case_78(_: &mut Machine) -> R<()> {
 }
 
 /// `together.wire.counted case[1]`.
-fn case_79(_: &mut Machine) -> R<()> {
+fn case_80(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::counted("0"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAChange", vec![])
 }
 
 /// `together.wire.heard case[0]`.
-fn case_80(_: &mut Machine) -> R<()> {
+fn case_81(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::heard("2.8 undo 7"))?;
     rt::digest::reply(&got);
     let want: crate::together::model::Change = crate::together::model::Change {
@@ -705,7 +705,7 @@ fn case_80(_: &mut Machine) -> R<()> {
 }
 
 /// `together.wire.heard case[1]`.
-fn case_81(_: &mut Machine) -> R<()> {
+fn case_82(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::heard("1.1 edit - - - hi  all"))?;
     rt::digest::reply(&got);
     let want: crate::together::model::Change = crate::together::model::Change {
@@ -721,91 +721,91 @@ fn case_81(_: &mut Machine) -> R<()> {
 }
 
 /// `together.wire.heard case[2]`.
-fn case_82(_: &mut Machine) -> R<()> {
+fn case_83(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::heard(""))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAChange", vec![])
 }
 
 /// `together.wire.heard case[3]`.
-fn case_83(_: &mut Machine) -> R<()> {
+fn case_84(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::heard("hello"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAChange", vec![])
 }
 
 /// `together.wire.heard case[4]`.
-fn case_84(_: &mut Machine) -> R<()> {
+fn case_85(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::heard("1.1 edit - -"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAChange", vec![])
 }
 
 /// `together.wire.heard case[5]`.
-fn case_85(_: &mut Machine) -> R<()> {
+fn case_86(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::heard("1.1 edit - - -"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAChange", vec![])
 }
 
 /// `together.wire.heard case[6]`.
-fn case_86(_: &mut Machine) -> R<()> {
+fn case_87(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::heard("01.1 undo 1"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAChange", vec![])
 }
 
 /// `together.wire.heard case[7]`.
-fn case_87(_: &mut Machine) -> R<()> {
+fn case_88(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::heard("1.1 undo 1 "))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAChange", vec![])
 }
 
 /// `together.wire.heard case[8]`.
-fn case_88(_: &mut Machine) -> R<()> {
+fn case_89(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::heard("1.1 erase 1"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAChange", vec![])
 }
 
 /// `together.wire.heard case[9]`.
-fn case_89(_: &mut Machine) -> R<()> {
+fn case_90(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::heard("1.1.4 undo 1"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAChange", vec![])
 }
 
 /// `together.wire.heard case[10]`.
-fn case_90(_: &mut Machine) -> R<()> {
+fn case_91(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::heard("0.1 undo 1"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAChange", vec![])
 }
 
 /// `together.wire.heard case[11]`.
-fn case_91(_: &mut Machine) -> R<()> {
+fn case_92(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::heard("1.0 undo 1"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAChange", vec![])
 }
 
 /// `together.wire.heard case[12]`.
-fn case_92(_: &mut Machine) -> R<()> {
+fn case_93(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::heard("1.1 undo 0"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAChange", vec![])
 }
 
 /// `together.wire.heard case[13]`.
-fn case_93(_: &mut Machine) -> R<()> {
+fn case_94(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::together::wire::heard("1.1 redo 0"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NotAChange", vec![])
 }
 
 /// Arguments of `together.wire.what_is_said_is_heard` drawn from its parameters' types.
-fn draw_94(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+fn draw_95(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
     let a0 = crate::draw::change(m, draw)?;
     Ok(
         Box::new(move |m: &mut Machine| crate::together::wire::what_is_said_is_heard(
@@ -816,7 +816,7 @@ fn draw_94(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
 }
 
 /// Arguments of `together.wire.a_change_is_one_line` drawn from its parameters' types.
-fn draw_95(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+fn draw_96(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
     let a0 = crate::draw::change(m, draw)?;
     Ok(
         Box::new(move |m: &mut Machine| crate::together::wire::a_change_is_one_line(
@@ -921,6 +921,12 @@ pub static TESTS: &[TestDecl<Machine>] = &[
         has_params: false,
         given: &[],
         run: crate::together::terminal::what_is_said_can_be_passed_on,
+    },
+    TestDecl {
+        name: "together.terminal.a_change_waits_for_what_it_speaks_of",
+        has_params: false,
+        given: &[],
+        run: crate::together::terminal::a_change_waits_for_what_it_speaks_of,
     },
     TestDecl {
         name: "together.tests.page.joined_they_read_the_same",
@@ -1550,9 +1556,13 @@ pub static CHECKS: &[Check<Machine>] = &[
         what: What::Test(14),
     },
     Check {
+        name: "together.terminal.a_change_waits_for_what_it_speaks_of",
+        what: What::Test(15),
+    },
+    Check {
         name: "together.tests.page.joined_they_read_the_same",
         what: What::Property {
-            test: 15,
+            test: 16,
             mentions: Mentions {
                 ints: &[-1, 0, 1, 2, 5],
                 texts: &[
@@ -1572,180 +1582,180 @@ pub static CHECKS: &[Check<Machine>] = &[
                 ],
                 ..Mentions::NONE
             },
-            draw: draw_53,
+            draw: draw_54,
         },
     },
     Check {
         name: "together.tests.page.cut_and_joined_again",
-        what: What::Test(16),
+        what: What::Test(17),
     },
     Check {
         name: "together.tests.page.a_caret_moves_with_its_character",
-        what: What::Test(17),
+        what: What::Test(18),
     },
     Check {
         name: "together.tests.page.a_caret_stands_in_the_text",
         what: What::Property {
-            test: 18,
+            test: 19,
             mentions: Mentions {
                 ints: &[-1, 0, 1, 2, 3],
                 ..Mentions::NONE
             },
-            draw: draw_56,
+            draw: draw_57,
         },
     },
     Check {
         name: "together.tests.page.undo_is_ones_own",
-        what: What::Test(19),
-    },
-    Check {
-        name: "together.tests.page.what_is_erased_still_marks_its_place",
         what: What::Test(20),
     },
     Check {
-        name: "together.wire.on_one_line case[0]",
-        what: What::Case(case_59),
+        name: "together.tests.page.what_is_erased_still_marks_its_place",
+        what: What::Test(21),
     },
     Check {
-        name: "together.wire.on_one_line case[1]",
+        name: "together.wire.on_one_line case[0]",
         what: What::Case(case_60),
     },
     Check {
-        name: "together.wire.on_one_line case[2]",
+        name: "together.wire.on_one_line case[1]",
         what: What::Case(case_61),
     },
     Check {
-        name: "together.wire.on_one_line case[3]",
+        name: "together.wire.on_one_line case[2]",
         what: What::Case(case_62),
     },
     Check {
-        name: "together.wire.on_one_line case[4]",
+        name: "together.wire.on_one_line case[3]",
         what: What::Case(case_63),
     },
     Check {
-        name: "together.wire.as_typed case[0]",
+        name: "together.wire.on_one_line case[4]",
         what: What::Case(case_64),
     },
     Check {
-        name: "together.wire.as_typed case[1]",
+        name: "together.wire.as_typed case[0]",
         what: What::Case(case_65),
     },
     Check {
-        name: "together.wire.as_typed case[2]",
+        name: "together.wire.as_typed case[1]",
         what: What::Case(case_66),
     },
     Check {
-        name: "together.wire.as_typed case[3]",
+        name: "together.wire.as_typed case[2]",
         what: What::Case(case_67),
     },
     Check {
-        name: "together.wire.as_typed case[4]",
+        name: "together.wire.as_typed case[3]",
         what: What::Case(case_68),
     },
     Check {
-        name: "together.wire.say case[0]",
+        name: "together.wire.as_typed case[4]",
         what: What::Case(case_69),
     },
     Check {
-        name: "together.wire.say case[1]",
+        name: "together.wire.say case[0]",
         what: What::Case(case_70),
     },
     Check {
-        name: "together.wire.say case[2]",
+        name: "together.wire.say case[1]",
         what: What::Case(case_71),
     },
     Check {
-        name: "together.wire.say case[3]",
+        name: "together.wire.say case[2]",
         what: What::Case(case_72),
     },
     Check {
-        name: "together.wire.number case[0]",
+        name: "together.wire.say case[3]",
         what: What::Case(case_73),
     },
     Check {
-        name: "together.wire.number case[1]",
+        name: "together.wire.number case[0]",
         what: What::Case(case_74),
     },
     Check {
-        name: "together.wire.number case[2]",
+        name: "together.wire.number case[1]",
         what: What::Case(case_75),
     },
     Check {
-        name: "together.wire.number case[3]",
+        name: "together.wire.number case[2]",
         what: What::Case(case_76),
     },
     Check {
-        name: "together.wire.number case[4]",
+        name: "together.wire.number case[3]",
         what: What::Case(case_77),
     },
     Check {
-        name: "together.wire.counted case[0]",
+        name: "together.wire.number case[4]",
         what: What::Case(case_78),
     },
     Check {
-        name: "together.wire.counted case[1]",
+        name: "together.wire.counted case[0]",
         what: What::Case(case_79),
     },
     Check {
-        name: "together.wire.heard case[0]",
+        name: "together.wire.counted case[1]",
         what: What::Case(case_80),
     },
     Check {
-        name: "together.wire.heard case[1]",
+        name: "together.wire.heard case[0]",
         what: What::Case(case_81),
     },
     Check {
-        name: "together.wire.heard case[2]",
+        name: "together.wire.heard case[1]",
         what: What::Case(case_82),
     },
     Check {
-        name: "together.wire.heard case[3]",
+        name: "together.wire.heard case[2]",
         what: What::Case(case_83),
     },
     Check {
-        name: "together.wire.heard case[4]",
+        name: "together.wire.heard case[3]",
         what: What::Case(case_84),
     },
     Check {
-        name: "together.wire.heard case[5]",
+        name: "together.wire.heard case[4]",
         what: What::Case(case_85),
     },
     Check {
-        name: "together.wire.heard case[6]",
+        name: "together.wire.heard case[5]",
         what: What::Case(case_86),
     },
     Check {
-        name: "together.wire.heard case[7]",
+        name: "together.wire.heard case[6]",
         what: What::Case(case_87),
     },
     Check {
-        name: "together.wire.heard case[8]",
+        name: "together.wire.heard case[7]",
         what: What::Case(case_88),
     },
     Check {
-        name: "together.wire.heard case[9]",
+        name: "together.wire.heard case[8]",
         what: What::Case(case_89),
     },
     Check {
-        name: "together.wire.heard case[10]",
+        name: "together.wire.heard case[9]",
         what: What::Case(case_90),
     },
     Check {
-        name: "together.wire.heard case[11]",
+        name: "together.wire.heard case[10]",
         what: What::Case(case_91),
     },
     Check {
-        name: "together.wire.heard case[12]",
+        name: "together.wire.heard case[11]",
         what: What::Case(case_92),
     },
     Check {
-        name: "together.wire.heard case[13]",
+        name: "together.wire.heard case[12]",
         what: What::Case(case_93),
+    },
+    Check {
+        name: "together.wire.heard case[13]",
+        what: What::Case(case_94),
     },
     Check {
         name: "together.wire.what_is_said_is_heard",
         what: What::Property {
-            test: 21,
+            test: 22,
             mentions: Mentions {
                 ints: &[0, 1, 2, 3, 10],
                 texts: &[
@@ -1778,13 +1788,13 @@ pub static CHECKS: &[Check<Machine>] = &[
                 ],
                 ..Mentions::NONE
             },
-            draw: draw_94,
+            draw: draw_95,
         },
     },
     Check {
         name: "together.wire.a_change_is_one_line",
         what: What::Property {
-            test: 22,
+            test: 23,
             mentions: Mentions {
                 ints: &[0, 1],
                 texts: &[
@@ -1804,7 +1814,7 @@ pub static CHECKS: &[Check<Machine>] = &[
                 ],
                 ..Mentions::NONE
             },
-            draw: draw_95,
+            draw: draw_96,
         },
     },
 ];

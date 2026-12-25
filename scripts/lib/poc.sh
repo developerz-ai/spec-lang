@@ -17,7 +17,7 @@ parity() {
   step "vectors: every program gives the known answers" bun ../../scripts/poc/vectors.ts
 }
 
-# gate [spec|assets|apps]: one part of the gate, or all it has. The two halves of `spec` are legs of their own: `printed`, which
+# gate [spec|planted|assets|apps]: one part of the gate, or all it has. The two halves of `spec` are legs of their own: `printed`, which
 # the queue asks before every landing, and `checks`. So is `libs`, what the queue asks of the apps where a proof of concept has
 # runtimes of its own; `apps` builds the same and more.
 gate() {
@@ -26,10 +26,11 @@ gate() {
     printed) poc_printed ;;
     checks) poc_checks ;;
     libs) poc_libs ;;
+    planted) poc_planted "${@:2}" ;;
     assets) poc_assets ;;
     apps) poc_apps ;;
-    all) poc_spec; [ ! -x assets/bin/check ] || poc_assets; poc_apps ;;
-    *) echo "usage: bin/check [spec|assets|apps]" >&2; return 2 ;;
+    all) poc_spec; [ ! -f mistakes/table.json ] || poc_planted; [ ! -x assets/bin/check ] || poc_assets; poc_apps ;;
+    *) echo "usage: bin/check [spec|planted|assets|apps]" >&2; return 2 ;;
   esac
 }
 
@@ -53,6 +54,9 @@ poc_checks() {
   slg=$(../../bin/toolchain)
   step "spec checks, lints and tests, in a minute" in_a_minute "$slg" test src --deny warnings
 }
+
+# poc_planted [part of a name]... [--seeds n]: the known mistakes of mistakes/table.json, planted one by one.
+poc_planted() { step "planted: the checks that are there for a mistake see it" bun ../../scripts/poc/planted.ts "$@"; }
 
 # Somebody waits for these checks after every change, so they get a minute of processor time.
 in_a_minute() {

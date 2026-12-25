@@ -1,11 +1,12 @@
 // One sequence of a few hundred requests, asked of the engine and of every server: each answer is the same, whoever gives
 // it, also when the servers take turns on one store. And each is one that openapi.json has.
-// Usage: SPEC_LANG=<toolchain> bun scripts/same.ts <backend>...
+// Usage: bun scripts/same.ts [backend]...
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { asked } from "../../../scripts/lib/asked.ts";
 import { PATH, unsaid } from "./lib/document.ts";
-import { type Customer, type Order, programOf, type Reply, type Server, Shop, type Store } from "./lib/shop.ts";
+import { type Customer, chosen, type Order, programOf, type Reply, type Server, Shop, type Store } from "./lib/shop.ts";
 
 const STEPS = 400;
 const PROGRAM = join(import.meta.dir, "../src");
@@ -287,14 +288,15 @@ function said(answer: string, gives: Gives): string {
   return status === of ? `Err(fail ${error}${shown(data as never)})` : `${error} with ${status}`;
 }
 
-const languages = process.argv.slice(2);
+const languages = chosen();
 const document = readFileSync(PATH, "utf8");
 for (const language of languages) {
   const { stdout } = Bun.spawnSync([programOf(language), "openapi"]);
   if (stdout.toString() !== document) throw new Error(`${language}: \`openapi\` prints another document than openapi.json has`);
 }
-const toolchain = process.env.SPEC_LANG;
-if (languages.length === 0 || toolchain === undefined) throw new Error("usage: SPEC_LANG=<toolchain> bun scripts/same.ts <backend>...");
+const built = Bun.spawnSync([join(import.meta.dir, "../../../bin/toolchain")]);
+if (!built.success) throw new Error(built.stderr.toString());
+const toolchain = built.stdout.toString().trim();
 const all = steps();
 const runs = new Map<string, readonly string[]>();
 for (const language of languages) runs.set(language, await answers([language], STEPS, all));
@@ -322,4 +324,5 @@ console.log(
   `${all.length} steps of the engine, ${[...runs.keys()].join(", ")}: ${wrongs === 0 ? "every answer is the same" : `${wrongs} differ`}`,
 );
 console.log(counted.join(", "));
+asked(all.length * runs.size, "steps");
 process.exit(wrongs === 0 ? 0 : 1);

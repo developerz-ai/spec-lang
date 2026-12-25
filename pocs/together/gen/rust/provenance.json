@@ -141,6 +141,7 @@
 {"file":"src/together/terminal.rs","start":233,"end":243,"level":"decl","kind":"test","decl":"together.terminal.nobody_types_without_a_number","origin":"together/terminal.slg:132"},
 {"file":"src/together/terminal.rs","start":245,"end":254,"level":"decl","kind":"test","decl":"together.terminal.a_line_that_is_no_change_refuses_all","origin":"together/terminal.slg:139"},
 {"file":"src/together/terminal.rs","start":256,"end":269,"level":"decl","kind":"test","decl":"together.terminal.what_is_said_can_be_passed_on","origin":"together/terminal.slg:146"},
+{"file":"src/together/terminal.rs","start":271,"end":283,"level":"decl","kind":"test","decl":"together.terminal.a_change_waits_for_what_it_speaks_of","origin":"together/terminal.slg:155"},
 {"file":"src/together/tests/page.rs","start":6,"end":8,"level":"decl","kind":"type","decl":"together.tests.page.Side","origin":"together/tests/page.slg:7"},
 {"file":"src/together/tests/page.rs","start":10,"end":48,"level":"decl","kind":"type","decl":"together.tests.page.Stroke","origin":"together/tests/page.slg:9"},
 {"file":"src/together/tests/page.rs","start":50,"end":95,"level":"decl","kind":"test","decl":"together.tests.page.joined_they_read_the_same","origin":"together/tests/page.slg:12"},

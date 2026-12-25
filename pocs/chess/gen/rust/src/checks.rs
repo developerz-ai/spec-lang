@@ -544,7 +544,7 @@ fn case_54(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.opponent.best_move case[0]`: the row's values.
-fn case_61(_: &mut Machine) -> R<Body<Machine>> {
+fn case_62(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("6k1/5ppp/8/8/8/8/8/K3R3 w - - 0 1");
     let a1 = 2;
     Ok(
@@ -558,7 +558,7 @@ fn case_61(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.opponent.best_move case[1]`: the row's values.
-fn case_62(_: &mut Machine) -> R<Body<Machine>> {
+fn case_63(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("6k1/5ppp/8/8/8/8/5PPP/4r1K1 w - - 0 1");
     let a1 = 1;
     Ok(
@@ -572,7 +572,7 @@ fn case_62(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.opponent.best_move case[2]`: the row's values.
-fn case_63(_: &mut Machine) -> R<Body<Machine>> {
+fn case_64(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("7k/8/5K2/8/8/8/8/6Q1 w - - 0 1");
     let a1 = 2;
     Ok(
@@ -586,7 +586,7 @@ fn case_63(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.opponent.best_move case[3]`: the row's values.
-fn case_64(_: &mut Machine) -> R<Body<Machine>> {
+fn case_65(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/3q4/4P3/8/8/4K3 w - - 0 1");
     let a1 = 1;
     Ok(
@@ -600,7 +600,7 @@ fn case_64(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.opponent.best_move case[4]`: the row's values.
-fn case_65(_: &mut Machine) -> R<Body<Machine>> {
+fn case_66(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/2p5/3q4/8/8/8/3R4/4K3 w - - 0 1");
     let a1 = 1;
     Ok(
@@ -614,7 +614,7 @@ fn case_65(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.perft.ways_to_move case[0]`: the row's values.
-fn case_69(_: &mut Machine) -> R<Body<Machine>> {
+fn case_70(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/8/8/4K3 w - - 0 1");
     let a1 = 0;
     Ok(
@@ -628,7 +628,7 @@ fn case_69(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.perft.ways_to_move case[1]`: the row's values.
-fn case_70(_: &mut Machine) -> R<Body<Machine>> {
+fn case_71(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
     let a1 = 1;
     Ok(
@@ -642,7 +642,7 @@ fn case_70(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.perft.ways_to_move case[2]`: the row's values.
-fn case_71(_: &mut Machine) -> R<Body<Machine>> {
+fn case_72(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from(
         "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
     );
@@ -658,7 +658,7 @@ fn case_71(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.perft.ways_to_move case[3]`: the row's values.
-fn case_72(_: &mut Machine) -> R<Body<Machine>> {
+fn case_73(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1");
     let a1 = 2;
     Ok(
@@ -672,7 +672,7 @@ fn case_72(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.perft.ways_to_move case[4]`: the row's values.
-fn case_73(_: &mut Machine) -> R<Body<Machine>> {
+fn case_74(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from(
         "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",
     );
@@ -688,7 +688,7 @@ fn case_73(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.perft.ways_to_move case[5]`: the row's values.
-fn case_74(_: &mut Machine) -> R<Body<Machine>> {
+fn case_75(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8");
     let a1 = 1;
     Ok(
@@ -702,7 +702,7 @@ fn case_74(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.perft.ways_to_move case[6]`: the row's values.
-fn case_75(_: &mut Machine) -> R<Body<Machine>> {
+fn case_76(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from(
         "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10",
     );
@@ -718,7 +718,7 @@ fn case_75(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// Arguments of `chess.tests.reach.an_attacked_square_is_one_a_man_takes_on` drawn from its parameters' types.
-fn draw_76(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
+fn draw_77(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
     let a0 = crate::draw::board(m, draw)?;
     let a1 = crate::draw::side(m, draw)?;
     let a2 = crate::draw::range_0_3(m, draw)?;
@@ -733,7 +733,7 @@ fn draw_76(m: &mut Machine, draw: &mut Draw<'_>) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.castling case[0]`: the row's values.
-fn case_77(_: &mut Machine) -> R<Body<Machine>> {
+fn case_78(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1");
     let a1 = String::from("e1g1");
     Ok(
@@ -747,7 +747,7 @@ fn case_77(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.castling case[1]`: the row's values.
-fn case_78(_: &mut Machine) -> R<Body<Machine>> {
+fn case_79(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1");
     let a1 = String::from("e1c1");
     Ok(
@@ -761,7 +761,7 @@ fn case_78(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.castling case[2]`: the row's values.
-fn case_79(_: &mut Machine) -> R<Body<Machine>> {
+fn case_80(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("r3k2r/8/8/8/8/8/8/R3K2R w kq - 0 1");
     let a1 = String::from("e1g1");
     Ok(
@@ -775,7 +775,7 @@ fn case_79(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.castling case[3]`: the row's values.
-fn case_80(_: &mut Machine) -> R<Body<Machine>> {
+fn case_81(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/8/4r3/R3K2R w KQ - 0 1");
     let a1 = String::from("e1g1");
     Ok(
@@ -789,7 +789,7 @@ fn case_80(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.castling case[4]`: the row's values.
-fn case_81(_: &mut Machine) -> R<Body<Machine>> {
+fn case_82(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/5r2/8/R3K2R w KQ - 0 1");
     let a1 = String::from("e1g1");
     Ok(
@@ -803,7 +803,7 @@ fn case_81(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.castling case[5]`: the row's values.
-fn case_82(_: &mut Machine) -> R<Body<Machine>> {
+fn case_83(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/6r1/8/R3K2R w KQ - 0 1");
     let a1 = String::from("e1g1");
     Ok(
@@ -817,7 +817,7 @@ fn case_82(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.castling case[6]`: the row's values.
-fn case_83(_: &mut Machine) -> R<Body<Machine>> {
+fn case_84(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/7r/8/R3K2R w KQ - 0 1");
     let a1 = String::from("e1g1");
     Ok(
@@ -831,7 +831,7 @@ fn case_83(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.castling case[7]`: the row's values.
-fn case_84(_: &mut Machine) -> R<Body<Machine>> {
+fn case_85(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/1r6/8/R3K2R w KQ - 0 1");
     let a1 = String::from("e1c1");
     Ok(
@@ -845,7 +845,7 @@ fn case_84(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.castling case[8]`: the row's values.
-fn case_85(_: &mut Machine) -> R<Body<Machine>> {
+fn case_86(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/8/8/RN2K2R w KQ - 0 1");
     let a1 = String::from("e1c1");
     Ok(
@@ -859,7 +859,7 @@ fn case_85(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.leads_to case[0]`: the row's values.
-fn case_86(_: &mut Machine) -> R<Body<Machine>> {
+fn case_87(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 3 7");
     let a1 = String::from("e1g1");
     Ok(
@@ -873,7 +873,7 @@ fn case_86(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.leads_to case[1]`: the row's values.
-fn case_87(_: &mut Machine) -> R<Body<Machine>> {
+fn case_88(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 3 7");
     let a1 = String::from("e1c1");
     Ok(
@@ -887,7 +887,7 @@ fn case_87(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.leads_to case[2]`: the row's values.
-fn case_88(_: &mut Machine) -> R<Body<Machine>> {
+fn case_89(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 3 7");
     let a1 = String::from("e8g8");
     Ok(
@@ -901,7 +901,7 @@ fn case_88(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.leads_to case[3]`: the row's values.
-fn case_89(_: &mut Machine) -> R<Body<Machine>> {
+fn case_90(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 3 7");
     let a1 = String::from("e8c8");
     Ok(
@@ -915,7 +915,7 @@ fn case_89(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.leads_to case[4]`: the row's values.
-fn case_90(_: &mut Machine) -> R<Body<Machine>> {
+fn case_91(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 3 7");
     let a1 = String::from("a1a8");
     Ok(
@@ -929,7 +929,7 @@ fn case_90(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.leads_to case[5]`: the row's values.
-fn case_91(_: &mut Machine) -> R<Body<Machine>> {
+fn case_92(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/8/4P3/4K3 w - - 5 9");
     let a1 = String::from("e2e4");
     Ok(
@@ -943,7 +943,7 @@ fn case_91(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.leads_to case[6]`: the row's values.
-fn case_92(_: &mut Machine) -> R<Body<Machine>> {
+fn case_93(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 9");
     let a1 = String::from("e5d6");
     Ok(
@@ -957,7 +957,7 @@ fn case_92(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.leads_to case[7]`: the row's values.
-fn case_93(_: &mut Machine) -> R<Body<Machine>> {
+fn case_94(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/P7/8/8/8/8/8/4K3 w - - 0 1");
     let a1 = String::from("a7a8n");
     Ok(
@@ -971,7 +971,7 @@ fn case_93(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.in_passing case[0]`: the row's values.
-fn case_94(_: &mut Machine) -> R<Body<Machine>> {
+fn case_95(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1");
     let a1 = String::from("e5d6");
     Ok(
@@ -985,7 +985,7 @@ fn case_94(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.in_passing case[1]`: the row's values.
-fn case_95(_: &mut Machine) -> R<Body<Machine>> {
+fn case_96(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/3pP3/8/8/8/4K3 w - - 0 1");
     let a1 = String::from("e5d6");
     Ok(
@@ -999,7 +999,7 @@ fn case_95(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.in_passing case[2]`: the row's values.
-fn case_96(_: &mut Machine) -> R<Body<Machine>> {
+fn case_97(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("8/8/8/K2pP2r/8/8/8/4k3 w - d6 0 1");
     let a1 = String::from("e5d6");
     Ok(
@@ -1013,7 +1013,7 @@ fn case_96(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.in_passing case[3]`: the row's values.
-fn case_97(_: &mut Machine) -> R<Body<Machine>> {
+fn case_98(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("8/8/8/8/k2Pp2Q/8/8/3K4 b - d3 0 1");
     let a1 = String::from("e4d3");
     Ok(
@@ -1027,7 +1027,7 @@ fn case_97(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.in_passing case[4]`: the row's values.
-fn case_98(_: &mut Machine) -> R<Body<Machine>> {
+fn case_99(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("8/8/8/2k5/3Pp3/8/8/4K3 b - d3 0 1");
     let a1 = String::from("e4d3");
     Ok(
@@ -1041,7 +1041,7 @@ fn case_98(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.pins_and_checks case[0]`: the row's values.
-fn case_99(_: &mut Machine) -> R<Body<Machine>> {
+fn case_100(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4r1k1/8/8/8/8/8/4R3/4K3 w - - 0 1");
     let a1 = String::from("e2e8");
     Ok(
@@ -1057,7 +1057,7 @@ fn case_99(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.pins_and_checks case[1]`: the row's values.
-fn case_100(_: &mut Machine) -> R<Body<Machine>> {
+fn case_101(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4r1k1/8/8/8/8/8/4R3/4K3 w - - 0 1");
     let a1 = String::from("e2d2");
     Ok(
@@ -1073,7 +1073,7 @@ fn case_100(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.pins_and_checks case[2]`: the row's values.
-fn case_101(_: &mut Machine) -> R<Body<Machine>> {
+fn case_102(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4r1k1/8/8/8/8/8/4N3/4K3 w - - 0 1");
     let a1 = String::from("e2c3");
     Ok(
@@ -1089,7 +1089,7 @@ fn case_101(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.pins_and_checks case[3]`: the row's values.
-fn case_102(_: &mut Machine) -> R<Body<Machine>> {
+fn case_103(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/4r3/8/8/4K3 w - - 0 1");
     let a1 = String::from("e1e2");
     Ok(
@@ -1105,7 +1105,7 @@ fn case_102(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.pins_and_checks case[4]`: the row's values.
-fn case_103(_: &mut Machine) -> R<Body<Machine>> {
+fn case_104(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/4r3/8/8/4K3/8 w - - 0 1");
     let a1 = String::from("e2e1");
     Ok(
@@ -1121,7 +1121,7 @@ fn case_103(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.pins_and_checks case[5]`: the row's values.
-fn case_104(_: &mut Machine) -> R<Body<Machine>> {
+fn case_105(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/8/3rr3/4K3 w - - 0 1");
     let a1 = String::from("e1d2");
     Ok(
@@ -1137,7 +1137,7 @@ fn case_104(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.makes_sense case[0]`: the row's values.
-fn case_105(_: &mut Machine) -> R<Body<Machine>> {
+fn case_106(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/3pP3/8/8/8/4K2R w K d6 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1150,7 +1150,7 @@ fn case_105(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.makes_sense case[1]`: the row's values.
-fn case_106(_: &mut Machine) -> R<Body<Machine>> {
+fn case_107(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/8/8/8 w - - 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1163,7 +1163,7 @@ fn case_106(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.makes_sense case[2]`: the row's values.
-fn case_107(_: &mut Machine) -> R<Body<Machine>> {
+fn case_108(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("8/8/8/8/8/8/8/4K3 w - - 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1176,7 +1176,7 @@ fn case_107(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.makes_sense case[3]`: the row's values.
-fn case_108(_: &mut Machine) -> R<Body<Machine>> {
+fn case_109(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/8/1P6/P3K3 w - - 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1189,7 +1189,7 @@ fn case_108(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.makes_sense case[4]`: the row's values.
-fn case_109(_: &mut Machine) -> R<Body<Machine>> {
+fn case_110(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("1p2k3/8/8/8/8/8/1P6/4K3 w - - 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1202,7 +1202,7 @@ fn case_109(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.makes_sense case[5]`: the row's values.
-fn case_110(_: &mut Machine) -> R<Body<Machine>> {
+fn case_111(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/8/8/4K2R w KQ - 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1215,7 +1215,7 @@ fn case_110(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.makes_sense case[6]`: the row's values.
-fn case_111(_: &mut Machine) -> R<Body<Machine>> {
+fn case_112(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/8/4K3/7R w K - 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1228,7 +1228,7 @@ fn case_111(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.makes_sense case[7]`: the row's values.
-fn case_112(_: &mut Machine) -> R<Body<Machine>> {
+fn case_113(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/8/8/4RK2 w - - 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1241,7 +1241,7 @@ fn case_112(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.makes_sense case[8]`: the row's values.
-fn case_113(_: &mut Machine) -> R<Body<Machine>> {
+fn case_114(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/4P3/3p4/8/8/4K3 w - d5 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1254,7 +1254,7 @@ fn case_113(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.makes_sense case[9]`: the row's values.
-fn case_114(_: &mut Machine) -> R<Body<Machine>> {
+fn case_115(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/3n4/3pP3/8/8/8/4K3 w - d6 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1267,7 +1267,7 @@ fn case_114(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.makes_sense case[10]`: the row's values.
-fn case_115(_: &mut Machine) -> R<Body<Machine>> {
+fn case_116(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/3n4/8/3pP3/8/8/8/4K3 w - d6 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1280,7 +1280,7 @@ fn case_115(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.makes_sense case[11]`: the row's values.
-fn case_116(_: &mut Machine) -> R<Body<Machine>> {
+fn case_117(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/3PP3/8/8/8/4K3 w - d6 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1293,7 +1293,7 @@ fn case_116(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.same_position case[0]`: the row's values.
-fn case_117(_: &mut Machine) -> R<Body<Machine>> {
+fn case_118(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/8/8/R3K3 w Q - 0 1");
     let a1 = String::from("4k3/8/8/8/8/8/8/R3K3 w Q - 8 5");
     Ok(
@@ -1307,7 +1307,7 @@ fn case_117(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.same_position case[1]`: the row's values.
-fn case_118(_: &mut Machine) -> R<Body<Machine>> {
+fn case_119(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/8/8/R3K3 w Q - 0 1");
     let a1 = String::from("4k3/8/8/8/8/8/8/R3K3 b Q - 0 1");
     Ok(
@@ -1321,7 +1321,7 @@ fn case_118(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.same_position case[2]`: the row's values.
-fn case_119(_: &mut Machine) -> R<Body<Machine>> {
+fn case_120(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/8/8/R3K3 w Q - 0 1");
     let a1 = String::from("4k3/8/8/8/8/8/8/R3K3 w - - 0 1");
     Ok(
@@ -1335,7 +1335,7 @@ fn case_119(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.same_position case[3]`: the row's values.
-fn case_120(_: &mut Machine) -> R<Body<Machine>> {
+fn case_121(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1");
     let a1 = String::from("4k3/8/8/3pP3/8/8/8/4K3 w - - 0 1");
     Ok(
@@ -1349,7 +1349,7 @@ fn case_120(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.same_position case[4]`: the row's values.
-fn case_121(_: &mut Machine) -> R<Body<Machine>> {
+fn case_122(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/3p4/8/8/8/4K3 w - d6 0 1");
     let a1 = String::from("4k3/8/8/3p4/8/8/8/4K3 w - - 0 1");
     Ok(
@@ -1363,7 +1363,7 @@ fn case_121(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.said case[0]`: the row's values.
-fn case_122(_: &mut Machine) -> R<Body<Machine>> {
+fn case_123(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1");
     let a1 = String::from("e1g1");
     Ok(
@@ -1377,7 +1377,7 @@ fn case_122(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.said case[1]`: the row's values.
-fn case_123(_: &mut Machine) -> R<Body<Machine>> {
+fn case_124(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1");
     let a1 = String::from("e1c1");
     Ok(
@@ -1391,7 +1391,7 @@ fn case_123(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.said case[2]`: the row's values.
-fn case_124(_: &mut Machine) -> R<Body<Machine>> {
+fn case_125(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("5k2/8/8/8/8/8/8/4K2R w K - 0 1");
     let a1 = String::from("e1g1");
     Ok(
@@ -1405,7 +1405,7 @@ fn case_124(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.said case[3]`: the row's values.
-fn case_125(_: &mut Machine) -> R<Body<Machine>> {
+fn case_126(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/8/8/Q3K3 w - - 0 1");
     let a1 = String::from("a1c1");
     Ok(
@@ -1419,7 +1419,7 @@ fn case_125(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.said case[4]`: the row's values.
-fn case_126(_: &mut Machine) -> R<Body<Machine>> {
+fn case_127(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/8/8/Q3K3 w - - 0 1");
     let a1 = String::from("e1e2");
     Ok(
@@ -1433,7 +1433,7 @@ fn case_126(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.said case[5]`: the row's values.
-fn case_127(_: &mut Machine) -> R<Body<Machine>> {
+fn case_128(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("1k6/8/8/8/4Q2Q/8/8/K6Q w - - 0 1");
     let a1 = String::from("e4e1");
     Ok(
@@ -1447,7 +1447,7 @@ fn case_127(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.said case[6]`: the row's values.
-fn case_128(_: &mut Machine) -> R<Body<Machine>> {
+fn case_129(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("1k6/8/8/8/4Q2Q/8/8/K6Q w - - 0 1");
     let a1 = String::from("h1e1");
     Ok(
@@ -1461,7 +1461,7 @@ fn case_128(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.said case[7]`: the row's values.
-fn case_129(_: &mut Machine) -> R<Body<Machine>> {
+fn case_130(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("1k6/8/8/8/4Q2Q/8/8/K6Q w - - 0 1");
     let a1 = String::from("h4e1");
     Ok(
@@ -1475,7 +1475,7 @@ fn case_129(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.said case[8]`: the row's values.
-fn case_130(_: &mut Machine) -> R<Body<Machine>> {
+fn case_131(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1");
     let a1 = String::from("e5d6");
     Ok(
@@ -1489,7 +1489,7 @@ fn case_130(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.said case[9]`: the row's values.
-fn case_131(_: &mut Machine) -> R<Body<Machine>> {
+fn case_132(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/P7/8/8/8/8/8/4K3 w - - 0 1");
     let a1 = String::from("a7a8q");
     Ok(
@@ -1503,7 +1503,7 @@ fn case_131(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.promotions case[0]`: the row's values.
-fn case_132(_: &mut Machine) -> R<Body<Machine>> {
+fn case_133(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/P7/8/8/8/8/8/4K3 w - - 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1521,7 +1521,7 @@ fn case_132(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.promotions case[1]`: the row's values.
-fn case_133(_: &mut Machine) -> R<Body<Machine>> {
+fn case_134(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1543,7 +1543,7 @@ fn case_133(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.over case[0]`: the row's values.
-fn case_134(_: &mut Machine) -> R<Body<Machine>> {
+fn case_135(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from(
         "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3",
     );
@@ -1560,7 +1560,7 @@ fn case_134(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.over case[1]`: the row's values.
-fn case_135(_: &mut Machine) -> R<Body<Machine>> {
+fn case_136(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1575,7 +1575,7 @@ fn case_135(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.over case[2]`: the row's values.
-fn case_136(_: &mut Machine) -> R<Body<Machine>> {
+fn case_137(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("7k/6Q1/6K1/8/8/8/8/8 b - - 150 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1590,7 +1590,7 @@ fn case_136(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.over case[3]`: the row's values.
-fn case_137(_: &mut Machine) -> R<Body<Machine>> {
+fn case_138(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/8/8/4KQ2 b - - 150 99");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1605,7 +1605,7 @@ fn case_137(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.over case[4]`: the row's values.
-fn case_138(_: &mut Machine) -> R<Body<Machine>> {
+fn case_139(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/8/8/4KQ2 b - - 149 99");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1618,7 +1618,7 @@ fn case_138(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.over case[5]`: the row's values.
-fn case_139(_: &mut Machine) -> R<Body<Machine>> {
+fn case_140(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/8/8/4K3 w - - 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1633,7 +1633,7 @@ fn case_139(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.over case[6]`: the row's values.
-fn case_140(_: &mut Machine) -> R<Body<Machine>> {
+fn case_141(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/8/8/4KB2 w - - 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1648,7 +1648,7 @@ fn case_140(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.over case[7]`: the row's values.
-fn case_141(_: &mut Machine) -> R<Body<Machine>> {
+fn case_142(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4kb2/8/8/8/8/8/8/4KB2 w - - 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1661,7 +1661,7 @@ fn case_141(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.over case[8]`: the row's values.
-fn case_142(_: &mut Machine) -> R<Body<Machine>> {
+fn case_143(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("2b1k3/8/8/8/8/8/8/4KB2 w - - 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1676,7 +1676,7 @@ fn case_142(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.over case[9]`: the row's values.
-fn case_143(_: &mut Machine) -> R<Body<Machine>> {
+fn case_144(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/8/8/3NKN2 w - - 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1689,7 +1689,7 @@ fn case_143(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.over case[10]`: the row's values.
-fn case_144(_: &mut Machine) -> R<Body<Machine>> {
+fn case_145(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/8/8/4KN2 w - - 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1704,7 +1704,7 @@ fn case_144(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.over case[11]`: the row's values.
-fn case_145(_: &mut Machine) -> R<Body<Machine>> {
+fn case_146(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4kn2/8/8/8/8/8/8/4KB2 w - - 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1717,7 +1717,7 @@ fn case_145(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.over case[12]`: the row's values.
-fn case_146(_: &mut Machine) -> R<Body<Machine>> {
+fn case_147(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4kn2/8/8/8/8/8/8/2B1K3 w - - 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1730,7 +1730,7 @@ fn case_146(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.rules.over case[13]`: the row's values.
-fn case_147(_: &mut Machine) -> R<Body<Machine>> {
+fn case_148(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1743,7 +1743,7 @@ fn case_147(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.table.how_a_position_stands case[0]`: the row's values.
-fn case_149(_: &mut Machine) -> R<Body<Machine>> {
+fn case_150(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/7p/8/8/8/8/P7/4K3 w - - 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1758,7 +1758,7 @@ fn case_149(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.table.how_a_position_stands case[1]`: the row's values.
-fn case_150(_: &mut Machine) -> R<Body<Machine>> {
+fn case_151(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/7p/8/8/8/8/P7/4K3 b - - 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1773,7 +1773,7 @@ fn case_150(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.table.how_a_position_stands case[2]`: the row's values.
-fn case_151(_: &mut Machine) -> R<Body<Machine>> {
+fn case_152(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/7p/8/8/8/8/P3r3/4K3 w - - 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1788,7 +1788,7 @@ fn case_151(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.table.how_a_position_stands case[3]`: the row's values.
-fn case_152(_: &mut Machine) -> R<Body<Machine>> {
+fn case_153(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from(
         "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3",
     );
@@ -1805,7 +1805,7 @@ fn case_152(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.table.how_a_position_stands case[4]`: the row's values.
-fn case_153(_: &mut Machine) -> R<Body<Machine>> {
+fn case_154(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("R5k1/5ppp/8/8/8/8/8/K7 b - - 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1820,7 +1820,7 @@ fn case_153(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.table.how_a_position_stands case[5]`: the row's values.
-fn case_154(_: &mut Machine) -> R<Body<Machine>> {
+fn case_155(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("k7/2Q5/8/8/8/8/8/K7 b - - 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1835,7 +1835,7 @@ fn case_154(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.table.how_a_position_stands case[6]`: the row's values.
-fn case_155(_: &mut Machine) -> R<Body<Machine>> {
+fn case_156(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/8/8/4K3 w - - 0 1");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1850,7 +1850,7 @@ fn case_155(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.table.how_a_position_stands case[7]`: the row's values.
-fn case_156(_: &mut Machine) -> R<Body<Machine>> {
+fn case_157(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = String::from("4k3/8/8/8/8/8/4R3/4K3 b - - 150 120");
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1867,7 +1867,7 @@ fn case_156(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.table.how_a_game_ended case[0]`: the row's values.
-fn case_157(_: &mut Machine) -> R<Body<Machine>> {
+fn case_158(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = crate::chess::ending::Reason::Threefold;
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1882,7 +1882,7 @@ fn case_157(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.table.how_a_game_ended case[1]`: the row's values.
-fn case_158(_: &mut Machine) -> R<Body<Machine>> {
+fn case_159(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = crate::chess::ending::Reason::Fivefold;
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -1897,7 +1897,7 @@ fn case_158(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `chess.tests.table.how_a_game_ended case[2]`: the row's values.
-fn case_159(_: &mut Machine) -> R<Body<Machine>> {
+fn case_160(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = crate::chess::ending::Reason::FiftyMoves;
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -2018,6 +2018,12 @@ pub static TESTS: &[TestDecl<Machine>] = &[
         has_params: false,
         given: &[],
         run: crate::chess::tests::games::a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken,
+    },
+    TestDecl {
+        name: "chess.tests.games.a_passed_square_the_king_forbids_is_no_difference",
+        has_params: false,
+        given: &[],
+        run: crate::chess::tests::games::a_passed_square_the_king_forbids_is_no_difference,
     },
     TestDecl {
         name: "chess.tests.opponent.best_move",
@@ -2963,717 +2969,721 @@ pub static CHECKS: &[Check<Machine>] = &[
         what: What::Test(14),
     },
     Check {
+        name: "chess.tests.games.a_passed_square_the_king_forbids_is_no_difference",
+        what: What::Test(15),
+    },
+    Check {
         name: "chess.tests.opponent.best_move case[0]",
         what: What::TestCase {
-            test: 15,
-            args: case_61,
+            test: 16,
+            args: case_62,
         },
     },
     Check {
         name: "chess.tests.opponent.best_move case[1]",
         what: What::TestCase {
-            test: 15,
-            args: case_62,
+            test: 16,
+            args: case_63,
         },
     },
     Check {
         name: "chess.tests.opponent.best_move case[2]",
         what: What::TestCase {
-            test: 15,
-            args: case_63,
+            test: 16,
+            args: case_64,
         },
     },
     Check {
         name: "chess.tests.opponent.best_move case[3]",
         what: What::TestCase {
-            test: 15,
-            args: case_64,
+            test: 16,
+            args: case_65,
         },
     },
     Check {
         name: "chess.tests.opponent.best_move case[4]",
         what: What::TestCase {
-            test: 15,
-            args: case_65,
+            test: 16,
+            args: case_66,
         },
     },
     Check {
         name: "chess.tests.opponent.leaving_moves_out_changes_nothing",
-        what: What::Test(16),
-    },
-    Check {
-        name: "chess.tests.opponent.the_first_capture_is_not_the_last_word",
         what: What::Test(17),
     },
     Check {
-        name: "chess.tests.opponent.the_machine_plays",
+        name: "chess.tests.opponent.the_first_capture_is_not_the_last_word",
         what: What::Test(18),
+    },
+    Check {
+        name: "chess.tests.opponent.the_machine_plays",
+        what: What::Test(19),
     },
     Check {
         name: "chess.tests.perft.ways_to_move case[0]",
         what: What::TestCase {
-            test: 19,
-            args: case_69,
+            test: 20,
+            args: case_70,
         },
     },
     Check {
         name: "chess.tests.perft.ways_to_move case[1]",
         what: What::TestCase {
-            test: 19,
-            args: case_70,
+            test: 20,
+            args: case_71,
         },
     },
     Check {
         name: "chess.tests.perft.ways_to_move case[2]",
         what: What::TestCase {
-            test: 19,
-            args: case_71,
+            test: 20,
+            args: case_72,
         },
     },
     Check {
         name: "chess.tests.perft.ways_to_move case[3]",
         what: What::TestCase {
-            test: 19,
-            args: case_72,
+            test: 20,
+            args: case_73,
         },
     },
     Check {
         name: "chess.tests.perft.ways_to_move case[4]",
         what: What::TestCase {
-            test: 19,
-            args: case_73,
+            test: 20,
+            args: case_74,
         },
     },
     Check {
         name: "chess.tests.perft.ways_to_move case[5]",
         what: What::TestCase {
-            test: 19,
-            args: case_74,
+            test: 20,
+            args: case_75,
         },
     },
     Check {
         name: "chess.tests.perft.ways_to_move case[6]",
         what: What::TestCase {
-            test: 19,
-            args: case_75,
+            test: 20,
+            args: case_76,
         },
     },
     Check {
         name: "chess.tests.reach.an_attacked_square_is_one_a_man_takes_on",
         what: What::Property {
-            test: 20,
+            test: 21,
             mentions: Mentions {
                 ints: &[-2, -1, 0, 1, 2, 3, 7, 8, 63],
-                consts: crate::seen::test_20,
+                consts: crate::seen::test_21,
                 ..Mentions::NONE
             },
-            draw: draw_76,
+            draw: draw_77,
         },
     },
     Check {
         name: "chess.tests.rules.castling case[0]",
         what: What::TestCase {
-            test: 21,
-            args: case_77,
+            test: 22,
+            args: case_78,
         },
     },
     Check {
         name: "chess.tests.rules.castling case[1]",
         what: What::TestCase {
-            test: 21,
-            args: case_78,
+            test: 22,
+            args: case_79,
         },
     },
     Check {
         name: "chess.tests.rules.castling case[2]",
         what: What::TestCase {
-            test: 21,
-            args: case_79,
+            test: 22,
+            args: case_80,
         },
     },
     Check {
         name: "chess.tests.rules.castling case[3]",
         what: What::TestCase {
-            test: 21,
-            args: case_80,
+            test: 22,
+            args: case_81,
         },
     },
     Check {
         name: "chess.tests.rules.castling case[4]",
         what: What::TestCase {
-            test: 21,
-            args: case_81,
+            test: 22,
+            args: case_82,
         },
     },
     Check {
         name: "chess.tests.rules.castling case[5]",
         what: What::TestCase {
-            test: 21,
-            args: case_82,
+            test: 22,
+            args: case_83,
         },
     },
     Check {
         name: "chess.tests.rules.castling case[6]",
         what: What::TestCase {
-            test: 21,
-            args: case_83,
+            test: 22,
+            args: case_84,
         },
     },
     Check {
         name: "chess.tests.rules.castling case[7]",
         what: What::TestCase {
-            test: 21,
-            args: case_84,
-        },
-    },
-    Check {
-        name: "chess.tests.rules.castling case[8]",
-        what: What::TestCase {
-            test: 21,
+            test: 22,
             args: case_85,
         },
     },
     Check {
-        name: "chess.tests.rules.leads_to case[0]",
+        name: "chess.tests.rules.castling case[8]",
         what: What::TestCase {
             test: 22,
             args: case_86,
         },
     },
     Check {
+        name: "chess.tests.rules.leads_to case[0]",
+        what: What::TestCase {
+            test: 23,
+            args: case_87,
+        },
+    },
+    Check {
         name: "chess.tests.rules.leads_to case[1]",
         what: What::TestCase {
-            test: 22,
-            args: case_87,
+            test: 23,
+            args: case_88,
         },
     },
     Check {
         name: "chess.tests.rules.leads_to case[2]",
         what: What::TestCase {
-            test: 22,
-            args: case_88,
+            test: 23,
+            args: case_89,
         },
     },
     Check {
         name: "chess.tests.rules.leads_to case[3]",
         what: What::TestCase {
-            test: 22,
-            args: case_89,
+            test: 23,
+            args: case_90,
         },
     },
     Check {
         name: "chess.tests.rules.leads_to case[4]",
         what: What::TestCase {
-            test: 22,
-            args: case_90,
+            test: 23,
+            args: case_91,
         },
     },
     Check {
         name: "chess.tests.rules.leads_to case[5]",
         what: What::TestCase {
-            test: 22,
-            args: case_91,
+            test: 23,
+            args: case_92,
         },
     },
     Check {
         name: "chess.tests.rules.leads_to case[6]",
         what: What::TestCase {
-            test: 22,
-            args: case_92,
-        },
-    },
-    Check {
-        name: "chess.tests.rules.leads_to case[7]",
-        what: What::TestCase {
-            test: 22,
+            test: 23,
             args: case_93,
         },
     },
     Check {
-        name: "chess.tests.rules.in_passing case[0]",
+        name: "chess.tests.rules.leads_to case[7]",
         what: What::TestCase {
             test: 23,
             args: case_94,
         },
     },
     Check {
+        name: "chess.tests.rules.in_passing case[0]",
+        what: What::TestCase {
+            test: 24,
+            args: case_95,
+        },
+    },
+    Check {
         name: "chess.tests.rules.in_passing case[1]",
         what: What::TestCase {
-            test: 23,
-            args: case_95,
+            test: 24,
+            args: case_96,
         },
     },
     Check {
         name: "chess.tests.rules.in_passing case[2]",
         what: What::TestCase {
-            test: 23,
-            args: case_96,
+            test: 24,
+            args: case_97,
         },
     },
     Check {
         name: "chess.tests.rules.in_passing case[3]",
         what: What::TestCase {
-            test: 23,
-            args: case_97,
-        },
-    },
-    Check {
-        name: "chess.tests.rules.in_passing case[4]",
-        what: What::TestCase {
-            test: 23,
+            test: 24,
             args: case_98,
         },
     },
     Check {
-        name: "chess.tests.rules.pins_and_checks case[0]",
+        name: "chess.tests.rules.in_passing case[4]",
         what: What::TestCase {
             test: 24,
             args: case_99,
         },
     },
     Check {
+        name: "chess.tests.rules.pins_and_checks case[0]",
+        what: What::TestCase {
+            test: 25,
+            args: case_100,
+        },
+    },
+    Check {
         name: "chess.tests.rules.pins_and_checks case[1]",
         what: What::TestCase {
-            test: 24,
-            args: case_100,
+            test: 25,
+            args: case_101,
         },
     },
     Check {
         name: "chess.tests.rules.pins_and_checks case[2]",
         what: What::TestCase {
-            test: 24,
-            args: case_101,
+            test: 25,
+            args: case_102,
         },
     },
     Check {
         name: "chess.tests.rules.pins_and_checks case[3]",
         what: What::TestCase {
-            test: 24,
-            args: case_102,
+            test: 25,
+            args: case_103,
         },
     },
     Check {
         name: "chess.tests.rules.pins_and_checks case[4]",
         what: What::TestCase {
-            test: 24,
-            args: case_103,
-        },
-    },
-    Check {
-        name: "chess.tests.rules.pins_and_checks case[5]",
-        what: What::TestCase {
-            test: 24,
+            test: 25,
             args: case_104,
         },
     },
     Check {
-        name: "chess.tests.rules.makes_sense case[0]",
+        name: "chess.tests.rules.pins_and_checks case[5]",
         what: What::TestCase {
             test: 25,
             args: case_105,
         },
     },
     Check {
+        name: "chess.tests.rules.makes_sense case[0]",
+        what: What::TestCase {
+            test: 26,
+            args: case_106,
+        },
+    },
+    Check {
         name: "chess.tests.rules.makes_sense case[1]",
         what: What::TestCase {
-            test: 25,
-            args: case_106,
+            test: 26,
+            args: case_107,
         },
     },
     Check {
         name: "chess.tests.rules.makes_sense case[2]",
         what: What::TestCase {
-            test: 25,
-            args: case_107,
+            test: 26,
+            args: case_108,
         },
     },
     Check {
         name: "chess.tests.rules.makes_sense case[3]",
         what: What::TestCase {
-            test: 25,
-            args: case_108,
+            test: 26,
+            args: case_109,
         },
     },
     Check {
         name: "chess.tests.rules.makes_sense case[4]",
         what: What::TestCase {
-            test: 25,
-            args: case_109,
+            test: 26,
+            args: case_110,
         },
     },
     Check {
         name: "chess.tests.rules.makes_sense case[5]",
         what: What::TestCase {
-            test: 25,
-            args: case_110,
+            test: 26,
+            args: case_111,
         },
     },
     Check {
         name: "chess.tests.rules.makes_sense case[6]",
         what: What::TestCase {
-            test: 25,
-            args: case_111,
+            test: 26,
+            args: case_112,
         },
     },
     Check {
         name: "chess.tests.rules.makes_sense case[7]",
         what: What::TestCase {
-            test: 25,
-            args: case_112,
+            test: 26,
+            args: case_113,
         },
     },
     Check {
         name: "chess.tests.rules.makes_sense case[8]",
         what: What::TestCase {
-            test: 25,
-            args: case_113,
+            test: 26,
+            args: case_114,
         },
     },
     Check {
         name: "chess.tests.rules.makes_sense case[9]",
         what: What::TestCase {
-            test: 25,
-            args: case_114,
+            test: 26,
+            args: case_115,
         },
     },
     Check {
         name: "chess.tests.rules.makes_sense case[10]",
         what: What::TestCase {
-            test: 25,
-            args: case_115,
-        },
-    },
-    Check {
-        name: "chess.tests.rules.makes_sense case[11]",
-        what: What::TestCase {
-            test: 25,
+            test: 26,
             args: case_116,
         },
     },
     Check {
-        name: "chess.tests.rules.same_position case[0]",
+        name: "chess.tests.rules.makes_sense case[11]",
         what: What::TestCase {
             test: 26,
             args: case_117,
         },
     },
     Check {
+        name: "chess.tests.rules.same_position case[0]",
+        what: What::TestCase {
+            test: 27,
+            args: case_118,
+        },
+    },
+    Check {
         name: "chess.tests.rules.same_position case[1]",
         what: What::TestCase {
-            test: 26,
-            args: case_118,
+            test: 27,
+            args: case_119,
         },
     },
     Check {
         name: "chess.tests.rules.same_position case[2]",
         what: What::TestCase {
-            test: 26,
-            args: case_119,
+            test: 27,
+            args: case_120,
         },
     },
     Check {
         name: "chess.tests.rules.same_position case[3]",
         what: What::TestCase {
-            test: 26,
-            args: case_120,
-        },
-    },
-    Check {
-        name: "chess.tests.rules.same_position case[4]",
-        what: What::TestCase {
-            test: 26,
+            test: 27,
             args: case_121,
         },
     },
     Check {
-        name: "chess.tests.rules.said case[0]",
+        name: "chess.tests.rules.same_position case[4]",
         what: What::TestCase {
             test: 27,
             args: case_122,
         },
     },
     Check {
+        name: "chess.tests.rules.said case[0]",
+        what: What::TestCase {
+            test: 28,
+            args: case_123,
+        },
+    },
+    Check {
         name: "chess.tests.rules.said case[1]",
         what: What::TestCase {
-            test: 27,
-            args: case_123,
+            test: 28,
+            args: case_124,
         },
     },
     Check {
         name: "chess.tests.rules.said case[2]",
         what: What::TestCase {
-            test: 27,
-            args: case_124,
+            test: 28,
+            args: case_125,
         },
     },
     Check {
         name: "chess.tests.rules.said case[3]",
         what: What::TestCase {
-            test: 27,
-            args: case_125,
+            test: 28,
+            args: case_126,
         },
     },
     Check {
         name: "chess.tests.rules.said case[4]",
         what: What::TestCase {
-            test: 27,
-            args: case_126,
+            test: 28,
+            args: case_127,
         },
     },
     Check {
         name: "chess.tests.rules.said case[5]",
         what: What::TestCase {
-            test: 27,
-            args: case_127,
+            test: 28,
+            args: case_128,
         },
     },
     Check {
         name: "chess.tests.rules.said case[6]",
         what: What::TestCase {
-            test: 27,
-            args: case_128,
+            test: 28,
+            args: case_129,
         },
     },
     Check {
         name: "chess.tests.rules.said case[7]",
         what: What::TestCase {
-            test: 27,
-            args: case_129,
+            test: 28,
+            args: case_130,
         },
     },
     Check {
         name: "chess.tests.rules.said case[8]",
         what: What::TestCase {
-            test: 27,
-            args: case_130,
-        },
-    },
-    Check {
-        name: "chess.tests.rules.said case[9]",
-        what: What::TestCase {
-            test: 27,
+            test: 28,
             args: case_131,
         },
     },
     Check {
-        name: "chess.tests.rules.promotions case[0]",
+        name: "chess.tests.rules.said case[9]",
         what: What::TestCase {
             test: 28,
             args: case_132,
         },
     },
     Check {
-        name: "chess.tests.rules.promotions case[1]",
+        name: "chess.tests.rules.promotions case[0]",
         what: What::TestCase {
-            test: 28,
+            test: 29,
             args: case_133,
         },
     },
     Check {
-        name: "chess.tests.rules.over case[0]",
+        name: "chess.tests.rules.promotions case[1]",
         what: What::TestCase {
             test: 29,
             args: case_134,
         },
     },
     Check {
+        name: "chess.tests.rules.over case[0]",
+        what: What::TestCase {
+            test: 30,
+            args: case_135,
+        },
+    },
+    Check {
         name: "chess.tests.rules.over case[1]",
         what: What::TestCase {
-            test: 29,
-            args: case_135,
+            test: 30,
+            args: case_136,
         },
     },
     Check {
         name: "chess.tests.rules.over case[2]",
         what: What::TestCase {
-            test: 29,
-            args: case_136,
+            test: 30,
+            args: case_137,
         },
     },
     Check {
         name: "chess.tests.rules.over case[3]",
         what: What::TestCase {
-            test: 29,
-            args: case_137,
+            test: 30,
+            args: case_138,
         },
     },
     Check {
         name: "chess.tests.rules.over case[4]",
         what: What::TestCase {
-            test: 29,
-            args: case_138,
+            test: 30,
+            args: case_139,
         },
     },
     Check {
         name: "chess.tests.rules.over case[5]",
         what: What::TestCase {
-            test: 29,
-            args: case_139,
+            test: 30,
+            args: case_140,
         },
     },
     Check {
         name: "chess.tests.rules.over case[6]",
         what: What::TestCase {
-            test: 29,
-            args: case_140,
+            test: 30,
+            args: case_141,
         },
     },
     Check {
         name: "chess.tests.rules.over case[7]",
         what: What::TestCase {
-            test: 29,
-            args: case_141,
+            test: 30,
+            args: case_142,
         },
     },
     Check {
         name: "chess.tests.rules.over case[8]",
         what: What::TestCase {
-            test: 29,
-            args: case_142,
+            test: 30,
+            args: case_143,
         },
     },
     Check {
         name: "chess.tests.rules.over case[9]",
         what: What::TestCase {
-            test: 29,
-            args: case_143,
+            test: 30,
+            args: case_144,
         },
     },
     Check {
         name: "chess.tests.rules.over case[10]",
         what: What::TestCase {
-            test: 29,
-            args: case_144,
+            test: 30,
+            args: case_145,
         },
     },
     Check {
         name: "chess.tests.rules.over case[11]",
         what: What::TestCase {
-            test: 29,
-            args: case_145,
+            test: 30,
+            args: case_146,
         },
     },
     Check {
         name: "chess.tests.rules.over case[12]",
         what: What::TestCase {
-            test: 29,
-            args: case_146,
+            test: 30,
+            args: case_147,
         },
     },
     Check {
         name: "chess.tests.rules.over case[13]",
         what: What::TestCase {
-            test: 29,
-            args: case_147,
+            test: 30,
+            args: case_148,
         },
     },
     Check {
         name: "chess.tests.table.a_board_is_drawn_with_white_below",
-        what: What::Test(30),
+        what: What::Test(31),
     },
     Check {
         name: "chess.tests.table.how_a_position_stands case[0]",
         what: What::TestCase {
-            test: 31,
-            args: case_149,
+            test: 32,
+            args: case_150,
         },
     },
     Check {
         name: "chess.tests.table.how_a_position_stands case[1]",
         what: What::TestCase {
-            test: 31,
-            args: case_150,
+            test: 32,
+            args: case_151,
         },
     },
     Check {
         name: "chess.tests.table.how_a_position_stands case[2]",
         what: What::TestCase {
-            test: 31,
-            args: case_151,
+            test: 32,
+            args: case_152,
         },
     },
     Check {
         name: "chess.tests.table.how_a_position_stands case[3]",
         what: What::TestCase {
-            test: 31,
-            args: case_152,
+            test: 32,
+            args: case_153,
         },
     },
     Check {
         name: "chess.tests.table.how_a_position_stands case[4]",
         what: What::TestCase {
-            test: 31,
-            args: case_153,
+            test: 32,
+            args: case_154,
         },
     },
     Check {
         name: "chess.tests.table.how_a_position_stands case[5]",
         what: What::TestCase {
-            test: 31,
-            args: case_154,
+            test: 32,
+            args: case_155,
         },
     },
     Check {
         name: "chess.tests.table.how_a_position_stands case[6]",
         what: What::TestCase {
-            test: 31,
-            args: case_155,
-        },
-    },
-    Check {
-        name: "chess.tests.table.how_a_position_stands case[7]",
-        what: What::TestCase {
-            test: 31,
+            test: 32,
             args: case_156,
         },
     },
     Check {
-        name: "chess.tests.table.how_a_game_ended case[0]",
+        name: "chess.tests.table.how_a_position_stands case[7]",
         what: What::TestCase {
             test: 32,
             args: case_157,
         },
     },
     Check {
+        name: "chess.tests.table.how_a_game_ended case[0]",
+        what: What::TestCase {
+            test: 33,
+            args: case_158,
+        },
+    },
+    Check {
         name: "chess.tests.table.how_a_game_ended case[1]",
         what: What::TestCase {
-            test: 32,
-            args: case_158,
+            test: 33,
+            args: case_159,
         },
     },
     Check {
         name: "chess.tests.table.how_a_game_ended case[2]",
         what: What::TestCase {
-            test: 32,
-            args: case_159,
+            test: 33,
+            args: case_160,
         },
     },
     Check {
         name: "chess.tests.table.every_command_shows_the_board",
-        what: What::Test(33),
-    },
-    Check {
-        name: "chess.tests.table.no_game_begins_anywhere",
         what: What::Test(34),
     },
     Check {
-        name: "chess.tests.table.a_game_is_written_down",
+        name: "chess.tests.table.no_game_begins_anywhere",
         what: What::Test(35),
     },
     Check {
-        name: "chess.tests.table.the_moves_of_any_position",
+        name: "chess.tests.table.a_game_is_written_down",
         what: What::Test(36),
     },
     Check {
-        name: "chess.tests.table.a_draw_is_claimed_at_the_table",
+        name: "chess.tests.table.the_moves_of_any_position",
         what: What::Test(37),
     },
     Check {
-        name: "chess.tests.table.the_machine_at_the_table",
+        name: "chess.tests.table.a_draw_is_claimed_at_the_table",
         what: What::Test(38),
     },
     Check {
-        name: "chess.tests.table.what_may_be_asked_of_any_position",
+        name: "chess.tests.table.the_machine_at_the_table",
         what: What::Test(39),
+    },
+    Check {
+        name: "chess.tests.table.what_may_be_asked_of_any_position",
+        what: What::Test(40),
     },
 ];

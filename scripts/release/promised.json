@@ -1025,6 +1025,9 @@
       "outputs[].changed": "int",
       "outputs[].dir": "text",
       "outputs[].files": "int",
+      "outputs[].forgets?": "list",
+      "outputs[].forgets[]": "text",
+      "outputs[].keptBy?": "text",
       "outputs[].starts?": "text",
       "outputs[].tests?": "text"
     },

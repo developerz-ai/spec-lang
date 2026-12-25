@@ -60,7 +60,7 @@ A library's runtime is `real/<lang>/` in the library's directory, and has a `run
 | `paths` | the triggers whose first argument is a path from outside, `http.get http.post`. A declaration that the app names is then asked for, and `answers` says what of |
 | `words` | those of them whose other parameters stand behind the path in words, `http.get` |
 | `callers` | the triggers of a `fn` that is given a key and says whose it is, `http.bearer` |
-| `keeps` | the app note without which nothing is kept between two runs, `store` |
+| `keeps` | the app note without which nothing is kept between two runs, as somebody writes it who has no wish: `store(file(".{bin}.json"))`, `{bin}` being the executable. Of an app without the note `spec-lang build` says which states it forgets. Where the runtime that runs the app has no such key nothing is meant to stay, and nothing is said |
 | `serves` | a handler of the library whose operations of kind `task` this runtime makes in an app, `http` ([how](../../../libs/cli/real/README.md#a-library-that-calls-the-outside)); may repeat |
 
 An app without a shape is run by the library with an `executable` that no other such library `requires`: `http`, which builds on `cli`.

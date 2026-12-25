@@ -96,3 +96,18 @@ export function whatIsSaidCanBePassedOn(w: World): null {
   );
   return null;
 }
+
+/** test a_change_waits_for_what_it_speaks_of (together/terminal.slg:155): a letter that was typed behind another one shows when that one is there, whoever typed it */
+export function aChangeWaitsForWhatItSpeaksOf(w: World): null {
+  terminal.open(w, 3n);
+  terminal.hear(w, "2.1 edit 1.1.0 - - b");
+  terminal.show(w);
+  terminal.hear(w, "1.1 edit - - - a");
+  terminal.show(w);
+  check.gives(
+    rt.text,
+    () => w.fx.out.text(),
+    () => "\nab\n",
+  );
+  return null;
+}

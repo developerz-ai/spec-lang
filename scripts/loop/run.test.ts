@@ -2,8 +2,9 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT } from "../lib/files.ts";
+import { planted as plantedAsInItsGate } from "../poc/planted.ts";
 import { MISTAKES, SIDES } from "./mistakes.ts";
-import { mistakesOf, TABLED, tables, under, withMistake } from "./programs.ts";
+import { mistakesOf, TABLED, tables, under } from "./programs.ts";
 import { planted, table } from "./run.ts";
 import { median, SAYS, watched } from "./watched.ts";
 
@@ -48,23 +49,10 @@ test("every mistake of the larger programs can be planted, and there are as many
   const all = TABLED.flatMap((poc) => mistakesOf(poc).map((mistake) => ({ poc, mistake })));
   for (const { poc, mistake } of all) {
     const text = readFileSync(join(ROOT, "pocs", poc, "src", mistake.file), "utf8");
-    expect(withMistake(text, mistake)).not.toBe(text);
+    expect(plantedAsInItsGate(mistake, text)).not.toBe(text);
   }
   const said = [...readFileSync(join(ROOT, "scripts/loop/README.md"), "utf8").matchAll(/\b(\d+) mistakes\b/g)].map((m) => Number(m[1]));
   expect(new Set(said)).toEqual(new Set([all.length]));
-});
-
-test("a mistake whose text is gone is no mistake that was missed", () => {
-  const mistake = {
-    name: "m",
-    file: "a.slg",
-    edits: [
-      ["x", "$&y"],
-      ["z", ""],
-    ] as [string, string][],
-  };
-  expect(withMistake("x x z", mistake)).toBe("$&y x ");
-  expect(() => withMistake("x", mistake)).toThrow("m: a.slg has no such text: z");
 });
 
 test("the early word counts as said, a passed check does not", () => {

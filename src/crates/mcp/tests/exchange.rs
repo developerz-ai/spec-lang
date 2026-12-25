@@ -357,6 +357,17 @@ fn a_call_that_cannot_be_carried_out_is_an_error_of_the_tool() {
     assert_eq!(std::fs::read_to_string(dir.join("m.slg")).unwrap(), COUNT);
 }
 
+/// An app without a note that keeps its states is printed, and the reply names the note.
+#[test]
+fn a_build_says_what_the_app_forgets() {
+    let app = "use cli;\n@on(cli(\"more\"))\nrule go() = { more(); }\n@target(ts)\n@bin(\"count\")\n";
+    let dir = project("forgets", &format!("{app}app Count(rules: [go]);\n{COUNT}"));
+    let said = exchange(&dir, &[call(1, "build", "{}")]);
+    let (shown, failed) = told(&said[0]);
+    assert!(!failed && shown.contains("forgets: m.count\n"), "{shown}");
+    assert!(shown.contains("keptBy: @store(file(\".count.json\"))"), "{shown}");
+}
+
 /// Edits of a session build on each other, `view`, `test` see them, and they reach the disk when asked to. Another
 /// session, and a call without one, see the disk.
 #[test]

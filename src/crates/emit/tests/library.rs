@@ -5,7 +5,7 @@
 mod support;
 
 use spec_lang_diag::Diag;
-use spec_lang_emit::library::Runtimes;
+use spec_lang_emit::library::{Forgets, Runtimes, forgets};
 use spec_lang_emit::model::{AppModel, Journal, Needs, Waits};
 use spec_lang_emit::project::location;
 use support::{Program, SHELL, directory, program};
@@ -156,6 +156,26 @@ fn a_task_needs_an_app_that_keeps_its_states() {
     let lost = asked(&app("unkept", "")).expect_err("a kill would lose the journal");
     assert_eq!(lost.iter().map(|d| d.decl.as_deref()).collect::<Vec<_>>(), [Some("m.work")]);
     assert!(asked(&app("kept", "@held(\"here\")\n")).is_ok());
+}
+
+/// The states that a rule of the app writes, itself or by one it calls; not one that is only read, nor one that only a
+/// rule beside the app writes.
+#[test]
+fn an_app_without_its_note_forgets_what_it_writes() {
+    let app = |test: &str, keeps: &str, note: &str| {
+        let vocab = format!("{SHELL}@allows(app)\nnote held(at: Text);\n");
+        let conf = format!("executable = bin.name\n{keeps}");
+        let libs = directory(test, &[("shell/vocab.slg", &vocab), ("shell/real/lang/runtime.conf", &conf)]);
+        let body = "state n: Int = 0;\nstate most: Int = 9;\nstate seen: Int = 0;\nrule one() = { n = most; }
+rule beside() = { seen = 1; }\nrule go() = { one(); }\n";
+        program(libs, &[("m", &format!("{body}{note}{APP}"))])
+    };
+    let asked = |p: &Program| forgets(&p.lir, p.app(), "lang");
+    let keeps = "keeps = held(\"{bin}.json\")\n";
+    let gone = Forgets { states: vec!["m.n".into()], kept_by: "@held(\"tally.json\")".into() };
+    assert_eq!(asked(&app("forgets", keeps, "")), Some(gone));
+    assert_eq!(asked(&app("remembers", keeps, "@held(\"here\")\n")), None);
+    assert_eq!(asked(&app("in-a-pipe", "", "")), None, "its library has no note for that");
 }
 
 #[test]

@@ -1,0 +1,257 @@
+[
+  {
+    "name": "a king that moves is not looked at again",
+    "file": "chess/moves.slg",
+    "from": " or m.from == king",
+    "to": "",
+    "checks": ["chess.laws.no_legal_move_is_left_out"]
+  },
+  {
+    "name": "a pawn taken in passing is not looked at again",
+    "file": "chess/moves.slg",
+    "from": " or Some(m.to) == p.passed)",
+    "to": ")",
+    "checks": ["chess.laws.no_legal_move_is_left_out"]
+  },
+  {
+    "name": "a man between king and rook is let go",
+    "file": "chess/moves.slg",
+    "from": " or Some(m.from) in shields",
+    "to": "",
+    "checks": ["chess.laws.no_legal_move_is_left_out"]
+  },
+  {
+    "name": "the square the king passes may be attacked",
+    "file": "chess/position.slg",
+    "from": "safe: [4, 5, 6]",
+    "to": "safe: [4, 6]",
+    "checks": ["chess.laws.only_knights_jump"]
+  },
+  {
+    "name": "castling out of check, short",
+    "file": "chess/position.slg",
+    "from": "safe: [4, 5, 6]",
+    "to": "safe: [5, 6]",
+    "checks": ["chess.laws.only_knights_jump"]
+  },
+  {
+    "name": "castling out of check, long",
+    "file": "chess/position.slg",
+    "from": "safe: [2, 3, 4]",
+    "to": "safe: [2, 3]",
+    "checks": ["chess.laws.only_knights_jump"]
+  },
+  {
+    "name": "the rook may jump over the knight's square",
+    "file": "chess/position.slg",
+    "from": "empty: [1, 2, 3]",
+    "to": "empty: [2, 3]",
+    "checks": ["chess.laws.only_knights_jump"]
+  },
+  {
+    "name": "a rook that is taken leaves its right to castle",
+    "file": "chess/moves.slg",
+    "from": " or m.to == it.rook",
+    "to": "",
+    "checks": ["chess.laws.what_a_move_leaves_behind"]
+  },
+  {
+    "name": "king and rook may move and still castle",
+    "file": "chess/moves.slg",
+    "from": "m.from in [it.king, it.rook] or m.to == it.rook",
+    "to": "it.king == it.rook",
+    "checks": ["chess.laws.what_a_move_leaves_behind"]
+  },
+  {
+    "name": "the rights are read off the board: king and rook at home",
+    "file": "chess/moves.slg",
+    "from": "  let lost = castles.filter(m.from in [it.king, it.rook] or m.to == it.rook).map(it.right);\n  return Position(\n    moved(p, m: m),\n    turn: board.other(p.turn),\n    rights: p.rights.filter(r => not (r in lost)),",
+    "to": "  let next = moved(p, m: m);\n  var home = p.rights.filter(_ => false);\n  for c in castles {\n    if next.get(c.king) == Some(Piece(c.side, kind: King)) and next.get(c.rook) == Some(Piece(c.side, kind: Rook)) {\n      home.insert(c.right);\n    }\n  }\n  return Position(\n    next,\n    turn: board.other(p.turn),\n    rights: home,",
+    "checks": ["chess.laws.what_a_move_leaves_behind"]
+  },
+  {
+    "name": "the square a pawn passed stays for the moves after",
+    "file": "chess/moves.slg",
+    "from": "Some((m.from + m.to) shr 1) else none",
+    "to": "Some((m.from + m.to) shr 1) else p.passed",
+    "checks": ["chess.laws.what_a_move_leaves_behind"]
+  },
+  {
+    "name": "the pawn taken in passing stays on the board",
+    "file": "chess/moves.slg",
+    "from": "  if in_passing(p, m: m) { b.remove(m.to - 8 * board.ahead(p.turn)); }\n",
+    "to": "",
+    "checks": ["chess.laws.what_a_move_leaves_behind"]
+  },
+  {
+    "name": "black's pawns stay pawns on the last rank",
+    "file": "chess/moves.slg",
+    "from": "if board.rank_of(to) in [0, 7]",
+    "to": "if board.rank_of(to) in [7]",
+    "checks": ["chess.laws.colours_do_not_matter"]
+  },
+  {
+    "name": "a pawn's first two squares go over somebody",
+    "file": "chess/moves.slg",
+    "from": "    if board.rank_of(from) == first and not (from + 2 * up in p.board) { to.push(from + 2 * up); }\n  }",
+    "to": "  }\n  if board.rank_of(from) == first and not (from + 2 * up in p.board) { to.push(from + 2 * up); }",
+    "checks": ["chess.tests.perft.ways_to_move"]
+  },
+  {
+    "name": "a pawn's first two squares end on somebody",
+    "file": "chess/moves.slg",
+    "from": " and not (from + 2 * up in p.board)",
+    "to": "",
+    "checks": ["chess.laws.a_man_takes_what_it_attacks"]
+  },
+  {
+    "name": "black's pawns go two squares from the sixth rank",
+    "file": "chess/moves.slg",
+    "from": "then 1 else 6",
+    "to": "then 1 else 5",
+    "checks": ["chess.laws.colours_do_not_matter"]
+  },
+  {
+    "name": "a line ends before the man it meets",
+    "file": "chess/board.slg",
+    "from": "way.take(i + 1)",
+    "to": "way.take(i)",
+    "checks": ["chess.laws.a_man_takes_what_it_attacks"]
+  },
+  {
+    "name": "`play` does not ask whether the game is over",
+    "file": "chess/game.slg",
+    "from": "verdict() == Open else GameOver, moves.allowed",
+    "to": "moves.allowed",
+    "checks": [
+      "chess.tests.games.the_same_position_again",
+      "chess.tests.games.nothing_to_take_back"
+    ]
+  },
+  {
+    "name": "`play` does not ask whether the move is legal",
+    "file": "chess/game.slg",
+    "from": ", moves.allowed(current, m: move) else Illegal",
+    "to": "",
+    "checks": ["chess.laws.an_ended_game_takes_no_move"]
+  },
+  {
+    "name": "a walk goes on after its move",
+    "file": "chess/tests/walk.slg",
+    "from": "@guard(game.past.size == 0 else FarEnough)\n@fails",
+    "to": "@guard(game.past.size <= 1 else FarEnough)\n@fails",
+    "checks": ["chess.laws.a_walk_ends_with_its_move"]
+  },
+  {
+    "name": "a walk begins again after its move",
+    "file": "chess/tests/walk.slg",
+    "from": "@guard(game.past.size == 0 else FarEnough)\npub rule begin",
+    "to": "@guard(game.past.size <= 1 else FarEnough)\npub rule begin",
+    "checks": ["chess.laws.a_walk_ends_with_its_move"]
+  },
+  {
+    "name": "a capture counts as a quiet move",
+    "file": "chess/moves.slg",
+    "from": "if pawn or m.to in p.board then 0",
+    "to": "if pawn then 0",
+    "checks": ["chess.laws.what_a_move_leaves_behind"]
+  },
+  {
+    "name": "one of a knight's eight steps is missing",
+    "file": "chess/board.slg",
+    "from": "Step(1, ranks: 2), Step(2, ranks: 1)",
+    "to": "Step(1, ranks: 2)",
+    "checks": ["chess.tests.reach.an_attacked_square_is_one_a_man_takes_on"]
+  },
+  {
+    "name": "two men are told apart by the file only",
+    "file": "chess/notation.slg",
+    "from": "  if not others.any(board.file_of(it) == board.file_of(m.from)) { return from.take(1); }",
+    "to": "  if others.size > 0 { return from.take(1); }",
+    "checks": ["chess.laws.texts_say_one_thing"]
+  },
+  {
+    "name": "the window of the search is handed on unturned",
+    "file": "chess/search.slg",
+    "from": "depth: depth - 1, low: -high, high: -most",
+    "to": "depth: depth - 1, low: -most, high: -low",
+    "checks": ["chess.tests.opponent.leaving_moves_out_changes_nothing"]
+  },
+  {
+    "name": "the search looks at every second capture",
+    "file": "chess/search.slg",
+    "from": "m: takes[i]), low: -high, high: -most));\n    i = i + 1;",
+    "to": "m: takes[i]), low: -high, high: -most));\n    i = i + 2;",
+    "checks": ["chess.tests.opponent.the_first_capture_is_not_the_last_word"]
+  },
+  {
+    "name": "black's pawns are weighed by white's ranks",
+    "file": "chess/search.slg",
+    "from": "(if side == White then board.rank_of(s) else 7 - board.rank_of(s))",
+    "to": "board.rank_of(s)",
+    "checks": ["chess.laws.colours_do_not_matter"]
+  },
+  {
+    "name": "a claimed draw outlives the move taken back",
+    "file": "chess/game.slg",
+    "from": "  past.remove(past.size - 1);\n  claimed = none;",
+    "to": "  past.remove(past.size - 1);",
+    "checks": ["chess.tests.games.the_same_position_again"]
+  },
+  {
+    "name": "seventy-five moves are asked before mate",
+    "file": "chess/ending.slg",
+    "from": "  let p = line.last;\n  if moves.stuck(p) {",
+    "to": "  let p = line.last;\n  if p.quiet >= 150 { return Draw(SeventyFiveMoves); }\n  if moves.stuck(p) {",
+    "checks": ["chess.tests.rules.over"]
+  },
+  {
+    "name": "repetition forgets the rights to castle",
+    "file": "chess/ending.slg",
+    "from": " and a.rights == b.rights",
+    "to": "",
+    "checks": ["chess.tests.games.a_right_that_was_there_once_makes_another_position"]
+  },
+  {
+    "name": "repetition counts a passed square nobody can use",
+    "file": "chess/ending.slg",
+    "from": "passing(a) == passing(b)",
+    "to": "a.passed == b.passed",
+    "checks": ["chess.tests.games.a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken"]
+  },
+  {
+    "name": "repetition counts a passed square where the king forbids the taking",
+    "file": "chess/ending.slg",
+    "from": "moves.legal(p).any(moves.in_passing",
+    "to": "moves.tries(p).any(moves.in_passing",
+    "checks": ["chess.tests.games.a_passed_square_the_king_forbids_is_no_difference"]
+  },
+  {
+    "name": "bishops on both colours count as dead",
+    "file": "chess/ending.slg",
+    "from": ".distinct().size == 1",
+    "to": ".distinct().size >= 1",
+    "checks": ["chess.tests.rules.over"]
+  },
+  {
+    "name": "a pawn becomes a queen and nothing else",
+    "file": "chess/moves.slg",
+    "from": "[Knight, Bishop, Rook, Queen]",
+    "to": "[Queen]",
+    "checks": ["chess.tests.perft.ways_to_move"]
+  },
+  {
+    "name": "nobody castles long",
+    "file": "chess/moves.slg",
+    "from": ".filter(c => c.side == p.turn\n",
+    "to": ".filter(c => c.side == p.turn and c.king_to > c.king\n",
+    "checks": ["chess.tests.perft.ways_to_move"]
+  },
+  {
+    "name": "a pawn never goes two squares",
+    "file": "chess/moves.slg",
+    "from": "== first and",
+    "to": "== 9 and",
+    "checks": ["chess.tests.perft.ways_to_move"]
+  }
+]

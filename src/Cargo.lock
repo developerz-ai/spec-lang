@@ -532,6 +532,7 @@ dependencies = [
  "spec-lang-cache",
  "spec-lang-check",
  "spec-lang-diag",
+ "spec-lang-emit",
  "spec-lang-emit-cpp",
  "spec-lang-emit-ruby",
  "spec-lang-emit-rust",

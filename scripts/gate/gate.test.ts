@@ -168,11 +168,25 @@ describe("proofs of concept", () => {
   });
 
   it("one with a gate in assets/ has a leg for it, which needs what draws them", () => {
-    const assets = poc({ name: "x", tools: ["rust", "raylib"], programs: {}, assets: true, runtimes: false }).find(
+    const assets = poc({ name: "x", tools: ["rust", "raylib"], programs: {}, assets: true, runtimes: false, mistakes: false }).find(
       (l) => l.name === "x-assets",
     );
     expect([assets?.run, assets?.tools]).toEqual([["pocs/x/bin/check assets"], ["raylib"]]);
     expect(LEGS.filter((l) => l.name.endsWith("-assets")).map((l) => l.name)).toEqual(["platformer-assets"]);
+  });
+
+  it("one with a table of mistakes has a leg that plants them, before a landing that changes the program or the engine", () => {
+    const tables = new Set(matching(["pocs/*/mistakes/table.json"], treeFiles()).map((f) => f.split("/")[1]));
+    const legs = LEGS.filter((l) => l.name.endsWith("-planted"));
+    expect(tables.size).toBeGreaterThan(1);
+    expect(legs.map((l) => l.name)).toEqual([...tables].sort().map((name) => `${name}-planted`));
+    for (const l of legs) {
+      expect([l.landing, l.run]).toEqual([true, [`pocs/${l.name.replace(/-planted$/, "")}/bin/check planted`]]);
+      expect(matching(l.inputs, ["src/crates/engine/src/lib.rs", "scripts/poc/planted.ts", "src/crates/lsp/src/lib.rs"])).toEqual([
+        "src/crates/engine/src/lib.rs",
+        "scripts/poc/planted.ts",
+      ]);
+    }
   });
 
   it("one with library runtimes of its own has its Rust and C++ type-checked and its Ruby called before every landing that prints them anew", () => {
