@@ -87,7 +87,7 @@ f34-host-names	1	0	3	0
 f35-recursive-types	17	0	18	1
 f36-test-rows	0	0	4	0
 f37-place-claims	32	15	13	0
-functions-that-are-kept	2	0	10	15
+functions-that-are-kept	9	0	19	24
 functions-that-write	3	0	10	6
 holes-in-lambdas	0	0	0	7
 laws-beside-claims	0	0	2	0
@@ -191,7 +191,7 @@ types-values	3	0	0	1
 types-without-fields	1	0	1	0
 unread-names	9	0	6	2
 unused-values	1	0	3	0
-values-lent	15	14	4	1
+values-lent	15	14	4	2
 values-nobody-takes	0	0	2	0
 verbs-edges	8	0	4	0
 verbs-premises	6	0	1	0

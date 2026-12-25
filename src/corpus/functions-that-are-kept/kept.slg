@@ -173,3 +173,49 @@ test one_that_writes = {
   assert calls == 0;
   assert calls_one(2) == ["2", "5", "9"] and calls == 9;
 }
+
+// What is bound inside one may be called as the one: there that is no name yet.
+fn bound_inside(n: Int) -> List[Int] = {
+  let of_a_let = h => {
+    let of_a_let = h + 1;
+    return of_a_let * 2;
+  };
+  let of_a_loop = h => {
+    var sum = 0;
+    for of_a_loop in 0..<h { sum = sum + of_a_loop; }
+    return sum + n;
+  };
+  let of_a_pattern = h => if [none, Some(n)][h].is(Some(of_a_pattern)) then of_a_pattern else -1;
+  let of_a_parameter = h => {
+    let add: (Int -> Int) = of_a_parameter => of_a_parameter + h;
+    return add(n);
+  };
+  return [0, 1].map(of_a_let)
+    + [3, 4].map(of_a_loop)
+    + [0, 1].map(of_a_pattern)
+    + [1, 2].map(of_a_parameter);
+}
+
+fn in_two(n: Int) -> (Int, Int) = (n mod 7, n - n mod 7);
+
+// Nor may it change what a printer holds for a moment.
+fn held_inside(n: Int) -> List[Bool] = {
+  let subject = h => in_two(h + n).is((1, 14) | (3, _));
+  return [subject(0), subject(1), subject(0)];
+}
+
+fn in_a_list(n: Int) -> Int = {
+  let all = [
+    h => {
+      let all = h + n;
+      return all * all;
+    },
+  ];
+  return all.map(it(1)).sum() + all.map(it(2)).sum();
+}
+
+test the_name_of_what_is_inside(n: 0..=9) = {
+  assert bound_inside(7) == [2, 4, 10, 13, -1, 7, 8, 9] and bound_inside(n).size == 8;
+  assert held_inside(15) == [true, false, true] and held_inside(n).size == 3;
+  assert in_a_list(1) == 13 and in_a_list(n) == (n + 1) * (n + 1) + (n + 2) * (n + 2);
+}

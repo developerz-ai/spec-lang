@@ -17,14 +17,15 @@ import { shrink } from "./shrink.ts";
 import { type Answer, type Finding, type Said, SILENT, Sides, WORK } from "./sides.ts";
 import { inWords, Tally } from "./tally.ts";
 import { isList, type Node, render } from "./tree.ts";
-import { met, PROVE, proofs, VERBS, verbs } from "./verbs.ts";
+import { met, PROVE, promised, proofs, VERBS, verbs } from "./verbs.ts";
 
 const HELP = `Usage: src/bin/hunt [--seed N] [--programs N] [--texts N] [--target ${Object.keys(TARGETS).join("|")}]... [--sample N]
 
 Makes whole programs from a seed and compares what the engine, the LIR evaluator and the printed code of each named
 target say of them. A program that \`fmt\` has laid out, whose names are others, whose declarations stand in another
 order or in two modules, or that is asked about with a warm cache or with many jobs has to say the same, and what
-\`edit\` breaks it names. The commands that read a program answer, and \`prove\` and \`diff\` say nothing that a run denies.
+\`edit\` breaks it names. The commands that read a program answer, \`prove\` and \`diff\` say nothing that a run denies, \`retrace\` finds what is
+wrong with a log and nothing else, and \`land\` calls nothing weaker in a program that only looks another.
 What differs is cut to the smallest program that shows it. Texts that are nearly programs go to every command, the
 language server and the tools of a model: each answers, whatever a text holds.
 
@@ -59,9 +60,9 @@ type Made = { index: number; tree: Node; bounded?: boolean };
 type Found = Made & { finding: Finding };
 
 /** A program as a printer gets it: every second one with names that are words of the languages, one in four in two modules. */
-function told({ index, tree }: Made, seed: number): string {
+async function told(sides: Sides, { index, tree }: Made, seed: number): Promise<string> {
   if (index % 2 === 1) return renamer(seed)(render(tree));
-  return index % 4 === 2 && isList(tree) ? parted(tree.items.map(render)) : render(tree);
+  return index % 4 === 2 && isList(tree) ? sides.declared(parted(tree.items.map(render))) : render(tree);
 }
 
 /** `changes`: with those that must not matter. `reads`: by the other commands. */
@@ -91,8 +92,9 @@ async function look(sides: Sides, tree: Node, { seed, index, changes, reads }: A
       if (engine.refused.length === 0) heard("engine", SILENT);
       return engine;
     }
-    heard("engine", engine.finding);
-    if (engine.checks === undefined || engine.finding !== undefined) return engine;
+    const wrong = engine.finding ?? promised(engine);
+    heard("engine", wrong);
+    if (engine.checks === undefined || wrong !== undefined) return { ...engine, finding: wrong };
     const isMet = met(engine);
     if (isMet !== undefined && known === undefined) tally.wrote(index, isMet);
     const ask = async (side: string, say: () => Promise<Said>) => (isAsked(side) ? heard(side, await say()) : undefined);
@@ -159,12 +161,12 @@ function smallest(sides: Sides, ask: Ask, { index, tree, finding }: Found): Prom
   const began = performance.now();
   const late = () => performance.now() - began > CUTTING_MS;
   if (!(finding.side in TARGETS)) return shrink(tree, here, sides.slots * 4, late);
-  const text = (n: Node) => told({ index, tree: n }, ask.seed);
   const there = async (some: Node[]): Promise<boolean[]> => {
-    const taken = await Promise.all(some.map((n) => sides.written(text(n), async (p) => (await sides.engine(p)).checks !== undefined)));
-    const asked = some.filter((_, i) => taken[i]);
-    const said = asked.length === 0 ? [] : await sides.target(finding.side, asked.map(text));
-    return some.map((n) => same(finding, said[asked.indexOf(n)]));
+    const texts = await Promise.all(some.map((tree) => told(sides, { index, tree }, ask.seed)));
+    const taken = await Promise.all(texts.map((t) => sides.written(t, async (p) => (await sides.engine(p)).checks !== undefined)));
+    const asked = texts.filter((_, i) => taken[i]);
+    const said = asked.length === 0 ? [] : await sides.target(finding.side, asked);
+    return texts.map((t) => same(finding, said[asked.indexOf(t)]));
   };
   return shrink(tree, there, 40, late);
 }
@@ -190,12 +192,12 @@ async function report(sides: Sides, seed: number, found: Found[], whole: boolean
     const least = all.reduce((a, b) => (render(a.tree).length <= render(b.tree).length ? a : b));
     const { side, said } = least.finding;
     const name = `${side}_${seed}_${least.index}`;
-    const text = (tree: Node) => (side in TARGETS ? told({ ...least, tree }, seed) : render(tree));
-    const path = keep(`${name}_whole.slg`, text(least.tree));
+    const text = async (tree: Node) => (side in TARGETS ? told(sides, { ...least, tree }, seed) : render(tree));
+    const path = keep(`${name}_whole.slg`, await text(least.tree));
     console.log(`\n== ${side}: ${kind}\n   ${all.length} programs, this one from --seed ${seed} --only ${least.index} (${path})`);
     console.log(indented(said, 12));
     if (whole) continue;
-    const small = text(await smallest(sides, asks(seed, least.index), least));
+    const small = await text(await smallest(sides, asks(seed, least.index), least));
     keep(`${name}.slg`, small);
     console.log(small);
   }
@@ -255,10 +257,8 @@ async function main(): Promise<number> {
     .sort((a, b) => a.index - b.index)
     .slice(0, sample);
   for (const target of values.target) {
-    const said = await sides.target(
-      target,
-      chosen.map((m) => told(m, seed)),
-    );
+    const texts = await Promise.all(chosen.map((m) => told(sides, m, seed)));
+    const said = await sides.target(target, texts);
     const wrong = chosen.flatMap((m, i) => {
       const finding = said[i];
       tally.asked(target, m.index, finding === SILENT);

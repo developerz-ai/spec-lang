@@ -123,9 +123,12 @@ export const args = (fields: { name: string }[], values: Node[]): Node =>
     values.length,
   );
 
+/** One that has nothing in it: of a sum it is a variant's name alone. */
+export const empty = (name: string, whole: Ty): string => (whole.k === "record" ? `${name}()` : name);
+
 const built = (name: string, fields: Field[], whole: Ty): string =>
   fields.length === 0
-    ? name
+    ? empty(name, whole)
     : `${name}(${fields.map((f, i) => (i === 0 ? least(fieldTy(f, whole)) : `${f.name}: ${least(fieldTy(f, whole))}`)).join(", ")})`;
 
 /** The smallest text of a value. */
@@ -277,7 +280,7 @@ export function literal(t: Ty, r: Rng, deep = 2): Value {
   };
   const made = (name: string, fields: Field[]): Node =>
     fields.length === 0
-      ? name
+      ? empty(name, t)
       : [
           `${name}(`,
           args(

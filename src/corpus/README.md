@@ -159,7 +159,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `state-undeclared-writes` | 3 | a rule that writes without saying so is undone like any other when it ends without a value |
 | `overflow-everywhere` | 26 | an `Int` that passes 128 bits stops where it is computed, in every position a value can stand, before what follows it can refuse |
 | `claims-that-loop` | 4 | an initial value, a constant and the claim of a type run a loop or a recursion: before any world is there, and again at every write |
-| `functions-that-are-kept` | 13 | a function in a list, a tuple or an option, also beside a value that is asked whether it is of its type, given back by a call it was handed to, made of another by a fold, one for each item, one in an answer of a handler: it has what its locals were when it was made, also when they are gone; one that nobody calls, and one that writes a state each time it is called |
+| `functions-that-are-kept` | 14 | a function in a list, a tuple or an option, also beside a value that is asked whether it is of its type, given back by a call it was handed to, made of another by a fold, one for each item, one in an answer of a handler: it has what its locals were when it was made, also when they are gone; one that nobody calls, one that writes a state each time it is called, and one with a local inside that is called as itself |
 | `counts-past-a-word` | 9 | a count or an index wider than a machine's sizes: `take` and `drop` give what there is, `get`, `[i]`, `insert` and `remove` find nothing there, a shift leaves 0, below zero stops |
 | `narrowed-comparisons` | 14 | comparisons that a guard, a `match` or an `if` has already decided, and a state that a call changed since; a choice that a literal has made; two names in two blocks, each made of the other |
 | `evaluation-order` | 52 | in every position, which of two ends comes first: one that stops the check, or a refusal that `else` handles |
@@ -193,7 +193,7 @@ One per feature of the card the engine runs. Each file starts with a comment tha
 | `types-sized-bytes` | 10 (3 fail) | `Bytes[4]`, `Bytes[1..=8]`, `Bytes[0..<3]`: a size in bytes, with ends that are constants; asked of an argument, a field, a result, a key and a write |
 | `types-try-call` | 9 | `try_call`: the writes of the call that failed are undone and the caller's stay; an error by its name and with its data in `Err(..)`, of a call and of a step's reply |
 | `unused-values` | 9 | a `let`, a parameter, a loop variable or a `match` subject nobody reads is still evaluated |
-| `values-lent` | 35 | what a function gives another, what a loop or a library function is asked about, and a constant stay what they are, whatever is done to a copy: items of items, a part given while the world changes, texts in order beside an item |
+| `values-lent` | 36 | what a function gives another, what a loop or a library function is asked about, and a constant stay what they are, whatever is done to a copy: items of items, a part given while the world changes, texts in order beside an item, another name for the whole of a parameter |
 | `defaults-that-map` | 3 | a constant and a default that take a function of their own: read by another constant, last among the parameters, before others, in a field |
 | `defaults-in-circles` | 7 | a default that leans on what leans on it: through another function, through its own with itself left out, through a value of its field's type |
 | `defaults-that-read` | 1 | a default that is a function which reads a state |

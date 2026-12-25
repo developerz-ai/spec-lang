@@ -1,5 +1,5 @@
 // Blocks: statements that bind, write, choose, repeat and fail.
-import type { Exprs, Scope, Var } from "./expr.ts";
+import { type Exprs, SAYS, type Scope, type Var } from "./expr.ts";
 import type { Rng } from "./rng.ts";
 import { list, type Node, render } from "./tree.ts";
 import type { Ty } from "./types.ts";
@@ -168,7 +168,7 @@ export class Body {
     const from = asks ? one.ty : x.any();
     const inside: Scope = { ...flat, vars: [...s.vars, { name: h, ty: from }] };
     const [write, back] = [writes(inside), x.syn(gives, inside)];
-    const body: Node = asks ? [`if ${solved(h)} {\n`, write, "\n}"] : write;
+    const body: Node = asks ? [`if ${solved(`${SAYS}[${from.name}](${h})`)} {\n`, write, "\n}"] : write;
     const calls = this.calledBy(name, from, gives, () => (asks ? one.name : x.val(from, flat)));
     const made: Node = [`let ${name} = ${h} => {\n`, body, "\nreturn ", back, ";\n};\n"];
     return asks ? [made, calls] : [made, `if ${solved(one.name)} {\n`, calls, "\n}"];
@@ -185,14 +185,18 @@ export class Body {
       () => [`for ${m} in `, many(), ` {\nlet ${a} = ${name}(${m});${tells}\n}`],
       () => [`let ${a} = `, many(), `.map(${name});${tells}`],
       () => [`let ${a} = `, many(), `.map(${n} => ${name}(${n}));${tells}`],
-      () => [`let ${a} = `, many(), `.filter(${n} => ${name}(${n}) == ${T.literal(to, r, 1)}).size;${tells}`],
+      () => [`let ${a} = `, many(), `.filter(${n} => ${name}(${n}) == ${render(T.literal(to, r, 1))}).size;${tells}`],
       () => [
         `let ${a} = `,
         many(),
-        `.fold(0, (${m}, ${n}) => if ${name}(${n}) == ${T.literal(to, r, 1)} then ${m} else ${m} + 1);${tells}`,
+        `.fold(0, (${m}, ${n}) => if ${name}(${n}) == ${render(T.literal(to, r, 1))} then ${m} else ${m} + 1);${tells}`,
       ],
       () => [`let ${a} = lends(`, arg(), `, ${name});${tells}`],
-      () => [`var ${m} = 0;\nwhile ${name}(`, arg(), `) == ${T.literal(to, r, 1)} and ${m} < 2 { ${m} = ${m} + 1; }\ntold.push("{${m}}");`],
+      () => [
+        `var ${m} = 0;\nwhile ${name}(`,
+        arg(),
+        `) == ${render(T.literal(to, r, 1))} and ${m} < 2 { ${m} = ${m} + 1; }\ntold.push("{${m}}");`,
+      ],
     ])();
   }
 
@@ -227,7 +231,7 @@ export class Body {
     const { r, x } = this;
     const { ty, name } = p;
     const goes = r.chance(0.8);
-    if (goes && ty.k === "record") {
+    if (goes && ty.k === "record" && ty.fields.length > 0) {
       const f = r.one(ty.fields);
       return this.kept({ name: `${name}.${f.name}`, ty: f.ty }, s);
     }
@@ -296,7 +300,7 @@ export class Body {
           },
         ]);
     }
-    if (ty.k === "record") {
+    if (ty.k === "record" && ty.fields.length > 0) {
       const f = r.one(ty.fields);
       choices.push([4, () => this.write({ name: `${name}.${f.name}`, ty: f.ty }, s)]);
     }

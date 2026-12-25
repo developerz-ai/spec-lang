@@ -631,7 +631,12 @@ impl Fx<'_, '_> {
             let lent: BTreeSet<String> = bound.filter(|n| stays && !own.contains(*n)).cloned().collect();
             let mut ch = self.chain(&root, pat, &does.reads(), &lent, scrutinee.span);
             let around = self.lent.clone();
-            self.lent.extend(lent.iter().map(|n| (ident(n), As::Whole)));
+            // Another name for all of a parameter holds it as that does; a part is a reference.
+            let held = |n: &String| {
+                let of = ch.binds.iter().find(|(name, _)| *name == ident(n)).and_then(|(_, of)| around.get(of));
+                (ident(n), of.copied().unwrap_or(As::Whole))
+            };
+            self.lent.extend(lent.iter().map(held));
             // `if x.is(Some(n)) and n > 0 { .. }` is one question.
             if let (true, Does::Run(Block { stmts, .. })) = (alone && printed.is_empty(), does)
                 && let [Stmt { kind: StmtKind::If { cond, then, els: None }, .. }] = &stmts[..]

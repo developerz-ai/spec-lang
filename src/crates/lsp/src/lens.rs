@@ -1,9 +1,8 @@
 //! Above each declaration with checks: how they do, and a word to run them now, on the text as it stands.
 
 use crate::checks::Ended;
-use crate::place;
 use crate::state::State;
-use crate::view::file_at;
+use crate::view::{Places, file_at};
 use crate::workspace::{Doc, Workspace};
 use spec_lang_ir::DeclRef;
 use spec_lang_testing::{Status, checks_of};
@@ -16,15 +15,16 @@ pub(crate) fn lenses(w: &Workspace, doc: &Doc) -> Json {
     let state = w.state(doc);
     let Some((state, p)) = state.and_then(|s| Some((s, s.program.as_ref()?.program()))) else { return Json::Null };
     let file = crate::uri::path(&doc.uri).and_then(|path| file_at(p, &path));
+    let mut places = Places::of(w, p);
     let lens = |d: DeclRef| {
         let info = p.info(d);
         let count = Some(checks_of(p, d).len()).filter(|n| *n > 0 && Some(info.name_span.file) == file)?;
-        let now = w.now(p, info.name_span)?;
+        let now = places.now(info.name_span)?;
         let decl = p.qualified(info);
         let arguments = Json::from_iter([Json::from(doc.uri.as_str()), Json::from(decl.as_str())]);
         let command =
             Object::new().set("title", title(state, &decl, count)).set("command", RUN).set("arguments", arguments);
-        Some(Object::new().set("range", place::range(&now.text, now.lo, now.hi)).set("command", command))
+        Some(Object::new().set("range", now.range).set("command", command))
     };
     p.own().filter_map(lens).collect()
 }

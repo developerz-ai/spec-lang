@@ -190,12 +190,11 @@ impl Fx<'_> {
     fn stmt(&mut self, s: &Stmt, rest: &[Stmt]) -> R<Vec<String>> {
         Ok(match &s.kind {
             StmtKind::Let { name, mutable, check, value, .. } => {
-                let mut v = self.expr(value)?.s;
-                if let Some(t) = check {
-                    v = self.checked(t, v, &format!("`{name}`"))?;
-                }
                 let read = walk::locals(rest).read.contains(name);
-                let ruby = self.bind(name, *mutable, read);
+                let (ruby, v) = self.bind_to((name, *mutable, read), |fx| {
+                    let v = fx.expr(value)?.s;
+                    if let Some(t) = check { fx.checked(t, v, &format!("`{name}`")) } else { Ok(v) }
+                })?;
                 vec![assign(&ruby, &v)]
             }
             StmtKind::Assign { place, value } => self.assign(s.span, place, value)?,

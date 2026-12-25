@@ -554,7 +554,7 @@ export class Exprs {
         return [
           [5, () => open(this.built(t.ctor, t.fields, t, d))],
           [
-            2,
+            t.fields.length === 0 ? 0 : 2,
             () => {
               const f = r.one(t.fields);
               return said(same(), `.with(${f.name}: `, v(f.ty), ")");
@@ -585,7 +585,7 @@ export class Exprs {
   }
 
   private built(name: string, fields: Field[], whole: Ty, d: Scope): Node {
-    if (fields.length === 0) return name;
+    if (fields.length === 0) return T.empty(name, whole);
     return [`${name}(`, this.args(fields, (f) => this.val(T.fieldTy(f, whole), d)), ")"];
   }
 
@@ -702,11 +702,10 @@ export class Exprs {
     ];
   }
 
-  /** What reads an address, where the program is about them. */
   /** Bytes that are a value of a layout, nearly one, or of its length. */
   encoded(t: T.Layout, s: Scope): Node {
     const r = this.r;
-    const [at, whole] = [r.int(0, t.bytes - 1), (): Node => [this.syn(t, s), ".encode()"]];
+    const [at, whole] = [r.int(0, Math.max(t.bytes, 1) - 1), (): Node => [this.syn(t, s), ".encode()"]];
     const byte = () => r.one(["\\x00", "\\x01", "\\xff", "\\x80", "\\x11", "a", "\\n"]);
     return r.weighted<() => Node>([
       [2, whole],
@@ -716,6 +715,7 @@ export class Exprs {
     ])();
   }
 
+  /** What reads an address, where the program is about them. */
   private ofUrls(made: () => Made): Choice[] {
     return this.world.types.some((t) => t.k === "Url") ? [[2, made]] : [];
   }
@@ -819,7 +819,7 @@ export class Exprs {
       const from = text.findIndex((x) => x.includes(": "));
       const shown = ps.map((p, i) => (from >= 0 && i >= from && p.field !== undefined ? `${p.field}: ${p.text}` : p.text));
       return {
-        text: parts.length === 0 ? name : `${name}(${shown.join(", ")})`,
+        text: parts.length === 0 ? T.empty(name, t) : `${name}(${shown.join(", ")})`,
         vars: ps.flatMap((p) => p.vars),
         sure: ps.every((p) => p.sure),
       };

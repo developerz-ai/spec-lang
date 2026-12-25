@@ -108,6 +108,14 @@ test a_list_through_a_set(xs: List[-8..=8]) = {
   assert through_a_set(xs + xs) == through_a_set(xs);
 }
 
+// Nobody says of what an empty one is where it stands for nothing but itself, also as a key inside a key.
+fn as_they_were(xs: List[Int]) -> List[Int] =
+  xs.sort(x => Map(Map(Set() -> 1) -> 2, Map(Set(Set()) -> 1) -> 2).size);
+
+test an_empty_set_of_whatever = {
+  assert as_they_were([2, 1]) == [2, 1];
+}
+
 fn all(xs: List[Int]) -> Set[Int] = xs.fold(Set(), (some, n) => some + Set(n));
 
 fn largest(xs: List[Set[Int]]) -> Set[Int] = xs.max(it.size) else Set();

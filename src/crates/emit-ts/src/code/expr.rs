@@ -195,15 +195,17 @@ impl Code<'_, '_, '_> {
     }
 
     fn set_of(&mut self, ty: &LTy, xs: &[Expr]) -> Text {
-        let of = match ty {
-            LTy::Set(of) => self.out.type_value(of),
-            _ => self.out.rt("anyType"),
+        // Of a `null` the reader makes a `null | undefined` where it goes by the values, so that is written down.
+        let (types, of) = match ty {
+            LTy::Set(of) if holds_unit(of) => (format!("<{}>", self.out.type_text(of)), self.out.type_value(of)),
+            LTy::Set(of) => (String::new(), self.out.type_value(of)),
+            _ => (String::new(), self.out.rt("anyType")),
         };
         if xs.is_empty() {
-            return self.runtime("OrdSet.empty", &[of]);
+            return self.runtime(&format!("OrdSet.empty{types}"), &[of]);
         }
         let items = format!("[{}]", self.list(xs));
-        self.runtime("OrdSet.of", &[of, items])
+        self.runtime(&format!("OrdSet.of{types}"), &[of, items])
     }
 
     fn map_of(&mut self, ty: &LTy, pairs: &[(Expr, Expr)]) -> Text {
@@ -217,6 +219,10 @@ impl Code<'_, '_, '_> {
         let entries: Vec<String> = pairs.iter().map(entry).collect();
         self.runtime(&format!("OrdMap.of{types}"), &[keys, format!("[{}]", entries.join(", "))])
     }
+}
+
+fn holds_unit(ty: &LTy) -> bool {
+    matches!(ty, LTy::Unit) || ty.inside().into_iter().any(holds_unit)
 }
 
 /// A number as written, which may have a sign.

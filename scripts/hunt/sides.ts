@@ -1,7 +1,7 @@
 // Asking the sides about generated programs. The engine and the LIR evaluator are asked program by program, a target
 // about many at once: its answers come from the judge of the corpus (../corpus/target.ts).
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { type Checks, differences, engineChecks, lastLines, sideChecks } from "../corpus/judge.ts";
 import { Pool } from "../corpus/pool.ts";
 import { capture, type Limits, type Ran } from "../corpus/process.ts";
@@ -12,6 +12,7 @@ import { Times } from "../corpus/times.ts";
 import { ROOT } from "../lib/files.ts";
 import type { Placed } from "./mend.ts";
 import { filesOf } from "./modules.ts";
+import { offsets } from "./tree.ts";
 
 /** What is wrong with a program: `kind` says it without names and numbers, so that two of one kind are one finding.
  *  `change`: which one of those that must not matter showed it. */
@@ -139,6 +140,19 @@ export class Sides {
     return { checks, blamed, bounded: reply.diagnostics.some((d) => /budget ran out|more than (64 MiB|ten million)/.test(d.message)) };
   }
 
+  /** A program in which each `fn` that another module uses says how it fails, as the checker offers to write it. */
+  async declared(text: string): Promise<string> {
+    const { refused = [] } = await this.written(text, (path) => this.engine(path));
+    const edits = refused.flatMap((d) => (d.code === "E-FAIL-UNDECLARED" ? (d.edits ?? []) : []));
+    if (edits.length === 0) return text;
+    const files = filesOf(text).map(([name, of]) => {
+      const offset = offsets(of);
+      const here = edits.filter((e) => basename(e.at.file) === name).map((e) => ({ at: offset(e.at.start), text: e.text }));
+      return [name, here.sort((a, b) => b.at - a.at).reduce((t, e) => t.slice(0, e.at) + e.text + t.slice(e.at), of)] as const;
+    });
+    return files.length === 1 ? (files[0]?.[1] ?? "") : files.map(([name, of]) => `// file ${name}\n${of}`).join("");
+  }
+
   /** Whether the engine says the same with checks run at once. */
   atOnce(path: string, alone: Checks): Promise<Said> {
     return this.engineToo("jobs", "with `--jobs 4` it says something else", alone, this.engine(path, FEW, "4"));
@@ -239,9 +253,8 @@ function otherCodes(engine: Checks, side: Checks): Finding | undefined {
   return undefined;
 }
 
-/** Whether the printer has no form for something in the program, or its two modules are none: a `fn` for others says how it fails. */
-const isRefused = (side: Side): boolean =>
-  side.problems[0] === "does not print" && /E-UNSUPPORTED|E-FAIL-UNDECLARED/.test(side.problems.join("\n"));
+/** Whether the printer has no form for something in the program. */
+const isRefused = (side: Side): boolean => side.problems[0] === "does not print" && side.problems.join("\n").includes("E-UNSUPPORTED");
 
 /** What a target's side of the judge says. */
 function ofSide(target: string, side: Side | undefined): Said {

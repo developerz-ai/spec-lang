@@ -2,9 +2,12 @@
 
 type User(name: Text);
 type Ref[T](of: Id[T], no: Int);
+// Its id is a key, though it holds a `Float` itself.
+type Place(at: Float);
 
 state users: Map[Id[User], User];
 state posts: Map[Id[Post], Id[User]];
+state places: Map[Id[Place], Place];
 
 const ROOT: Id[User] = Id(1);
 
@@ -19,6 +22,18 @@ rule join(u: Id[User], name: Text) = {
 @guard(u in users else NoUser)
 rule post(u: Id[User], p: Id[Post]) = {
   posts[p] = u;
+}
+
+rule visit(p: Id[Place], at: Float) = {
+  places[p] = Place(at);
+}
+
+test the_id_of_what_is_no_key_is_one = {
+  visit(Id(2), at: 0.5);
+  visit(Id(1), at: 1.5);
+  assert places.keys == [Id(1), Id(2)] and places[Id(2)].at == 0.5;
+  let both: Set[Id[Place]] = Set(Id(2), Id(2));
+  assert both.size == 1;
 }
 
 test ids_are_keys = {

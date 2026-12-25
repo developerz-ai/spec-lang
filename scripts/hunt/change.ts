@@ -127,13 +127,26 @@ function nameIn({ decls }: Pinned): (name: string) => boolean {
  *  may change what is said. */
 const isShown = (name: string): boolean => /^(?:[A-Z]|c\d+$)/.test(name);
 const SHOWN = "with other names for its types and fields";
+const MODULES = "in two modules";
 
-/** The changes, by name. */
 /** The declarations the other way round, where that must not matter: of several timers that are due at one instant a test
  *  does the first in the source. */
 export const inOtherOrder = (decls: string[]): string[] =>
   decls.filter((d) => /^@on\(every/m.test(d)).length > 1 ? decls : [...decls.filter(isUse), ...decls.toReversed().filter((d) => !isUse(d))];
 
+/** Something that nobody uses: a state, a type and a function. */
+const UNREAD = ["state unread: Map[Int, Text];", "type Unread = Never | Ever(x: Int);", "fn unread_too(x: Int) -> Int = x + 1;"];
+const withUnread = (decls: string[]): string[] => [...decls.filter(isUse), ...UNREAD, ...decls.filter((d) => !isUse(d))];
+const withLets = (text: string): string => text.replace(/^return (.*);$/gm, "let given = $1;\nreturn given;");
+
+/** The program in another order, with more in it and a name for each result: nothing that it guarantees is another. A test
+ *  with another step is another test. */
+export const lookingOther = (decls: string[]): string =>
+  withUnread(inOtherOrder(decls))
+    .map((d) => (/^test /m.test(d) ? d : withLets(d)))
+    .join("\n");
+
+/** The changes, by name. */
 const CHANGES: Record<string, (p: Pinned, seed: number) => string> = {
   "with its values written into it": (p) => written(p),
   "with other names": (p, seed) => {
@@ -145,20 +158,10 @@ const CHANGES: Record<string, (p: Pinned, seed: number) => string> = {
     return renamer(seed, (name) => known(name) && isShown(name))(written(p));
   },
   "with its declarations the other way round": (p) => written({ ...p, decls: inOtherOrder(p.decls) }),
-  "in two modules": (p) => parted(held(p)),
-  "with a state, a type and a function that nobody uses": (p) =>
-    written({
-      ...p,
-      decls: [
-        ...p.decls.filter(isUse),
-        "state unread: Map[Int, Text];",
-        "type Unread = Never | Ever(x: Int);",
-        "fn unread_too(x: Int) -> Int = x + 1;",
-        ...p.decls.filter((d) => !isUse(d)),
-      ],
-    }),
+  [MODULES]: (p) => parted(held(p)),
+  "with a state, a type and a function that nobody uses": (p) => written({ ...p, decls: withUnread(p.decls) }),
   "with what a `fn` gives for its call": inlined,
-  "with a `let` for each result": (p) => written(p).replace(/^return (.*);$/gm, "let given = $1;\nreturn given;"),
+  "with a `let` for each result": (p) => withLets(written(p)),
 };
 
 /** The first change that is noticed; `only` that one. */
@@ -167,7 +170,8 @@ export async function changed(sides: Sides, root: Node, seed: number, only?: str
   if (pins === undefined) return undefined;
   for (const [name, change] of Object.entries(CHANGES)) {
     if (only !== undefined && only !== name) continue;
-    const finding = await sides.written(change(pins, seed), async (path) => {
+    const text = change(pins, seed);
+    const finding = await sides.written(name === MODULES ? await sides.declared(text) : text, async (path) => {
       const now = await sides.engine(path);
       if (now.refused !== undefined)
         return problem(CHANGED, `${name} it is refused: ${now.refused[0]?.message}`, now.refused[0]?.message ?? "");
@@ -177,11 +181,10 @@ export async function changed(sides: Sides, root: Node, seed: number, only?: str
         ? undefined
         : problem(CHANGED, `${name} it says something else`, `${red[0]}: ${red[1].code}`);
     });
-    // What a type nobody wrote is for a literal hangs on what stands around it, so another place may refuse it; and a
-    // `fn` that others use has to say what it fails with.
+    // What a type nobody wrote is for a literal hangs on what stands around it, so another place may refuse it.
     if (
       finding !== undefined &&
-      !/is refused: .*(not known here|one type|does not say so|not the type of the result|takes another type for|has another type|bits hold)/.test(
+      !/is refused: .*(not known here|one type|not the type of the result|takes another type for|has another type|bits hold)/.test(
         finding.kind,
       )
     )

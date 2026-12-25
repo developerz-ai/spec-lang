@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { fewNames, renamed, without } from "./again.ts";
-import { changed, inOtherOrder, renamer } from "./change.ts";
+import { changed, inOtherOrder, lookingOther, renamer } from "./change.ts";
+import { logOf } from "./log.ts";
 import { mended } from "./mend.ts";
 import { filesOf, parted } from "./modules.ts";
 import { program } from "./program.ts";
@@ -10,7 +11,7 @@ import { inWords, Tally } from "./tally.ts";
 import { mutant, shortened } from "./texts.ts";
 import { at, list, type Node, put, render, type Value, walk } from "./tree.ts";
 import { INT, listOf } from "./types.ts";
-import { met } from "./verbs.ts";
+import { met, promised } from "./verbs.ts";
 
 const int = (of: Node): Value => ({ ty: INT.name, least: "0", of });
 const ints = (...items: Node[]): Value => ({ ty: listOf(INT).name, least: "[]", of: ["[", list("item", ", ", items), "]"] });
@@ -26,6 +27,30 @@ describe("a generated program", () => {
     const texts = Array.from({ length: 20 }, (_, i) => render(program(1, i)));
     expect(texts.filter((t) => /^test /m.test(t) && /^type /m.test(t)).length).toBeGreaterThan(15);
   });
+
+  it("has the text of a value and not the value", () => {
+    for (let i = 0; i < 100; i++) expect(render(program(2, i))).not.toContain("[object");
+  });
+
+  it("has each of the forms that few programs have, in one of six hundred", () => {
+    const all = Array.from({ length: 600 }, (_, i) => render(program(5, i))).join("\n");
+    const words = ["Bool", "u8", "i8", "u16", "i16", "u32", "i32", "u64", "i64"].map((w) => `Atomic[${w}]`);
+    const forms = {
+      "one in a record in a map": /^s\d+\[n\d+\]\.c\d+\.store\(/m,
+      "what it is given may fail": /\.fetch_add\(f\d+\(/,
+      "a record without fields": /^type P\d+\(\)/m,
+      "a layout without fields": /^layout L\d+\(\)/m,
+      "a layout that counts items": /^layout L\d+\(.*Array\[\w+, c\d+\]\);/m,
+      "rows of tenants": /^@tenant\(/m,
+      "rows that a state guards": /^@access\(c\d+ -> all/m,
+      "a flow that says who": /^@edge\(.* by: f\d+\)/m,
+      "what only a backend has": / = foreign c "/,
+      "a task in a task": /^task j\d+\([\s\S]*?^(?:let v\d+ = )?\(?j\d+\(/m,
+      "an error of another module": /Held\(4\)/,
+    };
+    expect(words.filter((w) => !all.includes(w))).toEqual([]);
+    expect(Object.entries(forms).flatMap(([what, form]) => (form.test(all) ? [] : [what]))).toEqual([]);
+  }, 60_000);
 });
 
 describe("a change that is noticed", () => {
@@ -182,6 +207,14 @@ describe("a program in two modules", () => {
     expect(inOtherOrder(stored)).toEqual(["use storage.layout;", ...stored.slice(1).toReversed()]);
   });
 
+  it("names an error with data by the module that has it", () => {
+    const failing = ["type Held(by: Int);", "fn f1() -> Int = fail Held(3);", "state s2: Int = 0;", "rule r3() = {\nfail Held(s2);\n}"];
+    expect(filesOf(parted(failing))).toEqual([
+      ["base.slg", "pub type Held(by: Int);\npub fn f1() -> Int = fail Held(3);\n"],
+      ["m.slg", "use base;\nstate s2: Int = 0;\nrule r3() = {\nfail base.Held(s2);\n}"],
+    ]);
+  });
+
   it("is one module when everything needs the state", () => {
     expect(filesOf(parted(["state s1: Int = 0;", "fn f2() -> Int = s1;"]))).toEqual([
       ["m.slg", "state s1: Int = 0;\nfn f2() -> Int = s1;"],
@@ -220,9 +253,57 @@ describe("what is lent, kept and laid out", () => {
     ["a local function that writes a state", /^let v\d+ = h\d+ => \{\n.*s\d+/m],
     ["a layout that says its own size", /^layout L\d+\(c\d+: u\d+, c\d+: Bytes\[c\d+\]\);/m],
     ["a write that only one call in many meets, and that call", /^test [lr]\d+_met = \{\nlet g\d+ = s\d+;\nlet g\d+ = try_call\(r\d+\(/m],
+    ["rows of tenants, and a flow that says who moves them", /^@tenant\([\s\S]*^@edge\(V\d+ -> V\d+, via: r\d+, by: f\d+\)/m],
+    ["a state that says whose its rows are", /^@access\(c\d+ -> all, f\d+ -> /m],
+    ["a write behind a rare condition to a row of somebody", /^@access\(true\)\nrule r\d+\(by: .*\{\nif n\d+ \* \d \+ /m],
+    ["a place read and written in one step", /= machine \{\n[\s\S]*\.(?:fetch_add|replace_if)\(/],
+    ["a body that only a backend has", /= foreign c "lib#[fr]\d+";/],
+    ["a task that calls a task", /^task j\d+[^}]*\bj\d+\(/m],
     ["a function with a contract that is called often", /^for i\d+ in 0\.\.<1[2-6] \{\nk\d+\(/m],
   ])("has %s", (_, form) => {
     expect(texts.some((t) => form.test(t))).toBe(true);
+  });
+});
+
+describe("the log of a run", () => {
+  const decls = [
+    "type P1(@pii c2: Int, c3: Option[Option[Int]]);",
+    "type S4 = V5 | V6(c7: Time, c8: Money[USD]);",
+    "rule r9(n10: P1, n11: S4) -> (Bool, Map[Int, Text]) = {\n}",
+    "rule k12() = {\n}",
+  ];
+  const did = (ran: string, answer: string) => logOf(decls, [{ ran, answer }])?.[0];
+
+  it("has arguments and answers as a store has them", () => {
+    expect(did("let g1 = try_call(r9(P1(-3, c3: Some(none)), n11: V6(2min, c8: 1.50USD)))", 'Ok((true, Map(1 -> "a\\u{1}\\"")))')).toBe(
+      '{"rule":"m.r9","args":{"n10":{"c2":-3,"c3":{"some":null}},"n11":{"V6":{"c7":"120000000000","c8":"1.50USD"}}},"ok":[true,[[1,"a\\u0001\\""]]]}',
+    );
+    expect(did("let g1 = try_call(r9(P1(1, c3: Some(Some((2)))), n11: V5))", "Err(fail Held(3))")).toBe(
+      '{"rule":"m.r9","args":{"n10":{"c2":1,"c3":{"some":2}},"n11":"V5"},"fails":"Held"}',
+    );
+    expect(did("k12()", "")).toBe('{"rule":"m.k12","args":{},"ok":null}');
+  });
+
+  it("is none where a statement is no call, or a value has no place in a store", () => {
+    expect(did("tasks.drain()", "")).toBeUndefined();
+    expect(did("let g1 = try_call(r9(P1(9007199254740993, c3: none), n11: V5))", "Err(fail Odd)")).toBeUndefined();
+    expect(did('let g1 = try_call(r9(P1(1, c3: b"a"), n11: V5))', "Err(fail Odd)")).toBeUndefined();
+  });
+});
+
+describe("a program that only looks another", () => {
+  it("has a name for each result of a rule, and its tests as they were", () => {
+    const text = lookingOther(["rule r1() -> Int = {\nreturn 1;\n}", "test t2(n3: Int) -> Bool = {\nreturn true;\n}"]);
+    expect(text).toContain("rule r1() -> Int = {\nlet given = 1;\nreturn given;\n}");
+    expect(text).toContain("test t2(n3: Int) -> Bool = {\nreturn true;\n}");
+  });
+});
+
+describe("a law that the checker has promised", () => {
+  it("is a finding when a run breaks it, and none when the run stops for something else", () => {
+    const answer = (code: string) => ({ checks: new Map([["m.l1_holds", { status: "fail", code }]]) as never });
+    expect(promised(answer("F-LAW"))?.said).toBe("m.l1_holds");
+    expect(promised(answer("E-CLAIM"))).toBeUndefined();
   });
 });
 
