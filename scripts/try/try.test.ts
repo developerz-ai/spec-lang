@@ -39,8 +39,8 @@ if (existsSync(spent)) {
 if (args[0] === "pr") console.log("7");
 else if (args[1].startsWith("orgs/")) {
   if (!existsSync(dir + "/elsewhere")) { console.error("gh: Not Found (HTTP 404)"); process.exit(1); }
-  const repo = (full_name, days) => ({ full_name, pushed_at: new Date(Date.now() - days * 86_400_000).toISOString() });
-  console.log(JSON.stringify([repo("ana/toy", 0), repo("ana/closed", 0), repo("ana/other", 0), repo("ana/asleep", 9)]));
+  const repo = (full_name, hours) => ({ full_name, pushed_at: new Date(Date.now() - hours * 3_600_000).toISOString() });
+  console.log(JSON.stringify([repo("ana/toy", 0), repo("ana/closed", 0), repo("ana/other", 0), repo("ana/asleep", 3)]));
 } else if (url.startsWith("repos/ana/closed/")) { console.error("gh: Forbidden (HTTP 403)"); process.exit(1); }
 else if (url.startsWith("repos/ana/other/")) {
   const { run, job } = JSON.parse(readFileSync(dir + "/elsewhere", "utf8")); // minutes since each was made
@@ -275,6 +275,7 @@ describe("a try", () => {
     expect((await start("docs", "rust-ir", "--name", "ana").done).out).not.toContain("waiting");
     const whole = start("--name", "bo");
     await until(() => asked().split("/runs?").length > 4);
+    expect(asked().split("orgs/").length).toBe(2); // the first try's: one that waits anyway does not ask what else is in its way
     others(run(1, "try/x", { status: "completed", starting: true }), run(2, "try/y", { takes: 3 }));
     expect((await whole.done).out).toContain("waiting: try/x, try/y have the machines");
   }, 60_000);
@@ -295,11 +296,27 @@ describe("a try", () => {
     expect(branches()).toEqual(["feat", "try/ana"]);
   }, 60_000);
 
+  /** Minutes since the run of the other repository was made, and since its job was. */
+  const elsewhere = (run: number, job: number) => {
+    writeFileSync(join(dir, "next"), JSON.stringify({ run, job }));
+    renameSync(join(dir, "next"), join(dir, "elsewhere"));
+  };
+
+  it("that no longer gives way to landings still does to a pull request of another repository", async () => {
+    others(run(1, "try/queue-2", { queued: true }));
+    elsewhere(9, 5);
+    const { done } = start("docs", "--name", "ana");
+    await until(() => asked().split("orgs/").length > 40); // it gives way to landings for 30 rounds
+    expect(branches()).toEqual(["feat"]);
+    elsewhere(9, 0);
+    const { code, out } = await done;
+    expect([code, out]).toEqual([
+      0,
+      expect.stringMatching(/no longer waiting for landings, after [\s\S]*waiting: a pull request of another repository/),
+    ]);
+  }, 60_000);
+
   it("gives way to a pull request of another repository, as far as it can see", async () => {
-    const elsewhere = (run: number, job: number) => {
-      writeFileSync(join(dir, "next"), JSON.stringify({ run, job }));
-      renameSync(join(dir, "next"), join(dir, "elsewhere"));
-    };
     elsewhere(9, 5);
     const { done } = start("--name", "ana");
     await until(() => asked().split("orgs/").length > 3);
