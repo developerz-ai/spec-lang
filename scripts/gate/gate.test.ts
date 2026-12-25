@@ -173,11 +173,22 @@ describe("proofs of concept", () => {
     expect(LEGS.filter((l) => l.name.endsWith("-assets")).map((l) => l.name)).toEqual(["platformer-assets"]);
   });
 
-  it("one with library runtimes of its own has its Rust and C++ type-checked before every landing that prints them anew", () => {
+  it("one with library runtimes of its own has its Rust and C++ type-checked and its Ruby called before every landing that prints them anew", () => {
     const own = new Set(matching(["pocs/*/libs/*/real/**"], treeFiles()).map((f) => f.split("/")[1]));
-    const types = LEGS.filter((l) => l.name.endsWith("-types"));
-    expect(types.map((l) => l.name)).toEqual([...own].sort().map((name) => `${name}-types`));
-    for (const l of types) expect([l.landing, l.tools]).toEqual([true, ["rust", "cpp"]]);
+    const libs = LEGS.filter((l) => l.name.endsWith("-libs"));
+    expect(libs.map((l) => l.name)).toEqual([...own].sort().map((name) => `${name}-libs`));
+    for (const l of libs) expect([l.landing, l.tools]).toEqual([true, ["rust", "ruby", "cpp"]]);
+  });
+});
+
+describe("the apps before a landing", () => {
+  it("asks for the one that draws when a printer or a library of the window has changed, and for no other", () => {
+    const apps = LEGS.filter((l) => l.area === "pocs" && l.name.endsWith("-apps"));
+    const of = (file: string) => apps.filter((l) => asked(l, [file])).map((l) => l.name);
+    for (const file of ["libs/raylib/real/rust/mod.rs", "libs/game/real/ruby/lib/libs/game.rb", "src/crates/emit-ruby/src/lib.rs"])
+      expect(of(file)).toEqual(["platformer-apps"]);
+    expect(of("libs/cli/real/rust/mod.rs")).toEqual([]);
+    expect(of("pocs/platformer/src/hop/screen.slg")).toEqual([]);
   });
 });
 

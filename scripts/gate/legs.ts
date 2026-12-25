@@ -196,20 +196,29 @@ export function poc({ name, tools, assets, runtimes }: Poc): Leg[] {
       inputs: [`${dir}/**`, `!${dir}/*.md`, "rust-toolchain.toml", "scripts/lib/{*.sh,pocs.ts}", "scripts/poc/*.ts"],
       tools: known,
       run: [`${dir}/bin/check apps`],
+      // Nothing else a landing asks builds an app that draws: the judge's have no window. A call that the libraries of the
+      // window no longer take is seen here alone, in Rust and in Ruby.
+      ...(known.includes("raylib") && { landing: ["libs/{game,raylib}/real/**", "src/crates/emit-{rust,ts,ruby,cpp}/**"] }),
       seconds: 80,
     },
     // Its own runtimes call those of libs/ by name, and no landing builds an app: without this, whoever changes a function
-    // there hears of it from CI. The other languages have their compiler in `-spec` or none. Half a minute of processor
-    // time for the two that have one, and only when what is printed has changed.
+    // there hears of it from CI. The type checker of TypeScript is asked in `-spec`, and Ruby has none, so there the app is
+    // called. Half a minute of processor time, and only when what is printed has changed.
     ...(runtimes
       ? [
           {
-            name: `${name}-types`,
+            name: `${name}-libs`,
             area: "pocs" as const,
-            about: `${name}: its printed Rust and C++, with the runtimes of its own libraries, pass the type checkers`,
-            inputs: [`${dir}/gen/{rust,cpp}/**`, `${dir}/bin/check`, "rust-toolchain.toml", "scripts/lib/*.sh"],
-            tools: known.filter((t) => t === "rust" || t === "cpp"),
-            run: [`${dir}/bin/check types`],
+            about: `${name}: with the runtimes of its own libraries its Rust and C++ pass the type checkers, its Ruby and TypeScript answer`,
+            inputs: [
+              `${dir}/{gen,vectors}/**`,
+              `${dir}/{poc.json,bin/check}`,
+              "rust-toolchain.toml",
+              "scripts/lib/{*.sh,pocs.ts}",
+              "scripts/poc/{vectors,transcript}.ts",
+            ],
+            tools: known.filter((t) => ["rust", "cpp", "ruby"].includes(t)),
+            run: [`${dir}/bin/check libs`],
             landing: true as const,
             seconds: 15,
           },

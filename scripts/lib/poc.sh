@@ -18,14 +18,14 @@ parity() {
 }
 
 # gate [spec|assets|apps]: one part of the gate, or all it has. The two halves of `spec` are legs of their own: `printed`, which
-# the queue asks before every landing, and `checks`. So is `types`, what the queue asks of the apps where a proof of concept has
+# the queue asks before every landing, and `checks`. So is `libs`, what the queue asks of the apps where a proof of concept has
 # runtimes of its own; `apps` builds the same and more.
 gate() {
   case "${1:-all}" in
     spec) poc_spec ;;
     printed) poc_printed ;;
     checks) poc_checks ;;
-    types) poc_types ;;
+    libs) poc_libs ;;
     assets) poc_assets ;;
     apps) poc_apps ;;
     all) poc_spec; [ ! -x assets/bin/check ] || poc_assets; poc_apps ;;
@@ -67,9 +67,12 @@ poc_assets() {
   step "assets: what the recipes make is what is committed, and it loads" assets/bin/check
 }
 
-poc_types() {
+poc_libs() {
   step "printed Rust passes its type checker" rust_types
   step "printed C++ of the libraries passes its type checker" cpp_types
+  # In Ruby a call that fits no longer is only seen when it is made; TypeScript, whose types `spec` has asked, costs a second.
+  step "printed TypeScript is built" gen/bun/bin/build
+  step "vectors: Ruby and TypeScript give the known answers" bun ../../scripts/poc/vectors.ts --only ruby,bun
 }
 
 rust_types() (cd gen/rust && cargo check --quiet --locked)
