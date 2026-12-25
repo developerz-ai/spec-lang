@@ -18,7 +18,7 @@ module Libs
         members["error"] = Answers.quote(answer.error) if answer.error
         members["stop"] = Answers.quote(stop) if stop
         members["ms"] = format("%.1f", took * 1000)
-        "{#{members.map { |name, json| "\"#{name}\":#{json}" }.join(",")}}\n"
+        "{#{members.map { |name, json| "\"#{name}\":#{json}" }.join(",")}}"
       end
     end
   end

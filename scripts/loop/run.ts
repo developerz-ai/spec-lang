@@ -8,22 +8,25 @@ import { Tree } from "../gate/inputs.ts";
 import { toolchain } from "../gate/toolchain.ts";
 import { ROOT } from "../lib/files.ts";
 import { type Edit, MISTAKES, SIDES, type Side } from "./mistakes.ts";
+import { programs, tables } from "./programs.ts";
+import { COPIES, median, SAYS, type Step, seconds, type Took, watched } from "./watched.ts";
 
 const HELP = `Usage: bin/loop [${SIDES.join("|")}]... [--runs N] [--json]
+       bin/loop --programs [--runs N] [--json]
 
 Plants the same mistakes in copies of the to-do app under tmp/loop, each project built and green before, and runs what
 its author would after a save: types, then the tests. Prints the seconds until the first line that says what is wrong.
 
-  --runs N   so often each, and the median counts (default: 1)
-  --json     one object per mistake and side
+  --runs N    so often each, and the median counts (default: 1)
+  --programs  instead: every mistake that the tables of sheet, chess and consensus hold, with and without --fail-fast, and
+              a word that nothing has in each program of pocs/; spec-lang alone
+  --json      one object per mistake and side
 
 SPEC_LANG=<binary> measures that binary. Exit 0 when every mistake was found, 1 when a side missed one, 2 on usage.`;
 
-type Step = string[];
 /** `after`: what runs after a save, up to the first step that fails. `says`: a line that names what is wrong. */
 type Project = { from: string; ready: Step[]; after: Step[]; says: RegExp; env?: Record<string, string> };
 
-const COPIES = join(ROOT, "tmp/loop");
 const OUT = "pocs/todo-app/out";
 /** Without a number `make` starts a compiler for every file there is. */
 const JOBS = process.env.CMAKE_BUILD_PARALLEL_LEVEL || String(availableParallelism());
@@ -35,7 +38,7 @@ function projects(binary: string): Record<Side, Project> {
       from: "pocs/todo-app/src",
       ready: [],
       after: [[binary, "test", "."]],
-      says: /^\s*(error\[|FAIL\b)/,
+      says: SAYS,
       env: { SPEC_LANG_CACHE: join(COPIES, "cache") },
     },
     bun: {
@@ -73,44 +76,6 @@ function projects(binary: string): Record<Side, Project> {
   };
 }
 
-/** Seconds: until the first line that says what is wrong, until the end, and of the processor. */
-type Took = { first?: number; end: number; cpu: number; line?: string; code: number };
-
-/** Runs `steps` up to the first that fails, and watches for a line that `says` what is wrong. */
-export async function watched(steps: Step[], cwd: string, says: RegExp, env: Record<string, string> = {}): Promise<Took> {
-  const began = performance.now();
-  const now = () => (performance.now() - began) / 1000;
-  const took: Took = { end: 0, cpu: 0, code: 0 };
-  const read = async (stream: ReadableStream<Uint8Array>) => {
-    const text = new TextDecoder();
-    let rest = "";
-    for await (const part of stream) {
-      const lines = (rest + text.decode(part, { stream: true })).split("\n");
-      rest = lines.pop() ?? "";
-      const line = took.line === undefined ? lines.find((l) => says.test(l)) : undefined;
-      if (line !== undefined) Object.assign(took, { first: now(), line: line.trim() });
-    }
-    if (took.line === undefined && says.test(rest)) Object.assign(took, { first: now(), line: rest.trim() });
-  };
-  for (const command of steps) {
-    const child = Bun.spawn(command, {
-      cwd,
-      env: { ...process.env, NO_COLOR: "1", ...env },
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    await Promise.all([read(child.stdout), read(child.stderr)]);
-    took.code = await child.exited;
-    took.cpu += Number(child.resourceUsage()?.cpuTime.total ?? 0) / 1e6;
-    if (took.code !== 0) break;
-  }
-  took.end = now();
-  return took;
-}
-
-export const median = (xs: number[]): number => xs.toSorted((a, b) => a - b)[Math.floor(xs.length / 2)] ?? Number.NaN;
-
 /** `text` with the mistake in it: what it replaces stands there exactly once, or the app has changed since. */
 export function planted(text: string, edit: Edit): string {
   if (text.split(edit.is).length !== 2) throw new Error(`${edit.file}: \`${edit.is}\` is not there exactly once`);
@@ -146,8 +111,6 @@ async function measure(side: Side, project: Project, runs: number): Promise<Row[
   return rows;
 }
 
-const seconds = (n: number): string => (Number.isFinite(n) ? n.toFixed(3) : "missed");
-
 /** One row per mistake: seconds to the first error, and to the end behind it. */
 export function table(rows: Row[], sides: Side[]): string {
   const cell = (mistake: string, side: Side) => {
@@ -159,13 +122,23 @@ export function table(rows: Row[], sides: Side[]): string {
 }
 
 async function main(): Promise<number> {
-  const options = { help: { type: "boolean", short: "h" }, runs: { type: "string", default: "1" }, json: { type: "boolean" } } as const;
+  const options = {
+    help: { type: "boolean", short: "h" },
+    runs: { type: "string", default: "1" },
+    programs: { type: "boolean" },
+    json: { type: "boolean" },
+  } as const;
   const { values, positionals } = parseArgs({ allowPositionals: true, options });
   const wrong = positionals.filter((p) => !(SIDES as readonly string[]).includes(p));
   const runs = Number(values.runs);
-  if (values.help || wrong.length > 0 || !(runs >= 1)) {
+  if (values.help || wrong.length > 0 || !(runs >= 1) || (values.programs && positionals.length > 0)) {
     console.log(HELP);
     return values.help ? 0 : 2;
+  }
+  if (values.programs) {
+    const measured = await programs(await toolchain(new Tree()), runs);
+    console.log(values.json ? [...measured.mistakes, ...measured.words].map((r) => JSON.stringify(r)).join("\n") : tables(measured));
+    return measured.mistakes.every((r) => Number.isFinite(r.first)) && measured.words.every((r) => Number.isFinite(r.end)) ? 0 : 1;
   }
   const sides = SIDES.filter((s) => positionals.length === 0 || positionals.includes(s));
   const of = projects(sides.includes("spec-lang") ? await toolchain(new Tree()) : "");

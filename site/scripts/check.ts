@@ -2,6 +2,7 @@
 // server, every page has what a page needs, and none is heavier than its budget.
 
 import { join } from "node:path";
+import { asked } from "../../scripts/lib/asked.ts";
 import { links } from "../../scripts/lib/markdown.ts";
 import { SITE } from "./address.ts";
 import { LICENSES } from "./layout.ts";
@@ -74,11 +75,13 @@ async function weight(name: string): Promise<number> {
   return size;
 }
 
+for (const name of ["index.html", "404.html", "llms.txt"]) if (!files.has(name)) wrong.push(`${name} is not in dist/`);
 for (const { target, line } of links((await files.get("llms.txt")?.text()) ?? "")) {
   if (!/^[a-z]+:/i.test(target) && !files.has(target)) wrong.push(`llms.txt:${line}: ${target} leads nowhere`);
 }
 
 const heaviest: { name: string; size: number }[] = [];
+let held = 0;
 for (const [name, html] of pages) {
   const page = name.replace(/index\.html$|\.html$/, "");
   const missing = name === "404.html";
@@ -97,6 +100,7 @@ for (const [name, html] of pages) {
       if (loaded !== undefined) wrong.push(`${name}: it loads ${href} from another server`);
       continue;
     }
+    held++;
     const path = decodeURI(to.pathname.slice(new URL(SITE).pathname.length));
     const file = answers(path);
     if (!file) wrong.push(`${name}: ${href} leads nowhere`);
@@ -126,12 +130,16 @@ for (const [name, html] of pages) {
   heaviest.push({ name, size });
 }
 
-for (const [name] of files) {
-  if (name.startsWith("assets/search.") && (await weight(name)) / 1000 > INDEX_BUDGET)
-    wrong.push(`${name}: ${((await weight(name)) / 1000).toFixed(0)} kB, and ${INDEX_BUDGET} kB are its budget`);
+const search = [...files.keys()].filter((name) => name.startsWith("assets/search."));
+if (search.length === 0) wrong.push("dist/ has no assets/search.*, which the search fetches");
+for (const name of search) {
+  const size = (await weight(name)) / 1000;
+  if (size > INDEX_BUDGET) wrong.push(`${name}: ${size.toFixed(0)} kB, and ${INDEX_BUDGET} kB are its budget`);
 }
 
 for (const line of wrong) console.error(line);
+asked(pages.size, "pages of the site");
+asked(held, "links and files that they name");
 const top = heaviest.sort((a, b) => b.size - a.size)[0];
 console.log(`${pages.size} pages, ${wrong.length} wrong; the heaviest is ${top?.name} with ${top?.size.toFixed(0)} kB`);
 process.exit(wrong.length > 0 ? 1 : 0);

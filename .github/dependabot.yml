@@ -18,7 +18,8 @@ updates:
     cooldown:
       default-days: 14
   - package-ecosystem: cargo
-    directory: /src
+    # The toolchain's, and those of a printed app that calls other machines.
+    directories: [/src, /libs/http/real/rust/calls]
     schedule:
       interval: monthly
     cooldown:

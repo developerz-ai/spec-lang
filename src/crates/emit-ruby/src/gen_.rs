@@ -7,6 +7,7 @@ use spec_lang_emit::Scopes;
 use spec_lang_emit::project::location;
 use spec_lang_ir::{ModuleId, TypeId};
 use spec_lang_lir::facts::Facts;
+use spec_lang_lir::names::free;
 use spec_lang_lir::{Info, Lir};
 use spec_lang_syntax::Span;
 
@@ -64,6 +65,9 @@ pub(crate) struct Fx<'a> {
     /// Its locals. Each says whether it can hold another value later (a `var`, or a `let` in a `while` body): a lambda
     /// that captures one must copy it.
     scopes: Scopes<bool>,
+    /// The names of the `let`s whose values are being written. Ruby has each in sight in its own value already, so a block
+    /// there that assigned one would change it.
+    unfinished: Vec<String>,
     pub(crate) whiles: u32,
     /// A call of a rule is one from outside every rule, which the machine performs: in a test and in the body of a task,
     /// when the program has a kernel.
@@ -84,6 +88,7 @@ impl<'a> Fx<'a> {
             rooted: false,
             result_check: None,
             scopes: Scopes::new(""),
+            unfinished: Vec::new(),
             whiles: 0,
             outside_rules: false,
             in_task: false,
@@ -167,9 +172,32 @@ impl<'a> Fx<'a> {
     /// A new local made by an assignment: a `let`, a pattern's binding. One that nothing reads starts with `_`, which
     /// tells Ruby that this is meant.
     pub(crate) fn bind(&mut self, spec: &str, mutable: bool, read: bool) -> String {
-        let name = names::local(spec);
-        let name = if read { name } else { format!("_{name}") };
+        let name = self.assigned(spec, read);
         self.scopes.bind(spec, &name, mutable || self.whiles > 0)
+    }
+
+    /// The same for a `let`, which has its name before its value is written.
+    pub(crate) fn bind_to<T>(
+        &mut self,
+        (spec, mutable, read): (&str, bool, bool),
+        value: impl FnOnce(&mut Self) -> R<T>,
+    ) -> R<(String, T)> {
+        let name = self.assigned(spec, read);
+        self.unfinished.push(name.clone());
+        let value = value(self);
+        self.unfinished.pop();
+        self.scopes.bind_as(spec, &name, mutable || self.whiles > 0);
+        Ok((name, value?))
+    }
+
+    fn assigned(&self, spec: &str, read: bool) -> String {
+        let name = names::local(spec);
+        self.assignable(&if read { name } else { format!("_{name}") })
+    }
+
+    /// `name`, numbered when an assignment to it would change another local.
+    fn assignable(&self, name: &str) -> String {
+        free(name, "", |n| self.scopes.is_taken(n) || self.unfinished.iter().any(|u| u == n))
     }
 
     /// A parameter of a block or a lambda. Nothing reads a `_`, so Ruby takes any number of them; `_2` is its own.
@@ -192,6 +220,7 @@ impl<'a> Fx<'a> {
         while self.module.is_some_and(|m| self.g.names.is_method(m, &name)) {
             name.insert_str(0, "the_");
         }
+        let name = self.assignable(&name);
         self.scopes.fresh(&name)
     }
 

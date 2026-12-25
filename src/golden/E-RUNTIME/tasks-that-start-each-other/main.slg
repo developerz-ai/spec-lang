@@ -1,0 +1,10 @@
+// Each has a run of its own for every number and waits for the next, so they never meet.
+@idempotent(n)
+task there(n: Int) = { back(n - 1); }
+
+@idempotent(n)
+task back(n: Int) = { there(n - 1); }
+
+test they_go_on = {
+  there(1) -> (); //~ E-RUNTIME
+}

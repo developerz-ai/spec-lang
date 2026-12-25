@@ -189,6 +189,86 @@ $ ["add","x"]
 ? 3
 = {"version":1,"shelf.books.count":2,"box":"Empty","shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[[1,{"no":2,"title":"Ulysses"}],{"no":1,"title":"Emma"}],"readers":[]}
 
+# case: a value twice in a set
+< {"version":1,"shelf.books.count":0,"box":"Empty","shelf.loans.count":2,"shelf.loans.version":2,"last":null,"titles":[],"readers":["a","a"]}
+$ ["list"]
+! error: store .shelf.json: unreadable
+? 3
+$ ["add","x"]
+! error: store .shelf.json: unreadable
+? 3
+= {"version":1,"shelf.books.count":0,"box":"Empty","shelf.loans.count":2,"shelf.loans.version":2,"last":null,"titles":[],"readers":["a","a"]}
+
+# case: a variant without data is a text, and no object with a number in it
+< {"version":1,"shelf.books.count":0,"box":{"Empty":1},"shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+$ ["list"]
+! error: store .shelf.json: unreadable
+? 3
+$ ["add","x"]
+! error: store .shelf.json: unreadable
+? 3
+= {"version":1,"shelf.books.count":0,"box":{"Empty":1},"shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+
+# case: nor one with a list
+< {"version":1,"shelf.books.count":0,"box":{"Empty":[]},"shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+$ ["list"]
+! error: store .shelf.json: unreadable
+? 3
+$ ["add","x"]
+! error: store .shelf.json: unreadable
+? 3
+= {"version":1,"shelf.books.count":0,"box":{"Empty":[]},"shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+
+# case: nor one with nothing
+< {"version":1,"shelf.books.count":0,"box":{"Empty":null},"shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+$ ["list"]
+! error: store .shelf.json: unreadable
+? 3
+$ ["add","x"]
+! error: store .shelf.json: unreadable
+? 3
+= {"version":1,"shelf.books.count":0,"box":{"Empty":null},"shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+
+# case: nor one with an object, also inside of another
+< {"version":1,"shelf.books.count":0,"box":{"Holds":{"box":{"Empty":{}}}},"shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+$ ["list"]
+! error: store .shelf.json: unreadable
+? 3
+$ ["add","x"]
+! error: store .shelf.json: unreadable
+? 3
+= {"version":1,"shelf.books.count":0,"box":{"Holds":{"box":{"Empty":{}}}},"shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+
+# case: a variant with data is no text
+< {"version":1,"shelf.books.count":0,"box":"Holds","shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+$ ["list"]
+! error: store .shelf.json: unreadable
+? 3
+$ ["add","x"]
+! error: store .shelf.json: unreadable
+? 3
+= {"version":1,"shelf.books.count":0,"box":"Holds","shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+
+# case: nor an object with none of its data
+< {"version":1,"shelf.books.count":0,"box":{"Holds":null},"shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+$ ["list"]
+! error: store .shelf.json: unreadable
+? 3
+$ ["add","x"]
+! error: store .shelf.json: unreadable
+? 3
+= {"version":1,"shelf.books.count":0,"box":{"Holds":null},"shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+
+# case: a variant is one
+< {"version":1,"shelf.books.count":0,"box":{"Holds":{"box":"Empty"},"Empty":{}},"shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+$ ["list"]
+! error: store .shelf.json: unreadable
+? 3
+$ ["add","x"]
+! error: store .shelf.json: unreadable
+? 3
+= {"version":1,"shelf.books.count":0,"box":{"Holds":{"box":"Empty"},"Empty":{}},"shelf.loans.count":0,"shelf.loans.version":0,"last":null,"titles":[],"readers":[]}
+
 # case: somebody without the word that says so
 < {"version":1,"shelf.books.count":0,"box":"Empty","shelf.loans.count":0,"shelf.loans.version":0,"last":"Ada","titles":[],"readers":[]}
 $ ["list"]

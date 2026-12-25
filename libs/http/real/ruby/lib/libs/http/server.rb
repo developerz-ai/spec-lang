@@ -82,7 +82,7 @@ module Libs
         loop do
           late.say(left)
           calls.go_out
-          @shell.sender.send_all(left.lines)
+          left = left.with(lines: @shell.sender.send_all(left.lines))
           if @closing
             calls.close
             listener.close unless listener.closed?
@@ -91,12 +91,13 @@ module Libs
 
             sleep(CLOSING)
           elsif !left.more && @desk.empty? && !@shell.turns.changed? && !calls.ready?
-            left = @shell.wait(left.next)
-            @desk.wait(left / Float(Cli::Waits::SECOND)) if left.positive?
+            pause = @shell.wait(left.next)
+            @desk.wait(pause / Float(Cli::Waits::SECOND)) if pause.positive?
           end
           left = @desk.turn
         end
         accepting.kill
+        @shell.sender.finish
       end
 
       def idle? = @lock.synchronize { @open.zero? }
@@ -170,7 +171,12 @@ module Libs
       def exchange(wire, head, ends)
         at, began, asked = Time.now, Wire.now, Asked.new(head.method)
         body = wire.body(head, ends)
-        answer = answered(head, body, asked)
+        answer = begin
+          answered(head, body, asked)
+        rescue StandardError, NoMemoryError, SystemStackError => e
+          asked.stop = Cli::Waits.stop_of(e)
+          Asking::STOPPED
+        end
         is_last = !head.goes_on || @closing
         wire.reply(answer, is_head: head.method == "HEAD", is_last:)
         say(asked.line(answer, at, Wire.now - began))
@@ -192,6 +198,9 @@ module Libs
 
         asked.route = one.route
         return Answers.wrong(403, "CrossSite") if method != "GET" && Request.of_another_site?(head)
+        if method == "GET" && !(body.empty? && head["transfer-encoding"].nil?)
+          return Answers.bad("a GET has no body")
+        end
         unless body.empty? || head["content-type"].to_s.match?(Request::JSON_TYPE)
           why = Answers.quote("a body is Content-Type: application/json")
           return Answers.wrong(415, "UnsupportedMediaType", { "why" => why })
@@ -202,11 +211,7 @@ module Libs
 
       def allow(methods) = ["OPTIONS", *methods, *("HEAD" if methods.include?("GET"))].uniq.sort.join(", ")
 
-      # One write, so that no line stands in another.
-      def say(line)
-        @shell.err.write(line)
-        @shell.err.flush
-      end
+      def say(line) = Cli::Waits.log(line, @shell.err)
     end
   end
 end

@@ -5,10 +5,11 @@ use crate::effects::Effects;
 use spec_lang_diag::Diag;
 use spec_lang_ir::visit::{exprs_of, walk_block, walk_expr};
 use spec_lang_ir::*;
+use spec_lang_types::{Member, Typed};
 use std::collections::BTreeSet;
 
 /// `rules` are the effects of each rule, all it calls included.
-pub(crate) fn check_places(p: &Program, rules: &[Effects]) -> Vec<Diag> {
+pub(crate) fn check_places(p: &Program, typed: &Typed, rules: &[Effects]) -> Vec<Diag> {
     let mut out = Vec::new();
     for d in p.own() {
         let mut found = Vec::new();
@@ -25,7 +26,7 @@ pub(crate) fn check_places(p: &Program, rules: &[Effects]) -> Vec<Diag> {
         if let DeclRef::Test(t) = d {
             walk_block(p, &p.test(t).body, &mut one);
         }
-        found.extend(atomic(p, d));
+        found.extend(atomic(p, typed, d));
         found.extend(from_outside(p, d));
         out.extend(found.into_iter().map(|e| e.with_decl(p.qualified(p.info(d)))));
     }
@@ -42,9 +43,18 @@ fn accessed(p: &Program, e: &Expr, register: Option<&Register>, op: DevOp) -> Op
     Some(Diag::error("E-PLACE-ASSIGN", e.span, format!("`{}`: {what}", p.snippet(e.span))))
 }
 
+/// Whether `e` is a state, a local or a part of one.
+fn is_place(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::State(_) | ExprKind::Local(_) => true,
+        ExprKind::Prop { recv, .. } | ExprKind::Index { recv, .. } => is_place(recv),
+        _ => false,
+    }
+}
+
 /// What only a `machine` body of `d` may do: atomic operations, on a place that others see, in an order the access has;
 /// and accesses of registers.
-fn atomic(p: &Program, d: DeclRef) -> Vec<Diag> {
+fn atomic(p: &Program, typed: &Typed, d: DeclRef) -> Vec<Diag> {
     let (params, body) = match d {
         DeclRef::Fn(f) => (&p.func(f).params[..], Some(&p.func(f).body)),
         DeclRef::Rule(r) => (&p.rule(r).params[..], Some(&p.rule(r).body)),
@@ -65,9 +75,9 @@ fn atomic(p: &Program, d: DeclRef) -> Vec<Diag> {
             return;
         }
         let ExprKind::Atomic { place, op, order, .. } = &e.kind else {
-            if let ExprKind::Method { recv, name, args } = &e.kind
-                && let Some(last) = args.last()
-                && matches!(last.value.kind, ExprKind::Variant { ty, .. } if p.ty(ty).info.name == "Ordering")
+            if let ExprKind::Method { recv, name, .. } = &e.kind
+                && typed.member(e) == Some(&Member::Core(CoreHead::Atomic))
+                && !is_place(recv)
             {
                 let what = format!("`{name}` changes or reads a place, and this is a value");
                 out.push(Diag::error("E-PLACE-ASSIGN", recv.span, what));

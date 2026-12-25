@@ -16,6 +16,11 @@ type Said = room.edit | room.undo | room.redo;
 
 // What a world is, so that a trace may start in any that the rules can lead to.
 
+@why("seven changes are a whole history, whoever makes the last one and however: until then nobody is stopped, and a longer one makes every law dearer and shows nothing more")
+law a_history_ends(t: Trace[Said]) =
+  t.steps.all(s => s.reply.is(Err(Enough)) == (s.before.sent.size >= 7)
+    and not s.reply.is(Err(PastTheEnd)));
+
 @why("a change has the next number of whoever made it, and speaks of what had been typed by then")
 law a_change_follows_what_it_speaks_of(t: Trace[Said]) =
   t.states.all(w => (0..<w.sent.size).all(i => follows(w.sent.take(i), c: w.sent[i])));
@@ -37,6 +42,11 @@ fn typed_it(c: Change, key: Key) -> Bool = match c.act {
   Undo(_) => false;
   Redo(_) => false;
 }
+
+@why("what a person did is in their own text at once: nobody waits for the network to bring them what they typed themselves")
+law everybody_has_their_own(t: Trace[Happens]) =
+  t.states.all(w => w.sent.all(c => c.name.by in w.desks
+    and shared.has(w.desks[c.name.by].text.heard, name: c.name)));
 
 @why("everybody sits on their own seat; the steps back that are left are their edits that hold, the last one first; and forward are those they undid since")
 law a_desk_is_what_its_person_did(t: Trace[Happens]) =
@@ -137,6 +147,15 @@ law what_comes_is_kept(t: Trace[room.bring | room.bring_all]) =
     let left = still_coming(s.before.sent, desks: s.before.desks, to: to);
     return still_coming(s.after.sent, desks: s.after.desks, to: to)
       == (if s.event.is(room.bring_all(_)) then 0 else (left - 1).max(0));
+  });
+
+@why("a network brings what somebody sent and nothing else: it has nothing to bring exactly when nothing is on its way, and nothing to bring again when nothing came")
+law nothing_comes_from_nothing(t: Trace[room.bring | room.bring_again]) =
+  t.steps.all(s => {
+    let on_its_way = still_coming(s.before.sent, desks: s.before.desks, to: s.event.to);
+    return s.reply.is(Err(NothingComes)) == (s.event.is(room.bring(_)) and on_its_way == 0)
+      and s.reply.is(Err(NothingCame))
+        == (s.event.is(room.bring_again(_)) and on_its_way == s.before.sent.size);
   });
 
 fn still_coming(sent: List[Change], desks: Map[room.Seat, Desk], to: room.Seat) -> Int =

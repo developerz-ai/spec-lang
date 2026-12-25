@@ -1,7 +1,7 @@
 // Writes the page that replays every history of mistakes/, one file that needs nothing else: bun scripts/page.ts [file]
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { history, lawText, load, mistakes, POC, planted } from "./lib/mistakes.ts";
+import { history, lawText, mistakes, POC, planted } from "./lib/mistakes.ts";
 import { frames } from "./lib/replay.ts";
 import type { History } from "./page/page.ts";
 

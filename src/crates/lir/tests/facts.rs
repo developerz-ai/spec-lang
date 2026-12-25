@@ -194,6 +194,19 @@ fn both(n: Int, m: Int, by: Int) -> Int = n mod m + (if by == 0 then 0 else n mo
     assert_eq!(names(p.of_fn("both")), ["DivByZero"]);
 }
 
+/// It gives a value or stops: whoever is told of the errors of such a rule is told of its own alone.
+#[test]
+fn what_is_drawn_names_no_error() {
+    let p = program(
+        "type Row(n: Int);
+state rows: Map[Id[Row], Row];
+@uses(rows.write, random.read)
+rule add(n: Int) -> Id[Row] = { if n < 0 { fail Few; } let id = Id.fresh(); rows[id] = Row(n); return id; }",
+    );
+    assert_eq!(names(p.of_rule("add")), ["Few"]);
+    assert!(!p.of_rule("add").fails_with_data);
+}
+
 /// What a primitive can end with, when a literal argument rules it out and when none does.
 #[test]
 fn a_literal_argument_rules_an_end_out() {

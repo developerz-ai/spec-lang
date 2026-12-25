@@ -334,4 +334,84 @@ function numbers(a: number, b: number): number {
     aVeryLongNameOfAValue * anotherVeryLongNameOfAValue + (aThirdVeryLongNameOfAValue / theFourthValue) * aFifthValue1;
   return rt.sumFloats([0.1, -0.25, 1e-7]) * half;
 }
+
+function shown(a: boolean): string {
+  ("a text alone");
+  const direct = `it says ${((): boolean => {
+    return a;
+  })()}`;
+  const compared = `${
+    a ===
+    (
+      (): boolean => {
+        return a;
+      }
+    )()
+  } and ${
+    (
+      (): boolean => {
+        return a;
+      }
+    )() === a
+  }`;
+  const row = `${
+    1n +
+    2n +
+    (
+      (b: bigint) => {
+        return b;
+      }
+    )(1n)
+  } and ${
+    1n +
+    ((b: bigint) => {
+      return b;
+    })(1n) +
+    2n
+  } and ${
+    1n +
+    2n *
+      ((b: bigint) => {
+        return b;
+      })(1n)
+  }`;
+  const choice = `${
+    a
+      ? (
+          (b: bigint) => {
+            return b;
+          }
+        )(1n)
+      : 1n
+  } and ${
+    (
+      (): boolean => {
+        return a;
+      }
+    )()
+      ? 1n
+      : 2n
+  }`;
+  const parts = `${!(
+    (): boolean => {
+      return a;
+    }
+  )()} and ${
+    (
+      (): boolean => {
+        return a;
+      }
+    )().size
+  } and ${f(
+    ((): boolean => {
+      return a;
+    })(),
+  )}`;
+  const outside =
+    a ===
+    ((): boolean => {
+      return a;
+    })();
+  return direct;
+}
 // The end.

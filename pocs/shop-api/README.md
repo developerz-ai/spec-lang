@@ -1,6 +1,6 @@
 # shop-api
 
-> **One source, four servers.** A shop in 230 lines of spec-lang, a third of them laws and tests, is printed as a program that listens in Rust, TypeScript, Ruby and C++. They answer 400 steps in a row as the engine does, take turns on one file, and keep every order that they said was placed when they are killed.
+> **One source, four servers.** A shop in 293 lines of spec-lang, without the empty ones and the comments, half of them laws and tests, is printed as a program that listens in Rust, TypeScript, Ruby and C++. They answer 400 steps in a row as the engine does, take turns on one file, and keep every order that they said was placed when they are killed.
 
 The program is [`src/shop.slg`](src/shop.slg): goods on a shelf, orders that wait fifteen minutes for their money, cards that may have too little. `spec-lang build` prints it into [`gen/`](gen/). Nobody wrote a router, a parser of JSON, a status, a lock or a retry: [`http`](../../libs/http/README.md) says for every program how a request becomes a call, and [`cli`](../../libs/cli/README.md) what a store is.
 
@@ -50,30 +50,39 @@ $ kill %1
 
 ## What is judged
 
-`bin/check apps` builds the programs and asks each of:
+`bin/check apps` builds the programs and asks each of the judges below; `bun scripts/<judge>` asks one, of every program or of those named behind it.
 
 | Judge | Asks | Of |
 |---|---|---|
 | [`same.ts`](scripts/same.ts) | 400 steps drawn from a seed: orders, payments, refusals, requests that are none, time that goes by. Each answer is the engine's own, in the words of `spec-lang run`; each server's bytes are the others'; each is an answer that [`openapi.json`](openapi.json) has, which all print | the engine, each server, and all in turns, 20 steps each, on one store |
-| [`wire.ts`](scripts/wire.ts) | 53 things that an attacker sends, as bytes: lengths in two ways, headers and bodies that never end, thousands of connections that are closed at once, paths that lead up, values that want to be a header, 10,000 levels | each server |
-| [`crowd.ts`](scripts/crowd.ts) | 600 requests of 50 customers at once for more than there is; then `kill -9` in the middle, eight times. The file is held against the laws, and against every answer that came. Then requests behind up to 20,000 things that are due: each has its answer | each server |
+| [`wire.ts`](scripts/wire.ts) | 57 things that an attacker sends, as bytes: lengths in two ways, headers and bodies that never end, thousands of connections that are closed at once, paths that lead up, values that want to be a header, 10,000 levels | each server |
+| [`crowd.ts`](scripts/crowd.ts) | 600 requests of 50 customers at once for more than there is; then `kill -9` in the middle, eight times. The file is held against the laws, and against every answer that came. Then requests behind up to 20,000 things that are due: each has its answer. Then a store that takes no write for a while: the server lives on | each server |
 | [`readme.ts`](scripts/readme.ts) | the lines above | each server |
 
 ## Laws
 
-| Law or test | Planted mistake | What the toolchain answered |
-|---|---|---|
-| `goods_are_on_the_shelf_or_in_an_order` | `cancel` puts nothing back | false after 1 call: `cancel(Id(1), id: Id(1))` |
-| the same | `place` takes one of each good, whatever the count | false after 1 call: `place(Id(1), lines: [Line("tea", count: 2)])` |
-| the same | `expire` forgets the shelf | false after the timer has run, three calls in |
-| `stock: Int where self >= 0`, a claim | `place` does not look at the stock | `a write to shop.goods breaks its type`: `self >= 0` is false for -91 |
-| `money_is_paid_or_on_a_card` | a payment leaves the card as it is | false after 1 call: `pay(Id(1), id: Id(1))` |
-| `an_order_names_a_good_once` | `place` takes a good on two lines | false after 1 call: `place(Id(7), lines: [Line("tea", count: 2), Line("tea", count: 2)])` |
-| `only_its_owner_changes_an_order` | anybody may give up an order, or write on it | false after 1 call: `cancel(Id(2), id: Id(1))`; `remark(Id(9), id: Id(2), note: ?pii)` |
-| `an_order_waits_its_time` | `expire` ends every order that is open | false after 1 call: `clock.advance(1min)`, on which `expire` falls due |
-| `an_order_is_its_owners` | anybody may ask for an order, or pay it; `mine` gives all of them | `order(by, id: sold.id) gave Order(..)`, `gave fail Missing`, `mine(by) == [] is false` |
-| `the_newest_is_last` | `mine` gives the orders by their ids | `mine(ana).map(it.id) == [Id(2), Id(4), Id(3), Id(1)]` is false |
-| `the_last_one` | `pay` does not ask whether the order is open | `pay(bob, id: cup.id)` gave `fail Declined(2.00EUR)`. No law sees it: the `flow` refuses the payment too, so nobody pays twice, but the customer is told something else |
+[`mistakes/table.json`](mistakes/table.json) has a mistake for each. `bin/check planted`, a part of the gate, makes one at a time in a copy of the program and prints what the checks answer; every one named here has to be red.
+
+| Planted mistake | Seen by |
+|---|---|
+| `cancel` puts nothing back | `goods_are_on_the_shelf_or_in_an_order`, `a_card_that_has_too_little` |
+| `place` takes one of each good, whatever the count | `goods_are_on_the_shelf_or_in_an_order` |
+| `expire` forgets the shelf | `goods_are_on_the_shelf_or_in_an_order` |
+| `place` does not look at the stock | `goods_are_on_the_shelf_or_in_an_order` |
+| a payment leaves the card as it is | `money_is_paid_or_on_a_card` |
+| a payment is written down twice | `an_order_is_paid_once` |
+| `place` takes a good on two lines | `an_order_names_a_good_once` |
+| anybody may give up an order | `only_its_owner_changes_an_order`, `an_order_is_its_owners` |
+| anybody may write on an order | `only_its_owner_changes_an_order`, `an_order_is_its_owners` |
+| anybody may ask for an order | `an_order_is_its_owners` |
+| anybody may pay an order | `an_order_is_its_owners` |
+| `mine` gives the orders of all | `an_order_is_its_owners` |
+| `expire` ends every order that is open | `an_order_waits_its_time` |
+| `pay` does not ask whether the order has run out | `the_last_second` |
+| `mine` gives the orders by their ids | `the_newest_is_last` |
+| `pay` does not ask whether the order is open | `the_last_one` |
+
+Three answers are worth reading. A `place` that does not look at the stock is stopped by a claim before any law: `stock` is `Int where self >= 0`. A customer who takes a good on two lines is shown by one call, `place(Id(1), lines: [Line("tea", count: 1), Line("tea", count: 1)])`. And no law sees a `pay` that does not ask whether the order is open: the `flow` refuses the payment too, so nobody pays twice, but the customer is told that the card has too little.
 
 ## Limits
 

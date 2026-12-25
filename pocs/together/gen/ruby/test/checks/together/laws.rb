@@ -6,10 +6,12 @@ module Checks
   module TogetherLawsChecks
     SUITE = Spec::Testing.suite
 
+    SUITE.law("together.laws.a_history_ends", SUITE.mentions([-1, 0, 1, 2, 3, 7, 9], []))
     SUITE.law(
       "together.laws.a_change_follows_what_it_speaks_of",
       SUITE.mentions([-1, 0, 1, 2, 3, 7, 9], [])
     )
+    SUITE.law("together.laws.everybody_has_their_own", SUITE.mentions([-1, 0, 1, 2, 3, 7, 9], []))
     SUITE.law("together.laws.a_desk_is_what_its_person_did", SUITE.mentions([-1, 0, 1, 2, 3, 7, 9], []))
     SUITE.law(
       "together.laws.a_text_holds_what_its_changes_say",
@@ -19,6 +21,7 @@ module Checks
     SUITE.law("together.laws.one_order_for_all", SUITE.mentions([-1, 0, 1, 2, 3, 7, 9], []))
     SUITE.law("together.laws.twice_is_once", SUITE.mentions([-1, 0, 1, 2, 3, 7, 9], []))
     SUITE.law("together.laws.what_comes_is_kept", SUITE.mentions([-1, 0, 1, 2, 3, 7, 9], []))
+    SUITE.law("together.laws.nothing_comes_from_nothing", SUITE.mentions([-1, 0, 1, 2, 3, 7, 9], []))
     SUITE.law("together.laws.nothing_waits_for_ever", SUITE.mentions([-1, 0, 1, 2, 3, 7, 9], []))
     SUITE.law("together.laws.an_edit_does_what_it_says", SUITE.mentions([-1, 0, 1, 2, 3, 7, 9], []))
     SUITE.law("together.laws.nothing_typed_is_lost", SUITE.mentions([-1, 0, 1, 2, 3, 7, 9], []))

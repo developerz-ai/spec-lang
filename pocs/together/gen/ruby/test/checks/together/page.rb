@@ -6,7 +6,7 @@ module Checks
   module TogetherPageChecks
     SUITE = Spec::Testing.suite
 
-    # test a_splice_gives_what_the_box_holds (together/page.slg:68)
+    # test a_splice_gives_what_the_box_holds (together/page.slg:69)
     # @why wherever the caret is said to be, the text comes out as the box has it
     def self.a_splice_gives_what_the_box_holds(was, now, caret)
       s = Together::Page.splice(was, now, caret)
@@ -63,16 +63,21 @@ module Checks
     )
     SUITE.case(
       "together.page.splice case[3]",
+      -> { Together::Page.splice("aa", "aaa", 3) },
+      SUITE.gives { Together::Page::Splice.new(at: 2, cut: 0, add: "a") }
+    )
+    SUITE.case(
+      "together.page.splice case[4]",
       -> { Together::Page.splice("aaa", "aa", 1) },
       SUITE.gives { Together::Page::Splice.new(at: 1, cut: 1, add: "") }
     )
     SUITE.case(
-      "together.page.splice case[4]",
+      "together.page.splice case[5]",
       -> { Together::Page.splice("two eggs", "ten eggs", 3) },
       SUITE.gives { Together::Page::Splice.new(at: 1, cut: 2, add: "en") }
     )
     SUITE.case(
-      "together.page.splice case[5]",
+      "together.page.splice case[6]",
       -> { Together::Page.splice("same", "same", 2) },
       SUITE.gives { Together::Page::Splice.new(at: 2, cut: 0, add: "") }
     )

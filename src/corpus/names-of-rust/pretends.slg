@@ -1,0 +1,58 @@
+// What stands for a handler in tests may be called what Rust calls a type, or what a printed machine calls one of its own.
+
+@uses(shelf.write, shelf.read)
+handler shelf {
+  @uses(shelf.write)
+  rule put(said: Text);
+
+  test held -> List[Text];
+}
+
+@uses(lamp.read)
+handler lamp {
+  @uses(lamp.read)
+  fn lit_since() -> Option[Time];
+}
+
+@uses(watch.read)
+handler watch {
+  @uses(watch.read)
+  fn told() -> Time;
+}
+
+@uses(gauge.read)
+handler gauge {
+  @uses(gauge.read)
+  fn level() -> Decimal;
+}
+
+handler Result(held: mut List[Text] = []) = {
+  shelf.put(said) -> held.push(said);
+  shelf.held -> held;
+}
+
+handler Option(at: Option[Time] = Some(2s)) = {
+  lamp.lit_since() -> at;
+}
+
+handler Time(at: Time = 3s) = {
+  watch.told() -> at;
+}
+
+handler Kernel(level: Decimal = 0.5) = {
+  gauge.level() -> level;
+}
+
+@uses(shelf.write, lamp.read, watch.read)
+rule enter(who: Text) -> Time = {
+  shelf.put(who);
+  return watch.told() + (lamp.lit_since() else 0s);
+}
+
+@uses(gauge.read)
+fn is_low() -> Bool = gauge.level() < 0.75;
+
+test pretends = {
+  assert enter("ann") == 5s;
+  assert shelf.held == ["ann"] and is_low();
+}

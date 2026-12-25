@@ -33,9 +33,29 @@ pub fn it_changes_the_cluster_once_at_a_time(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
+/// Test `raft.tests.lines.it_tells_the_others_that_it_leads`, `raft/tests/lines.slg:26`.
+pub fn it_tells_the_others_that_it_leads(m: &mut Machine) -> R<()> {
+    crate::raft::node::beat(m)?;
+    rt::assert(
+        crate::machine::out_text(m)? == "2 1 1 append 0 0 1 1:7\n2 3 1 append 1 1 1\n",
+    )?;
+    Ok(())
+}
+
+/// Test `raft.tests.lines.a_server_that_stands_for_election_changes_nothing`, `raft/tests/lines.slg:32`.
+pub fn a_server_that_stands_for_election_changes_nothing(m: &mut Machine) -> R<()> {
+    crate::raft::node::start(m, 2)?;
+    crate::raft::node::time_out(m)?;
+    let tmp1 = rt::settle(crate::raft::node::change(m, 4))?;
+    rt::expect_fail(tmp1, "NotLeader", vec![])?;
+    crate::raft::node::show(m)?;
+    rt::assert(crate::machine::out_text(m)?.contains("candidate 1 0 0=1,2,3\n"))?;
+    Ok(())
+}
+
 /// what it knows of the others and of what is committed is gone; its term, its vote and its log are not
 ///
-/// Test `raft.tests.lines.it_comes_back_with_what_it_stored`, `raft/tests/lines.slg:26`.
+/// Test `raft.tests.lines.it_comes_back_with_what_it_stored`, `raft/tests/lines.slg:40`.
 pub fn it_comes_back_with_what_it_stored(m: &mut Machine) -> R<()> {
     crate::raft::node::start(m, 2)?;
     crate::raft::node::show(m)?;
@@ -45,7 +65,7 @@ pub fn it_comes_back_with_what_it_stored(m: &mut Machine) -> R<()> {
     Ok(())
 }
 
-/// Test `raft.tests.lines.only_a_message_to_it_is_heard`, `raft/tests/lines.slg:36`.
+/// Test `raft.tests.lines.only_a_message_to_it_is_heard`, `raft/tests/lines.slg:50`.
 pub fn only_a_message_to_it_is_heard(m: &mut Machine) -> R<()> {
     let tmp1 = rt::settle(crate::raft::node::hear(m, "3 1 1 upto 1"))?;
     rt::expect_fail(tmp1, "NotForMe", vec![])?;

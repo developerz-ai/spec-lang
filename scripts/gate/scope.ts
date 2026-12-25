@@ -29,9 +29,13 @@ export const compilerKey = (hash: string): string => `spec-lang-${hash}`;
  */
 export const judges = (name: string): string | undefined => /^corpus-\w+\.(\d+of\d+)$/.exec(name)?.[1];
 
+/** What a part of the judge takes when most of its programs are printed anew: 74 to 236 seconds, on 2026-12-25. */
+const PART = 140;
+
 /**
  * Short legs in one job, the longest first into the first job with room for them; a leg that fills one is alone. The judge's
  * have a job for each part, whatever their time: the answers of earlier runs are kept by the part (.github/actions/leg).
+ * The longest job comes first: a try gets ten machines at once, and one that starts last is what everybody waits for.
  */
 export function pack(legs: Leg[], seconds: number): Job[] {
   const jobs: { legs: Leg[]; left: number }[] = [];
@@ -44,7 +48,11 @@ export function pack(legs: Leg[], seconds: number): Job[] {
     } else jobs.push({ legs: [leg], left: seconds - leg.seconds });
   }
   byPart.delete(undefined);
-  return [...jobs, ...[...byPart.values()].map((legs) => ({ legs }))].map(({ legs }) => ({
+  const all = [
+    ...jobs.map(({ legs }) => ({ legs, takes: legs.reduce((sum, l) => sum + l.seconds, 0) })),
+    ...[...byPart.values()].map((legs) => ({ legs, takes: PART })),
+  ].sort((a, b) => b.takes - a.takes);
+  return all.map(({ legs }) => ({
     name: legs.map((l) => l.name).join(" "),
     tools: `,${[...new Set(legs.flatMap((l) => l.tools))].join(",")},`,
   }));

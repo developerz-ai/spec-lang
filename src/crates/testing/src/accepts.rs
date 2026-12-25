@@ -21,7 +21,8 @@ impl Runner<'_> {
         let Some((_, traced)) = law.trace() else { return BTreeSet::new() };
         let moves = Moves::of(ctx.prog, traced);
         let name = ctx.prog.qualified(&law.info);
-        let run = |i| generate(&ctx, &mut Rng::new(seed_for(ctx.cfg.seed, &name, i)), &moves, Start::Reached, i).ok();
+        let run =
+            |i| generate(&ctx, &mut Rng::new(seed_for(ctx.cfg.seed, &name, i)), &moves, Start::Reached, i, false).ok();
         let steps = (0..TRACES).filter_map(run).flat_map(|t| t.steps);
         steps.filter(|(_, reply)| matches!(reply, Value::Variant(_, OK_TAG, _))).filter_map(|(e, _)| e.rule()).collect()
     }

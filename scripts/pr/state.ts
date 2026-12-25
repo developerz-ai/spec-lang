@@ -65,11 +65,14 @@ export function next(p: Pull): Next {
   if (failed.length > 0) lines.push(`failed: ${failed.map((c) => c.name).join(", ")} (bin/pr failures)`);
   if (open.length > 0) lines.push(`${open.length} review thread(s) to answer (bin/pr threads)`);
   if (pending.length > 0) lines.push(`running: ${pending.map((c) => c.name).join(", ")}`);
+  const isUnchecked = p.checks.every((c) => c.state === "skipped");
+  if (isUnchecked) lines.push("no check of this commit has run yet");
   if (review === undefined) lines.push("no developerz.ai review of this commit yet");
   if (lines.length === 0) lines.push(`green, reviewed (${review?.state.toLowerCase().replace("_", " ")}), nothing open`);
   // A conflict or a red check is worth a push now; otherwise wait for the checks and the review.
   const actionable = p.mergeable === "CONFLICTING" || failed.length > 0;
-  return { done: actionable || (pending.length === 0 && (review !== undefined || open.length > 0)), lines };
+  const isRead = review !== undefined && !isUnchecked;
+  return { done: actionable || (pending.length === 0 && (isRead || open.length > 0)), lines };
 }
 
 const LOG_TAIL = 80;

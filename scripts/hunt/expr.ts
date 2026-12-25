@@ -4,9 +4,20 @@ import { list, type Node, render, type Value } from "./tree.ts";
 import * as T from "./types.ts";
 import { type Field, type Ty, value } from "./types.ts";
 
-export type Var = { name: string; ty: Ty; place?: boolean };
+/** `first`: what a state begins with. */
+export type Var = { name: string; ty: Ty; place?: boolean; first?: string };
 /** `emits`: it may cause what others listen to. `of`: the type whose member it is. */
-export type Fn = { name: string; params: Field[]; result: Ty; fails: boolean; reads: boolean; emits?: boolean; of?: string };
+export type Fn = {
+  name: string;
+  params: Field[];
+  result: Ty;
+  fails: boolean;
+  reads: boolean;
+  emits?: boolean;
+  of?: string;
+  /** It has a contract. */
+  asks?: boolean;
+};
 /** A `fn` that gives a function. */
 export type Maker = { name: string; params: Field[]; from: Ty; to: Ty };
 /** What the program declares. `types` are those it is about: what a part is made of is chosen among them. */
@@ -16,6 +27,8 @@ export type World = {
   fns: Fn[];
   makers: Maker[];
   rules: Fn[];
+  /** Rules that write a place they are lent: their first parameter. */
+  lent: Fn[];
   /** What a rule tells somebody outside. */
   sends: Fn[];
   events: Fn[];
@@ -24,8 +37,10 @@ export type World = {
   clock: boolean;
 };
 export type May = { read: boolean; write: boolean; fail: boolean; emit: boolean };
+/** A local that is a function. */
+export type Call = { name: string; from: Ty; to: Ty };
 /** `may`: what the kind of declaration allows. `deep`: how many levels of parts are left. `gives`: what a `return` has. */
-export type Scope = { vars: Var[]; deep: number; may: May; it: boolean; gives?: Ty | undefined };
+export type Scope = { vars: Var[]; calls?: Call[] | undefined; deep: number; may: May; it: boolean; gives?: Ty | undefined };
 
 type Made = { said: boolean; of: Node };
 type Choice = [number, () => Made];
@@ -71,7 +86,7 @@ export class Exprs {
   /** A value where nothing around it says the type. */
   syn(t: Ty, s: Scope): Value {
     const made = this.make(t, s);
-    return value(t, made.said ? made.of : [`${SAYS}[${T.bare(t)}](`, value(t, made.of), ")"]);
+    return value(t, made.said ? made.of : [`${SAYS}[${this.r.chance(0.2) ? t.name : T.bare(t)}](`, value(t, made.of), ")"]);
   }
 
   private literal(t: Ty): Made {
@@ -241,6 +256,25 @@ export class Exprs {
           const f = r.one(fns);
           const call = this.call(f, s);
           return f.fails && (!s.may.fail || r.chance(0.6)) ? said("(", call, " else ", other(), ")") : said(call);
+        },
+      ]);
+    const calls = (s.calls ?? []).filter((c) => c.to.name === t.name);
+    if (calls.length > 0)
+      out.push([
+        9,
+        () => {
+          const c = r.one(calls);
+          return said(`${c.name}(`, this.val(c.from, d), ")");
+        },
+      ]);
+    // Each item goes through it.
+    const each = (s.calls ?? []).filter((c) => t.k === "List" && c.to.name === t.of.name);
+    if (each.length > 0)
+      out.push([
+        9,
+        () => {
+          const c = r.one(each);
+          return said(this.syn(T.listOf(c.from), d), ".take(3).map(", s.it ? `z => ${c.name}(z)` : `${c.name}(it)`, ")");
         },
       ]);
     const makers = this.world.makers.filter((m) => m.to.name === t.name);
@@ -520,7 +554,7 @@ export class Exprs {
         return [
           [5, () => open(this.built(t.ctor, t.fields, t, d))],
           [
-            2,
+            t.fields.length === 0 ? 0 : 2,
             () => {
               const f = r.one(t.fields);
               return said(same(), `.with(${f.name}: `, v(f.ty), ")");
@@ -551,7 +585,7 @@ export class Exprs {
   }
 
   private built(name: string, fields: Field[], whole: Ty, d: Scope): Node {
-    if (fields.length === 0) return name;
+    if (fields.length === 0) return T.empty(name, whole);
     return [`${name}(`, this.args(fields, (f) => this.val(T.fieldTy(f, whole), d)), ")"];
   }
 
@@ -668,11 +702,10 @@ export class Exprs {
     ];
   }
 
-  /** What reads an address, where the program is about them. */
   /** Bytes that are a value of a layout, nearly one, or of its length. */
   encoded(t: T.Layout, s: Scope): Node {
     const r = this.r;
-    const [at, whole] = [r.int(0, t.bytes - 1), (): Node => [this.syn(t, s), ".encode()"]];
+    const [at, whole] = [r.int(0, Math.max(t.bytes, 1) - 1), (): Node => [this.syn(t, s), ".encode()"]];
     const byte = () => r.one(["\\x00", "\\x01", "\\xff", "\\x80", "\\x11", "a", "\\n"]);
     return r.weighted<() => Node>([
       [2, whole],
@@ -682,6 +715,7 @@ export class Exprs {
     ])();
   }
 
+  /** What reads an address, where the program is about them. */
   private ofUrls(made: () => Made): Choice[] {
     return this.world.types.some((t) => t.k === "Url") ? [[2, made]] : [];
   }
@@ -785,7 +819,7 @@ export class Exprs {
       const from = text.findIndex((x) => x.includes(": "));
       const shown = ps.map((p, i) => (from >= 0 && i >= from && p.field !== undefined ? `${p.field}: ${p.text}` : p.text));
       return {
-        text: parts.length === 0 ? name : `${name}(${shown.join(", ")})`,
+        text: parts.length === 0 ? T.empty(name, t) : `${name}(${shown.join(", ")})`,
         vars: ps.flatMap((p) => p.vars),
         sure: ps.every((p) => p.sure),
       };

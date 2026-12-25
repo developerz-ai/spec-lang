@@ -39,8 +39,13 @@ module Libs
         # Whether a call of this process has no reply yet, or one that no turn has seen.
         def out? = @out.any? || @taken.any?
 
-        # Whether a turn has something to do: a reply is there, or the maker of a call has died.
-        def ready? = @out.any?(&:here?) || (room? && @others.any? { |number| !lives?(number) })
+        # Whether a turn has something to do: a reply is there, or the maker of a call has died. Where nobody can look, it
+        # lives.
+        def ready?
+          @out.any?(&:here?) || (room? && @others.any? { |number| !lives?(number) })
+        rescue Store::Unwritable
+          false
+        end
 
         # Makes no new call from here on.
         def close = @is_closed = true
@@ -79,7 +84,7 @@ module Libs
           @own ||= new_number
           mine = free.first([MOST - @out.size, 0].max).to_h { |call| [call, call.with(by: @own)] }.compare_by_identity
           live.calls = live.calls.map { |call| mine.fetch(call, call) }
-          @taken = mine.values.map { |call| [call, "#{call.task}/#{live.said(call)}/#{call.step.join(".")}"] }
+          @taken = mine.values.map { |call| [call, Spec::AppWorld::Key.new("#{call.task}/#{live.said(call)}/#{call.step.join(".")}", live.store)] }
         end
 
         # Makes what the last turn took. Whoever calls this has let go of the lock.
@@ -102,8 +107,8 @@ module Libs
         # One that raises says why, and gave no reply.
         def made(call, key)
           @make.call(call.name, key, call.args, @asks.fetch(call.name))
-        rescue StandardError => e
-          warn(e.full_message(highlight: false))
+        rescue StandardError, NoMemoryError, SystemStackError => e
+          Waits.log("error: #{call.name}: #{Waits.bug_of(e)}")
         end
 
         def checked(call, reply)

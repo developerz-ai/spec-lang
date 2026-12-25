@@ -69,20 +69,20 @@ impl<'a> Search<'a> {
                 mending.extend(Some((&t.m, mends)).filter(|(_, mends)| !mends.is_empty()));
             }
             open -= lot.len() - mending.len();
-            // To hold what mends a check may take as much again: a mend that is found and not told helps nobody.
-            for few in mending.chunks(most) {
-                let is_wanted = |r: &usize| fixes[*r].len() < most;
-                if !few.iter().any(|(_, mends)| mends.iter().any(is_wanted)) || work >= 2 * most_work || stops() {
+            // To hold the first that mends a check the search may take as much again: a mend that is found and not told
+            // helps nobody. A second one says less. One after another, for to hold one can take more than all of the lot.
+            for (m, mends) in mending {
+                let end = |found: usize| if found == 0 { 2 * most_work } else { most_work };
+                let is_wanted = |r: &usize| fixes[*r].len() < most && work < end(fixes[*r].len());
+                if !mends.iter().any(is_wanted) || stops() {
                     continue;
                 }
-                open -= few.len();
-                for ((_, mends), (fix, ran)) in few.iter().zip(Trial::each(few, jobs, |(m, mends)| self.hold(m, mends)))
-                {
-                    work += ran.work(self.trial);
-                    ran.add_to(&mut cost, fix.is_none());
-                    let Some(fix) = fix else { continue };
-                    mends.iter().for_each(|r| fixes[*r].push(fix.clone()));
-                }
+                open -= 1;
+                let (fix, ran) = self.hold(m, &mends);
+                work += ran.work(self.trial);
+                ran.add_to(&mut cost, fix.is_none());
+                let Some(fix) = fix else { continue };
+                mends.iter().for_each(|r| fixes[*r].push(fix.clone()));
             }
             if !has_all && fixes.iter().all(|f| !f.is_empty()) {
                 // The others say what else it could be, which is worth as much again.

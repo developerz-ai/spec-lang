@@ -11,7 +11,7 @@
 <main>
 <p><a href="../module/todo_tests_scenarios.html"><code>todo.tests.scenarios</code></a></p>
 <h1><span class="kind">test</span> <code>numbers_are_never_reused</code></h1>
-<p class="dim"><code>todo/tests/scenarios.slg:14</code></p>
+<p class="dim"><code>todo/tests/scenarios.slg:16</code></p>
 <h2>Source</h2>
 <pre>test numbers_are_never_reused = {
   board.add(&quot;a&quot;) -&gt; 1;
@@ -19,6 +19,7 @@
   board.remove(2);
   assert not (2 in board.tasks);
   board.add(&quot;c&quot;) -&gt; 3;
+  assert out.text == &quot;added 1\nadded 2\nremoved 2\nadded 3\n&quot;;
 }</pre>
 <h2>Diagrams</h2>
 <h3>Sequence: 5 participants, 19 messages</h3>
@@ -49,8 +50,9 @@ sequenceDiagram
   m_todo_board-&gt;&gt;s_next_no: read, write
   m_todo_board-&gt;&gt;x_out: line
   m_todo_board--&gt;&gt;caller: 3
+  Note over caller: assert out.text == #quot;added 1#92;nadded 2#92;nremoved 2#92;nadded 3#92;n#quot;
 </pre>
-<h3>Calls, reads and writes: 4 nodes, 3 edges</h3>
+<h3>Calls, reads and writes: 5 nodes, 4 edges</h3>
 <pre class="mermaid">
 flowchart LR
   subgraph g_todo_board[&quot;todo.board&quot;]
@@ -61,9 +63,13 @@ flowchart LR
   subgraph g_todo_tests_scenarios[&quot;todo.tests.scenarios&quot;]
     todo_tests_scenarios_numbers_are_never_reused[/&quot;numbers_are_never_reused&quot;/]
   end
+  fx_out&gt;&quot;out&quot;]
   todo_tests_scenarios_numbers_are_never_reused --&gt;|&quot;calls&quot;| todo_board_add
   todo_tests_scenarios_numbers_are_never_reused --&gt;|&quot;calls&quot;| todo_board_remove
   todo_tests_scenarios_numbers_are_never_reused -.-&gt;|&quot;reads&quot;| todo_board_tasks
+  todo_tests_scenarios_numbers_are_never_reused -.-&gt;|&quot;reads&quot;| fx_out
+  classDef effect stroke:#6b7280,stroke-width:1px,stroke-dasharray:4 3
+  class fx_out effect
   classDef rule stroke:#2563eb,stroke-width:2px
   class todo_board_add,todo_board_remove rule
   classDef state stroke:#d97706,stroke-width:2px
@@ -76,7 +82,7 @@ flowchart LR
 <h2>Names</h2>
 <table>
 <tr><th>calls</th><td><a href="../decl/todo_board_add.html"><code>todo.board.add</code></a>, <a href="../decl/todo_board_remove.html"><code>todo.board.remove</code></a></td></tr>
-<tr><th>reads</th><td><a href="../decl/todo_board_tasks.html"><code>todo.board.tasks</code></a></td></tr>
+<tr><th>reads</th><td><a href="../decl/todo_board_tasks.html"><code>todo.board.tasks</code></a>, <code>out</code></td></tr>
 </table>
 <h2>Depends on it</h2>
 <table>

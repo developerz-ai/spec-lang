@@ -185,6 +185,7 @@ const fn law(
         has_params,
         compares: None,
         planned: None,
+        things: &[],
         mentions: NOTHING,
         draw,
     }
@@ -244,6 +245,7 @@ impl Program for Counter {
     type Event = Int;
     type Out = Int;
     type Typed = Vec<Int>;
+    type Thing = ();
     type Undo = Int;
 
     fn start() -> R<Self> {

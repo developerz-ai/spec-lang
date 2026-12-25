@@ -59,11 +59,23 @@ pub controller Pilot(plan: List[Point], seen: Option[Reading], m: Memory = Memor
 }
 
 @why("the point of the plan, no lower and no higher than it may fly")
+@cases(
+  ([Point(5m, z: 10m)], 0) -> Point(5m, z: 10m),
+  ([Point(5m, z: 1.9m)], 0) -> Point(5m, z: 2m),
+  ([Point(5m, z: 119m)], 0) -> Point(5m, z: 118m),
+  ([], 0) -> Point(0m, z: 2m),
+)
 pub fn aim(plan: List[Point], n: Int) -> Point = {
   let p = plan.get(n) else Point(0m, z: LOWEST);
   return p.with(z: p.z.clamp(LOWEST, hi: HIGHEST));
 }
 
+@cases(
+  (Reading(3.5m, z: 10m, lean: 0rad, vx: 0[m/s], vz: 0[m/s], turn: 0[rad/s]), Point(3m, z: 10m))
+    -> true,
+  (Reading(3m, z: 9.4m, lean: 0rad, vx: 0[m/s], vz: 0[m/s], turn: 0[rad/s]), Point(3m, z: 10m))
+    -> false,
+)
 pub fn is_near(r: Reading, p: Point) -> Bool = {
   let dx = p.x - r.x;
   let dz = p.z - r.z;

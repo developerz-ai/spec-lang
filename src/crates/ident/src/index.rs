@@ -91,7 +91,7 @@ impl Index {
                 DeclRef::Rule(r) => rules.get(r.index()),
                 _ => None,
             };
-            ids.entry(p, &Context { names: &p.names, scope }, *d, inferred)
+            ids.entry(p, &Context { names: &p.names, of_language: &p.of_language, scope }, *d, inferred)
         });
         let mut refs = decl_refs(p);
         let by_ref: BTreeMap<DeclRef, usize> = decls.iter().enumerate().map(|(i, d)| (d.r, i)).collect();

@@ -3,8 +3,9 @@
 import type { WorldValue } from "../machine.ts";
 import * as rt from "../runtime/index.ts";
 import * as levels from "./levels.ts";
+import * as model from "./model.ts";
 
-/** law the_stage_is_a_level (hop/laws.slg:7): the hero plays the levels there are: nothing else is ever the stage, so every other law starts in one */
+/** law the_stage_is_a_level (hop/laws.slg:8): the hero plays the levels there are: nothing else is ever the stage, so every other law starts in one */
 export function theStageIsALevel(t: rt.Trace<WorldValue>): boolean {
   return t.states.every((w2: WorldValue) =>
     rt
@@ -14,17 +15,32 @@ export function theStageIsALevel(t: rt.Trace<WorldValue>): boolean {
   );
 }
 
-/** law taken_only_grows (hop/laws.slg:11): a gem once taken stays taken until the level starts again */
+/** law every_start_is_alike (hop/laws.slg:12): whatever was played before, a level begins with three lives, nothing taken and every crawler at home */
+export function everyStartIsAlike(t: rt.Trace<WorldValue>): boolean {
+  return t.steps
+    .map((it: rt.Step<WorldValue>) => it.after)
+    .every(
+      (w2: WorldValue) =>
+        w2.mode.kind === "Playing" &&
+        w2.lives === 3n &&
+        w2.ticks === 0n &&
+        w2.taken.size === 0n &&
+        rt.equal(w2.player, model.Player.make([w2.stage.start])) &&
+        rt.equal(w2.crawlers.values(), w2.stage.crawlers),
+    );
+}
+
+/** law taken_only_grows (hop/laws.slg:23): a gem once taken stays taken until the level starts again */
 export function takenOnlyGrows(t: rt.Trace<WorldValue>): boolean {
   return t.steps.every((s: rt.Step<WorldValue>) => s.before.taken.list().every((g: bigint) => s.after.taken.has(g)));
 }
 
-/** law lives_never_rise (hop/laws.slg:15): lives only go down during play */
+/** law lives_never_rise (hop/laws.slg:27): lives only go down during play */
 export function livesNeverRise(t: rt.Trace<WorldValue>): boolean {
   return t.steps.every((it: rt.Step<WorldValue>) => it.after.lives <= it.before.lives);
 }
 
-/** law over_is_final (hop/laws.slg:19): a finished game is final: a step is refused and nothing moves */
+/** law over_is_final (hop/laws.slg:31): a finished game is final: a step is refused and nothing moves */
 export function overIsFinal(t: rt.Trace<WorldValue>): boolean {
   return t.steps.every(
     (s: rt.Step<WorldValue>) =>
@@ -32,7 +48,7 @@ export function overIsFinal(t: rt.Trace<WorldValue>): boolean {
   );
 }
 
-/** law one_tick_per_step (hop/laws.slg:23): time moves one tick per accepted step */
+/** law one_tick_per_step (hop/laws.slg:35): time moves one tick per accepted step */
 export function oneTickPerStep(t: rt.Trace<WorldValue>): boolean {
   return t.steps.every(
     (s: rt.Step<WorldValue>) => s.reply.kind !== "Ok" || s.after.ticks === rt.add(s.before.ticks, 1n),

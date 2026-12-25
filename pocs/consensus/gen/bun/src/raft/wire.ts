@@ -127,7 +127,7 @@ export function numberOf(t: string): bigint {
   return rt.fold(rt.byteList(rt.utf8(t)), 0n, (n: bigint, digit: bigint) => rt.sub(rt.add(rt.mul(n, 10n), digit), 48n));
 }
 
-/** fn server_of (raft/wire.slg:109) */
+/** fn server_of (raft/wire.slg:118) */
 export function serverOf(t: string): bigint {
   const n = numberOf(t);
   if (n < 1n || n > 5n) {
@@ -136,7 +136,7 @@ export function serverOf(t: string): bigint {
   return n;
 }
 
-/** fn value_in (raft/wire.slg:115) */
+/** fn value_in (raft/wire.slg:124) */
 export function valueIn(t: string): bigint {
   const n = numberOf(t);
   if (n > 9n) {

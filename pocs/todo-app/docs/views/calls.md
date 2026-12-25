@@ -4,7 +4,7 @@
 
 ## The product
 
-**25 nodes (1 effect, 9 fn, 8 rule, 2 state, 5 type), 44 edges (12 calls, 9 constructs, 8 emits, 8 reads, 7 writes).**
+**26 nodes (1 effect, 10 fn, 8 rule, 2 state, 5 type), 44 edges (12 calls, 9 constructs, 8 emits, 8 reads, 7 writes).**
 
 ```mermaid
 flowchart LR
@@ -37,6 +37,9 @@ flowchart LR
     todo_render_urgency["urgency"]
     todo_render_rank["rank"]
     todo_render_line["line"]
+  end
+  subgraph g_todo_tests_scenarios["todo.tests.scenarios"]
+    todo_tests_scenarios_letters["letters"]
   end
   fx_out>"out"]
   todo_board_add --o|"constructs"| todo_model_Priority
@@ -95,7 +98,7 @@ flowchart LR
 
 ## With tests and laws
 
-**43 nodes (1 effect, 9 fn, 7 law, 8 rule, 2 state, 10 test, 6 type), 125 edges (28 calls, 15 constructs, 8 emits, 6 given, 4 matches, 18 reads, 2 sets, 37 traces, 7 writes).**
+**46 nodes (1 effect, 10 fn, 7 law, 8 rule, 2 state, 12 test, 6 type), 134 edges (32 calls, 17 constructs, 8 emits, 6 given, 4 matches, 21 reads, 2 sets, 37 traces, 7 writes).**
 
 ```mermaid
 flowchart LR
@@ -147,8 +150,11 @@ flowchart LR
     todo_tests_scenarios_list_ranks_urgent_first[/"list_ranks_urgent_first"/]
     todo_tests_scenarios_list_all_and_by_tag[/"list_all_and_by_tag"/]
     todo_tests_scenarios_done_and_reopen_move_once[/"done_and_reopen_move_once"/]
+    todo_tests_scenarios_add_keeps_what_was_said[/"add_keeps_what_was_said"/]
     todo_tests_scenarios_rename_keeps_the_rest[/"rename_keeps_the_rest"/]
     todo_tests_scenarios_clear_removes_only_done[/"clear_removes_only_done"/]
+    todo_tests_scenarios_letters["letters"]
+    todo_tests_scenarios_the_shortest_and_the_longest_that_fit[/"the_shortest_and_the_longest_that_fit"/]
     todo_tests_scenarios_unknown_numbers_are_refused[/"unknown_numbers_are_refused"/]
   end
   fx_out>"out"]
@@ -248,6 +254,7 @@ flowchart LR
   todo_tests_scenarios_numbers_are_never_reused -->|"calls"| todo_board_add
   todo_tests_scenarios_numbers_are_never_reused -->|"calls"| todo_board_remove
   todo_tests_scenarios_numbers_are_never_reused -.->|"reads"| todo_board_tasks
+  todo_tests_scenarios_numbers_are_never_reused -.->|"reads"| fx_out
   todo_tests_scenarios_empty_board_says_so -->|"calls"| todo_board_list
   todo_tests_scenarios_empty_board_says_so -->|"calls"| todo_board_stats
   todo_tests_scenarios_empty_board_says_so -.->|"reads"| fx_out
@@ -261,16 +268,24 @@ flowchart LR
   todo_tests_scenarios_done_and_reopen_move_once -->|"calls"| todo_board_done
   todo_tests_scenarios_done_and_reopen_move_once -->|"calls"| todo_board_reopen
   todo_tests_scenarios_done_and_reopen_move_once -.->|"reads"| fx_out
+  todo_tests_scenarios_add_keeps_what_was_said -->|"calls"| todo_board_add
+  todo_tests_scenarios_add_keeps_what_was_said --o|"constructs"| todo_model_Priority
+  todo_tests_scenarios_add_keeps_what_was_said -.->|"reads"| todo_board_tasks
+  todo_tests_scenarios_add_keeps_what_was_said --o|"constructs"| todo_model_Task
   todo_tests_scenarios_rename_keeps_the_rest -->|"given"| todo_board_three_open_one_done
   todo_tests_scenarios_rename_keeps_the_rest -->|"calls"| todo_board_rename
   todo_tests_scenarios_rename_keeps_the_rest -.->|"reads"| todo_board_tasks
   todo_tests_scenarios_rename_keeps_the_rest --o|"constructs"| todo_model_Task
   todo_tests_scenarios_rename_keeps_the_rest --o|"constructs"| todo_model_Priority
+  todo_tests_scenarios_rename_keeps_the_rest -.->|"reads"| fx_out
   todo_tests_scenarios_clear_removes_only_done -->|"given"| todo_board_three_open_one_done
   todo_tests_scenarios_clear_removes_only_done -->|"calls"| todo_board_clear
   todo_tests_scenarios_clear_removes_only_done -->|"calls"| todo_board_stats
   todo_tests_scenarios_clear_removes_only_done -.->|"reads"| fx_out
   todo_tests_scenarios_clear_removes_only_done -.->|"reads"| todo_board_tasks
+  todo_tests_scenarios_the_shortest_and_the_longest_that_fit -->|"calls"| todo_model_is_title
+  todo_tests_scenarios_the_shortest_and_the_longest_that_fit -->|"calls"| todo_tests_scenarios_letters
+  todo_tests_scenarios_the_shortest_and_the_longest_that_fit -->|"calls"| todo_model_is_tag
   todo_tests_scenarios_unknown_numbers_are_refused -->|"given"| todo_board_three_open_one_done
   todo_tests_scenarios_unknown_numbers_are_refused -->|"calls"| todo_board_done
   todo_tests_scenarios_unknown_numbers_are_refused -->|"calls"| todo_board_reopen
@@ -286,7 +301,7 @@ flowchart LR
   classDef state stroke:#d97706,stroke-width:2px
   class todo_board_tasks,todo_board_next_no state
   classDef test stroke:#059669,stroke-width:1px
-  class todo_board_three_open_one_done,todo_tests_scenarios_numbers_start_at_one,todo_tests_scenarios_numbers_are_never_reused,todo_tests_scenarios_empty_board_says_so,todo_tests_scenarios_list_ranks_urgent_first,todo_tests_scenarios_list_all_and_by_tag,todo_tests_scenarios_done_and_reopen_move_once,todo_tests_scenarios_rename_keeps_the_rest,todo_tests_scenarios_clear_removes_only_done,todo_tests_scenarios_unknown_numbers_are_refused test
+  class todo_board_three_open_one_done,todo_tests_scenarios_numbers_start_at_one,todo_tests_scenarios_numbers_are_never_reused,todo_tests_scenarios_empty_board_says_so,todo_tests_scenarios_list_ranks_urgent_first,todo_tests_scenarios_list_all_and_by_tag,todo_tests_scenarios_done_and_reopen_move_once,todo_tests_scenarios_add_keeps_what_was_said,todo_tests_scenarios_rename_keeps_the_rest,todo_tests_scenarios_clear_removes_only_done,todo_tests_scenarios_the_shortest_and_the_longest_that_fit,todo_tests_scenarios_unknown_numbers_are_refused test
   classDef type stroke:#7c3aed,stroke-width:1px
   class todo_laws_Change,todo_model_Title,todo_model_Tag,todo_model_Status,todo_model_Priority,todo_model_Task type
 ```

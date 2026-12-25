@@ -21,7 +21,7 @@ module Libs
 
     # A request that was read as HTTP, on its way to be the arguments of a call.
     module Request
-      JSON_TYPE = %r{\Aapplication/json\s*(;\s*charset\s*=\s*"?utf-8"?\s*)?\z}i
+      JSON_TYPE = %r{\Aapplication/json[ \t]*(;[ \t]*charset[ \t]*=[ \t]*(utf-8|"utf-8")[ \t]*)?\z}i
       BEARER = %r{\Abearer +([A-Za-z0-9._~+/=-]+)\z}i
       # A whole number as a word.
       WHOLE = /\A(?:0|-?[1-9][0-9]*)\z/

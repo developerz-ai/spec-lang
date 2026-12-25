@@ -22,15 +22,20 @@ void log(const std::string& line) {
 std::string said(const rt::Data& asked, bool is_word) {
   if (is_word) return asked.text();
   std::string all;
-  for (const auto& word : asked.items()) all += (all.empty() ? "" : " ") + word.text();
+  bool is_first = true;
+  for (const auto& word : asked.items()) {
+    if (!is_first) all += " ";
+    all += word.text();
+    is_first = false;
+  }
   return all;
 }
 
 }  // namespace
 
-std::optional<rt::Data> call(std::string_view name, std::string_view key, const std::vector<rt::Data>& args) {
+std::optional<rt::Data> call(std::string_view name, const rt::meta::Key& key, const std::vector<rt::Data>& args) {
   const auto ms = static_cast<long long>(args.at(1).integer().value());
-  const std::string call = std::string{name} + " " + std::string{key};
+  const std::string call = std::string{name} + " " + key.run;
   log("ask " + call + " " + std::to_string(ms) + " " + said(args[0], name == "slow.say") + "\n");
   std::this_thread::sleep_for(std::chrono::milliseconds{ms < 0 ? -ms : ms});
   log("end " + call + "\n");

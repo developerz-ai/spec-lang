@@ -2,6 +2,7 @@
 
 use super::Break;
 use super::trial::{Trial, Written};
+use crate::audit::{Branches, Stopped};
 use crate::encode::law::{Place, Said};
 use crate::encode::{Encoder, Entry, Gone, Since, Stated};
 use crate::run::{LOOKS, Options, SHARE};
@@ -10,6 +11,7 @@ use crate::term::Terms;
 use spec_lang_ir::{LawId, Mentions, RuleId};
 use spec_lang_lir::Lir;
 use spec_lang_lir::eval::Machine;
+use spec_lang_lir::facts::Facts;
 use spec_lang_proof::TermId;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
@@ -65,6 +67,8 @@ pub struct Looked {
     pub laws: BTreeMap<LawId, LawSeen>,
     /// Differences between a run and the terms.
     pub wrong: Vec<String>,
+    /// The runs of each rule that a promise stopped, one for each promise.
+    pub stopped: BTreeMap<RuleId, Vec<Stopped>>,
 }
 
 /// What they showed of one law.
@@ -73,6 +77,8 @@ pub struct LawSeen {
     /// Runs from an allowed world on which it held.
     pub held: u32,
     pub broken: Option<Break>,
+    /// Through what it says.
+    pub branches: Branches,
 }
 
 impl Looked {
@@ -80,9 +86,13 @@ impl Looked {
         for (l, seen) in later.laws {
             let own = self.laws.entry(l).or_default();
             own.held = own.held.max(seen.held);
+            own.branches.add(&seen.branches);
             own.broken = own.broken.take().or(seen.broken);
         }
         self.wrong.extend(later.wrong);
+        for (r, stopped) in later.stopped {
+            self.stopped.entry(r).or_default().extend(stopped);
+        }
     }
 }
 
@@ -90,6 +100,7 @@ impl Looked {
 #[derive(Clone, Copy, Debug)]
 pub struct Look<'l> {
     pub lir: &'l Lir,
+    pub facts: &'l Facts,
     pub stage: Stage,
     /// What the draws of a step lean on.
     pub mentions: Option<&'l Mentions>,
@@ -106,6 +117,8 @@ pub(super) struct Room<'l> {
     pub here: BTreeMap<LawId, Said>,
     /// Which entries of the log came with the terms of which law, and why. The others are of the place.
     came: Vec<(Range<usize>, LawId, Came)>,
+    /// Of each law that is asked the ways through what it says, by their places in the encoder's.
+    pub ways: BTreeMap<LawId, Range<usize>>,
     /// What was stated of the place. The terms of each law go on from there, so its entries are all it needs.
     stated: Stated,
 }
@@ -152,7 +165,7 @@ impl<'l> Look<'l> {
             refused: Vec::new(),
             cases: Vec::new(),
         };
-        let room = match (Machine::new(self.lir), Encoder::new(self.lir, "a law")) {
+        let room = match (Machine::new(self.lir), Encoder::new(self.lir, self.facts, "a law")) {
             (Ok(at), Some(enc)) => self.room(enc, &at).map(|room| (at, room)),
             _ => Err(Gone::Lost { span: None, what: "a program that does not start".into() }),
         };
@@ -175,11 +188,12 @@ impl<'l> Look<'l> {
                 }
             }
             if !room.here.contains_key(&a.law) {
-                let log = room.enc.log.len();
+                let (log, ways) = (room.enc.log.len(), room.enc.ways.len());
                 room.enc.state_again(&room.stated);
                 match room.enc.said(a.law, &here(&room, self.lir, a.law), false) {
                     Ok(said) => {
                         room.came.push((log..room.enc.log.len(), a.law, Came::Asked));
+                        room.ways.insert(a.law, ways..room.enc.ways.len());
                         room.here.insert(a.law, said);
                     }
                     Err(gone) => {
@@ -220,7 +234,15 @@ impl<'l> Look<'l> {
             Stage::Values => Place::Nowhere,
         };
         let stated = enc.stated();
-        Ok(Room { enc, place, before: BTreeMap::new(), here: BTreeMap::new(), came: Vec::new(), stated })
+        Ok(Room {
+            enc,
+            place,
+            before: BTreeMap::new(),
+            here: BTreeMap::new(),
+            came: Vec::new(),
+            ways: BTreeMap::new(),
+            stated,
+        })
     }
 
     /// The place where the laws that are known are known.
@@ -333,7 +355,7 @@ impl<'l> Look<'l> {
         }
         if let Some((why, goal)) = why {
             let more = match why {
-                Why::Steps | Why::Looks => format!("; `--budget {}` gives twice as many steps", self.options.steps * 2),
+                Why::Steps | Why::Looks => self.options.hint(),
                 Why::Stuck | Why::Large | Why::Refused(_) => String::new(),
             };
             answer.proof = Err(crate::run::missing(&room.enc, &[goal], why) + &more);

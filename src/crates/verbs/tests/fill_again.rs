@@ -81,6 +81,7 @@ fn programs(all: bool) -> Vec<(String, PathBuf)> {
         dirs.extend(["pocs/todo-app/src", "pocs/platformer/src"].map(|d| repo.join(d)));
     }
     dirs.sort();
+    assert!(dirs.len() > 200, "found only {} programs", dirs.len());
     let named = |d: PathBuf| (d.strip_prefix(&repo).unwrap().display().to_string(), d);
     let mut found: Vec<_> = dirs.into_iter().map(named).collect();
     found.extend(all.then(examples).into_iter().flatten());

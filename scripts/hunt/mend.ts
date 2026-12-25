@@ -1,7 +1,7 @@
 // A drawn program that the checker refuses is cut where the diagnostics point, until it is taken: what a program may
 // say is known to the checker, and a generator that knew all of it would be a second one.
 import type { Diagnostic } from "../corpus/reply.ts";
-import { isList, isValue, list, type Node, type Path, parts, put, render } from "./tree.ts";
+import { isList, isValue, list, type Node, offsets, type Path, parts, put, render } from "./tree.ts";
 
 type Span = { start: { line: number; col: number }; end: { line: number; col: number } };
 export type Placed = Diagnostic & { span?: Span | null };
@@ -28,14 +28,7 @@ function around(root: Node, from: number, to: number): Held[] {
 
 /** The program without what its errors are about: a value becomes the least of its type, or a part goes. */
 export function mended(root: Node, errors: Placed[], hard: boolean): Node | undefined {
-  const text = render(root);
-  const lines = [0];
-  for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1)) lines.push(i + 1);
-  // Columns count characters and offsets count units of UTF-16.
-  const offset = (p: { line: number; col: number }): number => {
-    const begin = lines[p.line - 1] ?? 0;
-    return begin + [...text.slice(begin, lines[p.line] ?? text.length)].slice(0, p.col - 1).join("").length;
-  };
+  const offset = offsets(render(root));
   const cuts: { path: Path; now: Node; from: number; to: number }[] = [];
   for (const { span } of errors) {
     if (!span) continue;

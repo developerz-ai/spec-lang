@@ -32,23 +32,24 @@ mod stmt;
 mod types;
 mod writes;
 
-use crate::claim::{Claim, End, Kind};
+use crate::claim::{Claim, End, Kind, Owed};
 use crate::sorts::Sorts;
-use crate::term::Terms;
+use crate::term::{Made, Terms};
 use crate::value;
 use list::View;
 use spec_lang_ir::{ConstId, FnId, RuleId, StateId, TypeId};
 use spec_lang_lir::eval::value::Value;
 use spec_lang_lir::eval::{Env, Machine};
+use spec_lang_lir::facts::Facts;
 use spec_lang_lir::node::Lambda;
-use spec_lang_lir::{ClaimId, DTy, LTy, Lir, Param, Prim};
+use spec_lang_lir::{ClaimId, CopyOf, DTy, LTy, Lir, Param, Prim};
 use spec_lang_proof::{Fault, Op, SortId, TermId};
 use spec_lang_syntax::Span;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 /// The version of the encoding, part of every `proven` row as `encode@VERSION`.
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 6;
 
 /// How many calls may be unfolded for one declaration.
 const UNFOLD: u32 = 400;
@@ -173,10 +174,29 @@ pub enum Entry {
         since: Since,
         /// The members it speaks of.
         each: Vec<TermId>,
-        /// Of a claim somebody else answers for: how a run that breaks it ends.
-        end: Option<End>,
+        /// The claim it is, where somebody else answers for it.
+        owed: Option<Owed>,
     },
     Claim(Claim),
+}
+
+/// One way that a run may go on: into a branch, or out of what is worked out, with a failure.
+#[derive(Clone, Debug)]
+pub struct Way {
+    /// How many entries of the log are before it.
+    pub at: usize,
+    /// It is taken when all of these hold.
+    pub when: Vec<TermId>,
+    /// What runs first on it, and nowhere else.
+    pub runs: Option<Span>,
+    /// What it leaves, for the report.
+    pub from: Option<Span>,
+    /// It is a way out: what it leaves fails there, or refuses.
+    pub fails: bool,
+    /// It is in the text of the declaration that is looked at, and not in what that calls.
+    pub own: bool,
+    /// It is a refusal that no text says: of an `@access`, to a write.
+    pub refuses: bool,
 }
 
 /// From when on a fact holds.
@@ -191,7 +211,7 @@ pub enum Since {
 }
 
 /// A piece that was not looked into, with the claims in it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotSeen {
     pub span: Option<Span>,
     pub what: String,
@@ -200,6 +220,7 @@ pub struct NotSeen {
 #[derive(Debug)]
 pub struct Encoder<'l> {
     pub lir: &'l Lir,
+    facts: &'l Facts,
     pub terms: Terms,
     pub sorts: Sorts<'l>,
     pub log: Vec<Entry>,
@@ -207,6 +228,15 @@ pub struct Encoder<'l> {
     pub meanings: BTreeMap<u32, Meaning>,
     symbols: BTreeMap<Meaning, u32>,
     pub not_seen: Vec<NotSeen>,
+    /// The holes a run may come to, `m.later?name`, each with the length of the log there: what is claimed after it is
+    /// claimed of the runs that do not.
+    pub holes: Vec<(usize, String)>,
+    /// The ways a run may go, in the order they were looked at.
+    pub ways: Vec<Way>,
+    /// Those of the branches that were entered of which nothing was looked at yet.
+    entered: Vec<usize>,
+    /// What is looked at.
+    now: Option<Span>,
     /// How a run may end in what is called without a fact that says so: a number that does not fit is no broken promise.
     pub elsewhere: Vec<End>,
     /// How many pieces, also of what is called, a run may be stopped in without an entry that says so.
@@ -230,6 +260,8 @@ pub struct Encoder<'l> {
     unfolded: u32,
     /// How many entries of the log are what is known of the states at the start.
     of_states: usize,
+    /// And of all inputs.
+    pub(crate) of_inputs: usize,
     /// Whether what is claimed here is claimed by the declaration that is looked at.
     own: bool,
     /// How many handlers of failures stand around here.
@@ -280,17 +312,22 @@ pub struct Outcome {
 
 impl<'l> Encoder<'l> {
     /// `None` when the initial world has no value to start a machine from.
-    pub fn new(lir: &'l Lir, decl: &str) -> Option<Encoder<'l>> {
+    pub fn new(lir: &'l Lir, facts: &'l Facts, decl: &str) -> Option<Encoder<'l>> {
         let mut terms = Terms::default();
         let sorts = Sorts::new(lir, &mut terms).ok()?;
         Some(Encoder {
             lir,
+            facts,
             terms,
             sorts,
             log: Vec::new(),
             meanings: BTreeMap::new(),
             symbols: BTreeMap::new(),
             not_seen: Vec::new(),
+            holes: Vec::new(),
+            ways: Vec::new(),
+            entered: Vec::new(),
+            now: None,
             elsewhere: Vec::new(),
             hidden: 0,
             inputs: Inputs::default(),
@@ -304,6 +341,7 @@ impl<'l> Encoder<'l> {
             asking: Vec::new(),
             unfolded: 0,
             of_states: 0,
+            of_inputs: 0,
             own: true,
             handled: 0,
             asked: None,
@@ -329,7 +367,7 @@ impl<'l> Encoder<'l> {
     /// The claims of a function, for any arguments of its types in any world of its types.
     pub fn function(&mut self, f: FnId) -> R<(Inputs, Outcome)> {
         let d = self.lir.func(f);
-        let (mut fl, inputs) = self.start(&d.params)?;
+        let (mut fl, inputs) = self.start(Some(d.info.span), &d.params, d.copy_of.as_ref())?;
         fl.locals = locals(&d.params, &inputs.args);
         self.calls.push(Callee::Fn(f));
         let value = self.body_of_fn(&mut fl, f)?;
@@ -340,7 +378,7 @@ impl<'l> Encoder<'l> {
     /// The same of a rule.
     pub fn rule(&mut self, r: RuleId) -> R<(Inputs, Outcome)> {
         let d = self.lir.rule(r);
-        let (mut fl, inputs) = self.start(&d.params)?;
+        let (mut fl, inputs) = self.start(Some(d.info.span), &d.params, None)?;
         fl.locals = locals(&d.params, &inputs.args);
         self.calls.push(Callee::Rule(r));
         let value = self.body_of_rule(&mut fl, r)?;
@@ -348,7 +386,8 @@ impl<'l> Encoder<'l> {
         Ok((inputs, self.outcome(fl, value)?))
     }
 
-    fn start(&mut self, params: &'l [Param]) -> R<(Flow<'l>, Inputs)> {
+    /// `of`: the declaration that begins, which those who call it owe values of its types.
+    fn start(&mut self, of: Option<Span>, params: &'l [Param], copy: Option<&'l CopyOf>) -> R<(Flow<'l>, Inputs)> {
         let lir = self.lir;
         let mut inputs = Inputs::default();
         for s in &lir.states {
@@ -359,14 +398,47 @@ impl<'l> Encoder<'l> {
         self.of_states = self.log.len();
         for p in params {
             let v = self.input(&p.ty)?;
-            self.typed(v, &p.check)?;
+            let term = self.conform(v, &p.check)?;
+            if term != Terms::TRUE {
+                let says = format!("argument `{}`: ", p.name);
+                let owed = of.map(|span| Owed { at: None, end: End::Stop { code: "E-CLAIM", span, says } });
+                self.log.push(Entry::Fact { term, since: Since::Always, each: Vec::new(), owed });
+            }
             inputs.args.push(v);
         }
+        self.of_inputs = self.log.len();
+        for ((state, _), &seen) in copy.iter().flat_map(|c| &c.views).zip(&inputs.args) {
+            self.some_rows_of(seen, inputs.world[state.index()], &lir.state(*state).check)?;
+        }
         self.inputs = inputs.clone();
+        // What the types of the inputs ask is no way that a run goes.
+        self.ways.clear();
+        self.entered.clear();
         let live = Terms::TRUE;
         let flow =
             Flow { live, locals: Vec::new(), world: inputs.world.clone(), fails: Vec::new(), returns: Vec::new() };
         Ok((flow, inputs))
+    }
+
+    /// What is known where so many entries of the log are, each with the promise it is. `of_a_machine`: also what holds for
+    /// want of memory.
+    pub(crate) fn known_at(&mut self, at: usize, of_a_machine: bool) -> Made<Vec<(TermId, Option<Owed>)>> {
+        let mut known = Vec::new();
+        for n in 0..at.min(self.log.len()) {
+            match &self.log[n] {
+                Entry::Fact { term, since, owed, .. } if *since != Since::Machine || of_a_machine => {
+                    known.push((*term, owed.clone()));
+                }
+                // A run that broke one did not get here. Of numbers that is not so: a machine holds more than is asked for.
+                Entry::Claim(c) if c.kind != Kind::Fits => {
+                    let owed = Owed { at: Some(c.span), end: c.end.clone() };
+                    known.push((self.terms.implies(c.path, c.goal)?, c.kind.promised().then_some(owed)));
+                }
+                Entry::Fact { .. } | Entry::Claim(_) => {}
+            }
+        }
+        known.retain(|(t, _)| *t != Terms::TRUE);
+        Ok(known)
     }
 
     /// Drops what is known of the states that nothing else speaks of. It would be looked at in every question and on every
@@ -408,8 +480,12 @@ impl<'l> Encoder<'l> {
                 break;
             }
         }
-        let mut facts = facts.into_iter();
+        let (mut facts, before) = (facts.into_iter(), self.log.len());
         self.log.retain(|_| facts.next().is_none_or(|vars| vars.is_empty() || !vars.is_disjoint(&spoken)));
+        let gone = before - self.log.len();
+        self.of_inputs -= gone;
+        self.holes.iter_mut().for_each(|(at, _)| *at -= gone);
+        self.ways.iter_mut().for_each(|w| w.at -= gone);
         self.of_states = 0;
         Ok(())
     }
@@ -445,7 +521,7 @@ impl<'l> Encoder<'l> {
 
     fn fact(&mut self, term: TermId, since: Since) {
         if term != Terms::TRUE {
-            self.log.push(Entry::Fact { term, since, each: self.under.clone(), end: None });
+            self.log.push(Entry::Fact { term, since, each: self.under.clone(), owed: None });
         }
     }
 
@@ -471,7 +547,8 @@ impl<'l> Encoder<'l> {
         if !self.own {
             if kind.promised() {
                 let term = self.terms.implies(path, goal)?;
-                self.log.push(Entry::Fact { term, since: Since::Here, each: self.under.clone(), end: Some(end) });
+                let owed = Some(Owed { at: Some(span), end });
+                self.log.push(Entry::Fact { term, since: Since::Here, each: self.under.clone(), owed });
             } else {
                 self.elsewhere.push(end);
             }
@@ -492,18 +569,30 @@ impl<'l> Encoder<'l> {
             Kind::Divisor => "DivByZero",
             _ => "Missing",
         };
+        let (at, ways) = (self.log.len(), self.ways.len());
         if self.handled == 0 && self.own && self.asked.is_none() {
             self.claim(fl, holds, kind, span, End::Fail(error), name)?;
         }
         let failure = self.sorts.failure(&mut self.terms, error, &[], &[])?;
-        self.leave_unless(fl, holds, failure)
+        let around = self.now.replace(span);
+        self.leave_unless(fl, holds, failure, true)?;
+        self.now = around;
+        // It is the way of the runs that break the claim, which is known only of the others.
+        self.ways[ways..].iter_mut().for_each(|w| w.at = at);
+        Ok(())
     }
 
-    /// A failure wherever `holds` does not.
-    fn leave_unless(&mut self, fl: &mut Flow<'l>, holds: TermId, failure: TermId) -> R<()> {
+    /// A failure wherever `holds` does not. Of what is not worked out the terms leave open whether it fails: there it `can`
+    /// only where its text has a failure, and what cannot is no way that a run may go.
+    fn leave_unless(&mut self, fl: &mut Flow<'l>, holds: TermId, failure: TermId, can: bool) -> R<()> {
         let not = self.terms.not(holds)?;
         let when = self.terms.and(&[fl.live, not])?;
         if when != Terms::FALSE {
+            if holds != Terms::FALSE && can {
+                self.path.push(when);
+                self.way(true);
+                self.path.pop();
+            }
             let left = Left { when, value: Sv::T(failure), locals: fl.locals.clone(), world: fl.world.clone() };
             fl.fails.push(left);
         }
@@ -618,10 +707,20 @@ impl<'l> Encoder<'l> {
 
     // ---- branches
 
+    /// The one that is on the path now.
+    fn way(&mut self, fails: bool) {
+        let (at, when) = (self.log.len(), self.path.clone());
+        self.ways.push(Way { at, when, runs: None, from: self.now, fails, own: self.own, refuses: false });
+    }
+
     /// The flow inside a branch that is taken when `when` holds.
     fn enter(&mut self, fl: &Flow<'l>, when: TermId) -> R<Flow<'l>> {
         let entry = self.terms.and(&[fl.live, when])?;
         self.path.push(entry);
+        if when != Terms::TRUE && entry != Terms::FALSE {
+            self.entered.push(self.ways.len());
+            self.way(false);
+        }
         let live = if entry == Terms::FALSE { Terms::FALSE } else { Terms::TRUE };
         Ok(Flow { live, ..fl.place() })
     }
@@ -629,6 +728,7 @@ impl<'l> Encoder<'l> {
     /// Ends a branch: its ways out are ways out of what is around it.
     fn exit(&mut self, fl: &mut Flow<'l>, inner: &mut Flow<'l>) -> R<()> {
         let entry = self.path.pop().unwrap_or(Terms::TRUE);
+        self.entered.clear();
         for (from, to) in [(&mut inner.fails, &mut fl.fails), (&mut inner.returns, &mut fl.returns)] {
             for mut left in from.drain(..) {
                 left.when = self.terms.and(&[entry, left.when])?;

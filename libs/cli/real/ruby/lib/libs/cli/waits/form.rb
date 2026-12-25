@@ -14,7 +14,8 @@ module Libs
       Kept = Data.define(:world, :calls, :lines, :begins)
 
       # The app's states as in any store, then the kernel's under one key, with the lines, and for each task of which a
-      # run lives the hash of what a pass over it evaluates by itself, and the first such run.
+      # run lives the hash of what a pass over it evaluates by itself, and the first such run. One that stays though
+      # nothing waits in it has a store like any other.
       class Form
         # The states of the kernel that move with the time: how late it is, when each timer is due next, and the count.
         MOVING = %w[now due_next counters].freeze
@@ -27,25 +28,28 @@ module Libs
         MAKER = Spec::Type.option(Spec::Type::INT)
 
         # `tasks` is the hash of each task's body, by name; `asks` whether they ask somebody outside, `sites` and `errors`
-        # what a journal is read by.
-        def initialize(program, app, tasks, asks:, sites:, errors:)
+        # what a journal is read by, `waits` whether something in the app does.
+        def initialize(program, app, tasks, waits:, asks:, sites:, errors:)
           @program = program
           @asks = asks
           @schema = Store::Schema.new(program, app)
-          @plan = program.schedule
+          @plan = program.schedule if waits
           @tasks = tasks
           Store::Codec.journal = Store::Journal.new(@plan.entry.call, sites, errors) if @plan && tasks.any?
           @kernel = Store::Layout.new(program.states.select(&:hidden?).to_h { |state| [state.name.split(".").last, state] })
           @resting = @kernel.without(MOVING)
         end
 
+        def waits? = !@plan.nil?
+
         def initial = Kept.new(world: @schema.initial, calls: [], lines: [], begins: true)
 
         def encode(kept) = write(kept, @kernel)
 
-        # Whether the file needs what became of what it had: more than the time, or the time by much.
+        # Whether what became of it is to be kept: more than the time, or the time by much. The lines are, also where the
+        # file has none.
         def news?(old, new)
-          return true if old.begins || time(new.world) - time(old.world) >= BEHIND
+          return true if old.begins || old.lines != new.lines || time(new.world) - time(old.world) >= BEHIND
 
           before = beside(old)
           before.nil? || before != beside(new)
@@ -53,6 +57,8 @@ module Libs
 
         def decode(text)
           Store::Schema.reading do
+            next Kept.new(world: @schema.decode(text), calls: [], lines: [], begins: false) unless waits?
+
             json = Store::Schema.members(text)
             kernel = json.fetch("kernel") { raise Store::OtherStates, "no state \"kernel\"" }
             Store::Codec.malformed("kernel") unless kernel.is_a?(Hash)
@@ -85,6 +91,8 @@ module Libs
         def time(world) = @plan ? world.public_send(@plan.now) : 0
 
         def write(kept, states)
+          return @schema.encode(kept.world) unless waits?
+
           Store::Schema.document do |out|
             @schema.layout.encode(kept.world, out)
             out << ',"kernel":{'

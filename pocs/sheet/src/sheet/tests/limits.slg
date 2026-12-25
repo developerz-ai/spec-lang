@@ -1,0 +1,55 @@
+// sheet.tests.limits: the last line of a sheet and the longest formula, on both sides of where they end.
+
+use sheet.book;
+use sheet.cell;
+use sheet.cell.Cell;
+use sheet.cell.Line;
+use sheet.content;
+use sheet.content.Content;
+use sheet.formula;
+use sheet.formula.Expr;
+
+@why("a file with one row or one column too many is refused as a whole, and what was there stays")
+test a_file_that_is_too_large = {
+  let row: List[Text] = [];
+  book.open((1..=cell.last_row).map(_ => row));
+  book.open([(1..=cell.last_col).map(_ => "")]);
+  book.put(Cell(1, col: 1), typed: "7");
+  book.open((1..=cell.last_row + 1).map(_ => row)) -> fail TooLarge;
+  book.open([(1..=cell.last_col + 1).map(_ => "")]) -> fail TooLarge;
+  assert book.shown(Cell(1, col: 1)) == "7";
+}
+
+@why("a line comes as long as no formula reads the last one: that one would fall off the sheet, and the formula would read another cell")
+test nothing_that_is_read_falls_off = {
+  book.put(Cell(1, col: 1), typed: "=ZY9999");
+  book.insert(Row(2));
+  book.insert(Row(2)) -> fail NoRoom;
+  book.insert(Col(2));
+  book.insert(Col(2)) -> fail NoRoom;
+  assert book.entry(Cell(1, col: 1)) == "=ZZ10000";
+}
+
+@why("a thousand characters are a formula, and one more is kept as it was typed")
+test the_longest_formula = {
+  let long = (1..=997).map(_ => "a").join("");
+  assert content.read("=\"{long}\"") == Some(Formula(Quote(long)));
+  assert content.read("=\"{long}b\"") == Some(Unread("=\"{long}b\""));
+}
+
+test the_longest_name = {
+  let name = (1..=100).map(_ => "a").join("");
+  assert formula.is_name(name) and not formula.is_name("{name}a");
+}
+
+test nothing_asked_is_nothing_answered = {
+  assert book.asked("") == "";
+}
+
+@why("one cell in the far corner is a table of ten thousand rows, and whoever saves it does not wait for the seven million cells between")
+test the_far_corner_is_a_table = {
+  book.put(Cell(cell.last_row, col: cell.last_col), typed: "=1+1");
+  let shown = book.table(false);
+  assert shown.size == cell.last_row and shown.first == [];
+  assert shown.last.size == cell.last_col and shown.last.last == "2";
+}

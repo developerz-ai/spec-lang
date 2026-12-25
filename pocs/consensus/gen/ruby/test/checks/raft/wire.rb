@@ -6,7 +6,7 @@ module Checks
   module RaftWireChecks
     SUITE = Spec::Testing.suite
 
-    # test every_message_comes_back (raft/wire.slg:121)
+    # test every_message_comes_back (raft/wire.slg:130)
     # @why what is sent is what is heard
     def self.every_message_comes_back(m)
       Spec::Testing.gives(-> { Raft::Wire.read(Raft::Wire.written(m)) }) { m }
@@ -18,7 +18,7 @@ module Checks
       params: [SUITE.argument("m", -> { Raft::Model::Message })]
     )
 
-    # test any_line_is_answered (raft/wire.slg:126)
+    # test any_line_is_answered (raft/wire.slg:135)
     # @why a line from anywhere is a message or is refused; it never stops a server
     def self.any_line_is_answered(m, at, cut, add)
       line = Raft::Wire.written(m)
@@ -194,6 +194,33 @@ module Checks
     SUITE.case(
       "raft.wire.read case[10]",
       -> { Raft::Wire.read("1 2 99999999999999999999999999999999999999999 yes") },
+      SUITE.refuses("NotAMessage")
+    )
+    SUITE.case("raft.wire.number_of case[0]", -> { Raft::Wire.number_of("0") }, SUITE.gives { 0 })
+    SUITE.case("raft.wire.number_of case[1]", -> { Raft::Wire.number_of("907") }, SUITE.gives { 907 })
+    SUITE.case(
+      "raft.wire.number_of case[2]",
+      -> { Raft::Wire.number_of("k") },
+      SUITE.refuses("NotAMessage")
+    )
+    SUITE.case(
+      "raft.wire.number_of case[3]",
+      -> { Raft::Wire.number_of("1:") },
+      SUITE.refuses("NotAMessage")
+    )
+    SUITE.case(
+      "raft.wire.number_of case[4]",
+      -> { Raft::Wire.number_of("1/") },
+      SUITE.refuses("NotAMessage")
+    )
+    SUITE.case(
+      "raft.wire.number_of case[5]",
+      -> { Raft::Wire.number_of("100000000000000000000000000000") },
+      SUITE.gives { 100_000_000_000_000_000_000_000_000_000 }
+    )
+    SUITE.case(
+      "raft.wire.number_of case[6]",
+      -> { Raft::Wire.number_of("1000000000000000000000000000000") },
       SUITE.refuses("NotAMessage")
     )
     SUITE.property(

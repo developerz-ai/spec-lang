@@ -1,6 +1,7 @@
 //! What the draws of a check lean on, and the values of the types every program has. The engine's, draw for draw: the
 //! same seed gives its inputs (`src/crates/lir/README.md` of spec-lang, Generation).
 
+use super::close::Close;
 use super::program::Program;
 use super::rng::Rng;
 use super::{Int, R};
@@ -130,6 +131,8 @@ pub struct Draw<'a, P: Program> {
     pub mentions: &'a Mentions<P>,
     /// The call that a trace with planned faults began with: its arguments stand for what is drawn for a law.
     pub call: Option<&'a P::Event>,
+    /// What the call of a close trace is about.
+    pub close: Option<&'a mut Close<P>>,
     /// The values in reach, for each set of labels.
     there: Vec<Seen<P::Typed>>,
     /// What was drawn so far, for each set of labels.
@@ -144,7 +147,8 @@ pub struct Draw<'a, P: Program> {
 
 impl<'a, P: Program> Draw<'a, P> {
     pub fn new(rng: &'a mut Rng, mentions: &'a Mentions<P>, there: Vec<Seen<P::Typed>>) -> Self {
-        Draw { rng, mentions, call: None, there, drawn: Seen::none(P::SETS), under: 0, left: LEVELS, inside: 0 }
+        let drawn = Seen::none(P::SETS);
+        Draw { rng, mentions, call: None, close: None, there, drawn, under: 0, left: LEVELS, inside: 0 }
     }
 
     /// Goes to a place with these labels beside those around it; gives what [`Draw::come_from`] takes.

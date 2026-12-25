@@ -111,6 +111,8 @@ T-Else    d ⇐ T (or d = fail E) in each row ; e an item is m[k], or a member t
           an e with F = ∅ that is no Option, or has `none` for d, needs no `else`       W-LINT-DEAD-ELSE
           d is an operator's expression without brackets: two readings remain                 E-OPEN
 T-Eq      a ⇒ S , b ⇒ T , base(S) = base(T)           ⊢ a == b ⇒ Bool          else E-TYPE-MISMATCH
+          S holds no function, for one equals nothing, not even itself: nor does it as an item of `in`, as what a
+          row of @cases or a step `e -> v` compares ; and no failure carries one           E-TYPE-MISMATCH
 T-Chain   a op b op' c  is  a op b and b op' c , b once ; all of == < <= , or all of == > >=       else E-OPEN
 T-Fail    E names an error; a new name declares itself ⊢ fail E ⇐ any T ! {E}
 T-If      c ⇐ Bool ;  a under Φ ∧ c ;  b under Φ ∧ ¬c ;  result is the join of both branches ;  a and b are not
@@ -233,9 +235,9 @@ E-Kind    fn    ε ⊆ { s.read }                     "pure" for @memo and the b
           task  any ε
           law:  ε = ∅: a state is read through the trace, `t.states`, `t.steps`, or not at all  E-EFFECT-KIND
           @access, @guard, @pre, @post:  ε ⊆ { s.read, h.read, clock.read }, h a handler     E-EFFECT-KIND
-          const values, initial state values, `where` claims, defaults that name no
-          parameter, the arguments of a timer and the fn behind it:  ε = ∅, through every fn
-          they call                                                                           E-EFFECT-KIND
+          const values, initial state values, `where` claims, defaults that name no parameter
+          (one a default binds itself is none) and are no function, the arguments of a timer
+          and the fn behind it:  ε = ∅, through every fn they call                            E-EFFECT-KIND
           a fn takes the time as a parameter: now() is not in { s.read }
 E-Call    a rule calls fn and rule; a task calls fn, rule, task; t.start(args) is legal in both
 E-Entry   @uses(s[k].write): a write to s[k'] has k' = k once lets are put in, or is a claim
@@ -318,8 +320,9 @@ R-Row      s: Map[K, R] with @access(who -> what, ..). In a call for a caller, i
            called it, a write creates, updates or removes the rows that it names, or, of all of s, those that
            will differ. Each needs a clause with that word whose who holds of the caller and the row as it is,
            a new one as it will be; else fail Missing, before the write is made and its moves are looked at.
-           A fn with @access runs in σ where s has only the rows whose `read` holds of its `by`; one that it
-           calls is asked in σ. Without a caller nobody is asked
+           A fn with @access runs in σ where s has only the rows whose `read` holds of its `by`; its @access,
+           and one that it calls, are asked in σ. Without a caller nobody is asked. A `read` whose who comes to
+           a fn that sees only the rows this `read` lets through has no answer: E-DECL-CYCLE
 step       (event = r(v...), reply, at = now, before = σ, after = σ')
 ```
 

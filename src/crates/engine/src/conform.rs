@@ -61,6 +61,8 @@ impl Asked {
 /// How many values are nested in one another in `v`, it among them, where it is made of no more than `room` ones; `room` is
 /// less by them then.
 fn depth_of_few(v: &Value, room: &mut u64) -> Option<u32> {
+    #[cfg(test)]
+    tests::LOOKS.set(tests::LOOKS.get() + 1);
     *room = room.checked_sub(1)?;
     let mut inside = 0;
     each_part(v, &mut |x| {
@@ -375,5 +377,37 @@ impl Interp<'_> {
             }
         }
         Ok(None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use spec_lang_types::Checked;
+    use spec_lang_world::stack::with_stack;
+    use std::cell::Cell;
+
+    thread_local! {
+        /// How many values were looked at to find out how large one is.
+        pub(super) static LOOKS: Cell<u64> = const { Cell::new(0) };
+    }
+
+    /// A box that goes into a new one, again and again: each new one is counted, and none that is in it.
+    #[test]
+    fn a_value_that_grows_by_one_record_is_not_counted_from_the_start() {
+        let text = "type Box = Empty | Holds(box: Box);
+            state box: Box = Empty;
+            rule wrap(times: Int) = { for _ in 1..=times { box = Holds(box: box); } }";
+        let p = Checked::typed(load_sources(vec![("m".into(), "m.slg".into(), text.into())]).unwrap()).unwrap();
+        let looks = |times: i128| {
+            with_stack(|| {
+                LOOKS.set(0);
+                let mut it = Interp::new(&p).unwrap();
+                it.call_rule(RuleId(0), &[], vec![Some(Value::Int(times))]).unwrap();
+                LOOKS.get()
+            })
+        };
+        let [few, many] = [looks(500), looks(5000)];
+        assert!(many > 5000 && many <= 11 * few, "{few} looks for 500 boxes, {many} for 5000");
     }
 }

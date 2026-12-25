@@ -19,26 +19,29 @@
 //! | `callers` | the triggers of a `fn` that is given what a request carries, and says who `by` is |
 //! | `waits` | the directory of what only an app needs in which something waits: a printed project has it then alone. `.`: an
 //!   app that this library runs stays, whether or not something waits in it |
+//! | `calls` | the directory of what only an app needs that asks somebody outside. It has what makes the calls that `serves`
+//!   says; without the key the runtime itself has it |
 //! | `stays` | `trigger.text`: the command of such an app that is the runtime's own, `cli.serve` |
-//! | `keeps` | the app note without which nothing is kept between two runs: `store` |
+//! | `keeps` | the app note without which nothing is kept between two runs, as somebody writes it who has no wish, with
+//!   `{bin}` for the executable: `store(file(".{bin}.json"))` |
 //! | `serves` | a handler of the library whose operations of kind `task` it makes in an app: `http` |
 //!
-//! `requires`, `provides`, `package` and `serves` may stand on several lines. Any other key is an error.
+//! `requires`, `provides`, `package`, `stays`, `serves` and `calls` may stand on several lines. Any other key is an error.
 
-use crate::model::{AppModel, Ask, Callable, ParamShape, Shape, TypeIndex, Waits};
+use crate::model::{AppModel, Ask, Callable, Needs, ParamShape, Shape, TypeIndex, Waits, rules_of};
 use crate::names::kebab;
 use crate::real::{CONF, Real};
 use spec_lang_diag::{Diag, Severity};
-use spec_lang_ir::{LibFrom, RuleKind};
+use spec_lang_ir::{LibFrom, RuleKind, StateId};
 use spec_lang_lir::facts::{Callee, Facts};
 use spec_lang_lir::manifest::{Manifest, Named, Note, NoteValue};
 use spec_lang_lir::plan;
-use spec_lang_lir::{Body, Info, Lir, OutFile};
+use spec_lang_lir::{Body, Info, Lir, OutFile, StateRole};
 use std::collections::{BTreeMap, BTreeSet};
 
 const ONCE: &[&str] =
     &["entry", "module", "executable", "link", "build", "commands", "paths", "words", "callers", "waits", "keeps"];
-const REPEATED: &[&str] = &["requires", "provides", "package", "stays", "serves"];
+const REPEATED: &[&str] = &["requires", "provides", "package", "stays", "serves", "calls"];
 
 /// A library's runtime for one language.
 #[derive(Clone, Debug)]
@@ -46,6 +49,22 @@ pub struct Runtime {
     pub library: String,
     real: Real,
     conf: BTreeMap<String, Vec<String>>,
+}
+
+/// What an app has in its states is gone when it ends.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Forgets {
+    /// Those that a rule writes which the app can reach, by their whole names.
+    pub states: Vec<String>,
+    /// The note on the app that would keep them: `@store(file(".tally.json"))`.
+    pub kept_by: String,
+}
+
+/// What `app` forgets, printed for `lang`; `None` where it keeps its states or writes none, and where the library that
+/// runs it knows no note for that: a game and a program in a pipe are not meant to keep anything.
+pub fn forgets(lir: &Lir, app: &Manifest, lang: &str) -> Option<Forgets> {
+    let facts = Facts::of(lir);
+    Runtimes::of(lir, &facts, app, lang).ok()?.forgets(lir, &facts, app)
 }
 
 /// The runtimes of one app.
@@ -80,26 +99,23 @@ impl Runtime {
         self.get("waits").map(|dir| if dir == "." { file.to_string() } else { format!("{dir}/{file}") })
     }
 
+    /// The file with this name in the first directory of what makes the calls to the outside, from the root of the runtime.
+    pub fn of_calls(&self, file: &str) -> String {
+        self.get("calls").map_or_else(|| file.to_string(), |dir| format!("{dir}/{file}"))
+    }
+
     /// Where it is, for a message.
     pub fn place(&self) -> String {
         self.real.place()
     }
 
     /// Its files, under `into` (empty: the project's root), in path order. Not `runtime.conf`, a `README.md` or a
-    /// dotfile: those are the directory's own. Nor what stands in its directory `waits`.
-    pub fn files(&self, into: &str) -> Result<Vec<OutFile>, Diag> {
-        self.files_of(into, false)
-    }
-
-    /// [`Runtime::files`], and those of its directory `waits`: for an app in which something waits.
-    pub fn files_waiting(&self, into: &str) -> Result<Vec<OutFile>, Diag> {
-        self.files_of(into, true)
-    }
-
-    fn files_of(&self, into: &str, waiting: bool) -> Result<Vec<OutFile>, Diag> {
+    /// dotfile: those are the directory's own. Of its directories `waits` and `calls` those that are needed.
+    pub fn files(&self, into: &str, needs: Needs) -> Result<Vec<OutFile>, Diag> {
         let mut out = self.real.files().map_err(|e| unreadable(&self.real, &e))?;
-        if let Some(dir) = self.get("waits").filter(|_| !waiting) {
-            out.retain(|f| !f.path.strip_prefix(dir).is_some_and(|rest| rest.starts_with('/')));
+        for (key, _) in [("waits", needs.waits), ("calls", needs.calls)].into_iter().filter(|(_, has)| !has) {
+            let is_in = |f: &OutFile, dir: &str| f.path.strip_prefix(dir).is_some_and(|rest| rest.starts_with('/'));
+            out.retain(|f| !self.all(key).any(|dir| is_in(f, dir)));
         }
         if !into.is_empty() {
             out.iter_mut().for_each(|f| f.path = format!("{into}/{}", f.path));
@@ -178,6 +194,9 @@ impl Runtimes {
         if self.stays() {
             model.waits.get_or_insert_default();
         }
+        for ask in model.waits.iter_mut().flat_map(|w| &mut w.asks) {
+            ask.apart = self.maker(lir, ask).is_some_and(|r| r.get("calls").is_some());
+        }
         Ok(model)
     }
 
@@ -218,10 +237,34 @@ impl Runtimes {
         self.all().find(|r| r.library == of.library && r.all("serves").any(|handler| handler == of.name))
     }
 
+    /// The runtimes that make calls of this app by what stands in their directory `calls`, in the order of their names.
+    pub fn apart(&self, lir: &Lir, app: &AppModel) -> Vec<&Runtime> {
+        let asks = app.waits.iter().flat_map(|w| &w.asks).filter(|ask| ask.apart);
+        let by_name = asks.filter_map(|ask| self.maker(lir, ask)).map(|r| (r.library.as_str(), r));
+        by_name.collect::<BTreeMap<_, _>>().into_values().collect()
+    }
+
+    /// The files of one of them that this app needs, under `into`.
+    pub fn files(&self, lir: &Lir, of: &Runtime, into: &str, app: &AppModel) -> Result<Vec<OutFile>, Diag> {
+        let calls = self.apart(lir, app).iter().any(|r| r.library == of.library);
+        of.files(into, Needs { waits: app.waits.is_some(), calls })
+    }
+
+    /// The one that runs the app says it: a game that also writes lines is still a game.
+    fn forgets(&self, lir: &Lir, facts: &Facts, app: &Manifest) -> Option<Forgets> {
+        let keeps = self.runner.get("keeps").filter(|keeps| !is_noted(app, keeps))?;
+        let written: BTreeSet<StateId> =
+            rules_of(lir, facts, app).flat_map(|r| &facts.callee(Callee::Rule(r)).writes).copied().collect();
+        let own = written.into_iter().map(|s| lir.state(s)).filter(|s| s.role != StateRole::Kernel);
+        let states: Vec<String> = own.map(|s| s.info.qualified.clone()).collect();
+        let kept_by = format!("@{}", keeps.replace("{bin}", &self.executable));
+        (!states.is_empty()).then_some(Forgets { states, kept_by })
+    }
+
     /// A task of an app that keeps nothing.
     fn unkept_tasks(&self, lir: &Lir, facts: &Facts, app: &Manifest) -> Vec<Diag> {
-        let mut keeps = self.all().filter_map(|r| r.get("keeps")).peekable();
-        if keeps.peek().is_none() || keeps.any(|note| app.notes.iter().any(|n| n.name == note)) {
+        let keeps: Vec<&str> = self.all().filter_map(|r| r.get("keeps")).collect();
+        if keeps.is_empty() || keeps.iter().any(|keeps| is_noted(app, keeps)) {
             return Vec::new();
         }
         let what = "a task in an app that keeps nothing: a kill would lose which of its steps were done";
@@ -252,6 +295,11 @@ impl Runtimes {
     pub fn provider(&self, role: &str) -> Option<&Runtime> {
         self.all().find(|r| r.fills(role))
     }
+}
+
+/// Whether the app has the note that a runtime's `keeps` writes, whatever its argument.
+fn is_noted(app: &Manifest, keeps: &str) -> bool {
+    app.notes.iter().any(|n| keeps.split('(').next() == Some(&n.name))
 }
 
 /// Two rules with one command, of which nobody could call the second, and a parameter that a shell has no words for.

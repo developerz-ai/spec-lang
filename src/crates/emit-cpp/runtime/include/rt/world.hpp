@@ -7,6 +7,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <set>
+#include <string>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -122,6 +124,21 @@ struct Between {
   bool is_app = false;
 };
 
+// What follows one call: each turn, and what falls due while the call waits.
+class Follows {
+ public:
+  // One turn more, or an answer to a call that nothing ever ends. Whether it is one of the last.
+  bool turn();
+  void goes_on(std::string who) {
+    going_.insert(std::move(who));
+  }
+
+ private:
+  int turns_ = 0;
+  // Whose turn among the last left as much under way as there was.
+  std::set<std::string> going_;
+};
+
 // The machine of a program in which something waits.
 class Waiting : public Atomic {
  public:
@@ -170,6 +187,8 @@ class Waiting : public Atomic {
 
   // Runs what waits, and what that causes, until nothing does.
   void settle();
+  // The same, as more of what follows a call.
+  void settle(Follows& call);
   // One of `n`: the first, unless an order is drawn.
   std::size_t pick(std::size_t n) {
     return n > 1 && between.order ? between.order->below(n) : 0;
@@ -219,6 +238,10 @@ class Waiting : public Atomic {
   }
   // What may run now, in order.
   virtual std::vector<Dyn> ready() = 0;
+  // Whose turn it is, by the whole name of the rule.
+  virtual Text who(const Dyn& turn) = 0;
+  // How much is under way: deliveries that wait, and runs that have not ended.
+  virtual Int unfinished() = 0;
   virtual void perform(const Dyn& turn) = 0;
   // The same for an app: without a run that waits for the outside.
   virtual std::vector<Dyn> runnable() {

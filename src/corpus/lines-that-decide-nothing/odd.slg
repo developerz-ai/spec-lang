@@ -1,0 +1,91 @@
+// lines-that-decide-nothing pins: what an author may write and a linter of a target's language takes for a slip. The
+// checks answer the same everywhere, and the printed project still passes its own `bin/check`.
+
+state count: Int = 1;
+state seen: List[Int] = [];
+
+// What is left of the write is the place set to itself.
+rule keep(n: 0..=9) -> Int = {
+  count = (if false then n else count);
+  seen = (if true then seen else [n]);
+  seen.push(n);
+  return count;
+}
+
+fn asked_again(n: Int, on: Bool) -> Int = {
+  if on {
+    return 1;
+  } else if n > 3 {
+    return 2;
+  } else if on {
+    return 3;
+  } else if n > 3 {
+    return 4;
+  }
+  return 5;
+}
+
+fn always(n: Int) -> Int = {
+  var sum = n;
+  if 9 + 19 < -3 - 13 { sum = sum + 1; }
+  if 1 < 2 { sum = sum + 10; }
+  if n == n and n <= n { sum = sum + 100; }
+  if n < n or n != n { sum = sum + 1_000; }
+  while 2 < 1 { sum = sum + 10_000; }
+  return sum;
+}
+
+fn twice(on: Bool) -> Bool = on and on or on;
+
+// No text in small letters is one with a capital.
+fn is_loud(t: Text) -> Bool = t.lower() == "ABC";
+
+const TINY: Float = 5.684341886080802e-14;
+const NEARLY_PI: Float = 3.14159;
+
+fn of_floats(x: Float) -> Int =
+  if x == 5.684341886080802e-14 then 1
+  else if x == TINY then 2
+  else if x == NEARLY_PI then 3
+  else 4;
+
+test a_place_set_to_itself = {
+  keep(4) -> 1;
+  keep(5) -> 1;
+  assert count == 1 and seen == [4, 5];
+}
+
+test the_first_that_holds = {
+  assert asked_again(0, on: true) == 1
+    and asked_again(4, on: false) == 2
+    and asked_again(0, on: false) == 5;
+}
+
+test always_so = {
+  assert always(5) == 115 and twice(true) and not twice(false);
+  assert not is_loud("ABC") and not is_loud("abc");
+}
+
+test numbers_as_written = {
+  assert of_floats(TINY) == 1 and of_floats(3.14159) == 3 and of_floats(0.5) == 4;
+}
+
+type Knob(on: Bool);
+type Panel = Bare | Fitted(knob: Knob);
+
+// What is asked of the name is always so: no answer needs the value.
+fn knobs(p: Panel) -> Int = match p {
+  Fitted(knob) => if knob.is(Knob(_)) then 1 else 2;
+  Bare => 0;
+}
+
+fn turned_on(p: Panel) -> Bool = p.is(Fitted(knob)) and (knob.is(Knob(on)) and p != Bare);
+
+// Every value fits, and still the first one is asked for.
+fn fits(ks: List[Knob]) -> Int = (if (ks.first else Knob(true)).is(Knob(_)) then ks.size else 9);
+
+test a_name_nobody_needs = {
+  assert fits([]) == 0 and fits([Knob(false)]) == 1;
+  assert knobs(Fitted(Knob(true))) == 1 and knobs(Bare) == 0;
+  assert turned_on(Fitted(Knob(false))) and not turned_on(Bare);
+}

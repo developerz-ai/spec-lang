@@ -10,6 +10,10 @@ usage: spec-lang prove [<project>] [<declaration or law>...] [options]
   --check        for CI: write nothing; an error when the committed ledger says something else
   --json         one JSON object on one line
 
+For the toolchain's own tests: no shell completes these, and they may go in any version
+  --self-check   hold each stopped run against what is proven where it stopped. It may call the proof of a correct
+                 program a defect
+
 A claim is a place where a type, an operation, an index or a contract asks for something: an argument in 0..=100, a
 field with a `where`, the item xs[3], a divisor that is not 0, a sum that fits 128 bits, the `@pre` of what is called,
 the `@post` of the declaration.
@@ -27,8 +31,16 @@ Each function and rule is looked at alone, for every argument its types allow. A
 step it asks about keeps it, from any world that the laws over states allow, and every call of its rules ends in a step:
 none meets a broken promise, a hole or a loop nobody shows to end. A rule or a case that stays open is named. That none
 runs out of room, by a number, a text or a collection too large to hold, is assumed.
+Drawn runs are held against each proof, and one more for each branch that none of them came to, with inputs that the
+search finds. How many branches no run came to is counted; `--all` says where they are.
+What a proof leans on stands behind `trusts`, with how it is known: also a promise of what is called that is not proven
+itself, or that a `foreign` body makes. One that leans on a promise which a call breaks is not called a proof. What else
+writes a state that a law speaks of stands under the law.
+What nobody ruled on is listed as not looked into: a form without terms, a `machine` body, or a `@pre` that an event, a
+timer, a user or the arm of a handler owes.
 The evidence of the whole program goes into `spec-lang.ledger` in the project; with a declaration named, or with an
-error, nothing is written.
+error, nothing is written. What the file said was proven and is not any more is named. One of a later version stays as
+it is.
 
 Examples
   spec-lang prove                 the project here

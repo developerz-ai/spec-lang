@@ -51,3 +51,14 @@ export function* walk(n: Node, path: Path = []): Generator<{ node: Node; path: P
   yield { node: n, path };
   for (const [i, p] of parts(n).entries()) yield* walk(p, [...path, i]);
 }
+
+/** Where a place that a diagnostic names, by line and column, is in `text`. */
+export function offsets(text: string): (p: { line: number; col: number }) => number {
+  const lines = [0];
+  for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1)) lines.push(i + 1);
+  // Columns count characters and offsets count units of UTF-16.
+  return ({ line, col }) => {
+    const begin = lines[line - 1] ?? 0;
+    return begin + [...text.slice(begin, lines[line] ?? text.length)].slice(0, col - 1).join("").length;
+  };
+}

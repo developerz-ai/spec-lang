@@ -28,7 +28,9 @@ export function taskNames(): string[] {
 export function readTask(name: string): Task {
   if (!taskNames().includes(name)) throw new Error(`no task ${name}: one of ${taskNames().join(", ")}`);
   const task = { name, ...JSON.parse(readFileSync(join(TASKS, `${name}.json`), "utf8")) } as Task;
+  if (Object.keys(task.hidden).length === 0) throw new Error(`${name} has no hidden check: every answer would be correct`);
   for (const [check, steps] of Object.entries(task.hidden)) {
+    if (steps.length === 0) throw new Error(`${name}.${check} calls nothing`);
     for (const step of steps) {
       if ("after" in step) milliseconds(step.after);
       else if (Object.keys(task.calls[step.call]?.takes ?? {}).length !== step.with.length)

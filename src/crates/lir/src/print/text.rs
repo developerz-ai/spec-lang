@@ -8,7 +8,7 @@ use crate::node::*;
 use crate::program::*;
 use crate::ty::{DTy, LTy};
 use spec_lang_ir::num::time_text;
-use spec_lang_ir::{Backoff, Brand, Mentions, RuleId, StateId, TypeId, dim_text};
+use spec_lang_ir::{Backoff, Brand, FnId, Mentions, RuleId, StateId, TypeId, dim_text};
 
 fn brand(b: &Brand, name: &dyn Fn(TypeId) -> String) -> String {
     match b {
@@ -377,6 +377,11 @@ impl<'l> Printer<'l> {
         self.budget(&f.budget);
         if let Some(n) = f.memo {
             self.line(&format!("  memo {n}"));
+        }
+        if let Some(c) = &f.copy_of {
+            let of = |(s, _): &(StateId, FnId)| self.lir.state(*s).info.qualified.as_str();
+            let states: Vec<&str> = c.views.iter().map(of).collect();
+            self.line(&format!("  is {} over the rows of {}", self.lir.func(c.func).info.qualified, states.join(", ")));
         }
         let b = self.body(&f.body);
         self.line(&format!("  = {b}"));

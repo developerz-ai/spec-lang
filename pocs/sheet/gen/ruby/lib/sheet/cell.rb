@@ -78,7 +78,7 @@ module Sheet
       )
     end
 
-    # fn row_named (sheet/cell.slg:47)
+    # fn row_named (sheet/cell.slg:48)
     def self.row_named(typed)
       codes = typed.b.bytes
       if !(1 <= (link = typed.size) && link <= 5 && codes.all? { |it| 48 <= it && it <= 57 }) ||
@@ -89,10 +89,10 @@ module Sheet
       Spec::Type.option(RowNo).check(no > last_row ? Spec::NONE : Spec::Some.new(no), "the result")
     end
 
-    # fn name (sheet/cell.slg:64)
+    # fn name (sheet/cell.slg:66)
     def self.name_(at) = "#{letters(at.col)}#{at.row}"
 
-    # fn named (sheet/cell.slg:67)
+    # fn named (sheet/cell.slg:69)
     # @why the letters end where the digits begin
     def self.named(typed)
       split = Spec.try { Spec::Lists.position(typed.b.bytes) { |it| 48 <= it && it <= 57 } }.or { typed.size }
@@ -106,18 +106,18 @@ module Sheet
       end
     end
 
-    # fn just (sheet/cell.slg:85)
+    # fn just (sheet/cell.slg:87)
     def self.just(at) = Block.new(top: at.row, left: at.col, bottom: at.row, right: at.col)
 
-    # fn holds (sheet/cell.slg:87)
+    # fn holds (sheet/cell.slg:89)
     def self.holds(b, at)
       b.top <= (link = at.row) && link <= b.bottom && (b.left <= (link2 = at.col) && link2 <= b.right)
     end
 
-    # fn size_of (sheet/cell.slg:90)
+    # fn size_of (sheet/cell.slg:92)
     def self.size_of(b) = (b.bottom - b.top + 1) * (b.right - b.left + 1)
 
-    # fn cells_of (sheet/cell.slg:92)
+    # fn cells_of (sheet/cell.slg:95)
     # @why row by row, as a person reads
     def self.cells_of(b)
       Spec::Ranges.list((b.top..b.bottom)).flat_map do |row|

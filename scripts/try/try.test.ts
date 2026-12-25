@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { privateIn } from "../docs/private.ts";
 import { ROOT } from "../lib/files.ts";
-import { machinesFor, tryRef } from "./run.ts";
+import { tryRef } from "./git.ts";
+import { machinesFor } from "./turn.ts";
 
 const all = mkdtempSync(join(tmpdir(), "try-test-"));
 afterAll(() => rmSync(all, { recursive: true, force: true }));
@@ -22,6 +23,8 @@ appendFileSync(dir + "/asked", args.join(" ") + "\\n");
 if (process.env.GH_REPO !== "ana/toy") { console.error("unable to expand placeholder in path: failed to run git"); process.exit(1); }
 const lost = dir + "/lost";
 if (existsSync(lost)) { rmSync(lost); console.error("gh: Bad Gateway (HTTP 502)"); process.exit(1); }
+const young = dir + "/young"; // the run is not known by its number for a moment after it began
+if (existsSync(young) && /[/]runs[/][0-9]+([/]jobs[?].*)?$/.test(url)) { rmSync(young); console.error("gh: Not Found (HTTP 404)"); process.exit(1); }
 const spent = dir + "/spent"; // the hour's questions are used up, until somebody has asked when there are new ones: in a second or two
 if (existsSync(spent)) {
   if (args[1] === "-i") {
@@ -57,7 +60,7 @@ else if (url.endsWith("/cancel")) { runs.find((r) => url.includes("/" + r.id + "
 else if (url.includes("/jobs?")) {
   const r = runs.find((r) => url.includes("/" + r.id + "/"));
   const job = (id, name, conclusion, status = conclusion ? "completed" : "in_progress") => ({ id, name, status, conclusion, created_at: "2026-01-01T00:00:00Z", html_url: "https://ci/job/" + id });
-  const scope = job(0, "scope", "success");
+  const scope = job(0, "scope", "success", "in_progress"); // as GitHub has said it of a job that was over
   let all;
   if (r.queued) all = [scope, job(1, "a", null, "queued")];
   else if (r.starting) all = [job(0, "scope", null)];
@@ -175,6 +178,12 @@ describe("a try", () => {
     expect(branches()).toEqual(["feat"]);
   }, 30_000);
 
+  it("goes on when GitHub does not find the run yet that it has just begun", async () => {
+    writeFileSync(join(dir, "young"), "");
+    expect((await start("--name", "ana").done).code).toBe(0);
+    expect(existsSync(join(dir, "young"))).toBe(false);
+  });
+
   it("asks one question a round while it runs", async () => {
     expect((await start("--name", "ana").done).code).toBe(0);
     const [, since = ""] = asked().split("/dispatches");
@@ -236,6 +245,29 @@ describe("a try", () => {
     const { code, out } = await done;
     expect(code).toBe(0);
     expect(out).toContain("waiting: try/x, try/y have the machines\nwaiting: jobs of feat wait for a machine\n");
+  }, 60_000);
+
+  it("gives way to a landing without machines, and not to a try whose jobs are held back", async () => {
+    others(run(1, "try/queue", { queued: true }), run(2, "try/x", { queued: true }));
+    const { done } = start("docs", "--name", "ana");
+    await until(() => asked().split("/runs?").length > 4);
+    expect(branches()).toEqual(["feat"]);
+    others(run(1, "try/queue", { takes: 5 }), run(2, "try/x", { queued: true }));
+    const { code, out } = await done;
+    expect([code, out.split("waiting: ").length]).toEqual([0, 2]);
+    expect(out).toContain("waiting: a landing goes first, and jobs of try/queue wait for a machine\n");
+  }, 60_000);
+
+  it("gives way to landings for a while and not for ever, and ends nobody's run", async () => {
+    for (const [landing, says] of [
+      [{ queued: true }, "a landing goes first, and jobs of try/queue-2 wait for a machine"],
+      [{ takes: 30 }, "a landing goes first: try/queue-2 has the machines"],
+    ] as const) {
+      others(run(1, "try/queue-2", landing));
+      const { code, out } = await start("docs", "--name", "ana").done;
+      expect([code, out]).toEqual([0, expect.stringContaining(`waiting: ${says}\nno longer waiting for landings, after `)]);
+    }
+    expect(asked()).not.toContain("/cancel");
   }, 60_000);
 
   it("of a few legs starts beside a whole gate, and a second whole gate does not", async () => {

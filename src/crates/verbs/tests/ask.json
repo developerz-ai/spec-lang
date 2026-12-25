@@ -40,7 +40,7 @@
     "unnoticed": 3,
     "alike": 0,
     "unsaid": 0,
-    "hidden": 0,
+    "hidden": [],
     "undecided": 0
   },
   "diagnostics": []

@@ -393,6 +393,7 @@ impl Making<'_> {
             triggers: Vec::new(),
             budget: Budget::default(),
             memo: None,
+            copy_of: None,
         });
         id
     }

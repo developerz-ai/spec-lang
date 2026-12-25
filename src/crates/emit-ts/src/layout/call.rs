@@ -44,7 +44,7 @@ fn broken_out(args: &[Doc], expand: bool) -> Doc {
 
 /// `(() => { ... }, [a, b])`, with at most one argument before.
 fn is_hook(args: &[Expr<'_>]) -> bool {
-    let [.., Expr::Arrow { sig, body }, Expr::Array(_)] = args else { return false };
+    let [.., Expr::Arrow { sig, body, .. }, Expr::Array(_)] = args else { return false };
     args.len() <= 3 && sig.params.is_empty() && matches!(**body, ArrowBody::Block(_))
 }
 
@@ -96,7 +96,7 @@ fn opens(e: &Expr<'_>, nested: bool) -> bool {
         Expr::Object { props, .. } => !props.is_empty(),
         Expr::Array(items) => !items.is_empty(),
         Expr::As { value, .. } => opens(value, false),
-        Expr::Arrow { sig, body } => {
+        Expr::Arrow { sig, body, .. } => {
             let named = sig.result.as_ref().is_some_and(|t| matches!(t, Type::Generic { .. }) || is_named(t));
             let body_opens = match &**body {
                 ArrowBody::Block(_) => true,
@@ -193,14 +193,16 @@ pub struct Arrow<'a, 't> {
     body: Doc,
     /// The body opens on the line of the last `=>`.
     opens: bool,
+    /// It stands on lines of its own between the parentheses it is called by.
+    shown: bool,
 }
 
 impl<'a, 't> Arrow<'a, 't> {
     pub fn of(e: &'a Expr<'t>) -> Option<Arrow<'a, 't>> {
-        let Expr::Arrow { sig, body } = e else { return None };
+        let Expr::Arrow { sig, body, shown } = e else { return None };
         let mut sigs = vec![&**sig];
         let mut body = &**body;
-        while let ArrowBody::Expr(Expr::Arrow { sig, body: inner }) = body {
+        while let ArrowBody::Expr(Expr::Arrow { sig, body: inner, .. }) = body {
             sigs.push(sig);
             body = inner;
         }
@@ -218,13 +220,14 @@ impl<'a, 't> Arrow<'a, 't> {
                 (doc, matches!(e, Expr::Object { .. } | Expr::Array(_)))
             }
         };
-        Some(Arrow { sigs, body: doc, opens })
+        Some(Arrow { sigs, body: doc, opens, shown: *shown })
     }
 
     /// Where no list of arguments decides its layout.
     pub fn doc(&self, place: Place<'_>) -> Doc {
         if let [sig] = self.sigs[..] {
-            return self.single(signature(sig), nil());
+            let doc = self.single(signature(sig), nil());
+            return if self.shown { group(soft_block(doc)) } else { doc };
         }
         let called = matches!(place, Place::Callee { .. });
         let indented = called || matches!(place, Place::Value | Place::Assigned { .. } | Place::Pair);

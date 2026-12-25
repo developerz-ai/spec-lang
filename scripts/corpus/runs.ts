@@ -2,7 +2,9 @@
 // app is held against the same bytes, so what one of them stored each of the others reads.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { openToOthers } from "./files.ts";
+import { Pool } from "./pool.ts";
 import type { Ran } from "./process.ts";
 
 /** One call of the executable, and what a user sees of it. */
@@ -127,7 +129,7 @@ async function play(c: Case, { bin, store }: Runs, shell: Shell): Promise<string
     for (const s of c.steps) {
       if (s.kind === "seed") {
         mkdirSync(join(path, ".."), { recursive: true });
-        writeFileSync(path, s.text);
+        writeFileSync(path, s.text, { mode: 0o600 });
       } else if (s.kind === "store") {
         const held = existsSync(path) ? readFileSync(path, "utf8") : null;
         if (held !== s.text) return `the store is ${quoted(held)}, not ${quoted(s.text)}`;
@@ -151,15 +153,25 @@ async function play(c: Case, { bin, store }: Runs, shell: Shell): Promise<string
         if (log !== before + s.log) return `the log is ${quoted(log)}, not ${quoted(before + s.log)}`;
       }
     }
-    return undefined;
+    // What stands beside the store and the log of its calls have what the store has.
+    const own = [basename(path), env[variableOf(bin, "LOG")]].filter((name) => name !== undefined);
+    const open = openToOthers(existsSync(dirname(path)) ? dirname(path) : dir);
+    const [first] = open.filter((said) => own.some((name) => said.startsWith(name)));
+    return first && `others than its owner may open a file: ${first}`;
   } finally {
     rmSync(dir, { recursive: true });
   }
 }
 
+/**
+ * So many cases of all apps are played at once, each a process of the app in a directory of its own: more than a machine has
+ * cores, for most of one that calls the outside is waiting.
+ */
+const AT_ONCE = 16;
+const cases = new Pool(AT_ONCE);
+
 /** Every case in which the app does something else, a line each. */
-export async function playAll(runs: Runs, shell: Shell): Promise<string[]> {
-  // At once: each has a directory of its own, and most of one that calls the outside is waiting.
-  const played = runs.cases.map(async (c) => ({ name: c.name, wrong: await play(c, runs, shell) }));
+export async function playAll(runs: Runs, shell: Shell, pool = cases): Promise<string[]> {
+  const played = runs.cases.map(async (c) => ({ name: c.name, wrong: await pool.run(0, () => play(c, runs, shell)) }));
   return (await Promise.all(played)).flatMap(({ name, wrong }) => (wrong === undefined ? [] : [`runs.txt, ${name}: ${wrong}`]));
 }

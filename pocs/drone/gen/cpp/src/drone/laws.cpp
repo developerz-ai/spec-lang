@@ -88,7 +88,7 @@ slg_program::drone::pilot::Memory memory(const slg_program::drone::laws::Learned
       .up = l.up});
 }
 
-// fn drone.laws.apart (drone/laws.slg:133)
+// fn drone.laws.apart (drone/laws.slg:144)
 rt::Quantity<rt::Float, "m"> apart(
     const std::tuple<slg_program::control::SampleWorld, slg_program::control::SampleWorld>& both) {
   rt::claim((valid(std::get<0>(both)) && valid(std::get<1>(both))), "argument `both`");

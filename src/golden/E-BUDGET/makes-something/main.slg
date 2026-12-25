@@ -1,4 +1,4 @@
-type Tree = Leaf(n: Int) | Fork(left: Tree, right: Tree);
+type Tree = Leaf(n: Int) | Fork(left: Tree, right: Tree) | Known(as: Id[Tree]);
 
 state names: List[Text] = [];
 state seats: Map[Int, Int] = Map(1 -> 0);
@@ -22,6 +22,10 @@ rule count() -> Int = {
 @alloc(none)
 fn both(a: Tree) -> Tree = Fork(a, right: Leaf(1)); //~ E-BUDGET E-BUDGET
 
+// An id says which one, and holds none.
+@alloc(none)
+fn known(as: Id[Tree]) -> Tree = Known(as);
+
 // A text that is written out is there before the call, and so is a constant.
 @alloc(none)
 rule rename() = {
@@ -33,7 +37,10 @@ fn longest(xs: List[Text]) -> Int = xs.fold(0, (n, x) => n.max(x.size));
 
 test all_the_same = {
   add("Ann", n: 2);
-  assert count() == 3 and both(Leaf(0)) == Fork(Leaf(0), right: Leaf(1)) and longest(names) == 3;
+  assert count() == 3
+    and both(Leaf(0)) == Fork(Leaf(0), right: Leaf(1))
+    and known(Id(1)) != Leaf(1)
+    and longest(names) == 3;
   rename();
   assert title == "nobody";
 }

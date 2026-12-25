@@ -28,6 +28,7 @@ pub fn around_feet(feet: Vec3, half: Vec3) -> Box = Box(
 );
 
 @why("a gem is placed by its centre")
+@cases((Vec3(10, 20, 30), 2) -> Box(Vec3(8, 18, 28), hi: Vec3(12, 22, 32)))
 pub fn around_centre(c: Vec3, half: Int) -> Box = Box(
   Vec3(c.x - half, y: c.y - half, z: c.z - half),
   hi: Vec3(c.x + half, y: c.y + half, z: c.z + half),

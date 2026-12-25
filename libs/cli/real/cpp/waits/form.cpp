@@ -190,6 +190,12 @@ std::string write(const App& app, Held& held, const std::vector<std::size_t>& wh
 }
 
 void read(const App& app, Held& held, const Json& json) {
+  if (!app.waits.live) {
+    app.manifest.set_world(held.machine, decode_world(app.manifest, json));
+    if (!app.manifest.lawful(held.machine)) throw Unfit{};
+    held.begins = false;
+    return;
+  }
   expect_version(json);
   const Json* kernel = json.get("kernel");
   if (kernel == nullptr) throw OtherStates{"no state \"kernel\""};
@@ -240,6 +246,7 @@ void read(const App& app, Held& held, const Json& json) {
 
 std::string dump(const App& app, Held& held) {
   try {
+    if (!app.waits.live) return encode_world(app.manifest, app.manifest.world(held.machine));
     return write(app, held, layout(app.waits.states));
   } catch (const Full&) {
     throw Unstored{StoreError::Full};
@@ -247,6 +254,13 @@ std::string dump(const App& app, Held& held) {
 }
 
 std::optional<std::string> beside(const App& app, Held& held) {
+  if (!app.waits.live) {
+    try {
+      return encode_world(app.manifest, app.manifest.world(held.machine));
+    } catch (const Full&) {
+      return std::nullopt;
+    }
+  }
   auto resting = layout(app.waits.states);
   std::erase_if(resting, [&](std::size_t i) { return std::ranges::contains(kMoving, app.waits.states[i].key); });
   try {

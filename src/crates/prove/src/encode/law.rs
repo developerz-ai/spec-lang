@@ -115,7 +115,7 @@ impl<'l> Encoder<'l> {
     /// A call of the rule, ended.
     pub fn step(&mut self, r: RuleId) -> R<Step> {
         let d = self.lir.rule(r);
-        let (mut fl, inputs) = self.start(&d.params)?;
+        let (mut fl, inputs) = self.start(Some(d.info.span), &d.params, None)?;
         fl.locals = locals(&d.params, &inputs.args);
         // What it claims is claimed where the rule itself is looked at. Here it is known.
         self.own = false;
@@ -186,7 +186,7 @@ impl<'l> Encoder<'l> {
 
     /// A world of the declared types, any one.
     pub fn any_world(&mut self) -> R<Rc<[TermId]>> {
-        let (_, inputs) = self.start(&[])?;
+        let (_, inputs) = self.start(None, &[], None)?;
         Ok(inputs.world.into())
     }
 

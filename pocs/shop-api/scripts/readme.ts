@@ -1,11 +1,12 @@
 // The commands of README.md, typed as it stands: every command answers what is written there. Only the port, the numbers
 // of ids and the times are others.
-// Usage: bun scripts/readme.ts <backend>...
+// Usage: bun scripts/readme.ts [backend]...
 
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { programs } from "./lib/shop.ts";
+import { asked } from "../../../scripts/lib/asked.ts";
+import { chosen } from "./lib/shop.ts";
 
 const HERE = join(import.meta.dir, "..");
 /** The backend that README.md is written with. */
@@ -72,8 +73,7 @@ function answers(all: readonly Line[], backend: string): readonly string[] {
 
 const written = lines(readFileSync(join(HERE, "README.md"), "utf8"));
 let wrong = 0;
-for (const backend of process.argv.slice(2)) {
-  if (!programs.has(backend)) throw new Error(`no backend ${backend}`);
+for (const backend of chosen()) {
   // Named together, so that an id is the same in the whole session.
   const [want, got] = [written.map((l) => l.answer), answers(written, backend).map((a) => a.trim())].map((all) =>
     named(all.join(END)).split(END),
@@ -85,4 +85,5 @@ for (const backend of process.argv.slice(2)) {
   }
   console.log(`${backend}: ${written.length} commands of README.md`);
 }
+asked(chosen().length * written.length, "commands of README.md");
 process.exit(wrong === 0 ? 0 : 1);

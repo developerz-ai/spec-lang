@@ -16,14 +16,13 @@ module Checks
         end
       end
       Spec.assert(Hop::World.mode == Hop::Model::Mode::Won)
-      Spec.assert(Hop::World.ticks == 316)
-      Spec.assert(Hop::World.taken.size == 3)
-      Spec.assert(Hop::World.lives == 3)
+      Spec.assert(Hop::World.taken == Spec::Sets.of([1, 2, 3]))
+      Spec.assert(Hop::World.summary == "end 316 won gems 3/3 lives 3 at 4992,0,0")
       nil
     end
     SUITE.test("hop.tests.runs.the_meadow_can_be_won", method(:the_meadow_can_be_won))
 
-    # test the_ridge_can_be_won (hop/tests/runs.slg:58)
+    # test the_ridge_can_be_won (hop/tests/runs.slg:57)
     # @why the ridge is winnable too
     def self.the_ridge_can_be_won
       Hop::World.start(2)
@@ -35,9 +34,8 @@ module Checks
         end
       end
       Spec.assert(Hop::World.mode == Hop::Model::Mode::Won)
-      Spec.assert(Hop::World.ticks == 549)
-      Spec.assert(Hop::World.taken.size == 3)
-      Spec.assert(Hop::World.lives == 3)
+      Spec.assert(Hop::World.taken == Spec::Sets.of([1, 2, 3]))
+      Spec.assert(Hop::World.summary == "end 549 won gems 3/3 lives 3 at 6018,698,0")
       nil
     end
     SUITE.test("hop.tests.runs.the_ridge_can_be_won", method(:the_ridge_can_be_won))

@@ -9,6 +9,10 @@
   "\u{3000}" -> false,
   "a\u{2028}b" -> false,
   "a\u{0085}b" -> false,
+  "a\u{2029}b" -> false,
+  "a b~" -> true,
+  "a\u{1f}b" -> false,
+  "a\u{7f}b" -> false,
 )
 pub fn is_title(t: Text) -> Bool =
   t.trim().size >= 1
@@ -27,6 +31,12 @@ pub fn is_title(t: Text) -> Bool =
   "a b" -> false,
   "-x" -> false,
   "--all" -> false,
+  "az-09" -> true,
+  "a`" -> false,
+  "a\{" -> false,
+  "a/" -> false,
+  "a:" -> false,
+  "a," -> false,
 )
 pub fn is_tag(t: Text) -> Bool =
   1 <= t.size <= 32

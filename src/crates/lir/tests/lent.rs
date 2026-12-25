@@ -3,7 +3,7 @@
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
 use spec_lang_lir::eval::{Config, run_all};
-use spec_lang_lir::node::{ExprKind, PlaceRoot, Stmt, StmtKind};
+use spec_lang_lir::node::{Expr, ExprKind, PlaceRoot, Stmt, StmtKind};
 use spec_lang_lir::{DTy, LTy, Lir, Rule, lower, walk};
 use spec_lang_types::Checked;
 
@@ -76,6 +76,30 @@ fn a_body_ends_once() {
         assert!(!walk::diverges(&stmts[..stmts.len() - 1]), "{name}: nothing runs behind its end");
         assert!(walk::diverges(stmts), "{name}");
     }
+}
+
+#[test]
+fn what_is_written_before_it_is_read_is_not_copied() {
+    let l = lir("state n: Int = 0;
+        rule put(k: Int) = { n = k; }
+        rule first(x: mut Int) = { n = n + 1; x = n; x = x + 1; }
+        rule read(x: mut Int) = { x = x + 1; }
+        rule maybe(x: mut Int) = { if n == 9 { x = 1; } }
+        rule left(x: mut Int) = { if n == 9 { return; } x = 1; }
+        test t = {
+          var a = 5; var b = 5; var c = 5; var d = 5;
+          first(mut a); read(mut b); maybe(mut c); left(mut d);
+          assert (a, b, c, d) == (2, 6, 5, 1);
+          put(9);
+          maybe(mut c); left(mut b);
+          assert (b, c) == (6, 1);
+        }");
+    let copies = |name| {
+        let given = |e: &Expr| matches!(&e.kind, ExprKind::Local(from) if from == "x");
+        body(&l, name).iter().any(|s| matches!(&s.kind, StmtKind::Let { value, .. } if given(value)))
+    };
+    assert_eq!(["first", "read", "maybe", "left"].map(copies), [false, true, true, true]);
+    assert_eq!(red(&l), []);
 }
 
 #[test]

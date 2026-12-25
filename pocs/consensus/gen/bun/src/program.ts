@@ -8,6 +8,7 @@ import * as node from "./raft/node.ts";
 import * as server from "./raft/server.ts";
 import * as histories from "./raft/tests/histories.ts";
 import * as middle from "./raft/tests/middle.ts";
+import * as testsMoves from "./raft/tests/moves.ts";
 import * as turns from "./raft/tests/turns.ts";
 import * as wire from "./raft/wire.ts";
 import * as rt from "./runtime/index.ts";
@@ -643,6 +644,27 @@ export const raftTestsMiddleHoldsFn: rt.FnInfo<World> = {
   call: (_w, a) => middle.holds(a[0] as cluster.World2, a[1] as readonly (readonly middle.Step[])[]),
 };
 
+export const raftTestsMovesLedByFn: rt.FnInfo<World> = {
+  id: "raft.tests.moves.led_by",
+  name: "led_by",
+  why: "`no` leads in term 1, and all that was said is heard",
+  params: [{ name: "no", type: model.ServerNo, hasDefault: false }],
+  result: cluster.World2,
+  call: (_w, a) => testsMoves.ledBy(a[0] as bigint),
+};
+
+export const raftTestsMovesLongerAtFn: rt.FnInfo<World> = {
+  id: "raft.tests.moves.longer_at",
+  name: "longer_at",
+  why: undefined,
+  params: [
+    { name: "w", type: cluster.World2, hasDefault: false },
+    { name: "near", type: model.ServerNo, hasDefault: false },
+  ],
+  result: rt.list(rt.int),
+  call: (_w, a) => testsMoves.longerAt(a[0] as cluster.World2, a[1] as bigint),
+};
+
 export const raftTestsTurnsFollowerFn: rt.FnInfo<World> = {
   id: "raft.tests.turns.follower",
   name: "follower",
@@ -958,6 +980,8 @@ export const program: rt.Program<World, WorldValue> = {
     raftTestsHistoriesTwoLeadersApartFn,
     raftTestsMiddleMovesFn,
     raftTestsMiddleHoldsFn,
+    raftTestsMovesLedByFn,
+    raftTestsMovesLongerAtFn,
     raftTestsTurnsFollowerFn,
     raftTestsTurnsLeaderFn,
     raftTestsTurnsAsksFn,

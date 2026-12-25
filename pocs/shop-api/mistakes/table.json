@@ -1,0 +1,123 @@
+[
+  {
+    "name": "`cancel` puts nothing back",
+    "file": "shop.slg",
+    "from": "  back_on_the_shelf(Order[id].lines);",
+    "to": "  back_on_the_shelf([]);",
+    "checks": [
+      "shop.goods_are_on_the_shelf_or_in_an_order",
+      "shop.a_card_that_has_too_little"
+    ]
+  },
+  {
+    "name": "`place` takes one of each good, whatever the count",
+    "file": "shop.slg",
+    "from": "stock = good.stock - line.count;",
+    "to": "stock = good.stock - 1;",
+    "checks": ["shop.goods_are_on_the_shelf_or_in_an_order"]
+  },
+  {
+    "name": "`expire` forgets the shelf",
+    "file": "shop.slg",
+    "from": "    back_on_the_shelf(late.lines);",
+    "to": "    back_on_the_shelf([]);",
+    "checks": ["shop.goods_are_on_the_shelf_or_in_an_order"]
+  },
+  {
+    "name": "`place` does not look at the stock",
+    "file": "shop.slg",
+    "from": "    if good.stock < line.count {",
+    "to": "    if good.stock < 0 {",
+    "checks": ["shop.goods_are_on_the_shelf_or_in_an_order"]
+  },
+  {
+    "name": "a payment leaves the card as it is",
+    "file": "shop.slg",
+    "from": "  cards[by] = left;",
+    "to": "  cards[by] = left + total;",
+    "checks": ["shop.money_is_paid_or_on_a_card"]
+  },
+  {
+    "name": "a payment is written down twice",
+    "file": "shop.slg",
+    "from": "  payments.push(Payment(id, amount: total));",
+    "to": "  payments.push(Payment(id, amount: total));\n  payments.push(Payment(id, amount: total));",
+    "checks": ["shop.an_order_is_paid_once"]
+  },
+  {
+    "name": "`place` takes a good on two lines",
+    "file": "shop.slg",
+    "from": "@guard(lines.map(it.sku).distinct().size == lines.size else Twice)",
+    "to": "@guard(lines.size > 0 else Twice)",
+    "checks": ["shop.an_order_names_a_good_once"]
+  },
+  {
+    "name": "anybody may give up an order",
+    "file": "shop.slg",
+    "from": "@on(http.delete(\"/orders/{id}\"))\n@access(Order[id].owner == by)",
+    "to": "@on(http.delete(\"/orders/{id}\"))\n@access(true)",
+    "checks": [
+      "shop.only_its_owner_changes_an_order",
+      "shop.an_order_is_its_owners"
+    ]
+  },
+  {
+    "name": "anybody may write on an order",
+    "file": "shop.slg",
+    "from": "@on(http.put(\"/orders/{id}/note\"))\n@access(Order[id].owner == by)",
+    "to": "@on(http.put(\"/orders/{id}/note\"))\n@access(true)",
+    "checks": [
+      "shop.only_its_owner_changes_an_order",
+      "shop.an_order_is_its_owners"
+    ]
+  },
+  {
+    "name": "anybody may ask for an order",
+    "file": "shop.slg",
+    "from": "@on(http.get(\"/orders/{id}\"))\n@access(Order[id].owner == by)",
+    "to": "@on(http.get(\"/orders/{id}\"))\n@access(true)",
+    "checks": ["shop.an_order_is_its_owners"]
+  },
+  {
+    "name": "anybody may pay an order",
+    "file": "shop.slg",
+    "from": "@on(http.post(\"/orders/{id}/pay\"))\n@access(Order[id].owner == by)",
+    "to": "@on(http.post(\"/orders/{id}/pay\"))\n@access(true)",
+    "checks": ["shop.an_order_is_its_owners"]
+  },
+  {
+    "name": "`mine` gives the orders of all",
+    "file": "shop.slg",
+    "from": "Order.values.filter(it.owner == by and (status.size",
+    "to": "Order.values.filter((it.owner == by or true) and (status.size",
+    "checks": ["shop.an_order_is_its_owners"]
+  },
+  {
+    "name": "`expire` ends every order that is open",
+    "file": "shop.slg",
+    "from": "it.status == Open and it.until <= now()",
+    "to": "it.status == Open and it.until <= now() + 1h",
+    "checks": ["shop.an_order_waits_its_time"]
+  },
+  {
+    "name": "`pay` does not ask whether the order has run out",
+    "file": "shop.slg",
+    "from": "@guard(Order[id].status == Open and now() < Order[id].until else Closed)",
+    "to": "@guard(Order[id].status == Open else Closed)",
+    "checks": ["shop.the_last_second"]
+  },
+  {
+    "name": "`mine` gives the orders by their ids",
+    "file": "shop.slg",
+    "from": ".sort(it.until);",
+    "to": ";",
+    "checks": ["shop.the_newest_is_last"]
+  },
+  {
+    "name": "`pay` does not ask whether the order is open",
+    "file": "shop.slg",
+    "from": "@guard(Order[id].status == Open and now() < Order[id].until else Closed)",
+    "to": "@guard(now() < Order[id].until else Closed)",
+    "checks": ["shop.the_last_one"]
+  }
+]

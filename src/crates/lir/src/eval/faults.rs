@@ -81,7 +81,8 @@ pub(super) fn follow<'l>(ctx: &Ctx<'l>, law: &'l Law, point: Point) -> Result<Fo
     let calls: Vec<RuleId> = law.traced.iter().copied().filter(|r| law.calls_out.contains(r)).collect();
     let calls = owned::callable(ctx.lir, &calls, &m.world);
     // Where only time starts the run nobody calls.
-    let call = if calls.is_empty() { None } else { Some(random_event(ctx, &mut m, &mut rng, &calls, &law.mentions)?) };
+    let call =
+        if calls.is_empty() { None } else { Some(random_event(ctx, &mut m, &mut rng, &calls, &law.mentions, None)?) };
     if call.is_some() {
         registers(ctx, &mut m, &mut rng, &law.mentions)?;
     }

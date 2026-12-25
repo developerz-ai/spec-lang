@@ -42,13 +42,16 @@ pub(super) struct Sieved {
 }
 
 /// What a step of each rule can cause: a break by any of those is a break of the rule.
-pub(super) fn caused(p: &Program, r: RuleId) -> BTreeSet<RuleId> {
-    p.caused_by(&TraceSet { rules: vec![r], writers: Vec::new() }).into_iter().collect()
+pub(super) type Causes = BTreeMap<RuleId, BTreeSet<RuleId>>;
+
+pub(super) fn causes(p: &Program, rules: &BTreeSet<RuleId>) -> Causes {
+    let of = |r: RuleId| p.caused_by(&TraceSet { rules: vec![r], writers: Vec::new() }).into_iter().collect();
+    rules.iter().map(|r| (*r, of(*r))).collect()
 }
 
 /// What `laws` say when each is asked of the steps of these rules and of what they cause.
-pub(super) fn asks(p: &Program, laws: &[(LawId, &BTreeSet<RuleId>)]) -> Vec<Asked> {
-    let of = |rules: &BTreeSet<RuleId>| rules.iter().flat_map(|r| caused(p, *r)).collect();
+pub(super) fn asks(causes: &Causes, laws: &[(LawId, &BTreeSet<RuleId>)]) -> Vec<Asked> {
+    let of = |rules: &BTreeSet<RuleId>| rules.iter().filter_map(|r| causes.get(r)).flatten().copied().collect();
     laws.iter().map(|(law, rules)| Asked { law: *law, of: of(rules) }).collect()
 }
 
@@ -89,7 +92,7 @@ fn over_traces(scratch: &Scratch, guesses: &[Guess], home: ModuleId, config: Con
     }
     let ids: BTreeSet<LawId> = scratch.laws.iter().flatten().copied().collect();
     let survey = Survey::of(&scratch.loaded.program, &calls, &ids, config, EACH);
-    let causes: BTreeMap<RuleId, BTreeSet<RuleId>> = calls.iter().map(|r| (*r, caused(p, *r))).collect();
+    let causes = causes(p, &calls);
     let by = |set: &BTreeSet<RuleId>, r: &RuleId| causes.get(r).is_some_and(|of| !of.is_disjoint(set));
     let (mut accepted, mut from, mut spent) = (BTreeSet::new(), 0u32, 0u64);
     for to in [config.traces / 10, config.traces / 2, config.traces * 2] {
@@ -101,7 +104,7 @@ fn over_traces(scratch: &Scratch, guesses: &[Guess], home: ModuleId, config: Con
             break;
         }
         let laws: Vec<(LawId, &BTreeSet<RuleId>)> = alive.iter().map(|a| (a.law, &a.rules)).collect();
-        let seen = survey.look(from..to, &asks(p, &laws));
+        let seen = survey.look(from..to, &asks(&causes, &laws));
         (from, spent) = (to, spent + seen.steps);
         accepted.extend(seen.accepted);
         for (a, said) in alive.iter_mut().zip(&seen.laws) {

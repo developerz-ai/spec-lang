@@ -15,13 +15,22 @@ use crate::interp::DEFAULT_BUDGET;
 use crate::machine::Installed;
 use crate::value::Value;
 use crate::world::World;
+use spec_lang_diag::Diag;
 use spec_lang_ir::{CmpOp, DeclRef, HandlerId, Program, RuleDecl};
 use spec_lang_syntax::Span;
 use std::cell::{Cell, RefCell};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+/// What is said of a run that was stopped for want of steps.
+const OUT_OF_STEPS: &str = "the evaluation budget ran out (a loop that does not end?)";
+
+/// Whether a run was stopped for want of steps, by what is said of it.
+pub fn is_out_of_steps(d: &Diag) -> bool {
+    d.code == "E-RUNTIME" && d.message == OUT_OF_STEPS
+}
 
 /// Where a choice stands in the text: file, first and last byte. A comparison is the place of its right operand.
 pub type Place = (u32, u32, u32);
@@ -37,6 +46,8 @@ pub struct Watch {
     pub meter: Meter,
     /// Counts the runs of [`Watch::metered`] once more, for whoever asks what those alone take.
     beside: RefCell<Option<Meter>>,
+    /// While [`Watch::for_nobody`] runs.
+    for_nobody: Cell<bool>,
     came: RefCell<Came>,
     count: Cell<u64>,
     /// The run in words, when somebody wants to read it.
@@ -129,6 +140,8 @@ pub struct Meter {
     most: Arc<AtomicU64>,
     /// The most of a run that no other meter counts too.
     rest: Arc<AtomicU64>,
+    /// Whether a run was stopped for want of steps.
+    ran_out: Arc<AtomicBool>,
 }
 
 impl Meter {
@@ -136,9 +149,10 @@ impl Meter {
         Meter { allowed, ..Meter::default() }
     }
 
-    /// Whether a run came to the end of what it may take, or all of them together.
+    /// Whether a run was stopped, for it may take no more or all of them together may not. The last step it asked for can
+    /// have been many at once, so some may be left; and one that ended with its last step was not stopped.
     pub fn ran_out(&self) -> bool {
-        self.left() == 0 || self.most() >= self.allowed.each
+        self.ran_out.load(Ordering::Relaxed)
     }
 
     /// What the longest run took.
@@ -189,19 +203,30 @@ pub(crate) struct Fuel {
     pub(crate) full: u64,
     meter: Option<Meter>,
     beside: Option<Meter>,
+    ran_out: Cell<bool>,
 }
 
 impl Fuel {
     /// What one run may spend, or what the runs it is one of may still spend together, whichever is less.
     pub(crate) fn of(watch: Option<&Watch>) -> Fuel {
+        if let Some(w) = watch.filter(|w| w.counts_nobody()) {
+            return Fuel::no_more_than(w.meter.allowed.each.min(DEFAULT_BUDGET));
+        }
         let full = watch.map_or(DEFAULT_BUDGET, |w| w.meter.left().min(w.meter.allowed.each).min(DEFAULT_BUDGET));
         let (meter, beside) = (watch.map(|w| w.meter.clone()), watch.and_then(|w| w.beside.borrow().clone()));
-        Fuel { left: Cell::new(full), full, meter, beside }
+        Fuel { left: Cell::new(full), full, meter, beside, ran_out: Cell::default() }
     }
 
     /// So many steps, which nobody counts.
     pub(crate) fn no_more_than(steps: u64) -> Fuel {
-        Fuel { left: Cell::new(steps), full: steps, meter: None, beside: None }
+        Fuel { left: Cell::new(steps), full: steps, meter: None, beside: None, ran_out: Cell::default() }
+    }
+
+    /// The run ends here, for want of steps.
+    #[cold]
+    pub(crate) fn ran_out(&self, at: Span) -> Diag {
+        self.ran_out.set(true);
+        Diag::error("E-RUNTIME", at, OUT_OF_STEPS)
     }
 
     /// `false`, and nothing is spent, where there is not so much.
@@ -221,6 +246,7 @@ impl Drop for Fuel {
         let rest = if self.beside.is_none() { steps } else { 0 };
         for meter in [&self.meter, &self.beside].into_iter().flatten() {
             meter.charge(Took { steps, longest: steps, rest });
+            meter.ran_out.fetch_or(self.ran_out.get(), Ordering::Relaxed);
         }
     }
 }
@@ -391,6 +417,19 @@ impl Watch {
         let given = run();
         self.beside.replace(outer);
         (given, own.took())
+    }
+
+    /// What `run` gives, whose runs count for no check, because another one like them does or because they ask nothing.
+    /// Each of them may take what one run of the check may.
+    pub fn for_nobody<T>(&self, run: impl FnOnce() -> T) -> T {
+        let outer = self.for_nobody.replace(true);
+        let given = run();
+        self.for_nobody.set(outer);
+        given
+    }
+
+    pub fn counts_nobody(&self) -> bool {
+        self.for_nobody.get()
     }
 
     /// What `run` gives, and what that alone came to, the premises those in `text`. Whoever wants it counted adds it.

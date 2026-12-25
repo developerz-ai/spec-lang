@@ -32,20 +32,43 @@ void Sender::stay(const std::function<bool()>& is_told) {
 }
 
 Left Sender::turn(const std::vector<Request*>& requests) {
-  return turns_.take(requests, [&](const Left& left) {
+  Left left = turns_.take(requests, said_, [&](const Left& left) {
     if (!app_.path || place_ || left.lines.empty()) return;
     if (auto place = acquire(*app_.path + ".out.lock", LockMode::Exclusive, std::chrono::milliseconds{0})) {
       place_ = *std::move(place);
     }
   });
+  said_ = 0;
+  return left;
 }
 
-void Sender::send(std::vector<std::string> lines) {
-  if (app_.path && !place_) return;
-  while (!lines.empty()) {
-    say(lines);
-    lines = sent(lines.size());
+void Sender::finish() {
+  if (said_ == 0) return;
+  turns_.wait_for(kPatience);
+  try {
+    turns_.sent(said_, [](const Left&) {});
+    said_ = 0;
+  } catch (const Unstored&) {
+    // The next one says it again.
+    return;
   }
+}
+
+std::vector<std::string> Sender::send(std::vector<std::string> lines) {
+  if (app_.path && !place_) return {};
+  while (!lines.empty()) {
+    if (said_ < lines.size()) say({lines.begin() + static_cast<std::ptrdiff_t>(said_), lines.end()});
+    said_ = lines.size();
+    try {
+      lines = sent(lines.size());
+    } catch (const Unstored& unstored) {
+      const bool is_later = unstored.error == StoreError::Unwritable || unstored.error == StoreError::Contended;
+      if (!is_later || !stays_) throw;
+      return lines;
+    }
+    said_ = 0;
+  }
+  return lines;
 }
 
 std::vector<std::string> Sender::sent(std::size_t count) {
@@ -57,8 +80,8 @@ std::vector<std::string> Sender::sent(std::size_t count) {
         if (left.lines.empty() && !stays_) place_.reset();
       }).lines;
     } catch (const Unstored& unstored) {
-      // They were sent, so they have to go, however long others are at the store.
-      if (unstored.error != StoreError::Contended) throw;
+      // They were sent, so they have to go, however long others are at the store. Whoever stays has more to do meanwhile.
+      if (unstored.error != StoreError::Contended || stays_) throw;
     }
   }
 }

@@ -14,21 +14,37 @@ module Checks
     end
     SUITE.test("sheet.command.edits_come_after_the_file", method(:edits_come_after_the_file))
 
-    # test every_edit_has_its_words (sheet/command.slg:90)
+    # test a_file_comes_out_as_it_was_typed (sheet/command.slg:90)
+    # @why a file is saved as it was typed, or its formulas would be gone, with its last line, whether or not a line break ends it; and one that is empty stays so
+    def self.a_file_comes_out_as_it_was_typed
+      Sheet::Command.run("1,=A1", ["typed"])
+      Spec.assert(Spec.effect("pipe.out", :text) == "1,=A1\r\n")
+      Sheet::Command.run("", [])
+      Spec.assert(Spec.effect("pipe.out", :text) == "1,=A1\r\n")
+      nil
+    end
+    SUITE.test(
+      "sheet.command.a_file_comes_out_as_it_was_typed",
+      method(:a_file_comes_out_as_it_was_typed)
+    )
+
+    # test every_edit_has_its_words (sheet/command.slg:98)
     def self.every_edit_has_its_words
       Sheet::Command.run(
         "1,2\n=A1+B1\n",
-        ["put A1 =B1 * 2", "insert 1", "insert A", "delete B", "undo", "typed"]
+        ["put A1 =B1 * 2", "insert 1", "insert A", "delete B", "undo", "redo", "undo", "typed"]
       )
       Spec.assert(Spec.effect("pipe.out", :text) == ",,\r\n,=C2*2,2\r\n,=B2+C2,\r\n")
       nil
     end
     SUITE.test("sheet.command.every_edit_has_its_words", method(:every_edit_has_its_words))
 
-    # test a_formula_is_answered_where_it_stands (sheet/command.slg:98)
+    # test a_formula_is_answered_where_it_stands (sheet/command.slg:108)
     def self.a_formula_is_answered_where_it_stands
       Sheet::Command.run("1,2\n", ["=SUM(1:1)", "=A1+B1", "put A1 5", "=A1+B1", "=C9"])
       Spec.assert(Spec.effect("pipe.out", :text) == "#ERROR!\n3\n7\n0\n")
+      Sheet::Command.run("1,2\n", ["=A1-B1"])
+      Spec.assert(Spec.effect("pipe.out", :text) == "#ERROR!\n3\n7\n0\n-1\n")
       nil
     end
     SUITE.test(
@@ -36,10 +52,11 @@ module Checks
       method(:a_formula_is_answered_where_it_stands)
     )
 
-    # test what_is_no_edit_is_refused (sheet/command.slg:103)
+    # test what_is_no_edit_is_refused (sheet/command.slg:115)
     def self.what_is_no_edit_is_refused
       Spec::Testing.fails("NotAnEdit", -> { Sheet::Command.run("1\n", ["sort"]) }) { ["sort"] }
       Spec::Testing.fails("NothingToUndo", -> { Sheet::Command.run("1\n", ["undo", "undo"]) })
+      Spec::Testing.fails("NothingToRedo", -> { Sheet::Command.run("1\n", ["undo", "redo", "redo"]) })
       Spec::Testing.fails("BadCsv", -> { Sheet::Command.run("1\"\n", []) }) { [1] }
       Spec.assert(Spec.effect("pipe.out", :text) == "" && Sheet::Book.cells.size == 0)
       nil
@@ -131,6 +148,7 @@ module Checks
       SUITE.refuses("NotAnEdit") { [""] }
     )
     SUITE.scenario("sheet.command.edits_come_after_the_file")
+    SUITE.scenario("sheet.command.a_file_comes_out_as_it_was_typed")
     SUITE.scenario("sheet.command.every_edit_has_its_words")
     SUITE.scenario("sheet.command.a_formula_is_answered_where_it_stands")
     SUITE.scenario("sheet.command.what_is_no_edit_is_refused")

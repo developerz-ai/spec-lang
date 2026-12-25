@@ -123,7 +123,7 @@ export function walkTarget(pad: model.Pad): geom.Vec3 {
   return geom.Vec3.make([rt.mul(dx, speed), 0n, rt.mul(dz, speed)]);
 }
 
-/** fn facing (hop/physics.slg:77): the hero faces where the pad points, and keeps facing there when it lets go */
+/** fn facing (hop/physics.slg:79): the hero faces where the pad points, and keeps facing there when it lets go */
 export function facing(pad: model.Pad, was: bigint): bigint {
   const dx = axis(pad.left, pad.right);
   const dz = axis(pad.forward, pad.back);
@@ -136,9 +136,10 @@ export function facing(pad: model.Pad, was: bigint): bigint {
   return dz === -1n ? 90n : dz === 1n ? 270n : was;
 }
 
-/** fn slide_x (hop/physics.slg:92): move on one axis, then stop flush against the first solid in the way */
+/** fn slide_x (hop/physics.slg:99): move on one axis, then stop flush against the first solid in the way */
 export function slideX(at: geom.Vec3, v: bigint, solids: readonly model.Solid[]): Axis {
   rt.check(geom.Vec3, at, "argument `at`");
+  rt.check(rt.list(model.Solid), solids, "argument `solids`");
   if (v === 0n) {
     return Axis.make([at.x, 0n]);
   }
@@ -165,7 +166,7 @@ export function slideX(at: geom.Vec3, v: bigint, solids: readonly model.Solid[])
   ]);
 }
 
-/** fn slide_z (hop/physics.slg:102) */
+/** fn slide_z (hop/physics.slg:109) */
 export function slideZ(at: geom.Vec3, v: bigint, solids: readonly model.Solid[]): Axis {
   rt.check(geom.Vec3, at, "argument `at`");
   if (v === 0n) {
@@ -194,9 +195,11 @@ export function slideZ(at: geom.Vec3, v: bigint, solids: readonly model.Solid[])
   ]);
 }
 
-/** fn fall (hop/physics.slg:111): solids stop the body both ways; a mover's top only catches feet that were above it */
+/** fn fall (hop/physics.slg:118): solids stop the body both ways; a mover's top only catches feet that were above it */
 export function fall(at: geom.Vec3, v: bigint, solids: readonly model.Solid[], tops: readonly Placed[]): Fall {
   rt.check(geom.Vec3, at, "argument `at`");
+  rt.check(rt.list(model.Solid), solids, "argument `solids`");
+  rt.check(rt.list(Placed), tops, "argument `tops`");
   const next = body(geom.Vec3.with(at, { y: rt.add(at.y, v) }));
   const hits = solids.filter((s: model.Solid) => geom.overlaps(next, s.box));
   if (hits.length > 0 && v > 0n) {
@@ -244,7 +247,7 @@ export function fall(at: geom.Vec3, v: bigint, solids: readonly model.Solid[], t
   ]);
 }
 
-/** fn patrol (hop/physics.slg:135): a crawler walks to the end of its beat and turns */
+/** fn patrol (hop/physics.slg:142): a crawler walks to the end of its beat and turns */
 export function patrol(c: model.Crawler): model.Crawler {
   rt.check(model.Crawler, c, "argument `c`");
   const x = c.at.x + c.dir * c.speed;
@@ -257,7 +260,8 @@ export function patrol(c: model.Crawler): model.Crawler {
   return model.Crawler.with(c, { at: geom.Vec3.with(c.at, { x }) });
 }
 
-/** fn stomps (hop/physics.slg:149): from above and falling, on the upper half: a stomp; any other touch hurts */
+/** fn stomps (hop/physics.slg:156): from above and falling, on the upper half: a stomp; any other touch hurts */
 export function stomps(feet: bigint, vy: bigint, c: model.Crawler): boolean {
+  rt.check(model.Crawler, c, "argument `c`");
   return vy < 0n && feet >= c.at.y + stompLine;
 }

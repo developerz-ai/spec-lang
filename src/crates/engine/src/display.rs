@@ -9,8 +9,8 @@ use crate::conform::each_part;
 use crate::value::{Event, Source, Value};
 use spec_lang_ir::num::time_text;
 use spec_lang_ir::{
-    DeclRef, Field, FlowId, LabelSet, ModuleId, Param, Program, RuleDecl, RuleKind, StateDecl, Ty, TyText, TypeDef,
-    TypeId, dim_text, quote_bytes,
+    DeclRef, Expr, ExprKind, Field, FlowId, LabelSet, ModuleId, Param, Program, RuleDecl, RuleKind, StateDecl, Ty,
+    TyText, TypeDef, TypeId, dim_text, quote_bytes,
 };
 use spec_lang_world::room::LONGEST;
 
@@ -35,9 +35,15 @@ pub fn show_param(p: &Program, param: &Param, v: &Value) -> String {
 }
 
 /// `v` as the module `from` writes it: with the names it has for them, `cards.Ana` where it says `use cards;`, and as
-/// what is worked out where no literal has the value.
+/// what is worked out where no literal has the value. A field with a label that has its default is left out, as in any call.
 pub fn show_in(p: &Program, labels: LabelSet, v: &Value, from: ModuleId) -> String {
-    Names { from: Some(from), ..Names::of(p) }.labelled(labels, v)
+    Names { from: Some(from), leaves_out: true, ..Names::of(p) }.labelled(labels, v)
+}
+
+/// Whether [`show_in`] says all of it.
+pub fn is_written(p: &Program, labels: LabelSet, v: &Value) -> bool {
+    let names = Names { leaves_out: true, ..Names::of(p) };
+    !has_function(v) && names.labelled(labels, v) == Names { hides: false, ..names }.text(v)
 }
 
 /// Whether [`show_as`] says all of it. No text says which function one is.
@@ -61,11 +67,20 @@ struct Names<'p> {
     from: Option<ModuleId>,
     /// A value whose place has a label is a hole.
     hides: bool,
+    /// But for one that nobody has to give: the text of the program says what it is.
+    leaves_out: bool,
+}
+
+/// Where a part of a value stands.
+struct Place<'f> {
+    name: &'f str,
+    labels: LabelSet,
+    default: Option<&'f Expr>,
 }
 
 impl<'p> Names<'p> {
     fn of(p: &'p Program) -> Self {
-        Names { p, from: None, hides: true }
+        Names { p, from: None, hides: true, leaves_out: false }
     }
 
     fn text(&self, v: &Value) -> String {
@@ -90,21 +105,29 @@ impl<'p> Names<'p> {
 
     /// The parts of a record, a variant or an error behind its name, each with the name and the labels of its place: all
     /// but the first are named.
-    fn parts(&self, places: &[(&str, LabelSet)], xs: &[Value], out: &mut String) {
-        list(xs.iter().enumerate(), "(", ")", out, |(i, x), out| match places.get(i) {
-            Some((name, labels)) => {
-                if i > 0 && !name.is_empty() {
-                    out.push_str(name);
+    fn parts(&self, places: &[Place<'_>], xs: &[Value], out: &mut String) {
+        let is_given = |(i, x): &(usize, &Value)| {
+            !(self.leaves_out && places.get(*i).is_some_and(|at| goes_without_saying(at.labels, at.default, x)))
+        };
+        list(xs.iter().enumerate().filter(is_given), "(", ")", out, |(i, x), out| match places.get(i) {
+            Some(at) => {
+                if i > 0 && !at.name.is_empty() {
+                    out.push_str(at.name);
                     out.push_str(": ");
                 }
-                self.write_labelled(*labels, x, out);
+                self.write_labelled(at.labels, x, out);
             }
             None => write(self, x, out),
         });
     }
 
-    fn fields<'f>(&self, fields: &'f [Field]) -> Vec<(&'f str, LabelSet)> {
-        fields.iter().map(|f| (f.name.as_str(), self.p.labels_of(&f.labels, &f.ty))).collect()
+    fn fields<'f>(&self, fields: &'f [Field]) -> Vec<Place<'f>> {
+        let place = |f: &'f Field| Place {
+            name: f.name.as_str(),
+            labels: self.p.labels_of(&f.labels, &f.ty),
+            default: f.default.as_ref(),
+        };
+        fields.iter().map(place).collect()
     }
 
     fn ty(&self, t: TypeId) -> String {
@@ -118,6 +141,22 @@ impl<'p> Names<'p> {
             Some((module, _)) => format!("{module}.{name}"),
             None => name.to_string(),
         }
+    }
+}
+
+/// Whether a value with a label is what stands there when nobody gives one: the text of the program says it already.
+pub fn goes_without_saying(labels: LabelSet, default: Option<&Expr>, v: &Value) -> bool {
+    labels.hole().is_some() && default.is_some_and(|e| is_plainly(e, v))
+}
+
+/// Whether `e` says nothing but `v`: `none`, `0`, `""`. One that has to be worked out is not looked at.
+fn is_plainly(e: &Expr, v: &Value) -> bool {
+    match (&e.kind, v) {
+        (ExprKind::Bool(x), Value::Bool(v)) => x == v,
+        (ExprKind::Int(x), Value::Int(v)) => x == v,
+        (ExprKind::Text(x), Value::Text(v)) => **x == **v,
+        (ExprKind::Variant { ty, tag }, Value::Variant(t, n, parts)) => (ty, tag) == (t, n) && parts.is_empty(),
+        _ => false,
     }
 }
 
@@ -233,7 +272,10 @@ fn write(n: &Names<'_>, v: &Value, out: &mut String) {
             out.push_str(&f.name);
             if !f.data.is_empty() {
                 let places: Vec<_> = match f.ty.map(|t| &p.ty(t).def) {
-                    Some(TypeDef::Record(fields)) => n.fields(fields).into_iter().map(|(_, l)| ("", l)).collect(),
+                    // An error is written with what it has, by position.
+                    Some(TypeDef::Record(fields)) => {
+                        n.fields(fields).into_iter().map(|at| Place { name: "", default: None, ..at }).collect()
+                    }
                     _ => Vec::new(),
                 };
                 n.parts(&places, &f.data, out);

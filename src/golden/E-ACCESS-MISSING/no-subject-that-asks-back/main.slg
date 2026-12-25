@@ -1,0 +1,15 @@
+// What is offered as `@access` is asked before the call: a question that comes back to the call would never answer.
+use http;
+
+state admins: Set[Id[User]];
+state banned: Set[Id[User]];
+
+fn fine(by: Id[User]) -> Bool = not (by in banned);
+fn by_another(by: Id[User]) -> Bool = fine(by) and is_admin(by);
+
+@access(is_admin(by))
+fn by_its_own_access(by: Id[User]) -> Bool = by in admins;
+
+@on(http.get("/admin"))
+@uses(admins.read)
+pub fn is_admin(by: Id[User]) -> Bool = by in admins; //~ E-ACCESS-MISSING

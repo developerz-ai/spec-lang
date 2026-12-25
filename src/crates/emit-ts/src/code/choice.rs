@@ -140,7 +140,7 @@ impl Code<'_, '_, '_> {
         }
         let facts = &self.out.plan.facts;
         let fixed = match &root.kind {
-            ExprKind::Local(n) => self.locals.lookup(n).is_some_and(|l| !l.data),
+            ExprKind::Local(n) => self.locals.lookup(n).is_some_and(|l| !l.data.assigned),
             _ => false,
         };
         fixed

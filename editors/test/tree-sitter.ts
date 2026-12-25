@@ -13,9 +13,10 @@ const LIBRARIES = join(EDITORS, "node_modules/.cache/tree-sitter");
 
 export function treeSitter(args: string[]): { ok: boolean; stdout: string; stderr: string } {
   mkdirSync(LIBRARIES, { recursive: true });
-  const run = Bun.spawnSync([join(EDITORS, "node_modules/.bin/tree-sitter"), ...args], {
+  // By Bun, and the grammar by its own runtime: else both ask for a Node that not every machine has.
+  const run = Bun.spawnSync([process.execPath, join(EDITORS, "node_modules/.bin/tree-sitter"), ...args], {
     cwd: GRAMMAR,
-    env: { ...process.env, TREE_SITTER_LIBDIR: LIBRARIES },
+    env: { ...process.env, TREE_SITTER_LIBDIR: LIBRARIES, TREE_SITTER_JS_RUNTIME: "native" },
   });
   return { ok: run.exitCode === 0, stdout: run.stdout.toString(), stderr: run.stderr.toString() };
 }

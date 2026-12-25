@@ -1,13 +1,14 @@
 //! Statements, blocks and places.
 
 use super::atomic::held;
-use super::cond::binds;
+use super::cond::{binds, is_idle};
 use super::member::items;
 use super::number::count;
 use super::{Code, R, id32};
 use crate::node::*;
 use crate::prim::Prim;
 use crate::ty::{ClaimId, LTy};
+use crate::walk;
 use spec_lang_ir as ir;
 use spec_lang_ir::{MutOp, StmtKind as S, Ty, within};
 use std::borrow::Cow;
@@ -27,10 +28,15 @@ impl<'p> Code<'_, 'p> {
         Ok(Block { stmts: self.stmts(&b.stmts)?, ty, span: b.span })
     }
 
+    /// What stands behind a statement that always leaves is left out: a pattern that takes any value, as in
+    /// `if x.is(y) { return 1; }`, is no branch here.
     pub(crate) fn stmts(&mut self, stmts: &'p [ir::Stmt]) -> R<Vec<Stmt>> {
         let mark = self.mark();
         let mut out = Vec::new();
-        let done = stmts.iter().try_for_each(|s| self.stmt(s, &mut out));
+        let done = stmts.iter().try_for_each(|s| {
+            let ended = out.last().is_some_and(|last| walk::diverges(std::slice::from_ref(last)));
+            if ended { Ok(()) } else { self.stmt(s, &mut out).map(|()| without_idle(&mut out)) }
+        });
         self.reset(mark);
         done.map(|()| out)
     }
@@ -262,4 +268,29 @@ fn mutation(of: &LTy, op: MutOp) -> Option<Prim> {
         (LTy::Map(..), MutOp::Remove) => Prim::MapRemove,
         _ => return None,
     })
+}
+
+/// Puts the one arm of a last `match` in its place when nothing hangs on what is matched. An arm of statements stays where
+/// a name that it gives could meet one of the statements to come.
+fn without_idle(out: &mut Vec<Stmt>) {
+    let is_let = |s: &Stmt| matches!(s.kind, StmtKind::Let { .. });
+    let Some(last) = out.last() else { return };
+    let there = match &last.kind {
+        StmtKind::Match { scrutinee, arms }
+            if let [StmtArm { pat, body }] = arms.as_slice()
+                && is_idle(scrutinee, pat, body)
+                && (walk::diverges(&body.stmts) || !body.stmts.iter().any(is_let)) =>
+        {
+            body.stmts.clone()
+        }
+        StmtKind::Expr(Expr { kind: ExprKind::Match { scrutinee, arms }, .. })
+            if let [Arm { pat, value }] = arms.as_slice()
+                && is_idle(scrutinee, pat, value) =>
+        {
+            vec![Stmt { kind: StmtKind::Expr(value.clone()), ..last.clone() }]
+        }
+        _ => return,
+    };
+    out.pop();
+    out.extend(there);
 }

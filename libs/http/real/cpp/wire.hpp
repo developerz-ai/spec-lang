@@ -55,8 +55,23 @@ std::string_view trimmed(std::string_view text);
 
 // The head that the bytes begin with and where it ends; none when more has to come. Throws Bad.
 std::optional<std::pair<Head, std::size_t>> read_head(std::string_view bytes);
-// Moves the whole chunks that the bytes begin with to the body; whether the last one was among them. Throws Bad.
-bool take_chunks(std::string& bytes, std::string& body);
+
+// The chunks of a body that have come.
+class Chunks {
+ public:
+  // Takes what `bytes` begin with, and says whether the last chunk is over. Throws Bad.
+  bool take(std::string& bytes);
+
+  std::string body;
+
+ private:
+  // What comes next: a size, `left_` bytes of a chunk, or the end of the line behind it, which is the last where it had none.
+  enum class Next { Size, Bytes, End };
+  Next next_ = Next::Size;
+  std::size_t left_ = 0;
+  bool is_last_ = false;
+};
+
 // The bytes of an answer; a value of the program is in its body alone. `is_head`: the length of the body, and not the body.
 std::string written(const Answer& answer, bool is_head, bool is_last);
 

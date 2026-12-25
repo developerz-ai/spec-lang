@@ -55,18 +55,19 @@ A library's runtime is `real/<lang>/` in the library's directory, and has a `run
 | `build` | a file the build runs or includes |
 | `commands` | the trigger whose rules a shell calls, each by the text of its first argument, `cli` |
 | `waits` | the directory of what only an app needs in which something waits. The project loads it by `index.ts`, `mod.rs`, `main.rb` or the `entry` in it. `.`: every app of this runtime stays, and all of it is for that |
+| `calls` | the directory of what only an app needs that asks somebody outside: what makes the calls that `serves` says. Without it the runtime itself makes them; may repeat, and then the first has the entry |
 | `stays` | `trigger.text`, `cli.serve`: a command that an app has itself which stays; may repeat |
 | `paths` | the triggers whose first argument is a path from outside, `http.get http.post`. A declaration that the app names is then asked for, and `answers` says what of |
 | `words` | those of them whose other parameters stand behind the path in words, `http.get` |
 | `callers` | the triggers of a `fn` that is given a key and says whose it is, `http.bearer` |
-| `keeps` | the app note without which nothing is kept between two runs, `store` |
+| `keeps` | the app note without which nothing is kept between two runs, as somebody writes it who has no wish: `store(file(".{bin}.json"))`, `{bin}` being the executable. Of an app without the note `spec-lang build` says which states it forgets. Where the runtime that runs the app has no such key nothing is meant to stay, and nothing is said |
 | `serves` | a handler of the library whose operations of kind `task` this runtime makes in an app, `http` ([how](../../../libs/cli/real/README.md#a-library-that-calls-the-outside)); may repeat |
 
 An app without a shape is run by the library with an `executable` that no other such library `requires`: `http`, which builds on `cli`.
 
 A line that starts with `#` is a comment. Any other key is `E-UNSUPPORTED`. So are a missing runtime, a role nobody provides, an app no library runs, a foreign symbol without `<library>#`, and an executable that is not a plain file name. Without the note, the executable is the app's name in kebab case.
 
-`files(into)` leaves out `runtime.conf`, dotfiles, every `README.md` and the directory `waits`, and keeps the executable bit. `files_waiting(into)` has that directory too. `takes` refuses two rules with one command, and a parameter of a command that no word says: a record, a list, a sum with data. An app in which something waits it refuses where the runtime that runs it has no `waits`, a rule has the command of `stays`, or a task has no note of `keeps`.
+`Runtimes::files` leaves out `runtime.conf`, dotfiles and every `README.md`, `waits` when nothing waits in the app, and `calls` when this runtime makes none of its calls; it keeps the executable bit. `takes` refuses two rules with one command, and a parameter of a command that no word says: a record, a list, a sum with data. An app in which something waits it refuses where the runtime that runs it has no `waits`, a rule has the command of `stays`, or a task has no note of `keeps`.
 
 With `paths` (`paths.rs`) it refuses a second declaration at one path and method, one path with two names for a part, a parameter in a path or behind it that is no word, a `by` that a path has or that no caller says, and a `fn` that the app names and nothing asks for.
 
@@ -94,7 +95,20 @@ project.add(provenance::file([(path, lines.as_slice())]));
 
 `provenance.json` is `{"spans": [{"file", "start", "end", "level", "kind", "decl", "origin"}]}`, a span on a line; the `view` crate links a program's declarations to it ([`view/README.md`](../view/README.md)).
 
+## What a printed gate asks
+An app is printed with a `bin/check`, and whoever takes the code over has it as their gate. The legs `<poc>-apps` run it for every app of `pocs/`, in all four languages. Each builds the app, runs the program's checks and the tests of the libraries' runtimes; what reads the code differs by what the language has:
+
+| Language | Style and lint | Types and warnings | Not in it |
+|---|---|---|---|
+| TypeScript | `biome check`, its recommended rules but those that judge the program and not how it is printed; a warning is an error | `tsc`, strict | |
+| Rust | `clippy` on all targets: everything of the runtimes, and of the program what says how it is printed (`src/lints.rs` of the printer) | the compiler's; any warning of either is an error | `cargo fmt --check`: the printer lays out with `prettyplease`, which `rustfmt` would change |
+| C++ | `clang-format --Werror` | `-Wall -Wextra -Wpedantic -Werror`, but for what a program may mean: a value compared with itself, a comparison that is always so, a call without end | `clang-tidy` |
+| Ruby | | `ruby -wc` on every file, and no warning while the checks and the tests run | a linter: no `rubocop` |
+
+The checks of a program printed with `--tests` have no such gate, so the judge asks these tools about every program of the corpus and of the hunt ([what a strict reader says](../../../scripts/corpus/README.md#what-a-strict-reader-says)).
+
 ## Limits
+- **That a printed project passes its own gate is measured, not guaranteed.** Of 300 random programs, `src/bin/hunt --only 0` to `299`, every one that the checker takes does in all four languages (2026-12-25), and so does every program of the corpus and every app of `pocs/`. The hunt asks others every week.
 - A `Mark` names a declaration and a level, not the strategy that printed it.
 - `Facts` say what can happen, never that it does: `stops` is true of every `Int` addition, because a sum can leave the range.
 - A `foreign` declaration's library is found beside a library the program `use`s; a program without any has no place to look.

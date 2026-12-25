@@ -86,6 +86,17 @@ law nothing_builds_up(s: Seen, l: Learned) = match asked(s, l: l) {
   }
 }
 
+@why("a motor that gives little is at no limit yet, so what the wind teaches there counts")
+test it_learns_while_a_motor_has_room = {
+  let above = Seen(0m, z: 14m, lean: 0rad, vx: 0[m/s], vz: 0[m/s], turn: 0[rad/s]);
+  match asked(above, l: Learned(1N, rear: 1N, along: 0[m/s²], up: 0[m/s²])) {
+    (ask, next) => {
+      assert ask == Motors(0.25N, rear: 0.25N);
+      assert next.up < 0[m/s²];
+    }
+  }
+}
+
 @why("a second of the strongest gust, and two seconds later it is back: 10 cm in height, half a metre along")
 law back_after_a_gust(along: -8[m/s]..=8[m/s], up: -4[m/s]..=4[m/s]) = {
   let gust = Wind(along, up: up);

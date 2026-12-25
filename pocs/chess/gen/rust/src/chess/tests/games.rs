@@ -3,7 +3,7 @@
 use crate::rt::{self, Int, Opt, R};
 use crate::machine::Machine;
 
-/// Fn `chess.tests.games.move_of`, `chess/tests/games.slg:11`.
+/// Fn `chess.tests.games.move_of`, `chess/tests/games.slg:12`.
 pub fn move_of(m: &mut Machine, t: &str) -> R<crate::chess::moves::Move> {
     Ok(
         match rt::handled(
@@ -18,7 +18,7 @@ pub fn move_of(m: &mut Machine, t: &str) -> R<crate::chess::moves::Move> {
     )
 }
 
-/// Rule `chess.tests.games.play_all`, `chess/tests/games.slg:14`.
+/// Rule `chess.tests.games.play_all`, `chess/tests/games.slg:15`.
 ///
 /// One atomic step: on a refusal or any halt the world goes back to what it was before the call.
 pub fn play_all(m: &mut Machine, score: &str) -> R<()> {
@@ -36,7 +36,7 @@ pub fn play_all(m: &mut Machine, score: &str) -> R<()> {
 
 /// the fool's mate and the scholar's; vectors/games.tsv has the longer ones, for the printed programs
 ///
-/// Test `chess.tests.games.games_of_the_books`, `chess/tests/games.slg:19`.
+/// Test `chess.tests.games.games_of_the_books`, `chess/tests/games.slg:20`.
 pub fn games_of_the_books(
     m: &mut Machine,
     score: String,
@@ -46,7 +46,7 @@ pub fn games_of_the_books(
     crate::chess::game::verdict(m)
 }
 
-/// Test `chess.tests.games.a_move_is_understood_either_way`, `chess/tests/games.slg:26`.
+/// Test `chess.tests.games.a_move_is_understood_either_way`, `chess/tests/games.slg:27`.
 pub fn a_move_is_understood_either_way(m: &mut Machine) -> R<()> {
     play_all(m, "e2e4 e7e5 Nf3 b8c6 f1b5 a6 O-O")?;
     rt::assert(
@@ -58,7 +58,7 @@ pub fn a_move_is_understood_either_way(m: &mut Machine) -> R<()> {
 
 /// what may be claimed must be claimed; at the fifth time nobody has to
 ///
-/// Test `chess.tests.games.the_same_position_again`, `chess/tests/games.slg:31`.
+/// Test `chess.tests.games.the_same_position_again`, `chess/tests/games.slg:32`.
 pub fn the_same_position_again(m: &mut Machine) -> R<()> {
     crate::chess::game::set_up(
         m,
@@ -109,7 +109,7 @@ pub fn the_same_position_again(m: &mut Machine) -> R<()> {
 
 /// fifty moves are claimed at the hundredth quiet move of the two sides, or with the move that makes it so; a move that is none makes nothing
 ///
-/// Test `chess.tests.games.fifty_moves`, `chess/tests/games.slg:52`.
+/// Test `chess.tests.games.fifty_moves`, `chess/tests/games.slg:53`.
 pub fn fifty_moves(m: &mut Machine) -> R<()> {
     crate::chess::game::set_up(
         m,
@@ -152,7 +152,7 @@ pub fn fifty_moves(m: &mut Machine) -> R<()> {
 
 /// another game has no past, and one that is over says so whatever the move
 ///
-/// Test `chess.tests.games.nothing_to_take_back`, `chess/tests/games.slg:67`.
+/// Test `chess.tests.games.nothing_to_take_back`, `chess/tests/games.slg:68`.
 pub fn nothing_to_take_back(m: &mut Machine) -> R<()> {
     play_all(m, "f3 e5 g4 Qh4#")?;
     let tmp1 = rt::settle(
@@ -170,7 +170,7 @@ pub fn nothing_to_take_back(m: &mut Machine) -> R<()> {
 
 /// the first of the four times both could still castle: that is not the same position
 ///
-/// Test `chess.tests.games.a_right_that_was_there_once_makes_another_position`, `chess/tests/games.slg:75`.
+/// Test `chess.tests.games.a_right_that_was_there_once_makes_another_position`, `chess/tests/games.slg:76`.
 pub fn a_right_that_was_there_once_makes_another_position(m: &mut Machine) -> R<()> {
     crate::chess::game::set_up(
         m,
@@ -187,7 +187,7 @@ pub fn a_right_that_was_there_once_makes_another_position(m: &mut Machine) -> R<
 
 /// a passed square nobody can use is no difference; one that can be used is
 ///
-/// Test `chess.tests.games.a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken`, `chess/tests/games.slg:84`.
+/// Test `chess.tests.games.a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken`, `chess/tests/games.slg:85`.
 pub fn a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken(
     m: &mut Machine,
 ) -> R<()> {
@@ -208,5 +208,20 @@ pub fn a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken(
     play_all(m, "Nf3 Ne7 Ng1 Ng8")?;
     let tmp3 = rt::settle(crate::chess::game::claim_draw(m, None))?;
     rt::expect_value(tmp3, crate::chess::ending::Reason::Threefold)?;
+    Ok(())
+}
+
+/// nor is one where taking would uncover the king: both pawns leave the rank, and the queen sees it
+///
+/// Test `chess.tests.games.a_passed_square_the_king_forbids_is_no_difference`, `chess/tests/games.slg:97`.
+pub fn a_passed_square_the_king_forbids_is_no_difference(_m: &mut Machine) -> R<()> {
+    let passed: crate::chess::position::Position = crate::chess::fen::read(
+        "8/8/8/8/k2Pp2Q/8/8/3K4 b - d3 0 1",
+    )?;
+    let mut tmp1 = passed.clone();
+    let tmp2 = Opt::None;
+    rt::claim(crate::conform::option_square(&tmp2)?, "field `passed`")?;
+    tmp1.passed = tmp2;
+    rt::assert(crate::chess::ending::same(&passed, &tmp1)?)?;
     Ok(())
 }

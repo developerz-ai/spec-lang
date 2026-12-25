@@ -46,6 +46,7 @@ add_library(program STATIC
   src/sheet/tests/circles.cpp
   src/sheet/tests/contents.cpp
   src/sheet/tests/corner.cpp
+  src/sheet/tests/functions.cpp
   src/sheet/tests/tables.cpp
   src/sheet/value_.cpp
   src/sheet/writer.cpp

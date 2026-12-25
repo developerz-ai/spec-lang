@@ -8,7 +8,7 @@
 //! long traces is not what holds one core at the end while the others have nothing to do. What a check gives hangs on
 //! none of this: each run is a function of its number, and they are put together by number.
 
-use crate::counterexample::Judged;
+use crate::counterexample::{Heard, Judged};
 use crate::drawn::{Drawn, Many};
 use crate::law::OverTraces;
 use crate::plan::{Check, Table};
@@ -90,19 +90,19 @@ impl Turns {
         Turns { waits: (0..checks.len()).filter(|at| !checks[*at].is_sampled()).collect(), ended: BTreeMap::new() }
     }
 
-    fn ended(&mut self, at: usize, check: CheckResult, hears: &mut dyn FnMut(usize, Judged)) {
+    fn ended(&mut self, at: usize, check: CheckResult, hears: &mut dyn FnMut(usize, Heard<Judged>)) {
         self.ended.insert(at, check);
         while let Some(first) = self.waits.front().copied()
             && let Some(check) = self.ended.remove(&first)
         {
             self.waits.pop_front();
-            hears(first, Judged::plain(check));
+            hears(first, Heard::Ended(Judged::plain(check)));
         }
     }
 
     /// Nothing more ends: some were never begun, for whoever asked has stopped it.
-    fn end(self, hears: &mut dyn FnMut(usize, Judged)) {
-        self.ended.into_iter().for_each(|(at, check)| hears(at, Judged::plain(check)));
+    fn end(self, hears: &mut dyn FnMut(usize, Heard<Judged>)) {
+        self.ended.into_iter().for_each(|(at, check)| hears(at, Heard::Ended(Judged::plain(check))));
     }
 }
 
@@ -193,9 +193,10 @@ impl Worker<'_, '_> {
 }
 
 impl<'p> Runner<'p> {
-    /// Runs `checks` and tells `hears` of each when it has ended, with its place among them. Where `stops` says so no
-    /// other run is begun, and nobody hears of a check that has not ended.
-    pub fn many(&mut self, checks: &[Check], stops: Stops<'_>, hears: &mut dyn FnMut(usize, Judged)) {
+    /// Runs `checks` and tells `hears` of each when it has ended, with its place among them, and of one that is red as soon
+    /// as that is known where it takes long to make small what broke it. Where `stops` says so no other run is begun, and
+    /// nobody hears of a check that has not ended.
+    pub fn many(&mut self, checks: &[Check], stops: Stops<'_>, hears: &mut dyn FnMut(usize, Heard<Judged>)) {
         let (program, config) = (self.ctx().program, self.ctx().cfg);
         let sampled = checks.iter().enumerate().filter(|(_, c)| c.is_sampled()).map(|(at, check)| Sampled {
             at,
@@ -221,11 +222,19 @@ impl<'p> Runner<'p> {
         let mut turns = Turns::of(checks);
         listen(threads, work, |said| match said {
             Said::Ended(at, check) => turns.ended(at, *check, hears),
+            // Nobody wants what ending it would show, and that may take long.
+            Said::Decided(_) if stops() => {}
             Said::Decided(i) => {
                 let Sampled { at, check, together, clock, runs } = &sampled[i];
                 match runs.get() {
-                    Some(Ok(runs)) => hears(*at, self.end_of(*check, &**runs, together, *clock)),
-                    Some(Err(d)) => hears(*at, self.stopped(*check, (**d).clone(), together, *clock)),
+                    Some(Ok(runs)) => {
+                        let says = &mut |broke| hears(*at, Heard::Broke(broke));
+                        let ended = self.end_of(*check, &**runs, together, *clock, says);
+                        hears(*at, Heard::Ended(ended));
+                    }
+                    Some(Err(d)) => {
+                        hears(*at, Heard::Ended(self.stopped(*check, (**d).clone(), together, *clock)));
+                    }
                     None => {}
                 }
             }

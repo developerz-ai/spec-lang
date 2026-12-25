@@ -53,3 +53,38 @@ test narrowed = {
   let n = 5;
   assert n == 5 and n != 6;
 }
+
+/// Two names in two blocks, each made of the other once: what one of them holds is said of its own block.
+@cases(
+  ([true, false], false, true) -> 7,
+  ([true, false], true, false) -> 7,
+  ([], true, true) -> 1,
+)
+pub fn by_turns(xs: List[Bool], x: Bool, y: Bool) -> Int = {
+  if y {
+    let there = x;
+    let here = there;
+    if here { return 1; }
+  }
+  return xs
+    .map(here => {
+      let there = here;
+      if there { return 3; }
+      return 4;
+    })
+    .sum();
+}
+
+/// A choice that is made already is written as the side it takes.
+@cases(
+  (Lamp(1, light: Red), true) -> 1,
+  (Lamp(1, light: Green), true) -> 3,
+  (Lamp(1, light: Amber), false) -> 3,
+)
+pub fn decided(l: Lamp, on: Bool) -> Int = {
+  let is_red = if true then l.light == Red else on;
+  if is_red { return 1; }
+  return if (if true then l.light.is(Red) else on) then 2
+    else if l.light.is(Red) or l.light == Red then 4
+    else 3;
+}

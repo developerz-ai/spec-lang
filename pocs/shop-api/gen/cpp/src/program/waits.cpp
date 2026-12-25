@@ -70,6 +70,14 @@ std::vector<rt::Dyn> Machine::ready() {
   return {turns.begin(), turns.end()};
 }
 
+rt::Text Machine::who(const rt::Dyn& turn) {
+  return slg_program::kernel::who(turn.as<slg_program::kernel::Turn>());
+}
+
+rt::Int Machine::unfinished() {
+  return slg_program::kernel::unfinished(*this);
+}
+
 void Machine::perform(const rt::Dyn& turn) {
   const auto& next = turn.as<slg_program::kernel::Turn>();
   if (const auto* run = std::get_if<slg_program::kernel::Turn::RunHttpCall>(&next.alt)) {

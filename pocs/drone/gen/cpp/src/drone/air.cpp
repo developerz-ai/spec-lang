@@ -38,11 +38,12 @@ slg_program::drone::air::Seed drawn(slg_program::drone::air::Seed s) {
 // a seed as a number from -1 to 1
 // fn drone.air.swing (drone/air.slg:24)
 rt::Float swing(slg_program::drone::air::Seed s) {
+  rt::claim(slg_program::drone::air::valid_seed(s), "argument `s`");
   return rt::Float{2.0} * rt::Float::ratio(s, 1_i) / rt::Float{2147483647.0} - rt::Float{1.0};
 }
 
 // the air one period later
-// fn drone.air.blown (drone/air.slg:27)
+// fn drone.air.blown (drone/air.slg:28)
 slg_program::drone::air::Air blown(const slg_program::drone::air::Air& a) {
   const auto to = a.left > 0_i ? a : slg_program::drone::air::turned(a);
   return [&] {
@@ -58,7 +59,7 @@ slg_program::drone::air::Air blown(const slg_program::drone::air::Air& a) {
   }();
 }
 
-// fn drone.air.turned (drone/air.slg:39)
+// fn drone.air.turned (drone/air.slg:40)
 slg_program::drone::air::Air turned(const slg_program::drone::air::Air& a) {
   if (!a.seed.has_value()) {
     return [&] {

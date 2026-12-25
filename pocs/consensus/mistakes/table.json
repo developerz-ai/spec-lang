@@ -6,7 +6,8 @@
     "file": "raft/server.slg",
     "from": "= Server(s.kept);",
     "to": "= Server(s.kept.with(vote: none));",
-    "law": "election_safety"
+    "law": "election_safety",
+    "checks": ["raft.tests.lines.it_comes_back_with_what_it_stored"]
   },
   {
     "name": "term_forgotten",
@@ -15,7 +16,8 @@
     "file": "raft/server.slg",
     "from": "= Server(s.kept);",
     "to": "= Server(Kept(log: s.kept.log));",
-    "law": "election_safety"
+    "law": "election_safety",
+    "checks": ["raft.tests.lines.it_comes_back_with_what_it_stored"]
   },
   {
     "name": "two_votes",
@@ -24,7 +26,8 @@
     "file": "raft/server.slg",
     "from": "(s.kept.vote else asks) == asks and ",
     "to": "",
-    "law": "election_safety"
+    "law": "election_safety",
+    "checks": ["raft.tests.turns.one_vote_in_a_term"]
   },
   {
     "name": "stale_vote",
@@ -33,7 +36,8 @@
     "file": "raft/server.slg",
     "from": "if timely and yes then",
     "to": "if yes then",
-    "law": "election_safety"
+    "law": "election_safety",
+    "checks": ["raft.tests.turns.a_vote_that_comes_late_does_not_count"]
   },
   {
     "name": "half",
@@ -42,7 +46,8 @@
     "file": "raft/model.slg",
     "from": "* 2 > of.size",
     "to": "* 2 >= of.size",
-    "law": "leader_completeness"
+    "law": "leader_completeness",
+    "checks": ["raft.tests.turns.a_cluster_of_one"]
   },
   {
     "name": "overwrite",
@@ -51,7 +56,8 @@
     "file": "raft/server.slg",
     "from": "let log = s.kept.log + [",
     "to": "let log = s.kept.log.take(s.commit + 1) + [",
-    "law": "leader_append_only"
+    "law": "leader_append_only",
+    "checks": ["raft.tests.turns.what_a_majority_holds_is_committed"]
   },
   {
     "name": "gap",
@@ -60,7 +66,8 @@
     "file": "raft/server.slg",
     "from": "if not agrees(s.kept.log, at: after) {",
     "to": "if s.kept.log.size <= after.index {",
-    "law": "log_matching"
+    "law": "log_matching",
+    "checks": ["raft.tests.histories.an_older_entry_on_a_majority_is_not_committed"]
   },
   {
     "name": "older_log",
@@ -69,7 +76,8 @@
     "file": "raft/server.slg",
     "from": " and up_to_date(last, mine: end(s.kept.log))",
     "to": "",
-    "law": "leader_completeness"
+    "law": "leader_completeness",
+    "checks": ["raft.tests.turns.no_vote_for_the_past_nor_for_an_older_log"]
   },
   {
     "name": "figure_8",
@@ -78,7 +86,8 @@
     "file": "raft/server.slg",
     "from": "(i => log[i].term == s.kept.term",
     "to": "(i => true",
-    "law": "leader_completeness"
+    "law": "leader_completeness",
+    "checks": ["raft.tests.histories.an_older_entry_on_a_majority_is_not_committed"]
   },
   {
     "name": "stale_append",
@@ -87,7 +96,8 @@
     "file": "raft/server.slg",
     "from": "if timely\n        then follow(me,",
     "to": "if m.term <= now.kept.term\n        then follow(me,",
-    "law": "leader_completeness"
+    "law": "leader_completeness",
+    "checks": ["raft.tests.turns.a_leader_whose_term_is_over_is_refused"]
   },
   {
     "name": "cut_always",
@@ -96,7 +106,8 @@
     "file": "raft/server.slg",
     "from": "if clash.size == 0 then log else log.take(from + clash[0]) + entries.drop(clash[0])",
     "to": "log.take(from) + entries",
-    "law": "leader_completeness"
+    "law": "leader_completeness",
+    "checks": ["raft.tests.turns.a_message_that_shows_less_cuts_nothing_off"]
   },
   {
     "name": "two_changes",
@@ -105,7 +116,8 @@
     "file": "raft/server.slg",
     "from": "s.kept.log.drop(s.commit + 1).all(e => e.what.is(Put(_)))",
     "to": "true",
-    "law": "leader_completeness"
+    "law": "leader_completeness",
+    "checks": ["raft.tests.turns.one_change_of_the_cluster_at_a_time"]
   },
   {
     "name": "early_change",
@@ -114,6 +126,7 @@
     "file": "raft/server.slg",
     "from": "and s.kept.log.take(s.commit + 1).any(it.term == s.kept.term)",
     "to": "and true",
-    "law": "leader_completeness"
+    "law": "leader_completeness",
+    "checks": ["raft.tests.histories.a_new_leader_waits_before_it_changes_the_cluster"]
   }
 ]

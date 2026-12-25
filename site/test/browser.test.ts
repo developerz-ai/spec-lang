@@ -22,6 +22,9 @@ const PAGES = [
   "nowhere",
 ];
 
+/** Chrome starts for root, whom a bare container has alone, only without its sandbox. The pages are our own. */
+const CHROME: Bun.WebView.Backend = process.getuid?.() === 0 ? { type: "chrome", argv: ["--no-sandbox"] } : "chrome";
+
 let server: ReturnType<typeof serve>;
 let view: Bun.WebView;
 
@@ -31,7 +34,7 @@ beforeAll(() => {
 // A view for each test: when a link has led to a page, Chrome changes the process behind it a little later, and a view
 // loses what it is told in that moment.
 beforeEach(async () => {
-  view = new Bun.WebView({ backend: "chrome", width: 1440, height: 900 });
+  view = new Bun.WebView({ backend: CHROME, width: 1440, height: 900 });
   // What a page says while it loads is kept from its first line on: errors, and whatever the policy of the page refused.
   await view.navigate("about:blank");
   await view.cdp("Page.enable");

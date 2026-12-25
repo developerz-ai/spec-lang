@@ -6,7 +6,6 @@
 
 #include <chrono>
 #include <cstddef>
-#include <expected>
 #include <future>
 #include <memory>
 #include <optional>
@@ -35,7 +34,7 @@ struct Done {
 class Asking final : public cli::waits::Request {
  public:
   Asking(const Routes& routes, const rt::meta::Answers& answers, const Route& route,
-         std::optional<std::pair<const Caller*, std::string>> key, std::expected<Said, Answer> said);
+         std::optional<std::pair<const Caller*, std::string>> key, Sent sent);
 
   bool is_done() const override {
     return done_.has_value();
@@ -74,8 +73,7 @@ class Asking final : public cli::waits::Request {
   const rt::meta::Answers& answers_;
   const Route& route_;
   std::optional<std::pair<const Caller*, std::string>> key_;
-  // What the request carries, or what is wrong with it.
-  std::expected<Said, Answer> said_;
+  Sent sent_;
   Clock::time_point since_ = Clock::now();
   std::string by_;
   std::optional<Done> done_;

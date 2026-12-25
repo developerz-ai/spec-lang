@@ -125,6 +125,45 @@ fn a_counterexample_stands_at_its_law() {
     e.shows(AT, &["F-LAW 18:2-18:77", &place]);
 }
 
+/// A law whose runs take long is red in the editor before the smallest case is found, and then once, with that one.
+#[test]
+fn a_law_is_red_before_its_counterexample_is_small() {
+    let text = "state total: Int = 0;\nrule add(k: 1..=9) = { total = total + k; }\n\
+        fn slowly(n: Int) -> Int = {\n  var at = 0;\n  for _ in 1..=60_000 { at = n; }\n  return at;\n}\n\
+        law low(t: Trace[add]) = slowly(t.states.last.total) <= 20;\n";
+    let mut e = Editor::open_on("red-before", &[(AT, text)]);
+    e.open(AT);
+    // One each time, whatever it says of the law.
+    let says = |e: &mut Editor| get(&e.shows(AT, &["F-LAW 7:25-7:58"])[0], "message").as_str().unwrap().to_string();
+    let first = says(&mut e);
+    assert!(first.contains("is false on trace ") && first.contains("a smaller case is looked for"), "{first}");
+    while says(&mut e).contains("a smaller case is looked for") {
+        e.hear();
+    }
+    let last = says(&mut e);
+    assert!(last.contains("\nstart: cards.total"), "{last}");
+}
+
+/// A run may still be at work on a text that is gone. What it finds is told to nobody.
+#[test]
+fn nobody_hears_of_a_text_that_is_gone() {
+    let text = |most: &str| {
+        format!(
+            "fn slowly(n: Int) -> Int = {{\n  var at = 0;\n  for _ in 1..=20_000 {{ at = n; }}\n  return at;\n}}\n\
+             test first(n: 0..=9) = {{ assert slowly(n) >= 0; }}\n\
+             test second(n: 0..=9) = {{ assert slowly(n) <= {most}; }}\n"
+        )
+    };
+    let mut e = Editor::open_on("gone", &[(AT, &text("8"))]);
+    e.open(AT);
+    e.change(AT, &text("9"));
+    e.save(AT);
+    while lenses(&mut e).iter().any(|l| !l.contains("passes")) {
+        e.hear();
+    }
+    e.shows(AT, &[]);
+}
+
 /// An editor that can draw its lenses anew is asked to when checks have ended.
 #[test]
 fn the_lenses_are_drawn_anew() {

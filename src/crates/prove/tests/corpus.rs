@@ -29,6 +29,7 @@ fn programs() -> Vec<(String, PathBuf)> {
     let read = std::fs::read_dir(here("../../corpus")).unwrap().map(|e| e.unwrap());
     let mut all: Vec<_> = read.map(|e| (e.file_name().into_string().unwrap(), e.path())).collect();
     all.retain(|(_, path)| path.is_dir());
+    assert!(all.len() > 200, "found only {} programs", all.len());
     all.sort();
     all.push(("todo-app".into(), here("../../../pocs/todo-app/src")));
     all
@@ -45,7 +46,7 @@ fn lowered(dir: &Path) -> Option<(Checked, Lir)> {
 /// The reports of a program; `None` for one that never starts.
 fn reports(dir: &Path, jobs: usize) -> Option<Vec<Report>> {
     let (checked, lir) = lowered(dir)?;
-    let options = Options { jobs, ..Options::default() };
+    let options = Options { jobs, stops: true, ..Options::default() };
     prove(&checked.prog, &lir, &declarations(&checked.prog, &lir), options).ok()
 }
 
@@ -56,7 +57,7 @@ const LAW_STEPS: u32 = 1_000;
 fn law_reports(dir: &Path, jobs: usize) -> Option<Vec<LawReport>> {
     let (checked, lir) = lowered(dir)?;
     let claims = reports(dir, jobs)?;
-    let options = Options { jobs, steps: LAW_STEPS, ..Options::default() };
+    let options = Options { jobs, steps: LAW_STEPS, stops: true, ..Options::default() };
     Some(law::prove(&checked.prog, &lir, &law::laws(&checked.prog, &lir), &claims, options))
 }
 
@@ -86,7 +87,10 @@ fn each_program<T: Send>(f: impl Fn(&Path) -> Option<T> + Sync) -> Vec<(String, 
 fn defects(r: &Report) -> Vec<String> {
     let refused = r.refused.iter().map(|k| format!("the kernel did not take {k}"));
     let wrong = r.audit.wrong.iter().map(|w| format!("{}: {w}", r.name));
-    wrong.chain(r.unsound.iter().map(|k| format!("{k} is proven and broken"))).chain(refused).collect()
+    wrong
+        .chain(r.unsound.iter().map(|u| format!("{} is proven and {} breaks it", u.claim, u.by)))
+        .chain(refused)
+        .collect()
 }
 
 fn law_defects(l: &LawReport) -> Vec<String> {

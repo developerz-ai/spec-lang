@@ -5,8 +5,10 @@ set -euo pipefail
 source "$(dirname "$0")/../../scripts/lib/help.sh"
 cd "$(dirname "$0")/.."
 
+../scripts/setup/tools.sh need bun rustup cc
 target=wasm32-unknown-unknown
 rustup target list --installed | grep -qx "$target" || rustup target add "$target"
+echo "building the interpreter as WebAssembly, about a minute ..." >&2
 (
   cd ../src
   # Small: whole-program optimisation, no symbols, no unwinding. Level `s` is 40% smaller than 3 and takes about 10%

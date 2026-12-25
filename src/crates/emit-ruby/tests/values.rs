@@ -234,6 +234,7 @@ fn a_step_of_a_trace_shows_its_reply_as_the_rule_declares_it() {
         crash: false,
         calls_out: Vec::new(),
         timed: false,
+        things: Vec::new(),
         ahead: false,
         horizon: None,
         body: node(ExprKind::Bool(true), LTy::Bool),

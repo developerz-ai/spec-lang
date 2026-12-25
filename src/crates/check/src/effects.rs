@@ -415,7 +415,10 @@ fn foreign_uses(p: &Program, info: &DeclInfo, foreign: bool, uses: &[String]) ->
             format!("what is `foreign` cannot have the effect `{other}`: it sees no state"),
         )
         .with_decl(p.qualified(info))
-        .with_expected(labels.into_iter().collect::<Vec<_>>().join(", "), other.clone()),
+        .with_expected(
+            if labels.is_empty() { "no `@uses`".into() } else { labels.into_iter().collect::<Vec<_>>().join(", ") },
+            other.clone(),
+        ),
     )
 }
 

@@ -1,6 +1,7 @@
 //! Laws over random traces, drawn as the engine draws them: from a world the program reached or from any lawful one. A
 //! law must hold of every prefix of a trace. One without a trace is asked of drawn values, as a property is.
 
+use super::close::Close;
 use super::draw::{Draw, Mentions, SETS, sights};
 use super::program::{Claim, LawBody, LawDecl, Program, TraceOf};
 use super::rng::{Rng, seed_for};
@@ -385,7 +386,12 @@ impl<P: Program> Laws<'_, P> {
         for &under in of.starts_under {
             let law = &P::laws()[under];
             for _ in 0..sets(law) {
-                let body = digest::unheard(|| self.others(law, &of.mentions, &alone, None, rng))?;
+                let body = match digest::unheard(|| self.others(law, &of.mentions, &alone, None, rng)) {
+                    Ok(body) => body,
+                    // Red by its own check, for want of a value: it says nothing of this world.
+                    Err(_) if under != l => break,
+                    Err(note) => return Err(note),
+                };
                 match self.ask(&body, [alone.trace(0), Trace::none()]) {
                     None | Some(How::Open) => {}
                     Some(How::False) => return Ok(Admitted::No(under)),
@@ -410,13 +416,16 @@ impl<P: Program> Laws<'_, P> {
         }
         m.start_trace(l).map_err(stopped)?;
         if let Some(compares) = law.compares {
-            return compares(m, rng, l, self.cfg.steps, seed);
+            let close = Close::draw(rng, law, i);
+            return compares(m, rng, l, close, self.cfg.steps, seed);
         }
         let mut run = Executed::at(m.world().clone(), m.clock());
         // What a law asks of the time after a trace is asked of a short one too.
-        let steps = u64::from(self.cfg.steps);
-        for _ in 0..if law.ahead { rng.below(steps + 1) } else { steps } {
-            match m.next(rng, l, &mut run) {
+        let most = u64::from(self.cfg.steps);
+        let steps = if law.ahead { rng.below(most + 1) } else { most };
+        let mut close = Close::draw(rng, law, i);
+        for _ in 0..steps {
+            match m.next(rng, l, close.as_mut(), &mut run) {
                 Ok(true) => {}
                 Ok(false) => break,
                 Err(note) => {
@@ -445,7 +454,7 @@ impl<P: Program> Laws<'_, P> {
         let calls = rng.below(u64::from(self.cfg.prefix) + 1);
         // Where every rule of the modules reaches a foreign body, only the initial world is known to be reached.
         for _ in 0..if law.start.is_empty() { 0 } else { calls } {
-            let Some(event) = random_event(m, rng, &law.mentions, law.start)? else { break };
+            let Some(event) = random_event(m, rng, &law.mentions, law.start, None)? else { break };
             m.lead(rng, event).map_err(|h| Note::of(&h))?;
         }
         Ok(())
@@ -503,15 +512,17 @@ pub(super) fn callable<'r, P: Program>(m: &P, rules: &'r [usize]) -> Cow<'r, [us
     Cow::Owned(rules.iter().copied().filter(|rule| m.may_call(*rule)).collect())
 }
 
-/// A call of one of the rules, its arguments drawn among what the world holds; `None` where there is none.
+/// A call of one of the rules, its arguments drawn among what the world holds; `None` where there is none. In a `close`
+/// trace it is about what this one is about.
 pub(super) fn random_event<P: Program>(
     m: &mut P,
     rng: &mut Rng,
     mentions: &Mentions<P>,
     rules: &[usize],
+    close: Option<&mut Close<P>>,
 ) -> Result<Option<P::Event>, Note> {
     let rule = rng.pick(&callable(m, rules)).copied();
-    rule.map(|rule| random_call(m, rng, mentions, rule)).transpose()
+    rule.map(|rule| random_call(m, rng, mentions, rule, close)).transpose()
 }
 
 /// A call of this rule, by its number, and what the devices have changed by then.
@@ -520,9 +531,12 @@ pub(super) fn random_call<P: Program>(
     rng: &mut Rng,
     mentions: &Mentions<P>,
     rule: usize,
+    close: Option<&mut Close<P>>,
 ) -> Result<P::Event, Note> {
     let there = sights::<P>(|seen| P::see_world(m.world(), seen));
-    let event = m.random_event(&mut Draw::new(rng, mentions, there), rule).map_err(|h| Note::of_gen(&h))?;
+    let mut draw = Draw::new(rng, mentions, there);
+    draw.close = close;
+    let event = m.random_event(&mut draw, rule).map_err(|h| Note::of_gen(&h))?;
     if P::DEVICES {
         let there = sights::<P>(|seen| P::see_world(m.world(), seen));
         m.registers(&mut Draw::new(rng, mentions, there)).map_err(|h| Note::of_gen(&h))?;

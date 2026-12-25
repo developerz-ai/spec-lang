@@ -34,7 +34,7 @@ module Libs
       def initialize(app, path)
         @hidden = app.hidden
         @path = path
-        @file = File.open(path, "ab")
+        @file = File.open(path, "ab", 0o600)
       rescue SystemCallError
         raise Unwritable, path
       end

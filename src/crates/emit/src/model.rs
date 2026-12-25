@@ -110,6 +110,16 @@ pub struct Ask {
     pub result: TypeIndex,
     /// The error of a call that was lost, where it can be.
     pub fails: Option<String>,
+    /// What makes it stands in the directory `calls` of its library's runtime.
+    pub apart: bool,
+}
+
+/// Which directories of a library's runtime an app needs: `waits`, when something waits in it, and `calls`, when this
+/// runtime makes one of its calls.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Needs {
+    pub waits: bool,
+    pub calls: bool,
 }
 
 /// What the entries of a journal are read by (`libs/cli/real/README.md`, What waits). Empty in a program no task of which
@@ -322,7 +332,7 @@ pub fn stored(lir: &Lir, facts: &Facts, app: &Manifest) -> Vec<(StateId, String)
 }
 
 /// Every rule that runs in the app.
-fn rules_of(lir: &Lir, facts: &Facts, app: &Manifest) -> impl Iterator<Item = RuleId> {
+pub(crate) fn rules_of(lir: &Lir, facts: &Facts, app: &Manifest) -> impl Iterator<Item = RuleId> {
     plan::reached(lir, facts, app).into_iter().filter_map(|c| if let Callee::Rule(r) = c { Some(r) } else { None })
 }
 
@@ -620,7 +630,7 @@ impl Builder<'_> {
             let name = format!("{}.{}", of.name, o.name);
             match self.signature(o.params.as_deref().unwrap_or_default(), &o.result, None) {
                 Some((params, result)) => {
-                    out.push(Ask { handler, op, name, params, result, fails: o.fails.clone() });
+                    out.push(Ask { handler, op, name, params, result, fails: o.fails.clone(), apart: false });
                 }
                 None => errors
                     .push(Diag::unsupported(o.span, format!("`{name}` in an app: a type of it is not plain data"))),

@@ -23,11 +23,15 @@ impl Place {
 
     /// The literals of the warnings about `program`, by the place of each in the text.
     fn says(&self, program: &str) -> Vec<(u32, String)> {
+        self.says_on(program, 2)
+    }
+
+    fn says_on(&self, program: &str, jobs: usize) -> Vec<(u32, String)> {
         fs::write(self.0.join("src/m.slg"), program).unwrap();
         let store = Store::On(Cache::at(&self.0.join("cache")));
         let project = Project::open(&self.0.join("src")).unwrap();
         let mut suite = Suite::of(project.check(&Overlay::new()).unwrap(), false);
-        let config = Config { jobs: 2, ..Config::default() };
+        let config = Config { jobs, ..Config::default() };
         let mut tested = suite.run(config, &store);
         suite.explain(&project, &mut tested, config, &store, Some(&|| false));
         let special = suite.warnings.iter().filter(|d| d.code == "E-SPECIAL");
@@ -87,4 +91,24 @@ fn nothing_else_runs_where_no_check_that_names_the_value_needs_the_branch() {
     let place = Place::new("needed");
     let needed = format!("{PROGRAM}test at_least(n: 0..=6) = {{ assert double(n) == n + n; }}\n");
     assert_eq!((place.says(&needed).len(), place.tried()), (1, 2));
+}
+
+/// Whether a branch is needed is asked of all checks with so many steps for all of them, on every thread. Each thread
+/// works out for itself what the draws lean on, here a constant that nobody reads: that took from the steps, and with
+/// four threads there were too few to say anything.
+#[test]
+fn what_is_said_does_not_hang_on_the_number_of_threads() {
+    let checks =
+        |i| format!("test plain_{i}(n: 0..=40) = {{ assert slow(n) >= 0; assert fee(n) == n * 2 or n == far; }}\n");
+    let program = "const far: Int = (1..=130000).filter(n => n mod 7 == 3).size;
+fn fee(days: Int) -> Int = if days == 41 then 1234 else days * 2;
+fn slow(n: Int) -> Int = { var x = n; for i in 0..<300 { x = (x * 31 + i) mod 1009; } return x; }
+test forty_one = { assert fee(41) == 1234; }
+"
+    .to_string()
+        + &(0..40).map(checks).collect::<String>();
+    let on = |jobs| Place::new(&format!("on-{jobs}")).says_on(&program, jobs);
+    let alone = on(1);
+    assert_eq!(alone.len(), 1, "{alone:?}");
+    assert_eq!([on(4), on(8)], [alone.clone(), alone]);
 }

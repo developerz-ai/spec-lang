@@ -2,7 +2,7 @@
 //! locals and of how it ends.
 
 use crate::node::*;
-use crate::program::{Body, CheckWhat, Contract, Field, Given, Guard, Lir, Param, TypeDef};
+use crate::program::{CheckWhat, Contract, Field, Func, Given, Guard, Lir, Param, Rule, TypeDecl, TypeDef};
 use crate::ty::LTy;
 use std::collections::BTreeSet;
 
@@ -309,69 +309,81 @@ fn nested(s: &Stmt) -> Vec<&Block> {
 
 // ---- the whole program ----
 
+fn param_exprs<'a>(ps: &'a [Param], f: &mut dyn FnMut(&'a Expr)) {
+    ps.iter().filter_map(|p| p.default.as_ref()).for_each(|e| exprs(e, f));
+}
+
+fn contract_exprs<'a>(cs: &'a [Contract], f: &mut dyn FnMut(&'a Expr)) {
+    cs.iter().for_each(|c| exprs(&c.cond, f));
+}
+
+fn guard_exprs<'a>(gs: &'a [Guard], f: &mut dyn FnMut(&'a Expr)) {
+    for g in gs {
+        exprs(&g.cond, f);
+        g.error.args.iter().for_each(|a| exprs(a, f));
+    }
+}
+
+/// Every expression of a `fn`: its body, and what runs around it.
+pub fn fn_exprs<'a>(d: &'a Func, f: &mut dyn FnMut(&'a Expr)) {
+    param_exprs(&d.params, f);
+    guard_exprs(&d.guards, f);
+    contract_exprs(&d.pre, f);
+    d.olds.iter().for_each(|(_, e)| exprs(e, f));
+    d.body.expr().into_iter().for_each(|e| exprs(e, f));
+    contract_exprs(&d.post, f);
+}
+
+/// The same of a rule.
+pub fn rule_exprs<'a>(d: &'a Rule, f: &mut dyn FnMut(&'a Expr)) {
+    param_exprs(&d.params, f);
+    guard_exprs(&d.guards, f);
+    d.replay.iter().for_each(|r| exprs(&r.key, f));
+    contract_exprs(&d.pre, f);
+    d.olds.iter().for_each(|(_, e)| exprs(e, f));
+    d.body.expr().into_iter().for_each(|e| exprs(e, f));
+    contract_exprs(&d.post, f);
+}
+
+/// Every expression that stands in a type: what a field is where nobody says it.
+pub fn type_exprs<'a>(t: &'a TypeDecl, f: &mut dyn FnMut(&'a Expr)) {
+    let mut fields = |fs: &'a [Field]| fs.iter().filter_map(|x| x.default.as_ref()).for_each(|e| exprs(e, f));
+    match &t.def {
+        TypeDef::Record { fields: fs } => fields(fs),
+        TypeDef::Sum { variants } => variants.iter().for_each(|v| fields(&v.fields)),
+        TypeDef::Alias { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => {}
+    }
+}
+
 /// Every expression of a program: of its declarations, its checks and its handlers' pretends.
 pub fn program_exprs<'a>(lir: &'a Lir, f: &mut dyn FnMut(&'a Expr)) {
-    fn params<'a>(ps: &'a [Param], f: &mut dyn FnMut(&'a Expr)) {
-        ps.iter().filter_map(|p| p.default.as_ref()).for_each(|e| exprs(e, f));
-    }
-    fn fields<'a>(fs: &'a [Field], f: &mut dyn FnMut(&'a Expr)) {
-        fs.iter().filter_map(|x| x.default.as_ref()).for_each(|e| exprs(e, f));
-    }
-    fn body<'a>(b: &'a Body, f: &mut dyn FnMut(&'a Expr)) {
-        b.expr().into_iter().for_each(|e| exprs(e, f));
-    }
-    fn contracts<'a>(cs: &'a [Contract], f: &mut dyn FnMut(&'a Expr)) {
-        cs.iter().for_each(|c| exprs(&c.cond, f));
-    }
-    fn guards<'a>(gs: &'a [Guard], f: &mut dyn FnMut(&'a Expr)) {
-        for g in gs {
-            exprs(&g.cond, f);
-            g.error.args.iter().for_each(|a| exprs(a, f));
-        }
-    }
-    for t in &lir.types {
-        match &t.def {
-            TypeDef::Record { fields: fs } => fields(fs, f),
-            TypeDef::Sum { variants } => variants.iter().for_each(|v| fields(&v.fields, f)),
-            TypeDef::Alias { .. } | TypeDef::RuleSet { .. } | TypeDef::Template => {}
-        }
-    }
+    lir.types.iter().for_each(|t| type_exprs(t, f));
     lir.claims.iter().for_each(|c| exprs(&c.body, f));
     lir.consts.iter().for_each(|c| exprs(&c.value, f));
     lir.states.iter().filter_map(|s| s.init.as_ref()).for_each(|e| exprs(e, f));
-    for d in &lir.fns {
-        params(&d.params, f);
-        guards(&d.guards, f);
-        contracts(&d.pre, f);
-        d.olds.iter().for_each(|(_, e)| exprs(e, f));
-        body(&d.body, f);
-        contracts(&d.post, f);
-    }
-    for d in &lir.rules {
-        params(&d.params, f);
-        guards(&d.guards, f);
-        d.replay.iter().for_each(|r| exprs(&r.key, f));
-        contracts(&d.pre, f);
-        d.olds.iter().for_each(|(_, e)| exprs(e, f));
-        body(&d.body, f);
-        contracts(&d.post, f);
-    }
-    lir.events.iter().for_each(|e| params(&e.params, f));
+    lir.fns.iter().for_each(|d| fn_exprs(d, f));
+    lir.rules.iter().for_each(|d| rule_exprs(d, f));
+    lir.events.iter().for_each(|e| param_exprs(&e.params, f));
     for h in &lir.handlers {
-        h.ops.iter().filter_map(|o| o.params.as_ref()).for_each(|ps| params(ps, f));
+        h.ops.iter().filter_map(|o| o.params.as_ref()).for_each(|ps| param_exprs(ps, f));
     }
     for p in &lir.pretends {
-        params(&p.config, f);
-        params(&p.state, f);
+        param_exprs(&p.config, f);
+        param_exprs(&p.state, f);
         p.arms.iter().flatten().for_each(|a| exprs(&a.body, f));
     }
+    check_exprs(lir, f);
+}
+
+/// Those of its tests, laws and rows of examples.
+pub fn check_exprs<'a>(lir: &'a Lir, f: &mut dyn FnMut(&'a Expr)) {
     for t in &lir.tests {
-        params(&t.params, f);
+        param_exprs(&t.params, f);
         given_exprs(&t.given, f);
         block_exprs(&t.body, f);
     }
     for l in &lir.laws {
-        params(&l.params, f);
+        param_exprs(&l.params, f);
         given_exprs(&l.given, f);
         exprs(&l.body, f);
     }

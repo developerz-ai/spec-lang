@@ -162,6 +162,16 @@ fn by_two_names(l: Lamp, on: Bool) -> Int = {
   return 3;
 }
 
+type Knob(on: Bool);
+
+fn turned(on: Bool) -> Knob = Knob(not on);
+
+// The name that a pattern gives ends with the condition, and what a `let` holds of it is asked behind it.
+fn by_a_name_that_is_gone(on: Bool) -> Int = {
+  let is_set = turned(on).is(Knob(set)) and set;
+  return if is_set then 1 else 2;
+}
+
 @post(if result then on == true else on != true)
 fn given_back(on: Bool) -> Bool = {
   return on;
@@ -171,6 +181,7 @@ test known_by_a_name = {
   assert not by_a_name(Off) and not by_a_name(On(bright: true));
   assert by_two_names(On(bright: true), on: true) == 2 and by_two_names(Off, on: true) == 3;
   assert given_back(true) and not given_back(false);
+  assert by_a_name_that_is_gone(false) == 1 and by_a_name_that_is_gone(true) == 2;
 }
 
 // A loop reads what it gives a new value: what it was in the last turn, whatever was known before the first.

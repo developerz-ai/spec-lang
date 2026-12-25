@@ -8,7 +8,7 @@ use http;
 type Seat = 1..=40;
 
 state seats: Map[Seat, Id[User]];
-state keys: Map[Text, Id[User]];
+state keys: Map[Text, Id[User]] = Map("k1" -> Id(1), "k2" -> Id(2));
 
 @why("whoever holds a key is its user")
 @on(http.bearer())
@@ -110,6 +110,7 @@ Every body is `application/json` with `Cache-Control: no-store` and `X-Content-T
 | `Contended`: another process has the store, or it cannot be written | 503 with `Retry-After: 1`; nothing was done |
 | a value or a world that [the store cannot hold](../cli/README.md#what-an-app-keeps) | 507, `Full`; nothing was done |
 | a stop: a broken claim, an `Int` without room, a `?hole` | 500, `Stopped`; nothing was done, and the server goes on. The code is in the log |
+| a fault of the runtime itself, whatever it is | the same, with the code `E-RUNTIME`: it costs the request that it came of and no other. A line before that of the request says what it was, and none of its values |
 
 ### What never reaches the program
 
@@ -118,7 +119,8 @@ Every body is `application/json` with `Cache-Control: no-store` and `X-Content-T
 | is no HTTP/1.1, says its length in two ways, or has a method that HTTP does not have | 400, 501 or 505, and the connection ends | no body |
 | asks for a path that nothing answers | 404 | `NotFound` |
 | asks with another method: `Allow` has those there are | 405 | `MethodNotAllowed` |
-| has a body that is not `Content-Type: application/json` | 415 | `UnsupportedMediaType` |
+| has a body that is not `Content-Type: application/json`, alone or with `charset=utf-8` | 415 | `UnsupportedMediaType` |
+| has a body and is a `GET` or `HEAD` | 400 | `BadRequest` |
 | does not say who asks where a `by` is needed, or by a key of nobody | 401, with `WWW-Authenticate` | `Unauthorized` |
 | would change something and comes from a page of another site | 403 | `CrossSite` |
 | has a parameter that is wrong, missing or too many; a body that is no JSON in UTF-8, has a key twice or more than 64 levels | 400 | `BadRequest` |
@@ -132,6 +134,7 @@ Every body is `application/json` with `Cache-Control: no-store` and `X-Content-T
 | the line of the request and its headers | 16 KiB, 100 headers | 431 |
 | the body | 1 MiB | 413 |
 | the time until a request is there, and between two on one connection | 10 s, looked at every few seconds | the connection ends |
+| the time in which nothing of an answer is taken | 10 s; whoever takes 20 kB a second has all the time they need (Limits) | the connection ends |
 | requests at once | 1,024 | 503, `Busy` with `Retry-After: 1` |
 
 ## Who asks
@@ -155,6 +158,7 @@ A browser speaks for its user whoever wrote the page: it sends a cookie along, a
 - **An answer is kept.** A call is in the file before its answer leaves. A kill loses no answered request; one without an answer was done whole or not at all.
 - **One writer.** Calls run one after the other, on the world as the last one left it, whichever process that was. Those that wait together are written together, and each has its own answer: a refusal undoes itself alone.
 - **A question waits for no write.** It sees the world after some call, never half of one.
+- **A store that takes no write** for a while, as on a full disk, is a 503 to whoever asks for one, and ends nobody.
 - **What waits goes on**: timers, deadlines, events, and tasks with their calls to the outside, as in [`serve` of `cli`](../cli/real/README.md#what-waits). It has the same place as that one: a second server on the store waits for it before it listens.
 - **A signal** ends it after the answers under way, with exit code 0. For calls to the outside that are out it waits 5 s at most.
 
@@ -206,26 +210,81 @@ test it_is_told_once_the_shop_is_there_again = {
 
 | Word | Is |
 |---|---|
-| `http.call(url, body:, headers:, sign:)` | asks and waits: a `Reply` with its `status` and `body`. A 503 is a reply, and no reply is `Unreachable`. Only a task may, and it states `http.call` in `@uses` |
+| `http.call(url, body: ..)` | asks and waits: a `Reply` with its `status` and `body`. A 503 is a reply, and no reply is `Unreachable`. Only a task may, and it states `http.call` in `@uses`. [Its parameters](#how-a-call-leaves) |
 | `reply.ok()` | the status is one of 200 to 299 |
-| `sign: Some(secret)` | the receiver can tell who sent it, `call.verifies(secret)`. The parameter is `@secret` |
+| `sign: Some(secret)` | the receiver can tell who sent it: in a test `call.verifies(secret)` |
 | `http.is_public(host)` | whether everybody reaches this host, as far as its spelling says: not this machine, not what stands inside a network. For an address that somebody else gave. Public is only what is written in one of three ways, in any case: a name of letters, digits and `-` whose last label is none that IANA or a network keeps (`localhost`, `internal`, `lan`); four numbers without a zero before them; an IPv6 address in its `[ ]`. An address must also lie outside of what [IANA](https://www.iana.org/assignments/iana-ipv4-special-registry) lists as special, and one of IPv6 inside of what it has [given out](https://www.iana.org/assignments/ipv6-unicast-address-assignments). All else is refused, for others read more: `0x7f.1`, `127.1` and `[::ffff:7f00:1]` are 127.0.0.1 to a resolver |
 | `http.reply(503, body: "..")` | in a test: what is answered from here on. Until then it is 200 |
 | `http.calls` | in a test: every request that came there, in order, whether or not its answer was heard |
 | `net.drop(1)`, `net.drop(1, leg: request)` | in a test: the next answer is lost, or the next request |
 
+### How a call leaves
+
+In an app `http.call` is one HTTP/1.1 request on a connection of its own, the same bytes in every language. `cli` says [when it leaves and what a kill repeats](../cli/real/README.md#what-waits). The exchange is `http.answer`: `http.send` is over at once and nothing leaves by it, so whoever is killed between the two has asked nobody. A request that may not leave comes to `http.refuse` in place of `http.send`, which says why and fails.
+
+| Parameter | What leaves |
+|---|---|
+| `url` | `https://` or `http://`; the path and the query as the `Url` has them, never its fragment |
+| `method: Post` | `Get`, `Post`, `Put`, `Patch` or `Delete` |
+| `body: ""` | its UTF-8 bytes with `Content-Length`; none with `Get` |
+| `headers: Map()` | each as it is written. Without a `content-type` there is `text/plain; charset=utf-8` where there is a body, without a `user-agent` there is `spec-lang` |
+| `@secret bearer: none` | `Authorization: Bearer <token>` |
+| `@secret keys: Map()` | headers too, for a key that somebody wants in `x-api-key`: each a name and a `Token` |
+| `@secret sign: none` | the three headers of [Standard Webhooks](https://www.standardwebhooks.com): `webhook-id`, `webhook-timestamp` and `webhook-signature: v1,<base64>`, HMAC-SHA-256 over `<id>.<timestamp>.<body>`. The secret is an `http.Secret`: `whsec_` and 24 to 64 bytes in base64. `http.secret()` makes one |
+| `inside: false` | only what everybody reaches is called, by `is_public`; `true` is for a service in a network of one's own |
+
+**The same call is known by its key.** Every method but `Get` has an `Idempotency-Key`, 32 hex digits that are the same each time this step of this run is asked again, after a kill or by `@retry`, and never those of another step, run or store: the first half of the SHA-256 of `<the store's number>/<task>/<the run's key>/<step>`, so that whoever reads them learns nothing of the run. `webhook-id` is the same. A program that writes `idempotency-key` into `headers` has its own in both places.
+
+**A reply** is a status and a body, whatever the status: a 503 is one, and so is a 302, for no redirect is ever followed. Nothing else of it is told. **Every other end is `Unreachable`**, never a hang and never half a reply; it may have been done all the same. Why is said on standard error in one of these words:
+
+| Word | When |
+|---|---|
+| `request` | it is none that may leave, and nothing did: a scheme that is neither of the two, a `Get` with a body, a header of the list below, a name in both `headers` and `keys`, a `bearer` or a key that is no token for a header, a `bearer` or `keys` over `http://` without `inside`. The same in a test |
+| `inside` | without `inside: true` the host is none that everybody reaches, as it is written or at any address that it has. As it is written, the same in a test |
+| `address` | the name has no address |
+| `connect` | nobody takes the connection, or it was not there, TLS and all, within 10 s |
+| `certificate` | it is not valid now, not for this host, or not by a root that this machine trusts |
+| `time` | the whole call took more than 60 s |
+| `size` | the head has more than 16 KiB or 100 headers, the body more than 1 MiB, or what stands behind the sizes of its chunks and behind the last one more than 16 KiB in all |
+| `broken` | it ended before its end, or it is no HTTP/1.1 by the letter: behind the size of a chunk stands nothing, or a `;` and a word. Over TLS also a reply that does not say how long it is, by `Content-Length` or in chunks: whoever cuts the connection would end it as well |
+| `text` | the body is no UTF-8, or compressed though nobody asked for that |
+| `proxy` | the proxy is not there, or refuses |
+
+```text
+{"at":"2026-12-24T21:58:45.012Z","calls":"https://shop.example","task":"shop.tell","key":"9f0c1c52be6a4d0f8e7d3b1a2c4e5f60","why":"certificate","ms":31.0}
+```
+
+- **Headers.** A name has letters, digits and ``!#$%&'*+-.^_`|~``, a value printable ASCII, and spaces and tabs inside it. In `headers` and `keys` stand none of the runtime's (`host`, `connection`, `content-length`, `transfer-encoding`, `accept-encoding`, `expect`, `te`, `trailer`, `upgrade`, `proxy-authorization`, `webhook-id`, `webhook-timestamp`, `webhook-signature`), and in `headers` neither `authorization` nor `cookie`: those are secrets, and `bearer` and `keys` have the label.
+- **No secret is written down.** The line above has the scheme, the host and the port, no path and no query, for some addresses are secrets; the task, and the key that the other machine was given, not the run's own, which can be anything; no header, no body, no answer. What a library of the language raises is said by its type or its place, never with its message, which can have any of these. An app with a task has no `<BIN>_LOG`, so `retrace` reads nothing of a call. The store has the whole call while it is out, with `bearer`, `keys` and `sign`, as it has the states that they came from: [its file](../cli/real/README.md#the-store) is readable by its owner alone.
+- **Certificates** are verified, with the name of the host among the names that they are for, by TLS 1.2 or later. No parameter, variable or file turns that off. The roots are those of the system; the variable `SSL_CERT_FILE` names a file with others in their place.
+- **Who owns a name cannot lead it inside.** It is looked up once, `is_public` is asked of the addresses it has, and the connection goes to one that was asked, not to the name a second time.
+- **A proxy** is taken from the environment alone: `https_proxy` or `HTTPS_PROXY` for `https://`, `http_proxy` for `http://`, and `no_proxy` or `NO_PROXY`, hosts with commas between them, each with all below it, or `*`. An `https://` call goes through it as a tunnel, so it sees neither a path nor a header. It looks the name up, so `is_public` is asked of the spelling alone, and where the name leads is the proxy's to say.
+- **Only an app that reaches `http.call` carries a client.** TypeScript and Ruby have all they need. Rust takes `rustls`, `aws-lc-rs` and `rustls-native-certs` with what these need, at the versions of its `Cargo.lock`, and builds them with a C compiler and nothing else beside Cargo. C++ links the libcurl of the system, 7.85 or newer, which makes the connection; without it the build ends, and names the package to install. What is said on the connection is read by the same rules everywhere, by code of this library.
+
+[`src/bin/strangers`](../../scripts/strangers/README.md) plays such an app in every language against machines that answer as they like.
+
 ## Limits
 
 - Strangers attack what listens, and three things are left to a proxy in front of it. It speaks no TLS: a key goes over the wire as it is. It counts nobody's requests, so whoever wants can ask, and guess keys, as fast as it answers. It does not know who is behind a proxy: `X-Forwarded-For` is a header like any other, and no line of the log has an address.
+- A body is held as it came until its call is made, and read then, one at a time, so 1,024 requests of 1 MiB take more than 1 GiB, and as much again where each answer is as long; a proxy that takes less can keep them away. Measured on 2026-12-25 on Linux, x86-64, on a busy machine, one run of each: 1,000 connections send a body of 1 MiB but for its last byte, with its length, in one chunk or in 1,024, and the process has at most 1,061 MiB in Rust, 1,283 in C++, 1,423 in TypeScript and 1,388 in Ruby. In Ruby not every body had come within its 10 s, so all of them may take more there.
+- No check plays a reader that takes an answer slowly, for it takes half a minute. Tried on 2026-12-25 on Linux: 12 MB, taken at 400 kB a second, came whole in 31 s from the server of each language, and 5.4 MB came whole at 20 kB a second. At 10 kB a second that was cut in TypeScript and Ruby, and at 5 kB in all four, for the system says only now and then that there is room.
+- TypeScript is served by Bun, which reads HTTP before this library does, and some of it otherwise than the three others. It takes more than 100 headers when they have one name, extensions and trailers of a chunk, and a byte in a path that is no UTF-8, for which the program is given U+FFFD. It refuses an empty line before a request. What Bun refuses itself has a status and no more, no `Cache-Control` either. It holds an answer for whoever takes nothing of it: a proxy ends that. While it ends and another process has the store, for up to 30 s, whoever comes waits in line and is not refused.
+- A secret is in the memory of the process while it is used, and a dump of that memory has it: whoever runs an app where dumps are kept turns them off, `ulimit -c 0`.
+- Every file that an app makes, the store, its locks and the log of its calls, is its owner's alone, whatever the umask is. A lock or a log that was there before keeps its mode.
+- A certificate with no names in it whose common name is the host is taken by TypeScript and C++, and not by Rust and Ruby. Whether one of an authority may stand for a host, and which keys and signatures are strong enough, is for the TLS of each to say. Where `SSL_CERT_FILE` is not set, Rust reads the folder that `SSL_CERT_DIR` names, and the others do not.
+- Where nothing waits, a line that a request says is lost when the server is killed between the write and the line.
 - HTTP/1.1 without compression, files, streams and websockets. An answer is whole and in memory.
 - `@page(20)` of a `query` changes nothing here: the answer has all of it.
 - No rule sets a header, so none sets a cookie: whoever signs somebody in does it before this server.
 - It answers whatever `Host` a request names, so a page can give its own name the address `127.0.0.1` and read what a `get` without a `by` tells everybody.
 - A key is looked for as any key of a `Map`, in a time that depends on it. Keys of `random.token()` have 128 bits; a word that somebody chose is no key.
 - The trigger is the runtime's: `spec-lang test` calls the rule, as it calls any other, and sends no request.
-- Nothing sends a request: `http.call` runs in tests, and an app that reaches it is refused.
-- The other machine of a test gets a `POST` with a text, and every machine says the same.
+- No header of a reply is told, so neither where a redirect leads nor `Retry-After`. No files, streams or cookies, and no certificate of one's own. No parameter makes a limit longer.
+- A body that is no UTF-8 is `Unreachable` though the request was done, and so is a reply over TLS that does not say how long it is: a server that ends such a body by ending the connection cannot be asked. Bun does not tell that end from a cut, and an app says the same in every language.
+- Whether a certificate was revoked is not asked.
+- Nobody here takes a signed request: a program that is sent one gets no `verifies` for it, and none of its headers.
+- In a test every other machine says the same.
 - A call is two steps, the request and its answer, so a law whose tasks call out is asked of the loss of either.
-- `is_public` looks at the host as it is written and asks no DNS. Whoever owns a public name can have it lead to 127.0.0.1, and a second later somewhere else: whoever connects has to ask `is_public` again of the address that they connect to. A name that only a network of one's own knows, `db.prod`, and machines of one's own that have public addresses, count as public.
+- `is_public` looks at the host as it is written and asks no DNS, so in a rule it says nothing of where a public name leads; an app asks again of the address that it connects to. Behind a proxy the name is the proxy's to look up. A name that only a network of one's own knows, `db.prod`, and machines of one's own that have public addresses, count as public.
 - It refuses what some could reach: `a.example.` with its dot, a name with `_` or with letters outside of ASCII (their `xn--` form is taken), an IPv6 address without its brackets or with an IPv4 one at its end, and what IANA gives out of IPv6 after 2026-12-24, until it stands in [`contract.slg`](contract.slg).
-- What signs in a real request is not said here: in a test `verifies` compares the secret itself.
+- In a test `verifies` compares the secret itself, and no signature is made.

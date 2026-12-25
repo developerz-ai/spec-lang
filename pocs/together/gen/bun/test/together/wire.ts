@@ -6,13 +6,13 @@ import type * as model from "../../src/together/model.ts";
 import * as wire from "../../src/together/wire.ts";
 import * as check from "../support/checks.ts";
 
-/** test what_is_said_is_heard (together/wire.slg:135): what one program writes another reads, whatever was typed */
+/** test what_is_said_is_heard (together/wire.slg:139): what one program writes another reads, whatever was typed */
 export function whatIsSaidIsHeard(_w: World, c: model.Change): null {
   check.assert(rt.equal(wire.heard(wire.say(c)), c));
   return null;
 }
 
-/** test a_change_is_one_line (together/wire.slg:140): one change is one line */
+/** test a_change_is_one_line (together/wire.slg:144): one change is one line */
 export function aChangeIsOneLine(_w: World, c: model.Change): null {
   check.assert(!wire.say(c).includes("\n") && !wire.say(c).includes("\r"));
   return null;

@@ -2,7 +2,7 @@
 
 ## Result
 
-**Done.** `spec-lang test src --deny warnings`: 35 checks pass. All four programs are printed by `spec-lang build` with no line written by hand, pass their own gates and write the log of the 33 s flight with the same SHA-256 as the interpreter. An independent program that flies the same description comes within 0.011 mm of it. Each of the fourteen planted mistakes is seen by the law it is there for.
+**Done.** `spec-lang test src --deny warnings`: 45 checks pass. All four programs are printed by `spec-lang build` with no line written by hand, pass their own gates and write the log of the 33 s flight with the same SHA-256 as the interpreter. An independent program that flies the same description comes within 0.011 mm of it. Each of the fourteen planted mistakes is seen by the law it is there for.
 
 ## Spec errors
 

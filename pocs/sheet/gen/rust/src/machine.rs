@@ -169,11 +169,18 @@ impl Machine {
     }
 }
 
+/// What a call of a rule is about: a value by which a state is kept.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Thing {
+    Of0(crate::sheet::cell::Cell),
+}
+
 impl Program for Machine {
     type World = World;
     type Event = Event;
     type Out = Out;
     type Typed = Typed;
+    type Thing = Thing;
     type Undo = Undo;
     fn start() -> R<Machine> {
         let cells = BTreeMap::new();
@@ -303,56 +310,75 @@ impl Program for Machine {
         let m = self;
         match rule {
             0 => {
+                draw.looks(&m.world);
                 Ok(Event::Settle {
                     changed: crate::draw::set_cell(m, draw)?,
                 })
             }
             1 => {
+                draw.looks(&m.world);
                 Ok(Event::Go {
                     r#move: crate::draw::r#move(m, draw)?,
                 })
             }
             2 => {
+                draw.looks(&m.world);
                 Ok(Event::Put {
-                    at: crate::draw::cell(m, draw)?,
+                    at: match draw.about(0) {
+                        Some(Thing::Of0(v)) => v,
+                        _ => crate::draw::cell(m, draw)?,
+                    },
                     typed: crate::draw::text(m, draw)?,
                 })
             }
             3 => {
+                draw.looks(&m.world);
                 Ok(Event::Open {
                     rows: crate::draw::list_list_text(m, draw)?,
                 })
             }
             4 => {
+                draw.looks(&m.world);
                 Ok(Event::SheetBookInsert {
                     line: crate::draw::line(m, draw)?,
                 })
             }
             5 => {
+                draw.looks(&m.world);
                 Ok(Event::SheetBookDelete {
                     line: crate::draw::line(m, draw)?,
                 })
             }
-            6 => Ok(Event::Undo {}),
-            7 => Ok(Event::Redo {}),
+            6 => {
+                draw.looks(&m.world);
+                Ok(Event::Undo {})
+            }
+            7 => {
+                draw.looks(&m.world);
+                Ok(Event::Redo {})
+            }
             8 => {
+                draw.looks(&m.world);
                 Ok(Event::Run {
                     input: crate::draw::text(m, draw)?,
                     words: crate::draw::list_text(m, draw)?,
                 })
             }
             9 => {
+                draw.looks(&m.world);
                 Ok(Event::Play {
                     spot: crate::draw::spot(m, draw)?,
                     what: crate::draw::typed(m, draw)?,
                 })
             }
             10 => {
+                draw.looks(&m.world);
                 Ok(Event::SheetTestsCornerInsert {
                     near: crate::draw::near(m, draw)?,
                 })
             }
             11 => {
+                draw.looks(&m.world);
                 Ok(Event::SheetTestsCornerDelete {
                     near: crate::draw::near(m, draw)?,
                 })
@@ -421,6 +447,20 @@ impl Program for Machine {
                 }
             },
         )
+    }
+    fn things(world: &World, kind: usize) -> Vec<Thing> {
+        match kind {
+            0 => {
+                world
+                    .cells
+                    .keys()
+                    .chain(world.values.keys())
+                    .cloned()
+                    .map(Thing::Of0)
+                    .collect()
+            }
+            _ => Vec::new(),
+        }
     }
 }
 

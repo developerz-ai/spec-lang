@@ -7,6 +7,7 @@ use spec_lang_ir::Program;
 use spec_lang_syntax::SourceMap;
 use spec_lang_testing::{Coverage, What as Way};
 use spec_lang_verbs::build::{Output, What};
+use spec_lang_verbs::doctor::APPS_RUN;
 use spec_lang_verbs::explain::Page;
 use spec_lang_verbs::run::Did;
 use spec_lang_verbs::test::{Fates, Mutants, Unnoticed};
@@ -105,6 +106,12 @@ pub fn indented(text: &str) -> String {
 /// The counts of a run, what the program assumes or only states, and what was not run or went wrong with the cache.
 pub fn counts(t: &Tested, p: &Program) -> String {
     let mut out = format!("{}\n", t.report.summary());
+    if t.left > 0 {
+        let were = if t.left == 1 { "1 check was".to_string() } else { format!("{} checks were", t.left) };
+        out += &format!(
+            "{were} not run, and nothing is known of what they say: --fail-fast ends at the first that fails\n"
+        );
+    }
     out += &p.assumed().map(|(decl, reason)| format!("assumed of {decl}: {reason}\n")).collect::<String>();
     out += &p
         .stated()
@@ -251,11 +258,19 @@ pub fn listing(all: &[Listed]) -> String {
 }
 
 pub fn output(o: &Output) -> String {
-    let dir = o.dir.display();
+    let mut dir = o.dir.display().to_string();
+    // The lines are for a shell that runs `bin/build`: Git Bash on Windows, which takes `\` for something else.
+    if cfg!(windows) {
+        dir = dir.replace('\\', "/");
+    }
     match &o.what {
         What::App(name) => {
-            let start = o.starts.as_ref().map(|s| format!("start it: {dir}/bin/build && {dir}/{s}\n"));
-            format!("{name}  {} -> {dir}\n{}", o.written, start.unwrap_or_default())
+            let on = if APPS_RUN { "start it" } else { "it does not run on Windows; on Linux or macOS" };
+            let start = o.starts.as_ref().map(|s| format!("{on}: {dir}/bin/build && {dir}/{s}\n"));
+            let forgets = o.forgets.as_ref().map(|f| {
+                format!("forgets when it ends: {}; `{}` on the app keeps it\n", f.states.join(", "), f.kept_by)
+            });
+            format!("{name}  {} -> {dir}\n{}{}", o.written, start.unwrap_or_default(), forgets.unwrap_or_default())
         }
         What::Tests(target) => format!("checks, {target}  {} -> {dir}\nrun them: {dir}/bin/test\n", o.written),
     }

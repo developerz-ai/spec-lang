@@ -6,14 +6,14 @@
 
 namespace slg_program::together::laws {
 
-// fn together.laws.follows (together/laws.slg:23)
+// fn together.laws.follows (together/laws.slg:28)
 bool follows(const rt::List<slg_program::together::model::Change>& log, const slg_program::together::model::Change& c) {
   const auto mine =
       rt::filter(log, [&](const slg_program::together::model::Change& it) { return it.name.by == c.name.by; });
   return c.name.no == rt::size(mine) + 1_i && slg_program::together::laws::match_act(log, mine, c.act);
 }
 
-// fn together.laws.match_act (together/laws.slg:28)
+// fn together.laws.match_act (together/laws.slg:33)
 bool match_act(const rt::List<slg_program::together::model::Change>& log,
                const rt::List<slg_program::together::model::Change>& mine, const slg_program::together::model::Act& a) {
   if (std::holds_alternative<slg_program::together::model::Act::Edit>(a.alt)) {
@@ -43,7 +43,7 @@ bool match_act(const rt::List<slg_program::together::model::Change>& log,
   rt::no_arm();
 }
 
-// fn together.laws.typed_it (together/laws.slg:35)
+// fn together.laws.typed_it (together/laws.slg:40)
 bool typed_it(const slg_program::together::model::Change& c, const slg_program::together::model::Key& key) {
   if (std::holds_alternative<slg_program::together::model::Act::Edit>(c.act.alt)) {
     const auto typed = std::get<slg_program::together::model::Act::Edit>(c.act.alt).typed;
@@ -58,7 +58,7 @@ bool typed_it(const slg_program::together::model::Change& c, const slg_program::
   rt::no_arm();
 }
 
-// fn together.laws.typed_by (together/laws.slg:66)
+// fn together.laws.typed_by (together/laws.slg:76)
 rt::Text typed_by(const slg_program::together::model::Change& c) {
   rt::claim(valid(c), "argument `c`");
   if (std::holds_alternative<slg_program::together::model::Act::Edit>(c.act.alt)) {
@@ -74,7 +74,7 @@ rt::Text typed_by(const slg_program::together::model::Change& c) {
   rt::no_arm();
 }
 
-// fn together.laws.is_from (together/laws.slg:72)
+// fn together.laws.is_from (together/laws.slg:82)
 bool is_from(const slg_program::together::model::Cell& c, const slg_program::together::model::Change& change) {
   rt::claim(valid(c), "argument `c`");
   rt::claim(valid(change), "argument `change`");
@@ -100,7 +100,7 @@ bool is_from(const slg_program::together::model::Cell& c, const slg_program::tog
   }();
 }
 
-// fn together.laws.erasers (together/laws.slg:84)
+// fn together.laws.erasers (together/laws.slg:94)
 rt::Map<slg_program::together::model::Key, rt::Set<slg_program::together::model::Name>> erasers(
     const rt::List<slg_program::together::model::Change>& log) {
   rt::claim(std::ranges::all_of(log, [](const auto& item) { return valid(item); }), "argument `log`");
@@ -122,7 +122,7 @@ rt::Map<slg_program::together::model::Key, rt::Set<slg_program::together::model:
   return by;
 }
 
-// fn together.laws.erased_in (together/laws.slg:92)
+// fn together.laws.erased_in (together/laws.slg:102)
 rt::List<slg_program::together::model::Key> erased_in(const slg_program::together::model::Change& c) {
   rt::claim(valid(c), "argument `c`");
   if (std::holds_alternative<slg_program::together::model::Act::Edit>(c.act.alt)) {
@@ -139,7 +139,7 @@ rt::List<slg_program::together::model::Key> erased_in(const slg_program::togethe
 }
 
 // the edits whose last word is that they are undone
-// fn together.laws.undone (together/laws.slg:98)
+// fn together.laws.undone (together/laws.slg:108)
 rt::Set<slg_program::together::model::Name> undone(const rt::List<slg_program::together::model::Change>& log) {
   rt::claim(std::ranges::all_of(log, [](const auto& item) { return valid(item); }), "argument `log`");
   rt::Set<slg_program::together::model::Name> gone = rt::Set<slg_program::together::model::Name>{};
@@ -159,7 +159,7 @@ rt::Set<slg_program::together::model::Name> undone(const rt::List<slg_program::t
   return gone;
 }
 
-// fn together.laws.common (together/laws.slg:124)
+// fn together.laws.common (together/laws.slg:134)
 rt::List<slg_program::together::model::Key> common(const rt::List<slg_program::together::model::Cell>& a,
                                                    const rt::List<slg_program::together::model::Cell>& b) {
   const auto there = rt::map(b, [&](const slg_program::together::model::Cell& it) { return it.key; });
@@ -167,7 +167,7 @@ rt::List<slg_program::together::model::Key> common(const rt::List<slg_program::t
                     [&](const slg_program::together::model::Key& it) { return rt::contains(there, it); });
 }
 
-// fn together.laws.still_coming (together/laws.slg:142)
+// fn together.laws.still_coming (together/laws.slg:161)
 rt::Int still_coming(const rt::List<slg_program::together::model::Change>& sent,
                      const rt::Map<slg_program::together::room::Seat, slg_program::together::desk::Desk>& desks,
                      slg_program::together::room::Seat to) {
@@ -176,19 +176,19 @@ rt::Int still_coming(const rt::List<slg_program::together::model::Change>& sent,
                                  : rt::size(sent);
 }
 
-// fn together.laws.read (together/laws.slg:152)
+// fn together.laws.read (together/laws.slg:171)
 rt::Text read(const rt::Map<slg_program::together::room::Seat, slg_program::together::desk::Desk>& desks,
               slg_program::together::room::Seat who) {
   rt::claim(slg_program::together::room::valid_seat(who), "argument `who`");
   return rt::contains(desks, who) ? slg_program::together::shared::text(rt::at(desks, who).text) : ""s;
 }
 
-// fn together.laws.spliced (together/laws.slg:164)
+// fn together.laws.spliced (together/laws.slg:183)
 rt::Text spliced(const rt::Text& t, rt::Int at, rt::Int cut, const rt::Text& add) {
   return rt::concat({rt::take(t, at), add, rt::drop(t, at + cut)});
 }
 
-// fn together.laws.spared (together/laws.slg:183)
+// fn together.laws.spared (together/laws.slg:202)
 bool spared(const slg_program::together::desk::Desk& before, const slg_program::together::desk::Desk& after,
             slg_program::together::model::Site who) {
   rt::claim(slg_program::together::model::valid_site(who), "argument `who`");
@@ -204,7 +204,7 @@ bool spared(const slg_program::together::desk::Desk& before, const slg_program::
   });
 }
 
-// fn together.laws.onward (together/laws.slg:197)
+// fn together.laws.onward (together/laws.slg:216)
 bool onward(const rt::List<slg_program::together::model::Cell>& line) {
   return rt::all(rt::list(rt::Range{0_i, rt::size(line), false}), [&](rt::Int i) {
     return !rt::any(line, [&](const slg_program::together::model::Cell& it) {
@@ -216,7 +216,7 @@ bool onward(const rt::List<slg_program::together::model::Cell>& line) {
   });
 }
 
-// fn together.laws.backward (together/laws.slg:205)
+// fn together.laws.backward (together/laws.slg:224)
 bool backward(const rt::List<slg_program::together::model::Cell>& line) {
   return rt::all(rt::list(rt::Range{0_i, rt::size(line), false}), [&](rt::Int i) -> bool {
     const auto b = rt::at(line, i);
@@ -230,7 +230,7 @@ bool backward(const rt::List<slg_program::together::model::Cell>& line) {
 }
 
 // Lemma 5: a character that must stand between them, or typing onward would be torn
-// fn together.laws.excused (together/laws.slg:211)
+// fn together.laws.excused (together/laws.slg:230)
 bool excused(const rt::List<slg_program::together::model::Cell>& line, const slg_program::together::model::Cell& a,
              rt::Int b) {
   if (a.after == rt::at(line, b).after) {
@@ -241,7 +241,7 @@ bool excused(const rt::List<slg_program::together::model::Cell>& line, const slg
                  [&](rt::Int i) { return !slg_program::together::laws::stems(line, rt::at(line, i), a.after); });
 }
 
-// fn together.laws.start_of (together/laws.slg:218)
+// fn together.laws.start_of (together/laws.slg:237)
 rt::Int start_of(const rt::List<slg_program::together::model::Cell>& line,
                  const rt::Option<slg_program::together::model::Key>& key) {
   rt::claim((!key.has_value() || valid((*key))), "argument `key`");
@@ -258,11 +258,11 @@ rt::Int start_of(const rt::List<slg_program::together::model::Cell>& line,
 }
 
 // typed behind `from`, or behind something that was, and so on
-// fn together.laws.stems (together/laws.slg:223)
+// fn together.laws.stems (together/laws.slg:242)
 bool stems(const rt::List<slg_program::together::model::Cell>& line, const slg_program::together::model::Cell& c,
            const rt::Option<slg_program::together::model::Key>& from) {
   rt::Option<slg_program::together::model::Key> at = c.after;
-  for ([[maybe_unused]] const auto& _ : line) {
+  for ([[maybe_unused]] const auto& x_ : line) {
     if (at == from) {
       return true;
     }

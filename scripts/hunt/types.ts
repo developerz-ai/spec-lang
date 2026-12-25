@@ -39,6 +39,8 @@ export const TIME = plain("Time");
 export const DATE = plain("Date");
 export const BYTES = plain("Bytes");
 export const URL = plain("Url");
+/** What a rule or a task gives that gives nothing. */
+export const UNIT: Ty = { k: "tuple", name: "()", items: [] };
 export const word = (bits: number, signed: boolean): Of<"word"> => ({ k: "word", name: `${signed ? "i" : "u"}${bits}`, bits, signed });
 export const decimal = (digits: number): Of<"fixed"> => ({ k: "fixed", name: `Decimal[${digits}]`, digits, unit: "" });
 export const USD: Of<"fixed"> = { k: "fixed", name: "Money[USD]", digits: 2, unit: "USD" };
@@ -123,9 +125,12 @@ export const args = (fields: { name: string }[], values: Node[]): Node =>
     values.length,
   );
 
+/** One that has nothing in it: of a sum it is a variant's name alone. */
+export const empty = (name: string, whole: Ty): string => (whole.k === "record" ? `${name}()` : name);
+
 const built = (name: string, fields: Field[], whole: Ty): string =>
   fields.length === 0
-    ? name
+    ? empty(name, whole)
     : `${name}(${fields.map((f, i) => (i === 0 ? least(fieldTy(f, whole)) : `${f.name}: ${least(fieldTy(f, whole))}`)).join(", ")})`;
 
 /** The smallest text of a value. */
@@ -277,7 +282,7 @@ export function literal(t: Ty, r: Rng, deep = 2): Value {
   };
   const made = (name: string, fields: Field[]): Node =>
     fields.length === 0
-      ? name
+      ? empty(name, t)
       : [
           `${name}(`,
           args(

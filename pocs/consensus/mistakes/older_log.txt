@@ -1,11 +1,6 @@
-# As `spec-lang test src raft.laws.leader_completeness` prints it with the mistake planted: trace 28 of seed 0.
-TimeOut(2), arrivals: []
-Deliver(0, keep: false), arrivals: []
-Deliver(1, keep: true), arrivals: [5, 1, 92]
-TimeOut(1), arrivals: [4, 4]
-Beat(1), arrivals: []
-Ask(1, value: 0), arrivals: [90, 90]
-Restart(1), arrivals: [20]
-Lose(0), arrivals: []
-Deliver(0, keep: false), arrivals: [35]
-TimeOut(1), arrivals: [39, 39, 39]
+# As `spec-lang test src raft.laws.leader_completeness --seed 4` prints it with the mistake planted.
+TimeOut(1), arrivals: [98]
+Ask(1, value: 0), arrivals: [43, 5, 5]
+Deliver(0, keep: false), arrivals: [4, 61, 22]
+Ask(1, value: 0), arrivals: [46, 89]
+TimeOut(3), arrivals: [13, 77]

@@ -41,9 +41,9 @@ Markdown only, except `src/`, `pocs/`, `libs/`, `editors/`, `plugins/`, `play/`,
 ## Commands
 ```bash
 bin/setup                 # are the tools there, and what the scripts need; builds nothing. `--hooks`: a second of lint before each commit
-bin/check                 # the gate: every leg whose inputs changed since it was last green; CI runs the same legs
+bin/check                 # the gate: every leg whose inputs changed since it was last green, or since `main`; CI runs the same legs
 bin/check docs            # one area (docs, scripts, queue, src, pocs, editors, play, site) or leg; `--list` names them, `--force` reruns green ones
-bin/test engine atomic    # one crate's tests, filtered
+bin/test engine timer     # one crate's tests, filtered
 bin/watch                 # on every save the legs that read the file, the shortest first; or a command: bin/watch bin/test engine
 src/bin/corpus f02-sums   # engine, LIR and every printer agree on a program
 bin/programs              # how far each example program of docs/ gets: what is left to build
@@ -78,9 +78,10 @@ bin/land --reserve              # others land faster than you can merge: for 15 
 
 - Every build and test goes through `bin/slot`, one command a call; whole legs go to GitHub with `bin/try`.
 - Land whole: a step with its tests and docs, and what was tested together in one landing. Go on working in the worktree while it waits; what you write then stays yours.
-- `git status` and `git diff` in a worktree show what its agent has changed since it last took. Never bring files over from an older one by hand: that takes back what others landed, and is refused. When all of it has landed: `git worktree remove .claude/worktrees/ana`, which refuses while something has not.
+- `git status` and `git diff` in a worktree show what its agent has changed since it last took. Never bring files over from an older one by hand: that takes back what others landed, and is refused. Done with it: `bin/take` there once more, then `git worktree remove .claude/worktrees/ana` refuses while something has not landed; without the first it takes along what was committed there.
 - What waits together is checked in one run, with the legs that have `landing` in `legs.ts`; layouts and printed code (`fix`) the queue mends itself. Whoever makes the run red is told, the others land. CI asks the rest.
-- Nobody commits to `queue` by hand (`git config queue.branch` names another), and nobody has it checked out. Whoever leads merges it and pushes: the queue never touches the checkout or a remote.
+- With `git config queue.where github` the merged tree is checked on GitHub's machines, in public: scanned first, one commit on the branch `try/queue`, deleted at the end. What takes seconds stays here, and so does everything for a quarter of an hour after GitHub gave no answer; `bin/land --status` has the link or the reason. Unset, or `here`: all of it on this machine. How it goes, and what a landing takes: [scripts/queue/README.md](scripts/queue/README.md).
+- Nobody commits to `queue` by hand (`git config queue.branch` names another), and nobody has it checked out. Whoever leads merges it and pushes: the queue never touches the checkout, and of the remote only branches under `try/`.
 - What git does not ignore is handed in: notes and logs go under `tmp/`.
 
 Conventions: the `gold-standards-in-ai` repo.

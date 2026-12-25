@@ -263,6 +263,10 @@ impl Lowerer {
         let mut seen = Vec::new();
         for piece in self.pieces(t)? {
             let e = match piece {
+                Piece::Lit(lit) if lit.contains(['{', '}']) => {
+                    let what = "a brace in a trigger is no letter: it stands before or behind the name of a parameter";
+                    return Err(wrong(t.span, what).with_note("write `{name}`, without a `\\`"));
+                }
                 Piece::Lit(lit) => {
                     text.push_str(&lit);
                     continue;

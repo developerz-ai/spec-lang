@@ -1,0 +1,3 @@
+[env]
+# The cryptography is the one that Cargo.lock names, built from its source, also where the system has one of its own.
+AWS_LC_SYS_USE_SYSTEM = "0"

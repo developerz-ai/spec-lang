@@ -55,7 +55,7 @@ stateDiagram-v2
   machine --&gt; [*] : remove [no in tasks] / out.line
   machine --&gt; [*] : clear / out.line
 </pre>
-<h3>Calls, reads and writes: 14 nodes, 14 edges</h3>
+<h3>Calls, reads and writes: 15 nodes, 15 edges</h3>
 <pre class="mermaid">
 flowchart LR
   subgraph g_todo_board[&quot;todo.board&quot;]
@@ -78,6 +78,7 @@ flowchart LR
   subgraph g_todo_tests_scenarios[&quot;todo.tests.scenarios&quot;]
     todo_tests_scenarios_numbers_start_at_one[/&quot;numbers_start_at_one&quot;/]
     todo_tests_scenarios_numbers_are_never_reused[/&quot;numbers_are_never_reused&quot;/]
+    todo_tests_scenarios_add_keeps_what_was_said[/&quot;add_keeps_what_was_said&quot;/]
   end
   fx_out&gt;&quot;out&quot;]
   todo_board_add --o|&quot;constructs&quot;| todo_model_Priority
@@ -94,6 +95,7 @@ flowchart LR
   todo_laws_stored_under_its_number --&gt;|&quot;traces&quot;| todo_board_add
   todo_tests_scenarios_numbers_start_at_one --&gt;|&quot;calls&quot;| todo_board_add
   todo_tests_scenarios_numbers_are_never_reused --&gt;|&quot;calls&quot;| todo_board_add
+  todo_tests_scenarios_add_keeps_what_was_said --&gt;|&quot;calls&quot;| todo_board_add
   classDef effect stroke:#6b7280,stroke-width:1px,stroke-dasharray:4 3
   class fx_out effect
   classDef law stroke:#059669,stroke-width:2px
@@ -103,13 +105,13 @@ flowchart LR
   classDef state stroke:#d97706,stroke-width:2px
   class todo_board_tasks,todo_board_next_no state
   classDef test stroke:#059669,stroke-width:1px
-  class todo_tests_scenarios_numbers_start_at_one,todo_tests_scenarios_numbers_are_never_reused test
+  class todo_tests_scenarios_numbers_start_at_one,todo_tests_scenarios_numbers_are_never_reused,todo_tests_scenarios_add_keeps_what_was_said test
   classDef type stroke:#7c3aed,stroke-width:1px
   class todo_laws_Change,todo_model_Priority,todo_model_Task type
   classDef hot stroke:#dc2626,stroke-width:4px
   class todo_board_add hot
 </pre>
-<h3>Impact: 13 nodes, 12 edges</h3>
+<h3>Impact: 14 nodes, 13 edges</h3>
 <p class="dim">An arrow points at what is depended on.</p>
 <pre class="mermaid">
 flowchart RL
@@ -139,6 +141,7 @@ flowchart RL
   subgraph g_todo_tests_scenarios[&quot;todo.tests.scenarios&quot;]
     todo_tests_scenarios_numbers_start_at_one[/&quot;numbers_start_at_one&quot;/]
     todo_tests_scenarios_numbers_are_never_reused[/&quot;numbers_are_never_reused&quot;/]
+    todo_tests_scenarios_add_keeps_what_was_said[/&quot;add_keeps_what_was_said&quot;/]
   end
   apps_bun_TodoBun --&gt;|&quot;exposes&quot;| todo_board_add
   apps_cpp_TodoCpp --&gt;|&quot;exposes&quot;| todo_board_add
@@ -152,6 +155,7 @@ flowchart RL
   todo_laws_stored_under_its_number --&gt;|&quot;traces&quot;| todo_board_add
   todo_tests_scenarios_numbers_start_at_one --&gt;|&quot;calls&quot;| todo_board_add
   todo_tests_scenarios_numbers_are_never_reused --&gt;|&quot;calls&quot;| todo_board_add
+  todo_tests_scenarios_add_keeps_what_was_said --&gt;|&quot;calls&quot;| todo_board_add
   classDef app stroke:#db2777,stroke-width:2px
   class apps_bun_TodoBun,apps_cpp_TodoCpp,apps_ruby_TodoRuby,apps_rust_TodoRust app
   classDef law stroke:#059669,stroke-width:2px
@@ -159,7 +163,7 @@ flowchart RL
   classDef rule stroke:#2563eb,stroke-width:2px
   class todo_board_add rule
   classDef test stroke:#059669,stroke-width:1px
-  class todo_tests_scenarios_numbers_start_at_one,todo_tests_scenarios_numbers_are_never_reused test
+  class todo_tests_scenarios_numbers_start_at_one,todo_tests_scenarios_numbers_are_never_reused,todo_tests_scenarios_add_keeps_what_was_said test
   classDef type stroke:#7c3aed,stroke-width:1px
   class todo_laws_Change type
   classDef hot stroke:#dc2626,stroke-width:4px
@@ -182,8 +186,8 @@ flowchart RL
 </table>
 <h2>Depends on it</h2>
 <table>
-<tr><th>directly</th><td><a href="../decl/apps_bun_TodoBun.html"><code>apps.bun.TodoBun</code></a>, <a href="../decl/apps_cpp_TodoCpp.html"><code>apps.cpp.TodoCpp</code></a>, <a href="../decl/apps_ruby_TodoRuby.html"><code>apps.ruby.TodoRuby</code></a>, <a href="../decl/apps_rust_TodoRust.html"><code>apps.rust.TodoRust</code></a>, <a href="../decl/todo_laws_Change.html"><code>todo.laws.Change</code></a>, <a href="../decl/todo_laws_numbers_below_next.html"><code>todo.laws.numbers_below_next</code></a>, <a href="../decl/todo_laws_next_only_grows.html"><code>todo.laws.next_only_grows</code></a>, <a href="../decl/todo_laws_clear_keeps_every_open_task.html"><code>todo.laws.clear_keeps_every_open_task</code></a>, <a href="../decl/todo_laws_refusal_changes_nothing.html"><code>todo.laws.refusal_changes_nothing</code></a>, <a href="../decl/todo_laws_stored_under_its_number.html"><code>todo.laws.stored_under_its_number</code></a>, <a href="../decl/todo_tests_scenarios_numbers_start_at_one.html"><code>todo.tests.scenarios.numbers_start_at_one</code></a>, <a href="../decl/todo_tests_scenarios_numbers_are_never_reused.html"><code>todo.tests.scenarios.numbers_are_never_reused</code></a></td></tr>
-<tr><th>tests</th><td><a href="../decl/todo_tests_scenarios_numbers_start_at_one.html"><code>todo.tests.scenarios.numbers_start_at_one</code></a>, <a href="../decl/todo_tests_scenarios_numbers_are_never_reused.html"><code>todo.tests.scenarios.numbers_are_never_reused</code></a></td></tr>
+<tr><th>directly</th><td><a href="../decl/apps_bun_TodoBun.html"><code>apps.bun.TodoBun</code></a>, <a href="../decl/apps_cpp_TodoCpp.html"><code>apps.cpp.TodoCpp</code></a>, <a href="../decl/apps_ruby_TodoRuby.html"><code>apps.ruby.TodoRuby</code></a>, <a href="../decl/apps_rust_TodoRust.html"><code>apps.rust.TodoRust</code></a>, <a href="../decl/todo_laws_Change.html"><code>todo.laws.Change</code></a>, <a href="../decl/todo_laws_numbers_below_next.html"><code>todo.laws.numbers_below_next</code></a>, <a href="../decl/todo_laws_next_only_grows.html"><code>todo.laws.next_only_grows</code></a>, <a href="../decl/todo_laws_clear_keeps_every_open_task.html"><code>todo.laws.clear_keeps_every_open_task</code></a>, <a href="../decl/todo_laws_refusal_changes_nothing.html"><code>todo.laws.refusal_changes_nothing</code></a>, <a href="../decl/todo_laws_stored_under_its_number.html"><code>todo.laws.stored_under_its_number</code></a>, <a href="../decl/todo_tests_scenarios_numbers_start_at_one.html"><code>todo.tests.scenarios.numbers_start_at_one</code></a>, <a href="../decl/todo_tests_scenarios_numbers_are_never_reused.html"><code>todo.tests.scenarios.numbers_are_never_reused</code></a>, <a href="../decl/todo_tests_scenarios_add_keeps_what_was_said.html"><code>todo.tests.scenarios.add_keeps_what_was_said</code></a></td></tr>
+<tr><th>tests</th><td><a href="../decl/todo_tests_scenarios_numbers_start_at_one.html"><code>todo.tests.scenarios.numbers_start_at_one</code></a>, <a href="../decl/todo_tests_scenarios_numbers_are_never_reused.html"><code>todo.tests.scenarios.numbers_are_never_reused</code></a>, <a href="../decl/todo_tests_scenarios_add_keeps_what_was_said.html"><code>todo.tests.scenarios.add_keeps_what_was_said</code></a></td></tr>
 <tr><th>laws</th><td><a href="../decl/todo_laws_numbers_below_next.html"><code>todo.laws.numbers_below_next</code></a>, <a href="../decl/todo_laws_next_only_grows.html"><code>todo.laws.next_only_grows</code></a>, <a href="../decl/todo_laws_clear_keeps_every_open_task.html"><code>todo.laws.clear_keeps_every_open_task</code></a>, <a href="../decl/todo_laws_refusal_changes_nothing.html"><code>todo.laws.refusal_changes_nothing</code></a>, <a href="../decl/todo_laws_stored_under_its_number.html"><code>todo.laws.stored_under_its_number</code></a></td></tr>
 <tr><th>rules</th><td><span class="dim">none</span></td></tr>
 <tr><th>functions</th><td><span class="dim">none</span></td></tr>

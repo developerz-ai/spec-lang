@@ -17,8 +17,11 @@ use spec_lang_types::{Checked, TypeArg};
 use spec_lang_world::choice::Picks;
 use spec_lang_world::{Config, Record, Rng, seed_for};
 use std::cell::OnceCell;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
+
+/// How many refusals that no step shows are told of a run that failed.
+const REFUSED: usize = 10;
 
 /// The `Time` literals of the program and its constants that are a `Time`, each once, with 0. A constant that has no value
 /// fails where it is read.
@@ -116,8 +119,6 @@ pub(crate) struct Ctx<'p> {
     known: Result<Rc<Known>, Diag>,
     /// Each with what it came to: the check of a test that was run for a child has to know.
     end_worlds: HashMap<TestId, (Ran, Came)>,
-    /// The tests whose runs the check of now has been counted for.
-    counted: BTreeSet<TestId>,
     running: Vec<DeclRef>,
     pub(crate) watched: Watched,
     /// Whether the program draws numbers of its own, so that a run needs a seed for them.
@@ -143,7 +144,7 @@ impl<'p> Ctx<'p> {
         let watched = together.watch();
         let (fits, marks) = (Fits::of(prog), Marks::new(program));
         let (end_worlds, running) = (HashMap::new(), Vec::new());
-        let (known, draws, counted, durations) = (Ok(Rc::default()), prog.draws(), BTreeSet::new(), OnceCell::new());
+        let (known, draws, durations) = (Ok(Rc::default()), prog.draws(), OnceCell::new());
         let base = OnceCell::new();
         let law_start = None;
         Ctx {
@@ -155,7 +156,6 @@ impl<'p> Ctx<'p> {
             marks,
             known,
             end_worlds,
-            counted,
             running,
             watched,
             draws,
@@ -216,9 +216,10 @@ impl<'p> Ctx<'p> {
     }
 
     /// The constants evaluated here are for the draws: a check that only draws near one has not come to it. One without a
-    /// value fails where it is read, and there is nothing of it to draw.
+    /// value fails where it is read, and there is nothing of it to draw. Each thread does so for itself, and no check
+    /// pays for it: what one takes would hang on how many threads there are.
     fn values_of(&self, mentions: &Mentions) -> Result<Known, Diag> {
-        let mut it = self.interp()?;
+        let mut it = self.watched.by.for_nobody(|| self.interp())?;
         it.watch = None;
         let declared = mentions.consts.iter().filter(|c| self.prog.constant(**c).ty.is_some());
         let consts = declared.filter_map(|c| Some((*c, it.constant(*c).ok()?))).collect();
@@ -242,7 +243,7 @@ impl<'p> Ctx<'p> {
     pub(crate) fn forget(&mut self) {
         self.base = OnceCell::new();
         self.end_worlds.clear();
-        self.counted.clear();
+        self.watched.counts_anew();
         self.durations = OnceCell::new();
     }
 
@@ -254,10 +255,15 @@ impl<'p> Ctx<'p> {
             return r;
         }
         let watch = self.watched.by.clone();
-        let (r, came) = watch.alone(Some(self.prog.test(t).info.span), || self.run_test(t, Vec::new()));
+        let (text, counts) = (self.prog.test(t).info.span, self.watched.counts(t));
+        let (r, came) = watch.alone(Some(text), || {
+            if counts {
+                return self.run_test(t, Vec::new());
+            }
+            watch.for_nobody(|| self.run_test(t, Vec::new()))
+        });
         watch.add(came.clone());
         self.end_worlds.insert(t, (r.clone(), came));
-        self.counted.insert(t);
         r
     }
 
@@ -265,14 +271,14 @@ impl<'p> Ctx<'p> {
     pub(crate) fn begin(&mut self) {
         // What a counterexample came to that broke nothing is not this check's.
         self.watched.take();
-        self.counted.clear();
+        self.watched.counts_anew();
         self.known = Ok(Rc::default());
     }
 
-    /// A check is counted for the tests it starts from, also where one before it has run them: what it takes does not
-    /// hang on which ran first.
+    /// A check is counted for the tests it starts from, also where one before it has run them, and once where many threads
+    /// have: what it takes hangs neither on which ran first nor on how many there are.
     fn count(&mut self, t: TestId) {
-        if !self.counted.insert(t) {
+        if !self.watched.counts(t) {
             return;
         }
         if let Some(steps) = self.end_worlds.get(&t).map(|(r, _)| r.whole) {
@@ -573,10 +579,15 @@ impl<'p> Ctx<'p> {
 
     /// `d` of a run that failed, with the deliveries that were refused in it: no step of the test shows them.
     fn refused_unseen(&self, it: &Interp<'_>, d: Diag) -> Diag {
-        it.machine.refused.iter().fold(d, |d, (e, f)| {
+        let refused = &it.machine.refused;
+        let d = refused.iter().take(REFUSED).fold(d, |d, (e, f)| {
             let f = show(self.prog, &Value::Failure(f.clone()));
             d.with_note(format!("refused in this run, after a step: {} -> {f}", display::call(self.prog, e)))
-        })
+        });
+        match refused.len().saturating_sub(REFUSED) {
+            0 => d,
+            more => d.with_note(format!("and {more} more that were refused like these")),
+        }
     }
 
     fn run_body(&self, it: &mut Interp<'p>, t: TestId, args: Vec<Option<Value>>, starts: &mut Starts) -> Run {

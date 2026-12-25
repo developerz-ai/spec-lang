@@ -6,12 +6,25 @@ use crate::ids::{LambdaId, next_id};
 use crate::lower::Lowerer;
 use crate::lower::cx::{Cx, R};
 use crate::lower::expr::live::is_live;
-use crate::lower::pattern::no_item_names;
 use crate::lower::text::Piece;
 use crate::name::Name;
 use spec_lang_syntax::Span;
 use spec_lang_syntax::ast::{self, ExprKind as AK};
 use std::collections::BTreeSet;
+
+/// `(n: Int) => ...`, as other languages write it. The edit leaves the names.
+fn no_types(params: &ast::Expr, args: &[ast::Arg]) -> R<()> {
+    let Some(first) = args.iter().find_map(|a| a.name.as_ref()) else { return Ok(()) };
+    let mut found = IrError::error("E-TYPE-ARITY", first.span, "a parameter of a lambda is a name alone").with_note(
+        "its type is what the call hands it; one that is kept says it at its place: `let f: (Int -> Int) = n => n + 1;`",
+    );
+    let names = args.iter().map(|a| a.name.as_ref().map(|n| n.name.as_str()).or(a.value.as_name()));
+    if let Some(names) = names.collect::<Option<Vec<_>>>() {
+        let alone = if let [one] = names.as_slice() { (*one).to_string() } else { format!("({})", names.join(", ")) };
+        found = found.with_edit(params.span, alone);
+    }
+    Err(found)
+}
 
 impl Lowerer {
     pub(super) fn implicit_lambda(&mut self, cx: &mut Cx, e: &ast::Expr) -> R<Expr> {
@@ -47,7 +60,7 @@ impl Lowerer {
     ) -> R<LambdaId> {
         let taken: Vec<&ast::Expr> = match &params.kind {
             AK::Group { args, .. } => {
-                no_item_names(args)?;
+                no_types(params, args)?;
                 args.iter().map(|a| &a.value).collect()
             }
             _ => vec![params],

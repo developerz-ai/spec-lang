@@ -2,6 +2,7 @@
 
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_engine::display::{is_said, show, show_as};
+use spec_lang_engine::watch::is_out_of_steps;
 use spec_lang_engine::{Failure, Halt, Interp, Outcome, Value};
 use spec_lang_ir::*;
 use spec_lang_types::Checked;
@@ -157,6 +158,8 @@ pub(crate) fn made(it: &mut Interp<'_>, to: DeclRef, args: Vec<Option<Value>>) -
 pub(crate) fn halted(it: &Interp<'_>, h: Halt) -> Gave {
     match h {
         _ if it.steps_left() == 0 => Gave::NoEnd,
+        // What costs several steps at once leaves the few that were not enough.
+        Halt::Fatal(d) if is_out_of_steps(&d) => Gave::NoEnd,
         Halt::Fail(f) => Gave::Refused(f),
         Halt::Fatal(d) | Halt::Check(d) | Halt::Blocked(d) => Gave::Stopped(d),
         Halt::Paused | Halt::Held(_) | Halt::Crashed | Halt::Unknown => {

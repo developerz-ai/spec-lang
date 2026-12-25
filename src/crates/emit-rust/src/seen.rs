@@ -1,7 +1,7 @@
 //! `seen.rs`: every value a world, a call or a constant holds, by the type it stands at. A draw takes one of them again,
 //! or a number or a text near one (`rt::draw`).
 
-use crate::code::{Fx, match_stmt, params};
+use crate::code::{Fx, match_stmt, params, quoted};
 use crate::cx::Cx;
 use crate::dty::{Number, repeats};
 use crate::expr::int_lit;
@@ -44,7 +44,7 @@ fn holds_any(cx: &Cx<'_>, d: &DTy, kept: &[(DTy, String)], open: &mut Vec<DTy>) 
         return true;
     }
     if let Some(n) = Number::of(d) {
-        return n == Number::Whole || n.is_drawn(cx);
+        return n == Number::Whole || n.is_kept(cx);
     }
     match d {
         DTy::Text => true,
@@ -76,8 +76,8 @@ fn body(cx: &mut Cx<'_>, d: &DTy) -> String {
     if let Some((_, field)) = kept(cx).iter().find(|(k, _)| k == d) {
         out.push(format!("seen.of.{field}.push({own});"));
     }
-    // One whose kind nothing draws is only kept for its own type.
-    let number = Number::of(d).filter(|n| *n == Number::Whole || n.is_drawn(cx));
+    // One on whose kind nothing leans is only kept for its own type.
+    let number = Number::of(d).filter(|n| *n == Number::Whole || n.is_kept(cx));
     match d {
         _ if number.is_some() => out.extend(number.map(|n| n.keep(d, "v", true, "seen", cx))),
         DTy::Text => out.push("seen.texts.push(v.to_owned());".into()),
@@ -204,9 +204,9 @@ pub fn mentions(m: &Mentions, name: &str) -> String {
         ("ints", m.ints.iter().map(|n| int(*n)).collect()),
         ("times", m.times.iter().map(|n| int(*n)).collect()),
         ("dates", m.dates.iter().map(|d| int(d.days())).collect()),
-        ("urls", m.urls.iter().map(|t| format!("{t:?}")).collect()),
+        ("urls", m.urls.iter().map(|t| quoted(t)).collect()),
         ("fractions", m.decimals.iter().map(|x| format!("({}, {})", int(x.num()), int(x.den()))).collect()),
-        ("texts", m.texts.iter().map(|t| format!("{t:?}")).collect()),
+        ("texts", m.texts.iter().map(|t| quoted(t)).collect()),
     ];
     let any = lists.iter().filter(|(_, items)| !items.is_empty());
     let mut fields: Vec<String> = any.map(|(name, items)| format!("{name}: &[{}]", items.join(", "))).collect();
@@ -252,7 +252,7 @@ pub fn file(cx: &mut Cx<'_>) -> String {
         (Number::Amount(None), "Every decimal and every amount of money."),
         (Number::Float, "Every `Float` with an end."),
     ];
-    for (n, says) in numbers.into_iter().filter(|(n, _)| n.is_drawn(cx)) {
+    for (n, says) in numbers.into_iter().filter(|(n, _)| n.is_kept(cx)) {
         if let (list, Some(t)) = n.list() {
             let t = if t == "Int" { t.to_string() } else { cx.runtime_type(t) };
             fields.push(format!("\n/// {says}\npub {list}: Vec<{t}>,"));

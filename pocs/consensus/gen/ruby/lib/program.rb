@@ -10,6 +10,7 @@ require_relative "raft/node"
 require_relative "raft/server"
 require_relative "raft/tests/histories"
 require_relative "raft/tests/middle"
+require_relative "raft/tests/moves"
 require_relative "raft/tests/turns"
 require_relative "raft/wire"
 
@@ -475,6 +476,19 @@ PROGRAM = Spec::Program.new do |p|
     ->(a) { Raft::Tests::Middle.holds(a[0], a[1]) },
     result: -> { Spec::Type::BOOL },
     why: "figure 3, asked after every move"
+  )
+  p.fn(
+    "raft.tests.moves.led_by",
+    [p.param("no", -> { Raft::Model::ServerNo })],
+    ->(a) { Raft::Tests::Moves.led_by(a[0]) },
+    result: -> { Raft::Cluster::World },
+    why: "`no` leads in term 1, and all that was said is heard"
+  )
+  p.fn(
+    "raft.tests.moves.longer_at",
+    [p.param("w", -> { Raft::Cluster::World }), p.param("near", -> { Raft::Model::ServerNo })],
+    ->(a) { Raft::Tests::Moves.longer_at(a[0], a[1]) },
+    result: -> { Spec::Type.list(Raft::Model::ServerNo) }
   )
   p.fn(
     "raft.tests.turns.follower",

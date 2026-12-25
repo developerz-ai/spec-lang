@@ -1,6 +1,7 @@
 // The `http` library's runtime for C++ (libs/http/real/cpp): the server.
 #include "lib/http/serve.hpp"
 
+#include <fcntl.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
@@ -147,6 +148,12 @@ std::string code(int error) {
   }
 }
 
+// A socket that no other program gets which this one may start. macOS cannot say that as it opens one.
+cli::UniqueFd kept(int fd) {
+  if (fd >= 0) ::fcntl(fd, F_SETFD, FD_CLOEXEC);
+  return cli::UniqueFd{fd};
+}
+
 cli::UniqueFd listen_at(const At& at) {
   const auto refused = [&](const std::string& why) {
     return Ended{cli::failure("cannot listen on " + at.host + ":" + at.port + ": " + why, cli::kRefused)};
@@ -161,7 +168,7 @@ cli::UniqueFd listen_at(const At& at) {
   const std::unique_ptr<struct addrinfo, decltype(&::freeaddrinfo)> all{found, &::freeaddrinfo};
   int error = EADDRNOTAVAIL;
   for (const auto* one = found; one != nullptr; one = one->ai_next) {
-    cli::UniqueFd listener{::socket(one->ai_family, one->ai_socktype | SOCK_CLOEXEC, one->ai_protocol)};
+    cli::UniqueFd listener = kept(::socket(one->ai_family, one->ai_socktype, one->ai_protocol));
     const int on = 1;
     if (listener && ::setsockopt(listener.get(), SOL_SOCKET, SO_REUSEADDR, &on, sizeof on) == 0 &&
         ::bind(listener.get(), one->ai_addr, one->ai_addrlen) == 0 && ::listen(listener.get(), SOMAXCONN) == 0) {
@@ -199,15 +206,7 @@ std::string allowed(const std::vector<Found>& found) {
   return out;
 }
 
-std::expected<Said, Answer> said(const Found& found, const std::string& query, const std::string& body) {
-  try {
-    return Said{.path = found.words, .query = read_query(query), .body = read_body(body)};
-  } catch (const Refused& refused) {
-    return std::unexpected(refused.answer);
-  }
-}
-
-Answer answered(Shared& shared, const Head& head, const std::string& body, Asked& asked) {
+Answer answered(Shared& shared, const Head& head, std::string body, Asked& asked) {
   const auto [path, query] = target_of(head.target);
   const auto found = shared.routes.find(path);
   if (!found) return bad("the path is not UTF-8, percent-encoded");
@@ -222,53 +221,19 @@ Answer answered(Shared& shared, const Head& head, const std::string& body, Asked
   }
   asked.route = one->route;
   if (method != "GET" && is_of_another_site(head)) return wrong(403, "CrossSite");
+  if (method == "GET" && (!body.empty() || head.header("transfer-encoding"))) return bad("a GET has no body");
   if (!body.empty() && !is_json(head)) {
     return wrong(415, "UnsupportedMediaType", {{"why", as_json("a body is Content-Type: application/json")}});
   }
-  auto asking = std::make_unique<Asking>(shared.routes, shared.answers, *one->route,
-                                         key_of(shared.routes.callers, head), said(*one, query, body));
+  auto asking =
+      std::make_unique<Asking>(shared.routes, shared.answers, *one->route, key_of(shared.routes.callers, head),
+                               Sent{.path = one->words, .query = query, .body = std::move(body)});
   auto told = asking->done();
   shared.inbox.put(std::move(asking));
   Done done = told.get();
   asked.by = std::move(done.by);
   asked.stop = std::move(done.stop);
   return std::move(done.answer);
-}
-
-// The requests of one connection, one after the other. Throws Gone.
-void talk(Wire wire, Shared& shared) {
-  for (;;) {
-    const auto end = Clock::now() + kPatience;
-    std::optional<Counted> open;
-    Asked asked;
-    Answer answer;
-    bool is_head = false;
-    bool goes_on = false;
-    try {
-      const Head head = wire.head(end);
-      open.emplace(shared.open);
-      asked = Asked{.method = head.method};
-      answer = answered(shared, head, wire.body(head, end), asked);
-      is_head = head.method == "HEAD";
-      goes_on = head.goes_on;
-    } catch (const Bad& bad) {
-      answer = Answer{.status = bad.status};
-    }
-    const bool is_last = !goes_on || shared.is_closing;
-    const auto noted = [&] {
-      note(asked, answer);
-    };
-    try {
-      wire.write(written(answer, is_head, is_last));
-    } catch (const Gone&) {
-      noted();
-      throw;
-    }
-    noted();
-    if (!is_last) continue;
-    open.reset();
-    return wire.end();
-  }
 }
 
 // Says that there is no room, when that can be said at once.
@@ -283,7 +248,9 @@ void connect(cli::UniqueFd socket, const std::shared_ptr<Shared>& shared) {
   cli::waits::start_thread([socket = std::move(socket), shared]() mutable {
     const Counted one{shared->connections};
     try {
-      talk(Wire{std::move(socket)}, *shared);
+      talk(Wire{std::move(socket)}, {.answer = std::bind_front(answered, std::ref(*shared)),
+                                     .open = shared->open,
+                                     .is_closing = shared->is_closing});
     } catch (const Gone&) {
       // The connection is over.
       return;
@@ -296,7 +263,7 @@ void connect(cli::UniqueFd socket, const std::shared_ptr<Shared>& shared) {
 
 void listen(const cli::UniqueFd& listener, const std::shared_ptr<Shared>& shared) {
   for (;;) {
-    cli::UniqueFd socket{::accept4(listener.get(), nullptr, nullptr, SOCK_CLOEXEC)};
+    cli::UniqueFd socket = kept(::accept(listener.get(), nullptr, nullptr));
     if (!socket) {
       // No more files may be open; some connection ends soon.
       std::this_thread::sleep_for(kClosing);
@@ -317,6 +284,47 @@ void listen(const cli::UniqueFd& listener, const std::shared_ptr<Shared>& shared
 }
 
 }  // namespace
+
+void talk(Wire wire, const Host& host) {
+  for (;;) {
+    const auto end = Clock::now() + kPatience;
+    std::optional<Counted> open;
+    Asked asked;
+    Answer answer;
+    bool is_head = false;
+    bool goes_on = false;
+    try {
+      const Head head = wire.head(end);
+      open.emplace(host.open);
+      asked = Asked{.method = head.method};
+      std::string body = wire.body(head, end);
+      try {
+        answer = host.answer(head, std::move(body), asked);
+      } catch (const std::exception& raised) {
+        asked.stop = cli::waits::stop_of(raised);
+        answer = stopped();
+      }
+      is_head = head.method == "HEAD";
+      goes_on = head.goes_on;
+    } catch (const Bad& bad) {
+      answer = Answer{.status = bad.status};
+    }
+    const bool is_last = !goes_on || host.is_closing;
+    const auto noted = [&] {
+      note(asked, answer);
+    };
+    try {
+      wire.write(written(answer, is_head, is_last));
+    } catch (const Gone&) {
+      noted();
+      throw;
+    }
+    noted();
+    if (!is_last) continue;
+    open.reset();
+    return wire.end();
+  }
+}
 
 cli::Output serve(const cli::waits::App& app, const std::vector<std::string_view>& args) {
   const At at = place(args);
@@ -350,14 +358,17 @@ cli::Output serve(const cli::waits::App& app, const std::vector<std::string_view
   for (;;) {
     late.say(left);
     calls.go_out();
-    desk.sender().send(std::exchange(left.lines, {}));
+    left.lines = desk.sender().send(std::move(left.lines));
     const bool is_closing = shared->is_closing;
     if (is_closing && !end) {
       calls.close();
       end = Clock::now() + cli::waits::kLast;
     }
     const bool is_answered = desk.is_empty() && shared->open == 0;
-    if (is_closing && is_answered && (!calls.is_out() || Clock::now() >= *end)) return {};
+    if (is_closing && is_answered && (!calls.is_out() || Clock::now() >= *end)) {
+      desk.sender().finish();
+      return {};
+    }
     if (!left.more && desk.is_empty() && !turns.changed() && !calls.is_ready()) {
       const milliseconds wait = cli::waits::until(app.clock.now(), left.next);
       shared->inbox.wait(is_closing ? std::min(wait, kClosing) : wait);

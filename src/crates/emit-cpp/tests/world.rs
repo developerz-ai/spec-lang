@@ -22,6 +22,7 @@ fn programs(dir: &Path) -> Vec<(String, Lir)> {
     let mut paths: Vec<PathBuf> = entries.map(|e| e.expect("a file").path()).collect();
     paths.retain(|p| p.extension().is_some_and(|e| e == "json"));
     paths.sort();
+    assert!(!paths.is_empty(), "no program in {}", dir.display());
     let read = |path: &PathBuf| {
         let text = std::fs::read_to_string(path).expect("a text");
         let json = Json::parse(&text).unwrap_or_else(|e| panic!("{}: {e:?}", path.display()));
@@ -91,7 +92,8 @@ fn ends_as_the_model_says(part: usize) {
     for (name, lir) in &mine {
         for seed in &seeds {
             let (code, lines, complaint) = batch.run(name, &["--traces", "1", "--seed", &seed.to_string()]);
-            assert_eq!(code, Some(0), "{name} of seed {seed}: {complaint}");
+            let green = lines.lines().all(|l| said(l, "digest").is_some() || said(l, "code") == Some("B-FOREIGN"));
+            assert_eq!(code, Some(i32::from(!green)), "{name} of seed {seed}: {complaint}");
             assert_eq!(lines.lines().count(), lir.checks.len(), "{name} of seed {seed}: {complaint}");
             for line in lines.lines() {
                 // The digest, or how it failed and what it says.

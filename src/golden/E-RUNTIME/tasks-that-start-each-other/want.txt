@@ -1,0 +1,16 @@
+parse   ok       1 file
+check   ok       names, types, notes, effects
+lint    ok       0 warnings
+  main
+    FAIL    test     they_go_on            example
+        error[E-RUNTIME]: `main.back` and `main.there` start each other again and again: 100000 turns followed one call
+          --> <dir>/main.slg:9:3-9:18  in main.they_go_on body.stmt[0]
+          |
+        9 |   there(1) -> (); //~ E-RUNTIME
+          |   ^^^^^^^^^^^^^^^
+mends
+  main.they_go_on
+    --> <dir>/main.slg:9:3-9:18
+     = no small change mends it: 8 were tried
+test    failure  seed 0
+1 check: 0 passed, 1 failed, 0 blocked

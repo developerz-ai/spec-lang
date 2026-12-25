@@ -26,7 +26,7 @@ module Spec
         outcomes = results(checks, jobs)
         checks.zip(outcomes) { |check, outcome| out.puts(line(check, outcome)) }
         out.flush
-        outcomes.any? { |outcome| outcome.status == "fail" } ? 1 : 0
+        outcomes.all?(&:green?) ? 0 : 1
       rescue ArgumentError => e
         err.puts("error: #{e.message}", USAGE)
         2

@@ -137,9 +137,11 @@ module Libs
       def looked?(asking)
         return false unless asking.reads?
 
-        @turns.look(asking)
-        asking.tell if asking.answer
-        !asking.answer.nil?
+        is_made = @turns.look(asking, stays: true)
+        # What it came to in a turn that is not made here.
+        asking.answer = nil unless is_made
+        asking.tell if is_made
+        is_made
       rescue Cli::Store::Contended, Cli::Store::Failure
         false
       end
@@ -153,9 +155,11 @@ module Libs
       rescue Cli::Store::Contended
         again(now)
       rescue Cli::Store::Full, Cli::Store::Unwritable => e
-        raise if now.empty?
+        raise if now.empty? && e.is_a?(Cli::Store::Full)
         return one_by_one(now) if e.is_a?(Cli::Store::Full) && now.size > 1
 
+        # Nobody asks: it tries again a little later, or when somebody does.
+        wait(Cli::Waits::PAUSE) if now.empty?
         now.each { |asking| asking.tell(Answers.unstored(e)) }
         nothing
       end

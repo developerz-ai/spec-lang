@@ -5,6 +5,7 @@ use crate::manifest::{KindUse, Manifest, Note};
 use crate::node::{Block, Expected, Expr, Place, PlaceStep, Via};
 use crate::ty::{ClaimId, DTy, GenericArg, LTy};
 use spec_lang_ir::LabelSet;
+use spec_lang_ir::laws::Thing;
 use spec_lang_ir::{
     Backoff, ConstId, EngineOp, EventId, Exhausted, FlowId, FnId, HandlerId, LawId, Level, LibFrom, Listener, Mentions,
     ModuleId, Open, Over, PretendId, RowGrant, RuleId, RuleKind, StateId, Subject, TestId, TypeId,
@@ -590,6 +591,18 @@ pub struct Func {
     pub budget: Budget,
     /// `@memo(n)`: how many results are kept.
     pub memo: Option<u64>,
+    /// It is a `fn` once more, over the rows that whoever asks may read.
+    pub copy_of: Option<CopyOf>,
+}
+
+/// Of a copy that `expand` makes: it promises what the `fn` in the text does, and of a state it sees some of the rows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CopyOf {
+    pub func: FnId,
+    /// Who asks: a `fn` with an `@access` that comes to it, the first where there are more.
+    pub asks: FnId,
+    /// The first parameters are the rows of these states, each as the `fn` beside it gives them to a caller.
+    pub views: Vec<(StateId, FnId)>,
 }
 
 impl Func {
@@ -783,6 +796,10 @@ pub struct Kernel {
     /// `fn () -> List[Turn]`: what may run now. Variant 0 is an item, `(at)` in the queue; variant `i + 1` a run of
     /// `runs[i]`, `(number, key)`.
     pub ready: FnId,
+    /// `fn (turn: Turn) -> Text`: whose turn that is, by the whole name of the rule.
+    pub who: FnId,
+    /// `fn () -> Int`: how much is under way, deliveries that wait and runs that have not ended.
+    pub unfinished: FnId,
     /// `rule (at: Int) -> Queued`: takes one out of the queue.
     pub take: RuleId,
     /// `fn () -> List[Due(at: Time, what: What)]`: what falls due, the first first.
@@ -969,6 +986,9 @@ pub struct Law {
     pub calls_out: Vec<RuleId>,
     /// Time passes in its trace.
     pub timed: bool,
+    /// What its rules are about, by the types of their parameters that key a state: a close trace stays with a few of each
+    /// (`spec_lang_ir::laws::things`).
+    pub things: Vec<Thing>,
     /// It says `eventually` or `within`: what comes after the last step of its trace counts too.
     pub ahead: bool,
     /// The longest `within`, in nanoseconds; `None` where it says `eventually` too, or a length that only a trace gives.

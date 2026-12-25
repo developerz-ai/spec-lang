@@ -37,7 +37,7 @@ impl Index {
     pub fn clauses(&self, p: &Program, d: DeclRef) -> Vec<Clause> {
         let ids = Identities::known(p, self);
         let scope = Scope::of(p, p.module(p.info(d).module));
-        let cx = Context { names: &p.names, scope: &scope };
+        let cx = Context { names: &p.names, of_language: &p.of_language, scope: &scope };
         let lexed = Lexed::of(p, d);
         let mut out = Vec::new();
         for (note, at) in lexed.notes() {

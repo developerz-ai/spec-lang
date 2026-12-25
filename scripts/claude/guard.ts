@@ -18,6 +18,13 @@ const RULES: Rule[] = [
     say: "a delete by wildcard or of a folder named by a variable: with an empty variable it takes everything, and in the background it can wait for an approval that nobody sees. Name each path in full; for what the project builds: bin/tidy.",
   },
   {
+    when: (_, name, args) => {
+      const at = args.indexOf("worktree");
+      return name === "git" && at >= 0 && args[at + 1] === "remove" && flag(args.slice(at + 2), "f", "force");
+    },
+    say: "this deletes files that an agent has changed and nobody has landed. `git -C <worktree> status` says which: `bin/land` there hands them in. After `bin/take` there `git worktree remove <worktree>` goes without --force once all of it has landed.",
+  },
+  {
     when: (_, name, args) => name === "killall" || (name === "pkill" && flag(args, "f", "full")),
     say: "ending processes by a pattern has hit other agents' work: find the number with `pgrep -af <pattern>`, look at it, then `kill <number>`.",
   },

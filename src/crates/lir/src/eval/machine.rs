@@ -154,6 +154,52 @@ pub enum Flow<'l> {
 }
 
 /// The evaluator: a program, a world, the handlers' pretend state.
+/// By file, first and last byte.
+type Place = (u32, u32, u32);
+
+fn place(at: Span) -> Place {
+    (at.file.0, at.lo, at.hi)
+}
+
+/// Where a run came.
+#[derive(Debug, Default)]
+pub struct Trail {
+    /// What had a value, or was done.
+    pub past: BTreeSet<Place>,
+    /// The operations that failed, and with what, also where that was handled. Not a `fail` that is said, by the text or by
+    /// what the lowering puts before a write that an `@access` may refuse: it stands at the place of the write, and is the
+    /// answer of none of its operations.
+    pub failed: BTreeSet<(Place, String)>,
+    fails: Failing,
+    /// The bodies that the run is in. The default of a parameter is worked out before the body it is for.
+    depth: u32,
+}
+
+/// What has just failed, while what is around it goes on failing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Failing {
+    #[default]
+    Nothing,
+    /// A `fail`.
+    Said,
+    At(FailedAt),
+}
+
+/// The operation that failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FailedAt {
+    pub place: Place,
+    /// In something that is called, and not in the call that was asked for.
+    pub is_below: bool,
+}
+
+impl Trail {
+    /// The operation that ended a run that ended with a failure: none where that was a `fail` that is said.
+    pub fn failed_at(&self) -> Option<FailedAt> {
+        if let Failing::At(at) = self.fails { Some(at) } else { None }
+    }
+}
+
 #[derive(Debug)]
 pub struct Machine<'l> {
     pub lir: &'l Lir,
@@ -180,8 +226,8 @@ pub struct Machine<'l> {
     walks: Rc<RefCell<BTreeMap<ClaimId, Rc<Walk>>>>,
     /// The calls of a run, kept while somebody listens (`heard.rs`); a fork has none.
     pub(super) heard: Option<Box<Heard<'l>>>,
-    /// The places a run got past, by file, first and last byte, kept while somebody asks for them; a fork has none.
-    pub past: Option<BTreeSet<(u32, u32, u32)>>,
+    /// Where a run came, kept while somebody asks for it; a fork has none.
+    pub trail: Option<Trail>,
     /// The place of the item at which the last `list.all` or `list.any` that stopped did so.
     pub(super) stopped: usize,
     /// The values that were held to their types already (`conform.rs`).
@@ -211,7 +257,7 @@ impl<'l> Machine<'l> {
             notes: Rc::default(),
             walks: Rc::default(),
             heard: None,
-            past: None,
+            trail: None,
             stopped: 0,
             found: Found::default(),
             parts: Parts::default(),
@@ -280,7 +326,7 @@ impl<'l> Machine<'l> {
             notes: self.notes.clone(),
             walks: self.walks.clone(),
             heard: None,
-            past: None,
+            trail: None,
             stopped: 0,
             found: Found::default(),
             parts: Parts::default(),
@@ -336,8 +382,30 @@ impl<'l> Machine<'l> {
 
     /// An expression has its value, a statement is done.
     pub(super) fn got_past(&mut self, at: Span) {
-        if let Some(past) = &mut self.past {
-            past.insert((at.file.0, at.lo, at.hi));
+        if let Some(trail) = &mut self.trail {
+            trail.past.insert(place(at));
+        }
+        self.handled();
+    }
+
+    /// What fails after this is something else.
+    pub(super) fn handled(&mut self) {
+        if let Some(trail) = &mut self.trail {
+            trail.fails = Failing::Nothing;
+        }
+    }
+
+    /// An expression has no value, or a statement is not done. It fails there, unless something inside of it has.
+    /// `is_said`: it is a `fail`.
+    pub(super) fn ends_at(&mut self, at: Span, halt: &Halt<'l>, is_said: bool) {
+        if let (Some(trail), Halt::Fail(f)) = (&mut self.trail, halt)
+            && trail.fails == Failing::Nothing
+        {
+            let failed = FailedAt { place: place(at), is_below: trail.depth > 1 };
+            trail.fails = if is_said { Failing::Said } else { Failing::At(failed) };
+            if !is_said {
+                trail.failed.insert((place(at), f.name.clone()));
+            }
         }
     }
 
@@ -494,7 +562,7 @@ impl<'l> Machine<'l> {
         }
         self.before(&mut env, &d.info, &d.olds)?;
         let body = Self::body(&d.info, &d.body)?;
-        let v = self.eval(&mut env, body)?;
+        let v = self.eval_body(&mut env, body, false)?;
         self.epilogue(&d.info, &d.result_check, d.result_trusted, &v)?;
         self.promised(&mut env, &d.info, &d.params, &d.post, &v)?;
         if let (Some(size), Some(args)) = (d.memo, args) {
@@ -548,7 +616,7 @@ impl<'l> Machine<'l> {
         self.guards(&mut env, then)?;
         self.before(&mut env, &d.info, &d.olds)?;
         let body = Self::body(&d.info, &d.body)?;
-        let v = self.eval(&mut env, body)?;
+        let v = self.eval_body(&mut env, body, d.first_of.is_some())?;
         self.epilogue(&d.info, &d.result_check, d.result_trusted, &v)?;
         self.promised(&mut env, &d.info, &d.params, &d.post, &v)?;
         Ok(v)
@@ -559,8 +627,11 @@ impl<'l> Machine<'l> {
             match self.eval(env, &g.cond) {
                 Ok(Value::Bool(true)) => {}
                 Ok(Value::Bool(false)) | Err(Halt::Fail(_)) => {
+                    self.handled();
                     let data = self.eval_all(env, &g.error.args)?;
-                    return Err(Halt::Fail(Rc::new(Failure { name: g.error.name.clone(), data })));
+                    let refused = Halt::Fail(Rc::new(Failure { name: g.error.name.clone(), data }));
+                    self.ends_at(g.span, &refused, true);
+                    return Err(refused);
                 }
                 Ok(_) => return Err(mismatch(g.cond.span, "a guard condition is a Bool")),
                 Err(h) => return Err(h),
@@ -569,7 +640,20 @@ impl<'l> Machine<'l> {
         Ok(())
     }
 
-    /// What runs of a declaration's body.
+    /// The body of what is called. `is_part`: it is what an `@idempotent` rule does for the first of its calls, and in one
+    /// with it.
+    fn eval_body(&mut self, env: &mut Env<'l>, body: &'l Expr, is_part: bool) -> Halted<'l, Value<'l>> {
+        let deeper = self.trail.as_ref().is_some_and(|t| !is_part || t.depth == 0);
+        if let Some(trail) = &mut self.trail {
+            trail.depth += u32::from(deeper);
+        }
+        let v = self.eval(env, body);
+        if let Some(trail) = &mut self.trail {
+            trail.depth -= u32::from(deeper);
+        }
+        v
+    }
+
     fn body(decl: &Info, body: &'l Body) -> Halted<'l, &'l Expr> {
         match body {
             Body::Expr(e) | Body::Machine(e) => Ok(e),

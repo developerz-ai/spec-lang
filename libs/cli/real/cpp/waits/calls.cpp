@@ -93,7 +93,12 @@ bool Calls::is_ready() const {
     if (!post_->came.empty()) return true;
   }
   if (std::ranges::any_of(out_, [](const Flight& flight) { return flight.came.has_value(); })) return true;
-  return has_room() && std::ranges::any_of(others_, [&](rt::Int number) { return lock_of(number).has_value(); });
+  try {
+    return has_room() && std::ranges::any_of(others_, [&](rt::Int number) { return lock_of(number).has_value(); });
+  } catch (const Unstored&) {
+    // Where nobody can look, they live.
+    return false;
+  }
 }
 
 std::optional<Lock> Calls::lock_of(rt::Int number) const {
@@ -190,8 +195,8 @@ void Calls::take(rt::Tasks& world) {
     call->by = own_;
     const auto& ask = *std::ranges::find(waits_.asks, call->name, &rt::meta::Ask::name);
     const auto& task = *std::ranges::find(waits_.tasks, call->run.task, &rt::meta::Task::number);
-    std::string key = task.qualified + "/" + world.said(*call) + "/";
-    for (std::size_t i = 0; i < call->step.size(); ++i) key += (i > 0 ? "." : "") + rt::to_string(call->step[i]);
+    rt::meta::Key key{.run = task.qualified + "/" + world.said(*call) + "/", .store = world.counters().seed};
+    for (std::size_t i = 0; i < call->step.size(); ++i) key.run += (i > 0 ? "." : "") + rt::to_string(call->step[i]);
     out_.push_back({++last_, call->run, call->step});
     auto made = [post = post_, ticket = last_, name = call->name, make = ask.make, key = std::move(key),
                  args = ask.data_of(call->args)] {
@@ -199,8 +204,10 @@ void Calls::take(rt::Tasks& world) {
       // One that throws says why, and gave no reply.
       try {
         reply = make(name, key, args);
-      } catch (const std::exception& why) {
-        write_all(STDERR_FILENO, "error: " + name + ": " + why.what() + "\n");
+      } catch (const rt::Stop& stopped) {
+        write_all(STDERR_FILENO, "error: " + name + ": " + stopped.code + "\n");
+      } catch (const std::exception& raised) {
+        write_all(STDERR_FILENO, "error: " + name + ": " + bug_of(raised) + "\n");
       }
       post->bring(ticket, std::move(reply));
     };

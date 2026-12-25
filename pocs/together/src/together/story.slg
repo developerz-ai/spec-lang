@@ -111,9 +111,16 @@ test five_letters_without_an_order = {
   assert read[0] == read[1];
 }
 
+@why("one's own step back and forward again, told with an empty line between")
+test back_and_forward_again = {
+  assert play("1 edits 0 0 a\n1 undoes\n1 reads\n\n1 redoes\n1 reads") == ["", "a"];
+}
+
 @cases(
   "1 sings" -> [],
   "1" -> [],
+  "0 edits 0 0 a\n0 reads" -> [],
+  "1 edits 0 0 a\n1 hears 0\n1 reads" -> [],
   "1 edits 1 0 a" -> [],
   "2 reads" -> [],
   "1 edits 0 0 a\n1 reads" -> ["a"],

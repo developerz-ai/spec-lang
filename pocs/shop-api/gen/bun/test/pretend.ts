@@ -41,6 +41,12 @@ class HttpPretend implements HttpHandler {
     return null;
   }
 
+  refuse(_: http.Call, _2: http.Refused): null {
+    return ((): never => {
+      rt.fail("Unreachable");
+    })();
+  }
+
   answer(_request: http.Call): http.Reply {
     const said = this.#said;
     return rt.orElse(

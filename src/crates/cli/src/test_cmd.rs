@@ -5,9 +5,9 @@ use crate::ask;
 use crate::render::{self, emit, tell};
 use crate::screen;
 use crate::watch::Watch;
-use spec_lang_cache::{Stops, Store, Tested};
+use spec_lang_cache::{Follow, Stops, Store, Tested};
 use spec_lang_ir::DeclRef;
-use spec_lang_testing::{Check, CheckResult, Config, Coverage, Listing, Status};
+use spec_lang_testing::{Broke, Check, CheckResult, Config, Coverage, Heard, Listing, Status};
 use spec_lang_verbs::build::Target;
 use spec_lang_verbs::reading::{Places, Reading};
 use spec_lang_verbs::test::{self, Mutants, NoParity, Parity, Suite};
@@ -71,6 +71,8 @@ struct Asked<'a> {
     mutate: bool,
     /// Look for what mends a red check.
     mends: bool,
+    /// End with the first check that fails.
+    fail_fast: bool,
     coverage: bool,
     /// A question about traces to answer instead, and the module whose rules they call.
     find: Option<(&'a str, Option<&'a str>)>,
@@ -107,6 +109,7 @@ impl<'a> Asked<'a> {
             ("--replay", &["--mutate", "--coverage", "--since", "--seeds", "--on", "--no-cache", "--watch"]),
             ("--mutate", &["--coverage", "--since", "--seeds", "--on"]),
             ("--coverage", &["--seeds"]),
+            ("--fail-fast", &["--find", "--replay", "--coverage", "--on"]),
             ("--stream", &["--find", "--replay", "--coverage", "--seeds"]),
         ] {
             if let Some(other) = others.iter().find(|f| args.has(one) && args.has(f)) {
@@ -133,6 +136,7 @@ impl<'a> Asked<'a> {
             on,
             mutate: args.has("--mutate"),
             mends: !args.has("--no-mends"),
+            fail_fast: args.has("--fail-fast"),
             coverage: args.has("--coverage"),
             find: args.value("--find").map(|question| (question, args.value("--in"))),
             replay: args.value("--replay"),
@@ -258,8 +262,16 @@ impl<'a> Asked<'a> {
         stops: Stops<'_>,
     ) -> Option<Outcome> {
         let list = Mutex::new((Listing::of(&suite.loaded.program.prog, chosen), Vec::new()));
+        let prog = &suite.loaded.program.prog;
+        let say_broke = |check: Check, broke: &Broke| {
+            if self.stream {
+                emit(&format!("{}\n", Json::from(test::broke(&check.name(prog), check.kind(), broke))));
+            } else if !self.json {
+                tell(&Listing::broke(&check.name(prog), broke));
+            }
+        };
         let say = |c: &CheckResult| {
-            let sources = &suite.loaded.program.prog.sources;
+            let sources = &prog.sources;
             if self.stream {
                 emit(&format!("{}\n", Json::from(test::ended(c, sources))));
             } else if !self.json && (self.reader == Reader::Once || c.status != Status::Pass) {
@@ -273,8 +285,15 @@ impl<'a> Asked<'a> {
                 let (tested, coverage) = suite.run_watched(chosen, self.config);
                 (tested, Some(coverage))
             }
-            Some(seeds) => (suite.run_seeds(chosen, self.config, seeds.clone(), &self.store), None),
-            None => (suite.run_heard(chosen, self.config, &self.store, &say, stops), None),
+            Some(seeds) => (suite.run_seeds(chosen, self.config, seeds.clone(), &self.store, self.fail_fast), None),
+            None => {
+                let hears = |check: Check, heard: Heard<&CheckResult>| match heard {
+                    Heard::Broke(broke) => say_broke(check, &broke),
+                    Heard::Ended(result) => say(result),
+                };
+                let follow = Follow { hears: &hears, stops, fail_fast: self.fail_fast };
+                (suite.run_heard(chosen, self.config, &self.store, follow), None)
+            }
         };
         if tested.stopped || stops() {
             return None;
@@ -306,6 +325,9 @@ impl<'a> Asked<'a> {
         looked += &mutants.as_ref().map(render::mutants).unwrap_or_default();
         let mends = if mends.is_empty() { String::new() } else { format!("mends\n{mends}") };
         let mut ended = Ended { green, says: tested.report.summary(), body: String::new() };
+        if tested.left > 0 {
+            ended.says += &format!(", {} not run", tested.left);
+        }
         if !suite.warnings.is_empty() {
             ended.says += &format!(", {}", render::count(suite.warnings.len(), "warning"));
         }

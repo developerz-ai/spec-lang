@@ -26,6 +26,7 @@ add_library(program STATIC
   src/hop/physics.cpp
   src/hop/render.cpp
   src/hop/screen.cpp
+  src/hop/tests/axes.cpp
   src/hop/tests/moves.cpp
   src/hop/tests/runs.cpp
   src/hop/tests/touches.cpp

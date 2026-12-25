@@ -4,7 +4,7 @@
 use crate::{Cache, Shelf};
 use spec_lang_ident::Hash;
 use spec_lang_ir::Program;
-use spec_lang_testing::{Check, CheckResult, Config, Found, Judged, Runner, Seen, Since};
+use spec_lang_testing::{Check, CheckResult, Config, Found, Judged, Runner, Says, Seen, Since};
 use spec_lang_wire::{Json, Object, sha256};
 
 /// The newest counterexamples of a check are kept, and tried in that order.
@@ -60,12 +60,12 @@ impl<'p> Open<'p> {
         Some((CheckResult { evidence, earlier, ..judged.check }, found))
     }
 
-    /// The first that breaks the check still.
-    pub(crate) fn still_broken(&self, runner: &mut Runner<'_>) -> Option<Judged> {
+    /// The first that breaks the check still. `says` hears of it where making it smaller takes long.
+    pub(crate) fn still_broken(&self, runner: &mut Runner<'_>, says: Says<'_>) -> Option<Judged> {
         self.entries.iter().find_map(|e| {
             let found = self.found(e)?;
             let how = format!("{EARLIER}{}", found.how.trim_start_matches(EARLIER));
-            let judged = runner.again(self.check, Found { how, ..found }, Since::Edits)?;
+            let judged = runner.again_heard(self.check, Found { how, ..found }, Since::Edits, says)?;
             Some(Judged { check: CheckResult { earlier: true, ..judged.check }, ..judged })
         })
     }

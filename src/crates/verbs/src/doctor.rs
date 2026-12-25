@@ -22,13 +22,27 @@ struct Tool {
 
 const KITS: &[Kit] = &[
     Kit { target: "ts", tools: &[Tool { name: "bun", least: &[], get: "https://bun.sh" }] },
-    Kit { target: "rust", tools: &[Tool { name: "cargo", least: &[1, 85], get: "https://rustup.rs" }] },
+    Kit {
+        target: "rust",
+        tools: &[
+            Tool { name: "cargo", least: &[1, 85], get: "https://rustup.rs" },
+            // It links what cargo has built; on Windows rustup asks for the one of Visual Studio.
+            #[cfg(unix)]
+            Tool { name: "cc", least: &[], get: "gcc or clang, from the packages of your system" },
+        ],
+    },
     Kit { target: "ruby", tools: &[Tool { name: "ruby", least: &[4, 0], get: "https://www.ruby-lang.org" }] },
     Kit {
         target: "cpp",
         tools: &[
             Tool { name: "cmake", least: &[3, 28], get: "https://cmake.org/download" },
             Tool { name: "c++", least: &[], get: "g++ 14 or clang 18, from the packages of your system" },
+            // `build` itself asks for it: without it nothing is printed.
+            Tool {
+                name: "clang-format",
+                least: &[],
+                get: "from the packages of your system, or `uv tool install clang-format`",
+            },
         ],
     },
 ];
@@ -83,6 +97,9 @@ pub fn apps(loaded: &Loaded<impl Borrow<Program>>) -> Vec<(String, &'static str)
     p.apps.iter().filter_map(|a| Some((p.qualified(&a.info), named(target(&a.target)?)?))).collect()
 }
 
+/// Whether a printed app runs on this system: its store asks for `flock`, `fsync` of a folder and signals that Windows lacks.
+pub const APPS_RUN: bool = cfg!(unix);
+
 /// What the apps need and is not there: these cannot be built here.
 pub fn unmet<'a>(tools: &'a [Found], apps: &'a [(String, &'static str)]) -> impl Iterator<Item = (&'a str, &'a Found)> {
     let lacking = tools.iter().filter(|f| f.lacks.is_some());
@@ -100,7 +117,7 @@ pub fn json(tools: &[Found], apps: &[(String, &'static str)]) -> Json {
     };
     let app = |(name, target): &(String, &'static str)| Object::new().set("app", name).set("target", *target);
     Object::new()
-        .set("ok", unmet(tools, apps).next().is_none())
+        .set("ok", unmet(tools, apps).next().is_none() && (APPS_RUN || apps.is_empty()))
         .set("tools", tools.iter().map(tool).collect::<Json>())
         .set("apps", apps.iter().map(app).collect::<Json>())
         .into()
@@ -128,6 +145,7 @@ mod tests {
         assert_eq!(lacks(Some("cmake version 4.0")), None);
         assert_eq!(lacks(Some("cmake version 3.9.6")).unwrap(), "3.28 or newer is needed: there");
         assert_eq!(lacks(None).unwrap(), "not found: there");
+        assert_eq!(number("Homebrew clang-format version 22.1.8"), Some(vec![22, 1, 8]));
         assert_eq!(number("ruby 4.0.1 (2026-01-13 revision 2) +PRISM"), Some(vec![4, 0, 1]));
         assert_eq!(number("a tool"), None);
     }

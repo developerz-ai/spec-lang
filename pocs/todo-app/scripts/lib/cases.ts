@@ -83,5 +83,7 @@ export function parseCases(file: string, source: string): Case[] {
       }
     }
   });
+  const idle = cases.find((c) => !c.steps.some((s) => s.kind === "run"));
+  if (idle) throw new CaseSyntaxError(`${file}:${idle.line}: the case runs nothing`);
   return cases;
 }

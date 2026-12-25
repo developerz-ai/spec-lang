@@ -94,14 +94,14 @@ rt::Option<slg_program::sheet::number::Number> ratio(rt::Int top, slg_program::s
   return rt::some(rt::checked(slg_program::sheet::number::Number{.top = top < 0_i ? -above : above, .under = below}));
 }
 
-// fn sheet.number.add (sheet/number.slg:90)
+// fn sheet.number.add (sheet/number.slg:92)
 rt::Option<slg_program::sheet::number::Number> add(const slg_program::sheet::number::Number& a,
                                                    const slg_program::sheet::number::Number& b) {
   rt::claim(valid(a), "argument `a`");
   return slg_program::sheet::number::ratio(a.top * b.under + b.top * a.under, a.under * b.under);
 }
 
-// fn sheet.number.opposite (sheet/number.slg:94)
+// fn sheet.number.opposite (sheet/number.slg:96)
 slg_program::sheet::number::Number opposite(const slg_program::sheet::number::Number& a) {
   rt::claim(valid(a), "argument `a`");
   return [&] {
@@ -112,20 +112,20 @@ slg_program::sheet::number::Number opposite(const slg_program::sheet::number::Nu
   }();
 }
 
-// fn sheet.number.subtract (sheet/number.slg:96)
+// fn sheet.number.subtract (sheet/number.slg:98)
 rt::Option<slg_program::sheet::number::Number> subtract(const slg_program::sheet::number::Number& a,
                                                         const slg_program::sheet::number::Number& b) {
   return slg_program::sheet::number::add(a, slg_program::sheet::number::opposite(b));
 }
 
-// fn sheet.number.multiply (sheet/number.slg:99)
+// fn sheet.number.multiply (sheet/number.slg:101)
 rt::Option<slg_program::sheet::number::Number> multiply(const slg_program::sheet::number::Number& a,
                                                         const slg_program::sheet::number::Number& b) {
   rt::claim(valid(a), "argument `a`");
   return slg_program::sheet::number::ratio(a.top * b.top, a.under * b.under);
 }
 
-// fn sheet.number.divide (sheet/number.slg:103)
+// fn sheet.number.divide (sheet/number.slg:105)
 rt::Option<slg_program::sheet::number::Number> divide(const slg_program::sheet::number::Number& a,
                                                       const slg_program::sheet::number::Divisor& b) {
   rt::claim(valid(a), "argument `a`");
@@ -134,13 +134,13 @@ rt::Option<slg_program::sheet::number::Number> divide(const slg_program::sheet::
                      : slg_program::sheet::number::ratio(a.top * b.under, a.under * b.top);
 }
 
-// fn sheet.number.percent (sheet/number.slg:108)
+// fn sheet.number.percent (sheet/number.slg:110)
 rt::Option<slg_program::sheet::number::Number> percent(const slg_program::sheet::number::Number& a) {
   rt::claim(valid(a), "argument `a`");
   return slg_program::sheet::number::divide(a, slg_program::sheet::number::hundred);
 }
 
-// fn sheet.number.less (sheet/number.slg:111)
+// fn sheet.number.less (sheet/number.slg:113)
 bool less(const slg_program::sheet::number::Number& a, const slg_program::sheet::number::Number& b) {
   rt::claim(valid(a), "argument `a`");
   rt::claim(valid(b), "argument `b`");
@@ -148,7 +148,7 @@ bool less(const slg_program::sheet::number::Number& a, const slg_program::sheet:
 }
 
 // a power by multiplying: past 0, 1 and -1 every step at least doubles a side, so it soon does not fit
-// fn sheet.number.raise (sheet/number.slg:113)
+// fn sheet.number.raise (sheet/number.slg:115)
 rt::Option<slg_program::sheet::number::Number> raise(const slg_program::sheet::number::Number& a, rt::Int times) {
   rt::claim(valid(a), "argument `a`");
   const auto result = [&]() -> rt::Option<slg_program::sheet::number::Number> {
@@ -173,7 +173,7 @@ rt::Option<slg_program::sheet::number::Number> raise(const slg_program::sheet::n
 }
 
 // to so many decimals, a half away from zero; fewer than none counts tens and hundreds
-// fn sheet.number.round (sheet/number.slg:136)
+// fn sheet.number.round (sheet/number.slg:140)
 rt::Option<slg_program::sheet::number::Number> round(const slg_program::sheet::number::Number& a, rt::Int places) {
   rt::claim(valid(a), "argument `a`");
   const auto up = rt::pow(10_i, rt::max(places, 0_i));
@@ -183,12 +183,12 @@ rt::Option<slg_program::sheet::number::Number> round(const slg_program::sheet::n
 }
 
 // the nearest whole number to `a / b`, a half going up; `a >= 0`, `b >= 1`
-// fn sheet.number.rounded (sheet/number.slg:151)
+// fn sheet.number.rounded (sheet/number.slg:155)
 rt::Int rounded(rt::Int a, rt::Int b) {
   return slg_program::sheet::number::quotient(2_i * a + b, 2_i * b);
 }
 
-// fn sheet.number.written (sheet/number.slg:154)
+// fn sheet.number.written (sheet/number.slg:158)
 rt::Text written(rt::Int digits, rt::Int places) {
   if (places == 0_i) {
     return rt::concat({rt::str(digits)});
@@ -200,12 +200,12 @@ rt::Text written(rt::Int digits, rt::Int places) {
   return rt::concat({sign, rt::str(slg_program::sheet::number::quotient(size, unit)), ".", decimals});
 }
 
-// fn sheet.number.spelled (sheet/number.slg:169)
+// fn sheet.number.spelled (sheet/number.slg:173)
 rt::Text spelled(const slg_program::sheet::number::Literal& a) {
   return slg_program::sheet::number::written(a.digits, a.places);
 }
 
-// fn sheet.number.worth (sheet/number.slg:172)
+// fn sheet.number.worth (sheet/number.slg:176)
 slg_program::sheet::number::Number worth(const slg_program::sheet::number::Literal& a) {
   rt::claim(valid(a), "argument `a`");
   return rt::unwrap_or([&] { return slg_program::sheet::number::ratio(a.digits, rt::pow(10_i, a.places)); },
@@ -213,7 +213,7 @@ slg_program::sheet::number::Number worth(const slg_program::sheet::number::Liter
 }
 
 // as a person reads it: whole, or with at most ten decimals and none that say nothing
-// fn sheet.number.text (sheet/number.slg:174)
+// fn sheet.number.text (sheet/number.slg:178)
 rt::Text text(const slg_program::sheet::number::Number& a) {
   rt::claim(valid(a), "argument `a`");
   if (a.under == 1_i) {
@@ -231,7 +231,7 @@ rt::Text text(const slg_program::sheet::number::Number& a) {
 }
 
 // digits, with a point somewhere if there is one; zeros in front count for nothing
-// fn sheet.number.unsigned (sheet/number.slg:194)
+// fn sheet.number.unsigned (sheet/number.slg:198)
 rt::Option<slg_program::sheet::number::Unsigned> unsigned_(const rt::Text& typed) {
   const auto result = [&]() -> rt::Option<slg_program::sheet::number::Literal> {
     const auto parts = rt::split(typed, "."s);
@@ -258,7 +258,7 @@ rt::Option<slg_program::sheet::number::Unsigned> unsigned_(const rt::Text& typed
 }
 
 // a number typed into a cell or found in a text: a sign before it, a percent sign behind it
-// fn sheet.number.read (sheet/number.slg:218)
+// fn sheet.number.read (sheet/number.slg:224)
 rt::Option<slg_program::sheet::number::Literal> read(const rt::Text& typed) {
   const auto bare = rt::trim(typed);
   const auto signed_ = rt::starts_with(bare, "-"s) || rt::starts_with(bare, "+"s);

@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { cpus, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { asked as askedOf } from "../../../scripts/lib/asked.ts";
 import { programs } from "../poc.json";
 
 const root = resolve(import.meta.dir, "..");
@@ -73,7 +74,10 @@ for (const name of names) {
 }
 
 let wrong = 0;
+let questions = 0;
 function report(what: string, bad: readonly string[], asked: number): void {
+  if (asked === 0) throw new Error(`${what}: nothing was asked`);
+  questions += asked;
   wrong += bad.length;
   console.log(`  ${bad.length === 0 ? "✔" : "✗"} ${what}: ${asked - bad.length} of ${asked}`);
   for (const b of bad) console.log(`    ${b}`);
@@ -180,4 +184,5 @@ report(
   played.length,
 );
 
+askedOf(questions, "questions");
 process.exit(wrong === 0 ? 0 : 1);

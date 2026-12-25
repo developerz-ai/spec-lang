@@ -1,12 +1,13 @@
 //! Tasks: a pass over a run, from the beginning of its body, in which a step that is in the journal is not done again
 //! (`README.md`, Tasks).
 
+use super::follows::Follows;
 use super::kernel::{Frame, Reply, reply};
 use super::machine::{Env, Halt, Halted, Machine, PassEnd, runtime};
 use super::show::exact;
 use super::value::{Failure, Value};
 use crate::node::{Expr, ExprKind};
-use crate::program::{OpKind, TaskRuns, TypeDef};
+use crate::program::{Fall, OpKind, TaskRuns, TypeDef};
 use spec_lang_diag::{Diag, Severity};
 use spec_lang_ir::{ERR_TAG, HandlerId, NONE_TAG, OK_TAG, Over, RuleId, SOME_TAG};
 use spec_lang_syntax::Span;
@@ -507,15 +508,24 @@ impl<'l> Machine<'l> {
     /// in `clock.advance`, until the run has ended.
     fn await_end(&mut self, run: Awaited<'l>, span: Span) -> Halted<'l, Value<'l>> {
         self.around.awaited = Some(run);
+        let mut call = Follows::default();
         loop {
-            self.settle()?;
+            self.settle_after(&mut call)?;
             if let Some(Awaited { end: Some(end), .. }) = self.around.awaited.take_if(|a| a.end.is_some()) {
                 return end.map_err(Halt::Fail);
             }
-            if !self.is_something_due()? {
-                return Err(runtime(span, "a run that nothing ends"));
+            // What a timer causes on the way follows its ring and not the call.
+            match self.falls()?.first() {
+                None => return Err(runtime(span, "a run that nothing ends")),
+                Some((_, Fall::Timer(_))) => {
+                    self.next_due()?;
+                    self.settle()?;
+                }
+                Some(_) => {
+                    self.counts(&mut call)?;
+                    self.next_due()?;
+                }
             }
-            self.next_due()?;
         }
     }
 

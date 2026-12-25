@@ -1,0 +1,54 @@
+// draws-of-close-traces pins: what a close trace is about, some of the rules, a few of the things that key a state and the
+// moments that it keeps. Two states here are kept by `Book` and one has every `Member`; the one under a label is about
+// nothing. `digests.tsv` has what each law sees from `close.py`, which shares no code with any side.
+
+type Book = 1..=30;
+type Member = 1..=30;
+
+const keeps: Time = 2d;
+
+state out: Map[Book, Member];
+state held: Map[Book, Time];
+state members: Set[Member];
+
+@pii
+state warned: Set[Member];
+
+@guard(not (m in members) else Known)
+rule join(m: Member) = {
+  members.insert(m);
+}
+
+@guard(m in members else Stranger, not (b in out) else IsOut)
+rule borrow(b: Book, m: Member) = {
+  held.remove(b);
+  out[b] = m;
+}
+
+@guard(b in out else NotOut)
+rule give_back(b: Book) = {
+  out.remove(b);
+  held[b] = now() + keeps;
+}
+
+@guard(not (m in warned) else Known)
+rule warn(@pii m: Member) = {
+  warned.insert(m);
+}
+
+@on(every(1d))
+rule lapse() = {
+  for b in held.keys {
+    if held[b] <= now() { held.remove(b); }
+  }
+}
+
+law nobody_holds_what_is_out(t: Trace[join | borrow | give_back | lapse]) =
+  t.states.all(w => w.out.keys.all(b => not (b in w.held)));
+
+law who_gives_back_had_it(t: Trace[borrow | give_back | warn], b: Book) =
+  t.steps.all(s => b in s.before.out and not (b in s.after.out) implies s.event.is(give_back(b)))
+  and t.steps.all(s => s.before.warned.all(m => m in s.after.warned));
+
+law a_member_stays(t: Trace[join], m: Member) =
+  t.steps.all(s => m in s.before.members implies m in s.after.members);

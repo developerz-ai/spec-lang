@@ -38,7 +38,7 @@ flowchart LR
   classDef hot stroke:#dc2626,stroke-width:4px
   class todo_board_next_no hot
 </pre>
-<h3>Impact: 21 nodes, 21 edges</h3>
+<h3>Impact: 22 nodes, 22 edges</h3>
 <p class="dim">An arrow points at what is depended on.</p>
 <pre class="mermaid">
 flowchart RL
@@ -73,6 +73,7 @@ flowchart RL
     todo_tests_scenarios_list_ranks_urgent_first[/&quot;list_ranks_urgent_first&quot;/]
     todo_tests_scenarios_list_all_and_by_tag[/&quot;list_all_and_by_tag&quot;/]
     todo_tests_scenarios_done_and_reopen_move_once[/&quot;done_and_reopen_move_once&quot;/]
+    todo_tests_scenarios_add_keeps_what_was_said[/&quot;add_keeps_what_was_said&quot;/]
     todo_tests_scenarios_rename_keeps_the_rest[/&quot;rename_keeps_the_rest&quot;/]
     todo_tests_scenarios_clear_removes_only_done[/&quot;clear_removes_only_done&quot;/]
     todo_tests_scenarios_unknown_numbers_are_refused[/&quot;unknown_numbers_are_refused&quot;/]
@@ -95,6 +96,7 @@ flowchart RL
   todo_tests_scenarios_list_ranks_urgent_first --&gt;|&quot;given&quot;| todo_board_three_open_one_done
   todo_tests_scenarios_list_all_and_by_tag --&gt;|&quot;given&quot;| todo_board_three_open_one_done
   todo_tests_scenarios_done_and_reopen_move_once --&gt;|&quot;given&quot;| todo_board_three_open_one_done
+  todo_tests_scenarios_add_keeps_what_was_said --&gt;|&quot;calls&quot;| todo_board_add
   todo_tests_scenarios_rename_keeps_the_rest --&gt;|&quot;given&quot;| todo_board_three_open_one_done
   todo_tests_scenarios_clear_removes_only_done --&gt;|&quot;given&quot;| todo_board_three_open_one_done
   todo_tests_scenarios_unknown_numbers_are_refused --&gt;|&quot;given&quot;| todo_board_three_open_one_done
@@ -107,7 +109,7 @@ flowchart RL
   classDef state stroke:#d97706,stroke-width:2px
   class todo_board_next_no state
   classDef test stroke:#059669,stroke-width:1px
-  class todo_board_three_open_one_done,todo_tests_scenarios_numbers_start_at_one,todo_tests_scenarios_numbers_are_never_reused,todo_tests_scenarios_list_ranks_urgent_first,todo_tests_scenarios_list_all_and_by_tag,todo_tests_scenarios_done_and_reopen_move_once,todo_tests_scenarios_rename_keeps_the_rest,todo_tests_scenarios_clear_removes_only_done,todo_tests_scenarios_unknown_numbers_are_refused test
+  class todo_board_three_open_one_done,todo_tests_scenarios_numbers_start_at_one,todo_tests_scenarios_numbers_are_never_reused,todo_tests_scenarios_list_ranks_urgent_first,todo_tests_scenarios_list_all_and_by_tag,todo_tests_scenarios_done_and_reopen_move_once,todo_tests_scenarios_add_keeps_what_was_said,todo_tests_scenarios_rename_keeps_the_rest,todo_tests_scenarios_clear_removes_only_done,todo_tests_scenarios_unknown_numbers_are_refused test
   classDef type stroke:#7c3aed,stroke-width:1px
   class todo_laws_Change type
   classDef hot stroke:#dc2626,stroke-width:4px
@@ -120,7 +122,7 @@ flowchart RL
 <h2>Depends on it</h2>
 <table>
 <tr><th>directly</th><td><a href="../decl/todo_board_add.html"><code>todo.board.add</code></a>, <a href="../decl/todo_board_three_open_one_done.html"><code>todo.board.three_open_one_done</code></a></td></tr>
-<tr><th>tests</th><td><a href="../decl/todo_board_three_open_one_done.html"><code>todo.board.three_open_one_done</code></a>, <a href="../decl/todo_tests_scenarios_numbers_start_at_one.html"><code>todo.tests.scenarios.numbers_start_at_one</code></a>, <a href="../decl/todo_tests_scenarios_numbers_are_never_reused.html"><code>todo.tests.scenarios.numbers_are_never_reused</code></a>, <a href="../decl/todo_tests_scenarios_list_ranks_urgent_first.html"><code>todo.tests.scenarios.list_ranks_urgent_first</code></a>, <a href="../decl/todo_tests_scenarios_list_all_and_by_tag.html"><code>todo.tests.scenarios.list_all_and_by_tag</code></a>, <a href="../decl/todo_tests_scenarios_done_and_reopen_move_once.html"><code>todo.tests.scenarios.done_and_reopen_move_once</code></a>, <a href="../decl/todo_tests_scenarios_rename_keeps_the_rest.html"><code>todo.tests.scenarios.rename_keeps_the_rest</code></a>, <a href="../decl/todo_tests_scenarios_clear_removes_only_done.html"><code>todo.tests.scenarios.clear_removes_only_done</code></a>, <a href="../decl/todo_tests_scenarios_unknown_numbers_are_refused.html"><code>todo.tests.scenarios.unknown_numbers_are_refused</code></a></td></tr>
+<tr><th>tests</th><td><a href="../decl/todo_board_three_open_one_done.html"><code>todo.board.three_open_one_done</code></a>, <a href="../decl/todo_tests_scenarios_numbers_start_at_one.html"><code>todo.tests.scenarios.numbers_start_at_one</code></a>, <a href="../decl/todo_tests_scenarios_numbers_are_never_reused.html"><code>todo.tests.scenarios.numbers_are_never_reused</code></a>, <a href="../decl/todo_tests_scenarios_list_ranks_urgent_first.html"><code>todo.tests.scenarios.list_ranks_urgent_first</code></a>, <a href="../decl/todo_tests_scenarios_list_all_and_by_tag.html"><code>todo.tests.scenarios.list_all_and_by_tag</code></a>, <a href="../decl/todo_tests_scenarios_done_and_reopen_move_once.html"><code>todo.tests.scenarios.done_and_reopen_move_once</code></a>, <a href="../decl/todo_tests_scenarios_add_keeps_what_was_said.html"><code>todo.tests.scenarios.add_keeps_what_was_said</code></a>, <a href="../decl/todo_tests_scenarios_rename_keeps_the_rest.html"><code>todo.tests.scenarios.rename_keeps_the_rest</code></a>, <a href="../decl/todo_tests_scenarios_clear_removes_only_done.html"><code>todo.tests.scenarios.clear_removes_only_done</code></a>, <a href="../decl/todo_tests_scenarios_unknown_numbers_are_refused.html"><code>todo.tests.scenarios.unknown_numbers_are_refused</code></a></td></tr>
 <tr><th>laws</th><td><a href="../decl/todo_laws_numbers_below_next.html"><code>todo.laws.numbers_below_next</code></a>, <a href="../decl/todo_laws_next_only_grows.html"><code>todo.laws.next_only_grows</code></a>, <a href="../decl/todo_laws_clear_keeps_every_open_task.html"><code>todo.laws.clear_keeps_every_open_task</code></a>, <a href="../decl/todo_laws_refusal_changes_nothing.html"><code>todo.laws.refusal_changes_nothing</code></a>, <a href="../decl/todo_laws_stored_under_its_number.html"><code>todo.laws.stored_under_its_number</code></a></td></tr>
 <tr><th>rules</th><td><a href="../decl/todo_board_add.html"><code>todo.board.add</code></a></td></tr>
 <tr><th>functions</th><td><span class="dim">none</span></td></tr>

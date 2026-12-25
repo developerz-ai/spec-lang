@@ -277,7 +277,12 @@ fn head(verb: &str, result: &Object, errors: usize, warnings: usize) -> String {
             let what = if stage == "parse" { "the text is not in the grammar" } else { "the program does not check" };
             parts.push(format!("{what}, so nothing ran: {errors} {}", if errors == 1 { "error" } else { "errors" }));
         }
-        Some(_) => parts.push(counts("counts")),
+        Some(_) => {
+            parts.push(counts("counts"));
+            if let Some(n) = number("counts", "notRun") {
+                parts.push(format!("{n} not run, for it ended at the first that failed"));
+            }
+        }
         None if verb == "edit" && result.get("checks").is_some() => {
             parts.push(format!("of the checks that read what changed: {}", counts("checks")));
             let others = result.get("checks").and_then(|c| c.get("others")).and_then(|o| o.get("unknown"));

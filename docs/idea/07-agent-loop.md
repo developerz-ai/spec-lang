@@ -43,14 +43,12 @@ Each alternative runs in an overlay. The reply gives every pass vector and **the
 | `code` | stable, the fine code: `F-LAW` |
 | `family` | the row of the table below that holds it: `E-LAW` |
 | `counterexample` | a minimal replayable trace, not a formula; `start` says which calls reach its first world, or that none was found ([06](06-logic-and-tests.md)) |
-| `suspects` | a **set**: body, law, example, assumption. A contradiction does not say which side is wrong |
 | `fixes` | edits already type-checked and run; each labelled `strengthens`, `preserves`, `weakens` or `unknown` |
-| `evidence` | the level before and after, with its trust set ([04](04-evidence.md)) |
 | `cost` | prover steps, tests re-run, context tokens |
 | `lesson` | the card line and one minimal correct form |
 | `related` | collapsed consequences of the same root |
 
-A full one is in [06](06-logic-and-tests.md). When no edit preserves the promise, `otherwise` is to name the exit, `land --dispute sold_is_final`, which is not built. Fixes marked `weakens` or `unknown` are never applied automatically. No fix is offered that was not run. Package text appears by handle. **A terse error can be worse than none**: in an ablation with obfuscated names, minimal type errors gave Claude Haiku 4.5 54.0%, no types 62.8%, full detail 69.7% ([table 5](https://arxiv.org/html/2606.01522v1)).
+A full one is in [06](06-logic-and-tests.md). Fixes marked `weakens` or `unknown` are never applied automatically. No fix is offered that was not run. Package text appears by handle. **A terse error can be worse than none**: in an ablation with obfuscated names, minimal type errors gave Claude Haiku 4.5 54.0%, no types 62.8%, full detail 69.7% ([table 5](https://arxiv.org/html/2606.01522v1)).
 
 ### Codes
 

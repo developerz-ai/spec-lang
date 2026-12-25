@@ -9,6 +9,7 @@ use crate::reply::{Diagnostics, Reply};
 use crate::{Loaded, files};
 use spec_lang_cache::Store;
 use spec_lang_diag::Diag;
+use spec_lang_emit::{Forgets, forgets};
 use spec_lang_ir::{AppDecl, Program};
 use spec_lang_lir::{Keeps, Lir, OutFile, Printer, TestsMode, lower, plan};
 use spec_lang_types::Checked;
@@ -90,6 +91,8 @@ pub struct Output {
     pub written: Written,
     /// The command of an app that a shell starts, in `dir`, once `bin/build` has made it: `dist/stamps`.
     pub starts: Option<String>,
+    /// What an app has written is gone when it ends: no mistake, and seldom meant.
+    pub forgets: Option<Forgets>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -130,7 +133,11 @@ pub fn apps(loaded: &Loaded<Checked>, wanted: Option<&str>, out: &Path, store: &
     let mut built = Built::default();
     for (app, files) in apps.iter().zip(printed) {
         let dir = if wanted.is_some() { out.to_path_buf() } else { out.join(&app.info.name) };
-        built.add(What::App(p.qualified(&app.info)), dir, files, start_of(app));
+        let (files, forgets) = files.map_or_else(|errors| (Err(errors), None), |(files, f)| (Ok(files), f));
+        built.add(
+            Output { starts: start_of(app), forgets, ..Output::of(What::App(p.qualified(&app.info)), dir) },
+            files,
+        );
     }
     Ok(built)
 }
@@ -157,13 +164,16 @@ fn no_app(p: &Program, wanted: Option<&str>) -> String {
     }
 }
 
-fn print_app(lir: &Lir, app: &AppDecl, name: String, store: &Store) -> Result<Vec<OutFile>, Vec<Diag>> {
+type Printed = (Vec<OutFile>, Option<Forgets>);
+
+fn print_app(lir: &Lir, app: &AppDecl, name: String, store: &Store) -> Result<Printed, Vec<Diag>> {
     let target = app.target.as_deref();
     match Target::named(target.unwrap_or("")) {
         Ok(t) => {
             let manifest = lir.apps.iter().find(|a| a.name == app.info.name);
             t.meets(&plan::needs(lir, manifest))?;
-            t.with(&Texts(store), |printer| printer.app(lir, &app.info.name))
+            let files = t.with(&Texts(store), |printer| printer.app(lir, &app.info.name))?;
+            Ok((files, manifest.and_then(|app| forgets(lir, app, t.first_name().name))))
         }
         Err(names) => Err(vec![
             Diag::error(
@@ -186,14 +196,21 @@ pub fn tests(loaded: &Loaded<Checked>, target: Target, out: &Path, store: &Store
         target.meets(&plan::needs(&lir, None))?;
         target.with(&Texts(store), |printer| printer.tests(&lir, &TestsMode::default()))
     });
-    built.add(What::Tests(target.name), out.to_path_buf(), files, None);
+    built.add(Output::of(What::Tests(target.name), out.to_path_buf()), files);
     built
 }
 
+impl Output {
+    /// One of which nothing is written yet.
+    fn of(what: What, dir: PathBuf) -> Output {
+        Output { what, dir, written: Written::default(), starts: None, forgets: None }
+    }
+}
+
 impl Built {
-    fn add(&mut self, what: What, dir: PathBuf, files: Result<Vec<OutFile>, Vec<Diag>>, starts: Option<String>) {
-        match files.and_then(|files| files::write(&dir, &files)) {
-            Ok(written) => self.outputs.push(Output { what, dir, written, starts }),
+    fn add(&mut self, output: Output, files: Result<Vec<OutFile>, Vec<Diag>>) {
+        match files.and_then(|files| files::write(&output.dir, &files)) {
+            Ok(written) => self.outputs.push(Output { written, ..output }),
             Err(errors) => self.errors.extend(errors),
         }
     }
@@ -205,7 +222,11 @@ impl Built {
                 What::Tests(target) => Object::new().set("tests", *target),
             };
             let what = what.set("dir", o.dir.display().to_string());
-            what.set("files", o.written.files).set("changed", o.written.changed).set_opt("starts", o.starts.as_ref())
+            let what = what.set("files", o.written.files).set("changed", o.written.changed);
+            let forgets = o.forgets.as_ref();
+            what.set_opt("starts", o.starts.as_ref())
+                .set_opt("forgets", forgets.map(|f| f.states.iter().map(String::as_str).collect::<Json>()))
+                .set_opt("keptBy", forgets.map(|f| &f.kept_by))
         };
         let result = Object::new().set("outputs", self.outputs.iter().map(output).collect::<Json>());
         let diagnostics = Diagnostics::of(&self.errors, &loaded.program.prog.sources);

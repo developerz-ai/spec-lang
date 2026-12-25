@@ -18,7 +18,7 @@ pub fn step_holds(self_: Time) -> R<bool> {
 }
 
 /// Constant `science.QUARTER`, `science/contract.slg:45`.
-pub const QUARTER: Float = Float::new(std::f64::consts::FRAC_PI_2);
+pub const QUARTER: Float = Float::new(1.5707963267948966);
 
 /// Constant `science.HIGH`, `science/contract.slg:46`.
 pub const HIGH: Float = Float::new(1.5707963267341256);

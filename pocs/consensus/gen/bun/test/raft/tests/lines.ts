@@ -29,7 +29,24 @@ export function itChangesTheClusterOnceAtATime(w: World): null {
   return null;
 }
 
-/** test it_comes_back_with_what_it_stored (raft/tests/lines.slg:26): what it knows of the others and of what is committed is gone; its term, its vote and its log are not */
+/** test it_tells_the_others_that_it_leads (raft/tests/lines.slg:26) */
+export function itTellsTheOthersThatItLeads(w: World): null {
+  node.beat(w);
+  check.assert(w.fx.out.text() === "2 1 1 append 0 0 1 1:7\n2 3 1 append 1 1 1\n");
+  return null;
+}
+
+/** test a_server_that_stands_for_election_changes_nothing (raft/tests/lines.slg:32) */
+export function aServerThatStandsForElectionChangesNothing(w: World): null {
+  node.start(w, 2n);
+  node.timeOut(w);
+  check.fails(rt.unit, () => node.change(w, 4n), "NotLeader");
+  node.show(w);
+  check.assert(w.fx.out.text().includes("candidate 1 0 0=1,2,3\n"));
+  return null;
+}
+
+/** test it_comes_back_with_what_it_stored (raft/tests/lines.slg:40): what it knows of the others and of what is committed is gone; its term, its vote and its log are not */
 export function itComesBackWithWhatItStored(w: World): null {
   node.start(w, 2n);
   node.show(w);
@@ -39,7 +56,7 @@ export function itComesBackWithWhatItStored(w: World): null {
   return null;
 }
 
-/** test only_a_message_to_it_is_heard (raft/tests/lines.slg:36) */
+/** test only_a_message_to_it_is_heard (raft/tests/lines.slg:50) */
 export function onlyAMessageToItIsHeard(w: World): null {
   check.fails(rt.unit, () => node.hear(w, "3 1 1 upto 1"), "NotForMe");
   check.fails(rt.unit, () => node.hear(w, "hello"), "NotForMe");

@@ -197,7 +197,7 @@ module Shop
   # @why a customer with money on a card, and the key that says who they are
   def self.invite(money: 10_000)
     Spec.rule do
-      (Spec::Type.where(3, "self >= 0EUR", -> { Spec::Type.money(Spec::Type.decimal(2), "EUR") }) do |this|
+      (Spec::Type.where(4, "self >= 0EUR", -> { Spec::Type.money(Spec::Type.decimal(2), "EUR") }) do |this|
         this >= 0
       end).check(
         money,
@@ -209,7 +209,7 @@ module Shop
       self.cards = Spec::Maps.put(
         cards,
         user,
-        (Spec::Type.where(2, "self >= 0EUR", -> { Spec::Type.money(Spec::Type.decimal(2), "EUR") }) do |this|
+        (Spec::Type.where(3, "self >= 0EUR", -> { Spec::Type.money(Spec::Type.decimal(2), "EUR") }) do |this|
           this >= 0
         end).check(
           money,
@@ -226,7 +226,7 @@ module Shop
   def self.supply(sku, name, price, count)
     Sku.check(sku, "argument `sku`")
     Spec::Type.sized(Spec::Type::TEXT, 1, 80).check(name, "argument `name`")
-    (Spec::Type.where(4, "self > 0EUR", -> { Spec::Type.money(Spec::Type.decimal(2), "EUR") }) do |this|
+    (Spec::Type.where(5, "self > 0EUR", -> { Spec::Type.money(Spec::Type.decimal(2), "EUR") }) do |this|
       this > 0
     end).check(
       price,
@@ -261,7 +261,7 @@ module Shop
   # @why the goods are taken from the shelf at once, and wait fifteen minutes for the money
   def self.place(by, lines, note: Spec::NONE)
     Spec.rule do
-      (Spec::Type.where(5, "1 <= self.size <= 10", -> { Spec::Type.list(Line) }) do |this|
+      (Spec::Type.where(6, "1 <= self.size <= 10", -> { Spec::Type.list(Line) }) do |this|
         1 <= (link = this.size) && link <= 10
       end).check(
         lines,
@@ -335,7 +335,7 @@ module Shop
       self.cards = Spec::Maps.put(
         cards,
         by,
-        (Spec::Type.where(2, "self >= 0EUR", -> { Spec::Type.money(Spec::Type.decimal(2), "EUR") }) do |this|
+        (Spec::Type.where(3, "self >= 0EUR", -> { Spec::Type.money(Spec::Type.decimal(2), "EUR") }) do |this|
           this >= 0
         end).check(
           left,

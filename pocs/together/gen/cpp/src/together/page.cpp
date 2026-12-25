@@ -80,7 +80,7 @@ slg_program::together::page::Splice splice(const rt::Text& was, const rt::Text& 
                                           .add = rt::take(rt::drop(now, before), rt::size(now) - behind - before)});
 }
 
-// fn together.page.hears (together/page.slg:74)
+// fn together.page.hears (together/page.slg:75)
 slg_program::together::page::Pane hears(const slg_program::together::page::Pane& p,
                                         const rt::List<slg_program::together::model::Change>& cs) {
   return [&] {
@@ -97,7 +97,7 @@ slg_program::together::page::Pane hears(const slg_program::together::page::Pane&
 }
 
 // while the wire is whole, what is on its way is there at once
-// fn together.page.settled (together/page.slg:77)
+// fn together.page.settled (together/page.slg:78)
 slg_program::together::page::Table settled(const slg_program::together::page::Table& t) {
   return t.apart ? t : [&] {
     auto changed = t;
@@ -109,7 +109,7 @@ slg_program::together::page::Table settled(const slg_program::together::page::Ta
   }();
 }
 
-// fn together.page.sends (together/page.slg:82)
+// fn together.page.sends (together/page.slg:83)
 slg_program::together::page::Pane sends(const slg_program::together::page::Pane& p,
                                         const slg_program::together::model::Change& c) {
   return [&] {
@@ -121,7 +121,7 @@ slg_program::together::page::Pane sends(const slg_program::together::page::Pane&
 }
 
 // one person did something: it shows on their side, and is on its way to the other
-// fn together.page.told (together/page.slg:84)
+// fn together.page.told (together/page.slg:85)
 slg_program::together::page::Table told(program::Machine& ctx, slg_program::together::page::Side side,
                                         const slg_program::together::desk::Did& d,
                                         const rt::Option<slg_program::together::model::Key>& stands) {
@@ -150,7 +150,7 @@ slg_program::together::page::Table told(program::Machine& ctx, slg_program::toge
   }());
 }
 
-// fn together.page.key_before (together/page.slg:93)
+// fn together.page.key_before (together/page.slg:94)
 rt::Option<slg_program::together::model::Key> key_before(const slg_program::together::desk::Desk& d,
                                                          slg_program::together::shared::Count at) {
   rt::claim(slg_program::together::shared::valid_count(at), "argument `at`");
@@ -159,13 +159,13 @@ rt::Option<slg_program::together::model::Key> key_before(const slg_program::toge
 }
 
 // what the box of one side holds
-// fn together.page.text (together/page.slg:137)
+// fn together.page.text (together/page.slg:138)
 rt::Text text(program::Machine& ctx, slg_program::together::page::Side side) {
   return slg_program::together::shared::text(slg_program::together::page::pane(ctx, side).desk.text);
 }
 
 // where the caret of one side stands: behind its character, or where that was
-// fn together.page.caret_at (together/page.slg:140)
+// fn together.page.caret_at (together/page.slg:141)
 slg_program::together::shared::Count caret_at(program::Machine& ctx, slg_program::together::page::Side side) {
   const auto result = [&]() -> rt::Int {
     const auto subject = slg_program::together::page::pane(ctx, side).caret;
@@ -189,20 +189,20 @@ slg_program::together::shared::Count caret_at(program::Machine& ctx, slg_program
   return result;
 }
 
-// fn together.page.is_apart (together/page.slg:152)
+// fn together.page.is_apart (together/page.slg:153)
 bool is_apart(program::Machine& ctx) {
   return ctx.world.table.apart;
 }
 
 // what waits for the wire on its way to one side, as it will go over it
-// fn together.page.held_back (together/page.slg:154)
+// fn together.page.held_back (together/page.slg:155)
 rt::List<rt::Text> held_back(program::Machine& ctx, slg_program::together::page::Side side) {
   return rt::map(slg_program::together::page::pane(ctx, side).coming,
                  [&](const slg_program::together::model::Change& it) { return slg_program::together::wire::say(it); });
 }
 
 // who typed what, and what was erased and still marks its place
-// fn together.page.pieces (together/page.slg:160)
+// fn together.page.pieces (together/page.slg:161)
 rt::List<slg_program::together::page::Piece> pieces(program::Machine& ctx, slg_program::together::page::Side side) {
   const auto all = slg_program::together::page::pane(ctx, side).desk.text;
   return rt::fold(
@@ -215,7 +215,7 @@ rt::List<slg_program::together::page::Piece> pieces(program::Machine& ctx, slg_p
   });
 }
 
-// fn together.page.joined (together/page.slg:172)
+// fn together.page.joined (together/page.slg:173)
 rt::List<slg_program::together::page::Piece> joined(const rt::List<slg_program::together::page::Piece>& done,
                                                     const slg_program::together::page::Piece& p) {
   rt::claim(std::ranges::all_of(done, [](const auto& item) { return valid(item); }), "argument `done`");
@@ -234,7 +234,7 @@ rt::List<slg_program::together::page::Piece> joined(const rt::List<slg_program::
 }
 
 // a keystroke, a paste, a word deleted: whatever it was, the box holds this now and its caret is there
-// rule together.page.typed (together/page.slg:96)
+// rule together.page.typed (together/page.slg:97)
 void typed(program::Machine& ctx, slg_program::together::page::Side side, const rt::Text& now,
            slg_program::together::shared::Count caret) {
   rt::claim(slg_program::together::page::valid_side(side), "argument `side`");
@@ -248,7 +248,7 @@ void typed(program::Machine& ctx, slg_program::together::page::Side side, const 
 }
 
 // the caret went somewhere else, and nothing was typed
-// rule together.page.pointed (together/page.slg:106)
+// rule together.page.pointed (together/page.slg:107)
 void pointed(program::Machine& ctx, slg_program::together::page::Side side, slg_program::together::shared::Count at) {
   rt::claim(slg_program::together::page::valid_side(side), "argument `side`");
   rt::claim(slg_program::together::shared::valid_count(at), "argument `at`");
@@ -275,7 +275,7 @@ void pointed(program::Machine& ctx, slg_program::together::page::Side side, slg_
 }
 
 // one's own last step back, whatever the other did since
-// rule together.page.undo (together/page.slg:114)
+// rule together.page.undo (together/page.slg:115)
 void undo(program::Machine& ctx, slg_program::together::page::Side side) {
   rt::claim(slg_program::together::page::valid_side(side), "argument `side`");
   ctx.assign(ctx.world.table,
@@ -285,7 +285,7 @@ void undo(program::Machine& ctx, slg_program::together::page::Side side) {
 }
 
 // and forward again
-// rule together.page.redo (together/page.slg:121)
+// rule together.page.redo (together/page.slg:122)
 void redo(program::Machine& ctx, slg_program::together::page::Side side) {
   rt::claim(slg_program::together::page::valid_side(side), "argument `side`");
   ctx.assign(ctx.world.table,
@@ -295,7 +295,7 @@ void redo(program::Machine& ctx, slg_program::together::page::Side side) {
 }
 
 // cut, or joined again: then all that was held back comes at once
-// rule together.page.flip (together/page.slg:128)
+// rule together.page.flip (together/page.slg:129)
 void flip(program::Machine& ctx) {
   ctx.assign(ctx.world.table, slg_program::together::page::settled([&] {
     auto changed = ctx.world.table;

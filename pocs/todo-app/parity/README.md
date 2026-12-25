@@ -3,11 +3,13 @@
 > **Design, POC-local.** One set of command-line transcripts that every backend must reproduce byte for byte. It is the outside view of [the contract](../docs/contract.md); the spec's own tests are inside each backend.
 
 ```text
-bun scripts/parity/run.ts                 # every built backend, each case alone
+bun scripts/parity/run.ts                 # every backend, each case alone
 bun scripts/parity/run.ts --only rust     # one backend
-bun scripts/parity/run.ts --mix           # each step of a case on the next backend in turn: one store, four programs
+bun scripts/parity/run.ts --mix           # each step of a case on the next backend in turn: one store, eight programs
 bun scripts/parity/run.ts --race 40       # 40 concurrent adds spread over every backend, then one list
 ```
+
+A backend that is not built is an error, and so is a case that runs nothing: nobody would miss the answers.
 
 ## Case files
 

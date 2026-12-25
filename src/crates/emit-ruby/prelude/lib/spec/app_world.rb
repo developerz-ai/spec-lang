@@ -10,6 +10,10 @@ require_relative "testing/scheduler"
 module Spec
   # The time is the system's, chance too, and of what may run next the first does.
   class AppWorld < Testing::Scheduler
+    # Which call to the outside it is, the same whenever this step of this run is asked again. `run` is the task, the run's own
+    # key and the step, `parcels.bring/7/1.0.2`; `store` the number of the store: two may have a run of the same key.
+    Key = Data.define(:run, :store)
+
     # A call to the outside that is out, or that nobody makes yet. `task` and `number` say which run; `step` is where in it;
     # `name` the operation, `http.call`; `by` the number of the process that makes it, or nil. `came` is the reply until the
     # run has taken it: `Ok` with the value, `:lost`, or nil.
@@ -29,10 +33,14 @@ module Spec
 
     # The world begins: whatever is in it is where it is since `time`, and no timer was due before.
     def start(time)
-      count(:seed) { Random.urandom(4).unpack1("L") }
+      # As many bits as a number of any JSON has.
+      count(:seed) { Random.urandom(8).unpack1("Q") >> 11 }
       reach(time)
       @program.states.reject(&:hidden?).each { |state| placed(state) }
     end
+
+    # The number that was drawn when this world began.
+    def store = @world.public_send(@plan.counters).seed
 
     # It is `time`: nothing is due before.
     def reach(time) = rule(@plan.set).call([time])

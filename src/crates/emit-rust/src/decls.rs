@@ -1,6 +1,6 @@
 //! One module's file: its types, claims, constants, fns, rules, tests and laws, each with its origin.
 
-use crate::code::{As, Fx, of_word, word};
+use crate::code::{As, Fx, of_word, quoted, without_parens, word};
 use crate::cx::{Cx, Mode, doc};
 use crate::kernel::Caller;
 use crate::names::{self, bare, ident, is_literal, member, of_core};
@@ -402,7 +402,7 @@ fn const_item(cx: &mut Cx<'_>, module: ModuleId, id: ConstId) -> String {
     let (head, name) = (heading(cx, &c.info, "Constant"), cx.names.constant(id).to_string());
     if is_literal(cx.lir, id) {
         let (t, v) = match &c.value.kind {
-            ExprKind::Text(s) => ("&str".to_string(), format!("{s:?}")),
+            ExprKind::Text(s) => ("&str".to_string(), quoted(s)),
             _ => (cx.ty(&c.ty, Some(module)), Fx::new(cx, Some(module), false).expr(&c.value).text),
         };
         return format!("{head}pub const {name}: {t} = {v};");
@@ -471,15 +471,12 @@ pub fn guard(fx: &mut Fx<'_, '_>, g: &Guard) -> String {
     }
     let refused = if plain { crate::prim::not(&c).text } else { format!("!rt::holds({})?", crate::code::caught(&c)) };
     let refusal = fx.refusal(name, &g.error.args);
-    format!("if {refused} {{ {} return Err({}); }}", refusal.pre.join(" "), refusal.text)
+    format!("if {} {{ {} return Err({}); }}", without_parens(&refused), refusal.pre.join(" "), refusal.text)
 }
 
-/// `@memo(size: n)`: the body runs for arguments whose result is not kept.
-fn memo(fx: &mut Fx<'_, '_>, info: &Info, params: &[Param], result: &LTy, size: u64, body: &str) -> Vec<String> {
-    let by_value = |p: &Param| !matches!(p.check, DTy::Func(..));
-    if fx.has_m || !params.iter().all(by_value) {
-        fx.cx.unsupported(info.span, "`@memo` on a function that reads the world or takes a function");
-    }
+/// `@memo(size: n)`: the body runs for arguments whose result is not kept. It reads no world, though it may be given the
+/// machine for a function that it hands on.
+fn memo(fx: &mut Fx<'_, '_>, params: &[Param], result: &LTy, size: u64, body: &str) -> Vec<String> {
     let tys: Vec<LTy> = params.iter().map(|p| p.ty.clone()).collect();
     let args =
         params.iter().zip(names::params(params)).map(|(p, n)| match (fx.cx.copy(&p.ty), fx.lent.contains_key(&n)) {
@@ -516,7 +513,7 @@ fn fn_item(cx: &mut Cx<'_>, module: ModuleId, id: FnId) -> String {
     let mut steps = fx.olds(&f.info, &f.olds, &body);
     steps.extend(body);
     lines.extend(match f.memo {
-        Some(size) => memo(&mut fx, &f.info, &f.params, &f.result, size, &steps.join(" ")),
+        Some(size) => memo(&mut fx, &f.params, &f.result, size, &steps.join(" ")),
         None => steps,
     });
     function(&head, cx.names.func(id), &params, &ret, &lines.join(" "))

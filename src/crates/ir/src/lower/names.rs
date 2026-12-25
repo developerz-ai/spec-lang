@@ -61,13 +61,24 @@ pub(crate) enum Named {
 const NAMED: usize = 8;
 
 impl Lowerer {
-    /// `span` is a word that means `to`. The words of core's own files are no names of the program.
+    /// `span` is a word that means `to`.
     pub(crate) fn record(&self, span: Span, to: NameTarget) {
-        // One line of a template means another thing for each use of the kind (`template.rs` has what is the same).
-        if self.core || self.of_use.is_some_and(|file| file != span.file) {
-            return;
+        if self.is_recorded(span) {
+            self.names.borrow_mut().insert((span.file, span.lo), NameUse { span, to });
         }
-        self.names.borrow_mut().insert((span.file, span.lo), NameUse { span, to });
+    }
+
+    /// `span` is a word that means a type of the language, and not what `m` has of that name.
+    pub(crate) fn record_language(&self, m: ModuleId, name: &str, span: Span) {
+        if self.is_recorded(span) && self.in_module(m, name, span) != Err(LookupError::Unknown) {
+            self.of_language.borrow_mut().insert((span.file, span.lo));
+        }
+    }
+
+    /// The words of core's own files are no names of the program, and one line of a template means another thing for each
+    /// use of the kind (`template.rs` has what is the same).
+    fn is_recorded(&self, span: Span) -> bool {
+        !self.core && self.of_use.is_none_or(|file| file == span.file)
     }
 
     /// The module whose names the word at `span` means, in a declaration of `m`: the one it is written in.

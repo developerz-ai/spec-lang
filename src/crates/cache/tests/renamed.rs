@@ -70,7 +70,9 @@ fn programs() -> Vec<PathBuf> {
     let slow = ["evaluation-order", "limits-no-end", "order-of-ends"];
     let corpus = std::fs::read_dir(src.join("corpus")).unwrap().map(|e| e.unwrap().path());
     let corpus = corpus.filter(|dir| dir.is_dir() && !slow.iter().any(|name| dir.ends_with(name)));
-    corpus.chain([src.join("../pocs/todo-app/src")]).collect()
+    let all: Vec<PathBuf> = corpus.chain([src.join("../pocs/todo-app/src")]).collect();
+    assert!(all.len() > 200, "found only {} programs", all.len());
+    all
 }
 
 fn load(dir: &Path) -> (Program, LibPath) {

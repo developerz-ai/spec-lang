@@ -40,7 +40,7 @@ meet(e1, e2) = (min static, min monitored, union of trust)
 
 `bounded` levels compare only for the same scope shape; `sampled` levels from different generators do not compare. The report prints both verbatim.
 
-**Trust tokens** are content-addressed names for things outside the proof: `kernel@2` (the checker of certificates), `encode@4` (the translation from source to obligations), `room` (no call of a law is stopped for a number, a text or a collection too large to hold), `backend:ultimate@h`, `store:sql.unique`, `hw:disk.fsync`, `foreign:sha256@h`, `eval:sql_cases@h`, `model:m@v`. Each token carries a static level of its own. For a `backend:` token that level is called **transfer**: how it is known that the emitted code refines the meaning for the constructs this claim uses.
+**Trust tokens** are content-addressed names for things outside the proof: `kernel@2` (the checker of certificates), `encode@6` (the translation from source to obligations), `room` (no call of a law is stopped for a number, a text or a collection too large to hold), `pay.fast#post` (a promise the proof leans on that is not proven itself; of a `foreign` body it is `assumed`), `backend:ultimate@h`, `store:sql.unique`, `hw:disk.fsync`, `foreign:sha256@h`, `eval:sql_cases@h`, `model:m@v`. Each token carries a static level of its own. For a `backend:` token that level is called **transfer**: how it is known that the emitted code refines the meaning for the constructs this claim uses.
 
 | Transfer | Means |
 |---|---|
@@ -172,7 +172,7 @@ policy release
 
 `prove` writes the achieved evidence of every claim to a committed, content-hashed ledger, `spec-lang.ledger`; `test` prints what it ran and writes no evidence. The lock file, `spec-lang.lock`, holds pins and no evidence of claims. Three consequences:
 
-- **A drop is a diff.** Evidence for an unchanged claim cannot fall without a visible ledger change, which is what a human approves ([08-approval-and-anti-cheating](08-approval-and-anti-cheating.md)).
+- **A drop is a diff.** Evidence for an unchanged claim cannot fall without a visible ledger change, which is what a human approves ([08-approval-and-anti-cheating](08-approval-and-anti-cheating.md)). `prove` names each claim that the ledger loses, or may have lost where only its number is kept, and why.
 - **Invalidation is exact.** A new prover, backend, model or eval set invalidates the entries whose trust set names it, and no others.
 - **Policy reads the leaves.** The ledger stores the derivation's leaves, not only the summary triple.
 

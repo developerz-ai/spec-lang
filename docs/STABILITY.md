@@ -10,19 +10,28 @@ A program that one 1.x version checks without an error is checked without one by
 |---|---|
 | **The meaning of a program** | the same calls from the same world give the same replies, the same failures and the same world after, in the interpreter and in every language that prints the program |
 | **The grammar and [the card](idea/01-language-card.md)** | what parses goes on to parse; a form keeps its meaning. No word that could be a name becomes a reserved one |
-| **[The core library](idea/28-standard-library.md)** | no name goes, and none gives another answer |
+| **[The core library](idea/28-standard-library.md)**, the notes of the card | no name goes or changes its signature, and none gives another answer. A note stands where it stood |
 | **[The diagnostic codes](../src/crates/diag/codes.md)** | a code keeps its meaning. One that nothing reports any more is not used again for something else |
-| **[The reply of `--json`](../src/README.md#the-reply)**, the options, the exit codes | no key goes or changes its type. Exit 0 is well, 1 is red, 2 is a question that was asked wrongly |
-| **The tools of `spec-lang mcp`** | no tool and no argument goes, and none that could be left out is asked for |
+| **[The reply of `--json`](../src/README.md#the-reply)** | no key goes, changes its type or is left out where it was there each time. What is not promised of it is named there |
+| **The commands and their options** | none goes, and none takes less than it did. For work on the toolchain itself are `parse` and `lir`, and for its own tests `build --batch`, `prove --self-check` and `test --digests`: their help says so, and they may go |
+| **The exit codes** | 0 is well, 1 is red, 2 is a question that was asked wrongly. 3 is of `land` and `retrace`: nothing is red, and somebody has to look. A change makes something weaker and no commit says a word of it; some calls of the log could not be made again |
+| **The tools of `spec-lang mcp`** | no tool and no argument goes or takes less, and none that could be left out is asked for |
 | **What a project keeps** | `spec-lang.lock` and `spec-lang.ledger` of an earlier 1.x are read. The ledger may lose a claim to a new prover, and says so |
 | **What a printed app keeps** | [the store file](../libs/cli/real/README.md#the-store) of an app is read by the same app printed by a later 1.x, in any of the languages |
 | **The library `cli`** | an app's commands are called as before |
+
+## Where it runs
+
+| | Linux, x86-64 and arm64 | macOS, Intel and Apple silicon | Windows, x86-64 |
+|---|---|---|---|
+| `spec-lang` itself: check, test, edit, prove, `build` | yes | yes | yes |
+| the apps that `build` prints | yes | yes | no: they are printed there, and run on the other two. In WSL nobody has tried them |
 
 ## What may move
 
 | Moves in | What |
 |---|---|
-| any version | the words of a message, the layout of a report for people, the speed, the text of printed code and how it is split into files, where the cache is and what is in it |
+| any version | the words of a message, the layout of a report for people, the graph that `view --format json` prints, the speed, what one step of a `--budget` is, the text of printed code and how it is split into files, where the cache is and what is in it |
 | any version | an answer that was wrong: one that disagrees with the card, or one language that disagreed with the interpreter. The changelog names it, with a program that shows both answers |
 | a minor version | the random values that a seed draws. So a law that was green can turn red on a mistake that was always there; the counterexample is a run of the program and stays one |
 | a minor version | what a target refused as `E-UNSUPPORTED` may run there, and what is kept as `E-RESERVED` may get its meaning. New forms, codes, keys, tools and options come; a reader of `--json` passes over a key it does not know |
@@ -53,13 +62,19 @@ How to report one: [SECURITY.md](../SECURITY.md).
 | meaning, core library, store file | [the corpus](../src/corpus/README.md): the interpreter and every printed language give one answer, check by check, and `app-store` reads and writes the same bytes in each |
 | grammar | the reference grammar and the parser read every program of the repository, and reject the same broken ones |
 | codes | every code that can be reported has a program that gets it, and none outside the list is reported ([golden](../src/golden/README.md)) |
-| the reply | `crates/cli/tests/envelope.rs` pins the keys of each verb |
+| exit codes | `crates/cli/tests/`: `usage.rs`, `land.rs`, `retrace.rs` |
 
-These hold a version against itself.
+These hold a version against itself. Two more hold it against the one before:
+
+| Promise | Asked at every change |
+|---|---|
+| codes, reserved words, names and their signatures, notes, commands and options, tools and their arguments, the keys of `--json` and the kinds of their values | [`promised.json`](../scripts/release/promised.json) has them as the last release did. The leg `promises` asks the toolchain for its own, and is red when one is gone or of another kind. What is new it lists, for the changelog |
+| what a project and an app keep | [`src/kept/`](../src/kept/README.md) has a program, a lock file, a ledger and a store of each release: all are read, and the program and its app do the same in every language |
 
 ## Limits
 
-- No check yet compares a version with the one before it. Until one does, that half of the promise rests on review.
+- The meaning of a program is compared with that of the version before on the programs of `src/kept/` alone. For any other it rests on tests that a change could take away with what they test, and so on review.
+- A key of `--json` is on the list once one of the questions that are asked has shown it. The few that none can show are named in `scripts/release/promised.ts`.
+- That a word which is to go is named first, with a warning, rests on review: there is no check of it, and no code for such a warning.
 - The promise is about programs that the checks accept. What a form that is kept as `E-RESERVED` will mean is not decided.
-- Nothing has been deprecated, so nobody has seen such a warning.
 - `foreign` code, the C library behind it and the language a program is printed in have versions of their own.

@@ -78,6 +78,39 @@ pub enum End {
     Stop { code: &'static str, span: Span, says: String },
     /// The operation fails with this error, which a caller may handle.
     Fail(&'static str),
+    /// Of a whole declaration that is not followed where it is called: something in it stops the run, or each place that it
+    /// writes has a value of its type when it is done.
+    Body,
+}
+
+/// A claim that somebody else answers for: which one, by where it is owed and how a run that breaks it ends.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Owed {
+    /// `None`: whoever calls the declaration that is looked at.
+    pub at: Option<Span>,
+    pub end: End,
+}
+
+impl End {
+    /// Of a result that is not of its type; `span` is of the declaration that gave it.
+    pub fn of_result(span: Span) -> End {
+        End::Stop { code: "E-CLAIM", span, says: "the result: ".into() }
+    }
+
+    /// Whether it stops a run with this code at this place.
+    pub fn is_at(&self, with: &str, at: Span) -> bool {
+        matches!(self, End::Stop { code, span, .. } if *code == with && *span == at)
+    }
+
+    /// Whether the operation fails with this error.
+    pub fn is_failure(&self, error: &str) -> bool {
+        matches!(self, End::Fail(name) if *name == error)
+    }
+
+    /// Whether what it says of a run that it stops begins so.
+    pub fn says(&self, message: &str) -> bool {
+        matches!(self, End::Stop { says, .. } if message.starts_with(says.as_str()))
+    }
 }
 
 /// One claim, as the encoder found it.

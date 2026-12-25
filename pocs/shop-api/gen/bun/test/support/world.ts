@@ -108,12 +108,14 @@ export class TestEngine<W extends rt.Machine> extends rt.Engine<W> {
 
   /** `tasks.drain()`: time passes until no run sleeps. */
   drain(): null {
-    this.settle();
+    const call = new rt.Follows();
+    this.settle(call);
     const isWake = (d: rt.Due) => this.kernel.falls[d.what.kind]?.kind === "wake";
     const isTimer = (d: rt.Due) => this.kernel.falls[d.what.kind]?.kind === "timer";
     for (let due = this.due(); due.some(isWake); due = this.due()) {
+      call.turn();
       this.first(due.filter((d) => !isTimer(d)));
-      this.settle();
+      this.settle(call);
     }
     this.kernel.set(this.w, this.now());
     return null;

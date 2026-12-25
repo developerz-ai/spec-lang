@@ -1,5 +1,5 @@
 // Blocks: statements that bind, write, choose, repeat and fail.
-import type { Exprs, Scope, Var } from "./expr.ts";
+import { type Exprs, SAYS, type Scope, type Var } from "./expr.ts";
 import type { Rng } from "./rng.ts";
 import { list, type Node, render } from "./tree.ts";
 import type { Ty } from "./types.ts";
@@ -79,6 +79,9 @@ export class Body {
     if (gives !== undefined && nest > 0)
       choices.push([1, () => ["if ", x.val(T.BOOL, flat), " { return ", x.val(gives, { ...flat, deep: 1 }), "; }"]]);
     if (s.may.fail) choices.push([1, () => ["if ", x.val(T.BOOL, flat), " { fail ", this.error(flat), "; }"]]);
+    if (s.may.write && world.lent.length > 0) choices.push([5, () => this.lends(places, flat) ?? this.bound(s, flat)]);
+    if (s.may.write) choices.push([1, () => this.drawn(s)]);
+    if (s.may.write && nest < 2) choices.push([2, () => this.writer(s, nest)]);
     const rules = world.rules.filter((f) => s.may.emit || !f.emits);
     if (s.may.write && rules.length > 0) choices.push([4, () => [x.call(r.one(rules), { ...s, deep: 2 }), ";"]]);
     if (s.may.write && world.sends.length > 0) choices.push([4, () => [x.call(r.one(world.sends), { ...s, deep: 2 }), ";"]]);
@@ -92,6 +95,119 @@ export class Body {
       ]);
     const made = r.weighted(choices)();
     return Array.isArray(made) && /\.emit\($/.test(String(made[0])) ? [made, ";"] : made;
+  }
+
+  /** A place, or a part of one, lent to a rule that writes it. What it is afterwards is told, also where the rule failed. */
+  private lends(places: Var[], s: Scope): Node | undefined {
+    const { r, x } = this;
+    const all = places.flatMap((p) => this.parts(p, 3).map((part) => ({ ...part, root: p.name })));
+    const some = x.world.lent.flatMap((f) => all.filter((part) => part.ty.name === f.params[0]?.ty.name).map((part) => ({ f, part })));
+    if (some.length === 0) return undefined;
+    const { f, part } = r.one(some);
+    const call: Node = [
+      `${f.name}(`,
+      x.args(f.params, (p) => (p === f.params[0] ? `mut ${part.name}` : x.val(p.ty, { ...s, deep: 1 }))),
+      ")",
+    ];
+    const got = x.fresh("g");
+    const caught: Node = r.chance(0.5) ? ["try_call(", call, ")"] : [call, " else ", T.literal(f.result, r, 1)];
+    return r.chance(0.2) ? [call, ";"] : [`let ${got} = `, caught, `;\ntold.push("{${got}} {${part.root}}");`];
+  }
+
+  /** A place and those inside of it. An item of a list or an entry of a map may not be there. */
+  private parts(p: Var, deep: number): Var[] {
+    const { r } = this;
+    const { name, ty } = p;
+    const inside = (): Var[] => {
+      if (ty.k === "record") return ty.fields.map((f) => ({ name: `${name}.${f.name}`, ty: f.ty }));
+      if (ty.k === "Array") return [{ name: `${name}[${r.int(0, ty.size - 1)}]`, ty: ty.of }];
+      if (ty.k === "List") return [{ name: `${name}[${r.int(0, 1)}]`, ty: ty.of }];
+      if (ty.k === "Map") return [{ name: `${name}[${render(T.literal(ty.key, r, 1))}]`, ty: ty.of }];
+      return [];
+    };
+    return [p, ...(deep === 0 ? [] : inside().flatMap((part) => this.parts(part, deep - 1)))];
+  }
+
+  /** A local function that writes a state each time it is called, and calls of it in the statements that come. */
+  private writer(s: Scope, nest: number): Node {
+    const { r, x } = this;
+    const { world } = x;
+    const [name, one, from, to] = [x.fresh("v"), x.fresh("h"), x.any(), x.any()];
+    // It is kept, so it reads no `var` around it; what it writes may be what the statement that calls it reads.
+    const vars = [...s.vars.filter((v) => !v.place), { name: one, ty: from }];
+    const inside: Scope = { vars, calls: s.calls, deep: 1, may: { ...s.may, emit: false }, it: false, gives: to };
+    const more = r.chance(0.5) ? [this.stmts(inside, 3, nest + 1)] : [];
+    const writes = [...more, ...r.many(1, 2, () => this.write(r.one(world.states), inside))];
+    const call = { name, from, to };
+    s.calls = [...(s.calls ?? []), call];
+    const arg = () => x.val(from, { ...s, deep: 1 });
+    const again: Node = r.chance(0.8) ? ["\n", this.calledBy(name, from, to, arg)] : "";
+    return [`let ${name} = ${one} => {\n`, list("stmt", "\n", writes), "\nreturn ", x.syn(to, inside), ";\n};", again];
+  }
+
+  /** Statements that write `to` only where `solved` holds of `one`: there, in a loop, or by a function that is kept. */
+  behind(solved: (of: string) => string, one: Var, to: Var, s: Scope): Node {
+    const { r, x } = this;
+    const flat: Scope = { ...s, vars: [...s.vars], deep: 1 };
+    // Another value than it begins with, so that the claim is false; or whatever a rule it is lent to or a write comes to.
+    const writes = (s: Scope): Node => {
+      const other = Array.from({ length: 9 }, () => T.literal(to.ty, r)).find((v) => render(v) !== to.first);
+      if (other !== undefined && r.chance(0.6)) return [`${to.name} = `, other, ";"];
+      return (r.chance(0.4) ? this.lends([to], s) : undefined) ?? this.write(to, s);
+    };
+    const way = r.int(0, 3);
+    if (way === 0) return [`if ${solved(one.name)} {\n`, this.stmts(flat, 2, 1), "\n", writes(flat), "\n}"];
+    if (way === 1) {
+      const m = x.fresh("m");
+      const inside: Scope = { ...flat, vars: [...s.vars, { name: m, ty: T.INT }] };
+      return [`for ${m} in 0..<${r.int(1, 3)} {\nif ${solved(one.name)} {\n`, writes(inside), "\n}\n}"];
+    }
+    // The function asks for itself, or whoever calls it does.
+    const asks = way === 2;
+    const [name, h, gives] = [x.fresh("v"), x.fresh("h"), x.any()];
+    const from = asks ? one.ty : x.any();
+    const inside: Scope = { ...flat, vars: [...s.vars, { name: h, ty: from }] };
+    const [write, back] = [writes(inside), x.syn(gives, inside)];
+    const body: Node = asks ? [`if ${solved(`${SAYS}[${from.name}](${h})`)} {\n`, write, "\n}"] : write;
+    const calls = this.calledBy(name, from, gives, () => (asks ? one.name : x.val(from, flat)));
+    const made: Node = [`let ${name} = ${h} => {\n`, body, "\nreturn ", back, ";\n};\n"];
+    return asks ? [made, calls] : [made, `if ${solved(one.name)} {\n`, calls, "\n}"];
+  }
+
+  /** Calls of a function value: by itself, in a loop, by what the library does to a list, by a function it is handed to, by the condition of a loop. */
+  private calledBy(name: string, from: Ty, to: Ty, arg: () => Node): Node {
+    const { r, x } = this;
+    const [a, b, m, n] = [x.fresh("v"), x.fresh("v"), x.fresh("m"), x.fresh("h")];
+    const many = (): Node => [`(says[List[${from.name}]]([`, list("arg", ", ", r.many(1, 3, arg)), "]))"];
+    const tells = `\ntold.push("{${a}}");`;
+    return r.one<() => Node>([
+      () => [`let ${a} = ${name}(`, arg(), `);\nlet ${b} = ${name}(`, arg(), `);\ntold.push("{${a}} {${b}}");`],
+      () => [`for ${m} in `, many(), ` {\nlet ${a} = ${name}(${m});${tells}\n}`],
+      () => [`let ${a} = `, many(), `.map(${name});${tells}`],
+      () => [`let ${a} = `, many(), `.map(${n} => ${name}(${n}));${tells}`],
+      () => [`let ${a} = `, many(), `.filter(${n} => ${name}(${n}) == ${render(T.literal(to, r, 1))}).size;${tells}`],
+      () => [
+        `let ${a} = `,
+        many(),
+        `.fold(0, (${m}, ${n}) => if ${name}(${n}) == ${render(T.literal(to, r, 1))} then ${m} else ${m} + 1);${tells}`,
+      ],
+      () => [`let ${a} = lends(`, arg(), `, ${name});${tells}`],
+      () => [
+        `var ${m} = 0;\nwhile ${name}(`,
+        arg(),
+        `) == ${render(T.literal(to, r, 1))} and ${m} < 2 { ${m} = ${m} + 1; }\ntold.push("{${m}}");`,
+      ],
+    ])();
+  }
+
+  /** What the machine draws: a number, or an id that nobody has. */
+  private drawn(s: Scope): Node {
+    const { r, x } = this;
+    const [name, ids] = [x.fresh("v"), x.world.types.filter((t) => t.k === "Id" && t.name.startsWith("Id["))];
+    const ty = ids.length > 0 && r.chance(0.5) ? r.one(ids) : T.INT;
+    s.vars.push({ name, ty });
+    const lo = r.int(-3, 3);
+    return `let ${name}: ${ty.name} = ${ty.k === "Id" ? "Id.fresh()" : `random.int(${lo}..=${lo + r.int(0, 9)})`};`;
   }
 
   /** A failure; `Held` has data. */
@@ -115,7 +231,7 @@ export class Body {
     const { r, x } = this;
     const { ty, name } = p;
     const goes = r.chance(0.8);
-    if (goes && ty.k === "record") {
+    if (goes && ty.k === "record" && ty.fields.length > 0) {
       const f = r.one(ty.fields);
       return this.kept({ name: `${name}.${f.name}`, ty: f.ty }, s);
     }
@@ -184,7 +300,7 @@ export class Body {
           },
         ]);
     }
-    if (ty.k === "record") {
+    if (ty.k === "record" && ty.fields.length > 0) {
       const f = r.one(ty.fields);
       choices.push([4, () => this.write({ name: `${name}.${f.name}`, ty: f.ty }, s)]);
     }

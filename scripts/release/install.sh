@@ -88,9 +88,10 @@ main() {
   mv -f "$dir/.$bin.new" "$dir/$bin"
   echo "$("$dir/$bin" --version) is $dir/$bin"
   case ":$PATH:" in
-    *":$dir:"*) echo "next: spec-lang init hello" ;;
-    *) echo "next: put $dir on your PATH, then spec-lang init hello" ;;
+    *":$dir:"*) ;;
+    *) echo "next: export PATH=\"$dir:\$PATH\"" && echo "      and the same line in the profile of your shell" ;;
   esac
+  echo "next: spec-lang init hello"
 }
 
 main

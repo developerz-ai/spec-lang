@@ -3,7 +3,7 @@
 > **Hand projection.** There is no `spec-lang build` for a game app. This folder is what one model session wrote by hand from `src/hop/*.slg`, `src/apps/bun.slg`, `docs/game-vocabulary.md` and `docs/contract.md`, standing in for `spec-lang build --target bun`. Paths are relative to the POC root (`pocs/platformer/`) unless they start with `out/bun/`.
 
 - **Projected by:** Claude Fable 5.2 (`claude-fable-5-2`), one session, `As of 2026-11-24`.
-- **Toolchain:** Bun 1.5.0, TypeScript 5.9.3 (strict, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), Biome 2.3.8, the system `cc` for the shim.
+- **Toolchain:** Bun 1.5.0, TypeScript 7.0.2 (strict, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), Biome 2.6.10, the system `cc` for the shim.
 - **Gate:** `out/bun/bin/check` (`bun install --frozen-lockfile`, shim, `biome check`, `tsc --noEmit`, `bun test` under `xvfb-run -a` when no display is set, `bin/build`). Passes: 172 tests, 0 failures.
 - **Parity:** `bun scripts/parity/run.ts --only bun` gives 46/46. Run with `--only bun,rust`, the four `shot` hashes agree with the Rust backend's.
 - **Wall-clock:** about 20 minutes from the first read to this file, measurements included.
@@ -73,7 +73,7 @@ Other things the interface left to this code:
 | Package | Version | Kind | Replaces |
 |---|---|---|---|
 | `fast-check` | 4.10.2 | dev | a hand-written seeded generator for law traces, box pairs and the hash differential; shrinks a failing trace |
-| `typescript`, `@types/bun`, `@biomejs/biome` | 5.9.3, 1.5.0, 2.3.8 | dev | (toolchain) |
+| `typescript`, `@types/bun`, `@biomejs/biome` | 7.0.2, 1.5.0, 2.6.10 | dev | (toolchain) |
 
 No runtime dependency; `trustedDependencies` is `[]`. The argument parser is by hand because contract section 2 fixes its bytes.
 

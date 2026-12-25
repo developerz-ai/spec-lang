@@ -1,7 +1,7 @@
 //! Rows that not every caller may see or change: `@access(owner -> all)` on a state (`docs/idea/27-authorization.md`).
 
 use super::*;
-use crate::refs::{RefKind, Target, refs_of};
+use crate::refs::{Phase, RefKind, Target, refs_of};
 use crate::shape::open;
 use crate::ty::Ty;
 
@@ -78,12 +78,13 @@ impl Program {
     }
 
     /// The states whose rows the caller of `d` is asked about: of a rule or a task those it writes, of a `fn` those it
-    /// reads; by itself, or through what it calls that names no caller.
+    /// reads; by itself, or through what it calls that names no caller. Not those that its `@access` reads: that one is
+    /// asked of all the rows, before it is known which of them the caller sees.
     pub fn rows_asked(&self, d: DeclRef) -> BTreeSet<StateId> {
         let kind = if matches!(d, DeclRef::Fn(_)) { RefKind::Reads } else { RefKind::Writes };
         let (mut seen, mut todo, mut out) = (BTreeSet::from([d]), vec![d], BTreeSet::new());
         while let Some(at) = todo.pop() {
-            for r in refs_of(self, at) {
+            for r in refs_of(self, at).into_iter().filter(|r| !matches!(r.phase, Phase::Access | Phase::Cases)) {
                 match r.to {
                     Target::Decl(DeclRef::State(s)) if r.kind == kind && !self.state(s).access.is_empty() => {
                         out.insert(s);

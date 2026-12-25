@@ -6,7 +6,7 @@ module Checks
   module SheetCellChecks
     SUITE = Spec::Testing.suite
 
-    # test a_name_is_read_as_its_cell (sheet/cell.slg:96)
+    # test a_name_is_read_as_its_cell (sheet/cell.slg:99)
     def self.a_name_is_read_as_its_cell(at)
       Spec.assert(Sheet::Cell.named(Sheet::Cell.name_(at)) == Spec::Some.new(at))
       nil
@@ -30,31 +30,36 @@ module Checks
     )
     SUITE.case(
       "sheet.cell.col_named case[1]",
+      -> { Sheet::Cell.col_named("{") },
+      SUITE.gives { Spec::NONE }
+    )
+    SUITE.case(
+      "sheet.cell.col_named case[2]",
       -> { Sheet::Cell.col_named("Z") },
       SUITE.gives { Spec::Some.new(26) }
     )
     SUITE.case(
-      "sheet.cell.col_named case[2]",
+      "sheet.cell.col_named case[3]",
       -> { Sheet::Cell.col_named("aB") },
       SUITE.gives { Spec::Some.new(28) }
     )
     SUITE.case(
-      "sheet.cell.col_named case[3]",
+      "sheet.cell.col_named case[4]",
       -> { Sheet::Cell.col_named("zz") },
       SUITE.gives { Spec::Some.new(702) }
     )
     SUITE.case(
-      "sheet.cell.col_named case[4]",
+      "sheet.cell.col_named case[5]",
       -> { Sheet::Cell.col_named("AAA") },
       SUITE.gives { Spec::NONE }
     )
     SUITE.case(
-      "sheet.cell.col_named case[5]",
+      "sheet.cell.col_named case[6]",
       -> { Sheet::Cell.col_named("") },
       SUITE.gives { Spec::NONE }
     )
     SUITE.case(
-      "sheet.cell.col_named case[6]",
+      "sheet.cell.col_named case[7]",
       -> { Sheet::Cell.col_named("A1") },
       SUITE.gives { Spec::NONE }
     )
@@ -80,11 +85,16 @@ module Checks
     )
     SUITE.case(
       "sheet.cell.row_named case[4]",
-      -> { Sheet::Cell.row_named("01") },
+      -> { Sheet::Cell.row_named("1:") },
       SUITE.gives { Spec::NONE }
     )
     SUITE.case(
       "sheet.cell.row_named case[5]",
+      -> { Sheet::Cell.row_named("01") },
+      SUITE.gives { Spec::NONE }
+    )
+    SUITE.case(
+      "sheet.cell.row_named case[6]",
       -> { Sheet::Cell.row_named("") },
       SUITE.gives { Spec::NONE }
     )
@@ -113,6 +123,11 @@ module Checks
     SUITE.case("sheet.cell.named case[4]", -> { Sheet::Cell.named("A1B") }, SUITE.gives { Spec::NONE })
     SUITE.case("sheet.cell.named case[5]", -> { Sheet::Cell.named("SUM") }, SUITE.gives { Spec::NONE })
     SUITE.case("sheet.cell.named case[6]", -> { Sheet::Cell.named("") }, SUITE.gives { Spec::NONE })
+    SUITE.case(
+      "sheet.cell.size_of case[0]",
+      -> { Sheet::Cell.size_of(Sheet::Cell::Block.new(top: 2, left: 3, bottom: 4, right: 4)) },
+      SUITE.gives { 6 }
+    )
     SUITE.property(
       "sheet.cell.a_name_is_read_as_its_cell",
       SUITE.mentions([0, 1, 2, 5, 10, 26, 48, 57, 96, 97, 122, 702, 10000], ["0"]) do

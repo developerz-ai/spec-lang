@@ -29,6 +29,22 @@ module Checks
       -> { Todo::Model.is_title("a\u{85}b") },
       SUITE.gives { false }
     )
+    SUITE.case(
+      "todo.model.is_title case[7]",
+      -> { Todo::Model.is_title("a\u{2029}b") },
+      SUITE.gives { false }
+    )
+    SUITE.case("todo.model.is_title case[8]", -> { Todo::Model.is_title("a b~") }, SUITE.gives { true })
+    SUITE.case(
+      "todo.model.is_title case[9]",
+      -> { Todo::Model.is_title("a\u{1F}b") },
+      SUITE.gives { false }
+    )
+    SUITE.case(
+      "todo.model.is_title case[10]",
+      -> { Todo::Model.is_title("a\u{7F}b") },
+      SUITE.gives { false }
+    )
     SUITE.case("todo.model.is_tag case[0]", -> { Todo::Model.is_tag("home") }, SUITE.gives { true })
     SUITE.case(
       "todo.model.is_tag case[1]",
@@ -40,5 +56,11 @@ module Checks
     SUITE.case("todo.model.is_tag case[4]", -> { Todo::Model.is_tag("a b") }, SUITE.gives { false })
     SUITE.case("todo.model.is_tag case[5]", -> { Todo::Model.is_tag("-x") }, SUITE.gives { false })
     SUITE.case("todo.model.is_tag case[6]", -> { Todo::Model.is_tag("--all") }, SUITE.gives { false })
+    SUITE.case("todo.model.is_tag case[7]", -> { Todo::Model.is_tag("az-09") }, SUITE.gives { true })
+    SUITE.case("todo.model.is_tag case[8]", -> { Todo::Model.is_tag("a`") }, SUITE.gives { false })
+    SUITE.case("todo.model.is_tag case[9]", -> { Todo::Model.is_tag("a{") }, SUITE.gives { false })
+    SUITE.case("todo.model.is_tag case[10]", -> { Todo::Model.is_tag("a/") }, SUITE.gives { false })
+    SUITE.case("todo.model.is_tag case[11]", -> { Todo::Model.is_tag("a:") }, SUITE.gives { false })
+    SUITE.case("todo.model.is_tag case[12]", -> { Todo::Model.is_tag("a,") }, SUITE.gives { false })
   end
 end

@@ -12,21 +12,41 @@ export function editsComeAfterTheFile(w: World): null {
   return null;
 }
 
-/** test every_edit_has_its_words (sheet/command.slg:90) */
+/** test a_file_comes_out_as_it_was_typed (sheet/command.slg:90): a file is saved as it was typed, or its formulas would be gone, with its last line, whether or not a line break ends it; and one that is empty stays so */
+export function aFileComesOutAsItWasTyped(w: World): null {
+  sheetCommand.run(w, "1,=A1", ["typed"]);
+  check.assert(w.fx.out.text() === "1,=A1\r\n");
+  sheetCommand.run(w, "", []);
+  check.assert(w.fx.out.text() === "1,=A1\r\n");
+  return null;
+}
+
+/** test every_edit_has_its_words (sheet/command.slg:98) */
 export function everyEditHasItsWords(w: World): null {
-  sheetCommand.run(w, "1,2\n=A1+B1\n", ["put A1 =B1 * 2", "insert 1", "insert A", "delete B", "undo", "typed"]);
+  sheetCommand.run(w, "1,2\n=A1+B1\n", [
+    "put A1 =B1 * 2",
+    "insert 1",
+    "insert A",
+    "delete B",
+    "undo",
+    "redo",
+    "undo",
+    "typed",
+  ]);
   check.assert(w.fx.out.text() === ",,\r\n,=C2*2,2\r\n,=B2+C2,\r\n");
   return null;
 }
 
-/** test a_formula_is_answered_where_it_stands (sheet/command.slg:98) */
+/** test a_formula_is_answered_where_it_stands (sheet/command.slg:108) */
 export function aFormulaIsAnsweredWhereItStands(w: World): null {
   sheetCommand.run(w, "1,2\n", ["=SUM(1:1)", "=A1+B1", "put A1 5", "=A1+B1", "=C9"]);
   check.assert(w.fx.out.text() === "#ERROR!\n3\n7\n0\n");
+  sheetCommand.run(w, "1,2\n", ["=A1-B1"]);
+  check.assert(w.fx.out.text() === "#ERROR!\n3\n7\n0\n-1\n");
   return null;
 }
 
-/** test what_is_no_edit_is_refused (sheet/command.slg:103) */
+/** test what_is_no_edit_is_refused (sheet/command.slg:115) */
 export function whatIsNoEditIsRefused(w: World): null {
   check.fails(
     rt.unit,
@@ -35,6 +55,7 @@ export function whatIsNoEditIsRefused(w: World): null {
     () => ["sort"],
   );
   check.fails(rt.unit, () => sheetCommand.run(w, "1\n", ["undo", "undo"]), "NothingToUndo");
+  check.fails(rt.unit, () => sheetCommand.run(w, "1\n", ["undo", "redo", "redo"]), "NothingToRedo");
   check.fails(
     rt.unit,
     () => sheetCommand.run(w, '1"\n', []),

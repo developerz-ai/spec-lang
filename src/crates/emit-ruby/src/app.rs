@@ -9,6 +9,7 @@ use spec_lang_diag::{Diag, Severity};
 use spec_lang_emit::library::{Runtime, Runtimes};
 use spec_lang_emit::model::{AppModel, ErrorShape, Site, TaskShape, TypeIndex, Waits};
 use spec_lang_lir::{Manifest, OutFile};
+use std::borrow::Cow;
 
 /// The language's folder under a library's `real/`.
 const LANG: &str = "ruby";
@@ -20,7 +21,10 @@ pub(crate) fn project(g: &Gen<'_>, name: &str) -> Result<Vec<OutFile>, Vec<Diag>
     // The runtimes read the printed program itself. The model is asked whether an app can be made of it, and what waits.
     let model = runtimes.model(lir, &g.facts, app)?;
     let used: Vec<&Runtime> = std::iter::once(&runtimes.runner).chain(&runtimes.others).collect();
-    let libraries = used.iter().copied().map(Library::of).collect::<Result<Vec<_>, _>>().map_err(|d| vec![d])?;
+    let mut libraries = used.iter().copied().map(Library::of).collect::<Result<Vec<_>, _>>().map_err(|d| vec![d])?;
+    for r in runtimes.apart(lir, &model) {
+        libraries.push(Library::of(r).map_err(|d| vec![d])?.calls(r));
+    }
     let packages: Vec<(&str, &str)> =
         used.iter().flat_map(|r| r.all("package")).map(|p| p.split_once(' ').unwrap_or((p, ""))).collect();
     let exe = format!("exe/{}", runtimes.executable);
@@ -34,7 +38,7 @@ pub(crate) fn project(g: &Gen<'_>, name: &str) -> Result<Vec<OutFile>, Vec<Diag>
 
     let mut project = project::base(g).map_err(|d| vec![d])?;
     for r in used {
-        let files = if model.waits.is_some() { r.files_waiting("") } else { r.files("") };
+        let files = runtimes.files(lir, r, "", &model);
         project.extend(files.map_err(|d| vec![d])?);
     }
     project.text("lib/app.rb", glue(app, &libraries, waiting, answers, &generated));
@@ -53,17 +57,24 @@ fn problem(message: String) -> Diag {
 /// How the glue loads a library's runtime.
 struct Library<'a> {
     /// The file it requires, under `lib/`.
-    entry: &'a str,
+    entry: Cow<'a, str>,
     /// The Ruby module that file defines.
-    module: &'a str,
+    module: Cow<'a, str>,
 }
 
 impl<'a> Library<'a> {
     fn of(r: &'a Runtime) -> Result<Self, Diag> {
         match (r.get("entry"), r.get("module")) {
-            (Some(entry), Some(module)) => Ok(Library { entry, module }),
+            (Some(entry), Some(module)) => Ok(Library { entry: entry.into(), module: module.into() }),
             _ => Err(problem(format!("{}/runtime.conf names no `entry` and `module`", r.place()))),
         }
+    }
+
+    /// What of it only an app has that asks somebody outside: a module of its own.
+    fn calls(&self, r: &Runtime) -> Self {
+        let main = r.of_calls("main");
+        let entry = main.strip_prefix("lib/").unwrap_or(&main).to_string();
+        Library { entry: entry.into(), module: format!("{}::Calls", self.module).into() }
     }
 }
 
@@ -97,6 +108,8 @@ fn waiting(g: &Gen<'_>, runner: &Runtime, app: &AppModel, waits: &Waits) -> Resu
     };
     let errors: Vec<String> = waits.journal.errors.iter().map(error).collect::<R<_>>()?;
     let told = [
+        // One that stays though nothing waits in it has no states of the kernel, and then nobody moves them.
+        format!("waits: {}", !waits.states.is_empty()),
         format!("falls: {}", waits.falls),
         format!("tasks: {}", hash(&tasks)),
         format!("asks: {}", hash(&asks)),
@@ -119,12 +132,12 @@ fn glue(
     answers: Option<String>,
     generated: &str,
 ) -> String {
-    let entries = libraries.iter().map(|l| l.entry).chain(waiting.as_ref().and_then(|w| w.entry.as_deref()));
+    let entries = libraries.iter().map(|l| &*l.entry).chain(waiting.as_ref().and_then(|w| w.entry.as_deref()));
     let requires: String = entries.map(|entry| format!("require_relative {}\n", code::string(entry))).collect();
-    let modules: Vec<&str> = libraries.iter().map(|l| l.module).collect();
+    let modules: Vec<&str> = libraries.iter().map(|l| &*l.module).collect();
     let (mut told, mut main, mut given) = (String::new(), "LIBRARIES.first", String::new());
     if let Some(w) = &waiting {
-        let says = "  # Whether something can fall due; of each task the hash of its body, for a run ends on the one it began with; and\n  # what the tasks ask of the outside, with what the journal of a run is read by.";
+        let says = "  # Whether something in it waits, and can fall due; of each task the hash of its body, for a run ends on the one it\n  # began with; and what the tasks ask of the outside, with what the journal of a run is read by.";
         told = format!("{says}\n  WAITS = {}.freeze\n", w.told);
         given = "**WAITS, ".into();
         if w.entry.is_some() {

@@ -16,6 +16,7 @@ export interface OutHandler extends rt.Handler {
 /** The `http` effects of library `http`. */
 export interface HttpHandler extends rt.Handler {
   send(request: http.Call): null;
+  refuse(request: http.Call, why: http.Refused): null;
   answer(request: http.Call): http.Reply;
   calls(): readonly http.Call[];
   reply(status: bigint, body: string): null;
@@ -62,7 +63,7 @@ export const states = rt.lazy((): readonly rt.StateInfo<World>[] => [
       rt.id("User"),
       rt.where(
         rt.money(rt.decimal(2), "EUR"),
-        rt.claim(2, "self >= 0EUR", (self: bigint) => self >= 0n),
+        rt.claim(3, "self >= 0EUR", (self: bigint) => self >= 0n),
       ),
     ),
     set: (w, v) => {
@@ -126,7 +127,7 @@ export class World implements rt.Machine {
         rt.id("User"),
         rt.where(
           rt.money(rt.decimal(2), "EUR"),
-          rt.claim(2, "self >= 0EUR", (self: bigint) => self >= 0n),
+          rt.claim(3, "self >= 0EUR", (self: bigint) => self >= 0n),
         ),
       ),
       this.cards,

@@ -10,6 +10,12 @@ export interface End {
   readonly end: unknown;
 }
 
+/** Why a check failed. Where a value may have a label it says none, and the whole message may hold one. */
+export function reason(end: unknown): string {
+  if (end instanceof rt.Failure) return rt.said(`ended with ${rt.failure.show(rt.failureValue(end))}`);
+  return rt.said(end instanceof CheckFailed || end instanceof rt.Stop ? end.message : String(end));
+}
+
 const FAILED = 2;
 
 /** How much an end says of its check: a failure more than a hole, a hole more than a foreign body. */

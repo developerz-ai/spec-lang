@@ -101,7 +101,7 @@ std::string lines_of(const rt::meta::App& app, const Logged& call, bool first) {
 }  // namespace
 
 CallLog::CallLog(std::string path) : path_(std::move(path)) {
-  if (!path_.empty()) fd_ = UniqueFd{::open(path_.c_str(), O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0666)};
+  if (!path_.empty()) fd_ = UniqueFd{::open(path_.c_str(), O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0600)};
 }
 
 bool CallLog::add(const rt::meta::App& app, const Logged& call) const {

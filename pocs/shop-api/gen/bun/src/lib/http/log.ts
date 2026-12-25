@@ -1,7 +1,7 @@
 // The `http` library's runtime for TypeScript (libs/http/real/ts): a line for each request on standard error. It has no value
 // that somebody sent but who they are, so none with a label.
 
-import { writeAll } from "../cli/shell.ts";
+import { toLog } from "../cli/shell.ts";
 import { quote } from "../cli/store/codec.ts";
 import type { Answer } from "./answer.ts";
 import type { Route } from "./routes.ts";
@@ -29,5 +29,5 @@ export function note<W>(asked: Asked<W>, answer: Answer, at: Date, ms: number): 
     ...(stop === undefined ? [] : [`"stop":${quote(stop)}`]),
     `"ms":${ms.toFixed(1)}`,
   ];
-  writeAll(2, `{${members.join(",")}}\n`);
+  toLog(`{${members.join(",")}}\n`);
 }

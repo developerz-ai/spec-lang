@@ -49,8 +49,8 @@ pub(crate) fn inlinable(b: &Block) -> bool {
 }
 
 impl Fx<'_> {
-    /// The lines of a body: `check` is what every `return` value must meet; `value` asks for `nil` where a
-    /// body of type `()` ends without a `return`.
+    /// The lines of a body: `check` is what every `return` value must meet; `value` asks for what the body gives, `nil`
+    /// where one of type `()` ends without a `return`.
     pub(crate) fn body_lines(&mut self, b: &Block, check: Option<String>, value: bool) -> R<Vec<String>> {
         let saved = std::mem::replace(&mut self.result_check, check);
         let out = self.block_lines(b, value);
@@ -78,14 +78,16 @@ impl Fx<'_> {
             return Ok(lines);
         }
         match &last.kind {
-            StmtKind::Return(Some(e)) => lines.extend(self.returned(e)?),
+            StmtKind::Return(Some(e)) if value => lines.extend(self.returned(e)?),
+            StmtKind::Return(Some(e)) => lines.extend(self.effect_lines(e)?),
             StmtKind::If { cond, then, els: Some(els) } => {
                 let cond = self.expr(cond)?.s;
-                let then = self.block_lines(then, true)?;
-                let els = self.block_lines(els, true)?;
+                let then = self.block_lines(then, value)?;
+                let els = self.block_lines(els, value)?;
                 lines.push(if_text(&cond, &then, Some(&els)));
             }
-            _ => lines.push("nil".into()),
+            _ if value => lines.push("nil".into()),
+            _ => {}
         }
         Ok(lines)
     }
@@ -190,12 +192,11 @@ impl Fx<'_> {
     fn stmt(&mut self, s: &Stmt, rest: &[Stmt]) -> R<Vec<String>> {
         Ok(match &s.kind {
             StmtKind::Let { name, mutable, check, value, .. } => {
-                let mut v = self.expr(value)?.s;
-                if let Some(t) = check {
-                    v = self.checked(t, v, &format!("`{name}`"))?;
-                }
                 let read = walk::locals(rest).read.contains(name);
-                let ruby = self.bind(name, *mutable, read);
+                let (ruby, v) = self.bind_to((name, *mutable, read), |fx| {
+                    let v = fx.expr(value)?.s;
+                    if let Some(t) = check { fx.checked(t, v, &format!("`{name}`")) } else { Ok(v) }
+                })?;
                 vec![assign(&ruby, &v)]
             }
             StmtKind::Assign { place, value } => self.assign(s.span, place, value)?,

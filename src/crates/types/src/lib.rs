@@ -26,12 +26,12 @@ pub use infer::{arguments, head};
 pub use labels::Labels;
 pub use oblige::{Fact, Goal, ObKind, Obligation};
 pub use offer::{Offer, members_of};
-pub use settle::{Owned, settle, settle_owned};
+pub use settle::{Owned, settle_owned};
 pub use ty::{Type, TypeArg, arg, erase};
 
 use by_expr::ByExpr;
 use spec_lang_diag::Diag;
-use spec_lang_ir::{CoreHead, DeclRef, Expr, ExprId, FnId, Place, Program, RuleId, StateId, Stmt, TypeId};
+use spec_lang_ir::{CoreHead, DeclRef, Expr, ExprId, FnId, MutOp, Place, Program, RuleId, StateId, TypeId};
 use spec_lang_syntax::FileId;
 use std::any::Any;
 use std::borrow::Borrow;
@@ -46,11 +46,13 @@ pub fn infer(prog: &Program) -> (Typed, Vec<Diag>) {
     (typed, errors)
 }
 
-/// [`infer`], and where nothing is wrong the calls of members that it found are made ([`settle`]).
+/// [`infer`], and the calls of members that it found are made (`settle.rs`), also beside a mistake somewhere else: whoever
+/// asks further must not take one of them for something it is not. Their names are added where nothing is wrong.
 pub fn infer_and_settle(prog: &mut Program) -> (Typed, Vec<Diag>) {
     let (mut typed, errors) = infer(prog);
+    let called = settle::settle(prog, &mut typed);
     if errors.is_empty() {
-        settle(prog, &mut typed);
+        settle::name(prog, called);
     }
     (typed, errors)
 }
@@ -77,6 +79,9 @@ pub struct Typed {
     only_state: ByExpr<StateId>,
     /// The members that statements call on a place, by where the statement starts.
     calls: BTreeMap<(FileId, u32), Called>,
+    /// The statements that change a collection by a word of the language, which a declared member has too: by where they
+    /// start.
+    changes: BTreeMap<(FileId, u32), MutOp>,
     /// By where the place starts.
     places: BTreeMap<(FileId, u32), Vec<(TypeId, u32)>>,
     /// The result of each declaration that writes none.
@@ -95,11 +100,6 @@ impl Typed {
 
     pub fn member(&self, e: &Expr) -> Option<&Member> {
         self.members.get(e.id)
-    }
-
-    /// What the statement that starts here calls, where it is a member of a declared type.
-    pub fn called(&self, s: &Stmt) -> Option<&Called> {
-        self.calls.get(&(s.span.file, s.span.lo))
     }
 
     pub fn else_kind(&self, e: &Expr) -> Option<ElseKind> {

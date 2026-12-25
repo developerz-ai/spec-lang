@@ -37,6 +37,7 @@ add_library(program STATIC
   src/chess/tests/opponent.cpp
   src/chess/tests/reach.cpp
   src/chess/tests/rules.cpp
+  src/chess/tests/table.cpp
   src/chess/tests/walk.cpp
   src/program/machine.cpp
   src/rt/atomic.cpp

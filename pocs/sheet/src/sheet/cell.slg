@@ -31,6 +31,7 @@ pub fn letters(col: ColNo) -> Text = {
 
 @cases(
   "a" -> Some(1),
+  "\{" -> none,
   "Z" -> Some(26),
   "aB" -> Some(28),
   "zz" -> Some(702),
@@ -49,6 +50,7 @@ pub fn col_named(typed: Text) -> Option[ColNo] = {
   "10000" -> Some(10000),
   "10001" -> none,
   "0" -> none,
+  "1:" -> none,
   "01" -> none,
   "" -> none,
 )
@@ -87,6 +89,7 @@ pub fn just(at: Cell) -> Block = Block(at.row, left: at.col, bottom: at.row, rig
 pub fn holds(b: Block, at: Cell) -> Bool =
   b.top <= at.row <= b.bottom and b.left <= at.col <= b.right;
 
+@cases(Block(2, left: 3, bottom: 4, right: 4) -> 6)
 pub fn size_of(b: Block) -> Int = (b.bottom - b.top + 1) * (b.right - b.left + 1);
 
 @why("row by row, as a person reads")

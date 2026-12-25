@@ -1,0 +1,3 @@
+use shelf.lend;
+
+law nobody_lends_what_is_gone(t: Trace[lend]) = t.states.all(w => w.left >= 0);

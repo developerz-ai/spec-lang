@@ -168,7 +168,7 @@ fn worded(g: &Gen<'_>, d: &DTy) -> Option<Worded> {
         DTy::Url => (&["url"], "value.text".into(), "value = Url{data.text()};".into(), Some("read_url(text)".into())),
         DTy::Id(_) => (&["id"], "value.n".into(), "value = Id{data.integer()};".into(), None),
         DTy::Token => (&["token"], "value.text".into(), "value = Token{data.text()};".into(), None),
-        DTy::Word(_) => (&["word"], "Int{value}".into(), format!("value = to_word<{ty}>(data.integer());"), None),
+        DTy::Word(_) => (&["word"], "Int{value}".into(), "value = to_word<W>(data.integer());".into(), None),
         DTy::Decimal { scale } => {
             let read = |text: &str| format!("read_decimal<{scale}>({text})");
             let back = read_or(&read("data.text()"), "*read", "a Decimal");
@@ -189,10 +189,15 @@ fn worded(g: &Gen<'_>, d: &DTy) -> Option<Worded> {
 
 fn of_runtime(g: &Gen<'_>, model: &AppModel) -> String {
     let (mut included, mut bodies) = (BTreeSet::new(), BTreeSet::new());
-    for Worded { ty, headers, data, back, .. } in model.types.iter().filter_map(|t| worded(g, &t.declared)) {
+    for t in &model.types {
+        let Some(Worded { ty, headers, data, back, .. }) = worded(g, &t.declared) else { continue };
         included.extend(headers.iter().map(|header| format!("#include \"rt/{header}.hpp\"\n")));
+        // rt/data.hpp has declared the two for every word.
+        let is_word = matches!(base(g.lir, &t.declared), DTy::Word(_));
+        let (head, by, ty) =
+            if is_word { ("template <Word W>", "W", "W") } else { ("inline", &*format!("const {ty}&"), &*ty) };
         bodies.insert(format!(
-            "inline Data to_data(const {ty}& value) {{\nreturn Data{{{data}}};\n}}\ninline void from_data(const Data& data, {ty}& value) {{\n{back}\n}}\n"
+            "{head} Data to_data({by} value) {{\nreturn Data{{{data}}};\n}}\n{head} void from_data(const Data& data, {ty}& value) {{\n{back}\n}}\n"
         ));
     }
     let (headers, bodies): (String, String) = (included.into_iter().collect(), bodies.into_iter().collect());
@@ -492,6 +497,7 @@ impl Kept {
 
 /// What the manifest says of an operation that a library makes.
 fn ask(g: &Gen<'_>, model: &AppModel, libs: &Runtimes, a: &Ask) -> String {
+    // [`app`] has refused a library that makes it and does not say where.
     let made_by = libs.maker(g.lir, a).and_then(|r| r.get("module")).unwrap_or(UNPRINTED);
     let ty = |t: TypeIndex| g.dty(&model.types[t].declared);
     let each = |one: &dyn Fn((usize, &ParamShape)) -> String| {
@@ -520,7 +526,8 @@ fn waits(g: &Gen<'_>, model: &AppModel, libs: &Runtimes, w: &Waits) -> String {
         let (body, runs) = (string_literal(&t.body), string_literal(key_of(t.runs)));
         format!("{{{task}, {body}, {runs}, {}}}", g.rule_const(t.task))
     });
-    let live = if g.lir.kernel.is_some() {
+    // An app that stays though nothing waits in it has no states of the kernel, and then nobody moves them.
+    let live = if !w.states.is_empty() {
         ".live = [](Machine& ctx) -> rt::Waiting& { return ctx; },\n.settle = [](Machine& ctx) { ctx.stand(ctx.world); },\n"
     } else {
         ""
@@ -617,7 +624,7 @@ fn manifest(g: &Gen<'_>, model: &AppModel, libs: &Runtimes, what: &str) -> Vec<U
     c.push_str(&g.family_includes(&named(lir, model), None));
     let asks = model.waits.iter().flat_map(|w| &w.asks).filter_map(|a| libs.maker(lir, a));
     let makers: BTreeSet<String> =
-        asks.filter_map(|r| Some(format!("lib/{}/{}", r.library, r.get("entry")?))).collect();
+        asks.filter_map(|r| Some(format!("lib/{}/{}", r.library, r.of_calls(r.get("entry")?)))).collect();
     makers.iter().for_each(|header| {
         let _ = writeln!(c, "#include \"{header}\"");
     });
@@ -663,8 +670,12 @@ const BUILD_SCRIPT: &str = "#!/usr/bin/env bash
 # Builds the app's executable and its tests into build/.
 set -euo pipefail
 cd \"$(dirname \"$0\")/..\"
-# Not by `exec`: when this script alone is ended, the build goes on and keeps its lock.
-cmake -P bin/build.cmake
+# When this script alone is ended, the build goes on and keeps its lock: so not by `exec`, and also when nobody reads
+# what it says any more.
+trap '' PIPE
+cmake \"-DBUILT=build/built.$$\" -P bin/build.cmake
+# Without the file it failed, and has said why.
+rm \"build/built.$$\" 2>/dev/null
 ";
 
 const CHECK_SCRIPT: &str = "#!/usr/bin/env bash
@@ -677,16 +688,16 @@ bin/build
 # A test that opens a window needs a display: a virtual one is started when there is none.
 if [ -z \"${DISPLAY:-}\" ] && command -v xvfb-run >/dev/null; then
   # -noreset: without it the server starts anew when its last client leaves, and a window opened just then finds none.
-  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" ctest --test-dir build --output-on-failure
+  xvfb-run -a -s \"-screen 0 1280x1024x24 -noreset\" ctest --test-dir build --no-tests=error --output-on-failure
 else
-  ctest --test-dir build --output-on-failure
+  ctest --test-dir build --no-tests=error --output-on-failure
 fi
 ";
 
-/// A key the runner's `runtime.conf` must have.
-fn needed<'r>(app: &Manifest, runner: &'r Runtime, key: &str) -> Result<&'r str, Vec<Diag>> {
-    runner.get(key).ok_or_else(|| {
-        let what = format!("app {}: `{key}` is missing in the runtime.conf of `{}` for cpp", app.name, runner.library);
+/// A key that the `runtime.conf` of a library must have for what the app asks of it.
+fn needed<'r>(app: &Manifest, runtime: &'r Runtime, key: &str) -> Result<&'r str, Vec<Diag>> {
+    runtime.get(key).ok_or_else(|| {
+        let what = format!("app {}: `{key}` is missing in the runtime.conf of `{}` for cpp", app.name, runtime.library);
         vec![Diag::unsupported(app.span, what).with_decl(app.qualified.clone())]
     })
 }
@@ -787,11 +798,14 @@ pub fn app(lir: &Lir, name: &str, keeps: Option<&dyn Keeps>) -> Result<Vec<OutFi
             module += "::waits";
         }
     }
+    for maker in model.waits.iter().flat_map(|w| &w.asks).filter_map(|a| libs.maker(lir, a)) {
+        needed(app, maker, "entry")?;
+        needed(app, maker, "module")?;
+    }
     let mut copied = Vec::new();
     for r in libs.all() {
         let into = format!("lib/{}", r.library);
-        let files = if waits { r.files_waiting(&into) } else { r.files(&into) };
-        copied.extend(files.map_err(|d| vec![d])?);
+        copied.extend(libs.files(lir, r, &into, &model).map_err(|d| vec![d])?);
     }
 
     let what = format!("app {} ({}.slg)", app.qualified, app.module.replace('.', "/"));

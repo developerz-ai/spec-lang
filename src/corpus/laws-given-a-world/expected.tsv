@@ -4,3 +4,5 @@ tank.another_world	fail	F-LAW
 tank.never_below_nothing	fail	F-LAW
 tank.it_looks_only_once	fail	F-LAW
 halves.below	fail	E-WORLD
+rounds.not_with_a_round	fail	E-OPEN
+rounds.not_with_a_late_one	fail	E-OPEN

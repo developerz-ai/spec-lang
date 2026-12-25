@@ -20,6 +20,12 @@ fn chosen(names: &[&str]) -> Result<Vec<String>, String> {
     named(&loaded, names).map(|cs| cs.into_iter().map(|c| c.name(p)).collect())
 }
 
+/// Every check of the todo program.
+fn every() -> Vec<String> {
+    let loaded = Project::open(&todo()).unwrap().check(&Overlay::new()).unwrap();
+    all(&loaded).into_iter().map(|c| c.name(&loaded.program.prog)).collect()
+}
+
 fn why(name: &str) -> String {
     chosen(&[name]).unwrap_err()
 }
@@ -33,11 +39,11 @@ fn a_name_is_a_check_a_module_or_what_reaches_a_declaration() {
     assert!(rows(&["todo.laws"]).iter().all(|c| c.starts_with("todo.laws.")));
     assert_eq!((rows(&["laws"]).len(), rows(&["todo.laws"]).len()), (7, 7));
     // A directory of modules is all of them.
-    assert_eq!(rows(&["todo"]).len(), 35);
+    assert_eq!(rows(&["todo"]), every());
     // A declaration: its own checks and those that name it, however far.
     assert_eq!(rows(&["next_only_grows"]), ["todo.laws.next_only_grows"]);
     let badge = rows(&["todo.render.tag_text"]);
-    assert!(badge.contains(&"todo.render.line case[0]".to_string()) && badge.len() < 35, "{badge:?}");
+    assert!(badge.contains(&"todo.render.line case[0]".to_string()) && badge.len() < every().len(), "{badge:?}");
 }
 
 #[test]

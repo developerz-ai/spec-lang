@@ -19,11 +19,13 @@ pub struct Sender<'a, P: Program> {
     /// The lock of `<path>.out.lock`; none while another process has it.
     place: Option<Lock>,
     stays: bool,
+    /// So many of the kept lines, the first, were sent and are there still, for the store took no write.
+    said: usize,
 }
 
 impl<'a, P: Program> Sender<'a, P> {
     pub fn of(turns: Turns<'a, P>, store: Option<&'a Store>) -> Self {
-        Sender { turns, store, place: None, stays: false }
+        Sender { turns, store, place: None, stays: false, said: 0 }
     }
 
     /// Takes the place for as long as the process lives. Whoever is told to end while it waits for the place goes
@@ -41,26 +43,46 @@ impl<'a, P: Program> Sender<'a, P> {
         Ok(())
     }
 
-    /// A turn of the app; it is the sender after it when there is something to send and nobody else is.
+    /// A turn of the app, which takes out what was said and is there still; it is the sender after it when there is
+    /// something to send and nobody else is.
     pub fn turn(&mut self, calls: &mut [&mut dyn Call<P>]) -> Result<Left, Failure> {
         let (store, place) = (self.store, &mut self.place);
-        self.turns.take(calls, |left| {
+        let left = self.turns.take(calls, self.said, |left| {
             if let Some(store) = store.filter(|_| place.is_none() && !left.lines.is_empty()) {
                 *place = store.sender(Duration::ZERO).ok();
             }
-        })
+        })?;
+        self.said = 0;
+        Ok(left)
     }
 
-    /// Sends what the last turn left, and what others left meanwhile, unless another process does.
-    pub fn send(&mut self, mut lines: Vec<String>) -> Result<(), Failure> {
+    /// Whoever stayed and was told to end takes out what was said and is there still. For that it waits as long as a command
+    /// does; after it, or where the store takes no write, the next one says it again.
+    pub fn finish(&mut self) {
+        self.turns.wait_for(PATIENCE);
+        if self.said > 0 && self.turns.sent(self.said, |_| ()).is_ok() {
+            self.said = 0;
+        }
+    }
+
+    /// Sends what the last turn left, and what others left meanwhile, unless another process does. Whoever stays is given
+    /// what the store did not let go of, and comes with it again.
+    pub fn send(&mut self, mut lines: Vec<String>) -> Result<Vec<String>, Failure> {
         if self.store.is_some() && self.place.is_none() {
-            return Ok(());
+            return Ok(Vec::new());
         }
         while !lines.is_empty() {
-            say(&lines)?;
-            lines = self.sent(lines.len())?;
+            if let Some(new) = lines.get(self.said..).filter(|new| !new.is_empty()) {
+                say(new)?;
+            }
+            self.said = lines.len();
+            match self.sent(lines.len()) {
+                Err(Failure::Store(StoreError::Unwritable | StoreError::Contended)) if self.stays => return Ok(lines),
+                left => lines = left?,
+            }
+            self.said = 0;
         }
-        Ok(())
+        Ok(lines)
     }
 
     /// Takes the lines out that were sent; those that are left.
@@ -75,8 +97,9 @@ impl<'a, P: Program> Sender<'a, P> {
             });
             match left {
                 Ok(left) => return Ok(left.lines),
-                // They were sent, so they have to go, however long others are at the store.
-                Err(Failure::Store(StoreError::Contended)) => {}
+                // They were sent, so they have to go, however long others are at the store. Whoever stays has more to do
+                // meanwhile.
+                Err(Failure::Store(StoreError::Contended)) if !self.stays => {}
                 Err(why) => return Err(why),
             }
         }

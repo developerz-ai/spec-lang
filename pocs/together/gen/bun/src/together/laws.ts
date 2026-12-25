@@ -7,13 +7,13 @@ import * as model from "./model.ts";
 import * as room from "./room.ts";
 import * as shared from "./shared.ts";
 
-/** fn follows (together/laws.slg:23) */
+/** fn follows (together/laws.slg:28) */
 export function follows(log: readonly model.Change[], c: model.Change): boolean {
   const mine = log.filter((it: model.Change) => it.name.by === c.name.by);
   return c.name.no === BigInt(mine.length) + 1n && matchAct(log, mine, c.act);
 }
 
-/** fn match_act (together/laws.slg:28) */
+/** fn match_act (together/laws.slg:33) */
 export function matchAct(log: readonly model.Change[], mine: readonly model.Change[], a: model.Act): boolean {
   switch (a.kind) {
     case "Edit": {
@@ -33,7 +33,7 @@ export function matchAct(log: readonly model.Change[], mine: readonly model.Chan
   }
 }
 
-/** fn typed_it (together/laws.slg:35) */
+/** fn typed_it (together/laws.slg:40) */
 export function typedIt(c: model.Change, key: model.Key): boolean {
   const subject = c.act;
   switch (subject.kind) {
@@ -47,7 +47,7 @@ export function typedIt(c: model.Change, key: model.Key): boolean {
   }
 }
 
-/** fn typed_by (together/laws.slg:66) */
+/** fn typed_by (together/laws.slg:76) */
 export function typedBy(c: model.Change): string {
   rt.check(model.Change, c, "argument `c`");
   const subject = c.act;
@@ -62,7 +62,7 @@ export function typedBy(c: model.Change): string {
   }
 }
 
-/** fn is_from (together/laws.slg:72) */
+/** fn is_from (together/laws.slg:82) */
 export function isFrom(c: model.Cell, change: model.Change): boolean {
   rt.check(model.Cell, c, "argument `c`");
   rt.check(model.Change, change, "argument `change`");
@@ -83,7 +83,7 @@ export function isFrom(c: model.Cell, change: model.Change): boolean {
   }
 }
 
-/** fn erasers (together/laws.slg:84) */
+/** fn erasers (together/laws.slg:94) */
 export function erasers(log: readonly model.Change[]): rt.OrdMap<model.Key, rt.OrdSet<model.Name>> {
   rt.check(rt.list(model.Change), log, "argument `log`");
   let by: rt.OrdMap<model.Key, rt.OrdSet<model.Name>> = rt.OrdMap.empty<model.Key, rt.OrdSet<model.Name>>(model.Key);
@@ -98,7 +98,7 @@ export function erasers(log: readonly model.Change[]): rt.OrdMap<model.Key, rt.O
   return by;
 }
 
-/** fn erased_in (together/laws.slg:92) */
+/** fn erased_in (together/laws.slg:102) */
 export function erasedIn(c: model.Change): readonly model.Key[] {
   rt.check(model.Change, c, "argument `c`");
   const subject = c.act;
@@ -113,7 +113,7 @@ export function erasedIn(c: model.Change): readonly model.Key[] {
   }
 }
 
-/** fn undone (together/laws.slg:98): the edits whose last word is that they are undone */
+/** fn undone (together/laws.slg:108): the edits whose last word is that they are undone */
 export function undone(log: readonly model.Change[]): rt.OrdSet<model.Name> {
   rt.check(rt.list(model.Change), log, "argument `log`");
   let gone: rt.OrdSet<model.Name> = rt.OrdSet.empty(model.Name);
@@ -137,30 +137,30 @@ export function undone(log: readonly model.Change[]): rt.OrdSet<model.Name> {
   return gone;
 }
 
-/** fn common (together/laws.slg:124) */
+/** fn common (together/laws.slg:134) */
 export function common(a: readonly model.Cell[], b: readonly model.Cell[]): readonly model.Key[] {
   const there = b.map((it: model.Cell) => it.key);
   return a.map((it: model.Cell) => it.key).filter((it: model.Key) => rt.contains(there, it));
 }
 
-/** fn still_coming (together/laws.slg:142) */
+/** fn still_coming (together/laws.slg:161) */
 export function stillComing(sent: readonly model.Change[], desks: rt.OrdMap<bigint, desk.Desk>, to: bigint): bigint {
   rt.check(room.Seat, to, "argument `to`");
   return desks.has(to) ? BigInt(desk.lacks(desks.at(to), sent).length) : BigInt(sent.length);
 }
 
-/** fn read (together/laws.slg:152) */
+/** fn read (together/laws.slg:171) */
 export function read(desks: rt.OrdMap<bigint, desk.Desk>, who: bigint): string {
   rt.check(room.Seat, who, "argument `who`");
   return desks.has(who) ? shared.text(desks.at(who).text) : "";
 }
 
-/** fn spliced (together/laws.slg:164) */
+/** fn spliced (together/laws.slg:183) */
 export function spliced(t: string, at: bigint, cut: bigint, add: string): string {
   return `${rt.takeText(t, at)}${add}${rt.dropText(t, rt.add(at, cut))}`;
 }
 
-/** fn spared (together/laws.slg:183) */
+/** fn spared (together/laws.slg:202) */
 export function spared(before: desk.Desk, after: desk.Desk, who: bigint): boolean {
   rt.check(model.Site, who, "argument `who`");
   const was = shared.shown(before.text).filter((it: model.Cell) => it.key.of_.by !== who);
@@ -175,7 +175,7 @@ export function spared(before: desk.Desk, after: desk.Desk, who: bigint): boolea
   );
 }
 
-/** fn onward (together/laws.slg:197) */
+/** fn onward (together/laws.slg:216) */
 export function onward(line: readonly model.Cell[]): boolean {
   return rt
     .range(0n, BigInt(line.length), false)
@@ -187,7 +187,7 @@ export function onward(line: readonly model.Cell[]): boolean {
     );
 }
 
-/** fn backward (together/laws.slg:205) */
+/** fn backward (together/laws.slg:224) */
 export function backward(line: readonly model.Cell[]): boolean {
   return rt
     .range(0n, BigInt(line.length), false)
@@ -202,7 +202,7 @@ export function backward(line: readonly model.Cell[]): boolean {
     });
 }
 
-/** fn excused (together/laws.slg:211): Lemma 5: a character that must stand between them, or typing onward would be torn */
+/** fn excused (together/laws.slg:230): Lemma 5: a character that must stand between them, or typing onward would be torn */
 export function excused(line: readonly model.Cell[], a: model.Cell, b: bigint): boolean {
   if (rt.equal(a.after, rt.at(line, b).after)) {
     return false;
@@ -214,7 +214,7 @@ export function excused(line: readonly model.Cell[], a: model.Cell, b: bigint): 
     .some((i: bigint) => !stems(line, rt.at(line, i), a.after));
 }
 
-/** fn start_of (together/laws.slg:218) */
+/** fn start_of (together/laws.slg:237) */
 export function startOf(line: readonly model.Cell[], key: rt.Option<model.Key>): bigint {
   rt.check(rt.option(model.Key), key, "argument `key`");
   if (key.kind === "Some") {
@@ -227,7 +227,7 @@ export function startOf(line: readonly model.Cell[], key: rt.Option<model.Key>):
   return -1n;
 }
 
-/** fn stems (together/laws.slg:223): typed behind `from`, or behind something that was, and so on */
+/** fn stems (together/laws.slg:242): typed behind `from`, or behind something that was, and so on */
 export function stems(line: readonly model.Cell[], c: model.Cell, from: rt.Option<model.Key>): boolean {
   let at: rt.Option<model.Key> = c.after;
   for (const _ of line) {
@@ -239,7 +239,17 @@ export function stems(line: readonly model.Cell[], c: model.Cell, from: rt.Optio
   return rt.equal(at, from);
 }
 
-/** law a_change_follows_what_it_speaks_of (together/laws.slg:19): a change has the next number of whoever made it, and speaks of what had been typed by then */
+/** law a_history_ends (together/laws.slg:19): seven changes are a whole history, whoever makes the last one and however: until then nobody is stopped, and a longer one makes every law dearer and shows nothing more */
+export function aHistoryEnds(t: rt.Trace<WorldValue>): boolean {
+  return t.steps.every(
+    (s: rt.Step<WorldValue>) =>
+      ((subject: rt.Reply) => subject.kind === "Err" && subject.error.name === "Enough")(s.reply) ===
+        s.before.sent.length >= 7 &&
+      !((subject: rt.Reply) => subject.kind === "Err" && subject.error.name === "PastTheEnd")(s.reply),
+  );
+}
+
+/** law a_change_follows_what_it_speaks_of (together/laws.slg:24): a change has the next number of whoever made it, and speaks of what had been typed by then */
 export function aChangeFollowsWhatItSpeaksOf(t: rt.Trace<WorldValue>): boolean {
   return t.states.every((w2: WorldValue) =>
     rt
@@ -249,7 +259,16 @@ export function aChangeFollowsWhatItSpeaksOf(t: rt.Trace<WorldValue>): boolean {
   );
 }
 
-/** law a_desk_is_what_its_person_did (together/laws.slg:41): everybody sits on their own seat; the steps back that are left are their edits that hold, the last one first; and forward are those they undid since */
+/** law everybody_has_their_own (together/laws.slg:46): what a person did is in their own text at once: nobody waits for the network to bring them what they typed themselves */
+export function everybodyHasTheirOwn(t: rt.Trace<WorldValue>): boolean {
+  return t.states.every((w2: WorldValue) =>
+    w2.sent.every(
+      (c: model.Change) => w2.desks.has(c.name.by) && shared.has(w2.desks.at(c.name.by).text.heard, c.name),
+    ),
+  );
+}
+
+/** law a_desk_is_what_its_person_did (together/laws.slg:51): everybody sits on their own seat; the steps back that are left are their edits that hold, the last one first; and forward are those they undid since */
 export function aDeskIsWhatItsPersonDid(t: rt.Trace<WorldValue>): boolean {
   return t.states.every((w2: WorldValue) =>
     w2.desks.keys().every((k: bigint) => {
@@ -272,7 +291,7 @@ export function aDeskIsWhatItsPersonDid(t: rt.Trace<WorldValue>): boolean {
   );
 }
 
-/** law a_text_holds_what_its_changes_say (together/laws.slg:53): every character is there once, as the change that typed it says, with everybody who erased it; and nothing else is */
+/** law a_text_holds_what_its_changes_say (together/laws.slg:63): every character is there once, as the change that typed it says, with everybody who erased it; and nothing else is */
 export function aTextHoldsWhatItsChangesSay(t: rt.Trace<WorldValue>): boolean {
   return t.states.every((w2: WorldValue) =>
     w2.desks.values().every((d: desk.Desk) => {
@@ -296,7 +315,7 @@ export function aTextHoldsWhatItsChangesSay(t: rt.Trace<WorldValue>): boolean {
   );
 }
 
-/** law same_changes_same_text (together/laws.slg:113): nobody decides, and still they agree: who has heard the same changes reads the same text, whatever order they came in, late and twice */
+/** law same_changes_same_text (together/laws.slg:123): nobody decides, and still they agree: who has heard the same changes reads the same text, whatever order they came in, late and twice */
 export function sameChangesSameText(t: rt.Trace<WorldValue>): boolean {
   return t.states.every((w2: WorldValue) =>
     w2.desks
@@ -312,7 +331,7 @@ export function sameChangesSameText(t: rt.Trace<WorldValue>): boolean {
   );
 }
 
-/** law one_order_for_all (together/laws.slg:119): two characters stand in the same order for everybody who has both, whatever else they have */
+/** law one_order_for_all (together/laws.slg:129): two characters stand in the same order for everybody who has both, whatever else they have */
 export function oneOrderForAll(t: rt.Trace<WorldValue>): boolean {
   return t.states.every((w2: WorldValue) =>
     w2.desks
@@ -328,12 +347,12 @@ export function oneOrderForAll(t: rt.Trace<WorldValue>): boolean {
   );
 }
 
-/** law twice_is_once (together/laws.slg:129): a message that comes twice changes nothing */
+/** law twice_is_once (together/laws.slg:139): a message that comes twice changes nothing */
 export function twiceIsOnce(t: rt.Trace<WorldValue>): boolean {
   return t.steps.every((s: rt.Step<WorldValue>) => rt.equal(s.after, s.before));
 }
 
-/** law what_comes_is_kept (together/laws.slg:133): what the network brings is taken: none of it is refused, and none forgotten */
+/** law what_comes_is_kept (together/laws.slg:143): what the network brings is taken: none of it is refused, and none forgotten */
 export function whatComesIsKept(t: rt.Trace<WorldValue>): boolean {
   return t.steps.every((s: rt.Step<WorldValue>) => {
     const to = rt.eventArg(s.event, "to", { "together.room.bring": 0, "together.room.bring_all": 0 }) as bigint;
@@ -345,14 +364,31 @@ export function whatComesIsKept(t: rt.Trace<WorldValue>): boolean {
   });
 }
 
-/** law nothing_waits_for_ever (together/laws.slg:145): who has been told everything has it all in: nothing waits for what will never come */
+/** law nothing_comes_from_nothing (together/laws.slg:152): a network brings what somebody sent and nothing else: it has nothing to bring exactly when nothing is on its way, and nothing to bring again when nothing came */
+export function nothingComesFromNothing(t: rt.Trace<WorldValue>): boolean {
+  return t.steps.every((s: rt.Step<WorldValue>) => {
+    const onItsWay = stillComing(
+      s.before.sent,
+      s.before.desks,
+      rt.eventArg(s.event, "to", { "together.room.bring": 0, "together.room.bring_again": 0 }) as bigint,
+    );
+    return (
+      ((subject: rt.Reply) => subject.kind === "Err" && subject.error.name === "NothingComes")(s.reply) ===
+        (s.event.rule.id === "together.room.bring" && onItsWay === 0n) &&
+      ((subject: rt.Reply) => subject.kind === "Err" && subject.error.name === "NothingCame")(s.reply) ===
+        (s.event.rule.id === "together.room.bring_again" && onItsWay === BigInt(s.before.sent.length))
+    );
+  });
+}
+
+/** law nothing_waits_for_ever (together/laws.slg:164): who has been told everything has it all in: nothing waits for what will never come */
 export function nothingWaitsForEver(t: rt.Trace<WorldValue>): boolean {
   return t.states.every((w2: WorldValue) =>
     w2.desks.values().every((d: desk.Desk) => !(desk.lacks(d, w2.sent).length === 0) || d.text.waiting.size === 0n),
   );
 }
 
-/** law an_edit_does_what_it_says (together/laws.slg:155): what a person does, they see: so many characters go, those come in their place, and nothing else moves */
+/** law an_edit_does_what_it_says (together/laws.slg:174): what a person does, they see: so many characters go, those come in their place, and nothing else moves */
 export function anEditDoesWhatItSays(t: rt.Trace<WorldValue>): boolean {
   return t.steps.every((s: rt.Step<WorldValue>) => {
     const seen = read(s.before.desks, rt.eventArg(s.event, "who", { "together.room.edit": 0 }) as bigint);
@@ -369,7 +405,7 @@ export function anEditDoesWhatItSays(t: rt.Trace<WorldValue>): boolean {
   });
 }
 
-/** law nothing_typed_is_lost (together/laws.slg:166): nothing typed is lost unless somebody erased it: what a person reads is what was typed by the edits that hold, less what those erased */
+/** law nothing_typed_is_lost (together/laws.slg:185): nothing typed is lost unless somebody erased it: what a person reads is what was typed by the edits that hold, less what those erased */
 export function nothingTypedIsLost(t: rt.Trace<WorldValue>): boolean {
   return t.states.every((w2: WorldValue) =>
     w2.desks.values().every((d: desk.Desk) => {
@@ -389,7 +425,7 @@ export function nothingTypedIsLost(t: rt.Trace<WorldValue>): boolean {
   );
 }
 
-/** law undo_leaves_the_others_alone (together/laws.slg:178): undo takes back one's own last edit and nothing else: what others typed is still read, and comes back only where nobody else erased it too */
+/** law undo_leaves_the_others_alone (together/laws.slg:197): undo takes back one's own last edit and nothing else: what others typed is still read, and comes back only where nobody else erased it too */
 export function undoLeavesTheOthersAlone(t: rt.Trace<WorldValue>): boolean {
   return t.steps.every(
     (s: rt.Step<WorldValue>) =>
@@ -418,17 +454,17 @@ export function undoLeavesTheOthersAlone(t: rt.Trace<WorldValue>): boolean {
   );
 }
 
-/** law typed_onward_stays_together (together/laws.slg:193): typing onward: what was typed behind a character stands right behind it; only what others typed there too may be between */
+/** law typed_onward_stays_together (together/laws.slg:212): typing onward: what was typed behind a character stands right behind it; only what others typed there too may be between */
 export function typedOnwardStaysTogether(t: rt.Trace<WorldValue>): boolean {
   return t.states.every((w2: WorldValue) => w2.desks.values().every((d: desk.Desk) => onward(d.text.line)));
 }
 
-/** law typed_backward_stays_together (together/laws.slg:201): typing backward, each piece in front of the last: the same, but where typing onward says otherwise */
+/** law typed_backward_stays_together (together/laws.slg:220): typing backward, each piece in front of the last: the same, but where typing onward says otherwise */
 export function typedBackwardStaysTogether(t: rt.Trace<WorldValue>): boolean {
   return t.states.every((w2: WorldValue) => w2.desks.values().every((d: desk.Desk) => backward(d.text.line)));
 }
 
-/** law a_tie_goes_to_the_lower_number (together/laws.slg:233): two characters typed at the very same place: somebody has to be first, and it is the lower number */
+/** law a_tie_goes_to_the_lower_number (together/laws.slg:252): two characters typed at the very same place: somebody has to be first, and it is the lower number */
 export function aTieGoesToTheLowerNumber(t: rt.Trace<WorldValue>): boolean {
   return t.states.every((w2: WorldValue) =>
     w2.desks

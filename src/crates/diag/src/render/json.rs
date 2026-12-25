@@ -2,7 +2,7 @@
 //! for `span`, `edits`, `alternatives` and `notes`, which are always there.
 
 use super::range;
-use crate::contract::{Cost, Counterexample, Evidence, Fix, Hole, Reached, Replay, Suspect};
+use crate::contract::{Cost, Counterexample, Fix, Reached, Replay};
 use crate::{Alternative, Diag, Edit, Lesson, Saw, Was, family};
 use spec_lang_syntax::{SourceMap, Span};
 use spec_lang_wire::{Json, Object};
@@ -23,18 +23,13 @@ impl Diag {
             .set_opt("found", self.found.as_ref())
             .set_opt("saw", some(&self.saw, saw))
             .set_opt("counterexample", self.counterexample.as_ref().map(counterexample))
-            .set_opt("suspects", some(&self.suspects, suspect))
             .set("edits", edits(map, &self.edits))
             .set("alternatives", list(&self.alternatives, |a| alternative(map, a)))
             .set_opt("fixes", some(&self.fixes, |f| fix(map, f)))
             .set_opt("refused", self.refused.as_ref().map(|f| fix(map, f)))
             .set_opt("whole", self.whole.as_ref())
             .set_opt("steps", self.steps.as_ref())
-            .set_opt("otherwise", self.otherwise.as_ref())
-            .set_opt("evidence", self.evidence.as_ref().map(evidence))
             .set_opt("cost", self.cost.map(cost))
-            .set_opt("owner", self.owner.as_ref())
-            .set_opt("hole", self.hole.as_ref().map(hole))
             .set_opt("lesson", self.lesson.map(lesson))
             .set_opt("related", some(&self.related, Json::from))
             .set("notes", &self.notes)
@@ -113,21 +108,9 @@ fn saw(s: &Saw) -> Object {
     }
 }
 
-fn suspect(s: &Suspect) -> Object {
-    Object::new().set("kind", s.kind.as_str()).set("decl", &s.decl)
-}
-
-fn evidence(e: &Evidence) -> Object {
-    Object::new().set("before", &e.before).set("after", &e.after).set("trusts", &e.trusts)
-}
-
 fn cost(c: Cost) -> Object {
     let ran = Object::new().set("ran", c.ran).set("cached", c.cached).set("steps", c.steps);
     ran.set("dropped", c.dropped).set("untried", c.untried)
-}
-
-fn hole(h: &Hole) -> Object {
-    Object::new().set("name", &h.name).set("live", values(&h.live))
 }
 
 fn lesson(l: Lesson) -> Object {

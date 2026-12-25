@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# The toolchain's tests: bin/test [crate] [nextest argument]..., as in `bin/test engine atomic`. No crate: all of them.
+# The toolchain's tests: bin/test [crate] [nextest argument]..., as in `bin/test engine timer`. No crate: all of them.
 set -euo pipefail
 # shellcheck source=scripts/lib/help.sh
 source "$(dirname "$0")/../scripts/lib/help.sh"
 cd "$(dirname "$0")/../src"
+../scripts/setup/tools.sh need cargo cc cargo-nextest
 scope=(--workspace)
 if [ $# -gt 0 ] && [ -f "crates/$1/Cargo.toml" ]; then
   scope=(-p "$(sed -n 's/^name = "\(.*\)"/\1/p' "crates/$1/Cargo.toml" | head -1)")
   shift
 fi
-exec cargo nextest run "${scope[@]}" --no-tests=warn "$@"
+exec cargo nextest run "${scope[@]}" "$@"

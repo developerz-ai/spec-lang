@@ -1,0 +1,3 @@
+// A module called as a class that Ruby has.
+
+pub fn held(x: Int) -> Int = x * 2;

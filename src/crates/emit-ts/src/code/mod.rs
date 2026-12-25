@@ -35,11 +35,19 @@ use spec_lang_lir::{DTy, LTy};
 use spec_lang_syntax::Span;
 use std::collections::BTreeSet;
 
+/// What is known of a local beside its name.
+#[derive(Debug, Default)]
+struct Bound {
+    /// A statement assigns it after its declaration.
+    assigned: bool,
+    /// The condition that a `const` holds: TypeScript looks through it.
+    holds: Option<Expr>,
+}
+
 #[derive(Debug)]
 pub struct Code<'o, 'a, 'l> {
     pub out: &'o mut Out<'a, 'l>,
-    /// Beside each local: whether a statement assigns it after its declaration.
-    locals: Scopes<bool>,
+    locals: Scopes<Bound>,
     /// Whether `w`, the world, is in scope.
     world: bool,
     /// Whose code it is: a call of a rule means something else in a task and in a test.
@@ -52,8 +60,6 @@ pub struct Code<'o, 'a, 'l> {
     known: Vec<Known>,
     /// How many functions, one in the other, are printed that somebody else calls.
     functions: usize,
-    /// The condition that a `const` holds, by its source name: TypeScript looks through it.
-    conditions: Vec<(String, Expr)>,
     /// The places of a union type that the loops around give a new value, as they are read.
     turning: Vec<String>,
     /// The locals that what was printed reads, by their TypeScript names.
@@ -79,7 +85,6 @@ impl<'o, 'a, 'l> Code<'o, 'a, 'l> {
             result: None,
             known: Vec::new(),
             functions: 0,
-            conditions: Vec::new(),
             turning: Vec::new(),
             read: BTreeSet::new(),
             lines: Vec::new(),
@@ -144,12 +149,12 @@ impl<'o, 'a, 'l> Code<'o, 'a, 'l> {
 
     /// Declares the local `spec`, which nothing assigns later.
     pub fn bind(&mut self, spec: &str) -> String {
-        self.locals.bind(spec, &camel(spec), false)
+        self.locals.bind(spec, &camel(spec), Bound::default())
     }
 
     /// Declares the local `spec`, `assigned` when a later statement assigns it.
     pub fn bind_var(&mut self, spec: &str, assigned: bool) -> String {
-        self.locals.bind(spec, &camel(spec), assigned)
+        self.locals.bind(spec, &camel(spec), Bound { assigned, holds: None })
     }
 
     /// A local nothing reads: its name starts with `_`.
@@ -159,18 +164,18 @@ impl<'o, 'a, 'l> Code<'o, 'a, 'l> {
 
     /// As [`Code::bind_unused`], `assigned` when a later statement still assigns it.
     pub fn bind_unread(&mut self, spec: &str, assigned: bool) -> String {
-        self.locals.bind(spec, &format!("_{}", names::camel(spec)), assigned)
+        self.locals.bind(spec, &format!("_{}", names::camel(spec)), Bound { assigned, holds: None })
     }
 
     /// The local `spec` reads as `text`: a name chosen elsewhere, or a pattern's path.
     pub fn bind_as(&mut self, spec: &str, text: &str, assigned: bool) {
-        self.locals.bind_as(spec, text, assigned);
+        self.locals.bind_as(spec, text, Bound { assigned, holds: None });
     }
 
     /// What the local `spec` reads as, and whether a statement assigns it.
     fn local(&mut self, spec: &str, span: Span) -> (String, bool) {
         if let Some(l) = self.locals.lookup(spec) {
-            let found = (l.text.clone(), l.data);
+            let found = (l.text.clone(), l.data.assigned);
             self.reads(&found.0);
             return found;
         }

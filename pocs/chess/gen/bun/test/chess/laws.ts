@@ -15,7 +15,21 @@ import type { World } from "../../src/machine.ts";
 import * as rt from "../../src/runtime/index.ts";
 import * as check from "../support/checks.ts";
 
-/** test a_move_and_its_taking_back_is_nothing (chess/laws.slg:30) */
+/** test a_walk_begins_where_it_says (chess/laws.slg:34) */
+export function aWalkBeginsWhereItSays(w: World): null {
+  walk.begin(w, 3n);
+  check.assert(rt.equal(w.current, rt.at(walk.near(), 3n)));
+  walk.step(w, 0n);
+  check.assert(
+    rt.equal(
+      w.past.map((it: game.Ply) => it.before),
+      [rt.at(walk.near(), 3n)],
+    ),
+  );
+  return null;
+}
+
+/** test a_move_and_its_taking_back_is_nothing (chess/laws.slg:41) */
 export function aMoveAndItsTakingBackIsNothing(w: World, n: bigint, pick: bigint): null {
   const p = rt.at(walk.near(), n);
   game.setUp(w, p);
@@ -28,7 +42,7 @@ export function aMoveAndItsTakingBackIsNothing(w: World, n: bigint, pick: bigint
   return null;
 }
 
-/** test no_legal_move_is_left_out (chess/laws.slg:41): a list that is short of a move breaks no other law: this one holds the quick way to the legal moves against the rule itself, and asks the rule about moves that are none: any two squares, and what the other side could do */
+/** test no_legal_move_is_left_out (chess/laws.slg:52): a list that is short of a move breaks no other law: this one holds the quick way to the legal moves against the rule itself, and asks the rule about moves that are none: any two squares, and what the other side could do */
 export function noLegalMoveIsLeftOut(_w: World, n: bigint, pick: bigint, any_: moves.Move): null {
   const p = walk.wander(n, pick);
   const may = moves.legal(p);
@@ -45,7 +59,7 @@ export function noLegalMoveIsLeftOut(_w: World, n: bigint, pick: bigint, any_: m
   return null;
 }
 
-/** test only_knights_jump (chess/laws.slg:52): a pawn that goes two squares goes over nobody, nor does a king that castles, nor its rook; and through check is where the king alone could not have gone */
+/** test only_knights_jump (chess/laws.slg:63): a pawn that goes two squares goes over nobody, nor does a king that castles, nor its rook; and through check is where the king alone could not have gone */
 export function onlyKnightsJump(_w: World, n: bigint, pick: bigint): null {
   const p = walk.wander(n, pick);
   const may = moves.legal(p);
@@ -60,7 +74,7 @@ export function onlyKnightsJump(_w: World, n: bigint, pick: bigint): null {
   return null;
 }
 
-/** test a_man_takes_what_it_attacks (chess/laws.slg:70): where men go and what they attack are worked out apart; on a square with an enemy they must agree */
+/** test a_man_takes_what_it_attacks (chess/laws.slg:81): where men go and what they attack are worked out apart; on a square with an enemy they must agree */
 export function aManTakesWhatItAttacks(_w: World, n: bigint, pick: bigint): null {
   const p = walk.wander(n, pick);
   const goes = moves.tries(p).map((it: moves.Move) => it.to);
@@ -70,7 +84,7 @@ export function aManTakesWhatItAttacks(_w: World, n: bigint, pick: bigint): null
   return null;
 }
 
-/** test what_a_move_leaves_behind (chess/laws.slg:84): what is left is a position again, so no king can be taken: pins, checks from behind, a king that steps back on the line of its check, a pawn taken in passing that uncovers a rook. A move that takes takes one man of the other side, any other move none, and nobody comes to the board. The fifty moves are counted from the last pawn move or capture, and a king or rook that comes home again has still moved */
+/** test what_a_move_leaves_behind (chess/laws.slg:95): what is left is a position again, so no king can be taken: pins, checks from behind, a king that steps back on the line of its check, a pawn taken in passing that uncovers a rook. A move that takes takes one man of the other side, any other move none, and nobody comes to the board. The fifty moves are counted from the last pawn move or capture, and a king or rook that comes home again has still moved */
 export function whatAMoveLeavesBehind(_w: World, n: bigint, pick: bigint): null {
   const p = walk.wander(n, pick);
   for (const m of moves.legal(p)) {
@@ -85,7 +99,7 @@ export function whatAMoveLeavesBehind(_w: World, n: bigint, pick: bigint): null 
   return null;
 }
 
-/** test texts_say_one_thing (chess/laws.slg:98): a position is its text. A move as it is said names one move: file, rank or both are there when they have to be; only moves to one square can be said alike */
+/** test texts_say_one_thing (chess/laws.slg:109): a position is its text. A move as it is said names one move: file, rank or both are there when they have to be; only moves to one square can be said alike */
 export function textsSayOneThing(_w: World, n: bigint, pick: bigint): null {
   const p = walk.wander(n, pick);
   const may = moves.legal(p);
@@ -100,7 +114,7 @@ export function textsSayOneThing(_w: World, n: bigint, pick: bigint): null {
   return null;
 }
 
-/** test colours_do_not_matter (chess/laws.slg:109): a rule that is right for white and wrong for black shows here */
+/** test colours_do_not_matter (chess/laws.slg:120): a rule that is right for white and wrong for black shows here */
 export function coloursDoNotMatter(_w: World, n: bigint, pick: bigint): null {
   const p = walk.wander(n, pick);
   const turned = mirror.position(p);

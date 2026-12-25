@@ -33,6 +33,17 @@ fn bound(c: &ir::Expr) -> Vec<&str> {
     }
 }
 
+/// Whether the pattern takes every value of a local, and `then`, which stands behind it, reads nothing that it names: no
+/// answer needs the local.
+pub(super) fn is_idle<'a>(value: &Expr, pat: &Pat, then: impl Into<walk::Piece<'a>>) -> bool {
+    if !matches!(value.kind, ExprKind::Local(_)) || !pat.takes_all() {
+        return false;
+    }
+    let read = walk::locals(then).read;
+    let is_unread = |step: &PatStep| !matches!(step, PatStep::Bind { name, .. } if read.contains(name));
+    pat.steps.iter().all(is_unread)
+}
+
 /// The locals `e` reads.
 fn locals<'p>(p: &'p ir::Program, e: &'p ir::Expr) -> BTreeSet<&'p str> {
     let mut out = BTreeSet::new();
@@ -59,6 +70,9 @@ impl<'l, 'p> Code<'l, 'p> {
             }
             K::Is { value, pattern, .. } if binds(c) => {
                 let (scrutinee, pat, value) = self.matched(value, pattern, c.span, then)?;
+                if is_idle(&scrutinee, &pat, &value) {
+                    return Ok(value);
+                }
                 let mut arms = vec![Arm { pat, value }];
                 if !arms[0].pat.takes_all() {
                     arms.push(Arm { pat: Pat::default(), value: els.clone() });
@@ -230,14 +244,25 @@ impl<'l, 'p> Code<'l, 'p> {
             out.push(self.arms(value, pat, then, els, span));
             return Ok(());
         }
-        // Several conditions lead to `els`: whether one did is kept, so that it stands there once.
+        // Several conditions lead to `els`: whether one did is kept, so that it stands there once. Where `then` leaves
+        // the block nobody comes to ask; but a name of `els` stays inside it.
+        let names = els.stmts.iter().any(|s| matches!(s.kind, ir::StmtKind::Let { .. }));
         let not = self.name("not");
+        let flag = out.len();
         out.push(self.flag(&not, true, span));
+        let mut leaves = false;
         let held = self.held_block(cond, span, &mut |code| {
-            let mut stmts = vec![code.set(&not, false, span)];
-            stmts.extend(code.stmts(&then.stmts)?);
-            Ok(stmts)
+            let then = code.stmts(&then.stmts)?;
+            leaves = walk::diverges(&then) && !names;
+            let set = (!leaves).then(|| code.set(&not, false, span));
+            Ok(set.into_iter().chain(then).collect())
         })?;
+        if leaves {
+            out.remove(flag);
+            out.push(held);
+            out.extend(self.stmts(&els.stmts)?);
+            return Ok(());
+        }
         out.push(held);
         let cond = Expr::new(ExprKind::Local(not), LTy::Bool, span);
         out.push(Stmt::new(StmtKind::If { cond, then: self.block(els)?, els: None }, span));

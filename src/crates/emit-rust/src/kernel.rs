@@ -3,6 +3,7 @@
 
 use crate::code::{Code, Fx, declared, ok};
 use crate::cx::Cx;
+use crate::dty::time_passes;
 use crate::expr::tuple_text;
 use crate::names::{self, ident};
 use crate::undo::{Change, Root, Writes};
@@ -219,7 +220,7 @@ pub fn hooks(cx: &mut Cx<'_>) -> String {
          fn stand(&mut self, world: World) -> R<()> {{ self.world = world; {} Ok(()) }}\n\n\
          fn lead(&mut self, rng: &mut rt::rng::Rng, event: Event) -> R<()> {{ rt::choice::lead(self, rng, event) }}\n\n\
          fn start_trace(&mut self, law: usize) -> R<()> {{ rt::choice::start(self, law) }}\n\n\
-         fn next(&mut self, rng: &mut rt::rng::Rng, law: usize, run: &mut rt::law::Executed<Machine>) -> Result<bool, rt::runner::Note> {{ rt::choice::next(self, rng, law, run) }}\n\n\
+         fn next(&mut self, rng: &mut rt::rng::Rng, law: usize, close: Option<&mut rt::close::Close<Machine>>, run: &mut rt::law::Executed<Machine>) -> Result<bool, rt::runner::Note> {{ rt::choice::next(self, rng, law, close, run) }}\n\n\
          fn clock(&self) -> Int {{ self.{}.0 }}\n\n{}",
         since.join(" "),
         cx.state(k.now),
@@ -293,6 +294,8 @@ fn waits(cx: &mut Cx<'_>, roles: &Roles<'_>) -> String {
         format!("fn set_now(&mut self, now: Time) {{ self.{now} = now; }}"),
         format!("fn set_time(&mut self, to: Time) -> R<()> {{ {}(self, to) }}", rule_path(cx, k.set)),
         format!("fn ready(&mut self) -> R<Vec<Self::Turn>> {{ {} }}", call_fn(cx, k.ready, "self", &[])),
+        format!("fn who(&mut self, turn: Self::Turn) -> R<String> {{ {} }}", call_fn(cx, k.who, "self", &["turn"])),
+        format!("fn unfinished(&mut self) -> R<Int> {{ {} }}", call_fn(cx, k.unfinished, "self", &[])),
         perform(cx, roles),
         deliver(cx, roles),
         lane(cx, roles),
@@ -498,6 +501,9 @@ fn passes(cx: &Cx<'_>, roles: &Roles<'_>) -> String {
 /// What only some laws ask of the tasks.
 fn more_of_laws(cx: &Cx<'_>, k: &Kernel) -> Vec<String> {
     let mut out = Vec::new();
+    if time_passes(cx) {
+        out.push("fn times(seen: &rt::draw::Seen<crate::seen::Typed>) -> &[Int] { &seen.of.times }".to_string());
+    }
     if goes_on(cx.lir, k) {
         out.push(under_way(cx, k));
     }
@@ -918,7 +924,7 @@ impl Fx<'_, '_> {
         // `expand` leaves nothing in them but locals and literals.
         let data: Vec<String> = args
             .iter()
-            .map(|a| format!("<{} as rt::data::AsData>::to_data(&{})", self.ty(&a.ty), self.expr(a).text))
+            .map(|a| format!("<{} as rt::data::AsData>::to_data({})", self.ty(&a.ty), self.expr(a).reference()))
             .collect();
         let make = self.branch(call);
         Some(format!("rt::asks::ask(m, {site}, ({at}, {fails}), vec![{}], {make})?", data.join(", ")))

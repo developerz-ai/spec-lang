@@ -2,7 +2,7 @@
 
 use spec_lang_engine::fill::Fills;
 use spec_lang_engine::watch::{Came, Meter, Place, Took, Watch, place};
-use spec_lang_ir::DeclRef;
+use spec_lang_ir::{DeclRef, TestId};
 use spec_lang_syntax::Span;
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -15,7 +15,11 @@ pub(crate) struct Watched {
     /// What stands at the holes of the program.
     pub(crate) fills: Option<Arc<Fills>>,
     together: Arc<Mutex<Came>>,
+    counted: Counted,
 }
+
+/// The tests that a check starts from and has been counted for, on whichever thread.
+type Counted = Arc<Mutex<BTreeSet<TestId>>>;
 
 /// Everything another thread needs to watch the same check.
 #[derive(Clone, Debug, Default)]
@@ -32,6 +36,7 @@ pub(crate) struct Together {
     fills: Option<Arc<Fills>>,
     meter: Meter,
     came: Arc<Mutex<Came>>,
+    counted: Counted,
 }
 
 impl Together {
@@ -73,12 +78,18 @@ impl Together {
             (None, None, lines) => Watch::logging(lines),
         };
         by.reads(self.text);
-        Watched { by: Rc::new(by), fills: self.fills.clone(), together: self.came.clone() }
+        let (together, counted) = (self.came.clone(), self.counted.clone());
+        Watched { by: Rc::new(by), fills: self.fills.clone(), together, counted }
     }
 }
 
 impl Together {
-    /// Take what the threads that are done with their runs came to.
+    /// The check has come to this too.
+    pub(crate) fn add(&self, came: Came) {
+        self.came.lock().unwrap_or_else(PoisonError::into_inner).add(came);
+    }
+
+    /// Take what the check has come to so far.
     pub(crate) fn take(&self) -> Came {
         std::mem::take(&mut *self.came.lock().unwrap_or_else(PoisonError::into_inner))
     }
@@ -92,15 +103,19 @@ impl Together {
 impl Watched {
     pub(crate) fn together(&self) -> Together {
         let (text, meter, came) = (self.by.text(), self.by.meter.clone(), self.together.clone());
-        Together { all: self.by.all, text, meter, came, fills: self.fills.clone(), ..Together::default() }
+        let (fills, counted) = (self.fills.clone(), self.counted.clone());
+        Together { all: self.by.all, text, meter, came, fills, counted, ..Together::default() }
     }
 
-    /// The others see from here on what this thread came to.
-    pub(crate) fn tell(&self) {
-        let came = self.by.take();
-        if came != Came::default() {
-            self.together.lock().unwrap_or_else(PoisonError::into_inner).add(came);
-        }
+    /// Whether the check is to be counted for the run of `t`: once, however many threads make it. What a run that counts
+    /// for nobody starts from counts for nobody either.
+    pub(crate) fn counts(&self, t: TestId) -> bool {
+        !self.by.counts_nobody() && self.counted.lock().unwrap_or_else(PoisonError::into_inner).insert(t)
+    }
+
+    /// Another check begins, which has been counted for nothing.
+    pub(crate) fn counts_anew(&self) {
+        self.counted.lock().unwrap_or_else(PoisonError::into_inner).clear();
     }
 
     /// Take what this thread and those that are done came to.
@@ -112,7 +127,11 @@ impl Watched {
 }
 
 impl Drop for Watched {
+    /// What no run took: the check has come to it before any.
     fn drop(&mut self) {
-        self.tell();
+        let came = self.by.take();
+        if came != Came::default() {
+            self.together.lock().unwrap_or_else(PoisonError::into_inner).add(came);
+        }
     }
 }

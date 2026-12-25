@@ -50,18 +50,18 @@ struct Op {
 enum class Func { Sum, Min, Max, Count, Average, Round, If };
 rt::Text show(Func value);
 
-// type sheet.formula.Name (sheet/formula.slg:104)
+// type sheet.formula.Name (sheet/formula.slg:118)
 using Name = rt::Text;
 // Whether a value conforms to Name: its claims and its fields'.
 bool valid_name(const Name& value);
 
-// type sheet.formula.Stranger (sheet/formula.slg:105)
+// type sheet.formula.Stranger (sheet/formula.slg:119)
 using Stranger = rt::Text;
 // Whether a value conforms to Stranger: its claims and its fields'.
 bool valid_stranger(const Stranger& value);
 
 // a `$` keeps a line where it is when a formula is copied; nothing here copies, so it is only kept
-// type sheet.formula.Ref (sheet/formula.slg:107)
+// type sheet.formula.Ref (sheet/formula.slg:121)
 struct Ref {
   slg_program::sheet::cell::RowNo row;
   slg_program::sheet::cell::ColNo col;
@@ -74,7 +74,7 @@ struct Ref {
 // Whether a value conforms to Ref: its claims and its fields'.
 bool valid(const Ref& value);
 
-// type sheet.formula.Corners (sheet/formula.slg:110)
+// type sheet.formula.Corners (sheet/formula.slg:124)
 struct Corners {
   slg_program::sheet::formula::Ref from;
   slg_program::sheet::formula::Ref to;
@@ -85,12 +85,12 @@ struct Corners {
 // Whether a value conforms to Corners: its claims and its fields'.
 bool valid(const Corners& value);
 
-// type sheet.formula.Area (sheet/formula.slg:114)
+// type sheet.formula.Area (sheet/formula.slg:128)
 using Area = slg_program::sheet::formula::Corners;
 // Whether a value conforms to Area: its claims and its fields'.
 bool valid_area(const Area& value);
 
-// type sheet.formula.Expr (sheet/formula.slg:116)
+// type sheet.formula.Expr (sheet/formula.slg:130)
 struct Expr {
   struct Amount {
     slg_program::sheet::number::Unsigned is;
@@ -236,28 +236,28 @@ bool in_name(std::uint8_t code);
 // fn sheet.formula.is_name (sheet/formula.slg:92)
 bool is_name(const rt::Text& typed);
 
-// fn sheet.formula.is_stranger (sheet/formula.slg:102)
+// fn sheet.formula.is_stranger (sheet/formula.slg:116)
 bool is_stranger(const rt::Text& typed);
 
-// fn sheet.formula.in_order (sheet/formula.slg:112)
+// fn sheet.formula.in_order (sheet/formula.slg:126)
 bool in_order(const slg_program::sheet::formula::Corners& c);
 
 // the corners given in any order are the same block; each `$` stays with its line
-// fn sheet.formula.between (sheet/formula.slg:130)
+// fn sheet.formula.between (sheet/formula.slg:144)
 slg_program::sheet::formula::Area between(const slg_program::sheet::formula::Ref& a,
                                           const slg_program::sheet::formula::Ref& b);
 
-// fn sheet.formula.cell_of (sheet/formula.slg:147)
+// fn sheet.formula.cell_of (sheet/formula.slg:161)
 slg_program::sheet::cell::Cell cell_of(const slg_program::sheet::formula::Ref& r);
 
-// fn sheet.formula.just (sheet/formula.slg:149)
+// fn sheet.formula.just (sheet/formula.slg:163)
 slg_program::sheet::cell::Block just(const slg_program::sheet::formula::Ref& r);
 
-// fn sheet.formula.block_of (sheet/formula.slg:151)
+// fn sheet.formula.block_of (sheet/formula.slg:165)
 slg_program::sheet::cell::Block block_of(const slg_program::sheet::formula::Area& a);
 
 // the blocks a formula reads, the ones in a branch it does not take as well: what a cell depends on is seen from its text alone, never from what the cells hold today
-// fn sheet.formula.reads (sheet/formula.slg:154)
+// fn sheet.formula.reads (sheet/formula.slg:168)
 rt::List<slg_program::sheet::cell::Block> reads(const slg_program::sheet::formula::Expr& e);
 
 }  // namespace slg_program::sheet::formula

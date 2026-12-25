@@ -9,15 +9,12 @@ test("no arguments: help on standard error", () => {
   expect(parse([])).toEqual({ kind: "help", to: "stderr" });
 });
 
-test.each([
-  [["--help"]],
-  [["-h"]],
-  [["run", "--level", "9", "-h"]],
-  [["draw", "--at", "-h"]],
-  [["jump", "--help"]],
-])("help anywhere: %j", (argv) => {
-  expect(parse(argv)).toEqual({ kind: "help", to: "stdout" });
-});
+test.each([[["--help"]], [["-h"]], [["run", "--level", "9", "-h"]], [["draw", "--at", "-h"]], [["jump", "--help"]]])(
+  "help anywhere: %j",
+  (argv) => {
+    expect(parse(argv)).toEqual({ kind: "help", to: "stdout" });
+  },
+);
 
 test.each<[string[], string]>([
   [["jump"], 'unknown command "jump"'],

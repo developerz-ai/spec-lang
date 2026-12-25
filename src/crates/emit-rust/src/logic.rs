@@ -1,6 +1,6 @@
 //! Questions as Rust asks them: comparisons in a row, `and`, `or`, `not`, a value or another in its place.
 
-use crate::code::{Code, Fx, before, caught};
+use crate::code::{Code, Fx, before, caught, without_parens};
 use spec_lang_lir::node::{Expr, ExprKind, Logic, Stmt, StmtKind};
 use spec_lang_lir::{LTy, Prim};
 
@@ -144,6 +144,7 @@ impl Fx<'_, '_> {
             c.pre.push(format!("let {asked} = {};", c.text));
             c.text = asked;
         }
+        c.text = without_parens(&c.text).to_string();
         c
     }
 

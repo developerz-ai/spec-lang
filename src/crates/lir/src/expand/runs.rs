@@ -341,6 +341,19 @@ impl Runs {
         })
     }
 
+    /// Adds to `count` how many of them live.
+    pub(super) fn count(&self, at: At, count: &Named) -> Stmt {
+        let to = || place(PlaceRoot::Local(count.0.clone()), Vec::new(), LTy::Int);
+        if !self.keyed {
+            let size = at.prim(Prim::MapSize, vec![self.all(at)], LTy::Int);
+            return at.assign(to(), at.prim(Prim::IntAdd, vec![at.local(count), size], LTy::Int));
+        }
+        self.each(at, |run, me| {
+            let lives = me.is(at, at.field(&me.run, at.local(run), "end"), LIVE);
+            vec![at.when(lives, vec![at.assign(to(), at.add(at.local(count), 1))])]
+        })
+    }
+
     /// It has not ended and waits for no backoff, nor for another run.
     pub(super) fn awake(&self, lir: &Lir, at: At, run: &Named) -> Expr {
         let sleeps = at.field(&self.run, at.local(run), "sleeps");

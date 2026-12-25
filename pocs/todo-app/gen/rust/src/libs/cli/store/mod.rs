@@ -233,6 +233,7 @@ mod tests {
     use crate::rt::data::{Data, Shape, Ty};
     use std::fs;
     use std::path::PathBuf;
+    use std::process::Command;
     use std::time::Duration;
 
     static INT: Ty = Ty { name: "Int", shape: Shape::Int, range: None, wanted: "", admits: |_| true };
@@ -290,6 +291,25 @@ mod tests {
         assert!(atomic::replace(&path, b"new").is_err());
         let left: Vec<_> = fs::read_dir(&dir.0).into_iter().flatten().flatten().map(|e| e.file_name()).collect();
         assert_eq!(left, ["store"]);
+    }
+
+    #[test]
+    fn what_a_killed_process_left_is_removed() {
+        let dir = Dir::new("sweep");
+        let gone = Command::new("true").spawn().and_then(|mut child| child.wait().map(|_| child.id())).unwrap_or(0);
+        let lives = std::process::id();
+        let of = |pid: u32, own: &str| format!("{own}.{pid}.tmp");
+        for name in [of(gone, "store"), of(lives, "store"), of(gone, "store.5"), of(gone, "other")] {
+            assert!(fs::write(dir.0.join(name), "half").is_ok());
+        }
+        atomic::sweep(&dir.0.join("store"));
+        let names = fs::read_dir(&dir.0).into_iter().flatten().flatten().map(|e| e.file_name());
+        let mut left: Vec<_> = names.map(|name| name.to_string_lossy().into_owned()).collect();
+        left.sort_unstable();
+        // That of one that lives, and those of other stores.
+        let mut stay = [of(gone, "other"), of(gone, "store.5"), of(lives, "store")];
+        stay.sort_unstable();
+        assert_eq!(left, stay);
     }
 
     #[test]

@@ -9,8 +9,7 @@
 //!
 //! Beyond these, a diagnostic carries what the contract of
 //! `docs/idea/07-agent-loop.md` asks for and its stage knows: the input, the
-//! counterexample, the suspects, the fixes that were run, the lesson
-//! ([`contract`]). A field nobody filled is not printed.
+//! counterexample, the fixes that were run, the lesson ([`contract`]). A field nobody filled is not printed.
 //!
 //! [`Diag::human`] renders rustc-style with a source line and carets;
 //! [`Diag::json`] renders one JSON object, same content.
@@ -21,7 +20,7 @@ mod render;
 mod saw;
 mod teach;
 
-use contract::{Cost, Counterexample, Evidence, Fix, Hole, Suspect};
+use contract::{Cost, Counterexample, Fix};
 pub use elsewhere::{Elsewhere, all_elsewhere, idea_elsewhere, member_elsewhere, name_elsewhere};
 pub use saw::{Saw, Seen, Was};
 use spec_lang_syntax::{Diagnostic, Span};
@@ -88,8 +87,6 @@ pub struct Diag {
     /// The failing input, as a call: `accept(#1, t: t1)`.
     pub input: Option<String>,
     pub counterexample: Option<Counterexample>,
-    /// Every side that may be wrong.
-    pub suspects: Vec<Suspect>,
     /// Fixes that were run, the best first. None of them weakens the program.
     pub fixes: Vec<Fix>,
     /// The whole declaration with the first of them made, for whoever has come to this error before.
@@ -98,13 +95,7 @@ pub struct Diag {
     pub steps: Option<String>,
     /// The tempting wrong one: it turns the check green by asking for less.
     pub refused: Option<Fix>,
-    /// The way out when no edit keeps the promise: `land --dispute sold_is_final`.
-    pub otherwise: Option<String>,
-    pub evidence: Option<Evidence>,
     pub cost: Option<Cost>,
-    /// Who may answer, when the choice is about intent: `the owner of share`.
-    pub owner: Option<String>,
-    pub hole: Option<Hole>,
     pub lesson: Option<Lesson>,
     /// Declarations and checks that fail for the same reason, reported here only.
     pub related: Vec<String>,
@@ -128,16 +119,11 @@ impl Diag {
             alternatives: Vec::new(),
             input: None,
             counterexample: None,
-            suspects: Vec::new(),
             fixes: Vec::new(),
             whole: None,
             steps: None,
             refused: None,
-            otherwise: None,
-            evidence: None,
             cost: None,
-            owner: None,
-            hole: None,
             lesson: None,
             related: Vec::new(),
             notes: Vec::new(),

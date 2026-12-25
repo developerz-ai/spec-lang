@@ -9,6 +9,7 @@ use crate::rt::program::Program;
 use std::fmt::Write as _;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write as _};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 /// A call that ended: an argument for each parameter, `None` where it was left out.
@@ -33,7 +34,7 @@ impl CallLog {
     /// `None` where nobody asks for one.
     pub fn of<P: Program>(app: &App<P>) -> Result<Option<Self>, Failure> {
         let Some(path) = variable(app, "LOG").map(PathBuf::from) else { return Ok(None) };
-        match OpenOptions::new().append(true).create(true).open(&path) {
+        match OpenOptions::new().append(true).create(true).mode(0o600).open(&path) {
             Ok(file) => Ok(Some(CallLog { path, file })),
             Err(_) => Err(Failure::Log(unwritable(&path))),
         }

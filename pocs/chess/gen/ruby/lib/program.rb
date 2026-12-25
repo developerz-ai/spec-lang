@@ -20,6 +20,7 @@ require_relative "chess/tests/mirror"
 require_relative "chess/tests/opponent"
 require_relative "chess/tests/reach"
 require_relative "chess/tests/rules"
+require_relative "chess/tests/table"
 require_relative "chess/tests/walk"
 
 # Every state, rule, fn, law, handler and app of the program, by name.
@@ -809,6 +810,19 @@ PROGRAM = Spec::Program.new do |p|
     result: -> { Spec::Type::BOOL }
   )
   p.fn(
+    "chess.tests.table.said",
+    [p.param("t", -> { Spec::Type::TEXT })],
+    ->(a) { Chess::Tests::Table.said(a[0]) },
+    result: -> { Spec::Type::TEXT }
+  )
+  p.fn(
+    "chess.tests.table.shown",
+    [p.param("t", -> { Spec::Type::TEXT })],
+    ->(a) { Chess::Tests::Table.shown(a[0]) },
+    result: -> { Spec::Type::TEXT },
+    why: "what a command shows: the board as the position has it, and how it stands"
+  )
+  p.fn(
     "chess.tests.walk.wander",
     [p.param("n", -> { Chess::Tests::Walk::Near }), p.param("pick", -> { Chess::Tests::Walk::Pick })],
     ->(a) { Chess::Tests::Walk.wander(a[0], a[1]) },
@@ -819,6 +833,17 @@ PROGRAM = Spec::Program.new do |p|
     "chess.laws.an_ended_game_takes_no_move",
     [p.param("t", -> { Spec::Type::TRACE })],
     ->(t) { Chess::Laws.an_ended_game_takes_no_move(t) },
+    trace: 0,
+    traced: %w[chess.tests.walk.begin chess.tests.walk.step],
+    start: %w[chess.tests.walk.begin chess.tests.walk.step],
+    whole_decides: true,
+    starts_under: [],
+    binds_stored: false
+  )
+  p.law(
+    "chess.laws.a_walk_ends_with_its_move",
+    [p.param("t", -> { Spec::Type::TRACE })],
+    ->(t) { Chess::Laws.a_walk_ends_with_its_move(t) },
     trace: 0,
     traced: %w[chess.tests.walk.begin chess.tests.walk.step],
     start: %w[chess.tests.walk.begin chess.tests.walk.step],

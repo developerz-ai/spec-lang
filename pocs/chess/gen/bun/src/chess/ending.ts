@@ -51,6 +51,7 @@ export function passing(p: chessPosition.Position): boolean {
 
 /** fn same (chess/ending.slg:25): 9.2.2: the same player to move, the same men on the same squares, and the same moves open to both */
 export function same(a: chessPosition.Position, b: chessPosition.Position): boolean {
+  rt.check(chessPosition.Position, a, "argument `a`");
   return (
     a.turn.kind === b.turn.kind &&
     rt.equal(a.board, b.board) &&

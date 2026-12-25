@@ -29,9 +29,10 @@ console.log(JSON.stringify(answers[Math.min(turn, answers.length - 1)]));
 
 const asked = (model: string, turns = 3) => ({ model, turns, seconds: 30, run: 1 });
 
-const COMPILER = process.env.SPEC_LANG;
+// Without it the arm would ask whatever `spec-lang` is installed.
+if (!process.env.SPEC_LANG) throw new Error("SPEC_LANG names no binary: bin/check trials, which does");
 
-test.skipIf(!COMPILER)("every task has an answer in spec-lang that is correct in one turn", () => {
+test("every task has an answer in spec-lang that is correct in one turn", () => {
   for (const name of taskNames()) {
     const task = readTask(name);
     const text = fence(`${task.module}.slg`, known(`${name}.slg`));
@@ -41,13 +42,13 @@ test.skipIf(!COMPILER)("every task has an answer in spec-lang that is correct in
   }
 });
 
-test.skipIf(!COMPILER)("a hidden check sees what the author's own checks do not, in spec-lang too", () => {
+test("a hidden check sees what the author's own checks do not, in spec-lang too", () => {
   const late = known("loans.slg").replace("it.due < now()", "it.due <= now()");
   const r = trial(readTask("loans"), "spec-lang", asked(fake("slg-late", [{ text: fence("loans.slg", late) }])));
   expect([r.result, r.hidden.failed]).toEqual(["wrong", ["the_last_day_is_in_time"]]);
 });
 
-test.skipIf(!COMPILER)("a program without a check is not done, and one that does not check says where", () => {
+test("a program without a check is not done, and one that does not check says where", () => {
   const answers = [{ text: fence("sums.slg", "fn a() -> Int = 1;\n") }, { text: fence("sums.slg", 'fn a() -> Int = "1";\n') }];
   const r = trial(readTask("sums"), "spec-lang", asked(fake("slg-red", answers), 2));
   expect(r.result).toBe("never green");

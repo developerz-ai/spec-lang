@@ -131,11 +131,11 @@ How long after a save the first error shows, in seconds: the same mistake plante
 | a counter that does not move | 0.007 | 1.20 | 2.23 | 0.85 | 1.04 |
 | a rule that does nothing | 0.007 | 1.19 | 3.33 | 0.84 | 0.28 |
 
-Measured on 2026-12-24 on a runner of GitHub with four threads, `spec-lang` as it is released, medians of three. One small app: [what is run on each side, and what this does not show](scripts/loop/README.md).
+Measured on 2026-12-24 on a runner of GitHub with four threads, `spec-lang` as it is released, TypeScript 5.9.3, medians of three. One small app: [what is run on each side, and what this does not show](scripts/loop/README.md).
 
 ## Try it
 
-With Rust 1.100 or newer, and [Bun](https://bun.sh) for the last line, since this app is printed as TypeScript:
+With Rust 1.100 or newer and the C compiler that links for it, and [Bun](https://bun.sh) for the last line, since this app is printed as TypeScript:
 
 ```bash
 cargo install --locked --git https://github.com/developerz-ai/spec-lang spec-lang-cli
@@ -143,6 +143,8 @@ spec-lang init coffee --app cli && cd coffee     # a small program, its law and 
 spec-lang test                                   # green
 spec-lang build && out/Coffee/bin/build && out/Coffee/dist/coffee buy ana
 ```
+
+On Windows the tool itself runs, all but the last line: it prints an app there, and the app runs on Linux and macOS. In WSL nobody has tried it.
 
 `init` says which line to take out next: the test still passes, and the law breaks. From there, [ten short lessons](docs/learn/README.md) (`spec-lang explain 1`) lead from a function to an app. A coding agent gets the language, the tools and a test after each change from [the plugin](plugins/spec-lang/README.md): `/plugin install spec-lang --marketplace developerz-ai/spec-lang` in Claude Code, a skill for the others. The playground in the picture needs a checkout and no server: `play/bin/build`, then open `play/dist/index.html`.
 
@@ -253,7 +255,7 @@ void done(program::Machine& ctx, slg_program::todo::model::TaskNo no) {
 
 </details>
 
-The command line, its help, the JSON store, file locking and the tests around the rule are derived as well. The printed code is not optimised: [measured beside hand-written programs](pocs/todo-app/README.md#generated-by-the-compiler), it is slower.
+The command line, its help, the JSON store, file locking and the tests around the rule are derived as well. The printed code is not optimised: [measured beside hand-written programs](pocs/todo-app/README.md#results), it is slower.
 
 ## What runs today
 

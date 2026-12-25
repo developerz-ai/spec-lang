@@ -1,16 +1,27 @@
 // The `cli` library's runtime for C++ (libs/cli/real/cpp): what a user of the shell sees, whatever the app does.
 #include "lib/cli/shell.hpp"
 
+#include <cxxabi.h>
 #include <unistd.h>
 
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <memory>
+#include <typeinfo>
 
 namespace lib::cli {
 
 Output failure(std::string_view message, int code) {
   return {{}, "error: " + std::string{message} + "\n", code};
+}
+
+std::string bug_of(const std::exception& raised) {
+  const char* type = typeid(raised).name();
+  int status = 0;
+  const std::unique_ptr<char, decltype(&std::free)> name{abi::__cxa_demangle(type, nullptr, nullptr, &status),
+                                                         &std::free};
+  return std::string{"E-RUNTIME: "} + (name ? name.get() : type);
 }
 
 Output store_failure(StoreError error, const std::string& path) {

@@ -21,7 +21,7 @@ mod schema;
 pub mod scope;
 pub mod text;
 
-pub use library::{Runtime, Runtimes};
+pub use library::{Forgets, Runtime, Runtimes, forgets};
 pub use model::AppModel;
 pub use project::Project;
 pub use scope::Scopes;

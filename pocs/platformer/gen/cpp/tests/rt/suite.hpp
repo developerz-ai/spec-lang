@@ -42,7 +42,7 @@ struct Config {
 };
 
 // The body of `main`: reads the options, runs `checks` where deep calls have room, and gives the exit code: 0,
-// 1 when a check failed, 2 for options that are none. With `hides` a failure does not say what it saw: a value in it may
+// 1 when a check fails or is blocked by anything but a foreign body, 2 for options that are none. With `hides` a failure does not say what it saw: a value in it may
 // have a label.
 int run_checks(int argc, char** argv, const std::function<void(const Config&)>& checks, bool hides);
 
@@ -202,6 +202,8 @@ class Suite {
     std::vector<std::size_t> starts_under = {};
     // Whether it has parameters besides its traces.
     bool has_params = false;
+    // The kinds of things that its rules are about, by the numbers of `things`.
+    std::vector<int> things = {};
     // What the draws of its traces lean on.
     MentionsT mentions = {};
     // Whether it says `eventually` or `within`: then it is asked of a whole trace and of what comes after it.
@@ -222,6 +224,8 @@ class Suite {
   // What the devices have changed by the time of a drawn call: of each register that can be read, every other time, any
   // word.
   std::function<void(World&, GenT)> registers = {};
+  // The things of a kind that key a state of a world, a state after the other; empty where no law is about any.
+  std::function<std::vector<Dyn>(const World&, int)> things = {};
   // `<state> = <value>` for each state, in order.
   std::function<std::string(const World&)> world_lines;
   std::map<int, RuleDriver> rules;
@@ -455,9 +459,9 @@ class Suite {
       }
     }
   }
-  // What happens next in a trace of a law; empty when nothing can.
-  virtual std::optional<Choice> next(Machine& m, Rng& rng, std::size_t law) {
-    std::optional<Event> event = random_event(m, rng, laws[law], laws[law].traced);
+  // What happens next in a trace of a law, a close one or any other; empty when nothing can.
+  virtual std::optional<Choice> next(Machine& m, Rng& rng, std::size_t law, Close* close) {
+    std::optional<Event> event = random_event(m, rng, laws[law], close ? close->rules() : laws[law].traced, close);
     return event ? std::optional{Choice{.event = *std::move(event)}} : std::nullopt;
   }
   // It happens, and `rng` gives the orders. False when it is not possible here.
@@ -484,12 +488,13 @@ class Suite {
     const auto& owned = rules.at(event.rule).owned;
     return !owned || owned(world, event);
   }
-  // What a trace of a law has behind its start: so many choices at most, and none where nothing can happen.
-  void choose(Machine& m, Walk& walk, Rng& rng, std::size_t law, std::uint64_t most) {
+  // What trace `i` of a law has behind its start: so many choices at most, and none where nothing can happen.
+  void choose(Machine& m, Walk& walk, Rng& rng, std::size_t law, std::uint64_t i, std::uint64_t most) {
+    std::optional<Close> close = Close::draw(rng, laws[law].traced, laws[law].things, i);
     const auto watched = watching(m, walk, law);
     try {
       for (; most > 0; --most) {
-        const std::optional<Choice> choice = next(m, rng, law);
+        const std::optional<Choice> choice = next(m, rng, law, close ? &*close : nullptr);
         if (!choice) return;
         does(m, walk, *choice, rng);
       }
@@ -523,7 +528,7 @@ class Suite {
     to_start(m, rng, law, i, start);
     Walk walk{m.world, when(m)};
     // What a law asks of the time after a trace is asked of a short one too.
-    choose(m, walk, rng, law, laws[law].ahead ? rng.below(config_.steps + 1) : config_.steps);
+    choose(m, walk, rng, law, i, laws[law].ahead ? rng.below(config_.steps + 1) : config_.steps);
     watch_end(m, walk, law);
     return walk;
   }
@@ -546,15 +551,23 @@ class Suite {
     return from;
   }
   // A call of one of the rules, where any can be called.
-  // By the time it is made the devices may have changed.
-  std::optional<Event> random_event(Machine& m, Rng& rng, const LawDef& def, const std::vector<int>& from) {
+  // By the time it is made the devices may have changed. In a close trace it is about what this one is about.
+  std::optional<Event> random_event(Machine& m, Rng& rng, const LawDef& def, const std::vector<int>& from,
+                                    Close* close = nullptr) {
     const std::vector<int> can = callable(m.world, from);
     if (can.empty()) return std::nullopt;
     const int rule = can[rng.below(can.size())];
     SightsT there;
     there.see([&](SeenT& seen) { see_world(m.world, seen); });
     SightsT drawn;
-    Event event = rules.at(rule).draw(GenT{rng, def.mentions, there, drawn}, m.world);
+    GenT gen{rng, def.mentions, there, drawn};
+    if (close != nullptr && things) {
+      gen.close = close;
+      gen.keys = [&](int kind) {
+        return things(m.world, kind);
+      };
+    }
+    Event event = rules.at(rule).draw(gen, m.world);
     if (registers) {
       SightsT words;
       registers(m.world, GenT{rng, def.mentions, there, words});
@@ -635,7 +648,7 @@ class Suite {
     try {
       Rng rng{0};
       for (const std::size_t under : def.starts_under) {
-        if (narrows(under, def.mentions, Walk{machine->world}, rng).refuses) {
+        if (narrows(under, under == law, def.mentions, Walk{machine->world}, rng).refuses) {
           return Diag{"E-WORLD", "law " + laws[under].name + " is false of the world this `@given` makes"};
         }
       }
@@ -807,11 +820,19 @@ class Suite {
     // The law with the first parameters with which it stops there.
     std::optional<Bound> stops_with = {};
   };
-  // It is asked of the start of `walk`, with each set of its other parameters.
-  Narrowed narrows(std::size_t under, const MentionsT& mentions, const Walk& walk, Rng& rng) {
+  // It is asked of the start of `walk`, with each set of its other parameters. One that is not the law that is checked,
+  // `own`, and has a parameter no value is drawn of is red by its own check: it says nothing here.
+  Narrowed narrows(std::size_t under, bool own, const MentionsT& mentions, const Walk& walk, Rng& rng) {
     Narrowed said;
     for (auto set = sets(laws[under]); !said.refuses && set > 0; --set) {
-      const Bound bound = bind(laws[under], mentions, walk, rng);
+      std::optional<Bound> drawn;
+      try {
+        drawn = bind(laws[under], mentions, walk, rng);
+      } catch (...) {
+        if (own) throw;
+        return said;
+      }
+      const Bound& bound = *drawn;
       const std::optional<How> how = ask(laws[under], bound, walk.trace(0), {});
       said.refuses = how && how->is_false();
       if (how && how->stopped && !said.stops_with) said.stops_with = bound;
@@ -833,7 +854,7 @@ class Suite {
       const Walk walk{drawn.world};
       bool lawful = true;
       for (const std::size_t under : laws[law].starts_under) {
-        Narrowed said = narrows(under, mentions, walk, own);
+        Narrowed said = narrows(under, under == law, mentions, walk, own);
         lawful = !said.refuses;
         if (!lawful) break;
         // Where the law itself stops, it is judged on that world with those parameters.

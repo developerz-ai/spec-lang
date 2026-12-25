@@ -13,10 +13,11 @@ use crate::gave::{Gave, labels};
 use crate::rows::{args, in_a_test, params_of, reply, row, set};
 use crate::story::words;
 use spec_lang_engine::Value;
-use spec_lang_engine::display::{is_said, show, show_in};
+use spec_lang_engine::display::{goes_without_saying, is_said, is_written, show, show_in};
 use spec_lang_ir::*;
 use spec_lang_testing::{Check, Table, checks};
 use spec_lang_types::Checked;
+use std::borrow::Cow;
 pub(crate) use told::{NotTold, Teller, line, only, said, written};
 
 /// An answer of a program, to be written down.
@@ -85,6 +86,22 @@ impl Pinned {
     }
 }
 
+/// A value of an answer, and where it stands.
+struct Spot<'a> {
+    name: String,
+    /// Those of the place.
+    labels: LabelSet,
+    /// Of an argument: what the parameter has when nobody gives one.
+    default: Option<&'a Expr>,
+    value: Cow<'a, Value>,
+}
+
+impl<'a> Spot<'a> {
+    fn of(name: String, labels: LabelSet, value: Cow<'a, Value>) -> Self {
+        Spot { name, labels, default: None, value }
+    }
+}
+
 impl<'a> Pin<'a> {
     pub(crate) fn of(program: &'a Checked, answer: &'a Answer) -> Self {
         Pin { program, p: &program.prog, answer }
@@ -92,16 +109,47 @@ impl<'a> Pin<'a> {
 
     /// Whether some value of it is `@pii` or `@secret`: nobody is shown one, and a test with a hole for it says nothing.
     pub(crate) fn hides(&self) -> bool {
+        self.spots().iter().any(|x| !is_said(self.p, x.labels, &x.value))
+    }
+
+    /// Where a test of it would have a hole, by the names of the program. The values were drawn and are nobody's: that a
+    /// private one is the default which the program gives it may be seen from the text that leaves it out.
+    pub(crate) fn holes(&self) -> Vec<String> {
+        let is_hole = |x: &Spot<'_>| {
+            !is_written(self.p, x.labels, &x.value) && !goes_without_saying(x.labels, x.default, &x.value)
+        };
+        self.spots().into_iter().filter(is_hole).map(|x| x.name).collect()
+    }
+
+    /// Each value of it.
+    fn spots(&self) -> Vec<Spot<'_>> {
         let (p, q) = (self.p, self.answer);
-        let calls = q.given.iter().chain(&q.before).chain([&q.call]);
-        let args = calls.flat_map(|c| params_of(p, c.to).iter().zip(&c.args));
-        let args = args.filter_map(|(x, v)| Some((p.labels_of(&x.labels, &x.ty), v.as_ref()?)));
+        let name = |d: DeclRef| p.qualified(p.info(d));
+        let mut out = Vec::new();
+        for c in q.given.iter().chain(&q.before).chain([&q.call]) {
+            let args = params_of(p, c.to).iter().zip(&c.args);
+            out.extend(args.filter_map(|(x, v)| {
+                let (name, labels) = (format!("{} of {}", x.name, name(c.to)), p.labels_of(&x.labels, &x.ty));
+                Some(Spot { name, labels, default: x.default.as_ref(), value: Cow::Borrowed(v.as_ref()?) })
+            }));
+        }
         let world = p.states.iter().zip(q.world.iter().flat_map(|w| &w.states)).zip(&q.initial.states);
-        let world = world.filter(|((_, v), first)| v != first);
-        let world = world.map(|((s, v), _)| (p.labels_of(&s.info.labels, &s.ty), v));
-        let left = q.left.iter().flat_map(|x| x.value.iter().chain(&x.key).map(|v| (x.labels, v)));
-        let is_open = args.chain(world).chain(left).all(|(labels, v)| is_said(p, labels, v));
-        !(is_open && q.gave.is_said(p, self.reply()))
+        out.extend(
+            world.filter(|((_, v), first)| v != first).map(|((s, v), _)| {
+                Spot::of(p.qualified(&s.info), p.labels_of(&s.info.labels, &s.ty), Cow::Borrowed(v))
+            }),
+        );
+        for x in &q.left {
+            let values = x.value.iter().chain(&x.key);
+            out.extend(values.map(|v| Spot::of(x.place.name(p), x.labels, Cow::Borrowed(v))));
+        }
+        let reply = match &q.gave {
+            Gave::Ok(v) => Some((self.reply(), Cow::Borrowed(v))),
+            Gave::Refused(f) => Some((LabelSet::NONE, Cow::Owned(Value::Failure(f.clone())))),
+            _ => None,
+        };
+        out.extend(reply.map(|(labels, v)| Spot::of(format!("the reply of {}", name(q.call.to)), labels, v)));
+        out
     }
 
     /// The labels of what is answered.

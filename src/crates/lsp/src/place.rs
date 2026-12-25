@@ -25,12 +25,18 @@ pub(crate) fn position(text: &str, offset: u32) -> Object {
 pub(crate) struct Lines<'a> {
     text: &'a str,
     starts: Vec<usize>,
+    /// Then a byte is a unit, and nothing is counted.
+    is_ascii: bool,
 }
 
 impl<'a> Lines<'a> {
     pub(crate) fn of(text: &'a str) -> Lines<'a> {
         let behind = text.bytes().enumerate().filter(|(_, b)| *b == b'\n').map(|(i, _)| i + 1);
-        Lines { text, starts: [0].into_iter().chain(behind).collect() }
+        Lines { text, starts: [0].into_iter().chain(behind).collect(), is_ascii: text.is_ascii() }
+    }
+
+    pub(crate) fn text(&self) -> &'a str {
+        self.text
     }
 
     /// The line a byte is in, from 0.
@@ -47,7 +53,8 @@ impl<'a> Lines<'a> {
     pub(crate) fn place(&self, offset: u32) -> (usize, usize) {
         let line = self.line(offset);
         let end = self.text.len().min(offset as usize);
-        (line, self.text.get(self.start(line)..end).unwrap_or("").encode_utf16().count())
+        let before = self.text.get(self.start(line)..end).unwrap_or("");
+        (line, if self.is_ascii { before.len() } else { before.encode_utf16().count() })
     }
 
     pub(crate) fn position(&self, offset: u32) -> Object {
@@ -75,7 +82,11 @@ pub(crate) fn change(old: &str, new: &str) -> Option<Object> {
 }
 
 pub(crate) fn edit(text: &str, lo: u32, hi: u32, new: &str) -> Object {
-    Object::new().set("range", range(text, lo, hi)).set("newText", new)
+    replaced(range(text, lo, hi), new)
+}
+
+pub(crate) fn replaced(range: Object, new: &str) -> Object {
+    Object::new().set("range", range).set("newText", new)
 }
 
 /// How many bytes two texts have alike at both ends.

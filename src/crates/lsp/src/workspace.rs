@@ -5,11 +5,10 @@ use crate::diagnose::Found;
 use crate::place::Same;
 use crate::state::{Answer, State};
 use crate::uri;
-use crate::view::{Here, Now, View, file_at};
+use crate::view::{Here, View, file_at};
 use spec_lang_cache::Store;
 use spec_lang_ir::Program;
 use spec_lang_ledger::Lock;
-use spec_lang_syntax::Span;
 use spec_lang_verbs::Project;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -52,7 +51,11 @@ impl Workspace {
     }
 
     pub(crate) fn doc(&self, uri: &str) -> Option<&Doc> {
-        self.docs.get(&uri::path(uri)?)
+        self.doc_at(&uri::path(uri)?)
+    }
+
+    pub(crate) fn doc_at(&self, path: &Path) -> Option<&Doc> {
+        self.docs.get(path)
     }
 
     /// The document has this text now. `test`: its project's checks are run when nothing else is to do.
@@ -225,19 +228,6 @@ impl Workspace {
     /// The projects somebody has opened a file of, as they last loaded.
     pub(crate) fn programs(&self) -> impl Iterator<Item = (&Project, &Program)> {
         self.projects.values().filter_map(|s| Some((&s.read.as_ref()?.0, s.program.as_ref()?.program())))
-    }
-
-    /// Where a span of the program is now; `None` where the text has changed since, and in what has no file.
-    pub(crate) fn now(&self, p: &Program, span: Span) -> Option<Now> {
-        let source = p.sources.get(span.file)?;
-        let path = std::path::absolute(&source.path).ok()?;
-        let Some(doc) = self.docs.get(&path) else {
-            let uri = path.is_file().then(|| uri::uri(&path))?;
-            return Some(Now { uri, text: source.text.clone(), lo: span.lo, hi: span.hi });
-        };
-        let same = Same::of(&source.text, &doc.text);
-        let moved = |offset: u32| same.moved(offset, &source.text, &doc.text);
-        Some(Now { uri: doc.uri.clone(), text: doc.text.clone(), lo: moved(span.lo)?, hi: moved(span.hi)? })
     }
 
     /// The text a file has now and what the editor calls it.

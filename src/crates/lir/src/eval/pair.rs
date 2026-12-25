@@ -111,7 +111,7 @@ impl<'l> Pair<'l> {
         let mut done = 0;
         'run: for (at, place) in places(rng, first.choices.len()).into_iter().enumerate() {
             for _ in 0..place.own {
-                let Some(next) = next(ctx, &mut run.m, rng, law)? else { continue };
+                let Some(next) = next(ctx, &mut run.m, rng, law, None)? else { continue };
                 run.turn(None, done, Some(Choice { next, order: rng.next_u64() }));
                 if run.stopped.is_some() {
                     break 'run;
@@ -150,7 +150,7 @@ fn changed<'l>(
     if event.args.is_empty() || owned::callable(ctx.lir, &[event.rule], &m.world).is_empty() {
         return Ok(None);
     }
-    let mut other = random_event(ctx, m, rng, &[event.rule], &law.mentions)?;
+    let mut other = random_event(ctx, m, rng, &[event.rule], &law.mentions, None)?;
     let at = usize::try_from(rng.below(event.args.len() as u64)).unwrap_or(0);
     let mut args = event.args.clone();
     args[at] = other.args.swap_remove(at);

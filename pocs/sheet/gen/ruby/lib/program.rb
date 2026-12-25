@@ -19,6 +19,7 @@ require_relative "sheet/shift"
 require_relative "sheet/tests/circles"
 require_relative "sheet/tests/contents"
 require_relative "sheet/tests/corner"
+require_relative "sheet/tests/functions"
 require_relative "sheet/tests/tables"
 require_relative "sheet/value"
 require_relative "sheet/writer"
@@ -289,7 +290,7 @@ PROGRAM = Spec::Program.new do |p|
     [p.param("as_typed", -> { Spec::Type::BOOL })],
     ->(a) { Sheet::Book.table(a[0]) },
     result: -> { Spec::Type.list(Spec::Type.list(Spec::Type::TEXT)) },
-    why: "the cells in use as rows of texts: what they show, or what was typed"
+    why: "the rows down to the last one in use, as texts: what the cells show, or what was typed. A row ends with its last cell in use, so one cell in the far corner is ten thousand rows and not seven million fields"
   )
   p.fn(
     "sheet.calc.bad",
@@ -615,13 +616,18 @@ PROGRAM = Spec::Program.new do |p|
     "sheet.csv.write",
     [p.param("rows", -> { Spec::Type.list(Spec::Type.list(Spec::Type::TEXT)) })],
     ->(a) { Sheet::Csv.write(a[0]) },
-    result: -> { Spec::Type::TEXT }
+    result: -> { Spec::Type::TEXT },
+    why: "every line has as many fields as the longest row, as the RFC asks: a row that ends sooner is filled up with empty ones"
   )
   p.fn(
     "sheet.csv.record",
-    [p.param("fields", -> { Spec::Type.list(Spec::Type::TEXT) })],
-    ->(a) { Sheet::Csv.record(a[0]) },
-    result: -> { Spec::Type::TEXT }
+    [
+      p.param("fields", -> { Spec::Type.list(Spec::Type::TEXT) }),
+      p.param("commas", -> { Spec::Type::TEXT })
+    ],
+    ->(a) { Sheet::Csv.record(a[0], a[1]) },
+    result: -> { Spec::Type::TEXT },
+    why: "`commas` are those of the widest line"
   )
   p.fn(
     "sheet.csv.read",
@@ -1282,7 +1288,8 @@ PROGRAM = Spec::Program.new do |p|
     ],
     whole_decides: true,
     starts_under: %w[sheet.laws.readers_and_history_fit_the_cells sheet.laws.worth_what_it_should_be],
-    binds_stored: true
+    binds_stored: true,
+    things: [Spec::Thing.new([:cells, :values], [["sheet.book.put", 0]])]
   )
   p.law(
     "sheet.laws.worth_what_it_should_be",
@@ -1319,7 +1326,8 @@ PROGRAM = Spec::Program.new do |p|
     ],
     whole_decides: true,
     starts_under: %w[sheet.laws.readers_and_history_fit_the_cells sheet.laws.worth_what_it_should_be],
-    binds_stored: true
+    binds_stored: true,
+    things: [Spec::Thing.new([:cells, :values], [["sheet.book.put", 0]])]
   )
   p.law(
     "sheet.laws.the_history_is_what_was",
@@ -1377,6 +1385,17 @@ PROGRAM = Spec::Program.new do |p|
     ],
     whole_decides: true,
     starts_under: %w[sheet.laws.readers_and_history_fit_the_cells sheet.laws.worth_what_it_should_be],
+    binds_stored: false
+  )
+  p.law(
+    "sheet.tests.functions.a_sum_is_its_plus_signs",
+    [p.param("ns", -> { Spec::Type.list(Sheet::Number::Unsigned) })],
+    ->(ns) { Sheet::Tests::Functions.a_sum_is_its_plus_signs(ns) },
+    trace: nil,
+    traced: [],
+    start: [],
+    whole_decides: false,
+    starts_under: [],
     binds_stored: false
   )
   p.handler(

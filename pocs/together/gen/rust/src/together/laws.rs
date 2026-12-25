@@ -12,7 +12,7 @@ pub type Happens = crate::machine::Event;
 /// The calls of `together.room.edit`, `together.room.undo`, `together.room.redo`: a value of it is a `crate::machine::Event` of one of them.
 pub type Said = crate::machine::Event;
 
-/// Fn `together.laws.follows`, `together/laws.slg:23`.
+/// Fn `together.laws.follows`, `together/laws.slg:28`.
 pub fn follows(
     log: &[crate::together::model::Change],
     c: &crate::together::model::Change,
@@ -24,7 +24,7 @@ pub fn follows(
     Ok(c.name.no == (rt::int::count(mine.len()) + 1) && match_act(log, &mine, &c.act)?)
 }
 
-/// Fn `together.laws.match_act`, `together/laws.slg:28`.
+/// Fn `together.laws.match_act`, `together/laws.slg:33`.
 pub fn match_act(
     log: &[crate::together::model::Change],
     mine: &[crate::together::model::Change],
@@ -83,7 +83,7 @@ pub fn match_act(
     )
 }
 
-/// Fn `together.laws.typed_it`, `together/laws.slg:35`.
+/// Fn `together.laws.typed_it`, `together/laws.slg:40`.
 pub fn typed_it(
     c: &crate::together::model::Change,
     key: &crate::together::model::Key,
@@ -99,7 +99,7 @@ pub fn typed_it(
     )
 }
 
-/// Fn `together.laws.typed_by`, `together/laws.slg:66`.
+/// Fn `together.laws.typed_by`, `together/laws.slg:76`.
 pub fn typed_by(c: &crate::together::model::Change) -> R<String> {
     Ok(
         match &c.act {
@@ -110,7 +110,7 @@ pub fn typed_by(c: &crate::together::model::Change) -> R<String> {
     )
 }
 
-/// Fn `together.laws.is_from`, `together/laws.slg:72`.
+/// Fn `together.laws.is_from`, `together/laws.slg:82`.
 pub fn is_from(
     c: &crate::together::model::Cell,
     change: &crate::together::model::Change,
@@ -139,7 +139,7 @@ pub fn is_from(
     )
 }
 
-/// Fn `together.laws.erasers`, `together/laws.slg:84`.
+/// Fn `together.laws.erasers`, `together/laws.slg:94`.
 pub fn erasers(
     log: &[crate::together::model::Change],
 ) -> R<BTreeMap<crate::together::model::Key, BTreeSet<crate::together::model::Name>>> {
@@ -163,7 +163,7 @@ pub fn erasers(
     Ok(by)
 }
 
-/// Fn `together.laws.erased_in`, `together/laws.slg:92`.
+/// Fn `together.laws.erased_in`, `together/laws.slg:102`.
 pub fn erased_in(
     c: &crate::together::model::Change,
 ) -> R<Vec<crate::together::model::Key>> {
@@ -182,7 +182,7 @@ pub fn erased_in(
 
 /// the edits whose last word is that they are undone
 ///
-/// Fn `together.laws.undone`, `together/laws.slg:98`.
+/// Fn `together.laws.undone`, `together/laws.slg:108`.
 pub fn undone(
     log: &[crate::together::model::Change],
 ) -> R<BTreeSet<crate::together::model::Name>> {
@@ -203,7 +203,7 @@ pub fn undone(
     Ok(gone)
 }
 
-/// Fn `together.laws.common`, `together/laws.slg:124`.
+/// Fn `together.laws.common`, `together/laws.slg:134`.
 pub fn common(
     a: &[crate::together::model::Cell],
     b: &[crate::together::model::Cell],
@@ -225,7 +225,7 @@ pub fn common(
     )
 }
 
-/// Fn `together.laws.still_coming`, `together/laws.slg:142`.
+/// Fn `together.laws.still_coming`, `together/laws.slg:161`.
 pub fn still_coming(
     sent: &[crate::together::model::Change],
     desks: &BTreeMap<Int, crate::together::desk::Desk>,
@@ -246,7 +246,7 @@ pub fn still_coming(
     )
 }
 
-/// Fn `together.laws.read`, `together/laws.slg:152`.
+/// Fn `together.laws.read`, `together/laws.slg:171`.
 pub fn read(desks: &BTreeMap<Int, crate::together::desk::Desk>, who: Int) -> R<String> {
     rt::claim(crate::conform::seat(&who)?, "argument `who` of together.laws.read")?;
     Ok(
@@ -258,7 +258,7 @@ pub fn read(desks: &BTreeMap<Int, crate::together::desk::Desk>, who: Int) -> R<S
     )
 }
 
-/// Fn `together.laws.spliced`, `together/laws.slg:164`.
+/// Fn `together.laws.spliced`, `together/laws.slg:183`.
 pub fn spliced(t: &str, at: Int, cut: Int, add: &str) -> R<String> {
     Ok(
         format!(
@@ -270,7 +270,7 @@ pub fn spliced(t: &str, at: Int, cut: Int, add: &str) -> R<String> {
     )
 }
 
-/// Fn `together.laws.spared`, `together/laws.slg:183`.
+/// Fn `together.laws.spared`, `together/laws.slg:202`.
 pub fn spared(
     before: &crate::together::desk::Desk,
     after: &crate::together::desk::Desk,
@@ -307,7 +307,7 @@ pub fn spared(
     )
 }
 
-/// Fn `together.laws.onward`, `together/laws.slg:197`.
+/// Fn `together.laws.onward`, `together/laws.slg:216`.
 pub fn onward(line: &[crate::together::model::Cell]) -> R<bool> {
     rt::list::all(
         &(Range {
@@ -332,7 +332,7 @@ pub fn onward(line: &[crate::together::model::Cell]) -> R<bool> {
     )
 }
 
-/// Fn `together.laws.backward`, `together/laws.slg:205`.
+/// Fn `together.laws.backward`, `together/laws.slg:224`.
 pub fn backward(line: &[crate::together::model::Cell]) -> R<bool> {
     rt::list::all(
         &(Range {
@@ -364,7 +364,7 @@ pub fn backward(line: &[crate::together::model::Cell]) -> R<bool> {
 
 /// Lemma 5: a character that must stand between them, or typing onward would be torn
 ///
-/// Fn `together.laws.excused`, `together/laws.slg:211`.
+/// Fn `together.laws.excused`, `together/laws.slg:230`.
 pub fn excused(
     line: &[crate::together::model::Cell],
     a: &crate::together::model::Cell,
@@ -385,7 +385,7 @@ pub fn excused(
     )
 }
 
-/// Fn `together.laws.start_of`, `together/laws.slg:218`.
+/// Fn `together.laws.start_of`, `together/laws.slg:237`.
 pub fn start_of(
     line: &[crate::together::model::Cell],
     key: &Opt<crate::together::model::Key>,
@@ -408,7 +408,7 @@ pub fn start_of(
 
 /// typed behind `from`, or behind something that was, and so on
 ///
-/// Fn `together.laws.stems`, `together/laws.slg:223`.
+/// Fn `together.laws.stems`, `together/laws.slg:242`.
 pub fn stems(
     line: &[crate::together::model::Cell],
     c: &crate::together::model::Cell,
@@ -428,9 +428,25 @@ pub fn stems(
     Ok(at == *from)
 }
 
+/// seven changes are a whole history, whoever makes the last one and however: until then nobody is stopped, and a longer one makes every law dearer and shows nothing more
+///
+/// Law `together.laws.a_history_ends`, `together/laws.slg:19`.
+pub fn a_history_ends(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
+    rt::list::all(
+        &t.steps,
+        |s: &crate::machine::Step| -> R<bool> {
+            Ok(
+                (matches!(&s.reply, Err(tmp1) if tmp1.name == "Enough"))
+                    == (rt::int::count(s.before.sent.len()) >= 7)
+                    && !(matches!(&s.reply, Err(tmp2) if tmp2.name == "PastTheEnd")),
+            )
+        },
+    )
+}
+
 /// a change has the next number of whoever made it, and speaks of what had been typed by then
 ///
-/// Law `together.laws.a_change_follows_what_it_speaks_of`, `together/laws.slg:19`.
+/// Law `together.laws.a_change_follows_what_it_speaks_of`, `together/laws.slg:24`.
 pub fn a_change_follows_what_it_speaks_of(
     _m: &mut Machine,
     t: crate::machine::Trace,
@@ -453,9 +469,32 @@ pub fn a_change_follows_what_it_speaks_of(
     )
 }
 
+/// what a person did is in their own text at once: nobody waits for the network to bring them what they typed themselves
+///
+/// Law `together.laws.everybody_has_their_own`, `together/laws.slg:46`.
+pub fn everybody_has_their_own(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
+    rt::list::all(
+        &t.states,
+        |w: &crate::machine::Moment| -> R<bool> {
+            rt::list::all(
+                &w.sent,
+                |c: &crate::together::model::Change| -> R<bool> {
+                    Ok(
+                        w.desks.contains_key(&c.name.by)
+                            && crate::together::shared::has(
+                                &rt::list::map_at(&w.desks, &c.name.by)?.text.heard,
+                                &c.name,
+                            )?,
+                    )
+                },
+            )
+        },
+    )
+}
+
 /// everybody sits on their own seat; the steps back that are left are their edits that hold, the last one first; and forward are those they undid since
 ///
-/// Law `together.laws.a_desk_is_what_its_person_did`, `together/laws.slg:41`.
+/// Law `together.laws.a_desk_is_what_its_person_did`, `together/laws.slg:51`.
 pub fn a_desk_is_what_its_person_did(
     _m: &mut Machine,
     t: crate::machine::Trace,
@@ -525,7 +564,7 @@ pub fn a_desk_is_what_its_person_did(
 
 /// every character is there once, as the change that typed it says, with everybody who erased it; and nothing else is
 ///
-/// Law `together.laws.a_text_holds_what_its_changes_say`, `together/laws.slg:53`.
+/// Law `together.laws.a_text_holds_what_its_changes_say`, `together/laws.slg:63`.
 pub fn a_text_holds_what_its_changes_say(
     _m: &mut Machine,
     t: crate::machine::Trace,
@@ -583,7 +622,7 @@ pub fn a_text_holds_what_its_changes_say(
 
 /// nobody decides, and still they agree: who has heard the same changes reads the same text, whatever order they came in, late and twice
 ///
-/// Law `together.laws.same_changes_same_text`, `together/laws.slg:113`.
+/// Law `together.laws.same_changes_same_text`, `together/laws.slg:123`.
 pub fn same_changes_same_text(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
@@ -609,7 +648,7 @@ pub fn same_changes_same_text(_m: &mut Machine, t: crate::machine::Trace) -> R<b
 
 /// two characters stand in the same order for everybody who has both, whatever else they have
 ///
-/// Law `together.laws.one_order_for_all`, `together/laws.slg:119`.
+/// Law `together.laws.one_order_for_all`, `together/laws.slg:129`.
 pub fn one_order_for_all(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
@@ -635,7 +674,7 @@ pub fn one_order_for_all(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> 
 
 /// a message that comes twice changes nothing
 ///
-/// Law `together.laws.twice_is_once`, `together/laws.slg:129`.
+/// Law `together.laws.twice_is_once`, `together/laws.slg:139`.
 pub fn twice_is_once(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.steps,
@@ -645,7 +684,7 @@ pub fn twice_is_once(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
 
 /// what the network brings is taken: none of it is refused, and none forgotten
 ///
-/// Law `together.laws.what_comes_is_kept`, `together/laws.slg:133`.
+/// Law `together.laws.what_comes_is_kept`, `together/laws.slg:143`.
 pub fn what_comes_is_kept(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.steps,
@@ -673,9 +712,47 @@ pub fn what_comes_is_kept(_m: &mut Machine, t: crate::machine::Trace) -> R<bool>
     )
 }
 
+/// a network brings what somebody sent and nothing else: it has nothing to bring exactly when nothing is on its way, and nothing to bring again when nothing came
+///
+/// Law `together.laws.nothing_comes_from_nothing`, `together/laws.slg:152`.
+pub fn nothing_comes_from_nothing(
+    _m: &mut Machine,
+    t: crate::machine::Trace,
+) -> R<bool> {
+    rt::list::all(
+        &t.steps,
+        |s: &crate::machine::Step| -> R<bool> {
+            let on_its_way: Int = still_coming(
+                &s.before.sent,
+                &s.before.desks,
+                match &s.event {
+                    crate::machine::Event::Bring { to: x, .. } => *x,
+                    crate::machine::Event::BringAgain { to: x, .. } => *x,
+                    #[allow(unreachable_patterns)]
+                    _ => {
+                        return Err(
+                            rt::stop("E-TYPE-MISMATCH", "the event has no argument `to`"),
+                        );
+                    }
+                },
+            )?;
+            Ok(
+                ((matches!(&s.reply, Err(tmp1) if tmp1.name == "NothingComes"))
+                    == ((matches!(&s.event, crate::machine::Event::Bring { .. }))
+                        && on_its_way == 0))
+                    && ((matches!(&s.reply, Err(tmp2) if tmp2.name == "NothingCame"))
+                        == ((matches!(
+                            &s.event,
+                            crate::machine::Event::BringAgain { .. }
+                        )) && on_its_way == rt::int::count(s.before.sent.len()))),
+            )
+        },
+    )
+}
+
 /// who has been told everything has it all in: nothing waits for what will never come
 ///
-/// Law `together.laws.nothing_waits_for_ever`, `together/laws.slg:145`.
+/// Law `together.laws.nothing_waits_for_ever`, `together/laws.slg:164`.
 pub fn nothing_waits_for_ever(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
@@ -695,7 +772,7 @@ pub fn nothing_waits_for_ever(_m: &mut Machine, t: crate::machine::Trace) -> R<b
 
 /// what a person does, they see: so many characters go, those come in their place, and nothing else moves
 ///
-/// Law `together.laws.an_edit_does_what_it_says`, `together/laws.slg:155`.
+/// Law `together.laws.an_edit_does_what_it_says`, `together/laws.slg:174`.
 pub fn an_edit_does_what_it_says(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.steps,
@@ -783,7 +860,7 @@ pub fn an_edit_does_what_it_says(_m: &mut Machine, t: crate::machine::Trace) -> 
 
 /// nothing typed is lost unless somebody erased it: what a person reads is what was typed by the edits that hold, less what those erased
 ///
-/// Law `together.laws.nothing_typed_is_lost`, `together/laws.slg:166`.
+/// Law `together.laws.nothing_typed_is_lost`, `together/laws.slg:185`.
 pub fn nothing_typed_is_lost(_m: &mut Machine, t: crate::machine::Trace) -> R<bool> {
     rt::list::all(
         &t.states,
@@ -838,7 +915,7 @@ pub fn nothing_typed_is_lost(_m: &mut Machine, t: crate::machine::Trace) -> R<bo
 
 /// undo takes back one's own last edit and nothing else: what others typed is still read, and comes back only where nobody else erased it too
 ///
-/// Law `together.laws.undo_leaves_the_others_alone`, `together/laws.slg:178`.
+/// Law `together.laws.undo_leaves_the_others_alone`, `together/laws.slg:197`.
 pub fn undo_leaves_the_others_alone(
     _m: &mut Machine,
     t: crate::machine::Trace,
@@ -906,7 +983,7 @@ pub fn undo_leaves_the_others_alone(
 
 /// typing onward: what was typed behind a character stands right behind it; only what others typed there too may be between
 ///
-/// Law `together.laws.typed_onward_stays_together`, `together/laws.slg:193`.
+/// Law `together.laws.typed_onward_stays_together`, `together/laws.slg:212`.
 pub fn typed_onward_stays_together(
     _m: &mut Machine,
     t: crate::machine::Trace,
@@ -924,7 +1001,7 @@ pub fn typed_onward_stays_together(
 
 /// typing backward, each piece in front of the last: the same, but where typing onward says otherwise
 ///
-/// Law `together.laws.typed_backward_stays_together`, `together/laws.slg:201`.
+/// Law `together.laws.typed_backward_stays_together`, `together/laws.slg:220`.
 pub fn typed_backward_stays_together(
     _m: &mut Machine,
     t: crate::machine::Trace,
@@ -942,7 +1019,7 @@ pub fn typed_backward_stays_together(
 
 /// two characters typed at the very same place: somebody has to be first, and it is the lower number
 ///
-/// Law `together.laws.a_tie_goes_to_the_lower_number`, `together/laws.slg:233`.
+/// Law `together.laws.a_tie_goes_to_the_lower_number`, `together/laws.slg:252`.
 pub fn a_tie_goes_to_the_lower_number(
     _m: &mut Machine,
     t: crate::machine::Trace,

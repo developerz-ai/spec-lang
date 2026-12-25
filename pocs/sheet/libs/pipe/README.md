@@ -15,4 +15,4 @@ A refusal is `error: <the failure>` on standard error and exit code 1; input tha
 
 - The whole input is in memory before the rule runs, and the output before any of it is written.
 - The rule's parameters are not checked against the two that a runtime passes: another shape is found when the program runs.
-- Nothing here reads a file, the environment or a terminal.
+- Nothing here reads a file, the environment or a terminal, and there is no note that keeps a state: one run is one call, and what it leaves in a state is gone with it.

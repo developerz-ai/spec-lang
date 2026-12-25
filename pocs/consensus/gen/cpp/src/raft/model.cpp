@@ -75,7 +75,7 @@ bool valid(const Kept& value) {
 
 rt::Text show(const Role& value) {
   if ([[maybe_unused]] const auto* v = std::get_if<Role::Follower>(&value.alt)) {
-    return rt::Shown("Follower").done();
+    return "Follower";
   }
   if (const auto* v = std::get_if<Role::Candidate>(&value.alt)) {
     return rt::Shown("Candidate").field("votes", v->votes).done();

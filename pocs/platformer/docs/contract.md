@@ -115,7 +115,7 @@ while (!WindowShouldClose()) {             // Esc or the close button
 }
 ```
 
-then print `summary()`, unload, `CloseWindow()`, exit 0. Not covered by the parity suite.
+then print `summary()`, unload, `CloseWindow()`, exit 0. The parity suite presses the keys: `scripts/parity/keys.ts`.
 
 ### No display
 

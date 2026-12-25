@@ -285,3 +285,25 @@ fn a_row_of_numbers_that_is_given_is_the_row_of_every_trace() {
     assert!(given.starts_with("@given(\n  random.seed(8),\n)") && !given.contains("\n  random.seed(1"), "{given}");
     assert_eq!(given.matches("random.seed(").count(), 1, "{given}");
 }
+
+/// Nothing is drawn of a type without a value. The law that asks for one is red for it, and says nothing of the starts of
+/// the laws beside it: they are tried, and one that is false is red for that.
+#[test]
+fn a_law_with_a_parameter_that_has_no_value_is_red_alone() {
+    let of = |name: &str| {
+        law(&"type Never = Int where self > 3 and self < 2;
+            state n: 0..=20 = 0;
+            pub rule add(by: 1..=5) = { n = (n + by).min(20); }
+            law nobody(t: Trace[add], x: Never) = t.states.all(w => w.n <= x);
+            law high(t: Trace[add]) = t.states.all(w => w.n <= 9);
+            law bounded(t: Trace[add]) = t.states.all(w => w.n <= 20);"
+            .replace(name, "keyed"))
+    };
+    let code = |c: &CheckResult| c.diag.as_ref().map(|d| d.code);
+    assert_eq!(code(&of("nobody")), Some("E-GEN"));
+    assert_eq!(code(&of("high")), Some("F-LAW"));
+    let held = of("bounded");
+    assert_eq!(held.status, Status::Pass, "{:?}", held.diag);
+    let Evidence::Traces(traces) = held.evidence else { panic!("{:?}", held.evidence) };
+    assert_eq!(traces.judged, 200);
+}

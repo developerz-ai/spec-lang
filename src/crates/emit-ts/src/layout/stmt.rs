@@ -76,6 +76,8 @@ fn stmt(s: &Stmt<'_>) -> Doc {
         Stmt::Expr(Expr::Assign { left, right }) => seq([assign(left, right), ";".into()]),
         Stmt::Expr(e) => {
             let doc = expr(e, Place::Statement);
+            // A text alone would be a directive, as `"use strict"` is one.
+            let doc = if matches!(e, Expr::Atom(Atom::Text, _)) { seq(["(".into(), doc, ")".into()]) } else { doc };
             seq([doc.guarded().unwrap_or(doc), ";".into()])
         }
         Stmt::If { test, then, els } => branches(test, then, els.as_deref()),

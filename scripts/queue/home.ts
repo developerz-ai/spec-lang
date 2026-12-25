@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { gitFolder, readCopy } from "./copy.ts";
 import { Git, withoutGit } from "./git.ts";
 import { Queue } from "./queue.ts";
+import { Remote } from "./remote.ts";
 
 function git(folder: string, ...args: string[]): string | undefined {
   const r = Bun.spawnSync(["git", ...args], { cwd: folder, env: withoutGit() });
@@ -32,8 +33,11 @@ export function home(root: string): Home {
   }
   const checkedOut = g.run(["worktree", "list", "--porcelain"]).split("\n").includes(`branch refs/heads/${branch}`);
   if (checkedOut) throw new Error(`${branch} is checked out, and a landing would move it under that checkout: git switch another branch`);
+  const state = join(folder, "tmp/queue");
+  const where = git(folder, "config", "queue.where") ?? "here";
+  if (where !== "here" && where !== "github") throw new Error(`queue.where is ${where}, and may be here or github`);
   return {
-    queue: new Queue(g, join(folder, "tmp/queue"), branch),
+    queue: new Queue(g, state, branch, where === "github" ? new Remote(folder, state) : undefined),
     git: g,
     folder,
     copy: own?.name,

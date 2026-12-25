@@ -42,6 +42,12 @@ describe("a pull request's state", () => {
     expect(next(p).lines[0]).toBe("failed: docs (bin/pr failures)");
   });
 
+  it("is not green for want of a check", () => {
+    const skipped = { name: "stop", state: "skipped" as const, url: "" };
+    for (const checks of [[], [skipped]])
+      expect(next(pull({ checks }))).toEqual({ done: false, lines: ["no check of this commit has run yet"] });
+  });
+
   it("an answered thread is not work; an open one is", () => {
     expect(next(pull({ threads: [thread(true)] })).lines).toEqual(["green, reviewed (commented), nothing open"]);
     expect(next(pull({ threads: [thread(false)] })).lines).toEqual(["1 review thread(s) to answer (bin/pr threads)"]);

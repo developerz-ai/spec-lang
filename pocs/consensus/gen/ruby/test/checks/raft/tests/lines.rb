@@ -36,7 +36,33 @@ module Checks
       given: [SUITE.after("raft.tests.lines.a_server_leads_and_agrees")]
     )
 
-    # test it_comes_back_with_what_it_stored (raft/tests/lines.slg:26)
+    # test it_tells_the_others_that_it_leads (raft/tests/lines.slg:26)
+    def self.it_tells_the_others_that_it_leads
+      Raft::Node.beat
+      Spec.assert(Spec.effect("cli.out", :text) == "2 1 1 append 0 0 1 1:7\n2 3 1 append 1 1 1\n")
+      nil
+    end
+    SUITE.test(
+      "raft.tests.lines.it_tells_the_others_that_it_leads",
+      method(:it_tells_the_others_that_it_leads),
+      given: [SUITE.after("raft.tests.lines.a_server_leads_and_agrees")]
+    )
+
+    # test a_server_that_stands_for_election_changes_nothing (raft/tests/lines.slg:32)
+    def self.a_server_that_stands_for_election_changes_nothing
+      Raft::Node.start(2)
+      Raft::Node.time_out
+      Spec::Testing.fails("NotLeader", -> { Raft::Node.change(4) })
+      Raft::Node.show
+      Spec.assert(Spec.effect("cli.out", :text).include?("candidate 1 0 0=1,2,3\n"))
+      nil
+    end
+    SUITE.test(
+      "raft.tests.lines.a_server_that_stands_for_election_changes_nothing",
+      method(:a_server_that_stands_for_election_changes_nothing)
+    )
+
+    # test it_comes_back_with_what_it_stored (raft/tests/lines.slg:40)
     # @why what it knows of the others and of what is committed is gone; its term, its vote and its log are not
     def self.it_comes_back_with_what_it_stored
       Raft::Node.start(2)
@@ -52,7 +78,7 @@ module Checks
       given: [SUITE.after("raft.tests.lines.a_server_leads_and_agrees")]
     )
 
-    # test only_a_message_to_it_is_heard (raft/tests/lines.slg:36)
+    # test only_a_message_to_it_is_heard (raft/tests/lines.slg:50)
     def self.only_a_message_to_it_is_heard
       Spec::Testing.fails("NotForMe", -> { Raft::Node.hear("3 1 1 upto 1") })
       Spec::Testing.fails("NotForMe", -> { Raft::Node.hear("hello") })
@@ -67,6 +93,8 @@ module Checks
 
     SUITE.scenario("raft.tests.lines.a_server_leads_and_agrees")
     SUITE.scenario("raft.tests.lines.it_changes_the_cluster_once_at_a_time")
+    SUITE.scenario("raft.tests.lines.it_tells_the_others_that_it_leads")
+    SUITE.scenario("raft.tests.lines.a_server_that_stands_for_election_changes_nothing")
     SUITE.scenario("raft.tests.lines.it_comes_back_with_what_it_stored")
     SUITE.scenario("raft.tests.lines.only_a_message_to_it_is_heard")
   end

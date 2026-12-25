@@ -24,9 +24,11 @@ use calls::Ticket;
 use clock::Clock;
 use sender::{Sender, say};
 use std::ffi::OsString;
+use std::panic;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
+use std::thread;
 use std::time::{Duration, Instant};
 use turn::{App, Call, Command, Left, Turns};
 
@@ -35,6 +37,9 @@ const SERVE: &str = "serve";
 
 /// The longest it sleeps before it looks at the clock and the file again.
 const LONGEST_MS: u64 = 1000;
+
+/// The pause of whoever stays between two tries of a store that cannot be written: a disk may have room again.
+pub const PAUSE: Duration = Duration::from_secs(1);
 
 /// How long it waits for the calls that are out when it was told to end.
 pub const LAST: Duration = Duration::from_secs(5);
@@ -53,7 +58,16 @@ pub fn main<P: Program>(manifest: &'static Manifest<P>, waits: &'static Waits<P>
     main_of(manifest, waits, if waits.falls { own } else { &[] })
 }
 
+/// A panic says its place alone, for its message could have a value in it: an address, a header, a body.
+fn hide_messages() {
+    panic::set_hook(Box::new(|panic| {
+        let at = panic.location().map(|at| format!(" at {}:{}", at.file(), at.line())).unwrap_or_default();
+        emit(&mut std::io::stderr(), &format!("error: E-RUNTIME: a panic{at}\n"));
+    }));
+}
+
 pub fn main_of<P: Program>(manifest: &'static Manifest<P>, waits: &'static Waits<P>, own: &[Own<P>]) -> ExitCode {
+    hide_messages();
     let clock = variable(manifest, "CLOCK").map_or(Clock::System, |path| Clock::Pretended(path.into()));
     let app = App { manifest, waits, store: store_path(manifest).map(Store::at), clock };
     run(&app, own, std::env::args_os().skip(1).collect())
@@ -135,7 +149,7 @@ impl<'a, P: Program> Desk<'a, P> {
 
     /// Whether a turn has something to do: something is due, a reply is there, or a call that nobody makes any more.
     fn is_due(&self, next: Option<Time>) -> Result<bool, Failure> {
-        Ok(self.app.wait(next)?.is_zero() || self.sender.turns.calls.is_ready(self.app.store.as_ref())?)
+        Ok(self.app.wait(next)?.is_zero() || self.sender.turns.calls.is_ready(self.app.store.as_ref()))
     }
 }
 
@@ -143,7 +157,7 @@ impl<'a, P: Program> Desk<'a, P> {
 fn call<P: Program>(app: &App<P>, mut call: Command<P>) -> Result<(), Failure> {
     let mut desk = Desk::of(app);
     if !call.rule.writes {
-        desk.sender.turns.look(&mut call)?;
+        desk.sender.turns.look(&mut call, false)?;
         if let Some(reply) = &call.reply {
             say(&reply.answer)?;
             return reply.refused.map_or(Ok(()), |name| Err(Failure::Refused(name)));
@@ -186,14 +200,22 @@ fn serve<P: Program>(app: &App<P>, arguments: &[String]) -> Result<ExitCode, Fai
             end = Some(Instant::now() + LAST);
         }
         if end.is_some_and(|end| !desk.sender.turns.calls.is_out() || Instant::now() >= end) {
+            desk.sender.finish();
             return Ok(ExitCode::SUCCESS);
         }
         let left = match desk.turn(&mut []) {
             Err(Failure::Store(StoreError::Contended)) => continue,
+            Err(Failure::Store(StoreError::Unwritable)) => {
+                thread::sleep(PAUSE);
+                continue;
+            }
             left => left?,
         };
         desk.sender.turns.calls.go_out();
-        desk.sender.send(left.lines)?;
+        if !desk.sender.send(left.lines)?.is_empty() {
+            thread::sleep(PAUSE);
+            continue;
+        }
         let is_told = |end: Option<Instant>| end.map_or(signal::is_told(), |end| Instant::now() >= end);
         while !left.more && !is_told(end) && !desk.sender.turns.is_changed() && !desk.is_due(left.next)? {
             let most = end.map_or(Duration::MAX, |end| end.saturating_duration_since(Instant::now()));
@@ -238,4 +260,30 @@ impl Late {
 /// The texts of a list of them.
 fn texts(list: Vec<Data>) -> Vec<String> {
     list.into_iter().filter_map(|d| if let Data::Text(t) = d { Some(t) } else { None }).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::env;
+    use std::process::Command;
+
+    /// Asked by the one below, in a process of its own: whoever tells of a panic is one for the whole process.
+    #[test]
+    #[ignore = "it panics"]
+    fn panics() {
+        super::hide_messages();
+        assert_eq!("SECRET-1-", "", "SECRET-2-");
+    }
+
+    #[test]
+    fn a_panic_says_its_place_alone() {
+        let name = module_path!().split_once("::").map_or("", |(_, inside)| inside);
+        let mut again = Command::new(env::current_exe().expect("this test"));
+        let ran =
+            again.args(["--ignored", "--exact", "--nocapture", &format!("{name}::panics")]).output().expect("ran");
+        let said = [ran.stdout, ran.stderr].concat();
+        let said = String::from_utf8_lossy(&said);
+        assert!(said.contains("error: E-RUNTIME: a panic at "), "{said}");
+        assert!(!said.contains("SECRET-"), "{said}");
+    }
 }

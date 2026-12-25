@@ -98,7 +98,7 @@ pub enum Undo {
     SetHttpCallRunsAtBegan(Int, Opt<Time>),
     SetHttpCallRunsAtSleeps(Int, Opt<Time>),
     SetHttpCallRunsAtJournalAt(Int, Vec<Int>, Option<crate::kernel::Entry>),
-    RemoveHttpCallRuns((Int, crate::kernel::HttpCallRun)),
+    RemoveHttpCallRuns(Box<(Int, crate::kernel::HttpCallRun)>),
     SetDead(Vec<crate::kernel::Dead>),
     SetDueNextAt(Int, Time),
     SetNow(Time),
@@ -163,7 +163,7 @@ impl Machine {
     /// `kernel.http_call_runs.remove(value)`
     pub fn remove_http_call_runs(&mut self, value: Int) {
         let Some(old) = self.kernel.http_call_runs.remove_entry(&value) else { return };
-        self.log.push(Undo::RemoveHttpCallRuns(old));
+        self.log.push(Undo::RemoveHttpCallRuns(Box::new(old)));
     }
     /// `kernel.dead = value`
     pub fn set_dead(&mut self, value: Vec<crate::kernel::Dead>) {
@@ -265,11 +265,18 @@ impl Machine {
     }
 }
 
+/// What a call of a rule is about: a value by which a state is kept.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Thing {
+    Of0(Id),
+}
+
 impl Program for Machine {
     type World = World;
     type Event = Event;
     type Out = Out;
     type Typed = Typed;
+    type Thing = Thing;
     type Undo = Undo;
     const SETS: usize = 4;
     fn start() -> R<Machine> {
@@ -295,7 +302,7 @@ impl Program for Machine {
             "the initial value of shop.goods",
         )?;
         rt::claim(
-            crate::conform::map_id_user_decimal_2_with_unit_where2(&cards)?,
+            crate::conform::map_id_user_decimal_2_with_unit_where3(&cards)?,
             "the initial value of shop.cards",
         )?;
         Ok(Machine {
@@ -360,6 +367,7 @@ impl Program for Machine {
                 );
             }
             Undo::RemoveHttpCallRuns(old) => {
+                let old = *old;
                 self.kernel.http_call_runs.insert(old.0, old.1);
             }
             Undo::SetDead(old) => {
@@ -459,7 +467,7 @@ impl Program for Machine {
             cards: if !whole && draw.keeps() {
                 m.world.cards.clone()
             } else {
-                crate::draw::map_id_user_decimal_2_with_unit_where2(m, draw)?
+                crate::draw::map_id_user_decimal_2_with_unit_where3(m, draw)?
             },
             payments: if !whole && draw.keeps() {
                 m.world.payments.clone()
@@ -482,8 +490,12 @@ impl Program for Machine {
         let m = self;
         match rule {
             0 => {
+                draw.looks(&m.world);
                 Ok(Event::OrderAdd {
-                    owner: crate::draw::id_user(m, draw)?,
+                    owner: match draw.about(0) {
+                        Some(Thing::Of0(v)) => v,
+                        _ => crate::draw::id_user(m, draw)?,
+                    },
                     lines: crate::draw::list_line(m, draw)?,
                     total: crate::draw::decimal_2_with_unit(m, draw)?,
                     until: crate::draw::time(m, draw)?,
@@ -497,22 +509,28 @@ impl Program for Machine {
                 })
             }
             1 => {
+                draw.looks(&m.world);
                 Ok(Event::Invite {
-                    money: crate::draw::decimal_2_with_unit_where3(m, draw)?,
+                    money: crate::draw::decimal_2_with_unit_where4(m, draw)?,
                 })
             }
             2 => {
+                draw.looks(&m.world);
                 Ok(Event::Supply {
                     sku: crate::draw::sku(m, draw)?,
                     name: crate::draw::text_of_1_to_80(m, draw)?,
-                    price: crate::draw::decimal_2_with_unit_where4(m, draw)?,
+                    price: crate::draw::decimal_2_with_unit_where5(m, draw)?,
                     count: crate::draw::range_1_1000(m, draw)?,
                 })
             }
             3 => {
+                draw.looks(&m.world);
                 Ok(Event::Place {
-                    by: crate::draw::id_user(m, draw)?,
-                    lines: crate::draw::list_line_where5(m, draw)?,
+                    by: match draw.about(0) {
+                        Some(Thing::Of0(v)) => v,
+                        _ => crate::draw::id_user(m, draw)?,
+                    },
+                    lines: crate::draw::list_line_where6(m, draw)?,
                     note: {
                         let around = draw.go_under(1);
                         let v = crate::draw::option_text_of_1_to_200(m, draw)?;
@@ -522,20 +540,32 @@ impl Program for Machine {
                 })
             }
             4 => {
+                draw.looks(&m.world);
                 Ok(Event::Pay {
-                    by: crate::draw::id_user(m, draw)?,
+                    by: match draw.about(0) {
+                        Some(Thing::Of0(v)) => v,
+                        _ => crate::draw::id_user(m, draw)?,
+                    },
                     id: crate::draw::id_order(m, draw)?,
                 })
             }
             5 => {
+                draw.looks(&m.world);
                 Ok(Event::Cancel {
-                    by: crate::draw::id_user(m, draw)?,
+                    by: match draw.about(0) {
+                        Some(Thing::Of0(v)) => v,
+                        _ => crate::draw::id_user(m, draw)?,
+                    },
                     id: crate::draw::id_order(m, draw)?,
                 })
             }
             8 => {
+                draw.looks(&m.world);
                 Ok(Event::Remark {
-                    by: crate::draw::id_user(m, draw)?,
+                    by: match draw.about(0) {
+                        Some(Thing::Of0(v)) => v,
+                        _ => crate::draw::id_user(m, draw)?,
+                    },
                     id: crate::draw::id_order(m, draw)?,
                     note: {
                         let around = draw.go_under(1);
@@ -559,7 +589,8 @@ impl Program for Machine {
             Event::Expire { .. } => 6,
             Event::BackOnTheShelf { .. } => 7,
             Event::Remark { .. } => 8,
-            Event::Call { .. } => 9,
+            Event::Secret { .. } => 9,
+            Event::Call { .. } => 10,
         }
     }
     fn call(&mut self, event: &Event) -> R<Result<Out, Failure>> {
@@ -604,6 +635,7 @@ impl Program for Machine {
                 Event::Remark { by, id, note } => {
                     rt::settle(crate::shop::remark(self, *by, *id, note))?.map(Out::Unit)
                 }
+                Event::Secret {} => rt::settle(crate::http::secret(self))?.map(Out::Text),
                 Event::Call { .. } => {
                     return Err(
                         rt::stop("E-RUNTIME", "`http.call` is a task: it is started"),
@@ -611,6 +643,12 @@ impl Program for Machine {
                 }
             },
         )
+    }
+    fn things(world: &World, kind: usize) -> Vec<Thing> {
+        match kind {
+            0 => world.cards.keys().cloned().map(Thing::Of0).collect(),
+            _ => Vec::new(),
+        }
     }
     fn prepare(&mut self, seed: u64, trace: Option<u64>) {
         self.between.base = seed;
@@ -637,9 +675,10 @@ impl Program for Machine {
         &mut self,
         rng: &mut rt::rng::Rng,
         law: usize,
+        close: Option<&mut rt::close::Close<Machine>>,
         run: &mut rt::law::Executed<Machine>,
     ) -> Result<bool, rt::runner::Note> {
-        rt::choice::next(self, rng, law, run)
+        rt::choice::next(self, rng, law, close, run)
     }
     fn clock(&self) -> Int {
         self.kernel.now.0
@@ -668,6 +707,15 @@ pub fn out_text(m: &mut Machine) -> R<String> {
 pub fn http_send(m: &mut Machine, request: crate::http::Call) -> R<()> {
     m.push_http_came(request.clone());
     Ok(())
+}
+
+/// `http.refuse` of library `http`: in checks, its pretend runs.
+pub fn http_refuse(
+    _m: &mut Machine,
+    _left_out: crate::http::Call,
+    _left_out_2: crate::http::Refused,
+) -> R<()> {
+    Err(rt::fail("Unreachable", vec![]))
 }
 
 /// `http.answer` of library `http`: in checks, its pretend runs.
@@ -725,8 +773,19 @@ pub enum Event {
     BackOnTheShelf { lines: Vec<crate::shop::Line> },
     /// `shop.remark`
     Remark { by: Id, id: Id, note: Opt<String> },
+    /// `http.secret`
+    Secret {},
     /// `http.call`
-    Call { url: Url, body: String, headers: BTreeMap<String, String>, sign: Opt<Token> },
+    Call {
+        url: Url,
+        method: crate::http::Method,
+        body: String,
+        headers: BTreeMap<String, String>,
+        bearer: Opt<Token>,
+        keys: BTreeMap<String, Token>,
+        sign: Opt<String>,
+        inside: bool,
+    },
 }
 
 impl Show for Event {
@@ -805,14 +864,19 @@ impl Show for Event {
                     ")",
                 )
             }
-            Event::Call { url, body, headers, sign } => {
+            Event::Secret {} => rt::show::seq("http.secret(", [].into_iter(), ")"),
+            Event::Call { url, method, body, headers, bearer, keys, sign, inside } => {
                 rt::show::seq(
                     "http.call(",
                     [
                         url.show(),
+                        format!("method: {}", method.show()),
                         format!("body: {}", body.show()),
                         format!("headers: {}", headers.show()),
+                        format!("bearer: {}", bearer.show()),
+                        format!("keys: {}", keys.show()),
                         format!("sign: {}", sign.show()),
+                        format!("inside: {}", inside.show()),
                     ]
                         .into_iter(),
                     ")",
@@ -826,6 +890,7 @@ impl Show for Event {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Out {
     Unit(()),
+    Text(String),
     IdOrder(Id),
     IdUser(Id),
     Order(crate::shop::Order),
@@ -836,6 +901,7 @@ impl Show for Out {
     fn show(&self) -> String {
         match self {
             Out::Unit(v) => v.show(),
+            Out::Text(v) => v.show(),
             Out::IdOrder(v) => v.show(),
             Out::IdUser(v) => v.show(),
             Out::Order(v) => v.show(),

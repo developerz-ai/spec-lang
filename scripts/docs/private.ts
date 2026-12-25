@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { asked } from "../lib/asked.ts";
 import { ROOT, treeFiles } from "../lib/files.ts";
 
 const TEXT = /\.(md|slg|rs|ts|rb|cpp|hpp|h|py|json|toml|yml|yaml|txt|sh)$|^(bin|exe)\//;
@@ -37,8 +38,10 @@ export function privateIn(file: string, bytes: Uint8Array): string[] {
 }
 
 if (import.meta.main) {
-  const hits = treeFiles().flatMap((file) => privateIn(file, readFileSync(join(ROOT, file))));
+  const files = treeFiles();
+  const hits = files.flatMap((file) => privateIn(file, readFileSync(join(ROOT, file))));
   for (const h of hits) console.error(h);
+  asked(files.length, "files for anything private");
   console.log(`private: ${hits.length} hits`);
   process.exit(hits.length ? 1 : 0);
 }

@@ -1,10 +1,10 @@
 //! The server: it listens, a thread reads each connection and writes its answers, and the thread that began it has the
 //! world.
 
-use super::answer::{Answer, bad, wrong};
+use super::answer::{Answer, bad, stopped, wrong};
 use super::desk::{Desk, Done, Request};
 use super::log::{Asked, note};
-use super::request::{self, Said};
+use super::request::{self, Sent};
 use super::routes::{Found, Routes};
 use super::wire::{Bad, Ended, Head, PATIENCE, Reply, Wire, reply};
 use crate::libs::cli::shell::{Failure, emit};
@@ -18,6 +18,7 @@ use crate::rt::live::Came;
 use crate::rt::program::Program;
 use std::io::{self, ErrorKind};
 use std::net::{TcpListener, TcpStream};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -32,7 +33,7 @@ const PORT: u16 = 8080;
 
 /// Each connection has a thread.
 const MOST_AT_ONCE: usize = 1024;
-/// What reading a request needs: a body nests at most 64 deep.
+/// What reading the head of a request needs; what it carries is read where its call is made.
 const STACK: usize = 512 * 1024;
 /// While the last answers go out it looks so often whether they have.
 const CLOSING: Duration = Duration::from_millis(10);
@@ -114,18 +115,19 @@ pub fn serve<P: Program>(app: &App<P>, arguments: &[String]) -> Result<ExitCode,
     loop {
         late.say(&left);
         desk.sender.turns.calls.go_out();
-        desk.sender.send(std::mem::take(&mut left.lines))?;
+        left.lines = desk.sender.send(std::mem::take(&mut left.lines))?;
         let is_closing = shared.is_closing.load(Ordering::SeqCst);
         if is_closing {
             desk.sender.turns.calls.close();
             let end = *end.get_or_insert_with(|| Instant::now() + LAST);
             let is_waited = desk.sender.turns.calls.is_out() && Instant::now() < end;
             if desk.is_empty() && shared.open.load(Ordering::SeqCst) == 0 && !is_waited {
+                desk.sender.finish();
                 return Ok(ExitCode::SUCCESS);
             }
         }
         let store = app.store.as_ref();
-        let mut is_due = left.more || desk.sender.turns.is_changed() || desk.sender.turns.calls.is_ready(store)?;
+        let mut is_due = left.more || desk.sender.turns.is_changed() || desk.sender.turns.calls.is_ready(store);
         if !is_due && desk.is_empty() {
             let wait = app.wait(left.next)?;
             match from.recv_timeout(if is_closing { wait.min(CLOSING) } else { wait }) {
@@ -134,7 +136,7 @@ pub fn serve<P: Program>(app: &App<P>, arguments: &[String]) -> Result<ExitCode,
             }
             is_due = desk.sender.turns.is_changed()
                 || app.wait(left.next)?.is_zero()
-                || desk.sender.turns.calls.is_ready(store)?;
+                || desk.sender.turns.calls.is_ready(store);
         }
         while desk.has_room() {
             let Ok(input) = from.try_recv() else { break };
@@ -208,7 +210,7 @@ fn listen<P: Program>(listener: &TcpListener, shared: &Arc<Shared<P>>) {
         let _ = threads::begin(Builder::new().stack_size(STACK), move || {
             let _one = Counted::in_(&shared.connections);
             if let Ok(wire) = Wire::of(stream) {
-                talk(wire, &shared);
+                talk(wire, &shared.open, &shared.is_closing, |head, body, asked| answered(&shared, head, body, asked));
             }
         });
     }
@@ -226,18 +228,28 @@ fn turn_away(stream: TcpStream) {
     note(&asked, &answer, Duration::ZERO);
 }
 
-/// The requests of one connection, one after the other.
-fn talk<P: Program>(mut wire: Wire, shared: &Shared<P>) {
+/// The requests of one connection, one after the other, each counted in `open`. A panic of `answer` is a 500 to its request.
+fn talk(
+    mut wire: Wire,
+    open: &AtomicUsize,
+    is_closing: &AtomicBool,
+    answer: impl Fn(&Head, Vec<u8>, &mut Asked) -> Result<Answer, Ended>,
+) {
     loop {
         let end = Instant::now() + PATIENCE;
         let read = wire.head(end);
-        let _one = Counted::in_(&shared.open);
+        let _one = Counted::in_(open);
         let began = Instant::now();
         let mut asked = Asked { at: SystemTime::now(), method: "-".into(), route: None, by: None, stop: None };
         let said = read.and_then(|head| {
             asked.method.clone_from(&head.method);
             let body = wire.body(&head, end)?;
-            answered(shared, &head, &body, &mut asked).map(|answer| (head, answer))
+            let said = catch_unwind(AssertUnwindSafe(|| answer(&head, body, &mut asked)));
+            let answer = said.unwrap_or_else(|_| {
+                asked.stop = Some("E-RUNTIME");
+                Ok(stopped())
+            })?;
+            Ok((head, answer))
         });
         let (answer, is_head, goes_on) = match said {
             Ok((head, answer)) => (answer, head.method == "HEAD", head.goes_on),
@@ -246,7 +258,7 @@ fn talk<P: Program>(mut wire: Wire, shared: &Shared<P>) {
                 (Answer { status, body: None, headers: Vec::new(), error: None }, false, false)
             }
         };
-        let is_last = !goes_on || shared.is_closing.load(Ordering::SeqCst);
+        let is_last = !goes_on || is_closing.load(Ordering::SeqCst);
         let (status, body) = (answer.status, answer.body.as_deref());
         let written = wire.write(&reply(&Reply { status, body, headers: &answer.headers, is_head, is_last }));
         note(&asked, &answer, began.elapsed());
@@ -259,7 +271,7 @@ fn talk<P: Program>(mut wire: Wire, shared: &Shared<P>) {
     }
 }
 
-fn answered<P: Program>(shared: &Shared<P>, head: &Head, body: &[u8], asked: &mut Asked) -> Result<Answer, Ended> {
+fn answered<P: Program>(shared: &Shared<P>, head: &Head, body: Vec<u8>, asked: &mut Asked) -> Result<Answer, Ended> {
     let (path, query) = request::target(&head.target);
     let Some(found) = shared.routes.find(&path) else {
         return Ok(bad("the path is not UTF-8, percent-encoded", None));
@@ -282,19 +294,18 @@ fn answered<P: Program>(shared: &Shared<P>, head: &Head, body: &[u8], asked: &mu
     if route.method != "GET" && request::is_of_another_site(head) {
         return Ok(wrong(403, "CrossSite", &[]));
     }
+    if route.method == "GET" && (!body.is_empty() || head.header("transfer-encoding").is_some()) {
+        return Ok(bad("a GET has no body", None));
+    }
     if !body.is_empty() && !request::is_json(head.header("content-type").as_deref()) {
         let why = super::answer::quoted("a body is Content-Type: application/json");
         return Ok(wrong(415, "UnsupportedMediaType", &[("why", why)]));
     }
-    let size = route.params.len() + usize::from(route.by.is_some());
-    let values = request::query(query).and_then(|query| {
-        let said = Said { path: words, query, body: request::body(body)? };
-        request::arguments(&route.params, size, &said)
-    });
     let number = shared.routes.all.iter().position(|r| std::ptr::eq(r, route)).unwrap_or_default();
     let (to, from) = mpsc::sync_channel(1);
     let key = request::key(&shared.routes.callers, head);
-    let request = Request { route: number, key, values, to };
+    let sent = Sent { path: words, query: query.to_string(), body };
+    let request = Request { route: number, key, sent, to };
     shared.to.send(Input::Request(request)).map_err(|_| Ended::Gone)?;
     let Done { answer, by, stop } = from.recv().map_err(|_| Ended::Gone)?;
     (asked.by, asked.stop) = (by, stop);
@@ -309,4 +320,34 @@ fn allow<P: Program>(found: &[Found<'_, P>]) -> String {
     all.sort_unstable();
     all.dedup();
     all.join(", ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::log::Asked;
+    use super::super::wire::{Head, Wire};
+    use super::talk;
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::thread;
+
+    #[test]
+    fn a_panic_on_a_connection_is_a_500_to_its_request() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let at = listener.local_addr().unwrap();
+        let client = thread::spawn(move || {
+            let mut stream = TcpStream::connect(at).unwrap();
+            stream.write_all(b"GET /a HTTP/1.1\r\nHost: a\r\n\r\n").unwrap();
+            stream.write_all(b"GET /b HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n").unwrap();
+            let mut heard = String::new();
+            stream.read_to_string(&mut heard).unwrap();
+            heard
+        });
+        let open = AtomicUsize::new(0);
+        let wire = Wire::of(listener.accept().unwrap().0).unwrap();
+        talk(wire, &open, &AtomicBool::new(false), |_: &Head, _: Vec<u8>, _: &mut Asked| panic!("a test"));
+        assert_eq!(client.join().unwrap().matches("HTTP/1.1 500 ").count(), 2);
+        assert_eq!(open.load(Ordering::SeqCst), 0);
+    }
 }

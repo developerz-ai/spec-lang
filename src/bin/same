@@ -1,3 +1,3 @@
 #!/usr/bin/env bash
 # Whether the interpreter answers as another binary of it did, on every program: what a change that only makes it faster must show.
-exec bun "$(dirname "$0")/../../scripts/corpus/same.ts" "$@"
+exec "$(dirname "$0")/../../scripts/setup/bun" corpus/same.ts "$@"

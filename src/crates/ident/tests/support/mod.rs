@@ -49,7 +49,7 @@ pub fn corpus() -> Vec<(String, PathBuf)> {
         .chain(["pocs/todo-app/src", "pocs/platformer/src"].map(|d| repo.join(d)))
         .collect();
     dirs.sort();
-    assert!(dirs.len() > 40, "found only {} programs", dirs.len());
+    assert!(dirs.len() > 200, "found only {} programs", dirs.len());
     dirs.into_iter().map(|d| (d.strip_prefix(&repo).unwrap().display().to_string(), d)).collect()
 }
 

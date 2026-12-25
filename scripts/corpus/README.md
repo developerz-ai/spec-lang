@@ -45,7 +45,7 @@ Checks never meet what a library's runtime does for an app: its arguments, its s
 | `~ E-CLAIM` | the call's one line on standard error is `error: E-CLAIM: ` and a message, which each language words for itself |
 | `? 3` | the call's exit code; 0 where the line is missing |
 | `^ calls ask slow.say` | the call is killed as soon as the file `calls` of the case's directory has a line that begins with `ask slow.say`; its exit code is 137 then |
-| `+ {"rule":..}` | the next line that the call adds to the log which `& BOOK_SHELF_LOG=<path>` names |
+| `+ {"rule":..}` | the next line that the call adds to the log which `& BOOK_SHELF_LOG=<path>` names. At the end of a case the log, the store and what stands beside it are their owner's alone |
 | `& NAME=value` | sets a variable for every call after it in the case |
 | `@ 1766448000000` | sets the app's clock, `<BIN>_CLOCK`, for every call after it: milliseconds since 1970 |
 | `< text` | writes the store: the text and a line feed |
@@ -77,7 +77,7 @@ The engine's world is `spec-lang run <program> '<the statements>'`. Every line o
 
 Then no moment is left to chance (`every-kill.ts`). The first call is made, a minute passes and it is made again, which does what fell due, answers and says lines. `strace` ends the app in that call as it comes to its first system call that writes, renames, flushes or locks; the others then go on, and the store and the lines must be as the engine says, with the call or without it. The same from the same store at its second, and so on until the call ends by itself. What the outside is asked is judged each time as above. Each language is the one that is killed in turn.
 
-At last each app answers a question while somebody else holds the store's lock shared, as a rule that only reads does: readers do not wait for each other. And a server that is asked to end while its calls to the outside are out ends with 0 when they are answered, and the next asks none of them again.
+At last each app answers a question while somebody else holds the store's lock shared, as a rule that only reads does: readers do not wait for each other. One that stays while its store takes no write, for a folder is in the way of the file that it would write, is there still, has done little meanwhile, and does what fell due when that is gone. A server that is told to end when it has said a line, and another process has the store, waits for it: the line is out of the store when it is gone. And a server that is asked to end while its calls to the outside are out ends with 0 when they are answered, and the next asks none of them again.
 
 ## The digest
 
@@ -109,7 +109,7 @@ What a passing check saw, so that two sides agree on values and not only on verd
 
 | Command | Does |
 |---|---|
-| `bin/test [option]...` of a program's own project | compiles what it must, runs the checks, prints the lines above |
+| `bin/test [option]...` of a program's own project | compiles what it must, runs the checks, prints the lines above; exit 1 when a check fails |
 | `bin/build [<name>]...` of a batch project | compiles the named programs, or all; goes on past one that fails; exit 0 only when each built |
 | `bin/test <name> [option]...` of a batch project | runs one program that `bin/build` built, as its own `bin/test` would |
 
@@ -119,7 +119,16 @@ A batch project holds each program under `<name>/`; every other file is shared a
 
 ## What a strict reader says
 
-A program can behave right and still be one that nobody would take. So a target whose language has a type checker and a linter that a printed project brings along is read by both (`strict.ts`), and a program with an error or a warning does not agree. TypeScript is, with the app of a program that has a `runs.txt`: `tsc` over the programs that are due, 60 at a time, for all at once need more memory than Node gives a process, `biome check --error-on-warnings` for each, both at the versions of the printed `bun.lock`. The first time, `bun install` fetches them. What it costs stands under `build` in `--times`.
+A program can behave right and still be one that nobody would take. So each is read as the `bin/check` of a printed project reads it (`strict.ts`), with the app of one that has a `runs.txt`, and a program with an error or a warning does not agree:
+
+| Target | Read by |
+|---|---|
+| `ts` | `tsc` over the programs that are due, 60 at a time, for all at once need more memory than Node gives a process; `biome check --error-on-warnings` for each. Both at the versions of the printed `bun.lock`; the first time `bun install` fetches them |
+| `rust` | `cargo clippy -- -D warnings`, once for all that are due |
+| `cpp` | `clang-format --dry-run --Werror`. A batch is printed without a layout, which takes longer than to compile it, so each program is printed once more, alone |
+| `ruby` | Ruby itself, which compiles every file with its warnings on |
+
+What it costs stands under `build` in `--times`.
 
 ## Time
 
@@ -133,12 +142,31 @@ A program can behave right and still be one that nobody would take. So a target 
 | … by the clock | 1,800 s, 7,200 s for a build, for a command that gets on but too slowly: `the machine was busy`. What it ended is `not judged`, as is every side of a program whose engine was: no disagreement, but the judge does not exit 0 either |
 | `--times` | CPU seconds per side for printing, building and running, and each side's longest runs. A result that was already known costs nothing and is not in it: add `--force` |
 
-## Whether an engine answers as before
+## Whether the same question gets the same answer
 
-`src/bin/same <binary>` asks another binary of the toolchain, one built before a change, and the one of now to test every program of the corpus, every POC and every program of `golden/`, and compares the whole replies byte for byte, digests and diagnostics with them. The one of now is asked once with one thread and once with four. It is no leg of the gate, for nothing there has the binary from before: whoever makes the interpreter faster runs it. That one binary says the same however it works something out is asked by the leg `rust-closures`. It samples a fifth of what `test` does; `--full` samples all of it.
+`src/bin/same <binary>` asks another binary of the toolchain, one built before a change, and the one of now to test every program of the corpus, every POC and every program of `golden/`, and compares the whole replies byte for byte, digests and diagnostics with them. The one of now is asked once with one thread and once with four. Nothing in the gate has the binary from before, so whoever makes the interpreter faster runs it. It samples a fifth of what `test` does; `--full` samples all of it.
+
+`src/bin/same itself --verbs` asks the one of now twice: in two processes, on one thread and on four, with no place to keep a result in. What an answer takes from an address in memory, from the order of a hash map or from which thread was first is another one the second time. The leg `same` runs it. It asks what each verb says that can be asked without changing the program ([`verbs.ts`](verbs.ts)):
+
+| Verb | Asked |
+|---|---|
+| `test` | with digests; with the search for mends; `--coverage`; `--mutate`; as text, of which the end is compared: the mends, the verdict and the counts, without the time |
+| `edges` | each `fn` and each rule |
+| `fill` | each hole |
+| `diff` | against the same program with one bound, number or sign another |
+| `edit` | with `--dry-run`: one name another; one `fn` or rule with a bound, number or sign another |
+| `land` | in a repository of its own under `tmp/`, whose one commit is the program and whose files are that other one |
+| `retrace` | a log that calls each rule three times whose arguments are numbers, texts or truths. Each call is said to have replied nothing, so where a rule replies something the app was wrong |
+| `laws`, `ask`, `prove`, `story`, `lir`, `lir --eval`, `view` with its diagrams | the whole program |
+| `build` | the checks of every program in every language: each file is compared |
+
+The leg `same-few` asks the same of three programs, on 2, 4 and 8 threads, before a landing that changes how runs are made or put together. Each of the three gave another answer once. Asked five times of the toolchain before that was mended, the three showed all three mistakes every time; what no program of them does it cannot show, and CI asks the whole.
+
+That one process says the same however it works something out is asked by the leg `rust-closures`.
 
 ## Limits
 
 - Agreement is of statuses and digests: a diagnostic's code and message are compared for the engine alone, through `expected.tsv`.
 - A digest says that two runs differ, not where; run the check on both sides to see.
+- `same` does not ask `init`, which writes, `run`, which needs a call, nor `bench`, whose answer is a time. For a person `test` prints a red check when it is known, so with many threads the order of those is another each time, and with it which of two that fail alike is told in full; only what stands behind them is compared. Two processes can agree by chance. The questions of `LEFT_OUT` in [`verbs.ts`](verbs.ts) are not asked at all: each took more than 60 s of processor time on a runner. Any other that gets no answer in 180 s makes the leg red, so a hang shows, but not one of a question on that list.
 - CPU seconds count the processes of a command's group. A daemon that outlives it, such as a compiler cache, is not in them, and they are read from `/proc`: on a system without it only the clock ends a command.

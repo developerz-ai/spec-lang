@@ -4,6 +4,7 @@
 use super::program::Program;
 use super::{R, stop};
 use std::collections::BTreeMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
 /// The writes of the steps that are open, oldest first.
 #[derive(Clone, Debug)]
@@ -31,6 +32,17 @@ impl<U> Log<U> {
 pub fn atomic<P: Program, T>(m: &mut P, step: impl FnOnce(&mut P) -> R<T>) -> R<T> {
     let mark = open(m);
     let result = step(m);
+    close(m, mark, result.is_ok())?;
+    result
+}
+
+/// The same for whoever has others to serve: a panic in it ends the step and nothing else, as a stop.
+pub fn caught<P: Program, T>(m: &mut P, step: impl FnOnce(&mut P) -> R<T>) -> R<T> {
+    let mark = open(m);
+    let depth = m.undo_log().open;
+    let result = catch_unwind(AssertUnwindSafe(|| step(m))).unwrap_or_else(|_| Err(stop("E-RUNTIME", "a panic")));
+    // The steps within it that a panic went through have not ended theirs.
+    m.undo_log().open = depth;
     close(m, mark, result.is_ok())?;
     result
 }

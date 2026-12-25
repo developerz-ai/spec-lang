@@ -17,6 +17,7 @@ import * as mirror from "./chess/tests/mirror.ts";
 import * as testsOpponent from "./chess/tests/opponent.ts";
 import * as reach from "./chess/tests/reach.ts";
 import * as rules from "./chess/tests/rules.ts";
+import * as testsTable from "./chess/tests/table.ts";
 import * as walk from "./chess/tests/walk.ts";
 import { type Handlers, states, World, type WorldValue, worldType } from "./machine.ts";
 import * as rt from "./runtime/index.ts";
@@ -1198,6 +1199,24 @@ export const chessTestsRulesMayFn: rt.FnInfo<World> = {
   call: (_w, a) => rules.may(a[0] as string, a[1] as string),
 };
 
+export const chessTestsTableSaidFn: rt.FnInfo<World> = {
+  id: "chess.tests.table.said",
+  name: "said",
+  why: undefined,
+  params: [{ name: "t", type: rt.text, hasDefault: false }],
+  result: rt.text,
+  call: (_w, a) => testsTable.said(a[0] as string),
+};
+
+export const chessTestsTableShownFn: rt.FnInfo<World> = {
+  id: "chess.tests.table.shown",
+  name: "shown",
+  why: "what a command shows: the board as the position has it, and how it stands",
+  params: [{ name: "t", type: rt.text, hasDefault: false }],
+  result: rt.text,
+  call: (_w, a) => testsTable.shown(a[0] as string),
+};
+
 export const chessTestsWalkWanderFn: rt.FnInfo<World> = {
   id: "chess.tests.walk.wander",
   name: "wander",
@@ -1220,6 +1239,18 @@ export const chessLawsAnEndedGameTakesNoMoveLaw: rt.LawInfo<World> = {
   startsUnder: [],
   bindsStored: false,
   body: (_w, a) => laws.anEndedGameTakesNoMove(a[0] as rt.Trace<WorldValue>),
+};
+
+export const chessLawsAWalkEndsWithItsMoveLaw: rt.LawInfo<World> = {
+  id: "chess.laws.a_walk_ends_with_its_move",
+  params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
+  trace: 0,
+  traced: [chessTestsWalkBeginRule, chessTestsWalkStepRule],
+  start: [chessTestsWalkBeginRule, chessTestsWalkStepRule],
+  wholeDecides: true,
+  startsUnder: [],
+  bindsStored: false,
+  body: (_w, a) => laws.aWalkEndsWithItsMove(a[0] as rt.Trace<WorldValue>),
 };
 
 /** The program as data. */
@@ -1337,9 +1368,11 @@ export const program: rt.Program<World, WorldValue> = {
     chessTestsReachClearFn,
     chessTestsReachTakesOnFn,
     chessTestsRulesMayFn,
+    chessTestsTableSaidFn,
+    chessTestsTableShownFn,
     chessTestsWalkWanderFn,
   ],
-  laws: [chessLawsAnEndedGameTakesNoMoveLaw],
+  laws: [chessLawsAnEndedGameTakesNoMoveLaw, chessLawsAWalkEndsWithItsMoveLaw],
   externs: [],
   handlers: ["out"],
 };

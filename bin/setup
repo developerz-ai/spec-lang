@@ -17,34 +17,71 @@ case "${1:-}" in
   *) echo "usage: bin/setup [--hooks|--no-hooks]" >&2; exit 2 ;;
 esac
 
-missing=0
+[ "${BASH_VERSINFO[0]}" -gt 3 ] || { echo "✗  bash: brew install bash"; exit 1; } # macOS has the one of 2007
+# shellcheck source=scripts/setup/tools.sh
+source scripts/setup/tools.sh
+is_here() { command -v "$@" >/dev/null; }
+# is_older <version> <than>
+is_older() { [ "$1" != "$2" ] && [ "$(printf '%s\n' "$1" "$2" | sort -V | head -1)" = "$1" ]; }
+
+# Each line is a mark, what is missing, a colon and the command that brings it: scripts/setup/clone.sh runs them. What the packages
+# of the system have is one line.
+names=() wanted=() others=()
+lacks() { # <mark> <command> [<what for>]
+  local package
+  package=$(package "$2")
+  if [ -n "$package" ]; then names+=("$2${3:+ ($3)}") wanted+=("$package"); else others+=("$1  $2${3:+ ($3)}: $(how "$2")"); fi
+}
+tell() { # <mark>
+  local all
+  printf -v all '%s, ' "${names[@]}"
+  [ ${#names[@]} -eq 0 ] || echo "$1  ${all%, }: $(packages "${wanted[@]}")"
+  [ ${#others[@]} -eq 0 ] || printf '%s\n' "${others[@]}"
+  names=() wanted=() others=()
+}
+
 # Without one of these there is no gate.
-need() { command -v "$1" >/dev/null || { echo "✗  $1: $2"; missing=1; }; }
+needed=(cc shellcheck bun uv clang-format cargo cargo-nextest) # `build` for C++ calls clang-format, and so does each leg `-spec`
+is_here bun || needed=(curl unzip "${needed[@]}") # its installer asks for them
+for tool in "${needed[@]}"; do is_here "$tool" || lacks ✗ "$tool"; done
+red=$((${#names[@]} + ${#others[@]}))
+tell ✗
+
 # Without one of these bin/check leaves the legs that ask it to CI, and says so.
-some() { command -v "$1" >/dev/null || echo "!  no $1, for $2: $3"; }
+some() { is_here "$1" || lacks ! "$@"; }
+some ruby "printed Ruby"
+some cmake "printed C++"
+some c++ "printed C++"
+some ccache "the judge and the tests of C++ compile only what changed"
+some curl-config "a printed C++ app that calls other machines"
+some Xvfb "the platformer"
+if ! pkg-config --exists xrandr xinerama xcursor xi gl 2>/dev/null; then
+  names+=("headers of X11 and GL (the platformer)")
+  wanted+=(pkg-config libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev)
+fi
+some strace "the leg \`one-store\`"
+some valgrind "the leg \`speed\`"
+some docker "the leg \`devcontainer\`"
+is_here google-chrome chromium || some google-chrome "or Chromium, the leg \`site\`"
+tell !
+[ "$red" -eq 0 ] || { echo "Without ✗ there is no gate, without ! some legs of it are left to CI. Run the lines, then bin/setup again."; exit 1; }
 
-need bun "https://bun.sh"
-need uv "https://docs.astral.sh/uv/ (runs the grammar check)"
-need cargo "https://rustup.rs (rust-toolchain.toml picks the version)"
-need cargo-nextest "cargo install --locked cargo-nextest, or https://nexte.st"
-need shellcheck "apt install shellcheck"
-some ruby "printed Ruby" "Ruby 4.0"
-some cmake "printed C++" "CMake 3.28 or newer"
-some c++ "printed C++" "g++ 14 or clang 19, or newer"
-some clang-format "printed C++" "uv tool install clang-format==22.1.8"
-some Xvfb "the platformer" "apt install xvfb"
-some strace "the leg \`one-store\`" "apt install strace"
-some valgrind "the leg \`speed\`" "apt install valgrind"
-some docker "the leg \`devcontainer\`" "https://docs.docker.com/engine/install"
-command -v google-chrome chromium >/dev/null ||
-  echo "!  no Chrome or Chromium, for the leg \`site\`: it shows its pages in one: https://www.google.com/chrome, or apt install chromium"
-some ccache "speed: with it the judge of C++ compiles only what changed" "apt install ccache"
-pkg-config --exists xrandr xinerama xcursor xi gl 2>/dev/null ||
-  echo "!  no X11 and GL headers, for the platformer: apt install libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev"
-[ "$missing" -eq 0 ] || exit 1
-
+# Now, and not in the middle of the first build, where nobody says what is waited for.
+pinned=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+if is_here rustup; then
+  if ! RUSTUP_AUTO_INSTALL=0 rustup toolchain list | grep -q "^$pinned"; then
+    echo "   getting Rust $pinned, which rust-toolchain.toml pins"
+    # By its name: the rustup of Debian 13 knows no other way.
+    said=$(rustup toolchain install "$pinned" --profile minimal --component clippy --component rustfmt 2>&1) ||
+      { echo "$said"; echo "✗  Rust $pinned did not install: what rustup says stands above"; exit 1; }
+  fi
+elif is_older "$(rustc --version | cut -d' ' -f2)" "$pinned"; then
+  echo "✗  cargo is older than $pinned, and only rustup brings the one that rust-toolchain.toml pins: $(how cargo)"
+  exit 1
+fi
+! is_older "$(bun --version)" "$(<.bun-version)" || echo "!  bun is $(bun --version), and older than what this was tried with: bun upgrade"
 formatter=$(clang-format --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
-[ "${formatter:-22.1.8}" = 22.1.8 ] || echo "!  clang-format is $formatter, CI has 22.1.8: printed C++ can differ (uv tool install clang-format==22.1.8)"
+[ "${formatter:-22.1.8}" = 22.1.8 ] || echo "!  clang-format is $formatter, CI has 22.1.8: printed C++ can differ: uv tool install clang-format==22.1.8"
 ok "toolchains"
 
 # Every folder of tooling with a lock file; the printed and hand-written backends install in their own gates.

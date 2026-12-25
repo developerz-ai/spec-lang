@@ -251,6 +251,28 @@ pub fn expr(m: &mut Machine, draw: &mut Draw<'_>) -> R<crate::sheet::formula::Ex
     Ok(v)
 }
 
+/// A value of `List[Unsigned]`.
+pub fn list_unsigned(
+    m: &mut Machine,
+    draw: &mut Draw<'_>,
+) -> R<Vec<crate::sheet::number::Literal>> {
+    for _ in 0..rt::draw::TRIES {
+        let v = {
+            let n = draw.open();
+            let mut xs = Vec::new();
+            for _ in 0..n {
+                xs.push(crate::draw::unsigned(m, draw)?);
+            }
+            draw.close();
+            xs
+        };
+        if crate::conform::list_unsigned(&v)? {
+            return Ok(v);
+        }
+    }
+    Err(rt::stop("E-GEN", "no value of `List[Unsigned]` found in 400 tries"))
+}
+
 /// A value of `Near`.
 pub fn near(
     m: &mut Machine,

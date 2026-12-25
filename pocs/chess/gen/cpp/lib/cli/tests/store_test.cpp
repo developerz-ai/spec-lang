@@ -1,10 +1,13 @@
 // The `cli` library's runtime for C++ (libs/cli/real/cpp): its own tests, over the manifest of the app it was
 // built into. The store's format round trips, the reader is strict, the file is replaced whole, and a lock
 // that is held is reported, never waited out silently.
+#include <sys/wait.h>
 #include <unistd.h>
 
+#include <array>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
 
@@ -42,7 +45,7 @@ class TempDir {
     std::error_code ignored;
     std::filesystem::remove_all(path_, ignored);
   }
-  std::string file(const char* name) const {
+  std::string file(const std::string& name) const {
     return (path_ / name).string();
   }
 
@@ -132,6 +135,22 @@ void the_file_is_replaced_whole() {
   expect(!lib::cli::read_file(dir.file("")).has_value(), "a directory is not a readable store");
 }
 
+void what_a_killed_process_left_is_removed() {
+  const TempDir dir;
+  const pid_t child = ::fork();
+  if (child == 0) ::_exit(0);
+  ::waitpid(child, nullptr, 0);
+  const std::string gone = std::to_string(child) + ".tmp";
+  const std::string lives = std::to_string(::getpid()) + ".tmp";
+  const std::array left{"store." + gone, "store." + lives, "store.5." + gone, "other." + gone};
+  for (const std::string& name : left) std::ofstream{dir.file(name)} << "half";
+  lib::cli::sweep(dir.file("store"));
+  expect(!std::filesystem::exists(dir.file(left[0])), "the half of one that is gone is removed");
+  expect(std::filesystem::exists(dir.file(left[1])), "that of one that lives stays");
+  expect(std::filesystem::exists(dir.file(left[2])) && std::filesystem::exists(dir.file(left[3])),
+         "and so do those of other stores");
+}
+
 void a_held_lock_is_contended() {
   const TempDir dir;
   const std::string path = dir.file("store.json.lock");
@@ -167,6 +186,7 @@ int main() {
   the_reader_is_strict();
   a_store_of_another_shape_is_unreadable();
   the_file_is_replaced_whole();
+  what_a_killed_process_left_is_removed();
   a_held_lock_is_contended();
   help_and_usage_need_no_store();
   if (failures == 0) std::cout << "lib/cli: every test passed\n";

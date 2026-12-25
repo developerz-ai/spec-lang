@@ -1,0 +1,1 @@
+fn more(xs: List[Int]) -> List[Int] = xs.map((n: Int) => n + 1); //~ E-TYPE-ARITY

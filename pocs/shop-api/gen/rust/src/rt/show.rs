@@ -12,11 +12,8 @@ pub fn seq(open: &str, items: impl Iterator<Item = String>, close: &str) -> Stri
     format!("{open}{}{close}", items.collect::<Vec<_>>().join(", "))
 }
 
-/// A record or a variant: `Name(first, name: value, ...)`; a variant without fields is its name.
+/// A record, or a variant with fields: `Name(first, name: value, ...)`.
 pub fn record(name: &str, fields: &[(&str, String)]) -> String {
-    if fields.is_empty() {
-        return name.to_string();
-    }
     let items = fields.iter().enumerate().map(|(i, (n, v))| if i == 0 { v.clone() } else { format!("{n}: {v}") });
     seq(&format!("{name}("), items, ")")
 }

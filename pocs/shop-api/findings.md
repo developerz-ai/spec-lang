@@ -3,7 +3,7 @@
 ## Result
 
 - **Green:** `bin/check spec`: 20 checks, six laws of the shop among them, each from a world with goods, cards and two orders; `gen/` is what the source prints.
-- **Green:** `bin/check apps`: the four servers give the engine's answers to 400 steps, alone and in turns on one store; 53 attacks; fifty customers at once; eight kills.
+- **Green:** `bin/check apps`: the four servers give the engine's answers to 400 steps, alone and in turns on one store; 57 attacks; fifty customers at once; eight kills.
 
 ## Spec errors
 
@@ -31,7 +31,7 @@ None are claimed. `crowd.ts` prints how long 600 requests took, on whatever mach
 
 ## Verdict
 
-**The form fits.** 154 lines say what the shop does, and no line of them says how it listens. The servers were written once, for every program.
+**The form fits.** 174 lines say what the shop does, and no line of them says how it listens. The servers were written once, for every program.
 
 **What it did not ask.** One process holds the store at a time and all of it is in memory. A shop with more orders than that needs a database behind the same states, and this proof says nothing about one.
 

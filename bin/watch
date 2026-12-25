@@ -1,3 +1,3 @@
 #!/usr/bin/env bash
 # Runs a command again on every save, as in `bin/watch bin/test engine`; without one the legs of the gate that read what changed.
-exec bun "$(dirname "$0")/../scripts/watch.ts" "$@"
+exec "$(dirname "$0")/../scripts/setup/bun" watch.ts "$@"

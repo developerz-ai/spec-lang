@@ -41,6 +41,10 @@ void Http::send(const slg_program::http::Call&) {
   rt::stop("E-NAME-AMBIG", "`http.send`: nothing answers for `http`");
 }
 
+void Http::refuse(const slg_program::http::Call&, slg_program::http::Refused) {
+  rt::stop("E-NAME-AMBIG", "`http.refuse`: nothing answers for `http`");
+}
+
 slg_program::http::Reply Http::answer(const slg_program::http::Call&) {
   rt::stop("E-NAME-AMBIG", "`http.answer`: nothing answers for `http`");
 }
@@ -59,15 +63,23 @@ std::unique_ptr<Http> Http::clone() const {
 
 Answers::Answers() {
   came = {};
+  rt::claim(std::ranges::all_of(came, [](const auto& item) { return valid(item); }), "argument `came`");
   said = {};
-  rt::claim(std::ranges::all_of(said, [](const auto& item) { return valid(item); }), "argument `said`");
+  rt::claim(std::ranges::all_of(said, [](const auto& item_2) { return valid(item_2); }), "argument `said`");
 }
 
 void Answers::send(const slg_program::http::Call& request) {
+  rt::claim(valid(request), "argument `request` of `http.send`");
   rt::push(came, request);
 }
 
-slg_program::http::Reply Answers::answer([[maybe_unused]] const slg_program::http::Call& request) {
+void Answers::refuse(const slg_program::http::Call& x_, [[maybe_unused]] slg_program::http::Refused x__2) {
+  rt::claim(valid(x_), "argument `request` of `http.refuse`");
+  rt::fail("Unreachable");
+}
+
+slg_program::http::Reply Answers::answer(const slg_program::http::Call& request) {
+  rt::claim(valid(request), "argument `request` of `http.answer`");
   return rt::or_else([&] { return rt::last(said); },
                      [&] { return rt::checked(slg_program::http::Reply{.status = 200_i}); });
 }

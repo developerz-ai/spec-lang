@@ -10,8 +10,9 @@ const HELP = `Usage: bin/take <name> [folder]   in the repository: makes a git w
 
 It stands on the head of the queue's branch (git config queue.branch, else \`queue\`), and on no branch of its own: what
 \`git status\` and \`git diff\` say there is what you have changed. Up to date means merged, three ways, with what others have
-landed since: where both changed the same lines the files hold both, marked, and are listed. Done with it, when all of it
-has landed: \`git worktree remove .claude/worktrees/<name>\`, which refuses while something has not.
+landed since: where both changed the same lines the files hold both, marked, and are listed. Done with it: bin/take there
+once more, then \`git worktree remove .claude/worktrees/<name>\`, which now refuses while something has not landed. Without
+the first it takes along what was committed there and has not.
 
 Exit 0 when it is up to date, 1 when files are left to be solved, 2 on usage.`;
 

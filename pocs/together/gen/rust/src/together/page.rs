@@ -125,7 +125,7 @@ impl Splice {
 
 /// neighbours of one hand, in the text or out of it
 ///
-/// Record `together.page.Piece`, `together/page.slg:157`.
+/// Record `together.page.Piece`, `together/page.slg:158`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Piece {
     pub text: String,
@@ -210,7 +210,7 @@ pub fn splice(was: &str, now: &str, caret: Int) -> R<Splice> {
     )
 }
 
-/// Fn `together.page.hears`, `together/page.slg:74`.
+/// Fn `together.page.hears`, `together/page.slg:75`.
 pub fn hears(p: &Pane, cs: &[crate::together::model::Change]) -> R<Pane> {
     let mut tmp1 = p.to_owned();
     let tmp2 = rt::list::fold(
@@ -229,7 +229,7 @@ pub fn hears(p: &Pane, cs: &[crate::together::model::Change]) -> R<Pane> {
 
 /// while the wire is whole, what is on its way is there at once
 ///
-/// Fn `together.page.settled`, `together/page.slg:77`.
+/// Fn `together.page.settled`, `together/page.slg:78`.
 pub fn settled(t: &Table) -> R<Table> {
     Ok(
         if t.apart {
@@ -247,7 +247,7 @@ pub fn settled(t: &Table) -> R<Table> {
     )
 }
 
-/// Fn `together.page.sends`, `together/page.slg:82`.
+/// Fn `together.page.sends`, `together/page.slg:83`.
 pub fn sends(p: &Pane, c: &crate::together::model::Change) -> R<Pane> {
     let mut tmp1 = p.to_owned();
     let tmp2 = rt::list::concat(&p.coming, std::slice::from_ref(c));
@@ -257,7 +257,7 @@ pub fn sends(p: &Pane, c: &crate::together::model::Change) -> R<Pane> {
 
 /// one person did something: it shows on their side, and is on its way to the other
 ///
-/// Fn `together.page.told`, `together/page.slg:84`.
+/// Fn `together.page.told`, `together/page.slg:85`.
 pub fn told(
     m: &mut Machine,
     side: Int,
@@ -296,7 +296,7 @@ pub fn told(
     )
 }
 
-/// Fn `together.page.key_before`, `together/page.slg:93`.
+/// Fn `together.page.key_before`, `together/page.slg:94`.
 pub fn key_before(
     d: &crate::together::desk::Desk,
     at: Int,
@@ -320,14 +320,14 @@ pub fn key_before(
 
 /// what the box of one side holds
 ///
-/// Fn `together.page.text`, `together/page.slg:137`.
+/// Fn `together.page.text`, `together/page.slg:138`.
 pub fn text(m: &mut Machine, side: Int) -> R<String> {
     crate::together::shared::text(&pane(m, side)?.desk.text)
 }
 
 /// where the caret of one side stands: behind its character, or where that was
 ///
-/// Fn `together.page.caret_at`, `together/page.slg:140`.
+/// Fn `together.page.caret_at`, `together/page.slg:141`.
 pub fn caret_at(m: &mut Machine, side: Int) -> R<Int> {
     let tmp1 = pane(m, side)?.caret;
     let result: Int = match &tmp1 {
@@ -360,14 +360,14 @@ pub fn caret_at(m: &mut Machine, side: Int) -> R<Int> {
     Ok(result)
 }
 
-/// Fn `together.page.is_apart`, `together/page.slg:152`.
+/// Fn `together.page.is_apart`, `together/page.slg:153`.
 pub fn is_apart(m: &mut Machine) -> R<bool> {
     Ok(m.world.table.apart)
 }
 
 /// what waits for the wire on its way to one side, as it will go over it
 ///
-/// Fn `together.page.held_back`, `together/page.slg:154`.
+/// Fn `together.page.held_back`, `together/page.slg:155`.
 pub fn held_back(m: &mut Machine, side: Int) -> R<Vec<String>> {
     rt::list::map(
         &pane(m, side)?.coming,
@@ -379,7 +379,7 @@ pub fn held_back(m: &mut Machine, side: Int) -> R<Vec<String>> {
 
 /// who typed what, and what was erased and still marks its place
 ///
-/// Fn `together.page.pieces`, `together/page.slg:160`.
+/// Fn `together.page.pieces`, `together/page.slg:161`.
 pub fn pieces(m: &mut Machine, side: Int) -> R<Vec<Piece>> {
     let all: crate::together::shared::Shared = pane(m, side)?.desk.text;
     rt::list::fold(
@@ -398,7 +398,7 @@ pub fn pieces(m: &mut Machine, side: Int) -> R<Vec<Piece>> {
     )
 }
 
-/// Fn `together.page.joined`, `together/page.slg:172`.
+/// Fn `together.page.joined`, `together/page.slg:173`.
 pub fn joined(done: &[Piece], p: &Piece) -> R<Vec<Piece>> {
     if rt::int::count(done.len()) == 0 {
         return Ok(vec![p.to_owned()]);
@@ -416,7 +416,7 @@ pub fn joined(done: &[Piece], p: &Piece) -> R<Vec<Piece>> {
 
 /// a keystroke, a paste, a word deleted: whatever it was, the box holds this now and its caret is there
 ///
-/// Rule `together.page.typed`, `together/page.slg:96`.
+/// Rule `together.page.typed`, `together/page.slg:97`.
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn typed(m: &mut Machine, side: Int, now: &str, caret: Int) -> R<()> {
@@ -440,7 +440,7 @@ pub fn typed(m: &mut Machine, side: Int, now: &str, caret: Int) -> R<()> {
 
 /// the caret went somewhere else, and nothing was typed
 ///
-/// Rule `together.page.pointed`, `together/page.slg:106`.
+/// Rule `together.page.pointed`, `together/page.slg:107`.
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn pointed(m: &mut Machine, side: Int, at: Int) -> R<()> {
@@ -482,7 +482,7 @@ pub fn pointed(m: &mut Machine, side: Int, at: Int) -> R<()> {
 
 /// one's own last step back, whatever the other did since
 ///
-/// Rule `together.page.undo`, `together/page.slg:114`.
+/// Rule `together.page.undo`, `together/page.slg:115`.
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn undo(m: &mut Machine, side: Int) -> R<()> {
@@ -496,7 +496,7 @@ pub fn undo(m: &mut Machine, side: Int) -> R<()> {
 
 /// and forward again
 ///
-/// Rule `together.page.redo`, `together/page.slg:121`.
+/// Rule `together.page.redo`, `together/page.slg:122`.
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn redo(m: &mut Machine, side: Int) -> R<()> {
@@ -510,7 +510,7 @@ pub fn redo(m: &mut Machine, side: Int) -> R<()> {
 
 /// cut, or joined again: then all that was held back comes at once
 ///
-/// Rule `together.page.flip`, `together/page.slg:128`.
+/// Rule `together.page.flip`, `together/page.slg:129`.
 ///
 /// One atomic step: nothing can end it after its first write.
 pub fn flip(m: &mut Machine) -> R<()> {
@@ -524,7 +524,7 @@ pub fn flip(m: &mut Machine) -> R<()> {
 
 /// wherever the caret is said to be, the text comes out as the box has it
 ///
-/// Test `together.page.a_splice_gives_what_the_box_holds`, `together/page.slg:68`.
+/// Test `together.page.a_splice_gives_what_the_box_holds`, `together/page.slg:69`.
 pub fn a_splice_gives_what_the_box_holds(
     _m: &mut Machine,
     was: String,

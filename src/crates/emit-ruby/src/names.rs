@@ -12,9 +12,15 @@ const KEYWORDS: &[&str] = &[
     "alias", "and", "begin", "break", "case", "class", "def", "defined", "do", "else", "elsif", "end", "ensure",
     "false", "for", "if", "in", "module", "next", "nil", "not", "or", "redo", "rescue", "retry", "return", "self",
     "super", "then", "true", "undef", "unless", "until", "when", "while", "yield",
+    // The parameters of a block that names none.
+    "_1", "_2", "_3", "_4", "_5", "_6", "_7", "_8", "_9",
 ];
 
-/// Methods every Ruby object or module answers and the runtime relies on.
+/// Words Ruby reads in capitals: no constant can be called that, wherever it stands.
+const CAPITAL_KEYWORDS: &[&str] = &["BEGIN", "END"];
+
+/// Methods every Ruby object or module answers and the runtime relies on, and `it`, which in a block without parameters
+/// is what the block is given.
 const METHODS: &[&str] = &[
     "allocate",
     "ancestors",
@@ -31,6 +37,7 @@ const METHODS: &[&str] = &[
     "include",
     "initialize",
     "inspect",
+    "it",
     "itself",
     "lambda",
     "members",
@@ -103,6 +110,24 @@ const CONSTANTS: &[&str] = &[
     "Warning",
 ];
 
+/// What else stands at Ruby's top level (`Object.constants` of 4.0 with the libraries that a printed project requires):
+/// a module that the program calls so is no new one, `Mutex` is a class, and to `Etc` it would add.
+#[rustfmt::skip]
+const TOP_LEVEL: &[&str] = &[
+    "ARGF", "ARGV", "Addrinfo", "ArgumentError", "BasicSocket", "ClosedQueueError", "Complex", "ConditionVariable",
+    "Date", "DateTime", "DidYouMean", "ENV", "EOFError", "EncodingError", "ErrorHighlight", "Etc", "FalseClass",
+    "Fiber", "FiberError", "FileTest", "FileUtils", "FloatDomainError", "FrozenError", "GC", "Gem", "IOError",
+    "IPSocket", "IndexError", "Interrupt", "KeyError", "LoadError", "LocalJumpError", "MatchData", "Monitor",
+    "MonitorMixin", "Mutex", "NameError", "NilClass", "NoMatchingPatternError", "NoMatchingPatternKeyError",
+    "NoMemoryError", "NoMethodError", "NotImplementedError", "ObjectSpace", "Pathname", "Queue", "Ractor", "RangeError",
+    "RbConfig", "Refinement", "RegexpError", "Ruby", "RubyVM", "RuntimeError", "STDERR", "STDIN", "STDOUT", "ScanError",
+    "ScriptError", "SecurityError", "SignalException", "SizedQueue", "Socket", "SocketError", "StandardError",
+    "StopIteration", "StringIO", "StringScanner", "SyntaxError", "SyntaxSuggest", "SystemCallError", "SystemExit",
+    "SystemStackError", "TCPServer", "TCPSocket", "ThreadError", "ThreadGroup", "TracePoint", "TrueClass", "TypeError",
+    "UDPSocket", "UNIXServer", "UNIXSocket", "UnboundMethod", "UncaughtThrowError", "UnicodeNormalize",
+    "ZeroDivisionError",
+];
+
 /// A local variable, a parameter or a keyword argument, before it is made different from the others. The LIR marks
 /// the locals it makes itself with a `$`, which in Ruby would be a variable of the whole program.
 pub(crate) fn local(name: &str) -> String {
@@ -115,6 +140,11 @@ pub(crate) fn local(name: &str) -> String {
         _ => name.to_string(),
     };
     unreserved(lowered, KEYWORDS)
+}
+
+/// A constant, before it is made different from the others: none of `taken`.
+fn constant(name: &str, taken: &[&str]) -> String {
+    unreserved(unreserved(pascal(name), CAPITAL_KEYWORDS), taken)
 }
 
 /// A module method: a `fn`, a rule, a law, a test, a const, a state's reader and writer.
@@ -190,12 +220,15 @@ impl Names {
                     .entry(written[..=i].to_vec())
                     .or_insert_with(|| {
                         let siblings = inside.entry(path.clone()).or_insert_with(|| Unique::new(""));
-                        path.push(siblings.take(&unreserved(pascal(part), CONSTANTS)));
+                        let there = if path.is_empty() { TOP_LEVEL } else { &[] };
+                        path.push(siblings.take(&unreserved(constant(part, CONSTANTS), there)));
                         path.clone()
                     })
                     .clone();
             }
-            let mut parts: Vec<String> = written.iter().map(|p| snake(p)).collect();
+            // `__` has no word that a file could be called by.
+            let file = |part: &&str| Some(snake(part)).filter(|name| !name.is_empty()).unwrap_or_else(|| "x".into());
+            let mut parts: Vec<String> = written.iter().map(file).collect();
             if let Some(first) = parts.first_mut() {
                 *first = unreserved(std::mem::take(first), FILES);
             }
@@ -215,17 +248,14 @@ impl Names {
         for t in &lir.types {
             let path = modules[t.info.module.index()].path.clone();
             let siblings = inside.entry(path).or_insert_with(|| Unique::new(""));
-            let name = siblings.take(&unreserved(pascal(&t.info.name), CONSTANTS));
+            let name = siblings.take(&constant(&t.info.name, CONSTANTS));
             types.push(match &t.def {
                 TypeDef::Record { fields } => Type { name, variants: Vec::new(), members: vec![members(fields)] },
                 TypeDef::Sum { variants } => {
                     let mut names = Unique::new("");
                     Type {
                         name,
-                        variants: variants
-                            .iter()
-                            .map(|v| names.take(&unreserved(pascal(&v.name), &["Spec"])))
-                            .collect(),
+                        variants: variants.iter().map(|v| names.take(&constant(&v.name, &["Spec"]))).collect(),
                         members: variants.iter().map(|v| members(&v.fields)).collect(),
                     }
                 }
@@ -316,5 +346,8 @@ mod tests {
         assert_eq!(local("self"), "this");
         assert_eq!(local("Left"), "left_");
         assert_eq!(method("hash"), "hash_");
+        assert_eq!((method("it"), local("it")), ("it_".into(), "it".into()));
+        assert_eq!((local("_1"), local("_10")), ("_1_".into(), "_10".into()));
+        assert_eq!(["END", "End", "_1", "__"].map(|n| constant(n, &[])), ["END_", "End", "X1", "X"]);
     }
 }

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "bun vscode/build.ts",
-    "generate": "cd tree-sitter-slg && tree-sitter generate --abi 14"
+    "generate": "cd tree-sitter-slg && tree-sitter generate --js-runtime native --abi 14"
   },
   "trustedDependencies": ["tree-sitter-cli"],
   "devDependencies": {

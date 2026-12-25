@@ -213,7 +213,8 @@ impl<'l> Encoder<'l> {
     /// operation may end before it has seen every member.
     fn at_each(&mut self, fl: &mut Flow<'l>, of: &View, f: &Sv<'l>, short: bool, span: Span) -> R<At<'l>> {
         let log = self.log.len();
-        let text = (&known(f, span)?.lambda.body).into();
+        let lambda = known(f, span)?.lambda;
+        let text = (&lambda.body).into();
         let (view, when) = self.member(of)?;
         self.under.push(view.member());
         let mut inner = self.enter(fl, when)?;
@@ -249,7 +250,7 @@ impl<'l> Encoder<'l> {
                 fine
             };
             let failure = self.chosen(self.sorts.failure)?;
-            self.leave_unless(fl, fine, failure)?;
+            self.leave_unless(fl, fine, failure, self.facts.lambda(lambda).can_fail())?;
         }
         Ok(At { view, value, fine: fine_there })
     }
@@ -521,7 +522,7 @@ impl<'l> Encoder<'l> {
                 let (n, m) = (self.size(a)?, self.size(b)?);
                 let even = self.terms.eq(n, m)?;
                 let failure = self.sorts.failure(&mut self.terms, "Uneven", &[], &[])?;
-                self.leave_unless(fl, even, failure)?;
+                self.leave_unless(fl, even, failure, true)?;
                 let new = self.primitive(op, &[a, b], types, ty)?;
                 let size = self.size(new)?;
                 let same = self.terms.eq(size, n)?;

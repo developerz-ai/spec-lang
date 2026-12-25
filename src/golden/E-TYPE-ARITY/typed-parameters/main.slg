@@ -1,0 +1,4 @@
+fn sum(xs: List[Int]) -> Int = {
+  let add: ((Int, Int) -> Int) = (a: Int, b: Int) => a + b; //~ E-TYPE-ARITY
+  return xs.fold(0, add);
+}

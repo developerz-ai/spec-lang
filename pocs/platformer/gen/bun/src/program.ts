@@ -7,6 +7,7 @@ import * as model from "./hop/model.ts";
 import * as physics from "./hop/physics.ts";
 import * as render from "./hop/render.ts";
 import * as screen from "./hop/screen.ts";
+import * as axes from "./hop/tests/axes.ts";
 import * as runs from "./hop/tests/runs.ts";
 import * as world from "./hop/world.ts";
 import { type Handlers, states, World, type WorldValue, worldType } from "./machine.ts";
@@ -627,6 +628,39 @@ export const hopScreenReadPadFn: rt.FnInfo<World> = {
   call: (_w, _a) => screen.readPad(),
 };
 
+export const hopTestsAxesUprightFn: rt.FnInfo<World> = {
+  id: "hop.tests.axes.upright",
+  name: "upright",
+  why: undefined,
+  params: [
+    { name: "near", type: rt.int, hasDefault: false },
+    { name: "far", type: rt.int, hasDefault: false },
+  ],
+  result: model.Solid,
+  call: (_w, a) => axes.upright(a[0] as bigint, a[1] as bigint),
+};
+
+export const hopTestsAxesTurnedFn: rt.FnInfo<World> = {
+  id: "hop.tests.axes.turned",
+  name: "turned",
+  why: undefined,
+  params: [{ name: "s", type: model.Solid, hasDefault: false }],
+  result: model.Solid,
+  call: (_w, a) => axes.turned(a[0] as model.Solid),
+};
+
+export const hopTestsAxesFlatFn: rt.FnInfo<World> = {
+  id: "hop.tests.axes.flat",
+  name: "flat",
+  why: undefined,
+  params: [
+    { name: "low", type: rt.int, hasDefault: false },
+    { name: "high", type: rt.int, hasDefault: false },
+  ],
+  result: geom.Box,
+  call: (_w, a) => axes.flat(a[0] as bigint, a[1] as bigint),
+};
+
 export const hopTestsRunsPadOfFn: rt.FnInfo<World> = {
   id: "hop.tests.runs.pad_of",
   name: "pad_of",
@@ -712,6 +746,27 @@ export const hopLawsTheStageIsALevelLaw: rt.LawInfo<World> = {
   ],
   bindsStored: true,
   body: (_w, a) => laws.theStageIsALevel(a[0] as rt.Trace<WorldValue>),
+};
+
+export const hopLawsEveryStartIsAlikeLaw: rt.LawInfo<World> = {
+  id: "hop.laws.every_start_is_alike",
+  params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
+  trace: 0,
+  traced: [hopWorldStartRule],
+  start: [hopWorldStartRule, hopWorldStepRule],
+  wholeDecides: false,
+  startsUnder: [
+    "hop.laws.the_stage_is_a_level",
+    "hop.world.a_fall_ends_near",
+    "hop.world.a_jump_starts_near",
+    "hop.world.crawlers_keep_their_beat",
+    "hop.world.never_inside_a_solid",
+    "hop.world.speed_is_bounded",
+    "hop.world.lost_means_no_lives",
+    "hop.world.taken_are_real_gems",
+  ],
+  bindsStored: false,
+  body: (_w, a) => laws.everyStartIsAlike(a[0] as rt.Trace<WorldValue>),
 };
 
 export const hopLawsTakenOnlyGrowsLaw: rt.LawInfo<World> = {
@@ -1006,6 +1061,9 @@ export const program: rt.Program<World, WorldValue> = {
     hopScreenKeyDownFn,
     hopScreenCheckCollisionBoxesFn,
     hopScreenReadPadFn,
+    hopTestsAxesUprightFn,
+    hopTestsAxesTurnedFn,
+    hopTestsAxesFlatFn,
     hopTestsRunsPadOfFn,
     hopWorldFarFn,
     hopWorldMayJumpFn,
@@ -1016,6 +1074,7 @@ export const program: rt.Program<World, WorldValue> = {
   ],
   laws: [
     hopLawsTheStageIsALevelLaw,
+    hopLawsEveryStartIsAlikeLaw,
     hopLawsTakenOnlyGrowsLaw,
     hopLawsLivesNeverRiseLaw,
     hopLawsOverIsFinalLaw,

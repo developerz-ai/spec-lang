@@ -4,10 +4,10 @@ import { appendFileSync } from "node:fs";
 import type * as rt from "../../runtime/index.ts";
 
 /** A call that says how long it takes, and below zero that it is lost. */
-async function after<T>(name: string, key: string, ms: bigint, asked: string, answer: () => T): Promise<rt.Came> {
-  log(`ask ${name} ${key} ${ms} ${asked}\n`);
+async function after<T>(name: string, { run }: rt.Key, ms: bigint, asked: string, answer: () => T): Promise<rt.Came> {
+  log(`ask ${name} ${run} ${ms} ${asked}\n`);
   await Bun.sleep(Number(ms < 0n ? -ms : ms));
-  log(`end ${name} ${key}\n`);
+  log(`end ${name} ${run}\n`);
   return ms < 0n ? undefined : { value: answer() };
 }
 

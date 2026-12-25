@@ -85,7 +85,13 @@ where
 
 impl<P: Asks> Outside<P> {
     pub const fn of() -> Self {
-        Outside { calls: P::calls, calls_mut: P::calls_mut, key: P::key, rouse: |m, run| m.sleep(run, None) }
+        Outside {
+            calls: P::calls,
+            calls_mut: P::calls_mut,
+            key: P::key,
+            store: |m| m.counters().seed,
+            rouse: |m, run| m.sleep(run, None),
+        }
     }
 }
 

@@ -6,7 +6,7 @@ use cli.store;
 @why("where it is asked for, from the first slash on: \"/orders/\{id}\"; what stands in braces is a parameter")
 pub type Path = Text
   where self.starts_with("/")
-    and not [" ", "?", "#", "%", "\\", "//"].any(self.contains(it))
+    and self.matches(re"(/([A-Za-z0-9._~-]+|\{[a-z][A-Za-z0-9_]*\}))*/?")
     and not self.split("/").any(it in [".", ".."]);
 
 @uses(http.call)
@@ -47,6 +47,11 @@ handler http {
   @uses(http.call)
   @fails(Unreachable)
   task send(request: Call);
+
+  @why("a request that may not leave does not: it always fails, and an app says why to whoever runs it")
+  @uses(http.call)
+  @fails(Unreachable)
+  task refuse(request: Call, why: Refused);
 
   @why("what that machine says to it")
   @uses(http.call)

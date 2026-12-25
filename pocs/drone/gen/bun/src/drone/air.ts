@@ -37,10 +37,11 @@ export function drawn(s: bigint): bigint {
 
 /** fn swing (drone/air.slg:24): a seed as a number from -1 to 1 */
 export function swing(s: bigint): number {
+  rt.check(Seed, s, "argument `s`");
   return (2 * rt.ratio(s, 1n)) / 2147483647 - 1;
 }
 
-/** fn blown (drone/air.slg:27): the air one period later */
+/** fn blown (drone/air.slg:28): the air one period later */
 export function blown(a: Air): Air {
   const to = a.left > 0n ? a : turned(a);
   return Air.with(to, {
@@ -52,7 +53,7 @@ export function blown(a: Air): Air {
   });
 }
 
-/** fn turned (drone/air.slg:39) */
+/** fn turned (drone/air.slg:40) */
 export function turned(a: Air): Air {
   const subject = a.seed;
   if (subject.kind === "none") {

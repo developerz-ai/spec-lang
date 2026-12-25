@@ -1,7 +1,7 @@
 // Asking the sides about generated programs. The engine and the LIR evaluator are asked program by program, a target
 // about many at once: its answers come from the judge of the corpus (../corpus/target.ts).
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { type Checks, differences, engineChecks, lastLines, sideChecks } from "../corpus/judge.ts";
 import { Pool } from "../corpus/pool.ts";
 import { capture, type Limits, type Ran } from "../corpus/process.ts";
@@ -12,12 +12,25 @@ import { Times } from "../corpus/times.ts";
 import { ROOT } from "../lib/files.ts";
 import type { Placed } from "./mend.ts";
 import { filesOf } from "./modules.ts";
+import { offsets } from "./tree.ts";
 
-/** What is wrong with a program: `kind` says it without names and numbers, so that two of one kind are one finding. */
-export type Finding = { side: string; kind: string; said: string };
-/** `refused`: the errors of a program that never ran, which says nothing against anybody. */
-/** `bounded`: a check came to the end of its steps or its memory, which printed code has none of. */
-export type Answer = { checks?: Checks; refused?: Placed[]; finding?: Finding; bounded?: boolean };
+/** What is wrong with a program: `kind` says it without names and numbers, so that two of one kind are one finding.
+ *  `change`: which one of those that must not matter showed it. */
+export type Finding = { side: string; kind: string; said: string; change?: string };
+/** A side that was asked and came to no answer: out of time or memory, or without a form for something in the program. */
+export const SILENT = "silent";
+/** What a side says of a program: something wrong, nothing, or no answer at all. */
+export type Said = Finding | typeof SILENT | undefined;
+export type Answer = {
+  checks?: Checks;
+  /** The declaration that is to blame for each check that is red. */
+  blamed?: Map<string, string>;
+  /** The errors of a program that never ran, which says nothing against anybody. */
+  refused?: Placed[];
+  finding?: Finding;
+  /** A check came to the end of its steps or its memory, which printed code has none of. */
+  bounded?: boolean;
+};
 
 /** Kilobytes of memory that the toolchain gets for one program: more is a value that grows without end. */
 const MEMORY = 4 << 20;
@@ -36,7 +49,12 @@ const general = (text: string): string =>
     .replace(/-?\d[\w.]*/g, "n")
     .slice(0, 160);
 
-export const problem = (side: string, kind: string, said: string): Finding => ({ side, kind: general(kind), said });
+export const problem = (side: string, kind: string, said: string): Finding => ({
+  side,
+  kind: general(kind),
+  // Who says nothing still ended with a number, which the name of the kind leaves out.
+  said: said.trim() === "" ? kind : said,
+});
 
 /** Whether a process was stopped for the time or the memory it took, and not by what it found. */
 export const isSpent = (ran: Ran): boolean => ran.ended !== undefined || /memory allocation of \d+ bytes failed/.test(ran.err);
@@ -58,8 +76,6 @@ export class Sides {
   private readonly versions = new Map<string, string>();
   private readonly own: string;
   private asked = 0;
-  /** How many programs a target has no form for. */
-  readonly refused = new Map<string, number>();
 
   constructor(
     readonly spec: string,
@@ -94,18 +110,18 @@ export class Sides {
     return capture(["bash", "-c", bounded, "_", input, this.spec, ...args], LIMITS, env);
   }
 
-  private spoken(path: string, few: string[], jobs = "1"): Promise<Ran> {
-    const args = ["test", path, "--json", "--digests", "--no-cache", "--no-mends", "--jobs", jobs, ...few];
+  private spoken(path: string, few: string[], jobs: string, more: string[]): Promise<Ran> {
+    const args = ["test", path, "--json", "--digests", "--no-cache", "--no-mends", "--jobs", jobs, ...few, ...more];
     return this.run(args, {}, undefined, Number(jobs));
   }
 
   /** The engine's answer to a program. */
-  async engine(path: string, few = FEW, jobs = "1"): Promise<Answer> {
-    const ran = await this.spoken(path, few, jobs);
+  async engine(path: string, few = FEW, jobs = "1", more: string[] = []): Promise<Answer> {
+    const ran = await this.spoken(path, few, jobs, more);
     const reply = replyOf(ran.out);
     if (reply === undefined) {
       // A timer of seconds and a step of days is work for minutes, and worlds for gigabytes: then a run of one step ends.
-      if (isSpent(ran) && few === FEW && (await this.engine(path, LEAST, jobs)).finding === undefined) return { refused: [] };
+      if (isSpent(ran) && few === FEW && (await this.engine(path, LEAST, jobs, more)).finding === undefined) return { refused: [] };
       return { finding: problem("engine", died(ran), ran.err) };
     }
     if (reply.result.checks === undefined)
@@ -116,39 +132,68 @@ export class Sides {
       const said = reply.diagnostics.find((d) => d.code === code)?.message ?? "";
       return { checks, finding: problem("engine", `a run ends with ${code}: ${said}`, `${name}: ${said}`) };
     }
-    return { checks, bounded: reply.diagnostics.some((d) => /budget ran out|more than (64 MiB|ten million)/.test(d.message)) };
+    const blamed = new Map<string, string>();
+    for (const { check, diagnostic } of reply.result.checks) {
+      const decl = diagnostic === undefined ? undefined : reply.diagnostics[diagnostic]?.decl;
+      if (decl !== undefined) blamed.set(check, decl);
+    }
+    return { checks, blamed, bounded: reply.diagnostics.some((d) => /budget ran out|more than (64 MiB|ten million)/.test(d.message)) };
+  }
+
+  /** A program in which each `fn` that another module uses says how it fails, as the checker offers to write it. */
+  async declared(text: string): Promise<string> {
+    const { refused = [] } = await this.written(text, (path) => this.engine(path));
+    const edits = refused.flatMap((d) => (d.code === "E-FAIL-UNDECLARED" ? (d.edits ?? []) : []));
+    if (edits.length === 0) return text;
+    const files = filesOf(text).map(([name, of]) => {
+      const offset = offsets(of);
+      const here = edits.filter((e) => basename(e.at.file) === name).map((e) => ({ at: offset(e.at.start), text: e.text }));
+      return [name, here.sort((a, b) => b.at - a.at).reduce((t, e) => t.slice(0, e.at) + e.text + t.slice(e.at), of)] as const;
+    });
+    return files.length === 1 ? (files[0]?.[1] ?? "") : files.map(([name, of]) => `// file ${name}\n${of}`).join("");
   }
 
   /** Whether the engine says the same with checks run at once. */
-  async atOnce(path: string, alone: Checks = new Map()): Promise<Finding | undefined> {
-    const answer = await this.engine(path, FEW, "4");
+  atOnce(path: string, alone: Checks): Promise<Said> {
+    return this.engineToo("jobs", "with `--jobs 4` it says something else", alone, this.engine(path, FEW, "4"));
+  }
+
+  /** Whether it says the same where nothing is made into closures: a run that notes what was reached goes by the tree. */
+  byTree(path: string, alone: Checks): Promise<Said> {
+    return this.engineToo("tree", "with `--coverage` it says something else", alone, this.engine(path, FEW, "1", ["--coverage"]));
+  }
+
+  private async engineToo(side: string, kind: string, alone: Checks, asked: Promise<Answer>): Promise<Said> {
+    const answer = await asked;
     // Four at once share the time, and a run that is out of it has said nothing.
-    if (answer.checks === undefined) return answer.finding;
-    return answer.finding ?? sameChecks("jobs", "with `--jobs 4` it says something else", alone, answer.checks);
+    if (answer.checks === undefined) return answer.finding ?? SILENT;
+    return answer.finding ?? sameChecks(side, kind, alone, answer.checks);
   }
 
   /** What the evaluator of the LIR says of a program that the engine has taken. */
-  async lir(path: string, engine: Checks): Promise<Finding | undefined> {
+  async lir(path: string, engine: Checks): Promise<Said> {
     const ask = (few: string[]) => this.run(["lir", path, "--eval", "--json", "--digests", "--jobs", "1", ...few]);
     const ran = await ask(FEW);
     const answered = sideChecks(ran.out);
     if (engine.size === 0 && ran.code === 0) return undefined;
     // The two count their steps each in its own way, so a run near the end of them may end in one alone.
-    if (/evaluation budget ran out/.test(ran.out)) return undefined;
+    if (/evaluation budget ran out/.test(ran.out)) return SILENT;
     // As with the engine: what is only long ends when it is asked for little.
-    if (isSpent(ran) && !isSpent(await ask(LEAST))) return undefined;
+    if (isSpent(ran) && !isSpent(await ask(LEAST))) return SILENT;
     if (answered.size === 0) {
       const refusal = /"code":"([A-Z-]+)","family":"[^"]*","message":"((?:[^"\\]|\\.)*)"/.exec(ran.out);
       if (refusal === null) return problem("lir", died(ran), ran.err);
       // What the engine says of one check, the lowering may say of the program.
       const isSaid = refusal[1] === "E-UNSUPPORTED" || [...engine.values()].some(({ code }) => code === refusal[1]);
-      return isSaid ? undefined : problem("lir", `refuses with ${refusal[1]}: ${refusal[2]}`, ran.out);
+      return isSaid ? SILENT : problem("lir", `refuses with ${refusal[1]}: ${refusal[2]}`, ran.out);
     }
     return apart(engine, answered, "lir") ?? otherCodes(engine, answered);
   }
 
-  /** What a target says of programs that the engine has taken, one finding or none for each. */
-  async target(target: string, texts: string[]): Promise<(Finding | undefined)[]> {
+  /** What a target says of programs that the engine has taken, of each in turn. */
+  async target(target: string, texts: string[]): Promise<Said[]> {
+    // Of no program the judge has no answer, and none has no halves.
+    if (texts.length === 0) return [];
     const dir = join(this.own, target);
     rmSync(dir, { recursive: true, force: true });
     const programs = texts.map((text, i): Program => {
@@ -164,7 +209,7 @@ export class Sides {
       pool: this.pool,
       slots: this.slots,
       times: this.times,
-      lint: false,
+      warnings: false,
       sanitized: true,
       counts: FEW,
       lastTime: () => undefined,
@@ -183,12 +228,7 @@ export class Sides {
       const half = Math.ceil(texts.length / 2);
       return [...(await this.target(target, texts.slice(0, half))), ...(await this.target(target, texts.slice(half)))];
     }
-    return programs.map((p) => {
-      const side = sides.get(p.name);
-      if (!isRefused(side)) return ofSide(target, side);
-      this.refused.set(target, (this.refused.get(target) ?? 0) + 1);
-      return undefined;
-    });
+    return programs.map((p) => ofSide(target, sides.get(p.name)));
   }
 }
 
@@ -215,14 +255,14 @@ function otherCodes(engine: Checks, side: Checks): Finding | undefined {
   return undefined;
 }
 
-/** Whether the printer has no form for something in the program, or its two modules are none: a `fn` for others says how it fails. */
-const isRefused = (side: Side | undefined): boolean =>
-  side !== undefined && side.problems[0] === "does not print" && /E-UNSUPPORTED|E-FAIL-UNDECLARED/.test(side.problems.join("\n"));
+/** Whether the printer has no form for something in the program. */
+const isRefused = (side: Side): boolean => side.problems[0] === "does not print" && side.problems.join("\n").includes("E-UNSUPPORTED");
 
-/** What a target's side of the judge says, as a finding. */
-function ofSide(target: string, side: Side | undefined): Finding | undefined {
-  const [first = "", ...rest] = side?.problems ?? [];
-  if (side === undefined || first === "" || side.outcome === "unjudged") return undefined;
+/** What a target's side of the judge says. */
+function ofSide(target: string, side: Side | undefined): Said {
+  if (side === undefined || side.outcome === "unjudged" || isRefused(side)) return SILENT;
+  const [first = "", ...rest] = side.problems;
+  if (first === "") return undefined;
   const all = [first, ...rest].join("\n");
   const differs = /^[^:]*: (.*)$/.exec(first);
   // A build that fails has its warnings said first.

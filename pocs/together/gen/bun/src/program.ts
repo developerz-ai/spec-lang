@@ -1152,6 +1152,47 @@ export const togetherWireHeardFn: rt.FnInfo<World> = {
   call: (_w, a) => wire.heard(a[0] as string),
 };
 
+export const togetherLawsAHistoryEndsLaw: rt.LawInfo<World> = {
+  id: "together.laws.a_history_ends",
+  params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
+  trace: 0,
+  traced: [togetherRoomEditRule, togetherRoomUndoRule, togetherRoomRedoRule],
+  start: [
+    togetherRoomEditRule,
+    togetherRoomUndoRule,
+    togetherRoomRedoRule,
+    togetherRoomBringRule,
+    togetherRoomBringAgainRule,
+    togetherRoomBringAllRule,
+  ],
+  wholeDecides: true,
+  startsUnder: [
+    "together.laws.a_change_follows_what_it_speaks_of",
+    "together.laws.everybody_has_their_own",
+    "together.laws.a_desk_is_what_its_person_did",
+    "together.laws.a_text_holds_what_its_changes_say",
+    "together.laws.same_changes_same_text",
+    "together.laws.one_order_for_all",
+    "together.laws.nothing_waits_for_ever",
+    "together.laws.nothing_typed_is_lost",
+    "together.laws.typed_onward_stays_together",
+    "together.laws.typed_backward_stays_together",
+    "together.laws.a_tie_goes_to_the_lower_number",
+  ],
+  bindsStored: false,
+  body: (_w, a) => laws.aHistoryEnds(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomEditRule, 0],
+        [togetherRoomUndoRule, 0],
+        [togetherRoomRedoRule, 0],
+      ],
+    },
+  ],
+};
+
 export const togetherLawsAChangeFollowsWhatItSpeaksOfLaw: rt.LawInfo<World> = {
   id: "together.laws.a_change_follows_what_it_speaks_of",
   params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
@@ -1168,6 +1209,7 @@ export const togetherLawsAChangeFollowsWhatItSpeaksOfLaw: rt.LawInfo<World> = {
   wholeDecides: true,
   startsUnder: [
     "together.laws.a_change_follows_what_it_speaks_of",
+    "together.laws.everybody_has_their_own",
     "together.laws.a_desk_is_what_its_person_did",
     "together.laws.a_text_holds_what_its_changes_say",
     "together.laws.same_changes_same_text",
@@ -1180,6 +1222,67 @@ export const togetherLawsAChangeFollowsWhatItSpeaksOfLaw: rt.LawInfo<World> = {
   ],
   bindsStored: true,
   body: (_w, a) => laws.aChangeFollowsWhatItSpeaksOf(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomEditRule, 0],
+        [togetherRoomUndoRule, 0],
+        [togetherRoomRedoRule, 0],
+      ],
+    },
+  ],
+};
+
+export const togetherLawsEverybodyHasTheirOwnLaw: rt.LawInfo<World> = {
+  id: "together.laws.everybody_has_their_own",
+  params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
+  trace: 0,
+  traced: [
+    togetherRoomEditRule,
+    togetherRoomUndoRule,
+    togetherRoomRedoRule,
+    togetherRoomBringRule,
+    togetherRoomBringAgainRule,
+    togetherRoomBringAllRule,
+  ],
+  start: [
+    togetherRoomEditRule,
+    togetherRoomUndoRule,
+    togetherRoomRedoRule,
+    togetherRoomBringRule,
+    togetherRoomBringAgainRule,
+    togetherRoomBringAllRule,
+  ],
+  wholeDecides: true,
+  startsUnder: [
+    "together.laws.a_change_follows_what_it_speaks_of",
+    "together.laws.everybody_has_their_own",
+    "together.laws.a_desk_is_what_its_person_did",
+    "together.laws.a_text_holds_what_its_changes_say",
+    "together.laws.same_changes_same_text",
+    "together.laws.one_order_for_all",
+    "together.laws.nothing_waits_for_ever",
+    "together.laws.nothing_typed_is_lost",
+    "together.laws.typed_onward_stays_together",
+    "together.laws.typed_backward_stays_together",
+    "together.laws.a_tie_goes_to_the_lower_number",
+  ],
+  bindsStored: true,
+  body: (_w, a) => laws.everybodyHasTheirOwn(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomEditRule, 0],
+        [togetherRoomUndoRule, 0],
+        [togetherRoomRedoRule, 0],
+        [togetherRoomBringRule, 0],
+        [togetherRoomBringAgainRule, 0],
+        [togetherRoomBringAllRule, 0],
+      ],
+    },
+  ],
 };
 
 export const togetherLawsADeskIsWhatItsPersonDidLaw: rt.LawInfo<World> = {
@@ -1205,6 +1308,7 @@ export const togetherLawsADeskIsWhatItsPersonDidLaw: rt.LawInfo<World> = {
   wholeDecides: true,
   startsUnder: [
     "together.laws.a_change_follows_what_it_speaks_of",
+    "together.laws.everybody_has_their_own",
     "together.laws.a_desk_is_what_its_person_did",
     "together.laws.a_text_holds_what_its_changes_say",
     "together.laws.same_changes_same_text",
@@ -1217,6 +1321,19 @@ export const togetherLawsADeskIsWhatItsPersonDidLaw: rt.LawInfo<World> = {
   ],
   bindsStored: true,
   body: (_w, a) => laws.aDeskIsWhatItsPersonDid(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomEditRule, 0],
+        [togetherRoomUndoRule, 0],
+        [togetherRoomRedoRule, 0],
+        [togetherRoomBringRule, 0],
+        [togetherRoomBringAgainRule, 0],
+        [togetherRoomBringAllRule, 0],
+      ],
+    },
+  ],
 };
 
 export const togetherLawsATextHoldsWhatItsChangesSayLaw: rt.LawInfo<World> = {
@@ -1242,6 +1359,7 @@ export const togetherLawsATextHoldsWhatItsChangesSayLaw: rt.LawInfo<World> = {
   wholeDecides: true,
   startsUnder: [
     "together.laws.a_change_follows_what_it_speaks_of",
+    "together.laws.everybody_has_their_own",
     "together.laws.a_desk_is_what_its_person_did",
     "together.laws.a_text_holds_what_its_changes_say",
     "together.laws.same_changes_same_text",
@@ -1254,6 +1372,19 @@ export const togetherLawsATextHoldsWhatItsChangesSayLaw: rt.LawInfo<World> = {
   ],
   bindsStored: true,
   body: (_w, a) => laws.aTextHoldsWhatItsChangesSay(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomEditRule, 0],
+        [togetherRoomUndoRule, 0],
+        [togetherRoomRedoRule, 0],
+        [togetherRoomBringRule, 0],
+        [togetherRoomBringAgainRule, 0],
+        [togetherRoomBringAllRule, 0],
+      ],
+    },
+  ],
 };
 
 export const togetherLawsSameChangesSameTextLaw: rt.LawInfo<World> = {
@@ -1279,6 +1410,7 @@ export const togetherLawsSameChangesSameTextLaw: rt.LawInfo<World> = {
   wholeDecides: true,
   startsUnder: [
     "together.laws.a_change_follows_what_it_speaks_of",
+    "together.laws.everybody_has_their_own",
     "together.laws.a_desk_is_what_its_person_did",
     "together.laws.a_text_holds_what_its_changes_say",
     "together.laws.same_changes_same_text",
@@ -1291,6 +1423,19 @@ export const togetherLawsSameChangesSameTextLaw: rt.LawInfo<World> = {
   ],
   bindsStored: true,
   body: (_w, a) => laws.sameChangesSameText(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomEditRule, 0],
+        [togetherRoomUndoRule, 0],
+        [togetherRoomRedoRule, 0],
+        [togetherRoomBringRule, 0],
+        [togetherRoomBringAgainRule, 0],
+        [togetherRoomBringAllRule, 0],
+      ],
+    },
+  ],
 };
 
 export const togetherLawsOneOrderForAllLaw: rt.LawInfo<World> = {
@@ -1316,6 +1461,7 @@ export const togetherLawsOneOrderForAllLaw: rt.LawInfo<World> = {
   wholeDecides: true,
   startsUnder: [
     "together.laws.a_change_follows_what_it_speaks_of",
+    "together.laws.everybody_has_their_own",
     "together.laws.a_desk_is_what_its_person_did",
     "together.laws.a_text_holds_what_its_changes_say",
     "together.laws.same_changes_same_text",
@@ -1328,6 +1474,19 @@ export const togetherLawsOneOrderForAllLaw: rt.LawInfo<World> = {
   ],
   bindsStored: true,
   body: (_w, a) => laws.oneOrderForAll(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomEditRule, 0],
+        [togetherRoomUndoRule, 0],
+        [togetherRoomRedoRule, 0],
+        [togetherRoomBringRule, 0],
+        [togetherRoomBringAgainRule, 0],
+        [togetherRoomBringAllRule, 0],
+      ],
+    },
+  ],
 };
 
 export const togetherLawsTwiceIsOnceLaw: rt.LawInfo<World> = {
@@ -1346,6 +1505,7 @@ export const togetherLawsTwiceIsOnceLaw: rt.LawInfo<World> = {
   wholeDecides: true,
   startsUnder: [
     "together.laws.a_change_follows_what_it_speaks_of",
+    "together.laws.everybody_has_their_own",
     "together.laws.a_desk_is_what_its_person_did",
     "together.laws.a_text_holds_what_its_changes_say",
     "together.laws.same_changes_same_text",
@@ -1358,6 +1518,7 @@ export const togetherLawsTwiceIsOnceLaw: rt.LawInfo<World> = {
   ],
   bindsStored: false,
   body: (_w, a) => laws.twiceIsOnce(a[0] as rt.Trace<WorldValue>),
+  things: [{ states: ["desks"], params: [[togetherRoomBringAgainRule, 0]] }],
 };
 
 export const togetherLawsWhatComesIsKeptLaw: rt.LawInfo<World> = {
@@ -1376,6 +1537,7 @@ export const togetherLawsWhatComesIsKeptLaw: rt.LawInfo<World> = {
   wholeDecides: true,
   startsUnder: [
     "together.laws.a_change_follows_what_it_speaks_of",
+    "together.laws.everybody_has_their_own",
     "together.laws.a_desk_is_what_its_person_did",
     "together.laws.a_text_holds_what_its_changes_say",
     "together.laws.same_changes_same_text",
@@ -1388,6 +1550,55 @@ export const togetherLawsWhatComesIsKeptLaw: rt.LawInfo<World> = {
   ],
   bindsStored: false,
   body: (_w, a) => laws.whatComesIsKept(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomBringRule, 0],
+        [togetherRoomBringAllRule, 0],
+      ],
+    },
+  ],
+};
+
+export const togetherLawsNothingComesFromNothingLaw: rt.LawInfo<World> = {
+  id: "together.laws.nothing_comes_from_nothing",
+  params: [{ name: "t", type: new rt.TraceType(worldType), hasDefault: false }],
+  trace: 0,
+  traced: [togetherRoomBringRule, togetherRoomBringAgainRule],
+  start: [
+    togetherRoomEditRule,
+    togetherRoomUndoRule,
+    togetherRoomRedoRule,
+    togetherRoomBringRule,
+    togetherRoomBringAgainRule,
+    togetherRoomBringAllRule,
+  ],
+  wholeDecides: true,
+  startsUnder: [
+    "together.laws.a_change_follows_what_it_speaks_of",
+    "together.laws.everybody_has_their_own",
+    "together.laws.a_desk_is_what_its_person_did",
+    "together.laws.a_text_holds_what_its_changes_say",
+    "together.laws.same_changes_same_text",
+    "together.laws.one_order_for_all",
+    "together.laws.nothing_waits_for_ever",
+    "together.laws.nothing_typed_is_lost",
+    "together.laws.typed_onward_stays_together",
+    "together.laws.typed_backward_stays_together",
+    "together.laws.a_tie_goes_to_the_lower_number",
+  ],
+  bindsStored: false,
+  body: (_w, a) => laws.nothingComesFromNothing(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomBringRule, 0],
+        [togetherRoomBringAgainRule, 0],
+      ],
+    },
+  ],
 };
 
 export const togetherLawsNothingWaitsForEverLaw: rt.LawInfo<World> = {
@@ -1413,6 +1624,7 @@ export const togetherLawsNothingWaitsForEverLaw: rt.LawInfo<World> = {
   wholeDecides: true,
   startsUnder: [
     "together.laws.a_change_follows_what_it_speaks_of",
+    "together.laws.everybody_has_their_own",
     "together.laws.a_desk_is_what_its_person_did",
     "together.laws.a_text_holds_what_its_changes_say",
     "together.laws.same_changes_same_text",
@@ -1425,6 +1637,19 @@ export const togetherLawsNothingWaitsForEverLaw: rt.LawInfo<World> = {
   ],
   bindsStored: true,
   body: (_w, a) => laws.nothingWaitsForEver(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomEditRule, 0],
+        [togetherRoomUndoRule, 0],
+        [togetherRoomRedoRule, 0],
+        [togetherRoomBringRule, 0],
+        [togetherRoomBringAgainRule, 0],
+        [togetherRoomBringAllRule, 0],
+      ],
+    },
+  ],
 };
 
 export const togetherLawsAnEditDoesWhatItSaysLaw: rt.LawInfo<World> = {
@@ -1443,6 +1668,7 @@ export const togetherLawsAnEditDoesWhatItSaysLaw: rt.LawInfo<World> = {
   wholeDecides: true,
   startsUnder: [
     "together.laws.a_change_follows_what_it_speaks_of",
+    "together.laws.everybody_has_their_own",
     "together.laws.a_desk_is_what_its_person_did",
     "together.laws.a_text_holds_what_its_changes_say",
     "together.laws.same_changes_same_text",
@@ -1455,6 +1681,7 @@ export const togetherLawsAnEditDoesWhatItSaysLaw: rt.LawInfo<World> = {
   ],
   bindsStored: false,
   body: (_w, a) => laws.anEditDoesWhatItSays(a[0] as rt.Trace<WorldValue>),
+  things: [{ states: ["desks"], params: [[togetherRoomEditRule, 0]] }],
 };
 
 export const togetherLawsNothingTypedIsLostLaw: rt.LawInfo<World> = {
@@ -1480,6 +1707,7 @@ export const togetherLawsNothingTypedIsLostLaw: rt.LawInfo<World> = {
   wholeDecides: true,
   startsUnder: [
     "together.laws.a_change_follows_what_it_speaks_of",
+    "together.laws.everybody_has_their_own",
     "together.laws.a_desk_is_what_its_person_did",
     "together.laws.a_text_holds_what_its_changes_say",
     "together.laws.same_changes_same_text",
@@ -1492,6 +1720,19 @@ export const togetherLawsNothingTypedIsLostLaw: rt.LawInfo<World> = {
   ],
   bindsStored: true,
   body: (_w, a) => laws.nothingTypedIsLost(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomEditRule, 0],
+        [togetherRoomUndoRule, 0],
+        [togetherRoomRedoRule, 0],
+        [togetherRoomBringRule, 0],
+        [togetherRoomBringAgainRule, 0],
+        [togetherRoomBringAllRule, 0],
+      ],
+    },
+  ],
 };
 
 export const togetherLawsUndoLeavesTheOthersAloneLaw: rt.LawInfo<World> = {
@@ -1517,6 +1758,7 @@ export const togetherLawsUndoLeavesTheOthersAloneLaw: rt.LawInfo<World> = {
   wholeDecides: true,
   startsUnder: [
     "together.laws.a_change_follows_what_it_speaks_of",
+    "together.laws.everybody_has_their_own",
     "together.laws.a_desk_is_what_its_person_did",
     "together.laws.a_text_holds_what_its_changes_say",
     "together.laws.same_changes_same_text",
@@ -1529,6 +1771,19 @@ export const togetherLawsUndoLeavesTheOthersAloneLaw: rt.LawInfo<World> = {
   ],
   bindsStored: false,
   body: (_w, a) => laws.undoLeavesTheOthersAlone(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomEditRule, 0],
+        [togetherRoomUndoRule, 0],
+        [togetherRoomRedoRule, 0],
+        [togetherRoomBringRule, 0],
+        [togetherRoomBringAgainRule, 0],
+        [togetherRoomBringAllRule, 0],
+      ],
+    },
+  ],
 };
 
 export const togetherLawsTypedOnwardStaysTogetherLaw: rt.LawInfo<World> = {
@@ -1554,6 +1809,7 @@ export const togetherLawsTypedOnwardStaysTogetherLaw: rt.LawInfo<World> = {
   wholeDecides: true,
   startsUnder: [
     "together.laws.a_change_follows_what_it_speaks_of",
+    "together.laws.everybody_has_their_own",
     "together.laws.a_desk_is_what_its_person_did",
     "together.laws.a_text_holds_what_its_changes_say",
     "together.laws.same_changes_same_text",
@@ -1566,6 +1822,19 @@ export const togetherLawsTypedOnwardStaysTogetherLaw: rt.LawInfo<World> = {
   ],
   bindsStored: true,
   body: (_w, a) => laws.typedOnwardStaysTogether(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomEditRule, 0],
+        [togetherRoomUndoRule, 0],
+        [togetherRoomRedoRule, 0],
+        [togetherRoomBringRule, 0],
+        [togetherRoomBringAgainRule, 0],
+        [togetherRoomBringAllRule, 0],
+      ],
+    },
+  ],
 };
 
 export const togetherLawsTypedBackwardStaysTogetherLaw: rt.LawInfo<World> = {
@@ -1591,6 +1860,7 @@ export const togetherLawsTypedBackwardStaysTogetherLaw: rt.LawInfo<World> = {
   wholeDecides: true,
   startsUnder: [
     "together.laws.a_change_follows_what_it_speaks_of",
+    "together.laws.everybody_has_their_own",
     "together.laws.a_desk_is_what_its_person_did",
     "together.laws.a_text_holds_what_its_changes_say",
     "together.laws.same_changes_same_text",
@@ -1603,6 +1873,19 @@ export const togetherLawsTypedBackwardStaysTogetherLaw: rt.LawInfo<World> = {
   ],
   bindsStored: true,
   body: (_w, a) => laws.typedBackwardStaysTogether(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomEditRule, 0],
+        [togetherRoomUndoRule, 0],
+        [togetherRoomRedoRule, 0],
+        [togetherRoomBringRule, 0],
+        [togetherRoomBringAgainRule, 0],
+        [togetherRoomBringAllRule, 0],
+      ],
+    },
+  ],
 };
 
 export const togetherLawsATieGoesToTheLowerNumberLaw: rt.LawInfo<World> = {
@@ -1628,6 +1911,7 @@ export const togetherLawsATieGoesToTheLowerNumberLaw: rt.LawInfo<World> = {
   wholeDecides: true,
   startsUnder: [
     "together.laws.a_change_follows_what_it_speaks_of",
+    "together.laws.everybody_has_their_own",
     "together.laws.a_desk_is_what_its_person_did",
     "together.laws.a_text_holds_what_its_changes_say",
     "together.laws.same_changes_same_text",
@@ -1640,6 +1924,19 @@ export const togetherLawsATieGoesToTheLowerNumberLaw: rt.LawInfo<World> = {
   ],
   bindsStored: true,
   body: (_w, a) => laws.aTieGoesToTheLowerNumber(a[0] as rt.Trace<WorldValue>),
+  things: [
+    {
+      states: ["desks"],
+      params: [
+        [togetherRoomEditRule, 0],
+        [togetherRoomUndoRule, 0],
+        [togetherRoomRedoRule, 0],
+        [togetherRoomBringRule, 0],
+        [togetherRoomBringAgainRule, 0],
+        [togetherRoomBringAllRule, 0],
+      ],
+    },
+  ],
 };
 
 /** The program as data. */
@@ -1753,13 +2050,16 @@ export const program: rt.Program<World, WorldValue> = {
     togetherWireHeardFn,
   ],
   laws: [
+    togetherLawsAHistoryEndsLaw,
     togetherLawsAChangeFollowsWhatItSpeaksOfLaw,
+    togetherLawsEverybodyHasTheirOwnLaw,
     togetherLawsADeskIsWhatItsPersonDidLaw,
     togetherLawsATextHoldsWhatItsChangesSayLaw,
     togetherLawsSameChangesSameTextLaw,
     togetherLawsOneOrderForAllLaw,
     togetherLawsTwiceIsOnceLaw,
     togetherLawsWhatComesIsKeptLaw,
+    togetherLawsNothingComesFromNothingLaw,
     togetherLawsNothingWaitsForEverLaw,
     togetherLawsAnEditDoesWhatItSaysLaw,
     togetherLawsNothingTypedIsLostLaw,

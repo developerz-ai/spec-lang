@@ -22,15 +22,24 @@ export async function toolchain(tree: Tree): Promise<string> {
   const path = binaryPath(key);
   if (existsSync(path)) return path;
 
-  console.error("building spec-lang from src/ ...");
+  // Before anything is built: without a linker cargo says so after half a minute, below the names of the crates.
+  if (Bun.spawnSync([join(ROOT, "scripts/setup/tools.sh"), "need", "cargo", "cc"], { stderr: "inherit" }).exitCode !== 0)
+    throw new Error("the toolchain cannot be built without that");
+  console.error("building spec-lang from src/, a minute or two ...");
   // The profile the tests are built with, so that a laptop builds the crates once for both. Its evaluators are optimised
   // (src/Cargo.toml): a release build answers about a fifth faster and takes twice the processor time to build.
   const build = Bun.spawn(["cargo", "build", "--quiet", "-p", "spec-lang-cli"], {
     cwd: join(ROOT, "src"),
     stdout: "inherit",
-    stderr: "inherit",
+    stderr: "pipe",
   });
-  if ((await build.exited) !== 0) throw new Error("the toolchain does not build");
+  let said = "";
+  for await (const chunk of build.stderr) {
+    said += Buffer.from(chunk).toString();
+    process.stderr.write(chunk);
+  }
+  // Again at the end: bin/check says this last, below the legs that ended since.
+  if ((await build.exited) !== 0) throw new Error(`the toolchain does not build: ${/^error.*$/m.exec(said)?.[0] ?? "see above"}`);
   if (new Tree().compiler() !== key) throw new Error("src/ changed while the toolchain was building: run again");
 
   const targetDir = process.env.CARGO_TARGET_DIR ?? join(ROOT, "src/target");

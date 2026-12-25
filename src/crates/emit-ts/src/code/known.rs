@@ -73,6 +73,7 @@ impl Code<'_, '_, '_> {
 
     /// From here on, `cond` was true, or false.
     pub fn assume(&mut self, cond: &Expr, holds: bool) {
+        let cond = taken(cond);
         match &cond.kind {
             ExprKind::Prim { op: Prim::Not, args, .. } => args.iter().for_each(|x| self.assume(x, !holds)),
             ExprKind::Logic { op, left, right } => {
@@ -100,15 +101,15 @@ impl Code<'_, '_, '_> {
                     self.assume_equal(second, first, is);
                 }
             }
-            ExprKind::Is { value, pat } if is_read(value) && !pat.takes_all() => {
+            ExprKind::Is { value, pat } if self.can_read(taken(value)) && !pat.takes_all() => {
                 let subject = self.expr(value).s;
                 self.assume_pattern(&subject, pat, holds);
             }
-            _ if cond.ty == LTy::Bool && is_read(cond) => {
+            _ if cond.ty == LTy::Bool && self.can_read(cond) => {
                 let subject = self.expr(cond).s;
                 self.learn(subject, holds.to_string(), true);
                 if let ExprKind::Local(name) = &cond.kind
-                    && let Some((_, said)) = self.conditions.iter().rfind(|(of, _)| of == name).cloned()
+                    && let Some(said) = self.locals.lookup(name).and_then(|l| l.data.holds.clone())
                 {
                     self.assume(&said, holds);
                 }
@@ -117,15 +118,21 @@ impl Code<'_, '_, '_> {
         }
     }
 
+    /// As [`is_read`], of locals in sight: a condition that a `let` holds may ask a name that only its own pattern gave.
+    fn can_read(&self, e: &Expr) -> bool {
+        is_read(e) && walk::locals(e).read.iter().all(|name| self.locals.lookup(name).is_some())
+    }
+
     fn assume_equal(&mut self, subject: &Expr, value: &Expr, is: bool) {
+        let (subject, value) = (taken(subject), taken(value));
         if let ExprKind::Prim { op: Prim::ListSize | Prim::BytesSize, args, .. } = &subject.kind
             && let ([list], ExprKind::Int(n)) = (args.as_slice(), &value.kind)
-            && is_read(list)
+            && self.can_read(list)
         {
             let list = self.expr(list).at(prec::CALL);
             return self.learn(format!("{list}.length"), n.to_string(), is);
         }
-        if !is_read(subject) {
+        if !self.can_read(subject) {
             return;
         }
         if let Some(kind) = self.kind_of(value) {
@@ -254,6 +261,17 @@ fn reads(text: &str, place: &str) -> bool {
 /// Whether `text` reads `root` or a part of it.
 fn is_part(text: &str, root: &str) -> bool {
     text.strip_prefix(root).is_some_and(|rest| rest.is_empty() || rest.starts_with(['.', '[']))
+}
+
+/// What is printed of `e`: of a choice that a literal makes, the side it takes.
+fn taken(e: &Expr) -> &Expr {
+    match &e.kind {
+        ExprKind::If { cond, then, els } => match cond.kind {
+            ExprKind::Bool(holds) => taken(if holds { then } else { els }),
+            _ => e,
+        },
+        _ => e,
+    }
 }
 
 /// A condition as [`Code::condition`] prints it.

@@ -23,7 +23,34 @@ module Checks
     end
     SUITE.test("together.terminal.two_people_type_at_once", method(:two_people_type_at_once))
 
-    # test nobody_types_without_a_number (together/terminal.slg:114)
+    # test what_one_did_can_be_said_again (together/terminal.slg:114)
+    # @why whoever missed something is told all of it, and what this person did themselves is most of it
+    def self.what_one_did_can_be_said_again
+      Together::Terminal.open(1)
+      Together::Terminal.edit(0, 0, "ab")
+      Together::Terminal.undo
+      Together::Terminal.redo_
+      told = Spec.effect("cli.out", :text)
+      Spec.assert(told == "1.1 edit - - - ab\n1.2 undo 1\n1.3 redo 1\n")
+      Together::Terminal.say
+      Together::Terminal.show
+      Spec::Testing.gives(-> { Spec.effect("cli.out", :text) }) { "#{told}#{told}ab\n" }
+      nil
+    end
+    SUITE.test(
+      "together.terminal.what_one_did_can_be_said_again",
+      method(:what_one_did_can_be_said_again)
+    )
+
+    # test a_history_is_told_and_read (together/terminal.slg:127)
+    def self.a_history_is_told_and_read
+      Together::Terminal.play("1 edits 0 0 milk\n2 hears 1\n2 edits 4 0 y\n2 reads")
+      Spec::Testing.gives(-> { Spec.effect("cli.out", :text) }) { "milky\n" }
+      nil
+    end
+    SUITE.test("together.terminal.a_history_is_told_and_read", method(:a_history_is_told_and_read))
+
+    # test nobody_types_without_a_number (together/terminal.slg:132)
     def self.nobody_types_without_a_number
       Spec::Testing.fails("NotOpen", -> { Together::Terminal.edit(0, 0, "a") })
       Spec::Testing.fails("NotOpen", -> { Together::Terminal.say })
@@ -36,7 +63,7 @@ module Checks
       method(:nobody_types_without_a_number)
     )
 
-    # test a_line_that_is_no_change_refuses_all (together/terminal.slg:121)
+    # test a_line_that_is_no_change_refuses_all (together/terminal.slg:139)
     def self.a_line_that_is_no_change_refuses_all
       Together::Terminal.open(1)
       Spec::Testing.fails("NotAChange", -> { Together::Terminal.hear("2.1 edit - - - a\nhello") })
@@ -49,7 +76,7 @@ module Checks
       method(:a_line_that_is_no_change_refuses_all)
     )
 
-    # test what_is_said_can_be_passed_on (together/terminal.slg:128)
+    # test what_is_said_can_be_passed_on (together/terminal.slg:146)
     def self.what_is_said_can_be_passed_on
       Together::Terminal.open(3)
       Together::Terminal.hear("1.2 edit 1.1.0 - - b\n2.1 edit - - - c\n")
@@ -66,9 +93,28 @@ module Checks
       method(:what_is_said_can_be_passed_on)
     )
 
+    # test a_change_waits_for_what_it_speaks_of (together/terminal.slg:155)
+    # @why a letter that was typed behind another one shows when that one is there, whoever typed it
+    def self.a_change_waits_for_what_it_speaks_of
+      Together::Terminal.open(3)
+      Together::Terminal.hear("2.1 edit 1.1.0 - - b")
+      Together::Terminal.show
+      Together::Terminal.hear("1.1 edit - - - a")
+      Together::Terminal.show
+      Spec::Testing.gives(-> { Spec.effect("cli.out", :text) }) { "\nab\n" }
+      nil
+    end
+    SUITE.test(
+      "together.terminal.a_change_waits_for_what_it_speaks_of",
+      method(:a_change_waits_for_what_it_speaks_of)
+    )
+
     SUITE.scenario("together.terminal.two_people_type_at_once")
+    SUITE.scenario("together.terminal.what_one_did_can_be_said_again")
+    SUITE.scenario("together.terminal.a_history_is_told_and_read")
     SUITE.scenario("together.terminal.nobody_types_without_a_number")
     SUITE.scenario("together.terminal.a_line_that_is_no_change_refuses_all")
     SUITE.scenario("together.terminal.what_is_said_can_be_passed_on")
+    SUITE.scenario("together.terminal.a_change_waits_for_what_it_speaks_of")
   end
 end

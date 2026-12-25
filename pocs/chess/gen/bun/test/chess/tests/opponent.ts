@@ -27,7 +27,7 @@ export function bestMove(_w: World, t: string, depth: bigint): string {
   );
 }
 
-/** test leaving_moves_out_changes_nothing (chess/tests/opponent.slg:52) */
+/** test leaving_moves_out_changes_nothing (chess/tests/opponent.slg:54) */
 export function leavingMovesOutChangesNothing(_w: World): null {
   for (const p of testsOpponent.thin()) {
     check.assert(search.worth(p, 1n) === testsOpponent.full(p, 1n));
@@ -36,14 +36,14 @@ export function leavingMovesOutChangesNothing(_w: World): null {
   return null;
 }
 
-/** test the_first_capture_is_not_the_last_word (chess/tests/opponent.slg:59): the dearest prize is looked at first and is defended here: the free knight is the better one */
+/** test the_first_capture_is_not_the_last_word (chess/tests/opponent.slg:61): the dearest prize is looked at first and is defended here: the free knight is the better one */
 export function theFirstCaptureIsNotTheLastWord(_w: World): null {
   const p = fen.read("7k/8/4p3/3r4/n7/8/8/K2Q4 w - - 0 1");
   check.assert(search.worth(p, 0n) === testsOpponent.full(p, 0n));
   return null;
 }
 
-/** test the_machine_plays (chess/tests/opponent.slg:65): the machine's move is a move of the game: it can end it, and there is none after that */
+/** test the_machine_plays (chess/tests/opponent.slg:67): the machine's move is a move of the game: it can end it, and there is none after that */
 export function theMachinePlays(w: World): null {
   game.setUp(w, fen.read("6k1/5ppp/8/8/8/8/8/K3R3 w - - 0 1"));
   opponent.answer(w);

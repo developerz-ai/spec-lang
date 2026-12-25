@@ -7,6 +7,7 @@
 #include "hop/physics.hpp"
 #include "hop/render.hpp"
 #include "hop/screen.hpp"
+#include "hop/tests/axes.hpp"
 #include "hop/tests/moves.hpp"
 #include "hop/tests/runs.hpp"
 #include "hop/tests/touches.hpp"
@@ -388,7 +389,7 @@ const rt::meta::Type& type_mode() {
 // The laws that bind a stored world: each must hold on a world a library hands back to the program.
 const std::vector<bool (*)(Machine&, const rt::Trace<World>&)> laws = {
     // the hero plays the levels there are: nothing else is ever the stage, so every other law starts in one
-    // law hop.laws.the_stage_is_a_level (hop/laws.slg:7)
+    // law hop.laws.the_stage_is_a_level (hop/laws.slg:8)
     []([[maybe_unused]] Machine& ctx, [[maybe_unused]] const rt::Trace<World>& t) -> bool {
   return rt::all(t.states, [&](const program::World& w) {
     return rt::any(rt::list(rt::Range{1_i, 2_i, true}),
@@ -559,7 +560,7 @@ return to_data(slg_program::hop::render::dump(ctx));
 {.qualified = "hop.world.summary", .name = "summary", .why = "one line that sums up a run, printed after the last tick", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {}, .params = {}, .result = &type_text, .call = [](program::Machine& ctx, [[maybe_unused]] const rt::meta::Args& args) -> rt::Data {
 return to_data(slg_program::hop::world::summary(ctx));
 }},
-// fn hop.geom.vec_text (hop/geom.slg:78)
+// fn hop.geom.vec_text (hop/geom.slg:79)
 {.qualified = "hop.geom.vec_text", .name = "vec_text", .why = "", .foreign_library = "", .foreign_symbol = "", .rule = false, .writes = false, .triggers = {}, .params = {{"v", &type_vec3, false}}, .result = &type_text, .call = []([[maybe_unused]] program::Machine& ctx, const rt::meta::Args& args) -> rt::Data {
 return to_data(slg_program::hop::geom::vec_text(rt::from<slg_program::hop::geom::Vec3>(args.at(0).value())));
 }},

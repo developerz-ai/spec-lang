@@ -126,33 +126,35 @@ impl Fx<'_, '_> {
             }
             _ => op == Prim::ListSize,
         };
-        let picked = args.first().filter(|a| crate::picks::is_filter(a) && is_lent(a)).map(std::ptr::from_ref);
-        let mut items = Vec::with_capacity(args.len());
-        let mut tys = Vec::with_capacity(args.len());
-        let mut closures = Vec::with_capacity(args.len());
+        let is_large = |a: &Expr| matches!(&a.ty, LTy::List(item) if !self.cx.copy(item));
+        let is_picked = args.first().is_some_and(|a| crate::picks::is_filter(a) && is_lent(a) && is_large(a));
         // Of a fold, what it begins with may be a function too, and so may an item of a list: neither is called here.
         let called = match op {
             Prim::ListPush | Prim::ListInsert => None,
             Prim::ListFold => args.get(2),
             _ => args.get(1),
         };
-        for a in args {
-            let (c, closure) = match (&a.ty, &a.kind) {
-                (LTy::Func(..), ExprKind::Lambda(l)) if called.is_some_and(|f| std::ptr::eq(f, a)) => {
-                    (self.lambda_inline(l, op == Prim::ListSumBy), true)
-                }
-                (LTy::List(item), _) if picked == Some(std::ptr::from_ref(a)) && !self.cx.copy(item) => {
-                    (self.picked(a), false)
-                }
-                _ => (self.expr(a), false),
-            };
-            items.push(c);
-            tys.push(a.ty.clone());
-            closures.push(closure);
-        }
+        let is_called = |a: &Expr| called.is_some_and(|f| std::ptr::eq(f, a));
+        let one = |fx: &mut Self, a: &Expr| match &a.kind {
+            ExprKind::Lambda(l) if is_called(a) => fx.lambda_inline(l, op == Prim::ListSumBy),
+            _ => fx.expr(a),
+        };
+        let items = match args {
+            [first, rest @ ..] if is_picked => {
+                let mut items: Vec<Code> = rest.iter().map(|a| one(self, a)).collect();
+                // Then the list is worked out in a statement of its own, and may lend nothing from there.
+                let is_ahead = items.iter().any(|c| !c.pre.is_empty() || c.m);
+                items.insert(0, if is_ahead { self.expr(first) } else { self.picked(first) });
+                items
+            }
+            _ => args.iter().map(|a| one(self, a)).collect(),
+        };
         let (pre, items) = self.args(items, false);
-        let args =
-            items.into_iter().zip(tys).zip(closures).map(|((code, ty), closure)| Arg { code, ty, closure }).collect();
+        let given = |(a, code): (&Expr, Code)| {
+            let closure = is_called(a) && matches!(a.kind, ExprKind::Lambda(_));
+            Arg { code, ty: a.ty.clone(), closure }
+        };
+        let args = args.iter().zip(items).map(given).collect();
         let mut c = self.apply(op, args, ty);
         if let Some(name) = instead {
             c.text = c.text.replacen("rt::list::filter(", &format!("rt::list::{name}("), 1);
@@ -221,12 +223,10 @@ impl Fx<'_, '_> {
         let r = |i: usize| self.lend(&args[i].code);
         // Something is asked of it with a `.`, or it stands beside an operator.
         let v = |i: usize| array(&args[i].code.text).unwrap_or_else(|| args[i].code.receiver());
-        // What is compared is not copied for it.
-        let x = |i: usize| match args[i].code.text.strip_suffix(".to_owned()") {
-            Some(lent) if args[i].code.atomic => format!("*{lent}"),
+        let x = |i: usize| match &args[i].code {
             // `n != -1`: nothing beside a sign takes a number apart.
-            _ if args[i].code.simple && args[i].code.text.starts_with('-') => args[i].code.text.clone(),
-            _ => args[i].code.operand(),
+            c if c.simple && c.text.starts_with('-') => c.text.clone(),
+            c => c.compared(),
         };
         // Of the type that a collection holds, not a slice of it.
         let item = |i: usize| {

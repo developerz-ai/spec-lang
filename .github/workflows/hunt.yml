@@ -1,5 +1,8 @@
 # Once a week the hunt (src/README.md, "Generated programs"): programs nobody would write, others each time, asked of the
-# engine, the LIR and every printer. The leg `hunt` of bin/check asks a few of every change, always the same ones.
+# engine, the LIR and every printer, and of the gate that each printed project brings along. The leg `hunt` of bin/check
+# asks a few of every change, always the same ones.
+# With it goes what else only time finds: the prover's fuzzers on 5,000 programs each, and whether the tables of libs/http
+# are still those of IANA. Each job is red when it found something, and when it had nothing to ask.
 name: hunt
 
 on:
@@ -25,13 +28,29 @@ jobs:
     strategy:
       # What one finds says nothing of the others.
       fail-fast: false
+      # `least` is half of the least that a side answered before, so that a hunt which hardly asked it is red. Before: three
+      # hunts on eight of these machines each, 120 to 1,300 programs a machine, December 2026. Of 100 programs drawn the
+      # engine and the LIR answered 92 to 100, `prove` 70 to 79, and a printer all of its sample but one program once.
+      # A hunt of 5,000 is reckoned from these, none has run yet.
       matrix:
         include:
-          - { of: engine, n: 1, asks: "--programs 5000 --texts 400" }
-          - { of: ts-ruby, n: 2, asks: "--programs 600 --target ts --target ruby --sample 500" }
-          - { of: rust, n: 3, asks: "--programs 300 --target rust --sample 250" }
+          - of: engine
+            n: 1
+            asks: "--programs 5000 --texts 400"
+            least: "engine=2300 lir=2300 prove=1750"
+          - of: ts-ruby
+            n: 2
+            asks: "--programs 600 --target ts --target ruby --sample 500"
+            least: "engine=275 lir=275 prove=210 ts=250 ruby=250"
+          - of: rust
+            n: 3
+            asks: "--programs 300 --target rust --sample 250"
+            least: "engine=135 lir=135 prove=105 rust=125"
           # Built with sanitizers, so a finding takes too long to cut down.
-          - { of: cpp, n: 4, asks: "--programs 240 --target cpp --sample 180 --whole" }
+          - of: cpp
+            n: 4
+            asks: "--programs 240 --target cpp --sample 180 --whole"
+            least: "engine=110 lir=110 prove=84 cpp=90"
     permissions:
       contents: read
     steps:
@@ -57,9 +76,11 @@ jobs:
       - timeout-minutes: 60
         run: |
           read -ra asks <<< "$ASKS"
+          for least in $LEAST; do asks+=(--least "$least"); done
           src/bin/hunt --seed "$((SEED + N))" --jobs 4 "${asks[@]}"
         env:
           ASKS: ${{ matrix.asks }}
+          LEAST: ${{ matrix.least }}
           SEED: ${{ inputs.seed || github.run_id }}
           N: ${{ matrix.n }}
       - if: failure()
@@ -68,3 +89,47 @@ jobs:
           name: found-${{ matrix.of }}
           path: tmp/hunt/found
           if-no-files-found: ignore
+
+  prover:
+    name: prover-${{ matrix.test }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { test: fuzz, n: 5 }
+          - { test: fuzz_laws, n: 6 }
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/rust
+      - timeout-minutes: 60
+        run: scripts/weekly/fuzz.sh "$TEST" 5000 "$((SEED + N))"
+        env:
+          TEST: ${{ matrix.test }}
+          SEED: ${{ inputs.seed || github.run_id }}
+          N: ${{ matrix.n }}
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: found-prover-${{ matrix.test }}
+          path: tmp/hunt/found
+          if-no-files-found: ignore
+
+  registries:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - run: bun scripts/weekly/registries.ts

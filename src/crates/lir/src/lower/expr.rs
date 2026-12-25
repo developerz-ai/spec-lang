@@ -1,7 +1,7 @@
 //! Expressions.
 
 use super::atomic::held;
-use super::cond::binds;
+use super::cond::{binds, is_idle};
 use super::member::items;
 use super::number::count;
 use super::owned::gives;
@@ -260,7 +260,12 @@ impl<'p> Code<'_, 'p> {
                 let mark = self.mark();
                 let pat = self.pattern(pattern, &value.ty, span)?;
                 self.reset(mark);
-                ExprKind::Is { value, pat }
+                // A local and a pattern that takes everything: no answer needs its value, so nothing reads it here.
+                if pat.takes_all() && matches!(value.kind, ExprKind::Local(_)) {
+                    ExprKind::Bool(true)
+                } else {
+                    ExprKind::Is { value, pat }
+                }
             }
             K::Unary(UnOp::Not, x) => {
                 ExprKind::Prim { op: Prim::Not, args: vec![self.expr(x)?], fits: false, divides: false }
@@ -312,6 +317,11 @@ impl<'p> Code<'_, 'p> {
                     let value = self.expr(&a.value)?;
                     self.reset(mark);
                     out.push(Arm { pat, value });
+                }
+                if let [Arm { pat, value }] = out.as_slice()
+                    && is_idle(&scrutinee, pat, value)
+                {
+                    return Ok(value.clone());
                 }
                 ExprKind::Match { scrutinee, arms: out }
             }

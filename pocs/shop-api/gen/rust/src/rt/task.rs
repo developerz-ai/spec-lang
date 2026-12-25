@@ -2,10 +2,12 @@
 //! not made again.
 
 use super::data::{AsData, Data};
+use super::follows::Follows;
 use super::time::Time;
 use super::trace::Reply;
 use super::world::{
-    Answer, Awaited, Outside, Waits, called_with, commit, committed, happened, next_due, pick, run_ready, what_is_due,
+    Answer, Awaited, Falls, Outside, Waits, called_with, commit, committed, happened, next_due, pick, run_after,
+    run_ready, what_is_due,
 };
 use super::{Failure, Halt, Int, Opt, R, Show, Why, fail, settle, stop};
 use std::cell::RefCell;
@@ -704,17 +706,26 @@ fn attempt<P: Tasks, T: Task<P>>(m: &mut P, args: T::Args) -> R<T::Reply> {
 /// `clock.advance`, until the run has ended.
 fn await_end<P: Tasks, T: Task<P>>(m: &mut P, key: T::Key, is_direct: bool) -> R<T::Reply> {
     m.between().awaited = Some(Awaited::new::<T, T::Key>(key, is_direct));
+    let mut call = Follows::default();
     loop {
-        run_ready(m)?;
+        run_after(m, &mut call)?;
         let ended = m.between().awaited.take_if(|a| a.end.is_some()).and_then(|a| a.end);
         if let Some(end) = ended {
             let reply = end.downcast_ref::<Reply<T::Reply>>().cloned();
             return Ok(reply.ok_or_else(|| stop("E-RUNTIME", "a run that ended as another"))??);
         }
-        if what_is_due(m)?.is_empty() {
-            return Err(stop("E-RUNTIME", "a run that nothing ends"));
+        // What a timer causes on the way follows its ring and not the call.
+        match what_is_due(m)?.first().map(|(_, what)| P::falls(what)) {
+            None => return Err(stop("E-RUNTIME", "a run that nothing ends")),
+            Some(Falls::Timer(_)) => {
+                next_due(m)?;
+                run_ready(m)?;
+            }
+            Some(_) => {
+                call.turn()?;
+                next_due(m)?;
+            }
         }
-        next_due(m)?;
     }
 }
 

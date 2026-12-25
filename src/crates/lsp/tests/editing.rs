@@ -160,6 +160,25 @@ fn a_word_leads_to_its_declaration_and_its_uses() {
     assert_eq!(e.ask("textDocument/definition", &nothing).unwrap(), Json::Null);
 }
 
+/// The two texts are laid beside each other once for all the uses of a name, or this takes longer than an editor waits.
+#[test]
+fn a_name_may_have_ten_thousand_uses() {
+    const USES: usize = 10_000;
+    let mut e = todo("many-uses");
+    let text =
+        format!("fn all(x: Int) -> List[Int] = [{}x];\nfn said() -> (Text, Int) = (\"😀\", 1);\n", "x, ".repeat(USES));
+    std::fs::write(e.dir.join("src/many.slg"), &text).unwrap();
+    e.open("src/many.slg");
+    e.change("src/many.slg", &format!("\n{text}"));
+    let params = e.at("src/many.slg", "all(|x: Int)", r#","context":{"includeDeclaration":false}"#);
+    let found = e.ask("textDocument/references", &params).unwrap();
+    let ranges: Vec<String> = found.as_arr().unwrap().iter().map(|l| range(get(l, "range"))).collect();
+    let begins = "fn all(x: Int) -> List[Int] = [".len();
+    let last = begins + 3 * USES;
+    assert_eq!((ranges.len(), &ranges[0]), (USES + 1, &format!("1:{begins}-1:{}", begins + 1)));
+    assert_eq!(ranges[USES], format!("1:{last}-1:{}", last + 1));
+}
+
 /// The program does not load at this moment; what is not being changed still has its answers, where it stands now.
 #[test]
 fn a_word_leads_somewhere_while_another_line_is_written() {

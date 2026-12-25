@@ -799,16 +799,60 @@ def lawful(rng, mentions, law):
     return None
 
 
+class Close:
+    """What a close trace is about: some rules, and a few of the things that key the states ("Close traces")."""
+
+    def __init__(self, rng, rules):
+        self.rng, self.few = rng, []
+        self.rules = [rule for rule in rules if rng.chance(1, 2)] or rules
+        for rule, i in [(rule, i) for rule in rules for i in range(len(RULES[rule]))]:
+            t = RULES[rule][i][1]
+            known = [few for few in self.few if few["type"] is t]
+            by = [s for s, (_, of, _) in enumerate(STATES) if (of.key if type(of) is Map else type(of) is Set and of.of) is t]
+            if known:
+                known[0]["at"].append((rule, i))
+            elif by:
+                self.few.append({"type": t, "states": by, "at": [(rule, i)], "known": []})
+        for few in self.few:
+            few["most"] = 1 + rng.below(3)
+
+    def looks(self, world):
+        for few in self.few:
+            keys = [x[0] if type(STATES[s][1]) is Map else x for s in few["states"] for x in world[s]]
+            while len(few["known"]) < few["most"]:
+                others = [k for i, k in enumerate(keys) if k not in few["known"] and k not in keys[:i]]
+                if not others:
+                    break
+                few["known"].append(self.rng.pick(others))
+
+    def argument(self, d, rule, i, t):
+        few = next((few for few in self.few if (rule, i) in few["at"] and few["known"]), None)
+        if few and (len(few["known"]) == few["most"] or self.rng.chance(1, 2)):
+            return self.rng.pick(few["known"])
+        return d.value(t)
+
+
+def drawn_call(rng, mentions, rules, world, close=None):
+    """The rule and its arguments."""
+    rule = rng.pick(rules)
+    if close:
+        close.looks(world)
+    d = Draw(rng, mentions, places(world))
+    return rule, [close.argument(d, rule, i, t) if close else d.value(t) for i, (_, t) in enumerate(RULES[rule])]
+
+
+def is_close(index):
+    return index % 4 >= 2
+
+
 def law_lines(name, index, steps, prefix):
     rules, params, mentions = LAWS[name]
     rng = Rng(seed_for(0, f"{MODULE}.{name}", index))
     w = lawful(rng, mentions, name) if index % 2 else None
 
-    def event(rules):
+    def event(rules, close=None):
         nonlocal w
-        rule = rng.pick(rules)
-        d = Draw(rng, mentions, places(w))
-        args = [d.value(t) for _, t in RULES[rule]]
+        rule, args = drawn_call(rng, mentions, rules, w, close)
         w, reply = call(rule, w, args)
         return rule, args, reply
 
@@ -817,8 +861,9 @@ def law_lines(name, index, steps, prefix):
         for _ in range(rng.below(prefix + 1)):
             event(list(RULES))
     worlds, calls = [w], []
+    close = Close(rng, rules) if is_close(index) else None
     for _ in range(steps):
-        calls.append(event(rules))
+        calls.append(event(close.rules if close else rules, close))
         worlds.append(w)
     lines = [f"{show_fields(f'{MODULE}.{r}', RULES[r], a)} -> {reply}" for r, a, reply in calls]
     lines += world_lines(w)

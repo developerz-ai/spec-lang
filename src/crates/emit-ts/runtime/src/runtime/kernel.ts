@@ -65,6 +65,10 @@ export interface Kernel<W> {
   readonly counters: Cell<W, Counters>;
   /** What may run now, in order: `Asked(at)` in the queue, or `(number, key)` of a run. */
   ready(w: W): readonly Tagged[];
+  /** Whose turn it is, by the whole name of the rule. */
+  who(w: W, turn: Tagged): string;
+  /** How much is under way: deliveries that wait, and runs that have not ended. */
+  unfinished(w: W): bigint;
   /** Takes one out of the queue. */
   take(w: W, at: bigint): Queued;
   /** By the kind of an item. */
@@ -95,8 +99,10 @@ export type Fails = string | undefined;
 /** How a call to the outside ends. */
 export type Answer = "replies" | "loses the request" | "loses the reply" | "comes twice" | "crashes";
 
-/** How much may follow one call before it is taken for a circle. */
-const SETTLE = 100_000;
+/** The most turns that may follow one call. */
+const MOST = 100_000;
+/** Who keeps it going is asked in so many turns at the end. A circle comes round in them. */
+const LAST = 1_000;
 
 const HALF = (1n << 32n) - 1n;
 
@@ -110,6 +116,28 @@ interface Awaited<W> {
   /** The call began it: it is one attempt, and nobody else hears of it. */
   readonly direct: boolean;
   end?: Attempt<unknown>;
+}
+
+/** What follows one call: each turn, and what falls due while the call waits. */
+export class Follows {
+  private turns = 0;
+  /** Whose turn among the last left as much under way as there was. */
+  readonly going = new Set<string>();
+
+  /** One turn more, or an answer to a call that nothing ever ends. Whether it is one of the last. */
+  turn(): boolean {
+    if (this.turns === MOST) stop("E-RUNTIME", `${this.endless()}: ${MOST} turns followed one call`);
+    this.turns += 1;
+    return this.turns > MOST - LAST;
+  }
+
+  private endless(): string {
+    const names = [...this.going].sort().map((name) => `\`${name}\``);
+    const last = names.pop();
+    if (last === undefined) return "what waits does not come to an end";
+    if (names.length === 0) return `${last} starts again and again`;
+    return `${names.join(", ")} and ${last} start each other again and again`;
+  }
 }
 
 /** Calls a program from outside and performs what waits, in one world. */
@@ -240,14 +268,19 @@ export abstract class Engine<W extends Machine> extends Passes<W> {
 
   // ---- the queue ----
 
-  /** Runs what waits, and what that causes, until nothing does. */
-  settle(): void {
-    for (let i = 0; i < SETTLE; i++) {
-      const ready = this.kernel.ready(this.w);
-      if (ready.length === 0) return;
-      this.perform(ready[this.pick(ready.length)] as Tagged);
+  /** Runs what waits, and what that causes, until nothing does: all that follows a call, or more of it. */
+  settle(call = new Follows()): void {
+    const { kernel, w } = this;
+    for (let turns = kernel.ready(w); turns.length > 0; turns = kernel.ready(w)) {
+      const turn = turns[this.pick(turns.length)] as Tagged;
+      if (!call.turn()) {
+        this.perform(turn);
+        continue;
+      }
+      const [who, before] = [kernel.who(w, turn), kernel.unfinished(w)];
+      this.perform(turn);
+      if (kernel.unfinished(w) >= before) call.going.add(who);
     }
-    stop("E-RUNTIME", `${SETTLE} deliveries followed one call: an event that causes itself?`);
   }
 
   /** Runs one of what is ready. */
@@ -301,10 +334,15 @@ export abstract class Engine<W extends Machine> extends Passes<W> {
   /** All that waits runs, and when nothing does, the first thing that is due happens, until the run has ended. */
   private endOf(run: Awaited<W>): Attempt<unknown> {
     this.awaited = run;
-    this.settle();
+    const call = new Follows();
+    this.settle(call);
     while (run.end === undefined) {
-      this.fall(this.due()[0] ?? stop("E-RUNTIME", "a run that nothing ends"));
-      this.settle();
+      const due = this.due()[0] ?? stop("E-RUNTIME", "a run that nothing ends");
+      // What a timer causes on the way follows its ring and not the call.
+      const isRing = this.kernel.falls[due.what.kind]?.kind === "timer";
+      if (!isRing) call.turn();
+      this.fall(due);
+      this.settle(isRing ? undefined : call);
     }
     this.awaited = undefined;
     return run.end;

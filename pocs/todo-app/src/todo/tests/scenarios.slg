@@ -4,6 +4,8 @@ use todo.board;
 use todo.model.Task;
 use todo.model.TaskNo;
 use todo.model.Priority;
+use todo.model.is_tag;
+use todo.model.is_title;
 
 test numbers_start_at_one = {
   board.add("milk") -> 1;
@@ -17,6 +19,7 @@ test numbers_are_never_reused = {
   board.remove(2);
   assert not (2 in board.tasks);
   board.add("c") -> 3;
+  assert out.text == "added 1\nadded 2\nremoved 2\nadded 3\n";
 }
 
 test empty_board_says_so = {
@@ -46,10 +49,17 @@ test done_and_reopen_move_once = {
   assert out.text == "2 [x] plain\n2 [ ] plain\n";
 }
 
+@why("whoever says that it is urgent, and what it is about, finds both again")
+test add_keeps_what_was_said = {
+  board.add("call the bank", priority: High, tags: Set("home"));
+  assert board.tasks[1] == Task(1, title: "call the bank", priority: High, tags: Set("home"));
+}
+
 @given(board.three_open_one_done)
 test rename_keeps_the_rest = {
   board.rename(3, title: "urgent, really");
   assert board.tasks[3] == Task(3, title: "urgent, really", priority: High, tags: Set("work"));
+  assert out.text == "3 [ ] urgent, really !high #work\n";
 }
 
 @given(board.three_open_one_done)
@@ -58,6 +68,14 @@ test clear_removes_only_done = {
   board.stats();
   assert out.text == "cleared 1\n3 open, 0 done\n";
   assert not (4 in board.tasks);
+}
+
+fn letters(n: 1..=201) -> Text = (1..=n).map(_ => "a").join("");
+
+@why("one letter is a title and a tag; the longest of both still fit, and one letter more does not")
+test the_shortest_and_the_longest_that_fit = {
+  assert is_title(letters(1)) and is_title(letters(200)) and not is_title(letters(201));
+  assert is_tag(letters(1)) and is_tag(letters(32)) and not is_tag(letters(33));
 }
 
 @given(board.three_open_one_done)

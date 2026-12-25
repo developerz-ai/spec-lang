@@ -1,6 +1,7 @@
 // chess.tests.games: whole games. The scores are those of the books, so they judge how moves are said as well.
 
 use chess.board.Side;
+use chess.ending;
 use chess.ending.Reason;
 use chess.ending.Verdict;
 use chess.fen;
@@ -91,4 +92,10 @@ test a_pawn_just_passed_makes_another_position_only_if_it_can_be_taken = {
   game.claim_draw() -> fail NothingToClaim;
   play_all("Nf3 Ne7 Ng1 Ng8");
   game.claim_draw() -> Threefold;
+}
+
+@why("nor is one where taking would uncover the king: both pawns leave the rank, and the queen sees it")
+test a_passed_square_the_king_forbids_is_no_difference = {
+  let passed = fen.read("8/8/8/8/k2Pp2Q/8/8/3K4 b - d3 0 1");
+  assert ending.same(passed, b: passed.with(passed: none));
 }

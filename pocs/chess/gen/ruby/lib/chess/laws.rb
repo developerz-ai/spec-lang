@@ -13,10 +13,19 @@ module Chess
       end
     end
 
-    # fn men (chess/laws.slg:79)
+    # law a_walk_ends_with_its_move (chess/laws.slg:30)
+    # @why a walk is one move from one position, or the laws that walk would play whole games, a hundred times over
+    def self.a_walk_ends_with_its_move(t)
+      t.steps.all? do |s|
+        !(s.before.past.size > 0) ||
+          (subject = s.reply; subject.is_a?(Spec::Err) && subject.error.name == "FarEnough")
+      end
+    end
+
+    # fn men (chess/laws.slg:90)
     def self.men(b, side) = b.values.select { |it| it.side == side }.size
 
-    # fn still (chess/laws.slg:81)
+    # fn still (chess/laws.slg:92)
     # @why what a quiet move leaves as it was: how many men there are, and where the pawns stand
     def self.still(b)
       Spec::Type.tuple(Spec::Type::INT, Spec::Type.list(Chess::Board::Square)).check(

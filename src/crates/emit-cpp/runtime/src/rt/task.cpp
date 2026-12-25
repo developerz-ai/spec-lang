@@ -283,12 +283,17 @@ Dyn Tasks::attempt(const Task& task, const Task::Args& args) {
 
 Dyn Tasks::await_end(Awaited run) {
   awaited_.emplace(std::move(run));
+  Follows call;
   while (true) {
-    settle();
+    settle(call);
     if (awaited_->end) break;
     const std::vector<Due> due = what_is_due();
     if (due.empty()) stop("E-RUNTIME", "a run that nothing ends");
+    // What a timer causes on the way follows its ring and not the call.
+    const bool is_ring = due.front().kind == Due::Kind::timer;
+    if (!is_ring) call.turn();
     comes_due(due.front());
+    if (is_ring) settle();
   }
   const Reply reply = *std::move(awaited_->end);
   awaited_.reset();

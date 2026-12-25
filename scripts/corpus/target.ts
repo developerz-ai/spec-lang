@@ -3,11 +3,11 @@
 //
 // What a printed program reports is a function of its files, of what the batch shares and of the target's toolchain,
 // so a result is kept under the hash of the three and an unchanged program is not built again.
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { lock } from "../lib/lock.ts";
 import { filesHash, filesUnder, keep, sync } from "./files.ts";
-import { type Checks, differences, lastLines, objects, type Refusal, refusalProblems, sideChecks } from "./judge.ts";
+import { type Checks, differences, errorLines, lastLines, objects, type Refusal, refusalProblems, sideChecks } from "./judge.ts";
 import { engineOf, playKills } from "./kills.ts";
 import { type Pool, shards } from "./pool.ts";
 import { BUILD_LIMITS, capture, type Ran } from "./process.ts";
@@ -24,6 +24,7 @@ export const TARGETS: Record<string, string[][]> = {
   cpp: [
     ["c++", "--version"],
     ["cmake", "--version"],
+    ["clang-format", "--version"],
   ],
 };
 
@@ -79,8 +80,8 @@ export type Run = {
   pool: Pool;
   slots: number;
   times: Times;
-  /** Whether a linter reads the printed code too: what is made from a seed is odd, and so is what it is printed as. */
-  lint: boolean;
+  /** Whether a linter's warnings count too: what is made from a seed is odd, and a printed gate ends at errors alone. */
+  warnings: boolean;
   /** Whether C++ is built with its sanitizers. One folder of `work` is always one or the other. */
   sanitized: boolean;
   /** How much a check draws, as options that `spec-lang test` and every printed runner take; none for the defaults. */
@@ -127,6 +128,9 @@ async function print(run: Run, target: string, programs: Program[], dir: string,
   return { hash: new Map([...own].map(([name, files]) => [name, filesHash(project, files, common)])), refusals, shared, own };
 }
 
+/** What a build that failed said. A compiler writes to one stream, and what started it to the other. */
+const saidOf = ({ out, err }: Ran): string[] => [out, err].flatMap((text) => (text.trim() === "" ? [] : errorLines(text, 25)));
+
 /** What became of the names that did not build. One that fails says nothing of the others. */
 async function build(run: Run, target: string, project: string, names: string[]): Promise<Map<string, Side>> {
   const failed = new Map<string, Side>();
@@ -139,7 +143,7 @@ async function build(run: Run, target: string, project: string, names: string[])
   for (const name of names) {
     const ran = await attempt([name]);
     if (ran.code === 0) continue;
-    const said = lastLines(ran.err || ran.out, 25);
+    const said = saidOf(ran);
     const side: Side = { name: target, problems: ["does not build", ...said], outcome: "ran" };
     failed.set(name, ran.ended === "clock" ? unjudged(target, said) : side);
   }
@@ -147,10 +151,10 @@ async function build(run: Run, target: string, project: string, names: string[])
 }
 
 /** What a strict reader of the language says of those of `names` that built, beside what the build said. */
-async function read(run: Run, target: string, project: string, names: string[], broken: Map<string, Side>): Promise<void> {
+async function read(run: Run, target: string, project: string, programs: Program[], broken: Map<string, Side>): Promise<void> {
   const reader = READERS[target];
   if (reader === undefined) return;
-  const built = names.filter((n) => !broken.has(n));
+  const built = programs.filter((p) => !broken.has(p.name));
   let late: Ran | undefined;
   const ask = (command: string[], cwd: string): Promise<Ran> =>
     run.pool.run(Number.POSITIVE_INFINITY, async () => {
@@ -160,11 +164,11 @@ async function read(run: Run, target: string, project: string, names: string[], 
       return ran;
     });
   // A tool that the busy machine stopped has said nothing, whatever the reader made of that.
-  const said = await reader(project, built, ask, run.lint).catch((e: unknown): Complaints => {
+  const said = await reader({ project, programs: built, spec: run.spec, warnings: run.warnings }, ask).catch((e: unknown): Complaints => {
     if (late === undefined) throw e;
     return new Map();
   });
-  if (late !== undefined) for (const name of built) broken.set(name, unjudged(target, lastLines(late.err, 5)));
+  if (late !== undefined) for (const { name } of built) broken.set(name, unjudged(target, lastLines(late.err, 5)));
   else
     for (const [name, lines] of said)
       broken.set(name, { name: target, problems: ["is not taken by a strict reader", ...lines], outcome: "ran" });
@@ -198,8 +202,11 @@ async function check(run: Run, target: string, project: string, p: Program, chec
 /** Where a printed app's `bin/build` puts its executable. */
 const EXECUTABLES: Record<string, string> = { rust: "target/release", ts: "dist", ruby: "exe", cpp: "build" };
 
-/** How an app is played: another way of it is asked again. */
-const PLAY = ["runs.ts", "kills.ts", "every-kill.ts"].map((f) => readFileSync(join(import.meta.dir, f), "utf8"));
+/** How an app is built, played and judged, all of this directory: a verdict that another judge gave is asked for again. */
+export const JUDGE = readdirSync(import.meta.dir)
+  .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
+  .sort()
+  .map((f) => readFileSync(join(import.meta.dir, f), "utf8"));
 
 /** Where a target's printed app of a program is, and where it is built. */
 export const appOf = (run: Run, target: string, p: Program): { printed: string; built: string } => ({
@@ -223,7 +230,7 @@ export async function printApp(run: Run, target: string, p: Program, runs: Runs)
   return filesHash(
     dir,
     filesUnder(dir),
-    JSON.stringify([runs, p.kills, PLAY], (_, v) => (v instanceof Map ? [...v] : v)),
+    JSON.stringify([runs, p.kills, JUDGE], (_, v) => (v instanceof Map ? [...v] : v)),
   );
 }
 
@@ -236,9 +243,9 @@ export function placeApp(run: Run, target: string, p: Program): void {
 /** Builds the app that is in its place; gives its executable, or the side of one that has none. */
 export async function buildApp(run: Run, target: string, p: Program, runs: Runs): Promise<string | Side> {
   const { built } = appOf(run, target, p);
-  const ran = await capture([join(built, "bin/build")], BUILD_LIMITS, CXX_CACHE);
+  const ran = await capture([join(built, "bin/build")], BUILD_LIMITS, buildEnv(run));
   run.times.add(target, "build", ran.cost);
-  const said = lastLines(ran.err || ran.out, 25);
+  const said = saidOf(ran);
   if (ran.ended === "clock") return unjudged(target, said);
   if (ran.code !== 0) return { name: target, problems: ["its app does not build", ...said], outcome: "ran" };
   // Its own check denies them.
@@ -303,15 +310,9 @@ export async function judgeTarget(run: Run, target: string, programs: Program[],
     };
     const names = due.map((p) => p.name);
     const broken = await build(run, target, project, names);
-    await read(run, target, project, names, broken);
+    await read(run, target, project, due, broken);
     // An app also has the runtimes of its libraries, which no check meets.
-    await read(
-      run,
-      target,
-      appDir,
-      taken.map((p) => p.name),
-      broken,
-    );
+    await read(run, target, appDir, taken, broken);
     await Promise.all(
       due.map(async (p) => {
         const unbuilt = broken.get(p.name);

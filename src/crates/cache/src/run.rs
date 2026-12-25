@@ -6,8 +6,8 @@ use crate::{Cache, Key, Keys, Shelf, Trouble, replay};
 use spec_lang_ident::{Hash, Index};
 use spec_lang_ir::LawId;
 use spec_lang_testing::{
-    Allowance, Begun, Check, CheckResult, Config, Counterexample, Coverage, Found, Judged, Report, Runner, Seen,
-    Status, Stops, covered,
+    Allowance, Begun, Check, CheckResult, Config, Counterexample, Coverage, Found, Heard, Judged, Report, Runner, Says,
+    Seen, Status, Stops, covered,
 };
 use spec_lang_types::Checked;
 use spec_lang_wire::{Json, Object, sha256};
@@ -16,6 +16,7 @@ use spec_lang_world::parallel::each;
 use spec_lang_world::stack::with_stack;
 use std::collections::BTreeMap;
 use std::ops::Range;
+use std::sync::OnceLock;
 
 /// To look up so many checks takes about as long as to begin a thread.
 const LOT: usize = 16;
@@ -90,6 +91,8 @@ pub struct Tested {
     pub cache: State,
     /// Somebody ended the run before all checks had ended: the report has the others, and shows nothing of the program.
     pub stopped: bool,
+    /// How many checks were not run, for the run ended with one that fails ([`Follow::fail_fast`]).
+    pub left: usize,
 }
 
 impl Tested {
@@ -130,12 +133,35 @@ impl State {
     }
 }
 
-/// Who hears of each check when it ends.
-pub type Hears<'h> = &'h (dyn Fn(&CheckResult) + Sync);
+/// Who hears of each check when it ends, and of one that is red before that where its end takes long.
+pub type Hears<'h> = &'h (dyn Fn(Check, Heard<&CheckResult>) + Sync);
+
+/// How somebody follows a run, and when it ends before every check has.
+#[derive(Clone, Copy)]
+pub struct Follow<'h> {
+    pub hears: Hears<'h>,
+    /// Where it says that nobody wants the answers any more.
+    pub stops: Stops<'h>,
+    /// With the first check that fails. One that a hole blocks is not finished, and no mistake.
+    pub fail_fast: bool,
+}
+
+impl std::fmt::Debug for Follow<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Follow").field("fail_fast", &self.fail_fast).finish_non_exhaustive()
+    }
+}
+
+impl Default for Follow<'_> {
+    /// Nobody does, and every check is run.
+    fn default() -> Self {
+        Follow { hears: &|_, _| {}, stops: &|| false, fail_fast: false }
+    }
+}
 
 /// These checks of a program, each run or its kept pass. `index` is the program's.
 pub fn run(program: &Checked, index: &Index, checks: &[Check], config: Config, store: &Store) -> Tested {
-    run_heard(program, index, checks, config, store, &|_| {}, &|| false)
+    run_heard(program, index, checks, config, store, Follow::default())
 }
 
 /// [`run`], and `hears` is told of each check, in the order in which they are worth knowing.
@@ -143,32 +169,50 @@ pub fn run(program: &Checked, index: &Index, checks: &[Check], config: Config, s
 /// What is red is told the moment it is known, in the order of [`Runs::each`]. What is green is told when all have ended,
 /// in the order they are given, and so has the report them.
 ///
-/// Where `stops` says that nobody wants the answers any more, no other run is begun and [`Tested::stopped`] says so: the
-/// report has the checks that had ended.
+/// Where nobody wants the answers any more, no other run is begun and [`Tested::stopped`] says so: the report has the
+/// checks that had ended. With [`Follow::fail_fast`] it has those that ended before the first that fails, and that one, and
+/// [`Tested::left`] counts the others.
 pub fn run_heard(
     program: &Checked,
     index: &Index,
     checks: &[Check],
     config: Config,
     store: &Store,
-    hears: Hears<'_>,
-    stops: Stops<'_>,
+    Follow { hears, stops, fail_fast }: Follow<'_>,
 ) -> Tested {
+    // The check that the run ends with.
+    let last = OnceLock::new();
+    let ends = || stops() || last.get().is_some();
     with_stack(|| {
         let clock = Stopwatch::start();
         let mut runs = Runs::new(program, index, config, store);
         let mut results: Vec<Option<CheckResult>> = checks.iter().map(|_| None).collect();
-        runs.each(checks, stops, &mut |at, result| {
-            if is_red(&result) {
-                hears(&result);
+        runs.each(checks, &ends, &mut |at, heard| {
+            let fails = !matches!(&heard, Heard::Ended(result) if result.status != Status::Fail);
+            if fail_fast && fails {
+                last.get_or_init(|| at);
             }
-            results[at] = Some(result);
+            // Another thread may have ended one meanwhile: that is kept, and is no part of the report.
+            if last.get().is_some_and(|last| *last != at) {
+                return;
+            }
+            match heard {
+                Heard::Broke(broke) => hears(checks[at], Heard::Broke(broke)),
+                Heard::Ended(result) => {
+                    if is_red(&result) {
+                        hears(checks[at], Heard::Ended(&result));
+                    }
+                    results[at] = Some(result);
+                }
+            }
         });
-        let stopped = results.iter().any(Option::is_none);
-        let checks: Vec<CheckResult> = results.into_iter().flatten().collect();
-        checks.iter().filter(|c| !is_red(c)).for_each(hears);
+        let open = results.iter().filter(|r| r.is_none()).count();
+        let (stopped, left) = if last.get().is_some() { (false, open) } else { (open > 0, 0) };
+        let green = checks.iter().zip(&results).filter_map(|(check, r)| Some((*check, r.as_ref()?)));
+        green.filter(|(_, r)| !is_red(r)).for_each(|(check, r)| hears(check, Heard::Ended(r)));
+        let checks = results.into_iter().flatten().collect();
         let report = Report { config, checks, micros: clock.elapsed().as_micros() };
-        Tested { report, cost: runs.cost, cache: store.state(), stopped }
+        Tested { report, cost: runs.cost, cache: store.state(), stopped, left }
     })
 }
 
@@ -181,7 +225,7 @@ fn is_red(c: &CheckResult) -> bool {
 pub fn watched(program: &Checked, checks: &[Check], config: Config) -> (Tested, Coverage) {
     let (report, coverage) = covered(program, checks, config);
     let cost = Cost { ran: u32::try_from(checks.len()).unwrap_or(u32::MAX), cached: 0 };
-    (Tested { report, cost, cache: State::default(), stopped: false }, coverage)
+    (Tested { report, cost, cache: State::default(), stopped: false, left: 0 }, coverage)
 }
 
 /// The checks of one program under one configuration. A check runs where nothing is known of it.
@@ -259,23 +303,24 @@ impl<'a> Runs<'a> {
 
     /// What is known of a check, or what it gives now, which is kept.
     pub fn check(&mut self, check: Check) -> CheckResult {
-        self.tried(check).unwrap_or_else(|| {
+        self.tried(check, &mut |_| {}).unwrap_or_else(|| {
             self.cost.ran += 1;
             let now = self.runner.check(check);
             self.kept.keep_run(check, now)
         })
     }
 
-    /// These checks, on the threads that the settings give. `hears` is told of each with its place, the moment it has ended.
+    /// These checks, on the threads that the settings give. `hears` is told of each with its place, the moment it has ended,
+    /// and of one that is red the moment that is known ([`Heard`]).
     ///
     /// First comes what is known to pass, then what a kept case broke: it may be mended or not. The others share the
     /// threads ([`Runner::many`]), those nearest to what was changed before the rest. Where `stops` says so no other run is
     /// begun, and nobody hears of a check that has not ended.
-    pub fn each(&mut self, checks: &[Check], stops: Stops<'_>, hears: &mut dyn FnMut(usize, CheckResult)) {
+    pub fn each(&mut self, checks: &[Check], stops: Stops<'_>, hears: &mut dyn FnMut(usize, Heard<CheckResult>)) {
         let mut green = 0;
-        let mut hears = |at: usize, result: CheckResult| {
-            green += usize::from(!is_red(&result));
-            hears(at, result);
+        let mut hears = |at: usize, heard: Heard<CheckResult>| {
+            green += usize::from(matches!(&heard, Heard::Ended(result) if !is_red(result)));
+            hears(at, heard);
         };
         let mut open = Vec::new();
         let plain = each(checks, LOT, |check| self.kept.known(*check));
@@ -283,7 +328,7 @@ impl<'a> Runs<'a> {
             match plain.or_else(|| self.known(*check)) {
                 Some(result) => {
                     self.cost.cached += 1;
-                    hears(at, result);
+                    hears(at, Heard::Ended(result));
                 }
                 None => open.push(at),
             }
@@ -294,17 +339,21 @@ impl<'a> Runs<'a> {
         let (tried, mut open): (Vec<usize>, Vec<usize>) = open.into_iter().partition(|at| self.was_red(checks[*at]));
         let mut mended = Vec::new();
         for at in tried {
-            match if stops() { None } else { self.tried(checks[at]) } {
-                Some(result) => hears(at, result),
+            let says = &mut |broke| hears(at, Heard::Broke(broke));
+            match if stops() { None } else { self.tried(checks[at], says) } {
+                Some(result) => hears(at, Heard::Ended(result)),
                 None => mended.push(at),
             }
         }
         open.splice(..0, mended);
         let left: Vec<Check> = open.iter().map(|at| checks[*at]).collect();
         let Runs { kept, runner, cost, .. } = self;
-        runner.many(&left, stops, &mut |i, now| {
-            cost.ran += 1;
-            hears(open[i], kept.keep_run(left[i], now));
+        runner.many(&left, stops, &mut |i, heard| match heard {
+            Heard::Broke(broke) => hears(open[i], Heard::Broke(broke)),
+            Heard::Ended(now) => {
+                cost.ran += 1;
+                hears(open[i], Heard::Ended(kept.keep_run(left[i], now)));
+            }
         });
         if green == spec_lang_testing::checks(prog).len() {
             near.was_green();
@@ -312,7 +361,7 @@ impl<'a> Runs<'a> {
     }
 
     /// What a check gives, where that takes no new run: what broke it before does so still, or it is known to pass.
-    fn tried(&mut self, check: Check) -> Option<CheckResult> {
+    fn tried(&mut self, check: Check, says: Says<'_>) -> Option<CheckResult> {
         let (cache, key) = self.kept.place(check)?;
         let open = self.kept.open(cache, check);
         let passed = self.passed(cache, check, &key).and_then(|p| Some((self.kept.report(check, &p.seen)?, p)));
@@ -328,7 +377,7 @@ impl<'a> Runs<'a> {
             return Some(result);
         }
         // What broke it before, then what it passed on.
-        let (result, found) = match (open.still_broken(&mut self.runner), passed) {
+        let (result, found) = match (open.still_broken(&mut self.runner, says), passed) {
             (Some(again), _) => (again.check, again.found),
             (None, Some((passed, _))) => (passed, None),
             (None, None) => return None,
@@ -358,7 +407,7 @@ impl<'a> Runs<'a> {
     /// What breaks a check that is red: a kept case that does so still, else what a run comes to.
     pub fn case(&mut self, check: Check) -> Option<Counterexample> {
         let open = self.kept.cache.map(|cache| self.kept.open(cache, check));
-        let kept = open.and_then(|open| open.still_broken(&mut self.runner));
+        let kept = open.and_then(|open| open.still_broken(&mut self.runner, &mut |_| {}));
         kept.unwrap_or_else(|| self.runner.check(check)).found.map(|found| found.case)
     }
 

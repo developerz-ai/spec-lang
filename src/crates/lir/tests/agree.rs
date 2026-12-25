@@ -127,7 +127,7 @@ fn source(path: &str) -> PathBuf {
 #[test]
 fn every_corpus_program_agrees_with_the_engine() {
     let programs = directories(&source("corpus"));
-    assert!(programs.len() >= 39, "found only {} programs", programs.len());
+    assert!(programs.len() > 200, "found only {} programs", programs.len());
     for dir in programs {
         let prog = spec_lang_ir::load_project(&dir).unwrap_or_else(|f| panic!("{}", f.render()));
         let program = spec_lang_check::check(prog).unwrap();

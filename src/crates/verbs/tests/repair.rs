@@ -260,17 +260,31 @@ law all_there(t: Trace[lend | hold]) =
 /// A law that is offered and does not mend is said to be none.
 #[test]
 fn a_law_that_is_offered_and_does_not_mend_is_no_fix() {
-    let (_, tested) = program(
-        "lacks-more",
-        "state stock: Map[Int, Int] = Map(1 -> 5);
-rule sell(k: Int) = { stock[k] = stock[k] - 1; }
-law keeps(t: Trace[sell]) = t.states.all(w => w.stock[1] == 5);
-",
-    );
-    let d = tested.report.checks[0].diag.as_ref().unwrap();
-    assert!(d.fixes.iter().all(|f| f.effect == Effect::Unknown), "{:?}", d.fixes);
-    let kept = d.alternatives.iter().all(|a| a.edits.is_empty()) && !d.alternatives.is_empty();
-    assert!(kept || d.counterexample.as_ref().unwrap().broke_at > 0, "{d:?}");
+    let shop = |more_rules: &str, more: &str| {
+        format!(
+            "type Book(title: Text);
+state books: Map[Id[Book], Book];
+state loans: Map[Int, Id[Book]];
+@guard(book in books else NoBook)
+rule lend(no: Int, book: Id[Book]) = {{ loans[no] = book; }}
+{more_rules}
+law all_there(t: Trace[lend]) =
+  t.states.all(w => w.loans.values.all(l => w.books[l].title.size >= 0){more});
+"
+        )
+    };
+    let burn = "rule burn(book: Id[Book]) = { books.remove(book); }";
+    // One that is false itself is nothing to insert; one that holds stays, though the red law wants more than that.
+    for (name, text, says, stays) in [
+        ("lacks-false", shop(burn, ""), "`m.loans_is_in_books`, which is offered, fails itself", false),
+        ("lacks-more", shop("", " and w.loans.size < 2"), "with it `all_there` still fails", true),
+    ] {
+        let (_, tested) = program(name, &text);
+        let d = tested.report.checks.iter().find_map(|c| c.diag.as_ref()).unwrap();
+        assert!(d.fixes.iter().all(|f| f.effect == Effect::Unknown), "{name}: {:?}", d.fixes);
+        assert!(d.notes.iter().any(|note| note.starts_with("tried: ") && note.contains(says)), "{name}: {d:?}");
+        assert_eq!(d.alternatives.iter().any(|a| !a.edits.is_empty()), stays, "{name}: {d:?}");
+    }
 }
 
 /// That a fix mends another red check too is said of all its draws: a tenth of them do not come to the one that is red.

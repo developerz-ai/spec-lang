@@ -222,6 +222,48 @@ fn what_a_project_carries_unchanged_has_its_format() {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
 }
 
+/// The formatter takes `"USD"` in the type a lambda gives for the end of that lambda, and its brace for the namespace's.
+const MONEY_OF_A_LAMBDA: &str = "\
+state total: Int = 0;
+rule prices(n: Int) -> Int = {
+  let priced = h => {
+    total = (if h then n else total);
+    return [12.50USD, 3.99USD] + [12.50USD];
+  };
+  if n * 6 == total * 7 { total = total + priced(true).size; }
+  return total;
+}
+";
+
+/// Its first pass breaks `{ return false; }` for the width, and the second one joins it.
+const A_LAMBDA_THAT_FITS: &str = "\
+type Point(at: Float);
+fn lends[A, B](x: A, f: A -> B) -> B = f(x);
+fn all_of(ps: List[Point]) -> List[Point] = ps;
+fn nearest(by: Map[Int, Point], is_first: Bool) -> Point = {
+  var found = (if lends(is_first, f: h => h)
+    then (all_of([Point(-2.25), Point(-6.25)]).find(Point(_) => false) else Point(0.5))
+    else (by[-6] else Point(-12.5)));
+  if by.size > 3 { found = Point(1.0); }
+  return found;
+}
+";
+
+#[test]
+fn what_is_printed_is_laid_out_as_the_gate_of_a_project_asks() {
+    for (name, source) in [("money", MONEY_OF_A_LAMBDA), ("fits", A_LAMBDA_THAT_FITS)] {
+        let files = printed(PRINTER.tests(&module(source), &TestsMode::default()));
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("emit-cpp-laid-{name}"));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        for (path, to) in [(".clang-format", ".clang-format"), ("src/m.cpp", "m.cpp")] {
+            std::fs::write(dir.join(to), text(&files, path)).expect("write");
+        }
+        let mut format = std::process::Command::new("clang-format");
+        let out = format.args(["--dry-run", "--Werror", "m.cpp"]).current_dir(&dir).output().expect("clang-format");
+        assert!(out.status.success(), "{name}: {}", String::from_utf8_lossy(&out.stderr));
+    }
+}
+
 /// What the formatter gave, and how often it was asked for something new.
 #[derive(Default)]
 struct Texts(Mutex<Kept>);
@@ -367,6 +409,30 @@ fn an_app_that_cannot_be_bound_is_refused() {
     );
     let refused = PRINTER.app(&lir, "Up").expect_err("a refusal");
     assert!(refused.iter().any(|d| d.code == "E-UNSUPPORTED" && d.message.contains("inc")), "{refused:?}");
+}
+
+/// A library that makes a call to the outside says where: the manifest names it.
+#[test]
+fn a_call_that_a_library_makes_nowhere_is_refused() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("emit-cpp/libs");
+    let far = dir.join("far/real/cpp");
+    std::fs::create_dir_all(&far).expect("mkdir");
+    let vocab = "@uses(far.call)\nhandler far {\n  @uses(far.call)\n  task ask(n: Int) -> Int;\n}\n";
+    std::fs::write(dir.join("far/vocab.slg"), vocab).expect("write");
+    let program = "use cli;\nuse far;\nstate n: Int = 0;\nrule add(by: Int) = { n = n + by; }
+task work() = { let got = far.ask(1); add(got); }\n@on(cli(\"go\"))\nrule go() = { work.start(); }
+@bin(\"up\")\n@store(file(\".up.json\"))\n@target(cpp)\napp Up(rules: [go]);\n";
+    let refused = |conf: &str| {
+        std::fs::write(far.join("runtime.conf"), conf).expect("write");
+        let libs = LibPath { dirs: vec![repo().join("libs"), dir.clone()], ..LibPath::default() };
+        let sources = vec![("m".to_string(), "spec/m.slg".to_string(), program.to_string())];
+        let refused =
+            PRINTER.app(&lowered(spec_lang_ir::load_sources_with(sources, &libs)), "Up").expect_err("a refusal");
+        refused.into_iter().map(|d| d.message).collect::<Vec<_>>()
+    };
+    let why = |key: &str| format!("unsupported: app Up: `{key}` is missing in the runtime.conf of `far` for cpp");
+    assert_eq!(refused("serves = far\nmodule = lib::far\n"), [why("entry")]);
+    assert_eq!(refused("serves = far\nentry = far.hpp\n"), [why("module")]);
 }
 
 #[test]

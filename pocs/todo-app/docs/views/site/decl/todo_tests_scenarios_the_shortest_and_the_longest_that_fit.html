@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>todo.tests.scenarios.the_shortest_and_the_longest_that_fit - todo-app</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header><strong><a href="../index.html">todo-app</a></strong><a href="../diagrams/class.html">class</a><a href="../diagrams/state.html">state</a><a href="../diagrams/sequence.html">sequence</a><a href="../diagrams/modules.html">modules</a><a href="../diagrams/effects.html">effects</a><a href="../diagrams/calls.html">calls</a><a href="../pseudo.html">pseudocode</a></header>
+<main>
+<p><a href="../module/todo_tests_scenarios.html"><code>todo.tests.scenarios</code></a></p>
+<h1><span class="kind">test</span> <code>the_shortest_and_the_longest_that_fit</code></h1>
+<p class="dim"><code>todo/tests/scenarios.slg:75</code></p>
+<p class="why">one letter is a title and a tag; the longest of both still fit, and one letter more does not</p>
+<h2>Source</h2>
+<pre>@why(&quot;one letter is a title and a tag; the longest of both still fit, and one letter more does not&quot;)
+test the_shortest_and_the_longest_that_fit = {
+  assert is_title(letters(1)) and is_title(letters(200)) and not is_title(letters(201));
+  assert is_tag(letters(1)) and is_tag(letters(32)) and not is_tag(letters(33));
+}</pre>
+<h2>Diagrams</h2>
+<h3>Sequence: 1 participants, 0 messages</h3>
+<pre class="mermaid">
+sequenceDiagram
+  actor caller as the_shortest_and_the_longest_that_fit
+  Note over caller: assert is_title(letters(1)) and is_title(letters(200)) and not is_title(letters(201))
+  Note over caller: assert is_tag(letters(1)) and is_tag(letters(32)) and not is_tag(letters(33))
+</pre>
+<h3>Calls, reads and writes: 4 nodes, 3 edges</h3>
+<pre class="mermaid">
+flowchart LR
+  subgraph g_todo_model[&quot;todo.model&quot;]
+    todo_model_is_title[&quot;is_title&quot;]
+    todo_model_is_tag[&quot;is_tag&quot;]
+  end
+  subgraph g_todo_tests_scenarios[&quot;todo.tests.scenarios&quot;]
+    todo_tests_scenarios_letters[&quot;letters&quot;]
+    todo_tests_scenarios_the_shortest_and_the_longest_that_fit[/&quot;the_shortest_and_the_longest_that_fit&quot;/]
+  end
+  todo_tests_scenarios_the_shortest_and_the_longest_that_fit --&gt;|&quot;calls&quot;| todo_model_is_title
+  todo_tests_scenarios_the_shortest_and_the_longest_that_fit --&gt;|&quot;calls&quot;| todo_tests_scenarios_letters
+  todo_tests_scenarios_the_shortest_and_the_longest_that_fit --&gt;|&quot;calls&quot;| todo_model_is_tag
+  classDef test stroke:#059669,stroke-width:1px
+  class todo_tests_scenarios_the_shortest_and_the_longest_that_fit test
+  classDef hot stroke:#dc2626,stroke-width:4px
+  class todo_tests_scenarios_the_shortest_and_the_longest_that_fit hot
+</pre>
+<h2>Names</h2>
+<table>
+<tr><th>calls</th><td><a href="../decl/todo_model_is_title.html"><code>todo.model.is_title</code></a>, <a href="../decl/todo_tests_scenarios_letters.html"><code>todo.tests.scenarios.letters</code></a>, <a href="../decl/todo_model_is_tag.html"><code>todo.model.is_tag</code></a></td></tr>
+</table>
+<h2>Depends on it</h2>
+<table>
+<tr><th>directly</th><td><span class="dim">none</span></td></tr>
+<tr><th>tests</th><td><span class="dim">none</span></td></tr>
+<tr><th>laws</th><td><span class="dim">none</span></td></tr>
+<tr><th>rules</th><td><span class="dim">none</span></td></tr>
+<tr><th>functions</th><td><span class="dim">none</span></td></tr>
+<tr><th>apps</th><td><span class="dim">none</span></td></tr>
+<tr><th><code>@cases</code> of</th><td><span class="dim">none</span></td></tr>
+</table>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js"></script>
+<script>if (window.mermaid) { mermaid.initialize({ startOnLoad: true, securityLevel: "strict", theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "default" }); }</script>
+</body>
+</html>

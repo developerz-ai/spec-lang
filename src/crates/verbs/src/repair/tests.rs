@@ -23,10 +23,10 @@ fn search(name: &str, program: &str, edits: u64) -> Told {
     let trial = Trial::of(&project, &loaded, Config::default(), &Store::Off);
     let p = &loaded.program.prog;
     let mut runner = Runner::allowed(&loaded.program, trial.config, ALLOWED);
-    let red: Vec<Check> = checks(p).into_iter().filter(|c| is_red(&runner.check(*c).check)).collect();
-    let names: Vec<String> = red.iter().map(|c| c.name(p)).collect();
+    let red = checks(p).into_iter().map(|c| (c, runner.check(c).check)).filter(|(_, c)| is_red(c)).collect::<Vec<_>>();
+    let names: Vec<String> = red.iter().map(|(_, c)| c.name.clone()).collect();
     let red_before = names.iter().map(String::as_str).collect();
-    let reds = red.into_iter().map(|c| Red::of(&trial, c)).collect();
+    let reds = red.iter().map(|(c, result)| Red::of(&trial, *c, result.case.as_ref())).collect();
     let search = Search::of(&trial, reds, &red_before);
     let Searched { fixes, cost, .. } = search.run(Among::All, edits * trial.loading, 2, &|| false);
     let alone = search.reds[0].steps;
@@ -57,6 +57,17 @@ fn what_ran_last_is_tried_first() {
     let Told { fixes, cost, .. } = search("order", &long(after), 8);
     assert_eq!(fixes, ["`+` for `-` in m.after"]);
     assert!(cost.untried > 60, "{cost:?}");
+}
+
+/// What mends a check is told although the search has come to its end, and held against the others for that.
+#[test]
+fn a_mend_that_is_found_is_held_beyond_the_end() {
+    let after = "fn after(n: Int) -> Int = n - 1;\ntest last = { let n = first(0); assert after(n) == 436; }\n";
+    // One lot of eight is tried with either: with five the first mend may take what ten would, with three what six would.
+    let Told { fixes, .. } = search("beyond", &long(after), 5);
+    assert_eq!(fixes, ["`+` for `-` in m.after"]);
+    let Told { fixes, cost, .. } = search("far-beyond", &long(after), 3);
+    assert_eq!((fixes.len(), cost.dropped), (0, 7), "what was not held is counted with those not tried: {cost:?}");
 }
 
 /// Of the many traces of a law the one that broke it is asked first.

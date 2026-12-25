@@ -291,6 +291,6 @@ test unflushed_is_lost = {
 - **`web` leans on the backend for atomicity.** `@unique` and a counted `@guard` are one line here and a constraint, a lock or a refusal on a real database ([12](12-frameworks.md)).
 - **`@live` with per-subscriber `@access`** needs a cheap predicate. One that reads another entity per row per subscriber is a cost the vocabulary can report and not remove.
 - **`game` order against speed.** Entity id order makes results reproducible and may forbid the storage layouts that make an entity store fast.
-- **A library name never both changes a place and returns.** `log.push` therefore returns nothing, and a rule that needs the new position reads `log.size` after it, as the B-tree example in [24](24-examples.md) does.
+- **Of the core library no name both changes a place and returns** ([28](28-standard-library.md)). A library's own word may: `push` of a `log` says how many entries there are then, which the B-tree example in [24](24-examples.md) takes as the number of the one it wrote.
 - **`dt` against `Time`.** A tick's `dt` is `1 / hz`, which is not a whole number of nanoseconds at 30 or 60 Hz, and `Time` in [28](28-standard-library.md) is a nanosecond count. Unresolved; the movement test therefore compares within a tolerance.
 - **`@reveals` is the only declassification here.** Wider ones belong to [05](05-effects-and-trust.md) and are not specified.

@@ -138,7 +138,7 @@ impl<'a> Judge<'a> {
         for check in checks {
             let result = runs.check(check);
             if is_red(&result) {
-                return if runs.ran_out() { Fate::Undecided(result.name) } else { Fate::Noticed(result.name) };
+                return if result.ran_out() { Fate::Undecided(result.name) } else { Fate::Noticed(result.name) };
             }
             passed.push(result);
         }

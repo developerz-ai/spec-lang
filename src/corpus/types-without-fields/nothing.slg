@@ -1,0 +1,49 @@
+// types-without-fields pins: a record that has nothing in it is a value like any other: made, compared, matched, a key, a
+// default, a constant, in a sum and in a list; an error without data that somebody declared.
+
+type Here();
+type Seat(no: Int, at: Here = Here());
+type Way = In(at: Here) | Out;
+type Full();
+
+state seats: Map[Here, Int];
+state last: Here = Here();
+
+const HERE: Here = Here();
+
+fn some(n: Int) -> List[Here] = [Here(), Here()].take(n);
+
+fn found(x: Here, way: Way) -> Int = {
+  let here = Here();
+  if x == Here() {
+    return match way {
+      In(Here()) => 1;
+      Out => 2;
+    }
+  }
+  for y in [Here()] {
+    if y == here { return 3; }
+  }
+  return match Here() {
+    Here() => 4;
+  }
+}
+
+@guard(no <= 3 else Full)
+rule sit(no: Int) -> Seat = {
+  seats[Here()] = no;
+  last = Here();
+  return Seat(no);
+}
+
+test nothing_is_a_value(x: Here) = {
+  assert x == Here() and some(1) == [x] and "{x} {In(x)} {Out}" == "Here() In(Here()) Out";
+  assert found(x, way: In(x)) == 1 and found(HERE, way: Out) == 2;
+}
+
+test nothing_is_a_key = {
+  sit(1);
+  sit(2) -> Seat(2, at: last);
+  sit(5) -> fail Full;
+  assert seats == Map(Here() -> 2);
+}

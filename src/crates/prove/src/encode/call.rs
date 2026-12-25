@@ -11,7 +11,7 @@
 
 use super::writes::Written;
 use super::{Callee, Encoder, Entry, Flow, Local, Meaning, NotSeen, R, Since, Sv, UNFOLD, lost};
-use crate::claim::{End, Kind};
+use crate::claim::{End, Kind, Owed};
 use crate::term::Terms;
 use spec_lang_ir::{FnId, RuleId, RuleKind, StateId};
 use spec_lang_lir::node::Expr;
@@ -56,6 +56,7 @@ impl<'l> Encoder<'l> {
         }
         let (path, handled, unknowns) = (self.path.len(), self.handled, self.unknowns);
         let (log, calls, under) = (self.log.len(), self.calls.len(), self.under.len());
+        let (holes, ways) = (self.holes.len(), self.ways.len());
         let unfolded = if self.unfolds(callee) && !matches!(d.body, Body::Extern(_)) {
             self.calls.push(callee);
             let mut inner = entry.place();
@@ -76,6 +77,9 @@ impl<'l> Encoder<'l> {
             Some(_) | None => {
                 // What was learned of a body that is not kept is not kept either.
                 self.log.truncate(log);
+                self.holes.truncate(holes);
+                self.ways.truncate(ways);
+                self.entered.clear();
                 self.unknowns = unknowns;
                 self.named_call(&mut entry, f, &params)?
             }
@@ -126,11 +130,11 @@ impl<'l> Encoder<'l> {
         if self.is_given_functions(f) {
             self.forget_all_that_functions_write(fl)?;
         }
-        self.leave_unless(fl, fine, failure)?;
+        self.leave_unless(fl, fine, failure, self.facts.fns[f.index()].can_fail())?;
         // In a claim nothing is stated of a call that may stop: the claim would lean on it. Of what a foreign body gives
         // nobody has seen anything.
         if let (Some(t), None, false) = (&d.result_check, &self.asked, matches!(d.body, Body::Extern(_))) {
-            self.is_known(fl, value, t, Since::Here)?;
+            self.gave(fl, value, t, d.info.span)?;
         }
         Ok(Sv::T(value))
     }
@@ -184,7 +188,8 @@ impl<'l> Encoder<'l> {
             if !self.says_nothing(&p.check) {
                 let v = self.term(&l.value)?;
                 let end = End::Stop { code: "E-CLAIM", span: info.span, says: format!("argument `{}`: ", p.name) };
-                self.owed(fl, v, &p.check, span, end, &format!("arg:{}.{}", info.name, p.name))?;
+                let called = self.in_text(callee).unwrap_or(&info.name);
+                self.owed(fl, v, &p.check, span, end, &format!("arg:{called}.{}", p.name))?;
             }
         }
         Ok(Some(locals))
@@ -242,8 +247,7 @@ impl<'l> Encoder<'l> {
             && !self.says_nothing(t)
         {
             let v = self.term(&v)?;
-            let end = End::Stop { code: "E-CLAIM", span: info.span, says: "the result: ".into() };
-            self.owed(fl, v, t, info.span, end, "result")?;
+            self.owed(fl, v, t, info.span, End::of_result(info.span), "result")?;
         }
         Ok(v)
     }
@@ -255,13 +259,18 @@ impl<'l> Encoder<'l> {
             }
             let holds = self.holds(fl, &g.cond)?;
             let not = self.terms.not(holds)?;
+            let around = self.now.replace(g.cond.span);
             // Its data is worked out only then.
             let mut other = self.enter(fl, not)?;
             let data = self.values(&mut other, &g.error.args)?;
+            self.now = around;
+            for way in self.entered.drain(..) {
+                self.ways[way].fails = true;
+            }
             if let Some(data) = data {
                 let types: Vec<LTy> = g.error.args.iter().map(|a| a.ty.clone()).collect();
                 let failure = self.sorts.failure(&mut self.terms, &g.error.name, &types, &data)?;
-                self.leave_unless(&mut other, Terms::FALSE, failure)?;
+                self.leave_unless(&mut other, Terms::FALSE, failure, true)?;
             }
             self.exit(fl, &mut other)?;
             fl.live = self.terms.and(&[fl.live, holds])?;
@@ -336,16 +345,27 @@ impl<'l> Encoder<'l> {
             } else {
                 let here = self.here(fl)?;
                 let term = self.terms.implies(here, holds)?;
-                self.log.push(Entry::Fact { term, since: Since::Here, each: self.under.clone(), end: Some(end) });
+                let owed = Some(Owed { at: None, end });
+                self.log.push(Entry::Fact { term, since: Since::Here, each: self.under.clone(), owed });
             }
         }
         Ok(())
     }
 
-    /// The name of the rule that a caller knows, where `callee` is a part of it.
+    pub(super) fn name_of(&self, callee: Callee) -> &'l String {
+        match callee {
+            Callee::Fn(f) => &self.lir.func(f).info.qualified,
+            Callee::Rule(r) => &self.lir.rule(r).info.qualified,
+        }
+    }
+
+    /// The name that a caller knows, where `callee` is a part of a rule, or a `fn` over some of the rows.
     fn in_text(&self, callee: Callee) -> Option<&'l str> {
-        let Callee::Rule(r) = callee else { return None };
-        self.lir.rule(r).first_of.map(|whole| self.lir.rule(whole).info.name.as_str())
+        let info = match callee {
+            Callee::Rule(r) => &self.lir.rule(self.lir.rule(r).first_of?).info,
+            Callee::Fn(f) => &self.lir.func(self.lir.func(f).copy_of.as_ref()?.func).info,
+        };
+        Some(&info.name)
     }
 
     /// Each `old(..)` as a local. One that fails before the body breaks the promise it is in.
@@ -407,11 +427,18 @@ impl<'l> Encoder<'l> {
             return lost(span, "a call of a task");
         }
         let callee = Callee::Rule(r);
-        let own = self.own;
+        let outer = self.own;
+        // One that is made for somebody (`Rule.on_behalf`) is made by whoever called what makes it.
+        let (span, own) = match (self.calls.last(), self.caller) {
+            (Some(Callee::Rule(by)), Some(caller)) if self.lir.rule(*by).on_behalf == Some(r) => {
+                (caller.span, caller.own)
+            }
+            _ => (span, outer),
+        };
         // The arguments are those that the rule in the text was called with, and were looked at there.
         self.own = own && d.first_of.is_none();
         let params = self.prologue(fl, callee, args, span);
-        self.own = own;
+        self.own = outer;
         let Some(params) = params? else { return Ok(Sv::Dead) };
         let by = By { span, own };
         self.own = own && d.first_of.is_some();
@@ -423,12 +450,14 @@ impl<'l> Encoder<'l> {
             self.before_rule(&mut entry, r, owes.filter(|_| says))?;
         }
         let mut unfolded = None;
+        // Nobody rules on it alone: the second part of a rule, or the call of one for somebody.
+        let is_a_part = d.first_of.is_some() || d.on_behalf.is_some();
         if d.replay.is_none() && self.unfolds(callee) {
             let (path, handled, calls, under) = (self.path.len(), self.handled, self.calls.len(), self.under.len());
             self.calls.push(callee);
             let mut inner = entry.place();
             let v = self.run(&mut inner, &d.info, &d.body, d.result_check.as_ref());
-            self.own = own && d.first_of.is_some();
+            self.own = own && is_a_part;
             self.calls.truncate(calls);
             self.path.truncate(path);
             self.under.truncate(under);
@@ -436,12 +465,18 @@ impl<'l> Encoder<'l> {
             unfolded = match v {
                 Ok(v) => Some((inner, v)),
                 Err(super::Gone::Lost { span: at, what }) => {
-                    // Listed here for a rule in two parts; for any other where the callee itself is looked at.
+                    // Listed here for what nobody looks at alone; for any other where the callee itself is looked at.
                     self.not_seen(at.or(Some(span)), what);
                     None
                 }
                 Err(fault) => return Err(fault),
             };
+        } else if is_a_part {
+            self.own = own;
+            self.not_seen(
+                Some(span),
+                format!("`{}`, behind so many calls", self.lir.rule(d.on_behalf.unwrap_or(r)).info.name),
+            );
         }
         self.caller = around;
         let v = match unfolded {
@@ -453,12 +488,17 @@ impl<'l> Encoder<'l> {
                 // What it may write has any value of its type; where it fails, nothing has changed.
                 self.hidden += 1;
                 let (fine, failure) = (self.unknown(Bank::BOOL)?, self.unknown(self.sorts.failure)?);
-                self.leave_unless(&mut entry, fine, failure)?;
-                let written = self.written_by_rule(r);
+                self.leave_unless(&mut entry, fine, failure, self.facts.rules[r.index()].can_fail())?;
+                let (written, mark) = (self.written_by_rule(r), self.log.len());
                 self.forget(&mut entry, &written)?;
+                for entry in &mut self.log[mark..] {
+                    if let Entry::Fact { owed, .. } = entry {
+                        *owed = Some(Owed { at: Some(d.info.span), end: End::Body });
+                    }
+                }
                 let value = self.unknown_of(&d.result)?;
                 if let Some(t) = &d.result_check {
-                    self.is_known(&entry, value, t, Since::Here)?;
+                    self.gave(&entry, value, t, d.info.span)?;
                 }
                 Sv::T(value)
             }
@@ -466,7 +506,7 @@ impl<'l> Encoder<'l> {
         if says {
             self.promised(&mut entry, callee, &d.info, &d.post, &v)?;
         }
-        self.own = by.own;
+        self.own = outer;
         self.back_out(&mut entry, 0, fl.locals.clone());
         all_or_nothing(&mut entry, 0, &fl.world);
         fl.go_on(entry);

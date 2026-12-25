@@ -1,4 +1,4 @@
-# As `spec-lang test src raft.laws.log_matching` prints it with the mistake planted: trace 39 of seed 0.
+# As `spec-lang test src raft.laws.log_matching` prints it with the mistake planted.
 TimeOut(3), arrivals: []
 Deliver(0, keep: false), arrivals: [2, 8]
 Lose(1), arrivals: []

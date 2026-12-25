@@ -66,6 +66,8 @@ void from_data(const rt::Data& data, Order& value);
 #include "http.hpp"
 
 namespace slg_program::http {
+rt::Data to_data(Method value);
+void from_data(const rt::Data& data, Method& value);
 rt::Data to_data(const Reply& value);
 void from_data(const rt::Data& data, Reply& value);
 }  // namespace slg_program::http

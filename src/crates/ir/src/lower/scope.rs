@@ -60,6 +60,12 @@ impl Scopes {
         }
     }
 
+    /// Whether a type of the program has the name, though another thing may have it too.
+    pub(crate) fn has_type(&self, m: ModuleId, name: &str) -> bool {
+        let of = |names: &[BTreeMap<String, Binding>]| names.get(m.index()).and_then(|s| s.get(name)).copied();
+        [of(&self.own), of(&self.imported)].iter().any(|b| matches!(b, Some(Binding::Decl(DeclRef::Type(_)))))
+    }
+
     /// What a name is where a value or a place stands: of a type that a state is called like, that state.
     pub(crate) fn as_value(&self, b: Binding) -> Binding {
         match b {

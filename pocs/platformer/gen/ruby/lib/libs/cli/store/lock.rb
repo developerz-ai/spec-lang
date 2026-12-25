@@ -39,7 +39,7 @@ module Libs
         end
 
         def self.open_file(path)
-          File.open(path, File::RDONLY | File::CREAT, 0o644)
+          File.open(path, File::RDONLY | File::CREAT, 0o600)
         rescue SystemCallError => e
           raise Unavailable, e.message
         end

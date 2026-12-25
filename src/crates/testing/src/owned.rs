@@ -68,12 +68,17 @@ impl Names {
         Some(self.held.remove(at).2)
     }
 
+    /// The number of the next name.
+    pub(crate) fn next(&mut self) -> usize {
+        self.given += 1;
+        self.given
+    }
+
     /// A name for what a call of `rule` gave, when its caller owns that.
     pub(crate) fn hold(&mut self, p: &Program, rule: RuleId, v: &Value) -> Option<String> {
         let rule = p.rule(rule);
         let (true, Some(Ty::Named(ty, _))) = (rule.result_own, &rule.result) else { return None };
-        self.given += 1;
-        let name = format!("{}{}", p.ty(*ty).info.name.to_lowercase(), self.given);
+        let name = format!("{}{}", p.ty(*ty).info.name.to_lowercase(), self.next());
         self.held.push((*ty, v.clone(), name.clone()));
         Some(name)
     }

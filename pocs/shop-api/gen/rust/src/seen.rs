@@ -19,17 +19,17 @@ pub struct Typed {
     /// `Time`
     pub time: Vec<Time>,
     /// `Money[EUR] where self >= 0EUR`
-    pub decimal_2_with_unit_where3: Vec<crate::units::Eur>,
+    pub decimal_2_with_unit_where4: Vec<crate::units::Eur>,
     /// `Sku`
     pub sku: Vec<String>,
     /// `Text[1..=80]`
     pub text_of_1_to_80: Vec<String>,
     /// `Money[EUR] where self > 0EUR`
-    pub decimal_2_with_unit_where4: Vec<crate::units::Eur>,
+    pub decimal_2_with_unit_where5: Vec<crate::units::Eur>,
     /// `1..=1000`
     pub range_1_1000: Vec<Int>,
     /// `List[Line] where 1 <= self.size <= 10`
-    pub list_line_where5: Vec<Vec<crate::shop::Line>>,
+    pub list_line_where6: Vec<Vec<crate::shop::Line>>,
     /// `Id[Order]`
     pub id_order: Vec<Id>,
     /// `Order`
@@ -37,7 +37,7 @@ pub struct Typed {
     /// `Good`
     pub good: Vec<crate::shop::Good>,
     /// `Money[EUR] where self >= 0EUR`
-    pub decimal_2_with_unit_where2: Vec<crate::units::Eur>,
+    pub decimal_2_with_unit_where3: Vec<crate::units::Eur>,
     /// `Payment`
     pub payment: Vec<crate::shop::Payment>,
     /// `Text`
@@ -68,7 +68,7 @@ pub fn world(world: &World, seen: &mut Seen<Typed>) {
         see_map_id_order_order(&world.order, seen);
     }
     see_map_sku_good(&world.goods, seen);
-    see_map_id_user_decimal_2_with_unit_where2(&world.cards, seen);
+    see_map_id_user_decimal_2_with_unit_where3(&world.cards, seen);
     see_list_payment(&world.payments, seen);
     if seen.knows(2) {
         see_map_text_id_user(&world.keys, seen);
@@ -89,7 +89,7 @@ pub fn event(event: &Event, seen: &mut Seen<Typed>) {
         }
         Event::Place { by: x0, lines: x1, note: x2 } => {
             see_id_user(x0, seen);
-            see_list_line_where5(x1, seen);
+            see_list_line_where6(x1, seen);
             if seen.knows(1) {
                 see_option_text_of_1_to_200(x2, seen);
             }
@@ -193,13 +193,13 @@ fn see_map_sku_good(v: &BTreeMap<String, crate::shop::Good>, seen: &mut Seen<Typ
 }
 
 /// A value of `Map[Id[User], Money[EUR] where self >= 0EUR]`, and what it holds.
-fn see_map_id_user_decimal_2_with_unit_where2(
+fn see_map_id_user_decimal_2_with_unit_where3(
     v: &BTreeMap<Id, crate::units::Eur>,
     seen: &mut Seen<Typed>,
 ) {
     for (k, x) in v {
         see_id_user(k, seen);
-        see_decimal_2_with_unit_where2(x, seen);
+        see_decimal_2_with_unit_where3(x, seen);
     }
 }
 
@@ -250,8 +250,8 @@ fn see_option_text_of_1_to_200(v: &Opt<String>, seen: &mut Seen<Typed>) {
 }
 
 /// A value of `List[Line] where 1 <= self.size <= 10`, and what it holds.
-fn see_list_line_where5(v: &[crate::shop::Line], seen: &mut Seen<Typed>) {
-    seen.of.list_line_where5.push(v.to_owned());
+fn see_list_line_where6(v: &[crate::shop::Line], seen: &mut Seen<Typed>) {
+    seen.of.list_line_where6.push(v.to_owned());
     see_list_line(v, seen);
 }
 
@@ -289,8 +289,8 @@ fn see_good(v: &crate::shop::Good, seen: &mut Seen<Typed>) {
 }
 
 /// A value of `Money[EUR] where self >= 0EUR`, and what it holds.
-fn see_decimal_2_with_unit_where2(v: &crate::units::Eur, seen: &mut Seen<Typed>) {
-    seen.of.decimal_2_with_unit_where2.push(*v);
+fn see_decimal_2_with_unit_where3(v: &crate::units::Eur, seen: &mut Seen<Typed>) {
+    seen.of.decimal_2_with_unit_where3.push(*v);
     see_decimal_2_with_unit(v, seen);
 }
 

@@ -2,10 +2,11 @@
 //! can make the next one, whether the threads are there for this check alone ([`Drawn::run`]) or for all the checks of a
 //! program ([`crate::pool`]).
 
-use crate::counterexample::Ended;
+use crate::counterexample::{Ended, Says};
 use crate::report::Traces;
 use crate::scenario::Ctx;
 use crate::watched::Together;
+use spec_lang_engine::watch::Came;
 use spec_lang_types::Checked;
 use spec_lang_world::parallel::{Merged, RunResult, Search, Tally, decide, spread};
 use spec_lang_world::{Config, Weight};
@@ -36,8 +37,30 @@ pub(crate) trait Question<'p>: Send + Sync {
 
     fn weigh(failure: &Self::Failure) -> Weight;
 
-    /// How the check ends. A run that broke it is made again in `ctx`, where its values can live, and made smaller.
-    fn end(&self, ctx: &mut Ctx<'p>, merged: Merged<Self::Failure, Self::Tally>, counted: &mut Traces) -> Ended;
+    /// How the check ends. A run that broke it is made again in `ctx`, where its values can live, and made smaller; where
+    /// that takes long, `says` hears of it before.
+    fn end(
+        &self,
+        ctx: &mut Ctx<'p>,
+        merged: Merged<Self::Failure, Self::Tally>,
+        counted: &mut Traces,
+        says: Says<'_>,
+    ) -> Ended;
+}
+
+/// What a run counted, and what it came to. Both are put together by the number of the run: of a check that is red, what
+/// other threads began after the run that broke it is no part of it.
+#[derive(Default)]
+struct Gave<T> {
+    counted: T,
+    came: Came,
+}
+
+impl<T: Tally> Tally for Gave<T> {
+    fn add(&mut self, later: Self) {
+        self.counted.add(later.counted);
+        self.came.add(later.came);
+    }
 }
 
 /// The runs of one check, and how far they are.
@@ -47,7 +70,7 @@ pub(crate) struct Drawn<'p, Q: Question<'p>> {
     growth: u32,
     together: Together,
     asks: Q,
-    search: Search<Q::Failure, Q::Tally>,
+    search: Search<Q::Failure, Gave<Q::Tally>>,
 }
 
 /// [`Drawn`], whatever it asks.
@@ -56,7 +79,7 @@ pub(crate) trait Many<'p>: Send + Sync {
     /// none left. `Some(true)`: it was the last that counts, so the check can end.
     fn serve(&self, hand: &mut Option<Ctx<'p>>, end: u32) -> Option<bool>;
 
-    fn end(&self, ctx: &mut Ctx<'p>, counted: &mut Traces) -> Ended;
+    fn end(&self, ctx: &mut Ctx<'p>, counted: &mut Traces, says: Says<'_>) -> Ended;
 }
 
 impl<'p, Q: Question<'p>> Drawn<'p, Q> {
@@ -75,19 +98,21 @@ impl<'p, Q: Question<'p>> Drawn<'p, Q> {
         ctx
     }
 
-    /// Run number `i`. Whoever ends the check reads what all of its runs came to.
-    fn one(&self, ctx: &mut Ctx<'p>, i: u32) -> RunResult<Q::Failure, Q::Tally> {
-        let gave = self.asks.one(ctx, i);
-        ctx.watched.tell();
-        gave
+    /// Run number `i`.
+    fn one(&self, ctx: &mut Ctx<'p>, i: u32) -> RunResult<Q::Failure, Gave<Q::Tally>> {
+        let RunResult { tally: counted, failure, record } = self.asks.one(ctx, i);
+        RunResult { tally: Gave { counted, came: ctx.watched.by.take() }, failure, record }
     }
 
-    /// What the runs came to, and those that follow where they asked nothing. The digest has none of these.
+    /// What the runs gave, and those that follow where they asked nothing. The digest has none of these. Whoever ends the
+    /// check reads what they came to.
     fn merged(&self) -> Merged<Q::Failure, Q::Tally> {
         let (mut merged, traces) = (self.search.merged(), self.config.traces);
         for round in 0..ROUNDS {
             let from = self.asks.size().saturating_add(traces.saturating_mul(round));
-            if merged.first.is_some() || !self.asks.goes_on(&mut merged.tally, from..from.saturating_add(traces)) {
+            if merged.first.is_some()
+                || !self.asks.goes_on(&mut merged.tally.counted, from..from.saturating_add(traces))
+            {
                 break;
             }
             let one = |ctx: &mut Ctx<'p>, i| self.one(ctx, from + i);
@@ -95,7 +120,9 @@ impl<'p, Q: Question<'p>> Drawn<'p, Q> {
             merged.tally.add(more.tally);
             merged.first = more.first.map(|(i, failure)| (from + i, failure));
         }
-        merged
+        let Merged { first, tally: Gave { counted, came }, digest } = merged;
+        self.together.add(came);
+        Merged { first, tally: counted, digest }
     }
 
     /// All of it, on threads of its own.
@@ -104,7 +131,7 @@ impl<'p, Q: Question<'p>> Drawn<'p, Q> {
             let mut hand = None;
             while self.serve(&mut hand, u32::MAX).is_some() {}
         });
-        self.end(ctx, counted)
+        self.end(ctx, counted, &mut |_| {})
     }
 }
 
@@ -121,7 +148,7 @@ impl<'p, Q: Question<'p>> Many<'p> for Drawn<'p, Q> {
         Some(self.search.ends(i, gave, Q::weigh))
     }
 
-    fn end(&self, ctx: &mut Ctx<'p>, counted: &mut Traces) -> Ended {
-        self.asks.end(ctx, self.merged(), counted)
+    fn end(&self, ctx: &mut Ctx<'p>, counted: &mut Traces, says: Says<'_>) -> Ended {
+        self.asks.end(ctx, self.merged(), counted, says)
     }
 }

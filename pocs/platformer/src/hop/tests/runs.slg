@@ -50,9 +50,8 @@ test the_meadow_can_be_won = {
     for i in 1..=h.ticks { world.step(pad_of(h.keys)); }
   }
   assert world.mode == Won;
-  assert world.ticks == 316;
-  assert world.taken.size == 3;
-  assert world.lives == 3;
+  assert world.taken == Set(1, 2, 3);
+  assert world.summary() == "end 316 won gems 3/3 lives 3 at 4992,0,0";
 }
 
 @why("the ridge is winnable too")
@@ -64,7 +63,6 @@ test the_ridge_can_be_won = {
     }
   }
   assert world.mode == Won;
-  assert world.ticks == 549;
-  assert world.taken.size == 3;
-  assert world.lives == 3;
+  assert world.taken == Set(1, 2, 3);
+  assert world.summary() == "end 549 won gems 3/3 lives 3 at 6018,698,0";
 }

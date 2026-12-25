@@ -11,9 +11,9 @@ module Libs
     # The answer to a call, a value of the type `gives`, or nil when it is lost.
     def self.call(name, key, args, gives)
       asked, time = args
-      log("ask #{name} #{key} #{time} #{Array(asked).join(" ")}\n")
+      log("ask #{name} #{key.run} #{time} #{Array(asked).join(" ")}\n")
       sleep(time.abs / 1000.0)
-      log("end #{name} #{key}\n")
+      log("end #{name} #{key.run}\n")
       return if time.negative?
 
       Spec::Ok.new(name == "slow.say" ? "#{asked}!" : gives.new(asked.size, asked.sum(&:size)))

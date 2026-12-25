@@ -10,7 +10,7 @@ A name neither here nor on the [card](01-language-card.md) comes from a vocabula
 2. **No parentheses in the signature, none in the call**: `xs.size`, but `xs.reversed()`.
 3. Names belong to types, so `Text.size` and `List.size` are two functions, not an overload. `min(a, b)` is an error whose edit is `a.min(b)`. The only free names are `now`, `try_call`, `all`, `race`, `timeout` and, in `@post`, `old`. A `use`d name wins over a core one.
 4. Everything is pure unless a row gives an effect. Pure names never change their receiver.
-5. **Three verbs change a place**: `push`, `insert`, `remove`. Each is a statement on a `var`, `state` or `mut` place, returns nothing, and has the effect `place.write`. Machine altitude adds `store`, `replace_if` and `write`, under the same rule.
+5. **Three verbs change a place**: `push`, `insert`, `remove`. Each is a statement on a `var`, `state` or `mut` place, returns nothing, and has the effect `place.write`. A library's own word may answer: `Wal.push(..)` of [`storage`](../../libs/storage/README.md) says how many entries there are then. Machine altitude adds `store`, `replace_if` and `write`, under the same rule.
 6. **Fails** is the complete list. A dash means total.
 
 ## One rule for absence
@@ -20,7 +20,7 @@ A name neither here nor on the [card](01-language-card.md) comes from a vocabula
 | "give me the thing that should be there" | fails `Missing` | `m[k]` `xs[i]` `first` `last` `min()` `max()` |
 | "is there one?" | `none` | `get` `find` `position` |
 
-`x else v` handles both: any failure of `x`, not only `Missing`, and the `none` of an `x` that is an `Option`, of which it gives what is inside: `m.get(xs[0]) else 0` is one number, whatever is missing. An item is a value as it stands in its collection, so behind the names of the first row `else` is for the failure alone: on `m: Map[K, Option[V]]`, `m[k] else v` handles a missing key and leaves a stored `none` alone, and so does `xs.first else v`. Where `v` is an `Option` too, `a.get(k) else b.get(k)` gives the first that is there; an `x` that can fail besides is `E-OPEN`, since the text does not say whether its `none` is an answer. A failure neither excluded by a claim nor handled fails the rule with that error ([03](03-types-and-claims.md)).
+`x else v` handles both: any failure of `x`, not only `Missing`, and the `none` of an `x` that is an `Option`, of which it gives what is inside: `m.get(xs[0]) else 0` is one number, whatever is missing. An item is a value as it stands in its collection, so behind the names of the first row `else` is for the failure alone: on `m: Map[K, Option[V]]`, `m[k] else v` handles a missing key and leaves a stored `none` alone, and so does `xs.first else v`. Where `v` is an `Option` too, `a.get(k) else b.get(k)` gives the first that is there; an `x` that can fail besides is `E-OPEN`, since the text does not say whether its `none` is an answer; `x else none` is `none` for every failure, for there both readings are one. A failure neither excluded by a claim nor handled fails the rule with that error ([03](03-types-and-claims.md)).
 
 **In `@access`, `Missing` counts as denied.** `@access(Task[id].owner == by)` on an id that does not exist gives the denial error, `NotFound` by default, in a direct test call too; so a missing row and somebody else's row answer alike.
 
@@ -293,9 +293,10 @@ Usable as calls in a test, or in `@given`. Rows marked **new** are proposals ([0
 | `now() -> Time` | `clock.read` | since the world began; the same for a whole rule |
 | `clock.at(t: Time)` | test | sets the time; fires nothing |
 | `clock.advance(d: Time)` | test | fires all due timers and deadlines, those due at the end included, in time order, then source order; while one fires, `now()` is its due time |
-| `http.call(url: Url, body: Text, headers: Map[Text, Text], sign: Option[Token]) -> Reply` | `http.call` | task only; fails `Unreachable`; a 503 is a `Reply`. All but the `url` may be left out |
+| `http.call(url: Url, method: Method, body: Text, headers: Map[Text, Text], bearer: Option[Token], keys: Map[Text, Token], sign: Option[Secret], inside: Bool) -> Reply` | `http.call` | task only; fails `Unreachable`; a 503 is a `Reply`. All but the `url` may be left out: [the library](../../libs/http/README.md#how-a-call-leaves) says what leaves |
+| `http.secret() -> Secret` | `random.read` | a new one to sign with |
 | `http.reply(status: Int, body: Text = "")` | test | the answer from now on |
-| `http.calls: List[Call]` | test | `url body headers`, and `verifies(secret)`, in order, whether or not the reply arrived |
+| `http.calls: List[Call]` | test | `url method body headers`, and `verifies(secret)`, in order, whether or not the reply arrived |
 | `net.drop(n: Int, leg: Leg = reply)` | test | loses the next `n`; `request` **new** |
 | `net.duplicate(n: Int)` | test | **new**; delivers the next `n` twice |
 | `random.int(r: Range) -> Int` | `random.read` | |
@@ -303,7 +304,7 @@ Usable as calls in a test, or in `@given`. Rows marked **new** are proposals ([0
 | `random.seed(n: Int)` | test | **new**; the numbers from here on; in the `@given` of a law over one trace, those of every trace |
 | `store.conflict(n: Int)` | test | **new**; the next `n` commits lose a race and rerun |
 | `crash()` | test | **new**; stop and restart here; in a `Trace`, anywhere |
-| `tasks.drain()` | test | **new**; runs started tasks and deliveries until none is left, moving the clock across backoff waits; it fires no `every` or `tick` |
+| `tasks.drain()` | test | **new**; runs started tasks and deliveries until none is left, moving the clock across backoff waits; it fires no `every` or `tick`. [100,000 turns](06-logic-and-tests.md#testing-a-task) at most |
 | `tasks.dead: List[Dead]` | test | the runs that ended in failure, in the order they ended, each `Dead(task, key, attempt, error, at)`; a run is in it once, and leaves it when it ends well under its key |
 
 `@given(place -> value)` replaces that place. Handlers apply left to right.

@@ -1,6 +1,6 @@
 # platformer: one game, four backends, one C library
 
-> **A fixed-tick 3D game in spec-lang.** Skyhop is an original platformer: Pip runs, jumps, rides a moving platform, takes gems, stomps crawlers and reaches a flag. The spec-lang in [`src/`](src/) holds the whole game: rules, levels, frame and the raylib edge. Four model sessions projected it by hand, and later `spec-lang build` compiled it, into Rust, TypeScript on Bun, Ruby and C++, each binding [raylib](https://www.raylib.com) 5.5 (C) through its own foreign function interface. The models and the shader come from [ts23d](https://github.com/developerz-ai/ts23d) recipes in [`assets/`](assets/). One suite judges the four, byte for byte where bytes are fixed and pixel for pixel where they depend on the GPU.
+> **A fixed-tick 3D game in spec-lang.** Skyhop is an original platformer: Pip runs, jumps, rides a moving platform, takes gems, stomps crawlers and reaches a flag. [`src/`](src/) holds the whole game: rules, levels, frame and the raylib edge. `spec-lang build` prints it as Rust, TypeScript on Bun, Ruby and C++ into [`gen/`](gen/); in [`out/`](out/) four model sessions wrote the four by hand, before there was a compiler. Each binds [raylib](https://www.raylib.com) 5.5 (C) through the foreign function interface of its language. The models and the shader come from [ts23d](https://github.com/developerz-ai/ts23d) recipes in [`assets/`](assets/). One suite judges all eight, byte for byte where bytes are fixed and pixel for pixel where they depend on the GPU.
 
 ![Pip, a crawler, gems and the flag, as raylib draws them with the lit shader](assets/out/preview-large.png)
 
@@ -16,7 +16,7 @@ src/
   hop/render.slg    the frame as data, and as text
   hop/screen.slg    every raylib call, declared `foreign c`, and the rule that draws a frame
   hop/laws.slg      what holds along any sequence of steps
-  hop/tests/        moves, touches, whole winning runs of both levels, raylib against the spec
+  hop/tests/        moves, touches, every axis on both sides of a touch, whole winning runs of both levels, raylib against the spec
   apps/{rust,bun,ruby,cpp}.slg   the only files that differ: @target(...)
 ```
 
@@ -65,56 +65,43 @@ Not written anywhere in `src/`: the window loop, argument parsing, the input scr
 
 ## Results
 
-Measured on 2026-11-24, one machine (AMD Ryzen 7 5700X3D, 16 threads, Linux 7.0, Mesa llvmpipe under Xvfb), warm cache, load average about 13 from other builds.
-
 | | Rust | TypeScript (Bun) | Ruby | C++ |
 |---|---|---|---|---|
-| Projected by | Claude Opus 5.5 | Claude Fable 5.2 | Claude Opus 5.5 | Claude Fable 5.2 |
-| Parity, 46 cases | 46/46 | 46/46 | 46/46 | 46/46 |
-| `shot` pixel hashes alike | 4/4 | 4/4 | 4/4 | 4/4 |
-| Own gate (`out/<b>/bin/check`) | green, 78 tests | green, 172 tests | green, 77 tests | green, 115 tests |
-| Product / test lines | 2274 / 1384 | 1534 / 1038 | 1054 / 745 | 2163 / 1672 |
-| Lines at the raylib edge | 599 | 547 | 277 | 288 |
+| Written by hand by | Claude Opus 5.5 | Claude Fable 5.2 | Claude Opus 5.5 | Claude Fable 5.2 |
+| Parity cases, by hand and printed | 46/46 and 46/46 | 46/46 and 46/46 | 46/46 and 46/46 | 46/46 and 46/46 |
+| Keys pressed in the window, by hand and printed | 15/15 and 15/15 | 15/15 and 15/15 | 15/15 and 15/15 | 15/15 and 15/15 |
+| Product / test lines, by hand | 2274 / 1384 | 1534 / 1038 | 1054 / 745 | 2163 / 1672 |
+| Lines at the raylib edge, by hand | 599 | 547 | 277 | 288 |
 | How it calls C | `extern "C"`, `#[repr(C)]` | `bun:ffi` plus a 22-function C shim | the `ffi` gem | `#include "raylib.h"` |
-| Executable | 377 KB, links raylib | 111 MB, runtime included | a 744-byte launcher | 107 KB, links raylib |
-| Median per command, parity runner | 0.7 ms | 3.8 ms | 35.0 ms | 0.9 ms |
+| Median per command, by hand and printed | 0.8 and 0.9 ms | 3.6 and 5.4 ms | 9.6 and 20.0 ms | 1.1 and 1.1 ms |
+| 1,000,000 idle ticks, by hand and printed | 0.04 and 0.10 s | 0.17 and 10.3 s | 15.9 and 39.2 s | 0.02 and 0.40 s |
 
-Spec: 621 product lines (start worlds included), 247 test lines, 70 of them the raylib edge. `spec-lang test src --deny warnings`: 93 checks pass and 1 is blocked, `touch_matches_raylib`, which reaches `foreign c` and runs only on a backend, where all four run it against the real library.
+All eight draw the same picture: the hashes of the pixels of 4 of 4 `shot` cases are alike. A game needs 60 ticks a second, and the slowest printed program does 25,000.
 
-Methods: lines from `bun scripts/stats/loc.ts` (non-blank, test by path); edge lines are non-blank lines under each backend's `screen` code (Bun adds its shim). Times from `bun scripts/parity/run.ts`, wall time of each process, median over 71 runs. Sizes from `ls -l`.
+The source has 879 product lines, start worlds included, 74 of them the raylib edge, and 380 test lines. `spec-lang test src --deny warnings`: 130 checks pass and 1 is blocked, `touch_matches_raylib`, which reaches `foreign c` and runs only in a printed program, where all four run it against the real library.
+
+Method: 2026-12-25, a runner of GitHub (`ubuntu-24.04`, software GL under Xvfb) with nothing else on it. Lines from `bun scripts/stats/loc.ts` (non-blank, test by path); edge lines are the non-blank ones under each program's `screen` code, with the shim of Bun. Times per command from `bun scripts/parity/run.ts`: wall time of each process, median of 71 runs. Ticks: `run` on a script of ten lines `100000 -`, median wall time of 3 runs.
 
 What the projections found is in [findings.md](findings.md).
-
-## Generated by the compiler
-
-`bin/regen` runs `spec-lang build` for each app into `gen/<backend>/`, with no hand edits; the same suite judges it beside `out/`.
-
-| | Rust | TypeScript (Bun) | Ruby | C++ |
-|---|---|---|---|---|
-| Parity, 46 cases | 46/46 | 46/46 | 46/46 | 46/46 |
-| `shot` hashes alike with all hand-written backends | 4/4 | 4/4 | 4/4 | 4/4 |
-| 1,000,000 idle ticks, generated against hand-written | 1.49 against 0.05 s | 23.0 against 0.27 s | 60.5 against 22.9 s | 0.86 against 0.03 s |
-
-Method: wall time of `run` on a script of ten `100000 -` lines, one run each, 2026-11-24, machine shared with other builds. Correct, and far from the hand-written speed: no optimizer runs yet. A game needs 60 ticks a second.
 
 ## Run it
 
 ```bash
-bin/setup                                       # toolchains, raylib 5.5 into vendor/, deps, build all four
+bin/setup                                       # toolchains, raylib 5.5 into vendor/, deps, build all eight
 bin/skyhop cpp play                             # arrows or WASD to run, space to jump, Esc to quit
 bin/skyhop rust play --level 2
 bin/skyhop ruby run < parity/inputs/meadow-win.txt
 xvfb-run -a bin/skyhop bun shot --at 150 --out frame.png < parity/inputs/meadow-win.txt
-bin/check                                       # the gate: spec, gen/ current, scripts, assets, eight gates, parity
+bin/check                                       # the gate: spec, gen/ current, scripts, assets, eight gates, parity, keys
 bin/regen                                       # rebuild gen/ from src/ with spec-lang build
 ```
 
-`bin/setup` builds raylib from source and needs the X11 and GL headers (`libxinerama-dev libxcursor-dev libxrandr-dev libxi-dev libgl-dev`) and `xvfb`. For agents: [CLAUDE.md](CLAUDE.md) and the `projector` agent.
+`bin/setup` builds raylib from source and needs the X11 and GL headers (`libxinerama-dev libxcursor-dev libxrandr-dev libxi-dev libgl-dev`) and `xvfb`; pressing the keys needs `libxtst6`. For agents: [CLAUDE.md](CLAUDE.md) and the `projector` agent.
 
 ## Limits
 
 - Models wrote every file under `out/`, and the runtimes in `libs/{game,raylib}/real/` were lifted from them, so generated and hand-written code can share a bug. The contract and the vocabulary card are hand-written. The raylib runtimes load this game's asset layout.
-- `play` was opened under a virtual display by the agents; nobody has played it for feel.
+- `play` is opened under a virtual display, where the gate presses its keys; nobody has played it for feel.
 - Pixel hashes compare backends on one machine and one driver. They do not say the picture is good; the previews and a person's eyes do.
 - Two small levels, one player, no sound. A second game will find what the `game` vocabulary lacks.
-- Times are one machine under load from other builds, one run of each command.
+- Times are of one machine, and those per command compare start-up more than anything else.

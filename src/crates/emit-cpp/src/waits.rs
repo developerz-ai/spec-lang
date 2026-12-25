@@ -28,6 +28,8 @@ const ASKED: &[(&str, &str, &str)] = &[
     ("void", "set_time", "(rt::Time to)"),
     ("rt::Dyn", "run", "(const rt::Event& event)"),
     ("std::vector<rt::Dyn>", "ready", "()"),
+    ("rt::Text", "who", "(const rt::Dyn& turn)"),
+    ("rt::Int", "unfinished", "()"),
     ("void", "perform", "(const rt::Dyn& turn)"),
     ("void", "deliver", "(const rt::Dyn& queued)"),
     ("std::optional<rt::Lane>", "lane", "(const rt::Dyn& queued) const"),
@@ -256,6 +258,11 @@ fn asked_of(g: &Gen<'_>, f: FnId) -> String {
     format!("{}({})", g.fn_name(f), if g.fn_ctx(f) { "*this" } else { "" })
 }
 
+/// The same of a function with one parameter.
+fn asked_with(g: &Gen<'_>, f: FnId, arg: &str) -> String {
+    format!("{}({}{arg})", g.fn_name(f), if g.fn_ctx(f) { "*this, " } else { "" })
+}
+
 fn member(roles: &Roles<'_, '_>, name: &str, rules: &BTreeSet<RuleId>) -> String {
     let Roles { g, k, .. } = *roles;
     let lir = g.lir;
@@ -282,6 +289,8 @@ fn member(roles: &Roles<'_, '_>, name: &str, rules: &BTreeSet<RuleId>) -> String
         "ready" => {
             format!("const auto turns = {};\nreturn {{turns.begin(), turns.end()}};\n", asked_of(g, k.ready))
         }
+        "who" => format!("return {};\n", asked_with(g, k.who, &format!("turn.as<{}>()", g.ty(roles.turn)))),
+        "unfinished" => format!("return {};\n", asked_of(g, k.unfinished)),
         "perform" => {
             let asked = (!k.waits.is_empty()).then(|| {
                 let at = &roles.fields(roles.turn, 0, "asked")[0];

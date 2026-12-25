@@ -22,6 +22,33 @@ pub struct Judged {
     pub begun: Begun,
 }
 
+/// A check is red, and what broke it is still to be made small.
+#[derive(Clone, Debug)]
+pub struct Broke {
+    /// Which run broke it, in words, with its seed.
+    pub on: String,
+    /// How many calls there are in its traces; `None` for one that takes values.
+    pub calls: Option<usize>,
+    /// What is wrong, of the run as it was drawn.
+    pub diag: Diag,
+}
+
+/// From how many evaluation steps of one run on a check that is red says so before it makes the run smaller, which takes
+/// up to some hundred runs more (`src/README.md`, Which check runs first). No verdict hangs on it, for the count itself may
+/// hang on the threads: it has a constant that is worked out here for the first time.
+pub(crate) const SLOW: u64 = 10_000;
+
+/// Who hears that a check is red before it has ended.
+pub type Says<'s> = &'s mut dyn FnMut(Broke);
+
+/// What there is to say of a check while others still run.
+#[derive(Debug)]
+pub enum Heard<T> {
+    /// It is red. How it ended follows, and nothing of another check comes between the two.
+    Broke(Broke),
+    Ended(T),
+}
+
 impl Judged {
     /// A check that ran once: what there is to say of it is in its result.
     pub(crate) fn plain(check: CheckResult) -> Self {

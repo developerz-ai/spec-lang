@@ -52,10 +52,11 @@ module Drone
     # fn swing (drone/air.slg:24)
     # @why a seed as a number from -1 to 1
     def self.swing(s)
+      Seed.check(s, "argument `s`")
       Spec.float(Spec.float(Spec.float(2.0 * Spec::Floats.ratio(s, 1)) / 2147483647.0) - 1.0)
     end
 
-    # fn blown (drone/air.slg:27)
+    # fn blown (drone/air.slg:28)
     # @why the air one period later
     def self.blown(a)
       to = a.left > 0 ? a : turned(a)
@@ -68,7 +69,7 @@ module Drone
       )
     end
 
-    # fn turned (drone/air.slg:39)
+    # fn turned (drone/air.slg:40)
     def self.turned(a)
       subject = a.seed
       case subject

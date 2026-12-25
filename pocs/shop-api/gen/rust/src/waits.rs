@@ -45,6 +45,12 @@ impl rt::world::Waits for Machine {
     fn ready(&mut self) -> R<Vec<Self::Turn>> {
         crate::kernel::ready(self)
     }
+    fn who(&mut self, turn: Self::Turn) -> R<String> {
+        crate::kernel::who(&turn)
+    }
+    fn unfinished(&mut self) -> R<Int> {
+        crate::kernel::unfinished(self)
+    }
     fn perform(&mut self, turn: Self::Turn) -> R<()> {
         match turn {
             crate::kernel::Turn::Asked { .. } => {
@@ -86,8 +92,20 @@ impl rt::world::Waits for Machine {
     }
     fn begin(&mut self, event: Self::Event) -> R<()> {
         match event {
-            crate::machine::Event::Call { url, body, headers, sign } => {
-                rt::task::begin::<_, Call>(self, (url, body, headers, sign))
+            crate::machine::Event::Call {
+                url,
+                method,
+                body,
+                headers,
+                bearer,
+                keys,
+                sign,
+                inside,
+            } => {
+                rt::task::begin::<
+                    _,
+                    Call,
+                >(self, (url, method, body, headers, bearer, keys, sign, inside))
             }
             event => rt::world::called(self, event).map(|_| ()),
         }
@@ -172,6 +190,9 @@ impl rt::choice::Passes for Machine {
     fn crash() -> Option<(Self::Event, Self::Out)> {
         None
     }
+    fn times(seen: &rt::draw::Seen<crate::seen::Typed>) -> &[Int] {
+        &seen.of.times
+    }
     fn under_way(&self) -> Vec<(usize, &'static str)> {
         let runs = [
             (
@@ -180,7 +201,7 @@ impl rt::choice::Passes for Machine {
                     .http_call_runs
                     .values()
                     .any(|run| matches!(run.end, crate::kernel::HttpCallEnd::Live)),
-                (9, "http.call"),
+                (10, "http.call"),
             ),
         ];
         runs.into_iter().filter_map(|(lives, task)| lives.then_some(task)).collect()
@@ -211,35 +232,67 @@ pub struct Call;
 
 impl rt::task::Task<Machine> for Call {
     type Key = Int;
-    type Args = (Url, String, BTreeMap<String, String>, Opt<Token>);
+    type Args = (
+        Url,
+        crate::http::Method,
+        String,
+        BTreeMap<String, String>,
+        Opt<Token>,
+        BTreeMap<String, Token>,
+        Opt<String>,
+        bool,
+    );
     type Reply = crate::http::Reply;
     const NAME: &'static str = "call";
     const WITHIN: Option<rt::task::Within<Self::Reply>> = None;
-    fn event((url, body, headers, sign): Self::Args) -> crate::machine::Event {
+    fn event(
+        (url, method, body, headers, bearer, keys, sign, inside): Self::Args,
+    ) -> crate::machine::Event {
         crate::machine::Event::Call {
             url,
+            method,
             body,
             headers,
+            bearer,
+            keys,
             sign,
+            inside,
         }
     }
     fn out(reply: Self::Reply) -> crate::machine::Out {
         crate::machine::Out::Reply(reply)
     }
-    fn body(m: &mut Machine, (url, body, headers, sign): Self::Args) -> R<Self::Reply> {
-        crate::http::call(m, &url, Some(body), Some(headers), Some(sign))
+    fn body(
+        m: &mut Machine,
+        (url, method, body, headers, bearer, keys, sign, inside): Self::Args,
+    ) -> R<Self::Reply> {
+        crate::http::call(
+            m,
+            &url,
+            Some(method),
+            Some(body),
+            Some(headers),
+            Some(bearer),
+            Some(keys),
+            Some(sign),
+            Some(inside),
+        )
     }
     fn start(
         m: &mut Machine,
-        (url, body, headers, sign): Self::Args,
+        (url, method, body, headers, bearer, keys, sign, inside): Self::Args,
     ) -> R<rt::task::Started<Self::Key, Self::Reply>> {
         Ok(
             match crate::kernel::http_call_start(
                 m,
                 &url,
+                Some(method),
                 Some(body),
                 Some(headers),
+                Some(bearer),
+                Some(keys),
                 Some(sign),
+                Some(inside),
             )? {
                 crate::kernel::HttpCallStarted::Began { key } => {
                     rt::task::Started::Began(key)
@@ -289,7 +342,10 @@ impl rt::task::Task<Machine> for Call {
     ) -> R<bool> {
         crate::kernel::http_call_failed(m, key, &error, &shown, direct)
     }
-    fn access(_m: &mut Machine, (_url, _body, _headers, _sign): Self::Args) -> R<()> {
+    fn access(
+        _m: &mut Machine,
+        (_url, _method, _body, _headers, _bearer, _keys, _sign, _inside): Self::Args,
+    ) -> R<()> {
         Ok(())
     }
 }
@@ -303,22 +359,6 @@ impl rt::task::Kept<()> for crate::kernel::Entry {
                         gave,
                     }
                 }
-                _ => return None,
-            },
-        )
-    }
-    fn kept(self) -> Option<rt::trace::Reply<()>> {
-        match self {
-            crate::kernel::Entry::Site0 { gave } => Some(gave),
-            _ => None,
-        }
-    }
-}
-
-impl rt::task::Kept<crate::http::Reply> for crate::kernel::Entry {
-    fn keep(site: u32, gave: rt::trace::Reply<crate::http::Reply>) -> Option<Self> {
-        Some(
-            match site {
                 1 => {
                     crate::kernel::Entry::Site1 {
                         gave,
@@ -328,9 +368,31 @@ impl rt::task::Kept<crate::http::Reply> for crate::kernel::Entry {
             },
         )
     }
+    fn kept(self) -> Option<rt::trace::Reply<()>> {
+        match self {
+            crate::kernel::Entry::Site0 { gave }
+            | crate::kernel::Entry::Site1 { gave } => Some(gave),
+            _ => None,
+        }
+    }
+}
+
+impl rt::task::Kept<crate::http::Reply> for crate::kernel::Entry {
+    fn keep(site: u32, gave: rt::trace::Reply<crate::http::Reply>) -> Option<Self> {
+        Some(
+            match site {
+                2 => {
+                    crate::kernel::Entry::Site2 {
+                        gave,
+                    }
+                }
+                _ => return None,
+            },
+        )
+    }
     fn kept(self) -> Option<rt::trace::Reply<crate::http::Reply>> {
         match self {
-            crate::kernel::Entry::Site1 { gave } => Some(gave),
+            crate::kernel::Entry::Site2 { gave } => Some(gave),
             _ => None,
         }
     }

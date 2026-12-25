@@ -2,8 +2,11 @@
 // and every command of an agent is a session of its own: `nice` of a process says nothing between two of them.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-/** What a command of an agent steps back to, as a `nice` of its session: about a tenth of what the queue's check gets. */
-export const BACK = 10;
+/**
+ * What a command of an agent steps back to, as a `nice` of its session, the last there is. At 10 each has a tenth of what the
+ * queue's check gets, and ten of them have as much as it.
+ */
+export const BACK = 19;
 
 const SESSION = "/proc/self/autogroup";
 
@@ -14,8 +17,9 @@ export function sessionNice(): number | undefined {
   return nice === undefined ? undefined : Number(nice);
 }
 
-/** For what everybody waits for, the check of a landing: this session takes its full share again. */
+/** For what everybody waits for, the check of a landing: this session takes its full share again, and no bin/slot in it gives it up. */
 export async function fullShare(): Promise<void> {
+  process.env.FULL_SHARE = "1";
   // The kernel takes one such change in a tenth of a second, from anybody: another may have been first.
   for (let tries = 0; tries < 20 && (sessionNice() ?? 0) > 0; tries++) {
     try {

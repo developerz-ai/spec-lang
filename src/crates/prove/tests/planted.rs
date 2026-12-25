@@ -10,16 +10,24 @@ fn reports(text: &str) -> Vec<Report> {
 }
 
 fn reports_of(text: &str, options: Options) -> Vec<Report> {
+    let done = ruled(text, options);
+    for r in &done {
+        assert!(r.audit.runs > 0, "no run: {text}");
+    }
+    done
+}
+
+/// Also of a program with a declaration that no run gets to the end of.
+fn ruled(text: &str, options: Options) -> Vec<Report> {
     let loaded = spec_lang_ir::load_sources(vec![("m".into(), "m.slg".into(), text.into())]);
     let checked = Checked::typed(loaded.unwrap_or_else(|f| panic!("{text}\n{}", f.render()))).unwrap();
     let lir = spec_lang_lir::lower(&checked).unwrap();
     let decls = declarations(&checked.prog, &lir);
-    let done = prove(&checked.prog, &lir, &decls, options).unwrap();
+    let done = prove(&checked.prog, &lir, &decls, Options { stops: true, ..options }).unwrap();
     for r in &done {
         assert_eq!(r.audit.wrong, Vec::<String>::new(), "{text}");
-        assert_eq!(r.unsound, Vec::<String>::new(), "{text}");
+        assert_eq!(r.unsound, vec![], "{text}");
         assert_eq!(r.refused, Vec::<String>::new(), "{text}");
-        assert!(r.audit.runs > 0, "no run: {text}");
     }
     done
 }
@@ -215,8 +223,9 @@ fn values_of_two_variants() {
     proven(text, "f#result");
 }
 
-/// A proof counts where a run came to the claim. The first run takes one of the two ways, and more are drawn until one
-/// takes the other; to a number that no draw gives and no test names, none ever comes.
+/// A proof counts where a run came to the claim. The first run takes one of the two ways, and the search says what takes
+/// the other, also where no draw would. It does not know how a number is written: to one that is named by its text no run
+/// comes.
 #[test]
 fn a_claim_no_run_came_to() {
     let known = |only: &str, runs| {
@@ -232,8 +241,8 @@ fn a_claim_no_run_came_to() {
         lets.map(|c| (matches!(c.level, Level::Proven { .. }), c.reached > 0)).collect::<Vec<_>>()
     };
     assert_eq!(known("n > 5", 1), [(true, true), (true, true)]);
-    let never_drawn = "n mod 1_000_003 == 77_777 and n > 1_000_003";
-    assert_eq!(known(never_drawn, 100), [(false, false), (true, true)]);
+    assert_eq!(known("n mod 1_000_003 == 77_777 and n > 1_000_003", 100), [(true, true), (true, true)]);
+    assert_eq!(known("\"{n}\" == \"978091\"", 100), [(false, false), (true, true)]);
 }
 
 /// A claim about a member of a list is tried by the runs that come to it.
@@ -568,4 +577,90 @@ fn the_least_number() {
     open(&format!("@post(result == 0)\npub fn f(p: 0..=9) -> Int = p mod {least};"), "f#post");
     open(&format!("@post(result)\npub fn f(p: 0..=9) -> Bool = p * {least} != {least};"), "f#post");
     open(&format!("@post(result)\npub fn f(p: 0..=9) -> Bool = p * {least} <= {least};"), "f#post");
+}
+
+/// A proof is of the runs that get past what it leans on: it names each promise that nobody has shown, also by way of
+/// another proof, and none that is proven. Of one that a call breaks it is what never happens there: that is no proof.
+#[test]
+fn a_proof_names_the_promises_it_rests_on() {
+    let of = |text: &str, name: &str| {
+        let mut claims = ruled(text, Options::default()).into_iter().flat_map(|r| r.claims);
+        claims.find(|c| c.key == format!("m.{name}")).unwrap_or_else(|| panic!("no {name}: {text}"))
+    };
+    let rests = |text: &str, name: &str| -> Vec<(String, &str, String)> {
+        let c = of(text, name);
+        assert!(matches!(c.level, Level::Proven { .. }), "{c:?}: {text}");
+        c.rests.into_iter().map(|r| (r.claim, r.level, r.why)).collect()
+    };
+    let broken = |text: &str, name: &str, by: &str| {
+        let c = of(text, name);
+        let says = format!("leans on `m.{by}`, which a call breaks: ");
+        assert!(matches!(&c.level, Level::Unknown { why, counter: None } if why.starts_with(&says)), "{c:?}: {text}");
+        assert!(c.rests.iter().any(|r| r.claim == format!("m.{by}") && r.call.is_some()), "{c:?}: {text}");
+    };
+    let on =
+        |callee: &str| format!("{callee}\n@post(result > x)\npub fn f(x: Int) -> Int = if x > 5 then g(x) else x + 1;");
+    let g = |level, why: &str| vec![("m.g#post".to_string(), level, why.to_string())];
+    let foreign = on("@post(result > x)\nfn g(x: Int) -> Int = foreign c \"g\";");
+    assert_eq!(rests(&foreign, "f#post"), g("assumed", "a foreign body"));
+    let hole = vec![("m.g?later".to_string(), "stated", "a hole".to_string())];
+    assert_eq!(rests(&on("@post(result > x)\nfn g(x: Int) -> Int = ?later;"), "f#post"), hole);
+    // Also where the program has states that this has nothing to do with.
+    let states = "state a: 0..=9 = 0;\nstate b: 0..=9 = 0;\n@post(result > x)\nfn g(x: Int) -> Int = ?later;";
+    assert_eq!(rests(&on(states), "f#post"), hole);
+    // Also one behind a call that is a name for its value.
+    let again =
+        "@post(result > x)\nfn g(x: Int) -> Int = if x > 9 then g(x - 9) + 9 else if x == 7 then ?later else x + 1;";
+    assert_eq!(rests(&on(again), "f#post"), hole);
+    // It is so, and nobody shows it: what the rounds of a loop have in common is not looked for.
+    let open = "@post(result > x)\nfn g(x: Int) -> Int = { var y = x; for i in 1..=3 { y = y + 1; } return y; }";
+    assert_eq!(rests(&on(open), "f#post"), g("sampled", "not proven"));
+    let far = open.replace("fn g", "fn h") + "\n@post(result > x)\nfn g(x: Int) -> Int = h(x);";
+    assert_eq!(rests(&on(&far), "f#post"), vec![("m.h#post".to_string(), "sampled", "not proven".to_string())]);
+    // It is wrong for one number, which no draw gives.
+    let wrong = "@post(result > x)\nfn g(x: Int) -> Int = if x * 7 + 1000 == 5719691354 then x else x + 1;";
+    broken(&on(wrong), "f#post", "g#post");
+    let chain = wrong.replace("fn g", "fn h") + "\n@post(result > x)\nfn g(x: Int) -> Int = h(x);";
+    broken(&chain, "g#post", "h#post");
+    broken(&on(&chain), "f#post", "h#post");
+    assert_eq!(rests(&on("@post(result > x)\nfn g(x: Int) -> Int = x + 1;"), "f#post"), vec![]);
+    // It leans on the promise, and not on the body: that calls a promise of its own, which is no part of this.
+    let beside = "@post(result > 0)\nfn h(x: Int) -> Int = if x * 7 + 1000 == 5719691354 then 0 else 1;\n\
+                  @post(result > x)\nfn g(x: Int) -> Int = { let one = h(x); return x + 1; }";
+    assert_eq!(rests(&on(beside), "f#post"), vec![]);
+    // Of its own, one that a run gets past first. A key that is not there is an answer of the call, and no promise.
+    let own = "pub fn f(x: Int) -> 0..=9 = { let y: 0..=9 = if x * 7 + 1000 == 5719691354 then 10 else 9; return y; }";
+    broken(own, "f#result", "f#y");
+    let key = "@post(result == m[1])\npub fn f(m: Map[1..=2, Int]) -> Int = m[1];";
+    assert_eq!(rests(key, "f#post"), vec![]);
+    // Whoever calls it answers for `@pre`, and a call of itself within the proof is a part of it.
+    let pre = "@pre(n >= 1)\n@post(result >= 1)\npub fn f(n: 0..=9) -> Int = if n == 1 then n else f(n - 1) + 1;";
+    assert_eq!(rests(&pre.replace("0..=9", "1..=9"), "f#post"), vec![]);
+}
+
+/// A function that never ends takes all the steps of every run, and no run comes to what it promises. As many as were
+/// asked for say so; twenty times as many say no more.
+#[test]
+fn a_call_that_never_ends_is_not_tried_for_ever() {
+    let text = "type Nothing = 1..<1;\npub fn f(x: Int) -> Nothing = f(x);";
+    let r = ruled(text, Options { runs: 10, ..Options::default() }).remove(0);
+    assert!(matches!(&r.claims[0].level, Level::Unknown { why, .. } if why.contains("no drawn run")), "{r:?}");
+    assert!((r.audit.runs, r.audit.undecided) == (0, 10), "{:?}", r.audit);
+}
+
+/// The same text runs where it is called, which is looked into, and in a function that calls itself, which is not. A run
+/// that is stopped there breaks the claim, and no proof is wrong for it: that is a mistake of the program, and no defect of
+/// the prover (`reports` asks that there is none).
+#[test]
+fn a_claim_is_broken_by_a_call_that_nobody_looked_into() {
+    let of = |last: u32| {
+        format!(
+            "fn up(f: Int -> Int, k: 0..={last}) -> Int = if k == {last} then 0 else f(k) + up(f, k + 1);\n\
+             pub fn r(from: 5..=6) -> Int = {{\n\
+             let f = x => {{ let y: 0..=10 = x + 1; return y; }};\nlet one = f(1);\nreturn one + up(f, from); }}"
+        )
+    };
+    let y = |last| ruled(&of(last), Options::default()).into_iter().flat_map(|r| r.claims).find(|c| c.key == "m.r#y");
+    assert!(matches!(y(20).unwrap().level, Level::Refuted(_)), "{:?}", y(20));
+    assert!(matches!(y(9).unwrap().level, Level::Proven { .. }), "{:?}", y(9));
 }

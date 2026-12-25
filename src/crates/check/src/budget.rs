@@ -410,10 +410,13 @@ impl<'p> Walk<'p> {
         }
     }
 
-    /// Whether a value of type `x` holds one of the type `t`.
+    /// Whether a value of type `x` holds one of the type `t`: an id only says which.
     fn reaches(&self, x: &Type, t: TypeId) -> bool {
-        matches!(x, Type::Named(id, _) if *id == t || self.shapes.nests(*id))
-            || x.inside().into_iter().any(|x| self.reaches(x, t))
+        match x {
+            Type::Id(_) => false,
+            Type::Named(id, _) if *id == t || self.shapes.nests(*id) => true,
+            _ => x.inside().into_iter().any(|x| self.reaches(x, t)),
+        }
     }
 
     /// The clock is read into a number; what any other operation does, its handler alone knows.

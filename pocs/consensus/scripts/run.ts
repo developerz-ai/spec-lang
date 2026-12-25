@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { asked } from "../../../scripts/lib/asked.ts";
 import poc from "../poc.json";
 import { Cluster, readState } from "./lib/live.ts";
 import { POC } from "./lib/mistakes.ts";
@@ -59,7 +60,7 @@ const { term, log } = readState(logs[0] ?? "");
 console.log(`${logs.length} servers (${names.slice(1).join(", ")}) agree on ${log.length} entries in term ${term}: ${log.join(" ")}`);
 
 if (values.check) {
-  const asked = lives.flat(2).length;
+  const lines = lives.flat(2).length;
   const bad = await Promise.all(
     backends.flatMap((b) =>
       lives.map(async (l, i) => {
@@ -70,5 +71,6 @@ if (values.check) {
   );
   for (const line of bad.flat()) console.error(line);
   if (bad.flat().length > 0) process.exit(1);
-  console.log(`each backend gives the same answers to all ${asked} lines`);
+  console.log(`each backend gives the same answers to all ${lines} lines`);
+  asked(lines, "lines of the servers");
 }

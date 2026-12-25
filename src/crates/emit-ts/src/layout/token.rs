@@ -102,7 +102,8 @@ impl<'t> Lexer<'t> {
                 let kind = if rest[..len].ends_with('n') { Kind::BigInt } else { Kind::Number };
                 self.push(kind, len, breaks);
             } else if is_name(first) || first == '#' {
-                let len = rest[1..].find(|c| !is_name(c)).map_or(rest.len(), |n| n + 1);
+                let head = first.len_utf8();
+                let len = rest[head..].find(|c| !is_name(c)).map_or(rest.len(), |n| n + head);
                 self.push(Kind::Name, len, breaks);
             } else if first == '`' {
                 self.push(Kind::Punct, 1, breaks);

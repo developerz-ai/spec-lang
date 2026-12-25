@@ -11,8 +11,11 @@ const ITEMS: usize = 512;
 const FAR: i128 = 1 << 48;
 
 /// `v` with each text and each list in it `1 << times` times as long, saying the same again, and each whole number as
-/// many times as far from 0; as large as it gets where that is too much. A text is cut where that keeps it below.
+/// many times as far from 0; as large as it gets where that is too much. A text is cut where that keeps it below. The
+/// items of a list stay as they are: where a larger one is none of its type, the list could not grow either.
 pub(crate) fn grown(v: &Value, times: u32) -> Value {
+    // Nothing grows any further than that.
+    let times = times.min(FAR.ilog2());
     let all = |of: &[Value]| of.iter().map(|x| grown(x, times)).collect();
     match v {
         Value::Int(n) => Value::Int(n.checked_mul(1 << times).filter(|n| n.abs() <= FAR).unwrap_or(*n)),
@@ -49,10 +52,24 @@ mod tests {
         let want = [Value::Int(-12), Value::text("abababab"), Value::list(vec![Value::Int(7); 4])];
         assert_eq!(grown(&v, 2), Value::Tuple(want.into()));
         assert_eq!(grown(&v, 0), v);
+        // A list goes on with its items as they are: a larger one may be none of its type, and then nothing would grow.
+        let of = |times: usize| {
+            Value::list([Value::Int(7), Value::text("ab")].into_iter().cycle().take(2 * times).collect())
+        };
+        assert_eq!(grown(&of(1), 1), of(2));
         assert_eq!(grown(&Value::text(""), 4), Value::text(""));
         assert_eq!(grown(&Value::Int(FAR), 1), Value::Int(FAR), "far enough");
         let Value::Text(long) = grown(&Value::text("abc"), 20) else { panic!("a text") };
         assert_eq!(long.chars().count(), CHARS);
+        // However often: whoever asks for more gets as much as there is.
+        for times in [48, 63, 64, 127, 128, u32::MAX] {
+            let want = [Value::Int(-3), long_of("ab"), Value::list(vec![Value::Int(7); ITEMS])];
+            assert_eq!(grown(&v, times), Value::Tuple(want.into()), "{times} times");
+        }
+    }
+
+    fn long_of(t: &str) -> Value {
+        Value::Text(t.chars().cycle().take(CHARS).collect::<String>().into())
     }
 
     const SRC: &str = "

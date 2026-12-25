@@ -19,6 +19,7 @@ fn programs() -> Vec<(PathBuf, Texts)> {
     let mut dirs: Vec<PathBuf> =
         within(src.join("golden")).flat_map(within).chain(within(src.join("corpus"))).collect();
     dirs.sort();
+    assert!(dirs.len() > 700, "found only {} programs", dirs.len());
     let texts = dirs.into_iter().filter_map(|dir| Some((read_project(&dir).ok()?, dir)));
     let has_labels =
         |texts: &Texts| texts.values().any(|t| ["@tenant", "@secret", "@pii"].iter().any(|n| t.contains(n)));

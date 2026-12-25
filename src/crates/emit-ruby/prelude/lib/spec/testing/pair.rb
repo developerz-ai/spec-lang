@@ -62,10 +62,11 @@ module Spec
       # Makes the first run: its choices that were possible, each with how many steps there were after it.
       def alone(first, chances)
         choices = []
+        close = Close.draw(@rng, @law, @index)
         @config.steps.times do
           choice = possible = nil
           first.stopped = Testing.stopped do
-            choice = choice_on(first)
+            choice = choice_on(first, close)
             possible = choice && make(first, chances, choice, @rng)
           end
           break if first.stopped || choice.nil?
@@ -75,7 +76,7 @@ module Spec
         choices
       end
 
-      def choice_on(side) = Spec.on(side.machine) { next_choice(side.machine) }
+      def choice_on(side, close = nil) = Spec.on(side.machine) { next_choice(side.machine, close) }
 
       # Another machine that stands where this one does.
       def twin(machine)

@@ -193,7 +193,7 @@ module Libs
           found = case type.kind
                   when :int, :range, :id, :word then integer(json)
                   when :text, :token then json if json.is_a?(String)
-                  when :time then Integer(json, 10) if whole?(json)
+                  when :time then time(json)
                   when :date, :url, :decimal, :measured then type.words.read(json) if json.is_a?(String)
                   when :bool then json if [true, false].include?(json)
                   when :unit then return json.nil? ? nil : other(declared)
@@ -213,6 +213,12 @@ module Libs
           return unless json.is_a?(Integer)
 
           json.abs <= Codec::MAX_INT ? json : no("an integer beyond 2^53")
+        end
+
+        # In nanoseconds, in the bits of an `Int`.
+        def time(json)
+          time = Integer(json, 10) if whole?(json)
+          time if time && Spec::Ints.fits?(time)
         end
 
         def items(type, json)
@@ -244,7 +250,9 @@ module Libs
         def variant(type, json)
           name, inner = json.is_a?(Hash) && json.size == 1 ? json.first : [json, nil]
           variant = type.variants.find { |v| v.variant_name == name }
-          return if variant.nil? || variant.is_a?(Spec::Sum::Constant) == inner.is_a?(Hash)
+          return if variant.nil?
+          # One without data is a text, any other an object with one in it.
+          return if variant.is_a?(Spec::Sum::Constant) ? json.is_a?(Hash) : !inner.is_a?(Hash)
 
           inner.nil? ? variant : variant.new(*under(name).send(:fields, Codec.fields_of(variant), inner))
         end

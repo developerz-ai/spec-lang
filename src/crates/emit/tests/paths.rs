@@ -141,7 +141,9 @@ rule put(p: P, way: Way, xs: List[Int], size: Size, rest: P) = { }
 fn ask(p: P, way: Way, many: List[List[Int]], xs: List[Int], sizes: Set[Size], maybe: Option[Date]) -> P = p;
 @on(net.ask(\"/a-{size}\"))
 fn part(size: Size) -> Size = size;
-app A(rules: [put], queries: [ask, part]);";
+@on(net.ask(\"/b/{size}{way}\"))
+fn two(size: Size, way: Int) -> Size = size;
+app A(rules: [put], queries: [ask, part, two]);";
     assert_eq!(
         refusals("words", body),
         [
@@ -152,6 +154,7 @@ app A(rules: [put], queries: [ask, part]);";
             "m.ask: the parameter `way` of `net.ask`, a `Way`: a query string has no words for one",
             "m.ask: the parameter `many` of `net.ask`, a `List[List[Int]]`: a query string has no words for one",
             "m.part: the path `/a-{size}`: a name in braces is all that stands between two slashes",
+            "m.two: the path `/b/{size}{way}`: a name in braces is all that stands between two slashes",
         ]
     );
 }

@@ -1,13 +1,21 @@
 // The proofs of concept: every folder of pocs/ is one, and its poc.json says what the gate and the runners must know:
 //   {"tools": ["rust", "ruby", "cpp"], "programs": {"rust": "gen/rust/target/release/<bin>", ...}}
 // `tools` is what its gate needs installed (scripts/gate/legs.ts names them); `programs` is each backend's built program,
-// from the folder of the POC, for bin/<name> and for the parity run. One that has assets/bin/check has assets, and one with
-// a libs/<name>/real/ has runtimes of its own, written by hand against those of libs/.
+// from the folder of the POC, for bin/<name> and for the parity run. One that has assets/bin/check has assets, one with
+// a libs/<name>/real/ has runtimes of its own, written by hand against those of libs/, and one with a mistakes/table.json has
+// mistakes to plant, which its checks have to see (scripts/poc/planted.ts).
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { ROOT } from "./files.ts";
 
-export type Poc = { name: string; tools: string[]; programs: Record<string, string>; assets: boolean; runtimes: boolean };
+export type Poc = {
+  name: string;
+  tools: string[];
+  programs: Record<string, string>;
+  assets: boolean;
+  runtimes: boolean;
+  mistakes: boolean;
+};
 
 /** The proof of concept in `dir`. */
 export function readPoc(dir: string): Poc {
@@ -24,6 +32,7 @@ export function readPoc(dir: string): Poc {
     programs: programs as Record<string, string>,
     assets: existsSync(join(dir, "assets/bin/check")),
     runtimes: [...new Bun.Glob("libs/*/real/*").scanSync({ cwd: dir, onlyFiles: false })].length > 0,
+    mistakes: existsSync(join(dir, "mistakes/table.json")),
   };
 }
 

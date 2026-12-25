@@ -3,7 +3,7 @@
 Hand projection of `src/todo/*.slg` + `src/apps/bun.slg` to a Bun CLI. It stands in for `spec-lang build --target bun`. Paths below are relative to the POC root (`pocs/todo-app/`) unless they start with `out/bun/`.
 
 - **Projected by:** Claude Opus 5.5 (`claude-opus-5-5`), one session, as the "TypeScript/Bun backend".
-- **Toolchain:** Bun 1.5.0, TypeScript 5.9.3 (strict, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), Biome 2.3.8.
+- **Toolchain:** Bun 1.5.0, TypeScript 7.0.2 (strict, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), Biome 2.6.10.
 - **Gate:** `out/bun/bin/check` (biome check, `tsc --noEmit`, `bun test`, `bin/build`). It passes: 203 tests, 0 failures.
 - **Parity:** `bun scripts/parity/run.ts --only bun` gives 64/64. `--race 40` passes, and so did `--race 200` (one run).
 - **Wall-clock:** about 25 minutes from the first read to this file, including the benchmarks.
@@ -30,7 +30,7 @@ Domain refusals are values: `Outcome<R> = {ok: true, world, lines, reply} | {ok:
 | Package | Version | Kind | Replaces |
 |---|---|---|---|
 | `fast-check` | 4.10.2 | dev | a hand-written seeded PRNG and generators for the law traces, the `unknown_numbers_are_refused` property and the differential tests. It also shrinks a failing trace. |
-| `typescript`, `@types/bun`, `@biomejs/biome` | 5.9.3, 1.5.0, 2.3.8 | dev | (toolchain) |
+| `typescript`, `@types/bun`, `@biomejs/biome` | 7.0.2, 1.5.0, 2.6.10 | dev | (toolchain) |
 
 There are no runtime dependencies. `trustedDependencies` is `[]`. flock comes from libc through `bun:ffi`. The JSON reader is written by hand because `JSON.parse` accepts duplicate keys and rounds integers. The argument parser is written by hand because contract section 2 fixes its bytes.
 

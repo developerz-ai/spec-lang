@@ -34,7 +34,7 @@ const ROOT: &[&str] = &[
 const VALUES: &[&str] = &["Err", "None", "Ok", "Some"];
 
 /// Rust's own types that a printed module names: a type of the program has another name, a variant may share it.
-const TYPES: &[&str] = &["Box", "Option", "Result", "String", "Vec"];
+pub const TYPES: &[&str] = &["Box", "Option", "Result", "String", "Vec"];
 
 /// The name with one `_` more when it is one of `ours`, whatever `_` it already ends with: `m` is `m_`, `m_` is `m__`.
 /// So no name of the program is one of `ours`, and no two become one.

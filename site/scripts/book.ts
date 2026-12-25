@@ -17,7 +17,7 @@ const GROUPS: { name: string; files: string[] }[] = [
     files: ["pocs/*/{README,findings}.md", "pocs/*/{docs,parity,assets,libs}/**/*.md", "src/corpus/*/README.md"],
   },
   { name: "Proofs of concept, as planned", files: ["docs/pocs/README.md", "docs/pocs/**/*.md"] },
-  { name: "The repository", files: ["*.md", "docs/*.md", "scripts/{corpus,release}/README.md"] },
+  { name: "The repository", files: ["*.md", "docs/*.md", "scripts/{corpus,loop,release}/README.md"] },
 ];
 
 /** For agents that work in the repository; the front page; diagrams that GitHub draws and this site does not. */

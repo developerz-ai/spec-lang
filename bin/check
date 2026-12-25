@@ -1,3 +1,3 @@
 #!/usr/bin/env bash
 # The gate: runs every leg whose inputs changed since it was last green. `bin/check --help`, `bin/check --list`.
-exec bun "$(dirname "$0")/../scripts/gate/run.ts" "$@"
+exec "$(dirname "$0")/../scripts/setup/bun" gate/run.ts "$@"

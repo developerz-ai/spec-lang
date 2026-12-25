@@ -77,7 +77,17 @@ module Checks
     end
     SUITE.test("together.story.five_letters_without_an_order", method(:five_letters_without_an_order))
 
-    # test nonsense_is_no_story (together/story.slg:114)
+    # test back_and_forward_again (together/story.slg:114)
+    # @why one's own step back and forward again, told with an empty line between
+    def self.back_and_forward_again
+      Spec.assert(
+        Together::Story.play("1 edits 0 0 a\n1 undoes\n1 reads\n\n1 redoes\n1 reads") == ["", "a"]
+      )
+      nil
+    end
+    SUITE.test("together.story.back_and_forward_again", method(:back_and_forward_again))
+
+    # test nonsense_is_no_story (together/story.slg:119)
     def self.nonsense_is_no_story(tale)
       begin
         Together::Story.play(tale)
@@ -97,6 +107,7 @@ module Checks
     SUITE.scenario("together.story.one_types_backward")
     SUITE.scenario("together.story.two_type_backward")
     SUITE.scenario("together.story.five_letters_without_an_order")
+    SUITE.scenario("together.story.back_and_forward_again")
     SUITE.case_of(
       "together.story.nonsense_is_no_story case[0]",
       "together.story.nonsense_is_no_story",
@@ -112,17 +123,29 @@ module Checks
     SUITE.case_of(
       "together.story.nonsense_is_no_story case[2]",
       "together.story.nonsense_is_no_story",
-      -> { ["1 edits 1 0 a"] },
+      -> { ["0 edits 0 0 a\n0 reads"] },
       SUITE.gives { [] }
     )
     SUITE.case_of(
       "together.story.nonsense_is_no_story case[3]",
       "together.story.nonsense_is_no_story",
-      -> { ["2 reads"] },
+      -> { ["1 edits 0 0 a\n1 hears 0\n1 reads"] },
       SUITE.gives { [] }
     )
     SUITE.case_of(
       "together.story.nonsense_is_no_story case[4]",
+      "together.story.nonsense_is_no_story",
+      -> { ["1 edits 1 0 a"] },
+      SUITE.gives { [] }
+    )
+    SUITE.case_of(
+      "together.story.nonsense_is_no_story case[5]",
+      "together.story.nonsense_is_no_story",
+      -> { ["2 reads"] },
+      SUITE.gives { [] }
+    )
+    SUITE.case_of(
+      "together.story.nonsense_is_no_story case[6]",
       "together.story.nonsense_is_no_story",
       -> { ["1 edits 0 0 a\n1 reads"] },
       SUITE.gives { ["a"] }

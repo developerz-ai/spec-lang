@@ -8,11 +8,20 @@ use crate::gen_::{Fx, Gen, R};
 use crate::names;
 use crate::schedule;
 use spec_lang_emit::model::{Hidden, declared, stored};
+use spec_lang_ir::laws::Thing;
 use spec_lang_ir::{PretendId, RuleId, StateId};
 use spec_lang_lir::manifest::{Named, Note, NoteArg, NoteValue};
 use spec_lang_lir::pending::UNPRINTED;
 use spec_lang_lir::program::{State, StateRole};
 use spec_lang_lir::{DTy, Handler, Info, LTy, LabelKind, Lir, Manifest, OpKind, Param, Pretend, set_of};
+
+/// The states by their member of the world, the parameters by their rule and their number.
+fn thing(g: &Gen<'_>, t: &Thing) -> String {
+    let states: Vec<String> = t.states.iter().map(|s| format!(":{}", g.names.world[s.index()])).collect();
+    let param = |(r, i): &(RuleId, usize)| format!("[{}, {i}]", code::string(&g.lir.rule(*r).info.qualified));
+    let params: Vec<String> = t.params.iter().map(param).collect();
+    format!("Spec::Thing.new([{}], [{}])", states.join(", "), params.join(", "))
+}
 
 pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
     let lir = g.lir;
@@ -102,6 +111,8 @@ pub(crate) fn file(g: &Gen<'_>, requires: &[&str]) -> R<String> {
             args.extend((!l.given.is_empty()).then(|| format!("caused: {}", names_of(&l.caused))));
             args.extend((!l.calls_out.is_empty()).then(|| format!("calls_out: {}", names_of(&l.calls_out))));
         }
+        let things: Vec<String> = l.things.iter().map(|t| thing(g, t)).collect();
+        args.extend((!things.is_empty()).then(|| format!("things: [{}]", things.join(", "))));
         args.extend(l.ahead.then(|| "ahead: true".to_string()));
         args.extend(l.horizon.map(|d| format!("horizon: {}", code::int(d))));
         entries.push(code::call("p.law", &args).s);

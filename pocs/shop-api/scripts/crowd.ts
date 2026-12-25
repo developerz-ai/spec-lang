@@ -1,9 +1,10 @@
 // Fifty customers at once, who want more than there is; after them every law of the shop holds of what is stored. Then the
 // same with the server killed in between: what was answered is there. Then requests that come when more is due than one
-// turn does: each has its answer.
-// Usage: bun scripts/crowd.ts <backend>...
+// turn does: each has its answer. Then a store that takes no write for a while.
+// Usage: bun scripts/crowd.ts [backend]...
 
-import { type Customer, cents, type Order, programOf, type Reply, type Server, Shop, type Store } from "./lib/shop.ts";
+import { asked } from "../../../scripts/lib/asked.ts";
+import { type Customer, cents, chosen, type Order, programOf, type Reply, type Server, Shop, type Store } from "./lib/shop.ts";
 
 const CUSTOMERS = 50;
 const ROUNDS = 12;
@@ -119,6 +120,8 @@ function open(language: string, size = CUSTOMERS): { shop: Shop; customers: read
   return { shop, customers };
 }
 
+let requests = 0;
+
 async function crowd(language: string): Promise<void> {
   const { shop, customers } = open(language);
   using _ = shop;
@@ -131,6 +134,7 @@ async function crowd(language: string): Promise<void> {
   lawful(shop.store());
   answeredIsStored(shop.store(), seen);
   check(shop.store().Order.length === seen.orders.size, "an order that nobody was told of");
+  requests += seen.asked;
   check(seen.refused > 0, "nobody was refused: the crowd was too small to ask anything");
   console.log(
     `${language}: ${seen.asked} requests of ${CUSTOMERS} at once, ${seen.refused} refused, in ${Math.round(ms)} ms; every law holds`,
@@ -197,8 +201,54 @@ async function late(language: string): Promise<void> {
   console.log(`${language}: ${2 * placed} requests that came behind up to 20,000 things that were due have their answers`);
 }
 
-for (const language of process.argv.slice(2)) {
+/** Until it is so, for ten seconds: a server tries a store again each second. */
+async function soon(is: () => boolean | Promise<boolean>, what: string): Promise<void> {
+  const end = performance.now() + 10_000;
+  while (!(await is())) {
+    check(performance.now() < end, what);
+    await Bun.sleep(100);
+  }
+}
+
+/** A folder that takes no file, as a full disk: whoever asks is told so, nobody ends, and afterwards all goes on. */
+async function full(language: string): Promise<void> {
+  const { shop, customers } = open(language, 1);
+  using _ = shop;
+  const key = customers[0]?.key;
+  const places = async (server: Server) => (await server.ask("POST", "/orders", key, { lines: [{ sku: "tea", count: 1 }] })).status;
+  const server = await shop.serve();
+  check((await places(server)) === 200, "nothing is wrong yet");
+  shop.takesFiles(false);
+  check((await places(server)) === 503, "it says that it wrote what nobody could write");
+  // Something falls due, and nobody asks.
+  shop.wait(1);
+  await Bun.sleep(3_000);
+  check(server.lives, `it ended: ${server.log.slice(-200)}`);
+  check((await places(server)) === 503, "it answers no more");
+  shop.takesFiles(true);
+  await soon(async () => (await places(server)) === 200, "it does not go on");
+  await server.end();
+  lawful(shop.store());
+  check(shop.store().Order.length === 2, `${shop.store().Order.length} orders are stored of 2`);
+
+  // Lines are sent, and then taken out of the store: they are sent once, however long it does not let go of them.
+  shop.leave(["a", "b"]);
+  shop.takesFiles(false);
+  const next = await shop.serve();
+  await Bun.sleep(3_000);
+  check(next.lives, `it ended with lines to send: ${next.log.slice(-200)}`);
+  check((await next.ask("GET", "/goods")).status === 200, "it answers no question");
+  shop.takesFiles(true);
+  await soon(() => shop.store().kernel.lines.length === 0, "the lines are there still");
+  await next.end();
+  check((await next.out) === "a\nb\n", `it said ${JSON.stringify(await next.out)}`);
+  console.log(`${language}: a store that takes no write for a while costs nobody the server, and no line comes twice`);
+}
+
+for (const language of chosen()) {
   await crowd(language);
   await kills(language);
   await late(language);
+  await full(language);
 }
+asked(requests, "requests of the crowd");

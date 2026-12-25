@@ -440,6 +440,7 @@ pub fn checks(g: &Gen<'_>) -> Unit {
             sees.world()
         );
         world.push_str(&registers(g, &mut gens));
+        world.push_str(&crate::things::keys(g));
     }
     if let Some(k) = lir.kernel.as_ref().filter(|_| lir.has_traces()) {
         world.push_str(&laws::passing(g, k));

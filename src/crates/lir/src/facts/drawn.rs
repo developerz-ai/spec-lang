@@ -18,6 +18,7 @@ pub(crate) fn corpus() -> impl Iterator<Item = (String, Lir)> {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut dirs: Vec<_> = std::fs::read_dir(src.join("corpus")).unwrap().map(|e| e.unwrap().path()).collect();
     dirs.retain(|d| d.is_dir());
+    assert!(dirs.len() > 200, "found only {} programs", dirs.len());
     dirs.extend(["todo-app", "platformer"].map(|poc| src.join("../pocs").join(poc).join("src")));
     dirs.into_iter().filter_map(|dir| {
         let p = Checked::typed(spec_lang_ir::load_project(&dir).ok()?).ok()?;

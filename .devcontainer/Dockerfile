@@ -6,7 +6,7 @@ FROM ghcr.io/astral-sh/uv:0.14@sha256:63f073253f2826c7776cfd6072c08003422c4ada0e
 FROM ruby:4.0-trixie@sha256:cac7ef0b451e3e19621bc7991f8dd0dd045f4ee57fe208ffbd2e23a9cfc38d49
 RUN apt-get update -qq \
   && apt-get install -y -qq --no-install-recommends ccache chromium clang cmake gh git jq ninja-build rustup shellcheck strace sudo valgrind xvfb \
-    libgl-dev libgl1-mesa-dri libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev \
+    libcurl4-openssl-dev libgl-dev libgl1-mesa-dri libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev \
   && rm -rf /var/lib/apt/lists/* \
   && useradd --create-home --shell /bin/bash dev \
   && echo "dev ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/dev \

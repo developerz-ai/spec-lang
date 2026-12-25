@@ -76,7 +76,7 @@ fn every_verb_answers_in_one_form() {
         ),
         ("edit", TODO, &["--dry-run", "--remove", "board.tasks"], false, &["written", "stage", "changed", "removed"]),
         ("edit", TODO, &["--dry-run", "--remove", "board.none"], false, &["written"]),
-        ("prove", PROVE, &["next"], false, &["counts", "trusts", "declarations", "laws", "ledger"]),
+        ("prove", PROVE, &["next"], false, &["counts", "trusts", "declarations", "laws", "notSeen", "ledger"]),
         ("prove", PROVE, &["nowhere"], false, &["why"]),
         ("prove", CHECK, &[], false, &["stage"]),
         (

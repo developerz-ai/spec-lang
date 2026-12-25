@@ -17,7 +17,7 @@ pub(super) struct Red<'a> {
     trial: &'a Trial<'a>,
     pub(super) check: Check,
     pub(super) name: String,
-    /// What it comes to as the program is, up to the run that breaks it.
+    /// What it comes to as the program is: on the case that breaks it, and where none is known up to there.
     came: Came,
     /// Whether that was more than it may take, so that more would have come.
     is_cut: bool,
@@ -30,12 +30,18 @@ pub(super) struct Red<'a> {
 }
 
 impl<'a> Red<'a> {
-    pub(super) fn of(trial: &'a Trial<'a>, check: Check) -> Self {
-        let p = &trial.base.program.prog;
-        let mut unchanged = Runner::tracing(&trial.base.program, trial.config, ONE);
+    /// `case` is what broke it, as its result says ([`spec_lang_testing::CheckResult::case`]).
+    pub(super) fn of(trial: &'a Trial<'a>, check: Check, case: Option<&Json>) -> Self {
+        let (program, p) = (&trial.base.program, &trial.base.program.prog);
+        // An edit that this case does not come to leaves it broken, whatever the other runs came to.
+        let known = case.and_then(|case| Found::read(p, check, case));
+        let alone = known.and_then(|found| Runner::tracing(program, trial.config, ONE).came_of(check, &found));
+        let runner = if alone.is_some() { Runner::allowed } else { Runner::tracing };
+        let mut unchanged = runner(program, trial.config, ONE);
         let Judged { found, came, .. } = unchanged.check(check);
-        let found = found.and_then(|found| found.json(p));
-        let (one, is_cut) = (like(unchanged.longest(), ONE), unchanged.ran_out());
+        let found = case.cloned().or_else(|| found.and_then(|found| found.json(p)));
+        let (one, is_cut) = (like(unchanged.longest(), ONE), alone.is_none() && unchanged.ran_out());
+        let came = alone.unwrap_or(came);
         Red { trial, check, name: check.name(p), came, is_cut, found, steps: unchanged.steps(), one }
     }
 

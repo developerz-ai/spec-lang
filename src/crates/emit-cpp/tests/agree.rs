@@ -46,7 +46,9 @@ fn every_check_ends_as_the_evaluator_says() {
         let got = |l| (field(l, "check").to_string(), field(l, "status"), support::said(l, "code").map(str::to_string));
         let got: Vec<_> = said.lines().map(got).collect();
         assert_eq!(got, expected, "{name}: {said}{complaint}");
-        assert_eq!(code, Some(0), "{name}: a failing check is a line, not an exit code");
+        let green =
+            |(_, status, code): &(_, &str, Option<String>)| *status == "pass" || code.as_deref() == Some("B-FOREIGN");
+        assert_eq!(code, Some(i32::from(!expected.iter().all(green))), "{name}: {said}");
 
         let shard = |i: &str| batch.run(name, &["--shard", i]).1;
         let (even, odd) = (shard("0/2"), shard("1/2"));

@@ -152,7 +152,7 @@ fn a_failed_step_ends_the_attempt_and_undoes_only_itself() {
     settle(&mut it);
     assert_eq!(state(&it, "log"), r#"["1", "3"]"#);
     let dead: Vec<(u32, &str, i128)> =
-        it.world.flight.dead.iter().map(|d| (d.attempt, d.error.name.as_ref(), d.at)).collect();
+        it.world.flight.dead.values().map(|d| (d.attempt, d.error.name.as_ref(), d.at)).collect();
     assert_eq!(dead, [(1, "Bad", 0)]);
     assert!(it.world.flight.runs.is_empty(), "without a key nothing stays of a run");
 }
@@ -283,7 +283,7 @@ fn after_the_last_try_the_rule_it_names_runs_once() {
     it.advance(100 * S).unwrap();
     assert_eq!(state(&it, "log"), r#"["9", "9", "9", "gave up 9"]"#);
     let dead = &it.world.flight.dead;
-    assert_eq!(dead.iter().map(|d| (d.attempt, d.at)).collect::<Vec<_>>(), [(3, 4 * S)]);
+    assert_eq!(dead.values().map(|d| (d.attempt, d.at)).collect::<Vec<_>>(), [(3, 4 * S)]);
 }
 
 #[test]
@@ -519,7 +519,7 @@ fn a_timeout_ends_a_race_that_nobody_has_won_and_what_was_done_stays() {
         step(&p, &mut it, "timed", &[]);
         two_steps(&mut it, rest);
         assert_eq!(state(&it, "log"), log);
-        assert_eq!(it.world.flight.dead.iter().map(|d| &*d.error.name).collect::<Vec<_>>(), dead);
+        assert_eq!(it.world.flight.dead.values().map(|d| &*d.error.name).collect::<Vec<_>>(), dead);
     }
 }
 

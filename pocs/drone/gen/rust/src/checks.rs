@@ -8,6 +8,22 @@ use crate::machine::Draw;
 use crate::rt::float::Float;
 use crate::rt::time::Time;
 
+/// `drone.air.swing case[0]`.
+fn case_0(_: &mut Machine) -> R<()> {
+    let got = rt::settle(crate::drone::air::swing(1))?;
+    rt::digest::reply(&got);
+    let want: Float = -Float::new(0.9999999990686774);
+    rt::row_value(got, want)
+}
+
+/// `drone.air.swing case[1]`.
+fn case_1(_: &mut Machine) -> R<()> {
+    let got = rt::settle(crate::drone::air::swing(2147483646))?;
+    rt::digest::reply(&got);
+    let want: Float = Float::new(0.9999999990686774);
+    rt::row_value(got, want)
+}
+
 /// The parameters of `drone.body.a_parabola`.
 fn law_0(m: &mut Machine, draw: &mut Draw<'_>) -> R<Claim<Machine>> {
     let a0 = crate::draw::float_with_unit_range(m, draw)?;
@@ -51,7 +67,7 @@ fn law_1(m: &mut Machine, draw: &mut Draw<'_>) -> R<Claim<Machine>> {
 }
 
 /// `drone.body.falls_against_the_air case[0]`: the row's values.
-fn case_3(_: &mut Machine) -> R<Body<Machine>> {
+fn case_5(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = Time(500000000);
     let a1 = crate::units::FloatMPerS(-(Float::new(4.445628280762495)));
     Ok(
@@ -65,7 +81,7 @@ fn case_3(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `drone.body.falls_against_the_air case[1]`: the row's values.
-fn case_4(_: &mut Machine) -> R<Body<Machine>> {
+fn case_6(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = Time(1000000000);
     let a1 = crate::units::FloatMPerS(-(Float::new(8.085400870975946)));
     Ok(
@@ -79,7 +95,7 @@ fn case_4(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `drone.body.falls_against_the_air case[2]`: the row's values.
-fn case_5(_: &mut Machine) -> R<Body<Machine>> {
+fn case_7(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = Time(3000000000_i128);
     let a1 = crate::units::FloatMPerS(-(Float::new(17.138211952853247)));
     Ok(
@@ -180,7 +196,7 @@ fn law_6(m: &mut Machine, draw: &mut Draw<'_>) -> R<Claim<Machine>> {
 }
 
 /// `drone.laws.reaches_a_new_height case[0]`: the row's values.
-fn case_12(_: &mut Machine) -> R<Body<Machine>> {
+fn case_15(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = crate::units::FloatM(Float::new(2.0));
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -193,7 +209,7 @@ fn case_12(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `drone.laws.reaches_a_new_height case[1]`: the row's values.
-fn case_13(_: &mut Machine) -> R<Body<Machine>> {
+fn case_16(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = crate::units::FloatM(-(Float::new(2.0)));
     Ok(
         Box::new(move |m: &mut Machine| {
@@ -206,7 +222,7 @@ fn case_13(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `drone.laws.holds_its_place case[0]`: the row's values.
-fn case_14(_: &mut Machine) -> R<Body<Machine>> {
+fn case_17(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = crate::units::FloatMPerS(Float::new(6.0));
     let a1 = crate::units::FloatMPerS(Float::new(2.0));
     Ok(
@@ -220,7 +236,7 @@ fn case_14(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `drone.laws.holds_its_place case[1]`: the row's values.
-fn case_15(_: &mut Machine) -> R<Body<Machine>> {
+fn case_18(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = crate::units::FloatMPerS(Float::new(6.0));
     let a1 = crate::units::FloatMPerS(-(Float::new(2.0)));
     Ok(
@@ -234,7 +250,7 @@ fn case_15(_: &mut Machine) -> R<Body<Machine>> {
 }
 
 /// `drone.laws.holds_its_place case[2]`: the row's values.
-fn case_16(_: &mut Machine) -> R<Body<Machine>> {
+fn case_19(_: &mut Machine) -> R<Body<Machine>> {
     let a0 = crate::units::FloatMPerS(-(Float::new(6.0)));
     let a1 = crate::units::FloatMPerS(Float::new(0.0));
     Ok(
@@ -286,8 +302,130 @@ fn law_8(m: &mut Machine, draw: &mut Draw<'_>) -> R<Claim<Machine>> {
     )
 }
 
+/// `drone.pilot.aim case[0]`.
+fn case_25(_: &mut Machine) -> R<()> {
+    let got = rt::settle(
+        crate::drone::pilot::aim(
+            &[
+                crate::drone::pilot::Point {
+                    x: crate::units::FloatM(Float::new(5.0)),
+                    z: crate::units::FloatM(Float::new(10.0)),
+                },
+            ],
+            0,
+        ),
+    )?;
+    rt::digest::reply(&got);
+    let want: crate::drone::pilot::Point = crate::drone::pilot::Point {
+        x: crate::units::FloatM(Float::new(5.0)),
+        z: crate::units::FloatM(Float::new(10.0)),
+    };
+    rt::row_value(got, want)
+}
+
+/// `drone.pilot.aim case[1]`.
+fn case_26(_: &mut Machine) -> R<()> {
+    let got = rt::settle(
+        crate::drone::pilot::aim(
+            &[
+                crate::drone::pilot::Point {
+                    x: crate::units::FloatM(Float::new(5.0)),
+                    z: crate::units::FloatM(Float::new(1.9)),
+                },
+            ],
+            0,
+        ),
+    )?;
+    rt::digest::reply(&got);
+    let want: crate::drone::pilot::Point = crate::drone::pilot::Point {
+        x: crate::units::FloatM(Float::new(5.0)),
+        z: crate::units::FloatM(Float::new(2.0)),
+    };
+    rt::row_value(got, want)
+}
+
+/// `drone.pilot.aim case[2]`.
+fn case_27(_: &mut Machine) -> R<()> {
+    let got = rt::settle(
+        crate::drone::pilot::aim(
+            &[
+                crate::drone::pilot::Point {
+                    x: crate::units::FloatM(Float::new(5.0)),
+                    z: crate::units::FloatM(Float::new(119.0)),
+                },
+            ],
+            0,
+        ),
+    )?;
+    rt::digest::reply(&got);
+    let want: crate::drone::pilot::Point = crate::drone::pilot::Point {
+        x: crate::units::FloatM(Float::new(5.0)),
+        z: crate::units::FloatM(Float::new(118.0)),
+    };
+    rt::row_value(got, want)
+}
+
+/// `drone.pilot.aim case[3]`.
+fn case_28(_: &mut Machine) -> R<()> {
+    let got = rt::settle(
+        crate::drone::pilot::aim(&Vec::<crate::drone::pilot::Point>::new(), 0),
+    )?;
+    rt::digest::reply(&got);
+    let want: crate::drone::pilot::Point = crate::drone::pilot::Point {
+        x: crate::units::FloatM(Float::new(0.0)),
+        z: crate::units::FloatM(Float::new(2.0)),
+    };
+    rt::row_value(got, want)
+}
+
+/// `drone.pilot.is_near case[0]`.
+fn case_29(_: &mut Machine) -> R<()> {
+    let got = rt::settle(
+        crate::drone::pilot::is_near(
+            &(crate::drone::pilot::Reading {
+                x: crate::units::FloatM(Float::new(3.5)),
+                z: crate::units::FloatM(Float::new(10.0)),
+                lean: crate::units::FloatRad(Float::new(0.0)),
+                vx: crate::units::FloatMPerS(Float::new(0.0)),
+                vz: crate::units::FloatMPerS(Float::new(0.0)),
+                turn: crate::units::FloatRadPerS(Float::new(0.0)),
+            }),
+            &(crate::drone::pilot::Point {
+                x: crate::units::FloatM(Float::new(3.0)),
+                z: crate::units::FloatM(Float::new(10.0)),
+            }),
+        ),
+    )?;
+    rt::digest::reply(&got);
+    let want: bool = true;
+    rt::row_value(got, want)
+}
+
+/// `drone.pilot.is_near case[1]`.
+fn case_30(_: &mut Machine) -> R<()> {
+    let got = rt::settle(
+        crate::drone::pilot::is_near(
+            &(crate::drone::pilot::Reading {
+                x: crate::units::FloatM(Float::new(3.0)),
+                z: crate::units::FloatM(Float::new(9.4)),
+                lean: crate::units::FloatRad(Float::new(0.0)),
+                vx: crate::units::FloatMPerS(Float::new(0.0)),
+                vz: crate::units::FloatMPerS(Float::new(0.0)),
+                turn: crate::units::FloatRadPerS(Float::new(0.0)),
+            }),
+            &(crate::drone::pilot::Point {
+                x: crate::units::FloatM(Float::new(3.0)),
+                z: crate::units::FloatM(Float::new(10.0)),
+            }),
+        ),
+    )?;
+    rt::digest::reply(&got);
+    let want: bool = false;
+    rt::row_value(got, want)
+}
+
 /// `drone.plan.read case[0]`.
-fn case_22(_: &mut Machine) -> R<()> {
+fn case_31(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::drone::plan::read("0,10 20,10"))?;
     rt::digest::reply(&got);
     let want: Vec<crate::drone::pilot::Point> = vec![
@@ -304,7 +442,7 @@ fn case_22(_: &mut Machine) -> R<()> {
 }
 
 /// `drone.plan.read case[1]`.
-fn case_23(_: &mut Machine) -> R<()> {
+fn case_32(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::drone::plan::read(" 0,10   -2.5,0.25 "))?;
     rt::digest::reply(&got);
     let want: Vec<crate::drone::pilot::Point> = vec![
@@ -321,70 +459,70 @@ fn case_23(_: &mut Machine) -> R<()> {
 }
 
 /// `drone.plan.read case[2]`.
-fn case_24(_: &mut Machine) -> R<()> {
+fn case_33(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::drone::plan::read("0,10"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NoPlan", vec![])
 }
 
 /// `drone.plan.read case[3]`.
-fn case_25(_: &mut Machine) -> R<()> {
+fn case_34(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::drone::plan::read(""))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NoPlan", vec![])
 }
 
 /// `drone.plan.read case[4]`.
-fn case_26(_: &mut Machine) -> R<()> {
+fn case_35(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::drone::plan::read("0,10 20"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NoPlan", vec![])
 }
 
 /// `drone.plan.read case[5]`.
-fn case_27(_: &mut Machine) -> R<()> {
+fn case_36(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::drone::plan::read("0,10 20,10,5"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NoPlan", vec![])
 }
 
 /// `drone.plan.read case[6]`.
-fn case_28(_: &mut Machine) -> R<()> {
+fn case_37(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::drone::plan::read("0,10 x,10"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NoPlan", vec![])
 }
 
 /// `drone.plan.read case[7]`.
-fn case_29(_: &mut Machine) -> R<()> {
+fn case_38(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::drone::plan::read("0,10 1.,10"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NoPlan", vec![])
 }
 
 /// `drone.plan.read case[8]`.
-fn case_30(_: &mut Machine) -> R<()> {
+fn case_39(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::drone::plan::read("0,10 1.2.3,10"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NoPlan", vec![])
 }
 
 /// `drone.plan.read case[9]`.
-fn case_31(_: &mut Machine) -> R<()> {
+fn case_40(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::drone::plan::read("0,10 1.2345,10"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NoPlan", vec![])
 }
 
 /// `drone.plan.read case[10]`.
-fn case_32(_: &mut Machine) -> R<()> {
+fn case_41(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::drone::plan::read("0,10 --1,10"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NoPlan", vec![])
 }
 
 /// `drone.plan.read case[11]`.
-fn case_33(_: &mut Machine) -> R<()> {
+fn case_42(_: &mut Machine) -> R<()> {
     let got = rt::settle(crate::drone::plan::read("0,10 1000,10"))?;
     rt::digest::reply(&got);
     rt::row_fail(got, "NoPlan", vec![])
@@ -411,6 +549,12 @@ pub static TESTS: &[TestDecl<Machine>] = &[
         has_params: false,
         given: &[],
         run: crate::drone::flight::as_another_program_flies_it,
+    },
+    TestDecl {
+        name: "drone.laws.it_learns_while_a_motor_has_room",
+        has_params: false,
+        given: &[],
+        run: crate::drone::laws::it_learns_while_a_motor_has_room,
     },
     TestDecl {
         name: "drone.laws.reaches_a_new_height",
@@ -452,6 +596,12 @@ pub static TESTS: &[TestDecl<Machine>] = &[
         given: &[],
         run: crate::drone::plan::the_most_points,
     },
+    TestDecl {
+        name: "drone.world.one_reading_is_lost",
+        has_params: false,
+        given: &[],
+        run: crate::drone::world::one_reading_is_lost,
+    },
 ];
 
 /// Every law over traces, by number.
@@ -459,6 +609,14 @@ pub static LAWS: &[LawDecl<Machine>] = &[];
 
 /// Every check, in the order `spec-lang test` runs them.
 pub static CHECKS: &[Check<Machine>] = &[
+    Check {
+        name: "drone.air.swing case[0]",
+        what: What::Case(case_0),
+    },
+    Check {
+        name: "drone.air.swing case[1]",
+        what: What::Case(case_1),
+    },
     Check {
         name: "drone.air.as_published",
         what: What::Test(0),
@@ -546,21 +704,21 @@ pub static CHECKS: &[Check<Machine>] = &[
         name: "drone.body.falls_against_the_air case[0]",
         what: What::TestCase {
             test: 1,
-            args: case_3,
+            args: case_5,
         },
     },
     Check {
         name: "drone.body.falls_against_the_air case[1]",
         what: What::TestCase {
             test: 1,
-            args: case_4,
+            args: case_6,
         },
     },
     Check {
         name: "drone.body.falls_against_the_air case[2]",
         what: What::TestCase {
             test: 1,
-            args: case_5,
+            args: case_7,
         },
     },
     Check {
@@ -778,6 +936,10 @@ pub static CHECKS: &[Check<Machine>] = &[
         },
     },
     Check {
+        name: "drone.laws.it_learns_while_a_motor_has_room",
+        what: What::Test(3),
+    },
+    Check {
         name: "drone.laws.back_after_a_gust",
         what: What::Claim {
             law: "drone.laws.back_after_a_gust",
@@ -831,36 +993,36 @@ pub static CHECKS: &[Check<Machine>] = &[
     Check {
         name: "drone.laws.reaches_a_new_height case[0]",
         what: What::TestCase {
-            test: 3,
-            args: case_12,
-        },
-    },
-    Check {
-        name: "drone.laws.reaches_a_new_height case[1]",
-        what: What::TestCase {
-            test: 3,
-            args: case_13,
-        },
-    },
-    Check {
-        name: "drone.laws.holds_its_place case[0]",
-        what: What::TestCase {
-            test: 4,
-            args: case_14,
-        },
-    },
-    Check {
-        name: "drone.laws.holds_its_place case[1]",
-        what: What::TestCase {
             test: 4,
             args: case_15,
         },
     },
     Check {
-        name: "drone.laws.holds_its_place case[2]",
+        name: "drone.laws.reaches_a_new_height case[1]",
         what: What::TestCase {
             test: 4,
             args: case_16,
+        },
+    },
+    Check {
+        name: "drone.laws.holds_its_place case[0]",
+        what: What::TestCase {
+            test: 5,
+            args: case_17,
+        },
+    },
+    Check {
+        name: "drone.laws.holds_its_place case[1]",
+        what: What::TestCase {
+            test: 5,
+            args: case_18,
+        },
+    },
+    Check {
+        name: "drone.laws.holds_its_place case[2]",
+        what: What::TestCase {
+            test: 5,
+            args: case_19,
         },
     },
     Check {
@@ -963,66 +1125,94 @@ pub static CHECKS: &[Check<Machine>] = &[
     },
     Check {
         name: "drone.log.what_a_flight_says",
-        what: What::Test(5),
-    },
-    Check {
-        name: "drone.log.how_long_it_flies",
         what: What::Test(6),
     },
     Check {
-        name: "drone.log.counts_points_in_their_order",
+        name: "drone.log.how_long_it_flies",
         what: What::Test(7),
     },
     Check {
-        name: "drone.plan.read case[0]",
-        what: What::Case(case_22),
+        name: "drone.log.counts_points_in_their_order",
+        what: What::Test(8),
     },
     Check {
-        name: "drone.plan.read case[1]",
-        what: What::Case(case_23),
-    },
-    Check {
-        name: "drone.plan.read case[2]",
-        what: What::Case(case_24),
-    },
-    Check {
-        name: "drone.plan.read case[3]",
+        name: "drone.pilot.aim case[0]",
         what: What::Case(case_25),
     },
     Check {
-        name: "drone.plan.read case[4]",
+        name: "drone.pilot.aim case[1]",
         what: What::Case(case_26),
     },
     Check {
-        name: "drone.plan.read case[5]",
+        name: "drone.pilot.aim case[2]",
         what: What::Case(case_27),
     },
     Check {
-        name: "drone.plan.read case[6]",
+        name: "drone.pilot.aim case[3]",
         what: What::Case(case_28),
     },
     Check {
-        name: "drone.plan.read case[7]",
+        name: "drone.pilot.is_near case[0]",
         what: What::Case(case_29),
     },
     Check {
-        name: "drone.plan.read case[8]",
+        name: "drone.pilot.is_near case[1]",
         what: What::Case(case_30),
     },
     Check {
-        name: "drone.plan.read case[9]",
+        name: "drone.plan.read case[0]",
         what: What::Case(case_31),
     },
     Check {
-        name: "drone.plan.read case[10]",
+        name: "drone.plan.read case[1]",
         what: What::Case(case_32),
     },
     Check {
-        name: "drone.plan.read case[11]",
+        name: "drone.plan.read case[2]",
         what: What::Case(case_33),
     },
     Check {
+        name: "drone.plan.read case[3]",
+        what: What::Case(case_34),
+    },
+    Check {
+        name: "drone.plan.read case[4]",
+        what: What::Case(case_35),
+    },
+    Check {
+        name: "drone.plan.read case[5]",
+        what: What::Case(case_36),
+    },
+    Check {
+        name: "drone.plan.read case[6]",
+        what: What::Case(case_37),
+    },
+    Check {
+        name: "drone.plan.read case[7]",
+        what: What::Case(case_38),
+    },
+    Check {
+        name: "drone.plan.read case[8]",
+        what: What::Case(case_39),
+    },
+    Check {
+        name: "drone.plan.read case[9]",
+        what: What::Case(case_40),
+    },
+    Check {
+        name: "drone.plan.read case[10]",
+        what: What::Case(case_41),
+    },
+    Check {
+        name: "drone.plan.read case[11]",
+        what: What::Case(case_42),
+    },
+    Check {
         name: "drone.plan.the_most_points",
-        what: What::Test(8),
+        what: What::Test(9),
+    },
+    Check {
+        name: "drone.world.one_reading_is_lost",
+        what: What::Test(10),
     },
 ];

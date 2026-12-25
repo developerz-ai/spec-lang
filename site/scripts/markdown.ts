@@ -3,6 +3,7 @@
 
 import { statSync } from "node:fs";
 import { join, posix } from "node:path";
+import { fences } from "../../scripts/docs/fences.ts";
 import { ROOT } from "../../scripts/lib/files.ts";
 import { anchor } from "../../scripts/lib/markdown.ts";
 import { addressOf, link, REPOSITORY } from "./address.ts";
@@ -23,8 +24,12 @@ export type Rendered = { title: string; html: string; description: string; headi
 export type Around = {
   /** Every file that has a page. */
   pages: ReadonlySet<string>;
+  /** By `keyOf`. */
   programs: ReadonlyMap<string, Known>;
 };
+
+/** A program is its text and what a comment puts around it: the same text may stand bare on one page and cut on another. */
+export const keyOf = (source: string, around: string): string => `${withoutMarks(source).trim()}\n${around}`;
 
 /** What the interpreter said of the program a fence shows, whether lines of it are left out there, and the fragment with
  * which the playground opens the whole of it. */
@@ -45,6 +50,7 @@ export function render(file: string, text: string, around: Around): Rendered {
   const headings: Heading[] = [];
   const images: string[] = [];
   const ids = new Map<string, number>();
+  const arounds = Map.groupBy(fences(text), (fence) => withoutMarks(fence.source).trim());
 
   const heading = (html: string, level: number): string => {
     const base = anchor(textOf(html));
@@ -78,7 +84,11 @@ export function render(file: string, text: string, around: Around): Rendered {
     emphasis: (html) => `<em>${html}</em>`,
     strikethrough: (html) => `<del>${html}</del>`,
     codespan: (html) => (CODE.test(html) ? `<code class="whole">${html}</code>` : `<code>${html}</code>`),
-    code: (html, meta) => program(fromHtml(html), meta?.language, from, around),
+    code: (html, meta) => {
+      const source = fromHtml(html);
+      const known = () => around.programs.get(keyOf(source, arounds.get(withoutMarks(source).trim())?.shift()?.around ?? ""));
+      return program(source, meta?.language, from, meta?.language === "slg" ? known() : undefined);
+    },
     link: (html, { href, title }) =>
       `<a href="${toHtml(target(href, file, around.pages))}"${title ? ` title="${toHtml(title)}"` : ""}>${html}</a>`,
     image: (alt, { src }) => {
@@ -100,8 +110,7 @@ const MARK = / *\/\/~ (.*)$/;
 export const withoutMarks = (source: string): string => source.replace(new RegExp(MARK, "gm"), "");
 
 /** A program, with a sign when it is a whole one, and under a marked line what it got. */
-function program(source: string, language: string | undefined, from: string, { programs }: Around): string {
-  const known = language === "slg" ? programs.get(withoutMarks(source).trim()) : undefined;
+function program(source: string, language: string | undefined, from: string, known: Known | undefined): string {
   const marks = language === "slg" ? source.split("\n").map((line) => MARK.exec(line)?.[1]) : [];
   const lines = coloured(language === "slg" ? withoutMarks(source) : source, language).map((line, i) => {
     const mark = marks[i];

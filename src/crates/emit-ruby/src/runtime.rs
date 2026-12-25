@@ -29,6 +29,7 @@ const BASE: &[(&str, &str)] = &[
     file!("testing/seen.rb"),
     file!("testing/generate.rb"),
     file!("testing/suite.rb"),
+    file!("testing/close.rb"),
     file!("testing/law.rb"),
     file!("testing/claim.rb"),
     file!("testing/runner.rb"),
@@ -64,6 +65,7 @@ const TESTING: &[Family] = &[
     (file!("testing/numbers.rb"), &["word.rb", "decimal.rb", "exact.rb", "float.rb"]),
     (file!("testing/patterns.rb"), &["regex.rb"]),
     // The tests of a program in which something waits run on a machine of their own.
+    (file!("testing/follows.rb"), &["schedule.rb"]),
     (file!("testing/passes.rb"), &["schedule.rb"]),
     (file!("testing/scheduler.rb"), &["schedule.rb"]),
     (file!("testing/choices.rb"), &["schedule.rb"]),

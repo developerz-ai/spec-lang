@@ -82,7 +82,7 @@ fn follow<P: Passes>(laws: &Laws<'_, P>, l: usize, point: Point) -> Result<Follo
     let mut run = Executed::at(m.world().clone(), m.clock());
     // Where only time starts the run nobody calls.
     let rule = rng.pick(&callable(&m, passing.calls_out)).copied();
-    let call = rule.map(|rule| random_call(&mut m, &mut rng, &law.mentions, rule)).transpose()?;
+    let call = rule.map(|rule| random_call(&mut m, &mut rng, &law.mentions, rule, None)).transpose()?;
     let is_task = rule.is_some_and(|rule| P::tasks().contains(&rule));
     let end = drawing(&mut m, &mut rng, |m| scene(m, call.as_ref(), point.twice, is_task));
     taken(&mut m, &mut run);

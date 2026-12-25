@@ -80,14 +80,14 @@ module Spec
         machine.order = nil
       end
 
-      def next_choice(machine)
+      def next_choice(machine, close = nil)
         ready = machine.ready
-        rules = callable(machine, @law.traced)
+        rules = callable(machine, close ? close.rules : @law.traced)
         case kind = next_kind(machine, rules, ready)
-        when :call then choice(kind, random_event(machine, rules))
+        when :call then choice(kind, random_event(machine, rules, close))
         when :ready then choice(kind, one_of(ready.size))
         when :again then choice(kind, one_of(machine.trail.again.size))
-        when :advance then next_time(machine)
+        when :advance then (next_moment(machine) if close && @rng.chance(3, 4)) || next_time(machine)
         when :crash then choice(kind)
         end
       end
@@ -136,6 +136,29 @@ module Spec
         return choice(:due, one_of(due.size)) if due.any? && @rng.below(2).zero?
 
         choice(:advance, [a_length, 1].max)
+      end
+
+      # Time goes to the next moment, just before it or just after it: one at which something is due, or one that the world
+      # keeps, or a length of the program after it. Nil where none is to come.
+      def next_moment(machine)
+        due = machine.due_next
+        falls = [due.first.at, machine.now].max if due.any?
+        edge = next_edge(machine)
+        at = falls && (edge.nil? || @rng.chance(1, 2)) ? falls : edge
+        return if at.nil?
+
+        by = at - machine.now
+        case @rng.below(4)
+        when 0 then at == falls ? choice(:due, one_of(due.size)) : choice(:advance, by)
+        when 1 then choice(:advance, [by - 1, 1].max)
+        else choice(:advance, by + 1)
+        end
+      end
+
+      def next_edge(machine)
+        lengths = @program.schedule.durations
+        kept = Seen.all(Seen.places(@program, machine.world)).times
+        kept.product(lengths).map(&:sum).select { |at| at > machine.now }.min
       end
 
       # One of the lengths the program is written with, one more, one less, or any up to twice the longest.

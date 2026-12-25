@@ -2,7 +2,7 @@
 
 ## Result
 
-- **Green:** `bin/check spec`: 82 checks, 14 of them laws over a network that delays, repeats and reorders; `gen/` is what the source prints; the scripts and the five rivals.
+- **Green:** `bin/check spec`: 96 checks, 17 of them laws over a network that delays, repeats and reorders; `gen/` is what the source prints; the scripts and the five rivals.
 - **Green:** `bin/check apps`: each printed program passes its own gate, and all four give the known answers of `vectors/`.
 - **Mixed company:** in all four seatings everybody reads what each program reads when it plays the story alone.
 

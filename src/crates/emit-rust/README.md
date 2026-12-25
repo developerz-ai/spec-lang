@@ -61,7 +61,8 @@ What every printer needs is not here: names, library runtimes, the app's model, 
 | A constant | a literal is a `const`; any other is a function, `move_table()?`, that lends the one value it works out the first time |
 | `@memo(size: n)` | `rt::memo::kept`, per thread: the last `n` arguments with what they gave |
 | `fits` | `a + b` where `lir::facts` says the result is an `Int`; else `rt::int::add(a, b)?` |
-| Clippy's limits | a function wider than 7 parameters, a type or a call larger than 200 bytes, or a type more complex than 250 as clippy counts, is as its author made it: `clippy.toml` then says the program's own number |
+| What clippy is asked | of the runtimes everything. Of the program what the printer can get wrong: `src/lints.rs` prints what is off into `src/lib.rs`, each with its reason. That something is always so, said twice or read by nobody is the author's, whom `spec-lang` tells |
+| Clippy's limit | a sum or a call larger than 200 bytes is as its author made it: `clippy.toml` then says the program's own number |
 | The machine | `m: &mut Machine` first, only where a declaration needs it (a state, a rule, an effect, a function value) |
 | A rule | what `facts` says it needs. One that never refuses after a write is a plain function; any other is `rt::undo::atomic`: each write pushes the old part on a log, and a halt puts the parts back, last first. A rule inside a rule shares the log |
 | `@pre`, `@post` | a line each around the body, `rt::contract::pre(n >= 0, "..")?`, which stops with `E-CLAIM-PRE` or `E-CLAIM-POST`; an `old(..)` is a local before the body. Where a trace draws calls of a rule, its `@pre` asks whether this is the drawn call: that one is then not made (`Program::drawn`), and one that a body makes stops |
@@ -99,6 +100,7 @@ What every printer needs is not here: names, library runtimes, the app's model, 
 | `executable = bin.name` | the note and parameter that name the binary; `main(&App)` of this library runs the app, or of the shape's library when the app has a shape |
 | `provides = x`, `requires = x` | the one that provides it is also `crate::libs::x` |
 | `serves = x` | `call` of the module makes what the handler `x` is asked in an app ([how](../../../libs/cli/real/README.md#a-library-that-calls-the-outside)) |
+| `calls = dir` | the module that makes these calls is `<dir>/mod.rs`, `crate::libs::<name>_calls`, and only an app that calls somebody has it. The dependencies of a `Cargo.toml` there become the app's; the `Cargo.lock` beside it, under the app's name, its lock; and `config.toml` its `.cargo/config.toml` |
 | `build = link.rs` | a build script with a `link()` function, copied to `link/<library>.rs` |
 
 A runtime reads `rt::app::App` (the manifest) and `rt::data` (values and types as data), so it never meets a program's Rust types.
@@ -125,8 +127,8 @@ Method: one Linux x86-64 machine with other builds running on it (load average 3
 - **Slower than by hand.** A tick costs 2.8 times the instructions of the hand projection. Of its 2,286 a sixth is the allocator, for the crawlers that are copied before a loop changes them and for the lists that `map` makes, and a seventh asks whether a number lies in the range of its type, which the hand projection does not ask. A whole list, set or map is copied when a claim around a written part must be asked, and by `insert` and `remove`.
 - **The stack is reserved, not measured.** A check's thread reserves 512 MiB for its 30,000 levels, about 17 KB a call; a function whose frame is larger can overflow first, and that aborts the run.
 - **The budget is per kind of work, not the engine's count.** A program near the engine's own limit can stop there and pass here, or the reverse.
-- **Lint-clean is measured, not guaranteed.** The two apps, `pocs/consensus` and the programs of `tests/printer.rs` pass clippy with warnings denied and nothing allowed. A program whose own names are not in Rust's case keeps them, and clippy says so; other corpus programs' projects print code it has remarks on.
-- A state's initial value that needs the machine, and a state whose type's claim does, are `E-UNSUPPORTED`; no program of the corpus has one.
+- **Lint-clean is measured, not guaranteed.** `bin/check` asks clippy, and not `cargo fmt` ([what a printed gate asks](../emit/README.md#what-a-printed-gate-asks)). The judge asks it of every program of the corpus and the hunt, as printed; `tests/printer.rs` asks it of a dozen programs with next to nothing off. What clippy's `style` and `complexity` would say of the others is not looked at.
+- A state's initial value that needs the machine, and a state whose type's claim does, are `E-UNSUPPORTED`; no program of the corpus has one. A call of a function that takes a function needs it, `lends(3, f: x => x + 1)`, for what it is handed may read a state; the core's own `map` and `fold` do not.
 - An app's executable cannot be named `checks`: the project has that binary already.
 - The `game` runtime checks the app's shape (the tick rule takes one record of `Bool` fields) when the app starts, not when it is built.
 - `tests/runtime.rs` leaves out the `raylib` runtime, which links a C library: only the platformer's gate runs it.

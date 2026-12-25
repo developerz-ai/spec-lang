@@ -3,7 +3,8 @@ use http;
 
 const HOOK: Url = url"https://a.example/hook";
 
-const KEY: Token = Token("k");
+const KEY: http.Secret = "whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+const OTHER: http.Secret = "whsec_BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
 state heard: List[http.Reply];
 
@@ -26,7 +27,7 @@ test it_hears_what_is_said = {
   assert heard.map(it.ok()) == [true, false];
   assert http.calls.map(it.body) == ["a", "b"] and http.calls.all(it.url == HOOK);
   assert http.calls.first.headers["topic"] == "news";
-  assert http.calls.first.verifies(KEY) and not http.calls.first.verifies(Token("other"));
+  assert http.calls.first.verifies(KEY) and not http.calls.first.verifies(OTHER);
 }
 
 test an_answer_that_is_lost_was_asked_for = {
@@ -77,4 +78,86 @@ test nobody_is_there = {
 )
 test everybody_reaches(host: Text) -> Bool = {
   return http.is_public(host);
+}
+
+const SHOP: Url = url"https://shop.example/orders";
+const INSIDE: Url = url"http://10.0.0.7:8080/";
+
+@fails(Unreachable)
+@uses(http.call)
+task ask(
+  url: Url,
+  method: http.Method = http.Post,
+  body: Text = "",
+  headers: Map[Text, Text] = Map(),
+  @secret bearer: Option[Token] = none,
+  @secret keys: Map[Text, Token] = Map(),
+  inside: Bool = false,
+) = {
+  let _ = http.call(
+    url,
+    method: method,
+    body: body,
+    headers: headers,
+    bearer: bearer,
+    keys: keys,
+    inside: inside,
+  );
+}
+
+test it_leaves_as_it_is_said = {
+  ask(SHOP, method: http.Get);
+  ask(
+    SHOP,
+    method: http.Delete,
+    headers: Map("X-Trace" -> "a\tb"),
+    keys: Map("x-api-key" -> KEY_2),
+  );
+  ask(url"http://shop.example/", body: "a");
+  ask(INSIDE, bearer: Some(KEY_2), inside: true);
+  assert http.calls.map(it.method) == [http.Get, http.Delete, http.Post, http.Post];
+  assert http.calls.map(it.inside) == [false, false, false, true];
+}
+
+const KEY_2: Token = Token("k");
+
+test what_may_not_leave_comes_nowhere = {
+  ask(url"ftp://shop.example/") -> fail Unreachable;
+  ask(url"https://me:it@shop.example/") -> fail Unreachable;
+  ask(SHOP, method: http.Get, body: "a") -> fail Unreachable;
+  for name in ["", "a b", "a:", "é", "Host", "webhook-id", "Authorization", "cookie"] {
+    ask(SHOP, headers: Map(name -> "a")) -> fail Unreachable;
+  }
+  for name in ["", "a\u{D}\n", "Host", "transfer-encoding"] {
+    ask(SHOP, keys: Map(name -> KEY_2)) -> fail Unreachable;
+  }
+  for value in ["a\u{D}\nHost: b", "é", "\u{7F}", " a", "a\t"] {
+    ask(SHOP, headers: Map("a" -> value)) -> fail Unreachable;
+  }
+  ask(SHOP, headers: Map("A" -> "1", "a" -> "2")) -> fail Unreachable;
+  ask(SHOP, headers: Map("A" -> "1"), keys: Map("a" -> KEY_2)) -> fail Unreachable;
+  ask(url"http://shop.example/", bearer: Some(KEY_2)) -> fail Unreachable;
+  ask(url"http://shop.example/", keys: Map("a" -> KEY_2)) -> fail Unreachable;
+  assert http.calls == [];
+}
+
+test only_who_says_so_reaches_inside = {
+  for u in [INSIDE, url"https://localhost/", url"https://db/", url"https://[::1]/"] {
+    ask(u) -> fail Unreachable;
+    ask(u, inside: true);
+  }
+  assert http.calls.size == 4;
+}
+
+state made: Set[http.Secret];
+
+@uses(made.write, random.read)
+rule make() = {
+  made.insert(http.secret());
+}
+
+test a_secret_is_new_each_time = {
+  make();
+  make();
+  assert made.size == 2;
 }

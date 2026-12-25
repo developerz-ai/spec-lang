@@ -85,18 +85,15 @@ void a_request_that_could_be_two_is_none() {
 void chunks_are_put_together_wherever_they_are_cut() {
   const std::string bytes = "3\r\nabc\r\n00A\r\n0123456789\r\n0\r\n\r\nGET";
   for (std::size_t cut = 0; cut < bytes.size(); ++cut) {
-    std::string body;
+    lib::http::Chunks chunks;
     std::string read = bytes.substr(0, cut);
-    bool is_last = lib::http::take_chunks(read, body);
+    bool is_last = chunks.take(read);
     read += bytes.substr(cut);
-    is_last = is_last || lib::http::take_chunks(read, body);
-    expect(is_last && body == "abc0123456789", "cut at " + std::to_string(cut));
+    is_last = is_last || chunks.take(read);
+    expect(is_last && chunks.body == "abc0123456789", "cut at " + std::to_string(cut));
   }
   const auto taken = [](std::string bytes) {
-    return refusal([&] {
-      std::string body;
-      return lib::http::take_chunks(bytes, body);
-    });
+    return refusal([&] { return lib::http::Chunks{}.take(bytes); });
   };
   for (const char* bad :
        {"3;a=b\r\nabc\r\n", "3\nabc", "3\r\nabcd\r\n", "\r\n", "-1\r\n", "000000000000003\r\n", "0\r\nX: y\r\n\r\n"}) {
@@ -132,9 +129,9 @@ void no_bytes_confuse_the_reader() {
     };
     expect(std::ranges::count_if(head.headers, is_length) <= 1, "two lengths: " + bytes);
     std::string rest = bytes.substr(end);
-    std::string body;
-    if (refusal([&] { return lib::http::take_chunks(rest, body); }) != 0) continue;
-    expect(body.size() + rest.size() <= bytes.size() - end, "more than there is: " + bytes);
+    lib::http::Chunks chunks;
+    if (refusal([&] { return chunks.take(rest); }) != 0) continue;
+    expect(chunks.body.size() + rest.size() <= bytes.size() - end, "more than there is: " + bytes);
   }
 }
 

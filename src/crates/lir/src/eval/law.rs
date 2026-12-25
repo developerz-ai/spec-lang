@@ -428,7 +428,12 @@ fn admits<'l>(ctx: &Ctx<'l>, l: LawId, states: &[Value<'l>], rng: &mut Rng) -> R
     for under in &lir.law(l).starts_under {
         let asked = lir.law(*under);
         for _ in 0..sets(asked) {
-            let others = other_params(ctx, asked, &alone, &lir.law(l).mentions, rng)?;
+            let others = match other_params(ctx, asked, &alone, &lir.law(l).mentions, rng) {
+                Ok(others) => others,
+                // Red by its own check, for want of a value: it says nothing of this world.
+                Err(_) if *under != l => break,
+                Err(d) => return Err(d),
+            };
             match ask(ctx, asked, vec![trace(&alone)], &others) {
                 None | Some(How::Open) => {}
                 Some(How::False) => return Ok(Admitted::No(*under)),

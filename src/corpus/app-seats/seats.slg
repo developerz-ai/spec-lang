@@ -1,0 +1,147 @@
+// app-seats: a server in which nothing waits, so its store is that of any app. A request can carry a value of every kind
+// that JSON writes in its own way, for whoever sends it what nobody should (src/bin/strangers).
+use cli;
+use http;
+
+type Seat = 1..=40;
+type Kind = Plain | Big(n: Int);
+type Row(n: Int, t: Text, o: Option[Text] = none);
+
+type Echo(
+  n: Option[Int],
+  t: Option[Text],
+  b: Option[Bool],
+  xs: Option[List[Int]],
+  set: Option[Set[Int]],
+  map: Option[Map[Text, Int]],
+  row: Option[Row],
+  kind: Option[Kind],
+  at: Option[Time],
+  small: Option[1..=99],
+  byte: Option[u8],
+  bytes: Option[Set[u8]],
+);
+
+state seats: Map[Seat, Id[User]];
+state texts: List[Text];
+
+@secret
+state keys: Map[Text, Id[User]] = Map("k1" -> Id(1), "k2" -> Id(2));
+
+@why("whoever holds a key is its user")
+@on(http.bearer())
+@on(http.cookie("key"))
+@on(http.header("X-Key"))
+pub fn who(key: Text) -> Option[Id[User]] = keys.get(key);
+
+@why("one seat, once")
+@on(http.post("/seats/{no}"))
+@access(true)
+@uses(seats[no].write)
+@guard(not (no in seats) else Taken)
+pub rule take(by: Id[User], no: Seat) = {
+  seats[no] = by;
+}
+
+@why("the seats of whoever asks")
+@on(http.get("/seats"))
+@access(true)
+pub fn mine(by: Id[User]) -> List[Seat] = seats.keys.filter(seats.get(it) == Some(by));
+
+@why("says what it was sent")
+@on(http.post("/echo"))
+pub rule echo(
+  n: Option[Int] = none,
+  t: Option[Text] = none,
+  b: Option[Bool] = none,
+  xs: Option[List[Int]] = none,
+  set: Option[Set[Int]] = none,
+  map: Option[Map[Text, Int]] = none,
+  row: Option[Row] = none,
+  kind: Option[Kind] = none,
+  at: Option[Time] = none,
+  small: Option[1..=99] = none,
+  byte: Option[u8] = none,
+  bytes: Option[Set[u8]] = none,
+) -> Echo = Echo(
+  n,
+  t: t,
+  b: b,
+  xs: xs,
+  set: set,
+  map: map,
+  row: row,
+  kind: kind,
+  at: at,
+  small: small,
+  byte: byte,
+  bytes: bytes,
+);
+
+@why("the same words back")
+@on(http.get("/say/{t}"))
+pub fn say(t: Text, n: Option[Int] = none, tags: List[Text] = []) -> List[Text] = [t, "{n}"] + tags;
+
+@why("keeps a text, and says so")
+@on(cli("keep"))
+@on(http.post("/texts"))
+@uses(texts.write, out.write)
+pub rule keep(t: Text) -> Int = {
+  texts.push(t);
+  out.line("{texts.size}: {t}");
+  return texts.size;
+}
+
+@why("keeps a text and says it, and promises how many there are at most: a promise that it breaks stops it")
+@on(http.post("/promise"))
+@post(result <= most)
+@uses(texts.write, out.write)
+pub rule promise(t: Text, most: Int) -> Int = {
+  texts.push(t);
+  out.line("promised {t}");
+  return texts.size;
+}
+
+@why("says a text, and keeps nothing")
+@on(http.post("/hear"))
+@uses(out.write)
+pub rule hear(t: Text) = {
+  out.line("heard {t}");
+}
+
+@why("the texts")
+@on(cli("list"))
+@uses(texts.read, out.write)
+pub rule list() = {
+  for t in texts { out.line(t); }
+}
+
+@why("the same over HTTP")
+@on(http.get("/texts"))
+pub fn kept() -> List[Text] = texts;
+
+test a_seat_is_taken_once = {
+  take(Id(1), no: 3);
+  take(Id(2), no: 3) -> fail Taken;
+  assert mine(Id(1)) == [3] and mine(Id(2)) == [];
+}
+
+test a_text_is_heard = {
+  hear("a");
+  assert kept() == [] and out.text == "heard a\n";
+}
+
+test a_text_is_kept = {
+  keep("a") -> 1;
+  keep("b") -> 2;
+  assert kept() == ["a", "b"] and out.text == "1: a\n2: b\n";
+}
+
+test it_says_what_it_was_sent = {
+  let said = echo(kind: Some(Big(n: 2)), small: Some(7));
+  assert said.kind == Some(Big(n: 2)) and said.small == Some(7) and said.n == none;
+}
+
+test whoever_has_a_key_is_known = {
+  assert who("k1") == Some(Id(1)) and who("k3") == none;
+}

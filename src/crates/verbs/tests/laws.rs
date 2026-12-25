@@ -115,6 +115,28 @@ fn what_is_written_is_not_offered_again() {
     assert!(!says(&offered).iter().any(|s| s.contains("sum of balance never changes")), "{:#?}", says(&offered));
 }
 
+/// Nothing short says of one step what this law asks, so the test for no asks for what the last call left.
+#[test]
+fn a_law_that_speaks_of_a_call_has_a_test_for_no() {
+    let stock = "
+type Item = Pen | Cup;
+state stock: Map[Item, 0..=1_000_000];
+
+@guard((stock[item] else 0) + amount <= 1_000_000 else Full)
+rule receive(item: Item, amount: 0..=1000) = {
+  stock[item] = (stock[item] else 0) + amount;
+}
+
+test pens_come_in = { receive(Pen, amount: 0); assert stock[Pen] == 0; }
+";
+    let program = Program::new("stock", stock);
+    let offered = program.laws();
+    let law = the(&offered, "receive_adds_amount");
+    assert!(law.law.contains("s.reply.is(Ok(_))") && law.law.contains("s.event.amount"), "{}", law.law);
+    let (_, red) = program.with(law.no.as_ref().expect("a test of the case"));
+    assert_eq!(red, ["m.receive_adds_amount_may_fail"]);
+}
+
 const SEATS: &str = "
 type Person = Ana | Bob | Cleo;
 type SeatNo = 1..=40;

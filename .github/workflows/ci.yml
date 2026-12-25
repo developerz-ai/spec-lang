@@ -43,6 +43,8 @@ env:
   SCRATCH: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.scratch) }}
   # A branch of bin/try may read the caches of main and its own, no other branch may read its: only small ones are kept.
   TRY: ${{ startsWith(github.ref, 'refs/heads/try/') }}
+  # Of the queue (scripts/queue/remote.ts), which reads what the jobs tell (scripts/gate/told.ts).
+  QUEUE: ${{ startsWith(github.ref, 'refs/heads/try/queue') }}
 
 jobs:
   scope:
@@ -121,7 +123,9 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: ${{ startsWith(github.ref_name, 'try/') && 10 || 256 }} # tries have a share: scripts/try/run.ts
+      # Tries have a share, but for the queue's, which everybody waits for: scripts/try/turn.ts. GitHub calls a job queued
+      # also when it is this that holds it back.
+      max-parallel: ${{ startsWith(github.ref_name, 'try/') && !startsWith(github.ref_name, 'try/queue') && 10 || 256 }}
       matrix:
         job: ${{ fromJSON(needs.scope.outputs.now) }}
     steps:
@@ -142,7 +146,9 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: ${{ startsWith(github.ref_name, 'try/') && 10 || 256 }} # tries have a share: scripts/try/run.ts
+      # Tries have a share, but for the queue's, which everybody waits for: scripts/try/turn.ts. GitHub calls a job queued
+      # also when it is this that holds it back.
+      max-parallel: ${{ startsWith(github.ref_name, 'try/') && !startsWith(github.ref_name, 'try/queue') && 10 || 256 }}
       matrix:
         job: ${{ fromJSON(needs.scope.outputs.after) }}
     steps:

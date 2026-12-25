@@ -1,0 +1,5 @@
+// A type of the language has the name too, and is not what is left when two others have it.
+use tools.Text;
+type Text(size: Int);
+fn first(of: List[Text]) -> Int = 1; //~ E-NAME-AMBIG
+fn second(of: Text) -> Int = 2; //~ E-NAME-AMBIG

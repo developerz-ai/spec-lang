@@ -110,6 +110,7 @@ fn programs() -> Vec<String> {
     let corpus = corpus.filter(|e| e.path().is_dir()).map(|e| format!("src/corpus/{}", e.file_name().display()));
     let mut all: Vec<String> = corpus.chain(["pocs/todo-app/src", "pocs/platformer/src"].map(String::from)).collect();
     all.sort();
+    assert!(all.len() > 200, "found only {} programs", all.len());
     all
 }
 

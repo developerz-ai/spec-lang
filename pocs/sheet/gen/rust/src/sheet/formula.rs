@@ -120,17 +120,17 @@ impl Show for Func {
     }
 }
 
-/// Type `sheet.formula.Name`, `sheet/formula.slg:104`.
+/// Type `sheet.formula.Name`, `sheet/formula.slg:118`.
 /// Checked against `Text where is_name(self)` wherever a value of it is given.
 pub type Name = String;
 
-/// Type `sheet.formula.Stranger`, `sheet/formula.slg:105`.
+/// Type `sheet.formula.Stranger`, `sheet/formula.slg:119`.
 /// Checked against `Text where is_stranger(self)` wherever a value of it is given.
 pub type Stranger = String;
 
 /// a `$` keeps a line where it is when a formula is copied; nothing here copies, so it is only kept
 ///
-/// Record `sheet.formula.Ref`, `sheet/formula.slg:107`.
+/// Record `sheet.formula.Ref`, `sheet/formula.slg:121`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Ref {
     pub row: i64,
@@ -174,7 +174,7 @@ impl Ref {
     }
 }
 
-/// Record `sheet.formula.Corners`, `sheet/formula.slg:110`.
+/// Record `sheet.formula.Corners`, `sheet/formula.slg:124`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Corners {
     pub from: Ref,
@@ -190,11 +190,11 @@ impl Show for Corners {
     }
 }
 
-/// Type `sheet.formula.Area`, `sheet/formula.slg:114`.
+/// Type `sheet.formula.Area`, `sheet/formula.slg:128`.
 /// Checked against `Corners where in_order(self)` wherever a value of it is given.
 pub type Area = Corners;
 
-/// Sum `sheet.formula.Expr`, `sheet/formula.slg:116`.
+/// Sum `sheet.formula.Expr`, `sheet/formula.slg:130`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Expr {
     Amount { is: crate::sheet::number::Literal },
@@ -516,19 +516,19 @@ pub fn is_name(typed: &str) -> R<bool> {
     )
 }
 
-/// Fn `sheet.formula.is_stranger`, `sheet/formula.slg:102`.
+/// Fn `sheet.formula.is_stranger`, `sheet/formula.slg:116`.
 pub fn is_stranger(typed: &str) -> R<bool> {
     Ok(is_name(typed)? && func_named(typed)? == Opt::None)
 }
 
-/// Fn `sheet.formula.in_order`, `sheet/formula.slg:112`.
+/// Fn `sheet.formula.in_order`, `sheet/formula.slg:126`.
 pub fn in_order(c: &Corners) -> R<bool> {
     Ok(c.from.row <= c.to.row && c.from.col <= c.to.col)
 }
 
 /// the corners given in any order are the same block; each `$` stays with its line
 ///
-/// Fn `sheet.formula.between`, `sheet/formula.slg:130`.
+/// Fn `sheet.formula.between`, `sheet/formula.slg:144`.
 pub fn between(a: &Ref, b: &Ref) -> R<Corners> {
     let result: Corners = 'b1: {
         let from: Ref = if a.row <= b.row { a.to_owned() } else { b.to_owned() };
@@ -555,12 +555,12 @@ pub fn between(a: &Ref, b: &Ref) -> R<Corners> {
     Ok(result)
 }
 
-/// Fn `sheet.formula.cell_of`, `sheet/formula.slg:147`.
+/// Fn `sheet.formula.cell_of`, `sheet/formula.slg:161`.
 pub fn cell_of(r: &Ref) -> R<crate::sheet::cell::Cell> {
     crate::sheet::cell::Cell::new(Int::from(r.row), Int::from(r.col))
 }
 
-/// Fn `sheet.formula.just`, `sheet/formula.slg:149`.
+/// Fn `sheet.formula.just`, `sheet/formula.slg:163`.
 pub fn just(r: &Ref) -> R<crate::sheet::cell::Block> {
     crate::sheet::cell::Block::new(
         Int::from(r.row),
@@ -570,7 +570,7 @@ pub fn just(r: &Ref) -> R<crate::sheet::cell::Block> {
     )
 }
 
-/// Fn `sheet.formula.block_of`, `sheet/formula.slg:151`.
+/// Fn `sheet.formula.block_of`, `sheet/formula.slg:165`.
 pub fn block_of(a: &Corners) -> R<crate::sheet::cell::Block> {
     rt::claim(crate::conform::area(a)?, "argument `a` of sheet.formula.block_of")?;
     crate::sheet::cell::Block::new(
@@ -583,7 +583,7 @@ pub fn block_of(a: &Corners) -> R<crate::sheet::cell::Block> {
 
 /// the blocks a formula reads, the ones in a branch it does not take as well: what a cell depends on is seen from its text alone, never from what the cells hold today
 ///
-/// Fn `sheet.formula.reads`, `sheet/formula.slg:154`.
+/// Fn `sheet.formula.reads`, `sheet/formula.slg:168`.
 pub fn reads(e: &Expr) -> R<Vec<crate::sheet::cell::Block>> {
     let _nested = rt::budget::nested()?;
     Ok(

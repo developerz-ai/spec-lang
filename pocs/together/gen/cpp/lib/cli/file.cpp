@@ -9,10 +9,15 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <charconv>
 #include <cstdint>
+#include <filesystem>
+#include <mutex>
 #include <random>
+#include <system_error>
 #include <thread>
 #include <utility>
+#include <vector>
 
 namespace lib::cli {
 
@@ -159,11 +164,45 @@ std::optional<Mark> mark_of(const std::string& path) {
   return Mark{static_cast<std::uint64_t>(info.st_ino), written.tv_sec, written.tv_nsec, info.st_size};
 }
 
+namespace {
+
+// Whether `name` is `<own>.<pid>.tmp` of a process that is there no more.
+bool is_left(std::string_view name, std::string_view own) {
+  if (!name.starts_with(own) || !name.ends_with(".tmp")) return false;
+  name.remove_prefix(own.size());
+  name.remove_suffix(4);
+  if (!name.starts_with('.')) return false;
+  name.remove_prefix(1);
+  pid_t pid = 0;
+  const auto read = std::from_chars(name.data(), name.data() + name.size(), pid);
+  if (read.ec != std::errc{} || read.ptr != name.data() + name.size() || pid <= 0 || name.front() == '0') return false;
+  return ::kill(pid, 0) != 0 && errno == ESRCH;
+}
+
+}  // namespace
+
+void sweep(const std::string& path) {
+  const std::size_t slash = path.rfind('/');
+  const std::string own = slash == std::string::npos ? path : path.substr(slash + 1);
+  // A folder that nobody may list keeps them, and takes the store all the same.
+  std::error_code failed;
+  std::vector<std::string> all;
+  for (std::filesystem::directory_iterator file{directory_of(path), failed}, end; !failed && file != end;
+       file.increment(failed)) {
+    if (is_left(file->path().filename().native(), own)) all.push_back(file->path().native());
+  }
+  for (const std::string& left : all) ::unlink(left.c_str());
+}
+
 std::expected<void, StoreError> replace_atomically(const std::string& path, std::string_view bytes) {
+  static std::once_flag swept;
+  std::call_once(swept, [&] { sweep(path); });
   // Declared first, so it ends last: after the temporary file is renamed or removed on every path.
   const SignalsHeld held;
   TmpFile tmp(path + "." + std::to_string(::getpid()) + ".tmp");
-  UniqueFd fd(::open(tmp.path().c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666));
+  // Nobody but its owner may open it. One that a killed process has left could be open to others: this is a new one.
+  ::unlink(tmp.path().c_str());
+  UniqueFd fd(::open(tmp.path().c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600));
   if (!fd || !write_all(fd.get(), bytes) || ::fsync(fd.get()) != 0 || !fd.close()) {
     return std::unexpected(StoreError::Unwritable);
   }
@@ -186,7 +225,7 @@ constexpr std::chrono::microseconds kLongestPause{50'000};
 std::expected<Lock, StoreError> acquire(const std::string& lock_path, LockMode mode,
                                         std::chrono::milliseconds patience) {
   const int access = mode == LockMode::Exclusive ? O_RDWR : O_RDONLY;
-  UniqueFd fd(::open(lock_path.c_str(), access | O_CREAT | O_CLOEXEC, 0666));
+  UniqueFd fd(::open(lock_path.c_str(), access | O_CREAT | O_CLOEXEC, 0600));
   if (!fd) {
     return std::unexpected(StoreError::Unwritable);
   }

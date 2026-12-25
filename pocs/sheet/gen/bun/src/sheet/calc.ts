@@ -495,6 +495,7 @@ export function answer(e: sheetFormula.Expr, sight: rt.OrdMap<cell.Cell, value.V
 
 /** fn worth (sheet/calc.slg:263): a formula always shows something: of an empty cell, 0 */
 export function worth(e: sheetFormula.Expr, sight: rt.OrdMap<cell.Cell, value.Value>): value.Value {
+  rt.check(sheetFormula.Expr, e, "argument `e`");
   const found = answer(e, sight);
   return found.kind === "Empty" ? value.Value.make("Num", [number_.zero()]) : found;
 }

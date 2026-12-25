@@ -26,19 +26,20 @@ inline constexpr int shop_cancel = 5;
 inline constexpr int shop_expire = 6;
 inline constexpr int shop_back_on_the_shelf = 7;
 inline constexpr int shop_remark = 8;
-inline constexpr int http_call = 9;
-inline constexpr int kernel_http_call_start = 10;
-inline constexpr int kernel_http_call_began = 11;
-inline constexpr int kernel_http_call_wake = 12;
-inline constexpr int kernel_http_call_note = 13;
-inline constexpr int kernel_http_call_well = 14;
-inline constexpr int kernel_http_call_failed = 15;
-inline constexpr int kernel_shop_order_life_moved = 16;
-inline constexpr int kernel_shop_order_life_changed = 17;
-inline constexpr int kernel_fired0 = 18;
-inline constexpr int kernel_set = 19;
-inline constexpr int kernel_take = 20;
-inline constexpr int kernel_forget = 21;
+inline constexpr int http_secret = 9;
+inline constexpr int http_call = 10;
+inline constexpr int kernel_http_call_start = 11;
+inline constexpr int kernel_http_call_began = 12;
+inline constexpr int kernel_http_call_wake = 13;
+inline constexpr int kernel_http_call_note = 14;
+inline constexpr int kernel_http_call_well = 15;
+inline constexpr int kernel_http_call_failed = 16;
+inline constexpr int kernel_shop_order_life_moved = 17;
+inline constexpr int kernel_shop_order_life_changed = 18;
+inline constexpr int kernel_fired0 = 19;
+inline constexpr int kernel_set = 20;
+inline constexpr int kernel_take = 21;
+inline constexpr int kernel_forget = 22;
 }  // namespace rule
 
 // Every state of the program at one moment.
@@ -104,6 +105,7 @@ class Http {
  public:
   virtual ~Http() = default;
   virtual void send(const slg_program::http::Call& request);
+  virtual void refuse(const slg_program::http::Call& request, slg_program::http::Refused why);
   virtual slg_program::http::Reply answer(const slg_program::http::Call& request);
   virtual rt::List<slg_program::http::Call> calls();
   virtual void reply(rt::Int status, const rt::Text& body);
@@ -116,6 +118,7 @@ class Answers final : public Http {
  public:
   Answers();
   void send(const slg_program::http::Call& request) override;
+  void refuse(const slg_program::http::Call& request, slg_program::http::Refused why) override;
   slg_program::http::Reply answer(const slg_program::http::Call& request) override;
   rt::List<slg_program::http::Call> calls() override;
   void reply(rt::Int status, const rt::Text& body) override;
@@ -150,6 +153,8 @@ struct Machine : rt::Tasks {
   void set_time(rt::Time to) override;
   rt::Dyn run(const rt::Event& event) override;
   std::vector<rt::Dyn> ready() override;
+  rt::Text who(const rt::Dyn& turn) override;
+  rt::Int unfinished() override;
   void perform(const rt::Dyn& turn) override;
   void deliver(const rt::Dyn& queued) override;
   std::optional<rt::Lane> lane(const rt::Dyn& queued) const override;

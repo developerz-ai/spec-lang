@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# deny.sh: what the toolchain takes from others, against src/deny.toml. It gets the cargo-deny pinned here into tmp/tools/ once,
+# deny.sh: what the toolchain takes from others, and what a printed app does, against src/deny.toml. It gets the cargo-deny pinned here into tmp/tools/ once,
 # checked by its sum, so that it is the same one on every machine and nobody has to install it.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+# shellcheck source=scripts/lib/asked.sh
+source scripts/lib/asked.sh
 
 VERSION=0.22.3
 case "$(uname -sm)" in
@@ -27,3 +29,8 @@ if [[ ! -x $tool ]]; then
   mv "$tool.$$" "$tool"
 fi
 "$tool" --manifest-path src/Cargo.toml --locked check
+manifests=(libs/*/real/rust/*/Cargo.toml)
+asked "${#manifests[@]}" "runtimes with crates of others"
+for manifest in "${manifests[@]}"; do
+  "$tool" --config src/deny.toml --manifest-path "$manifest" --locked check
+done

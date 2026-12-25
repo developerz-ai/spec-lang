@@ -36,10 +36,10 @@ use std::collections::{BTreeMap, BTreeSet};
 const CHECKS: usize = 3;
 /// They are tried so many at a time, whatever the threads: after each lot the search may end.
 const LOT: usize = 8;
-/// Evaluation steps after which no other lot is begun, with what it takes to load the programs ([`Trial::loading`]):
-/// for all checks of a report together, and for those of an edit, whose author waits.
-const WORK: u64 = 60_000_000;
-const WORK_OF_AN_EDIT: u64 = 20_000_000;
+/// Evaluation steps after which no other lot is begun, with what it takes to load the programs ([`Trial::loading`]), for
+/// all checks of a report together. Whoever asks whether the checks pass is not to wait for this longer than for them. It
+/// is no part of what they took, for that hangs on the threads ([`CheckResult::took`]).
+const WORK: u64 = 5_000_000;
 /// What the check may take with one edit, and what all the others may.
 const ONE: Allowance = Allowance { together: 5_000_000, ..ALLOWED };
 const OTHERS: Allowance = Allowance { together: 20_000_000, ..ALLOWED };
@@ -49,8 +49,7 @@ const OTHERS: Allowance = Allowance { together: 20_000_000, ..ALLOWED };
 pub enum Among<'a> {
     /// In all that a red check came to: up to three.
     All,
-    /// In the declarations of these names, which somebody has just changed: the first that holds. It takes a part of
-    /// what the checks themselves take.
+    /// In the declarations of these names, which somebody has just changed: the first that holds.
     Changed(&'a [String]),
 }
 
@@ -77,7 +76,7 @@ pub fn repair(
     let all: BTreeMap<String, Check> = checks(p).into_iter().map(|c| (c.name(p), c)).collect();
     // What the first fix of an earlier check mends too, by that check.
     let mut mended: BTreeMap<String, String> = BTreeMap::new();
-    let (mut open, mut left) = (CHECKS, if matches!(among, Among::All) { WORK } else { WORK_OF_AN_EDIT });
+    let (mut open, mut left) = (CHECKS, WORK);
     for i in red.iter().take(CHECKS).copied().collect::<Vec<_>>() {
         let Some(d) = results[i].diag.as_mut().filter(|_| !mended.contains_key(&before[i].name) && !stops()) else {
             continue;
@@ -102,8 +101,9 @@ pub fn repair(
     drop_mended(&mut red, &before, results, &mended);
     while open > 0 && left > 0 && !red.is_empty() && !stops() {
         let batch = red.drain(..red.len().min(open));
-        let batch = batch.filter_map(|i| Some((i, Red::of(&trial, *all.get(&before[i].name)?))));
-        let (places, reds): (Vec<usize>, Vec<Red<'_>>) = batch.unzip();
+        let places: Vec<usize> = batch.filter(|i| all.contains_key(&before[*i].name)).collect();
+        let red_of = |i: &usize| Some(Red::of(&trial, *all.get(&before[*i].name)?, before[*i].case.as_ref()));
+        let reds = Trial::each(&places, config.jobs, red_of).into_iter().flatten().collect();
         let search = Search::of(&trial, reds, &red_before);
         let Searched { fixes, cost, work } = search.run(among, left, config.jobs, stops);
         left = left.saturating_sub(work);

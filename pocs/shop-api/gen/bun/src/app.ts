@@ -119,7 +119,7 @@ export const app: rt.App<World> = {
       },
       "shop.expire": { fails: ["IllegalMove", "Missing"], params: [], result: '{"type":"null"}' },
       "shop.invite": {
-        fails: ["any failure"],
+        fails: [],
         params: ['{"type":"string","pattern":"^-?[0-9]+\\\\.[0-9]{2}EUR$","description":"self >= 0EUR"}'],
         result: '{"type":"integer"}',
       },
@@ -142,7 +142,7 @@ export const app: rt.App<World> = {
         result: '{"$ref":"#/components/schemas/Order"}',
       },
       "shop.place": {
-        fails: ["IllegalMove", "Missing", "NoSuchGood", "Short", "Twice", "any failure"],
+        fails: ["IllegalMove", "Missing", "NoSuchGood", "Short", "Twice"],
         params: [
           '{"type":"integer"}',
           '{"type":"array","items":{"$ref":"#/components/schemas/Line"},"description":"1 <= self.size <= 10"}',
@@ -192,7 +192,7 @@ export const waits: rt.Waits<World> = {
   tasks: [
     {
       task: "http.call",
-      body: "9d605f165a5f4d57",
+      body: "f631c35e9359d17e",
       living: (w) =>
         w.httpCallRuns
           .values()
